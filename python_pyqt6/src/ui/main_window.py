@@ -49,6 +49,7 @@ from PyQt6.QtWidgets import (
     QProgressDialog,
     QProxyStyle,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
     QSplitter,
     QStackedWidget,
@@ -90,9 +91,18 @@ from shared.about import app_title
 from shared.bundle import resource
 from shared.i18n import every_language, num, tr
 from shared.tsv import rows_to_tsv
-from ui.dialogs import AboutDialog, ChoiceBox, ColumnsDialog, same_size
+from ui.dialogs import (
+    MAIN_BUTTON_STYLE,
+    TERMS_DEFAULTS,
+    AboutDialog,
+    ChoiceBox,
+    ColumnsDialog,
+    Preferences,
+    TermsPreferences,
+    same_size,
+)
 from ui.table_model import COPY_ROLE, SORT_ROLE, TableModel, fold, search_words
-from ui.widgets import FlowLayout, PathEdit, SelectionTextDelegate, WrapLabel
+from ui.widgets import FaintLine, FlowLayout, PathEdit, SelectionTextDelegate, WrapLabel
 
 # linhas carregadas da tabela e do resultado SQL: 100 / 500 / 1000 nas 4 versoes (a pesquisa e os filtros vao no
 # banco, alem delas; ordenar e medir as colunas rodam na thread da tela sobre as carregadas)
@@ -462,8 +472,10 @@ class MainWindow(QMainWindow):
         self.scope_actions: dict[str, QAction] = {}
         self.default_scope_group = QActionGroup(self)
         self.default_scope_actions: dict[str, QAction] = {}
-        # o mesmo par na Pesquisa Avancada, sempre comecando em Todas as tabelas (BRIEF 17: o padrao da aba Dados,
-        # Esta tabela, fazia a lista colada procurar so na tabela aberta e parecer que os termos nao existiam)
+        # o mesmo par na Pesquisa Avancada, com o padrao proprio dela (Configuracoes > Preferencias > Pesquisa
+        # Avancada, inicial Todas as tabelas: BRIEF 17 e 22); as linhas que nao viram termo, idem
+        terms_defaults = self.terms_defaults()
+        self.terms_ignore = {key: terms_defaults[key] for key in ("ignore_blank", "ignore_dash")}
         self.terms_scope_group = QActionGroup(self)
         self.terms_scope_actions: dict[str, QAction] = {}
         for name, key in SCOPES.items():
@@ -472,7 +484,7 @@ class MainWindow(QMainWindow):
             self.scope_group.addAction(action)
             self.scope_actions[name] = action
             terms = self._action(key, lambda _checked=False: None, checkable=True)
-            terms.setChecked(name == "all")
+            terms.setChecked(name == terms_defaults["scope"])
             self.terms_scope_group.addAction(terms)
             self.terms_scope_actions[name] = terms
             default = self._action(key, lambda _checked=False, n=name: self.set_default_scope(n), checkable=True)
@@ -546,8 +558,7 @@ class MainWindow(QMainWindow):
         # grade da aba Termos: os 3 copiar (sem a coluna Termo nas linhas), copiar os acertos e o relatorio
         self.terms_report_menu = QMenu(self)
         self._t(self.terms_report_menu.setTitle, "export.terms")
-        self.terms_report_menu.addActions(self.export_terms_actions)
-        self.terms_export_button.setMenu(self.terms_report_menu)  # Salvar/Exportar... da barra de saida (BRIEF 21)
+        self.terms_report_menu.addActions(self.export_terms_actions)  # tambem o Exportar... da aba (BRIEF 22)
         separator = QAction(self)
         separator.setSeparator(True)
         self.terms_table.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
@@ -693,23 +704,13 @@ class MainWindow(QMainWindow):
         layout.addLayout(self.info_row)
         return self.data_page
 
-    def _toggle_pair(self, actions: dict[str, QAction], name_key: str) -> QWidget:
-        # dois botoes de alternar juntos, um marcado (como Esta tabela | Todas as tabelas da aba Dados)
-        pair = QWidget()
-        self._t(pair.setAccessibleName, name_key, plain=True)
-        row = QHBoxLayout(pair)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(0)
-        for action in actions.values():
-            button = QToolButton()
-            button.setDefaultAction(action)
-            row.addWidget(button)
-        return pair
-
     def _create_terms_page(self) -> QWidget:
-        # aba Termos (item 32), de cima para baixo: a caixa dos termos; Valor inteiro | Contem, Esta tabela | Todas as
-        # tabelas, Pesquisar termos e a contagem; o resumo; as tabelas com acerto e a grade da escolhida; os nao
-        # encontrados
+        # Pesquisa Avancada (BRIEF 22, mockup v8), de cima para baixo: o rotulo e a caixa dos termos; "N linhas de
+        # entrada" | Limpar Pesquisar; linha tenue; o resumo, as tabelas com acerto e a grade da escolhida, "mostrando";
+        # Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; os nao encontrados e Copiar embaixo a direita.
+        # A aba rola quando nao cabe; nada rola sozinho
+        self.terms_label = QLabel()
+        self._t(self.terms_label.setText, "terms.label")
         self.terms_edit = QPlainTextEdit()
         self._t(self.terms_edit.setPlaceholderText, "terms.hint")
         self._t(self.terms_edit.setAccessibleName, "tab.terms")
@@ -719,31 +720,16 @@ class MainWindow(QMainWindow):
         # BRIEF 21: na caixa, Enter pesquisa e Ctrl+Enter quebra a linha (eventFilter)
         self.terms_edit.installEventFilter(self)
 
-        self.terms_run_button = QToolButton()  # como as alternancias da mesma linha: mesma altura (13 f)
-        self._t(self.terms_run_button.setText, "terms.search_button")
-        self.terms_run_button.clicked.connect(self.run_terms)
-        height = self.terms_run_button.sizeHint().height()
-
-        def vline() -> QFrame:
-            line = QFrame()
-            line.setFrameShape(QFrame.Shape.VLine)
-            line.setFrameShadow(QFrame.Shadow.Sunken)
-            line.setFixedHeight(height)
-            return line
-
-        # linha logo abaixo da caixa (BRIEF 21): "N linhas de entrada" a esquerda; encostados a direita Valor inteiro |
-        # Contem, linha fina, Esta tabela | Todas as tabelas, linha fina, Pesquisar (a acao depois das opcoes)
+        # botoes do mesmo tamanho (_size_buttons); em destaque so Pesquisar, Salvar e o Copiar dos nao encontrados
+        self.terms_clear_button = self._button("terms.clear", lambda: (self.terms_edit.clear(), self._clear_terms()))
+        self.terms_run_button = self._button("terms.search_button", self.run_terms, main=True)
         self.terms_count = QLabel()
-        # a contagem estica e empurra o grupo da direita para a borda; janela estreita: o grupo inteiro desce (FlowLayout,
-        # regra da janela de 720 px: nada cortado)
-        self.terms_count.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        bar = FlowLayout()
-        for widget in (self.terms_count, self._toggle_pair(self.match_actions, "menu.terms_match"), vline(),
-                       self._toggle_pair(self.terms_scope_actions, "scope.name"), vline(), self.terms_run_button):
-            bar.addWidget(widget)
+        bar = QHBoxLayout()
+        bar.addWidget(self.terms_count, 1)
+        bar.addWidget(self.terms_clear_button)
+        bar.addWidget(self.terms_run_button)
         # o resumo e a primeira linha da area do resultado
         self.terms_summary = QLabel()
-        self.terms_summary.setContentsMargins(6, 2, 6, 2)
         self._copy_menu_on(self.terms_summary)
         # tabelas com acerto "tabela (n)" (como a busca em todas as tabelas) e a grade da escolhida
         self.terms_found = QListWidget()
@@ -755,72 +741,82 @@ class MainWindow(QMainWindow):
         self.terms_model = TableModel(self)
         self.terms_proxy, self.terms_table = self._create_table_view(self.terms_model, "a11y.terms")
         self.terms_info = QLabel()
-        self.terms_info.setContentsMargins(6, 0, 6, 2)
         self._copy_menu_on(self.terms_info)
-        grid = QWidget()
-        grid_layout = QVBoxLayout(grid)
-        grid_layout.setContentsMargins(0, 0, 0, 0)
-        grid_layout.addWidget(self.terms_table)
-        grid_layout.addWidget(self.terms_info)
         results = QSplitter(Qt.Orientation.Horizontal)
         results.addWidget(self.terms_found)
-        results.addWidget(grid)
+        results.addWidget(self.terms_table)
         results.setStretchFactor(1, 1)
         results.setSizes([260, 900])
+        results.setMinimumHeight(200)  # menos que isso: a aba rola
         self.limit_combo.currentIndexChanged.connect(lambda _index: self._show_term_table(self._term_table()))
 
-        # area do resultado com moldura: o resumo, a lista e a grade, depois os nao encontrados
-        result_box = QFrame()
-        result_box.setFrameShape(QFrame.Shape.StyledPanel)
-        result_layout = QVBoxLayout(result_box)
-        result_layout.setContentsMargins(4, 4, 4, 4)
-        result_layout.setSpacing(4)
-        result_layout.addWidget(self.terms_summary)
-        result_layout.addWidget(results, 1)
+        # linha das acoes do resultado: Preferencias... a esquerda; Exportar... (os 4 formatos do relatorio = Exportar >
+        # Relatorio da Pesquisa Avancada), Copiar Dados e Salvar (Excel direto) a direita
+        self.terms_prefs_button = self._button("terms.preferences", self.show_terms_preferences)
+        self.terms_export_button = self._button("button.export", lambda: self.terms_report_menu.popup(
+            self.terms_export_button.mapToGlobal(QPoint(0, self.terms_export_button.height()))))
+        self.terms_copy_rows_button = self._button("terms.copy_rows", self.copy_term_hits)
+        self.terms_save_button = self._button("button.save", lambda: self.export_terms_as(".xlsx"), main=True)
+        actions = QHBoxLayout()
+        actions.addWidget(self.terms_prefs_button)
+        actions.addStretch(1)
+        for button in (self.terms_export_button, self.terms_copy_rows_button, self.terms_save_button):
+            actions.addWidget(button)
 
-        # nao encontrados: texto so leitura, copiavel, um termo por linha, na ordem colada; Copiar a direita da caixa
+        # nao encontrados: texto so leitura, copiavel, um termo por linha, na ordem colada; Copiar embaixo a direita
         self.not_found_title = QLabel()
-        copy = QToolButton()
-        self._t(copy.setText, "action.copy", plain=True)
-        copy.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.not_found_edit.toPlainText()))
         self.not_found_edit = QPlainTextEdit()
         self.not_found_edit.setReadOnly(True)
-        self.not_found_edit.setFixedHeight(4 * lines + 2 * self.not_found_edit.frameWidth() + 8)
-        missing_row = QHBoxLayout()
-        missing_row.addWidget(self.not_found_edit, 1)
-        missing_row.addWidget(copy, 0, Qt.AlignmentFlag.AlignTop)
-        result_layout.addWidget(self.not_found_title)  # dentro da moldura, como nas outras 3 versoes
-        result_layout.addLayout(missing_row)
+        self.not_found_edit.setFixedHeight(5 * lines + 2 * self.not_found_edit.frameWidth() + 8)
+        self.not_found_copy = self._button("action.copy", lambda: QGuiApplication.clipboard().setText(
+            self.not_found_edit.toPlainText()), main=True)
+        copy_row = QHBoxLayout()
+        copy_row.addStretch(1)
+        copy_row.addWidget(self.not_found_copy)
 
-        # barra de saida no rodape, encostada a direita: Copiar linhas, Salvar/Exportar... (os 4 formatos do
-        # relatorio, o mesmo de Exportar > Relatorio da Pesquisa Avancada) e Limpar
-        self.terms_copy_rows_button = QToolButton()
-        self._t(self.terms_copy_rows_button.setText, "terms.copy_rows")
-        self.terms_copy_rows_button.clicked.connect(self.copy_term_hits)
-        self.terms_export_button = QToolButton()
-        self._t(self.terms_export_button.setText, "terms.save_export")
-        self.terms_export_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)  # o menu entra adiante
-        clear = QToolButton()
-        self._t(clear.setText, "terms.clear")
-        clear.clicked.connect(lambda: (self.terms_edit.clear(), self._clear_terms()))
-        out_bar = QHBoxLayout()
-        out_bar.addStretch(1)
-        for button in (self.terms_copy_rows_button, self.terms_export_button, clear):
-            out_bar.addWidget(button)
-
-        # de cima para baixo, com uma linha vazia entre os blocos: entrada, resultado, saida
-        self.terms_page = QWidget()
-        layout = QVBoxLayout(self.terms_page)
-        layout.setContentsMargins(6, 6, 6, 4)
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(8, 12, 8, 8)  # 12 px entre o titulo da aba e o rotulo (BRIEF 22)
         layout.setSpacing(6)
-        layout.addWidget(self.terms_edit)
-        layout.addLayout(bar)
-        layout.addSpacing(lines)
-        layout.addWidget(result_box, 1)
-        layout.addSpacing(lines)
-        layout.addLayout(out_bar)
+        # a linha tenue com 4 px vazios de cada lado: 10 px ate o vizinho, com o espacamento de 6
+        for item in (self.terms_label, self.terms_edit, bar, FaintLine(4), self.terms_summary, results, self.terms_info,
+                     actions, FaintLine(4), self.not_found_title, self.not_found_edit, copy_row):
+            if isinstance(item, QHBoxLayout):
+                layout.addLayout(item)
+            else:
+                layout.addWidget(item, 1 if item is results else 0)
+        self.terms_page = QScrollArea()
+        self.terms_page.setWidgetResizable(True)
+        self.terms_page.setFrameShape(QFrame.Shape.NoFrame)
+        self.terms_page.setWidget(content)
         self._clear_terms()
         return self.terms_page
+
+    def _button(self, key: str, slot: Callable[[], object], main: bool = False) -> QPushButton:
+        # botao da Pesquisa Avancada; main = a acao em destaque (o botao padrao, na cor de acento do estilo)
+        button = QPushButton()
+        self._t(button.setText, key, plain=True)
+        button.clicked.connect(lambda _checked=False: slot())
+        button.setDefault(main)
+        button.setAutoDefault(False)
+        if main:
+            button.setStyleSheet(MAIN_BUTTON_STYLE)
+        return button
+
+    def _size_buttons(self) -> None:
+        # BRIEF 22: os botoes da barra de cima e da Pesquisa Avancada com a mesma largura e altura: o maior texto nos 3
+        # idiomas com 16 px de cada lado, nunca do tamanho do proprio texto
+        keys = {self.open_button: "button.open", self.export_button: "button.export",
+                self.terms_clear_button: "terms.clear", self.terms_run_button: "terms.search_button",
+                self.terms_prefs_button: "terms.preferences", self.terms_export_button: "button.export",
+                self.terms_copy_rows_button: "terms.copy_rows", self.terms_save_button: "button.save",
+                self.not_found_copy: "action.copy"}
+        metrics = self.open_button.fontMetrics()
+        width = max(metrics.horizontalAdvance(text.replace("&", "")) for key in keys.values()
+                    for text in every_language(key)) + 32
+        height = self.open_button.sizeHint().height()  # a do estilo, sem folha de estilo
+        for button in keys:
+            button.setFixedSize(width, height)
 
     def _fit_search_minimum(self) -> None:
         # nunca menor que a dica inteira (nada cortado) nem que 160 px; acima disso estica com a janela
@@ -1030,6 +1026,9 @@ class MainWindow(QMainWindow):
         # !T: stayed dark after Dark -> Light. Setting it again polishes it with the new palette
         self.table_list.setStyleSheet("")
         self.table_list.setStyleSheet(TABLES_STYLE)
+        for button in (self.terms_run_button, self.terms_save_button, self.not_found_copy):
+            button.setStyleSheet("")
+            button.setStyleSheet(MAIN_BUTTON_STYLE)
         # erro/aviso destacados na cor legivel no tema novo
         for label in (self.status_label, self.info_label, self.sql_info):
             level = label.property("alert")
@@ -1118,6 +1117,7 @@ class MainWindow(QMainWindow):
         row.addWidget(self.path_edit, 1)
         for button in (self.open_button, self.export_button):
             row.addWidget(button)
+        self._size_buttons()
         self.top_bar = toolbar = QToolBar(self)
         self._t(toolbar.setWindowTitle, "toolbar.main")
         toolbar.setObjectName("mainToolbar")
@@ -1224,6 +1224,8 @@ class MainWindow(QMainWindow):
             self._t(submenu.setTitle, key)
             submenu.addActions(list(actions.values()))
         self.settings_menu.addAction(self.show_null_action)
+        self.settings_menu.addSeparator()
+        self._t(self.settings_menu.addAction("", self.show_preferences).setText, "menu.preferences")
 
         help_menu = menu_bar.addMenu("")
         self._t(help_menu.setTitle, "menu.help")
@@ -1270,6 +1272,52 @@ class MainWindow(QMainWindow):
         self.settings.setValue("terms_match", name)
         self.default_match_actions[name].setChecked(True)
         self.match_actions[name].setChecked(True)
+
+    def terms_defaults(self) -> dict:
+        """Padroes da Pesquisa Avancada gravados (Configuracoes > Preferencias > Pesquisa Avancada; BRIEF 22)."""
+        scope = str(self.settings.value("terms_scope", TERMS_DEFAULTS["scope"]))
+        return {"match": self.default_match(), "scope": scope if scope in SCOPES else TERMS_DEFAULTS["scope"],
+                **{key: self.settings.value(f"terms_{key}", TERMS_DEFAULTS[key], type=bool)
+                   for key in ("ignore_blank", "ignore_dash")}}
+
+    def terms_options(self) -> dict:
+        """As preferencias desta pesquisa (comecam nos padroes; o botao Preferencias... muda so ate fechar o app)."""
+        return {"match": "contains" if self.match_actions["contains"].isChecked() else "whole",
+                "scope": "all" if self.terms_scope_actions["all"].isChecked() else "table", **self.terms_ignore}
+
+    def set_terms_options(self, values: dict) -> None:
+        self.match_actions[values["match"]].setChecked(True)
+        self.terms_scope_actions[values["scope"]].setChecked(True)
+        self.terms_ignore = {key: bool(values[key]) for key in ("ignore_blank", "ignore_dash")}
+        self._count_terms()  # as linhas ignoradas mudam a contagem e o Pesquisar
+
+    def show_terms_preferences(self) -> None:
+        box = TermsPreferences(self.terms_options(), self)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        box.accepted.connect(lambda: self.set_terms_options(box.options.values()))
+        box.open()
+
+    def show_preferences(self) -> None:
+        """Configuracoes > Preferencias...: Geral aplica como o menu; Pesquisa Avancada grava os padroes e ja vale."""
+        general = {"theme": str(self.settings.value("theme", "system")), "language": i18n.language(),
+                   "scope": self.default_scope(), "show_null": self.show_null_action.isChecked()}
+        box = Preferences(general, self.terms_defaults(), self.tabs.currentWidget() is self.terms_page, self)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        box.accepted.connect(lambda: self._apply_preferences(general, box.general(), box.terms.values()))
+        box.open()
+
+    def _apply_preferences(self, before: dict, general: dict, terms: dict) -> None:
+        if general["theme"] != before["theme"]:
+            self.set_theme(general["theme"])
+        if general["scope"] != before["scope"]:
+            self.set_default_scope(general["scope"])
+        self.show_null_action.setChecked(general["show_null"])  # toggled grava e aplica
+        self.set_default_match(terms["match"])
+        for key in ("scope", "ignore_blank", "ignore_dash"):
+            self.settings.setValue(f"terms_{key}", terms[key])
+        self.set_terms_options(terms)
+        if general["language"] != before["language"]:  # por ultimo: refaz os textos da tela
+            self.set_language(general["language"])
 
     def set_show_null(self, show: bool) -> None:
         # so a grade: ligado mostra o texto NULL, desligado a celula fica vazia; copiar, filtrar e exportar nao mudam
@@ -2286,9 +2334,13 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentWidget(self.terms_page)
         self.terms_edit.setFocus()
 
+    def _terms(self) -> tuple[list[str], int]:
+        # os termos da caixa com as preferencias desta pesquisa (linha em branco / so "-": BRIEF 22)
+        return parse_terms(self.terms_edit.toPlainText(), **self.terms_ignore)
+
     def _count_terms(self) -> None:
-        # "10 linhas de entrada" (linhas nao vazias, repetidas incluidas) enquanto o texto muda (BRIEF 18 c)
-        terms, repeated = parse_terms(self.terms_edit.toPlainText())
+        # "10 linhas de entrada" (as linhas que viram termo, repetidas incluidas) enquanto o texto muda (BRIEF 18 c)
+        terms, repeated = self._terms()
         lines = len(terms) + repeated
         self.terms_count.setText(counted("terms.lines", lines) if lines else "")
         self._update_run_actions()
@@ -2296,7 +2348,7 @@ class MainWindow(QMainWindow):
     def _update_run_actions(self) -> None:
         # Ctrl+Enter: na aba Termos pesquisa os termos, nas outras roda o SQL
         terms_tab = self.tabs.currentWidget() is self.terms_page
-        ready = self.manager is not None and bool(parse_terms(self.terms_edit.toPlainText())[0])
+        ready = self.manager is not None and bool(self._terms()[0])
         self.run_sql_action.setEnabled(not terms_tab)
         self.run_terms_action.setEnabled(terms_tab and ready)
         self.terms_run_button.setEnabled(ready)
@@ -2304,7 +2356,7 @@ class MainWindow(QMainWindow):
     def run_terms(self) -> None:
         """Pesquisar termos: cada termo da caixa em todas as colunas das tabelas do escopo, no motor, com progresso e
         Cancelar; o resultado anterior sai na hora (nunca aparece um resultado velho)."""
-        terms, _repeated = parse_terms(self.terms_edit.toPlainText())
+        terms, _repeated = self._terms()
         if self.manager is None or not terms or self._job is not None:
             return
         only = None if self.terms_scope_actions["all"].isChecked() else self.loaded_table[0] if self.loaded_table else ""
@@ -2344,6 +2396,7 @@ class MainWindow(QMainWindow):
         if result is None:
             self.terms_summary.clear()
             self.not_found_title.setText(tr("terms.not_found", count=num(0)))
+            self.not_found_copy.setEnabled(False)
             return
         missing = not_found(result)
         rows = sum(result["rows"].values())
@@ -2355,6 +2408,7 @@ class MainWindow(QMainWindow):
         self.terms_summary.setText(summary)
         self.not_found_title.setText(tr("terms.not_found", count=num(len(missing))))
         self.not_found_edit.setPlainText("\n".join(missing))
+        self.not_found_copy.setEnabled(bool(missing))
 
     def _clear_terms(self) -> None:
         # sem resultado: lista, grade, resumo e nao encontrados vazios (a caixa dos termos fica)
@@ -2485,9 +2539,9 @@ class MainWindow(QMainWindow):
         report = self.manager is not None and self.terms_result is not None
         for action in (*self.export_terms_actions, self.copy_hits_action):
             action.setEnabled(report)
-        for button in (getattr(self, "terms_copy_rows_button", None), getattr(self, "terms_export_button", None)):
-            if button is not None:  # barra de saida da Pesquisa Avancada: so com resultado
-                button.setEnabled(report)
+        for name in ("terms_export_button", "terms_copy_rows_button", "terms_save_button"):
+            if hasattr(self, name):  # acoes do resultado da Pesquisa Avancada: so com resultado
+                getattr(self, name).setEnabled(report)
         for submenu in self.export_submenus:  # submenu sem nenhum item valendo: desabilitado
             submenu.setEnabled(any(action.isEnabled() for action in submenu.actions()))
         self._update_run_actions()

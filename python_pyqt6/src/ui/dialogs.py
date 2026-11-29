@@ -1,11 +1,14 @@
-# Dialogos da janela principal: Sobre (Ajuda > Sobre), Colunas (ocultar/mostrar varias colunas de uma vez) e a
+# Dialogos da janela principal: Sobre (Ajuda > Sobre), Colunas (ocultar/mostrar varias colunas de uma vez), as
+# Preferencias (da Pesquisa Avancada e Configuracoes > Preferencias...) e a
 # pergunta com botoes proprios (sair com o SQLite convertido nao salvo, sair com exportacao em andamento)
 # !T: About and Columns are opened with open() by the caller: no nested event loop, so tests and UI Automation do
 # !T: not block
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QGuiApplication, QPixmap
+from PyQt6.QtGui import QGuiApplication, QPalette, QPixmap
 from PyQt6.QtWidgets import (
+    QButtonGroup,
+    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QHBoxLayout,
@@ -14,15 +17,156 @@ from PyQt6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QRadioButton,
     QStyle,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from shared import i18n
 from shared.about import LINKS, about_lines, link_html
 from shared.bundle import resource
 from shared.display import HELP, Notice
 from shared.i18n import every_language, tr
+from ui.widgets import FaintLine
+
+# preferencias da Pesquisa Avancada (BRIEF 22): comparacao, onde pesquisar e as linhas que nao viram termo
+TERMS_DEFAULTS = {"match": "whole", "scope": "all", "ignore_blank": True, "ignore_dash": True}
+# botao em destaque (a acao principal da area: Pesquisar, Salvar, Copiar dos nao encontrados, OK), na cor de destaque
+# !T: The windows11 style draws a default QPushButton almost like the others, so the emphasis is a style sheet
+MAIN_BUTTON_STYLE = (
+    "QPushButton { background: palette(highlight); color: palette(highlighted-text); border: 1px solid palette(highlight);"
+    " border-radius: 4px; } QPushButton:hover { border-color: palette(highlighted-text); }"
+    " QPushButton:pressed { background: palette(dark); } QPushButton:disabled { background: palette(button);"
+    " color: palette(mid); border-color: palette(mid); }")
+
+
+def plain(key: str) -> str:
+    return tr(key).replace("&", "")
+
+
+def _title(layout: QVBoxLayout, key: str) -> None:
+    # titulo do grupo, em cinza (o texto de fundo da paleta: legivel nos dois temas)
+    label = QLabel(plain(key))
+    label.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+    layout.addWidget(label)
+
+
+def _radios(layout: QVBoxLayout, key: str, options: list[tuple[str, str]], current: str,
+            parent: QWidget) -> dict[str, QRadioButton]:
+    _title(layout, key)
+    group, radios = QButtonGroup(parent), {}
+    for value, text in options:
+        radio = QRadioButton(text)
+        radio.setChecked(value == current)
+        group.addButton(radio)
+        layout.addWidget(radio)
+        radios[value] = radio
+    return radios
+
+
+def _checked(radios: dict[str, QRadioButton]) -> str:
+    return next(value for value, radio in radios.items() if radio.isChecked())
+
+
+class SearchOptions(QWidget):
+    """Os 3 grupos das preferencias da Pesquisa Avancada, um item por linha, com uma linha tenue entre eles."""
+
+    def __init__(self, values: dict, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        self.match = _radios(layout, "menu.terms_match", [("whole", plain("terms.whole")),
+                                                         ("contains", plain("terms.contains"))], values["match"], self)
+        layout.addWidget(FaintLine())
+        self.scope = _radios(layout, "scope.name", [("table", plain("scope.table")), ("all", plain("scope.all"))],
+                             values["scope"], self)
+        layout.addWidget(FaintLine())
+        _title(layout, "terms.input_lines")
+        self.blank = QCheckBox(tr("terms.ignore_blank"))
+        self.blank.setChecked(values["ignore_blank"])
+        self.dash = QCheckBox(tr("terms.ignore_dash"))
+        self.dash.setChecked(values["ignore_dash"])
+        layout.addWidget(self.blank)
+        layout.addWidget(self.dash)
+        layout.addStretch(1)
+
+    def values(self) -> dict:
+        return {"match": _checked(self.match), "scope": _checked(self.scope), "ignore_blank": self.blank.isChecked(),
+                "ignore_dash": self.dash.isChecked()}
+
+
+def _ok_cancel(dialog: QDialog) -> QHBoxLayout:
+    ok = QPushButton(tr("button.ok"))
+    ok.setDefault(True)
+    ok.setStyleSheet(MAIN_BUTTON_STYLE)
+    ok.clicked.connect(dialog.accept)
+    cancel = QPushButton(tr("button.cancel"))
+    cancel.clicked.connect(dialog.reject)
+    same_size([ok, cancel], every_language("button.ok") + every_language("button.cancel"))
+    row = QHBoxLayout()
+    row.addStretch(1)
+    row.addWidget(ok)
+    row.addWidget(cancel)
+    return row
+
+
+class TermsPreferences(QDialog):
+    """Botao Preferencias... da Pesquisa Avancada: vale para as proximas pesquisas desta execucao (nao grava)."""
+
+    def __init__(self, values: dict, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(tr("terms.prefs_title"))
+        self.setMinimumWidth(340)
+        self.options = SearchOptions(values)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(12)
+        layout.addWidget(self.options)
+        layout.addLayout(_ok_cancel(self))
+
+
+class Preferences(QDialog):
+    """Configuracoes > Preferencias...: Geral (o que o menu Configuracoes tem) e Pesquisa Avancada (os padroes)."""
+
+    def __init__(self, general: dict, terms: dict, terms_first: bool, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(tr("prefs.title"))
+        self.setMinimumWidth(460)
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setSpacing(6)
+        self.theme = _radios(layout, "menu.theme", [(name, plain(f"theme.{name}")) for name in ("system", "light", "dark")],
+                             general["theme"], self)
+        layout.addWidget(FaintLine())
+        self.language = _radios(layout, "menu.language", [(code, plain(f"language.{code}")) for code in i18n.LANGUAGES],
+                                general["language"], self)
+        layout.addWidget(FaintLine())
+        self.scope = _radios(layout, "menu.search_scope", [("table", plain("scope.table")), ("all", plain("scope.all"))],
+                             general["scope"], self)
+        layout.addWidget(FaintLine())
+        self.show_null = QCheckBox(plain("settings.show_null"))
+        self.show_null.setChecked(general["show_null"])
+        layout.addWidget(self.show_null)
+        layout.addStretch(1)
+        self.terms = SearchOptions(terms)
+        terms_page = QWidget()
+        QVBoxLayout(terms_page).addWidget(self.terms)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(page, tr("prefs.general"))
+        self.tabs.addTab(terms_page, tr("tab.terms"))
+        self.tabs.setCurrentIndex(1 if terms_first else 0)  # aberta da Pesquisa Avancada: ja na aba dela
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(16, 12, 16, 12)
+        outer.setSpacing(12)
+        outer.addWidget(self.tabs)
+        outer.addLayout(_ok_cancel(self))
+
+    def general(self) -> dict:
+        return {"theme": _checked(self.theme), "language": _checked(self.language), "scope": _checked(self.scope),
+                "show_null": self.show_null.isChecked()}
 
 
 def same_size(buttons: list, texts: list[str]) -> None:
