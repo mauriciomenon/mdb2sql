@@ -21,6 +21,11 @@ type Settings struct {
 	SearchScope string `json:"dataScope"`
 	// Terms tab comparison when the app starts: "whole" (the whole cell equals the term, default) or "contains"
 	TermMatch string `json:"termMatch"`
+	// Advanced Search defaults of Settings > Preferences... (standard 22): where to search ("all" by default) and the
+	// lines kept as terms (stored as "keep" so that false, the zero value of an older file, is the default: ignored)
+	TermScope     string `json:"termScope"`
+	TermKeepBlank bool   `json:"termKeepBlank"`
+	TermKeepDash  bool   `json:"termKeepDash"`
 	// SQLite or DuckDB saved from each Access file (lowercase path), so the same unchanged file opens it without converting
 	Converted map[string]SavedConversion `json:"converted,omitempty"`
 	// folders created beside Access files to hold their converted SQLite (no temporary folder could): the startup
@@ -62,6 +67,31 @@ func (a *App) SetTermMatch(match string) error {
 	return a.saveSettings()
 }
 
+// TermPrefs are the Advanced Search preferences: the defaults saved in Settings > Preferences... and the ones of one
+// search (the Preferences... button of the tab, kept only in the window)
+type TermPrefs struct {
+	Match       string `json:"match"`
+	Scope       string `json:"scope"`
+	IgnoreBlank bool   `json:"ignoreBlank"`
+	IgnoreDash  bool   `json:"ignoreDash"`
+}
+
+// GetTermPrefs / SetTermPrefs: Settings > Preferences... > Advanced Search (the matching is the same setting as
+// Settings > Term matching)
+func (a *App) GetTermPrefs() TermPrefs {
+	s := a.settings
+	return TermPrefs{Match: s.TermMatch, Scope: s.TermScope, IgnoreBlank: !s.TermKeepBlank, IgnoreDash: !s.TermKeepDash}
+}
+
+func (a *App) SetTermPrefs(p TermPrefs) error {
+	if !termMatches[p.Match] || !searchScopes[p.Scope] {
+		return fmt.Errorf("unknown term preferences %+v", p)
+	}
+	a.settings.TermMatch, a.settings.TermScope = p.Match, p.Scope
+	a.settings.TermKeepBlank, a.settings.TermKeepDash = !p.IgnoreBlank, !p.IgnoreDash
+	return a.saveSettings()
+}
+
 // GetShowNull / SetShowNull: Settings > Show NULL
 func (a *App) GetShowNull() bool { return a.settings.ShowNull }
 
@@ -93,6 +123,9 @@ func loadSettings() Settings {
 	}
 	if !termMatches[s.TermMatch] {
 		s.TermMatch = "whole"
+	}
+	if !searchScopes[s.TermScope] {
+		s.TermScope = "all"
 	}
 	if !i18n.Valid(s.Language) {
 		s.Language = i18n.Langs[0]

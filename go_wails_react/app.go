@@ -927,12 +927,13 @@ func (a *App) ExportSearch(search string, tables []string) (string, error) {
 	})
 }
 
-// SearchTerms is the search of the Terms tab: lines = the pasted text, one term per line; table "" = all tables. A job
+// SearchTerms is the search of the Terms tab: lines = the pasted text, one term per line; table "" = all tables;
+// ignoreBlank / ignoreDash: the preferences of this search (standard 22). A job
 // with progress events and Cancel.
-func (a *App) SearchTerms(lines []string, contains bool, table string) (backend.TermsResult, error) {
+func (a *App) SearchTerms(lines []string, contains bool, table string, ignoreBlank, ignoreDash bool) (backend.TermsResult, error) {
 	ctx, done := a.startJob(false)
 	defer done()
-	res, err := a.dbManager.SearchTerms(ctx, lines, contains, table, a.progress)
+	res, err := a.dbManager.SearchTerms(ctx, lines, contains, table, backend.Ignore{Blank: ignoreBlank, Dash: ignoreDash}, a.progress)
 	if ctx.Err() != nil {
 		return backend.TermsResult{}, errors.New(i18n.T("err.queryCancelled"))
 	}
