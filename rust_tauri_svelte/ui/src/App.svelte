@@ -2751,10 +2751,18 @@
     background: color-mix(in srgb, var(--text) 10%, var(--bg));
   }
 
+  /* o rotulo acima da caixa no texto normal (o label do app e cinza e em negrito) */
+  .terms-tab .terms-label {
+    color: var(--text);
+    font-weight: 400;
+  }
+
+  /* o resultado encolhe ate 200 px (a grade rola por dentro); menos que isso, a aba rola */
   .terms-tab > .terms-result {
     display: flex;
     flex-direction: column;
-    flex: 1 0 200px;
+    flex: 1 1 200px;
+    min-height: 200px;
     gap: 8px;
   }
 
