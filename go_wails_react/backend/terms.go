@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"mdb2sql/i18n"
@@ -32,13 +33,24 @@ type TermsResult struct {
 	NotFound []string    `json:"notFound"` // terms that found nothing, in pasted order
 }
 
-// CleanTerms turns the pasted lines into terms: spaces at the ends removed, empty lines dropped, and a term already
-// in the list (ignoring case, as the search does) kept once; repeated = how many lines were such repeats
-func CleanTerms(lines []string) (terms []string, repeated int) {
+// Ignore: the lines that are not terms (Advanced Search preferences, standard 22): blank lines and lines with only "-"
+// (" - " too; "CGS-1" stays). Off, such a line is a term: the empty term finds empty cells, "-" is a term like any other
+type Ignore struct {
+	Blank bool `json:"blank"`
+	Dash  bool `json:"dash"`
+}
+
+// IgnoreBoth is the default: both kinds of lines are skipped
+var IgnoreBoth = Ignore{Blank: true, Dash: true}
+
+// CleanTerms turns the pasted lines into terms: spaces at the ends removed (the line is one term, spaces inside kept),
+// the lines of ignore dropped, and a term already in the list (ignoring case, as the search does) kept once;
+// repeated = how many lines were such repeats
+func CleanTerms(lines []string, ignore Ignore) (terms []string, repeated int) {
 	seen := map[string]bool{}
 	for _, line := range lines {
 		term := strings.TrimSpace(line)
-		if term == "" {
+		if (ignore.Blank && term == "") || (ignore.Dash && term == "-") {
 			continue
 		}
 		if key := strings.ToLower(term); seen[key] {
@@ -121,8 +133,18 @@ func termsWith(table string, schema []ColumnSchema, rowID bool, terms []string, 
 	with := "WITH base AS " + base + "SELECT " + rn + " AS mdb2sql_rn, * FROM " + quoteIdent(table) + "), v(ord, term) AS (VALUES " +
 		strings.Join(values, ", ") + "), "
 	if contains {
-		return with + "keys AS (SELECT mdb2sql_rn AS rn, lower(concat_ws(chr(31), " + strings.Join(texts, ", ") + ")) AS key FROM base), " +
-			"hits AS (SELECT DISTINCT k.rn, t.ord, t.term FROM keys k JOIN v t ON contains(k.key, lower(t.term)))"
+		if !slices.Contains(terms, "") {
+			return with + "keys AS (SELECT mdb2sql_rn AS rn, lower(concat_ws(chr(31), " + strings.Join(texts, ", ") + ")) AS key FROM base), " +
+				"hits AS (SELECT DISTINCT k.rn, t.ord, t.term FROM keys k JOIN v t ON contains(k.key, lower(t.term)))"
+		}
+		// the empty term (a blank line kept by the preferences) finds the empty cells, as in Whole value, never every row
+		trimmed := make([]string, len(texts))
+		for i, x := range texts {
+			trimmed[i] = "trim(" + x + ")"
+		}
+		return with + "keys AS (SELECT mdb2sql_rn AS rn, lower(concat_ws(chr(31), " + strings.Join(texts, ", ") + ")) AS key, [" +
+			strings.Join(trimmed, ", ") + "] AS cells FROM base), hits AS (SELECT DISTINCT k.rn, t.ord, t.term FROM keys k JOIN v t ON " +
+			"CASE WHEN t.term = '' THEN list_contains(k.cells, '') ELSE contains(k.key, lower(t.term)) END)"
 	}
 	for i := range texts {
 		texts[i] = "trim(" + texts[i] + ")"
@@ -171,13 +193,13 @@ func (m *DBManager) termsSelect(table string, terms []string, contains bool) (st
 
 // SearchTerms looks for the terms of lines (see CleanTerms) in every column of table, or with table "" of every
 // table: per term and table, how many rows have it. progress gets each table as its search starts; ctx stops it.
-func (m *DBManager) SearchTerms(ctx context.Context, lines []string, contains bool, table string, progress Progress) (TermsResult, error) {
+func (m *DBManager) SearchTerms(ctx context.Context, lines []string, contains bool, table string, ignore Ignore, progress Progress) (TermsResult, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
 		return TermsResult{}, fmt.Errorf("no database connected")
 	}
-	terms, repeated := CleanTerms(lines)
+	terms, repeated := CleanTerms(lines, ignore)
 	res := TermsResult{Terms: terms, Repeated: repeated, Hits: []TermHit{}, Tables: []TableHits{}, NotFound: []string{}}
 	if len(terms) == 0 {
 		res.Terms = []string{}
