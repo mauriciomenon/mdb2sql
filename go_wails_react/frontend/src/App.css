@@ -609,11 +609,18 @@ hr.faint {
   background: color-mix(in srgb, var(--text) 10%, var(--bg));
 }
 
+/* the result shrinks down to 200 px (the grid scrolls inside it), so the actions stay in view; less than that, the tab
+   scrolls */
 .terms > .terms-result {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  flex: 1 0 200px;
+  flex: 1 1 200px;
+  min-height: 200px;
+}
+
+.terms > .terms-result .terms-hits {
+  min-height: 0;
 }
 
 .terms-summary {
