@@ -153,8 +153,6 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         .{ "terms_only_in", " (only in {s})", " (só em {s})", " (solo en {s})" },
         // item 21: os botoes do layout novo da Pesquisa Avançada (Exibir > Pesquisar termos continua)
         .{ "terms_search", "Search", "Pesquisar", "Buscar" },
-        .{ "copy_rows", "Copy rows", "Copiar linhas", "Copiar filas" },
-        .{ "save_export", "Save/Export...", "Salvar/Exportar...", "Guardar/Exportar..." },
         .{ "terms_clear", "Clear", "Limpar", "Limpiar" },
         .{ "terms_run", "Search terms", "Pesquisar termos", "Buscar términos" },
         .{ "menu_save_as", "Save as...", "Salvar como...", "Guardar como..." },
@@ -170,8 +168,11 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         // item 13 d: a aba Termos vira Pesquisa Avançada (Exibir Ctrl+4 e Exportar)
         .{ "tab_terms", "Advanced Search", "Pesquisa Avançada", "Búsqueda Avanzada" },
         .{ "export_terms", "Advanced Search report", "Relatório da Pesquisa Avançada", "Informe de la Búsqueda Avanzada" },
-        // item 13 e: o texto de fundo da caixa com o exemplo em linhas separadas
-        .{ "terms_hint", "Paste the terms, one per line (for example, an Excel column). Example:\ntext1\ntext2\ntext3\nsearches the 3 terms in all tables or only in the selected table.", "Cole os termos, um por linha (por exemplo, uma coluna do Excel). Exemplo:\ntexto1\ntexto2\ntexto3\npesquisa os 3 termos em todas as tabelas ou só na tabela selecionada.", "Pegue los términos, uno por línea (por ejemplo, una columna de Excel). Ejemplo:\ntexto1\ntexto2\ntexto3\nbusca los 3 términos en todas las tablas o solo en la tabla seleccionada." },
+        // secao 22: o rotulo acima da caixa (a linha inteira e o termo) e o texto de fundo com um termo com espacos
+        .{ "terms_label", "Search terms: each line is one term.", "Termos de pesquisa: cada linha é um termo.", "Términos de búsqueda: cada línea es un término." },
+        .{ "terms_hint", "Type or paste the terms. Example:\nterm1\nterm with spaces\nterm3", "Digite ou cole os termos. Exemplo:\ntermo1\ntermo com espaços\ntermo3", "Escriba o pegue los términos. Ejemplo:\ntérmino1\ntérmino con espacios\ntérmino3" },
+        .{ "copy_rows", "Copy Data", "Copiar Dados", "Copiar Datos" },
+        .{ "terms_ignore_dash", "Ignore lines with only \"-\"", "Ignorar linhas só com \"-\"", "Ignorar líneas solo con \"-\"" },
         .{ "match_whole", "Whole value", "Valor inteiro", "Valor completo" },
         .{ "terms_progress", "Searching terms: table {d} of {d} ({s})", "Pesquisando termos: tabela {d} de {d} ({s})", "Buscando términos: tabla {d} de {d} ({s})" },
         .{ "copy_hits", "Copy the rows found in this table", "Copiar as linhas encontradas desta tabela", "Copiar las filas encontradas en esta tabla" },
