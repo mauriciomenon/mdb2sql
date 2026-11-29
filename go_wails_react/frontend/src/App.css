@@ -869,6 +869,7 @@ td[aria-selected='true'] {
   display: inline-grid;
   justify-items: center;
   white-space: nowrap;
+  vertical-align: top; /* on the baseline it added 1 px to the button (30 instead of 29) */
 }
 
 .sized > span {
