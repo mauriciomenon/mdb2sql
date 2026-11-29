@@ -284,7 +284,7 @@ const Capture = struct {
         app.close_popups = true;
         switch (action) {
             .sql_tab, .sql_error, .sql_write, .key_ctrl_enter => app.want_tab = .sql,
-            .terms, .terms_show, .terms_empty => app.want_tab = .terms,
+            .terms, .terms_show, .terms_empty, .prefs_terms => app.want_tab = .terms,
             .key_ctrl_1, .key_ctrl_2, .key_ctrl_f => {},
             else => app.want_tab = .data,
         }
@@ -443,6 +443,8 @@ const Capture = struct {
             },
             .about => app.want_about = true,
             .log, .log_error_open, .terms_empty => {},
+            .prefs_terms => app.want_prefs = .terms,
+            .prefs_settings => app.want_prefs = .settings,
             .log_error => {
                 // erro de verdade (SQL errado) com o Log recolhido: a barra de status mostra o erro em destaque
                 copyZ(&app.sql, "SELEC 1");
