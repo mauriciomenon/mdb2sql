@@ -163,16 +163,20 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   is not allowed` (the file, the converted copy and the memory database never change). The empty box shows
   `SELECT * FROM ...`; **Run** (Ctrl+Enter), first 10,000 rows shown; a run that works clears the previous error next
   to the button and in the status bar, an error clears the old grid.
-- **Advanced Search** tab (Ctrl+4), three blocks with an empty line between them. 1) The box for the pasted list (one
-  term per line, for example an Excel column; Enter searches, Ctrl+Enter adds a line) and right below it
-  `<n> input lines` at the left and, at the right, **Whole value** | **Contains** (default in **Settings > Term
-  matching**: whole value), **This table** | **All tables** (always starts in All tables, whatever the Data tab's
-  default scope) and **Search** at the end, thin separators between the groups. 2) A framed result area, empty
-  before a search: its first line is the summary (with This table it ends in `(only in <table>)`), then the tables
-  and the grid, and **Not found (<n>)** with its box and **Copy** at the right of the box. 3) At the bottom right
-  **Copy rows** (the rows found in the chosen table), **Save/Export...** (Excel, CSV, SQLite, DuckDB, as Export >
-  Advanced Search report) and **Clear** (the terms and the result); the first two need a result (empty lines and the
-  spaces at the ends do not count; a repeated term is searched once). Whole value: the cell as text, without the spaces
+- **Advanced Search** tab (Ctrl+4), top to bottom: "Search terms: each line is one term." above the box (type or
+  paste the terms, for example an Excel column; a line with spaces is one term; Enter searches, Ctrl+Enter adds a
+  line); under it `<n> input lines` at the left and **Clear** (the terms and the result) and **Search** at the right;
+  a faint line; the result (the summary, with This table ending in `(only in <table>)`, the tables and the grid, then
+  `showing X of Y rows`); **Preferences...** at the left and **Export...** (Excel, CSV, SQLite, DuckDB, as Export >
+  Advanced Search report), **Copy Data** (the rows found in the chosen table) and **Save** (the report in Excel) at the
+  right, the last three need a result; a faint line; **Not found (<n>)** with its box and **Copy** under it at the
+  right. Search, Save and that Copy are the highlighted buttons; every button of the tab and of the top bar has the
+  same size; the tab scrolls when it does not fit. **Preferences...** sets, for the next searches while the program is
+  open: **Term matching** (Whole value / Contains), **Search in** (This table / All tables) and **Input lines**
+  (**Ignore blank lines**, **Ignore lines with only "-"**: " - " is skipped, "CGS-1" stays; unchecked, a blank line is a
+  term that finds empty cells and "-" is a term like any other); a repeated term is searched once. The defaults (Whole
+  value, All tables, both boxes checked) are in **Settings > Preferences... > Advanced Search**. Whole value: the cell
+  as text, without the spaces
   at the ends, equals the term ignoring case; when a term reads as a number it also matches the columns that are
   numeric in the schema by value, with a loose reading of the term for US and BR/European formats: up to two
   readings, "." decimal with "," thousands and "," decimal with "." thousands, a thousands mark only before groups of
@@ -184,8 +188,8 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   `<found> of <n> terms found: <rows> rows in <tables> tables` on the first line of the result area, the tables with rows found as `<table> (<rows>)` and
   the grid of the chosen one: only the table's columns, with their names, order and types; each row found once, in
   the order of the first pasted term that found it and then of the table; limited like the Data tab with `showing X
-  of Y rows` (the rows count each row once). Below, **Not found (<n>)**: a read-only box, one term per line in the
-  pasted order, with **Copy**. Grid menu: the three copies, **Copy the rows found in this table** (every row found,
+  of Y rows` (the rows count each row once). **Not found (<n>)**: a read-only box, one term per line in the pasted
+  order. Grid menu: the three copies, **Copy the rows found in this table** (every row found,
   with the header, TAB separated) and **Advanced Search report** > Excel / CSV / SQLite / DuckDB (suggested name
   `<database> - Advanced Search.xlsx` in the screen language): one sheet (table, CSV file) per table with rows found,
   named after the table, with only its columns and types; no summary sheet and no term column. SQLite and DuckDB hold
@@ -236,7 +240,9 @@ While a file opens, the status line shows the time, a progress bar (tables conve
 - Numbers are right-aligned in the grids and in the row counts of the table list (headers too); arrows are `←` `→`.
 - **Settings > Theme**: System, Light, Dark. **Settings > Language**: English, Português (Brasil), Español.
   **Settings > Default search scope**: This table, All tables. **Settings > Term matching**: Whole value, Contains.
-  **Settings > Show NULL** (off by default). All are saved and apply at once, without restarting.
+  **Settings > Show NULL** (off by default). **Settings > Preferences...**: a window with the tabs General (the same
+  settings as this menu) and Advanced Search (the defaults of the search). All are saved and apply at once, without
+  restarting.
 - **Help > About mdb2sql** (the same lines in the 4 versions): `MDB2SQL (Zig)`, `Version 1.3.0 - commit <full hash> -
   <date>` (`dev` outside the official build), the runtime (Zig, Dear ImGui, GLFW, OpenGL), `Tools: SQLite, DuckDB,
   mdbtools` with their versions, `ODBC driver support, if installed.` (Windows), the author, `License: GPLv2` and the

@@ -77,6 +77,11 @@ pub const Settings = struct {
     log_frac: f32 = default_log_frac, // altura do painel de Log, fracao da janela
     search_scope: SearchScope = .all, // escopo padrao da busca da aba Dados: Todas as tabelas (item 18 a)
     term_match: TermMatch = .whole, // comparacao padrao da pesquisa de termos
+    // padroes da Pesquisa Avancada (Configuracoes > Preferencias..., secao 22): onde pesquisar e as linhas que viram
+    // termo (gravadas como "manter": o arquivo antigo, sem a chave, fica com o padrao, ignorar)
+    terms_scope: SearchScope = .all,
+    terms_keep_blank: bool = false,
+    terms_keep_dash: bool = false,
     show_null: bool = false, // ligado, NULL aparece como "NULL"; desligado (padrao), celula vazia
     last_dir_buf: [2048]u8 = undefined,
     last_dir_len: usize = 0,
@@ -142,6 +147,9 @@ pub const Settings = struct {
             if (std.mem.eql(u8, key, "search_scope")) s.search_scope = std.meta.stringToEnum(SearchScope, value) orelse .all;
             if (std.mem.eql(u8, key, "term_match")) s.term_match = std.meta.stringToEnum(TermMatch, value) orelse .whole;
             if (std.mem.eql(u8, key, "show_null")) s.show_null = std.mem.eql(u8, value, "1");
+            if (std.mem.eql(u8, key, "terms_scope")) s.terms_scope = std.meta.stringToEnum(SearchScope, value) orelse .all;
+            if (std.mem.eql(u8, key, "terms_keep_blank")) s.terms_keep_blank = std.mem.eql(u8, value, "1");
+            if (std.mem.eql(u8, key, "terms_keep_dash")) s.terms_keep_dash = std.mem.eql(u8, value, "1");
             // saved=<conversor>|<tamanho>|<data>|<tamanho do sqlite>|<data do sqlite>|<access>TAB<sqlite> (na ordem: mais
             // recente primeiro)
             if (std.mem.eql(u8, key, "saved") and s.saved_len < max_saved) if (parseSaved(value)) |e| {
@@ -169,6 +177,7 @@ pub const Settings = struct {
             s.theme,        s.lang,       @intFromBool(s.log_open),  s.log_frac,
             s.search_scope, s.term_match, @intFromBool(s.show_null), s.lastDir(),
         });
+        try w.print("terms_scope={t}\r\nterms_keep_blank={d}\r\nterms_keep_dash={d}\r\n", .{ s.terms_scope, @intFromBool(s.terms_keep_blank), @intFromBool(s.terms_keep_dash) });
         for (s.saved[0..s.saved_len]) |*e|
             try w.print("saved={d}|{d}|{d}|{d}|{d}|{s}\t{s}\r\n", .{ converter_version, e.src_key.size, e.src_key.mtime, e.dest_key.size, e.dest_key.mtime, e.src(), e.dest() });
     }
@@ -304,7 +313,7 @@ test "default folder of the save dialog" {
 }
 
 test "settings round trip through the file" {
-    var s: Settings = .{ .theme = .dark, .lang = .pt_br, .log_open = true, .log_frac = 0.22, .search_scope = .all, .term_match = .contains, .show_null = true };
+    var s: Settings = .{ .theme = .dark, .lang = .pt_br, .log_open = true, .log_frac = 0.22, .search_scope = .all, .term_match = .contains, .show_null = true, .terms_scope = .table, .terms_keep_dash = true };
     s.setLastDir("C:\\pasta com espaço");
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
@@ -320,6 +329,10 @@ test "settings round trip through the file" {
     try t.expectEqual(.contains, back.term_match);
     try t.expectEqual(.whole, Settings.parse("term_match=x\n").term_match); // padrao: valor inteiro
     try t.expect(back.show_null);
+    // secao 22: os padroes da Pesquisa Avancada; arquivo antigo: Todas as tabelas, as duas linhas ignoradas
+    try t.expect(back.terms_scope == .table and back.terms_keep_dash and !back.terms_keep_blank);
+    const old_file = Settings.parse("theme=dark\n");
+    try t.expect(old_file.terms_scope == .all and !old_file.terms_keep_blank and !old_file.terms_keep_dash);
     // padrao: busca em Todas as tabelas (item 18 a), NULL como celula vazia (arquivo de versao anterior tambem)
     try t.expectEqual(.all, Settings.parse("theme=dark\n").search_scope);
     try t.expectEqual(.table, Settings.parse("search_scope=table\n").search_scope); // a escolha salva continua valendo

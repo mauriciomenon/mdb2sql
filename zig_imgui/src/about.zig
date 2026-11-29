@@ -110,7 +110,8 @@ test "item 18 b: About lines: version with the full commit (or dev), runtime, to
 
 test "UI texts: one Export button, no copyright line, no lecturing hints" {
     const ui = @embedFile("main.zig");
-    try std.testing.expectEqual(1, std.mem.count(u8, ui, "button(tr(\"export_button\"))")); // o Exportar... da barra de cima
+    // o Exportar... da barra de cima e o da Pesquisa Avancada (o relatorio dela, secao 22)
+    try std.testing.expectEqual(2, std.mem.count(u8, ui, "sizedButton(tr(\"export_button\"), bw, false)"));
     try std.testing.expectEqual(1, std.mem.count(u8, ui, "button(tr(\"columns_button\"))"));
     // o botao e o menu Arquivo > Exportar usam a mesma lista exportItems; o banco inteiro saiu dela (Arquivo > Salvar)
     try std.testing.expectEqual(2, std.mem.count(u8, ui, "app.exportItems()"));
@@ -195,13 +196,14 @@ test "item 19 e: the Advanced Search report is suggested as \"<database> - Pesqu
 test "item 17: Advanced Search starts in All tables, never the Data tab default scope; This table says where it searched" {
     const ui = @embedFile("main.zig");
     try std.testing.expect(std.mem.indexOf(u8, ui, "terms_scope: settings.SearchScope = .all,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, "app.terms_scope = app.prefs.terms_scope;") != null); // o padrao proprio (secao 22)
     try std.testing.expect(std.mem.indexOf(u8, ui, "terms_scope = app.prefs.search_scope") == null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "app.terms_scope = s;") == null);
     try expectOrder("fn drawTermsResult(", &.{ "\"terms_summary\"", "if (res.only) |ti|", "\"terms_only_in\"" });
 }
 
 test "item 14: top bar path | Open... | Export...: Open... opens the file dialog, Enter goes by the typed path rule; no Browse" {
-    try expectOrder("// Barra superior (item 14)", &.{ "\"##path\"", "app.openTyped();", "if (button(tr(\"open\"))) app.want_browse = true;", "tr(\"export_button\")" });
+    try expectOrder("// Barra superior (item 14)", &.{ "\"##path\"", "app.openTyped();", "if (sizedButton(tr(\"open\"), bw, false)) app.want_browse = true;", "tr(\"export_button\")" });
     try expectOrder("fn openTyped(", &.{ ".pick => app.want_browse = true", ".not_found => app.status.set(true, \"err_file_not_found\"", ".open => app.want_open = true" });
     try std.testing.expect(std.mem.indexOf(u8, @embedFile("main.zig"), "tr(\"browse\")") == null);
     // F5 e Arquivo > Reabrir sem arquivo aberto: a caixa de escolher arquivo (o item do menu fica habilitado)
@@ -228,20 +230,22 @@ test "item 18 b: About, the same in the 4: title, version, runtime, tools, ODBC,
         try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
 }
 
-test "item 21: Advanced Search layout: box; input lines | matching, scope, Search at the end; framed result with the summary first, tables, grid, not found with Copy at its right; footer Copy rows, Save/Export..., Clear" {
+test "section 22: Advanced Search layout v8: label, box; input lines | Clear Search; faint line; result; Preferences... | Export... Copy Data Save; faint line; not found with Copy under it" {
     try expectOrder("fn drawTerms(", &.{
-        "\"##terms\"",                        "tr(\"terms_hint\")",                "ImGuiInputTextFlags_CtrlEnterForNewLine",
-        "\"terms_lines\"",                    "segmented(1, &match_l",             "tr(\"match_tip\")",
-        "vline();",                           "segmented(2, &scope_l",             "vline();",
-        "button(search_l)",                   "igDummy(.{ .x = 0, .y = blank })", "\"##terms_result\"",
-        "app.drawTermsResult()",              "igDummy(.{ .x = 0, .y = blank })", "button(copy_l)",
-        "app.want_terms_copy = true",         "button(save_l)",                    "button(clear_l)",
-        "app.clearTerms();",                  "termsReportFormats()",
+        "\"##terms_page\"",                     "tr(\"terms_label\")",                        "\"##terms\"",
+        "tr(\"terms_hint\")",                   "ImGuiInputTextFlags_CtrlEnterForNewLine",    "\"terms_lines\"",
+        "sizedButton(tr(\"terms_clear\"), bw, false)", "app.clearTerms();",                    "sizedButton(tr(\"terms_search\"), bw, true)",
+        "faintLine();",                         "\"##terms_result\"",                         "app.drawTermsResult()",
+        "sizedButton(tr(\"terms_preferences\"), bw, false)", "sizedButton(tr(\"export_button\"), bw, false)", "sizedButton(tr(\"copy_rows\"), bw, false)",
+        "app.want_terms_copy = true",           "sizedButton(tr(\"btn_save\"), bw, true)",   "app.want_export = .terms_xlsx",
+        "termsReportFormats()",                 "faintLine();",                                "\"not_found_title\"",
+        "\"##notfound\"",                       "sizedButton(tr(\"copy\"), bw, true)",
     });
-    try expectOrder("fn drawTermsResult(", &.{ "\"terms_summary\"", "\"terms_only_in\"", "\"##terms_tables\"", "drawGrid(\"##termsgrid\"", "\"rows_showing\"", "\"not_found_title\"", "\"##notfound\"", "button(copy_l)" });
+    try expectOrder("fn drawTermsResult(", &.{ "\"terms_summary\"", "\"terms_only_in\"", "\"##terms_tables\"", "drawGrid(\"##termsgrid\"", "\"rows_showing\"" });
     const ui = @embedFile("main.zig");
     // sai "N termos", a caixa do resumo na linha dos controles e o botao "Pesquisar termos" da aba (fica no menu)
-    for ([_][]const u8{ "\"terms_count\"", "\"terms_repeated\"", "frameText(", "button(run_l)" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
+    // e saem da aba os seletores em caixa (vao para as Preferencias) e a moldura do resultado (secao 22)
+    for ([_][]const u8{ "\"terms_count\"", "\"terms_repeated\"", "frameText(", "button(run_l)", "segmented(1, &match_l", "segmented(2, &scope_l" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
     try expectOrder("if (ig.igBeginMenu(view_l", &.{"tr(\"terms_run\"), \"Ctrl+Enter\""});
     // a aba nova vem depois da SQL; Ctrl+4 a abre
     try expectOrder("fn drawContent(", &.{ "\"tab_data\"", "\"tab_schema\"", "\"tab_sql\"", "\"tab_terms\"" });
