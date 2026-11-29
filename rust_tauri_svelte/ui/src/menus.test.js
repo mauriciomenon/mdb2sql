@@ -95,6 +95,8 @@ const TREE = [
   '    Valor inteiro',
   '    Contém',
   '  Exibir NULL',
+  '  --',
+  '  Preferências...',
   'Ajuda >',
   '  Sobre o mdb2sql',
 ];

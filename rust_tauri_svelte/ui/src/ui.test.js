@@ -39,16 +39,18 @@ const count = (text, needle) => text.split(needle).length - 1;
 // Copiar (texto do Go): o comando do aviso de X11 e a linha da barra de status, cada um no seu lugar
 // "tabela (n)" (o texto do catalogo sem os valores fica "()"): a lista da busca em todas as tabelas (Dados) e a das
 // tabelas com acerto (Termos), uma em cada aba, no mesmo formato (BRIEF 7d)
-const DIALOG_DISMISS = [en['common.close'], en['common.cancel'], '×', en['x11.copy'], '()'];
+// OK: cada dialogo tem o seu (Preferencias, secao 22, e os outros)
+const DIALOG_DISMISS = [en['common.close'], en['common.cancel'], en['common.ok'], '×', en['x11.copy'], '()'];
 const repeated = (labels) => labels.filter((label, i) => labels.indexOf(label) !== i && !DIALOG_DISMISS.includes(label));
 
 test('the main window has no repeated button or menu item', () => {
   const app = markup('./App.svelte');
   const labels = buttonLabels(app);
-  for (const label of ['Open...', 'Export...', 'Columns...', 'Run', 'Search', 'Copy rows', 'Save/Export...', 'Clear', 'Copy all']) {
+  for (const label of ['Open...', 'Export...', 'Columns...', 'Run', 'Search', 'Preferences...', 'Copy Data', 'Save', 'Clear', 'Copy all']) {
     assert.ok(labels.includes(label), `${label} in ${labels.join(', ')}`);
   }
-  assert.deepEqual(repeated(labels), []);
+  // secao 22: o Exportar... da Pesquisa Avancada (o relatorio dela) alem do Exportar... do topo (aprovado no mockup v8)
+  assert.deepEqual(repeated(labels), ['Export...']);
   // os menus saem todos da arvore de menus.js (menus.test.js), desenhados por um snippet so; a lista de exportacao e
   // uma so (EXPORT_MENU), mostrada pelo menu Arquivo (dentro de MENUS) e pelo botao Exportar... do topo
   assert.equal(count(app, '{#snippet menuItems(items, depth)}'), 1);
@@ -64,7 +66,7 @@ test('the main window has no repeated button or menu item', () => {
   assert.match(code, /\n {6}close: \{ run: closeDatabase, off: busy \|\| !open \},/);
   assert.equal(count(app, 'onclick={copyLog}'), 1); // Copiar tudo do Log = Editar > Copiar todo o Log
   assert.match(code, /\n {6}copyLog: \{ run: copyLog, off: !log\.length \},/);
-  assert.deepEqual(labels.filter((label) => /^export/i.test(label)), ['Export...']);
+  assert.deepEqual(labels.filter((label) => /^export/i.test(label)), ['Export...', 'Export...']);
 });
 
 // padrao item 17: exportar a tabela com pesquisa ou filtro ativo pergunta "tabela inteira" ou "so as N linhas
@@ -229,7 +231,7 @@ test('keyboard shortcuts are those of the menu items', () => {
   // Ctrl+Enter do SQL so pela janela (o editor tinha o seu e rodaria duas vezes); a caixa dos termos tem o seu (secao
   // 21: Enter pesquisa, Ctrl+Enter quebra a linha) e para o Enter ali, o atalho da janela nao roda de novo
   assert.doesNotMatch(markup('./App.svelte').match(/<textarea\s+bind:value=\{sql\}[\s\S]*?<\/textarea>/)[0], /onkeydown/);
-  assert.match(markup('./App.svelte').match(/<textarea\s+bind:value=\{termsText\}[\s\S]*?<\/textarea>/)[0], /onkeydown=\{termsKeydown\}/);
+  assert.match(markup('./App.svelte').match(/<textarea\s+id=\"terms-text\"\s+bind:value=\{termsText\}[\s\S]*?<\/textarea>/)[0], /onkeydown=\{termsKeydown\}/);
   // na grade: Ctrl+C copia a celula, Ctrl+Shift+C a linha, Espaco marca a linha da celula escolhida
   const grid = readFileSync(new URL('./Grid.svelte', import.meta.url), 'utf8');
   assert.match(grid, /event\.ctrlKey && event\.key\.toLowerCase\(\) === 'c' && selected/);
@@ -260,7 +262,7 @@ test('top bar: path field, Open..., Export... and drag and drop', () => {
 // digitado abre com Enter; arquivo que nao existe da so "Arquivo nao encontrado: {caminho}" (sem "Nao foi possivel abrir")
 test('Open... opens the file box, empty Enter too, missing file gives the short message', () => {
   const header = markup('./App.svelte').match(/<header>[\s\S]*?<\/header>/)[0];
-  assert.match(header, /<button type="button" onclick=\{browse\} disabled=\{busy\}>\{t\('file\.open'\)\}<\/button>/);
+  assert.match(header, /<button type="button" class="secondary" style:width=\{sameWidth\} use:measureSame onclick=\{browse\} disabled=\{busy\}>\{t\('file\.open'\)\}<\/button>/);
   assert.doesNotMatch(header, /type="submit"|header\.browse|header\.open/);
   assert.match(header, /<form onsubmit=\{openDatabase\}>/);
   const open = appFunction('openDatabase');
@@ -490,7 +492,8 @@ test('buttons in a tab row all have the same height', () => {
   assert.match(css, /\n {2}\.limit select \{\s*padding: 2\.4px 6px;\s*\}/);
   // as linhas com botao: Dados (seletor, Colunas...), SQL (Executar), Pesquisa Avancada (seletores, Pesquisar termos)
   const ui = markup('./App.svelte');
-  for (const bar of ['<div class="table-bar data-bar">', '<div class="table-bar">\n            <button type="button" title={t(\'sql.runTip\')} onclick={runSql}', '<div class="table-bar terms-bar">']) {
+  // secao 22: os da Pesquisa Avancada tem a altura dos do topo (fora da table-bar), todos da mesma largura
+  for (const bar of ['<div class="table-bar data-bar">', '<div class="table-bar">\n            <button type="button" title={t(\'sql.runTip\')} onclick={runSql}', '<div class="terms-bar">']) {
     assert.ok(ui.includes(bar), bar);
   }
 });
@@ -556,100 +559,76 @@ test('Data grid: mark column, marked rows on top, only-marked box', () => {
   assert.match(app, /\n {6}unmarkAll: \{ run: unmarkAll, off: !markedRows\.length \},/);
 });
 
-// secao 21 (layout aprovado pelo dono): (1) a caixa dos termos e embaixo "N linhas de entrada" a esquerda e, encostados
-// a direita, Valor inteiro | Contem, separador, Esta tabela | Todas as tabelas, separador, [Pesquisar] no fim (Cancelar
-// enquanto roda); (2) a area do resultado com moldura: o resumo (ou o progresso) na primeira linha, as tabelas e a grade,
-// a contagem embaixo da grade, os nao encontrados com Copiar a direita da caixa; (3) a barra de saida: Copiar linhas,
-// Salvar/Exportar... e Limpar. Resultado velho nunca aparece
-test('Terms tab: input, framed result with the summary on top, output bar', () => {
+// secao 22 (mockup v8 aprovado pelo dono): rotulo e caixa; "N linhas de entrada" | Limpar Pesquisar (Cancelar enquanto
+// roda); linha tenue; o resultado (resumo ou progresso, tabelas e grade, a contagem); Preferencias... | Exportar...
+// Copiar Dados Salvar; linha tenue; os nao encontrados com Copiar embaixo a direita. Resultado velho nunca aparece
+test('Terms tab: label and box, Clear and Search, faint lines, result, actions, not found (section 22)', () => {
   const ui = markup('./App.svelte');
   const terms = ui.slice(ui.indexOf("{:else if tab === 'terms'}"), ui.indexOf('{:else if !selectedTable}'));
   const order = [
     '<div class="terms-tab">',
-    '<textarea',
+    "<label class=\"terms-label\" for=\"terms-text\">{t('terms.label')}</label>",
     'bind:value={termsText}',
     'onkeydown={termsKeydown}',
-    '<span class="terms-lines">',
+    '<div class="terms-bar">',
     "t('terms.lines', { count: fmt(termList.terms.length + termList.repeated) })",
-    "{@render choice(MATCHES, match, (id) => (match = id), t('settings.match'), t('match.help'))}",
-    '<span class="separator" aria-hidden="true"></span>',
-    "{@render choice(SCOPES, termsScope, (id) => (termsScope = id), t('scope.label'))}",
+    "onclick={clearTerms}>{t('terms.clear')}",
     "onclick={runTerms} disabled={!canRunTerms}>{t('terms.search')}",
+    '<hr class="faint" />',
     '<section class="terms-result" aria-labelledby="terms-summary">',
     '<h2 id="terms-summary">',
     't(termsKey(termsResult), termsValues(termsResult))',
-    '</h2>',
     '<div class="terms-found">',
     "t('found.item'",
     '<Grid',
     "t('data.showingMatches'",
-    "t('terms.notFound'",
-    '<div class="not-found-box">',
-    "<textarea readonly rows=\"3\" value={termsResult.notFound.join('\\n')}",
-    "onclick={copyNotFound} disabled={!termsResult.notFound.length}>{t('status.copy')}",
-    '<div class="terms-out">',
-    "onclick={copyTermHits} disabled={!termsTable}>{t('terms.copyRows')}",
+    '<div class="terms-actions">',
+    "onclick={() => openPrefs(false)}>{t('terms.preferences')}",
     "disabled={!canExport('terms')}",
-    "{t('terms.saveExport')}",
+    "{t('header.export')}",
     '<div class="dropdown end up" role="menu" aria-label={t(\'export.terms\')}>{@render menuItems(TERMS_EXPORT, 0)}</div>',
-    "onclick={clearTerms}>{t('terms.clear')}",
-  ].map((needle) => terms.indexOf(needle));
-  assert.ok(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), order.join(','));
+    "onclick={copyTermHits} disabled={!termsTable}>{t('terms.copyRows')}",
+    "onclick={() => startExport('terms', 'xlsx')} disabled={!canExport('terms')}>{t('file.save')}",
+    '<hr class="faint" />',
+    "t('terms.notFound'",
+    '<textarea readonly rows="5"',
+    "onclick={copyNotFound} disabled={!termsResult?.notFound.length}>{t('status.copy')}",
+  ].map((needle, i, all) => (all.at = terms.indexOf(needle, i ? all.at + 1 : 0))); // cada um depois do anterior
+  assert.ok(order.every((v) => v >= 0), order.join(','));
   assert.match(terms, /placeholder=\{t\('terms\.hint'\)\}/);
-  assert.doesNotMatch(terms, /terms-info|t\('terms\.run'\)/); // sai a caixa do 18 c; o botao diz so Pesquisar
-  // um separador entre as opcoes e outro antes do Pesquisar (o botao no fim)
-  assert.match(terms, /\{@render choice\(SCOPES[^\n]*\n\s*<span class="separator" aria-hidden="true"><\/span>\s*\{#if termsWork\}/);
-  // resultado: antes de pesquisar a area fica vazia (moldura sem conteudo); o resumo e a primeira linha dela
-  assert.match(terms, /<section class="terms-result" aria-labelledby="terms-summary">\s*\{#if termsWork \|\| termsResult\}\s*<h2 id="terms-summary">/);
-  const termsCss = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8').match(/<style>([\s\S]*)<\/style>/)[1];
-  // uma linha vazia entre os blocos; moldura no resultado; "N linhas de entrada" a esquerda, o resto a direita
-  assert.match(termsCss, /\n {2}\.terms-tab \{[^}]*gap: 1\.4em;/);
-  assert.match(termsCss, /\n {2}\.terms-result \{[^}]*border: 1px solid var\(--border\);/);
-  assert.match(termsCss, /\n {2}\.terms-lines \{\s*margin-right: auto;/);
-  assert.match(termsCss, /\n {2}\.terms-bar \.separator \{\s*align-self: stretch;\s*width: 1px;\s*background: var\(--border\);/);
-  assert.match(termsCss, /\n {2}\.not-found-box \{\s*display: flex;\s*align-items: flex-start;/);
-  assert.match(termsCss, /\n {2}\.terms-out \{\s*display: flex;\s*justify-content: flex-end;/);
-  assert.match(termsCss, /\n {2}\.dropdown\.up \{\s*top: auto;\s*bottom: 100%;/);
-  // Salvar/Exportar... = os 4 formatos de Exportar > Relatorio da Pesquisa Avancada; Limpar apaga termos e resultado
+  // saem os seletores em caixa da aba (vao para Preferencias...) e a moldura; todo botao com a mesma largura; em
+  // destaque (sem a classe secondary) so Pesquisar, Salvar e o Copiar dos nao encontrados
+  assert.doesNotMatch(terms, /@render choice|class="separator"|terms-out|not-found-box/);
+  assert.equal(count(terms, 'style:width={sameWidth}'), 8); // Limpar, Cancelar, Pesquisar, Preferencias..., Exportar..., Copiar Dados, Salvar, Copiar
+  const css = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8').match(/<style>([\s\S]*)<\/style>/)[1];
+  assert.match(css, /\n {2}\.terms-tab \{[^}]*overflow-y: auto;/); // a aba rola quando nao cabe
+  assert.match(css, /\n {2}hr\.faint \{[^}]*height: 1px;[^}]*background: color-mix\(in srgb, var\(--text\) 10%, var\(--bg\)\);/);
+  assert.doesNotMatch(css.match(/\n {2}\.terms-tab > \.terms-result \{[^}]*\}/)[0], /border/);
+  assert.match(css, /\n {2}\.not-found button \{\s*align-self: flex-end;/);
+  assert.match(css, /\n {2}\.dropdown\.up \{\s*top: auto;\s*bottom: 100%;/);
   assert.match(readFileSync(new URL('./App.svelte', import.meta.url), 'utf8'), /const TERMS_EXPORT = EXPORT_MENU\.find\(\(\[id\]\) => id === 'export\.terms'\)\[2\];/);
   assert.match(appFunction('clearTerms'), /termsText = '';\s*dropTerms\(\);/);
   // Enter pesquisa; Ctrl+Enter quebra a linha (no cursor); o Enter nao chega ao atalho da janela
   const keys = appFunction('termsKeydown');
   assert.match(keys, /if \(e\.key !== 'Enter' \|\| e\.shiftKey \|\| e\.altKey\) return;\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*if \(!e\.ctrlKey\) return runTerms\(\);/);
   assert.match(keys, /box\.setRangeText\('\\n', box\.selectionStart, box\.selectionEnd, 'end'\);\s*termsText = box\.value;/);
-  assert.deepEqual(
-    ['terms.search', 'terms.lines', 'terms.copyRows', 'terms.saveExport', 'terms.clear'].map((k) => [CATALOG_PT, en, CATALOG_ES].map((c) => c[k].replace('{count} {count|linha|linhas}', 'N linhas').replace('{count} input {count|line|lines}', 'N input lines').replace('{count} {count|línea|líneas}', 'N líneas'))),
-    [
-      ['Pesquisar', 'Search', 'Buscar'],
-      ['N linhas de entrada', 'N input lines', 'N líneas de entrada'],
-      ['Copiar linhas', 'Copy rows', 'Copiar filas'],
-      ['Salvar/Exportar...', 'Save/Export...', 'Guardar/Exportar...'],
-      ['Limpar', 'Clear', 'Limpiar'],
-    ],
-  );
-  assert.match(terms, /\{#if termsWork\}\s*<button type="button" class="secondary" onclick=\{\(\) => invoke\('cancel_terms'\)\}>\{t\('common\.cancel'\)\}<\/button>/);
-  assert.match(terms, /t\('terms\.progress', \{ done: termsWork\.total \? termsWork\.done \+ 1 : 0, total: termsWork\.total, item: termsWork\.item \}\)/);
-  assert.match(terms, /onclick=\{copyNotFound\} disabled=\{!termsResult\.notFound\.length\}>\{t\('status\.copy'\)\}/);
+  assert.match(terms, /\{#if termsWork\}\s*<button type="button" class="secondary" style:width=\{sameWidth\} onclick=\{\(\) => invoke\('cancel_terms'\)\}>\{t\('common\.cancel'\)\}<\/button>/);
   const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
   assert.match(app, /\['terms', 'tabs\.terms'\],\s*\];/); // a aba depois de SQL
-  // o padrao dos seletores vem de Configuracoes: Comparacao dos termos (inicial Valor inteiro) e Escopo padrao da busca
-  assert.match(app, /let defaultMatch = \$state\(loadSetting\(MATCH_KEY\) === 'contains' \? 'contains' : 'whole'\);\s*let match = \$state\(defaultMatch\);/);
-  // secao 17 (defeito achado pelo dono): a Pesquisa Avancada abre sempre em Todas as tabelas, nunca no escopo padrao
-  // da aba Dados (que comeca em Esta tabela); com Esta tabela o resumo diz "(so em {tabela})"
-  assert.match(app, /\n {2}let termsScope = \$state\('all'\);/);
+  // Preferencias (secao 22): as desta pesquisa comecam nos padroes gravados (Todas as tabelas, secao 17; as duas caixas
+  // de ignorar marcadas); Configuracoes > Preferencias... grava e ja aplica
+  assert.match(app, /let termsScope = \$state\(savedPrefs\.scope\);/);
+  assert.match(app, /let termList = \$derived\(parseTerms\(termsText, ignore\)\);/);
+  assert.match(appFunction('loadTermPrefs'), /const scope = loadSetting\(TERMS_SCOPE_KEY\) === 'table' \? 'table' : 'all';/);
+  assert.match(appFunction('savePrefs'), /applyTermPrefs\(terms\);\s*if \(!general\) return;/);
   assert.doesNotMatch(appFunction('setDefaultScope'), /termsScope/);
   assert.match(appFunction('runTerms'), /const table = termsScope === 'table' \? selectedTable : null;[\s\S]*termsResult = \{ terms, only: table, \.\.\.termsOutcome\(terms, hits\) \};\s*showStatus\(termsKey\(termsResult\), termsValues\(termsResult\)\);/);
-  assert.match(app, /const termsKey = \(r\) => \(r\.only \? 'terms\.summaryIn' : 'terms\.summary'\);/);
-  assert.match(app, /const termsValues = \(r\) => \(\{[^\n]*table: r\.only \}\);/);
   const run = appFunction('runTerms');
-  assert.match(run, /dropTerms\(\);\s*const run = termsRun;/);
   assert.match(run, /const hits = await invoke\('search_terms', \{ terms, whole: match === 'whole', table \}\);\s*if \(run !== termsRun\) return;/);
   assert.match(run, /if \(termsResult\.tables\.length\) await openTermsTable\(termsResult\.tables\[0\]\.table\);/); // a primeira ja escolhida
   assert.match(appFunction('dropTerms'), /termsRun\+\+;\s*termsWork = null;\s*termsResult = null;/);
-  assert.match(appFunction('resetTable'), /dropTerms\(\);/);
   // a grade: limite de linhas como em Dados (Linhas 100/500/1000)
   assert.match(appFunction('openTermsTable'), /const page = await invoke\('terms_rows', \{ table, limit \}\);\s*if \(run === termsRun && table === termsTable\) termsPage = page;/);
-  assert.match(appFunction('setLimit'), /limit = next;\s*offset = 0;\s*openTable\(selectedTable\);\s*if \(termsTable\) openTermsTable\(termsTable\);/);
 });
 
 // item 11 do dono, como o menu do cabecalho do ImGui: Ajustar coluna/todas em toda grade (a borda do cabecalho
@@ -730,13 +709,14 @@ test('log panel collapses and expands in one click and always starts closed', ()
 test('every dialog has a visible default button, Enter and Esc', () => {
   const app = markup('./App.svelte');
   const dialogs = [...app.matchAll(/<dialog[\s\S]*?<\/dialog>/g)].map((m) => m[0]);
-  // Sobre, X11, pergunta com botoes (sair, exportacao em andamento, tabela inteira/linhas encontradas), Colunas, progresso
-  assert.equal(dialogs.length, 5);
+  // Sobre, X11, pergunta com botoes (sair, exportacao em andamento, tabela inteira/linhas encontradas), Preferencias
+  // (secao 22), Colunas, progresso
+  assert.equal(dialogs.length, 6);
   // a pergunta desenha os botoes da lista: o primary e o padrao (toda pergunta de App.svelte tem um)
   for (const d of dialogs) assert.match(d, /<button type="button" class="[^"]*default[^"]*"|class=\{button\.primary \? 'default' : 'secondary'\}/, d.slice(0, 80));
   const code = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
   for (const asked of code.matchAll(/await ask\(\{[\s\S]*?buttons: \[([\s\S]*?)\],/g)) assert.equal(count(asked[1], 'primary: true'), 1, asked[1]);
-  for (const name of ['aboutDialog', 'x11Dialog', 'progressDialog', 'askDialog']) {
+  for (const name of ['aboutDialog', 'x11Dialog', 'progressDialog', 'askDialog', 'prefsDialog']) {
     assert.ok(code.includes(`${name}.querySelector('button.default')`), name); // foco inicial no botao padrao
   }
   assert.match(code, /onkeydown=\{\(e\) => e\.key === 'Enter' && columnsDialog\.close\(\)\}/);

@@ -60,6 +60,8 @@
   const NULL_KEY = 'mdb2sql.showNull'; // 'on' = celula NULL mostra "NULL" (padrao, sem valor gravado: vazia)
   const SCOPE_KEY = 'mdb2sql.searchScope'; // 'table' = a pesquisa comeca em Esta tabela (padrao: Todas as tabelas, secao 18 a)
   const MATCH_KEY = 'mdb2sql.termMatch'; // 'contains' = a pesquisa de termos comeca em Contem (padrao: Valor inteiro)
+  const TERMS_SCOPE_KEY = 'mdb2sql.termScope'; // 'table' = a Pesquisa Avancada comeca em Esta tabela (padrao: Todas)
+  const TERMS_KEEP_KEY = 'mdb2sql.termKeep'; // 'blank', 'dash' ou 'blank,dash': linhas que viram termo (padrao: nenhuma)
   // Access ja convertido e salvo (SQLite ou DuckDB): { [chave do Access]: { dest, destKey } } com as chaves de file_key
   // (caminho, tamanho, data). Fica entre execucoes; as 50 mais recentes
   const SAVED_KEY = 'mdb2sql.savedSqlite';
@@ -119,6 +121,25 @@
   let progress = $state.raw(null); // { label, path, done, total, item } da exportacao em andamento
   let exportEnd = Promise.resolve(); // termina quando a exportacao em andamento para (sair espera por ela)
   let askDialog;
+  let prefsDialog; // Preferencias (da aba ou de Configuracoes), secao 22
+  // secao 22: os botoes da barra de cima e da Pesquisa Avancada com uma largura so, a do maior texto deles nos 3
+  // idiomas (medida uma vez, num clone invisivel do Abrir...), nunca a do proprio texto
+  const SAME_KEYS = ['file.open', 'header.export', 'terms.clear', 'terms.search', 'common.cancel', 'terms.preferences', 'terms.copyRows', 'file.save', 'status.copy'];
+  let sameWidth = $state('');
+  function measureSame(button) {
+    const probe = button.cloneNode(false);
+    probe.style.cssText = 'position: absolute; visibility: hidden; width: auto';
+    button.after(probe);
+    let width = 0;
+    for (const [code] of LANGS) {
+      for (const key of SAME_KEYS) {
+        probe.textContent = translator(code)(key);
+        width = Math.max(width, probe.getBoundingClientRect().width);
+      }
+    }
+    probe.remove();
+    sameWidth = `${Math.ceil(width)}px`;
+  }
   let question = $state.raw(null); // pergunta aberta: { title, text, x, buttons: [{ id, label, primary, right }], resolve }
   let quitting = false; // a pergunta de sair (ou o Salvar dela) esta em andamento
   let x11Dialog;
@@ -170,11 +191,15 @@
 
   // aba Termos
   let termsText = $state('');
-  let termList = $derived(parseTerms(termsText)); // { terms, repeated }
   let defaultMatch = $state(loadSetting(MATCH_KEY) === 'contains' ? 'contains' : 'whole');
   let match = $state(defaultMatch); // 'whole' (valor inteiro) | 'contains'
-  // sempre Todas as tabelas ao abrir, nunca o escopo padrao da aba Dados (secao 17: com Esta tabela o dono nao achava nada)
-  let termsScope = $state('all');
+  // padroes gravados de Configuracoes > Preferencias... (secao 22): onde pesquisar (Todas as tabelas, nunca o escopo
+  // da aba Dados: secao 17) e as linhas que nao viram termo; o botao Preferencias... da aba muda so esta execucao
+  let savedPrefs = $state.raw(loadTermPrefs());
+  let termsScope = $state(savedPrefs.scope);
+  let ignore = $state.raw({ blank: savedPrefs.ignoreBlank, dash: savedPrefs.ignoreDash });
+  let termList = $derived(parseTerms(termsText, ignore)); // { terms, repeated }
+  let prefs = $state.raw(null); // a janela de Preferencias aberta: { general (so a de Configuracoes), terms, tab }
   let termsRun = 0; // numero da pesquisa de termos que vale; a resposta de uma anterior e descartada
   let termsWork = $state.raw(null); // { done, total, item } da pesquisa em andamento
   let termsResult = $state.raw(null); // { terms, tables: [{ table, count }], notFound, found, rows }
@@ -350,6 +375,7 @@
       defaultScope: {},
       match: {},
       showNull: { run: () => setShowNull(!showNull), on: showNull },
+      preferences: { run: () => openPrefs(true) },
       about: { run: showAbout },
     };
     const radio = (id, run, on) => (list[id] = { run, on, radio: true });
@@ -716,11 +742,53 @@
     setScope(next);
   }
 
-  // Settings > Comparacao dos termos: gravada, e passa a valer tambem no seletor da aba Termos
+  // Settings > Comparacao dos termos: gravada, e passa a valer tambem na pesquisa da aba
   function setDefaultMatch(next) {
     openMenu = null;
     defaultMatch = match = next;
     saveSetting(MATCH_KEY, next === 'contains' ? 'contains' : null);
+    savedPrefs = { ...savedPrefs, match: next };
+  }
+
+  // NIVEL BASICO: Preferencias da Pesquisa Avancada (secao 22): as desta pesquisa (botao Preferencias... da aba, so
+  // nesta execucao) e os padroes gravados (Configuracoes > Preferencias..., que tambem passam a valer ja)
+  function loadTermPrefs() {
+    const keep = (loadSetting(TERMS_KEEP_KEY) ?? '').split(',');
+    const scope = loadSetting(TERMS_SCOPE_KEY) === 'table' ? 'table' : 'all';
+    return { match: defaultMatch, scope, ignoreBlank: !keep.includes('blank'), ignoreDash: !keep.includes('dash') };
+  }
+
+  function applyTermPrefs(p) {
+    match = p.match;
+    termsScope = p.scope;
+    ignore = { blank: p.ignoreBlank, dash: p.ignoreDash };
+  }
+
+  function openPrefs(settings) {
+    openMenu = null;
+    const terms = settings ? savedPrefs : { match, scope: termsScope, ignoreBlank: ignore.blank, ignoreDash: ignore.dash };
+    const general = settings ? { theme: themeIndex, lang, scope: defaultScope, showNull } : null;
+    prefs = { general, terms, tab: settings && tab !== 'terms' ? 'general' : 'terms' };
+    tick().then(() => {
+      prefsDialog.showModal();
+      prefsDialog.querySelector('button.default')?.focus(); // Enter = OK
+    });
+  }
+
+  function savePrefs() {
+    const { general, terms } = prefs;
+    prefsDialog.close();
+    prefs = null;
+    applyTermPrefs(terms);
+    if (!general) return; // Preferencias... da aba: so esta execucao
+    savedPrefs = terms;
+    if (terms.match !== defaultMatch) setDefaultMatch(terms.match);
+    saveSetting(TERMS_SCOPE_KEY, terms.scope === 'table' ? 'table' : null);
+    saveSetting(TERMS_KEEP_KEY, [!terms.ignoreBlank && 'blank', !terms.ignoreDash && 'dash'].filter(Boolean).join(','));
+    if (general.theme !== themeIndex) setTheme(general.theme);
+    if (general.scope !== defaultScope) setDefaultScope(general.scope);
+    if (general.showNull !== showNull) setShowNull(general.showNull);
+    if (general.lang !== lang) setLang(general.lang);
   }
 
   function setShowNull(show) {
@@ -1351,11 +1419,12 @@
           <span class="path-view" aria-hidden="true"><bdi dir="ltr">{dbPath}</bdi></span>
         {/if}
       </div>
-      <button type="button" onclick={browse} disabled={busy}>{t('file.open')}</button>
+      <button type="button" class="secondary" style:width={sameWidth} use:measureSame onclick={browse} disabled={busy}>{t('file.open')}</button>
       <div class="menu-root">
         <button
           type="button"
           class="secondary"
+          style:width={sameWidth}
           aria-haspopup="menu"
           aria-expanded={openMenu === 'export'}
           disabled={busy || !openedPath}
@@ -1432,6 +1501,59 @@
             onclick={() => reply(button.id)}>{t(button.key, button.values)}</button
           >
         {/each}
+      </div>
+    {/if}
+  </dialog>
+
+  <!-- secao 22: Preferencias da Pesquisa Avancada (botao da aba: so esta execucao) ou Configuracoes > Preferencias...
+       (Geral = o que o menu Configuracoes tem; Pesquisa Avancada = os padroes, gravados). Um item por linha, linha
+       tenue entre os grupos; OK grava/aplica, Cancelar e Esc nao mudam nada -->
+  {#snippet radios(title, options, value, pick)}
+    <fieldset class="pref-group">
+      <legend>{title}</legend>
+      {#each options as [id, label]}
+        <label><input type="radio" checked={value === id} onchange={() => pick(id)} />{label}</label>
+      {/each}
+    </fieldset>
+  {/snippet}
+  <dialog bind:this={prefsDialog} class="prefs" aria-labelledby="prefs-title" onclose={() => (prefs = null)}>
+    {#if prefs}
+      <h2 id="prefs-title">{prefs.general ? t('prefs.title') : t('terms.prefsTitle')}</h2>
+      {#if prefs.general}
+        <div class="tabs" role="tablist">
+          {#each [['general', 'prefs.general'], ['terms', 'tabs.terms']] as [id, key]}
+            <button type="button" role="tab" class="secondary" class:active={prefs.tab === id} aria-selected={prefs.tab === id} onclick={() => (prefs = { ...prefs, tab: id })}>{t(key)}</button>
+          {/each}
+        </div>
+      {/if}
+      <div class="pref-page">
+        {#if prefs.general && prefs.tab === 'general'}
+          {@const g = prefs.general}
+          {@const setG = (change) => (prefs = { ...prefs, general: { ...g, ...change } })}
+          {@render radios(t('settings.theme'), THEMES.map(([key], i) => [i, t(key)]), g.theme, (theme) => setG({ theme }))}
+          <hr class="faint" />
+          {@render radios(t('settings.language'), LANGS.map(([code, name]) => [code, name]), g.lang, (lang) => setG({ lang }))}
+          <hr class="faint" />
+          {@render radios(t('settings.searchScope'), SCOPES.map(([id, key]) => [id, t(key)]), g.scope, (scope) => setG({ scope }))}
+          <hr class="faint" />
+          <label><input type="checkbox" checked={g.showNull} onchange={(e) => setG({ showNull: e.currentTarget.checked })} />{t('settings.showNull')}</label>
+        {:else}
+          {@const p = prefs.terms}
+          {@const setP = (change) => (prefs = { ...prefs, terms: { ...p, ...change } })}
+          {@render radios(t('settings.match'), MATCHES.map(([id, key]) => [id, t(key)]), p.match, (match) => setP({ match }))}
+          <hr class="faint" />
+          {@render radios(t('scope.label'), SCOPES.map(([id, key]) => [id, t(key)]), p.scope, (scope) => setP({ scope }))}
+          <hr class="faint" />
+          <fieldset class="pref-group">
+            <legend>{t('terms.inputLines')}</legend>
+            <label><input type="checkbox" checked={p.ignoreBlank} onchange={(e) => setP({ ignoreBlank: e.currentTarget.checked })} />{t('terms.ignoreBlank')}</label>
+            <label><input type="checkbox" checked={p.ignoreDash} onchange={(e) => setP({ ignoreDash: e.currentTarget.checked })} />{t('terms.ignoreDash')}</label>
+          </fieldset>
+        {/if}
+      </div>
+      <div class="actions">
+        <button type="button" class="default close" style:width={sameWidth} onclick={savePrefs}>{t('common.ok')}</button>
+        <button type="button" class="secondary" style:width={sameWidth} onclick={() => prefsDialog.close()}>{t('common.cancel')}</button>
       </div>
     {/if}
   </dialog>
@@ -1593,35 +1715,32 @@
           {/key}
         {/if}
       {:else if tab === 'terms'}
-        <!-- secao 21 (layout aprovado pelo dono), tres blocos com uma linha vazia entre eles: (1) a caixa dos termos (Enter
-             pesquisa, Ctrl+Enter quebra a linha) e embaixo "N linhas de entrada" a esquerda e, encostados a direita, Valor
-             inteiro | Contem, Esta tabela | Todas as tabelas e [Pesquisar] no fim; (2) a area do resultado com moldura: o
-             resumo na primeira linha, as tabelas a esquerda e a grade a direita, a contagem embaixo da grade e os nao
-             encontrados com [Copiar] a direita da caixa; vazia antes de pesquisar; (3) a barra de saida, a direita: Copiar
-             linhas, Salvar/Exportar... (os 4 formatos do relatorio) e Limpar -->
+        <!-- secao 22 (mockup v8 aprovado pelo dono), de cima para baixo: o rotulo e a caixa dos termos (Enter pesquisa,
+             Ctrl+Enter quebra a linha); "N linhas de entrada" | Limpar Pesquisar; linha tenue; o resultado (resumo,
+             tabelas e grade, a contagem); Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; os nao
+             encontrados com Copiar embaixo a direita. Botoes da mesma largura (sameWidth); em destaque so Pesquisar,
+             Salvar e esse Copiar. A aba rola quando nao cabe; nada rola sozinho -->
         <div class="terms-tab">
-          <div class="terms">
-            <textarea
-              bind:value={termsText}
-              rows="8"
-              aria-label={t('tabs.terms')}
-              placeholder={t('terms.hint')}
-              spellcheck="false"
-              onkeydown={termsKeydown}
-            ></textarea>
-            <div class="table-bar terms-bar">
-              <span class="terms-lines">{t('terms.lines', { count: fmt(termList.terms.length + termList.repeated) })}</span>
-              {@render choice(MATCHES, match, (id) => (match = id), t('settings.match'), t('match.help'))}
-              <span class="separator" aria-hidden="true"></span>
-              {@render choice(SCOPES, termsScope, (id) => (termsScope = id), t('scope.label'))}
-              <span class="separator" aria-hidden="true"></span>
-              {#if termsWork}
-                <button type="button" class="secondary" onclick={() => invoke('cancel_terms')}>{t('common.cancel')}</button>
-              {:else}
-                <button type="button" onclick={runTerms} disabled={!canRunTerms}>{t('terms.search')}</button>
-              {/if}
-            </div>
+          <label class="terms-label" for="terms-text">{t('terms.label')}</label>
+          <textarea
+            id="terms-text"
+            bind:value={termsText}
+            rows="8"
+            aria-label={t('tabs.terms')}
+            placeholder={t('terms.hint')}
+            spellcheck="false"
+            onkeydown={termsKeydown}
+          ></textarea>
+          <div class="terms-bar">
+            <span class="terms-lines">{t('terms.lines', { count: fmt(termList.terms.length + termList.repeated) })}</span>
+            <button type="button" class="secondary" style:width={sameWidth} onclick={clearTerms}>{t('terms.clear')}</button>
+            {#if termsWork}
+              <button type="button" class="secondary" style:width={sameWidth} onclick={() => invoke('cancel_terms')}>{t('common.cancel')}</button>
+            {:else}
+              <button type="button" style:width={sameWidth} onclick={runTerms} disabled={!canRunTerms}>{t('terms.search')}</button>
+            {/if}
           </div>
+          <hr class="faint" />
           <section class="terms-result" aria-labelledby="terms-summary">
             {#if termsWork || termsResult}
               <h2 id="terms-summary">
@@ -1658,38 +1777,41 @@
                         extra={termsExtra}
                       />
                     {/key}
-                    <p class="table-info">
-                      {t('data.showingMatches', { table: termsTable, shown: fmt(termsPage.rows.length), matching: fmt(termsResult.tables.find((f) => f.table === termsTable)?.count ?? 0) })}
-                    </p>
                   </div>
                 {/if}
               </div>
-              <section class="not-found" aria-labelledby="not-found-title">
-                <h2 id="not-found-title">{t('terms.notFound', { count: fmt(termsResult.notFound.length) })}</h2>
-                <div class="not-found-box">
-                  <textarea readonly rows="3" value={termsResult.notFound.join('\n')} aria-labelledby="not-found-title" spellcheck="false"></textarea>
-                  <button type="button" class="secondary" onclick={copyNotFound} disabled={!termsResult.notFound.length}>{t('status.copy')}</button>
-                </div>
-              </section>
+              {#if termsPage}
+                <p class="table-info">
+                  {t('data.showingMatches', { table: termsTable, shown: fmt(termsPage.rows.length), matching: fmt(termsResult.tables.find((f) => f.table === termsTable)?.count ?? 0) })}
+                </p>
+              {/if}
             {/if}
           </section>
-          <div class="terms-out">
-            <button type="button" class="secondary" onclick={copyTermHits} disabled={!termsTable}>{t('terms.copyRows')}</button>
+          <div class="terms-actions">
+            <button type="button" class="secondary prefs-button" style:width={sameWidth} onclick={() => openPrefs(false)}>{t('terms.preferences')}</button>
             <div class="menu-root">
               <button
                 type="button"
                 class="secondary"
+                style:width={sameWidth}
                 aria-haspopup="menu"
                 aria-expanded={openMenu === 'termsExport'}
                 disabled={!canExport('terms')}
-                onclick={(e) => toggleMenu(e, 'termsExport')}>{t('terms.saveExport')}</button
+                onclick={(e) => toggleMenu(e, 'termsExport')}>{t('header.export')}</button
               >
               {#if openMenu === 'termsExport'}
                 <div class="dropdown end up" role="menu" aria-label={t('export.terms')}>{@render menuItems(TERMS_EXPORT, 0)}</div>
               {/if}
             </div>
-            <button type="button" class="secondary" onclick={clearTerms}>{t('terms.clear')}</button>
+            <button type="button" class="secondary" style:width={sameWidth} onclick={copyTermHits} disabled={!termsTable}>{t('terms.copyRows')}</button>
+            <button type="button" style:width={sameWidth} onclick={() => startExport('terms', 'xlsx')} disabled={!canExport('terms')}>{t('file.save')}</button>
           </div>
+          <hr class="faint" />
+          <section class="not-found" aria-labelledby="not-found-title">
+            <h2 id="not-found-title">{t('terms.notFound', { count: fmt(termsResult?.notFound.length ?? 0) })}</h2>
+            <textarea readonly rows="5" value={termsResult?.notFound.join('\n') ?? ''} aria-labelledby="not-found-title" spellcheck="false"></textarea>
+            <button type="button" style:width={sameWidth} onclick={copyNotFound} disabled={!termsResult?.notFound.length}>{t('status.copy')}</button>
+          </section>
         </div>
       {:else if !selectedTable}
         <p class="empty">{t('data.noTable')}</p>
@@ -2584,55 +2706,64 @@
     margin: 0;
   }
 
-  /* Pesquisa Avancada (secao 21): tres blocos (entrada, resultado, saida) com uma linha vazia entre eles */
+  /* Pesquisa Avancada (secao 22, mockup v8): rotulo, caixa, linha de baixo; linha tenue; o resultado (ocupa o resto,
+     no minimo 200 px); as acoes; linha tenue; os nao encontrados. A aba rola quando nao cabe */
   .terms-tab {
     display: flex;
     flex-direction: column;
     flex: 1;
     min-height: 0;
-    gap: 1.4em;
+    gap: 6px;
+    overflow-y: auto;
+    padding-top: 6px; /* com o espaco embaixo das abas: 14 px do titulo da aba ao rotulo */
   }
 
-  .terms {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+  .terms-tab > * {
+    flex: none;
   }
 
-  .terms textarea,
-  .not-found textarea {
+  .terms-tab textarea {
     resize: vertical;
     font-family: inherit;
     font-size: inherit;
   }
 
-  /* linha logo abaixo da caixa: "N linhas de entrada" a esquerda; as opcoes e o Pesquisar encostados a direita, com
-     separador de linha fina entre os grupos */
-  .terms-bar {
-    flex-wrap: nowrap;
+  /* "N linhas de entrada" a esquerda; Limpar e Pesquisar a direita. Preferencias... a esquerda; Exportar..., Copiar
+     Dados e Salvar a direita */
+  .terms-bar,
+  .terms-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
-  .terms-lines {
+  .terms-lines,
+  .terms-actions .prefs-button {
     margin-right: auto;
   }
 
-  .terms-bar .separator {
-    align-self: stretch;
-    width: 1px;
-    background: var(--border);
+  /* linha tenue entre as areas: 1 px, 10% da cor do texto sobre o fundo, 4 px a mais de cada lado */
+  hr.faint {
+    width: 100%;
+    height: 1px;
+    margin: 4px 0;
+    border: 0;
+    background: color-mix(in srgb, var(--text) 10%, var(--bg));
   }
 
-  /* area do resultado com moldura: o resumo na primeira linha, as tabelas com acerto ao lado da grade, a contagem embaixo
-     da grade e os nao encontrados; vazia antes de pesquisar */
-  .terms-result {
+  /* o rotulo acima da caixa no texto normal (o label do app e cinza e em negrito) */
+  .terms-tab .terms-label {
+    color: var(--text);
+    font-weight: 400;
+  }
+
+  /* o resultado encolhe ate 200 px (a grade rola por dentro); menos que isso, a aba rola */
+  .terms-tab > .terms-result {
     display: flex;
     flex-direction: column;
-    flex: 1;
-    min-height: 0;
+    flex: 1 1 200px;
+    min-height: 200px;
     gap: 8px;
-    padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
   }
 
   .terms-found {
@@ -2651,31 +2782,64 @@
     flex-direction: column;
     flex: 1;
     min-width: 0;
-    gap: 4px;
   }
 
-  /* termos nao encontrados: o titulo, a caixa so de leitura e o Copiar a direita dela, no alto */
+  /* termos nao encontrados: o titulo, a caixa so de leitura e o Copiar embaixo dela, a direita */
   .not-found {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
   }
 
-  .not-found-box {
+  .not-found button {
+    align-self: flex-end;
+  }
+
+  /* Preferencias: um item por linha embaixo do titulo do grupo */
+  dialog.prefs {
+    min-width: 420px;
+  }
+
+  dialog.prefs .tabs {
     display: flex;
-    align-items: flex-start;
+    margin: 12px 0 4px;
+  }
+
+  dialog.prefs .tabs button {
+    border-radius: 0;
+    font-weight: 400;
+  }
+
+  dialog.prefs .tabs button.active {
+    border-color: var(--accent);
+    box-shadow: inset 0 -2px var(--accent);
+  }
+
+  .pref-page {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 12px 0 16px;
+  }
+
+  .pref-page label {
+    display: flex;
+    align-items: center;
     gap: 8px;
   }
 
-  .not-found-box textarea {
-    flex: 1;
+  .pref-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
 
-  /* barra de saida, encostada a direita: Copiar linhas, Salvar/Exportar... (abre para cima) e Limpar */
-  .terms-out {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
+  .pref-group legend {
+    padding: 0 0 4px;
+    color: var(--muted);
   }
 
   .dropdown.up {

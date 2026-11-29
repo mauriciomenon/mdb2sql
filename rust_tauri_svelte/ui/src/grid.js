@@ -51,16 +51,18 @@ export function toggleMarked(marked, row) {
   return typeof id === 'number' ? next.sort((a, b) => a[ROW_ID] - b[ROW_ID]) : next;
 }
 
-// NIVEL BASICO: Pesquisa de termos. Termos = cada linha nao vazia do texto colado, sem espacos nas pontas; repetido
-// (sem diferenciar maiusculas, como a comparacao) e pesquisado uma vez e contado em `repeated`. A primeira linha
-// colada do Excel (o titulo da coluna) e um termo como os outros
-export function parseTerms(text) {
+// NIVEL BASICO: Pesquisa de termos. Termos = cada linha do texto colado, sem espacos nas pontas (a linha inteira e um
+// termo, com os espacos de dentro); a quebra no fim da colagem do Excel nao abre outra linha. Preferencias (secao 22):
+// linha em branco e linha so com "-" (" - " tambem; "CGS-1" fica) saem; desligadas, viram termo. Repetido (sem
+// diferenciar maiusculas, como a comparacao) e pesquisado uma vez e contado em `repeated`. A primeira linha colada do
+// Excel (o titulo da coluna) e um termo como os outros
+export function parseTerms(text, ignore = { blank: true, dash: true }) {
   const seen = new Set();
   const terms = [];
   let repeated = 0;
-  for (const line of text.split(/\r?\n|\r/)) {
+  for (const line of text.replace(/(\r?\n|\r)$/, '').split(/\r?\n|\r/)) {
     const term = line.trim();
-    if (!term) continue;
+    if ((ignore.blank && !term) || (ignore.dash && term === '-')) continue;
     const key = term.toLowerCase();
     if (seen.has(key)) repeated++;
     else terms.push(term);
