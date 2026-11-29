@@ -2822,10 +2822,22 @@
     margin: 12px 0 16px;
   }
 
+  /* os itens no texto normal (o label do app e cinza e em negrito), como no Python e no Go */
   .pref-page label {
     display: flex;
     align-items: center;
     gap: 8px;
+    color: var(--text);
+    font-weight: 400;
+  }
+
+  /* as abas da janela encostadas a esquerda, do tamanho do texto */
+  dialog.prefs .tabs {
+    justify-content: flex-start;
+  }
+
+  dialog.prefs .tabs button {
+    flex: 0 0 auto;
   }
 
   .pref-group {
