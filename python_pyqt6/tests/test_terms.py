@@ -44,6 +44,27 @@ def test_parse_terms_trims_skips_empty_and_counts_repeated() -> None:
     assert parse_terms(" \n\n") == ([], 0)
 
 
+def test_preferences_ignore_blank_and_dash_only_lines() -> None:
+    # BRIEF 22: " - " e a linha em branco saem por padrao; "CGS-1" fica; desligadas, viram termo (o vazio uma vez so)
+    text = "a\n - \n\nCGS-1\n  \n-\n"
+    assert parse_terms(text) == (["a", "CGS-1"], 0)
+    assert parse_terms(text, ignore_dash=False) == (["a", "-", "CGS-1"], 1)
+    assert parse_terms(text, ignore_blank=False) == (["a", "", "CGS-1"], 1)
+
+
+@pytest.mark.parametrize("contains", [False, True])
+def test_empty_and_dash_terms_find_empty_and_dash_cells(tmp_path: Path, contains: bool) -> None:
+    # o termo vazio acha a celula vazia (sem espacos nas pontas), nunca toda linha, nos 2 modos; "-" e termo comum
+    path = tmp_path / "blank.duckdb"
+    with duckdb.connect(str(path)) as conn:
+        conn.execute("CREATE TABLE t (id INTEGER, txt VARCHAR)")
+        conn.execute("INSERT INTO t VALUES (1, ''), (2, '  '), (3, '-'), (4, 'CGS-1'), (5, NULL), (6, 'x')")
+    with DBManager(str(path)) as manager:
+        result = search_terms(manager, ["", "-"], contains, ["t"], _noop)
+        ids = {r["id"] for r in manager.fetch_rows(*table_hits(result, "t"))}
+    assert ids == ({1, 2, 3, 4} if contains else {1, 2, 3})
+
+
 def test_whole_value_ignores_case_and_spaces_and_keeps_the_list_order(points: DBManager) -> None:
     terms = ["u9a", "nothing", "generador cgs", "238"]
     result = search_terms(points, terms, False, points.list_tables(), _noop)

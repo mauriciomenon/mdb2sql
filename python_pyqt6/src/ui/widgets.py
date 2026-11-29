@@ -4,7 +4,7 @@
 # !T: its horizontally expanding items (the search field), like the Go/Wails flex bar
 
 from PyQt6.QtCore import QPoint, QRect, QSize, Qt
-from PyQt6.QtGui import QPainter, QPalette
+from PyQt6.QtGui import QColor, QPainter, QPalette
 from PyQt6.QtWidgets import (
     QLabel,
     QLayout,
@@ -199,3 +199,22 @@ class FlowLayout(QLayout):
                     x += width + spacing
             y += height + spacing
         return y - spacing - rect.y() + margins.bottom() if y > area.y() else margins.top() + margins.bottom()
+
+
+class FaintLine(QWidget):
+    """Linha tenue de 1 px entre as areas (BRIEF 22): 10% da cor do texto sobre o fundo, nos dois temas; `pad` px
+    vazios em cima e embaixo (alem do espacamento do layout)."""
+
+    def __init__(self, pad: int = 0, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.pad = pad
+        self.setFixedHeight(1 + 2 * pad)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def color(self) -> QColor:
+        back = self.palette().color(QPalette.ColorRole.Window)
+        text = self.palette().color(QPalette.ColorRole.WindowText)
+        return QColor.fromRgbF(*(b + (t - b) * 0.10 for b, t in zip(back.getRgbF()[:3], text.getRgbF()[:3])))
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 (Qt)
+        QPainter(self).fillRect(0, self.pad, self.width(), 1, self.color())
