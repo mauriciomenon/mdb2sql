@@ -80,7 +80,8 @@ pub fn search(
     ))?;
     {
         let mut insert = conn.prepare(&format!("INSERT INTO {TERMS} VALUES (?, ?)")).map_err(|e| e.to_string())?;
-        for (ord, term) in terms.iter().enumerate().filter(|(_, term)| !term.trim().is_empty()) {
+        // a linha em branco so chega aqui quando as Preferencias a mantem (secao 22): o termo vazio acha celula vazia
+        for (ord, term) in terms.iter().enumerate() {
             insert.execute(duckdb::params![ord as i64, term]).map_err(|e| e.to_string())?;
         }
     }
@@ -110,18 +111,26 @@ pub fn search(
             // sem termo numerico, so o texto (o custo de antes); com ele, as celulas numericas pelo valor e as de texto
             // tambem pelas leituras de numero delas
             let cells: Vec<String> = cols.iter().map(|(c, kind)| cell_keys(&ident(c), kind, numbers)).collect();
-            (format!("unnest(flatten([{}]))", cells.join(", ")), format!("SELECT DISTINCT k.ord, c.rid FROM cell c JOIN {KEYS} k ON c.cell = k.key"))
+            (format!("unnest(flatten([{}])) AS cell", cells.join(", ")), format!("SELECT DISTINCT k.ord, c.rid FROM cell c JOIN {KEYS} k ON c.cell = k.key"))
         } else {
             let cells: Vec<String> = names.iter().map(text).collect();
-            (
-                format!("lower(concat_ws(chr(10), {}))", cells.join(", ")),
-                format!("SELECT k.ord, c.rid FROM cell c JOIN {TERMS} k ON contains(c.cell, lower(trim(k.term)))"),
-            )
+            let joined = format!("lower(concat_ws(chr(10), {})) AS cell", cells.join(", "));
+            if terms.iter().any(|term| term.trim().is_empty()) {
+                // o termo vazio acha as celulas vazias (como no valor inteiro), nunca todas as linhas
+                let trimmed: Vec<String> = cells.iter().map(|c| format!("trim({c})")).collect();
+                (
+                    format!("{joined}, [{}] AS cells", trimmed.join(", ")),
+                    format!("SELECT k.ord, c.rid FROM cell c JOIN {TERMS} k ON CASE WHEN trim(k.term) = '' THEN list_contains(c.cells, '') \
+                             ELSE contains(c.cell, lower(trim(k.term))) END"),
+                )
+            } else {
+                (joined, format!("SELECT k.ord, c.rid FROM cell c JOIN {TERMS} k ON contains(c.cell, lower(trim(k.term)))"))
+            }
         };
         let name = ident(&hit_name(table));
         run(&format!(
             "CREATE TEMP TABLE {name} AS WITH base AS {kept}(SELECT {rid} AS {RID}, * FROM {}.{}.{}), \
-             cell AS (SELECT {RID} AS rid, {cell} AS cell FROM base), hit AS ({hit}) \
+             cell AS (SELECT {RID} AS rid, {cell} FROM base), hit AS ({hit}) \
              SELECT hit.ord AS {ORD}, base.* FROM hit JOIN base ON base.{RID} = hit.rid ORDER BY hit.ord, hit.rid",
             ident(&catalog),
             ident(&schema),

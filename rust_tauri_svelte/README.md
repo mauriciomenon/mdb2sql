@@ -98,19 +98,25 @@ exportacao); arquivos DuckDB sao abertos direto, so leitura.
   tabela enquanto o arquivo estiver aberto (fechar, abrir outro e F5 limpam). A linha e reconhecida pelo `rowid` do
   DuckDB (tabelas do .duckdb e as copiadas do SQLite e do Access); numa view, por todos os valores (linhas identicas
   marcam juntas).
-- Aba **Advanced Search** (`Ctrl+4`): cole uma lista (por exemplo uma coluna do Excel, um termo por linha), escolha **Whole
-  value** (a celula inteira, sem espacos nas pontas, igual ao termo; o termo numerico, escrito em formato EUA ou BR,
-  casa pelo valor com as colunas numericas: 216 acha 216.0, 1.234,5 acha 1234.5, 216 nao acha 2160; coluna de texto
-  compara como texto) ou **Contains**, sem diferenciar maiusculas, e
-  **All tables** (sempre ao abrir, qualquer que seja o escopo padrao da aba Data) ou **This table** (o resumo diz
-  "(only in <tabela>)"). Embaixo da caixa: "N input lines" a esquerda e, a direita, as opcoes e **Search** no fim
-  (`Enter` na caixa tambem pesquisa; `Ctrl+Enter` quebra a linha; View > Search terms continua), que procura no
-  motor, em todas as colunas, com progresso e **Cancel**. A area do resultado, com moldura, comeca pelo resumo e mostra
-  as tabelas com acerto e a grade da escolhida (so as colunas da tabela, com os titulos e os tipos dela; cada linha
-  achada uma vez, na ordem da lista colada) e os termos nao encontrados, com **Copy** a direita da caixa. Na barra de
-  baixo: **Copy rows** (todas as linhas achadas da tabela escolhida, com o cabecalho), **Save/Export...** (o relatorio,
-  o mesmo de Export > Advanced Search report: Excel, CSV (pasta), SQLite ou DuckDB com uma aba, tabela ou arquivo por
-  tabela com acerto, as mesmas colunas e tipos da tabela) e **Clear** (apaga os termos e o resultado).
+- Aba **Advanced Search** (`Ctrl+4`): acima da caixa, "Search terms: each line is one term."; digite ou cole os termos
+  (por exemplo uma coluna do Excel); uma linha com espacos e um termo so. Embaixo da caixa: "N input lines" a esquerda
+  e **Clear** (apaga os termos e o resultado) e **Search** a direita (`Enter` na caixa tambem pesquisa; `Ctrl+Enter`
+  quebra a linha; View > Search terms continua), que procura no motor, em todas as colunas, com progresso e
+  **Cancel**. **Whole value**: a celula inteira, sem espacos nas pontas, igual ao termo (o termo numerico, escrito em
+  formato EUA ou BR, casa pelo valor com as colunas numericas: 216 acha 216.0, 1.234,5 acha 1234.5, 216 nao acha 2160;
+  coluna de texto compara como texto); **Contains**: a celula contem o termo; sem diferenciar maiusculas. Uma linha
+  tenue separa a entrada, o resultado e os nao encontrados; a aba rola quando nao cabe. O resultado comeca pelo resumo
+  ("(only in <tabela>)" com This table) e mostra as tabelas com acerto e a grade da escolhida (so as colunas da
+  tabela, com os titulos e os tipos dela; cada linha achada uma vez, na ordem da lista colada). Depois: **Preferences...**
+  a esquerda e, a direita, **Export...** (o relatorio, o mesmo de Export > Advanced Search report: Excel, CSV (pasta),
+  SQLite ou DuckDB com uma aba, tabela ou arquivo por tabela com acerto, as mesmas colunas e tipos da tabela), **Copy
+  Data** (todas as linhas achadas da tabela escolhida, com o cabecalho) e **Save** (o relatorio em Excel). Por ultimo os
+  termos nao encontrados, com **Copy** embaixo da caixa, a direita. Search, Save e esse Copy sao os botoes em destaque;
+  os botoes da aba e do topo tem a mesma largura. **Preferences...** vale para as proximas pesquisas enquanto o app
+  esta aberto: **Term matching** (Whole value / Contains), **Search in** (This table / All tables) e **Input lines**
+  (**Ignore blank lines**, **Ignore lines with only "-"**: " - " sai, "CGS-1" fica; desmarcadas, a linha em branco e um
+  termo que acha as celulas vazias e "-" e um termo comum). Os padroes (Whole value, All tables, as duas marcadas) ficam
+  em **Settings > Preferences... > Advanced Search**.
 - **Columns...**: marque e desmarque colunas (busca por nome no topo, caixas em grade que acompanha a janela).
   **Show all** e **Hide all** agem nas colunas listadas (com busca, so nelas). A barra de status mostra "N hidden
   columns". A pesquisa olha todas as colunas e a exportacao sai com todas.
@@ -164,9 +170,10 @@ e **Help**: todo botao da tela tem o seu item.
 O texto da barra de status tambem pode ser copiado: botao direito > **Copy**.
 
 **Menu Settings**: **Theme** (System, Light, Dark), **Language** (English, Português (Brasil), Español), **Default
-search scope** (This table, All tables), **Term matching** (Whole value, Contains: o padrao da aba Terms) e **Show
+search scope** (This table, All tables), **Term matching** (Whole value, Contains: o padrao da aba Terms), **Show
 NULL** (desligado por padrao: a celula NULL fica vazia; ligado, mostra
-`NULL`); as escolhas ficam gravadas e valem na hora.
+`NULL`) e **Preferences...** (janela com as abas General, o mesmo deste menu, e Advanced Search, os padroes da
+pesquisa); as escolhas ficam gravadas e valem na hora.
 
 **Menu Help > About mdb2sql**, igual nas 4 versoes: "MDB2SQL (Rust)", "Version 1.3.0 - commit <hash> - <data>", a
 linha de runtime (Rust, Tauri, Svelte, WebView2/WebKitGTK), "Tools: SQLite, DuckDB, mdbtools" com as versoes, "ODBC driver
