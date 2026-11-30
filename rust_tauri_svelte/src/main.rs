@@ -523,10 +523,11 @@ fn about(svelte_version: String) -> About {
 }
 
 // NIVEL BASICO: Grava uma configuracao (value None ou vazio: volta ao padrao) no arquivo de backend::settings
-#[tauri::command]
-fn save_setting(state: State<AppState>, key: String, value: Option<String>) -> Result<(), String> {
+// (async: grava o arquivo fora da thread da janela, como os outros comandos; revisao 1.4.1)
+#[tauri::command(async)]
+fn save_setting(state: State<'_, AppState>, key: String, value: Option<String>) -> Result<(), String> {
     let Some(path) = backend::settings::path() else { return Ok(()) };
-    let mut all = state.settings.lock().map_err(|e| e.to_string())?;
+    let mut all = state.settings.lock().unwrap_or_else(PoisonError::into_inner);
     match value.filter(|v| !v.is_empty()) {
         Some(v) => all.insert(key, v),
         None => all.remove(&key),

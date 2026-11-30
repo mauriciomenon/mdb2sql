@@ -801,6 +801,10 @@ test('revisao 30/11: busca com a janela de progresso, lateral e configuracoes em
   assert.match(app, /const SETTINGS = window\.__MDB2SQL_SETTINGS__ \?\? \{\};/);
   assert.match(app, /invoke\('save_setting', \{ key, value: value \|\| null \}\)/);
   assert.doesNotMatch(app, /localStorage\.setItem/);
+  // revisao 1.4.1: save_setting fora da thread da janela, e toda trava com into_inner (nenhum lock().map_err/unwrap)
+  const main = readFileSync(new URL('../../src/main.rs', import.meta.url), 'utf8');
+  assert.match(main, /#\[tauri::command\(async\)\]\r?\nfn save_setting\(state: State<'_, AppState>/);
+  assert.doesNotMatch(main, /\.lock\(\)\.(map_err|unwrap\(\))/);
 });
 
 test('revisao 30/11: paleta escura do mockup v8 e cantos de 4 px, como Go e Zig', () => {
