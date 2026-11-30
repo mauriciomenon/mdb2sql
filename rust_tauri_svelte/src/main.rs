@@ -33,6 +33,8 @@ struct TermsRun {
 // db_manager; `exiting` lets the final close through after the user answered the question asked on exit
 struct AppState {
     db_manager: Mutex<DBManager>,
+    // as configuracoes gravadas (backend::settings), lidas ao abrir; save_setting muda e grava
+    settings: Mutex<backend::settings::Settings>,
     cancel_export: AtomicBool,
     exporting: AtomicBool, // exportacao em andamento: fechar a janela pergunta antes
     converted: Mutex<Option<Converted>>,
@@ -518,6 +520,18 @@ fn about(svelte_version: String) -> About {
     }
 }
 
+// NIVEL BASICO: Grava uma configuracao (value None ou vazio: volta ao padrao) no arquivo de backend::settings
+#[tauri::command]
+fn save_setting(state: State<AppState>, key: String, value: Option<String>) -> Result<(), String> {
+    let Some(path) = backend::settings::path() else { return Ok(()) };
+    let mut all = state.settings.lock().map_err(|e| e.to_string())?;
+    match value.filter(|v| !v.is_empty()) {
+        Some(v) => all.insert(key, v),
+        None => all.remove(&key),
+    };
+    backend::settings::save(&path, &all)
+}
+
 fn main() {
     // NIVEL BASICO: Builder pattern cria app Tauri
     // invoke_handler registra comandos disponiveis para frontend
@@ -528,11 +542,17 @@ fn main() {
 
     // os SQLite convertidos que uma execucao anterior deixou (o app caiu) somem quando a interface abre: clean_stale
 
+    // as configuracoes vao para a pagina antes dela rodar (window.__MDB2SQL_SETTINGS__)
+    let settings = backend::settings::path().map(|p| backend::settings::load(&p)).unwrap_or_default();
+    let settings_script = backend::settings::init_script(&settings);
+
     tauri::Builder::default()
+        .plugin(tauri::plugin::Builder::<tauri::Wry, ()>::new("mdb2sql-settings").js_init_script(settings_script).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState {
             db_manager: Mutex::new(DBManager::new()),
+            settings: Mutex::new(settings),
             cancel_export: AtomicBool::new(false),
             exporting: AtomicBool::new(false),
             converted: Mutex::new(None),
@@ -564,6 +584,7 @@ fn main() {
             search_terms,
             cancel_terms,
             terms_rows,
+            save_setting,
             about
         ])
         // fechar a janela (X, Alt+F4) com exportacao em andamento ou SQLite convertido nao salvo: a interface pergunta

@@ -25,6 +25,10 @@
     searchWords,
     setListed,
     statusLine,
+    enterIsOk,
+    groupDigits,
+    sameButtonWidth,
+    termLines,
     termsOutcome,
     toggleFavorite,
     toggleMarked,
@@ -73,20 +77,30 @@
   const SEARCH_DELAY_MS = 300;
   const isAccess = (path) => /\.(mdb|accdb)$/i.test(path);
 
+  // configuracoes num arquivo do backend (%APPDATA%\mdb2sql\rust-tauri-svelte.json), como as outras 3: lidas ao abrir
+  // (window.__MDB2SQL_SETTINGS__, posto antes da pagina) e gravadas a cada mudanca. O que uma versao antiga deixou no
+  // armazenamento do WebView passa para o arquivo na primeira leitura
+  const SETTINGS = window.__MDB2SQL_SETTINGS__ ?? {};
   function loadSetting(key) {
+    if (key in SETTINGS) return SETTINGS[key];
+    let old = null;
     try {
-      return localStorage.getItem(key);
+      old = localStorage.getItem(key);
     } catch {
-      return null; // sem armazenamento: vale o padrao
+      return null; // sem armazenamento antigo: vale o padrao
     }
+    if (old != null) saveSetting(key, old);
+    return old;
   }
 
   function saveSetting(key, value) {
+    if (value) SETTINGS[key] = value;
+    else delete SETTINGS[key];
+    invoke('save_setting', { key, value: value || null }).catch((err) => showError(err)); // showError so existe depois
     try {
-      if (value) localStorage.setItem(key, value);
-      else localStorage.removeItem(key);
+      localStorage.removeItem(key); // o arquivo e o unico lugar
     } catch {
-      // sem armazenamento: a escolha vale so ate fechar o app
+      // sem armazenamento antigo: nada a tirar
     }
   }
 
@@ -104,7 +118,7 @@
   const storedLang = loadSetting(LANG_KEY);
   let lang = $state(LANGS.some(([code]) => code === storedLang) ? storedLang : LANGS[0][0]);
   let t = $derived(translator(lang));
-  const fmt = (n) => Number(n).toLocaleString(lang);
+  const fmt = (n) => groupDigits(n, lang);
   // Settings > Exibir NULL (so a tela, a gosto do usuario): desligado por padrao, a celula NULL fica vazia; ligado,
   // mostra "NULL". Copiar, pesquisar e exportar nao mudam
   let showNull = $state(loadSetting(NULL_KEY) === 'on');
@@ -123,22 +137,41 @@
   let askDialog;
   let prefsDialog; // Preferencias (da aba ou de Configuracoes), secao 22
   // secao 22: os botoes da barra de cima e da Pesquisa Avancada com uma largura so, a do maior texto deles nos 3
-  // idiomas (medida uma vez, num clone invisivel do Abrir...), nunca a do proprio texto
-  const SAME_KEYS = ['file.open', 'header.export', 'terms.clear', 'terms.search', 'common.cancel', 'terms.preferences', 'terms.copyRows', 'file.save', 'status.copy'];
+  // idiomas + 32 px com a borda (medida uma vez: o texto num clone invisivel do Abrir..., sem margem nem borda),
+  // nunca a do proprio texto. O par OK/Cancelar das Preferencias tem a largura dele, como nas outras 3
+  const SAME_KEYS = ['file.open', 'header.export', 'terms.clear', 'terms.search', 'terms.preferences', 'terms.copyRows', 'file.save', 'status.copy'];
+  const PAIR_KEYS = ['common.ok', 'common.cancel'];
   let sameWidth = $state('');
+  // largura da lateral (arrastada na borda, gravada): 160 px a metade da janela
+  const NAV_WIDTH_KEY = 'mdb2sql.navWidth';
+  let navWidth = $state(Math.max(160, Number(loadSetting(NAV_WIDTH_KEY)) || 250));
+  function startNavResize(e) {
+    const x0 = e.clientX;
+    const w0 = navWidth;
+    const move = (ev) => (navWidth = Math.round(Math.min(Math.max(160, w0 + ev.clientX - x0), window.innerWidth / 2)));
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      saveSetting(NAV_WIDTH_KEY, String(navWidth));
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+  let pairWidth = $state('');
   function measureSame(button) {
     const probe = button.cloneNode(false);
-    probe.style.cssText = 'position: absolute; visibility: hidden; width: auto';
+    probe.style.cssText = 'position: absolute; visibility: hidden; width: auto; padding: 0; border: 0';
     button.after(probe);
-    let width = 0;
-    for (const [code] of LANGS) {
-      for (const key of SAME_KEYS) {
-        probe.textContent = translator(code)(key);
-        width = Math.max(width, probe.getBoundingClientRect().width);
-      }
-    }
+    const widths = (keys) =>
+      LANGS.flatMap(([code]) =>
+        keys.map((key) => {
+          probe.textContent = translator(code)(key);
+          return probe.getBoundingClientRect().width;
+        }),
+      );
+    sameWidth = `${sameButtonWidth(widths(SAME_KEYS))}px`;
+    pairWidth = `${sameButtonWidth(widths(PAIR_KEYS))}px`;
     probe.remove();
-    sameWidth = `${Math.ceil(width)}px`;
   }
   let question = $state.raw(null); // pergunta aberta: { title, text, x, buttons: [{ id, label, primary, right }], resolve }
   let quitting = false; // a pergunta de sair (ou o Salvar dela) esta em andamento
@@ -199,6 +232,7 @@
   let termsScope = $state(savedPrefs.scope);
   let ignore = $state.raw({ blank: savedPrefs.ignoreBlank, dash: savedPrefs.ignoreDash });
   let termList = $derived(parseTerms(termsText, ignore)); // { terms, repeated }
+  let inputLines = $derived(termLines(termsText).length); // as linhas da caixa (secao 22)
   let prefs = $state.raw(null); // a janela de Preferencias aberta: { general (so a de Configuracoes), terms, tab }
   let termsRun = 0; // numero da pesquisa de termos que vale; a resposta de uma anterior e descartada
   let termsWork = $state.raw(null); // { done, total, item } da pesquisa em andamento
@@ -329,7 +363,7 @@
     if (kind === 'tables') return tables.length > 0;
     if (kind === 'sql') return !!sqlResult?.columns.length;
     if (kind === 'found') return everywhere && !!found?.tables?.length;
-    if (kind === 'terms') return !!termsResult;
+    if (kind === 'terms') return !!termsResult?.tables.length; // 0 tabelas achadas: nada a gravar (revisao 29/11)
     return true; // esquema do banco
   }
 
@@ -513,6 +547,7 @@
       }),
       listen('terms-progress', ({ payload }) => {
         if (termsWork) termsWork = payload;
+        if (progress?.terms) progress = { ...progress, ...payload };
       }),
       // fechar a janela com exportacao em andamento ou SQLite convertido nao salvo: o backend segura e pergunta aqui
       listen('close-requested', quit),
@@ -775,6 +810,14 @@
     });
   }
 
+  // Enter nas Preferencias (revisao 30/11): OK, salvo com o foco num botao de acao (que faz a sua)
+  function prefsKey(e) {
+    const b = e.target.closest('button');
+    if (!enterIsOk(e.key, b && { role: b.getAttribute('role') })) return;
+    e.preventDefault();
+    savePrefs();
+  }
+
   function savePrefs() {
     const { general, terms } = prefs;
     prefsDialog.close();
@@ -828,6 +871,15 @@
   // NIVEL BASICO: Busca schema, linhas e contagens da tabela em paralelo; filtros e pesquisa vao na consulta. As
   // linhas marcadas da tabela vem a parte (todas, qualquer que seja a pesquisa).
   // Outra tabela comeca sem filtros e com a pesquisa `keep` (a de Todas as tabelas, ao escolher uma achada)
+  // o cabecalho da aba Dados ordena a tabela inteira no motor e volta a pagina 1: crescente, decrescente e de novo a
+  // ordem da tabela (como Zig, Python e Go; revisao 30/11)
+  let dataSort = $state.raw(null);
+  function sortBy(column) {
+    dataSort = dataSort?.column !== column ? { column, desc: false } : !dataSort.desc ? { column, desc: true } : null;
+    offset = 0;
+    openTable(selectedTable);
+  }
+
   async function openTable(tableName, keep = '') {
     if (!tableName) return;
     if (tableName !== selectedTable) {
@@ -836,6 +888,7 @@
       filters = [];
       onlyMarked = false;
       offset = 0;
+      dataSort = null; // outra tabela: a ordem dela
       dropFound();
     }
     selectedTable = tableName;
@@ -849,7 +902,7 @@
       const marked = marks.get(tableName);
       const [schema, page, total, matching] = await Promise.all([
         invoke('get_table_schema', { tableName }),
-        invoke('get_table_data', { tableName, limit, offset: at, filters: asked, search: words, marked: (marked ?? []).map((row) => row[ROW_ID]) }),
+        invoke('get_table_data', { tableName, limit, offset: at, filters: asked, search: words, marked: (marked ?? []).map((row) => row[ROW_ID]), sort: dataSort }),
         invoke('get_row_count', { tableName, filters: [], search: '' }),
         narrowed ? invoke('get_row_count', { tableName, filters: asked, search: words }) : null,
       ]);
@@ -1074,6 +1127,9 @@
     const { terms } = termList;
     busy = true;
     termsWork = { done: 0, total: 0, item: '' };
+    // durante a busca, a janela de progresso com Cancelar, como nas outras 3 (revisao 30/11)
+    progress = { label: t('tabs.terms'), terms: true, path: '', done: 0, total: 0, item: '' };
+    progressDialog.showModal();
     try {
       const table = termsScope === 'table' ? selectedTable : null;
       const hits = await invoke('search_terms', { terms, whole: match === 'whole', table });
@@ -1085,6 +1141,10 @@
       if (run === termsRun) showError(err);
     } finally {
       if (run === termsRun) termsWork = null;
+      if (progress?.terms) {
+        progress = null;
+        progressDialog.close();
+      }
       busy = false;
     }
   }
@@ -1512,11 +1572,11 @@
     <fieldset class="pref-group">
       <legend>{title}</legend>
       {#each options as [id, label]}
-        <label><input type="radio" checked={value === id} onchange={() => pick(id)} />{label}</label>
+        <label><input type="radio" name={title} checked={value === id} onchange={() => pick(id)} />{label}</label>
       {/each}
     </fieldset>
   {/snippet}
-  <dialog bind:this={prefsDialog} class="prefs" aria-labelledby="prefs-title" onclose={() => (prefs = null)}>
+  <dialog bind:this={prefsDialog} class="prefs" aria-labelledby="prefs-title" onclose={() => (prefs = null)} onkeydown={prefsKey}>
     {#if prefs}
       <h2 id="prefs-title">{prefs.general ? t('prefs.title') : t('terms.prefsTitle')}</h2>
       {#if prefs.general}
@@ -1552,8 +1612,8 @@
         {/if}
       </div>
       <div class="actions">
-        <button type="button" class="default close" style:width={sameWidth} onclick={savePrefs}>{t('common.ok')}</button>
-        <button type="button" class="secondary" style:width={sameWidth} onclick={() => prefsDialog.close()}>{t('common.cancel')}</button>
+        <button type="button" class="default close" style:width={pairWidth} onclick={savePrefs}>{t('common.ok')}</button>
+        <button type="button" class="secondary" style:width={pairWidth} onclick={() => prefsDialog.close()}>{t('common.cancel')}</button>
       </div>
     {/if}
   </dialog>
@@ -1607,34 +1667,38 @@
     aria-labelledby="progress-title"
     oncancel={(e) => {
       e.preventDefault();
-      invoke('cancel_export');
+      invoke(progress?.terms ? 'cancel_terms' : 'cancel_export');
     }}
   >
     {#if progress}
       <h2 id="progress-title">{progress.label}</h2>
       <progress max={progress.total || 1} value={progress.total ? progress.done : 0}></progress>
       <p>
-        {progress.total ? t('progress.count', { done: progress.done, total: progress.total }) : t('progress.starting')}{progress.item
-          ? `: ${describe(t, progress.item)}`
-          : ''}
+        {#if progress.terms}
+          {t('terms.progress', { done: progress.total ? progress.done + 1 : 0, total: progress.total, item: progress.item })}
+        {:else}
+          {progress.total ? t('progress.count', { done: progress.done, total: progress.total }) : t('progress.starting')}{progress.item
+            ? `: ${describe(t, progress.item)}`
+            : ''}
+        {/if}
       </p>
-      <button type="button" class="secondary default" onclick={() => invoke('cancel_export')}>{t('common.cancel')}</button>
+      <button type="button" class="secondary default" onclick={() => invoke(progress.terms ? 'cancel_terms' : 'cancel_export')}>{t('common.cancel')}</button>
     {/if}
   </dialog>
 
   <div class="workspace">
-    <nav aria-label={t('tables.list')}>
-      <label for="table-filter">{t('tables.label', { shown: visibleTables.length, total: tables.length })}</label>
+    <nav aria-label={t('tables.list')} style:width={`${navWidth}px`}>
       <input
         id="table-filter"
         type="search"
+        aria-label={t('tables.filter', { count: fmt(tables.length) })}
         bind:value={tableText}
         oninput={onTableFilter}
         onkeydown={(e) => e.key === 'Enter' && onTableFilter(e)}
         placeholder={t('tables.filter', { count: fmt(tables.length) })}
         disabled={tables.length === 0}
       />
-      <!-- nome inteiro sempre (quebra a linha, nada de reticencias); setas, Home e End trocam de tabela -->
+      <!-- nome inteiro numa linha (a lista rola de lado, como Python e Zig); setas, Home e End trocam de tabela -->
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <div
         class="table-list"
@@ -1664,6 +1728,8 @@
         {/each}
       </div>
     </nav>
+    <!-- a borda da lateral arrasta a largura (como Python e Zig); gravada -->
+    <div class="nav-resize" role="separator" aria-orientation="vertical" aria-label={t('tables.list')} onpointerdown={startNavResize}></div>
 
     <main aria-busy={busy}>
       <div class="tabs" role="tablist" aria-label={t('tabs.view')}>
@@ -1700,7 +1766,7 @@
             placeholder={SQL_HINT}
           ></textarea>
           <div class="table-bar">
-            <button type="button" title={t('sql.runTip')} onclick={runSql} disabled={busy || !openedPath || !sql.trim()}>{t('sql.run')}</button>
+            <button type="button" title={t('sql.runTip')} onclick={runSql} disabled={busy || !openedPath || !sql.trim()} class="secondary">{t('sql.run')}</button>
             {#if sqlError}
               <span class="sql-error">{statusLine(errorLine(sqlError, sqlContext(sqlError)))}</span>
             {:else if sqlResult}
@@ -1732,24 +1798,14 @@
             onkeydown={termsKeydown}
           ></textarea>
           <div class="terms-bar">
-            <span class="terms-lines">{t('terms.lines', { count: fmt(termList.terms.length + termList.repeated) })}</span>
-            <button type="button" class="secondary" style:width={sameWidth} onclick={clearTerms}>{t('terms.clear')}</button>
-            {#if termsWork}
-              <button type="button" class="secondary" style:width={sameWidth} onclick={() => invoke('cancel_terms')}>{t('common.cancel')}</button>
-            {:else}
-              <button type="button" style:width={sameWidth} onclick={runTerms} disabled={!canRunTerms}>{t('terms.search')}</button>
-            {/if}
+            <span class="terms-lines">{t('terms.lines', { count: fmt(inputLines) })}</span>
+            <button type="button" class="secondary" style:width={sameWidth} onclick={clearTerms} disabled={!termsText && !termsResult}>{t('terms.clear')}</button>
+            <button type="button" style:width={sameWidth} onclick={runTerms} disabled={!canRunTerms}>{t('terms.search')}</button>
           </div>
           <hr class="faint" />
           <section class="terms-result" aria-labelledby="terms-summary">
-            {#if termsWork || termsResult}
-              <h2 id="terms-summary">
-                {#if termsWork}
-                  {t('terms.progress', { done: termsWork.total ? termsWork.done + 1 : 0, total: termsWork.total, item: termsWork.item })}
-                {:else}
-                  {t(termsKey(termsResult), termsValues(termsResult))}
-                {/if}
-              </h2>
+            {#if termsResult}
+              <h2 id="terms-summary">{t(termsKey(termsResult), termsValues(termsResult))}</h2>
             {/if}
             {#if termsResult}
               <div class="terms-found">
@@ -1897,6 +1953,8 @@
           actions={{ ...gridActions, all: columns, hidden, filtered: filters.length > 0 }}
           marks={{ has: (row) => markedRows.includes(row), toggle: toggleMark }}
           extra={dataExtra}
+          sort={dataSort}
+          onsort={sortBy}
         />
         {/key}
         {/if}
@@ -2002,15 +2060,15 @@
 
   @media (prefers-color-scheme: dark) {
     :global(:root) {
-      --bg: #15181d;
-      --surface: #1e2229;
-      --border: #363c47;
-      --text: #e6e9ee;
-      --muted: #9aa4b2;
-      --accent: #78aeed;
-      --accent-text: #10141a;
-      --row-alt: #232831;
-      --row-hover: #2b3a50;
+      --bg: #1b1f24;
+      --surface: #22272e;
+      --border: #3a414b;
+      --text: #e6e9ed;
+      --muted: #9aa3ad;
+      --accent: #5aa0f0;
+      --accent-text: #0b1a2b;
+      --row-alt: #262b32;
+      --row-hover: #2c323a;
       --error-bg: #4a1f1f;
       --error-text: #ffc9c9;
       --warn-bg: #45381a;
@@ -2078,7 +2136,7 @@
     padding: 4px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px;
     box-shadow: 0 6px 18px rgb(0 0 0 / 0.3);
   }
 
@@ -2188,16 +2246,19 @@
     font-weight: 600;
   }
 
+  /* botoes e campos com 29 px de altura com a borda, como Go, Zig e o mockup v8 (linha de 19 px + 4 px em cima e
+     embaixo); antes 34-35 px (revisao 30/11) */
   input,
   select,
   button,
   textarea {
     font: inherit;
+    line-height: 19px;
     color: inherit;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 6px 10px;
+    border-radius: 4px;
+    padding: 4px 12px;
   }
 
   form input {
@@ -2210,7 +2271,8 @@
     background: var(--accent);
     border-color: var(--accent);
     color: var(--accent-text);
-    font-weight: 600;
+    font-weight: 400; /* peso normal, como nas outras 3 versoes (revisao 29/11) */
+    box-sizing: border-box; /* a largura dada (sameWidth, pairWidth) ja inclui margem e borda */
     cursor: pointer;
     white-space: nowrap;
   }
@@ -2320,7 +2382,7 @@
     padding: 4px;
     overflow: hidden auto;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px;
   }
 
   .column-list label {
@@ -2387,8 +2449,14 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    width: 250px;
     flex-shrink: 0;
+  }
+
+  .nav-resize {
+    width: 6px;
+    margin: 0 -3px;
+    flex-shrink: 0;
+    cursor: col-resize;
   }
 
   /* lista de tabelas: nome inteiro (quebra a linha, nada cortado) e as linhas a direita, rola so na vertical */
@@ -2396,10 +2464,10 @@
     flex: 1;
     min-height: 0;
     padding: 0 4px 4px;
-    overflow: hidden auto;
+    overflow: auto;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px;
   }
 
   /* titulos Tabela | Linhas, presos no alto da lista */
@@ -2438,7 +2506,7 @@
     gap: 12px;
     padding: 4px 6px;
     border-radius: 4px;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
     cursor: pointer;
   }
 
@@ -2513,7 +2581,7 @@
     padding: 4px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px;
     box-shadow: 0 6px 18px rgb(0 0 0 / 0.3);
   }
 
@@ -2647,7 +2715,7 @@
   /* nenhum botao maior que os outros numa linha (dono 26/11, abas Dados, SQL e Pesquisa Avancada): todos com o
      preenchimento dos seletores e dos campos da linha; a largura vem do texto, a cor diz qual e a acao */
   .table-bar button {
-    padding: 3px 10px;
+    padding: 4px 10px;
   }
 
   /* Linhas [100]: rotulo e lista juntos; na aba SQL, no fim da linha do Executar */
@@ -2661,7 +2729,8 @@
   /* o select do Chromium ignora line-height (com 3 px ficava 1,4 px mais alto): 2,4 px em cima e embaixo da a altura
      dos botoes e campos da linha (27,6 px com a letra de 14 px; medido no exe) */
   .limit select {
-    padding: 2.4px 6px;
+    height: 29px;
+    padding: 0 6px;
   }
 
   .sql .limit {
@@ -2688,7 +2757,7 @@
   }
 
   .pages button {
-    padding: 3px 10px;
+    padding: 4px 10px;
   }
 
   /* caixa discreta: no tamanho e na cor da contagem */
@@ -2863,7 +2932,7 @@
   }
 
   .table-bar .columns-button {
-    padding: 3px 10px;
+    padding: 4px 10px;
     font-weight: 400;
   }
 
@@ -2872,12 +2941,12 @@
     display: inline-flex;
     flex-shrink: 0;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px;
     overflow: hidden;
   }
 
   .scope button {
-    padding: 3px 10px;
+    padding: 4px 10px;
     border: none;
     border-radius: 0;
     background: var(--surface);
@@ -2904,7 +2973,7 @@
     overflow: hidden auto;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px;
   }
 
   .found button {
@@ -3022,7 +3091,7 @@
     display: flex;
     gap: 16px;
     padding: 4px 10px;
-    border-radius: 6px;
+    border-radius: 4px;
     background: var(--surface);
     border: 1px solid var(--border);
     color: var(--muted);

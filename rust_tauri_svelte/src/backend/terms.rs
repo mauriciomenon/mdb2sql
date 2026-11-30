@@ -61,7 +61,8 @@ pub struct TermHit {
     pub count: i64,
 }
 
-// NIVEL BASICO: Pesquisa `terms` (sem repetidos, ja sem espacos nas pontas) nas tabelas `tables`, na ordem delas.
+// NIVEL BASICO: Pesquisa `terms` nas tabelas `tables`, na ordem delas. A tela (grid.js parseTerms) ja tirou os
+// espacos das pontas, os repetidos e as linhas ignoradas pelas Preferencias; o termo vazio so chega se mantido.
 // whole: valor inteiro (a celula e o termo); senao contem. Devolve cada termo x tabela com acerto; o que nao aparece
 // nao foi encontrado. progress(feitas, total, tabela) roda antes de cada tabela e devolve Err para cancelar
 // NIVEL TECNICO: whole value unnests the cells of each row and hash-joins them with the terms (the time does not grow

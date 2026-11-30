@@ -105,7 +105,7 @@ test('each export sends its request and suggests its name', () => {
   assert.match(can, /if \(kind === 'marked'\) return markedRows\.length > 0;/);
   assert.match(can, /if \(kind === 'sql'\) return !!sqlResult\?\.columns\.length;/);
   assert.match(can, /if \(kind === 'found'\) return everywhere && !!found\?\.tables\?\.length;/);
-  assert.match(can, /if \(kind === 'terms'\) return !!termsResult;/);
+  assert.match(can, /if \(kind === 'terms'\) return !!termsResult\?\.tables\.length;/); // 0 tabelas achadas: nada a exportar
 });
 
 // padrao item 6 (= Zig): a lista de tabelas tem as colunas Tabela e Linhas; as linhas vem do backend ao abrir
@@ -381,8 +381,9 @@ test('grid text uses the 14 px app font', () => {
   assert.match(app, /:global\(body\) \{[^}]*font: 14px\/1\.4 'Segoe UI'/);
   const css = readFileSync(new URL('./Grid.svelte', import.meta.url), 'utf8').match(/<style>([\s\S]*)<\/style>/)[1];
   assert.doesNotMatch(css, /font(-size)?:\s*[\d.]/);
-  // o tipo sob o nome da coluna e um <small>: sem inherit o navegador o reduz
-  assert.match(css, /th small \{[^}]*font-size: inherit;/);
+  // revisao 30/11: cabecalho de 1 linha, so o nome, como nas outras 3 (o tipo esta na aba Schema)
+  const grid = readFileSync(new URL('./Grid.svelte', import.meta.url), 'utf8');
+  assert.doesNotMatch(grid, /<small>\{col\.type\}<\/small>/);
 });
 
 // dono: o filtro de tabelas e a pesquisa da aba Data esperam a digitacao parar (300 ms, igual nas 4 versoes);
@@ -432,7 +433,9 @@ test('table and column names are never cut with an ellipsis', () => {
   const css = app.match(/<style>([\s\S]*)<\/style>/)[1];
   // "..." so no caminho do arquivo no topo (padrao item 1), nunca em nome de tabela ou coluna
   assert.deepEqual([...css.matchAll(/([^{}]+)\{[^}]*text-overflow/g)].map((m) => m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim()), ['.path-view']);
-  assert.match(css, /\.table-list \[role='option'\] \{[^}]*overflow-wrap: anywhere;/);
+  // nome inteiro numa linha; a lista rola de lado (como Python e Zig), nada cortado
+  assert.match(css, /\.table-list \[role='option'\] \{[^}]*white-space: nowrap;/);
+  assert.match(css, /\.table-list \{[^}]*overflow: auto;/);
   assert.match(css, /\.column-list label span \{[^}]*overflow-wrap: anywhere;/);
   assert.doesNotMatch(markup('./App.svelte'), /<select[^>]*size=/); // a lista nativa cortava nomes longos
 });
@@ -473,7 +476,7 @@ test('Data pages: range line, previous and next, back to page 1', () => {
   assert.match(appFunction('openTable'), /onlyMarked = false;\s*offset = 0;/); // outra tabela
   assert.match(app, /disabled=\{busy \|\| offset === 0\} onclick=\{\(\) => goPage\(-1\)\}>◀<\/button>/);
   assert.match(app, /disabled=\{busy \|\| offset \+ rows\.length >= matchCount\} onclick=\{\(\) => goPage\(1\)\}>▶<\/button>/);
-  assert.match(app, /\n {2}\.pages button \{\s*padding: 3px 10px;\s*\}/);
+  assert.match(app, /\n {2}\.pages button \{\s*padding: 4px 10px;\s*\}/);
   const pt = (key, values) => CATALOG_PT[key].replace(/\{(\w+)\|([^|}]+)\|([^}]+)\}/g, (_, n, one, many) => (values[n] === '1' ? one : many)).replace(/\{(\w+)\}/g, (_, n) => values[n]);
   assert.equal(pt('data.range', { table: 'T', from: '1', to: '100', total: '36.804' }), 'T: linhas 1 a 100 de 36.804');
   assert.equal(pt('data.rangeMatches', { table: 'T', from: '101', to: '123', matching: '123' }), 'T: linhas 101 a 123 de 123 encontradas');
@@ -484,12 +487,14 @@ test('Data pages: range line, previous and next, back to page 1', () => {
 test('buttons in a tab row all have the same height', () => {
   const css = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8').match(/<style>([\s\S]*)<\/style>/)[1];
   assert.match(css, /\n {2}\.table-bar \{[^}]*align-items: center;/);
-  assert.match(css, /\n {2}\.table-bar button \{\s*padding: 3px 10px;\s*\}/);
+  assert.match(css, /\n {2}\.table-bar button \{\s*padding: 4px 10px;\s*\}/);
   for (const sel of ['.scope button', '.table-bar .columns-button']) {
-    assert.match(css.match(new RegExp(`\\n {2}${sel.replace(/\./g, '\\.')} \\{[^}]*\\}`))[0], /padding: 3px 10px;/, sel);
+    assert.match(css.match(new RegExp(`\\n {2}${sel.replace(/\./g, '\\.')} \\{[^}]*\\}`))[0], /padding: 4px 10px;/, sel);
   }
-  // captura nativa: botoes e campo com 24,8 px; o select do Chromium (ignora line-height) dava 26 com 3 px e 24,8 com 2,4
-  assert.match(css, /\n {2}\.limit select \{\s*padding: 2\.4px 6px;\s*\}/);
+  // revisao 30/11: botoes e campos com 29 px, como Go, Zig e o mockup (linha de 19 px + 4 px); o select do Chromium
+  // ignora line-height, entao a altura dele e dada
+  assert.match(css, /\n {2}input,\n {2}select,\n {2}button,\n {2}textarea \{[^}]*line-height: 19px;[^}]*padding: 4px 12px;/);
+  assert.match(css, /\n {2}\.limit select \{\s*height: 29px;\s*padding: 0 6px;\s*\}/);
   // as linhas com botao: Dados (seletor, Colunas...), SQL (Executar), Pesquisa Avancada (seletores, Pesquisar termos)
   const ui = markup('./App.svelte');
   // secao 22: os da Pesquisa Avancada tem a altura dos do topo (fora da table-bar), todos da mesma largura
@@ -548,7 +553,7 @@ test('Data grid: mark column, marked rows on top, only-marked box', () => {
   // sem rowid (view) a marcada entraria no fim: a tabela e relida e elas voltam na ordem dela
   assert.match(appFunction('toggleMark'), /setMarks\(selectedTable, toggleMarked\(markedRows, row\)\);\s*if \(typeof row\[ROW_ID\] !== 'number'\) openTable\(selectedTable\);/);
   // a consulta manda as identidades das marcadas e recebe as linhas delas a parte (qualquer que seja a pesquisa)
-  assert.match(appFunction('openTable'), /marked: \(marked \?\? \[\]\)\.map\(\(row\) => row\[ROW_ID\]\) \}\),/);
+  assert.match(appFunction('openTable'), /marked: \(marked \?\? \[\]\)\.map\(\(row\) => row\[ROW_ID\]\), sort: dataSort \}\),/);
   assert.match(appFunction('openTable'), /rows = withIds\(page\.rows, page\.ids\);[^\n]*\n[^\n]*\n\s*if \(marked && marks\.get\(tableName\) === marked\) setMarks\(tableName, withIds\(page\.marked, page\.marked_ids\)\);/);
   const ui = markup('./App.svelte');
   const info = ui.slice(ui.lastIndexOf('<p class="table-info">'), ui.indexOf('</main>'));
@@ -571,8 +576,8 @@ test('Terms tab: label and box, Clear and Search, faint lines, result, actions, 
     'bind:value={termsText}',
     'onkeydown={termsKeydown}',
     '<div class="terms-bar">',
-    "t('terms.lines', { count: fmt(termList.terms.length + termList.repeated) })",
-    "onclick={clearTerms}>{t('terms.clear')}",
+    "t('terms.lines', { count: fmt(inputLines) })", // as linhas da caixa (secao 22)
+    "onclick={clearTerms} disabled={!termsText && !termsResult}>{t('terms.clear')}",
     "onclick={runTerms} disabled={!canRunTerms}>{t('terms.search')}",
     '<hr class="faint" />',
     '<section class="terms-result" aria-labelledby="terms-summary">',
@@ -599,7 +604,8 @@ test('Terms tab: label and box, Clear and Search, faint lines, result, actions, 
   // saem os seletores em caixa da aba (vao para Preferencias...) e a moldura; todo botao com a mesma largura; em
   // destaque (sem a classe secondary) so Pesquisar, Salvar e o Copiar dos nao encontrados
   assert.doesNotMatch(terms, /@render choice|class="separator"|terms-out|not-found-box/);
-  assert.equal(count(terms, 'style:width={sameWidth}'), 8); // Limpar, Cancelar, Pesquisar, Preferencias..., Exportar..., Copiar Dados, Salvar, Copiar
+  // o Cancelar da busca esta na janela de progresso (revisao 30/11), nao no lugar do Pesquisar
+  assert.equal(count(terms, 'style:width={sameWidth}'), 7); // Limpar, Pesquisar, Preferencias..., Exportar..., Copiar Dados, Salvar, Copiar
   const css = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8').match(/<style>([\s\S]*)<\/style>/)[1];
   assert.match(css, /\n {2}\.terms-tab \{[^}]*overflow-y: auto;/); // a aba rola quando nao cabe
   assert.match(css, /\n {2}hr\.faint \{[^}]*height: 1px;[^}]*background: color-mix\(in srgb, var\(--text\) 10%, var\(--bg\)\);/);
@@ -612,7 +618,8 @@ test('Terms tab: label and box, Clear and Search, faint lines, result, actions, 
   const keys = appFunction('termsKeydown');
   assert.match(keys, /if \(e\.key !== 'Enter' \|\| e\.shiftKey \|\| e\.altKey\) return;\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*if \(!e\.ctrlKey\) return runTerms\(\);/);
   assert.match(keys, /box\.setRangeText\('\\n', box\.selectionStart, box\.selectionEnd, 'end'\);\s*termsText = box\.value;/);
-  assert.match(terms, /\{#if termsWork\}\s*<button type="button" class="secondary" style:width=\{sameWidth\} onclick=\{\(\) => invoke\('cancel_terms'\)\}>\{t\('common\.cancel'\)\}<\/button>/);
+  // revisao 30/11: o Pesquisar fica no lugar durante a busca; o Cancelar esta na janela de progresso (como nas outras 3)
+  assert.match(terms, /<button type="button" style:width=\{sameWidth\} onclick=\{runTerms\} disabled=\{!canRunTerms\}>\{t\('terms\.search'\)\}<\/button>\s*<\/div>/);
   const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
   assert.match(app, /\['terms', 'tabs\.terms'\],\s*\];/); // a aba depois de SQL
   // Preferencias (secao 22): as desta pesquisa comecam nos padroes gravados (Todas as tabelas, secao 17; as duas caixas
@@ -629,6 +636,24 @@ test('Terms tab: label and box, Clear and Search, faint lines, result, actions, 
   assert.match(appFunction('dropTerms'), /termsRun\+\+;\s*termsWork = null;\s*termsResult = null;/);
   // a grade: limite de linhas como em Dados (Linhas 100/500/1000)
   assert.match(appFunction('openTermsTable'), /const page = await invoke\('terms_rows', \{ table, limit \}\);\s*if \(run === termsRun && table === termsTable\) termsPage = page;/);
+  // restaurado (apagado na reescrita de 29/11): o resumo, a busca nova limpa a anterior, Linhas recarrega a grade e os
+  // textos dos botoes nos 3 idiomas
+  assert.match(app, /const termsKey = \(r\) => \(r\.only \? 'terms\.summaryIn' : 'terms\.summary'\);/);
+  assert.match(app, /const termsValues = \(r\) => \(\{[^\n]*table: r\.only \}\);/);
+  assert.match(run, /dropTerms\(\);\s*const run = termsRun;/);
+  assert.match(appFunction('resetTable'), /dropTerms\(\);/);
+  assert.match(appFunction('setLimit'), /limit = next;\s*offset = 0;\s*openTable\(selectedTable\);\s*if \(termsTable\) openTermsTable\(termsTable\);/);
+  assert.deepEqual(
+    ['terms.search', 'terms.clear', 'terms.preferences', 'terms.copyRows', 'file.save', 'header.export'].map((k) => [CATALOG_PT, en, CATALOG_ES].map((c) => c[k])),
+    [
+      ['Pesquisar', 'Search', 'Buscar'],
+      ['Limpar', 'Clear', 'Limpiar'],
+      ['Preferências...', 'Preferences...', 'Preferencias...'],
+      ['Copiar Dados', 'Copy Data', 'Copiar Datos'],
+      ['Salvar', 'Save', 'Guardar'],
+      ['Exportar...', 'Export...', 'Exportar...'],
+    ],
+  );
 });
 
 // item 11 do dono, como o menu do cabecalho do ImGui: Ajustar coluna/todas em toda grade (a borda do cabecalho
@@ -720,7 +745,8 @@ test('every dialog has a visible default button, Enter and Esc', () => {
     assert.ok(code.includes(`${name}.querySelector('button.default')`), name); // foco inicial no botao padrao
   }
   assert.match(code, /onkeydown=\{\(e\) => e\.key === 'Enter' && columnsDialog\.close\(\)\}/);
-  assert.match(code, /oncancel=\{\(e\) => \{\s*e\.preventDefault\(\);\s*invoke\('cancel_export'\);/);
+  // Esc cancela o que a janela mostra: a exportacao ou a busca de termos (revisao 30/11)
+  assert.match(code, /oncancel=\{\(e\) => \{\s*e\.preventDefault\(\);\s*invoke\(progress\?\.terms \? 'cancel_terms' : 'cancel_export'\);/);
 });
 
 // secao 18 e (o dono viu tamanhos diferentes na Pesquisa Avancada): uma letra so, Segoe UI 14 px, em todas as abas,
@@ -734,4 +760,60 @@ test('one font: Segoe UI 14 px everywhere', () => {
   const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
   assert.match(app, /:global\(body\) \{[^}]*font: 14px\/1\.4 'Segoe UI'/);
   assert.equal(count(app, 'font: 14px'), 1);
+});
+
+test('revisao 30/11: contagem das linhas da caixa, Enter, largura e nomes dos grupos nas Preferencias', () => {
+  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
+  assert.match(app, /let inputLines = \$derived\(termLines\(termsText\)\.length\);/);
+  assert.match(app, /\{t\('terms\.lines', \{ count: fmt\(inputLines\) \}\)\}/);
+  assert.match(app, /<dialog bind:this=\{prefsDialog\} class="prefs".*onkeydown=\{prefsKey\}>/);
+  assert.match(app, /if \(!enterIsOk\(e\.key, b && \{ role: b\.getAttribute\('role'\) \}\)\) return;\s*e\.preventDefault\(\);\s*savePrefs\(\);/);
+  assert.match(app, /<input type="radio" name=\{title\}/); // um grupo por pergunta: as setas andam dentro dele
+  assert.match(app, /\n  button \{[^}]*font-weight: 400;[^}]*box-sizing: border-box;/);
+  assert.match(app, /style:width=\{pairWidth\} onclick=\{savePrefs\}/);
+  assert.match(app, /sameWidth = `\$\{sameButtonWidth\(widths\(SAME_KEYS\)\)\}px`;\s*pairWidth = `\$\{sameButtonWidth\(widths\(PAIR_KEYS\)\)\}px`;/);
+  assert.match(app, /probe\.style\.cssText = '[^']*padding: 0; border: 0'/); // so o texto, a margem entra uma vez
+});
+
+test('revisao 30/11: Executar do SQL neutro, como nas outras 3 (em destaque so as acoes principais da Pesquisa Avancada)', () => {
+  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
+  assert.match(app, /onclick=\{runSql\}[^>]*class="secondary">\{t\('sql\.run'\)\}/);
+});
+
+test('revisao 30/11: busca com a janela de progresso, lateral e configuracoes em arquivo, como nas outras 3', () => {
+  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
+  const run = app.slice(app.indexOf('async function runTerms()'), app.indexOf('async function runExport('));
+  assert.match(run, /progress = \{ label: t\('tabs\.terms'\), terms: true[^}]*\};\s*progressDialog\.showModal\(\);/);
+  assert.match(run, /if \(progress\?\.terms\) \{\s*progress = null;\s*progressDialog\.close\(\);/);
+  assert.match(app, /invoke\(progress\.terms \? 'cancel_terms' : 'cancel_export'\)/);
+  assert.doesNotMatch(app, /onclick=\{\(\) => invoke\('cancel_terms'\)\}/); // sem o Cancelar no lugar do Pesquisar
+  assert.doesNotMatch(app, /SAME_KEYS = \[[^\]]*common\.cancel/);
+  assert.doesNotMatch(app, /<label for="table-filter">/); // sem o rotulo "Tabelas (x/y)" em cima do filtro
+  assert.match(app, /<nav aria-label=\{t\('tables\.list'\)\} style:width=\{`\$\{navWidth\}px`\}>/);
+  assert.match(app, /class="nav-resize" role="separator"[^>]*onpointerdown=\{startNavResize\}/);
+  assert.match(app, /\.table-list \[role='option'\] \{[^}]*white-space: nowrap;/);
+  assert.match(app, /const SETTINGS = window\.__MDB2SQL_SETTINGS__ \?\? \{\};/);
+  assert.match(app, /invoke\('save_setting', \{ key, value: value \|\| null \}\)/);
+  assert.doesNotMatch(app, /localStorage\.setItem/);
+});
+
+test('revisao 30/11: paleta escura do mockup v8 e cantos de 4 px, como Go e Zig', () => {
+  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
+  const dark = app.slice(app.indexOf('@media (prefers-color-scheme: dark)'));
+  for (const [v, c] of [['--bg', '#1b1f24'], ['--surface', '#22272e'], ['--border', '#3a414b'], ['--accent', '#5aa0f0'], ['--accent-text', '#0b1a2b'], ['--row-alt', '#262b32']]) {
+    assert.ok(dark.includes(`${v}: ${c};`), v);
+  }
+  assert.doesNotMatch(app, /border-radius: 6px/);
+});
+
+test('revisao 30/11: o cabecalho da aba Dados ordena a tabela inteira no banco, como as outras 3', () => {
+  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
+  const grid = readFileSync(new URL('./Grid.svelte', import.meta.url), 'utf8');
+  assert.match(app, /dataSort = dataSort\?\.column !== column \? \{ column, desc: false \} : !dataSort\.desc \? \{ column, desc: true \} : null;\s*offset = 0;\s*openTable\(selectedTable\);/);
+  assert.match(app, /invoke\('get_table_data', \{[^}]*sort: dataSort \}\)/);
+  assert.match(app, /dataSort = null; \/\/ outra tabela/);
+  assert.match(app, /sort=\{dataSort\}\s*onsort=\{sortBy\}/);
+  assert.match(grid, /aria-sort=\{sort\?\.column === col\.name \? \(sort\.desc \? 'descending' : 'ascending'\) : undefined\}/);
+  assert.match(grid, /<button type="button" class="sort-head" onclick=\{\(\) => onsort\(col\.name\)\}/);
+  assert.match(grid, /\.sort-head:focus-visible \{/);
 });

@@ -9,6 +9,7 @@ pub mod db_manager;
 pub mod display;
 pub mod export;
 pub mod save_dialog;
+pub mod settings;
 pub mod sqlite_io;
 pub mod terms;
 #[cfg(test)]

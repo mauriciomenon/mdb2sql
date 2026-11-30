@@ -12,7 +12,11 @@ import {
   hasAllWords,
   importantEntry,
   favoritesFirst,
+  enterIsOk,
+  groupDigits,
   parseTerms,
+  sameButtonWidth,
+  termLines,
   resolveContext,
   rowToTsv,
   rowsToTsv,
@@ -100,6 +104,8 @@ test('pasted terms: one per non-empty line, trimmed, repeated ones counted once'
   assert.deepEqual(parseTerms(lines), { terms: ['a', 'CGS-1'], repeated: 0 });
   assert.deepEqual(parseTerms(lines, { blank: true, dash: false }), { terms: ['a', '-', 'CGS-1'], repeated: 1 });
   assert.deepEqual(parseTerms(lines, { blank: false, dash: true }), { terms: ['a', '', 'CGS-1'], repeated: 1 });
+  // revisao 29/11: a caixa vazia nao tem linha, mesmo mantendo as em branco (pesquisava o termo vazio)
+  assert.deepEqual(parseTerms('', { blank: false, dash: false }), { terms: [], repeated: 0 });
   // secao 17: os 8 termos do dono colados do Excel (CRLF e a quebra do fim) = 8 termos
   const owner = [
     'GENERADOR CGS VIBRACION ANORMAL 1 CANAL 1',
@@ -302,4 +308,24 @@ test('engine errors show one line in the status bar, with the translated prefix'
   assert.equal(statusLine(duck), 'SQL query error: syntax error at or near "selec"');
   assert.equal(statusLine('Erro na consulta SQL: Catalog Error: Table with name x does not exist!'), 'Erro na consulta SQL: Table with name x does not exist!');
   assert.equal(statusLine('Opened via mdbtools → SQLite'), 'Opened via mdbtools → SQLite');
+});
+
+test('revisao 30/11: linhas da caixa, Enter nas Preferencias e largura comum', () => {
+  // \r\n, \n ou \r quebram a linha, como nas outras 3; a quebra no fim nao abre linha; a caixa vazia nao tem linha
+  assert.deepEqual(termLines('a\r\n\nb\rc\n'), ['a', '', 'b', 'c']);
+  assert.deepEqual([termLines(''), termLines('\n'), termLines('a\r\n')], [[], [''], ['a']]);
+  assert.equal(termLines('a\n - \n\nb\na\n').length, 5); // "N linhas de entrada": todas, a em branco e a repetida
+  // Enter = OK numa opcao, caixa ou aba; num botao de acao (OK, Cancelar) o botao faz a sua acao
+  assert.deepEqual(
+    [enterIsOk('Enter', null), enterIsOk('Enter', { role: 'tab' }), enterIsOk('Enter', { role: null }), enterIsOk('Escape', null)],
+    [true, true, false, false],
+  );
+  assert.equal(sameButtonWidth([90.2, 101.4]), 134); // o maior texto + 32 px
+});
+
+test('revisao 30/11: milhar sempre, como o Python (o espanhol tambem em 4 digitos)', () => {
+  assert.deepEqual(
+    [groupDigits(4452, 'en'), groupDigits(4452, 'pt-BR'), groupDigits(4452, 'es'), groupDigits(36804, 'es'), groupDigits(27, 'es')],
+    ['4,452', '4.452', '4.452', '36.804', '27'],
+  );
 });
