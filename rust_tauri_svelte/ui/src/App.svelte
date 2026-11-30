@@ -2104,11 +2104,15 @@
     gap: 10px;
   }
 
+  /* faixa de cima do mockup v8 (revisao 1.4.1, y da area interna): menu de 0 a 31 (30 + a linha), barra do caminho de
+     31 a 78 (campo e botoes de 29 px em y=40), abas em y=86, rotulo em y=134, caixa dos termos em y=160 */
   .menubar {
     display: flex;
+    align-items: center;
     gap: 2px;
+    height: 30px;
     margin: 0 -16px;
-    padding: 2px 8px;
+    padding: 0 8px;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
   }
@@ -2199,9 +2203,12 @@
     color: var(--accent);
   }
 
+  /* 9 + 29 + 9 = 47 px (os 46 e a linha do mockup); a margem de -10 px anula o gap da .app em cima e embaixo */
   header {
     display: flex;
     align-items: center;
+    margin: -10px 0;
+    padding: 9px 0;
   }
 
   form {
@@ -2443,11 +2450,13 @@
     outline-offset: 1px;
   }
 
+  /* lateral e conteudo com 8 px em cima (mockup v8): o filtro e as abas em y=86 */
   .workspace {
     display: flex;
     flex: 1;
     min-height: 0;
     gap: 12px;
+    padding-top: 8px;
   }
 
   nav {
@@ -2707,6 +2716,12 @@
     border-bottom-color: var(--accent);
   }
 
+  /* abas da janela com 33 px (19 + 6 + 6 + a marca de 2 px) e a linha embaixo, como o mockup v8; as da janela
+     Preferencias nao mudam */
+  main > .tabs button {
+    padding: 6px 12px;
+  }
+
   /* janela estreita (720 px): a barra quebra a linha como a do Go; nada cortado, nada de rolagem horizontal */
   .table-bar {
     display: flex;
@@ -2837,6 +2852,7 @@
   .terms-tab .terms-label {
     color: var(--text);
     font-weight: 400;
+    line-height: 20px; /* 20 px de altura, como no mockup v8: a caixa fica 6 px abaixo, em y=160 */
   }
 
   /* o resultado encolhe ate 200 px (a grade rola por dentro); menos que isso, a aba rola */
