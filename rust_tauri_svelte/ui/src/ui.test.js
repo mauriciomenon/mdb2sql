@@ -794,3 +794,12 @@ test('revisao 30/11: busca com a janela de progresso, lateral e configuracoes em
   assert.match(app, /invoke\('save_setting', \{ key, value: value \|\| null \}\)/);
   assert.doesNotMatch(app, /localStorage\.setItem/);
 });
+
+test('revisao 30/11: paleta escura do mockup v8 e cantos de 4 px, como Go e Zig', () => {
+  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
+  const dark = app.slice(app.indexOf('@media (prefers-color-scheme: dark)'));
+  for (const [v, c] of [['--bg', '#1b1f24'], ['--surface', '#22272e'], ['--border', '#3a414b'], ['--accent', '#5aa0f0'], ['--accent-text', '#0b1a2b'], ['--row-alt', '#262b32']]) {
+    assert.ok(dark.includes(`${v}: ${c};`), v);
+  }
+  assert.doesNotMatch(app, /border-radius: 6px/);
+});

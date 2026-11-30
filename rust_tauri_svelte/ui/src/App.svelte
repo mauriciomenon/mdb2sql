@@ -2047,15 +2047,15 @@
 
   @media (prefers-color-scheme: dark) {
     :global(:root) {
-      --bg: #15181d;
-      --surface: #1e2229;
-      --border: #363c47;
-      --text: #e6e9ee;
-      --muted: #9aa4b2;
-      --accent: #78aeed;
-      --accent-text: #10141a;
-      --row-alt: #232831;
-      --row-hover: #2b3a50;
+      --bg: #1b1f24;
+      --surface: #22272e;
+      --border: #3a414b;
+      --text: #e6e9ed;
+      --muted: #9aa3ad;
+      --accent: #5aa0f0;
+      --accent-text: #0b1a2b;
+      --row-alt: #262b32;
+      --row-hover: #2c323a;
       --error-bg: #4a1f1f;
       --error-text: #ffc9c9;
       --warn-bg: #45381a;
@@ -2123,7 +2123,7 @@
     padding: 4px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px;
     box-shadow: 0 6px 18px rgb(0 0 0 / 0.3);
   }
 
@@ -2241,7 +2241,7 @@
     color: inherit;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 6px 10px;
   }
 
@@ -2366,7 +2366,7 @@
     padding: 4px;
     overflow: hidden auto;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px;
   }
 
   .column-list label {
@@ -2451,7 +2451,7 @@
     overflow: auto;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px;
   }
 
   /* titulos Tabela | Linhas, presos no alto da lista */
@@ -2565,7 +2565,7 @@
     padding: 4px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px;
     box-shadow: 0 6px 18px rgb(0 0 0 / 0.3);
   }
 
@@ -2924,7 +2924,7 @@
     display: inline-flex;
     flex-shrink: 0;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px;
     overflow: hidden;
   }
 
@@ -2956,7 +2956,7 @@
     overflow: hidden auto;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px;
   }
 
   .found button {
@@ -3074,7 +3074,7 @@
     display: flex;
     gap: 16px;
     padding: 4px 10px;
-    border-radius: 6px;
+    border-radius: 4px;
     background: var(--surface);
     border: 1px solid var(--border);
     color: var(--muted);
