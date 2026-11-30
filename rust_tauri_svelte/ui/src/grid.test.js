@@ -100,6 +100,8 @@ test('pasted terms: one per non-empty line, trimmed, repeated ones counted once'
   assert.deepEqual(parseTerms(lines), { terms: ['a', 'CGS-1'], repeated: 0 });
   assert.deepEqual(parseTerms(lines, { blank: true, dash: false }), { terms: ['a', '-', 'CGS-1'], repeated: 1 });
   assert.deepEqual(parseTerms(lines, { blank: false, dash: true }), { terms: ['a', '', 'CGS-1'], repeated: 1 });
+  // revisao 29/11: a caixa vazia nao tem linha, mesmo mantendo as em branco (pesquisava o termo vazio)
+  assert.deepEqual(parseTerms('', { blank: false, dash: false }), { terms: [], repeated: 0 });
   // secao 17: os 8 termos do dono colados do Excel (CRLF e a quebra do fim) = 8 termos
   const owner = [
     'GENERADOR CGS VIBRACION ANORMAL 1 CANAL 1',

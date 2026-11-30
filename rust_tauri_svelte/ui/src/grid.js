@@ -60,7 +60,7 @@ export function parseTerms(text, ignore = { blank: true, dash: true }) {
   const seen = new Set();
   const terms = [];
   let repeated = 0;
-  for (const line of text.replace(/(\r?\n|\r)$/, '').split(/\r?\n|\r/)) {
+  for (const line of text ? text.replace(/(\r?\n|\r)$/, '').split(/\r?\n|\r/) : []) { // caixa vazia: nenhuma linha
     const term = line.trim();
     if ((ignore.blank && !term) || (ignore.dash && term === '-')) continue;
     const key = term.toLowerCase();

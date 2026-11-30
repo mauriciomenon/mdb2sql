@@ -629,6 +629,24 @@ test('Terms tab: label and box, Clear and Search, faint lines, result, actions, 
   assert.match(appFunction('dropTerms'), /termsRun\+\+;\s*termsWork = null;\s*termsResult = null;/);
   // a grade: limite de linhas como em Dados (Linhas 100/500/1000)
   assert.match(appFunction('openTermsTable'), /const page = await invoke\('terms_rows', \{ table, limit \}\);\s*if \(run === termsRun && table === termsTable\) termsPage = page;/);
+  // restaurado (apagado na reescrita de 29/11): o resumo, a busca nova limpa a anterior, Linhas recarrega a grade e os
+  // textos dos botoes nos 3 idiomas
+  assert.match(app, /const termsKey = \(r\) => \(r\.only \? 'terms\.summaryIn' : 'terms\.summary'\);/);
+  assert.match(app, /const termsValues = \(r\) => \(\{[^\n]*table: r\.only \}\);/);
+  assert.match(run, /dropTerms\(\);\s*const run = termsRun;/);
+  assert.match(appFunction('resetTable'), /dropTerms\(\);/);
+  assert.match(appFunction('setLimit'), /limit = next;\s*offset = 0;\s*openTable\(selectedTable\);\s*if \(termsTable\) openTermsTable\(termsTable\);/);
+  assert.deepEqual(
+    ['terms.search', 'terms.clear', 'terms.preferences', 'terms.copyRows', 'file.save', 'header.export'].map((k) => [CATALOG_PT, en, CATALOG_ES].map((c) => c[k])),
+    [
+      ['Pesquisar', 'Search', 'Buscar'],
+      ['Limpar', 'Clear', 'Limpiar'],
+      ['Preferências...', 'Preferences...', 'Preferencias...'],
+      ['Copiar Dados', 'Copy Data', 'Copiar Datos'],
+      ['Salvar', 'Save', 'Guardar'],
+      ['Exportar...', 'Export...', 'Exportar...'],
+    ],
+  );
 });
 
 // item 11 do dono, como o menu do cabecalho do ImGui: Ajustar coluna/todas em toda grade (a borda do cabecalho

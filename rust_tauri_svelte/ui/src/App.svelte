@@ -1512,7 +1512,7 @@
     <fieldset class="pref-group">
       <legend>{title}</legend>
       {#each options as [id, label]}
-        <label><input type="radio" checked={value === id} onchange={() => pick(id)} />{label}</label>
+        <label><input type="radio" name={title} checked={value === id} onchange={() => pick(id)} />{label}</label>
       {/each}
     </fieldset>
   {/snippet}
@@ -2210,7 +2210,7 @@
     background: var(--accent);
     border-color: var(--accent);
     color: var(--accent-text);
-    font-weight: 600;
+    font-weight: 400; /* peso normal, como nas outras 3 versoes (revisao 29/11) */
     cursor: pointer;
     white-space: nowrap;
   }
