@@ -7,7 +7,6 @@ import unicodedata
 from decimal import Decimal
 from typing import Any
 
-import pandas as pd
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt, pyqtSignal
 
 from backend.db_manager import MARK_KEY
@@ -20,8 +19,9 @@ _INT64_MAX = 2**63 - 1
 
 
 def is_missing(value: Any) -> bool:
-    # !T: SQL NULL only: the rows are plain Python values (NULL is None); a DOUBLE NaN is a value and shows as nan
-    return value is None or value is pd.NaT or value is pd.NA
+    # !T: SQL NULL only: the rows are plain Python values (NULL is None); a DOUBLE NaN is a value and shows as nan.
+    # !T: pandas NaT/NA told by type name, so the grid does not import pandas (about 100 MB at start; review 30/11)
+    return value is None or type(value).__name__ in ("NaTType", "NAType")
 
 
 def is_number(value: Any) -> bool:
