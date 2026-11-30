@@ -1,4 +1,5 @@
-/* Tema claro/escuro por variaveis; data-theme (auto|light|dark) e definido em App.tsx */
+/* Tema claro/escuro por variaveis; data-theme (auto|light|dark) e definido em App.tsx. O escuro e o do mockup v8,
+   o mesmo das outras versoes desenhadas (Tauri, Zig); raio de 4 px nos botoes, caixas e listas */
 
 :root {
   color-scheme: light;
@@ -17,15 +18,15 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #161b22;
-  --surface: #1f2630;
-  --border: #3a4553;
-  --text: #e6eaf0;
-  --muted: #a3aebd;
-  --accent: #6cb0ff;
-  --accent-text: #0d1622;
-  --row-alt: #242c38;
-  --row-hover: #2c3a4d;
+  --bg: #1b1f24;
+  --surface: #22272e;
+  --border: #3a414b;
+  --text: #e6e9ed;
+  --muted: #9aa3ad;
+  --accent: #5aa0f0;
+  --accent-text: #0b1a2b;
+  --row-alt: #262b32;
+  --row-hover: #2c323a;
   --error: #ff8a80;
   --warn: #ffcc66;
 }
@@ -33,15 +34,15 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --bg: #161b22;
-    --surface: #1f2630;
-    --border: #3a4553;
-    --text: #e6eaf0;
-    --muted: #a3aebd;
-    --accent: #6cb0ff;
-    --accent-text: #0d1622;
-    --row-alt: #242c38;
-    --row-hover: #2c3a4d;
+    --bg: #1b1f24;
+    --surface: #22272e;
+    --border: #3a414b;
+    --text: #e6e9ed;
+    --muted: #9aa3ad;
+    --accent: #5aa0f0;
+    --accent-text: #0b1a2b;
+    --row-alt: #262b32;
+    --row-hover: #2c323a;
     --error: #ff8a80;
     --warn: #ffcc66;
   }
@@ -128,7 +129,7 @@ body {
   align-items: center;
   padding: 0 2px 0 11px;
   background: var(--surface);
-  border-radius: 6px 0 0 6px;
+  border-radius: 4px 0 0 4px;
   pointer-events: none;
 }
 
@@ -243,7 +244,7 @@ body {
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 6px 8px;
 }
 
@@ -272,7 +273,7 @@ input {
   color: inherit;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 4px 12px;
 }
 
@@ -482,12 +483,12 @@ button.primary {
 }
 
 .tabs button:first-child {
-  border-radius: 6px 0 0 6px;
+  border-radius: 4px 0 0 4px;
   margin-left: 0;
 }
 
 .tabs button:last-child {
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 4px 4px 0;
 }
 
 .tabs button[aria-selected='true'],
@@ -503,7 +504,7 @@ button.primary {
   overflow: auto;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
 table {
@@ -598,7 +599,7 @@ td.mark input {
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 6px 8px;
 }
 
@@ -1043,7 +1044,7 @@ button:has(> .sized.same) {
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 4px 8px;
 }
 
@@ -1059,7 +1060,7 @@ button:has(> .sized.same) {
   padding: 8px 10px;
   overflow: hidden auto;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
 .col-list label {

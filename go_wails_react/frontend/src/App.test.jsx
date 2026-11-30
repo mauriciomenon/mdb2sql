@@ -1380,6 +1380,15 @@ describe('App IPC flow', () => {
     expect(translateN('pt-BR', 'mark.count', 1, 1)).toBe(', 1 marcada');
   });
 
+  it('uses the v8 mockup dark palette and 4 px corners, as Tauri and Zig (parity review 30/11)', () => {
+    const css = readFileSync('src/App.css', 'utf8').replace(/\r\n/g, '\n');
+    const dark = css.slice(css.indexOf(":root[data-theme='dark'] {"), css.indexOf('@media (prefers-color-scheme: dark)'));
+    for (const [v, c] of [['--bg', '#1b1f24'], ['--surface', '#22272e'], ['--border', '#3a414b'], ['--accent', '#5aa0f0'], ['--accent-text', '#0b1a2b'], ['--row-alt', '#262b32']]) {
+      expect(dark).toContain(`${v}: ${c};`);
+    }
+    expect(css).not.toMatch(/border-radius: 6px/);
+  });
+
   // standard item 32: the pasted terms (count, repeats), Whole value | Contains and This table | All tables (defaults of
   // Settings), progress, the summary, the tables found, the rows of the chosen one (its own columns, each row once:
   // standard 19d), the terms not found with Copy, the copies and the report
