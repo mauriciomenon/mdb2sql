@@ -766,3 +766,8 @@ test('revisao 30/11: contagem das linhas da caixa, Enter, largura e nomes dos gr
   assert.match(app, /sameWidth = `\$\{sameButtonWidth\(widths\(SAME_KEYS\)\)\}px`;\s*pairWidth = `\$\{sameButtonWidth\(widths\(PAIR_KEYS\)\)\}px`;/);
   assert.match(app, /probe\.style\.cssText = '[^']*padding: 0; border: 0'/); // so o texto, a margem entra uma vez
 });
+
+test('revisao 30/11: Executar do SQL neutro, como nas outras 3 (em destaque so as acoes principais da Pesquisa Avancada)', () => {
+  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
+  assert.match(app, /onclick=\{runSql\}[^>]*class="secondary">\{t\('sql\.run'\)\}/);
+});

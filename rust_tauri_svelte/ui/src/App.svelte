@@ -1716,7 +1716,7 @@
             placeholder={SQL_HINT}
           ></textarea>
           <div class="table-bar">
-            <button type="button" title={t('sql.runTip')} onclick={runSql} disabled={busy || !openedPath || !sql.trim()}>{t('sql.run')}</button>
+            <button type="button" title={t('sql.runTip')} onclick={runSql} disabled={busy || !openedPath || !sql.trim()} class="secondary">{t('sql.run')}</button>
             {#if sqlError}
               <span class="sql-error">{statusLine(errorLine(sqlError, sqlContext(sqlError)))}</span>
             {:else if sqlResult}
