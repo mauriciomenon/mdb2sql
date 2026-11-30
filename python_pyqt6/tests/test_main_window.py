@@ -514,6 +514,32 @@ def test_enter_searches_and_ctrl_enter_breaks_the_line_in_the_terms_box(qtbot, w
     assert runs == [1] and window.terms_edit.toPlainText() == "a\n"
 
 
+def test_terms_zero_lines_shift_enter_and_clear(qtbot, window: MainWindow, monkeypatch) -> None:
+    # revisao 29/11: "0 linhas de entrada" na caixa vazia; Limpar so com algo a limpar e desabilita as acoes do
+    # resultado; Shift+Enter quebra a linha (como nas outras 3), so o Enter sozinho pesquisa
+    from PyQt6.QtCore import QEvent
+    from PyQt6.QtGui import QKeyEvent
+
+    runs = []
+    monkeypatch.setattr(window, "run_terms", lambda: runs.append(1))
+    window.tabs.setCurrentWidget(window.terms_page)
+    assert window.terms_count.text() == "0 input lines" and not window.terms_clear_button.isEnabled()
+    window.terms_edit.setPlainText("a")
+    window.terms_edit.moveCursor(QTextCursor.MoveOperation.End)
+    # !T: the filter itself, not QApplication.sendEvent/QTest: a key event through the application left Shift as the
+    # !T: global modifier state and later tests' selectRow extended the selection
+    assert window.eventFilter(window.terms_edit, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Return,
+                                                           Qt.KeyboardModifier.ShiftModifier))
+    assert window.terms_edit.toPlainText() == "a\n" and runs == [] and window.terms_clear_button.isEnabled()
+    window.terms_result = {"hits": [], "terms": ["a"], "rows": {}}  # 0 tabelas achadas: nada a gravar nem copiar
+    window._update_export_actions()
+    assert not any(b.isEnabled() for b in (window.terms_export_button, window.terms_copy_rows_button,
+                                           window.terms_save_button))
+    window.terms_clear_button.click()
+    assert window.terms_edit.toPlainText() == "" and window.terms_result is None
+    assert not window.terms_clear_button.isEnabled() and not window.terms_save_button.isEnabled()
+
+
 def test_terms_preferences_apply_to_this_run_only(qtbot, window: MainWindow) -> None:
     # BRIEF 22: Preferencias... muda as proximas pesquisas e nada grava; linha em branco e " - " contam conforme a caixa
     from ui.dialogs import TermsPreferences
@@ -551,6 +577,8 @@ def test_settings_preferences_save_the_defaults_and_apply_them(qtbot, window: Ma
     assert window.terms_scope_actions["table"].isChecked() and window.terms_ignore["ignore_blank"] is False
     assert window.show_null_action.isChecked() and settings.value("show_null", type=bool)
     assert window.terms_defaults()["scope"] == "table"
+    for key in ("terms_scope", "terms_ignore_blank", "show_null"):  # o arquivo de configuracao e o dos outros testes
+        settings.remove(key)
 
 
 def test_buttons_of_a_row_have_one_height_and_do_not_touch_the_boxes(qtbot, window: MainWindow) -> None:

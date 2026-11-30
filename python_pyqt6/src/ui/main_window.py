@@ -552,6 +552,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self._create_terms_page(), "")
         self._t(lambda text: self.tabs.setTabText(3, text), "tab.terms")
         self.tabs.currentChanged.connect(lambda _index: self._update_run_actions())
+        self._count_terms()  # "0 linhas de entrada" desde o inicio (revisao 29/11)
         # !T: On the tabs for the shortcut scope, on each view for its right-click menu
         copy_actions = [self.copy_action, self.copy_row_action, self.copy_row_header_action]
         self.tabs.addActions(copy_actions)
@@ -721,7 +722,8 @@ class MainWindow(QMainWindow):
         self.terms_edit.installEventFilter(self)
 
         # botoes do mesmo tamanho (_size_buttons); em destaque so Pesquisar, Salvar e o Copiar dos nao encontrados
-        self.terms_clear_button = self._button("terms.clear", lambda: (self.terms_edit.clear(), self._clear_terms()))
+        self.terms_clear_button = self._button("terms.clear", lambda: (self.terms_edit.clear(), self._clear_terms(),
+                                                                       self._update_export_actions()))
         self.terms_run_button = self._button("terms.search_button", self.run_terms, main=True)
         self.terms_count = QLabel()
         bar = QHBoxLayout()
@@ -1047,7 +1049,7 @@ class MainWindow(QMainWindow):
         keys = (QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride)
         if event.type() in keys and watched is getattr(self, "terms_edit", None):
             if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-                ctrl = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
+                ctrl = bool(event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier))
                 if event.type() == QEvent.Type.ShortcutOverride:
                     if ctrl:
                         event.accept()
@@ -2342,16 +2344,18 @@ class MainWindow(QMainWindow):
         # "10 linhas de entrada" (as linhas que viram termo, repetidas incluidas) enquanto o texto muda (BRIEF 18 c)
         terms, repeated = self._terms()
         lines = len(terms) + repeated
-        self.terms_count.setText(counted("terms.lines", lines) if lines else "")
+        self.terms_count.setText(counted("terms.lines", lines))
         self._update_run_actions()
 
     def _update_run_actions(self) -> None:
         # Ctrl+Enter: na aba Termos pesquisa os termos, nas outras roda o SQL
         terms_tab = self.tabs.currentWidget() is self.terms_page
-        ready = self.manager is not None and bool(self._terms()[0])
+        scope_ok = self.terms_scope_actions["all"].isChecked() or self.loaded_table is not None
+        ready = self.manager is not None and bool(self._terms()[0]) and scope_ok
         self.run_sql_action.setEnabled(not terms_tab)
         self.run_terms_action.setEnabled(terms_tab and ready)
         self.terms_run_button.setEnabled(ready)
+        self.terms_clear_button.setEnabled(bool(self.terms_edit.toPlainText()) or self.terms_result is not None)
 
     def run_terms(self) -> None:
         """Pesquisar termos: cada termo da caixa em todas as colunas das tabelas do escopo, no motor, com progresso e
@@ -2536,7 +2540,7 @@ class MainWindow(QMainWindow):
         self.marked_menu.setEnabled(marked)
         self.mark_action.setEnabled(self.manager is not None and self.loaded_table is not None)
         self.favorite_action.setEnabled(self.manager is not None and self.loaded_table is not None)
-        report = self.manager is not None and self.terms_result is not None
+        report = self.manager is not None and self.terms_result is not None and bool(self.terms_result["hits"])
         for action in (*self.export_terms_actions, self.copy_hits_action):
             action.setEnabled(report)
         for name in ("terms_export_button", "terms_copy_rows_button", "terms_save_button"):
