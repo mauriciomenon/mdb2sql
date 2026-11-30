@@ -56,11 +56,22 @@ export function toggleMarked(marked, row) {
 // linha em branco e linha so com "-" (" - " tambem; "CGS-1" fica) saem; desligadas, viram termo. Repetido (sem
 // diferenciar maiusculas, como a comparacao) e pesquisado uma vez e contado em `repeated`. A primeira linha colada do
 // Excel (o titulo da coluna) e um termo como os outros
+// as linhas da caixa (\r\n, \n ou \r, como nas outras 3): a quebra no fim da colagem do Excel nao abre outra linha e a
+// caixa vazia nao tem linha. "N linhas de entrada" e quantas sao (secao 22: nao muda com as Preferencias)
+export const termLines = (text) => (text ? text.replace(/(\r\n|\n|\r)$/, '').split(/\r\n|\n|\r/) : []);
+
+// Enter nas Preferencias = OK, como o botao padrao das outras 3: so um botao de acao com o foco (OK, Cancelar) faz a
+// sua acao; numa opcao, caixa ou aba o Enter e OK. button: o botao com o foco ({ role }) ou null
+export const enterIsOk = (key, button) => key === 'Enter' && (!button || button.role === 'tab');
+
+// largura comum dos botoes (secao 22): o maior texto nos 3 idiomas + 32 px com a borda, como Python, Go e o mockup v8
+export const sameButtonWidth = (textWidths) => Math.ceil(Math.max(0, ...textWidths)) + 32;
+
 export function parseTerms(text, ignore = { blank: true, dash: true }) {
   const seen = new Set();
   const terms = [];
   let repeated = 0;
-  for (const line of text ? text.replace(/(\r?\n|\r)$/, '').split(/\r?\n|\r/) : []) { // caixa vazia: nenhuma linha
+  for (const line of termLines(text)) {
     const term = line.trim();
     if ((ignore.blank && !term) || (ignore.dash && term === '-')) continue;
     const key = term.toLowerCase();

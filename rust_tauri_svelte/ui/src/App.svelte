@@ -25,6 +25,9 @@
     searchWords,
     setListed,
     statusLine,
+    enterIsOk,
+    sameButtonWidth,
+    termLines,
     termsOutcome,
     toggleFavorite,
     toggleMarked,
@@ -123,22 +126,26 @@
   let askDialog;
   let prefsDialog; // Preferencias (da aba ou de Configuracoes), secao 22
   // secao 22: os botoes da barra de cima e da Pesquisa Avancada com uma largura so, a do maior texto deles nos 3
-  // idiomas (medida uma vez, num clone invisivel do Abrir...), nunca a do proprio texto
+  // idiomas + 32 px com a borda (medida uma vez: o texto num clone invisivel do Abrir..., sem margem nem borda),
+  // nunca a do proprio texto. O par OK/Cancelar das Preferencias tem a largura dele, como nas outras 3
   const SAME_KEYS = ['file.open', 'header.export', 'terms.clear', 'terms.search', 'common.cancel', 'terms.preferences', 'terms.copyRows', 'file.save', 'status.copy'];
+  const PAIR_KEYS = ['common.ok', 'common.cancel'];
   let sameWidth = $state('');
+  let pairWidth = $state('');
   function measureSame(button) {
     const probe = button.cloneNode(false);
-    probe.style.cssText = 'position: absolute; visibility: hidden; width: auto';
+    probe.style.cssText = 'position: absolute; visibility: hidden; width: auto; padding: 0; border: 0';
     button.after(probe);
-    let width = 0;
-    for (const [code] of LANGS) {
-      for (const key of SAME_KEYS) {
-        probe.textContent = translator(code)(key);
-        width = Math.max(width, probe.getBoundingClientRect().width);
-      }
-    }
+    const widths = (keys) =>
+      LANGS.flatMap(([code]) =>
+        keys.map((key) => {
+          probe.textContent = translator(code)(key);
+          return probe.getBoundingClientRect().width;
+        }),
+      );
+    sameWidth = `${sameButtonWidth(widths(SAME_KEYS))}px`;
+    pairWidth = `${sameButtonWidth(widths(PAIR_KEYS))}px`;
     probe.remove();
-    sameWidth = `${Math.ceil(width)}px`;
   }
   let question = $state.raw(null); // pergunta aberta: { title, text, x, buttons: [{ id, label, primary, right }], resolve }
   let quitting = false; // a pergunta de sair (ou o Salvar dela) esta em andamento
@@ -199,6 +206,7 @@
   let termsScope = $state(savedPrefs.scope);
   let ignore = $state.raw({ blank: savedPrefs.ignoreBlank, dash: savedPrefs.ignoreDash });
   let termList = $derived(parseTerms(termsText, ignore)); // { terms, repeated }
+  let inputLines = $derived(termLines(termsText).length); // as linhas da caixa (secao 22)
   let prefs = $state.raw(null); // a janela de Preferencias aberta: { general (so a de Configuracoes), terms, tab }
   let termsRun = 0; // numero da pesquisa de termos que vale; a resposta de uma anterior e descartada
   let termsWork = $state.raw(null); // { done, total, item } da pesquisa em andamento
@@ -773,6 +781,14 @@
       prefsDialog.showModal();
       prefsDialog.querySelector('button.default')?.focus(); // Enter = OK
     });
+  }
+
+  // Enter nas Preferencias (revisao 30/11): OK, salvo com o foco num botao de acao (que faz a sua)
+  function prefsKey(e) {
+    const b = e.target.closest('button');
+    if (!enterIsOk(e.key, b && { role: b.getAttribute('role') })) return;
+    e.preventDefault();
+    savePrefs();
   }
 
   function savePrefs() {
@@ -1516,7 +1532,7 @@
       {/each}
     </fieldset>
   {/snippet}
-  <dialog bind:this={prefsDialog} class="prefs" aria-labelledby="prefs-title" onclose={() => (prefs = null)}>
+  <dialog bind:this={prefsDialog} class="prefs" aria-labelledby="prefs-title" onclose={() => (prefs = null)} onkeydown={prefsKey}>
     {#if prefs}
       <h2 id="prefs-title">{prefs.general ? t('prefs.title') : t('terms.prefsTitle')}</h2>
       {#if prefs.general}
@@ -1552,8 +1568,8 @@
         {/if}
       </div>
       <div class="actions">
-        <button type="button" class="default close" style:width={sameWidth} onclick={savePrefs}>{t('common.ok')}</button>
-        <button type="button" class="secondary" style:width={sameWidth} onclick={() => prefsDialog.close()}>{t('common.cancel')}</button>
+        <button type="button" class="default close" style:width={pairWidth} onclick={savePrefs}>{t('common.ok')}</button>
+        <button type="button" class="secondary" style:width={pairWidth} onclick={() => prefsDialog.close()}>{t('common.cancel')}</button>
       </div>
     {/if}
   </dialog>
@@ -1732,7 +1748,7 @@
             onkeydown={termsKeydown}
           ></textarea>
           <div class="terms-bar">
-            <span class="terms-lines">{t('terms.lines', { count: fmt(termList.terms.length + termList.repeated) })}</span>
+            <span class="terms-lines">{t('terms.lines', { count: fmt(inputLines) })}</span>
             <button type="button" class="secondary" style:width={sameWidth} onclick={clearTerms} disabled={!termsText && !termsResult}>{t('terms.clear')}</button>
             {#if termsWork}
               <button type="button" class="secondary" style:width={sameWidth} onclick={() => invoke('cancel_terms')}>{t('common.cancel')}</button>
@@ -2211,6 +2227,7 @@
     border-color: var(--accent);
     color: var(--accent-text);
     font-weight: 400; /* peso normal, como nas outras 3 versoes (revisao 29/11) */
+    box-sizing: border-box; /* a largura dada (sameWidth, pairWidth) ja inclui margem e borda */
     cursor: pointer;
     white-space: nowrap;
   }

@@ -571,7 +571,7 @@ test('Terms tab: label and box, Clear and Search, faint lines, result, actions, 
     'bind:value={termsText}',
     'onkeydown={termsKeydown}',
     '<div class="terms-bar">',
-    "t('terms.lines', { count: fmt(termList.terms.length + termList.repeated) })",
+    "t('terms.lines', { count: fmt(inputLines) })", // as linhas da caixa (secao 22)
     "onclick={clearTerms} disabled={!termsText && !termsResult}>{t('terms.clear')}",
     "onclick={runTerms} disabled={!canRunTerms}>{t('terms.search')}",
     '<hr class="faint" />',
@@ -752,4 +752,17 @@ test('one font: Segoe UI 14 px everywhere', () => {
   const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
   assert.match(app, /:global\(body\) \{[^}]*font: 14px\/1\.4 'Segoe UI'/);
   assert.equal(count(app, 'font: 14px'), 1);
+});
+
+test('revisao 30/11: contagem das linhas da caixa, Enter, largura e nomes dos grupos nas Preferencias', () => {
+  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
+  assert.match(app, /let inputLines = \$derived\(termLines\(termsText\)\.length\);/);
+  assert.match(app, /\{t\('terms\.lines', \{ count: fmt\(inputLines\) \}\)\}/);
+  assert.match(app, /<dialog bind:this=\{prefsDialog\} class="prefs".*onkeydown=\{prefsKey\}>/);
+  assert.match(app, /if \(!enterIsOk\(e\.key, b && \{ role: b\.getAttribute\('role'\) \}\)\) return;\s*e\.preventDefault\(\);\s*savePrefs\(\);/);
+  assert.match(app, /<input type="radio" name=\{title\}/); // um grupo por pergunta: as setas andam dentro dele
+  assert.match(app, /\n  button \{[^}]*font-weight: 400;[^}]*box-sizing: border-box;/);
+  assert.match(app, /style:width=\{pairWidth\} onclick=\{savePrefs\}/);
+  assert.match(app, /sameWidth = `\$\{sameButtonWidth\(widths\(SAME_KEYS\)\)\}px`;\s*pairWidth = `\$\{sameButtonWidth\(widths\(PAIR_KEYS\)\)\}px`;/);
+  assert.match(app, /probe\.style\.cssText = '[^']*padding: 0; border: 0'/); // so o texto, a margem entra uma vez
 });

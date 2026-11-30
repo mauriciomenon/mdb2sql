@@ -12,7 +12,10 @@ import {
   hasAllWords,
   importantEntry,
   favoritesFirst,
+  enterIsOk,
   parseTerms,
+  sameButtonWidth,
+  termLines,
   resolveContext,
   rowToTsv,
   rowsToTsv,
@@ -304,4 +307,17 @@ test('engine errors show one line in the status bar, with the translated prefix'
   assert.equal(statusLine(duck), 'SQL query error: syntax error at or near "selec"');
   assert.equal(statusLine('Erro na consulta SQL: Catalog Error: Table with name x does not exist!'), 'Erro na consulta SQL: Table with name x does not exist!');
   assert.equal(statusLine('Opened via mdbtools → SQLite'), 'Opened via mdbtools → SQLite');
+});
+
+test('revisao 30/11: linhas da caixa, Enter nas Preferencias e largura comum', () => {
+  // \r\n, \n ou \r quebram a linha, como nas outras 3; a quebra no fim nao abre linha; a caixa vazia nao tem linha
+  assert.deepEqual(termLines('a\r\n\nb\rc\n'), ['a', '', 'b', 'c']);
+  assert.deepEqual([termLines(''), termLines('\n'), termLines('a\r\n')], [[], [''], ['a']]);
+  assert.equal(termLines('a\n - \n\nb\na\n').length, 5); // "N linhas de entrada": todas, a em branco e a repetida
+  // Enter = OK numa opcao, caixa ou aba; num botao de acao (OK, Cancelar) o botao faz a sua acao
+  assert.deepEqual(
+    [enterIsOk('Enter', null), enterIsOk('Enter', { role: 'tab' }), enterIsOk('Enter', { role: null }), enterIsOk('Escape', null)],
+    [true, true, false, false],
+  );
+  assert.equal(sameButtonWidth([90.2, 101.4]), 134); // o maior texto + 32 px
 });
