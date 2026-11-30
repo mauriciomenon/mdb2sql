@@ -577,6 +577,7 @@ def test_settings_preferences_save_the_defaults_and_apply_them(qtbot, window: Ma
     assert window.terms_scope_actions["table"].isChecked() and window.terms_ignore["ignore_blank"] is False
     assert window.show_null_action.isChecked() and settings.value("show_null", type=bool)
     assert window.terms_defaults()["scope"] == "table"
+    assert window.terms_model.null_text == "NULL"  # Exibir NULL chega a grade da Pesquisa Avancada (agy 29/11)
     for key in ("terms_scope", "terms_ignore_blank", "show_null"):  # o arquivo de configuracao e o dos outros testes
         settings.remove(key)
 

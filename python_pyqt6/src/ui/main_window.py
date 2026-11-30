@@ -741,6 +741,7 @@ class MainWindow(QMainWindow):
         )
         self.terms_found.itemSelectionChanged.connect(self._sync_term_table)
         self.terms_model = TableModel(self)
+        self.terms_model.set_null_text(tr("grid.null") if self.show_null_action.isChecked() else "")
         self.terms_proxy, self.terms_table = self._create_table_view(self.terms_model, "a11y.terms")
         self.terms_info = QLabel()
         self._copy_menu_on(self.terms_info)
@@ -1324,8 +1325,10 @@ class MainWindow(QMainWindow):
     def set_show_null(self, show: bool) -> None:
         # so a grade: ligado mostra o texto NULL, desligado a celula fica vazia; copiar, filtrar e exportar nao mudam
         self.settings.setValue("show_null", bool(show))
-        for model in (self.table_model, self.schema_model, self.sql_model):
-            model.set_null_text(tr("grid.null") if show else "")
+        # e a grade da Pesquisa Avancada (criada depois da 1a chamada, em _create_terms_page)
+        for model in (self.table_model, self.schema_model, self.sql_model, getattr(self, "terms_model", None)):
+            if model is not None:
+                model.set_null_text(tr("grid.null") if show else "")
 
     def set_language(self, code: str) -> None:
         # vale na hora, igual nas 4 versoes: textos, menus, dicas, as barras e os textos do proprio Qt
