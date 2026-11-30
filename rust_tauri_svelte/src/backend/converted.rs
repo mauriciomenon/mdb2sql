@@ -10,18 +10,13 @@ use std::path::{Path, PathBuf};
 // subpasta propria desta versao dentro de cada pasta possivel
 const FOLDER: &str = "mdb2sql-rust-tauri-svelte";
 
-// NIVEL BASICO: Pastas possiveis do temporario, na ordem de uso: a temporaria do usuario (%TEMP% no Windows,
-// $XDG_CACHE_HOME ou ~/.cache nos outros), a do sistema (%SystemRoot%\Temp, /tmp) e, por ultimo, a pasta do arquivo
-// original (`beside`)
+// NIVEL BASICO: Pastas possiveis do temporario, na ordem de uso: a temporaria do usuario (%TEMP% no Windows, $TMPDIR
+// ou /tmp nos outros, como Python, Go e Zig; antes ~/.cache no Linux, revisao 1.4.1), a do sistema (%SystemRoot%\Temp,
+// /tmp; repetida quando e a mesma, como no Go) e, por ultimo, a pasta do arquivo original (`beside`)
 pub fn temp_dirs(beside: Option<&Path>) -> Vec<PathBuf> {
     let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let (user, system) = if cfg!(windows) {
-        (std::env::temp_dir(), var("SystemRoot").map(|root| root.join("Temp")))
-    } else {
-        let cache = var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|h| h.join(".cache")));
-        (cache.unwrap_or_else(std::env::temp_dir), Some(PathBuf::from("/tmp")))
-    };
-    [Some(user), system, beside.map(Path::to_path_buf)].into_iter().flatten().map(|dir| dir.join(FOLDER)).collect()
+    let system = if cfg!(windows) { var("SystemRoot").map(|root| root.join("Temp")) } else { Some(PathBuf::from("/tmp")) };
+    [Some(std::env::temp_dir()), system, beside.map(Path::to_path_buf)].into_iter().flatten().map(|dir| dir.join(FOLDER)).collect()
 }
 
 // prefixo dos temporarios deste processo

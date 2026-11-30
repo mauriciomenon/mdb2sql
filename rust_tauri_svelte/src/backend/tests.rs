@@ -1249,6 +1249,10 @@ mod tests {
         if cfg!(windows) {
             let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("Temp").join("mdb2sql-rust-tauri-svelte");
             assert_eq!(all, [all[0].clone(), system, beside.join("mdb2sql-rust-tauri-svelte")]);
+        } else {
+            // revisao 1.4.1: $TMPDIR ou /tmp, depois /tmp, como Python, Go e Zig (antes ~/.cache, so no Tauri)
+            let tmp = PathBuf::from("/tmp").join("mdb2sql-rust-tauri-svelte");
+            assert_eq!(all, [all[0].clone(), tmp, beside.join("mdb2sql-rust-tauri-svelte")]);
         }
         // ao lado do original: Converted::beside diz a pasta (a interface guarda para a limpeza)
         let lite = converted::Converted::new(converted::new_temp_in(&all[2..], "y.sqlite").unwrap());
