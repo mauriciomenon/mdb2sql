@@ -286,3 +286,7 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try expectOrder("fn drawTermsProgress(", &.{ "app.slot.busyWith(.terms)", "igOpenPopup_Str(title, 0)", "\"terms_progress\"", "igProgressBar(", "app.slot.cancel()" });
     try std.testing.expect(std.mem.indexOf(u8, ui, "app.drawPrefs();\n        app.drawTermsProgress();") != null);
 }
+
+test "review 30/11: idle, the window waits for an event instead of drawing 60 frames a second" {
+    try expectOrder("var idle_frames: u32 = 0;", &.{ "while (!app.quit)", "!app.slot.busy() and idle_frames > 3", "glfw.waitEventsTimeout(0.25);", "idle_frames = 0;", "glfw.pollEvents();", "idle_frames +|= 1;" });
+}

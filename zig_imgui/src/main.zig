@@ -2666,7 +2666,7 @@ const App = struct {
         var tb: [96]u8 = undefined;
         const title = idLabel(&tb, "tab_terms", "terms_progress");
         const running = app.slot.busyWith(.terms);
-        if (running and ig.igGetTime() - app.busy_since > 0.15 and !ig.igIsPopupOpen_Str(title, 0)) ig.igOpenPopup_Str(title, 0);
+        if (running and ig.igGetTime() - app.busy_since > 0.15 and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
         centerNext();
         if (!ig.igBeginPopupModal(title, null, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) return;
         defer ig.igEndPopup();
@@ -4217,8 +4217,16 @@ fn run(init: std.process.Init) !void {
         c.report(init.gpa, init.io);
     };
 
+    // parado (sem trabalho em curso e alguns quadros depois do ultimo evento) espera um evento ou 250 ms, em vez de
+    // redesenhar 60 vezes por segundo (revisao 30/11); o cursor que pisca e os textos com hora seguem a 4 quadros/s
+    var idle_frames: u32 = 0;
     while (!app.quit) {
-        glfw.pollEvents();
+        if (capture == null and !app.slot.busy() and idle_frames > 3) {
+            const t0 = glfw.getTime();
+            glfw.waitEventsTimeout(0.25);
+            if (glfw.getTime() - t0 < 0.24) idle_frames = 0; // veio um evento: alguns quadros cheios para assentar
+        } else glfw.pollEvents();
+        idle_frames +|= 1;
         // X da janela e Alt+F4: a mesma saida de Arquivo > Sair (Voltar mantem o programa aberto)
         if (window.shouldClose()) {
             window.setShouldClose(false);
