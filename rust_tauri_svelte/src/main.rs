@@ -210,11 +210,12 @@ fn get_table_data(
     filters: Vec<Filter>,
     search: String,
     marked: Vec<serde_json::Value>,
+    sort: Option<db_manager::Sort>,
     state: State<'_, AppState>,
 ) -> Result<TablePage, String> {
     let manager = state.db_manager.lock().unwrap();
     let limit = if limit <= 0 { 100 } else { limit };
-    manager.table_page(&table_name, limit, offset.max(0), &filters, &search, &marked)
+    manager.table_page(&table_name, limit, offset.max(0), &filters, &search, &marked, sort.as_ref())
 }
 
 // NIVEL BASICO: GetRowCount retorna quantas linhas passam pelos filtros e pela pesquisa (sem nada: o total)

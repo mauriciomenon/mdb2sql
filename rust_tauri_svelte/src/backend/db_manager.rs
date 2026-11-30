@@ -70,6 +70,13 @@ pub(crate) fn literal(text: &str) -> String {
 
 // NIVEL BASICO: Filtro da grade (clique direito > "Filtrar por este valor"): coluna = valor exato
 // `value` e o valor JSON que a grade recebeu (numero, texto, booleano ou null)
+// a ordem da aba Dados escolhida no cabecalho (revisao 30/11): a tabela inteira, no motor
+#[derive(Debug, Deserialize)]
+pub struct Sort {
+    pub column: String,
+    pub desc: bool,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct Filter {
     pub column: String,
@@ -750,6 +757,7 @@ impl DBManager {
         filters: &[Filter],
         search: &str,
         marked: &[serde_json::Value],
+        sort: Option<&Sort>,
     ) -> Result<TablePage, String> {
         self.validate_table_name(table_name)?;
         let columns = self.columns(table_name)?;
@@ -769,8 +777,15 @@ impl DBManager {
                     rows.iter_mut().map(|row| row.as_object_mut().and_then(|r| r.remove(ROW_ID)).unwrap_or_default()).collect();
                 Ok::<_, String>((rows, ids))
             };
-            // a ordem da tabela em toda pagina (ORDER BY rowid; sem rowid, a ordem de leitura)
-            let order = if id == "rowid" { " ORDER BY rowid" } else { "" };
+            // a ordem da tabela em toda pagina (ORDER BY rowid; sem rowid, a ordem de leitura); com a ordem do cabecalho,
+            // a tabela inteira por aquela coluna, NULL no fim e os empates na ordem da tabela (paginas sem repetir linha)
+            let tie = if id == "rowid" { ", rowid" } else { "" };
+            let order = match sort {
+                Some(s) if !names.contains(&s.column) => return Err(format!("column not found: {}", s.column)),
+                Some(s) => format!(" ORDER BY {} {} NULLS LAST{tie}", ident(&s.column), if s.desc { "DESC" } else { "ASC" }),
+                None if id == "rowid" => " ORDER BY rowid".to_string(),
+                None => String::new(),
+            };
             let (rows, ids) = read(format!("{select}{filter_sql}{order} LIMIT {limit} OFFSET {offset}"), params)?;
             let (marked, marked_ids) = if marked.is_empty() {
                 (Vec::new(), Vec::new())
@@ -784,7 +799,7 @@ impl DBManager {
 
     #[cfg(test)] // so as linhas da pagina
     pub fn query_table(&self, table_name: &str, limit: i32, filters: &[Filter], search: &str) -> Result<Vec<serde_json::Value>, String> {
-        Ok(self.table_page(table_name, limit, 0, filters, search, &[])?.rows)
+        Ok(self.table_page(table_name, limit, 0, filters, search, &[], None)?.rows)
     }
 
     // NIVEL BASICO: SQL da aba SQL (e da exportacao do resultado dele): algum comando que nao e de leitura recusa tudo
