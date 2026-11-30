@@ -163,37 +163,34 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   is not allowed` (the file, the converted copy and the memory database never change). The empty box shows
   `SELECT * FROM ...`; **Run** (Ctrl+Enter), first 10,000 rows shown; a run that works clears the previous error next
   to the button and in the status bar, an error clears the old grid.
-- **Advanced Search** tab (Ctrl+4), top to bottom: "Search terms: each line is one term." above the box (type or
-  paste the terms, for example an Excel column; a line with spaces is one term; Enter searches, Ctrl+Enter adds a
-  line); under it `<n> input lines` at the left and **Clear** (the terms and the result) and **Search** at the right;
-  a faint line; the result (the summary, with This table ending in `(only in <table>)`, the tables and the grid, then
-  `showing X of Y rows`); **Preferences...** at the left and **Export...** (Excel, CSV, SQLite, DuckDB, as Export >
-  Advanced Search report), **Copy Data** (the rows found in the chosen table) and **Save** (the report in Excel) at the
-  right, the last three need a result; a faint line; **Not found (<n>)** with its box and **Copy** under it at the
-  right. Search, Save and that Copy are the highlighted buttons; every button of the tab and of the top bar has the
-  same size; the tab scrolls when it does not fit. **Preferences...** sets, for the next searches while the program is
-  open: **Term matching** (Whole value / Contains), **Search in** (This table / All tables) and **Input lines**
-  (**Ignore blank lines**, **Ignore lines with only "-"**: " - " is skipped, "CGS-1" stays; unchecked, a blank line is a
-  term that finds empty cells and "-" is a term like any other); a repeated term is searched once. The defaults (Whole
-  value, All tables, both boxes checked) are in **Settings > Preferences... > Advanced Search**. Whole value: the cell
-  as text, without the spaces
-  at the ends, equals the term ignoring case; when a term reads as a number it also matches the columns that are
-  numeric in the schema by value, with a loose reading of the term for US and BR/European formats: up to two
-  readings, "." decimal with "," thousands and "," decimal with "." thousands, a thousands mark only before groups of
-  3 digits (1,234 = 1.234 or 1234; 216,0 = 216, never 2160; 0,1 = 0.1; 216 finds 216.0 and 216 in numeric columns,
-  not 2160 or 216.5); a text column compares as text (no number is read inside a text cell); contains: the cell holds the term ignoring
-  case; every column of every
-  table in the scope, numbers and dates as text. The search runs in the database (a temporary table of terms joined to
-  each table), with progress `Searching terms: table i of n (name)` and **Cancel**. Then the summary
-  `<found> of <n> terms found: <rows> rows in <tables> tables` on the first line of the result area, the tables with rows found as `<table> (<rows>)` and
-  the grid of the chosen one: only the table's columns, with their names, order and types; each row found once, in
-  the order of the first pasted term that found it and then of the table; limited like the Data tab with `showing X
-  of Y rows` (the rows count each row once). **Not found (<n>)**: a read-only box, one term per line in the pasted
-  order. Grid menu: the three copies, **Copy the rows found in this table** (every row found,
-  with the header, TAB separated) and **Advanced Search report** > Excel / CSV / SQLite / DuckDB (suggested name
-  `<database> - Advanced Search.xlsx` in the screen language): one sheet (table, CSV file) per table with rows found,
-  named after the table, with only its columns and types; no summary sheet and no term column. SQLite and DuckDB hold
-  the same tables, CSV is a folder with one file per sheet.
+- **Advanced Search** tab (Ctrl+4), top to bottom: "Search terms: each line is one term." above the box (type or paste
+  the terms, for example an Excel column; a line with spaces is one term; Enter searches, Ctrl+Enter adds a line);
+  under it `<n> input lines` at the left and **Clear** (the terms and the result) and **Search** at the right; the
+  result (the summary, with This table ending in `(only in <table>)`, the tables and the grid, then `showing X of Y
+  rows`); **Preferences...** at the left and **Export...** (Excel, CSV, SQLite, DuckDB, as Export > Advanced Search
+  report), **Copy Data** (the rows found in the chosen table) and **Save** (the report in Excel) at the right, the
+  last three need a result; **Not found (<n>)** with its box and **Copy** under it at the right. **Preferences...**
+  sets, for the next searches while the program is open: **Term matching** (Whole value / Contains), **Search in**
+  (This table / All tables) and **Input lines** (**Ignore blank lines**, **Ignore lines with only "-"**: " - " is
+  skipped, "CGS-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any other);
+  a repeated term is searched once. The defaults (Whole value, All tables, both boxes checked) are in **Settings >
+  Preferences... > Advanced Search**. Whole value: the cell as text, without the spaces at the ends, equals the term
+  ignoring case; when a term reads as a number it also matches the columns that are numeric in the schema by value,
+  with a loose reading of the term for US and BR/European formats: up to two readings, "." decimal with "," thousands
+  and "," decimal with "." thousands, a thousands mark only before groups of 3 digits (1,234 = 1.234 or 1234; 216,0 =
+  216, never 2160; 0,1 = 0.1; 216 finds 216.0 and 216 in numeric columns, not 2160 or 216.5); a text column compares
+  as text (no number is read inside a text cell); contains: the cell holds the term ignoring case; every column of
+  every table in the scope, numbers and dates as text. The search runs in the database (a temporary table of terms
+  joined to each table), with progress `Searching terms: table i of n (name)` and **Cancel**. Then the summary
+  `<found> of <n> terms found: <rows> rows in <tables> tables` on the first line of the result area, the tables with
+  rows found as `<table> (<rows>)` and the grid of the chosen one: only the table's columns, with their names, order
+  and types; each row found once, in the order of the first pasted term that found it and then of the table; limited
+  like the Data tab with `showing X of Y rows` (the rows count each row once). **Not found (<n>)**: a read-only box,
+  one term per line in the pasted order. Grid menu: the three copies, **Copy the rows found in this table** (every row
+  found, with the header, TAB separated) and **Advanced Search report** > Excel / CSV / SQLite / DuckDB (suggested
+  name `<database> - Advanced Search.xlsx` in the screen language): one sheet (table, CSV file) per table with rows
+  found, named after the table, with only its columns and types; no summary sheet and no term column. SQLite and
+  DuckDB hold the same tables, CSV is a folder with one file per sheet.
 - **Search rule**: the text is split into words; a row matches when one cell holds every word, in any order,
   ignoring case and accents (`Tensión campo` finds `EXCITACION TENSION DE CAMPO`; `tensao` does not: there is no
   fuzzy matching).
