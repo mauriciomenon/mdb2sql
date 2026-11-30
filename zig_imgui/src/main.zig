@@ -3215,7 +3215,8 @@ const App = struct {
         defer ig.igEndChild();
         ig.igDummy(.{ .x = 0, .y = 2 }); // com o espacamento: ~14 px do titulo da aba ao rotulo
         textSlice(tr("terms_label"));
-        const box_h = ig.igGetTextLineHeight() * 8 + 2 * st.*.FramePadding.y;
+        // mockup v8, os mesmos px nas 4 (revisao 1.4.1): 170 px com a borda (8 linhas da fonte davam outra altura)
+        const box_h = px(170);
         // dono 26/11: Enter pesquisa; Ctrl+Enter quebra a linha (colar uma coluna do Excel ja traz as linhas)
         if (ig.igInputTextEx("##terms", tr("terms_hint"), app.terms_text.ptr, @intCast(app.terms_text.len), .{ .x = -1, .y = box_h }, ig.ImGuiInputTextFlags_Multiline | ig.ImGuiInputTextFlags_EnterReturnsTrue | ig.ImGuiInputTextFlags_CtrlEnterForNewLine, null, null)) app.want_terms = true;
         if (ig.igIsItemEdited()) app.countTerms();
@@ -3243,7 +3244,7 @@ const App = struct {
         // o resultado: o que sobra menos as acoes e os nao encontrados, nunca menos de 200 px (menos que isso, a aba rola)
         const frame = ig.igGetFrameHeight();
         const sp = st.*.ItemSpacing.y;
-        const nf_box_h = ig.igGetTextLineHeight() * 5 + 2 * st.*.FramePadding.y;
+        const nf_box_h = px(110); // mockup v8: 110 px com a borda, nas 4
         const below = (frame + sp) + (2 * faint_pad + 1 + sp) + (ig.igGetTextLineHeight() + sp) + (nf_box_h + sp) + frame;
         const area_h = @max(px(200), ig.igGetContentRegionAvail().y - below - sp); // no minimo 200 px, como nas outras 3
         _ = ig.igBeginChild_Str("##terms_result", .{ .x = 0, .y = area_h }, 0, ig.ImGuiWindowFlags_NoScrollbar);

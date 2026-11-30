@@ -301,6 +301,10 @@ test "review 30/11: +32 px and 200 px measured against the 18.6 font (14 px lett
     try std.testing.expectEqual(2, std.mem.count(u8, ui, "font_size_100 * scale"));
 }
 
+test "review 1.4.1: the Advanced Search boxes with the mockup v8 px, the same in the 4 (terms 170, not found 110)" {
+    try expectOrder("fn drawTerms(", &.{ "const box_h = px(170);", "\"##terms\"", "const nf_box_h = px(110);", "@max(px(200),", "\"##notfound\"" });
+}
+
 test "review 1.4.1: report off with 0 tables, Enter on Cancel does not save, SQL filter count inside the window, neutral buttons" {
     const ui = @embedFile("main.zig");
     // relatorio 2.3: Arquivo > Exportar > Relatorio e o Exportar... da aba so com alguma tabela achada
