@@ -104,19 +104,17 @@ exportacao); arquivos DuckDB sao abertos direto, so leitura.
   quebra a linha; View > Search terms continua), que procura no motor, em todas as colunas, com progresso e
   **Cancel**. **Whole value**: a celula inteira, sem espacos nas pontas, igual ao termo (o termo numerico, escrito em
   formato EUA ou BR, casa pelo valor com as colunas numericas: 216 acha 216.0, 1.234,5 acha 1234.5, 216 nao acha 2160;
-  coluna de texto compara como texto); **Contains**: a celula contem o termo; sem diferenciar maiusculas. Uma linha
-  tenue separa a entrada, o resultado e os nao encontrados; a aba rola quando nao cabe. O resultado comeca pelo resumo
-  ("(only in <tabela>)" com This table) e mostra as tabelas com acerto e a grade da escolhida (so as colunas da
-  tabela, com os titulos e os tipos dela; cada linha achada uma vez, na ordem da lista colada). Depois: **Preferences...**
-  a esquerda e, a direita, **Export...** (o relatorio, o mesmo de Export > Advanced Search report: Excel, CSV (pasta),
-  SQLite ou DuckDB com uma aba, tabela ou arquivo por tabela com acerto, as mesmas colunas e tipos da tabela), **Copy
-  Data** (todas as linhas achadas da tabela escolhida, com o cabecalho) e **Save** (o relatorio em Excel). Por ultimo os
-  termos nao encontrados, com **Copy** embaixo da caixa, a direita. Search, Save e esse Copy sao os botoes em destaque;
-  os botoes da aba e do topo tem a mesma largura. **Preferences...** vale para as proximas pesquisas enquanto o app
-  esta aberto: **Term matching** (Whole value / Contains), **Search in** (This table / All tables) e **Input lines**
-  (**Ignore blank lines**, **Ignore lines with only "-"**: " - " sai, "CGS-1" fica; desmarcadas, a linha em branco e um
-  termo que acha as celulas vazias e "-" e um termo comum). Os padroes (Whole value, All tables, as duas marcadas) ficam
-  em **Settings > Preferences... > Advanced Search**.
+  coluna de texto compara como texto); **Contains**: a celula contem o termo; sem diferenciar maiusculas. O resultado
+  comeca pelo resumo ("(only in <tabela>)" com This table) e mostra as tabelas com acerto e a grade da escolhida (so
+  as colunas da tabela, com os titulos e os tipos dela; cada linha achada uma vez, na ordem da lista colada). Depois:
+  **Preferences...** a esquerda e, a direita, **Export...** (o relatorio, o mesmo de Export > Advanced Search report:
+  Excel, CSV (pasta), SQLite ou DuckDB com uma aba, tabela ou arquivo por tabela com acerto, as mesmas colunas e tipos
+  da tabela), **Copy Data** (todas as linhas achadas da tabela escolhida, com o cabecalho) e **Save** (o relatorio em
+  Excel). Por ultimo os termos nao encontrados, com **Copy** embaixo da caixa, a direita. **Preferences...** vale para
+  as proximas pesquisas enquanto o app esta aberto: **Term matching** (Whole value / Contains), **Search in** (This
+  table / All tables) e **Input lines** (**Ignore blank lines**, **Ignore lines with only "-"**: " - " sai, "CGS-1"
+  fica; desmarcadas, a linha em branco e um termo que acha as celulas vazias e "-" e um termo comum). Os padroes
+  (Whole value, All tables, as duas marcadas) ficam em **Settings > Preferences... > Advanced Search**.
 - **Columns...**: marque e desmarque colunas (busca por nome no topo, caixas em grade que acompanha a janela).
   **Show all** e **Hide all** agem nas colunas listadas (com busca, so nelas). A barra de status mostra "N hidden
   columns". A pesquisa olha todas as colunas e a exportacao sai com todas.
