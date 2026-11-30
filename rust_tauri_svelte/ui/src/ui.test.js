@@ -194,7 +194,7 @@ test('the converted database question is asked only on exit', () => {
   assert.match(appFunction('closeDatabase'), /await invoke\('close_database'\);[\s\S]*if \(converted\) note\('info', \{ key: 'status\.discarded', values: \{ name \} \}\);/);
   const main = readFileSync(new URL('../../src/main.rs', import.meta.url), 'utf8');
   // X da janela e Alt+F4: o backend segura o fechamento so com exportacao em andamento ou convertido nao salvo
-  assert.match(main, /let pending = state\.exporting\.load\(Ordering::SeqCst\) \|\| state\.converted\.lock\(\)\.unwrap\(\)\.is_some\(\);\s*if !state\.exiting\.load\(Ordering::SeqCst\) && pending \{\s*api\.prevent_close\(\);/);
+  assert.match(main, /let pending = state\.exporting\.load\(Ordering::SeqCst\) \|\| state\.converted\.lock\(\)\.unwrap_or_else\(PoisonError::into_inner\)\.is_some\(\);\s*if !state\.exiting\.load\(Ordering::SeqCst\) && pending \{\s*api\.prevent_close\(\);/);
 });
 
 // padrao item 20 e BRIEF secao 4: os atalhos sao os dos itens de menu e valem quando o item vale (passam por run(id));
