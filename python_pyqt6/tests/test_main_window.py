@@ -563,6 +563,30 @@ def test_terms_this_table_needs_an_open_table(qtbot, window: MainWindow) -> None
     assert window.terms_run_button.isEnabled()
 
 
+def test_terms_this_table_without_a_table_does_not_search(qtbot, window: MainWindow, monkeypatch) -> None:
+    # revisao 1.4.1: "Esta tabela" sem tabela aberta nao pesquisa por nenhum caminho (botao, Ctrl+Enter, Enter na
+    # caixa, chamada direta); o Enter da caixa chama run_terms sem passar pelo botao desligado
+    from PyQt6.QtTest import QTest
+
+    jobs = []
+    monkeypatch.setattr(window, "_start_job", lambda *a, **k: jobs.append(a))
+    window.tabs.setCurrentWidget(window.terms_page)
+    window.terms_edit.setPlainText("Ana")
+    window.terms_scope_actions["table"].setChecked(True)
+    window.loaded_table = None
+    window._count_terms()
+    window.terms_run_button.click()
+    window.run_terms_action.trigger()
+    window.terms_edit.setFocus()
+    QTest.keyClick(window.terms_edit, Qt.Key.Key_Return)
+    window.run_terms()
+    assert jobs == [] and window._job is None and window.terms_result is None
+    window.terms_scope_actions["all"].setChecked(True)  # a mesma caixa em Todas as tabelas pesquisa
+    window._count_terms()
+    window.terms_run_button.click()
+    assert len(jobs) == 1
+
+
 def test_terms_preferences_apply_to_this_run_only(qtbot, window: MainWindow) -> None:
     # BRIEF 22: Preferencias... muda as proximas pesquisas e nada grava; linha em branco e " - " contam conforme a caixa
     from ui.dialogs import TermsPreferences
@@ -1344,6 +1368,9 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
     book = openpyxl.load_workbook(tmp_path / "saved.xlsx", read_only=True)
     assert book.sheetnames == ["other", "pts"] and next(book["pts"].values) == ("RTUNO", "PNTNO", "SUBNAM", "PNTNAM")
     assert sum(1 for _ in book["pts"].values) > 1  # as linhas achadas, nao so o cabecalho
+    # exatamente as linhas achadas, na ordem da grade (revisao 1.4.1)
+    assert [row[1] for row in book["pts"].values][1:] == [238, 242, 8]
+    assert list(book["other"].values) == [("txt",), ("turbina CGI",)]
     book.close()
     folder = tmp_path / "csv"
     folder.mkdir()

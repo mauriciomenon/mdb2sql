@@ -446,9 +446,18 @@ PROPER = {"SQLite", "DuckDB", "Excel", "CSV", "UTF-8", "Access", "ODBC", "SQL", 
           "WAYLAND_DISPLAY", "GPL", "Ctrl+O", "Ctrl+F", "Ctrl+L", "Ctrl+Enter", "Enter", "F5", "Windows", "Brasil",
           "MDB2SQL_ACCESS_READER", "Log", "X", "Microsoft",
           # nome da aba Pesquisa Avancada (13 d), como o dono escreveu
-          "Search", "Pesquisa", "Avançada", "Búsqueda", "Avanzada",
-          # "Copiar Dados" como o dono escreveu (29/11): Dados = o nome da aba
-          "Dados", "Data", "Datos"}
+          "Search", "Pesquisa", "Avançada", "Búsqueda", "Avanzada"}
+# "Copiar Dados" como o dono escreveu (29/11): Dados = o nome da aba, so neste botao (revisao 5.3)
+PROPER_IN = {"terms.copy_rows": {"Dados", "Data", "Datos"}}
+
+
+def _title_case_words(key: str, text: str) -> list[str]:
+    proper = PROPER | PROPER_IN.get(key, set())
+    capitals = []
+    for sentence in re.split(r"(?<=[.?!]) ", text.replace("&", "")):
+        words = [w.rstrip(".") for w in re.findall(r"[\w+./-]+", sentence) if w.rstrip(".")]
+        capitals += [w for w in words[1:] if w[0].isupper() and w not in proper and not w.isupper()]
+    return capitals
 
 
 def test_texts_have_no_title_case() -> None:
@@ -457,12 +466,13 @@ def test_texts_have_no_title_case() -> None:
     title_case = []
     for code in i18n.LANGUAGES:
         for key, text in i18n.catalog(code).items():
-            for sentence in re.split(r"(?<=[.?!]) ", text.replace("&", "")):
-                words = [w.rstrip(".") for w in re.findall(r"[\w+./-]+", sentence) if w.rstrip(".")]
-                capitals = [w for w in words[1:] if w[0].isupper() and w not in PROPER and not w.isupper()]
-                if capitals and not key.startswith("language."):
-                    title_case.append((code, key, text))
+            if _title_case_words(key, text) and not key.startswith("language."):
+                title_case.append((code, key, text))
     assert title_case == []
+    # o nome da aba so vale com maiuscula no botao Copiar Dados; em outro texto ainda e erro
+    assert _title_case_words("terms.copy_rows", "Copiar Dados") == []
+    assert _title_case_words("export.table", "Exportar Dados") == ["Dados"]
+    assert _title_case_words("export.table", "Export Data") == ["Data"]
 
 
 def _placeholders(text: str) -> set[str]:
