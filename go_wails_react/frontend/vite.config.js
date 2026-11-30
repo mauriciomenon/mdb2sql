@@ -23,6 +23,9 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: './src/setupTests.js',
-    globals: true
+    globals: true,
+    // the App flows (menus in two languages, pages of 1000 rows, the terms search) take 5-9 s in jsdom on a busy machine;
+    // the 5 s default failed them while a build ran (review 1.4.1)
+    testTimeout: 20000
   }
 })

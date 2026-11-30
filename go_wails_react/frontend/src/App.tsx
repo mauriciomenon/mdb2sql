@@ -1568,10 +1568,11 @@ function App() {
                 </button>
               ))}
             </div>
+            {/* the Terms tab has no bar: its label, box and buttons start under the tabs, as Python, Tauri and Zig
+                (the table name above it pushed the whole tab 30 px down, review 1.4.1) */}
+            {view !== 'terms' && (
             <div className="content-bar">
               <h2>{view === 'sql' ? t('tab.sql') : selectedTable}</h2>
-              {/* the Terms tab has its own field and selectors below */}
-              {view !== 'terms' && (
                 <input
                   ref={searchRef}
                   type="search"
@@ -1583,7 +1584,6 @@ function App() {
                   onChange={(e) => setSearch(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && setTableSearch(search.trim())}
                 />
-              )}
               {view === 'data' && (
                 <div className="tabs" role="radiogroup" aria-label={t('scope.label')}>
                   {SCOPES.map((s) => (
@@ -1612,6 +1612,7 @@ function App() {
               </>
               )}
             </div>
+            )}
 
             {view === 'data' && filters.length > 0 && (
               <div className="filters" role="group" aria-label={t('filters.group')}>

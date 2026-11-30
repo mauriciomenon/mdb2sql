@@ -603,6 +603,16 @@ td.mark input {
   padding: 6px 8px;
 }
 
+/* mockup v8, the same px in the 4 versions (review 1.4.1): terms 170 px, not found 110 px, border included (rows=8 and
+   rows=5 gave other heights in each version) */
+.terms-text {
+  height: 170px;
+}
+
+.terms-missing textarea {
+  height: 110px;
+}
+
 /* standard 22 (mockup v8): the label and the terms, the line under them, a faint line, the result (it takes the height
    left, at least 200 px), the result actions, a faint line, the terms not found. The tab scrolls when it does not fit */
 .terms {

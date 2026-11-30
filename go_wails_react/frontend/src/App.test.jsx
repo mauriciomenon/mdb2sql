@@ -1484,6 +1484,12 @@ describe('App IPC flow', () => {
       ['terms-label', 'terms-text', 'terms-bar', 'faint', 'terms-result', 'terms-actions', 'faint', 'terms-missing'],
     );
     expect(document.querySelector('.terms-result').firstElementChild.textContent).toBe('2 of 3 terms found: 3 rows in 2 tables');
+    // review 1.4.1: no table name bar over the tab (as Python, Tauri, Zig); the mockup v8 px, the same in the 4
+    expect(document.querySelector('.content-bar')).toBeNull();
+    const css = readFileSync('src/App.css', 'utf8').replace(/\r\n/g, '\n');
+    expect(css).toMatch(/\n\.terms-text \{\n  height: 170px;\n\}/);
+    expect(css).toMatch(/\n\.terms-missing textarea \{\n  height: 110px;\n\}/);
+    expect(css).toMatch(/\n\* \{\n  box-sizing: border-box;\n\}/); // the 170 and 110 px include the border
     expect(out().map((b) => b.disabled)).toEqual([false, false, false]);
 
     // the first table found is chosen; its rows, its own columns, limited as in Data (Rows)
