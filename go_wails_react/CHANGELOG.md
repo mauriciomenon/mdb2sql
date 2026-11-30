@@ -7,6 +7,8 @@
 - Go version: the save box of the Advanced Search report is titled "Advanced Search report", as in Python.
 - Tauri version: copied text (the log and a cell with line breaks too) has Windows line endings (CRLF), as Python and
   Zig.
+- The four versions: the Advanced Search boxes have the same height (terms 170 px, terms not found 110 px).
+- Go version: no table name above the Advanced Search tab, as in the other three.
 
 ## 1.4.0 (2026-11-30)
 
