@@ -33,6 +33,8 @@ export function GetAppInfo():Promise<main.AppInfo>;
 
 export function GetLanguage():Promise<string>;
 
+export function GetNavWidth():Promise<number>;
+
 export function GetRowCount(arg1:string,arg2:Array<backend.Filter>,arg3:string):Promise<number>;
 
 export function GetSearchScope():Promise<string>;
@@ -66,6 +68,8 @@ export function SelectDatabase():Promise<string>;
 export function SetLanguage(arg1:string):Promise<void>;
 
 export function SetSearchScope(arg1:string):Promise<void>;
+
+export function SetNavWidth(arg1:number):Promise<void>;
 
 export function SetShowNull(arg1:boolean):Promise<void>;
 

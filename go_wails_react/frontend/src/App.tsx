@@ -94,6 +94,8 @@ declare global {
           GetLanguage?: () => Promise<Lang>;
           SetLanguage?: (lang: Lang) => Promise<void>;
           GetShowNull?: () => Promise<boolean>;
+          GetNavWidth?: () => Promise<number>;
+          SetNavWidth?: (width: number) => Promise<void>;
           SetShowNull?: (show: boolean) => Promise<void>;
           GetSearchScope?: () => Promise<Scope>;
           SetSearchScope?: (scope: Scope) => Promise<void>;
@@ -138,6 +140,7 @@ const SAME_BUTTONS = LANGS.flatMap((l) =>
 export const ROWID = '\u0000rowid';
 const NO_ROWS: Row[] = []; // one empty list, so the grid memos keep it between renders
 export const sumRows = (hits: TableHits[]) => hits.reduce((n, h) => n + h.rows, 0);
+export const clampNavWidth = (w: number) => Math.round(Math.min(Math.max(160, w), Math.max(160, window.innerWidth / 2)));
 
 // Table list with favorites (standard item 34): the favorite tables of the list first, in alphabetical order, then the
 // others as they were; a favorite name the open file does not have is simply not in the list
@@ -438,6 +441,22 @@ function App() {
   // the saved defaults of Settings > Preferences... (the Advanced Search tab of that window shows them)
   const [savedPrefs, setSavedPrefs] = useState<TermPrefs>({ match: 'whole', scope: 'all', ignoreBlank: true, ignoreDash: true });
   const [prefsOpen, setPrefsOpen] = useState<'terms' | 'settings' | null>(null); // the two Preferences windows
+  // the sidebar width, dragged at its right edge and saved (as Python and Zig): 160 px to half the window
+  const [navWidth, setNavWidth] = useState(260);
+  function startNavResize(e: React.MouseEvent) {
+    e.preventDefault();
+    const x0 = e.clientX;
+    const w0 = navWidth;
+    let w = w0;
+    const move = (ev: MouseEvent) => setNavWidth((w = clampNavWidth(w0 + ev.clientX - x0)));
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      window.go?.main?.App?.SetNavWidth?.(w).catch(fail);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  }
   // only: the table searched with This table ('' = all of them), told in the summary
   const [termsRes, setTermsRes] = useState<{ res: TermsResult; contains: boolean; only: string } | null>(null);
   const [termsTable, setTermsTable] = useState('');
@@ -596,6 +615,7 @@ function App() {
     const bridge = window.go?.main?.App;
     bridge?.GetTheme?.().then((th) => th && setThemeState(th)).catch(() => {});
     bridge?.GetShowNull?.().then((show) => setShowNull(show === true)).catch(() => {});
+    bridge?.GetNavWidth?.().then((w) => w > 0 && setNavWidth(clampNavWidth(w))).catch(() => {});
     bridge?.GetSearchScope?.()
       .then((s) => {
         if (SCOPES.includes(s)) {
@@ -1431,7 +1451,7 @@ function App() {
   );
 
   return (
-    <div className="app" ref={appRef}>
+    <div className="app" ref={appRef} style={{ gridTemplateColumns: `${navWidth}px minmax(0, 1fr)` }}>
       <header className="top">
         <nav className="menubar" aria-label={t('menu.main')}>
           {menus.map(([name, label, items]) => (
@@ -1471,6 +1491,8 @@ function App() {
       </header>
 
       <nav className="sidebar" aria-label={t('sidebar.label')}>
+        {/* the right edge drags the width (as Python and Zig), saved */}
+        <div className="nav-resize" role="separator" aria-orientation="vertical" aria-label={t('sidebar.label')} onMouseDown={startNavResize} />
         <input
           type="search"
           placeholder={tn('sidebar.filter', tables.length, tables.length)}
@@ -1520,15 +1542,16 @@ function App() {
           <p className="empty">{t('empty.formats')}</p>
         ) : (
           <>
+            {/* the tabs in their own line, the chosen one underlined (v8 mockup, as the other three) */}
+            <div className="view-tabs" role="tablist" aria-label={t('tab.label')}>
+              {VIEWS.map((v) => (
+                <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>
+                  {viewName(v)}
+                </button>
+              ))}
+            </div>
             <div className="content-bar">
               <h2>{view === 'sql' ? t('tab.sql') : selectedTable}</h2>
-              <div className="tabs" role="tablist" aria-label={t('tab.label')}>
-                {VIEWS.map((v) => (
-                  <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>
-                    {viewName(v)}
-                  </button>
-                ))}
-              </div>
               {/* the Terms tab has its own field and selectors below */}
               {view !== 'terms' && (
                 <input
@@ -1552,6 +1575,9 @@ function App() {
                   ))}
                 </div>
               )}
+              {/* Rows and Columns... only in the Data tab, as Python and Zig */}
+              {view === 'data' && (
+              <>
               <label className="field">
                 {t('rows.label')}
                 <select value={limit} onChange={(e) => changeLimit(Number(e.target.value))}>
@@ -1562,9 +1588,11 @@ function App() {
                   ))}
                 </select>
               </label>
-              <button onClick={() => setColsOpen(true)} disabled={view !== 'data' || gridColumns.length === 0} title={t('cols.tip')}>
+              <button onClick={() => setColsOpen(true)} disabled={gridColumns.length === 0} title={t('cols.tip')}>
                 {t('cols.button')}
               </button>
+              </>
+              )}
             </div>
 
             {view === 'data' && filters.length > 0 && (

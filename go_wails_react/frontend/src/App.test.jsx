@@ -304,7 +304,22 @@ describe('App IPC flow', () => {
     await screen.findByText('Alpha');
     const content = document.querySelector('.content');
     const parts = () => [...content.children].map((el) => el.className);
-    expect(parts()).toEqual(['content-bar', 'table-container', 'info']);
+    // review 30/11: Rows and Columns... only in the Data tab (as Python and Zig)
+    expect(screen.getByRole('button', { name: 'Columns...' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
+    expect(screen.queryByRole('button', { name: 'Columns...' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: /Rows/ })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+    // the sidebar edge drags its width, saved when the mouse is released
+    const SetNavWidth = vi.fn(async () => {});
+    window.go.main.App.SetNavWidth = SetNavWidth;
+    fireEvent.mouseDown(document.querySelector('.nav-resize'), { clientX: 260 });
+    fireEvent.mouseMove(window, { clientX: 320 });
+    fireEvent.mouseUp(window);
+    expect(SetNavWidth).toHaveBeenCalledWith(320);
+    expect(document.querySelector('.app').style.gridTemplateColumns).toBe('320px minmax(0, 1fr)');
+    // review 30/11: the tabs in their own line above the bar, as the other three
+    expect(parts()).toEqual(['view-tabs', 'content-bar', 'table-container', 'info']);
     const bar = content.querySelector('.content-bar');
     const search = within(bar).getByLabelText('Search the table');
     expect(search).toHaveAttribute('placeholder', 'Search the table');
@@ -316,7 +331,7 @@ describe('App IPC flow', () => {
     fireEvent.contextMenu(screen.getByText('Beta'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Filter by this value' }));
     await screen.findByText("Filter: NAME = 'Beta'");
-    expect(parts()).toEqual(['content-bar', 'filters', 'table-container', 'info']);
+    expect(parts()).toEqual(['view-tabs', 'content-bar', 'filters', 'table-container', 'info']);
     await waitFor(() => expect(content.querySelector('.info').textContent).toBe('RANGER_SOACCU: row 1 of 1 found◀▶'));
 
     fireEvent.contextMenu(screen.getByText('Beta'));
@@ -1654,10 +1669,18 @@ describe('App IPC flow', () => {
     expect(cells).toMatch(/white-space: nowrap/);
     expect(cells + rule('th')).not.toMatch(/max-width|text-overflow|overflow: hidden/);
     expect(css).not.toMatch(/text-overflow/);
-    for (const sel of ['.table-item', '.col-list label span']) {
-      expect(rule(sel)).toMatch(/overflow-wrap: anywhere/);
-      expect(rule(sel)).not.toMatch(/nowrap|overflow: hidden/);
-    }
+    // review 30/11: the table list keeps the whole name on one line and scrolls sideways (as Python and Zig)
+    expect(rule('.table-item')).toMatch(/white-space: nowrap/);
+    expect(rule('.table-item')).not.toMatch(/overflow: hidden/);
+    expect(rule('.sidebar ul')).toMatch(/overflow: auto/);
+    expect(rule('.col-list label span')).toMatch(/overflow-wrap: anywhere/);
+    expect(rule('.col-list label span')).not.toMatch(/nowrap|overflow: hidden/);
+    // the chosen table without bold, the tabs underlined, Run under the SQL box (as the other three)
+    const chosen = rule(".table-item\\[aria-current='true'\\]"); // [ ] escaped: rule() escapes only . and *
+    expect(chosen).toMatch(/background: var\(--accent\)/);
+    expect(chosen).not.toMatch(/font-weight/);
+    expect(rule(".view-tabs button\\[aria-selected='true'\\]")).toMatch(/border-bottom-color: var\(--accent\)/);
+    expect(rule('.sql-bar')).toMatch(/flex-direction: column/);
   });
 
   // coordinator 26/11: the box of the terms and the one of the terms not found use the app font (Segoe UI 14 px), not

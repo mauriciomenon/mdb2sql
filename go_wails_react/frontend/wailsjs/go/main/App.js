@@ -62,6 +62,10 @@ export function GetLanguage() {
   return window['go']['main']['App']['GetLanguage']();
 }
 
+export function GetNavWidth() {
+  return window['go']['main']['App']['GetNavWidth']();
+}
+
 export function GetRowCount(arg1, arg2, arg3) {
   return window['go']['main']['App']['GetRowCount'](arg1, arg2, arg3);
 }
@@ -128,6 +132,10 @@ export function SetLanguage(arg1) {
 
 export function SetSearchScope(arg1) {
   return window['go']['main']['App']['SetSearchScope'](arg1);
+}
+
+export function SetNavWidth(arg1) {
+  return window['go']['main']['App']['SetNavWidth'](arg1);
 }
 
 export function SetShowNull(arg1) {

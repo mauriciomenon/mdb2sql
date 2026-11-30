@@ -227,14 +227,16 @@ body {
   white-space: nowrap;
 }
 
+/* the SQL box and Run under it at the left, as the other three */
 .sql-bar {
   display: flex;
+  flex-direction: column;
   gap: 8px;
-  align-items: flex-start; /* the Run button keeps its own height, as every button (owner 26/11) */
+  align-items: flex-start; /* the Run button keeps its own size, as every button (owner 26/11) */
 }
 
 .sql-bar textarea {
-  flex: 1;
+  align-self: stretch;
   min-height: 72px;
   resize: vertical;
   font: inherit; /* one font, Segoe UI 14 px, in every tab, box, grid and label (standard 18e) */
@@ -343,6 +345,7 @@ button.primary {
 
 /* Sidebar */
 .sidebar {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -358,7 +361,7 @@ button.primary {
   margin: 0;
   padding: 0;
   list-style: none;
-  overflow-y: auto;
+  overflow: auto; /* a long name scrolls sideways, as Python and Zig */
 }
 
 .table-item {
@@ -369,8 +372,8 @@ button.primary {
   border: 0;
   background: none;
   text-align: left;
-  /* the whole name is shown: a long one wraps to a second line, never "..." */
-  overflow-wrap: anywhere;
+  /* the whole name on one line (the list scrolls sideways), never "..." */
+  white-space: nowrap;
 }
 
 /* table list as Zig: name on the left, its row count on the right */
@@ -398,7 +401,38 @@ button.primary {
 .table-item[aria-current='true'] {
   background: var(--accent);
   color: var(--accent-text);
-  font-weight: 600;
+}
+
+.nav-resize {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 1;
+}
+
+/* the tabs Data, Schema, SQL, Advanced Search: own line, chosen one underlined in the accent (v8 mockup) */
+.view-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.view-tabs button {
+  margin-bottom: -1px;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.view-tabs button[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
 }
 
 /* focus ring inside the item so the scrolling list does not clip it */
