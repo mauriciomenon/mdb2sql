@@ -130,12 +130,12 @@ export function SetLanguage(arg1) {
   return window['go']['main']['App']['SetLanguage'](arg1);
 }
 
-export function SetSearchScope(arg1) {
-  return window['go']['main']['App']['SetSearchScope'](arg1);
-}
-
 export function SetNavWidth(arg1) {
   return window['go']['main']['App']['SetNavWidth'](arg1);
+}
+
+export function SetSearchScope(arg1) {
+  return window['go']['main']['App']['SetSearchScope'](arg1);
 }
 
 export function SetShowNull(arg1) {

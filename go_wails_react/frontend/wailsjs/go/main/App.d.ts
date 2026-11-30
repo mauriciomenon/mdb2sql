@@ -67,9 +67,9 @@ export function SelectDatabase():Promise<string>;
 
 export function SetLanguage(arg1:string):Promise<void>;
 
-export function SetSearchScope(arg1:string):Promise<void>;
-
 export function SetNavWidth(arg1:number):Promise<void>;
+
+export function SetSearchScope(arg1:string):Promise<void>;
 
 export function SetShowNull(arg1:boolean):Promise<void>;
 
