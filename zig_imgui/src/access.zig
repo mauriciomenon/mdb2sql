@@ -1039,7 +1039,7 @@ fn reportOfOwnerTerms(db: *Db) !void {
     const text = try std.Io.Dir.cwd().readFile(t.io, list, &buf);
     const eight = text[(std.mem.indexOfScalar(u8, text, '\n') orelse return) + 1 ..];
     var p: Progress = .{};
-    var res = try terms.search(db, t.allocator, eight, .whole, null, &p);
+    var res = try terms.search(db, t.allocator, eight, .whole, null, .{}, &p);
     defer res.deinit();
     try t.expectEqual(8, res.found);
     var arena: std.heap.ArenaAllocator = .init(t.allocator);

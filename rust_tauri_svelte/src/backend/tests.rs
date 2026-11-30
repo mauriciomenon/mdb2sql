@@ -1584,6 +1584,28 @@ mod tests {
         assert_eq!(rows.rows, [json!({ "Termo": "a", "Termo_": "b", "v": 1 })]);
     }
 
+    // secao 22: com as Preferencias mantendo a linha em branco, o termo vazio acha as celulas vazias (sem espacos nas
+    // pontas), nunca todas as linhas, nos 2 modos; "-" e um termo comum (Contem tambem acha "CGS-1")
+    #[test]
+    fn empty_and_dash_terms_find_empty_and_dash_cells() {
+        use crate::backend::terms;
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("blank.duckdb");
+        duckdb::Connection::open(&path)
+            .unwrap()
+            .execute_batch("CREATE TABLE b (id INTEGER, txt VARCHAR); INSERT INTO b VALUES (1, ''), (2, '  '), (3, '-'), (4, 'CGS-1'), (5, NULL), (6, 'x');")
+            .unwrap();
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        for (whole, want) in [(true, vec![1, 2, 3]), (false, vec![1, 2, 3, 4])] {
+            let conn = manager.export_connection().unwrap(); // uma conexao por pesquisa, como o app
+            terms::search(&conn, &[String::new(), "-".to_string()], whole, &["b".to_string()], &mut ok_progress()).unwrap();
+            let mut ids: Vec<i64> = terms::rows(&conn, "b", usize::MAX).unwrap().rows.iter().map(|r| r["id"].as_i64().unwrap()).collect();
+            ids.sort();
+            assert_eq!(ids, want, "whole {whole}");
+        }
+    }
+
     // revisao do Python (P1): as marcadas voltam na ordem da tabela (ORDER BY rowid) tambem numa tabela grande, lida em
     // paralelo
     #[test]

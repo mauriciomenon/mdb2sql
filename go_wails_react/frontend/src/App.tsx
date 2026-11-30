@@ -12,6 +12,9 @@ export type Theme = 'system' | 'light' | 'dark';
 type View = 'data' | 'schema' | 'sql' | 'terms';
 type Scope = 'table' | 'all'; // Data tab search and Terms tab: the open table or all tables
 type Match = 'whole' | 'contains'; // Terms tab: the whole cell equals the term, or the cell contains it
+// Advanced Search preferences (standard 22): the lines that are not terms, and the whole set saved as the defaults
+type Ignore = { blank: boolean; dash: boolean };
+type TermPrefs = { match: Match; scope: Scope; ignoreBlank: boolean; ignoreDash: boolean };
 type TableHits = { table: string; rows: number };
 type MenuName = 'file' | 'edit' | 'exportBar' | 'view' | 'settings' | 'help' | 'termsOut';
 type QueryResult = { columns: string[]; rows: Row[]; more: boolean };
@@ -82,7 +85,7 @@ declare global {
           ExportSchema?: (table: string, format: string) => Promise<string>;
           ExportAllCSV?: () => Promise<string>;
           ExportSearch?: (search: string, tables: string[]) => Promise<string>;
-          SearchTerms?: (lines: string[], contains: boolean, table: string) => Promise<TermsResult>;
+          SearchTerms?: (lines: string[], contains: boolean, table: string, ignoreBlank: boolean, ignoreDash: boolean) => Promise<TermsResult>;
           TermRows?: (table: string, terms: string[], contains: boolean, limit: number) => Promise<QueryResult>;
           ExportTerms?: (res: TermsResult, contains: boolean, format: string) => Promise<string>;
           CancelJob?: () => Promise<void>;
@@ -96,6 +99,8 @@ declare global {
           SetSearchScope?: (scope: Scope) => Promise<void>;
           GetTermMatch?: () => Promise<Match>;
           SetTermMatch?: (match: Match) => Promise<void>;
+          GetTermPrefs?: () => Promise<TermPrefs>;
+          SetTermPrefs?: (prefs: TermPrefs) => Promise<void>;
           SearchAllTables?: (search: string) => Promise<TableHits[]>;
           TableCounts?: () => Promise<number[]>;
           PendingConversion?: () => Promise<string>;
@@ -125,6 +130,11 @@ const MATCHES: Match[] = ['whole', 'contains'];
 const VIEWS: View[] = ['data', 'schema', 'sql', 'terms']; // tab order: Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+4
 const TABLE_FORMATS = ['csv', 'xlsx']; // Export > ... > CSV... / Excel (.xlsx)...
 const REPORT_FORMATS = ['xlsx', 'csv', 'sqlite', 'duckdb']; // Export > Term search report
+// standard 22: every button of the top bar and of the Advanced Search has the size of the longest of their texts in the
+// 3 languages (Sized), never the size of its own text
+const SAME_BUTTONS = LANGS.flatMap((l) =>
+  ['top.open', 'top.export', 'terms.clear', 'terms.search', 'terms.preferences', 'terms.copyRows', 'terms.save', 'status.copy'].map((k) => translate(l, k)),
+);
 // key Go puts in each Data row with the engine's rowid of that row (never a column name): marked rows are told apart by it
 export const ROWID = '\u0000rowid';
 const NO_ROWS: Row[] = []; // one empty list, so the grid memos keep it between renders
@@ -141,15 +151,19 @@ export const favoritesFirst = (tables: string[], favorites: Set<string>) => [
 // equal in every value are then marked together)
 export const rowKey = (row: Row, columns: string[]) => (ROWID in row ? `#${row[ROWID]}` : JSON.stringify(columns.map((c) => row[c] ?? null)));
 
-// Terms of the text pasted in the Terms tab: one per line, without the spaces at the ends, empty lines dropped; a term
-// already in the list (ignoring case, as the search does) counts as repeated and is searched once (Go: CleanTerms)
-export function parseTerms(text: string) {
+// The lines of the terms box; the line break at the end of a paste from Excel does not start one more line
+export const termLines = (text: string) => text.replace(/\r?\n$/, '').split(/\r?\n/);
+
+// Terms of the text pasted in the Terms tab: one per line, without the spaces at the ends (the line is one term, its
+// inner spaces kept); blank lines and lines with only "-" dropped unless the preferences keep them (standard 22); a
+// term already in the list (ignoring case, as the search does) counts as repeated and is searched once (Go: CleanTerms)
+export function parseTerms(text: string, ignore: Ignore = { blank: true, dash: true }) {
   const seen = new Set<string>();
   const terms: string[] = [];
   let repeated = 0;
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of termLines(text)) {
     const term = line.trim();
-    if (!term) continue;
+    if ((ignore.blank && !term) || (ignore.dash && term === '-')) continue;
     if (seen.has(term.toLowerCase())) repeated++;
     else {
       seen.add(term.toLowerCase());
@@ -416,8 +430,13 @@ function App() {
   const [termsText, setTermsText] = useState('');
   const [match, setMatch] = useState<Match>('whole');
   const [defaultMatch, setDefaultMatch] = useState<Match>('whole');
-  // the Advanced Search always starts in All tables, whatever the default scope of the Data tab (standard 17)
+  // the Advanced Search has its own default scope (Settings > Preferences..., All tables at first: standard 17 and 22),
+  // whatever the default scope of the Data tab; and the lines that are not terms (blank, only "-")
   const [termsScope, setTermsScope] = useState<Scope>('all');
+  const [ignore, setIgnore] = useState<Ignore>({ blank: true, dash: true });
+  // the saved defaults of Settings > Preferences... (the Advanced Search tab of that window shows them)
+  const [savedPrefs, setSavedPrefs] = useState<TermPrefs>({ match: 'whole', scope: 'all', ignoreBlank: true, ignoreDash: true });
+  const [prefsOpen, setPrefsOpen] = useState<'terms' | 'settings' | null>(null); // the two Preferences windows
   // only: the table searched with This table ('' = all of them), told in the summary
   const [termsRes, setTermsRes] = useState<{ res: TermsResult; contains: boolean; only: string } | null>(null);
   const [termsTable, setTermsTable] = useState('');
@@ -585,13 +604,8 @@ function App() {
         }
       })
       .catch(() => {});
-    bridge?.GetTermMatch?.()
-      .then((m) => {
-        if (MATCHES.includes(m)) {
-          setDefaultMatch(m);
-          setMatch(m);
-        }
-      })
+    bridge?.GetTermPrefs?.()
+      .then((p) => p && applyTermPrefs(p, true))
       .catch(() => {});
     // what Go did before the UI listened (converted files of a crash removed)
     bridge?.StartupLog?.()
@@ -703,12 +717,26 @@ function App() {
     window.go?.main?.App?.SetSearchScope?.(s)?.catch(fail);
   }
 
-  // Settings > Term matching: also applies now; the selector of the Terms tab changes only the current session
+  // Settings > Term matching: also applies now; Preferences... of the tab changes only the current session
   function chooseDefaultMatch(m: Match) {
     setDefaultMatch(m);
+    setSavedPrefs((old) => ({ ...old, match: m }));
     setMatch(m);
     window.go?.main?.App?.SetTermMatch?.(m)?.catch(fail);
   }
+
+  // the Advanced Search preferences: of this search (the tab's Preferences...), or the saved defaults (Settings >
+  // Preferences..., which also apply now)
+  function applyTermPrefs(p: TermPrefs, saved: boolean) {
+    if (MATCHES.includes(p.match)) {
+      setMatch(p.match);
+      if (saved) setDefaultMatch(p.match);
+    }
+    if (SCOPES.includes(p.scope)) setTermsScope(p.scope);
+    if (saved) setSavedPrefs(p);
+    setIgnore({ blank: p.ignoreBlank, dash: p.ignoreDash });
+  }
+  const termPrefs = (): TermPrefs => ({ match, scope: termsScope, ignoreBlank: ignore.blank, ignoreDash: ignore.dash });
 
   // a table of the "All tables" list opens in the Data tab with the same search
   function openHit(table: string) {
@@ -1038,8 +1066,8 @@ function App() {
 
   // Terms tab (standard item 32): Go searches every column of the tables in the engine, as a job with progress and
   // Cancel; the answer of an older search never shows
-  const termsInfo = useMemo(() => parseTerms(termsText), [termsText]);
-  const inputLines = termsInfo.terms.length + termsInfo.repeated; // the lines with text in the box, repeats too
+  const termsInfo = useMemo(() => parseTerms(termsText, ignore), [termsText, ignore]);
+  const inputLines = termsInfo.terms.length + termsInfo.repeated; // the lines that are terms, repeats too
   async function runTerms() {
     const b = window.go?.main?.App;
     if (!b?.SearchTerms || termsInfo.terms.length === 0 || tables.length === 0 || busy) return;
@@ -1051,7 +1079,7 @@ function App() {
     setProgress(null);
     try {
       const only = termsScope === 'table' ? selectedTable : '';
-      const res = await b.SearchTerms(termsText.split(/\r?\n/), contains, only);
+      const res = await b.SearchTerms(termLines(termsText), contains, only, ignore.blank, ignore.dash);
       if (req !== termsReq.current) return;
       setTermsRes({ res, contains, only });
       setTermsTable(res.tables?.[0]?.table ?? '');
@@ -1087,7 +1115,8 @@ function App() {
     }
   }
   const exportTerms = (format: string) => termsRes && runExport(dbName, () => bridge?.ExportTerms?.(termsRes.res, termsRes.contains, format));
-  const termsFound = !!termsRes?.res.tables.length; // Copy rows and Save/Export... need rows found
+  const termsFound = !!termsRes?.res.tables.length; // Export..., Copy Data and Save need rows found
+  const notFound = termsRes?.res.notFound ?? [];
 
   // the box of the terms (standard 21): Enter searches; Ctrl+Enter starts a new line where the cursor is (Shift+Enter
   // too, as in any box)
@@ -1266,6 +1295,8 @@ function App() {
     { label: t('menu.searchScope'), items: radios(SCOPES, defaultScope, (s) => t(`scope.${s}`), chooseDefaultScope) },
     { label: t('menu.termMatch'), items: radios(MATCHES, defaultMatch, (m) => t(`terms.${m}`), chooseDefaultMatch) },
     { label: t('menu.showNull'), checked: showNull, run: () => chooseShowNull(!showNull) },
+    { sep: true },
+    { label: t('menu.preferences'), run: () => setPrefsOpen('settings') },
   ];
   const menus: [MenuName, string, MenuItem[]][] = [
     ['file', t('menu.file'), fileItems],
@@ -1418,11 +1449,11 @@ function App() {
             />
           </div>
           <button disabled={busy} onClick={() => loadDatabase()}>
-            {t('top.open')}
+            <Sized text={t('top.open')} all={SAME_BUTTONS} />
           </button>
           <div className="menu-root">
             <button aria-haspopup="menu" aria-expanded={openMenu === 'exportBar'} disabled={busy || tables.length === 0} onClick={toggleMenu('exportBar')}>
-              {t('top.export')}
+              <Sized text={t('top.export')} all={SAME_BUTTONS} />
             </button>
             {openMenu === 'exportBar' && <MenuList items={exportItems} label={t('menu.export')} className="dropdown right" />}
           </div>
@@ -1570,100 +1601,94 @@ function App() {
               </div>
             )}
 
-            {/* Advanced Search (standard 21), three blocks with a blank line between them: the terms (Enter searches,
-                Ctrl+Enter a new line) and the line under them (input lines | Whole value|Contains | This table|All
-                tables | Search); the result in a frame, the summary as its first line, empty before a search; the
-                output bar (Copy rows, Save/Export..., Clear) */}
+            {/* Advanced Search (standard 22, mockup v8), top to bottom: the label and the terms (Enter searches, Ctrl+Enter
+                a new line), then "N input lines" | Clear Search; a faint line; the result (summary, tables and grid,
+                "showing"), then Preferences... | Export... Copy Data Save; a faint line; the terms not found with Copy
+                under them at the right. Every button the same size; Search, Save and that Copy highlighted. The tab
+                scrolls when it does not fit; nothing scrolls by itself */}
             {view === 'terms' && (
               <div className="terms">
-                <div className="terms-input">
-                  <textarea
-                    ref={termsRef}
-                    className="terms-text"
-                    rows={8}
-                    aria-label={t('tab.terms')}
-                    placeholder={t('terms.hint')}
-                    spellCheck={false}
-                    value={termsText}
-                    onChange={(e) => setTermsText(e.target.value)}
-                    onKeyDown={termsKeys}
-                  />
-                  <div className="terms-bar">
-                    <span className="info">{tn('terms.lines', inputLines, inputLines)}</span>
-                    <div className="terms-options">
-                      <div className="tabs" role="radiogroup" aria-label={t('menu.termMatch')} title={t('terms.matchTip')}>
-                        {MATCHES.map((m) => (
-                          <button key={m} role="radio" aria-checked={match === m} onClick={() => setMatch(m)}>
-                            {t(`terms.${m}`)}
-                          </button>
-                        ))}
-                      </div>
-                      <span className="terms-sep" aria-hidden="true" />
-                      <div className="tabs" role="radiogroup" aria-label={t('scope.label')}>
-                        {SCOPES.map((s) => (
-                          <button key={s} role="radio" aria-checked={termsScope === s} onClick={() => setTermsScope(s)}>
-                            {t(`scope.${s}`)}
-                          </button>
-                        ))}
-                      </div>
-                      <span className="terms-sep" aria-hidden="true" />
-                      <button disabled={termsInfo.terms.length === 0} onClick={runTerms} title="Enter">
-                        {t('terms.search')}
-                      </button>
-                    </div>
-                  </div>
+                <label className="terms-label" htmlFor="terms-text">
+                  {t('terms.label')}
+                </label>
+                <textarea
+                  id="terms-text"
+                  ref={termsRef}
+                  className="terms-text"
+                  rows={8}
+                  aria-label={t('tab.terms')}
+                  placeholder={t('terms.hint')}
+                  spellCheck={false}
+                  value={termsText}
+                  onChange={(e) => setTermsText(e.target.value)}
+                  onKeyDown={termsKeys}
+                />
+                <div className="terms-bar">
+                  <span className="info">{tn('terms.lines', inputLines, inputLines)}</span>
+                  <button disabled={!termsText && !termsRes} onClick={clearTerms}>
+                    <Sized text={t('terms.clear')} all={SAME_BUTTONS} />
+                  </button>
+                  <button className="primary" disabled={termsInfo.terms.length === 0} onClick={runTerms} title="Enter">
+                    <Sized text={t('terms.search')} all={SAME_BUTTONS} />
+                  </button>
                 </div>
+                <hr className="faint" />
                 <section className="terms-result" aria-label={t('terms.result')}>
-                {termsRes && (
-                  <>
-                    <p className="terms-summary">
-                      {t(
-                        'terms.summary',
-                        tn('terms.found', termsRes.res.terms.length, termsRes.res.terms.length - termsRes.res.notFound.length, termsRes.res.terms.length),
-                        tn('terms.rows', sumRows(termsRes.res.tables), sumRows(termsRes.res.tables)),
-                        tn('terms.tables', termsRes.res.tables.length, termsRes.res.tables.length),
-                      ) + (termsRes.only ? ` ${t('terms.onlyIn', termsRes.only)}` : '')}
-                    </p>
-                    <div className="terms-hits">
-                      <ul className="hits">
-                        {termsRes.res.tables.map((h) => (
-                          <li key={h.table}>
-                            <button className="table-item" aria-current={h.table === termsTable ? 'true' : undefined} onClick={() => setTermsTable(h.table)}>
-                              {t('hits.item', h.table, h.rows)}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                      <div className="table-container" tabIndex={0} role="region" aria-label={t('grid.region', termsTable, viewName(view))} onKeyDown={gridKeys}>
-                        {termGrid && grid}
+                  {termsRes && (
+                    <>
+                      <p className="terms-summary">
+                        {t(
+                          'terms.summary',
+                          tn('terms.found', termsRes.res.terms.length, termsRes.res.terms.length - termsRes.res.notFound.length, termsRes.res.terms.length),
+                          tn('terms.rows', sumRows(termsRes.res.tables), sumRows(termsRes.res.tables)),
+                          tn('terms.tables', termsRes.res.tables.length, termsRes.res.tables.length),
+                        ) + (termsRes.only ? ` ${t('terms.onlyIn', termsRes.only)}` : '')}
+                      </p>
+                      <div className="terms-hits">
+                        <ul className="hits">
+                          {termsRes.res.tables.map((h) => (
+                            <li key={h.table}>
+                              <button className="table-item" aria-current={h.table === termsTable ? 'true' : undefined} onClick={() => setTermsTable(h.table)}>
+                                {t('hits.item', h.table, h.rows)}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                        <div className="table-container" tabIndex={0} role="region" aria-label={t('grid.region', termsTable, viewName(view))} onKeyDown={gridKeys}>
+                          {termGrid && grid}
+                        </div>
                       </div>
-                    </div>
-                    <footer className="info">{termGrid && tn('info.showing', termsHits, termsTable, termGrid.rows.length, termsHits)}</footer>
-                    <div className="terms-missing">
-                      <h3>{t('terms.notFound', termsRes.res.notFound.length)}</h3>
-                      <textarea readOnly rows={4} aria-label={t('terms.notFound', termsRes.res.notFound.length)} value={termsRes.res.notFound.join('\n')} />
-                      <button
-                        disabled={termsRes.res.notFound.length === 0}
-                        onClick={() => copyText(termsRes.res.notFound.join('\r\n'), tn('copied.terms', termsRes.res.notFound.length, termsRes.res.notFound.length))}
-                      >
-                        {t('status.copy')}
-                      </button>
-                    </div>
-                  </>
-                )}
+                      <footer className="info">{termGrid && tn('info.showing', termsHits, termsTable, termGrid.rows.length, termsHits)}</footer>
+                    </>
+                  )}
                 </section>
-                <div className="terms-out">
-                  <button disabled={!termsFound} onClick={copyHits}>
-                    {t('terms.copyRows')}
+                <div className="terms-actions">
+                  <button onClick={() => setPrefsOpen('terms')}>
+                    <Sized text={t('terms.preferences')} all={SAME_BUTTONS} />
                   </button>
                   <div className="menu-root">
                     <button aria-haspopup="menu" aria-expanded={openMenu === 'termsOut'} disabled={!termsFound} onClick={toggleMenu('termsOut')}>
-                      {t('terms.saveExport')}
+                      <Sized text={t('top.export')} all={SAME_BUTTONS} />
                     </button>
                     {openMenu === 'termsOut' && <MenuList items={formats(REPORT_FORMATS, exportTerms)} label={t('export.terms')} className="dropdown right up" />}
                   </div>
-                  <button disabled={!termsText && !termsRes} onClick={clearTerms}>
-                    {t('terms.clear')}
+                  <button disabled={!termsFound} onClick={copyHits}>
+                    <Sized text={t('terms.copyRows')} all={SAME_BUTTONS} />
+                  </button>
+                  <button className="primary" disabled={!termsFound} onClick={() => exportTerms('xlsx')}>
+                    <Sized text={t('terms.save')} all={SAME_BUTTONS} />
+                  </button>
+                </div>
+                <hr className="faint" />
+                <div className="terms-missing">
+                  <h3>{t('terms.notFound', notFound.length)}</h3>
+                  <textarea readOnly rows={5} aria-label={t('terms.notFound', notFound.length)} value={notFound.join('\n')} />
+                  <button
+                    className="primary"
+                    disabled={notFound.length === 0}
+                    onClick={() => copyText(notFound.join('\r\n'), tn('copied.terms', notFound.length, notFound.length))}
+                  >
+                    <Sized text={t('status.copy')} all={SAME_BUTTONS} />
                   </button>
                 </div>
               </div>
@@ -1978,6 +2003,119 @@ function App() {
       {colsOpen && (
         <ColumnsDialog table={selectedTable} columns={gridColumns} hidden={hidden} setHidden={setHidden} onClose={() => setColsOpen(false)} t={t} />
       )}
+
+      {prefsOpen && (
+        <PrefsDialog
+          terms={prefsOpen === 'settings' ? savedPrefs : termPrefs()}
+          general={prefsOpen === 'settings' ? { theme, lang, scope: defaultScope, showNull } : null}
+          termsFirst={view === 'terms'}
+          t={t}
+          onClose={() => setPrefsOpen(null)}
+          onOk={(p, g) => {
+            setPrefsOpen(null);
+            applyTermPrefs(p, !!g);
+            if (!g) return; // Preferences... of the tab: this run only
+            window.go?.main?.App?.SetTermPrefs?.(p)?.catch(fail);
+            if (g.theme !== theme) chooseTheme(g.theme);
+            if (g.scope !== defaultScope) chooseDefaultScope(g.scope);
+            if (g.showNull !== showNull) chooseShowNull(g.showNull);
+            if (g.lang !== lang) chooseLang(g.lang);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+type General = { theme: Theme; lang: Lang; scope: Scope; showNull: boolean };
+
+// The radios of one group of a Preferences window, one per line under the title of the group
+function Radios<V extends string>({ title, values, current, text, set }: { title: string; values: V[]; current: V; text: (v: V) => string; set: (v: V) => void }) {
+  return (
+    <fieldset className="pref-group">
+      <legend>{title}</legend>
+      {values.map((v) => (
+        <label key={v}>
+          <input type="radio" checked={current === v} onChange={() => set(v)} />
+          {text(v)}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+// The Advanced Search preferences (standard 22): the tab's Preferences... (general = null: this run only) or Settings >
+// Preferences... (General = what the Settings menu has, and the Advanced Search defaults, saved); one item per line,
+// a faint line between the groups; OK / Cancel (Esc)
+function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose }: { terms: TermPrefs; general: General | null; termsFirst: boolean; t: T; onOk: (p: TermPrefs, g: General | null) => void; onClose: () => void }) {
+  const [p, setP] = useState(terms);
+  const [g, setG] = useState(general);
+  const [tab, setTab] = useState<'general' | 'terms'>(general && !termsFirst ? 'general' : 'terms');
+  const sizes = LANGS.flatMap((l) => [translate(l, 'display.ok'), translate(l, 'job.cancel')]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const termsPage = (
+    <>
+      <Radios title={t('menu.termMatch')} values={MATCHES} current={p.match} text={(m) => t(`terms.${m}`)} set={(match) => setP({ ...p, match })} />
+      <hr className="faint" />
+      <Radios title={t('scope.label')} values={SCOPES} current={p.scope} text={(s) => t(`scope.${s}`)} set={(scope) => setP({ ...p, scope })} />
+      <hr className="faint" />
+      <fieldset className="pref-group">
+        <legend>{t('terms.inputLines')}</legend>
+        <label>
+          <input type="checkbox" checked={p.ignoreBlank} onChange={(e) => setP({ ...p, ignoreBlank: e.target.checked })} />
+          {t('terms.ignoreBlank')}
+        </label>
+        <label>
+          <input type="checkbox" checked={p.ignoreDash} onChange={(e) => setP({ ...p, ignoreDash: e.target.checked })} />
+          {t('terms.ignoreDash')}
+        </label>
+      </fieldset>
+    </>
+  );
+  return (
+    <div className="backdrop">
+      <div className="about prefs" role="dialog" aria-modal="true" aria-labelledby="prefs-title">
+        <h2 id="prefs-title">{g ? t('prefs.title') : t('terms.prefsTitle')}</h2>
+        {g && (
+          <div className="tabs" role="tablist">
+            {(['general', 'terms'] as const).map((k) => (
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
+                {k === 'general' ? t('prefs.general') : t('tab.terms')}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="pref-page">
+          {g && tab === 'general' ? (
+            <>
+              <Radios title={t('menu.theme')} values={THEMES} current={g.theme} text={(th) => t(`theme.${th}`)} set={(theme) => setG({ ...g, theme })} />
+              <hr className="faint" />
+              <Radios title={t('menu.language')} values={LANGS} current={g.lang} text={(l) => t(`lang.${l}`)} set={(lang) => setG({ ...g, lang })} />
+              <hr className="faint" />
+              <Radios title={t('menu.searchScope')} values={SCOPES} current={g.scope} text={(s) => t(`scope.${s}`)} set={(scope) => setG({ ...g, scope })} />
+              <hr className="faint" />
+              <label>
+                <input type="checkbox" checked={g.showNull} onChange={(e) => setG({ ...g, showNull: e.target.checked })} />
+                {t('menu.showNull')}
+              </label>
+            </>
+          ) : (
+            termsPage
+          )}
+        </div>
+        <div className="col-actions">
+          <button className="primary end" autoFocus onClick={() => onOk(p, g)}>
+            <Sized text={t('display.ok')} all={sizes} />
+          </button>
+          <button onClick={onClose}>
+            <Sized text={t('job.cancel')} all={sizes} />
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

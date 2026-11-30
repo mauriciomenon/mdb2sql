@@ -104,6 +104,8 @@ export const MENUS = [
       ['defaultScope', 'settings.searchScope', SCOPES.map(([id, key]) => [`defaultScope.${id}`, key])],
       ['match', 'settings.match', MATCHES.map(([id, key]) => [`match.${id}`, key])],
       ['showNull', 'settings.showNull'],
+      '-',
+      ['preferences', 'settings.preferences'],
     ],
   ],
   ['help', 'menu.help', [['about', 'help.about']]],

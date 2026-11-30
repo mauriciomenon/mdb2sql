@@ -568,69 +568,69 @@ td.mark input {
   padding: 6px 8px;
 }
 
-/* standard 21: three blocks, a blank line (20 px, one line of 14 px text) between them: the terms with the line under
-   them, the result in a frame (it takes the height left), the output bar at the right */
+/* standard 22 (mockup v8): the label and the terms, the line under them, a faint line, the result (it takes the height
+   left, at least 200 px), the result actions, a faint line, the terms not found. The tab scrolls when it does not fit */
 .terms {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 6px;
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
+  padding-top: 8px; /* with the gap under the tabs: 14 px from the tab titles to the label */
 }
 
-.terms-input {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.terms > * {
+  flex: none;
 }
 
-/* "N input lines" at the left; at the right Whole value | Contains, a thin line, This table | All tables, a thin line,
-   Search; a narrow window moves the options below as one piece */
-.terms-bar {
+/* "N input lines" at the left; Clear and Search at the right */
+.terms-bar,
+.terms-actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.terms-options {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
+.terms-bar .info {
+  flex: 1;
 }
 
-.terms-result {
+/* Preferences... at the left; Export..., Copy Data and Save at the right */
+.terms-actions > :first-child {
+  margin-right: auto;
+}
+
+/* the faint line between the areas: 1 px, 10% of the text color over the background, 4 px more on each side */
+hr.faint {
+  border: 0;
+  height: 1px;
+  margin: 4px 0;
+  background: color-mix(in srgb, var(--text) 10%, var(--bg));
+}
+
+/* the result shrinks down to 200 px (the grid scrolls inside it), so the actions stay in view; less than that, the tab
+   scrolls */
+.terms > .terms-result {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  flex: 1;
+  flex: 1 1 200px;
+  min-height: 200px;
+}
+
+.terms > .terms-result .terms-hits {
   min-height: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
 }
 
 .terms-summary {
   margin: 0;
 }
 
-.terms-out {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-/* the report formats under Save/Export...: the bar is at the bottom, so the list opens upward */
+/* the report formats under Export...: open upward, the list would cover the terms not found */
 .dropdown.up {
   top: auto;
   bottom: 100%;
-}
-
-.terms-sep {
-  align-self: stretch;
-  width: 1px;
-  background: var(--border);
 }
 
 .terms-hits {
@@ -648,20 +648,61 @@ td.mark input {
 
 .terms-hits .table-container {
   min-width: 0;
+  margin-left: 0;
 }
 
+/* the terms not found: the title, the box and Copy under it at the right */
 .terms-missing {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: start;
-  gap: 4px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .terms-missing h3 {
-  grid-column: 1 / -1;
   margin: 0;
   font-size: inherit;
   font-weight: normal; /* as in the Python and Zig versions */
+}
+
+.terms-missing button {
+  align-self: flex-end;
+}
+
+/* the Preferences windows: one item per line under the title of its group, a faint line between the groups */
+.prefs {
+  width: min(460px, 100%);
+}
+
+.prefs .tabs {
+  margin: 8px 0;
+}
+
+.pref-page {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 14px;
+}
+
+.pref-page label,
+.pref-group label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pref-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pref-group legend {
+  padding: 0 0 4px;
+  color: var(--muted);
 }
 
 /* numbers to the right, the header of a numeric column too */
@@ -835,6 +876,7 @@ td[aria-selected='true'] {
   display: inline-grid;
   justify-items: center;
   white-space: nowrap;
+  vertical-align: top; /* on the baseline it added 1 px to the button (30 instead of 29) */
 }
 
 .sized > span {

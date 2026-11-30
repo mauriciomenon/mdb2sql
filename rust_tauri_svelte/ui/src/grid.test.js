@@ -95,6 +95,11 @@ test('pasted terms: one per non-empty line, trimmed, repeated ones counted once'
   assert.deepEqual(parseTerms(pasted), { terms: ['PNTNAM', 'GERADOR A', 'TURBINA B', 'C'], repeated: 2 });
   assert.deepEqual(parseTerms('  \n\n'), { terms: [], repeated: 0 });
   assert.deepEqual(parseTerms('um termo com espacos dentro'), { terms: ['um termo com espacos dentro'], repeated: 0 });
+  // secao 22: " - " e a linha em branco saem por padrao, "CGS-1" fica; desligadas, viram termo (o vazio uma vez so)
+  const lines = 'a\n - \n\nCGS-1\n  \n-\n';
+  assert.deepEqual(parseTerms(lines), { terms: ['a', 'CGS-1'], repeated: 0 });
+  assert.deepEqual(parseTerms(lines, { blank: true, dash: false }), { terms: ['a', '-', 'CGS-1'], repeated: 1 });
+  assert.deepEqual(parseTerms(lines, { blank: false, dash: true }), { terms: ['a', '', 'CGS-1'], repeated: 1 });
   // secao 17: os 8 termos do dono colados do Excel (CRLF e a quebra do fim) = 8 termos
   const owner = [
     'GENERADOR CGS VIBRACION ANORMAL 1 CANAL 1',

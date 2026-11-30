@@ -262,14 +262,14 @@ func hitsOf(res TermsResult) []string {
 // every table; hits in the order of the pasted list, a row found by two terms once per term
 func TestSearchTerms(t *testing.T) {
 	lines := []string{"gerador a", "  GERADOR A  ", "", "238", "PNTNAM", "   ", "turbina b", "Gerador A"}
-	terms, repeated := CleanTerms(lines)
+	terms, repeated := CleanTerms(lines, IgnoreBoth)
 	if !reflect.DeepEqual(terms, []string{"gerador a", "238", "PNTNAM", "turbina b"}) || repeated != 2 {
 		t.Fatalf("terms %q, %d repeated", terms, repeated)
 	}
 	eachFeatureDB(t, func(t *testing.T, m *DBManager, source string) {
 		ctx := context.Background()
 		var seen []string
-		res, err := m.SearchTerms(ctx, lines, false, "", func(done, total int, table string) { seen = append(seen, table) })
+		res, err := m.SearchTerms(ctx, lines, false, "", IgnoreBoth, func(done, total int, table string) { seen = append(seen, table) })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -289,24 +289,24 @@ func TestSearchTerms(t *testing.T) {
 			t.Errorf("progress %v", seen)
 		}
 		// contains: the same, plus "turbina b fora"
-		has, err := m.SearchTerms(ctx, lines, true, "", noProgress)
+		has, err := m.SearchTerms(ctx, lines, true, "", IgnoreBoth, noProgress)
 		if want := []string{"gerador a/pontos/iiii", "gerador a/termos/i", "238/outra/i", "238/pontos/i", "turbina b/outra/i", "turbina b/pontos/i"}; err != nil || !reflect.DeepEqual(hitsOf(has), want) {
 			t.Errorf("contains hits %v (%v)\nwant %v", hitsOf(has), err, want)
 		}
 		// one table only (scope "This table")
-		one, err := m.SearchTerms(ctx, lines, false, "outra", noProgress)
+		one, err := m.SearchTerms(ctx, lines, false, "outra", IgnoreBoth, noProgress)
 		if err != nil || !reflect.DeepEqual(hitsOf(one), []string{"238/outra/i"}) || !reflect.DeepEqual(one.NotFound, []string{"gerador a", "PNTNAM", "turbina b"}) {
 			t.Errorf("one table: %v, not found %q (%v)", hitsOf(one), one.NotFound, err)
 		}
-		if _, err := m.SearchTerms(ctx, lines, false, "nope", noProgress); err == nil {
+		if _, err := m.SearchTerms(ctx, lines, false, "nope", IgnoreBoth, noProgress); err == nil {
 			t.Error("unknown table must fail")
 		}
-		if empty, err := m.SearchTerms(ctx, []string{" ", ""}, false, "", noProgress); err != nil || empty.Terms == nil || len(empty.Hits) != 0 {
+		if empty, err := m.SearchTerms(ctx, []string{" ", ""}, false, "", IgnoreBoth, noProgress); err != nil || empty.Terms == nil || len(empty.Hits) != 0 {
 			t.Errorf("no term: %+v %v", empty, err)
 		}
 		cancelled, cancel := context.WithCancel(ctx)
 		cancel()
-		if _, err := m.SearchTerms(cancelled, lines, false, "", noProgress); err == nil {
+		if _, err := m.SearchTerms(cancelled, lines, false, "", IgnoreBoth, noProgress); err == nil {
 			t.Error("cancelled search must fail")
 		}
 
@@ -646,6 +646,54 @@ func TestTermsReportResultSheet(t *testing.T) {
 // 216.0 and 216 (never 2160 nor 216.5); "216,0" and "0,1" find their numbers and, as text, the cells "216,0" and
 // "0,1"; "0.1" and "1234.5" find only the numbers (the text cells "0,1" and "1.234,5" are text); "1.234" finds
 // nothing (no number 1.234 or 1234; "1,234" is text); a row met twice by one term is one row
+// standard 22: blank lines and lines with only "-" (" - " too) are skipped by default, "CGS-1" stays; kept, the empty
+// term finds the empty cells (spaces at the ends do not count), never every row, in both modes, and "-" is a term
+func TestTermsIgnoreBlankAndDash(t *testing.T) {
+	lines := []string{"a", " - ", "", "CGS-1", "  ", "-"}
+	for _, c := range []struct {
+		ignore Ignore
+		want   []string
+		rep    int
+	}{{IgnoreBoth, []string{"a", "CGS-1"}, 0}, {Ignore{Blank: true}, []string{"a", "-", "CGS-1"}, 1}, {Ignore{Dash: true}, []string{"a", "", "CGS-1"}, 1}} {
+		if terms, rep := CleanTerms(lines, c.ignore); !reflect.DeepEqual(terms, c.want) || rep != c.rep {
+			t.Errorf("%+v: %q %d", c.ignore, terms, rep)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "b.duckdb")
+	db, err := sql.Open("duckdb", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE b (id INTEGER, txt VARCHAR); INSERT INTO b VALUES (1, ''), (2, '  '), (3, '-'), (4, 'CGS-1'), (5, NULL), (6, 'x')`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewDBManager()
+	if err := m.Connect(path); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	for contains, want := range map[bool][]string{false: {"1", "2", "3"}, true: {"1", "2", "3", "4"}} {
+		res, err := m.SearchTerms(context.Background(), []string{"", "-"}, contains, "b", Ignore{}, noProgress)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := m.TermRows(context.Background(), "b", res.Terms, contains, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, r := range rows.Rows {
+			ids = append(ids, strconv.FormatInt(reflect.ValueOf(r["id"]).Int(), 10))
+		}
+		sort.Strings(ids)
+		if !reflect.DeepEqual(ids, want) {
+			t.Errorf("contains=%v: ids %v, want %v", contains, ids, want)
+		}
+	}
+}
+
 func TestTermsFindNumbersLoosely(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "n.duckdb")
 	db, err := sql.Open("duckdb", path)
@@ -665,7 +713,7 @@ func TestTermsFindNumbersLoosely(t *testing.T) {
 	defer m.Close()
 	ctx := context.Background()
 	lines := []string{"216", "216,0", "0,1", "0.1", "1234.5", "1.234", "216.5", "abc", "2160", "1", "1234567", "999"}
-	res, err := m.SearchTerms(ctx, lines, false, "n", noProgress)
+	res, err := m.SearchTerms(ctx, lines, false, "n", IgnoreBoth, noProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -688,7 +736,7 @@ func TestTermsFindNumbersLoosely(t *testing.T) {
 		t.Errorf("grid rows %v\nwant %v", got, wantGrid)
 	}
 	// a view has no rowid: the rows are told apart by position, the same rows in the same order
-	resView, err := m.SearchTerms(ctx, lines, false, "nv", noProgress)
+	resView, err := m.SearchTerms(ctx, lines, false, "nv", IgnoreBoth, noProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
