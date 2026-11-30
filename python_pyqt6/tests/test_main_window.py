@@ -411,7 +411,7 @@ def test_menu_tree_is_the_same_in_the_four_versions(window: MainWindow) -> None:
     assert _tree(_menu(window, "&Settings")) == [
         ("Theme", ["System", "Light", "Dark"]), ("Language", ["English", "Português (Brasil)", "Español"]),
         ("Default search scope", ["This table", "All tables"]), ("Term matching", ["Whole value", "Contains"]),
-        "Show NULL"]
+        "Show NULL", "-", "Preferences..."]
     assert _tree(_menu(window, "&Help")) == ["About mdb2sql"]
     # sai o "Painel de tabelas" (Ctrl+B) e o X do painel: ele nao fecha
     from PyQt6.QtWidgets import QDockWidget
@@ -444,45 +444,57 @@ def test_terms_tab_is_called_advanced_search_in_every_language(window: MainWindo
         assert report in {a.text() for a in window.export_menu.actions()} and window.terms_run_button.text() == button
 
 
-def test_terms_box_background_text_has_the_example_in_separate_lines(window: MainWindow) -> None:
-    # 13 e): o texto de fundo da caixa de termos, com texto1 / texto2 / texto3 em linhas separadas
+def test_terms_label_and_background_text(window: MainWindow) -> None:
+    # BRIEF 22: rotulo acima da caixa (a linha inteira e o termo) e o exemplo com um termo com espacos
     window.set_language("pt_BR")
+    assert window.terms_label.text() == "Termos de pesquisa: cada linha é um termo."
     assert window.terms_edit.placeholderText().split("\n") == [
-        "Cole os termos, um por linha (por exemplo, uma coluna do Excel). Exemplo:", "texto1", "texto2", "texto3",
-        "pesquisa os 3 termos em todas as tabelas ou só na tabela selecionada."]
+        "Digite ou cole os termos. Exemplo:", "termo1", "termo com espaços", "termo3"]
     window.set_language("en")
-    assert window.terms_edit.placeholderText().split("\n")[1:4] == ["text1", "text2", "text3"]
-    # cabem as 5 linhas: a caixa tem ~8 linhas de altura
+    assert window.terms_edit.placeholderText().split("\n")[1:] == ["term1", "term with spaces", "term3"]
     assert window.terms_edit.height() >= 5 * window.terms_edit.fontMetrics().lineSpacing()
 
 
 def test_advanced_search_layout(qtbot, window: MainWindow) -> None:
-    # BRIEF 21: abaixo da caixa "N linhas de entrada" a esquerda; a direita Valor inteiro | Contem, linha fina, Esta
-    # tabela | Todas as tabelas, linha fina, Pesquisar (por ultimo, encostado a direita); o resumo e a 1a linha da area
-    # do resultado; barra de saida embaixo a direita: Copiar linhas, Salvar/Exportar..., Limpar
-    from PyQt6.QtWidgets import QFrame, QToolButton
+    # BRIEF 22 (mockup v8): "N linhas de entrada" | Limpar Pesquisar; linha tenue; resumo, lista + grade, mostrando;
+    # Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; nao encontrados e Copiar embaixo a direita.
+    # Sem seletores na aba, sem moldura; todos os botoes do mesmo tamanho; em destaque Pesquisar, Salvar e Copiar
+    from PyQt6.QtWidgets import QPushButton, QScrollArea, QToolButton
+
+    from ui.widgets import FaintLine
 
     window.resize(1280, 800)
     window.tabs.setCurrentWidget(window.terms_page)
     window.terms_edit.setPlainText("a\nb\nA\n")
     QApplication.processEvents()
     page = window.terms_page
-    assert window.terms_count.text() == "3 input lines" and window.terms_run_button.text() == "Search"
-    buttons = [next(b for b in page.findChildren(QToolButton) if b.defaultAction() is a)
-               for a in (*window.match_actions.values(), *window.terms_scope_actions.values())]
-    line = [window.terms_count, *buttons, window.terms_run_button]
-    xs = [w.mapTo(page, w.rect().topLeft()).x() for w in line]
-    assert xs == sorted(xs) and len({w.mapTo(page, w.rect().center()).y() // 8 for w in line}) == 1
-    run = window.terms_run_button
-    assert run.mapTo(page, run.rect().topRight()).x() >= page.width() - 12  # Pesquisar encostado a direita
-    lines = [f for f in page.findChildren(QFrame) if f.frameShape() == QFrame.Shape.VLine and f.isVisible()]
-    assert len(lines) == 2
-    box = window.terms_summary.parentWidget()
-    assert isinstance(box, QFrame)  # o resumo e os nao encontrados dentro da area do resultado (como nas outras 3)
-    assert window.not_found_edit.parentWidget() is box and window.not_found_title.parentWidget() is box
-    out = [window.terms_copy_rows_button, window.terms_export_button]
-    assert [b.text() for b in out] == ["Copy rows", "Save/Export..."] and not any(b.isEnabled() for b in out)
-    assert window.terms_export_button.menu() is window.terms_report_menu
+    assert isinstance(page, QScrollArea)  # a aba rola quando nao cabe
+
+    def pos(widget):
+        return widget.mapTo(page, widget.rect().topLeft())
+
+    assert window.terms_count.text() == "3 input lines"
+    top = [window.terms_count, window.terms_clear_button, window.terms_run_button]
+    assert [w.text() for w in top[1:]] == ["Clear", "Search"]
+    assert [pos(w).x() for w in top] == sorted(pos(w).x() for w in top)
+    assert len({w.mapTo(page, w.rect().center()).y() // 8 for w in top}) == 1
+    actions = [window.terms_prefs_button, window.terms_export_button, window.terms_copy_rows_button,
+               window.terms_save_button]
+    assert [b.text() for b in actions] == ["Preferences...", "Export...", "Copy Data", "Save"]
+    assert [pos(w).x() for w in actions] == sorted(pos(w).x() for w in actions)
+    order = [window.terms_label, window.terms_edit, window.terms_run_button, window.terms_summary,
+             window.terms_table, window.terms_info, window.terms_save_button, window.not_found_title,
+             window.not_found_edit, window.not_found_copy]
+    assert [pos(w).y() for w in order] == sorted(pos(w).y() for w in order)
+    assert pos(window.not_found_copy).x() > pos(window.not_found_edit).x() + window.not_found_edit.width() // 2
+    assert not [b for b in page.findChildren(QToolButton) if b.isVisible()]  # sai Valor inteiro | Contem etc.
+    assert type(window.terms_summary.parentWidget()) is QWidget  # sem moldura em volta do resultado
+    assert len([line for line in page.findChildren(FaintLine) if line.isVisible()]) == 2
+    buttons = [b for b in page.findChildren(QPushButton) if b.isVisible()] + [window.open_button, window.export_button]
+    assert len(buttons) == 9 and len({(b.width(), b.height()) for b in buttons}) == 1
+    assert {b for b in buttons if b.isDefault()} == {window.terms_run_button, window.terms_save_button,
+                                                    window.not_found_copy}
+    assert not any(b.isEnabled() for b in (*actions[1:], window.not_found_copy))  # sem resultado
 
 
 def test_enter_searches_and_ctrl_enter_breaks_the_line_in_the_terms_box(qtbot, window: MainWindow,
@@ -502,6 +514,45 @@ def test_enter_searches_and_ctrl_enter_breaks_the_line_in_the_terms_box(qtbot, w
     assert runs == [1] and window.terms_edit.toPlainText() == "a\n"
 
 
+def test_terms_preferences_apply_to_this_run_only(qtbot, window: MainWindow) -> None:
+    # BRIEF 22: Preferencias... muda as proximas pesquisas e nada grava; linha em branco e " - " contam conforme a caixa
+    from ui.dialogs import TermsPreferences
+
+    window.terms_edit.setPlainText("a\n - \n\nb")
+    assert window.terms_count.text() == "2 input lines"
+    window.show_terms_preferences()
+    box = window.findChild(TermsPreferences)
+    assert box.options.values() == {"match": "whole", "scope": "all", "ignore_blank": True, "ignore_dash": True}
+    box.options.match["contains"].setChecked(True)
+    box.options.scope["table"].setChecked(True)
+    box.options.dash.setChecked(False)
+    box.options.blank.setChecked(False)
+    box.accept()
+    assert window.match_actions["contains"].isChecked() and window.terms_scope_actions["table"].isChecked()
+    assert window.terms_count.text() == "4 input lines"  # "-" e a linha em branco viram termo
+    assert window._terms() == (["a", "-", "", "b"], 0)
+    assert QSettings().value("terms_match", "whole") == "whole" and QSettings().value("terms_ignore_dash") is None
+
+
+def test_settings_preferences_save_the_defaults_and_apply_them(qtbot, window: MainWindow) -> None:
+    # Configuracoes > Preferencias...: aba Geral = o menu Configuracoes; aba Pesquisa Avancada grava os padroes
+    from ui.dialogs import Preferences
+
+    window.tabs.setCurrentWidget(window.terms_page)
+    window.show_preferences()
+    box = window.findChild(Preferences)
+    assert [box.tabs.tabText(i) for i in range(2)] == ["General", "Advanced Search"] and box.tabs.currentIndex() == 1
+    box.terms.scope["table"].setChecked(True)
+    box.terms.blank.setChecked(False)
+    box.show_null.setChecked(True)
+    box.accept()
+    settings = QSettings()
+    assert settings.value("terms_scope") == "table" and settings.value("terms_ignore_blank", type=bool) is False
+    assert window.terms_scope_actions["table"].isChecked() and window.terms_ignore["ignore_blank"] is False
+    assert window.show_null_action.isChecked() and settings.value("show_null", type=bool)
+    assert window.terms_defaults()["scope"] == "table"
+
+
 def test_buttons_of_a_row_have_one_height_and_do_not_touch_the_boxes(qtbot, window: MainWindow) -> None:
     # 13 f): numa linha, todos os botoes da mesma altura (o Pesquisar termos e o Executar eram maiores); nenhum encosta
     # na caixa de cima ou de baixo
@@ -512,7 +563,7 @@ def test_buttons_of_a_row_have_one_height_and_do_not_touch_the_boxes(qtbot, wind
         window.tabs.setCurrentWidget(page)
         QApplication.processEvents()
         buttons = [b for b in page.findChildren(QAbstractButton) if b.isVisible() and b.text()]
-        assert buttons and all(isinstance(b, QToolButton) for b in buttons), page
+        assert buttons, page
         rows: dict[int, set[int]] = {}
         for button in buttons:
             center = button.mapTo(page, button.rect().center()).y()

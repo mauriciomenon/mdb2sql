@@ -19,22 +19,28 @@ pub const Match = @import("settings.zig").TermMatch; // whole | contains
 const terms_table = "temp.main.mdb2sql_terms"; // ord, term, k (o termo em minusculas)
 const row = query.row_alias;
 
-// Termos da caixa: cada linha nao vazia, sem espacos nas pontas; o repetido vale uma vez (a primeira)
+// Termos da caixa: cada linha sem espacos nas pontas (a linha inteira e um termo, com os espacos de dentro); o
+// repetido vale uma vez (a primeira). A quebra no fim da colagem do Excel nao abre outra linha
 pub const List = struct {
     terms: []const []const u8, // fatias do texto, na ordem colada
     repeated: usize, // linhas que repetem um termo anterior
 };
 
-pub fn parse(a: Allocator, text: []const u8) Allocator.Error!List {
+// Preferencias (secao 22): linha em branco e linha so com "-" (" - " tambem; "CGS-1" fica) nao viram termo;
+// desligadas, viram: o termo vazio acha celula vazia, "-" e um termo comum
+pub const Ignore = struct { blank: bool = true, dash: bool = true };
+
+pub fn parse(a: Allocator, text: []const u8, ignore: Ignore) Allocator.Error!List {
     var seen: std.StringHashMapUnmanaged(void) = .empty;
     defer seen.deinit(a);
     var terms: std.ArrayList([]const u8) = .empty;
     errdefer terms.deinit(a);
     var repeated: usize = 0;
-    var lines = std.mem.splitScalar(u8, text, '\n');
+    const body = std.mem.trimEnd(u8, if (std.mem.endsWith(u8, text, "\n")) text[0 .. text.len - 1] else text, "\r");
+    var lines = std.mem.splitScalar(u8, body, '\n');
     while (lines.next()) |raw| {
         const term = std.mem.trim(u8, raw, &std.ascii.whitespace);
-        if (term.len == 0) continue;
+        if ((ignore.blank and term.len == 0) or (ignore.dash and std.mem.eql(u8, term, "-"))) continue;
         const slot = try seen.getOrPut(a, term);
         if (slot.found_existing) repeated += 1 else try terms.append(a, term);
     }
@@ -67,11 +73,11 @@ pub const Result = struct {
 
 // Pesquisa os termos de `text` em todas as tabelas (only = null) ou so na tabela `only`. Cancelar: error.Canceled
 // (ou o erro do DuckDB interrompido); nada pela metade e devolvido.
-pub fn search(db: *Db, gpa: Allocator, text: []const u8, match: Match, only: ?usize, progress: *Progress) !Result {
+pub fn search(db: *Db, gpa: Allocator, text: []const u8, match: Match, only: ?usize, ignore: Ignore, progress: *Progress) !Result {
     var res: Result = .{ .arena = .init(gpa), .match = match, .only = only };
     errdefer res.deinit();
     const a = res.arena.allocator();
-    const list = try parse(a, try a.dupe(u8, text));
+    const list = try parse(a, try a.dupe(u8, text), ignore);
     res.terms = list.terms;
     res.repeated = list.repeated;
     const names = db.table_names;
@@ -290,8 +296,11 @@ fn writeMatches(out: *std.ArrayList(u8), a: Allocator, table: []const u8, column
     }
     try out.appendSlice(a, "]) AS v FROM ");
     try query.writeIdent(out, a, table);
+    // Contem com o termo vazio (linha em branco mantida pelas Preferencias): a celula vazia, como no valor inteiro,
+    // nunca toda celula
     try out.print(a, " AS " ++ row ++ ") c JOIN {s} t ON {s})", .{
-        if (numeric != null) number_keys else terms_table, if (match == .whole) "c.v = t.k" else "contains(c.v, t.k)",
+        if (numeric != null) number_keys else terms_table,
+        if (match == .whole) "c.v = t.k" else "CASE WHEN t.k = '' THEN trim(c.v) = '' ELSE contains(c.v, t.k) END",
     });
 }
 
@@ -387,7 +396,7 @@ fn storeTerms(db: *Db, gpa: Allocator, terms: []const []const u8) !void {
 const t = std.testing;
 
 test "terms of the box: one per non-empty line, trimmed, a repeated one counts once, in the pasted order" {
-    const list = try parse(t.allocator, "PNTNAM\r\n  Bomba 1 \r\n\r\n\tbomba 1\nBomba 1\n   \nZ\tY\nPNTNAM");
+    const list = try parse(t.allocator, "PNTNAM\r\n  Bomba 1 \r\n\r\n\tbomba 1\nBomba 1\n   \nZ\tY\nPNTNAM", .{});
     defer t.allocator.free(list.terms);
     try t.expectEqual(4, list.terms.len);
     try t.expectEqualStrings("PNTNAM", list.terms[0]);
@@ -395,9 +404,45 @@ test "terms of the box: one per non-empty line, trimmed, a repeated one counts o
     try t.expectEqualStrings("bomba 1", list.terms[2]); // so o texto igual e repetido
     try t.expectEqualStrings("Z\tY", list.terms[3]);
     try t.expectEqual(2, list.repeated);
-    const none = try parse(t.allocator, " \r\n\n");
+    const none = try parse(t.allocator, " \r\n\n", .{});
     defer t.allocator.free(none.terms);
     try t.expect(none.terms.len == 0 and none.repeated == 0);
+}
+
+// secao 22: " - " e a linha em branco saem por padrao, "CGS-1" fica; desligadas, viram termo (o vazio uma vez so).
+// O termo vazio acha a celula vazia (sem espacos nas pontas), nunca toda linha, nos 2 modos; "-" e um termo comum
+test "preferences: blank lines and lines with only a dash" {
+    const text = "a\n - \n\nCGS-1\n  \n-\n";
+    const cases = [_]struct { ignore: Ignore, want: []const []const u8, rep: usize }{
+        .{ .ignore = .{}, .want = &.{ "a", "CGS-1" }, .rep = 0 },
+        .{ .ignore = .{ .dash = false }, .want = &.{ "a", "-", "CGS-1" }, .rep = 1 },
+        .{ .ignore = .{ .blank = false }, .want = &.{ "a", "", "CGS-1" }, .rep = 1 },
+    };
+    for (cases) |c| {
+        const list = try parse(t.allocator, text, c.ignore);
+        defer t.allocator.free(list.terms);
+        try t.expectEqual(c.want.len, list.terms.len);
+        for (c.want, list.terms) |w, got| try t.expectEqualStrings(w, got);
+        try t.expectEqual(c.rep, list.repeated);
+    }
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b1: [256]u8 = undefined;
+    const duck = dbm.tmpPath(&b1, &tmp, "blank.duckdb");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.open(duck, false);
+    try db.exec("CREATE TABLE b AS SELECT * FROM (VALUES (1, ''), (2, '  '), (3, '-'), (4, 'CGS-1'), (5, NULL), (6, 'x')) v(id, txt)");
+    try db.open(":memory:", false);
+    try db.openReadOnly(duck);
+    // o vazio acha 1 e 2; "-" acha 3 (e 4 no Contem): cada linha uma vez
+    for ([_]Match{ .whole, .contains }, [_]u64{ 3, 4 }) |m, rows| {
+        var p: Progress = .{};
+        var res = try search(&db, t.allocator, "\n-", m, null, .{ .blank = false, .dash = false }, &p);
+        defer res.deinit();
+        try t.expectEqual(2, res.found);
+        try t.expectEqual(rows, res.rows);
+    }
 }
 
 const sample_ddl = [_][:0]const u8{
@@ -412,7 +457,7 @@ const sample_ddl = [_][:0]const u8{
 fn expectSample(db: *Db) !void {
     var p: Progress = .{};
     const text = "PNTNAM\nbomba 1\nU9A\n238\nVALVULA\nbomba 1\n2026-07-14\n";
-    var res = try search(db, t.allocator, text, .whole, null, &p);
+    var res = try search(db, t.allocator, text, .whole, null, .{}, &p);
     defer res.deinit();
     // repetido uma vez; acento conta (VALVULA nao e Válvula); a 1a linha colada (cabecalho) cai em nao encontrados
     try t.expectEqual(6, res.terms.len);
@@ -457,18 +502,18 @@ fn expectSample(db: *Db) !void {
     try t.expectEqualStrings("n\tnote\r\n7\tbomba 1\r\n238\tx", copied);
 
     // contem: BOMBA 10 entra; "a" acha muito; termo de outra caixa acha igual
-    var c = try search(db, t.allocator, "BOMBA 1\nxyz", .contains, null, &p);
+    var c = try search(db, t.allocator, "BOMBA 1\nxyz", .contains, null, .{}, &p);
     defer c.deinit();
     try t.expectEqualStrings("xyz", c.not_found);
     try t.expectEqual(1 + 3 + 2, c.rows); // other 1, points 3 (linhas 1, 2, 3), seen 2
     // so uma tabela
     const points = res.tables[1].table;
-    var one = try search(db, t.allocator, "bomba 1\n238", .whole, points, &p);
+    var one = try search(db, t.allocator, "bomba 1\n238", .whole, points, .{}, &p);
     defer one.deinit();
     try t.expect(one.tables.len == 1 and one.tables[0].table == points and one.rows == 3);
     try t.expectEqual(1, p.done.load(.monotonic));
     // nada colado: nada achado, sem erro
-    var blank = try search(db, t.allocator, "\n \n", .whole, null, &p);
+    var blank = try search(db, t.allocator, "\n \n", .whole, null, .{}, &p);
     defer blank.deinit();
     try t.expect(blank.terms.len == 0 and blank.tables.len == 0 and blank.not_found.len == 0);
 }
@@ -517,7 +562,7 @@ test "term search on a real database: every table's grid has the rows counted (o
     {
         var p: Progress = .{};
         const t0 = std.Io.Timestamp.now(t.io, .awake);
-        var res = try search(&db, t.allocator, text, .whole, null, &p);
+        var res = try search(&db, t.allocator, text, .whole, null, .{}, &p);
         res.deinit();
         std.debug.print("search: {d} ms\n", .{t0.durationTo(std.Io.Timestamp.now(t.io, .awake)).toMilliseconds()});
         var cols = try db.runMax(columns_sql, &.{}, std.math.maxInt(usize));
@@ -564,7 +609,7 @@ test "term search on a real database: every table's grid has the rows counted (o
             try crlf.appendSlice(t.allocator, "\r\n");
         }
         var p: Progress = .{};
-        var res = try search(&db, t.allocator, crlf.items, .whole, null, &p);
+        var res = try search(&db, t.allocator, crlf.items, .whole, null, .{}, &p);
         defer res.deinit();
         std.debug.print("8 terms CRLF: {d} of {d}, {d} tables\n", .{ res.found, res.terms.len, res.tables.len });
         if (std.mem.indexOf(u8, path, "DB3") != null) {
@@ -577,7 +622,7 @@ test "term search on a real database: every table's grid has the rows counted (o
     // varias vezes: com o leitor do SQLite em paralelo, a grade ja veio vazia numa rodada e cheia na outra
     for (0..2) |_| for ([_]Match{ .whole, .contains }) |match| {
         var p: Progress = .{};
-        var res = try search(&db, t.allocator, text, match, null, &p);
+        var res = try search(&db, t.allocator, text, match, null, .{}, &p);
         defer res.deinit();
         for (res.tables) |hit| for ([_]u32{ 100, 0 }) |limit| {
             // a grade da tela (Linhas 100) e a de copiar e exportar (todas)
@@ -595,7 +640,7 @@ test "term search on a real database: every table's grid has the rows counted (o
 // 2160.0 e o texto "2160" (texto igual); texto segue como texto
 fn expectNumbers(db: *Db) !void {
     var p: Progress = .{};
-    var res = try search(db, t.allocator, "216\n0,1\n1234.5\n216.5\n2160\nx", .whole, null, &p);
+    var res = try search(db, t.allocator, "216\n0,1\n1234.5\n216.5\n2160\nx", .whole, null, .{}, &p);
     defer res.deinit();
     try t.expectEqual(1, res.tables.len);
     var per: [6]u64 = @splat(0);
@@ -615,7 +660,7 @@ fn expectNumbers(db: *Db) !void {
     try t.expectEqual(want.len, r.rows.len);
     for (r.rows, want) |row_, w| try t.expectEqualStrings(w, row_[0].?);
     // Contem nao muda: 216 esta no texto de 216.0, 216,0, 2160 e 2160.0
-    var c = try search(db, t.allocator, "0,1", .contains, null, &p);
+    var c = try search(db, t.allocator, "0,1", .contains, null, .{}, &p);
     defer c.deinit();
     try t.expectEqual(0, c.found);
 }
@@ -664,7 +709,7 @@ test "item 19 f/g: Advanced Search report to Excel read back: the table's titles
     try db.open(":memory:", false);
     try db.openReadOnly(duck);
     var p: Progress = .{};
-    var res = try search(&db, t.allocator, "GENERADOR CGS VIBRACION ANORMAL 1 CANAL 1\r\n", .whole, null, &p);
+    var res = try search(&db, t.allocator, "GENERADOR CGS VIBRACION ANORMAL 1 CANAL 1\r\n", .whole, null, .{}, &p);
     defer res.deinit();
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
@@ -704,7 +749,7 @@ test "a table column named Termo stays as it is in the grid, the copy and the re
     try db.open(":memory:", false);
     try db.openReadOnly(duck);
     var p: Progress = .{};
-    var res = try search(&db, t.allocator, "bomba 1", .whole, null, &p);
+    var res = try search(&db, t.allocator, "bomba 1", .whole, null, .{}, &p);
     defer res.deinit();
     try t.expectEqual(1, res.tables.len);
     // so as colunas da tabela, com os titulos dela
@@ -737,7 +782,7 @@ test "item 19 d: term search report: one table per table with rows found, its ow
     try db.open(":memory:", false);
     try db.openReadOnly(duck);
     var p: Progress = .{};
-    var res = try search(&db, t.allocator, "nada\nbomba 1\n238", .whole, null, &p);
+    var res = try search(&db, t.allocator, "nada\nbomba 1\n238", .whole, null, .{}, &p);
     defer res.deinit();
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
