@@ -4,12 +4,14 @@
 // NIVEL TECNICO: Vite dev server with HMR, build optimization
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { svelteTesting } from '@testing-library/svelte/vite';
 import { VERSION as svelteVersion } from 'svelte/compiler';
 
 const outDir = process.env.OUT_DIR || 'dist';
 
 export default defineConfig({
-  plugins: [svelte()],
+  // svelteTesting: so no vitest (a tela montada no jsdom, src/*.spec.js); os testes de texto seguem no node --test
+  plugins: [svelte(), ...(process.env.VITEST ? [svelteTesting()] : [])],
 
   // versao exata do Svelte empacotado, mostrada no dialogo About
   define: { __SVELTE_VERSION__: JSON.stringify(svelteVersion) },
@@ -32,5 +34,11 @@ export default defineConfig({
     minify: !process.env.TAURI_ENV_DEBUG ? 'esbuild' : false,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
     outDir,
+  },
+
+  // a tela montada de verdade (revisao do agy 30/11): so os *.spec.js (os *.test.js sao do node --test)
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.spec.js'],
   },
 });
