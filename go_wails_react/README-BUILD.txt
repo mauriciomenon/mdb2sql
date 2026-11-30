@@ -48,7 +48,7 @@ Requisitos (Windows):
 Requisitos (Debian 13 amd64):
   No sistema (uma vez, com root): sudo apt install build-essential pkg-config libgtk-3-dev
               libwebkit2gtk-4.1-dev dpkg-dev zip curl
-              Node.js pelo mise (sem root): mise use -g node@26
+              node no PATH do shell do usuario (ex.: mise use -g node@26)
   Baixados para .tools/linux/ pelo proprio comando (sha256 conferido):
     go/            Go 1.26.10 (tar.gz oficial de go.dev)
     bin/wails      Wails CLI 2.13.0 (go install)

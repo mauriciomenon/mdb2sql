@@ -18,15 +18,14 @@ case "$root" in
 esac
 
 # System packages (need root once): sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
-# dpkg-dev zip curl. Node comes from mise (mise use -g node@26; owner 30/11), not apt; a non-interactive shell
-# (wsl.exe -e bash -c) has no mise shims on PATH. Everything else is downloaded to .tools/linux/ (fixed version, sha256).
+# dpkg-dev zip curl. Node: any node on PATH (from the user's shell setup; here mise), not the apt package.
+# Everything else is downloaded to .tools/linux/ (fixed version, sha256).
 missing=""
 for p in build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev dpkg-dev zip curl; do
     dpkg -s "$p" >/dev/null 2>&1 || missing="$missing $p"
 done
 [ -z "$missing" ] || fail 3 "faltam pacotes: sudo apt install$missing"
-[ ! -d "$HOME/.local/share/mise/shims" ] || PATH="$HOME/.local/share/mise/shims:$PATH"
-command -v node >/dev/null || fail 3 "node nao encontrado: mise use -g node@26"
+command -v node >/dev/null || fail 3 "node nao encontrado no PATH"
 
 if [ -n "$(git status --porcelain)" ]; then
     git status --short

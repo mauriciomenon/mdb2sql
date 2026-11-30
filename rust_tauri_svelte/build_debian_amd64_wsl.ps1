@@ -24,7 +24,8 @@ git checkout -q --detach '$commit'
 git clean -q -fdx -e target -e .tools -e node_modules
 '$sub/build_debian_amd64.sh'
 "@ -replace "`r", ''
-wsl.exe -e bash -c $linux
+# shell de login interativo: o ambiente do usuario (.profile e .bashrc: PATH do node, cargo...), como no terminal
+wsl.exe -e bash -lic $linux
 if ($LASTEXITCODE) { Write-Host "build Debian falhou no WSL (codigo $LASTEXITCODE)"; exit $LASTEXITCODE }
 
 # Copia de volta e confere: cada arquivo do Windows tem de ter o mesmo sha256 do arquivo no Linux.
