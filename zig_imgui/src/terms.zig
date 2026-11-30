@@ -32,7 +32,11 @@ pub const Ignore = struct { blank: bool = true, dash: bool = true };
 
 pub fn parse(a: Allocator, text: []const u8, ignore: Ignore) Allocator.Error!List {
     var seen: std.StringHashMapUnmanaged(void) = .empty;
-    defer seen.deinit(a);
+    defer {
+        var keys = seen.keyIterator();
+        while (keys.next()) |k| a.free(k.*);
+        seen.deinit(a);
+    }
     var terms: std.ArrayList([]const u8) = .empty;
     errdefer terms.deinit(a);
     var repeated: usize = 0;
@@ -41,8 +45,14 @@ pub fn parse(a: Allocator, text: []const u8, ignore: Ignore) Allocator.Error!Lis
     while (lines.next()) |raw| {
         const term = std.mem.trim(u8, raw, &std.ascii.whitespace);
         if ((ignore.blank and term.len == 0) or (ignore.dash and std.mem.eql(u8, term, "-"))) continue;
-        const slot = try seen.getOrPut(a, term);
-        if (slot.found_existing) repeated += 1 else try terms.append(a, term);
+        // repetido sem diferenciar maiusculas, como nas outras 3 e como a comparacao (revisao 29/11)
+        // shortcut: only ASCII letters fold (std.ascii); accented capitals count as different, fold Unicode if needed
+        const key = try std.ascii.allocLowerString(a, term);
+        const slot = try seen.getOrPut(a, key);
+        if (slot.found_existing) {
+            a.free(key);
+            repeated += 1;
+        } else try terms.append(a, term);
     }
     return .{ .terms = try terms.toOwnedSlice(a), .repeated = repeated };
 }
@@ -398,12 +408,12 @@ const t = std.testing;
 test "terms of the box: one per non-empty line, trimmed, a repeated one counts once, in the pasted order" {
     const list = try parse(t.allocator, "PNTNAM\r\n  Bomba 1 \r\n\r\n\tbomba 1\nBomba 1\n   \nZ\tY\nPNTNAM", .{});
     defer t.allocator.free(list.terms);
-    try t.expectEqual(4, list.terms.len);
+    // repetido sem diferenciar maiusculas (como nas outras 3 e na comparacao): bomba 1 e Bomba 1 sao o mesmo termo
+    try t.expectEqual(3, list.terms.len);
     try t.expectEqualStrings("PNTNAM", list.terms[0]);
     try t.expectEqualStrings("Bomba 1", list.terms[1]);
-    try t.expectEqualStrings("bomba 1", list.terms[2]); // so o texto igual e repetido
-    try t.expectEqualStrings("Z\tY", list.terms[3]);
-    try t.expectEqual(2, list.repeated);
+    try t.expectEqualStrings("Z\tY", list.terms[2]);
+    try t.expectEqual(3, list.repeated);
     const none = try parse(t.allocator, " \r\n\n", .{});
     defer t.allocator.free(none.terms);
     try t.expect(none.terms.len == 0 and none.repeated == 0);

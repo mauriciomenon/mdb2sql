@@ -3138,7 +3138,7 @@ const App = struct {
         ig.igSameLine(0, -1);
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (2 * bw + gap)));
         // Limpar: os termos e o resultado (nada a limpar com um trabalho rodando)
-        ig.igBeginDisabled(app.slot.busy());
+        ig.igBeginDisabled(app.slot.busy() or (app.terms_text[0] == 0 and app.terms_res == null));
         if (sizedButton(tr("terms_clear"), bw, false)) {
             app.terms_text[0] = 0;
             app.countTerms();
@@ -3146,7 +3146,7 @@ const App = struct {
         }
         ig.igEndDisabled();
         ig.igSameLine(0, -1);
-        ig.igBeginDisabled(app.slot.busyWith(.terms) or app.terms_counted[0] == 0);
+        ig.igBeginDisabled(app.slot.busyWith(.terms) or app.terms_counted[0] == 0 or (app.terms_scope == .table and app.selected == null));
         if (sizedButton(tr("terms_search"), bw, true)) app.want_terms = true;
         ig.igEndDisabled();
         faintLine();
@@ -3162,7 +3162,7 @@ const App = struct {
         ig.igEndChild();
 
         // Preferencias... a esquerda; Exportar... (os 4 formatos do relatorio), Copiar Dados e Salvar (Excel) a direita
-        const has_res = app.terms_res != null and !app.slot.busy();
+        const has_res = app.terms_res != null and app.terms_res.?.tables.len > 0 and !app.slot.busy();
         if (sizedButton(tr("terms_preferences"), bw, false)) app.want_prefs = .terms;
         ig.igSameLine(0, -1);
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (3 * bw + 2 * gap)));
