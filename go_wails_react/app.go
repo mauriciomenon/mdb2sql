@@ -335,7 +335,7 @@ func (a *App) closeDatabase() {
 	}
 }
 
-// titleFor: "{file} - mdb2sql 1.3.0 - Go" with a file open, "mdb2sql 1.3.0 - Go" without (as Python)
+// titleFor: "{file} - mdb2sql 1.4.0 - Go" with a file open, "mdb2sql 1.4.0 - Go" without (as Python)
 func titleFor(name string) string {
 	if name == "" {
 		return windowTitle()

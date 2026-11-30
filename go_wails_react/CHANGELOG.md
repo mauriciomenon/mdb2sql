@@ -1,0 +1,74 @@
+# Changelog - MDB2SQL (Go + Wails + React)
+
+## 1.4.0 (2026-11-30)
+
+Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
+
+- **Advanced Search** tab (Ctrl+4): paste a list (one term per line, for example an Excel column) and search every
+  column of every table, or of the open one: whole value or contains, case ignored; a numeric term also matches the
+  numeric columns by value. The result shows the summary, the tables with hits, the grid of the chosen table (only its
+  columns, each row once) and the terms not found with Copy. Export... (Excel, CSV folder, SQLite or DuckDB), Copy Data
+  and Save (Excel). "N input lines" counts the lines of the box. A progress window with Cancel while it searches.
+- **Preferences...** of the tab (term matching, search in, ignore blank lines and lines with only "-") for the next
+  searches; **Settings > Preferences...** with the General settings and the saved Advanced Search defaults.
+- **Data** tab: a click on a column title sorts the whole table in the database (ascending, descending, back to the
+  table order) and returns to page 1; pages ◀ ▶; marked rows stay on top, with Only marked and the export of the
+  marked rows; favorite tables on top of the table list.
+- **File > Save** and **Save as...** for any open database (SQLite, DuckDB or Excel); exiting with a converted Access
+  not saved asks Save / Back / Exit; the converted file lives in the temporary folder and crash leftovers are removed.
+- The SQL tab only reads: statements that write are refused before they run.
+- The four versions look and behave the same: one button size (29 px high), only the main action highlighted, the
+  thousands mark of the language in every count, the tabs in their own line, a resizable table list with each name on
+  one line, the same menus and shortcuts.
+- Faithful data: the SQLite converted from Access keeps the Access type of every column; exports keep numeric cells
+  and dates.
+- The settings are saved in a file in every version (the Rust version moves the old WebView values there once).
+
+## 1.3.0 (2026-11-18)
+
+- Access first, then SQLite, then DuckDB, everywhere (Open dialog filters, Export menu, About, this README).
+- Access is converted ONCE to a SQLite file (on disk, not in memory) and read from there, with the types kept:
+  integers `INTEGER`, Currency/Decimal `DECIMAL(p,s)`, Single `REAL`, Double `DOUBLE`, Date/Time `DATETIME`,
+  Yes/No `BOOLEAN` (0/1), text `TEXT`, OLE/binary `BLOB` (also through mdbtools, which 1.2.0 turned into hex
+  text), NULL kept. Database > SQLite export writes the same typed tables.
+- When an Access file was converted, closing it (File > Close), opening another file or exiting asks
+  once: "Save..." (save dialog, next to the Access file by default, name `<file>.sqlite`), "Delete" or
+  "Cancel"; "Remember for this session" keeps the answer until the program closes (a remembered "Save" goes
+  to the same folder and never overwrites: `<file> (2).sqlite`). Converted files left by a crash are deleted at
+  the next start.
+- Faster Access open: mdbtools exports up to 6 tables at once, the widest first, and the SQLite file is written in
+  one transaction.
+- The Data search runs in the database over the WHOLE table (not only the loaded rows): every word in one
+  cell, any order, ignoring case and accents; the line under the grid says "RANGER_SOSTAT: showing 100 of
+  412 rows found". The SQL tab still searches its loaded result.
+- Languages: Settings > Language: English (default), Português (Brasil), Español; saved; changes at once,
+  without restarting. Every text (menus, dialogs, messages, About, tooltips, native dialogs) comes from
+  `i18n/en.json`, `i18n/pt-BR.json`, `i18n/es.json` (same keys, shared by Go and React).
+- Log panel at the bottom: the session messages with the time (open, convert, save/delete, export, copy,
+  errors), read-only and selectable (Ctrl+A, Ctrl+C), "Copy all"; the font of the app; about
+  10% of the window, resized by its top border (3 lines to 25%). Collapsed when the app opens; the arrow in its
+  header, the arrow in the status bar, View > Log and Ctrl+L collapse or expand it. Collapsed, the status bar shows the last unread error (highlighted), else the last warning, else the
+  last action, with a counter of unread errors and warnings; a click on it opens the log. The status bar text is
+  selectable and right-click > Copy.
+- Numeric columns are right-aligned, their header too.
+- An error of the SQL tab shows one line in the status bar, for example `SQL query error: syntax error at or near
+  "selec"`; the engine's full message stays in the log.
+- The save/delete question never traps you: Esc, its x and Cancel close it (nothing is lost, the app stays
+  open), Enter is Save, and cancelling the file dialog of Save asks again.
+- Every dialog has its own OK/Close/Cancel button; Enter is the default button and Esc closes (the progress
+  window: Esc is Cancel).
+- Reopening the same Access file (same path, size and date) after saving its SQLite opens that SQLite at once,
+  without a new conversion, also in a later run (kept in the settings); a changed file is converted again.
+- Names are never cut with "...": long table names in the list and long column names in "Columns..." wrap
+  to a second line; the status bar wraps too.
+- Debian 13 amd64 build (`.deb` and `.zip`) with mdbtools inside.
+- Saving the converted SQLite or an export over an existing file asks "Replace file?" first (the native save
+  dialog did not ask; 1.2.0 replaced the file silently).
+- Linux: X11 first, Wayland as fallback with a "Display mode" warning at start (see "Linux: X11 e Wayland").
+- Licenca: GPL v2 ou posterior (sem mudanca desde 1.2.0).
+
+Changes in 1.2.0: short window title; Help > About redone; "Columns..." dialog; right-click > filter by this
+value (in the database query); every action once; the table name above the grid is never cut; one font
+size. Corrected in 1.2.0 (external audit): exports never delete a user file, late answers dropped, integers
+beyond 2^53 keep their digits, one SQL query at a time. Changes in 1.1.1: word search in any order ignoring
+accents, own icon, excelize 2.11.1.

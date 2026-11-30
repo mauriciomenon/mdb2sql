@@ -1,4 +1,4 @@
-# MDB2SQL (Go + Wails + React) 1.3.0
+# MDB2SQL (Go + Wails + React) 1.4.0
 
 Program to open, browse and convert databases: Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`,
 `.sqlite3`, `.db`) and DuckDB (`.duckdb`). Access files open without Microsoft Access or any driver installed
@@ -8,23 +8,24 @@ DuckDB or Excel, or one table / one query result to CSV or Excel. It never chang
 English (default), Portuguese (Brazil) and Spanish.
 
 Technical notes (tests, performance, changes, build, code layout): [docs/TECHNICAL.md](docs/TECHNICAL.md).
+Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `go_wails_react-v1.3.0`. Windows 11, 64-bit, three files with the same program:
+Release `go_wails_react-v1.4.0`. Windows 11, 64-bit, three files with the same program:
 
 | File | What it is | When to use |
 | --- | --- | --- |
-| `mdb2sql-1.3.0-w11-amd64-go-wails-react.exe` | single executable, nothing to install | copy anywhere and double-click |
-| `mdb2sql-1.3.0-w11-amd64-go-wails-react.zip` | folder with `mdb2sql.exe`, `LEIAME.txt` and `LICENSE` | unzip to a folder (USB stick, shared drive) |
-| `mdb2sql-1.3.0-w11-amd64-go-wails-react-installer.exe` | NSIS installer: `Program Files\Mauricio Menon\MDB2SQL`, Start menu and desktop shortcuts, uninstaller | permanent install; asks for administrator rights |
+| `mdb2sql-1.4.0-w11-amd64-go-wails-react.exe` | single executable, nothing to install | copy anywhere and double-click |
+| `mdb2sql-1.4.0-w11-amd64-go-wails-react.zip` | folder with `mdb2sql.exe`, `LEIAME.txt` and `LICENSE` | unzip to a folder (USB stick, shared drive) |
+| `mdb2sql-1.4.0-w11-amd64-go-wails-react-installer.exe` | NSIS installer: `Program Files\Mauricio Menon\MDB2SQL`, Start menu and desktop shortcuts, uninstaller | permanent install; asks for administrator rights |
 
 Debian 13 (trixie), amd64:
 
 | File | What it is |
 | --- | --- |
-| `mdb2sql-1.3.0-debian-amd64-go-wails-react.deb` | package: command `mdb2sql-go-wails-react`, menu entry; `sudo apt install ./<file>.deb` installs the libraries it needs |
-| `mdb2sql-1.3.0-debian-amd64-go-wails-react.zip` | folder with the `mdb2sql` binary, `README.md` and `LICENSE`; needs the libraries below |
+| `mdb2sql-1.4.0-debian-amd64-go-wails-react.deb` | package: command `mdb2sql-go-wails-react`, menu entry; `sudo apt install ./<file>.deb` installs the libraries it needs |
+| `mdb2sql-1.4.0-debian-amd64-go-wails-react.zip` | folder with the `mdb2sql` binary, `README.md` and `LICENSE`; needs the libraries below |
 
 Debian runtime libraries (the `.deb` declares them; for the `.zip`: `sudo apt install libgtk-3-0t64
 libwebkit2gtk-4.1-0 libglib2.0-0t64`): GTK 3 and WebKitGTK 4.1 draw the window (Wails on Linux),
@@ -32,55 +33,6 @@ GLib is used by the embedded mdbtools. Nothing else: DuckDB, mdbtools (with `lib
 SQLite extension are inside the binary.
 
 Windows SmartScreen may warn because the files are not code-signed: "More info" > "Run anyway".
-
-Changes in 1.3.0:
-
-- Access first, then SQLite, then DuckDB, everywhere (Open dialog filters, Export menu, About, this README).
-- Access is converted ONCE to a SQLite file (on disk, not in memory) and read from there, with the types kept:
-  integers `INTEGER`, Currency/Decimal `DECIMAL(p,s)`, Single `REAL`, Double `DOUBLE`, Date/Time `DATETIME`,
-  Yes/No `BOOLEAN` (0/1), text `TEXT`, OLE/binary `BLOB` (also through mdbtools, which 1.2.0 turned into hex
-  text), NULL kept. Database > SQLite export writes the same typed tables.
-- When an Access file was converted, closing it (File > Close), opening another file or exiting asks
-  once: "Save..." (save dialog, next to the Access file by default, name `<file>.sqlite`), "Delete" or
-  "Cancel"; "Remember for this session" keeps the answer until the program closes (a remembered "Save" goes
-  to the same folder and never overwrites: `<file> (2).sqlite`). Converted files left by a crash are deleted at
-  the next start.
-- Faster Access open: mdbtools exports up to 6 tables at once, the widest first, and the SQLite file is written in
-  one transaction.
-- The Data search runs in the database over the WHOLE table (not only the loaded rows): every word in one
-  cell, any order, ignoring case and accents; the line under the grid says "RANGER_SOSTAT: showing 100 of
-  412 rows found". The SQL tab still searches its loaded result.
-- Languages: Settings > Language: English (default), Português (Brasil), Español; saved; changes at once,
-  without restarting. Every text (menus, dialogs, messages, About, tooltips, native dialogs) comes from
-  `i18n/en.json`, `i18n/pt-BR.json`, `i18n/es.json` (same keys, shared by Go and React).
-- Log panel at the bottom: the session messages with the time (open, convert, save/delete, export, copy,
-  errors), read-only and selectable (Ctrl+A, Ctrl+C), "Copy all"; the font of the app; about
-  10% of the window, resized by its top border (3 lines to 25%). Collapsed when the app opens; the arrow in its
-  header, the arrow in the status bar, View > Log and Ctrl+L collapse or expand it. Collapsed, the status bar shows the last unread error (highlighted), else the last warning, else the
-  last action, with a counter of unread errors and warnings; a click on it opens the log. The status bar text is
-  selectable and right-click > Copy.
-- Numeric columns are right-aligned, their header too.
-- An error of the SQL tab shows one line in the status bar, for example `SQL query error: syntax error at or near
-  "selec"`; the engine's full message stays in the log.
-- The save/delete question never traps you: Esc, its x and Cancel close it (nothing is lost, the app stays
-  open), Enter is Save, and cancelling the file dialog of Save asks again.
-- Every dialog has its own OK/Close/Cancel button; Enter is the default button and Esc closes (the progress
-  window: Esc is Cancel).
-- Reopening the same Access file (same path, size and date) after saving its SQLite opens that SQLite at once,
-  without a new conversion, also in a later run (kept in the settings); a changed file is converted again.
-- Names are never cut with "...": long table names in the list and long column names in "Columns..." wrap
-  to a second line; the status bar wraps too.
-- Debian 13 amd64 build (`.deb` and `.zip`) with mdbtools inside.
-- Saving the converted SQLite or an export over an existing file asks "Replace file?" first (the native save
-  dialog did not ask; 1.2.0 replaced the file silently).
-- Linux: X11 first, Wayland as fallback with a "Display mode" warning at start (see "Linux: X11 e Wayland").
-- Licenca: GPL v2 ou posterior (sem mudanca desde 1.2.0).
-
-Changes in 1.2.0: short window title; Help > About redone; "Columns..." dialog; right-click > filter by this
-value (in the database query); every action once; the table name above the grid is never cut; one font
-size. Corrected in 1.2.0 (external audit): exports never delete a user file, late answers dropped, integers
-beyond 2^53 keep their digits, one SQL query at a time. Changes in 1.1.1: word search in any order ignoring
-accents, own icon, excelize 2.11.1.
 
 ## Requirements
 
@@ -230,7 +182,7 @@ come with GTK, so the X server is the only part that can be missing.
   above 15 significant digits lose precision in Excel.
 - Messages that come from the database engines themselves (an error in a SQL typed in the SQL tab) stay in
   English.
-- Arch, macOS and BSD builds are not offered in 1.3.0.
+- Arch, macOS and BSD builds are not offered in 1.4.0.
 
 ---
 
