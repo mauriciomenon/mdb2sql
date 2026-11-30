@@ -2,7 +2,7 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { vi, beforeEach } from 'vitest';
-import App, { aboutLines, clampLogHeight, columnCellWidth, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, termLines, groupDigits, rowKey, rowToTsv, searchRows, statusLine, tsvField, withFilter } from './App.tsx';
+import App, { aboutLines, clampLogHeight, clipText, columnCellWidth, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, termLines, groupDigits, rowKey, rowToTsv, searchRows, statusLine, tsvField, withFilter } from './App.tsx';
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
 const tables = ['RANGER_SOACCU', 'RANGER_SOGEN'];
@@ -1819,6 +1819,16 @@ describe('App IPC flow', () => {
       translate('en', 'terms.progress', 1, 1500, 'T'),
       translateN('en', 'info.sql', 1, 1),
     ]).toEqual(['Loaded: DB3 (5,381 tables)', translate('pt-BR', 'info.sql', '5.381'), translate('es', 'mark.count', '1.200'), 'Searching terms: table 1 of 1,500 (T)', 'SQL result: 1 row']);
+  });
+
+  it('copies with CRLF on Windows (a cell with line breaks too), as Python, Tauri and Zig (review 1.4.1)', () => {
+    expect(clipText('line1\nline2\r\nline3', true)).toBe('line1\r\nline2\r\nline3');
+    expect(clipText('a\nb', false)).toBe('a\nb');
+    const code = readFileSync('src/App.tsx', 'utf8');
+    expect(code).toContain('await window.runtime.ClipboardSetText(clipText(text));');
+    expect(code).toContain('else await navigator.clipboard.writeText(clipText(text));');
+    // one place copies (copyText): every copy goes through clipText
+    expect([code.split('ClipboardSetText(').length - 1, code.split('navigator.clipboard.writeText(').length - 1]).toEqual([1, 1]);
   });
 
   it('formats a row as TAB-separated text that pastes right in Excel', () => {

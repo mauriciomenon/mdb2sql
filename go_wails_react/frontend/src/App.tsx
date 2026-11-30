@@ -140,6 +140,9 @@ const SAME_BUTTONS = LANGS.flatMap((l) =>
 export const ROWID = '\u0000rowid';
 const NO_ROWS: Row[] = []; // one empty list, so the grid memos keep it between renders
 export const sumRows = (hits: TableHits[]) => hits.reduce((n, h) => n + h.rows, 0);
+// the copied text: on Windows with CRLF line ends, a cell with line breaks too, as Python, Tauri and Zig (review 1.4.1)
+export const clipText = (text: string, windows = /Windows/.test(globalThis.navigator?.userAgent ?? '')) =>
+  windows ? text.replace(/\r?\n/g, '\r\n') : text;
 export { groupDigits }; // the thousands mark (i18n.ts): every count passed to a text gets it
 export const clampNavWidth = (w: number) => Math.round(Math.min(Math.max(160, w), Math.max(160, window.innerWidth / 2)));
 
@@ -710,8 +713,8 @@ function App() {
   async function copyText(text: string, done: string) {
     try {
       // the Wails clipboard goes through Go/Win32, so it does not depend on webview clipboard permissions
-      if (window.runtime?.ClipboardSetText) await window.runtime.ClipboardSetText(text);
-      else await navigator.clipboard.writeText(text);
+      if (window.runtime?.ClipboardSetText) await window.runtime.ClipboardSetText(clipText(text));
+      else await navigator.clipboard.writeText(clipText(text));
       setStatus(done); // in the status bar (and the log), not under the grid (standard item 24)
     } catch (err) {
       fail(err);
