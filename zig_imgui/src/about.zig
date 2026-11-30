@@ -217,7 +217,7 @@ test "File menu (item 28: Open..., Open the typed path, Reopen, Save, Save as...
 }
 
 test "exit question (item 27): Save on the left, Back and Exit on the right; no Remember for this session" {
-    try expectOrder("fn drawExit(", &.{ "\"exit_text\"", "tr(\"btn_save\")", "tr(\"btn_back\")", "tr(\"btn_exit\")", "igButton(save_l", "igButton(back_l", "igButton(exit_l" });
+    try expectOrder("fn drawExit(", &.{ "\"exit_text\"", "tr(\"btn_save\")", "tr(\"btn_back\")", "tr(\"btn_exit\")", "sizedButton(save_l, bw, true)", "sizedButton(back_l, bw, kind == .export_running)", "igButton(exit_l" });
     const ui = @embedFile("main.zig");
     for ([_][]const u8{ "converted_remember", "session_choice", "requestLeave" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
 }
@@ -270,4 +270,19 @@ test "license: GPLv2 in About (three languages, item 18 b), LICENSE file is the 
     var lines = std.mem.tokenizeAny(u8, text, "\r\n");
     try std.testing.expectEqualStrings("GNU GENERAL PUBLIC LICENSE", std.mem.trim(u8, lines.next().?, " "));
     try std.testing.expect(std.mem.startsWith(u8, std.mem.trim(u8, lines.next().?, " "), "Version 2,"));
+}
+
+test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progress window" {
+    const ui = @embedFile("main.zig");
+    // botao comum neutro e paleta escura do mockup v8; o azul so na acao principal (sizedButton primary)
+    try std.testing.expect(std.mem.indexOf(u8, ui, ".{ ig.ImGuiCol_Button, 0x2B3138, 1 }") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, ".{ ig.ImGuiCol_WindowBg, 0x1B1F24, 1 }") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, "const dark_accent = [4]u24{ 0x5AA0F0,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, "if (sizedButton(tr(\"ok\"), bw, true) or enter)") != null);
+    // as 6 abas (4 da tela, 2 das Preferencias) pelo tabItem: sem fundo, a escolhida sublinhada
+    try std.testing.expectEqual(6, std.mem.count(u8, ui, "if (tabItem(idLabel("));
+    try std.testing.expectEqual(1, std.mem.count(u8, ui, "ig.igBeginTabItem("));
+    // a busca com a janela de progresso e Cancelar, desenhada a cada quadro com as outras janelas
+    try expectOrder("fn drawTermsProgress(", &.{ "app.slot.busyWith(.terms)", "igOpenPopup_Str(title, 0)", "\"terms_progress\"", "igProgressBar(", "app.slot.cancel()" });
+    try std.testing.expect(std.mem.indexOf(u8, ui, "app.drawPrefs();\n        app.drawTermsProgress();") != null);
 }

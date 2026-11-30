@@ -758,26 +758,30 @@ fn prefsTitle(buf: []u8, from_settings: bool) [:0]const u8 {
 }
 
 const dark_colors = [_]Color{
-    .{ ig.ImGuiCol_Text, 0xE6E8EB, 1 },                 .{ ig.ImGuiCol_TextDisabled, 0x8B929C, 1 },
-    .{ ig.ImGuiCol_WindowBg, 0x1B1D21, 1 },             .{ ig.ImGuiCol_ChildBg, 0x000000, 0 },
-    .{ ig.ImGuiCol_PopupBg, 0x23262B, 1 },              .{ ig.ImGuiCol_Border, 0x3A3F47, 1 },
-    .{ ig.ImGuiCol_FrameBg, 0x262A30, 1 },              .{ ig.ImGuiCol_FrameBgHovered, 0x30353D, 1 },
-    .{ ig.ImGuiCol_FrameBgActive, 0x3A404A, 1 },        .{ ig.ImGuiCol_TitleBg, 0x23262B, 1 },
-    .{ ig.ImGuiCol_TitleBgActive, 0x2B3038, 1 },        .{ ig.ImGuiCol_MenuBarBg, 0x23262B, 1 },
-    .{ ig.ImGuiCol_ScrollbarBg, 0x1B1D21, 0.6 },        .{ ig.ImGuiCol_ScrollbarGrab, 0x4A505A, 1 },
-    .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x5A616C, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x6B7380, 1 },
-    .{ ig.ImGuiCol_CheckMark, 0x4C9BE8, 1 },            .{ ig.ImGuiCol_Button, 0x2F5F96, 1 },
-    .{ ig.ImGuiCol_ButtonHovered, 0x3A74B5, 1 },        .{ ig.ImGuiCol_ButtonActive, 0x4587D1, 1 },
-    .{ ig.ImGuiCol_Header, 0x2F5F96, 0.8 },             .{ ig.ImGuiCol_HeaderHovered, 0x3A74B5, 0.7 },
-    .{ ig.ImGuiCol_HeaderActive, 0x4587D1, 1 },         .{ ig.ImGuiCol_Separator, 0x3A3F47, 1 },
-    .{ ig.ImGuiCol_Tab, 0x23262B, 1 },                  .{ ig.ImGuiCol_TabHovered, 0x3A74B5, 1 },
-    .{ ig.ImGuiCol_TabSelected, 0x2F5F96, 1 },          .{ ig.ImGuiCol_TabSelectedOverline, 0x4C9BE8, 1 },
-    .{ ig.ImGuiCol_TableHeaderBg, 0x2A2E35, 1 },        .{ ig.ImGuiCol_TableBorderStrong, 0x3A3F47, 1 },
-    .{ ig.ImGuiCol_TableBorderLight, 0x30343B, 1 },     .{ ig.ImGuiCol_TableRowBg, 0x000000, 0 },
-    .{ ig.ImGuiCol_TableRowBgAlt, 0xFFFFFF, 0.04 },     .{ ig.ImGuiCol_TextSelectedBg, 0x4C9BE8, 0.4 },
-    .{ ig.ImGuiCol_NavCursor, 0x4C9BE8, 1 },            .{ ig.ImGuiCol_ModalWindowDimBg, 0x000000, 0.55 },
-    .{ ig.ImGuiCol_PlotHistogram, 0x4C9BE8, 1 },
+    .{ ig.ImGuiCol_Text, 0xE6E9ED, 1 },                 .{ ig.ImGuiCol_TextDisabled, 0x9AA3AD, 1 },
+    .{ ig.ImGuiCol_WindowBg, 0x1B1F24, 1 },             .{ ig.ImGuiCol_ChildBg, 0x000000, 0 },
+    .{ ig.ImGuiCol_PopupBg, 0x22272E, 1 },              .{ ig.ImGuiCol_Border, 0x3A414B, 1 },
+    .{ ig.ImGuiCol_FrameBg, 0x161A1F, 1 },              .{ ig.ImGuiCol_FrameBgHovered, 0x1F242A, 1 },
+    .{ ig.ImGuiCol_FrameBgActive, 0x272D34, 1 },        .{ ig.ImGuiCol_TitleBg, 0x22272E, 1 },
+    .{ ig.ImGuiCol_TitleBgActive, 0x2B3138, 1 },        .{ ig.ImGuiCol_MenuBarBg, 0x22272E, 1 },
+    .{ ig.ImGuiCol_ScrollbarBg, 0x1B1F24, 0.6 },        .{ ig.ImGuiCol_ScrollbarGrab, 0x485160, 1 },
+    .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x58616F, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x68717F, 1 },
+    .{ ig.ImGuiCol_CheckMark, 0x5AA0F0, 1 },            .{ ig.ImGuiCol_Button, 0x2B3138, 1 },
+    .{ ig.ImGuiCol_ButtonHovered, 0x353C45, 1 },        .{ ig.ImGuiCol_ButtonActive, 0x3F4752, 1 },
+    .{ ig.ImGuiCol_Header, 0x2F5D8F, 1 },               .{ ig.ImGuiCol_HeaderHovered, 0x2B3138, 1 },
+    .{ ig.ImGuiCol_HeaderActive, 0x3A6CA3, 1 },         .{ ig.ImGuiCol_Separator, 0x3A414B, 1 },
+    .{ ig.ImGuiCol_Tab, 0x1B1F24, 1 },                  .{ ig.ImGuiCol_TabHovered, 0x22272E, 1 },
+    .{ ig.ImGuiCol_TabSelected, 0x1B1F24, 1 },          .{ ig.ImGuiCol_TabSelectedOverline, 0x000000, 0 },
+    .{ ig.ImGuiCol_TableHeaderBg, 0x22272E, 1 },        .{ ig.ImGuiCol_TableBorderStrong, 0x3A414B, 1 },
+    .{ ig.ImGuiCol_TableBorderLight, 0x2C323A, 1 },     .{ ig.ImGuiCol_TableRowBg, 0x000000, 0 },
+    .{ ig.ImGuiCol_TableRowBgAlt, 0x262B32, 1 },        .{ ig.ImGuiCol_TextSelectedBg, 0x5AA0F0, 0.4 },
+    .{ ig.ImGuiCol_NavCursor, 0x5AA0F0, 1 },            .{ ig.ImGuiCol_ModalWindowDimBg, 0x000000, 0.55 },
+    .{ ig.ImGuiCol_PlotHistogram, 0x5AA0F0, 1 },
 };
+
+// a acao principal (azul) de cada tema: fundo, sob o mouse, apertado e o texto em cima
+const dark_accent = [4]u24{ 0x5AA0F0, 0x6EACF2, 0x4A90E0, 0x0B1A2B };
+const light_accent = [4]u24{ 0x1F6FC4, 0x2B7DD3, 0x1A5FA8, 0xFFFFFF };
 
 const light_colors = [_]Color{
     .{ ig.ImGuiCol_Text, 0x1C1F23, 1 },                 .{ ig.ImGuiCol_TextDisabled, 0x646B75, 1 },
@@ -788,12 +792,12 @@ const light_colors = [_]Color{
     .{ ig.ImGuiCol_TitleBgActive, 0xD5DAE0, 1 },        .{ ig.ImGuiCol_MenuBarBg, 0xE9ECF0, 1 },
     .{ ig.ImGuiCol_ScrollbarBg, 0xE9ECF0, 0.6 },        .{ ig.ImGuiCol_ScrollbarGrab, 0xB4BAC3, 1 },
     .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x9AA1AB, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x808893, 1 },
-    .{ ig.ImGuiCol_CheckMark, 0x1F6FC4, 1 },            .{ ig.ImGuiCol_Button, 0xD3E2F4, 1 },
-    .{ ig.ImGuiCol_ButtonHovered, 0xBCD4EF, 1 },        .{ ig.ImGuiCol_ButtonActive, 0xA3C4EA, 1 },
+    .{ ig.ImGuiCol_CheckMark, 0x1F6FC4, 1 },            .{ ig.ImGuiCol_Button, 0xFFFFFF, 1 },
+    .{ ig.ImGuiCol_ButtonHovered, 0xEDF3FA, 1 },        .{ ig.ImGuiCol_ButtonActive, 0xDDE9F7, 1 },
     .{ ig.ImGuiCol_Header, 0xBCD4EF, 1 },               .{ ig.ImGuiCol_HeaderHovered, 0xD3E2F4, 1 },
     .{ ig.ImGuiCol_HeaderActive, 0xA3C4EA, 1 },         .{ ig.ImGuiCol_Separator, 0xBFC5CD, 1 },
-    .{ ig.ImGuiCol_Tab, 0xE4E7EB, 1 },                  .{ ig.ImGuiCol_TabHovered, 0xBCD4EF, 1 },
-    .{ ig.ImGuiCol_TabSelected, 0xFFFFFF, 1 },          .{ ig.ImGuiCol_TabSelectedOverline, 0x1F6FC4, 1 },
+    .{ ig.ImGuiCol_Tab, 0xF4F5F7, 1 },                  .{ ig.ImGuiCol_TabHovered, 0xE4E7EB, 1 },
+    .{ ig.ImGuiCol_TabSelected, 0xF4F5F7, 1 },          .{ ig.ImGuiCol_TabSelectedOverline, 0x000000, 0 },
     .{ ig.ImGuiCol_TableHeaderBg, 0xE1E5EA, 1 },        .{ ig.ImGuiCol_TableBorderStrong, 0xBFC5CD, 1 },
     .{ ig.ImGuiCol_TableBorderLight, 0xD8DCE2, 1 },     .{ ig.ImGuiCol_TableRowBg, 0x000000, 0 },
     .{ ig.ImGuiCol_TableRowBgAlt, 0x000000, 0.035 },    .{ ig.ImGuiCol_TextSelectedBg, 0x1F6FC4, 0.3 },
@@ -806,12 +810,19 @@ fn channel(hex: u24, shift: u5) f32 {
 }
 
 // Cores do tema (os tamanhos sao definidos uma vez em setupSizes) + barra de titulo do Windows
+var accent: [4]ig.ImVec4 = undefined; // a acao principal do tema (applyTheme)
+
+fn rgb(hex: u24) ig.ImVec4 {
+    return .{ .x = channel(hex, 16), .y = channel(hex, 8), .z = channel(hex, 0), .w = 1 };
+}
+
 fn applyTheme(light: bool, hwnd: ?*anyopaque) void {
     light_theme = light;
     const st = ig.igGetStyle();
     if (light) ig.igStyleColorsLight(st) else ig.igStyleColorsDark(st);
     for (if (light) &light_colors else &dark_colors) |c|
         st.*.Colors[@intCast(c[0])] = .{ .x = channel(c[1], 16), .y = channel(c[1], 8), .z = channel(c[1], 0), .w = c[2] };
+    for (if (light) light_accent else dark_accent, 0..) |hex, i| accent[i] = rgb(hex);
     platform.darkTitleBar(hwnd, !light);
 }
 
@@ -967,16 +978,31 @@ fn sameWidth() f32 {
     return w + 32 * ig.igGetFontSize() / 14; // + 32 px a 100% (fonte de 14 px), como Python, Go, Tauri e o mockup v8
 }
 
-// Botao da largura `w`. primary = a acao principal da area (o azul do tema); os outros neutros (as cores das caixas)
+// Botao da largura `w` (0: a do texto). primary = a acao principal da area, no azul do tema com o texto escuro do
+// mockup; o botao comum ja e neutro no tema (como nas outras 3)
 fn sizedButton(label: [*:0]const u8, w: f32, primary: bool) bool {
-    if (!primary) {
-        const c = &ig.igGetStyle().*.Colors;
-        ig.igPushStyleColor_Vec4(ig.ImGuiCol_Button, c[@intCast(ig.ImGuiCol_FrameBg)]);
-        ig.igPushStyleColor_Vec4(ig.ImGuiCol_ButtonHovered, c[@intCast(ig.ImGuiCol_FrameBgHovered)]);
-        ig.igPushStyleColor_Vec4(ig.ImGuiCol_ButtonActive, c[@intCast(ig.ImGuiCol_FrameBgActive)]);
+    if (primary) {
+        ig.igPushStyleColor_Vec4(ig.ImGuiCol_Button, accent[0]);
+        ig.igPushStyleColor_Vec4(ig.ImGuiCol_ButtonHovered, accent[1]);
+        ig.igPushStyleColor_Vec4(ig.ImGuiCol_ButtonActive, accent[2]);
+        ig.igPushStyleColor_Vec4(ig.ImGuiCol_Text, accent[3]);
     }
-    defer if (!primary) ig.igPopStyleColor(3);
+    defer if (primary) ig.igPopStyleColor(4);
     return ig.igButton(label, .{ .x = w, .y = 0 });
+}
+
+// Aba no estilo do mockup v8 (como as outras 3): sem fundo, a escolhida sublinhada no azul, as outras apagadas
+fn tabItem(label: [*:0]const u8, chosen: bool, flags: c_int) bool {
+    const c = &ig.igGetStyle().*.Colors;
+    ig.igPushStyleColor_Vec4(ig.ImGuiCol_Text, c[@intCast(if (chosen) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled)]);
+    const open = ig.igBeginTabItem(label, null, flags);
+    ig.igPopStyleColor(1);
+    if (open) {
+        const a = ig.igGetItemRectMin();
+        const b = ig.igGetItemRectMax();
+        ig.ImDrawList_AddLine(ig.igGetWindowDrawList(), .{ .x = a.x, .y = b.y - 1 }, .{ .x = b.x, .y = b.y - 1 }, ig.igGetColorU32_Vec4(accent[0]), 2, 0);
+    }
+    return open;
 }
 
 // Linha tenue de 1 px entre as areas (secao 22): 10% da cor do texto sobre o fundo, 4 px vazios de cada lado
@@ -2208,6 +2234,7 @@ const App = struct {
         defer ig.igEnd();
         app.drawAbout();
         app.drawPrefs();
+        app.drawTermsProgress();
         app.drawExit();
         app.drawExportScope();
         app.drawDisplayWarning();
@@ -2573,11 +2600,11 @@ const App = struct {
             var lb: [2][96]u8 = undefined;
             const first = ig.igIsWindowAppearing();
             const sel = ig.ImGuiTabItemFlags_SetSelected;
-            if (ig.igBeginTabItem(idLabel(&lb[0], "prefs_general", "general"), null, if (first and w.tab == .general) sel else 0)) {
+            if (tabItem(idLabel(&lb[0], "prefs_general", "general"), w.tab == .general, if (first and w.tab == .general) sel else 0)) {
                 w.tab = .general;
                 ig.igEndTabItem();
             }
-            if (ig.igBeginTabItem(idLabel(&lb[1], "tab_terms", "terms"), null, if (first and w.tab == .terms) sel else 0)) {
+            if (tabItem(idLabel(&lb[1], "tab_terms", "terms"), w.tab == .terms, if (first and w.tab == .terms) sel else 0)) {
                 w.tab = .terms;
                 ig.igEndTabItem();
             }
@@ -2618,7 +2645,7 @@ const App = struct {
         // Enter = OK, Esc = Cancelar; com o foco no Cancelar o Enter e dele, como o botao padrao das outras 3 (antes o
         // Enter aplicava o OK tambem ali)
         const enter = !w.cancel_focus and (ig.igIsKeyPressed_Bool(ig.ImGuiKey_Enter, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_KeypadEnter, false));
-        if (ig.igButton(tr("ok"), .{ .x = bw, .y = 0 }) or enter) {
+        if (sizedButton(tr("ok"), bw, true) or enter) {
             app.applyPrefs(w.*);
             app.prefs_open = null;
             return ig.igCloseCurrentPopup();
@@ -2631,6 +2658,30 @@ const App = struct {
             app.prefs_open = null;
             ig.igCloseCurrentPopup();
         }
+    }
+
+    // Pesquisa Avancada rodando: a janela de progresso com Cancelar (e Esc), como nas outras 3 (revisao 30/11); some
+    // quando a busca termina ou para
+    fn drawTermsProgress(app: *App) void {
+        var tb: [96]u8 = undefined;
+        const title = idLabel(&tb, "tab_terms", "terms_progress");
+        const running = app.slot.busyWith(.terms);
+        if (running and ig.igGetTime() - app.busy_since > 0.15 and !ig.igIsPopupOpen_Str(title, 0)) ig.igOpenPopup_Str(title, 0);
+        centerNext();
+        if (!ig.igBeginPopupModal(title, null, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) return;
+        defer ig.igEndPopup();
+        if (!running) return ig.igCloseCurrentPopup();
+        const done = app.slot.progress.done.load(.monotonic);
+        const total = app.slot.progress.total.load(.monotonic);
+        const names = app.db.table_names;
+        const at = if (app.slot.req.terms_only) |o| o else @min(done, names.len -| 1);
+        var wb: [600]u8 = undefined;
+        textSlice(i18n.fmt(&wb, "terms_progress", .{ @min(done + 1, @max(total, 1)), @max(total, 1), if (at < names.len) names[at] else "" }));
+        const frac: f32 = if (total == 0) 0 else @floatCast(@as(f64, @floatFromInt(@min(done, total))) / @as(f64, @floatFromInt(total)));
+        ig.igProgressBar(frac, .{ .x = ig.igGetFontSize() * 26, .y = 0 }, "");
+        const bw = dialogButtonWidth(&.{"cancel"});
+        ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
+        if (sizedButton(tr("cancel"), bw, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) app.slot.cancel();
     }
 
     fn applyPrefs(app: *App, w: PrefsWindow) void {
@@ -2782,7 +2833,7 @@ const App = struct {
             const bw = dialogButtonWidth(&.{ "btn_save", "btn_back", "btn_exit" });
             if (kind == .unsaved) {
                 // Salvar abre a caixa de Arquivo > Salvar; cancelada, esta pergunta volta
-                if (ig.igButton(save_l, .{ .x = bw, .y = 0 })) {
+                if (sizedButton(save_l, bw, true)) {
                     app.exit_ask = null;
                     app.exit_save = true;
                     app.want_save = .save;
@@ -2792,7 +2843,7 @@ const App = struct {
                 ig.igSameLine(0, -1);
             }
             ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - 2 * bw - ig.igGetStyle().*.ItemSpacing.x));
-            if (ig.igButton(back_l, .{ .x = bw, .y = 0 })) {
+            if (sizedButton(back_l, bw, kind == .export_running)) {
                 app.exit_ask = null;
                 ig.igCloseCurrentPopup();
             }
@@ -3099,12 +3150,12 @@ const App = struct {
         app.want_tab = null;
         const sel = ig.ImGuiTabItemFlags_SetSelected;
 
-        if (ig.igBeginTabItem(idLabel(&lb[0], "tab_data", "data"), null, if (pick == .data) sel else 0)) {
+        if (tabItem(idLabel(&lb[0], "tab_data", "data"), app.tab == .data, if (pick == .data) sel else 0)) {
             defer ig.igEndTabItem();
             app.tab = .data;
             app.drawData();
         }
-        if (ig.igBeginTabItem(idLabel(&lb[1], "tab_schema", "schema"), null, if (pick == .schema) sel else 0)) {
+        if (tabItem(idLabel(&lb[1], "tab_schema", "schema"), app.tab == .schema, if (pick == .schema) sel else 0)) {
             defer ig.igEndTabItem();
             app.tab = .schema;
             if (app.schema) |*g| {
@@ -3119,12 +3170,12 @@ const App = struct {
                 ig.igPopStyleVar(1);
             }
         }
-        if (ig.igBeginTabItem(idLabel(&lb[2], "tab_sql", "sql"), null, if (pick == .sql) sel else 0)) {
+        if (tabItem(idLabel(&lb[2], "tab_sql", "sql"), app.tab == .sql, if (pick == .sql) sel else 0)) {
             defer ig.igEndTabItem();
             app.tab = .sql;
             app.drawSql();
         }
-        if (ig.igBeginTabItem(idLabel(&lb[3], "tab_terms", "terms"), null, if (pick == .terms) sel else 0)) {
+        if (tabItem(idLabel(&lb[3], "tab_terms", "terms"), app.tab == .terms, if (pick == .terms) sel else 0)) {
             defer ig.igEndTabItem();
             app.tab = .terms;
             app.drawTerms();
@@ -3502,7 +3553,7 @@ fn segmented(id: c_int, labels: []const [:0]const u8, current: usize, hovered: ?
         ig.igPopID();
         const over = ig.igIsItemHovered(0);
         if (hovered) |h| h.* = h.* or over;
-        const col: c_int = if (current == i) ig.ImGuiCol_Button else if (over) ig.ImGuiCol_FrameBgHovered else ig.ImGuiCol_FrameBg;
+        const col: c_int = if (current == i) ig.ImGuiCol_Header else if (over) ig.ImGuiCol_FrameBgHovered else ig.ImGuiCol_FrameBg;
         const corners: c_int = if (i == 0) ig.ImDrawFlags_RoundLeft else if (i + 1 == labels.len) ig.ImDrawFlags_RoundRight else ig.ImDrawFlags_RoundNone;
         const min = ig.igGetItemRectMin();
         const max = ig.igGetItemRectMax();
