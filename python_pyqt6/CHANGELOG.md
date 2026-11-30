@@ -1,5 +1,13 @@
 # Changelog - MDB2SQL (Python + PyQt6)
 
+## Unreleased (1.4.1)
+
+- Go version: every count in the texts has the thousands mark (5,381 in English; 5.381 in Portuguese and Spanish), as
+  the other three.
+- Go version: the save box of the Advanced Search report is titled "Advanced Search report", as in Python.
+- Tauri version: copied text (the log and a cell with line breaks too) has Windows line endings (CRLF), as Python and
+  Zig.
+
 ## 1.4.0 (2026-11-30)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
