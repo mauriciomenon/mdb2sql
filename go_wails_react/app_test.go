@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // GPL v2 text shipped in the zip and the installer; package metadata says GPL-2.0-or-later
@@ -275,6 +277,21 @@ func TestTermsReportName(t *testing.T) {
 		if got := termsReportName("DB3"); got != want {
 			t.Errorf("%s: %q, want %q", lang, got, want)
 		}
+	}
+}
+
+// review 1.4.1: the save box of the Advanced Search report is titled as in Python ("Advanced Search report"), not
+// "Export to XLSX"; the other exports keep "Export to <FORMAT>"
+func TestTermsSaveBoxTitle(t *testing.T) {
+	defer func(f func(context.Context, runtime.SaveDialogOptions) (string, error)) { saveFileDialog = f }(saveFileDialog)
+	var title string
+	saveFileDialog = func(_ context.Context, o runtime.SaveDialogOptions) (string, error) { title = o.Title; return "", nil }
+	a := &App{ctx: context.Background()}
+	if out, err := a.ExportTerms(backend.TermsResult{}, false, "xlsx"); out != "" || err != nil || title != "Advanced Search report" {
+		t.Errorf("terms: %q %v, title %q", out, err, title)
+	}
+	if _, err := a.ExportQuery("SELECT 1", "xlsx"); err != nil || title != "Export to XLSX" {
+		t.Errorf("query: %v, title %q", err, title)
 	}
 }
 

@@ -1397,6 +1397,8 @@ describe('App IPC flow', () => {
       expect(dark).toContain(`${v}: ${c};`);
     }
     expect(css).not.toMatch(/border-radius: 6px/);
+    // review 1.4.1: the grid stripes alternate rows with --row-alt, as the other three
+    expect(css).toMatch(/\ntbody tr:nth-child\(even\) \{\n  background: var\(--row-alt\);\n\}/);
   });
 
   // standard item 32: the pasted terms (count, repeats), Whole value | Contains and This table | All tables (defaults of
@@ -1800,7 +1802,17 @@ describe('App IPC flow', () => {
   it('describes progress by table or by row', () => {
     expect(progressText('Loading', null, en)).toBe('Loading'); // no "..." (owner's rule)
     expect(progressText('Loading', { done: 12, total: 287, label: 'RANGER_SOSTAT' }, en)).toBe('Loading RANGER_SOSTAT - 12 of 287');
-    expect(progressText('Exporting', { done: 5000, total: 0, label: 'Result' }, en)).toBe('Exporting Result - 5000');
+    expect(progressText('Exporting', { done: 5000, total: 0, label: 'Result' }, en)).toBe('Exporting Result - 5,000'); // thousands mark (review 1.4.1)
+  });
+
+  it('puts the thousands mark in every count of a text, as Python and Tauri (review 1.4.1)', () => {
+    expect([
+      translateN('en', 'status.loaded', 5381, 'DB3', 5381),
+      translateN('pt-BR', 'info.sql', 5381, 5381),
+      translateN('es', 'mark.count', 1200, 1200),
+      translate('en', 'terms.progress', 1, 1500, 'T'),
+      translateN('en', 'info.sql', 1, 1),
+    ]).toEqual(['Loaded: DB3 (5,381 tables)', translate('pt-BR', 'info.sql', '5.381'), translate('es', 'mark.count', '1.200'), 'Searching terms: table 1 of 1,500 (T)', 'SQL result: 1 row']);
   });
 
   it('formats a row as TAB-separated text that pastes right in Excel', () => {

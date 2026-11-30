@@ -4,7 +4,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './App.css';
-import { LANGS, translate, translateN, type Lang, type T, type TN } from './i18n';
+import { groupDigits, LANGS, translate, translateN, type Lang, type T, type TN } from './i18n';
 
 type Row = Record<string, unknown>;
 type Column = { name: string; type: string; null: string };
@@ -140,9 +140,7 @@ const SAME_BUTTONS = LANGS.flatMap((l) =>
 export const ROWID = '\u0000rowid';
 const NO_ROWS: Row[] = []; // one empty list, so the grid memos keep it between renders
 export const sumRows = (hits: TableHits[]) => hits.reduce((n, h) => n + h.rows, 0);
-// an integer with the thousands mark of the language always, as Python: 4,452 (en), 4.452 (pt-BR and es; Spanish
-// Intl alone groups only from 5 digits) (parity review 30/11)
-export const groupDigits = (n: number, lang: string) => n.toLocaleString(lang, { useGrouping: 'always' } as Intl.NumberFormatOptions);
+export { groupDigits }; // the thousands mark (i18n.ts): every count passed to a text gets it
 export const clampNavWidth = (w: number) => Math.round(Math.min(Math.max(160, w), Math.max(160, window.innerWidth / 2)));
 
 // Table list with favorites (standard item 34): the favorite tables of the list first, in alphabetical order, then the

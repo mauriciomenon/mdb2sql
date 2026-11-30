@@ -9,11 +9,15 @@ export type Lang = 'en' | 'pt-BR' | 'es';
 export const LANGS: Lang[] = ['en', 'pt-BR', 'es'];
 export const CATALOGS: Record<Lang, Record<string, string>> = { en, 'pt-BR': ptBR, es };
 
-// text of key in lang with {0}, {1}... replaced by args
+// an integer with the thousands mark of the language always, as Python: 4,452 (en), 4.452 (pt-BR and es; Spanish
+// Intl alone groups only from 5 digits) (parity review 30/11)
+export const groupDigits = (n: number, lang: string) => n.toLocaleString(lang, { useGrouping: 'always' } as Intl.NumberFormatOptions);
+
+// text of key in lang with {0}, {1}... replaced by args; a number (a count) gets the thousands mark, as Python
 export function translate(lang: Lang, key: string, ...args: unknown[]): string {
   let s = CATALOGS[lang]?.[key] ?? CATALOGS.en[key] ?? key;
   args.forEach((a, i) => {
-    s = s.split(`{${i}}`).join(String(a));
+    s = s.split(`{${i}}`).join(typeof a === 'number' ? groupDigits(a, lang) : String(a));
   });
   return s;
 }

@@ -679,14 +679,17 @@ func existingDir(dir string) string {
 	return ""
 }
 
+// the native save box (a variable so a test can see the title it gets)
+var saveFileDialog = runtime.SaveFileDialog
+
 // saveDialog asks for the target file; "" = cancelled. The chosen folder becomes the last used folder.
-func (a *App) saveDialog(name, format string) (string, error) {
+func (a *App) saveDialog(title, name, format string) (string, error) {
 	filter, ok := exportFilters[format]
 	if !ok {
 		return "", fmt.Errorf("unknown export format %q", format)
 	}
-	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title:            i18n.T("dlg.export", strings.ToUpper(format)),
+	path, err := saveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:            title,
 		DefaultDirectory: defaultSaveDir(a.dbPath, a.settings.LastDir),
 		DefaultFilename:  name + "." + format,
 		Filters:          []runtime.FileFilter{{DisplayName: i18n.T(filter[0]), Pattern: filter[1]}},
@@ -706,7 +709,12 @@ func (a *App) saveDialog(name, format string) (string, error) {
 }
 
 func (a *App) runExport(name, format string, export func(ctx context.Context, out string) error) (string, error) {
-	out, err := a.saveDialog(name, format)
+	return a.runExportAs(i18n.T("dlg.export", strings.ToUpper(format)), name, format, export)
+}
+
+// runExportAs: runExport with its own title on the save box
+func (a *App) runExportAs(title, name, format string, export func(ctx context.Context, out string) error) (string, error) {
+	out, err := a.saveDialog(title, name, format)
 	if err != nil || out == "" {
 		return "", err
 	}
@@ -954,7 +962,8 @@ func (a *App) ExportTerms(res backend.TermsResult, contains bool, format string)
 			return a.dbManager.ExportTerms(ctx, res, contains, format, dir, a.progress)
 		})
 	}
-	return a.runExport(termsReportName(a.dbStem()), format, func(ctx context.Context, out string) error {
+	// the save box titled "Advanced Search report", as Python (not "Export to XLSX")
+	return a.runExportAs(i18n.T("export.terms"), termsReportName(a.dbStem()), format, func(ctx context.Context, out string) error {
 		return a.dbManager.ExportTerms(ctx, res, contains, format, out, a.progress)
 	})
 }
