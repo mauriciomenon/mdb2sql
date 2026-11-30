@@ -2831,13 +2831,9 @@
     font-weight: 400;
   }
 
-  /* as abas da janela encostadas a esquerda, do tamanho do texto */
-  dialog.prefs .tabs {
-    justify-content: flex-start;
-  }
-
+  /* as abas da janela encostadas a esquerda: sem a margem automatica dos botoes de dialogo */
   dialog.prefs .tabs button {
-    flex: 0 0 auto;
+    margin: 0;
   }
 
   .pref-group {
