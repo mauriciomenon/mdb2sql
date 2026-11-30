@@ -381,8 +381,9 @@ test('grid text uses the 14 px app font', () => {
   assert.match(app, /:global\(body\) \{[^}]*font: 14px\/1\.4 'Segoe UI'/);
   const css = readFileSync(new URL('./Grid.svelte', import.meta.url), 'utf8').match(/<style>([\s\S]*)<\/style>/)[1];
   assert.doesNotMatch(css, /font(-size)?:\s*[\d.]/);
-  // o tipo sob o nome da coluna e um <small>: sem inherit o navegador o reduz
-  assert.match(css, /th small \{[^}]*font-size: inherit;/);
+  // revisao 30/11: cabecalho de 1 linha, so o nome, como nas outras 3 (o tipo esta na aba Schema)
+  const grid = readFileSync(new URL('./Grid.svelte', import.meta.url), 'utf8');
+  assert.doesNotMatch(grid, /<small>\{col\.type\}<\/small>/);
 });
 
 // dono: o filtro de tabelas e a pesquisa da aba Data esperam a digitacao parar (300 ms, igual nas 4 versoes);
@@ -432,7 +433,9 @@ test('table and column names are never cut with an ellipsis', () => {
   const css = app.match(/<style>([\s\S]*)<\/style>/)[1];
   // "..." so no caminho do arquivo no topo (padrao item 1), nunca em nome de tabela ou coluna
   assert.deepEqual([...css.matchAll(/([^{}]+)\{[^}]*text-overflow/g)].map((m) => m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim()), ['.path-view']);
-  assert.match(css, /\.table-list \[role='option'\] \{[^}]*overflow-wrap: anywhere;/);
+  // nome inteiro numa linha; a lista rola de lado (como Python e Zig), nada cortado
+  assert.match(css, /\.table-list \[role='option'\] \{[^}]*white-space: nowrap;/);
+  assert.match(css, /\.table-list \{[^}]*overflow: auto;/);
   assert.match(css, /\.column-list label span \{[^}]*overflow-wrap: anywhere;/);
   assert.doesNotMatch(markup('./App.svelte'), /<select[^>]*size=/); // a lista nativa cortava nomes longos
 });
@@ -599,7 +602,8 @@ test('Terms tab: label and box, Clear and Search, faint lines, result, actions, 
   // saem os seletores em caixa da aba (vao para Preferencias...) e a moldura; todo botao com a mesma largura; em
   // destaque (sem a classe secondary) so Pesquisar, Salvar e o Copiar dos nao encontrados
   assert.doesNotMatch(terms, /@render choice|class="separator"|terms-out|not-found-box/);
-  assert.equal(count(terms, 'style:width={sameWidth}'), 8); // Limpar, Cancelar, Pesquisar, Preferencias..., Exportar..., Copiar Dados, Salvar, Copiar
+  // o Cancelar da busca esta na janela de progresso (revisao 30/11), nao no lugar do Pesquisar
+  assert.equal(count(terms, 'style:width={sameWidth}'), 7); // Limpar, Pesquisar, Preferencias..., Exportar..., Copiar Dados, Salvar, Copiar
   const css = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8').match(/<style>([\s\S]*)<\/style>/)[1];
   assert.match(css, /\n {2}\.terms-tab \{[^}]*overflow-y: auto;/); // a aba rola quando nao cabe
   assert.match(css, /\n {2}hr\.faint \{[^}]*height: 1px;[^}]*background: color-mix\(in srgb, var\(--text\) 10%, var\(--bg\)\);/);
@@ -612,7 +616,8 @@ test('Terms tab: label and box, Clear and Search, faint lines, result, actions, 
   const keys = appFunction('termsKeydown');
   assert.match(keys, /if \(e\.key !== 'Enter' \|\| e\.shiftKey \|\| e\.altKey\) return;\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*if \(!e\.ctrlKey\) return runTerms\(\);/);
   assert.match(keys, /box\.setRangeText\('\\n', box\.selectionStart, box\.selectionEnd, 'end'\);\s*termsText = box\.value;/);
-  assert.match(terms, /\{#if termsWork\}\s*<button type="button" class="secondary" style:width=\{sameWidth\} onclick=\{\(\) => invoke\('cancel_terms'\)\}>\{t\('common\.cancel'\)\}<\/button>/);
+  // revisao 30/11: o Pesquisar fica no lugar durante a busca; o Cancelar esta na janela de progresso (como nas outras 3)
+  assert.match(terms, /<button type="button" style:width=\{sameWidth\} onclick=\{runTerms\} disabled=\{!canRunTerms\}>\{t\('terms\.search'\)\}<\/button>\s*<\/div>/);
   const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
   assert.match(app, /\['terms', 'tabs\.terms'\],\s*\];/); // a aba depois de SQL
   // Preferencias (secao 22): as desta pesquisa comecam nos padroes gravados (Todas as tabelas, secao 17; as duas caixas
@@ -738,7 +743,8 @@ test('every dialog has a visible default button, Enter and Esc', () => {
     assert.ok(code.includes(`${name}.querySelector('button.default')`), name); // foco inicial no botao padrao
   }
   assert.match(code, /onkeydown=\{\(e\) => e\.key === 'Enter' && columnsDialog\.close\(\)\}/);
-  assert.match(code, /oncancel=\{\(e\) => \{\s*e\.preventDefault\(\);\s*invoke\('cancel_export'\);/);
+  // Esc cancela o que a janela mostra: a exportacao ou a busca de termos (revisao 30/11)
+  assert.match(code, /oncancel=\{\(e\) => \{\s*e\.preventDefault\(\);\s*invoke\(progress\?\.terms \? 'cancel_terms' : 'cancel_export'\);/);
 });
 
 // secao 18 e (o dono viu tamanhos diferentes na Pesquisa Avancada): uma letra so, Segoe UI 14 px, em todas as abas,
@@ -770,4 +776,21 @@ test('revisao 30/11: contagem das linhas da caixa, Enter, largura e nomes dos gr
 test('revisao 30/11: Executar do SQL neutro, como nas outras 3 (em destaque so as acoes principais da Pesquisa Avancada)', () => {
   const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
   assert.match(app, /onclick=\{runSql\}[^>]*class="secondary">\{t\('sql\.run'\)\}/);
+});
+
+test('revisao 30/11: busca com a janela de progresso, lateral e configuracoes em arquivo, como nas outras 3', () => {
+  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
+  const run = app.slice(app.indexOf('async function runTerms()'), app.indexOf('async function runExport('));
+  assert.match(run, /progress = \{ label: t\('tabs\.terms'\), terms: true[^}]*\};\s*progressDialog\.showModal\(\);/);
+  assert.match(run, /if \(progress\?\.terms\) \{\s*progress = null;\s*progressDialog\.close\(\);/);
+  assert.match(app, /invoke\(progress\.terms \? 'cancel_terms' : 'cancel_export'\)/);
+  assert.doesNotMatch(app, /onclick=\{\(\) => invoke\('cancel_terms'\)\}/); // sem o Cancelar no lugar do Pesquisar
+  assert.doesNotMatch(app, /SAME_KEYS = \[[^\]]*common\.cancel/);
+  assert.doesNotMatch(app, /<label for="table-filter">/); // sem o rotulo "Tabelas (x/y)" em cima do filtro
+  assert.match(app, /<nav aria-label=\{t\('tables\.list'\)\} style:width=\{`\$\{navWidth\}px`\}>/);
+  assert.match(app, /class="nav-resize" role="separator"[^>]*onpointerdown=\{startNavResize\}/);
+  assert.match(app, /\.table-list \[role='option'\] \{[^}]*white-space: nowrap;/);
+  assert.match(app, /const SETTINGS = window\.__MDB2SQL_SETTINGS__ \?\? \{\};/);
+  assert.match(app, /invoke\('save_setting', \{ key, value: value \|\| null \}\)/);
+  assert.doesNotMatch(app, /localStorage\.setItem/);
 });

@@ -76,20 +76,30 @@
   const SEARCH_DELAY_MS = 300;
   const isAccess = (path) => /\.(mdb|accdb)$/i.test(path);
 
+  // configuracoes num arquivo do backend (%APPDATA%\mdb2sql\rust-tauri-svelte.json), como as outras 3: lidas ao abrir
+  // (window.__MDB2SQL_SETTINGS__, posto antes da pagina) e gravadas a cada mudanca. O que uma versao antiga deixou no
+  // armazenamento do WebView passa para o arquivo na primeira leitura
+  const SETTINGS = window.__MDB2SQL_SETTINGS__ ?? {};
   function loadSetting(key) {
+    if (key in SETTINGS) return SETTINGS[key];
+    let old = null;
     try {
-      return localStorage.getItem(key);
+      old = localStorage.getItem(key);
     } catch {
-      return null; // sem armazenamento: vale o padrao
+      return null; // sem armazenamento antigo: vale o padrao
     }
+    if (old != null) saveSetting(key, old);
+    return old;
   }
 
   function saveSetting(key, value) {
+    if (value) SETTINGS[key] = value;
+    else delete SETTINGS[key];
+    invoke('save_setting', { key, value: value || null }).catch((err) => showError(err)); // showError so existe depois
     try {
-      if (value) localStorage.setItem(key, value);
-      else localStorage.removeItem(key);
+      localStorage.removeItem(key); // o arquivo e o unico lugar
     } catch {
-      // sem armazenamento: a escolha vale so ate fechar o app
+      // sem armazenamento antigo: nada a tirar
     }
   }
 
@@ -128,9 +138,24 @@
   // secao 22: os botoes da barra de cima e da Pesquisa Avancada com uma largura so, a do maior texto deles nos 3
   // idiomas + 32 px com a borda (medida uma vez: o texto num clone invisivel do Abrir..., sem margem nem borda),
   // nunca a do proprio texto. O par OK/Cancelar das Preferencias tem a largura dele, como nas outras 3
-  const SAME_KEYS = ['file.open', 'header.export', 'terms.clear', 'terms.search', 'common.cancel', 'terms.preferences', 'terms.copyRows', 'file.save', 'status.copy'];
+  const SAME_KEYS = ['file.open', 'header.export', 'terms.clear', 'terms.search', 'terms.preferences', 'terms.copyRows', 'file.save', 'status.copy'];
   const PAIR_KEYS = ['common.ok', 'common.cancel'];
   let sameWidth = $state('');
+  // largura da lateral (arrastada na borda, gravada): 160 px a metade da janela
+  const NAV_WIDTH_KEY = 'mdb2sql.navWidth';
+  let navWidth = $state(Math.max(160, Number(loadSetting(NAV_WIDTH_KEY)) || 250));
+  function startNavResize(e) {
+    const x0 = e.clientX;
+    const w0 = navWidth;
+    const move = (ev) => (navWidth = Math.round(Math.min(Math.max(160, w0 + ev.clientX - x0), window.innerWidth / 2)));
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      saveSetting(NAV_WIDTH_KEY, String(navWidth));
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
   let pairWidth = $state('');
   function measureSame(button) {
     const probe = button.cloneNode(false);
@@ -521,6 +546,7 @@
       }),
       listen('terms-progress', ({ payload }) => {
         if (termsWork) termsWork = payload;
+        if (progress?.terms) progress = { ...progress, ...payload };
       }),
       // fechar a janela com exportacao em andamento ou SQLite convertido nao salvo: o backend segura e pergunta aqui
       listen('close-requested', quit),
@@ -1090,6 +1116,9 @@
     const { terms } = termList;
     busy = true;
     termsWork = { done: 0, total: 0, item: '' };
+    // durante a busca, a janela de progresso com Cancelar, como nas outras 3 (revisao 30/11)
+    progress = { label: t('tabs.terms'), terms: true, path: '', done: 0, total: 0, item: '' };
+    progressDialog.showModal();
     try {
       const table = termsScope === 'table' ? selectedTable : null;
       const hits = await invoke('search_terms', { terms, whole: match === 'whole', table });
@@ -1101,6 +1130,10 @@
       if (run === termsRun) showError(err);
     } finally {
       if (run === termsRun) termsWork = null;
+      if (progress?.terms) {
+        progress = null;
+        progressDialog.close();
+      }
       busy = false;
     }
   }
@@ -1623,34 +1656,38 @@
     aria-labelledby="progress-title"
     oncancel={(e) => {
       e.preventDefault();
-      invoke('cancel_export');
+      invoke(progress?.terms ? 'cancel_terms' : 'cancel_export');
     }}
   >
     {#if progress}
       <h2 id="progress-title">{progress.label}</h2>
       <progress max={progress.total || 1} value={progress.total ? progress.done : 0}></progress>
       <p>
-        {progress.total ? t('progress.count', { done: progress.done, total: progress.total }) : t('progress.starting')}{progress.item
-          ? `: ${describe(t, progress.item)}`
-          : ''}
+        {#if progress.terms}
+          {t('terms.progress', { done: progress.total ? progress.done + 1 : 0, total: progress.total, item: progress.item })}
+        {:else}
+          {progress.total ? t('progress.count', { done: progress.done, total: progress.total }) : t('progress.starting')}{progress.item
+            ? `: ${describe(t, progress.item)}`
+            : ''}
+        {/if}
       </p>
-      <button type="button" class="secondary default" onclick={() => invoke('cancel_export')}>{t('common.cancel')}</button>
+      <button type="button" class="secondary default" onclick={() => invoke(progress.terms ? 'cancel_terms' : 'cancel_export')}>{t('common.cancel')}</button>
     {/if}
   </dialog>
 
   <div class="workspace">
-    <nav aria-label={t('tables.list')}>
-      <label for="table-filter">{t('tables.label', { shown: visibleTables.length, total: tables.length })}</label>
+    <nav aria-label={t('tables.list')} style:width={`${navWidth}px`}>
       <input
         id="table-filter"
         type="search"
+        aria-label={t('tables.filter', { count: fmt(tables.length) })}
         bind:value={tableText}
         oninput={onTableFilter}
         onkeydown={(e) => e.key === 'Enter' && onTableFilter(e)}
         placeholder={t('tables.filter', { count: fmt(tables.length) })}
         disabled={tables.length === 0}
       />
-      <!-- nome inteiro sempre (quebra a linha, nada de reticencias); setas, Home e End trocam de tabela -->
+      <!-- nome inteiro numa linha (a lista rola de lado, como Python e Zig); setas, Home e End trocam de tabela -->
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <div
         class="table-list"
@@ -1680,6 +1717,8 @@
         {/each}
       </div>
     </nav>
+    <!-- a borda da lateral arrasta a largura (como Python e Zig); gravada -->
+    <div class="nav-resize" role="separator" aria-orientation="vertical" aria-label={t('tables.list')} onpointerdown={startNavResize}></div>
 
     <main aria-busy={busy}>
       <div class="tabs" role="tablist" aria-label={t('tabs.view')}>
@@ -1750,22 +1789,12 @@
           <div class="terms-bar">
             <span class="terms-lines">{t('terms.lines', { count: fmt(inputLines) })}</span>
             <button type="button" class="secondary" style:width={sameWidth} onclick={clearTerms} disabled={!termsText && !termsResult}>{t('terms.clear')}</button>
-            {#if termsWork}
-              <button type="button" class="secondary" style:width={sameWidth} onclick={() => invoke('cancel_terms')}>{t('common.cancel')}</button>
-            {:else}
-              <button type="button" style:width={sameWidth} onclick={runTerms} disabled={!canRunTerms}>{t('terms.search')}</button>
-            {/if}
+            <button type="button" style:width={sameWidth} onclick={runTerms} disabled={!canRunTerms}>{t('terms.search')}</button>
           </div>
           <hr class="faint" />
           <section class="terms-result" aria-labelledby="terms-summary">
-            {#if termsWork || termsResult}
-              <h2 id="terms-summary">
-                {#if termsWork}
-                  {t('terms.progress', { done: termsWork.total ? termsWork.done + 1 : 0, total: termsWork.total, item: termsWork.item })}
-                {:else}
-                  {t(termsKey(termsResult), termsValues(termsResult))}
-                {/if}
-              </h2>
+            {#if termsResult}
+              <h2 id="terms-summary">{t(termsKey(termsResult), termsValues(termsResult))}</h2>
             {/if}
             {#if termsResult}
               <div class="terms-found">
@@ -2404,8 +2433,14 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    width: 250px;
     flex-shrink: 0;
+  }
+
+  .nav-resize {
+    width: 6px;
+    margin: 0 -3px;
+    flex-shrink: 0;
+    cursor: col-resize;
   }
 
   /* lista de tabelas: nome inteiro (quebra a linha, nada cortado) e as linhas a direita, rola so na vertical */
@@ -2413,7 +2448,7 @@
     flex: 1;
     min-height: 0;
     padding: 0 4px 4px;
-    overflow: hidden auto;
+    overflow: auto;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 6px;
@@ -2455,7 +2490,7 @@
     gap: 12px;
     padding: 4px 6px;
     border-radius: 4px;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
     cursor: pointer;
   }
 

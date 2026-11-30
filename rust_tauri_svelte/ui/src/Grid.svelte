@@ -162,7 +162,6 @@
           <!-- coluna estreitada a mao: o nome inteiro fica na dica -->
           <th scope="col" data-c={c} class:num={isNumeric(col.type)} style={sized(col.name)} title={widths[col.name] ? col.name : undefined}>
             {col.name}
-            <small>{col.type}</small>
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <span class="grip" aria-hidden="true" onpointerdown={(e) => startResize(e, col.name)}></span>
           </th>
@@ -334,14 +333,6 @@
     cursor: col-resize;
   }
 
-  /* inherit: sem isso o navegador poe <small> em "smaller" (11,67 px) */
-  th small {
-    display: block;
-    color: var(--muted);
-    font-size: inherit;
-    font-weight: 500;
-    letter-spacing: 0.04em;
-  }
 
   /* sem largura maxima: a coluna cresce ate caber o valor inteiro (nenhum campo cortado) */
   td {
