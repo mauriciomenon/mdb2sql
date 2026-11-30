@@ -62,9 +62,8 @@ def _function_names(node: Any) -> Iterator[str]:
             yield from _function_names(value)
 
 
-def _calls_writer(statement: str) -> bool:
-    with duckdb.connect() as conn:
-        tree = json.loads(conn.execute("SELECT json_serialize_sql(?)", [statement]).fetchone()[0])
+def _calls_writer(conn: duckdb.DuckDBPyConnection, statement: str) -> bool:
+    tree = json.loads(conn.execute("SELECT json_serialize_sql(?)", [statement]).fetchone()[0])
     if tree.get("error"):
         # !T: json_serialize_sql only takes a plain SELECT; for EXPLAIN ANALYZE, PRAGMA and MULTI the call is looked
         # !T: for in the text (a name in a string or a comment also counts: refused, never run)
@@ -80,8 +79,10 @@ def reads_only(query: str) -> bool:
     !T: still write: EXPLAIN ANALYZE of a write, IMPORT DATABASE (a PRAGMA)
     """
     try:
-        return all(statement.type.name in READ_STATEMENTS and not _calls_writer(statement.query)
-                   for statement in duckdb.extract_statements(query))
+        statements = duckdb.extract_statements(query)
+        with duckdb.connect() as conn:  # uma conexao em memoria para todos os comandos (antes uma por comando)
+            return all(statement.type.name in READ_STATEMENTS and not _calls_writer(conn, statement.query)
+                       for statement in statements)
     except duckdb.ParserException:
         return True  # erro de sintaxe: a consulta roda e mostra o erro do motor
     except ValueError:
@@ -91,11 +92,13 @@ def reads_only(query: str) -> bool:
 def unique_names(names: Iterable[str]) -> list[str]:
     """Nomes de coluna sem repeticao (SELECT a, a: a, a_2): as linhas sao dicts por nome."""
     columns: list[str] = []
+    seen: set[str] = set()  # a busca no conjunto, nao na lista (muitas colunas: O(n), nao O(n^2))
     for name in names:
         unique, n = name, 2
-        while unique in columns:
+        while unique in seen:
             unique, n = f"{name}_{n}", n + 1
         columns.append(unique)
+        seen.add(unique)
     return columns
 
 
