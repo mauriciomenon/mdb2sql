@@ -13,7 +13,7 @@ use duckdb::{Connection, Rows, ffi};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 // NIVEL BASICO: Struct que representa schema de uma coluna
 // NIVEL TECNICO: Serializable for JSON responses to frontend
@@ -669,17 +669,17 @@ impl DBManager {
                 (format!("{used} → SQLite"), "memory")
             }
         };
-        *self.open.lock().unwrap() = Some(OpenDb { engine, path, catalog });
+        *self.open.lock().unwrap_or_else(PoisonError::into_inner) = Some(OpenDb { engine, path, catalog });
         Ok(Connected { source, converted })
     }
 
     // NIVEL BASICO: Fecha o banco aberto (o SQLite convertido e cuidado por quem chamou)
     pub fn close(&self) {
-        *self.open.lock().unwrap() = None;
+        *self.open.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
     fn with_open<T>(&self, f: impl FnOnce(&OpenDb) -> Result<T, String>) -> Result<T, String> {
-        match self.open.lock().unwrap().as_ref() {
+        match self.open.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
             None => Err("[[err.noDatabase]]".to_string()),
             Some(open) => f(open),
         }
@@ -691,13 +691,13 @@ impl DBManager {
 
     // NIVEL BASICO: Caminho do banco aberto (pasta padrao dos dialogos de salvar)
     pub fn current_path(&self) -> Option<String> {
-        self.open.lock().unwrap().as_ref().map(|open| open.path.clone())
+        self.open.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(|open| open.path.clone())
     }
 
     // NIVEL BASICO: Conexao propria para a exportacao rodar em outra thread sem travar a grade
     // NIVEL TECNICO: same database instance; USE makes the source tables resolve unqualified
     pub fn export_connection(&self) -> Result<Connection, String> {
-        let guard = self.open.lock().unwrap();
+        let guard = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         let open = guard.as_ref().ok_or("[[err.noDatabase]]")?;
         let conn = open.engine.conn.try_clone().map_err(|e| format!("Failed to clone connection: {e}"))?;
         conn.execute_batch(&format!("USE {}", ident(open.catalog)))
