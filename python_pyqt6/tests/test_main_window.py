@@ -589,6 +589,28 @@ def test_terms_this_table_without_a_table_does_not_search(qtbot, window: MainWin
     assert len(jobs) == 1
 
 
+def test_terms_preferences_enter_is_ok_except_on_cancel(qtbot, window: MainWindow) -> None:
+    # revisao 1.4.1 (como Go, Tauri e Zig): Enter com o foco no Cancelar cancela; num radio, aplica o OK
+    from PyQt6.QtTest import QTest
+    from PyQt6.QtWidgets import QDialog, QPushButton
+    from ui.dialogs import TermsPreferences
+
+    def open_box() -> TermsPreferences:
+        before = set(window.findChildren(TermsPreferences))
+        window.show_terms_preferences()
+        (box,) = set(window.findChildren(TermsPreferences)) - before
+        box.options.match["contains"].setChecked(True)
+        return box
+
+    box = open_box()
+    cancel = next(b for b in box.findChildren(QPushButton) if b.text() == "Cancel")
+    QTest.keyClick(cancel, Qt.Key.Key_Return)
+    assert box.result() == QDialog.DialogCode.Rejected and window.match_actions["whole"].isChecked()
+    box = open_box()
+    QTest.keyClick(box.options.match["contains"], Qt.Key.Key_Return)
+    assert box.result() == QDialog.DialogCode.Accepted and window.match_actions["contains"].isChecked()
+
+
 def test_terms_preferences_apply_to_this_run_only(qtbot, window: MainWindow) -> None:
     # BRIEF 22: Preferencias... muda as proximas pesquisas e nada grava; linha em branco e " - " contam conforme a caixa
     from ui.dialogs import TermsPreferences
