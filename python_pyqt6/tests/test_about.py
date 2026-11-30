@@ -42,7 +42,7 @@ def test_about_lines_are_the_same_in_the_four_versions() -> None:
     mdbtools = about.mdbtools_version()
     assert mdbtools == ("1.0.1" if (bundled("mdbtools") / "VERSION.txt").is_file() else "")
     tools = r"Tools: SQLite [\d.]+, DuckDB [\d.]+\S*" + (rf", mdbtools {re.escape(mdbtools)}" if mdbtools else "")
-    patterns = [r"MDB2SQL \(Python\)", r"Version 1\.4\.0 - dev", r"Python [\d.]+\S*, PyQt6 [\d.]+ \(Qt [\d.]+\)", tools,
+    patterns = [r"MDB2SQL \(Python\)", r"Version 1\.4\.1 - dev", r"Python [\d.]+\S*, PyQt6 [\d.]+ \(Qt [\d.]+\)", tools,
                 r"ODBC driver support, if installed\.", r"Author: Mauricio Menon", r"License: GPLv2"]
     assert len(lines) == len(patterns) and all(re.fullmatch(p, line) for p, line in zip(patterns, lines)), lines
     assert about.LINKS == (("GitHub", GITHUB), ("GitLab", GITLAB))
