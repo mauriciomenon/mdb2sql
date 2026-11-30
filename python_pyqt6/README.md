@@ -116,28 +116,26 @@ Tabs:
   next query that works clears the error there and in the status bar.
 - **Advanced Search** (Ctrl+4): "Search terms: each line is one term." above the box; type or paste the terms (for
   example an Excel column); a line with spaces is one term. Enter searches, Ctrl+Enter starts a new line. The line
-  under the box: `N input lines` at the left, Clear (the terms and the result) and Search at the right. A faint line
-  separates the input, the result and the terms not found; when they do not fit, the tab scrolls. Every column of
-  every table is compared as text: whole value = the cell without spaces at the ends is the term; contains = the cell
-  contains it; case does not count. A repeated term is searched once; a header pasted from Excel is a term like any
-  other. Preferences... (left of the result actions) sets, for the next searches of this run: Term matching (Whole
+  under the box: `N input lines` at the left, Clear (the terms and the result) and Search at the right. Every column
+  of every table is compared as text: whole value = the cell without spaces at the ends is the term; contains = the
+  cell contains it; case does not count. A repeated term is searched once; a header pasted from Excel is a term like
+  any other. Preferences... (left of the result actions) sets, for the next searches of this run: Term matching (Whole
   value / Contains), Search in (This table / All tables; with This table the summary ends with `(only in <table>)`)
   and Input lines (Ignore blank lines, Ignore lines with only "-": " - " is skipped, "CGS-1" stays). Unchecked, a
-  blank line is a term that finds empty cells and "-" is a term like any other. The defaults (Whole value, All
-  tables, both boxes checked) are in Settings > Preferences... > Advanced Search. The search runs in the database
-  engine with progress and Cancel. The result: the summary, `X of Y terms found: N rows in M tables`; the tables with
-  hits as `table (n)` and the grid of the chosen one: the columns of the table (names, order and types as in the
-  table, nothing added), each row found once, in the order of the first term that found it and then of the table,
-  limited by "Rows"; then `table: showing X of Y rows`. Then Preferences... at the left and, at the right, Export...
-  (the report: Excel, CSV folder, SQLite or DuckDB, one sheet/table/file per table with hits, named after it, with the
-  rows found; name `<database> - Advanced Search.xlsx`, in Portuguese `<banco> - Pesquisa Avançada.xlsx`), Copy Data
-  (the rows found in this table, with header, TAB separated, pastes into Excel as exactly the found rows) and Save
-  (the report in Excel). Last, the terms not found, one per line, with Copy under the box at the right. Search, Save
-  and that Copy are the highlighted buttons; every button has the same size. Right-click on the grid: the three copy
-  items, Copy the rows found in this table and the report. In Whole value, a term that reads as a number (dot or comma decimal: 216, 216,0, 1.234,5,
-  1,234.5) matches the numeric columns of the table by value (216 finds 216 and 216.0, never 2160 or 216.5); text
-  columns are compared as text. DB3 (287 tables), a list of 9 terms, whole value, all tables: 6.8 s on the
-  SQLite file, 3.6 s on the DuckDB file.
+  blank line is a term that finds empty cells and "-" is a term like any other. The defaults (Whole value, All tables,
+  both boxes checked) are in Settings > Preferences... > Advanced Search. The search runs in the database engine with
+  progress and Cancel. The result: the summary, `X of Y terms found: N rows in M tables`; the tables with hits as
+  `table (n)` and the grid of the chosen one: the columns of the table (names, order and types as in the table,
+  nothing added), each row found once, in the order of the first term that found it and then of the table, limited by
+  "Rows"; then `table: showing X of Y rows`. Then Preferences... at the left and, at the right, Export... (the report:
+  Excel, CSV folder, SQLite or DuckDB, one sheet/table/file per table with hits, named after it, with the rows found;
+  name `<database> - Advanced Search.xlsx`, in Portuguese `<banco> - Pesquisa Avançada.xlsx`), Copy Data (the rows
+  found in this table, with header, TAB separated, pastes into Excel as exactly the found rows) and Save (the report
+  in Excel). Last, the terms not found, one per line, with Copy under the box at the right. Right-click on the grid:
+  the three copy items, Copy the rows found in this table and the report. In Whole value, a term that reads as a
+  number (dot or comma decimal: 216, 216,0, 1.234,5, 1,234.5) matches the numeric columns of the table by value (216
+  finds 216 and 216.0, never 2160 or 216.5); text columns are compared as text. DB3 (287 tables), a list of 9 terms,
+  whole value, all tables: 6.8 s on the SQLite file, 3.6 s on the DuckDB file.
 
 Menus:
 
