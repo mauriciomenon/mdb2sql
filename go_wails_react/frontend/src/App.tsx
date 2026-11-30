@@ -1068,9 +1068,11 @@ function App() {
   // Cancel; the answer of an older search never shows
   const termsInfo = useMemo(() => parseTerms(termsText, ignore), [termsText, ignore]);
   const inputLines = termsInfo.terms.length + termsInfo.repeated; // the lines that are terms, repeats too
+  // "This table" with no table open: nothing to search (review 29/11: it searched every table)
+  const canSearchTerms = termsInfo.terms.length > 0 && (termsScope === 'all' || !!selectedTable);
   async function runTerms() {
     const b = window.go?.main?.App;
-    if (!b?.SearchTerms || termsInfo.terms.length === 0 || tables.length === 0 || busy) return;
+    if (!b?.SearchTerms || !canSearchTerms || tables.length === 0 || busy) return;
     const contains = match === 'contains';
     const req = ++termsReq.current;
     setTermsRes(null);
@@ -1285,7 +1287,7 @@ function App() {
     { label: t('fav.toggle'), kbd: 'Ctrl+D', on: !!selectedTable, run: () => toggleFavorite(selectedTable) },
     { sep: true },
     { label: t('menu.runSql'), kbd: 'Ctrl+Enter', on: view === 'sql' && !!sql.trim() && !querying, run: () => runSql() },
-    { label: t('terms.run'), kbd: 'Enter', on: view === 'terms' && termsInfo.terms.length > 0, run: runTerms },
+    { label: t('terms.run'), kbd: 'Enter', on: view === 'terms' && canSearchTerms, run: runTerms },
     { sep: true },
     { label: t('menu.log'), kbd: 'Ctrl+L', checked: logOpen, run: () => toggleLog() },
   ];
@@ -1628,7 +1630,7 @@ function App() {
                   <button disabled={!termsText && !termsRes} onClick={clearTerms}>
                     <Sized text={t('terms.clear')} all={SAME_BUTTONS} />
                   </button>
-                  <button className="primary" disabled={termsInfo.terms.length === 0} onClick={runTerms} title="Enter">
+                  <button className="primary" disabled={!canSearchTerms} onClick={runTerms} title="Enter">
                     <Sized text={t('terms.search')} all={SAME_BUTTONS} />
                   </button>
                 </div>
