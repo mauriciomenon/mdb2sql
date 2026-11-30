@@ -31,6 +31,7 @@ pub const List = struct {
 pub const Ignore = struct { blank: bool = true, dash: bool = true };
 
 pub fn parse(a: Allocator, text: []const u8, ignore: Ignore) Allocator.Error!List {
+    if (text.len == 0) return .{ .terms = &.{}, .repeated = 0 }; // caixa vazia: nenhuma linha (revisao 29/11)
     var seen: std.StringHashMapUnmanaged(void) = .empty;
     defer {
         var keys = seen.keyIterator();
@@ -414,6 +415,9 @@ test "terms of the box: one per non-empty line, trimmed, a repeated one counts o
     try t.expectEqualStrings("Bomba 1", list.terms[1]);
     try t.expectEqualStrings("Z\tY", list.terms[2]);
     try t.expectEqual(3, list.repeated);
+    // revisao 29/11: a caixa vazia nao tem linha, mesmo mantendo as em branco (pesquisava o termo vazio)
+    const empty = try parse(t.allocator, "", .{ .blank = false, .dash = false });
+    try t.expect(empty.terms.len == 0 and empty.repeated == 0);
     const none = try parse(t.allocator, " \r\n\n", .{});
     defer t.allocator.free(none.terms);
     try t.expect(none.terms.len == 0 and none.repeated == 0);

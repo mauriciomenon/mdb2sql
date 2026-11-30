@@ -2440,8 +2440,7 @@ const App = struct {
                     if (ig.igMenuItem_Bool(n, null, i18n.lang == l, true)) app.want_lang = l;
                 }
             }
-            // as opcoes da tela, com o padrao gravado: escopo da busca e NULL
-            ig.igSeparator();
+            // as opcoes da tela, com o padrao gravado: escopo da busca e NULL (sem separador: como nas outras 3)
             var sb: [96]u8 = undefined;
             if (ig.igBeginMenu(idLabel(&sb, "menu_search_scope", "scope"), true)) {
                 defer ig.igEndMenu();
@@ -2601,14 +2600,16 @@ const App = struct {
         ig.igSpacing();
         const bw = dialogButtonWidth(&.{ "ok", "cancel" });
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (2 * bw + ig.igGetStyle().*.ItemSpacing.x)));
-        if (ig.igButton(tr("ok"), .{ .x = bw, .y = 0 })) {
+        // Enter = OK, Esc = Cancelar (antes o Enter fora de um botao caia no Cancelar e perdia as escolhas)
+        const enter = ig.igIsKeyPressed_Bool(ig.ImGuiKey_Enter, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_KeypadEnter, false);
+        if (ig.igButton(tr("ok"), .{ .x = bw, .y = 0 }) or enter) {
             app.applyPrefs(w.*);
             app.prefs_open = null;
             return ig.igCloseCurrentPopup();
         }
         focusOnAppear();
         ig.igSameLine(0, -1);
-        if (sizedButton(tr("cancel"), bw, false) or dialogKeyClose()) {
+        if (sizedButton(tr("cancel"), bw, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) {
             app.prefs_open = null;
             ig.igCloseCurrentPopup();
         }
