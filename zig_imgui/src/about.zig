@@ -305,6 +305,15 @@ test "review 1.4.1: the Advanced Search boxes with the mockup v8 px, the same in
     try expectOrder("fn drawTerms(", &.{ "const box_h = px(170);", "\"##terms\"", "const nf_box_h = px(110);", "@max(px(200),", "\"##notfound\"" });
 }
 
+test "review 1.4.1: the save box of the Advanced Search report has its title, as Python, Go and Tauri" {
+    const ui = @embedFile("main.zig");
+    try std.testing.expect(std.mem.indexOf(u8, ui, ".terms_xlsx, .terms_sqlite, .terms_duckdb => tr(\"export_terms\"),") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, "dialog.pick(app.io, dkind, app.hwnd, box_title, initial, &path_buf)") != null);
+    const dlg = @embedFile("dialog.zig");
+    try std.testing.expect(std.mem.indexOf(u8, dlg, ".lpstrTitle = if (tn > 0) &title_w else null,") != null);
+    try std.testing.expectEqual(2, std.mem.count(u8, dlg, ".lpstrTitle = if (tn > 0) &title_w else null,")); // pick e pickSave
+}
+
 test "review 1.4.1: report off with 0 tables, Enter on Cancel does not save, SQL filter count inside the window, neutral buttons" {
     const ui = @embedFile("main.zig");
     // relatorio 2.3: Arquivo > Exportar > Relatorio e o Exportar... da aba so com alguma tabela achada

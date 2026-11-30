@@ -92,13 +92,17 @@ pub var unavailable = false;
 
 // Caminho escolhido em UTF-8 dentro de `out`, ou null se o usuario cancelou (ou nao ha dialogo: Linux sem zenity).
 // `initial` e o caminho sugerido: pasta + nome (o dialogo abre nessa pasta), ou so a pasta (abrir).
-pub fn pick(io: std.Io, kind: Kind, owner: ?*anyopaque, initial: []const u8, out: *PathBuf) ?[]const u8 {
-    return if (is_windows) pickWindows(kind, owner, initial, out) else pickZenity(io, kind, initial, out);
+// `title` vazio = o titulo padrao do sistema (o relatorio da Pesquisa Avancada tem o seu, como nas outras 3)
+pub fn pick(io: std.Io, kind: Kind, owner: ?*anyopaque, title: []const u8, initial: []const u8, out: *PathBuf) ?[]const u8 {
+    return if (is_windows) pickWindows(kind, owner, title, initial, out) else pickZenity(io, kind, title, initial, out);
 }
 
-fn pickWindows(kind: Kind, owner: ?*anyopaque, initial: []const u8, out: *PathBuf) ?[]const u8 {
+fn pickWindows(kind: Kind, owner: ?*anyopaque, title: []const u8, initial: []const u8, out: *PathBuf) ?[]const u8 {
     var file: [max_path]u16 = @splat(0);
     var dir: [max_path:0]u16 = @splat(0);
+    var title_w: [512:0]u16 = @splat(0);
+    const tn = if (title.len < title_w.len) std.unicode.wtf8ToWtf16Le(&title_w, title) catch 0 else 0;
+    title_w[tn] = 0;
     if (kind == .open_db) {
         // abrir: so a pasta inicial
         const n = std.unicode.wtf8ToWtf16Le(&dir, initial) catch 0;
@@ -114,6 +118,7 @@ fn pickWindows(kind: Kind, owner: ?*anyopaque, initial: []const u8, out: *PathBu
         .lpstrFile = &file,
         .nMaxFile = file.len,
         .lpstrInitialDir = if (dir[0] != 0) &dir else null,
+        .lpstrTitle = if (tn > 0) &title_w else null,
         .Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY,
     };
     const ok = switch (kind) {
@@ -301,12 +306,13 @@ fn runZenity(io: std.Io, a: std.mem.Allocator, argv: []const []const u8, out: *P
 }
 
 // zenity --file-selection com o filtro do tipo
-fn pickZenity(io: std.Io, kind: Kind, initial: []const u8, out: *PathBuf) ?[]const u8 {
+fn pickZenity(io: std.Io, kind: Kind, title: []const u8, initial: []const u8, out: *PathBuf) ?[]const u8 {
     var arena_state: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
     var argv: std.ArrayList([]const u8) = .empty;
     argv.appendSlice(a, &.{ "zenity", "--file-selection" }) catch return null;
+    if (title.len > 0) argv.append(a, std.fmt.allocPrint(a, "--title={s}", .{title}) catch return null) catch return null;
     const filter: []const u8 = switch (kind) {
         .open_db => std.fmt.allocPrint(a, "--file-filter={s} | *.accdb *.mdb *.sqlite *.sqlite3 *.db *.duckdb", .{i18n.tr("dlg_databases")}) catch return null,
         .save_csv => "--file-filter=CSV | *.csv",

@@ -2001,7 +2001,7 @@ const App = struct {
         app.want_lang = null;
         if (app.want_browse) {
             var buf: dialog.PathBuf = undefined;
-            if (dialog.pick(app.io, .open_db, app.hwnd, app.prefs.lastDir(), &buf)) |p| {
+            if (dialog.pick(app.io, .open_db, app.hwnd, "", app.prefs.lastDir(), &buf)) |p| {
                 app.setPath(p);
                 app.want_open = true;
             } else if (dialog.unavailable) app.status.set(true, "err_no_dialog", .{});
@@ -2137,7 +2137,12 @@ const App = struct {
         };
         var path_buf: dialog.PathBuf = undefined;
         // um CSV por tabela ou por aba: o seletor de pasta nativo
-        const picked = if (kind.toFolder()) app.pickExportFolder(kind, dir, &path_buf) else dialog.pick(app.io, dkind, app.hwnd, initial, &path_buf);
+        // o relatorio da Pesquisa Avancada com o titulo dele na caixa, como Python, Go e Tauri (revisao 1.4.1)
+        const box_title = switch (kind) {
+            .terms_xlsx, .terms_sqlite, .terms_duckdb => tr("export_terms"),
+            else => "",
+        };
+        const picked = if (kind.toFolder()) app.pickExportFolder(kind, dir, &path_buf) else dialog.pick(app.io, dkind, app.hwnd, box_title, initial, &path_buf);
         const dest = picked orelse {
             if (!kind.toFolder() and dialog.unavailable) app.status.set(true, "err_no_dialog", .{});
             return;
