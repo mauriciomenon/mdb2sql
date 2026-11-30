@@ -64,6 +64,10 @@ export const termLines = (text) => (text ? text.replace(/(\r\n|\n|\r)$/, '').spl
 // sua acao; numa opcao, caixa ou aba o Enter e OK. button: o botao com o foco ({ role }) ou null
 export const enterIsOk = (key, button) => key === 'Enter' && (!button || button.role === 'tab');
 
+// o texto copiado: no Windows com fim de linha CRLF, como Python (o Qt converte) e Zig; o \r\n que ja existe fica
+export const clipText = (text, windows = /Windows/.test(globalThis.navigator?.userAgent ?? '')) =>
+  windows ? text.replace(/\r?\n/g, '\r\n') : text;
+
 // inteiro com o separador de milhar do idioma sempre, como o Python: 4,452 (en), 4.452 (pt-BR e es; o Intl do espanhol
 // sozinho nao agrupa 4 digitos)
 export const groupDigits = (n, lang) => Number(n).toLocaleString(lang, { useGrouping: 'always' });

@@ -25,6 +25,7 @@
     searchWords,
     setListed,
     statusLine,
+    clipText,
     enterIsOk,
     groupDigits,
     sameButtonWidth,
@@ -1284,7 +1285,7 @@
 
   async function copyText(text) {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(clipText(text));
       return true;
     } catch (err) {
       showError(String(err), 'grid.copyFailed');

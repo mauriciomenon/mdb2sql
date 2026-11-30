@@ -4,7 +4,7 @@
   // Ctrl+Shift+C a linha. Cabecalho: arrastar a borda direita muda a largura; botao direito > Ajustar coluna / todas.
   // Aba Dados: primeira coluna com a caixa de marcar a linha (Espaco marca a linha da celula escolhida)
   import { untrack } from 'svelte';
-  import { cellText, rowToTsv } from './grid.js';
+  import { cellText, clipText, rowToTsv } from './grid.js';
 
   // actions (so a grade da aba Data): { hide(nome), columns(), showAll(), filter(nome, valor), clearFilters(),
   // all (todas as colunas da tabela), hidden (Set das ocultas), filtered }; sem ele o menu so copia e ajusta colunas
@@ -121,7 +121,7 @@
         ? cellText(selected.row[selected.col])
         : rowToTsv(names, selected.row, kind === 'row-header');
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(clipText(text));
       // chave + valores: o log da tela traduz de novo se o idioma mudar
       if (kind === 'value') onstatus('grid.copiedValue', { column: selected.col });
       else onstatus(kind === 'row-header' ? 'grid.copiedRowHeader' : 'grid.copiedRow', { count: names.length });

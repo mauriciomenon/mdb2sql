@@ -12,6 +12,7 @@ import {
   hasAllWords,
   importantEntry,
   favoritesFirst,
+  clipText,
   enterIsOk,
   groupDigits,
   parseTerms,
@@ -321,6 +322,16 @@ test('revisao 30/11: linhas da caixa, Enter nas Preferencias e largura comum', (
     [true, true, false, false],
   );
   assert.equal(sameButtonWidth([90.2, 101.4]), 134); // o maior texto + 32 px
+});
+
+test('revisao 30/11: copiar no Windows com CRLF, como Python e Zig (log, celula, linhas); fora dele, o texto como esta', () => {
+  assert.equal(clipText('10:00  a\n10:01  b\r\nc', true), '10:00  a\r\n10:01  b\r\nc');
+  assert.equal(clipText('a\nb', false), 'a\nb');
+  for (const file of ['./App.svelte', './Grid.svelte']) {
+    const code = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.equal(code.split('navigator.clipboard.writeText(').length - 1, 1, file); // um lugar so que copia
+    assert.ok(code.includes('navigator.clipboard.writeText(clipText(text))'), file);
+  }
 });
 
 test('revisao 30/11: milhar sempre, como o Python (o espanhol tambem em 4 digitos)', () => {
