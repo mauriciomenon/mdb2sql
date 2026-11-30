@@ -290,3 +290,11 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
 test "review 30/11: idle, the window waits for an event instead of drawing 60 frames a second" {
     try expectOrder("var idle_frames: u32 = 0;", &.{ "while (!app.quit)", "!app.slot.busy() and idle_frames > 3", "glfw.waitEventsTimeout(0.25);", "idle_frames = 0;", "glfw.pollEvents();", "idle_frames +|= 1;" });
 }
+
+test "review 30/11: +32 px and 200 px measured against the 18.6 font (14 px letter), not 14" {
+    const ui = @embedFile("main.zig");
+    try std.testing.expect(std.mem.indexOf(u8, ui, "return w + px(32);") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, "@max(px(200),") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, "igGetFontSize() / 14") == null);
+    try std.testing.expectEqual(2, std.mem.count(u8, ui, "font_size_100 * scale"));
+}

@@ -970,12 +970,20 @@ fn button(label: [*:0]const u8) bool {
 // idiomas com 16 px de cada lado; nunca a do proprio texto
 const same_keys = [_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy" };
 
+// tamanho da fonte do ImGui a 100%: 18.6 = letra de 14 px (o ImGui mede a altura da linha, 1.33x a letra no Segoe UI)
+const font_size_100: f32 = 18.6;
+
+// `v` pixels a 100% na escala da tela (a fonte carregada com font_size_100 x a escala do monitor)
+fn px(v: f32) f32 {
+    return v * ig.igGetFontSize() / font_size_100;
+}
+
 fn sameWidth() f32 {
     var w: f32 = 0;
     inline for (i18n.catalogs) |C| inline for (same_keys) |k| {
         w = @max(w, textWidth(@field(C, k)));
     };
-    return w + 32 * ig.igGetFontSize() / 14; // + 32 px a 100% (fonte de 14 px), como Python, Go, Tauri e o mockup v8
+    return w + px(32); // o maior texto + 32 px, como Python, Go, Tauri e o mockup v8
 }
 
 // Botao da largura `w` (0: a do texto). primary = a acao principal da area, no azul do tema com o texto escuro do
@@ -3225,7 +3233,7 @@ const App = struct {
         const sp = st.*.ItemSpacing.y;
         const nf_box_h = ig.igGetTextLineHeight() * 5 + 2 * st.*.FramePadding.y;
         const below = (frame + sp) + (2 * faint_pad + 1 + sp) + (ig.igGetTextLineHeight() + sp) + (nf_box_h + sp) + frame;
-        const area_h = @max(200 * ig.igGetFontSize() / 14, ig.igGetContentRegionAvail().y - below - sp); // 200 px a 100%
+        const area_h = @max(px(200), ig.igGetContentRegionAvail().y - below - sp); // no minimo 200 px, como nas outras 3
         _ = ig.igBeginChild_Str("##terms_result", .{ .x = 0, .y = area_h }, 0, ig.ImGuiWindowFlags_NoScrollbar);
         app.drawTermsResult();
         ig.igEndChild();
@@ -4184,10 +4192,10 @@ fn run(init: std.process.Init) !void {
     // Os glifos (acentos, setas U+2190-21FF) entram no atlas sob demanda (fontes dinamicas do Dear ImGui 1.92+)
     _ = for (platform.fonts) |font| {
         if (std.Io.Dir.cwd().access(init.io, font, .{})) |_| {
-            _ = shim_add_font(font, 18.6 * scale);
+            _ = shim_add_font(font, font_size_100 * scale);
             // a estrela das favoritas (U+2605) e as setas das paginas (U+25B6, U+25C0) de outra fonte, juntada a esta
             for (platform.star_fonts) |star| if (std.Io.Dir.cwd().access(init.io, star, .{})) |_| {
-                _ = shim_merge_glyphs(star, 18.6 * scale, &symbol_glyphs);
+                _ = shim_merge_glyphs(star, font_size_100 * scale, &symbol_glyphs);
                 break;
             } else |_| {};
             break true;
