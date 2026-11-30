@@ -404,6 +404,7 @@ fn cancel_export(state: State<'_, AppState>) {
 fn search_terms(
     app: AppHandle,
     terms: Vec<String>,
+    ignore: terms::Ignore,
     whole: bool,
     table: Option<String>,
     state: State<'_, AppState>,
@@ -421,7 +422,7 @@ fn search_terms(
         (manager.export_connection()?, tables)
     };
     *state.terms_interrupt.lock().unwrap_or_else(PoisonError::into_inner) = Some((run, conn.interrupt_handle()));
-    let found = terms::search(&conn, &terms, whole, &tables, &mut |done, total, item| {
+    let found = terms::search(&conn, &terms, ignore, whole, &tables, &mut |done, total, item| {
         if stopped() {
             return Err(cancelled());
         }

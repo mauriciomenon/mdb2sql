@@ -1133,7 +1133,7 @@
     progressDialog.showModal();
     try {
       const table = termsScope === 'table' ? selectedTable : null;
-      const hits = await invoke('search_terms', { terms, whole: match === 'whole', table });
+      const hits = await invoke('search_terms', { terms, ignore, whole: match === 'whole', table });
       if (run !== termsRun) return;
       termsResult = { terms, only: table, ...termsOutcome(terms, hits) };
       showStatus(termsKey(termsResult), termsValues(termsResult));

@@ -94,7 +94,8 @@ test('Advanced Search: lines of the box, Enter on an option is OK, progress wind
   // a pesquisa: a janela de progresso com Cancelar enquanto roda; Contem chegou ao backend
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await waitFor(() => expect(last('search_terms')).toBeTruthy());
-  expect(last('search_terms')).toMatchObject({ terms: ['a', 'b'], whole: false });
+  // o backend limpa as linhas de novo com as mesmas Preferencias (terms.rs clean, revisao 30/11)
+  expect(last('search_terms')).toMatchObject({ terms: ['a', 'b'], ignore: { blank: true, dash: true }, whole: false });
   const progress = document.querySelector('dialog.progress');
   expect(progress.open).toBe(true);
   await fireEvent.click(within(progress).getByRole('button', { name: 'Cancel' }));

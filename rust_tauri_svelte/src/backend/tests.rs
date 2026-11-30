@@ -1427,7 +1427,7 @@ mod tests {
         let hit = |ord: usize, table: &str, count: i64| TermHit { ord, table: table.to_string(), count };
 
         let conn = manager.export_connection().unwrap();
-        let whole = terms::search(&conn, &terms, true, &tables, &mut ok_progress()).unwrap();
+        let whole = terms::search(&conn, &terms, Default::default(), true, &tables, &mut ok_progress()).unwrap();
         // secao 19 d: cada linha conta uma vez, no primeiro termo que a achou; "238" so achou a linha de "generador x" (0)
         // e "2024-01-02" a de "GENERADOR Y" (0): os dois foram encontrados
         assert_eq!(whole, [hit(1, "a_pts", 2), hit(2, "a_pts", 1), hit(3, "a_pts", 0), hit(2, "b_other", 1), hit(4, "b_other", 0)]);
@@ -1442,22 +1442,22 @@ mod tests {
 
         // Contem: "Y" acha as linhas de GENERADOR Y, ja contadas pelo termo dele (0)
         let conn = manager.export_connection().unwrap();
-        let contains = terms::search(&conn, &terms, false, &tables, &mut ok_progress()).unwrap();
+        let contains = terms::search(&conn, &terms, Default::default(), false, &tables, &mut ok_progress()).unwrap();
         assert_eq!(
             contains,
             [hit(1, "a_pts", 2), hit(2, "a_pts", 1), hit(3, "a_pts", 0), hit(5, "a_pts", 0), hit(2, "b_other", 1), hit(4, "b_other", 0), hit(5, "b_other", 0)]
         );
         // so esta tabela
         let conn = manager.export_connection().unwrap();
-        assert_eq!(terms::search(&conn, &terms, true, &["b_other".to_string()], &mut ok_progress()).unwrap(), [hit(2, "b_other", 1), hit(4, "b_other", 0)]);
+        assert_eq!(terms::search(&conn, &terms, Default::default(), true, &["b_other".to_string()], &mut ok_progress()).unwrap(), [hit(2, "b_other", 1), hit(4, "b_other", 0)]);
         // Cancelar (o progresso devolve erro) para a pesquisa
         let conn = manager.export_connection().unwrap();
-        assert!(terms::search(&conn, &terms, true, &tables, &mut |_, _, _| Err("[[err.searchCancelled]]".into())).is_err());
+        assert!(terms::search(&conn, &terms, Default::default(), true, &tables, &mut |_, _, _| Err("[[err.searchCancelled]]".into())).is_err());
 
         // relatorio da pesquisa por inteiro (secao 19 d): so uma aba (tabela, arquivo CSV) por tabela com acerto, com o nome
         // dela, as linhas achadas uma vez e as colunas originais; sem "Resultado Filtro" nem coluna Termo
         let conn = manager.export_connection().unwrap();
-        terms::search(&conn, &terms, true, &tables, &mut ok_progress()).unwrap();
+        terms::search(&conn, &terms, Default::default(), true, &tables, &mut ok_progress()).unwrap();
         let with_hits = ["a_pts".to_string(), "b_other".to_string()];
         let names = terms::report(&conn, &with_hits).unwrap();
         assert_eq!(names, with_hits);
@@ -1526,7 +1526,7 @@ mod tests {
         let hit = |ord: usize, count: i64| TermHit { ord, table: "n".to_string(), count };
         let search = |terms: &[&str]| {
             let terms: Vec<String> = terms.iter().map(|t| t.to_string()).collect();
-            terms::search(&manager.export_connection().unwrap(), &terms, true, &["n".to_string()], &mut ok_progress()).unwrap()
+            terms::search(&manager.export_connection().unwrap(), &terms, Default::default(), true, &["n".to_string()], &mut ok_progress()).unwrap()
         };
         // "216": linha 1 (i 216) e linha 5 (o texto "216"); nunca 2160 nem 216.5 (linha 2) nem o texto "216,0"
         // "0,1": d 0.1 (linha 1); "1234.5": m 1234.50 (linha 1; o texto "1.234,5" da linha 2 nao); "1,234": i 1234 (linha
@@ -1577,7 +1577,7 @@ mod tests {
         let manager = DBManager::new();
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let conn = manager.export_connection().unwrap();
-        terms::search(&conn, &["A".to_string()], true, &["t".to_string()], &mut ok_progress()).unwrap();
+        terms::search(&conn, &["A".to_string()], Default::default(), true, &["t".to_string()], &mut ok_progress()).unwrap();
         let rows = terms::rows(&conn, "t", usize::MAX).unwrap();
         let names: Vec<&str> = rows.columns.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["Termo", "Termo_", "v"]);
@@ -1599,11 +1599,39 @@ mod tests {
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         for (whole, want) in [(true, vec![1, 2, 3]), (false, vec![1, 2, 3, 4])] {
             let conn = manager.export_connection().unwrap(); // uma conexao por pesquisa, como o app
-            terms::search(&conn, &[String::new(), "-".to_string()], whole, &["b".to_string()], &mut ok_progress()).unwrap();
+            terms::search(&conn, &[String::new(), "-".to_string()], Default::default(), whole, &["b".to_string()], &mut ok_progress()).unwrap();
             let mut ids: Vec<i64> = terms::rows(&conn, "b", usize::MAX).unwrap().rows.iter().map(|r| r["id"].as_i64().unwrap()).collect();
             ids.sort();
             assert_eq!(ids, want, "whole {whole}");
         }
+    }
+
+    // revisao 30/11 (3.3): o backend limpa as linhas como o Go (CleanTerms) e o Zig (parse): pontas sem espacos, repetido
+    // (maiusculas e minusculas Unicode) uma vez, na posicao da primeira linha; em branco e "-" saem so com a Preferencia
+    #[test]
+    fn search_cleans_and_dedups_terms_like_go_and_zig() {
+        use crate::backend::terms::{self, Ignore, TermHit};
+        let lines: Vec<String> = ["  Tensão ", "TENSÃO", "", " - ", "tensão", "x"].map(String::from).to_vec();
+        let both = Ignore { blank: true, dash: true };
+        assert_eq!(terms::clean(&lines, both), [(0, "Tensão"), (5, "x")]);
+        assert_eq!(terms::clean(&lines, Ignore::default()), [(0, "Tensão"), (2, ""), (3, "-"), (5, "x")]);
+        assert_eq!(terms::clean(&lines, Ignore { blank: true, dash: false }), [(0, "Tensão"), (3, "-"), (5, "x")]);
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("clean.duckdb");
+        duckdb::Connection::open(&path)
+            .unwrap()
+            .execute_batch("CREATE TABLE c (id INTEGER, txt VARCHAR); INSERT INTO c VALUES (1, 'tensão'), (2, ''), (3, 'x');")
+            .unwrap();
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let hit = |ord: usize, count: i64| TermHit { ord, table: "c".to_string(), count };
+        for whole in [true, false] {
+            let conn = manager.export_connection().unwrap();
+            // a linha repetida nao vira um segundo termo (antes: ord 1 e 4 tambem, com 0 linhas)
+            assert_eq!(terms::search(&conn, &lines, both, whole, &["c".to_string()], &mut ok_progress()).unwrap(), [hit(0, 1), hit(5, 1)], "whole {whole}");
+        }
+        let conn = manager.export_connection().unwrap();
+        assert_eq!(terms::search(&conn, &lines, Ignore::default(), true, &["c".to_string()], &mut ok_progress()).unwrap(), [hit(0, 1), hit(2, 1), hit(5, 1)]);
     }
 
     // revisao do Python (P1): as marcadas voltam na ordem da tabela (ORDER BY rowid) tambem numa tabela grande, lida em
@@ -1794,7 +1822,7 @@ mod tests {
             for whole in [true, false] {
                 let conn = manager.export_connection().unwrap();
                 let t = std::time::Instant::now();
-                let hits = terms::search(&conn, &terms, whole, &tables, &mut ok_progress()).unwrap();
+                let hits = terms::search(&conn, &terms, Default::default(), whole, &tables, &mut ok_progress()).unwrap();
                 let time = t.elapsed();
                 let mut with_hits: Vec<String> = hits.iter().map(|h| h.table.clone()).collect();
                 with_hits.dedup();
@@ -1839,7 +1867,7 @@ mod tests {
             let numbers: Vec<String> = ["238", "2190", "50", "0,1", "216,0", "U9A"].map(String::from).to_vec();
             let conn = manager.export_connection().unwrap();
             let t = std::time::Instant::now();
-            let hits = terms::search(&conn, &numbers, true, &tables, &mut ok_progress()).unwrap();
+            let hits = terms::search(&conn, &numbers, Default::default(), true, &tables, &mut ok_progress()).unwrap();
             eprintln!("DB3 numeric terms whole=true: {} terms, all tables in {:?}; {} term x table hits", numbers.len(), t.elapsed(), hits.len());
         }
     }

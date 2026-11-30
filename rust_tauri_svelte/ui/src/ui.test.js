@@ -633,7 +633,7 @@ test('Terms tab: label and box, Clear and Search, faint lines, result, actions, 
   assert.doesNotMatch(appFunction('setDefaultScope'), /termsScope/);
   assert.match(appFunction('runTerms'), /const table = termsScope === 'table' \? selectedTable : null;[\s\S]*termsResult = \{ terms, only: table, \.\.\.termsOutcome\(terms, hits\) \};\s*showStatus\(termsKey\(termsResult\), termsValues\(termsResult\)\);/);
   const run = appFunction('runTerms');
-  assert.match(run, /const hits = await invoke\('search_terms', \{ terms, whole: match === 'whole', table \}\);\s*if \(run !== termsRun\) return;/);
+  assert.match(run, /const hits = await invoke\('search_terms', \{ terms, ignore, whole: match === 'whole', table \}\);\s*if \(run !== termsRun\) return;/);
   assert.match(run, /if \(termsResult\.tables\.length\) await openTermsTable\(termsResult\.tables\[0\]\.table\);/); // a primeira ja escolhida
   assert.match(appFunction('dropTerms'), /termsRun\+\+;\s*termsWork = null;\s*termsResult = null;/);
   // a grade: limite de linhas como em Dados (Linhas 100/500/1000)

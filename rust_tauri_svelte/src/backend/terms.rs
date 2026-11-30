@@ -10,7 +10,8 @@
 
 use super::db_manager::{ColumnSchema, SqlResult, all_columns, has_rowid, ident, is_number, rows_to_json, table_info};
 use duckdb::Connection;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 const TERMS: &str = "\"mdb2sql terms\""; // (ord INTEGER, term VARCHAR): os termos na ordem colada
 const KEYS: &str = "\"mdb2sql keys\""; // (ord INTEGER, key VARCHAR): chaves do valor inteiro de cada termo (texto e numero)
@@ -61,20 +62,43 @@ pub struct TermHit {
     pub count: i64,
 }
 
-// NIVEL BASICO: Pesquisa `terms` nas tabelas `tables`, na ordem delas. A tela (grid.js parseTerms) ja tirou os
-// espacos das pontas, os repetidos e as linhas ignoradas pelas Preferencias; o termo vazio so chega se mantido.
-// whole: valor inteiro (a celula e o termo); senao contem. Devolve cada termo x tabela com acerto; o que nao aparece
-// nao foi encontrado. progress(feitas, total, tabela) roda antes de cada tabela e devolve Err para cancelar
+// NIVEL BASICO: Linhas que nao sao termo (Preferencias da Pesquisa Avancada, secao 22): em branco e so com "-" (" - "
+// tambem; "CGS-1" fica). Desligada, a linha e termo: o vazio acha celula vazia, "-" e um termo como os outros
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+pub struct Ignore {
+    pub blank: bool,
+    pub dash: bool,
+}
+
+// NIVEL BASICO: Os termos das linhas, como o Go (CleanTerms) e o Zig (parse): sem espacos nas pontas, sem as linhas
+// de `ignore` e cada termo uma vez (maiusculas e minusculas Unicode iguais: "Tensão" = "TENSÃO"), com a posicao da
+// linha na lista recebida (o `ord` dos acertos aponta a linha que a tela mandou)
+pub fn clean(lines: &[String], ignore: Ignore) -> Vec<(usize, &str)> {
+    let mut seen = HashSet::new();
+    lines
+        .iter()
+        .map(|line| line.trim())
+        .enumerate()
+        .filter(|&(_, term)| !(ignore.blank && term.is_empty()) && !(ignore.dash && term == "-"))
+        .filter(|&(_, term)| seen.insert(term.to_lowercase()))
+        .collect()
+}
+
+// NIVEL BASICO: Pesquisa `terms` (as linhas da caixa, limpas por `clean` com `ignore`) nas tabelas `tables`, na ordem
+// delas. whole: valor inteiro (a celula e o termo); senao contem. Devolve cada termo x tabela com acerto; o que nao
+// aparece nao foi encontrado. progress(feitas, total, tabela) roda antes de cada tabela e devolve Err para cancelar
 // NIVEL TECNICO: whole value unnests the cells of each row and hash-joins them with the terms (the time does not grow
 // with the number of terms); contains joins the row text (cells joined by a line break, which a term never has) with
 // every term. A row found by two terms is stored twice, once per term.
 pub fn search(
     conn: &Connection,
     terms: &[String],
+    ignore: Ignore,
     whole: bool,
     tables: &[String],
     progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
 ) -> Result<Vec<TermHit>, String> {
+    let terms = clean(terms, ignore);
     let run = |sql: &str| conn.execute_batch(sql).map_err(|e| e.to_string());
     run(&format!(
         "CREATE TEMP TABLE {TERMS} (ord INTEGER, term VARCHAR); BEGIN TRANSACTION"
@@ -82,7 +106,7 @@ pub fn search(
     {
         let mut insert = conn.prepare(&format!("INSERT INTO {TERMS} VALUES (?, ?)")).map_err(|e| e.to_string())?;
         // a linha em branco so chega aqui quando as Preferencias a mantem (secao 22): o termo vazio acha celula vazia
-        for (ord, term) in terms.iter().enumerate() {
+        for &(ord, term) in &terms {
             insert.execute(duckdb::params![ord as i64, term]).map_err(|e| e.to_string())?;
         }
     }
@@ -116,7 +140,7 @@ pub fn search(
         } else {
             let cells: Vec<String> = names.iter().map(text).collect();
             let joined = format!("lower(concat_ws(chr(10), {})) AS cell", cells.join(", "));
-            if terms.iter().any(|term| term.trim().is_empty()) {
+            if terms.iter().any(|(_, term)| term.is_empty()) {
                 // o termo vazio acha as celulas vazias (como no valor inteiro), nunca todas as linhas
                 let trimmed: Vec<String> = cells.iter().map(|c| format!("trim({c})")).collect();
                 (
