@@ -7,7 +7,8 @@ import pytest
 
 from backend.db_manager import MARK_KEY, DBManager
 from backend.export import csv_name, export_csv_folder, export_sheets
-from backend.terms import not_found, number_readings, parse_terms, report_sheets, search_terms, table_hits
+from backend.terms import (_hits_cte, hits_query, not_found, number_readings, parse_terms, report_sheets,
+                           search_terms, table_hits, term_lines)
 
 
 def _noop(*_args) -> None:
@@ -50,6 +51,23 @@ def test_preferences_ignore_blank_and_dash_only_lines() -> None:
     assert parse_terms(text) == (["a", "CGS-1"], 0)
     assert parse_terms(text, ignore_dash=False) == (["a", "-", "CGS-1"], 1)
     assert parse_terms(text, ignore_blank=False) == (["a", "", "CGS-1"], 1)
+
+
+def test_box_lines_are_split_like_the_other_three() -> None:
+    # revisao 30/11: \r\n, \n ou \r quebram a linha (Go, Tauri e Zig tambem); a quebra no fim nao abre linha; a caixa
+    # vazia nao tem linha; "N linhas de entrada" conta todas, a em branco, o "-" e a repetida incluidos
+    assert term_lines("") == [] and term_lines("\n") == [""] and term_lines("a\r\n") == ["a"]
+    assert term_lines("a\r\n\nb\rc\n") == ["a", "", "b", "c"]
+    assert term_lines("a\u2028b") == ["a\u2028b"]  # str.splitlines quebrava aqui; as outras 3 nao
+    assert len(term_lines("a\n - \n\nb\na\n")) == 5
+
+
+def test_contains_lists_the_cells_only_with_the_empty_term() -> None:
+    # revisao 30/11: como Go e Tauri, Contem so monta a lista das celulas quando ha o termo vazio
+    assert "list_contains" not in _hits_cte("t", ["a", "b"], True)
+    assert "list_contains" in _hits_cte("t", ["a", "b"], True, empty=True)
+    assert "list_contains" not in hits_query("t", ["a"], ["x"], True)[0]
+    assert "list_contains" in hits_query("t", ["a"], ["x", ""], True)[0]
 
 
 @pytest.mark.parametrize("contains", [False, True])

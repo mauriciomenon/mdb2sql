@@ -85,7 +85,7 @@ from backend.export import (
 )
 from backend.access import CONVERTER_VERSION, quote
 from backend import temp_store
-from backend.terms import not_found, parse_terms, report_sheets, search_terms, table_hits
+from backend.terms import not_found, parse_terms, report_sheets, search_terms, table_hits, term_lines
 from shared import i18n
 from shared.about import app_title
 from shared.bundle import resource
@@ -722,8 +722,7 @@ class MainWindow(QMainWindow):
         self.terms_edit.installEventFilter(self)
 
         # botoes do mesmo tamanho (_size_buttons); em destaque so Pesquisar, Salvar e o Copiar dos nao encontrados
-        self.terms_clear_button = self._button("terms.clear", lambda: (self.terms_edit.clear(), self._clear_terms(),
-                                                                       self._update_export_actions()))
+        self.terms_clear_button = self._button("terms.clear", lambda: (self.terms_edit.clear(), self._clear_terms()))
         self.terms_run_button = self._button("terms.search_button", self.run_terms, main=True)
         self.terms_count = QLabel()
         bar = QHBoxLayout()
@@ -792,7 +791,7 @@ class MainWindow(QMainWindow):
         self.terms_page.setWidgetResizable(True)
         self.terms_page.setFrameShape(QFrame.Shape.NoFrame)
         self.terms_page.setWidget(content)
-        self._clear_terms()
+        self._show_terms_summary()  # comeca vazia; as acoes ainda nao existem (_clear_terms as atualiza)
         return self.terms_page
 
     def _button(self, key: str, slot: Callable[[], object], main: bool = False) -> QPushButton:
@@ -2344,10 +2343,8 @@ class MainWindow(QMainWindow):
         return parse_terms(self.terms_edit.toPlainText(), **self.terms_ignore)
 
     def _count_terms(self) -> None:
-        # "10 linhas de entrada" (as linhas que viram termo, repetidas incluidas) enquanto o texto muda (BRIEF 18 c)
-        terms, repeated = self._terms()
-        lines = len(terms) + repeated
-        self.terms_count.setText(counted("terms.lines", lines))
+        # "10 linhas de entrada": as linhas da caixa, enquanto o texto muda; nao muda com as Preferencias (BRIEF 22)
+        self.terms_count.setText(counted("terms.lines", len(term_lines(self.terms_edit.toPlainText()))))
         self._update_run_actions()
 
     def _update_run_actions(self) -> None:
@@ -2428,6 +2425,7 @@ class MainWindow(QMainWindow):
         self.terms_info.clear()
         self.not_found_edit.clear()
         self._show_terms_summary()
+        self._update_export_actions()  # sem resultado, nada a exportar, copiar nem salvar (Limpar, busca nova, banco)
 
     def _sync_term_table(self) -> None:
         # !T: UI Automation / screen readers select an item without making it current; follow the selection

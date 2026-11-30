@@ -517,8 +517,7 @@ def test_enter_searches_and_ctrl_enter_breaks_the_line_in_the_terms_box(qtbot, w
 def test_terms_zero_lines_shift_enter_and_clear(qtbot, window: MainWindow, monkeypatch) -> None:
     # revisao 29/11: "0 linhas de entrada" na caixa vazia; Limpar so com algo a limpar e desabilita as acoes do
     # resultado; Shift+Enter quebra a linha (como nas outras 3), so o Enter sozinho pesquisa
-    from PyQt6.QtCore import QEvent
-    from PyQt6.QtGui import QKeyEvent
+    from PyQt6.QtTest import QTest
 
     runs = []
     monkeypatch.setattr(window, "run_terms", lambda: runs.append(1))
@@ -526,11 +525,19 @@ def test_terms_zero_lines_shift_enter_and_clear(qtbot, window: MainWindow, monke
     assert window.terms_count.text() == "0 input lines" and not window.terms_clear_button.isEnabled()
     window.terms_edit.setPlainText("a")
     window.terms_edit.moveCursor(QTextCursor.MoveOperation.End)
-    # !T: the filter itself, not QApplication.sendEvent/QTest: a key event through the application left Shift as the
-    # !T: global modifier state and later tests' selectRow extended the selection
-    assert window.eventFilter(window.terms_edit, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Return,
-                                                           Qt.KeyboardModifier.ShiftModifier))
+    QTest.keyClick(window.terms_edit, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+    # !T: a key without modifier after it: Qt keeps the last modifiers as the application state for the next tests
+    QTest.keyClick(window.terms_edit, Qt.Key.Key_End)
+    assert QApplication.keyboardModifiers() == Qt.KeyboardModifier.NoModifier
     assert window.terms_edit.toPlainText() == "a\n" and runs == [] and window.terms_clear_button.isEnabled()
+    assert window.terms_count.text() == "1 input line"  # a quebra no fim nao abre linha (como a colagem do Excel)
+    window.terms_result = {"hits": [("people", {0: 1})], "terms": ["a"], "rows": {"people": 1}}
+    window._update_export_actions()
+    assert all(b.isEnabled() for b in (window.terms_export_button, window.terms_copy_rows_button,
+                                       window.terms_save_button))
+    window._clear_terms()  # o que a busca nova e a troca de banco chamam, nao so o botao Limpar
+    assert not any(b.isEnabled() for b in (window.terms_export_button, window.terms_copy_rows_button,
+                                           window.terms_save_button))
     window.terms_result = {"hits": [], "terms": ["a"], "rows": {}}  # 0 tabelas achadas: nada a gravar nem copiar
     window._update_export_actions()
     assert not any(b.isEnabled() for b in (window.terms_export_button, window.terms_copy_rows_button,
@@ -540,12 +547,28 @@ def test_terms_zero_lines_shift_enter_and_clear(qtbot, window: MainWindow, monke
     assert not window.terms_clear_button.isEnabled() and not window.terms_save_button.isEnabled()
 
 
+def test_terms_this_table_needs_an_open_table(qtbot, window: MainWindow) -> None:
+    # revisao 29/11: Pesquisar em "Esta tabela" sem tabela aberta nao pesquisa: Pesquisar e Ctrl+Enter desligados
+    window.tabs.setCurrentWidget(window.terms_page)
+    window.terms_edit.setPlainText("Ana")
+    assert window.terms_run_button.isEnabled()  # Todas as tabelas
+    window.terms_scope_actions["table"].setChecked(True)
+    window._count_terms()
+    assert window.terms_run_button.isEnabled()  # ha tabela aberta
+    window.loaded_table = None
+    window._count_terms()
+    assert not window.terms_run_button.isEnabled() and not window.run_terms_action.isEnabled()
+    window.terms_scope_actions["all"].setChecked(True)
+    window._count_terms()
+    assert window.terms_run_button.isEnabled()
+
+
 def test_terms_preferences_apply_to_this_run_only(qtbot, window: MainWindow) -> None:
     # BRIEF 22: Preferencias... muda as proximas pesquisas e nada grava; linha em branco e " - " contam conforme a caixa
     from ui.dialogs import TermsPreferences
 
     window.terms_edit.setPlainText("a\n - \n\nb")
-    assert window.terms_count.text() == "2 input lines"
+    assert window.terms_count.text() == "4 input lines"  # as linhas da caixa (BRIEF 22), com as Preferencias padrao
     window.show_terms_preferences()
     box = window.findChild(TermsPreferences)
     assert box.options.values() == {"match": "whole", "scope": "all", "ignore_blank": True, "ignore_dash": True}
@@ -555,7 +578,7 @@ def test_terms_preferences_apply_to_this_run_only(qtbot, window: MainWindow) -> 
     box.options.blank.setChecked(False)
     box.accept()
     assert window.match_actions["contains"].isChecked() and window.terms_scope_actions["table"].isChecked()
-    assert window.terms_count.text() == "4 input lines"  # "-" e a linha em branco viram termo
+    assert window.terms_count.text() == "4 input lines"  # a contagem nao muda; "-" e a em branco viram termo
     assert window._terms() == (["a", "-", "", "b"], 0)
     assert QSettings().value("terms_match", "whole") == "whole" and QSettings().value("terms_ignore_dash") is None
 
@@ -578,8 +601,6 @@ def test_settings_preferences_save_the_defaults_and_apply_them(qtbot, window: Ma
     assert window.show_null_action.isChecked() and settings.value("show_null", type=bool)
     assert window.terms_defaults()["scope"] == "table"
     assert window.terms_model.null_text == "NULL"  # Exibir NULL chega a grade da Pesquisa Avancada (agy 29/11)
-    for key in ("terms_scope", "terms_ignore_blank", "show_null"):  # o arquivo de configuracao e o dos outros testes
-        settings.remove(key)
 
 
 def test_buttons_of_a_row_have_one_height_and_do_not_touch_the_boxes(qtbot, window: MainWindow) -> None:
@@ -1264,7 +1285,7 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
         assert [k.toString() for k in action.shortcuts()] == ["Ctrl+Enter", "Ctrl+Return"]
     assert not win.run_sql_action.isEnabled() and not win.run_terms_action.isEnabled()  # caixa vazia
     win.terms_edit.setPlainText("PNTNAM\nu9a\n\n turbina cgi \nU9A\n")
-    assert win.terms_count.text() == "4 input lines"  # linhas nao vazias, a repetida incluida (BRIEF 18 c)
+    assert win.terms_count.text() == "5 input lines"  # as linhas da caixa, a em branco e a repetida incluidas (BRIEF 22)
     assert win.run_terms_action.isEnabled() and win.terms_run_button.isEnabled()
     assert win.match_actions["whole"].isChecked() and win.match_actions["whole"].toolTip().startswith("Whole value:")
     win.terms_scope_actions["all"].trigger()
@@ -1309,6 +1330,17 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
     book = openpyxl.load_workbook(tmp_path / "rep.xlsx", read_only=True)
     assert book.sheetnames == ["other", "pts"]  # uma aba por tabela, sem "Resultado Filtro" (BRIEF 19 d)
     assert next(book["pts"].values) == ("RTUNO", "PNTNO", "SUBNAM", "PNTNAM")
+    book.close()
+    # Salvar (BRIEF 22): o botao grava o mesmo relatorio direto em Excel, com o mesmo nome sugerido
+    asked.clear()
+    monkeypatch.setattr(QFileDialog, "getSaveFileName",
+                        lambda *a: asked.append(Path(a[2]).name) or (str(tmp_path / "saved.xlsx"), ""))
+    win.terms_save_button.click()
+    qtbot.waitUntil(lambda: win._job is None and (tmp_path / "saved.xlsx").exists(), timeout=30000)
+    assert asked == ["pts - Advanced Search.xlsx"]
+    book = openpyxl.load_workbook(tmp_path / "saved.xlsx", read_only=True)
+    assert book.sheetnames == ["other", "pts"] and next(book["pts"].values) == ("RTUNO", "PNTNO", "SUBNAM", "PNTNAM")
+    assert sum(1 for _ in book["pts"].values) > 1  # as linhas achadas, nao so o cabecalho
     book.close()
     folder = tmp_path / "csv"
     folder.mkdir()
