@@ -44,12 +44,13 @@ def open_database(
 
 def load_table_payload(
     manager: DBManager, table_name: str, limit: int = 100, filters: Filters = (), search: str = "",
-    marked: Sequence[Any] = (), only_marked: bool = False, offset: int = 0,
+    marked: Sequence[Any] = (), only_marked: bool = False, offset: int = 0, sort: tuple[str, bool] | None = None,
 ) -> TablePayload:
     # as marcadas (identidades `marked`) ficam sempre no topo, na ordem da tabela, qualquer que seja a pesquisa ou o
     # filtro, em toda pagina (offset: o comeco da pagina); so_marcadas: a grade so com elas, sem paginas
     offset = 0 if only_marked else offset
-    found = [] if only_marked else manager.query_table(table_name, limit, filters, search, keyed=True, offset=offset)
+    found = [] if only_marked else manager.query_table(table_name, limit, filters, search, keyed=True, offset=offset,
+                                                       sort=sort)
     on_top = manager.fetch_rows(*manager.marked_query(table_name, marked, keyed=True)) if marked else []
     keys = {row[MARK_KEY] for row in on_top}
     rows = on_top + [row for row in found if row[MARK_KEY] not in keys]

@@ -1913,3 +1913,33 @@ def test_table_switch_clears_filters(qtbot, points_window: MainWindow) -> None:
 
     assert win.filters == [] and _chips(win) == [] and win.hidden_columns == set()
     assert win.info_label.text() == "other: 0 rows"
+
+
+def test_data_header_sorts_the_whole_table_in_the_database(qtbot, window: MainWindow) -> None:
+    # revisao 30/11 (paridade com o Zig): o cabecalho da aba Dados ordena no banco e volta a pagina 1; NULL no fim;
+    # o 3o clique volta a ordem da tabela; outra tabela comeca sem ordem
+    _select_table(qtbot, window, "people")
+    qtbot.waitUntil(lambda: window._busy == 0 and len(window.table_model.rows) == 3, timeout=30000)
+    header = window.data_table.horizontalHeader()
+    name = window.table_model.columns.index("name")
+
+    def names():
+        return [row["name"] for row in window.table_model.rows]
+
+    assert names() == ["Ana", "Bruno", "carla"]
+    window.page_offset = 1
+    header.setSortIndicator(name, Qt.SortOrder.DescendingOrder)
+    qtbot.waitUntil(lambda: window._busy == 0 and names() == ["carla", "Bruno", "Ana"], timeout=30000)
+    assert window.data_sort == ("name", True) and window.page_offset == 0
+    score = window.table_model.columns.index("score")
+    header.setSortIndicator(score, Qt.SortOrder.AscendingOrder)
+    qtbot.waitUntil(lambda: window._busy == 0 and names() == ["carla", "Ana", "Bruno"], timeout=30000)  # NULL no fim
+    header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+    qtbot.waitUntil(lambda: window._busy == 0 and names() == ["Ana", "Bruno", "carla"], timeout=30000)
+    assert window.data_sort is None
+    header.setSortIndicator(name, Qt.SortOrder.AscendingOrder)
+    qtbot.waitUntil(lambda: window._busy == 0 and window.data_sort == ("name", False), timeout=30000)
+    _select_table(qtbot, window, "empty_table")
+    assert window.data_sort is None and header.sortIndicatorSection() == -1
+    with pytest.raises(ValueError):
+        window.manager.query_table("people", sort=("nope", False))

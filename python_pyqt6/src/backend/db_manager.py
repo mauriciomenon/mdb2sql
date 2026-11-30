@@ -398,17 +398,24 @@ class DBManager:
 
     def query_table(
         self, table_name: str, limit: int = 100, filters: Filters = (), search: str = "", keyed: bool = False,
-        offset: int = 0,
+        offset: int = 0, sort: tuple[str, bool] | None = None,
     ) -> List[Dict[str, Any]]:
         """
         Executa SELECT na tabela e retorna ate limit linhas a partir de offset (so as que passam nos filtros e na
-        pesquisa): uma pagina da aba Dados.
+        pesquisa): uma pagina da aba Dados. sort: (coluna, decrescente) ordena a tabela inteira no banco, os NULL no
+        fim e os empates na ordem da tabela (as paginas nao repetem nem pulam linhas), como o Zig.
         """
         if not self.conn:
             return []
 
         # SELECT com LIMIT para nao carregar tabela inteira
         select, params = self.select_table(table_name, filters, search, keyed)
+        if sort is not None:
+            column, desc = sort
+            if column not in self.table_columns().get(table_name, ()):
+                raise ValueError(f"column not found: {column}")
+            tie = f", {MARK_KEY}" if keyed else ""
+            select += f" ORDER BY {quote(column)} {'DESC' if desc else 'ASC'} NULLS LAST{tie}"
         return self.fetch_rows(select, params, limit, offset)
 
     def column_types(self) -> Dict[str, Dict[str, str]]:

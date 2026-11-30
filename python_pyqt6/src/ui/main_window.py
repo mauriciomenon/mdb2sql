@@ -280,6 +280,7 @@ class MainWindow(QMainWindow):
         self.loaded_only_marked = False  # a grade carregada mostra so as marcadas
         # paginas da aba Dados: o comeco da pagina pedida e o da pagina carregada (tamanho = a lista Linhas)
         self.page_offset = 0
+        self.data_sort: tuple[str, bool] | None = None  # aba Dados: (coluna, decrescente) ordenada no banco
         self.loaded_offset = 0
         self.matched_rows = 0  # linhas da tabela que passam nos filtros e na pesquisa
         self.loaded_search = ""  # pesquisa usada na consulta da tabela carregada
@@ -503,6 +504,12 @@ class MainWindow(QMainWindow):
         self._t(lambda text: setattr(self.table_model, "mark_tip", text), "mark.tip")
         self.table_model.marksChanged.connect(self._marks_changed)
         self.data_proxy, self.data_table = self._create_table_view(self.table_model, "a11y.data")
+        # aba Dados: o cabecalho ordena no banco (a tabela inteira, pagina 1), como o Zig; nao a pagina na memoria
+        self.data_table.setSortingEnabled(False)
+        data_header = self.data_table.horizontalHeader()
+        data_header.setSectionsClickable(True)
+        data_header.setSortIndicatorShown(True)
+        data_header.sortIndicatorChanged.connect(self._on_data_sort)
         self.schema_model = TableModel(self)
         self.schema_proxy, self.schema_table = self._create_table_view(self.schema_model, "a11y.schema")
         self.schema_style = PaddedStyle(SCHEMA_PAD)  # !T: setStyle does not take ownership: kept on the window
@@ -1864,6 +1871,13 @@ class MainWindow(QMainWindow):
             self.on_table_selected(self._table_of(item))
             self._start_table_worker()
 
+    def _on_data_sort(self, section: int, order: Qt.SortOrder) -> None:
+        # 1o clique crescente, 2o decrescente, 3o (indicador limpo) a ordem da tabela; sempre da pagina 1
+        columns = self.table_model.columns
+        ordered = 0 <= section < len(columns)
+        self.data_sort = (columns[section], order == Qt.SortOrder.DescendingOrder) if ordered else None
+        self.reload_table()
+
     def go_page(self, step: int) -> None:
         """◀ / ▶: a pagina anterior ou a proxima da tabela aberta (mesma pesquisa, filtros e marcadas no topo)."""
         item = self.table_list.currentItem()
@@ -1963,12 +1977,13 @@ class MainWindow(QMainWindow):
         marked = list(self.marks.get(table_name, ()))
         only_marked = self.only_marked_action.isChecked() and bool(marked)
         offset = self.page_offset
+        sort = self.data_sort
         self.pending_table_name = None
         self._table_request += 1
         self._run(
             self._table_request,
             lambda _report: (only_marked, load_table_payload(manager, table_name, limit, filters, search, marked,
-                                                             only_marked, offset)),
+                                                             only_marked, offset, sort)),
             self._on_table_loaded,
             self._on_table_error,
         )
@@ -2031,8 +2046,9 @@ class MainWindow(QMainWindow):
         self.loaded_filters = list(payload["filters"])  # os da consulta que deu esta contagem
         self.loaded_search = payload["search"]
 
+        # o Schema volta para a ordem do backend; a aba Dados guarda a ordem pedida (feita no banco, data_sort)
+        self.schema_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
         for view in (self.data_table, self.schema_table):
-            view.sortByColumn(-1, Qt.SortOrder.AscendingOrder)  # volta para a ordem do backend
             self._fit_columns(view)
         self._place_mark_column()
         self._apply_hidden_columns()  # o reset do modelo mostra todas: oculta de novo as escolhidas
@@ -2165,6 +2181,11 @@ class MainWindow(QMainWindow):
         self.view_table = table_name
         self.filters.clear()
         self.hidden_columns.clear()
+        self.data_sort = None  # outra tabela: a ordem dela
+        header = self.data_table.horizontalHeader()
+        header.blockSignals(True)
+        header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+        header.blockSignals(False)
         self._check_only_marked(False)  # "So as marcadas" vale para a tabela em que foi ligado (marcas por tabela)
         self.page_offset = 0  # outra tabela (ou outro arquivo): pagina 1
         self._refresh_filter_bar()
