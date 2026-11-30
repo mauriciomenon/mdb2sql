@@ -110,6 +110,9 @@ ROW_LIMITS = (100, 500, 1000)
 MAX_COLUMN_WIDTH = 1200  # trava de seguranca: abaixo disso nenhum valor nem nome de coluna e cortado
 LOG_LINES = 5000
 SEARCH_DELAY_MS = 300
+# Pesquisa Avancada, mockup v8 (os mesmos px nas 4): caixa dos termos e dos nao encontrados, com a borda
+TERMS_BOX_HEIGHT = 170
+NOT_FOUND_BOX_HEIGHT = 110
 # grade do Schema: 6 px a mais de cada lado do texto, nas celulas e no cabecalho (igual nas 4 versoes)
 SCHEMA_PAD = 6
 # onde a pesquisa da aba Data procura (valor gravado em QSettings "search_scope" -> texto)
@@ -725,8 +728,9 @@ class MainWindow(QMainWindow):
         self.terms_edit = QPlainTextEdit()
         self._t(self.terms_edit.setPlaceholderText, "terms.hint")
         self._t(self.terms_edit.setAccessibleName, "tab.terms")
-        lines = self.terms_edit.fontMetrics().lineSpacing()
-        self.terms_edit.setFixedHeight(8 * lines + 2 * self.terms_edit.frameWidth() + 8)  # ~8 linhas, com rolagem
+        # mockup v8, os mesmos px nas 4 (revisao 1.4.1): 170 px com a borda, com rolagem (8 linhas da fonte davam outra
+        # altura em cada versao)
+        self.terms_edit.setFixedHeight(TERMS_BOX_HEIGHT)
         self.terms_edit.textChanged.connect(self._count_terms)
         # BRIEF 21: na caixa, Enter pesquisa e Ctrl+Enter quebra a linha (eventFilter)
         self.terms_edit.installEventFilter(self)
@@ -779,7 +783,7 @@ class MainWindow(QMainWindow):
         self.not_found_title = QLabel()
         self.not_found_edit = QPlainTextEdit()
         self.not_found_edit.setReadOnly(True)
-        self.not_found_edit.setFixedHeight(5 * lines + 2 * self.not_found_edit.frameWidth() + 8)
+        self.not_found_edit.setFixedHeight(NOT_FOUND_BOX_HEIGHT)
         self.not_found_copy = self._button("action.copy", lambda: QGuiApplication.clipboard().setText(
             self.not_found_edit.toPlainText()), main=True)
         copy_row = QHBoxLayout()

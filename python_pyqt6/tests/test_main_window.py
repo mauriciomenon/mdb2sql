@@ -453,6 +453,8 @@ def test_terms_label_and_background_text(window: MainWindow) -> None:
     window.set_language("en")
     assert window.terms_edit.placeholderText().split("\n")[1:] == ["term1", "term with spaces", "term3"]
     assert window.terms_edit.height() >= 5 * window.terms_edit.fontMetrics().lineSpacing()
+    # revisao 1.4.1: os px do mockup v8, os mesmos nas 4 versoes (termos 170, nao encontrados 110, com a borda)
+    assert (window.terms_edit.height(), window.not_found_edit.height()) == (170, 110)
 
 
 def test_advanced_search_layout(qtbot, window: MainWindow) -> None:
