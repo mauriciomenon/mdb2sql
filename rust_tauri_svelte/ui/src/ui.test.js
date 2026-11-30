@@ -476,7 +476,7 @@ test('Data pages: range line, previous and next, back to page 1', () => {
   assert.match(appFunction('openTable'), /onlyMarked = false;\s*offset = 0;/); // outra tabela
   assert.match(app, /disabled=\{busy \|\| offset === 0\} onclick=\{\(\) => goPage\(-1\)\}>◀<\/button>/);
   assert.match(app, /disabled=\{busy \|\| offset \+ rows\.length >= matchCount\} onclick=\{\(\) => goPage\(1\)\}>▶<\/button>/);
-  assert.match(app, /\n {2}\.pages button \{\s*padding: 3px 10px;\s*\}/);
+  assert.match(app, /\n {2}\.pages button \{\s*padding: 4px 10px;\s*\}/);
   const pt = (key, values) => CATALOG_PT[key].replace(/\{(\w+)\|([^|}]+)\|([^}]+)\}/g, (_, n, one, many) => (values[n] === '1' ? one : many)).replace(/\{(\w+)\}/g, (_, n) => values[n]);
   assert.equal(pt('data.range', { table: 'T', from: '1', to: '100', total: '36.804' }), 'T: linhas 1 a 100 de 36.804');
   assert.equal(pt('data.rangeMatches', { table: 'T', from: '101', to: '123', matching: '123' }), 'T: linhas 101 a 123 de 123 encontradas');
@@ -487,12 +487,14 @@ test('Data pages: range line, previous and next, back to page 1', () => {
 test('buttons in a tab row all have the same height', () => {
   const css = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8').match(/<style>([\s\S]*)<\/style>/)[1];
   assert.match(css, /\n {2}\.table-bar \{[^}]*align-items: center;/);
-  assert.match(css, /\n {2}\.table-bar button \{\s*padding: 3px 10px;\s*\}/);
+  assert.match(css, /\n {2}\.table-bar button \{\s*padding: 4px 10px;\s*\}/);
   for (const sel of ['.scope button', '.table-bar .columns-button']) {
-    assert.match(css.match(new RegExp(`\\n {2}${sel.replace(/\./g, '\\.')} \\{[^}]*\\}`))[0], /padding: 3px 10px;/, sel);
+    assert.match(css.match(new RegExp(`\\n {2}${sel.replace(/\./g, '\\.')} \\{[^}]*\\}`))[0], /padding: 4px 10px;/, sel);
   }
-  // captura nativa: botoes e campo com 24,8 px; o select do Chromium (ignora line-height) dava 26 com 3 px e 24,8 com 2,4
-  assert.match(css, /\n {2}\.limit select \{\s*padding: 2\.4px 6px;\s*\}/);
+  // revisao 30/11: botoes e campos com 29 px, como Go, Zig e o mockup (linha de 19 px + 4 px); o select do Chromium
+  // ignora line-height, entao a altura dele e dada
+  assert.match(css, /\n {2}input,\n {2}select,\n {2}button,\n {2}textarea \{[^}]*line-height: 19px;[^}]*padding: 4px 12px;/);
+  assert.match(css, /\n {2}\.limit select \{\s*height: 29px;\s*padding: 0 6px;\s*\}/);
   // as linhas com botao: Dados (seletor, Colunas...), SQL (Executar), Pesquisa Avancada (seletores, Pesquisar termos)
   const ui = markup('./App.svelte');
   // secao 22: os da Pesquisa Avancada tem a altura dos do topo (fora da table-bar), todos da mesma largura
@@ -551,7 +553,7 @@ test('Data grid: mark column, marked rows on top, only-marked box', () => {
   // sem rowid (view) a marcada entraria no fim: a tabela e relida e elas voltam na ordem dela
   assert.match(appFunction('toggleMark'), /setMarks\(selectedTable, toggleMarked\(markedRows, row\)\);\s*if \(typeof row\[ROW_ID\] !== 'number'\) openTable\(selectedTable\);/);
   // a consulta manda as identidades das marcadas e recebe as linhas delas a parte (qualquer que seja a pesquisa)
-  assert.match(appFunction('openTable'), /marked: \(marked \?\? \[\]\)\.map\(\(row\) => row\[ROW_ID\]\) \}\),/);
+  assert.match(appFunction('openTable'), /marked: \(marked \?\? \[\]\)\.map\(\(row\) => row\[ROW_ID\]\), sort: dataSort \}\),/);
   assert.match(appFunction('openTable'), /rows = withIds\(page\.rows, page\.ids\);[^\n]*\n[^\n]*\n\s*if \(marked && marks\.get\(tableName\) === marked\) setMarks\(tableName, withIds\(page\.marked, page\.marked_ids\)\);/);
   const ui = markup('./App.svelte');
   const info = ui.slice(ui.lastIndexOf('<p class="table-info">'), ui.indexOf('</main>'));
@@ -802,4 +804,16 @@ test('revisao 30/11: paleta escura do mockup v8 e cantos de 4 px, como Go e Zig'
     assert.ok(dark.includes(`${v}: ${c};`), v);
   }
   assert.doesNotMatch(app, /border-radius: 6px/);
+});
+
+test('revisao 30/11: o cabecalho da aba Dados ordena a tabela inteira no banco, como as outras 3', () => {
+  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
+  const grid = readFileSync(new URL('./Grid.svelte', import.meta.url), 'utf8');
+  assert.match(app, /dataSort = dataSort\?\.column !== column \? \{ column, desc: false \} : !dataSort\.desc \? \{ column, desc: true \} : null;\s*offset = 0;\s*openTable\(selectedTable\);/);
+  assert.match(app, /invoke\('get_table_data', \{[^}]*sort: dataSort \}\)/);
+  assert.match(app, /dataSort = null; \/\/ outra tabela/);
+  assert.match(app, /sort=\{dataSort\}\s*onsort=\{sortBy\}/);
+  assert.match(grid, /aria-sort=\{sort\?\.column === col\.name \? \(sort\.desc \? 'descending' : 'ascending'\) : undefined\}/);
+  assert.match(grid, /<button type="button" class="sort-head" onclick=\{\(\) => onsort\(col\.name\)\}/);
+  assert.match(grid, /\.sort-head:focus-visible \{/);
 });

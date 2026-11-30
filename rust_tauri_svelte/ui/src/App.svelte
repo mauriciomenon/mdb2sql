@@ -870,6 +870,15 @@
   // NIVEL BASICO: Busca schema, linhas e contagens da tabela em paralelo; filtros e pesquisa vao na consulta. As
   // linhas marcadas da tabela vem a parte (todas, qualquer que seja a pesquisa).
   // Outra tabela comeca sem filtros e com a pesquisa `keep` (a de Todas as tabelas, ao escolher uma achada)
+  // o cabecalho da aba Dados ordena a tabela inteira no motor e volta a pagina 1: crescente, decrescente e de novo a
+  // ordem da tabela (como Zig, Python e Go; revisao 30/11)
+  let dataSort = $state.raw(null);
+  function sortBy(column) {
+    dataSort = dataSort?.column !== column ? { column, desc: false } : !dataSort.desc ? { column, desc: true } : null;
+    offset = 0;
+    openTable(selectedTable);
+  }
+
   async function openTable(tableName, keep = '') {
     if (!tableName) return;
     if (tableName !== selectedTable) {
@@ -878,6 +887,7 @@
       filters = [];
       onlyMarked = false;
       offset = 0;
+      dataSort = null; // outra tabela: a ordem dela
       dropFound();
     }
     selectedTable = tableName;
@@ -891,7 +901,7 @@
       const marked = marks.get(tableName);
       const [schema, page, total, matching] = await Promise.all([
         invoke('get_table_schema', { tableName }),
-        invoke('get_table_data', { tableName, limit, offset: at, filters: asked, search: words, marked: (marked ?? []).map((row) => row[ROW_ID]) }),
+        invoke('get_table_data', { tableName, limit, offset: at, filters: asked, search: words, marked: (marked ?? []).map((row) => row[ROW_ID]), sort: dataSort }),
         invoke('get_row_count', { tableName, filters: [], search: '' }),
         narrowed ? invoke('get_row_count', { tableName, filters: asked, search: words }) : null,
       ]);
@@ -1942,6 +1952,8 @@
           actions={{ ...gridActions, all: columns, hidden, filtered: filters.length > 0 }}
           marks={{ has: (row) => markedRows.includes(row), toggle: toggleMark }}
           extra={dataExtra}
+          sort={dataSort}
+          onsort={sortBy}
         />
         {/key}
         {/if}
@@ -2233,16 +2245,19 @@
     font-weight: 600;
   }
 
+  /* botoes e campos com 29 px de altura com a borda, como Go, Zig e o mockup v8 (linha de 19 px + 4 px em cima e
+     embaixo); antes 34-35 px (revisao 30/11) */
   input,
   select,
   button,
   textarea {
     font: inherit;
+    line-height: 19px;
     color: inherit;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 4px;
-    padding: 6px 10px;
+    padding: 4px 12px;
   }
 
   form input {
@@ -2699,7 +2714,7 @@
   /* nenhum botao maior que os outros numa linha (dono 26/11, abas Dados, SQL e Pesquisa Avancada): todos com o
      preenchimento dos seletores e dos campos da linha; a largura vem do texto, a cor diz qual e a acao */
   .table-bar button {
-    padding: 3px 10px;
+    padding: 4px 10px;
   }
 
   /* Linhas [100]: rotulo e lista juntos; na aba SQL, no fim da linha do Executar */
@@ -2713,7 +2728,8 @@
   /* o select do Chromium ignora line-height (com 3 px ficava 1,4 px mais alto): 2,4 px em cima e embaixo da a altura
      dos botoes e campos da linha (27,6 px com a letra de 14 px; medido no exe) */
   .limit select {
-    padding: 2.4px 6px;
+    height: 29px;
+    padding: 0 6px;
   }
 
   .sql .limit {
@@ -2740,7 +2756,7 @@
   }
 
   .pages button {
-    padding: 3px 10px;
+    padding: 4px 10px;
   }
 
   /* caixa discreta: no tamanho e na cor da contagem */
@@ -2915,7 +2931,7 @@
   }
 
   .table-bar .columns-button {
-    padding: 3px 10px;
+    padding: 4px 10px;
     font-weight: 400;
   }
 
@@ -2929,7 +2945,7 @@
   }
 
   .scope button {
-    padding: 3px 10px;
+    padding: 4px 10px;
     border: none;
     border-radius: 0;
     background: var(--surface);

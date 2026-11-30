@@ -25,6 +25,8 @@
     selected = $bindable(null),
     marks = null,
     extra = [],
+    sort = null, // aba Dados: { column, desc } da ordem pedida no cabecalho
+    onsort = null, // aba Dados: o cabecalho ordena (no banco, pelo App)
   } = $props();
 
   let menu = $state.raw(null); // { x, y, header }: menu aberto; header = nome da coluna do cabecalho clicado
@@ -160,8 +162,22 @@
         {#if marks}<th class="mark" title={t('marks.tip')}></th>{/if}
         {#each columns as col, c (c)}
           <!-- coluna estreitada a mao: o nome inteiro fica na dica -->
-          <th scope="col" data-c={c} class:num={isNumeric(col.type)} style={sized(col.name)} title={widths[col.name] ? col.name : undefined}>
-            {col.name}
+          <th
+            scope="col"
+            data-c={c}
+            class:num={isNumeric(col.type)}
+            style={sized(col.name)}
+            title={widths[col.name] ? col.name : undefined}
+            aria-sort={sort?.column === col.name ? (sort.desc ? 'descending' : 'ascending') : undefined}
+          >
+            {#if onsort}
+              <!-- aba Dados: o nome e um botao que ordena (crescente, decrescente, a ordem da tabela) -->
+              <button type="button" class="sort-head" onclick={() => onsort(col.name)}
+                >{col.name}{#if sort?.column === col.name}<span aria-hidden="true">{sort.desc ? ' ▼' : ' ▲'}</span>{/if}</button
+              >
+            {:else}
+              {col.name}
+            {/if}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <span class="grip" aria-hidden="true" onpointerdown={(e) => startResize(e, col.name)}></span>
           </th>
@@ -288,6 +304,21 @@
 />
 
 <style>
+  /* o nome da coluna que ordena: parece o titulo, com o foco visivel do teclado */
+  .sort-head {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .sort-head:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
   .grid {
     flex: 1;
     min-height: 0;
