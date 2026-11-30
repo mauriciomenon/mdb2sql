@@ -94,10 +94,11 @@ declare global {
           GetLanguage?: () => Promise<Lang>;
           SetLanguage?: (lang: Lang) => Promise<void>;
           GetShowNull?: () => Promise<boolean>;
+          GetNavWidth?: () => Promise<number>;
+          SetNavWidth?: (width: number) => Promise<void>;
           SetShowNull?: (show: boolean) => Promise<void>;
           GetSearchScope?: () => Promise<Scope>;
           SetSearchScope?: (scope: Scope) => Promise<void>;
-          GetTermMatch?: () => Promise<Match>;
           SetTermMatch?: (match: Match) => Promise<void>;
           GetTermPrefs?: () => Promise<TermPrefs>;
           SetTermPrefs?: (prefs: TermPrefs) => Promise<void>;
@@ -139,6 +140,10 @@ const SAME_BUTTONS = LANGS.flatMap((l) =>
 export const ROWID = '\u0000rowid';
 const NO_ROWS: Row[] = []; // one empty list, so the grid memos keep it between renders
 export const sumRows = (hits: TableHits[]) => hits.reduce((n, h) => n + h.rows, 0);
+// an integer with the thousands mark of the language always, as Python: 4,452 (en), 4.452 (pt-BR and es; Spanish
+// Intl alone groups only from 5 digits) (parity review 30/11)
+export const groupDigits = (n: number, lang: string) => n.toLocaleString(lang, { useGrouping: 'always' } as Intl.NumberFormatOptions);
+export const clampNavWidth = (w: number) => Math.round(Math.min(Math.max(160, w), Math.max(160, window.innerWidth / 2)));
 
 // Table list with favorites (standard item 34): the favorite tables of the list first, in alphabetical order, then the
 // others as they were; a favorite name the open file does not have is simply not in the list
@@ -152,7 +157,9 @@ export const favoritesFirst = (tables: string[], favorites: Set<string>) => [
 export const rowKey = (row: Row, columns: string[]) => (ROWID in row ? `#${row[ROWID]}` : JSON.stringify(columns.map((c) => row[c] ?? null)));
 
 // The lines of the terms box; the line break at the end of a paste from Excel does not start one more line
-export const termLines = (text: string) => text.replace(/\r?\n$/, '').split(/\r?\n/);
+// the lines of the box (CRLF, LF or CR, as in the other three); the line break at the end of an Excel paste starts no
+// line and the empty box has none. "N input lines" is how many (BRIEF 22: the preferences do not change it)
+export const termLines = (text: string) => (text === '' ? [] : text.replace(/(\r\n|\n|\r)$/, '').split(/\r\n|\n|\r/));
 
 // Terms of the text pasted in the Terms tab: one per line, without the spaces at the ends (the line is one term, its
 // inner spaces kept); blank lines and lines with only "-" dropped unless the preferences keep them (standard 22); a
@@ -437,6 +444,24 @@ function App() {
   // the saved defaults of Settings > Preferences... (the Advanced Search tab of that window shows them)
   const [savedPrefs, setSavedPrefs] = useState<TermPrefs>({ match: 'whole', scope: 'all', ignoreBlank: true, ignoreDash: true });
   const [prefsOpen, setPrefsOpen] = useState<'terms' | 'settings' | null>(null); // the two Preferences windows
+  const [sort, setSort] = useState<{ column: string; desc: boolean } | null>(null); // the Data header order
+  const sortRef = useRef<{ column: string; desc: boolean } | null>(null); // the same, read by loadTable
+  // the sidebar width, dragged at its right edge and saved (as Python and Zig): 160 px to half the window
+  const [navWidth, setNavWidth] = useState(260);
+  function startNavResize(e: React.MouseEvent) {
+    e.preventDefault();
+    const x0 = e.clientX;
+    const w0 = navWidth;
+    let w = w0;
+    const move = (ev: MouseEvent) => setNavWidth((w = clampNavWidth(w0 + ev.clientX - x0)));
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      window.go?.main?.App?.SetNavWidth?.(w).catch(fail);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  }
   // only: the table searched with This table ('' = all of them), told in the summary
   const [termsRes, setTermsRes] = useState<{ res: TermsResult; contains: boolean; only: string } | null>(null);
   const [termsTable, setTermsTable] = useState('');
@@ -595,6 +620,7 @@ function App() {
     const bridge = window.go?.main?.App;
     bridge?.GetTheme?.().then((th) => th && setThemeState(th)).catch(() => {});
     bridge?.GetShowNull?.().then((show) => setShowNull(show === true)).catch(() => {});
+    bridge?.GetNavWidth?.().then((w) => w > 0 && setNavWidth(clampNavWidth(w))).catch(() => {});
     bridge?.GetSearchScope?.()
       .then((s) => {
         if (SCOPES.includes(s)) {
@@ -914,6 +940,16 @@ function App() {
   // keep = filtros a manter (mesma tabela: novo limite ou filtro); sem keep e outra tabela: filtros e colunas ocultas
   // zeram. find = pesquisa da aba Data, feita no banco sobre a tabela inteira. pageNo = pagina de rowLimit linhas
   // (0 = a primeira: outra tabela, busca, filtro ou limite volta a ela)
+  // the Data header sorts the whole table in the engine and goes back to page 1: ascending, descending, then the table
+  // order again (as Zig and Python; review 30/11)
+  function sortBy(col: string) {
+    const cur = sortRef.current;
+    const next = cur?.column !== col ? { column: col, desc: false } : !cur.desc ? { column: col, desc: true } : null;
+    sortRef.current = next;
+    setSort(next);
+    if (selectedTable) loadTable(selectedTable, limit, filters, tableSearch, 0);
+  }
+
   async function loadTable(tableName: string, rowLimit: number, keep?: Filter[], find = tableSearch, pageNo = 0) {
     const tableFilters = keep ?? [];
     const req = ++tableReq.current;
@@ -926,11 +962,13 @@ function App() {
       if (!keep) {
         setHidden(new Set());
         setWidths({});
+        sortRef.current = null; // another table: its own order
+        setSort(null);
       }
       if (view === 'sql') setView('data');
       const bridge = getWailsBridge();
       const [data, count, cols] = await Promise.all([
-        bridge.GetTableData(tableName, rowLimit, tableFilters, find, pageNo * rowLimit),
+        bridge.GetTableData(tableName, rowLimit, tableFilters, find, pageNo * rowLimit, sortRef.current?.column ?? '', sortRef.current?.desc ?? false),
         bridge.GetRowCount(tableName, tableFilters, find),
         bridge.GetTableSchema ? bridge.GetTableSchema(tableName) : Promise.resolve([]),
       ]);
@@ -1067,10 +1105,12 @@ function App() {
   // Terms tab (standard item 32): Go searches every column of the tables in the engine, as a job with progress and
   // Cancel; the answer of an older search never shows
   const termsInfo = useMemo(() => parseTerms(termsText, ignore), [termsText, ignore]);
-  const inputLines = termsInfo.terms.length + termsInfo.repeated; // the lines that are terms, repeats too
+  const inputLines = useMemo(() => termLines(termsText).length, [termsText]); // the lines of the box (BRIEF 22)
+  // "This table" with no table open: nothing to search (review 29/11: it searched every table)
+  const canSearchTerms = termsInfo.terms.length > 0 && (termsScope === 'all' || !!selectedTable);
   async function runTerms() {
     const b = window.go?.main?.App;
-    if (!b?.SearchTerms || termsInfo.terms.length === 0 || tables.length === 0 || busy) return;
+    if (!b?.SearchTerms || !canSearchTerms || tables.length === 0 || busy) return;
     const contains = match === 'contains';
     const req = ++termsReq.current;
     setTermsRes(null);
@@ -1198,7 +1238,14 @@ function App() {
   const narrowed = filters.length > 0 || shownFind !== '';
   // line under the Data grid (standard 13h): "{table}: rows 1 to 100 of 36,804" (with a search or filter "... found"),
   // numbers in the format of the language; nothing to show keeps "showing 0 of 0 rows"
-  const num = (n: number) => n.toLocaleString(lang);
+  const num = (n: number) => groupDigits(n, lang);
+  // a modal window holds the focus: the rest of the screen is inert, so Tab never leaves it (review 30/11)
+  const dialogOpen = !!(about || colsOpen || question || exportAsk || displayWarn || prefsOpen); // shortcuts stop
+  const anyModal = dialogOpen || !!job;
+  const appRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    for (const el of Array.from(appRef.current?.children ?? [])) el.toggleAttribute('inert', anyModal && !el.classList.contains('backdrop'));
+  }, [anyModal]);
   const pageText = () =>
     rowCount === 0
       ? tn(narrowed ? 'info.found' : 'info.showing', 0, shownTable, 0, 0)
@@ -1240,7 +1287,7 @@ function App() {
     closeDatabase: () => dbName && closeDatabase(),
     focusTables: goTables,
     toggleFavorite: () => selectedTable && toggleFavorite(selectedTable),
-    modal: () => !!(about || colsOpen || question || exportAsk || displayWarn),
+    modal: () => dialogOpen,
     busy: () => busy,
   };
 
@@ -1285,7 +1332,7 @@ function App() {
     { label: t('fav.toggle'), kbd: 'Ctrl+D', on: !!selectedTable, run: () => toggleFavorite(selectedTable) },
     { sep: true },
     { label: t('menu.runSql'), kbd: 'Ctrl+Enter', on: view === 'sql' && !!sql.trim() && !querying, run: () => runSql() },
-    { label: t('terms.run'), kbd: 'Enter', on: view === 'terms' && termsInfo.terms.length > 0, run: runTerms },
+    { label: t('terms.run'), kbd: 'Enter', on: view === 'terms' && canSearchTerms, run: runTerms },
     { sep: true },
     { label: t('menu.log'), kbd: 'Ctrl+L', checked: logOpen, run: () => toggleLog() },
   ];
@@ -1369,6 +1416,8 @@ function App() {
               className={numericCols.has(col) ? 'num' : undefined}
               style={colStyle(col)}
               title={col}
+              aria-sort={view === 'data' && sort?.column === col ? (sort.desc ? 'descending' : 'ascending') : undefined}
+              onClick={view === 'data' ? (e) => !(e.target as HTMLElement).classList.contains('col-resize') && sortBy(col) : undefined}
               onContextMenu={
                 view === 'data'
                   ? (e) => {
@@ -1380,6 +1429,7 @@ function App() {
               }
             >
               {col}
+              {view === 'data' && sort?.column === col && <span className="sort-mark" aria-hidden="true">{sort.desc ? ' ▼' : ' ▲'}</span>}
               {view === 'data' && <span className="col-resize" onMouseDown={(e) => startColResize(e, col)} />}
             </th>
           ))}
@@ -1421,7 +1471,7 @@ function App() {
   );
 
   return (
-    <div className="app">
+    <div className="app" ref={appRef} style={{ gridTemplateColumns: `${navWidth}px minmax(0, 1fr)` }}>
       <header className="top">
         <nav className="menubar" aria-label={t('menu.main')}>
           {menus.map(([name, label, items]) => (
@@ -1461,6 +1511,8 @@ function App() {
       </header>
 
       <nav className="sidebar" aria-label={t('sidebar.label')}>
+        {/* the right edge drags the width (as Python and Zig), saved */}
+        <div className="nav-resize" role="separator" aria-orientation="vertical" aria-label={t('sidebar.label')} onMouseDown={startNavResize} />
         <input
           type="search"
           placeholder={tn('sidebar.filter', tables.length, tables.length)}
@@ -1497,7 +1549,7 @@ function App() {
               >
                 {/* a favorite: a discreet star before the name, in the text color */}
                 <span className="name">{favorites.has(table) ? `★ ${table}` : table}</span>
-                {table in counts && <span className="count">{counts[table]}</span>}
+                {table in counts && <span className="count">{num(counts[table])}</span>}
               </button>
             </li>
           ))}
@@ -1510,15 +1562,16 @@ function App() {
           <p className="empty">{t('empty.formats')}</p>
         ) : (
           <>
+            {/* the tabs in their own line, the chosen one underlined (v8 mockup, as the other three) */}
+            <div className="view-tabs" role="tablist" aria-label={t('tab.label')}>
+              {VIEWS.map((v) => (
+                <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>
+                  {viewName(v)}
+                </button>
+              ))}
+            </div>
             <div className="content-bar">
               <h2>{view === 'sql' ? t('tab.sql') : selectedTable}</h2>
-              <div className="tabs" role="tablist" aria-label={t('tab.label')}>
-                {VIEWS.map((v) => (
-                  <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>
-                    {viewName(v)}
-                  </button>
-                ))}
-              </div>
               {/* the Terms tab has its own field and selectors below */}
               {view !== 'terms' && (
                 <input
@@ -1542,6 +1595,9 @@ function App() {
                   ))}
                 </div>
               )}
+              {/* Rows and Columns... only in the Data tab, as Python and Zig */}
+              {view === 'data' && (
+              <>
               <label className="field">
                 {t('rows.label')}
                 <select value={limit} onChange={(e) => changeLimit(Number(e.target.value))}>
@@ -1552,9 +1608,11 @@ function App() {
                   ))}
                 </select>
               </label>
-              <button onClick={() => setColsOpen(true)} disabled={view !== 'data' || gridColumns.length === 0} title={t('cols.tip')}>
+              <button onClick={() => setColsOpen(true)} disabled={gridColumns.length === 0} title={t('cols.tip')}>
                 {t('cols.button')}
               </button>
+              </>
+              )}
             </div>
 
             {view === 'data' && filters.length > 0 && (
@@ -1624,11 +1682,11 @@ function App() {
                   onKeyDown={termsKeys}
                 />
                 <div className="terms-bar">
-                  <span className="info">{tn('terms.lines', inputLines, inputLines)}</span>
+                  <span className="info">{tn('terms.lines', inputLines, num(inputLines))}</span>
                   <button disabled={!termsText && !termsRes} onClick={clearTerms}>
                     <Sized text={t('terms.clear')} all={SAME_BUTTONS} />
                   </button>
-                  <button className="primary" disabled={termsInfo.terms.length === 0} onClick={runTerms} title="Enter">
+                  <button className="primary" disabled={!canSearchTerms} onClick={runTerms} title="Enter">
                     <Sized text={t('terms.search')} all={SAME_BUTTONS} />
                   </button>
                 </div>
@@ -1639,9 +1697,9 @@ function App() {
                       <p className="terms-summary">
                         {t(
                           'terms.summary',
-                          tn('terms.found', termsRes.res.terms.length, termsRes.res.terms.length - termsRes.res.notFound.length, termsRes.res.terms.length),
-                          tn('terms.rows', sumRows(termsRes.res.tables), sumRows(termsRes.res.tables)),
-                          tn('terms.tables', termsRes.res.tables.length, termsRes.res.tables.length),
+                          tn('terms.found', termsRes.res.terms.length, num(termsRes.res.terms.length - termsRes.res.notFound.length), num(termsRes.res.terms.length)),
+                          tn('terms.rows', sumRows(termsRes.res.tables), num(sumRows(termsRes.res.tables))),
+                          tn('terms.tables', termsRes.res.tables.length, num(termsRes.res.tables.length)),
                         ) + (termsRes.only ? ` ${t('terms.onlyIn', termsRes.only)}` : '')}
                       </p>
                       <div className="terms-hits">
@@ -1649,7 +1707,7 @@ function App() {
                           {termsRes.res.tables.map((h) => (
                             <li key={h.table}>
                               <button className="table-item" aria-current={h.table === termsTable ? 'true' : undefined} onClick={() => setTermsTable(h.table)}>
-                                {t('hits.item', h.table, h.rows)}
+                                {t('hits.item', h.table, num(h.rows))}
                               </button>
                             </li>
                           ))}
@@ -1658,7 +1716,7 @@ function App() {
                           {termGrid && grid}
                         </div>
                       </div>
-                      <footer className="info">{termGrid && tn('info.showing', termsHits, termsTable, termGrid.rows.length, termsHits)}</footer>
+                      <footer className="info">{termGrid && tn('info.showing', termsHits, termsTable, num(termGrid.rows.length), num(termsHits))}</footer>
                     </>
                   )}
                 </section>
@@ -1681,8 +1739,8 @@ function App() {
                 </div>
                 <hr className="faint" />
                 <div className="terms-missing">
-                  <h3>{t('terms.notFound', notFound.length)}</h3>
-                  <textarea readOnly rows={5} aria-label={t('terms.notFound', notFound.length)} value={notFound.join('\n')} />
+                  <h3>{t('terms.notFound', num(notFound.length))}</h3>
+                  <textarea readOnly rows={5} aria-label={t('terms.notFound', num(notFound.length))} value={notFound.join('\n')} />
                   <button
                     className="primary"
                     disabled={notFound.length === 0}
@@ -1711,7 +1769,7 @@ function App() {
                     {shownHits.map((h) => (
                       <li key={h.table}>
                         <button className="table-item" onClick={() => openHit(h.table)}>
-                          {t('hits.item', h.table, h.rows)}
+                          {t('hits.item', h.table, num(h.rows))}
                         </button>
                       </li>
                     ))}
@@ -2036,7 +2094,7 @@ function Radios<V extends string>({ title, values, current, text, set }: { title
       <legend>{title}</legend>
       {values.map((v) => (
         <label key={v}>
-          <input type="radio" checked={current === v} onChange={() => set(v)} />
+          <input type="radio" name={title} checked={current === v} onChange={() => set(v)} />
           {text(v)}
         </label>
       ))}
@@ -2076,9 +2134,17 @@ function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose }: { terms: 
       </fieldset>
     </>
   );
+  // Enter = OK, as the default button of the other three: only an action button with the focus (OK, Cancel) does
+  // its own action; on an option, a box or a tab Enter is OK (review 30/11)
+  const onEnter = (e: React.KeyboardEvent) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (e.key !== 'Enter' || (b && b.getAttribute('role') !== 'tab')) return;
+    e.preventDefault();
+    onOk(p, g);
+  };
   return (
     <div className="backdrop">
-      <div className="about prefs" role="dialog" aria-modal="true" aria-labelledby="prefs-title">
+      <div className="about prefs" role="dialog" aria-modal="true" aria-labelledby="prefs-title" onKeyDown={onEnter}>
         <h2 id="prefs-title">{g ? t('prefs.title') : t('terms.prefsTitle')}</h2>
         {g && (
           <div className="tabs" role="tablist">
@@ -2124,7 +2190,7 @@ function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose }: { terms: 
 // (owner, 26/11: the buttons of a dialog have one size): the other texts sit invisible in the same grid cell
 function Sized({ text, all }: { text: string; all: string[] }) {
   return (
-    <span className="sized">
+    <span className={all === SAME_BUTTONS ? 'sized same' : 'sized'}>
       <span>{text}</span>
       {all.map((s, i) => (
         <span key={i} className="ghost" aria-hidden="true">

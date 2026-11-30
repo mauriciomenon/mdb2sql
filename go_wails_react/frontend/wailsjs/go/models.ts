@@ -167,6 +167,24 @@ export namespace main {
 	        this.help = source["help"];
 	    }
 	}
+	export class TermPrefs {
+	    match: string;
+	    scope: string;
+	    ignoreBlank: boolean;
+	    ignoreDash: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new TermPrefs(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.match = source["match"];
+	        this.scope = source["scope"];
+	        this.ignoreBlank = source["ignoreBlank"];
+	        this.ignoreDash = source["ignoreDash"];
+	    }
+	}
 
 }
 

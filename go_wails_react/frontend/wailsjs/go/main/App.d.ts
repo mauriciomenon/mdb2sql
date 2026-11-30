@@ -33,17 +33,19 @@ export function GetAppInfo():Promise<main.AppInfo>;
 
 export function GetLanguage():Promise<string>;
 
+export function GetNavWidth():Promise<number>;
+
 export function GetRowCount(arg1:string,arg2:Array<backend.Filter>,arg3:string):Promise<number>;
 
 export function GetSearchScope():Promise<string>;
 
 export function GetShowNull():Promise<boolean>;
 
-export function GetTableData(arg1:string,arg2:number,arg3:Array<backend.Filter>,arg4:string,arg5:number):Promise<Array<Record<string, any>>>;
+export function GetTableData(arg1:string,arg2:number,arg3:Array<backend.Filter>,arg4:string,arg5:number,arg6:string,arg7:boolean):Promise<Array<Record<string, any>>>;
 
 export function GetTableSchema(arg1:string):Promise<Array<backend.ColumnSchema>>;
 
-export function GetTermMatch():Promise<string>;
+export function GetTermPrefs():Promise<main.TermPrefs>;
 
 export function GetTheme():Promise<string>;
 
@@ -59,17 +61,21 @@ export function SaveDatabase(arg1:boolean):Promise<string>;
 
 export function SearchAllTables(arg1:string):Promise<Array<backend.TableHits>>;
 
-export function SearchTerms(arg1:Array<string>,arg2:boolean,arg3:string):Promise<backend.TermsResult>;
+export function SearchTerms(arg1:Array<string>,arg2:boolean,arg3:string,arg4:boolean,arg5:boolean):Promise<backend.TermsResult>;
 
 export function SelectDatabase():Promise<string>;
 
 export function SetLanguage(arg1:string):Promise<void>;
+
+export function SetNavWidth(arg1:number):Promise<void>;
 
 export function SetSearchScope(arg1:string):Promise<void>;
 
 export function SetShowNull(arg1:boolean):Promise<void>;
 
 export function SetTermMatch(arg1:string):Promise<void>;
+
+export function SetTermPrefs(arg1:main.TermPrefs):Promise<void>;
 
 export function SetTheme(arg1:string):Promise<void>;
 

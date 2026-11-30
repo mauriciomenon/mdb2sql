@@ -578,6 +578,49 @@ func TestTermColumnNameOfTheTable(t *testing.T) {
 	}
 }
 
+// review 30/11 (parity with Zig and Python): the Data header sorts the whole table in the engine, NULLs last, ties in
+// table order, page by page; an unknown column is an error, not a query
+func TestQueryTableSorted(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.duckdb")
+	db, err := sql.Open("duckdb", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE s (i INTEGER, n VARCHAR); INSERT INTO s VALUES (1, 'b'), (2, NULL), (3, 'a'), (4, 'b'), (5, 'c')`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewDBManager()
+	if err := m.Connect(path); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	for _, c := range []struct {
+		by   *Sort
+		want []any
+	}{
+		{nil, []any{int32(1), int32(2), int32(3), int32(4), int32(5)}},
+		{&Sort{Column: "n"}, []any{int32(3), int32(1), int32(4), int32(5), int32(2)}},
+		{&Sort{Column: "n", Desc: true}, []any{int32(5), int32(1), int32(4), int32(3), int32(2)}},
+	} {
+		first, err := m.QueryTableSorted("s", 3, 0, "", c.by)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rest, err := m.QueryTableSorted("s", 3, 3, "", c.by)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := append(ids(first, "i"), ids(rest, "i")...); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%v: %v, want %v", c.by, got, c.want)
+		}
+	}
+	if _, err := m.QueryTableSorted("s", 3, 0, "", &Sort{Column: "nope"}); err == nil {
+		t.Error("an unknown column sorted")
+	}
+}
+
 // owner 26/11 (13h): pages of the Data tab: a table of more than 1000 rows read page by page in table order, the last
 // page short; the search holds on every page; a view (no rowid) pages too
 func TestQueryTablePages(t *testing.T) {

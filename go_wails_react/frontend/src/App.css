@@ -1,4 +1,5 @@
-/* Tema claro/escuro por variaveis; data-theme (auto|light|dark) e definido em App.tsx */
+/* Tema claro/escuro por variaveis; data-theme (auto|light|dark) e definido em App.tsx. O escuro e o do mockup v8,
+   o mesmo das outras versoes desenhadas (Tauri, Zig); raio de 4 px nos botoes, caixas e listas */
 
 :root {
   color-scheme: light;
@@ -17,15 +18,15 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #161b22;
-  --surface: #1f2630;
-  --border: #3a4553;
-  --text: #e6eaf0;
-  --muted: #a3aebd;
-  --accent: #6cb0ff;
-  --accent-text: #0d1622;
-  --row-alt: #242c38;
-  --row-hover: #2c3a4d;
+  --bg: #1b1f24;
+  --surface: #22272e;
+  --border: #3a414b;
+  --text: #e6e9ed;
+  --muted: #9aa3ad;
+  --accent: #5aa0f0;
+  --accent-text: #0b1a2b;
+  --row-alt: #262b32;
+  --row-hover: #2c323a;
   --error: #ff8a80;
   --warn: #ffcc66;
 }
@@ -33,15 +34,15 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --bg: #161b22;
-    --surface: #1f2630;
-    --border: #3a4553;
-    --text: #e6eaf0;
-    --muted: #a3aebd;
-    --accent: #6cb0ff;
-    --accent-text: #0d1622;
-    --row-alt: #242c38;
-    --row-hover: #2c3a4d;
+    --bg: #1b1f24;
+    --surface: #22272e;
+    --border: #3a414b;
+    --text: #e6e9ed;
+    --muted: #9aa3ad;
+    --accent: #5aa0f0;
+    --accent-text: #0b1a2b;
+    --row-alt: #262b32;
+    --row-hover: #2c323a;
     --error: #ff8a80;
     --warn: #ffcc66;
   }
@@ -128,7 +129,7 @@ body {
   align-items: center;
   padding: 0 2px 0 11px;
   background: var(--surface);
-  border-radius: 6px 0 0 6px;
+  border-radius: 4px 0 0 4px;
   pointer-events: none;
 }
 
@@ -227,21 +228,23 @@ body {
   white-space: nowrap;
 }
 
+/* the SQL box and Run under it at the left, as the other three */
 .sql-bar {
   display: flex;
+  flex-direction: column;
   gap: 8px;
-  align-items: flex-start; /* the Run button keeps its own height, as every button (owner 26/11) */
+  align-items: flex-start; /* the Run button keeps its own size, as every button (owner 26/11) */
 }
 
 .sql-bar textarea {
-  flex: 1;
+  align-self: stretch;
   min-height: 72px;
   resize: vertical;
   font: inherit; /* one font, Segoe UI 14 px, in every tab, box, grid and label (standard 18e) */
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 6px 8px;
 }
 
@@ -270,7 +273,7 @@ input {
   color: inherit;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 4px 12px;
 }
 
@@ -343,6 +346,7 @@ button.primary {
 
 /* Sidebar */
 .sidebar {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -358,7 +362,7 @@ button.primary {
   margin: 0;
   padding: 0;
   list-style: none;
-  overflow-y: auto;
+  overflow: auto; /* a long name scrolls sideways, as Python and Zig */
 }
 
 .table-item {
@@ -369,8 +373,8 @@ button.primary {
   border: 0;
   background: none;
   text-align: left;
-  /* the whole name is shown: a long one wraps to a second line, never "..." */
-  overflow-wrap: anywhere;
+  /* the whole name on one line (the list scrolls sideways), never "..." */
+  white-space: nowrap;
 }
 
 /* table list as Zig: name on the left, its row count on the right */
@@ -398,7 +402,38 @@ button.primary {
 .table-item[aria-current='true'] {
   background: var(--accent);
   color: var(--accent-text);
-  font-weight: 600;
+}
+
+.nav-resize {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 1;
+}
+
+/* the tabs Data, Schema, SQL, Advanced Search: own line, chosen one underlined in the accent (v8 mockup) */
+.view-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.view-tabs button {
+  margin-bottom: -1px;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.view-tabs button[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
 }
 
 /* focus ring inside the item so the scrolling list does not clip it */
@@ -448,12 +483,12 @@ button.primary {
 }
 
 .tabs button:first-child {
-  border-radius: 6px 0 0 6px;
+  border-radius: 4px 0 0 4px;
   margin-left: 0;
 }
 
 .tabs button:last-child {
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 4px 4px 0;
 }
 
 .tabs button[aria-selected='true'],
@@ -469,7 +504,7 @@ button.primary {
   overflow: auto;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
 table {
@@ -564,7 +599,7 @@ td.mark input {
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 6px 8px;
 }
 
@@ -887,6 +922,12 @@ td[aria-selected='true'] {
   visibility: hidden;
 }
 
+/* the top bar and Advanced Search buttons: the longest text + 32 px with the border (as Python and the v8 mockup) */
+button:has(> .sized.same) {
+  padding-left: 15px;
+  padding-right: 15px;
+}
+
 /* questions (exit, export running, whole table or rows found) and the display warning */
 .conversion {
   width: min(480px, 100%);
@@ -1003,7 +1044,7 @@ td[aria-selected='true'] {
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 4px 8px;
 }
 
@@ -1019,7 +1060,7 @@ td[aria-selected='true'] {
   padding: 8px 10px;
   overflow: hidden auto;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
 .col-list label {

@@ -7,6 +7,8 @@ tables, shows data and schema, searches the whole table, runs SQL, and exports t
 DuckDB or Excel, or one table / one query result to CSV or Excel. It never changes the file it opens.
 English (default), Portuguese (Brazil) and Spanish.
 
+Technical notes (tests, performance, changes, build, code layout): [docs/TECHNICAL.md](docs/TECHNICAL.md).
+
 ## Which file to download
 
 Release `go_wails_react-v1.3.0`. Windows 11, 64-bit, three files with the same program:
@@ -44,8 +46,7 @@ Changes in 1.3.0:
   to the same folder and never overwrites: `<file> (2).sqlite`). Converted files left by a crash are deleted at
   the next start.
 - Faster Access open: mdbtools exports up to 6 tables at once, the widest first, and the SQLite file is written in
-  one transaction. The 287-table test file (DB4): mdbtools 72 s → 33 s, ODBC 37 s → 10 s; Export → SQLite 31-72 s
-  → 3 s (median of 3, same machine, see "Tested").
+  one transaction.
 - The Data search runs in the database over the WHOLE table (not only the loaded rows): every word in one
   cell, any order, ignoring case and accents; the line under the grid says "RANGER_SOSTAT: showing 100 of
   412 rows found". The SQL tab still searches its loaded result.
@@ -173,26 +174,21 @@ has none: there all the values of the row count, so equal rows are marked togeth
 Advanced Search tab: "Search terms: each line is one term." above the box; type or paste the terms (for example an
 Excel column); a line with spaces is one term. Each term is searched in every column of this table or of all tables,
 the whole cell (Whole value) or inside it (Contains), ignoring case and the spaces at the ends. In Whole value a term
-that reads as a number also finds the numeric columns (by the schema) with that value; a text column compares as
-text. The term reads as a number with a decimal point and commas of thousands, or with a decimal comma and points of
+that reads as a number also finds the numeric columns (by the schema) with that value; a text column compares as text.
+The term reads as a number with a decimal point and commas of thousands, or with a decimal comma and points of
 thousands; a thousands mark only stands between groups of 3 digits. So "216" and "216,0" find 216 and 216.0 (never
-2160), "0,1" and "0.1" find 0.1, "1234.5" and "1.234,5" find 1234.5; the text "1,234" is found only by "1,234".
-The tab, top to bottom: the box of the terms (Enter searches, Ctrl+Enter starts a new line) and the line under it (the
-input lines at the left, Clear and Search at the right); a faint line; the result: the summary, the tables found and
-their rows (the columns of the table as they are, each row once, in the order of the first term that finds it); then
-Preferences... at the left and Export... (the report: one sheet, table or CSV file per table found, with those rows),
-Copy Data and Save (the report in Excel) at the right; a faint line; the terms not found with Copy under them at the
-right. Search, Save and that Copy are highlighted; every button has the same size; the tab scrolls when it does not
-fit. Preferences... sets, for the next searches while the program is open: Term matching (Whole value / Contains),
-Search in (This table / All tables) and Input lines (Ignore blank lines, Ignore lines with only "-": " - " is skipped,
-"CGS-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any other). The
-defaults (Whole value, All tables, both boxes checked) are in Settings > Preferences... > Advanced Search.
+2160), "0,1" and "0.1" find 0.1, "1234.5" and "1.234,5" find 1234.5; the text "1,234" is found only by "1,234". The
+tab, top to bottom: the box of the terms (Enter searches, Ctrl+Enter starts a new line) and the line under it (the
+input lines at the left, Clear and Search at the right); the result: the summary, the tables found and their rows (the
+columns of the table as they are, each row once, in the order of the first term that finds it); then Preferences... at
+the left and Export... (the report: one sheet, table or CSV file per table found, with those rows), Copy Data and Save
+(the report in Excel) at the right; the terms not found with Copy under them at the right. Preferences... sets, for
+the next searches while the program is open: Term matching (Whole value / Contains), Search in (This table / All
+tables) and Input lines (Ignore blank lines, Ignore lines with only "-": " - " is skipped, "CGS-1" stays; unchecked, a
+blank line is a term that finds empty cells and "-" is a term like any other). The defaults (Whole value, All tables,
+both boxes checked) are in Settings > Preferences... > Advanced Search.
 
-Opening Access: the progress window counts the tables; Cancel (or Esc) stops it. The 287-table NMR5 test file
-(115 MB) takes about 10 s with the ODBC driver and about 33 s with mdbtools on Windows (Intel Core Ultra 7 258V, 8
-cores, 32 GB, SSD; `go test ./backend -run Perf` with `MDB2SQL_PERF=1`), more on a busy machine; most of the
-mdbtools time is mdb-export itself (RANGER_SOSTAT alone needs about 25-40 s). On Debian the mdbtools of the
-distribution is slower (about 3 min for RANGER_SOSTAT alone). The table list and the first table appear when the
+Opening Access: the progress window counts the tables; Cancel (or Esc) stops it. The table list and the first table appear when the
 conversion ends.
 
 Files the program creates (nothing else):
@@ -206,111 +202,7 @@ Files the program creates (nothing else):
 - `%APPDATA%\mdb2sql\go-wails-react.json` (Linux: `~/.config/mdb2sql/`): theme, language, last folder, Log panel
   state, Show NULL, default search scope, term matching and the files saved from Access files.
 
-## Tested
-
-Windows 11 Pro 10.0.26300 amd64, Access ODBC driver 16.0 (64-bit), with COPIES of the NMR5 files
-"2026-07-14 DB4.accdb" and "2026-06-25 DB3 1.accdb" and of their reference conversions (`.sqlite` and
-`.duckdb` made by the reference converter from the same `.accdb`): `go test ./backend -run RealDB` opens each
-`.accdb` through mdbtools and through ODBC, converts it to SQLite, and checks the 287 tables, the row count of
-every table (DB4: 113,962 rows; DB3 1: 113,826) and a fingerprint of RANGER_SOSTAT against both references; the
-whole-table search finds "CE01 TRAFO TRB-01 ACEITE NIVEL MUY BAJO" (not among the first 100 rows of RANGER_SOSTAT)
-and RTUNO 50 PNTNO 9 in RANGER_SOANLG by "tension de campo" ("tensao" finds only the names written "TENSAO").
-`backend/testdata/types.mdb` (generated by `scripts/make_test_mdb.ps1`, versioned, no external file needed)
-checks every Access type, NULLs, accents, CRLF and binary through both readers. With `MDB2SQL_TEST_NWIND` (a
-copy of nwind.mdb of mdbtestdata, Access 97) Currency stays numeric in the converted file and in Export > SQLite:
-Products.UnitPrice > 20 gives 37 rows, sum 1695.11, top 263.5, 123.79, 97. Debian 13 in WSL: the official
-build (tests included) and the `.deb`; on Wayland (no `DISPLAY`) the window shows the program and "Display mode".
-Speed on Debian 13 in WSL, DB4 copied to the Linux disk, mdbtools reader (`MDB2SQL_PERF=1 MDB2SQL_PERF_BASE="2026-07-14
-DB4" go test ./backend -run Perf`, median of 3 per session): 33.9-44.9 s with the embedded Debian mdbtools, 31.0-35.0 s
-with the static mdbtools 1.0.1 built from the official tarball (the build of the Rust and Zig stacks); both give the
-same CSV (RANGER_SOSTAT: 36,755 lines, same sha256), and the gap is inside the run-to-run noise of a shared
-machine, so the Debian package is kept.
-
-## Known limits
-
-- Writing `.mdb`/`.accdb` is not offered: there is no reliable library to create Access files.
-- SQLite stores decimals as 8-byte floats: Currency/Decimal values are exact up to 15 significant digits (all
-  values of the NMR5 files); beyond that they are rounded. Integers are exact.
-- mdbtools 1.0.1 exports an Access zero-length text ("") as NULL; the ODBC reader keeps "".
-- The grid shows at most 1000 rows; search, filters and exports cover every row.
-- Excel dates before 1900 are written as text; cells longer than 32,767 characters are cut by Excel; numbers
-  above 15 significant digits lose precision in Excel.
-- Messages that come from the database engines themselves (an error in a SQL typed in the SQL tab) stay in
-  English.
-- Arch, macOS and BSD builds are not offered in 1.3.0.
-
----
-
-## For developers
-
-Version: `wails.json` -> `info.productVersion` is the single source (About, exe resource, `.deb`). The full commit
-(`git rev-parse HEAD`) and the date are set by the build scripts (`-ldflags -X`) and shown in About as
-"Version 1.3.0 - commit <40 digits> - <YYYY-MM-DD>"; outside them About shows "Version 1.3.0 - dev". About has the
-same lines in the four versions: name and stack, version, runtime, Tools (SQLite, DuckDB, mdbtools, real versions),
-ODBC driver support, Author, License (GPLv2), GitHub / GitLab.
-
-### Stack and versions
-
-| Part | Version | Fixed by |
-| --- | --- | --- |
-| Go | 1.26.10 (go.mod: `go 1.26.0`) | `scripts/setup_tools.ps1`, `scripts/build_debian.sh` |
-| Wails (module and CLI) | 2.13.0 | `go.mod`, the two scripts above |
-| duckdb-go | v2.20000.0 (DuckDB 2.0.0, static) | `go.mod` / `go.sum` |
-| DuckDB sqlite extension | v2.0.0, windows_amd64_mingw / linux_amd64 (embedded) | the two scripts (sha256) |
-| mdbtools, Windows | 1.0.1 static, release `win-static-1.0.1` of mdbtools_custom (embedded) | `scripts/setup_tools.ps1` (sha256) |
-| mdbtools, Debian | 1.0.1-0.1 of Debian 13 with `libmdb.so.3` (embedded) | `scripts/build_debian.sh` (sha256) |
-| alexbrainman/odbc (Access ODBC reader) | v0.0.0-20250601004241-49e6b2bc0cf0 | `go.mod` / `go.sum` |
-| excelize (xlsx export) | v2.11.1 | `go.mod` / `go.sum` |
-| WinLibs GCC (MinGW-w64 UCRT, for cgo) | 16.2.0, MinGW-w64 14.0.0, r3 | `scripts/setup_tools.ps1` |
-| NSIS (installer) | 3.12 | `scripts/setup_tools.ps1` (sha256) |
-| React / Vite / Vitest | 18.3 / 8.3 / 4.1 | `pnpm-lock.yaml` (repo root) |
-
-cgo (duckdb-go) needs a GCC with the UCRT runtime on Windows; the Wails CLI 2.13.0 does not run on Go 1.27; the
-sqlite extension is the signed file of the platform of the linked DuckDB, embedded and loaded from disk, never
-downloaded at run time. System prerequisites: Windows: Node.js 22+, WebView2, git. Debian:
-`sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev dpkg-dev zip curl nodejs`
-(Node 20.19+). pnpm 12.23.0 is downloaded to `.tools` by the build command, never installed on the system.
-
-### Build
-
-```powershell
-pwsh -NoProfile -File build_w11_amd64.ps1            # Windows -> dist\w11\amd64\: single exe, zip, installer
-pwsh -NoProfile -File build_debian_amd64_wsl.ps1     # Debian through WSL -> dist\debian\amd64\: .deb, .zip
-```
-
-On a Debian machine: `./build_debian_amd64.sh` in a clone on a Linux disk. Details: [README-BUILD.txt](README-BUILD.txt).
-
-### Run and test
-
-```powershell
-. scripts\env_w11.ps1        # Go, GCC, Wails and NSIS from .tools\ on PATH
-wails dev
-go test ./...                # needs frontend\dist and backend\embedded (go:embed): build once before
-pnpm --dir frontend exec vitest run
-$env:MDB2SQL_TEST_DB_DIR = '<folder with COPIES of the .accdb files and their reference .sqlite/.duckdb>'
-go test ./backend -run RealDB -v -timeout 60m
-```
-
-How it works: every format is read through one in-memory DuckDB. SQLite and DuckDB files are attached read-only
-as `src` (`.db` is told apart by the SQLite file header). An Access file is read (ODBC: types from SQLColumns,
-rows through the DuckDB appender; mdbtools: `mdb-schema ... access` for the types, `mdb-export` CSV, NULL as
-`\N`, binary as hex, several tables at once) into a temporary in-memory DuckDB, written once to a SQLite file
-with typed columns (`CREATE TABLE` sent to SQLite through `sqlite_query`, rows by `INSERT ... SELECT`), and that
-file is attached like any SQLite file. The Data search and the filters are a `WHERE` built in Go (values bound,
-words compared with `lower(strip_accents(...))`). Texts: `i18n/*.json`, read by Go (`i18n` package, embedded)
-and imported by React (`frontend/src/i18n.ts`).
-
-### Layout
-
-- `main.go`, `app.go`, `settings.go` - Wails entry point, the methods the UI calls, saved settings.
-- `i18n/` - text catalogs (en, pt-BR, es) and the Go side of them.
-- `backend/` - DuckDB access (`db_manager.go`), Access readers (`access.go`, `odbc_windows.go`), the converted
-  file (`convert.go`), exports (`export.go`), embedded tools (`assets.go`, `embedded/` filled by the build),
-  test data (`testdata/types.mdb`).
-- `frontend/` - React UI (Vite); `frontend/wailsjs/` - bindings generated by Wails.
-- `scripts/` - build steps; `scripts/linux/` - the Debian menu entry.
-
-## Linux: X11 e Wayland
+## Linux: X11 and Wayland
 
 The window (GTK 3 + WebKitGTK 4.1) opens on X11 when it can, with Wayland as fallback (`GDK_BACKEND=x11,wayland`).
 A `GDK_BACKEND` you set yourself is used as is, without warning. Without X11 (no `DISPLAY`: the X server or
@@ -327,7 +219,22 @@ come with GTK, so the X server is the only part that can be missing.
 | openSUSE | `sudo zypper install xwayland` |
 | other | install the X server or XWayland of your distribution |
 
-## Licenca
+## Known limits
+
+- Writing `.mdb`/`.accdb` is not offered: there is no reliable library to create Access files.
+- SQLite stores decimals as 8-byte floats: Currency/Decimal values are exact up to 15 significant digits (all
+  values of the NMR5 files); beyond that they are rounded. Integers are exact.
+- mdbtools 1.0.1 exports an Access zero-length text ("") as NULL; the ODBC reader keeps "".
+- The grid shows at most 1000 rows; search, filters and exports cover every row.
+- Excel dates before 1900 are written as text; cells longer than 32,767 characters are cut by Excel; numbers
+  above 15 significant digits lose precision in Excel.
+- Messages that come from the database engines themselves (an error in a SQL typed in the SQL tab) stay in
+  English.
+- Arch, macOS and BSD builds are not offered in 1.3.0.
+
+---
+
+## License
 
 GPL v2 ou posterior (`GPL-2.0-or-later`), text in [`LICENSE`](LICENSE).
 Third-party parts keep their own licenses (Go, Wails, React, DuckDB, excelize; the embedded mdbtools is

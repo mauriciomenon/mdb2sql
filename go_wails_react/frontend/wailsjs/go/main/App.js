@@ -62,6 +62,10 @@ export function GetLanguage() {
   return window['go']['main']['App']['GetLanguage']();
 }
 
+export function GetNavWidth() {
+  return window['go']['main']['App']['GetNavWidth']();
+}
+
 export function GetRowCount(arg1, arg2, arg3) {
   return window['go']['main']['App']['GetRowCount'](arg1, arg2, arg3);
 }
@@ -74,16 +78,16 @@ export function GetShowNull() {
   return window['go']['main']['App']['GetShowNull']();
 }
 
-export function GetTableData(arg1, arg2, arg3, arg4, arg5) {
-  return window['go']['main']['App']['GetTableData'](arg1, arg2, arg3, arg4, arg5);
+export function GetTableData(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
+  return window['go']['main']['App']['GetTableData'](arg1, arg2, arg3, arg4, arg5, arg6, arg7);
 }
 
 export function GetTableSchema(arg1) {
   return window['go']['main']['App']['GetTableSchema'](arg1);
 }
 
-export function GetTermMatch() {
-  return window['go']['main']['App']['GetTermMatch']();
+export function GetTermPrefs() {
+  return window['go']['main']['App']['GetTermPrefs']();
 }
 
 export function GetTheme() {
@@ -114,8 +118,8 @@ export function SearchAllTables(arg1) {
   return window['go']['main']['App']['SearchAllTables'](arg1);
 }
 
-export function SearchTerms(arg1, arg2, arg3) {
-  return window['go']['main']['App']['SearchTerms'](arg1, arg2, arg3);
+export function SearchTerms(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['SearchTerms'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function SelectDatabase() {
@@ -124,6 +128,10 @@ export function SelectDatabase() {
 
 export function SetLanguage(arg1) {
   return window['go']['main']['App']['SetLanguage'](arg1);
+}
+
+export function SetNavWidth(arg1) {
+  return window['go']['main']['App']['SetNavWidth'](arg1);
 }
 
 export function SetSearchScope(arg1) {
@@ -136,6 +144,10 @@ export function SetShowNull(arg1) {
 
 export function SetTermMatch(arg1) {
   return window['go']['main']['App']['SetTermMatch'](arg1);
+}
+
+export function SetTermPrefs(arg1) {
+  return window['go']['main']['App']['SetTermPrefs'](arg1);
 }
 
 export function SetTheme(arg1) {

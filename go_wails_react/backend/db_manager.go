@@ -4,6 +4,7 @@
 package backend
 
 import (
+	"slices"
 	"bytes"
 	"context"
 	"database/sql"
@@ -531,9 +532,20 @@ func (m *DBManager) QueryTable(tableName string, limit int, search string, filte
 	return m.QueryTablePage(tableName, limit, 0, search, filters...)
 }
 
-// QueryTablePage is QueryTable from row offset on (pages of the Data tab, standard 13h): in rowid order when the table
-// has one, so every page follows the last; search and filters hold on every page
+// Sort: the Data tab order chosen on the header (parity review 30/11, as Zig and Python): the whole table in the engine
+type Sort struct {
+	Column string `json:"column"`
+	Desc   bool   `json:"desc"`
+}
+
 func (m *DBManager) QueryTablePage(tableName string, limit, offset int, search string, filters ...Filter) ([]map[string]interface{}, error) {
+	return m.QueryTableSorted(tableName, limit, offset, search, nil, filters...)
+}
+
+// QueryTableSorted is QueryTable from row offset on (pages of the Data tab, standard 13h): in rowid order when the
+// table has one, so every page follows the last; search and filters hold on every page. sort (nil: the table order)
+// orders the whole table by a column, NULLs last, ties in rowid order (no page repeats or skips a row)
+func (m *DBManager) QueryTableSorted(tableName string, limit, offset int, search string, by *Sort, filters ...Filter) ([]map[string]interface{}, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
@@ -561,6 +573,23 @@ func (m *DBManager) QueryTablePage(tableName string, limit, offset int, search s
 	order := ""
 	if rowID {
 		order = " ORDER BY rowid"
+	}
+	if by != nil && by.Column != "" {
+		schema, err := m.tableSchema(tableName)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(schema, func(c ColumnSchema) bool { return c.Name == by.Column }) {
+			return nil, fmt.Errorf("column not found: %s", by.Column)
+		}
+		dir := " ASC"
+		if by.Desc {
+			dir = " DESC"
+		}
+		order = " ORDER BY " + quoteIdent(by.Column) + dir + " NULLS LAST"
+		if rowID {
+			order += ", rowid"
+		}
 	}
 	query := fmt.Sprintf(`SELECT %s FROM %s%s%s LIMIT ? OFFSET ?`, selectRows(rowID), quoteIdent(tableName), where, order)
 	return m.rowMaps(rowID, query, append(args, limit, max(offset, 0))...)

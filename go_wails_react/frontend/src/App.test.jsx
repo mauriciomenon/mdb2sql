@@ -2,7 +2,7 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { vi, beforeEach } from 'vitest';
-import App, { aboutLines, clampLogHeight, columnCellWidth, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, rowKey, rowToTsv, searchRows, statusLine, tsvField, withFilter } from './App.tsx';
+import App, { aboutLines, clampLogHeight, columnCellWidth, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, termLines, groupDigits, rowKey, rowToTsv, searchRows, statusLine, tsvField, withFilter } from './App.tsx';
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
 const tables = ['RANGER_SOACCU', 'RANGER_SOGEN'];
@@ -91,7 +91,7 @@ describe('App IPC flow', () => {
     expect(tableItem).toBeInTheDocument();
     fireEvent.click(tableItem);
 
-    await waitFor(() => expect(bridge.GetTableData).toHaveBeenCalledWith('RANGER_SOACCU', 100, [], '', 0));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenCalledWith('RANGER_SOACCU', 100, [], '', 0, '', false));
     expect(screen.getByText('Alpha')).toBeInTheDocument();
     expect(screen.getByText(/rows 1 to 2 of 2/)).toBeInTheDocument();
   });
@@ -304,7 +304,32 @@ describe('App IPC flow', () => {
     await screen.findByText('Alpha');
     const content = document.querySelector('.content');
     const parts = () => [...content.children].map((el) => el.className);
-    expect(parts()).toEqual(['content-bar', 'table-container', 'info']);
+    // review 30/11: the Data header sorts the whole table in the engine: ascending, descending, then the table order
+    const nameHeader = screen.getByRole('columnheader', { name: 'NAME' });
+    fireEvent.click(nameHeader);
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], '', 0, 'NAME', false));
+    expect(screen.getByRole('columnheader', { name: /NAME/ })).toHaveAttribute('aria-sort', 'ascending');
+    fireEvent.click(screen.getByRole('columnheader', { name: /NAME/ }));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], '', 0, 'NAME', true));
+    fireEvent.click(screen.getByRole('columnheader', { name: /NAME/ }));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], '', 0, '', false));
+    expect(screen.getByRole('columnheader', { name: 'NAME' })).not.toHaveAttribute('aria-sort');
+    // review 30/11: Rows and Columns... only in the Data tab (as Python and Zig)
+    expect(screen.getByRole('button', { name: 'Columns...' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
+    expect(screen.queryByRole('button', { name: 'Columns...' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: /Rows/ })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+    // the sidebar edge drags its width, saved when the mouse is released
+    const SetNavWidth = vi.fn(async () => {});
+    window.go.main.App.SetNavWidth = SetNavWidth;
+    fireEvent.mouseDown(document.querySelector('.nav-resize'), { clientX: 260 });
+    fireEvent.mouseMove(window, { clientX: 320 });
+    fireEvent.mouseUp(window);
+    expect(SetNavWidth).toHaveBeenCalledWith(320);
+    expect(document.querySelector('.app').style.gridTemplateColumns).toBe('320px minmax(0, 1fr)');
+    // review 30/11: the tabs in their own line above the bar, as the other three
+    expect(parts()).toEqual(['view-tabs', 'content-bar', 'table-container', 'info']);
     const bar = content.querySelector('.content-bar');
     const search = within(bar).getByLabelText('Search the table');
     expect(search).toHaveAttribute('placeholder', 'Search the table');
@@ -316,7 +341,7 @@ describe('App IPC flow', () => {
     fireEvent.contextMenu(screen.getByText('Beta'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Filter by this value' }));
     await screen.findByText("Filter: NAME = 'Beta'");
-    expect(parts()).toEqual(['content-bar', 'filters', 'table-container', 'info']);
+    expect(parts()).toEqual(['view-tabs', 'content-bar', 'filters', 'table-container', 'info']);
     await waitFor(() => expect(content.querySelector('.info').textContent).toBe('RANGER_SOACCU: row 1 of 1 found◀▶'));
 
     fireEvent.contextMenu(screen.getByText('Beta'));
@@ -446,7 +471,7 @@ describe('App IPC flow', () => {
     fireEvent.contextMenu(header('NAME'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
     fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
-    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 100, [], '', 0));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 100, [], '', 0, '', false));
     await waitFor(() => expect(header('NAME')).toBeInTheDocument());
   });
 
@@ -519,17 +544,17 @@ describe('App IPC flow', () => {
     openDefault();
     await screen.findByText('Alpha');
     fireEvent.change(screen.getByLabelText('Search the table'), { target: { value: 'tension de campo' } });
-    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], 'tension de campo', 0), { timeout: 2000 });
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], 'tension de campo', 0, '', false), { timeout: 2000 });
     expect(GetRowCount).toHaveBeenCalledWith('RANGER_SOACCU', [], 'tension de campo');
     expect(await screen.findByText(/row 1 of 1 found$/)).toBeInTheDocument();
     // the search stays when another table is chosen
     fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
-    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 100, [], 'tension de campo', 0));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 100, [], 'tension de campo', 0, '', false));
     // Enter searches at once, without the pause
     fireEvent.change(screen.getByLabelText('Search the table'), { target: { value: 'u9a' } });
     expect(bridge.GetTableData).not.toHaveBeenLastCalledWith('RANGER_SOGEN', 100, [], 'u9a', 0);
     fireEvent.keyDown(screen.getByLabelText('Search the table'), { key: 'Enter' });
-    expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 100, [], 'u9a', 0);
+    expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 100, [], 'u9a', 0, '', false);
   });
 
   it('searches all tables from the Data tab and opens a table of the list with the same search', async () => {
@@ -568,7 +593,7 @@ describe('App IPC flow', () => {
     expect(bridge.GetTableData).not.toHaveBeenCalledWith('RANGER_SOACCU', 100, [], 'tensao', 0); // the grid is not queried
 
     fireEvent.click(hit);
-    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 100, [], 'tensao', 0));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 100, [], 'tensao', 0, '', false));
     expect(within(scope).getByRole('radio', { name: 'This table' })).toHaveAttribute('aria-checked', 'true');
     expect(await screen.findByText('Alpha')).toBeInTheDocument();
 
@@ -643,7 +668,7 @@ describe('App IPC flow', () => {
     fireEvent.keyDown(screen.getByLabelText('Search the table'), { key: 'Enter' });
     const hit = await screen.findByRole('button', { name: 'RANGER_SOACCU (2)' });
     fireEvent.click(hit);
-    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], 'a', 0));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], 'a', 0, '', false));
     expect(screen.queryByRole('group', { name: 'Active filters' })).not.toBeInTheDocument();
   });
 
@@ -683,7 +708,7 @@ describe('App IPC flow', () => {
 
     openDefault();
     await waitFor(() => expect(bridge.LoadDatabase).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], '', 0));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], '', 0, '', false));
     expect(screen.getByLabelText('Search the table')).toHaveValue('');
     expect(screen.getByLabelText('Filter 2 tables')).toHaveValue('');
     expect(screen.getByRole('radio', { name: 'All tables' })).toHaveAttribute('aria-checked', 'true');
@@ -701,7 +726,7 @@ describe('App IPC flow', () => {
     expect(screen.getByRole('menuitem', { name: 'Clear filters' })).toBeDisabled();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Filter by this value' }));
     const byName = { column: 'NAME', value: 'Beta' };
-    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [byName], '', 0));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [byName], '', 0, '', false));
     expect(GetRowCount).toHaveBeenCalledWith('RANGER_SOACCU', [byName], '');
     expect(await screen.findByText("Filter: NAME = 'Beta'")).toBeInTheDocument();
     expect(await screen.findByText(/row 1 of 1 found$/)).toBeInTheDocument();
@@ -710,16 +735,16 @@ describe('App IPC flow', () => {
     fireEvent.contextMenu(screen.getByRole('cell', { name: '2' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Filter by this value' }));
     const byId = { column: 'ID', value: 2 };
-    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [byName, byId], '', 0));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [byName, byId], '', 0, '', false));
     expect(await screen.findByText('Filter: ID = 2')).toBeInTheDocument();
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '500' } });
-    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 500, [byName, byId], '', 0));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 500, [byName, byId], '', 0, '', false));
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove filter NAME' }));
-    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 500, [byId], '', 0));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 500, [byId], '', 0, '', false));
     await waitFor(() => expect(screen.queryByText("Filter: NAME = 'Beta'")).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 500, [], '', 0));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 500, [], '', 0, '', false));
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Active filters' })).not.toBeInTheDocument());
 
     // changing table clears the filters
@@ -727,7 +752,7 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Filter by this value' }));
     await screen.findByText("Filter: NAME = 'Beta'");
     fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
-    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 500, [], '', 0));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 500, [], '', 0, '', false));
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Active filters' })).not.toBeInTheDocument());
   });
 
@@ -1190,7 +1215,7 @@ describe('App IPC flow', () => {
     await screen.findByText('RANGER_SOACCU: rows 1 to 500 of 1,050');
     fireEvent.click(next());
     await screen.findByText('RANGER_SOACCU: rows 501 to 1,000 of 1,050');
-    expect(GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 500, [], '', 500);
+    expect(GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 500, [], '', 500, '', false);
     fireEvent.click(next());
     await screen.findByText('RANGER_SOACCU: rows 1,001 to 1,050 of 1,050');
     expect(document.querySelectorAll('.table-container tbody tr')).toHaveLength(50);
@@ -1202,7 +1227,7 @@ describe('App IPC flow', () => {
     fireEvent.change(screen.getByLabelText('Search the table'), { target: { value: 'n' } });
     fireEvent.keyDown(screen.getByLabelText('Search the table'), { key: 'Enter' });
     await screen.findByText('RANGER_SOACCU: rows 1 to 3 of 3 found');
-    expect(GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 500, [], 'n', 0);
+    expect(GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 500, [], 'n', 0, '', false);
     expect(next()).toBeDisabled();
     expect(translateN('pt-BR', 'info.page', 36804, 'T', '1', '100', (36804).toLocaleString('pt-BR'))).toBe('T: linhas 1 a 100 de 36.804');
   });
@@ -1365,6 +1390,15 @@ describe('App IPC flow', () => {
     expect(translateN('pt-BR', 'mark.count', 1, 1)).toBe(', 1 marcada');
   });
 
+  it('uses the v8 mockup dark palette and 4 px corners, as Tauri and Zig (parity review 30/11)', () => {
+    const css = readFileSync('src/App.css', 'utf8').replace(/\r\n/g, '\n');
+    const dark = css.slice(css.indexOf(":root[data-theme='dark'] {"), css.indexOf('@media (prefers-color-scheme: dark)'));
+    for (const [v, c] of [['--bg', '#1b1f24'], ['--surface', '#22272e'], ['--border', '#3a414b'], ['--accent', '#5aa0f0'], ['--accent-text', '#0b1a2b'], ['--row-alt', '#262b32']]) {
+      expect(dark).toContain(`${v}: ${c};`);
+    }
+    expect(css).not.toMatch(/border-radius: 6px/);
+  });
+
   // standard item 32: the pasted terms (count, repeats), Whole value | Contains and This table | All tables (defaults of
   // Settings), progress, the summary, the tables found, the rows of the chosen one (its own columns, each row once:
   // standard 19d), the terms not found with Copy, the copies and the report
@@ -1421,9 +1455,9 @@ describe('App IPC flow', () => {
     expect(translate('pt-BR', 'terms.label')).toBe('Termos de pesquisa: cada linha é um termo.');
     expect(screen.queryByRole('radio')).toBeNull(); // no Whole value | Contains, This table | All tables in the tab
     fireEvent.change(box, { target: { value: 'TENSAO\n  pntnam \n\nU9A\ntensao\n - ' } });
-    // standard 22: under the box only the input lines (the 4 with text, the repeat too; the blank line and " - " are
-    // not terms), Clear and Search; the result actions wait for a result
-    expect(document.querySelector('.terms-bar .info').textContent).toBe('4 input lines');
+    // standard 22: under the box only the input lines (the 6 lines of the box: the blank one, " - " and the repeat
+    // count too, though they are no terms), Clear and Search; the result actions wait for a result
+    expect(document.querySelector('.terms-bar .info').textContent).toBe('6 input lines');
     const shown = (b) => b.querySelector('.sized > span').textContent; // the text on screen (Sized keeps the others hidden)
     const buttons = (sel) => [...document.querySelectorAll(sel)].map((b) => [shown(b), b.disabled]);
     expect(buttons('.terms-bar button')).toEqual([['Clear', false], ['Search', false]]);
@@ -1521,6 +1555,39 @@ describe('App IPC flow', () => {
     expect(document.querySelector('.terms-result').textContent).toBe('');
     expect(out().map((b) => b.disabled)).toEqual([true, true, true]);
 
+    // review 30/11: "N input lines" counts the lines of the box, the blank one, " - " and the repeat too (BRIEF 22)
+    fireEvent.change(box, { target: { value: 'a\n - \n\nb\na\n' } });
+    expect(document.querySelector('.terms-bar .info').textContent).toBe('5 input lines');
+    // the numbers of the result with the thousands mark, as in the other three
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(['a', ' - ', '', 'b', 'a'], false, '', true, true)); // the lines; Go drops what is ignored
+    await act(async () => answer({ ...res, tables: [{ table: 'RANGER_SOSTAT', rows: 5381 }] }));
+    expect(await screen.findByText('2 of 3 terms found: 5,381 rows in 1 table')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'RANGER_SOSTAT (5,381)' })).toBeInTheDocument();
+    // review 30/11: Preferences: one group name per question (the arrows move inside it); the window behind is inert
+    // and its shortcuts do nothing; Enter on an option is OK, as the default button of the other three
+    fireEvent.click(actions.getByRole('button', { name: 'Preferences...' }));
+    let pd = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
+    expect([...new Set(pd.getAllByRole('radio').map((r) => r.name))]).toEqual(['Term matching', 'Search in']);
+    expect(document.querySelector('main.content')).toHaveAttribute('inert');
+    fireEvent.keyDown(window, { key: '1', ctrlKey: true });
+    expect(screen.getByRole('tab', { name: 'Advanced Search' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(pd.getByRole('radio', { name: 'Contains' }));
+    fireEvent.keyDown(pd.getByRole('radio', { name: 'Contains' }), { key: 'Enter' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.querySelector('main.content')).not.toHaveAttribute('inert');
+    fireEvent.click(actions.getByRole('button', { name: 'Preferences...' }));
+    pd = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
+    expect(pd.getByRole('radio', { name: 'Contains' })).toBeChecked(); // Enter kept the choice (OK, not Cancel)
+    fireEvent.click(pd.getByRole('radio', { name: 'Whole value' }));
+    fireEvent.keyDown(pd.getByRole('button', { name: 'Cancel' }), { key: 'Enter' }); // on Cancel, Enter is not OK
+    fireEvent.click(pd.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(actions.getByRole('button', { name: 'Preferences...' }));
+    pd = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
+    expect(pd.getByRole('radio', { name: 'Contains' })).toBeChecked();
+    fireEvent.click(pd.getByRole('radio', { name: 'Whole value' }));
+    fireEvent.click(pd.getByRole('button', { name: 'OK' }));
+
     // Preferences... of the tab (standard 22): this run only, nothing saved; the blank line becomes a term
     fireEvent.click(actions.getByRole('button', { name: 'Preferences...' }));
     let dialog = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
@@ -1549,6 +1616,13 @@ describe('App IPC flow', () => {
     expect(parseTerms(lines)).toEqual({ terms: ['a', 'CGS-1'], repeated: 0 });
     expect(parseTerms(lines, { blank: true, dash: false })).toEqual({ terms: ['a', '-', 'CGS-1'], repeated: 1 });
     expect(parseTerms(lines, { blank: false, dash: true })).toEqual({ terms: ['a', '', 'CGS-1'], repeated: 1 });
+    // review 29/11: the empty box has no line, even keeping blank lines (it searched the empty term)
+    expect(parseTerms('', { blank: false, dash: false })).toEqual({ terms: [], repeated: 0 });
+    // review 30/11: the thousands mark always, as Python (Spanish too with 4 digits)
+    expect([groupDigits(4452, 'en'), groupDigits(4452, 'pt-BR'), groupDigits(4452, 'es'), groupDigits(27, 'es')]).toEqual(['4,452', '4.452', '4.452', '27']);
+    // review 30/11: CRLF, LF or CR break the line, as in the other three; the break at the end starts no line
+    expect(termLines('a\r\n\nb\rc\n')).toEqual(['a', '', 'b', 'c']);
+    expect([termLines(''), termLines('\n'), termLines('a\r\n')]).toEqual([[], [''], ['a']]);
     // owner 26/11 (13d): the tab is the Advanced Search in the 3 languages, and so is its report
     expect(LANGS.map((l) => translate(l, 'tab.terms'))).toEqual(['Advanced Search', 'Pesquisa Avançada', 'Búsqueda Avanzada']);
     expect(translate('es', 'export.terms')).toBe('Informe de la Búsqueda Avanzada');
@@ -1600,7 +1674,7 @@ describe('App IPC flow', () => {
     fireEvent.contextMenu(cell); // menu key: no mouse position
     expect(screen.getByRole('menu', { name: 'Cell' }).style.left).not.toBe('0px');
     fireEvent.click(screen.getByRole('menuitem', { name: 'Filter by this value' }));
-    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [{ column: 'NAME', value: 'Beta' }], '', 0));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [{ column: 'NAME', value: 'Beta' }], '', 0, '', false));
   });
 
   // jsdom has no layout, so the rules themselves are checked: 1.2.0 cut "RANGER_SOSTAT" to "RAN..." and the table
@@ -1616,10 +1690,18 @@ describe('App IPC flow', () => {
     expect(cells).toMatch(/white-space: nowrap/);
     expect(cells + rule('th')).not.toMatch(/max-width|text-overflow|overflow: hidden/);
     expect(css).not.toMatch(/text-overflow/);
-    for (const sel of ['.table-item', '.col-list label span']) {
-      expect(rule(sel)).toMatch(/overflow-wrap: anywhere/);
-      expect(rule(sel)).not.toMatch(/nowrap|overflow: hidden/);
-    }
+    // review 30/11: the table list keeps the whole name on one line and scrolls sideways (as Python and Zig)
+    expect(rule('.table-item')).toMatch(/white-space: nowrap/);
+    expect(rule('.table-item')).not.toMatch(/overflow: hidden/);
+    expect(rule('.sidebar ul')).toMatch(/overflow: auto/);
+    expect(rule('.col-list label span')).toMatch(/overflow-wrap: anywhere/);
+    expect(rule('.col-list label span')).not.toMatch(/nowrap|overflow: hidden/);
+    // the chosen table without bold, the tabs underlined, Run under the SQL box (as the other three)
+    const chosen = rule(".table-item\\[aria-current='true'\\]"); // [ ] escaped: rule() escapes only . and *
+    expect(chosen).toMatch(/background: var\(--accent\)/);
+    expect(chosen).not.toMatch(/font-weight/);
+    expect(rule(".view-tabs button\\[aria-selected='true'\\]")).toMatch(/border-bottom-color: var\(--accent\)/);
+    expect(rule('.sql-bar')).toMatch(/flex-direction: column/);
   });
 
   // coordinator 26/11: the box of the terms and the one of the terms not found use the app font (Segoe UI 14 px), not
@@ -1686,7 +1768,7 @@ describe('App IPC flow', () => {
     slowTable.armed = true;
     fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
     fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOACCU' }));
-    await waitFor(() => expect(GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], '', 0));
+    await waitFor(() => expect(GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], '', 0, '', false));
     slowTable.resolve([{ ID: 9, NAME: 'Late' }]);
     await screen.findByText('Alpha');
     expect(screen.queryByText('Late')).not.toBeInTheDocument();
