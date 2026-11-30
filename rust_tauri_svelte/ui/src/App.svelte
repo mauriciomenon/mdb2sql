@@ -2798,6 +2798,18 @@
     font-size: inherit;
   }
 
+  /* mockup v8, os mesmos px nas 4 (revisao 1.4.1): termos 170 px, nao encontrados 110 px, com a borda (rows=8 e rows=5
+     davam alturas diferentes em cada versao) */
+  .terms-tab > textarea {
+    box-sizing: border-box;
+    height: 170px;
+  }
+
+  .not-found textarea {
+    box-sizing: border-box;
+    height: 110px;
+  }
+
   /* "N linhas de entrada" a esquerda; Limpar e Pesquisar a direita. Preferencias... a esquerda; Exportar..., Copiar
      Dados e Salvar a direita */
   .terms-bar,

@@ -602,6 +602,10 @@ test('Terms tab: label and box, Clear and Search, faint lines, result, actions, 
     "onclick={copyNotFound} disabled={!termsResult?.notFound.length}>{t('status.copy')}",
   ].map((needle, i, all) => (all.at = terms.indexOf(needle, i ? all.at + 1 : 0))); // cada um depois do anterior
   assert.ok(order.every((v) => v >= 0), order.join(','));
+  // revisao 1.4.1: os px do mockup v8, os mesmos nas 4 (termos 170, nao encontrados 110, com a borda)
+  const sizes = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(sizes, /\n {2}\.terms-tab > textarea \{\n {4}box-sizing: border-box;\n {4}height: 170px;\n {2}\}/);
+  assert.match(sizes, /\n {2}\.not-found textarea \{\n {4}box-sizing: border-box;\n {4}height: 110px;\n {2}\}/);
   assert.match(terms, /placeholder=\{t\('terms\.hint'\)\}/);
   // saem os seletores em caixa da aba (vao para Preferencias...) e a moldura; todo botao com a mesma largura; em
   // destaque (sem a classe secondary) so Pesquisar, Salvar e o Copiar dos nao encontrados
