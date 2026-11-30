@@ -112,7 +112,7 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
     Beside it, This table | All tables: All tables lists the tables with matching rows (same rule) as
     `table (n)`; a click opens that table with the same search and no value filters. The default is All tables
     (Settings > Default search scope changes it). Opening another file empties the search and the table list filter
-    and returns to that default. The Advanced Search always starts in All tables.
+    and returns to that default. The Advanced Search has its own default (Settings > Preferences...), All tables at first.
   - Schema: column names, types and nullability (Yes/No).
   - SQL: any DuckDB SQL over the open database (the field starts empty); Run or Ctrl+Enter; the search field
     filters its loaded result. A query that runs fine takes an earlier SQL error off the status bar.
@@ -152,7 +152,8 @@ Menus (every button has a menu item):
 Favorite tables: right-click a table of the list (Add to favorites / Remove from favorites) or Ctrl+D on the open
 table. Favorites come first in the list, in alphabetical order, with "★ " before the name; they are kept by name while
 the program is open (also for another file), never saved.
-- Settings: Theme, Language, Default search scope, Term matching (Whole value, Contains), Show NULL.
+- Settings: Theme, Language, Default search scope, Term matching (Whole value, Contains), Show NULL, Preferences...
+  (a window with the tabs General, the same settings as this menu, and Advanced Search, the saved defaults).
 - Help: About mdb2sql.
 
 An Access file is converted to a SQLite file in the temporary folder. Close, another file and Reopen leave it
@@ -169,18 +170,23 @@ on top of the grid, in table order, on every page, whatever the search or filter
 only them. A row is told apart by the engine's rowid (DuckDB and SQLite tables, Access converted to SQLite); a view
 has none: there all the values of the row count, so equal rows are marked together.
 
-Advanced Search tab: paste a list (one term per line, for example an Excel column); each term is searched in every
-column of this table or of all tables, the whole cell (Whole value) or inside it (Contains), ignoring case and the
-spaces at the ends. In Whole value a term that reads as a number also finds the numeric columns (by the schema) with
-that value; a text column compares as text. The term reads as a number with a decimal point and commas of thousands,
-or with a decimal comma and points of thousands; a thousands mark only stands between groups of 3 digits. So "216"
-and "216,0" find 216 and 216.0 (never 2160), "0,1" and "0.1" find 0.1, "1234.5" and "1.234,5" find 1234.5; the text
-"1,234" is found only by "1,234". The tab, top to bottom: the box of the terms (Enter searches, Ctrl+Enter starts a
-new line) with the line under it (the input lines at the left; Whole value | Contains, This table | All tables and
-Search at the right); the result in a frame, the summary as its first line: the tables found, their rows (the columns
-of the table as they are, each row once, in the order of the first term that finds it) and the terms not found
-(Copy); at the bottom Copy rows, Save/Export... (the report: one sheet, table or CSV file per table found, with those
-rows) and Clear.
+Advanced Search tab: "Search terms: each line is one term." above the box; type or paste the terms (for example an
+Excel column); a line with spaces is one term. Each term is searched in every column of this table or of all tables,
+the whole cell (Whole value) or inside it (Contains), ignoring case and the spaces at the ends. In Whole value a term
+that reads as a number also finds the numeric columns (by the schema) with that value; a text column compares as
+text. The term reads as a number with a decimal point and commas of thousands, or with a decimal comma and points of
+thousands; a thousands mark only stands between groups of 3 digits. So "216" and "216,0" find 216 and 216.0 (never
+2160), "0,1" and "0.1" find 0.1, "1234.5" and "1.234,5" find 1234.5; the text "1,234" is found only by "1,234".
+The tab, top to bottom: the box of the terms (Enter searches, Ctrl+Enter starts a new line) and the line under it (the
+input lines at the left, Clear and Search at the right); a faint line; the result: the summary, the tables found and
+their rows (the columns of the table as they are, each row once, in the order of the first term that finds it); then
+Preferences... at the left and Export... (the report: one sheet, table or CSV file per table found, with those rows),
+Copy Data and Save (the report in Excel) at the right; a faint line; the terms not found with Copy under them at the
+right. Search, Save and that Copy are highlighted; every button has the same size; the tab scrolls when it does not
+fit. Preferences... sets, for the next searches while the program is open: Term matching (Whole value / Contains),
+Search in (This table / All tables) and Input lines (Ignore blank lines, Ignore lines with only "-": " - " is skipped,
+"CGS-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any other). The
+defaults (Whole value, All tables, both boxes checked) are in Settings > Preferences... > Advanced Search.
 
 Opening Access: the progress window counts the tables; Cancel (or Esc) stops it. The 287-table NMR5 test file
 (115 MB) takes about 10 s with the ODBC driver and about 33 s with mdbtools on Windows (Intel Core Ultra 7 258V, 8

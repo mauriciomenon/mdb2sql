@@ -77,7 +77,7 @@ func TestRealDB_Terms(t *testing.T) {
 
 			for _, contains := range []bool{false, true} {
 				start := time.Now()
-				res, err := m.SearchTerms(context.Background(), lines, contains, "", noProgress)
+				res, err := m.SearchTerms(context.Background(), lines, contains, "", IgnoreBoth, noProgress)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -128,7 +128,7 @@ func TestRealDB_Terms(t *testing.T) {
 						eight = append(eight, l)
 					}
 				}
-				res, err := m.SearchTerms(context.Background(), eight, false, "", noProgress)
+				res, err := m.SearchTerms(context.Background(), eight, false, "", IgnoreBoth, noProgress)
 				if err != nil {
 					t.Fatal(err)
 				}

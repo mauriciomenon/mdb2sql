@@ -95,6 +95,7 @@ pub const Req = struct {
     terms_text: []const u8 = "", // terms: a caixa (copia do gpa feita pela UI, solta por ela depois)
     term_match: terms.Match = .whole,
     terms_only: ?usize = null, // terms: so esta tabela (Esta tabela); null = todas
+    terms_ignore: terms.Ignore = .{}, // terms: as linhas que nao viram termo (Preferencias, secao 22)
     terms_res: ?*const terms.Result = null, // terms_page, terms_copy, relatorio: o resultado mostrado (da UI)
     terms_hit: usize = 0, // terms_page, terms_copy: indice em terms_res.tables
     hits: []const Hit = &.{}, // export global_xlsx: as tabelas da busca em todas as tabelas (copia do gpa da UI)
@@ -200,7 +201,7 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
         .export_ => out.exported = try exportJob(db, gpa, env, req, progress),
         .search_all => out.hits = try searchAll(db, gpa, std.mem.sliceTo(&req.search, 0), progress),
         .terms => {
-            var res = try terms.search(db, gpa, req.terms_text, req.term_match, req.terms_only, progress);
+            var res = try terms.search(db, gpa, req.terms_text, req.term_match, req.terms_only, req.terms_ignore, progress);
             errdefer res.deinit();
             // a grade da primeira tabela com acerto ja vem junto
             if (res.tables.len > 0) out.data = try terms.page(db, gpa, &res, res.tables[0], req.limit);
