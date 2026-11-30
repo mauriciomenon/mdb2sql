@@ -6,9 +6,7 @@ Especificacao aprovada: BRIEF secao 22 e mockup v8 (fora do repo, na pasta de tr
 ## Regras comuns (iguais nas 4)
 - Termo = cada linha da caixa sem espacos nas pontas; a linha inteira e um termo (espacos de dentro ficam). A quebra no
   fim da colagem do Excel nao abre linha; a caixa vazia nao tem linha. Repetido (sem diferenciar maiusculas) entra uma
-  vez e conta em "repetidos" (acentuadas tambem: Tensao/TENSAO). Linha = quebra 
-, 
- ou . "N linhas de
+  vez e conta em "repetidos" (acentuadas tambem: Tensao/TENSAO). Linha = quebra CRLF, LF ou CR. "N linhas de
   entrada" = as linhas da caixa (em branco, "-" e repetidas incluidas); nao muda com as Preferencias.
 - Preferencias: ignorar linha em branco e linha so com "-" (" - " sai, "CGS-1" fica), ambos ligados por padrao.
   Desligado, a linha vira termo: o termo vazio acha a celula vazia (texto vazio depois de tirar os espacos), nos dois
