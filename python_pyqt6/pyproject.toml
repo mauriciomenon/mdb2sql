@@ -37,8 +37,6 @@ build-backend = "hatchling.build"
 [dependency-groups]
 dev = [
     "openpyxl==3.1.5",
-    # so o teste do table_model (NaT/NA reconhecidos pelo nome do tipo); o app nao importa pandas (revisao 1.4.1)
-    "pandas>=2.2.0",
     "pyinstaller>=6.22.3",
     "pytest>=9.0.3",
     "pytest-qt>=4.5.0",

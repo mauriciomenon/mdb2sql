@@ -12,6 +12,7 @@ import sqlite3
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import closing
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -139,17 +140,19 @@ def _load_odbc(path: Path, lite: sqlite3.Connection, _work: Path, progress: Prog
         raise RuntimeError(tr("error.no_odbc", driver=ODBC_DRIVER))
     acc = pyodbc.connect(f"Driver={{{ODBC_DRIVER}}};DBQ={path};ReadOnly=1;", readonly=True)
     try:
-        tables = sorted(row.table_name for row in acc.cursor().tables(tableType="TABLE"))
-        for done, table in enumerate(tables):
-            progress(done, len(tables), table)
-            columns = [
-                (c.column_name, _odbc_type(c.type_name, c.column_size, c.decimal_digits))
-                for c in acc.cursor().columns(table=table)
-            ]
-            insert = _create(lite, table, columns)
-            cursor = acc.cursor().execute(f"SELECT * FROM [{table}]")
-            while rows := cursor.fetchmany(CHUNK):
-                lite.executemany(insert, [tuple(_odbc_value(v) for v in row) for row in rows])
+        # um cursor so, fechado no fim (tambem no erro): cada chamada le o resultado inteiro antes da proxima
+        with closing(acc.cursor()) as cursor:
+            tables = sorted(row.table_name for row in cursor.tables(tableType="TABLE"))
+            for done, table in enumerate(tables):
+                progress(done, len(tables), table)
+                columns = [
+                    (c.column_name, _odbc_type(c.type_name, c.column_size, c.decimal_digits))
+                    for c in cursor.columns(table=table)
+                ]
+                insert = _create(lite, table, columns)
+                cursor.execute(f"SELECT * FROM [{table}]")
+                while rows := cursor.fetchmany(CHUNK):
+                    lite.executemany(insert, [tuple(_odbc_value(v) for v in row) for row in rows])
         progress(len(tables), len(tables), "")
     finally:
         acc.close()

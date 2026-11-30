@@ -1,6 +1,6 @@
+from datetime import datetime
 from decimal import Decimal
 
-import pandas as pd
 from PyQt6.QtCore import Qt
 
 from ui.table_model import (
@@ -16,7 +16,9 @@ from ui.table_model import (
 
 
 def test_missing_values_show_as_empty_text() -> None:
-    for value in (None, pd.NaT, pd.NA):
+    # NaT/NA do pandas sao reconhecidos pelo nome do tipo (o app nao importa pandas): stubs com o mesmo nome
+    nat, na = type("NaTType", (), {})(), type("NAType", (), {})()
+    for value in (None, nat, na):
         assert is_missing(value)
         assert display_text(value) == ""
         assert sort_key(value) is None
@@ -33,7 +35,7 @@ def test_numbers_keep_their_type_for_sorting() -> None:
     assert sort_key(10) == 10
     assert sort_key(Decimal("1.5")) == 1.5
     assert sort_key(2**70) == float(2**70)
-    assert sort_key(pd.Timestamp("2026-07-14")) == "2026-07-14 00:00:00"
+    assert sort_key(datetime(2026, 7, 14)) == "2026-07-14 00:00:00"
 
 
 def test_whole_doubles_show_without_decimal_part_but_copy_the_real_value(qtbot) -> None:

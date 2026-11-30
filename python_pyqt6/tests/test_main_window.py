@@ -255,9 +255,9 @@ def test_data_tab_has_one_line_then_filters_grid_and_table_line(qtbot, window: M
     QApplication.processEvents()
     line = [window.search_edit, *window.scope_buttons, window.limit_label, window.limit_combo, window.columns_button]
     xs = [w.mapTo(window.data_page, w.rect().topLeft()).x() for w in line]
-    # centros a menos de 8 px um do outro (faixas fixas de 8 px separavam 15 e 16 px no Linux: revisao 1.4.1)
+    # centros a no maximo 2 px um do outro (arredondamento de altura impar; revisao 1.4.1: era < 8)
     centers = [w.mapTo(window.data_page, w.rect().center()).y() for w in line]
-    assert xs == sorted(xs) and max(centers) - min(centers) < 8  # nesta ordem, na mesma linha
+    assert xs == sorted(xs) and max(centers) - min(centers) <= 2  # nesta ordem, na mesma linha
     assert window.tabs.cornerWidget(Qt.Corner.TopRightCorner) is None  # Linhas nao fica mais ao lado das abas
     page = window.data_page.layout()
     widgets = [page.itemAt(i).widget() or page.itemAt(i).layout() for i in range(page.count())]

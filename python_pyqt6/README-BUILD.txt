@@ -61,7 +61,7 @@ Ferramentas fixas (scripts\setup_tools.ps1 baixa para .tools\, sha256 conferido;
                        Ao trocar o DuckDB no uv.lock, troque a versao e o sha256 no setup_tools.ps1.
   .tools\nsis\         NSIS 3.12 (makensis), nsis-3.12.zip, sha256 56581f90db321581c5381193d796fffcf2d24b2f8fed2160a6c6a3baa67f2c4f
   Cada pasta tem um arquivo .sha256 com o hash baixado; hash diferente no script -> novo download.
-  uv.lock           PyInstaller 6.22.3, PyQt6 6.10.0, DuckDB 2.0.0, pandas 2.3.3, XlsxWriter 3.3.1, pyodbc 5.3.0,
+  uv.lock           PyInstaller 6.22.3, PyQt6 6.10.0, DuckDB 2.0.0, XlsxWriter 3.3.1, pyodbc 5.3.0,
                     pytest 9.0.3, pytest-qt 4.5.0, openpyxl 3.1.5 (so nos testes, para reler o .xlsx)
 
 

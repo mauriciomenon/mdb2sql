@@ -6,6 +6,7 @@ import sys
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -79,6 +80,68 @@ def test_odbc_types() -> None:
     assert access._odbc_type("REAL", 24, None) == "REAL" and access._odbc_type("DOUBLE", 53, None) == "DOUBLE"
     # o valor como o Access o da, sem CAST celula a celula (BRIEF 20): o schema decide como o SQLite guarda
     assert access._odbc_value(Decimal("12.50")) == "12.50"
+
+
+class _FakeAccess:
+    """Conexao pyodbc falsa: conta os cursores abertos e fechados; fail=True quebra o SELECT da segunda tabela."""
+
+    def __init__(self, fail: bool = False) -> None:
+        self.data = {"A": ([("id", "INTEGER")], [(1,), (2,), (3,)]), "B": ([("v", "DOUBLE")], [(2.5,)])}
+        self.fail, self.opened, self.closed, self.connection_closed = fail, 0, 0, False
+
+    def cursor(self):
+        self.opened += 1
+        acc, rows = self, []
+
+        class Cursor:
+            def tables(self, tableType):
+                return [SimpleNamespace(table_name=name) for name in acc.data]
+
+            def columns(self, table):
+                return [SimpleNamespace(column_name=n, type_name=t, column_size=None, decimal_digits=None)
+                        for n, t in acc.data[table][0]]
+
+            def execute(self, sql):
+                table = sql.removeprefix("SELECT * FROM [").removesuffix("]")
+                if acc.fail and table == "B":
+                    raise RuntimeError("driver")
+                rows[:] = acc.data[table][1]
+                return self
+
+            def fetchmany(self, size):
+                chunk = rows[:size]
+                del rows[:size]
+                return chunk
+
+            def close(self):
+                acc.closed += 1
+
+        return Cursor()
+
+    def close(self) -> None:
+        self.connection_closed = True
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_odbc_reader_uses_one_cursor_and_closes_it(monkeypatch, tmp_path: Path, fail: bool) -> None:
+    # revisao 1.4.1: antes um cursor novo por chamada (1 + 2 por tabela), nenhum fechado; agora um so, fechado tambem
+    # quando o driver falha
+    fake = _FakeAccess(fail)
+    monkeypatch.setitem(sys.modules, "pyodbc", SimpleNamespace(connect=lambda *_a, **_k: fake))
+    monkeypatch.setattr(access, "access_reader", lambda: "odbc")
+    monkeypatch.setattr(access, "odbc_available", lambda: True)
+    monkeypatch.setattr(access, "CHUNK", 2)  # A vem em dois pedacos
+    out = tmp_path / "out.sqlite"
+    if fail:
+        with pytest.raises(RuntimeError, match="driver"):
+            access.convert_access(tmp_path / "x.mdb", out)
+    else:
+        assert access.convert_access(tmp_path / "x.mdb", out) == "Access ODBC"
+        lite = sqlite3.connect(out)
+        assert lite.execute("SELECT id FROM A").fetchall() == [(1,), (2,), (3,)]
+        assert lite.execute("SELECT v FROM B").fetchall() == [(2.5,)]
+        lite.close()
+    assert (fake.opened, fake.closed, fake.connection_closed) == (1, 1, True)
 
 
 @pytest.mark.parametrize(
