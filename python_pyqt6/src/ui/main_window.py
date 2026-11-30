@@ -293,6 +293,8 @@ class MainWindow(QMainWindow):
         self._db_request = 0
         self._found_request = 0  # pesquisa em todas as tabelas
         self._terms_request = 0  # grade da aba Termos
+        self._copy_request = 0  # Copiar Dados da Pesquisa Avancada (na thread de trabalho)
+        self._terms_cache: tuple[object, tuple[list[str], int]] = (None, ([], 0))  # (texto e Preferencias, termos)
         self.terms_result: dict[str, Any] | None = None  # ultima pesquisa de termos (backend.terms.search_terms)
         self._busy = 0
         self.thread_pool: QThreadPool = QThreadPool.globalInstance() or QThreadPool(self)
@@ -2361,8 +2363,13 @@ class MainWindow(QMainWindow):
         self.terms_edit.setFocus()
 
     def _terms(self) -> tuple[list[str], int]:
-        # os termos da caixa com as preferencias desta pesquisa (linha em branco / so "-": BRIEF 22)
-        return parse_terms(self.terms_edit.toPlainText(), **self.terms_ignore)
+        # os termos da caixa com as preferencias desta pesquisa (linha em branco / so "-": BRIEF 22); lidos de novo so
+        # quando o texto ou as Preferencias mudam (as acoes perguntam a cada troca de aba, tabela ou marca)
+        text = self.terms_edit.toPlainText()
+        key = (text, tuple(sorted(self.terms_ignore.items())))
+        if self._terms_cache[0] != key:
+            self._terms_cache = (key, parse_terms(text, **self.terms_ignore))
+        return self._terms_cache[1]
 
     def _count_terms(self) -> None:
         # "10 linhas de entrada": as linhas da caixa, enquanto o texto muda; nao muda com as Preferencias (BRIEF 22)
@@ -2490,11 +2497,21 @@ class MainWindow(QMainWindow):
         table = self._term_table()
         if self.manager is None or self.terms_result is None or not table:
             return
-        # shortcut: reads all hits in the UI thread (a few thousand rows at most in the real tables); move to a worker
-        # if a table with hundreds of thousands of hits shows up
-        rows = self.manager.fetch_rows(*table_hits(self.terms_result, table))
-        columns = self.terms_result["columns"][table]
-        QGuiApplication.clipboard().setText(rows_to_tsv([list(row.values()) for row in rows], columns))
+        # na thread de trabalho: uma tabela com muitas linhas achadas nao trava a tela (revisao 30/11)
+        manager, columns = self.manager, self.terms_result["columns"][table]
+        query, params = table_hits(self.terms_result, table)
+        self._copy_request += 1
+        self._run(self._copy_request,
+                  lambda _report: rows_to_tsv([list(row.values()) for row in manager.fetch_rows(query, params)], columns),
+                  self._on_hits_copied, self._on_copy_error)
+
+    def _on_hits_copied(self, request_id: int, text: object) -> None:
+        if request_id == self._copy_request:
+            QGuiApplication.clipboard().setText(str(text))
+
+    def _on_copy_error(self, request_id: int, message: str) -> None:
+        if request_id == self._copy_request:
+            self._set_message(self.status_label, tr("status.error", message=message), error=True)
 
     def export_terms_as(self, suffix: str) -> None:
         # o relatorio: uma aba por tabela com acerto; CSV = uma pasta, um arquivo por tabela. Nome sugerido

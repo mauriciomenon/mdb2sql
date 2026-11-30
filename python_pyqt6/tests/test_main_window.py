@@ -34,7 +34,7 @@ def test_starts_empty(qtbot) -> None:
     qtbot.addWidget(win)
 
     assert win.stack.currentWidget() is win.empty_label
-    assert win.windowTitle() == "mdb2sql 1.3.0 - Python"
+    assert win.windowTitle() == "mdb2sql 1.4.0 - Python"
     assert win.empty_label.text() == "No database loaded" and win.status_label.text() == ""
     assert win.progress.isHidden()
 
@@ -68,7 +68,7 @@ def test_open_lists_tables_and_loads_first(window: MainWindow) -> None:
     assert window.table_list.topLevelItem(1).textAlignment(1) & Qt.AlignmentFlag.AlignRight
     assert window.status_label.text() == "Loaded: people.duckdb (2 tables)"
     assert window.reader_label.text() == "Opened via DuckDB"  # fixo a direita da barra de baixo
-    assert window.windowTitle() == "people.duckdb - mdb2sql 1.3.0 - Python"
+    assert window.windowTitle() == "people.duckdb - mdb2sql 1.4.0 - Python"
     assert window.stack.currentWidget() is window.tabs
     # tabela vazia ainda mostra as colunas do schema
     assert window.info_label.text() == "empty_table: 0 rows"
@@ -1311,9 +1311,12 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
 
     # copiar: as linhas achadas com cabecalho, as colunas da tabela
     clipboard = QApplication.clipboard()
-    win.copy_hits_action.trigger()
-    assert clipboard.text() == ("RTUNO\tPNTNO\tSUBNAM\tPNTNAM\n50\t238\tU9A\t GENERADOR CGS \n50\t242\tU9A\tturbina cgi\n"
-                                "52\t8\tu9a\t")
+    clipboard.clear()
+    win.copy_hits_action.trigger()  # na thread de trabalho (revisao 30/11): espera o texto chegar
+    want = ("RTUNO\tPNTNO\tSUBNAM\tPNTNAM\n50\t238\tU9A\t GENERADOR CGS \n50\t242\tU9A\tturbina cgi\n"
+            "52\t8\tu9a\t")
+    qtbot.waitUntil(lambda: clipboard.text() == want, timeout=30000)
+    assert clipboard.text() == want
     win.terms_table.selectRow(1)
     win.copy_row_action.trigger()
     assert clipboard.text() == "50\t242\tU9A\tturbina cgi"
@@ -1389,7 +1392,9 @@ def test_terms_grid_and_copy_with_a_table_column_named_like_the_term_column(qtbo
     assert win.terms_model.columns == ["Term", "other"]
     proxy = win.terms_proxy
     assert [[proxy.index(r, c).data() for c in range(2)] for r in range(2)] == [["alpha", "x"], ["beta", "alpha"]]
-    win.copy_hits_action.trigger()
+    QApplication.clipboard().clear()
+    win.copy_hits_action.trigger()  # na thread de trabalho: espera o texto chegar
+    qtbot.waitUntil(lambda: QApplication.clipboard().text() == "Term\tother\nalpha\tx\nbeta\talpha", timeout=30000)
     assert QApplication.clipboard().text() == "Term\tother\nalpha\tx\nbeta\talpha"
 
 
@@ -1943,3 +1948,15 @@ def test_data_header_sorts_the_whole_table_in_the_database(qtbot, window: MainWi
     assert window.data_sort is None and header.sortIndicatorSection() == -1
     with pytest.raises(ValueError):
         window.manager.query_table("people", sort=("nope", False))
+
+
+def test_terms_are_parsed_once_per_text_and_preferences(qtbot, window: MainWindow) -> None:
+    # revisao 30/11 (secao 6): as acoes perguntam os termos a cada troca; a caixa so e lida de novo quando muda
+    window.terms_edit.setPlainText("a\nb")
+    first = window._terms()
+    assert window._terms() is first and first == (["a", "b"], 0)
+    window.terms_edit.setPlainText("a\nb\nc")
+    assert window._terms() == (["a", "b", "c"], 0)
+    window.terms_ignore = {**window.terms_ignore, "ignore_blank": False}
+    window.terms_edit.setPlainText("a\n\nb")
+    assert window._terms() == (["a", "", "b"], 0)
