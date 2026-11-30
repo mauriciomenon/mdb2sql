@@ -1782,7 +1782,7 @@ const App = struct {
         app.status.loaded = true;
     }
 
-    // Titulo da janela: "<arquivo> - mdb2sql 1.3.0 - Zig" com arquivo aberto, senao "mdb2sql 1.3.0 - Zig"
+    // Titulo da janela: "<arquivo> - mdb2sql 1.4.0 - Zig" com arquivo aberto, senao "mdb2sql 1.4.0 - Zig"
     fn updateTitle(app: *App) void {
         const w = app.window orelse return;
         var tb: [1100]u8 = undefined;
