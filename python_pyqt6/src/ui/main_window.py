@@ -85,7 +85,7 @@ from backend.export import (
 )
 from backend.access import CONVERTER_VERSION, quote
 from backend import temp_store
-from backend.terms import not_found, parse_terms, report_sheets, search_terms, table_hits
+from backend.terms import not_found, parse_terms, report_sheets, search_terms, table_hits, term_lines
 from shared import i18n
 from shared.about import app_title
 from shared.bundle import resource
@@ -280,6 +280,7 @@ class MainWindow(QMainWindow):
         self.loaded_only_marked = False  # a grade carregada mostra so as marcadas
         # paginas da aba Dados: o comeco da pagina pedida e o da pagina carregada (tamanho = a lista Linhas)
         self.page_offset = 0
+        self.data_sort: tuple[str, bool] | None = None  # aba Dados: (coluna, decrescente) ordenada no banco
         self.loaded_offset = 0
         self.matched_rows = 0  # linhas da tabela que passam nos filtros e na pesquisa
         self.loaded_search = ""  # pesquisa usada na consulta da tabela carregada
@@ -503,6 +504,12 @@ class MainWindow(QMainWindow):
         self._t(lambda text: setattr(self.table_model, "mark_tip", text), "mark.tip")
         self.table_model.marksChanged.connect(self._marks_changed)
         self.data_proxy, self.data_table = self._create_table_view(self.table_model, "a11y.data")
+        # aba Dados: o cabecalho ordena no banco (a tabela inteira, pagina 1), como o Zig; nao a pagina na memoria
+        self.data_table.setSortingEnabled(False)
+        data_header = self.data_table.horizontalHeader()
+        data_header.setSectionsClickable(True)
+        data_header.setSortIndicatorShown(True)
+        data_header.sortIndicatorChanged.connect(self._on_data_sort)
         self.schema_model = TableModel(self)
         self.schema_proxy, self.schema_table = self._create_table_view(self.schema_model, "a11y.schema")
         self.schema_style = PaddedStyle(SCHEMA_PAD)  # !T: setStyle does not take ownership: kept on the window
@@ -552,6 +559,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self._create_terms_page(), "")
         self._t(lambda text: self.tabs.setTabText(3, text), "tab.terms")
         self.tabs.currentChanged.connect(lambda _index: self._update_run_actions())
+        self._count_terms()  # "0 linhas de entrada" desde o inicio (revisao 29/11)
         # !T: On the tabs for the shortcut scope, on each view for its right-click menu
         copy_actions = [self.copy_action, self.copy_row_action, self.copy_row_header_action]
         self.tabs.addActions(copy_actions)
@@ -576,8 +584,9 @@ class MainWindow(QMainWindow):
         self.marked_menu = QMenu(self)  # "Exportar linhas marcadas >" (as acoes de Exportar > Linhas marcadas)
         self._t(self.marked_menu.setTitle, "mark.export")
         self.marked_menu.addActions(self.export_marked_actions)
-        self.data_table.addActions([separators[1], self.mark_action, self.unmark_all_action,
-                                    self.marked_menu.menuAction()])
+        # Marcar, Exportar marcadas, Desmarcar todas: a ordem das outras 3 (revisao 30/11)
+        self.data_table.addActions([separators[1], self.mark_action, self.marked_menu.menuAction(),
+                                    self.unmark_all_action])
         for view in (self.data_table, self.sql_table):
             view.horizontalHeader().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             # !T: The slot must not hold the header itself: header wrapper <-> slot is a cycle only the GC sees, and
@@ -739,6 +748,7 @@ class MainWindow(QMainWindow):
         )
         self.terms_found.itemSelectionChanged.connect(self._sync_term_table)
         self.terms_model = TableModel(self)
+        self.terms_model.set_null_text(tr("grid.null") if self.show_null_action.isChecked() else "")
         self.terms_proxy, self.terms_table = self._create_table_view(self.terms_model, "a11y.terms")
         self.terms_info = QLabel()
         self._copy_menu_on(self.terms_info)
@@ -789,7 +799,7 @@ class MainWindow(QMainWindow):
         self.terms_page.setWidgetResizable(True)
         self.terms_page.setFrameShape(QFrame.Shape.NoFrame)
         self.terms_page.setWidget(content)
-        self._clear_terms()
+        self._show_terms_summary()  # comeca vazia; as acoes ainda nao existem (_clear_terms as atualiza)
         return self.terms_page
 
     def _button(self, key: str, slot: Callable[[], object], main: bool = False) -> QPushButton:
@@ -1047,7 +1057,7 @@ class MainWindow(QMainWindow):
         keys = (QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride)
         if event.type() in keys and watched is getattr(self, "terms_edit", None):
             if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-                ctrl = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
+                ctrl = bool(event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier))
                 if event.type() == QEvent.Type.ShortcutOverride:
                     if ctrl:
                         event.accept()
@@ -1322,8 +1332,10 @@ class MainWindow(QMainWindow):
     def set_show_null(self, show: bool) -> None:
         # so a grade: ligado mostra o texto NULL, desligado a celula fica vazia; copiar, filtrar e exportar nao mudam
         self.settings.setValue("show_null", bool(show))
-        for model in (self.table_model, self.schema_model, self.sql_model):
-            model.set_null_text(tr("grid.null") if show else "")
+        # e a grade da Pesquisa Avancada (criada depois da 1a chamada, em _create_terms_page)
+        for model in (self.table_model, self.schema_model, self.sql_model, getattr(self, "terms_model", None)):
+            if model is not None:
+                model.set_null_text(tr("grid.null") if show else "")
 
     def set_language(self, code: str) -> None:
         # vale na hora, igual nas 4 versoes: textos, menus, dicas, as barras e os textos do proprio Qt
@@ -1859,6 +1871,13 @@ class MainWindow(QMainWindow):
             self.on_table_selected(self._table_of(item))
             self._start_table_worker()
 
+    def _on_data_sort(self, section: int, order: Qt.SortOrder) -> None:
+        # 1o clique crescente, 2o decrescente, 3o (indicador limpo) a ordem da tabela; sempre da pagina 1
+        columns = self.table_model.columns
+        ordered = 0 <= section < len(columns)
+        self.data_sort = (columns[section], order == Qt.SortOrder.DescendingOrder) if ordered else None
+        self.reload_table()
+
     def go_page(self, step: int) -> None:
         """◀ / ▶: a pagina anterior ou a proxima da tabela aberta (mesma pesquisa, filtros e marcadas no topo)."""
         item = self.table_list.currentItem()
@@ -1958,12 +1977,13 @@ class MainWindow(QMainWindow):
         marked = list(self.marks.get(table_name, ()))
         only_marked = self.only_marked_action.isChecked() and bool(marked)
         offset = self.page_offset
+        sort = self.data_sort
         self.pending_table_name = None
         self._table_request += 1
         self._run(
             self._table_request,
             lambda _report: (only_marked, load_table_payload(manager, table_name, limit, filters, search, marked,
-                                                             only_marked, offset)),
+                                                             only_marked, offset, sort)),
             self._on_table_loaded,
             self._on_table_error,
         )
@@ -2026,8 +2046,9 @@ class MainWindow(QMainWindow):
         self.loaded_filters = list(payload["filters"])  # os da consulta que deu esta contagem
         self.loaded_search = payload["search"]
 
+        # o Schema volta para a ordem do backend; a aba Dados guarda a ordem pedida (feita no banco, data_sort)
+        self.schema_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
         for view in (self.data_table, self.schema_table):
-            view.sortByColumn(-1, Qt.SortOrder.AscendingOrder)  # volta para a ordem do backend
             self._fit_columns(view)
         self._place_mark_column()
         self._apply_hidden_columns()  # o reset do modelo mostra todas: oculta de novo as escolhidas
@@ -2160,6 +2181,11 @@ class MainWindow(QMainWindow):
         self.view_table = table_name
         self.filters.clear()
         self.hidden_columns.clear()
+        self.data_sort = None  # outra tabela: a ordem dela
+        header = self.data_table.horizontalHeader()
+        header.blockSignals(True)
+        header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+        header.blockSignals(False)
         self._check_only_marked(False)  # "So as marcadas" vale para a tabela em que foi ligado (marcas por tabela)
         self.page_offset = 0  # outra tabela (ou outro arquivo): pagina 1
         self._refresh_filter_bar()
@@ -2339,19 +2365,19 @@ class MainWindow(QMainWindow):
         return parse_terms(self.terms_edit.toPlainText(), **self.terms_ignore)
 
     def _count_terms(self) -> None:
-        # "10 linhas de entrada" (as linhas que viram termo, repetidas incluidas) enquanto o texto muda (BRIEF 18 c)
-        terms, repeated = self._terms()
-        lines = len(terms) + repeated
-        self.terms_count.setText(counted("terms.lines", lines) if lines else "")
+        # "10 linhas de entrada": as linhas da caixa, enquanto o texto muda; nao muda com as Preferencias (BRIEF 22)
+        self.terms_count.setText(counted("terms.lines", len(term_lines(self.terms_edit.toPlainText()))))
         self._update_run_actions()
 
     def _update_run_actions(self) -> None:
         # Ctrl+Enter: na aba Termos pesquisa os termos, nas outras roda o SQL
         terms_tab = self.tabs.currentWidget() is self.terms_page
-        ready = self.manager is not None and bool(self._terms()[0])
+        scope_ok = self.terms_scope_actions["all"].isChecked() or self.loaded_table is not None
+        ready = self.manager is not None and bool(self._terms()[0]) and scope_ok
         self.run_sql_action.setEnabled(not terms_tab)
         self.run_terms_action.setEnabled(terms_tab and ready)
         self.terms_run_button.setEnabled(ready)
+        self.terms_clear_button.setEnabled(bool(self.terms_edit.toPlainText()) or self.terms_result is not None)
 
     def run_terms(self) -> None:
         """Pesquisar termos: cada termo da caixa em todas as colunas das tabelas do escopo, no motor, com progresso e
@@ -2421,6 +2447,7 @@ class MainWindow(QMainWindow):
         self.terms_info.clear()
         self.not_found_edit.clear()
         self._show_terms_summary()
+        self._update_export_actions()  # sem resultado, nada a exportar, copiar nem salvar (Limpar, busca nova, banco)
 
     def _sync_term_table(self) -> None:
         # !T: UI Automation / screen readers select an item without making it current; follow the selection
@@ -2536,7 +2563,7 @@ class MainWindow(QMainWindow):
         self.marked_menu.setEnabled(marked)
         self.mark_action.setEnabled(self.manager is not None and self.loaded_table is not None)
         self.favorite_action.setEnabled(self.manager is not None and self.loaded_table is not None)
-        report = self.manager is not None and self.terms_result is not None
+        report = self.manager is not None and self.terms_result is not None and bool(self.terms_result["hits"])
         for action in (*self.export_terms_actions, self.copy_hits_action):
             action.setEnabled(report)
         for name in ("terms_export_button", "terms_copy_rows_button", "terms_save_button"):

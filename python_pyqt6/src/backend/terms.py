@@ -52,6 +52,12 @@ _TERMS = (f"terms AS (SELECT {_IDX}, {_TERM}, {_sql_readings(f'trim({_TERM})')} 
           f" (SELECT generate_subscripts(?::VARCHAR[], 1) AS {_IDX}, unnest(?::VARCHAR[]) AS {_TERM}))")
 
 
+def term_lines(text: str) -> list[str]:
+    """As linhas da caixa (quebra \\r\\n, \\n ou \\r, como nas outras 3); a quebra no fim da colagem do Excel nao abre
+    linha e a caixa vazia nao tem linha. "N linhas de entrada" e quantas sao (BRIEF 22: nao muda com as Preferencias)."""
+    return re.split(r"\r\n|\n|\r", re.sub(r"(\r\n|\n|\r)$", "", text)) if text else []
+
+
 def parse_terms(text: str, ignore_blank: bool = True, ignore_dash: bool = True) -> tuple[list[str], int]:
     """Termos da caixa: cada linha, sem espacos nas pontas, na ordem (a linha inteira e um termo, com os espacos de
     dentro); repetidos (sem diferenciar maiusculas, como a comparacao) entram uma vez. Preferencias (BRIEF 22): linha em
@@ -59,7 +65,7 @@ def parse_terms(text: str, ignore_blank: bool = True, ignore_dash: bool = True) 
     terms: list[str] = []
     seen: set[str] = set()
     repeated = 0
-    for line in text.splitlines():
+    for line in term_lines(text):
         term = line.strip()
         if (ignore_blank and not term) or (ignore_dash and term == "-"):
             continue
@@ -71,9 +77,11 @@ def parse_terms(text: str, ignore_blank: bool = True, ignore_dash: bool = True) 
     return terms, repeated
 
 
-def _hits_cte(table: str, columns: Sequence[str], contains: bool, numeric: Sequence[str] | None = None) -> str:
+def _hits_cte(table: str, columns: Sequence[str], contains: bool, numeric: Sequence[str] | None = None,
+              empty: bool = False) -> str:
     # hit(termo, linha): o termo achou a linha (uma vez, mesmo achado em varias colunas). numeric: as colunas
-    # numericas da tabela, quando algum termo e numero (None: nenhum termo e numero, so a comparacao de texto)
+    # numericas da tabela, quando algum termo e numero (None: nenhum termo e numero, so a comparacao de texto);
+    # empty: ha o termo vazio (linha em branco mantida), so entao Contem monta a lista das celulas, como Go e Tauri
     cells = [f"CAST(src.{quote(column)} AS VARCHAR)" for column in columns]
     source = f"src AS (SELECT row_number() OVER () AS {_ROW}, * FROM {quote(table)})"
     keys = ", ".join(f"lower(trim({cell}))" for cell in cells)
@@ -81,8 +89,10 @@ def _hits_cte(table: str, columns: Sequence[str], contains: bool, numeric: Seque
         # !T: A term is one line, so it can never match across the line breaks that join the cells. The empty term
         # !T: (a blank line kept by the preferences) finds empty cells, as in Whole value, never every row
         text = "lower(concat_ws(chr(10), " + ", ".join(cells) + "))"
-        hit = (f"hit AS (SELECT terms.{_IDX}, src.{_ROW} FROM src, terms WHERE CASE WHEN terms.{_TERM} = ''"
-               f" THEN list_contains([{keys}], '') ELSE contains({text}, lower(terms.{_TERM})) END)")
+        found = f"contains({text}, lower(terms.{_TERM}))"
+        if empty:
+            found = f"CASE WHEN terms.{_TERM} = '' THEN list_contains([{keys}], '') ELSE {found} END"
+        hit = f"hit AS (SELECT terms.{_IDX}, src.{_ROW} FROM src, terms WHERE {found})"
         return f"WITH {_TERMS}, {source}, {hit}"
     hit = (f"SELECT terms.{_IDX}, cells.{_ROW} FROM (SELECT src.{_ROW}, unnest([{keys}]) AS"
            f" mdb2sql_cell FROM src) cells JOIN terms ON cells.mdb2sql_cell = lower(terms.{_TERM})")
@@ -99,7 +109,7 @@ def hits_query(table: str, columns: Sequence[str], terms: Sequence[str], contain
                numeric: Sequence[str] | None = None) -> tuple[str, list[Any]]:
     """As linhas achadas, cada uma uma vez, so com as colunas da tabela (nomes, ordem e tipos originais, nenhuma a
     mais: BRIEF 19 d); na ordem do primeiro termo que achou a linha, depois na da tabela."""
-    sql = (f"{_hits_cte(table, columns, contains, numeric)} SELECT src.* EXCLUDE ({_ROW}) FROM"
+    sql = (f"{_hits_cte(table, columns, contains, numeric, '' in terms)} SELECT src.* EXCLUDE ({_ROW}) FROM"
            f" (SELECT {_ROW}, min({_IDX}) AS mdb2sql_first FROM hit GROUP BY {_ROW}) h"
            f" JOIN src ON src.{_ROW} = h.{_ROW} ORDER BY h.mdb2sql_first, h.{_ROW}")
     return sql, [list(terms), list(terms)]
@@ -123,7 +133,8 @@ def search_terms(manager: DBManager, terms: Sequence[str], contains: bool, table
         progress(done, len(tables), table)
         if not columns.get(table):
             continue
-        cte = _hits_cte(table, columns[table], contains, None if numeric is None else numeric.get(table, []))
+        cte = _hits_cte(table, columns[table], contains, None if numeric is None else numeric.get(table, []),
+                        "" in terms)
         # por termo e, na mesma consulta, as linhas distintas (uma linha achada por 2 termos sai uma vez so)
         sql = f"{cte} SELECT {_IDX}, count(*), (SELECT count(DISTINCT {_ROW}) FROM hit) FROM hit GROUP BY {_IDX}"
         with manager.cursor() as cursor:
