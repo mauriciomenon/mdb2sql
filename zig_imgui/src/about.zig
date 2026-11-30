@@ -300,3 +300,21 @@ test "review 30/11: +32 px and 200 px measured against the 18.6 font (14 px lett
     try std.testing.expect(std.mem.indexOf(u8, ui, "igGetFontSize() / 14") == null);
     try std.testing.expectEqual(2, std.mem.count(u8, ui, "font_size_100 * scale"));
 }
+
+test "review 1.4.1: report off with 0 tables, Enter on Cancel does not save, SQL filter count inside the window, neutral buttons" {
+    const ui = @embedFile("main.zig");
+    // relatorio 2.3: Arquivo > Exportar > Relatorio e o Exportar... da aba so com alguma tabela achada
+    try expectOrder("fn hasTermsReport(", &.{ "app.terms_res orelse return false;", "return res.tables.len > 0;" });
+    try std.testing.expect(std.mem.indexOf(u8, ui, "termsReportMenu(has_db and app.hasTermsReport())") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, "termsReportMenu(has_db and app.terms_res != null)") == null);
+    try expectOrder("fn drawTerms(", &.{ "const has_res = app.hasTermsReport() and !app.slot.busy();", "ig.igBeginDisabled(!has_res);", "sizedButton(tr(\"export_button\"), bw, false)", "sizedButton(tr(\"btn_save\"), bw, true)", "ig.igEndDisabled();" });
+    // relatorio 2.2: com o foco no Cancelar (quadro anterior) o Enter nao aplica o OK
+    try expectOrder("fn drawPrefs(", &.{ "const enter = !w.cancel_focus and (", "if (sizedButton(tr(\"ok\"), bw, true) or enter)", "const cancel = sizedButton(tr(\"cancel\"), bw, false);", "w.cancel_focus = ig.igIsItemFocused();" });
+    // relatorio 2.5: o filtro do resultado do SQL desconta Colunas... e a contagem rows_match (nao sai da janela)
+    try expectOrder("fn drawSql(", &.{ "\"rows_match\"", "buttonWidth(tr(\"columns_button\")) - sp - (if (count.len > 0) textWidth(count) + sp else 0)", "\"##rfilter\"", "columnsButton(&app.result_sel);", "textSlice(count);", "drawGrid(\"##result\"" });
+    // Colunas..., setas de pagina, chips de filtro e Executar: botao comum (neutro); o azul so no sizedButton primary
+    try std.testing.expectEqual(1, std.mem.count(u8, ui, "igPushStyleColor_Vec4(ig.ImGuiCol_Button,"));
+    try expectOrder("fn drawSql(", &.{"if (button(tr(\"run\")) or enter)"});
+    for ([_][]const u8{ "if (button(chip))", "if (button(prev_l))", "if (button(next_l))", "if (button(tr(\"columns_button\")))" }) |s|
+        try std.testing.expect(std.mem.indexOf(u8, ui, s) != null);
+}

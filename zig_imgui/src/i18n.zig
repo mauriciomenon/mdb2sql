@@ -247,6 +247,15 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         .{ "terms_progress", "Searching terms: table {d} of {d} ({s})", "Pesquisando termos: tabela {d} de {d} ({s})", "Buscando términos: tabla {d} de {d} ({s})" },
         .{ "copy_hits", "Copy the rows found in this table", "Copiar as linhas encontradas desta tabela", "Copiar las filas encontradas en esta tabla" },
         .{ "overwrite_many_one", "{d} file already exists in this folder. Replace it?", "{d} arquivo já existe nesta pasta. Substituir?", "{d} archivo ya existe en esta carpeta. ¿Reemplazarlo?" },
+        // revisao 1.4.1: os textos da secao 22 que faltavam (Go: top.export, display.ok, job.cancel, status.copy,
+        // terms.contains, terms.notFound, terms.lines)
+        .{ "export_button", "Export...", "Exportar...", "Exportar..." },
+        .{ "ok", "OK", "OK", "Aceptar" },
+        .{ "cancel", "Cancel", "Cancelar", "Cancelar" },
+        .{ "copy", "Copy", "Copiar", "Copiar" },
+        .{ "match_contains", "Contains", "Contém", "Contiene" },
+        .{ "not_found_title", "Not found ({d})", "Não encontrados ({d})", "No encontrados ({d})" },
+        .{ "terms_lines", "{d} input lines", "{d} linhas de entrada", "{d} líneas de entrada" },
     };
     inline for (want) |w| {
         inline for (0..3) |l| try t.expectEqualStrings(w[l + 1], @field(catalogs[l], w[0]));
