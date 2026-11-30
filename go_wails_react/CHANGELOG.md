@@ -9,6 +9,8 @@
   Zig.
 - The four versions: the Advanced Search boxes have the same height (terms 170 px, terms not found 110 px).
 - Go version: no table name above the Advanced Search tab, as in the other three.
+- Go version: a copied cell with line breaks also has Windows line endings (CRLF).
+- Python version: the program no longer carries pandas (it did not use it): a smaller download.
 
 ## 1.4.0 (2026-11-30)
 
