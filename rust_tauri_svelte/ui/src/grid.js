@@ -64,6 +64,10 @@ export const termLines = (text) => (text ? text.replace(/(\r\n|\n|\r)$/, '').spl
 // sua acao; numa opcao, caixa ou aba o Enter e OK. button: o botao com o foco ({ role }) ou null
 export const enterIsOk = (key, button) => key === 'Enter' && (!button || button.role === 'tab');
 
+// inteiro com o separador de milhar do idioma sempre, como o Python: 4,452 (en), 4.452 (pt-BR e es; o Intl do espanhol
+// sozinho nao agrupa 4 digitos)
+export const groupDigits = (n, lang) => Number(n).toLocaleString(lang, { useGrouping: 'always' });
+
 // largura comum dos botoes (secao 22): o maior texto nos 3 idiomas + 32 px com a borda, como Python, Go e o mockup v8
 export const sameButtonWidth = (textWidths) => Math.ceil(Math.max(0, ...textWidths)) + 32;
 

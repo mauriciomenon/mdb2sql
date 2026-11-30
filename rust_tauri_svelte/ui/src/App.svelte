@@ -26,6 +26,7 @@
     setListed,
     statusLine,
     enterIsOk,
+    groupDigits,
     sameButtonWidth,
     termLines,
     termsOutcome,
@@ -117,7 +118,7 @@
   const storedLang = loadSetting(LANG_KEY);
   let lang = $state(LANGS.some(([code]) => code === storedLang) ? storedLang : LANGS[0][0]);
   let t = $derived(translator(lang));
-  const fmt = (n) => Number(n).toLocaleString(lang);
+  const fmt = (n) => groupDigits(n, lang);
   // Settings > Exibir NULL (so a tela, a gosto do usuario): desligado por padrao, a celula NULL fica vazia; ligado,
   // mostra "NULL". Copiar, pesquisar e exportar nao mudam
   let showNull = $state(loadSetting(NULL_KEY) === 'on');

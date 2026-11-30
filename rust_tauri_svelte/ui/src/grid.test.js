@@ -13,6 +13,7 @@ import {
   importantEntry,
   favoritesFirst,
   enterIsOk,
+  groupDigits,
   parseTerms,
   sameButtonWidth,
   termLines,
@@ -320,4 +321,11 @@ test('revisao 30/11: linhas da caixa, Enter nas Preferencias e largura comum', (
     [true, true, false, false],
   );
   assert.equal(sameButtonWidth([90.2, 101.4]), 134); // o maior texto + 32 px
+});
+
+test('revisao 30/11: milhar sempre, como o Python (o espanhol tambem em 4 digitos)', () => {
+  assert.deepEqual(
+    [groupDigits(4452, 'en'), groupDigits(4452, 'pt-BR'), groupDigits(4452, 'es'), groupDigits(36804, 'es'), groupDigits(27, 'es')],
+    ['4,452', '4.452', '4.452', '36.804', '27'],
+  );
 });
