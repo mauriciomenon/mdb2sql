@@ -28,7 +28,7 @@ rodar e onde fica cada coisa. Versao: "version" em Cargo.toml (fonte unica; carg
   macOS, Arch, BSD   sem script nesta versao (fica para a proxima rodada; nada testado).
 
 Requisitos (Debian 13 amd64, no Linux ou no WSL):
-  No sistema: git, curl, rustup, Node.js >= 20.19, gcc/make (build-essential), zip,
+  No sistema: git, curl, rustup, Node.js pelo mise (mise use -g node@26), gcc/make (build-essential), zip,
               dpkg-dev e as bibliotecas de desenvolvimento do Tauri:
                 sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev \
                     libsoup-3.0-dev librsvg2-dev libxdo-dev libssl-dev dpkg-dev zip

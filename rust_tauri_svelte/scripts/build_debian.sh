@@ -22,6 +22,8 @@ esac
 cargo_home=${CARGO_HOME:-$HOME/.cargo}
 rustup_home=${RUSTUP_HOME:-$HOME/.rustup}
 [ ! -d "$cargo_home/bin" ] || PATH="$cargo_home/bin:$PATH"
+# node do mise (mise use -g node@26; dono 30/11), nao do apt; o shell nao interativo nao tem os shims no PATH
+[ ! -d "$HOME/.local/share/mise/shims" ] || PATH="$HOME/.local/share/mise/shims:$PATH"
 for tool in git curl rustup cargo node make gcc zip dpkg-deb; do
     command -v "$tool" >/dev/null || fail 3 "$tool nao encontrado"
 done
