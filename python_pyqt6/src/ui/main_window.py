@@ -577,8 +577,9 @@ class MainWindow(QMainWindow):
         self.marked_menu = QMenu(self)  # "Exportar linhas marcadas >" (as acoes de Exportar > Linhas marcadas)
         self._t(self.marked_menu.setTitle, "mark.export")
         self.marked_menu.addActions(self.export_marked_actions)
-        self.data_table.addActions([separators[1], self.mark_action, self.unmark_all_action,
-                                    self.marked_menu.menuAction()])
+        # Marcar, Exportar marcadas, Desmarcar todas: a ordem das outras 3 (revisao 30/11)
+        self.data_table.addActions([separators[1], self.mark_action, self.marked_menu.menuAction(),
+                                    self.unmark_all_action])
         for view in (self.data_table, self.sql_table):
             view.horizontalHeader().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             # !T: The slot must not hold the header itself: header wrapper <-> slot is a cycle only the GC sees, and

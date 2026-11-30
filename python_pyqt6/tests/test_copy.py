@@ -52,11 +52,11 @@ def test_copy_value_and_row(qtbot, tmp_path: Path) -> None:
         "",  # separador
         *copy_texts,
         "",
-        "&Mark or unmark row",  # linhas marcadas (item 31)
-        "&Unmark all rows",
+        "&Mark or unmark row",  # linhas marcadas (item 31), na ordem das outras 3 (revisao 30/11)
         "Export marked rows",
+        "&Unmark all rows",
     ]
-    assert win.data_table.actions()[-1].menu() is win.marked_menu
+    assert win.data_table.actions()[-2].menu() is win.marked_menu
     assert [action.text() for action in win.sql_table.actions()] == copy_texts
     assert [action.text() for action in win.schema_table.actions()] == copy_texts
 
