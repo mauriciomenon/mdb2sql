@@ -105,7 +105,7 @@ test('each export sends its request and suggests its name', () => {
   assert.match(can, /if \(kind === 'marked'\) return markedRows\.length > 0;/);
   assert.match(can, /if \(kind === 'sql'\) return !!sqlResult\?\.columns\.length;/);
   assert.match(can, /if \(kind === 'found'\) return everywhere && !!found\?\.tables\?\.length;/);
-  assert.match(can, /if \(kind === 'terms'\) return !!termsResult;/);
+  assert.match(can, /if \(kind === 'terms'\) return !!termsResult\?\.tables\.length;/); // 0 tabelas achadas: nada a exportar
 });
 
 // padrao item 6 (= Zig): a lista de tabelas tem as colunas Tabela e Linhas; as linhas vem do backend ao abrir
@@ -572,7 +572,7 @@ test('Terms tab: label and box, Clear and Search, faint lines, result, actions, 
     'onkeydown={termsKeydown}',
     '<div class="terms-bar">',
     "t('terms.lines', { count: fmt(termList.terms.length + termList.repeated) })",
-    "onclick={clearTerms}>{t('terms.clear')}",
+    "onclick={clearTerms} disabled={!termsText && !termsResult}>{t('terms.clear')}",
     "onclick={runTerms} disabled={!canRunTerms}>{t('terms.search')}",
     '<hr class="faint" />',
     '<section class="terms-result" aria-labelledby="terms-summary">',

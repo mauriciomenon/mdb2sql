@@ -329,7 +329,7 @@
     if (kind === 'tables') return tables.length > 0;
     if (kind === 'sql') return !!sqlResult?.columns.length;
     if (kind === 'found') return everywhere && !!found?.tables?.length;
-    if (kind === 'terms') return !!termsResult;
+    if (kind === 'terms') return !!termsResult?.tables.length; // 0 tabelas achadas: nada a gravar (revisao 29/11)
     return true; // esquema do banco
   }
 
@@ -1733,7 +1733,7 @@
           ></textarea>
           <div class="terms-bar">
             <span class="terms-lines">{t('terms.lines', { count: fmt(termList.terms.length + termList.repeated) })}</span>
-            <button type="button" class="secondary" style:width={sameWidth} onclick={clearTerms}>{t('terms.clear')}</button>
+            <button type="button" class="secondary" style:width={sameWidth} onclick={clearTerms} disabled={!termsText && !termsResult}>{t('terms.clear')}</button>
             {#if termsWork}
               <button type="button" class="secondary" style:width={sameWidth} onclick={() => invoke('cancel_terms')}>{t('common.cancel')}</button>
             {:else}
