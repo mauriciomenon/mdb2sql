@@ -82,7 +82,6 @@ version = "1.4.0"
 source = { editable = "." }
 dependencies = [
     { name = "duckdb" },
-    { name = "pandas" },
     { name = "pyodbc" },
     { name = "pyqt6" },
     { name = "xlsxwriter" },
@@ -97,6 +96,7 @@ build = [
 [package.dev-dependencies]
 dev = [
     { name = "openpyxl" },
+    { name = "pandas" },
     { name = "pyinstaller" },
     { name = "pytest" },
     { name = "pytest-qt" },
@@ -107,7 +107,6 @@ dev = [
 requires-dist = [
     { name = "duckdb", specifier = ">=2.0.0" },
     { name = "nuitka", marker = "extra == 'build'", specifier = ">=2.5.7" },
-    { name = "pandas", specifier = ">=2.2.0" },
     { name = "pyinstaller", marker = "extra == 'build'", specifier = ">=6.22.3" },
     { name = "pyodbc", specifier = "==5.3.0" },
     { name = "pyqt6", specifier = ">=6.7.0" },
@@ -118,6 +117,7 @@ provides-extras = ["build"]
 [package.metadata.requires-dev]
 dev = [
     { name = "openpyxl", specifier = "==3.1.5" },
+    { name = "pandas", specifier = ">=2.2.0" },
     { name = "pyinstaller", specifier = ">=6.22.3" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "pytest-qt", specifier = ">=4.5.0" },

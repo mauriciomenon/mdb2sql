@@ -49,8 +49,9 @@ a = Analysis(
     pathex=pathex,
     datas=[("build/VERSION", "."), ("build/BUILD", "."), ("src/resources/mdb2sql.ico", "resources"),
            ("src/resources/mdb2sql.png", "resources"), ("src/resources/i18n", "resources/i18n")] + [(path, Path(path).parent.name) for path in bundled],
-    # pandas importa pytest so em pandas.testing; ferramenta de teste nao vai no exe
-    excludes=["pytest", "_pytest", "pygments", "openpyxl"],
+    # ferramentas de teste nao vao no exe; pandas tambem nao: o app nao o importa e o duckdb so o puxa se instalado
+    # (16 MB no pacote 1.4.0; revisao 1.4.1)
+    excludes=["pytest", "_pytest", "pygments", "openpyxl", "pandas"],
 )
 pyz = PYZ(a.pure)
 
