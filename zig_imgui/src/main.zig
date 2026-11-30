@@ -284,7 +284,7 @@ const Capture = struct {
         app.close_popups = true;
         switch (action) {
             .sql_tab, .sql_error, .sql_write, .key_ctrl_enter => app.want_tab = .sql,
-            .terms, .terms_show, .terms_empty, .prefs_terms => app.want_tab = .terms,
+            .terms, .terms_show, .terms_empty, .prefs_terms, .terms_keep, .terms_save => app.want_tab = .terms,
             .key_ctrl_1, .key_ctrl_2, .key_ctrl_f => {},
             else => app.want_tab = .data,
         }
@@ -356,7 +356,7 @@ const Capture = struct {
                 };
                 app.fav_menu = app.selected;
             },
-            .terms => {
+            .terms, .terms_keep => {
                 if (c.terms_file.len == 0) {
                     c.skip(app.gpa, "no term list (MDB2SQL_CAPTURE_TERMS=<file>)");
                     return false;
@@ -367,6 +367,8 @@ const Capture = struct {
                     return false;
                 };
                 app.terms_text[text.len] = 0;
+                // secao 22: as Preferencias desta pesquisa com as linhas em branco e so com "-" mantidas
+                if (action == .terms_keep) app.terms_ignore = .{ .blank = false, .dash = false };
                 app.countTerms();
                 app.terms_match = if (std.mem.eql(u8, cap.plan[c.step].arg, "contains")) .contains else .whole;
                 app.want_terms = true;
@@ -375,6 +377,13 @@ const Capture = struct {
             .terms_show => if (app.terms_res == null) {
                 c.skip(app.gpa, "no term search result");
                 return false;
+            },
+            .terms_save => {
+                if (!c.dialog or app.terms_res == null) {
+                    c.skip(app.gpa, "the native save box needs MDB2SQL_CAPTURE_DIALOG=1 and a term search result");
+                    return false;
+                }
+                app.want_export = .terms_xlsx; // = o botao Salvar
             },
             .save_dialog => {
                 if (!c.dialog) {
@@ -619,6 +628,14 @@ const Capture = struct {
                 const want = [_][]const u8{ "RANGER_SOEQID", "RANGER_SOSTAT", "RANGER_SOTEXT" };
                 for (want, 0..) |name, k| if (k >= order.len or !std.mem.eql(u8, app.db.table_names[order[k]], name))
                     return c.note(app.gpa, "the favorite tables are not at the top in alphabetical order");
+            },
+            // o que a tela mostra, para conferir de fora (capture_error.txt): linhas de entrada, termos e linhas achadas
+            .terms_keep => {
+                var nb: [200]u8 = undefined;
+                const res = app.terms_res orelse return c.note(app.gpa, "keep: no result");
+                c.note(app.gpa, std.fmt.bufPrint(&nb, "info: {d} input lines, {d} of {d} terms found, {d} rows in {d} tables, {d} not found", .{
+                    app.terms_counted[0] + app.terms_counted[1], res.found, res.terms.len, res.rows, res.tables.len, res.terms.len - res.found,
+                }) catch "keep");
             },
             .terms => {
                 c.recordTerms(app, cap.plan[c.step].arg);

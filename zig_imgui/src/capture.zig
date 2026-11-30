@@ -52,7 +52,7 @@ pub fn parse(args: []const []const u8) error{Usage}!?Options {
 // (whole|contains), pesquisa, escolhe a tabela RANGER_SOSTAT e grava o resultado em capture_terms.txt (sem a
 // variavel: pulado); terms_show mostra a aba Termos (outro idioma); save_dialog abre a caixa de salvar nativa (so com
 // MDB2SQL_CAPTURE_DIALOG=1: ela bloqueia ate um script de fora fotografar e fechar).
-pub const Action = enum { display_warning, log_error, log_error_open, exit_esc, show, filter, columns, close_columns, other_table, about, log, settings_menu, lang_en, lang_pt_br, lang_es, prompt, prompt_delete, click_cell, global_late, global_clear, global, open_hit, reopen, export_ask, header_menu, cell_menu, file_menu, export_menu, sql_tab, sql_error, key_ctrl_enter, key_ctrl_1, key_ctrl_2, key_ctrl_f, key_f5, reopen_saved, sql_write, favorites, table, search_mark, search_only, only_marked, unmark_all, page_next, edit_menu, view_menu, terms, terms_show, terms_empty, prefs_terms, prefs_settings, save_dialog };
+pub const Action = enum { display_warning, log_error, log_error_open, exit_esc, show, filter, columns, close_columns, other_table, about, log, settings_menu, lang_en, lang_pt_br, lang_es, prompt, prompt_delete, click_cell, global_late, global_clear, global, open_hit, reopen, export_ask, header_menu, cell_menu, file_menu, export_menu, sql_tab, sql_error, key_ctrl_enter, key_ctrl_1, key_ctrl_2, key_ctrl_f, key_f5, reopen_saved, sql_write, favorites, table, search_mark, search_only, only_marked, unmark_all, page_next, edit_menu, view_menu, terms, terms_show, terms_empty, prefs_terms, prefs_settings, terms_keep, terms_save, save_dialog };
 pub const Step = struct { name: []const u8, action: Action, w: u32, h: u32, arg: []const u8 = "" };
 pub const default_size = [2]u32{ 1280, 800 }; // tamanho em que o programa abre
 pub const max_size = [2]u32{ 1920, 1129 }; // area de trabalho de 1920x1200 menos a barra de tarefas e o titulo
@@ -122,6 +122,10 @@ pub const plan = [_]Step{
     // secao 22: as Preferencias desta pesquisa (na aba) e Configuracoes > Preferencias... (aberta na aba Dados: Geral)
     .{ .name = "u_prefs_terms_pt_br", .action = .prefs_terms, .w = default_size[0], .h = default_size[1] },
     .{ .name = "u_prefs_settings_pt_br", .action = .prefs_settings, .w = default_size[0], .h = default_size[1] },
+    // secao 22 no exe: as linhas em branco e so com "-" mantidas (o termo vazio acha as celulas vazias) e o Salvar
+    // (Excel direto; a caixa de salvar nativa so com MDB2SQL_CAPTURE_DIALOG=1 e um script que a preenche)
+    .{ .name = "u_terms_keep_pt_br", .action = .terms_keep, .w = default_size[0], .h = default_size[1], .arg = "whole" },
+    .{ .name = "u_terms_save_pt_br", .action = .terms_save, .w = default_size[0], .h = default_size[1] },
     .{ .name = "u_terms_max_pt_br", .action = .terms_show, .w = max_size[0], .h = max_size[1] },
     .{ .name = "s_save_dialog_pt_br", .action = .save_dialog, .w = default_size[0], .h = default_size[1] },
     .{ .name = "t_lang_en", .action = .lang_en, .w = default_size[0], .h = default_size[1] },
