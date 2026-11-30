@@ -147,6 +147,26 @@ func TestSQLTabIsReadOnly(t *testing.T) {
 		if err := m.ExportQuery(ctx, `SELECT id FROM pontos ORDER BY id`, "xlsx", xlsx, noProgress); err != nil {
 			t.Fatal(err)
 		}
+		// review 1.4.1: one pooled connection (each new one loaded sqlite_scanner and attached again); the sheet's count
+		// and widths run before its rows on the result's own connection, so the export ends with every row, and a
+		// query that cannot be counted (EXPLAIN, a script of reads) still exports
+		if n := m.conn.Stats().MaxOpenConnections; n != 1 {
+			t.Errorf("pool of %d connections, want 1", n)
+		}
+		book, err := excelize.OpenFile(xlsx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sheet, _ := book.GetRows("Result")
+		book.Close()
+		if want := [][]string{{"id"}, {"1"}, {"2"}, {"3"}, {"4"}, {"5"}}; !reflect.DeepEqual(sheet, want) {
+			t.Errorf("exported result sheet %v", sheet)
+		}
+		for _, q := range []string{`EXPLAIN SELECT id FROM pontos`, `SELECT 1; SELECT 2 AS two`} {
+			if err := m.ExportQuery(ctx, q, "xlsx", filepath.Join(t.TempDir(), "e.xlsx"), noProgress); err != nil {
+				t.Errorf("export of %s: %v", q, err)
+			}
+		}
 	})
 }
 

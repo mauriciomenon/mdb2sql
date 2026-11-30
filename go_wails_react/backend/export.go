@@ -638,7 +638,17 @@ func (m *DBManager) writeXLSX(ctx context.Context, path string, items []exportIt
 }
 
 func (m *DBManager) writeSheets(ctx context.Context, f *excelize.File, used map[string]bool, first *bool, it exportItem, onRow func(int) error) error {
-	rows, err := m.queryerOf(it).QueryContext(ctx, it.query, it.args...)
+	// counted and measured before the rows are read, on their own connection: the pool has one connection (openMemory)
+	// and a SQL tab result has its read-only one. A query that cannot be counted (EXPLAIN) fails in the parser, which
+	// leaves the read-only transaction usable (TestSQLTabIsReadOnly exports one)
+	q := m.queryerOf(it)
+	total := -1 // row count for the sheet dimension; unknown (-1) if the query cannot be counted
+	countQuery := "SELECT count(*) FROM (" + strings.TrimRight(strings.TrimSpace(it.query), "; \t\r\n") + ")"
+	if err := q.QueryRowContext(ctx, countQuery, it.args...).Scan(&total); err != nil {
+		total = -1
+	}
+	widths := xlsxWidths(ctx, q, it)
+	rows, err := q.QueryContext(ctx, it.query, it.args...)
 	if err != nil {
 		return err
 	}
@@ -648,17 +658,10 @@ func (m *DBManager) writeSheets(ctx context.Context, f *excelize.File, used map[
 		return err
 	}
 	uuids := uuidColumns(rows)
-	// counted on the pool (a SQL tab query that cannot be counted must not abort its own read-only transaction)
-	total := -1 // row count for the sheet dimension; unknown (-1) if the query cannot be counted
-	countQuery := "SELECT count(*) FROM (" + strings.TrimRight(strings.TrimSpace(it.query), "; \t\r\n") + ")"
-	if err := m.conn.QueryRowContext(ctx, countQuery, it.args...).Scan(&total); err != nil {
-		total = -1
-	}
 	header := make([]any, len(cols))
 	for i, c := range cols {
 		header[i] = c
 	}
-	widths := m.xlsxWidths(ctx, it, cols)
 	var sw *excelize.StreamWriter
 	part, line := 0, 0 // line = last written sheet row
 	newSheet := func() error {
@@ -729,10 +732,16 @@ func (m *DBManager) writeSheets(ctx context.Context, f *excelize.File, used map[
 }
 
 // xlsxWidths: the width of each column of a sheet, fitted to the longest text of its title and cells (best fit,
-// standard 19g), between 8 and 60 characters; nil (Excel's default) if the query cannot be measured. Measured on the
-// pool, as the row count, with the columns renamed by position (a result may repeat a name)
-func (m *DBManager) xlsxWidths(ctx context.Context, it exportItem, cols []string) []float64 {
-	if len(cols) == 0 {
+// standard 19g), between 8 and 60 characters; nil (Excel's default) if the query cannot be measured. Measured on q,
+// as the row count, with the columns renamed by position (a result may repeat a name); the names come from LIMIT 0
+func xlsxWidths(ctx context.Context, q queryer, it exportItem) []float64 {
+	head, err := q.QueryContext(ctx, "SELECT * FROM ("+strings.TrimRight(strings.TrimSpace(it.query), "; \t\r\n")+") LIMIT 0", it.args...)
+	if err != nil {
+		return nil
+	}
+	cols, err := head.Columns()
+	head.Close()
+	if err != nil || len(cols) == 0 {
 		return nil
 	}
 	alias := make([]string, len(cols))
@@ -748,7 +757,7 @@ func (m *DBManager) xlsxWidths(ctx context.Context, it exportItem, cols []string
 	for i := range longest {
 		ptrs[i] = &longest[i]
 	}
-	if err := m.conn.QueryRowContext(ctx, query, it.args...).Scan(ptrs...); err != nil {
+	if err := q.QueryRowContext(ctx, query, it.args...).Scan(ptrs...); err != nil {
 		return nil
 	}
 	widths := make([]float64, len(cols))

@@ -67,8 +67,9 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
     (Settings > Default search scope changes it). Opening another file empties the search and the table list filter
     and returns to that default. The Advanced Search has its own default (Settings > Preferences...), All tables at first.
   - Schema: column names, types and nullability (Yes/No).
-  - SQL: any DuckDB SQL over the open database (the field starts empty); Run or Ctrl+Enter; the search field
-    filters its loaded result. A query that runs fine takes an earlier SQL error off the status bar.
+  - SQL: any DuckDB SQL over the open database (the field starts empty); Run or Ctrl+Enter. A query that runs
+    fine takes an earlier SQL error off the status bar.
+  - Only the Data tab has the search bar, as Python; Ctrl+F in another tab goes back to it.
 - Click a cell; Ctrl+C copies the value. Right-click a cell: Filter by this value, Clear filters, Copy value,
   Copy row, Copy row with header (TAB-separated, pastes into Excel in columns).
 - A NULL cell is empty; Settings > Show NULL (off by default) shows NULL there. Display only: copy, search and

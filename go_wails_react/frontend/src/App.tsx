@@ -619,9 +619,9 @@ function App() {
     if (started.current) return; // StrictMode runs effects twice in development
     started.current = true;
     const bridge = window.go?.main?.App;
-    bridge?.GetTheme?.().then((th) => th && setThemeState(th)).catch(() => {});
-    bridge?.GetShowNull?.().then((show) => setShowNull(show === true)).catch(() => {});
-    bridge?.GetNavWidth?.().then((w) => w > 0 && setNavWidth(clampNavWidth(w))).catch(() => {});
+    bridge?.GetTheme?.().then((th) => th && setThemeState(th)).catch(fail);
+    bridge?.GetShowNull?.().then((show) => setShowNull(show === true)).catch(fail);
+    bridge?.GetNavWidth?.().then((w) => w > 0 && setNavWidth(clampNavWidth(w))).catch(fail);
     bridge?.GetSearchScope?.()
       .then((s) => {
         if (SCOPES.includes(s)) {
@@ -630,14 +630,14 @@ function App() {
           setScope(s);
         }
       })
-      .catch(() => {});
+      .catch(fail);
     bridge?.GetTermPrefs?.()
       .then((p) => p && applyTermPrefs(p, true))
-      .catch(() => {});
+      .catch(fail);
     // what Go did before the UI listened (converted files of a crash removed)
     bridge?.StartupLog?.()
       .then((lines) => lines?.forEach((line) => addLog(line)))
-      .catch(() => {});
+      .catch(fail);
     const langLoaded = Promise.resolve(bridge?.GetLanguage?.())
       .then((l) => {
         if (l && LANGS.includes(l)) {
@@ -646,7 +646,7 @@ function App() {
           setStatusText(translate(l, 'status.none'));
         }
       })
-      .catch(() => {});
+      .catch(fail);
     // Linux without X11: the warning of display.go, shown once per start and kept in the log
     bridge?.DisplayWarning?.()
       .then((w) => {
@@ -655,7 +655,7 @@ function App() {
           addLog([w.text, w.missing, w.command ? `${w.distro}: ${w.command}` : ''].filter(Boolean).join(' '), 'warn');
         }
       })
-      .catch(() => {});
+      .catch(fail);
     langLoaded
       .then(() => bridge?.StartupPath?.())
       .then((p) => p && openPath(p))
@@ -705,7 +705,7 @@ function App() {
   // the list of the search typed now only (the effect above clears an older one after this render)
   const shownHits = hits?.search === tableSearch ? hits.tables : null;
 
-  // (a search typed in the SQL tab reaches the table when the Data or Schema tab comes back)
+  // (a search applied after leaving the Data tab reaches the table when the Data or Schema tab comes back)
   useEffect(() => {
     if (selectedTable && view !== 'sql' && !searchAll && loadedFind.current !== tableSearch) loadTable(selectedTable, limit, filters, tableSearch);
   }, [tableSearch, view, searchAll]);
@@ -1218,13 +1218,6 @@ function App() {
     [view, result, termGrid, tableColumns],
   );
   const gridRows = useMemo(() => (view === 'sql' ? (result?.rows ?? []) : view === 'terms' ? (termGrid?.rows ?? []) : dataRows), [view, result, termGrid, dataRows]);
-  // SQL tab: the search filters the loaded result here; Data tab: Go already returned only the matching rows
-  const sqlSearching = view === 'sql' && search.trim() !== '';
-  const searchIndex = useMemo(() => (sqlSearching ? rowSearchText(gridRows, gridColumns) : undefined), [sqlSearching, gridRows, gridColumns]);
-  const visibleRows = useMemo(
-    () => (sqlSearching ? searchRows(gridRows, gridColumns, search, searchIndex) : gridRows),
-    [sqlSearching, gridRows, gridColumns, search, searchIndex],
-  );
   // hidden columns only leave the Data grid: search, copy row and exports still use every column
   const shownColumns = useMemo(() => (view === 'data' ? gridColumns.filter((c) => !hidden.has(c)) : gridColumns), [view, gridColumns, hidden]);
   // numeric columns are right-aligned, header included (cells: by their value type)
@@ -1269,8 +1262,8 @@ function App() {
       searchRef.current?.focus();
       searchRef.current?.select();
     };
-    if (view !== 'terms') return focus();
-    setView('data'); // the Terms tab has no search field: the Data search
+    if (view === 'data') return focus();
+    setView('data'); // only the Data tab has the search field (Schema, SQL and Terms have none, as Python)
     setTimeout(focus); // the field exists after this render
   };
   const showView = (v: View) => {
@@ -1437,7 +1430,7 @@ function App() {
         </tr>
       </thead>
       <tbody>
-        {visibleRows.map((row, idx) => (
+        {gridRows.map((row, idx) => (
           <tr key={idx} className={sel?.row === row ? 'selected' : undefined}>
             {view === 'data' && (
               <td className="mark">
@@ -1571,34 +1564,30 @@ function App() {
                 </button>
               ))}
             </div>
-            {/* the Terms tab has no bar: its label, box and buttons start under the tabs, as Python, Tauri and Zig
-                (the table name above it pushed the whole tab 30 px down, review 1.4.1) */}
-            {view !== 'terms' && (
+            {/* only the Data tab has this bar (search, scope, Rows, Columns...), as Python: the Terms tab starts its label
+                under the tabs (review 1.4.1: the table name pushed it 30 px down), Schema its grid and SQL its box (141b:
+                no search of the result there) */}
+            {view === 'data' && (
             <div className="content-bar">
-              <h2>{view === 'sql' ? t('tab.sql') : selectedTable}</h2>
-                <input
-                  ref={searchRef}
-                  type="search"
-                  className="search"
-                  placeholder={view === 'sql' ? t('sql.searchPlaceholder') : t('search.label')}
-                  aria-label={view === 'sql' ? t('sql.searchLabel') : t('search.label')}
-                  title={t('search.tip')}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && setTableSearch(search.trim())}
-                />
-              {view === 'data' && (
-                <div className="tabs" role="radiogroup" aria-label={t('scope.label')}>
-                  {SCOPES.map((s) => (
-                    <button key={s} role="radio" aria-checked={scope === s} onClick={() => setScope(s)}>
-                      {t(`scope.${s}`)}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {/* Rows and Columns... only in the Data tab, as Python and Zig */}
-              {view === 'data' && (
-              <>
+              <h2>{selectedTable}</h2>
+              <input
+                ref={searchRef}
+                type="search"
+                className="search"
+                placeholder={t('search.label')}
+                aria-label={t('search.label')}
+                title={t('search.tip')}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && setTableSearch(search.trim())}
+              />
+              <div className="tabs" role="radiogroup" aria-label={t('scope.label')}>
+                {SCOPES.map((s) => (
+                  <button key={s} role="radio" aria-checked={scope === s} onClick={() => setScope(s)}>
+                    {t(`scope.${s}`)}
+                  </button>
+                ))}
+              </div>
               <label className="field">
                 {t('rows.label')}
                 <select value={limit} onChange={(e) => changeLimit(Number(e.target.value))}>
@@ -1612,8 +1601,6 @@ function App() {
               <button onClick={() => setColsOpen(true)} disabled={gridColumns.length === 0} title={t('cols.tip')}>
                 {t('cols.button')}
               </button>
-              </>
-              )}
             </div>
             )}
 
@@ -1801,8 +1788,8 @@ function App() {
               ) : (
                 grid
               )}
-              {view === 'data' && !searchAll && visibleRows.length === 0 && <p className="empty">{narrowed ? t('empty.noFilterMatch') : t('empty.noRows')}</p>}
-              {view === 'data' && !searchAll && visibleRows.length > 0 && shownColumns.length === 0 && <p className="empty">{t('empty.noColumns')}</p>}
+              {view === 'data' && !searchAll && gridRows.length === 0 && <p className="empty">{narrowed ? t('empty.noFilterMatch') : t('empty.noRows')}</p>}
+              {view === 'data' && !searchAll && gridRows.length > 0 && shownColumns.length === 0 && <p className="empty">{t('empty.noColumns')}</p>}
             </div>
             )}
 
@@ -1822,7 +1809,6 @@ function App() {
                       ? tn('info.searchAll', shownHits.length, shownHits.length, tableSearch)
                       : searching && progressText(t('job.searching'), progress, t)
                     : pageText() + (markCount > 0 ? tn('mark.count', markCount, markCount) : '')}
-                {sqlSearching && tn('info.searchSql', visibleRows.length, visibleRows.length, search.trim())}
                 {/* pages of the Data tab (standard 13h): previous and next, disabled at the ends */}
                 {view === 'data' && !searchAll && rowCount > 0 && (
                   <span className="pager">

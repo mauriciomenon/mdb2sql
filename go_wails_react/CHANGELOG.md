@@ -11,6 +11,10 @@
 - Go version: no table name above the Advanced Search tab, as in the other three.
 - Go version: a copied cell with line breaks also has Windows line endings (CRLF).
 - Python version: the program no longer carries pandas (it did not use it): a smaller download.
+- Go version: the Schema and SQL tabs have no search bar (the SQL result is no longer filtered there), as in Python.
+- Go version: a setting that cannot be read at start shows its error in the log instead of being ignored.
+- Go version: an open file uses one database connection (each extra one loaded the SQLite extension and attached the
+  file again); the Excel export counts and measures a sheet before reading its rows.
 
 ## 1.4.0 (2026-11-30)
 

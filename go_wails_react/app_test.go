@@ -7,6 +7,7 @@ import (
 	"mdb2sql/i18n"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	goruntime "runtime"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/xuri/excelize/v2"
 )
 
 // GPL v2 text shipped in the zip and the installer; package metadata says GPL-2.0-or-later
@@ -292,6 +294,48 @@ func TestTermsSaveBoxTitle(t *testing.T) {
 	}
 	if _, err := a.ExportQuery("SELECT 1", "xlsx"); err != nil || title != "Export to XLSX" {
 		t.Errorf("query: %v, title %q", err, title)
+	}
+}
+
+// review 1.4.1: the Advanced Search report saved through the app (save box, job, backend) is a real .xlsx, read back:
+// one sheet per table with rows found, the table's columns and the rows found
+func TestExportTermsWritesXLSX(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "db.duckdb")
+	db, err := sql.Open("duckdb", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE pontos (id INTEGER, nome VARCHAR); INSERT INTO pontos VALUES (1, 'gerador a'), (2, 'turbina');
+		CREATE TABLE outra (x VARCHAR); INSERT INTO outra VALUES ('nada')`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := NewApp()
+	t.Cleanup(func() { _ = app.dbManager.Close() })
+	if _, err := app.LoadDatabase(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	res, err := app.SearchTerms([]string{"gerador a", "nada mais"}, false, "", false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "report.xlsx")
+	defer func(f func(context.Context, runtime.SaveDialogOptions) (string, error)) { saveFileDialog = f }(saveFileDialog)
+	saveFileDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return out, nil }
+	if got, err := app.ExportTerms(res, false, "xlsx"); err != nil || got != out {
+		t.Fatalf("ExportTerms = %q, %v", got, err)
+	}
+	book, err := excelize.OpenFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer book.Close()
+	if sheets := book.GetSheetList(); !slices.Equal(sheets, []string{"pontos"}) {
+		t.Errorf("sheets %v", sheets)
+	}
+	if rows, _ := book.GetRows("pontos"); !reflect.DeepEqual(rows, [][]string{{"id", "nome"}, {"1", "gerador a"}}) {
+		t.Errorf("pontos sheet %v", rows)
 	}
 }
 

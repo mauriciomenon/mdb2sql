@@ -1884,7 +1884,7 @@ describe('App IPC flow', () => {
     expect(screen.queryByRole('button', { name: 'RANGER_SOGEN' })).not.toBeInTheDocument();
   });
 
-  it('copies the selected value and row from the context menu and Ctrl+C, and searches a SQL result', async () => {
+  it('copies the selected value and row from the context menu and Ctrl+C, and leaves a SQL result unfiltered', async () => {
     const ClipboardSetText = vi.fn(async () => true);
     const RunQuery = vi.fn(async () => ({ columns: ['ID', 'NAME'], rows, more: false }));
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, RunQuery } } }, runtime: { ClipboardSetText } });
@@ -1905,14 +1905,55 @@ describe('App IPC flow', () => {
     fireEvent.keyDown(screen.getByText('Alpha'), { key: 'c', ctrlKey: true });
     await waitFor(() => expect(ClipboardSetText).toHaveBeenLastCalledWith('Alpha'));
 
-    // the SQL tab searches its loaded result here (the Data tab asks the database)
+    // review 141b: as Python, the SQL tab has no search of its result: a search typed in the Data tab leaves the SQL
+    // result whole, with no count of matches
+    fireEvent.change(screen.getByLabelText('Search the table'), { target: { value: 'alp' } });
     fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
     fireEvent.change(screen.getByLabelText('SQL'), { target: { value: 'select * from t' } });
     fireEvent.click(screen.getByRole('button', { name: 'Run' }));
     await screen.findByText('Beta');
-    fireEvent.change(screen.getByLabelText('Search the result'), { target: { value: 'alp' } });
-    expect(screen.queryByText('Beta')).not.toBeInTheDocument();
-    expect(screen.getByText(/ - 1 matches "alp"/)).toBeInTheDocument();
+    expect(screen.getByText('Alpha')).toBeInTheDocument();
+    expect(within(document.querySelector('main.content')).queryByRole('searchbox')).toBeNull();
+    expect(screen.queryByText(/match/)).toBeNull();
+  });
+
+  // review 141b: as Python, only the Data tab has the bar (search, scope, Rows, Columns...); Schema shows its grid and
+  // SQL its box, with no search of the result; Ctrl+F there goes back to the Data search
+  it('has the search bar only in the Data tab, as Python', async () => {
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    const content = document.querySelector('main.content');
+    const parts = () => [...content.children].map((el) => el.className);
+    expect(parts()).toEqual(['view-tabs', 'content-bar', 'table-container', 'info']);
+    for (const [tab, shown] of [
+      ['Schema', ['view-tabs', 'table-container', 'info']],
+      ['SQL', ['view-tabs', 'sql-bar', 'table-container', 'info']],
+    ]) {
+      fireEvent.click(screen.getByRole('tab', { name: tab }));
+      expect(parts()).toEqual(shown);
+      expect(within(content).queryByRole('searchbox')).toBeNull();
+      expect(within(content).queryByRole('heading')).toBeNull();
+      fireEvent.keyDown(window, { key: 'f', ctrlKey: true });
+      expect(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
+      await waitFor(() => expect(screen.getByLabelText('Search the table')).toHaveFocus());
+    }
+  });
+
+  // review 141b: a setting Go fails to give at start is not swallowed: its error goes to the log, as every other error
+  it('logs the error of a setting read at start', async () => {
+    const GetTheme = vi.fn(async () => {
+      throw new Error('settings file unreadable');
+    });
+    const GetTermPrefs = vi.fn(async () => {
+      throw new Error('term preferences unreadable');
+    });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTheme, GetTermPrefs } } } });
+    render(<App />);
+    await waitFor(() => expect(GetTermPrefs).toHaveBeenCalled());
+    fireEvent.click(await screen.findByRole('button', { name: 'Show the log' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Log' }).value).toMatch(/^\d\d:\d\d:\d\d {2}settings file unreadable$/m));
+    expect(screen.getByRole('textbox', { name: 'Log' }).value).toMatch(/^\d\d:\d\d:\d\d {2}term preferences unreadable$/m);
   });
 
   it('shows the Linux display warning at start: 3 short lines, Copy for the command, Help link, and the log', async () => {

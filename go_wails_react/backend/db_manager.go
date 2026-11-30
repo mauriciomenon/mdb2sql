@@ -175,7 +175,11 @@ func openMemory(setup ...string) (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
-	return sql.OpenDB(connector), nil
+	db := sql.OpenDB(connector)
+	// one connection: each new one runs setup again (LOAD sqlite_scanner, ATTACH). Nothing may hold a result open while
+	// it queries the pool again (writeSheets counts and measures before it reads the rows)
+	db.SetMaxOpenConns(1)
+	return db, nil
 }
 
 func quoteIdent(name string) string { return `"` + strings.ReplaceAll(name, `"`, `""`) + `"` }
@@ -265,6 +269,7 @@ type QueryResult struct {
 // queryer runs a SELECT: the connection pool, or the one connection of a SQL tab query (readOnlyConn)
 type queryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
 // RunQuery executa o SQL da aba SQL (so comandos de leitura, ver readonly.go) e devolve no maximo limit linhas
