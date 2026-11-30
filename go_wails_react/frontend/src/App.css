@@ -887,6 +887,12 @@ td[aria-selected='true'] {
   visibility: hidden;
 }
 
+/* the top bar and Advanced Search buttons: the longest text + 32 px with the border (as Python and the v8 mockup) */
+button:has(> .sized.same) {
+  padding-left: 15px;
+  padding-right: 15px;
+}
+
 /* questions (exit, export running, whole table or rows found) and the display warning */
 .conversion {
   width: min(480px, 100%);

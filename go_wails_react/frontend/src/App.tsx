@@ -97,7 +97,6 @@ declare global {
           SetShowNull?: (show: boolean) => Promise<void>;
           GetSearchScope?: () => Promise<Scope>;
           SetSearchScope?: (scope: Scope) => Promise<void>;
-          GetTermMatch?: () => Promise<Match>;
           SetTermMatch?: (match: Match) => Promise<void>;
           GetTermPrefs?: () => Promise<TermPrefs>;
           SetTermPrefs?: (prefs: TermPrefs) => Promise<void>;
@@ -152,7 +151,9 @@ export const favoritesFirst = (tables: string[], favorites: Set<string>) => [
 export const rowKey = (row: Row, columns: string[]) => (ROWID in row ? `#${row[ROWID]}` : JSON.stringify(columns.map((c) => row[c] ?? null)));
 
 // The lines of the terms box; the line break at the end of a paste from Excel does not start one more line
-export const termLines = (text: string) => (text === '' ? [] : text.replace(/\r?\n$/, '').split(/\r?\n/)); // empty box: no line
+// the lines of the box (CRLF, LF or CR, as in the other three); the line break at the end of an Excel paste starts no
+// line and the empty box has none. "N input lines" is how many (BRIEF 22: the preferences do not change it)
+export const termLines = (text: string) => (text === '' ? [] : text.replace(/(\r\n|\n|\r)$/, '').split(/\r\n|\n|\r/));
 
 // Terms of the text pasted in the Terms tab: one per line, without the spaces at the ends (the line is one term, its
 // inner spaces kept); blank lines and lines with only "-" dropped unless the preferences keep them (standard 22); a
@@ -1067,7 +1068,7 @@ function App() {
   // Terms tab (standard item 32): Go searches every column of the tables in the engine, as a job with progress and
   // Cancel; the answer of an older search never shows
   const termsInfo = useMemo(() => parseTerms(termsText, ignore), [termsText, ignore]);
-  const inputLines = termsInfo.terms.length + termsInfo.repeated; // the lines that are terms, repeats too
+  const inputLines = useMemo(() => termLines(termsText).length, [termsText]); // the lines of the box (BRIEF 22)
   // "This table" with no table open: nothing to search (review 29/11: it searched every table)
   const canSearchTerms = termsInfo.terms.length > 0 && (termsScope === 'all' || !!selectedTable);
   async function runTerms() {
@@ -1201,6 +1202,13 @@ function App() {
   // line under the Data grid (standard 13h): "{table}: rows 1 to 100 of 36,804" (with a search or filter "... found"),
   // numbers in the format of the language; nothing to show keeps "showing 0 of 0 rows"
   const num = (n: number) => n.toLocaleString(lang);
+  // a modal window holds the focus: the rest of the screen is inert, so Tab never leaves it (review 30/11)
+  const dialogOpen = !!(about || colsOpen || question || exportAsk || displayWarn || prefsOpen); // shortcuts stop
+  const anyModal = dialogOpen || !!job;
+  const appRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    for (const el of Array.from(appRef.current?.children ?? [])) el.toggleAttribute('inert', anyModal && !el.classList.contains('backdrop'));
+  }, [anyModal]);
   const pageText = () =>
     rowCount === 0
       ? tn(narrowed ? 'info.found' : 'info.showing', 0, shownTable, 0, 0)
@@ -1242,7 +1250,7 @@ function App() {
     closeDatabase: () => dbName && closeDatabase(),
     focusTables: goTables,
     toggleFavorite: () => selectedTable && toggleFavorite(selectedTable),
-    modal: () => !!(about || colsOpen || question || exportAsk || displayWarn || prefsOpen),
+    modal: () => dialogOpen,
     busy: () => busy,
   };
 
@@ -1423,7 +1431,7 @@ function App() {
   );
 
   return (
-    <div className="app">
+    <div className="app" ref={appRef}>
       <header className="top">
         <nav className="menubar" aria-label={t('menu.main')}>
           {menus.map(([name, label, items]) => (
@@ -1626,7 +1634,7 @@ function App() {
                   onKeyDown={termsKeys}
                 />
                 <div className="terms-bar">
-                  <span className="info">{tn('terms.lines', inputLines, inputLines)}</span>
+                  <span className="info">{tn('terms.lines', inputLines, num(inputLines))}</span>
                   <button disabled={!termsText && !termsRes} onClick={clearTerms}>
                     <Sized text={t('terms.clear')} all={SAME_BUTTONS} />
                   </button>
@@ -1641,9 +1649,9 @@ function App() {
                       <p className="terms-summary">
                         {t(
                           'terms.summary',
-                          tn('terms.found', termsRes.res.terms.length, termsRes.res.terms.length - termsRes.res.notFound.length, termsRes.res.terms.length),
-                          tn('terms.rows', sumRows(termsRes.res.tables), sumRows(termsRes.res.tables)),
-                          tn('terms.tables', termsRes.res.tables.length, termsRes.res.tables.length),
+                          tn('terms.found', termsRes.res.terms.length, num(termsRes.res.terms.length - termsRes.res.notFound.length), num(termsRes.res.terms.length)),
+                          tn('terms.rows', sumRows(termsRes.res.tables), num(sumRows(termsRes.res.tables))),
+                          tn('terms.tables', termsRes.res.tables.length, num(termsRes.res.tables.length)),
                         ) + (termsRes.only ? ` ${t('terms.onlyIn', termsRes.only)}` : '')}
                       </p>
                       <div className="terms-hits">
@@ -1651,7 +1659,7 @@ function App() {
                           {termsRes.res.tables.map((h) => (
                             <li key={h.table}>
                               <button className="table-item" aria-current={h.table === termsTable ? 'true' : undefined} onClick={() => setTermsTable(h.table)}>
-                                {t('hits.item', h.table, h.rows)}
+                                {t('hits.item', h.table, num(h.rows))}
                               </button>
                             </li>
                           ))}
@@ -1660,7 +1668,7 @@ function App() {
                           {termGrid && grid}
                         </div>
                       </div>
-                      <footer className="info">{termGrid && tn('info.showing', termsHits, termsTable, termGrid.rows.length, termsHits)}</footer>
+                      <footer className="info">{termGrid && tn('info.showing', termsHits, termsTable, num(termGrid.rows.length), num(termsHits))}</footer>
                     </>
                   )}
                 </section>
@@ -1683,8 +1691,8 @@ function App() {
                 </div>
                 <hr className="faint" />
                 <div className="terms-missing">
-                  <h3>{t('terms.notFound', notFound.length)}</h3>
-                  <textarea readOnly rows={5} aria-label={t('terms.notFound', notFound.length)} value={notFound.join('\n')} />
+                  <h3>{t('terms.notFound', num(notFound.length))}</h3>
+                  <textarea readOnly rows={5} aria-label={t('terms.notFound', num(notFound.length))} value={notFound.join('\n')} />
                   <button
                     className="primary"
                     disabled={notFound.length === 0}
@@ -1713,7 +1721,7 @@ function App() {
                     {shownHits.map((h) => (
                       <li key={h.table}>
                         <button className="table-item" onClick={() => openHit(h.table)}>
-                          {t('hits.item', h.table, h.rows)}
+                          {t('hits.item', h.table, num(h.rows))}
                         </button>
                       </li>
                     ))}
@@ -2078,9 +2086,17 @@ function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose }: { terms: 
       </fieldset>
     </>
   );
+  // Enter = OK, as the default button of the other three: only an action button with the focus (OK, Cancel) does
+  // its own action; on an option, a box or a tab Enter is OK (review 30/11)
+  const onEnter = (e: React.KeyboardEvent) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (e.key !== 'Enter' || (b && b.getAttribute('role') !== 'tab')) return;
+    e.preventDefault();
+    onOk(p, g);
+  };
   return (
     <div className="backdrop">
-      <div className="about prefs" role="dialog" aria-modal="true" aria-labelledby="prefs-title">
+      <div className="about prefs" role="dialog" aria-modal="true" aria-labelledby="prefs-title" onKeyDown={onEnter}>
         <h2 id="prefs-title">{g ? t('prefs.title') : t('terms.prefsTitle')}</h2>
         {g && (
           <div className="tabs" role="tablist">
@@ -2126,7 +2142,7 @@ function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose }: { terms: 
 // (owner, 26/11: the buttons of a dialog have one size): the other texts sit invisible in the same grid cell
 function Sized({ text, all }: { text: string; all: string[] }) {
   return (
-    <span className="sized">
+    <span className={all === SAME_BUTTONS ? 'sized same' : 'sized'}>
       <span>{text}</span>
       {all.map((s, i) => (
         <span key={i} className="ghost" aria-hidden="true">

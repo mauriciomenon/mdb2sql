@@ -2,7 +2,7 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { vi, beforeEach } from 'vitest';
-import App, { aboutLines, clampLogHeight, columnCellWidth, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, rowKey, rowToTsv, searchRows, statusLine, tsvField, withFilter } from './App.tsx';
+import App, { aboutLines, clampLogHeight, columnCellWidth, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, termLines, rowKey, rowToTsv, searchRows, statusLine, tsvField, withFilter } from './App.tsx';
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
 const tables = ['RANGER_SOACCU', 'RANGER_SOGEN'];
@@ -1421,9 +1421,9 @@ describe('App IPC flow', () => {
     expect(translate('pt-BR', 'terms.label')).toBe('Termos de pesquisa: cada linha é um termo.');
     expect(screen.queryByRole('radio')).toBeNull(); // no Whole value | Contains, This table | All tables in the tab
     fireEvent.change(box, { target: { value: 'TENSAO\n  pntnam \n\nU9A\ntensao\n - ' } });
-    // standard 22: under the box only the input lines (the 4 with text, the repeat too; the blank line and " - " are
-    // not terms), Clear and Search; the result actions wait for a result
-    expect(document.querySelector('.terms-bar .info').textContent).toBe('4 input lines');
+    // standard 22: under the box only the input lines (the 6 lines of the box: the blank one, " - " and the repeat
+    // count too, though they are no terms), Clear and Search; the result actions wait for a result
+    expect(document.querySelector('.terms-bar .info').textContent).toBe('6 input lines');
     const shown = (b) => b.querySelector('.sized > span').textContent; // the text on screen (Sized keeps the others hidden)
     const buttons = (sel) => [...document.querySelectorAll(sel)].map((b) => [shown(b), b.disabled]);
     expect(buttons('.terms-bar button')).toEqual([['Clear', false], ['Search', false]]);
@@ -1521,6 +1521,39 @@ describe('App IPC flow', () => {
     expect(document.querySelector('.terms-result').textContent).toBe('');
     expect(out().map((b) => b.disabled)).toEqual([true, true, true]);
 
+    // review 30/11: "N input lines" counts the lines of the box, the blank one, " - " and the repeat too (BRIEF 22)
+    fireEvent.change(box, { target: { value: 'a\n - \n\nb\na\n' } });
+    expect(document.querySelector('.terms-bar .info').textContent).toBe('5 input lines');
+    // the numbers of the result with the thousands mark, as in the other three
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(['a', ' - ', '', 'b', 'a'], false, '', true, true)); // the lines; Go drops what is ignored
+    await act(async () => answer({ ...res, tables: [{ table: 'RANGER_SOSTAT', rows: 5381 }] }));
+    expect(await screen.findByText('2 of 3 terms found: 5,381 rows in 1 table')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'RANGER_SOSTAT (5,381)' })).toBeInTheDocument();
+    // review 30/11: Preferences: one group name per question (the arrows move inside it); the window behind is inert
+    // and its shortcuts do nothing; Enter on an option is OK, as the default button of the other three
+    fireEvent.click(actions.getByRole('button', { name: 'Preferences...' }));
+    let pd = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
+    expect([...new Set(pd.getAllByRole('radio').map((r) => r.name))]).toEqual(['Term matching', 'Search in']);
+    expect(document.querySelector('main.content')).toHaveAttribute('inert');
+    fireEvent.keyDown(window, { key: '1', ctrlKey: true });
+    expect(screen.getByRole('tab', { name: 'Advanced Search' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(pd.getByRole('radio', { name: 'Contains' }));
+    fireEvent.keyDown(pd.getByRole('radio', { name: 'Contains' }), { key: 'Enter' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.querySelector('main.content')).not.toHaveAttribute('inert');
+    fireEvent.click(actions.getByRole('button', { name: 'Preferences...' }));
+    pd = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
+    expect(pd.getByRole('radio', { name: 'Contains' })).toBeChecked(); // Enter kept the choice (OK, not Cancel)
+    fireEvent.click(pd.getByRole('radio', { name: 'Whole value' }));
+    fireEvent.keyDown(pd.getByRole('button', { name: 'Cancel' }), { key: 'Enter' }); // on Cancel, Enter is not OK
+    fireEvent.click(pd.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(actions.getByRole('button', { name: 'Preferences...' }));
+    pd = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
+    expect(pd.getByRole('radio', { name: 'Contains' })).toBeChecked();
+    fireEvent.click(pd.getByRole('radio', { name: 'Whole value' }));
+    fireEvent.click(pd.getByRole('button', { name: 'OK' }));
+
     // Preferences... of the tab (standard 22): this run only, nothing saved; the blank line becomes a term
     fireEvent.click(actions.getByRole('button', { name: 'Preferences...' }));
     let dialog = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
@@ -1551,6 +1584,9 @@ describe('App IPC flow', () => {
     expect(parseTerms(lines, { blank: false, dash: true })).toEqual({ terms: ['a', '', 'CGS-1'], repeated: 1 });
     // review 29/11: the empty box has no line, even keeping blank lines (it searched the empty term)
     expect(parseTerms('', { blank: false, dash: false })).toEqual({ terms: [], repeated: 0 });
+    // review 30/11: CRLF, LF or CR break the line, as in the other three; the break at the end starts no line
+    expect(termLines('a\r\n\nb\rc\n')).toEqual(['a', '', 'b', 'c']);
+    expect([termLines(''), termLines('\n'), termLines('a\r\n')]).toEqual([[], [''], ['a']]);
     // owner 26/11 (13d): the tab is the Advanced Search in the 3 languages, and so is its report
     expect(LANGS.map((l) => translate(l, 'tab.terms'))).toEqual(['Advanced Search', 'Pesquisa Avançada', 'Búsqueda Avanzada']);
     expect(translate('es', 'export.terms')).toBe('Informe de la Búsqueda Avanzada');

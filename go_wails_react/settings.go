@@ -56,8 +56,7 @@ func (a *App) SetSearchScope(scope string) error {
 
 var termMatches = map[string]bool{"whole": true, "contains": true}
 
-// GetTermMatch / SetTermMatch: Settings > Term matching
-func (a *App) GetTermMatch() string { return a.settings.TermMatch }
+// SetTermMatch: Settings > Term matching
 
 func (a *App) SetTermMatch(match string) error {
 	if !termMatches[match] {

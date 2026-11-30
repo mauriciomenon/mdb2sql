@@ -43,8 +43,6 @@ export function GetTableData(arg1:string,arg2:number,arg3:Array<backend.Filter>,
 
 export function GetTableSchema(arg1:string):Promise<Array<backend.ColumnSchema>>;
 
-export function GetTermMatch():Promise<string>;
-
 export function GetTermPrefs():Promise<main.TermPrefs>;
 
 export function GetTheme():Promise<string>;

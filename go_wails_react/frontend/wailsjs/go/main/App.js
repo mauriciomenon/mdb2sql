@@ -82,10 +82,6 @@ export function GetTableSchema(arg1) {
   return window['go']['main']['App']['GetTableSchema'](arg1);
 }
 
-export function GetTermMatch() {
-  return window['go']['main']['App']['GetTermMatch']();
-}
-
 export function GetTermPrefs() {
   return window['go']['main']['App']['GetTermPrefs']();
 }
