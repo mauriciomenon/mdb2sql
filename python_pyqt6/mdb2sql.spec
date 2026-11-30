@@ -10,7 +10,7 @@ from pathlib import Path
 
 root = Path(SPECPATH)
 # fonte unica da versao: pyproject.toml; o exe leva o numero (VERSION) e o build (BUILD: commit completo e data),
-# mostrados no Sobre ("Versao 1.4.0 - commit <40 digitos> - <AAAA-MM-DD>")
+# mostrados no Sobre ("Versao 1.4.1 - commit <40 digitos> - <AAAA-MM-DD>")
 version = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 (root / "build").mkdir(exist_ok=True)

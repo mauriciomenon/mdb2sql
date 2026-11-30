@@ -32,8 +32,8 @@ def test_license_is_gpl2_or_later() -> None:
 
 
 def test_title_is_short_and_uses_the_single_version_source() -> None:
-    assert about.app_version() == "1.4.0"
-    assert about.app_title() == "mdb2sql 1.4.0 - Python"
+    assert about.app_version() == "1.4.1"
+    assert about.app_title() == "mdb2sql 1.4.1 - Python"
 
 
 def test_about_lines_are_the_same_in_the_four_versions() -> None:

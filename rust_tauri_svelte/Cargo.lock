@@ -2564,7 +2564,7 @@ dependencies = [
 
 [[package]]
 name = "mdb2sql"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "duckdb",
  "odbc-api",
