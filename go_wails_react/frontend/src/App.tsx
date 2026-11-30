@@ -441,6 +441,8 @@ function App() {
   // the saved defaults of Settings > Preferences... (the Advanced Search tab of that window shows them)
   const [savedPrefs, setSavedPrefs] = useState<TermPrefs>({ match: 'whole', scope: 'all', ignoreBlank: true, ignoreDash: true });
   const [prefsOpen, setPrefsOpen] = useState<'terms' | 'settings' | null>(null); // the two Preferences windows
+  const [sort, setSort] = useState<{ column: string; desc: boolean } | null>(null); // the Data header order
+  const sortRef = useRef<{ column: string; desc: boolean } | null>(null); // the same, read by loadTable
   // the sidebar width, dragged at its right edge and saved (as Python and Zig): 160 px to half the window
   const [navWidth, setNavWidth] = useState(260);
   function startNavResize(e: React.MouseEvent) {
@@ -935,6 +937,16 @@ function App() {
   // keep = filtros a manter (mesma tabela: novo limite ou filtro); sem keep e outra tabela: filtros e colunas ocultas
   // zeram. find = pesquisa da aba Data, feita no banco sobre a tabela inteira. pageNo = pagina de rowLimit linhas
   // (0 = a primeira: outra tabela, busca, filtro ou limite volta a ela)
+  // the Data header sorts the whole table in the engine and goes back to page 1: ascending, descending, then the table
+  // order again (as Zig and Python; review 30/11)
+  function sortBy(col: string) {
+    const cur = sortRef.current;
+    const next = cur?.column !== col ? { column: col, desc: false } : !cur.desc ? { column: col, desc: true } : null;
+    sortRef.current = next;
+    setSort(next);
+    if (selectedTable) loadTable(selectedTable, limit, filters, tableSearch, 0);
+  }
+
   async function loadTable(tableName: string, rowLimit: number, keep?: Filter[], find = tableSearch, pageNo = 0) {
     const tableFilters = keep ?? [];
     const req = ++tableReq.current;
@@ -947,11 +959,13 @@ function App() {
       if (!keep) {
         setHidden(new Set());
         setWidths({});
+        sortRef.current = null; // another table: its own order
+        setSort(null);
       }
       if (view === 'sql') setView('data');
       const bridge = getWailsBridge();
       const [data, count, cols] = await Promise.all([
-        bridge.GetTableData(tableName, rowLimit, tableFilters, find, pageNo * rowLimit),
+        bridge.GetTableData(tableName, rowLimit, tableFilters, find, pageNo * rowLimit, sortRef.current?.column ?? '', sortRef.current?.desc ?? false),
         bridge.GetRowCount(tableName, tableFilters, find),
         bridge.GetTableSchema ? bridge.GetTableSchema(tableName) : Promise.resolve([]),
       ]);
@@ -1399,6 +1413,8 @@ function App() {
               className={numericCols.has(col) ? 'num' : undefined}
               style={colStyle(col)}
               title={col}
+              aria-sort={view === 'data' && sort?.column === col ? (sort.desc ? 'descending' : 'ascending') : undefined}
+              onClick={view === 'data' ? (e) => !(e.target as HTMLElement).classList.contains('col-resize') && sortBy(col) : undefined}
               onContextMenu={
                 view === 'data'
                   ? (e) => {
@@ -1410,6 +1426,7 @@ function App() {
               }
             >
               {col}
+              {view === 'data' && sort?.column === col && <span className="sort-mark" aria-hidden="true">{sort.desc ? ' ▼' : ' ▲'}</span>}
               {view === 'data' && <span className="col-resize" onMouseDown={(e) => startColResize(e, col)} />}
             </th>
           ))}
