@@ -193,7 +193,6 @@ describe('App IPC flow', () => {
     await screen.findByText('Alpha');
     await waitFor(() => expect(screen.getByRole('radio', { name: 'This table' })).toHaveAttribute('aria-checked', 'true')); // the Data tab
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
-    expect(screen.getByRole('radio', { name: 'All tables' })).toHaveAttribute('aria-checked', 'true');
     fireEvent.change(screen.getByLabelText('Advanced Search'), { target: { value: terms.join('\r\n') + '\r\n' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() => expect(SearchTerms).toHaveBeenCalledTimes(1));
@@ -201,9 +200,13 @@ describe('App IPC flow', () => {
     expect([lines.map((l) => l.trim()).filter(Boolean), contains, table]).toEqual([terms, false, '']);
     expect(await screen.findByText('8 of 8 terms found: 16 rows in 2 tables')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+    // This table: in Preferences... of the tab (standard 22)
+    fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
+    const prefs = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
+    fireEvent.click(prefs.getByRole('radio', { name: 'This table' }));
+    fireEvent.click(prefs.getByRole('button', { name: 'OK' }));
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-    await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(expect.any(Array), false, 'RANGER_SOACCU'));
+    await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(expect.any(Array), false, 'RANGER_SOACCU', true, true));
     expect(await screen.findByText('0 of 8 terms found: 0 rows in 0 tables (only in RANGER_SOACCU)')).toBeInTheDocument();
     expect(translate('pt-BR', 'terms.onlyIn', 'X')).toBe('(só em X)');
     expect(translate('es', 'terms.onlyIn', 'X')).toBe('(solo en X)');
@@ -1107,9 +1110,9 @@ describe('App IPC flow', () => {
     openDefault();
     await screen.findByText('Alpha');
     const tree = (button, name = button) => {
-      fireEvent.click(screen.getByRole('button', { name: button }));
+      fireEvent.click(screen.getAllByRole('button', { name: button })[0]); // the top bar Export... (the Advanced Search has one too)
       const items = menuTree(screen.getByRole('menu', { name }));
-      fireEvent.click(screen.getByRole('button', { name: button }));
+      fireEvent.click(screen.getAllByRole('button', { name: button })[0]);
       return items;
     };
     expect(tree('File')).toEqual(['Open... Ctrl+O', 'Open the typed path', 'Reopen F5', '--', 'Save Ctrl+S', 'Save as... Ctrl+Shift+S', 'Export ▸', '--', 'Close Ctrl+W', '--', 'Exit Ctrl+Q']);
@@ -1121,7 +1124,7 @@ describe('App IPC flow', () => {
       '✓Data Ctrl+1', 'Schema Ctrl+2', 'SQL Ctrl+3', 'Advanced Search Ctrl+4', '--', 'Rows ▸', 'Columns...', 'Search in ▸', 'Only marked rows',
       'Go to the table list Ctrl+T', 'Favorite or unfavorite table Ctrl+D', '--', 'Run SQL Ctrl+Enter', 'Search terms Enter', '--', 'Log Ctrl+L',
     ]);
-    expect(tree('Settings')).toEqual(['Theme ▸', 'Language ▸', 'Default search scope ▸', 'Term matching ▸', 'Show NULL']);
+    expect(tree('Settings')).toEqual(['Theme ▸', 'Language ▸', 'Default search scope ▸', 'Term matching ▸', 'Show NULL', '--', 'Preferences...']);
     expect(tree('Help')).toEqual(['About mdb2sql']);
     const exportList = [
       'Current table ▸', 'Marked rows ▸', 'Current table schema ▸', 'Database schema ▸', 'All tables to CSV (one file per table)...',
@@ -1160,7 +1163,7 @@ describe('App IPC flow', () => {
       'Dados Ctrl+1', 'Schema Ctrl+2', 'SQL Ctrl+3', '✓Pesquisa Avançada Ctrl+4', '--', 'Linhas ▸', 'Colunas...', 'Pesquisar em ▸', 'Só as linhas marcadas',
       'Ir para a lista de tabelas Ctrl+T', 'Favoritar ou desfavoritar tabela Ctrl+D', '--', 'Executar SQL Ctrl+Enter', 'Pesquisar termos Enter', '--', 'Log Ctrl+L',
     ]);
-    expect(tree('Configurações')).toEqual(['Tema ▸', 'Idioma ▸', 'Escopo padrão da busca ▸', 'Comparação dos termos ▸', 'Exibir NULL']);
+    expect(tree('Configurações')).toEqual(['Tema ▸', 'Idioma ▸', 'Escopo padrão da busca ▸', 'Comparação dos termos ▸', 'Exibir NULL', '--', 'Preferências...']);
     expect(tree('Ajuda')).toEqual(['Sobre o mdb2sql']);
     expect(tree('Exportar...', 'Exportar')).toEqual([
       'Tabela atual ▸', 'Linhas marcadas ▸', 'Schema da tabela atual ▸', 'Schema do banco ▸', 'Todas as tabelas em CSV (um arquivo por tabela)...',
@@ -1389,6 +1392,7 @@ describe('App IPC flow', () => {
     const TermRows = vi.fn(async (table) => ({ columns: ['ID', 'NAME'], rows: table === 'RANGER_SOGEN' ? [{ ID: 7, NAME: 'g' }] : stat, more: false }));
     const ExportTerms = vi.fn(async () => 'C:\\out\\sample - Advanced Search.xlsx');
     const SetTermMatch = vi.fn(async () => {});
+    const SetTermPrefs = vi.fn(async () => {});
     const ClipboardSetText = vi.fn(async () => true);
     let goProgress;
     const EventsOn = vi.fn((name, cb) => {
@@ -1396,7 +1400,14 @@ describe('App IPC flow', () => {
       return () => {};
     });
     global.window = Object.assign(window, {
-      go: { main: { App: { ...bridge, SearchTerms, TermRows, ExportTerms, SetTermMatch, GetTermMatch: vi.fn(async () => 'contains'), GetSearchScope: vi.fn(async () => 'all') } } },
+      go: {
+        main: {
+          App: {
+            ...bridge, SearchTerms, TermRows, ExportTerms, SetTermMatch, SetTermPrefs, GetSearchScope: vi.fn(async () => 'all'),
+            GetTermPrefs: vi.fn(async () => ({ match: 'contains', scope: 'all', ignoreBlank: true, ignoreDash: true })),
+          },
+        },
+      },
       runtime: { ClipboardSetText, EventsOn },
     });
     render(<App />);
@@ -1404,39 +1415,38 @@ describe('App IPC flow', () => {
     await screen.findByText('Alpha');
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
     const box = screen.getByLabelText('Advanced Search');
-    // owner 26/11 (13e): the hint shows an example, one term per line
-    expect(box.getAttribute('placeholder').split('\n')).toEqual([
-      'Paste the terms, one per line (for example, an Excel column). Example:', 'text1', 'text2', 'text3',
-      'searches the 3 terms in all tables or only in the selected table.',
-    ]);
-    expect(translate('pt-BR', 'terms.hint').split('\n')[4]).toBe('pesquisa os 3 termos em todas as tabelas ou só na tabela selecionada.');
-    expect(screen.getByRole('radio', { name: 'Contains' })).toHaveAttribute('aria-checked', 'true'); // Settings > Term matching
-    expect(screen.getByRole('radio', { name: 'All tables' })).toHaveAttribute('aria-checked', 'true'); // Default search scope
-    expect(screen.getByRole('radiogroup', { name: 'Term matching' }).title).toMatch(/^Whole value: the whole cell equals the term/);
-    fireEvent.change(box, { target: { value: 'TENSAO\n  pntnam \n\nU9A\ntensao' } });
-    // standard 21: under the box, the input lines at the left (the 4 with text, the repeat too); at the right the
-    // options, then Search at the end; the output bar waits for a result (Clear works on the text already)
+    // standard 22: the label above the box (the whole line is the term) and the hint with a term with spaces
+    expect(screen.getByText('Search terms: each line is one term.')).toBeInTheDocument();
+    expect(box.getAttribute('placeholder').split('\n')).toEqual(['Type or paste the terms. Example:', 'term1', 'term with spaces', 'term3']);
+    expect(translate('pt-BR', 'terms.label')).toBe('Termos de pesquisa: cada linha é um termo.');
+    expect(screen.queryByRole('radio')).toBeNull(); // no Whole value | Contains, This table | All tables in the tab
+    fireEvent.change(box, { target: { value: 'TENSAO\n  pntnam \n\nU9A\ntensao\n - ' } });
+    // standard 22: under the box only the input lines (the 4 with text, the repeat too; the blank line and " - " are
+    // not terms), Clear and Search; the result actions wait for a result
     expect(document.querySelector('.terms-bar .info').textContent).toBe('4 input lines');
-    const labels = (els) => els.map((el) => el.getAttribute('aria-label') ?? el.className ?? '');
-    const options = [...document.querySelector('.terms-options').children];
-    expect(labels(options)).toEqual(['Term matching', 'terms-sep', 'Search in', 'terms-sep', '']);
-    expect(options[4].textContent).toBe('Search');
-    const out = () => [...document.querySelector('.terms-out').querySelectorAll(':scope > button, :scope > .menu-root > button')];
-    expect(out().map((b) => [b.textContent, b.disabled])).toEqual([['Copy rows', true], ['Save/Export...', true], ['Clear', false]]);
+    const shown = (b) => b.querySelector('.sized > span').textContent; // the text on screen (Sized keeps the others hidden)
+    const buttons = (sel) => [...document.querySelectorAll(sel)].map((b) => [shown(b), b.disabled]);
+    expect(buttons('.terms-bar button')).toEqual([['Clear', false], ['Search', false]]);
+    const out = () => [...document.querySelectorAll('.terms-actions button')].slice(1);
+    expect(buttons('.terms-actions button')).toEqual([['Preferences...', false], ['Export...', true], ['Copy Data', true], ['Save', true]]);
+    expect([...document.querySelectorAll('.terms button.primary')].map(shown)).toEqual(['Search', 'Save', 'Copy']);
     expect(document.querySelector('.terms-result').textContent).toBe(''); // empty before a search
     // Ctrl+Enter starts a new line where the cursor is, Enter searches
     box.setSelectionRange(box.value.length, box.value.length);
     fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
-    expect(box).toHaveValue('TENSAO\n  pntnam \n\nU9A\ntensao\n');
+    expect(box).toHaveValue('TENSAO\n  pntnam \n\nU9A\ntensao\n - \n');
     expect(SearchTerms).not.toHaveBeenCalled();
     fireEvent.keyDown(box, { key: 'Enter' });
-    await waitFor(() => expect(SearchTerms).toHaveBeenCalledWith(['TENSAO', '  pntnam ', '', 'U9A', 'tensao', ''], true, ''));
+    // the line break at the end starts no line; Go drops the lines the preferences ignore
+    await waitFor(() => expect(SearchTerms).toHaveBeenCalledWith(['TENSAO', '  pntnam ', '', 'U9A', 'tensao', ' - '], true, '', true, true));
     act(() => goProgress({ done: 1, total: 2, label: 'RANGER_SOGEN' }));
     expect(screen.getByText('Searching terms: table 1 of 2 (RANGER_SOGEN)')).toBeInTheDocument();
     await act(async () => answer(res));
     expect(await screen.findByText('2 of 3 terms found: 3 rows in 2 tables')).toBeInTheDocument();
-    // standard 21: the three blocks; the summary is the first line of the result frame
-    expect([...document.querySelector('.terms').children].map((el) => el.className)).toEqual(['terms-input', 'terms-result', 'terms-out']);
+    // standard 22: label, box, line, faint line, result (the summary first), actions, faint line, not found
+    expect([...document.querySelector('.terms').children].map((el) => el.className)).toEqual(
+      ['terms-label', 'terms-text', 'terms-bar', 'faint', 'terms-result', 'terms-actions', 'faint', 'terms-missing'],
+    );
     expect(document.querySelector('.terms-result').firstElementChild.textContent).toBe('2 of 3 terms found: 3 rows in 2 tables');
     expect(out().map((b) => b.disabled)).toEqual([false, false, false]);
 
@@ -1475,39 +1485,70 @@ describe('App IPC flow', () => {
     fireEvent.click(item('Excel (.xlsx)...'));
     await waitFor(() => expect(ExportTerms).toHaveBeenCalledWith(res, true, 'xlsx'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    pick('Export...', 'Advanced Search report', 'DuckDB (.duckdb)...');
+    fireEvent.click(within(document.querySelector('header.top')).getByRole('button', { name: 'Export...' })); // the top bar one
+    fireEvent.mouseEnter(item('Advanced Search report'));
+    fireEvent.click(item('DuckDB (.duckdb)...'));
     await waitFor(() => expect(ExportTerms).toHaveBeenLastCalledWith(res, true, 'duckdb'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    // standard 21, the output bar: Copy rows (the rows of the chosen table, as "Copy the rows found") and
-    // Save/Export... (the 4 formats of the report, as Export > Advanced Search report)
-    const copies = ClipboardSetText.mock.calls.length;
-    fireEvent.click(screen.getByRole('button', { name: 'Copy rows' }));
-    await waitFor(() => expect(ClipboardSetText).toHaveBeenCalledTimes(copies + 1));
-    expect(ClipboardSetText).toHaveBeenLastCalledWith('ID\tNAME\r\n1\ta\r\n2\tb');
-    fireEvent.click(screen.getByRole('button', { name: 'Save/Export...' }));
+    // standard 22, the result actions: Export... (the 4 formats of the report, as Export > Advanced Search report),
+    // Copy Data (the rows of the chosen table, as "Copy the rows found") and Save (the report in Excel)
+    const actions = within(document.querySelector('.terms-actions'));
+    fireEvent.click(actions.getByRole('button', { name: 'Export...' }));
     expect(menuTree(screen.getByRole('menu', { name: 'Advanced Search report' }))).toEqual(['Excel (.xlsx)...', 'CSV...', 'SQLite (.sqlite)...', 'DuckDB (.duckdb)...']);
     fireEvent.click(screen.getByRole('menuitem', { name: 'SQLite (.sqlite)...' }));
     await waitFor(() => expect(ExportTerms).toHaveBeenLastCalledWith(res, true, 'sqlite'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const copies = ClipboardSetText.mock.calls.length;
+    fireEvent.click(actions.getByRole('button', { name: 'Copy Data' }));
+    await waitFor(() => expect(ClipboardSetText).toHaveBeenCalledTimes(copies + 1));
+    expect(ClipboardSetText).toHaveBeenLastCalledWith('ID\tNAME\r\n1\ta\r\n2\tb');
+    fireEvent.click(actions.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(ExportTerms).toHaveBeenLastCalledWith(res, true, 'xlsx'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     // Settings > Term matching also applies now
     pick('Settings', 'Term matching', 'Whole value');
     expect(SetTermMatch).toHaveBeenCalledWith('whole');
-    expect(screen.getByRole('radio', { name: 'Whole value' })).toHaveAttribute('aria-checked', 'true');
     // a new search: the old answer leaves at once
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(screen.queryByText('2 of 3 terms found: 3 rows in 2 tables')).not.toBeInTheDocument();
-    await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(expect.any(Array), false, ''));
-    // Clear (standard 21): the terms and the result go; the answer of the search still running shows nothing
+    await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(expect.any(Array), false, '', true, true));
+    // Clear: the terms and the result go; the answer of the search still running shows nothing
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(box).toHaveValue('');
     await act(async () => answer(res));
     expect(document.querySelector('.terms-result').textContent).toBe('');
     expect(out().map((b) => b.disabled)).toEqual([true, true, true]);
 
+    // Preferences... of the tab (standard 22): this run only, nothing saved; the blank line becomes a term
+    fireEvent.click(actions.getByRole('button', { name: 'Preferences...' }));
+    let dialog = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
+    expect(dialog.getByRole('radio', { name: 'All tables' })).toBeChecked();
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'Ignore blank lines' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'OK' }));
+    fireEvent.change(box, { target: { value: 'a\n\nb' } });
+    expect(document.querySelector('.terms-bar .info').textContent).toBe('3 input lines');
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(['a', '', 'b'], false, '', false, true));
+    await act(async () => answer(res));
+    expect(SetTermPrefs).not.toHaveBeenCalled();
+    // Settings > Preferences...: opens on the Advanced Search tab (the saved defaults), OK saves them and applies them
+    pick('Settings', 'Preferences...');
+    dialog = within(screen.getByRole('dialog', { name: 'Preferences' }));
+    expect(dialog.getByRole('tab', { name: 'Advanced Search' })).toHaveAttribute('aria-selected', 'true');
+    expect(dialog.getByRole('checkbox', { name: 'Ignore blank lines' })).toBeChecked();
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'Ignore lines with only "-"' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'OK' }));
+    expect(SetTermPrefs).toHaveBeenCalledWith({ match: 'whole', scope: 'all', ignoreBlank: true, ignoreDash: false });
+
     // terms: one per line, trimmed, empty lines dropped, a repeat (ignoring case) searched once; the right plural
     expect(parseTerms(' a \nA\n\nb\r\nB ')).toEqual({ terms: ['a', 'b'], repeated: 2 });
+    // the preferences: " - " and blank lines skipped by default, "CGS-1" stays; kept, they are terms (the empty one once)
+    const lines = 'a\n - \n\nCGS-1\n  \n-\n';
+    expect(parseTerms(lines)).toEqual({ terms: ['a', 'CGS-1'], repeated: 0 });
+    expect(parseTerms(lines, { blank: true, dash: false })).toEqual({ terms: ['a', '-', 'CGS-1'], repeated: 1 });
+    expect(parseTerms(lines, { blank: false, dash: true })).toEqual({ terms: ['a', '', 'CGS-1'], repeated: 1 });
     // owner 26/11 (13d): the tab is the Advanced Search in the 3 languages, and so is its report
     expect(LANGS.map((l) => translate(l, 'tab.terms'))).toEqual(['Advanced Search', 'Pesquisa Avançada', 'Búsqueda Avanzada']);
     expect(translate('es', 'export.terms')).toBe('Informe de la Búsqueda Avanzada');
@@ -1620,7 +1661,7 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
     expect(screen.getByRole('button', { name: 'Run' }).className).toBe('');
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
-    expect(screen.getByRole('button', { name: 'Search' }).className).toBe('');
+    expect(screen.getByRole('button', { name: 'Search' }).className).toBe('primary'); // standard 22: highlighted, same size
   });
 
   // audit items 3 and 16: late answers of an older table, query or file must not show, and Export must not

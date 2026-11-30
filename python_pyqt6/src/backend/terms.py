@@ -52,15 +52,16 @@ _TERMS = (f"terms AS (SELECT {_IDX}, {_TERM}, {_sql_readings(f'trim({_TERM})')} 
           f" (SELECT generate_subscripts(?::VARCHAR[], 1) AS {_IDX}, unnest(?::VARCHAR[]) AS {_TERM}))")
 
 
-def parse_terms(text: str) -> tuple[list[str], int]:
-    """Termos da caixa: cada linha nao vazia, sem espacos nas pontas, na ordem; repetidos (sem diferenciar
-    maiusculas, como a comparacao) entram uma vez. Devolve (termos, quantos repetidos sairam)."""
+def parse_terms(text: str, ignore_blank: bool = True, ignore_dash: bool = True) -> tuple[list[str], int]:
+    """Termos da caixa: cada linha, sem espacos nas pontas, na ordem (a linha inteira e um termo, com os espacos de
+    dentro); repetidos (sem diferenciar maiusculas, como a comparacao) entram uma vez. Preferencias (BRIEF 22): linha em
+    branco e linha so com "-" ficam de fora; desligadas, viram termo. Devolve (termos, quantos repetidos sairam)."""
     terms: list[str] = []
     seen: set[str] = set()
     repeated = 0
     for line in text.splitlines():
         term = line.strip()
-        if not term:
+        if (ignore_blank and not term) or (ignore_dash and term == "-"):
             continue
         if term.lower() in seen:
             repeated += 1
@@ -75,13 +76,14 @@ def _hits_cte(table: str, columns: Sequence[str], contains: bool, numeric: Seque
     # numericas da tabela, quando algum termo e numero (None: nenhum termo e numero, so a comparacao de texto)
     cells = [f"CAST(src.{quote(column)} AS VARCHAR)" for column in columns]
     source = f"src AS (SELECT row_number() OVER () AS {_ROW}, * FROM {quote(table)})"
-    if contains:
-        # !T: A term is one line, so it can never match across the line breaks that join the cells
-        text = "lower(concat_ws(chr(10), " + ", ".join(cells) + "))"
-        hit = (f"hit AS (SELECT terms.{_IDX}, src.{_ROW} FROM src, terms"
-               f" WHERE contains({text}, lower(terms.{_TERM})))")
-        return f"WITH {_TERMS}, {source}, {hit}"
     keys = ", ".join(f"lower(trim({cell}))" for cell in cells)
+    if contains:
+        # !T: A term is one line, so it can never match across the line breaks that join the cells. The empty term
+        # !T: (a blank line kept by the preferences) finds empty cells, as in Whole value, never every row
+        text = "lower(concat_ws(chr(10), " + ", ".join(cells) + "))"
+        hit = (f"hit AS (SELECT terms.{_IDX}, src.{_ROW} FROM src, terms WHERE CASE WHEN terms.{_TERM} = ''"
+               f" THEN list_contains([{keys}], '') ELSE contains({text}, lower(terms.{_TERM})) END)")
+        return f"WITH {_TERMS}, {source}, {hit}"
     hit = (f"SELECT terms.{_IDX}, cells.{_ROW} FROM (SELECT src.{_ROW}, unnest([{keys}]) AS"
            f" mdb2sql_cell FROM src) cells JOIN terms ON cells.mdb2sql_cell = lower(terms.{_TERM})")
     values = [f"CAST(src.{quote(column)} AS DOUBLE)" for column in columns if column in (numeric or ())]
