@@ -195,7 +195,8 @@ Search, `Ctrl+L` log, `Ctrl+Enter` run the SQL or search the terms (in the tab o
 
 - Windows `%LOCALAPPDATA%\mdb2sql\rust-tauri-svelte-1.4.0\mdbtools\`, Linux
   `~/.local/share/mdb2sql/rust-tauri-svelte-1.4.0/mdbtools/`: the embedded mdbtools, extracted the first time an Access
-  file is opened (3 programs + the GPL and LGPL licenses, less than 1 MB). Old versions are deleted by themselves.
+  file is read with it (not when the Access ODBC driver reads the file; 3 programs + the GPL and LGPL licenses, less
+  than 1 MB). Old versions are deleted by themselves.
 - Windows `%TEMP%\mdb2sql-rust-tauri-svelte\`, Linux `/tmp/mdb2sql-rust-tauri-svelte/` (or `$TMPDIR`): the SQLite converted from
   Access while it is open (deleted on close, on opening another or on exit; what a crash leaves is deleted at the next
   start) and the mdbtools work CSV during the reading. Without permission there, the system temporary folder

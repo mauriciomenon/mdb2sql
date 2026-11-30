@@ -113,6 +113,48 @@ test('Advanced Search: lines of the box, Enter on an option is OK, progress wind
   expect(last('export').request).toMatchObject({ format: 'xlsx' });
 });
 
+// revisao 1.4.1: Sair (Ctrl+Q) com a janela de progresso da Pesquisa Avancada cancela a pesquisa e sai sem perguntar
+// (antes perguntava "Exportacao em andamento" e mandava cancel_export)
+test('Exit during the Advanced Search cancels the search and exits without asking', async () => {
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(last('search_terms')).toBeTruthy());
+  expect(document.querySelector('dialog.progress').open).toBe(true);
+  await fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
+  await waitFor(() => expect(calls.some(([c]) => c === 'exit_app')).toBe(true));
+  const order = calls.map(([c]) => c);
+  expect(order.indexOf('cancel_terms')).toBeGreaterThan(-1);
+  expect(order.indexOf('cancel_terms')).toBeLessThan(order.indexOf('exit_app'));
+  expect(order).not.toContain('cancel_export');
+  expect(document.querySelector('dialog.ask').open).toBeFalsy(); // nenhuma pergunta
+  searchAnswer([]);
+});
+
+// revisao 1.4.1: a lista das pastas de sobras (mdb2sql.tempDirs) so e apagada quando existe
+test('start: no leftover folders stored, nothing is cleared', async () => {
+  await openApp();
+  expect(last('clean_stale')).toEqual({ beside: [] });
+  expect(calls.some(([c, a]) => c === 'save_setting' && a.key === 'mdb2sql.tempDirs')).toBe(false);
+});
+
+test('start: the stored leftover folders are cleaned and the list is cleared', async () => {
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.tempDirs': JSON.stringify(['C:\\db\\mdb2sql']) };
+  await openApp();
+  expect(last('clean_stale')).toEqual({ beside: ['C:\\db\\mdb2sql'] });
+  await waitFor(() => expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.tempDirs', value: null }]));
+});
+
+// revisao 1.4.1: aba SQL igual ao Python, sem Linhas na linha do Executar; a aba Dados continua com ele
+test('SQL tab: no Rows selector on the Run line; the Data tab keeps it', async () => {
+  await openApp();
+  expect(screen.getByRole('combobox', { name: 'Rows' })).toBeTruthy();
+  await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+  expect(screen.getByRole('button', { name: 'Run' })).toBeTruthy();
+  expect(screen.queryByRole('combobox', { name: 'Rows' })).toBeNull();
+});
+
 test('settings go to the backend file (save_setting), not to the WebView storage', async () => {
   await openApp();
   await waitFor(() => expect(calls.some(([c, a]) => c === 'save_setting' && a.key === 'mdb2sql.lastDir')).toBe(true));

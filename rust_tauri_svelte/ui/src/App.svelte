@@ -494,11 +494,14 @@
   // NIVEL BASICO: Sair do programa (Arquivo > Sair, Ctrl+Q, X da janela, Alt+F4). Exportacao em andamento: pergunta
   // antes de tudo, e Sair cancela a exportacao (sem arquivo pela metade). Access convertido e nao salvo: Salvar /
   // Voltar / Sair (Salvar abre a caixa de salvar; cancelada, a pergunta volta). So aqui se pergunta: fechar o arquivo,
-  // abrir outro e reabrir apagam o convertido nao salvo sem perguntar. Pesquisa em andamento: cancelada sem perguntar
+  // abrir outro e reabrir apagam o convertido nao salvo sem perguntar. Pesquisa em andamento (a janela de progresso da
+  // Pesquisa Avancada): cancelada sem perguntar, como o Python
   async function quit() {
     openMenu = null;
     if (question) return; // uma pergunta ja esta aberta
-    if (progress) {
+    if (progress?.terms) {
+      await invoke('cancel_terms');
+    } else if (progress) {
       const choice = await ask({
         title: t('exportRun.title'),
         text: t('exportRun.text', { name: baseName(progress.path) }),
@@ -568,8 +571,9 @@
     });
     // o app caiu antes? os SQLite convertidos que ficaram para tras somem (pastas temporarias e as de originais que
     // receberam um); quantos, no Log
+    // (loadJson ja trouxe para SETTINGS o que estava no armazenamento antigo: sem a chave, nada a apagar)
     invoke('clean_stale', { beside: loadJson(TEMP_KEY, []) }).then((count) => {
-      saveSetting(TEMP_KEY, null);
+      if (TEMP_KEY in SETTINGS) saveSetting(TEMP_KEY, null);
       if (count) note('info', { key: 'status.staleRemoved', values: { count: fmt(count) } });
     });
     // caminho da linha de comando ou de MDB2SQL_DB_PATH
@@ -1740,7 +1744,7 @@
         {/each}
       </div>
 
-      <!-- Linhas [100]: na linha da busca da aba Dados e na linha do Executar da aba SQL (uma por vez na tela) -->
+      <!-- Linhas [100]: na linha da busca da aba Dados (a aba SQL, como no Python, usa o mesmo limite sem mostrar o seletor) -->
       {#snippet rowLimit()}
         <label for="row-limit">{t('limit.label')}</label>
         <select id="row-limit" value={limit} onchange={(e) => setLimit(Number(e.currentTarget.value))}>
@@ -1774,7 +1778,6 @@
             {:else if sqlResult}
               <span>{t('sql.summary', { rows: fmt(sqlResult.rows.length) + (sqlResult.truncated ? '+' : ''), columns: sqlResult.columns.length })}</span>
             {/if}
-            <span class="limit">{@render rowLimit()}</span>
           </div>
         </div>
         {#if sqlResult?.columns.length}
@@ -2720,7 +2723,7 @@
     padding: 4px 10px;
   }
 
-  /* Linhas [100]: rotulo e lista juntos; na aba SQL, no fim da linha do Executar */
+  /* Linhas [100]: rotulo e lista juntos */
   .limit {
     display: inline-flex;
     flex-shrink: 0;
@@ -2733,10 +2736,6 @@
   .limit select {
     height: 29px;
     padding: 0 6px;
-  }
-
-  .sql .limit {
-    margin-left: auto;
   }
 
   /* contagem embaixo da grade: uma linha, no texto apagado das outras contagens; a direita, "So as marcadas" */

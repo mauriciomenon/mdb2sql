@@ -40,22 +40,28 @@ impl Reader {
 }
 
 // NIVEL BASICO: Escolhe o leitor do Access
-// forced = MDB2SQL_ACCESS_READER; odbc = driver instalado; mdbtools = Ok se o mdbtools embutido esta pronto
-pub(crate) fn choose_reader(forced: Option<&str>, odbc: bool, mdbtools: &Result<PathBuf, String>) -> Result<Reader, String> {
-    let tools_error = || format!("the embedded mdbtools could not be used ({})", mdbtools.as_ref().err().map_or("", |e| e));
+// forced = MDB2SQL_ACCESS_READER; odbc = driver instalado; mdbtools = prepara o mdbtools embutido (Ok se pronto), chamado
+// so quando o ODBC nao e o leitor: com o ODBC nada e extraido
+pub(crate) fn choose_reader(
+    forced: Option<&str>,
+    odbc: bool,
+    mdbtools: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<Reader, String> {
+    let tools_error = |e: String| format!("the embedded mdbtools could not be used ({e})");
     match forced.map(str::trim).unwrap_or("").to_ascii_lowercase().as_str() {
-        "" if odbc => Ok(Reader::Odbc),
-        "" if mdbtools.is_ok() => Ok(Reader::Mdbtools),
-        "" => Err(format!(
-            "Cannot read .mdb/.accdb: the Microsoft Access ODBC driver (64-bit) is not installed and {}. {INSTALL_HINT}",
-            tools_error()
-        )),
-        "odbc" if odbc => Ok(Reader::Odbc),
+        "" | "odbc" if odbc => Ok(Reader::Odbc),
+        "" => mdbtools().map(|_| Reader::Mdbtools).map_err(|e| {
+            format!(
+                "Cannot read .mdb/.accdb: the Microsoft Access ODBC driver (64-bit) is not installed and {}. {INSTALL_HINT}",
+                tools_error(e)
+            )
+        }),
         "odbc" => Err(format!(
             "MDB2SQL_ACCESS_READER=odbc, but the Microsoft Access ODBC driver (64-bit) is not installed. {INSTALL_HINT}"
         )),
-        "mdbtools" if mdbtools.is_ok() => Ok(Reader::Mdbtools),
-        "mdbtools" => Err(format!("MDB2SQL_ACCESS_READER=mdbtools, but {}.", tools_error())),
+        "mdbtools" => mdbtools()
+            .map(|_| Reader::Mdbtools)
+            .map_err(|e| format!("MDB2SQL_ACCESS_READER=mdbtools, but {}.", tools_error(e))),
         other => Err(format!("MDB2SQL_ACCESS_READER must be odbc or mdbtools, got: {other}")),
     }
 }
@@ -88,11 +94,12 @@ pub fn import(
     forced: Option<&str>,
     progress: &mut dyn FnMut(usize, usize, &str),
 ) -> Result<String, String> {
-    let tools = mdbtools_dir();
-    let reader = choose_reader(forced, odbc_installed(), &tools)?;
+    // o mdbtools so e extraido quando e ele o leitor; a pasta preparada pela escolha e a usada na leitura
+    let mut tools = None;
+    let reader = choose_reader(forced, odbc_installed(), || tools.insert(mdbtools_dir()).clone())?;
     match reader {
         Reader::Odbc => import_odbc(duck, path, progress),
-        Reader::Mdbtools => import_mdbtools(duck, &tools?, path, progress),
+        Reader::Mdbtools => import_mdbtools(duck, &tools.unwrap_or_else(mdbtools_dir)?, path, progress),
     }
     .map(|_| reader.label().to_string())
     .map_err(|e| format!("{}: {e}", reader.label()))

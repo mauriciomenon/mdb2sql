@@ -479,19 +479,24 @@ mod tests {
 
     #[test]
     fn access_reader_prefers_odbc_then_mdbtools() {
-        let tools: Result<PathBuf, String> = Ok(PathBuf::from("cache"));
-        let broken: Result<PathBuf, String> = Err("disk full".into());
-        assert_eq!(choose_reader(None, true, &tools), Ok(Reader::Odbc));
-        assert_eq!(choose_reader(None, false, &tools), Ok(Reader::Mdbtools));
-        assert_eq!(choose_reader(Some(""), false, &tools), Ok(Reader::Mdbtools));
-        assert_eq!(choose_reader(Some("MDBTOOLS"), true, &tools), Ok(Reader::Mdbtools));
-        assert_eq!(choose_reader(Some("odbc"), true, &broken), Ok(Reader::Odbc));
+        // o mdbtools e preparado (extraido) so quando a escolha precisa dele
+        let tools = || -> Result<PathBuf, String> { Ok(PathBuf::from("cache")) };
+        let broken = || -> Result<PathBuf, String> { Err("disk full".into()) };
+        let unused = || -> Result<PathBuf, String> { panic!("ODBC is the reader: the mdbtools must not be extracted") };
+        assert_eq!(choose_reader(None, true, tools), Ok(Reader::Odbc));
+        assert_eq!(choose_reader(None, true, unused), Ok(Reader::Odbc));
+        assert_eq!(choose_reader(Some("odbc"), true, unused), Ok(Reader::Odbc));
+        assert!(choose_reader(Some("odbc"), false, unused).unwrap_err().contains("not installed"));
+        assert_eq!(choose_reader(None, false, tools), Ok(Reader::Mdbtools));
+        assert_eq!(choose_reader(Some(""), false, tools), Ok(Reader::Mdbtools));
+        assert_eq!(choose_reader(Some("MDBTOOLS"), true, tools), Ok(Reader::Mdbtools));
+        assert_eq!(choose_reader(Some("odbc"), true, broken), Ok(Reader::Odbc));
         // sem nenhum: diz o que instalar
-        let err = choose_reader(None, false, &broken).unwrap_err();
+        let err = choose_reader(None, false, broken).unwrap_err();
         assert!(err.contains("Microsoft Access Database Engine 2016 Redistributable") && err.contains("disk full"), "{err}");
-        assert!(choose_reader(Some("odbc"), false, &tools).unwrap_err().contains("not installed"));
-        assert!(choose_reader(Some("mdbtools"), true, &broken).unwrap_err().contains("disk full"));
-        assert!(choose_reader(Some("jet"), true, &tools).unwrap_err().contains("must be odbc or mdbtools"));
+        assert!(choose_reader(Some("odbc"), false, tools).unwrap_err().contains("not installed"));
+        assert!(choose_reader(Some("mdbtools"), true, broken).unwrap_err().contains("disk full"));
+        assert!(choose_reader(Some("jet"), true, tools).unwrap_err().contains("must be odbc or mdbtools"));
         assert_eq!(Reader::Odbc.label(), "Access ODBC");
         assert_eq!(Reader::Mdbtools.label(), "mdbtools");
     }

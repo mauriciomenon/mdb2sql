@@ -1,15 +1,21 @@
 // NIVEL BASICO: Configuracoes do app num arquivo, como as outras 3 versoes: %APPDATA%\mdb2sql\rust-tauri-svelte.json
-// (Linux: $XDG_CONFIG_HOME ou ~/.config). A tela recebe tudo ao abrir (script posto antes da pagina) e grava cada
-// mudanca com o comando save_setting
+// (macOS: ~/Library/Application Support, como o os.UserConfigDir do Go; Linux: $XDG_CONFIG_HOME ou ~/.config). A tela
+// recebe tudo ao abrir (script posto antes da pagina) e grava cada mudanca com o comando save_setting
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub type Settings = BTreeMap<String, String>;
 
 pub fn path() -> Option<PathBuf> {
-    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    path_in(|name| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from))
+}
+
+// o arquivo pelas variaveis de ambiente (var: nome -> valor nao vazio) do sistema deste build
+fn path_in(var: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
     let base = if cfg!(windows) {
         var("APPDATA")
+    } else if cfg!(target_os = "macos") {
+        var("HOME").map(|home| home.join("Library").join("Application Support"))
     } else {
         var("XDG_CONFIG_HOME").or_else(|| var("HOME").map(|home| home.join(".config")))
     }?;
@@ -55,5 +61,29 @@ mod tests {
         assert_eq!(init_script(&all), r#"window.__MDB2SQL_SETTINGS__ = {"mdb2sql.navWidth":"300","mdb2sql.termMatch":"contains"};"#);
         std::fs::write(&file, "{ not json").unwrap();
         assert!(load(&file).is_empty()); // arquivo estragado: os padroes, sem cair
+    }
+
+    // revisao 1.4.1: a pasta de configuracao do sistema deste build (Windows %APPDATA%; macOS ~/Library/Application
+    // Support, como o Go; Linux $XDG_CONFIG_HOME ou ~/.config); sem a variavel, nenhum arquivo
+    #[test]
+    fn settings_folder_of_this_system() {
+        let env = |vars: &'static [(&'static str, &'static str)]| {
+            move |name: &str| vars.iter().find(|(key, _)| *key == name).map(|(_, value)| PathBuf::from(value))
+        };
+        let file = |base: PathBuf| Some(base.join("mdb2sql").join("rust-tauri-svelte.json"));
+        let all = env(&[("APPDATA", "appdata"), ("HOME", "home"), ("XDG_CONFIG_HOME", "xdg")]);
+        let home_only = env(&[("HOME", "home")]);
+        if cfg!(windows) {
+            assert_eq!(path_in(all), file("appdata".into()));
+            assert_eq!(path_in(home_only), None);
+        } else if cfg!(target_os = "macos") {
+            let support = Path::new("home").join("Library").join("Application Support");
+            assert_eq!(path_in(all), file(support.clone()));
+            assert_eq!(path_in(home_only), file(support));
+        } else {
+            assert_eq!(path_in(all), file("xdg".into()));
+            assert_eq!(path_in(home_only), file(Path::new("home").join(".config")));
+        }
+        assert_eq!(path_in(env(&[])), None);
     }
 }

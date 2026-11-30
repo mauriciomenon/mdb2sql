@@ -639,7 +639,6 @@ impl DBManager {
         progress: &mut dyn FnMut(Step, usize, usize, &str),
     ) -> Result<Connected, String> {
         let path = self.validate_database_path(db_path)?;
-        let mut engine = new_duckdb()?;
 
         let mut format = format_of(Path::new(&path)).expect("validated extension");
         // .db tambem e extensao comum de SQLite: decide pelo cabecalho do arquivo
@@ -647,26 +646,28 @@ impl DBManager {
             format = Format::Sqlite;
         }
         let mut converted = None;
-        let (source, catalog) = match format {
+        // um motor DuckDB por abertura: o do Access e o da conversao (convert_access), nenhum criado a toa
+        let (engine, source, catalog) = match format {
             Format::DuckDb => {
+                let engine = new_duckdb()?;
                 // DuckDB nao entende "?access_mode=..." no caminho (isso e DSN do go-duckdb); read-only vai no ATTACH
                 engine
                     .conn
                     .execute_batch(&format!("ATTACH {} AS src (READ_ONLY); USE src;", literal(&path)))
                     .map_err(|e| format!("Failed to connect: {e}"))?;
                 engine.probe.run("USE src")?; // USE vale por conexao: a que classifica ve as mesmas tabelas
-                ("DuckDB".to_string(), "src")
+                (engine, "DuckDB".to_string(), "src")
             }
             Format::Sqlite => {
+                let engine = new_duckdb()?;
                 sqlite_io::import(&engine.conn, Path::new(&path), &mut |d, t, i| progress(Step::Load, d, t, i))?;
-                ("SQLite".to_string(), "memory")
+                (engine, "SQLite".to_string(), "memory")
             }
             Format::Access => {
-                let (lite, used, scratch) = convert_access(&path, reader, progress)?;
-                engine = scratch;
+                let (lite, used, engine) = convert_access(&path, reader, progress)?;
                 converted = Some(lite);
                 // seta Unicode na tela (regra do dono), nunca ">" nem "->"
-                (format!("{used} → SQLite"), "memory")
+                (engine, format!("{used} → SQLite"), "memory")
             }
         };
         *self.open.lock().unwrap_or_else(PoisonError::into_inner) = Some(OpenDb { engine, path, catalog });

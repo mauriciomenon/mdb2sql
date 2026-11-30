@@ -175,7 +175,8 @@ test('the converted database question is asked only on exit', () => {
   assert.match(readFileSync(new URL('./App.svelte', import.meta.url), 'utf8'), /if \(\(busy && !exiting\) \|\| !openedPath\) return false;/);
   // exportacao em andamento: antes de tudo, Voltar / Sair; Sair cancela a exportacao e espera ela parar. Se a exportacao
   // era o Salvar da pergunta de sair, a pergunta volta no quit que a abriu (uma pergunta de sair por vez)
-  assert.match(quit, /if \(progress\) \{\s*const choice = await ask\(\{\s*title: t\('exportRun\.title'\),\s*text: t\('exportRun\.text', \{ name: baseName\(progress\.path\) \}\),/);
+  // revisao 1.4.1: a janela de progresso da Pesquisa Avancada nao pergunta: cancela a pesquisa (app.spec.js executa)
+  assert.match(quit, /if \(progress\?\.terms\) \{\s*await invoke\('cancel_terms'\);\s*\} else if \(progress\) \{\s*const choice = await ask\(\{\s*title: t\('exportRun\.title'\),\s*text: t\('exportRun\.text', \{ name: baseName\(progress\.path\) \}\),/);
   assert.match(quit, /if \(choice !== 'exit'\) return;\s*await invoke\('cancel_export'\);\s*await exportEnd;\s*\}\s*if \(quitting\) return;[^\n]*\n\s*quitting = true;\s*try \{\s*while \(converted\)/);
   assert.match(quit, /\} finally \{\s*quitting = false;\s*\}/);
   const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
@@ -457,7 +458,7 @@ test('Data tab layout: search line, filters, grid, count line', () => {
   assert.match(data, /<p class="table-info">[\s\S]*t\('data\.showingMatches', \{ table: selectedTable, shown: fmt\(rows\.length\), matching: fmt\(matchCount\) \}\)[\s\S]*t\('data\.showing', \{ table: selectedTable, shown: fmt\(rows\.length\), total: fmt\(rowCount\) \}\)/);
   const tabs = ui.match(/<div class="tabs"[\s\S]*?<\/div>/)[0];
   assert.doesNotMatch(tabs, /<select|rowLimit|limit\.label/);
-  assert.equal(count(ui, '{@render rowLimit()}'), 2); // aba Dados e linha do Executar da aba SQL
+  assert.equal(count(ui, '{@render rowLimit()}'), 1); // so a aba Dados; a aba SQL sem Linhas, como o Python (revisao 1.4.1)
   assert.equal(en['data.showing'], '{table}: showing {shown} of {total} {total|row|rows}');
   // 1280 px: a linha inteira cabe (a busca estica e nada tem margem automatica empurrando para a linha de baixo)
   const css = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8').match(/<style>([\s\S]*)<\/style>/)[1];
