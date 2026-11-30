@@ -74,6 +74,8 @@ const Fbo = struct {
     renderbufferStorage: *const fn (c_uint, c_uint, c_int, c_int) callconv(glcc) void,
     framebufferRenderbuffer: *const fn (c_uint, c_uint, c_uint, c_uint) callconv(glcc) void,
     checkFramebufferStatus: *const fn (c_uint) callconv(glcc) c_uint,
+    deleteFramebuffers: *const fn (c_int, *const c_uint) callconv(glcc) void,
+    deleteRenderbuffers: *const fn (c_int, *const c_uint) callconv(glcc) void,
     fb: c_uint = 0,
     rb: c_uint = 0,
     w: u32 = 0,
@@ -88,7 +90,17 @@ const Fbo = struct {
             .renderbufferStorage = try glProc(@FieldType(Fbo, "renderbufferStorage"), "glRenderbufferStorage"),
             .framebufferRenderbuffer = try glProc(@FieldType(Fbo, "framebufferRenderbuffer"), "glFramebufferRenderbuffer"),
             .checkFramebufferStatus = try glProc(@FieldType(Fbo, "checkFramebufferStatus"), "glCheckFramebufferStatus"),
+            .deleteFramebuffers = try glProc(@FieldType(Fbo, "deleteFramebuffers"), "glDeleteFramebuffers"),
+            .deleteRenderbuffers = try glProc(@FieldType(Fbo, "deleteRenderbuffers"), "glDeleteRenderbuffers"),
         };
+    }
+
+    // libera o framebuffer no fim da captura (antes ficava com o processo; revisao 30/11)
+    fn deinit(f: *Fbo) void {
+        if (f.fb != 0) f.deleteFramebuffers(1, &f.fb);
+        if (f.rb != 0) f.deleteRenderbuffers(1, &f.rb);
+        f.fb = 0;
+        f.rb = 0;
     }
 
     // Deixa ligado um framebuffer RGBA8 de w x h (refeito quando o tamanho muda)
@@ -1120,7 +1132,7 @@ fn copyZ(dst: anytype, src: []const u8) void {
 }
 
 fn setClipboard(s: []const u8) void {
-    var out: std.Io.Writer.Allocating = .init(std.heap.page_allocator);
+    var out: std.Io.Writer.Allocating = .init(log_gpa); // o alocador do programa (revisao 30/11)
     defer out.deinit();
     out.writer.writeAll(s) catch return;
     out.writer.writeByte(0) catch return;
@@ -3698,7 +3710,7 @@ const Marking = struct { top: usize, count: usize };
 fn copySelection(g: *const dbm.Grid, sel: *const GridSel, whole_row: bool, header: bool, skip: usize) void {
     const r = sel.row orelse return;
     if (r >= g.rows.len or sel.col >= g.columns.len or skip >= g.columns.len) return;
-    var out: std.Io.Writer.Allocating = .init(std.heap.page_allocator);
+    var out: std.Io.Writer.Allocating = .init(log_gpa); // o alocador do programa (revisao 30/11)
     defer out.deinit();
     const w = &out.writer;
     (if (whole_row) dbm.gridtools.writeRow(w, g.columns[skip..], g.rows[r][skip..], header) else w.writeAll(g.rows[r][sel.col] orelse "")) catch return;
@@ -4221,6 +4233,7 @@ fn run(init: std.process.Init) !void {
         capture.?.only = init.environ_map.get("MDB2SQL_CAPTURE_ONLY") orelse "";
     }
     defer if (capture) |*c| {
+        c.fbo.deinit();
         if (c.failed != null or c.wrong.items.len > 0) capture_failed = true;
         c.report(init.gpa, init.io);
     };
