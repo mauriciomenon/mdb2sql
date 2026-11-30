@@ -284,7 +284,9 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try std.testing.expectEqual(1, std.mem.count(u8, ui, "ig.igBeginTabItem("));
     // a busca com a janela de progresso e Cancelar, desenhada a cada quadro com as outras janelas
     try expectOrder("fn drawTermsProgress(", &.{ "app.slot.busyWith(.terms)", "igOpenPopup_Str(title, 0)", "\"terms_progress\"", "igProgressBar(", "app.slot.cancel()" });
-    try std.testing.expect(std.mem.indexOf(u8, ui, "app.drawPrefs();\n        app.drawTermsProgress();") != null);
+    // checkout do Windows (core.autocrlf) traz CRLF no main.zig embutido
+    try std.testing.expect(std.mem.indexOf(u8, ui, "app.drawPrefs();\n        app.drawTermsProgress();") != null or
+        std.mem.indexOf(u8, ui, "app.drawPrefs();\r\n        app.drawTermsProgress();") != null);
 }
 
 test "review 30/11: idle, the window waits for an event instead of drawing 60 frames a second" {

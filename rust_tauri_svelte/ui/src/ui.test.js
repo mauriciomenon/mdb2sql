@@ -7,8 +7,10 @@ import en from './i18n/en.js';
 import CATALOG_ES from './i18n/es.js';
 import CATALOG_PT from './i18n/pt-BR.js';
 
+// checkout do Windows (core.autocrlf) traz CRLF; as regex dos testes usam \n, como o Go (App.test.jsx)
 const markup = (file) =>
   readFileSync(new URL(file, import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n')
     .replace(/<script>[\s\S]*?<\/script>/, '')
     .replace(/<style>[\s\S]*?<\/style>/, '');
 
@@ -248,7 +250,7 @@ test('top bar: path field, Open..., Export... and drag and drop', () => {
   assert.ok(header.indexOf('id="db-path"') < header.indexOf("t('file.open')"));
   assert.match(header, /aria-label=\{t\('header\.database'\)\}/);
   assert.match(header, /<span class="path-view" aria-hidden="true"><bdi dir="ltr">\{dbPath\}<\/bdi><\/span>/);
-  const code = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
+  const code = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const view = code.match(/\n {2}\.path-view \{([^}]*)\}/)[1];
   assert.match(view, /direction: rtl;[\s\S]*text-overflow: ellipsis;[\s\S]*white-space: nowrap;/);
   assert.match(code, /\.path input\.elided \{\s*color: transparent;/);
@@ -334,7 +336,7 @@ test('Data search scope: two-option selector next to the field and its default i
 
 // corpo de uma funcao do App.svelte (do nome ate a chave que fecha, com dois espacos de recuo)
 const appFunction = (name) =>
-  readFileSync(new URL('./App.svelte', import.meta.url), 'utf8').match(
+  readFileSync(new URL('./App.svelte', import.meta.url), 'utf8').replace(/\r\n/g, '\n').match(
     new RegExp(`\\n  (?:async )?function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`)
   )[0];
 
@@ -485,7 +487,7 @@ test('Data pages: range line, previous and next, back to page 1', () => {
 // BRIEF secao 13 f (dono 26/11): nenhum botao maior que os outros numa linha das abas (Dados, SQL, Pesquisa Avancada):
 // o mesmo preenchimento dos seletores e campos, centrados na linha (nada encosta na caixa de cima ou de baixo)
 test('buttons in a tab row all have the same height', () => {
-  const css = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8').match(/<style>([\s\S]*)<\/style>/)[1];
+  const css = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8').replace(/\r\n/g, '\n').match(/<style>([\s\S]*)<\/style>/)[1];
   assert.match(css, /\n {2}\.table-bar \{[^}]*align-items: center;/);
   assert.match(css, /\n {2}\.table-bar button \{\s*padding: 4px 10px;\s*\}/);
   for (const sel of ['.scope button', '.table-bar .columns-button']) {
