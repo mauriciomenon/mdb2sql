@@ -99,6 +99,22 @@ pub const Alert = struct {
     }
 };
 
+// !T: An error repeated every frame goes to the log once: first() is true for a new error, false while the same one
+// repeats; ok() (the call worked again) lets the next error be logged
+pub const Once = struct {
+    last: ?anyerror = null,
+
+    pub fn first(o: *Once, e: anyerror) bool {
+        if (o.last) |l| if (l == e) return false;
+        o.last = e;
+        return true;
+    }
+
+    pub fn ok(o: *Once) void {
+        o.last = null;
+    }
+};
+
 // Hora local "HH:MM:SS"
 pub fn localTime(buf: *[8]u8) []const u8 {
     var h: u32 = 0;
@@ -154,6 +170,19 @@ test "status bar alert: last error wins over warnings; a successful SQL run clea
     try t.expectEqual(0, a.unread());
     a.add(.err, "linha 1\nlinha 2", true);
     try t.expectEqualStrings("linha 1 linha 2", a.text());
+}
+
+test "an error repeated every frame is logged once, again only after a success or another error" {
+    var o: Once = .{};
+    var logged: usize = 0;
+    for (0..60) |_| if (o.first(error.OutOfMemory)) {
+        logged += 1;
+    }; // 60 quadros com o mesmo erro
+    try t.expectEqual(1, logged);
+    try t.expect(o.first(error.AccessDenied)); // outro erro
+    try t.expect(!o.first(error.AccessDenied));
+    o.ok(); // deu certo
+    try t.expect(o.first(error.AccessDenied));
 }
 
 test "log lines carry the time, stay one line each and drop the oldest past the limit" {

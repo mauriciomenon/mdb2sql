@@ -125,9 +125,11 @@ Debian - dist/debian/amd64/
   nem foco, passa sozinho pelos estados e grava um PNG por estado; nao le nem grava as configuracoes salvas e
   mostra so o nome do arquivo na caixa do caminho. Use uma COPIA do banco. Saida 0; com erro, saida 2 e
   <pasta>\capture_error.txt; passos sem o que precisam (tabela ou coluna do NMR5, Access convertido) sao pulados e
-  listados em <pasta>\capture_skipped.txt.
+  listados em <pasta>\capture_skipped.txt. So no exe compilado com -Dcapture=true (padrao false: o exe de producao,
+  o do pacote e o do instalador nao tem o --capture nem o roteiro):
+    zig build install -Dcapture=true -Doptimize=ReleaseSafe -p C:\copia\capture_app
     $env:MDB2SQL_ACCESS_READER = 'mdbtools'
-    mdb2sql-zig.exe --capture C:\copia\shots --db C:\copia\DB4.accdb --theme light
+    C:\copia\capture_app\bin\mdb2sql-zig.exe --capture C:\copia\shots --db C:\copia\DB4.accdb --theme light
   Estados (src\capture.zig): RANGER_SOSTAT, filtro SUBNAM = 'U02', Columns com colunas ocultas (1280x800 e
   1920x1129), janela estreita 720x800, RANGER_SOANLG, Log, Settings > Language, About, a pergunta ao sair com o
   Access convertido e nao salvo, os mesmos em portugues e espanhol, e por fim Fechar (sem pergunta: a captura confere

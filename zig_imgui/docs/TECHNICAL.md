@@ -30,7 +30,8 @@ the public mdbtools test data, and the small `testdata/mdb2sql_test.mdb` kept in
   temporary; crash cleanup of old temporaries; the three language catalogs have the same keys and arguments; no
   screen text outside the catalogs (`main.zig`, `dialog.zig`, `platform.zig` are scanned); **Show all / Hide all**
   only on the listed columns; the session log; settings with the language.
-- Screenshots of the release program, taken by its hidden test aid `--capture` (README-BUILD.txt) on copies of
+- Screenshots taken by the test aid `--capture` (README-BUILD.txt; only in an exe built with `-Dcapture=true`, never
+  in the release exe) on copies of
   `DB4.accdb` and `nwind.mdb` read by mdbtools: table, filter, Columns at the default and maximized size, narrow
   window, Log, Settings > Language, About and the exit question in the three languages, and the window after
   **Close** (the capture also checks that the temporary file is gone and the discard is logged).

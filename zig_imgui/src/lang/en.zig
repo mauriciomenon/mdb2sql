@@ -33,7 +33,6 @@ pub const remove_filter = "Remove this filter";
 pub const clear_filters = "Clear filters";
 pub const run = "Run (Ctrl+Enter)";
 pub const sql_hint = "SELECT * FROM ...";
-pub const search_rows = "Search the loaded result";
 pub const rows_match = "{d} of {d} rows match";
 pub const rows_match_one = "{d} of {d} row matches";
 pub const schema_column = "Column";

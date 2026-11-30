@@ -1,5 +1,5 @@
-// Preferencias gravadas entre execucoes (%APPDATA%\mdb2sql\zig-imgui.ini; Linux: ~/.config/mdb2sql/zig-imgui.ini) e
-// pasta padrao dos dialogos
+// Preferencias gravadas entre execucoes (%APPDATA%\mdb2sql\zig-imgui.ini; Linux: ~/.config/mdb2sql/zig-imgui.ini;
+// macOS: ~/Library/Application Support/mdb2sql/zig-imgui.ini, prefsPath) e pasta padrao dos dialogos
 // !T: Persisted settings (theme, language, last folder used) and the default folder of the save dialogs
 
 const std = @import("std");
@@ -205,6 +205,27 @@ pub const Settings = struct {
     }
 };
 
+// !T: Settings file: %APPDATA%\mdb2sql (Windows), $HOME/Library/Application Support/mdb2sql (macOS, as Go's
+// os.UserConfigDir), $XDG_CONFIG_HOME/mdb2sql or ~/.config/mdb2sql (Linux); null without the variable
+pub fn prefsPath(a: std.mem.Allocator, os: std.Target.Os.Tag, env: anytype) !?[]const u8 {
+    const file = "zig-imgui.ini";
+    switch (os) {
+        .windows => {
+            const appdata = env.get("APPDATA") orelse return null;
+            return try std.fs.path.join(a, &.{ appdata, "mdb2sql", file });
+        },
+        .macos => {
+            const home = env.get("HOME") orelse return null;
+            return try std.fs.path.join(a, &.{ home, "Library", "Application Support", "mdb2sql", file });
+        },
+        else => {
+            if (env.get("XDG_CONFIG_HOME")) |x| if (x.len > 0) return try std.fs.path.join(a, &.{ x, "mdb2sql", file });
+            const home = env.get("HOME") orelse return null;
+            return try std.fs.path.join(a, &.{ home, ".config", "mdb2sql", file });
+        },
+    }
+}
+
 // !T: Default folder of a save dialog: the folder of the open file; with no file open, the last folder used
 pub fn defaultDir(source_path: []const u8, last_dir: []const u8) []const u8 {
     if (source_path.len > 0) if (std.fs.path.dirname(source_path)) |d| return d;
@@ -252,6 +273,33 @@ pub fn isLight(theme: Theme, gtk_theme: []const u8) bool {
 // -------------------------------------------------------------------- tests
 
 const t = std.testing;
+
+test "settings folder: APPDATA on Windows, Application Support on macOS (as Go), XDG or ~/.config on Linux" {
+    const Env = struct {
+        kv: []const [2][]const u8,
+        pub fn get(e: @This(), k: []const u8) ?[]const u8 {
+            for (e.kv) |p| if (std.mem.eql(u8, p[0], k)) return p[1];
+            return null;
+        }
+    };
+    var arena: std.heap.ArenaAllocator = .init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const J = std.fs.path.join;
+    const all: Env = .{ .kv = &.{ .{ "APPDATA", "C:\\U\\AppData\\Roaming" }, .{ "HOME", "/Users/u" }, .{ "XDG_CONFIG_HOME", "" } } };
+    try t.expectEqualStrings(try J(a, &.{ "C:\\U\\AppData\\Roaming", "mdb2sql", "zig-imgui.ini" }), (try prefsPath(a, .windows, all)).?);
+    try t.expectEqualStrings(try J(a, &.{ "/Users/u", "Library", "Application Support", "mdb2sql", "zig-imgui.ini" }), (try prefsPath(a, .macos, all)).?);
+    try t.expectEqualStrings(try J(a, &.{ "/Users/u", ".config", "mdb2sql", "zig-imgui.ini" }), (try prefsPath(a, .linux, all)).?); // XDG vazio
+    const xdg: Env = .{ .kv = &.{ .{ "XDG_CONFIG_HOME", "/x" }, .{ "HOME", "/h" } } };
+    try t.expectEqualStrings(try J(a, &.{ "/x", "mdb2sql", "zig-imgui.ini" }), (try prefsPath(a, .linux, xdg)).?);
+    // macOS ignora o XDG, como o os.UserConfigDir do Go
+    try t.expectEqualStrings(try J(a, &.{ "/h", "Library", "Application Support", "mdb2sql", "zig-imgui.ini" }), (try prefsPath(a, .macos, xdg)).?);
+    const none: Env = .{ .kv = &.{} };
+    for ([_]std.Target.Os.Tag{ .windows, .macos, .linux }) |os| try t.expect((try prefsPath(a, os, none)) == null);
+    // o alvo atual, como o programa chama
+    const here = (try prefsPath(a, builtin.os.tag, all)).?;
+    try t.expect(std.mem.endsWith(u8, here, "zig-imgui.ini"));
+}
 
 test "Access converted and saved: reused while neither file changes, kept between runs, newest first" {
     var tmp = t.tmpDir(.{});

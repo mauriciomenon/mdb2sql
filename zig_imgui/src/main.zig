@@ -18,6 +18,8 @@ const i18n = dbm.i18n;
 const tr = i18n.tr;
 const ExportKind = worker.ExportKind;
 const glcc = platform.glcc;
+// --capture (src/capture.zig, Fbo e Capture abaixo) so com zig build -Dcapture=true; o exe de producao nao o tem
+const capture_on = build_options.capture;
 
 extern fn glfwGetVersion(major: *c_int, minor: *c_int, rev: *c_int) void;
 
@@ -230,11 +232,15 @@ const Capture = struct {
             for (picks, 0..) |p, k| if (p) |i| rep.print(a, "{s}{s}", .{ if (k > 0) " | " else "  ", row[i] orelse "" }) catch return;
             rep.appendSlice(a, "\r\n") catch return;
         }
-        rep.appendSlice(a, "\r\n") catch {};
+        rep.appendSlice(a, "\r\n") catch {
+            c.failed = "out of memory";
+        };
     }
 
     fn skip(c: *Capture, gpa: std.mem.Allocator, why: []const u8) void {
-        c.skipped.print(gpa, "{s}: {s}\n", .{ dbm.capture.plan[c.step].name, why }) catch {};
+        c.skipped.print(gpa, "{s}: {s}\n", .{ dbm.capture.plan[c.step].name, why }) catch {
+            c.failed = "out of memory";
+        };
         c.step += 1;
         c.applied = false;
     }
@@ -675,7 +681,9 @@ const Capture = struct {
 
     // Conferencia que falhou: listada em capture_error.txt, a captura continua
     fn note(c: *Capture, gpa: std.mem.Allocator, why: []const u8) void {
-        c.wrong.print(gpa, "{s}: {s}\n", .{ dbm.capture.plan[c.step].name, why }) catch {};
+        c.wrong.print(gpa, "{s}: {s}\n", .{ dbm.capture.plan[c.step].name, why }) catch {
+            c.failed = "out of memory";
+        };
     }
 
     fn save(c: *Capture, gpa: std.mem.Allocator, io: std.Io) !void {
@@ -703,17 +711,23 @@ const Capture = struct {
         if (c.terms_report.items.len > 0) {
             const path = std.fs.path.join(gpa, &.{ c.out_dir, "capture_terms.txt" }) catch return;
             defer gpa.free(path);
-            std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = c.terms_report.items }) catch {};
+            std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = c.terms_report.items }) catch |e| reportLost(path, e);
         }
         if (c.skipped.items.len > 0) {
             const path = std.fs.path.join(gpa, &.{ c.out_dir, "capture_skipped.txt" }) catch return;
             defer gpa.free(path);
-            std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = c.skipped.items }) catch {};
+            std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = c.skipped.items }) catch |e| reportLost(path, e);
         }
         const why = c.failed orelse if (c.wrong.items.len > 0) c.wrong.items else return;
         const path = std.fs.path.join(gpa, &.{ c.out_dir, "capture_error.txt" }) catch return;
         defer gpa.free(path);
-        std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = why }) catch {};
+        std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = why }) catch |e| reportLost(path, e);
+    }
+
+    // o relatorio nao foi gravado: stderr e saida 2 (o programa ja esta fechando; o Log da tela nao seria visto)
+    fn reportLost(path: []const u8, e: anyerror) void {
+        std.debug.print("{s}: {t}\n", .{ path, e });
+        capture_failed = true;
     }
 
     fn indexOf(names: anytype, want: []const u8) ?usize {
@@ -868,6 +882,7 @@ fn logLine(s: []const u8) void {
 // ultimo aviso > o status normal (ultima acao). Abrir o Log zera os contadores; um SQL certo tira os erros do SQL.
 const Level = dbm.log.Level;
 var alert: dbm.log.Alert = .{};
+var table_order_err: dbm.log.Once = .{}; // lista de tabelas (refeita a cada quadro)
 
 fn logEvent(level: Level, s: []const u8) void {
     logEventShort(level, s, s, false);
@@ -1255,8 +1270,6 @@ const App = struct {
     result: ?dbm.Grid = null,
     result_sql: [8192:0]u8 = @splat(0), // SQL que gerou `result` (a exportacao roda de novo, sem limite)
     sql_msg: Msg = .{ .sql = true },
-    result_filter: [128:0]u8 = @splat(0), // filtro sobre as linhas carregadas do resultado
-    result_rows: ?[]usize = null, // indices das linhas que casam; null = sem filtro
     tab: Tab = .data,
     data_sel: GridSel = .{},
     schema_sel: GridSel = .{},
@@ -1503,16 +1516,6 @@ const App = struct {
         if (app.result) |*g| g.deinit();
         app.result = null;
         app.result_sel = .{};
-        app.refilter();
-    }
-
-    // Refaz a lista de linhas do resultado que casam com o filtro (todas as colunas)
-    fn refilter(app: *App) void {
-        if (app.result_rows) |r| app.gpa.free(r);
-        app.result_rows = null;
-        const needle = zstr(&app.result_filter);
-        const g = app.result orelse return;
-        if (needle.len > 0) app.result_rows = dbm.gridtools.filterRows(app.gpa, g.rows, needle) catch null;
     }
 
     fn fail(app: *App, msg: *Msg, err: anyerror) void {
@@ -1567,7 +1570,14 @@ const App = struct {
                     var bb: [1100]u8 = undefined;
                     const beside = std.fmt.bufPrint(&bb, "{s}{s}" ++ access.temp_subdir, .{ std.fs.path.dirname(zstr(&app.path)) orelse ".", std.fs.path.sep_str }) catch "";
                     logStale(access.cleanupStale(app.io, beside));
-                    std.Io.Dir.cwd().deleteDir(app.io, beside) catch {}; // vazia, some
+                    // vazia, some; nao existir ou ainda ter arquivos (outra sessao aberta) e o normal
+                    std.Io.Dir.cwd().deleteDir(app.io, beside) catch |e| switch (e) {
+                        error.FileNotFound, error.DirNotEmpty => {},
+                        else => {
+                            var eb: [128]u8 = undefined;
+                            logEvent(.warn, i18n.fmt(&eb, "err_generic", .{e}));
+                        },
+                    };
                 }
                 if (access_file) if (app.prefs.savedFor(app.io, zstr(&app.path))) |dest| {
                     copyZ(&r.path, dest);
@@ -1654,7 +1664,7 @@ const App = struct {
                     app.setLoadedStatus(true);
                     app.rememberDir(zstr(&app.slot.req.path));
                     // capturas de tela: so o nome do arquivo na caixa (a pasta tem o nome do usuario)
-                    if (app.capture_mode) copyZ(&app.path, std.fs.path.basename(zstr(&app.open_request)));
+                    if (capture_on and app.capture_mode) copyZ(&app.path, std.fs.path.basename(zstr(&app.open_request)));
                     if (app.start_sql) {
                         app.want_run = true;
                         app.want_tab = .sql;
@@ -1699,7 +1709,6 @@ const App = struct {
                     app.result = g;
                     out.result = null;
                     app.result_sql = app.slot.req.sql;
-                    app.refilter();
                     if (g.truncated)
                         app.sql_msg.set(false, "sql_more_rows", .{ g.rows.len, g.rows.len })
                     else
@@ -2246,7 +2255,7 @@ const App = struct {
     }
 
     fn draw(app: *App) void {
-        if (app.close_popups) {
+        if (capture_on and app.close_popups) {
             app.close_popups = false;
             ig.igClosePopupsExceptModals();
         }
@@ -2788,7 +2797,7 @@ const App = struct {
         centerNext();
         if (!ig.igBeginPopupModal(title, null, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) return;
         defer ig.igEndPopup();
-        if (app.display_dismiss) {
+        if (capture_on and app.display_dismiss) {
             app.display_warning = null;
             return ig.igCloseCurrentPopup();
         }
@@ -3119,7 +3128,13 @@ const App = struct {
         var fbuf: [app.table_filter.len]u8 = undefined;
         const words = dbm.gridtools.fold(&fbuf, zstr(&app.table_filter_applied));
         // favoritas primeiro, em ordem alfabetica; depois as outras na ordem do arquivo (o filtro vale para todas)
-        dbm.gridtools.tableOrder(app.gpa, &app.table_order, &app.filter_scratch, app.db.table_names, app.favorites.items, words) catch {};
+        // refeita a cada quadro: o erro vai para o Log uma vez (de novo so depois de dar certo)
+        if (dbm.gridtools.tableOrder(app.gpa, &app.table_order, &app.filter_scratch, app.db.table_names, app.favorites.items, words)) |_| {
+            table_order_err.ok();
+        } else |e| if (table_order_err.first(e)) {
+            var eb: [128]u8 = undefined;
+            logEvent(.err, i18n.fmt(&eb, "err_generic", .{e}));
+        }
         for (app.table_order.items) |i| {
             const name = app.db.table_names[i];
             const fav = dbm.gridtools.isFavorite(app.favorites.items, name);
@@ -3133,7 +3148,7 @@ const App = struct {
             }
             const hovered = ig.igIsItemHovered(0);
             // clique direito: Favoritar / Desfavoritar (--capture abre o menu sem mouse, logo abaixo da linha)
-            if (app.fav_menu == i) {
+            if (capture_on and app.fav_menu == i) {
                 app.fav_menu = null;
                 _ = ig.igOpenPopup_Str("##tablemenu", 0);
                 ig.igSetNextWindowPos(.{ .x = ig.igGetItemRectMin().x + 24, .y = ig.igGetItemRectMax().y }, ig.ImGuiCond_Always, .{ .x = 0, .y = 0 });
@@ -3516,22 +3531,9 @@ const App = struct {
         ig.igEndDisabled();
         ig.igSameLine(0, -1);
         if (running) ig.igTextDisabled("%s", tr("busy_running").ptr) else app.sql_msg.draw();
+        // como o Python: SQL, Executar com a mensagem e o resultado (sem filtro nem Colunas... na aba)
         const g = if (app.result) |*x| x else return;
-        // o filtro ocupa a linha ate o botao Colunas e, com filtro, a contagem (antes ela saia da janela)
-        var mb: [96]u8 = undefined;
-        const count: []const u8 = if (app.result_rows) |rows| i18n.fmtCount(&mb, "rows_match", g.rows.len, .{ rows.len, g.rows.len }) else "";
-        const sp = ig.igGetStyle().*.ItemSpacing.x;
-        ig.igSetNextItemWidth(ig.igGetContentRegionAvail().x - buttonWidth(tr("columns_button")) - sp - (if (count.len > 0) textWidth(count) + sp else 0));
-        if (ig.igInputTextWithHint("##rfilter", tr("search_rows"), &app.result_filter, app.result_filter.len + 1, 0, null, null)) app.refilter();
-        itemTooltip(tr("search_rule"));
-        ig.igSameLine(0, -1);
-        columnsButton(&app.result_sel);
-        // as colunas ocultas ficam na barra de baixo
-        if (count.len > 0) {
-            ig.igSameLine(0, -1);
-            textSlice(count);
-        }
-        _ = drawGrid("##result", g, null, &app.result_sel, app.result_rows, .hide, &app.prefs, tr("sql_result"), 0, null);
+        _ = drawGrid("##result", g, null, &app.result_sel, null, .hide, &app.prefs, tr("sql_result"), 0, null);
     }
 
     // Escopo da busca ao lado da caixa: "Esta tabela" | "Todas as tabelas", dois segmentos colados; o escolhido com
@@ -3781,7 +3783,7 @@ fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSel, r
                 open_header = true;
             }
             // --capture: o menu desta coluna abre logo abaixo do cabecalho (sem mouse)
-            if (sel.popup_header and c == sel.header_col) {
+            if (capture_on and sel.popup_header and c == sel.header_col) {
                 sel.popup_header = false;
                 open_header = true;
                 header_at = .{ ig.igGetItemRectMin().x, ig.igGetItemRectMax().y };
@@ -3946,7 +3948,7 @@ fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSel, r
     var dialog_open = true;
     if (ig.igBeginPopupModal(dialog_title, &dialog_open, ig.ImGuiWindowFlags_NoSavedSettings)) {
         defer ig.igEndPopup();
-        if (sel.close_columns) {
+        if (capture_on and sel.close_columns) {
             sel.close_columns = false;
             ig.igCloseCurrentPopup();
         }
@@ -4030,18 +4032,7 @@ pub fn main(init: std.process.Init) void {
         messageBox(i18n.fmt(&buf, "err_start", .{ e, hint }), .err);
         std.process.exit(1);
     };
-    if (capture_failed) std.process.exit(2);
-}
-
-// Pasta das preferencias: %APPDATA%\mdb2sql (Windows) ou $XDG_CONFIG_HOME/mdb2sql, ~/.config/mdb2sql (Linux)
-fn prefsPath(a: std.mem.Allocator, env: anytype) !?[]const u8 {
-    if (platform.is_windows) {
-        const appdata = env.get("APPDATA") orelse return null;
-        return try std.fs.path.join(a, &.{ appdata, "mdb2sql", "zig-imgui.ini" });
-    }
-    if (env.get("XDG_CONFIG_HOME")) |x| if (x.len > 0) return try std.fs.path.join(a, &.{ x, "mdb2sql", "zig-imgui.ini" });
-    const home = env.get("HOME") orelse return null;
-    return try std.fs.path.join(a, &.{ home, ".config", "mdb2sql", "zig-imgui.ini" });
+    if (capture_on and capture_failed) std.process.exit(2);
 }
 
 // Abre o GLFW no sistema de janelas decidido por display.decide. Devolve o texto do aviso quando ficou no Wayland
@@ -4115,8 +4106,8 @@ fn run(init: std.process.Init) !void {
     // Argumentos: caminho do banco e estado inicial opcional
     const args = try init.minimal.args.toSlice(arena);
     // --capture: auxiliar de teste (README-BUILD.txt); nao le nem grava as configuracoes salvas
-    const capture_opts = dbm.capture.parse(args) catch return showUsage();
-    if (capture_opts == null) if (try prefsPath(arena, init.environ_map)) |p| {
+    const capture_opts: ?dbm.capture.Options = if (capture_on) (dbm.capture.parse(args) catch return showUsage()) else null;
+    if (capture_opts == null) if (try settings.prefsPath(arena, @import("builtin").os.tag, init.environ_map)) |p| {
         app.prefs_path = p;
         app.prefs = settings.Settings.load(init.io, app.prefs_path);
     };
@@ -4163,8 +4154,8 @@ fn run(init: std.process.Init) !void {
                 app.start_export = std.meta.stringToEnum(ExportKind, value) orelse return showUsage();
             } else if (std.mem.eql(u8, arg, "--db")) {
                 app.setPath(value);
-            } else if (std.mem.eql(u8, arg, "--capture")) {
-                // lido por dbm.capture.parse
+            } else if (capture_on and std.mem.eql(u8, arg, "--capture")) {
+                // lido por dbm.capture.parse (sem -Dcapture=true e opcao desconhecida)
             } else if (std.mem.eql(u8, arg, "--menu")) {
                 app.start_menu = std.meta.stringToEnum(@typeInfo(@FieldType(App, "start_menu")).optional.child, value) orelse return showUsage();
             } else return showUsage();
@@ -4229,7 +4220,7 @@ fn run(init: std.process.Init) !void {
     if (!ImGui_ImplOpenGL3_Init("#version 330")) return error.APIUnavailable;
     defer ImGui_ImplOpenGL3_Shutdown();
     var capture: ?Capture = null;
-    if (capture_opts) |o| {
+    if (capture_on) if (capture_opts) |o| {
         shim_capture_setup();
         try std.Io.Dir.cwd().createDirPath(init.io, o.out_dir);
         const save_type = if (init.environ_map.get("MDB2SQL_CAPTURE_SAVE")) |v| std.meta.stringToEnum(dialog.SaveType, v) else null;
@@ -4237,8 +4228,8 @@ fn run(init: std.process.Init) !void {
         capture.?.terms_file = init.environ_map.get("MDB2SQL_CAPTURE_TERMS") orelse "";
         capture.?.dialog = if (init.environ_map.get("MDB2SQL_CAPTURE_DIALOG")) |v| std.mem.eql(u8, v, "1") else false;
         capture.?.only = init.environ_map.get("MDB2SQL_CAPTURE_ONLY") orelse "";
-    }
-    defer if (capture) |*c| {
+    };
+    defer if (capture_on) if (capture) |*c| {
         c.fbo.deinit();
         if (c.failed != null or c.wrong.items.len > 0) capture_failed = true;
         c.report(init.gpa, init.io);
@@ -4264,33 +4255,33 @@ fn run(init: std.process.Init) !void {
             dropped[0] = 0;
             app.want_open = true;
         }
-        if (capture) |*c| c.before(&app);
+        if (capture_on) if (capture) |*c| c.before(&app);
         app.update();
 
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
-        if (capture) |*c| {
+        if (capture_on) if (capture) |*c| {
             const sz = c.size();
             shim_capture_frame(@floatFromInt(sz[0]), @floatFromInt(sz[1]));
-        }
+        };
         ig.igNewFrame();
         app.draw();
         ig.igRender();
 
         var fb = window.getFramebufferSize();
-        if (capture) |*c| {
+        if (capture_on) if (capture) |*c| {
             const sz = c.size();
             try c.fbo.use(sz[0], sz[1]);
             fb = .{ @intCast(sz[0]), @intCast(sz[1]) };
-        }
+        };
         gl.viewport(0, 0, fb[0], fb[1]);
         gl.clearColor(0.1, 0.1, 0.1, 1);
         gl.clear(0x4000); // GL_COLOR_BUFFER_BIT
         ImGui_ImplOpenGL3_RenderDrawData(ig.igGetDrawData());
-        if (capture) |*c| {
+        if (capture_on) if (capture) |*c| {
             if (c.after(&app, init.io)) break;
             continue; // janela invisivel: nada para mostrar
-        }
+        };
         window.swapBuffers();
     }
 }

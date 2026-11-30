@@ -431,7 +431,9 @@ pub const Db = struct {
         defer sql.deinit(self.gpa);
         try sql.appendSlice(self.gpa, "ATTACH ");
         try query.writeLiteral(&sql, self.gpa, path);
-        try sql.appendSlice(self.gpa, if (kind == .sqlite) " AS src (TYPE sqlite, READ_ONLY)" else " AS src (READ_ONLY)");
+        // TYPE duckdb explicito: com a extensao sqlite instalada no PC (~\.duckdb\extensions), um ATTACH sem TYPE abria um
+        // .db de SQLite como DuckDB (revisao 1.4.1); assim o DuckDB recusa e openReadOnly anexa como SQLite
+        try sql.appendSlice(self.gpa, if (kind == .sqlite) " AS src (TYPE sqlite, READ_ONLY)" else " AS src (TYPE duckdb, READ_ONLY)");
         try sql.append(self.gpa, 0);
         try self.exec(sql.items[0 .. sql.items.len - 1 :0]);
         errdefer self.closeSource();

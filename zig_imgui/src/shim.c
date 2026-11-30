@@ -9,6 +9,7 @@ void shim_io_setup(void) {
     io->ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 }
 
+#ifdef MDB2SQL_CAPTURE // so no exe de captura (zig build -Dcapture=true)
 // --capture: sem mouse nenhum (nem o real) e tela do tamanho do quadro que vai para o PNG
 void shim_capture_setup(void) {
     igGetIO_Nil()->ConfigFlags |= ImGuiConfigFlags_NoMouse;
@@ -21,6 +22,12 @@ void shim_capture_frame(float w, float h) {
     io->DisplayFramebufferScale.x = 1;
     io->DisplayFramebufferScale.y = 1;
 }
+
+// --capture: tecla simulada (o teste do Esc na pergunta de saida)
+void shim_key(int key, bool down) {
+    ImGuiIO_AddKeyEvent(igGetIO_Nil(), (ImGuiKey)key, down);
+}
+#endif
 
 ImFont *shim_add_font(const char *path, float size_pixels) {
     return ImFontAtlas_AddFontFromFileTTF(igGetIO_Nil()->Fonts, path, size_pixels, NULL, NULL);
@@ -41,9 +48,4 @@ ImFont *shim_merge_glyphs(const char *path, float size_pixels, const ImWchar *ra
 void shim_clipper_range(const ImGuiListClipper *clipper, int *start, int *end) {
     *start = clipper->DisplayStart;
     *end = clipper->DisplayEnd;
-}
-
-// --capture: tecla simulada (o teste do Esc na pergunta de saida)
-void shim_key(int key, bool down) {
-    ImGuiIO_AddKeyEvent(igGetIO_Nil(), (ImGuiKey)key, down);
 }

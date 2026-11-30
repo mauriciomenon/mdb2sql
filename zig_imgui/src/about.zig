@@ -314,7 +314,7 @@ test "review 1.4.1: the save box of the Advanced Search report has its title, as
     try std.testing.expectEqual(2, std.mem.count(u8, dlg, ".lpstrTitle = if (tn > 0) &title_w else null,")); // pick e pickSave
 }
 
-test "review 1.4.1: report off with 0 tables, Enter on Cancel does not save, SQL filter count inside the window, neutral buttons" {
+test "review 1.4.1: report off with 0 tables, Enter on Cancel does not save, SQL tab without the result filter, neutral buttons" {
     const ui = @embedFile("main.zig");
     // relatorio 2.3: Arquivo > Exportar > Relatorio e o Exportar... da aba so com alguma tabela achada
     try expectOrder("fn hasTermsReport(", &.{ "app.terms_res orelse return false;", "return res.tables.len > 0;" });
@@ -323,8 +323,13 @@ test "review 1.4.1: report off with 0 tables, Enter on Cancel does not save, SQL
     try expectOrder("fn drawTerms(", &.{ "const has_res = app.hasTermsReport() and !app.slot.busy();", "ig.igBeginDisabled(!has_res);", "sizedButton(tr(\"export_button\"), bw, false)", "sizedButton(tr(\"btn_save\"), bw, true)", "ig.igEndDisabled();" });
     // relatorio 2.2: com o foco no Cancelar (quadro anterior) o Enter nao aplica o OK
     try expectOrder("fn drawPrefs(", &.{ "const enter = !w.cancel_focus and (", "if (sizedButton(tr(\"ok\"), bw, true) or enter)", "const cancel = sizedButton(tr(\"cancel\"), bw, false);", "w.cancel_focus = ig.igIsItemFocused();" });
-    // relatorio 2.5: o filtro do resultado do SQL desconta Colunas... e a contagem rows_match (nao sai da janela)
-    try expectOrder("fn drawSql(", &.{ "\"rows_match\"", "buttonWidth(tr(\"columns_button\")) - sp - (if (count.len > 0) textWidth(count) + sp else 0)", "\"##rfilter\"", "columnsButton(&app.result_sel);", "textSlice(count);", "drawGrid(\"##result\"" });
+    // 1.4.1 b: a aba SQL como a do Python: SQL, Executar com a mensagem, o resultado; sem o filtro do resultado
+    // (##rfilter, rows_match) e sem Colunas... na aba (antes: o filtro descontava Colunas... e a contagem)
+    try expectOrder("fn drawSql(", &.{ "\"##sql\"", "button(tr(\"run\"))", "app.sql_msg.draw()", "drawGrid(\"##result\", g, null, &app.result_sel, null," });
+    const sql_at = std.mem.indexOf(u8, ui, "fn drawSql(").?;
+    const sql_fn = ui[sql_at .. std.mem.indexOfPos(u8, ui, sql_at + 1, "\n    fn ") orelse ui.len];
+    for ([_][]const u8{ "##rfilter", "rows_match", "search_rows", "columnsButton(", "columns_button" }) |gone| try std.testing.expect(std.mem.indexOf(u8, sql_fn, gone) == null);
+    for ([_][]const u8{ "result_filter", "result_rows", "refilter(" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
     // Colunas..., setas de pagina, chips de filtro e Executar: botao comum (neutro); o azul so no sizedButton primary
     try std.testing.expectEqual(1, std.mem.count(u8, ui, "igPushStyleColor_Vec4(ig.ImGuiCol_Button,"));
     try expectOrder("fn drawSql(", &.{"if (button(tr(\"run\")) or enter)"});

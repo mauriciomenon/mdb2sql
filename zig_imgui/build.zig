@@ -23,6 +23,9 @@ pub fn build(b: *std.Build) void {
     options.addOption([]const u8, "build_date", b.option([]const u8, "build_date", "Build date (YYYY-MM-DD)") orelse "");
     // commit completo do build (git rev-parse HEAD), na linha de versao do Sobre; vazio = "dev"
     options.addOption([]const u8, "commit", b.option([]const u8, "commit", "Full commit hash (git rev-parse HEAD)") orelse "");
+    // auxiliar de teste --capture (src/capture.zig e o roteiro em main.zig): so no exe de captura, nunca no de producao
+    const capture = b.option(bool, "capture", "Build the --capture screenshot test aid into the exe (default false)") orelse false;
+    options.addOption(bool, "capture", capture);
     const mdbtools_version = "1.0.1"; // a mesma dos scripts de ferramentas (mostrada no Sobre)
     options.addOption([]const u8, "mdbtools_version", mdbtools_version);
     // SQLite embutido no sqlite_scanner fixado abaixo (v2.0.0): a versao gravada no arquivo (teste em about.zig)
@@ -127,7 +130,7 @@ pub fn build(b: *std.Build) void {
         }),
     });
     exe.root_module.addIncludePath(cimgui.path(""));
-    exe.root_module.addCSourceFile(.{ .file = b.path("src/shim.c"), .flags = &.{"-DCIMGUI_NO_EXPORT"} });
+    exe.root_module.addCSourceFile(.{ .file = b.path("src/shim.c"), .flags = if (capture) &.{ "-DCIMGUI_NO_EXPORT", "-DMDB2SQL_CAPTURE" } else &.{"-DCIMGUI_NO_EXPORT"} });
     exe.root_module.linkLibrary(imgui_lib);
     exe.root_module.linkLibrary(zglfw.artifact("glfw"));
     const icon_rc: std.Build.Module.RcSourceFile = .{ .file = b.path("assets/mdb2sql.rc"), .include_paths = &.{b.path("assets")} };
