@@ -284,7 +284,7 @@ const Capture = struct {
         app.close_popups = true;
         switch (action) {
             .sql_tab, .sql_error, .sql_write, .key_ctrl_enter => app.want_tab = .sql,
-            .terms, .terms_show, .terms_empty, .prefs_terms => app.want_tab = .terms,
+            .terms, .terms_show, .terms_empty, .prefs_terms, .terms_keep, .terms_save => app.want_tab = .terms,
             .key_ctrl_1, .key_ctrl_2, .key_ctrl_f => {},
             else => app.want_tab = .data,
         }
@@ -356,7 +356,7 @@ const Capture = struct {
                 };
                 app.fav_menu = app.selected;
             },
-            .terms => {
+            .terms, .terms_keep => {
                 if (c.terms_file.len == 0) {
                     c.skip(app.gpa, "no term list (MDB2SQL_CAPTURE_TERMS=<file>)");
                     return false;
@@ -367,6 +367,8 @@ const Capture = struct {
                     return false;
                 };
                 app.terms_text[text.len] = 0;
+                // secao 22: as Preferencias desta pesquisa com as linhas em branco e so com "-" mantidas
+                if (action == .terms_keep) app.terms_ignore = .{ .blank = false, .dash = false };
                 app.countTerms();
                 app.terms_match = if (std.mem.eql(u8, cap.plan[c.step].arg, "contains")) .contains else .whole;
                 app.want_terms = true;
@@ -375,6 +377,13 @@ const Capture = struct {
             .terms_show => if (app.terms_res == null) {
                 c.skip(app.gpa, "no term search result");
                 return false;
+            },
+            .terms_save => {
+                if (!c.dialog or app.terms_res == null) {
+                    c.skip(app.gpa, "the native save box needs MDB2SQL_CAPTURE_DIALOG=1 and a term search result");
+                    return false;
+                }
+                app.want_export = .terms_xlsx; // = o botao Salvar
             },
             .save_dialog => {
                 if (!c.dialog) {
@@ -620,6 +629,14 @@ const Capture = struct {
                 for (want, 0..) |name, k| if (k >= order.len or !std.mem.eql(u8, app.db.table_names[order[k]], name))
                     return c.note(app.gpa, "the favorite tables are not at the top in alphabetical order");
             },
+            // o que a tela mostra, para conferir de fora (capture_error.txt): linhas de entrada, termos e linhas achadas
+            .terms_keep => {
+                var nb: [200]u8 = undefined;
+                const res = app.terms_res orelse return c.note(app.gpa, "keep: no result");
+                c.note(app.gpa, std.fmt.bufPrint(&nb, "info: {d} input lines, {d} of {d} terms found, {d} rows in {d} tables, {d} not found", .{
+                    app.terms_lines, res.found, res.terms.len, res.rows, res.tables.len, res.terms.len - res.found,
+                }) catch "keep");
+            },
             .terms => {
                 c.recordTerms(app, cap.plan[c.step].arg);
                 const res = app.terms_res orelse return;
@@ -733,6 +750,7 @@ const PrefsWindow = struct {
     lang: i18n.Lang = .en,
     data_scope: settings.SearchScope = .all,
     show_null: bool = false,
+    cancel_focus: bool = false, // o Cancelar tinha o foco no quadro anterior: o Enter e dele
 };
 
 fn prefsTitle(buf: []u8, from_settings: bool) [:0]const u8 {
@@ -740,26 +758,30 @@ fn prefsTitle(buf: []u8, from_settings: bool) [:0]const u8 {
 }
 
 const dark_colors = [_]Color{
-    .{ ig.ImGuiCol_Text, 0xE6E8EB, 1 },                 .{ ig.ImGuiCol_TextDisabled, 0x8B929C, 1 },
-    .{ ig.ImGuiCol_WindowBg, 0x1B1D21, 1 },             .{ ig.ImGuiCol_ChildBg, 0x000000, 0 },
-    .{ ig.ImGuiCol_PopupBg, 0x23262B, 1 },              .{ ig.ImGuiCol_Border, 0x3A3F47, 1 },
-    .{ ig.ImGuiCol_FrameBg, 0x262A30, 1 },              .{ ig.ImGuiCol_FrameBgHovered, 0x30353D, 1 },
-    .{ ig.ImGuiCol_FrameBgActive, 0x3A404A, 1 },        .{ ig.ImGuiCol_TitleBg, 0x23262B, 1 },
-    .{ ig.ImGuiCol_TitleBgActive, 0x2B3038, 1 },        .{ ig.ImGuiCol_MenuBarBg, 0x23262B, 1 },
-    .{ ig.ImGuiCol_ScrollbarBg, 0x1B1D21, 0.6 },        .{ ig.ImGuiCol_ScrollbarGrab, 0x4A505A, 1 },
-    .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x5A616C, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x6B7380, 1 },
-    .{ ig.ImGuiCol_CheckMark, 0x4C9BE8, 1 },            .{ ig.ImGuiCol_Button, 0x2F5F96, 1 },
-    .{ ig.ImGuiCol_ButtonHovered, 0x3A74B5, 1 },        .{ ig.ImGuiCol_ButtonActive, 0x4587D1, 1 },
-    .{ ig.ImGuiCol_Header, 0x2F5F96, 0.8 },             .{ ig.ImGuiCol_HeaderHovered, 0x3A74B5, 0.7 },
-    .{ ig.ImGuiCol_HeaderActive, 0x4587D1, 1 },         .{ ig.ImGuiCol_Separator, 0x3A3F47, 1 },
-    .{ ig.ImGuiCol_Tab, 0x23262B, 1 },                  .{ ig.ImGuiCol_TabHovered, 0x3A74B5, 1 },
-    .{ ig.ImGuiCol_TabSelected, 0x2F5F96, 1 },          .{ ig.ImGuiCol_TabSelectedOverline, 0x4C9BE8, 1 },
-    .{ ig.ImGuiCol_TableHeaderBg, 0x2A2E35, 1 },        .{ ig.ImGuiCol_TableBorderStrong, 0x3A3F47, 1 },
-    .{ ig.ImGuiCol_TableBorderLight, 0x30343B, 1 },     .{ ig.ImGuiCol_TableRowBg, 0x000000, 0 },
-    .{ ig.ImGuiCol_TableRowBgAlt, 0xFFFFFF, 0.04 },     .{ ig.ImGuiCol_TextSelectedBg, 0x4C9BE8, 0.4 },
-    .{ ig.ImGuiCol_NavCursor, 0x4C9BE8, 1 },            .{ ig.ImGuiCol_ModalWindowDimBg, 0x000000, 0.55 },
-    .{ ig.ImGuiCol_PlotHistogram, 0x4C9BE8, 1 },
+    .{ ig.ImGuiCol_Text, 0xE6E9ED, 1 },                 .{ ig.ImGuiCol_TextDisabled, 0x9AA3AD, 1 },
+    .{ ig.ImGuiCol_WindowBg, 0x1B1F24, 1 },             .{ ig.ImGuiCol_ChildBg, 0x000000, 0 },
+    .{ ig.ImGuiCol_PopupBg, 0x22272E, 1 },              .{ ig.ImGuiCol_Border, 0x3A414B, 1 },
+    .{ ig.ImGuiCol_FrameBg, 0x161A1F, 1 },              .{ ig.ImGuiCol_FrameBgHovered, 0x1F242A, 1 },
+    .{ ig.ImGuiCol_FrameBgActive, 0x272D34, 1 },        .{ ig.ImGuiCol_TitleBg, 0x22272E, 1 },
+    .{ ig.ImGuiCol_TitleBgActive, 0x2B3138, 1 },        .{ ig.ImGuiCol_MenuBarBg, 0x22272E, 1 },
+    .{ ig.ImGuiCol_ScrollbarBg, 0x1B1F24, 0.6 },        .{ ig.ImGuiCol_ScrollbarGrab, 0x485160, 1 },
+    .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x58616F, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x68717F, 1 },
+    .{ ig.ImGuiCol_CheckMark, 0x5AA0F0, 1 },            .{ ig.ImGuiCol_Button, 0x2B3138, 1 },
+    .{ ig.ImGuiCol_ButtonHovered, 0x353C45, 1 },        .{ ig.ImGuiCol_ButtonActive, 0x3F4752, 1 },
+    .{ ig.ImGuiCol_Header, 0x2F5D8F, 1 },               .{ ig.ImGuiCol_HeaderHovered, 0x2B3138, 1 },
+    .{ ig.ImGuiCol_HeaderActive, 0x3A6CA3, 1 },         .{ ig.ImGuiCol_Separator, 0x3A414B, 1 },
+    .{ ig.ImGuiCol_Tab, 0x1B1F24, 1 },                  .{ ig.ImGuiCol_TabHovered, 0x22272E, 1 },
+    .{ ig.ImGuiCol_TabSelected, 0x1B1F24, 1 },          .{ ig.ImGuiCol_TabSelectedOverline, 0x000000, 0 },
+    .{ ig.ImGuiCol_TableHeaderBg, 0x22272E, 1 },        .{ ig.ImGuiCol_TableBorderStrong, 0x3A414B, 1 },
+    .{ ig.ImGuiCol_TableBorderLight, 0x2C323A, 1 },     .{ ig.ImGuiCol_TableRowBg, 0x000000, 0 },
+    .{ ig.ImGuiCol_TableRowBgAlt, 0x262B32, 1 },        .{ ig.ImGuiCol_TextSelectedBg, 0x5AA0F0, 0.4 },
+    .{ ig.ImGuiCol_NavCursor, 0x5AA0F0, 1 },            .{ ig.ImGuiCol_ModalWindowDimBg, 0x000000, 0.55 },
+    .{ ig.ImGuiCol_PlotHistogram, 0x5AA0F0, 1 },
 };
+
+// a acao principal (azul) de cada tema: fundo, sob o mouse, apertado e o texto em cima
+const dark_accent = [4]u24{ 0x5AA0F0, 0x6EACF2, 0x4A90E0, 0x0B1A2B };
+const light_accent = [4]u24{ 0x1F6FC4, 0x2B7DD3, 0x1A5FA8, 0xFFFFFF };
 
 const light_colors = [_]Color{
     .{ ig.ImGuiCol_Text, 0x1C1F23, 1 },                 .{ ig.ImGuiCol_TextDisabled, 0x646B75, 1 },
@@ -770,12 +792,12 @@ const light_colors = [_]Color{
     .{ ig.ImGuiCol_TitleBgActive, 0xD5DAE0, 1 },        .{ ig.ImGuiCol_MenuBarBg, 0xE9ECF0, 1 },
     .{ ig.ImGuiCol_ScrollbarBg, 0xE9ECF0, 0.6 },        .{ ig.ImGuiCol_ScrollbarGrab, 0xB4BAC3, 1 },
     .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x9AA1AB, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x808893, 1 },
-    .{ ig.ImGuiCol_CheckMark, 0x1F6FC4, 1 },            .{ ig.ImGuiCol_Button, 0xD3E2F4, 1 },
-    .{ ig.ImGuiCol_ButtonHovered, 0xBCD4EF, 1 },        .{ ig.ImGuiCol_ButtonActive, 0xA3C4EA, 1 },
+    .{ ig.ImGuiCol_CheckMark, 0x1F6FC4, 1 },            .{ ig.ImGuiCol_Button, 0xFFFFFF, 1 },
+    .{ ig.ImGuiCol_ButtonHovered, 0xEDF3FA, 1 },        .{ ig.ImGuiCol_ButtonActive, 0xDDE9F7, 1 },
     .{ ig.ImGuiCol_Header, 0xBCD4EF, 1 },               .{ ig.ImGuiCol_HeaderHovered, 0xD3E2F4, 1 },
     .{ ig.ImGuiCol_HeaderActive, 0xA3C4EA, 1 },         .{ ig.ImGuiCol_Separator, 0xBFC5CD, 1 },
-    .{ ig.ImGuiCol_Tab, 0xE4E7EB, 1 },                  .{ ig.ImGuiCol_TabHovered, 0xBCD4EF, 1 },
-    .{ ig.ImGuiCol_TabSelected, 0xFFFFFF, 1 },          .{ ig.ImGuiCol_TabSelectedOverline, 0x1F6FC4, 1 },
+    .{ ig.ImGuiCol_Tab, 0xF4F5F7, 1 },                  .{ ig.ImGuiCol_TabHovered, 0xE4E7EB, 1 },
+    .{ ig.ImGuiCol_TabSelected, 0xF4F5F7, 1 },          .{ ig.ImGuiCol_TabSelectedOverline, 0x000000, 0 },
     .{ ig.ImGuiCol_TableHeaderBg, 0xE1E5EA, 1 },        .{ ig.ImGuiCol_TableBorderStrong, 0xBFC5CD, 1 },
     .{ ig.ImGuiCol_TableBorderLight, 0xD8DCE2, 1 },     .{ ig.ImGuiCol_TableRowBg, 0x000000, 0 },
     .{ ig.ImGuiCol_TableRowBgAlt, 0x000000, 0.035 },    .{ ig.ImGuiCol_TextSelectedBg, 0x1F6FC4, 0.3 },
@@ -788,12 +810,19 @@ fn channel(hex: u24, shift: u5) f32 {
 }
 
 // Cores do tema (os tamanhos sao definidos uma vez em setupSizes) + barra de titulo do Windows
+var accent: [4]ig.ImVec4 = undefined; // a acao principal do tema (applyTheme)
+
+fn rgb(hex: u24) ig.ImVec4 {
+    return .{ .x = channel(hex, 16), .y = channel(hex, 8), .z = channel(hex, 0), .w = 1 };
+}
+
 fn applyTheme(light: bool, hwnd: ?*anyopaque) void {
     light_theme = light;
     const st = ig.igGetStyle();
     if (light) ig.igStyleColorsLight(st) else ig.igStyleColorsDark(st);
     for (if (light) &light_colors else &dark_colors) |c|
         st.*.Colors[@intCast(c[0])] = .{ .x = channel(c[1], 16), .y = channel(c[1], 8), .z = channel(c[1], 0), .w = c[2] };
+    for (if (light) light_accent else dark_accent, 0..) |hex, i| accent[i] = rgb(hex);
     platform.darkTitleBar(hwnd, !light);
 }
 
@@ -941,20 +970,47 @@ fn button(label: [*:0]const u8) bool {
 // idiomas com 16 px de cada lado; nunca a do proprio texto
 const same_keys = [_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy" };
 
-fn sameWidth() f32 {
-    return dialogButtonWidth(&same_keys) + 2 * ig.igGetStyle().*.FramePadding.x;
+// tamanho da fonte do ImGui a 100%: 18.6 = letra de 14 px (o ImGui mede a altura da linha, 1.33x a letra no Segoe UI)
+const font_size_100: f32 = 18.6;
+
+// `v` pixels a 100% na escala da tela (a fonte carregada com font_size_100 x a escala do monitor)
+fn px(v: f32) f32 {
+    return v * ig.igGetFontSize() / font_size_100;
 }
 
-// Botao da largura `w`. primary = a acao principal da area (o azul do tema); os outros neutros (as cores das caixas)
+fn sameWidth() f32 {
+    var w: f32 = 0;
+    inline for (i18n.catalogs) |C| inline for (same_keys) |k| {
+        w = @max(w, textWidth(@field(C, k)));
+    };
+    return w + px(32); // o maior texto + 32 px, como Python, Go, Tauri e o mockup v8
+}
+
+// Botao da largura `w` (0: a do texto). primary = a acao principal da area, no azul do tema com o texto escuro do
+// mockup; o botao comum ja e neutro no tema (como nas outras 3)
 fn sizedButton(label: [*:0]const u8, w: f32, primary: bool) bool {
-    if (!primary) {
-        const c = &ig.igGetStyle().*.Colors;
-        ig.igPushStyleColor_Vec4(ig.ImGuiCol_Button, c[@intCast(ig.ImGuiCol_FrameBg)]);
-        ig.igPushStyleColor_Vec4(ig.ImGuiCol_ButtonHovered, c[@intCast(ig.ImGuiCol_FrameBgHovered)]);
-        ig.igPushStyleColor_Vec4(ig.ImGuiCol_ButtonActive, c[@intCast(ig.ImGuiCol_FrameBgActive)]);
+    if (primary) {
+        ig.igPushStyleColor_Vec4(ig.ImGuiCol_Button, accent[0]);
+        ig.igPushStyleColor_Vec4(ig.ImGuiCol_ButtonHovered, accent[1]);
+        ig.igPushStyleColor_Vec4(ig.ImGuiCol_ButtonActive, accent[2]);
+        ig.igPushStyleColor_Vec4(ig.ImGuiCol_Text, accent[3]);
     }
-    defer if (!primary) ig.igPopStyleColor(3);
+    defer if (primary) ig.igPopStyleColor(4);
     return ig.igButton(label, .{ .x = w, .y = 0 });
+}
+
+// Aba no estilo do mockup v8 (como as outras 3): sem fundo, a escolhida sublinhada no azul, as outras apagadas
+fn tabItem(label: [*:0]const u8, chosen: bool, flags: c_int) bool {
+    const c = &ig.igGetStyle().*.Colors;
+    ig.igPushStyleColor_Vec4(ig.ImGuiCol_Text, c[@intCast(if (chosen) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled)]);
+    const open = ig.igBeginTabItem(label, null, flags);
+    ig.igPopStyleColor(1);
+    if (open) {
+        const a = ig.igGetItemRectMin();
+        const b = ig.igGetItemRectMax();
+        ig.ImDrawList_AddLine(ig.igGetWindowDrawList(), .{ .x = a.x, .y = b.y - 1 }, .{ .x = b.x, .y = b.y - 1 }, ig.igGetColorU32_Vec4(accent[0]), 2, 0);
+    }
+    return open;
 }
 
 // Linha tenue de 1 px entre as areas (secao 22): 10% da cor do texto sobre o fundo, 4 px vazios de cada lado
@@ -1167,6 +1223,7 @@ const App = struct {
     // Aba Termos (item 32)
     terms_text: []u8 = &.{}, // a caixa (terms_box_size + 1 bytes do gpa, terminada em 0)
     terms_counted: [2]usize = .{ 0, 0 }, // termos sem os repetidos e os repetidos da caixa (refeito ao editar)
+    terms_lines: usize = 0, // as linhas da caixa: "N linhas de entrada" (secao 22)
     terms_match: settings.TermMatch = .whole, // Valor inteiro | Contem (padrao em Configuracoes)
     // Esta tabela | Todas as tabelas: o padrao da Pesquisa Avancada (Configuracoes > Preferencias..., inicial Todas as
     // tabelas: itens 17 e 22), nunca o escopo padrao da aba Dados; e as linhas que nao viram termo
@@ -1353,9 +1410,18 @@ const App = struct {
 
     // Contagem da caixa de termos ("8 termos, 1 repetido"): refeita quando o texto muda
     fn countTerms(app: *App) void {
-        const list = dbm.terms.parse(app.gpa, std.mem.sliceTo(app.terms_text, 0), app.terms_ignore) catch return;
+        const text = std.mem.sliceTo(app.terms_text, 0);
+        app.terms_lines = dbm.terms.lineCount(text);
+        const list = dbm.terms.parse(app.gpa, text, app.terms_ignore) catch return;
         defer app.gpa.free(list.terms);
         app.terms_counted = .{ list.terms.len, list.repeated };
+    }
+
+    // Exportar, Copiar Dados e Salvar do relatorio: so com alguma tabela achada (aba, Arquivo > Exportar e o botao
+    // Exportar... do topo; antes o menu gravava um .xlsx vazio com 0 tabelas)
+    fn hasTermsReport(app: *const App) bool {
+        const res = app.terms_res orelse return false;
+        return res.tables.len > 0;
     }
 
     fn clearTable(app: *App) void {
@@ -2176,6 +2242,7 @@ const App = struct {
         defer ig.igEnd();
         app.drawAbout();
         app.drawPrefs();
+        app.drawTermsProgress();
         app.drawExit();
         app.drawExportScope();
         app.drawDisplayWarning();
@@ -2273,7 +2340,7 @@ const App = struct {
         if (formatMenu(tr("export_result"), has_db and app.result != null)) |csv| app.want_export = if (csv) .result_csv else .result_xlsx;
         const has_global = if (app.global) |g| g.hits.len > 0 else false;
         if (ig.igMenuItem_Bool(tr("export_global"), null, false, has_db and has_global)) app.want_export = .global_xlsx;
-        if (termsReportMenu(has_db and app.terms_res != null)) |k| app.want_export = k;
+        if (termsReportMenu(has_db and app.hasTermsReport())) |k| app.want_export = k;
     }
 
     // A grade da aba atual e a celula escolhida nela (Editar > Copiar, Ctrl+Shift+C); `skip`: a coluna Termo
@@ -2423,8 +2490,7 @@ const App = struct {
                     if (ig.igMenuItem_Bool(n, null, i18n.lang == l, true)) app.want_lang = l;
                 }
             }
-            // as opcoes da tela, com o padrao gravado: escopo da busca e NULL
-            ig.igSeparator();
+            // as opcoes da tela, com o padrao gravado: escopo da busca e NULL (sem separador: como nas outras 3)
             var sb: [96]u8 = undefined;
             if (ig.igBeginMenu(idLabel(&sb, "menu_search_scope", "scope"), true)) {
                 defer ig.igEndMenu();
@@ -2542,11 +2608,11 @@ const App = struct {
             var lb: [2][96]u8 = undefined;
             const first = ig.igIsWindowAppearing();
             const sel = ig.ImGuiTabItemFlags_SetSelected;
-            if (ig.igBeginTabItem(idLabel(&lb[0], "prefs_general", "general"), null, if (first and w.tab == .general) sel else 0)) {
+            if (tabItem(idLabel(&lb[0], "prefs_general", "general"), w.tab == .general, if (first and w.tab == .general) sel else 0)) {
                 w.tab = .general;
                 ig.igEndTabItem();
             }
-            if (ig.igBeginTabItem(idLabel(&lb[1], "tab_terms", "terms"), null, if (first and w.tab == .terms) sel else 0)) {
+            if (tabItem(idLabel(&lb[1], "tab_terms", "terms"), w.tab == .terms, if (first and w.tab == .terms) sel else 0)) {
                 w.tab = .terms;
                 ig.igEndTabItem();
             }
@@ -2584,17 +2650,46 @@ const App = struct {
         ig.igSpacing();
         const bw = dialogButtonWidth(&.{ "ok", "cancel" });
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (2 * bw + ig.igGetStyle().*.ItemSpacing.x)));
-        if (ig.igButton(tr("ok"), .{ .x = bw, .y = 0 })) {
+        // Enter = OK, Esc = Cancelar; com o foco no Cancelar o Enter e dele, como o botao padrao das outras 3 (antes o
+        // Enter aplicava o OK tambem ali)
+        const enter = !w.cancel_focus and (ig.igIsKeyPressed_Bool(ig.ImGuiKey_Enter, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_KeypadEnter, false));
+        if (sizedButton(tr("ok"), bw, true) or enter) {
             app.applyPrefs(w.*);
             app.prefs_open = null;
             return ig.igCloseCurrentPopup();
         }
         focusOnAppear();
         ig.igSameLine(0, -1);
-        if (sizedButton(tr("cancel"), bw, false) or dialogKeyClose()) {
+        const cancel = sizedButton(tr("cancel"), bw, false);
+        w.cancel_focus = ig.igIsItemFocused();
+        if (cancel or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) {
             app.prefs_open = null;
             ig.igCloseCurrentPopup();
         }
+    }
+
+    // Pesquisa Avancada rodando: a janela de progresso com Cancelar (e Esc), como nas outras 3 (revisao 30/11); some
+    // quando a busca termina ou para
+    fn drawTermsProgress(app: *App) void {
+        var tb: [96]u8 = undefined;
+        const title = idLabel(&tb, "tab_terms", "terms_progress");
+        const running = app.slot.busyWith(.terms);
+        if (running and ig.igGetTime() - app.busy_since > 0.15 and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
+        centerNext();
+        if (!ig.igBeginPopupModal(title, null, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) return;
+        defer ig.igEndPopup();
+        if (!running) return ig.igCloseCurrentPopup();
+        const done = app.slot.progress.done.load(.monotonic);
+        const total = app.slot.progress.total.load(.monotonic);
+        const names = app.db.table_names;
+        const at = if (app.slot.req.terms_only) |o| o else @min(done, names.len -| 1);
+        var wb: [600]u8 = undefined;
+        textSlice(i18n.fmt(&wb, "terms_progress", .{ @min(done + 1, @max(total, 1)), @max(total, 1), if (at < names.len) names[at] else "" }));
+        const frac: f32 = if (total == 0) 0 else @floatCast(@as(f64, @floatFromInt(@min(done, total))) / @as(f64, @floatFromInt(total)));
+        ig.igProgressBar(frac, .{ .x = ig.igGetFontSize() * 26, .y = 0 }, "");
+        const bw = dialogButtonWidth(&.{"cancel"});
+        ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
+        if (sizedButton(tr("cancel"), bw, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) app.slot.cancel();
     }
 
     fn applyPrefs(app: *App, w: PrefsWindow) void {
@@ -2746,7 +2841,7 @@ const App = struct {
             const bw = dialogButtonWidth(&.{ "btn_save", "btn_back", "btn_exit" });
             if (kind == .unsaved) {
                 // Salvar abre a caixa de Arquivo > Salvar; cancelada, esta pergunta volta
-                if (ig.igButton(save_l, .{ .x = bw, .y = 0 })) {
+                if (sizedButton(save_l, bw, true)) {
                     app.exit_ask = null;
                     app.exit_save = true;
                     app.want_save = .save;
@@ -2756,7 +2851,7 @@ const App = struct {
                 ig.igSameLine(0, -1);
             }
             ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - 2 * bw - ig.igGetStyle().*.ItemSpacing.x));
-            if (ig.igButton(back_l, .{ .x = bw, .y = 0 })) {
+            if (sizedButton(back_l, bw, kind == .export_running)) {
                 app.exit_ask = null;
                 ig.igCloseCurrentPopup();
             }
@@ -3046,8 +3141,8 @@ const App = struct {
             textSlice(name);
             _ = ig.igTableNextColumn();
             if (i < app.counts.len) {
-                var nb: [24]u8 = undefined;
-                const n = std.fmt.bufPrint(&nb, "{d}", .{app.counts[i]}) catch "";
+                var nb: [32]u8 = undefined;
+                const n = i18n.num(&nb, app.counts[i]); // com o milhar, como nas outras 3
                 rightAlign(textWidth(n), 0);
                 textSlice(n);
             }
@@ -3063,12 +3158,12 @@ const App = struct {
         app.want_tab = null;
         const sel = ig.ImGuiTabItemFlags_SetSelected;
 
-        if (ig.igBeginTabItem(idLabel(&lb[0], "tab_data", "data"), null, if (pick == .data) sel else 0)) {
+        if (tabItem(idLabel(&lb[0], "tab_data", "data"), app.tab == .data, if (pick == .data) sel else 0)) {
             defer ig.igEndTabItem();
             app.tab = .data;
             app.drawData();
         }
-        if (ig.igBeginTabItem(idLabel(&lb[1], "tab_schema", "schema"), null, if (pick == .schema) sel else 0)) {
+        if (tabItem(idLabel(&lb[1], "tab_schema", "schema"), app.tab == .schema, if (pick == .schema) sel else 0)) {
             defer ig.igEndTabItem();
             app.tab = .schema;
             if (app.schema) |*g| {
@@ -3083,12 +3178,12 @@ const App = struct {
                 ig.igPopStyleVar(1);
             }
         }
-        if (ig.igBeginTabItem(idLabel(&lb[2], "tab_sql", "sql"), null, if (pick == .sql) sel else 0)) {
+        if (tabItem(idLabel(&lb[2], "tab_sql", "sql"), app.tab == .sql, if (pick == .sql) sel else 0)) {
             defer ig.igEndTabItem();
             app.tab = .sql;
             app.drawSql();
         }
-        if (ig.igBeginTabItem(idLabel(&lb[3], "tab_terms", "terms"), null, if (pick == .terms) sel else 0)) {
+        if (tabItem(idLabel(&lb[3], "tab_terms", "terms"), app.tab == .terms, if (pick == .terms) sel else 0)) {
             defer ig.igEndTabItem();
             app.tab = .terms;
             app.drawTerms();
@@ -3114,14 +3209,13 @@ const App = struct {
         if (ig.igIsItemEdited()) app.countTerms();
 
         // "N linhas de entrada" | a direita Limpar e Pesquisar
-        const n, const rep = app.terms_counted;
         var lb: [64]u8 = undefined;
         ig.igAlignTextToFramePadding();
-        textSlice(i18n.fmtCount(&lb, "terms_lines", n + rep, .{n + rep}));
+        textSlice(i18n.fmtCount(&lb, "terms_lines", app.terms_lines, .{app.terms_lines}));
         ig.igSameLine(0, -1);
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (2 * bw + gap)));
         // Limpar: os termos e o resultado (nada a limpar com um trabalho rodando)
-        ig.igBeginDisabled(app.slot.busy());
+        ig.igBeginDisabled(app.slot.busy() or (app.terms_text[0] == 0 and app.terms_res == null));
         if (sizedButton(tr("terms_clear"), bw, false)) {
             app.terms_text[0] = 0;
             app.countTerms();
@@ -3129,7 +3223,7 @@ const App = struct {
         }
         ig.igEndDisabled();
         ig.igSameLine(0, -1);
-        ig.igBeginDisabled(app.slot.busyWith(.terms) or app.terms_counted[0] == 0);
+        ig.igBeginDisabled(app.slot.busyWith(.terms) or app.terms_counted[0] == 0 or (app.terms_scope == .table and app.selected == null));
         if (sizedButton(tr("terms_search"), bw, true)) app.want_terms = true;
         ig.igEndDisabled();
         faintLine();
@@ -3139,13 +3233,13 @@ const App = struct {
         const sp = st.*.ItemSpacing.y;
         const nf_box_h = ig.igGetTextLineHeight() * 5 + 2 * st.*.FramePadding.y;
         const below = (frame + sp) + (2 * faint_pad + 1 + sp) + (ig.igGetTextLineHeight() + sp) + (nf_box_h + sp) + frame;
-        const area_h = @max(ig.igGetFontSize() * 14, ig.igGetContentRegionAvail().y - below - sp);
+        const area_h = @max(px(200), ig.igGetContentRegionAvail().y - below - sp); // no minimo 200 px, como nas outras 3
         _ = ig.igBeginChild_Str("##terms_result", .{ .x = 0, .y = area_h }, 0, ig.ImGuiWindowFlags_NoScrollbar);
         app.drawTermsResult();
         ig.igEndChild();
 
         // Preferencias... a esquerda; Exportar... (os 4 formatos do relatorio), Copiar Dados e Salvar (Excel) a direita
-        const has_res = app.terms_res != null and !app.slot.busy();
+        const has_res = app.hasTermsReport() and !app.slot.busy();
         if (sizedButton(tr("terms_preferences"), bw, false)) app.want_prefs = .terms;
         ig.igSameLine(0, -1);
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (3 * bw + 2 * gap)));
@@ -3405,17 +3499,19 @@ const App = struct {
         ig.igSameLine(0, -1);
         if (running) ig.igTextDisabled("%s", tr("busy_running").ptr) else app.sql_msg.draw();
         const g = if (app.result) |*x| x else return;
-        // o filtro ocupa a linha ate o botao Colunas (com 400 px fixos sobrava linha vazia)
-        ig.igSetNextItemWidth(ig.igGetContentRegionAvail().x - buttonWidth(tr("columns_button")) - ig.igGetStyle().*.ItemSpacing.x);
+        // o filtro ocupa a linha ate o botao Colunas e, com filtro, a contagem (antes ela saia da janela)
+        var mb: [96]u8 = undefined;
+        const count: []const u8 = if (app.result_rows) |rows| i18n.fmtCount(&mb, "rows_match", g.rows.len, .{ rows.len, g.rows.len }) else "";
+        const sp = ig.igGetStyle().*.ItemSpacing.x;
+        ig.igSetNextItemWidth(ig.igGetContentRegionAvail().x - buttonWidth(tr("columns_button")) - sp - (if (count.len > 0) textWidth(count) + sp else 0));
         if (ig.igInputTextWithHint("##rfilter", tr("search_rows"), &app.result_filter, app.result_filter.len + 1, 0, null, null)) app.refilter();
         itemTooltip(tr("search_rule"));
         ig.igSameLine(0, -1);
         columnsButton(&app.result_sel);
         // as colunas ocultas ficam na barra de baixo
-        if (app.result_rows) |rows| {
+        if (count.len > 0) {
             ig.igSameLine(0, -1);
-            var mb: [96]u8 = undefined;
-            textSlice(i18n.fmtCount(&mb, "rows_match", g.rows.len, .{ rows.len, g.rows.len }));
+            textSlice(count);
         }
         _ = drawGrid("##result", g, null, &app.result_sel, app.result_rows, .hide, &app.prefs, tr("sql_result"), 0, null);
     }
@@ -3465,7 +3561,7 @@ fn segmented(id: c_int, labels: []const [:0]const u8, current: usize, hovered: ?
         ig.igPopID();
         const over = ig.igIsItemHovered(0);
         if (hovered) |h| h.* = h.* or over;
-        const col: c_int = if (current == i) ig.ImGuiCol_Button else if (over) ig.ImGuiCol_FrameBgHovered else ig.ImGuiCol_FrameBg;
+        const col: c_int = if (current == i) ig.ImGuiCol_Header else if (over) ig.ImGuiCol_FrameBgHovered else ig.ImGuiCol_FrameBg;
         const corners: c_int = if (i == 0) ig.ImDrawFlags_RoundLeft else if (i + 1 == labels.len) ig.ImDrawFlags_RoundRight else ig.ImDrawFlags_RoundNone;
         const min = ig.igGetItemRectMin();
         const max = ig.igGetItemRectMax();
@@ -4096,10 +4192,10 @@ fn run(init: std.process.Init) !void {
     // Os glifos (acentos, setas U+2190-21FF) entram no atlas sob demanda (fontes dinamicas do Dear ImGui 1.92+)
     _ = for (platform.fonts) |font| {
         if (std.Io.Dir.cwd().access(init.io, font, .{})) |_| {
-            _ = shim_add_font(font, 18.6 * scale);
+            _ = shim_add_font(font, font_size_100 * scale);
             // a estrela das favoritas (U+2605) e as setas das paginas (U+25B6, U+25C0) de outra fonte, juntada a esta
             for (platform.star_fonts) |star| if (std.Io.Dir.cwd().access(init.io, star, .{})) |_| {
-                _ = shim_merge_glyphs(star, 18.6 * scale, &symbol_glyphs);
+                _ = shim_merge_glyphs(star, font_size_100 * scale, &symbol_glyphs);
                 break;
             } else |_| {};
             break true;
@@ -4129,8 +4225,16 @@ fn run(init: std.process.Init) !void {
         c.report(init.gpa, init.io);
     };
 
+    // parado (sem trabalho em curso e alguns quadros depois do ultimo evento) espera um evento ou 250 ms, em vez de
+    // redesenhar 60 vezes por segundo (revisao 30/11); o cursor que pisca e os textos com hora seguem a 4 quadros/s
+    var idle_frames: u32 = 0;
     while (!app.quit) {
-        glfw.pollEvents();
+        if (capture == null and !app.slot.busy() and idle_frames > 3) {
+            const t0 = glfw.getTime();
+            glfw.waitEventsTimeout(0.25);
+            if (glfw.getTime() - t0 < 0.24) idle_frames = 0; // veio um evento: alguns quadros cheios para assentar
+        } else glfw.pollEvents();
+        idle_frames +|= 1;
         // X da janela e Alt+F4: a mesma saida de Arquivo > Sair (Voltar mantem o programa aberto)
         if (window.shouldClose()) {
             window.setShouldClose(false);
