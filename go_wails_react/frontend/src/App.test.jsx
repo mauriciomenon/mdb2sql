@@ -2,7 +2,7 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { vi, beforeEach } from 'vitest';
-import App, { aboutLines, clampLogHeight, columnCellWidth, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, termLines, rowKey, rowToTsv, searchRows, statusLine, tsvField, withFilter } from './App.tsx';
+import App, { aboutLines, clampLogHeight, columnCellWidth, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, termLines, groupDigits, rowKey, rowToTsv, searchRows, statusLine, tsvField, withFilter } from './App.tsx';
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
 const tables = ['RANGER_SOACCU', 'RANGER_SOGEN'];
@@ -1618,6 +1618,8 @@ describe('App IPC flow', () => {
     expect(parseTerms(lines, { blank: false, dash: true })).toEqual({ terms: ['a', '', 'CGS-1'], repeated: 1 });
     // review 29/11: the empty box has no line, even keeping blank lines (it searched the empty term)
     expect(parseTerms('', { blank: false, dash: false })).toEqual({ terms: [], repeated: 0 });
+    // review 30/11: the thousands mark always, as Python (Spanish too with 4 digits)
+    expect([groupDigits(4452, 'en'), groupDigits(4452, 'pt-BR'), groupDigits(4452, 'es'), groupDigits(27, 'es')]).toEqual(['4,452', '4.452', '4.452', '27']);
     // review 30/11: CRLF, LF or CR break the line, as in the other three; the break at the end starts no line
     expect(termLines('a\r\n\nb\rc\n')).toEqual(['a', '', 'b', 'c']);
     expect([termLines(''), termLines('\n'), termLines('a\r\n')]).toEqual([[], [''], ['a']]);

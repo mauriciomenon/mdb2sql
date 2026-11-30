@@ -140,6 +140,9 @@ const SAME_BUTTONS = LANGS.flatMap((l) =>
 export const ROWID = '\u0000rowid';
 const NO_ROWS: Row[] = []; // one empty list, so the grid memos keep it between renders
 export const sumRows = (hits: TableHits[]) => hits.reduce((n, h) => n + h.rows, 0);
+// an integer with the thousands mark of the language always, as Python: 4,452 (en), 4.452 (pt-BR and es; Spanish
+// Intl alone groups only from 5 digits) (parity review 30/11)
+export const groupDigits = (n: number, lang: string) => n.toLocaleString(lang, { useGrouping: 'always' } as Intl.NumberFormatOptions);
 export const clampNavWidth = (w: number) => Math.round(Math.min(Math.max(160, w), Math.max(160, window.innerWidth / 2)));
 
 // Table list with favorites (standard item 34): the favorite tables of the list first, in alphabetical order, then the
@@ -1235,7 +1238,7 @@ function App() {
   const narrowed = filters.length > 0 || shownFind !== '';
   // line under the Data grid (standard 13h): "{table}: rows 1 to 100 of 36,804" (with a search or filter "... found"),
   // numbers in the format of the language; nothing to show keeps "showing 0 of 0 rows"
-  const num = (n: number) => n.toLocaleString(lang);
+  const num = (n: number) => groupDigits(n, lang);
   // a modal window holds the focus: the rest of the screen is inert, so Tab never leaves it (review 30/11)
   const dialogOpen = !!(about || colsOpen || question || exportAsk || displayWarn || prefsOpen); // shortcuts stop
   const anyModal = dialogOpen || !!job;
@@ -1546,7 +1549,7 @@ function App() {
               >
                 {/* a favorite: a discreet star before the name, in the text color */}
                 <span className="name">{favorites.has(table) ? `★ ${table}` : table}</span>
-                {table in counts && <span className="count">{counts[table]}</span>}
+                {table in counts && <span className="count">{num(counts[table])}</span>}
               </button>
             </li>
           ))}
