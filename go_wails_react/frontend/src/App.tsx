@@ -152,7 +152,7 @@ export const favoritesFirst = (tables: string[], favorites: Set<string>) => [
 export const rowKey = (row: Row, columns: string[]) => (ROWID in row ? `#${row[ROWID]}` : JSON.stringify(columns.map((c) => row[c] ?? null)));
 
 // The lines of the terms box; the line break at the end of a paste from Excel does not start one more line
-export const termLines = (text: string) => text.replace(/\r?\n$/, '').split(/\r?\n/);
+export const termLines = (text: string) => (text === '' ? [] : text.replace(/\r?\n$/, '').split(/\r?\n/)); // empty box: no line
 
 // Terms of the text pasted in the Terms tab: one per line, without the spaces at the ends (the line is one term, its
 // inner spaces kept); blank lines and lines with only "-" dropped unless the preferences keep them (standard 22); a
@@ -1242,7 +1242,7 @@ function App() {
     closeDatabase: () => dbName && closeDatabase(),
     focusTables: goTables,
     toggleFavorite: () => selectedTable && toggleFavorite(selectedTable),
-    modal: () => !!(about || colsOpen || question || exportAsk || displayWarn),
+    modal: () => !!(about || colsOpen || question || exportAsk || displayWarn || prefsOpen),
     busy: () => busy,
   };
 
@@ -2038,7 +2038,7 @@ function Radios<V extends string>({ title, values, current, text, set }: { title
       <legend>{title}</legend>
       {values.map((v) => (
         <label key={v}>
-          <input type="radio" checked={current === v} onChange={() => set(v)} />
+          <input type="radio" name={title} checked={current === v} onChange={() => set(v)} />
           {text(v)}
         </label>
       ))}

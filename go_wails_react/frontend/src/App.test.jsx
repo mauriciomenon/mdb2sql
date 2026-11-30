@@ -1549,6 +1549,8 @@ describe('App IPC flow', () => {
     expect(parseTerms(lines)).toEqual({ terms: ['a', 'CGS-1'], repeated: 0 });
     expect(parseTerms(lines, { blank: true, dash: false })).toEqual({ terms: ['a', '-', 'CGS-1'], repeated: 1 });
     expect(parseTerms(lines, { blank: false, dash: true })).toEqual({ terms: ['a', '', 'CGS-1'], repeated: 1 });
+    // review 29/11: the empty box has no line, even keeping blank lines (it searched the empty term)
+    expect(parseTerms('', { blank: false, dash: false })).toEqual({ terms: [], repeated: 0 });
     // owner 26/11 (13d): the tab is the Advanced Search in the 3 languages, and so is its report
     expect(LANGS.map((l) => translate(l, 'tab.terms'))).toEqual(['Advanced Search', 'Pesquisa Avançada', 'Búsqueda Avanzada']);
     expect(translate('es', 'export.terms')).toBe('Informe de la Búsqueda Avanzada');

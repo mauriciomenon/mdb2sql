@@ -86,6 +86,10 @@ export function GetTermMatch() {
   return window['go']['main']['App']['GetTermMatch']();
 }
 
+export function GetTermPrefs() {
+  return window['go']['main']['App']['GetTermPrefs']();
+}
+
 export function GetTheme() {
   return window['go']['main']['App']['GetTheme']();
 }
@@ -114,8 +118,8 @@ export function SearchAllTables(arg1) {
   return window['go']['main']['App']['SearchAllTables'](arg1);
 }
 
-export function SearchTerms(arg1, arg2, arg3) {
-  return window['go']['main']['App']['SearchTerms'](arg1, arg2, arg3);
+export function SearchTerms(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['SearchTerms'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function SelectDatabase() {
@@ -136,6 +140,10 @@ export function SetShowNull(arg1) {
 
 export function SetTermMatch(arg1) {
   return window['go']['main']['App']['SetTermMatch'](arg1);
+}
+
+export function SetTermPrefs(arg1) {
+  return window['go']['main']['App']['SetTermPrefs'](arg1);
 }
 
 export function SetTheme(arg1) {
