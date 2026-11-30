@@ -30,8 +30,64 @@ pub const List = struct {
 // desligadas, viram: o termo vazio acha celula vazia, "-" e um termo comum
 pub const Ignore = struct { blank: bool = true, dash: bool = true };
 
+// As linhas da caixa (\r\n, \n ou \r, como nas outras 3): a quebra no fim da colagem do Excel nao abre linha e a caixa
+// vazia nao tem linha. "N linhas de entrada" e quantas sao (secao 22: nao muda com as Preferencias)
+pub const Lines = struct {
+    rest: ?[]const u8,
+
+    pub fn init(text: []const u8) Lines {
+        if (text.len == 0) return .{ .rest = null };
+        const cut: usize = if (std.mem.endsWith(u8, text, "\r\n")) 2 else if (text[text.len - 1] == '\n' or text[text.len - 1] == '\r') 1 else 0;
+        return .{ .rest = text[0 .. text.len - cut] };
+    }
+
+    pub fn next(self: *Lines) ?[]const u8 {
+        const s = self.rest orelse return null;
+        const i = std.mem.indexOfAny(u8, s, "\r\n") orelse {
+            self.rest = null;
+            return s;
+        };
+        const step: usize = if (s[i] == '\r' and i + 1 < s.len and s[i + 1] == '\n') 2 else 1;
+        self.rest = s[i + step ..];
+        return s[0..i];
+    }
+};
+
+pub fn lineCount(text: []const u8) usize {
+    var lines = Lines.init(text);
+    var n: usize = 0;
+    while (lines.next()) |_| n += 1;
+    return n;
+}
+
+// Minuscula de uma letra nos alfabetos dos bancos (ASCII, Latin-1, Latin Extended-A, grego e cirilico basicos), o que
+// str.lower, toLowerCase e strings.ToLower das outras 3 fazem neles; outras letras comparam como escritas
+fn lowerRune(c: u21) u21 {
+    return switch (c) {
+        'A'...'Z', 0xC0...0xD6, 0xD8...0xDE, 0x391...0x3A1, 0x3A3...0x3AB, 0x410...0x42F => c + 32,
+        0x100...0x12F, 0x132...0x137, 0x14A...0x177 => c | 1, // maiuscula par, minuscula impar
+        0x139...0x148, 0x179...0x17E => if (c % 2 == 1) c + 1 else c, // maiuscula impar
+        0x178 => 0xFF,
+        0x400...0x40F => c + 80,
+        else => c,
+    };
+}
+
+// A chave do repetido: o termo em minusculas (UTF-8 invalido: so as letras ASCII)
+fn foldKey(a: Allocator, term: []const u8) Allocator.Error![]u8 {
+    const view = std.unicode.Utf8View.init(term) catch return std.ascii.allocLowerString(a, term);
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(a);
+    var it = view.iterator();
+    while (it.nextCodepoint()) |c| {
+        var buf: [4]u8 = undefined;
+        const n = std.unicode.utf8Encode(lowerRune(c), &buf) catch unreachable; // lowerRune so devolve letras validas
+        try out.appendSlice(a, buf[0..n]);
+    }
+    return out.toOwnedSlice(a);
+}
+
 pub fn parse(a: Allocator, text: []const u8, ignore: Ignore) Allocator.Error!List {
-    if (text.len == 0) return .{ .terms = &.{}, .repeated = 0 }; // caixa vazia: nenhuma linha (revisao 29/11)
     var seen: std.StringHashMapUnmanaged(void) = .empty;
     defer {
         var keys = seen.keyIterator();
@@ -41,14 +97,12 @@ pub fn parse(a: Allocator, text: []const u8, ignore: Ignore) Allocator.Error!Lis
     var terms: std.ArrayList([]const u8) = .empty;
     errdefer terms.deinit(a);
     var repeated: usize = 0;
-    const body = std.mem.trimEnd(u8, if (std.mem.endsWith(u8, text, "\n")) text[0 .. text.len - 1] else text, "\r");
-    var lines = std.mem.splitScalar(u8, body, '\n');
+    var lines = Lines.init(text);
     while (lines.next()) |raw| {
         const term = std.mem.trim(u8, raw, &std.ascii.whitespace);
         if ((ignore.blank and term.len == 0) or (ignore.dash and std.mem.eql(u8, term, "-"))) continue;
-        // repetido sem diferenciar maiusculas, como nas outras 3 e como a comparacao (revisao 29/11)
-        // shortcut: only ASCII letters fold (std.ascii); accented capitals count as different, fold Unicode if needed
-        const key = try std.ascii.allocLowerString(a, term);
+        // repetido sem diferenciar maiusculas, acentuadas tambem (Tensao/TENSAO), como nas outras 3 e como a comparacao
+        const key = try foldKey(a, term);
         const slot = try seen.getOrPut(a, key);
         if (slot.found_existing) {
             a.free(key);
@@ -417,7 +471,22 @@ test "terms of the box: one per non-empty line, trimmed, a repeated one counts o
     try t.expectEqual(3, list.repeated);
     // revisao 29/11: a caixa vazia nao tem linha, mesmo mantendo as em branco (pesquisava o termo vazio)
     const empty = try parse(t.allocator, "", .{ .blank = false, .dash = false });
+    defer t.allocator.free(empty.terms);
     try t.expect(empty.terms.len == 0 and empty.repeated == 0);
+    // revisao 30/11: maiusculas acentuadas sao o mesmo termo (como str.lower, toLowerCase e strings.ToLower)
+    const accents = try parse(t.allocator, "Tensão\nTENSÃO\nÁÉÍÓÚÇÑ\náéíóúçñ\nŁÓDŹ\nłódź\nΣΩ\nσω\nДА\nда", .{});
+    defer t.allocator.free(accents.terms);
+    try t.expectEqual(@as(usize, 5), accents.terms.len);
+    try t.expectEqual(@as(usize, 5), accents.repeated);
+    // \r\n, \n ou \r quebram a linha; a quebra no fim nao abre linha; um \r no fim sai uma vez so (era trimEnd)
+    try t.expectEqual(@as(usize, 0), lineCount(""));
+    try t.expectEqual(@as(usize, 1), lineCount("\n"));
+    try t.expectEqual(@as(usize, 1), lineCount("a\r\n"));
+    try t.expectEqual(@as(usize, 4), lineCount("a\r\n\nb\rc\n"));
+    try t.expectEqual(@as(usize, 5), lineCount("a\n - \n\nb\na\n")); // a em branco, " - " e a repetida contam
+    const crs = try parse(t.allocator, "a\r\r", .{ .blank = false });
+    defer t.allocator.free(crs.terms);
+    try t.expectEqual(@as(usize, 2), crs.terms.len); // "a" e a linha em branco do primeiro \r
     const none = try parse(t.allocator, " \r\n\n", .{});
     defer t.allocator.free(none.terms);
     try t.expect(none.terms.len == 0 and none.repeated == 0);

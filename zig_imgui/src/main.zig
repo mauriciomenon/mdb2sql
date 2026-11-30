@@ -634,7 +634,7 @@ const Capture = struct {
                 var nb: [200]u8 = undefined;
                 const res = app.terms_res orelse return c.note(app.gpa, "keep: no result");
                 c.note(app.gpa, std.fmt.bufPrint(&nb, "info: {d} input lines, {d} of {d} terms found, {d} rows in {d} tables, {d} not found", .{
-                    app.terms_counted[0] + app.terms_counted[1], res.found, res.terms.len, res.rows, res.tables.len, res.terms.len - res.found,
+                    app.terms_lines, res.found, res.terms.len, res.rows, res.tables.len, res.terms.len - res.found,
                 }) catch "keep");
             },
             .terms => {
@@ -750,6 +750,7 @@ const PrefsWindow = struct {
     lang: i18n.Lang = .en,
     data_scope: settings.SearchScope = .all,
     show_null: bool = false,
+    cancel_focus: bool = false, // o Cancelar tinha o foco no quadro anterior: o Enter e dele
 };
 
 fn prefsTitle(buf: []u8, from_settings: bool) [:0]const u8 {
@@ -959,7 +960,11 @@ fn button(label: [*:0]const u8) bool {
 const same_keys = [_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy" };
 
 fn sameWidth() f32 {
-    return dialogButtonWidth(&same_keys) + 2 * ig.igGetStyle().*.FramePadding.x;
+    var w: f32 = 0;
+    inline for (i18n.catalogs) |C| inline for (same_keys) |k| {
+        w = @max(w, textWidth(@field(C, k)));
+    };
+    return w + 32 * ig.igGetFontSize() / 14; // + 32 px a 100% (fonte de 14 px), como Python, Go, Tauri e o mockup v8
 }
 
 // Botao da largura `w`. primary = a acao principal da area (o azul do tema); os outros neutros (as cores das caixas)
@@ -1184,6 +1189,7 @@ const App = struct {
     // Aba Termos (item 32)
     terms_text: []u8 = &.{}, // a caixa (terms_box_size + 1 bytes do gpa, terminada em 0)
     terms_counted: [2]usize = .{ 0, 0 }, // termos sem os repetidos e os repetidos da caixa (refeito ao editar)
+    terms_lines: usize = 0, // as linhas da caixa: "N linhas de entrada" (secao 22)
     terms_match: settings.TermMatch = .whole, // Valor inteiro | Contem (padrao em Configuracoes)
     // Esta tabela | Todas as tabelas: o padrao da Pesquisa Avancada (Configuracoes > Preferencias..., inicial Todas as
     // tabelas: itens 17 e 22), nunca o escopo padrao da aba Dados; e as linhas que nao viram termo
@@ -1370,9 +1376,18 @@ const App = struct {
 
     // Contagem da caixa de termos ("8 termos, 1 repetido"): refeita quando o texto muda
     fn countTerms(app: *App) void {
-        const list = dbm.terms.parse(app.gpa, std.mem.sliceTo(app.terms_text, 0), app.terms_ignore) catch return;
+        const text = std.mem.sliceTo(app.terms_text, 0);
+        app.terms_lines = dbm.terms.lineCount(text);
+        const list = dbm.terms.parse(app.gpa, text, app.terms_ignore) catch return;
         defer app.gpa.free(list.terms);
         app.terms_counted = .{ list.terms.len, list.repeated };
+    }
+
+    // Exportar, Copiar Dados e Salvar do relatorio: so com alguma tabela achada (aba, Arquivo > Exportar e o botao
+    // Exportar... do topo; antes o menu gravava um .xlsx vazio com 0 tabelas)
+    fn hasTermsReport(app: *const App) bool {
+        const res = app.terms_res orelse return false;
+        return res.tables.len > 0;
     }
 
     fn clearTable(app: *App) void {
@@ -2290,7 +2305,7 @@ const App = struct {
         if (formatMenu(tr("export_result"), has_db and app.result != null)) |csv| app.want_export = if (csv) .result_csv else .result_xlsx;
         const has_global = if (app.global) |g| g.hits.len > 0 else false;
         if (ig.igMenuItem_Bool(tr("export_global"), null, false, has_db and has_global)) app.want_export = .global_xlsx;
-        if (termsReportMenu(has_db and app.terms_res != null)) |k| app.want_export = k;
+        if (termsReportMenu(has_db and app.hasTermsReport())) |k| app.want_export = k;
     }
 
     // A grade da aba atual e a celula escolhida nela (Editar > Copiar, Ctrl+Shift+C); `skip`: a coluna Termo
@@ -2600,8 +2615,9 @@ const App = struct {
         ig.igSpacing();
         const bw = dialogButtonWidth(&.{ "ok", "cancel" });
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (2 * bw + ig.igGetStyle().*.ItemSpacing.x)));
-        // Enter = OK, Esc = Cancelar (antes o Enter fora de um botao caia no Cancelar e perdia as escolhas)
-        const enter = ig.igIsKeyPressed_Bool(ig.ImGuiKey_Enter, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_KeypadEnter, false);
+        // Enter = OK, Esc = Cancelar; com o foco no Cancelar o Enter e dele, como o botao padrao das outras 3 (antes o
+        // Enter aplicava o OK tambem ali)
+        const enter = !w.cancel_focus and (ig.igIsKeyPressed_Bool(ig.ImGuiKey_Enter, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_KeypadEnter, false));
         if (ig.igButton(tr("ok"), .{ .x = bw, .y = 0 }) or enter) {
             app.applyPrefs(w.*);
             app.prefs_open = null;
@@ -2609,7 +2625,9 @@ const App = struct {
         }
         focusOnAppear();
         ig.igSameLine(0, -1);
-        if (sizedButton(tr("cancel"), bw, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) {
+        const cancel = sizedButton(tr("cancel"), bw, false);
+        w.cancel_focus = ig.igIsItemFocused();
+        if (cancel or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) {
             app.prefs_open = null;
             ig.igCloseCurrentPopup();
         }
@@ -3132,10 +3150,9 @@ const App = struct {
         if (ig.igIsItemEdited()) app.countTerms();
 
         // "N linhas de entrada" | a direita Limpar e Pesquisar
-        const n, const rep = app.terms_counted;
         var lb: [64]u8 = undefined;
         ig.igAlignTextToFramePadding();
-        textSlice(i18n.fmtCount(&lb, "terms_lines", n + rep, .{n + rep}));
+        textSlice(i18n.fmtCount(&lb, "terms_lines", app.terms_lines, .{app.terms_lines}));
         ig.igSameLine(0, -1);
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (2 * bw + gap)));
         // Limpar: os termos e o resultado (nada a limpar com um trabalho rodando)
@@ -3157,13 +3174,13 @@ const App = struct {
         const sp = st.*.ItemSpacing.y;
         const nf_box_h = ig.igGetTextLineHeight() * 5 + 2 * st.*.FramePadding.y;
         const below = (frame + sp) + (2 * faint_pad + 1 + sp) + (ig.igGetTextLineHeight() + sp) + (nf_box_h + sp) + frame;
-        const area_h = @max(ig.igGetFontSize() * 14, ig.igGetContentRegionAvail().y - below - sp);
+        const area_h = @max(200 * ig.igGetFontSize() / 14, ig.igGetContentRegionAvail().y - below - sp); // 200 px a 100%
         _ = ig.igBeginChild_Str("##terms_result", .{ .x = 0, .y = area_h }, 0, ig.ImGuiWindowFlags_NoScrollbar);
         app.drawTermsResult();
         ig.igEndChild();
 
         // Preferencias... a esquerda; Exportar... (os 4 formatos do relatorio), Copiar Dados e Salvar (Excel) a direita
-        const has_res = app.terms_res != null and app.terms_res.?.tables.len > 0 and !app.slot.busy();
+        const has_res = app.hasTermsReport() and !app.slot.busy();
         if (sizedButton(tr("terms_preferences"), bw, false)) app.want_prefs = .terms;
         ig.igSameLine(0, -1);
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (3 * bw + 2 * gap)));
@@ -3423,17 +3440,19 @@ const App = struct {
         ig.igSameLine(0, -1);
         if (running) ig.igTextDisabled("%s", tr("busy_running").ptr) else app.sql_msg.draw();
         const g = if (app.result) |*x| x else return;
-        // o filtro ocupa a linha ate o botao Colunas (com 400 px fixos sobrava linha vazia)
-        ig.igSetNextItemWidth(ig.igGetContentRegionAvail().x - buttonWidth(tr("columns_button")) - ig.igGetStyle().*.ItemSpacing.x);
+        // o filtro ocupa a linha ate o botao Colunas e, com filtro, a contagem (antes ela saia da janela)
+        var mb: [96]u8 = undefined;
+        const count: []const u8 = if (app.result_rows) |rows| i18n.fmtCount(&mb, "rows_match", g.rows.len, .{ rows.len, g.rows.len }) else "";
+        const sp = ig.igGetStyle().*.ItemSpacing.x;
+        ig.igSetNextItemWidth(ig.igGetContentRegionAvail().x - buttonWidth(tr("columns_button")) - sp - (if (count.len > 0) textWidth(count) + sp else 0));
         if (ig.igInputTextWithHint("##rfilter", tr("search_rows"), &app.result_filter, app.result_filter.len + 1, 0, null, null)) app.refilter();
         itemTooltip(tr("search_rule"));
         ig.igSameLine(0, -1);
         columnsButton(&app.result_sel);
         // as colunas ocultas ficam na barra de baixo
-        if (app.result_rows) |rows| {
+        if (count.len > 0) {
             ig.igSameLine(0, -1);
-            var mb: [96]u8 = undefined;
-            textSlice(i18n.fmtCount(&mb, "rows_match", g.rows.len, .{ rows.len, g.rows.len }));
+            textSlice(count);
         }
         _ = drawGrid("##result", g, null, &app.result_sel, app.result_rows, .hide, &app.prefs, tr("sql_result"), 0, null);
     }
