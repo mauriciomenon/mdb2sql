@@ -24,10 +24,70 @@ pub fn tr(comptime key: []const u8) [:0]const u8 {
     };
 }
 
+// Inteiro com o separador de milhar do idioma sempre, como o num do Python: 36,804 (en), 36.804 (pt_br e es). Todo
+// inteiro de um texto do catalogo ({d}: sao todos contagens) sai assim, e a lista de tabelas tambem (revisao 30/11)
+pub const Grouped = struct {
+    n: i128,
+    sep: u8,
+
+    pub fn format(g: Grouped, w: *std.Io.Writer) std.Io.Writer.Error!void {
+        var digits: [40]u8 = undefined;
+        const s = std.fmt.bufPrint(&digits, "{d}", .{@abs(g.n)}) catch unreachable;
+        if (g.n < 0) try w.writeByte('-');
+        for (s, 0..) |c, i| {
+            if (i > 0 and (s.len - i) % 3 == 0) try w.writeByte(g.sep);
+            try w.writeByte(c);
+        }
+    }
+};
+
+fn sepOf(comptime l: Lang) u8 {
+    return if (l == .en) ',' else '.';
+}
+
+pub fn num(buf: []u8, n: anytype) []const u8 {
+    return switch (lang) {
+        inline else => |l| std.fmt.bufPrint(buf, "{f}", .{Grouped{ .n = n, .sep = sepOf(l) }}) catch buf,
+    };
+}
+
+fn isInt(comptime T: type) bool {
+    return switch (@typeInfo(T)) {
+        .int, .comptime_int => true,
+        else => false,
+    };
+}
+
+fn Grouping(comptime Args: type) type {
+    const field_types = @typeInfo(Args).@"struct".field_types;
+    var types: [field_types.len]type = undefined;
+    for (field_types, 0..) |ft, i| types[i] = if (isInt(ft)) Grouped else ft;
+    return @Tuple(&types);
+}
+
+fn grouped(comptime l: Lang, args: anytype) Grouping(@TypeOf(args)) {
+    const info = @typeInfo(@TypeOf(args)).@"struct";
+    var out: Grouping(@TypeOf(args)) = undefined;
+    inline for (info.field_names, info.field_types, 0..) |name, ft, i| {
+        out[i] = if (comptime isInt(ft)) Grouped{ .n = @field(args, name), .sep = sepOf(l) } else @field(args, name);
+    }
+    return out;
+}
+
+// o formato do catalogo com {d} trocado por {f} (o Grouped); mesmo tamanho
+fn groupedTemplate(comptime template: []const u8) []const u8 {
+    comptime {
+        var out: [template.len]u8 = undefined;
+        _ = std.mem.replace(u8, template, "{d}", "{f}", &out);
+        const final = out;
+        return &final;
+    }
+}
+
 // Texto com argumentos; o formato e o do catalogo (os tres precisam aceitar os mesmos argumentos: o compilador confere)
 pub fn fmt(buf: []u8, comptime key: []const u8, args: anytype) []const u8 {
     return switch (lang) {
-        inline else => |l| std.fmt.bufPrint(buf, @field(Catalog(l), key), args) catch buf,
+        inline else => |l| std.fmt.bufPrint(buf, groupedTemplate(@field(Catalog(l), key)), grouped(l, args)) catch buf,
     };
 }
 
@@ -60,7 +120,7 @@ pub fn yesNo(v: []const u8) []const u8 {
 
 pub fn fmtZ(buf: []u8, comptime key: []const u8, args: anytype) [:0]const u8 {
     return switch (lang) {
-        inline else => |l| std.fmt.bufPrintSentinel(buf, @field(Catalog(l), key), args, 0) catch "",
+        inline else => |l| std.fmt.bufPrintSentinel(buf, groupedTemplate(@field(Catalog(l), key)), grouped(l, args), 0) catch "",
     };
 }
 
@@ -310,7 +370,8 @@ test "Data tab count line under the grid: shown of all rows, or of the rows foun
     try t.expectEqualStrings("Tipos: mostrando 3 de 3 linhas", fmtCount(&b, "rows_showing", 3, .{ "Tipos", 3, 3 }));
     try t.expectEqualStrings("Tipos: mostrando 1 de 1 linha", fmtCount(&b, "rows_showing", 1, .{ "Tipos", 1, 1 }));
     // aba Dados (item 13 h): a pagina, de quantas (com busca ou filtro: encontradas)
-    try t.expectEqualStrings("T: linhas 1 a 100 de 36804", fmtCount(&b, "rows_page", 36804, .{ "T", 1, 100, 36804 }));
+    // com o milhar, como o Python e o Tauri (revisao 30/11; era 36804)
+    try t.expectEqualStrings("T: linhas 1 a 100 de 36.804", fmtCount(&b, "rows_page", 36804, .{ "T", 1, 100, 36804 }));
     try t.expectEqualStrings("Medições: linha 1 a 1 de 1 encontrada", fmtCount(&b, "rows_page_found", 1, .{ "Medições", 1, 1, 1 }));
     try t.expectEqualStrings("T: linhas 601 a 604 de 604 encontradas", fmtCount(&b, "rows_page_found", 604, .{ "T", 601, 604, 604 }));
     lang = .en;
@@ -356,4 +417,19 @@ test "tr and fmt follow the current language" {
     try t.expectEqualStrings("Archivo", tr("menu_file"));
     try t.expectEqualStrings("3 de 7 visibles", fmt(&b, "columns_shown", .{ 3, 7 }));
     try t.expectEqualStrings("Columnas de Tipos", fmt(&b, "columns_title", .{"Tipos"}));
+}
+
+test "review 30/11: counts with the thousands mark of the language, as Python" {
+    const saved = lang;
+    defer lang = saved;
+    var b: [128]u8 = undefined;
+    lang = .en;
+    try t.expectEqualStrings("T: rows 1 to 100 of 36,804", fmt(&b, "rows_page", .{ "T", 1, 100, @as(u64, 36804) }));
+    try t.expectEqualStrings("1,234,567", num(&b, @as(u64, 1234567)));
+    lang = .pt_br;
+    try t.expectEqualStrings("4.452", num(&b, @as(usize, 4452)));
+    lang = .es;
+    try t.expectEqualStrings("4.452", num(&b, @as(i64, 4452))); // o espanhol tambem com 4 digitos, como o Python
+    try t.expectEqualStrings("27", num(&b, @as(u32, 27)));
+    try t.expectEqualStrings("-1.000", num(&b, @as(i64, -1000)));
 }

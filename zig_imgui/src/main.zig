@@ -3141,8 +3141,8 @@ const App = struct {
             textSlice(name);
             _ = ig.igTableNextColumn();
             if (i < app.counts.len) {
-                var nb: [24]u8 = undefined;
-                const n = std.fmt.bufPrint(&nb, "{d}", .{app.counts[i]}) catch "";
+                var nb: [32]u8 = undefined;
+                const n = i18n.num(&nb, app.counts[i]); // com o milhar, como nas outras 3
                 rightAlign(textWidth(n), 0);
                 textSlice(n);
             }
