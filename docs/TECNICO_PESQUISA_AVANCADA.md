@@ -17,7 +17,9 @@ Especificacao aprovada: BRIEF secao 22 e mockup v8 (fora do repo, na pasta de tr
 - Acoes: Exportar..., Copiar Dados e Salvar so com alguma tabela achada; Copiar dos nao encontrados so com algum;
   Limpar so com algo a limpar; Pesquisar em "Esta tabela" so com uma tabela aberta.
 - Botoes da barra de cima e da aba com uma largura (maior texto nos 3 idiomas + margem) e uma altura; em destaque so
-  Pesquisar, Salvar e o Copiar dos nao encontrados. Linha tenue de 1 px (10% da cor do texto sobre o fundo).
+  Pesquisar, Salvar e o Copiar dos nao encontrados. Linha tenue de 1 px (10% da cor do texto sobre o fundo) entre a
+  entrada, o resultado e os nao encontrados. A aba rola quando nao cabe; nada rola sozinho.
+- Estas regras de desenho ficam aqui, nao nos READMEs das versoes (o README e do usuario).
 
 ## Onde esta em cada versao
 | Parte | Python (PyQt6) | Go (Wails/React) | Rust (Tauri/Svelte) | Zig (ImGui) |
