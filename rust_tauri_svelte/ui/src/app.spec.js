@@ -108,6 +108,8 @@ test('Advanced Search: lines of the box, Enter on an option is OK, progress wind
   await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(last('export')).toBeTruthy());
   expect(last('plugin:dialog|save').options.defaultPath).toMatch(/t - Advanced Search\.xlsx$/);
+  // revisao 1.4.1: o titulo da caixa como Python, Go e Zig (antes "Advanced Search report - Excel (.xlsx)")
+  expect(last('plugin:dialog|save').options.title).toBe('Advanced Search report');
   expect(last('export').request).toMatchObject({ format: 'xlsx' });
 });
 

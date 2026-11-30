@@ -1214,7 +1214,8 @@
     if (!canExport(kind)) return;
     const item = EXPORT_MENU.find(([id]) => id.split('.')[1] === kind);
     const label = Array.isArray(item[2]) ? `${t(item[1])} - ${t(`format.${format}`)}` : t(item[1]);
-    const title = label.replace(/\.\.\.$/, '');
+    // o relatorio da Pesquisa Avancada: "Relatório da Pesquisa Avançada" na caixa, sem o formato, como Python, Go e Zig
+    const title = kind === 'terms' ? t('export.terms') : label.replace(/\.\.\.$/, '');
     const { name, folder, unit, request } = EXPORTS[kind](format);
     // tabela com pesquisa ou filtro na grade (as 4 versoes): a tabela inteira ou so as linhas encontradas
     if (kind === 'table' && !everywhere && (search.trim() || filters.length)) {
