@@ -1,9 +1,11 @@
 // Data tab: the table loaded page by page, its order, value filters, search, marked rows and hidden columns
 import { useMemo } from 'react';
 import './DataTab.css';
-import type { WithSql } from './App';
+import type { AppCtx, WithSql } from './App';
 import type { Filter, Row } from './types';
-import { getWailsBridge, NO_ROWS, rowKey } from './logic';
+import { filterLabel, getWailsBridge, NO_ROWS, progressText, ROW_LIMITS, rowKey, SCOPES } from './logic';
+import { Grid } from './Grid';
+import { SchemaTable } from './SchemaTab';
 
 export function useTable(app: WithSql) {
   const { filters, hidden, hits, limit, loadedFind, markedRows, marks, num, onlyMarked, page, result } = app;
@@ -135,4 +137,146 @@ export function useTable(app: WithSql) {
     ...{ markList, shownMarked, markCount, onlyShown, isMarked, toggleMark, unmarkAll, tableColumns, dataRows },
     ...{ gridColumns, gridRows, shownColumns, numericCols, hiddenCount, colStyle, narrowed, pageText },
   };
+}
+
+// the bar over the Data grid (table name, search, scope, Rows, Columns...) and the value filters
+export function DataBar({ app }: { app: AppCtx }) {
+  const { filters, limit, scope, search, searchRef, selectedTable, setColsOpen, setScope, setSearch } = app;
+  const { setTableSearch, t, view, applyFilters, changeLimit, gridColumns } = app;
+  return (
+    <>
+      {/* only the Data tab has this bar (search, scope, Rows, Columns...), as Python: the Terms tab starts its label
+          under the tabs (review 1.4.1: the table name pushed it 30 px down), Schema its grid and SQL its box (141b:
+          no search of the result there) */}
+      {view === 'data' && (
+      <div className="content-bar">
+        <h2>{selectedTable}</h2>
+        <input
+          ref={searchRef}
+          type="search"
+          className="search"
+          placeholder={t('search.label')}
+          aria-label={t('search.label')}
+          title={t('search.tip')}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && setTableSearch(search.trim())}
+        />
+        <div className="tabs" role="radiogroup" aria-label={t('scope.label')}>
+          {SCOPES.map((s) => (
+            <button key={s} role="radio" aria-checked={scope === s} onClick={() => setScope(s)}>
+              {t(`scope.${s}`)}
+            </button>
+          ))}
+        </div>
+        <label className="field">
+          {t('rows.label')}
+          <select value={limit} onChange={(e) => changeLimit(Number(e.target.value))}>
+            {ROW_LIMITS.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button onClick={() => setColsOpen(true)} disabled={gridColumns.length === 0} title={t('cols.tip')}>
+          {t('cols.button')}
+        </button>
+      </div>
+      )}
+
+      {view === 'data' && filters.length > 0 && (
+        <div className="filters" role="group" aria-label={t('filters.group')}>
+          {filters.map((f) => (
+            <span key={f.column} className="chip">
+              <span>{t('filters.chip', filterLabel(f))}</span>
+              <button
+                aria-label={t('filters.remove', f.column)}
+                title={t('filters.removeTip')}
+                onClick={() => applyFilters(filters.filter((x) => x !== f))}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          <button onClick={() => applyFilters([])}>{t('filters.clear')}</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+// the grid area of the Data, Schema and SQL tabs (or the All tables list) and the line under it
+export function TableView({ app }: { app: AppCtx }) {
+  const { filters, limit, num, page, progress, result, rowCount, searching, selectedTable, setOnlyMarked } = app;
+  const { shownFind, shownTable, t, tableSearch, tn, view, viewName, gridRows, loadTable, markCount, narrowed } = app;
+  const { onlyShown, openHit, pageText, searchAll, shownColumns, shownHits, gridKeys } = app;
+  return (
+    <>
+      {/* tabIndex: the scroll area must be reachable and scrollable by keyboard */}
+      {view !== 'terms' && (
+      <div
+        className="table-container"
+        tabIndex={0}
+        role="region"
+        aria-label={t('grid.region', view === 'sql' ? t('sql.result') : selectedTable, viewName(view))}
+        onKeyDown={gridKeys}
+      >
+        {searchAll ? (
+          shownHits &&
+          (shownHits.length > 0 ? (
+            // as Python and Rust: "table (n)"; a click opens the table with the same search
+            <ul className="hits">
+              {shownHits.map((h) => (
+                <li key={h.table}>
+                  <button className="table-item" onClick={() => openHit(h.table)}>
+                    {t('hits.item', h.table, num(h.rows))}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="empty">{t('sidebar.noMatch')}</p>
+          ))
+        ) : view === 'schema' ? (
+          <SchemaTable app={app} />
+        ) : (
+          <Grid app={app} />
+        )}
+        {view === 'data' && !searchAll && gridRows.length === 0 && <p className="empty">{narrowed ? t('empty.noFilterMatch') : t('empty.noRows')}</p>}
+        {view === 'data' && !searchAll && gridRows.length > 0 && shownColumns.length === 0 && <p className="empty">{t('empty.noColumns')}</p>}
+      </div>
+      )}
+
+      {view !== 'terms' && (
+        <footer className="info">
+          {/* with marked rows: their count, and on the right the discreet "Only marked" (View > Only marked rows) */}
+          {view === 'data' && !searchAll && markCount > 0 && (
+            <label className="only-marked">
+              <input type="checkbox" checked={onlyShown} onChange={(e) => setOnlyMarked(e.target.checked)} />
+              {t('mark.only')}
+            </label>
+          )}
+          {view === 'sql'
+            ? result && tn('info.sql', result.rows.length, result.rows.length) + (result.more ? t('info.sqlLimit', limit) : '')
+            : searchAll
+              ? shownHits
+                ? tn('info.searchAll', shownHits.length, shownHits.length, tableSearch)
+                : searching && progressText(t('job.searching'), progress, t)
+              : pageText() + (markCount > 0 ? tn('mark.count', markCount, markCount) : '')}
+          {/* pages of the Data tab (standard 13h): previous and next, disabled at the ends */}
+          {view === 'data' && !searchAll && rowCount > 0 && (
+            <span className="pager">
+              <button aria-label={t('page.prev')} title={t('page.prev')} disabled={page === 0} onClick={() => loadTable(shownTable, limit, filters, shownFind, page - 1)}>
+                ◀
+              </button>
+              <button aria-label={t('page.next')} title={t('page.next')} disabled={(page + 1) * limit >= rowCount} onClick={() => loadTable(shownTable, limit, filters, shownFind, page + 1)}>
+                ▶
+              </button>
+            </span>
+          )}
+        </footer>
+      )}
+    </>
+  );
 }

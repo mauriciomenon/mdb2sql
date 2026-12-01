@@ -1,8 +1,11 @@
 // Advanced Search: the pasted terms searched in every column of the tables, the result and its copies
 import { useMemo } from 'react';
 import './TermsTab.css';
-import type { WithExporting } from './App';
-import { parseTerms, rowToTsv, termLines, tsvField } from './logic';
+import type { AppCtx, WithExporting } from './App';
+import { parseTerms, REPORT_FORMATS, rowToTsv, SAME_BUTTONS, sumRows, termLines, tsvField } from './logic';
+import { Grid } from './Grid';
+import { MenuList } from './Menu';
+import { Sized } from './Sized';
 
 export function useTerms(app: WithExporting) {
   const { busy, ignore, match, selectedTable, setJob, setProgress, setTermsRes, setTermsTable, setTermsText } = app;
@@ -77,4 +80,108 @@ export function useTerms(app: WithExporting) {
     ...{ termsInfo, inputLines, canSearchTerms, runTerms, termsHits, copyHits, termsFound, notFound, termsKeys },
     ...{ clearTerms },
   };
+}
+
+// the Advanced Search tab
+export function TermsTab({ app }: { app: AppCtx }) {
+  const { num, openMenu, setPrefsOpen, setTermsTable, setTermsText, t, termGrid, termsRef, termsRes } = app;
+  const { termsTable, termsText, tn, view, viewName, copyText, exportTerms, formats, canSearchTerms } = app;
+  const { clearTerms, copyHits, inputLines, notFound, runTerms, termsFound, termsHits, termsKeys, gridKeys } = app;
+  const { toggleMenu } = app;
+  return (
+    <>
+      {/* Advanced Search (standard 22, mockup v8), top to bottom: the label and the terms (Enter searches, Ctrl+Enter
+          a new line), then "N input lines" | Clear Search; a faint line; the result (summary, tables and grid,
+          "showing"), then Preferences... | Export... Copy Data Save; a faint line; the terms not found with Copy
+          under them at the right. Every button the same size; Search, Save and that Copy highlighted. The tab
+          scrolls when it does not fit; nothing scrolls by itself */}
+      {view === 'terms' && (
+        <div className="terms">
+          <label className="terms-label" htmlFor="terms-text">
+            {t('terms.label')}
+          </label>
+          <textarea
+            id="terms-text"
+            ref={termsRef}
+            className="terms-text"
+            rows={8}
+            aria-label={t('tab.terms')}
+            placeholder={t('terms.hint')}
+            spellCheck={false}
+            value={termsText}
+            onChange={(e) => setTermsText(e.target.value)}
+            onKeyDown={termsKeys}
+          />
+          <div className="terms-bar">
+            <span className="info">{tn('terms.lines', inputLines, num(inputLines))}</span>
+            <button disabled={!termsText && !termsRes} onClick={clearTerms}>
+              <Sized text={t('terms.clear')} all={SAME_BUTTONS} />
+            </button>
+            <button className="primary" disabled={!canSearchTerms} onClick={runTerms} title="Enter">
+              <Sized text={t('terms.search')} all={SAME_BUTTONS} />
+            </button>
+          </div>
+          <hr className="faint" />
+          <section className="terms-result" aria-label={t('terms.result')}>
+            {termsRes && (
+              <>
+                <p className="terms-summary">
+                  {t(
+                    'terms.summary',
+                    tn('terms.found', termsRes.res.terms.length, num(termsRes.res.terms.length - termsRes.res.notFound.length), num(termsRes.res.terms.length)),
+                    tn('terms.rows', sumRows(termsRes.res.tables), num(sumRows(termsRes.res.tables))),
+                    tn('terms.tables', termsRes.res.tables.length, num(termsRes.res.tables.length)),
+                  ) + (termsRes.only ? ` ${t('terms.onlyIn', termsRes.only)}` : '')}
+                </p>
+                <div className="terms-hits">
+                  <ul className="hits">
+                    {termsRes.res.tables.map((h) => (
+                      <li key={h.table}>
+                        <button className="table-item" aria-current={h.table === termsTable ? 'true' : undefined} onClick={() => setTermsTable(h.table)}>
+                          {t('hits.item', h.table, num(h.rows))}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="table-container" tabIndex={0} role="region" aria-label={t('grid.region', termsTable, viewName(view))} onKeyDown={gridKeys}>
+                    {termGrid && <Grid app={app} />}
+                  </div>
+                </div>
+                <footer className="info">{termGrid && tn('info.showing', termsHits, termsTable, num(termGrid.rows.length), num(termsHits))}</footer>
+              </>
+            )}
+          </section>
+          <div className="terms-actions">
+            <button onClick={() => setPrefsOpen('terms')}>
+              <Sized text={t('terms.preferences')} all={SAME_BUTTONS} />
+            </button>
+            <div className="menu-root">
+              <button aria-haspopup="menu" aria-expanded={openMenu === 'termsOut'} disabled={!termsFound} onClick={toggleMenu('termsOut')}>
+                <Sized text={t('top.export')} all={SAME_BUTTONS} />
+              </button>
+              {openMenu === 'termsOut' && <MenuList items={formats(REPORT_FORMATS, exportTerms)} label={t('export.terms')} className="dropdown right up" />}
+            </div>
+            <button disabled={!termsFound} onClick={copyHits}>
+              <Sized text={t('terms.copyRows')} all={SAME_BUTTONS} />
+            </button>
+            <button className="primary" disabled={!termsFound} onClick={() => exportTerms('xlsx')}>
+              <Sized text={t('terms.save')} all={SAME_BUTTONS} />
+            </button>
+          </div>
+          <hr className="faint" />
+          <div className="terms-missing">
+            <h3>{t('terms.notFound', num(notFound.length))}</h3>
+            <textarea readOnly rows={5} aria-label={t('terms.notFound', num(notFound.length))} value={notFound.join('\n')} />
+            <button
+              className="primary"
+              disabled={notFound.length === 0}
+              onClick={() => copyText(notFound.join('\r\n'), tn('copied.terms', notFound.length, notFound.length))}
+            >
+              <Sized text={t('status.copy')} all={SAME_BUTTONS} />
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
 }

@@ -1,6 +1,6 @@
 // SQL tab: one read-only query at a time, the result in the grid
 import './SqlTab.css';
-import type { WithSettings } from './App';
+import type { AppCtx, WithSettings } from './App';
 import { getWailsBridge, sqlErrorSummary } from './logic';
 
 export function useSql(app: WithSettings) {
@@ -37,4 +37,38 @@ export function useSql(app: WithSettings) {
     }
   }
   return { runSql };
+}
+
+// the SQL box and Run (Ctrl+Enter) or Cancel
+export function SqlBar({ app }: { app: AppCtx }) {
+  const { querying, setSql, sql, sqlRef, t, view, runSql, bridge } = app;
+  return (
+    <>
+      {view === 'sql' && (
+        <div className="sql-bar">
+          <textarea
+            ref={sqlRef}
+            aria-label={t('sql.label')}
+            placeholder={t('sql.placeholder')}
+            spellCheck={false}
+            value={sql}
+            onChange={(e) => setSql(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                runSql();
+              }
+            }}
+          />
+          {querying ? (
+            <button onClick={() => bridge?.CancelJob?.()}>{t('sql.cancel')}</button>
+          ) : (
+            <button onClick={() => runSql()} title="Ctrl+Enter">
+              {t('sql.run')}
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
 }

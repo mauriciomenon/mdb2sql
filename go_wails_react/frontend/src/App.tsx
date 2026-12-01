@@ -4,21 +4,19 @@
 
 import { useEffect, useRef } from 'react';
 import './App.css';
-import './Grid.css';
 import { LANGS, translate } from './i18n';
-import { aboutLines, clampLogHeight, clampNavWidth, filterLabel, gridText, nullableText, progressText, REPORT_FORMATS, REPOS, ROW_LIMITS, SAME_BUTTONS, SCOPES, sumRows, TYPING_PAUSE, VIEWS } from './logic';
+import { aboutLines, clampLogHeight, clampNavWidth, progressText, REPOS, SCOPES, TYPING_PAUSE, VIEWS } from './logic';
 import { useAppState } from './state';
 import { useStatus } from './StatusBar';
 import { PrefsDialog, useSettings } from './Preferences';
-import { useSql } from './SqlTab';
-import { useTable } from './DataTab';
+import { SqlBar, useSql } from './SqlTab';
+import { DataBar, TableView, useTable } from './DataTab';
 import { useExporting } from './exporting';
-import { useTerms } from './TermsTab';
+import { TermsTab, useTerms } from './TermsTab';
 import { ColumnsDialog, ExportAskDialog, QuestionDialog, useDialogs } from './dialogs';
 import { useDatabase } from './database';
 import { useActions } from './actions';
 import { keepInWindow, MenuList } from './Menu';
-import { Sized } from './Sized';
 import { TopBar } from './TopBar';
 import { Sidebar } from './Sidebar';
 
@@ -51,22 +49,17 @@ function App() {
   const app = useApp();
   const { about, busy, colsOpen, converted, dbName, defaultScope, defaultScopeRef, displayWarn, exportAsk } = app;
   const { favorites, filter, filters, hidden, job, lang, langRef, latest, limit, loadedFind, logHeight } = app;
-  const { logLines, logOpen, markReq, menu, navWidth, num, openMenu, page, prefsOpen, progress, querying } = app;
-  const { question, result, rowCount, savedPrefs, schema, scope, search, searching, searchRef, searchReq, sel } = app;
-  const { selectedTable, setAbout, setColsOpen, setDefaultScope, setDisplayWarn, setHidden, setHits, setLang } = app;
-  const { setLogHeight, setMarkedRows, setMenu, setNavWidth, setOnlyMarked, setOpenMenu, setPrefsOpen } = app;
-  const { setProgress, setScope, setSearch, setSearching, setSel, setShowNull, setSql, setStatusText } = app;
-  const { setTableFilter, setTableSearch, setTermGrid, setTermsTable, setTermsText, setThemeState, setView } = app;
-  const { setWidths, shownFind, shownTable, showNull, sort, source, sql, sqlRef, started, t, tables } = app;
-  const { tableSearch, termGrid, termGridReq, termsRef, termsRes, termsTable, termsText, theme, tn } = app;
+  const { logLines, logOpen, markReq, menu, navWidth, openMenu, prefsOpen, progress, question, savedPrefs } = app;
+  const { search, searchReq, selectedTable, setAbout, setColsOpen, setDefaultScope, setDisplayWarn, setHidden } = app;
+  const { setHits, setLang, setLogHeight, setMarkedRows, setMenu, setNavWidth, setOnlyMarked, setOpenMenu } = app;
+  const { setPrefsOpen, setProgress, setScope, setSearching, setSel, setShowNull, setStatusText } = app;
+  const { setTableFilter, setTableSearch, setTermGrid, setThemeState, setView, setWidths, shownTable } = app;
+  const { showNull, source, started, t, tables, tableSearch, termGridReq, termsRes, termsTable, theme, tn } = app;
   const { toggleFavorite, view, viewName, addLog, copyLog, copyText, fail, shownStatus, toggleLog } = app;
-  const { applyTermPrefs, chooseDefaultScope, chooseLang, chooseShowNull, chooseTheme, termPrefs, runSql } = app;
-  const { applyFilters, changeLimit, colStyle, gridColumns, gridRows, hiddenCount, isMarked, loadTable } = app;
-  const { markCount, markList, narrowed, numericCols, onlyShown, openHit, pageText, searchAll } = app;
-  const { setColumnHidden, shownColumns, shownHits, sortBy, toggleMark, bridge, exportTerms, formats, save } = app;
-  const { canSearchTerms, clearTerms, copyHits, inputLines, notFound, runTerms, termsFound, termsHits } = app;
-  const { termsKeys, anyModal, dialogOpen, closeDatabase, loadDatabase, openPath, quit, reload, cellItems } = app;
-  const { focusSearch, goTables, gridKeys, showView, toggleMenu } = app;
+  const { applyTermPrefs, chooseDefaultScope, chooseLang, chooseShowNull, chooseTheme, termPrefs, gridColumns } = app;
+  const { hiddenCount, loadTable, markCount, markList, searchAll, setColumnHidden, shownColumns, bridge, save } = app;
+  const { anyModal, dialogOpen, closeDatabase, loadDatabase, openPath, quit, reload, cellItems, focusSearch } = app;
+  const { goTables, showView } = app;
   useEffect(() => setSel(null), [view]); // Edit > Copy... never copies a cell of another tab
 
   useEffect(() => {
@@ -139,21 +132,6 @@ function App() {
     const startY = e.clientY;
     const startH = logHeight;
     const move = (ev: MouseEvent) => setLogHeight(clampLogHeight(startH + startY - ev.clientY, window.innerHeight));
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-  }
-
-  // dragging the right edge of a Data header sets the column width (header menu > Size column to fit undoes it)
-  function startColResize(e: React.MouseEvent<HTMLElement>, col: string) {
-    e.preventDefault();
-    e.stopPropagation();
-    const startX = e.clientX;
-    const startW = e.currentTarget.parentElement!.getBoundingClientRect().width;
-    const move = (ev: MouseEvent) => setWidths((old) => ({ ...old, [col]: Math.max(24, Math.round(startW + ev.clientX - startX)) }));
     const up = () => {
       window.removeEventListener('mousemove', move);
       window.removeEventListener('mouseup', up);
@@ -274,7 +252,6 @@ function App() {
   useEffect(() => {
     for (const el of Array.from(appRef.current?.children ?? [])) el.toggleAttribute('inert', anyModal && !el.classList.contains('backdrop'));
   }, [anyModal]);
-  const nullText = showNull ? t('cell.null') : '';
 
   latest.current = {
     ...{ openPath, loadDatabase, quit, reload, focusSearch, showView },
@@ -285,73 +262,6 @@ function App() {
     modal: () => dialogOpen,
     busy: () => busy,
   };
-
-  const grid = (
-    <table>
-      <thead>
-        <tr>
-          {/* Data: the narrow column of the boxes that mark rows, no title (its tip says what it is) */}
-          {view === 'data' && <th className="mark" title={t('mark.tip')} />}
-          {shownColumns.map((col) => (
-            <th
-              key={col}
-              scope="col"
-              className={numericCols.has(col) ? 'num' : undefined}
-              style={colStyle(col)}
-              title={col}
-              aria-sort={view === 'data' && sort?.column === col ? (sort.desc ? 'descending' : 'ascending') : undefined}
-              onClick={view === 'data' ? (e) => !(e.target as HTMLElement).classList.contains('col-resize') && sortBy(col) : undefined}
-              onContextMenu={
-                view === 'data'
-                  ? (e) => {
-                      e.preventDefault();
-                      setOpenMenu(null);
-                      setMenu({ x: e.clientX, y: e.clientY, header: col });
-                    }
-                  : undefined
-              }
-            >
-              {col}
-              {view === 'data' && sort?.column === col && <span className="sort-mark" aria-hidden="true">{sort.desc ? ' ▼' : ' ▲'}</span>}
-              {view === 'data' && <span className="col-resize" onMouseDown={(e) => startColResize(e, col)} />}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {gridRows.map((row, idx) => (
-          <tr key={idx} className={sel?.row === row ? 'selected' : undefined}>
-            {view === 'data' && (
-              <td className="mark">
-                <input type="checkbox" aria-label={t('mark.tip')} checked={isMarked(row)} onChange={() => toggleMark(row)} />
-              </td>
-            )}
-            {shownColumns.map((col) => (
-              <td
-                key={col}
-                className={typeof row[col] === 'number' ? 'num' : undefined}
-                style={colStyle(col)}
-                aria-selected={sel?.row === row && sel.col === col ? 'true' : undefined}
-                tabIndex={-1} // focusable: keyboard and UI Automation can select a cell and open its menu (menu key)
-                onFocus={() => setSel({ row, col })}
-                onClick={() => setSel({ row, col })}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setOpenMenu(null);
-                  setSel({ row, col });
-                  // the menu key may report no position: open the menu under the cell
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setMenu(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left + 8, y: r.bottom });
-                }}
-              >
-                {gridText(row[col], nullText)}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
 
   return (
     <div className="app" ref={appRef} style={{ gridTemplateColumns: `${navWidth}px minmax(0, 1fr)` }}>
@@ -372,264 +282,13 @@ function App() {
                 </button>
               ))}
             </div>
-            {/* only the Data tab has this bar (search, scope, Rows, Columns...), as Python: the Terms tab starts its label
-                under the tabs (review 1.4.1: the table name pushed it 30 px down), Schema its grid and SQL its box (141b:
-                no search of the result there) */}
-            {view === 'data' && (
-            <div className="content-bar">
-              <h2>{selectedTable}</h2>
-              <input
-                ref={searchRef}
-                type="search"
-                className="search"
-                placeholder={t('search.label')}
-                aria-label={t('search.label')}
-                title={t('search.tip')}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && setTableSearch(search.trim())}
-              />
-              <div className="tabs" role="radiogroup" aria-label={t('scope.label')}>
-                {SCOPES.map((s) => (
-                  <button key={s} role="radio" aria-checked={scope === s} onClick={() => setScope(s)}>
-                    {t(`scope.${s}`)}
-                  </button>
-                ))}
-              </div>
-              <label className="field">
-                {t('rows.label')}
-                <select value={limit} onChange={(e) => changeLimit(Number(e.target.value))}>
-                  {ROW_LIMITS.map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button onClick={() => setColsOpen(true)} disabled={gridColumns.length === 0} title={t('cols.tip')}>
-                {t('cols.button')}
-              </button>
-            </div>
-            )}
+            <DataBar app={app} />
 
-            {view === 'data' && filters.length > 0 && (
-              <div className="filters" role="group" aria-label={t('filters.group')}>
-                {filters.map((f) => (
-                  <span key={f.column} className="chip">
-                    <span>{t('filters.chip', filterLabel(f))}</span>
-                    <button
-                      aria-label={t('filters.remove', f.column)}
-                      title={t('filters.removeTip')}
-                      onClick={() => applyFilters(filters.filter((x) => x !== f))}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-                <button onClick={() => applyFilters([])}>{t('filters.clear')}</button>
-              </div>
-            )}
+            <SqlBar app={app} />
 
-            {view === 'sql' && (
-              <div className="sql-bar">
-                <textarea
-                  ref={sqlRef}
-                  aria-label={t('sql.label')}
-                  placeholder={t('sql.placeholder')}
-                  spellCheck={false}
-                  value={sql}
-                  onChange={(e) => setSql(e.target.value)}
-                  onKeyDown={(e) => {
-                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                      e.preventDefault();
-                      runSql();
-                    }
-                  }}
-                />
-                {querying ? (
-                  <button onClick={() => bridge?.CancelJob?.()}>{t('sql.cancel')}</button>
-                ) : (
-                  <button onClick={() => runSql()} title="Ctrl+Enter">
-                    {t('sql.run')}
-                  </button>
-                )}
-              </div>
-            )}
+            <TermsTab app={app} />
 
-            {/* Advanced Search (standard 22, mockup v8), top to bottom: the label and the terms (Enter searches, Ctrl+Enter
-                a new line), then "N input lines" | Clear Search; a faint line; the result (summary, tables and grid,
-                "showing"), then Preferences... | Export... Copy Data Save; a faint line; the terms not found with Copy
-                under them at the right. Every button the same size; Search, Save and that Copy highlighted. The tab
-                scrolls when it does not fit; nothing scrolls by itself */}
-            {view === 'terms' && (
-              <div className="terms">
-                <label className="terms-label" htmlFor="terms-text">
-                  {t('terms.label')}
-                </label>
-                <textarea
-                  id="terms-text"
-                  ref={termsRef}
-                  className="terms-text"
-                  rows={8}
-                  aria-label={t('tab.terms')}
-                  placeholder={t('terms.hint')}
-                  spellCheck={false}
-                  value={termsText}
-                  onChange={(e) => setTermsText(e.target.value)}
-                  onKeyDown={termsKeys}
-                />
-                <div className="terms-bar">
-                  <span className="info">{tn('terms.lines', inputLines, num(inputLines))}</span>
-                  <button disabled={!termsText && !termsRes} onClick={clearTerms}>
-                    <Sized text={t('terms.clear')} all={SAME_BUTTONS} />
-                  </button>
-                  <button className="primary" disabled={!canSearchTerms} onClick={runTerms} title="Enter">
-                    <Sized text={t('terms.search')} all={SAME_BUTTONS} />
-                  </button>
-                </div>
-                <hr className="faint" />
-                <section className="terms-result" aria-label={t('terms.result')}>
-                  {termsRes && (
-                    <>
-                      <p className="terms-summary">
-                        {t(
-                          'terms.summary',
-                          tn('terms.found', termsRes.res.terms.length, num(termsRes.res.terms.length - termsRes.res.notFound.length), num(termsRes.res.terms.length)),
-                          tn('terms.rows', sumRows(termsRes.res.tables), num(sumRows(termsRes.res.tables))),
-                          tn('terms.tables', termsRes.res.tables.length, num(termsRes.res.tables.length)),
-                        ) + (termsRes.only ? ` ${t('terms.onlyIn', termsRes.only)}` : '')}
-                      </p>
-                      <div className="terms-hits">
-                        <ul className="hits">
-                          {termsRes.res.tables.map((h) => (
-                            <li key={h.table}>
-                              <button className="table-item" aria-current={h.table === termsTable ? 'true' : undefined} onClick={() => setTermsTable(h.table)}>
-                                {t('hits.item', h.table, num(h.rows))}
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                        <div className="table-container" tabIndex={0} role="region" aria-label={t('grid.region', termsTable, viewName(view))} onKeyDown={gridKeys}>
-                          {termGrid && grid}
-                        </div>
-                      </div>
-                      <footer className="info">{termGrid && tn('info.showing', termsHits, termsTable, num(termGrid.rows.length), num(termsHits))}</footer>
-                    </>
-                  )}
-                </section>
-                <div className="terms-actions">
-                  <button onClick={() => setPrefsOpen('terms')}>
-                    <Sized text={t('terms.preferences')} all={SAME_BUTTONS} />
-                  </button>
-                  <div className="menu-root">
-                    <button aria-haspopup="menu" aria-expanded={openMenu === 'termsOut'} disabled={!termsFound} onClick={toggleMenu('termsOut')}>
-                      <Sized text={t('top.export')} all={SAME_BUTTONS} />
-                    </button>
-                    {openMenu === 'termsOut' && <MenuList items={formats(REPORT_FORMATS, exportTerms)} label={t('export.terms')} className="dropdown right up" />}
-                  </div>
-                  <button disabled={!termsFound} onClick={copyHits}>
-                    <Sized text={t('terms.copyRows')} all={SAME_BUTTONS} />
-                  </button>
-                  <button className="primary" disabled={!termsFound} onClick={() => exportTerms('xlsx')}>
-                    <Sized text={t('terms.save')} all={SAME_BUTTONS} />
-                  </button>
-                </div>
-                <hr className="faint" />
-                <div className="terms-missing">
-                  <h3>{t('terms.notFound', num(notFound.length))}</h3>
-                  <textarea readOnly rows={5} aria-label={t('terms.notFound', num(notFound.length))} value={notFound.join('\n')} />
-                  <button
-                    className="primary"
-                    disabled={notFound.length === 0}
-                    onClick={() => copyText(notFound.join('\r\n'), tn('copied.terms', notFound.length, notFound.length))}
-                  >
-                    <Sized text={t('status.copy')} all={SAME_BUTTONS} />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* tabIndex: the scroll area must be reachable and scrollable by keyboard */}
-            {view !== 'terms' && (
-            <div
-              className="table-container"
-              tabIndex={0}
-              role="region"
-              aria-label={t('grid.region', view === 'sql' ? t('sql.result') : selectedTable, viewName(view))}
-              onKeyDown={gridKeys}
-            >
-              {searchAll ? (
-                shownHits &&
-                (shownHits.length > 0 ? (
-                  // as Python and Rust: "table (n)"; a click opens the table with the same search
-                  <ul className="hits">
-                    {shownHits.map((h) => (
-                      <li key={h.table}>
-                        <button className="table-item" onClick={() => openHit(h.table)}>
-                          {t('hits.item', h.table, num(h.rows))}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="empty">{t('sidebar.noMatch')}</p>
-                ))
-              ) : view === 'schema' ? (
-                <table className="schema">
-                  <thead>
-                    <tr>
-                      <th scope="col">{t('schema.column')}</th>
-                      <th scope="col">{t('schema.type')}</th>
-                      <th scope="col">{t('schema.nullable')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {schema.map((col) => (
-                      <tr key={col.name}>
-                        <td>{col.name}</td>
-                        <td>{col.type}</td>
-                        <td>{nullableText(col.null, t)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                grid
-              )}
-              {view === 'data' && !searchAll && gridRows.length === 0 && <p className="empty">{narrowed ? t('empty.noFilterMatch') : t('empty.noRows')}</p>}
-              {view === 'data' && !searchAll && gridRows.length > 0 && shownColumns.length === 0 && <p className="empty">{t('empty.noColumns')}</p>}
-            </div>
-            )}
-
-            {view !== 'terms' && (
-              <footer className="info">
-                {/* with marked rows: their count, and on the right the discreet "Only marked" (View > Only marked rows) */}
-                {view === 'data' && !searchAll && markCount > 0 && (
-                  <label className="only-marked">
-                    <input type="checkbox" checked={onlyShown} onChange={(e) => setOnlyMarked(e.target.checked)} />
-                    {t('mark.only')}
-                  </label>
-                )}
-                {view === 'sql'
-                  ? result && tn('info.sql', result.rows.length, result.rows.length) + (result.more ? t('info.sqlLimit', limit) : '')
-                  : searchAll
-                    ? shownHits
-                      ? tn('info.searchAll', shownHits.length, shownHits.length, tableSearch)
-                      : searching && progressText(t('job.searching'), progress, t)
-                    : pageText() + (markCount > 0 ? tn('mark.count', markCount, markCount) : '')}
-                {/* pages of the Data tab (standard 13h): previous and next, disabled at the ends */}
-                {view === 'data' && !searchAll && rowCount > 0 && (
-                  <span className="pager">
-                    <button aria-label={t('page.prev')} title={t('page.prev')} disabled={page === 0} onClick={() => loadTable(shownTable, limit, filters, shownFind, page - 1)}>
-                      ◀
-                    </button>
-                    <button aria-label={t('page.next')} title={t('page.next')} disabled={(page + 1) * limit >= rowCount} onClick={() => loadTable(shownTable, limit, filters, shownFind, page + 1)}>
-                      ▶
-                    </button>
-                  </span>
-                )}
-              </footer>
-            )}
+            <TableView app={app} />
           </>
         )}
       </main>
