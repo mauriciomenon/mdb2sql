@@ -10,7 +10,8 @@
 
   // secao 22: os botoes da barra de cima e da Pesquisa Avancada com uma largura so, a do maior texto deles nos 3
   // idiomas + 32 px com a borda (medida uma vez: o texto num clone invisivel do Abrir..., sem margem nem borda),
-  // nunca a do proprio texto. O par OK/Cancelar das Preferencias tem a largura dele, como nas outras 3
+  // nunca a do proprio texto. O par OK/Cancelar das Preferencias: o maior dos dois, nunca menos que os da barra
+  // (padrao dos dialogos, decisao 2)
   const SAME_KEYS = ['file.open', 'header.export', 'terms.clear', 'terms.search', 'terms.preferences', 'terms.copyRows', 'file.save', 'status.copy'];
   const PAIR_KEYS = ['common.ok', 'common.cancel'];
   function measureSame(button) {
@@ -25,7 +26,7 @@
         }),
       );
     sameWidth = `${sameButtonWidth(widths(SAME_KEYS))}px`;
-    pairWidth = `${sameButtonWidth(widths(PAIR_KEYS))}px`;
+    pairWidth = `${sameButtonWidth(widths([...PAIR_KEYS, ...SAME_KEYS]))}px`;
     probe.remove();
   }
   let pathFocused = $state(false); // campo do caminho em edicao: mostra o texto inteiro, sem cortar o comeco

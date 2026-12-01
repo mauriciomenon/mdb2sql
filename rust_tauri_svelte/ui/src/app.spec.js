@@ -686,6 +686,37 @@ test('export and save progress say Export / Save and the file name, as Python; t
   await waitFor(() => expect(progress.open).toBe(false));
 });
 
+// padrao dos dialogos 01/12 (TA-A8, TA-A9, decisoes 2, 3, 11 e 14): Configuracoes > Preferencias do tamanho da maior aba
+// (as duas paginas montadas no mesmo lugar, a outra invisivel, inerte e fora da leitura de tela), minimo de 460 px; as
+// da aba, minimo de 340 px; as abas como as da janela; OK sem cor de destaque e da largura padrao; o X = Cancelar
+test('Preferences keep their size across tabs; tabs as the window ones; OK without accent; the X cancels', async () => {
+  await openApp();
+  await pick('Settings', 'Preferences...');
+  const prefs = dialog('prefs');
+  await waitFor(() => expect(prefs.open).toBe(true));
+  expect(prefs.classList.contains('settings')).toBe(true);
+  const pages = () => [...prefs.querySelectorAll('.pref-page')].map((p) => [p.classList.contains('inactive'), p.getAttribute('aria-hidden'), !!p.inert]);
+  expect(pages()).toEqual([[false, null, false], [true, 'true', true]]);
+  const tabs = [...prefs.querySelectorAll('[role="tab"]')];
+  expect(tabs.map((b) => [b.textContent, b.classList.contains('secondary')])).toEqual([['General', false], ['Advanced Search', false]]);
+  await fireEvent.click(tabs[1]);
+  expect(pages()).toEqual([[true, 'true', true], [false, null, false]]);
+  const actions = [...prefs.querySelectorAll('.actions button')];
+  expect(actions.map((b) => [b.textContent, b.classList.contains('default'), b.classList.contains('secondary')])).toEqual([['OK', true, true], ['Cancel', false, true]]);
+  expect(actions.map((b) => b.style.width)).toEqual(Array(2).fill(widest(['common.ok', 'common.cancel'])));
+  await fireEvent.click(within(prefs).getByRole('radio', { name: 'Contains' }));
+  const saves = count('save_setting');
+  await fireEvent.click(prefs.querySelector('.dialog-x'));
+  expect(prefs.open).toBe(false);
+  expect(count('save_setting')).toBe(saves);
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
+  await waitFor(() => expect(prefs.open).toBe(true));
+  expect(prefs.classList.contains('settings')).toBe(false);
+  expect(within(prefs).getByRole('radio', { name: 'Contains' }).checked).toBe(false);
+  expect(prefs.querySelectorAll('.pref-page')).toHaveLength(1);
+});
+
 // ---------- exportacoes ----------
 
 // padrao item 17: tabela com pesquisa (ou filtro) pergunta tabela inteira ou so as N linhas; a pesquisa que ainda esperava
@@ -1746,7 +1777,8 @@ test('Preferences: Enter on Cancel does not save, one radio group per question, 
   expect(groups).toEqual([['Term matching', ['Term matching']], ['Search in', ['Search in']], ['Input lines', []]]);
   const ok = within(prefs).getByRole('button', { name: 'OK' });
   const cancel = within(prefs).getByRole('button', { name: 'Cancel' });
-  expect([ok.style.width, cancel.style.width]).toEqual(Array(2).fill(`${Math.ceil(Math.max(...LANGS.flatMap(([c]) => ['common.ok', 'common.cancel'].map((k) => translator(c)(k).length * 7)))) + 32}px`));
+  // padrao dos dialogos (decisao 2): nunca menos que os botoes da barra de cima
+  expect([ok.style.width, cancel.style.width]).toEqual(Array(2).fill(widest(['common.ok', 'common.cancel'])));
   await fireEvent.click(within(prefs).getByRole('radio', { name: 'Contains' }));
   await fireEvent.keyDown(cancel, { key: 'Enter' });
   expect(prefs.open).toBe(true);

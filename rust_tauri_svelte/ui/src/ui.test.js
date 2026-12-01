@@ -20,6 +20,20 @@ const rule = (text, sel) => text.match(new RegExp(`\\n {2}${sel.replace(/[.[\]()
 
 // ---------- CSS ----------
 
+// padrao dos dialogos 01/12 (decisao 14, TA-A8, TA-A9): Preferencias da aba com minimo de 340 px, as de Configuracoes
+// com 460 (a caixa inteira); as duas paginas no mesmo lugar (grid), a inativa invisivel: a caixa nao muda ao trocar a
+// aba; as abas sem estilo proprio (as da janela, so sem a margem dos botoes de dialogo)
+test('Preferences: 340 and 460 px minimum, the same size on both tabs, the window tabs', () => {
+  const dialogs = css('./Dialogs.svelte');
+  assert.match(rule(dialogs, 'dialog.prefs'), /box-sizing: border-box;\s*min-width: 340px;/);
+  assert.match(rule(dialogs, 'dialog.prefs.settings'), /min-width: 460px;/);
+  assert.match(rule(dialogs, '.pref-pages'), /display: grid;/);
+  assert.match(rule(dialogs, '.pref-pages > .pref-page'), /grid-area: 1 \/ 1;/);
+  assert.match(rule(dialogs, '.pref-page.inactive'), /visibility: hidden;/);
+  assert.equal(rule(dialogs, 'dialog.prefs .tabs button').trim(), 'margin: 0;');
+  assert.doesNotMatch(dialogs, /dialog\.prefs \.tabs button\.active|inset 0 -2px/);
+});
+
 // padrao dos dialogos 01/12 (TA-A7): o progresso cresce com o texto, de 460 px ate a janela (o rotulo do Python nao
 // quebra); o Cancelar a direita, numa linha de botoes como as outras caixas
 test('the progress box grows with its text from 460 px', () => {

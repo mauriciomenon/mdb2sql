@@ -106,43 +106,54 @@
       {/each}
     </fieldset>
   {/snippet}
-  <dialog bind:this={prefsDialog} class="prefs" aria-labelledby="prefs-title" onclose={() => (prefs = null)} onkeydown={prefsKey}>
+  <!-- Configuracoes > Preferencias (settings): minimo de 460 px; as da aba, de 340; as duas paginas montadas no mesmo
+       lugar e a caixa do tamanho da maior: nao muda ao trocar a aba, como o QTabWidget do Python (decisao 14). O X =
+       Cancelar (decisao 11) -->
+  <dialog bind:this={prefsDialog} class="prefs" class:settings={prefs?.general} aria-labelledby="prefs-title" onclose={() => (prefs = null)} onkeydown={prefsKey}>
     {#if prefs}
+      <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => prefsDialog.close()}>×</button>
       <h2 id="prefs-title">{prefs.general ? t('prefs.title') : t('terms.prefsTitle')}</h2>
       {#if prefs.general}
         <div class="tabs" role="tablist">
           {#each [['general', 'prefs.general'], ['terms', 'tabs.terms']] as [id, key]}
-            <button type="button" role="tab" class="secondary" class:active={prefs.tab === id} aria-selected={prefs.tab === id} onclick={() => (prefs = { ...prefs, tab: id })}>{t(key)}</button>
+            <button type="button" role="tab" class:active={prefs.tab === id} aria-selected={prefs.tab === id} onclick={() => (prefs = { ...prefs, tab: id })}>{t(key)}</button>
           {/each}
         </div>
       {/if}
-      <div class="pref-page">
-        {#if prefs.general && prefs.tab === 'general'}
+      <div class="pref-pages">
+        {#if prefs.general}
           {@const g = prefs.general}
           {@const setG = (change) => (prefs = { ...prefs, general: { ...g, ...change } })}
-          {@render radios(t('settings.theme'), THEMES.map(([key], i) => [i, t(key)]), g.theme, (theme) => setG({ theme }))}
-          <hr class="faint" />
-          {@render radios(t('settings.language'), LANGS.map(([code, name]) => [code, name]), g.lang, (lang) => setG({ lang }))}
-          <hr class="faint" />
-          {@render radios(t('settings.searchScope'), SCOPES.map(([id, key]) => [id, t(key)]), g.scope, (scope) => setG({ scope }))}
-          <hr class="faint" />
-          <label><input type="checkbox" checked={g.showNull} onchange={(e) => setG({ showNull: e.currentTarget.checked })} />{t('settings.showNull')}</label>
-        {:else}
+          {@const off = prefs.tab !== 'general'}
+          <div class="pref-page" class:inactive={off} role="tabpanel" aria-label={t('prefs.general')} aria-hidden={off ? 'true' : undefined} inert={off}>
+            {@render radios(t('settings.theme'), THEMES.map(([key], i) => [i, t(key)]), g.theme, (theme) => setG({ theme }))}
+            <hr class="faint" />
+            {@render radios(t('settings.language'), LANGS.map(([code, name]) => [code, name]), g.lang, (lang) => setG({ lang }))}
+            <hr class="faint" />
+            {@render radios(t('settings.searchScope'), SCOPES.map(([id, key]) => [id, t(key)]), g.scope, (scope) => setG({ scope }))}
+            <hr class="faint" />
+            <label><input type="checkbox" checked={g.showNull} onchange={(e) => setG({ showNull: e.currentTarget.checked })} />{t('settings.showNull')}</label>
+          </div>
+        {/if}
+        {#if prefs.terms}
           {@const p = prefs.terms}
           {@const setP = (change) => (prefs = { ...prefs, terms: { ...p, ...change } })}
-          {@render radios(t('settings.match'), MATCHES.map(([id, key]) => [id, t(key)]), p.match, (match) => setP({ match }))}
-          <hr class="faint" />
-          {@render radios(t('scope.label'), SCOPES.map(([id, key]) => [id, t(key)]), p.scope, (scope) => setP({ scope }))}
-          <hr class="faint" />
-          <fieldset class="pref-group">
-            <legend>{t('terms.inputLines')}</legend>
-            <label><input type="checkbox" checked={p.ignoreBlank} onchange={(e) => setP({ ignoreBlank: e.currentTarget.checked })} />{t('terms.ignoreBlank')}</label>
-            <label><input type="checkbox" checked={p.ignoreDash} onchange={(e) => setP({ ignoreDash: e.currentTarget.checked })} />{t('terms.ignoreDash')}</label>
-          </fieldset>
+          {@const off = !!prefs.general && prefs.tab !== 'terms'}
+          <div class="pref-page" class:inactive={off} role={prefs.general ? 'tabpanel' : undefined} aria-label={prefs.general ? t('tabs.terms') : undefined} aria-hidden={off ? 'true' : undefined} inert={off}>
+            {@render radios(t('settings.match'), MATCHES.map(([id, key]) => [id, t(key)]), p.match, (match) => setP({ match }))}
+            <hr class="faint" />
+            {@render radios(t('scope.label'), SCOPES.map(([id, key]) => [id, t(key)]), p.scope, (scope) => setP({ scope }))}
+            <hr class="faint" />
+            <fieldset class="pref-group">
+              <legend>{t('terms.inputLines')}</legend>
+              <label><input type="checkbox" checked={p.ignoreBlank} onchange={(e) => setP({ ignoreBlank: e.currentTarget.checked })} />{t('terms.ignoreBlank')}</label>
+              <label><input type="checkbox" checked={p.ignoreDash} onchange={(e) => setP({ ignoreDash: e.currentTarget.checked })} />{t('terms.ignoreDash')}</label>
+            </fieldset>
+          </div>
         {/if}
       </div>
       <div class="actions">
-        <button type="button" class="default close" style:width={pairWidth} onclick={savePrefs}>{t('common.ok')}</button>
+        <button type="button" class="secondary default close" style:width={pairWidth} onclick={savePrefs}>{t('common.ok')}</button>
         <button type="button" class="secondary" style:width={pairWidth} onclick={() => prefsDialog.close()}>{t('common.cancel')}</button>
       </div>
     {/if}
@@ -475,9 +486,16 @@
     outline-offset: 2px;
   }
 
-  /* Preferencias: um item por linha embaixo do titulo do grupo */
+  /* Preferencias: um item por linha embaixo do titulo do grupo; a caixa inteira com no minimo 340 px (as da aba) ou 460
+     (Configuracoes), como o Python (decisao 14) */
   dialog.prefs {
-    min-width: 420px;
+    position: relative;
+    box-sizing: border-box;
+    min-width: 340px;
+  }
+
+  dialog.prefs.settings {
+    min-width: 460px;
   }
 
   dialog.prefs .tabs {
@@ -485,14 +503,17 @@
     margin: 12px 0 4px;
   }
 
-  dialog.prefs .tabs button {
-    border-radius: 0;
-    font-weight: 400;
+  /* as duas paginas na mesma celula: a caixa fica do tamanho da maior, a inativa invisivel */
+  .pref-pages {
+    display: grid;
   }
 
-  dialog.prefs .tabs button.active {
-    border-color: var(--accent);
-    box-shadow: inset 0 -2px var(--accent);
+  .pref-pages > .pref-page {
+    grid-area: 1 / 1;
+  }
+
+  .pref-page.inactive {
+    visibility: hidden;
   }
 
   .pref-page {
