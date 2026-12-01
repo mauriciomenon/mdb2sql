@@ -1443,6 +1443,9 @@ test('SQL tab: the error goes on the Run line and the status bar, the old grid l
   backend.run_sql = () => ({ columns: [], rows: [], truncated: false });
   await runSql('PRAGMA x');
   await waitFor(() => expect(document.querySelector('.sql-error')).toBeNull());
+  // padrao item 16: o comando recusado tambem sai da barra de baixo depois de um SQL certo (revisao 1.4.1)
+  expect(statusText()).toBe('Statement executed');
+  expect(document.querySelector('footer .badge')).toBeNull();
   await key('l', { ctrlKey: true }); // Log visto: nada nao lido
   await key('l', { ctrlKey: true });
   for (const leave of [() => openPath('C:\\db\\u.duckdb'), () => key('w', { ctrlKey: true })]) {

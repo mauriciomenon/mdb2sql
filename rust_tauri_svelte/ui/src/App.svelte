@@ -1096,6 +1096,8 @@
       lastSql = query;
       sqlError = '';
       log = resolveContext(log, 'err.sql');
+      // o comando recusado (sem prefixo, logo sem contexto) tambem sai da barra de baixo (padrao item 16, revisao 1.4.1)
+      log = log.map((e) => (!e.resolved && String(e.err ?? '').includes('[[err.sqlReadOnly]]') ? { ...e, resolved: true } : e));
       if (sqlResult.columns.length) {
         showStatus('status.query', { rows: fmt(sqlResult.rows.length) + (sqlResult.truncated ? '+' : '') });
       } else {
