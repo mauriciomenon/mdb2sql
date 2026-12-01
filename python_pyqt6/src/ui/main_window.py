@@ -310,7 +310,7 @@ class MainWindow(DatabaseFile, DataTab, Exporting, SettingsMenu, TermsTab, SqlTa
         self.terms_scope_group = QActionGroup(self)
         self.terms_scope_actions: dict[str, QAction] = {}
         for name, key in SCOPES.items():
-            action = self._action(key, lambda _checked=False: self._search_now(), checkable=True)
+            action = self._action(key, lambda _checked=False: self._scope_changed(), checkable=True)
             action.setChecked(name == scope)
             self.scope_group.addAction(action)
             self.scope_actions[name] = action

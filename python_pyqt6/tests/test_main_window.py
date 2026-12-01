@@ -1114,6 +1114,24 @@ def test_sql_tab_refuses_a_command_that_is_not_a_read(qtbot, window: MainWindow)
     assert window.sql_info.text().startswith("SQL query error:")  # a tabela nao foi criada
 
 
+def test_refused_command_leaves_the_bar_after_a_good_query_as_any_sql_error(qtbot, window: MainWindow) -> None:
+    # revisao 1.4.1 (achado no Tauri; padrao item 16): o comando recusado so com a frase do catalogo e, como qualquer
+    # erro de SQL, nao lido na barra de baixo ate uma consulta dar certo; ai sai e nao volta
+    refused = "The SQL tab only reads the database: this command is not allowed"
+    window.sql_edit.setPlainText("DELETE FROM people")
+    window.run_sql()
+    qtbot.waitUntil(lambda: window._busy == 0 and window.sql_info.text() == refused, timeout=30000)
+    assert window.status_label.text() == refused and "color" in window.status_label.styleSheet()
+    assert window.log_unread.text() == "(1)"
+    window.sql_edit.setPlainText("SELECT 1 AS um")
+    window.run_sql()
+    qtbot.waitUntil(lambda: window._busy == 0 and window.sql_model.rowCount() == 1, timeout=30000)
+    assert window.sql_info.text() == window.status_label.text() == "SQL result: 1 row"
+    assert window.status_label.styleSheet() == "" and window.log_unread.isHidden()
+    window.log("next action")  # a recusa resolvida nao volta para a barra
+    assert window.status_label.text() == "SQL result: 1 row" and window.status_label.styleSheet() == ""
+
+
 def test_save_and_export_actions_write_files_next_to_source(qtbot, window: MainWindow, people_db: Path, monkeypatch) -> None:
     asked, picked = [], []
 
@@ -1339,6 +1357,56 @@ def test_data_tab_pages_with_previous_and_next(qtbot, tmp_path: Path) -> None:
     assert state() == ("big: rows 1,001 to 1,275 of 1,275 found, 1 marked", "2549", 275, True, False)
     _reloaded(qtbot, win, lambda: win.limit_combo.setCurrentIndex(0))  # trocar Linhas tambem volta a pagina 1
     assert state()[0] == "big: rows 1 to 100 of 1,275 found, 1 marked" and not previous.isEnabled()
+
+
+def test_scope_change_keeps_the_page_and_the_line_always_names_the_rows_shown(qtbot, tmp_path: Path) -> None:
+    # revisao 1.4.1 (achado no Tauri: "linhas 1 a 100" sobre as linhas 101-200): na pagina 2 com a busca vazia, Esta
+    # tabela | Todas as tabelas (e o escopo padrao) nao muda nada na tela; com termo, a linha e as linhas sempre batem
+    import re
+
+    import duckdb
+
+    db_file = tmp_path / "paged.duckdb"
+    with duckdb.connect(str(db_file)) as conn:
+        conn.execute("CREATE TABLE big AS SELECT i + 1 AS id, CASE WHEN i < 250 THEN 'low' ELSE 'high' END AS kind"
+                     " FROM range(1050) r(i) ORDER BY i")
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    win.open_database(db_file)
+    qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
+    following = win.page_buttons[1]
+    _reloaded(qtbot, win, following.click)
+
+    def shown() -> tuple[str, str]:
+        return win.info_label.text(), win.data_proxy.index(0, 0).data()
+
+    assert shown() == ("big: rows 101 to 200 of 1,050", "101")
+    request = win._table_request
+    for action in (win.scope_actions["all"], win.scope_actions["table"], win.default_scope_actions["all"],
+                   win.default_scope_actions["table"]):
+        action.trigger()
+        qtbot.wait(10)
+        assert shown() == ("big: rows 101 to 200 of 1,050", "101") and win.data_stack.currentWidget() is win.data_table
+    assert win._table_request == request and following.isEnabled()  # nada recarregado: a pagina ficou
+
+    def agree() -> None:
+        qtbot.waitUntil(lambda: win._busy == 0 and win.data_stack.currentWidget() is win.data_table
+                        and bool(re.search(r"rows ([\d,]+) to", win.info_label.text())), timeout=30000)
+        first = re.search(r"rows ([\d,]+) to", win.info_label.text())[1].replace(",", "")
+        assert win.data_proxy.index(0, 0).data() == first
+
+    win.search_edit.setText("low")  # com termo: pagina 2 das encontradas, Todas as tabelas (a lista) e de volta
+    _reloaded(qtbot, win, win.search_timer.timeout.emit)
+    _reloaded(qtbot, win, following.click)
+    assert shown() == ("big: rows 101 to 200 of 250 found", "101")
+    win.scope_actions["all"].trigger()
+    qtbot.waitUntil(lambda: win.found_list.count() == 1 and win._busy == 0, timeout=30000)
+    assert win.found_list.item(0).text() == "big (250)"
+    win.scope_actions["table"].trigger()
+    agree()
+    _reloaded(qtbot, win, following.click)
+    agree()
 
 
 def test_marked_rows_stay_on_top_during_other_searches(qtbot, tmp_path: Path, monkeypatch) -> None:

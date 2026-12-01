@@ -64,7 +64,7 @@ class SettingsMenu:
         self.settings.setValue("search_scope", name)
         self.default_scope_actions[name].setChecked(True)
         self.scope_actions[name].setChecked(True)
-        self._search_now()
+        self._scope_changed()
 
     def default_match(self) -> str:
         match = str(self.settings.value("terms_match", "whole"))

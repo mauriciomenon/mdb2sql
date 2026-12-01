@@ -222,6 +222,12 @@ class DataTab:
         else:
             self.reload_table()
 
+    def _scope_changed(self) -> None:
+        # Esta tabela | Todas as tabelas (e o escopo padrao): com a busca vazia a grade e a mesma nos dois, a pagina
+        # fica e nada recarrega (a digitacao agendada continua); com termo, outra pesquisa (pagina 1), igual nas 4
+        if self.search_edit.text().split():
+            self._search_now()
+
     def _search_all_tables(self) -> None:
         if self.manager is None:
             return
