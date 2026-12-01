@@ -49,7 +49,7 @@ test('Preferences: 340 and 460 px minimum, the same size on both tabs, the windo
 test('the progress box grows with its text from 460 px', () => {
   const dialogs = css('./Dialogs.svelte');
   const box = rule(dialogs, 'dialog.progress');
-  for (const decl of ['width: max-content;', 'min-width: 460px;', 'max-width: calc(100vw - 82px);']) assert.ok(box.includes(decl), decl);
+  for (const decl of ['width: max-content;', 'min-width: 460px;', 'max-width: calc(100vw - 74px);']) assert.ok(box.includes(decl), decl);
   assert.doesNotMatch(box, /\n\s*width: 460px/);
   assert.match(rule(dialogs, 'dialog.progress .actions'), /justify-content: flex-end;/);
 });
@@ -71,7 +71,9 @@ test('dialog buttons never shrink and the question box grows to fit them', () =>
   // linha quebra (o que nao cabe desce alinhado a direita): o Cancelar nunca sai da caixa
   // o texto quebra em 460 px (como o Python, PY-D1): so a linha de botoes alarga a caixa; 460 px de conteudo no minimo
   // (content-box: + 48 de margem + 2 de borda = 32 px de folga ate a janela)
-  assert.match(app, /\n {2}dialog\.ask \{\s*position: relative;\s*width: max-content;\s*min-width: 460px;\s*max-width: calc\(100vw - 82px\);\s*\}/);
+  // decisao 15 do padrao (01/12): 20 px de margem nas 4 bordas, os botoes a 20 px do canto de baixo a direita
+  assert.match(rule(css('./Dialogs.svelte'), 'dialog'), /padding: 20px;/);
+  assert.match(app, /\n {2}dialog\.ask \{\s*position: relative;\s*width: max-content;\s*min-width: 460px;\s*max-width: calc\(100vw - 74px\);\s*\}/);
   assert.match(app, /\n {2}dialog\.ask p \{\s*max-width: 460px;\s*\}/);
   assert.match(app, /\n {2}dialog\.ask \.actions \{\s*flex-wrap: wrap;\s*justify-content: flex-end;/);
   // em toda caixa (padrao dos dialogos, decisao 3: o botao padrao aparece pelo foco, sem cor de destaque)

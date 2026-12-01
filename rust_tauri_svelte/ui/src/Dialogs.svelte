@@ -245,9 +245,11 @@
   </dialog>
 
 <style>
+  /* decisao 15 do padrao (dono 01/12): texto, campos e botoes a 20 px das 4 bordas; os botoes no canto de baixo a
+     direita a 20 px das duas bordas, 8 px entre eles (.actions); o X a 8 px do canto (TA-A14: eram 20 x 24) */
   dialog {
     max-width: 640px;
-    padding: 20px 24px;
+    padding: 20px;
     background: var(--surface);
     color: var(--text);
     border: 1px solid var(--border);
@@ -274,12 +276,12 @@
   }
 
   /* progresso: cresce com o texto (o arquivo e o item), de 460 px ate a janela, como o sizeHint do Python, que nao
-     quebra o rotulo (TA-A7); o Cancelar a direita. 82 px: 32 de folga, 48 de margem e 2 de borda (content-box) */
+     quebra o rotulo (TA-A7); o Cancelar a direita. 74 px: 32 de folga, 40 de margem e 2 de borda (content-box) */
   dialog.progress {
     position: relative;
     width: max-content;
     min-width: 460px;
-    max-width: calc(100vw - 82px);
+    max-width: calc(100vw - 74px);
   }
 
   dialog.progress .actions {
@@ -291,7 +293,7 @@
   dialog.about {
     position: relative;
     width: max-content;
-    max-width: calc(100vw - 82px);
+    max-width: calc(100vw - 74px);
   }
 
   dialog.about .actions {
@@ -452,13 +454,13 @@
   /* pergunta com botoes (sair, exportacao em andamento, tabela inteira ou linhas encontradas): titulo, frase e os
      botoes numa linha, os da direita lado a lado */
   /* a caixa cresce ate caber a linha dos botoes (3 botoes de "Solo las 12.345 filas encontradas"); na janela estreita a
-     linha quebra e o que nao cabe desce, alinhado a direita: nada sai da caixa (TA-D1, o mesmo defeito do Go). 82 px:
-     32 de folga ate a janela, mais 48 de margem e 2 de borda, que ficam fora da largura (content-box) */
+     linha quebra e o que nao cabe desce, alinhado a direita: nada sai da caixa (TA-D1, o mesmo defeito do Go). 74 px:
+     32 de folga ate a janela, mais 40 de margem e 2 de borda, que ficam fora da largura (content-box) */
   dialog.ask {
     position: relative;
     width: max-content;
     min-width: 460px;
-    max-width: calc(100vw - 82px);
+    max-width: calc(100vw - 74px);
   }
 
   /* a frase quebra em 460 px, como no Python: so a linha de botoes alarga a caixa */
