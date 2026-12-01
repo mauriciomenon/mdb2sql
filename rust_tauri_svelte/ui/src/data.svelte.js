@@ -179,7 +179,7 @@ export function attachData(s) {
   // acoes do menu de clique direito da grade da aba Data (cabecalho e celula); o menu nao oculta a ultima visivel
   const gridActions = {
     hide: (name) => (s.hidden = toggleShown(s.hidden, name, s.columns.length)),
-    columns: s.openColumns,
+    columns: () => s.openColumns(), // na hora do clique: openColumns entra em s depois (attachDialogs)
     showAll: () => (s.hidden = new Set()),
     filter: (column, value) => s.setFilters(withFilter(s.filters, column, value)),
     clearFilters: () => s.setFilters([]),

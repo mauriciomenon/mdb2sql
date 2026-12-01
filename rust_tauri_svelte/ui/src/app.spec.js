@@ -1298,6 +1298,10 @@ test('header menu: size columns in every grid; in Data it lists the columns to s
   await fireEvent.contextMenu(th('NAME'));
   await fireEvent.click(screen.getByRole('menuitem', { name: 'Size column to fit' }));
   expect(th('NAME').style.width).toBe('');
+  await fireEvent.contextMenu(th('NAME'));
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Columns...' })); // a acao era lida antes de existir (revisao)
+  expect(dialog('columns').open).toBe(true);
+  dialog('columns').close();
   // aba Schema: so ajustar
   await fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
   const schema = screen.getByRole('region', { name: 'Schema of ALPHA' });

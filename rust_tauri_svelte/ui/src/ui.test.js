@@ -300,7 +300,7 @@ test('main.rs: no command runs blocking work on the async runtime threads', () =
 // trava de estrutura (dono 01/12): o total do app (backend src e ui/src), o dos testes e os dois mains nao crescem sem
 // decisao, para o codigo nao voltar para o main nem se duplicar. Sem teto por arquivo; tetos do fecho da 1.4.1, so descem
 test('structure caps: source total, test total and the two main files', () => {
-  const CAPS = { source: 9171, tests: 5689, 'src/main.rs': 809, 'ui/src/App.svelte': 287 }; // +6/+17 o anel (14h), +8/+10 a janela de 720 (15h)
+  const CAPS = { source: 9171, tests: 5693, 'src/main.rs': 809, 'ui/src/App.svelte': 287 }; // +6/+17 o anel (14h), +8/+10 a janela de 720 (15h), +0/+4 Colunas do cabecalho
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;
   const files = ['src', 'ui/src'].flatMap((dir) => readdirSync(new URL(dir, root), { recursive: true }).map((f) => `${dir}/${f.replaceAll('\\', '/')}`)).filter((f) => /\.(rs|svelte|js|css)$/.test(f));
