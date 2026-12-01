@@ -19,13 +19,15 @@
   import { ROW_ID, resolveContext, rowsToTsv, clipText, termsOutcome, toggleFavorite, toggleMarked, toggleShown, withFilter, withIds } from './grid.js';
   import { LANGS, translator } from './i18n.js';
   import { EXPORT_MENU, LIMITS, MATCHES, SCOPES, THEMES } from './menus.js';
-  import { SAVE_FORMATS, baseName, defaultSaveDir, dirOf, joinPath, savedEntry, savedFormat, stem, suggestedName, withSaved } from './paths.js';
+  import { defaultSaveDir, dirOf, joinPath, stem, suggestedName } from './paths.js';
   import { AppState } from './state.svelte.js';
   import { attachSettings } from './settings.svelte.js';
+  import { attachDatabase } from './database.svelte.js';
 
   // o estado da tela (state.svelte.js) e os fluxos de cada modulo, que entram nele: s.<nome>
   const s = new AppState();
   attachSettings(s);
+  attachDatabase(s);
 
   $effect(() => {
     document.documentElement.lang = s.lang;
@@ -51,14 +53,14 @@
     const onCell = !!s.grid && !!s.cell;
     const onData = s.tab === 'data' && onCell && !!s.selectedTable;
     const list = {
-      open: { run: browse, off: s.busy },
-      openPath: { run: () => openDatabase(), off: s.busy || !s.dbPath.trim() },
-      reopen: { run: reload, off: s.busy },
-      save: { run: () => save(false), off: s.busy || !open },
-      saveAs: { run: () => save(true), off: s.busy || !open },
+      open: { run: s.browse, off: s.busy },
+      openPath: { run: () => s.openDatabase(), off: s.busy || !s.dbPath.trim() },
+      reopen: { run: s.reload, off: s.busy },
+      save: { run: () => s.save(false), off: s.busy || !open },
+      saveAs: { run: () => s.save(true), off: s.busy || !open },
       export: { off: s.busy || !open },
-      close: { run: closeDatabase, off: s.busy || !open },
-      exit: { run: quit },
+      close: { run: s.closeDatabase, off: s.busy || !open },
+      exit: { run: s.quit },
       copyValue: { run: () => s.grid.copy('value'), off: !onCell },
       copyRow: { run: () => s.grid.copy('row'), off: !onCell },
       copyRowHeader: { run: () => s.grid.copy('row-header'), off: !onCell },
@@ -167,53 +169,6 @@
     s.question = null;
   }
 
-  // NIVEL BASICO: Sair do programa (Arquivo > Sair, Ctrl+Q, X da janela, Alt+F4). Exportacao em andamento: pergunta
-  // antes de tudo, e Sair cancela a exportacao (sem arquivo pela metade). Access convertido e nao salvo: Salvar /
-  // Voltar / Sair (Salvar abre a caixa de salvar; cancelada, a pergunta volta). So aqui se pergunta: fechar o arquivo,
-  // abrir outro e reabrir apagam o convertido nao salvo sem perguntar. Pesquisa em andamento (a janela de progresso da
-  // Pesquisa Avancada): cancelada sem perguntar, como o Python
-  async function quit() {
-    s.openMenu = null;
-    if (s.question) return; // uma pergunta ja esta aberta
-    if (s.progress?.terms) {
-      await invoke('cancel_terms');
-    } else if (s.progress) {
-      const choice = await ask({
-        title: s.t('exportRun.title'),
-        text: s.t('exportRun.text', { name: baseName(s.progress.path) }),
-        buttons: [
-          { id: 'back', key: 'common.back', right: true, primary: true },
-          { id: 'exit', key: 'file.exit', right: true },
-        ],
-      });
-      if (choice !== 'exit') return;
-      await invoke('cancel_export');
-      await s.exportEnd;
-    }
-    if (s.quitting) return; // era o Salvar desta pergunta: cancelado, ela volta no quit que a abriu
-    s.quitting = true;
-    try {
-      while (s.converted) {
-        const choice = await ask({
-          title: s.t('convert.title'),
-          text: s.t('exit.text', { name: baseName(s.openedPath) }),
-          x: true,
-          buttons: [
-            { id: 'save', key: 'file.save', primary: true },
-            { id: 'back', key: 'common.back', right: true },
-            { id: 'exit', key: 'file.exit', right: true },
-          ],
-        });
-        if (choice === 'exit') break; // o backend apaga o temporario ao sair
-        if (choice !== 'save') return; // Voltar, Esc ou X da caixa
-        await save(false, true);
-      }
-      await invoke('exit_app');
-    } finally {
-      s.quitting = false;
-    }
-  }
-
   onMount(() => {
     const stored = THEMES.findIndex(([, value]) => value === s.loadSetting(s.THEME_KEY));
     if (stored > 0) s.setTheme(stored);
@@ -230,11 +185,11 @@
         if (s.progress?.terms) s.progress = { ...s.progress, ...payload };
       }),
       // fechar a janela com exportacao em andamento ou SQLite convertido nao salvo: o backend segura e pergunta aqui
-      listen('close-requested', quit),
+      listen('close-requested', s.quit),
       // arquivo arrastado para a janela: abre (o primeiro, se vierem varios); nada com dialogo aberto ou trabalho em curso
       getCurrentWebview().onDragDropEvent(({ payload }) => {
         if (payload.type !== 'drop' || !payload.paths?.length || s.busy || document.querySelector('dialog[open]')) return;
-        openDatabase(null, payload.paths[0]);
+        s.openDatabase(null, payload.paths[0]);
       }),
     ];
     // Linux sem X11 (janela no Wayland de reserva): aviso a cada abertura, enquanto a condicao existir
@@ -256,200 +211,11 @@
     invoke('startup_path').then((path) => {
       if (path) {
         s.dbPath = path;
-        openDatabase();
+        s.openDatabase();
       }
     });
     return () => stops.forEach((stop) => stop.then((unlisten) => unlisten()));
   });
-
-  // NIVEL BASICO: Arquivo salvo de cada Access (entre execucoes, como o Go): chave do Access -> { dest, destKey }
-  // o arquivo salvo deste Access, se nenhum dos dois mudou (caminho, tamanho e data); senao null e o Access e convertido
-  async function savedSqlite(key) {
-    const entry = savedEntry(s.loadJson(s.SAVED_KEY, {}), key);
-    if (!entry) return null;
-    return (await invoke('file_key', { path: entry.dest })) === entry.destKey ? entry.dest : null;
-  }
-
-  // lembra o arquivo salvo do Access aberto; uma versao antiga do mesmo Access sai da lista
-  async function rememberSaved(key, dest) {
-    const destKey = key && (await invoke('file_key', { path: dest }));
-    if (destKey) s.saveSetting(s.SAVED_KEY, JSON.stringify(withSaved(s.loadJson(s.SAVED_KEY, {}), key, dest, destKey, s.SAVED_MAX)));
-  }
-
-  // NIVEL BASICO: Arquivo > Salvar (Ctrl+S) e Salvar como... (Ctrl+Shift+S), com qualquer banco aberto: a caixa de
-  // salvar nativa com SQLite, DuckDB e Excel, ja marcado o tipo do arquivo aberto (Access e SQLite: SQLite; DuckDB:
-  // DuckDB). Salvar comeca na pasta do arquivo original; Salvar como, na ultima pasta em que o usuario salvou ou
-  // exportou (sem ela, a do original). Devolve true se salvou. exiting: pedido pela pergunta de sair, que vale mesmo
-  // com uma pesquisa ou consulta rodando (sair cancela a pesquisa)
-  async function save(asLast, exiting = false) {
-    s.openMenu = null;
-    if ((s.busy && !exiting) || !s.openedPath) return false;
-    const access = s.isAccess(s.openedPath);
-    const selected = !access && s.source === 'DuckDB' ? 1 : 0;
-    const dir = (asLast && s.loadSetting(s.SAVE_DIR_KEY)) || dirOf(s.openedPath);
-    // o nome do original; se for o proprio arquivo aberto (mesma pasta e mesmo nome), "<nome> (copia)"
-    const sameDir = dir.toLowerCase() === dirOf(s.readFile).toLowerCase();
-    const name = suggestedName(stem(s.openedPath), SAVE_FORMATS[selected], sameDir ? s.readFile : '', (base) => s.t('save.copyName', { name: base }));
-    try {
-      const picked = await invoke('save_dialog', {
-        title: s.t('save.title'),
-        path: joinPath(dir, name),
-        types: SAVE_FORMATS.map((format) => [s.t(`save.${format}`), format]),
-        selected,
-      });
-      if (!picked) return false; // cancelada
-      const { path, format } = savedFormat(...picked);
-      s.saveSetting(s.SAVE_DIR_KEY, dirOf(path));
-      // Access convertido para SQLite: copia o temporario; os outros, o banco inteiro. Os dois com a barra de progresso
-      // (sair durante a copia pergunta antes, como numa exportacao)
-      const copy = s.converted && format === 'sqlite';
-      if (!(await runExport(s.t('file.save'), { scope: copy ? 'converted' : 'database', format, path }, copy ? null : 'Tables'))) {
-        return false;
-      }
-      if (access) {
-        // SQLite ou DuckDB: abrir de novo o mesmo Access, sem mudanca, abre o arquivo salvo. Salvo (tambem em Excel),
-        // sair nao pergunta mais
-        if (format !== 'xlsx') await rememberSaved(s.accessKey, path);
-        if (s.converted) await invoke('discard_converted');
-        s.converted = false;
-      }
-      return true;
-    } catch (err) {
-      s.showError(err);
-      return false;
-    }
-  }
-
-  // outro arquivo (ou nenhum): tabela, pesquisa, filtros, marcas e pesquisa de termos zerados, escopo de volta ao padrao
-  function resetTable() {
-    s.selectedTable = '';
-    s.hidden = new Set();
-    s.filters = [];
-    s.search = '';
-    s.scope = s.defaultScope;
-    dropFound();
-    s.columns = [];
-    s.rows = [];
-    s.rowCount = 0;
-    s.matchCount = 0;
-    s.offset = 0;
-    s.marks = new Map();
-    s.onlyMarked = false;
-    dropTerms();
-  }
-
-  // NIVEL BASICO: Abre o banco; caminho vazio (Enter no campo vazio): a caixa de escolher arquivo
-  // chosen: arquivo do dialogo Abrir ou arrastado para a janela. O Access convertido e nao salvo que estava aberto e
-  // apagado sem pergunta quando o outro abre (linha no Log)
-  async function openDatabase(event, chosen) {
-    event?.preventDefault();
-    s.openMenu = null;
-    // "Copiar como caminho" do Windows cola o caminho entre aspas
-    const path = (chosen ?? s.dbPath).trim().replace(/^"(.*)"$/, '$1');
-    if (!path) return browse();
-    s.dbPath = path;
-    s.busy = true;
-    const discarded = s.converted ? baseName(s.openedPath) : '';
-    s.showStatus('status.opening');
-    try {
-      // Access ja convertido e salvo, sem mudanca: abre o arquivo salvo (nada de converter de novo)
-      const key = s.isAccess(path) ? await invoke('file_key', { path }) : null;
-      const saved = await savedSqlite(key);
-      const opened = await invoke('load_database', { dbPath: path, saved });
-      if (discarded) s.note('info', { key: 'status.discarded', values: { name: discarded } });
-      s.tables = opened.tables;
-      s.tableRows = new Map();
-      s.rowsRun++;
-      s.openedPath = opened.path;
-      s.readFile = opened.file;
-      s.source = opened.source;
-      s.converted = opened.converted;
-      s.accessKey = key;
-      if (opened.beside) s.saveSetting(s.TEMP_KEY, JSON.stringify([...new Set([...s.loadJson(s.TEMP_KEY, []), opened.beside])]));
-      s.dbPath = opened.path;
-      clearTimeout(s.tableTimer);
-      s.tableText = s.tableFilter = '';
-      s.sqlResult = null;
-      s.sqlError = '';
-      s.log = resolveContext(s.log, 'err.sql'); // erro de SQL do arquivo anterior sai da barra de baixo tambem
-      s.lastSql = '';
-      s.saveSetting(s.LAST_DIR_KEY, dirOf(opened.path));
-      s.showStatus('status.opened', { name: baseName(opened.path), count: s.fmt(s.tables.length) });
-      // o formato vem do arquivo salvo como o backend o abriu (extensao e cabecalho): SQLite ou DuckDB, nunca fixo
-      if (saved) s.note('info', { key: 'status.reused', values: { name: baseName(opened.path), format: s.source, path: saved } });
-      s.note('info', { key: 'status.via', values: { source: s.source } });
-      resetTable();
-      // a lista e a 1a tabela primeiro; a coluna Linhas se preenche depois, em segundo plano
-      if (s.tables.length > 0) {
-        await openTable(s.tables[0]);
-        countRows();
-      }
-    } catch (err) {
-      // arquivo que nao existe: so 'Arquivo nao encontrado: {caminho}' (secao 14), sem o 'Nao foi possivel abrir'
-      s.showError(err, String(err).startsWith('[[err.badPath]]') ? undefined : 'status.openFailed');
-    } finally {
-      s.busy = false;
-    }
-  }
-
-  // NIVEL BASICO: Coluna Linhas da lista de tabelas, contada no backend depois que a lista e a 1a tabela aparecem.
-  // Abrir outro arquivo ou fechar este para a contagem no backend (null) e a resposta atrasada e descartada
-  async function countRows() {
-    const run = s.rowsRun;
-    try {
-      const rows = await invoke('table_rows');
-      if (rows && run === s.rowsRun) s.tableRows = new Map(s.tables.map((name, i) => [name, rows[i]]));
-    } catch (err) {
-      if (run === s.rowsRun) s.showError(err);
-    }
-  }
-
-  // NIVEL BASICO: Arquivo > Fechar (Ctrl+W); o Access convertido e nao salvo e apagado sem pergunta (linha no Log)
-  async function closeDatabase() {
-    s.openMenu = null;
-    if (!s.openedPath) return;
-    try {
-      await invoke('close_database');
-    } catch (err) {
-      s.showError(err);
-      return;
-    }
-    const name = baseName(s.openedPath);
-    if (s.converted) s.note('info', { key: 'status.discarded', values: { name } });
-    s.tables = [];
-    s.tableRows = new Map();
-    s.rowsRun++;
-    s.openedPath = '';
-    s.readFile = '';
-    s.source = '';
-    s.converted = false;
-    s.accessKey = null;
-    s.sqlResult = null;
-    s.sqlError = '';
-    s.log = resolveContext(s.log, 'err.sql');
-    s.lastSql = '';
-    resetTable();
-    s.showStatus('status.closed', { name });
-  }
-
-  // NIVEL BASICO: Seletor de arquivo nativo; o arquivo escolhido e aberto em seguida
-  // NIVEL TECNICO: calls the dialog plugin command directly, no npm package for one call
-  async function browse() {
-    s.openMenu = null;
-    try {
-      const picked = await invoke('plugin:dialog|open', {
-        options: {
-          title: s.t('open.title'),
-          defaultPath: defaultSaveDir(s.openedPath, s.loadSetting(s.LAST_DIR_KEY)) || undefined,
-          filters: s.OPEN_FILTERS.map(([key, extensions]) => ({ name: s.t(key), extensions })),
-        },
-      });
-      if (!picked) return; // cancelado
-      await openDatabase(null, String(picked));
-    } catch (err) {
-      s.showError(err);
-    }
-  }
 
   // Linhas (100, 500, 1000): vale para a aba Dados, o resultado do SQL e a grade da aba Termos
   function setLimit(next) {
@@ -932,7 +698,7 @@
     const key = e.key.toLowerCase();
     if (document.querySelector('dialog[open]') || e.altKey) {
       // exportacao em andamento (a barra de progresso e um dialogo): Ctrl+Q pergunta antes de sair
-      if (e.ctrlKey && key === 'q' && s.progress) quit();
+      if (e.ctrlKey && key === 'q' && s.progress) s.quit();
       return;
     }
     if (e.key === 'F5' && !e.ctrlKey) return run('reopen');
@@ -955,15 +721,6 @@
     if (!ids[key]) return;
     e.preventDefault();
     run(ids[key]);
-  }
-
-  // F5 e Arquivo > Reabrir: abre de novo o banco aberto (rele a lista de tabelas); sem banco aberto, a caixa de escolher
-  // arquivo (secao 14: nunca um banco padrao relativo)
-  function reload() {
-    if (s.busy) return;
-    if (!s.openedPath) return browse();
-    s.dbPath = s.openedPath;
-    openDatabase();
   }
 
   // Ctrl+F: aba Data com o campo de pesquisa em foco e o texto selecionado (sem tabela aberta nao ha campo)
@@ -1001,11 +758,11 @@
   const focusNow = (node) => node.focus();
 
   // as funcoes que ficam aqui tambem vao para s: os modulos e o estado chamam s.<nome>
-  Object.assign(s, { canExport, run, toggleMenu, sameSize, ask, openColumns, reply, quit, savedSqlite, rememberSaved, save, resetTable, openDatabase, countRows, closeDatabase, browse, setLimit, showAbout, openLink, sortBy, openTable, setMarks, toggleMark, unmarkAll, tableKey, delayOf, onTableFilter, onSearch, runSearch, dropFound, searchAll, setScope, openFound, setFilters, goPage, gridActions, exportItems, runSql, dropTerms, clearTerms, termsKeydown, runTerms, termsValues, termsKey, openTermsTable, copyTermHits, copyNotFound, EXPORTS, schemaLabels, startExport, runExport, copyText, openStatusMenu, setFavorite, copyStatus, copyLog, shortcut, reload, focusSearch, focusSql, focusTerms, focusTables, keepInside, focusNow });
+  Object.assign(s, { canExport, run, toggleMenu, sameSize, ask, openColumns, reply, setLimit, showAbout, openLink, sortBy, openTable, setMarks, toggleMark, unmarkAll, tableKey, delayOf, onTableFilter, onSearch, runSearch, dropFound, searchAll, setScope, openFound, setFilters, goPage, gridActions, exportItems, runSql, dropTerms, clearTerms, termsKeydown, runTerms, termsValues, termsKey, openTermsTable, copyTermHits, copyNotFound, EXPORTS, schemaLabels, startExport, runExport, copyText, openStatusMenu, setFavorite, copyStatus, copyLog, shortcut, focusSearch, focusSql, focusTerms, focusTables, keepInside, focusNow });
 </script>
 
 <div class="app">
-  <TopBar t={s.t} openMenu={s.openMenu} {toggleMenu} {commands} {run} bind:subPath={s.subPath} bind:dbPath={s.dbPath} {openDatabase} {browse} busy={s.busy} openedPath={s.openedPath} bind:sameWidth={s.sameWidth} bind:pairWidth={s.pairWidth} />
+  <TopBar t={s.t} openMenu={s.openMenu} {toggleMenu} {commands} {run} bind:subPath={s.subPath} bind:dbPath={s.dbPath} openDatabase={s.openDatabase} browse={s.browse} busy={s.busy} openedPath={s.openedPath} bind:sameWidth={s.sameWidth} bind:pairWidth={s.pairWidth} />
 
   <Dialogs
     t={s.t} bind:aboutDialog={s.aboutDialog} aboutInfo={s.aboutInfo} aboutLines={s.aboutLines} {openLink} bind:x11Dialog={s.x11Dialog} x11={s.x11} x11Missing={s.x11Missing} {copyText} bind:askDialog={s.askDialog} question={s.question}
