@@ -152,6 +152,16 @@ pub fn centerNext() void {
     ig.igSetNextWindowPos(.{ .x = vp.*.Pos.x + vp.*.Size.x / 2, .y = vp.*.Pos.y + vp.*.Size.y / 2 }, ig.ImGuiCond_Always, .{ .x = 0.5, .y = 0.5 });
 }
 
+// Dialogo modal no centro da janela, com a margem do padrao dos dialogos (decisao 15): o conteudo a 20 px das bordas e
+// os botoes no canto de baixo a direita a exatamente 20 px, 8 px entre eles (ItemSpacing). So a caixa: o que abre
+// dentro dela fica com a margem de sempre
+pub fn beginDialog(title: [*:0]const u8, open: ?*bool, flags: c_int) bool {
+    centerNext();
+    ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_WindowPadding, .{ .x = px(20), .y = px(20) });
+    defer ig.igPopStyleVar(1);
+    return ig.igBeginPopupModal(title, open, flags | ig.ImGuiWindowFlags_NoSavedSettings);
+}
+
 // Dialogo com um botao so (Fechar/OK): Esc fecha sempre; Enter fecha so sem item em foco (na caixa de busca o Enter
 // so filtra; um botao com foco e acionado pela navegacao do Dear ImGui)
 pub fn dialogKeyClose() bool {

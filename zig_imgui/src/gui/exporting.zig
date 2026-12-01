@@ -174,9 +174,8 @@ pub fn drawReplace(app: *App) void {
     const title = idLabel(&tb, "menu_export", "replace");
     const ask = app.ask_replace;
     if (ask != null and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
-    centerNext();
     var open = true;
-    if (!ig.igBeginPopupModal(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) {
+    if (!widgets.beginDialog(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize)) {
         if (!open) app.ask_replace = null;
         return;
     }
@@ -244,9 +243,8 @@ pub fn drawExportScope(app: *App) void {
     const title = idLabel(&tb, "menu_export", "export_scope");
     const kind = app.ask_export;
     if (kind != null and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
-    centerNext();
     var open = true;
-    if (!ig.igBeginPopupModal(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) {
+    if (!widgets.beginDialog(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize)) {
         if (!open) app.ask_export = null;
         return;
     }
@@ -265,7 +263,7 @@ pub fn drawExportScope(app: *App) void {
     // a caixa nunca passa da janela (16 px de folga de cada lado): o texto quebra antes e a linha de botoes que nao
     // cabe desce, alinhada a direita (a janela de 720 px)
     const sp = ig.igGetStyle().*.ItemSpacing.x;
-    const max_w = ig.igGetMainViewport().*.Size.x - 2 * px(16) - 2 * ig.igGetStyle().*.WindowPadding.x;
+    const max_w = ig.igGetMainViewport().*.Size.x - 2 * px(16) - 2 * px(20); // a margem do dialogo (beginDialog)
     var mb: [600]u8 = undefined;
     ig.igPushTextWrapPos(ig.igGetCursorPosX() + @min(ig.igGetFontSize() * 30, max_w));
     textSlice(i18n.fmtCount(&mb, "export_ask", app.total, .{app.total}));

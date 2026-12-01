@@ -224,7 +224,9 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   Ctrl+Shift+C copy the row, Space mark the row, Ctrl+D favorite the open table.
 - Dialog buttons: in a dialog every button has the same width and height (29 px), the longest of their texts in the
   three languages + 32 px (a count as shown, with the thousands mark), never narrower than **Open...** and
-  **Export...**; no dialog button is colored: the default one has the keyboard focus.
+  **Export...**; no dialog button is colored: the default one has the keyboard focus. Every dialog keeps its texts,
+  fields and buttons 20 px from its borders, the buttons in the bottom right corner exactly 20 px from the right and
+  the bottom, 8 px apart; every dialog has the X, which does what Esc does.
 - Numbers are right-aligned in the grids and in the row counts of the table list (headers too); arrows are `←` `→`.
 - **Settings > Theme**: System, Light, Dark. **Settings > Language**: English, Português (Brasil), Español.
   **Settings > Default search scope**: This table, All tables. **Settings > Term matching**: Whole value, Contains.

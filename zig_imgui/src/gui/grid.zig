@@ -312,21 +312,21 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     const st = ig.igGetStyle();
     const vp = ig.igGetMainViewport();
     const row_h = ig.igGetFrameHeight() + 2 * st.*.CellPadding.y;
-    const footer_h = ig.igGetFrameHeightWithSpacing() + st.*.ItemSpacing.y + 2; // separador + contagem e botoes
+    // linha tenue + contagem e botoes (a ultima linha a exatamente 20 px do fundo, decisao 15)
+    const footer_h = ig.igGetFrameHeightWithSpacing() + st.*.ItemSpacing.y + 2 * widgets.faint_pad + 1;
     // celula: nome mais longo + caixa + folga, nunca menos de 11 em (assim da ~4 colunas no tamanho padrao)
     var longest: f32 = 0;
     for (g.columns[0..n_cols]) |name| longest = @max(longest, textWidth(name));
     const cell_w = @max(longest + ig.igGetFrameHeight() + st.*.ItemInnerSpacing.x + 2 * st.*.CellPadding.x + 12, 11 * ig.igGetFontSize());
     const dlg_w = dbm.gridtools.columnsDialogWidth(vp.*.Size.x, widgets.ui_scale);
-    const per_row0 = dbm.gridtools.checkboxGridColumns(dlg_w - 4 * st.*.WindowPadding.x - st.*.ScrollbarSize, cell_w);
+    const per_row0 = dbm.gridtools.checkboxGridColumns(dlg_w - 2 * px(20) - 2 * st.*.WindowPadding.x - st.*.ScrollbarSize, cell_w);
     const n_rows: f32 = @floatFromInt((n_cols + per_row0 - 1) / per_row0);
-    const overhead = ig.igGetFrameHeight() + 2 * st.*.WindowPadding.y + ig.igGetFrameHeightWithSpacing() + 2 * st.*.WindowPadding.y + footer_h;
+    const overhead = ig.igGetFrameHeight() + 2 * px(20) + ig.igGetFrameHeightWithSpacing() + 2 * st.*.WindowPadding.y + footer_h;
     const dlg_h = @min(overhead + n_rows * row_h, vp.*.Size.y * 0.7);
-    centerNext(); // sempre no centro e dentro da janela
     ig.igSetNextWindowSize(.{ .x = dlg_w, .y = dlg_h }, ig.ImGuiCond_Appearing);
     ig.igSetNextWindowSizeConstraints(.{ .x = @min(px(420), vp.*.Size.x - px(16)), .y = overhead + 3 * row_h }, .{ .x = vp.*.Size.x - px(16), .y = vp.*.Size.y - px(16) }, null, null);
     var dialog_open = true;
-    if (ig.igBeginPopupModal(dialog_title, &dialog_open, ig.ImGuiWindowFlags_NoSavedSettings)) {
+    if (widgets.beginDialog(dialog_title, &dialog_open, 0)) { // sempre no centro e dentro da janela
         defer ig.igEndPopup();
         if (capture_on) geo.geoBegin();
         defer if (capture_on) geo.geoEnd("columns");
@@ -356,16 +356,17 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
             }
         }
         ig.igEndChild();
-        ig.igSeparator();
+        widgets.faintLine();
         // contagem a esquerda; Mostrar todas, Ocultar todas e Fechar a direita, do mesmo tamanho
         const show_l = tr("show_all");
         const hide_l = tr("hide_all");
         const close_l = tr("close");
         const bw = dialogButtonWidth(&.{ "show_all", "hide_all", "close" });
+        const x0 = ig.igGetCursorPosX();
         const full = ig.igGetContentRegionAvail().x;
         ig.igAlignTextToFramePadding();
         textT("columns_shown", .{ n_cols - sel.hiddenCount(n_cols), n_cols });
-        ig.igSameLine(st.*.WindowPadding.x + full - 3 * bw - 2 * st.*.ItemSpacing.x, -1);
+        ig.igSameLine(x0 + full - 3 * bw - 2 * st.*.ItemSpacing.x, -1);
         // com o campo de busca preenchido, Mostrar/Ocultar todas agem so nas colunas listadas
         if (ig.igButton(show_l, .{ .x = bw, .y = 0 })) dbm.gridtools.setListed(&sel.hidden, g.columns[0..n_cols], needle, false);
         if (capture_on) geo.geoButton("show_all");

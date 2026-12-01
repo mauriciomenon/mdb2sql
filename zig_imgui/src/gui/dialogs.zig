@@ -73,17 +73,16 @@ pub fn drawPrefs(app: *App) void {
         _ = ig.igOpenPopup_Str(prefsTitle(&tb, k == .settings), 0);
     }
     const w = if (app.prefs_open) |*x| x else return;
-    centerNext();
     var open = true;
-    if (!ig.igBeginPopupModal(prefsTitle(&tb, w.settings), &open, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) {
+    if (!widgets.beginDialog(prefsTitle(&tb, w.settings), &open, ig.ImGuiWindowFlags_AlwaysAutoResize)) {
         if (!open) app.prefs_open = null; // o X = Cancelar
         return;
     }
     defer ig.igEndPopup();
-    if (capture_on) geo.geoBegin();
     defer if (capture_on) geo.geoEnd(if (!w.settings) "prefs_search" else if (w.tab == .general) "prefs_general" else "prefs_terms");
-    // largura minima (decisao 14): 340 px as da aba, 460 as de Configuracoes; a caixa cresce com o conteudo
-    ig.igDummy(.{ .x = px(dbm.screen.prefsMinWidth(w.settings)) - 2 * ig.igGetStyle().*.WindowPadding.x, .y = 0 });
+    // largura minima (decisao 14): 340 px as da aba, 460 as de Configuracoes, com a margem de 20 px (beginDialog); a
+    // caixa cresce com o conteudo
+    ig.igDummy(.{ .x = px(dbm.screen.prefsMinWidth(w.settings)) - 2 * px(20), .y = 0 });
     if (w.settings) if (ig.igBeginTabBar("##prefs_tabs", 0)) {
         defer ig.igEndTabBar();
         var lb: [2][96]u8 = undefined;
@@ -99,6 +98,8 @@ pub fn drawPrefs(app: *App) void {
             ig.igEndTabItem();
         }
     };
+    // a geometria confere do conteudo para baixo: a linha da barra de abas do ImGui passa meia margem da borda
+    if (capture_on) geo.geoBegin();
     if (w.settings) {
         // as duas abas no mesmo lugar, a escondida invisivel e sem clique: a caixa fica do tamanho da maior e nao muda
         // ao trocar de aba (decisao 14)
@@ -195,9 +196,8 @@ pub fn drawProgress(app: *App) void {
     };
     const running = kind != .none and app.slot.busy() and app.exit_ask == null and !app.slot.progress.cancel.load(.monotonic);
     if (running and ig.igGetTime() - app.busy_since > 0.15 and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
-    centerNext();
     var open = true;
-    if (!ig.igBeginPopupModal(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) {
+    if (!widgets.beginDialog(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize)) {
         if (!open) app.slot.cancel(); // o X
         return;
     }
@@ -272,13 +272,8 @@ pub fn drawAbout(app: *App) void {
         app.about_open = true;
     }
     app.want_about = false;
-    centerNext();
-    // a margem das outras 3 em volta das linhas (Tauri 20 x 24 px, Go 22 x 26, Python 20): a linha do commit nao
-    // encosta na borda; a caixa cresce com ela (AlwaysAutoResize)
-    ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_WindowPadding, .{ .x = px(24), .y = px(20) });
-    const shown = ig.igBeginPopupModal(title, &app.about_open, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings);
-    ig.igPopStyleVar(1);
-    if (!shown) return;
+    // a margem de todo dialogo (20 px, decisao 15): a linha do commit nao encosta na borda; a caixa cresce com ela
+    if (!widgets.beginDialog(title, &app.about_open, ig.ImGuiWindowFlags_AlwaysAutoResize)) return;
     defer ig.igEndPopup();
     if (capture_on) geo.geoBegin();
     defer if (capture_on) geo.geoEnd("about");
@@ -326,9 +321,8 @@ pub fn drawDisplayWarning(app: *App) void {
         _ = ig.igOpenPopup_Str(title, 0);
         app.display_shown = true;
     }
-    centerNext();
     var open = true;
-    if (!ig.igBeginPopupModal(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) {
+    if (!widgets.beginDialog(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize)) {
         if (!open) app.display_warning = null; // o X = OK
         return;
     }
@@ -383,9 +377,8 @@ pub fn drawExit(app: *App) void {
     for (titles, [_]ExitAsk{ .export_running, .unsaved }) |title, kind| {
         const want = app.exit_ask == kind;
         if (want and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
-        centerNext();
         var open = true;
-        if (!ig.igBeginPopupModal(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) {
+        if (!widgets.beginDialog(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize)) {
             if (!open and want) app.exit_ask = null; // o X fecha o popup antes de chegar aqui
             continue;
         }

@@ -263,23 +263,44 @@ pub const Idle = struct {
 // !T: Every dialog keeps its contents inside its box and the buttons of one row have the same width and height (owner
 // 01/12: the Go export question had Cancel half out of the box, and comparing pixels only compares a version with
 // itself). `window`: the program window (the box must fit in it, also at 720 px); `box`: the dialog window; `drawn`:
-// the bounding box of what the dialog drew; `buttons`: the button rectangles (a row: tops within 3 px). The problems
-// go to `out`, one line each; none = right.
+// the bounding box of what the dialog drew; `buttons`: the button rectangles (a row: tops within 3 px). Decision 15
+// (owner 01/12, comfort margin): below the title bar (`title_h`) every text, field and button at least `m.edge` (20 px)
+// from the 4 borders, the bottom right button exactly `m.edge` from the right and the bottom, `m.gap` (8 px) between
+// neighbours of that row (a wider gap is a group apart, as Save | Back Exit). The problems go to `out`, one line each;
+// none = right.
 pub const Rect = struct { x0: f32, y0: f32, x1: f32, y1: f32 };
 pub const Named = struct { name: []const u8, r: Rect };
+pub const Margins = struct { title_h: f32, edge: f32, gap: f32 };
 
-pub fn dialogProblems(a: std.mem.Allocator, out: *std.ArrayList(u8), dialog: []const u8, window: Rect, box: Rect, drawn: ?Rect, buttons: []const Named) std.mem.Allocator.Error!void {
+pub fn dialogProblems(a: std.mem.Allocator, out: *std.ArrayList(u8), dialog: []const u8, window: Rect, box: Rect, drawn: ?Rect, buttons: []const Named, m: Margins) std.mem.Allocator.Error!void {
     const inside = struct {
         fn f(r: Rect, b: Rect) bool {
             return r.x0 >= b.x0 - 0.5 and r.y0 >= b.y0 - 0.5 and r.x1 <= b.x1 + 0.5 and r.y1 <= b.y1 + 0.5;
         }
     }.f;
+    const inner: Rect = .{ .x0 = box.x0 + m.edge, .y0 = box.y0 + m.title_h + m.edge, .x1 = box.x1 - m.edge, .y1 = box.y1 - m.edge };
     if (!inside(box, window))
         try out.print(a, "{s}: box ({d:.0},{d:.0})-({d:.0},{d:.0}) out of the window ({d:.0}x{d:.0})\n", .{ dialog, box.x0, box.y0, box.x1, box.y1, window.x1 - window.x0, window.y1 - window.y0 });
-    if (drawn) |d| if (!inside(d, box))
+    if (drawn) |d| if (!inside(d, box)) {
         try out.print(a, "{s}: drawn ({d:.0},{d:.0})-({d:.0},{d:.0}) out of the box ({d:.0},{d:.0})-({d:.0},{d:.0})\n", .{ dialog, d.x0, d.y0, d.x1, d.y1, box.x0, box.y0, box.x1, box.y1 });
+    } else if (d.x0 - inner.x0 < -2 or d.y0 - inner.y0 < -2 or inner.x1 - d.x1 < -2 or inner.y1 - d.y1 < -2) // 2 px: uma letra pode comecar antes do cursor
+        try out.print(a, "{s}: drawn {d:.0} {d:.0} {d:.0} {d:.0} px from the borders (left top right bottom), under {d:.0}\n", .{ dialog, d.x0 - box.x0, d.y0 - box.y0 - m.title_h, box.x1 - d.x1, box.y1 - d.y1, m.edge });
+    var corner: ?Rect = null; // o botao de baixo, mais a direita
+    for (buttons) |b| {
+        const c = corner orelse b.r;
+        if (b.r.y1 > c.y1 + 3 or (b.r.y1 > c.y1 - 3 and b.r.x1 >= c.x1)) corner = b.r;
+    }
+    if (corner) |c| if (@abs(box.x1 - c.x1 - m.edge) > 0.5 or @abs(box.y1 - c.y1 - m.edge) > 0.5)
+        try out.print(a, "{s}: bottom right button {d:.0} px from the right and {d:.0} from the bottom, not {d:.0}\n", .{ dialog, box.x1 - c.x1, box.y1 - c.y1, m.edge });
     for (buttons, 0..) |b, i| {
         if (!inside(b.r, box)) try out.print(a, "{s}: button '{s}' ({d:.0},{d:.0})-({d:.0},{d:.0}) out of the box\n", .{ dialog, b.name, b.r.x0, b.r.y0, b.r.x1, b.r.y1 });
+        // o vizinho da direita na linha de baixo
+        var next: ?Named = null;
+        if (corner) |c| if (@abs(b.r.y1 - c.y1) <= 3) for (buttons) |o| {
+            if (@abs(o.r.y1 - c.y1) <= 3 and o.r.x0 >= b.r.x1 and (next == null or o.r.x0 < next.?.r.x0)) next = o;
+        };
+        if (next) |o| if (o.r.x0 - b.r.x1 < 2 * m.edge and @abs(o.r.x0 - b.r.x1 - m.gap) > 0.5)
+            try out.print(a, "{s}: {d:.0} px between '{s}' and '{s}', not {d:.0}\n", .{ dialog, o.r.x0 - b.r.x1, b.name, o.name, m.gap });
         for (buttons[i + 1 ..]) |o| {
             if (@abs(o.r.y0 - b.r.y0) > 3) continue;
             const bw = b.r.x1 - b.r.x0;
@@ -695,20 +716,33 @@ test "dialog geometry: nothing out of the box and same-size buttons per row; the
     const a = t.allocator;
     var out: std.ArrayList(u8) = .empty;
     defer out.deinit(a);
-    const box: Rect = .{ .x0 = 100, .y0 = 100, .x1 = 500, .y1 = 300 };
-    // certo: tudo dentro; Tabela inteira | So as encontradas | Cancelar com a mesma largura; Fechar sozinho embaixo
+    const box: Rect = .{ .x0 = 100, .y0 = 100, .x1 = 540, .y1 = 300 };
+    const m: Margins = .{ .title_h = 30, .edge = 20, .gap = 8 };
+    // certo: tudo a 20 px das bordas (abaixo do titulo); Tabela inteira | So as encontradas | Cancelar com a mesma
+    // largura, 8 px entre eles, o Cancelar a 20 px do canto; Fechar sozinho acima
     const row = [_]Named{
-        .{ .name = "whole", .r = .{ .x0 = 110, .y0 = 250, .x1 = 230, .y1 = 280 } },
-        .{ .name = "found", .r = .{ .x0 = 240, .y0 = 251, .x1 = 360, .y1 = 281 } },
-        .{ .name = "cancel", .r = .{ .x0 = 370, .y0 = 250, .x1 = 490, .y1 = 280 } },
-        .{ .name = "close", .r = .{ .x0 = 400, .y0 = 200, .x1 = 490, .y1 = 230 } },
+        .{ .name = "whole", .r = .{ .x0 = 144, .y0 = 250, .x1 = 264, .y1 = 280 } },
+        .{ .name = "found", .r = .{ .x0 = 272, .y0 = 251, .x1 = 392, .y1 = 281 } },
+        .{ .name = "cancel", .r = .{ .x0 = 400, .y0 = 250, .x1 = 520, .y1 = 280 } },
+        .{ .name = "close", .r = .{ .x0 = 400, .y0 = 200, .x1 = 520, .y1 = 230 } },
     };
     const window: Rect = .{ .x0 = 0, .y0 = 0, .x1 = 1280, .y1 = 800 };
-    try dialogProblems(a, &out, "export", window, box, .{ .x0 = 100, .y0 = 100, .x1 = 500, .y1 = 300 }, &row);
+    try dialogProblems(a, &out, "export", window, box, .{ .x0 = 120, .y0 = 150, .x1 = 520, .y1 = 280 }, &row, m);
     try t.expectEqualStrings("", out.items);
     // a janela de 720 px: a caixa passa da borda da janela (o ImGui corta o que sai)
-    try dialogProblems(a, &out, "export", .{ .x0 = 0, .y0 = 0, .x1 = 450, .y1 = 800 }, box, null, &.{});
-    try t.expectEqualStrings("export: box (100,100)-(500,300) out of the window (450x800)\n", out.items);
+    try dialogProblems(a, &out, "export", .{ .x0 = 0, .y0 = 0, .x1 = 450, .y1 = 800 }, box, null, &.{}, m);
+    try t.expectEqualStrings("export: box (100,100)-(540,300) out of the window (450x800)\n", out.items);
+    out.clearRetainingCapacity();
+    // decisao 15: o conteudo a 10 px das bordas (a margem antiga) e o botao do canto a 10 px; 12 px entre botoes
+    const ok10 = [_]Named{.{ .name = "ok", .r = .{ .x0 = 410, .y0 = 260, .x1 = 530, .y1 = 290 } }};
+    try dialogProblems(a, &out, "old", window, box, .{ .x0 = 110, .y0 = 140, .x1 = 530, .y1 = 290 }, &ok10, m);
+    try t.expectEqualStrings("old: drawn 10 10 10 10 px from the borders (left top right bottom), under 20\nold: bottom right button 10 px from the right and 10 from the bottom, not 20\n", out.items);
+    out.clearRetainingCapacity();
+    var apart = row;
+    apart[0].r.x0 -= 4;
+    apart[0].r.x1 -= 4;
+    try dialogProblems(a, &out, "gap", window, box, null, &apart, m);
+    try t.expectEqualStrings("gap: 12 px between 'whole' and 'found', not 8\n", out.items);
     out.clearRetainingCapacity();
     // a linha que nao cabe desce: 3 botoes de 287 px (1.234.567 em espanhol) em 640 px = 2 + 1; em 280, um por linha
     try t.expectEqual(3, buttonsPerLine(3, 287, 8, 1200));
@@ -717,16 +751,18 @@ test "dialog geometry: nothing out of the box and same-size buttons per row; the
     // o caso do Go: Cancelar metade fora da caixa (e o que foi desenhado tambem)
     var go = row;
     go[2].r = .{ .x0 = 440, .y0 = 250, .x1 = 560, .y1 = 280 };
-    try dialogProblems(a, &out, "export", window, box, .{ .x0 = 100, .y0 = 100, .x1 = 560, .y1 = 300 }, &go);
+    try dialogProblems(a, &out, "export", window, box, .{ .x0 = 100, .y0 = 100, .x1 = 560, .y1 = 300 }, &go, m);
     try t.expect(std.mem.indexOf(u8, out.items, "export: drawn (100,100)-(560,300) out of the box") != null);
     try t.expect(std.mem.indexOf(u8, out.items, "export: button 'cancel' (440,250)-(560,280) out of the box") != null);
     out.clearRetainingCapacity();
     // botoes da mesma linha com larguras ou alturas diferentes
     var uneven = row;
-    uneven[1].r.x1 = 380;
+    uneven[1].r.x1 = 412;
     uneven[2].r.y1 = 284;
-    try dialogProblems(a, &out, "exit", window, box, null, &uneven);
+    try dialogProblems(a, &out, "exit", window, box, null, &uneven, m);
     try t.expect(std.mem.indexOf(u8, out.items, "exit: buttons 'whole' 120x30 and 'found' 140x30 in the same row") != null);
     try t.expect(std.mem.indexOf(u8, out.items, "exit: buttons 'whole' 120x30 and 'cancel' 120x34 in the same row") != null);
-    try t.expectEqual(3, std.mem.count(u8, out.items, "\n")); // e found x cancel
+    // e found x cancel; o Cancelar mais alto desce do canto (16 px do fundo)
+    try t.expect(std.mem.indexOf(u8, out.items, "exit: bottom right button 20 px from the right and 16 from the bottom, not 20") != null);
+    try t.expectEqual(4, std.mem.count(u8, out.items, "\n"));
 }
