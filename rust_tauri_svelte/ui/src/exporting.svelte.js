@@ -1,0 +1,126 @@
+// NIVEL BASICO: Exportacao: o que cada item precisa, o nome sugerido, a caixa de salvar e a barra de progresso (antes
+// no App.svelte). attach(s) poe as funcoes no estado s (AppState); o corpo de cada uma e o de antes, com "s." no que
+// e do estado
+import { invoke } from '@tauri-apps/api/core';
+import { tick } from 'svelte';
+import { ROW_ID } from './grid.js';
+import { EXPORT_MENU } from './menus.js';
+import { defaultSaveDir, dirOf, joinPath, stem, suggestedName } from './paths.js';
+
+export function attachExporting(s) {
+  // NIVEL BASICO: O que cada exportacao precisa para estar habilitada (a lista e fixa; o que nao se aplica fica
+  // desabilitado)
+  function canExport(kind) {
+    if (s.busy || !s.openedPath) return false;
+    if (kind === 'table' || kind === 'tableSchema') return !!s.selectedTable;
+    if (kind === 'marked') return s.markedRows.length > 0;
+    if (kind === 'tables') return s.tables.length > 0;
+    if (kind === 'sql') return !!s.sqlResult?.columns.length;
+    if (kind === 'found') return s.everywhere && !!s.found?.tables?.length;
+    if (kind === 'terms') return !!s.termsResult?.tables.length; // 0 tabelas achadas: nada a gravar (revisao 29/11)
+    return true; // esquema do banco
+  }
+
+  // nome sugerido, o que vai ao backend e a unidade da frase final de cada exportacao
+  const EXPORTS = {
+    table: () => ({ name: s.selectedTable, unit: 'Rows', request: { scope: 'table', table: s.selectedTable } }),
+    marked: () => ({
+      name: `${s.selectedTable}_marcadas`,
+      unit: 'Rows',
+      request: { scope: 'marked', table: s.selectedTable, ids: s.markedRows.map((row) => row[ROW_ID]) },
+    }),
+    tableSchema: () => ({ name: `${s.selectedTable}_schema`, unit: 'Rows', request: { scope: 'schema', table: s.selectedTable, labels: s.schemaLabels() } }),
+    dbSchema: () => ({ name: `${stem(s.openedPath)}_schema`, unit: 'Rows', request: { scope: 'schema', labels: s.schemaLabels() } }),
+    tables: () => ({ folder: true, unit: 'Tables', request: { scope: 'tables' } }),
+    sql: () => ({ name: 'query', unit: 'Rows', request: { scope: 'sql', sql: s.lastSql } }),
+    found: () => ({ name: `${stem(s.openedPath)}_busca`, unit: 'Tables', request: { scope: 'found', search: s.search.trim() } }),
+    terms: (format) => ({
+      name: `${stem(s.openedPath)} - ${s.t('tabs.terms')}`, // "DB3 - Pesquisa Avançada.xlsx" (secao 19 e)
+      folder: format === 'csv',
+      unit: 'Tables',
+      request: { scope: 'terms', labels: [] },
+    }),
+  };
+  // titulos Tabela, Coluna, Tipo, Aceita nulo e os valores Sim e Nao do esquema exportado, no idioma da tela
+  const schemaLabels = () => ['tables.name', 'schema.column', 'schema.type', 'schema.nullable', 'schema.yes', 'schema.no'].map((key) => s.t(key));
+
+  // NIVEL BASICO: Um item de Exportar: pergunta onde salvar (pasta do arquivo aberto, senao a ultima usada) e exporta
+  // fora da thread da interface, com barra de progresso e Cancelar. Exportacao para pasta (um CSV por tabela): seletor
+  // de pasta e, se algum arquivo ja existe ali, uma pergunta so
+  async function startExport(kind, format) {
+    s.openMenu = null;
+    if (!s.canExport(kind)) return;
+    const item = EXPORT_MENU.find(([id]) => id.split('.')[1] === kind);
+    const label = Array.isArray(item[2]) ? `${s.t(item[1])} - ${s.t(`format.${format}`)}` : s.t(item[1]);
+    // o relatorio da Pesquisa Avancada: "Relatório da Pesquisa Avançada" na caixa, sem o formato, como Python, Go e Zig
+    const title = kind === 'terms' ? s.t('export.terms') : label.replace(/\.\.\.$/, '');
+    const { name, folder, unit, request } = s.EXPORTS[kind](format);
+    // tabela com pesquisa ou filtro na grade (as 4 versoes): a tabela inteira ou so as linhas encontradas
+    if (kind === 'table' && !s.everywhere && (s.search.trim() || s.filters.length)) {
+      // a pesquisa digitada que ainda espera os 300 ms vale agora: o numero da pergunta e o das linhas exportadas
+      clearTimeout(s.searchTimer);
+      await s.openTable(s.selectedTable);
+      const choice = await s.ask({
+        title,
+        buttons: [
+          { id: 'all', key: 'export.wholeTable', primary: true },
+          { id: 'found', key: 'export.foundRows', values: { count: s.fmt(s.matchCount) } },
+          { id: 'cancel', key: 'common.cancel', right: true },
+        ],
+      });
+      if (choice !== 'all' && choice !== 'found') return; // Cancelar ou Esc
+      if (choice === 'found') Object.assign(request, { filters: s.filters, search: s.search.trim() });
+    }
+    const dir = defaultSaveDir(s.openedPath, s.loadSetting(s.LAST_DIR_KEY));
+    try {
+      const path = folder
+        ? await invoke('plugin:dialog|open', { options: { title, directory: true, defaultPath: dir || undefined } })
+        : await invoke('plugin:dialog|save', {
+            options: {
+              title,
+              defaultPath: joinPath(dir, suggestedName(name, format, s.readFile)),
+              filters: [{ name: s.t(`save.${format}`), extensions: [format] }],
+            },
+          });
+      if (!path) return; // cancelado
+      Object.assign(request, { format, path: String(path) });
+      s.saveSetting(s.LAST_DIR_KEY, folder ? request.path : dirOf(request.path));
+      s.saveSetting(s.SAVE_DIR_KEY, folder ? request.path : dirOf(request.path));
+      if (folder) {
+        const existing = await invoke('export_existing', { request });
+        const message = s.t('ask.overwriteMany', { count: s.fmt(existing) });
+        if (existing && (await invoke('plugin:dialog|message', { title, message, kind: 'warning', buttons: 'YesNo' })) !== 'Yes') return;
+      }
+      await s.runExport(title, request, unit);
+    } catch (err) {
+      s.showError(err);
+    }
+  }
+
+  // NIVEL BASICO: Roda a exportacao (ou o Salvar do banco inteiro) com a barra de progresso e Cancelar; no fim, a frase
+  // com as tabelas ou linhas gravadas (e as abas, se foi Excel); unit null: a copia do SQLite convertido (frase de salvo).
+  // Devolve true se gravou
+  async function runExport(label, request, unit) {
+    let finish;
+    s.exportEnd = new Promise((resolve) => (finish = resolve));
+    s.progress = { label, path: request.path, done: 0, total: 0, item: '' };
+    s.progressDialog.showModal();
+    await tick();
+    s.progressDialog.querySelector('button.default')?.focus();
+    try {
+      const done = await invoke('export', { request });
+      const values = { count: s.fmt(done.count), sheets: s.fmt(done.sheets ?? 0), path: request.path };
+      s.showStatus(unit ? `status.exported${unit}${done.sheets == null ? '' : 'Sheets'}` : 'status.sqliteSaved', values);
+      return true;
+    } catch (err) {
+      s.showError(err);
+      return false;
+    } finally {
+      s.progress = null;
+      s.progressDialog.close();
+      finish();
+    }
+  }
+
+  Object.assign(s, { canExport, EXPORTS, schemaLabels, startExport, runExport });
+}

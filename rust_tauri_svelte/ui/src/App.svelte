@@ -16,15 +16,15 @@
   import StatusBar from './StatusBar.svelte';
   import Sidebar from './Sidebar.svelte';
   import Dialogs from './Dialogs.svelte';
-  import { ROW_ID, clipText, toggleFavorite } from './grid.js';
+  import { clipText, toggleFavorite } from './grid.js';
   import { LANGS, translator } from './i18n.js';
   import { EXPORT_MENU, LIMITS, MATCHES, SCOPES, THEMES } from './menus.js';
-  import { defaultSaveDir, dirOf, joinPath, stem, suggestedName } from './paths.js';
   import { AppState } from './state.svelte.js';
   import { attachSettings } from './settings.svelte.js';
   import { attachDatabase } from './database.svelte.js';
   import { attachData } from './data.svelte.js';
   import { attachSearch } from './search.svelte.js';
+  import { attachExporting } from './exporting.svelte.js';
 
   // o estado da tela (state.svelte.js) e os fluxos de cada modulo, que entram nele: s.<nome>
   const s = new AppState();
@@ -32,23 +32,11 @@
   attachDatabase(s);
   attachData(s);
   attachSearch(s);
+  attachExporting(s);
 
   $effect(() => {
     document.documentElement.lang = s.lang;
   });
-
-  // NIVEL BASICO: O que cada exportacao precisa para estar habilitada (a lista e fixa; o que nao se aplica fica
-  // desabilitado)
-  function canExport(kind) {
-    if (s.busy || !s.openedPath) return false;
-    if (kind === 'table' || kind === 'tableSchema') return !!s.selectedTable;
-    if (kind === 'marked') return s.markedRows.length > 0;
-    if (kind === 'tables') return s.tables.length > 0;
-    if (kind === 'sql') return !!s.sqlResult?.columns.length;
-    if (kind === 'found') return s.everywhere && !!s.found?.tables?.length;
-    if (kind === 'terms') return !!s.termsResult?.tables.length; // 0 tabelas achadas: nada a gravar (revisao 29/11)
-    return true; // esquema do banco
-  }
 
   // NIVEL BASICO: O que cada item dos menus faz (run), quando fica desabilitado (off) e marcado (on; radio = um de um
   // grupo). Os atalhos passam por aqui: valem quando o item do menu vale
@@ -108,9 +96,9 @@
     // Exportar: "export.<o que>" (com submenu de formatos) ou "export.<o que>.<formato>"
     for (const [id, , formats] of EXPORT_MENU) {
       const [, kind, format] = id.split('.');
-      list[id] = { off: !canExport(kind) };
+      list[id] = { off: !s.canExport(kind) };
       for (const [leaf] of Array.isArray(formats) ? formats : [[id]]) {
-        list[leaf] = { run: () => startExport(kind, format ?? leaf.split('.')[2]), off: !canExport(kind) };
+        list[leaf] = { run: () => s.startExport(kind, format ?? leaf.split('.')[2]), off: !s.canExport(kind) };
       }
     }
     return list;
@@ -241,107 +229,6 @@
     invoke('plugin:opener|open_url', { url }).catch((err) => s.showError(err));
   }
 
-  // nome sugerido, o que vai ao backend e a unidade da frase final de cada exportacao
-  const EXPORTS = {
-    table: () => ({ name: s.selectedTable, unit: 'Rows', request: { scope: 'table', table: s.selectedTable } }),
-    marked: () => ({
-      name: `${s.selectedTable}_marcadas`,
-      unit: 'Rows',
-      request: { scope: 'marked', table: s.selectedTable, ids: s.markedRows.map((row) => row[ROW_ID]) },
-    }),
-    tableSchema: () => ({ name: `${s.selectedTable}_schema`, unit: 'Rows', request: { scope: 'schema', table: s.selectedTable, labels: schemaLabels() } }),
-    dbSchema: () => ({ name: `${stem(s.openedPath)}_schema`, unit: 'Rows', request: { scope: 'schema', labels: schemaLabels() } }),
-    tables: () => ({ folder: true, unit: 'Tables', request: { scope: 'tables' } }),
-    sql: () => ({ name: 'query', unit: 'Rows', request: { scope: 'sql', sql: s.lastSql } }),
-    found: () => ({ name: `${stem(s.openedPath)}_busca`, unit: 'Tables', request: { scope: 'found', search: s.search.trim() } }),
-    terms: (format) => ({
-      name: `${stem(s.openedPath)} - ${s.t('tabs.terms')}`, // "DB3 - Pesquisa Avançada.xlsx" (secao 19 e)
-      folder: format === 'csv',
-      unit: 'Tables',
-      request: { scope: 'terms', labels: [] },
-    }),
-  };
-  // titulos Tabela, Coluna, Tipo, Aceita nulo e os valores Sim e Nao do esquema exportado, no idioma da tela
-  const schemaLabels = () => ['tables.name', 'schema.column', 'schema.type', 'schema.nullable', 'schema.yes', 'schema.no'].map((key) => s.t(key));
-
-  // NIVEL BASICO: Um item de Exportar: pergunta onde salvar (pasta do arquivo aberto, senao a ultima usada) e exporta
-  // fora da thread da interface, com barra de progresso e Cancelar. Exportacao para pasta (um CSV por tabela): seletor
-  // de pasta e, se algum arquivo ja existe ali, uma pergunta so
-  async function startExport(kind, format) {
-    s.openMenu = null;
-    if (!canExport(kind)) return;
-    const item = EXPORT_MENU.find(([id]) => id.split('.')[1] === kind);
-    const label = Array.isArray(item[2]) ? `${s.t(item[1])} - ${s.t(`format.${format}`)}` : s.t(item[1]);
-    // o relatorio da Pesquisa Avancada: "Relatório da Pesquisa Avançada" na caixa, sem o formato, como Python, Go e Zig
-    const title = kind === 'terms' ? s.t('export.terms') : label.replace(/\.\.\.$/, '');
-    const { name, folder, unit, request } = EXPORTS[kind](format);
-    // tabela com pesquisa ou filtro na grade (as 4 versoes): a tabela inteira ou so as linhas encontradas
-    if (kind === 'table' && !s.everywhere && (s.search.trim() || s.filters.length)) {
-      // a pesquisa digitada que ainda espera os 300 ms vale agora: o numero da pergunta e o das linhas exportadas
-      clearTimeout(s.searchTimer);
-      await s.openTable(s.selectedTable);
-      const choice = await ask({
-        title,
-        buttons: [
-          { id: 'all', key: 'export.wholeTable', primary: true },
-          { id: 'found', key: 'export.foundRows', values: { count: s.fmt(s.matchCount) } },
-          { id: 'cancel', key: 'common.cancel', right: true },
-        ],
-      });
-      if (choice !== 'all' && choice !== 'found') return; // Cancelar ou Esc
-      if (choice === 'found') Object.assign(request, { filters: s.filters, search: s.search.trim() });
-    }
-    const dir = defaultSaveDir(s.openedPath, s.loadSetting(s.LAST_DIR_KEY));
-    try {
-      const path = folder
-        ? await invoke('plugin:dialog|open', { options: { title, directory: true, defaultPath: dir || undefined } })
-        : await invoke('plugin:dialog|save', {
-            options: {
-              title,
-              defaultPath: joinPath(dir, suggestedName(name, format, s.readFile)),
-              filters: [{ name: s.t(`save.${format}`), extensions: [format] }],
-            },
-          });
-      if (!path) return; // cancelado
-      Object.assign(request, { format, path: String(path) });
-      s.saveSetting(s.LAST_DIR_KEY, folder ? request.path : dirOf(request.path));
-      s.saveSetting(s.SAVE_DIR_KEY, folder ? request.path : dirOf(request.path));
-      if (folder) {
-        const existing = await invoke('export_existing', { request });
-        const message = s.t('ask.overwriteMany', { count: s.fmt(existing) });
-        if (existing && (await invoke('plugin:dialog|message', { title, message, kind: 'warning', buttons: 'YesNo' })) !== 'Yes') return;
-      }
-      await runExport(title, request, unit);
-    } catch (err) {
-      s.showError(err);
-    }
-  }
-
-  // NIVEL BASICO: Roda a exportacao (ou o Salvar do banco inteiro) com a barra de progresso e Cancelar; no fim, a frase
-  // com as tabelas ou linhas gravadas (e as abas, se foi Excel); unit null: a copia do SQLite convertido (frase de salvo).
-  // Devolve true se gravou
-  async function runExport(label, request, unit) {
-    let finish;
-    s.exportEnd = new Promise((resolve) => (finish = resolve));
-    s.progress = { label, path: request.path, done: 0, total: 0, item: '' };
-    s.progressDialog.showModal();
-    await tick();
-    s.progressDialog.querySelector('button.default')?.focus();
-    try {
-      const done = await invoke('export', { request });
-      const values = { count: s.fmt(done.count), sheets: s.fmt(done.sheets ?? 0), path: request.path };
-      s.showStatus(unit ? `status.exported${unit}${done.sheets == null ? '' : 'Sheets'}` : 'status.sqliteSaved', values);
-      return true;
-    } catch (err) {
-      s.showError(err);
-      return false;
-    } finally {
-      s.progress = null;
-      s.progressDialog.close();
-      finish();
-    }
-  }
-
   async function copyText(text) {
     try {
       await navigator.clipboard.writeText(clipText(text));
@@ -447,7 +334,7 @@
   const focusNow = (node) => node.focus();
 
   // as funcoes que ficam aqui tambem vao para s: os modulos e o estado chamam s.<nome>
-  Object.assign(s, { canExport, run, toggleMenu, sameSize, ask, openColumns, reply, showAbout, openLink, EXPORTS, schemaLabels, startExport, runExport, copyText, openStatusMenu, setFavorite, copyStatus, copyLog, shortcut, focusSearch, focusSql, focusTerms, focusTables, keepInside, focusNow });
+  Object.assign(s, { run, toggleMenu, sameSize, ask, openColumns, reply, showAbout, openLink, copyText, openStatusMenu, setFavorite, copyStatus, copyLog, shortcut, focusSearch, focusSql, focusTerms, focusTables, keepInside, focusNow });
 </script>
 
 <div class="app">
@@ -481,7 +368,7 @@
         <TermsTab
           t={s.t} fmt={s.fmt} bind:termsText={s.termsText} termsKeydown={s.termsKeydown} inputLines={s.inputLines} sameWidth={s.sameWidth} clearTerms={s.clearTerms} termsResult={s.termsResult} runTerms={s.runTerms} canRunTerms={s.canRunTerms} termsKey={s.termsKey}
           termsValues={s.termsValues} termsTable={s.termsTable} openTermsTable={s.openTermsTable} termsPage={s.termsPage} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} termsExtra={s.termsExtra}
-          openPrefs={s.openPrefs} openMenu={s.openMenu} {toggleMenu} {canExport} {commands} {run} bind:subPath={s.subPath} copyTermHits={s.copyTermHits} {startExport} copyNotFound={s.copyNotFound}
+          openPrefs={s.openPrefs} openMenu={s.openMenu} {toggleMenu} canExport={s.canExport} {commands} {run} bind:subPath={s.subPath} copyTermHits={s.copyTermHits} startExport={s.startExport} copyNotFound={s.copyNotFound}
         />
       {:else if !s.selectedTable}
         <p class="empty">{s.t('data.noTable')}</p>
