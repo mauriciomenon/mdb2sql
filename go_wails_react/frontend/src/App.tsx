@@ -2,14 +2,11 @@
 // !T: Single-screen viewer talking to Go through the Wails IPC bridge (window.go.main.App). Every visible text comes
 // from the catalogs in ../../i18n (see i18n.ts)
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import './App.css';
-import './TopBar.css';
-import './Sidebar.css';
 import './Grid.css';
 import { LANGS, translate } from './i18n';
-import type { MenuName } from './types';
-import { aboutLines, clampLogHeight, clampNavWidth, favoritesFirst, filterLabel, gridText, hasAllWords, normalizeText, nullableText, progressText, REPORT_FORMATS, REPOS, ROW_LIMITS, SAME_BUTTONS, SCOPES, searchWords, sumRows, TYPING_PAUSE, VIEWS } from './logic';
+import { aboutLines, clampLogHeight, clampNavWidth, filterLabel, gridText, nullableText, progressText, REPORT_FORMATS, REPOS, ROW_LIMITS, SAME_BUTTONS, SCOPES, sumRows, TYPING_PAUSE, VIEWS } from './logic';
 import { useAppState } from './state';
 import { useStatus } from './StatusBar';
 import { PrefsDialog, useSettings } from './Preferences';
@@ -22,6 +19,8 @@ import { useDatabase } from './database';
 import { useActions } from './actions';
 import { keepInWindow, MenuList } from './Menu';
 import { Sized } from './Sized';
+import { TopBar } from './TopBar';
+import { Sidebar } from './Sidebar';
 
 // the state and the actions of the screen, built in this order by the hook of each domain; each hook reads only
 // what the ones before it built (its type says which), and every part of the screen gets all of it
@@ -50,43 +49,25 @@ function useApp(): AppCtx {
 
 function App() {
   const app = useApp();
-  const { about, busy, colsOpen, converted, counts, dbName, defaultScope, defaultScopeRef, displayWarn } = app;
-  const { exportAsk, favorites, filter, filters, hidden, job, lang, langRef, latest, limit, loadedFind } = app;
-  const { logHeight, logLines, logOpen, markReq, menu, navWidth, num, openMenu, page, pathText, prefsOpen } = app;
-  const { progress, querying, question, result, rowCount, savedPrefs, schema, scope, search, searching } = app;
-  const { searchRef, searchReq, sel, selectedTable, setAbout, setColsOpen, setDefaultScope, setDisplayWarn } = app;
-  const { setFilter, setHidden, setHits, setLang, setLogHeight, setMarkedRows, setMenu, setNavWidth } = app;
-  const { setOnlyMarked, setOpenMenu, setPathText, setPrefsOpen, setProgress, setScope, setSearch } = app;
-  const { setSearching, setSel, setShowNull, setSql, setStatusText, setTableFilter, setTableSearch } = app;
-  const { setTermGrid, setTermsTable, setTermsText, setThemeState, setView, setWidths, shownFind, shownTable } = app;
-  const { showNull, sort, source, sql, sqlRef, started, t, tableFilter, tables, tableSearch, termGrid } = app;
-  const { termGridReq, termsRef, termsRes, termsTable, termsText, theme, tn, toggleFavorite, view, viewName } = app;
-  const { addLog, copyLog, copyText, fail, shownStatus, toggleLog, applyTermPrefs, chooseDefaultScope } = app;
-  const { chooseLang, chooseShowNull, chooseTheme, termPrefs, runSql, applyFilters, changeLimit, colStyle } = app;
-  const { gridColumns, gridRows, hiddenCount, isMarked, loadTable, markCount, markList, narrowed, numericCols } = app;
-  const { onlyShown, openHit, pageText, searchAll, setColumnHidden, shownColumns, shownHits, sortBy } = app;
-  const { toggleMark, bridge, exportItems, exportTerms, formats, save, canSearchTerms, clearTerms, copyHits } = app;
-  const { inputLines, notFound, runTerms, termsFound, termsHits, termsKeys, anyModal, dialogOpen } = app;
-  const { closeDatabase, loadDatabase, openPath, openTyped, quit, reload, cellItems, focusSearch, goTables } = app;
-  const { gridKeys, menus, showView, toggleMenu } = app;
-  const [pathFocused, setPathFocused] = useState(false);
-  const pathRef = useRef<HTMLInputElement>(null);
-  const [pathElided, setPathElided] = useState(false); // path longer than the field: its start is hidden
+  const { about, busy, colsOpen, converted, dbName, defaultScope, defaultScopeRef, displayWarn, exportAsk } = app;
+  const { favorites, filter, filters, hidden, job, lang, langRef, latest, limit, loadedFind, logHeight } = app;
+  const { logLines, logOpen, markReq, menu, navWidth, num, openMenu, page, prefsOpen, progress, querying } = app;
+  const { question, result, rowCount, savedPrefs, schema, scope, search, searching, searchRef, searchReq, sel } = app;
+  const { selectedTable, setAbout, setColsOpen, setDefaultScope, setDisplayWarn, setHidden, setHits, setLang } = app;
+  const { setLogHeight, setMarkedRows, setMenu, setNavWidth, setOnlyMarked, setOpenMenu, setPrefsOpen } = app;
+  const { setProgress, setScope, setSearch, setSearching, setSel, setShowNull, setSql, setStatusText } = app;
+  const { setTableFilter, setTableSearch, setTermGrid, setTermsTable, setTermsText, setThemeState, setView } = app;
+  const { setWidths, shownFind, shownTable, showNull, sort, source, sql, sqlRef, started, t, tables } = app;
+  const { tableSearch, termGrid, termGridReq, termsRef, termsRes, termsTable, termsText, theme, tn } = app;
+  const { toggleFavorite, view, viewName, addLog, copyLog, copyText, fail, shownStatus, toggleLog } = app;
+  const { applyTermPrefs, chooseDefaultScope, chooseLang, chooseShowNull, chooseTheme, termPrefs, runSql } = app;
+  const { applyFilters, changeLimit, colStyle, gridColumns, gridRows, hiddenCount, isMarked, loadTable } = app;
+  const { markCount, markList, narrowed, numericCols, onlyShown, openHit, pageText, searchAll } = app;
+  const { setColumnHidden, shownColumns, shownHits, sortBy, toggleMark, bridge, exportTerms, formats, save } = app;
+  const { canSearchTerms, clearTerms, copyHits, inputLines, notFound, runTerms, termsFound, termsHits } = app;
+  const { termsKeys, anyModal, dialogOpen, closeDatabase, loadDatabase, openPath, quit, reload, cellItems } = app;
+  const { focusSearch, goTables, gridKeys, showView, toggleMenu } = app;
   useEffect(() => setSel(null), [view]); // Edit > Copy... never copies a cell of another tab
-  function startNavResize(e: React.MouseEvent) {
-    e.preventDefault();
-    const x0 = e.clientX;
-    const w0 = navWidth;
-    let w = w0;
-    const move = (ev: MouseEvent) => setNavWidth((w = clampNavWidth(w0 + ev.clientX - x0)));
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-      window.go?.main?.App?.SetNavWidth?.(w).catch(fail);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-  }
 
   useEffect(() => {
     if (!menu && !openMenu) return;
@@ -151,20 +132,6 @@ function App() {
     window.runtime?.OnFileDrop?.((_x, _y, paths) => paths?.[0] && latest.current.openPath(paths[0]), false);
     return () => window.runtime?.OnFileDropOff?.();
   }, []);
-
-  // path field as ImGui ElideLeft (Zig): a path longer than the field shows its end, the file name, with "..." in
-  // front; with the focus it scrolls as any field
-  useLayoutEffect(() => {
-    const el = pathRef.current;
-    if (!el) return;
-    const fit = () => {
-      if (!pathFocused) el.scrollLeft = el.scrollWidth;
-      setPathElided(!pathFocused && el.scrollWidth > el.clientWidth);
-    };
-    fit();
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, [pathText, pathFocused]);
 
   // dragging the top border of the Log panel resizes it (10% of the window by default, 3 lines to 25%)
   function startLogResize(e: React.MouseEvent) {
@@ -303,11 +270,6 @@ function App() {
       .catch((err) => req === termGridReq.current && fail(err));
   }, [termsRes, termsTable, limit]);
 
-  const visibleTables = useMemo(() => {
-    const words = searchWords(tableFilter);
-    return favoritesFirst(words.length ? tables.filter((tb) => hasAllWords(normalizeText(tb), words)) : tables, favorites);
-  }, [tables, tableFilter, favorites]);
-
   const appRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     for (const el of Array.from(appRef.current?.children ?? [])) el.toggleAttribute('inert', anyModal && !el.classList.contains('backdrop'));
@@ -323,12 +285,6 @@ function App() {
     modal: () => dialogOpen,
     busy: () => busy,
   };
-
-  const menuButton = (name: MenuName, label: string) => (
-    <button aria-haspopup="menu" aria-expanded={openMenu === name} onClick={toggleMenu(name)}>
-      {label}
-    </button>
-  );
 
   const grid = (
     <table>
@@ -399,90 +355,9 @@ function App() {
 
   return (
     <div className="app" ref={appRef} style={{ gridTemplateColumns: `${navWidth}px minmax(0, 1fr)` }}>
-      <header className="top">
-        <nav className="menubar" aria-label={t('menu.main')}>
-          {menus.map(([name, label, items]) => (
-            <div className="menu-root" key={name}>
-              {menuButton(name, label)}
-              {openMenu === name && <MenuList items={items} label={label} className="dropdown" />}
-            </div>
-          ))}
-        </nav>
-        {/* path bar: the field takes the line (Enter opens it), Open... (the file dialog) and Export... on the right */}
-        <div className="pathbar">
-          <div className={pathElided ? 'path elided' : 'path'}>
-            <input
-              ref={pathRef}
-              type="text"
-              spellCheck={false}
-              placeholder={t('top.path')}
-              aria-label={t('top.path')}
-              value={pathText}
-              disabled={busy}
-              onChange={(e) => setPathText(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && openTyped()}
-              onFocus={() => setPathFocused(true)}
-              onBlur={() => setPathFocused(false)}
-            />
-          </div>
-          <button disabled={busy} onClick={() => loadDatabase()}>
-            <Sized text={t('top.open')} all={SAME_BUTTONS} />
-          </button>
-          <div className="menu-root">
-            <button aria-haspopup="menu" aria-expanded={openMenu === 'exportBar'} disabled={busy || tables.length === 0} onClick={toggleMenu('exportBar')}>
-              <Sized text={t('top.export')} all={SAME_BUTTONS} />
-            </button>
-            {openMenu === 'exportBar' && <MenuList items={exportItems} label={t('menu.export')} className="dropdown right" />}
-          </div>
-        </div>
-      </header>
+      <TopBar app={app} />
 
-      <nav className="sidebar" aria-label={t('sidebar.label')}>
-        {/* the right edge drags the width (as Python and Zig), saved */}
-        <div className="nav-resize" role="separator" aria-orientation="vertical" aria-label={t('sidebar.label')} onMouseDown={startNavResize} />
-        <input
-          type="search"
-          placeholder={tn('sidebar.filter', tables.length, tables.length)}
-          aria-label={tn('sidebar.filter', tables.length, tables.length)}
-          title={t('search.tip')}
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && setTableFilter(filter)}
-          disabled={tables.length === 0}
-        />
-        {/* as Zig: the table name and its row count */}
-        {tables.length > 0 && (
-          <div className="table-head">
-            <span>{t('sidebar.table')}</span>
-            <span>{t('sidebar.rows')}</span>
-          </div>
-        )}
-        <ul>
-          {visibleTables.map((table) => (
-            <li key={table}>
-              <button
-                className="table-item"
-                title={table}
-                aria-label={table}
-                aria-current={table === selectedTable ? 'true' : undefined}
-                onClick={() => loadTable(table, limit)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setOpenMenu(null);
-                  // the menu key may report no position: open the menu under the table
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setMenu(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY, table } : { x: r.left + 8, y: r.bottom, table });
-                }}
-              >
-                {/* a favorite: a discreet star before the name, in the text color */}
-                <span className="name">{favorites.has(table) ? `★ ${table}` : table}</span>
-                {counts[table] >= 0 && <span className="count">{num(counts[table])}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {tables.length > 0 && visibleTables.length === 0 && <p className="empty">{t('sidebar.noMatch')}</p>}
-      </nav>
+      <Sidebar app={app} />
 
       <main className="content">
         {tables.length === 0 ? (
