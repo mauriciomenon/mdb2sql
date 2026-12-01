@@ -1908,21 +1908,36 @@ describe('App IPC flow', () => {
     fireEvent.keyDown(screen.getByLabelText('Search the table'), { key: 'Enter' });
     await screen.findByText(/row 1 of 1 found/);
     exportCsv();
-    const dialog = await screen.findByRole('dialog', { name: 'Export RANGER_SOACCU' });
-    expect(buttonTexts(dialog)).toEqual(['Whole table', 'Only the 1 row found', 'Cancel']);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Only the 1 row found' }));
+    // dialog standard 1.4.1 (GO-A1..A3): titled Export with Python's question, the x of the title, the 3 buttons on the
+    // right (the first starts the right group), Whole table focused (Enter)
+    const dialog = await screen.findByRole('dialog', { name: 'Export' });
+    expect(within(dialog).getByText('Export the whole table or only the 1 row found?')).toBeInTheDocument();
+    expect(buttonTexts(dialog)).toEqual(['×', 'Whole table', 'Only the 1 row found', 'Cancel']);
+    expect(within(dialog).getByRole('button', { name: 'Whole table' })).toHaveFocus();
+    expect(within(dialog).getByRole('button', { name: 'Whole table' }).className).toBe('end');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' })); // the x = Cancel: nothing exported
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(ExportTable).toHaveBeenCalledTimes(1);
+    exportCsv();
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Export' })).getByRole('button', { name: 'Only the 1 row found' }));
     await waitFor(() => expect(ExportTable).toHaveBeenLastCalledWith('RANGER_SOACCU', 'csv', [], 'alp'));
     exportCsv();
     fireEvent.click(await screen.findByRole('button', { name: 'Whole table' }));
     await waitFor(() => expect(ExportTable).toHaveBeenLastCalledWith('RANGER_SOACCU', 'csv', [], ''));
     expect(ExportTable).toHaveBeenCalledTimes(3);
     exportCsv();
-    await screen.findByRole('dialog', { name: 'Export RANGER_SOACCU' });
+    await screen.findByRole('dialog', { name: 'Export' });
     fireEvent.keyDown(window, { key: 'Escape' }); // Esc = Cancel: nothing exported
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(ExportTable).toHaveBeenCalledTimes(3);
     expect(translateN('pt-BR', 'exportAsk.found', 5, 5)).toBe('Só as 5 linhas encontradas');
     expect(translate('pt-BR', 'export.table')).toBe('Tabela atual');
+    expect(LANGS.map((l) => translateN(l, 'exportAsk.text', 12345, 12345))).toEqual([
+      'Export the whole table or only the 12,345 rows found?',
+      'Exportar a tabela inteira ou só as 12.345 linhas encontradas?',
+      '¿Exportar la tabla entera o solo las 12.345 filas encontradas?',
+    ]);
+    expect(LANGS.map((l) => translate(l, 'exportAsk.title'))).toEqual(['Export', 'Exportar', 'Exportar']);
   });
 
   // owner 01/12: Cancel came out at the right of the box (480 px box, 3 buttons of the longest text). As Python's
@@ -1938,8 +1953,8 @@ describe('App IPC flow', () => {
     fireEvent.keyDown(screen.getByLabelText('Search the table'), { key: 'Enter' });
     await screen.findByText(/of 1,234,567 found/);
     pick('Export...', 'Current table', 'CSV...');
-    const dialog = await screen.findByRole('dialog', { name: 'Export RANGER_SOACCU' });
-    const buttons = within(dialog).getAllByRole('button');
+    const dialog = await screen.findByRole('dialog', { name: 'Export' });
+    const buttons = within(dialog).getAllByRole('button').slice(1); // after the x of the title
     expect(buttons.map((b) => b.querySelector('.sized > span').textContent)).toEqual(['Whole table', 'Only the 1,234,567 rows found', 'Cancel']);
     // one size: each button holds the same 9 texts (3 buttons x 3 languages), the count in the format of each language,
     // and the texts of the top bar (dialog standard 1.4.1, decision 2)

@@ -168,8 +168,10 @@
   max-width: 100%;
 }
 
+/* the 3 buttons on the right, as Python; wrapped ones stay on the right too (dialog standard 1.4.1) */
 .about.ask .col-actions {
   flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 /* dialog title with its x (closes like Esc and Cancel) */

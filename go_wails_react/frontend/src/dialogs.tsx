@@ -49,7 +49,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
 
       {question && <QuestionDialog {...question} t={t} />}
 
-      {exportAsk && <ExportAskDialog table={exportAsk.table} found={exportAsk.found} t={t} tn={tn} onAnswer={exportAsk.resolve} />}
+      {exportAsk && <ExportAskDialog found={exportAsk.found} t={t} tn={tn} onAnswer={exportAsk.resolve} />}
 
       {displayWarn && (
         <div className="backdrop">
@@ -184,26 +184,33 @@ function QuestionDialog({ title, text, buttons, resolve, t }: Question & { resol
 }
 
 // Table export with the search active: the whole table, only the rows found, or Cancel (Esc)
-type ExportAskProps = { table: string; found: number; t: T; tn: TN; onAnswer: (onlyFound: boolean | null) => void };
-function ExportAskDialog({ table, found, t, tn, onAnswer }: ExportAskProps) {
+type ExportAskProps = { found: number; t: T; tn: TN; onAnswer: (onlyFound: boolean | null) => void };
+function ExportAskDialog({ found, t, tn, onAnswer }: ExportAskProps) {
   const all = LANGS.flatMap((l) => [translate(l, 'exportAsk.all'), translateN(l, 'exportAsk.found', found, found), translate(l, 'job.cancel')]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onAnswer(null);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  // as Python (dialog standard 1.4.1, GO-A1..A3): titled Export, its question, the x (= Cancel), the 3 buttons on the right
   return (
     <div className="backdrop">
       <div className="about conversion ask" role="dialog" aria-modal="true" aria-labelledby="export-ask-title">
-        <h2 id="export-ask-title">{t('exportAsk.title', table)}</h2>
+        <div className="dialog-head">
+          <h2 id="export-ask-title">{t('exportAsk.title')}</h2>
+          <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={() => onAnswer(null)}>
+            ×
+          </button>
+        </div>
+        <p>{tn('exportAsk.text', found, found)}</p>
         <div className="col-actions">
-          <button autoFocus onClick={() => onAnswer(false)}>
+          <button className="end" autoFocus onClick={() => onAnswer(false)}>
             <Sized text={t('exportAsk.all')} all={all} />
           </button>
           <button onClick={() => onAnswer(true)}>
             <Sized text={tn('exportAsk.found', found, found)} all={all} />
           </button>
-          <button className="end" onClick={() => onAnswer(null)}>
+          <button onClick={() => onAnswer(null)}>
             <Sized text={t('job.cancel')} all={all} />
           </button>
         </div>
