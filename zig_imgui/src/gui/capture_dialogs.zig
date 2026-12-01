@@ -47,7 +47,9 @@ pub fn geoEnd(dialog: []const u8) void {
     };
     var nb: [64]u8 = undefined;
     const name = std.fmt.bufPrint(&nb, "{s} ({t})", .{ dialog, i18n.lang }) catch dialog;
-    dbm.screen.dialogProblems(page, &geo_problems, name, box, drawn, geo_buttons[0..geo_n]) catch {};
+    const vp = ig.igGetMainViewport();
+    const window: dbm.screen.Rect = .{ .x0 = vp.*.Pos.x, .y0 = vp.*.Pos.y, .x1 = vp.*.Pos.x + vp.*.Size.x, .y1 = vp.*.Pos.y + vp.*.Size.y };
+    dbm.screen.dialogProblems(page, &geo_problems, name, window, box, drawn, geo_buttons[0..geo_n]) catch {};
     geo_seen = dialog;
 }
 

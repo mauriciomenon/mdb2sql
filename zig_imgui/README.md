@@ -185,8 +185,9 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   (F5; with no file open it opens the file dialog, never a default relative database), **Save** (Ctrl+S), **Save
   as...** (Ctrl+Shift+S), **Export**, **Close** (Ctrl+W), **Exit** (Ctrl+Q).
 - **Export** (also the **Export...** button), a fixed list where what does not apply is disabled: **Current table** >
-  CSV / Excel (the Data table; with a search or value filter it asks first: **Whole table** or **Only the <n> rows
-  found**), **Marked rows** > CSV / Excel, **Current table schema** > CSV / Excel, **Database schema** > CSV / Excel
+  CSV / Excel (the Data table; with a search or value filter it asks first `Export the whole table or only the <n>
+  rows found?`: **Whole table** (the default, also Enter), **Only the <n> rows found** or **Cancel** (also Esc and the
+  X), at the right; in a narrow window Cancel goes to the line below, nothing is cut), **Marked rows** > CSV / Excel, **Current table schema** > CSV / Excel, **Database schema** > CSV / Excel
   (table, column, type, nullable; `<database>_schema`), **All tables to CSV (one file per table)...** (a native folder
   picker; when some files already exist, one Yes/No question), **SQL result** > CSV / Excel, **All-tables search
   result (Excel)...** (one sheet per table with rows: the rows the search finds, every column; `<database>_busca`),

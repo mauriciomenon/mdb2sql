@@ -41,6 +41,14 @@ pub fn exportScopeWidth(total: u64, comptime width: fn ([]const u8) f32, pad: f3
     return w;
 }
 
+// !T: A row of `n` dialog buttons that does not fit `avail` (the export question in the 720 px window): as many as fit
+// stay on each line, right-aligned, and the rest go down; nothing is cut. Returns the buttons per line (at least 1).
+pub fn buttonsPerLine(n: usize, bw: f32, gap: f32, avail: f32) usize {
+    var k = n;
+    while (k > 1 and @as(f32, @floatFromInt(k)) * (bw + gap) - gap > avail) k -= 1;
+    return k;
+}
+
 // !T: Preferences: OK applies on its click or on Enter (Esc and Cancel change nothing). With the keyboard focus on
 // Cancel in the previous frame, Enter belongs to Cancel, as the default button of the other 3 (it used to apply OK).
 pub fn prefsOk(ok_clicked: bool, enter: bool, cancel_focus: bool) bool {
@@ -207,17 +215,20 @@ pub const Idle = struct {
 
 // !T: Every dialog keeps its contents inside its box and the buttons of one row have the same width and height (owner
 // 01/12: the Go export question had Cancel half out of the box, and comparing pixels only compares a version with
-// itself). `box`: the dialog window; `drawn`: the bounding box of what the dialog drew; `buttons`: the button
-// rectangles (a row: tops within 3 px). The problems go to `out`, one line each; none = right.
+// itself). `window`: the program window (the box must fit in it, also at 720 px); `box`: the dialog window; `drawn`:
+// the bounding box of what the dialog drew; `buttons`: the button rectangles (a row: tops within 3 px). The problems
+// go to `out`, one line each; none = right.
 pub const Rect = struct { x0: f32, y0: f32, x1: f32, y1: f32 };
 pub const Named = struct { name: []const u8, r: Rect };
 
-pub fn dialogProblems(a: std.mem.Allocator, out: *std.ArrayList(u8), dialog: []const u8, box: Rect, drawn: ?Rect, buttons: []const Named) std.mem.Allocator.Error!void {
+pub fn dialogProblems(a: std.mem.Allocator, out: *std.ArrayList(u8), dialog: []const u8, window: Rect, box: Rect, drawn: ?Rect, buttons: []const Named) std.mem.Allocator.Error!void {
     const inside = struct {
         fn f(r: Rect, b: Rect) bool {
             return r.x0 >= b.x0 - 0.5 and r.y0 >= b.y0 - 0.5 and r.x1 <= b.x1 + 0.5 and r.y1 <= b.y1 + 0.5;
         }
     }.f;
+    if (!inside(box, window))
+        try out.print(a, "{s}: box ({d:.0},{d:.0})-({d:.0},{d:.0}) out of the window ({d:.0}x{d:.0})\n", .{ dialog, box.x0, box.y0, box.x1, box.y1, window.x1 - window.x0, window.y1 - window.y0 });
     if (drawn) |d| if (!inside(d, box))
         try out.print(a, "{s}: drawn ({d:.0},{d:.0})-({d:.0},{d:.0}) out of the box ({d:.0},{d:.0})-({d:.0},{d:.0})\n", .{ dialog, d.x0, d.y0, d.x1, d.y1, box.x0, box.y0, box.x1, box.y1 });
     for (buttons, 0..) |b, i| {
@@ -617,12 +628,21 @@ test "dialog geometry: nothing out of the box and same-size buttons per row; the
         .{ .name = "cancel", .r = .{ .x0 = 370, .y0 = 250, .x1 = 490, .y1 = 280 } },
         .{ .name = "close", .r = .{ .x0 = 400, .y0 = 200, .x1 = 490, .y1 = 230 } },
     };
-    try dialogProblems(a, &out, "export", box, .{ .x0 = 100, .y0 = 100, .x1 = 500, .y1 = 300 }, &row);
+    const window: Rect = .{ .x0 = 0, .y0 = 0, .x1 = 1280, .y1 = 800 };
+    try dialogProblems(a, &out, "export", window, box, .{ .x0 = 100, .y0 = 100, .x1 = 500, .y1 = 300 }, &row);
     try t.expectEqualStrings("", out.items);
+    // a janela de 720 px: a caixa passa da borda da janela (o ImGui corta o que sai)
+    try dialogProblems(a, &out, "export", .{ .x0 = 0, .y0 = 0, .x1 = 450, .y1 = 800 }, box, null, &.{});
+    try t.expectEqualStrings("export: box (100,100)-(500,300) out of the window (450x800)\n", out.items);
+    out.clearRetainingCapacity();
+    // a linha que nao cabe desce: 3 botoes de 287 px (1.234.567 em espanhol) em 640 px = 2 + 1; em 280, um por linha
+    try t.expectEqual(3, buttonsPerLine(3, 287, 8, 1200));
+    try t.expectEqual(2, buttonsPerLine(3, 287, 8, 640));
+    try t.expectEqual(1, buttonsPerLine(3, 287, 8, 280));
     // o caso do Go: Cancelar metade fora da caixa (e o que foi desenhado tambem)
     var go = row;
     go[2].r = .{ .x0 = 440, .y0 = 250, .x1 = 560, .y1 = 280 };
-    try dialogProblems(a, &out, "export", box, .{ .x0 = 100, .y0 = 100, .x1 = 560, .y1 = 300 }, &go);
+    try dialogProblems(a, &out, "export", window, box, .{ .x0 = 100, .y0 = 100, .x1 = 560, .y1 = 300 }, &go);
     try t.expect(std.mem.indexOf(u8, out.items, "export: drawn (100,100)-(560,300) out of the box") != null);
     try t.expect(std.mem.indexOf(u8, out.items, "export: button 'cancel' (440,250)-(560,280) out of the box") != null);
     out.clearRetainingCapacity();
@@ -630,7 +650,7 @@ test "dialog geometry: nothing out of the box and same-size buttons per row; the
     var uneven = row;
     uneven[1].r.x1 = 380;
     uneven[2].r.y1 = 284;
-    try dialogProblems(a, &out, "exit", box, null, &uneven);
+    try dialogProblems(a, &out, "exit", window, box, null, &uneven);
     try t.expect(std.mem.indexOf(u8, out.items, "exit: buttons 'whole' 120x30 and 'found' 140x30 in the same row") != null);
     try t.expect(std.mem.indexOf(u8, out.items, "exit: buttons 'whole' 120x30 and 'cancel' 120x34 in the same row") != null);
     try t.expectEqual(3, std.mem.count(u8, out.items, "\n")); // e found x cancel

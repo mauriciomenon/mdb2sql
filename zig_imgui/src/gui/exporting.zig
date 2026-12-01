@@ -24,6 +24,7 @@ const textWidth = widgets.textWidth;
 const px = widgets.px;
 const idLabel = widgets.idLabel;
 const centerNext = widgets.centerNext;
+const focusOnAppear = widgets.focusOnAppear;
 const dialogButtonWidth = widgets.dialogButtonWidth;
 const zstr = widgets.zstr;
 const copyZ = widgets.copyZ;
@@ -206,46 +207,42 @@ pub fn drawExportScope(app: *App) void {
         app.ask_export = null;
         return ig.igCloseCurrentPopup();
     }
-    const index = app.selected orelse {
+    if (app.selected == null) {
         app.ask_export = null;
         return ig.igCloseCurrentPopup();
-    };
+    }
+    // a caixa nunca passa da janela (16 px de folga de cada lado): o texto quebra antes e a linha de botoes que nao
+    // cabe desce, alinhada a direita (a janela de 720 px)
+    const sp = ig.igGetStyle().*.ItemSpacing.x;
+    const max_w = ig.igGetMainViewport().*.Size.x - 2 * px(16) - 2 * ig.igGetStyle().*.WindowPadding.x;
     var mb: [600]u8 = undefined;
-    ig.igPushTextWrapPos(ig.igGetFontSize() * 30);
-    textSlice(i18n.fmt(&mb, "export_scope_text", .{app.db.table_names[index]}));
+    ig.igPushTextWrapPos(ig.igGetCursorPosX() + @min(ig.igGetFontSize() * 30, max_w));
+    textSlice(i18n.fmtCount(&mb, "export_ask", app.total, .{app.total}));
     ig.igPopTextWrapPos();
     ig.igSpacing();
     var fb: [160]u8 = undefined;
-    const whole_l = tr("export_whole");
-    const found_l = i18n.fmtCountZ(&fb, "export_found", app.total, .{app.total});
-    const cancel_l = tr("cancel");
+    const labels = [_][*:0]const u8{ tr("export_whole"), i18n.fmtCountZ(&fb, "export_found", app.total, .{app.total}), tr("cancel") };
+    const names = [_][]const u8{ "whole", "found", "cancel" };
     // "So as N linhas encontradas" tem o numero: a largura dele nos 3 idiomas, como a tela mostra (com o milhar)
     const bw = dbm.screen.exportScopeWidth(app.total, textWidth, px(32));
-    const answer: ?ExportScope = blk: {
-        if (ig.igButton(whole_l, .{ .x = bw, .y = 0 })) break :blk .whole;
-        if (capture_on) geo.geoButton("whole");
-        if (ig.igIsWindowAppearing()) {
-            ig.igSetItemDefaultFocus();
-            ig.igSetKeyboardFocusHere(-1);
-            ig.igSetNavCursorVisible(true);
-        }
-        ig.igSameLine(0, -1);
-        if (ig.igButton(found_l, .{ .x = bw, .y = 0 })) break :blk .found;
-        if (capture_on) geo.geoButton("found");
-        ig.igSameLine(0, -1);
-        if (ig.igButton(cancel_l, .{ .x = bw, .y = 0 })) {
-            app.ask_export = null;
-            ig.igCloseCurrentPopup();
-        }
-        if (capture_on) geo.geoButton("cancel");
-        break :blk null;
-    };
-    if (answer) |a| {
-        app.export_scope = a;
-        app.want_export = kind;
-        app.ask_export = null;
-        ig.igCloseCurrentPopup();
+    const per_line = dbm.screen.buttonsPerLine(labels.len, bw, sp, max_w);
+    var clicked: ?usize = null;
+    for (labels, names, 0..) |label, name, i| {
+        if (i % per_line == 0) {
+            const n: f32 = @floatFromInt(@min(per_line, labels.len - i));
+            ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (n * bw + (n - 1) * sp)));
+        } else ig.igSameLine(0, -1);
+        if (ig.igButton(label, .{ .x = bw, .y = 0 })) clicked = i;
+        if (capture_on) geo.geoButton(name);
+        if (i == 0) focusOnAppear(); // Tabela inteira: o padrao, com o foco visivel
     }
+    const c = clicked orelse return;
+    if (c < 2) {
+        app.export_scope = if (c == 0) .whole else .found;
+        app.want_export = kind;
+    }
+    app.ask_export = null;
+    ig.igCloseCurrentPopup();
 }
 
 // Submenu "CSV... / Excel (.xlsx)..." da lista Exportar: true = CSV, false = Excel, null = nada escolhido

@@ -161,6 +161,8 @@ pub const plan = [_]Step{
     // x_dialogs (so com MDB2SQL_CAPTURE_ONLY=x_dialogs; nunca no roteiro inteiro): cada dialogo nos 3 idiomas, com a
     // geometria conferida (gui/capture_dialogs.zig): nada fora da caixa, botoes da mesma linha do mesmo tamanho
     .{ .name = "x_dialogs", .action = .dialogs, .w = default_size[0], .h = default_size[1] },
+    // os mesmos na janela estreita (720 px): a caixa cabe na janela (a pergunta de exportar desce o Cancelar)
+    .{ .name = "x_dialogs_narrow", .action = .dialogs, .w = narrow_size[0], .h = narrow_size[1] },
 };
 
 // PNG RGBA 8 bits. `pixels` vem do glReadPixels: linhas de baixo para cima, 4 bytes por pixel.
