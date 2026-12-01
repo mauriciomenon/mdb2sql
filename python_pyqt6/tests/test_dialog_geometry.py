@@ -131,6 +131,38 @@ def test_exit_questions_wrap_a_long_name_inside_the_maximum_width(qtbot, real_fo
         box.close()
 
 
+@pytest.mark.parametrize("language", ["en", "es", "pt_BR"])
+def test_preferences_grow_with_the_content_and_keep_their_size_across_tabs(qtbot, real_font, language: str) -> None:
+    # decisao 14 (01/12, igual nas 4): Preferencias da aba com minimo 340 px, as de Configuracoes com minimo 460; as
+    # duas crescem com o conteudo (nada cortado) e nao mudam de tamanho ao trocar de aba
+    i18n.set_language(language)
+    try:
+        win = MainWindow()
+        qtbot.addWidget(win)
+        small = TermsPreferences(win.terms_options(), win)
+        small.show()
+        QApplication.processEvents()
+        assert small.minimumWidth() == 340 and small.width() >= max(340, small.sizeHint().width())
+        assert problems(small) == []
+        small.close()
+        general = {"theme": "system", "language": language, "scope": "all", "show_null": False}
+        sizes = []
+        for terms_first in (False, True):
+            box = Preferences(general, win.terms_defaults(), terms_first, win)
+            box.show()
+            QApplication.processEvents()
+            assert box.minimumWidth() == 460 and box.width() >= max(460, box.sizeHint().width())
+            for tab in (1, 0, 1):
+                box.tabs.setCurrentIndex(tab)
+                QApplication.processEvents()
+                sizes.append((box.width(), box.height()))
+                assert problems(box) == []
+            box.close()
+        assert len(set(sizes)) == 1, sizes
+    finally:
+        i18n.set_language("en")
+
+
 @pytest.mark.parametrize(("language", "texts"), [("en", ("2 of 3 visible", "1 of 3 visible", "3 of 3 visible")),
                                                  ("es", ("2 de 3 visibles", "1 de 3 visibles", "3 de 3 visibles")),
                                                  ("pt_BR", ("2 de 3 visíveis", "1 de 3 visíveis", "3 de 3 visíveis"))])
