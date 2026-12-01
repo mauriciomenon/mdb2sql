@@ -70,6 +70,11 @@ const Gl = struct {
     clearColor: *const fn (f32, f32, f32, f32) callconv(glcc) void,
     clear: *const fn (c_uint) callconv(glcc) void,
     readPixels: *const fn (c_int, c_int, c_int, c_int, c_uint, c_uint, [*]u8) callconv(glcc) void,
+    // a textura do icone do Sobre
+    genTextures: *const fn (c_int, *c_uint) callconv(glcc) void,
+    bindTexture: *const fn (c_uint, c_uint) callconv(glcc) void,
+    texParameteri: *const fn (c_uint, c_uint, c_int) callconv(glcc) void,
+    texImage2D: *const fn (c_uint, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint, [*]const u8) callconv(glcc) void,
 
     fn load() !Gl {
         return .{
@@ -77,10 +82,30 @@ const Gl = struct {
             .clearColor = try glProc(@FieldType(Gl, "clearColor"), "glClearColor"),
             .clear = try glProc(@FieldType(Gl, "clear"), "glClear"),
             .readPixels = try glProc(@FieldType(Gl, "readPixels"), "glReadPixels"),
+            .genTextures = try glProc(@FieldType(Gl, "genTextures"), "glGenTextures"),
+            .bindTexture = try glProc(@FieldType(Gl, "bindTexture"), "glBindTexture"),
+            .texParameteri = try glProc(@FieldType(Gl, "texParameteri"), "glTexParameteri"),
+            .texImage2D = try glProc(@FieldType(Gl, "texImage2D"), "glTexImage2D"),
         };
     }
 };
 pub var gl: Gl = undefined;
+
+// O icone do app no Sobre, como o Python: a textura do icone que o exe embute (o da janela), no tamanho de
+// about.icon; 0 = sem icone (Linux). shortcut: the texture lives until the window closes, nothing frees it before
+fn aboutIcon(gpa: std.mem.Allocator, size: u32) ig.ImTextureID {
+    const rgba = gpa.alloc(u8, @as(usize, size) * size * 4) catch return 0;
+    defer gpa.free(rgba);
+    if (!platform.appIcon(rgba, size)) return 0;
+    const tex_2d = 0x0DE1; // GL_TEXTURE_2D
+    var tex: c_uint = 0;
+    gl.genTextures(1, &tex);
+    gl.bindTexture(tex_2d, tex);
+    gl.texParameteri(tex_2d, 0x2801, 0x2601); // GL_TEXTURE_MIN_FILTER = GL_LINEAR
+    gl.texParameteri(tex_2d, 0x2800, 0x2601); // GL_TEXTURE_MAG_FILTER = GL_LINEAR
+    gl.texImage2D(tex_2d, 0, 0x8058, @intCast(size), @intCast(size), 0, 0x1908, 0x1401, rgba.ptr); // RGBA8, RGBA, UNSIGNED_BYTE
+    return tex;
+}
 
 pub const app_title = dbm.about.window_title; // "mdb2sql <versao> - Zig": janela e caixas de mensagem
 
@@ -325,6 +350,7 @@ fn run(init: std.process.Init) !void {
     defer ImGui_ImplGlfw_Shutdown();
     if (!ImGui_ImplOpenGL3_Init("#version 330")) return error.APIUnavailable;
     defer ImGui_ImplOpenGL3_Shutdown();
+    app.about_icon = aboutIcon(init.gpa, @intFromFloat(dbm.about.icon(true, scale).size));
     var capture: ?Capture = null;
     if (capture_on) if (capture_opts) |o| {
         shim_capture_setup();

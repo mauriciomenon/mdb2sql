@@ -205,6 +205,13 @@ pub fn drawAbout(app: *App) void {
     defer ig.igEndPopup();
     if (!app.about_open) ig.igCloseCurrentPopup(); // --capture fecha pelo estado
     const about = dbm.about;
+    // o icone do app a esquerda, no alto, e as linhas e os links ao lado dele, como o Python (about.icon)
+    const icon = about.icon(app.about_icon != 0, widgets.ui_scale);
+    if (icon.size > 0) {
+        ig.igImage(.{ ._TexData = null, ._TexID = app.about_icon }, .{ .x = icon.size, .y = icon.size }, .{ .x = 0, .y = 0 }, .{ .x = 1, .y = 1 });
+        ig.igSameLine(0, icon.gap);
+    }
+    ig.igBeginGroup();
     // item 18 b: so estas linhas, nesta ordem, igual nas 4 (texto tecnico, a fonte de toda a tela; about.linesFor)
     var glfw_ver: [3]c_int = undefined;
     glfwGetVersion(&glfw_ver[0], &glfw_ver[1], &glfw_ver[2]);
@@ -220,6 +227,7 @@ pub fn drawAbout(app: *App) void {
         if (ig.igTextLink(link.label)) openLink(link.url);
         itemTooltip(tr("about_open_browser"));
     }
+    ig.igEndGroup();
     // Fechar a direita, 16 px abaixo dos links (sem linha, como as outras 3), na largura comum dos botoes
     ig.igDummy(.{ .x = 0, .y = @max(0, px(16) - 2 * ig.igGetStyle().*.ItemSpacing.y) });
     const bw = sameWidth();

@@ -104,6 +104,41 @@ pub fn darkTitleBar(hwnd: ?*anyopaque, dark: bool) void {
     _ = DwmSetWindowAttribute(hwnd, 20, &v, @sizeOf(c_int)); // DWMWA_USE_IMMERSIVE_DARK_MODE
 }
 
+const IconInfo = extern struct { icon: c_int, x: u32, y: u32, mask: ?*anyopaque, color: ?*anyopaque };
+const BitmapInfo = extern struct { size: u32, width: i32, height: i32, planes: u16, bits: u16, compression: u32, image_size: u32, xppm: i32, yppm: i32, used: u32, important: u32, colors: [1]u32 };
+extern "kernel32" fn GetModuleHandleW(name: ?[*:0]const u16) callconv(.winapi) ?*anyopaque;
+extern "user32" fn LoadImageW(instance: ?*anyopaque, name: [*:0]const u16, kind: c_uint, cx: c_int, cy: c_int, flags: c_uint) callconv(.winapi) ?*anyopaque;
+extern "user32" fn GetIconInfo(icon: *anyopaque, info: *IconInfo) callconv(.winapi) c_int;
+extern "user32" fn DestroyIcon(icon: *anyopaque) callconv(.winapi) c_int;
+extern "user32" fn GetDC(hwnd: ?*anyopaque) callconv(.winapi) ?*anyopaque;
+extern "user32" fn ReleaseDC(hwnd: ?*anyopaque, dc: ?*anyopaque) callconv(.winapi) c_int;
+extern "gdi32" fn GetDIBits(dc: ?*anyopaque, bitmap: ?*anyopaque, start: c_uint, lines: c_uint, bits: ?*anyopaque, info: *BitmapInfo, usage: c_uint) callconv(.winapi) c_int;
+extern "gdi32" fn DeleteObject(object: ?*anyopaque) callconv(.winapi) c_int;
+
+// O icone do app que o exe embute (GLFW_ICON, o da janela) em `size` x `size` pixels RGBA, linhas de cima para baixo,
+// escalado pelo Windows a partir da maior imagem do .ico. false: sem ele (Linux: o exe nao embute icone)
+pub fn appIcon(rgba: []u8, size: u32) bool {
+    if (!is_windows or rgba.len != size * size * 4) return false;
+    const icon = LoadImageW(GetModuleHandleW(null), std.unicode.utf8ToUtf16LeStringLiteral("GLFW_ICON"), 1, @intCast(size), @intCast(size), 0) orelse return false; // IMAGE_ICON
+    defer _ = DestroyIcon(icon);
+    var info: IconInfo = undefined;
+    if (GetIconInfo(icon, &info) == 0) return false;
+    defer _ = DeleteObject(info.mask);
+    defer _ = DeleteObject(info.color);
+    var bmi = std.mem.zeroes(BitmapInfo);
+    bmi.size = 40; // BITMAPINFOHEADER
+    bmi.width = @intCast(size);
+    bmi.height = -@as(i32, @intCast(size)); // de cima para baixo
+    bmi.planes = 1;
+    bmi.bits = 32;
+    const dc = GetDC(null);
+    defer _ = ReleaseDC(null, dc);
+    if (GetDIBits(dc, info.color, 0, size, rgba.ptr, &bmi, 0) != @as(c_int, @intCast(size))) return false; // DIB_RGB_COLORS
+    var i: usize = 0;
+    while (i < rgba.len) : (i += 4) std.mem.swap(u8, &rgba[i], &rgba[i + 2]); // BGRA -> RGBA
+    return true;
+}
+
 // Fonte da interface: a primeira que existir (acentos legiveis); nenhuma = a fonte embutida do ImGui
 pub const fonts = if (is_windows)
     [_][:0]const u8{"C:\\Windows\\Fonts\\segoeui.ttf"}

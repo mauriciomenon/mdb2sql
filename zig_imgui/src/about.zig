@@ -75,6 +75,21 @@ pub fn linesNow(bufs: *[4][200]u8, imgui: []const u8, glfw: [3]c_int, duckdb: []
     return linesFor(bufs, options.commit, options.build_date, imgui, glfw, duckdb);
 }
 
+// !T: The app icon in the About, as Python (AboutDialog): 72 x 72 px at the left, top aligned, 16 px to the text, at
+// the screen scale; without the icon (Linux: the exe embeds none) the text stays at the margin as before
+pub const Icon = struct { size: f32, gap: f32 };
+pub fn icon(has_icon: bool, scale: f32) Icon {
+    if (!has_icon) return .{ .size = 0, .gap = 0 };
+    return .{ .size = 72 * scale, .gap = 16 * scale };
+}
+
+test "About: the app icon as Python, 72 px at the left and 16 px to the text at the screen scale; none on Linux" {
+    try std.testing.expectEqual(Icon{ .size = 72, .gap = 16 }, icon(true, 1));
+    try std.testing.expectEqual(Icon{ .size = 108, .gap = 24 }, icon(true, 1.5));
+    try std.testing.expectEqual(Icon{ .size = 144, .gap = 32 }, icon(true, 2));
+    try std.testing.expectEqual(Icon{ .size = 0, .gap = 0 }, icon(false, 1.5));
+}
+
 test "window title is short and carries the zon version" {
     _ = try std.SemanticVersion.parse(version);
     try std.testing.expectEqualStrings("mdb2sql 1.4.1 - Zig", window_title); // muda junto com build.zig.zon
@@ -396,6 +411,8 @@ test "static: the drawing calls the decisions that screen.zig tests by running t
         "if (out.err == null) alert.clearSql();",
         "if (idle.waits(app.slot.busy(), capture != null)) {",
         "idle.frame(waited);",
+        "const icon = about.icon(app.about_icon != 0, widgets.ui_scale);",
+        "app.about_icon = aboutIcon(init.gpa, @intFromFloat(dbm.about.icon(true, scale).size));",
     }) |call| if (std.mem.indexOf(u8, ui, call) == null) {
         std.debug.print("main.zig does not call: {s}\n", .{call});
         return error.NotCalled;

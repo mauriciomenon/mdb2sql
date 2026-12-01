@@ -219,10 +219,10 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   **Settings > Show NULL** (off by default). **Settings > Preferences...**: a window with the tabs General (the same
   settings as this menu) and Advanced Search (the defaults of the search). All are saved and apply at once, without
   restarting.
-- **Help > About mdb2sql** (the same lines in the 4 versions): `MDB2SQL (Zig)`, `Version 1.4.1 - commit <full hash> -
-  <date>` (`dev` outside the official build), the runtime (Zig, Dear ImGui, GLFW, OpenGL), `Tools: SQLite, DuckDB,
-  mdbtools` with their versions, `ODBC driver support, if installed.`, the author, `License: GPLv2` and the
-  GitHub / GitLab links.
+- **Help > About mdb2sql** (the same lines in the 4 versions, with the app icon at the left on Windows):
+  `MDB2SQL (Zig)`, `Version 1.4.1 - commit <full hash> - <date>` (`dev` outside the official build), the runtime
+  (Zig, Dear ImGui, GLFW, OpenGL), `Tools: SQLite, DuckDB, mdbtools` with their versions, `ODBC driver support, if
+  installed.`, the author, `License: GPLv2` and the GitHub / GitLab links.
 
 ### Saved settings
 

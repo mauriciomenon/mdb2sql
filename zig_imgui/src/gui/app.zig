@@ -174,6 +174,7 @@ pub const App = struct {
     want_about: bool = false,
     want_prefs: ?enum { terms, settings } = null, // abrir as Preferencias (da aba ou de Configuracoes, secao 22)
     about_open: bool = false,
+    about_icon: ig.ImTextureID = 0, // o icone do app no Sobre (textura; 0 = sem icone)
     log_seen: usize = 0, // tamanho do log no ultimo quadro (linha nova: rola para o fim)
     want_tab: ?Tab = null, // aba a selecionar no proximo quadro (atalhos, --sql)
     focus_search: bool = false, // Ctrl+F: foco na busca da aba Dados
