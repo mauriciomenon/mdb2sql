@@ -57,9 +57,14 @@ test "SQLite declared types from DuckDB types: DECIMAL stays DECIMAL, integers I
 pub const Typed = enum { pick, not_found, open };
 
 pub fn typedPath(text: []const u8) Typed {
-    const p = std.mem.trim(u8, text, &std.ascii.whitespace);
+    const p = cleanPath(text);
     if (p.len == 0) return .pick;
     return if (std.fs.path.isAbsolute(p)) .open else .not_found;
+}
+
+// O caminho digitado sem espacos e sem as aspas em volta ("Copiar como caminho" do Windows), como o Python
+pub fn cleanPath(text: []const u8) []const u8 {
+    return std.mem.trim(u8, std.mem.trim(u8, text, &std.ascii.whitespace), "\"");
 }
 
 test "typed path: empty opens the dialog, relative is not found, absolute opens" {
@@ -69,6 +74,9 @@ test "typed path: empty opens the dialog, relative is not found, absolute opens"
     try std.testing.expectEqual(Typed.not_found, typedPath("bancos\\DB3.accdb"));
     const abs = if (@import("builtin").os.tag == .windows) "C:\\dados\\DB3.accdb" else "/dados/DB3.accdb";
     try std.testing.expectEqual(Typed.open, typedPath(abs));
+    // com as aspas de "Copiar como caminho" (ZI-A10): abre o caminho sem elas
+    try std.testing.expectEqual(Typed.open, typedPath(" \"" ++ abs ++ "\" "));
+    try std.testing.expectEqualStrings(abs, cleanPath(" \"" ++ abs ++ "\" "));
 }
 
 // !T: Whitelist check, the SQL injection guard every implementation uses

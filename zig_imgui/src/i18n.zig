@@ -115,6 +115,17 @@ pub fn fmtCountZ(buf: []u8, comptime key: []const u8, n: u64, args: anytype) [:0
     return if (n == 1) fmtZ(buf, key ++ "_one", args) else fmtZ(buf, key, args);
 }
 
+// !T: A system error as a sentence of the catalog (ZI-D5: the Zig error name, in English, was on the screen): file not
+// found, open in another program or read-only folder, not enough memory; another one keeps its name (rare).
+pub fn errText(err: anyerror) []const u8 {
+    return switch (err) {
+        error.FileNotFound => tr("why_not_found"),
+        error.AccessDenied, error.PermissionDenied, error.FileBusy, error.ReadOnlyFileSystem => tr("why_locked"),
+        error.OutOfMemory => tr("why_memory"),
+        else => @errorName(err),
+    };
+}
+
 // Coluna "Aceita nulo" do Esquema: o YES/NO do DuckDB (ou o Sim/Nao de outro idioma, ao trocar o idioma) no idioma
 // atual; outro texto volta como veio
 pub fn yesNo(v: []const u8) []const u8 {

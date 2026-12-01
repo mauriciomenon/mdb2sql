@@ -232,30 +232,35 @@ pub const source_access_mdbtools = "mdbtools";
 
 // errors
 pub const canceled = "Canceled";
-pub const err_not_db = "Not a database file: use .accdb, .mdb, .sqlite, .sqlite3, .db or .duckdb";
-pub const err_cannot_write = "Cannot write the file: it is open in another program or the folder is read-only ({t})";
-pub const err_generic = "Error: {t}";
+pub const terms_canceled = "Search cancelled";
+pub const err_open = "Could not open the file: {s}";
+pub const err_extension = "Unsupported database format: {s}";
+pub const err_cannot_write = "Cannot write the file: it is open in another program or the folder is read-only";
+pub const why_not_found = "file not found";
+pub const why_locked = "the file is open in another program or the folder is read-only";
+pub const why_memory = "not enough memory";
+pub const err_generic = "Error: {s}";
 pub const err_sql = "SQL query error: {s}";
 pub const sql_read_only = "The SQL tab only reads the database: this command is not allowed";
 pub const err_db = "Database error: {s}";
 pub const err_plain = "{s}";
-pub const err_worker = "Could not start the worker thread: {t}";
-pub const err_settings = "Could not save the settings: {t}";
+pub const err_worker = "Could not start the worker thread: {s}";
+pub const err_settings = "Could not save the settings: {s}";
 pub const err_choose_other = "Choose another file: this one is the database that is open";
 pub const err_table_name_long = "Table name too long";
-pub const err_save_sqlite = "Could not save the SQLite file: {t}";
+pub const err_save_sqlite = "Could not save the SQLite file: {s}";
 pub const err_no_dialog = "File dialog not available (zenity is missing): type the path in the box";
 pub const err_file_not_found = "File not found: {s}";
 pub const err_reader_name = "MDB2SQL_ACCESS_READER must be odbc, mdbtools or auto";
 pub const err_reader_forced = "The Access reader set by MDB2SQL_ACCESS_READER is not available on this computer";
 pub const err_no_reader = "Cannot open Access files: the mdbtools folder next to the program is missing";
-pub const err_temp_dir = "Cannot create the temporary folder {s} ({t})";
-pub const err_tool_run = "{s} could not run: {t}";
+pub const err_temp_dir = "Cannot create the temporary folder {s} ({s})";
+pub const err_tool_run = "{s} could not run: {s}";
 pub const err_tool_failed = "{s} failed: {s}";
 pub const err_export_table = "mdb-export failed on table {s}";
 pub const err_sqlite_missing = "SQLite support missing: sqlite_scanner.duckdb_extension is not next to the program";
 pub const err_internal = "Internal error, the program will close:\n{s}";
-pub const err_start = "MDB2SQL could not start: {t}{s}";
+pub const err_start = "MDB2SQL could not start: {s}{s}";
 pub const err_opengl = "\nThe graphics driver must support OpenGL 3.3 (a remote desktop or a virtual machine without 3D may not).";
 
 // Linux display mode (X11 first, Wayland as fallback)

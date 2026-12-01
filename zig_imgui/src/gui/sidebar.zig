@@ -53,7 +53,7 @@ pub fn drawTables(app: *App) void {
         table_order_err.ok();
     } else |e| if (table_order_err.first(e)) {
         var eb: [128]u8 = undefined;
-        logEvent(.err, i18n.fmt(&eb, "err_generic", .{e}));
+        logEvent(.err, i18n.fmt(&eb, "err_generic", .{i18n.errText(e)}));
     }
     for (app.table_order.items) |i| {
         const name = app.db.table_names[i];

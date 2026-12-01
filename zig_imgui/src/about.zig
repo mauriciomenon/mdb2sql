@@ -258,7 +258,7 @@ test "item 17: This table says where it searched (layout); no Data tab scope cod
 // digitado em query.zig ("typed path: ...")
 test "item 14: top bar path | Open... | Export...; the typed path rule's 3 answers wired to browse, error and open; no Browse" {
     try expectOrder("// Barra superior (item 14)", &.{ "\"##path\"", "app.openTyped();", "if (sizedButton(tr(\"open\"), bw, false)) app.want_browse = true;", "tr(\"export_button\")" });
-    try expectOrder("fn openTyped(", &.{ ".pick => app.want_browse = true", ".not_found => app.status.set(true, \"err_file_not_found\"", ".open => app.want_open = true" });
+    try expectOrder("fn openTyped(", &.{ ".pick => app.want_browse = true", ".not_found => app.status.set(true, \"err_file_not_found\"", ".open => {", "app.want_open = true" });
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "tr(\"browse\")") == null);
     // o item Reabrir (F5) fica habilitado sem arquivo aberto
     try expectOrder("tr(\"menu_reopen\"), \"F5\", false, !app.opening())", &.{"app.want_refresh = true;"});
@@ -407,8 +407,8 @@ test "static: the drawing calls the decisions that screen.zig tests by running t
         "switch (dbm.screen.refresh(zstr(&app.loaded_path))) {",
         "const file = dbm.screen.exportFileName(&file_buf, kind, loaded, zstr(&app.opened_file),",
         "const box_title = dbm.screen.saveBoxTitle(kind);",
-        "const line = dbm.screen.errorLine(&sb, &fb, err, msg == &app.sql_msg, app.db.lastError(), open_path);",
-        "logEventShort(.err, line.full, msg.text(), line.sql);",
+        "const line = dbm.screen.errorLine(&sb, &fb, err, msg == &app.sql_msg, app.db.lastError(), open_path, app.slot.req.kind == .terms);",
+        "logEventShort(if (line.warn) .warn else .err, line.full, msg.text(), line.sql);",
         "if (out.err == null) alert.clearSql();",
         "if (idle.waits(app.slot.busy(), capture != null)) {",
         "idle.frame(waited);",

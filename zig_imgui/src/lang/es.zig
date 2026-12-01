@@ -232,30 +232,35 @@ pub const source_access_mdbtools = "mdbtools";
 
 // errores
 pub const canceled = "Cancelado";
-pub const err_not_db = "No es un archivo de base de datos: use .accdb, .mdb, .sqlite, .sqlite3, .db o .duckdb";
-pub const err_cannot_write = "No se puede escribir el archivo: está abierto en otro programa o la carpeta es de solo lectura ({t})";
-pub const err_generic = "Error: {t}";
+pub const terms_canceled = "Búsqueda cancelada";
+pub const err_open = "No se pudo abrir el archivo: {s}";
+pub const err_extension = "Formato de base de datos no compatible: {s}";
+pub const err_cannot_write = "No se puede escribir el archivo: está abierto en otro programa o la carpeta es de solo lectura";
+pub const why_not_found = "archivo no encontrado";
+pub const why_locked = "el archivo está abierto en otro programa o la carpeta es de solo lectura";
+pub const why_memory = "memoria insuficiente";
+pub const err_generic = "Error: {s}";
 pub const err_sql = "Error en la consulta SQL: {s}";
 pub const sql_read_only = "La pestaña SQL solo lee la base de datos: este comando no está permitido";
 pub const err_db = "Error de la base de datos: {s}";
 pub const err_plain = "{s}";
-pub const err_worker = "No se pudo iniciar la tarea en segundo plano: {t}";
-pub const err_settings = "No se pudo guardar la configuración: {t}";
+pub const err_worker = "No se pudo iniciar la tarea en segundo plano: {s}";
+pub const err_settings = "No se pudo guardar la configuración: {s}";
 pub const err_choose_other = "Elija otro archivo: este es la base de datos abierta";
 pub const err_table_name_long = "Nombre de tabla demasiado largo";
-pub const err_save_sqlite = "No se pudo guardar el archivo SQLite: {t}";
+pub const err_save_sqlite = "No se pudo guardar el archivo SQLite: {s}";
 pub const err_no_dialog = "Diálogo de archivos no disponible (falta zenity): escriba la ruta en el cuadro";
 pub const err_file_not_found = "Archivo no encontrado: {s}";
 pub const err_reader_name = "MDB2SQL_ACCESS_READER debe ser odbc, mdbtools o auto";
 pub const err_reader_forced = "El lector de Access definido en MDB2SQL_ACCESS_READER no está disponible en este equipo";
 pub const err_no_reader = "No se pueden abrir archivos Access: falta la carpeta mdbtools junto al programa";
-pub const err_temp_dir = "No se puede crear la carpeta temporal {s} ({t})";
-pub const err_tool_run = "No se pudo ejecutar {s}: {t}";
+pub const err_temp_dir = "No se puede crear la carpeta temporal {s} ({s})";
+pub const err_tool_run = "No se pudo ejecutar {s}: {s}";
 pub const err_tool_failed = "{s} falló: {s}";
 pub const err_export_table = "mdb-export falló en la tabla {s}";
 pub const err_sqlite_missing = "Falta el soporte de SQLite: sqlite_scanner.duckdb_extension no está junto al programa";
 pub const err_internal = "Error interno, el programa se cerrará:\n{s}";
-pub const err_start = "MDB2SQL no pudo iniciar: {t}{s}";
+pub const err_start = "MDB2SQL no pudo iniciar: {s}{s}";
 pub const err_opengl = "\nEl controlador de video debe admitir OpenGL 3.3 (un escritorio remoto o una máquina virtual sin 3D puede no admitirlo).";
 
 // modo de visualizacion en Linux (X11 primero, Wayland como reserva)

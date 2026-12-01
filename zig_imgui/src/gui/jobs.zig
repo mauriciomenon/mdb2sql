@@ -46,7 +46,7 @@ pub fn start(app: *App, kind: worker.Kind) void {
                     error.FileNotFound, error.DirNotEmpty => {},
                     else => {
                         var eb: [128]u8 = undefined;
-                        logEvent(.warn, i18n.fmt(&eb, "err_generic", .{e}));
+                        logEvent(.warn, i18n.fmt(&eb, "err_generic", .{i18n.errText(e)}));
                     },
                 };
             }
@@ -86,7 +86,7 @@ pub fn start(app: *App, kind: worker.Kind) void {
         .terms => {
             app.clearTerms();
             // copia: a caixa continua editavel durante a pesquisa (solta em apply)
-            r.terms_text = app.gpa.dupe(u8, std.mem.sliceTo(app.terms_text, 0)) catch return app.status.set(true, "err_generic", .{error.OutOfMemory});
+            r.terms_text = app.gpa.dupe(u8, std.mem.sliceTo(app.terms_text, 0)) catch return app.status.set(true, "err_generic", .{i18n.errText(error.OutOfMemory)});
             r.term_match = app.terms_match;
             r.terms_only = if (app.terms_scope == .table) app.selected else null;
             r.terms_ignore = app.terms_ignore;
@@ -97,7 +97,7 @@ pub fn start(app: *App, kind: worker.Kind) void {
         },
     }
     app.busy_since = ig.igGetTime();
-    app.slot.start() catch |e| app.status.set(true, "err_worker", .{e});
+    app.slot.start() catch |e| app.status.set(true, "err_worker", .{i18n.errText(e)});
 }
 
 // Resultado de um trabalho, ja na thread da UI

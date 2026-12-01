@@ -172,22 +172,42 @@ pub fn saveBoxTitle(kind: worker.ExportKind) [:0]const u8 {
 // Log. Engine errors: the translated prefix with the one-line summary, the whole engine text in the Log. The program's
 // own messages, a writing command refused by the SQL tab included, go as the catalog says, without "SQL query error:"
 // (as Python, Tauri and Go). `sql`: an error of the SQL tab, which leaves the bar when an SQL runs right (item 16).
-// `engine`: the engine's last error; `open_path`: the file of a failed open (null: another job).
-pub const ErrorLine = struct { short: []const u8, full: []const u8, sql: bool };
+// `engine`: the engine's last error; `open_path`: the file of a failed open (null: another job); `adv_search`: the Advanced
+// Search. Dialog standard, the 4 stacks: opening (decision 6) puts "Could not open the file: " before every error but
+// File not found and Canceled; a write error (decision 8) and the other system errors are catalog sentences, the
+// system's error name only in the Log; a canceled Advanced Search is a warning, not an error (decision 9).
+pub const ErrorLine = struct { short: []const u8, full: []const u8, sql: bool, warn: bool = false };
 
-pub fn errorLine(short_buf: *[1024]u8, full_buf: *[1100]u8, err: anyerror, sql_tab: bool, engine: []const u8, open_path: ?[]const u8) ErrorLine {
-    const s: []const u8 = switch (err) {
-        error.DuckDb => return if (sql_tab) engineLine(short_buf, full_buf, "err_sql", engine, true) else engineLine(short_buf, full_buf, "err_db", engine, false),
-        error.Failed => return engineLine(short_buf, full_buf, "err_plain", engine, sql_tab),
-        error.Canceled => i18n.fmt(short_buf, "canceled", .{}),
-        error.SqlReadOnly => i18n.fmt(short_buf, "sql_read_only", .{}),
-        error.UnsupportedExtension => i18n.fmt(short_buf, "err_not_db", .{}),
-        // abrir um arquivo que nao existe: so "Arquivo nao encontrado: <caminho>", nunca o texto do sistema
-        error.FileNotFound => if (open_path) |p| i18n.fmt(short_buf, "err_file_not_found", .{p}) else i18n.fmt(short_buf, "err_generic", .{err}),
-        error.AccessDenied, error.FileBusy, error.PermissionDenied => i18n.fmt(short_buf, "err_cannot_write", .{err}),
-        else => i18n.fmt(short_buf, "err_generic", .{err}),
+pub fn errorLine(short_buf: *[1024]u8, full_buf: *[1100]u8, err: anyerror, sql_tab: bool, engine: []const u8, open_path: ?[]const u8, adv_search: bool) ErrorLine {
+    if (open_path) |p| switch (err) {
+        // abrir um arquivo que nao existe (ou uma pasta): so "Arquivo nao encontrado: <caminho>"
+        error.FileNotFound => return plain(i18n.fmt(short_buf, "err_file_not_found", .{p}), false),
+        error.Canceled => {},
+        error.DuckDb, error.Failed => return engineLine(short_buf, full_buf, "err_open", engine, false),
+        else => {
+            var wb: [600]u8 = undefined;
+            const ext = std.fs.path.extension(p);
+            const why = if (err == error.UnsupportedExtension) i18n.fmt(&wb, "err_extension", .{if (ext.len > 0) ext else "-"}) else i18n.errText(err);
+            return named(full_buf, i18n.fmt(short_buf, "err_open", .{why}), err, false);
+        },
     };
-    return .{ .short = s, .full = s, .sql = sql_tab };
+    return switch (err) {
+        error.DuckDb => if (sql_tab) engineLine(short_buf, full_buf, "err_sql", engine, true) else engineLine(short_buf, full_buf, "err_db", engine, false),
+        error.Failed => engineLine(short_buf, full_buf, "err_plain", engine, sql_tab),
+        error.Canceled => if (adv_search) .{ .short = i18n.fmt(short_buf, "terms_canceled", .{}), .full = i18n.fmt(full_buf, "terms_canceled", .{}), .sql = false, .warn = true } else plain(i18n.fmt(short_buf, "canceled", .{}), sql_tab),
+        error.SqlReadOnly => plain(i18n.fmt(short_buf, "sql_read_only", .{}), sql_tab),
+        error.AccessDenied, error.FileBusy, error.PermissionDenied => named(full_buf, i18n.fmt(short_buf, "err_cannot_write", .{}), err, sql_tab),
+        else => named(full_buf, i18n.fmt(short_buf, "err_generic", .{i18n.errText(err)}), err, sql_tab),
+    };
+}
+
+fn plain(s: []const u8, sql: bool) ErrorLine {
+    return .{ .short = s, .full = s, .sql = sql };
+}
+
+// a frase na tela; no Log, a mesma com o nome do erro do sistema
+fn named(full_buf: *[1100]u8, short: []const u8, err: anyerror, sql: bool) ErrorLine {
+    return .{ .short = short, .full = std.fmt.bufPrint(full_buf, "{s} ({t})", .{ short, err }) catch short, .sql = sql };
 }
 
 fn engineLine(short_buf: *[1024]u8, full_buf: *[1100]u8, comptime key: []const u8, engine: []const u8, sql: bool) ErrorLine {
@@ -548,18 +568,18 @@ test "a refused SQL command shows only the catalog sentence (no SQL query error:
     var fb: [1100]u8 = undefined;
     for ([_]i18n.Lang{ .en, .pt_br, .es }) |l| {
         i18n.lang = l;
-        const each = errorLine(&sb, &fb, refused, true, db.lastError(), null);
+        const each = errorLine(&sb, &fb, refused, true, db.lastError(), null, false);
         // so a frase do catalogo, como Python (sql_tab.py), Tauri e Go: sem "SQL query error:"
         try t.expectEqualStrings(tr("sql_read_only"), each.short);
         try t.expectEqualStrings(tr("sql_read_only"), each.full);
         try t.expect(each.sql);
     }
     i18n.lang = .en;
-    try t.expectEqualStrings("The SQL tab only reads the database: this command is not allowed", errorLine(&sb, &fb, refused, true, "", null).short);
+    try t.expectEqualStrings("The SQL tab only reads the database: this command is not allowed", errorLine(&sb, &fb, refused, true, "", null, false).short);
 
     // a barra de baixo com o Log recolhido: o recusado e um erro da aba SQL, nao lido
     var alert: dbm.log.Alert = .{};
-    const line = errorLine(&sb, &fb, refused, true, db.lastError(), null);
+    const line = errorLine(&sb, &fb, refused, true, db.lastError(), null, false);
     alert.add(.err, line.short, line.sql);
     try t.expectEqualStrings(tr("sql_read_only"), alert.text());
     try t.expectEqual(1, alert.unread());
@@ -574,20 +594,34 @@ test "a refused SQL command shows only the catalog sentence (no SQL query error:
     // erro do motor na aba SQL: o prefixo com o resumo na barra, o texto inteiro no Log; sai do mesmo jeito
     const engine_err = (try sqlJob(&slot, "SELEC nonsense")).?;
     try t.expectEqual(error.DuckDb, engine_err);
-    const eng = errorLine(&sb, &fb, engine_err, true, db.lastError(), null);
+    const eng = errorLine(&sb, &fb, engine_err, true, db.lastError(), null, false);
     try t.expect(std.mem.startsWith(u8, eng.short, "SQL query error: ") and std.mem.indexOf(u8, eng.short, "LINE") == null);
     try t.expect(std.mem.indexOf(u8, eng.full, db.lastError()) != null);
     try t.expect(eng.sql);
     // o mesmo erro do motor fora da aba SQL: "Database error:" e nao sai com um SQL certo
-    const other = errorLine(&sb, &fb, engine_err, false, db.lastError(), null);
+    const other = errorLine(&sb, &fb, engine_err, false, db.lastError(), null, false);
     try t.expect(std.mem.startsWith(u8, other.short, "Database error: ") and !other.sql);
     alert.add(.err, other.short, other.sql);
     alert.clearSql();
     try t.expect(std.mem.startsWith(u8, alert.text(), "Database error: "));
     // abrir um arquivo que nao existe: so o caminho, nunca o texto do sistema
-    try t.expectEqualStrings("File not found: C:\\x\\no.accdb", errorLine(&sb, &fb, error.FileNotFound, false, "", "C:\\x\\no.accdb").short);
-    try t.expectEqualStrings("Error: FileNotFound", errorLine(&sb, &fb, error.FileNotFound, false, "", null).short);
-    try t.expectEqualStrings("Canceled", errorLine(&sb, &fb, error.Canceled, true, "", null).short);
+    try t.expectEqualStrings("File not found: C:\\x\\no.accdb", errorLine(&sb, &fb, error.FileNotFound, false, "", "C:\\x\\no.accdb", false).short);
+    // o erro do sistema e uma frase do catalogo na tela (ZI-D5); o nome dele so no Log
+    const nf = errorLine(&sb, &fb, error.FileNotFound, false, "", null, false);
+    try t.expectEqualStrings("Error: file not found", nf.short);
+    try t.expectEqualStrings("Error: file not found (FileNotFound)", nf.full);
+    try t.expectEqualStrings("Canceled", errorLine(&sb, &fb, error.Canceled, true, "", null, false).short);
+    // decisao 8: arquivo aberto em outro programa ou pasta so leitura
+    try t.expectEqualStrings("Cannot write the file: it is open in another program or the folder is read-only", errorLine(&sb, &fb, error.AccessDenied, false, "", null, false).short);
+    // decisao 6: ao abrir, um prefixo so; o texto inteiro do motor no Log
+    const bad = errorLine(&sb, &fb, error.DuckDb, false, "IO Error: not a database\nLINE 1", "C:\\x\\a.db", false);
+    try t.expectEqualStrings("Could not open the file: not a database", bad.short);
+    try t.expectEqualStrings("Could not open the file: IO Error: not a database\nLINE 1", bad.full);
+    try t.expectEqualStrings("Could not open the file: Unsupported database format: .txt", errorLine(&sb, &fb, error.UnsupportedExtension, false, "", "C:\\x\\a.txt", false).short);
+    // decisao 9: a Pesquisa Avancada cancelada e um aviso
+    const tc = errorLine(&sb, &fb, error.Canceled, false, "", null, true);
+    try t.expect(tc.warn);
+    try t.expectEqualStrings("Search cancelled", tc.short);
 }
 
 test "idle: after 4 quiet frames the loop waits for an event; a job, --capture or an event keep drawing" {

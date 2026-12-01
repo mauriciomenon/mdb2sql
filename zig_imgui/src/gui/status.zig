@@ -143,7 +143,7 @@ pub fn drawLogPanel(app: *App, h: f32) void {
 // Barra de baixo (a do Go): a esquerda a seta que abre/recolhe o Log e a mensagem (ou o trabalho em andamento,
 // com progresso e Cancelar); a direita, fixos, os erros/avisos nao lidos do Log, as colunas ocultas da grade atual
 // e o modo de leitura do arquivo aberto. Com o Log recolhido a mensagem e o erro ou aviso ainda nao visto
-// (destacado), senao o status; clicar nela abre o Log. Mensagem longa termina em "..." (inteira no tooltip).
+// (destacado), senao o status; clicar nela abre o Log. Mensagem longa termina em "…" (inteira no tooltip e no Log).
 pub fn drawStatus(app: *App) void {
     const open = app.prefs.log_open;
     if (ig.igArrowButton("##logtoggle", if (open) ig.ImGuiDir_Down else ig.ImGuiDir_Up)) app.setLogOpen(!open);

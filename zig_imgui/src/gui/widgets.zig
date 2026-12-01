@@ -16,11 +16,9 @@ pub fn rawWidth(s: []const u8) f32 {
     return ig.igCalcTextSize(s.ptr, s.ptr + s.len, false, -1).x;
 }
 
-// Uma linha em `w` px: o que nao cabe vira "..." no fim (cortado num caractere UTF-8 inteiro)
+// Uma linha em `w` px: o que nao cabe vira "…" no fim (cortado num caractere UTF-8 inteiro)
 pub fn fitLine(buf: []u8, s: []const u8, w: f32) []const u8 {
-    if (rawWidth(s) <= w) return s;
-    const cut = dbm.gridtools.fitPrefix(s, w - rawWidth("..."), rawWidth);
-    return std.fmt.bufPrint(buf, "{s}...", .{cut}) catch s;
+    return dbm.gridtools.fitLine(buf, s, w, rawWidth);
 }
 
 pub fn textSlice(s: []const u8) void {

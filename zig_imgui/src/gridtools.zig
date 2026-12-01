@@ -49,6 +49,14 @@ pub fn fitPrefix(s: []const u8, max: f32, comptime width: fn ([]const u8) f32) [
     return s[0..lo];
 }
 
+// !T: One line in `max` (dialog standard, decision 7, the 4 stacks): what does not fit ends with "…"; the whole text goes
+// to the tooltip and the Log.
+pub fn fitLine(buf: []u8, s: []const u8, max: f32, comptime width: fn ([]const u8) f32) []const u8 {
+    const dots = "\u{2026}";
+    if (width(s) <= max) return s;
+    return std.fmt.bufPrint(buf, "{s}" ++ dots, .{fitPrefix(s, max - width(dots), width)}) catch s;
+}
+
 // !T: Width of the Data tab search box. The line is [search][This table | All tables][Rows ...][Columns...]: the box
 // takes what is left, at least `min`. When the tail does not fit beside a box of `min` it goes down a line (the box
 // grows again); when the scope selector does not fit either, it goes down too and the box takes the whole line.
@@ -82,6 +90,10 @@ test "status line cut: longest start that fits, never in the middle of a UTF-8 c
     // "Medições": o "ç" tem 2 bytes (C3 A7); com 5 bytes de espaco o corte volta para "Medi"
     try std.testing.expectEqualStrings("Medi", fitPrefix("Medições", 5, byteWidth));
     try std.testing.expectEqualStrings("Mediç", fitPrefix("Medições", 6, byteWidth));
+    // a linha que nao cabe termina em "…" (3 bytes), nunca em "..."
+    var b: [32]u8 = undefined;
+    try std.testing.expectEqualStrings("Aberto", fitLine(&b, "Aberto", 6, byteWidth));
+    try std.testing.expectEqualStrings("Abe\u{2026}", fitLine(&b, "Aberto e lido", 6, byteWidth));
 }
 
 // Letra base de U+00C0..U+00FF (UTF-8 C3 80..C3 BF); 0 = sem letra base (Æ Ð × Ø Þ ß æ ð ÷ ø þ)

@@ -106,7 +106,7 @@ pub fn open(db: *Db, io: Io, path: []const u8, opts: Options, progress: *Progres
     db.closeSource();
     try db.loadSqlite();
     var dir_buf: [4096]u8 = undefined;
-    const temp_dir = pickTempDir(io, &dir_buf, opts.temp_dirs, path) catch |e| return failFmt(db, "err_temp_dir", .{ std.fs.path.dirname(path) orelse ".", e });
+    const temp_dir = pickTempDir(io, &dir_buf, opts.temp_dirs, path) catch |e| return failFmt(db, "err_temp_dir", .{ std.fs.path.dirname(path) orelse ".", i18n.errText(e) });
     const name = std.fmt.bufPrint(&tmp.buf, "{s}{s}{d}-{x}.sqlite", .{ temp_dir, std.fs.path.sep_str, pid(), randomU64(io) }) catch return error.NameTooLong;
     tmp.len = name.len;
     errdefer {
@@ -305,7 +305,7 @@ fn mdbtoolsImport(db: *Db, io: Io, path: []const u8, opts: Options, temp_dir: []
     const schema = std.process.run(arena, io, .{
         .argv = &.{ toolPath(&pb, opts.tools_dir, mdbtools_tools[1]), "--no-relations", "--no-indexes", "--no-not-null", "--no-default-values", path, "access" },
         .create_no_window = true,
-    }) catch |e| return failFmt(db, "err_tool_run", .{ "mdb-schema", e });
+    }) catch |e| return failFmt(db, "err_tool_run", .{ "mdb-schema", i18n.errText(e) });
     if (!schema.term.success()) return failFmt(db, "err_tool_failed", .{ "mdb-schema", std.mem.trim(u8, schema.stderr, " \r\n") });
     const tables = try parseSchema(arena, schema.stdout);
     progress.begin(tables.len);
@@ -335,7 +335,7 @@ fn mdbtoolsImport(db: *Db, io: Io, path: []const u8, opts: Options, temp_dir: []
         try progress.check();
         const slot = i % parallel;
         const t_wait = Io.Timestamp.now(io, .awake);
-        const term = children[slot].?.wait(io) catch |e| return failFmt(db, "err_tool_run", .{ "mdb-export", e });
+        const term = children[slot].?.wait(io) catch |e| return failFmt(db, "err_tool_run", .{ "mdb-export", i18n.errText(e) });
         children[slot] = null;
         stats.export_wait_ms += msSince(io, t_wait);
         if (!term.success()) return failFmt(db, "err_export_table", .{table.name});
@@ -364,7 +364,7 @@ fn spawnExport(db: *Db, io: Io, opts: Options, path: []const u8, table: []const 
         .stdout = .{ .file = out },
         .stderr = .ignore,
         .create_no_window = true,
-    }) catch |e| failFmt(db, "err_tool_run", .{ "mdb-export", e });
+    }) catch |e| failFmt(db, "err_tool_run", .{ "mdb-export", i18n.errText(e) });
 }
 
 // CSV do mdb-export -> tabela do SQLite "conv" com os tipos do Access no schema (criada pelo SQLite, item 20) e os

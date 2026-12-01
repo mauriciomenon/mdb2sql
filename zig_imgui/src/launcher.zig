@@ -5,6 +5,8 @@
 
 const std = @import("std");
 const payload = @import("payload"); // gerado pelo build.zig: version, files (nome, gzip) e hash (pasta de extracao)
+const i18n = @import("i18n.zig");
+const settings = @import("settings.zig");
 const Io = std.Io;
 const flate = std.compress.flate;
 
@@ -12,18 +14,22 @@ extern "user32" fn MessageBoxW(hwnd: ?*anyopaque, text: [*:0]const u16, caption:
 
 const prefix = "zig-imgui-";
 
-fn fail(comptime fmt: []const u8, args: anytype) noreturn {
-    var buf: [1024]u8 = undefined;
-    const msg = std.fmt.bufPrint(&buf, fmt, args) catch fmt;
+fn fail(msg: []const u8) noreturn {
     var wide: [1024:0]u16 = undefined;
-    const n = std.unicode.wtf8ToWtf16Le(&wide, msg) catch 0;
+    const n = std.unicode.wtf8ToWtf16Le(&wide, msg[0..@min(msg.len, 1000)]) catch 0;
     wide[n] = 0;
     _ = MessageBoxW(null, &wide, std.unicode.utf8ToUtf16LeStringLiteral("MDB2SQL (Zig + Dear ImGui)"), 0x10); // MB_ICONERROR
     std.process.exit(1);
 }
 
 pub fn main(init: std.process.Init) void {
-    run(init) catch |e| fail("Could not start MDB2SQL: {t}", .{e});
+    run(init) catch |e| {
+        // no idioma salvo do programa (zig-imgui.ini), como a caixa de erro dele (antes so em ingles, ZI-D6)
+        if (settings.prefsPath(init.arena.allocator(), @import("builtin").os.tag, init.environ_map) catch null) |p|
+            i18n.lang = settings.Settings.load(init.io, p).lang;
+        var buf: [600]u8 = undefined;
+        fail(i18n.fmt(&buf, "err_start", .{ i18n.errText(e), "" }));
+    };
 }
 
 fn run(init: std.process.Init) !void {

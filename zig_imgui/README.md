@@ -92,8 +92,10 @@ next start (in the temporary folders; next to the source when that Access file i
   filtered by type (Access first, then SQLite and DuckDB);
   Windows dialog on Windows, `zenity` on Linux.
 - Type or paste the full path in the box and press Enter (or **File > Open the typed path**); an empty box opens the
-  dialog, a relative path is never resolved against the program folder, and a file that does not exist gives only
-  `File not found: <path>` in the status bar and the Log. Drag the file onto the window.
+  dialog, a relative path is never resolved against the program folder, quotes around the path (Windows "Copy as
+  path") are removed, and a file that does not exist (or a folder) gives only `File not found: <path>` in the status
+  bar and the Log. Any other error starts with `Could not open the file:` (`Could not open the file: Unsupported
+  database format: .txt`; an engine error: its first line, the whole text in the Log). Drag the file onto the window.
 - Command line: `mdb2sql-zig "C:\data\file.accdb"`; environment variable `MDB2SQL_DB_PATH` when no file is given.
 
 While a file opens, the status line shows the time, a progress bar (tables converted or counted) and **Cancel**.
@@ -204,7 +206,10 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   header): every message of the session with its time, in the font and size of the whole window; select and Ctrl+C, or
   **Copy all**, **Clear**. About 10% of the window high (at least 3 lines, at most 25%), resized by dragging its top
   edge; open/closed state and height are saved; closed by default. While it is closed, the status bar shows the most
-  important message not yet seen in the log (last error in red, else last warning, else the last action) and, on the
+  important message not yet seen in the log (last error in red, else last warning, else the last action; one line,
+  a longer one ends with `…` and shows whole in the tooltip; a file that cannot be written says `Cannot write the
+  file: it is open in another program or the folder is read-only`, the system's error name only in the Log; a canceled
+  Advanced Search is the warning `Search cancelled`) and, on the
   right, how many errors and warnings are unread; clicking the message opens the log. Right-click the status bar:
   **Copy** (the whole text). Also on the right, always: the hidden columns of the grid on screen and how the open file
   was read (`Opened via Access ODBC, converted to SQLite`, `Opened via mdbtools, ...`, `Opened via SQLite`,

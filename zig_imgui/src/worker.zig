@@ -162,9 +162,11 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
     switch (req.kind) {
         .open => {
             const path = std.mem.sliceTo(&req.path, 0);
+            // arquivo que nao existe ou uma pasta: so "Arquivo nao encontrado: <caminho>" (nunca o texto do sistema
+            // nem do motor), antes da extensao, como o Python
+            const st = std.Io.Dir.cwd().statFile(env.io, path, .{}) catch return error.FileNotFound;
+            if (st.kind != .file) return error.FileNotFound;
             const kind = try query.sourceKind(path);
-            // arquivo que nao existe: so "Arquivo nao encontrado: <caminho>" (nunca o texto do sistema nem do motor)
-            std.Io.Dir.cwd().access(env.io, path, .{}) catch return error.FileNotFound;
             if (kind == .access) {
                 out.source = try access.open(db, env.io, path, env.access, progress, &out.converted);
             } else {
@@ -660,13 +662,19 @@ test "jobs run on a worker thread: open, select, reload, sql, export, errors" {
     try t.expectEqual(error.TableNotFound, out.err.?);
     out.deinit(t.allocator);
 
-    // arquivo que nao e banco: erro, sem quebrar
-    slot.req = .{ .kind = .open };
-    setZ(&slot.req.path, "nada.txt");
-    try slot.start();
-    out = slot.wait().?;
-    try t.expectEqual(error.UnsupportedExtension, out.err.?);
-    out.deinit(t.allocator);
+    // arquivo que nao e banco: erro, sem quebrar; uma pasta e "nao encontrado", como o Python (ZI-A10)
+    var b9: [256]u8 = undefined;
+    var b10: [256]u8 = undefined;
+    const txt = dbm.tmpPath(&b9, &tmp, "nada.txt");
+    try std.Io.Dir.cwd().writeFile(t.io, .{ .sub_path = txt, .data = "x" });
+    for ([_][]const u8{ txt, dbm.tmpPath(&b10, &tmp, "") }, [_]anyerror{ error.UnsupportedExtension, error.FileNotFound }) |file, want| {
+        slot.req = .{ .kind = .open };
+        setZ(&slot.req.path, file);
+        try slot.start();
+        out = slot.wait().?;
+        try t.expectEqual(want, out.err.?);
+        out.deinit(t.allocator);
+    }
 
     // banco que nao existe (item 14): error.FileNotFound, que a tela mostra como "Arquivo nao encontrado: <caminho>",
     // nunca o texto do sistema ou do motor

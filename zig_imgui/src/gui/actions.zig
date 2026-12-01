@@ -32,7 +32,7 @@ pub fn rememberDir(app: *App, file_path: []const u8) void {
 
 pub fn savePrefs(app: *App) void {
     if (app.prefs_path.len == 0) return;
-    app.prefs.save(app.io, app.prefs_path) catch |e| app.status.set(true, "err_settings", .{e});
+    app.prefs.save(app.io, app.prefs_path) catch |e| app.status.set(true, "err_settings", .{i18n.errText(e)});
 }
 
 // Sair do programa (X da janela, Arquivo > Sair, Ctrl+Q, Alt+F4). Antes de tudo, com uma exportacao em andamento,
@@ -102,7 +102,7 @@ pub fn saveTo(app: *App, dest: []const u8, ty: dialog.SaveType) void {
     if (app.converted) |cv| if (ty == .sqlite) {
         std.Io.Dir.cwd().copyFile(cv.tmp.slice(), std.Io.Dir.cwd(), dest, app.io, .{}) catch |e| {
             app.exit_save = false;
-            return app.status.set(true, "err_save_sqlite", .{e});
+            return app.status.set(true, "err_save_sqlite", .{i18n.errText(e)});
         };
         // so o nome do arquivo na linha de status (o caminho inteiro quebraria a linha); a pasta vai para o log
         logLine(dest);

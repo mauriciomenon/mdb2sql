@@ -239,9 +239,9 @@ pub fn fail(app: *App, msg: *Msg, err: anyerror) void {
     var sb: [1024]u8 = undefined;
     var fb: [1100]u8 = undefined;
     const open_path: ?[]const u8 = if (app.slot.req.kind == .open) zstr(&app.slot.req.path) else null;
-    const line = dbm.screen.errorLine(&sb, &fb, err, msg == &app.sql_msg, app.db.lastError(), open_path);
-    msg.replace(true, line.short);
-    logEventShort(.err, line.full, msg.text(), line.sql);
+    const line = dbm.screen.errorLine(&sb, &fb, err, msg == &app.sql_msg, app.db.lastError(), open_path, app.slot.req.kind == .terms);
+    msg.replace(!line.warn, line.short);
+    logEventShort(if (line.warn) .warn else .err, line.full, msg.text(), line.sql);
 }
 
 pub fn setPath(app: *App, p: []const u8) void {
@@ -249,12 +249,18 @@ pub fn setPath(app: *App, p: []const u8) void {
 }
 
 // Enter na caixa do caminho e Arquivo > Abrir o caminho digitado (item 14): vazio = a caixa de escolher arquivo;
-// caminho relativo = "Arquivo nao encontrado" (nunca resolvido contra a pasta do exe)
+// caminho relativo = "Arquivo nao encontrado" (nunca resolvido contra a pasta do exe); sem as aspas de "Copiar como
+// caminho" do Windows
 pub fn openTyped(app: *App) void {
-    switch (query.typedPath(zstr(&app.path))) {
+    const p = query.cleanPath(zstr(&app.path));
+    switch (query.typedPath(p)) {
         .pick => app.want_browse = true,
-        .not_found => app.status.set(true, "err_file_not_found", .{std.mem.trim(u8, zstr(&app.path), &std.ascii.whitespace)}),
-        .open => app.want_open = true,
+        .not_found => app.status.set(true, "err_file_not_found", .{p}),
+        .open => {
+            std.mem.copyForwards(u8, &app.path, p);
+            app.path[p.len] = 0;
+            app.want_open = true;
+        },
     }
 }
 

@@ -164,7 +164,7 @@ pub fn main(init: std.process.Init) void {
         // sem console no release: o motivo aparece numa caixa, nao some calado
         var buf: [512]u8 = undefined;
         const hint = if (e == error.APIUnavailable or e == error.VersionUnavailable or e == error.PlatformError) tr("err_opengl") else "";
-        messageBox(i18n.fmt(&buf, "err_start", .{ e, hint }), .err);
+        messageBox(i18n.fmt(&buf, "err_start", .{ i18n.errText(e), hint }), .err);
         std.process.exit(1);
     };
     if (capture_on and capture_failed) std.process.exit(2);

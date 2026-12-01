@@ -113,7 +113,7 @@ pub fn drawData(app: *App) void {
     };
     // "<tabela>: linhas 1 a 100 de 36804" (com busca ou filtro: "... encontradas") + ", N marcadas" e as paginas
     // ◀ ▶ (a pagina = a lista Linhas; as marcadas ficam fora dela, no topo de toda pagina); as colunas ocultas
-    // ficam na barra de baixo. Uma linha: o que nao cabe termina em "..." (inteira no tooltip). Com marcadas, a
+    // ficam na barra de baixo. Uma linha: o que nao cabe termina em "…" (inteira no tooltip). Com marcadas, a
     // direita a caixa "So as marcadas" (= Exibir > So as linhas marcadas).
     const shown: u64 = if (app.data) |g| g.rows.len else 0;
     const top: u64 = if (app.only_marked) 0 else app.marked_top;
