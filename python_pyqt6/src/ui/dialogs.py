@@ -5,7 +5,7 @@
 # !T: not block
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QGuiApplication, QPalette, QPixmap
+from PyQt6.QtGui import QFontMetrics, QGuiApplication, QPalette, QPixmap
 from PyQt6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -29,7 +29,7 @@ from shared.about import LINKS, about_lines, link_html
 from shared.bundle import resource
 from shared.display import HELP, Notice
 from shared.i18n import every_language, tr
-from ui.widgets import FaintLine
+from ui.widgets import ZWSP, FaintLine
 
 # preferencias da Pesquisa Avancada (BRIEF 22): comparacao, onde pesquisar e as linhas que nao viram termo
 TERMS_DEFAULTS = {"match": "whole", "scope": "all", "ignore_blank": True, "ignore_dash": True}
@@ -232,6 +232,15 @@ class AboutDialog(QDialog):
         layout.addWidget(buttons)
 
 
+QUESTION_WIDTH = 460  # texto das perguntas ao sair (Tauri 460, Go 480, Zig ~570): o resto quebra a linha
+
+
+def breakable(text: str, metrics: QFontMetrics, width: int) -> str:
+    """Palavra mais larga que a linha (nome de arquivo sem espaco) pode quebrar em qualquer letra, como o
+    overflow-wrap: anywhere do Tauri; as outras quebram so nos espacos."""
+    return " ".join(ZWSP.join(word) if metrics.horizontalAdvance(word) > width else word for word in text.split(" "))
+
+
 class ChoiceBox(QDialog):
     """Pergunta sem icone com botoes proprios (chave -> texto): os de `left` a esquerda e os de `right` a direita,
     lado a lado, como OK/Cancelar. Depois de exec(), `choice` e a chave do botao clicado; Esc e o X da caixa deixam
@@ -243,7 +252,11 @@ class ChoiceBox(QDialog):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.choice = escape
-        self.text = QLabel(text)
+        # texto longo (nome de arquivo) quebra a linha em QUESTION_WIDTH: a caixa para em 500 px, como nas outras 3;
+        # o curto fica numa linha (sem a largura fixa, o Qt quebraria o curto numa coluna estreita)
+        self.text = QLabel(breakable(text, self.fontMetrics(), QUESTION_WIDTH))
+        self.text.setWordWrap(True)
+        self.text.setFixedWidth(min(self.fontMetrics().horizontalAdvance(text), QUESTION_WIDTH))
         self.buttons: dict[str, QPushButton] = {}
         row = QHBoxLayout()
         for side in (left, right):

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from PyQt6.QtCore import QPoint, QRect
+from PyQt6.QtCore import QPoint, QRect, Qt
 from PyQt6.QtGui import QFont, QFontDatabase
 from PyQt6.QtWidgets import (QAbstractButton, QAbstractScrollArea, QApplication, QComboBox, QDialog, QLabel,
                              QLineEdit, QPushButton, QWidget)
@@ -90,3 +90,22 @@ def test_every_dialog_keeps_its_contents_inside_and_equal_buttons(qtbot, real_fo
         assert found == [], "\n".join(found)
     finally:
         i18n.set_language("en")
+
+
+def test_exit_questions_wrap_a_long_name_inside_the_maximum_width(qtbot, real_font) -> None:
+    # PY-D1 (auditoria 01/12): o texto das perguntas ao sair quebra a linha e a caixa para em 500 px (texto ate 460,
+    # como o Tauri; as outras 3 usam 460-570); nada sai dela nem e cortado, nem um nome de arquivo sem espaco
+    win = MainWindow()
+    qtbot.addWidget(win)
+    boxes = [win.exit_box(Path("2026-11-13 DB3 com um nome de arquivo bem longo para passar da largura maxima.accdb")),
+             win.export_running_box("RANGER_SOACCU_com_nome_longo_sem_espacos_2026-11-30_relatorio_final_completo.xlsx")]
+    for box in boxes:
+        box.show()
+        QApplication.processEvents()
+        label = box.text
+        drawn = label.fontMetrics().boundingRect(QRect(0, 0, label.width(), 10**5), Qt.TextFlag.TextWordWrap.value,
+                                                 label.text())
+        assert box.width() <= 500, box.width()
+        assert problems(box) == []
+        assert drawn.width() <= label.width() and drawn.height() <= label.height(), (drawn, label.size())
+        box.close()
