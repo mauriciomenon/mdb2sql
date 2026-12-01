@@ -367,13 +367,22 @@ async fn export(app: AppHandle, request: ExportRequest) -> Result<Summary, Strin
     blocking(app, move |state, app| export_request(state, app, &request)).await
 }
 
-fn export_request(state: &AppState, app: &AppHandle, request: &ExportRequest) -> Result<Summary, String> {
-    let conn = state.db_manager.export_connection()?;
-    let target = Path::new(&request.path);
-    check_target(state, target)?;
+// "exportando" e o Cancelar zerado ANTES da copia do SQLite que export_connection faz (segundos): Cancelar ou Sair nela vale
+fn start_export(state: &AppState) -> Result<(duckdb::Connection, Exporting<'_>), String> {
     state.cancel_export.store(false, Ordering::SeqCst);
     state.exporting.store(true, Ordering::SeqCst);
-    let _exporting = Exporting(&state.exporting);
+    let exporting = Exporting(&state.exporting);
+    let conn = state.db_manager.export_connection()?;
+    if state.cancel_export.load(Ordering::SeqCst) {
+        return Err("[[err.exportCancelled]]".to_string());
+    }
+    Ok((conn, exporting))
+}
+
+fn export_request(state: &AppState, app: &AppHandle, request: &ExportRequest) -> Result<Summary, String> {
+    let target = Path::new(&request.path);
+    check_target(state, target)?;
+    let (conn, _exporting) = start_export(state)?;
     let cancelled = || state.cancel_export.load(Ordering::SeqCst);
     let mut progress = |done: usize, total: usize, item: &str| -> Result<(), String> {
         if cancelled() {

@@ -1144,6 +1144,29 @@ mod tests {
         assert_eq!(run(&[("DISPLAY", ":0")], debian, false), Decision::NoDisplay);
     }
 
+    // revisao do diff 1.4.1: a exportacao de um SQLite copia antes as tabelas que faltam (segundos); um Cancelar ou Sair
+    // nessa copia vale (a janela ja segura o fechar) e a exportacao para em vez de gravar o arquivo inteiro
+    #[test]
+    fn a_cancel_during_the_sqlite_copy_stops_the_export() {
+        use crate::{AppState, start_export};
+        use std::sync::atomic::Ordering;
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("many.sqlite");
+        let ddl: String = (0..300).map(|i| format!("CREATE TABLE t{i} AS WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 200) SELECT x, 'v' || x AS y FROM n;")).collect();
+        rusqlite::Connection::open(&path).unwrap().execute_batch(&ddl).unwrap();
+        let state = AppState::new(Default::default(), None);
+        state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        std::thread::scope(|scope| {
+            let export = scope.spawn(|| start_export(&state).map(|_| ()));
+            while !state.exporting.load(Ordering::SeqCst) && !export.is_finished() {
+                std::thread::yield_now();
+            }
+            state.cancel_export.store(true, Ordering::SeqCst); // o Cancelar durante a copia
+            assert_eq!(export.join().unwrap(), Err("[[err.exportCancelled]]".to_string()));
+        });
+        assert!(!state.exporting.load(Ordering::SeqCst));
+    }
+
     // Salvar copia o SQLite convertido (gravacao segura de main.rs save_converted, o que o export "converted" roda); erro
     // deixa o temporario; Cancelar antes da copia nao grava; o temporario some quando o Converted vai embora (salvo,
     // fechar, abrir outro, sair); restos de processos mortos somem
