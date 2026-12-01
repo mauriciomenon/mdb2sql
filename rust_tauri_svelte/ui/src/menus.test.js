@@ -118,7 +118,7 @@ test('the menu tree is the agreed one, in this order', () => {
 });
 
 // todo item (de qualquer nivel) tem o seu comando no App.svelte e todo texto de item e chave do catalogo, numero,
-// nome de idioma ou atalho
+// nome de idioma ou atalho (estatico: a tabela de comandos tem cada id; o que cada comando faz, app.spec.js executa)
 test('every menu item has a command and a text', () => {
   const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
   const commands = app.match(/let commands = \$derived\.by\(\(\) => \{[\s\S]*?\n {2}\}\);/)[0];
@@ -145,6 +145,6 @@ test('every menu item has a command and a text', () => {
   for (const loop of ['radio(`limit.${n}`', 'radio(`scope.${id}`', 'radio(`defaultScope.${id}`', 'radio(`theme.${i}`', 'radio(`lang.${code}`', 'radio(`match.${id}`', 'for (const [id, , formats] of EXPORT_MENU)']) {
     assert.ok(commands.includes(loop), loop);
   }
-  // os atalhos passam pelo mesmo comando do item do menu: valem quando ele vale
-  assert.match(app, /function run\(id\) \{\s*openMenu = null;\s*const command = commands\[id\];\s*if \(command\?\.run && !command\.off\) command\.run\(\);/);
+  // os atalhos passam pelo mesmo comando do item do menu e valem quando ele vale: app.spec.js (Ctrl+S com consulta
+  // rodando, F5 durante a abertura, Ctrl+Enter sem SQL)
 });

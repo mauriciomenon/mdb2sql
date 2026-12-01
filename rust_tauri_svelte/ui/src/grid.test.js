@@ -1,6 +1,6 @@
-// Roda com: pnpm --filter mdb2sql-ui test  (node --test, sem dependencias)
+// Roda com: pnpm --filter mdb2sql-ui test  (node --test, sem dependencias). Funcoes puras de grid.js; o que a tela faz
+// com elas (favoritas, NULL, copiar, erro do SQL) esta em app.spec.js, que monta a tela
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   ROW_ID,
@@ -79,18 +79,7 @@ test('favorite tables come first, in alphabetical order', () => {
   assert.deepEqual(favoritesFirst(tables, fewer), ['RANGER_SOEQID', 'RANGER_SOTEXT', 'A_ONE', 'B_TWO', 'RANGER_SOSTAT', 'Z_LAST']);
   assert.ok(favorites.has('RANGER_SOSTAT'));
   assert.deepEqual(favoritesFirst(tables, new Set()), tables);
-  // na tela: a lista usa a ordem, "★ " antes do nome; nada gravado (fechar e abrir outro mantem: resetTable nao zera)
-  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
-  assert.match(app, /return favoritesFirst\(tables\.filter\(\(name\) => hasAllWords\(fold\(name\), words\)\), favorites\);/);
-  assert.match(app, /<span class="name">\{favorites\.has\(name\) \? '★ ' : ''\}\{name\}<\/span>/);
-  assert.match(app, /oncontextmenu=\{\(e\) => openStatusMenu\(e, name\)\}/);
-  // o menu abre abaixo do ponto clicado (nao cobre a tabela); o da barra de status, acima
-  assert.match(app, /aria-label=\{text\} style="left: \{contextMenu\.x\}px; top: \{contextMenu\.y\}px" use:keepInside=\{false\}>/);
-  assert.match(app, /node\.style\.top = `\$\{Math\.max\(4, Math\.min\(above \? box\.top - box\.height : box\.top \+ 4, innerHeight - box\.height - 4\)\)\}px`;/);
-  assert.match(app, /\{@const text = t\(favorites\.has\(contextMenu\.table\) \? 'fav\.remove' : 'fav\.add'\)\}/);
-  assert.match(app, /\n {6}favorite: \{ run: \(\) => setFavorite\(selectedTable\), off: !selectedTable \},/);
-  assert.doesNotMatch(app.match(/\n {2}function resetTable\(\) \{[\s\S]*?\n {2}\}/)[0], /favorites/);
-  assert.doesNotMatch(app, /saveSetting\([^)]*[Ff]avorit/);
+  // na tela (lista, estrela, clique direito, Ctrl+D, nada gravado): app.spec.js "favorite tables go on top..."
 });
 
 // item 32: termos = cada linha nao vazia, sem espacos nas pontas; repetidos (sem diferenciar maiusculas, como a
@@ -143,12 +132,7 @@ test('found rows are copied with the header and no extra line', () => {
   const rows = [{ Termo: 'A', id: 1, name: 'x\ty' }, { Termo: 'B', id: 2, name: null }];
   assert.equal(rowsToTsv(['id', 'name'], rows), 'id\tname\r\n1\t"x\ty"\r\n2\t');
   assert.equal(rowsToTsv(['id'], []), 'id');
-  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
-  // todas as linhas achadas (limit 0), so com as colunas da tabela (secao 19 d: nao ha coluna Termo)
-  assert.match(app, /invoke\('terms_rows', \{ table: termsTable, limit: 0 \}\);\s*const names = all\.columns\.map\(\(col\) => col\.name\);/);
-  assert.doesNotMatch(app, /copySkip|terms\.col/);
-  const grid = readFileSync(new URL('./Grid.svelte', import.meta.url), 'utf8');
-  assert.match(grid, /const names = columns\.map\(\(col\) => col\.name\);/);
+  // todas as linhas achadas (limit 0), so com as colunas da tabela: app.spec.js "the Advanced Search cell menu copies..."
 });
 
 // padrao item 16: SQL que roda sem erro tira o erro de SQL anterior da barra de baixo e do contador (outros erros ficam)
@@ -166,23 +150,8 @@ test('a SQL run without error clears the earlier SQL error from the status bar',
   assert.equal(log[1].resolved, undefined); // o log antigo nao muda
 });
 
-// erro do SQL na linha do botao (texto do motor com o prefixo traduzido), a grade velha sai; dica "SELECT * FROM ..."
-test('SQL tab: error on the Run line, the old grid leaves, hint SELECT * FROM ...', () => {
-  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
-  const run = app.match(/\n {2}async function runSql\(\) \{[\s\S]*?\n {2}\}/)[0];
-  assert.match(run, /lastSql = query;\s*sqlError = '';\s*log = resolveContext\(log, 'err\.sql'\);/);
-  assert.match(run, /catch \(err\) \{\s*sqlResult = null;\s*lastSql = '';\s*sqlError = String\(err\);\s*showError\(err, sqlContext\(err\)\);/);
-  assert.match(app, /\{#if sqlError\}\s*<span class="sql-error">\{statusLine\(errorLine\(sqlError, sqlContext\(sqlError\)\)\)\}<\/span>\s*\{:else if sqlResult\}/);
-  // erro do motor: prefixo "Erro na consulta SQL"; comando recusado (aba so de leitura): so a frase do catalogo
-  assert.match(app, /const sqlContext = \(err\) => \(String\(err\)\.includes\('\[\[err\.sqlReadOnly\]\]'\) \? undefined : 'err\.sql'\);/);
-  assert.match(app, /const SQL_HINT = 'SELECT \* FROM \.\.\.';/);
-  // abrir outro arquivo ou fechar tira o erro de SQL da linha do botao e da barra de baixo, juntos
-  for (const name of ['openDatabase', 'closeDatabase']) {
-    const body = app.match(new RegExp(`\\n {2}async function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n {2}\\}`))[0];
-    assert.match(body, /sqlError = '';\s*log = resolveContext\(log, 'err\.sql'\);/, name);
-  }
-  assert.match(app, /placeholder=\{SQL_HINT\}/);
-});
+// erro do SQL na linha do botao, a grade velha sai, dica "SELECT * FROM ...": app.spec.js "SQL tab: the error goes on the
+// Run line..."
 
 test('several columns are hidden at once and shown again, order kept', () => {
   const columns = [{ name: 'id' }, { name: 'SIGLA' }, { name: 'note' }];
@@ -233,13 +202,7 @@ test('grid shows whole doubles without .0 and NULL as the Show NULL setting says
   assert.deepEqual(shown('NULL'), ['2', '2316', '0.1', '9007199254740993', 'NULL', '']);
   assert.deepEqual(shown(''), ['2', '2316', '0.1', '9007199254740993', '', '']);
   assert.equal(rowToTsv(['n', 'x'], row), '\t0.1'); // copiar: NULL vazio
-  const grid = readFileSync(new URL('./Grid.svelte', import.meta.url), 'utf8');
-  assert.match(grid, /<td data-c=\{c\}[^>]*>\{cellText\(value, nullText\)\}<\/td>/);
-  assert.doesNotMatch(grid, />NULL</);
-  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
-  assert.match(app, /let showNull = \$state\(loadSetting\(NULL_KEY\) === 'on'\);/); // desligado por padrao (sem valor), gravado
-  assert.match(app, /saveSetting\(NULL_KEY, show \? 'on' : 'off'\);/);
-  assert.equal(app.split('{nullText}').length - 1, 4); // Data, Schema, SQL e Termos
+  // na tela (Exibir NULL nas grades, gravado): app.spec.js "NULL shows empty by default..."
 });
 
 test('Columns... cell fits the longest name and type', () => {
@@ -327,11 +290,7 @@ test('revisao 30/11: linhas da caixa, Enter nas Preferencias e largura comum', (
 test('revisao 30/11: copiar no Windows com CRLF, como Python e Zig (log, celula, linhas); fora dele, o texto como esta', () => {
   assert.equal(clipText('10:00  a\n10:01  b\r\nc', true), '10:00  a\r\n10:01  b\r\nc');
   assert.equal(clipText('a\nb', false), 'a\nb');
-  for (const file of ['./App.svelte', './Grid.svelte']) {
-    const code = readFileSync(new URL(file, import.meta.url), 'utf8');
-    assert.equal(code.split('navigator.clipboard.writeText(').length - 1, 1, file); // um lugar so que copia
-    assert.ok(code.includes('navigator.clipboard.writeText(clipText(text))'), file);
-  }
+  // a grade e o Log copiam com CRLF no Windows: app.spec.js "copying on Windows ends lines with CRLF..."
 });
 
 test('revisao 30/11: milhar sempre, como o Python (o espanhol tambem em 4 digitos)', () => {

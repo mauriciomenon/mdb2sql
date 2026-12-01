@@ -416,6 +416,98 @@ mod tests {
         assert_eq!(manager.row_count().err().as_deref(), Some("[[err.noDatabase]]"));
     }
 
+    // onda 3: o comando de abrir (load_database = open_database + titulo) lista as tabelas sem contar linhas: uma view que
+    // leva segundos para contar nao segura a abertura; a contagem (table_rows = count_rows) roda depois e fora da trava
+    // do banco aberto (abrir uma tabela ou fechar nao esperam por ela) e para quando o banco fecha
+    #[test]
+    fn open_lists_without_counting_and_the_count_runs_outside_the_lock() {
+        use crate::{AppState, count_rows, open_database};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::{Duration, Instant};
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("slow.duckdb");
+        let conn = duckdb::Connection::open(&path).unwrap();
+        conn.execute_batch("CREATE VIEW a_slow AS SELECT * FROM range(400000000) t(i) WHERE hash(i) % 7 = 0; CREATE TABLE b AS SELECT 1 AS k;")
+            .unwrap();
+        drop(conn);
+        let state = AppState::new(Default::default(), None);
+        let start = Instant::now();
+        let opened = open_database(&state, path.to_string_lossy().into_owned(), None, &mut no_progress()).unwrap();
+        let open_time = start.elapsed();
+        assert_eq!(opened.tables, ["a_slow", "b"]);
+        assert_eq!(opened.source, "DuckDB");
+        let done = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            let counting = s.spawn(|| {
+                let start = Instant::now();
+                let rows = count_rows(&state);
+                done.store(true, Ordering::SeqCst);
+                (rows, start.elapsed())
+            });
+            std::thread::sleep(Duration::from_millis(150)); // o comando ja pegou a trava e preparou a contagem
+            let manager = state.db_manager.lock().unwrap();
+            assert!(!done.load(Ordering::SeqCst), "the count kept the database lock until it ended");
+            manager.close();
+            drop(manager);
+            let (rows, count_time) = counting.join().unwrap();
+            eprintln!("open {open_time:?}, count {count_time:?}");
+            assert_eq!(rows, Ok(None), "closed while counting: the count stops");
+            assert!(open_time * 3 < count_time, "the open waited for the count: open {open_time:?}, count {count_time:?}");
+        });
+    }
+
+    // onda 3: abertura que falha deixa o banco anterior, o convertido nao salvo e o resultado da pesquisa de termos como
+    // estavam (o titulo do comando so muda depois do Ok); uma trava envenenada (um comando que entrou em panico) nao
+    // derruba abrir nem contar
+    #[test]
+    fn a_failed_open_keeps_the_previous_database_and_a_poisoned_lock_does_not_stop_the_commands() {
+        use crate::{AppState, count_rows, open_database};
+        let dir = tempdir().unwrap();
+        let path = sample_duckdb(dir.path());
+        let state = AppState::new(Default::default(), None);
+        open_database(&state, path.to_string_lossy().into_owned(), None, &mut no_progress()).unwrap();
+        let before = state.db_manager.lock().unwrap().current_path();
+        assert!(before.is_some());
+        let temp = converted::new_temp_path("kept.sqlite", None).unwrap();
+        std::fs::write(&temp, b"").unwrap();
+        *state.converted.lock().unwrap() = Some(converted::Converted::new(temp.clone()));
+        let terms = state.terms_run.load(std::sync::atomic::Ordering::SeqCst);
+        let missing = dir.path().join("nao_existe.duckdb").to_string_lossy().into_owned();
+        assert_eq!(open_database(&state, missing.clone(), None, &mut no_progress()).err(), Some(format!("[[err.badPath]] {missing}")));
+        assert_eq!(state.db_manager.lock().unwrap().current_path(), before, "a failed open keeps the open database");
+        assert!(state.converted.lock().unwrap().is_some() && temp.is_file(), "a failed open keeps the unsaved conversion");
+        assert_eq!(state.terms_run.load(std::sync::atomic::Ordering::SeqCst), terms, "and the term search of the open database");
+        let _ = std::thread::scope(|s| s.spawn(|| {
+            let _guard = state.db_manager.lock().unwrap();
+            panic!("a command panicked holding the lock");
+        }).join());
+        assert!(state.db_manager.is_poisoned());
+        assert_eq!(count_rows(&state), Ok(Some(vec![Some(5), Some(2)])));
+        let opened = open_database(&state, path.to_string_lossy().into_owned(), None, &mut no_progress()).unwrap();
+        assert_eq!(opened.tables, ["Other table", "points"]);
+        assert!(state.converted.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_none() && !temp.exists(), "the next file drops it");
+        assert_eq!(state.terms_run.load(std::sync::atomic::Ordering::SeqCst), terms + 1, "the term search of the old file stops");
+    }
+
+    // X da janela e Alt+F4: o backend so segura o fechamento com exportacao em andamento ou convertido nao salvo, e nunca
+    // depois de exit_app (a interface ja perguntou)
+    #[test]
+    fn closing_the_window_is_held_only_for_an_export_or_an_unsaved_conversion() {
+        use crate::AppState;
+        use std::sync::atomic::Ordering;
+        let state = AppState::new(Default::default(), None);
+        assert!(!state.holds_close());
+        state.exporting.store(true, Ordering::SeqCst);
+        assert!(state.holds_close());
+        state.exporting.store(false, Ordering::SeqCst);
+        let temp = converted::new_temp_path("hold.sqlite", None).unwrap();
+        std::fs::write(&temp, b"").unwrap();
+        *state.converted.lock().unwrap() = Some(converted::Converted::new(temp));
+        assert!(state.holds_close());
+        state.exiting.store(true, Ordering::SeqCst);
+        assert!(!state.holds_close());
+    }
+
     // F4: ROLLBACK que falha (a transacao ja acabou dentro de f) vira erro, nunca um Ok com a conexao sem a transacao
     // de leitura; o erro de f vem antes
     #[test]
@@ -1000,22 +1092,36 @@ mod tests {
         assert_eq!(run(&[("DISPLAY", ":0")], debian, false), Decision::NoDisplay);
     }
 
-    // Salvar copia o SQLite convertido (gravacao segura de main.rs save_converted); erro deixa o temporario; o
-    // temporario some quando o Converted vai embora (salvo, fechar, abrir outro, sair); restos de processos mortos somem
+    // Salvar copia o SQLite convertido (gravacao segura de main.rs save_converted, o que o export "converted" roda); erro
+    // deixa o temporario; Cancelar antes da copia nao grava; o temporario some quando o Converted vai embora (salvo,
+    // fechar, abrir outro, sair); restos de processos mortos somem
     #[test]
     fn converted_sqlite_is_saved_discarded_and_cleaned() {
+        use crate::{AppState, save_converted};
         let dir = tempdir().unwrap();
         let path = converted::new_temp_path("t.sqlite", None).unwrap();
         rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE t (x)").unwrap();
-        let lite = converted::Converted::new(path);
-        let temp = lite.path().to_path_buf();
-        let copy = |target: &Path| export::via_partial(target, |partial| std::fs::copy(lite.path(), partial).map(|_| ()).map_err(|e| e.to_string()));
+        let state = AppState::new(Default::default(), None);
         let target = dir.path().join("saved.sqlite");
-        copy(&target).unwrap();
+        assert_eq!(save_converted(&state, &target, &mut ok_progress()).err().as_deref(), Some("[[err.noConverted]]"));
+        *state.converted.lock().unwrap() = Some(converted::Converted::new(path));
+        let temp = state.converted.lock().unwrap().as_ref().unwrap().path().to_path_buf();
+        let cancelled = save_converted(&state, &target, &mut |_, _, _| Err("[[err.exportCancelled]]".to_string()));
+        assert_eq!(cancelled.err().as_deref(), Some("[[err.exportCancelled]]"));
+        assert!(!target.exists());
+        let mut steps = Vec::new();
+        let copy = |target: &Path, steps: &mut Vec<(usize, usize, String)>| {
+            save_converted(&state, target, &mut |done, total, item| {
+                steps.push((done, total, item.to_string()));
+                Ok(())
+            })
+        };
+        assert_eq!(copy(&target, &mut steps), Ok(Summary { count: 1, sheets: None }));
+        assert_eq!(steps, [(0, 1, target.to_string_lossy().into_owned())]);
         assert!(target.is_file() && temp.is_file());
-        assert!(copy(&dir.path().join("missing folder").join("x.sqlite")).is_err());
+        assert!(copy(&dir.path().join("missing folder").join("x.sqlite"), &mut steps).is_err());
         assert!(temp.is_file(), "a failed save keeps the temporary");
-        drop(lite);
+        drop(state.converted.lock().unwrap().take());
         assert!(!temp.exists());
         let saved = rusqlite::Connection::open(&target).unwrap();
         assert_eq!(saved.query_row("SELECT count(*) FROM t", [], |r| r.get::<_, i64>(0)).unwrap(), 0);

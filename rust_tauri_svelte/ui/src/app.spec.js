@@ -1,33 +1,78 @@
 // A tela do Tauri montada de verdade (jsdom + @testing-library/svelte), com um backend falso no lugar do invoke do
-// Tauri: o comportamento, nao o texto do codigo (revisao do agy 30/11). Os testes de texto (ui.test.js) continuam.
+// Tauri: o comportamento (o que acontece ao clicar, digitar, abrir, salvar, sair, Enter, cancelar, habilitar e os textos
+// mostrados) se prova executando a tela. ui.test.js fica so com o que nao tem como executar sem navegador (CSS).
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { LANGS, translator } from './i18n.js';
+import { EXPORT_MENU, MENUS } from './menus.js';
 
-const ROW_ID = '\u0000rowid';
 const calls = [];
-let searchAnswer = null; // a pesquisa de termos espera ate o teste responder
-const rowsAnswers = []; // contagens da coluna Linhas que esperam o teste responder (contador lento)
-const opened = (name, tables) => ({ tables, path: `C:\\db\\${name}`, file: name, source: 'DuckDB', converted: false });
-const backend = {
-  startup_path: () => 'C:\\db\\t.duckdb',
-  display_warning: () => null,
-  clean_stale: () => 0,
-  file_key: () => null,
-  save_setting: () => null,
-  load_database: () => opened('t.duckdb', ['ALPHA', 'BETA']),
-  table_rows: () => new Promise((resolve) => rowsAnswers.push(resolve)),
-  get_table_schema: () => [
-    { name: 'ID', type: 'INTEGER', null: 'NO' },
-    { name: 'NAME', type: 'VARCHAR', null: 'YES' },
+const handlers = {}; // listen(evento, funcao) do App: 'close-requested', 'export-progress'...
+let dropHandler = null; // arquivo arrastado para a janela
+let clipboard = [];
+const themes = [];
+
+// resposta que espera o teste: held[comando][i].resolve(valor) / .reject(erro)
+const held = {};
+const hold = (cmd) => () =>
+  new Promise((resolve, reject) => (held[cmd] ??= []).push({ resolve, reject }));
+
+const ABOUT = {
+  version: '1.3.0',
+  build: 'commit 0123456789abcdef0123456789abcdef01234567 - 2026-11-26',
+  runtime: 'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0',
+  tools: 'SQLite 3.50.4, DuckDB 1.4.2, mdbtools 1.0.1',
+  author: 'Mauricio Menon',
+  links: [
+    ['GitHub', 'https://github.com/mauriciomenon/mdb2sql'],
+    ['GitLab', 'https://gitlab.com/mauricio.menon/mdb2sql'],
   ],
-  get_table_data: () => ({ rows: [{ ID: 1, NAME: 'a', [ROW_ID]: 1 }, { ID: 2, NAME: 'b', [ROW_ID]: 2 }], ids: [1, 2], marked: [], marked_ids: [] }),
-  get_row_count: () => 2,
-  search_terms: () => new Promise((resolve) => (searchAnswer = resolve)),
-  terms_rows: () => ({ columns: [{ name: 'ID', type: 'INTEGER' }, { name: 'NAME', type: 'VARCHAR' }], rows: [{ ID: 1, NAME: 'a' }], total: 1 }),
-  cancel_terms: () => null,
-  'plugin:dialog|save': () => 'C:\\out\\t - Advanced Search.xlsx',
-  export: () => ({ count: 1, sheets: 1 }),
 };
+const opened = (path, tables, extra = {}) => ({ tables, path, file: path, source: 'DuckDB', converted: false, beside: null, ...extra });
+// pagina da aba Dados: as linhas de `all` a partir de offset e as marcadas (pelas identidades que a tela mandou)
+const page = (all, ids, { limit = 100, offset = 0, marked = [] } = {}) => ({
+  rows: all.slice(offset, offset + limit),
+  ids: ids.slice(offset, offset + limit),
+  marked: all.filter((_, i) => marked.includes(ids[i])),
+  marked_ids: ids.filter((id) => marked.includes(id)),
+});
+const TWO = () => [{ ID: 1, NAME: 'a' }, { ID: 2, NAME: 'b' }];
+
+function freshBackend() {
+  return {
+    startup_path: () => 'C:\\db\\t.duckdb',
+    display_warning: () => null,
+    clean_stale: () => 0,
+    file_key: () => null,
+    save_setting: () => null,
+    load_database: ({ dbPath }) => opened(dbPath, ['ALPHA', 'BETA']),
+    table_rows: hold('table_rows'),
+    close_database: () => null,
+    get_table_schema: () => [
+      { name: 'ID', type: 'INTEGER', null: 'NO' },
+      { name: 'NAME', type: 'VARCHAR', null: 'YES' },
+    ],
+    get_table_data: (args) => page(TWO(), [1, 2], args),
+    get_row_count: () => 2,
+    search_all_tables: () => [],
+    run_sql: () => ({ columns: [{ name: 'n', type: 'INTEGER' }], rows: [{ n: 1 }], truncated: false }),
+    search_terms: hold('search_terms'),
+    terms_rows: () => ({ columns: [{ name: 'ID', type: 'INTEGER' }, { name: 'NAME', type: 'VARCHAR' }], rows: [{ ID: 1, NAME: 'a' }], total: 1 }),
+    cancel_terms: () => null,
+    cancel_export: () => null,
+    'plugin:dialog|open': () => null,
+    'plugin:dialog|save': ({ options }) => `C:\\out\\${options.defaultPath.split('\\').pop()}`,
+    'plugin:dialog|message': () => 'Yes',
+    'plugin:opener|open_url': () => null,
+    save_dialog: () => null,
+    export: () => ({ count: 1, sheets: 1 }),
+    export_existing: () => 0,
+    discard_converted: () => null,
+    exit_app: () => null,
+    about: () => ABOUT,
+  };
+}
+const backend = {};
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(async (cmd, args) => {
@@ -35,10 +80,22 @@ vi.mock('@tauri-apps/api/core', () => ({
     return backend[cmd] ? backend[cmd](args) : null;
   }),
 }));
-vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));
-vi.mock('@tauri-apps/api/webview', () => ({ getCurrentWebview: () => ({ onDragDropEvent: async () => () => {} }) }));
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn(async (name, handler) => {
+    handlers[name] = handler;
+    return () => {};
+  }),
+}));
+vi.mock('@tauri-apps/api/webview', () => ({
+  getCurrentWebview: () => ({
+    onDragDropEvent: async (handler) => {
+      dropHandler = handler;
+      return () => {};
+    },
+  }),
+}));
 vi.mock('@tauri-apps/api/window', () => ({
-  getCurrentWindow: () => ({ setTitle: async () => {}, close: async () => {}, onCloseRequested: async () => () => {} }),
+  getCurrentWindow: () => ({ setTitle: async () => {}, close: async () => {}, setTheme: async (theme) => themes.push(theme) }),
 }));
 
 // o jsdom nao abre <dialog> modal: o bastante para a tela (open, close e o evento close)
@@ -52,82 +109,1366 @@ HTMLDialogElement.prototype.close = function () {
   this.open = false;
   this.dispatchEvent(new Event('close'));
 };
+Element.prototype.scrollIntoView ??= function () {};
+Element.prototype.setPointerCapture ??= function () {};
+Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => clipboard.push(text) } });
+// o jsdom nao mede nada: 7 px por letra e, num elemento sem "padding: 0; border: 0" no style, mais PAD (o padding e a
+// borda que o CSS daria ao botao); left/top do style (menus de clique direito)
+const PAD = 30;
+HTMLElement.prototype.getBoundingClientRect = function () {
+  const bare = this.style.paddingLeft === '0px' && this.style.borderLeftWidth === '0px';
+  const width = this.textContent.length * 7 + (bare ? 0 : PAD);
+  const left = parseFloat(this.style.left) || 0;
+  const top = parseFloat(this.style.top) || 0;
+  return { x: left, y: top, left, top, width, height: 20, right: left + width, bottom: top + 20 };
+};
 
 const last = (cmd) => calls.filter(([c]) => c === cmd).at(-1)?.[1];
+const count = (cmd) => calls.filter(([c]) => c === cmd).length;
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const key = (k, init = {}) => fireEvent.keyDown(window, { key: k, ...init });
+const statusText = () => document.querySelector('footer .message').textContent;
+const dialog = (cls) => document.querySelector(`dialog.${cls}`);
+// texto de um botao sem a marca, o atalho e a seta de submenu
+const labelOf = (button) => {
+  const copy = button.cloneNode(true);
+  copy.querySelectorAll('.check, kbd, .arrow').forEach((n) => n.remove());
+  return copy.textContent.trim();
+};
+const labels = (root) => [...root.querySelectorAll('button')].map(labelOf);
+// item de um menu aberto (barra de menus ou botao Exportar...), pelo texto
+function menuItem(label) {
+  const found = [...document.querySelectorAll('.dropdown button')].filter((b) => labelOf(b) === label);
+  if (found.length !== 1) throw new Error(`menu item "${label}": ${found.length}`);
+  return found[0];
+}
+// abre o menu da barra e clica em cada item do caminho (submenus incluidos)
+async function pick(top, ...path) {
+  await fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: top }));
+  for (const label of path) await fireEvent.click(menuItem(label));
+}
+const closeMenus = () => key('Escape');
+const pathField = () => screen.getByRole('textbox', { name: 'Database file' });
+async function openPath(path) {
+  await fireEvent.input(pathField(), { target: { value: path } });
+  await fireEvent.submit(pathField().closest('form'));
+}
+const dataGrid = (table = 'ALPHA') => screen.getByRole('region', { name: `Rows of ${table}` });
+const cell = (grid, text) => [...grid.querySelectorAll('td[data-c]')].find((td) => td.textContent === text);
+// a linha de baixo da aba Dados, sem os botoes de pagina e sem a caixa "So as marcadas"
+const tableInfo = () => {
+  const line = document.querySelector('main > p.table-info > span').cloneNode(true);
+  line.querySelector('.pages')?.remove();
+  return line.textContent.replace(/\s+/g, ' ').trim();
+};
+const names = () => within(screen.getByRole('listbox', { name: 'Table list' })).queryAllByRole('option').map((o) => o.querySelector('.name').textContent);
+// celula Linhas de uma tabela da lista
+const rowsCell = (name) => screen.getByRole('option', { name: new RegExp(`^(★ )?${name}`) }).querySelector('.rows').textContent;
+async function logText() {
+  if (!document.querySelector('section.log')) await key('l', { ctrlKey: true });
+  return document.querySelector('section.log textarea').value;
+}
 
-async function openApp() {
+async function openApp(ready = /rows 1 to 2 of 2/) {
   const { default: App } = await import('./App.svelte');
   render(App);
-  await waitFor(() => expect(screen.getByText(/rows 1 to 2 of 2/)).toBeTruthy());
+  if (ready) await waitFor(() => expect(screen.getByText(ready)).toBeTruthy());
 }
 
 beforeEach(() => {
   calls.length = 0;
-  searchAnswer = null;
-  rowsAnswers.length = 0;
-  backend.load_database = () => opened('t.duckdb', ['ALPHA', 'BETA']);
+  clipboard = [];
+  themes.length = 0;
+  dropHandler = null;
+  for (const k of Object.keys(held)) delete held[k];
+  for (const k of Object.keys(handlers)) delete handlers[k];
+  for (const k of Object.keys(backend)) delete backend[k];
+  Object.assign(backend, freshBackend());
   window.__MDB2SQL_SETTINGS__ = {};
+  localStorage.clear();
 });
 
-// celula Linhas de uma tabela da lista
-const rowsCell = (name) => screen.getByRole('option', { name: new RegExp(`^${name}`) }).querySelector('.rows').textContent;
+// ---------- topo, abrir e fechar ----------
+
+// padrao item 1 (topo = Zig) e secao 14: so o campo do caminho, Abrir... e Exportar...; Abrir... e Arquivo > Abrir... sao
+// a caixa de escolher arquivo (Access, SQLite, DuckDB nesta ordem); o escolhido vai para o campo e abre
+test('top bar: path field, Open... and Export...; Open... and File > Open... show the file box, Access first', async () => {
+  await openApp();
+  const header = document.querySelector('header');
+  expect(header.querySelector('h1, label')).toBeNull();
+  expect(labels(header)).toEqual(['Open...', 'Export...']);
+  expect(header.querySelector('button[type="submit"]')).toBeNull();
+  const open = within(header).getByRole('button', { name: 'Open...' });
+  expect(pathField().compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await fireEvent.click(open);
+  const box = last('plugin:dialog|open').options;
+  expect(box.title).toBe('Open database');
+  expect(box.defaultPath).toBe('C:\\db');
+  expect(box.filters.map((f) => f.name)).toEqual(['All databases', 'Access (.accdb, .mdb)', 'SQLite (.sqlite, .sqlite3, .db)', 'DuckDB (.duckdb)', 'All files']);
+  expect(box.filters[1].extensions).toEqual(['accdb', 'mdb']);
+  await pick('File', 'Open...');
+  expect(count('plugin:dialog|open')).toBe(2);
+  backend['plugin:dialog|open'] = () => 'C:\\db\\u.duckdb';
+  await fireEvent.click(open);
+  await waitFor(() => expect(last('load_database')).toEqual({ dbPath: 'C:\\db\\u.duckdb', saved: null }));
+  await waitFor(() => expect(pathField().value).toBe('C:\\db\\u.duckdb'));
+  // abrindo: Abrir..., Exportar... e Arquivo > Abrir... desabilitados
+  backend.load_database = hold('load_database');
+  await openPath('C:\\db\\v.duckdb');
+  expect(open.disabled).toBe(true);
+  expect(within(header).getByRole('button', { name: 'Export...' }).disabled).toBe(true);
+  await pick('File');
+  expect(menuItem('Open...').disabled).toBe(true);
+  expect(menuItem('Open the typed path').disabled).toBe(true);
+  await closeMenus();
+  held.load_database[0].resolve(opened('C:\\db\\v.duckdb', ['ALPHA']));
+  await waitFor(() => expect(open.disabled).toBe(false));
+});
+
+// BRIEF secao 14: Enter no campo abre o caminho digitado (as aspas do "Copiar como caminho" saem), igual a Arquivo > Abrir
+// o caminho digitado; Enter com o campo vazio = a caixa de escolher arquivo
+test('Enter in the path field opens the typed path; File > Open the typed path too; empty Enter shows the file box', async () => {
+  await openApp();
+  await openPath('  "C:\\db\\u.duckdb"  ');
+  await waitFor(() => expect(last('load_database')).toEqual({ dbPath: 'C:\\db\\u.duckdb', saved: null }));
+  await fireEvent.input(pathField(), { target: { value: 'C:\\db\\w.duckdb' } });
+  await pick('File', 'Open the typed path');
+  await waitFor(() => expect(last('load_database').dbPath).toBe('C:\\db\\w.duckdb'));
+  await waitFor(() => expect(screen.getByText(/rows 1 to 2 of 2/)).toBeTruthy());
+  await fireEvent.input(pathField(), { target: { value: '   ' } });
+  await pick('File');
+  expect(menuItem('Open the typed path').disabled).toBe(true);
+  await closeMenus();
+  const loads = count('load_database');
+  await fireEvent.submit(pathField().closest('form'));
+  await waitFor(() => expect(count('plugin:dialog|open')).toBe(1));
+  expect(count('load_database')).toBe(loads);
+});
+
+// BRIEF secao 14: arquivo que nao existe da so "File not found: <caminho>" (sem "Could not open"); outra falha tem o prefixo
+test('a missing file gives only the short message; another failure says the file could not be opened', async () => {
+  await openApp();
+  backend.load_database = ({ dbPath }) => {
+    throw `[[err.badPath]] ${dbPath}`;
+  };
+  await openPath('C:\\nope\\x.accdb');
+  await waitFor(() => expect(statusText()).toBe('File not found: C:\\nope\\x.accdb'));
+  backend.load_database = () => {
+    throw 'disk on fire';
+  };
+  await openPath('C:\\db\\y.duckdb');
+  await waitFor(() => expect(statusText()).toBe('Could not open the file: disk on fire'));
+});
+
+// arquivo arrastado para a janela abre (o primeiro); nada com dialogo aberto, durante outra abertura ou sem soltar
+test('a file dropped on the window opens, unless a dialog is open or the app is busy', async () => {
+  await openApp();
+  await dropHandler({ payload: { type: 'over', paths: ['C:\\db\\x.duckdb'] } });
+  await dropHandler({ payload: { type: 'drop', paths: [] } });
+  await settle(); // a abertura chega ao backend depois de um await (file_key/salvo)
+  expect(count('load_database')).toBe(1);
+  await dropHandler({ payload: { type: 'drop', paths: ['C:\\db\\u.duckdb', 'C:\\db\\v.duckdb'] } });
+  await waitFor(() => expect(last('load_database').dbPath).toBe('C:\\db\\u.duckdb'));
+  await waitFor(() => expect(pathField().value).toBe('C:\\db\\u.duckdb'));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Open...' }).disabled).toBe(false));
+  await pick('Help', 'About mdb2sql');
+  await waitFor(() => expect(dialog('about').open).toBe(true));
+  await dropHandler({ payload: { type: 'drop', paths: ['C:\\db\\v.duckdb'] } });
+  await settle();
+  expect(count('load_database')).toBe(2);
+  await fireEvent.click(within(dialog('about')).getByRole('button', { name: 'Close' }));
+  backend.load_database = hold('load_database');
+  await openPath('C:\\db\\w.duckdb');
+  await waitFor(() => expect(held.load_database).toHaveLength(1));
+  await dropHandler({ payload: { type: 'drop', paths: ['C:\\db\\v.duckdb'] } });
+  await settle();
+  expect(calls.filter(([c, a]) => c === 'load_database' && a.dbPath === 'C:\\db\\v.duckdb')).toEqual([]);
+  held.load_database[0].resolve(opened('C:\\db\\w.duckdb', ['ALPHA']));
+});
+
+// caminho longo mostra o fim (o comeco sai com "..."): a vista do caminho fica sobre o campo so fora da edicao
+test('the path view covers the field only while it is not being edited', async () => {
+  await openApp();
+  const view = () => document.querySelector('header .path-view');
+  expect(view().textContent).toBe('C:\\db\\t.duckdb');
+  expect(view().getAttribute('aria-hidden')).toBe('true');
+  expect(pathField().classList.contains('elided')).toBe(true);
+  await fireEvent.focus(pathField());
+  expect(view()).toBeNull();
+  expect(pathField().classList.contains('elided')).toBe(false);
+  await fireEvent.blur(pathField());
+  expect(view()).toBeTruthy();
+});
+
+// ---------- menus e botoes ----------
+
+// nada duplicado na tela: cada botao aparece uma vez (Fechar/Cancelar/OK/Copiar de cada dialogo e "tabela (n)" das
+// listas a parte); o Exportar... da Pesquisa Avancada alem do do topo (secao 22). Os menus saem da arvore de menus.js
+test('the main window has no repeated button; every tab shows its buttons once', async () => {
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
+  await openApp();
+  const seen = new Set();
+  // botoes na tela (fora dos dialogos fechados e dos menus), pelo nome acessivel
+  const onScreen = () => [...document.querySelectorAll('button')].filter((b) => !b.closest('dialog, [role="menu"]')).map((b) => b.getAttribute('aria-label') ?? labelOf(b));
+  const repeated = (list) => list.filter((label, i) => list.indexOf(label) !== i && !/^\w+ \(\d+\)$/.test(label));
+  for (const tab of ['Data', 'Schema', 'SQL', 'Advanced Search']) {
+    await fireEvent.click(screen.getByRole('tab', { name: tab }));
+    if (tab === 'Advanced Search') {
+      await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
+      await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+      await waitFor(() => expect(document.querySelector('.terms-result h2')).toBeTruthy());
+    }
+    onScreen().forEach((label) => seen.add(label));
+    // secao 22: o Exportar... da Pesquisa Avancada (o relatorio) alem do Exportar... do topo (aprovado no mockup v8)
+    expect(repeated(onScreen()), tab).toEqual(tab === 'Advanced Search' ? ['Export...'] : []);
+  }
+  for (const label of ['Open...', 'Export...', 'Columns...', 'Run', 'Search', 'Preferences...', 'Copy Data', 'Save', 'Clear']) {
+    expect([...seen], label).toContain(label);
+  }
+  // o Log aberto: Copiar tudo uma vez; a seta do Log e a da barra recolhem o Log (REGRA_VISUAL: as duas)
+  await key('l', { ctrlKey: true });
+  expect(onScreen().filter((label) => label === 'Copy all')).toHaveLength(1);
+  expect(repeated(onScreen())).toEqual(['Export...', 'Collapse the log']);
+});
+
+// a barra de menus e o botao Exportar... desenham a arvore de menus.js; a lista de exportacao e uma so (EXPORT_MENU):
+// a do menu Arquivo, a do botao Exportar... do topo e a do Exportar... da Pesquisa Avancada (o relatorio)
+test('menus come from the menus.js tree and the export list is the same in File and in Export...', async () => {
+  await openApp();
+  const tree = (items) => items.map((item) => (item === '-' ? '-' : translator('en')(item[1])));
+  const menuText = (root) =>
+    [...root.children].map((node) => (node.classList.contains('separator') ? '-' : labelOf(node.querySelector('button') ?? node)));
+  for (const [, text, items] of MENUS) {
+    await fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: translator('en')(text) }));
+    expect(menuText(screen.getByRole('menu', { name: translator('en')(text) })), text).toEqual(tree(items));
+    await closeMenus();
+  }
+  await pick('File', 'Export');
+  const fromFile = menuText(screen.getByRole('menu', { name: 'Export' }));
+  await closeMenus();
+  await fireEvent.click(screen.getByRole('button', { name: 'Export...' }));
+  const fromButton = menuText(document.querySelector('header .dropdown'));
+  expect(fromFile).toEqual(tree(EXPORT_MENU));
+  expect(fromButton).toEqual(fromFile);
+});
+
+// cada botao da tela tem o seu item de menu com a mesma acao e o mesmo estado: Fechar = Arquivo > Fechar (Ctrl+W), Copiar
+// tudo do Log = Editar > Copiar todo o Log (desabilitado com o Log vazio)
+test('File > Close closes the file, Copy all = Edit > Copy the whole log, both off when there is nothing to do', async () => {
+  backend.startup_path = () => '';
+  await openApp(null);
+  await pick('File');
+  expect(menuItem('Close').disabled).toBe(true);
+  await closeMenus();
+  await pick('Edit');
+  expect(menuItem('Copy the whole log').disabled).toBe(true);
+  await closeMenus();
+  await key('l', { ctrlKey: true });
+  expect(screen.getByRole('button', { name: 'Copy all' }).disabled).toBe(true);
+  await openPath('C:\\db\\t.duckdb');
+  await waitFor(() => expect(screen.getByText(/rows 1 to 2 of 2/)).toBeTruthy());
+  await pick('Edit', 'Copy the whole log');
+  await waitFor(() => expect(clipboard).toHaveLength(1));
+  expect(clipboard[0]).toBe(document.querySelector('section.log textarea').value.split('\n').slice(0, -1).join('\n'));
+  await fireEvent.click(screen.getByRole('button', { name: 'Copy all' }));
+  await waitFor(() => expect(clipboard).toHaveLength(2));
+  expect(clipboard[1]).toMatch(/Loaded: t\.duckdb \(2 tables\)/);
+  await pick('File', 'Close');
+  await waitFor(() => expect(count('close_database')).toBe(1));
+  expect(statusText()).toBe('Closed t.duckdb');
+  expect(screen.queryAllByRole('option')).toEqual([]);
+});
+
+// ---------- atalhos ----------
+
+// padrao item 20 e BRIEF secao 4: os atalhos sao os dos itens de menu (passam pelo mesmo comando e valem quando ele vale)
+test('keyboard shortcuts run the menu commands', async () => {
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lastSaveDir': 'D:\\saved' };
+  await openApp();
+  await key('o', { ctrlKey: true });
+  expect(count('plugin:dialog|open')).toBe(1);
+  await key('s', { ctrlKey: true });
+  await waitFor(() => expect(last('save_dialog').path).toBe('C:\\db\\t (copy).duckdb'));
+  // item 28: SQLite, DuckDB e Excel nesta ordem, ja marcado o tipo do aberto (DuckDB)
+  expect(last('save_dialog')).toMatchObject({
+    title: 'Save as SQLite, DuckDB or Excel (.mdb and .accdb files cannot be written)',
+    types: [['SQLite database', 'sqlite'], ['DuckDB database', 'duckdb'], ['Excel workbook', 'xlsx']],
+    selected: 1,
+  });
+  await key('S', { ctrlKey: true, shiftKey: true });
+  await waitFor(() => expect(last('save_dialog').path).toBe('D:\\saved\\t.duckdb'));
+  await key('f', { ctrlKey: true });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search the table' })));
+  await key('t', { ctrlKey: true });
+  expect(document.activeElement).toBe(screen.getByRole('listbox', { name: 'Table list' }));
+  await key('d', { ctrlKey: true });
+  expect(names()).toEqual(['★ ALPHA', 'BETA']);
+  await key('l', { ctrlKey: true });
+  expect(document.querySelector('section.log')).toBeTruthy();
+  for (const [k, tab] of [['2', 'Schema'], ['3', 'SQL'], ['4', 'Advanced Search'], ['1', 'Data']]) {
+    await key(k, { ctrlKey: true });
+    await waitFor(() => expect(screen.getByRole('tab', { name: tab }).getAttribute('aria-selected')).toBe('true'));
+  }
+  // Ctrl+Enter: na aba Dados nada; na SQL o SQL (so com texto); na Pesquisa Avancada os termos
+  await key('Enter', { ctrlKey: true });
+  expect(count('run_sql') + count('search_terms')).toBe(0);
+  await key('3', { ctrlKey: true });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'SQL' })));
+  await key('Enter', { ctrlKey: true });
+  expect(count('run_sql')).toBe(0);
+  await fireEvent.input(screen.getByRole('textbox', { name: 'SQL' }), { target: { value: 'SELECT 1' } });
+  await fireEvent.keyDown(screen.getByRole('textbox', { name: 'SQL' }), { key: 'Enter', ctrlKey: true });
+  await waitFor(() => expect(count('run_sql')).toBe(1)); // uma vez so: o editor nao tem atalho proprio
+  await settle();
+  expect(count('run_sql')).toBe(1);
+  await key('4', { ctrlKey: true });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Advanced Search' })));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
+  await key('Enter', { ctrlKey: true });
+  await waitFor(() => expect(count('search_terms')).toBe(1));
+  held.search_terms[0].resolve([]);
+  await waitFor(() => expect(dialog('progress').open).toBe(false));
+  await key('w', { ctrlKey: true });
+  await waitFor(() => expect(count('close_database')).toBe(1));
+  await key('q', { ctrlKey: true });
+  await waitFor(() => expect(count('exit_app')).toBe(1));
+});
+
+// F5 nunca recarrega a pagina: reabre o arquivo aberto (nao o texto do campo); sem arquivo aberto, a caixa de escolher
+// arquivo; nada durante uma abertura
+test('F5 reopens the open file, without one shows the file box, never reloads the page', async () => {
+  await openApp();
+  await fireEvent.input(pathField(), { target: { value: 'C:\\db\\typed.duckdb' } });
+  expect(await key('F5')).toBe(false); // preventDefault
+  await waitFor(() => expect(last('load_database').dbPath).toBe('C:\\db\\t.duckdb'));
+  expect(count('load_database')).toBe(2);
+  await waitFor(() => expect(screen.getByText(/rows 1 to 2 of 2/)).toBeTruthy());
+  expect(await key('F5', { ctrlKey: true })).toBe(false);
+  expect(count('load_database')).toBe(2);
+  backend.load_database = hold('load_database');
+  await key('F5');
+  await key('F5');
+  expect(count('load_database')).toBe(3);
+  held.load_database[0].resolve(opened('C:\\db\\t.duckdb', ['ALPHA']));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Open...' }).disabled).toBe(false));
+  await key('w', { ctrlKey: true });
+  await waitFor(() => expect(count('close_database')).toBe(1));
+  await pick('File', 'Reopen');
+  expect(count('plugin:dialog|open')).toBe(1);
+});
+
+// com dialogo aberto (ou Alt) os atalhos da janela nao valem, menos o Ctrl+Q com a barra de progresso (pergunta antes)
+test('with a dialog open or Alt held the window shortcuts do nothing', async () => {
+  await openApp();
+  await key('w', { ctrlKey: true, altKey: true });
+  await pick('Help', 'About mdb2sql');
+  await waitFor(() => expect(dialog('about').open).toBe(true));
+  await key('w', { ctrlKey: true });
+  await key('q', { ctrlKey: true });
+  await key('F5');
+  expect(count('close_database') + count('exit_app')).toBe(0);
+  expect(count('load_database')).toBe(1);
+});
+
+// ---------- sair e a pergunta do banco convertido ----------
+
+const convertedApp = async () => {
+  backend.startup_path = () => 'C:\\db\\x.accdb';
+  backend.load_database = ({ dbPath }) => opened(dbPath, ['ALPHA', 'BETA'], { converted: /\.accdb$/.test(dbPath), source: 'ODBC → SQLite' });
+  await openApp();
+};
+const askButtons = () => [...dialog('ask').querySelectorAll('.actions > button')];
+// largura comum dos botoes de uma caixa: o maior texto nos 3 idiomas (sameSize, com o padding do botao)
+const widest = (keys, pad = PAD) => `${Math.ceil(Math.max(...LANGS.flatMap(([c]) => keys.map((k) => translator(c)(k).length * 7 + pad))))}px`;
+
+// item 27: a pergunta do convertido so ao sair: Salvar a esquerda (padrao, com o foco); Voltar e Sair a direita; os 3 com
+// a mesma largura; Voltar, Esc e o X da caixa nao saem; Sair sai
+test('exit with an unsaved conversion asks Save / Back / Exit; Back, Esc and the X keep the app open', async () => {
+  await convertedApp();
+  await key('q', { ctrlKey: true });
+  await waitFor(() => expect(document.activeElement).toBe(askButtons()[0]));
+  const ask = dialog('ask');
+  expect(ask.open).toBe(true);
+  expect(ask.querySelector('h2').textContent).toBe('Converted SQLite file');
+  expect(ask.querySelector('p').textContent).toBe('The database converted from x.accdb was not saved. Save before exiting?');
+  expect(askButtons().map((b) => [b.textContent, b.classList.contains('default'), b.classList.contains('close')])).toEqual([
+    ['Save', true, false],
+    ['Back', false, true],
+    ['Exit', false, false],
+  ]);
+  expect(askButtons().map((b) => b.style.width)).toEqual(Array(3).fill(widest(['file.save', 'common.back', 'file.exit'])));
+  expect(ask.querySelector('input[type="checkbox"]')).toBeNull();
+  await fireEvent.click(askButtons()[1]);
+  expect(ask.open).toBe(false);
+  await key('q', { ctrlKey: true });
+  await waitFor(() => expect(ask.open).toBe(true));
+  await fireEvent(ask, new Event('cancel', { cancelable: true }));
+  expect(ask.open).toBe(false);
+  await pick('File', 'Exit');
+  await waitFor(() => expect(ask.open).toBe(true));
+  const x = ask.querySelector('.dialog-x');
+  expect([x.textContent, x.getAttribute('aria-label')]).toEqual(['×', 'Back']);
+  await fireEvent.click(x);
+  expect(ask.open).toBe(false);
+  expect(count('exit_app')).toBe(0);
+  // o X da janela (o backend segurou e mandou close-requested): a mesma pergunta (quit espera a resposta: sem await)
+  handlers['close-requested']();
+  await waitFor(() => expect(ask.open).toBe(true));
+  await fireEvent.click(askButtons()[2]);
+  await waitFor(() => expect(count('exit_app')).toBe(1));
+  expect(count('save_dialog')).toBe(0);
+});
+
+// Salvar da pergunta: caixa cancelada, a pergunta volta; salvo, sai. Vale mesmo com uma consulta rodando (o Salvar do
+// menu, nao)
+test('Save from the exit question: cancelled it asks again; saved it exits, even with a query running', async () => {
+  await convertedApp();
+  backend.run_sql = hold('run_sql');
+  await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'SQL' }), { target: { value: 'SELECT 1' } });
+  await key('Enter', { ctrlKey: true });
+  await waitFor(() => expect(count('run_sql')).toBe(1));
+  await key('s', { ctrlKey: true });
+  expect(count('save_dialog')).toBe(0);
+  await key('q', { ctrlKey: true });
+  await waitFor(() => expect(dialog('ask').open).toBe(true));
+  await fireEvent.click(askButtons()[0]);
+  await waitFor(() => expect(count('save_dialog')).toBe(1));
+  await waitFor(() => expect(dialog('ask').open).toBe(true));
+  expect(count('exit_app')).toBe(0);
+  backend.save_dialog = () => ['C:\\out\\x.sqlite', 0];
+  await fireEvent.click(askButtons()[0]);
+  await waitFor(() => expect(count('exit_app')).toBe(1));
+  expect(last('export').request).toEqual({ scope: 'converted', format: 'sqlite', path: 'C:\\out\\x.sqlite' });
+  const order = calls.map(([c]) => c);
+  expect(order.indexOf('export')).toBeLessThan(order.indexOf('discard_converted'));
+  expect(order.indexOf('discard_converted')).toBeLessThan(order.indexOf('exit_app'));
+  held.run_sql[0].resolve({ columns: [], rows: [], truncated: false });
+});
+
+// exportacao em andamento: antes de tudo, Voltar / Sair (Voltar padrao); Sair cancela a exportacao e espera ela parar
+test('exit during an export: Back keeps exporting; Exit cancels the export and waits for it to stop', async () => {
+  await openApp();
+  backend.export = hold('export');
+  await pick('File', 'Export', 'Current table', 'CSV...');
+  await waitFor(() => expect(held.export).toHaveLength(1));
+  expect(dialog('progress').open).toBe(true);
+  await key('q', { ctrlKey: true });
+  await waitFor(() => expect(dialog('ask').open).toBe(true));
+  expect(dialog('ask').querySelector('h2').textContent).toBe('Export in progress');
+  expect(dialog('ask').querySelector('p').textContent).toBe('Exiting cancels the export of ALPHA.csv.');
+  expect(askButtons().map((b) => [b.textContent, b.classList.contains('default')])).toEqual([['Back', true], ['Exit', false]]);
+  await fireEvent.click(askButtons()[0]);
+  expect(count('cancel_export')).toBe(0);
+  expect(dialog('progress').open).toBe(true);
+  await key('q', { ctrlKey: true });
+  await waitFor(() => expect(dialog('ask').open).toBe(true));
+  await fireEvent.click(askButtons()[1]);
+  await waitFor(() => expect(count('cancel_export')).toBe(1));
+  await settle();
+  expect(count('exit_app')).toBe(0); // espera a exportacao parar
+  held.export[0].reject('[[err.exportCancelled]]');
+  await waitFor(() => expect(count('exit_app')).toBe(1));
+});
+
+// a exportacao era o Salvar da pergunta de sair: Sair cancela a copia e a pergunta do convertido volta (uma por vez)
+test('exit while the Save of the exit question copies: the copy stops and the one exit question comes back', async () => {
+  await convertedApp();
+  backend.save_dialog = () => ['C:\\out\\x.sqlite', 0];
+  backend.export = hold('export');
+  await key('q', { ctrlKey: true });
+  await waitFor(() => expect(dialog('ask').open).toBe(true));
+  await fireEvent.click(askButtons()[0]);
+  await waitFor(() => expect(held.export).toHaveLength(1));
+  await key('q', { ctrlKey: true });
+  await waitFor(() => expect(dialog('ask').querySelector('h2')?.textContent).toBe('Export in progress'));
+  await fireEvent.click(askButtons()[1]);
+  held.export[0].reject('[[err.exportCancelled]]');
+  await waitFor(() => expect(dialog('ask').querySelector('h2')?.textContent).toBe('Converted SQLite file'));
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
+  expect(count('exit_app')).toBe(0);
+});
+
+// fechar o arquivo, abrir outro e reabrir nao perguntam: o convertido nao salvo some e o Log recebe a linha, depois que deu
+// certo (abertura que falha nao descarta)
+test('closing, opening another file or reopening never asks: the unsaved conversion goes with a Log line', async () => {
+  await convertedApp();
+  await key('w', { ctrlKey: true });
+  await waitFor(() => expect(count('close_database')).toBe(1));
+  expect(dialog('ask').open).toBeFalsy();
+  expect(await logText()).toMatch(/SQLite converted from x\.accdb discarded/);
+  await key('l', { ctrlKey: true });
+  await openPath('C:\\db\\x.accdb');
+  await waitFor(() => expect(screen.getByText(/rows 1 to 2 of 2/)).toBeTruthy());
+  backend.load_database = () => {
+    throw 'no';
+  };
+  await openPath('C:\\db\\u.duckdb');
+  await waitFor(() => expect(statusText()).toMatch(/Could not open/));
+  expect((await logText()).match(/discarded/g)).toHaveLength(1);
+  await key('l', { ctrlKey: true });
+  backend.load_database = ({ dbPath }) => opened(dbPath, ['ALPHA']);
+  await key('F5');
+  await waitFor(() => expect(statusText()).toBe('Loaded: x.accdb (1 table)'));
+  expect(dialog('ask').open).toBeFalsy();
+  expect((await logText()).match(/discarded/g)).toHaveLength(2);
+});
+
+// REGRA_VISUAL "Dialogos: sempre com OK": 6 dialogos, cada um com o botao padrao, que tem o foco ao abrir; Esc da janela
+// de progresso cancela o que ela mostra (exportacao ou pesquisa de termos)
+test('every dialog has a default button with the focus; Esc on the progress window cancels what it shows', async () => {
+  await openApp();
+  expect(document.querySelectorAll('dialog')).toHaveLength(6);
+  await pick('Help', 'About mdb2sql');
+  await waitFor(() => expect(document.activeElement).toBe(dialog('about').querySelector('button.default')));
+  expect(dialog('about').querySelector('button.default').textContent).toBe('Close');
+  await fireEvent.click(dialog('about').querySelector('button.default'));
+  await fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
+  expect(dialog('columns').querySelector('button.default').textContent).toBe('Close');
+  await fireEvent.keyDown(within(dialog('columns')).getByRole('searchbox', { name: 'Filter columns' }), { key: 'Enter' });
+  expect(dialog('columns').open).toBe(false);
+  backend.export = hold('export');
+  await pick('File', 'Export', 'Current table', 'CSV...');
+  await waitFor(() => expect(document.activeElement).toBe(dialog('progress').querySelector('button.default')));
+  expect(dialog('progress').querySelector('button.default').textContent).toBe('Cancel');
+  await fireEvent(dialog('progress'), new Event('cancel', { cancelable: true }));
+  expect(count('cancel_export')).toBe(1);
+  await fireEvent.click(dialog('progress').querySelector('button.default'));
+  expect(count('cancel_export')).toBe(2);
+  held.export[0].reject('[[err.exportCancelled]]');
+  await waitFor(() => expect(dialog('progress').open).toBe(false));
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(dialog('progress').open).toBe(true));
+  await fireEvent(dialog('progress'), new Event('cancel', { cancelable: true }));
+  expect(count('cancel_terms')).toBe(1);
+  expect(count('cancel_export')).toBe(2);
+  held.search_terms[0].resolve([]);
+  await waitFor(() => expect(dialog('progress').open).toBe(false));
+  await fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
+  await waitFor(() => expect(document.activeElement).toBe(dialog('prefs').querySelector('button.default')));
+  expect(document.activeElement.textContent).toBe('OK');
+});
+
+// ---------- exportacoes ----------
+
+// padrao item 17: tabela com pesquisa (ou filtro) pergunta tabela inteira ou so as N linhas; a pesquisa que ainda esperava
+// os 300 ms vale antes (o numero mostrado e o exportado); Cancelar e Esc nao exportam; Todas as tabelas nao pergunta
+test('exporting a searched table asks whole table or only the rows found; Cancel and Esc export nothing', async () => {
+  backend.get_row_count = ({ search, filters }) => (search || filters.length ? 1 : 2);
+  await openApp();
+  await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+  await fireEvent.input(screen.getByRole('searchbox', { name: 'Search the table' }), { target: { value: 'a' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Export...' }));
+  await fireEvent.click(menuItem('Current table'));
+  await fireEvent.click(menuItem('CSV...'));
+  await waitFor(() => expect(dialog('ask').open).toBe(true));
+  expect(last('get_table_data').search).toBe('a');
+  expect(askButtons().map((b) => [b.textContent, b.classList.contains('default'), b.classList.contains('close')])).toEqual([
+    ['Whole table', true, false],
+    ['Only 1 row found', false, false],
+    ['Cancel', false, true],
+  ]);
+  expect(dialog('ask').querySelector('h2').textContent).toBe('Current table - CSV');
+  await fireEvent.click(askButtons()[1]);
+  await waitFor(() => expect(last('export')).toBeTruthy());
+  expect(last('plugin:dialog|save').options).toEqual({
+    title: 'Current table - CSV',
+    defaultPath: 'C:\\db\\ALPHA.csv',
+    filters: [{ name: 'CSV UTF-8', extensions: ['csv'] }],
+  });
+  expect(last('export').request).toEqual({ scope: 'table', table: 'ALPHA', format: 'csv', path: 'C:\\out\\ALPHA.csv', filters: [], search: 'a' });
+  await pick('File', 'Export', 'Current table', 'Excel (.xlsx)...');
+  await waitFor(() => expect(dialog('ask').open).toBe(true));
+  await fireEvent.click(askButtons()[0]);
+  await waitFor(() => expect(count('export')).toBe(2));
+  expect(last('export').request).toEqual({ scope: 'table', table: 'ALPHA', format: 'xlsx', path: 'C:\\out\\ALPHA.xlsx' });
+  await pick('File', 'Export', 'Current table', 'CSV...');
+  await waitFor(() => expect(dialog('ask').open).toBe(true));
+  await fireEvent.click(askButtons()[2]);
+  await pick('File', 'Export', 'Current table', 'CSV...');
+  await waitFor(() => expect(dialog('ask').open).toBe(true));
+  await fireEvent(dialog('ask'), new Event('cancel', { cancelable: true }));
+  await settle();
+  expect(count('export')).toBe(2);
+  expect(count('plugin:dialog|save')).toBe(2);
+  // Todas as tabelas com termo: a grade nao e a da tabela, exporta sem perguntar
+  await fireEvent.click(screen.getByRole('radio', { name: 'All tables' }));
+  await pick('File', 'Export', 'Current table', 'CSV...');
+  await waitFor(() => expect(count('export')).toBe(3));
+  expect(dialog('ask').open).toBeFalsy();
+});
+
+// BRIEF secao 4: nome sugerido e o pedido de cada exportacao; a pasta escolhida fica lembrada
+test('each export suggests its name and sends its request', async () => {
+  await openApp();
+  const run = async (...path) => {
+    const before = count('export');
+    await pick('File', 'Export', ...path);
+    await waitFor(() => expect(count('export')).toBe(before + 1));
+    return [last('plugin:dialog|save').options.defaultPath, last('export').request];
+  };
+  const labelsEn = ['Table', 'Column', 'Type', 'Nullable', 'Yes', 'No'];
+  expect(await run('Current table schema', 'Excel (.xlsx)...')).toEqual([
+    'C:\\db\\ALPHA_schema.xlsx',
+    { scope: 'schema', table: 'ALPHA', labels: labelsEn, format: 'xlsx', path: 'C:\\out\\ALPHA_schema.xlsx' },
+  ]);
+  expect(await run('Database schema', 'CSV...')).toEqual(['C:\\db\\t_schema.csv', { scope: 'schema', labels: labelsEn, format: 'csv', path: 'C:\\out\\t_schema.csv' }]);
+  expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.lastSaveDir', value: 'C:\\out' }]);
+  expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.lastDir', value: 'C:\\out' }]);
+  // nada a exportar: desabilitado (sem marcas, sem resultado de SQL, sem busca em todas as tabelas, sem termos)
+  await pick('File', 'Export');
+  expect(['Marked rows', 'SQL result', 'All-tables search result (Excel)...', 'Advanced Search report'].map((l) => menuItem(l).disabled)).toEqual([true, true, true, true]);
+  expect(menuItem('Current table').disabled).toBe(false);
+  await closeMenus();
+  // marcadas: "<tabela>_marcadas", as identidades das linhas
+  await fireEvent.click(within(dataGrid()).getAllByRole('checkbox', { name: 'Mark rows' })[1]);
+  expect(await run('Marked rows', 'CSV...')).toEqual(['C:\\db\\ALPHA_marcadas.csv', { scope: 'marked', table: 'ALPHA', ids: [2], format: 'csv', path: 'C:\\out\\ALPHA_marcadas.csv' }]);
+  // resultado do SQL: query.csv / query.xlsx, com o SQL que gerou o resultado
+  await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'SQL' }), { target: { value: 'SELECT 1 AS n' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+  await waitFor(() => expect(screen.getByRole('region', { name: 'SQL result' })).toBeTruthy());
+  expect(await run('SQL result', 'Excel (.xlsx)...')).toEqual(['C:\\db\\query.xlsx', { scope: 'sql', sql: 'SELECT 1 AS n', format: 'xlsx', path: 'C:\\out\\query.xlsx' }]);
+  // busca em todas as tabelas com resultado
+  backend.search_all_tables = () => [{ table: 'BETA', count: 3 }];
+  await fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+  await fireEvent.input(screen.getByRole('searchbox', { name: 'Search the table' }), { target: { value: 'x' } });
+  await fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search the table' }), { key: 'Enter' });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'BETA (3)' })).toBeTruthy());
+  expect(await run('All-tables search result (Excel)...')).toEqual(['C:\\db\\t_busca.xlsx', { scope: 'found', search: 'x', format: 'xlsx', path: 'C:\\out\\t_busca.xlsx' }]);
+});
+
+// exportacoes de pasta (um CSV por tabela): o seletor de pasta, e uma pergunta so se algum arquivo ja existe ali
+test('folder exports pick a folder and ask once when files already exist', async () => {
+  await openApp();
+  backend['plugin:dialog|open'] = () => 'D:\\csv';
+  backend.export_existing = () => 2;
+  backend['plugin:dialog|message'] = () => 'No';
+  await pick('File', 'Export', 'All tables to CSV (one file per table)...');
+  await waitFor(() => expect(count('plugin:dialog|message')).toBe(1));
+  expect(last('plugin:dialog|open').options).toEqual({ title: 'All tables to CSV (one file per table)', directory: true, defaultPath: 'C:\\db' });
+  expect(last('export_existing')).toEqual({ request: { scope: 'tables', format: 'csv', path: 'D:\\csv' } });
+  expect(last('plugin:dialog|message')).toEqual({
+    title: 'All tables to CSV (one file per table)',
+    message: '2 files already exist in this folder. Replace them?',
+    kind: 'warning',
+    buttons: 'YesNo',
+  });
+  expect(count('export')).toBe(0);
+  backend['plugin:dialog|message'] = () => 'Yes';
+  await pick('File', 'Export', 'All tables to CSV (one file per table)...');
+  await waitFor(() => expect(count('export')).toBe(1));
+  backend.export_existing = () => 0;
+  await pick('File', 'Export', 'All tables to CSV (one file per table)...');
+  await waitFor(() => expect(count('export')).toBe(2));
+  expect(count('plugin:dialog|message')).toBe(2);
+  expect(last('export').request).toEqual({ scope: 'tables', format: 'csv', path: 'D:\\csv' });
+  expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.lastSaveDir', value: 'D:\\csv' }]);
+});
+
+// secao 19: relatorio da Pesquisa Avancada: "<banco> - Advanced Search.<ext>" (CSV numa pasta), so com tabela achada
+test('Advanced Search report: name of the database and the tab, a folder for CSV, off with no table found', async () => {
+  backend.search_terms = () => [];
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'zz' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(document.querySelector('.terms-result h2')?.textContent).toMatch(/^0 of 1 term found/));
+  await pick('File', 'Export');
+  expect(menuItem('Advanced Search report').disabled).toBe(true);
+  await closeMenus();
+  expect(screen.getByRole('button', { name: 'Save' }).disabled).toBe(true);
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save' }).disabled).toBe(false));
+  await pick('File', 'Export', 'Advanced Search report', 'DuckDB (.duckdb)...');
+  await waitFor(() => expect(count('export')).toBe(1));
+  expect(last('plugin:dialog|save').options.defaultPath).toBe('C:\\db\\t - Advanced Search.duckdb');
+  expect(last('plugin:dialog|save').options.title).toBe('Advanced Search report');
+  expect(last('export').request).toEqual({ scope: 'terms', labels: [], format: 'duckdb', path: 'C:\\out\\t - Advanced Search.duckdb' });
+  backend['plugin:dialog|open'] = () => 'D:\\rel';
+  await pick('File', 'Export', 'Advanced Search report', 'CSV...');
+  await waitFor(() => expect(count('export')).toBe(2));
+  expect(last('plugin:dialog|open').options.directory).toBe(true);
+  expect(last('export').request).toEqual({ scope: 'terms', labels: [], format: 'csv', path: 'D:\\rel' });
+});
+
+// ---------- lista de tabelas ----------
 
 // onda 2 (1.4.1): abrir mostra a lista e a 1a tabela sem esperar as contagens; a coluna Linhas se preenche depois
 test('open: the list and the first table show before the row counts, which fill the Rows column afterwards', async () => {
   await openApp(); // a 1a tabela com linhas na tela, e o contador ainda nao respondeu
-  await waitFor(() => expect(rowsAnswers.length).toBe(1));
+  await waitFor(() => expect(held.table_rows).toHaveLength(1));
+  // padrao item 6 (= Zig): as colunas Tabela e Linhas
+  expect([...document.querySelectorAll('.table-head span')].map((s) => s.textContent)).toEqual(['Table', 'Rows']);
   expect([rowsCell('ALPHA'), rowsCell('BETA')]).toEqual(['', '']);
   const order = calls.map(([c]) => c);
   expect(order.indexOf('table_rows')).toBeGreaterThan(order.indexOf('get_table_data'));
-  rowsAnswers[0]([2000, null]); // null: a tabela que nao deu para contar fica vazia
+  held.table_rows[0].resolve([2000, null]); // null: a tabela que nao deu para contar fica vazia, nunca 0
   await waitFor(() => expect(rowsCell('ALPHA')).toBe('2,000'));
   expect(rowsCell('BETA')).toBe('');
 });
 
 test('opening another file or closing this one drops the row counts still on the way', async () => {
   await openApp();
-  await waitFor(() => expect(rowsAnswers.length).toBe(1));
-  backend.load_database = () => opened('u.duckdb', ['ALPHA', 'GAMMA']);
-  const path = screen.getByRole('textbox', { name: 'Database file' });
-  await fireEvent.input(path, { target: { value: 'C:\\db\\u.duckdb' } });
-  await fireEvent.submit(path.closest('form'));
-  await waitFor(() => expect(rowsAnswers.length).toBe(2)); // o outro arquivo abriu e pediu as contagens dele
-  rowsAnswers[0]([7, 7]); // resposta atrasada do primeiro arquivo
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await waitFor(() => expect(held.table_rows).toHaveLength(1));
+  backend.load_database = () => opened('C:\\db\\u.duckdb', ['ALPHA', 'GAMMA']);
+  await openPath('C:\\db\\u.duckdb');
+  await waitFor(() => expect(held.table_rows).toHaveLength(2)); // o outro arquivo abriu e pediu as contagens dele
+  held.table_rows[0].resolve([7, 7]); // resposta atrasada do primeiro arquivo
+  await settle();
   expect([rowsCell('ALPHA'), rowsCell('GAMMA')]).toEqual(['', '']);
-  rowsAnswers[1]([3, 4]);
+  held.table_rows[1].resolve([3, 4]);
   await waitFor(() => expect([rowsCell('ALPHA'), rowsCell('GAMMA')]).toEqual(['3', '4']));
   // fechar: a contagem que estava a caminho nao preenche a lista de quem abrir depois, nem do mesmo arquivo
-  backend.load_database = () => opened('t.duckdb', ['ALPHA', 'BETA']);
-  await fireEvent.submit(path.closest('form'));
-  await waitFor(() => expect(rowsAnswers.length).toBe(3));
-  await fireEvent.keyDown(window, { key: 'w', ctrlKey: true });
+  backend.load_database = () => opened('C:\\db\\t.duckdb', ['ALPHA', 'BETA']);
+  await fireEvent.submit(pathField().closest('form'));
+  await waitFor(() => expect(held.table_rows).toHaveLength(3));
+  await key('w', { ctrlKey: true });
   await waitFor(() => expect(screen.queryByRole('option', { name: /^ALPHA/ })).toBeNull());
-  await fireEvent.submit(path.closest('form'));
-  await waitFor(() => expect(rowsAnswers.length).toBe(4));
-  rowsAnswers[2]([9, 9]); // resposta atrasada do arquivo fechado
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await fireEvent.submit(pathField().closest('form'));
+  await waitFor(() => expect(held.table_rows).toHaveLength(4));
+  held.table_rows[2].resolve([9, 9]); // resposta atrasada do arquivo fechado
+  await settle();
   expect([rowsCell('ALPHA'), rowsCell('BETA')]).toEqual(['', '']);
-  rowsAnswers[3]([1, 2]);
+  held.table_rows[3].resolve([1, 2]);
   await waitFor(() => expect([rowsCell('ALPHA'), rowsCell('BETA')]).toEqual(['1', '2']));
 });
 
+// favoritas: "★ " antes do nome, no topo da lista em ordem alfabetica (com o filtro tambem); clique direito na lista ou
+// Ctrl+D; so na memoria (fechar e abrir outro mantem, nada gravado); o menu abre abaixo do ponto, o da barra de status acima
+test('favorite tables go on top with a star, by right click or Ctrl+D, kept while the app runs', async () => {
+  backend.load_database = ({ dbPath }) => opened(dbPath, ['ALPHA', 'BETA', 'GAMMA', 'ZULU']);
+  await openApp();
+  await fireEvent.contextMenu(screen.getByRole('option', { name: /^GAMMA/ }), { clientX: 30, clientY: 100 });
+  const menu = screen.getByRole('menu', { name: 'Add to favorites' });
+  expect(menu.style.top).toBe('104px');
+  await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Add to favorites' }));
+  expect(names()).toEqual(['★ GAMMA', 'ALPHA', 'BETA', 'ZULU']);
+  await key('d', { ctrlKey: true }); // a tabela aberta (ALPHA)
+  expect(names()).toEqual(['★ ALPHA', '★ GAMMA', 'BETA', 'ZULU']);
+  await fireEvent.contextMenu(screen.getByRole('option', { name: /^★ GAMMA/ }), { clientX: 30, clientY: 100 });
+  expect(screen.getByRole('menu', { name: 'Remove from favorites' })).toBeTruthy();
+  await key('Escape');
+  // com o filtro: so as que passam, favoritas primeiro
+  await fireEvent.input(screen.getByRole('searchbox', { name: 'Filter 4 tables' }), { target: { value: 'a' } });
+  await fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Filter 4 tables' }), { key: 'Enter' });
+  await waitFor(() => expect(names()).toEqual(['★ ALPHA', '★ GAMMA', 'BETA']));
+  await key('w', { ctrlKey: true });
+  await openPath('C:\\db\\u.duckdb');
+  await waitFor(() => expect(names()).toEqual(['★ ALPHA', '★ GAMMA', 'BETA', 'ZULU']));
+  expect(calls.filter(([c, a]) => c === 'save_setting' && /favor/i.test(a.key))).toEqual([]);
+  await fireEvent.contextMenu(document.querySelector('footer'), { clientX: 30, clientY: 500 });
+  expect(screen.getByRole('menu', { name: 'Copy' }).style.top).toBe('480px');
+  await key('Escape');
+  await key('w', { ctrlKey: true });
+  await waitFor(() => expect(count('close_database')).toBe(2));
+  await pick('View');
+  expect(menuItem('Favorite or unfavorite table').disabled).toBe(true); // sem tabela aberta
+});
+
+// lista de tabelas: setas, Home e End trocam a tabela aberta
+test('arrows, Home and End in the table list open the next table', async () => {
+  backend.load_database = ({ dbPath }) => opened(dbPath, ['ALPHA', 'BETA', 'GAMMA']);
+  await openApp();
+  const list = screen.getByRole('listbox', { name: 'Table list' });
+  await fireEvent.keyDown(list, { key: 'ArrowDown' });
+  await waitFor(() => expect(last('get_table_data').tableName).toBe('BETA'));
+  await fireEvent.keyDown(list, { key: 'End' });
+  await waitFor(() => expect(last('get_table_data').tableName).toBe('GAMMA'));
+  await fireEvent.keyDown(list, { key: 'Home' });
+  await waitFor(() => expect(last('get_table_data').tableName).toBe('ALPHA'));
+  expect(list.getAttribute('aria-activedescendant')).toBe('table-0');
+  expect(list.tagName).toBe('DIV'); // a lista nativa (<select size>) cortava nomes longos
+});
+
+// ---------- Sobre e aviso de X11 ----------
+
+// secao 18 b: Sobre igual nas 4: MDB2SQL (Rust) e so estas linhas, nesta ordem, depois GitHub / GitLab (abrem no navegador)
+test('About: the same lines in the 4 versions, then the two links', async () => {
+  await openApp();
+  await pick('Help', 'About mdb2sql');
+  const about = dialog('about');
+  await waitFor(() => expect(document.activeElement).toBe(within(about).getByRole('button', { name: 'Close' })));
+  expect(last('about')).toEqual({ svelteVersion: expect.stringMatching(/^5\.\d+\.\d+/) });
+  expect(about.querySelector('h2').textContent).toBe('MDB2SQL (Rust)');
+  expect([...about.querySelectorAll('p:not(.links)')].map((p) => p.textContent)).toEqual([
+    'Version 1.3.0 - commit 0123456789abcdef0123456789abcdef01234567 - 2026-11-26',
+    'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0',
+    'Tools: SQLite 3.50.4, DuckDB 1.4.2, mdbtools 1.0.1',
+    'ODBC driver support, if installed.',
+    'Author: Mauricio Menon',
+    'License: GPLv2',
+  ]);
+  expect(about.querySelector('.links').textContent.replace(/\s+/g, '')).toBe('GitHub/GitLab');
+  expect([...about.querySelectorAll('.links a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual(ABOUT.links);
+  expect(about.querySelector('dl, .tagline, .version')).toBeNull();
+  await fireEvent.click(within(about).getByRole('link', { name: 'GitLab' }));
+  expect(last('plugin:opener|open_url')).toEqual({ url: 'https://gitlab.com/mauricio.menon/mdb2sql' });
+});
+
+// REGRA_X11: aviso curto, link Ajuda (abre no navegador), comando com Copiar; a mesma linha no Log
+test('X11 warning: short lines, a Help link and a Copy button for the command', async () => {
+  backend.display_warning = () => ({ missing: 'no_server', display: ':0', distro: 'Debian', command: 'sudo apt install xwayland', link: 'https://example.org/x11' });
+  await openApp();
+  const x11 = dialog('x11');
+  await waitFor(() => expect(document.activeElement).toBe(within(x11).getByRole('button', { name: 'OK' })));
+  expect([...x11.querySelectorAll('p')].map((p) => p.textContent.replace(/\s+/g, ' ').trim())).toEqual([
+    'X11 unavailable; using Wayland.',
+    'X server not responding (DISPLAY=:0)',
+    'Debian: sudo apt install xwayland Copy',
+  ]);
+  await fireEvent.click(within(x11).getByRole('button', { name: 'Copy' }));
+  await waitFor(() => expect(clipboard).toEqual(['sudo apt install xwayland']));
+  await fireEvent.click(within(x11).getByRole('link', { name: 'Help' }));
+  expect(last('plugin:opener|open_url')).toEqual({ url: 'https://example.org/x11' });
+  await fireEvent.click(within(x11).getByRole('button', { name: 'OK' }));
+  expect(await logText()).toMatch(/Display mode: X11 unavailable; using Wayland\. X server not responding \(DISPLAY=:0\) Debian: sudo apt install xwayland/);
+});
+
+// ---------- pesquisa da aba Dados ----------
+
+// item 5 do dono: seletor de duas opcoes junto ao campo (nada de checkbox); o padrao em Configuracoes, gravado
+// (Todas as tabelas sem valor gravado, secao 18 a)
+test('Data search scope: a two-option selector by the field; its default in Settings, saved', async () => {
+  await openApp();
+  const bar = document.querySelector('.data-bar');
+  const radios = within(within(bar).getByRole('radiogroup', { name: 'Search in' })).getAllByRole('radio');
+  expect(radios.map((r) => [r.textContent, r.getAttribute('aria-checked')])).toEqual([['This table', 'false'], ['All tables', 'true']]);
+  expect(bar.querySelector('input[type="checkbox"]')).toBeNull();
+  await pick('Settings', 'Default search scope', 'This table');
+  expect(last('save_setting')).toEqual({ key: 'mdb2sql.searchScope', value: 'table' });
+  expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+  await pick('Settings', 'Default search scope');
+  expect(menuItem('This table').getAttribute('aria-checked')).toBe('true');
+  await fireEvent.click(menuItem('All tables'));
+  expect(last('save_setting')).toEqual({ key: 'mdb2sql.searchScope', value: null });
+});
+
+test('a saved default scope This table is where the search starts', async () => {
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.searchScope': 'table' };
+  await openApp();
+  expect(screen.getByRole('radio', { name: 'This table' }).getAttribute('aria-checked')).toBe('true');
+});
+
+// Todas as tabelas lista as achadas; escolher uma abre com a mesma pesquisa, Esta tabela e sem os filtros por valor
+// (decisao 1: a grade mostra o numero da lista)
+test('All tables lists the tables found; choosing one opens it with the same search and no value filters', async () => {
+  backend.search_all_tables = () => [{ table: 'ALPHA', count: 1 }];
+  await openApp();
+  await fireEvent.contextMenu(cell(dataGrid(), 'b'));
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Filter by this value' }));
+  await waitFor(() => expect(last('get_table_data').filters).toEqual([{ column: 'NAME', value: 'b' }]));
+  const search = screen.getByRole('searchbox', { name: 'Search the table' });
+  await fireEvent.input(search, { target: { value: ' a ' } });
+  await fireEvent.keyDown(search, { key: 'Enter' });
+  await waitFor(() => expect(last('search_all_tables')).toEqual({ search: 'a' }));
+  await fireEvent.click(await screen.findByRole('button', { name: 'ALPHA (1)' }));
+  await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'ALPHA', search: 'a', filters: [] }));
+  expect(screen.getByRole('radio', { name: 'This table' }).getAttribute('aria-checked')).toBe('true');
+});
+
+// apagar o termo e trocar o escopo antes de 300 ms: o recarregamento agendado continua (a grade ficava filtrada sob o
+// campo vazio)
+test('switching scope with the field just emptied keeps the pending table reload', async () => {
+  await openApp();
+  await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+  const search = screen.getByRole('searchbox', { name: 'Search the table' });
+  await fireEvent.input(search, { target: { value: 'a' } });
+  await fireEvent.keyDown(search, { key: 'Enter' });
+  await waitFor(() => expect(last('get_table_data').search).toBe('a'));
+  await fireEvent.input(search, { target: { value: '' } });
+  await fireEvent.click(screen.getByRole('radio', { name: 'All tables' }));
+  await waitFor(() => expect(last('get_table_data').search).toBe(''), { timeout: 1000 });
+});
+
+// decisao 4: resposta velha de Todas as tabelas nunca aparece (outro termo, outro escopo); falha tira o "Pesquisando"
+// e mostra o erro
+test('All tables: a stale answer never shows and a failure ends the searching state', async () => {
+  backend.search_all_tables = hold('search_all_tables');
+  await openApp();
+  const search = screen.getByRole('searchbox', { name: 'Search the table' });
+  const type = async (text) => {
+    const before = held.search_all_tables?.length ?? 0;
+    await fireEvent.input(search, { target: { value: text } });
+    await fireEvent.keyDown(search, { key: 'Enter' });
+    await waitFor(() => expect(held.search_all_tables).toHaveLength(before + 1));
+  };
+  await type('a');
+  await waitFor(() => expect(held.search_all_tables).toHaveLength(1));
+  expect(tableInfo()).toBe('Searching all tables');
+  await type('b');
+  await type('c');
+  await waitFor(() => expect(held.search_all_tables).toHaveLength(3));
+  held.search_all_tables[0].resolve([{ table: 'ALPHA', count: 9 }]); // resposta de "a"
+  held.search_all_tables[1].reject('old failure'); // falha de "b"
+  await settle();
+  expect(screen.queryByRole('button', { name: 'ALPHA (9)' })).toBeNull();
+  expect(tableInfo()).toBe('Searching all tables');
+  expect(statusText()).not.toBe('old failure');
+  held.search_all_tables[2].reject('boom');
+  await waitFor(() => expect(tableInfo()).toBe(''));
+  expect(statusText()).toBe('boom');
+  // outro escopo e volta: a resposta da pesquisa anterior a troca nao aparece
+  await type('d');
+  await waitFor(() => expect(held.search_all_tables).toHaveLength(4));
+  await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'All tables' }));
+  await waitFor(() => expect(held.search_all_tables).toHaveLength(5));
+  held.search_all_tables[3].resolve([{ table: 'ALPHA', count: 9 }]);
+  held.search_all_tables[4].resolve([{ table: 'BETA', count: 1 }]);
+  await waitFor(() => expect(tableInfo()).toBe('1 table with matching rows'));
+  expect(labels(screen.getByRole('group', { name: 'Tables with matching rows' }))).toEqual(['BETA (1)']);
+});
+
+// decisao 2: outro arquivo limpa o filtro de tabelas e a pesquisa e volta ao escopo de Configuracoes
+test('opening another file clears the table filter and the search and goes back to the default scope', async () => {
+  await openApp();
+  const filter = screen.getByRole('searchbox', { name: 'Filter 2 tables' });
+  await fireEvent.input(filter, { target: { value: 'BE' } });
+  await fireEvent.keyDown(filter, { key: 'Enter' });
+  await waitFor(() => expect(names()).toEqual(['BETA']));
+  await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+  await fireEvent.input(screen.getByRole('searchbox', { name: 'Search the table' }), { target: { value: 'x' } });
+  await openPath('C:\\db\\u.duckdb');
+  await waitFor(() => expect(names()).toEqual(['ALPHA', 'BETA']));
+  expect(screen.getByRole('searchbox', { name: 'Filter 2 tables' }).value).toBe('');
+  expect(screen.getByRole('searchbox', { name: 'Search the table' }).value).toBe('');
+  expect(screen.getByRole('radio', { name: 'All tables' }).getAttribute('aria-checked')).toBe('true');
+});
+
+// dono: o filtro de tabelas e a pesquisa esperam a digitacao parar 300 ms (igual nas 4); Enter vale na hora; a lista usa
+// o texto que ja valeu
+test('table filter and Data search wait 300 ms after typing; Enter runs at once', async () => {
+  await openApp();
+  const filter = screen.getByRole('searchbox', { name: 'Filter 2 tables' });
+  let at = performance.now();
+  await fireEvent.input(filter, { target: { value: 'be' } });
+  expect(names()).toEqual(['ALPHA', 'BETA']);
+  await waitFor(() => expect(names()).toEqual(['BETA']), { timeout: 1000 });
+  expect(performance.now() - at).toBeGreaterThanOrEqual(290);
+  await fireEvent.input(filter, { target: { value: '' } });
+  at = performance.now();
+  await fireEvent.keyDown(filter, { key: 'Enter' });
+  await waitFor(() => expect(names()).toEqual(['ALPHA', 'BETA']), { timeout: 1000 });
+  expect(performance.now() - at).toBeLessThan(250);
+  await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+  const search = screen.getByRole('searchbox', { name: 'Search the table' });
+  at = performance.now();
+  await fireEvent.input(search, { target: { value: 'a' } });
+  expect(last('get_table_data').search).toBe('');
+  await waitFor(() => expect(last('get_table_data').search).toBe('a'), { timeout: 1000 });
+  expect(performance.now() - at).toBeGreaterThanOrEqual(290);
+  at = performance.now();
+  await fireEvent.input(search, { target: { value: 'b' } });
+  await fireEvent.keyDown(search, { key: 'Enter' });
+  await waitFor(() => expect(last('get_table_data').search).toBe('b'), { timeout: 1000 });
+  expect(performance.now() - at).toBeLessThan(250);
+});
+
+// ---------- dialogo Colunas e menus da grade ----------
+
+// decisao 3: nenhum caminho deixa a tabela sem coluna visivel; Mostrar/Ocultar todas agem so nas listadas (busca do
+// dialogo, que fica acima da lista); os 3 botoes com a mesma largura
+test('the Columns dialog never hides the last visible column and acts on the listed columns', async () => {
+  await openApp();
+  await fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
+  const box = dialog('columns');
+  expect(box.open).toBe(true);
+  expect(box.querySelector('h2').textContent).toBe('Columns of ALPHA');
+  const searchBox = within(box).getByRole('searchbox', { name: 'Filter columns' });
+  const list = within(box).getByRole('group', { name: 'Visible columns' });
+  expect(searchBox.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(labels(box).length).toBe(3);
+  const actions = [...box.querySelectorAll('.actions > button')];
+  expect(actions.map((b) => b.style.width)).toEqual(Array(3).fill(widest(['columns.showAll', 'columns.hideAll', 'common.close'])));
+  const boxes = () => within(list).queryAllByRole('checkbox').map((c) => [c.closest('label').querySelector('span').textContent, c.checked, c.disabled]);
+  const headers = () => [...dataGrid().querySelectorAll('th[data-c]')].map((th) => th.textContent.trim());
+  await fireEvent.click(within(box).getByRole('button', { name: 'Hide all' }));
+  expect(boxes()).toEqual([['ID', true, true], ['NAME', false, false]]);
+  expect(headers()).toEqual(['ID']);
+  await fireEvent.input(searchBox, { target: { value: 'na' } });
+  expect(boxes()).toEqual([['NAME', false, false]]);
+  await fireEvent.click(within(box).getByRole('button', { name: 'Show all' }));
+  expect(headers()).toEqual(['ID', 'NAME']);
+  await fireEvent.input(searchBox, { target: { value: 'id' } });
+  await fireEvent.click(within(box).getByRole('button', { name: 'Hide all' }));
+  expect(headers()).toEqual(['NAME']);
+  await fireEvent.input(searchBox, { target: { value: '' } });
+  expect(boxes()).toEqual([['ID', false, false], ['NAME', true, true]]); // a ultima visivel: caixa desabilitada
+  await fireEvent.click(within(list).getAllByRole('checkbox')[0]);
+  expect(boxes()).toEqual([['ID', true, false], ['NAME', true, false]]);
+  expect(box.querySelector('.actions span').textContent).toBe('2 of 2 visible');
+  await fireEvent.click(within(list).getAllByRole('checkbox')[1]);
+  expect(boxes()).toEqual([['ID', true, true], ['NAME', false, false]]);
+  expect(headers()).toEqual(['ID']);
+  expect(box.querySelector('.actions span').textContent).toBe('1 of 2 visible');
+});
+
+// item 11: menu do cabecalho em toda grade: Ajustar coluna / todas; na aba Dados a lista das colunas (o clique alterna e
+// o menu fica aberto), sem ocultar a ultima; a borda do cabecalho arrasta a largura
+test('header menu: size columns in every grid; in Data it lists the columns to show or hide, never the last', async () => {
+  await openApp();
+  const th = (name) => [...dataGrid().querySelectorAll('th[data-c]')].find((h) => h.textContent.trim().startsWith(name));
+  await fireEvent.contextMenu(th('NAME'));
+  const menu = screen.getByRole('menu', { name: 'Column NAME' });
+  expect(labels(menu)).toEqual(['Size column to fit', 'Size all columns to fit', 'Hide this column', 'Columns...', 'Show all columns', 'ID', 'NAME']);
+  const check = (name) => within(menu).getByRole('menuitemcheckbox', { name: new RegExp(`${name}$`) });
+  expect([check('ID'), check('NAME')].map((c) => c.getAttribute('aria-checked'))).toEqual(['true', 'true']);
+  expect(within(menu).getByRole('menuitem', { name: 'Show all columns' }).disabled).toBe(true);
+  await fireEvent.click(check('NAME'));
+  expect(menu.isConnected).toBe(true); // o menu fica aberto
+  expect(check('NAME').getAttribute('aria-checked')).toBe('false');
+  expect(check('ID').disabled).toBe(true);
+  expect(within(menu).getByRole('menuitem', { name: 'Hide this column' }).disabled).toBe(true);
+  expect(document.querySelector('footer').textContent).toMatch(/1 hidden column/);
+  await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Show all columns' }));
+  expect([...dataGrid().querySelectorAll('th[data-c]')].map((h) => h.textContent.trim())).toEqual(['ID', 'NAME']);
+  // arrastar a borda: largura fixa no cabecalho e nas celulas da coluna; Ajustar coluna volta a caber tudo
+  const grip = th('NAME').querySelector('.grip');
+  await fireEvent.pointerDown(grip, { clientX: 100, pointerId: 1 });
+  await fireEvent.pointerMove(grip, { clientX: 160, pointerId: 1 });
+  const width = th('NAME').style.width;
+  expect(width).toMatch(/^\d+px$/);
+  expect(cell(dataGrid(), 'b').style.width).toBe(width);
+  await fireEvent.contextMenu(th('NAME'));
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Size column to fit' }));
+  expect(th('NAME').style.width).toBe('');
+  // aba Schema: so ajustar
+  await fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
+  const schema = screen.getByRole('region', { name: 'Schema of ALPHA' });
+  await fireEvent.contextMenu(schema.querySelector('th[data-c]'));
+  expect(labels(screen.getByRole('menu', { name: 'Column Column' }))).toEqual(['Size column to fit', 'Size all columns to fit']);
+});
+
+// padrao item 14 (= Go): menu da celula com cada acao uma vez: filtros por valor so na aba Dados, depois copiar (foco em
+// Copiar valor), depois os itens de quem usa a grade (Dados: marcar, exportar marcadas, desmarcar todas)
+test('the cell menu lists each action once: value filters only in Data, then copy, then the tab items', async () => {
+  await openApp();
+  await fireEvent.contextMenu(cell(dataGrid(), 'b'));
+  const menu = screen.getByRole('menu', { name: 'Cell' });
+  expect(labels(menu)).toEqual(['Filter by this value', 'Clear filters', 'Copy value', 'Copy row', 'Copy row with header', 'Mark or unmark row', 'Export marked rows', 'Unmark all rows']);
+  expect(document.activeElement.textContent).toMatch(/^Copy value/);
+  const item = (name) => within(menu).getByRole('menuitem', { name: new RegExp(`^${name}`) });
+  expect([item('Clear filters'), item('Export marked rows'), item('Unmark all rows')].map((b) => b.disabled)).toEqual([true, true, true]);
+  await fireEvent.click(item('Copy row with header'));
+  await waitFor(() => expect(clipboard).toEqual(['ID\tNAME\r\n2\tb']));
+  await fireEvent.contextMenu(cell(dataGrid(), 'b'));
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark or unmark row' }));
+  await fireEvent.contextMenu(cell(dataGrid(), 'a'));
+  const sub = screen.getByRole('menuitem', { name: /^Export marked rows/ });
+  expect(sub.disabled).toBe(false);
+  await fireEvent.click(sub);
+  expect(labels(screen.getByRole('menu', { name: 'Export marked rows' }))).toEqual(['CSV...', 'Excel (.xlsx)...']);
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Excel (.xlsx)...' }));
+  await waitFor(() => expect(last('export')?.request).toMatchObject({ scope: 'marked', ids: [2], format: 'xlsx' }));
+  await fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
+  const schema = screen.getByRole('region', { name: 'Schema of ALPHA' });
+  await fireEvent.contextMenu(cell(schema, 'NAME'));
+  expect(labels(screen.getByRole('menu', { name: 'Cell' }))).toEqual(['Copy value', 'Copy row', 'Copy row with header']);
+});
+
+// item 32: menu da celula da Pesquisa Avancada: os 3 copiar, as linhas achadas da tabela e o relatorio nos 4 formatos
+test('the Advanced Search cell menu copies the rows found and exports the report in 4 formats', async () => {
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  const grid = await screen.findByRole('region', { name: 'Rows of ALPHA' });
+  await fireEvent.contextMenu(cell(grid, 'a'));
+  expect(labels(screen.getByRole('menu', { name: 'Cell' }))).toEqual(['Copy value', 'Copy row', 'Copy row with header', 'Copy the rows found in this table', 'Advanced Search report']);
+  await fireEvent.click(screen.getByRole('menuitem', { name: /^Advanced Search report/ }));
+  expect(labels(screen.getByRole('menu', { name: 'Advanced Search report' }))).toEqual(['Excel (.xlsx)...', 'CSV...', 'SQLite (.sqlite)...', 'DuckDB (.duckdb)...']);
+  await key('Escape');
+  await fireEvent.contextMenu(cell(grid, 'a'));
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Copy the rows found in this table' }));
+  await waitFor(() => expect(last('terms_rows')).toEqual({ table: 'ALPHA', limit: 0 }));
+  await waitFor(() => expect(clipboard).toEqual(['ID\tNAME\r\n1\ta']));
+  expect(statusText()).toBe('1 row copied');
+});
+
+// ---------- linhas marcadas ----------
+
+// item 31: 1a coluna da grade de Dados = caixa de marcar sem titulo (dica no cabecalho); as marcadas no topo; ", N marcadas"
+// e, so com marcas, "So as marcadas" (= Exibir > So as linhas marcadas), que desliga quando a tabela fica sem marcas
+test('Data grid: mark column, marked rows on top, the count and the only-marked box', async () => {
+  await openApp();
+  const grid = dataGrid();
+  const mark = grid.querySelector('th');
+  expect([mark.classList.contains('mark'), mark.textContent, mark.title]).toEqual([true, '', 'Mark rows']);
+  const rowsShown = () => [...dataGrid().querySelectorAll('tbody tr')].map((tr) => tr.querySelector('td[data-c="1"]')?.textContent);
+  const boxes = () => within(dataGrid()).getAllByRole('checkbox', { name: 'Mark rows' });
+  await pick('Edit');
+  expect(menuItem('Mark or unmark row').disabled).toBe(true);
+  await closeMenus();
+  await fireEvent.click(boxes()[1]);
+  expect(rowsShown()).toEqual(['b', 'a']);
+  expect(tableInfo()).toBe('ALPHA: rows 1 to 2 of 2, 1 marked');
+  const only = screen.getByRole('checkbox', { name: 'Only marked' });
+  await fireEvent.click(only);
+  expect(rowsShown()).toEqual(['b']);
+  await pick('View');
+  expect(menuItem('Only marked rows').getAttribute('aria-checked')).toBe('true');
+  await closeMenus();
+  await fireEvent.click(boxes()[0]); // desmarca a unica: "So as marcadas" desliga e some
+  expect(rowsShown()).toEqual(['a', 'b']);
+  expect(screen.queryByRole('checkbox', { name: 'Only marked' })).toBeNull();
+  // Espaco na celula escolhida marca a linha; Editar > Marcar vale com a celula na aba Dados
+  await fireEvent.click(cell(dataGrid(), 'a'));
+  await fireEvent.keyDown(dataGrid(), { key: ' ' });
+  expect(rowsShown()).toEqual(['a', 'b']);
+  expect(tableInfo()).toMatch(/, 1 marked$/);
+  await fireEvent.keyDown(boxes()[1], { key: ' ' }); // na caixa de marcar o Espaco e dela: a grade nao marca de novo
+  expect(tableInfo()).toMatch(/, 1 marked$/);
+  await pick('Edit', 'Mark or unmark row');
+  expect(tableInfo()).not.toMatch(/marked/);
+  // as marcas sao por tabela e vao na consulta; outra tabela desliga "So as marcadas"; reabrir limpa
+  await fireEvent.click(boxes()[1]);
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Only marked' }));
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
+  await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'BETA', marked: [] }));
+  expect(screen.queryByRole('checkbox', { name: 'Only marked' })).toBeNull();
+  await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ }));
+  await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'ALPHA', marked: [2] }));
+  await waitFor(() => expect(tableInfo()).toMatch(/, 1 marked$/));
+  expect(rowsShown()).toEqual(['b', 'a']);
+  await key('F5');
+  await waitFor(() => expect(count('load_database')).toBe(2));
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 1 to 2 of 2'));
+});
+
+// sem rowid (view) a identidade e texto e a marcada entraria no fim: a tabela e relida e elas voltam na ordem dela
+test('marking a row without a numeric id reloads the table so the marked rows come in table order', async () => {
+  backend.get_table_data = (args) => page(TWO(), ['k1', 'k2'], args);
+  await openApp();
+  const before = count('get_table_data');
+  await fireEvent.click(within(dataGrid()).getAllByRole('checkbox', { name: 'Mark rows' })[1]);
+  await waitFor(() => expect(count('get_table_data')).toBe(before + 1));
+  expect(last('get_table_data').marked).toEqual(['k2']);
+});
+
+// ---------- paginas, linha de baixo e ordem ----------
+
+// BRIEF secao 13 h: paginas do tamanho de Linhas; ◀ ▶ desabilitadas na ponta; outra pesquisa, filtro, escopo, Linhas,
+// tabela ou arquivo voltam a pagina 1; resposta de uma pagina anterior nao entra
+test('Data pages: range line, previous and next, back to page 1 on every change', async () => {
+  const ids = Array.from({ length: 250 }, (_, i) => i + 1);
+  const all = ids.map((id) => ({ ID: id, NAME: `n${id}` }));
+  backend.get_row_count = ({ search, filters }) => (search || filters.length ? 150 : 250);
+  backend.get_table_data = (args) => page(all, ids, args);
+  await openApp(/rows 1 to 100 of 250/);
+  const prev = () => screen.getByRole('button', { name: 'Previous' });
+  const next = () => screen.getByRole('button', { name: 'Next' });
+  expect([prev().disabled, next().disabled]).toEqual([true, false]);
+  await fireEvent.click(next());
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 101 to 200 of 250'));
+  expect(last('get_table_data')).toMatchObject({ limit: 100, offset: 100 });
+  await fireEvent.click(next());
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 201 to 250 of 250'));
+  expect([prev().disabled, next().disabled]).toEqual([false, true]);
+  await fireEvent.click(prev());
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 101 to 200 of 250'));
+  // trocar o escopo sem termo nao muda a tabela: a pagina fica
+  const loads = count('get_table_data');
+  await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+  await settle();
+  expect(count('get_table_data')).toBe(loads);
+  expect(tableInfo()).toBe('ALPHA: rows 101 to 200 of 250');
+  expect(cell(dataGrid(), 'n101')).toBeTruthy();
+  const backToFirst = async (change) => {
+    await fireEvent.click(next());
+    await waitFor(() => expect(last('get_table_data').offset).toBeGreaterThan(0));
+    await change();
+    await waitFor(() => expect(last('get_table_data').offset).toBe(0));
+  };
+  const search = screen.getByRole('searchbox', { name: 'Search the table' });
+  await backToFirst(async () => {
+    await fireEvent.input(search, { target: { value: 'n' } });
+    await fireEvent.keyDown(search, { key: 'Enter' });
+  });
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 1 to 100 of 150 found'));
+  await backToFirst(async () => {
+    await fireEvent.click(screen.getByRole('radio', { name: 'All tables' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+  });
+  await backToFirst(async () => {
+    await fireEvent.input(search, { target: { value: '' } });
+    await fireEvent.keyDown(search, { key: 'Enter' });
+  });
+  await backToFirst(async () => {
+    await fireEvent.contextMenu(cell(dataGrid(), 'n101'));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Filter by this value' }));
+  });
+  await backToFirst(() => fireEvent.click(screen.getByRole('button', { name: 'Clear filters' })));
+  await backToFirst(() => fireEvent.change(screen.getByRole('combobox', { name: 'Rows' }), { target: { value: '500' } }));
+  expect(last('get_table_data').limit).toBe(500);
+  await fireEvent.change(screen.getByRole('combobox', { name: 'Rows' }), { target: { value: '100' } });
+  await backToFirst(() => fireEvent.click(screen.getByRole('option', { name: /^BETA/ })));
+  await backToFirst(() => key('F5'));
+  // a pagina 2 ainda a caminho quando Linhas muda: a resposta dela nao entra
+  await waitFor(() => expect(next().disabled).toBe(false));
+  const late = hold('get_table_data');
+  backend.get_table_data = (args) => (args.offset === 100 ? late() : page(all, ids, args));
+  await fireEvent.click(next());
+  await waitFor(() => expect(held.get_table_data).toHaveLength(1));
+  await fireEvent.change(screen.getByRole('combobox', { name: 'Rows' }), { target: { value: '500' } });
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 1 to 250 of 250'));
+  held.get_table_data[0].resolve(page(all.map((r) => ({ ...r, NAME: 'stale' })), ids, { offset: 100 }));
+  await settle();
+  expect(cell(dataGrid(), 'stale')).toBeUndefined();
+});
+
+// padrao item 24: aba Dados de cima para baixo: (a) busca | escopo | Linhas | Colunas... numa linha; (b) filtros so com
+// filtro; (c) a grade; (d) "{tabela}: ..." embaixo. Linhas nao fica na linha das abas, nem na aba SQL
+test('Data tab layout: search line, filters only with a filter, grid, count line', async () => {
+  await openApp();
+  const main = document.querySelector('main');
+  const bar = main.querySelector('.data-bar');
+  const parts = [
+    within(bar).getByRole('searchbox', { name: 'Search the table' }),
+    within(bar).getByRole('radiogroup', { name: 'Search in' }),
+    within(bar).getByRole('combobox', { name: 'Rows' }),
+    within(bar).getByRole('button', { name: 'Columns...' }),
+  ];
+  parts.slice(1).forEach((part, i) => expect(parts[i].compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+  expect(bar.querySelector('h2')).toBeNull();
+  expect(bar.textContent).not.toMatch(/showing|rows \d/);
+  expect(screen.queryByRole('group', { name: 'Active filters' })).toBeNull();
+  expect(within(screen.getByRole('tablist', { name: 'Table view' })).queryByRole('combobox')).toBeNull();
+  await fireEvent.contextMenu(cell(dataGrid(), 'a'));
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Filter by this value' }));
+  const filters = await screen.findByRole('group', { name: 'Active filters' });
+  expect(filters.textContent.replace(/\s+/g, ' ').trim()).toBe("Filter: NAME = 'a' × Clear filters");
+  const order = [bar, filters, dataGrid(), main.querySelector('p.table-info')];
+  order.slice(1).forEach((part, i) => expect(order[i].compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 1 to 2 of 2 found'));
+  backend.get_table_data = () => page([], []);
+  backend.get_row_count = ({ filters }) => (filters.length ? 0 : 2);
+  await fireEvent.click(within(filters).getByRole('button', { name: "Remove filter NAME = 'a'" }));
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: showing 0 of 2 rows'));
+});
+
+// revisao 30/11: o cabecalho da aba Dados ordena a tabela inteira no banco (crescente, decrescente, a ordem da tabela),
+// volta a pagina 1; outra tabela volta a ordem dela
 test('the Data header sorts the whole table in the backend: ascending, descending, the table order', async () => {
   await openApp();
   const header = () => screen.getByRole('button', { name: /^NAME/ });
+  const th = () => header().closest('th');
   await fireEvent.click(header());
   await waitFor(() => expect(last('get_table_data').sort).toEqual({ column: 'NAME', desc: false }));
   expect(last('get_table_data').offset).toBe(0);
+  expect([th().getAttribute('aria-sort'), header().textContent]).toEqual(['ascending', 'NAME ▲']);
   await fireEvent.click(header());
   await waitFor(() => expect(last('get_table_data').sort).toEqual({ column: 'NAME', desc: true }));
+  expect([th().getAttribute('aria-sort'), header().textContent]).toEqual(['descending', 'NAME ▼']);
   await fireEvent.click(header());
   await waitFor(() => expect(last('get_table_data').sort).toBeNull());
+  expect(th().getAttribute('aria-sort')).toBeNull();
+  await fireEvent.click(header());
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
+  await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'BETA', sort: null }));
 });
+
+// decisao 5 e revisao 30/11: cabecalho so com o nome (o tipo esta na aba Schema); so a grade do Schema tem as celulas mais
+// largas (--cell-x 16 px)
+test('grid headers show only the name; only the Schema grid gets the wider cell spacing', async () => {
+  await openApp();
+  expect([...dataGrid().querySelectorAll('th[data-c]')].map((th) => th.textContent.trim())).toEqual(['ID', 'NAME']);
+  expect(dataGrid().closest('[style*="--cell-x"]')).toBeNull();
+  await fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
+  const schema = screen.getByRole('region', { name: 'Schema of ALPHA' });
+  expect(schema.parentElement.style.getPropertyValue('--cell-x')).toBe('16px');
+  // padrao item 15: Coluna, Tipo, Aceita nulo (sem "#"), a nulidade traduzida (o backend manda YES/NO)
+  expect([...schema.querySelectorAll('th[data-c]')].map((th) => th.textContent.trim())).toEqual(['Column', 'Type', 'Nullable']);
+  expect([...schema.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent))).toEqual([
+    ['ID', 'INTEGER', 'No'],
+    ['NAME', 'VARCHAR', 'Yes'],
+  ]);
+  await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'SQL' }), { target: { value: 'SELECT 1' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+  const sql = await screen.findByRole('region', { name: 'SQL result' });
+  expect(sql.closest('[style*="--cell-x"]')).toBeNull();
+});
+
+// ---------- aba SQL ----------
+
+// revisao 1.4.1: aba SQL igual ao Python, sem Linhas na linha do Executar; a aba Dados continua com ele. Executar neutro
+// (secondary), como nas outras 3
+test('SQL tab: no Rows selector on the Run line, Run is a neutral button; the Data tab keeps Rows', async () => {
+  await openApp();
+  expect(screen.getByRole('combobox', { name: 'Rows' })).toBeTruthy();
+  await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+  const runButton = screen.getByRole('button', { name: 'Run' });
+  expect(runButton.classList.contains('secondary')).toBe(true);
+  expect(runButton.title).toBe('Ctrl+Enter');
+  expect(runButton.parentElement.classList.contains('table-bar')).toBe(true); // a mesma altura dos botoes das abas
+  expect(screen.queryByRole('combobox', { name: 'Rows' })).toBeNull();
+});
+
+// erro do SQL na linha do Executar (prefixo traduzido, uma linha) e na barra de baixo; a grade do SQL anterior sai;
+// comando recusado: so a frase do catalogo; SQL que roda sem erro, outro arquivo ou fechar tiram o erro dos dois lugares
+test('SQL tab: the error goes on the Run line and the status bar, the old grid leaves, and a good run clears it', async () => {
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+  const editor = screen.getByRole('textbox', { name: 'SQL' });
+  expect(editor.placeholder).toBe('SELECT * FROM ...');
+  const runSql = async (text) => {
+    await fireEvent.input(editor, { target: { value: text } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+  };
+  await runSql('SELECT 1');
+  await screen.findByRole('region', { name: 'SQL result' });
+  expect(statusText()).toBe('SQL result: 1 row');
+  backend.run_sql = () => {
+    throw 'Parser Error: syntax error at or near "SELEC"\nLINE 1: SELEC 1';
+  };
+  await runSql('SELEC 1');
+  await waitFor(() => expect(document.querySelector('.sql-error')?.textContent).toBe('SQL query error: syntax error at or near "SELEC"'));
+  expect(statusText()).toBe('SQL query error: syntax error at or near "SELEC"');
+  expect(screen.queryByRole('region', { name: 'SQL result' })).toBeNull();
+  backend.run_sql = () => ({ columns: [], rows: [], truncated: false });
+  await runSql('PRAGMA x');
+  await waitFor(() => expect(document.querySelector('.sql-error')).toBeNull());
+  expect(statusText()).toBe('Statement executed');
+  expect(document.querySelector('footer .badge')).toBeNull();
+  backend.run_sql = () => {
+    throw '[[err.sqlReadOnly]]';
+  };
+  await runSql('DELETE FROM t');
+  await waitFor(() => expect(document.querySelector('.sql-error')?.textContent).toBe('The SQL tab only reads the database: this command is not allowed'));
+  backend.run_sql = () => ({ columns: [], rows: [], truncated: false });
+  await runSql('PRAGMA x');
+  await waitFor(() => expect(document.querySelector('.sql-error')).toBeNull());
+  await key('l', { ctrlKey: true }); // Log visto: nada nao lido
+  await key('l', { ctrlKey: true });
+  for (const leave of [() => openPath('C:\\db\\u.duckdb'), () => key('w', { ctrlKey: true })]) {
+    backend.run_sql = () => {
+      throw 'Binder Error: no table';
+    };
+    await runSql('SELECT * FROM nope');
+    await waitFor(() => expect(document.querySelector('.sql-error')).toBeTruthy());
+    expect(document.querySelector('footer .badge')).toBeTruthy();
+    await leave();
+    await waitFor(() => expect(document.querySelector('.sql-error')).toBeNull());
+    expect(document.querySelector('footer .badge')).toBeNull();
+    expect(statusText()).not.toMatch(/SQL query error/);
+  }
+});
+
+// ---------- Pesquisa Avancada ----------
+
+const termsTab = async () => {
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  return screen.getByRole('textbox', { name: 'Advanced Search' });
+};
 
 test('Advanced Search: lines of the box, Enter on an option is OK, progress window with Cancel, Save writes Excel', async () => {
   await openApp();
-  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
-  const box = screen.getByRole('textbox', { name: 'Advanced Search' });
+  const box = await termsTab();
   await fireEvent.input(box, { target: { value: 'a\n - \n\nb\na\n' } });
   expect(screen.getByText('5 input lines')).toBeTruthy(); // as linhas da caixa (BRIEF 22)
 
@@ -143,13 +1484,20 @@ test('Advanced Search: lines of the box, Enter on an option is OK, progress wind
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await waitFor(() => expect(last('search_terms')).toBeTruthy());
   // o backend limpa as linhas de novo com as mesmas Preferencias (terms.rs clean, revisao 30/11)
-  expect(last('search_terms')).toMatchObject({ terms: ['a', 'b'], ignore: { blank: true, dash: true }, whole: false });
-  const progress = document.querySelector('dialog.progress');
+  expect(last('search_terms')).toEqual({ terms: ['a', 'b'], ignore: { blank: true, dash: true }, whole: false, table: null });
+  const progress = dialog('progress');
   expect(progress.open).toBe(true);
+  expect(progress.querySelector('h2').textContent).toBe('Advanced Search');
+  // o Pesquisar fica no lugar durante a busca (desabilitado); o Cancelar esta so na janela de progresso
+  expect(within(document.querySelector('.terms-bar')).getByRole('button', { name: 'Search' }).disabled).toBe(true);
+  expect(within(document.querySelector('.terms-tab')).queryByRole('button', { name: 'Cancel' })).toBeNull();
+  await handlers['terms-progress']({ payload: { done: 0, total: 2, item: 'ALPHA' } });
+  expect(progress.querySelector('p').textContent.trim()).toBe('Searching terms: table 1 of 2 (ALPHA)');
   await fireEvent.click(within(progress).getByRole('button', { name: 'Cancel' }));
-  expect(calls.some(([c]) => c === 'cancel_terms')).toBe(true); // cancel_terms vai sem argumentos
-  searchAnswer([{ ord: 0, table: 'ALPHA', count: 1 }]);
-  await waitFor(() => expect(document.getElementById('terms-summary')?.textContent).toMatch(/1 of 2 terms found/)); // tambem na barra de status
+  expect(calls).toContainEqual(['cancel_terms', undefined]); // cancel_terms vai sem argumentos
+  held.search_terms[0].resolve([{ ord: 0, table: 'ALPHA', count: 1 }]);
+  await waitFor(() => expect(document.getElementById('terms-summary')?.textContent).toMatch(/1 of 2 terms found/));
+  expect(statusText()).toBe('1 of 2 terms found: 1 row in 1 table'); // tambem na barra de status
   expect(progress.open).toBe(false);
 
   // Salvar: a caixa de salvar e a exportacao do relatorio em Excel
@@ -161,26 +1509,302 @@ test('Advanced Search: lines of the box, Enter on an option is OK, progress wind
   expect(last('export').request).toMatchObject({ format: 'xlsx' });
 });
 
+// secao 22 (mockup v8): rotulo e caixa; "N linhas" | Limpar Pesquisar; linha tenue; resultado (resumo, tabelas, grade,
+// contagem); Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; nao encontrados com Copiar. Botoes com a mesma
+// largura; o Exportar... da aba e a lista do relatorio
+test('Advanced Search tab: the parts in order, the buttons the same width, its Export... is the report list', async () => {
+  backend.search_terms = () => [{ ord: 1, table: 'ALPHA', count: 1 }];
+  await openApp();
+  const box = await termsTab();
+  expect(box.placeholder).toBe('Type or paste the terms. Example:\nterm1\nterm with spaces\nterm3');
+  expect(document.querySelector('.terms-tab [role="radiogroup"]')).toBeNull();
+  await fireEvent.input(box, { target: { value: 'zz\na' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(document.getElementById('terms-summary')).toBeTruthy());
+  const tab = document.querySelector('.terms-tab');
+  const order = [
+    tab.querySelector('label.terms-label'),
+    box,
+    tab.querySelector('.terms-lines'),
+    within(tab).getByRole('button', { name: 'Clear' }),
+    within(tab).getByRole('button', { name: 'Search' }),
+    tab.querySelectorAll('hr.faint')[0],
+    document.getElementById('terms-summary'),
+    within(tab).getByRole('button', { name: 'ALPHA (1)' }),
+    screen.getByRole('region', { name: 'Rows of ALPHA' }),
+    tab.querySelector('.terms-result .table-info'),
+    within(tab).getByRole('button', { name: 'Preferences...' }),
+    within(tab).getByRole('button', { name: 'Export...' }),
+    within(tab).getByRole('button', { name: 'Copy Data' }),
+    within(tab).getByRole('button', { name: 'Save' }),
+    tab.querySelectorAll('hr.faint')[1],
+    document.getElementById('not-found-title'),
+    tab.querySelector('.not-found textarea'),
+    within(tab.querySelector('.not-found')).getByRole('button', { name: 'Copy' }),
+  ];
+  order.slice(1).forEach((node, i) => expect(order[i].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy());
+  expect(tab.querySelector('label.terms-label').textContent).toBe('Search terms: each line is one term.');
+  expect(document.getElementById('not-found-title').textContent).toBe('Not found (1)');
+  expect(tab.querySelector('.not-found textarea').value).toBe('zz');
+  expect(tab.querySelector('.not-found textarea').readOnly).toBe(true);
+  expect(tab.querySelector('.terms-result .table-info').textContent.trim()).toBe('ALPHA: showing 1 of 1 row found');
+  // Limpar, Pesquisar, Preferencias..., Exportar..., Copiar Dados, Salvar, Copiar e Abrir.../Exportar... do topo: a mesma
+  // largura (o maior texto deles nos 3 idiomas + 32 px), so Pesquisar, Salvar e o Copiar em destaque
+  const same = ['Clear', 'Search', 'Preferences...', 'Export...', 'Copy Data', 'Save', 'Copy'].map((name) => within(tab).getByRole('button', { name }));
+  const width = `${Math.ceil(Math.max(...LANGS.flatMap(([c]) => ['file.open', 'header.export', 'terms.clear', 'terms.search', 'terms.preferences', 'terms.copyRows', 'file.save', 'status.copy'].map((k) => translator(c)(k).length * 7)))) + 32}px`;
+  expect(same.concat(labels(document.querySelector('header')).map((name) => within(document.querySelector('header')).getByRole('button', { name }))).map((b) => b.style.width)).toEqual(Array(9).fill(width));
+  expect(same.filter((b) => !b.classList.contains('secondary')).map((b) => b.textContent)).toEqual(['Search', 'Save', 'Copy']);
+  await fireEvent.click(within(tab).getByRole('button', { name: 'Export...' }));
+  const list = screen.getByRole('menu', { name: 'Advanced Search report' });
+  expect(labels(list)).toEqual(EXPORT_MENU.find(([id]) => id === 'export.terms')[2].map(([, k]) => translator('en')(k)));
+  await fireEvent.click(within(list).getByRole('menuitem', { name: 'SQLite (.sqlite)...' }));
+  await waitFor(() => expect(last('export')?.request.format).toBe('sqlite'));
+  await fireEvent.click(within(tab.querySelector('.not-found')).getByRole('button', { name: 'Copy' }));
+  await waitFor(() => expect(clipboard).toEqual(['zz']));
+  // a aba depois de SQL
+  expect(screen.getAllByRole('tab').slice(0, 4).map((t) => t.textContent)).toEqual(['Data', 'Schema', 'SQL', 'Advanced Search']);
+});
+
+// secao 21: Enter pesquisa (uma vez so: o atalho da janela nao roda de novo); Ctrl+Enter quebra a linha no cursor;
+// Shift/Alt+Enter ficam com a caixa; Limpar apaga termos e resultado (e cancela a busca em andamento)
+test('the terms box: Enter searches once, Ctrl+Enter breaks the line at the cursor; Clear empties box and result', async () => {
+  await openApp();
+  const box = await termsTab();
+  await fireEvent.input(box, { target: { value: 'ab' } });
+  box.setSelectionRange(1, 1);
+  await fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
+  expect(box.value).toBe('a\nb');
+  expect(count('search_terms')).toBe(0);
+  expect(await fireEvent.keyDown(box, { key: 'Enter', shiftKey: true })).toBe(true);
+  expect(count('search_terms')).toBe(0);
+  await fireEvent.keyDown(box, { key: 'Enter' });
+  await waitFor(() => expect(count('search_terms')).toBe(1));
+  await settle();
+  expect(count('search_terms')).toBe(1);
+  expect(last('search_terms').terms).toEqual(['a', 'b']);
+  held.search_terms[0].resolve([{ ord: 0, table: 'ALPHA', count: 1 }]);
+  await waitFor(() => expect(document.getElementById('terms-summary')).toBeTruthy());
+  await fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+  expect(box.value).toBe('');
+  expect(document.getElementById('terms-summary')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Clear' }).disabled).toBe(true);
+  expect(count('cancel_terms')).toBe(0);
+  await fireEvent.input(box, { target: { value: 'c' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(held.search_terms).toHaveLength(2));
+  await fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+  expect(count('cancel_terms')).toBe(1);
+  held.search_terms[1].resolve([{ ord: 0, table: 'ALPHA', count: 1 }]);
+  await settle();
+  expect(document.getElementById('terms-summary')).toBeNull();
+});
+
+// Preferencias (secao 22): as desta pesquisa comecam nos padroes gravados (Todas as tabelas; ignorar as duas); a do botao
+// da aba vale so nesta execucao; Configuracoes > Preferencias... grava e ja aplica; o escopo da aba Dados nao muda o dela;
+// "so em {tabela}" no resumo quando a busca foi so na tabela aberta
+test('Advanced Search preferences: saved defaults, this-search changes, and only-in-table summary', async () => {
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 2 }];
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.termScope': 'table', 'mdb2sql.termKeep': 'blank' };
+  await openApp();
+  const box = await termsTab();
+  await fireEvent.input(box, { target: { value: 'a\n\n-' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(last('search_terms')).toEqual({ terms: ['a', ''], ignore: { blank: false, dash: true }, whole: true, table: 'ALPHA' }));
+  await waitFor(() => expect(document.getElementById('terms-summary').textContent).toBe('1 of 2 terms found: 2 rows in 1 table (only in ALPHA)'));
+  // o botao da aba: so esta execucao (nada gravado)
+  const saves = count('save_setting');
+  await fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
+  await fireEvent.click(within(dialog('prefs')).getByRole('radio', { name: 'All tables' }));
+  await fireEvent.click(within(dialog('prefs')).getByRole('button', { name: 'OK' }));
+  expect(count('save_setting')).toBe(saves);
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(last('search_terms').table).toBeNull());
+  await waitFor(() => expect(document.getElementById('terms-summary').textContent).toBe('1 of 2 terms found: 2 rows in 1 table'));
+  // Settings > Default search scope (aba Dados) nao muda a Pesquisa Avancada
+  await pick('Settings', 'Default search scope', 'This table');
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(count('search_terms')).toBe(3));
+  expect(last('search_terms').table).toBeNull();
+  // Configuracoes > Preferencias...: grava e aplica (aba Pesquisa Avancada da janela)
+  await pick('Settings', 'Preferences...');
+  await waitFor(() => expect(dialog('prefs').open).toBe(true));
+  expect(dialog('prefs').querySelector('h2').textContent).toBe('Preferences');
+  await fireEvent.click(within(dialog('prefs')).getByRole('checkbox', { name: 'Ignore blank lines' }));
+  await fireEvent.click(within(dialog('prefs')).getByRole('radio', { name: 'This table' }));
+  await fireEvent.click(within(dialog('prefs')).getByRole('button', { name: 'OK' }));
+  expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.termScope', value: 'table' }]);
+  expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.termKeep', value: null }]);
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(last('search_terms')).toEqual({ terms: ['a'], ignore: { blank: true, dash: true }, whole: true, table: 'ALPHA' }));
+});
+
+// revisao 30/11: Enter nas Preferencias = OK, menos com o foco num botao de acao (Cancelar faz a sua); um grupo de radio
+// por pergunta (as setas andam dentro dele); OK e Cancelar com a mesma largura
+test('Preferences: Enter on Cancel does not save, one radio group per question, OK and Cancel the same width', async () => {
+  await openApp();
+  await termsTab();
+  await fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
+  const prefs = dialog('prefs');
+  const groups = [...prefs.querySelectorAll('fieldset')].map((f) => [f.querySelector('legend').textContent, [...new Set([...f.querySelectorAll('input[type="radio"]')].map((r) => r.name))]]);
+  expect(groups).toEqual([['Term matching', ['Term matching']], ['Search in', ['Search in']], ['Input lines', []]]);
+  const ok = within(prefs).getByRole('button', { name: 'OK' });
+  const cancel = within(prefs).getByRole('button', { name: 'Cancel' });
+  expect([ok.style.width, cancel.style.width]).toEqual(Array(2).fill(`${Math.ceil(Math.max(...LANGS.flatMap(([c]) => ['common.ok', 'common.cancel'].map((k) => translator(c)(k).length * 7)))) + 32}px`));
+  await fireEvent.click(within(prefs).getByRole('radio', { name: 'Contains' }));
+  await fireEvent.keyDown(cancel, { key: 'Enter' });
+  expect(prefs.open).toBe(true);
+  await fireEvent.click(cancel);
+  expect(prefs.open).toBe(false);
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(last('search_terms').whole).toBe(true));
+});
+
+// a 1a tabela achada ja vem escolhida, com o limite de Linhas (que recarrega a grade); as linhas de uma tabela escolhida
+// antes nao entram por cima da escolhida depois; abrir outro arquivo tira o resultado
+test('Advanced Search: the first table comes chosen, Rows reloads it, a late page is dropped, another file clears it', async () => {
+  const late = hold('terms_rows');
+  let first = true;
+  backend.terms_rows = ({ table }) => (table === 'BETA' && first ? ((first = false), late()) : { columns: [{ name: 'ID', type: 'INTEGER' }], rows: [{ ID: table === 'ALPHA' ? 1 : 2 }], total: 1 });
+  await openApp();
+  const box = await termsTab();
+  await fireEvent.input(box, { target: { value: 'b' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  held.search_terms[0].resolve([{ ord: 0, table: 'BETA', count: 1 }, { ord: 0, table: 'ALPHA', count: 3 }]);
+  await waitFor(() => expect(held.terms_rows).toHaveLength(1));
+  expect(last('terms_rows')).toEqual({ table: 'BETA', limit: 100 });
+  const found = () => document.querySelector('.terms-found');
+  expect(within(found()).getByRole('button', { name: 'BETA (1)' }).classList.contains('selected')).toBe(true);
+  await fireEvent.click(within(found()).getByRole('button', { name: 'ALPHA (3)' }));
+  const grid = await screen.findByRole('region', { name: 'Rows of ALPHA' });
+  held.terms_rows[0].resolve({ columns: [{ name: 'ID', type: 'INTEGER' }], rows: [{ ID: 99 }], total: 1 });
+  await settle();
+  expect([...grid.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['1']);
+  await fireEvent.click(within(found()).getByRole('button', { name: 'BETA (1)' }));
+  await waitFor(() => expect(last('terms_rows')).toEqual({ table: 'BETA', limit: 100 }));
+  await fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+  await fireEvent.change(screen.getByRole('combobox', { name: 'Rows' }), { target: { value: '500' } });
+  await waitFor(() => expect(last('terms_rows')).toEqual({ table: 'BETA', limit: 500 }));
+  await openPath('C:\\db\\u.duckdb');
+  await waitFor(() => expect(screen.getByText(/rows 1 to 2 of 2/)).toBeTruthy());
+  await termsTab();
+  expect(document.getElementById('terms-summary')).toBeNull();
+});
+
 // revisao 1.4.1: Sair (Ctrl+Q) com a janela de progresso da Pesquisa Avancada cancela a pesquisa e sai sem perguntar
 // (antes perguntava "Exportacao em andamento" e mandava cancel_export)
 test('Exit during the Advanced Search cancels the search and exits without asking', async () => {
   await openApp();
-  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
-  await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
+  await fireEvent.input(await termsTab(), { target: { value: 'a' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await waitFor(() => expect(last('search_terms')).toBeTruthy());
-  expect(document.querySelector('dialog.progress').open).toBe(true);
-  await fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
+  expect(dialog('progress').open).toBe(true);
+  await key('q', { ctrlKey: true });
   await waitFor(() => expect(calls.some(([c]) => c === 'exit_app')).toBe(true));
   const order = calls.map(([c]) => c);
   expect(order.indexOf('cancel_terms')).toBeGreaterThan(-1);
   expect(order.indexOf('cancel_terms')).toBeLessThan(order.indexOf('exit_app'));
   expect(order).not.toContain('cancel_export');
-  expect(document.querySelector('dialog.ask').open).toBeFalsy(); // nenhuma pergunta
-  searchAnswer([]);
+  expect(dialog('ask').open).toBeFalsy(); // nenhuma pergunta
+  held.search_terms[0].resolve([]);
 });
 
-// revisao 1.4.1: a lista das pastas de sobras (mdb2sql.tempDirs) so e apagada quando existe
+// ---------- Log e barra de status ----------
+
+// REGRA_VISUAL "Painel de Log": sempre comeca fechado (nada gravado), abre e fecha pelas setas, Exibir > Log (item
+// marcavel), Ctrl+L e pelo clique na mensagem; texto selecionavel (readonly)
+test('log panel: starts closed, opens and closes by the arrows, View > Log, Ctrl+L and the message', async () => {
+  await openApp();
+  const panel = () => document.querySelector('section.log');
+  expect(panel()).toBeNull();
+  const footer = document.querySelector('footer');
+  await fireEvent.click(within(footer).getByRole('button', { name: 'Show the log' }));
+  expect(panel().querySelector('textarea').readOnly).toBe(true);
+  expect(panel().querySelector('textarea').value).toMatch(/Loaded: t\.duckdb \(2 tables\)\n.*Opened via DuckDB/);
+  await fireEvent.click(within(panel()).getByRole('button', { name: 'Collapse the log' }));
+  expect(panel()).toBeNull();
+  await key('l', { ctrlKey: true });
+  expect(panel()).toBeTruthy();
+  await pick('View');
+  const item = menuItem('Log');
+  expect([item.getAttribute('role'), item.getAttribute('aria-checked')]).toEqual(['menuitemcheckbox', 'true']);
+  await fireEvent.click(item);
+  expect(panel()).toBeNull();
+  await fireEvent.click(footer.querySelector('.message'));
+  expect(panel()).toBeTruthy();
+  expect(calls.filter(([c, a]) => c === 'save_setting' && /log/i.test(a.key))).toEqual([]);
+});
+
+// padrao item 2 (barra de baixo = Go): seta e mensagem a esquerda; nao lidos, colunas ocultas e o leitor a direita;
+// clique direito > Copiar copia a linha
+test('status bar: arrow, message, unread count, hidden columns and reader; right click > Copy copies the line', async () => {
+  await openApp();
+  backend.get_table_data = () => {
+    throw 'boom';
+  };
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
+  await waitFor(() => expect(statusText()).toBe('boom'));
+  backend.get_table_data = (args) => page(TWO(), [1, 2], args);
+  await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ }));
+  await waitFor(() => expect(dataGrid()).toBeTruthy());
+  await fireEvent.contextMenu([...dataGrid().querySelectorAll('th[data-c]')][1]);
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+  const footer = document.querySelector('footer');
+  expect([...footer.children].map((n) => n.textContent.trim())).toEqual(['▴', 'boom', '1', '1 hidden column', 'Opened via DuckDB']);
+  expect(footer.querySelector('.badge').title).toBe('1 unread error or warning');
+  expect(statusText()).toBe('boom');
+  await fireEvent.contextMenu(footer, { clientX: 10, clientY: 500 });
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Copy' }));
+  await waitFor(() => expect(clipboard).toEqual(['boom']));
+  await key('l', { ctrlKey: true });
+  expect(footer.querySelector('.badge')).toBeNull();
+});
+
+// ---------- configuracoes e lateral ----------
+
+// revisao 30/11: configuracoes num arquivo do backend (save_setting), lidas de window.__MDB2SQL_SETTINGS__; o que uma
+// versao antiga deixou no WebView passa para o arquivo e sai de la
+test('settings go to the backend file (save_setting), not to the WebView storage', async () => {
+  await openApp();
+  await waitFor(() => expect(calls.some(([c, a]) => c === 'save_setting' && a.key === 'mdb2sql.lastDir')).toBe(true));
+  expect(localStorage.getItem('mdb2sql.lastDir')).toBeNull();
+});
+
+test('a value an old version left in the WebView storage moves to the settings file once', async () => {
+  localStorage.setItem('mdb2sql.lang', 'es');
+  const setItem = vi.spyOn(Storage.prototype, 'setItem');
+  try {
+    await openApp(null);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Abrir...' })).toBeTruthy());
+    expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.lang', value: 'es' }]);
+    expect(localStorage.getItem('mdb2sql.lang')).toBeNull();
+    await pick('Configuración', 'Mostrar NULL');
+    expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.showNull', value: 'on' }]);
+    expect(setItem).not.toHaveBeenCalled();
+  } finally {
+    setItem.mockRestore();
+  }
+});
+
+// a lateral: largura do arquivo de configuracoes (160 px no minimo, 250 sem valor), arrastada pela borda e gravada; sem o
+// rotulo "Tabelas (x/y)" sobre o filtro
+test('sidebar: width from the settings file, dragged by its border and saved', async () => {
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.navWidth': '90' };
+  await openApp();
+  const nav = screen.getByRole('navigation', { name: 'Table list' });
+  expect(nav.style.width).toBe('160px');
+  expect(nav.querySelector('label')).toBeNull();
+  const border = screen.getByRole('separator', { name: 'Table list' });
+  await fireEvent.pointerDown(border, { clientX: 160 });
+  await fireEvent.pointerMove(window, { clientX: 260 });
+  expect(nav.style.width).toBe('260px');
+  await fireEvent.pointerUp(window, { clientX: 260 });
+  expect(last('save_setting')).toEqual({ key: 'mdb2sql.navWidth', value: '260' });
+  await fireEvent.pointerMove(window, { clientX: 400 });
+  expect(nav.style.width).toBe('260px'); // soltou: a borda nao segue mais
+});
+
+// a lista das pastas de sobras (mdb2sql.tempDirs) so e apagada quando existe
 test('start: no leftover folders stored, nothing is cleared', async () => {
   await openApp();
   expect(last('clean_stale')).toEqual({ beside: [] });
@@ -189,22 +1813,138 @@ test('start: no leftover folders stored, nothing is cleared', async () => {
 
 test('start: the stored leftover folders are cleaned and the list is cleared', async () => {
   window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.tempDirs': JSON.stringify(['C:\\db\\mdb2sql']) };
+  backend.clean_stale = () => 2;
   await openApp();
   expect(last('clean_stale')).toEqual({ beside: ['C:\\db\\mdb2sql'] });
   await waitFor(() => expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.tempDirs', value: null }]));
+  expect(await logText()).toMatch(/Removed 2 converted files left by a previous session/);
 });
 
-// revisao 1.4.1: aba SQL igual ao Python, sem Linhas na linha do Executar; a aba Dados continua com ele
-test('SQL tab: no Rows selector on the Run line; the Data tab keeps it', async () => {
+// ---------- NULL na grade e copiar ----------
+
+// Configuracoes > Exibir NULL (so a tela): desligado por padrao a celula NULL fica vazia; ligado mostra "NULL" nas grades
+// de Dados, SQL e Pesquisa Avancada (o Schema nao tem NULL); gravado; copiar continua com o NULL vazio
+test('NULL shows empty by default and "NULL" with Settings > Show NULL in every grid; copying keeps it empty', async () => {
+  backend.get_table_data = (args) => page([{ ID: 1, NAME: null }, { ID: 2, NAME: 'b' }], [1, 2], args);
+  backend.run_sql = () => ({ columns: [{ name: 'n', type: 'INTEGER' }], rows: [{ n: null }], truncated: false });
+  backend.terms_rows = () => ({ columns: [{ name: 'ID', type: 'INTEGER' }, { name: 'NAME', type: 'VARCHAR' }], rows: [{ ID: 1, NAME: null }], total: 1 });
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
   await openApp();
-  expect(screen.getByRole('combobox', { name: 'Rows' })).toBeTruthy();
+  const cells = (grid) => [...grid.querySelectorAll('td[data-c]')].map((td) => td.textContent);
+  expect(cells(dataGrid())).toEqual(['1', '', '2', 'b']);
+  await pick('Settings', 'Show NULL');
+  expect(last('save_setting')).toEqual({ key: 'mdb2sql.showNull', value: 'on' });
+  expect(cells(dataGrid())).toEqual(['1', 'NULL', '2', 'b']);
+  await fireEvent.click(cell(dataGrid(), 'NULL'));
+  await fireEvent.keyDown(dataGrid(), { key: 'c', ctrlKey: true });
+  await waitFor(() => expect(clipboard).toEqual(['']));
+  expect(statusText()).toBe('Copied value');
   await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
-  expect(screen.getByRole('button', { name: 'Run' })).toBeTruthy();
-  expect(screen.queryByRole('combobox', { name: 'Rows' })).toBeNull();
+  await fireEvent.input(screen.getByRole('textbox', { name: 'SQL' }), { target: { value: 'SELECT NULL AS n' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+  expect(cells(await screen.findByRole('region', { name: 'SQL result' }))).toEqual(['NULL']);
+  await fireEvent.input(await termsTab(), { target: { value: 'a' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  expect(cells(await screen.findByRole('region', { name: 'Rows of ALPHA' }))).toEqual(['1', 'NULL']);
+  await pick('Settings', 'Show NULL');
+  expect(last('save_setting')).toEqual({ key: 'mdb2sql.showNull', value: 'off' });
+  expect(cells(screen.getByRole('region', { name: 'Rows of ALPHA' }))).toEqual(['1', '']);
 });
 
-test('settings go to the backend file (save_setting), not to the WebView storage', async () => {
+test('Show NULL saved on: the grid starts showing NULL', async () => {
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.showNull': 'on' };
+  backend.get_table_data = (args) => page([{ ID: 1, NAME: null }], [1], args);
+  await openApp(/rows 1 to 1 of 2/);
+  expect([...dataGrid().querySelectorAll('td[data-c]')].map((td) => td.textContent)).toEqual(['1', 'NULL']);
+});
+
+// revisao 30/11: no Windows o texto copiado tem CRLF, como Python (o Qt converte) e Zig: celula da grade e o Log
+test('copying on Windows ends lines with CRLF: a grid cell and the log', async () => {
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
+  try {
+    backend.get_table_data = (args) => page([{ ID: 1, NAME: 'x\ny' }], [1], args);
+    await openApp(/rows 1 to 1 of 2/);
+    await fireEvent.click(cell(dataGrid(), 'x\ny'));
+    await fireEvent.keyDown(dataGrid(), { key: 'c', ctrlKey: true });
+    await waitFor(() => expect(clipboard).toEqual(['x\r\ny']));
+    await fireEvent.keyDown(dataGrid(), { key: 'C', ctrlKey: true, shiftKey: true }); // Ctrl+Shift+C: a linha
+    await waitFor(() => expect(clipboard[1]).toBe('1\t"x\r\ny"'));
+    await pick('Edit', 'Copy the whole log');
+    await waitFor(() => expect(clipboard).toHaveLength(3));
+    expect(clipboard[2]).toMatch(/\r\n/);
+    expect(clipboard[2]).not.toMatch(/[^\r]\n/);
+  } finally {
+    delete navigator.userAgent;
+  }
+});
+
+// ---------- Salvar ----------
+
+// item 28: Salvar comeca na pasta do arquivo aberto ("(copy)" so quando a sugestao e o proprio arquivo lido); Salvar
+// como, na ultima pasta em que salvou ou exportou; SQLite e Access: SQLite marcado; o tipo gravado e o da extensao
+// digitada, senao o marcado; o banco inteiro vai pela exportacao com a frase das tabelas
+test('Save: the folder, the suggested name, the selected type and the format of the typed name', async () => {
+  backend.load_database = ({ dbPath }) => opened(dbPath, ['ALPHA', 'BETA'], { source: /\.sqlite$/.test(dbPath) ? 'SQLite' : 'DuckDB' });
+  backend.save_dialog = () => ['D:\\x\\copia', 2];
   await openApp();
-  await waitFor(() => expect(calls.some(([c, a]) => c === 'save_setting' && a.key === 'mdb2sql.lastDir')).toBe(true));
-  expect(localStorage.getItem('mdb2sql.lastDir')).toBeNull();
+  await pick('File', 'Save');
+  await waitFor(() => expect(last('export')).toBeTruthy());
+  expect(last('save_dialog')).toMatchObject({ path: 'C:\\db\\t (copy).duckdb', selected: 1 });
+  expect(last('export').request).toEqual({ scope: 'database', format: 'xlsx', path: 'D:\\x\\copia.xlsx' });
+  expect(statusText()).toBe('Exported 1 table in 1 sheet to D:\\x\\copia.xlsx');
+  expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.lastSaveDir', value: 'D:\\x' }]);
+  backend.save_dialog = () => null;
+  await pick('File', 'Save as...');
+  await waitFor(() => expect(count('save_dialog')).toBe(2));
+  expect(last('save_dialog').path).toBe('D:\\x\\t.duckdb');
+  await openPath('C:\\db\\s.sqlite');
+  await waitFor(() => expect(statusText()).toBe('Loaded: s.sqlite (2 tables)'));
+  await pick('File', 'Save');
+  await waitFor(() => expect(count('save_dialog')).toBe(3));
+  expect(last('save_dialog')).toMatchObject({ path: 'C:\\db\\s (copy).sqlite', selected: 0 });
+  expect(count('export')).toBe(1);
+});
+
+// padrao item 22: o Access convertido e salvo (SQLite ou DuckDB) fica lembrado pela chave do arquivo; abrir de novo o
+// mesmo Access sem mudanca abre o salvo (a linha do Log diz o formato que o backend leu); mudou, converte de novo. Excel
+// nao e lembrado. Salvo, sair nao pergunta mais
+test('a saved Access conversion is remembered and reopened while neither file changed', async () => {
+  const keys = { 'C:\\db\\x.accdb': 'c:\\db\\x.accdb|10|1', 'C:\\out\\x.sqlite': 'c:\\out\\x.sqlite|5|1' };
+  backend.file_key = ({ path }) => keys[path] ?? null;
+  backend.save_dialog = () => ['C:\\out\\x.sqlite', 0];
+  await convertedApp();
+  expect(last('save_dialog')).toBeUndefined();
+  await pick('File', 'Save');
+  await waitFor(() => expect(count('discard_converted')).toBe(1));
+  expect(last('save_dialog')).toMatchObject({ path: 'C:\\db\\x.sqlite', selected: 0 });
+  expect(last('export').request).toEqual({ scope: 'converted', format: 'sqlite', path: 'C:\\out\\x.sqlite' });
+  expect(statusText()).toBe('Saved the converted file to C:\\out\\x.sqlite');
+  const saved = { 'c:\\db\\x.accdb|10|1': { dest: 'C:\\out\\x.sqlite', destKey: 'c:\\out\\x.sqlite|5|1' } };
+  expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.savedSqlite', value: JSON.stringify(saved) }]);
+  await key('q', { ctrlKey: true });
+  await waitFor(() => expect(count('exit_app')).toBe(1)); // salvo: sair nao pergunta
+  // abrir de novo o mesmo Access: abre o salvo (o backend diz o formato que leu)
+  backend.load_database = ({ dbPath, saved: file }) => opened(dbPath, ['ALPHA'], { source: file ? 'DuckDB' : 'ODBC → SQLite', file: file ?? dbPath, converted: !file });
+  await key('F5');
+  await waitFor(() => expect(last('load_database')).toEqual({ dbPath: 'C:\\db\\x.accdb', saved: 'C:\\out\\x.sqlite' }));
+  expect(await logText()).toMatch(/x\.accdb: opened the DuckDB saved from it \(C:\\out\\x\.sqlite\)/);
+  await key('l', { ctrlKey: true });
+  // um Access reaberto pelo .duckdb salvo continua com SQLite marcado ao salvar
+  backend.save_dialog = () => null;
+  await pick('File', 'Save');
+  await waitFor(() => expect(count('save_dialog')).toBe(2));
+  expect(last('save_dialog')).toMatchObject({ path: 'C:\\db\\x.sqlite', selected: 0 });
+  // o salvo mudou: converte de novo
+  keys['C:\\out\\x.sqlite'] = 'c:\\out\\x.sqlite|6|2';
+  await key('F5');
+  await waitFor(() => expect(count('load_database')).toBe(3));
+  expect(last('load_database')).toEqual({ dbPath: 'C:\\db\\x.accdb', saved: null });
+  // Excel nao e lembrado
+  await waitFor(() => expect(statusText()).toMatch(/^Loaded: x\.accdb/));
+  backend.save_dialog = () => ['C:\\out\\x.xlsx', 2];
+  const saves = calls.filter(([c, a]) => c === 'save_setting' && a.key === 'mdb2sql.savedSqlite').length;
+  await pick('File', 'Save');
+  await waitFor(() => expect(count('discard_converted')).toBe(2));
+  expect(last('export').request).toEqual({ scope: 'database', format: 'xlsx', path: 'C:\\out\\x.xlsx' });
+  expect(calls.filter(([c, a]) => c === 'save_setting' && a.key === 'mdb2sql.savedSqlite')).toHaveLength(saves);
 });

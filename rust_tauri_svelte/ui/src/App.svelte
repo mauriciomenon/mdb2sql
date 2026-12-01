@@ -1027,10 +1027,11 @@
 
   function setScope(next) {
     scope = next;
-    offset = 0;
     dropFound();
-    // campo vazio: o recarregamento que a digitacao agendou continua (senao a grade ficava filtrada sob o campo vazio)
+    // campo vazio: o recarregamento que a digitacao agendou continua (senao a grade ficava filtrada sob o campo vazio) e
+    // a pagina fica (a tabela na tela nao muda; antes a linha dizia "1 a 100" sobre as linhas da pagina 2)
     if (!search.trim()) return;
+    offset = 0; // outra pesquisa: volta a pagina 1
     clearTimeout(searchTimer);
     runSearch();
   }
@@ -1405,7 +1406,7 @@
   async function focusTerms() {
     tab = 'terms';
     await tick();
-    document.querySelector('.terms textarea')?.focus();
+    document.getElementById('terms-text')?.focus();
   }
 
   // Ctrl+T: a lista de tabelas em foco (setas, Home e End trocam a tabela)

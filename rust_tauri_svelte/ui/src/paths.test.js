@@ -1,7 +1,7 @@
-// Roda com: pnpm --filter mdb2sql-ui test  (node --test, sem dependencias)
+// Roda com: pnpm --filter mdb2sql-ui test  (node --test, sem dependencias). Funcoes puras de paths.js; o Salvar e o
+// Access salvo reaberto na tela estao em app.spec.js; a copia do convertido em src/backend/tests.rs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
 import { CATALOGS, translator } from './i18n.js';
 import { SAVE_FORMATS, baseName, defaultSaveDir, dirOf, extOf, joinPath, savedEntry, savedFormat, stem, suggestedName, withSaved } from './paths.js';
 
@@ -23,15 +23,8 @@ test('a saved conversion is found by the Access key and replaced when the Access
   // destino .duckdb tambem fica lembrado
   list = withSaved(list, v2, 'D:\\dados\\DB4.duckdb', 'd:\\dados\\db4.duckdb|70|5', 50);
   assert.equal(savedEntry(list, v2).dest, 'D:\\dados\\DB4.duckdb');
-  // a tela: abre pelo arquivo salvo quando as duas chaves batem; lembra ao salvar em SQLite ou DuckDB (Excel nao)
-  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
-  assert.match(app, /const saved = await savedSqlite\(key\);\s*const opened = await invoke\('load_database', \{ dbPath: path, saved \}\);/);
-  assert.match(app, /return \(await invoke\('file_key', \{ path: entry\.dest \}\)\) === entry\.destKey \? entry\.dest : null;/);
-  assert.match(app, /if \(format !== 'xlsx'\) await rememberSaved\(accessKey, path\);\s*if \(converted\) await invoke\('discard_converted'\);\s*converted = false;/);
-  assert.match(app, /converted = opened\.converted;\s*accessKey = key;/);
-  // BRIEF secao 13 b: a linha do Log diz o formato real do salvo (o que o backend leu do arquivo: SQLite ou DuckDB)
-  assert.match(app, /source = opened\.source;/);
-  assert.match(app, /note\('info', \{ key: 'status\.reused', values: \{ name: baseName\(opened\.path\), format: source, path: saved \} \}\)/);
+  // a tela (abre pelo salvo, lembra SQLite/DuckDB e nao Excel, a linha do Log com o formato lido): app.spec.js "a saved
+  // Access conversion is remembered..."
 });
 
 // item 28: Salvar e Salvar como: SQLite, DuckDB e Excel nesta ordem, ja marcado o tipo do aberto; o tipo gravado e o da
@@ -44,22 +37,8 @@ test('Save: types in app order, the format comes from the typed extension or the
   assert.deepEqual(savedFormat('D:\\x\\v1.2', 1), { path: 'D:\\x\\v1.2.duckdb', format: 'duckdb' }, 'unknown extension: the selected type');
   assert.equal(extOf('C:\\a.b\\noext'), '');
   assert.equal(extOf('/tmp/x.SQLite'), 'sqlite');
-  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
-  const save = app.match(/\n {2}async function save\(asLast[^)]*\) \{[\s\S]*?\n {2}\}/)[0];
-  // Access e SQLite: SQLite marcado; DuckDB: DuckDB (um Access reaberto pelo .duckdb salvo continua SQLite)
-  assert.match(save, /const selected = !access && source === 'DuckDB' \? 1 : 0;/);
-  // Salvar: pasta do original; Salvar como: a ultima pasta em que salvou ou exportou (sem ela, a do original)
-  assert.match(save, /const dir = \(asLast && loadSetting\(SAVE_DIR_KEY\)\) \|\| dirOf\(openedPath\);/);
-  // "(copia)" so quando a sugestao e o proprio arquivo lido (Salvar como em outra pasta sugere o nome do original)
-  assert.match(save, /const sameDir = dir\.toLowerCase\(\) === dirOf\(readFile\)\.toLowerCase\(\);\s*const name = suggestedName\(stem\(openedPath\), SAVE_FORMATS\[selected\], sameDir \? readFile : ''/);
-  assert.match(save, /title: t\('save\.title'\),\s*path: joinPath\(dir, name\),\s*types: SAVE_FORMATS\.map\(\(format\) => \[t\(`save\.\$\{format\}`\), format\]\),\s*selected,/);
-  // Access convertido em SQLite: copia o temporario; os outros casos: a exportacao do banco, com progresso e Cancelar
-  // (a copia tambem com a barra de progresso: sair durante ela pergunta, como numa exportacao)
-  assert.match(save, /const copy = converted && format === 'sqlite';\s*if \(!\(await runExport\(t\('file\.save'\), \{ scope: copy \? 'converted' : 'database', format, path \}, copy \? null : 'Tables'\)\)\) \{\s*return false;/);
-  assert.match(app, /showStatus\(unit \? `status\.exported\$\{unit\}\$\{done\.sheets == null \? '' : 'Sheets'\}` : 'status\.sqliteSaved', values\);/);
-  const main = readFileSync(new URL('../../src/main.rs', import.meta.url), 'utf8');
-  assert.match(main, /"converted" => \{[\s\S]*?export::via_partial\(target, \|partial\| std::fs::copy\(&source, partial\)/);
-  assert.match(app, /saveSetting\(SAVE_DIR_KEY, folder \? request\.path : dirOf\(request\.path\)\);/); // exportar tambem lembra a pasta
+  // a caixa de salvar na tela (pasta, nome, tipo marcado, formato, a copia do convertido com progresso, a frase final):
+  // app.spec.js "Save: the folder..." e "a saved Access conversion..."; a copia segura: src/backend/tests.rs
   assert.equal(CATALOGS['pt-BR']['save.title'], 'Salvar como SQLite, DuckDB ou Excel (arquivos .mdb e .accdb não podem ser gravados)');
 });
 

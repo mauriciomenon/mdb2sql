@@ -70,8 +70,10 @@ Comandos, produtos, pastas de trabalho e limpeza: [README-BUILD.txt](README-BUIL
 Testes: `cargo test` (abrir os tres formatos, Access pelo mdbtools com o `.mdb` versionado, SQLite convertido,
 salvar/apagar/limpar o temporario e as pastas de reserva, pesquisa na tabela inteira e em todas as tabelas, aba SQL
 so leitura, linhas marcadas, pesquisa de termos e relatorio, exportar e reabrir, Excel, CSV, filtros, Sobre, links
-liberados, versoes) e `pnpm --filter mdb2sql-ui test` (`node --test`: catalogos de idioma, nenhum texto fora do
-catalogo, nada duplicado, arvore dos menus, ordem Access/SQLite/DuckDB, colunas, filtros, caminhos, marcas, termos).
+liberados, versoes) e `pnpm --filter mdb2sql-ui test` (`node --test`: funcoes da grade, dos caminhos e dos menus,
+catalogos de idioma, nenhum texto fora do catalogo e os valores de CSS; `vitest`: a tela montada no jsdom com um
+backend falso no lugar do invoke, executando abrir, menus, atalhos, sair, salvar, exportar, pesquisas, colunas, marcas,
+Pesquisa Avancada e Log).
 Com `MDB2SQL_TEST_DB3_DIR` (pasta com copias do DB3 e a lista de termos) o `cargo test` confere a aceitacao da pesquisa
 de termos e mede a busca em todas as tabelas. Com `MDB2SQL_TEST_ACCDB`,
 `MDB2SQL_TEST_DUCKDB` e `MDB2SQL_TEST_SQLITE` (copias) o `cargo test` tambem confere um Access real contra as

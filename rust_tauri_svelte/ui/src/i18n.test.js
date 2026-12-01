@@ -77,10 +77,9 @@ test('Schema titles name the nullability column, never just NULL', () => {
   assert.deepEqual(titles('en'), ['Column', 'Type', 'Nullable']);
   assert.deepEqual(titles('pt-BR'), ['Coluna', 'Tipo', 'Aceita nulo']);
   assert.deepEqual(titles('es'), ['Columna', 'Tipo', 'Admite nulo']);
-  // padrao item 15: sem a coluna "#" e a nulidade traduzida (o backend manda YES/NO)
-  assert.match(read('./App.svelte'), /\['schema\.column', 'schema\.type', 'schema\.nullable'\]\.map/);
+  // padrao item 15: sem a coluna "#" e a nulidade traduzida (o backend manda YES/NO): a grade do Schema na tela esta em
+  // app.spec.js "grid headers show only the name..."
   assert.ok(!('schema.number' in CATALOGS.en));
-  assert.match(read('./App.svelte'), /t\(c\.null === 'NO' \? 'schema\.no' : 'schema\.yes'\)/);
   const yesNo = (code) => [CATALOGS[code]['schema.yes'], CATALOGS[code]['schema.no']];
   assert.deepEqual([yesNo('pt-BR'), yesNo('es'), yesNo('en')], [['Sim', 'Não'], ['Sí', 'No'], ['Yes', 'No']]);
 });
@@ -235,7 +234,7 @@ test('new texts of Save, exit, marked rows and Terms are the agreed ones', () =>
   for (const gone of ['convert.remember', 'convert.text', 'convert.delete', 'export.dbSqlite', 'export.dbDuckdb', 'export.dbXlsx']) {
     assert.ok(!(gone in CATALOGS.en), gone);
   }
-  assert.doesNotMatch(read('./App.svelte'), /rememberChoice|remembered\b/);
+  // a pergunta de sair sem a caixa "Lembrar": app.spec.js "exit with an unsaved conversion asks..."
 });
 
 // padrao item 23: plural certo ("1 tabela", "2 tabelas", "0 tabelas") nas 3 linguas; cada forma escolhida pelo numero

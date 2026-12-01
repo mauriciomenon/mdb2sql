@@ -10,7 +10,7 @@ import { VERSION as svelteVersion } from 'svelte/compiler';
 const outDir = process.env.OUT_DIR || 'dist';
 
 export default defineConfig({
-  // svelteTesting: so no vitest (a tela montada no jsdom, src/*.spec.js); os testes de texto seguem no node --test
+  // svelteTesting: so no vitest (a tela montada no jsdom, src/*.spec.js); funcoes, catalogos e CSS seguem no node --test
   plugins: [svelte(), ...(process.env.VITEST ? [svelteTesting()] : [])],
 
   // versao exata do Svelte empacotado, mostrada no dialogo About

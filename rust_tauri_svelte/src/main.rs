@@ -52,6 +52,29 @@ struct AppState {
 }
 
 impl AppState {
+    fn new(settings: backend::settings::Settings, display_warning: Option<DisplayWarning>) -> Self {
+        AppState {
+            db_manager: Mutex::new(DBManager::new()),
+            settings: Mutex::new(settings),
+            cancel_export: AtomicBool::new(false),
+            exporting: AtomicBool::new(false),
+            converted: Mutex::new(None),
+            exiting: AtomicBool::new(false),
+            search_run: AtomicU64::new(0),
+            terms_run: AtomicU64::new(0),
+            terms: Mutex::new(None),
+            terms_interrupt: Mutex::new(None),
+            display_warning,
+        }
+    }
+
+    // fechar a janela (X, Alt+F4) so e segurado com exportacao em andamento ou SQLite convertido nao salvo, e nunca
+    // depois que a interface resolveu e chamou exit_app
+    fn holds_close(&self) -> bool {
+        let pending = self.exporting.load(Ordering::SeqCst) || self.converted.lock().unwrap_or_else(PoisonError::into_inner).is_some();
+        !self.exiting.load(Ordering::SeqCst) && pending
+    }
+
     // outro banco (ou nenhum): a pesquisa de termos em andamento para e o resultado guardado some
     fn drop_terms(&self) {
         self.terms_run.fetch_add(1, Ordering::SeqCst);
@@ -113,12 +136,21 @@ fn startup_path() -> String {
 // the table list are not waited for here (table_rows, asked after the first table shows)
 #[tauri::command(async)]
 fn load_database(app: AppHandle, db_path: String, saved: Option<String>, state: State<'_, AppState>) -> Result<Opened, String> {
-    let manager = state.db_manager.lock().unwrap_or_else(PoisonError::into_inner);
-    let path = db_path; // vazio ou relativo: "Arquivo nao encontrado" (a interface manda o vazio para a caixa de escolher)
-    let connected = manager.connect(saved.as_deref().unwrap_or(&path), &mut |step, done, total, item| {
+    let opened = open_database(&state, db_path, saved, &mut |step, done, total, item| {
         // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
         let _ = app.emit("open-progress", OpenProgress { step, done, total, item });
     })?;
+    // o titulo so muda quando a abertura inteira (com a lista) deu certo: uma falha nao deixa o titulo do arquivo novo
+    show_title(&app, Some(&opened.path));
+    Ok(opened)
+}
+
+// NIVEL BASICO: O que load_database faz, sem a janela: abre, troca o estado (pesquisa de termos, convertido) e lista as
+// tabelas. Se falhar, o banco anterior e o resultado dele continuam
+fn open_database(state: &AppState, db_path: String, saved: Option<String>, progress: &mut dyn FnMut(Step, usize, usize, &str)) -> Result<Opened, String> {
+    let manager = state.db_manager.lock().unwrap_or_else(PoisonError::into_inner);
+    let path = db_path; // vazio ou relativo: "Arquivo nao encontrado" (a interface manda o vazio para a caixa de escolher)
+    let connected = manager.connect(saved.as_deref().unwrap_or(&path), progress)?;
     // abriu: a pesquisa de termos do banco anterior para e some (se falhar, o anterior e o resultado dele continuam)
     state.drop_terms();
     let has_converted = connected.converted.is_some();
@@ -129,7 +161,6 @@ fn load_database(app: AppHandle, db_path: String, saved: Option<String>, state: 
         None => manager.current_path().unwrap_or(path),
     };
     let tables = manager.list_tables()?;
-    show_title(&app, Some(&opened));
     Ok(Opened {
         file: manager.current_path().unwrap_or_else(|| opened.clone()),
         path: opened,
@@ -146,6 +177,11 @@ fn load_database(app: AppHandle, db_path: String, saved: Option<String>, state: 
 // closing or opening another file never waits for it
 #[tauri::command(async)]
 fn table_rows(state: State<'_, AppState>) -> Result<Option<Vec<Option<i64>>>, String> {
+    count_rows(&state)
+}
+
+fn count_rows(state: &AppState) -> Result<Option<Vec<Option<i64>>>, String> {
+    // a trava do banco aberto so ate preparar a contagem: contar roda sem ela
     let count = state.db_manager.lock().unwrap_or_else(PoisonError::into_inner).row_count()?;
     Ok(count.run())
 }
@@ -330,13 +366,7 @@ fn export(app: AppHandle, state: State<'_, AppState>, request: ExportRequest) ->
         "database" => export::export_database(&conn, format, target, &mut progress),
         // Arquivo > Salvar do Access convertido em SQLite: copia o temporario (a caixa de salvar ja perguntou se
         // substitui); ele continua ate a interface dizer que o banco esta salvo (discard_converted)
-        "converted" => {
-            // o caminho sai do lock antes de copiar: o X da janela (on_window_event) le o mesmo lock na thread da interface
-            let source = state.converted.lock().unwrap_or_else(PoisonError::into_inner).as_ref().ok_or("[[err.noConverted]]")?.path().to_path_buf();
-            progress(0, 1, &request.path)?;
-            export::via_partial(target, |partial| std::fs::copy(&source, partial).map(|_| ()).map_err(|e| e.to_string()))
-                .map(|_| Summary { count: 1, sheets: None })
-        }
+        "converted" => save_converted(&state, target, &mut progress),
         "table" => {
             let table = table()?;
             let source = if request.filters.is_empty() && request.search.trim().is_empty() {
@@ -387,6 +417,15 @@ fn export(app: AppHandle, state: State<'_, AppState>, request: ExportRequest) ->
         }
         other => Err(format!("Unknown export scope: {other}")),
     }
+}
+
+// NIVEL BASICO: Arquivo > Salvar do Access convertido em SQLite: copia o temporario pela gravacao segura (via_partial:
+// nada pela metade no destino)
+fn save_converted(state: &AppState, target: &Path, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<Summary, String> {
+    // o caminho sai do lock antes de copiar: o X da janela (on_window_event) le o mesmo lock na thread da interface
+    let source = state.converted.lock().unwrap_or_else(PoisonError::into_inner).as_ref().ok_or("[[err.noConverted]]")?.path().to_path_buf();
+    progress(0, 1, &target.to_string_lossy())?;
+    export::via_partial(target, |partial| std::fs::copy(&source, partial).map(|_| ()).map_err(|e| e.to_string())).map(|_| Summary { count: 1, sheets: None })
 }
 
 // NIVEL BASICO: Exportacao para pasta ("tables" e o relatorio de termos em CSV): quantos dos arquivos que ela grava ja
@@ -565,19 +604,7 @@ fn main() {
         .plugin(tauri::plugin::Builder::<tauri::Wry, ()>::new("mdb2sql-settings").js_init_script(settings_script).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(AppState {
-            db_manager: Mutex::new(DBManager::new()),
-            settings: Mutex::new(settings),
-            cancel_export: AtomicBool::new(false),
-            exporting: AtomicBool::new(false),
-            converted: Mutex::new(None),
-            exiting: AtomicBool::new(false),
-            search_run: AtomicU64::new(0),
-            terms_run: AtomicU64::new(0),
-            terms: Mutex::new(None),
-            terms_interrupt: Mutex::new(None),
-            display_warning: x11_warning,
-        })
+        .manage(AppState::new(settings, x11_warning))
         .invoke_handler(tauri::generate_handler![
             startup_path,
             load_database,
@@ -607,9 +634,7 @@ fn main() {
         // (Voltar / Sair; Salvar / Voltar / Sair) e chama exit_app
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let state = window.state::<AppState>();
-                let pending = state.exporting.load(Ordering::SeqCst) || state.converted.lock().unwrap_or_else(PoisonError::into_inner).is_some();
-                if !state.exiting.load(Ordering::SeqCst) && pending {
+                if window.state::<AppState>().holds_close() {
                     api.prevent_close();
                     // sem o evento a interface nao pergunta e a janela nunca fecharia: sai (a saida apaga o temporario)
                     if window.emit("close-requested", ()).is_err() {
