@@ -6,6 +6,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { page } from 'vitest/browser';
 import { afterEach, expect, test, vi } from 'vitest';
 import { translator } from './i18n.js';
+import './app.css'; // o estilo comum, como no main.js (sem ele os botoes tinham a fonte e a altura do navegador)
 
 const backend = {};
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd, args) => backend[cmd]?.(args) ?? null }));
@@ -81,6 +82,9 @@ function problems(box) {
   for (const row of Object.values(rows)) {
     const sizes = row.map((el) => `${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)}`);
     if (new Set(sizes).size > 1) found.push(`BOTOES DIFERENTES: ${sizes.join(', ')}`);
+    // decisao 1: 29 px, a altura da barra de cima
+    const tall = row.map((el) => el.getBoundingClientRect().height).find((h) => Math.abs(h - 29) > 0.5);
+    if (tall) found.push(`ALTURA ${tall} px (29)`);
   }
   return found;
 }
@@ -99,6 +103,26 @@ test('the export question fits in the 3 languages with 1,234,567 rows found, als
       expect(problems(open('ask')), `${lang} ${width}`).toEqual([]);
       close();
     }
+  }
+});
+
+// a aba Pesquisa Avancada cabe na janela de 1280 x 800 (o documento: 1264 x 761) e na estreita de 720, sem rolar: a
+// caixa "Nao encontrados" e o Copiar dela dentro da area visivel
+test('the Advanced Search tab fits the window: the not-found box and its Copy stay visible', async () => {
+  for (const width of [1264, 720]) {
+    await page.viewport(width, 761);
+    await openApp('en', { search_terms: () => [{ ord: 0, table: 'ALPHA', count: 1 }], terms_rows: () => ({ columns: [{ name: 'ID', type: 'INTEGER' }], rows: [{ ID: 1 }], total: 1 }) });
+    press(t('tabs.terms'), document.querySelector('[role="tablist"]'));
+    const terms = document.getElementById('terms-text');
+    terms.value = 'a\nb';
+    terms.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync(); // o Pesquisar fica habilitado
+    press(t('terms.search'), document.querySelector('.terms-bar'));
+    await until(() => document.querySelector('.terms-grid'));
+    const tab = document.querySelector('.terms-tab').getBoundingClientRect();
+    const bottoms = ['.not-found textarea', '.not-found button'].map((sel) => document.querySelector(sel).getBoundingClientRect().bottom);
+    expect(bottoms.filter((b) => b > Math.min(tab.bottom, innerHeight) + 0.5), `${width}`).toEqual([]);
+    close();
   }
 });
 

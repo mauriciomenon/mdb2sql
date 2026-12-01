@@ -56,6 +56,7 @@ export default defineConfig({
             enabled: true,
             headless: true,
             screenshotFailures: false,
+            api: { port: 23325 }, // a porta padrao (23315) e a do teste do Go no Edge: os dois podem rodar juntos
             provider: process.env.VITEST && (await import('@vitest/browser-playwright')).playwright({ launchOptions: { channel: 'msedge' } }),
             instances: [{ browser: 'chromium' }],
             viewport: { width: 1280, height: 800 },

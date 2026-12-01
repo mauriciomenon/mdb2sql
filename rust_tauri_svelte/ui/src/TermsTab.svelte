@@ -105,8 +105,8 @@
         </div>
 
 <style>
-  /* Pesquisa Avancada (secao 22, mockup v8): rotulo, caixa, linha de baixo; linha tenue; o resultado (ocupa o resto,
-     no minimo 200 px); as acoes; linha tenue; os nao encontrados. A aba rola quando nao cabe */
+  /* Pesquisa Avancada (secao 22, mockup v8): rotulo, caixa, linha de baixo; linha tenue; o resultado (ocupa o resto);
+     as acoes; linha tenue; os nao encontrados. A aba so rola numa janela menor que a de 1280 x 800 */
   .terms-tab {
     display: flex;
     flex-direction: column;
@@ -160,12 +160,13 @@
     line-height: 20px; /* 20 px de altura, como no mockup v8: a caixa fica 6 px abaixo, em y=160 */
   }
 
-  /* o resultado encolhe ate 200 px (a grade rola por dentro); menos que isso, a aba rola */
+  /* o resultado e a parte que cresce e encolhe (como no Python); a grade e a lista rolam por dentro. Sem o minimo de
+     200 px: a 1280 x 800 a aba inteira cabe, com a caixa e o Copiar dos nao encontrados a vista */
   .terms-tab > .terms-result {
     display: flex;
     flex-direction: column;
-    flex: 1 1 200px;
-    min-height: 200px;
+    flex: 1 1 0;
+    min-height: 0;
     gap: 8px;
   }
 
