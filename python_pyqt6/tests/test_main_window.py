@@ -686,6 +686,34 @@ def test_terms_this_table_needs_an_open_table(qtbot, window: MainWindow) -> None
     assert window.terms_run_button.isEnabled()
 
 
+@pytest.mark.parametrize(("language", "text"), [("en", "Search cancelled"), ("es", "Búsqueda cancelada"),
+                                                ("pt_BR", "Pesquisa cancelada")])
+def test_cancelled_advanced_search_shows_a_warning(qtbot, window: MainWindow, monkeypatch, language: str,
+                                                   text: str) -> None:
+    # decisao 9 (01/12, igual nas 4): Pesquisa Avancada cancelada avisa "Pesquisa cancelada" (aviso, nao erro); ate
+    # 1.4.0 a barra nao dizia nada
+    from backend.export import Cancelled
+    from shared import i18n
+    from ui import terms_tab
+
+    def slow(_manager, _terms, _contains, _tables, _progress, cancel):
+        cancel.wait(60)
+        raise Cancelled()
+
+    monkeypatch.setattr(terms_tab, "search_terms", slow)
+    i18n.set_language(language)
+    try:
+        window.terms_scope_actions["all"].setChecked(True)
+        window.terms_edit.setPlainText("Ana")
+        window.run_terms()
+        window.findChild(QProgressDialog).findChild(QAbstractButton).click()  # o Cancelar do progresso
+        qtbot.waitUntil(lambda: window._job is None, timeout=30000)
+        assert (window.status_label.text(), window.status_label.property("alert")) == (text, "warning")
+        assert window.terms_result is None
+    finally:
+        i18n.set_language("en")
+
+
 def test_terms_this_table_without_a_table_does_not_search(qtbot, window: MainWindow, monkeypatch) -> None:
     # revisao 1.4.1: "Esta tabela" sem tabela aberta nao pesquisa por nenhum caminho (botao, Ctrl+Enter, Enter na
     # caixa, chamada direta); o Enter da caixa chama run_terms sem passar pelo botao desligado

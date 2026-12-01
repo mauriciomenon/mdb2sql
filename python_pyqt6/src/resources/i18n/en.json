@@ -226,6 +226,7 @@
   "terms.summary": "{found}: {rows} in {tables}",
   "terms.summary_only": "{summary} (only in {table})",
   "terms.progress": "Searching terms: table {done} of {total} ({table})",
+  "terms.cancelled": "Search cancelled",
   "terms.not_found": "Not found ({count})",
   "terms.copy_hits": "Copy the rows found in this table",
   "converted.title": "Converted SQLite file",
