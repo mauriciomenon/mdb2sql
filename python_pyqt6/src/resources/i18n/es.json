@@ -180,6 +180,7 @@
   "columns.title": "Columnas de {table}",
   "columns.search": "Filtrar columnas",
   "columns.visible": "Columnas visibles",
+  "columns.count": "{shown} de {total} visibles",
   "columns.show_all": "Mostrar todas",
   "columns.hide_all": "Ocultar todas",
   "columns.hide_this": "Ocultar esta columna",

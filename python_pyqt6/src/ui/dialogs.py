@@ -28,7 +28,7 @@ from shared import i18n
 from shared.about import LINKS, about_lines, link_html
 from shared.bundle import resource
 from shared.display import HELP, Notice
-from shared.i18n import every_language, tr
+from shared.i18n import every_language, num, tr
 from ui.top_bar import CONTROL_HEIGHT, bar_width, button_width
 from ui.widgets import ZWSP, FaintLine
 
@@ -349,6 +349,7 @@ class ColumnsDialog(QDialog):
         self.search.setClearButtonEnabled(True)
         self.search.setAccessibleName(tr("columns.search"))
         self.search.textChanged.connect(self._filter)
+        self.count = QLabel()  # "N de M visiveis" a direita da busca, como Go, Tauri e Zig (decisao 4)
 
         # !T: Wrapping LeftToRight list: a responsive grid with vertical scroll only; the font stays the base font
         self.list = QListWidget()
@@ -366,6 +367,8 @@ class ColumnsDialog(QDialog):
             item.setCheckState(Qt.CheckState.Unchecked if name in hidden else Qt.CheckState.Checked)
             self.list.addItem(item)
         self.list.itemChanged.connect(self._item_changed)
+        self.hiddenChanged.connect(self._show_count)
+        self._show_count(self.hidden())
 
         # celula da grade: nome mais longo + caixa + espaco, nunca menor que ~24 caracteres medios
         metrics = self.list.fontMetrics()
@@ -392,7 +395,10 @@ class ColumnsDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 12)
         layout.setSpacing(10)
-        layout.addWidget(self.search)
+        top = QHBoxLayout()
+        top.addWidget(self.search, 1)
+        top.addWidget(self.count)
+        layout.addLayout(top)
         layout.addWidget(self.list, 1)
         layout.addLayout(buttons)
 
@@ -419,6 +425,10 @@ class ColumnsDialog(QDialog):
         available = self.available_width()
         self.columns_shown = grid_columns(available, self.cell)
         self.list.setGridSize(QSize(available // self.columns_shown, self.row_height))
+
+    def _show_count(self, hidden: set[str]) -> None:
+        total = self.list.count()
+        self.count.setText(tr("columns.count", shown=num(total - len(hidden)), total=num(total)))
 
     def _filter(self, text: str) -> None:
         words = text.casefold().split()

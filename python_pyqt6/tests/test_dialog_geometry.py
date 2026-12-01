@@ -131,6 +131,30 @@ def test_exit_questions_wrap_a_long_name_inside_the_maximum_width(qtbot, real_fo
         box.close()
 
 
+@pytest.mark.parametrize(("language", "texts"), [("en", ("2 of 3 visible", "1 of 3 visible", "3 of 3 visible")),
+                                                 ("es", ("2 de 3 visibles", "1 de 3 visibles", "3 de 3 visibles")),
+                                                 ("pt_BR", ("2 de 3 visíveis", "1 de 3 visíveis", "3 de 3 visíveis"))])
+def test_columns_dialog_counts_the_visible_columns(qtbot, language: str, texts) -> None:
+    # decisao 4 (01/12): "N de M visiveis" como Go, Tauri e Zig, na linha da busca a direita (como o Go); muda a cada
+    # caixa marcada e com Mostrar todas
+    i18n.set_language(language)
+    try:
+        dialog = ColumnsDialog("t", ["a", "b", "c"], {"b"})
+        qtbot.addWidget(dialog)
+        dialog.show()
+        QApplication.processEvents()
+        shown = [dialog.count.text()]
+        dialog.list.item(0).setCheckState(Qt.CheckState.Unchecked)
+        shown.append(dialog.count.text())
+        dialog.set_all(True)
+        shown.append(dialog.count.text())
+        assert tuple(shown) == texts
+        count, search = dialog.count.geometry(), dialog.search.geometry()
+        assert abs(count.center().y() - search.center().y()) <= 2 and count.left() > search.right()
+    finally:
+        i18n.set_language("en")
+
+
 @pytest.mark.parametrize(("language", "texts"), [("en", ("Yes", "No")), ("es", ("Sí", "No")),
                                                  ("pt_BR", ("Sim", "Não"))])
 @pytest.mark.parametrize("key", ["enter", "esc", "x"])
