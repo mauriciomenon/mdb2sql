@@ -214,6 +214,10 @@
   font-size: inherit;
   line-height: 1.2;
   color: var(--muted);
+  /* in the top right corner, 9 px from both edges (decision 15: the x at least 8 px from the corner); its place in the
+     row still keeps the title from running under it */
+  align-self: flex-start;
+  margin: -12px -12px 0 0;
 }
 
 /* no accent color in a dialog (dialog standard 1.4.1, decision 3): the default button (Enter) shows its focus from

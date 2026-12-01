@@ -21,6 +21,8 @@ function problems(dialog) {
     const gap = Math.min(r.left - box.left, r.top - box.top, box.right - r.right, box.bottom - r.bottom);
     if (gap < -1) found.push(`outside the box: ${name}`);
     else if (gap < (e.classList.contains('dialog-x') ? 8 : 20) - 1) found.push(`${Math.round(gap)} px from the edge: ${name}`);
+    // the x in the top right corner, within 20 px (how dialog_check.py tells it from the buttons)
+    if (e.classList.contains('dialog-x') && (r.top - box.top > 20 || box.right - r.right > 20)) found.push(`x not in the corner: ${name}`);
     // a row of buttons (the tabs of Preferences are tabs, TabItem for UI Automation, as dialog_check.py sees them)
     if (e.tagName === 'BUTTON' && !e.classList.contains('dialog-x') && e.getAttribute('role') !== 'tab') {
       const row = rows.find((x) => Math.abs(x.top - r.top) <= 3) ?? rows[rows.push({ top: r.top, sizes: new Set() }) - 1];
