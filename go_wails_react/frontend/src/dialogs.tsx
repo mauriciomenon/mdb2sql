@@ -71,7 +71,12 @@ export function AppDialogs({ app }: { app: AppCtx }) {
       {displayWarn && (
         <div className="backdrop">
           <div className="about conversion" role="alertdialog" aria-modal="true" aria-labelledby="display-title">
-            <h2 id="display-title">{t('display.title')}</h2>
+            <div className="dialog-head">
+              <h2 id="display-title">{t('display.title')}</h2>
+              <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={() => setDisplayWarn(null)}>
+                ×
+              </button>
+            </div>
             <p>
               {displayWarn.text}
               <br />
@@ -106,7 +111,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
       )}
 
       {about && (
-        <div className="backdrop" onClick={(e) => e.target === e.currentTarget && setAbout(null)}>
+        <div className="backdrop">
           <div className="about info" role="dialog" aria-modal="true" aria-labelledby="about-title">
             {/* as Python: the app icon at the left of the text, aligned to the top */}
             <div className="about-top">
@@ -134,6 +139,9 @@ export function AppDialogs({ app }: { app: AppCtx }) {
                   ))}
                 </p>
               </div>
+              <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={() => setAbout(null)}>
+                ×
+              </button>
             </div>
             <button autoFocus onClick={() => setAbout(null)}>
               <Sized text={t('about.close')} all={LANGS.map((l) => translate(l, 'about.close'))} />
@@ -268,17 +276,26 @@ function ColumnsDialog({ table, columns, hidden, setHidden, onClose, t }: Column
       if (columns.every((c) => next.has(c))) next.delete(listed[0]);
       return next;
     });
+  // unchecking the last visible column checks it again, as Python (dialog standard 1.4.1, GO-A10: it was disabled)
   const toggle = (col: string, show: boolean) =>
     setHidden((old) => {
       const next = new Set(old);
       if (show) next.delete(col);
       else next.add(col);
-      return next;
+      return columns.every((c) => next.has(c)) ? old : next;
     });
+  // Enter = Close (the default button) from the search or a box; a button does its own action (GO-D3, as Preferences)
+  const onEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && !(e.target as HTMLElement).closest('button') && onClose();
+  // closes by its buttons, the x, Enter and Esc; a click outside does nothing, as Python (GO-A9)
   return (
-    <div className="backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="about columns" role="dialog" aria-modal="true" aria-labelledby="cols-title">
-        <h2 id="cols-title">{t('cols.title', table)}</h2>
+    <div className="backdrop">
+      <div className="about columns" role="dialog" aria-modal="true" aria-labelledby="cols-title" onKeyDown={onEnter}>
+        <div className="dialog-head">
+          <h2 id="cols-title">{t('cols.title', table)}</h2>
+          <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={onClose}>
+            ×
+          </button>
+        </div>
         <div className="col-top">
           <input
             type="search"
@@ -286,7 +303,6 @@ function ColumnsDialog({ table, columns, hidden, setHidden, onClose, t }: Column
             aria-label={t('cols.filter')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && onClose()} // Enter = the default button (Close)
             autoFocus
           />
           <span className="col-count">{t('cols.count', visible, columns.length)}</span>
@@ -294,12 +310,7 @@ function ColumnsDialog({ table, columns, hidden, setHidden, onClose, t }: Column
         <div className="col-list" style={{ '--col-w': `${columnCellWidth(columns)}px` } as React.CSSProperties}>
           {listed.map((col) => (
             <label key={col} title={col}>
-              <input
-                type="checkbox"
-                checked={!hidden.has(col)}
-                disabled={visible === 1 && !hidden.has(col)}
-                onChange={(e) => toggle(col, e.target.checked)}
-              />
+              <input type="checkbox" checked={!hidden.has(col)} onChange={(e) => toggle(col, e.target.checked)} />
               <span>{col}</span>
             </label>
           ))}

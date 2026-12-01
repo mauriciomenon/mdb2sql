@@ -70,6 +70,8 @@ const pick = (button, ...path) => {
 const buttonTexts = (el) => within(el).getAllByRole('button').map((b) => (b.querySelector('.sized > span') ?? b).textContent);
 // the hidden texts that size a button (owner 26/11: every button of a dialog as large as the longest text in the 3 languages)
 const sizers = (b) => [...b.querySelectorAll('.sized > .ghost')].map((g) => g.textContent);
+// the Close button of a dialog that also has the x of its title (named Close too, dialog standard 1.4.1, decision 11)
+const closeButton = (el = document.body) => within(el).getAllByRole('button', { name: 'Close' }).find((b) => !b.classList.contains('dialog-x'));
 
 // the items of a menu as shown: a separator is "--", a submenu its name with the arrow
 const menuTree = (menuEl) =>
@@ -452,7 +454,7 @@ describe('App IPC flow', () => {
     expect(top.children[0]).toBe(icon);
     expect(top.children[1].querySelector('h2')).toHaveTextContent('About mdb2sql');
     expect(top.children[1].querySelectorAll('p')).toHaveLength(8);
-    expect(top.nextElementSibling).toBe(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(top.nextElementSibling).toBe(closeButton(dialog));
     const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
     expect(rule('.about-top')).toMatch(/align-items: flex-start;/);
@@ -494,7 +496,7 @@ describe('App IPC flow', () => {
     }
     expect(BrowserOpenURL).toHaveBeenCalledTimes(2);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(closeButton());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     // outside a build: "dev"; no SQLite extension: DuckDB only
     const pt = (key, ...args) => translate('pt-BR', key, ...args);
@@ -524,15 +526,18 @@ describe('App IPC flow', () => {
     expect(header('NAME')).not.toBeInTheDocument();
     expect(screen.queryByText('Alpha')).not.toBeInTheDocument();
     expect(screen.getByText('1 hidden column')).toBeInTheDocument();
-    // one column always stays: Hide all keeps the first listed, and the box of the last visible one is disabled
+    // one column always stays: Hide all keeps the first listed, and unchecking the last visible one checks it again, as
+    // Python (dialog standard 1.4.1, GO-A10; its box was disabled)
     fireEvent.click(screen.getByRole('button', { name: 'Hide all' }));
     expect(screen.getByText('1 hidden column')).toBeInTheDocument();
     expect(header('ID')).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'ID' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'ID' }));
+    expect(screen.getByRole('checkbox', { name: 'ID' })).toBeChecked();
+    expect(screen.getByText('1 hidden column')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
     expect(screen.getByRole('checkbox', { name: 'NAME' })).toBeChecked();
     fireEvent.click(screen.getByRole('checkbox', { name: 'ID' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(closeButton());
     expect(dialog).not.toBeInTheDocument();
     expect(header('ID')).not.toBeInTheDocument();
     expect(header('NAME')).toBeInTheDocument();
@@ -1216,6 +1221,44 @@ describe('App IPC flow', () => {
     expect(rule('.pref-pages > .pref-page')).toMatch(/grid-area: 1 \/ 1;/);
   });
 
+  // dialog standard 1.4.1 (GO-D3, GO-A9, GO-A10, decision 11): About, Columns... and the display warning close by their
+  // button, their x, Enter and Esc, never by a click outside (as Python); in Columns... Enter closes from a box too, and
+  // unchecking the last visible column checks it again (it was a disabled box)
+  it('closes About, Columns and the display warning by button, x, Enter or Esc, not by a click outside', async () => {
+    const GetAppInfo = vi.fn(async () => ({ version: '1.4.1', go: '1', wails: '2', duckdb: '3' }));
+    const display = { text: 'X11 unavailable; using Wayland.', missing: 'X server not set (DISPLAY)', distro: 'Debian', command: '', help: 'https://x' };
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetAppInfo, GetBootstrap: vi.fn(async () => ({ display })) } } } });
+    render(<App />);
+    const x = (d) => d.querySelector('.dialog-x');
+    let dialog = await screen.findByRole('alertdialog', { name: 'Display mode' });
+    fireEvent.click(x(dialog));
+    expect(dialog).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Help' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'About mdb2sql' }));
+    dialog = await screen.findByRole('dialog', { name: 'About mdb2sql' });
+    fireEvent.click(dialog.closest('.backdrop')); // a click outside the box
+    expect(dialog).toBeInTheDocument();
+    fireEvent.click(x(dialog));
+    expect(dialog).not.toBeInTheDocument();
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
+    dialog = screen.getByRole('dialog', { name: 'Columns of RANGER_SOACCU' });
+    fireEvent.click(dialog.closest('.backdrop'));
+    expect(dialog).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide all' })); // ID stays: the last visible column
+    const id = within(dialog).getByRole('checkbox', { name: 'ID' });
+    expect(id).not.toBeDisabled();
+    fireEvent.click(id);
+    expect(id).toBeChecked();
+    expect(screen.getByRole('columnheader', { name: 'ID' })).toBeInTheDocument();
+    fireEvent.keyDown(id, { key: 'Enter' }); // Enter on a box = Close
+    expect(dialog).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
+    fireEvent.click(x(screen.getByRole('dialog', { name: 'Columns of RANGER_SOACCU' })));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   // dialog standard 1.4.1 (decisions 1-3, GO-D1, GO-A6, GO-A14): every button of a dialog as wide as the longest text of
   // the dialog in the 3 languages or the common width of the top bar, whichever is larger (text + 32, 29 px high); no
   // accent color in a dialog, the default button shown by its focus; the box 20 px in, 16 at the bottom, as Python
@@ -1239,7 +1282,7 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Help' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'About mdb2sql' }));
     const about = await screen.findByRole('dialog', { name: 'About mdb2sql' });
-    expect(sizedBy(within(about).getByRole('button', { name: 'Close' }))).toEqual(of(['about.close']));
+    expect(sizedBy(closeButton(about))).toEqual(of(['about.close']));
     expect(about.querySelector('button.primary')).toBeNull();
     fireEvent.keyDown(window, { key: 'Escape' });
     // the progress window: Cancel sized
@@ -1252,7 +1295,7 @@ describe('App IPC flow', () => {
     // Columns... and Settings > Preferences...: no accent on Close / OK
     fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
     const cols = screen.getByRole('dialog', { name: /Columns of/ });
-    expect(sizedBy(within(cols).getByRole('button', { name: 'Close' }))).toEqual(of(['cols.showAll', 'cols.hideAll', 'cols.close']));
+    expect(sizedBy(closeButton(cols))).toEqual(of(['cols.showAll', 'cols.hideAll', 'cols.close']));
     expect(cols.querySelector('button.primary')).toBeNull();
     fireEvent.keyDown(window, { key: 'Escape' });
     pick('Settings', 'Preferences...');
@@ -1281,14 +1324,14 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Help' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'About mdb2sql' }));
     await screen.findByRole('dialog', { name: /mdb2sql/ });
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    expect(closeButton()).toHaveFocus();
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     openDefault();
     await screen.findByText('Alpha');
     fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
-    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(closeButton()).toBeInTheDocument();
     fireEvent.keyDown(screen.getByLabelText('Filter columns'), { key: 'Enter' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
@@ -2740,7 +2783,8 @@ describe('language catalogs', () => {
         }
       };
       const closeMenu = () => fireEvent.click(document.body);
-      const button = (key, within_ = document.body) => within(within_).getByRole('button', { name: m(key) });
+      // (the x of a title is named Close too: the button of the dialog is the one that is not the x)
+      const button = (key, within_ = document.body) => within(within_).getAllByRole('button', { name: m(key) }).find((b) => !b.classList.contains('dialog-x'));
 
       render(<App />);
       await screen.findByRole('alertdialog');

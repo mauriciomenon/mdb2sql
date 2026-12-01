@@ -121,6 +121,11 @@
   flex: none;
 }
 
+/* the x of About at the top right, beside the text (dialog standard 1.4.1, decision 11) */
+.about-top .dialog-x {
+  margin-left: auto;
+}
+
 /* "Colunas..." dialog: about 65% of the window wide (420-900 px), up to 70% high; the list scrolls vertically */
 .columns {
   display: flex;
