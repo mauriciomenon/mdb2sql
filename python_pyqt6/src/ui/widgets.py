@@ -1,4 +1,5 @@
-# Pecas da janela principal: campo do caminho que mostra o fim do caminho longo e a barra que quebra a linha
+# Pecas da janela principal: campo do caminho que mostra o fim do caminho longo, a mensagem da barra de baixo numa
+# linha e a barra que quebra a linha
 # !T: PathEdit elides on the left when it has no focus (the file name stays visible, like Zig's ElideLeft);
 # !T: FlowLayout wraps its items to the next line when the width is short, and gives the spare width of each line to
 # !T: its horizontally expanding items (the search field), like the Go/Wails flex bar
@@ -34,43 +35,21 @@ class SelectionTextDelegate(QStyledItemDelegate):
                                         option.palette.color(group, QPalette.ColorRole.HighlightedText))
 
 
-ZWSP = "​"  # espaco de largura zero: ponto onde um caminho pode quebrar a linha
+ZWSP = "​"  # espaco de largura zero: ponto onde uma palavra longa pode quebrar a linha
 
 
-class WrapLabel(QLabel):
-    """Mensagem da barra de baixo: quebra a linha quando nao cabe (um caminho longo quebra nas barras) e fica so com
-    as linhas necessarias; text() devolve a mensagem sem os pontos de quebra (Copiar, testes)."""
+class ElideLabel(QLabel):
+    """Mensagem da barra de baixo em UMA linha (decisao 7, igual nas 4): o que nao cabe e cortado no fim com "…"; o
+    texto inteiro continua em text() (Copiar, testes), na dica e no Log."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setWordWrap(True)
+    def shown_text(self) -> str:
+        """O texto como aparece (para os testes)."""
+        return self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.contentsRect().width())
 
-    def setText(self, text: str) -> None:  # noqa: N802 (Qt)
-        super().setText(text.replace("\\", "\\" + ZWSP).replace("/", "/" + ZWSP))
-        self._fit()
-
-    def text(self) -> str:
-        return super().text().replace(ZWSP, "")
-
-    def clear(self) -> None:
-        super().clear()
-        self._fit()
-
-    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt)
-        super().resizeEvent(event)
-        self._fit()
-
-    def _fit(self) -> None:
-        # !T: A word-wrapped label in a status bar was sized for a tiny width (a 271 px tall bar at 720 px): the
-        # !T: height is set from the width it really has
-        # !T: Measured with the font metrics: QLabel.heightForWidth kept the height of the previous, longer text
-        margins = self.contentsMargins()
-        width = max(1, self.width() - margins.left() - margins.right())
-        area = QRect(0, 0, width, 100_000)
-        text = self.fontMetrics().boundingRect(area, Qt.TextFlag.TextWordWrap.value, super().text()).height()
-        height = max(text, self.fontMetrics().height()) + margins.top() + margins.bottom()
-        if height != self.minimumHeight() or height != self.maximumHeight():
-            self.setFixedHeight(height)
+    def paintEvent(self, _event) -> None:  # noqa: N802 (Qt)
+        # !T: Same call QLabel uses for plain text, so the style sheet color (error, warning) still applies
+        self.style().drawItemText(QPainter(self), self.contentsRect(), int(self.alignment()), self.palette(),
+                                  self.isEnabled(), self.shown_text(), self.foregroundRole())
 
 
 class PathEdit(QLineEdit):

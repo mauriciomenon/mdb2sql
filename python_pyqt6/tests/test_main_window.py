@@ -359,24 +359,33 @@ def test_data_tab_has_one_line_then_filters_grid_and_table_line(qtbot, window: M
     assert window.info_label.text() == "people: row 1 of 1 found"
 
 
-def test_long_bottom_bar_message_wraps_instead_of_being_cut(qtbot, window: MainWindow) -> None:
-    # janela estreita: a mensagem longa (caminho sem espacos) quebra a linha e a barra cresce so o necessario;
-    # Copiar e os testes leem o texto como ele e
+def test_long_bottom_bar_message_stays_on_one_line_cut_with_an_ellipsis(qtbot, window: MainWindow) -> None:
+    # decisao 7 (01/12, igual nas 4; REGRA_VISUAL:47): a barra fica em UMA linha; a mensagem longa (caminho sem
+    # espacos, erro) e cortada no fim com "…" e o texto inteiro fica na dica e no Log; Copiar e os testes leem o texto
+    # como ele e (ate 1.4.0 a mensagem quebrava a linha e a barra crescia)
     long = r"1 linha exportada para C:\Users\x\Downloads\Temp\mdb2sql_pendencias_2026-11-24\padrao\export\found.csv"
     window.resize(720, 800)
     qtbot.waitUntil(lambda: window.width() == 720, timeout=3000)
     window._set_message(window.status_label, "Loaded: people.duckdb (2 tables)")
     QApplication.processEvents()
     one_line = window.status_label.height()
-    window._set_message(window.status_label, long)
-    qtbot.waitUntil(lambda: window.status_label.height() > one_line, timeout=3000)
     label = window.status_label
-    assert label.text() == long and label.toolTip() == long
-    lines = label.fontMetrics().boundingRect(0, 0, label.width(), 10**5, Qt.TextFlag.TextWordWrap.value,
-                                             label.text().replace(chr(92), chr(92) + chr(0x200b))).height()
-    assert label.height() == lines > one_line  # as linhas que o texto pede, sem sobra
+    for text, error in ((long, False), (f"Could not open the file: {long}", True)):
+        window._set_message(label, text, error=error)
+        QApplication.processEvents()
+        assert label.text() == text and label.toolTip() == text and text in window.log_view.toPlainText()
+        assert label.height() == one_line
+        shown = label.shown_text()
+        assert shown.endswith("…") and text.startswith(shown[:-1])
+        assert label.fontMetrics().horizontalAdvance(shown) <= label.contentsRect().width()
+        if error:  # o texto cortado continua na cor do erro
+            image = label.grab().toImage()
+            assert window._alert_color("error") in {image.pixelColor(x, y).name() for x in range(image.width())
+                                                    for y in range(image.height())}
+    window.set_log_visible(True)  # erro lido: a barra volta a mostrar a ultima acao
     window._set_message(window.status_label, "Loaded: people.duckdb (2 tables)")
     qtbot.waitUntil(lambda: window.status_label.height() == one_line, timeout=3000)
+    assert label.shown_text() == "Loaded: people.duckdb (2 tables)"
 
 
 def test_flow_layout_wraps_and_gives_the_spare_width_to_the_search(qtbot) -> None:

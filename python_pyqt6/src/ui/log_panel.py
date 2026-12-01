@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
 )
 
 from shared.i18n import counted, tr
-from ui.widgets import WrapLabel
+from ui.widgets import ElideLabel
 
 
 LOG_LINES = 5000
@@ -151,8 +151,8 @@ class LogPanel:
     def _create_status_bar(self) -> None:
         # barra de baixo igual nas 4 versoes (Go): a esquerda a seta do Log e a mensagem; a direita o contador de nao
         # lidos do Log, as colunas ocultas e como o arquivo foi lido (fixo enquanto ele estiver aberto)
-        # janela estreita: a mensagem longa quebra a linha (a barra cresce so o necessario), nada cortado
-        self.status_label = WrapLabel()  # o centro da janela ja diz "No database loaded"
+        # UMA linha (decisao 7, igual nas 4): a mensagem longa e cortada no fim com "…"; inteira na dica e no Log
+        self.status_label = ElideLabel()  # o centro da janela ja diz "No database loaded"
         self._copy_menu_on(self.status_label)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)  # indeterminado: o backend nao informa percentual
