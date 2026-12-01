@@ -23,7 +23,7 @@
 }
 
 /* standard 22 (mockup v8): the label and the terms, the line under them, a faint line, the result (it takes the height
-   left, at least 200 px), the result actions, a faint line, the terms not found. The tab scrolls when it does not fit */
+   left), the result actions, a faint line, the terms not found. The tab scrolls only in a window smaller than 1280 x 800 */
 .terms {
   display: flex;
   flex-direction: column;
@@ -60,14 +60,14 @@
   margin-right: auto;
 }
 
-/* the result shrinks down to 200 px (the grid scrolls inside it), so the actions stay in view; less than that, the tab
-   scrolls */
+/* the result is the part that grows and shrinks, as in Python; its list and grid scroll inside. No 200 px minimum: at
+   1280 x 800 the whole tab fits, the not-found box and its Copy in view (as Tauri db48ca4) */
 .terms > .terms-result {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  flex: 1 1 200px;
-  min-height: 200px;
+  flex: 1 1 0;
+  min-height: 0;
 }
 
 .terms > .terms-result .terms-hits {
@@ -82,7 +82,7 @@
   display: flex;
   flex: 1;
   gap: 10px;
-  min-height: 120px;
+  min-height: 0;
 }
 
 .terms-hits .hits {

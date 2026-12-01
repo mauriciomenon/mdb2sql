@@ -4,7 +4,7 @@
 // box, the buttons of a row of one size, everything 20 px from the 4 edges (the x of the title 8 px)
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import App from './App.tsx';
 import { LANGS, translate } from './i18n';
 
@@ -132,5 +132,25 @@ describe('dialog layout in Edge', () => {
       const inside = parseFloat(s.outlineOffset) + parseFloat(s.outlineWidth) <= 0;
       expect([el.matches(':focus-visible'), inside, s.outlineColor !== s.backgroundColor, s.zIndex], el.textContent).toEqual([true, true, true, '1']);
     }
+  });
+
+  // as Tauri db48ca4: at 1280 x 800 (a 1264 x 761 page) and 720 wide the Advanced Search tab fits, the not-found box and
+  // its Copy in view (a 200 px minimum of the result made the tab scroll them away)
+  it.each([1264, 720])('fits the Advanced Search tab %i px wide', async (width) => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    await page.viewport(width, 761);
+    mount('en', {
+      SearchTerms: async () => ({ terms: ['a', 'b'], repeated: 0, hits: [{ term: 'a', table: 'RANGER_SOACCU', rows: 1 }], tables: [{ table: 'RANGER_SOACCU', rows: 1 }], notFound: ['b'] }),
+      TermRows: async () => ({ columns: ['ID', 'NAME'], rows: [{ ID: 1, NAME: 'Alpha' }], more: false }),
+    });
+    await open(t);
+    fireEvent.click(screen.getByRole('tab', { name: t('tab.terms') }));
+    fireEvent.change(screen.getByLabelText(t('tab.terms')), { target: { value: 'a\nb' } });
+    fireEvent.click(screen.getByRole('button', { name: t('terms.search') }));
+    await screen.findAllByText('Alpha', { selector: '.terms-hits td' });
+    const view = Math.min(innerHeight, document.querySelector('.terms').getBoundingClientRect().bottom);
+    const below = ['.terms-missing textarea', '.terms-missing button'].map((s) => document.querySelector(s).getBoundingClientRect().bottom - view);
+    await page.viewport(1280, 800);
+    expect(below.filter((d) => d > 0.5)).toEqual([]);
   });
 });
