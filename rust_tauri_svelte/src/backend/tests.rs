@@ -445,10 +445,10 @@ mod tests {
                 (rows, start.elapsed())
             });
             std::thread::sleep(Duration::from_millis(150)); // o comando ja pegou a trava e preparou a contagem
-            let manager = state.db_manager.lock().unwrap();
+            let open = state.db_manager.open.lock().unwrap();
             assert!(!done.load(Ordering::SeqCst), "the count kept the database lock until it ended");
-            manager.close();
-            drop(manager);
+            drop(open);
+            state.db_manager.close();
             let (rows, count_time) = counting.join().unwrap();
             eprintln!("open {open_time:?}, count {count_time:?}");
             assert_eq!(rows, Ok(None), "closed while counting: the count stops");
@@ -466,7 +466,7 @@ mod tests {
         let path = sample_duckdb(dir.path());
         let state = AppState::new(Default::default(), None);
         open_database(&state, path.to_string_lossy().into_owned(), None, &mut no_progress()).unwrap();
-        let before = state.db_manager.lock().unwrap().current_path();
+        let before = state.db_manager.current_path();
         assert!(before.is_some());
         let temp = converted::new_temp_path("kept.sqlite", None).unwrap();
         std::fs::write(&temp, b"").unwrap();
@@ -474,14 +474,14 @@ mod tests {
         let terms = state.terms_run.load(std::sync::atomic::Ordering::SeqCst);
         let missing = dir.path().join("nao_existe.duckdb").to_string_lossy().into_owned();
         assert_eq!(open_database(&state, missing.clone(), None, &mut no_progress()).err(), Some(format!("[[err.badPath]] {missing}")));
-        assert_eq!(state.db_manager.lock().unwrap().current_path(), before, "a failed open keeps the open database");
+        assert_eq!(state.db_manager.current_path(), before, "a failed open keeps the open database");
         assert!(state.converted.lock().unwrap().is_some() && temp.is_file(), "a failed open keeps the unsaved conversion");
         assert_eq!(state.terms_run.load(std::sync::atomic::Ordering::SeqCst), terms, "and the term search of the open database");
         let _ = std::thread::scope(|s| s.spawn(|| {
-            let _guard = state.db_manager.lock().unwrap();
+            let _guard = (state.db_manager.open.lock().unwrap(), state.switching.lock().unwrap());
             panic!("a command panicked holding the lock");
         }).join());
-        assert!(state.db_manager.is_poisoned());
+        assert!(state.db_manager.open.is_poisoned() && state.switching.is_poisoned());
         assert_eq!(count_rows(&state), Ok(Some(vec![Some(5), Some(2)])));
         let opened = open_database(&state, path.to_string_lossy().into_owned(), None, &mut no_progress()).unwrap();
         assert_eq!(opened.tables, ["Other table", "points"]);
@@ -1750,6 +1750,51 @@ mod tests {
             assert_eq!(per_table, 0, "whole {whole}: a temporary table per searched table");
             assert_eq!(terms::rows(&conn, "points", usize::MAX).unwrap().rows.len(), 1, "the grid still reads the hit row");
         }
+    }
+
+    // onda 4 (item 2): a pesquisa em todas as tabelas segura a trava do banco aberto so ate a conexao propria; a
+    // varredura roda sem ela (antes a trava ficava presa ate a ultima tabela: abrir uma tabela esperava) e para quando
+    // outro banco abre
+    #[test]
+    fn search_all_tables_scans_outside_the_lock_and_stops_when_the_database_changes() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::{Duration, Instant};
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("slow_scan.duckdb");
+        let conn = duckdb::Connection::open(&path).unwrap();
+        conn.execute_batch("CREATE VIEW a_slow AS SELECT i::VARCHAR AS v FROM range(400000000) t(i) WHERE hash(i) % 7 = 0; CREATE TABLE b AS SELECT 'x' AS v;")
+            .unwrap();
+        drop(conn);
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let done = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            let scanning = s.spawn(|| {
+                let found = manager.search_tables("zzz", &|| false);
+                done.store(true, Ordering::SeqCst);
+                found
+            });
+            std::thread::sleep(Duration::from_millis(300)); // a varredura ja comecou (a_slow leva segundos)
+            let t = Instant::now();
+            assert_eq!(manager.get_row_count("b", &[], "").unwrap(), 1);
+            assert!(!done.load(Ordering::SeqCst), "the scan ended before the count: the test proves nothing");
+            assert!(t.elapsed() < Duration::from_secs(1), "the count waited for the scan: {:?}", t.elapsed());
+            manager.close();
+            let found = scanning.join().unwrap();
+            assert_eq!(found.err().as_deref(), Some("[[err.searchCancelled]]"), "closed while scanning: the scan stops");
+        });
+    }
+
+    // onda 4 (item 2, revisao das travas): um panic dentro da transacao so de leitura da aba SQL desfaz a transacao antes
+    // de seguir (antes a conexao do banco aberto ficava presa nela e o proximo SQL falhava)
+    #[test]
+    fn a_panic_inside_rolled_back_leaves_no_open_transaction() {
+        use crate::backend::db_manager::rolled_back;
+        let conn = duckdb::Connection::open_in_memory().unwrap();
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rolled_back(&conn, |_| -> Result<(), String> { panic!("query panicked") })));
+        assert!(panicked.is_err());
+        let one = |c: &duckdb::Connection| c.query_row("SELECT 1", [], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string());
+        assert_eq!(rolled_back(&conn, one), Ok(1), "the next read-only transaction starts");
     }
 
     // BRIEF secoes 13 a e 20: Valor inteiro com numeros, regra frouxa SO no termo (formato EUA ou BR/Europa), comparado

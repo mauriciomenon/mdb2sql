@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 // NIVEL BASICO: Struct que representa schema de uma coluna
 // NIVEL TECNICO: Serializable for JSON responses to frontend
@@ -63,6 +63,14 @@ pub(crate) fn format_of(path: &Path) -> Option<Format> {
 // identificador SQL entre aspas duplas, aspas internas dobradas
 pub(crate) fn ident(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
+}
+
+// NIVEL BASICO: Trava de um estado do app; um comando que entrou em panico com ela nao trava os outros (revisao das
+// travas, onda 4): cada estado e trocado inteiro (banco aberto, convertido, resultado da pesquisa, configuracoes), a
+// tabela do SQLite copiada pela metade e refeita na proxima copia (DROP IF EXISTS) e a transacao da aba SQL e desfeita
+// tambem no panico (rolled_back): nada fica pela metade para quem pega a trava depois
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 // literal de texto SQL entre aspas simples
@@ -464,10 +472,11 @@ fn new_duckdb() -> Result<Engine, String> {
 // it explains, so a write under it fails in the READ ONLY transaction
 pub(crate) fn rolled_back<T>(conn: &Connection, f: impl FnOnce(&Connection) -> Result<T, String>) -> Result<T, String> {
     conn.execute_batch("BEGIN TRANSACTION READ ONLY").map_err(|e| e.to_string())?;
-    let result = f(conn);
-    // ROLLBACK que falha deixa a conexao numa transacao (o proximo BEGIN falharia): vira o erro, depois do erro de `f`
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(conn)));
+    // ROLLBACK que falha deixa a conexao numa transacao (o proximo BEGIN falharia): vira o erro, depois do erro de `f`;
+    // um panic em `f` tambem desfaz antes de seguir (a conexao do banco aberto nunca fica presa na transacao)
     let undone = conn.execute_batch("ROLLBACK").map_err(|e| e.to_string());
-    result.and_then(|value| undone.map(|()| value))
+    result.unwrap_or_else(|panic| std::panic::resume_unwind(panic)).and_then(|value| undone.map(|()| value))
 }
 
 // NIVEL BASICO: Access -> SQLite temporario, uma vez: le com tipos (ODBC ou mdbtools) num DuckDB em memoria e
@@ -499,7 +508,7 @@ fn convert_access(
 
 // NIVEL BASICO: Banco aberto: motor, caminho, catalogo onde estao as tabelas e, se for SQLite, o arquivo de onde as
 // tabelas sao copiadas sob demanda
-struct OpenDb {
+pub(crate) struct OpenDb {
     engine: Engine,
     path: String,
     catalog: &'static str,
@@ -638,7 +647,7 @@ pub(crate) fn schema_select(table: Option<&str>, labels: &[String]) -> Result<St
 // NIVEL BASICO: Manager de banco DuckDB com conexao thread-safe
 // NIVEL TECNICO: Mutex ensures safe concurrent access from Tauri commands
 pub struct DBManager {
-    open: Mutex<Option<OpenDb>>,
+    pub(crate) open: Mutex<Option<OpenDb>>,
     // sobe a cada abertura que deu certo e ao fechar: a contagem de linhas do banco anterior ve o numero mudar e para
     opened: Arc<AtomicU64>,
 }
@@ -723,7 +732,7 @@ impl DBManager {
                 (engine, format!("{used} → SQLite"), "memory", None)
             }
         };
-        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut open = lock(&self.open);
         *open = Some(OpenDb { engine, path, catalog, sqlite });
         self.opened.fetch_add(1, Ordering::SeqCst);
         Ok(Connected { source, converted })
@@ -731,7 +740,7 @@ impl DBManager {
 
     // NIVEL BASICO: Fecha o banco aberto (o SQLite convertido e cuidado por quem chamou)
     pub fn close(&self) {
-        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut open = lock(&self.open);
         *open = None;
         self.opened.fetch_add(1, Ordering::SeqCst);
     }
@@ -739,14 +748,14 @@ impl DBManager {
     // NIVEL BASICO: Copia do SQLite aberto para o DuckDB a tabela `only` (com None, todas) que ainda falta; nos outros
     // formatos nao ha nada a copiar
     fn load(&self, only: Option<&str>) -> Result<(), String> {
-        match self.open.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+        match lock(&self.open).as_mut() {
             Some(OpenDb { engine, sqlite: Some(file), .. }) => file.load(&engine.conn, only),
             _ => Ok(()),
         }
     }
 
     fn with_open<T>(&self, f: impl FnOnce(&OpenDb) -> Result<T, String>) -> Result<T, String> {
-        match self.open.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+        match lock(&self.open).as_ref() {
             None => Err("[[err.noDatabase]]".to_string()),
             Some(open) => f(open),
         }
@@ -758,7 +767,7 @@ impl DBManager {
 
     // NIVEL BASICO: Caminho do banco aberto (pasta padrao dos dialogos de salvar)
     pub fn current_path(&self) -> Option<String> {
-        self.open.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(|open| open.path.clone())
+        lock(&self.open).as_ref().map(|open| open.path.clone())
     }
 
     // NIVEL BASICO: Conexao propria para a exportacao (e a pesquisa de termos) rodar em outra thread sem travar a grade;
@@ -780,7 +789,7 @@ impl DBManager {
     // NIVEL BASICO: Contagem das linhas de cada tabela da lista (coluna Linhas, como no Zig), para rodar depois e fora
     // deste lock (RowCount::run)
     pub fn row_count(&self) -> Result<RowCount, String> {
-        let guard = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        let guard = lock(&self.open);
         let open = guard.as_ref().ok_or("[[err.noDatabase]]")?;
         let (tables, counter) = match &open.sqlite {
             Some(file) => (file.tables.clone(), Counter::Sqlite(sqlite_io::open_read_only(Path::new(&open.path))?)),
@@ -920,29 +929,30 @@ impl DBManager {
     // com a mesma pesquisa mostra o mesmo numero.
     // NIVEL TECNICO: the columns of every table come from one information_schema query (no PRAGMA per table), then
     // one COUNT per table. The time is the CAST and lower(strip_accents()) of every cell (measured on DB3 in tests.rs)
-    // stop() true (outra pesquisa comecou): para antes da proxima tabela com [[err.searchCancelled]]
+    // stop() true (outra pesquisa comecou) ou outro banco aberto: para antes da proxima tabela com [[err.searchCancelled]]
+    // (onda 4) a trava do banco aberto so ate a conexao propria: abrir uma tabela nao espera a varredura
     pub fn search_tables(&self, search: &str, stop: &dyn Fn() -> bool) -> Result<Vec<Found>, String> {
         self.load(None)?;
-        self.with_conn(|conn| {
-            let columns = all_columns(conn)?;
-            let mut found = Vec::new();
-            for table in list_tables(conn)? {
-                if stop() {
-                    return Err("[[err.searchCancelled]]".to_string());
-                }
-                let Some((cond, params)) = columns.get(&table).and_then(|cols| search_condition(cols, search)) else {
-                    continue;
-                };
-                let query = format!("SELECT COUNT(*) FROM {} WHERE {cond}", ident(&table));
-                let count: i64 = conn
-                    .query_row(&query, duckdb::params_from_iter(params), |row| row.get(0))
-                    .map_err(|e| format!("[[err.countRows]] {table}: {e}"))?;
-                if count > 0 {
-                    found.push(Found { table, count });
-                }
+        let run = self.opened.load(Ordering::SeqCst);
+        let conn = self.with_open(clone_connection)?;
+        let columns = all_columns(&conn)?;
+        let mut found = Vec::new();
+        for table in list_tables(&conn)? {
+            if stop() || self.opened.load(Ordering::SeqCst) != run {
+                return Err("[[err.searchCancelled]]".to_string());
             }
-            Ok(found)
-        })
+            let Some((cond, params)) = columns.get(&table).and_then(|cols| search_condition(cols, search)) else {
+                continue;
+            };
+            let query = format!("SELECT COUNT(*) FROM {} WHERE {cond}", ident(&table));
+            let count: i64 = conn
+                .query_row(&query, duckdb::params_from_iter(params), |row| row.get(0))
+                .map_err(|e| format!("[[err.countRows]] {table}: {e}"))?;
+            if count > 0 {
+                found.push(Found { table, count });
+            }
+        }
+        Ok(found)
     }
 
     // NIVEL BASICO: WHERE das linhas da tabela que a grade achou (filtros e pesquisa, a mesma regra da grade e da

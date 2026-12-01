@@ -11,14 +11,14 @@
 mod backend;
 
 use backend::converted::{self, Converted};
-use backend::db_manager::{self, ColumnSchema, DBManager, Filter, Found, SqlResult, Step, TablePage};
+use backend::db_manager::{self, ColumnSchema, DBManager, Filter, Found, SqlResult, Step, TablePage, lock};
 use backend::display::DisplayWarning;
 use backend::export::{self, Source, Summary};
 use backend::terms::{self, TermHit};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 // NIVEL BASICO: Resultado da ultima pesquisa de termos: a conexao com as tabelas temporarias dos acertos e as tabelas
@@ -29,10 +29,12 @@ struct TermsRun {
 }
 
 // NIVEL BASICO: Estado global: banco aberto, pedido de cancelar a exportacao e o SQLite convertido do Access
-// NIVEL TECNICO: `converted` has its own lock so the close button never waits for a long import holding
-// db_manager; `exiting` lets the final close through after the user answered the question asked on exit
+// NIVEL TECNICO: every lock guards only its own field, held only while it is read or swapped (onda 4: no lock around
+// the whole DBManager, which has its own); `switching` keeps one open or close at a time. `exiting` lets the final
+// close through after the user answered the question asked on exit
 struct AppState {
-    db_manager: Mutex<DBManager>,
+    db_manager: DBManager,
+    switching: Mutex<()>,
     // as configuracoes gravadas (backend::settings), lidas ao abrir; save_setting muda e grava
     settings: Mutex<backend::settings::Settings>,
     cancel_export: AtomicBool,
@@ -54,7 +56,8 @@ struct AppState {
 impl AppState {
     fn new(settings: backend::settings::Settings, display_warning: Option<DisplayWarning>) -> Self {
         AppState {
-            db_manager: Mutex::new(DBManager::new()),
+            db_manager: DBManager::new(),
+            switching: Mutex::new(()),
             settings: Mutex::new(settings),
             cancel_export: AtomicBool::new(false),
             exporting: AtomicBool::new(false),
@@ -71,18 +74,24 @@ impl AppState {
     // fechar a janela (X, Alt+F4) so e segurado com exportacao em andamento ou SQLite convertido nao salvo, e nunca
     // depois que a interface resolveu e chamou exit_app
     fn holds_close(&self) -> bool {
-        let pending = self.exporting.load(Ordering::SeqCst) || self.converted.lock().unwrap_or_else(PoisonError::into_inner).is_some();
+        let pending = self.exporting.load(Ordering::SeqCst) || lock(&self.converted).is_some();
         !self.exiting.load(Ordering::SeqCst) && pending
     }
 
     // outro banco (ou nenhum): a pesquisa de termos em andamento para e o resultado guardado some
     fn drop_terms(&self) {
         self.terms_run.fetch_add(1, Ordering::SeqCst);
-        if let Some((_, handle)) = self.terms_interrupt.lock().unwrap_or_else(PoisonError::into_inner).take() {
+        if let Some((_, handle)) = lock(&self.terms_interrupt).take() {
             handle.interrupt();
         }
-        self.terms.lock().unwrap_or_else(PoisonError::into_inner).take();
+        lock(&self.terms).take();
     }
+}
+
+// NIVEL BASICO: O trabalho de um comando (DuckDB, arquivos, caixa de salvar) roda numa thread de bloqueio, nunca nas
+// threads do Tokio que atendem a janela e os outros comandos; um panic vira erro na tela (antes a resposta nao chegava)
+async fn blocking<T: Send + 'static>(app: AppHandle, work: impl FnOnce(&AppState, &AppHandle) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || work(&app.state::<AppState>(), &app)).await.map_err(|e| e.to_string())?
 }
 
 // NIVEL BASICO: Banco aberto: caminho absoluto, tabelas, por qual caminho foi lido e se ha SQLite convertido (as linhas
@@ -132,30 +141,34 @@ fn startup_path() -> String {
 // salvo do banco anterior e apagado quando o novo banco abre (a interface poe a linha no Log).
 // saved: o arquivo salvo deste mesmo Access (SQLite ou DuckDB), sem mudanca nos dois (a interface conferiu as chaves de
 // file_key): e ele que abre, sem converter de novo nem perguntar ao sair; titulo e caminho na tela continuam os do Access
-// NIVEL TECNICO: async so a long Access import runs off the main thread; progress goes as events. The row counts of
-// the table list are not waited for here (table_rows, asked after the first table shows)
-#[tauri::command(async)]
-fn load_database(app: AppHandle, db_path: String, saved: Option<String>, state: State<'_, AppState>) -> Result<Opened, String> {
-    let opened = open_database(&state, db_path, saved, &mut |step, done, total, item| {
-        // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
-        let _ = app.emit("open-progress", OpenProgress { step, done, total, item });
-    })?;
-    // o titulo so muda quando a abertura inteira (com a lista) deu certo: uma falha nao deixa o titulo do arquivo novo
-    show_title(&app, Some(&opened.path));
-    Ok(opened)
+// NIVEL TECNICO: a long Access import runs off the window (blocking); progress goes as events. The row counts of the
+// table list are not waited for here (table_rows, asked after the first table shows)
+#[tauri::command]
+async fn load_database(app: AppHandle, db_path: String, saved: Option<String>) -> Result<Opened, String> {
+    blocking(app, move |state, app| {
+        let opened = open_database(state, db_path, saved, &mut |step, done, total, item| {
+            // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
+            let _ = app.emit("open-progress", OpenProgress { step, done, total, item });
+        })?;
+        // o titulo so muda quando a abertura inteira (com a lista) deu certo: uma falha nao deixa o titulo do arquivo novo
+        show_title(app, Some(&opened.path));
+        Ok(opened)
+    })
+    .await
 }
 
 // NIVEL BASICO: O que load_database faz, sem a janela: abre, troca o estado (pesquisa de termos, convertido) e lista as
 // tabelas. Se falhar, o banco anterior e o resultado dele continuam
 fn open_database(state: &AppState, db_path: String, saved: Option<String>, progress: &mut dyn FnMut(Step, usize, usize, &str)) -> Result<Opened, String> {
-    let manager = state.db_manager.lock().unwrap_or_else(PoisonError::into_inner);
+    let _switching = lock(&state.switching);
+    let manager = &state.db_manager;
     let path = db_path; // vazio ou relativo: "Arquivo nao encontrado" (a interface manda o vazio para a caixa de escolher)
     let connected = manager.connect(saved.as_deref().unwrap_or(&path), progress)?;
     // abriu: a pesquisa de termos do banco anterior para e some (se falhar, o anterior e o resultado dele continuam)
     state.drop_terms();
     let has_converted = connected.converted.is_some();
     let beside = connected.converted.as_ref().and_then(Converted::beside).map(|dir| dir.to_string_lossy().into_owned());
-    *state.converted.lock().unwrap_or_else(PoisonError::into_inner) = connected.converted;
+    *lock(&state.converted) = connected.converted;
     let opened = match saved {
         Some(_) => manager.validate_database_path(&path).unwrap_or(path),
         None => manager.current_path().unwrap_or(path),
@@ -173,60 +186,65 @@ fn open_database(state: &AppState, db_path: String, saved: Option<String>, progr
 
 // NIVEL BASICO: Coluna Linhas da lista de tabelas, pedida pela interface depois que a lista e a 1a tabela aparecem: as
 // linhas de cada tabela, na ordem da lista. null: outro banco abriu ou este fechou no meio (a contagem parou)
-// NIVEL TECNICO: the count runs on its own connection after the db_manager lock is released, so opening a table,
-// closing or opening another file never waits for it
-#[tauri::command(async)]
-fn table_rows(state: State<'_, AppState>) -> Result<Option<Vec<Option<i64>>>, String> {
-    count_rows(&state)
+// NIVEL TECNICO: the count runs on its own connection after the lock of the open database is released, so opening a
+// table, closing or opening another file never waits for it
+#[tauri::command]
+async fn table_rows(app: AppHandle) -> Result<Option<Vec<Option<i64>>>, String> {
+    blocking(app, |state, _| count_rows(state)).await
 }
 
 fn count_rows(state: &AppState) -> Result<Option<Vec<Option<i64>>>, String> {
     // a trava do banco aberto so ate preparar a contagem: contar roda sem ela
-    let count = state.db_manager.lock().unwrap_or_else(PoisonError::into_inner).row_count()?;
-    Ok(count.run())
+    Ok(state.db_manager.row_count()?.run())
 }
 
 // NIVEL BASICO: Fecha o banco (Arquivo > Fechar); o SQLite convertido que ainda existir e apagado
-#[tauri::command(async)]
-fn close_database(app: AppHandle, state: State<'_, AppState>) {
-    state.drop_terms();
-    state.converted.lock().unwrap_or_else(PoisonError::into_inner).take();
-    state.db_manager.lock().unwrap_or_else(PoisonError::into_inner).close();
-    show_title(&app, None);
+#[tauri::command]
+async fn close_database(app: AppHandle) -> Result<(), String> {
+    blocking(app, |state, app| {
+        let _switching = lock(&state.switching);
+        state.drop_terms();
+        lock(&state.converted).take();
+        state.db_manager.close();
+        show_title(app, None);
+        Ok(())
+    })
+    .await
 }
 
 // NIVEL BASICO: Na abertura do app: apaga os SQLite convertidos que uma execucao anterior deixou (o app caiu), nas
 // pastas temporarias e nas pastas de originais que a interface guardou; devolve quantos (linha do Log)
-#[tauri::command(async)]
-fn clean_stale(beside: Vec<String>) -> usize {
-    converted::clean_all(&beside)
+#[tauri::command]
+async fn clean_stale(app: AppHandle, beside: Vec<String>) -> Result<usize, String> {
+    blocking(app, move |_, _| Ok(converted::clean_all(&beside))).await
 }
 
 // NIVEL BASICO: Caixa de salvar de Arquivo > Salvar e Salvar como: types = [nome do tipo, extensao] na ordem do app,
 // selected = o tipo ja marcado. Devolve [caminho, tipo marcado] ou null (cancelada)
-#[tauri::command(async)]
-fn save_dialog(
-    window: tauri::WebviewWindow,
-    title: String,
-    path: String,
-    types: Vec<(String, String)>,
-    selected: usize,
-) -> Option<(String, usize)> {
-    backend::save_dialog::pick(&window, &title, Path::new(&path), &types, selected)
-        .map(|(path, index)| (path.to_string_lossy().into_owned(), index))
+#[tauri::command]
+async fn save_dialog(window: tauri::WebviewWindow, title: String, path: String, types: Vec<(String, String)>, selected: usize) -> Result<Option<(String, usize)>, String> {
+    blocking(window.app_handle().clone(), move |_, _| {
+        let picked = backend::save_dialog::pick(&window, &title, Path::new(&path), &types, selected);
+        Ok(picked.map(|(path, index)| (path.to_string_lossy().into_owned(), index)))
+    })
+    .await
 }
 
 // NIVEL BASICO: Apaga o SQLite convertido (banco salvo, ou fechado sem salvar)
-#[tauri::command(async)]
-fn discard_converted(state: State<'_, AppState>) {
-    state.converted.lock().unwrap_or_else(PoisonError::into_inner).take();
+#[tauri::command]
+async fn discard_converted(app: AppHandle) -> Result<(), String> {
+    blocking(app, |state, _| {
+        lock(&state.converted).take();
+        Ok(())
+    })
+    .await
 }
 
 // NIVEL BASICO: Chave do arquivo (caminho, tamanho e data) para reconhecer o Access ja convertido e salvo; null se o
 // arquivo nao existe
-#[tauri::command(async)]
-fn file_key(path: String) -> Option<String> {
-    converted::file_key(Path::new(&path))
+#[tauri::command]
+async fn file_key(app: AppHandle, path: String) -> Result<Option<String>, String> {
+    blocking(app, move |_, _| Ok(converted::file_key(Path::new(&path)))).await
 }
 
 // NIVEL BASICO: Sai do app depois que a interface resolveu a exportacao em andamento e o SQLite convertido
@@ -235,7 +253,7 @@ fn exit_app(app: AppHandle, state: State<'_, AppState>) {
     state.exiting.store(true, Ordering::SeqCst);
     state.drop_terms(); // pesquisa em andamento: cancela sem perguntar
     state.search_run.fetch_add(1, Ordering::SeqCst);
-    state.converted.lock().unwrap_or_else(PoisonError::into_inner).take();
+    lock(&state.converted).take();
     app.exit(0);
 }
 
@@ -247,8 +265,9 @@ fn display_warning(state: State<'_, AppState>) -> Option<DisplayWarning> {
 
 // NIVEL BASICO: GetTableData retorna ate `limit` linhas (default 100) a partir da `offset` (paginas) que passam pelos filtros e pela pesquisa e, a
 // parte, as linhas marcadas (`marked` = identidades que a tela guarda), com a identidade de cada linha
-#[tauri::command(async)]
-fn get_table_data(
+#[tauri::command]
+async fn get_table_data(
+    app: AppHandle,
     table_name: String,
     limit: i32,
     offset: i64,
@@ -256,38 +275,38 @@ fn get_table_data(
     search: String,
     marked: Vec<serde_json::Value>,
     sort: Option<db_manager::Sort>,
-    state: State<'_, AppState>,
 ) -> Result<TablePage, String> {
-    let manager = state.db_manager.lock().unwrap_or_else(PoisonError::into_inner);
     let limit = if limit <= 0 { 100 } else { limit };
-    manager.table_page(&table_name, limit, offset.max(0), &filters, &search, &marked, sort.as_ref())
+    blocking(app, move |state, _| state.db_manager.table_page(&table_name, limit, offset.max(0), &filters, &search, &marked, sort.as_ref())).await
 }
 
 // NIVEL BASICO: GetRowCount retorna quantas linhas passam pelos filtros e pela pesquisa (sem nada: o total)
-#[tauri::command(async)]
-fn get_row_count(table_name: String, filters: Vec<Filter>, search: String, state: State<'_, AppState>) -> Result<i64, String> {
-    state.db_manager.lock().unwrap_or_else(PoisonError::into_inner).get_row_count(&table_name, &filters, &search)
+#[tauri::command]
+async fn get_row_count(app: AppHandle, table_name: String, filters: Vec<Filter>, search: String) -> Result<i64, String> {
+    blocking(app, move |state, _| state.db_manager.get_row_count(&table_name, &filters, &search)).await
 }
 
 // NIVEL BASICO: Pesquisa da aba Data em todas as tabelas: cada tabela com linhas achadas e quantas. Uma pesquisa
-// nova faz a anterior parar na proxima tabela (digitar t, te, ten nao enfileira tres pesquisas inteiras no lock)
-#[tauri::command(async)]
-fn search_all_tables(search: String, state: State<'_, AppState>) -> Result<Vec<Found>, String> {
-    let run = state.search_run.fetch_add(1, Ordering::SeqCst) + 1;
-    let stop = || state.search_run.load(Ordering::SeqCst) != run;
-    state.db_manager.lock().unwrap_or_else(PoisonError::into_inner).search_tables(&search, &stop)
+// nova faz a anterior parar na proxima tabela (digitar t, te, ten nao enfileira tres pesquisas inteiras)
+#[tauri::command]
+async fn search_all_tables(app: AppHandle, search: String) -> Result<Vec<Found>, String> {
+    blocking(app, move |state, _| {
+        let run = state.search_run.fetch_add(1, Ordering::SeqCst) + 1;
+        state.db_manager.search_tables(&search, &|| state.search_run.load(Ordering::SeqCst) != run)
+    })
+    .await
 }
 
 // NIVEL BASICO: GetTableSchema retorna schema da tabela
-#[tauri::command(async)]
-fn get_table_schema(table_name: String, state: State<'_, AppState>) -> Result<Vec<ColumnSchema>, String> {
-    state.db_manager.lock().unwrap_or_else(PoisonError::into_inner).get_table_schema(&table_name)
+#[tauri::command]
+async fn get_table_schema(app: AppHandle, table_name: String) -> Result<Vec<ColumnSchema>, String> {
+    blocking(app, move |state, _| state.db_manager.get_table_schema(&table_name)).await
 }
 
 // NIVEL BASICO: SQL da aba SQL (so comandos de leitura), ate `limit` linhas
-#[tauri::command(async)]
-fn run_sql(sql: String, limit: usize, state: State<'_, AppState>) -> Result<SqlResult, String> {
-    state.db_manager.lock().unwrap_or_else(PoisonError::into_inner).run_sql(&sql, limit.max(1))
+#[tauri::command]
+async fn run_sql(app: AppHandle, sql: String, limit: usize) -> Result<SqlResult, String> {
+    blocking(app, move |state, _| state.db_manager.run_sql(&sql, limit.max(1))).await
 }
 
 // mesmo arquivo do banco aberto? (exportar por cima dele destruiria a origem)
@@ -300,8 +319,8 @@ fn same_file(a: &str, b: &Path) -> bool {
 
 // NIVEL BASICO: Recusa gravar por cima do arquivo aberto ou do temporario da conversao ([[err.sameFile]])
 fn check_target(state: &AppState, target: &Path) -> Result<(), String> {
-    let open = state.db_manager.lock().unwrap_or_else(PoisonError::into_inner).current_path();
-    let temp = state.converted.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(|lite| lite.path().to_string_lossy().into_owned());
+    let open = state.db_manager.current_path();
+    let temp = lock(&state.converted).as_ref().map(|lite| lite.path().to_string_lossy().into_owned());
     if open.into_iter().chain(temp).any(|source| same_file(&source, target)) {
         return Err("[[err.sameFile]]".to_string());
     }
@@ -343,11 +362,15 @@ impl Drop for Exporting<'_> {
 // NIVEL BASICO: Exporta (ou salva o banco) conforme o pedido
 // NIVEL TECNICO: runs on its own DuckDB connection, so the grid keeps working; progress goes as
 // "export-progress" events and cancel_export stops it at the next table or every 10.000 rows
-#[tauri::command(async)]
-fn export(app: AppHandle, state: State<'_, AppState>, request: ExportRequest) -> Result<Summary, String> {
-    let conn = state.db_manager.lock().unwrap_or_else(PoisonError::into_inner).export_connection()?;
+#[tauri::command]
+async fn export(app: AppHandle, request: ExportRequest) -> Result<Summary, String> {
+    blocking(app, move |state, app| export_request(state, app, &request)).await
+}
+
+fn export_request(state: &AppState, app: &AppHandle, request: &ExportRequest) -> Result<Summary, String> {
+    let conn = state.db_manager.export_connection()?;
     let target = Path::new(&request.path);
-    check_target(&state, target)?;
+    check_target(state, target)?;
     state.cancel_export.store(false, Ordering::SeqCst);
     state.exporting.store(true, Ordering::SeqCst);
     let _exporting = Exporting(&state.exporting);
@@ -366,20 +389,20 @@ fn export(app: AppHandle, state: State<'_, AppState>, request: ExportRequest) ->
         "database" => export::export_database(&conn, format, target, &mut progress),
         // Arquivo > Salvar do Access convertido em SQLite: copia o temporario (a caixa de salvar ja perguntou se
         // substitui); ele continua ate a interface dizer que o banco esta salvo (discard_converted)
-        "converted" => save_converted(&state, target, &mut progress),
+        "converted" => save_converted(state, target, &mut progress),
         "table" => {
             let table = table()?;
             let source = if request.filters.is_empty() && request.search.trim().is_empty() {
                 Source::Table(table)
             } else {
-                let (filter, params) = state.db_manager.lock().unwrap_or_else(PoisonError::into_inner).rows_where(&table, &request.filters, &request.search)?;
+                let (filter, params) = state.db_manager.rows_where(&table, &request.filters, &request.search)?;
                 Source::Rows(table, filter, params)
             };
             export::export_source(&conn, &source, format, target, &mut progress)
         }
         "marked" => {
             let table = table()?;
-            let (filter, params) = state.db_manager.lock().unwrap_or_else(PoisonError::into_inner).marked_where(&table, &request.ids)?;
+            let (filter, params) = state.db_manager.marked_where(&table, &request.ids)?;
             export::export_source(&conn, &Source::Rows(table, filter, params), format, target, &mut progress)
         }
         "schema" => {
@@ -389,7 +412,7 @@ fn export(app: AppHandle, state: State<'_, AppState>, request: ExportRequest) ->
         }
         "sql" => {
             let sql = request.sql.clone().ok_or("No SQL to export")?;
-            state.db_manager.lock().unwrap_or_else(PoisonError::into_inner).check_read_only(&sql)?;
+            state.db_manager.check_read_only(&sql)?;
             let source = Source::Sql(sql);
             // como na aba SQL: o que o resultado rodar e desfeito no fim
             db_manager::rolled_back(&conn, |conn| export::export_source(conn, &source, format, target, &mut progress))
@@ -397,7 +420,7 @@ fn export(app: AppHandle, state: State<'_, AppState>, request: ExportRequest) ->
         "found" => {
             // as tabelas que a busca acha e, de cada uma, as linhas achadas (a mesma regra da grade)
             let sources = {
-                let manager = state.db_manager.lock().unwrap_or_else(PoisonError::into_inner);
+                let manager = &state.db_manager;
                 let found = manager.search_tables(&request.search, &cancelled);
                 let found = found.map_err(|e| if cancelled() { "[[err.exportCancelled]]".to_string() } else { e })?;
                 let rows = |f: Found| manager.rows_where(&f.table, &[], &request.search).map(|(filter, params)| Source::Rows(f.table, filter, params));
@@ -407,7 +430,7 @@ fn export(app: AppHandle, state: State<'_, AppState>, request: ExportRequest) ->
         }
         "tables" => export::export_folder(&conn, &db_manager::list_tables(&conn)?, target, &mut progress),
         "terms" => {
-            let slot = state.terms.lock().unwrap_or_else(PoisonError::into_inner);
+            let slot = lock(&state.terms);
             let run = slot.as_ref().ok_or("[[err.searchCancelled]]")?;
             let names = terms::report(&run.conn, &run.tables)?;
             match format {
@@ -423,21 +446,24 @@ fn export(app: AppHandle, state: State<'_, AppState>, request: ExportRequest) ->
 // nada pela metade no destino)
 fn save_converted(state: &AppState, target: &Path, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<Summary, String> {
     // o caminho sai do lock antes de copiar: o X da janela (on_window_event) le o mesmo lock na thread da interface
-    let source = state.converted.lock().unwrap_or_else(PoisonError::into_inner).as_ref().ok_or("[[err.noConverted]]")?.path().to_path_buf();
+    let source = lock(&state.converted).as_ref().ok_or("[[err.noConverted]]")?.path().to_path_buf();
     progress(0, 1, &target.to_string_lossy())?;
     export::via_partial(target, |partial| std::fs::copy(&source, partial).map(|_| ()).map_err(|e| e.to_string())).map(|_| Summary { count: 1, sheets: None })
 }
 
 // NIVEL BASICO: Exportacao para pasta ("tables" e o relatorio de termos em CSV): quantos dos arquivos que ela grava ja
 // existem ali (a interface pergunta uma vez so se substitui)
-#[tauri::command(async)]
-fn export_existing(state: State<'_, AppState>, request: ExportRequest) -> Result<usize, String> {
-    let names = match request.scope.as_str() {
-        // relatorio: um arquivo por tabela com acerto, com o nome dela
-        "terms" => state.terms.lock().unwrap_or_else(PoisonError::into_inner).as_ref().ok_or("[[err.searchCancelled]]")?.tables.clone(),
-        _ => state.db_manager.lock().unwrap_or_else(PoisonError::into_inner).list_tables()?,
-    };
-    Ok(export::csv_files(Path::new(&request.path), &names).iter().filter(|file| file.exists()).count())
+#[tauri::command]
+async fn export_existing(app: AppHandle, request: ExportRequest) -> Result<usize, String> {
+    blocking(app, move |state, _| {
+        let names = match request.scope.as_str() {
+            // relatorio: um arquivo por tabela com acerto, com o nome dela
+            "terms" => lock(&state.terms).as_ref().ok_or("[[err.searchCancelled]]")?.tables.clone(),
+            _ => state.db_manager.list_tables()?,
+        };
+        Ok(export::csv_files(Path::new(&request.path), &names).iter().filter(|file| file.exists()).count())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -449,51 +475,41 @@ fn cancel_export(state: State<'_, AppState>) {
 // tabela; sem ela, todas. O progresso vai como eventos "terms-progress"; cancel_terms (ou outra pesquisa) para
 // NIVEL TECNICO: runs on a connection of its own, which stays in the state with the hit tables for the grid, the
 // copy and the report; an older result is dropped before the new search starts
-#[tauri::command(async)]
-fn search_terms(
-    app: AppHandle,
-    terms: Vec<String>,
-    ignore: terms::Ignore,
-    whole: bool,
-    table: Option<String>,
-    state: State<'_, AppState>,
-) -> Result<Vec<TermHit>, String> {
-    state.drop_terms();
-    let run = state.terms_run.load(Ordering::SeqCst);
-    let stopped = || state.terms_run.load(Ordering::SeqCst) != run;
-    let cancelled = || "[[err.searchCancelled]]".to_string();
-    let (conn, tables) = {
-        let manager = state.db_manager.lock().unwrap_or_else(PoisonError::into_inner);
+#[tauri::command]
+async fn search_terms(app: AppHandle, terms: Vec<String>, ignore: terms::Ignore, whole: bool, table: Option<String>) -> Result<Vec<TermHit>, String> {
+    blocking(app, move |state, app| {
+        state.drop_terms();
+        let run = state.terms_run.load(Ordering::SeqCst);
+        let stopped = || state.terms_run.load(Ordering::SeqCst) != run;
+        let cancelled = || "[[err.searchCancelled]]".to_string();
         let tables = match table {
             Some(table) => vec![table],
-            None => manager.list_tables()?,
+            None => state.db_manager.list_tables()?,
         };
-        (manager.export_connection()?, tables)
-    };
-    *state.terms_interrupt.lock().unwrap_or_else(PoisonError::into_inner) = Some((run, conn.interrupt_handle()));
-    let found = terms::search(&conn, &terms, ignore, whole, &tables, &mut |done, total, item| {
+        let conn = state.db_manager.export_connection()?;
+        *lock(&state.terms_interrupt) = Some((run, conn.interrupt_handle()));
+        let found = terms::search(&conn, &terms, ignore, whole, &tables, &mut |done, total, item| {
+            if stopped() {
+                return Err(cancelled());
+            }
+            // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
+            let _ = app.emit("terms-progress", Progress { done, total, item });
+            Ok(())
+        });
+        lock(&state.terms_interrupt).take_if(|(owner, _)| *owner == run);
+        // consulta interrompida no meio: o erro do motor vira "Pesquisa cancelada"
+        let hits = found.map_err(|e| if stopped() { cancelled() } else { e })?;
+        let mut slot = lock(&state.terms);
         if stopped() {
             return Err(cancelled());
         }
-        // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
-        let _ = app.emit("terms-progress", Progress { done, total, item });
-        Ok(())
-    });
-    state.terms_interrupt.lock().unwrap_or_else(PoisonError::into_inner).take_if(|(owner, _)| *owner == run);
-    // consulta interrompida no meio: o erro do motor vira "Pesquisa cancelada"
-    let hits = found.map_err(|e| if stopped() { cancelled() } else { e })?;
-    let mut slot = state.terms.lock().unwrap_or_else(PoisonError::into_inner);
-    if stopped() {
-        return Err(cancelled());
-    }
-    let mut with_hits: Vec<String> = Vec::new();
-    for hit in &hits {
-        if with_hits.last() != Some(&hit.table) {
-            with_hits.push(hit.table.clone());
-        }
-    }
-    *slot = Some(TermsRun { conn, tables: with_hits });
-    Ok(hits)
+        // os acertos vem agrupados por tabela, na ordem da lista
+        let mut with_hits: Vec<String> = hits.iter().map(|hit| hit.table.clone()).collect();
+        with_hits.dedup();
+        *slot = Some(TermsRun { conn, tables: with_hits });
+        Ok(hits)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -503,11 +519,14 @@ fn cancel_terms(state: State<'_, AppState>) {
 
 // NIVEL BASICO: Linhas achadas de uma tabela na ultima pesquisa de termos: so as colunas da tabela, cada linha uma vez;
 // ate `limit` linhas (0 = todas, para copiar)
-#[tauri::command(async)]
-fn terms_rows(table: String, limit: usize, state: State<'_, AppState>) -> Result<SqlResult, String> {
-    let slot = state.terms.lock().unwrap_or_else(PoisonError::into_inner);
-    let run = slot.as_ref().ok_or("[[err.searchCancelled]]")?;
-    terms::rows(&run.conn, &table, if limit == 0 { usize::MAX } else { limit })
+#[tauri::command]
+async fn terms_rows(app: AppHandle, table: String, limit: usize) -> Result<SqlResult, String> {
+    blocking(app, move |state, _| {
+        let slot = lock(&state.terms);
+        let run = slot.as_ref().ok_or("[[err.searchCancelled]]")?;
+        terms::rows(&run.conn, &table, if limit == 0 { usize::MAX } else { limit })
+    })
+    .await
 }
 
 // Barra de titulo da janela; a versao vem do Cargo.toml (fonte unica). tauri.conf.json repete o texto para a janela
@@ -574,16 +593,19 @@ fn about(svelte_version: String) -> About {
 }
 
 // NIVEL BASICO: Grava uma configuracao (value None ou vazio: volta ao padrao) no arquivo de backend::settings
-// (async: grava o arquivo fora da thread da janela, como os outros comandos; revisao 1.4.1)
-#[tauri::command(async)]
-fn save_setting(state: State<'_, AppState>, key: String, value: Option<String>) -> Result<(), String> {
-    let Some(path) = backend::settings::path() else { return Ok(()) };
-    let mut all = state.settings.lock().unwrap_or_else(PoisonError::into_inner);
-    match value.filter(|v| !v.is_empty()) {
-        Some(v) => all.insert(key, v),
-        None => all.remove(&key),
-    };
-    backend::settings::save(&path, &all)
+// (blocking: grava o arquivo fora da thread da janela, como os outros comandos; revisao 1.4.1)
+#[tauri::command]
+async fn save_setting(app: AppHandle, key: String, value: Option<String>) -> Result<(), String> {
+    blocking(app, move |state, _| {
+        let Some(path) = backend::settings::path() else { return Ok(()) };
+        let mut all = lock(&state.settings);
+        match value.filter(|v| !v.is_empty()) {
+            Some(v) => all.insert(key, v),
+            None => all.remove(&key),
+        };
+        backend::settings::save(&path, &all)
+    })
+    .await
 }
 
 fn main() {
@@ -656,7 +678,7 @@ fn main() {
         .run(|app, event| {
             // saida por qualquer caminho: nada de temporario orfao deste processo
             if let tauri::RunEvent::Exit = event {
-                app.state::<AppState>().converted.lock().unwrap_or_else(PoisonError::into_inner).take();
+                lock(&app.state::<AppState>().converted).take();
                 for dir in converted::temp_dirs(None) {
                     converted::remove_own(&dir);
                 }

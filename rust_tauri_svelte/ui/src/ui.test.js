@@ -229,6 +229,18 @@ test('X11 warning texts are short, without a raw URL or a label', () => {
 // nao derruba os outros comandos: src/backend/tests.rs executa isso nos comandos de abrir e contar)
 test('main.rs: save_setting runs off the window thread and every lock survives a poisoned mutex', () => {
   const main = source('../../src/main.rs');
-  assert.match(main, /#\[tauri::command\(async\)\]\nfn save_setting\(state: State<'_, AppState>/);
+  assert.match(main, /#\[tauri::command\]\nasync fn save_setting\(app: AppHandle[^)]*\) -> Result<\(\), String> \{\n {4}blocking\(app,/);
   assert.doesNotMatch(main, /\.lock\(\)\.(map_err|unwrap\(\))/);
+});
+
+// onda 4 (item 2): nenhum comando roda o DuckDB ou arquivo nas threads do Tokio (#[tauri::command(async)] numa fn sync
+// rodava ali): o trabalho de cada comando vai para blocking() (spawn_blocking)
+test('main.rs: no command runs blocking work on the async runtime threads', () => {
+  const main = source('../../src/main.rs');
+  assert.doesNotMatch(main, /#\[tauri::command\(async\)\]/);
+  assert.match(main, /async fn blocking<T: Send \+ 'static>[^\n]*\n {4}tauri::async_runtime::spawn_blocking\(/);
+  for (const cmd of ['load_database', 'table_rows', 'close_database', 'clean_stale', 'discard_converted', 'file_key', 'get_table_data', 'get_row_count', 'search_all_tables', 'get_table_schema', 'run_sql', 'export', 'export_existing', 'search_terms', 'terms_rows', 'save_setting']) {
+    const body = main.match(new RegExp(`#\\[tauri::command\\]\\nasync fn ${cmd}\\(\\s*app: AppHandle[\\s\\S]*?\\n\\}\\n`))?.[0] ?? '';
+    assert.match(body, /\n {4}blocking\(app,/, cmd);
+  }
 });
