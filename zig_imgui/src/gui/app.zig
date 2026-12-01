@@ -172,7 +172,7 @@ pub const App = struct {
     // pasta de exportacao com arquivos que ja existem: a pergunta Substituir? aberta; o Sim exporta para replace_dir
     ask_replace: ?struct { kind: ExportKind, count: usize } = null,
     replace_dir: [4096:0]u8 = @splat(0),
-    replace_ok: bool = false,
+    replace_for: ?ExportKind = null, // o Sim da pergunta de substituir: so a proxima exportacao deste tipo (screen.takeAnswer)
     want_theme: ?settings.Theme = null,
     want_lang: ?i18n.Lang = null,
     want_about: bool = false,

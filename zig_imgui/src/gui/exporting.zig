@@ -31,17 +31,21 @@ const copyZ = widgets.copyZ;
 
 // Dialogo de salvar (pasta do arquivo aberto; sem arquivo, a ultima usada) e dispara o trabalho
 pub fn startExport(app: *App, kind_in: ExportKind) void {
+    // as respostas das perguntas valem so para esta chamada, lidas antes de qualquer saida (um F5 ou outra exportacao
+    // no meio nao deixa o Sim do substituir armado para a proxima pasta)
+    const replace = dbm.screen.takeAnswer(&app.replace_for, kind_in);
+    const scope = app.export_scope;
+    app.export_scope = null;
     if (!app.db.isOpen()) return;
     // tabela da aba Dados com busca ou filtro: antes pergunta se vai a tabela inteira ou so as linhas encontradas
     const narrowed = app.applied_search[0] != 0 or app.filters.items.len > 0;
     var whole = false;
     // Tabela atual e sempre a tabela da aba Dados (com a busca e os filtros dela), de qualquer aba
     if (worker.asksExportScope(kind_in, true, narrowed)) {
-        const answer = app.export_scope orelse {
+        const answer = scope orelse {
             app.ask_export = kind_in;
             return;
         };
-        app.export_scope = null;
         whole = answer == .whole;
     }
     const kind = kind_in;
@@ -67,7 +71,7 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
     // um CSV por tabela ou por aba: o seletor de pasta nativo
     // o relatorio da Pesquisa Avancada com o titulo dele na caixa, como Python, Go e Tauri (revisao 1.4.1)
     const box_title = dbm.screen.saveBoxTitle(kind);
-    const picked = if (kind.toFolder()) app.pickExportFolder(kind, dir, &path_buf) else dialog.pick(app.io, dkind, app.hwnd, box_title, initial, &path_buf);
+    const picked = if (kind.toFolder()) app.pickExportFolder(kind, dir, &path_buf, replace) else dialog.pick(app.io, dkind, app.hwnd, box_title, initial, &path_buf);
     const dest = picked orelse {
         if (!kind.toFolder() and dialog.unavailable) app.status.set(true, "err_no_dialog", .{});
         return;
@@ -138,9 +142,8 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
 
 // Exportacao para uma pasta (um CSV por tabela ou por aba): o seletor de pasta nativo; se algum dos arquivos ja
 // existe nela, uma pergunta so (drawReplace); o Sim volta aqui com a pasta ja escolhida
-pub fn pickExportFolder(app: *App, kind: ExportKind, initial: []const u8, buf: *dialog.PathBuf) ?[]const u8 {
-    if (app.replace_ok) {
-        app.replace_ok = false;
+pub fn pickExportFolder(app: *App, kind: ExportKind, initial: []const u8, buf: *dialog.PathBuf, replace: bool) ?[]const u8 {
+    if (replace) {
         const d = zstr(&app.replace_dir);
         @memcpy(buf[0..d.len], d);
         return buf[0..d.len];
@@ -202,7 +205,7 @@ pub fn drawReplace(app: *App) void {
     focusOnAppear(); // Nao: o padrao (o seguro)
     if (!yes and !no) return;
     if (yes) {
-        app.replace_ok = true;
+        app.replace_for = q.kind;
         app.want_export = q.kind;
     }
     app.ask_replace = null;

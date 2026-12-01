@@ -41,6 +41,13 @@ pub fn exportScopeWidth(total: u64, comptime width: fn ([]const u8) f32, pad: f3
     return w;
 }
 
+// !T: The Yes of the replace question is for the next start of that same export only, read once (review of the 1.4.1
+// diff: it stayed armed after a start that stopped early, and the next folder export overwrote the old folder unasked)
+pub fn takeAnswer(pending: *?worker.ExportKind, kind: worker.ExportKind) bool {
+    defer pending.* = null;
+    return pending.* == kind;
+}
+
 // !T: The jobs with a progress window (title, text, bar and Cancel), as Python: the Advanced Search, an export and File >
 // Save, which says Save / "Saving to <file>" (decision 10; ZI-A3: the export had only the status bar). The status bar
 // then shows only the text: no second Cancel behind the window (ZI-D1). `none`: the status bar has the progress.
@@ -369,6 +376,15 @@ test "dialog buttons (decision 2): the widest text in the 3 languages + 32, neve
     try t.expectEqual(@as(f32, widest.len + 32), exportScopeWidth(1_234_567, byteWidth, 32));
     // 1 linha: o singular; poucas linhas: a largura comum da barra
     try t.expectEqual(@as(f32, "Solo la 1 fila encontrada".len + 32), exportScopeWidth(1, byteWidth, 32));
+}
+
+test "replace question: its Yes is for the next start of the same export only, once" {
+    var pending: ?worker.ExportKind = .all_csv;
+    try t.expect(!takeAnswer(&pending, .terms_csv)); // outra exportacao: nao vale e some
+    try t.expect(!takeAnswer(&pending, .all_csv));
+    pending = .all_csv;
+    try t.expect(takeAnswer(&pending, .all_csv));
+    try t.expect(!takeAnswer(&pending, .all_csv)); // uma vez so
 }
 
 test "progress window: Advanced Search, export and File > Save (titled Save); the other jobs only in the status bar" {
