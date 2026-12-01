@@ -28,9 +28,7 @@
           </div>
         </div>
         {#if sqlResult?.columns.length}
-          {#key sqlResult}
-            <Grid bind:this={grid} bind:selected={cell} columns={sqlResult.columns} rows={sqlResult.rows} label={t('sql.result')} emptyText={t('sql.noRows')} {t} {nullText} onstatus={showStatus} onerror={showError} />
-          {/key}
+          <Grid bind:this={grid} bind:selected={cell} table={sqlResult} columns={sqlResult.columns} rows={sqlResult.rows} label={t('sql.result')} emptyText={t('sql.noRows')} {t} {nullText} onstatus={showStatus} onerror={showError} />
         {/if}
 
 <style>

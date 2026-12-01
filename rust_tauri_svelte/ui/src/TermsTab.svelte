@@ -53,8 +53,8 @@
                 </div>
                 {#if termsPage}
                   <div class="terms-grid">
-                    {#key termsPage}
                       <Grid
+                        table={termsPage}
                         bind:this={grid}
                         bind:selected={cell}
                         columns={termsPage.columns}
@@ -67,7 +67,6 @@
                         onerror={showError}
                         extra={termsExtra}
                       />
-                    {/key}
                   </div>
                 {/if}
               </div>

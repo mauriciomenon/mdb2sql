@@ -27,7 +27,19 @@
     extra = [],
     sort = null, // aba Dados: { column, desc } da ordem pedida no cabecalho
     onsort = null, // aba Dados: o cabecalho ordena (no banco, pelo App)
+    table = null, // o que a grade mostra (tabela, resultado): outro volta as larguras arrastadas e a rolagem
   } = $props();
+  let box = $state(); // a area que rola
+
+  // onda 4: a grade e atualizada, nao recriada ({#key}); outra tabela (outro resultado do SQL, outra tabela achada) comeca
+  // com as larguras do conteudo e do comeco, como quando a grade era recriada
+  $effect(() => {
+    table;
+    untrack(() => {
+      widths = {};
+      if (box) box.scrollTop = box.scrollLeft = 0;
+    });
+  });
 
   let menu = $state.raw(null); // { x, y, header }: menu aberto; header = nome da coluna do cabecalho clicado
   let openSub = $state(-1); // item de `extra` com o submenu aberto
@@ -147,6 +159,7 @@
 <!-- tabindex: a area rolavel precisa de foco para rolar pelo teclado -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
 <div
+  bind:this={box}
   class="grid"
   tabindex="0"
   role="region"

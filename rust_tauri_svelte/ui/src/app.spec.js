@@ -909,6 +909,22 @@ test('About: the same lines in the 4 versions, then the two links', async () => 
   expect(last('plugin:opener|open_url')).toEqual({ url: 'https://gitlab.com/mauricio.menon/mdb2sql' });
 });
 
+// onda 4 (item 4): outra tabela atualiza a mesma grade em vez de recria-la ({#key} recriava a grade inteira a cada
+// tabela); as larguras arrastadas a mao voltam ao conteudo, como antes. Nas outras grades, o mesmo com outro resultado
+test('another table updates the same grid, and the widths dragged by hand go back', async () => {
+  await openApp();
+  const grid = dataGrid();
+  const grip = grid.querySelector('th[data-c="1"] .grip');
+  await fireEvent.pointerDown(grip, { clientX: 200, pointerId: 1 });
+  grip.onpointermove({ clientX: 260 });
+  await settle();
+  expect(grid.querySelector('th[data-c="1"]').style.width).toMatch(/px$/);
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
+  await waitFor(() => expect(dataGrid('BETA')).toBeTruthy());
+  expect(dataGrid('BETA')).toBe(grid);
+  expect(grid.querySelector('th[data-c="1"]').style.width).toBe('');
+});
+
 // dono 01/12: o Sobre tem o icone do app como o Python (72 x 72 a esquerda, no alto, antes do titulo e das linhas); o
 // mesmo desenho da janela (icons\icon.png)
 test('About shows the app icon at the left of the text, as Python', async () => {

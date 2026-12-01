@@ -79,9 +79,9 @@
             <button type="button" class="secondary" onclick={() => setFilters([])}>{t('filters.clear')}</button>
           </div>
         {/if}
-        <!-- key: larguras arrastadas a mao valem ate trocar de tabela (de resultado, na aba SQL) -->
-        {#key selectedTable}
+        <!-- table: larguras arrastadas a mao valem ate trocar de tabela (a grade e a mesma, so atualiza) -->
         <Grid
+          table={selectedTable}
           bind:this={grid}
           bind:selected={cell}
           columns={shownColumns}
@@ -98,7 +98,6 @@
           sort={dataSort}
           onsort={sortBy}
         />
-        {/key}
         {/if}
         <!-- (d) "{tabela}: linhas 1 a 100 de 36.804" (com busca ou filtro, "de N encontradas"; pagina vazia: "mostrando 0
              de Y") e ", N marcadas", com as paginas ◀ ▶; em Todas as tabelas, o resumo. A direita, so com marcas, a caixa

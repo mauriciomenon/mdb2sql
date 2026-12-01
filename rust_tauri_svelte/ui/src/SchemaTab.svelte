@@ -7,8 +7,8 @@
 
         <div class="table-bar"><h2>{selectedTable}</h2><span>{t('schema.columns', { count: columns.length })}</span></div>
         <!-- Schema: 6 px a mais de cada lado da celula (as colunas ficavam apertadas) -->
-        {#key selectedTable}
         <Grid
+          table={selectedTable}
           bind:this={grid}
           bind:selected={cell}
           --cell-x="16px"
@@ -21,4 +21,3 @@
           onstatus={showStatus}
           onerror={showError}
         />
-        {/key}
