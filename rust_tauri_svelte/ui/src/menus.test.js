@@ -1,5 +1,5 @@
 // Arvore dos menus: a mesma nas 4 versoes, nesta ordem (todo botao da tela tem o seu item de menu). Compara a arvore de
-// menus.js, com os textos do catalogo pt-BR, com a lista combinada; e confere que todo item tem comando no App.svelte.
+// menus.js, com os textos do catalogo pt-BR, com a lista combinada; e confere que todo item tem comando em commands.svelte.js (antes no App.svelte).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -117,10 +117,10 @@ test('the menu tree is the agreed one, in this order', () => {
   }
 });
 
-// todo item (de qualquer nivel) tem o seu comando no App.svelte e todo texto de item e chave do catalogo, numero,
+// todo item (de qualquer nivel) tem o seu comando em commands.svelte.js (antes no App.svelte) e todo texto de item e chave do catalogo, numero,
 // nome de idioma ou atalho (estatico: a tabela de comandos tem cada id; o que cada comando faz, app.spec.js executa)
 test('every menu item has a command and a text', () => {
-  const app = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('./commands.svelte.js', import.meta.url), 'utf8');
   const commands = app.match(/let commands = \$derived\.by\(\(\) => \{[\s\S]*?\n {2}\}\);/)[0];
   const ids = [];
   const walk = (items) => {

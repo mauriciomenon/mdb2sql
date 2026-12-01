@@ -1,0 +1,187 @@
+// NIVEL BASICO: Menus e atalhos: o que cada item faz e quando vale, copiar, menus de clique direito e foco (antes no
+// App.svelte). attach(s) poe as funcoes no estado s (AppState); o corpo de cada uma e o de antes, com "s." no que e
+// do estado
+import { tick } from 'svelte';
+import { clipText, toggleFavorite } from './grid.js';
+import { LANGS } from './i18n.js';
+import { EXPORT_MENU, LIMITS, MATCHES, SCOPES, THEMES } from './menus.js';
+
+export function attachCommands(s) {
+  // NIVEL BASICO: O que cada item dos menus faz (run), quando fica desabilitado (off) e marcado (on; radio = um de um
+  // grupo). Os atalhos passam por aqui: valem quando o item do menu vale
+  let commands = $derived.by(() => {
+    const open = !!s.openedPath;
+    const onCell = !!s.grid && !!s.cell;
+    const onData = s.tab === 'data' && onCell && !!s.selectedTable;
+    const list = {
+      open: { run: s.browse, off: s.busy },
+      openPath: { run: () => s.openDatabase(), off: s.busy || !s.dbPath.trim() },
+      reopen: { run: s.reload, off: s.busy },
+      save: { run: () => s.save(false), off: s.busy || !open },
+      saveAs: { run: () => s.save(true), off: s.busy || !open },
+      export: { off: s.busy || !open },
+      close: { run: s.closeDatabase, off: s.busy || !open },
+      exit: { run: s.quit },
+      copyValue: { run: () => s.grid.copy('value'), off: !onCell },
+      copyRow: { run: () => s.grid.copy('row'), off: !onCell },
+      copyRowHeader: { run: () => s.grid.copy('row-header'), off: !onCell },
+      copyLog: { run: s.copyLog, off: !s.log.length },
+      find: { run: s.focusSearch, off: !s.selectedTable },
+      filterValue: { run: () => s.gridActions.filter(s.cell.col, s.cell.row[s.cell.col]), off: !onData },
+      clearFilters: { run: () => s.setFilters([]), off: !s.filters.length },
+      mark: { run: () => s.toggleMark(s.cell.row), off: !onData },
+      unmarkAll: { run: s.unmarkAll, off: !s.markedRows.length },
+      'tab.data': { run: () => (s.tab = 'data') },
+      'tab.schema': { run: () => (s.tab = 'schema') },
+      'tab.sql': { run: s.focusSql },
+      'tab.terms': { run: s.focusTerms },
+      limit: {},
+      columns: { run: s.openColumns, off: !s.selectedTable },
+      scope: {},
+      onlyMarked: { run: () => (s.onlyMarked = !s.showOnly), on: s.showOnly, off: !s.markedRows.length },
+      goTables: { run: s.focusTables, off: !s.tables.length },
+      favorite: { run: () => s.setFavorite(s.selectedTable), off: !s.selectedTable },
+      runSql: { run: () => ((s.tab = 'sql'), s.runSql()), off: s.busy || !open || !s.sql.trim() },
+      runTerms: { run: () => ((s.tab = 'terms'), s.runTerms()), off: !s.canRunTerms },
+      log: { run: () => s.setLog(!s.logOpen), on: s.logOpen },
+      theme: {},
+      lang: {},
+      defaultScope: {},
+      match: {},
+      showNull: { run: () => s.setShowNull(!s.showNull), on: s.showNull },
+      preferences: { run: () => s.openPrefs(true) },
+      about: { run: s.showAbout },
+    };
+    const radio = (id, run, on) => (list[id] = { run, on, radio: true });
+    for (const n of LIMITS) radio(`limit.${n}`, () => s.setLimit(n), s.limit === n);
+    // Exibir > Pesquisar em: o escopo da aba na tela (Termos tem o seu)
+    for (const [id] of SCOPES) {
+      radio(`scope.${id}`, () => (s.tab === 'terms' ? (s.termsScope = id) : s.setScope(id)), (s.tab === 'terms' ? s.termsScope : s.scope) === id);
+      radio(`defaultScope.${id}`, () => s.setDefaultScope(id), s.defaultScope === id);
+    }
+    THEMES.forEach((_, i) => radio(`theme.${i}`, () => s.setTheme(i), s.themeIndex === i));
+    for (const [code] of LANGS) radio(`lang.${code}`, () => s.setLang(code), s.lang === code);
+    for (const [id] of MATCHES) radio(`match.${id}`, () => s.setDefaultMatch(id), s.defaultMatch === id);
+    // Exportar: "export.<o que>" (com submenu de formatos) ou "export.<o que>.<formato>"
+    for (const [id, , formats] of EXPORT_MENU) {
+      const [, kind, format] = id.split('.');
+      list[id] = { off: !s.canExport(kind) };
+      for (const [leaf] of Array.isArray(formats) ? formats : [[id]]) {
+        list[leaf] = { run: () => s.startExport(kind, format ?? leaf.split('.')[2]), off: !s.canExport(kind) };
+      }
+    }
+    return list;
+  });
+
+  // roda o comando de um item de menu ou de um atalho, se estiver habilitado
+  function run(id) {
+    s.openMenu = null;
+    const command = s.commands[id];
+    if (command?.run && !command.off) command.run();
+  }
+
+  function toggleMenu(event, name) {
+    event.stopPropagation();
+    s.contextMenu = null;
+    s.subPath = [];
+    s.openMenu = s.openMenu === name ? null : name;
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(clipText(text));
+      return true;
+    } catch (err) {
+      s.showError(String(err), 'grid.copyFailed');
+      return false;
+    }
+  }
+
+  // barra de status: clique direito > Copiar (o texto tambem pode ser selecionado com o mouse); lista de tabelas: clique
+  // direito numa tabela > Favoritar / Desfavoritar (table)
+  function openStatusMenu(event, table) {
+    event.preventDefault();
+    event.stopPropagation();
+    s.openMenu = null;
+    s.contextMenu = { x: event.clientX, y: event.clientY, table };
+  }
+
+  // Exibir > Favoritar ou desfavoritar tabela (Ctrl+D, tabela atual) e o clique direito na lista
+  function setFavorite(table) {
+    s.contextMenu = null;
+    s.favorites = toggleFavorite(s.favorites, table);
+  }
+
+  async function copyStatus() {
+    s.contextMenu = null;
+    await s.copyText(s.headline.text);
+  }
+
+  async function copyLog() {
+    if (await s.copyText(s.logText)) s.showStatus('status.logCopied');
+  }
+
+  // NIVEL BASICO: Atalhos, os mesmos nas 4 versoes e os dos itens de menu (valem quando o item vale): Ctrl+O abrir, F5
+  // reabrir, Ctrl+S salvar, Ctrl+Shift+S salvar como, Ctrl+W fechar, Ctrl+Q sair, Ctrl+F pesquisar, Ctrl+T lista de
+  // tabelas, Ctrl+1/2/3/4 abas, Ctrl+L log, Ctrl+Enter executar o SQL ou pesquisar os termos (na aba de cada um); na
+  // grade, Ctrl+C copia a celula, Ctrl+Shift+C a linha e Espaco marca a linha (Grid.svelte).
+  // Com um dialogo aberto so valem as teclas dele; F5 nunca recarrega a pagina do webview (a tela voltaria do zero)
+  function shortcut(e) {
+    if (e.key === 'Escape') (s.openMenu = null), (s.contextMenu = null);
+    if (e.key === 'F5') e.preventDefault();
+    const key = e.key.toLowerCase();
+    if (document.querySelector('dialog[open]') || e.altKey) {
+      // exportacao em andamento (a barra de progresso e um dialogo): Ctrl+Q pergunta antes de sair
+      if (e.ctrlKey && key === 'q' && s.progress) s.quit();
+      return;
+    }
+    if (e.key === 'F5' && !e.ctrlKey) return s.run('reopen');
+    if (!e.ctrlKey) return;
+    const ids = {
+      o: 'open',
+      s: e.shiftKey ? 'saveAs' : 'save',
+      w: 'close',
+      q: 'exit',
+      f: 'find',
+      t: 'goTables',
+      d: 'favorite',
+      l: 'log',
+      1: 'tab.data',
+      2: 'tab.schema',
+      3: 'tab.sql',
+      4: 'tab.terms',
+      enter: s.tab === 'terms' ? 'runTerms' : s.tab === 'sql' ? 'runSql' : '',
+    };
+    if (!ids[key]) return;
+    e.preventDefault();
+    s.run(ids[key]);
+  }
+
+  // Ctrl+F: aba Data com o campo de pesquisa em foco e o texto selecionado (sem tabela aberta nao ha campo)
+  async function focusSearch() {
+    s.tab = 'data';
+    await tick();
+    const field = document.querySelector('input.search');
+    field?.focus();
+    field?.select();
+  }
+
+  // Ctrl+3: aba SQL com o editor em foco; Ctrl+4: aba Termos com a caixa dos termos em foco
+  async function focusSql() {
+    s.tab = 'sql';
+    await tick();
+    document.querySelector('.sql textarea')?.focus();
+  }
+
+  async function focusTerms() {
+    s.tab = 'terms';
+    await tick();
+    document.getElementById('terms-text')?.focus();
+  }
+
+  // Ctrl+T: a lista de tabelas em foco (setas, Home e End trocam a tabela)
+  const focusTables = () => document.querySelector('.table-list')?.focus();
+
+  Object.assign(s, { run, toggleMenu, copyText, openStatusMenu, setFavorite, copyStatus, copyLog, shortcut, focusSearch, focusSql, focusTerms, focusTables });
+  Object.defineProperty(s, 'commands', { get: () => commands });
+}
