@@ -205,8 +205,9 @@ hr.faint {
   visibility: hidden;
 }
 
-/* the top bar and Advanced Search buttons: the longest text + 32 px with the border (as Python and the v8 mockup) */
-button:has(> .sized.same) {
+/* the top bar, Advanced Search and dialog buttons: the longest text + 32 px with the border (as Python and the v8
+   mockup; dialog standard 1.4.1, decision 2) */
+button:has(> .sized) {
   padding-left: 15px;
   padding-right: 15px;
 }

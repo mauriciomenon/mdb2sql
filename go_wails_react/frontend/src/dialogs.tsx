@@ -32,6 +32,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
   const { question, savedPrefs, selectedTable, setAbout, setColsOpen, setDisplayWarn, setHidden, setPrefsOpen } = app;
   const { showNull, t, theme, tn, view, copyText, fail, applyTermPrefs, chooseDefaultScope, chooseLang } = app;
   const { chooseShowNull, chooseTheme, termPrefs, gridColumns, bridge } = app;
+  const displaySizes = LANGS.flatMap((l) => [translate(l, 'display.copy'), translate(l, 'display.ok')]); // Copy = OK
   return (
     <>
       {job && (
@@ -40,7 +41,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
             <p>{job.kind === 'terms' && progress?.label ? t('terms.progress', progress.done, progress.total, progress.label) : progressText(job.text, progress, t)}</p>
             <progress max={progress?.total || undefined} value={progress?.total ? progress.done : undefined} />
             <button autoFocus onClick={() => bridge?.CancelJob?.()}>
-              {t('job.cancel')}
+              <Sized text={t('job.cancel')} all={LANGS.map((l) => translate(l, 'job.cancel'))} />
             </button>
           </div>
         </div>
@@ -63,7 +64,9 @@ export function AppDialogs({ app }: { app: AppCtx }) {
               <p className="display-cmd">
                 <span>{displayWarn.distro}: </span>
                 <code>{displayWarn.command}</code>
-                <button onClick={() => copyText(displayWarn.command, t('copied.value'))}>{t('display.copy')}</button>
+                <button onClick={() => copyText(displayWarn.command, t('copied.value'))}>
+                  <Sized text={t('display.copy')} all={displaySizes} />
+                </button>
               </p>
             )}
             <div className="col-actions">
@@ -77,8 +80,8 @@ export function AppDialogs({ app }: { app: AppCtx }) {
               >
                 {t('display.help')}
               </a>
-              <button className="primary end" autoFocus onClick={() => setDisplayWarn(null)}>
-                {t('display.ok')}
+              <button className="end" autoFocus onClick={() => setDisplayWarn(null)}>
+                <Sized text={t('display.ok')} all={displaySizes} />
               </button>
             </div>
           </div>
@@ -115,8 +118,8 @@ export function AppDialogs({ app }: { app: AppCtx }) {
                 </p>
               </div>
             </div>
-            <button className="primary" autoFocus onClick={() => setAbout(null)}>
-              {t('about.close')}
+            <button autoFocus onClick={() => setAbout(null)}>
+              <Sized text={t('about.close')} all={LANGS.map((l) => translate(l, 'about.close'))} />
             </button>
           </div>
         </div>
@@ -284,7 +287,7 @@ function ColumnsDialog({ table, columns, hidden, setHidden, onClose, t }: Column
           <button onClick={() => showListed(false)}>
             <Sized text={t('cols.hideAll')} all={sizes} />
           </button>
-          <button className="primary end" onClick={onClose}>
+          <button className="end" onClick={onClose}>
             <Sized text={t('cols.close')} all={sizes} />
           </button>
         </div>

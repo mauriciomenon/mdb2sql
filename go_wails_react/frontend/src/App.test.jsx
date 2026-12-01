@@ -7,7 +7,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import { vi, beforeEach } from 'vitest';
 import App from './App.tsx';
 import { columnCellWidth } from './dialogs';
-import { aboutLines, clampLogHeight, clipText, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, termLines, groupDigits, rowKey, rowToTsv, searchRows, statusLine, tsvField, withFilter } from './logic';
+import { aboutLines, clampLogHeight, clipText, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, termLines, groupDigits, rowKey, rowToTsv, searchRows, statusLine, tsvField, withFilter } from './logic';
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
 const tables = ['RANGER_SOACCU', 'RANGER_SOGEN'];
@@ -936,7 +936,8 @@ describe('App IPC flow', () => {
     expect(buttonTexts(dialog)).toEqual(['×', 'Save', 'Back', 'Exit']);
     // Save, Back and Exit of one size: each one sized by the same texts, the three of them in the three languages
     const sized = within(dialog).getAllByRole('button').slice(1).map(sizers);
-    expect(sized[0]).toEqual(['Save', 'Back', 'Exit', 'Salvar', 'Voltar', 'Sair', 'Guardar', 'Volver', 'Salir']);
+    // (dialog standard 1.4.1, decision 2: and the texts of the top bar, so none is narrower than its buttons)
+    expect(sized[0]).toEqual([...new Set(['Save', 'Back', 'Exit', 'Salvar', 'Voltar', 'Sair', 'Guardar', 'Volver', 'Salir', ...SAME_BUTTONS])]);
     expect(sized.every((s) => s.join() === sized[0].join())).toBe(true);
     expect(within(dialog).getByRole('button', { name: 'Save' })).toHaveFocus(); // Enter = Save
     expect(within(dialog).getByRole('button', { name: 'Back' }).className).toBe('end'); // Back and Exit on the right
@@ -1011,6 +1012,57 @@ describe('App IPC flow', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Exit' }));
     await waitFor(() => expect(Exit).toHaveBeenCalled());
     expect(CancelJob).toHaveBeenCalled();
+  });
+
+  // dialog standard 1.4.1 (decisions 1-3, GO-D1, GO-A6, GO-A14): every button of a dialog as wide as the longest text of
+  // the dialog in the 3 languages or the common width of the top bar, whichever is larger (text + 32, 29 px high); no
+  // accent color in a dialog, the default button shown by its focus; the box 20 px in, 16 at the bottom, as Python
+  it('sizes every dialog button by its texts in 3 languages and the top bar, with no accent color', async () => {
+    let finish;
+    const LoadDatabase = vi.fn(() => new Promise((resolve) => (finish = resolve)));
+    const GetAppInfo = vi.fn(async () => ({ version: '1.4.1', go: '1', wails: '2', duckdb: '3' }));
+    const w = { text: 'X11 unavailable; using Wayland.', missing: 'X server not set (DISPLAY)', distro: 'Debian', command: 'sudo apt install xwayland', help: 'https://x' };
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, LoadDatabase, GetAppInfo, GetBootstrap: vi.fn(async () => ({ display: w })) } } } });
+    render(<App />);
+    const of = (keys) => [...new Set([...LANGS.flatMap((l) => keys.map((k) => translate(l, k))), ...SAME_BUTTONS])];
+    const sizedBy = (b) => [...b.querySelectorAll('.sized > .ghost')].map((g) => g.textContent);
+    // the display warning: Copy and OK of one size (they were each the width of their own text)
+    const warn = await screen.findByRole('alertdialog', { name: 'Display mode' });
+    const display = of(['display.copy', 'display.ok']);
+    expect(sizedBy(within(warn).getByRole('button', { name: 'Copy' }))).toEqual(display);
+    expect(sizedBy(within(warn).getByRole('button', { name: 'OK' }))).toEqual(display);
+    expect(warn.querySelector('button.primary')).toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    // About: Close sized, no accent
+    fireEvent.click(screen.getByRole('button', { name: 'Help' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'About mdb2sql' }));
+    const about = await screen.findByRole('dialog', { name: 'About mdb2sql' });
+    expect(sizedBy(within(about).getByRole('button', { name: 'Close' }))).toEqual(of(['about.close']));
+    expect(about.querySelector('button.primary')).toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    // the progress window: Cancel sized
+    fireEvent.change(screen.getByLabelText(en('top.path')), { target: { value: 'C:\\db\\x.duckdb' } });
+    fireEvent.keyDown(screen.getByLabelText(en('top.path')), { key: 'Enter' });
+    const progress = await screen.findByRole('dialog', { name: /Loading|Open/ });
+    expect(sizedBy(within(progress).getByRole('button', { name: 'Cancel' }))).toEqual(of(['job.cancel']));
+    await act(async () => finish(tables));
+    await screen.findByText('Alpha');
+    // Columns... and Settings > Preferences...: no accent on Close / OK
+    fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
+    const cols = screen.getByRole('dialog', { name: /Columns of/ });
+    expect(sizedBy(within(cols).getByRole('button', { name: 'Close' }))).toEqual(of(['cols.showAll', 'cols.hideAll', 'cols.close']));
+    expect(cols.querySelector('button.primary')).toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    pick('Settings', 'Preferences...');
+    const prefs = screen.getByRole('dialog', { name: 'Preferences' });
+    expect(sizedBy(within(prefs).getByRole('button', { name: 'OK' }))).toEqual(of(['display.ok', 'job.cancel']));
+    expect(prefs.querySelector('button.primary')).toBeNull();
+    // every sized button: text + 32 (15 px each side + the border); the focus of a dialog button shows from the start
+    const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*()[\]]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
+    expect(rule('button:has(> .sized)')).toMatch(/padding-left: 15px;\s+padding-right: 15px;/);
+    expect(rule(".backdrop button:not([role='tab'], .dialog-x):focus")).toMatch(/outline: 2px solid var\(--text\);/);
+    expect(rule('.about')).toMatch(/padding: 20px 20px 16px;/);
   });
 
   // owner: every dialog has a visible OK/Close button; Enter = default, Esc = close
@@ -1889,9 +1941,10 @@ describe('App IPC flow', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Export RANGER_SOACCU' });
     const buttons = within(dialog).getAllByRole('button');
     expect(buttons.map((b) => b.querySelector('.sized > span').textContent)).toEqual(['Whole table', 'Only the 1,234,567 rows found', 'Cancel']);
-    // one size: each button holds the same 9 texts (3 buttons x 3 languages), the count in the format of each language
+    // one size: each button holds the same 9 texts (3 buttons x 3 languages), the count in the format of each language,
+    // and the texts of the top bar (dialog standard 1.4.1, decision 2)
     const texts = (b) => [...b.querySelectorAll('.sized > .ghost')].map((s) => s.textContent);
-    expect(texts(buttons[0])).toHaveLength(9);
+    expect(texts(buttons[0])).toHaveLength(new Set([...LANGS.flatMap((l) => [translate(l, 'exportAsk.all'), translateN(l, 'exportAsk.found', 1234567, 1234567), translate(l, 'job.cancel')]), ...SAME_BUTTONS]).size);
     expect(texts(buttons[0])).toContain('Só as 1.234.567 linhas encontradas');
     expect(texts(buttons[1])).toEqual(texts(buttons[0]));
     expect(texts(buttons[2])).toEqual(texts(buttons[0]));

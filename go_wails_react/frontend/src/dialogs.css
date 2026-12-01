@@ -58,7 +58,7 @@
 
 .about {
   max-width: 640px; /* the version line with the full commit fits on one line at 14 px */
-  padding: 22px 26px;
+  padding: 20px 20px 16px; /* as Python's dialogs (dialog standard 1.4.1, GO-A14) */
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -192,8 +192,9 @@
   color: var(--muted);
 }
 
-/* the default button (Enter) shows its focus from the start */
-.conversion .primary:focus {
+/* no accent color in a dialog (dialog standard 1.4.1, decision 3): the default button (Enter) shows its focus from
+   the start, as every button of a dialog with the focus (the tabs and the x keep the focus ring of the app) */
+.backdrop button:not([role='tab'], .dialog-x):focus {
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }

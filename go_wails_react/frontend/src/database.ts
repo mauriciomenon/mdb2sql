@@ -69,7 +69,7 @@ export function useDatabase(app: WithDialogs) {
           title: t('exit.title'),
           text: t('exit.text', name),
           buttons: [
-            { key: 'menu.save', value: 'save', cls: 'primary' },
+            { key: 'menu.save', value: 'save' },
             { key: 'btn.back', value: 'back', cls: 'end' },
             { key: 'menu.exit', value: 'exit' },
           ],
