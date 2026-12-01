@@ -479,7 +479,10 @@ const convertedApp = async () => {
 };
 const askButtons = () => [...dialog('ask').querySelectorAll('.actions > button')];
 // largura comum dos botoes de uma caixa: o maior texto nos 3 idiomas (sameSize, com o padding do botao)
-const widest = (keys, pad = PAD) => `${Math.ceil(Math.max(...LANGS.flatMap(([c]) => keys.map((k) => translator(c)(k).length * 7 + pad))))}px`;
+// padrao dos dialogos (decisao 2, 01/12): o maior texto nos 3 idiomas + 32 (no jsdom PAD + 6), nunca menos que os botoes
+// da barra de cima (Abrir...)
+const widest = (keys, pad = PAD + 6) =>
+  `${Math.ceil(Math.max(parseFloat(document.getElementById('db-path').closest('form').querySelector('button').style.width) || 0, ...LANGS.flatMap(([c]) => keys.map((k) => translator(c)(k).length * 7 + pad))))}px`;
 
 // item 27: a pergunta do convertido so ao sair: Salvar a esquerda (padrao, com o foco); Voltar e Sair a direita; os 3 com
 // a mesma largura; Voltar, Esc e o X da caixa nao saem; Sair sai
@@ -665,12 +668,21 @@ test('exporting a searched table asks whole table or only the rows found; Cancel
   await fireEvent.click(menuItem('CSV...'));
   await waitFor(() => expect(dialog('ask').open).toBe(true));
   expect(last('get_table_data').search).toBe('a');
-  expect(askButtons().map((b) => [b.textContent, b.classList.contains('default'), b.classList.contains('close')])).toEqual([
-    ['Whole table', true, false],
-    ['Only 1 row found', false, false],
-    ['Cancel', false, true],
+  // padrao dos dialogos 01/12 (TA-A1..A4, decisoes 2 e 3): titulo Exportar e a pergunta; os 3 a direita (o 1o abre o
+  // grupo da direita), nenhum em destaque (todos neutros), Tabela inteira e o padrao; o X = Cancelar
+  expect(askButtons().map((b) => [b.textContent, b.classList.contains('default'), b.classList.contains('close'), b.classList.contains('secondary')])).toEqual([
+    ['Whole table', true, true, true],
+    ['Only the 1 row found', false, false, true],
+    ['Cancel', false, false, true],
   ]);
-  expect(dialog('ask').querySelector('h2').textContent).toBe('Current table - CSV');
+  expect(dialog('ask').querySelector('h2').textContent).toBe('Export');
+  expect(dialog('ask').querySelector('p').textContent).toBe('Export the whole table or only the 1 row found?');
+  // a largura dos 3: o maior texto nos 3 idiomas + 32, nunca menor que a dos botoes da barra de cima
+  const top = parseFloat(screen.getByRole('button', { name: 'Open...' }).style.width);
+  const widths = askButtons().map((b) => parseFloat(b.style.width));
+  expect(new Set(widths).size).toBe(1);
+  expect(widths[0]).toBeGreaterThanOrEqual(top);
+  expect(dialog('ask').querySelector('.dialog-x').getAttribute('aria-label')).toBe('Cancel');
   await fireEvent.click(askButtons()[1]);
   await waitFor(() => expect(last('export')).toBeTruthy());
   expect(last('plugin:dialog|save').options).toEqual({
@@ -691,6 +703,11 @@ test('exporting a searched table asks whole table or only the rows found; Cancel
   await waitFor(() => expect(dialog('ask').open).toBe(true));
   await fireEvent(dialog('ask'), new Event('cancel', { cancelable: true }));
   await settle();
+  await pick('File', 'Export', 'Current table', 'CSV...');
+  await waitFor(() => expect(dialog('ask').open).toBe(true));
+  await fireEvent.click(dialog('ask').querySelector('.dialog-x'));
+  await settle();
+  expect(dialog('ask').open).toBe(false);
   expect(count('export')).toBe(2);
   expect(count('plugin:dialog|save')).toBe(2);
   // Todas as tabelas com termo: a grade nao e a da tabela, exporta sem perguntar

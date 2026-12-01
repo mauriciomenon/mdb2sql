@@ -22,7 +22,10 @@ export function attachDialogs(s) {
       }
       probe.remove();
     });
-    for (const button of buttons) button.style.width = `${Math.ceil(width)}px`;
+    // padrao dos dialogos (decisao 2): o maior texto nos 3 idiomas + 32 (o clone ja tem 24 de padding e 2 de borda),
+    // nunca menos que a largura comum dos botoes da barra de cima
+    const common = parseFloat(s.sameWidth) || 0;
+    for (const button of buttons) button.style.width = `${Math.ceil(Math.max(width + 6, common))}px`;
   }
 
   // NIVEL BASICO: Pergunta com botoes (sair com banco nao salvo, exportacao em andamento, tabela inteira ou so as linhas

@@ -60,11 +60,14 @@ export function attachExporting(s) {
       // a pesquisa digitada que ainda espera os 300 ms vale agora: o numero da pergunta e o das linhas exportadas
       clearTimeout(s.searchTimer);
       await s.openTable(s.selectedTable);
+      // padrao dos dialogos (01/12): titulo Exportar, a pergunta, os 3 a direita, X = Cancelar (como o Python)
       const choice = await s.ask({
-        title,
+        title: s.t('file.export'),
+        text: s.t('export.ask', { count: s.fmt(s.matchCount) }),
+        x: 'common.cancel',
         buttons: [
-          { id: 'all', key: 'export.wholeTable', primary: true },
-          { id: 'found', key: 'export.foundRows', values: { count: s.fmt(s.matchCount) } },
+          { id: 'all', key: 'export.wholeTable', primary: true, right: true },
+          { id: 'found', key: 'export.foundRows', values: { count: s.fmt(s.matchCount) }, right: true },
           { id: 'cancel', key: 'common.cancel', right: true },
         ],
       });

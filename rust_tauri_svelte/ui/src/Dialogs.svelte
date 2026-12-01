@@ -75,7 +75,7 @@
   >
     {#if question}
       {#if question.x}
-        <button type="button" class="dialog-x" aria-label={t('common.back')} title={t('common.back')} onclick={() => reply(null)}>×</button>
+        <button type="button" class="dialog-x" aria-label={t(question.x)} title={t(question.x)} onclick={() => reply(null)}>×</button>
       {/if}
       <h2 id="ask-title">{question.title}</h2>
       {#if question.text}<p>{question.text}</p>{/if}
@@ -83,7 +83,7 @@
         {#each question.buttons as button, i}
           <button
             type="button"
-            class={button.primary ? 'default' : 'secondary'}
+            class={button.primary ? 'secondary default' : 'secondary'}
             class:close={button.right && !question.buttons[i - 1]?.right}
             onclick={() => reply(button.id)}>{t(button.key, button.values)}</button
           >
@@ -410,13 +410,19 @@
 
   /* pergunta com botoes (sair, exportacao em andamento, tabela inteira ou linhas encontradas): titulo, frase e os
      botoes numa linha, os da direita lado a lado */
+  /* a caixa cresce ate caber a linha dos botoes (3 botoes de "Solo las 12.345 filas encontradas"); na janela estreita a
+     linha quebra e o que nao cabe desce, alinhado a direita: nada sai da caixa (TA-D1, o mesmo defeito do Go) */
   dialog.ask {
     position: relative;
-    width: min-content; /* 460 px ou a linha dos botoes, se for maior (3 botoes de "So as N linhas encontradas") */
+    width: max-content;
     min-width: 460px;
+    max-width: calc(100vw - 32px);
+    box-sizing: border-box;
   }
 
   dialog.ask .actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
     margin-top: 16px;
   }
 

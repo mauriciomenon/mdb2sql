@@ -25,7 +25,10 @@ const rule = (text, sel) => text.match(new RegExp(`\\n {2}${sel.replace(/[.[\]()
 test('dialog buttons never shrink and the question box grows to fit them', () => {
   const app = appCss();
   assert.match(app, /\n {2}dialog \.actions button \{\s*flex-shrink: 0;/);
-  assert.match(app, /\n {2}dialog\.ask \{\s*position: relative;\s*width: min-content;[^\n]*\n\s*min-width: 460px;\s*\}/);
+  // padrao dos dialogos 01/12 (TA-D1): a caixa da pergunta cresce ate caber a linha de botoes, nunca passa da janela, e a
+  // linha quebra (o que nao cabe desce alinhado a direita): o Cancelar nunca sai da caixa
+  assert.match(app, /\n {2}dialog\.ask \{\s*position: relative;\s*width: max-content;\s*min-width: 460px;\s*max-width: calc\(100vw - 32px\);/);
+  assert.match(app, /\n {2}dialog\.ask \.actions \{\s*flex-wrap: wrap;\s*justify-content: flex-end;/);
   assert.match(app, /dialog\.ask button\.default:focus \{\s*outline: 2px solid/);
 });
 

@@ -19,6 +19,7 @@ export function attachDatabase(s) {
       const choice = await s.ask({
         title: s.t('exportRun.title'),
         text: s.t('exportRun.text', { name: baseName(s.progress.path) }),
+        x: 'common.back',
         buttons: [
           { id: 'back', key: 'common.back', right: true, primary: true },
           { id: 'exit', key: 'file.exit', right: true },
@@ -35,7 +36,7 @@ export function attachDatabase(s) {
         const choice = await s.ask({
           title: s.t('convert.title'),
           text: s.t('exit.text', { name: baseName(s.openedPath) }),
-          x: true,
+          x: 'common.back',
           buttons: [
             { id: 'save', key: 'file.save', primary: true },
             { id: 'back', key: 'common.back', right: true },
