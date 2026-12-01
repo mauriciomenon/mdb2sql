@@ -16,6 +16,7 @@ from backend import access
 from shared import i18n
 from ui import main_window as mw
 from ui.main_window import MainWindow
+from ui.preferences import SCOPES, THEMES
 
 SAMPLE = Path(__file__).with_name("data") / "sample.mdb"
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -495,11 +496,11 @@ def test_catalogs_have_the_same_keys_and_placeholders() -> None:
     assert used - keys == set()
     # plural certo: "1 tabela" / "2 tabelas" (counted escolhe <chave>_one quando o numero e 1)
     assert plural and {f"{key}_one" for key in plural} | plural <= keys | {"status.sql_first_one"}
-    for prefix, names in (("theme.", mw.THEMES), ("language.", i18n.LANGUAGES), ("filter.", ("sqlite", "duckdb",
-                                                                                             "xlsx", "csv")),
+    for prefix, names in (("theme.", THEMES), ("language.", i18n.LANGUAGES), ("filter.", ("sqlite", "duckdb",
+                                                                                          "xlsx", "csv")),
                           ("export.done_", ("tables", "rows"))):
         assert {prefix + name for name in names} <= keys
-    assert set(mw.SCOPES.values()) <= keys
+    assert set(SCOPES.values()) <= keys
     assert json.loads((SRC / "resources" / "i18n" / "en.json").read_text(encoding="utf-8")) == catalogs["en"]
 
 

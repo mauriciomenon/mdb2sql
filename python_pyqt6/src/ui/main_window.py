@@ -1,6 +1,6 @@
 # Janela principal: a montagem (acoes, barra de cima, abas, menus) e a ligacao dos eventos da janela; cada dominio fica
-# no seu modulo de ui/ (sidebar, data_tab, schema_tab, sql_tab, terms_tab, preferences, exporting, database, grids,
-# log_panel), herdado aqui
+# no seu modulo de ui/ (actions, sidebar, data_tab, schema_tab, sql_tab, terms_tab, preferences, exporting, database,
+# grids, log_panel), herdado aqui
 # !T: QMainWindow with toolbar + table sidebar + data/schema/SQL views; database work runs on QThreadPool.
 # !T: Every visible text comes from the language catalog (shared.i18n.tr)
 
@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from PyQt6.QtCore import QEvent, QPoint, QSize, Qt, QThreadPool, QTimer
-from PyQt6.QtGui import QAction, QActionGroup, QGuiApplication, QIcon, QKeySequence
+from PyQt6.QtGui import QAction, QActionGroup, QGuiApplication, QIcon
 from PyQt6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -29,17 +29,17 @@ from PyQt6.QtWidgets import (
 
 from backend import temp_store
 from backend.db_manager import DBManager
-from shared import i18n
 from shared.about import app_title
 from shared.bundle import resource
 from shared.i18n import counted, every_language, tr
+from ui.actions import Actions
 from ui.data_tab import ROW_LIMITS, DataTab
 from ui.database import DatabaseFile
 from ui.dialogs import MAIN_BUTTON_STYLE, AboutDialog, ChoiceBox
 from ui.exporting import Exporting
 from ui.grids import Grids
 from ui.log_panel import LogPanel
-from ui.preferences import MATCHES, SCOPES, THEMES, SettingsMenu, app_settings
+from ui.preferences import SettingsMenu, app_settings
 from ui.schema_tab import SchemaTab
 from ui.sidebar import TABLES_STYLE, Sidebar
 from ui.sql_tab import SqlTab
@@ -75,8 +75,8 @@ class MenuBarStyle(QProxyStyle):
         return result
 
 
-class MainWindow(DatabaseFile, DataTab, Exporting, SettingsMenu, TermsTab, SqlTab, SchemaTab, Grids, Sidebar, LogPanel,
-                 QMainWindow):
+class MainWindow(Actions, DatabaseFile, DataTab, Exporting, SettingsMenu, TermsTab, SqlTab, SchemaTab, Grids, Sidebar,
+                 LogPanel, QMainWindow):
     def __init__(self):
         super().__init__()
         # icone da barra de titulo, da barra de tarefas e dos dialogos, de onde quer que a janela seja aberta (exe,
@@ -176,158 +176,6 @@ class MainWindow(DatabaseFile, DataTab, Exporting, SettingsMenu, TermsTab, SqlTa
         self._texts.append((apply, key, plain))
         text = tr(key)
         apply(text.replace("&", "") if plain else text)
-
-    def _action(self, key: str, slot: Callable, shortcut: QKeySequence | str | None = None,
-                checkable: bool = False) -> QAction:
-        action = QAction(self, checkable=checkable)
-        self._t(action.setText, key)
-        if shortcut is not None:
-            action.setShortcut(QKeySequence(shortcut))
-        action.triggered.connect(slot)
-        return action
-
-    def _create_actions(self) -> None:
-        self.open_action = self._action("action.open", self.choose_database, QKeySequence.StandardKey.Open)
-        self._t(self.open_action.setToolTip, "tip.open")
-        self.open_typed_action = self._action("action.open_typed", self.open_typed_path)  # = Enter no caminho
-        self._t(self.open_typed_action.setToolTip, "tip.open_path")
-        self.reload_action = self._action("action.reload", self.load_database, "F5")
-        self._t(self.reload_action.setToolTip, "tip.reload")
-        self.close_db_action = self._action("action.close", self.release_database, "Ctrl+W")
-        self.quit_action = self._action("action.quit", self.close, "Ctrl+Q")
-
-        # Salvar / Salvar como...: o banco inteiro em SQLite, DuckDB ou Excel (uma aba por tabela), com qualquer
-        # banco aberto; Exportar fica com o que e mais especifico
-        self.save_action = self._action("action.save", lambda: self.save_database(), QKeySequence.StandardKey.Save)
-        self.save_as_action = self._action("action.save_as", lambda: self.save_database(save_as=True), "Ctrl+Shift+S")
-
-        def formats(slot: Callable[[str], None]) -> list[QAction]:
-            # CSV... / Excel (.xlsx)... de um submenu de Exportar
-            return [self._action(key, lambda _c=False, s=suffix: slot(s))
-                    for suffix, key in ((".csv", "export.csv"), (".xlsx", "export.xlsx"))]
-
-        self.export_table_actions = formats(self.export_table_as)
-        self.export_marked_actions = formats(self.export_marked_as)
-        self.export_table_schema_actions = formats(self.export_table_schema_as)
-        self.export_db_schema_actions = formats(self.export_db_schema_as)
-        self.export_all_csv_action = self._action("export.all_csv", self.export_all_csv)
-        self.export_sql_actions = formats(self.export_sql_as)
-        self.export_search_action = self._action("export.search_all", self.export_search_all)
-        self.copy_log_action = self._action(
-            "action.copy_log", lambda: QGuiApplication.clipboard().setText(self.log_view.toPlainText())
-        )
-
-        # linhas marcadas (aba Dados): Espaco na grade, Editar e o menu da celula marcam/desmarcam a linha atual
-        self.mark_action = self._action("action.mark", self.toggle_current_mark, "Space")
-        self.mark_action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-        self.unmark_all_action = self._action("action.unmark_all", self.unmark_all)
-        self.only_marked_action = self._action("action.only_marked", self.set_only_marked, checkable=True)
-
-        self.copy_action = self._action("action.copy_value", self.copy_selection, QKeySequence.StandardKey.Copy)
-        # !T: Scoped to the tables so Ctrl+C keeps working in the text fields
-        self.copy_action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-        self.copy_row_action = self._action("action.copy_row", lambda: self.copy_rows(), "Ctrl+Shift+C")
-        self.copy_row_action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-        self.copy_row_header_action = self._action("action.copy_row_header", lambda: self.copy_rows(header=True))
-
-        # clique direito numa celula da aba Data: filtro coluna = valor feito na consulta ao banco
-        self.filter_value_action = self._action("action.filter_value", self.filter_by_current_cell)
-        self.clear_filters_action = self._action("action.clear_filters", self.clear_filters)
-        self.clear_filters_action.setEnabled(False)
-        # uma acao so para o botao da aba Data e o menu do cabecalho (nada duplicado)
-        self.columns_action = self._action("action.columns", self.choose_columns)
-        self._t(self.columns_action.setIconText, "action.columns")  # !T: The default iconText drops the "..."
-        self._t(self.columns_action.setToolTip, "tip.columns")
-
-        self.find_action = self._action("action.find", self._focus_search, QKeySequence.StandardKey.Find)
-        self.tables_action = self._action("action.go_tables", self._focus_tables, "Ctrl+T")
-        self.favorite_action = self._action("action.fav_toggle", lambda: self.toggle_favorite(), "Ctrl+D")
-        self.data_tab_action = self._action("tab.data_menu", lambda: self.tabs.setCurrentIndex(0), "Ctrl+1")
-        self.schema_tab_action = self._action("tab.schema_menu", lambda: self.tabs.setCurrentIndex(1), "Ctrl+2")
-        self.sql_tab_action = self._action("tab.sql_menu", self._focus_sql, "Ctrl+3")
-        self.run_sql_action = self._action("action.run_sql", self.run_sql, "Ctrl+Return")
-        self._t(self.run_sql_action.setToolTip, "tip.run_sql")
-        # aba Termos (Ctrl+4); Ctrl+Enter nela pesquisa os termos (a acao do SQL fica desabilitada na aba Termos e a
-        # dos termos fora dela: um atalho so valendo de cada vez)
-        self.terms_tab_action = self._action("tab.terms_menu", self._focus_terms, "Ctrl+4")
-        self.run_terms_action = self._action("terms.run", self.run_terms)
-        # o menu mostra "Ctrl+Enter" (o texto das 4 versoes); Ctrl com o Enter principal (Return) tambem vale
-        for action in (self.run_sql_action, self.run_terms_action):
-            action.setShortcuts([QKeySequence("Ctrl+Enter"), QKeySequence("Ctrl+Return")])
-        self.copy_hits_action = self._action("terms.copy_hits", self.copy_term_hits)
-        self.export_terms_actions = []
-        for suffix, key in ((".xlsx", "export.xlsx"), (".csv", "export.csv"), (".sqlite", "export.sqlite"),
-                            (".duckdb", "export.duckdb")):
-            self.export_terms_actions.append(self._action(key, lambda _c=False, s=suffix: self.export_terms_as(s)))
-        # Valor inteiro | Contem na aba Termos; o padrao em Configuracoes > Comparacao dos termos (gravado)
-        match = self.default_match()
-        self.match_group = QActionGroup(self)
-        self.match_actions: dict[str, QAction] = {}
-        self.default_match_group = QActionGroup(self)
-        self.default_match_actions: dict[str, QAction] = {}
-        for name, key in MATCHES.items():
-            action = self._action(key, lambda _checked=False: None, checkable=True)
-            self._t(action.setToolTip, "terms.match_tip")
-            action.setChecked(name == match)
-            self.match_group.addAction(action)
-            self.match_actions[name] = action
-            default = self._action(key, lambda _checked=False, n=name: self.set_default_match(n), checkable=True)
-            default.setChecked(name == match)
-            self.default_match_group.addAction(default)
-            self.default_match_actions[name] = default
-
-        # Configuracoes > Tema: Sistema, Claro, Escuro (gravado entre execucoes)
-        self.theme_group = QActionGroup(self)
-        self.theme_actions: dict[str, QAction] = {}
-        saved = str(self.settings.value("theme", "system"))
-        for name in THEMES:
-            action = self._action(f"theme.{name}", lambda _checked=False, n=name: self.set_theme(n), checkable=True)
-            action.setChecked(name == saved)
-            self.theme_group.addAction(action)
-            self.theme_actions[name] = action
-
-        # Configuracoes > Idioma: English (padrao), Portugues (Brasil), Espanol; vale na hora (igual nas 4 versoes)
-        self.language_group = QActionGroup(self)
-        self.language_actions: dict[str, QAction] = {}
-        for code in i18n.LANGUAGES:
-            action = QAction(tr(f"language.{code}"), self, checkable=True)
-            action.setChecked(code == i18n.language())
-            action.triggered.connect(lambda _checked=False, c=code: self.set_language(c))
-            self.language_group.addAction(action)
-            self.language_actions[code] = action
-
-        # pesquisa da aba Data: Esta tabela | Todas as tabelas junto ao campo; o escopo inicial vem de
-        # Configuracoes > Escopo padrao da busca (gravado entre execucoes)
-        scope = self.default_scope()
-        self.scope_group = QActionGroup(self)
-        self.scope_actions: dict[str, QAction] = {}
-        self.default_scope_group = QActionGroup(self)
-        self.default_scope_actions: dict[str, QAction] = {}
-        # o mesmo par na Pesquisa Avancada, com o padrao proprio dela (Configuracoes > Preferencias > Pesquisa
-        # Avancada, inicial Todas as tabelas: BRIEF 17 e 22); as linhas que nao viram termo, idem
-        terms_defaults = self.terms_defaults()
-        self.terms_ignore = {key: terms_defaults[key] for key in ("ignore_blank", "ignore_dash")}
-        self.terms_scope_group = QActionGroup(self)
-        self.terms_scope_actions: dict[str, QAction] = {}
-        for name, key in SCOPES.items():
-            action = self._action(key, lambda _checked=False: self._scope_changed(), checkable=True)
-            action.setChecked(name == scope)
-            self.scope_group.addAction(action)
-            self.scope_actions[name] = action
-            terms = self._action(key, lambda _checked=False: None, checkable=True)
-            terms.setChecked(name == terms_defaults["scope"])
-            self.terms_scope_group.addAction(terms)
-            self.terms_scope_actions[name] = terms
-            default = self._action(key, lambda _checked=False, n=name: self.set_default_scope(n), checkable=True)
-            default.setChecked(name == scope)
-            self.default_scope_group.addAction(default)
-            self.default_scope_actions[name] = default
-
-        # Configuracoes > Exibir NULL (padrao desligado = celula vazia, como antes; gravado entre execucoes)
-        self.show_null_action = QAction(self, checkable=True)
-        self._t(self.show_null_action.setText, "settings.show_null")
-        self.show_null_action.setChecked(self.settings.value("show_null", False, type=bool))
-        self.show_null_action.toggled.connect(self.set_show_null)
 
     def _create_central(self) -> None:
         self._create_data_grid()
