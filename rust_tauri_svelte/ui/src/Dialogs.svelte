@@ -6,6 +6,8 @@
   import { columnCellWidth, setListed, toggleShown } from './grid.js';
   import { LANGS, describe } from './i18n.js';
   import { MATCHES, SCOPES, THEMES } from './menus.js';
+  // o icone do app (o mesmo desenho da janela e do exe), no Sobre como no Python
+  import appIcon from '../../icons/icon.png';
 
   // a referencia de cada caixa (bind:this) e o que ela mostra ou muda: Sobre e X11; pergunta; Preferencias; Colunas...; progresso
   let {
@@ -18,17 +20,23 @@
 
   <dialog bind:this={aboutDialog} class="about" aria-labelledby="about-title">
     {#if aboutInfo}
-      <!-- secao 18 b: igual nas 4, "MDB2SQL (Rust)" e as linhas de aboutLines, nada mais; os links por ultimo -->
-      <h2 id="about-title">{t('about.title')}</h2>
-      {#each aboutLines as line}
-        <p>{line}</p>
-      {/each}
-      <p class="links">
-        {#each aboutInfo.links as [label, url], i}
-          {#if i}/{/if}
-          <a href={url} title={t('about.linkTip')} onclick={(e) => openLink(e, url)} onauxclick={(e) => e.preventDefault()}>{label}</a>
-        {/each}
-      </p>
+      <!-- secao 18 b: igual nas 4, "MDB2SQL (Rust)" e as linhas de aboutLines, nada mais; os links por ultimo. A esquerda o
+           icone do app, 72 x 72, no alto e a 16 px do texto, como o Python (dono 01/12) -->
+      <div class="about-body">
+        <img class="about-icon" src={appIcon} alt="" width="72" height="72" />
+        <div>
+          <h2 id="about-title">{t('about.title')}</h2>
+          {#each aboutLines as line}
+            <p>{line}</p>
+          {/each}
+          <p class="links">
+            {#each aboutInfo.links as [label, url], i}
+              {#if i}/{/if}
+              <a href={url} title={t('about.linkTip')} onclick={(e) => openLink(e, url)} onauxclick={(e) => e.preventDefault()}>{label}</a>
+            {/each}
+          </p>
+        </div>
+      </div>
     {/if}
     <button type="button" class="default" onclick={() => aboutDialog.close()}>{t('common.close')}</button>
   </dialog>
@@ -238,9 +246,21 @@
     width: 460px;
   }
 
-  /* Sobre: largura para a linha do commit (40 digitos) caber inteira */
+  /* Sobre: largura para a linha do commit (40 digitos) caber inteira ao lado do icone (560 + 72 + 16) */
   dialog.about {
-    width: 560px;
+    width: 648px;
+    max-width: 648px;
+  }
+
+  /* o icone a esquerda, alinhado em cima, 16 px ate o texto (como o Python) */
+  dialog.about .about-body {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  dialog.about .about-icon {
+    flex-shrink: 0;
   }
 
   /* Sobre: uma linha por informacao, texto simples (secao 18 b) */

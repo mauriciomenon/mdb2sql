@@ -909,6 +909,21 @@ test('About: the same lines in the 4 versions, then the two links', async () => 
   expect(last('plugin:opener|open_url')).toEqual({ url: 'https://gitlab.com/mauricio.menon/mdb2sql' });
 });
 
+// dono 01/12: o Sobre tem o icone do app como o Python (72 x 72 a esquerda, no alto, antes do titulo e das linhas); o
+// mesmo desenho da janela (icons\icon.png)
+test('About shows the app icon at the left of the text, as Python', async () => {
+  await openApp();
+  await pick('Help', 'About mdb2sql');
+  const about = dialog('about');
+  const icon = about.querySelector('img.about-icon');
+  expect(icon).not.toBeNull();
+  expect([icon.getAttribute('width'), icon.getAttribute('height'), icon.getAttribute('alt')]).toEqual(['72', '72', '']);
+  expect(icon.getAttribute('src')).toMatch(/icon\.png$/);
+  // a imagem e o bloco do texto lado a lado: a imagem primeiro, o titulo, as linhas e os links no bloco ao lado
+  const text = icon.nextElementSibling;
+  expect([text.querySelector('h2')?.textContent, text.querySelectorAll('p:not(.links)').length, !!text.querySelector('.links')]).toEqual(['MDB2SQL (Rust)', 6, true]);
+});
+
 // REGRA_X11: aviso curto, link Ajuda (abre no navegador), comando com Copiar; a mesma linha no Log
 test('X11 warning: short lines, a Help link and a Copy button for the command', async () => {
   backend.display_warning = () => ({ missing: 'no_server', display: ':0', distro: 'Debian', command: 'sudo apt install xwayland', link: 'https://example.org/x11' });
