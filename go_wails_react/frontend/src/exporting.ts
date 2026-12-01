@@ -10,11 +10,11 @@ export function useExporting(app: WithTable) {
   const { shownHits } = app;
   // every export and File > Save ask for the file in Go (native dialog) and run there, with progress events and
   // Cancel; what = the name the status bar and the exit question give it. Returns the file written ("" = none).
-  async function runExport(what: string, call: () => Promise<string> | undefined) {
+  async function runExport(what: string, call: () => Promise<string> | undefined, save = false) {
     setOpenMenu(null);
     setError('');
     jobCancelled.current = false;
-    setJob({ kind: 'export', text: t('job.exporting'), what });
+    setJob({ kind: 'export', text: t('job.exporting'), what, save });
     setProgress(null);
     try {
       const saved = (await call()) ?? '';
@@ -50,7 +50,7 @@ export function useExporting(app: WithTable) {
   const sqlResultName = t('sql.result');
 
   // File > Save and Save as... (standard item 28): Go asks for the file (SQLite, DuckDB or Excel) and writes it
-  const save = (saveAs: boolean) => runExport(dbName, () => bridge?.SaveDatabase?.(saveAs));
+  const save = (saveAs: boolean) => runExport(dbName, () => bridge?.SaveDatabase?.(saveAs), true);
   const exportMarked = (format: string) => runExport(shownTable, () => bridge?.ExportMarked?.(shownTable, format, markList));
   const exportTerms = (format: string) => termsRes && runExport(dbName, () => bridge?.ExportTerms?.(termsRes.res, termsRes.contains, format));
   // the formats of one export: CSV... / Excel (.xlsx)... (and SQLite, DuckDB for the term search report)

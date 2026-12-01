@@ -22,8 +22,9 @@ export type TermsResult = {
   tables: TableHits[];
   notFound: string[];
 };
-// the running job: a file being opened, an export or save (what = its name; leaving the app asks first) or a term search
-export type Job = { kind: 'load' | 'export' | 'terms'; text: string; what?: string };
+// the running job: a file being opened, an export or save (what = its name; leaving the app asks first; file = the file it
+// writes, from Go; save = File > Save) or a term search
+export type Job = { kind: 'load' | 'export' | 'terms'; text: string; what?: string; file?: string; save?: boolean };
 // a question with its buttons in screen order (key: catalog key of the text; the first one, or the one with focus, has
 // the focus: Enter); cls
 // "end" starts the right group

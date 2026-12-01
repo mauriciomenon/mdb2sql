@@ -769,12 +769,21 @@ func (a *App) saveDialog(title, name, format string) (string, error) {
 	return path, nil
 }
 
+// jobFile names the file (or folder) the running export or File > Save writes, once chosen: the progress window says
+// "Exporting to {file}", "Saving to {file}", as Python (dialog standard 1.4.1, GO-A5, decision 10)
+func (a *App) jobFile(path string) {
+	if a.ctx != nil { // nil in tests: the Wails runtime only works inside the app
+		runtime.EventsEmit(a.ctx, "job-file", filepath.Base(path))
+	}
+}
+
 // runExportAs: an export to one file; title = the save box's (itemTitle), name = the file name it proposes
 func (a *App) runExportAs(title, name, format string, export func(ctx context.Context, out string) error) (string, error) {
 	out, err := a.saveDialog(title, name, format)
 	if err != nil || out == "" {
 		return "", err
 	}
+	a.jobFile(out)
 	ctx, done := a.startJob(true)
 	defer done()
 	if err := export(ctx, out); err != nil {
@@ -817,6 +826,7 @@ func (a *App) runFolderExport(title string, names []string, export func(ctx cont
 	if err != nil || dir == "" {
 		return "", err
 	}
+	a.jobFile(dir)
 	ctx, done := a.startJob(true)
 	defer done()
 	if err := export(ctx, dir); err != nil {
@@ -903,6 +913,7 @@ func (a *App) SaveDatabase(saveAs bool) (string, error) {
 	}
 	a.settings.LastDir = filepath.Dir(path)
 	a.saveSettings()
+	a.jobFile(path)
 	if err := a.saveTo(path, format); err != nil {
 		return "", err
 	}

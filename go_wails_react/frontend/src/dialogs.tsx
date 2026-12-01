@@ -4,8 +4,8 @@ import './dialogs.css';
 import appIcon from '../../build/appicon.png'; // the icon of the exe, as Python's About
 import { LANGS, translate, translateN, type T, type TN } from './i18n';
 import type { AppCtx, WithTerms } from './App';
-import type { Question } from './types';
-import { aboutLines, getWailsBridge, hasAllWords, normalizeText, progressText, REPOS, searchWords } from './logic';
+import type { Job, Question } from './types';
+import { aboutLines, getWailsBridge, hasAllWords, normalizeText, REPOS, searchWords } from './logic';
 import { PrefsDialog } from './Preferences';
 import { Sized } from './Sized';
 
@@ -33,12 +33,29 @@ export function AppDialogs({ app }: { app: AppCtx }) {
   const { showNull, t, theme, tn, view, copyText, fail, applyTermPrefs, chooseDefaultScope, chooseLang } = app;
   const { chooseShowNull, chooseTheme, termPrefs, gridColumns, cancelJob } = app;
   const displaySizes = LANGS.flatMap((l) => [translate(l, 'display.copy'), translate(l, 'display.ok')]); // Copy = OK
+  // the progress window as Python's (dialog standard 1.4.1, GO-A4, GO-A5, decision 10): its title, then what it does,
+  // with the file Go writes (job-file) and the item of the last progress event
+  const jobTitle = (j: Job) => t(j.kind === 'terms' ? 'terms.run' : j.kind === 'load' ? 'dlg.open' : j.save ? 'menu.save' : 'exportAsk.title');
+  function jobText(j: Job) {
+    const p = progress;
+    if (j.kind === 'terms') return p?.label ? t('terms.progress', p.done, p.total, p.label) : j.text;
+    if (j.kind === 'load') return !j.what ? j.text : p?.label ? t('job.converting', j.what, p.done, p.total, p.label) : t('job.opening', j.what);
+    if (!j.file) return j.text;
+    if (j.save) return t('job.savingTo', j.file);
+    return p?.label ? t('job.exportingItem', j.file, p.label) : t('job.exportingTo', j.file);
+  }
   return (
     <>
       {job && (
         <div className="backdrop">
-          <div className="about progress" role="dialog" aria-modal="true" aria-label={job.text}>
-            <p>{job.kind === 'terms' && progress?.label ? t('terms.progress', progress.done, progress.total, progress.label) : progressText(job.text, progress, t)}</p>
+          <div className="about progress" role="dialog" aria-modal="true" aria-labelledby="progress-title">
+            <div className="dialog-head">
+              <h2 id="progress-title">{jobTitle(job)}</h2>
+              <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={cancelJob}>
+                ×
+              </button>
+            </div>
+            <p>{jobText(job)}</p>
             <progress max={progress?.total || undefined} value={progress?.total ? progress.done : undefined} />
             <button autoFocus onClick={cancelJob}>
               <Sized text={t('job.cancel')} all={LANGS.map((l) => translate(l, 'job.cancel'))} />

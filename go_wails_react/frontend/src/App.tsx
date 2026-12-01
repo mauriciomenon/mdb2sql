@@ -50,7 +50,7 @@ function App() {
   const { about, busy, colsOpen, dbName, defaultScopeRef, displayWarn, filter, filters, job, lang, langRef } = app;
   const { latest, limit, loadedFind, markReq, menu, navWidth, openMenu, question, search, searchReq } = app;
   const { selectedTable, setAbout, setColsOpen, setDefaultScope, setDisplayWarn, setHits, setLang } = app;
-  const { setMarkedRows, setMenu, setNavWidth, setOnlyMarked, setOpenMenu, setProgress, setScope } = app;
+  const { setJob, setMarkedRows, setMenu, setNavWidth, setOnlyMarked, setOpenMenu, setProgress, setScope } = app;
   const { setSearching, setSel, setShowNull, setStatusText, setTableFilter, setTableSearch, setTermGrid } = app;
   const { setThemeState, setView, shownTable, started, t, tables, tableSearch, termGridReq, termsRes } = app;
   const { termsTable, theme, toggleFavorite, view, viewName, addLog, fail, failAs, toggleLog, applyTermPrefs } = app;
@@ -82,6 +82,8 @@ function App() {
   }, [lang]);
 
   useEffect(() => window.runtime?.EventsOn?.('progress', setProgress), []);
+  // the file an export or File > Save writes, once chosen in the save box: the progress window names it
+  useEffect(() => window.runtime?.EventsOn?.('job-file', (file: string) => setJob((j) => j && { ...j, file })), []);
   useEffect(() => window.runtime?.EventsOn?.('log', (text: string) => addLog(text)), []);
 
   // shortcuts of the menus (standard items 20, 28 and 34): Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+W, Ctrl+Q, F5, Ctrl+F,

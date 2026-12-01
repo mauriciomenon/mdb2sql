@@ -1005,7 +1005,7 @@ describe('App IPC flow', () => {
     fireEvent.keyDown(window, { key: 'Escape' }); // Back: the export goes on
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Export in progress' })).not.toBeInTheDocument());
     expect(CancelJob).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog', { name: 'Exporting' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Export' })).toBeInTheDocument(); // the progress window, titled (GO-A4)
 
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true }); // Ctrl+Q works during the export
     dialog = await screen.findByRole('dialog', { name: 'Export in progress' });
@@ -1128,6 +1128,51 @@ describe('App IPC flow', () => {
     fireEvent.change(screen.getByLabelText('SQL'), { target: { value: 'select 1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Run' }));
     await waitFor(() => expect(document.querySelector('.sql-error')).toBeNull());
+  });
+
+  // dialog standard 1.4.1 (GO-A4, GO-A5, decisions 10-11): the progress window has a title and an x (= Cancel) and
+  // Python's texts: Export "Exporting to {file}: {item}"; Save "Saving to {file}" (not "Exporting"); Search terms;
+  // opening "Opening: {name}", converting "Converting {name}: table n of N (table)"
+  it('titles the progress window and says what it does, as Python', async () => {
+    let fileShown;
+    let goProgress;
+    const EventsOn = vi.fn((name, cb) => {
+      if (name === 'job-file') fileShown = cb;
+      if (name === 'progress') goProgress = cb;
+      return () => {};
+    });
+    let finish;
+    const pending = () => new Promise((resolve) => (finish = resolve));
+    const LoadDatabase = vi.fn(pending);
+    const ExportTable = vi.fn(pending);
+    const SaveDatabase = vi.fn(pending);
+    const CancelJob = vi.fn(async () => {});
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, LoadDatabase, ExportTable, SaveDatabase, CancelJob } } }, runtime: { EventsOn } });
+    render(<App />);
+    fireEvent.change(screen.getByLabelText(en('top.path')), { target: { value: 'C:\\db\\DB3.accdb' } });
+    fireEvent.keyDown(screen.getByLabelText(en('top.path')), { key: 'Enter' });
+    let dialog = await screen.findByRole('dialog', { name: 'Open database' });
+    expect(dialog.textContent).toContain('Opening: DB3.accdb');
+    act(() => goProgress({ done: 3, total: 287, label: 'RANGER_SOACCU' }));
+    expect(dialog.textContent).toContain('Converting DB3.accdb: table 3 of 287 (RANGER_SOACCU)');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' })); // the x = Cancel
+    expect(CancelJob).toHaveBeenCalledTimes(1);
+    await act(async () => finish(tables));
+    await screen.findByText('Alpha');
+    pick('Export...', 'Current table', 'CSV...');
+    dialog = await screen.findByRole('dialog', { name: 'Export' });
+    act(() => fileShown('t.csv')); // Go: the file chosen in the save box
+    expect(dialog.textContent).toContain('Exporting to t.csv');
+    act(() => goProgress({ done: 10, total: 2, label: 'RANGER_SOACCU' }));
+    expect(dialog.textContent).toContain('Exporting to t.csv: RANGER_SOACCU');
+    await act(async () => finish('C:\\out\\t.csv'));
+    menu('File', /^Save Ctrl\+S/);
+    dialog = await screen.findByRole('dialog', { name: 'Save' });
+    act(() => fileShown('DB3.sqlite'));
+    expect(dialog.textContent).toContain('Saving to DB3.sqlite');
+    expect(dialog.textContent).not.toMatch(/Exporting/);
+    await act(async () => finish('C:\\out\\DB3.sqlite'));
+    expect(LANGS.map((l) => translate(l, 'job.savingTo', 'x'))).toEqual(['Saving to x', 'Salvando em x', 'Guardando en x']);
   });
 
   // dialog standard 1.4.1 (decisions 1-3, GO-D1, GO-A6, GO-A14): every button of a dialog as wide as the longest text of

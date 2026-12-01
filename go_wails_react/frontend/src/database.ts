@@ -125,7 +125,7 @@ export function useDatabase(app: WithDialogs) {
     setError('');
     if (path) setPathText(path);
     jobCancelled.current = false;
-    setJob({ kind: 'load', text: t('job.loading') });
+    setJob({ kind: 'load', text: t('job.loading'), what: path.split(/[\\/]/).pop() }); // "Opening: {name}"
     setProgress(null);
     setStatusText(t('status.loading'));
     try {
