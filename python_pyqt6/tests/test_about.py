@@ -128,7 +128,7 @@ def test_boxes_with_several_buttons_have_one_button_size_in_every_language(qtbot
 def test_every_dialog_has_an_explicit_default_button_and_esc_closes(qtbot) -> None:
     # REGRA_VISUAL: botao explicito (OK/Fechar), Enter = botao padrao, Esc = fechar; nunca so o X
     _, notice = decide({"WAYLAND_DISPLAY": "wayland-0"}, "ID=debian\n", [])
-    for dialog, label in ((AboutDialog(), "OK"), (ColumnsDialog("t", ["a"], set()), "Close"),
+    for dialog, label in ((AboutDialog(), "Close"), (ColumnsDialog("t", ["a"], set()), "Close"),
                           (DisplayWarning(notice), "OK"),
                           (ChoiceBox("t", "q", {"s": "Save"}, {"b": "Back", "e": "Exit"}, "s", "b"), "Save")):
         qtbot.addWidget(dialog)

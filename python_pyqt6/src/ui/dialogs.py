@@ -222,7 +222,7 @@ class AboutDialog(QDialog):
         top.addLayout(text, 1)
 
         buttons = QDialogButtonBox()
-        buttons.addButton(tr("button.ok"), QDialogButtonBox.ButtonRole.AcceptRole).setDefault(True)  # Enter
+        buttons.addButton(tr("button.close"), QDialogButtonBox.ButtonRole.AcceptRole).setDefault(True)  # Enter
         buttons.accepted.connect(self.accept)
 
         layout = QVBoxLayout(self)
