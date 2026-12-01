@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import pytest
@@ -1349,6 +1350,24 @@ def test_save_progress_says_saving_not_exporting(qtbot, window: MainWindow, tmp_
         assert target.is_file() and labels and all(text.startswith(f"{running}: ") for text in labels), labels
     finally:
         i18n.set_language("en")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="so o Windows impede trocar um arquivo aberto")
+def test_export_over_a_file_open_in_another_program_says_it_without_the_system_text(qtbot, window: MainWindow,
+                                                                                    tmp_path: Path, monkeypatch) -> None:
+    # decisao 8 (01/12, igual nas 4): destino aberto em outro programa (aqui o proprio teste com ele aberto) mostra na
+    # barra a frase do catalogo, sem "[WinError 5] ..."; o texto do sistema vai inteiro para o Log
+    target = tmp_path / "people.xlsx"
+    target.write_bytes(b"old")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a: (str(target), ""))
+    with open(target, "rb"):
+        window.export_table_as(".xlsx")
+        qtbot.waitUntil(lambda: window._job is None, timeout=60000)
+    sentence = "Cannot write the file: it is open in another program or the folder is read-only"
+    assert window.status_label.text() == f"Export failed: {sentence}"
+    assert window.status_label.property("alert") == "error" and target.read_bytes() == b"old"
+    log = window.log_view.toPlainText()
+    assert f"Export failed: {sentence}\n" in log and "WinError" in log.split(sentence, 1)[1]
 
 
 def test_favorite_tables_go_to_the_top_in_alphabetical_order(qtbot, tmp_path: Path) -> None:

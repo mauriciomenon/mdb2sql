@@ -1,4 +1,7 @@
+import os
 import sqlite3
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -9,6 +12,7 @@ import pytest
 from backend import export
 from backend.db_manager import DBManager
 from backend.export import Cancelled, default_save_dir, export_database, export_result, sheet_name
+from shared import i18n
 
 
 def test_export_to_sqlite_keeps_decimals_numeric(tmp_path: Path) -> None:
@@ -184,6 +188,45 @@ def test_excel_columns_fit_their_content(manager: DBManager, tmp_path: Path) -> 
     assert widths["A"] == pytest.approx(len("10") + 2, abs=1)  # "id" e 10: dois caracteres
     assert widths["B"] == pytest.approx(len("Bruno da Silva Sauro") + 2, abs=1)
     assert widths["C"] == pytest.approx(len("score") + 2, abs=1)
+
+
+@pytest.fixture
+def locked_folder(tmp_path: Path):
+    """Pasta sem permissao de gravar: no Windows a escrita negada na ACL (como uma pasta protegida), no Linux modo 555."""
+    folder = tmp_path / "locked"
+    folder.mkdir()
+    if sys.platform == "win32":
+        user = os.environ["USERNAME"]
+        subprocess.run(["icacls", str(folder), "/deny", f"{user}:(OI)(CI)(W)"], check=True, capture_output=True)
+        yield folder
+        subprocess.run(["icacls", str(folder), "/remove:d", user], check=True, capture_output=True)
+    else:
+        if os.geteuid() == 0:
+            pytest.skip("root grava em qualquer pasta")
+        folder.chmod(0o555)
+        yield folder
+        folder.chmod(0o755)
+
+
+@pytest.mark.parametrize("suffix", [".csv", ".xlsx", ".sqlite", ".duckdb"])
+def test_a_folder_without_permission_gives_the_catalog_sentence(manager: DBManager, locked_folder: Path,
+                                                                suffix: str) -> None:
+    # decisao 8 (01/12, igual nas 4): pasta sem permissao (ou arquivo aberto em outro programa) da a frase do catalogo
+    # na primeira linha, no idioma do app, em todos os formatos; o texto do sistema vem na linha de baixo (Log)
+    out = locked_folder / f"people{suffix}"
+    i18n.set_language("pt_BR")
+    try:
+        with pytest.raises(OSError) as failed:
+            if suffix in (".csv", ".xlsx"):
+                export_result(manager, "SELECT * FROM people", "people", out, _noop)
+            else:
+                export_database(manager, out, _noop)
+    finally:
+        i18n.set_language("en")
+    first, _, system = str(failed.value).partition("\n")
+    assert first == ("Não foi possível gravar o arquivo: ele está aberto em outro programa ou a pasta é somente"
+                     " leitura")
+    assert system.startswith("[Errno 13]") and "people." in system and not out.exists()
 
 
 def test_cancel_removes_partial_file(manager: DBManager, tmp_path: Path) -> None:

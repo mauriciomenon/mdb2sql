@@ -253,6 +253,7 @@
   "error.tool_failed": "{tool} failed: {message}",
   "error.export_format": "Unsupported export format: {suffix}",
   "error.export_self": "The output file is the open database; choose another name",
+  "error.cannot_write": "Cannot write the file: it is open in another program or the folder is read-only",
   "error.no_rows": "The query returns no rows",
   "error.sql_read_only": "The SQL tab only reads the database: this command is not allowed",
   "display.title": "Display mode",

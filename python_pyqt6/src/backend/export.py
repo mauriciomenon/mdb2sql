@@ -4,6 +4,7 @@
 # !T: and only the temporary file is deleted; the target is replaced only when the export finished
 
 import csv
+import errno
 import os
 import re
 import shutil
@@ -82,9 +83,20 @@ def _staged(out: Path, cancel: threading.Event | None) -> Iterator[Path]:
     """
     temp = out.with_name(f"{out.stem}.{uuid.uuid4().hex[:12]}.partial{out.suffix}")
     try:
-        yield temp
-        _check(cancel)
-        os.replace(temp, out)
+        try:
+            # !T: Probe: a folder without permission fails here with the OS error, the same for every format (SQLite
+            # !T: and DuckDB would give their own engine text)
+            temp.touch(exist_ok=False)
+            temp.unlink()
+            yield temp
+            _check(cancel)
+            os.replace(temp, out)
+        except OSError as exc:
+            # pasta sem permissao ou destino aberto em outro programa (WinError 5 e 32 sao PermissionError): a frase
+            # do catalogo na primeira linha (a barra), o texto do sistema na de baixo (o Log), igual nas 4
+            if isinstance(exc, PermissionError) or exc.errno == errno.EROFS:
+                raise PermissionError(f"{tr('error.cannot_write')}\n{exc}") from exc
+            raise
     finally:
         _remove(temp)
 
