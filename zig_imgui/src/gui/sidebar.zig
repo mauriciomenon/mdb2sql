@@ -1,12 +1,11 @@
 // Lateral: a lista de tabelas com o filtro, as favoritas no topo, o menu do clique direito e a coluna Linhas
 
-const std = @import("std");
 const ig = @import("cimgui");
 const dbm = @import("db");
 const i18n = dbm.i18n;
 const tr = i18n.tr;
 const capture_on = @import("build_options").capture;
-const App = @import("../main.zig").App;
+const App = @import("app.zig").App;
 const widgets = @import("widgets.zig");
 const textSlice = widgets.textSlice;
 const textWidth = widgets.textWidth;
