@@ -1,0 +1,100 @@
+/* The grids (Data, Schema, SQL, Advanced Search) and the All tables list */
+
+.table-container {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 100%;
+  font-size: inherit;
+}
+
+th,
+td {
+  padding: 3px 10px; /* 27 px a row with its border, as Zig */
+  line-height: 20px;
+  text-align: left;
+  /* no max-width: each column is as wide as its longest value (no cut fields) */
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+
+th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  font-weight: 600;
+  border-bottom: 2px solid var(--border);
+}
+
+/* "All tables" search: one "table (n)" per line, with the row height of the grid; a click opens the table */
+.hits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hits .table-item {
+  padding: 4px 10px;
+}
+
+/* Schema grid: 6 px more on each side between its three columns */
+.schema th,
+.schema td {
+  padding: 3px 16px;
+}
+
+/* right edge of a Data header: drag to resize the column (header menu > Size column to fit undoes it) */
+.col-resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+}
+
+/* Data: the narrow first column of the boxes that mark rows */
+th.mark,
+td.mark {
+  width: 1px;
+  padding: 0 6px;
+}
+
+td.mark input {
+  margin: 0;
+  vertical-align: middle;
+}
+
+/* numbers to the right, the header of a numeric column too */
+td.num,
+th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+tbody tr:nth-child(even) {
+  background: var(--row-alt);
+}
+
+tbody tr:hover {
+  background: var(--row-hover);
+}
+
+/* Selected cell/row and copy menu */
+tbody tr.selected,
+tbody tr.selected:hover {
+  background: var(--row-hover);
+}
+
+td[aria-selected='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

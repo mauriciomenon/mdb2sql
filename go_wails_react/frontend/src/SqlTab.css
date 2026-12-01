@@ -1,0 +1,21 @@
+/* SQL tab */
+
+/* the SQL box and Run under it at the left, as the other three */
+.sql-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start; /* the Run button keeps its own size, as every button (owner 26/11) */
+}
+
+.sql-bar textarea {
+  align-self: stretch;
+  min-height: 72px;
+  resize: vertical;
+  font: inherit; /* one font, Segoe UI 14 px, in every tab, box, grid and label (standard 18e) */
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 6px 8px;
+}

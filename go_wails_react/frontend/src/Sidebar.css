@@ -1,0 +1,76 @@
+/* Table list */
+
+/* Sidebar */
+.sidebar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 8px 8px 12px; /* the filter at the height of the tabs (y 86), as the mockup v8 */
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.sidebar ul {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto; /* a long name scrolls sideways, as Python and Zig */
+}
+
+.table-item {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px; /* 27 px a line, as Zig */
+  border: 0;
+  background: none;
+  text-align: left;
+  /* the whole name on one line (the list scrolls sideways), never "..." */
+  white-space: nowrap;
+}
+
+/* table list as Zig: name on the left, its row count on the right */
+.table-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 8px;
+  color: var(--muted);
+}
+
+.table-item .name {
+  flex: 1;
+  min-width: 0;
+}
+
+.table-item .count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.table-item:hover {
+  background: var(--row-hover);
+}
+
+.table-item[aria-current='true'] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.nav-resize {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 1;
+}
+
+/* focus ring inside the item so the scrolling list does not clip it */
+.table-item:focus-visible {
+  outline-offset: -2px;
+}

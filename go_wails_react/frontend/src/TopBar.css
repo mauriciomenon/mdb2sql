@@ -1,0 +1,66 @@
+/* Top bar: the menu bar and the path line */
+
+/* Menu bar + toolbar */
+.top {
+  grid-column: 1 / -1;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+/* mockup v8 (141d): the 1 px line under the menu, as the other 3, inside its 31 px (30 + the line): nothing below moves */
+.menubar {
+  display: flex;
+  padding: 3px 8px 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.menubar > .menu-root > button {
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 10px;
+  background: none;
+}
+
+.menubar > .menu-root > button[aria-expanded='true'],
+.menubar > .menu-root > button:hover {
+  background: var(--row-hover);
+}
+
+/* path bar (as Zig): the path field takes the line, Browse... Open Export... on the right. Mockup v8 (141c): 46 px
+   high, the 29 px field and buttons 9 px under the 31 px menu (y 40); with the line under it the content starts at 78 */
+.pathbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px 8px;
+}
+
+.path {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.path input {
+  width: 100%;
+}
+
+/* ElideLeft: a path longer than the field shows its end; "..." covers the start (App.tsx scrolls it to the end) */
+.path.elided::before {
+  content: '...';
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  left: 1px;
+  display: flex;
+  align-items: center;
+  padding: 0 2px 0 11px;
+  background: var(--surface);
+  border-radius: 4px 0 0 4px;
+  pointer-events: none;
+}
+
+.pathbar > button,
+.pathbar > .menu-root > button {
+  white-space: nowrap;
+}

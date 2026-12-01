@@ -4,6 +4,15 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './App.css';
+import './TopBar.css';
+import './Menu.css';
+import './StatusBar.css';
+import './SqlTab.css';
+import './dialogs.css';
+import './DataTab.css';
+import './Sidebar.css';
+import './Grid.css';
+import './TermsTab.css';
 import { groupDigits, LANGS, translate, translateN, type Lang, type T, type TN } from './i18n';
 
 type Row = Record<string, unknown>;

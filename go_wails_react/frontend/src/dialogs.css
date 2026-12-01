@@ -1,0 +1,232 @@
+/* Dialogs: About, progress, questions, display warning, Columns..., Preferences */
+
+.progress {
+  min-width: 380px;
+}
+
+.progress progress {
+  width: 100%;
+  margin-top: 12px;
+}
+
+/* the Preferences windows: one item per line under the title of its group, a faint line between the groups */
+.prefs {
+  width: min(460px, 100%);
+}
+
+.prefs .tabs {
+  margin: 8px 0;
+}
+
+.pref-page {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 14px;
+}
+
+.pref-page label,
+.pref-group label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pref-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pref-group legend {
+  padding: 0 0 4px;
+  color: var(--muted);
+}
+
+/* About dialog */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.about {
+  max-width: 640px; /* the version line with the full commit fits on one line at 14 px */
+  padding: 22px 26px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  user-select: text;
+}
+
+.about h2 {
+  white-space: normal;
+  font-size: inherit;
+}
+
+/* one line each; in a narrow window a line breaks between words, never inside the date */
+.about p {
+  margin: 6px 0 0;
+  overflow-wrap: break-word;
+}
+
+.about h2 + p {
+  margin-top: 14px;
+}
+
+.about a {
+  color: var(--accent);
+}
+
+.about > button {
+  display: block;
+  margin: 18px 0 0 auto;
+}
+
+/* "Colunas..." dialog: about 65% of the window wide (420-900 px), up to 70% high; the list scrolls vertically */
+.columns {
+  display: flex;
+  flex-direction: column;
+  width: clamp(420px, 65vw, 900px);
+  max-width: 100%;
+  max-height: 70vh;
+  user-select: none;
+}
+
+.columns h2 {
+  overflow-wrap: anywhere;
+}
+
+/* only the list shrinks when the window is short */
+.columns > :not(.col-list) {
+  flex-shrink: 0;
+}
+
+.col-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.col-top input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+}
+
+.col-count {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* buttons in one row; the closing one (.end) on the right */
+.col-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.col-actions .end {
+  margin-left: auto;
+}
+
+/* questions (exit, export running, whole table or rows found) and the display warning */
+.conversion {
+  width: min(480px, 100%);
+}
+
+/* dialog title with its x (closes like Esc and Cancel) */
+.dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dialog-head h2 {
+  margin-right: auto;
+}
+
+.dialog-x {
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  font-size: inherit;
+  line-height: 1.2;
+  color: var(--muted);
+}
+
+/* the default button (Enter) shows its focus from the start */
+.conversion .primary:focus {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+/* "Display mode" warning (Linux without X11): the command is selectable and has its own Copy button */
+.display-cmd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.display-cmd code {
+  padding: 2px 6px;
+  font: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+
+.help-link {
+  align-self: center;
+  color: var(--accent);
+}
+
+/* --col-w (set in App.tsx from the longest name) is the minimum cell, never wider than the list; at most 6 per row */
+.col-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--col-w, 150px), calc((100% - 5 * 12px) / 6))), 1fr));
+  align-content: start;
+  flex: 1 1 auto;
+  gap: 2px 12px;
+  min-height: 80px;
+  margin-top: 12px;
+  padding: 8px 10px;
+  overflow: hidden auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.col-list label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 0;
+}
+
+/* the whole name, never "...": a name longer than the cell wraps */
+.col-list label span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.col-list label input {
+  flex: none;
+  margin: 0;
+}
+
+.col-list .empty {
+  grid-column: 1 / -1;
+  padding: 8px 0;
+}

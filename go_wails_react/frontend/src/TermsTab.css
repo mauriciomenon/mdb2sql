@@ -1,0 +1,114 @@
+/* Advanced Search tab */
+
+/* Advanced Search: the pasted terms (about 8 lines, then a scroll bar) and the box of the terms not found */
+.terms-text,
+.terms-missing textarea {
+  resize: vertical;
+  font: inherit; /* the app font (Segoe UI 14 px), as in the Python and Zig versions; a textarea would use monospace */
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 6px 8px;
+}
+
+/* mockup v8, the same px in the 4 versions (review 1.4.1): terms 170 px, not found 110 px, border included (rows=8 and
+   rows=5 gave other heights in each version) */
+.terms-text {
+  height: 170px;
+}
+
+.terms-missing textarea {
+  height: 110px;
+}
+
+/* standard 22 (mockup v8): the label and the terms, the line under them, a faint line, the result (it takes the height
+   left, at least 200 px), the result actions, a faint line, the terms not found. The tab scrolls when it does not fit */
+.terms {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-top: 4px; /* with the gap of .content: 14 px from the line under the tabs to the label (y 134) */
+}
+
+.terms > * {
+  flex: none;
+}
+
+/* mockup v8: the label 20 px high, the terms box 6 px under it (y 160) */
+.terms-label {
+  height: 20px;
+}
+
+/* "N input lines" at the left; Clear and Search at the right */
+.terms-bar,
+.terms-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.terms-bar .info {
+  flex: 1;
+}
+
+/* Preferences... at the left; Export..., Copy Data and Save at the right */
+.terms-actions > :first-child {
+  margin-right: auto;
+}
+
+/* the result shrinks down to 200 px (the grid scrolls inside it), so the actions stay in view; less than that, the tab
+   scrolls */
+.terms > .terms-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 200px;
+  min-height: 200px;
+}
+
+.terms > .terms-result .terms-hits {
+  min-height: 0;
+}
+
+.terms-summary {
+  margin: 0;
+}
+
+.terms-hits {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  min-height: 120px;
+}
+
+.terms-hits .hits {
+  flex: none;
+  max-width: 35%;
+  overflow: auto;
+}
+
+.terms-hits .table-container {
+  min-width: 0;
+  margin-left: 0;
+}
+
+/* the terms not found: the title, the box and Copy under it at the right */
+.terms-missing {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.terms-missing h3 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: normal; /* as in the Python and Zig versions */
+}
+
+.terms-missing button {
+  align-self: flex-end;
+}

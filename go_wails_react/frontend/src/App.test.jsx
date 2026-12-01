@@ -2,7 +2,7 @@ import React from 'react';
 // readFileSync (App.css, App.tsx) stays only for static checks (review 30/11): CSS values, which jsdom cannot lay out,
 // and two lints of App.tsx over every branch, also the ones no test opens; what the screen does is proven by mounting
 // the App (the copies: 'copies with CRLF...'; the texts: 'show no text outside the catalogs...')
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { vi, beforeEach } from 'vitest';
 import App, { aboutLines, clampLogHeight, clipText, columnCellWidth, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, termLines, groupDigits, rowKey, rowToTsv, searchRows, statusLine, tsvField, withFilter } from './App.tsx';
@@ -25,6 +25,14 @@ const bridge = {
 };
 
 const en = (key, ...args) => translate('en', key, ...args);
+
+// the style rules of the screen: App.css and the .css of each component (1.4.1 split), in one text
+const readCss = () =>
+  readdirSync('src')
+    .filter((f) => f.endsWith('.css'))
+    .sort()
+    .map((f) => readFileSync(`src/${f}`, 'utf8'))
+    .join('\n');
 
 // a DuckDB parser error as the SQL tab receives it: several lines, the caret under the error
 const ENGINE_ERROR = 'Parser Error: syntax error at or near "selec"\n\nLINE 1: selec 1\n        ^';
@@ -462,7 +470,7 @@ describe('App IPC flow', () => {
     expect(translate('es', 'about.tools', 'x') + ' ' + translate('es', 'about.odbc')).toBe('Herramientas: x Soporte del controlador ODBC, si está instalado.');
     expect(pt('about.title')).toBe('Sobre o mdb2sql');
     // the version line with the 40-digit commit fits (640 px); a narrow window breaks it between words, not in the date
-    const css = readFileSync('src/App.css', 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
     expect(rule('.about')).toMatch(/max-width: 640px;/);
     expect(rule('.about p')).toMatch(/overflow-wrap: break-word;/);
@@ -1548,7 +1556,7 @@ describe('App IPC flow', () => {
   });
 
   it('uses the v8 mockup dark palette and 4 px corners, as Tauri and Zig (parity review 30/11)', () => {
-    const css = readFileSync('src/App.css', 'utf8').replace(/\r\n/g, '\n');
+    const css = readCss().replace(/\r\n/g, '\n');
     const dark = css.slice(css.indexOf(":root[data-theme='dark'] {"), css.indexOf('@media (prefers-color-scheme: dark)'));
     for (const [v, c] of [['--bg', '#1b1f24'], ['--surface', '#22272e'], ['--border', '#3a414b'], ['--accent', '#5aa0f0'], ['--accent-text', '#0b1a2b'], ['--row-alt', '#262b32']]) {
       expect(dark).toContain(`${v}: ${c};`);
@@ -1643,7 +1651,7 @@ describe('App IPC flow', () => {
     expect(document.querySelector('.terms-result').firstElementChild.textContent).toBe('2 of 3 terms found: 3 rows in 2 tables');
     // review 1.4.1: no table name bar over the tab (as Python, Tauri, Zig); the mockup v8 px, the same in the 4
     expect(document.querySelector('.content-bar')).toBeNull();
-    const css = readFileSync('src/App.css', 'utf8').replace(/\r\n/g, '\n');
+    const css = readCss().replace(/\r\n/g, '\n');
     expect(css).toMatch(/\n\.terms-text \{\n  height: 170px;\n\}/);
     expect(css).toMatch(/\n\.terms-missing textarea \{\n  height: 110px;\n\}/);
     expect(css).toMatch(/\n\* \{\n  box-sizing: border-box;\n\}/); // the 170 and 110 px include the border
@@ -1845,7 +1853,7 @@ describe('App IPC flow', () => {
   // jsdom has no layout, so the rules themselves are checked: 1.2.0 cut "RANGER_SOSTAT" to "RAN..." and the table
   // list and the Columns... list used "..." for long names
   it('never cuts a name with "...": table title, headers, table list, Columns... list', () => {
-    const css = readFileSync('src/App.css', 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
     const title = rule('.content-bar h2');
     expect(title).toMatch(/flex: none/);
@@ -1872,7 +1880,7 @@ describe('App IPC flow', () => {
   // coordinator 26/11: the box of the terms and the one of the terms not found use the app font (Segoe UI 14 px), not
   // the monospace of a textarea, as in the Python and Zig versions
   it('writes the term boxes in the app font', () => {
-    const css = readFileSync('src/App.css', 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
     expect(rule('.terms-missing textarea')).toMatch(/font: inherit;/);
     expect(rule('.terms-missing textarea')).not.toMatch(/monospace|Consolas/);
@@ -1881,7 +1889,7 @@ describe('App IPC flow', () => {
   // standard 18e (owner 26/11): one font, Segoe UI 14 px, in every tab, box, grid and label: the body sets it, every
   // other rule inherits it (SQL box, Log, titles included); no monospace, no other size
   it('uses one font, Segoe UI 14 px, everywhere', () => {
-    const css = readFileSync('src/App.css', 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const fonts = [...css.matchAll(/\bfont:\s*([^;]+);/g)].map((m) => m[1]);
     expect(fonts.filter((f) => f !== 'inherit')).toEqual(["14px/1.4 'Segoe UI', system-ui, -apple-system, 'Roboto', sans-serif"]);
     expect([...new Set([...css.matchAll(/\bfont-size:\s*([^;]+);/g)].map((m) => m[1]))].sort()).toEqual(['14px', 'inherit']);
@@ -1890,7 +1898,7 @@ describe('App IPC flow', () => {
 
   // coordinator 26/11: the title "Not found (n)" is not bold, as in the Python and Zig versions
   it('writes the not found title not bold', () => {
-    const css = readFileSync('src/App.css', 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
     expect(rule('.terms-missing h3')).toMatch(/font-weight: normal;/);
   });
@@ -1898,7 +1906,7 @@ describe('App IPC flow', () => {
   // owner 26/11 (13f): no button larger than the others to show rank: the Run button of the SQL tab keeps its height
   // (not stretched to the SQL field), the default button is not bold, Run and Search terms look as the rest
   it('makes no button larger than the others', async () => {
-    const css = readFileSync('src/App.css', 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
     expect(rule('.sql-bar')).toMatch(/align-items: flex-start/);
     expect(rule('button.primary') + rule('.sized > .ghost')).not.toMatch(/font-weight|padding|font-size/);
