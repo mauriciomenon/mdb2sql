@@ -166,9 +166,14 @@ test "item 13 f: every button has the height of its line (none taller to show hi
         try std.testing.expect(std.mem.indexOf(u8, line, ".y = 0 }") != null);
     }
     try std.testing.expect(n > 5);
-    // os segmentos tem a altura do quadro; o preenchimento so muda na caixa de marcar da grade
+    // os segmentos tem a altura do quadro; o preenchimento so muda na caixa de marcar da grade e (1.4.1 c, mockup v8)
+    // o vertical na barra de menu (30 px) e nas abas (33 px), tirado logo depois de cada Begin: nunca chega a um botao
     try std.testing.expect(std.mem.indexOf(u8, ui, ".y = ig.igGetFrameHeight() }, 0)) clicked = i;") != null);
-    try std.testing.expectEqual(1, std.mem.count(u8, ui, "ImGuiStyleVar_FramePadding"));
+    try std.testing.expectEqual(4, std.mem.count(u8, ui, "ImGuiStyleVar_FramePadding"));
+    try std.testing.expectEqual(3, std.mem.count(u8, ui, "igPushStyleVarY(ig.ImGuiStyleVar_FramePadding,"));
+    try expectOrder("fn drawMenu(", &.{ "igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, (px(30)", "ig.igBeginMainMenuBar();", "ig.igPopStyleVar(1);", "if (!bar) return;" });
+    try expectOrder("fn drawContent(", &.{ "igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, tab_pad);", "ig.igBeginTabBar(\"##tabs\", 0);", "ig.igPopStyleVar(1);", "if (!bar) return;" });
+    try expectOrder("fn tabItem(", &.{ "igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, pad_y);", "ig.igBeginTabItem(", "ig.igPopStyleVar(1);" });
 }
 
 test "item 18 d: the Log starts closed, whatever was saved by the last run" {

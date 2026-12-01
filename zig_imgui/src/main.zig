@@ -1000,9 +1000,12 @@ const same_keys = [_][]const u8{ "open", "export_button", "terms_clear", "terms_
 // tamanho da fonte do ImGui a 100%: 18.6 = letra de 14 px (o ImGui mede a altura da linha, 1.33x a letra no Segoe UI)
 const font_size_100: f32 = 18.6;
 
-// `v` pixels a 100% na escala da tela (a fonte carregada com font_size_100 x a escala do monitor)
+// escala do monitor (run); o tamanho da fonte nao serve de escala: o ImGui o arredonda (18.6 -> 19 a 100%)
+var ui_scale: f32 = 1;
+
+// `v` pixels a 100% na escala da tela (170 = 170 px a 100%, como no mockup v8)
 fn px(v: f32) f32 {
-    return v * ig.igGetFontSize() / font_size_100;
+    return v * ui_scale;
 }
 
 fn sameWidth() f32 {
@@ -1026,11 +1029,14 @@ fn sizedButton(label: [*:0]const u8, w: f32, primary: bool) bool {
     return ig.igButton(label, .{ .x = w, .y = 0 });
 }
 
-// Aba no estilo do mockup v8 (como as outras 3): sem fundo, a escolhida sublinhada no azul, as outras apagadas
-fn tabItem(label: [*:0]const u8, chosen: bool, flags: c_int) bool {
+// Aba no estilo do mockup v8 (como as outras 3): sem fundo, a escolhida sublinhada no azul, as outras apagadas.
+// pad_y: o FramePadding.y da barra (igBeginTabBar), a aba tem a fonte + 2 x pad_y de altura
+fn tabItem(label: [*:0]const u8, chosen: bool, flags: c_int, pad_y: f32) bool {
     const c = &ig.igGetStyle().*.Colors;
     ig.igPushStyleColor_Vec4(ig.ImGuiCol_Text, c[@intCast(if (chosen) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled)]);
+    ig.igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, pad_y);
     const open = ig.igBeginTabItem(label, null, flags);
+    ig.igPopStyleVar(1);
     ig.igPopStyleColor(1);
     if (open) {
         const a = ig.igGetItemRectMin();
@@ -2295,10 +2301,14 @@ const App = struct {
             defer ig.igEndPopup();
             app.exportItems();
         }
+        // mockup v8: a linha 8 px abaixo do campo (barra de 46 px); as tabelas e o conteudo comecam na linha (a borda
+        // de cima do painel das tabelas cai em cima dela)
+        const st = ig.igGetStyle();
+        ig.igSetCursorPosY(ig.igGetCursorPosY() + px(8) - st.*.ItemSpacing.y);
         ig.igSeparator();
+        ig.igSetCursorPosY(ig.igGetCursorPosY() - st.*.ItemSpacing.y - st.*.SeparatorSize);
 
         // Embaixo: painel de Log (quando aberto, com a borda de cima arrastavel) e a barra de status
-        const st = ig.igGetStyle();
         const status_h = ig.igGetFrameHeight() + st.*.ItemSpacing.y + 1;
         const avail_h = ig.igGetContentRegionAvail().y - status_h;
         const split_h: f32 = 6;
@@ -2381,7 +2391,12 @@ const App = struct {
     }
 
     fn drawMenu(app: *App) void {
-        if (!ig.igBeginMainMenuBar()) return;
+        // mockup v8: barra de 30 px (a fonte + 2 x FramePadding.y), linha e barra de cima a partir de y 31; so a barra,
+        // os menus abertos ficam com o FramePadding de sempre
+        ig.igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, (px(30) - ig.igGetFontSize()) / 2);
+        const bar = ig.igBeginMainMenuBar();
+        ig.igPopStyleVar(1);
+        if (!bar) return;
         defer ig.igEndMainMenuBar();
         var lb: [7][96]u8 = undefined;
         const file_l = idLabel(&lb[0], "menu_file", "file");
@@ -2634,11 +2649,12 @@ const App = struct {
             var lb: [2][96]u8 = undefined;
             const first = ig.igIsWindowAppearing();
             const sel = ig.ImGuiTabItemFlags_SetSelected;
-            if (tabItem(idLabel(&lb[0], "prefs_general", "general"), w.tab == .general, if (first and w.tab == .general) sel else 0)) {
+            const pad = ig.igGetStyle().*.FramePadding.y; // aqui as abas ficam na altura de sempre
+            if (tabItem(idLabel(&lb[0], "prefs_general", "general"), w.tab == .general, if (first and w.tab == .general) sel else 0, pad)) {
                 w.tab = .general;
                 ig.igEndTabItem();
             }
-            if (tabItem(idLabel(&lb[1], "tab_terms", "terms"), w.tab == .terms, if (first and w.tab == .terms) sel else 0)) {
+            if (tabItem(idLabel(&lb[1], "tab_terms", "terms"), w.tab == .terms, if (first and w.tab == .terms) sel else 0, pad)) {
                 w.tab = .terms;
                 ig.igEndTabItem();
             }
@@ -3182,7 +3198,13 @@ const App = struct {
     }
 
     fn drawContent(app: *App) void {
-        if (!ig.igBeginTabBar("##tabs", 0)) return;
+        // mockup v8: abas de 33 px, 8 px abaixo da linha da barra de cima (este painel comeca na linha, 1 px antes)
+        ig.igSetCursorPosY(ig.igGetCursorPosY() + ig.igGetStyle().*.SeparatorSize + px(8));
+        const tab_pad = (px(33) - ig.igGetFontSize()) / 2;
+        ig.igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, tab_pad);
+        const bar = ig.igBeginTabBar("##tabs", 0);
+        ig.igPopStyleVar(1);
+        if (!bar) return;
         defer ig.igEndTabBar();
         var lb: [4][64]u8 = undefined;
         // aba pedida por atalho (Ctrl+1/2/3/4, Ctrl+F, Ctrl+Enter) ou pelo --sql
@@ -3190,12 +3212,12 @@ const App = struct {
         app.want_tab = null;
         const sel = ig.ImGuiTabItemFlags_SetSelected;
 
-        if (tabItem(idLabel(&lb[0], "tab_data", "data"), app.tab == .data, if (pick == .data) sel else 0)) {
+        if (tabItem(idLabel(&lb[0], "tab_data", "data"), app.tab == .data, if (pick == .data) sel else 0, tab_pad)) {
             defer ig.igEndTabItem();
             app.tab = .data;
             app.drawData();
         }
-        if (tabItem(idLabel(&lb[1], "tab_schema", "schema"), app.tab == .schema, if (pick == .schema) sel else 0)) {
+        if (tabItem(idLabel(&lb[1], "tab_schema", "schema"), app.tab == .schema, if (pick == .schema) sel else 0, tab_pad)) {
             defer ig.igEndTabItem();
             app.tab = .schema;
             if (app.schema) |*g| {
@@ -3210,12 +3232,12 @@ const App = struct {
                 ig.igPopStyleVar(1);
             }
         }
-        if (tabItem(idLabel(&lb[2], "tab_sql", "sql"), app.tab == .sql, if (pick == .sql) sel else 0)) {
+        if (tabItem(idLabel(&lb[2], "tab_sql", "sql"), app.tab == .sql, if (pick == .sql) sel else 0, tab_pad)) {
             defer ig.igEndTabItem();
             app.tab = .sql;
             app.drawSql();
         }
-        if (tabItem(idLabel(&lb[3], "tab_terms", "terms"), app.tab == .terms, if (pick == .terms) sel else 0)) {
+        if (tabItem(idLabel(&lb[3], "tab_terms", "terms"), app.tab == .terms, if (pick == .terms) sel else 0, tab_pad)) {
             defer ig.igEndTabItem();
             app.tab = .terms;
             app.drawTerms();
@@ -3233,8 +3255,10 @@ const App = struct {
         const bw = sameWidth();
         _ = ig.igBeginChild_Str("##terms_page", .{ .x = 0, .y = 0 }, 0, 0);
         defer ig.igEndChild();
-        ig.igDummy(.{ .x = 0, .y = 2 }); // com o espacamento: ~14 px do titulo da aba ao rotulo
+        // mockup v8: o rotulo 15 px abaixo da barra das abas (a linha de 1 px + 14), com 20 px; a caixa 6 px abaixo
+        ig.igDummy(.{ .x = 0, .y = px(3) }); // + o espacamento depois das abas e o deste item: 15 px
         textSlice(tr("terms_label"));
+        ig.igSetCursorPosY(ig.igGetCursorPosY() + px(20) - ig.igGetTextLineHeight());
         // mockup v8, os mesmos px nas 4 (revisao 1.4.1): 170 px com a borda (8 linhas da fonte davam outra altura)
         const box_h = px(170);
         // dono 26/11: Enter pesquisa; Ctrl+Enter quebra a linha (colar uma coluna do Excel ja traz as linhas)
@@ -4193,6 +4217,7 @@ fn run(init: std.process.Init) !void {
     shim_io_setup();
     localizeImGui();
     const scale = window.getContentScale()[0];
+    ui_scale = scale;
     setupSizes(scale);
     applyTheme(settings.isLight(theme, app.gtk_theme), app.hwnd);
     // Segoe UI (Windows) ou DejaVu/Noto Sans (Linux) quando existe (acentos legiveis); senao fica a fonte embutida
