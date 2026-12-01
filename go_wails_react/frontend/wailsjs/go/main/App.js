@@ -82,6 +82,10 @@ export function PendingConversion() {
   return window['go']['main']['App']['PendingConversion']();
 }
 
+export function ReplaceAnswer(arg1) {
+  return window['go']['main']['App']['ReplaceAnswer'](arg1);
+}
+
 export function RunQuery(arg1, arg2) {
   return window['go']['main']['App']['RunQuery'](arg1, arg2);
 }

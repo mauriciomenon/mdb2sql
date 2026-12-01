@@ -43,6 +43,8 @@ export function MarkedRows(arg1:string,arg2:Array<Record<string, any>>):Promise<
 
 export function PendingConversion():Promise<string>;
 
+export function ReplaceAnswer(arg1:boolean):Promise<void>;
+
 export function RunQuery(arg1:string,arg2:number):Promise<backend.QueryResult>;
 
 export function SaveDatabase(arg1:boolean):Promise<string>;
