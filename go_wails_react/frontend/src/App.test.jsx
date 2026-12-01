@@ -736,7 +736,7 @@ describe('App IPC flow', () => {
     expect(screen.getByText('Searching')).toBeInTheDocument();
     await act(async () => answers[2].reject(new Error('Could not count the rows: boom')));
     expect(screen.queryByText('Searching')).not.toBeInTheDocument();
-    expect(screen.getByText('Could not count the rows: boom')).toBeInTheDocument();
+    expect(screen.getByText('Error: Could not count the rows: boom')).toBeInTheDocument(); // with the prefix (GO-D5)
   });
 
   // decision 1 (same in the 4 apps): a table opened from the All tables list shows the count listed, so its value
@@ -1048,6 +1048,45 @@ describe('App IPC flow', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Yes' }));
     await waitFor(() => expect(ReplaceAnswer).toHaveBeenLastCalledWith(true));
     expect(LANGS.map((l) => [translate(l, 'btn.yes'), translate(l, 'btn.no')])).toEqual([['Yes', 'No'], ['Sim', 'Não'], ['Sí', 'No']]);
+  });
+
+  // dialog standard 1.4.1 (GO-D5, decisions 6-7, GO-A13): an error says what failed with the prefix of the catalog, as
+  // Python ("Export failed: ...", "Error loading table: ...", "Error: ..."; it was the bare text of Go); the status bar
+  // keeps it on one line (cut with "…", the whole line in its tip and in the Log); the quotes of a path pasted from
+  // Explorer ("Copy as path") go away
+  it('prefixes each error with what failed, on one line, and opens a quoted path', async () => {
+    const ExportTable = vi.fn(async () => {
+      throw new Error('open C:\\out\\t.csv: Access is denied.');
+    });
+    const SearchTerms = vi.fn(async () => {
+      throw new Error('Catalog Error: boom');
+    });
+    let tableFails = false;
+    const GetTableData = vi.fn(async () => {
+      if (tableFails) throw new Error('Catalog Error: Table with name x does not exist!');
+      return rows;
+    });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, ExportTable, SearchTerms, GetTableData } } } });
+    render(<App />);
+    fireEvent.change(screen.getByLabelText(en('top.path')), { target: { value: ' "C:\\db\\x.duckdb" ' } });
+    fireEvent.keyDown(screen.getByLabelText(en('top.path')), { key: 'Enter' });
+    await waitFor(() => expect(bridge.LoadDatabase).toHaveBeenLastCalledWith('C:\\db\\x.duckdb'));
+    await screen.findByText('Alpha');
+    pick('Export...', 'Current table', 'CSV...');
+    const exportError = 'Export failed: open C:\\out\\t.csv: Access is denied.';
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(exportError));
+    expect(screen.getByRole('status')).toHaveAttribute('title', exportError); // the tip of the line the bar may cut
+    tableFails = true;
+    fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Error loading table: Catalog Error: Table with name x does not exist!'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+    fireEvent.change(screen.getByLabelText('Advanced Search'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Error: Catalog Error: boom'));
+    expect(LANGS.map((l) => translate(l, 'export.failed', 'x'))).toEqual(['Export failed: x', 'Falha na exportação: x', 'Error al exportar: x']);
+    const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
+    expect(rule('.status')).toMatch(/white-space: nowrap;\s+overflow: hidden;\s+text-overflow: ellipsis;/);
   });
 
   // dialog standard 1.4.1 (decisions 1-3, GO-D1, GO-A6, GO-A14): every button of a dialog as wide as the longest text of
@@ -2032,7 +2071,8 @@ describe('App IPC flow', () => {
     const cells = rule('th,\ntd');
     expect(cells).toMatch(/white-space: nowrap/);
     expect(cells + rule('th')).not.toMatch(/max-width|text-overflow|overflow: hidden/);
-    expect(css).not.toMatch(/text-overflow/);
+    // the status bar is the one line that ends with "…" (dialog standard 1.4.1, decision 7; REGRA_VISUAL: errors in ONE line)
+    expect(css.replace(`\n.status {${rule('.status')}}`, '')).not.toMatch(/text-overflow/);
     // review 30/11: the table list keeps the whole name on one line and scrolls sideways (as Python and Zig)
     expect(rule('.table-item')).toMatch(/white-space: nowrap/);
     expect(rule('.table-item')).not.toMatch(/overflow: hidden/);

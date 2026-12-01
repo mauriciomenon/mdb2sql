@@ -203,7 +203,7 @@ func (m *DBManager) ExportDatabase(ctx context.Context, format, out string, prog
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return fmt.Errorf("no database connected")
+		return noDatabase()
 	}
 	items := tableItems(m.tableList)
 	for i := range items {
@@ -226,7 +226,7 @@ func (m *DBManager) ExportTable(ctx context.Context, table, format, out string, 
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return fmt.Errorf("no database connected")
+		return noDatabase()
 	}
 	if _, err := m.validateTableName(table); err != nil {
 		return err
@@ -248,7 +248,7 @@ func (m *DBManager) ExportQuery(ctx context.Context, query, format, out string, 
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return fmt.Errorf("no database connected")
+		return noDatabase()
 	}
 	conn, done, err := m.readOnlyConn(ctx, query)
 	if err != nil {
@@ -264,7 +264,7 @@ func (m *DBManager) ExportMarked(ctx context.Context, table string, marks []map[
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return fmt.Errorf("no database connected")
+		return noDatabase()
 	}
 	sel, from, args, _, err := m.markedTail(table, marks)
 	if err != nil {
@@ -283,7 +283,7 @@ func (m *DBManager) ExportSchema(ctx context.Context, table, format, out string,
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return fmt.Errorf("no database connected")
+		return noDatabase()
 	}
 	header := []string{i18n.T("schema.table"), i18n.T("schema.column"), i18n.T("schema.type"), i18n.T("schema.nullable")}
 	tables, sheet := m.tableList, i18n.T("tab.schema")
@@ -312,7 +312,7 @@ func (m *DBManager) ExportTablesCSV(ctx context.Context, dir string, progress Pr
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return fmt.Errorf("no database connected")
+		return noDatabase()
 	}
 	return m.writeCSVFolder(ctx, dir, tableItems(m.tableList), progress)
 }
@@ -323,7 +323,7 @@ func (m *DBManager) ExportSearch(ctx context.Context, search string, tables []st
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return fmt.Errorf("no database connected")
+		return noDatabase()
 	}
 	if len(tables) == 0 {
 		return fmt.Errorf("no table to export")

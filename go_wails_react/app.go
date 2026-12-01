@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -477,22 +478,20 @@ func (a *App) validateDatabasePath(dbPath string) (string, error) {
 		return "", fmt.Errorf("%s: %w", i18n.T("err.badPath"), err)
 	}
 
-	// Valida extensao do arquivo no caminho final
-	ext := strings.ToLower(filepath.Ext(resolvedPath))
-	if _, ok := allowedExts[ext]; !ok {
-		return "", errors.New(i18n.T("err.unsupported", ext))
-	}
-
-	// Garante que o caminho e um arquivo, nao diretorio
+	// Garante que o caminho e um arquivo, nao diretorio: a folder is no file to open, "File not found", as Python
+	// (GO-A13), whatever its name ends with
 	info, err := os.Stat(resolvedPath)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) || err == nil && info.IsDir() {
 		return "", errors.New(i18n.T("err.notFound", dbPath))
 	}
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", i18n.T("err.badPath"), err)
 	}
-	if info.IsDir() {
-		return "", errors.New(i18n.T("err.isDir", resolvedPath))
+
+	// Valida extensao do arquivo no caminho final
+	ext := strings.ToLower(filepath.Ext(resolvedPath))
+	if _, ok := allowedExts[ext]; !ok {
+		return "", errors.New(i18n.T("err.unsupported", ext))
 	}
 
 	return resolvedPath, nil
@@ -626,7 +625,7 @@ func (a *App) LoadDatabase(dbPath string) ([]string, error) {
 	// Lista tabelas disponiveis
 	tables, err := a.dbManager.ListTables()
 	if err != nil {
-		return nil, fmt.Errorf("failed to list tables: %w", err)
+		return nil, err
 	}
 
 	return tables, nil
@@ -779,7 +778,7 @@ func (a *App) runExportAs(title, name, format string, export func(ctx context.Co
 	ctx, done := a.startJob(true)
 	defer done()
 	if err := export(ctx, out); err != nil {
-		return "", err
+		return "", a.writeError(err)
 	}
 	return out, nil
 }
@@ -821,7 +820,7 @@ func (a *App) runFolderExport(title string, names []string, export func(ctx cont
 	ctx, done := a.startJob(true)
 	defer done()
 	if err := export(ctx, dir); err != nil {
-		return "", err
+		return "", a.writeError(err)
 	}
 	return dir, nil
 }
@@ -927,7 +926,23 @@ func (a *App) saveTo(path, format string) error {
 			a.rememberConversion(a.convertedFrom, a.convertedFromKey, path)
 		}
 	}
-	return err
+	if err != nil {
+		return a.writeError(err)
+	}
+	return nil
+}
+
+// writeError: a file that cannot be written (open in another program, which holds it, or a read-only folder) is told
+// with the sentence of the catalog, never the system's English text (dialog standard 1.4.1, decision 8); that text
+// goes to the Log. Other errors go out as they are.
+func (a *App) writeError(err error) error {
+	var errno syscall.Errno // Windows: ERROR_SHARING_VIOLATION (32), ERROR_LOCK_VIOLATION (33)
+	inUse := goruntime.GOOS == "windows" && errors.As(err, &errno) && (errno == 32 || errno == 33)
+	if !inUse && !errors.Is(err, fs.ErrPermission) {
+		return err
+	}
+	a.logText(err.Error())
+	return errors.New(i18n.T("err.cannotWrite"))
 }
 
 // ExportTable exporta a tabela atual (format csv ou xlsx): inteira, ou com search/filters so as linhas encontradas

@@ -112,8 +112,12 @@ export function useDatabase(app: WithDialogs) {
     }
   }
 
-  // the path of the top bar field (Enter, File > Open the typed path); an empty field opens the file dialog (standard 14)
-  const openTyped = () => (pathText.trim() ? openPath(pathText.trim()) : loadDatabase());
+  // the path of the top bar field (Enter, File > Open the typed path); an empty field opens the file dialog (standard 14).
+  // The quotes of a path pasted from Explorer ("Copy as path") go away, as Python (GO-A13)
+  function openTyped() {
+    const typed = pathText.trim().replace(/^"+|"+$/g, '');
+    return typed ? openPath(typed) : loadDatabase();
+  }
 
   // another file (or the same one again, F5): the open one is left without a question (Go deletes its unsaved SQLite)
   async function openPath(path: string) {

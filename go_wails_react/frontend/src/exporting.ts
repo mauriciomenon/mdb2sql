@@ -5,7 +5,7 @@ import { REPORT_FORMATS, TABLE_FORMATS } from './logic';
 
 export function useExporting(app: WithTable) {
   const { dbName, filters, resultSql, rowCount, selectedTable, setExportAsk, setJob, setOpenMenu, setProgress } = app;
-  const { shownFind, shownTable, t, tables, tableSearch, termsRes, fail, setError, setStatus, markList } = app;
+  const { shownFind, shownTable, t, tables, tableSearch, termsRes, failAs, setError, setStatus, markList } = app;
   const { shownHits } = app;
   // every export and File > Save ask for the file in Go (native dialog) and run there, with progress events and
   // Cancel; what = the name the status bar and the exit question give it. Returns the file written ("" = none).
@@ -19,7 +19,7 @@ export function useExporting(app: WithTable) {
       if (saved) setStatus(t('status.exported', what, saved));
       return saved;
     } catch (err) {
-      fail(err);
+      failAs('export.failed', err); // "Export failed: ...", as Python
       return '';
     } finally {
       setJob(null);

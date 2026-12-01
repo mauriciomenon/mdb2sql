@@ -4,16 +4,17 @@
 package backend
 
 import (
-	"slices"
 	"bytes"
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -87,7 +88,6 @@ func (m *DBManager) Open(ctx context.Context, dbPath string, progress Progress) 
 		// attached files are only opened here, by the connection setup
 		if err = conn.PingContext(ctx); err != nil {
 			conn.Close()
-			err = fmt.Errorf("failed to open database: %w", err)
 		}
 	}
 	if err != nil {
@@ -102,7 +102,7 @@ func (m *DBManager) Open(ctx context.Context, dbPath string, progress Progress) 
 	if err := m.refreshTableCache(); err != nil {
 		m.close()
 		RemoveConverted(converted)
-		return fmt.Errorf("failed to load table cache: %w", err)
+		return err
 	}
 	return nil
 }
@@ -173,7 +173,7 @@ func openMemory(setup ...string) (*sql.DB, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("failed to open database: %w", err)
+		return nil, err
 	}
 	db := sql.OpenDB(connector)
 	// one connection: each new one runs setup again (LOAD sqlite_scanner, ATTACH). Nothing may hold a result open while
@@ -181,6 +181,10 @@ func openMemory(setup ...string) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	return db, nil
 }
+
+// noDatabase: a read with nothing open (after Close), in the words of the catalog (dialog standard 1.4.1, GO-D4: the
+// app's own English text reached the screen); the engine's errors go out as the engine wrote them
+func noDatabase() error { return errors.New(i18n.T("err.noDatabase")) }
 
 func quoteIdent(name string) string { return `"` + strings.ReplaceAll(name, `"`, `""`) + `"` }
 
@@ -277,7 +281,7 @@ func (m *DBManager) RunQuery(ctx context.Context, query string, limit int) (Quer
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return QueryResult{}, fmt.Errorf("no database connected")
+		return QueryResult{}, noDatabase()
 	}
 	conn, done, err := m.readOnlyConn(ctx, query)
 	if err != nil {
@@ -368,7 +372,7 @@ func (m *DBManager) ListTables() ([]string, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return nil, fmt.Errorf("no database connected")
+		return nil, noDatabase()
 	}
 
 	// cache filled by Open (the attached file is read-only); a read never rewrites it, others may be reading it
@@ -396,7 +400,7 @@ func (m *DBManager) GetTableSchema(tableName string) ([]ColumnSchema, error) {
 // tableSchema: GetTableSchema for callers that hold mu (a second RLock could wait behind a waiting Close forever)
 func (m *DBManager) tableSchema(tableName string) ([]ColumnSchema, error) {
 	if m.conn == nil {
-		return nil, fmt.Errorf("no database connected")
+		return nil, noDatabase()
 	}
 
 	// Valida tableName contra lista de tabelas
@@ -412,7 +416,7 @@ func (m *DBManager) tableSchema(tableName string) ([]ColumnSchema, error) {
 	query := fmt.Sprintf(`PRAGMA table_info(%s)`, quoteIdent(tableName))
 	rows, err := m.conn.Query(query)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get table info: %w", err)
+		return nil, err
 	}
 	defer rows.Close()
 
@@ -427,7 +431,7 @@ func (m *DBManager) tableSchema(tableName string) ([]ColumnSchema, error) {
 		var pk bool
 
 		if err := rows.Scan(&cid, &name, &colType, &notNull, &dfltValue, &pk); err != nil {
-			return nil, fmt.Errorf("failed to scan column: %w", err)
+			return nil, err
 		}
 
 		nullStr := "YES"
@@ -449,12 +453,12 @@ func (m *DBManager) tableSchema(tableName string) ([]ColumnSchema, error) {
 // !T: Prevents SQL injection using parameterized query against information_schema
 func (m *DBManager) validateTableName(tableName string) (string, error) {
 	if m.conn == nil {
-		return "", fmt.Errorf("no database connected")
+		return "", noDatabase()
 	}
 
 	// Usa cache para evitar overhead de conexao repetida
 	if _, ok := m.tableSet[tableName]; !ok {
-		return "", fmt.Errorf("table not found: %s", tableName)
+		return "", errors.New(i18n.T("err.noTable", tableName))
 	}
 
 	return tableName, nil
@@ -554,7 +558,7 @@ func (m *DBManager) QueryTableSorted(tableName string, limit, offset int, search
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return nil, fmt.Errorf("no database connected")
+		return nil, noDatabase()
 	}
 
 	// Valida tableName contra lista de tabelas
@@ -640,14 +644,14 @@ func selectRows(rowID bool) string {
 func (m *DBManager) rowMaps(rowID bool, query string, args ...any) ([]map[string]interface{}, error) {
 	rows, err := m.conn.Query(query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("failed to query table: %w", err)
+		return nil, err
 	}
 	defer rows.Close()
 
 	// Pega nomes das colunas
 	columns, err := rows.Columns()
 	if err != nil {
-		return nil, fmt.Errorf("failed to get columns: %w", err)
+		return nil, err
 	}
 	if rowID {
 		columns[0] = RowIDKey
@@ -665,7 +669,7 @@ func (m *DBManager) rowMaps(rowID bool, query string, args ...any) ([]map[string
 		}
 
 		if err := rows.Scan(valuePtrs...); err != nil {
-			return nil, fmt.Errorf("failed to scan row: %w", err)
+			return nil, err
 		}
 		fixUUIDs(values, uuids)
 
@@ -736,7 +740,7 @@ func (m *DBManager) MarkedRows(table string, marks []map[string]any) ([]map[stri
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return nil, fmt.Errorf("no database connected")
+		return nil, noDatabase()
 	}
 	sel, from, args, rowID, err := m.markedTail(table, marks)
 	if err != nil || from == "" {
@@ -759,7 +763,7 @@ func (m *DBManager) GetRowCount(tableName string, search string, filters ...Filt
 // rowCount: GetRowCount for callers that hold mu; ctx stops a count that is running
 func (m *DBManager) rowCount(ctx context.Context, tableName string, search string, filters ...Filter) (int, error) {
 	if m.conn == nil {
-		return 0, fmt.Errorf("no database connected")
+		return 0, noDatabase()
 	}
 
 	// Valida tableName contra lista de tabelas
@@ -797,7 +801,7 @@ func (m *DBManager) TableCounts(ctx context.Context) ([]int, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return nil, fmt.Errorf("no database connected")
+		return nil, noDatabase()
 	}
 	countOne := func(i int, table string) string {
 		if m.source != SourceDuckDB {
@@ -861,7 +865,7 @@ func (m *DBManager) SearchTables(ctx context.Context, search string, progress Pr
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return nil, fmt.Errorf("no database connected")
+		return nil, noDatabase()
 	}
 	hits := []TableHits{}
 	for i, table := range m.tableList {
@@ -937,14 +941,14 @@ func (m *DBManager) close() error {
 func listTables(db *sql.DB) ([]string, error) {
 	rows, err := db.Query("SHOW TABLES")
 	if err != nil {
-		return nil, fmt.Errorf("failed to list tables: %w", err)
+		return nil, err
 	}
 	defer rows.Close()
 	var tables []string
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
-			return nil, fmt.Errorf("failed to scan table name: %w", err)
+			return nil, err
 		}
 		tables = append(tables, name)
 	}
@@ -954,7 +958,7 @@ func listTables(db *sql.DB) ([]string, error) {
 // Atualiza cache de tabelas existentes no banco atual (Open, under mu.Lock)
 func (m *DBManager) refreshTableCache() error {
 	if m.conn == nil {
-		return fmt.Errorf("no database connected")
+		return noDatabase()
 	}
 	tableList, err := listTables(m.conn)
 	if err != nil {

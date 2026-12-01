@@ -39,14 +39,18 @@ export function useStatus(app: State) {
       fail(err);
     }
   }
+  const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
   function fail(err: unknown, newStatus?: string) {
-    setError(err instanceof Error ? err.message : String(err));
+    setError(errText(err));
     if (newStatus) setStatusText(newStatus);
   }
+  // an error with the translated prefix of what failed, as Python: "Export failed: ...", "Error loading table: ...",
+  // "Error: ..." (dialog standard 1.4.1, GO-D5)
+  const failAs = (key: string, err: unknown) => setError(t(key, errText(err)));
   const copyLog = () => copyText(logLines.map((e) => e.line).join('\r\n'), t('copied.log'));
   // log collapsed: the most important unread line (error, then warning) takes the status bar
   const shownStatus = logOpen ? { text: error || status, level: error ? 'error' : 'info', unread: 0 } : statusLine(logLines, readMark, status, error);
-  return { addLog, setStatus, setError, logCount, toggleLog, copyText, fail, copyLog, shownStatus };
+  return { addLog, setStatus, setError, logCount, toggleLog, copyText, fail, failAs, copyLog, shownStatus };
 }
 
 // the Log panel (View > Log, Ctrl+L): the full lines, selectable; its top border drags the height
@@ -114,6 +118,7 @@ export function StatusBar({ app }: { app: AppCtx }) {
         className={shownStatus.level === 'error' ? 'status error' : shownStatus.level === 'warn' ? 'status warn' : 'status'}
         role="status"
         aria-live="polite"
+        title={shownStatus.text} // the whole line when the bar cuts it with "…"
         onClick={() => !logOpen && !window.getSelection()?.toString() && toggleLog(true)}
       >
         {shownStatus.text}

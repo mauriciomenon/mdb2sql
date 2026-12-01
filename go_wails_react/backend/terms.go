@@ -197,7 +197,7 @@ func (m *DBManager) SearchTerms(ctx context.Context, lines []string, contains bo
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return TermsResult{}, fmt.Errorf("no database connected")
+		return TermsResult{}, noDatabase()
 	}
 	terms, repeated := CleanTerms(lines, ignore)
 	res := TermsResult{Terms: terms, Repeated: repeated, Hits: []TermHit{}, Tables: []TableHits{}, NotFound: []string{}}
@@ -267,7 +267,7 @@ func (m *DBManager) TermRows(ctx context.Context, table string, terms []string, 
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return QueryResult{}, fmt.Errorf("no database connected")
+		return QueryResult{}, noDatabase()
 	}
 	query, err := m.termsSelect(table, terms, contains)
 	if err != nil {
@@ -293,7 +293,7 @@ func (m *DBManager) ExportTerms(ctx context.Context, res TermsResult, contains b
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return fmt.Errorf("no database connected")
+		return noDatabase()
 	}
 	if len(res.Tables) == 0 {
 		return errors.New(i18n.T("terms.nothingToExport"))

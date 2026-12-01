@@ -12,7 +12,7 @@ export function useTable(app: WithSql) {
   const { rowCount, rows, schema, scope, selectedTable, setFilters, setHidden, setLimit, setMarks, setPage } = app;
   const { setRowCount, setRows, setSchema, setScope, setSel, setSelectedTable, setShownFind, setShownTable } = app;
   const { setSort, setView, setWidths, shownFind, shownTable, sortRef, tableReq, tables, tableSearch } = app;
-  const { t, termGrid, tn, view, widths, fail, setError, runSql } = app;
+  const { t, termGrid, tn, view, widths, failAs, setError, runSql } = app;
   const searchAll = scope === 'all' && view === 'data' && tableSearch !== '' && tables.length > 0;
   // the list of the search typed now only (the effect above clears an older one after this render)
   const shownHits = hits?.search === tableSearch ? hits.tables : null;
@@ -64,7 +64,7 @@ export function useTable(app: WithSql) {
       setShownTable(tableName);
       setPage(pageNo);
     } catch (err) {
-      if (req === tableReq.current) fail(err);
+      if (req === tableReq.current) failAs('status.tableError', err); // "Error loading table: ...", as Python
     }
   }
 

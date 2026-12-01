@@ -21,8 +21,11 @@
   min-width: 0;
   margin: 0;
   color: var(--muted);
-  /* readable in full: a long message wraps instead of being cut with "..." (it is also in View > Log) */
-  overflow-wrap: anywhere;
+  /* one line (REGRA_VISUAL: errors in ONE line; dialog standard 1.4.1, decision 7): a long message ends with "…",
+     the whole text is in its tip and in View > Log */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   user-select: text;
 }
 

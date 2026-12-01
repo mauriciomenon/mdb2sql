@@ -53,7 +53,7 @@ function App() {
   const { setMarkedRows, setMenu, setNavWidth, setOnlyMarked, setOpenMenu, setProgress, setScope } = app;
   const { setSearching, setSel, setShowNull, setStatusText, setTableFilter, setTableSearch, setTermGrid } = app;
   const { setThemeState, setView, shownTable, started, t, tables, tableSearch, termGridReq, termsRes } = app;
-  const { termsTable, theme, toggleFavorite, view, viewName, addLog, fail, toggleLog, applyTermPrefs } = app;
+  const { termsTable, theme, toggleFavorite, view, viewName, addLog, fail, failAs, toggleLog, applyTermPrefs } = app;
   const { loadTable, markCount, markList, searchAll, save, anyModal, dialogOpen, closeDatabase, loadDatabase } = app;
   const { openPath, quit, reload, focusSearch, goTables, showView, askReplace } = app;
   useEffect(() => setSel(null), [view]); // Edit > Copy... never copies a cell of another tab
@@ -193,7 +193,7 @@ function App() {
     setProgress(null); // Go sends one progress event per table counted
     Promise.resolve(window.go?.main?.App?.SearchAllTables?.(tableSearch))
       .then((found) => req === searchReq.current && setHits({ search: tableSearch, tables: found ?? [] }))
-      .catch((err) => req === searchReq.current && fail(err))
+      .catch((err) => req === searchReq.current && failAs('status.error', err))
       .finally(() => req === searchReq.current && setSearching(false));
   }, [searchAll, tableSearch, tables]);
 
