@@ -168,19 +168,45 @@ def test_progress_dialogs_keep_the_dialog_rules(qtbot, real_font, language: str)
         qtbot.addWidget(win)
         found = []
         out = Path("RANGER_SOACCU_com_nome_longo.xlsx")
-        for start in (lambda: win._start_export(out, slow, "rows"),
-                      lambda: win._start_export(out, slow, "tables", saving=True),
-                      lambda: win._start_job(i18n.tr("terms.run"), i18n.tr("terms.progress", done="1", total="12",
-                                                                           table="RANGER_SOACCU"), slow, print, "")):
+        for start, end in ((lambda: win._start_export(out, slow, "rows"), lambda d: d.findChild(QAbstractButton).click()),
+                           (lambda: win._start_export(out, slow, "tables", saving=True),
+                            lambda d: QTest.keyClick(d, Qt.Key.Key_Escape)),
+                           (lambda: win._start_job(i18n.tr("terms.run"), i18n.tr("terms.progress", done="1", total="12",
+                                                                                 table="RANGER_SOACCU"), slow, print, ""),
+                            lambda d: d.close())):  # Cancelar, Esc e o X cancelam do mesmo jeito (decisao 11)
             start()
             dialog = win.findChild(QProgressDialog)
             QApplication.processEvents()
             found += problems(dialog) + button_problems(dialog, win.open_button.width()) + margin_problems(dialog)
-            dialog.findChild(QAbstractButton).click()
+            end(dialog)
             qtbot.waitUntil(lambda: win._job is None and not win.findChildren(QProgressDialog), timeout=30000)
         assert found == [], "\n".join(found)
     finally:
         i18n.set_language("en")
+
+
+BOXES = {"exit": lambda w: w.exit_box(Path("db.accdb")), "running": lambda w: w.export_running_box("x.csv"),
+         "found": lambda w: w.found_rows_box(3)[0], "overwrite": lambda w: w.overwrite_box(2),
+         "preferences": lambda w: Preferences({"theme": "system", "language": "en", "scope": "all", "show_null": False},
+                                              w.terms_defaults(), False, w),
+         "terms": lambda w: TermsPreferences(w.terms_options(), w), "about": AboutDialog,
+         "columns": lambda w: ColumnsDialog("t", ["a"], set(), w),
+         "warning": lambda w: DisplayWarning(decide({"WAYLAND_DISPLAY": "w"}, "ID=debian\n", [])[1], w)}
+
+
+@pytest.mark.parametrize("name", list(BOXES))
+def test_the_x_does_what_esc_does(qtbot, name: str) -> None:
+    # decisao 11 (01/12, igual nas 4): todo dialogo tem o X e ele faz o mesmo que o Esc (o progresso: teste acima)
+    win = MainWindow()
+    qtbot.addWidget(win)
+    outcomes = []
+    for key in ("esc", "x"):
+        box = BOXES[name](win)
+        assert box.windowFlags() & Qt.WindowType.WindowCloseButtonHint
+        QTimer.singleShot(0, lambda b=box, k=key: b.close() if k == "x" else QTest.keyClick(b, Qt.Key.Key_Escape))
+        clicked = box.exec(), getattr(box, "choice", None), getattr(box, "clickedButton", lambda: None)()
+        outcomes.append((*clicked[:2], clicked[2].text() if clicked[2] else None))
+    assert outcomes[0] == outcomes[1], outcomes
 
 
 def test_exit_questions_wrap_a_long_name_inside_the_maximum_width(qtbot, real_font) -> None:
