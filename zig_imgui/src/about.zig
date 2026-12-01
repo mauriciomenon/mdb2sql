@@ -148,13 +148,16 @@ test "item 18 b: the About shows these 7 lines in this order in the 3 languages,
     try std.testing.expectEqualStrings("GitLab", links[1].label);
 }
 
-// ---- Estatica (le main.zig de proposito). So o que nao roda sem a janela: a ordem em que menus e areas sao
+// A interface: main.zig e os arquivos de src/gui/ (divisao da 1.4.1 f), lidos como um texto so
+const ui_src = @embedFile("main.zig") ++ @embedFile("gui/style.zig");
+
+// ---- Estatica (le a interface de proposito). So o que nao roda sem a janela: a ordem em que menus e areas sao
 // declarados (o Dear ImGui desenha nessa ordem), o estilo (paleta, padding, px do mockup v8) e textos ou chamadas que
 // nao podem existir. O comportamento (o que um estado habilita, o que um clique ou uma tecla faz, o que abre ao
 // iniciar) e testado executando src/screen.zig, que main.zig chama; o ultimo teste daqui so confere essas chamadas.
 
 test "UI texts: one Export button, no copyright line, no lecturing hints" {
-    const ui = @embedFile("main.zig");
+    const ui = ui_src;
     // o Exportar... da barra de cima e o da Pesquisa Avancada (o relatorio dela, secao 22)
     try std.testing.expectEqual(2, std.mem.count(u8, ui, "sizedButton(tr(\"export_button\"), bw, false)"));
     try std.testing.expectEqual(1, std.mem.count(u8, ui, "button(tr(\"columns_button\"))"));
@@ -168,7 +171,7 @@ test "UI texts: one Export button, no copyright line, no lecturing hints" {
 
 // Itens de menu (chaves do catalogo) na ordem em que aparecem em main.zig a partir de `start`
 fn expectOrder(comptime start: []const u8, keys: []const []const u8) !void {
-    const ui = @embedFile("main.zig");
+    const ui = ui_src;
     const from = std.mem.indexOf(u8, ui, start) orelse return error.MenuNotFound;
     var last: usize = from;
     for (keys) |k| {
@@ -183,7 +186,7 @@ fn expectOrder(comptime start: []const u8, keys: []const []const u8) !void {
 test "cell menu as in Go: value filters, then copy value, row and row with header; no copy option" {
     try expectOrder("igBeginPopup(\"##copy\"", &.{ "tr(\"filter_by_value\")", "tr(\"clear_filters\")", "tr(\"copy_value\")", "tr(\"copy_row\")", "tr(\"copy_row_header\")" });
     // a caixa "Copiar linha com o cabecalho" e a opcao dela em Configuracoes sairam
-    try std.testing.expect(std.mem.indexOf(u8, @embedFile("main.zig"), "copy_header") == null);
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "copy_header") == null);
 }
 
 test "header menu as in Rust: fit, fit all, hide, Columns..., show all, then the column list" {
@@ -191,18 +194,18 @@ test "header menu as in Rust: fit, fit all, hide, Columns..., show all, then the
 }
 
 test "All tables result: the count line and the list \"table (n)\" (Python and Rust), not a 2-column table" {
-    try std.testing.expect(std.mem.indexOf(u8, @embedFile("main.zig"), "igBeginTable(\"##global\"") == null);
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "igBeginTable(\"##global\"") == null);
     try expectOrder("fn drawGlobal(", &.{ "\"global_found\"", "\"{s} ({d})\"" });
 }
 
 test "Data tab below the search (standard 24): filters line, grid, then the count line with the pages (item 13 h)" {
     try expectOrder("fn drawData(", &.{ "tr(\"rows_label\")", "tr(\"columns_button\")", "tr(\"filters_label\")", "drawGrid(\"##data\"", "\"rows_page_found\"", "\"rows_page\"", "tr(\"page_prev\")", "tr(\"page_next\")" });
-    const ui = @embedFile("main.zig");
+    const ui = ui_src;
     for ([_][]const u8{ "tr(\"prev\")", "tr(\"next\")", "page_line" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
 }
 
 test "item 13 f: every button has the height of its line (none taller to show hierarchy) and the default padding" {
-    const ui = @embedFile("main.zig");
+    const ui = ui_src;
     var it = std.mem.splitSequence(u8, ui, "ig.igButton(");
     _ = it.next();
     var n: usize = 0;
@@ -222,7 +225,7 @@ test "item 13 f: every button has the height of its line (none taller to show hi
 }
 
 test "item 18 e: one font only: the UI font at one size in tabs, boxes, grids, labels, the About and the Log" {
-    const ui = @embedFile("main.zig");
+    const ui = ui_src;
     try std.testing.expect(std.mem.indexOf(u8, ui, "igPushFont") == null);
     try std.testing.expectEqual(2, std.mem.count(u8, ui, "shim_add_font(")); // a declaracao e a fonte da interface
     try std.testing.expect(std.mem.indexOf(u8, ui, "mono_font") == null);
@@ -230,7 +233,7 @@ test "item 18 e: one font only: the UI font at one size in tabs, boxes, grids, l
 
 // o escopo e o nome sugerido do relatorio rodam em screen.zig ("start: ...", "item 19 e: ...")
 test "item 17: This table says where it searched (layout); no Data tab scope code writes the Advanced Search scope" {
-    const ui = @embedFile("main.zig");
+    const ui = ui_src;
     try std.testing.expect(std.mem.indexOf(u8, ui, "terms_scope = app.prefs.search_scope") == null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "app.terms_scope = s;") == null);
     try expectOrder("fn drawTermsResult(", &.{ "\"terms_summary\"", "if (res.only) |ti|", "\"terms_only_in\"" });
@@ -241,7 +244,7 @@ test "item 17: This table says where it searched (layout); no Data tab scope cod
 test "item 14: top bar path | Open... | Export...; the typed path rule's 3 answers wired to browse, error and open; no Browse" {
     try expectOrder("// Barra superior (item 14)", &.{ "\"##path\"", "app.openTyped();", "if (sizedButton(tr(\"open\"), bw, false)) app.want_browse = true;", "tr(\"export_button\")" });
     try expectOrder("fn openTyped(", &.{ ".pick => app.want_browse = true", ".not_found => app.status.set(true, \"err_file_not_found\"", ".open => app.want_open = true" });
-    try std.testing.expect(std.mem.indexOf(u8, @embedFile("main.zig"), "tr(\"browse\")") == null);
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "tr(\"browse\")") == null);
     // o item Reabrir (F5) fica habilitado sem arquivo aberto
     try expectOrder("tr(\"menu_reopen\"), \"F5\", false, !app.opening())", &.{"app.want_refresh = true;"});
 }
@@ -253,7 +256,7 @@ test "File menu (item 28: Open..., Open the typed path, Reopen, Save, Save as...
 
 test "exit question (item 27): Save on the left, Back and Exit on the right; no Remember for this session" {
     try expectOrder("fn drawExit(", &.{ "\"exit_text\"", "tr(\"btn_save\")", "tr(\"btn_back\")", "tr(\"btn_exit\")", "sizedButton(save_l, bw, true)", "sizedButton(back_l, bw, kind == .export_running)", "igButton(exit_l" });
-    const ui = @embedFile("main.zig");
+    const ui = ui_src;
     for ([_][]const u8{ "converted_remember", "session_choice", "requestLeave" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
 }
 
@@ -262,7 +265,7 @@ test "item 18 b: About, the same in the 4: title, version, runtime, tools, ODBC,
     // as linhas e a ordem rodam acima ("item 18 b: the About shows these 7 lines ..."); aqui o desenho: as linhas, os
     // links, Fechar
     try expectOrder("fn drawAbout(", &.{ "for (about.linesNow(", "textSlice(line);", "about.links", "tr(\"close\")" });
-    const ui = @embedFile("main.zig");
+    const ui = ui_src;
     for ([_][]const u8{ "about_tagline", "about_build", "about_stack", "about_window", "about_database", "about_access", "about_write" }) |gone|
         try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
 }
@@ -279,7 +282,7 @@ test "section 22: Advanced Search layout v8: label, box; input lines | Clear Sea
         "\"##notfound\"",                       "sizedButton(tr(\"copy\"), bw, true)",
     });
     try expectOrder("fn drawTermsResult(", &.{ "\"terms_summary\"", "\"terms_only_in\"", "\"##terms_tables\"", "drawGrid(\"##termsgrid\"", "\"rows_showing\"" });
-    const ui = @embedFile("main.zig");
+    const ui = ui_src;
     // sai "N termos", a caixa do resumo na linha dos controles e o botao "Pesquisar termos" da aba (fica no menu)
     // e saem da aba os seletores em caixa (vao para as Preferencias) e a moldura do resultado (secao 22)
     for ([_][]const u8{ "\"terms_count\"", "\"terms_repeated\"", "frameText(", "button(run_l)", "segmented(1, &match_l", "segmented(2, &scope_l" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
@@ -310,7 +313,7 @@ test "license: GPLv2 in About (three languages, item 18 b), LICENSE file is the 
 }
 
 test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progress window" {
-    const ui = @embedFile("main.zig");
+    const ui = ui_src;
     // botao comum neutro e paleta escura do mockup v8; o azul so na acao principal (sizedButton primary)
     try std.testing.expect(std.mem.indexOf(u8, ui, ".{ ig.ImGuiCol_Button, 0x2B3138, 1 }") != null);
     try std.testing.expect(std.mem.indexOf(u8, ui, ".{ ig.ImGuiCol_WindowBg, 0x1B1F24, 1 }") != null);
@@ -328,7 +331,7 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
 
 // a espera parada (review 30/11) e o +32 px dos botoes rodam em screen.zig ("idle: ...", "same button width: ...")
 test "review 30/11: 200 px measured against the 18.6 font (14 px letter), not 14" {
-    const ui = @embedFile("main.zig");
+    const ui = ui_src;
     try std.testing.expect(std.mem.indexOf(u8, ui, "@max(px(200),") != null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "igGetFontSize() / 14") == null);
     try std.testing.expectEqual(2, std.mem.count(u8, ui, "font_size_100 * scale"));
@@ -341,7 +344,7 @@ test "review 1.4.1: the Advanced Search boxes with the mockup v8 px, the same in
 // qual exportacao tem o titulo roda em screen.zig ("review 1.4.1: the save box ..."); aqui a caixa do sistema (Win32,
 // modal: nao abre num teste) que o recebe
 test "review 1.4.1: the save box of the Advanced Search report has its title, as Python, Go and Tauri" {
-    const ui = @embedFile("main.zig");
+    const ui = ui_src;
     try std.testing.expect(std.mem.indexOf(u8, ui, "dialog.pick(app.io, dkind, app.hwnd, box_title, initial, &path_buf)") != null);
     const dlg = @embedFile("dialog.zig");
     try std.testing.expect(std.mem.indexOf(u8, dlg, ".lpstrTitle = if (tn > 0) &title_w else null,") != null);
@@ -351,7 +354,7 @@ test "review 1.4.1: the save box of the Advanced Search report has its title, as
 // o relatorio com 0 tabelas (2.3) e o Enter com o foco no Cancelar (2.2) rodam em screen.zig; aqui os botoes que o
 // estado do relatorio liga (os 3, dentro do mesmo BeginDisabled) e o resto, estatico
 test "review 1.4.1: the report state covers Export..., Copy Data and Save; SQL tab without the result filter, neutral buttons" {
-    const ui = @embedFile("main.zig");
+    const ui = ui_src;
     try std.testing.expect(std.mem.indexOf(u8, ui, "termsReportMenu(has_db and app.terms_res != null)") == null);
     try expectOrder("fn drawTerms(", &.{ "const has_res = app.termsButtons().report;", "ig.igBeginDisabled(!has_res);", "sizedButton(tr(\"export_button\"), bw, false)", "sizedButton(tr(\"copy_rows\"), bw, false)", "sizedButton(tr(\"btn_save\"), bw, true)", "ig.igEndDisabled();" });
     // 1.4.1 b: a aba SQL como a do Python: SQL, Executar com a mensagem, o resultado; sem o filtro do resultado
@@ -371,7 +374,7 @@ test "review 1.4.1: the report state covers Export..., Copy Data and Save; SQL t
 // Liga o desenho as decisoes: o que cada uma faz e testado rodando screen.zig (e terms.zig, log.zig); aqui so que
 // main.zig chama a funcao testada em vez de ter a sua propria copia da regra
 test "static: the drawing calls the decisions that screen.zig tests by running them" {
-    const ui = @embedFile("main.zig");
+    const ui = ui_src;
     for ([_][]const u8{
         "return dbm.screen.commonWidth(&dbm.screen.same_keys, textWidth, px(32), 0);",
         "return dbm.screen.commonWidth(keys, textWidth, 2 * ig.igGetStyle().*.FramePadding.x, 88);",

@@ -21,6 +21,15 @@ const glcc = platform.glcc;
 // --capture (src/capture.zig, Fbo e Capture abaixo) so com zig build -Dcapture=true; o exe de producao nao o tem
 const capture_on = build_options.capture;
 
+// a interface em src/gui/, uma responsabilidade por arquivo
+const style = @import("gui/style.zig");
+const applyTheme = style.applyTheme;
+const setupSizes = style.setupSizes;
+const errorColor = style.errorColor;
+const warnColor = style.warnColor;
+const pushTextColor = style.pushTextColor;
+const accent = &style.accent;
+
 extern fn glfwGetVersion(major: *c_int, minor: *c_int, rev: *c_int) void;
 
 // Backends do ImGui (imgui_impl_glfw/opengl3, compilados com IMGUI_IMPL_API=extern "C")
@@ -772,10 +781,6 @@ pub const debug = struct {
 
 // ------------------------------------------------------------------- tema
 
-var light_theme = false;
-
-const Color = struct { c_int, u24, f32 }; // ImGuiCol, 0xRRGGBB, alfa
-
 // A janela de Preferencias aberta (secao 22): o que esta sendo escolhido; so vale no OK
 const PrefsWindow = struct {
     settings: bool, // Configuracoes > Preferencias... (com a aba Geral); false = o botao da aba
@@ -792,91 +797,6 @@ const PrefsWindow = struct {
 
 fn prefsTitle(buf: []u8, from_settings: bool) [:0]const u8 {
     return if (from_settings) idLabel(buf, "prefs_title", "prefs") else idLabel(buf, "terms_prefs_title", "prefs");
-}
-
-const dark_colors = [_]Color{
-    .{ ig.ImGuiCol_Text, 0xE6E9ED, 1 },                 .{ ig.ImGuiCol_TextDisabled, 0x9AA3AD, 1 },
-    .{ ig.ImGuiCol_WindowBg, 0x1B1F24, 1 },             .{ ig.ImGuiCol_ChildBg, 0x000000, 0 },
-    .{ ig.ImGuiCol_PopupBg, 0x22272E, 1 },              .{ ig.ImGuiCol_Border, 0x3A414B, 1 },
-    .{ ig.ImGuiCol_FrameBg, 0x161A1F, 1 },              .{ ig.ImGuiCol_FrameBgHovered, 0x1F242A, 1 },
-    .{ ig.ImGuiCol_FrameBgActive, 0x272D34, 1 },        .{ ig.ImGuiCol_TitleBg, 0x22272E, 1 },
-    .{ ig.ImGuiCol_TitleBgActive, 0x2B3138, 1 },        .{ ig.ImGuiCol_MenuBarBg, 0x22272E, 1 },
-    .{ ig.ImGuiCol_ScrollbarBg, 0x1B1F24, 0.6 },        .{ ig.ImGuiCol_ScrollbarGrab, 0x485160, 1 },
-    .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x58616F, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x68717F, 1 },
-    .{ ig.ImGuiCol_CheckMark, 0x5AA0F0, 1 },            .{ ig.ImGuiCol_Button, 0x2B3138, 1 },
-    .{ ig.ImGuiCol_ButtonHovered, 0x353C45, 1 },        .{ ig.ImGuiCol_ButtonActive, 0x3F4752, 1 },
-    .{ ig.ImGuiCol_Header, 0x2F5D8F, 1 },               .{ ig.ImGuiCol_HeaderHovered, 0x2B3138, 1 },
-    .{ ig.ImGuiCol_HeaderActive, 0x3A6CA3, 1 },         .{ ig.ImGuiCol_Separator, 0x3A414B, 1 },
-    .{ ig.ImGuiCol_Tab, 0x1B1F24, 1 },                  .{ ig.ImGuiCol_TabHovered, 0x22272E, 1 },
-    .{ ig.ImGuiCol_TabSelected, 0x1B1F24, 1 },          .{ ig.ImGuiCol_TabSelectedOverline, 0x000000, 0 },
-    .{ ig.ImGuiCol_TableHeaderBg, 0x22272E, 1 },        .{ ig.ImGuiCol_TableBorderStrong, 0x3A414B, 1 },
-    .{ ig.ImGuiCol_TableBorderLight, 0x2C323A, 1 },     .{ ig.ImGuiCol_TableRowBg, 0x000000, 0 },
-    .{ ig.ImGuiCol_TableRowBgAlt, 0x262B32, 1 },        .{ ig.ImGuiCol_TextSelectedBg, 0x5AA0F0, 0.4 },
-    .{ ig.ImGuiCol_NavCursor, 0x5AA0F0, 1 },            .{ ig.ImGuiCol_ModalWindowDimBg, 0x000000, 0.55 },
-    .{ ig.ImGuiCol_PlotHistogram, 0x5AA0F0, 1 },
-};
-
-// a acao principal (azul) de cada tema: fundo, sob o mouse, apertado e o texto em cima
-const dark_accent = [4]u24{ 0x5AA0F0, 0x6EACF2, 0x4A90E0, 0x0B1A2B };
-const light_accent = [4]u24{ 0x1F6FC4, 0x2B7DD3, 0x1A5FA8, 0xFFFFFF };
-
-const light_colors = [_]Color{
-    .{ ig.ImGuiCol_Text, 0x1C1F23, 1 },                 .{ ig.ImGuiCol_TextDisabled, 0x646B75, 1 },
-    .{ ig.ImGuiCol_WindowBg, 0xF4F5F7, 1 },             .{ ig.ImGuiCol_ChildBg, 0x000000, 0 },
-    .{ ig.ImGuiCol_PopupBg, 0xFFFFFF, 1 },              .{ ig.ImGuiCol_Border, 0xBFC5CD, 1 },
-    .{ ig.ImGuiCol_FrameBg, 0xFFFFFF, 1 },              .{ ig.ImGuiCol_FrameBgHovered, 0xEDF3FA, 1 },
-    .{ ig.ImGuiCol_FrameBgActive, 0xDDE9F7, 1 },        .{ ig.ImGuiCol_TitleBg, 0xE4E7EB, 1 },
-    .{ ig.ImGuiCol_TitleBgActive, 0xD5DAE0, 1 },        .{ ig.ImGuiCol_MenuBarBg, 0xE9ECF0, 1 },
-    .{ ig.ImGuiCol_ScrollbarBg, 0xE9ECF0, 0.6 },        .{ ig.ImGuiCol_ScrollbarGrab, 0xB4BAC3, 1 },
-    .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x9AA1AB, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x808893, 1 },
-    .{ ig.ImGuiCol_CheckMark, 0x1F6FC4, 1 },            .{ ig.ImGuiCol_Button, 0xFFFFFF, 1 },
-    .{ ig.ImGuiCol_ButtonHovered, 0xEDF3FA, 1 },        .{ ig.ImGuiCol_ButtonActive, 0xDDE9F7, 1 },
-    .{ ig.ImGuiCol_Header, 0xBCD4EF, 1 },               .{ ig.ImGuiCol_HeaderHovered, 0xD3E2F4, 1 },
-    .{ ig.ImGuiCol_HeaderActive, 0xA3C4EA, 1 },         .{ ig.ImGuiCol_Separator, 0xBFC5CD, 1 },
-    .{ ig.ImGuiCol_Tab, 0xF4F5F7, 1 },                  .{ ig.ImGuiCol_TabHovered, 0xE4E7EB, 1 },
-    .{ ig.ImGuiCol_TabSelected, 0xF4F5F7, 1 },          .{ ig.ImGuiCol_TabSelectedOverline, 0x000000, 0 },
-    .{ ig.ImGuiCol_TableHeaderBg, 0xE1E5EA, 1 },        .{ ig.ImGuiCol_TableBorderStrong, 0xBFC5CD, 1 },
-    .{ ig.ImGuiCol_TableBorderLight, 0xD8DCE2, 1 },     .{ ig.ImGuiCol_TableRowBg, 0x000000, 0 },
-    .{ ig.ImGuiCol_TableRowBgAlt, 0x000000, 0.035 },    .{ ig.ImGuiCol_TextSelectedBg, 0x1F6FC4, 0.3 },
-    .{ ig.ImGuiCol_NavCursor, 0x1F6FC4, 1 },            .{ ig.ImGuiCol_ModalWindowDimBg, 0x000000, 0.35 },
-    .{ ig.ImGuiCol_PlotHistogram, 0x1F6FC4, 1 },
-};
-
-fn channel(hex: u24, shift: u5) f32 {
-    return @as(f32, @floatFromInt((hex >> shift) & 0xFF)) / 255.0;
-}
-
-// Cores do tema (os tamanhos sao definidos uma vez em setupSizes) + barra de titulo do Windows
-var accent: [4]ig.ImVec4 = undefined; // a acao principal do tema (applyTheme)
-
-fn rgb(hex: u24) ig.ImVec4 {
-    return .{ .x = channel(hex, 16), .y = channel(hex, 8), .z = channel(hex, 0), .w = 1 };
-}
-
-fn applyTheme(light: bool, hwnd: ?*anyopaque) void {
-    light_theme = light;
-    const st = ig.igGetStyle();
-    if (light) ig.igStyleColorsLight(st) else ig.igStyleColorsDark(st);
-    for (if (light) &light_colors else &dark_colors) |c|
-        st.*.Colors[@intCast(c[0])] = .{ .x = channel(c[1], 16), .y = channel(c[1], 8), .z = channel(c[1], 0), .w = c[2] };
-    for (if (light) light_accent else dark_accent, 0..) |hex, i| accent[i] = rgb(hex);
-    platform.darkTitleBar(hwnd, !light);
-}
-
-fn setupSizes(scale: f32) void {
-    const st = ig.igGetStyle();
-    st.*.WindowPadding = .{ .x = 10, .y = 10 };
-    st.*.FramePadding = .{ .x = 8, .y = 5 };
-    st.*.ItemSpacing = .{ .x = 8, .y = 6 };
-    st.*.CellPadding = .{ .x = 6, .y = 4 };
-    st.*.WindowRounding = 0;
-    st.*.FrameRounding = 4;
-    st.*.GrabRounding = 4;
-    st.*.TabRounding = 4;
-    st.*.PopupRounding = 6;
-    st.*.ScrollbarSize = 14;
-    st.*.FrameBorderSize = 1; // caixas de texto com contorno: no tema claro o fundo delas e branco
-    ig.ImGuiStyle_ScaleAllSizes(st, scale);
 }
 
 // ------------------------------------------------------------------- texto e log
@@ -957,19 +877,6 @@ const Msg = struct {
         if (m.is_err) ig.igPopStyleColor(1);
     }
 };
-
-// Erro em vermelho, aviso em ambar (mensagens e barra de baixo)
-fn errorColor() [3]f32 {
-    return if (light_theme) .{ 0.70, 0.15, 0.12 } else .{ 1, 0.48, 0.45 };
-}
-
-fn warnColor() [3]f32 {
-    return if (light_theme) .{ 0.62, 0.40, 0.0 } else .{ 0.95, 0.75, 0.30 };
-}
-
-fn pushTextColor(c: [3]f32) void {
-    ig.igPushStyleColor_Vec4(ig.ImGuiCol_Text, .{ .x = c[0], .y = c[1], .z = c[2], .w = 1 });
-}
 
 // Largura do texto como ele e (sem tratar "##" como fim do rotulo)
 fn rawWidth(s: []const u8) f32 {
