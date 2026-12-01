@@ -75,7 +75,7 @@ declare global {
       main: {
         App: {
           LoadDatabase: (dbPath: string) => Promise<string[]>;
-          GetTableData: (tableName: string, limit: number, filters: Filter[], search: string, offset: number) => Promise<Row[]>;
+          GetTableData: (tableName: string, limit: number, filters: Filter[], search: string, offset: number, sortColumn: string, sortDesc: boolean) => Promise<Row[]>;
           GetRowCount: (tableName: string, filters: Filter[], search: string) => Promise<number>;
           GetTableSchema?: (tableName: string) => Promise<Column[]>;
           SelectDatabase?: () => Promise<string>;
