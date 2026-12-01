@@ -14,8 +14,11 @@
     t, aboutDialog = $bindable(), aboutInfo, aboutLines, openLink, x11Dialog = $bindable(), x11, x11Missing, copyText,
     askDialog = $bindable(), question, reply, prefsDialog = $bindable(), prefs = $bindable(), prefsKey, savePrefs, pairWidth,
     columnsDialog = $bindable(), columnSearch = $bindable(), columns, selectedTable, listedColumns, hidden = $bindable(), shownColumns,
-    progressDialog = $bindable(), progress,
+    progressDialog = $bindable(), progress, fmt,
   } = $props();
+
+  // Cancelar, Esc e o X do progresso: a exportacao ou a pesquisa para; a caixa fecha quando ela parar
+  const cancelProgress = () => invoke(progress?.terms ? 'cancel_terms' : 'cancel_export');
 </script>
 
   <dialog bind:this={aboutDialog} class="about" aria-labelledby="about-title">
@@ -194,22 +197,27 @@
     aria-labelledby="progress-title"
     oncancel={(e) => {
       e.preventDefault();
-      invoke(progress?.terms ? 'cancel_terms' : 'cancel_export');
+      cancelProgress();
     }}
   >
     {#if progress}
-      <h2 id="progress-title">{progress.label}</h2>
+      <!-- como o Python (padrao dos dialogos): Exportar, Salvar ou Pesquisar termos; o arquivo e o item; numeros com
+           milhar; o X (Fechar, como o do Go) = Cancelar -->
+      <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={cancelProgress}>×</button>
+      <h2 id="progress-title">{t(progress.title)}</h2>
       <progress max={progress.total || 1} value={progress.total ? progress.done : 0}></progress>
       <p>
         {#if progress.terms}
-          {t('terms.progress', { done: progress.total ? progress.done + 1 : 0, total: progress.total, item: progress.item })}
+          {t('terms.progress', { done: fmt(progress.total ? progress.done + 1 : 0), total: fmt(progress.total), item: progress.item })}
+        {:else if progress.item}
+          {t(progress.saving ? 'progress.saveToItem' : 'progress.exportToItem', { name: progress.name, item: describe(t, progress.item) })}
         {:else}
-          {progress.total ? t('progress.count', { done: progress.done, total: progress.total }) : t('progress.starting')}{progress.item
-            ? `: ${describe(t, progress.item)}`
-            : ''}
+          {t(progress.saving ? 'progress.saveTo' : 'progress.exportTo', { name: progress.name })}
         {/if}
       </p>
-      <button type="button" class="secondary default" onclick={() => invoke(progress.terms ? 'cancel_terms' : 'cancel_export')}>{t('common.cancel')}</button>
+      <div class="actions">
+        <button type="button" class="secondary default" onclick={cancelProgress}>{t('common.cancel')}</button>
+      </div>
     {/if}
   </dialog>
 
@@ -242,8 +250,18 @@
     margin: 16px 0 0 auto;
   }
 
+  /* progresso: cresce com o texto (o arquivo e o item), de 460 px ate a janela, como o sizeHint do Python, que nao
+     quebra o rotulo (TA-A7); o Cancelar a direita. 82 px: 32 de folga, 48 de margem e 2 de borda (content-box) */
   dialog.progress {
-    width: 460px;
+    position: relative;
+    width: max-content;
+    min-width: 460px;
+    max-width: calc(100vw - 82px);
+  }
+
+  dialog.progress .actions {
+    justify-content: flex-end;
+    margin-top: 16px;
   }
 
   /* Sobre: largura para a linha do commit (40 digitos) caber inteira ao lado do icone (560 + 72 + 16) */
@@ -431,8 +449,8 @@
     margin-top: 16px;
   }
 
-  /* X do dialogo: fecha sem escolher, como o Esc */
-  dialog.ask .dialog-x {
+  /* X do dialogo: fecha sem escolher, como o Esc (decisao 11: toda caixa tem) */
+  dialog .dialog-x {
     position: absolute;
     top: 8px;
     right: 10px;
@@ -446,12 +464,13 @@
     line-height: 1.4;
   }
 
-  dialog.ask .dialog-x:hover {
+  dialog .dialog-x:hover {
     color: var(--text);
   }
 
-  /* foco inicial sempre visivel no botao padrao (o showModal veio de clique, nao de teclado) */
-  dialog.ask button.default:focus {
+  /* foco inicial sempre visivel no botao padrao (o showModal veio de clique, nao de teclado); sem cor de destaque, o
+     padrao aparece pelo foco (decisao 3) */
+  dialog button.default:focus {
     outline: 2px solid var(--text);
     outline-offset: 2px;
   }

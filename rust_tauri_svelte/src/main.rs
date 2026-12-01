@@ -447,7 +447,7 @@ fn export_request(state: &AppState, app: &AppHandle, request: &ExportRequest) ->
 fn save_converted(state: &AppState, target: &Path, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<Summary, String> {
     // o caminho sai do lock antes de copiar: o X da janela (on_window_event) le o mesmo lock na thread da interface
     let source = lock(&state.converted).as_ref().ok_or("[[err.noConverted]]")?.path().to_path_buf();
-    progress(0, 1, &target.to_string_lossy())?;
+    progress(0, 1, "")?; // "Salvando em <arquivo>" ja diz qual; a chamada so confere o Cancelar
     export::via_partial(target, |partial| std::fs::copy(&source, partial).map(|_| ()).map_err(|e| e.to_string())).map(|_| Summary { count: 1, sheets: None })
 }
 

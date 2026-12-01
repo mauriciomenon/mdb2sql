@@ -94,7 +94,7 @@ export function attachDatabase(s) {
       // Access convertido para SQLite: copia o temporario; os outros, o banco inteiro. Os dois com a barra de progresso
       // (sair durante a copia pergunta antes, como numa exportacao)
       const copy = s.converted && format === 'sqlite';
-      if (!(await s.runExport(s.t('file.save'), { scope: copy ? 'converted' : 'database', format, path }, copy ? null : 'Tables'))) {
+      if (!(await s.runExport({ scope: copy ? 'converted' : 'database', format, path }, copy ? null : 'Tables'))) {
         return false;
       }
       if (access) {

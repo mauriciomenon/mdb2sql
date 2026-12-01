@@ -20,6 +20,16 @@ const rule = (text, sel) => text.match(new RegExp(`\\n {2}${sel.replace(/[.[\]()
 
 // ---------- CSS ----------
 
+// padrao dos dialogos 01/12 (TA-A7): o progresso cresce com o texto, de 460 px ate a janela (o rotulo do Python nao
+// quebra); o Cancelar a direita, numa linha de botoes como as outras caixas
+test('the progress box grows with its text from 460 px', () => {
+  const dialogs = css('./Dialogs.svelte');
+  const box = rule(dialogs, 'dialog.progress');
+  for (const decl of ['width: max-content;', 'min-width: 460px;', 'max-width: calc(100vw - 82px);']) assert.ok(box.includes(decl), decl);
+  assert.doesNotMatch(box, /\n\s*width: 460px/);
+  assert.match(rule(dialogs, 'dialog.progress .actions'), /justify-content: flex-end;/);
+});
+
 // padrao dos dialogos 01/12 (decisao 7): a mensagem da barra de baixo em UMA linha, cortada no fim com "…"; o texto
 // inteiro fica na dica (title, app.spec.js) e no log
 test('the status bar message is one line cut with an ellipsis', () => {
@@ -40,7 +50,8 @@ test('dialog buttons never shrink and the question box grows to fit them', () =>
   assert.match(app, /\n {2}dialog\.ask \{\s*position: relative;\s*width: max-content;\s*min-width: 460px;\s*max-width: calc\(100vw - 82px\);\s*\}/);
   assert.match(app, /\n {2}dialog\.ask p \{\s*max-width: 460px;\s*\}/);
   assert.match(app, /\n {2}dialog\.ask \.actions \{\s*flex-wrap: wrap;\s*justify-content: flex-end;/);
-  assert.match(app, /dialog\.ask button\.default:focus \{\s*outline: 2px solid/);
+  // em toda caixa (padrao dos dialogos, decisao 3: o botao padrao aparece pelo foco, sem cor de destaque)
+  assert.match(app, /\n {2}dialog button\.default:focus \{\s*outline: 2px solid/);
 });
 
 // padrao item 1: caminho longo mostra o fim (o comeco sai com "..."); o campo fica transparente sob a vista

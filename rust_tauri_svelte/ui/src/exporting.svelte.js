@@ -103,7 +103,7 @@ export function attachExporting(s) {
         }));
         if (existing && replace !== 'yes') return;
       }
-      await s.runExport(title, request, unit);
+      await s.runExport(request, unit);
     } catch (err) {
       exportError(err);
     }
@@ -112,12 +112,15 @@ export function attachExporting(s) {
   // NIVEL BASICO: Roda a exportacao (ou o Salvar do banco inteiro) com a barra de progresso e Cancelar; no fim, a frase
   // com as tabelas ou linhas gravadas (e as abas, se foi Excel); unit null: a copia do SQLite convertido (frase de salvo).
   // Devolve true se gravou
-  async function runExport(label, request, unit) {
+  async function runExport(request, unit) {
     let finish;
     s.exportEnd = new Promise((resolve) => (finish = resolve));
-    s.progress = { label, path: request.path, done: 0, total: 0, item: '' };
+    // como o Python: "Exportar" / "Exportando para <arquivo>"; Arquivo > Salvar: "Salvar" / "Salvando em <arquivo>" (decisao 10)
+    const saving = request.scope === 'database' || request.scope === 'converted';
+    s.progress = { title: saving ? 'file.save' : 'file.export', saving, name: baseName(request.path), path: request.path, done: 0, total: 0, item: '' };
     s.progressDialog.showModal();
     await tick();
+    s.sameSize(s.progressDialog.querySelector('.actions'), [['common.cancel']]);
     s.progressDialog.querySelector('button.default')?.focus();
     try {
       const done = await invoke('export', { request });

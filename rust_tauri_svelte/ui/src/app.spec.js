@@ -654,6 +654,38 @@ test('every dialog has a default button with the focus; Esc on the progress wind
   expect(document.activeElement.textContent).toBe('OK');
 });
 
+// padrao dos dialogos 01/12 (TA-A5, TA-A7, decisoes 2, 10 e 11): o progresso como o do Python: titulo Exportar ou
+// Salvar, "Exportando para <arquivo>: <item>" / "Salvando em <arquivo>"; o Cancelar da largura padrao; o X = Cancelar
+test('export and save progress say Export / Save and the file name, as Python; the X cancels', async () => {
+  await openApp();
+  backend.export = hold('export');
+  await pick('File', 'Export', 'Current table', 'CSV...');
+  await waitFor(() => expect(dialog('progress').open).toBe(true));
+  const progress = dialog('progress');
+  const text = () => progress.querySelector('p').textContent.trim();
+  expect(progress.querySelector('h2').textContent).toBe('Export');
+  expect(text()).toBe('Exporting to ALPHA.csv');
+  await handlers['export-progress']({ payload: { done: 1, total: 3, item: 'BETA' } });
+  expect(text()).toBe('Exporting to ALPHA.csv: BETA');
+  await handlers['export-progress']({ payload: { done: 3, total: 3, item: '[[progress.saving]]' } });
+  expect(text()).toBe('Exporting to ALPHA.csv: Saving the .xlsx file');
+  expect(progress.querySelector('.actions button').style.width).toBe(widest(['common.cancel']));
+  await fireEvent.click(progress.querySelector('.dialog-x'));
+  expect(count('cancel_export')).toBe(1);
+  held.export[0].reject('[[err.exportCancelled]]');
+  await waitFor(() => expect(progress.open).toBe(false));
+  backend.save_dialog = () => ['D:\\x\\copia', 2];
+  await pick('File', 'Save');
+  await waitFor(() => expect(held.export).toHaveLength(2));
+  await waitFor(() => expect(progress.open).toBe(true));
+  expect(progress.querySelector('h2').textContent).toBe('Save');
+  expect(text()).toBe('Saving to copia.xlsx');
+  await handlers['export-progress']({ payload: { done: 0, total: 1, item: 'ALPHA' } });
+  expect(text()).toBe('Saving to copia.xlsx: ALPHA');
+  held.export[1].resolve({ count: 1, sheets: 1 });
+  await waitFor(() => expect(progress.open).toBe(false));
+});
+
 // ---------- exportacoes ----------
 
 // padrao item 17: tabela com pesquisa (ou filtro) pergunta tabela inteira ou so as N linhas; a pesquisa que ainda esperava
@@ -1547,13 +1579,18 @@ test('Advanced Search: lines of the box, Enter on an option is OK, progress wind
   expect(last('search_terms')).toEqual({ terms: ['a', 'b'], ignore: { blank: true, dash: true }, whole: false, table: null });
   const progress = dialog('progress');
   expect(progress.open).toBe(true);
-  expect(progress.querySelector('h2').textContent).toBe('Advanced Search');
+  expect(progress.querySelector('h2').textContent).toBe('Search terms'); // o titulo do Python (TA-A5)
+  // ja comeca em "tabela 1 de N (a primeira)" e com o foco no Cancelar (TA-A6, TA-D6)
+  expect(progress.querySelector('p').textContent.trim()).toBe('Searching terms: table 1 of 2 (ALPHA)');
+  await waitFor(() => expect(document.activeElement).toBe(progress.querySelector('.actions button.default')));
   // o Pesquisar fica no lugar durante a busca (desabilitado); o Cancelar esta so na janela de progresso
   expect(within(document.querySelector('.terms-bar')).getByRole('button', { name: 'Search' }).disabled).toBe(true);
   expect(within(document.querySelector('.terms-tab')).queryByRole('button', { name: 'Cancel' })).toBeNull();
   await handlers['terms-progress']({ payload: { done: 0, total: 2, item: 'ALPHA' } });
   expect(progress.querySelector('p').textContent.trim()).toBe('Searching terms: table 1 of 2 (ALPHA)');
-  await fireEvent.click(within(progress).getByRole('button', { name: 'Cancel' }));
+  await handlers['terms-progress']({ payload: { done: 1233, total: 1234, item: 'BETA' } });
+  expect(progress.querySelector('p').textContent.trim()).toBe('Searching terms: table 1,234 of 1,234 (BETA)'); // com milhar
+  await fireEvent.click(progress.querySelector('.actions button'));
   expect(calls).toContainEqual(['cancel_terms', undefined]); // cancel_terms vai sem argumentos
   held.search_terms[0].resolve([{ ord: 0, table: 'ALPHA', count: 1 }]);
   await waitFor(() => expect(document.getElementById('terms-summary')?.textContent).toMatch(/1 of 2 terms found/));

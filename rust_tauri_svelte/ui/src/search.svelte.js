@@ -2,6 +2,7 @@
 // App.svelte). attach(s) poe as funcoes no estado s (AppState); o corpo de cada uma e o de antes, com "s." no que e
 // do estado
 import { invoke } from '@tauri-apps/api/core';
+import { tick } from 'svelte';
 import { resolveContext, rowsToTsv, termsOutcome } from './grid.js';
 
 export function attachSearch(s) {
@@ -78,11 +79,16 @@ export function attachSearch(s) {
     const { terms } = s.termList;
     s.busy = true;
     s.termsWork = { done: 0, total: 0, item: '' };
-    // durante a busca, a janela de progresso com Cancelar, como nas outras 3 (revisao 30/11)
-    s.progress = { label: s.t('tabs.terms'), terms: true, path: '', done: 0, total: 0, item: '' };
+    // durante a busca, a janela de progresso com Cancelar, como nas outras 3 (revisao 30/11): "Pesquisar termos", ja em
+    // "tabela 1 de N (a primeira)" como o Python (as tabelas na ordem do backend), com o foco no Cancelar (TA-A6, TA-D6)
+    const table = s.termsScope === 'table' ? s.selectedTable : null;
+    const tables = table ? [table] : s.tables;
+    s.progress = { title: 'terms.run', terms: true, path: '', done: 0, total: tables.length, item: tables[0] ?? '' };
     s.progressDialog.showModal();
+    await tick();
+    s.sameSize(s.progressDialog.querySelector('.actions'), [['common.cancel']]);
+    s.progressDialog.querySelector('button.default')?.focus();
     try {
-      const table = s.termsScope === 'table' ? s.selectedTable : null;
       const hits = await invoke('search_terms', { terms, ignore: s.ignore, whole: s.match === 'whole', table });
       if (run !== s.termsRun) return;
       s.termsResult = { terms, only: table, ...termsOutcome(terms, hits) };

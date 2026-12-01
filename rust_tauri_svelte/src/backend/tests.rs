@@ -1169,7 +1169,7 @@ mod tests {
             })
         };
         assert_eq!(copy(&target, &mut steps), Ok(Summary { count: 1, sheets: None }));
-        assert_eq!(steps, [(0, 1, target.to_string_lossy().into_owned())]);
+        assert_eq!(steps, [(0, 1, String::new())]); // "Salvando em <arquivo>" ja diz qual (decisao 10)
         assert!(target.is_file() && temp.is_file());
         assert!(copy(&dir.path().join("missing folder").join("x.sqlite"), &mut steps).is_err());
         assert!(temp.is_file(), "a failed save keeps the temporary");

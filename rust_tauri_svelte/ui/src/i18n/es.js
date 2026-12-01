@@ -99,9 +99,11 @@ export default {
   'columns.button': 'Columnas...',
   'columns.tip': 'La búsqueda y la exportación usan todas las columnas',
 
-  'progress.starting': 'Iniciando',
-  'progress.count': '{done} de {total}',
   'progress.saving': 'Guardando el archivo .xlsx',
+  'progress.exportTo': 'Exportando a {name}',
+  'progress.exportToItem': 'Exportando a {name}: {item}',
+  'progress.saveTo': 'Guardando en {name}',
+  'progress.saveToItem': 'Guardando en {name}: {item}',
 
   'tables.label': 'Tablas ({shown}/{total})',
   'tables.filter': 'Filtrar {count} {count|tabla|tablas}',
