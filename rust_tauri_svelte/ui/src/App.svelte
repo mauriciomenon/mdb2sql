@@ -16,7 +16,7 @@
   import StatusBar from './StatusBar.svelte';
   import Sidebar from './Sidebar.svelte';
   import Dialogs from './Dialogs.svelte';
-  import { ROW_ID, resolveContext, rowsToTsv, clipText, termsOutcome, toggleFavorite } from './grid.js';
+  import { ROW_ID, clipText, toggleFavorite } from './grid.js';
   import { LANGS, translator } from './i18n.js';
   import { EXPORT_MENU, LIMITS, MATCHES, SCOPES, THEMES } from './menus.js';
   import { defaultSaveDir, dirOf, joinPath, stem, suggestedName } from './paths.js';
@@ -24,12 +24,14 @@
   import { attachSettings } from './settings.svelte.js';
   import { attachDatabase } from './database.svelte.js';
   import { attachData } from './data.svelte.js';
+  import { attachSearch } from './search.svelte.js';
 
   // o estado da tela (state.svelte.js) e os fluxos de cada modulo, que entram nele: s.<nome>
   const s = new AppState();
   attachSettings(s);
   attachDatabase(s);
   attachData(s);
+  attachSearch(s);
 
   $effect(() => {
     document.documentElement.lang = s.lang;
@@ -82,8 +84,8 @@
       onlyMarked: { run: () => (s.onlyMarked = !s.showOnly), on: s.showOnly, off: !s.markedRows.length },
       goTables: { run: focusTables, off: !s.tables.length },
       favorite: { run: () => setFavorite(s.selectedTable), off: !s.selectedTable },
-      runSql: { run: () => ((s.tab = 'sql'), runSql()), off: s.busy || !open || !s.sql.trim() },
-      runTerms: { run: () => ((s.tab = 'terms'), runTerms()), off: !s.canRunTerms },
+      runSql: { run: () => ((s.tab = 'sql'), s.runSql()), off: s.busy || !open || !s.sql.trim() },
+      runTerms: { run: () => ((s.tab = 'terms'), s.runTerms()), off: !s.canRunTerms },
       log: { run: () => s.setLog(!s.logOpen), on: s.logOpen },
       theme: {},
       lang: {},
@@ -237,133 +239,6 @@
   function openLink(event, url) {
     event.preventDefault();
     invoke('plugin:opener|open_url', { url }).catch((err) => s.showError(err));
-  }
-  // menu da celula da aba Termos, depois de copiar: todas as linhas achadas da tabela e o relatorio
-  let termsExtra = $derived([
-    { label: s.t('terms.copyHits'), run: copyTermHits },
-    { label: s.t('export.terms'), off: !canExport('terms'), items: s.exportItems('terms', ['xlsx', 'csv', 'sqlite', 'duckdb']) },
-  ]);
-
-  // NIVEL BASICO: SQL da aba SQL (so comandos de leitura); mostra ate o limite de linhas. Sem erro: sai o erro anterior da
-  // linha do botao e da barra de baixo. Com erro: sai a grade do SQL anterior (pareceria o resultado deste) e o erro fica
-  // nos dois lugares
-  async function runSql() {
-    if (!s.sql.trim()) return;
-    s.busy = true;
-    try {
-      const query = s.sql;
-      s.sqlResult = await invoke('run_sql', { sql: query, limit: s.limit });
-      s.lastSql = query;
-      s.sqlError = '';
-      s.log = resolveContext(s.log, 'err.sql');
-      // o comando recusado (sem prefixo, logo sem contexto) tambem sai da barra de baixo (padrao item 16, revisao 1.4.1)
-      s.log = s.log.map((e) => (!e.resolved && String(e.err ?? '').includes('[[err.sqlReadOnly]]') ? { ...e, resolved: true } : e));
-      if (s.sqlResult.columns.length) {
-        s.showStatus('status.query', { rows: s.fmt(s.sqlResult.rows.length) + (s.sqlResult.truncated ? '+' : '') });
-      } else {
-        s.showStatus('status.executed');
-      }
-    } catch (err) {
-      s.sqlResult = null;
-      s.lastSql = '';
-      s.sqlError = String(err);
-      s.showError(err, s.sqlContext(err)); // erro do motor com o prefixo traduzido
-    } finally {
-      s.busy = false;
-    }
-  }
-
-  // esquece a pesquisa de termos (outra pesquisa, outro arquivo): a resposta da que estiver em andamento e descartada
-  function dropTerms() {
-    s.termsRun++;
-    s.termsWork = null;
-    s.termsResult = null;
-    s.termsTable = '';
-    s.termsPage = null;
-  }
-
-  // Limpar (barra de saida da Pesquisa Avancada, secao 21): apaga os termos e o resultado
-  function clearTerms() {
-    if (s.termsWork) invoke('cancel_terms');
-    s.termsText = '';
-    dropTerms();
-  }
-
-  // caixa dos termos (secao 21): Enter pesquisa; Ctrl+Enter quebra a linha onde esta o cursor (o colado do Excel ja vem
-  // com as quebras). O Enter para aqui: o atalho da janela nao pesquisa uma segunda vez
-  function termsKeydown(e) {
-    if (e.key !== 'Enter' || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (!e.ctrlKey) return runTerms();
-    const box = e.currentTarget;
-    box.setRangeText('\n', box.selectionStart, box.selectionEnd, 'end');
-    s.termsText = box.value;
-  }
-
-  // NIVEL BASICO: Pesquisar termos (botao Pesquisar, Enter na caixa dos termos e Exibir > Pesquisar termos): o backend pesquisa no motor, em todas as colunas
-  // das tabelas do escopo, com progresso e Cancelar. Mostra o resumo, as tabelas com acerto (a primeira ja escolhida) e
-  // os termos nao encontrados
-  async function runTerms() {
-    if (!s.canRunTerms) return;
-    dropTerms();
-    const run = s.termsRun;
-    const { terms } = s.termList;
-    s.busy = true;
-    s.termsWork = { done: 0, total: 0, item: '' };
-    // durante a busca, a janela de progresso com Cancelar, como nas outras 3 (revisao 30/11)
-    s.progress = { label: s.t('tabs.terms'), terms: true, path: '', done: 0, total: 0, item: '' };
-    s.progressDialog.showModal();
-    try {
-      const table = s.termsScope === 'table' ? s.selectedTable : null;
-      const hits = await invoke('search_terms', { terms, ignore: s.ignore, whole: s.match === 'whole', table });
-      if (run !== s.termsRun) return;
-      s.termsResult = { terms, only: table, ...termsOutcome(terms, hits) };
-      s.showStatus(termsKey(s.termsResult), termsValues(s.termsResult));
-      if (s.termsResult.tables.length) await openTermsTable(s.termsResult.tables[0].table);
-    } catch (err) {
-      if (run === s.termsRun) s.showError(err);
-    } finally {
-      if (run === s.termsRun) s.termsWork = null;
-      if (s.progress?.terms) {
-        s.progress = null;
-        s.progressDialog.close();
-      }
-      s.busy = false;
-    }
-  }
-
-  const termsValues = (r) => ({ found: s.fmt(r.found), total: s.fmt(r.terms.length), rows: s.fmt(r.rows), tables: s.fmt(r.tables.length), table: r.only });
-  // pesquisa so na tabela escolhida: o resumo diz "(só em {tabela})", para nunca parecer que o termo nao existe no banco
-  const termsKey = (r) => (r.only ? 'terms.summaryIn' : 'terms.summary');
-
-  // linhas achadas da tabela escolhida: a coluna Termo e as colunas da tabela, ate o limite de linhas
-  async function openTermsTable(table) {
-    s.termsTable = table;
-    const run = s.termsRun;
-    try {
-      const page = await invoke('terms_rows', { table, limit: s.limit });
-      if (run === s.termsRun && table === s.termsTable) s.termsPage = page;
-    } catch (err) {
-      if (run === s.termsRun) s.showError(err);
-    }
-  }
-
-  // NIVEL BASICO: Copiar as linhas encontradas desta tabela: todas (nao so as da tela), com o cabecalho, separadas por TAB
-  // e sem a coluna Termo; colar no Excel da exatamente as linhas achadas
-  async function copyTermHits() {
-    try {
-      const all = await invoke('terms_rows', { table: s.termsTable, limit: 0 });
-      const names = all.columns.map((col) => col.name);
-      if (await copyText(rowsToTsv(names, all.rows))) s.showStatus('terms.copied', { count: s.fmt(all.rows.length) });
-    } catch (err) {
-      s.showError(err);
-    }
-  }
-
-  async function copyNotFound() {
-    const list = s.termsResult.notFound;
-    if (await copyText(list.join('\r\n'))) s.showStatus('terms.copied', { count: s.fmt(list.length) });
   }
 
   // nome sugerido, o que vai ao backend e a unidade da frase final de cada exportacao
@@ -572,7 +447,7 @@
   const focusNow = (node) => node.focus();
 
   // as funcoes que ficam aqui tambem vao para s: os modulos e o estado chamam s.<nome>
-  Object.assign(s, { canExport, run, toggleMenu, sameSize, ask, openColumns, reply, showAbout, openLink, runSql, dropTerms, clearTerms, termsKeydown, runTerms, termsValues, termsKey, openTermsTable, copyTermHits, copyNotFound, EXPORTS, schemaLabels, startExport, runExport, copyText, openStatusMenu, setFavorite, copyStatus, copyLog, shortcut, focusSearch, focusSql, focusTerms, focusTables, keepInside, focusNow });
+  Object.assign(s, { canExport, run, toggleMenu, sameSize, ask, openColumns, reply, showAbout, openLink, EXPORTS, schemaLabels, startExport, runExport, copyText, openStatusMenu, setFavorite, copyStatus, copyLog, shortcut, focusSearch, focusSql, focusTerms, focusTables, keepInside, focusNow });
 </script>
 
 <div class="app">
@@ -599,14 +474,14 @@
 
       {#if s.tab === 'sql'}
         <SqlTab
-          t={s.t} fmt={s.fmt} bind:sql={s.sql} {runSql} busy={s.busy} openedPath={s.openedPath} sqlError={s.sqlError} errorLine={s.errorLine} sqlContext={s.sqlContext} sqlResult={s.sqlResult} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText}
+          t={s.t} fmt={s.fmt} bind:sql={s.sql} runSql={s.runSql} busy={s.busy} openedPath={s.openedPath} sqlError={s.sqlError} errorLine={s.errorLine} sqlContext={s.sqlContext} sqlResult={s.sqlResult} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText}
           showStatus={s.showStatus} showError={s.showError}
         />
       {:else if s.tab === 'terms'}
         <TermsTab
-          t={s.t} fmt={s.fmt} bind:termsText={s.termsText} {termsKeydown} inputLines={s.inputLines} sameWidth={s.sameWidth} {clearTerms} termsResult={s.termsResult} {runTerms} canRunTerms={s.canRunTerms} {termsKey}
-          {termsValues} termsTable={s.termsTable} {openTermsTable} termsPage={s.termsPage} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} {termsExtra}
-          openPrefs={s.openPrefs} openMenu={s.openMenu} {toggleMenu} {canExport} {commands} {run} bind:subPath={s.subPath} {copyTermHits} {startExport} {copyNotFound}
+          t={s.t} fmt={s.fmt} bind:termsText={s.termsText} termsKeydown={s.termsKeydown} inputLines={s.inputLines} sameWidth={s.sameWidth} clearTerms={s.clearTerms} termsResult={s.termsResult} runTerms={s.runTerms} canRunTerms={s.canRunTerms} termsKey={s.termsKey}
+          termsValues={s.termsValues} termsTable={s.termsTable} openTermsTable={s.openTermsTable} termsPage={s.termsPage} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} termsExtra={s.termsExtra}
+          openPrefs={s.openPrefs} openMenu={s.openMenu} {toggleMenu} {canExport} {commands} {run} bind:subPath={s.subPath} copyTermHits={s.copyTermHits} {startExport} copyNotFound={s.copyNotFound}
         />
       {:else if !s.selectedTable}
         <p class="empty">{s.t('data.noTable')}</p>

@@ -1,0 +1,138 @@
+// NIVEL BASICO: Aba SQL e Pesquisa Avancada: rodar o SQL, pesquisar os termos, a tabela achada, copiar (antes no
+// App.svelte). attach(s) poe as funcoes no estado s (AppState); o corpo de cada uma e o de antes, com "s." no que e
+// do estado
+import { invoke } from '@tauri-apps/api/core';
+import { resolveContext, rowsToTsv, termsOutcome } from './grid.js';
+
+export function attachSearch(s) {
+  // menu da celula da aba Termos, depois de copiar: todas as linhas achadas da tabela e o relatorio
+  let termsExtra = $derived([
+    { label: s.t('terms.copyHits'), run: s.copyTermHits },
+    { label: s.t('export.terms'), off: !s.canExport('terms'), items: s.exportItems('terms', ['xlsx', 'csv', 'sqlite', 'duckdb']) },
+  ]);
+
+  // NIVEL BASICO: SQL da aba SQL (so comandos de leitura); mostra ate o limite de linhas. Sem erro: sai o erro anterior da
+  // linha do botao e da barra de baixo. Com erro: sai a grade do SQL anterior (pareceria o resultado deste) e o erro fica
+  // nos dois lugares
+  async function runSql() {
+    if (!s.sql.trim()) return;
+    s.busy = true;
+    try {
+      const query = s.sql;
+      s.sqlResult = await invoke('run_sql', { sql: query, limit: s.limit });
+      s.lastSql = query;
+      s.sqlError = '';
+      s.log = resolveContext(s.log, 'err.sql');
+      // o comando recusado (sem prefixo, logo sem contexto) tambem sai da barra de baixo (padrao item 16, revisao 1.4.1)
+      s.log = s.log.map((e) => (!e.resolved && String(e.err ?? '').includes('[[err.sqlReadOnly]]') ? { ...e, resolved: true } : e));
+      if (s.sqlResult.columns.length) {
+        s.showStatus('status.query', { rows: s.fmt(s.sqlResult.rows.length) + (s.sqlResult.truncated ? '+' : '') });
+      } else {
+        s.showStatus('status.executed');
+      }
+    } catch (err) {
+      s.sqlResult = null;
+      s.lastSql = '';
+      s.sqlError = String(err);
+      s.showError(err, s.sqlContext(err)); // erro do motor com o prefixo traduzido
+    } finally {
+      s.busy = false;
+    }
+  }
+
+  // esquece a pesquisa de termos (outra pesquisa, outro arquivo): a resposta da que estiver em andamento e descartada
+  function dropTerms() {
+    s.termsRun++;
+    s.termsWork = null;
+    s.termsResult = null;
+    s.termsTable = '';
+    s.termsPage = null;
+  }
+
+  // Limpar (barra de saida da Pesquisa Avancada, secao 21): apaga os termos e o resultado
+  function clearTerms() {
+    if (s.termsWork) invoke('cancel_terms');
+    s.termsText = '';
+    s.dropTerms();
+  }
+
+  // caixa dos termos (secao 21): Enter pesquisa; Ctrl+Enter quebra a linha onde esta o cursor (o colado do Excel ja vem
+  // com as quebras). O Enter para aqui: o atalho da janela nao pesquisa uma segunda vez
+  function termsKeydown(e) {
+    if (e.key !== 'Enter' || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.ctrlKey) return s.runTerms();
+    const box = e.currentTarget;
+    box.setRangeText('\n', box.selectionStart, box.selectionEnd, 'end');
+    s.termsText = box.value;
+  }
+
+  // NIVEL BASICO: Pesquisar termos (botao Pesquisar, Enter na caixa dos termos e Exibir > Pesquisar termos): o backend pesquisa no motor, em todas as colunas
+  // das tabelas do escopo, com progresso e Cancelar. Mostra o resumo, as tabelas com acerto (a primeira ja escolhida) e
+  // os termos nao encontrados
+  async function runTerms() {
+    if (!s.canRunTerms) return;
+    s.dropTerms();
+    const run = s.termsRun;
+    const { terms } = s.termList;
+    s.busy = true;
+    s.termsWork = { done: 0, total: 0, item: '' };
+    // durante a busca, a janela de progresso com Cancelar, como nas outras 3 (revisao 30/11)
+    s.progress = { label: s.t('tabs.terms'), terms: true, path: '', done: 0, total: 0, item: '' };
+    s.progressDialog.showModal();
+    try {
+      const table = s.termsScope === 'table' ? s.selectedTable : null;
+      const hits = await invoke('search_terms', { terms, ignore: s.ignore, whole: s.match === 'whole', table });
+      if (run !== s.termsRun) return;
+      s.termsResult = { terms, only: table, ...termsOutcome(terms, hits) };
+      s.showStatus(s.termsKey(s.termsResult), s.termsValues(s.termsResult));
+      if (s.termsResult.tables.length) await s.openTermsTable(s.termsResult.tables[0].table);
+    } catch (err) {
+      if (run === s.termsRun) s.showError(err);
+    } finally {
+      if (run === s.termsRun) s.termsWork = null;
+      if (s.progress?.terms) {
+        s.progress = null;
+        s.progressDialog.close();
+      }
+      s.busy = false;
+    }
+  }
+
+  const termsValues = (r) => ({ found: s.fmt(r.found), total: s.fmt(r.terms.length), rows: s.fmt(r.rows), tables: s.fmt(r.tables.length), table: r.only });
+  // pesquisa so na tabela escolhida: o resumo diz "(só em {tabela})", para nunca parecer que o termo nao existe no banco
+  const termsKey = (r) => (r.only ? 'terms.summaryIn' : 'terms.summary');
+
+  // linhas achadas da tabela escolhida: a coluna Termo e as colunas da tabela, ate o limite de linhas
+  async function openTermsTable(table) {
+    s.termsTable = table;
+    const run = s.termsRun;
+    try {
+      const page = await invoke('terms_rows', { table, limit: s.limit });
+      if (run === s.termsRun && table === s.termsTable) s.termsPage = page;
+    } catch (err) {
+      if (run === s.termsRun) s.showError(err);
+    }
+  }
+
+  // NIVEL BASICO: Copiar as linhas encontradas desta tabela: todas (nao so as da tela), com o cabecalho, separadas por TAB
+  // e sem a coluna Termo; colar no Excel da exatamente as linhas achadas
+  async function copyTermHits() {
+    try {
+      const all = await invoke('terms_rows', { table: s.termsTable, limit: 0 });
+      const names = all.columns.map((col) => col.name);
+      if (await s.copyText(rowsToTsv(names, all.rows))) s.showStatus('terms.copied', { count: s.fmt(all.rows.length) });
+    } catch (err) {
+      s.showError(err);
+    }
+  }
+
+  async function copyNotFound() {
+    const list = s.termsResult.notFound;
+    if (await s.copyText(list.join('\r\n'))) s.showStatus('terms.copied', { count: s.fmt(list.length) });
+  }
+
+  Object.assign(s, { runSql, dropTerms, clearTerms, termsKeydown, runTerms, termsValues, termsKey, openTermsTable, copyTermHits, copyNotFound });
+  Object.defineProperty(s, 'termsExtra', { get: () => termsExtra });
+}
