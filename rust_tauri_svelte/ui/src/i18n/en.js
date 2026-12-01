@@ -240,6 +240,8 @@ export default {
   'x11.copy': 'Copy',
   'x11.help': 'Help',
   'common.ok': 'OK',
+  'common.yes': 'Yes',
+  'common.no': 'No',
 
   'err.sql': 'SQL query error',
   'err.sqlReadOnly': 'The SQL tab only reads the database: this command is not allowed',

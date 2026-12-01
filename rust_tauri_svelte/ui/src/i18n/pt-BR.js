@@ -242,6 +242,8 @@ export default {
   'x11.copy': 'Copiar',
   'x11.help': 'Ajuda',
   'common.ok': 'OK',
+  'common.yes': 'Sim',
+  'common.no': 'Não',
 
   'err.sql': 'Erro na consulta SQL',
   'err.sqlReadOnly': 'A aba SQL só lê o banco: este comando não é permitido',

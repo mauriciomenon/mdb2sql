@@ -686,7 +686,7 @@ test('exporting a searched table asks whole table or only the rows found; Cancel
   await fireEvent.click(askButtons()[1]);
   await waitFor(() => expect(last('export')).toBeTruthy());
   expect(last('plugin:dialog|save').options).toEqual({
-    title: 'Current table - CSV',
+    title: 'Current table', // o titulo do item, sem o formato, como o Python (TA-A13)
     defaultPath: 'C:\\db\\ALPHA.csv',
     filters: [{ name: 'CSV UTF-8', extensions: ['csv'] }],
   });
@@ -762,25 +762,34 @@ test('folder exports pick a folder and ask once when files already exist', async
   await openApp();
   backend['plugin:dialog|open'] = () => 'D:\\csv';
   backend.export_existing = () => 2;
-  backend['plugin:dialog|message'] = () => 'No';
   await pick('File', 'Export', 'All tables to CSV (one file per table)...');
-  await waitFor(() => expect(count('plugin:dialog|message')).toBe(1));
+  await waitFor(() => expect(dialog('ask').open).toBe(true));
   expect(last('plugin:dialog|open').options).toEqual({ title: 'All tables to CSV (one file per table)', directory: true, defaultPath: 'C:\\db' });
   expect(last('export_existing')).toEqual({ request: { scope: 'tables', format: 'csv', path: 'D:\\csv' } });
-  expect(last('plugin:dialog|message')).toEqual({
-    title: 'All tables to CSV (one file per table)',
-    message: '2 files already exist in this folder. Replace them?',
-    kind: 'warning',
-    buttons: 'YesNo',
-  });
-  expect(count('export')).toBe(0);
-  backend['plugin:dialog|message'] = () => 'Yes';
+  // padrao dos dialogos (01/12, decisoes 12 e 13): a pergunta do app (nao a caixa do Windows, que nao fecha com Esc e
+  // sai no idioma do sistema), titulo Exportar, Sim e Nao do catalogo; Nao e o padrao; Esc e o X sao Nao
+  expect(dialog('ask').querySelector('h2').textContent).toBe('Export');
+  expect(dialog('ask').querySelector('p').textContent).toBe('2 files already exist in this folder. Replace them?');
+  expect(askButtons().map((b) => [b.textContent, b.classList.contains('default')])).toEqual([['Yes', false], ['No', true]]);
+  expect(document.activeElement).toBe(askButtons()[1]);
+  expect(count('plugin:dialog|message')).toBe(0);
+  await fireEvent.click(askButtons()[1]);
   await pick('File', 'Export', 'All tables to CSV (one file per table)...');
+  await waitFor(() => expect(dialog('ask').open).toBe(true));
+  await fireEvent(dialog('ask'), new Event('cancel', { cancelable: true }));
+  await pick('File', 'Export', 'All tables to CSV (one file per table)...');
+  await waitFor(() => expect(dialog('ask').open).toBe(true));
+  await fireEvent.click(dialog('ask').querySelector('.dialog-x'));
+  await settle();
+  expect(count('export')).toBe(0);
+  await pick('File', 'Export', 'All tables to CSV (one file per table)...');
+  await waitFor(() => expect(dialog('ask').open).toBe(true));
+  await fireEvent.click(askButtons()[0]);
   await waitFor(() => expect(count('export')).toBe(1));
   backend.export_existing = () => 0;
   await pick('File', 'Export', 'All tables to CSV (one file per table)...');
   await waitFor(() => expect(count('export')).toBe(2));
-  expect(count('plugin:dialog|message')).toBe(2);
+  expect(count('plugin:dialog|message')).toBe(0);
   expect(last('export').request).toEqual({ scope: 'tables', format: 'csv', path: 'D:\\csv' });
   expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.lastSaveDir', value: 'D:\\csv' }]);
 });

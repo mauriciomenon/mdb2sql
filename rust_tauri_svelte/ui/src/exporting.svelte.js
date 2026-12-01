@@ -51,9 +51,8 @@ export function attachExporting(s) {
     s.openMenu = null;
     if (!s.canExport(kind)) return;
     const item = EXPORT_MENU.find(([id]) => id.split('.')[1] === kind);
-    const label = Array.isArray(item[2]) ? `${s.t(item[1])} - ${s.t(`format.${format}`)}` : s.t(item[1]);
-    // o relatorio da Pesquisa Avancada: "Relatório da Pesquisa Avançada" na caixa, sem o formato, como Python, Go e Zig
-    const title = kind === 'terms' ? s.t('export.terms') : label.replace(/\.\.\.$/, '');
+    // titulo das caixas do Windows: o item do menu sem o formato e sem "..." (um titulo por item, como o Python; TA-A13)
+    const title = s.t(item[1]).replace(/\.\.\.$/, '');
     const { name, folder, unit, request } = s.EXPORTS[kind](format);
     // tabela com pesquisa ou filtro na grade (as 4 versoes): a tabela inteira ou so as linhas encontradas
     if (kind === 'table' && !s.everywhere && (s.search.trim() || s.filters.length)) {
@@ -91,8 +90,18 @@ export function attachExporting(s) {
       s.saveSetting(s.SAVE_DIR_KEY, folder ? request.path : dirOf(request.path));
       if (folder) {
         const existing = await invoke('export_existing', { request });
-        const message = s.t('ask.overwriteMany', { count: s.fmt(existing) });
-        if (existing && (await invoke('plugin:dialog|message', { title, message, kind: 'warning', buttons: 'YesNo' })) !== 'Yes') return;
+        // padrao dos dialogos (01/12, decisoes 12 e 13): a pergunta do app, titulo Exportar, Sim e Nao do catalogo; Nao e o
+        // padrao, Esc e o X tambem sao Nao (a caixa do Windows nao fechava com Esc e saia no idioma do sistema)
+        const replace = existing && (await s.ask({
+          title: s.t('file.export'),
+          text: s.t('ask.overwriteMany', { count: s.fmt(existing) }),
+          x: 'common.no',
+          buttons: [
+            { id: 'yes', key: 'common.yes', right: true },
+            { id: 'no', key: 'common.no', primary: true, right: true },
+          ],
+        }));
+        if (existing && replace !== 'yes') return;
       }
       await s.runExport(title, request, unit);
     } catch (err) {
