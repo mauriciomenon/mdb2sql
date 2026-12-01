@@ -1,11 +1,102 @@
 // Menus drawn from data (MenuList) and the context menus of the screen
 import { useState } from 'react';
 import './Menu.css';
+import type { AppCtx } from './App';
 import type { MenuItem } from './types';
+
+// the context menus: status bar, column header, table list and grid cell
+export function ContextMenus({ app }: { app: AppCtx }) {
+  const { favorites, hidden, menu, setColsOpen, setHidden, setWidths, t, toggleFavorite, copyText } = app;
+  const { shownStatus, gridColumns, hiddenCount, setColumnHidden, shownColumns, cellItems } = app;
+  return (
+    <>
+      {menu?.status && (
+        <div className="menu" role="menu" aria-label={t('status.copy')} style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 50) }}>
+          <button role="menuitem" autoFocus onClick={() => copyText(shownStatus.text, t('copied.status'))}>
+            {t('status.copy')}
+          </button>
+        </div>
+      )}
+
+      {/* header menu in the order of Rust (Grid.svelte): fit, fit all, hide, Columns..., show all, then the columns with a
+          check mark; the last visible column cannot be hidden here (its header is what opens this menu) */}
+      {menu?.header !== undefined && (
+        <div
+          key={`${menu.x},${menu.y}`}
+          ref={keepInWindow}
+          className="menu"
+          role="menu"
+          aria-label={t('colmenu.label')}
+          style={{ left: Math.min(menu.x, window.innerWidth - 220), top: menu.y }}
+        >
+          <button
+            role="menuitem"
+            autoFocus
+            onClick={() =>
+              setWidths((old) => {
+                const { [menu.header!]: _, ...rest } = old;
+                return rest;
+              })
+            }
+          >
+            {t('colmenu.fit')}
+          </button>
+          <button role="menuitem" onClick={() => setWidths({})}>
+            {t('colmenu.fitAll')}
+          </button>
+          <hr />
+          <button role="menuitem" disabled={shownColumns.length < 2} onClick={() => setColumnHidden(menu.header!, true)}>
+            {t('colmenu.hide')}
+          </button>
+          <button role="menuitem" onClick={() => setColsOpen(true)}>
+            {t('colmenu.columns')}
+          </button>
+          <button role="menuitem" disabled={hiddenCount === 0} onClick={() => setHidden(new Set())}>
+            {t('colmenu.showAll')}
+          </button>
+          <hr />
+          {gridColumns.map((col) => {
+            const shown = !hidden.has(col);
+            return (
+              <button key={col} role="menuitemcheckbox" aria-checked={shown} disabled={shown && shownColumns.length < 2} onClick={() => setColumnHidden(col, shown)}>
+                <span className="check">{shown ? '✓' : ''}</span>
+                {col}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* table list: add to or remove from the favorites */}
+      {menu?.table !== undefined && (
+        <MenuList
+          key={`${menu.x},${menu.y}`}
+          place={keepInWindow}
+          items={[{ label: favorites.has(menu.table) ? t('fav.remove') : t('fav.add'), focus: true, run: () => toggleFavorite(menu.table!) }]}
+          label={t('sidebar.label')}
+          className="menu"
+          style={{ left: menu.x, top: menu.y }}
+        />
+      )}
+
+      {menu && menu.header === undefined && !menu.status && menu.table === undefined && (
+        <MenuList
+          key={`${menu.x},${menu.y}`}
+          place={keepInWindow}
+          items={cellItems}
+          label={t('cellmenu.label')}
+          // in the right half of the window its submenus open to the left
+          className={menu.x > window.innerWidth / 2 ? 'menu cell-menu right' : 'menu cell-menu'}
+          style={{ left: menu.x, top: menu.y }}
+        />
+      )}
+    </>
+  );
+}
 
 // Keeps a context menu inside the window: a long column list moves it up (taller than the window, it scrolls), a
 // menu opened near the right edge moves left
-export function keepInWindow(el: HTMLElement | null) {
+function keepInWindow(el: HTMLElement | null) {
   if (!el) return;
   const r = el.getBoundingClientRect();
   el.style.top = `${Math.max(4, Math.min(r.top, window.innerHeight - el.offsetHeight - 4))}px`;

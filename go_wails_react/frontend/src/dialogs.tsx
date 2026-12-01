@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import './dialogs.css';
 import { LANGS, translate, translateN, type T, type TN } from './i18n';
-import type { WithTerms } from './App';
+import type { AppCtx, WithTerms } from './App';
 import type { Question } from './types';
-import { getWailsBridge, hasAllWords, normalizeText, searchWords } from './logic';
+import { aboutLines, getWailsBridge, hasAllWords, normalizeText, progressText, REPOS, searchWords } from './logic';
+import { PrefsDialog } from './Preferences';
 import { Sized } from './Sized';
 
 export function useDialogs(app: WithTerms) {
@@ -24,9 +25,126 @@ export function useDialogs(app: WithTerms) {
   return { openAbout, dialogOpen, anyModal };
 }
 
+// the dialogs of the screen: progress, questions, display warning, About, Columns..., Preferences
+export function AppDialogs({ app }: { app: AppCtx }) {
+  const { about, colsOpen, defaultScope, displayWarn, exportAsk, hidden, job, lang, prefsOpen, progress } = app;
+  const { question, savedPrefs, selectedTable, setAbout, setColsOpen, setDisplayWarn, setHidden, setPrefsOpen } = app;
+  const { showNull, t, theme, tn, view, copyText, fail, applyTermPrefs, chooseDefaultScope, chooseLang } = app;
+  const { chooseShowNull, chooseTheme, termPrefs, gridColumns, bridge } = app;
+  return (
+    <>
+      {job && (
+        <div className="backdrop">
+          <div className="about progress" role="dialog" aria-modal="true" aria-label={job.text}>
+            <p>{job.kind === 'terms' && progress?.label ? t('terms.progress', progress.done, progress.total, progress.label) : progressText(job.text, progress, t)}</p>
+            <progress max={progress?.total || undefined} value={progress?.total ? progress.done : undefined} />
+            <button autoFocus onClick={() => bridge?.CancelJob?.()}>
+              {t('job.cancel')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {question && <QuestionDialog {...question} t={t} />}
+
+      {exportAsk && <ExportAskDialog table={exportAsk.table} found={exportAsk.found} t={t} tn={tn} onAnswer={exportAsk.resolve} />}
+
+      {displayWarn && (
+        <div className="backdrop">
+          <div className="about conversion" role="alertdialog" aria-modal="true" aria-labelledby="display-title">
+            <h2 id="display-title">{t('display.title')}</h2>
+            <p>
+              {displayWarn.text}
+              <br />
+              {displayWarn.missing}
+            </p>
+            {displayWarn.command && (
+              <p className="display-cmd">
+                <span>{displayWarn.distro}: </span>
+                <code>{displayWarn.command}</code>
+                <button onClick={() => copyText(displayWarn.command, t('copied.value'))}>{t('display.copy')}</button>
+              </p>
+            )}
+            <div className="col-actions">
+              <a
+                className="help-link"
+                href={displayWarn.help}
+                onClick={(e) => {
+                  e.preventDefault(); // the default browser, never the app's own webview
+                  window.runtime?.BrowserOpenURL?.(displayWarn.help);
+                }}
+              >
+                {t('display.help')}
+              </a>
+              <button className="primary end" autoFocus onClick={() => setDisplayWarn(null)}>
+                {t('display.ok')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {about && (
+        <div className="backdrop" onClick={(e) => e.target === e.currentTarget && setAbout(null)}>
+          <div className="about" role="dialog" aria-modal="true" aria-labelledby="about-title">
+            <h2 id="about-title">{t('about.title')}</h2>
+            {aboutLines(about, t).map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+            <p>
+              {REPOS.map(([name, url], i) => (
+                <span key={name}>
+                  {i > 0 && ' / '}
+                  <a
+                    href={url}
+                    title={`${t('about.openLink')}: ${url}`}
+                    onClick={(e) => {
+                      e.preventDefault(); // never navigate the app's own webview away
+                      window.runtime?.BrowserOpenURL?.(url);
+                    }}
+                  >
+                    {name}
+                  </a>
+                </span>
+              ))}
+            </p>
+            <button className="primary" autoFocus onClick={() => setAbout(null)}>
+              {t('about.close')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {colsOpen && (
+        <ColumnsDialog table={selectedTable} columns={gridColumns} hidden={hidden} setHidden={setHidden} onClose={() => setColsOpen(false)} t={t} />
+      )}
+
+      {prefsOpen && (
+        <PrefsDialog
+          terms={prefsOpen === 'settings' ? savedPrefs : termPrefs()}
+          general={prefsOpen === 'settings' ? { theme, lang, scope: defaultScope, showNull } : null}
+          termsFirst={view === 'terms'}
+          t={t}
+          onClose={() => setPrefsOpen(null)}
+          onOk={(p, g) => {
+            setPrefsOpen(null);
+            applyTermPrefs(p, !!g);
+            if (!g) return; // Preferences... of the tab: this run only
+            window.go?.main?.App?.SetTermPrefs?.(p)?.catch(fail);
+            if (g.theme !== theme) chooseTheme(g.theme);
+            if (g.scope !== defaultScope) chooseDefaultScope(g.scope);
+            if (g.showNull !== showNull) chooseShowNull(g.showNull);
+            if (g.lang !== lang) chooseLang(g.lang);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 // A question on exit (standard item 27): title, text and the buttons in screen order, the first one focused (Enter);
 // Esc and the x answer null, as Back
-export function QuestionDialog({ title, text, buttons, resolve, t }: Question & { resolve: (answer: string | null) => void; t: T }) {
+function QuestionDialog({ title, text, buttons, resolve, t }: Question & { resolve: (answer: string | null) => void; t: T }) {
   const all = LANGS.flatMap((l) => buttons.map((b) => translate(l, b.key)));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && resolve(null);
@@ -57,7 +175,7 @@ export function QuestionDialog({ title, text, buttons, resolve, t }: Question & 
 
 // Table export with the search active: the whole table, only the rows found, or Cancel (Esc)
 type ExportAskProps = { table: string; found: number; t: T; tn: TN; onAnswer: (onlyFound: boolean | null) => void };
-export function ExportAskDialog({ table, found, t, tn, onAnswer }: ExportAskProps) {
+function ExportAskDialog({ table, found, t, tn, onAnswer }: ExportAskProps) {
   const all = LANGS.flatMap((l) => [translate(l, 'exportAsk.all'), translateN(l, 'exportAsk.found', found, found), translate(l, 'job.cancel')]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onAnswer(null);
@@ -98,7 +216,7 @@ type ColumnsDialogProps = {
 };
 
 // "Columns...": search on top, responsive checkbox grid (vertical scroll only), buttons in one row
-export function ColumnsDialog({ table, columns, hidden, setHidden, onClose, t }: ColumnsDialogProps) {
+function ColumnsDialog({ table, columns, hidden, setHidden, onClose, t }: ColumnsDialogProps) {
   const sizes = LANGS.flatMap((l) => ['cols.showAll', 'cols.hideAll', 'cols.close'].map((k) => translate(l, k)));
   const [query, setQuery] = useState('');
   const listed = useMemo(() => {

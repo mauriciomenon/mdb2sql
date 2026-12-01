@@ -1,9 +1,9 @@
 // Status bar and Log panel: every status and error goes to the log; the bar shows the last one
 import { useRef } from 'react';
 import './StatusBar.css';
-import type { State } from './App';
+import type { AppCtx, State } from './App';
 import type { LogLevel } from './types';
-import { clipText, firstLine, logLine, statusLine } from './logic';
+import { clampLogHeight, clipText, firstLine, logLine, statusLine } from './logic';
 
 export function useStatus(app: State) {
   const { error, logLines, logOpen, readMark, setErrorText, setLogLines, setLogOpen, setReadMark } = app;
@@ -47,4 +47,88 @@ export function useStatus(app: State) {
   // log collapsed: the most important unread line (error, then warning) takes the status bar
   const shownStatus = logOpen ? { text: error || status, level: error ? 'error' : 'info', unread: 0 } : statusLine(logLines, readMark, status, error);
   return { addLog, setStatus, setError, logCount, toggleLog, copyText, fail, copyLog, shownStatus };
+}
+
+// the Log panel (View > Log, Ctrl+L): the full lines, selectable; its top border drags the height
+export function LogPanel({ app }: { app: AppCtx }) {
+  const { logHeight, logLines, logOpen, setLogHeight, t, copyLog, toggleLog } = app;
+  // dragging the top border of the Log panel resizes it (10% of the window by default, 3 lines to 25%)
+  function startLogResize(e: React.MouseEvent) {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = logHeight;
+    const move = (ev: MouseEvent) => setLogHeight(clampLogHeight(startH + startY - ev.clientY, window.innerHeight));
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  }
+  return (
+    <>
+      {logOpen && (
+        <section className="log" aria-label={t('log.title')}>
+          <div className="log-resize" role="separator" aria-orientation="horizontal" title={t('log.resize')} onMouseDown={startLogResize} />
+          <div className="log-bar">
+            <button className="log-toggle" aria-label={t('log.collapse')} title={`${t('log.collapse')} (Ctrl+L)`} onClick={() => toggleLog(false)}>
+              ▾
+            </button>
+            <h2>{t('log.title')}</h2>
+            <button onClick={copyLog} disabled={logLines.length === 0}>
+              {t('log.copyAll')}
+            </button>
+          </div>
+          {/* read-only text: select with the mouse or Ctrl+A, copy with Ctrl+C */}
+          <textarea
+            readOnly
+            spellCheck={false}
+            aria-label={t('log.title')}
+            style={{ height: logHeight }}
+            value={logLines.map((e) => e.line).join('\n')}
+          />
+        </section>
+      )}
+    </>
+  );
+}
+
+// the status bar: the status or the unread error, the hidden columns and the reader of the file
+export function StatusBar({ app }: { app: AppCtx }) {
+  const { converted, logOpen, setMenu, setOpenMenu, source, t, tn, shownStatus, toggleLog, hiddenCount } = app;
+  return (
+    <footer
+      className="statusbar"
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setOpenMenu(null);
+        setMenu({ x: e.clientX, y: e.clientY, status: true });
+      }}
+    >
+      {!logOpen && (
+        <button className="log-toggle" aria-label={t('log.expand')} title={`${t('log.expand')} (Ctrl+L)`} onClick={() => toggleLog(true)}>
+          ▴
+        </button>
+      )}
+      <p
+        className={shownStatus.level === 'error' ? 'status error' : shownStatus.level === 'warn' ? 'status warn' : 'status'}
+        role="status"
+        aria-live="polite"
+        onClick={() => !logOpen && !window.getSelection()?.toString() && toggleLog(true)}
+      >
+        {shownStatus.text}
+      </p>
+      {shownStatus.unread > 0 && (
+        <span className="badge" title={tn('log.unread', shownStatus.unread, shownStatus.unread)}>
+          {shownStatus.unread}
+        </span>
+      )}
+      {hiddenCount > 0 && <span className="source">{tn('hidden', hiddenCount, hiddenCount)}</span>}
+      {source && (
+        <span className="source" title={t('status.sourceTip')}>
+          {converted ? t('status.sourceConverted', source) : t('status.source', source)}
+        </span>
+      )}
+    </footer>
+  );
 }

@@ -5,18 +5,18 @@
 import { useEffect, useRef } from 'react';
 import './App.css';
 import { LANGS, translate } from './i18n';
-import { aboutLines, clampLogHeight, clampNavWidth, progressText, REPOS, SCOPES, TYPING_PAUSE, VIEWS } from './logic';
+import { clampNavWidth, SCOPES, TYPING_PAUSE, VIEWS } from './logic';
 import { useAppState } from './state';
-import { useStatus } from './StatusBar';
-import { PrefsDialog, useSettings } from './Preferences';
+import { LogPanel, StatusBar, useStatus } from './StatusBar';
+import { useSettings } from './Preferences';
 import { SqlBar, useSql } from './SqlTab';
 import { DataBar, TableView, useTable } from './DataTab';
 import { useExporting } from './exporting';
 import { TermsTab, useTerms } from './TermsTab';
-import { ColumnsDialog, ExportAskDialog, QuestionDialog, useDialogs } from './dialogs';
+import { AppDialogs, useDialogs } from './dialogs';
 import { useDatabase } from './database';
 import { useActions } from './actions';
-import { keepInWindow, MenuList } from './Menu';
+import { ContextMenus } from './Menu';
 import { TopBar } from './TopBar';
 import { Sidebar } from './Sidebar';
 
@@ -47,19 +47,15 @@ function useApp(): AppCtx {
 
 function App() {
   const app = useApp();
-  const { about, busy, colsOpen, converted, dbName, defaultScope, defaultScopeRef, displayWarn, exportAsk } = app;
-  const { favorites, filter, filters, hidden, job, lang, langRef, latest, limit, loadedFind, logHeight } = app;
-  const { logLines, logOpen, markReq, menu, navWidth, openMenu, prefsOpen, progress, question, savedPrefs } = app;
-  const { search, searchReq, selectedTable, setAbout, setColsOpen, setDefaultScope, setDisplayWarn, setHidden } = app;
-  const { setHits, setLang, setLogHeight, setMarkedRows, setMenu, setNavWidth, setOnlyMarked, setOpenMenu } = app;
-  const { setPrefsOpen, setProgress, setScope, setSearching, setSel, setShowNull, setStatusText } = app;
-  const { setTableFilter, setTableSearch, setTermGrid, setThemeState, setView, setWidths, shownTable } = app;
-  const { showNull, source, started, t, tables, tableSearch, termGridReq, termsRes, termsTable, theme, tn } = app;
-  const { toggleFavorite, view, viewName, addLog, copyLog, copyText, fail, shownStatus, toggleLog } = app;
-  const { applyTermPrefs, chooseDefaultScope, chooseLang, chooseShowNull, chooseTheme, termPrefs, gridColumns } = app;
-  const { hiddenCount, loadTable, markCount, markList, searchAll, setColumnHidden, shownColumns, bridge, save } = app;
-  const { anyModal, dialogOpen, closeDatabase, loadDatabase, openPath, quit, reload, cellItems, focusSearch } = app;
-  const { goTables, showView } = app;
+  const { about, busy, colsOpen, dbName, defaultScopeRef, displayWarn, filter, filters, job, lang, langRef } = app;
+  const { latest, limit, loadedFind, markReq, menu, navWidth, openMenu, question, search, searchReq } = app;
+  const { selectedTable, setAbout, setColsOpen, setDefaultScope, setDisplayWarn, setHits, setLang } = app;
+  const { setMarkedRows, setMenu, setNavWidth, setOnlyMarked, setOpenMenu, setProgress, setScope } = app;
+  const { setSearching, setSel, setShowNull, setStatusText, setTableFilter, setTableSearch, setTermGrid } = app;
+  const { setThemeState, setView, shownTable, started, t, tables, tableSearch, termGridReq, termsRes } = app;
+  const { termsTable, theme, toggleFavorite, view, viewName, addLog, fail, toggleLog, applyTermPrefs } = app;
+  const { loadTable, markCount, markList, searchAll, save, anyModal, dialogOpen, closeDatabase, loadDatabase } = app;
+  const { openPath, quit, reload, focusSearch, goTables, showView } = app;
   useEffect(() => setSel(null), [view]); // Edit > Copy... never copies a cell of another tab
 
   useEffect(() => {
@@ -125,20 +121,6 @@ function App() {
     window.runtime?.OnFileDrop?.((_x, _y, paths) => paths?.[0] && latest.current.openPath(paths[0]), false);
     return () => window.runtime?.OnFileDropOff?.();
   }, []);
-
-  // dragging the top border of the Log panel resizes it (10% of the window by default, 3 lines to 25%)
-  function startLogResize(e: React.MouseEvent) {
-    e.preventDefault();
-    const startY = e.clientY;
-    const startH = logHeight;
-    const move = (ev: MouseEvent) => setLogHeight(clampLogHeight(startH + startY - ev.clientY, window.innerHeight));
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-  }
 
   // startup, one call to Go (GetBootstrap): saved settings, theme and language, then the file from the command line or
   // MDB2SQL_DB_PATH
@@ -293,249 +275,13 @@ function App() {
         )}
       </main>
 
-      {logOpen && (
-        <section className="log" aria-label={t('log.title')}>
-          <div className="log-resize" role="separator" aria-orientation="horizontal" title={t('log.resize')} onMouseDown={startLogResize} />
-          <div className="log-bar">
-            <button className="log-toggle" aria-label={t('log.collapse')} title={`${t('log.collapse')} (Ctrl+L)`} onClick={() => toggleLog(false)}>
-              ▾
-            </button>
-            <h2>{t('log.title')}</h2>
-            <button onClick={copyLog} disabled={logLines.length === 0}>
-              {t('log.copyAll')}
-            </button>
-          </div>
-          {/* read-only text: select with the mouse or Ctrl+A, copy with Ctrl+C */}
-          <textarea
-            readOnly
-            spellCheck={false}
-            aria-label={t('log.title')}
-            style={{ height: logHeight }}
-            value={logLines.map((e) => e.line).join('\n')}
-          />
-        </section>
-      )}
+      <LogPanel app={app} />
 
-      <footer
-        className="statusbar"
-        onContextMenu={(e) => {
-          e.preventDefault();
-          setOpenMenu(null);
-          setMenu({ x: e.clientX, y: e.clientY, status: true });
-        }}
-      >
-        {!logOpen && (
-          <button className="log-toggle" aria-label={t('log.expand')} title={`${t('log.expand')} (Ctrl+L)`} onClick={() => toggleLog(true)}>
-            ▴
-          </button>
-        )}
-        <p
-          className={shownStatus.level === 'error' ? 'status error' : shownStatus.level === 'warn' ? 'status warn' : 'status'}
-          role="status"
-          aria-live="polite"
-          onClick={() => !logOpen && !window.getSelection()?.toString() && toggleLog(true)}
-        >
-          {shownStatus.text}
-        </p>
-        {shownStatus.unread > 0 && (
-          <span className="badge" title={tn('log.unread', shownStatus.unread, shownStatus.unread)}>
-            {shownStatus.unread}
-          </span>
-        )}
-        {hiddenCount > 0 && <span className="source">{tn('hidden', hiddenCount, hiddenCount)}</span>}
-        {source && (
-          <span className="source" title={t('status.sourceTip')}>
-            {converted ? t('status.sourceConverted', source) : t('status.source', source)}
-          </span>
-        )}
-      </footer>
+      <StatusBar app={app} />
 
-      {menu?.status && (
-        <div className="menu" role="menu" aria-label={t('status.copy')} style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 50) }}>
-          <button role="menuitem" autoFocus onClick={() => copyText(shownStatus.text, t('copied.status'))}>
-            {t('status.copy')}
-          </button>
-        </div>
-      )}
+      <ContextMenus app={app} />
 
-      {/* header menu in the order of Rust (Grid.svelte): fit, fit all, hide, Columns..., show all, then the columns with a
-          check mark; the last visible column cannot be hidden here (its header is what opens this menu) */}
-      {menu?.header !== undefined && (
-        <div
-          key={`${menu.x},${menu.y}`}
-          ref={keepInWindow}
-          className="menu"
-          role="menu"
-          aria-label={t('colmenu.label')}
-          style={{ left: Math.min(menu.x, window.innerWidth - 220), top: menu.y }}
-        >
-          <button
-            role="menuitem"
-            autoFocus
-            onClick={() =>
-              setWidths((old) => {
-                const { [menu.header!]: _, ...rest } = old;
-                return rest;
-              })
-            }
-          >
-            {t('colmenu.fit')}
-          </button>
-          <button role="menuitem" onClick={() => setWidths({})}>
-            {t('colmenu.fitAll')}
-          </button>
-          <hr />
-          <button role="menuitem" disabled={shownColumns.length < 2} onClick={() => setColumnHidden(menu.header!, true)}>
-            {t('colmenu.hide')}
-          </button>
-          <button role="menuitem" onClick={() => setColsOpen(true)}>
-            {t('colmenu.columns')}
-          </button>
-          <button role="menuitem" disabled={hiddenCount === 0} onClick={() => setHidden(new Set())}>
-            {t('colmenu.showAll')}
-          </button>
-          <hr />
-          {gridColumns.map((col) => {
-            const shown = !hidden.has(col);
-            return (
-              <button key={col} role="menuitemcheckbox" aria-checked={shown} disabled={shown && shownColumns.length < 2} onClick={() => setColumnHidden(col, shown)}>
-                <span className="check">{shown ? '✓' : ''}</span>
-                {col}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* table list: add to or remove from the favorites */}
-      {menu?.table !== undefined && (
-        <MenuList
-          key={`${menu.x},${menu.y}`}
-          place={keepInWindow}
-          items={[{ label: favorites.has(menu.table) ? t('fav.remove') : t('fav.add'), focus: true, run: () => toggleFavorite(menu.table!) }]}
-          label={t('sidebar.label')}
-          className="menu"
-          style={{ left: menu.x, top: menu.y }}
-        />
-      )}
-
-      {menu && menu.header === undefined && !menu.status && menu.table === undefined && (
-        <MenuList
-          key={`${menu.x},${menu.y}`}
-          place={keepInWindow}
-          items={cellItems}
-          label={t('cellmenu.label')}
-          // in the right half of the window its submenus open to the left
-          className={menu.x > window.innerWidth / 2 ? 'menu cell-menu right' : 'menu cell-menu'}
-          style={{ left: menu.x, top: menu.y }}
-        />
-      )}
-
-      {job && (
-        <div className="backdrop">
-          <div className="about progress" role="dialog" aria-modal="true" aria-label={job.text}>
-            <p>{job.kind === 'terms' && progress?.label ? t('terms.progress', progress.done, progress.total, progress.label) : progressText(job.text, progress, t)}</p>
-            <progress max={progress?.total || undefined} value={progress?.total ? progress.done : undefined} />
-            <button autoFocus onClick={() => bridge?.CancelJob?.()}>
-              {t('job.cancel')}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {question && <QuestionDialog {...question} t={t} />}
-
-      {exportAsk && <ExportAskDialog table={exportAsk.table} found={exportAsk.found} t={t} tn={tn} onAnswer={exportAsk.resolve} />}
-
-      {displayWarn && (
-        <div className="backdrop">
-          <div className="about conversion" role="alertdialog" aria-modal="true" aria-labelledby="display-title">
-            <h2 id="display-title">{t('display.title')}</h2>
-            <p>
-              {displayWarn.text}
-              <br />
-              {displayWarn.missing}
-            </p>
-            {displayWarn.command && (
-              <p className="display-cmd">
-                <span>{displayWarn.distro}: </span>
-                <code>{displayWarn.command}</code>
-                <button onClick={() => copyText(displayWarn.command, t('copied.value'))}>{t('display.copy')}</button>
-              </p>
-            )}
-            <div className="col-actions">
-              <a
-                className="help-link"
-                href={displayWarn.help}
-                onClick={(e) => {
-                  e.preventDefault(); // the default browser, never the app's own webview
-                  window.runtime?.BrowserOpenURL?.(displayWarn.help);
-                }}
-              >
-                {t('display.help')}
-              </a>
-              <button className="primary end" autoFocus onClick={() => setDisplayWarn(null)}>
-                {t('display.ok')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {about && (
-        <div className="backdrop" onClick={(e) => e.target === e.currentTarget && setAbout(null)}>
-          <div className="about" role="dialog" aria-modal="true" aria-labelledby="about-title">
-            <h2 id="about-title">{t('about.title')}</h2>
-            {aboutLines(about, t).map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-            <p>
-              {REPOS.map(([name, url], i) => (
-                <span key={name}>
-                  {i > 0 && ' / '}
-                  <a
-                    href={url}
-                    title={`${t('about.openLink')}: ${url}`}
-                    onClick={(e) => {
-                      e.preventDefault(); // never navigate the app's own webview away
-                      window.runtime?.BrowserOpenURL?.(url);
-                    }}
-                  >
-                    {name}
-                  </a>
-                </span>
-              ))}
-            </p>
-            <button className="primary" autoFocus onClick={() => setAbout(null)}>
-              {t('about.close')}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {colsOpen && (
-        <ColumnsDialog table={selectedTable} columns={gridColumns} hidden={hidden} setHidden={setHidden} onClose={() => setColsOpen(false)} t={t} />
-      )}
-
-      {prefsOpen && (
-        <PrefsDialog
-          terms={prefsOpen === 'settings' ? savedPrefs : termPrefs()}
-          general={prefsOpen === 'settings' ? { theme, lang, scope: defaultScope, showNull } : null}
-          termsFirst={view === 'terms'}
-          t={t}
-          onClose={() => setPrefsOpen(null)}
-          onOk={(p, g) => {
-            setPrefsOpen(null);
-            applyTermPrefs(p, !!g);
-            if (!g) return; // Preferences... of the tab: this run only
-            window.go?.main?.App?.SetTermPrefs?.(p)?.catch(fail);
-            if (g.theme !== theme) chooseTheme(g.theme);
-            if (g.scope !== defaultScope) chooseDefaultScope(g.scope);
-            if (g.showNull !== showNull) chooseShowNull(g.showNull);
-            if (g.lang !== lang) chooseLang(g.lang);
-          }}
-        />
-      )}
+      <AppDialogs app={app} />
     </div>
   );
 }
