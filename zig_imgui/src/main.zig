@@ -28,7 +28,36 @@ const setupSizes = style.setupSizes;
 const errorColor = style.errorColor;
 const warnColor = style.warnColor;
 const pushTextColor = style.pushTextColor;
-const accent = &style.accent;
+const widgets = @import("gui/widgets.zig");
+const rawWidth = widgets.rawWidth;
+const fitLine = widgets.fitLine;
+const textSlice = widgets.textSlice;
+const textT = widgets.textT;
+const button = widgets.button;
+const font_size_100 = widgets.font_size_100;
+const px = widgets.px;
+const sameWidth = widgets.sameWidth;
+const sizedButton = widgets.sizedButton;
+const tabItem = widgets.tabItem;
+const faint_pad = widgets.faint_pad;
+const faintLine = widgets.faintLine;
+const textWidth = widgets.textWidth;
+const tooltip = widgets.tooltip;
+const itemTooltip = widgets.itemTooltip;
+const buttonWidth = widgets.buttonWidth;
+const idLabel = widgets.idLabel;
+const sameLineIfFits = widgets.sameLineIfFits;
+const rightAlign = widgets.rightAlign;
+const rightHeader = widgets.rightHeader;
+const centerNext = widgets.centerNext;
+const dialogKeyClose = widgets.dialogKeyClose;
+const focusOnAppear = widgets.focusOnAppear;
+const dialogButtonWidth = widgets.dialogButtonWidth;
+const zstr = widgets.zstr;
+const copyZ = widgets.copyZ;
+const setClipboard = widgets.setClipboard;
+const segmented = widgets.segmented;
+const localizeImGui = widgets.localizeImGui;
 
 extern fn glfwGetVersion(major: *c_int, minor: *c_int, rev: *c_int) void;
 
@@ -803,7 +832,6 @@ fn prefsTitle(buf: []u8, from_settings: bool) [:0]const u8 {
 
 var session_log: dbm.log.Log = .{};
 const log_pad_y: f32 = 4; // margem vertical do painel de Log
-var log_gpa: std.mem.Allocator = std.heap.page_allocator; // trocado pelo gpa do programa em run()
 
 fn logLine(s: []const u8) void {
     logEvent(.info, s);
@@ -823,7 +851,7 @@ fn logEvent(level: Level, s: []const u8) void {
 // da aba SQL (sai da barra quando um SQL roda certo)
 fn logEventShort(level: Level, full: []const u8, short: []const u8, from_sql: bool) void {
     var hb: [8]u8 = undefined;
-    session_log.add(log_gpa, dbm.log.localTime(&hb), full);
+    session_log.add(widgets.log_gpa, dbm.log.localTime(&hb), full);
     alert.add(level, short, from_sql);
 }
 
@@ -877,188 +905,6 @@ const Msg = struct {
         if (m.is_err) ig.igPopStyleColor(1);
     }
 };
-
-// Largura do texto como ele e (sem tratar "##" como fim do rotulo)
-fn rawWidth(s: []const u8) f32 {
-    return ig.igCalcTextSize(s.ptr, s.ptr + s.len, false, -1).x;
-}
-
-// Uma linha em `w` px: o que nao cabe vira "..." no fim (cortado num caractere UTF-8 inteiro)
-fn fitLine(buf: []u8, s: []const u8, w: f32) []const u8 {
-    if (rawWidth(s) <= w) return s;
-    const cut = dbm.gridtools.fitPrefix(s, w - rawWidth("..."), rawWidth);
-    return std.fmt.bufPrint(buf, "{s}...", .{cut}) catch s;
-}
-
-fn textSlice(s: []const u8) void {
-    ig.igTextUnformatted(s.ptr, s.ptr + s.len);
-}
-
-fn textT(comptime key: []const u8, args: anytype) void {
-    var buf: [512]u8 = undefined;
-    textSlice(i18n.fmt(&buf, key, args));
-}
-
-fn button(label: [*:0]const u8) bool {
-    return ig.igButton(label, .{ .x = 0, .y = 0 });
-}
-
-// tamanho da fonte do ImGui a 100%: 18.6 = letra de 14 px (o ImGui mede a altura da linha, 1.33x a letra no Segoe UI)
-const font_size_100: f32 = 18.6;
-
-// escala do monitor (run); o tamanho da fonte nao serve de escala: o ImGui o arredonda (18.6 -> 19 a 100%)
-var ui_scale: f32 = 1;
-
-// `v` pixels a 100% na escala da tela (170 = 170 px a 100%, como no mockup v8)
-fn px(v: f32) f32 {
-    return v * ui_scale;
-}
-
-// secao 22: os botoes da barra de cima e da Pesquisa Avancada com uma largura so, a do maior texto deles nos 3
-// idiomas com 16 px de cada lado (como Python, Go, Tauri e o mockup v8); nunca a do proprio texto
-fn sameWidth() f32 {
-    return dbm.screen.commonWidth(&dbm.screen.same_keys, textWidth, px(32), 0);
-}
-
-// Botao da largura `w` (0: a do texto). primary = a acao principal da area, no azul do tema com o texto escuro do
-// mockup; o botao comum ja e neutro no tema (como nas outras 3)
-fn sizedButton(label: [*:0]const u8, w: f32, primary: bool) bool {
-    if (primary) {
-        ig.igPushStyleColor_Vec4(ig.ImGuiCol_Button, accent[0]);
-        ig.igPushStyleColor_Vec4(ig.ImGuiCol_ButtonHovered, accent[1]);
-        ig.igPushStyleColor_Vec4(ig.ImGuiCol_ButtonActive, accent[2]);
-        ig.igPushStyleColor_Vec4(ig.ImGuiCol_Text, accent[3]);
-    }
-    defer if (primary) ig.igPopStyleColor(4);
-    return ig.igButton(label, .{ .x = w, .y = 0 });
-}
-
-// Aba no estilo do mockup v8 (como as outras 3): sem fundo, a escolhida sublinhada no azul, as outras apagadas.
-// pad_y: o FramePadding.y da barra (igBeginTabBar), a aba tem a fonte + 2 x pad_y de altura
-fn tabItem(label: [*:0]const u8, chosen: bool, flags: c_int, pad_y: f32) bool {
-    const c = &ig.igGetStyle().*.Colors;
-    ig.igPushStyleColor_Vec4(ig.ImGuiCol_Text, c[@intCast(if (chosen) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled)]);
-    ig.igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, pad_y);
-    const open = ig.igBeginTabItem(label, null, flags);
-    ig.igPopStyleVar(1);
-    ig.igPopStyleColor(1);
-    if (open) {
-        const a = ig.igGetItemRectMin();
-        const b = ig.igGetItemRectMax();
-        ig.ImDrawList_AddLine(ig.igGetWindowDrawList(), .{ .x = a.x, .y = b.y - 1 }, .{ .x = b.x, .y = b.y - 1 }, ig.igGetColorU32_Vec4(accent[0]), 2, 0);
-    }
-    return open;
-}
-
-// Linha tenue de 1 px entre as areas (secao 22): 10% da cor do texto sobre o fundo, 4 px vazios de cada lado
-const faint_pad: f32 = 4;
-
-fn faintLine() void {
-    const c = &ig.igGetStyle().*.Colors;
-    const text = c[@intCast(ig.ImGuiCol_Text)];
-    const bg = c[@intCast(ig.ImGuiCol_WindowBg)];
-    const mix: ig.ImVec4 = .{ .x = bg.x + (text.x - bg.x) * 0.1, .y = bg.y + (text.y - bg.y) * 0.1, .z = bg.z + (text.z - bg.z) * 0.1, .w = 1 };
-    const p = ig.igGetCursorScreenPos();
-    const w = ig.igGetContentRegionAvail().x;
-    ig.ImDrawList_AddLine(ig.igGetWindowDrawList(), .{ .x = p.x, .y = p.y + faint_pad }, .{ .x = p.x + w, .y = p.y + faint_pad }, ig.igGetColorU32_Vec4(mix), 1, 0);
-    ig.igDummy(.{ .x = w, .y = 2 * faint_pad + 1 });
-}
-
-fn textWidth(s: []const u8) f32 {
-    return ig.igCalcTextSize(s.ptr, s.ptr + s.len, true, -1).x; // true: sem o "##id" do rotulo
-}
-
-fn tooltip(s: []const u8) void {
-    ig.igSetTooltip("%.*s", @as(c_int, @intCast(@min(s.len, 4096))), s.ptr);
-}
-
-fn itemTooltip(s: [:0]const u8) void {
-    ig.igSetItemTooltip("%s", s.ptr);
-}
-
-fn buttonWidth(label: [:0]const u8) f32 {
-    return textWidth(label) + 2 * ig.igGetStyle().*.FramePadding.x;
-}
-
-// Rotulo traduzido com ID fixo ("Texto###id"): popups, menus e abas nao mudam de ID ao trocar o idioma
-fn idLabel(buf: []u8, comptime key: []const u8, comptime id: []const u8) [:0]const u8 {
-    return std.fmt.bufPrintSentinel(buf, "{s}###" ++ id, .{tr(key)}, 0) catch "###" ++ id;
-}
-
-// Proximo item na mesma linha se `width` ainda cabe ate a borda da janela; senao ele desce (nunca e cortado)
-fn sameLineIfFits(width: f32, spacing: f32) void {
-    const st = ig.igGetStyle();
-    const gap = if (spacing < 0) st.*.ItemSpacing.x else spacing;
-    const right = ig.igGetWindowPos().x + ig.igGetWindowWidth() - st.*.WindowPadding.x;
-    if (ig.igGetItemRectMax().x + gap + width <= right) ig.igSameLine(0, spacing);
-}
-
-// Proximo item encostado a direita do espaco que sobra (numero numa celula de tabela), menos `reserve` px
-fn rightAlign(width: f32, reserve: f32) void {
-    const avail = ig.igGetContentRegionAvail().x - reserve;
-    if (avail > width) ig.igSetCursorPosX(ig.igGetCursorPosX() + avail - width);
-}
-
-// Cabecalho de coluna numerica: o nome encostado a direita, deixando `reserve` px (seta de ordenacao). O rotulo do
-// TableHeader fica invisivel e so conta para a largura automatica da coluna. Devolve se o cabecalho esta sob o mouse.
-fn rightHeader(label: [:0]const u8, reserve: f32) bool {
-    const y0 = ig.igGetCursorScreenPos().y;
-    ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0);
-    ig.igTableHeader(label.ptr);
-    ig.igPopStyleColor(1);
-    const hovered = ig.igIsItemHovered(0);
-    const min_x = ig.igGetItemRectMin().x;
-    const max_x = ig.igGetItemRectMax().x - reserve;
-    ig.igSameLine(0, 0);
-    ig.igSetCursorScreenPos(.{ .x = @max(min_x, max_x - textWidth(label)), .y = y0 });
-    textSlice(label);
-    return hovered;
-}
-
-// Janela/dialogo sempre no centro da janela principal (mesmo redimensionada)
-fn centerNext() void {
-    const vp = ig.igGetMainViewport();
-    ig.igSetNextWindowPos(.{ .x = vp.*.Pos.x + vp.*.Size.x / 2, .y = vp.*.Pos.y + vp.*.Size.y / 2 }, ig.ImGuiCond_Always, .{ .x = 0.5, .y = 0.5 });
-}
-
-// Dialogo com um botao so (Fechar/OK): Esc fecha sempre; Enter fecha so sem item em foco (na caixa de busca o Enter
-// so filtra; um botao com foco e acionado pela navegacao do Dear ImGui)
-fn dialogKeyClose() bool {
-    const enter = ig.igIsKeyPressed_Bool(ig.ImGuiKey_Enter, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_KeypadEnter, false);
-    return dbm.gridtools.dialogCloses(ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false), enter, ig.igIsAnyItemFocused() or ig.igIsAnyItemActive());
-}
-
-// Foco de teclado visivel no item anterior (o botao padrao) quando o dialogo aparece; Enter o aciona
-fn focusOnAppear() void {
-    if (!ig.igIsWindowAppearing()) return;
-    ig.igSetItemDefaultFocus();
-    ig.igSetKeyboardFocusHere(-1);
-    ig.igSetNavCursorVisible(true);
-}
-
-// Botoes de um dialogo todos do mesmo tamanho (a altura e a de sempre): a largura do maior texto entre eles nos 3
-// idiomas, assim nenhum botao muda de tamanho com o idioma nem com o vizinho (pedido do dono, 26/11)
-fn dialogButtonWidth(comptime keys: []const []const u8) f32 {
-    return dbm.screen.commonWidth(keys, textWidth, 2 * ig.igGetStyle().*.FramePadding.x, 88);
-}
-
-fn zstr(buf: anytype) [:0]const u8 {
-    return std.mem.sliceTo(buf, 0);
-}
-
-fn copyZ(dst: anytype, src: []const u8) void {
-    const n = @min(src.len, dst.len);
-    @memcpy(dst[0..n], src[0..n]);
-    dst[n] = 0;
-}
-
-fn setClipboard(s: []const u8) void {
-    var out: std.Io.Writer.Allocating = .init(log_gpa); // o alocador do programa (revisao 30/11)
-    defer out.deinit();
-    out.writer.writeAll(s) catch return;
-    out.writer.writeByte(0) catch return;
-    ig.igSetClipboardText(out.written().ptr);
-}
 
 // ------------------------------------------------------------------- app
 
@@ -3499,48 +3345,6 @@ const App = struct {
     }
 };
 
-// Segmentos colados ("Esta tabela | Todas as tabelas", "Valor inteiro | Contem"): o escolhido com a cor de botao do
-// tema, os outros com a cor das caixas de texto. Devolve o segmento clicado; `hovered`: o mouse esta sobre ele.
-fn segmented(id: c_int, labels: []const [:0]const u8, current: usize, hovered: ?*bool) ?usize {
-    const st = ig.igGetStyle();
-    const dl = ig.igGetWindowDrawList();
-    var clicked: ?usize = null;
-    ig.igPushID_Int(id);
-    defer ig.igPopID();
-    for (labels, 0..) |label, i| {
-        if (i > 0) ig.igSameLine(0, 0);
-        ig.igPushID_Int(@intCast(i));
-        if (ig.igInvisibleButton("##seg", .{ .x = textWidth(label) + 2 * st.*.FramePadding.x, .y = ig.igGetFrameHeight() }, 0)) clicked = i;
-        ig.igPopID();
-        const over = ig.igIsItemHovered(0);
-        if (hovered) |h| h.* = h.* or over;
-        const col: c_int = if (current == i) ig.ImGuiCol_Header else if (over) ig.ImGuiCol_FrameBgHovered else ig.ImGuiCol_FrameBg;
-        const corners: c_int = if (i == 0) ig.ImDrawFlags_RoundLeft else if (i + 1 == labels.len) ig.ImDrawFlags_RoundRight else ig.ImDrawFlags_RoundNone;
-        const min = ig.igGetItemRectMin();
-        const max = ig.igGetItemRectMax();
-        ig.ImDrawList_AddRectFilled(dl, min, max, ig.igGetColorU32_Col(col, 1), st.*.FrameRounding, corners);
-        ig.ImDrawList_AddRect(dl, min, max, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), st.*.FrameRounding, st.*.FrameBorderSize, corners);
-        ig.ImDrawList_AddText_Vec2(dl, .{ .x = min.x + st.*.FramePadding.x, .y = min.y + st.*.FramePadding.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), label.ptr, label.ptr + label.len);
-    }
-    return clicked;
-}
-
-// Separador vertical fino entre grupos de uma linha de botoes, na altura do quadro (item 18 c)
-fn vline() void {
-    ig.igSameLine(0, -1);
-    const p = ig.igGetCursorScreenPos();
-    const h = ig.igGetFrameHeight();
-    ig.igDummy(.{ .x = 1, .y = h });
-    ig.ImDrawList_AddLine(ig.igGetWindowDrawList(), .{ .x = p.x, .y = p.y + 3 }, .{ .x = p.x, .y = p.y + h - 3 }, ig.igGetColorU32_Col(ig.ImGuiCol_Separator, 1), 1, 0);
-    ig.igSameLine(0, -1);
-}
-
-fn segmentedWidth(labels: []const [:0]const u8) f32 {
-    var w: f32 = 0;
-    for (labels) |l| w += buttonWidth(l);
-    return w;
-}
-
 // Submenu "CSV... / Excel (.xlsx)..." da lista Exportar: true = CSV, false = Excel, null = nada escolhido
 fn formatMenu(label: [:0]const u8, enabled: bool) ?bool {
     if (!ig.igBeginMenu(label, enabled)) return null;
@@ -3651,7 +3455,7 @@ const Marking = struct { top: usize, count: usize };
 fn copySelection(g: *const dbm.Grid, sel: *const GridSel, whole_row: bool, header: bool, skip: usize) void {
     const r = sel.row orelse return;
     if (r >= g.rows.len or sel.col >= g.columns.len or skip >= g.columns.len) return;
-    var out: std.Io.Writer.Allocating = .init(log_gpa); // o alocador do programa (revisao 30/11)
+    var out: std.Io.Writer.Allocating = .init(widgets.log_gpa); // o alocador do programa (revisao 30/11)
     defer out.deinit();
     const w = &out.writer;
     (if (whole_row) dbm.gridtools.writeRow(w, g.columns[skip..], g.rows[r][skip..], header) else w.writeAll(g.rows[r][sel.col] orelse "")) catch return;
@@ -3927,23 +3731,6 @@ fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSel, r
     return changed;
 }
 
-// Menu padrao do cabecalho do Dear ImGui (grade do Esquema): os textos do nosso menu, no idioma da tela
-fn localizeImGui() void {
-    switch (i18n.lang) {
-        inline else => |l| {
-            const C = i18n.catalogs[@backingInt(l)];
-            const entries = struct {
-                const list = [_]ig.ImGuiLocEntry{
-                    .{ .Key = ig.ImGuiLocKey_TableSizeOne, .Text = C.fit_column ++ "###SizeOne" },
-                    .{ .Key = ig.ImGuiLocKey_TableSizeAllFit, .Text = C.fit_all_columns ++ "###SizeAll" },
-                    .{ .Key = ig.ImGuiLocKey_TableSizeAllDefault, .Text = C.fit_all_columns ++ "###SizeAll" },
-                };
-            };
-            ig.igLocalizeRegisterEntries(&entries.list, entries.list.len);
-        },
-    }
-}
-
 var dropped: [1024:0]u8 = @splat(0); // caminho solto na janela (callback do GLFW)
 
 fn onDrop(_: *glfw.Window, count: i32, paths: [*][*:0]const u8) callconv(.c) void {
@@ -4006,7 +3793,7 @@ fn noWindow(e: anyerror) noreturn {
 fn run(init: std.process.Init) !void {
     var app: App = .{ .gpa = init.gpa, .io = init.io, .db = .init(init.gpa), .slot = undefined };
     const arena = init.arena.allocator();
-    log_gpa = init.gpa;
+    widgets.log_gpa = init.gpa;
     defer session_log.deinit(init.gpa);
     // uma queda grava o motivo e a pilha ao lado do zig-imgui.ini (crashlog.zig)
     const prefs_path = try settings.prefsPath(arena, @import("builtin").os.tag, init.environ_map);
@@ -4126,7 +3913,7 @@ fn run(init: std.process.Init) !void {
     shim_io_setup();
     localizeImGui();
     const scale = window.getContentScale()[0];
-    ui_scale = scale;
+    widgets.ui_scale = scale;
     setupSizes(scale);
     applyTheme(settings.isLight(theme, app.gtk_theme), app.hwnd);
     // Segoe UI (Windows) ou DejaVu/Noto Sans (Linux) quando existe (acentos legiveis); senao fica a fonte embutida
