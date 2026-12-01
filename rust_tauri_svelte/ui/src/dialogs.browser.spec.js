@@ -106,10 +106,10 @@ test('the export question fits in the 3 languages with 1,234,567 rows found, als
   }
 });
 
-// a aba Pesquisa Avancada cabe na janela de 1280 x 800 (o documento: 1264 x 761) e na estreita de 720, sem rolar: a
+// a aba Pesquisa Avancada cabe na janela de 1280 x 800 (a pagina: 1264 x 761) e na de 720 (704), sem rolar: a
 // caixa "Nao encontrados" e o Copiar dela dentro da area visivel
 test('the Advanced Search tab fits the window: the not-found box and its Copy stay visible', async () => {
-  for (const width of [1264, 720]) {
+  for (const width of [1264, 704]) {
     await page.viewport(width, 761);
     await openApp('en', { search_terms: () => [{ ord: 0, table: 'ALPHA', count: 1 }], terms_rows: () => ({ columns: [{ name: 'ID', type: 'INTEGER' }], rows: [{ ID: 1 }], total: 1 }) });
     press(t('tabs.terms'), document.querySelector('[role="tablist"]'));
@@ -122,6 +122,10 @@ test('the Advanced Search tab fits the window: the not-found box and its Copy st
     const tab = document.querySelector('.terms-tab').getBoundingClientRect();
     const bottoms = ['.not-found textarea', '.not-found button'].map((sel) => document.querySelector(sel).getBoundingClientRect().bottom);
     expect(bottoms.filter((b) => b > Math.min(tab.bottom, innerHeight) + 0.5), `${width}`).toEqual([]);
+    // as acoes da aba com a mesma largura, dentro da aba (sem rolagem de lado): na de 720 o que nao cabe desce
+    const tabEl = document.querySelector('.terms-tab');
+    const sizes = [...document.querySelectorAll('.terms-actions button')].map((b) => Math.round(b.getBoundingClientRect().width));
+    expect([new Set(sizes).size, tabEl.scrollWidth - tabEl.clientWidth], `${width}: ${sizes}`).toEqual([1, 0]);
     close();
   }
 });
@@ -151,7 +155,9 @@ test('every other dialog keeps 20 px from its borders and same-size buttons in a
     await until(() => open(cls));
     seen[name] = problems(open(cls));
   };
-  await openApp('en', { startup_path: () => 'C:\\db\\x.accdb', load_database: ({ dbPath }) => ({ tables: ['ALPHA'], path: dbPath, file: dbPath, source: 'ODBC → SQLite', converted: true, beside: null }) });
+  // 67 colunas de 6 letras largas (como as do DB3): a lista rola e o contador e o mais longo
+  const schema = () => Array.from({ length: 67 }, (_, i) => ({ name: `HWNM${String.fromCharCode(65 + (i % 26), 65 + Math.floor(i / 26))}`, type: 'VARCHAR', null: 'YES' }));
+  await openApp('en', { get_table_schema: schema, startup_path: () => 'C:\\db\\x.accdb', load_database: ({ dbPath }) => ({ tables: ['ALPHA'], path: dbPath, file: dbPath, source: 'ODBC → SQLite', converted: true, beside: null }) });
   key('q', true);
   await check('exit', 'ask');
   press(t('common.back'), open('ask'));
@@ -165,6 +171,10 @@ test('every other dialog keeps 20 px from its borders and same-size buttons in a
   open('about').close();
   press(t('columns.button'));
   await check('columns', 'columns');
+  await page.viewport(704, 761); // a pagina da janela de 720 x 800: a linha de botoes e os nomes inteiros, sem quebrar
+  await check('columns at 720', 'columns');
+  seen['column names'] = [...open('columns').querySelectorAll('.column-list span')].filter((s) => s.getClientRects().length > 1 || s.offsetHeight > 22).map(text);
+  await page.viewport(1280, 800);
   open('columns').close();
   press(t('tabs.terms'), document.querySelector('[role="tablist"]'));
   press(t('terms.preferences'));

@@ -342,6 +342,12 @@
     gap: 10px;
   }
 
+  /* janela de 720: o Fechar que nao cabe desce, a direita; o contador numa linha so */
+  dialog.columns .actions {
+    flex-wrap: wrap;
+    white-space: nowrap;
+  }
+
   .column-search {
     padding: 4px 8px;
   }

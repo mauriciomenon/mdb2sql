@@ -144,6 +144,8 @@
   .terms-bar,
   .terms-actions {
     display: flex;
+    flex-wrap: wrap; /* janela de 720: o botao que nao cabe desce, a direita, sem encolher nem rolar de lado */
+    justify-content: flex-end;
     align-items: center;
     gap: 8px;
   }

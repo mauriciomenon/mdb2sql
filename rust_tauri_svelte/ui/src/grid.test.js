@@ -208,8 +208,8 @@ test('grid shows whole doubles without .0 and NULL as the Show NULL setting says
 // padrao dos dialogos 01/12 (TA-A11): a caixa so com o nome, como o Python (o tipo saiu)
 test('Columns... cell fits the longest name', () => {
   const columns = [{ name: 'RTUNO', type: 'DOUBLE' }, { name: 'PNTNAM', type: 'VARCHAR' }];
-  assert.equal(columnCellWidth(columns), 'calc(7.2ch + 36px)');
-  assert.equal(columnCellWidth([]), 'calc(1.2ch + 36px)'); // tabela sem colunas nao quebra o CSS
+  assert.equal(columnCellWidth(columns), 'calc(9.6ch + 36px)');
+  assert.equal(columnCellWidth([]), 'calc(1.6ch + 36px)'); // tabela sem colunas nao quebra o CSS
 });
 
 test('filters add up, one per column, and keep the value type', () => {
