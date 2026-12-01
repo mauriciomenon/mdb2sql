@@ -136,6 +136,8 @@
   "button.save": "Save",
   "button.back": "Back",
   "button.exit": "Exit",
+  "button.yes": "Yes",
+  "button.no": "No",
   "status.empty": "No database loaded",
   "status.not_found": "File not found: {path}",
   "status.loading": "Opening: {name}",

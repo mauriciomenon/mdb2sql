@@ -136,6 +136,8 @@
   "button.save": "Salvar",
   "button.back": "Voltar",
   "button.exit": "Sair",
+  "button.yes": "Sim",
+  "button.no": "Não",
   "status.empty": "Nenhum banco aberto",
   "status.not_found": "Arquivo não encontrado: {path}",
   "status.loading": "Abrindo: {name}",

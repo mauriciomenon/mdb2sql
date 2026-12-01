@@ -261,20 +261,23 @@ class Exporting:
         return {whole: False, found: True}.get(box.clickedButton())
 
     def overwrite_box(self, count: int) -> QMessageBox:
-        """A pergunta dos arquivos que ja existem na pasta (sem abrir): Sim / Nao do proprio Qt, do mesmo tamanho."""
+        """A pergunta dos arquivos que ja existem na pasta (sem abrir), igual nas 4: titulo Exportar, Sim / Nao do
+        catalogo do mesmo tamanho nos 3 idiomas."""
         box = QMessageBox(QMessageBox.Icon.Question, tr("export.title"), counted("export.overwrite_many", count),
                           QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
-        buttons = box.buttons()
-        # shortcut: Qt translates Yes/No, so only the texts of the current language are measured; they are shorter
-        # than the minimum button width in the 3 languages (Sim/Nao, Yes/No, Si/No)
-        same_size(buttons, [button.text() for button in buttons])
+        yes, no = box.button(QMessageBox.StandardButton.Yes), box.button(QMessageBox.StandardButton.No)
+        yes.setText(tr("button.yes"))
+        no.setText(tr("button.no"))
+        box.setDefaultButton(no)  # Enter, Esc e o X: Nao (o seguro, nada e substituido)
+        box.setEscapeButton(no)
+        same_size([yes, no], every_language("button.yes") + every_language("button.no"))
         return box
 
     def ask_overwrite_many(self, count: int) -> bool:
         """Uma pergunta so para os arquivos que ja existem na pasta escolhida: substituir (True) ou nao gravar nada."""
         box = self.overwrite_box(count)
         box.exec()
-        return box.clickedButton() is box.button(QMessageBox.StandardButton.Yes)
+        return box.clickedButton() is box.button(QMessageBox.StandardButton.Yes)  # Enter, Esc e X: Nao
 
     def _start_export(self, out: Path, task: Callable, unit: str, done: Callable[[], object] | None = None) -> None:
         # task(report, cancel) grava em out (arquivo ou pasta) e devolve quantas tabelas ou linhas (unit); done()

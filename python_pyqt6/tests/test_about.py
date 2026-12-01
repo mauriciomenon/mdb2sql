@@ -121,7 +121,7 @@ def test_boxes_with_several_buttons_have_one_button_size_in_every_language(qtbot
             sizes.setdefault(name, set()).update(one)
             box.deleteLater()
     i18n.set_language("en")
-    # a caixa nao muda de tamanho com o idioma (Sim/Nao do Qt: so o idioma atual, sempre abaixo do minimo)
+    # a caixa nao muda de tamanho com o idioma (Sim/Nao do catalogo, medidos com os textos dos 3 idiomas)
     assert {name: len(found) for name, found in sizes.items()} == dict.fromkeys(sizes, 1)
 
 

@@ -8,10 +8,11 @@ import sys
 from pathlib import Path
 
 import pytest
-from PyQt6.QtCore import QPoint, QRect, Qt
+from PyQt6.QtCore import QPoint, QRect, Qt, QTimer
 from PyQt6.QtGui import QFont, QFontDatabase
+from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import (QAbstractButton, QAbstractScrollArea, QApplication, QComboBox, QDialog, QLabel,
-                             QLineEdit, QPushButton, QWidget)
+                             QLineEdit, QMessageBox, QPushButton, QWidget)
 
 from shared import i18n
 from shared.display import decide
@@ -109,3 +110,36 @@ def test_exit_questions_wrap_a_long_name_inside_the_maximum_width(qtbot, real_fo
         assert problems(box) == []
         assert drawn.width() <= label.width() and drawn.height() <= label.height(), (drawn, label.size())
         box.close()
+
+
+@pytest.mark.parametrize(("language", "texts"), [("en", ("Yes", "No")), ("es", ("Sí", "No")),
+                                                 ("pt_BR", ("Sim", "Não"))])
+@pytest.mark.parametrize("key", ["enter", "esc", "x"])
+def test_overwrite_question_has_the_apps_yes_no_with_no_as_default(qtbot, language: str, texts, key: str) -> None:
+    # PY-D2 e decisoes 12 e 13 (01/12): titulo Exportar; Sim/Nao do catalogo, os dois medidos com os 6 textos dos 3
+    # idiomas; Nao e o padrao (Enter) e e o que o Esc e o X fazem
+    i18n.set_language(language)
+    try:
+        win = MainWindow()
+        qtbot.addWidget(win)
+        box = win.overwrite_box(2)
+        yes, no = box.button(QMessageBox.StandardButton.Yes), box.button(QMessageBox.StandardButton.No)
+        assert (box.windowTitle(), yes.text(), no.text()) == (i18n.tr("export.title"), *texts)
+        assert box.defaultButton() is no and box.escapeButton() is no
+        probe = QPushButton()
+        for text in ("Yes", "No", "Sí", "Sim", "Não"):
+            probe.setText(text)
+            assert yes.width() >= probe.sizeHint().width() and yes.size() == no.size()
+        box.deleteLater()
+
+        def answer() -> None:
+            shown = QApplication.activeModalWidget()
+            if key == "x":
+                shown.close()
+            else:
+                QTest.keyClick(shown, Qt.Key.Key_Return if key == "enter" else Qt.Key.Key_Escape)
+
+        QTimer.singleShot(0, answer)
+        assert win.ask_overwrite_many(2) is False
+    finally:
+        i18n.set_language("en")
