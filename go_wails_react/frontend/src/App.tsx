@@ -55,7 +55,7 @@ function App() {
   const { setThemeState, setView, shownTable, started, t, tables, tableSearch, termGridReq, termsRes } = app;
   const { termsTable, theme, toggleFavorite, view, viewName, addLog, fail, failAs, toggleLog, applyTermPrefs } = app;
   const { loadTable, markCount, markList, searchAll, save, anyModal, dialogOpen, closeDatabase, loadDatabase } = app;
-  const { openPath, quit, reload, focusSearch, goTables, showView, askReplace } = app;
+  const { openPath, quit, reload, focusSearch, goTables, showView, askReplace, cancelJob } = app;
   useEffect(() => setSel(null), [view]); // Edit > Copy... never copies a cell of another tab
 
   useEffect(() => {
@@ -166,7 +166,7 @@ function App() {
       setAbout(null);
       setColsOpen(false);
       setDisplayWarn(null);
-      if (job) window.go?.main?.App?.CancelJob?.();
+      if (job) cancelJob(); // told as a warning when Go answers (GO-A12)
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

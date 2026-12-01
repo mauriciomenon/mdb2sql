@@ -10,6 +10,7 @@ import { Sized } from './Sized';
 export function useTerms(app: WithExporting) {
   const { busy, ignore, match, selectedTable, setJob, setProgress, setTermsRes, setTermsTable, setTermsText } = app;
   const { t, tables, termsReq, termsRes, termsScope, termsTable, termsText, tn, copyText, fail, failAs, setError } = app;
+  const { jobCancelled, warn } = app;
   // Terms tab (standard item 32): Go searches every column of the tables in the engine, as a job with progress and
   // Cancel; the answer of an older search never shows
   const termsInfo = useMemo(() => parseTerms(termsText, ignore), [termsText, ignore]);
@@ -23,6 +24,7 @@ export function useTerms(app: WithExporting) {
     const req = ++termsReq.current;
     setTermsRes(null);
     setError('');
+    jobCancelled.current = false;
     setJob({ kind: 'terms', text: t('job.searching') });
     setProgress(null);
     try {
@@ -32,7 +34,9 @@ export function useTerms(app: WithExporting) {
       setTermsRes({ res, contains, only });
       setTermsTable(res.tables?.[0]?.table ?? '');
     } catch (err) {
-      if (req === termsReq.current) failAs('status.error', err);
+      if (req !== termsReq.current) return;
+      if (jobCancelled.current) warn(t('terms.cancelled')); // "Search cancelled", a warning (decision 9)
+      else failAs('status.error', err);
     } finally {
       setJob(null);
     }

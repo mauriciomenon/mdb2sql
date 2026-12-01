@@ -1089,6 +1089,47 @@ describe('App IPC flow', () => {
     expect(rule('.status')).toMatch(/white-space: nowrap;\s+overflow: hidden;\s+text-overflow: ellipsis;/);
   });
 
+  // dialog standard 1.4.1 (GO-A12, decision 9): what the user cancels is a warning, not a red error, as Python ("Export
+  // cancelled: {name} not written", "Search cancelled"; the load too); (GO-D6) the SQL error also shows beside Run, as
+  // the other three, and a good query takes it away
+  it('tells a cancelled job as a warning and the SQL error beside Run', async () => {
+    let reject;
+    const pending = () => new Promise((_, no) => (reject = no));
+    const ExportTable = vi.fn(pending);
+    const SearchTerms = vi.fn(pending);
+    const CancelJob = vi.fn(async () => reject(new Error('cancelled in Go')));
+    const RunQuery = vi.fn(async (q) => {
+      if (q === 'bad') throw new Error(ENGINE_ERROR);
+      return { columns: ['a'], rows: [{ a: 1 }], more: false };
+    });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, ExportTable, SearchTerms, CancelJob, RunQuery } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    const status = () => screen.getByRole('status');
+    pick('Export...', 'Current table', 'CSV...');
+    fireEvent.click(within(await screen.findByRole('dialog', { name: /Export/ })).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(status().textContent).toBe('Export cancelled: RANGER_SOACCU not written'));
+    expect(status().className).toBe('status warn');
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+    fireEvent.change(screen.getByLabelText('Advanced Search'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await screen.findByRole('dialog', { name: /Search/ });
+    fireEvent.keyDown(window, { key: 'Escape' }); // Esc = Cancel of the progress window
+    await waitFor(() => expect(status().textContent).toBe('Search cancelled'));
+    expect(status().className).toBe('status warn');
+    expect(LANGS.map((l) => translate(l, 'terms.cancelled'))).toEqual(['Search cancelled', 'Pesquisa cancelada', 'Búsqueda cancelada']);
+    // SQL: the error beside Run (and in the status bar), gone after a good query
+    fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+    fireEvent.change(screen.getByLabelText('SQL'), { target: { value: 'bad' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+    await waitFor(() => expect(document.querySelector('.sql-error')?.textContent).toBe('SQL query error: syntax error at or near "selec"'));
+    expect(document.querySelector('.sql-error').previousElementSibling).toBe(screen.getByRole('button', { name: 'Run' }));
+    fireEvent.change(screen.getByLabelText('SQL'), { target: { value: 'select 1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+    await waitFor(() => expect(document.querySelector('.sql-error')).toBeNull());
+  });
+
   // dialog standard 1.4.1 (decisions 1-3, GO-D1, GO-A6, GO-A14): every button of a dialog as wide as the longest text of
   // the dialog in the 3 languages or the common width of the top bar, whichever is larger (text + 32, 29 px high); no
   // accent color in a dialog, the default button shown by its focus; the box 20 px in, 16 at the bottom, as Python
@@ -2071,8 +2112,10 @@ describe('App IPC flow', () => {
     const cells = rule('th,\ntd');
     expect(cells).toMatch(/white-space: nowrap/);
     expect(cells + rule('th')).not.toMatch(/max-width|text-overflow|overflow: hidden/);
-    // the status bar is the one line that ends with "…" (dialog standard 1.4.1, decision 7; REGRA_VISUAL: errors in ONE line)
-    expect(css.replace(`\n.status {${rule('.status')}}`, '')).not.toMatch(/text-overflow/);
+    // the error lines (status bar, SQL error beside Run) are the only lines that end with "…", their tip holds the whole
+    // text (dialog standard 1.4.1, decision 7; REGRA_VISUAL: errors in ONE line); names are never cut
+    const errorLines = ['.status', '.sql-error'].map((s) => `\n${s} {${rule(s)}}`);
+    expect(errorLines.reduce((rest, r) => rest.replace(r, ''), css)).not.toMatch(/text-overflow/);
     // review 30/11: the table list keeps the whole name on one line and scrolls sideways (as Python and Zig)
     expect(rule('.table-item')).toMatch(/white-space: nowrap/);
     expect(rule('.table-item')).not.toMatch(/overflow: hidden/);

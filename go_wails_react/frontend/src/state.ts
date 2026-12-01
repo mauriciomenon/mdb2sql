@@ -117,6 +117,8 @@ export function useAppState() {
   const [shownTable, setShownTable] = useState(''); // table of the rows shown (the counts below belong to it)
   const [page, setPage] = useState(0); // page of the rows shown (Data tab, standard 13h), 0 = the first
   const [querying, setQuerying] = useState(false);
+  const [sqlError, setSqlError] = useState(''); // the SQL error shown beside Run (GO-D6)
+  const jobCancelled = useRef(false); // the user cancelled the running job: its error is a warning (GO-A12)
   const num = (n: number) => groupDigits(n, lang);
   const busy = job !== null;
   const viewName = (v: View) => t(`tab.${v}`); // "Schema" without the column count (standard item 15)
@@ -137,6 +139,6 @@ export function useAppState() {
     ...{ setSort, sortRef, navWidth, setNavWidth, termsRes, setTermsRes, termsTable, setTermsTable, termGrid },
     ...{ setTermGrid, termsReq, termGridReq, exportAsk, setExportAsk, started, latest, tableReq, sqlReq, searchReq },
     ...{ countReq, loadedFind, shownFind, setShownFind, shownTable, setShownTable, page, setPage, querying },
-    ...{ setQuerying, num, busy, viewName },
+    ...{ setQuerying, sqlError, setSqlError, jobCancelled, num, busy, viewName },
   };
 }

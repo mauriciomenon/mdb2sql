@@ -31,7 +31,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
   const { about, colsOpen, defaultScope, displayWarn, exportAsk, hidden, job, lang, prefsOpen, progress } = app;
   const { question, savedPrefs, selectedTable, setAbout, setColsOpen, setDisplayWarn, setHidden, setPrefsOpen } = app;
   const { showNull, t, theme, tn, view, copyText, fail, applyTermPrefs, chooseDefaultScope, chooseLang } = app;
-  const { chooseShowNull, chooseTheme, termPrefs, gridColumns, bridge } = app;
+  const { chooseShowNull, chooseTheme, termPrefs, gridColumns, cancelJob } = app;
   const displaySizes = LANGS.flatMap((l) => [translate(l, 'display.copy'), translate(l, 'display.ok')]); // Copy = OK
   return (
     <>
@@ -40,7 +40,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
           <div className="about progress" role="dialog" aria-modal="true" aria-label={job.text}>
             <p>{job.kind === 'terms' && progress?.label ? t('terms.progress', progress.done, progress.total, progress.label) : progressText(job.text, progress, t)}</p>
             <progress max={progress?.total || undefined} value={progress?.total ? progress.done : undefined} />
-            <button autoFocus onClick={() => bridge?.CancelJob?.()}>
+            <button autoFocus onClick={cancelJob}>
               <Sized text={t('job.cancel')} all={LANGS.map((l) => translate(l, 'job.cancel'))} />
             </button>
           </div>

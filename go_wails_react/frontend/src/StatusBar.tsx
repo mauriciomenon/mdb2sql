@@ -7,7 +7,7 @@ import { clampLogHeight, clipText, firstLine, logLine, statusLine } from './logi
 
 export function useStatus(app: State) {
   const { error, logLines, logOpen, readMark, setErrorText, setLogLines, setLogOpen, setReadMark } = app;
-  const { setStatusText, status, t } = app;
+  const { jobCancelled, setStatusText, status, t } = app;
   // the log keeps the full text; short = the one line the status bar shows for it
   const addLog = (text: string, level: LogLevel = 'info', short = firstLine(text), sql = false) =>
     setLogLines((old) => [...old, { line: logLine(text), text: short, level, sql }]);
@@ -47,10 +47,21 @@ export function useStatus(app: State) {
   // an error with the translated prefix of what failed, as Python: "Export failed: ...", "Error loading table: ...",
   // "Error: ..." (dialog standard 1.4.1, GO-D5)
   const failAs = (key: string, err: unknown) => setError(t(key, errText(err)));
+  // a warning, not an error: a job the user cancelled (dialog standard 1.4.1, GO-A12, decision 9), as Python
+  const warn = (text: string) => {
+    setErrorText('');
+    setStatusText(text);
+    addLog(text, 'warn');
+  };
+  // Cancel (or Esc) of the progress window: the answer the job then gets from Go is told as a warning
+  const cancelJob = () => {
+    jobCancelled.current = true;
+    window.go?.main?.App?.CancelJob?.();
+  };
   const copyLog = () => copyText(logLines.map((e) => e.line).join('\r\n'), t('copied.log'));
   // log collapsed: the most important unread line (error, then warning) takes the status bar
   const shownStatus = logOpen ? { text: error || status, level: error ? 'error' : 'info', unread: 0 } : statusLine(logLines, readMark, status, error);
-  return { addLog, setStatus, setError, logCount, toggleLog, copyText, fail, failAs, copyLog, shownStatus };
+  return { addLog, setStatus, setError, logCount, toggleLog, copyText, fail, failAs, warn, cancelJob, copyLog, shownStatus };
 }
 
 // the Log panel (View > Log, Ctrl+L): the full lines, selectable; its top border drags the height

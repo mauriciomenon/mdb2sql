@@ -19,3 +19,20 @@
   border-radius: 4px;
   padding: 6px 8px;
 }
+
+/* Run (or Cancel) and, after an error, the error of the SQL in one line beside it, as the other three (GO-D6) */
+.sql-run {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.sql-error {
+  min-width: 0;
+  margin: 0;
+  color: var(--error);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
