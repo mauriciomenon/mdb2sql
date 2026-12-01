@@ -496,10 +496,12 @@ def test_catalogs_have_the_same_keys_and_placeholders() -> None:
         plural |= set(re.findall(r'counted\(\s*"([\w.]+)"', path.read_text(encoding="utf-8")))
     assert used - keys == set()
     # plural certo: "1 tabela" / "2 tabelas" (counted escolhe <chave>_one quando o numero e 1)
-    assert plural and {f"{key}_one" for key in plural} | plural <= keys | {"status.sql_first_one"}
+    # sem excecao: "status.sql_first" com 1 linha (e mais por vir) pedia uma chave que nao existia e a aba SQL virava erro
+    assert plural and {f"{key}_one" for key in plural} | plural <= keys
+    assert i18n.counted("status.sql_first", 1) == "SQL result: the first 1 row"
     for prefix, names in (("theme.", THEMES), ("language.", i18n.LANGUAGES), ("filter.", ("sqlite", "duckdb",
                                                                                           "xlsx", "csv")),
-                          ("export.done_", ("tables", "rows"))):
+                          ("export.done_", ("tables", "tables_one", "rows", "rows_one"))):
         assert {prefix + name for name in names} <= keys
     assert set(SCOPES.values()) <= keys
     assert json.loads((SRC / "resources" / "i18n" / "en.json").read_text(encoding="utf-8")) == catalogs["en"]
