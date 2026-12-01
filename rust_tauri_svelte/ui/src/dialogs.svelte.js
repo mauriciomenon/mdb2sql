@@ -1,0 +1,72 @@
+// NIVEL BASICO: Caixas: pergunta com botoes da mesma largura, Colunas..., Sobre e os links (antes no App.svelte).
+// attach(s) poe as funcoes no estado s (AppState); o corpo de cada uma e o de antes, com "s." no que e do estado
+import { invoke } from '@tauri-apps/api/core';
+import { tick } from 'svelte';
+import { LANGS, translator } from './i18n.js';
+
+export function attachDialogs(s) {
+  // NIVEL BASICO: Caixa com mais de um botao: todos com a mesma largura e altura, a do maior texto nos 3 idiomas (a caixa
+  // fica igual em qualquer idioma). labels = [chave, valores] de cada botao, na ordem da tela
+  // NIVEL TECNICO: each text is measured in a hidden copy of its own button (same class and font), never in the buttons
+  // Svelte renders; the height is the same because every button is one line (nowrap) with the same padding
+  function sameSize(actions, labels) {
+    const buttons = [...actions.querySelectorAll(':scope > button')];
+    let width = 0;
+    buttons.forEach((button, i) => {
+      const probe = button.cloneNode(false);
+      probe.style.cssText = 'position: absolute; visibility: hidden; width: auto';
+      actions.append(probe);
+      for (const [code] of LANGS) {
+        probe.textContent = translator(code)(...labels[i]);
+        width = Math.max(width, probe.getBoundingClientRect().width);
+      }
+      probe.remove();
+    });
+    for (const button of buttons) button.style.width = `${Math.ceil(width)}px`;
+  }
+
+  // NIVEL BASICO: Pergunta com botoes (sair com banco nao salvo, exportacao em andamento, tabela inteira ou so as linhas
+  // encontradas). Devolve o id do botao escolhido; Esc e o X da caixa devolvem null
+  async function ask(asked) {
+    const answer = new Promise((resolve) => (s.question = { ...asked, resolve }));
+    s.askDialog.showModal();
+    await tick();
+    s.sameSize(s.askDialog.querySelector('.actions'), s.question.buttons.map(({ key, values }) => [key, values]));
+    s.askDialog.querySelector('button.default')?.focus();
+    return answer;
+  }
+
+  // dialogo Colunas...: os 3 botoes com a mesma largura (sameSize)
+  function openColumns() {
+    s.columnsDialog.showModal();
+    s.sameSize(s.columnsDialog.querySelector('.actions'), [['columns.showAll'], ['columns.hideAll'], ['common.close']]);
+  }
+
+  function reply(id) {
+    s.askDialog.close();
+    s.question?.resolve(id);
+    s.question = null;
+  }
+
+  // NIVEL TECNICO: __SVELTE_VERSION__ is the bundled Svelte version, injected by vite.config.js
+  async function showAbout() {
+    s.openMenu = null;
+    try {
+      s.aboutInfo = await invoke('about', { svelteVersion: __SVELTE_VERSION__ });
+      s.aboutDialog.showModal();
+      s.aboutDialog.querySelector('button.default').focus(); // Enter = Fechar (o showModal focaria o 1o link)
+    } catch (err) {
+      s.showError(err);
+    }
+  }
+
+  // NIVEL BASICO: Abre um link do Sobre no navegador padrao
+  // NIVEL TECNICO: the opener plugin only accepts the two About URLs (capabilities/default.json);
+  // preventDefault keeps the webview itself from leaving the app
+  function openLink(event, url) {
+    event.preventDefault();
+    invoke('plugin:opener|open_url', { url }).catch((err) => s.showError(err));
+  }
+
+  Object.assign(s, { sameSize, ask, openColumns, reply, showAbout, openLink });
+}

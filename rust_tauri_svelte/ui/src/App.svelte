@@ -7,7 +7,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { getCurrentWebview } from '@tauri-apps/api/webview';
-  import { onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
   import TopBar from './TopBar.svelte';
   import DataTab from './DataTab.svelte';
   import TermsTab from './TermsTab.svelte';
@@ -16,7 +16,6 @@
   import StatusBar from './StatusBar.svelte';
   import Sidebar from './Sidebar.svelte';
   import Dialogs from './Dialogs.svelte';
-  import { LANGS, translator } from './i18n.js';
   import { THEMES } from './menus.js';
   import { AppState } from './state.svelte.js';
   import { attachSettings } from './settings.svelte.js';
@@ -25,6 +24,7 @@
   import { attachSearch } from './search.svelte.js';
   import { attachExporting } from './exporting.svelte.js';
   import { attachCommands } from './commands.svelte.js';
+  import { attachDialogs } from './dialogs.svelte.js';
 
   // o estado da tela (state.svelte.js) e os fluxos de cada modulo, que entram nele: s.<nome>
   const s = new AppState();
@@ -34,53 +34,11 @@
   attachSearch(s);
   attachExporting(s);
   attachCommands(s);
+  attachDialogs(s);
 
   $effect(() => {
     document.documentElement.lang = s.lang;
   });
-
-  // NIVEL BASICO: Caixa com mais de um botao: todos com a mesma largura e altura, a do maior texto nos 3 idiomas (a caixa
-  // fica igual em qualquer idioma). labels = [chave, valores] de cada botao, na ordem da tela
-  // NIVEL TECNICO: each text is measured in a hidden copy of its own button (same class and font), never in the buttons
-  // Svelte renders; the height is the same because every button is one line (nowrap) with the same padding
-  function sameSize(actions, labels) {
-    const buttons = [...actions.querySelectorAll(':scope > button')];
-    let width = 0;
-    buttons.forEach((button, i) => {
-      const probe = button.cloneNode(false);
-      probe.style.cssText = 'position: absolute; visibility: hidden; width: auto';
-      actions.append(probe);
-      for (const [code] of LANGS) {
-        probe.textContent = translator(code)(...labels[i]);
-        width = Math.max(width, probe.getBoundingClientRect().width);
-      }
-      probe.remove();
-    });
-    for (const button of buttons) button.style.width = `${Math.ceil(width)}px`;
-  }
-
-  // NIVEL BASICO: Pergunta com botoes (sair com banco nao salvo, exportacao em andamento, tabela inteira ou so as linhas
-  // encontradas). Devolve o id do botao escolhido; Esc e o X da caixa devolvem null
-  async function ask(asked) {
-    const answer = new Promise((resolve) => (s.question = { ...asked, resolve }));
-    s.askDialog.showModal();
-    await tick();
-    sameSize(s.askDialog.querySelector('.actions'), s.question.buttons.map(({ key, values }) => [key, values]));
-    s.askDialog.querySelector('button.default')?.focus();
-    return answer;
-  }
-
-  // dialogo Colunas...: os 3 botoes com a mesma largura (sameSize)
-  function openColumns() {
-    s.columnsDialog.showModal();
-    sameSize(s.columnsDialog.querySelector('.actions'), [['columns.showAll'], ['columns.hideAll'], ['common.close']]);
-  }
-
-  function reply(id) {
-    s.askDialog.close();
-    s.question?.resolve(id);
-    s.question = null;
-  }
 
   onMount(() => {
     const stored = THEMES.findIndex(([, value]) => value === s.loadSetting(s.THEME_KEY));
@@ -130,26 +88,6 @@
     return () => stops.forEach((stop) => stop.then((unlisten) => unlisten()));
   });
 
-  // NIVEL TECNICO: __SVELTE_VERSION__ is the bundled Svelte version, injected by vite.config.js
-  async function showAbout() {
-    s.openMenu = null;
-    try {
-      s.aboutInfo = await invoke('about', { svelteVersion: __SVELTE_VERSION__ });
-      s.aboutDialog.showModal();
-      s.aboutDialog.querySelector('button.default').focus(); // Enter = Fechar (o showModal focaria o 1o link)
-    } catch (err) {
-      s.showError(err);
-    }
-  }
-
-  // NIVEL BASICO: Abre um link do Sobre no navegador padrao
-  // NIVEL TECNICO: the opener plugin only accepts the two About URLs (capabilities/default.json);
-  // preventDefault keeps the webview itself from leaving the app
-  function openLink(event, url) {
-    event.preventDefault();
-    invoke('plugin:opener|open_url', { url }).catch((err) => s.showError(err));
-  }
-
   // menu perto da borda: puxa para dentro da janela. above: abre acima do ponto (barra de status, embaixo); senao abaixo
   // dele (lista de tabelas: o menu nao cobre a tabela clicada)
   const keepInside = (node, above = true) => {
@@ -160,15 +98,15 @@
   const focusNow = (node) => node.focus();
 
   // as funcoes que ficam aqui tambem vao para s: os modulos e o estado chamam s.<nome>
-  Object.assign(s, { sameSize, ask, openColumns, reply, showAbout, openLink, keepInside, focusNow });
+  Object.assign(s, { keepInside, focusNow });
 </script>
 
 <div class="app">
   <TopBar t={s.t} openMenu={s.openMenu} toggleMenu={s.toggleMenu} commands={s.commands} run={s.run} bind:subPath={s.subPath} bind:dbPath={s.dbPath} openDatabase={s.openDatabase} browse={s.browse} busy={s.busy} openedPath={s.openedPath} bind:sameWidth={s.sameWidth} bind:pairWidth={s.pairWidth} />
 
   <Dialogs
-    t={s.t} bind:aboutDialog={s.aboutDialog} aboutInfo={s.aboutInfo} aboutLines={s.aboutLines} {openLink} bind:x11Dialog={s.x11Dialog} x11={s.x11} x11Missing={s.x11Missing} copyText={s.copyText} bind:askDialog={s.askDialog} question={s.question}
-    {reply} bind:prefsDialog={s.prefsDialog} bind:prefs={s.prefs} prefsKey={s.prefsKey} savePrefs={s.savePrefs} pairWidth={s.pairWidth} bind:columnsDialog={s.columnsDialog} bind:columnSearch={s.columnSearch} columns={s.columns}
+    t={s.t} bind:aboutDialog={s.aboutDialog} aboutInfo={s.aboutInfo} aboutLines={s.aboutLines} openLink={s.openLink} bind:x11Dialog={s.x11Dialog} x11={s.x11} x11Missing={s.x11Missing} copyText={s.copyText} bind:askDialog={s.askDialog} question={s.question}
+    reply={s.reply} bind:prefsDialog={s.prefsDialog} bind:prefs={s.prefs} prefsKey={s.prefsKey} savePrefs={s.savePrefs} pairWidth={s.pairWidth} bind:columnsDialog={s.columnsDialog} bind:columnSearch={s.columnSearch} columns={s.columns}
     selectedTable={s.selectedTable} listedColumns={s.listedColumns} bind:hidden={s.hidden} shownColumns={s.shownColumns} bind:progressDialog={s.progressDialog} progress={s.progress}
   />
 
@@ -202,7 +140,7 @@
         <SchemaTab t={s.t} selectedTable={s.selectedTable} columns={s.columns} schemaColumns={s.schemaColumns} schemaRows={s.schemaRows} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} />
       {:else}
         <DataTab
-          t={s.t} fmt={s.fmt} search={s.search} onSearch={s.onSearch} scope={s.scope} setScope={s.setScope} limit={s.limit} setLimit={s.setLimit} {openColumns} everywhere={s.everywhere} showOnly={s.showOnly} found={s.found} openFound={s.openFound}
+          t={s.t} fmt={s.fmt} search={s.search} onSearch={s.onSearch} scope={s.scope} setScope={s.setScope} limit={s.limit} setLimit={s.setLimit} openColumns={s.openColumns} everywhere={s.everywhere} showOnly={s.showOnly} found={s.found} openFound={s.openFound}
           filters={s.filters} setFilters={s.setFilters} bind:grid={s.grid} bind:cell={s.cell} selectedTable={s.selectedTable} shownColumns={s.shownColumns} shownRows={s.shownRows} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError}
           gridActions={s.gridActions} columns={s.columns} hidden={s.hidden} markedRows={s.markedRows} toggleMark={s.toggleMark} dataExtra={s.dataExtra} dataSort={s.dataSort} sortBy={s.sortBy} rowCount={s.rowCount} rows={s.rows} range={s.range}
           matchCount={s.matchCount} offset={s.offset} busy={s.busy} goPage={s.goPage} bind:onlyMarked={s.onlyMarked}
