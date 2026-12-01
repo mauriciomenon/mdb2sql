@@ -7,6 +7,8 @@ import { CATALOGS, LANGS, describe, translator } from './i18n.js';
 
 // todas as telas (.svelte): o App e os componentes que sairam dele na onda 4, e a grade
 const SOURCES = readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.svelte')).map((f) => `./${f}`);
+// o script que saiu do App.svelte (onda 4): estado e fluxos em .svelte.js, com os t('chave') que eram do App
+const MODULES = readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.svelte.js')).map((f) => `./${f}`);
 const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 // {nome} e {nome|singular|plural}: o nome do valor conta uma vez
 const placeholders = (text) => [...new Set([...text.matchAll(/\{(\w+)(?:\|[^}]*)?\}/g)].map((m) => m[1]))].sort();
@@ -25,7 +27,7 @@ test('the three catalogs have the same keys and the same {values}', () => {
 });
 
 test('every key used in the screens exists in the catalog', () => {
-  for (const file of [...SOURCES, './App.svelte']) {
+  for (const file of [...SOURCES, ...MODULES]) {
     for (const [, key] of read(file).matchAll(/\bt\('([\w.]+)'/g)) assert.ok(key in CATALOGS.en, `${file}: ${key}`);
   }
   // chaves montadas no codigo: [[chave]] do backend, status.<step> do progresso, save.<formato>

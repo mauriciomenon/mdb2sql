@@ -1,0 +1,104 @@
+// NIVEL BASICO: Estado gravado e Preferencias: tema, idioma, escopo e comparacao padrao, Exibir NULL, largura da
+// lateral (antes no App.svelte). attach(s) poe as funcoes no estado s (AppState); o corpo de cada uma e o de antes,
+// com "s." no que e do estado
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { tick } from 'svelte';
+import { enterIsOk } from './grid.js';
+import { THEMES } from './menus.js';
+
+export function attachSettings(s) {
+  function startNavResize(e) {
+    const x0 = e.clientX;
+    const w0 = s.navWidth;
+    const move = (ev) => (s.navWidth = Math.round(Math.min(Math.max(160, w0 + ev.clientX - x0), window.innerWidth / 2)));
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      s.saveSetting(s.NAV_WIDTH_KEY, String(s.navWidth));
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  async function setTheme(index) {
+    s.openMenu = null;
+    try {
+      await getCurrentWindow().setTheme(THEMES[index][1]);
+      s.themeIndex = index;
+      s.saveSetting(s.THEME_KEY, THEMES[index][1]);
+    } catch (err) {
+      s.showError(err);
+    }
+  }
+
+  function setLang(code) {
+    s.openMenu = null;
+    s.lang = code;
+    s.saveSetting(s.LANG_KEY, code);
+  }
+
+  // Settings > Escopo padrao da busca: gravado, e passa a valer tambem na pesquisa aberta (a Pesquisa Avancada nao muda)
+  function setDefaultScope(next) {
+    s.openMenu = null;
+    s.defaultScope = next;
+    s.saveSetting(s.SCOPE_KEY, next === 'table' ? 'table' : null);
+    s.setScope(next);
+  }
+
+  // Settings > Comparacao dos termos: gravada, e passa a valer tambem na pesquisa da aba
+  function setDefaultMatch(next) {
+    s.openMenu = null;
+    s.defaultMatch = s.match = next;
+    s.saveSetting(s.MATCH_KEY, next === 'contains' ? 'contains' : null);
+    s.savedPrefs = { ...s.savedPrefs, match: next };
+  }
+
+  function applyTermPrefs(p) {
+    s.match = p.match;
+    s.termsScope = p.scope;
+    s.ignore = { blank: p.ignoreBlank, dash: p.ignoreDash };
+  }
+
+  function openPrefs(settings) {
+    s.openMenu = null;
+    const terms = settings ? s.savedPrefs : { match: s.match, scope: s.termsScope, ignoreBlank: s.ignore.blank, ignoreDash: s.ignore.dash };
+    const general = settings ? { theme: s.themeIndex, lang: s.lang, scope: s.defaultScope, showNull: s.showNull } : null;
+    s.prefs = { general, terms, tab: settings && s.tab !== 'terms' ? 'general' : 'terms' };
+    tick().then(() => {
+      s.prefsDialog.showModal();
+      s.prefsDialog.querySelector('button.default')?.focus(); // Enter = OK
+    });
+  }
+
+  // Enter nas Preferencias (revisao 30/11): OK, salvo com o foco num botao de acao (que faz a sua)
+  function prefsKey(e) {
+    const b = e.target.closest('button');
+    if (!enterIsOk(e.key, b && { role: b.getAttribute('role') })) return;
+    e.preventDefault();
+    s.savePrefs();
+  }
+
+  function savePrefs() {
+    const { general, terms } = s.prefs;
+    s.prefsDialog.close();
+    s.prefs = null;
+    s.applyTermPrefs(terms);
+    if (!general) return; // Preferencias... da aba: so esta execucao
+    s.savedPrefs = terms;
+    if (terms.match !== s.defaultMatch) s.setDefaultMatch(terms.match);
+    s.saveSetting(s.TERMS_SCOPE_KEY, terms.scope === 'table' ? 'table' : null);
+    s.saveSetting(s.TERMS_KEEP_KEY, [!terms.ignoreBlank && 'blank', !terms.ignoreDash && 'dash'].filter(Boolean).join(','));
+    if (general.theme !== s.themeIndex) s.setTheme(general.theme);
+    if (general.scope !== s.defaultScope) s.setDefaultScope(general.scope);
+    if (general.showNull !== s.showNull) s.setShowNull(general.showNull);
+    if (general.lang !== s.lang) s.setLang(general.lang);
+  }
+
+  function setShowNull(show) {
+    s.openMenu = null;
+    s.showNull = show;
+    s.saveSetting(s.NULL_KEY, show ? 'on' : 'off');
+  }
+
+  Object.assign(s, { setTheme, setLang, setDefaultScope, setDefaultMatch, applyTermPrefs, openPrefs, prefsKey, savePrefs, setShowNull, startNavResize });
+}

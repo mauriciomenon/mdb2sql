@@ -7,7 +7,6 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { getCurrentWebview } from '@tauri-apps/api/webview';
-  import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount, tick } from 'svelte';
   import TopBar from './TopBar.svelte';
   import DataTab from './DataTab.svelte';
@@ -17,387 +16,89 @@
   import StatusBar from './StatusBar.svelte';
   import Sidebar from './Sidebar.svelte';
   import Dialogs from './Dialogs.svelte';
-  import {
-    ROW_ID,
-    favoritesFirst,
-    importantEntry,
-    fold,
-    gridRows,
-    hasAllWords,
-    parseTerms,
-    resolveContext,
-    rowsToTsv,
-    searchWords,
-    statusLine,
-    clipText,
-    enterIsOk,
-    groupDigits,
-    termLines,
-    termsOutcome,
-    toggleFavorite,
-    toggleMarked,
-    toggleShown,
-    unreadEntries,
-    visibleColumns,
-    withFilter,
-    withIds,
-  } from './grid.js';
-  import { LANGS, describe, translator } from './i18n.js';
+  import { ROW_ID, resolveContext, rowsToTsv, clipText, termsOutcome, toggleFavorite, toggleMarked, toggleShown, withFilter, withIds } from './grid.js';
+  import { LANGS, translator } from './i18n.js';
   import { EXPORT_MENU, LIMITS, MATCHES, SCOPES, THEMES } from './menus.js';
   import { SAVE_FORMATS, baseName, defaultSaveDir, dirOf, joinPath, savedEntry, savedFormat, stem, suggestedName, withSaved } from './paths.js';
+  import { AppState } from './state.svelte.js';
+  import { attachSettings } from './settings.svelte.js';
 
-  // dialogo Abrir, sempre nesta ordem: Access, SQLite, DuckDB
-  const OPEN_FILTERS = [
-    ['open.all', ['accdb', 'mdb', 'sqlite', 'sqlite3', 'db', 'duckdb']],
-    ['open.access', ['accdb', 'mdb']],
-    ['open.sqlite', ['sqlite', 'sqlite3', 'db']],
-    ['open.duckdb', ['duckdb']],
-    ['open.any', ['*']],
-  ];
-  const TABS = [
-    ['data', 'tabs.data'],
-    ['schema', 'tabs.schema'],
-    ['sql', 'tabs.sql'],
-    ['terms', 'tabs.terms'],
-  ];
-  // preferencias gravadas no webview (ficam entre execucoes)
-  const THEME_KEY = 'mdb2sql.theme';
-  const LAST_DIR_KEY = 'mdb2sql.lastDir';
-  const SAVE_DIR_KEY = 'mdb2sql.lastSaveDir'; // ultima pasta em que o usuario salvou ou exportou (Salvar como...)
-  const LANG_KEY = 'mdb2sql.lang';
-  const NULL_KEY = 'mdb2sql.showNull'; // 'on' = celula NULL mostra "NULL" (padrao, sem valor gravado: vazia)
-  const SCOPE_KEY = 'mdb2sql.searchScope'; // 'table' = a pesquisa comeca em Esta tabela (padrao: Todas as tabelas, secao 18 a)
-  const MATCH_KEY = 'mdb2sql.termMatch'; // 'contains' = a pesquisa de termos comeca em Contem (padrao: Valor inteiro)
-  const TERMS_SCOPE_KEY = 'mdb2sql.termScope'; // 'table' = a Pesquisa Avancada comeca em Esta tabela (padrao: Todas)
-  const TERMS_KEEP_KEY = 'mdb2sql.termKeep'; // 'blank', 'dash' ou 'blank,dash': linhas que viram termo (padrao: nenhuma)
-  // Access ja convertido e salvo (SQLite ou DuckDB): { [chave do Access]: { dest, destKey } } com as chaves de file_key
-  // (caminho, tamanho, data). Fica entre execucoes; as 50 mais recentes
-  const SAVED_KEY = 'mdb2sql.savedSqlite';
-  const SAVED_MAX = 50;
-  // pastas de arquivos originais que receberam o SQLite convertido (as pastas temporarias falharam): a limpeza das
-  // sobras, ao abrir o app, passa por elas tambem
-  const TEMP_KEY = 'mdb2sql.tempDirs';
-  // a pesquisa vai ao banco quando a digitacao para por este tempo
-  const SEARCH_DELAY_MS = 300;
-  const isAccess = (path) => /\.(mdb|accdb)$/i.test(path);
-
-  // configuracoes num arquivo do backend (%APPDATA%\mdb2sql\rust-tauri-svelte.json), como as outras 3: lidas ao abrir
-  // (window.__MDB2SQL_SETTINGS__, posto antes da pagina) e gravadas a cada mudanca. O que uma versao antiga deixou no
-  // armazenamento do WebView passa para o arquivo na primeira leitura
-  const SETTINGS = window.__MDB2SQL_SETTINGS__ ?? {};
-  function loadSetting(key) {
-    if (key in SETTINGS) return SETTINGS[key];
-    let old = null;
-    try {
-      old = localStorage.getItem(key);
-    } catch {
-      return null; // sem armazenamento antigo: vale o padrao
-    }
-    if (old != null) saveSetting(key, old);
-    return old;
-  }
-
-  function saveSetting(key, value) {
-    if (value) SETTINGS[key] = value;
-    else delete SETTINGS[key];
-    invoke('save_setting', { key, value: value || null }).catch((err) => showError(err)); // showError so existe depois
-    try {
-      localStorage.removeItem(key); // o arquivo e o unico lugar
-    } catch {
-      // sem armazenamento antigo: nada a tirar
-    }
-  }
-
-  // lista gravada como JSON ([] ou {} se nao ha ou esta estragada)
-  function loadJson(key, empty) {
-    try {
-      const value = JSON.parse(loadSetting(key) || 'null');
-      return value && typeof value === 'object' && Array.isArray(value) === Array.isArray(empty) ? value : empty;
-    } catch {
-      return empty;
-    }
-  }
-
-  // idioma: ingles por padrao; a troca vale na hora (todo texto passa por t)
-  const storedLang = loadSetting(LANG_KEY);
-  let lang = $state(LANGS.some(([code]) => code === storedLang) ? storedLang : LANGS[0][0]);
-  let t = $derived(translator(lang));
-  const fmt = (n) => groupDigits(n, lang);
-  // Settings > Exibir NULL (so a tela, a gosto do usuario): desligado por padrao, a celula NULL fica vazia; ligado,
-  // mostra "NULL". Copiar, pesquisar e exportar nao mudam
-  let showNull = $state(loadSetting(NULL_KEY) === 'on');
-  let nullText = $derived(showNull ? t('grid.null') : '');
-
-  let openMenu = $state(null); // menu aberto: id de MENUS ou 'export' (botao Exportar... do topo)
-  let subPath = $state.raw([]); // submenus abertos dentro dele, um id por nivel
-  let tab = $state('data');
-  let themeIndex = $state(0);
-  let aboutDialog;
-  let aboutInfo = $state.raw(null); // dados do comando about (versoes, build, leitor do Access, links)
-  let columnsDialog;
-  let progressDialog;
-  let progress = $state.raw(null); // { label, path, done, total, item } da exportacao em andamento
-  let exportEnd = Promise.resolve(); // termina quando a exportacao em andamento para (sair espera por ela)
-  let askDialog;
-  let prefsDialog; // Preferencias (da aba ou de Configuracoes), secao 22
-  let sameWidth = $state('');
-  // largura da lateral (arrastada na borda, gravada): 160 px a metade da janela
-  const NAV_WIDTH_KEY = 'mdb2sql.navWidth';
-  let navWidth = $state(Math.max(160, Number(loadSetting(NAV_WIDTH_KEY)) || 250));
-  function startNavResize(e) {
-    const x0 = e.clientX;
-    const w0 = navWidth;
-    const move = (ev) => (navWidth = Math.round(Math.min(Math.max(160, w0 + ev.clientX - x0), window.innerWidth / 2)));
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      saveSetting(NAV_WIDTH_KEY, String(navWidth));
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  }
-  let pairWidth = $state('');
-  let question = $state.raw(null); // pergunta aberta: { title, text, x, buttons: [{ id, label, primary, right }], resolve }
-  let quitting = false; // a pergunta de sair (ou o Salvar dela) esta em andamento
-  let x11Dialog;
-  let x11 = $state.raw(null); // Linux sem X11: { missing, display, distro, command, link } (backend display.rs)
-
-  let dbPath = $state('');
-  let openedPath = $state('');
-  let source = $state('');
-  let converted = $state(false); // ha SQLite convertido do Access ainda nao salvo (so entao sair pergunta)
-  let tables = $state([]);
-  let tableRows = $state.raw(new Map()); // linhas de cada tabela (coluna Linhas da lista), contadas depois de abrir
-  let rowsRun = 0; // numero do arquivo aberto: a contagem de um arquivo anterior que ainda chegar e descartada
-  let tableText = $state(''); // texto do filtro de tabelas; tableFilter e o que esta valendo na lista
-  let tableFilter = $state('');
-  let tableTimer;
-  let selectedTable = $state('');
-  let columns = $state([]); // [{ name, type, null }] na ordem real da tabela
-  // raw: linhas so sao trocadas inteiras, sem proxy por celula
-  let rows = $state.raw([]);
-  let rowCount = $state(0); // linhas da tabela inteira
-  let matchCount = $state(0); // linhas que passam pelos filtros e pela pesquisa
-  // valem para a tabela aberta; trocar de tabela ou de arquivo zera
-  let hidden = $state.raw(new Set()); // nomes das colunas ocultas
-  let filters = $state.raw([]); // [{ column, value }] aplicados na consulta ao banco (AND)
-  let search = $state(''); // pesquisa na tabela inteira, no banco
-  let searchTimer;
-  let defaultScope = $state(loadSetting(SCOPE_KEY) === 'table' ? 'table' : 'all');
-  let scope = $state(defaultScope); // 'table' (tabela aberta) | 'all' (todas as tabelas)
-  // { tables: [{ table, count }] } da pesquisa em todas as tabelas do termo, escopo, tabela e arquivo de agora; null =
-  // pesquisando; tables null = falhou (erro na barra de status)
-  let found = $state.raw(null);
-  let searchRun = 0; // numero da pesquisa em todas as tabelas que vale; a resposta de uma anterior e descartada
-  let everywhere = $derived(scope === 'all' && search.trim() !== '');
-  let limit = $state(LIMITS[0]);
-  let offset = $state(0); // primeira linha da pagina da aba Dados (paginas ◀ ▶ do tamanho de Linhas)
-  // "linhas 1 a 100": a primeira e a ultima linha da pagina na tela
-  let range = $derived({ table: selectedTable, from: fmt(offset + 1), to: fmt(offset + rows.length) });
-  let busy = $state(false);
-
-  // linhas marcadas de cada tabela (Map tabela -> linhas, cada uma com a identidade em ROW_ID), enquanto o arquivo
-  // estiver aberto; ficam sempre no topo da grade, qualquer que seja a pesquisa
-  let marks = $state.raw(new Map());
-  let markedRows = $derived(marks.get(selectedTable) ?? []);
-  let onlyMarked = $state(false); // "So as marcadas": a grade mostra so elas
-  let showOnly = $derived(onlyMarked && markedRows.length > 0);
-  let shownRows = $derived(gridRows(markedRows, rows, showOnly));
-  let grid = $state(); // a grade na tela (uma por vez) e a celula escolhida nela: menu Editar
-  let cell = $state.raw(null);
-
-  // aba Termos
-  let termsText = $state('');
-  let defaultMatch = $state(loadSetting(MATCH_KEY) === 'contains' ? 'contains' : 'whole');
-  let match = $state(defaultMatch); // 'whole' (valor inteiro) | 'contains'
-  // padroes gravados de Configuracoes > Preferencias... (secao 22): onde pesquisar (Todas as tabelas, nunca o escopo
-  // da aba Dados: secao 17) e as linhas que nao viram termo; o botao Preferencias... da aba muda so esta execucao
-  let savedPrefs = $state.raw(loadTermPrefs());
-  let termsScope = $state(savedPrefs.scope);
-  let ignore = $state.raw({ blank: savedPrefs.ignoreBlank, dash: savedPrefs.ignoreDash });
-  let termList = $derived(parseTerms(termsText, ignore)); // { terms, repeated }
-  let inputLines = $derived(termLines(termsText).length); // as linhas da caixa (secao 22)
-  let prefs = $state.raw(null); // a janela de Preferencias aberta: { general (so a de Configuracoes), terms, tab }
-  let termsRun = 0; // numero da pesquisa de termos que vale; a resposta de uma anterior e descartada
-  let termsWork = $state.raw(null); // { done, total, item } da pesquisa em andamento
-  let termsResult = $state.raw(null); // { terms, tables: [{ table, count }], notFound, found, rows }
-  let termsTable = $state(''); // tabela escolhida na lista das que tem acerto
-  let termsPage = $state.raw(null); // { columns, rows } dela (ate o limite de linhas)
-  let canRunTerms = $derived(!busy && !!openedPath && termList.terms.length > 0 && (termsScope === 'all' || !!selectedTable));
-
-  // status = [chave, valores] da ultima acao; error = { err, context } do ultimo erro (null depois de uma acao ok).
-  // Tudo guardado como chave: troca de idioma traduz de novo a barra de status e o log
-  let status = $state.raw(['status.noDatabase', {}]);
-  let error = $state.raw(null);
-  const errorLine = (err, context) => (context ? `${t(context)}: ` : '') + describe(t, err);
-  // barra de status: erro do motor em uma linha (statusLine); o texto inteiro fica no log
-  let statusText = $derived(t(...status));
-  let errorText = $derived(error ? errorLine(error.err, error.context) : '');
-  // menu de clique direito: { x, y } da barra de status (Copiar) ou { x, y, table } da lista de tabelas (favoritar)
-  let contextMenu = $state.raw(null);
-  // log da sessao: { time, level: 'error' | 'warning' | 'info', key, values } | { ..., err, context } | { ..., render }
-  let log = $state.raw([]);
-  let logOpen = $state(false); // o Log sempre comeca fechado (secao 18 d), nada gravado
-  let seen = $state(0); // entradas do log ja vistas (painel aberto)
-  const entryText = (e) => (e.render ? e.render() : e.err !== undefined ? errorLine(e.err, e.context) : t(e.key, e.values));
-  let logText = $derived(log.map((e) => `${e.time}  ${entryText(e)}`).join('\n'));
-  // log recolhido: erros e avisos nao vistos nem resolvidos; a barra de status mostra o ultimo erro > ultimo aviso > ultima
-  // acao
-  let unread = $derived(logOpen ? [] : unreadEntries(log.slice(seen)));
-  let headline = $derived.by(() => {
-    const pick = importantEntry(unread);
-    if (pick) return { text: statusLine(entryText(pick)), level: pick.level };
-    return errorText ? { text: statusLine(errorText), level: 'error' } : { text: statusText, level: 'info' };
-  });
-
-  let sql = $state('');
-  let sqlResult = $state.raw(null); // { columns, rows, truncated }
-  let sqlError = $state(''); // erro do ultimo SQL, na linha do botao Executar; some quando um SQL roda sem erro
-  let lastSql = ''; // SQL que gerou sqlResult (o que a exportacao repete)
-  // comando recusado pela aba SQL (so leitura): a frase do catalogo, sem o prefixo de erro de consulta
-  const sqlContext = (err) => (String(err).includes('[[err.sqlReadOnly]]') ? undefined : 'err.sql');
-
-  let accessKey = null; // chave do Access aberto (file_key ao abrir): o arquivo salvo dele fica lembrado
-  let readFile = ''; // arquivo lido de fato (o arquivo salvo, quando o Access abriu por ele): Salvar nao o sugere
-
-  // tabelas favoritas, pelo nome, so enquanto o programa estiver aberto (fechar, abrir outro e F5 mantem)
-  let favorites = $state.raw(new Set());
-  // lista de tabelas: o filtro, e as favoritas no topo em ordem alfabetica
-  let visibleTables = $derived.by(() => {
-    const words = searchWords(tableFilter);
-    return favoritesFirst(tables.filter((name) => hasAllWords(fold(name), words)), favorites);
-  });
-  let shownColumns = $derived(visibleColumns(columns, hidden));
-  let columnSearch = $state(''); // busca do dialogo Colunas...
-  let listedColumns = $derived.by(() => {
-    const words = searchWords(columnSearch);
-    return columns.filter((col) => hasAllWords(fold(col.name), words));
-  });
-  // Schema: Coluna, Tipo, Aceita nulo (sem a coluna "#"); a nulidade traduzida (Sim/Nao, Yes/No, Si/No)
-  let schemaColumns = $derived(['schema.column', 'schema.type', 'schema.nullable'].map((key) => ({ name: t(key), type: '' })));
-  let schemaRows = $derived(
-    columns.map((c) =>
-      Object.fromEntries(
-        [c.name, c.type, t(c.null === 'NO' ? 'schema.no' : 'schema.yes')].map((value, k) => [schemaColumns[k].name, value])
-      )
-    )
-  );
-  // aviso de X11 em 3 linhas curtas (dialogo e log): situacao, o fato (sem rotulo "Falta:"), comando da distro (sem comando em
-  // distro desconhecida)
-  let x11Missing = $derived(
-    x11 ? t(x11.missing === 'no_display' ? 'x11.noDisplay' : 'x11.noServer', { display: x11.display }) : ''
-  );
-  let x11Text = $derived(
-    x11 ? [t('x11.wayland'), x11Missing, x11.command ? `${x11.distro}: ${x11.command}` : ''].filter(Boolean).join(' ') : ''
-  );
-  // Sobre igual nas 4 (secao 18 b): so estas linhas, nesta ordem, texto tecnico; depois os links GitHub / GitLab
-  let aboutLines = $derived(
-    aboutInfo
-      ? [
-          t('about.version', { version: aboutInfo.version, build: aboutInfo.build }),
-          aboutInfo.runtime,
-          t('about.tools', { tools: aboutInfo.tools }),
-          t('about.odbc'),
-          t('about.author', { name: aboutInfo.author }),
-          t('about.license'),
-        ]
-      : [],
-  );
+  // o estado da tela (state.svelte.js) e os fluxos de cada modulo, que entram nele: s.<nome>
+  const s = new AppState();
+  attachSettings(s);
 
   $effect(() => {
-    document.documentElement.lang = lang;
+    document.documentElement.lang = s.lang;
   });
-  function note(level, entry) {
-    const time = new Date().toLocaleTimeString(lang, { hour12: false });
-    log = [...log, { time, level, ...entry }];
-  }
-
-  const showStatus = (key, values = {}) => {
-    error = null;
-    status = [key, values];
-    note('info', { key, values });
-  };
-  // context: chave da frase que vem antes do detalhe do motor ("Could not open the database: <detalhe>")
-  const showError = (err, context) => {
-    error = { err: String(err), context };
-    note('error', error);
-  };
-
-  // abre/recolhe o painel de log (seta no log e na barra de status, Exibir > Log, Ctrl+L), so ate fechar o programa
-  function setLog(open) {
-    openMenu = null;
-    logOpen = open;
-    seen = log.length;
-  }
 
   // NIVEL BASICO: O que cada exportacao precisa para estar habilitada (a lista e fixa; o que nao se aplica fica
   // desabilitado)
   function canExport(kind) {
-    if (busy || !openedPath) return false;
-    if (kind === 'table' || kind === 'tableSchema') return !!selectedTable;
-    if (kind === 'marked') return markedRows.length > 0;
-    if (kind === 'tables') return tables.length > 0;
-    if (kind === 'sql') return !!sqlResult?.columns.length;
-    if (kind === 'found') return everywhere && !!found?.tables?.length;
-    if (kind === 'terms') return !!termsResult?.tables.length; // 0 tabelas achadas: nada a gravar (revisao 29/11)
+    if (s.busy || !s.openedPath) return false;
+    if (kind === 'table' || kind === 'tableSchema') return !!s.selectedTable;
+    if (kind === 'marked') return s.markedRows.length > 0;
+    if (kind === 'tables') return s.tables.length > 0;
+    if (kind === 'sql') return !!s.sqlResult?.columns.length;
+    if (kind === 'found') return s.everywhere && !!s.found?.tables?.length;
+    if (kind === 'terms') return !!s.termsResult?.tables.length; // 0 tabelas achadas: nada a gravar (revisao 29/11)
     return true; // esquema do banco
   }
 
   // NIVEL BASICO: O que cada item dos menus faz (run), quando fica desabilitado (off) e marcado (on; radio = um de um
   // grupo). Os atalhos passam por aqui: valem quando o item do menu vale
   let commands = $derived.by(() => {
-    const open = !!openedPath;
-    const onCell = !!grid && !!cell;
-    const onData = tab === 'data' && onCell && !!selectedTable;
+    const open = !!s.openedPath;
+    const onCell = !!s.grid && !!s.cell;
+    const onData = s.tab === 'data' && onCell && !!s.selectedTable;
     const list = {
-      open: { run: browse, off: busy },
-      openPath: { run: () => openDatabase(), off: busy || !dbPath.trim() },
-      reopen: { run: reload, off: busy },
-      save: { run: () => save(false), off: busy || !open },
-      saveAs: { run: () => save(true), off: busy || !open },
-      export: { off: busy || !open },
-      close: { run: closeDatabase, off: busy || !open },
+      open: { run: browse, off: s.busy },
+      openPath: { run: () => openDatabase(), off: s.busy || !s.dbPath.trim() },
+      reopen: { run: reload, off: s.busy },
+      save: { run: () => save(false), off: s.busy || !open },
+      saveAs: { run: () => save(true), off: s.busy || !open },
+      export: { off: s.busy || !open },
+      close: { run: closeDatabase, off: s.busy || !open },
       exit: { run: quit },
-      copyValue: { run: () => grid.copy('value'), off: !onCell },
-      copyRow: { run: () => grid.copy('row'), off: !onCell },
-      copyRowHeader: { run: () => grid.copy('row-header'), off: !onCell },
-      copyLog: { run: copyLog, off: !log.length },
-      find: { run: focusSearch, off: !selectedTable },
-      filterValue: { run: () => gridActions.filter(cell.col, cell.row[cell.col]), off: !onData },
-      clearFilters: { run: () => setFilters([]), off: !filters.length },
-      mark: { run: () => toggleMark(cell.row), off: !onData },
-      unmarkAll: { run: unmarkAll, off: !markedRows.length },
-      'tab.data': { run: () => (tab = 'data') },
-      'tab.schema': { run: () => (tab = 'schema') },
+      copyValue: { run: () => s.grid.copy('value'), off: !onCell },
+      copyRow: { run: () => s.grid.copy('row'), off: !onCell },
+      copyRowHeader: { run: () => s.grid.copy('row-header'), off: !onCell },
+      copyLog: { run: copyLog, off: !s.log.length },
+      find: { run: focusSearch, off: !s.selectedTable },
+      filterValue: { run: () => gridActions.filter(s.cell.col, s.cell.row[s.cell.col]), off: !onData },
+      clearFilters: { run: () => setFilters([]), off: !s.filters.length },
+      mark: { run: () => toggleMark(s.cell.row), off: !onData },
+      unmarkAll: { run: unmarkAll, off: !s.markedRows.length },
+      'tab.data': { run: () => (s.tab = 'data') },
+      'tab.schema': { run: () => (s.tab = 'schema') },
       'tab.sql': { run: focusSql },
       'tab.terms': { run: focusTerms },
       limit: {},
-      columns: { run: openColumns, off: !selectedTable },
+      columns: { run: openColumns, off: !s.selectedTable },
       scope: {},
-      onlyMarked: { run: () => (onlyMarked = !showOnly), on: showOnly, off: !markedRows.length },
-      goTables: { run: focusTables, off: !tables.length },
-      favorite: { run: () => setFavorite(selectedTable), off: !selectedTable },
-      runSql: { run: () => ((tab = 'sql'), runSql()), off: busy || !open || !sql.trim() },
-      runTerms: { run: () => ((tab = 'terms'), runTerms()), off: !canRunTerms },
-      log: { run: () => setLog(!logOpen), on: logOpen },
+      onlyMarked: { run: () => (s.onlyMarked = !s.showOnly), on: s.showOnly, off: !s.markedRows.length },
+      goTables: { run: focusTables, off: !s.tables.length },
+      favorite: { run: () => setFavorite(s.selectedTable), off: !s.selectedTable },
+      runSql: { run: () => ((s.tab = 'sql'), runSql()), off: s.busy || !open || !s.sql.trim() },
+      runTerms: { run: () => ((s.tab = 'terms'), runTerms()), off: !s.canRunTerms },
+      log: { run: () => s.setLog(!s.logOpen), on: s.logOpen },
       theme: {},
       lang: {},
       defaultScope: {},
       match: {},
-      showNull: { run: () => setShowNull(!showNull), on: showNull },
-      preferences: { run: () => openPrefs(true) },
+      showNull: { run: () => s.setShowNull(!s.showNull), on: s.showNull },
+      preferences: { run: () => s.openPrefs(true) },
       about: { run: showAbout },
     };
     const radio = (id, run, on) => (list[id] = { run, on, radio: true });
-    for (const n of LIMITS) radio(`limit.${n}`, () => setLimit(n), limit === n);
+    for (const n of LIMITS) radio(`limit.${n}`, () => setLimit(n), s.limit === n);
     // Exibir > Pesquisar em: o escopo da aba na tela (Termos tem o seu)
     for (const [id] of SCOPES) {
-      radio(`scope.${id}`, () => (tab === 'terms' ? (termsScope = id) : setScope(id)), (tab === 'terms' ? termsScope : scope) === id);
-      radio(`defaultScope.${id}`, () => setDefaultScope(id), defaultScope === id);
+      radio(`scope.${id}`, () => (s.tab === 'terms' ? (s.termsScope = id) : setScope(id)), (s.tab === 'terms' ? s.termsScope : s.scope) === id);
+      radio(`defaultScope.${id}`, () => s.setDefaultScope(id), s.defaultScope === id);
     }
-    THEMES.forEach((_, i) => radio(`theme.${i}`, () => setTheme(i), themeIndex === i));
-    for (const [code] of LANGS) radio(`lang.${code}`, () => setLang(code), lang === code);
-    for (const [id] of MATCHES) radio(`match.${id}`, () => setDefaultMatch(id), defaultMatch === id);
+    THEMES.forEach((_, i) => radio(`theme.${i}`, () => s.setTheme(i), s.themeIndex === i));
+    for (const [code] of LANGS) radio(`lang.${code}`, () => s.setLang(code), s.lang === code);
+    for (const [id] of MATCHES) radio(`match.${id}`, () => s.setDefaultMatch(id), s.defaultMatch === id);
     // Exportar: "export.<o que>" (com submenu de formatos) ou "export.<o que>.<formato>"
     for (const [id, , formats] of EXPORT_MENU) {
       const [, kind, format] = id.split('.');
@@ -411,16 +112,16 @@
 
   // roda o comando de um item de menu ou de um atalho, se estiver habilitado
   function run(id) {
-    openMenu = null;
+    s.openMenu = null;
     const command = commands[id];
     if (command?.run && !command.off) command.run();
   }
 
   function toggleMenu(event, name) {
     event.stopPropagation();
-    contextMenu = null;
-    subPath = [];
-    openMenu = openMenu === name ? null : name;
+    s.contextMenu = null;
+    s.subPath = [];
+    s.openMenu = s.openMenu === name ? null : name;
   }
 
   // NIVEL BASICO: Caixa com mais de um botao: todos com a mesma largura e altura, a do maior texto nos 3 idiomas (a caixa
@@ -446,24 +147,24 @@
   // NIVEL BASICO: Pergunta com botoes (sair com banco nao salvo, exportacao em andamento, tabela inteira ou so as linhas
   // encontradas). Devolve o id do botao escolhido; Esc e o X da caixa devolvem null
   async function ask(asked) {
-    const answer = new Promise((resolve) => (question = { ...asked, resolve }));
-    askDialog.showModal();
+    const answer = new Promise((resolve) => (s.question = { ...asked, resolve }));
+    s.askDialog.showModal();
     await tick();
-    sameSize(askDialog.querySelector('.actions'), question.buttons.map(({ key, values }) => [key, values]));
-    askDialog.querySelector('button.default')?.focus();
+    sameSize(s.askDialog.querySelector('.actions'), s.question.buttons.map(({ key, values }) => [key, values]));
+    s.askDialog.querySelector('button.default')?.focus();
     return answer;
   }
 
   // dialogo Colunas...: os 3 botoes com a mesma largura (sameSize)
   function openColumns() {
-    columnsDialog.showModal();
-    sameSize(columnsDialog.querySelector('.actions'), [['columns.showAll'], ['columns.hideAll'], ['common.close']]);
+    s.columnsDialog.showModal();
+    sameSize(s.columnsDialog.querySelector('.actions'), [['columns.showAll'], ['columns.hideAll'], ['common.close']]);
   }
 
   function reply(id) {
-    askDialog.close();
-    question?.resolve(id);
-    question = null;
+    s.askDialog.close();
+    s.question?.resolve(id);
+    s.question = null;
   }
 
   // NIVEL BASICO: Sair do programa (Arquivo > Sair, Ctrl+Q, X da janela, Alt+F4). Exportacao em andamento: pergunta
@@ -472,14 +173,14 @@
   // abrir outro e reabrir apagam o convertido nao salvo sem perguntar. Pesquisa em andamento (a janela de progresso da
   // Pesquisa Avancada): cancelada sem perguntar, como o Python
   async function quit() {
-    openMenu = null;
-    if (question) return; // uma pergunta ja esta aberta
-    if (progress?.terms) {
+    s.openMenu = null;
+    if (s.question) return; // uma pergunta ja esta aberta
+    if (s.progress?.terms) {
       await invoke('cancel_terms');
-    } else if (progress) {
+    } else if (s.progress) {
       const choice = await ask({
-        title: t('exportRun.title'),
-        text: t('exportRun.text', { name: baseName(progress.path) }),
+        title: s.t('exportRun.title'),
+        text: s.t('exportRun.text', { name: baseName(s.progress.path) }),
         buttons: [
           { id: 'back', key: 'common.back', right: true, primary: true },
           { id: 'exit', key: 'file.exit', right: true },
@@ -487,15 +188,15 @@
       });
       if (choice !== 'exit') return;
       await invoke('cancel_export');
-      await exportEnd;
+      await s.exportEnd;
     }
-    if (quitting) return; // era o Salvar desta pergunta: cancelado, ela volta no quit que a abriu
-    quitting = true;
+    if (s.quitting) return; // era o Salvar desta pergunta: cancelado, ela volta no quit que a abriu
+    s.quitting = true;
     try {
-      while (converted) {
+      while (s.converted) {
         const choice = await ask({
-          title: t('convert.title'),
-          text: t('exit.text', { name: baseName(openedPath) }),
+          title: s.t('convert.title'),
+          text: s.t('exit.text', { name: baseName(s.openedPath) }),
           x: true,
           buttons: [
             { id: 'save', key: 'file.save', primary: true },
@@ -509,52 +210,52 @@
       }
       await invoke('exit_app');
     } finally {
-      quitting = false;
+      s.quitting = false;
     }
   }
 
   onMount(() => {
-    const stored = THEMES.findIndex(([, value]) => value === loadSetting(THEME_KEY));
-    if (stored > 0) setTheme(stored);
+    const stored = THEMES.findIndex(([, value]) => value === s.loadSetting(s.THEME_KEY));
+    if (stored > 0) s.setTheme(stored);
     const stops = [
       listen('open-progress', ({ payload: p }) => {
-        status = [`status.${p.step}`, { done: p.done + 1, total: p.total, item: p.item }];
-        if (p.done === 0) note('info', { key: status[0], values: status[1] });
+        s.status = [`status.${p.step}`, { done: p.done + 1, total: p.total, item: p.item }];
+        if (p.done === 0) s.note('info', { key: s.status[0], values: s.status[1] });
       }),
       listen('export-progress', ({ payload }) => {
-        if (progress) progress = { ...progress, ...payload };
+        if (s.progress) s.progress = { ...s.progress, ...payload };
       }),
       listen('terms-progress', ({ payload }) => {
-        if (termsWork) termsWork = payload;
-        if (progress?.terms) progress = { ...progress, ...payload };
+        if (s.termsWork) s.termsWork = payload;
+        if (s.progress?.terms) s.progress = { ...s.progress, ...payload };
       }),
       // fechar a janela com exportacao em andamento ou SQLite convertido nao salvo: o backend segura e pergunta aqui
       listen('close-requested', quit),
       // arquivo arrastado para a janela: abre (o primeiro, se vierem varios); nada com dialogo aberto ou trabalho em curso
       getCurrentWebview().onDragDropEvent(({ payload }) => {
-        if (payload.type !== 'drop' || !payload.paths?.length || busy || document.querySelector('dialog[open]')) return;
+        if (payload.type !== 'drop' || !payload.paths?.length || s.busy || document.querySelector('dialog[open]')) return;
         openDatabase(null, payload.paths[0]);
       }),
     ];
     // Linux sem X11 (janela no Wayland de reserva): aviso a cada abertura, enquanto a condicao existir
     invoke('display_warning').then((warning) => {
       if (!warning) return;
-      x11 = warning;
-      note('warning', { render: () => `${t('x11.title')}: ${x11Text}` });
-      x11Dialog.showModal();
-      x11Dialog.querySelector('button.default').focus();
+      s.x11 = warning;
+      s.note('warning', { render: () => `${s.t('x11.title')}: ${s.x11Text}` });
+      s.x11Dialog.showModal();
+      s.x11Dialog.querySelector('button.default').focus();
     });
     // o app caiu antes? os SQLite convertidos que ficaram para tras somem (pastas temporarias e as de originais que
     // receberam um); quantos, no Log
     // (loadJson ja trouxe para SETTINGS o que estava no armazenamento antigo: sem a chave, nada a apagar)
-    invoke('clean_stale', { beside: loadJson(TEMP_KEY, []) }).then((count) => {
-      if (TEMP_KEY in SETTINGS) saveSetting(TEMP_KEY, null);
-      if (count) note('info', { key: 'status.staleRemoved', values: { count: fmt(count) } });
+    invoke('clean_stale', { beside: s.loadJson(s.TEMP_KEY, []) }).then((count) => {
+      if (s.TEMP_KEY in s.SETTINGS) s.saveSetting(s.TEMP_KEY, null);
+      if (count) s.note('info', { key: 'status.staleRemoved', values: { count: s.fmt(count) } });
     });
     // caminho da linha de comando ou de MDB2SQL_DB_PATH
     invoke('startup_path').then((path) => {
       if (path) {
-        dbPath = path;
+        s.dbPath = path;
         openDatabase();
       }
     });
@@ -564,7 +265,7 @@
   // NIVEL BASICO: Arquivo salvo de cada Access (entre execucoes, como o Go): chave do Access -> { dest, destKey }
   // o arquivo salvo deste Access, se nenhum dos dois mudou (caminho, tamanho e data); senao null e o Access e convertido
   async function savedSqlite(key) {
-    const entry = savedEntry(loadJson(SAVED_KEY, {}), key);
+    const entry = savedEntry(s.loadJson(s.SAVED_KEY, {}), key);
     if (!entry) return null;
     return (await invoke('file_key', { path: entry.dest })) === entry.destKey ? entry.dest : null;
   }
@@ -572,7 +273,7 @@
   // lembra o arquivo salvo do Access aberto; uma versao antiga do mesmo Access sai da lista
   async function rememberSaved(key, dest) {
     const destKey = key && (await invoke('file_key', { path: dest }));
-    if (destKey) saveSetting(SAVED_KEY, JSON.stringify(withSaved(loadJson(SAVED_KEY, {}), key, dest, destKey, SAVED_MAX)));
+    if (destKey) s.saveSetting(s.SAVED_KEY, JSON.stringify(withSaved(s.loadJson(s.SAVED_KEY, {}), key, dest, destKey, s.SAVED_MAX)));
   }
 
   // NIVEL BASICO: Arquivo > Salvar (Ctrl+S) e Salvar como... (Ctrl+Shift+S), com qualquer banco aberto: a caixa de
@@ -581,59 +282,59 @@
   // exportou (sem ela, a do original). Devolve true se salvou. exiting: pedido pela pergunta de sair, que vale mesmo
   // com uma pesquisa ou consulta rodando (sair cancela a pesquisa)
   async function save(asLast, exiting = false) {
-    openMenu = null;
-    if ((busy && !exiting) || !openedPath) return false;
-    const access = isAccess(openedPath);
-    const selected = !access && source === 'DuckDB' ? 1 : 0;
-    const dir = (asLast && loadSetting(SAVE_DIR_KEY)) || dirOf(openedPath);
+    s.openMenu = null;
+    if ((s.busy && !exiting) || !s.openedPath) return false;
+    const access = s.isAccess(s.openedPath);
+    const selected = !access && s.source === 'DuckDB' ? 1 : 0;
+    const dir = (asLast && s.loadSetting(s.SAVE_DIR_KEY)) || dirOf(s.openedPath);
     // o nome do original; se for o proprio arquivo aberto (mesma pasta e mesmo nome), "<nome> (copia)"
-    const sameDir = dir.toLowerCase() === dirOf(readFile).toLowerCase();
-    const name = suggestedName(stem(openedPath), SAVE_FORMATS[selected], sameDir ? readFile : '', (base) => t('save.copyName', { name: base }));
+    const sameDir = dir.toLowerCase() === dirOf(s.readFile).toLowerCase();
+    const name = suggestedName(stem(s.openedPath), SAVE_FORMATS[selected], sameDir ? s.readFile : '', (base) => s.t('save.copyName', { name: base }));
     try {
       const picked = await invoke('save_dialog', {
-        title: t('save.title'),
+        title: s.t('save.title'),
         path: joinPath(dir, name),
-        types: SAVE_FORMATS.map((format) => [t(`save.${format}`), format]),
+        types: SAVE_FORMATS.map((format) => [s.t(`save.${format}`), format]),
         selected,
       });
       if (!picked) return false; // cancelada
       const { path, format } = savedFormat(...picked);
-      saveSetting(SAVE_DIR_KEY, dirOf(path));
+      s.saveSetting(s.SAVE_DIR_KEY, dirOf(path));
       // Access convertido para SQLite: copia o temporario; os outros, o banco inteiro. Os dois com a barra de progresso
       // (sair durante a copia pergunta antes, como numa exportacao)
-      const copy = converted && format === 'sqlite';
-      if (!(await runExport(t('file.save'), { scope: copy ? 'converted' : 'database', format, path }, copy ? null : 'Tables'))) {
+      const copy = s.converted && format === 'sqlite';
+      if (!(await runExport(s.t('file.save'), { scope: copy ? 'converted' : 'database', format, path }, copy ? null : 'Tables'))) {
         return false;
       }
       if (access) {
         // SQLite ou DuckDB: abrir de novo o mesmo Access, sem mudanca, abre o arquivo salvo. Salvo (tambem em Excel),
         // sair nao pergunta mais
-        if (format !== 'xlsx') await rememberSaved(accessKey, path);
-        if (converted) await invoke('discard_converted');
-        converted = false;
+        if (format !== 'xlsx') await rememberSaved(s.accessKey, path);
+        if (s.converted) await invoke('discard_converted');
+        s.converted = false;
       }
       return true;
     } catch (err) {
-      showError(err);
+      s.showError(err);
       return false;
     }
   }
 
   // outro arquivo (ou nenhum): tabela, pesquisa, filtros, marcas e pesquisa de termos zerados, escopo de volta ao padrao
   function resetTable() {
-    selectedTable = '';
-    hidden = new Set();
-    filters = [];
-    search = '';
-    scope = defaultScope;
+    s.selectedTable = '';
+    s.hidden = new Set();
+    s.filters = [];
+    s.search = '';
+    s.scope = s.defaultScope;
     dropFound();
-    columns = [];
-    rows = [];
-    rowCount = 0;
-    matchCount = 0;
-    offset = 0;
-    marks = new Map();
-    onlyMarked = false;
+    s.columns = [];
+    s.rows = [];
+    s.rowCount = 0;
+    s.matchCount = 0;
+    s.offset = 0;
+    s.marks = new Map();
+    s.onlyMarked = false;
     dropTerms();
   }
 
@@ -642,219 +343,131 @@
   // apagado sem pergunta quando o outro abre (linha no Log)
   async function openDatabase(event, chosen) {
     event?.preventDefault();
-    openMenu = null;
+    s.openMenu = null;
     // "Copiar como caminho" do Windows cola o caminho entre aspas
-    const path = (chosen ?? dbPath).trim().replace(/^"(.*)"$/, '$1');
+    const path = (chosen ?? s.dbPath).trim().replace(/^"(.*)"$/, '$1');
     if (!path) return browse();
-    dbPath = path;
-    busy = true;
-    const discarded = converted ? baseName(openedPath) : '';
-    showStatus('status.opening');
+    s.dbPath = path;
+    s.busy = true;
+    const discarded = s.converted ? baseName(s.openedPath) : '';
+    s.showStatus('status.opening');
     try {
       // Access ja convertido e salvo, sem mudanca: abre o arquivo salvo (nada de converter de novo)
-      const key = isAccess(path) ? await invoke('file_key', { path }) : null;
+      const key = s.isAccess(path) ? await invoke('file_key', { path }) : null;
       const saved = await savedSqlite(key);
       const opened = await invoke('load_database', { dbPath: path, saved });
-      if (discarded) note('info', { key: 'status.discarded', values: { name: discarded } });
-      tables = opened.tables;
-      tableRows = new Map();
-      rowsRun++;
-      openedPath = opened.path;
-      readFile = opened.file;
-      source = opened.source;
-      converted = opened.converted;
-      accessKey = key;
-      if (opened.beside) saveSetting(TEMP_KEY, JSON.stringify([...new Set([...loadJson(TEMP_KEY, []), opened.beside])]));
-      dbPath = opened.path;
-      clearTimeout(tableTimer);
-      tableText = tableFilter = '';
-      sqlResult = null;
-      sqlError = '';
-      log = resolveContext(log, 'err.sql'); // erro de SQL do arquivo anterior sai da barra de baixo tambem
-      lastSql = '';
-      saveSetting(LAST_DIR_KEY, dirOf(opened.path));
-      showStatus('status.opened', { name: baseName(opened.path), count: fmt(tables.length) });
+      if (discarded) s.note('info', { key: 'status.discarded', values: { name: discarded } });
+      s.tables = opened.tables;
+      s.tableRows = new Map();
+      s.rowsRun++;
+      s.openedPath = opened.path;
+      s.readFile = opened.file;
+      s.source = opened.source;
+      s.converted = opened.converted;
+      s.accessKey = key;
+      if (opened.beside) s.saveSetting(s.TEMP_KEY, JSON.stringify([...new Set([...s.loadJson(s.TEMP_KEY, []), opened.beside])]));
+      s.dbPath = opened.path;
+      clearTimeout(s.tableTimer);
+      s.tableText = s.tableFilter = '';
+      s.sqlResult = null;
+      s.sqlError = '';
+      s.log = resolveContext(s.log, 'err.sql'); // erro de SQL do arquivo anterior sai da barra de baixo tambem
+      s.lastSql = '';
+      s.saveSetting(s.LAST_DIR_KEY, dirOf(opened.path));
+      s.showStatus('status.opened', { name: baseName(opened.path), count: s.fmt(s.tables.length) });
       // o formato vem do arquivo salvo como o backend o abriu (extensao e cabecalho): SQLite ou DuckDB, nunca fixo
-      if (saved) note('info', { key: 'status.reused', values: { name: baseName(opened.path), format: source, path: saved } });
-      note('info', { key: 'status.via', values: { source } });
+      if (saved) s.note('info', { key: 'status.reused', values: { name: baseName(opened.path), format: s.source, path: saved } });
+      s.note('info', { key: 'status.via', values: { source: s.source } });
       resetTable();
       // a lista e a 1a tabela primeiro; a coluna Linhas se preenche depois, em segundo plano
-      if (tables.length > 0) {
-        await openTable(tables[0]);
+      if (s.tables.length > 0) {
+        await openTable(s.tables[0]);
         countRows();
       }
     } catch (err) {
       // arquivo que nao existe: so 'Arquivo nao encontrado: {caminho}' (secao 14), sem o 'Nao foi possivel abrir'
-      showError(err, String(err).startsWith('[[err.badPath]]') ? undefined : 'status.openFailed');
+      s.showError(err, String(err).startsWith('[[err.badPath]]') ? undefined : 'status.openFailed');
     } finally {
-      busy = false;
+      s.busy = false;
     }
   }
 
   // NIVEL BASICO: Coluna Linhas da lista de tabelas, contada no backend depois que a lista e a 1a tabela aparecem.
   // Abrir outro arquivo ou fechar este para a contagem no backend (null) e a resposta atrasada e descartada
   async function countRows() {
-    const run = rowsRun;
+    const run = s.rowsRun;
     try {
       const rows = await invoke('table_rows');
-      if (rows && run === rowsRun) tableRows = new Map(tables.map((name, i) => [name, rows[i]]));
+      if (rows && run === s.rowsRun) s.tableRows = new Map(s.tables.map((name, i) => [name, rows[i]]));
     } catch (err) {
-      if (run === rowsRun) showError(err);
+      if (run === s.rowsRun) s.showError(err);
     }
   }
 
   // NIVEL BASICO: Arquivo > Fechar (Ctrl+W); o Access convertido e nao salvo e apagado sem pergunta (linha no Log)
   async function closeDatabase() {
-    openMenu = null;
-    if (!openedPath) return;
+    s.openMenu = null;
+    if (!s.openedPath) return;
     try {
       await invoke('close_database');
     } catch (err) {
-      showError(err);
+      s.showError(err);
       return;
     }
-    const name = baseName(openedPath);
-    if (converted) note('info', { key: 'status.discarded', values: { name } });
-    tables = [];
-    tableRows = new Map();
-    rowsRun++;
-    openedPath = '';
-    readFile = '';
-    source = '';
-    converted = false;
-    accessKey = null;
-    sqlResult = null;
-    sqlError = '';
-    log = resolveContext(log, 'err.sql');
-    lastSql = '';
+    const name = baseName(s.openedPath);
+    if (s.converted) s.note('info', { key: 'status.discarded', values: { name } });
+    s.tables = [];
+    s.tableRows = new Map();
+    s.rowsRun++;
+    s.openedPath = '';
+    s.readFile = '';
+    s.source = '';
+    s.converted = false;
+    s.accessKey = null;
+    s.sqlResult = null;
+    s.sqlError = '';
+    s.log = resolveContext(s.log, 'err.sql');
+    s.lastSql = '';
     resetTable();
-    showStatus('status.closed', { name });
+    s.showStatus('status.closed', { name });
   }
 
   // NIVEL BASICO: Seletor de arquivo nativo; o arquivo escolhido e aberto em seguida
   // NIVEL TECNICO: calls the dialog plugin command directly, no npm package for one call
   async function browse() {
-    openMenu = null;
+    s.openMenu = null;
     try {
       const picked = await invoke('plugin:dialog|open', {
         options: {
-          title: t('open.title'),
-          defaultPath: defaultSaveDir(openedPath, loadSetting(LAST_DIR_KEY)) || undefined,
-          filters: OPEN_FILTERS.map(([key, extensions]) => ({ name: t(key), extensions })),
+          title: s.t('open.title'),
+          defaultPath: defaultSaveDir(s.openedPath, s.loadSetting(s.LAST_DIR_KEY)) || undefined,
+          filters: s.OPEN_FILTERS.map(([key, extensions]) => ({ name: s.t(key), extensions })),
         },
       });
       if (!picked) return; // cancelado
       await openDatabase(null, String(picked));
     } catch (err) {
-      showError(err);
+      s.showError(err);
     }
-  }
-
-  async function setTheme(index) {
-    openMenu = null;
-    try {
-      await getCurrentWindow().setTheme(THEMES[index][1]);
-      themeIndex = index;
-      saveSetting(THEME_KEY, THEMES[index][1]);
-    } catch (err) {
-      showError(err);
-    }
-  }
-
-  function setLang(code) {
-    openMenu = null;
-    lang = code;
-    saveSetting(LANG_KEY, code);
-  }
-
-  // Settings > Escopo padrao da busca: gravado, e passa a valer tambem na pesquisa aberta (a Pesquisa Avancada nao muda)
-  function setDefaultScope(next) {
-    openMenu = null;
-    defaultScope = next;
-    saveSetting(SCOPE_KEY, next === 'table' ? 'table' : null);
-    setScope(next);
-  }
-
-  // Settings > Comparacao dos termos: gravada, e passa a valer tambem na pesquisa da aba
-  function setDefaultMatch(next) {
-    openMenu = null;
-    defaultMatch = match = next;
-    saveSetting(MATCH_KEY, next === 'contains' ? 'contains' : null);
-    savedPrefs = { ...savedPrefs, match: next };
-  }
-
-  // NIVEL BASICO: Preferencias da Pesquisa Avancada (secao 22): as desta pesquisa (botao Preferencias... da aba, so
-  // nesta execucao) e os padroes gravados (Configuracoes > Preferencias..., que tambem passam a valer ja)
-  function loadTermPrefs() {
-    const keep = (loadSetting(TERMS_KEEP_KEY) ?? '').split(',');
-    const scope = loadSetting(TERMS_SCOPE_KEY) === 'table' ? 'table' : 'all';
-    return { match: defaultMatch, scope, ignoreBlank: !keep.includes('blank'), ignoreDash: !keep.includes('dash') };
-  }
-
-  function applyTermPrefs(p) {
-    match = p.match;
-    termsScope = p.scope;
-    ignore = { blank: p.ignoreBlank, dash: p.ignoreDash };
-  }
-
-  function openPrefs(settings) {
-    openMenu = null;
-    const terms = settings ? savedPrefs : { match, scope: termsScope, ignoreBlank: ignore.blank, ignoreDash: ignore.dash };
-    const general = settings ? { theme: themeIndex, lang, scope: defaultScope, showNull } : null;
-    prefs = { general, terms, tab: settings && tab !== 'terms' ? 'general' : 'terms' };
-    tick().then(() => {
-      prefsDialog.showModal();
-      prefsDialog.querySelector('button.default')?.focus(); // Enter = OK
-    });
-  }
-
-  // Enter nas Preferencias (revisao 30/11): OK, salvo com o foco num botao de acao (que faz a sua)
-  function prefsKey(e) {
-    const b = e.target.closest('button');
-    if (!enterIsOk(e.key, b && { role: b.getAttribute('role') })) return;
-    e.preventDefault();
-    savePrefs();
-  }
-
-  function savePrefs() {
-    const { general, terms } = prefs;
-    prefsDialog.close();
-    prefs = null;
-    applyTermPrefs(terms);
-    if (!general) return; // Preferencias... da aba: so esta execucao
-    savedPrefs = terms;
-    if (terms.match !== defaultMatch) setDefaultMatch(terms.match);
-    saveSetting(TERMS_SCOPE_KEY, terms.scope === 'table' ? 'table' : null);
-    saveSetting(TERMS_KEEP_KEY, [!terms.ignoreBlank && 'blank', !terms.ignoreDash && 'dash'].filter(Boolean).join(','));
-    if (general.theme !== themeIndex) setTheme(general.theme);
-    if (general.scope !== defaultScope) setDefaultScope(general.scope);
-    if (general.showNull !== showNull) setShowNull(general.showNull);
-    if (general.lang !== lang) setLang(general.lang);
-  }
-
-  function setShowNull(show) {
-    openMenu = null;
-    showNull = show;
-    saveSetting(NULL_KEY, show ? 'on' : 'off');
   }
 
   // Linhas (100, 500, 1000): vale para a aba Dados, o resultado do SQL e a grade da aba Termos
   function setLimit(next) {
-    limit = next;
-    offset = 0;
-    openTable(selectedTable);
-    if (termsTable) openTermsTable(termsTable);
+    s.limit = next;
+    s.offset = 0;
+    openTable(s.selectedTable);
+    if (s.termsTable) openTermsTable(s.termsTable);
   }
 
   // NIVEL TECNICO: __SVELTE_VERSION__ is the bundled Svelte version, injected by vite.config.js
   async function showAbout() {
-    openMenu = null;
+    s.openMenu = null;
     try {
-      aboutInfo = await invoke('about', { svelteVersion: __SVELTE_VERSION__ });
-      aboutDialog.showModal();
-      aboutDialog.querySelector('button.default').focus(); // Enter = Fechar (o showModal focaria o 1o link)
+      s.aboutInfo = await invoke('about', { svelteVersion: __SVELTE_VERSION__ });
+      s.aboutDialog.showModal();
+      s.aboutDialog.querySelector('button.default').focus(); // Enter = Fechar (o showModal focaria o 1o link)
     } catch (err) {
-      showError(err);
+      s.showError(err);
     }
   }
 
@@ -863,119 +476,112 @@
   // preventDefault keeps the webview itself from leaving the app
   function openLink(event, url) {
     event.preventDefault();
-    invoke('plugin:opener|open_url', { url }).catch((err) => showError(err));
+    invoke('plugin:opener|open_url', { url }).catch((err) => s.showError(err));
   }
-
-  // NIVEL BASICO: Busca schema, linhas e contagens da tabela em paralelo; filtros e pesquisa vao na consulta. As
-  // linhas marcadas da tabela vem a parte (todas, qualquer que seja a pesquisa).
-  // Outra tabela comeca sem filtros e com a pesquisa `keep` (a de Todas as tabelas, ao escolher uma achada)
-  // o cabecalho da aba Dados ordena a tabela inteira no motor e volta a pagina 1: crescente, decrescente e de novo a
-  // ordem da tabela (como Zig, Python e Go; revisao 30/11)
-  let dataSort = $state.raw(null);
   function sortBy(column) {
-    dataSort = dataSort?.column !== column ? { column, desc: false } : !dataSort.desc ? { column, desc: true } : null;
-    offset = 0;
-    openTable(selectedTable);
+    s.dataSort = s.dataSort?.column !== column ? { column, desc: false } : !s.dataSort.desc ? { column, desc: true } : null;
+    s.offset = 0;
+    openTable(s.selectedTable);
   }
 
   async function openTable(tableName, keep = '') {
     if (!tableName) return;
-    if (tableName !== selectedTable) {
-      search = keep;
-      hidden = new Set();
-      filters = [];
-      onlyMarked = false;
-      offset = 0;
-      dataSort = null; // outra tabela: a ordem dela
+    if (tableName !== s.selectedTable) {
+      s.search = keep;
+      s.hidden = new Set();
+      s.filters = [];
+      s.onlyMarked = false;
+      s.offset = 0;
+      s.dataSort = null; // outra tabela: a ordem dela
       dropFound();
     }
-    selectedTable = tableName;
-    busy = true;
-    error = null;
+    s.selectedTable = tableName;
+    s.busy = true;
+    s.error = null;
     try {
-      const asked = filters;
-      const at = offset;
-      const words = search.trim();
+      const asked = s.filters;
+      const at = s.offset;
+      const words = s.search.trim();
       const narrowed = asked.length > 0 || words !== '';
-      const marked = marks.get(tableName);
+      const marked = s.marks.get(tableName);
       const [schema, page, total, matching] = await Promise.all([
         invoke('get_table_schema', { tableName }),
-        invoke('get_table_data', { tableName, limit, offset: at, filters: asked, search: words, marked: (marked ?? []).map((row) => row[ROW_ID]), sort: dataSort }),
+        invoke('get_table_data', { tableName, limit: s.limit, offset: at, filters: asked, search: words, marked: (marked ?? []).map((row) => row[ROW_ID]), sort: s.dataSort }),
         invoke('get_row_count', { tableName, filters: [], search: '' }),
         narrowed ? invoke('get_row_count', { tableName, filters: asked, search: words }) : null,
       ]);
       // Ignora resposta atrasada se o usuario ja trocou de tabela, filtro ou pesquisa
-      if (tableName !== selectedTable || asked !== filters || words !== search.trim() || at !== offset) return;
-      columns = schema;
-      rows = withIds(page.rows, page.ids);
+      if (tableName !== s.selectedTable || asked !== s.filters || words !== s.search.trim() || at !== s.offset) return;
+      s.columns = schema;
+      s.rows = withIds(page.rows, page.ids);
       // as marcadas, relidas na ordem da tabela (se o usuario nao marcou outra enquanto a consulta rodava)
-      if (marked && marks.get(tableName) === marked) setMarks(tableName, withIds(page.marked, page.marked_ids));
-      rowCount = total;
-      matchCount = matching ?? total;
+      if (marked && s.marks.get(tableName) === marked) setMarks(tableName, withIds(page.marked, page.marked_ids));
+      s.rowCount = total;
+      s.matchCount = matching ?? total;
     } catch (err) {
-      showError(err);
+      s.showError(err);
     } finally {
-      busy = false;
+      s.busy = false;
     }
   }
 
   // linhas marcadas de uma tabela (lista vazia tira a tabela do Map e desliga "So as marcadas")
   function setMarks(table, list) {
-    const next = new Map(marks);
+    const next = new Map(s.marks);
     if (list.length) next.set(table, list);
     else next.delete(table);
-    marks = next;
-    if (!list.length && table === selectedTable) onlyMarked = false;
+    s.marks = next;
+    if (!list.length && table === s.selectedTable) s.onlyMarked = false;
   }
 
   // caixa da linha, Espaco na linha da celula escolhida, menu da celula e Editar > Marcar ou desmarcar linha. Sem
   // rowid (view) a identidade e texto e a marcada entra no fim: a tabela e relida para elas voltarem na ordem dela
   function toggleMark(row) {
-    setMarks(selectedTable, toggleMarked(markedRows, row));
-    if (typeof row[ROW_ID] !== 'number') openTable(selectedTable);
+    setMarks(s.selectedTable, toggleMarked(s.markedRows, row));
+    if (typeof row[ROW_ID] !== 'number') openTable(s.selectedTable);
   }
-  const unmarkAll = () => setMarks(selectedTable, []);
+  const unmarkAll = () => setMarks(s.selectedTable, []);
 
   // lista de tabelas: setas, Home e End trocam a tabela aberta
   async function tableKey(event) {
     const moves = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity };
-    if (!(event.key in moves) || !visibleTables.length) return;
+    if (!(event.key in moves) || !s.visibleTables.length) return;
     event.preventDefault();
-    const at = visibleTables.indexOf(selectedTable);
-    const next = Math.max(0, Math.min(visibleTables.length - 1, (at < 0 ? -1 : at) + moves[event.key]));
-    await openTable(visibleTables[next]);
+    const at = s.visibleTables.indexOf(s.selectedTable);
+    const next = Math.max(0, Math.min(s.visibleTables.length - 1, (at < 0 ? -1 : at) + moves[event.key]));
+    await openTable(s.visibleTables[next]);
     await tick();
     document.getElementById(`table-${next}`)?.scrollIntoView({ block: 'nearest' });
   }
 
   // filtro de tabelas e pesquisa da aba Data: valem quando a digitacao para por SEARCH_DELAY_MS; Enter vale na hora
-  const delayOf = (event) => (event.key === 'Enter' ? 0 : SEARCH_DELAY_MS);
+  const delayOf = (event) => (event.key === 'Enter' ? 0 : s.SEARCH_DELAY_MS);
 
   function onTableFilter(event) {
     const text = event.currentTarget.value;
-    clearTimeout(tableTimer);
-    tableTimer = setTimeout(() => (tableFilter = text), delayOf(event));
+    clearTimeout(s.tableTimer);
+    s.tableTimer = setTimeout(() => (s.tableFilter = text), delayOf(event));
   }
 
   function onSearch(event) {
-    search = event.currentTarget.value;
-    offset = 0; // outra pesquisa: volta a pagina 1
+    s.search = event.currentTarget.value;
+    s.offset = 0; // outra pesquisa: volta a pagina 1
     dropFound();
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(runSearch, delayOf(event));
+    clearTimeout(s.searchTimer);
+    s.searchTimer = setTimeout(runSearch, delayOf(event));
   }
 
   // a pesquisa vale para a tabela aberta; em Todas as tabelas (com termo) procura em todas
   function runSearch() {
-    if (everywhere) searchAll();
-    else openTable(selectedTable);
+    if (s.everywhere) searchAll();
+    else openTable(s.selectedTable);
   }
 
   // esquece o resultado de Todas as tabelas (outro termo, escopo, tabela ou arquivo): a resposta da pesquisa que ainda
   // estiver em andamento e descartada
   function dropFound() {
-    searchRun++;
-    found = null;
+    s.searchRun++;
+    s.found = null;
   }
 
   // NIVEL BASICO: Todas as tabelas: lista as tabelas com linhas que tem o termo e quantas (backend: a mesma regra da
@@ -983,123 +589,123 @@
   // Falha: sai o "Pesquisando" e o erro vai para a barra de status
   async function searchAll() {
     dropFound();
-    const run = searchRun;
-    const words = search.trim();
-    busy = true;
+    const run = s.searchRun;
+    const words = s.search.trim();
+    s.busy = true;
     try {
       const tables = await invoke('search_all_tables', { search: words });
-      if (run === searchRun) found = { tables };
+      if (run === s.searchRun) s.found = { tables };
     } catch (err) {
-      if (run === searchRun) {
-        found = { tables: null };
-        showError(err);
+      if (run === s.searchRun) {
+        s.found = { tables: null };
+        s.showError(err);
       }
     } finally {
-      busy = false;
+      s.busy = false;
     }
   }
 
   function setScope(next) {
-    scope = next;
+    s.scope = next;
     dropFound();
     // campo vazio: o recarregamento que a digitacao agendou continua (senao a grade ficava filtrada sob o campo vazio) e
     // a pagina fica (a tabela na tela nao muda; antes a linha dizia "1 a 100" sobre as linhas da pagina 2)
-    if (!search.trim()) return;
-    offset = 0; // outra pesquisa: volta a pagina 1
-    clearTimeout(searchTimer);
+    if (!s.search.trim()) return;
+    s.offset = 0; // outra pesquisa: volta a pagina 1
+    clearTimeout(s.searchTimer);
     runSearch();
   }
 
   // escolher uma tabela achada abre ela na aba Data com a mesma pesquisa (o escopo volta para Esta tabela) e sem os
   // filtros por valor: a grade mostra o numero da lista
   function openFound(name) {
-    scope = 'table';
-    filters = [];
-    openTable(name, search);
+    s.scope = 'table';
+    s.filters = [];
+    openTable(name, s.search);
   }
 
   // NIVEL BASICO: Troca os filtros e refaz a consulta da tabela aberta (as linhas vem do banco ja filtradas)
   // Se a consulta falhar (ex.: valor que o tipo da coluna nao aceita), voltam os filtros de antes,
   // que sao os das linhas que continuam na tela
   async function setFilters(next) {
-    const before = filters;
-    filters = next;
-    offset = 0;
-    await openTable(selectedTable);
-    if (error && filters === next) filters = before;
+    const before = s.filters;
+    s.filters = next;
+    s.offset = 0;
+    await openTable(s.selectedTable);
+    if (s.error && s.filters === next) s.filters = before;
   }
 
   // paginas da aba Dados (◀ ▶): a pagina anterior ou a seguinte, do tamanho de Linhas, com a mesma pesquisa e filtros
   function goPage(step) {
-    offset = Math.max(0, offset + step * limit);
-    openTable(selectedTable);
+    s.offset = Math.max(0, s.offset + step * s.limit);
+    openTable(s.selectedTable);
   }
 
   // acoes do menu de clique direito da grade da aba Data (cabecalho e celula); o menu nao oculta a ultima visivel
   const gridActions = {
-    hide: (name) => (hidden = toggleShown(hidden, name, columns.length)),
+    hide: (name) => (s.hidden = toggleShown(s.hidden, name, s.columns.length)),
     columns: openColumns,
-    showAll: () => (hidden = new Set()),
-    filter: (column, value) => setFilters(withFilter(filters, column, value)),
+    showAll: () => (s.hidden = new Set()),
+    filter: (column, value) => setFilters(withFilter(s.filters, column, value)),
     clearFilters: () => setFilters([]),
   };
 
   // itens "<formato>..." de um submenu de exportacao, para os menus de clique direito das grades
-  const exportItems = (kind, formats) => formats.map((format) => ({ label: t(`format.${format}`), run: () => startExport(kind, format) }));
+  const exportItems = (kind, formats) => formats.map((format) => ({ label: s.t(`format.${format}`), run: () => startExport(kind, format) }));
   // menu da celula da aba Dados, depois de copiar: marcar a linha, exportar as marcadas, desmarcar todas
   let dataExtra = $derived([
-    { label: t('edit.mark'), run: toggleMark },
-    { label: t('marks.export'), off: !canExport('marked'), items: exportItems('marked', ['csv', 'xlsx']) },
-    { label: t('edit.unmarkAll'), off: !markedRows.length, run: unmarkAll },
+    { label: s.t('edit.mark'), run: toggleMark },
+    { label: s.t('marks.export'), off: !canExport('marked'), items: exportItems('marked', ['csv', 'xlsx']) },
+    { label: s.t('edit.unmarkAll'), off: !s.markedRows.length, run: unmarkAll },
   ]);
   // menu da celula da aba Termos, depois de copiar: todas as linhas achadas da tabela e o relatorio
   let termsExtra = $derived([
-    { label: t('terms.copyHits'), run: copyTermHits },
-    { label: t('export.terms'), off: !canExport('terms'), items: exportItems('terms', ['xlsx', 'csv', 'sqlite', 'duckdb']) },
+    { label: s.t('terms.copyHits'), run: copyTermHits },
+    { label: s.t('export.terms'), off: !canExport('terms'), items: exportItems('terms', ['xlsx', 'csv', 'sqlite', 'duckdb']) },
   ]);
 
   // NIVEL BASICO: SQL da aba SQL (so comandos de leitura); mostra ate o limite de linhas. Sem erro: sai o erro anterior da
   // linha do botao e da barra de baixo. Com erro: sai a grade do SQL anterior (pareceria o resultado deste) e o erro fica
   // nos dois lugares
   async function runSql() {
-    if (!sql.trim()) return;
-    busy = true;
+    if (!s.sql.trim()) return;
+    s.busy = true;
     try {
-      const query = sql;
-      sqlResult = await invoke('run_sql', { sql: query, limit });
-      lastSql = query;
-      sqlError = '';
-      log = resolveContext(log, 'err.sql');
+      const query = s.sql;
+      s.sqlResult = await invoke('run_sql', { sql: query, limit: s.limit });
+      s.lastSql = query;
+      s.sqlError = '';
+      s.log = resolveContext(s.log, 'err.sql');
       // o comando recusado (sem prefixo, logo sem contexto) tambem sai da barra de baixo (padrao item 16, revisao 1.4.1)
-      log = log.map((e) => (!e.resolved && String(e.err ?? '').includes('[[err.sqlReadOnly]]') ? { ...e, resolved: true } : e));
-      if (sqlResult.columns.length) {
-        showStatus('status.query', { rows: fmt(sqlResult.rows.length) + (sqlResult.truncated ? '+' : '') });
+      s.log = s.log.map((e) => (!e.resolved && String(e.err ?? '').includes('[[err.sqlReadOnly]]') ? { ...e, resolved: true } : e));
+      if (s.sqlResult.columns.length) {
+        s.showStatus('status.query', { rows: s.fmt(s.sqlResult.rows.length) + (s.sqlResult.truncated ? '+' : '') });
       } else {
-        showStatus('status.executed');
+        s.showStatus('status.executed');
       }
     } catch (err) {
-      sqlResult = null;
-      lastSql = '';
-      sqlError = String(err);
-      showError(err, sqlContext(err)); // erro do motor com o prefixo traduzido
+      s.sqlResult = null;
+      s.lastSql = '';
+      s.sqlError = String(err);
+      s.showError(err, s.sqlContext(err)); // erro do motor com o prefixo traduzido
     } finally {
-      busy = false;
+      s.busy = false;
     }
   }
 
   // esquece a pesquisa de termos (outra pesquisa, outro arquivo): a resposta da que estiver em andamento e descartada
   function dropTerms() {
-    termsRun++;
-    termsWork = null;
-    termsResult = null;
-    termsTable = '';
-    termsPage = null;
+    s.termsRun++;
+    s.termsWork = null;
+    s.termsResult = null;
+    s.termsTable = '';
+    s.termsPage = null;
   }
 
   // Limpar (barra de saida da Pesquisa Avancada, secao 21): apaga os termos e o resultado
   function clearTerms() {
-    if (termsWork) invoke('cancel_terms');
-    termsText = '';
+    if (s.termsWork) invoke('cancel_terms');
+    s.termsText = '';
     dropTerms();
   }
 
@@ -1112,54 +718,54 @@
     if (!e.ctrlKey) return runTerms();
     const box = e.currentTarget;
     box.setRangeText('\n', box.selectionStart, box.selectionEnd, 'end');
-    termsText = box.value;
+    s.termsText = box.value;
   }
 
   // NIVEL BASICO: Pesquisar termos (botao Pesquisar, Enter na caixa dos termos e Exibir > Pesquisar termos): o backend pesquisa no motor, em todas as colunas
   // das tabelas do escopo, com progresso e Cancelar. Mostra o resumo, as tabelas com acerto (a primeira ja escolhida) e
   // os termos nao encontrados
   async function runTerms() {
-    if (!canRunTerms) return;
+    if (!s.canRunTerms) return;
     dropTerms();
-    const run = termsRun;
-    const { terms } = termList;
-    busy = true;
-    termsWork = { done: 0, total: 0, item: '' };
+    const run = s.termsRun;
+    const { terms } = s.termList;
+    s.busy = true;
+    s.termsWork = { done: 0, total: 0, item: '' };
     // durante a busca, a janela de progresso com Cancelar, como nas outras 3 (revisao 30/11)
-    progress = { label: t('tabs.terms'), terms: true, path: '', done: 0, total: 0, item: '' };
-    progressDialog.showModal();
+    s.progress = { label: s.t('tabs.terms'), terms: true, path: '', done: 0, total: 0, item: '' };
+    s.progressDialog.showModal();
     try {
-      const table = termsScope === 'table' ? selectedTable : null;
-      const hits = await invoke('search_terms', { terms, ignore, whole: match === 'whole', table });
-      if (run !== termsRun) return;
-      termsResult = { terms, only: table, ...termsOutcome(terms, hits) };
-      showStatus(termsKey(termsResult), termsValues(termsResult));
-      if (termsResult.tables.length) await openTermsTable(termsResult.tables[0].table);
+      const table = s.termsScope === 'table' ? s.selectedTable : null;
+      const hits = await invoke('search_terms', { terms, ignore: s.ignore, whole: s.match === 'whole', table });
+      if (run !== s.termsRun) return;
+      s.termsResult = { terms, only: table, ...termsOutcome(terms, hits) };
+      s.showStatus(termsKey(s.termsResult), termsValues(s.termsResult));
+      if (s.termsResult.tables.length) await openTermsTable(s.termsResult.tables[0].table);
     } catch (err) {
-      if (run === termsRun) showError(err);
+      if (run === s.termsRun) s.showError(err);
     } finally {
-      if (run === termsRun) termsWork = null;
-      if (progress?.terms) {
-        progress = null;
-        progressDialog.close();
+      if (run === s.termsRun) s.termsWork = null;
+      if (s.progress?.terms) {
+        s.progress = null;
+        s.progressDialog.close();
       }
-      busy = false;
+      s.busy = false;
     }
   }
 
-  const termsValues = (r) => ({ found: fmt(r.found), total: fmt(r.terms.length), rows: fmt(r.rows), tables: fmt(r.tables.length), table: r.only });
+  const termsValues = (r) => ({ found: s.fmt(r.found), total: s.fmt(r.terms.length), rows: s.fmt(r.rows), tables: s.fmt(r.tables.length), table: r.only });
   // pesquisa so na tabela escolhida: o resumo diz "(só em {tabela})", para nunca parecer que o termo nao existe no banco
   const termsKey = (r) => (r.only ? 'terms.summaryIn' : 'terms.summary');
 
   // linhas achadas da tabela escolhida: a coluna Termo e as colunas da tabela, ate o limite de linhas
   async function openTermsTable(table) {
-    termsTable = table;
-    const run = termsRun;
+    s.termsTable = table;
+    const run = s.termsRun;
     try {
-      const page = await invoke('terms_rows', { table, limit });
-      if (run === termsRun && table === termsTable) termsPage = page;
+      const page = await invoke('terms_rows', { table, limit: s.limit });
+      if (run === s.termsRun && table === s.termsTable) s.termsPage = page;
     } catch (err) {
-      if (run === termsRun) showError(err);
+      if (run === s.termsRun) s.showError(err);
     }
   }
 
@@ -1167,92 +773,92 @@
   // e sem a coluna Termo; colar no Excel da exatamente as linhas achadas
   async function copyTermHits() {
     try {
-      const all = await invoke('terms_rows', { table: termsTable, limit: 0 });
+      const all = await invoke('terms_rows', { table: s.termsTable, limit: 0 });
       const names = all.columns.map((col) => col.name);
-      if (await copyText(rowsToTsv(names, all.rows))) showStatus('terms.copied', { count: fmt(all.rows.length) });
+      if (await copyText(rowsToTsv(names, all.rows))) s.showStatus('terms.copied', { count: s.fmt(all.rows.length) });
     } catch (err) {
-      showError(err);
+      s.showError(err);
     }
   }
 
   async function copyNotFound() {
-    const list = termsResult.notFound;
-    if (await copyText(list.join('\r\n'))) showStatus('terms.copied', { count: fmt(list.length) });
+    const list = s.termsResult.notFound;
+    if (await copyText(list.join('\r\n'))) s.showStatus('terms.copied', { count: s.fmt(list.length) });
   }
 
   // nome sugerido, o que vai ao backend e a unidade da frase final de cada exportacao
   const EXPORTS = {
-    table: () => ({ name: selectedTable, unit: 'Rows', request: { scope: 'table', table: selectedTable } }),
+    table: () => ({ name: s.selectedTable, unit: 'Rows', request: { scope: 'table', table: s.selectedTable } }),
     marked: () => ({
-      name: `${selectedTable}_marcadas`,
+      name: `${s.selectedTable}_marcadas`,
       unit: 'Rows',
-      request: { scope: 'marked', table: selectedTable, ids: markedRows.map((row) => row[ROW_ID]) },
+      request: { scope: 'marked', table: s.selectedTable, ids: s.markedRows.map((row) => row[ROW_ID]) },
     }),
-    tableSchema: () => ({ name: `${selectedTable}_schema`, unit: 'Rows', request: { scope: 'schema', table: selectedTable, labels: schemaLabels() } }),
-    dbSchema: () => ({ name: `${stem(openedPath)}_schema`, unit: 'Rows', request: { scope: 'schema', labels: schemaLabels() } }),
+    tableSchema: () => ({ name: `${s.selectedTable}_schema`, unit: 'Rows', request: { scope: 'schema', table: s.selectedTable, labels: schemaLabels() } }),
+    dbSchema: () => ({ name: `${stem(s.openedPath)}_schema`, unit: 'Rows', request: { scope: 'schema', labels: schemaLabels() } }),
     tables: () => ({ folder: true, unit: 'Tables', request: { scope: 'tables' } }),
-    sql: () => ({ name: 'query', unit: 'Rows', request: { scope: 'sql', sql: lastSql } }),
-    found: () => ({ name: `${stem(openedPath)}_busca`, unit: 'Tables', request: { scope: 'found', search: search.trim() } }),
+    sql: () => ({ name: 'query', unit: 'Rows', request: { scope: 'sql', sql: s.lastSql } }),
+    found: () => ({ name: `${stem(s.openedPath)}_busca`, unit: 'Tables', request: { scope: 'found', search: s.search.trim() } }),
     terms: (format) => ({
-      name: `${stem(openedPath)} - ${t('tabs.terms')}`, // "DB3 - Pesquisa Avançada.xlsx" (secao 19 e)
+      name: `${stem(s.openedPath)} - ${s.t('tabs.terms')}`, // "DB3 - Pesquisa Avançada.xlsx" (secao 19 e)
       folder: format === 'csv',
       unit: 'Tables',
       request: { scope: 'terms', labels: [] },
     }),
   };
   // titulos Tabela, Coluna, Tipo, Aceita nulo e os valores Sim e Nao do esquema exportado, no idioma da tela
-  const schemaLabels = () => ['tables.name', 'schema.column', 'schema.type', 'schema.nullable', 'schema.yes', 'schema.no'].map((key) => t(key));
+  const schemaLabels = () => ['tables.name', 'schema.column', 'schema.type', 'schema.nullable', 'schema.yes', 'schema.no'].map((key) => s.t(key));
 
   // NIVEL BASICO: Um item de Exportar: pergunta onde salvar (pasta do arquivo aberto, senao a ultima usada) e exporta
   // fora da thread da interface, com barra de progresso e Cancelar. Exportacao para pasta (um CSV por tabela): seletor
   // de pasta e, se algum arquivo ja existe ali, uma pergunta so
   async function startExport(kind, format) {
-    openMenu = null;
+    s.openMenu = null;
     if (!canExport(kind)) return;
     const item = EXPORT_MENU.find(([id]) => id.split('.')[1] === kind);
-    const label = Array.isArray(item[2]) ? `${t(item[1])} - ${t(`format.${format}`)}` : t(item[1]);
+    const label = Array.isArray(item[2]) ? `${s.t(item[1])} - ${s.t(`format.${format}`)}` : s.t(item[1]);
     // o relatorio da Pesquisa Avancada: "Relatório da Pesquisa Avançada" na caixa, sem o formato, como Python, Go e Zig
-    const title = kind === 'terms' ? t('export.terms') : label.replace(/\.\.\.$/, '');
+    const title = kind === 'terms' ? s.t('export.terms') : label.replace(/\.\.\.$/, '');
     const { name, folder, unit, request } = EXPORTS[kind](format);
     // tabela com pesquisa ou filtro na grade (as 4 versoes): a tabela inteira ou so as linhas encontradas
-    if (kind === 'table' && !everywhere && (search.trim() || filters.length)) {
+    if (kind === 'table' && !s.everywhere && (s.search.trim() || s.filters.length)) {
       // a pesquisa digitada que ainda espera os 300 ms vale agora: o numero da pergunta e o das linhas exportadas
-      clearTimeout(searchTimer);
-      await openTable(selectedTable);
+      clearTimeout(s.searchTimer);
+      await openTable(s.selectedTable);
       const choice = await ask({
         title,
         buttons: [
           { id: 'all', key: 'export.wholeTable', primary: true },
-          { id: 'found', key: 'export.foundRows', values: { count: fmt(matchCount) } },
+          { id: 'found', key: 'export.foundRows', values: { count: s.fmt(s.matchCount) } },
           { id: 'cancel', key: 'common.cancel', right: true },
         ],
       });
       if (choice !== 'all' && choice !== 'found') return; // Cancelar ou Esc
-      if (choice === 'found') Object.assign(request, { filters, search: search.trim() });
+      if (choice === 'found') Object.assign(request, { filters: s.filters, search: s.search.trim() });
     }
-    const dir = defaultSaveDir(openedPath, loadSetting(LAST_DIR_KEY));
+    const dir = defaultSaveDir(s.openedPath, s.loadSetting(s.LAST_DIR_KEY));
     try {
       const path = folder
         ? await invoke('plugin:dialog|open', { options: { title, directory: true, defaultPath: dir || undefined } })
         : await invoke('plugin:dialog|save', {
             options: {
               title,
-              defaultPath: joinPath(dir, suggestedName(name, format, readFile)),
-              filters: [{ name: t(`save.${format}`), extensions: [format] }],
+              defaultPath: joinPath(dir, suggestedName(name, format, s.readFile)),
+              filters: [{ name: s.t(`save.${format}`), extensions: [format] }],
             },
           });
       if (!path) return; // cancelado
       Object.assign(request, { format, path: String(path) });
-      saveSetting(LAST_DIR_KEY, folder ? request.path : dirOf(request.path));
-      saveSetting(SAVE_DIR_KEY, folder ? request.path : dirOf(request.path));
+      s.saveSetting(s.LAST_DIR_KEY, folder ? request.path : dirOf(request.path));
+      s.saveSetting(s.SAVE_DIR_KEY, folder ? request.path : dirOf(request.path));
       if (folder) {
         const existing = await invoke('export_existing', { request });
-        const message = t('ask.overwriteMany', { count: fmt(existing) });
+        const message = s.t('ask.overwriteMany', { count: s.fmt(existing) });
         if (existing && (await invoke('plugin:dialog|message', { title, message, kind: 'warning', buttons: 'YesNo' })) !== 'Yes') return;
       }
       await runExport(title, request, unit);
     } catch (err) {
-      showError(err);
+      s.showError(err);
     }
   }
 
@@ -1261,22 +867,22 @@
   // Devolve true se gravou
   async function runExport(label, request, unit) {
     let finish;
-    exportEnd = new Promise((resolve) => (finish = resolve));
-    progress = { label, path: request.path, done: 0, total: 0, item: '' };
-    progressDialog.showModal();
+    s.exportEnd = new Promise((resolve) => (finish = resolve));
+    s.progress = { label, path: request.path, done: 0, total: 0, item: '' };
+    s.progressDialog.showModal();
     await tick();
-    progressDialog.querySelector('button.default')?.focus();
+    s.progressDialog.querySelector('button.default')?.focus();
     try {
       const done = await invoke('export', { request });
-      const values = { count: fmt(done.count), sheets: fmt(done.sheets ?? 0), path: request.path };
-      showStatus(unit ? `status.exported${unit}${done.sheets == null ? '' : 'Sheets'}` : 'status.sqliteSaved', values);
+      const values = { count: s.fmt(done.count), sheets: s.fmt(done.sheets ?? 0), path: request.path };
+      s.showStatus(unit ? `status.exported${unit}${done.sheets == null ? '' : 'Sheets'}` : 'status.sqliteSaved', values);
       return true;
     } catch (err) {
-      showError(err);
+      s.showError(err);
       return false;
     } finally {
-      progress = null;
-      progressDialog.close();
+      s.progress = null;
+      s.progressDialog.close();
       finish();
     }
   }
@@ -1286,7 +892,7 @@
       await navigator.clipboard.writeText(clipText(text));
       return true;
     } catch (err) {
-      showError(String(err), 'grid.copyFailed');
+      s.showError(String(err), 'grid.copyFailed');
       return false;
     }
   }
@@ -1296,23 +902,23 @@
   function openStatusMenu(event, table) {
     event.preventDefault();
     event.stopPropagation();
-    openMenu = null;
-    contextMenu = { x: event.clientX, y: event.clientY, table };
+    s.openMenu = null;
+    s.contextMenu = { x: event.clientX, y: event.clientY, table };
   }
 
   // Exibir > Favoritar ou desfavoritar tabela (Ctrl+D, tabela atual) e o clique direito na lista
   function setFavorite(table) {
-    contextMenu = null;
-    favorites = toggleFavorite(favorites, table);
+    s.contextMenu = null;
+    s.favorites = toggleFavorite(s.favorites, table);
   }
 
   async function copyStatus() {
-    contextMenu = null;
-    await copyText(headline.text);
+    s.contextMenu = null;
+    await copyText(s.headline.text);
   }
 
   async function copyLog() {
-    if (await copyText(logText)) showStatus('status.logCopied');
+    if (await copyText(s.logText)) s.showStatus('status.logCopied');
   }
 
   // NIVEL BASICO: Atalhos, os mesmos nas 4 versoes e os dos itens de menu (valem quando o item vale): Ctrl+O abrir, F5
@@ -1321,12 +927,12 @@
   // grade, Ctrl+C copia a celula, Ctrl+Shift+C a linha e Espaco marca a linha (Grid.svelte).
   // Com um dialogo aberto so valem as teclas dele; F5 nunca recarrega a pagina do webview (a tela voltaria do zero)
   function shortcut(e) {
-    if (e.key === 'Escape') (openMenu = null), (contextMenu = null);
+    if (e.key === 'Escape') (s.openMenu = null), (s.contextMenu = null);
     if (e.key === 'F5') e.preventDefault();
     const key = e.key.toLowerCase();
     if (document.querySelector('dialog[open]') || e.altKey) {
       // exportacao em andamento (a barra de progresso e um dialogo): Ctrl+Q pergunta antes de sair
-      if (e.ctrlKey && key === 'q' && progress) quit();
+      if (e.ctrlKey && key === 'q' && s.progress) quit();
       return;
     }
     if (e.key === 'F5' && !e.ctrlKey) return run('reopen');
@@ -1344,7 +950,7 @@
       2: 'tab.schema',
       3: 'tab.sql',
       4: 'tab.terms',
-      enter: tab === 'terms' ? 'runTerms' : tab === 'sql' ? 'runSql' : '',
+      enter: s.tab === 'terms' ? 'runTerms' : s.tab === 'sql' ? 'runSql' : '',
     };
     if (!ids[key]) return;
     e.preventDefault();
@@ -1354,15 +960,15 @@
   // F5 e Arquivo > Reabrir: abre de novo o banco aberto (rele a lista de tabelas); sem banco aberto, a caixa de escolher
   // arquivo (secao 14: nunca um banco padrao relativo)
   function reload() {
-    if (busy) return;
-    if (!openedPath) return browse();
-    dbPath = openedPath;
+    if (s.busy) return;
+    if (!s.openedPath) return browse();
+    s.dbPath = s.openedPath;
     openDatabase();
   }
 
   // Ctrl+F: aba Data com o campo de pesquisa em foco e o texto selecionado (sem tabela aberta nao ha campo)
   async function focusSearch() {
-    tab = 'data';
+    s.tab = 'data';
     await tick();
     const field = document.querySelector('input.search');
     field?.focus();
@@ -1371,13 +977,13 @@
 
   // Ctrl+3: aba SQL com o editor em foco; Ctrl+4: aba Termos com a caixa dos termos em foco
   async function focusSql() {
-    tab = 'sql';
+    s.tab = 'sql';
     await tick();
     document.querySelector('.sql textarea')?.focus();
   }
 
   async function focusTerms() {
-    tab = 'terms';
+    s.tab = 'terms';
     await tick();
     document.getElementById('terms-text')?.focus();
   }
@@ -1393,71 +999,74 @@
     node.style.top = `${Math.max(4, Math.min(above ? box.top - box.height : box.top + 4, innerHeight - box.height - 4))}px`;
   };
   const focusNow = (node) => node.focus();
+
+  // as funcoes que ficam aqui tambem vao para s: os modulos e o estado chamam s.<nome>
+  Object.assign(s, { canExport, run, toggleMenu, sameSize, ask, openColumns, reply, quit, savedSqlite, rememberSaved, save, resetTable, openDatabase, countRows, closeDatabase, browse, setLimit, showAbout, openLink, sortBy, openTable, setMarks, toggleMark, unmarkAll, tableKey, delayOf, onTableFilter, onSearch, runSearch, dropFound, searchAll, setScope, openFound, setFilters, goPage, gridActions, exportItems, runSql, dropTerms, clearTerms, termsKeydown, runTerms, termsValues, termsKey, openTermsTable, copyTermHits, copyNotFound, EXPORTS, schemaLabels, startExport, runExport, copyText, openStatusMenu, setFavorite, copyStatus, copyLog, shortcut, reload, focusSearch, focusSql, focusTerms, focusTables, keepInside, focusNow });
 </script>
 
 <div class="app">
-  <TopBar {t} {openMenu} {toggleMenu} {commands} {run} bind:subPath bind:dbPath {openDatabase} {browse} {busy} {openedPath} bind:sameWidth bind:pairWidth />
+  <TopBar t={s.t} openMenu={s.openMenu} {toggleMenu} {commands} {run} bind:subPath={s.subPath} bind:dbPath={s.dbPath} {openDatabase} {browse} busy={s.busy} openedPath={s.openedPath} bind:sameWidth={s.sameWidth} bind:pairWidth={s.pairWidth} />
 
   <Dialogs
-    {t} bind:aboutDialog {aboutInfo} {aboutLines} {openLink} bind:x11Dialog {x11} {x11Missing} {copyText} bind:askDialog {question}
-    {reply} bind:prefsDialog bind:prefs {prefsKey} {savePrefs} {pairWidth} bind:columnsDialog bind:columnSearch {columns}
-    {selectedTable} {listedColumns} bind:hidden {shownColumns} bind:progressDialog {progress}
+    t={s.t} bind:aboutDialog={s.aboutDialog} aboutInfo={s.aboutInfo} aboutLines={s.aboutLines} {openLink} bind:x11Dialog={s.x11Dialog} x11={s.x11} x11Missing={s.x11Missing} {copyText} bind:askDialog={s.askDialog} question={s.question}
+    {reply} bind:prefsDialog={s.prefsDialog} bind:prefs={s.prefs} prefsKey={s.prefsKey} savePrefs={s.savePrefs} pairWidth={s.pairWidth} bind:columnsDialog={s.columnsDialog} bind:columnSearch={s.columnSearch} columns={s.columns}
+    selectedTable={s.selectedTable} listedColumns={s.listedColumns} bind:hidden={s.hidden} shownColumns={s.shownColumns} bind:progressDialog={s.progressDialog} progress={s.progress}
   />
 
   <div class="workspace">
     <Sidebar
-      {t} {fmt} {navWidth} {startNavResize} {tables} bind:tableText {onTableFilter} {visibleTables} {selectedTable} {tableKey}
-      {openTable} {openStatusMenu} {favorites} {tableRows}
+      t={s.t} fmt={s.fmt} navWidth={s.navWidth} startNavResize={s.startNavResize} tables={s.tables} bind:tableText={s.tableText} {onTableFilter} visibleTables={s.visibleTables} selectedTable={s.selectedTable} {tableKey}
+      {openTable} {openStatusMenu} favorites={s.favorites} tableRows={s.tableRows}
     />
 
-    <main aria-busy={busy}>
-      <div class="tabs" role="tablist" aria-label={t('tabs.view')}>
-        {#each TABS as [id, key]}
-          <button type="button" role="tab" aria-selected={tab === id} class:active={tab === id} onclick={() => (tab = id)}>{t(key)}</button>
+    <main aria-busy={s.busy}>
+      <div class="tabs" role="tablist" aria-label={s.t('tabs.view')}>
+        {#each s.TABS as [id, key]}
+          <button type="button" role="tab" aria-selected={s.tab === id} class:active={s.tab === id} onclick={() => (s.tab = id)}>{s.t(key)}</button>
         {/each}
       </div>
 
-      {#if tab === 'sql'}
+      {#if s.tab === 'sql'}
         <SqlTab
-          {t} {fmt} bind:sql {runSql} {busy} {openedPath} {sqlError} {errorLine} {sqlContext} {sqlResult} bind:grid bind:cell {nullText}
-          {showStatus} {showError}
+          t={s.t} fmt={s.fmt} bind:sql={s.sql} {runSql} busy={s.busy} openedPath={s.openedPath} sqlError={s.sqlError} errorLine={s.errorLine} sqlContext={s.sqlContext} sqlResult={s.sqlResult} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText}
+          showStatus={s.showStatus} showError={s.showError}
         />
-      {:else if tab === 'terms'}
+      {:else if s.tab === 'terms'}
         <TermsTab
-          {t} {fmt} bind:termsText {termsKeydown} {inputLines} {sameWidth} {clearTerms} {termsResult} {runTerms} {canRunTerms} {termsKey}
-          {termsValues} {termsTable} {openTermsTable} {termsPage} bind:grid bind:cell {nullText} {showStatus} {showError} {termsExtra}
-          {openPrefs} {openMenu} {toggleMenu} {canExport} {commands} {run} bind:subPath {copyTermHits} {startExport} {copyNotFound}
+          t={s.t} fmt={s.fmt} bind:termsText={s.termsText} {termsKeydown} inputLines={s.inputLines} sameWidth={s.sameWidth} {clearTerms} termsResult={s.termsResult} {runTerms} canRunTerms={s.canRunTerms} {termsKey}
+          {termsValues} termsTable={s.termsTable} {openTermsTable} termsPage={s.termsPage} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} {termsExtra}
+          openPrefs={s.openPrefs} openMenu={s.openMenu} {toggleMenu} {canExport} {commands} {run} bind:subPath={s.subPath} {copyTermHits} {startExport} {copyNotFound}
         />
-      {:else if !selectedTable}
-        <p class="empty">{t('data.noTable')}</p>
-      {:else if tab === 'schema'}
-        <SchemaTab {t} {selectedTable} {columns} {schemaColumns} {schemaRows} bind:grid bind:cell {nullText} {showStatus} {showError} />
+      {:else if !s.selectedTable}
+        <p class="empty">{s.t('data.noTable')}</p>
+      {:else if s.tab === 'schema'}
+        <SchemaTab t={s.t} selectedTable={s.selectedTable} columns={s.columns} schemaColumns={s.schemaColumns} schemaRows={s.schemaRows} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} />
       {:else}
         <DataTab
-          {t} {fmt} {search} {onSearch} {scope} {setScope} {limit} {setLimit} {openColumns} {everywhere} {showOnly} {found} {openFound}
-          {filters} {setFilters} bind:grid bind:cell {selectedTable} {shownColumns} {shownRows} {nullText} {showStatus} {showError}
-          {gridActions} {columns} {hidden} {markedRows} {toggleMark} {dataExtra} {dataSort} {sortBy} {rowCount} {rows} {range}
-          {matchCount} {offset} {busy} {goPage} bind:onlyMarked
+          t={s.t} fmt={s.fmt} search={s.search} {onSearch} scope={s.scope} {setScope} limit={s.limit} {setLimit} {openColumns} everywhere={s.everywhere} showOnly={s.showOnly} found={s.found} {openFound}
+          filters={s.filters} {setFilters} bind:grid={s.grid} bind:cell={s.cell} selectedTable={s.selectedTable} shownColumns={s.shownColumns} shownRows={s.shownRows} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError}
+          {gridActions} columns={s.columns} hidden={s.hidden} markedRows={s.markedRows} {toggleMark} {dataExtra} dataSort={s.dataSort} {sortBy} rowCount={s.rowCount} rows={s.rows} range={s.range}
+          matchCount={s.matchCount} offset={s.offset} busy={s.busy} {goPage} bind:onlyMarked={s.onlyMarked}
         />
       {/if}
     </main>
   </div>
 
-  <StatusBar {t} {logOpen} {setLog} {copyLog} {log} {logText} {headline} {unread} {hidden} {source} {openStatusMenu} />
+  <StatusBar t={s.t} logOpen={s.logOpen} setLog={s.setLog} {copyLog} log={s.log} logText={s.logText} headline={s.headline} unread={s.unread} hidden={s.hidden} source={s.source} {openStatusMenu} />
 
-  {#if contextMenu?.table}
-    {@const text = t(favorites.has(contextMenu.table) ? 'fav.remove' : 'fav.add')}
-    <div class="context" role="menu" aria-label={text} style="left: {contextMenu.x}px; top: {contextMenu.y}px" use:keepInside={false}>
-      <button type="button" role="menuitem" use:focusNow onclick={() => setFavorite(contextMenu.table)}>{text}</button>
+  {#if s.contextMenu?.table}
+    {@const text = s.t(s.favorites.has(s.contextMenu.table) ? 'fav.remove' : 'fav.add')}
+    <div class="context" role="menu" aria-label={text} style="left: {s.contextMenu.x}px; top: {s.contextMenu.y}px" use:keepInside={false}>
+      <button type="button" role="menuitem" use:focusNow onclick={() => setFavorite(s.contextMenu.table)}>{text}</button>
     </div>
-  {:else if contextMenu}
-    <div class="context" role="menu" aria-label={t('status.copy')} style="left: {contextMenu.x}px; top: {contextMenu.y}px" use:keepInside>
-      <button type="button" role="menuitem" use:focusNow onclick={copyStatus}>{t('status.copy')}</button>
+  {:else if s.contextMenu}
+    <div class="context" role="menu" aria-label={s.t('status.copy')} style="left: {s.contextMenu.x}px; top: {s.contextMenu.y}px" use:keepInside>
+      <button type="button" role="menuitem" use:focusNow onclick={copyStatus}>{s.t('status.copy')}</button>
     </div>
   {/if}
 </div>
 
-<svelte:window onclick={() => ((openMenu = null), (contextMenu = null))} onkeydown={shortcut} />
+<svelte:window onclick={() => ((s.openMenu = null), (s.contextMenu = null))} onkeydown={shortcut} />
 
 <style>
   /* NIVEL BASICO: Cores em variaveis; o tema (Settings > Theme) troca o esquema da janela */
