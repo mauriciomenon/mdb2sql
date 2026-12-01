@@ -3,7 +3,7 @@
 // (clicar, digitar, abrir, salvar, sair, Enter, cancelar, habilitar/desabilitar, textos na tela) esta em app.spec.js, que
 // monta a tela de verdade, e no backend em src/backend/tests.rs.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import en from './i18n/en.js';
 import CATALOG_ES from './i18n/es.js';
@@ -295,4 +295,17 @@ test('main.rs: no command runs blocking work on the async runtime threads', () =
     const body = main.match(new RegExp(`#\\[tauri::command\\]\\nasync fn ${cmd}\\(\\s*app: AppHandle[\\s\\S]*?\\n\\}\\n`))?.[0] ?? '';
     assert.match(body, /\n {4}blocking\(app,/, cmd);
   }
+});
+
+// trava de estrutura (dono 01/12): o total do app (backend src e ui/src), o dos testes e os dois mains nao crescem sem
+// decisao, para o codigo nao voltar para o main nem se duplicar. Sem teto por arquivo; tetos do fecho da 1.4.1, so descem
+test('structure caps: source total, test total and the two main files', () => {
+  const CAPS = { source: 9157, tests: 5662, 'src/main.rs': 809, 'ui/src/App.svelte': 287 };
+  const root = new URL('../../', import.meta.url);
+  const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;
+  const files = ['src', 'ui/src'].flatMap((dir) => readdirSync(new URL(dir, root), { recursive: true }).map((f) => `${dir}/${f.replaceAll('\\', '/')}`)).filter((f) => /\.(rs|svelte|js|css)$/.test(f));
+  const isTest = (f) => /(\.test\.js|\.spec\.js|\/tests\.rs)$/.test(f);
+  const sum = (list) => list.reduce((n, f) => n + lines(f), 0);
+  const found = { source: sum(files.filter((f) => !isTest(f))), tests: sum(files.filter(isTest)), 'src/main.rs': lines('src/main.rs'), 'ui/src/App.svelte': lines('ui/src/App.svelte') };
+  for (const [key, cap] of Object.entries(CAPS)) assert.ok(found[key] <= cap, `${key}: ${found[key]} linhas, teto ${cap}`);
 });
