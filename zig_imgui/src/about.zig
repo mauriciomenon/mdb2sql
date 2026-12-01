@@ -338,10 +338,10 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try std.testing.expectEqual(6, std.mem.count(u8, ui, "if (tabItem(idLabel("));
     try std.testing.expectEqual(1, std.mem.count(u8, ui, "ig.igBeginTabItem("));
     // a busca com a janela de progresso e Cancelar, desenhada a cada quadro com as outras janelas
-    try expectOrder("fn drawTermsProgress(", &.{ "app.slot.busyWith(.terms)", "igOpenPopup_Str(title, 0)", "\"terms_progress\"", "igProgressBar(", "app.slot.cancel()" });
+    try expectOrder("fn drawProgress(", &.{ "dbm.screen.progressWindow(app.slot.req.kind, app.saving)", "igOpenPopup_Str(title, 0)", "igProgressBar(", "app.slot.cancel()", "\"terms_progress\"" });
     // checkout do Windows (core.autocrlf) traz CRLF no main.zig embutido
-    try std.testing.expect(std.mem.indexOf(u8, ui, "app.drawPrefs();\n        app.drawTermsProgress();") != null or
-        std.mem.indexOf(u8, ui, "app.drawPrefs();\r\n        app.drawTermsProgress();") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, "app.drawPrefs();\n        app.drawProgress();") != null or
+        std.mem.indexOf(u8, ui, "app.drawPrefs();\r\n        app.drawProgress();") != null);
 }
 
 // a espera parada (review 30/11) e o +32 px dos botoes rodam em screen.zig ("idle: ...", "same button width: ...")

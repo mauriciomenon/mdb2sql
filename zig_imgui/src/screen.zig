@@ -41,6 +41,19 @@ pub fn exportScopeWidth(total: u64, comptime width: fn ([]const u8) f32, pad: f3
     return w;
 }
 
+// !T: The jobs with a progress window (title, text, bar and Cancel), as Python: the Advanced Search, an export and File >
+// Save, which says Save / "Saving to <file>" (decision 10; ZI-A3: the export had only the status bar). The status bar
+// then shows only the text: no second Cancel behind the window (ZI-D1). `none`: the status bar has the progress.
+pub const ProgressWindow = enum { none, terms, export_, save };
+
+pub fn progressWindow(job: worker.Kind, saving: bool) ProgressWindow {
+    return switch (job) {
+        .terms => .terms,
+        .export_ => if (saving) .save else .export_,
+        else => .none,
+    };
+}
+
 // !T: A row of `n` dialog buttons that does not fit `avail` (the export question in the 720 px window): as many as fit
 // stay on each line, right-aligned, and the rest go down; nothing is cut. Returns the buttons per line (at least 1).
 pub fn buttonsPerLine(n: usize, bw: f32, gap: f32, avail: f32) usize {
@@ -321,6 +334,13 @@ test "dialog buttons (decision 2): the widest text in the 3 languages + 32, neve
     try t.expectEqual(@as(f32, widest.len + 32), exportScopeWidth(1_234_567, byteWidth, 32));
     // 1 linha: o singular; poucas linhas: a largura comum da barra
     try t.expectEqual(@as(f32, "Solo la 1 fila encontrada".len + 32), exportScopeWidth(1, byteWidth, 32));
+}
+
+test "progress window: Advanced Search, export and File > Save (titled Save); the other jobs only in the status bar" {
+    try t.expectEqual(ProgressWindow.terms, progressWindow(.terms, false));
+    try t.expectEqual(ProgressWindow.export_, progressWindow(.export_, false));
+    try t.expectEqual(ProgressWindow.save, progressWindow(.export_, true));
+    for ([_]worker.Kind{ .open, .counts, .select, .sql, .search_all }) |k| try t.expectEqual(ProgressWindow.none, progressWindow(k, false));
 }
 
 test "Preferences: Enter applies OK unless Cancel had the focus; a click on OK always applies" {

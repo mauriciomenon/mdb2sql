@@ -175,26 +175,23 @@ pub fn drawStatus(app: *App) void {
         const total = app.slot.progress.total.load(.monotonic);
         ig.igAlignTextToFramePadding();
         var wb: [600]u8 = undefined;
+        const window = dbm.screen.progressWindow(r.kind, app.saving);
         const what = switch (r.kind) {
             .open => if (query.sourceKind(zstr(&r.path)) catch .duckdb == .access) tr("busy_converting") else tr("busy_opening"),
             .counts => tr("busy_opening"), // a ultima parte da abertura: a coluna Linhas (so aparece se passar de 0.15 s)
             .select, .reload, .terms_page => tr("busy_loading"),
             .sql, .terms_copy => tr("busy_running"),
-            .export_ => tr("busy_exporting"),
             .search_all => tr("busy_searching"),
-            // "Pesquisando termos: tabela 3 de 287 (RANGER_SOSTAT)"
-            .terms => blk: {
-                const names = app.db.table_names;
-                const at = if (r.terms_only) |o| o else @min(done, names.len -| 1);
-                break :blk i18n.fmt(&wb, "terms_progress", .{ @min(done + 1, @max(total, 1)), @max(total, 1), if (at < names.len) names[at] else "" });
-            },
+            // o texto da janela de progresso: "Pesquisando termos: tabela 3 de 287 (RANGER_SOSTAT)", "Exportando para X"
+            .export_, .terms => app.progressText(&wb, window),
         };
         textT("busy_elapsed", .{ what, elapsed });
-        if (total > 0 and (r.kind == .open or r.kind == .counts or r.kind == .export_ or r.kind == .search_all or r.kind == .terms)) {
+        // a barra e o Cancelar ficam na janela de progresso: nada duplicado atras dela (ZI-D1)
+        if (window != .none) return;
+        if (total > 0 and (r.kind == .open or r.kind == .counts or r.kind == .search_all)) {
             ig.igSameLine(0, -1);
             var buf: [64]u8 = undefined;
-            const unit = if (r.kind != .export_ or r.export_kind.countsTables()) i18n.trCount("unit_tables", total) else i18n.trCount("unit_rows", total);
-            const overlay = i18n.fmtZ(&buf, "progress_overlay", .{ done, total, unit });
+            const overlay = i18n.fmtZ(&buf, "progress_overlay", .{ done, total, i18n.trCount("unit_tables", total) });
             const frac: f32 = @floatCast(@as(f64, @floatFromInt(@min(done, total))) / @as(f64, @floatFromInt(total)));
             ig.igProgressBar(frac, .{ .x = 240, .y = 0 }, overlay);
         }

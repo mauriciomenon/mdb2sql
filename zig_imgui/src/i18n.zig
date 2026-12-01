@@ -387,7 +387,7 @@ test "no lecturing hints and no copyright line in any catalog" {
             try t.expect(std.mem.indexOf(u8, s, "->") == null and !std.mem.startsWith(u8, s, "< ") and !std.mem.endsWith(u8, s, " >"));
         }
         // mensagens do app sem "..." (o log e a barra de status mostram estas)
-        inline for (.{ "busy_converting", "busy_opening", "busy_loading", "busy_running", "busy_exporting", "log_discarded", "status_loaded", "status_closed" }) |k|
+        inline for (.{ "busy_converting", "busy_opening", "busy_loading", "busy_running", "export_running", "save_running", "log_discarded", "status_loaded", "status_closed" }) |k|
             try t.expect(std.mem.indexOf(u8, @field(C, k), "...") == null);
     }
 }

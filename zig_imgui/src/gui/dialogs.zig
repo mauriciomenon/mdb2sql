@@ -147,31 +147,65 @@ pub fn drawPrefs(app: *App) void {
     }
 }
 
-// Pesquisa Avancada rodando: a janela de progresso com Cancelar (e Esc), como nas outras 3 (revisao 30/11); some
-// quando a busca termina ou para
-pub fn drawTermsProgress(app: *App) void {
+// A janela de progresso (Pesquisa Avancada, exportar e Arquivo > Salvar, como o Python): titulo, texto (quebra a linha),
+// a barra e Cancelar, o padrao (Enter, Esc e o X tambem cancelam); abre depois de 0,15 s e some quando o trabalho termina
+// ou e cancelado. A pergunta de sair com a exportacao rodando passa na frente (Voltar traz a janela de volta)
+pub fn drawProgress(app: *App) void {
+    const kind = dbm.screen.progressWindow(app.slot.req.kind, app.saving);
     var tb: [96]u8 = undefined;
-    const title = idLabel(&tb, "tab_terms", "terms_progress");
-    const running = app.slot.busyWith(.terms);
+    const title = switch (kind) {
+        .terms => idLabel(&tb, "terms_run", "progress"),
+        .save => idLabel(&tb, "btn_save", "progress"),
+        else => idLabel(&tb, "menu_export", "progress"),
+    };
+    const running = kind != .none and app.slot.busy() and app.exit_ask == null and !app.slot.progress.cancel.load(.monotonic);
     if (running and ig.igGetTime() - app.busy_since > 0.15 and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
     centerNext();
-    if (!ig.igBeginPopupModal(title, null, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) return;
+    var open = true;
+    if (!ig.igBeginPopupModal(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) {
+        if (!open) app.slot.cancel(); // o X
+        return;
+    }
     defer ig.igEndPopup();
     if (capture_on) geo.geoBegin();
     defer if (capture_on) geo.geoEnd("progress");
     if (!running) return ig.igCloseCurrentPopup();
     const done = app.slot.progress.done.load(.monotonic);
     const total = app.slot.progress.total.load(.monotonic);
-    const names = app.db.table_names;
-    const at = if (app.slot.req.terms_only) |o| o else @min(done, names.len -| 1);
+    const bar_w = ig.igGetFontSize() * 26;
     var wb: [600]u8 = undefined;
-    textSlice(i18n.fmt(&wb, "terms_progress", .{ @min(done + 1, @max(total, 1)), @max(total, 1), if (at < names.len) names[at] else "" }));
+    ig.igPushTextWrapPos(ig.igGetCursorPosX() + bar_w);
+    textSlice(progressText(app, &wb, kind));
+    ig.igPopTextWrapPos();
     const frac: f32 = if (total == 0) 0 else @floatCast(@as(f64, @floatFromInt(@min(done, total))) / @as(f64, @floatFromInt(total)));
-    ig.igProgressBar(frac, .{ .x = ig.igGetFontSize() * 26, .y = 0 }, "");
+    var ob: [64]u8 = undefined;
+    const r = &app.slot.req;
+    const unit = if (r.export_kind.countsTables()) i18n.trCount("unit_tables", total) else i18n.trCount("unit_rows", total);
+    ig.igProgressBar(frac, .{ .x = bar_w, .y = 0 }, if (kind == .terms or total == 0) "" else i18n.fmtZ(&ob, "progress_overlay", .{ done, total, unit }));
     const bw = dialogButtonWidth(&.{"cancel"});
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
-    if (sizedButton(tr("cancel"), bw, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) app.slot.cancel();
+    const cancel = sizedButton(tr("cancel"), bw, false);
     if (capture_on) geo.geoButton("cancel");
+    focusOnAppear(); // Cancelar: o botao padrao (o Enter, como o Python)
+    if (cancel or !open or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) app.slot.cancel();
+}
+
+// O texto do trabalho com janela: "Pesquisando termos: tabela 3 de 287 (RANGER_SOSTAT)", "Exportando para X.csv",
+// "Salvando em X.sqlite" (a barra de baixo mostra o mesmo)
+pub fn progressText(app: *const App, buf: []u8, kind: dbm.screen.ProgressWindow) []const u8 {
+    const r = &app.slot.req;
+    const name = std.fs.path.basename(r.destPath());
+    switch (kind) {
+        .terms => {
+            const done = app.slot.progress.done.load(.monotonic);
+            const total = app.slot.progress.total.load(.monotonic);
+            const names = app.db.table_names;
+            const at = if (r.terms_only) |o| o else @min(done, names.len -| 1);
+            return i18n.fmt(buf, "terms_progress", .{ @min(done + 1, @max(total, 1)), @max(total, 1), if (at < names.len) names[at] else "" });
+        },
+        .save => return i18n.fmt(buf, "save_running", .{name}),
+        else => return i18n.fmt(buf, "export_running", .{name}),
+    }
 }
 
 pub fn applyPrefs(app: *App, w: PrefsWindow) void {

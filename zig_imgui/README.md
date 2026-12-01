@@ -70,7 +70,8 @@ the type of the open file already chosen (Access and SQLite: SQLite; DuckDB: Duc
 itself the box suggests `<name> (copy)`. **File > Save as...** (Ctrl+Shift+S) is the same box, starting in the last
 folder saved or exported to. `.mdb`/`.accdb` files cannot be written (the box title and About say so). A converted
 Access saved as SQLite is a copy of the temporary file; the other cases are the database export (written to
-`<file>.part` first, progress, **Cancel**).
+`<file>.part` first, in a progress window titled Save, `Saving to <file>`, with **Cancel**). Every export has the same
+window, titled Export, `Exporting to <file>`; Enter, Esc and the X of these windows are Cancel.
 
 Saved as SQLite or DuckDB, the conversion is kept in the settings with the key of the Access file (path, size and
 modification date): opening the same, unchanged Access file again, also in a later run, opens the saved file at once,
@@ -162,7 +163,7 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   and "," decimal with "." thousands, a thousands mark only before groups of 3 digits (1,234 = 1.234 or 1234; 216,0 =
   216, never 2160; 0,1 = 0.1; 216 finds 216.0 and 216 in numeric columns, not 2160 or 216.5); a text column compares
   as text (no number is read inside a text cell); contains: the cell holds the term ignoring case; every column of
-  every table in the scope, numbers and dates as text. The search runs in the database, with progress `Searching terms: table i of n (name)` and **Cancel**. Then the summary
+  every table in the scope, numbers and dates as text. The search runs in the database, in a window titled Search terms with `Searching terms: table i of n (name)`, a bar and **Cancel** (also Enter, Esc and the X). Then the summary
   `<found> of <n> terms found: <rows> rows in <tables> tables` on the first line of the result area, the tables with
   rows found as `<table> (<rows>)` and the grid of the chosen one: only the table's columns, with their names, order
   and types; each row found once, in the order of the first pasted term that found it and then of the table; limited

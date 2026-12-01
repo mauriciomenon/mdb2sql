@@ -210,7 +210,8 @@ pub const App = struct {
 
     // dialogos (gui/dialogs.zig)
     pub const drawPrefs = dialogs.drawPrefs;
-    pub const drawTermsProgress = dialogs.drawTermsProgress;
+    pub const drawProgress = dialogs.drawProgress;
+    pub const progressText = dialogs.progressText;
     pub const applyPrefs = dialogs.applyPrefs;
     pub const drawAbout = dialogs.drawAbout;
     pub const drawDisplayWarning = dialogs.drawDisplayWarning;
@@ -298,7 +299,7 @@ pub const App = struct {
         defer ig.igEnd();
         app.drawAbout();
         app.drawPrefs();
-        app.drawTermsProgress();
+        app.drawProgress();
         app.drawExit();
         app.drawExportScope();
         app.drawReplace();

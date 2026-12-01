@@ -53,7 +53,7 @@ pub fn geoEnd(dialog: []const u8) void {
     geo_seen = dialog;
 }
 
-const State = enum { lang, about, prefs_general, prefs_terms, prefs_search, columns, export_scope, replace, exit_unsaved, exit_export, display, progress };
+const State = enum { lang, about, prefs_general, prefs_terms, prefs_search, columns, export_scope, replace, exit_unsaved, exit_export, display, progress, save_progress };
 const langs = [_]i18n.Lang{ .en, .pt_br, .es };
 const states = std.enums.values(State);
 
@@ -77,8 +77,8 @@ pub fn step(c: *Capture, app: *App) void {
         c.dlg_frame += 1;
         return;
     }
-    // progresso: so com a pesquisa rodando ha meio segundo (a janela abre aos 0,15 s)
-    if (st == .progress and f == 3 and !(app.slot.busyWith(.terms) and ig.igGetTime() - app.busy_since > 0.5)) {
+    // progresso: so com a pesquisa (ou o Salvar) rodando ha meio segundo (a janela abre aos 0,15 s)
+    if ((st == .progress or st == .save_progress) and f == 3 and !(app.slot.busyWith(if (st == .progress) .terms else .export_) and ig.igGetTime() - app.busy_since > 0.5)) {
         if (app.slot.busy()) return;
         c.note(app.gpa, std.fmt.bufPrint(&nb, "progress ({t}): the search ended before the check", .{i18n.lang}) catch "progress");
         return next(c);
@@ -149,6 +149,12 @@ fn open(c: *Capture, app: *App, st: State) void {
             app.terms_text[text.len] = 0;
             app.countTerms();
             app.want_terms = true;
+        },
+        // Arquivo > Salvar em Excel: a janela "Salvar" com "Salvando em ..." (o Esc cancela)
+        .save_progress => {
+            const p = std.fs.path.join(app.gpa, &.{ c.out_dir, "x_dialogs_save.xlsx" }) catch return;
+            defer app.gpa.free(p);
+            app.saveTo(p, .xlsx);
         },
     }
 }
