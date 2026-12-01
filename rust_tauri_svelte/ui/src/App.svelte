@@ -7,7 +7,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { getCurrentWebview } from '@tauri-apps/api/webview';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import TopBar from './TopBar.svelte';
   import DataTab from './DataTab.svelte';
   import TermsTab from './TermsTab.svelte';
@@ -64,11 +64,15 @@
       }),
     ];
     // Linux sem X11 (janela no Wayland de reserva): aviso a cada abertura, enquanto a condicao existir
-    invoke('display_warning').then((warning) => {
+    invoke('display_warning').then(async (warning) => {
       if (!warning) return;
       s.x11 = warning;
       s.note('warning', { render: () => `${s.t('x11.title')}: ${s.x11Text}` });
       s.x11Dialog.showModal();
+      await tick();
+      // Copiar e OK com a mesma largura, a dos dois textos nos 3 idiomas (TA-D3)
+      const copy = s.x11Dialog.querySelector('.command button');
+      s.sameSize(s.x11Dialog.querySelector('.actions'), [['common.ok']], copy ? [[copy, ['x11.copy']]] : []);
       s.x11Dialog.querySelector('button.default').focus();
     });
     // o app caiu antes? os SQLite convertidos que ficaram para tras somem (pastas temporarias e as de originais que

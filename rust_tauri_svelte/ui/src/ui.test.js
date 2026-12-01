@@ -20,6 +20,16 @@ const rule = (text, sel) => text.match(new RegExp(`\\n {2}${sel.replace(/[.[\]()
 
 // ---------- CSS ----------
 
+// padrao dos dialogos 01/12 (TA-A10, TA-A11, TA-D3): o Sobre do tamanho do conteudo (sem os 648 px fixos); o Copiar do
+// aviso sem padding proprio (29 px, como os outros botoes); o tipo fora do Colunas
+test('About as wide as its content, Copy without its own padding, Columns without the type', () => {
+  const dialogs = css('./Dialogs.svelte');
+  assert.match(rule(dialogs, 'dialog.about'), /width: max-content;/);
+  assert.doesNotMatch(rule(dialogs, 'dialog.about'), /648px/);
+  assert.doesNotMatch(rule(dialogs, 'dialog.x11 .command button'), /padding/);
+  assert.doesNotMatch(dialogs, /column-list small/);
+});
+
 // padrao dos dialogos 01/12 (decisao 14, TA-A8, TA-A9): Preferencias da aba com minimo de 340 px, as de Configuracoes
 // com 460 (a caixa inteira); as duas paginas no mesmo lugar (grid), a inativa invisivel: a caixa nao muda ao trocar a
 // aba; as abas sem estilo proprio (as da janela, so sem a margem dos botoes de dialogo)

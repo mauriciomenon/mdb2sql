@@ -9,8 +9,10 @@ export function attachDialogs(s) {
   // fica igual em qualquer idioma). labels = [chave, valores] de cada botao, na ordem da tela
   // NIVEL TECNICO: each text is measured in a hidden copy of its own button (same class and font), never in the buttons
   // Svelte renders; the height is the same because every button is one line (nowrap) with the same padding
-  function sameSize(actions, labels) {
-    const buttons = [...actions.querySelectorAll(':scope > button')];
+  // extra: [botao, [chave, valores]] de fora da linha que tambem fica com a mesma largura (o Copiar do aviso de tela)
+  function sameSize(actions, labels, extra = []) {
+    const buttons = [...actions.querySelectorAll(':scope > button'), ...extra.map(([button]) => button)];
+    labels = [...labels, ...extra.map(([, label]) => label)];
     let width = 0;
     buttons.forEach((button, i) => {
       const probe = button.cloneNode(false);
@@ -57,6 +59,7 @@ export function attachDialogs(s) {
     try {
       s.aboutInfo = await invoke('about', { svelteVersion: __SVELTE_VERSION__ });
       s.aboutDialog.showModal();
+      s.sameSize(s.aboutDialog.querySelector('.actions'), [['common.close']]);
       s.aboutDialog.querySelector('button.default').focus(); // Enter = Fechar (o showModal focaria o 1o link)
     } catch (err) {
       s.showError(err);

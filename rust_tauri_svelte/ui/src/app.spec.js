@@ -276,7 +276,7 @@ test('a file dropped on the window opens, unless a dialog is open or the app is 
   await dropHandler({ payload: { type: 'drop', paths: ['C:\\db\\v.duckdb'] } });
   await settle();
   expect(count('load_database')).toBe(2);
-  await fireEvent.click(within(dialog('about')).getByRole('button', { name: 'Close' }));
+  await fireEvent.click(dialog('about').querySelector('.actions button'));
   backend.load_database = hold('load_database');
   await openPath('C:\\db\\w.duckdb');
   await waitFor(() => expect(held.load_database).toHaveLength(1));
@@ -980,10 +980,11 @@ test('About: the same lines in the 4 versions, then the two links', async () => 
   await openApp();
   await pick('Help', 'About mdb2sql');
   const about = dialog('about');
-  await waitFor(() => expect(document.activeElement).toBe(within(about).getByRole('button', { name: 'Close' })));
+  await waitFor(() => expect(document.activeElement).toBe(about.querySelector('.actions button')));
   expect(last('about')).toEqual({ svelteVersion: expect.stringMatching(/^5\.\d+\.\d+/) });
-  expect(about.querySelector('h2').textContent).toBe('MDB2SQL (Rust)');
+  expect(about.querySelector('h2').textContent).toBe('About mdb2sql'); // TA-D2: o titulo do Python, Go e Zig
   expect([...about.querySelectorAll('p:not(.links)')].map((p) => p.textContent)).toEqual([
+    'MDB2SQL (Rust)',
     'Version 1.3.0 - commit 0123456789abcdef0123456789abcdef01234567 - 2026-11-26',
     'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0',
     'Tools: SQLite 3.50.4, DuckDB 1.4.2, mdbtools 1.0.1',
@@ -1026,7 +1027,7 @@ test('About shows the app icon at the left of the text, as Python', async () => 
   expect(icon.getAttribute('src')).toMatch(/icon\.png$/);
   // a imagem e o bloco do texto lado a lado: a imagem primeiro, o titulo, as linhas e os links no bloco ao lado
   const text = icon.nextElementSibling;
-  expect([text.querySelector('h2')?.textContent, text.querySelectorAll('p:not(.links)').length, !!text.querySelector('.links')]).toEqual(['MDB2SQL (Rust)', 6, true]);
+  expect([text.querySelector('h2')?.textContent, text.querySelectorAll('p:not(.links)').length, !!text.querySelector('.links')]).toEqual(['About mdb2sql', 7, true]);
 });
 
 // REGRA_X11: aviso curto, link Ajuda (abre no navegador), comando com Copiar; a mesma linha no Log
@@ -1046,6 +1047,47 @@ test('X11 warning: short lines, a Help link and a Copy button for the command', 
   expect(last('plugin:opener|open_url')).toEqual({ url: 'https://example.org/x11' });
   await fireEvent.click(within(x11).getByRole('button', { name: 'OK' }));
   expect(await logText()).toMatch(/Display mode: X11 unavailable; using Wayland\. X server not responding \(DISPLAY=:0\) Debian: sudo apt install xwayland/);
+});
+
+// padrao dos dialogos 01/12 (TA-D2, TA-D3, TA-D5, TA-A10, TA-A11, decisoes 1 a 3 e 11): Sobre com o titulo "Sobre o
+// mdb2sql" e "MDB2SQL (Rust)" na 1a linha; Fechar, OK e Copiar da largura padrao e sem cor de destaque; Copiar = OK;
+// Colunas so com o nome e Enter fecha de qualquer lugar; o X fecha as tres
+test('About, display warning and Columns: titles, same-size buttons without accent, Enter and the X', async () => {
+  backend.display_warning = () => ({ missing: 'no_server', display: ':0', distro: 'Debian', command: 'sudo apt install xwayland', link: 'https://example.org/x11' });
+  await openApp();
+  const x11 = dialog('x11');
+  await waitFor(() => expect(document.activeElement).toBe(within(x11).getByRole('button', { name: 'OK' })));
+  const copy = within(x11).getByRole('button', { name: 'Copy' });
+  const ok = within(x11).getByRole('button', { name: 'OK' });
+  await waitFor(() => expect(copy.style.width).toBe(widest(['x11.copy', 'common.ok'])));
+  expect(ok.style.width).toBe(copy.style.width);
+  expect([ok.classList.contains('secondary'), ok.classList.contains('default')]).toEqual([true, true]);
+  await fireEvent.click(x11.querySelector('.dialog-x'));
+  expect(x11.open).toBe(false);
+
+  await pick('Help', 'About mdb2sql');
+  const about = dialog('about');
+  await waitFor(() => expect(about.open).toBe(true));
+  expect(about.querySelector('h2').textContent).toBe('About mdb2sql');
+  expect(about.querySelector('h2 + p').textContent).toBe('MDB2SQL (Rust)');
+  const close = about.querySelector('.actions button');
+  expect([close.classList.contains('secondary'), close.style.width]).toEqual([true, widest(['common.close'])]);
+  await fireEvent.click(about.querySelector('.dialog-x'));
+  expect(about.open).toBe(false);
+
+  await fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
+  const columns = dialog('columns');
+  expect(columns.querySelector('.column-list small')).toBeNull();
+  expect(columns.querySelector('.column-list label').textContent.trim()).toBe('ID');
+  expect(columns.querySelector('.actions button.default').classList.contains('secondary')).toBe(true);
+  const box = within(columns).getAllByRole('checkbox')[1];
+  await fireEvent.keyDown(box, { key: 'Enter' });
+  expect(columns.open).toBe(false);
+  await fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
+  await fireEvent.keyDown(within(columns).getByRole('button', { name: 'Hide all' }), { key: 'Enter' });
+  expect(columns.open).toBe(true); // num botao, Enter faz o dele
+  await fireEvent.click(columns.querySelector('.dialog-x'));
+  expect(columns.open).toBe(false);
 });
 
 // ---------- pesquisa da aba Dados ----------
@@ -1201,7 +1243,7 @@ test('the Columns dialog never hides the last visible column and acts on the lis
   const searchBox = within(box).getByRole('searchbox', { name: 'Filter columns' });
   const list = within(box).getByRole('group', { name: 'Visible columns' });
   expect(searchBox.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(labels(box).length).toBe(3);
+  expect(labels(box.querySelector('.actions')).length).toBe(3); // os 3 da linha de baixo (o X fica no canto)
   const actions = [...box.querySelectorAll('.actions > button')];
   expect(actions.map((b) => b.style.width)).toEqual(Array(3).fill(widest(['columns.showAll', 'columns.hideAll', 'common.close'])));
   const boxes = () => within(list).queryAllByRole('checkbox').map((c) => [c.closest('label').querySelector('span').textContent, c.checked, c.disabled]);

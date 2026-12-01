@@ -22,13 +22,16 @@
 </script>
 
   <dialog bind:this={aboutDialog} class="about" aria-labelledby="about-title">
+    <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => aboutDialog.close()}>×</button>
     {#if aboutInfo}
       <!-- secao 18 b: igual nas 4, "MDB2SQL (Rust)" e as linhas de aboutLines, nada mais; os links por ultimo. A esquerda o
            icone do app, 72 x 72, no alto e a 16 px do texto, como o Python (dono 01/12) -->
       <div class="about-body">
         <img class="about-icon" src={appIcon} alt="" width="72" height="72" />
         <div>
-          <h2 id="about-title">{t('about.title')}</h2>
+          <!-- "Sobre o mdb2sql" no titulo e "MDB2SQL (Rust)" na 1a linha, como Python, Go e Zig (TA-D2) -->
+          <h2 id="about-title">{t('help.about')}</h2>
+          <p>{t('about.title')}</p>
           {#each aboutLines as line}
             <p>{line}</p>
           {/each}
@@ -41,11 +44,14 @@
         </div>
       </div>
     {/if}
-    <button type="button" class="default" onclick={() => aboutDialog.close()}>{t('common.close')}</button>
+    <div class="actions">
+      <button type="button" class="secondary default close" onclick={() => aboutDialog.close()}>{t('common.close')}</button>
+    </div>
   </dialog>
 
   <!-- Linux: X11 indisponivel, janela no Wayland (reserva); texto selecionavel -->
   <dialog bind:this={x11Dialog} class="x11" aria-labelledby="x11-title">
+    <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => x11Dialog.close()}>×</button>
     <h2 id="x11-title">{t('x11.title')}</h2>
     {#if x11}
       <p>{t('x11.wayland')}</p>
@@ -60,7 +66,7 @@
     {/if}
     <div class="actions">
       <a href={x11?.link} onclick={(e) => openLink(e, x11.link)} onauxclick={(e) => e.preventDefault()}>{t('x11.help')}</a>
-      <button type="button" class="close default" onclick={() => x11Dialog.close()}>{t('common.ok')}</button>
+      <button type="button" class="secondary default close" onclick={() => x11Dialog.close()}>{t('common.ok')}</button>
     </div>
   </dialog>
 
@@ -166,8 +172,15 @@
     class="columns"
     aria-labelledby="columns-title"
     onclose={() => (columnSearch = '')}
+    onkeydown={(e) => {
+      // Enter fecha de qualquer lugar (o filtro, uma caixa), como nas outras caixas; num botao, ele faz o seu (TA-D5)
+      if (e.key !== 'Enter' || e.target.closest('button')) return;
+      e.preventDefault();
+      columnsDialog.close();
+    }}
     style="--cell: {columnCellWidth(columns)}"
   >
+    <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => columnsDialog.close()}>×</button>
     <h2 id="columns-title">{t('columns.title', { table: selectedTable })}</h2>
     <input
       class="column-search"
@@ -175,11 +188,11 @@
       bind:value={columnSearch}
       aria-label={t('columns.search')}
       placeholder={t('columns.search')}
-      onkeydown={(e) => e.key === 'Enter' && columnsDialog.close()}
     />
     <div class="column-list" role="group" aria-label={t('columns.list')}>
       {#each listedColumns as col (col.name)}
-        <label title="{col.name} ({col.type})">
+        <!-- so o nome, como o Python (TA-A11) -->
+        <label>
           <input
             type="checkbox"
             checked={!hidden.has(col.name)}
@@ -187,7 +200,6 @@
             onchange={() => (hidden = toggleShown(hidden, col.name, columns.length))}
           />
           <span>{col.name}</span>
-          <small>{col.type}</small>
         </label>
       {:else}
         <p class="none">{t('columns.none')}</p>
@@ -197,7 +209,7 @@
       <button type="button" class="secondary" onclick={() => (hidden = setListed(hidden, listedColumns.map((c) => c.name), false))}>{t('columns.showAll')}</button>
       <button type="button" class="secondary" onclick={() => (hidden = setListed(hidden, listedColumns.map((c) => c.name), true, columns.length))}>{t('columns.hideAll')}</button>
       <span>{t('columns.count', { shown: shownColumns.length, total: columns.length })}</span>
-      <button type="button" class="close default" onclick={() => columnsDialog.close()}>{t('common.close')}</button>
+      <button type="button" class="secondary default close" onclick={() => columnsDialog.close()}>{t('common.close')}</button>
     </div>
   </dialog>
 
@@ -275,10 +287,15 @@
     margin-top: 16px;
   }
 
-  /* Sobre: largura para a linha do commit (40 digitos) caber inteira ao lado do icone (560 + 72 + 16) */
+  /* Sobre: do tamanho do conteudo (a linha mais longa ao lado do icone), como o Python, ate a janela (TA-A10) */
   dialog.about {
-    width: 648px;
-    max-width: 648px;
+    position: relative;
+    width: max-content;
+    max-width: calc(100vw - 82px);
+  }
+
+  dialog.about .actions {
+    margin-top: 16px;
   }
 
   /* o icone a esquerda, alinhado em cima, 16 px ate o texto (como o Python) */
@@ -310,6 +327,7 @@
 
   /* Colunas...: ~65% da janela (420 a 900 px), ate 70% da altura; titulo, busca e botoes fixos, so a lista rola */
   dialog.columns {
+    position: relative;
     box-sizing: border-box;
     width: clamp(420px, 65vw, 900px);
     max-width: calc(100vw - 32px);
@@ -380,13 +398,6 @@
     background: var(--row-hover);
   }
 
-  .column-list small {
-    margin-left: auto;
-    color: var(--muted);
-    font-size: inherit;
-    letter-spacing: 0.04em;
-  }
-
   .column-list .none {
     grid-column: 1 / -1;
     margin: 8px;
@@ -399,6 +410,7 @@
   }
 
   dialog.x11 {
+    position: relative;
     width: 520px;
   }
 
@@ -423,10 +435,10 @@
     user-select: all;
   }
 
+  /* Copiar com a altura e a largura do OK (29 px, sameSize): so sem a margem dos botoes de caixa (TA-D3) */
   dialog.x11 .command button {
+    flex-shrink: 0;
     margin: 0;
-    padding: 2px 10px;
-    font-weight: 400;
   }
 
   dialog.x11 .actions {

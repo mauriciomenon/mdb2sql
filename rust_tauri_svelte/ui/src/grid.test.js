@@ -205,10 +205,11 @@ test('grid shows whole doubles without .0 and NULL as the Show NULL setting says
   // na tela (Exibir NULL nas grades, gravado): app.spec.js "NULL shows empty by default..."
 });
 
-test('Columns... cell fits the longest name and type', () => {
+// padrao dos dialogos 01/12 (TA-A11): a caixa so com o nome, como o Python (o tipo saiu)
+test('Columns... cell fits the longest name', () => {
   const columns = [{ name: 'RTUNO', type: 'DOUBLE' }, { name: 'PNTNAM', type: 'VARCHAR' }];
-  assert.equal(columnCellWidth(columns), 'calc(7.2ch + 7ch + 44px)');
-  assert.equal(columnCellWidth([]), 'calc(1.2ch + 1ch + 44px)'); // tabela sem colunas nao quebra o CSS
+  assert.equal(columnCellWidth(columns), 'calc(7.2ch + 36px)');
+  assert.equal(columnCellWidth([]), 'calc(1.2ch + 36px)'); // tabela sem colunas nao quebra o CSS
 });
 
 test('filters add up, one per column, and keep the value type', () => {

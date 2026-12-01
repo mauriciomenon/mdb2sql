@@ -129,7 +129,8 @@ export function visibleColumns(columns, hidden) {
 // do "0"): maiusculas do Segoe UI tem ~1,2ch e o tipo, menor, ~1ch por letra
 export function columnCellWidth(columns) {
   const longest = (key) => Math.max(1, ...columns.map((col) => String(col[key] ?? '').length));
-  return `calc(${(longest('name') * 1.2).toFixed(1)}ch + ${longest('type')}ch + 44px)`;
+  // a caixa, a margem e um espaco de 8 px (o tipo saiu, como no Python: TA-A11)
+  return `calc(${(longest('name') * 1.2).toFixed(1)}ch + 36px)`;
 }
 
 // novo Set com a coluna trocada de lado (oculta <-> visivel); o Set antigo nao muda
