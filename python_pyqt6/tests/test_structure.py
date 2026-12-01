@@ -1,0 +1,20 @@
+"""Trava de estrutura (dono 01/12): o total do app (src), o total dos testes e a janela principal nao crescem sem
+decisao, para o codigo nao voltar para o main nem se duplicar. Sem teto por arquivo. Os tetos sao os do fecho da
+1.4.1 e so descem (o passo 5 encolhe)."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CAPS = {"src": 6025, "tests": 5400, "src/ui/main_window.py": 330}
+
+
+def lines(paths) -> int:
+    return sum(len(p.read_text(encoding="utf-8").splitlines()) for p in paths)
+
+
+def test_structure_caps() -> None:
+    found = {
+        "src": lines((ROOT / "src").rglob("*.py")),
+        "tests": lines((ROOT / "tests").rglob("*.py")),
+        "src/ui/main_window.py": lines([ROOT / "src/ui/main_window.py"]),
+    }
+    assert all(found[k] <= cap for k, cap in CAPS.items()), f"linhas {found} passaram dos tetos {CAPS}"
