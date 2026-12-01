@@ -313,6 +313,7 @@ pub fn drawAbout(app: *App) void {
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
     if (sizedButton(tr("close"), bw, false) or dialogKeyClose()) ig.igCloseCurrentPopup();
     if (capture_on) geo.geoButton("close");
+    focusOnAppear(); // Fechar: o padrao, com o foco visivel (ZI-A7)
 }
 
 // Linux sem X11: aviso curto da abertura (Wayland por reserva): 2 linhas de texto, a distro com o comando
@@ -326,7 +327,11 @@ pub fn drawDisplayWarning(app: *App) void {
         app.display_shown = true;
     }
     centerNext();
-    if (!ig.igBeginPopupModal(title, null, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) return;
+    var open = true;
+    if (!ig.igBeginPopupModal(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) {
+        if (!open) app.display_warning = null; // o X = OK
+        return;
+    }
     defer ig.igEndPopup();
     if (capture_on) geo.geoBegin();
     defer if (capture_on) geo.geoEnd("display");
@@ -348,7 +353,9 @@ pub fn drawDisplayWarning(app: *App) void {
         textSlice(text[lines_end + 1 .. w.command_start]);
         ig.igSameLine(0, -1);
         const cmd = std.fmt.bufPrintSentinel(&app.display_cmd, "{s}", .{w.command()}, 0) catch "";
-        ig.igSetNextItemWidth(@max(textWidth(cmd) + 2 * ig.igGetStyle().*.FramePadding.x + 4, ig.igGetFontSize() * 12));
+        // a caixa do comando nunca passa da janela (720 px): o resto rola dentro dela e Copiar copia tudo
+        const room = ig.igGetMainViewport().*.Size.x - 2 * px(16) - 2 * px(20) - (ig.igGetCursorPosX() - ig.igGetCursorStartPos().x) - ig.igGetStyle().*.ItemSpacing.x - bw;
+        ig.igSetNextItemWidth(@min(@max(textWidth(cmd) + 2 * ig.igGetStyle().*.FramePadding.x + 4, ig.igGetFontSize() * 12), room));
         _ = ig.igInputText("##displaycmd", &app.display_cmd, app.display_cmd.len + 1, ig.ImGuiInputTextFlags_ReadOnly, null, null);
         ig.igSameLine(0, -1);
         if (ig.igButton(copy_l, .{ .x = bw, .y = 0 })) setClipboard(cmd);
@@ -364,6 +371,7 @@ pub fn drawDisplayWarning(app: *App) void {
         ig.igCloseCurrentPopup();
     }
     if (capture_on) geo.geoButton("ok");
+    focusOnAppear(); // OK: o padrao, com o foco visivel (ZI-A7)
 }
 
 // Perguntas ao sair do programa. Access convertido e nao salvo: "Salvar" a esquerda; "Voltar" e "Sair" a direita,

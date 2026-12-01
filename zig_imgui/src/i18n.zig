@@ -436,7 +436,7 @@ test "tr and fmt follow the current language" {
     var b: [128]u8 = undefined;
     lang = .en;
     try t.expectEqualStrings("File", tr("menu_file"));
-    try t.expectEqualStrings("3 of 7 shown", fmt(&b, "columns_shown", .{ 3, 7 }));
+    try t.expectEqualStrings("3 of 7 visible", fmt(&b, "columns_shown", .{ 3, 7 }));
     try t.expectEqualStrings("Columns of Tipos", fmt(&b, "columns_title", .{"Tipos"}));
     lang = .pt_br;
     try t.expectEqualStrings("Arquivo", tr("menu_file"));

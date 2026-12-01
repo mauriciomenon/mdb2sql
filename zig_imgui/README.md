@@ -124,7 +124,8 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   is in **Settings > Default search scope** (All tables unless changed there); opening a file clears the search and the table filter and goes back to
   it.
 - **Columns...** (Data tab and SQL result; dialog "Columns of <table>"): one check box per column, a box to find a
-  column by name, **Show all** and **Hide all** (with text in the find box they act only on the columns listed).
+  column by name, `<n> of <m> visible`, **Show all**, **Hide all** (with text in the find box they act only on the
+  columns listed) and **Close** (the default, with the keyboard focus; 420 to 900 px at the screen scale).
   Right-click a column header: **Size column to fit**, **Size all columns to fit**, **Hide this column**,
   **Columns...**, **Show all columns** (disabled with no hidden column) and the list of columns with a check mark (a click shows or hides it; the menu stays open). The last visible column
   cannot be hidden. Hidden columns last while the table is open, are not saved, and are still searched and exported.

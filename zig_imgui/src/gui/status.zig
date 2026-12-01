@@ -193,7 +193,7 @@ pub fn drawStatus(app: *App) void {
             var buf: [64]u8 = undefined;
             const overlay = i18n.fmtZ(&buf, "progress_overlay", .{ done, total, i18n.trCount("unit_tables", total) });
             const frac: f32 = @floatCast(@as(f64, @floatFromInt(@min(done, total))) / @as(f64, @floatFromInt(total)));
-            ig.igProgressBar(frac, .{ .x = 240, .y = 0 }, overlay);
+            ig.igProgressBar(frac, .{ .x = widgets.px(240), .y = 0 }, overlay);
         }
         ig.igSameLine(0, -1);
         if (button(tr("cancel"))) app.slot.cancel();

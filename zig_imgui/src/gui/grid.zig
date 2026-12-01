@@ -10,6 +10,7 @@ const tr = i18n.tr;
 const ExportKind = dbm.worker.ExportKind;
 const capture_on = @import("build_options").capture;
 const widgets = @import("widgets.zig");
+const px = widgets.px;
 const geo = @import("capture_dialogs.zig"); // --capture: a geometria (x_dialogs)
 const textSlice = widgets.textSlice;
 const textT = widgets.textT;
@@ -19,6 +20,7 @@ const rightAlign = widgets.rightAlign;
 const rightHeader = widgets.rightHeader;
 const centerNext = widgets.centerNext;
 const dialogKeyClose = widgets.dialogKeyClose;
+const focusOnAppear = widgets.focusOnAppear;
 const dialogButtonWidth = widgets.dialogButtonWidth;
 const zstr = widgets.zstr;
 const termsReportMenu = @import("exporting.zig").termsReportMenu;
@@ -315,14 +317,14 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     var longest: f32 = 0;
     for (g.columns[0..n_cols]) |name| longest = @max(longest, textWidth(name));
     const cell_w = @max(longest + ig.igGetFrameHeight() + st.*.ItemInnerSpacing.x + 2 * st.*.CellPadding.x + 12, 11 * ig.igGetFontSize());
-    const dlg_w = dbm.gridtools.columnsDialogWidth(vp.*.Size.x);
+    const dlg_w = dbm.gridtools.columnsDialogWidth(vp.*.Size.x, widgets.ui_scale);
     const per_row0 = dbm.gridtools.checkboxGridColumns(dlg_w - 4 * st.*.WindowPadding.x - st.*.ScrollbarSize, cell_w);
     const n_rows: f32 = @floatFromInt((n_cols + per_row0 - 1) / per_row0);
     const overhead = ig.igGetFrameHeight() + 2 * st.*.WindowPadding.y + ig.igGetFrameHeightWithSpacing() + 2 * st.*.WindowPadding.y + footer_h;
     const dlg_h = @min(overhead + n_rows * row_h, vp.*.Size.y * 0.7);
     centerNext(); // sempre no centro e dentro da janela
     ig.igSetNextWindowSize(.{ .x = dlg_w, .y = dlg_h }, ig.ImGuiCond_Appearing);
-    ig.igSetNextWindowSizeConstraints(.{ .x = @min(420, vp.*.Size.x - 16), .y = overhead + 3 * row_h }, .{ .x = vp.*.Size.x - 16, .y = vp.*.Size.y - 16 }, null, null);
+    ig.igSetNextWindowSizeConstraints(.{ .x = @min(px(420), vp.*.Size.x - px(16)), .y = overhead + 3 * row_h }, .{ .x = vp.*.Size.x - px(16), .y = vp.*.Size.y - px(16) }, null, null);
     var dialog_open = true;
     if (ig.igBeginPopupModal(dialog_title, &dialog_open, ig.ImGuiWindowFlags_NoSavedSettings)) {
         defer ig.igEndPopup();
@@ -372,6 +374,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         if (capture_on) geo.geoButton("hide_all");
         ig.igSameLine(0, -1);
         if (ig.igButton(close_l, .{ .x = bw, .y = 0 }) or dialogKeyClose()) ig.igCloseCurrentPopup();
+        focusOnAppear(); // Fechar: o padrao, com o foco visivel (ZI-A7)
         if (capture_on) geo.geoButton("close");
     }
     return changed;

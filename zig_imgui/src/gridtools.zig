@@ -314,9 +314,10 @@ test "search debounce: 300 ms after the last edit, once" {
     try t.expect(!d.fire(3.5));
 }
 
-// Dialogo Columns: ~65% da largura da janela principal, entre 420 e 900 px, e nunca maior que a propria janela
-pub fn columnsDialogWidth(main_w: f32) f32 {
-    return @max(0, @min(std.math.clamp(main_w * 0.65, 420, 900), main_w - 16));
+// Dialogo Columns: ~65% da largura da janela principal, entre 420 e 900 px na escala da tela (ZI-A8), e nunca maior
+// que a propria janela
+pub fn columnsDialogWidth(main_w: f32, scale: f32) f32 {
+    return @max(0, @min(std.math.clamp(main_w * 0.65, 420 * scale, 900 * scale), main_w - 16 * scale));
 }
 
 // Colunas da grade de caixas do dialogo: quantas celulas de `cell` px cabem em `avail`, de 1 a 6
@@ -358,10 +359,11 @@ test "Columns dialog: Show all / Hide all act only on the columns the search lis
 }
 
 test "Columns dialog: width follows the main window within 420..900, grid of 1 to 6 columns" {
-    try t.expectEqual(@as(f32, 832), columnsDialogWidth(1280)); // tamanho padrao do app
-    try t.expectEqual(@as(f32, 900), columnsDialogWidth(1920)); // maximizada
-    try t.expectEqual(@as(f32, 420), columnsDialogWidth(600));
-    try t.expectEqual(@as(f32, 384), columnsDialogWidth(400)); // janela menor que o minimo: cabe nela
+    try t.expectEqual(@as(f32, 832), columnsDialogWidth(1280, 1)); // tamanho padrao do app
+    try t.expectEqual(@as(f32, 900), columnsDialogWidth(1920, 1)); // maximizada
+    try t.expectEqual(@as(f32, 420), columnsDialogWidth(600, 1));
+    try t.expectEqual(@as(f32, 630), columnsDialogWidth(900, 1.5)); // 150%: o minimo tambem cresce
+    try t.expectEqual(@as(f32, 384), columnsDialogWidth(400, 1)); // janela menor que o minimo: cabe nela
     // celula minima de 11 em (205 px com a fonte de 18.6 px): ~4 colunas no tamanho padrao
     try t.expectEqual(4, checkboxGridColumns(832 - 2 * 10 - 2 * 10 - 14, 176));
     try t.expectEqual(4, checkboxGridColumns(900 - 54, 176));

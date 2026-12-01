@@ -109,7 +109,7 @@ pub const overwrite_many = "{d} files already exist in this folder. Replace them
 pub const overwrite_many_one = "{d} file already exists in this folder. Replace it?";
 pub const sql_result ="SQL result";
 pub const find_column = "Filter columns";
-pub const columns_shown = "{d} of {d} shown";
+pub const columns_shown = "{d} of {d} visible";
 
 // menus
 pub const menu_file = "File";
