@@ -35,7 +35,10 @@ test('dialog buttons never shrink and the question box grows to fit them', () =>
   assert.match(app, /\n {2}dialog \.actions button \{\s*flex-shrink: 0;/);
   // padrao dos dialogos 01/12 (TA-D1): a caixa da pergunta cresce ate caber a linha de botoes, nunca passa da janela, e a
   // linha quebra (o que nao cabe desce alinhado a direita): o Cancelar nunca sai da caixa
-  assert.match(app, /\n {2}dialog\.ask \{\s*position: relative;\s*width: max-content;\s*min-width: 460px;\s*max-width: calc\(100vw - 32px\);/);
+  // o texto quebra em 460 px (como o Python, PY-D1): so a linha de botoes alarga a caixa; 460 px de conteudo no minimo
+  // (content-box: + 48 de margem + 2 de borda = 32 px de folga ate a janela)
+  assert.match(app, /\n {2}dialog\.ask \{\s*position: relative;\s*width: max-content;\s*min-width: 460px;\s*max-width: calc\(100vw - 82px\);\s*\}/);
+  assert.match(app, /\n {2}dialog\.ask p \{\s*max-width: 460px;\s*\}/);
   assert.match(app, /\n {2}dialog\.ask \.actions \{\s*flex-wrap: wrap;\s*justify-content: flex-end;/);
   assert.match(app, /dialog\.ask button\.default:focus \{\s*outline: 2px solid/);
 });

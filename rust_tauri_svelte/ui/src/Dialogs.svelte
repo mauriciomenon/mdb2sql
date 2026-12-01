@@ -411,13 +411,18 @@
   /* pergunta com botoes (sair, exportacao em andamento, tabela inteira ou linhas encontradas): titulo, frase e os
      botoes numa linha, os da direita lado a lado */
   /* a caixa cresce ate caber a linha dos botoes (3 botoes de "Solo las 12.345 filas encontradas"); na janela estreita a
-     linha quebra e o que nao cabe desce, alinhado a direita: nada sai da caixa (TA-D1, o mesmo defeito do Go) */
+     linha quebra e o que nao cabe desce, alinhado a direita: nada sai da caixa (TA-D1, o mesmo defeito do Go). 82 px:
+     32 de folga ate a janela, mais 48 de margem e 2 de borda, que ficam fora da largura (content-box) */
   dialog.ask {
     position: relative;
     width: max-content;
     min-width: 460px;
-    max-width: calc(100vw - 32px);
-    box-sizing: border-box;
+    max-width: calc(100vw - 82px);
+  }
+
+  /* a frase quebra em 460 px, como no Python: so a linha de botoes alarga a caixa */
+  dialog.ask p {
+    max-width: 460px;
   }
 
   dialog.ask .actions {
