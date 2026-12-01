@@ -73,7 +73,9 @@
 
 .about {
   max-width: 640px; /* the version line with the full commit fits on one line at 14 px */
-  padding: 20px 20px 16px; /* as Python's dialogs (dialog standard 1.4.1, GO-A14) */
+  /* dialog standard 1.4.1, decision 15 (owner 01/12): everything 20 px from the 4 edges, the buttons in the corner at
+     20 px from the right and the bottom, 8 px between them (.col-actions), the x 20 px from the corner */
+  padding: 20px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;

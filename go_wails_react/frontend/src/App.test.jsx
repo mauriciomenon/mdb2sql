@@ -1261,7 +1261,7 @@ describe('App IPC flow', () => {
 
   // dialog standard 1.4.1 (decisions 1-3, GO-D1, GO-A6, GO-A14): every button of a dialog as wide as the longest text of
   // the dialog in the 3 languages or the common width of the top bar, whichever is larger (text + 32, 29 px high); no
-  // accent color in a dialog, the default button shown by its focus; the box 20 px in, 16 at the bottom, as Python
+  // accent color in a dialog, the default button shown by its focus; the content 20 px from the 4 edges (decision 15)
   it('sizes every dialog button by its texts in 3 languages and the top bar, with no accent color', async () => {
     let finish;
     const LoadDatabase = vi.fn(() => new Promise((resolve) => (finish = resolve)));
@@ -1307,7 +1307,7 @@ describe('App IPC flow', () => {
     const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*()[\]]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
     expect(rule('button:has(> .sized)')).toMatch(/padding-left: 15px;\s+padding-right: 15px;/);
     expect(rule(".backdrop button:not([role='tab'], .dialog-x):focus")).toMatch(/outline: 2px solid var\(--text\);/);
-    expect(rule('.about')).toMatch(/padding: 20px 20px 16px;/);
+    expect(rule('.about')).toMatch(/padding: 20px;/); // decision 15: 20 px from each edge, the buttons in the corner at 20 and 20
   });
 
   // owner: every dialog has a visible OK/Close button; Enter = default, Esc = close
