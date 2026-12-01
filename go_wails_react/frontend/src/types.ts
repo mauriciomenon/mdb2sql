@@ -24,9 +24,10 @@ export type TermsResult = {
 };
 // the running job: a file being opened, an export or save (what = its name; leaving the app asks first) or a term search
 export type Job = { kind: 'load' | 'export' | 'terms'; text: string; what?: string };
-// a question with its buttons in screen order (key: catalog key of the text; the first one has the focus: Enter); cls
+// a question with its buttons in screen order (key: catalog key of the text; the first one, or the one with focus, has
+// the focus: Enter); cls
 // "end" starts the right group
-export type Question = { title: string; text: string; buttons: { key: string; value: string; cls?: string }[] };
+export type Question = { title: string; text: string; buttons: { key: string; value: string; cls?: string; focus?: boolean }[] };
 // One line of a menu: a separator, a command (run), a submenu (items) or a check/radio item (checked)
 export type MenuItem =
   | { sep: true }
@@ -97,6 +98,7 @@ declare global {
           TermRows?: (table: string, terms: string[], contains: boolean, limit: number) => Promise<QueryResult>;
           ExportTerms?: (res: TermsResult, contains: boolean, format: string) => Promise<string>;
           CancelJob?: () => Promise<void>;
+          ReplaceAnswer?: (yes: boolean) => Promise<void>;
           SetTheme?: (theme: Theme) => Promise<void>;
           SetLanguage?: (lang: Lang) => Promise<void>;
           SetNavWidth?: (width: number) => Promise<void>;
@@ -115,7 +117,7 @@ declare global {
     runtime?: {
       BrowserOpenURL?: (url: string) => void;
       ClipboardSetText?: (text: string) => Promise<boolean>;
-      EventsOn?: (name: string, cb: (data: any) => void) => () => void;
+      EventsOn?: (name: string, cb: (...data: any[]) => void) => () => void;
       OnFileDrop?: (cb: (x: number, y: number, paths: string[]) => void, useDropTarget: boolean) => void;
       OnFileDropOff?: () => void;
       Quit?: () => void;

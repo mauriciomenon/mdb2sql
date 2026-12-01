@@ -62,6 +62,7 @@ type App struct {
 	querySeq     int
 	searchCancel context.CancelFunc // of the running "All tables" search
 	countCancel  context.CancelFunc // of the running row count of the table list
+	answer       chan bool          // the replace question on the screen, waiting for ReplaceAnswer
 }
 
 // AppInfo alimenta o dialogo Sobre: versao do app e versoes de runtime lidas em execucao
@@ -331,19 +332,54 @@ func (a *App) savedConversion(src string) string {
 }
 
 // replaceOK asks before writing over an existing file: the Wails save dialog does not ask (seen with the
-// release exe: Save over an existing name replaced it without a prompt)
-func (a *App) replaceOK(path string) (bool, error) {
+// release exe: Save over an existing name replaced it without a prompt). title: Export, or Save for File > Save
+func (a *App) replaceOK(title, path string) bool {
 	if _, err := os.Stat(path); err != nil {
-		return true, nil
+		return true
 	}
-	ans, err := runtime.MessageDialog(a.ctx, runtime.MessageDialogOptions{
-		Type:          runtime.QuestionDialog,
-		Title:         i18n.T("dlg.replaceTitle"),
-		Message:       i18n.T("dlg.replace", filepath.Base(path)),
-		DefaultButton: "No",
-	})
-	return err == nil && ans == "Yes", err
+	return askUI(a, title, i18n.T("dlg.replace", filepath.Base(path)))
 }
+
+// askUI asks the UI whether to replace files and waits for the answer (dialog standard 1.4.1, decisions 12-13: the
+// app's own question, Yes / No of the catalog, No by default, Esc and the x = No; Wails' MessageDialog was the native
+// Yes/No box, Esc and the x dead, the buttons in the language of Windows). A variable: tests answer it
+var askUI = func(a *App, title, text string) bool {
+	return a.waitAnswer(func() { runtime.EventsEmit(a.ctx, "replace-ask", title, text) })
+}
+
+// waitAnswer shows the question (show) and waits for ReplaceAnswer; the app closing answers No
+func (a *App) waitAnswer(show func()) bool {
+	ch := make(chan bool, 1)
+	a.jobMu.Lock()
+	a.answer = ch
+	a.jobMu.Unlock()
+	show()
+	var closing <-chan struct{} // nil (waits only for the answer) without the app's context
+	if a.ctx != nil {
+		closing = a.ctx.Done()
+	}
+	select {
+	case yes := <-ch:
+		return yes
+	case <-closing:
+		return false
+	}
+}
+
+// ReplaceAnswer is the UI's answer to the replace question: true = Yes
+func (a *App) ReplaceAnswer(yes bool) {
+	a.jobMu.Lock()
+	ch := a.answer
+	a.answer = nil
+	a.jobMu.Unlock()
+	if ch != nil {
+		ch <- yes
+	}
+}
+
+// itemTitle is the title of a native save or folder box: the item of the Export list, without "...", as Python
+// (dialog standard 1.4.1, GO-A11; it was "Export to CSV/XLSX" for all)
+func itemTitle(key string) string { return strings.TrimSuffix(i18n.T(key), "...") }
 
 // closeDatabase leaves the open file (Close, another file, Reopen): nobody is asked; the temporary SQLite of an Access
 // file is deleted and, when it was never saved, the Log says so (standard item 27)
@@ -726,19 +762,15 @@ func (a *App) saveDialog(title, name, format string) (string, error) {
 	if !strings.EqualFold(filepath.Ext(path), "."+format) {
 		path += "." + format
 	}
-	if ok, err := a.replaceOK(path); !ok {
-		return "", err
+	if !a.replaceOK(i18n.T("exportAsk.title"), path) {
+		return "", nil
 	}
 	a.settings.LastDir = filepath.Dir(path)
 	a.saveSettings()
 	return path, nil
 }
 
-func (a *App) runExport(name, format string, export func(ctx context.Context, out string) error) (string, error) {
-	return a.runExportAs(i18n.T("dlg.export", strings.ToUpper(format)), name, format, export)
-}
-
-// runExportAs: runExport with its own title on the save box
+// runExportAs: an export to one file; title = the save box's (itemTitle), name = the file name it proposes
 func (a *App) runExportAs(title, name, format string, export func(ctx context.Context, out string) error) (string, error) {
 	out, err := a.saveDialog(title, name, format)
 	if err != nil || out == "" {
@@ -752,11 +784,15 @@ func (a *App) runExportAs(title, name, format string, export func(ctx context.Co
 	return out, nil
 }
 
-// csvFolder asks for the folder of an export that writes one CSV per table or sheet ("" = cancelled); names = the
-// files it will write there. Files already there are replaced only after ONE question for all of them.
-func (a *App) csvFolder(names []string) (string, error) {
-	dir, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
-		Title:            i18n.T("dlg.export", "CSV"),
+// the native folder box (a variable so a test can see the title it gets)
+var folderDialog = runtime.OpenDirectoryDialog
+
+// csvFolder asks for the folder of an export that writes one CSV per table or sheet ("" = cancelled); title = the
+// box's (itemTitle), names = the files it will write there. Files already there are replaced only after ONE question
+// for all of them.
+func (a *App) csvFolder(title string, names []string) (string, error) {
+	dir, err := folderDialog(a.ctx, runtime.OpenDialogOptions{
+		Title:            title,
 		DefaultDirectory: defaultSaveDir(a.dbPath, a.settings.LastDir),
 	})
 	if err != nil || dir == "" {
@@ -768,16 +804,8 @@ func (a *App) csvFolder(names []string) (string, error) {
 			n++
 		}
 	}
-	if n > 0 {
-		ans, err := runtime.MessageDialog(a.ctx, runtime.MessageDialogOptions{
-			Type:          runtime.QuestionDialog,
-			Title:         i18n.T("dlg.replaceTitle"),
-			Message:       i18n.N("dlg.overwriteMany", n, n),
-			DefaultButton: "No",
-		})
-		if err != nil || ans != "Yes" {
-			return "", err
-		}
+	if n > 0 && !askUI(a, i18n.T("exportAsk.title"), i18n.N("dlg.overwriteMany", n, n)) {
+		return "", nil
 	}
 	a.settings.LastDir = dir
 	a.saveSettings()
@@ -785,8 +813,8 @@ func (a *App) csvFolder(names []string) (string, error) {
 }
 
 // runFolderExport: an export of one CSV per item into a folder the user picks; returns the folder ("" = cancelled)
-func (a *App) runFolderExport(names []string, export func(ctx context.Context, dir string) error) (string, error) {
-	dir, err := a.csvFolder(backend.CSVNames(names))
+func (a *App) runFolderExport(title string, names []string, export func(ctx context.Context, dir string) error) (string, error) {
+	dir, err := a.csvFolder(title, backend.CSVNames(names))
 	if err != nil || dir == "" {
 		return "", err
 	}
@@ -871,8 +899,8 @@ func (a *App) SaveDatabase(saveAs bool) (string, error) {
 			return "", errors.New(i18n.T("err.exportOverOpen")) // refused before "replace it?" is asked
 		}
 	}
-	if ok, err := a.replaceOK(path); !ok {
-		return "", err
+	if !a.replaceOK(i18n.T("menu.save"), path) {
+		return "", nil
 	}
 	a.settings.LastDir = filepath.Dir(path)
 	a.saveSettings()
@@ -905,14 +933,14 @@ func (a *App) saveTo(path, format string) error {
 // ExportTable exporta a tabela atual (format csv ou xlsx): inteira, ou com search/filters so as linhas encontradas
 // (com a busca ativa a UI pergunta qual das duas)
 func (a *App) ExportTable(table, format string, filters []backend.Filter, search string) (string, error) {
-	return a.runExport(table, format, func(ctx context.Context, out string) error {
+	return a.runExportAs(itemTitle("export.table"), table, format, func(ctx context.Context, out string) error {
 		return a.dbManager.ExportTable(ctx, table, format, out, a.progress, search, filters...)
 	})
 }
 
 // ExportQuery exporta o resultado completo do SQL (format csv ou xlsx); nome proposto query.csv / query.xlsx
 func (a *App) ExportQuery(query, format string) (string, error) {
-	return a.runExport(queryExportName, format, func(ctx context.Context, out string) error {
+	return a.runExportAs(itemTitle("export.sql"), queryExportName, format, func(ctx context.Context, out string) error {
 		return a.dbManager.ExportQuery(ctx, query, format, out, a.progress)
 	})
 }
@@ -925,7 +953,7 @@ func (a *App) MarkedRows(table string, marks []map[string]any) ([]map[string]any
 // ExportMarked exporta as linhas marcadas da tabela (format csv ou xlsx), todas as colunas, na ordem da tabela; nome
 // proposto <tabela>_marcadas
 func (a *App) ExportMarked(table, format string, marks []map[string]any) (string, error) {
-	return a.runExport(table+"_marcadas", format, func(ctx context.Context, out string) error {
+	return a.runExportAs(itemTitle("export.marked"), table+"_marcadas", format, func(ctx context.Context, out string) error {
 		return a.dbManager.ExportMarked(ctx, table, marks, format, out, a.progress)
 	})
 }
@@ -933,11 +961,11 @@ func (a *App) ExportMarked(table, format string, marks []map[string]any) (string
 // ExportSchema exporta o esquema da tabela (nome <tabela>_schema) ou, com table "", do banco inteiro (<banco>_schema);
 // format csv ou xlsx
 func (a *App) ExportSchema(table, format string) (string, error) {
-	name := table
+	name, title := table, itemTitle("export.tableSchema")
 	if table == "" {
-		name = a.dbStem()
+		name, title = a.dbStem(), itemTitle("export.dbSchema")
 	}
-	return a.runExport(name+"_schema", format, func(ctx context.Context, out string) error {
+	return a.runExportAs(title, name+"_schema", format, func(ctx context.Context, out string) error {
 		return a.dbManager.ExportSchema(ctx, table, format, out, a.progress)
 	})
 }
@@ -948,7 +976,7 @@ func (a *App) ExportAllCSV() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return a.runFolderExport(tables, func(ctx context.Context, dir string) error {
+	return a.runFolderExport(itemTitle("export.allCsv"), tables, func(ctx context.Context, dir string) error {
 		return a.dbManager.ExportTablesCSV(ctx, dir, a.progress)
 	})
 }
@@ -956,7 +984,7 @@ func (a *App) ExportAllCSV() (string, error) {
 // ExportSearch exporta para Excel o resultado da busca em todas as tabelas: uma aba por tabela da lista, com as linhas
 // que a busca acha nela (todas as colunas); nome proposto <banco>_busca
 func (a *App) ExportSearch(search string, tables []string) (string, error) {
-	return a.runExport(a.dbStem()+"_busca", "xlsx", func(ctx context.Context, out string) error {
+	return a.runExportAs(itemTitle("export.searchAll"), a.dbStem()+"_busca", "xlsx", func(ctx context.Context, out string) error {
 		return a.dbManager.ExportSearch(ctx, search, tables, out, a.progress)
 	})
 }
@@ -984,12 +1012,12 @@ func (a *App) TermRows(table string, terms []string, contains bool, limit int) (
 // Avançada" (nome da aba no idioma da tela, padrao 19e); csv numa pasta, um arquivo por tabela
 func (a *App) ExportTerms(res backend.TermsResult, contains bool, format string) (string, error) {
 	if format == "csv" {
-		return a.runFolderExport(backend.TermsSheets(res), func(ctx context.Context, dir string) error {
+		return a.runFolderExport(itemTitle("export.terms"), backend.TermsSheets(res), func(ctx context.Context, dir string) error {
 			return a.dbManager.ExportTerms(ctx, res, contains, format, dir, a.progress)
 		})
 	}
 	// the save box titled "Advanced Search report", as Python (not "Export to XLSX")
-	return a.runExportAs(i18n.T("export.terms"), termsReportName(a.dbStem()), format, func(ctx context.Context, out string) error {
+	return a.runExportAs(itemTitle("export.terms"), termsReportName(a.dbStem()), format, func(ctx context.Context, out string) error {
 		return a.dbManager.ExportTerms(ctx, res, contains, format, out, a.progress)
 	})
 }

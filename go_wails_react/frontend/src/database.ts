@@ -160,5 +160,11 @@ export function useDatabase(app: WithDialogs) {
   }
   // F5 and File > Reopen: the open file again; nothing open: the file dialog (standard 14)
   const reload = () => (openedPath ? openPath(openedPath) : loadDatabase());
-  return { clearDatabase, ask, quit, closeDatabase, loadDatabase, openTyped, openPath, reload };
+  // Go asks before replacing a file (dialog standard 1.4.1, decisions 12-13): the app's question, Yes / No of the
+  // catalog on the right, No by default; Esc and the x = No
+  async function askReplace(title: string, text: string) {
+    const answer = await ask({ title, text, buttons: [{ key: 'btn.yes', value: 'yes', cls: 'end' }, { key: 'btn.no', value: 'no', focus: true }] });
+    await window.go?.main?.App?.ReplaceAnswer?.(answer === 'yes');
+  }
+  return { clearDatabase, ask, quit, closeDatabase, loadDatabase, openTyped, openPath, reload, askReplace };
 }

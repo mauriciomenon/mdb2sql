@@ -156,6 +156,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
 // Esc and the x answer null, as Back
 function QuestionDialog({ title, text, buttons, resolve, t }: Question & { resolve: (answer: string | null) => void; t: T }) {
   const all = LANGS.flatMap((l) => buttons.map((b) => translate(l, b.key)));
+  const first = Math.max(0, buttons.findIndex((b) => b.focus)); // the default button (Enter)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && resolve(null);
     window.addEventListener('keydown', onKey);
@@ -173,7 +174,7 @@ function QuestionDialog({ title, text, buttons, resolve, t }: Question & { resol
         <p>{text}</p>
         <div className="col-actions">
           {buttons.map((b, i) => (
-            <button key={b.value} className={b.cls} autoFocus={i === 0} onClick={() => resolve(b.value)}>
+            <button key={b.value} className={b.cls} autoFocus={i === first} onClick={() => resolve(b.value)}>
               <Sized text={t(b.key)} all={all} />
             </button>
           ))}

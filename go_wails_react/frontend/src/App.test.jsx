@@ -1014,6 +1014,42 @@ describe('App IPC flow', () => {
     expect(CancelJob).toHaveBeenCalled();
   });
 
+  // dialog standard 1.4.1 (GO-D2, decisions 12-13): Go asks the UI before replacing a file (an export, File > Save): the
+  // app's own question with Yes / No of the catalog, not the native box (Esc and x dead, buttons in the language of
+  // Windows); No by default, Esc and the x = No
+  it('asks in the app whether to replace a file, No by default, Esc and the x = No', async () => {
+    let replaceAsked;
+    const EventsOn = vi.fn((name, cb) => {
+      if (name === 'replace-ask') replaceAsked = cb;
+      return () => {};
+    });
+    const ReplaceAnswer = vi.fn(async () => {});
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, ReplaceAnswer } } }, runtime: { EventsOn } });
+    render(<App />);
+    const asked = async (title) => {
+      act(() => {
+        replaceAsked(title, 'query.csv already exists. Replace it?'); // Go waits; the answer goes back by ReplaceAnswer
+      });
+      return screen.findByRole('dialog', { name: title });
+    };
+    let dialog = await asked('Export');
+    expect(dialog.textContent).toContain('query.csv already exists. Replace it?');
+    expect(buttonTexts(dialog)).toEqual(['×', 'Yes', 'No']);
+    expect(within(dialog).getByRole('button', { name: 'Yes' }).className).toBe('end'); // both on the right
+    expect(within(dialog).getByRole('button', { name: 'No' })).toHaveFocus(); // Enter = No
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(ReplaceAnswer).toHaveBeenLastCalledWith(false));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    dialog = await asked('Export');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' })); // the x
+    await waitFor(() => expect(ReplaceAnswer).toHaveBeenCalledTimes(2));
+    expect(ReplaceAnswer).toHaveBeenLastCalledWith(false);
+    dialog = await asked('Save');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Yes' }));
+    await waitFor(() => expect(ReplaceAnswer).toHaveBeenLastCalledWith(true));
+    expect(LANGS.map((l) => [translate(l, 'btn.yes'), translate(l, 'btn.no')])).toEqual([['Yes', 'No'], ['Sim', 'Não'], ['Sí', 'No']]);
+  });
+
   // dialog standard 1.4.1 (decisions 1-3, GO-D1, GO-A6, GO-A14): every button of a dialog as wide as the longest text of
   // the dialog in the 3 languages or the common width of the top bar, whichever is larger (text + 32, 29 px high); no
   // accent color in a dialog, the default button shown by its focus; the box 20 px in, 16 at the bottom, as Python

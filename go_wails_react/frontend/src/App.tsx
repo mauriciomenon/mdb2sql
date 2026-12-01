@@ -55,7 +55,7 @@ function App() {
   const { setThemeState, setView, shownTable, started, t, tables, tableSearch, termGridReq, termsRes } = app;
   const { termsTable, theme, toggleFavorite, view, viewName, addLog, fail, toggleLog, applyTermPrefs } = app;
   const { loadTable, markCount, markList, searchAll, save, anyModal, dialogOpen, closeDatabase, loadDatabase } = app;
-  const { openPath, quit, reload, focusSearch, goTables, showView } = app;
+  const { openPath, quit, reload, focusSearch, goTables, showView, askReplace } = app;
   useEffect(() => setSel(null), [view]); // Edit > Copy... never copies a cell of another tab
 
   useEffect(() => {
@@ -204,6 +204,8 @@ function App() {
 
   // window close button and Alt+F4: Go keeps the window open and asks the UI (export running or converted SQLite not saved)
   useEffect(() => window.runtime?.EventsOn?.('exit-asked', () => latest.current.quit()), []);
+  // an export or File > Save over an existing file: Go waits for the answer of the app's question (ReplaceAnswer)
+  useEffect(() => window.runtime?.EventsOn?.('replace-ask', (title: string, text: string) => latest.current.askReplace(title, text)), []);
 
   useEffect(() => {
     const req = ++markReq.current;
@@ -236,7 +238,7 @@ function App() {
   }, [anyModal]);
 
   latest.current = {
-    ...{ openPath, loadDatabase, quit, reload, focusSearch, showView },
+    ...{ openPath, loadDatabase, quit, reload, focusSearch, showView, askReplace },
     save: (saveAs: boolean) => dbName && save(saveAs),
     closeDatabase: () => dbName && closeDatabase(),
     focusTables: goTables,

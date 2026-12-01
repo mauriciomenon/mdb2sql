@@ -297,7 +297,8 @@ func TestTermsReportName(t *testing.T) {
 }
 
 // review 1.4.1: the save box of the Advanced Search report is titled as in Python ("Advanced Search report"), not
-// "Export to XLSX"; the other exports keep "Export to <FORMAT>"
+// "Export to XLSX". Dialog standard 1.4.1 (GO-A11): every export's save box is titled as its item of the Export list
+// (without "..."), as Python; they said "Export to <FORMAT>"
 func TestTermsSaveBoxTitle(t *testing.T) {
 	defer func(f func(context.Context, runtime.SaveDialogOptions) (string, error)) { saveFileDialog = f }(saveFileDialog)
 	var title string
@@ -306,8 +307,23 @@ func TestTermsSaveBoxTitle(t *testing.T) {
 	if out, err := a.ExportTerms(backend.TermsResult{}, false, "xlsx"); out != "" || err != nil || title != "Advanced Search report" {
 		t.Errorf("terms: %q %v, title %q", out, err, title)
 	}
-	if _, err := a.ExportQuery("SELECT 1", "xlsx"); err != nil || title != "Export to XLSX" {
+	if _, err := a.ExportQuery("SELECT 1", "xlsx"); err != nil || title != "SQL result" {
 		t.Errorf("query: %v, title %q", err, title)
+	}
+	for _, c := range []struct {
+		want   string
+		export func() (string, error)
+	}{
+		{"Current table", func() (string, error) { return a.ExportTable("t", "csv", nil, "") }},
+		{"Marked rows", func() (string, error) { return a.ExportMarked("t", "xlsx", nil) }},
+		{"Current table schema", func() (string, error) { return a.ExportSchema("t", "csv") }},
+		{"Database schema", func() (string, error) { return a.ExportSchema("", "xlsx") }},
+		{"All-tables search result (Excel)", func() (string, error) { return a.ExportSearch("x", nil) }},
+	} {
+		title = ""
+		if _, err := c.export(); err != nil || title != c.want {
+			t.Errorf("%s: %v, title %q", c.want, err, title)
+		}
 	}
 }
 
