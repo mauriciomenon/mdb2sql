@@ -149,7 +149,7 @@ test "item 18 b: the About shows these 7 lines in this order in the 3 languages,
 }
 
 // A interface: main.zig e os arquivos de src/gui/ (divisao da 1.4.1 f), lidos como um texto so
-const ui_src = @embedFile("main.zig") ++ @embedFile("gui/style.zig") ++ @embedFile("gui/widgets.zig") ++ @embedFile("gui/status.zig");
+const ui_src = @embedFile("main.zig") ++ @embedFile("gui/style.zig") ++ @embedFile("gui/widgets.zig") ++ @embedFile("gui/status.zig") ++ @embedFile("gui/grid.zig");
 
 // ---- Estatica (le a interface de proposito). So o que nao roda sem a janela: a ordem em que menus e areas sao
 // declarados (o Dear ImGui desenha nessa ordem), o estilo (paleta, padding, px do mockup v8) e textos ou chamadas que

@@ -1,0 +1,373 @@
+// A grade (tabela) das abas: celula escolhida, ordenacao, colunas ocultas, os menus da celula e do cabecalho, o dialogo
+// Colunas... e o Esquema no idioma da tela
+
+const std = @import("std");
+const ig = @import("cimgui");
+const dbm = @import("db");
+const settings = dbm.settings;
+const i18n = dbm.i18n;
+const tr = i18n.tr;
+const ExportKind = dbm.worker.ExportKind;
+const capture_on = @import("build_options").capture;
+const widgets = @import("widgets.zig");
+const main = @import("../main.zig");
+const textSlice = widgets.textSlice;
+const textT = widgets.textT;
+const textWidth = widgets.textWidth;
+const tooltip = widgets.tooltip;
+const rightAlign = widgets.rightAlign;
+const rightHeader = widgets.rightHeader;
+const centerNext = widgets.centerNext;
+const dialogKeyClose = widgets.dialogKeyClose;
+const dialogButtonWidth = widgets.dialogButtonWidth;
+const zstr = widgets.zstr;
+const termsReportMenu = main.termsReportMenu;
+
+extern fn shim_clipper_range(clipper: *const ig.ImGuiListClipper, start: *c_int, end: *c_int) void;
+
+var schema_titles: [3][:0]const u8 = .{ "", "", "" }; // titulos da grade do Esquema no idioma da tela
+
+// Coluna "Aceita nulo" do Esquema no idioma da tela (Sim/Nao, Si/No, Yes/No): o YES/NO do DuckDB troca pelo texto
+// do catalogo (estatico); refeito ao trocar o idioma
+pub fn localizeSchema(g: *dbm.Grid) void {
+    // titulos tambem (Editar > Copiar linha com cabecalho)
+    schema_titles = .{ tr("schema_column"), tr("schema_type"), tr("schema_null") };
+    if (g.columns.len == schema_titles.len) g.columns = &schema_titles;
+    for (g.rows) |row| if (row.len > 2) if (row[2]) |v| {
+        row[2] = i18n.yesNo(v);
+    };
+}
+
+// "1 coluna oculta", "3 colunas ocultas" ou vazio
+pub fn hiddenText(buf: []u8, sel: *const GridSel, n_cols: usize) []const u8 {
+    const n = sel.hiddenCount(n_cols);
+    if (n == 0) return "";
+    return i18n.fmtCount(buf, "hidden_cols", n, .{n});
+}
+
+const Sort = struct { col: ?usize, desc: bool };
+
+// Celula selecionada de uma grade (indices da linha em Grid.rows e da coluna)
+pub const GridSel = struct {
+    row: ?usize = null,
+    col: usize = 0,
+    popup: bool = false, // abrir o menu da celula ao lado dela (estado inicial --cell)
+    popup_header: bool = false, // abrir o menu do cabecalho da coluna header_col (--capture)
+    // Colunas ocultas desta grade (indice da coluna). Valem ate trocar de tabela/resultado ou "Mostrar todas";
+    // so mudam o que e desenhado: busca e exportacao continuam com todas as colunas.
+    hidden: std.StaticBitSet(max_grid_cols) = .empty,
+    header_col: usize = 0, // coluna do menu do cabecalho
+    open_columns: bool = false, // abrir o dialogo "Colunas"
+    close_columns: bool = false, // fechar o dialogo (so o --capture usa)
+    col_filter: [64:0]u8 = @splat(0), // busca por nome dentro do dialogo
+    has_filters: bool = false, // habilita "Limpar filtros" no menu da celula
+    want_filter: bool = false, // menu da celula: filtrar pelo valor da celula selecionada
+    want_clear: bool = false, // menu da celula: limpar filtros
+    want_mark: ?usize = null, // caixa da linha ou menu da celula: marcar ou desmarcar a linha
+    want_unmark_all: bool = false, // menu da celula: desmarcar todas
+    want_export: ?ExportKind = null, // menu da celula: exportar as linhas marcadas (Dados) ou o relatorio (Termos)
+    want_copy_hits: bool = false, // menu da grade de Termos: copiar as linhas achadas da tabela
+
+    // Clique (esquerdo ou direito) na celula: so a selecao muda (refazer o GridSel inteiro mostrava as ocultas de novo)
+    pub fn pick(sel: *GridSel, row: usize, col: usize) void {
+        sel.row = row;
+        sel.col = col;
+    }
+
+    pub fn hiddenCount(sel: *const GridSel, n_cols: usize) usize {
+        var n: usize = 0;
+        for (0..@min(n_cols, max_grid_cols)) |c| n += @intFromBool(sel.hidden.isSet(c));
+        return n;
+    }
+};
+
+// shortcut: ImGui tables hold at most 512 columns, wider results are cut at 512
+const max_grid_cols = 512;
+
+// plain: so copia; hide: tambem ocultar colunas; filter: tambem "Filtrar por este valor" (aba Dados); terms: grade da
+// aba Termos (copiar linha sem a coluna Termo, copiar as linhas achadas, relatorio)
+const GridMode = enum { plain, hide, filter, terms };
+
+// Coluna das caixas de marcar da aba Dados: as `top` primeiras linhas sao as marcadas; `count` marcadas na tabela
+pub const Marking = struct { top: usize, count: usize };
+
+// Poe na area de transferencia o valor da celula selecionada ou a linha dela separada por TAB (NULL = vazio);
+// `header`: a linha de nomes das colunas vem antes; `skip`: colunas do comeco que a linha nao leva (Termo)
+pub fn copySelection(g: *const dbm.Grid, sel: *const GridSel, whole_row: bool, header: bool, skip: usize) void {
+    const r = sel.row orelse return;
+    if (r >= g.rows.len or sel.col >= g.columns.len or skip >= g.columns.len) return;
+    var out: std.Io.Writer.Allocating = .init(widgets.log_gpa); // o alocador do programa (revisao 30/11)
+    defer out.deinit();
+    const w = &out.writer;
+    (if (whole_row) dbm.gridtools.writeRow(w, g.columns[skip..], g.rows[r][skip..], header) else w.writeAll(g.rows[r][sel.col] orelse "")) catch return;
+    w.writeByte(0) catch return;
+    ig.igSetClipboardText(out.written().ptr);
+}
+
+// Desenha um Grid; com `sort` os cabecalhos ordenam e a nova ordenacao pedida e devolvida.
+// `rows` limita e ordena as linhas mostradas (filtro); null = todas.
+// Clique seleciona a celula; Ctrl+C copia o valor; o clique direito abre o menu da celula (copiar, filtrar).
+// Com `mode` != .plain o clique direito no cabecalho abre o menu do cabecalho: ajustar a largura, ocultar e mostrar
+// colunas. NULL aparece como "NULL" ou como celula vazia (Configuracoes > Exibir NULL). `bottom`: altura livre embaixo
+// da grade (a linha da contagem na aba Dados). `owner`: tabela ou resultado,
+// no titulo do dialogo Colunas. `mark` (aba Dados): a 1a coluna e a das caixas de marcar a linha.
+pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSel, rows: ?[]const usize, mode: GridMode, prefs: *settings.Settings, owner: []const u8, bottom: f32, mark: ?Marking) ?Sort {
+    const off: usize = @intFromBool(mark != null); // colunas do ImGui = a das caixas + as do banco
+    const n_cols: usize = @min(g.columns.len, max_grid_cols - off);
+    if (n_cols == 0) return null;
+    const can_hide = mode != .plain;
+    var flags: c_int = ig.ImGuiTableFlags_Borders | ig.ImGuiTableFlags_RowBg | ig.ImGuiTableFlags_Resizable |
+        ig.ImGuiTableFlags_ScrollX | ig.ImGuiTableFlags_ScrollY | ig.ImGuiTableFlags_SizingFixedFit;
+    if (sort != null) flags |= ig.ImGuiTableFlags_Sortable | ig.ImGuiTableFlags_SortTristate;
+    if (can_hide) flags |= ig.ImGuiTableFlags_Hideable;
+    if (!ig.igBeginTable(id, @intCast(n_cols + off), flags, .{ .x = 0, .y = -bottom }, 0)) return null;
+    defer ig.igEndTable();
+    const table = ig.igGetCurrentTable(); // "Ajustar coluna" do menu do cabecalho
+
+    // a coluna das caixas, estreita e sem titulo, fica parada na rolagem horizontal
+    ig.igTableSetupScrollFreeze(@intCast(off), 1);
+    if (mark != null) ig.igTableSetupColumn("##mark", ig.ImGuiTableColumnFlags_WidthFixed | ig.ImGuiTableColumnFlags_NoResize | ig.ImGuiTableColumnFlags_NoHide |
+        ig.ImGuiTableColumnFlags_NoSort | ig.ImGuiTableColumnFlags_NoReorder, ig.igGetFontSize(), 0);
+    for (g.columns[0..n_cols]) |name| ig.igTableSetupColumn(name.ptr, 0, 0, 0);
+    var open_header = false;
+    var header_at: ?[2]f32 = null; // --capture: onde o menu do cabecalho abre
+    if (can_hide) {
+        // a lista de ocultas e nossa (GridSel.hidden); o ImGui so executa
+        for (0..n_cols) |c| ig.igTableSetColumnEnabled(@intCast(c + off), !sel.hidden.isSet(c));
+        // cabecalho como o TableHeadersRow, mais o clique direito com o nosso menu
+        ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers, ig.igTableGetHeaderRowHeight());
+        if (mark != null and ig.igTableSetColumnIndex(0)) {
+            ig.igTableHeader("##mark");
+            if (ig.igIsItemHovered(0)) tooltip(tr("mark_tip"));
+        }
+        for (g.columns[0..n_cols], 0..) |name, c| {
+            if (!ig.igTableSetColumnIndex(@intCast(c + off))) continue;
+            const avail = ig.igGetContentRegionAvail().x;
+            ig.igPushID_Int(@intCast(c));
+            var hovered = false;
+            if (c < g.num_cols.len and g.num_cols[c]) {
+                // coluna numerica: o nome a direita, deixando lugar para a seta de ordenacao
+                // o cabecalho com o nome invisivel mantem o ajuste automatico da largura pelo nome
+                hovered = rightHeader(name, if (sort != null and sort.?.col == c) ig.igGetFontSize() * 0.8 else 0); // seta so na ordenada
+            } else {
+                ig.igTableHeader(name.ptr);
+                hovered = ig.igIsItemHovered(0);
+            }
+            ig.igPopID();
+            // a largura inicial ja inclui o cabecalho (auto-fit do ImGui); estreitada a mao, o nome vai no tooltip
+            if (hovered and textWidth(name) > avail) tooltip(name);
+            if (ig.igIsMouseReleased_Nil(1) and hovered) {
+                sel.header_col = c;
+                open_header = true;
+            }
+            // --capture: o menu desta coluna abre logo abaixo do cabecalho (sem mouse)
+            if (capture_on and sel.popup_header and c == sel.header_col) {
+                sel.popup_header = false;
+                open_header = true;
+                header_at = .{ ig.igGetItemRectMin().x, ig.igGetItemRectMax().y };
+            }
+        }
+    } else ig.igTableHeadersRow();
+
+    var changed: ?Sort = null;
+    if (sort) |cur| if (ig.igTableGetSortSpecs()) |specs| if (specs.*.SpecsDirty) {
+        specs.*.SpecsDirty = false;
+        const new: Sort = if (specs.*.SpecsCount > 0 and specs.*.Specs[0].ColumnIndex >= off)
+            .{ .col = @as(usize, @intCast(specs.*.Specs[0].ColumnIndex)) - off, .desc = specs.*.Specs[0].SortDirection == ig.ImGuiSortDirection_Descending }
+        else
+            .{ .col = null, .desc = false };
+        if (new.col != cur.col or new.desc != cur.desc) changed = new;
+    };
+
+    const clipper = ig.ImGuiListClipper_ImGuiListClipper();
+    defer ig.ImGuiListClipper_destroy(clipper);
+    ig.ImGuiListClipper_Begin(clipper, @intCast(if (rows) |r| r.len else g.rows.len), -1);
+    var open_menu = false;
+    while (ig.ImGuiListClipper_Step(clipper)) {
+        var start: c_int = 0;
+        var end: c_int = 0;
+        shim_clipper_range(clipper, &start, &end);
+        for (@intCast(start)..@intCast(end)) |shown| {
+            const r = if (rows) |list| list[shown] else shown;
+            ig.igTableNextRow(0, 0);
+            if (mark) |m| if (ig.igTableNextColumn()) {
+                // caixa da altura do texto: a linha nao cresce
+                var on = r < m.top;
+                ig.igPushID_Int(@intCast(r));
+                ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_FramePadding, .{ .x = 0, .y = 0 });
+                if (ig.igCheckbox("##m", &on)) sel.want_mark = r;
+                ig.igPopStyleVar(1);
+                ig.igPopID();
+            };
+            for (g.rows[r][0..n_cols], 0..) |cell, c| {
+                if (!ig.igTableNextColumn()) continue; // coluna oculta ou fora da tela
+                ig.igPushID_Int(@intCast(r * n_cols + c));
+                const selected = sel.row == r and sel.col == c;
+                // rotulo vazio: a area clicavel e a celula toda e o texto vem logo depois
+                if (ig.igSelectable_Bool("##cell", selected, 0, .{ .x = 0, .y = 0 })) sel.pick(r, c);
+                if (ig.igIsItemHovered(0) and ig.igIsMouseClicked_Bool(1, false)) {
+                    sel.pick(r, c);
+                    open_menu = true;
+                }
+                if (selected and sel.popup) {
+                    sel.popup = false;
+                    open_menu = true;
+                    const max = ig.igGetItemRectMax();
+                    ig.igSetNextWindowPos(.{ .x = ig.igGetItemRectMin().x + 24, .y = max.y }, ig.ImGuiCond_Always, .{ .x = 0, .y = 0 });
+                }
+                ig.igPopID();
+                // DOUBLE inteiro sem ".0" so na tela; a celula (copia, filtro) segue com o texto original
+                const float = c < g.float_cols.len and g.float_cols[c];
+                const disp: ?[]const u8 = if (cell) |s|
+                    (if (float) dbm.gridtools.wholeFloatText(s) else s)
+                else if (prefs.show_null) tr("null_text") else null;
+                if (disp) |txt| {
+                    ig.igSameLine(0, 0);
+                    // numero alinhado a direita (o cabecalho tambem); texto a esquerda
+                    if (c < g.num_cols.len and g.num_cols[c]) rightAlign(textWidth(txt), 0);
+                    textSlice(txt);
+                }
+            }
+        }
+    }
+
+    // a grade da Pesquisa Avançada so tem as colunas da tabela (item 19 d): nada a pular ao copiar
+    const skip: usize = 0;
+    if (ig.igIsWindowFocused(0) and ig.igIsKeyChordPressed_Nil(ig.ImGuiMod_Ctrl | ig.ImGuiKey_C)) copySelection(g, sel, false, false, 0);
+    if (open_menu) _ = ig.igOpenPopup_Str("##copy", 0);
+    // menu da celula do Go: filtros por valor (aba Dados), depois copiar valor, linha e linha com o cabecalho
+    if (ig.igBeginPopup("##copy", 0)) {
+        defer ig.igEndPopup();
+        if (mode == .filter) {
+            if (ig.igMenuItem_Bool(tr("filter_by_value"), null, false, true)) sel.want_filter = true;
+            if (ig.igMenuItem_Bool(tr("clear_filters"), null, false, sel.has_filters)) sel.want_clear = true;
+            ig.igSeparator();
+        }
+        if (ig.igMenuItem_Bool(tr("copy_value"), "Ctrl+C", false, true)) copySelection(g, sel, false, false, 0);
+        if (ig.igMenuItem_Bool(tr("copy_row"), null, false, true)) copySelection(g, sel, true, false, skip);
+        if (ig.igMenuItem_Bool(tr("copy_row_header"), null, false, true)) copySelection(g, sel, true, true, skip);
+        // aba Termos: todas as linhas achadas da tabela (sem a coluna Termo) e o relatorio
+        if (mode == .terms) {
+            ig.igSeparator();
+            if (ig.igMenuItem_Bool(tr("copy_hits"), null, false, true)) sel.want_copy_hits = true;
+            if (termsReportMenu(true)) |k| sel.want_export = k;
+        }
+        // aba Dados: marcar a linha, exportar as marcadas, desmarcar todas (item 31)
+        if (mark) |m| {
+            ig.igSeparator();
+            if (ig.igMenuItem_Bool(tr("menu_mark"), tr("key_space"), false, sel.row != null)) sel.want_mark = sel.row;
+            if (ig.igBeginMenu(tr("ctx_export_marked"), m.count > 0)) {
+                defer ig.igEndMenu();
+                if (ig.igMenuItem_Bool(tr("fmt_csv"), null, false, true)) sel.want_export = .marked_csv;
+                if (ig.igMenuItem_Bool(tr("fmt_xlsx"), null, false, true)) sel.want_export = .marked_xlsx;
+            }
+            if (ig.igMenuItem_Bool(tr("menu_unmark_all"), null, false, m.count > 0)) sel.want_unmark_all = true;
+        }
+    }
+    if (!can_hide) return changed;
+
+    // Cabecalho: este menu abre depois do menu padrao do ImGui (TableHeader) no mesmo quadro e toma o lugar dele.
+    // Ordem do Rust: Ajustar coluna, Ajustar todas, Ocultar esta coluna, Colunas..., Mostrar todas (sem coluna oculta,
+    // desabilitado) e a lista das colunas; a ultima coluna visivel nao pode ser ocultada.
+    if (open_header) _ = ig.igOpenPopup_Str("##header", 0);
+    if (header_at) |p| ig.igSetNextWindowPos(.{ .x = p[0], .y = p[1] }, ig.ImGuiCond_Always, .{ .x = 0, .y = 0 });
+    if (ig.igBeginPopup("##header", 0)) {
+        defer ig.igEndPopup();
+        const visible = n_cols - sel.hiddenCount(n_cols);
+        if (ig.igMenuItem_Bool(tr("fit_column"), null, false, true)) ig.igTableSetColumnWidthAutoSingle(table, @intCast(sel.header_col + off));
+        if (ig.igMenuItem_Bool(tr("fit_all_columns"), null, false, true)) ig.igTableSetColumnWidthAutoAll(table);
+        ig.igSeparator();
+        if (ig.igMenuItem_Bool(tr("hide_column"), null, false, visible > 1)) sel.hidden.set(sel.header_col);
+        if (ig.igMenuItem_Bool(tr("columns_button"), null, false, true)) sel.open_columns = true;
+        if (ig.igMenuItem_Bool(tr("show_all_columns"), null, false, visible < n_cols)) sel.hidden = .empty;
+        ig.igSeparator();
+        // uma linha por coluna, marcada se visivel: clicar alterna e o menu continua aberto (varias de uma vez)
+        ig.igPushItemFlag(ig.ImGuiItemFlags_AutoClosePopups, false);
+        defer ig.igPopItemFlag();
+        for (g.columns[0..n_cols], 0..) |name, c| {
+            const on = !sel.hidden.isSet(c);
+            ig.igPushID_Int(@intCast(c));
+            if (ig.igMenuItem_Bool(name.ptr, null, on, !on or visible > 1)) sel.hidden.setValue(c, on);
+            ig.igPopID();
+        }
+    }
+
+    // "Colunas de <tabela>": dialogo no centro da janela, uma caixa por coluna; marcar e desmarcar varias e fechar
+    var nb: [400]u8 = undefined;
+    var tb: [420]u8 = undefined;
+    const dialog_title = std.fmt.bufPrintSentinel(&tb, "{s}###columns", .{i18n.fmt(&nb, "columns_title", .{owner})}, 0) catch "###columns";
+    if (sel.open_columns) {
+        sel.open_columns = false;
+        sel.col_filter[0] = 0;
+        _ = ig.igOpenPopup_Str(dialog_title, 0);
+    }
+    if (!ig.igIsPopupOpen_Str(dialog_title, 0)) {
+        sel.close_columns = false;
+        return changed;
+    }
+    // Tamanho proporcional a janela (REGRA_VISUAL): largura ~65% (420..900 px), altura ate 70%; redimensionavel,
+    // a grade de caixas se refaz pela largura disponivel; a fonte e sempre a base do app
+    const st = ig.igGetStyle();
+    const vp = ig.igGetMainViewport();
+    const row_h = ig.igGetFrameHeight() + 2 * st.*.CellPadding.y;
+    const footer_h = ig.igGetFrameHeightWithSpacing() + st.*.ItemSpacing.y + 2; // separador + contagem e botoes
+    // celula: nome mais longo + caixa + folga, nunca menos de 11 em (assim da ~4 colunas no tamanho padrao)
+    var longest: f32 = 0;
+    for (g.columns[0..n_cols]) |name| longest = @max(longest, textWidth(name));
+    const cell_w = @max(longest + ig.igGetFrameHeight() + st.*.ItemInnerSpacing.x + 2 * st.*.CellPadding.x + 12, 11 * ig.igGetFontSize());
+    const dlg_w = dbm.gridtools.columnsDialogWidth(vp.*.Size.x);
+    const per_row0 = dbm.gridtools.checkboxGridColumns(dlg_w - 4 * st.*.WindowPadding.x - st.*.ScrollbarSize, cell_w);
+    const n_rows: f32 = @floatFromInt((n_cols + per_row0 - 1) / per_row0);
+    const overhead = ig.igGetFrameHeight() + 2 * st.*.WindowPadding.y + ig.igGetFrameHeightWithSpacing() + 2 * st.*.WindowPadding.y + footer_h;
+    const dlg_h = @min(overhead + n_rows * row_h, vp.*.Size.y * 0.7);
+    centerNext(); // sempre no centro e dentro da janela
+    ig.igSetNextWindowSize(.{ .x = dlg_w, .y = dlg_h }, ig.ImGuiCond_Appearing);
+    ig.igSetNextWindowSizeConstraints(.{ .x = @min(420, vp.*.Size.x - 16), .y = overhead + 3 * row_h }, .{ .x = vp.*.Size.x - 16, .y = vp.*.Size.y - 16 }, null, null);
+    var dialog_open = true;
+    if (ig.igBeginPopupModal(dialog_title, &dialog_open, ig.ImGuiWindowFlags_NoSavedSettings)) {
+        defer ig.igEndPopup();
+        if (capture_on and sel.close_columns) {
+            sel.close_columns = false;
+            ig.igCloseCurrentPopup();
+        }
+        ig.igSetNextItemWidth(-1);
+        _ = ig.igInputTextWithHint("##colfilter", tr("find_column"), &sel.col_filter, sel.col_filter.len + 1, 0, null, null);
+        const needle = zstr(&sel.col_filter);
+        // so rolagem vertical: a grade usa a largura da lista, sem barra horizontal
+        if (ig.igBeginChild_Str("##list", .{ .x = 0, .y = -footer_h }, ig.ImGuiChildFlags_Borders, 0)) {
+            const per_row = dbm.gridtools.checkboxGridColumns(ig.igGetContentRegionAvail().x, cell_w);
+            if (ig.igBeginTable("##grid", @intCast(per_row), ig.ImGuiTableFlags_SizingStretchSame, .{ .x = 0, .y = 0 }, 0)) {
+                defer ig.igEndTable();
+                const last = n_cols - sel.hiddenCount(n_cols) == 1; // a ultima visivel nao pode ser desmarcada
+                for (g.columns[0..n_cols], 0..) |name, c| {
+                    if (!dbm.gridtools.columnListed(name, needle)) continue;
+                    _ = ig.igTableNextColumn();
+                    var shown = !sel.hidden.isSet(c);
+                    ig.igPushID_Int(@intCast(c));
+                    ig.igBeginDisabled(shown and last);
+                    if (ig.igCheckbox(name.ptr, &shown)) sel.hidden.setValue(c, !shown);
+                    ig.igEndDisabled();
+                    ig.igPopID();
+                }
+            }
+        }
+        ig.igEndChild();
+        ig.igSeparator();
+        // contagem a esquerda; Mostrar todas, Ocultar todas e Fechar a direita, do mesmo tamanho
+        const show_l = tr("show_all");
+        const hide_l = tr("hide_all");
+        const close_l = tr("close");
+        const bw = dialogButtonWidth(&.{ "show_all", "hide_all", "close" });
+        const full = ig.igGetContentRegionAvail().x;
+        ig.igAlignTextToFramePadding();
+        textT("columns_shown", .{ n_cols - sel.hiddenCount(n_cols), n_cols });
+        ig.igSameLine(st.*.WindowPadding.x + full - 3 * bw - 2 * st.*.ItemSpacing.x, -1);
+        // com o campo de busca preenchido, Mostrar/Ocultar todas agem so nas colunas listadas
+        if (ig.igButton(show_l, .{ .x = bw, .y = 0 })) dbm.gridtools.setListed(&sel.hidden, g.columns[0..n_cols], needle, false);
+        ig.igSameLine(0, -1);
+        if (ig.igButton(hide_l, .{ .x = bw, .y = 0 })) dbm.gridtools.setListed(&sel.hidden, g.columns[0..n_cols], needle, true);
+        ig.igSameLine(0, -1);
+        if (ig.igButton(close_l, .{ .x = bw, .y = 0 }) or dialogKeyClose()) ig.igCloseCurrentPopup();
+    }
+    return changed;
+}
