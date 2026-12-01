@@ -1,0 +1,57 @@
+package main
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Trava de estrutura (dono 01/12): o total do app (Go + frontend/src), o dos testes, app.go e App.tsx nao crescem sem
+// decisao, para o codigo nao voltar para o main nem se duplicar. Sem teto por arquivo; tetos do fecho da 1.4.1, so descem.
+func TestStructureCaps(t *testing.T) {
+	caps := map[string]int{"source": 8946, "tests": 7105, "app.go": 1054, "frontend/src/App.tsx": 293}
+	lines := func(path string) int {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Count(string(b), "\n")
+	}
+	found := map[string]int{"app.go": lines("app.go"), "frontend/src/App.tsx": lines("frontend/src/App.tsx")}
+	walk := func(root string, skip map[string]bool, exts ...string) {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				if skip[d.Name()] {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			for _, ext := range exts {
+				if strings.HasSuffix(path, ext) {
+					name := d.Name()
+					if strings.HasSuffix(name, "_test.go") || strings.Contains(name, ".test.") || strings.HasPrefix(name, "setupTests") {
+						found["tests"] += lines(path)
+					} else {
+						found["source"] += lines(path)
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	walk(".", map[string]bool{".tools": true, "frontend": true, "build": true, "node_modules": true}, ".go")
+	walk("frontend/src", nil, ".ts", ".tsx", ".js", ".jsx", ".css")
+	for key, cap := range caps {
+		if found[key] > cap {
+			t.Errorf("%s: %d linhas, teto %d", key, found[key], cap)
+		}
+	}
+}
