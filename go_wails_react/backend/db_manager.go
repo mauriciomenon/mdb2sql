@@ -785,7 +785,12 @@ func (m *DBManager) rowCount(ctx context.Context, tableName string, search strin
 	return count, nil
 }
 
-// TableCounts is the row count of every table, in table list order (the table list shows it, as Zig); ctx stops it
+// countBlock tables are counted per query (as Zig: all 287 sqlite_query of DB3 in one query crashed the sqlite extension)
+const countBlock = 32
+
+// TableCounts is the row count of every table, in table list order (the table list shows it, as Zig); ctx stops it.
+// countBlock tables per query (UNION ALL); a SQLite file (also the one converted from Access) is counted by SQLite
+// itself through sqlite_query, as Zig and Python: one COUNT(*) per table through DuckDB's SQLite reader was slow.
 func (m *DBManager) TableCounts(ctx context.Context) ([]int, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -793,14 +798,37 @@ func (m *DBManager) TableCounts(ctx context.Context) ([]int, error) {
 		return nil, fmt.Errorf("no database connected")
 	}
 	counts := make([]int, len(m.tableList))
-	for i, table := range m.tableList {
-		n, err := m.rowCount(ctx, table, "")
-		if err != nil {
-			return nil, err
+	for first := 0; first < len(m.tableList); first += countBlock {
+		block := m.tableList[first:min(first+countBlock, len(m.tableList))]
+		parts := make([]string, len(block))
+		for i, table := range block {
+			parts[i] = fmt.Sprintf("SELECT %d, COUNT(*) FROM %s", first+i, quoteIdent(table))
+			if m.source != SourceDuckDB {
+				parts[i] = fmt.Sprintf("SELECT %d, * FROM sqlite_query('src', %s)", first+i, quoteLiteral("SELECT COUNT(*) FROM "+quoteIdent(table)))
+			}
+		}
+		if err := scanCounts(ctx, m.conn, strings.Join(parts, " UNION ALL "), counts); err != nil {
+			return nil, fmt.Errorf("%s: %w", i18n.T("err.countFailed"), err)
+		}
+	}
+	return counts, nil
+}
+
+// scanCounts runs a query of (table index, row count) rows into counts
+func scanCounts(ctx context.Context, db *sql.DB, query string, counts []int) error {
+	rows, err := db.QueryContext(ctx, query)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var i, n int
+		if err := rows.Scan(&i, &n); err != nil {
+			return err
 		}
 		counts[i] = n
 	}
-	return counts, nil
+	return rows.Err()
 }
 
 // TableHits is one table of the "All tables" search and how many of its rows match

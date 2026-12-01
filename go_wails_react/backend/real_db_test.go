@@ -102,7 +102,8 @@ func TestRealDB_OpenAllFormats(t *testing.T) {
 					}
 				}
 				res, err := m.RunQuery(context.Background(),
-					`SELECT count(DISTINCT RTUNO) AS rtus, sum(PNTNO) AS s, max(PNTNAM) AS n,
+					// sum as DOUBLE: the references (15/11) predate PNTNO as an integer (standard 19a, 26/11); same value
+					`SELECT count(DISTINCT RTUNO) AS rtus, CAST(sum(PNTNO) AS DOUBLE) AS s, max(PNTNAM) AS n,
 					        count(*) FILTER (WHERE PNTNAM LIKE '%Í%') AS accents FROM RANGER_SOSTAT`, 10)
 				if err != nil {
 					t.Fatal(err)

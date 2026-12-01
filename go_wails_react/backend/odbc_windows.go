@@ -269,7 +269,26 @@ func convertValue(v any, kind valueKind, scale int) any {
 	return cellString(v)
 }
 
-func importODBC(ctx context.Context, db *sql.DB, path string, progress Progress) error {
+// appenderTypes are the appender types of the column types odbcToDuck gives (DECIMAL(p,s) apart)
+var appenderTypes = map[string]duckdb.Type{"BOOLEAN": duckdb.TYPE_BOOLEAN, "UTINYINT": duckdb.TYPE_UTINYINT,
+	"SMALLINT": duckdb.TYPE_SMALLINT, "INTEGER": duckdb.TYPE_INTEGER, "BIGINT": duckdb.TYPE_BIGINT, "REAL": duckdb.TYPE_FLOAT,
+	"DOUBLE": duckdb.TYPE_DOUBLE, "DATE": duckdb.TYPE_DATE, "TIME": duckdb.TYPE_TIME, "TIMESTAMP": duckdb.TYPE_TIMESTAMP,
+	"BLOB": duckdb.TYPE_BLOB, "VARCHAR": duckdb.TYPE_VARCHAR}
+
+func appenderType(typ string) (duckdb.TypeInfo, error) {
+	var p, s uint8
+	if _, err := fmt.Sscanf(typ, "DECIMAL(%d,%d)", &p, &s); err == nil {
+		return duckdb.NewDecimalInfo(p, s)
+	}
+	t, ok := appenderTypes[typ]
+	if !ok {
+		return nil, fmt.Errorf("no appender type for %s", typ)
+	}
+	return duckdb.NewTypeInfo(t)
+}
+
+// importODBC writes each table into the SQLite file attached to conn as mdb2sql_out (see intoFile)
+func importODBC(ctx context.Context, conn *sql.Conn, path string, progress Progress) error {
 	connStr := odbcConnString(path)
 	tables, catalog, err := odbcCatalog(connStr)
 	if err != nil {
@@ -280,11 +299,6 @@ func importODBC(ctx context.Context, db *sql.DB, path string, progress Progress)
 		return err
 	}
 	defer src.Close()
-	conn, err := db.Conn(ctx)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
 	for i, t := range tables {
 		progress(i, len(tables), t)
 		if err := importODBCTable(ctx, src, conn, t, catalog[t]); err != nil {
@@ -312,6 +326,9 @@ func importODBCTable(ctx context.Context, src *sql.DB, conn *sql.Conn, table str
 	kinds := make([]valueKind, len(names))
 	scales := make([]int, len(names))
 	defs := make([]string, len(names))
+	exprs := make([]string, len(names))
+	cols := make([]string, len(names))
+	types := make([]duckdb.TypeInfo, len(names))
 	for i, n := range names {
 		c, ok := byName[strings.ToLower(n)]
 		typ := "VARCHAR"
@@ -319,13 +336,21 @@ func importODBCTable(ctx context.Context, src *sql.DB, conn *sql.Conn, table str
 			typ, kinds[i] = odbcToDuck(c)
 			scales[i] = c.digits
 		}
-		defs[i] = quoteIdent(n) + " " + typ
+		// the appended rows get neutral names (c0, c1...): Access names may repeat after case folding
+		cols[i] = fmt.Sprintf("c%d", i)
+		decl, expr := sqliteColumn(cols[i], typ)
+		defs[i], exprs[i] = quoteIdent(n)+" "+decl, expr
+		if types[i], err = appenderType(typ); err != nil {
+			return err
+		}
 	}
-	if _, err := conn.ExecContext(ctx, fmt.Sprintf("CREATE TABLE %s (%s)", quoteIdent(table), strings.Join(defs, ", "))); err != nil {
+	if err := createSQLiteTable(ctx, conn, table, defs); err != nil {
 		return err
 	}
+	// the rows go in their Access types and each batch is written as Save as SQLite writes those types (sqliteColumn)
+	insert := fmt.Sprintf("INSERT INTO mdb2sql_out.%s SELECT %s FROM appended_data", quoteIdent(table), strings.Join(exprs, ", "))
 	return conn.Raw(func(dc any) error {
-		app, err := duckdb.NewAppenderFromConn(dc.(driver.Conn), "", table)
+		app, err := duckdb.NewQueryAppender(dc.(driver.Conn), insert, "", types, cols)
 		if err != nil {
 			return err
 		}

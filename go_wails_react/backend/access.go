@@ -55,57 +55,59 @@ func chooseAccessReader(force string, odbcOK, mdbtoolsOK bool) (string, error) {
 }
 
 // openAccess converts the Access file ONCE into a SQLite file (temporary, see convert.go) and returns its path.
-// The reader fills an in-memory DuckDB, which copyDatabase then writes to SQLite with typed columns.
+// The reader writes each table straight into the SQLite file with typed columns (wave 2.2, 30/11: no in-memory
+// DuckDB copy of the whole file first, written out and thrown away).
 func openAccess(ctx context.Context, path string, progress Progress) (sqlitePath, reader string, err error) {
 	force := os.Getenv("MDB2SQL_ACCESS_READER")
 	if reader, err = chooseAccessReader(force, odbcInstalled(), mdbtoolsAvailable()); err != nil {
 		return "", "", err
 	}
-	db, err := importAccess(ctx, reader, path, progress)
+	if sqlitePath, err = newConvertedPath(path); err != nil {
+		return "", "", err
+	}
+	err = importAccess(ctx, reader, path, sqlitePath, progress)
 	// the Access driver refuses some files the embedded mdbtools reads (Access 97 .mdb: "created with an older
-	// version"); without a forced reader, try mdbtools before giving up
+	// version"); without a forced reader, try mdbtools before giving up, on a new file
 	if err != nil && reader == SourceODBC && strings.TrimSpace(force) == "" && ctx.Err() == nil && mdbtoolsAvailable() {
-		var err2 error
-		if db, err2 = importAccess(ctx, SourceMdbtools, path, progress); err2 == nil {
+		err2 := os.Remove(sqlitePath)
+		if err2 == nil || errors.Is(err2, os.ErrNotExist) {
+			err2 = importAccess(ctx, SourceMdbtools, path, sqlitePath, progress)
+		}
+		if err2 == nil {
 			reader, err = SourceMdbtools, nil
 		} else {
 			err = fmt.Errorf("%w; %s: %w", err, SourceMdbtools, err2)
 		}
 	}
 	if err != nil {
-		return "", "", err
-	}
-	defer db.Close()
-	tables, err := listTables(db)
-	if err != nil {
-		return "", "", err
-	}
-	if sqlitePath, err = newConvertedPath(path); err != nil {
-		return "", "", err
-	}
-	if err = copyDatabase(ctx, db, "sqlite", sqlitePath, tableItems(tables), progress); err != nil {
 		RemoveConverted(sqlitePath)
 		return "", "", err
 	}
 	return sqlitePath, reader, nil
 }
 
-// importAccess reads the Access file with one reader into a new in-memory DuckDB (closed on error)
-func importAccess(ctx context.Context, reader, path string, progress Progress) (*sql.DB, error) {
+// importAccess reads the Access file with one reader into the new SQLite file out, all tables in one transaction
+func importAccess(ctx context.Context, reader, path, out string, progress Progress) error {
 	db, err := openMemory()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if reader == SourceODBC {
-		err = importODBC(ctx, db, path, progress)
-	} else {
-		err = importMdbtools(ctx, db, path, progress)
-	}
+	defer db.Close()
+	conn, err := db.Conn(ctx)
 	if err != nil {
-		db.Close()
-		return nil, fmt.Errorf("%s: %w", reader, err)
+		return err
 	}
-	return db, nil
+	defer conn.Close()
+	err = intoFile(ctx, conn, "sqlite", out, func() error {
+		if reader == SourceODBC {
+			return importODBC(ctx, conn, path, progress)
+		}
+		return importMdbtools(ctx, conn, path, progress)
+	})
+	if err != nil {
+		return fmt.Errorf("%s: %w", reader, err)
+	}
+	return nil
 }
 
 type accessColumn struct{ name, typ string }
@@ -189,7 +191,8 @@ func runTool(ctx context.Context, exe string, args ...string) ([]byte, error) {
 	return out, nil
 }
 
-func importMdbtools(ctx context.Context, db *sql.DB, path string, progress Progress) error {
+// importMdbtools writes each table into the SQLite file attached to conn as mdb2sql_out (see intoFile)
+func importMdbtools(ctx context.Context, conn *sql.Conn, path string, progress Progress) error {
 	var exe [3]string
 	for i, n := range mdbtoolsNames {
 		p, err := mdbtool(n)
@@ -264,30 +267,34 @@ func importMdbtools(ctx context.Context, db *sql.DB, path string, progress Progr
 			return fmt.Errorf("mdb-schema has no columns for table %s", t)
 		}
 		defs := make([]string, len(cols))
+		casts := make([]string, len(cols))
 		exprs := make([]string, len(cols))
 		names := make([]string, len(cols))
 		for j, c := range cols {
 			typ := accessToDuck(c.typ)
-			defs[j] = quoteIdent(c.name) + " " + typ
 			// the CSV columns get neutral names (c0, c1...): Access names may repeat after case folding
+			decl, expr := sqliteColumn(fmt.Sprintf("c%d", j), typ)
+			defs[j] = quoteIdent(c.name) + " " + decl
+			exprs[j] = expr
 			names[j] = fmt.Sprintf("'c%d': 'VARCHAR'", j)
-			exprs[j] = fmt.Sprintf("c%d", j)
+			casts[j] = fmt.Sprintf("CAST(c%d AS %s) AS c%d", j, typ, j)
 			if typ == "BLOB" {
-				exprs[j] = "from_hex(" + exprs[j] + ")"
+				casts[j] = fmt.Sprintf("from_hex(c%d) AS c%d", j, j)
 			}
 		}
-		if _, err := db.ExecContext(ctx, fmt.Sprintf("CREATE TABLE %s (%s)", quoteIdent(t), strings.Join(defs, ", "))); err != nil {
+		if err := createSQLiteTable(ctx, conn, t, defs); err != nil {
 			return fmt.Errorf("create %s: %w", t, err)
 		}
 		csvPath := filepath.Join(tmp, fmt.Sprintf("%d.csv", i))
 		if err := <-exported[i]; err != nil {
 			return err
 		}
-		// text columns, then INSERT casts each one to the table type. mdb-export writes NULL as \N (-0), so an empty
-		// field is an empty string and a quoted "\N" is text (allow_quoted_nulls=false)
-		load := fmt.Sprintf(`INSERT INTO %s SELECT %s FROM read_csv(%s, header=true, columns={%s}, delim=',', quote='"', escape='"', nullstr='\N', allow_quoted_nulls=false)`,
-			quoteIdent(t), strings.Join(exprs, ", "), quoteLiteral(csvPath), strings.Join(names, ", "))
-		if _, err := db.ExecContext(ctx, load); err != nil {
+		// text columns, each cast to its Access type, then written as Save as SQLite writes that type (sqliteColumn).
+		// mdb-export writes NULL as \N (-0), so an empty field is an empty string and a quoted "\N" is text
+		// (allow_quoted_nulls=false)
+		load := fmt.Sprintf(`INSERT INTO mdb2sql_out.%s SELECT %s FROM (SELECT %s FROM read_csv(%s, header=true, columns={%s}, delim=',', quote='"', escape='"', nullstr='\N', allow_quoted_nulls=false))`,
+			quoteIdent(t), strings.Join(exprs, ", "), strings.Join(casts, ", "), quoteLiteral(csvPath), strings.Join(names, ", "))
+		if _, err := conn.ExecContext(ctx, load); err != nil {
 			return fmt.Errorf("load %s: %w", t, err)
 		}
 		os.Remove(csvPath)

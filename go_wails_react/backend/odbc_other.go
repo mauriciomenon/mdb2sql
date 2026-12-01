@@ -27,6 +27,6 @@ func processAlive(pid int) bool {
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
-func importODBC(context.Context, *sql.DB, string, Progress) error {
+func importODBC(context.Context, *sql.Conn, string, Progress) error {
 	return errors.New("the Access ODBC driver exists only on Windows")
 }

@@ -74,11 +74,12 @@ go test ./backend -run RealDB -v -timeout 60m
 
 How it works: every format is read through one in-memory DuckDB. SQLite and DuckDB files are attached read-only
 as `src` (`.db` is told apart by the SQLite file header). An Access file is read (ODBC: types from SQLColumns,
-rows through the DuckDB appender; mdbtools: `mdb-schema ... access` for the types, `mdb-export` CSV, NULL as
-`\N`, binary as hex, several tables at once) into a temporary in-memory DuckDB, written once to a SQLite file
-with typed columns (`CREATE TABLE` sent to SQLite through `sqlite_query`, rows by `INSERT ... SELECT`), and that
-file is attached like any SQLite file. The Data search and the filters are a `WHERE` built in Go (values bound,
-words compared with `lower(strip_accents(...))`). Texts: `i18n/*.json`, read by Go (`i18n` package, embedded)
+rows through a DuckDB query appender; mdbtools: `mdb-schema ... access` for the types, `mdb-export` CSV, NULL as
+`\N`, binary as hex, several tables at once) straight into a SQLite file with typed columns (`CREATE TABLE` sent
+to SQLite through `sqlite_query`, rows by `INSERT ... SELECT`, no in-memory copy of the whole file first), and
+that file is attached like any SQLite file. The row counts of the table list come after the list, 32 tables per
+query; a SQLite file is counted by SQLite itself (`sqlite_query`). The Data search and the filters are a `WHERE`
+built in Go (values bound, words compared with `lower(strip_accents(...))`). Texts: `i18n/*.json`, read by Go (`i18n` package, embedded)
 and imported by React (`frontend/src/i18n.ts`).
 
 ### Layout

@@ -11,7 +11,7 @@ import (
 )
 
 // Medicao de desempenho ao abrir Access (REGRA_DESEMPENHO): MDB2SQL_PERF=1 e MDB2SQL_TEST_DB_DIR com as copias.
-// 3 execucoes por caso, mediana; etapas: leitura do Access (export + carga), gravacao do SQLite, abertura com a
+// 3 execucoes por caso, mediana; etapas: leitura do Access gravada direto no SQLite (uma passada), abertura com a
 // lista de tabelas e a 1a tabela (100 linhas). Memoria: pico do processo no fim (peak_*_test.go).
 // MDB2SQL_PERF_BASE limita a um banco (ex.: "2026-07-14 DB4").
 // !T: go test ./backend -run Perf -v -timeout 120m
@@ -39,7 +39,7 @@ func TestPerfAccessOpen(t *testing.T) {
 			continue
 		}
 		for _, r := range readers {
-			var read, write, open, total []time.Duration
+			var write, open, total []time.Duration
 			saved := ""
 			for run := 0; run < 3; run++ {
 				t.Setenv("MDB2SQL_ACCESS_READER", r)
@@ -49,17 +49,11 @@ func TestPerfAccessOpen(t *testing.T) {
 				if r == "mdbtools" {
 					reader = SourceMdbtools
 				}
-				db, err := importAccess(ctx, reader, filepath.Join(dir, base+".accdb"), noProgress)
-				if err != nil {
-					t.Fatal(err)
-				}
-				t1 := time.Now()
-				tables, _ := listTables(db)
+				// read and written to SQLite in one pass (wave 2.2, 30/11)
 				out, _ := newConvertedPath(base + ".accdb")
-				if err := copyDatabase(ctx, db, "sqlite", out, tableItems(tables), noProgress); err != nil {
+				if err := importAccess(ctx, reader, filepath.Join(dir, base+".accdb"), out, noProgress); err != nil {
 					t.Fatal(err)
 				}
-				db.Close()
 				t2 := time.Now()
 				m := NewDBManager()
 				if err := m.Connect(out); err != nil {
@@ -71,14 +65,14 @@ func TestPerfAccessOpen(t *testing.T) {
 				}
 				t3 := time.Now()
 				m.Close()
-				read, write, open, total = append(read, t1.Sub(t0)), append(write, t2.Sub(t1)), append(open, t3.Sub(t2)), append(total, t3.Sub(t0))
+				write, open, total = append(write, t2.Sub(t0)), append(open, t3.Sub(t2)), append(total, t3.Sub(t0))
 				if saved != "" {
 					RemoveConverted(saved)
 				}
 				saved = out
 			}
-			t.Logf("PERF %s %s: read %s | write SQLite %s | open+list+1st table %s | total %s s (median of 3)",
-				base, r, secs(median(read)), secs(median(write)), secs(median(open)), secs(median(total)))
+			t.Logf("PERF %s %s: read and write SQLite %s | open+list+1st table %s | total %s s (median of 3)",
+				base, r, secs(median(write)), secs(median(open)), secs(median(total)))
 
 			// the saved SQLite reopened, and the exports from it
 			var reopen, expS, expD []time.Duration

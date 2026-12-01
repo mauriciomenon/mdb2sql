@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -221,6 +223,52 @@ func TestTableCounts(t *testing.T) {
 	cancel()
 	if _, err := m.TableCounts(ctx); err == nil {
 		t.Error("a cancelled count must fail")
+	}
+}
+
+// wave 2.1 (30/11): the counts go countBlock tables per query and a SQLite file is counted by SQLite itself. 70 tables
+// (three blocks), table i with i rows, names with both quotes; the same counts from the DuckDB file and its SQLite copy
+func TestTableCountsInBlocks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "many.duckdb")
+	db, err := sql.Open("duckdb", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 70 {
+		if _, err := db.Exec(fmt.Sprintf(`CREATE TABLE %s AS SELECT range AS n FROM range(%d)`, quoteIdent(fmt.Sprintf(`t'"%02d`, i)), i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	m := NewDBManager()
+	defer m.Close()
+	files := []string{path}
+	if hasAsset(sqliteExtensionAsset) {
+		if err := m.Connect(path); err != nil {
+			t.Fatal(err)
+		}
+		lite := filepath.Join(t.TempDir(), "many.sqlite")
+		if err := m.ExportDatabase(context.Background(), "sqlite", lite, func(int, int, string) {}); err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, lite)
+	} else {
+		t.Log("no embedded sqlite extension: SQLite not checked (run a build first)")
+	}
+	for _, f := range files {
+		if err := m.Connect(f); err != nil {
+			t.Fatal(err)
+		}
+		tables, _ := m.ListTables()
+		counts, err := m.TableCounts(context.Background())
+		if err != nil || len(counts) != 70 || len(tables) != 70 {
+			t.Fatalf("%s: counts %v for %d tables: %v", m.Source(), counts, len(tables), err)
+		}
+		for i, table := range tables {
+			if want, _ := strconv.Atoi(table[3:]); counts[i] != want {
+				t.Errorf("%s %s: %d rows, want %d", m.Source(), table, counts[i], want)
+			}
+		}
 	}
 }
 

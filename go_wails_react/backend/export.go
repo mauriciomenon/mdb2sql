@@ -479,12 +479,18 @@ func copySQLiteTable(ctx context.Context, conn *sql.Conn, it exportItem) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	ddl := fmt.Sprintf("CREATE TABLE %s (%s)", quoteIdent(it.name), strings.Join(defs, ", "))
-	if _, err := conn.ExecContext(ctx, "CALL sqlite_query('mdb2sql_out', "+quoteLiteral(ddl)+")"); err != nil {
+	if err := createSQLiteTable(ctx, conn, it.name, defs); err != nil {
 		return err
 	}
 	_, err = conn.ExecContext(ctx, fmt.Sprintf("INSERT INTO mdb2sql_out.%s SELECT %s FROM (%s)",
 		quoteIdent(it.name), strings.Join(exprs, ", "), it.query))
+	return err
+}
+
+// createSQLiteTable creates table in the attached SQLite file mdb2sql_out with defs ("name TYPE") as SQLite declares them
+func createSQLiteTable(ctx context.Context, conn *sql.Conn, table string, defs []string) error {
+	ddl := fmt.Sprintf("CREATE TABLE %s (%s)", quoteIdent(table), strings.Join(defs, ", "))
+	_, err := conn.ExecContext(ctx, "CALL sqlite_query('mdb2sql_out', "+quoteLiteral(ddl)+")")
 	return err
 }
 
@@ -495,6 +501,26 @@ func copyDatabase(ctx context.Context, db *sql.DB, format, path string, items []
 		return err
 	}
 	defer conn.Close()
+	return intoFile(ctx, conn, format, path, func() error {
+		for i, it := range items {
+			progress(i, len(items), it.name)
+			var err error
+			if format == "sqlite" {
+				err = copySQLiteTable(ctx, conn, it)
+			} else {
+				_, err = conn.ExecContext(ctx, fmt.Sprintf("CREATE TABLE mdb2sql_out.%s AS %s", quoteIdent(it.name), it.query))
+			}
+			if err != nil {
+				return fmt.Errorf("%s: %w", it.name, err)
+			}
+		}
+		progress(len(items), len(items), "")
+		return nil
+	})
+}
+
+// intoFile attaches the file path to conn as mdb2sql_out, runs fill (which writes into it on conn) and detaches it
+func intoFile(ctx context.Context, conn *sql.Conn, format, path string, fill func() error) error {
 	attach := "ATTACH " + quoteLiteral(path) + " AS mdb2sql_out"
 	if format == "sqlite" {
 		ext, err := sqliteExtension()
@@ -519,24 +545,15 @@ func copyDatabase(ctx context.Context, db *sql.DB, format, path string, items []
 		}
 		defer conn.ExecContext(context.Background(), "ROLLBACK") // no-op after COMMIT
 	}
-	for i, it := range items {
-		progress(i, len(items), it.name)
-		if format == "sqlite" {
-			err = copySQLiteTable(ctx, conn, it)
-		} else {
-			_, err = conn.ExecContext(ctx, fmt.Sprintf("CREATE TABLE mdb2sql_out.%s AS %s", quoteIdent(it.name), it.query))
-		}
-		if err != nil {
-			return fmt.Errorf("%s: %w", it.name, err)
-		}
+	if err := fill(); err != nil {
+		return err
 	}
-	progress(len(items), len(items), "")
 	if format == "sqlite" {
 		if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
 			return err
 		}
 	}
-	_, err = conn.ExecContext(ctx, "DETACH DATABASE mdb2sql_out")
+	_, err := conn.ExecContext(ctx, "DETACH DATABASE mdb2sql_out")
 	return err
 }
 
