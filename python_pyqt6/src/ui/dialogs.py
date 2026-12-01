@@ -210,6 +210,7 @@ class ProgressDialog(QProgressDialog):
     def __init__(self, label: str, parent: QWidget) -> None:
         super().__init__(label, tr("button.cancel"), 0, 0, parent)
         same_size([self.findChild(QPushButton)], every_language("button.cancel"))  # como os outros (decisao 2)
+        self.resize(self.sizeHint())  # ja no tamanho final: o Qt centra na janela ao mostrar e so depois aumentava
 
     def _parts(self) -> tuple[QLabel, QProgressBar, QPushButton]:
         return self.findChild(QLabel), self.findChild(QProgressBar), self.findChild(QPushButton)

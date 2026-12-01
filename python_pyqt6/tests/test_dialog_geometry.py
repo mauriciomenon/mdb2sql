@@ -166,6 +166,7 @@ def test_progress_dialogs_keep_the_dialog_rules(qtbot, real_font, language: str)
     try:
         win = MainWindow()
         qtbot.addWidget(win)
+        win.resize(700, 600)  # o dialogo centrado cabe na tela virtual de 800 px do offscreen
         found = []
         out = Path("RANGER_SOACCU_com_nome_longo.xlsx")
         for start, end in ((lambda: win._start_export(out, slow, "rows"), lambda d: d.findChild(QAbstractButton).click()),
@@ -178,6 +179,10 @@ def test_progress_dialogs_keep_the_dialog_rules(qtbot, real_font, language: str)
             dialog = win.findChild(QProgressDialog)
             QApplication.processEvents()
             found += problems(dialog) + button_problems(dialog, win.open_button.width()) + margin_problems(dialog)
+            # centrado na janela (REGRA_VISUAL); o Qt desconta ate 10 px de moldura. Varredura 01/12: estava 59 px a
+            # direita no exe (centrado com o tamanho antigo e so depois aumentado)
+            off = dialog.geometry().center().x() - win.geometry().center().x()
+            found += [f"progresso a {off} px do centro da janela"] * (abs(off) > 12)
             end(dialog)
             qtbot.waitUntil(lambda: win._job is None and not win.findChildren(QProgressDialog), timeout=30000)
         assert found == [], "\n".join(found)
