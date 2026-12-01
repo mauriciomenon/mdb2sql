@@ -90,6 +90,22 @@
   margin: 18px 0 0 auto;
 }
 
+/* About, as Python: the app icon (72 px) at the left of the text, aligned to the top, 16 px to the text; the dialog
+   88 px wider (icon and gap), so the version line with the full commit still fits on one line */
+.about.info {
+  max-width: 728px;
+}
+
+.about-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.about-top img {
+  flex: none;
+}
+
 /* "Colunas..." dialog: about 65% of the window wide (420-900 px), up to 70% high; the list scrolls vertically */
 .columns {
   display: flex;

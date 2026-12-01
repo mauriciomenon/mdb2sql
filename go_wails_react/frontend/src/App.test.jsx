@@ -433,6 +433,32 @@ describe('App IPC flow', () => {
     expect(bridge.LoadDatabase).toHaveBeenCalledWith('C:\\data\\sample.duckdb');
   });
 
+  // coordinator 01/12, as Python (dialogs.py AboutDialog): the app icon, 72 x 72, at the left of the text, aligned to the
+  // top, 16 px to the text; the text, the links and Close as before
+  it('shows the app icon at the left of the About text, as Python', async () => {
+    const GetAppInfo = vi.fn(async () => ({ version: '1.4.1', go: '1', wails: '2', duckdb: '3' }));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetAppInfo } } } });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Help' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'About mdb2sql' }));
+    const dialog = await screen.findByRole('dialog', { name: 'About mdb2sql' });
+    const icon = dialog.querySelector('img');
+    expect(icon).not.toBeNull();
+    expect(icon.getAttribute('src')).toMatch(/appicon\.png$/); // the icon of the exe (build\appicon.png)
+    expect([icon.getAttribute('width'), icon.getAttribute('height')]).toEqual(['72', '72']);
+    expect(icon.getAttribute('alt')).toBe(''); // decorative: the dialog is named by its title
+    // the icon first, then the title, the lines and the links in one column beside it; Close under both
+    const top = icon.parentElement;
+    expect(top.children[0]).toBe(icon);
+    expect(top.children[1].querySelector('h2')).toHaveTextContent('About mdb2sql');
+    expect(top.children[1].querySelectorAll('p')).toHaveLength(8);
+    expect(top.nextElementSibling).toBe(within(dialog).getByRole('button', { name: 'Close' }));
+    const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
+    expect(rule('.about-top')).toMatch(/align-items: flex-start;/);
+    expect(rule('.about-top')).toMatch(/gap: 16px;/);
+  });
+
   // standard 18b (owner 26/11): the About of the 4 versions, only these lines in this order (technical text), then the
   // GitHub / GitLab links, opened in the default browser
   it('shows Help > About with the lines of the 4 versions and the two links opened in the browser', async () => {

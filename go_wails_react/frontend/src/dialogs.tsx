@@ -1,6 +1,7 @@
 // Dialogs: questions, whole table or rows found, Columns..., and the dialogs of the screen
 import { useEffect, useMemo, useState } from 'react';
 import './dialogs.css';
+import appIcon from '../../build/appicon.png'; // the icon of the exe, as Python's About
 import { LANGS, translate, translateN, type T, type TN } from './i18n';
 import type { AppCtx, WithTerms } from './App';
 import type { Question } from './types';
@@ -86,28 +87,34 @@ export function AppDialogs({ app }: { app: AppCtx }) {
 
       {about && (
         <div className="backdrop" onClick={(e) => e.target === e.currentTarget && setAbout(null)}>
-          <div className="about" role="dialog" aria-modal="true" aria-labelledby="about-title">
-            <h2 id="about-title">{t('about.title')}</h2>
-            {aboutLines(about, t).map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-            <p>
-              {REPOS.map(([name, url], i) => (
-                <span key={name}>
-                  {i > 0 && ' / '}
-                  <a
-                    href={url}
-                    title={`${t('about.openLink')}: ${url}`}
-                    onClick={(e) => {
-                      e.preventDefault(); // never navigate the app's own webview away
-                      window.runtime?.BrowserOpenURL?.(url);
-                    }}
-                  >
-                    {name}
-                  </a>
-                </span>
-              ))}
-            </p>
+          <div className="about info" role="dialog" aria-modal="true" aria-labelledby="about-title">
+            {/* as Python: the app icon at the left of the text, aligned to the top */}
+            <div className="about-top">
+              <img src={appIcon} alt="" width={72} height={72} />
+              <div>
+                <h2 id="about-title">{t('about.title')}</h2>
+                {aboutLines(about, t).map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+                <p>
+                  {REPOS.map(([name, url], i) => (
+                    <span key={name}>
+                      {i > 0 && ' / '}
+                      <a
+                        href={url}
+                        title={`${t('about.openLink')}: ${url}`}
+                        onClick={(e) => {
+                          e.preventDefault(); // never navigate the app's own webview away
+                          window.runtime?.BrowserOpenURL?.(url);
+                        }}
+                      >
+                        {name}
+                      </a>
+                    </span>
+                  ))}
+                </p>
+              </div>
+            </div>
             <button className="primary" autoFocus onClick={() => setAbout(null)}>
               {t('about.close')}
             </button>
