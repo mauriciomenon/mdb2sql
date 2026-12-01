@@ -1,0 +1,56 @@
+<script>
+  // NIVEL BASICO: Aba SQL: o editor, o Executar com o erro ou o resumo na mesma linha e a grade do resultado. O SQL, o
+  // resultado e o erro sao estado do App (sql ligado ao editor; grid e cell: a grade na tela, para o menu Editar)
+  import Grid from './Grid.svelte';
+  import { statusLine } from './grid.js';
+
+  let {
+    t, fmt, sql = $bindable(), runSql, busy, openedPath, sqlError, errorLine, sqlContext, sqlResult, grid = $bindable(),
+    cell = $bindable(), nullText, showStatus, showError,
+  } = $props();
+  const SQL_HINT = 'SELECT * FROM ...'; // dica do editor vazio (a mesma nas 4 versoes, SQL nao se traduz)
+</script>
+
+        <div class="sql">
+          <textarea
+            bind:value={sql}
+            aria-label={t('sql.label')}
+            spellcheck="false"
+            placeholder={SQL_HINT}
+          ></textarea>
+          <div class="table-bar">
+            <button type="button" title={t('sql.runTip')} onclick={runSql} disabled={busy || !openedPath || !sql.trim()} class="secondary">{t('sql.run')}</button>
+            {#if sqlError}
+              <span class="sql-error">{statusLine(errorLine(sqlError, sqlContext(sqlError)))}</span>
+            {:else if sqlResult}
+              <span>{t('sql.summary', { rows: fmt(sqlResult.rows.length) + (sqlResult.truncated ? '+' : ''), columns: sqlResult.columns.length })}</span>
+            {/if}
+          </div>
+        </div>
+        {#if sqlResult?.columns.length}
+          {#key sqlResult}
+            <Grid bind:this={grid} bind:selected={cell} columns={sqlResult.columns} rows={sqlResult.rows} label={t('sql.result')} emptyText={t('sql.noRows')} {t} {nullText} onstatus={showStatus} onerror={showError} />
+          {/key}
+        {/if}
+
+<style>
+  /* erro do SQL: texto do motor, pode ser longo; quebra a linha em vez de passar da janela */
+  .table-bar > .sql-error {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .sql {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .sql textarea {
+    min-height: 90px;
+    resize: vertical;
+    font-family: inherit;
+    font-size: inherit;
+  }
+</style>

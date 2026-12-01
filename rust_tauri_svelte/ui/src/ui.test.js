@@ -14,7 +14,7 @@ const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8').re
 // o app.css volta com os 2 espacos do <style> de onde saiu (as regras abaixo conferem as linhas com eles)
 const css = (file) => (file.endsWith('.css') ? `\n${source(file).replace(/^(?=.)/gm, '  ')}` : source(file).match(/<style>([\s\S]*)<\/style>/)[1]);
 // o CSS que era do App.svelte: hoje no App, nos componentes que sairam dele e no app.css (onda 4)
-const APP_CSS = ['./App.svelte', './Menu.svelte', './TopBar.svelte', './Dialogs.svelte', './Sidebar.svelte', './StatusBar.svelte', './app.css'];
+const APP_CSS = ['./App.svelte', './Menu.svelte', './TopBar.svelte', './Dialogs.svelte', './Sidebar.svelte', './StatusBar.svelte', './SqlTab.svelte', './TermsTab.svelte', './DataTab.svelte', './app.css'];
 const appCss = () => APP_CSS.map(css).join('\n');
 const rule = (text, sel) => text.match(new RegExp(`\\n {2}${sel.replace(/[.[\]()']/g, '\\$&')} \\{([^}]*)\\}`))[1];
 

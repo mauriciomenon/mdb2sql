@@ -9,9 +9,11 @@
   import { getCurrentWebview } from '@tauri-apps/api/webview';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount, tick } from 'svelte';
-  import Grid from './Grid.svelte';
-  import Menu from './Menu.svelte';
   import TopBar from './TopBar.svelte';
+  import DataTab from './DataTab.svelte';
+  import TermsTab from './TermsTab.svelte';
+  import SchemaTab from './SchemaTab.svelte';
+  import SqlTab from './SqlTab.svelte';
   import StatusBar from './StatusBar.svelte';
   import Sidebar from './Sidebar.svelte';
   import Dialogs from './Dialogs.svelte';
@@ -19,7 +21,6 @@
     ROW_ID,
     favoritesFirst,
     importantEntry,
-    filterLabel,
     fold,
     gridRows,
     hasAllWords,
@@ -253,7 +254,6 @@
   let sqlResult = $state.raw(null); // { columns, rows, truncated }
   let sqlError = $state(''); // erro do ultimo SQL, na linha do botao Executar; some quando um SQL roda sem erro
   let lastSql = ''; // SQL que gerou sqlResult (o que a exportacao repete)
-  const SQL_HINT = 'SELECT * FROM ...'; // dica do editor vazio (a mesma nas 4 versoes, SQL nao se traduz)
   // comando recusado pela aba SQL (so leitura): a frase do catalogo, sem o prefixo de erro de consulta
   const sqlContext = (err) => (String(err).includes('[[err.sqlReadOnly]]') ? undefined : 'err.sql');
 
@@ -1115,9 +1115,6 @@
     termsText = box.value;
   }
 
-  // Salvar/Exportar... da barra de saida: os 4 formatos de Exportar > Relatorio da Pesquisa Avancada
-  const TERMS_EXPORT = EXPORT_MENU.find(([id]) => id === 'export.terms')[2];
-
   // NIVEL BASICO: Pesquisar termos (botao Pesquisar, Enter na caixa dos termos e Exibir > Pesquisar termos): o backend pesquisa no motor, em todas as colunas
   // das tabelas do escopo, com progresso e Cancelar. Mostra o resumo, as tabelas com acerto (a primeira ja escolhida) e
   // os termos nao encontrados
@@ -1420,253 +1417,28 @@
         {/each}
       </div>
 
-      <!-- Linhas [100]: na linha da busca da aba Dados (a aba SQL, como no Python, usa o mesmo limite sem mostrar o seletor) -->
-      {#snippet rowLimit()}
-        <label for="row-limit">{t('limit.label')}</label>
-        <select id="row-limit" value={limit} onchange={(e) => setLimit(Number(e.currentTarget.value))}>
-          {#each LIMITS as option}
-            <option value={option}>{option}</option>
-          {/each}
-        </select>
-      {/snippet}
-
-      <!-- seletor de duas opcoes colado numa caixa so (escopo da pesquisa, comparacao dos termos) -->
-      {#snippet choice(options, value, pick, label, tip)}
-        <div class="scope" role="radiogroup" aria-label={label} title={tip}>
-          {#each options as [id, key]}
-            <button type="button" role="radio" aria-checked={value === id} class:active={value === id} onclick={() => pick(id)}>{t(key)}</button>
-          {/each}
-        </div>
-      {/snippet}
-
       {#if tab === 'sql'}
-        <div class="sql">
-          <textarea
-            bind:value={sql}
-            aria-label={t('sql.label')}
-            spellcheck="false"
-            placeholder={SQL_HINT}
-          ></textarea>
-          <div class="table-bar">
-            <button type="button" title={t('sql.runTip')} onclick={runSql} disabled={busy || !openedPath || !sql.trim()} class="secondary">{t('sql.run')}</button>
-            {#if sqlError}
-              <span class="sql-error">{statusLine(errorLine(sqlError, sqlContext(sqlError)))}</span>
-            {:else if sqlResult}
-              <span>{t('sql.summary', { rows: fmt(sqlResult.rows.length) + (sqlResult.truncated ? '+' : ''), columns: sqlResult.columns.length })}</span>
-            {/if}
-          </div>
-        </div>
-        {#if sqlResult?.columns.length}
-          {#key sqlResult}
-            <Grid bind:this={grid} bind:selected={cell} columns={sqlResult.columns} rows={sqlResult.rows} label={t('sql.result')} emptyText={t('sql.noRows')} {t} {nullText} onstatus={showStatus} onerror={showError} />
-          {/key}
-        {/if}
+        <SqlTab
+          {t} {fmt} bind:sql {runSql} {busy} {openedPath} {sqlError} {errorLine} {sqlContext} {sqlResult} bind:grid bind:cell {nullText}
+          {showStatus} {showError}
+        />
       {:else if tab === 'terms'}
-        <!-- secao 22 (mockup v8 aprovado pelo dono), de cima para baixo: o rotulo e a caixa dos termos (Enter pesquisa,
-             Ctrl+Enter quebra a linha); "N linhas de entrada" | Limpar Pesquisar; linha tenue; o resultado (resumo,
-             tabelas e grade, a contagem); Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; os nao
-             encontrados com Copiar embaixo a direita. Botoes da mesma largura (sameWidth); em destaque so Pesquisar,
-             Salvar e esse Copiar. A aba rola quando nao cabe; nada rola sozinho -->
-        <div class="terms-tab">
-          <label class="terms-label" for="terms-text">{t('terms.label')}</label>
-          <textarea
-            id="terms-text"
-            bind:value={termsText}
-            rows="8"
-            aria-label={t('tabs.terms')}
-            placeholder={t('terms.hint')}
-            spellcheck="false"
-            onkeydown={termsKeydown}
-          ></textarea>
-          <div class="terms-bar">
-            <span class="terms-lines">{t('terms.lines', { count: fmt(inputLines) })}</span>
-            <button type="button" class="secondary" style:width={sameWidth} onclick={clearTerms} disabled={!termsText && !termsResult}>{t('terms.clear')}</button>
-            <button type="button" style:width={sameWidth} onclick={runTerms} disabled={!canRunTerms}>{t('terms.search')}</button>
-          </div>
-          <hr class="faint" />
-          <section class="terms-result" aria-labelledby="terms-summary">
-            {#if termsResult}
-              <h2 id="terms-summary">{t(termsKey(termsResult), termsValues(termsResult))}</h2>
-            {/if}
-            {#if termsResult}
-              <div class="terms-found">
-                <div class="found" role="group" aria-label={t('found.list')}>
-                  {#each termsResult.tables as f (f.table)}
-                    <button type="button" class:selected={f.table === termsTable} onclick={() => openTermsTable(f.table)}>{t('found.item', { table: f.table, count: fmt(f.count) })}</button>
-                  {:else}
-                    <p>{t('data.noMatch')}</p>
-                  {/each}
-                </div>
-                {#if termsPage}
-                  <div class="terms-grid">
-                    {#key termsPage}
-                      <Grid
-                        bind:this={grid}
-                        bind:selected={cell}
-                        columns={termsPage.columns}
-                        rows={termsPage.rows}
-                        label={t('data.rows', { table: termsTable })}
-                        emptyText={t('data.noMatch')}
-                        {t}
-                        {nullText}
-                        onstatus={showStatus}
-                        onerror={showError}
-                        extra={termsExtra}
-                      />
-                    {/key}
-                  </div>
-                {/if}
-              </div>
-              {#if termsPage}
-                <p class="table-info">
-                  {t('data.showingMatches', { table: termsTable, shown: fmt(termsPage.rows.length), matching: fmt(termsResult.tables.find((f) => f.table === termsTable)?.count ?? 0) })}
-                </p>
-              {/if}
-            {/if}
-          </section>
-          <div class="terms-actions">
-            <button type="button" class="secondary prefs-button" style:width={sameWidth} onclick={() => openPrefs(false)}>{t('terms.preferences')}</button>
-            <div class="menu-root">
-              <button
-                type="button"
-                class="secondary"
-                style:width={sameWidth}
-                aria-haspopup="menu"
-                aria-expanded={openMenu === 'termsExport'}
-                disabled={!canExport('terms')}
-                onclick={(e) => toggleMenu(e, 'termsExport')}>{t('header.export')}</button
-              >
-              {#if openMenu === 'termsExport'}
-                <Menu items={TERMS_EXPORT} cls="end up" label={t('export.terms')} {commands} {run} {t} bind:subPath />
-              {/if}
-            </div>
-            <button type="button" class="secondary" style:width={sameWidth} onclick={copyTermHits} disabled={!termsTable}>{t('terms.copyRows')}</button>
-            <button type="button" style:width={sameWidth} onclick={() => startExport('terms', 'xlsx')} disabled={!canExport('terms')}>{t('file.save')}</button>
-          </div>
-          <hr class="faint" />
-          <section class="not-found" aria-labelledby="not-found-title">
-            <h2 id="not-found-title">{t('terms.notFound', { count: fmt(termsResult?.notFound.length ?? 0) })}</h2>
-            <textarea readonly rows="5" value={termsResult?.notFound.join('\n') ?? ''} aria-labelledby="not-found-title" spellcheck="false"></textarea>
-            <button type="button" style:width={sameWidth} onclick={copyNotFound} disabled={!termsResult?.notFound.length}>{t('status.copy')}</button>
-          </section>
-        </div>
+        <TermsTab
+          {t} {fmt} bind:termsText {termsKeydown} {inputLines} {sameWidth} {clearTerms} {termsResult} {runTerms} {canRunTerms} {termsKey}
+          {termsValues} {termsTable} {openTermsTable} {termsPage} bind:grid bind:cell {nullText} {showStatus} {showError} {termsExtra}
+          {openPrefs} {openMenu} {toggleMenu} {canExport} {commands} {run} bind:subPath {copyTermHits} {startExport} {copyNotFound}
+        />
       {:else if !selectedTable}
         <p class="empty">{t('data.noTable')}</p>
       {:else if tab === 'schema'}
-        <div class="table-bar"><h2>{selectedTable}</h2><span>{t('schema.columns', { count: columns.length })}</span></div>
-        <!-- Schema: 6 px a mais de cada lado da celula (as colunas ficavam apertadas) -->
-        {#key selectedTable}
-        <Grid
-          bind:this={grid}
-          bind:selected={cell}
-          --cell-x="16px"
-          columns={schemaColumns}
-          rows={schemaRows}
-          label={t('schema.label', { table: selectedTable })}
-          emptyText={t('data.empty')}
-          {t}
-          {nullText}
-          onstatus={showStatus}
-          onerror={showError}
-        />
-        {/key}
+        <SchemaTab {t} {selectedTable} {columns} {schemaColumns} {schemaRows} bind:grid bind:cell {nullText} {showStatus} {showError} />
       {:else}
-        <!-- aba Dados igual nas 4 versoes (padrao item 24): (a) busca | Esta tabela | Todas as tabelas | Linhas | Colunas...
-             numa linha (estreita, quebra como o Go); (b) filtros por valor, so quando houver; (c) a grade (ou as tabelas
-             achadas), com as linhas marcadas sempre no topo; (d) a contagem embaixo e, com marcas, "So as marcadas" -->
-        <div class="table-bar data-bar">
-          <input
-            class="search"
-            type="search"
-            value={search}
-            oninput={onSearch}
-            onkeydown={(e) => e.key === 'Enter' && onSearch(e)}
-            aria-label={t('search.label')}
-            placeholder={t('search.placeholder')}
-          />
-          <!-- escopo da pesquisa: controle segmentado de duas opcoes (o padrao vem de Settings) -->
-          {@render choice(SCOPES, scope, setScope, t('scope.label'))}
-          <span class="limit">{@render rowLimit()}</span>
-          <button type="button" class="secondary columns-button" title={t('columns.tip')} onclick={openColumns}>{t('columns.button')}</button>
-        </div>
-        {#if everywhere && !showOnly}
-          <!-- Todas as tabelas: as tabelas com linhas achadas; escolher uma abre ela com a mesma pesquisa -->
-          <div class="found" role="group" aria-label={t('found.list')}>
-            {#if found?.tables}
-              {#each found.tables as f (f.table)}
-                <button type="button" onclick={() => openFound(f.table)}>{t('found.item', { table: f.table, count: fmt(f.count) })}</button>
-              {:else}
-                <p>{t('data.noMatch')}</p>
-              {/each}
-            {/if}
-          </div>
-        {:else}
-        {#if filters.length}
-          <div class="filters" role="group" aria-label={t('filters.label')}>
-            <span>{t('filters.prefix')}</span>
-            {#each filters as f (f.column)}
-              <span class="chip">
-                {filterLabel(f)}
-                <button
-                  type="button"
-                  aria-label={t('filters.remove', { filter: filterLabel(f) })}
-                  title={t('filters.removeTip')}
-                  onclick={() => setFilters(filters.filter((other) => other !== f))}>×</button
-                >
-              </span>
-            {/each}
-            <button type="button" class="secondary" onclick={() => setFilters([])}>{t('filters.clear')}</button>
-          </div>
-        {/if}
-        <!-- key: larguras arrastadas a mao valem ate trocar de tabela (de resultado, na aba SQL) -->
-        {#key selectedTable}
-        <Grid
-          bind:this={grid}
-          bind:selected={cell}
-          columns={shownColumns}
-          rows={shownColumns.length ? shownRows : []}
-          label={t('data.rows', { table: selectedTable })}
-          emptyText={t(!shownColumns.length ? 'data.allHidden' : filters.length || search.trim() ? 'data.noMatch' : 'data.empty')}
-          {t}
-          {nullText}
-          onstatus={showStatus}
-          onerror={showError}
-          actions={{ ...gridActions, all: columns, hidden, filtered: filters.length > 0 }}
-          marks={{ has: (row) => markedRows.includes(row), toggle: toggleMark }}
-          extra={dataExtra}
-          sort={dataSort}
-          onsort={sortBy}
+        <DataTab
+          {t} {fmt} {search} {onSearch} {scope} {setScope} {limit} {setLimit} {openColumns} {everywhere} {showOnly} {found} {openFound}
+          {filters} {setFilters} bind:grid bind:cell {selectedTable} {shownColumns} {shownRows} {nullText} {showStatus} {showError}
+          {gridActions} {columns} {hidden} {markedRows} {toggleMark} {dataExtra} {dataSort} {sortBy} {rowCount} {rows} {range}
+          {matchCount} {offset} {busy} {goPage} bind:onlyMarked
         />
-        {/key}
-        {/if}
-        <!-- (d) "{tabela}: linhas 1 a 100 de 36.804" (com busca ou filtro, "de N encontradas"; pagina vazia: "mostrando 0
-             de Y") e ", N marcadas", com as paginas ◀ ▶; em Todas as tabelas, o resumo. A direita, so com marcas, a caixa
-             "So as marcadas" (= Exibir > So as linhas marcadas) -->
-        <p class="table-info">
-          <span>
-            {#if showOnly}
-              {t('data.showing', { table: selectedTable, shown: fmt(markedRows.length), total: fmt(rowCount) })}
-            {:else if everywhere}
-              {!found ? t('found.searching') : found.tables ? t('found.summary', { count: fmt(found.tables.length) }) : ''}
-            {:else if search.trim() || filters.length}
-              {rows.length
-                ? t('data.rangeMatches', { ...range, matching: fmt(matchCount) })
-                : t('data.showingMatches', { table: selectedTable, shown: fmt(rows.length), matching: fmt(matchCount) })}
-            {:else}
-              {rows.length ? t('data.range', { ...range, total: fmt(rowCount) }) : t('data.showing', { table: selectedTable, shown: fmt(rows.length), total: fmt(rowCount) })}
-            {/if}{markedRows.length ? t('marks.count', { count: fmt(markedRows.length) }) : ''}
-            {#if !showOnly && !everywhere}
-              <!-- paginas do tamanho de Linhas; desabilitadas na ponta -->
-              <span class="pages">
-                <button type="button" class="secondary" title={t('page.previous')} aria-label={t('page.previous')} disabled={busy || offset === 0} onclick={() => goPage(-1)}>◀</button>
-                <button type="button" class="secondary" title={t('page.next')} aria-label={t('page.next')} disabled={busy || offset + rows.length >= matchCount} onclick={() => goPage(1)}>▶</button>
-              </span>
-            {/if}
-          </span>
-          {#if markedRows.length}
-            <label class="only-marked"><input type="checkbox" checked={showOnly} onchange={(e) => (onlyMarked = e.currentTarget.checked)} />{t('marks.only')}</label>
-          {/if}
-        </p>
       {/if}
     </main>
   </div>
@@ -1795,241 +1567,6 @@
      Preferencias nao mudam */
   main > .tabs button {
     padding: 6px 12px;
-  }
-
-  /* Linhas [100]: rotulo e lista juntos */
-  .limit {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 6px;
-  }
-
-  /* o select do Chromium ignora line-height (com 3 px ficava 1,4 px mais alto): 2,4 px em cima e embaixo da a altura
-     dos botoes e campos da linha (27,6 px com a letra de 14 px; medido no exe) */
-  .limit select {
-    height: 29px;
-    padding: 0 6px;
-  }
-
-  /* paginas ◀ ▶ logo depois da contagem, do tamanho dos botoes das linhas das abas */
-  .pages {
-    display: inline-flex;
-    gap: 4px;
-    margin-left: 10px;
-    vertical-align: middle;
-  }
-
-  .pages button {
-    padding: 4px 10px;
-  }
-
-  /* caixa discreta: no tamanho e na cor da contagem */
-  .only-marked {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 6px;
-    color: inherit;
-    font-size: inherit;
-    font-weight: 400;
-  }
-
-  .only-marked input {
-    margin: 0;
-  }
-
-  /* Pesquisa Avancada (secao 22, mockup v8): rotulo, caixa, linha de baixo; linha tenue; o resultado (ocupa o resto,
-     no minimo 200 px); as acoes; linha tenue; os nao encontrados. A aba rola quando nao cabe */
-  .terms-tab {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: 0;
-    gap: 6px;
-    overflow-y: auto;
-    padding-top: 6px; /* com o espaco embaixo das abas: 14 px do titulo da aba ao rotulo */
-  }
-
-  .terms-tab > * {
-    flex: none;
-  }
-
-  .terms-tab textarea {
-    resize: vertical;
-    font-family: inherit;
-    font-size: inherit;
-  }
-
-  /* mockup v8, os mesmos px nas 4 (revisao 1.4.1): termos 170 px, nao encontrados 110 px, com a borda (rows=8 e rows=5
-     davam alturas diferentes em cada versao) */
-  .terms-tab > textarea {
-    box-sizing: border-box;
-    height: 170px;
-  }
-
-  .not-found textarea {
-    box-sizing: border-box;
-    height: 110px;
-  }
-
-  /* "N linhas de entrada" a esquerda; Limpar e Pesquisar a direita. Preferencias... a esquerda; Exportar..., Copiar
-     Dados e Salvar a direita */
-  .terms-bar,
-  .terms-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .terms-lines,
-  .terms-actions .prefs-button {
-    margin-right: auto;
-  }
-
-  /* o rotulo acima da caixa no texto normal (o label do app e cinza e em negrito) */
-  .terms-tab .terms-label {
-    color: var(--text);
-    font-weight: 400;
-    line-height: 20px; /* 20 px de altura, como no mockup v8: a caixa fica 6 px abaixo, em y=160 */
-  }
-
-  /* o resultado encolhe ate 200 px (a grade rola por dentro); menos que isso, a aba rola */
-  .terms-tab > .terms-result {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 200px;
-    min-height: 200px;
-    gap: 8px;
-  }
-
-  .terms-found {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-    gap: 8px;
-  }
-
-  .terms-found .found {
-    flex: 0 0 220px;
-  }
-
-  .terms-grid {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-width: 0;
-  }
-
-  /* termos nao encontrados: o titulo, a caixa so de leitura e o Copiar embaixo dela, a direita */
-  .not-found {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .not-found button {
-    align-self: flex-end;
-  }
-
-  .table-bar .columns-button {
-    padding: 4px 10px;
-    font-weight: 400;
-  }
-
-  /* escopo da pesquisa: dois botoes colados numa caixa so; o escolhido como a tabela escolhida na lista */
-  .table-bar .scope {
-    display: inline-flex;
-    flex-shrink: 0;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    overflow: hidden;
-  }
-
-  .scope button {
-    padding: 4px 10px;
-    border: none;
-    border-radius: 0;
-    background: var(--surface);
-    color: var(--text);
-    font-weight: 400;
-  }
-
-  .scope button + button {
-    border-left: 1px solid var(--border);
-  }
-
-  .scope button.active {
-    background: var(--accent);
-    color: var(--accent-text);
-  }
-
-  /* a busca estica ate o fim da linha (sem largura maxima); com menos de 160 px vai para a linha de baixo (como o Go) */
-  .table-bar .search {
-    flex: 1 1 160px;
-    min-width: 160px;
-    padding: 3px 8px;
-  }
-
-  /* erro do SQL: texto do motor, pode ser longo; quebra a linha em vez de passar da janela */
-  .table-bar > .sql-error {
-    min-width: 0;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  /* filtros ativos (clique direito > Filtrar por este valor), um chip por filtro */
-  .filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    color: var(--muted);
-    font-size: inherit;
-  }
-
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 2px 4px 2px 10px;
-    border: 1px solid var(--accent);
-    border-radius: 999px;
-    background: var(--row-hover);
-    color: var(--text);
-    font-family: inherit;
-  }
-
-  .chip button {
-    padding: 0 6px;
-    border: none;
-    border-radius: 999px;
-    background: none;
-    color: var(--muted);
-    line-height: 18px;
-  }
-
-  .chip button:hover {
-    background: var(--accent);
-    color: var(--accent-text);
-  }
-
-  .filters > button {
-    padding: 2px 10px;
-    font-weight: 400;
-  }
-
-  .sql {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .sql textarea {
-    min-height: 90px;
-    resize: vertical;
-    font-family: inherit;
-    font-size: inherit;
   }
 
   .empty {
