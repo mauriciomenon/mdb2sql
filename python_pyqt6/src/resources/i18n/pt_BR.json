@@ -102,6 +102,8 @@
   "dialog.open": "Abrir banco de dados",
   "save.title": "Salvar como SQLite, DuckDB ou Excel (arquivos .mdb e .accdb não podem ser gravados)",
   "save.copy_name": "{name} (cópia)",
+  "save.running": "Salvando em {name}",
+  "save.running_item": "Salvando em {name}: {item}",
   "filter.databases": "Bancos de dados",
   "filter.all": "Todos os arquivos",
   "filter.sqlite": "Banco SQLite",

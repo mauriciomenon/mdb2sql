@@ -102,6 +102,8 @@
   "dialog.open": "Open database",
   "save.title": "Save as SQLite, DuckDB or Excel (.mdb and .accdb files cannot be written)",
   "save.copy_name": "{name} (copy)",
+  "save.running": "Saving to {name}",
+  "save.running_item": "Saving to {name}: {item}",
   "filter.databases": "Databases",
   "filter.all": "All files",
   "filter.sqlite": "SQLite database",

@@ -1325,6 +1325,32 @@ def test_overwrite_many_question_has_the_right_plural(qtbot, window: MainWindow)
                     "3 files already exist in this folder. Replace them?"]
 
 
+@pytest.mark.parametrize(("language", "title", "running"), [("en", "Save", "Saving to people.sqlite"),
+                                                            ("es", "Guardar", "Guardando en people.sqlite"),
+                                                            ("pt_BR", "Salvar", "Salvando em people.sqlite")])
+def test_save_progress_says_saving_not_exporting(qtbot, window: MainWindow, tmp_path: Path, monkeypatch,
+                                                 language: str, title: str, running: str) -> None:
+    # decisao 10 (01/12, igual nas 4): o progresso de Arquivo > Salvar tem o titulo "Salvar" e "Salvando em
+    # {arquivo}", tambem a cada tabela (era "Exportar" / "Exportando para")
+    from shared import i18n
+
+    labels = []
+    real = QProgressDialog.setLabelText
+    monkeypatch.setattr(QProgressDialog, "setLabelText", lambda self, text: labels.append(text) or real(self, text))
+    target = tmp_path / "saved" / "people.sqlite"
+    target.parent.mkdir()
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a: (str(target), ""))
+    i18n.set_language(language)
+    try:
+        assert window.save_database()
+        dialog = window.findChild(QProgressDialog)
+        assert (dialog.windowTitle(), dialog.labelText()) == (title, running)
+        qtbot.waitUntil(lambda: window._job is None, timeout=60000)
+        assert target.is_file() and labels and all(text.startswith(f"{running}: ") for text in labels), labels
+    finally:
+        i18n.set_language("en")
+
+
 def test_favorite_tables_go_to_the_top_in_alphabetical_order(qtbot, tmp_path: Path) -> None:
     # item 34: clique direito / Exibir (Ctrl+D); "★ " no nome; favoritas no topo, alfabeticas; filtro vale; pelo nome,
     # so na memoria (outro arquivo e F5 mantem; nome ausente nao aparece)

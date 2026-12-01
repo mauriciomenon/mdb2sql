@@ -121,7 +121,8 @@ class Exporting:
             if then is not None:
                 then()
 
-        self._start_export(out, lambda report, cancel: export_database(manager, out, report, cancel), "tables", saved)
+        self._start_export(out, lambda report, cancel: export_database(manager, out, report, cancel), "tables", saved,
+                           saving=True)
         return True
 
     def export_table_as(self, suffix: str) -> None:
@@ -279,19 +280,22 @@ class Exporting:
         box.exec()
         return box.clickedButton() is box.button(QMessageBox.StandardButton.Yes)  # Enter, Esc e X: Nao
 
-    def _start_export(self, out: Path, task: Callable, unit: str, done: Callable[[], object] | None = None) -> None:
+    def _start_export(self, out: Path, task: Callable, unit: str, done: Callable[[], object] | None = None,
+                      saving: bool = False) -> None:
         # task(report, cancel) grava em out (arquivo ou pasta) e devolve quantas tabelas ou linhas (unit); done()
-        # roda depois de gravado
+        # roda depois de gravado. saving: Arquivo > Salvar, com titulo "Salvar" e "Salvando em" (decisao 10, nas 4)
+        title, running = ("button.save", "save.running") if saving else ("export.title", "export.running")
+
         def run(report, cancel):
             return task(lambda count, total, item: report(
-                count, total, tr("export.running_item", name=out.name, item=item) if item else ""), cancel)
+                count, total, tr(f"{running}_item", name=out.name, item=item) if item else ""), cancel)
 
         def finished(count: object) -> None:
             self._set_message(self.status_label, counted(f"export.done_{unit}", count, path=out))  # type: ignore[arg-type]
             if done is not None:
                 done()
 
-        self._start_job(tr("export.title"), tr("export.running", name=out.name), run, finished,
+        self._start_job(tr(title), tr(running, name=out.name), run, finished,
                         tr("export.cancelled", name=out.name), "export.failed", exporting=out.name)
 
     def _start_job(self, title: str, label: str, task: Callable, done: Callable[[object], None], cancelled: str,
