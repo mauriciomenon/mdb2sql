@@ -1182,7 +1182,7 @@ describe('App IPC flow', () => {
     };
     run('DELETE FROM t');
     await waitFor(() => expect(screen.getByRole('status').className).toContain('error'));
-    expect(screen.getByRole('status').textContent).toBe(`SQL query error: ${refused}`);
+    expect(screen.getByRole('status').textContent).toBe(refused); // as is, without "SQL query error:" (Python, Tauri)
     expect(screen.getByTitle('1 unread error or warning')).toBeInTheDocument();
     run('select 1');
     expect(await screen.findByText('good')).toBeInTheDocument();

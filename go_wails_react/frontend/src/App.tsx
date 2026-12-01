@@ -1016,7 +1016,8 @@ function App() {
       setResultSql('');
       // status bar: one translated line; the engine's full text (LINE 1, carets) goes to the log
       const full = err instanceof Error ? err.message : String(err);
-      const short = t('sql.error', sqlErrorSummary(full));
+      // a refused writing command is shown as is, without "SQL query error:", as Python and Tauri (review 1.4.1)
+      const short = full === t('err.sqlReadOnly') ? full : t('sql.error', sqlErrorSummary(full));
       setErrorText(short);
       addLog(full, 'error', short, true);
     } finally {
