@@ -169,10 +169,17 @@ describe('App IPC flow', () => {
     await waitFor(() => expect(bridge.LoadDatabase).toHaveBeenLastCalledWith('C:\\data\\picked.sqlite'));
     await waitFor(() => expect(field).toHaveValue('C:\\data\\picked.sqlite'));
 
+    // a drop with a dialog open (or a job running) is ignored, as Tauri: it opened another file under it (external
+    // review 01/12)
+    fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
+    await screen.findByRole('dialog');
+    await act(async () => drop(10, 10, ['C:\\data\\under.mdb']));
+    fireEvent.keyDown(window, { key: 'Escape' });
     await act(async () => {
       drop(10, 10, ['C:\\data\\dropped.mdb']);
     });
     await waitFor(() => expect(bridge.LoadDatabase).toHaveBeenLastCalledWith('C:\\data\\dropped.mdb'));
+    expect(bridge.LoadDatabase.mock.calls.flat()).not.toContain('C:\\data\\under.mdb');
     await waitFor(() => expect(field).toHaveValue('C:\\data\\dropped.mdb'));
 
     // Enter on an empty field opens the file dialog, never an empty path

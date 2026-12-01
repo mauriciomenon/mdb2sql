@@ -118,9 +118,11 @@ function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // a file dragged onto the window opens, as the path field + Open (Go resolves the dropped file's full path)
+  // a file dragged onto the window opens, as the path field + Open (Go resolves the dropped file's full path); with a
+  // dialog open or a job running the drop is ignored, as Tauri (external review 01/12)
   useEffect(() => {
-    window.runtime?.OnFileDrop?.((_x, _y, paths) => paths?.[0] && latest.current.openPath(paths[0]), false);
+    const drop = (path: string, L = latest.current) => !L.modal() && !L.busy() && L.openPath(path);
+    window.runtime?.OnFileDrop?.((_x, _y, paths) => paths?.[0] && drop(paths[0]), false);
     return () => window.runtime?.OnFileDropOff?.();
   }, []);
 
