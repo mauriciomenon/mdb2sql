@@ -53,7 +53,7 @@ pub fn geoEnd(dialog: []const u8) void {
     geo_seen = dialog;
 }
 
-const State = enum { lang, about, prefs_general, prefs_terms, prefs_search, columns, export_scope, exit_unsaved, exit_export, display, progress };
+const State = enum { lang, about, prefs_general, prefs_terms, prefs_search, columns, export_scope, replace, exit_unsaved, exit_export, display, progress };
 const langs = [_]i18n.Lang{ .en, .pt_br, .es };
 const states = std.enums.values(State);
 
@@ -102,6 +102,7 @@ pub fn step(c: *Capture, app: *App) void {
             app.about_open = false;
             app.prefs_open = null;
             app.ask_export = null;
+            app.ask_replace = null;
             app.exit_ask = null;
             app.display_warning = null;
             if (st == .export_scope) app.total = c.dlg_total;
@@ -128,6 +129,8 @@ fn open(c: *Capture, app: *App, st: State) void {
             app.total = 1_234_567;
             app.ask_export = .table_csv;
         },
+        // a pergunta de substituir da exportacao para pasta (o Esc e o Nao: nada e gravado)
+        .replace => app.ask_replace = .{ .kind = .all_csv, .count = 287 },
         .exit_unsaved => app.exit_ask = .unsaved,
         .exit_export => {
             // uma exportacao de verdade (o banco inteiro em Excel, na pasta das capturas) para a pergunta existir

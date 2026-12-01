@@ -137,8 +137,14 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
 }
 
 // Exportacao para uma pasta (um CSV por tabela ou por aba): o seletor de pasta nativo; se algum dos arquivos ja
-// existe nela, uma pergunta so (T.overwriteMany, Sim/Nao nativo)
+// existe nela, uma pergunta so (drawReplace); o Sim volta aqui com a pasta ja escolhida
 pub fn pickExportFolder(app: *App, kind: ExportKind, initial: []const u8, buf: *dialog.PathBuf) ?[]const u8 {
+    if (app.replace_ok) {
+        app.replace_ok = false;
+        const d = zstr(&app.replace_dir);
+        @memcpy(buf[0..d.len], d);
+        return buf[0..d.len];
+    }
     const dir = dialog.pickFolder(app.io, app.hwnd, initial, buf) orelse {
         if (dialog.unavailable) app.status.set(true, "err_no_dialog", .{});
         return null;
@@ -153,10 +159,55 @@ pub fn pickExportFolder(app: *App, kind: ExportKind, initial: []const u8, buf: *
         if (std.Io.Dir.cwd().access(app.io, p, .{})) |_| existing += 1 else |_| {}
     }
     if (existing > 0) {
-        var qb: [200]u8 = undefined;
-        if (!platform.confirm(app.io, app.hwnd, app_title, i18n.fmtCount(&qb, "overwrite_many", existing, .{existing}))) return null;
+        copyZ(&app.replace_dir, dir);
+        app.ask_replace = .{ .kind = kind, .count = existing };
+        return null;
     }
     return dir;
+}
+
+// A pasta tem arquivos com os nomes da exportacao: "N arquivos ja existem nesta pasta. Substituir?" com Sim e Nao do
+// catalogo e o titulo Exportar; Nao e o padrao (foco visivel), Esc e o X = Nao (padrao dos dialogos, decisoes 12 e 13;
+// antes a caixa nativa Sim/Nao no idioma do Windows, sem Esc nem X)
+pub fn drawReplace(app: *App) void {
+    var tb: [96]u8 = undefined;
+    const title = idLabel(&tb, "menu_export", "replace");
+    const ask = app.ask_replace;
+    if (ask != null and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
+    centerNext();
+    var open = true;
+    if (!ig.igBeginPopupModal(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) {
+        if (!open) app.ask_replace = null;
+        return;
+    }
+    defer ig.igEndPopup();
+    if (capture_on) geo.geoBegin();
+    defer if (capture_on) geo.geoEnd("replace");
+    const q = ask orelse return ig.igCloseCurrentPopup();
+    if (!open or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) {
+        app.ask_replace = null;
+        return ig.igCloseCurrentPopup();
+    }
+    var qb: [200]u8 = undefined;
+    ig.igPushTextWrapPos(ig.igGetFontSize() * 30);
+    textSlice(i18n.fmtCount(&qb, "overwrite_many", q.count, .{q.count}));
+    ig.igPopTextWrapPos();
+    ig.igSpacing();
+    const bw = dialogButtonWidth(&.{ "yes", "no" });
+    ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - 2 * bw - ig.igGetStyle().*.ItemSpacing.x));
+    const yes = ig.igButton(tr("yes"), .{ .x = bw, .y = 0 });
+    if (capture_on) geo.geoButton("yes");
+    ig.igSameLine(0, -1);
+    const no = ig.igButton(tr("no"), .{ .x = bw, .y = 0 });
+    if (capture_on) geo.geoButton("no");
+    focusOnAppear(); // Nao: o padrao (o seguro)
+    if (!yes and !no) return;
+    if (yes) {
+        app.replace_ok = true;
+        app.want_export = q.kind;
+    }
+    app.ask_replace = null;
+    ig.igCloseCurrentPopup();
 }
 
 // Nomes (sem o .csv) dos arquivos de uma exportacao para pasta

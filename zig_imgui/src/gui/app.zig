@@ -169,6 +169,10 @@ pub const App = struct {
     want_export: ?ExportKind = null, // abre o dialogo de salvar e dispara a exportacao
     ask_export: ?ExportKind = null, // pergunta aberta: tabela inteira ou so as linhas encontradas
     export_scope: ?ExportScope = null, // resposta, usada pelo proximo startExport
+    // pasta de exportacao com arquivos que ja existem: a pergunta Substituir? aberta; o Sim exporta para replace_dir
+    ask_replace: ?struct { kind: ExportKind, count: usize } = null,
+    replace_dir: [4096:0]u8 = @splat(0),
+    replace_ok: bool = false,
     want_theme: ?settings.Theme = null,
     want_lang: ?i18n.Lang = null,
     want_about: bool = false,
@@ -218,6 +222,7 @@ pub const App = struct {
     pub const folderFiles = exporting.folderFiles;
     pub const exportItems = exporting.exportItems;
     pub const drawExportScope = exporting.drawExportScope;
+    pub const drawReplace = exporting.drawReplace;
 
     // lateral (gui/sidebar.zig)
     pub const drawTables = sidebar.drawTables;
@@ -296,6 +301,7 @@ pub const App = struct {
         app.drawTermsProgress();
         app.drawExit();
         app.drawExportScope();
+        app.drawReplace();
         app.drawDisplayWarning();
 
         // Barra superior (item 14): caminho | Abrir... | Exportar... (tambem aceita arrastar o arquivo para a janela).
