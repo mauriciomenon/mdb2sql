@@ -1,6 +1,6 @@
 # Changelog - mdb2sql (Rust + Tauri + Svelte)
 
-## 1.4.1 (2026-11-30)
+## 1.4.1 (2026-12-01)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
@@ -36,6 +36,33 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   reading an Access file through ODBC uses one cursor and closes it; changing the Data scope with an empty search keeps
   the page (it went back to page 1); closing a converted Access file waits for its row count, so its temporary folder is
   removed (it stayed); the About box button says Close (it said OK).
+- The four versions, dialogs: buttons are 29 px high and every button of a dialog has the same width (the longest
+  text in the three languages); the content keeps 20 px from the edges and nothing goes out of the box; no accent color
+  in dialogs; the X does what Esc does; the export question (whole table or found rows) fits also in a 720 px window;
+  the replace-files question is the program's own, titled Export, with No as the default; Save shows "Saving to
+  <file>"; an open error starts with "Could not open the file"; a long error in the status bar stays on one line (the
+  full text in the tip and in the Log); a file that cannot be written (open in another program, folder without
+  permission) gets a translated sentence; a cancelled Advanced Search says "Search cancelled"; both Preferences boxes
+  keep their size when the tab changes; the About box shows the program icon; Columns... shows "N of M visible".
+- Go version (more): the Cancel of the export question no longer goes out of the box; replacing a file is asked once;
+  the Advanced Search tab fits the 1280 x 800 window; the keyboard focus ring of the scope buttons and table lists is
+  whole and shows on the chosen item; bridge errors in the screen language; Exit during an export says the export was cancelled (it showed a failure); the Access
+  conversion counts tables from 1 (it showed "table 0 of N"); a file dropped on the window while a dialog is open or a
+  task runs is ignored; a question opened over another no longer leaves the first one waiting (the program could stop
+  answering or not close); Tab stays in the dialog on top; in a 720 px window the Advanced Search buttons and the
+  export question fit.
+- Tauri version (more): the Advanced Search tab fits the 1280 x 800 window; the same focus ring as Go; Columns... from
+  the grid header menu opens again; in a 720 px window the Columns names are whole; Cancel at the start of an export of
+  a SQLite file is no longer lost (the file was written); commands run outside the window thread (the window answers
+  during long operations); the Advanced Search runs one query per table.
+- Zig version (more): a crash is logged (reason and stack) only when nothing handles it, also on a stack overflow, and
+  Windows records it with the real exception code; after Yes in the replace question, a later export to a folder no
+  longer writes without asking; Exit then Back while the row counts run keeps the counts.
+  Known: the program can still close inside the Intel OpenGL driver (igxe2lpgicd64.dll) on some machines (now logged);
+  on a large SQLite, clicking another table waits for the row counts to finish.
+- Python version (more): the Advanced Search tab fits the 1280 x 800 window; the export, Save and search progress box
+  is centered on the window; Enter in the replace question answers No (it answered Yes and overwrote the file); the
+  SQL tab no longer fails when the result shows 1 row with more to come.
 
 ## 1.4.0 (2026-11-30)
 
