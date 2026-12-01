@@ -49,3 +49,7 @@ Layout: `src/main.py` entry point; `src/ui/` window, dialogs and table model; `s
 ## Timings and internals (moved from How to use)
 - A 115 MB `.accdb` with 287 tables takes 20-35 s by mdbtools and 8-18 s by ODBC (Intel Core Ultra 7 258V, 8 cores; the time is mostly one big table, 36,754 rows x 123 columns, in mdb-export).
 - DB3 (287 tables), a list of 9 terms, whole value, all tables: 6.8 s on the SQLite file, 3.6 s on the DuckDB file.
+- Opening DB3 `.sqlite` up to the table list (backend, median of 3, 2026-11-30): 0.22 s; 2.5 s in 1.4.0, which made
+  one DuckDB view per table. The attached SQLite file is read directly; views only when a column is DECIMAL/BOOLEAN
+  (the cast back from DOUBLE/BIGINT) or the file has views, and then one per table in a single transaction (DB3
+  opened that way: 0.66 s).

@@ -159,7 +159,9 @@ def database_schema_query(tables: Sequence[str]) -> tuple[str, list[Any]]:
     return (f"SELECT table_name AS {names[0]}, column_name AS {names[1]}, data_type AS {names[2]},"
             f" CASE WHEN is_nullable = 'YES' THEN ? ELSE ? END AS {names[3]} FROM information_schema.columns"
             " WHERE table_catalog = current_database() AND table_schema = current_schema()"
-            " ORDER BY list_position(?, table_name), ordinal_position", [tr("schema.yes"), tr("schema.no"), list(tables)])
+            " AND list_contains(?, table_name)"  # so as da lista (nao as internas do SQLite lido direto)
+            " ORDER BY list_position(?, table_name), ordinal_position",
+            [tr("schema.yes"), tr("schema.no"), list(tables), list(tables)])
 
 
 def _sheets_to_db(

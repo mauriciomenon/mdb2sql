@@ -3,7 +3,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from backend.db_manager import DBManager
+from backend.db_manager import MARK_KEY, DBManager
 
 
 def _create_duckdb_file(path: Path) -> None:
@@ -116,6 +116,75 @@ def test_table_counts_for_duckdb_and_sqlite_files(tmp_path: Path, people_db: Pat
     assert manager.sqlite_file is None
 
 
+def _views(manager: DBManager) -> list[str]:
+    with manager.cursor() as cursor:
+        return [row[0] for row in cursor.execute("SELECT view_name FROM duckdb_views() WHERE NOT internal"
+                                                 " AND database_name = 'memory' ORDER BY view_name").fetchall()]
+
+
+def test_sqlite_without_casts_is_read_directly_without_views(tmp_path: Path) -> None:
+    # 2.5: sem DECIMAL/BOOLEAN nem view do SQLite (DB3 .sqlite e o Access convertido) nenhuma view e criada ao abrir:
+    # lista, dados, linha marcada (rowid), schema, colunas, busca e aba SQL leem as tabelas do anexo em todo cursor;
+    # as tabelas internas do SQLite (sqlite_sequence do AUTOINCREMENT) ficam fora da lista e do esquema exportado
+    import sqlite3
+
+    from backend.export import database_schema_query
+
+    db_file = tmp_path / "plain.sqlite"
+    lite = sqlite3.connect(db_file)
+    lite.execute("CREATE TABLE b (id INTEGER NOT NULL, name TEXT)")
+    lite.executemany("INSERT INTO b VALUES (?, ?)", [(1, "Ana"), (2, "Bruno")])
+    lite.execute("CREATE TABLE a (x REAL)")
+    lite.execute("CREATE TABLE c (n INTEGER PRIMARY KEY AUTOINCREMENT)")
+    lite.execute("INSERT INTO c DEFAULT VALUES")
+    lite.commit()
+    lite.close()
+    manager = DBManager(str(db_file))
+    try:
+        assert _views(manager) == []
+        assert manager.list_tables() == ["a", "b", "c"]
+        assert [row["Table"] for row in manager.fetch_rows(*database_schema_query(manager.list_tables()))] == [
+            "a", "b", "b", "c"]
+        assert manager.query_table("b", keyed=True) == [{MARK_KEY: 1, "id": 1, "name": "Ana"},
+                                                        {MARK_KEY: 2, "id": 2, "name": "Bruno"}]
+        # o NOT NULL do arquivo aparece (pela view todo campo saia como "aceita nulo"), como no Go e no Zig
+        assert manager.get_table_schema("b") == [{"column_name": "id", "column_type": "BIGINT", "null": "NO"},
+                                                 {"column_name": "name", "column_type": "VARCHAR", "null": "YES"}]
+        assert {table: manager.table_columns()[table] for table in "ab"} == {"a": ["x"], "b": ["id", "name"]}
+        assert manager.column_types()["a"] == {"x": "DOUBLE"}
+        assert manager.search_tables("bruno") == [("b", 1)]
+        assert manager.execute_query("SELECT count(*) AS n FROM b")[1] == [{"n": 2}]
+        assert manager.table_counts() == {"a": 0, "b": 2, "c": 1}
+    finally:
+        manager.release()
+
+
+def test_sqlite_with_a_cast_or_a_view_gets_one_view_per_table(tmp_path: Path) -> None:
+    # uma coluna DECIMAL/BOOLEAN ou uma view do SQLite: todas as tabelas ganham view (numa transacao), cada nome uma vez
+    import sqlite3
+    from decimal import Decimal
+
+    db_file = tmp_path / "typed.sqlite"
+    lite = sqlite3.connect(db_file)
+    lite.execute("CREATE TABLE plain (id INTEGER)")
+    lite.execute("INSERT INTO plain VALUES (7)")
+    lite.execute("CREATE TABLE money (price DECIMAL(19,4), ok BOOLEAN)")
+    lite.execute("INSERT INTO money VALUES ('12.3400', 1)")
+    lite.execute("CREATE VIEW v AS SELECT id FROM plain")
+    lite.commit()
+    lite.close()
+    manager = DBManager(str(db_file))
+    try:
+        assert _views(manager) == ["money", "plain", "v"]
+        assert manager.list_tables() == ["money", "plain", "v"]
+        assert manager.query_table("money") == [{"price": Decimal("12.3400"), "ok": True}]
+        assert manager.column_types()["money"] == {"price": "DECIMAL(19,4)", "ok": "BOOLEAN"}
+        assert manager.table_columns() == {"money": ["price", "ok"], "plain": ["id"], "v": ["id"]}
+        assert manager.query_table("v") == [{"id": 7}]
+    finally:
+        manager.release()
+
+
 READS = ("SELECT count(*) FROM people", "WITH p AS (SELECT * FROM people) SELECT name FROM p", "SHOW TABLES",
          "DESCRIBE people", "SUMMARIZE people", "EXPLAIN SELECT * FROM people", "EXPLAIN ANALYZE SELECT * FROM people",
          "PRAGMA table_info('people')", "VALUES (1)", "FROM people", "select 1; select 2",
@@ -200,3 +269,20 @@ def test_duckdb_real_query_sample(sample_database_path: Path) -> None:
         assert count >= len(rows)
     finally:
         manager.close()
+
+
+def test_window_alive_at_exit_keeps_no_duckdb_type_alive(tmp_path: Path) -> None:
+    # F5: o PyQt segura a janela ate o fim do processo (lambdas nos sinais); as anotacoes do DBManager que ela alcanca
+    # nao podem prender os tipos do duckdb, senao o nanobind avisa "leaked 27 instances" ao sair (sem conexao aberta)
+    import os
+    import subprocess
+    import sys
+
+    code = ("from PyQt6.QtWidgets import QApplication; from ui.main_window import MainWindow;"
+            " app = QApplication([]); win = MainWindow()")
+    env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "MDB2SQL_SETTINGS": str(tmp_path / "settings.ini"),
+           "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")}
+    done = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=120,
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    assert done.returncode == 0, done.stderr
+    assert "nanobind: leaked" not in done.stderr, done.stderr

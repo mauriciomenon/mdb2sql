@@ -1,7 +1,11 @@
 # Gerenciador de conexoes - abre .accdb/.mdb, .sqlite/.sqlite3/.db e .duckdb, lista tabelas, executa queries
 # !T: Every format ends up in one DuckDB connection: Access converted once into a SQLite file, SQLite attached
-# !T: read-only through the bundled sqlite extension (typed views on top), DuckDB file read-only. Each call uses
-# !T: its own cursor (threads); close() waits for the cursors still in use
+# !T: read-only through the bundled sqlite extension (read directly, or through typed views when a column needs a
+# !T: cast), DuckDB file read-only. Each call uses its own cursor (threads); close() waits for the cursors still in use
+
+# anotacoes como texto: o PyQt segura a janela ate o fim do processo, e por ela as funcoes daqui; com o tipo
+# DuckDBPyConnection nas anotacoes o nanobind avisava "leaked 27 instances" ao sair
+from __future__ import annotations
 
 import json
 import re
@@ -159,21 +163,24 @@ def column_expr(name: str, declared: str) -> str:
     return f"CAST({quote(name)} AS {kind}) AS {quote(name)}"
 
 
-def sqlite_views(path: str) -> list[tuple[str, str, str | None]]:
-    """(nome, SELECT ..., SELECT com o rowid na coluna MARK_KEY ou None) de cada tabela e view do SQLite, lidas por
-    source_db, com os tipos declarados. Sem rowid: view e tabela WITHOUT ROWID."""
+def sqlite_views(path: str) -> list[tuple[str, str, str | None, bool]]:
+    """(nome, SELECT ..., SELECT com o rowid na coluna MARK_KEY ou None, precisa de view) de cada tabela e view do
+    SQLite, lidas por source_db, com os tipos declarados. Sem rowid: view e tabela WITHOUT ROWID. Precisa de view: uma
+    coluna DECIMAL/BOOLEAN (o cast) ou uma view do SQLite (o DuckDB nao da as colunas dela no information_schema)."""
     lite = sqlite3.connect(Path(path).as_uri() + "?mode=ro", uri=True)
     try:
         found = lite.execute(
-            "SELECT name, type = 'table' AND upper(sql) NOT LIKE '%WITHOUT ROWID%' FROM sqlite_master"
+            "SELECT name, type = 'table' AND upper(sql) NOT LIKE '%WITHOUT ROWID%', type = 'view' FROM sqlite_master"
             " WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite~_%' ESCAPE '~'"
         ).fetchall()
         views = []
-        for name, rowid in found:
+        for name, rowid, is_view in found:
             columns = lite.execute(f"PRAGMA table_info({quote(name)})").fetchall()
-            select = ", ".join(column_expr(column[1], column[2]) for column in columns) or "*"
+            exprs = [column_expr(column[1], column[2]) for column in columns]
+            select = ", ".join(exprs) or "*"
             keyed = f"SELECT rowid AS {MARK_KEY}, {select} FROM source_db.{quote(name)}" if rowid else None
-            views.append((name, f"SELECT {select} FROM source_db.{quote(name)}", keyed))
+            cast = exprs != [quote(column[1]) for column in columns]
+            views.append((name, f"SELECT {select} FROM source_db.{quote(name)}", keyed, bool(is_view) or cast))
         return views
     finally:
         lite.close()
@@ -199,6 +206,7 @@ class DBManager:
         self.sqlite_file: Optional[str] = None  # o arquivo SQLite lido (o proprio .sqlite ou o convertido do Access)
         self._tables: Optional[List[str]] = None
         self._keyed: Dict[str, str] = {}  # tabela com rowid -> SELECT com ele na coluna MARK_KEY
+        self._direct = False  # SQLite sem views: cada cursor le as tabelas do anexo (USE source_db)
         self._cursors: set[duckdb.DuckDBPyConnection] = set()  # em uso (outras threads); close() interrompe e espera
         self._idle = threading.Condition()
 
@@ -262,10 +270,21 @@ class DBManager:
         try:
             load_sqlite_extension(conn)
             conn.execute(f"ATTACH {sql_string(path)} AS source_db (TYPE sqlite, READ_ONLY)")
-            for name, select, keyed in sqlite_views(path):
-                conn.execute(f"CREATE VIEW {quote(name)} AS {select}")
-                if keyed:
-                    self._keyed[name] = keyed
+            views = sqlite_views(path)
+            self._keyed = {name: keyed for name, _select, keyed, _needed in views if keyed}
+            if any(needed for *_, needed in views):
+                # !T: A view only for the tables that need one would leave the same name in two catalogs (SHOW TABLES
+                # !T: and information_schema list it twice): every name gets one. One transaction: 287 single
+                # !T: CREATE VIEW took 1.5 s on DB3, one transaction 0.3 s
+                conn.execute("BEGIN")
+                for name, select, _keyed, _needed in views:
+                    conn.execute(f"CREATE VIEW {quote(name)} AS {select}")
+                conn.execute("COMMIT")
+            else:
+                # o caso comum (DB3 .sqlite e o Access convertido: nenhum DECIMAL/BOOLEAN): as tabelas do anexo direto,
+                # como Go e Zig (USE src), sem uma view por tabela
+                conn.execute("USE source_db")
+                self._direct = True
         except BaseException:
             conn.close()
             raise
@@ -302,7 +321,10 @@ class DBManager:
                 raise RuntimeError(tr("error.no_database"))
             cursor = self.conn.cursor()
             self._cursors.add(cursor)
+            direct = self._direct
         try:
+            if direct:
+                cursor.execute("USE source_db")  # o USE vale por conexao, e o cursor e uma conexao nova
             yield cursor
         finally:
             with self._idle:
@@ -320,7 +342,9 @@ class DBManager:
         # lida uma vez por conexao: no SQLite anexado cada SHOW TABLES custa dezenas de ms
         if self._tables is None:
             with self.cursor() as cursor:
-                self._tables = [row[0] for row in cursor.execute("SHOW TABLES").fetchall()]
+                names = [row[0] for row in cursor.execute("SHOW TABLES").fetchall()]
+            # SQLite lido direto: sem as tabelas internas dele (sqlite_sequence, sqlite_stat1), como pelas views
+            self._tables = [name for name in names if not (self._direct and name.lower().startswith("sqlite_"))]
         return list(self._tables)
 
     def _validate_table_name(self, table_name: str) -> None:
@@ -557,6 +581,7 @@ class DBManager:
         self.sqlite_file = None
         self._tables = None
         self._keyed = {}
+        self._direct = False
 
     def release(self) -> None:
         """Fecha; o SQLite convertido do Access e apagado (com a pasta dele)."""

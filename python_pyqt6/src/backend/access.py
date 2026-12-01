@@ -261,8 +261,7 @@ def _load_mdbtools(path: Path, lite: sqlite3.Connection, work: Path, progress: P
                     dates = [index for index, (_, kind) in enumerate(columns) if kind == "DATETIME"]
                     lite.executemany(insert, _csv_rows(csv_path, blobs, dates))
                     csv_path.unlink()
-            except BaseException:
+            finally:  # num erro ou cancelamento, os mdb-export que nem comecaram nao rodam (o erro segue para cima)
                 for future in exports:
                     future.cancel()
-                raise
         progress(len(tables), len(tables), "")
