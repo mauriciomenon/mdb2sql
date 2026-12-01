@@ -1,4 +1,7 @@
 import React from 'react';
+// readFileSync (App.css, App.tsx) stays only for static checks (review 30/11): CSS values, which jsdom cannot lay out,
+// and two lints of App.tsx over every branch, also the ones no test opens; what the screen does is proven by mounting
+// the App (the copies: 'copies with CRLF...'; the texts: 'show no text outside the catalogs...')
 import { readFileSync } from 'node:fs';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { vi, beforeEach } from 'vitest';
@@ -1159,6 +1162,35 @@ describe('App IPC flow', () => {
     expect(screen.queryByTitle(/unread/)).not.toBeInTheDocument();
   });
 
+  // review 1.4.1 (found in Tauri; standard item 16): a command the SQL tab refuses (Go: the tab only reads) is a SQL
+  // error as any other: in the status bar, unread, until a query runs fine; then it leaves and is not unread
+  it('takes a refused command off the status bar after a good query, as any SQL error', async () => {
+    const refused = translate('en', 'err.sqlReadOnly'); // Go's text (the same catalogs)
+    const RunQuery = vi.fn(async (q) => {
+      if (q.startsWith('DELETE')) throw refused; // Wails rejects with the text of Go's error
+      return { columns: ['n'], rows: [{ n: 'good' }], more: false };
+    });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, RunQuery } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+    const field = screen.getByLabelText('SQL');
+    const run = (q) => {
+      fireEvent.change(field, { target: { value: q } });
+      fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+    };
+    run('DELETE FROM t');
+    await waitFor(() => expect(screen.getByRole('status').className).toContain('error'));
+    expect(screen.getByRole('status').textContent).toBe(`SQL query error: ${refused}`);
+    expect(screen.getByTitle('1 unread error or warning')).toBeInTheDocument();
+    run('select 1');
+    expect(await screen.findByText('good')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('status').className).not.toContain('error'));
+    expect(screen.getByRole('status').textContent).toBe('Loaded: sample.duckdb (2 tables)');
+    expect(screen.queryByTitle(/unread/)).not.toBeInTheDocument();
+  });
+
   // standard 18d: the Log is collapsed when the app opens, also if an older version left it expanded
   it('opens with the log collapsed', async () => {
     const GetLogOpen = vi.fn(async () => true); // what an older Go would still answer
@@ -1311,6 +1343,50 @@ describe('App IPC flow', () => {
     expect(GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 500, [], 'n', 0, '', false);
     expect(next()).toBeDisabled();
     expect(translateN('pt-BR', 'info.page', 36804, 'T', '1', '100', (36804).toLocaleString('pt-BR'))).toBe('T: linhas 1 a 100 de 36.804');
+  });
+
+  // review 1.4.1 (found in Tauri): on page 2 with no search, This table | All tables changes nothing on screen (Tauri
+  // said "rows 1 to 100" over rows 101-200); with a term too, the line under the grid and its rows always agree
+  it('keeps the page and its rows when the search scope changes, the line and the rows always agree', async () => {
+    const total = (search) => (search ? 250 : 1050);
+    const GetTableData = vi.fn(async (_t, limit, _f, search, offset) =>
+      Array.from({ length: Math.max(0, Math.min(limit, total(search) - offset)) }, (_, i) => ({ ID: offset + i + 1, NAME: 'n' })),
+    );
+    const GetRowCount = vi.fn(async (_t, _f, search) => total(search));
+    const SearchAllTables = vi.fn(async () => [{ table: 'RANGER_SOACCU', rows: 250 }]);
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, GetRowCount, SearchAllTables, GetBootstrap: vi.fn(async () => ({ searchScope: 'table' })) } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('RANGER_SOACCU: rows 1 to 100 of 1,050');
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await screen.findByText('RANGER_SOACCU: rows 101 to 200 of 1,050');
+    const firstId = () => document.querySelector('.table-container tbody td:not(.mark)')?.textContent;
+    const calls = GetTableData.mock.calls.length;
+    for (const scope of ['All tables', 'This table', 'All tables', 'This table']) {
+      fireEvent.click(screen.getByRole('radio', { name: scope }));
+      await act(async () => {}); // a reload would start here
+      expect(screen.getByText('RANGER_SOACCU: rows 101 to 200 of 1,050')).toBeInTheDocument();
+      expect(firstId()).toBe('101');
+    }
+    expect(GetTableData).toHaveBeenCalledTimes(calls); // nothing reloaded, the page kept
+
+    // with a term: page 2 of the rows found, All tables (the list of tables), back: the line names the rows shown
+    const agree = () =>
+      waitFor(() => {
+        const from = document.querySelector('footer.info').textContent.match(/rows ([\d,]+) to/)[1].replace(/,/g, '');
+        expect(firstId()).toBe(from);
+      });
+    fireEvent.change(screen.getByLabelText('Search the table'), { target: { value: 'n' } });
+    fireEvent.keyDown(screen.getByLabelText('Search the table'), { key: 'Enter' });
+    await screen.findByText('RANGER_SOACCU: rows 1 to 100 of 250 found');
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await screen.findByText('RANGER_SOACCU: rows 101 to 200 of 250 found');
+    fireEvent.click(screen.getByRole('radio', { name: 'All tables' }));
+    await screen.findByRole('button', { name: 'RANGER_SOACCU (250)' });
+    fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+    await agree();
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await agree();
   });
 
   // standard item 34: favorite tables first in the table list, in alphabetical order, with a star; right-click a table
@@ -1902,14 +1978,131 @@ describe('App IPC flow', () => {
     ]).toEqual(['Loaded: DB3 (5,381 tables)', translate('pt-BR', 'info.sql', '5.381'), translate('es', 'mark.count', '1.200'), 'Searching terms: table 1 of 1,500 (T)', 'SQL result: 1 row']);
   });
 
-  it('copies with CRLF on Windows (a cell with line breaks too), as Python, Tauri and Zig (review 1.4.1)', () => {
+  // every copy of the screen reaches the clipboard through clipText: in the Windows webview (its user agent) a line
+  // break inside a cell or a log message goes out as CRLF; the Wails clipboard, the browser one without the runtime
+  // (review 30/11: proven by running the App, no longer by reading App.tsx)
+  const NOTE_ROW = { ID: 1, NAME: 'line1\nline2' };
+  const WINDOWS_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0';
+  const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+  const withAgent = async (ua, run) => {
+    Object.defineProperty(navigator, 'userAgent', { value: ua, configurable: true });
+    try {
+      await run();
+    } finally {
+      delete navigator.userAgent; // the jsdom one again
+    }
+  };
+
+  it('copies with CRLF on Windows (a cell with line breaks too), as Python, Tauri and Zig (review 1.4.1)', async () => {
     expect(clipText('line1\nline2\r\nline3', true)).toBe('line1\r\nline2\r\nline3');
     expect(clipText('a\nb', false)).toBe('a\nb');
-    const code = readFileSync('src/App.tsx', 'utf8');
-    expect(code).toContain('await window.runtime.ClipboardSetText(clipText(text));');
-    expect(code).toContain('else await navigator.clipboard.writeText(clipText(text));');
-    // one place copies (copyText): every copy goes through clipText
-    expect([code.split('ClipboardSetText(').length - 1, code.split('navigator.clipboard.writeText(').length - 1]).toEqual([1, 1]);
+    const res = {
+      terms: ['LINE1', 'X1', 'X2'],
+      repeated: 0,
+      hits: [{ term: 'LINE1', table: 'RANGER_SOACCU', rows: 1 }],
+      tables: [{ table: 'RANGER_SOACCU', rows: 1 }],
+      notFound: ['X1', 'X2'],
+    };
+    const ClipboardSetText = vi.fn(async () => true);
+    let goLog;
+    const EventsOn = vi.fn((name, cb) => {
+      if (name === 'log') goLog = cb;
+      return () => {};
+    });
+    const api = {
+      ...bridge,
+      // Go's texts, here with a line break to see it go out: the command of the display warning and the file name the
+      // status bar gives
+      GetBootstrap: vi.fn(async () => ({ display: { text: 'X11 unavailable.', missing: '', distro: 'Debian', command: 'sudo apt install\nxwayland', help: 'https://x' } })),
+      DatabaseName: vi.fn(async () => 'two\nlines.duckdb'),
+      GetTableData: vi.fn(async () => [NOTE_ROW]),
+      SearchTerms: vi.fn(async () => res),
+      TermRows: vi.fn(async () => ({ columns: ['ID', 'NAME'], rows: [NOTE_ROW], more: false })),
+    };
+    global.window = Object.assign(window, { go: { main: { App: api } }, runtime: { ClipboardSetText, EventsOn } });
+    await withAgent(WINDOWS_UA, async () => {
+      // each action copies once more, this text
+      const copies = async (action, text) => {
+        const before = ClipboardSetText.mock.calls.length;
+        action();
+        await waitFor(() => expect(ClipboardSetText).toHaveBeenCalledTimes(before + 1));
+        expect(ClipboardSetText).toHaveBeenLastCalledWith(text);
+      };
+      render(<App />);
+      const warning = await screen.findByRole('alertdialog');
+      await copies(() => fireEvent.click(within(warning).getByRole('button', { name: 'Copy' })), 'sudo apt install\r\nxwayland');
+      fireEvent.click(within(warning).getByRole('button', { name: 'OK' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Show the log' })); // open: the status bar shows the status, not the warning
+      openDefault();
+      await screen.findByText('line1 line2');
+      const fromStatusMenu = () => {
+        fireEvent.contextMenu(screen.getByRole('status'));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Copy' }));
+      };
+      await copies(fromStatusMenu, 'Loaded: two\r\nlines.duckdb (2 tables)');
+      const cell = () => screen.getByText('line1 line2');
+      const fromCellMenu = (name) => () => {
+        fireEvent.contextMenu(cell());
+        fireEvent.click(item(name));
+      };
+      const VALUE = 'line1\r\nline2';
+      const ROW = '1\t"line1\r\nline2"';
+      await screen.findByText('line1 line2');
+      await copies(fromCellMenu('Copy value'), VALUE);
+      await copies(fromCellMenu('Copy row'), ROW);
+      await copies(fromCellMenu('Copy row with header'), `ID\tNAME\r\n${ROW}`);
+      await copies(() => fireEvent.keyDown(cell(), { key: 'c', ctrlKey: true }), VALUE);
+      await copies(() => fireEvent.keyDown(cell(), { key: 'C', ctrlKey: true, shiftKey: true }), ROW);
+      await copies(() => pick('Edit', 'Copy row with header'), `ID\tNAME\r\n${ROW}`);
+
+      // the log: a message of several lines (an engine error), each line break CRLF; Edit > Copy log the same
+      act(() => goLog(ENGINE_ERROR));
+      const log = () => screen.getByRole('textbox', { name: 'Log' }).value;
+      expect(log()).toContain('\n\nLINE 1: selec 1\n');
+      await copies(() => fireEvent.click(screen.getByRole('button', { name: 'Copy all' })), log().replace(/\n/g, '\r\n'));
+      await copies(() => pick('Edit', 'Copy the whole log'), log().replace(/\n/g, '\r\n')); // the log has one line more now (Copied)
+
+      // Advanced Search: a cell of the rows found, Copy Data (every row found) and the terms not found
+      fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+      const box = screen.getByLabelText('Advanced Search');
+      fireEvent.change(box, { target: { value: 'LINE1\nX1\nX2' } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      await screen.findByText('line1 line2');
+      await copies(fromCellMenu('Copy value'), VALUE);
+      await copies(fromCellMenu('Copy the rows found in this table'), `ID\tNAME\r\n${ROW}`);
+      await copies(() => fireEvent.click(within(document.querySelector('.terms-actions')).getByRole('button', { name: 'Copy Data' })), `ID\tNAME\r\n${ROW}`);
+      await copies(() => fireEvent.click(within(document.querySelector('.terms-missing')).getByRole('button', { name: 'Copy' })), 'X1\r\nX2');
+    });
+  });
+
+  it('copies through the browser clipboard without the Wails runtime, and leaves LF as it is off Windows', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData: vi.fn(async () => [NOTE_ROW]) } } } });
+    try {
+      // Windows with no Wails runtime: the browser clipboard, CRLF
+      await withAgent(WINDOWS_UA, async () => {
+        const { unmount } = render(<App />);
+        openDefault();
+        fireEvent.contextMenu(await screen.findByText('line1 line2'));
+        fireEvent.click(item('Copy value'));
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith('line1\r\nline2'));
+        unmount();
+      });
+      // Linux (WebKitGTK): the Wails clipboard, the line break inside the cell kept as LF
+      const ClipboardSetText = vi.fn(async () => true);
+      window.runtime = { ClipboardSetText };
+      await withAgent(LINUX_UA, async () => {
+        render(<App />);
+        openDefault();
+        fireEvent.contextMenu(await screen.findByText('line1 line2'));
+        fireEvent.click(item('Copy row with header'));
+        await waitFor(() => expect(ClipboardSetText).toHaveBeenCalledWith('ID\tNAME\r\n1\t"line1\nline2"'));
+      });
+      expect(writeText).toHaveBeenCalledTimes(1); // with the runtime, never the browser clipboard
+    } finally {
+      delete navigator.clipboard;
+    }
   });
 
   it('formats a row as TAB-separated text that pastes right in Excel', () => {
@@ -2074,6 +2267,8 @@ describe('language catalogs', () => {
     expect(translate('es', 'menu.copyLog')).toBe('Copiar todo el log');
   });
 
+  // static lints of App.tsx (the 2 tests below): every branch, also the error texts no test reaches; the screen itself is
+  // checked by running the App in 'show no text outside the catalogs on any screen, menu or dialog'
   const source = readFileSync('src/App.tsx', 'utf8');
 
   it('have the same keys in the three languages, none empty', () => {
@@ -2121,5 +2316,256 @@ describe('language catalogs', () => {
       .map((l) => l.trim())
       .filter((l) => /^[A-Za-zÀ-ÖØ-öø-ÿ][\w\s.,!?'À-ÖØ-öø-ÿ-]*$/.test(l) && !/^[A-Za-z_]\w*$/.test(l));
     expect([...between, ...attrs, ...lines].filter((s) => !allowed.has(s))).toEqual([]);
+  });
+
+  // review 30/11, proven by running the App (as Python's test_no_ui_text_outside_the_catalogs): every catalog text is
+  // marked [[...]], the App goes through its screens, menus, submenus and dialogs, and what shows outside a mark (text,
+  // title, placeholder, aria-label) can only be data (file, tables, columns, values, terms), a key name, a product name
+  // or a symbol. A key missing from the catalogs shows bare (translate gives the key), so it is caught too.
+  it('show no text outside the catalogs on any screen, menu or dialog', async () => {
+    const saved = LANGS.map((l) => ({ ...CATALOGS[l] }));
+    for (const l of LANGS) for (const k of Object.keys(CATALOGS[l])) CATALOGS[l][k] = `[[${CATALOGS[l][k]}]]`;
+    try {
+      const m = (key, ...args) => translate('en', key, ...args);
+      const later = () => {
+        let resolve;
+        const promise = new Promise((r) => (resolve = r));
+        return { promise, resolve };
+      };
+      const terms = later();
+      const exporting = later();
+      const slowQuery = later();
+      const on = {};
+      const EventsOn = vi.fn((name, cb) => {
+        on[name] = cb;
+        return () => {};
+      });
+      const res = { terms: ['TERM1', 'TERM2'], repeated: 0, hits: [{ term: 'TERM1', table: 'RANGER_SOACCU', rows: 2 }], tables: [{ table: 'RANGER_SOACCU', rows: 2 }], notFound: ['TERM2'] };
+      const api = {
+        ...bridge,
+        // Go's texts come translated by Go (its own catalogs): marked here as well
+        GetBootstrap: vi.fn(async () => ({ searchScope: 'table', display: { text: '[[x11]]', missing: '[[display]]', distro: '[[distro]]', command: '[[command]]', help: 'https://x' } })),
+        GetTableData: vi.fn(async (table, limit, filters) => (table === 'RANGER_SOGEN' || filters.length > 0 ? [] : rows)),
+        GetRowCount: vi.fn(async () => 2500),
+        TableCounts: vi.fn(async () => [2, 0]),
+        SourceKind: vi.fn(async () => 'DuckDB'),
+        PendingConversion: vi.fn(async () => 'DB4.sqlite'),
+        MarkedRows: vi.fn(async () => [rows[0]]),
+        SearchAllTables: vi.fn(async () => [{ table: 'RANGER_SOGEN', rows: 1 }]),
+        RunQuery: vi.fn(async (q) => {
+          if (q === 'bad') throw new Error(ENGINE_ERROR);
+          return q === 'slow' ? slowQuery.promise : { columns: ['ID', 'NAME'], rows, more: true };
+        }),
+        SearchTerms: vi.fn(() => terms.promise),
+        TermRows: vi.fn(async () => ({ columns: ['ID', 'NAME'], rows, more: false })),
+        ExportSchema: vi.fn(() => exporting.promise),
+        GetAppInfo: vi.fn(async () => ({ version: '1.4.1', commit: 'c0ffee', buildDate: '2026-11-30', go: '1.26', wails: 'v2.13.0', duckdb: 'v1.4.1', sqlite: '3.50', webview: 'WebView2 142' })),
+      };
+      const ClipboardSetText = vi.fn(async () => true);
+      global.window = Object.assign(window, { go: { main: { App: api } }, runtime: { EventsOn, ClipboardSetText } });
+
+      // every text shown now: text nodes and the title, placeholder and aria-label of every element, except the
+      // invisible texts that size a button (aria-hidden) and the value of a box (terms, SQL, log lines are data)
+      const shown = [];
+      const look = (where) => {
+        const walk = (el) => {
+          if (el.getAttribute('aria-hidden') === 'true') return;
+          for (const a of ['title', 'placeholder', 'aria-label']) if (el.getAttribute(a)) shown.push([where, el.getAttribute(a)]);
+          if (el.tagName === 'TEXTAREA') return;
+          for (const n of el.childNodes) {
+            if (n.nodeType === Node.TEXT_NODE && n.textContent.trim()) shown.push([where, n.textContent]);
+            else if (n.nodeType === Node.ELEMENT_NODE) walk(n);
+          }
+        };
+        walk(document.body);
+      };
+      // a menu and each submenu in it (hovered), theirs too
+      const lookMenu = (menuEl, where) => {
+        look(where);
+        for (const b of [...menuEl.querySelectorAll(':scope > .menu-root > button')]) {
+          fireEvent.mouseEnter(b);
+          const sub = b.parentElement.querySelector(':scope > [role="menu"]');
+          if (sub) lookMenu(sub, `${where} > ${b.textContent}`);
+        }
+      };
+      const closeMenu = () => fireEvent.click(document.body);
+      const button = (key, within_ = document.body) => within(within_).getByRole('button', { name: m(key) });
+
+      render(<App />);
+      await screen.findByRole('alertdialog');
+      look('display warning');
+      fireEvent.click(button('display.ok'));
+      fireEvent.click(button('log.expand')); // the log open: the status bar shows the status, not the warning of the log
+      look('nothing open');
+      openDefault();
+      await screen.findByText('Alpha');
+      await waitFor(() => expect(document.querySelectorAll('.sidebar .count')).toHaveLength(2));
+      look('Data');
+
+      // the menu bar and the Export... button of the path bar, every submenu
+      for (const b of [...document.querySelectorAll('.menubar > .menu-root > button'), button('top.export', document.querySelector('.pathbar'))]) {
+        fireEvent.click(b);
+        lookMenu(b.parentElement.querySelector('[role="menu"]'), b.textContent);
+        closeMenu();
+      }
+
+      // the menus of the header, the table list and the status bar; a hidden column
+      fireEvent.contextMenu(screen.getByRole('columnheader', { name: 'NAME' }));
+      look('header menu');
+      fireEvent.click(screen.getByRole('menuitem', { name: m('colmenu.hide') }));
+      look('a hidden column');
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
+      look('table list menu');
+      fireEvent.click(screen.getByRole('menuitem', { name: m('fav.add') }));
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
+      look('table list menu of a favorite');
+      closeMenu();
+      fireEvent.contextMenu(screen.getByRole('status'));
+      look('status bar menu');
+      closeMenu();
+
+      // Columns...: the list, then a search that lists none
+      fireEvent.click(button('cols.button'));
+      look('Columns...');
+      fireEvent.change(screen.getByLabelText(m('cols.filter')), { target: { value: 'zzz' } });
+      look('Columns... none listed');
+      fireEvent.change(screen.getByLabelText(m('cols.filter')), { target: { value: '' } });
+      fireEvent.click(button('cols.showAll')); // NAME back
+      fireEvent.click(button('cols.close'));
+
+      // the cell menu, a value filter that finds nothing, a table with no rows, a marked row
+      fireEvent.contextMenu(screen.getByText('Beta'));
+      lookMenu(screen.getByRole('menu', { name: m('cellmenu.label') }), 'cell menu');
+      fireEvent.click(screen.getByRole('menuitem', { name: m('cellmenu.filter') }));
+      await screen.findByText(m('empty.noFilterMatch'));
+      look('a value filter');
+      fireEvent.click(button('filters.clear'));
+      await screen.findByText('Alpha');
+      fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
+      await screen.findByText(m('empty.noRows'));
+      look('a table with no rows');
+      fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOACCU' }));
+      fireEvent.click((await screen.findAllByRole('checkbox', { name: m('mark.tip') }))[0]);
+      await screen.findByText(m('mark.only'));
+      look('a marked row');
+      const status = screen.getByRole('status').textContent;
+      fireEvent.contextMenu(screen.getByText('Beta'));
+      fireEvent.click(item(m('cellmenu.copy')));
+      await waitFor(() => expect(screen.getByRole('status').textContent).not.toBe(status)); // whatever it says
+      look('a value copied');
+
+      // the Data search: Export asks whole table or the rows found; All tables lists the tables found
+      const search = screen.getByLabelText(m('search.label'));
+      fireEvent.change(search, { target: { value: 'alp' } });
+      fireEvent.keyDown(search, { key: 'Enter' });
+      await waitFor(() => expect(api.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], 'alp', 0, '', false));
+      pick(m('top.export'), m('export.table'), m('export.csv'));
+      await screen.findByRole('dialog');
+      look('export: whole table or rows found');
+      fireEvent.click(button('job.cancel'));
+      fireEvent.click(screen.getByRole('radio', { name: m('scope.all') }));
+      await screen.findByRole('button', { name: m('hits.item', 'RANGER_SOGEN', 1) });
+      look('All tables');
+      fireEvent.click(screen.getByRole('radio', { name: m('scope.table') }));
+      const tableFilter = document.querySelector('.sidebar input');
+      fireEvent.change(tableFilter, { target: { value: 'zzz' } });
+      fireEvent.keyDown(tableFilter, { key: 'Enter' });
+      await screen.findByText(m('sidebar.noMatch'));
+      look('a table list filter with no match');
+      fireEvent.change(tableFilter, { target: { value: '' } });
+      fireEvent.keyDown(tableFilter, { key: 'Enter' });
+
+      // Schema, SQL (result, running, error), the log
+      fireEvent.click(screen.getByRole('tab', { name: m('tab.schema') }));
+      look('Schema');
+      fireEvent.click(screen.getByRole('tab', { name: m('tab.sql') }));
+      const sql = screen.getByLabelText(m('sql.label'));
+      look('SQL');
+      const run = (q) => {
+        fireEvent.change(sql, { target: { value: q } });
+        fireEvent.keyDown(sql, { key: 'Enter', ctrlKey: true });
+      };
+      run('select');
+      await screen.findByText('Beta');
+      look('SQL result');
+      run('slow');
+      await screen.findByRole('button', { name: m('sql.cancel') });
+      look('SQL running');
+      await act(async () => slowQuery.resolve({ columns: ['ID'], rows: [], more: false }));
+      fireEvent.click(button('log.collapse')); // collapsed: the error and its count in the status bar
+      run('bad');
+      await screen.findByTitle(translateN('en', 'log.unread', 1, 1));
+      look('SQL error');
+      fireEvent.click(screen.getByRole('status'));
+      look('log');
+
+      // Advanced Search: empty, searching, the result, its cell menu, Export... and Preferences...
+      fireEvent.click(screen.getByRole('tab', { name: m('tab.terms') }));
+      look('Advanced Search');
+      const box = screen.getByLabelText(m('tab.terms'));
+      fireEvent.change(box, { target: { value: 'TERM1\nTERM2' } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      act(() => on.progress({ done: 1, total: 2, label: 'RANGER_SOACCU' }));
+      await screen.findByRole('dialog');
+      look('searching terms');
+      await act(async () => terms.resolve(res));
+      await screen.findByText('Beta');
+      look('Advanced Search result');
+      fireEvent.contextMenu(screen.getByText('Beta'));
+      lookMenu(screen.getByRole('menu', { name: m('cellmenu.label') }), 'terms cell menu');
+      closeMenu();
+      fireEvent.click(button('top.export', document.querySelector('.terms-actions')));
+      look('Advanced Search Export...');
+      closeMenu();
+      fireEvent.click(button('terms.preferences'));
+      look('Advanced Search Preferences...');
+      fireEvent.click(button('job.cancel'));
+
+      // Settings > Preferences... (both pages), Help > About
+      pick(m('menu.settings'), m('menu.preferences'));
+      look('Preferences general');
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('tab', { name: m('tab.terms') }));
+      look('Preferences Advanced Search');
+      fireEvent.click(button('job.cancel'));
+      pick(m('menu.help'), m('about.title'));
+      await screen.findByText(m('about.odbc'));
+      look('About');
+      fireEvent.click(button('about.close'));
+
+      // an export running (progress, Cancel) and leaving during it; leaving with the converted SQLite not saved
+      pick(m('menu.file'), m('menu.export'), m('export.tableSchema'), m('export.csv'));
+      await waitFor(() => expect(api.ExportSchema).toHaveBeenCalled());
+      act(() => on.progress({ done: 5000, total: 0, label: 'RANGER_SOACCU' }));
+      look('exporting, rows');
+      act(() => on.progress({ done: 12, total: 287, label: 'RANGER_SOACCU' }));
+      look('exporting, tables');
+      fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
+      await screen.findByRole('dialog', { name: m('exportRun.title') });
+      look('leaving during an export');
+      fireEvent.click(button('btn.back'));
+      await act(async () => exporting.resolve('C:\\out\\schema.csv'));
+      await screen.findByText(m('status.exported', 'RANGER_SOACCU', 'C:\\out\\schema.csv'));
+      look('exported');
+      fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
+      await screen.findByRole('dialog', { name: m('exit.title') });
+      look('leaving with the converted SQLite not saved');
+      fireEvent.click(button('btn.back'));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      pick(m('menu.file'), m('menu.close'));
+      await screen.findByText(m('status.closed', 'sample.duckdb'));
+      look('closed');
+
+      // data of the test (column types: the engine's), key names, product names (About), symbols, digits, punctuation
+      const NOT_TEXT = /https?:\/\/\S+|C:\\data\\sample\.duckdb|sample\.duckdb|RANGER_\w+|\b(?:ID|NAME|Alpha|Beta|TERM\d|INTEGER|TEXT)\b|\b(?:Ctrl|Shift)\+\S+|\b(?:F5|Enter)\b|MDB2SQL \(Go\)|\b(?:Go|Wails|WebView2|DuckDB|SQLite|GPLv2|GitHub|GitLab|Mauricio Menon)\b|[\s\d.,:;()'"=/+✓▸▾▴◀▶×★▲▼-]/g;
+      const outside = shown.filter(([, text]) => {
+        let bare = text;
+        for (let inner; (inner = bare.replace(/\[\[[^[\]]*\]\]/g, '')) !== bare; ) bare = inner; // nested: [[a [[b]]]]
+        return bare.replace(NOT_TEXT, '') !== '';
+      });
+      expect(outside).toEqual([]);
+      expect(new Set(shown.map(([, text]) => text)).size).toBeGreaterThan(200); // the walk did see the screens
+    } finally {
+      LANGS.forEach((l, i) => Object.assign(CATALOGS[l], saved[i]));
+    }
   });
 });
