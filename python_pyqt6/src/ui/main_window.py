@@ -1,6 +1,6 @@
 # Janela principal: a montagem (acoes, barra de cima, abas, menus) e a ligacao dos eventos da janela; cada dominio fica
-# no seu modulo de ui/ (actions, menus, top_bar, exit_flow, sidebar, data_tab, schema_tab, sql_tab, terms_tab,
-# preferences, exporting, database, grids, log_panel), herdado aqui
+# no seu modulo de ui/ (actions, menus, top_bar, exit_flow, sidebar, data_tab, data_marks, schema_tab, sql_tab,
+# terms_tab, preferences, exporting, database, grids, log_panel), herdado aqui
 # !T: QMainWindow with toolbar + table sidebar + data/schema/SQL views; database work runs on QThreadPool.
 # !T: Every visible text comes from the language catalog (shared.i18n.tr)
 
@@ -18,6 +18,7 @@ from shared.about import app_title
 from shared.bundle import resource
 from shared.i18n import counted, every_language, tr
 from ui.actions import Actions
+from ui.data_marks import DataMarks
 from ui.data_tab import DataTab
 from ui.database import DatabaseFile
 from ui.dialogs import MAIN_BUTTON_STYLE
@@ -38,8 +39,8 @@ from ui.worker import DatabaseWorker
 SEARCH_DELAY_MS = 300
 
 
-class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, Exporting, SettingsMenu, TermsTab, SqlTab,
-                 SchemaTab, Grids, Sidebar, LogPanel, QMainWindow):
+class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMarks, Exporting, SettingsMenu, TermsTab,
+                 SqlTab, SchemaTab, Grids, Sidebar, LogPanel, QMainWindow):
     def __init__(self):
         super().__init__()
         # icone da barra de titulo, da barra de tarefas e dos dialogos, de onde quer que a janela seja aberta (exe,
