@@ -1,0 +1,222 @@
+// Aba Dados: a busca e o escopo (Esta tabela | Todas as tabelas), Linhas, Colunas..., os filtros por valor, a grade com
+// as marcadas, a contagem com as paginas e o resultado de Todas as tabelas
+
+const std = @import("std");
+const ig = @import("cimgui");
+const dbm = @import("db");
+const query = dbm.query;
+const i18n = dbm.i18n;
+const tr = i18n.tr;
+const App = @import("../main.zig").App;
+const widgets = @import("widgets.zig");
+const grid = @import("grid.zig");
+const fitLine = widgets.fitLine;
+const textSlice = widgets.textSlice;
+const button = widgets.button;
+const textWidth = widgets.textWidth;
+const tooltip = widgets.tooltip;
+const itemTooltip = widgets.itemTooltip;
+const buttonWidth = widgets.buttonWidth;
+const sameLineIfFits = widgets.sameLineIfFits;
+const zstr = widgets.zstr;
+const segmented = widgets.segmented;
+const GridSel = grid.GridSel;
+const Marking = grid.Marking;
+const drawGrid = grid.drawGrid;
+
+pub fn drawData(app: *App) void {
+    const index = app.selected orelse return ig.igTextDisabled("%s", tr("select_table").ptr);
+    const name = app.db.table_names[index];
+    // ID por tabela: o ImGui guarda ordenacao e larguras por ID, e cada tabela tem as suas
+    ig.igPushID_Int(@intCast(index));
+    defer ig.igPopID();
+
+    // a busca ocupa o que sobra da linha depois do seletor e (em "Esta tabela") de Linhas e Colunas...; minimo de
+    // 8 letras. Janela estreita (720 px): Linhas e Colunas descem, depois o seletor (nada cortado)
+    const st = ig.igGetStyle();
+    const gap = st.*.ItemSpacing.x;
+    const selector_w = buttonWidth(tr("scope_table")) + buttonWidth(tr("scope_all"));
+    const rows_l = tr("rows_label");
+    const combo_w = textWidth("0000") + ig.igGetFrameHeight() + 2 * st.*.FramePadding.x;
+    const limit_w = textWidth(rows_l) + gap + combo_w;
+    // +2 gaps de folga em cada parte: sameLineIfFits mede pela borda da janela, um pouco antes da borda do painel
+    const tail_w = if (app.scope == .table) limit_w + buttonWidth(tr("columns_button")) + 4 * gap else 0;
+    if (app.focus_search) { // Ctrl+F
+        app.focus_search = false;
+        ig.igSetKeyboardFocusHere(0);
+    }
+    ig.igSetNextItemWidth(dbm.gridtools.searchWidth(ig.igGetContentRegionAvail().x, ig.igGetFontSize() * 8, selector_w + 3 * gap, tail_w));
+    // busca 300 ms depois da ultima tecla; Enter busca na hora
+    if (ig.igInputTextWithHint("##search", tr("search"), &app.search, app.search.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null)) {
+        app.runSearch();
+    } else if (ig.igIsItemEdited()) app.search_wait.edited(ig.igGetTime());
+    itemTooltip(tr("search_rule"));
+    sameLineIfFits(selector_w, -1);
+    app.scopeSelector();
+    if (app.scope == .all) return app.drawGlobal();
+    // Linhas: 100 / 500 / 1000 primeiras linhas (da busca e dos filtros, na ordem da grade); o rotulo e a lista
+    // descem juntos se nao couberem
+    sameLineIfFits(limit_w, -1);
+    ig.igAlignTextToFramePadding();
+    textSlice(rows_l);
+    ig.igSameLine(0, -1);
+    ig.igSetNextItemWidth(combo_w);
+    var lb: [16]u8 = undefined;
+    if (ig.igBeginCombo("##limit", std.fmt.bufPrintSentinel(&lb, "{d}", .{app.limit}, 0) catch "", 0)) {
+        defer ig.igEndCombo();
+        for (query.row_limits) |n| {
+            var nb: [16]u8 = undefined;
+            const item = std.fmt.bufPrintSentinel(&nb, "{d}", .{n}, 0) catch continue;
+            if (ig.igSelectable_Bool(item, n == app.limit, 0, .{ .x = 0, .y = 0 }) and n != app.limit) {
+                app.limit = n;
+                app.reloadFirstPage();
+            }
+        }
+    }
+    // exportar a tabela fica so no Exportar... da barra de cima (um botao por acao)
+    sameLineIfFits(buttonWidth(tr("columns_button")), -1);
+    columnsButton(&app.data_sel);
+
+    // Abaixo da busca, igual nas 4 (padrao 24): so com filtros por valor, a linha deles; a grade; embaixo dela a
+    // contagem com as paginas ◀ ▶ (item 13 h). Nada acima da grade.
+    // Filtros ativos: um botao por filtro (clicar remove) e Limpar filtros; o que nao cabe desce de linha
+    const filters_l = tr("filters_label");
+    for (app.filters.items, 0..) |f, i| {
+        var label: [200]u8 = undefined;
+        const chip = dbm.gridtools.filterLabel(&label, f);
+        if (i == 0) {
+            ig.igAlignTextToFramePadding();
+            ig.igTextDisabled("%s", filters_l.ptr);
+        }
+        sameLineIfFits(buttonWidth(chip), -1);
+        ig.igPushID_Int(@intCast(i));
+        if (button(chip)) app.want_unfilter = i;
+        itemTooltip(tr("remove_filter"));
+        ig.igPopID();
+    }
+    if (app.filters.items.len > 0) {
+        const clear_l = tr("clear_filters");
+        sameLineIfFits(buttonWidth(clear_l), -1);
+        if (button(clear_l)) app.want_clear_filters = true;
+    }
+
+    app.data_sel.has_filters = app.filters.items.len > 0;
+    // a grade deixa embaixo a linha da contagem
+    const count_h = ig.igGetFrameHeight() + st.*.ItemSpacing.y;
+    const n_marked = app.marksOf(index).len;
+    // a coluna das caixas de marcar so com a identidade das linhas (a grade carregada com ela)
+    const marking: ?Marking = if (app.data) |g| (if (g.keys.len == g.rows.len) Marking{ .top = app.marked_top, .count = n_marked } else null) else null;
+    if (app.data) |*g| if (drawGrid("##data", g, .{ .col = app.sort_col, .desc = app.sort_desc }, &app.data_sel, null, .filter, &app.prefs, name, count_h, marking)) |s| {
+        app.sort_col = s.col;
+        app.sort_desc = s.desc;
+        app.reloadFirstPage();
+    };
+    // "<tabela>: linhas 1 a 100 de 36804" (com busca ou filtro: "... encontradas") + ", N marcadas" e as paginas
+    // ◀ ▶ (a pagina = a lista Linhas; as marcadas ficam fora dela, no topo de toda pagina); as colunas ocultas
+    // ficam na barra de baixo. Uma linha: o que nao cabe termina em "..." (inteira no tooltip). Com marcadas, a
+    // direita a caixa "So as marcadas" (= Exibir > So as linhas marcadas).
+    const shown: u64 = if (app.data) |g| g.rows.len else 0;
+    const top: u64 = if (app.only_marked) 0 else app.marked_top;
+    const listed = app.total -| top;
+    const on_page = shown -| top;
+    const first_row = if (on_page == 0) 0 else app.page * app.limit + 1;
+    const last_row = app.page * app.limit + on_page;
+    var cb: [700]u8 = undefined;
+    const rows_line = if (app.applied_search[0] != 0 or app.filters.items.len > 0)
+        i18n.fmtCount(&cb, "rows_page_found", listed, .{ name, first_row, last_row, listed })
+    else
+        i18n.fmtCount(&cb, "rows_page", listed, .{ name, first_row, last_row, listed });
+    var mb: [64]u8 = undefined;
+    var clb: [780]u8 = undefined;
+    const count_line = if (n_marked > 0) std.fmt.bufPrint(&clb,"{s}{s}", .{ rows_line, i18n.fmtCount(&mb, "marked_count", n_marked, .{n_marked}) }) catch rows_line else rows_line;
+    const only_l = tr("only_marked");
+    const box_w = if (n_marked > 0) ig.igGetFrameHeight() + st.*.ItemInnerSpacing.x + textWidth(only_l) + 2 * gap else 0;
+    const prev_l = "\u{25C0}##page_prev";
+    const next_l = "\u{25B6}##page_next";
+    const pager_w = buttonWidth(prev_l) + buttonWidth(next_l) + 2 * gap;
+    ig.igAlignTextToFramePadding();
+    var fb: [800]u8 = undefined;
+    const fitted = fitLine(&fb, count_line, ig.igGetContentRegionAvail().x - box_w - pager_w);
+    textSlice(fitted);
+    if (fitted.len != count_line.len and ig.igIsItemHovered(0)) tooltip(count_line);
+    const last_page = if (listed == 0) 0 else (listed - 1) / app.limit;
+    ig.igSameLine(0, -1);
+    ig.igBeginDisabled(app.page == 0 or app.only_marked);
+    if (button(prev_l)) {
+        app.page -= 1;
+        app.want_reload = true;
+    }
+    itemTooltip(tr("page_prev"));
+    ig.igEndDisabled();
+    ig.igSameLine(0, -1);
+    ig.igBeginDisabled(app.page >= last_page or app.only_marked);
+    if (button(next_l)) {
+        app.page += 1;
+        app.want_reload = true;
+    }
+    itemTooltip(tr("page_next"));
+    ig.igEndDisabled();
+    if (n_marked > 0) {
+        ig.igSameLine(0, -1);
+        ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (box_w - 2 * gap)));
+        var only = app.only_marked;
+        if (ig.igCheckbox(only_l, &only)) {
+            app.only_marked = only;
+            app.reloadFirstPage();
+        }
+    }
+    // pedidos da grade (caixas de marcar) e do menu da celula
+    const sel = &app.data_sel;
+    if (sel.want_mark) |r| app.want_mark = r;
+    if (sel.want_unmark_all) app.want_unmark_all = true;
+    if (sel.want_export) |k| app.want_export = k;
+    sel.want_mark = null;
+    sel.want_unmark_all = false;
+    sel.want_export = null;
+    if (sel.want_clear) app.want_clear_filters = true;
+    if (sel.want_filter and app.want_filter == null) if (app.data) |g| if (sel.row) |r| if (r < g.rows.len and sel.col < g.columns.len) {
+        // o valor e copiado agora: a pagina pode ser trocada antes de o filtro ser aplicado
+        if (g.rows[r][sel.col]) |s| {
+            if (app.gpa.dupe(u8, s)) |v| {
+                app.want_filter = .{ .col = sel.col, .value = v };
+            } else |_| {}
+        } else app.want_filter = .{ .col = sel.col, .value = null };
+    };
+    sel.want_filter = false;
+    sel.want_clear = false;
+}
+
+// Escopo da busca ao lado da caixa: "Esta tabela" | "Todas as tabelas", dois segmentos colados; o escolhido com
+// a cor de botao do tema, o outro com a cor das caixas de texto
+pub fn scopeSelector(app: *App) void {
+    const labels = [_][:0]const u8{ tr("scope_table"), tr("scope_all") };
+    if (segmented(0, &labels, @intFromBool(app.scope == .all), null)) |i| app.setScope(if (i == 0) .table else .all);
+}
+
+// Busca em todas as tabelas: "<n> tabelas com linhas que contem ..." e a lista "tabela (linhas)" (Python e Rust);
+// clicar abre a tabela com a mesma busca
+pub fn drawGlobal(app: *App) void {
+    const g = if (app.global) |*x| x else return;
+    ig.igAlignTextToFramePadding();
+    var hb: [400]u8 = undefined;
+    textSlice(i18n.fmtCount(&hb, "global_found", g.hits.len, .{ g.hits.len, zstr(&g.term) }));
+    if (g.hits.len == 0) return;
+    defer ig.igEndChild();
+    if (!ig.igBeginChild_Str("##global", .{ .x = 0, .y = 0 }, ig.ImGuiChildFlags_Borders, 0)) return;
+    for (g.hits, 0..) |h, i| {
+        if (h.table >= app.db.table_names.len) continue;
+        ig.igPushID_Int(@intCast(i));
+        // "##" + PushID: o rotulo fica vazio e o texto (que nao termina em 0 e pode ter "#") vai por textSlice
+        if (ig.igSelectable_Bool("##g", false, 0, .{ .x = 0, .y = 0 })) app.pickGlobal(h.table, &g.term);
+        ig.igPopID();
+        ig.igSameLine(0, 0);
+        var ib: [600]u8 = undefined;
+        textSlice(std.fmt.bufPrint(&ib, "{s} ({d})", .{ app.db.table_names[h.table], h.rows }) catch app.db.table_names[h.table]);
+    }
+}
+
+// Botao "Colunas..." da barra da grade: o dialogo e desenhado por drawGrid
+fn columnsButton(sel: *GridSel) void {
+    if (button(tr("columns_button"))) sel.open_columns = true;
+    itemTooltip(tr("columns_tip"));
+}
