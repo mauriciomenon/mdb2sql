@@ -1,0 +1,269 @@
+// Estado: o que o App faz nos proprios campos, sem desenhar (favoritas, filtros por valor, marcadas, a caixa e o
+// resultado da Pesquisa Avancada, busca e escopo da aba Dados, a linha de erro de um trabalho, o caminho digitado)
+
+const std = @import("std");
+const dbm = @import("db");
+const query = dbm.query;
+const settings = dbm.settings;
+const access = dbm.access;
+const App = @import("../main.zig").App;
+const widgets = @import("widgets.zig");
+const status = @import("status.zig");
+const Msg = status.Msg;
+const zstr = widgets.zstr;
+const copyZ = widgets.copyZ;
+const logEventShort = status.logEventShort;
+
+// Favorita sai da lista ou entra nela (pelo nome); a lista rola ate a tabela aberta (que pode ter ido ao topo)
+pub fn toggleFavorite(app: *App, table: usize) void {
+    if (table >= app.db.table_names.len) return;
+    const name = app.db.table_names[table];
+    for (app.favorites.items, 0..) |f, i| if (std.mem.eql(u8, f, name)) {
+        app.gpa.free(app.favorites.orderedRemove(i));
+        app.reveal_selected = true;
+        return;
+    };
+    const copy = app.gpa.dupe(u8, name) catch return;
+    app.favorites.append(app.gpa, copy) catch return app.gpa.free(copy);
+    app.reveal_selected = true;
+}
+
+pub fn deinit(app: *App) void {
+    // fechar com trabalho em andamento: pede para parar e espera a thread antes de soltar o banco
+    // (uma exportacao interrompida apaga o arquivo .part)
+    app.slot.cancel();
+    var late: access.TempPath = .{};
+    if (app.slot.wait()) |o| {
+        var out = o;
+        late = out.converted;
+        out.deinit(app.gpa);
+    }
+    app.clearTable();
+    app.clearResult();
+    app.clearGlobal();
+    app.clearTerms();
+    app.gpa.free(app.terms_text);
+    app.gpa.free(app.slot.req.terms_text); // pesquisa cortada pela saida
+    app.gpa.free(app.slot.req.hits); // exportacao da busca global cortada pela saida
+    app.gpa.free(app.counts);
+    app.freeMarks();
+    for (app.favorites.items) |f| app.gpa.free(f);
+    app.favorites.deinit(app.gpa);
+    app.table_order.deinit(app.gpa);
+    app.filter_scratch.deinit(app.gpa);
+    app.filters.deinit(app.gpa);
+    app.db.close();
+    // saida sem resposta (conversao terminada no Cancelar, erro ao iniciar): nada de temporario orfao
+    if (late.len > 0) access.deleteTemp(app.io, late.slice(), zstr(&app.slot.req.path));
+    if (app.converted) |cv| access.deleteTemp(app.io, cv.tmp.slice(), zstr(&cv.source));
+}
+
+pub fn clearFilters(app: *App) void {
+    for (app.filters.items) |f| app.gpa.free(f.value);
+    app.filters.clearRetainingCapacity();
+    if (app.want_filter) |f| if (f.value) |v| app.gpa.free(v);
+    app.want_filter = null;
+    app.want_unfilter = null;
+    app.want_clear_filters = false;
+}
+
+// Aplica os pedidos de filtro da UI (so chamado sem trabalho rodando)
+pub fn editFilters(app: *App) void {
+    const add = app.want_filter;
+    app.want_filter = null; // clearFilters nao pode soltar o valor que vai entrar na lista
+    if (app.want_clear_filters) app.clearFilters();
+    if (app.want_unfilter) |i| if (i < app.filters.items.len) app.gpa.free(app.filters.orderedRemove(i).value);
+    app.want_unfilter = null;
+    const f = add orelse return;
+    if (f.col < app.col_names.len) return dbm.gridtools.addFilter(app.gpa, &app.filters, app.col_names[f.col], f.value);
+    if (f.value) |v| app.gpa.free(v);
+}
+
+pub fn freeMarks(app: *App) void {
+    for (app.marks) |*list| {
+        for (list.items) |k| app.gpa.free(k);
+        list.deinit(app.gpa);
+    }
+    app.gpa.free(app.marks);
+    app.marks = &.{};
+    app.only_marked = false;
+}
+
+// Arquivo novo: nenhuma linha marcada, uma lista por tabela
+pub fn resetMarks(app: *App, n: usize) void {
+    app.freeMarks();
+    app.marks = app.gpa.alloc(std.ArrayList([]const u8), n) catch &.{};
+    for (app.marks) |*list| list.* = .empty;
+}
+
+pub fn marksOf(app: *const App, table: ?usize) []const []const u8 {
+    const i = table orelse return &.{};
+    return if (i < app.marks.len) app.marks[i].items else &.{};
+}
+
+// Marca ou desmarca a linha pedida da grade de Dados, ou desmarca todas (so sem trabalho rodando)
+pub fn editMarks(app: *App) void {
+    const row = app.want_mark;
+    const all = app.want_unmark_all;
+    app.want_mark = null;
+    app.want_unmark_all = false;
+    const index = app.selected orelse return;
+    if (index >= app.marks.len) return;
+    const list = &app.marks[index];
+    if (all) {
+        for (list.items) |k| app.gpa.free(k);
+        list.clearRetainingCapacity();
+    }
+    if (row) |r| if (app.data) |g| if (r < g.keys.len) {
+        const at = for (list.items, 0..) |k, i| {
+            if (std.mem.eql(u8, k, g.keys[r])) break i;
+        } else null;
+        if (at) |i| {
+            app.gpa.free(list.orderedRemove(i));
+        } else if (app.gpa.dupe(u8, g.keys[r])) |k| {
+            list.append(app.gpa, k) catch app.gpa.free(k);
+        } else |_| {}
+    };
+    if (list.items.len == 0) app.only_marked = false;
+}
+
+// Sem resultado de termos (pesquisa nova, outro arquivo): o velho nunca aparece
+pub fn clearTerms(app: *App) void {
+    if (app.terms_res) |*r| r.deinit();
+    if (app.terms_grid) |*g| g.deinit();
+    app.terms_res = null;
+    app.terms_grid = null;
+    app.terms_hit = 0;
+    app.terms_sel = .{};
+}
+
+// Contagem da caixa de termos ("8 termos, 1 repetido"): refeita quando o texto muda
+pub fn countTerms(app: *App) void {
+    const text = std.mem.sliceTo(app.terms_text, 0);
+    app.terms_lines = dbm.terms.lineCount(text);
+    app.terms_counted = dbm.terms.countBox(app.gpa, text, app.terms_ignore) catch return;
+}
+
+// Exportar, Copiar Dados e Salvar do relatorio: so com alguma tabela achada (aba, Arquivo > Exportar e o botao
+// Exportar... do topo; antes o menu gravava um .xlsx vazio com 0 tabelas)
+pub fn hasTermsReport(app: *const App) bool {
+    return dbm.screen.hasTermsReport(if (app.terms_res) |*r| r else null);
+}
+
+// Os botoes da aba Pesquisa Avancada pelo estado de agora (dbm.screen.termsButtons)
+pub fn termsButtons(app: *const App) dbm.screen.TermsButtons {
+    return dbm.screen.termsButtons(.{
+        .busy = app.slot.busy(),
+        .searching = app.slot.busyWith(.terms),
+        .box_empty = app.terms_text[0] == 0,
+        .res = if (app.terms_res) |*r| r else null,
+        .terms = app.terms_counted[0],
+        .scope = app.terms_scope,
+        .table_open = app.selected != null,
+    });
+}
+
+pub fn clearTable(app: *App) void {
+    app.clearFilters();
+    if (app.data) |*g| g.deinit();
+    if (app.schema) |*g| g.deinit();
+    app.data = null;
+    app.schema = null;
+    app.col_names = &.{};
+    app.selected = null;
+    app.data_sel = .{};
+    app.schema_sel = .{};
+}
+
+pub fn clearGlobal(app: *App) void {
+    if (app.global) |g| app.gpa.free(g.hits);
+    app.global = null;
+}
+
+// A grade da aba Dados de novo, da pagina 1: a busca, os filtros, a ordenacao, Linhas ou So as marcadas mudou
+pub fn reloadFirstPage(app: *App) void {
+    app.page = 0;
+    app.want_reload = true;
+}
+
+// Busca da caixa da aba Data no escopo atual (Enter ou 300 ms depois da ultima tecla). Todas as tabelas: a lista
+// anterior some ate o resultado do termo novo chegar
+pub fn runSearch(app: *App) void {
+    app.search_wait.due = null;
+    switch (dbm.screen.searchStep(app.scope, zstr(&app.search))) {
+        .first_page => app.reloadFirstPage(),
+        .all_tables, .no_list => |step| {
+            app.clearGlobal();
+            app.want_global = step == .all_tables;
+        },
+    }
+}
+
+// A busca global com este termo ainda e a que a tela pede: escopo Todas as tabelas, o mesmo texto na caixa e
+// nenhum arquivo para abrir. Senao o resultado e descartado e a busca em andamento para.
+pub fn wantsGlobal(app: *const App, term: *const [256:0]u8) bool {
+    return app.scope == .all and !app.want_open and std.mem.eql(u8, zstr(term), zstr(&app.search));
+}
+
+// Seletor da aba Data ou Configuracoes: o texto da caixa ainda nao aplicado neste escopo e buscado agora; o ja
+// aplicado (a caixa vazia na pagina 2, por exemplo) deixa a pagina e a grade como estao
+pub fn setScope(app: *App, s: settings.SearchScope) void {
+    if (app.scope == s) return;
+    app.scope = s;
+    if (!dbm.screen.scopeApplied(s, zstr(&app.search), zstr(&app.applied_search), if (app.global) |*g| zstr(&g.term) else null)) app.runSearch();
+}
+
+// Tabela escolhida no resultado da busca global: abre na aba Data com a mesma busca e sem filtros por valor, para
+// mostrar o numero listado (outra tabela ja abre sem eles)
+pub fn pickGlobal(app: *App, table: usize, term: *const [256:0]u8) void {
+    app.scope = .table;
+    app.search = term.*;
+    app.search_wait.due = null;
+    if (app.selected == table) {
+        app.want_clear_filters = true; // update() limpa e recarrega da pagina 1
+    } else {
+        app.want_select = table;
+        app.select_search = true;
+    }
+}
+
+pub fn clearResult(app: *App) void {
+    if (app.result) |*g| g.deinit();
+    app.result = null;
+    app.result_sel = .{};
+}
+
+// Erro de um trabalho: a linha da tela (motor: uma linha com prefixo; o comando recusado da aba SQL e as mensagens
+// do programa: o texto do catalogo) e o texto inteiro no log (dbm.screen.errorLine)
+pub fn fail(app: *App, msg: *Msg, err: anyerror) void {
+    var sb: [1024]u8 = undefined;
+    var fb: [1100]u8 = undefined;
+    const open_path: ?[]const u8 = if (app.slot.req.kind == .open) zstr(&app.slot.req.path) else null;
+    const line = dbm.screen.errorLine(&sb, &fb, err, msg == &app.sql_msg, app.db.lastError(), open_path);
+    msg.replace(true, line.short);
+    logEventShort(.err, line.full, msg.text(), line.sql);
+}
+
+pub fn setPath(app: *App, p: []const u8) void {
+    copyZ(&app.path, p);
+}
+
+// Enter na caixa do caminho e Arquivo > Abrir o caminho digitado (item 14): vazio = a caixa de escolher arquivo;
+// caminho relativo = "Arquivo nao encontrado" (nunca resolvido contra a pasta do exe)
+pub fn openTyped(app: *App) void {
+    switch (query.typedPath(zstr(&app.path))) {
+        .pick => app.want_browse = true,
+        .not_found => app.status.set(true, "err_file_not_found", .{std.mem.trim(u8, zstr(&app.path), &std.ascii.whitespace)}),
+        .open => app.want_open = true,
+    }
+}
+
+// Enquanto o banco esta sendo aberto a outra thread troca db.table_names: nao desenhar o banco
+pub fn opening(app: *const App) bool {
+    return app.slot.busyWith(.open);
+}
+
+// Outro arquivo vai abrir (Abrir, Reabrir) ou este fecha: as contagens do que sai param (Slot.stopCounts)
+pub fn leaving(app: *const App) bool {
+    return app.want_open or app.want_close or app.want_refresh;
+}
