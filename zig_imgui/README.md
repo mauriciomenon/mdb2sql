@@ -211,8 +211,9 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   F5 open the file again, Ctrl+F Data search, Ctrl+T table list, Ctrl+1 / Ctrl+2 / Ctrl+3 / Ctrl+4 Data / Schema /
   SQL / Advanced Search tab, Ctrl+L Log, Ctrl+Enter run the SQL (in the Advanced Search tab: search the terms, except inside the terms box, where Enter searches and Ctrl+Enter adds a line), Ctrl+C copy the cell,
   Ctrl+Shift+C copy the row, Space mark the row, Ctrl+D favorite the open table.
-- Dialogs with more than one button (exit question, export in progress, whole table or rows found, Columns): every
-  button has the same width and height, the width of the longest of their texts in the three languages.
+- Dialog buttons: in a dialog every button has the same width and height (29 px), the longest of their texts in the
+  three languages + 32 px (a count as shown, with the thousands mark), never narrower than **Open...** and
+  **Export...**; no dialog button is colored: the default one has the keyboard focus.
 - Numbers are right-aligned in the grids and in the row counts of the table list (headers too); arrows are `←` `→`.
 - **Settings > Theme**: System, Light, Dark. **Settings > Language**: English, Português (Brasil), Español.
   **Settings > Default search scope**: This table, All tables. **Settings > Term matching**: Whole value, Contains.

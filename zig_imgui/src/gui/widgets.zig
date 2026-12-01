@@ -169,10 +169,11 @@ pub fn focusOnAppear() void {
     ig.igSetNavCursorVisible(true);
 }
 
-// Botoes de um dialogo todos do mesmo tamanho (a altura e a de sempre): a largura do maior texto entre eles nos 3
-// idiomas, assim nenhum botao muda de tamanho com o idioma nem com o vizinho (pedido do dono, 26/11)
+// Botoes de um dialogo todos do mesmo tamanho (a altura e a de sempre, 29 px): o maior texto entre eles nos 3 idiomas
+// + 32 px, nunca menos que a largura comum da barra de cima (padrao dos dialogos, decisao 2); nenhum botao muda de
+// tamanho com o idioma nem com o vizinho (pedido do dono, 26/11)
 pub fn dialogButtonWidth(comptime keys: []const []const u8) f32 {
-    return dbm.screen.commonWidth(keys, textWidth, 2 * ig.igGetStyle().*.FramePadding.x, 88);
+    return dbm.screen.dialogWidth(keys, textWidth, px(32));
 }
 
 pub fn zstr(buf: anytype) [:0]const u8 {

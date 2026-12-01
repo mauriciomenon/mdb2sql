@@ -21,6 +21,7 @@ const capture_on = @import("build_options").capture;
 const geo = @import("capture_dialogs.zig"); // --capture: a geometria (x_dialogs)
 const textSlice = widgets.textSlice;
 const textWidth = widgets.textWidth;
+const px = widgets.px;
 const idLabel = widgets.idLabel;
 const centerNext = widgets.centerNext;
 const dialogButtonWidth = widgets.dialogButtonWidth;
@@ -218,13 +219,8 @@ pub fn drawExportScope(app: *App) void {
     const whole_l = tr("export_whole");
     const found_l = i18n.fmtCountZ(&fb, "export_found", app.total, .{app.total});
     const cancel_l = tr("cancel");
-    // "So as N linhas encontradas" tem o numero: a largura dele nos 3 idiomas entra na conta
-    var bw = dialogButtonWidth(&.{ "export_whole", "cancel" });
-    inline for (i18n.catalogs) |C| {
-        var cb: [160]u8 = undefined;
-        const s = (if (app.total == 1) std.fmt.bufPrint(&cb, C.export_found_one, .{app.total}) else std.fmt.bufPrint(&cb, C.export_found, .{app.total})) catch "";
-        bw = @max(bw, textWidth(s) + 2 * ig.igGetStyle().*.FramePadding.x);
-    }
+    // "So as N linhas encontradas" tem o numero: a largura dele nos 3 idiomas, como a tela mostra (com o milhar)
+    const bw = dbm.screen.exportScopeWidth(app.total, textWidth, px(32));
     const answer: ?ExportScope = blk: {
         if (ig.igButton(whole_l, .{ .x = bw, .y = 0 })) break :blk .whole;
         if (capture_on) geo.geoButton("whole");

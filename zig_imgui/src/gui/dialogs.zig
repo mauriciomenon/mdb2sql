@@ -130,7 +130,7 @@ pub fn drawPrefs(app: *App) void {
     // Enter = OK, Esc = Cancelar; com o foco no Cancelar o Enter e dele, como o botao padrao das outras 3 (antes o
     // Enter aplicava o OK tambem ali)
     const enter = ig.igIsKeyPressed_Bool(ig.ImGuiKey_Enter, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_KeypadEnter, false);
-    if (dbm.screen.prefsOk(sizedButton(tr("ok"), bw, true), enter, w.cancel_focus)) {
+    if (dbm.screen.prefsOk(sizedButton(tr("ok"), bw, false), enter, w.cancel_focus)) {
         app.applyPrefs(w.*);
         app.prefs_open = null;
         return ig.igCloseCurrentPopup();
@@ -238,9 +238,9 @@ pub fn drawAbout(app: *App) void {
         itemTooltip(tr("about_open_browser"));
     }
     ig.igEndGroup();
-    // Fechar a direita, 16 px abaixo dos links (sem linha, como as outras 3), na largura comum dos botoes
+    // Fechar a direita, 16 px abaixo dos links (sem linha, como as outras 3), na largura dos botoes de dialogo
     ig.igDummy(.{ .x = 0, .y = @max(0, px(16) - 2 * ig.igGetStyle().*.ItemSpacing.y) });
-    const bw = sameWidth();
+    const bw = dialogButtonWidth(&.{"close"});
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
     if (sizedButton(tr("close"), bw, false) or dialogKeyClose()) ig.igCloseCurrentPopup();
     if (capture_on) geo.geoButton("close");
@@ -335,7 +335,7 @@ pub fn drawExit(app: *App) void {
         const bw = dialogButtonWidth(&.{ "btn_save", "btn_back", "btn_exit" });
         if (kind == .unsaved) {
             // Salvar abre a caixa de Arquivo > Salvar; cancelada, esta pergunta volta
-            if (sizedButton(save_l, bw, true)) {
+            if (sizedButton(save_l, bw, false)) {
                 app.exit_ask = null;
                 app.exit_save = true;
                 app.want_save = .save;
@@ -346,7 +346,7 @@ pub fn drawExit(app: *App) void {
             ig.igSameLine(0, -1);
         }
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - 2 * bw - ig.igGetStyle().*.ItemSpacing.x));
-        if (sizedButton(back_l, bw, kind == .export_running)) {
+        if (sizedButton(back_l, bw, false)) {
             app.exit_ask = null;
             ig.igCloseCurrentPopup();
         }

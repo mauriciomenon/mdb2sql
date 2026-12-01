@@ -24,6 +24,23 @@ pub fn commonWidth(comptime keys: []const []const u8, comptime width: fn ([]cons
     return @max(min, w + pad);
 }
 
+// !T: Dialog buttons (dialog standard, decision 2, the 4 stacks): every button of a dialog has one width, the widest of
+// its texts in the 3 languages + `pad` (32 px), never narrower than the common width of the top bar (Open..., Export...).
+pub fn dialogWidth(comptime keys: []const []const u8, comptime width: fn ([]const u8) f32, pad: f32) f32 {
+    return @max(commonWidth(keys, width, pad, 0), commonWidth(&same_keys, width, pad, 0));
+}
+
+// !T: The export question: Whole table, Only the N rows found and Cancel with one width; the found text is measured as
+// the screen shows it in each language, N with the thousands mark (decision 2; ZI-D3: it was measured without it).
+pub fn exportScopeWidth(total: u64, comptime width: fn ([]const u8) f32, pad: f32) f32 {
+    var w = dialogWidth(&.{ "export_whole", "cancel" }, width, pad);
+    for (std.enums.values(i18n.Lang)) |l| {
+        var b: [160]u8 = undefined;
+        w = @max(w, width(i18n.fmtCountIn(l, &b, "export_found", total, .{total})) + pad);
+    }
+    return w;
+}
+
 // !T: Preferences: OK applies on its click or on Enter (Esc and Cancel change nothing). With the keyboard focus on
 // Cancel in the previous frame, Enter belongs to Cancel, as the default button of the other 3 (it used to apply OK).
 pub fn prefsOk(ok_clicked: bool, enter: bool, cancel_focus: bool) bool {
@@ -225,7 +242,7 @@ fn byteWidth(s: []const u8) f32 {
     return @floatFromInt(s.len);
 }
 
-test "same button width: the longest text of the group in the 3 languages + 32 px, whatever the screen language; dialogs at least 88" {
+test "same button width: the longest text of the group in the 3 languages + 32 px, whatever the screen language; at least min" {
     defer i18n.lang = .en;
     // os botoes da barra de cima e todos os da Pesquisa Avancada estao no grupo
     for ([_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy" }) |k| {
@@ -248,13 +265,31 @@ test "same button width: the longest text of the group in the 3 languages + 32 p
     };
     try t.expectEqual(@as(f32, 16 + 32), widths[0]);
     try t.expectEqual(longest + 32, widths[0]);
-    // dialogos: o padding dos 2 lados, no minimo 88 (OK e Cancelar curtos nao encolhem)
+    // o minimo (min): textos curtos nao encolhem abaixo dele
     try t.expectEqual(@as(f32, 88), commonWidth(&.{ "ok", "cancel" }, byteWidth, 16, 88));
     try t.expectEqual(@as(f32, 300), commonWidth(&.{ "ok", "cancel" }, struct {
         fn w(s: []const u8) f32 {
             return if (std.mem.eql(u8, s, "Cancelar")) 284 else 10;
         }
     }.w, 16, 88));
+}
+
+test "dialog buttons (decision 2): the widest text in the 3 languages + 32, never narrower than the top bar; the export question measures N with the thousands mark" {
+    // OK e Cancelar sao curtos: ficam na largura comum da barra de cima ("Preferências...", 16 bytes, + 32); antes 88
+    try t.expectEqual(@as(f32, 16 + 32), dialogWidth(&.{ "ok", "cancel" }, byteWidth, 32));
+    try t.expectEqual(commonWidth(&same_keys, byteWidth, 32, 0), dialogWidth(&.{"close"}, byteWidth, 32));
+    // um texto mais largo que a barra manda: o texto + 32
+    try t.expectEqual(@as(f32, 300 + 32), dialogWidth(&.{ "ok", "cancel" }, struct {
+        fn w(s: []const u8) f32 {
+            return if (std.mem.eql(u8, s, "Cancelar")) 300 else byteWidth(s);
+        }
+    }.w, 32));
+    // a pergunta de exportar com 1.234.567: o texto mais largo e o do espanhol com o separador de milhar
+    const widest = "Solo las 1.234.567 filas encontradas";
+    try t.expect(widest.len > "Só as 1.234.567 linhas encontradas".len and widest.len > "Only the 1,234,567 rows found".len);
+    try t.expectEqual(@as(f32, widest.len + 32), exportScopeWidth(1_234_567, byteWidth, 32));
+    // 1 linha: o singular; poucas linhas: a largura comum da barra
+    try t.expectEqual(@as(f32, "Solo la 1 fila encontrada".len + 32), exportScopeWidth(1, byteWidth, 32));
 }
 
 test "Preferences: Enter applies OK unless Cancel had the focus; a click on OK always applies" {

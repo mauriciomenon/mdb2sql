@@ -86,7 +86,12 @@ fn groupedTemplate(comptime template: []const u8) []const u8 {
 
 // Texto com argumentos; o formato e o do catalogo (os tres precisam aceitar os mesmos argumentos: o compilador confere)
 pub fn fmt(buf: []u8, comptime key: []const u8, args: anytype) []const u8 {
-    return switch (lang) {
+    return fmtIn(lang, buf, key, args);
+}
+
+// O mesmo texto noutro idioma (a largura de um botao nos 3 idiomas, com o separador de milhar de cada um)
+pub fn fmtIn(in: Lang, buf: []u8, comptime key: []const u8, args: anytype) []const u8 {
+    return switch (in) {
         inline else => |l| std.fmt.bufPrint(buf, groupedTemplate(@field(Catalog(l), key)), grouped(l, args)) catch buf,
     };
 }
@@ -94,7 +99,11 @@ pub fn fmt(buf: []u8, comptime key: []const u8, args: anytype) []const u8 {
 // Texto com contagem e plural certo: a chave `key ++ "_one"` quando n == 1 ("1 tabela"), senao `key` ("2 tabelas");
 // as duas recebem os mesmos argumentos
 pub fn fmtCount(buf: []u8, comptime key: []const u8, n: u64, args: anytype) []const u8 {
-    return if (n == 1) fmt(buf, key ++ "_one", args) else fmt(buf, key, args);
+    return fmtCountIn(lang, buf, key, n, args);
+}
+
+pub fn fmtCountIn(in: Lang, buf: []u8, comptime key: []const u8, n: u64, args: anytype) []const u8 {
+    return if (n == 1) fmtIn(in, buf, key ++ "_one", args) else fmtIn(in, buf, key, args);
 }
 
 // Palavra de uma contagem com o plural certo ("1 linha", "2 linhas"): `key ++ "_one"` quando n == 1

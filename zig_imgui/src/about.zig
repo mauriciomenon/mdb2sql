@@ -270,7 +270,7 @@ test "File menu (item 28: Open..., Open the typed path, Reopen, Save, Save as...
 }
 
 test "exit question (item 27): Save on the left, Back and Exit on the right; no Remember for this session" {
-    try expectOrder("fn drawExit(", &.{ "\"exit_text\"", "tr(\"btn_save\")", "tr(\"btn_back\")", "tr(\"btn_exit\")", "sizedButton(save_l, bw, true)", "sizedButton(back_l, bw, kind == .export_running)", "igButton(exit_l" });
+    try expectOrder("fn drawExit(", &.{ "\"exit_text\"", "tr(\"btn_save\")", "tr(\"btn_back\")", "tr(\"btn_exit\")", "sizedButton(save_l, bw, false)", "sizedButton(back_l, bw, false)", "igButton(exit_l" });
     const ui = ui_src;
     for ([_][]const u8{ "converted_remember", "session_choice", "requestLeave" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
 }
@@ -333,7 +333,7 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try std.testing.expect(std.mem.indexOf(u8, ui, ".{ ig.ImGuiCol_Button, 0x2B3138, 1 }") != null);
     try std.testing.expect(std.mem.indexOf(u8, ui, ".{ ig.ImGuiCol_WindowBg, 0x1B1F24, 1 }") != null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "const dark_accent = [4]u24{ 0x5AA0F0,") != null);
-    try std.testing.expect(std.mem.indexOf(u8, ui, "dbm.screen.prefsOk(sizedButton(tr(\"ok\"), bw, true),") != null); // o OK e o primario
+    try std.testing.expect(std.mem.indexOf(u8, ui, "dbm.screen.prefsOk(sizedButton(tr(\"ok\"), bw, false),") != null); // o OK sem destaque (decisao 3)
     // as 6 abas (4 da tela, 2 das Preferencias) pelo tabItem: sem fundo, a escolhida sublinhada
     try std.testing.expectEqual(6, std.mem.count(u8, ui, "if (tabItem(idLabel("));
     try std.testing.expectEqual(1, std.mem.count(u8, ui, "ig.igBeginTabItem("));
@@ -392,7 +392,8 @@ test "static: the drawing calls the decisions that screen.zig tests by running t
     const ui = ui_src;
     for ([_][]const u8{
         "return dbm.screen.commonWidth(&dbm.screen.same_keys, textWidth, px(32), 0);",
-        "return dbm.screen.commonWidth(keys, textWidth, 2 * ig.igGetStyle().*.FramePadding.x, 88);",
+        "return dbm.screen.dialogWidth(keys, textWidth, px(32));",
+        "const bw = dbm.screen.exportScopeWidth(app.total, textWidth, px(32));",
         "return dbm.screen.hasTermsReport(if (app.terms_res) |*r| r else null);",
         "termsReportMenu(has_db and app.hasTermsReport())",
         "ig.igBeginDisabled(!app.termsButtons().clear);",
@@ -418,5 +419,5 @@ test "static: the drawing calls the decisions that screen.zig tests by running t
         return error.NotCalled;
     };
     // Preferencias: o foco do Cancelar neste quadro decide o Enter do proximo (prefsOk)
-    try expectOrder("fn drawPrefs(", &.{ "dbm.screen.prefsOk(sizedButton(tr(\"ok\"), bw, true), enter, w.cancel_focus)", "const cancel = sizedButton(tr(\"cancel\"), bw, false);", "w.cancel_focus = ig.igIsItemFocused();" });
+    try expectOrder("fn drawPrefs(", &.{ "dbm.screen.prefsOk(sizedButton(tr(\"ok\"), bw, false), enter, w.cancel_focus)", "const cancel = sizedButton(tr(\"cancel\"), bw, false);", "w.cancel_focus = ig.igIsItemFocused();" });
 }
