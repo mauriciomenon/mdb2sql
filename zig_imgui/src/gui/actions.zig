@@ -44,7 +44,10 @@ pub fn requestExit(app: *App) void {
         app.exit_ask = .export_running;
         return;
     }
-    app.slot.cancel();
+    // a contagem da coluna Linhas continua quando a pergunta Salvar / Voltar / Sair vai abrir (o Voltar deixava a coluna
+    // vazia e "Cancelado" em vermelho); os outros trabalhos param
+    const unsaved = if (app.converted) |cv| !cv.saved else false;
+    if (dbm.screen.exitCancels(unsaved, app.slot.busyWith(.counts))) app.slot.cancel();
     app.exitUnlessUnsaved();
 }
 

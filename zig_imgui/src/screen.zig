@@ -48,6 +48,13 @@ pub fn takeAnswer(pending: *?worker.ExportKind, kind: worker.ExportKind) bool {
     return pending.* == kind;
 }
 
+// !T: Exit (X, File > Exit, Ctrl+Q) stops the running job, but not the Rows column count when the Save / Back / Exit
+// question of a converted Access opens: Back leaves the program as it was (review of the 1.4.1 diff: the count was
+// canceled, "Canceled" stayed in red and the Rows column empty until the file was opened again)
+pub fn exitCancels(unsaved: bool, counting: bool) bool {
+    return !(unsaved and counting);
+}
+
 // !T: The jobs with a progress window (title, text, bar and Cancel), as Python: the Advanced Search, an export and File >
 // Save, which says Save / "Saving to <file>" (decision 10; ZI-A3: the export had only the status bar). The status bar
 // then shows only the text: no second Cancel behind the window (ZI-D1). `none`: the status bar has the progress.
@@ -385,6 +392,11 @@ test "replace question: its Yes is for the next start of the same export only, o
     pending = .all_csv;
     try t.expect(takeAnswer(&pending, .all_csv));
     try t.expect(!takeAnswer(&pending, .all_csv)); // uma vez so
+}
+
+test "Exit with a converted Access not saved keeps the row count running; the other cases stop the job" {
+    try t.expect(!exitCancels(true, true)); // a pergunta abre: Voltar acha a contagem rodando
+    try t.expect(exitCancels(false, true) and exitCancels(true, false) and exitCancels(false, false));
 }
 
 test "progress window: Advanced Search, export and File > Save (titled Save); the other jobs only in the status bar" {

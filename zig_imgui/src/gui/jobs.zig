@@ -153,8 +153,9 @@ pub fn apply(app: *App, result: worker.Out) void {
                 app.counts = out.counts;
                 out.counts = &.{};
             }
-            // parou porque outro arquivo vai abrir ou este fecha: nada a dizer (o que vem a seguir troca o status)
-            if (out.err) |e| if (e == error.Canceled and app.leaving()) return;
+            // parada (outro arquivo, Fechar, o Cancelar do usuario): nunca um erro na barra (a pergunta de sair nao para
+            // mais a contagem: screen.exitCancels)
+            if (out.err) |e| if (e == error.Canceled) return;
         },
         .select => if (out.err == null) {
             app.clearTable();
