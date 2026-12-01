@@ -1,0 +1,349 @@
+# Exportar e Salvar da janela principal: a caixa de salvar, as perguntas (inteira ou encontradas, substituir), o
+# trabalho longo com progresso e Cancelar, e quais itens de Exportar valem agora
+# !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
+
+import threading
+from pathlib import Path
+from typing import Callable
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QAbstractButton, QFileDialog, QMessageBox, QProgressDialog
+
+from backend.access import quote
+from backend.db_manager import ACCESS_EXT
+from backend.export import (
+    Cancelled,
+    Sheet,
+    csv_name,
+    database_schema_query,
+    default_save_dir,
+    export_csv_folder,
+    export_database,
+    export_result,
+    export_sheets,
+    table_schema_query,
+)
+from backend.terms import report_sheets
+from shared.i18n import counted, every_language, num, tr
+from ui.dialogs import same_size
+
+
+def file_type(suffix: str) -> str:
+    return tr(f"filter{suffix}") + f" (*{suffix})"
+
+
+class Exporting:
+    """Arquivo > Salvar / Salvar como... e Exportar."""
+
+    def _update_export_actions(self) -> None:
+        opened = self.manager is not None
+        for action in (self.save_action, self.save_as_action, *self.export_db_schema_actions):
+            action.setEnabled(opened)
+        self.export_all_csv_action.setEnabled(opened and bool(self.table_list.topLevelItemCount()))
+        for action in (*self.export_table_actions, *self.export_table_schema_actions):
+            action.setEnabled(opened and self.loaded_table is not None)
+        for action in self.export_sql_actions:
+            action.setEnabled(opened and self.sql_query is not None)
+        # a lista da busca em todas as tabelas na tela, com alguma tabela
+        self.export_search_action.setEnabled(
+            opened and self.data_stack.currentWidget() is self.found_list and bool(self.found_list.count())
+        )
+        marked = self.manager is not None and self.loaded_table is not None and bool(self.marks.get(self.loaded_table[0]))
+        for action in (*self.export_marked_actions, self.unmark_all_action, self.only_marked_action):
+            action.setEnabled(marked)
+        self.marked_menu.setEnabled(marked)
+        self.mark_action.setEnabled(self.manager is not None and self.loaded_table is not None)
+        self.favorite_action.setEnabled(self.manager is not None and self.loaded_table is not None)
+        report = self.manager is not None and self.terms_result is not None and bool(self.terms_result["hits"])
+        for action in (*self.export_terms_actions, self.copy_hits_action):
+            action.setEnabled(report)
+        for name in ("terms_export_button", "terms_copy_rows_button", "terms_save_button"):
+            if hasattr(self, name):  # acoes do resultado da Pesquisa Avancada: so com resultado
+                getattr(self, name).setEnabled(report)
+        for submenu in self.export_submenus:  # submenu sem nenhum item valendo: desabilitado
+            submenu.setEnabled(any(action.isEnabled() for action in submenu.actions()))
+        self._update_run_actions()
+        self.export_button.setEnabled(self.manager is not None)
+        self.close_db_action.setEnabled(self.manager is not None)
+
+    def _ask_save_path(self, title: str, name: str, suffixes: tuple[str, ...], chosen: str = "",
+                       folder: Path | None = None) -> Path | None:
+        """Caixa de salvar nativa: os tipos de `suffixes` com `chosen` ja marcado (o primeiro, sem ele) e o nome
+        sugerido em `folder` (a pasta do arquivo aberto; sem ele, a ultima usada). None = cancelada."""
+        chosen = chosen or suffixes[0]
+        folder = folder or default_save_dir(self.current_db_path, self.settings.value("last_dir"))
+        target = folder / f"{name}{chosen}"
+        reading = {self.current_db_path, Path(self.manager.current_db) if self.manager and self.manager.current_db else None}
+        if target in reading:
+            target = folder / (tr("save.copy_name", name=name) + chosen)  # nunca sugerir o proprio banco aberto
+        types = {file_type(suffix): suffix for suffix in suffixes}
+        while True:
+            file_name, picked = QFileDialog.getSaveFileName(self, title, str(target), ";;".join(types), file_type(chosen))
+            if not file_name:
+                return None
+            path = Path(file_name)
+            picked = types.get(picked, chosen)
+            if path.suffix.lower() not in suffixes:
+                path = path.with_name(path.name + picked)
+            elif path.suffix.lower() == chosen != picked:
+                # !T: The Windows dialog renames the file when the type changes; Qt's own dialog (Linux) keeps the
+                # !T: suggested extension, and the type the user picked is the one that counts
+                path = path.with_suffix(picked)
+            if path == Path(file_name) or not path.exists():
+                break
+            target = path  # o nome mudou para um arquivo que ja existe: a caixa pergunta de novo, com ele
+        self._remember_dir(path)
+        self.settings.setValue("save_dir", str(path.parent))
+        return path
+
+    def save_database(self, save_as: bool = False, then: Callable[[], object] | None = None) -> bool:
+        """Arquivo > Salvar / Salvar como...: o banco aberto inteiro em SQLite, DuckDB ou Excel (uma aba por tabela),
+        ja marcado o tipo do aberto. Salvar comeca na pasta do arquivo original; Salvar como... na ultima pasta em que
+        o usuario salvou ou exportou. `then` roda depois de gravado. False = caixa cancelada."""
+        manager, source, source_key = self.manager, self.current_db_path, self.current_db_key
+        if manager is None or source is None:
+            return False
+        access = source.suffix.lower() in ACCESS_EXT
+        chosen = ".duckdb" if manager.reader == "DuckDB" and not access else ".sqlite"
+        last = str(self.settings.value("save_dir", "") or "")  # sem ela: "" (Path("") seria a pasta de trabalho)
+        folder = Path(last) if save_as and last and Path(last).is_dir() else default_save_dir(source, None)
+        out = self._ask_save_path(tr("save.title"), source.stem, (".sqlite", ".duckdb", ".xlsx"), chosen, folder)
+        if out is None:
+            return False
+
+        def saved() -> None:
+            # Access gravado: nada mais a perguntar ao sair; em SQLite ou DuckDB, o mesmo Access sem mudanca abre
+            # direto o arquivo salvo (nesta e nas proximas execucoes)
+            if manager is self.manager:
+                self.converted_saved = True
+            if access and out.suffix.lower() != ".xlsx" and out.is_file():
+                self._remember_conversion(source, source_key, out)
+            if then is not None:
+                then()
+
+        self._start_export(out, lambda report, cancel: export_database(manager, out, report, cancel), "tables", saved)
+        return True
+
+    def export_table_as(self, suffix: str) -> None:
+        # a tabela atual inteira; com a grade mostrando parte dela (pesquisa ou filtro por valor) pergunta: inteira ou
+        # so as linhas encontradas (pesquisa e filtros, o que a grade conta)
+        if self.manager is None or self.loaded_table is None:
+            return
+        # o que a grade conta, lido antes da pergunta (a tela pode mudar enquanto ela esta aberta)
+        table, filters, search = self.loaded_table[0], list(self.loaded_filters), self.loaded_search
+        found = self.ask_found_rows(self.matched_rows) if search.split() or filters else False
+        if found is None:
+            return
+        if not found:
+            filters, search = [], ""
+        out = self._ask_save_path(tr("export.table"), table, (suffix,))
+        if out is not None:
+            manager = self.manager
+
+            def task(report, cancel):
+                query, params = manager.select_table(table, filters, search)
+                return export_result(manager, query, table, out, report, cancel, params)
+
+            self._start_export(out, task, "rows")
+
+    def export_marked_as(self, suffix: str) -> None:
+        # as marcadas da tabela atual, todas as colunas, na ordem da tabela: <tabela>_marcadas
+        if self.manager is None or self.loaded_table is None or not self.marks.get(self.loaded_table[0]):
+            return
+        table, manager = self.loaded_table[0], self.manager
+        query, params = manager.marked_query(table, list(self.marks[table]))
+        out = self._ask_save_path(tr("export.marked"), f"{table}_marcadas", (suffix,))
+        if out is not None:
+            self._start_export(
+                out, lambda report, cancel: export_result(manager, query, table, out, report, cancel, params), "rows"
+            )
+
+    def export_sql_as(self, suffix: str) -> None:
+        # o resultado inteiro da ultima consulta da aba SQL que deu certo, em query.csv / query.xlsx (nas 4 versoes)
+        if self.manager is None or self.sql_query is None:
+            return
+        query = self.sql_query
+        out = self._ask_save_path(tr("export.sql"), "query", (suffix,))
+        if out is not None:
+            manager = self.manager
+            self._start_export(
+                out, lambda report, cancel: export_result(manager, query, "query", out, report, cancel), "rows"
+            )
+
+    def export_table_schema_as(self, suffix: str) -> None:
+        # Coluna, Tipo, Aceita nulo (como a aba Schema): <tabela>_schema
+        if self.manager is None or self.loaded_table is None:
+            return
+        table, manager = self.loaded_table[0], self.manager
+        query, params = table_schema_query(table)
+        out = self._ask_save_path(tr("export.table_schema"), f"{table}_schema", (suffix,))
+        if out is not None:
+            self._start_export(out, lambda report, cancel: export_result(
+                manager, query, f"{table}_schema", out, report, cancel, params), "rows")
+
+    def export_db_schema_as(self, suffix: str) -> None:
+        # Tabela, Coluna, Tipo, Aceita nulo de todas as tabelas: <banco>_schema
+        if self.manager is None or self.current_db_path is None:
+            return
+        manager, name = self.manager, f"{self.current_db_path.stem}_schema"
+        query, params = database_schema_query(self.table_names())
+        out = self._ask_save_path(tr("export.db_schema"), name, (suffix,))
+        if out is not None:
+            self._start_export(out, lambda report, cancel: export_result(
+                manager, query, name, out, report, cancel, params), "rows")
+
+    def export_all_csv(self) -> None:
+        # seletor de PASTA; <tabela>.csv de cada tabela inteira
+        sheets: list[Sheet] = [(table, f"SELECT * FROM {quote(table)}", ()) for table in self.table_names()]
+        self._export_csv_folder(self.export_all_csv_action.text().replace("&", "").removesuffix("..."), sheets)
+
+    def export_search_all(self) -> None:
+        # uma aba por tabela com acerto da busca em todas as tabelas, as linhas que a busca acha, todas as colunas
+        if self.manager is None or self.current_db_path is None or self._found_summary is None:
+            return
+        manager, search = self.manager, self._found_summary[1]
+        tables = [self.found_list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.found_list.count())]
+        sheets: list[Sheet] = [(table, *manager.select_table(table, (), search)) for table in tables]
+        out = self._ask_save_path(self.export_search_action.text().replace("&", "").removesuffix("..."),
+                                  f"{self.current_db_path.stem}_busca", (".xlsx",))
+        if out is not None:
+            self._start_export(out, lambda report, cancel: export_sheets(manager, sheets, out, report, cancel), "tables")
+
+    def export_terms_as(self, suffix: str) -> None:
+        # o relatorio: uma aba por tabela com acerto; CSV = uma pasta, um arquivo por tabela. Nome sugerido
+        # "<banco> - Pesquisa Avancada" (BRIEF 19 e)
+        if self.manager is None or self.terms_result is None or self.current_db_path is None:
+            return
+        manager, sheets = self.manager, report_sheets(self.terms_result)
+        if suffix == ".csv":
+            self._export_csv_folder(tr("export.terms"), sheets)
+            return
+        out = self._ask_save_path(tr("export.terms"), f"{self.current_db_path.stem} - {tr('tab.terms')}", (suffix,))
+        if out is not None:
+            self._start_export(out, lambda report, cancel: export_sheets(manager, sheets, out, report, cancel), "tables")
+
+    def _export_csv_folder(self, title: str, sheets: list[Sheet]) -> None:
+        # seletor de PASTA nativo; um <nome>.csv por item; os que ja existem: uma pergunta so
+        if self.manager is None:
+            return
+        start = default_save_dir(self.current_db_path, self.settings.value("last_dir"))
+        chosen = QFileDialog.getExistingDirectory(self, title, str(start))
+        if not chosen:
+            return
+        folder, manager = Path(chosen), self.manager
+        existing = sum((folder / csv_name(name)).exists() for name, _query, _params in sheets)
+        if existing and not self.ask_overwrite_many(existing):
+            return
+        self.settings.setValue("last_dir", str(folder))
+        self.settings.setValue("save_dir", str(folder))
+        self._start_export(folder, lambda report, cancel: export_csv_folder(manager, sheets, folder, report, cancel),
+                           "tables")
+
+    def found_rows_box(self, count: int) -> tuple[QMessageBox, QAbstractButton, QAbstractButton]:
+        """A pergunta da exportacao (tabela inteira, so as `count` encontradas, Cancelar), sem abrir."""
+        one = "_one" if count == 1 else ""
+        box = QMessageBox(QMessageBox.Icon.NoIcon, tr("export.title"), tr(f"export.ask{one}", count=num(count)),
+                          QMessageBox.StandardButton.NoButton, self)
+        whole = box.addButton(tr("export.whole_table"), QMessageBox.ButtonRole.AcceptRole)
+        found = box.addButton(tr(f"export.found_rows{one}", count=num(count)), QMessageBox.ButtonRole.AcceptRole)
+        cancel = box.addButton(tr("button.cancel"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(whole)
+        box.setEscapeButton(cancel)
+        same_size([whole, found, cancel], every_language("export.whole_table")
+                  + every_language(f"export.found_rows{one}", count=num(count)) + every_language("button.cancel"))
+        return box, whole, found
+
+    def ask_found_rows(self, count: int) -> bool | None:
+        """A grade mostra parte da tabela (pesquisa ou filtro por valor): exportar a tabela inteira (False) ou so as
+        `count` linhas encontradas (True)? None = Cancelar. Igual nas 4 versoes."""
+        box, whole, found = self.found_rows_box(count)
+        box.exec()
+        return {whole: False, found: True}.get(box.clickedButton())
+
+    def overwrite_box(self, count: int) -> QMessageBox:
+        """A pergunta dos arquivos que ja existem na pasta (sem abrir): Sim / Nao do proprio Qt, do mesmo tamanho."""
+        box = QMessageBox(QMessageBox.Icon.Question, tr("export.title"), counted("export.overwrite_many", count),
+                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+        buttons = box.buttons()
+        # shortcut: Qt translates Yes/No, so only the texts of the current language are measured; they are shorter
+        # than the minimum button width in the 3 languages (Sim/Nao, Yes/No, Si/No)
+        same_size(buttons, [button.text() for button in buttons])
+        return box
+
+    def ask_overwrite_many(self, count: int) -> bool:
+        """Uma pergunta so para os arquivos que ja existem na pasta escolhida: substituir (True) ou nao gravar nada."""
+        box = self.overwrite_box(count)
+        box.exec()
+        return box.clickedButton() is box.button(QMessageBox.StandardButton.Yes)
+
+    def _start_export(self, out: Path, task: Callable, unit: str, done: Callable[[], object] | None = None) -> None:
+        # task(report, cancel) grava em out (arquivo ou pasta) e devolve quantas tabelas ou linhas (unit); done()
+        # roda depois de gravado
+        def run(report, cancel):
+            return task(lambda count, total, item: report(
+                count, total, tr("export.running_item", name=out.name, item=item) if item else ""), cancel)
+
+        def finished(count: object) -> None:
+            self._set_message(self.status_label, counted(f"export.done_{unit}", count, path=out))  # type: ignore[arg-type]
+            if done is not None:
+                done()
+
+        self._start_job(tr("export.title"), tr("export.running", name=out.name), run, finished,
+                        tr("export.cancelled", name=out.name), "export.failed", exporting=out.name)
+
+    def _start_job(self, title: str, label: str, task: Callable, done: Callable[[object], None], cancelled: str,
+                   failed: str = "status.error", exporting: str = "") -> None:
+        """Trabalho longo em thread, com dialogo de progresso e Cancelar. task(report, cancel) devolve o resultado
+        entregue a done(); Cancelled (o Cancelar do dialogo) mostra `cancelled`, erro mostra o texto de `failed`.
+
+        Enquanto ele roda a janela nao aceita mais nada, menos sair (X, Alt+F4, Ctrl+Q): closeEvent pergunta antes
+        quando e uma exportacao (`exporting` = nome do arquivo)."""
+        cancel = threading.Event()
+        dialog = QProgressDialog(label, tr("button.cancel"), 0, 0, self)
+        dialog.setWindowTitle(title)
+        dialog.setMinimumDuration(0)
+        dialog.setAutoClose(False)
+        dialog.setAutoReset(False)
+        dialog.canceled.connect(cancel.set)
+        dialog.show()
+        job = self._job = (cancel, exporting)
+        self._set_working(True)
+
+        def progress(count: int, total: int, text: str) -> None:
+            if total:
+                dialog.setRange(0, total)
+                dialog.setValue(count)
+            if text:
+                dialog.setLabelText(text)
+
+        def close_dialog() -> None:
+            if self._job is job:  # nao o de um trabalho mais novo (Salvar pedido ao sair, logo depois de cancelar)
+                self._job = None
+                self._set_working(False)
+            dialog.canceled.disconnect(cancel.set)
+            dialog.close()
+            dialog.deleteLater()  # nao acumula dialogos escondidos
+
+        def succeeded(_request_id: int, result: object) -> None:
+            close_dialog()
+            if result is None:
+                if cancelled:
+                    self._set_message(self.status_label, cancelled, warning=True)
+            else:
+                done(result)
+
+        def errored(_request_id: int, message: str) -> None:
+            close_dialog()
+            self._set_message(self.status_label, tr(failed, message=message), error=True)
+
+        def run(report):
+            try:
+                return task(report, cancel)
+            except Cancelled:
+                return None
+
+        self._run(0, run, succeeded, errored, progress)
+
+    def _set_working(self, working: bool) -> None:
+        for widget in (self.menuBar(), self.top_bar, self.centralWidget(), self.tables_dock, self.log_dock):
+            widget.setEnabled(not working)

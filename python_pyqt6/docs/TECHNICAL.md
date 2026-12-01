@@ -40,7 +40,10 @@ pwsh -NoProfile -File build_debian_amd64_wsl.ps1                 # Debian produc
 
 Commands, products, work folders and cleaning: [README-BUILD.txt](README-BUILD.txt).
 
-Layout: `src/main.py` entry point; `src/ui/` window, dialogs and table model; `src/backend/` database access
+Layout: `src/main.py` entry point; `src/ui/` the window (`main_window.py`: assembly, menus and window events; one
+mixin per area: `sidebar.py`, `data_tab.py`, `schema_tab.py`, `sql_tab.py`, `terms_tab.py`, `preferences.py`,
+`exporting.py`, `database.py` (open/close), `grids.py`, `log_panel.py`; `worker.py` the thread pool task), dialogs,
+widgets and table model; `src/backend/` database access
 (`db_manager.py`), Access to SQLite conversion (`access.py`), session temporary folder (`temp_store.py`), exports
 (`export.py`), term search (`terms.py`); `src/shared/` About data, language catalogs loader (`i18n.py`), TAB copy, bundled files;
 `src/resources/i18n/` the three catalogs; `tests/`; `mdb2sql.spec` PyInstaller spec; `scripts/` build steps and

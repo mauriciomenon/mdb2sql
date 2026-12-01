@@ -558,8 +558,8 @@ def test_advanced_search_layout(qtbot, window: MainWindow) -> None:
     assert len([line for line in page.findChildren(FaintLine) if line.isVisible()]) == 2
     buttons = [b for b in page.findChildren(QPushButton) if b.isVisible()] + [window.open_button, window.export_button]
     assert len(buttons) == 9 and len({(b.width(), b.height()) for b in buttons}) == 1
-    assert {b for b in buttons if b.isDefault()} == {window.terms_run_button, window.terms_save_button,
-                                                    window.not_found_copy}
+    assert {b for b in buttons if b.property("main")} == {window.terms_run_button, window.terms_save_button,
+                                                         window.not_found_copy}
     assert not any(b.isEnabled() for b in (*actions[1:], window.not_found_copy))  # sem resultado
 
 
@@ -838,6 +838,51 @@ def test_theme_change_restyles_the_table_list_and_the_alerts(qtbot, window: Main
         assert restyled[-1] == mw_tables_style()
     finally:
         QApplication.setPalette(original)
+
+
+def test_theme_change_restyles_the_main_buttons(qtbot, window: MainWindow, monkeypatch) -> None:
+    # onda 4: sem QTimer(0); a folha do botao em destaque (a marca de emphasize) volta quando a janela recebe a paleta
+    # nova, ja com a cor nova
+    from PyQt6.QtGui import QColor, QPalette
+
+    from ui.dialogs import MAIN_BUTTON_STYLE
+
+    button = window.terms_run_button
+    window.terms_edit.setPlainText("Ana")  # Pesquisar habilitado: a cor de destaque (desabilitado e cinza)
+    sheets = []
+    real = button.setStyleSheet
+    monkeypatch.setattr(button, "setStyleSheet", lambda sheet: sheets.append(sheet) or real(sheet))
+    original = QApplication.palette()
+    green = QPalette(original)
+    green.setColor(QPalette.ColorRole.Highlight, QColor("#00aa00"))
+    try:
+        QApplication.setPalette(green)
+        qtbot.waitUntil(lambda: sheets[-2:] == ["", MAIN_BUTTON_STYLE], timeout=3000)
+        image = button.grab().toImage()
+        assert image.pixelColor(6, image.height() // 2).name() == "#00aa00"
+    finally:
+        QApplication.setPalette(original)
+
+
+def test_same_size_buttons_follow_a_font_change(qtbot, window: MainWindow) -> None:
+    # onda 4: sem setFixedSize, a largura dos 9 botoes vem da fonte de agora (troca de fonte ou de tela acompanha);
+    # todos continuam do mesmo tamanho e com os 29 px do mockup
+    window.resize(1280, 800)
+    window.tabs.setCurrentWidget(window.terms_page)
+    QApplication.processEvents()
+    buttons = [window.open_button, window.export_button, window.terms_clear_button, window.terms_run_button,
+               window.terms_prefs_button, window.terms_export_button, window.terms_copy_rows_button,
+               window.terms_save_button, window.not_found_copy]
+    before = window.open_button.width()
+    original = QApplication.font()
+    font = QApplication.font()
+    font.setPointSizeF(font.pointSizeF() * 1.5)
+    try:
+        QApplication.setFont(font)
+        qtbot.waitUntil(lambda: min(b.width() for b in buttons) > before, timeout=3000)
+        assert len({(b.width(), b.height()) for b in buttons}) == 1 and window.open_button.height() == 29
+    finally:
+        QApplication.setFont(original)
 
 
 def mw_tables_style() -> str:

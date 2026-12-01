@@ -43,3 +43,8 @@ def every_language(key: str, **values: object) -> list[str]:
 def num(value: int) -> str:
     """Inteiro com separador de milhar do idioma: 36,754 (en) ou 36.754 (pt_BR, es)."""
     return f"{value:,}".replace(",", tr("number.thousands"))
+
+
+def counted(key: str, count: int, **values: object) -> str:
+    """Texto com o plural certo: a chave '<key>_one' quando count == 1 ('1 tabela'), '<key>' nos outros casos."""
+    return tr(f"{key}_one" if count == 1 else key, count=num(count), **values)

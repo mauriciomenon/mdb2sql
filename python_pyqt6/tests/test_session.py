@@ -10,7 +10,7 @@ import pytest
 from PyQt6.QtCore import QSettings, Qt, QTimer
 from PyQt6.QtTest import QTest
 from PyQt6.QtGui import QAction
-from PyQt6.QtWidgets import QAbstractButton, QApplication, QDockWidget, QLabel, QLineEdit, QMenu, QTabWidget
+from PyQt6.QtWidgets import QAbstractButton, QApplication, QDockWidget, QFileDialog, QLabel, QLineEdit, QMenu, QTabWidget
 
 from backend import access
 from shared import i18n
@@ -174,7 +174,7 @@ def _reopen(qtbot, win: MainWindow, source: Path) -> None:
 def _save(qtbot, win: MainWindow, monkeypatch, target: Path, picked: str = "", save_as: bool = False) -> list:
     """Arquivo > Salvar com a caixa respondendo `target` (e o tipo `picked`); devolve o que a caixa recebeu."""
     asked = []
-    monkeypatch.setattr(mw.QFileDialog, "getSaveFileName", lambda *a: asked.append(a[1:]) or (str(target), picked))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: asked.append(a[1:]) or (str(target), picked))
     (win.save_as_action if save_as else win.save_action).trigger()
     qtbot.waitUntil(lambda: win._job is None and win._busy == 0, timeout=120000)
     return asked
@@ -198,7 +198,7 @@ def test_close_open_another_and_reopen_do_not_ask_and_log_the_discarded_conversi
     qtbot.waitUntil(lambda: win.log_view.toPlainText().count(discarded) == 2 and win._busy == 0, timeout=120000)
     assert win.manager is not None and len(_converted_files(win)) == 1
 
-    monkeypatch.setattr(mw.QFileDialog, "getOpenFileName", lambda *a: (str(people_db), ""))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a: (str(people_db), ""))
     win.choose_database()  # abrir outro
     qtbot.waitUntil(lambda: win.current_db_path == people_db and win._busy == 0, timeout=30000)
     assert win.log_view.toPlainText().count(discarded) == 3 and _converted_files(win) == []
@@ -215,7 +215,7 @@ def test_exit_asks_only_for_an_unsaved_conversion_and_save_closes_after_writing(
     asked = []
     monkeypatch.setattr(win, "ask_exit", lambda path: asked.append(path) or answers.pop(0))
     dialog = [("", ""), (str(target), "")]  # a caixa de salvar: cancelada, depois o arquivo
-    monkeypatch.setattr(mw.QFileDialog, "getSaveFileName", lambda *a: dialog.pop(0))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: dialog.pop(0))
 
     win.close()  # Voltar: nada muda
     assert win.isVisible() and win.manager is not None and len(_converted_files(win)) == 1

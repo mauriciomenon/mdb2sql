@@ -1,0 +1,217 @@
+# Lateral da janela principal: filtro e lista de tabelas (Tabela | Linhas), favoritas, a contagem de linhas depois de
+# abrir e a largura do painel
+# !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (
+    QDockWidget,
+    QHeaderView,
+    QLineEdit,
+    QMenu,
+    QStyle,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from backend.db_manager import DBManager
+from shared.i18n import num, tr
+from ui.table_model import fold, search_words
+
+# lista de tabelas: linha selecionada com o destaque da paleta (claro e escuro)
+TABLES_STYLE ="QTreeView::item:selected { background: palette(highlight); color: palette(highlighted-text); }"
+
+
+class Sidebar:
+    """Painel de tabelas (lateral esquerda)."""
+
+    def _create_sidebar(self) -> None:
+        self.table_filter = QLineEdit()
+        self._t(self.table_filter.setPlaceholderText, "tables.filter")
+        self.table_filter.setClearButtonEnabled(True)
+        self._t(self.table_filter.setAccessibleName, "tables.filter")
+        self._t(self.table_filter.setToolTip, "tip.words")
+        self.table_filter.textChanged.connect(lambda _text: self.table_filter_timer.start())
+        self.table_filter.returnPressed.connect(self._filter_tables_now)  # Enter: na hora, sem os 300 ms
+
+        # lista de tabelas com a contagem de linhas ao lado (igual nas 4 versoes, como o Zig): Tabela | Linhas
+        self.table_list = QTreeWidget()
+        self._t(self.table_list.setAccessibleName, "tables.title")
+        self.table_list.setColumnCount(2)
+        self._t(lambda text: self.table_list.headerItem().setText(0, text), "tables.column_table")
+        self._t(lambda text: self.table_list.headerItem().setText(1, text), "tables.column_rows")
+        self.table_list.headerItem().setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.table_list.setRootIsDecorated(False)
+        self.table_list.setUniformRowHeights(True)
+        self.table_list.setAllColumnsShowFocus(True)
+        # selecao como faixa de destaque comum na linha inteira (o estilo windows11 desenha um cinza quase igual ao
+        # fundo); cores da paleta: vale para claro e escuro
+        self.table_list.setStyleSheet(TABLES_STYLE)
+        header = self.table_list.header()
+        header.setSectionsMovable(False)
+        # nome na largura dele; Linhas ocupa o resto ate a borda (a faixa da selecao vai na linha inteira)
+        # !T: Not stretchLastSection: that last section never went below 100 px, wider than the counts, which made
+        # !T: a horizontal scroll and cut the Rows column with the DB4 names
+        header.setStretchLastSection(False)
+        header.setMinimumSectionSize(16)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        # nome de tabela nunca vira "...": o painel cresce ate o nome mais longo (limite: rolagem horizontal)
+        self.table_list.setTextElideMode(Qt.TextElideMode.ElideNone)
+        self.table_list.setHorizontalScrollMode(QTreeWidget.ScrollMode.ScrollPerPixel)
+        # !T: Signal emitido quando usuario seleciona outra tabela
+        self.table_list.currentItemChanged.connect(
+            lambda current, _previous: self.on_table_selected(self._table_of(current) if current is not None else "")
+        )
+        self.table_list.itemSelectionChanged.connect(self._sync_current_table)
+        self.table_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table_list.customContextMenuRequested.connect(self._popup_tables_menu)
+
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(6, 6, 6, 6)
+        layout.addWidget(self.table_filter)
+        layout.addWidget(self.table_list)
+
+        self.tables_dock = QDockWidget(self)
+        self._t(self.tables_dock.setWindowTitle, "tables.title")
+        self.tables_dock.setObjectName("tablesDock")
+        # o painel de tabelas nao fecha (igual nas 4 versoes: sem o X)
+        self.tables_dock.setFeatures(QDockWidget.DockWidgetFeature.NoDockWidgetFeatures)
+        self.tables_dock.setWidget(panel)
+        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.tables_dock)
+        self.resizeDocks([self.tables_dock], [260], Qt.Orientation.Horizontal)
+
+    def _sync_current_table(self) -> None:
+        # !T: UI Automation / screen readers select an item without making it current; follow the selection
+        items = self.table_list.selectedItems()
+        if items and items[0] is not self.table_list.currentItem():
+            self.table_list.setCurrentItem(items[0])
+
+    def _focus_tables(self) -> None:
+        self.tables_dock.show()
+        self.table_list.setFocus()
+
+    def _filter_tables_now(self) -> None:
+        self.table_filter_timer.stop()
+        self._filter_tables(self.table_filter.text())
+
+    def _filter_tables(self, text: str) -> None:
+        words = search_words(text)
+        for row in range(self.table_list.topLevelItemCount()):
+            item = self.table_list.topLevelItem(row)
+            name = fold(self._table_of(item))  # o nome, sem a estrela da favorita
+            item.setHidden(not all(word in name for word in words))
+
+    @staticmethod
+    def _table_of(item: QTreeWidgetItem) -> str:
+        """O nome da tabela de um item da lista (o texto mostrado leva "★ " nas favoritas)."""
+        return item.data(0, Qt.ItemDataRole.UserRole)
+
+    def _table_item(self, name: str | None) -> QTreeWidgetItem | None:
+        for row in range(self.table_list.topLevelItemCount()):
+            item = self.table_list.topLevelItem(row)
+            if self._table_of(item) == name:
+                return item
+        return None
+
+    def table_names(self) -> list[str]:
+        """Nomes da lista de tabelas, na ordem (as favoritas primeiro)."""
+        return [self._table_of(self.table_list.topLevelItem(row)) for row in range(self.table_list.topLevelItemCount())]
+
+    def _fill_tables(self, tables: list[str], counts: dict[str, int | None]) -> None:
+        # Tabela | Linhas (numero a direita, com o separador de milhar do idioma; vazio se nao deu para contar);
+        # favoritas primeiro, em ordem alfabetica, com "★ " antes do nome; as demais na ordem do arquivo
+        self.table_order, self.table_counts = list(tables), counts
+        favorites = sorted((name for name in tables if name in self.favorites), key=str.casefold)
+        items = []
+        for name in favorites + [name for name in tables if name not in self.favorites]:
+            count = counts.get(name)
+            item = QTreeWidgetItem([f"★ {name}" if name in self.favorites else name,
+                                    num(count) if count is not None else ""])
+            item.setData(0, Qt.ItemDataRole.UserRole, name)
+            item.setToolTip(0, name)  # nome inteiro tambem na dica
+            item.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            items.append(item)
+        self.table_list.blockSignals(True)
+        self.table_list.clear()
+        self.table_list.addTopLevelItems(items)
+        self.table_list.blockSignals(False)
+
+    def toggle_favorite(self, name: str | None = None) -> None:
+        """Favoritar ou desfavoritar a tabela `name` (sem ela, a tabela atual). Guardadas pelo nome, so na memoria:
+        fechar, abrir outro arquivo e F5 mantem; nome que nao existe no arquivo aberto nao aparece."""
+        name = name or (self.loaded_table[0] if self.loaded_table else None)
+        if not name or self.manager is None:
+            return
+        self.favorites ^= {name}
+        current = self.table_list.currentItem()
+        current_name = self._table_of(current) if current is not None else None
+        self._fill_tables(self.table_order, self.table_counts)
+        self._filter_tables(self.table_filter.text())
+        item = self._table_item(current_name)
+        if item is not None:  # a mesma tabela continua a atual, sem recarregar
+            self.table_list.blockSignals(True)
+            self.table_list.setCurrentItem(item)
+            self.table_list.blockSignals(False)
+
+    def _popup_tables_menu(self, pos) -> None:
+        # clique direito numa tabela da lista: Favoritar / Desfavoritar
+        item = self.table_list.itemAt(pos)
+        if item is None:
+            return
+        self.tables_menu(self._table_of(item)).popup(self.table_list.viewport().mapToGlobal(pos))
+
+    def tables_menu(self, name: str) -> QMenu:
+        menu = QMenu(self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        key = "fav.remove" if name in self.favorites else "fav.add"
+        menu.addAction(tr(key), lambda: self.toggle_favorite(name))
+        return menu
+
+    def tables_panel_width(self, tables: list[str]) -> int:
+        """Largura do painel para o nome mais longo e a contagem caberem inteiros: 260..35% da janela (acima disso,
+        rolagem)."""
+        tree = self.table_list
+        metrics = tree.fontMetrics()
+        # o nome com a estrela de favorita, se for uma
+        longest = max((metrics.horizontalAdvance(f"★ {name}" if name in self.favorites else name) for name in tables),
+                      default=0)
+        # margens do item no estilo atual, medidas na propria lista (o windows11 poe mais que o Fusion)
+        listed = [tree.topLevelItem(i).text(0) for i in range(tree.topLevelItemCount())]
+        shown = max((metrics.horizontalAdvance(name) for name in listed), default=0)
+        padding = tree.sizeHintForColumn(0) - shown if listed else 16
+        rows = max(tree.sizeHintForColumn(1), tree.header().sectionSizeHint(1))  # contagem ou o titulo Linhas
+        scrollbar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent)
+        # colunas + barra de rolagem + moldura da lista + margens do painel (6 + 6) + folga
+        needed = longest + padding + rows + scrollbar + 2 * tree.frameWidth() + 12 + 4
+        return max(260, min(needed, round(self.width() * 0.35)))
+
+    def _fit_tables_panel(self, tables: list[str]) -> None:
+        # o separador do painel continua arrastavel; so ajusta na abertura do arquivo
+        self.resizeDocks([self.tables_dock], [self.tables_panel_width(tables)], Qt.Orientation.Horizontal)
+
+    def _count_rows(self, manager: DBManager) -> None:
+        # a lista e a 1a tabela nao esperam as contagens: a coluna Linhas se preenche depois, em segundo plano;
+        # fechar o arquivo ou abrir outro para a contagem (_drop_manager)
+        request = self._counts_request
+        self._run(request, lambda _report: manager.table_counts(lambda: request != self._counts_request),
+                  self._on_counts, self._on_counts_error)
+
+    def _on_counts(self, request_id: int, counts: object) -> None:
+        if request_id != self._counts_request:
+            return  # contagem de um arquivo ja fechado
+        self.table_counts = counts  # type: ignore[assignment]
+        self._show_counts()
+        self._fit_tables_panel(self.table_order)  # o numero mais largo cabe sem rolagem
+
+    def _on_counts_error(self, request_id: int, message: str) -> None:
+        if request_id == self._counts_request:  # a lista fica sem a coluna Linhas; o motivo fica no Log
+            self.log(tr("status.error", message=message), "warning")
+
+    def _show_counts(self) -> None:
+        for row in range(self.table_list.topLevelItemCount()):
+            item = self.table_list.topLevelItem(row)
+            count = self.table_counts.get(self._table_of(item))
+            item.setText(1, num(count) if count is not None else "")

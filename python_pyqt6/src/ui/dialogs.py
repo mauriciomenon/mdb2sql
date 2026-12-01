@@ -42,6 +42,13 @@ MAIN_BUTTON_STYLE = (
     " color: palette(mid); border-color: palette(mid); }")
 
 
+def emphasize(button: QPushButton) -> None:
+    """O botao em destaque da area, o unico caminho: a marca "main" (a janela reaplica a folha nos marcados quando o
+    tema muda) e a cor de destaque."""
+    button.setProperty("main", True)
+    button.setStyleSheet(MAIN_BUTTON_STYLE)
+
+
 def plain(key: str) -> str:
     return tr(key).replace("&", "")
 
@@ -100,8 +107,8 @@ class SearchOptions(QWidget):
 
 def _ok_cancel(dialog: QDialog) -> QHBoxLayout:
     ok = QPushButton(tr("button.ok"))
-    ok.setDefault(True)
-    ok.setStyleSheet(MAIN_BUTTON_STYLE)
+    ok.setDefault(True)  # Enter
+    emphasize(ok)
     ok.clicked.connect(dialog.accept)
     cancel = QPushButton(tr("button.cancel"))
     cancel.clicked.connect(dialog.reject)

@@ -16,7 +16,8 @@ from shared import i18n
 from shared.display import Notice, linux_choice
 from shared.i18n import tr
 from ui.dialogs import DisplayWarning
-from ui.main_window import MainWindow, app_settings, apply_theme, load_qt_texts
+from ui.main_window import MainWindow
+from ui.preferences import app_settings, apply_theme, load_qt_texts
 
 # !T: sys.argv permite passar argumentos via linha de comando
 # !T: QApplication gerencia event loop, temas, recursos do sistema

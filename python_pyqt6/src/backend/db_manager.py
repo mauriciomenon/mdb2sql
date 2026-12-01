@@ -579,7 +579,10 @@ class DBManager:
         with self._idle:
             # consultas de outras threads (tabela, contagem, busca global, SQL) sao interrompidas, nao esperadas ate o
             # fim: quem fecha ja descarta o resultado delas (uma contagem longa travava a tela ~1,5 s)
-            # !T: Repeated: an interrupt that lands between two queries of a worker would be lost
+            # !T: Repeated: an interrupt that lands between two queries of a worker, or before the engine starts the
+            # !T: query, is lost (measured: DuckDB 2.0 and sqlite3 between queries; DuckDB 100 of 100 right as a worker
+            # !T: started one).
+            # !T: The wait still ends on the signal (notify_all when a handle closes); the 50 ms only repeat the interrupt
             while self._cursors:
                 for cursor in self._cursors:
                     cursor.interrupt()
