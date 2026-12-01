@@ -293,6 +293,17 @@ describe('App IPC flow', () => {
     expect(list.querySelector('.count')).toBeNull();
   });
 
+  it('shows no row count for a table that could not be counted (-1), the others keep theirs (review 1.4.1)', async () => {
+    const TableCounts = vi.fn(async () => [-1, 3]);
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, TableCounts } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    const list = screen.getByRole('navigation', { name: 'Tables' });
+    await waitFor(() => expect(within(list).getByRole('button', { name: 'RANGER_SOGEN' }).querySelector('.count').textContent).toBe('3'));
+    expect(within(list).getByRole('button', { name: 'RANGER_SOACCU' }).querySelector('.count')).toBeNull();
+  });
+
   // 141d (2.1): opening shows the table list and the first table without waiting for the row counts (slow here);
   // another file opened while they count drops them (Go stops that count: TestSearchStopsWhenFileChanges) and shows
   // its own
@@ -837,13 +848,13 @@ describe('App IPC flow', () => {
     expect(screen.getByRole('radio', { name: pt('scope.table') })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByRole('button', { name: pt('log.expand') }));
     expect(screen.getByRole('textbox', { name: 'Log' }).value).toMatch(/^\d\d:\d\d:\d\d {2}3 converted files from an earlier session removed$/m);
-    // the Advanced Search defaults: Contains, blank lines kept, "-" lines ignored (the scope: All tables again once a
-    // file opens, as before 141d)
+    // the Advanced Search defaults: Contains, blank lines kept, "-" lines ignored, and the saved scope "This table"
+    // kept after a file opens, as Python and Tauri (review 1.4.1: it was forced back to All tables): the open table
     fireEvent.click(screen.getByRole('tab', { name: pt('tab.terms') }));
     const box = screen.getByLabelText(pt('tab.terms'));
     fireEvent.change(box, { target: { value: 'U9A' } });
     fireEvent.keyDown(box, { key: 'Enter' });
-    await waitFor(() => expect(SearchTerms).toHaveBeenCalledWith(['U9A'], true, '', false, true));
+    await waitFor(() => expect(SearchTerms).toHaveBeenCalledWith(['U9A'], true, 'RANGER_SOACCU', false, true));
   });
 
   // standard item 27: another file, F5 and Close never ask (Go deletes the unsaved SQLite and logs it); leaving the app

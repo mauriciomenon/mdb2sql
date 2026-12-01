@@ -918,7 +918,8 @@ function App() {
       setSearch('');
       setTableSearch('');
       setScope(defaultScopeRef.current);
-      setTermsScope('all');
+      // the Advanced Search scope stays as chosen (saved default or this run's Preferences), as Python and Tauri: it
+      // was forced to "All tables" on every open, losing a saved "This table" (review 1.4.1)
       setStatus(tn('status.loaded', tableList.length, name, tableList.length));
       if (tableList.length > 0) await loadTable(tableList[0], limit, undefined, '');
     } catch (err) {
@@ -1535,7 +1536,7 @@ function App() {
               >
                 {/* a favorite: a discreet star before the name, in the text color */}
                 <span className="name">{favorites.has(table) ? `★ ${table}` : table}</span>
-                {table in counts && <span className="count">{num(counts[table])}</span>}
+                {counts[table] >= 0 && <span className="count">{num(counts[table])}</span>}
               </button>
             </li>
           ))}

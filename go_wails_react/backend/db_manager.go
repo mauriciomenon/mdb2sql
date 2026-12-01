@@ -791,24 +791,41 @@ const countBlock = 32
 // TableCounts is the row count of every table, in table list order (the table list shows it, as Zig); ctx stops it.
 // countBlock tables per query (UNION ALL); a SQLite file (also the one converted from Access) is counted by SQLite
 // itself through sqlite_query, as Zig and Python: one COUNT(*) per table through DuckDB's SQLite reader was slow.
+// A block that fails is counted table by table: a table that cannot be counted (a broken view) gets -1 (no number
+// in the list) and the others keep theirs, as Python, Tauri and Zig (review 1.4.1: one table lost all 287 counts).
 func (m *DBManager) TableCounts(ctx context.Context) ([]int, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
 		return nil, fmt.Errorf("no database connected")
 	}
+	countOne := func(i int, table string) string {
+		if m.source != SourceDuckDB {
+			return fmt.Sprintf("SELECT %d, * FROM sqlite_query('src', %s)", i, quoteLiteral("SELECT COUNT(*) FROM "+quoteIdent(table)))
+		}
+		return fmt.Sprintf("SELECT %d, COUNT(*) FROM %s", i, quoteIdent(table))
+	}
 	counts := make([]int, len(m.tableList))
 	for first := 0; first < len(m.tableList); first += countBlock {
 		block := m.tableList[first:min(first+countBlock, len(m.tableList))]
 		parts := make([]string, len(block))
 		for i, table := range block {
-			parts[i] = fmt.Sprintf("SELECT %d, COUNT(*) FROM %s", first+i, quoteIdent(table))
-			if m.source != SourceDuckDB {
-				parts[i] = fmt.Sprintf("SELECT %d, * FROM sqlite_query('src', %s)", first+i, quoteLiteral("SELECT COUNT(*) FROM "+quoteIdent(table)))
-			}
+			parts[i] = countOne(first+i, table)
 		}
-		if err := scanCounts(ctx, m.conn, strings.Join(parts, " UNION ALL "), counts); err != nil {
+		err := scanCounts(ctx, m.conn, strings.Join(parts, " UNION ALL "), counts)
+		if err == nil {
+			continue
+		}
+		if ctx.Err() != nil {
 			return nil, fmt.Errorf("%s: %w", i18n.T("err.countFailed"), err)
+		}
+		for i, table := range block {
+			if scanCounts(ctx, m.conn, countOne(first+i, table), counts) != nil {
+				if ctx.Err() != nil {
+					return nil, fmt.Errorf("%s: %w", i18n.T("err.countFailed"), ctx.Err())
+				}
+				counts[first+i] = -1
+			}
 		}
 	}
 	return counts, nil

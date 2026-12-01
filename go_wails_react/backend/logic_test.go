@@ -228,6 +228,45 @@ func TestTableCounts(t *testing.T) {
 
 // wave 2.1 (30/11): the counts go countBlock tables per query and a SQLite file is counted by SQLite itself. 70 tables
 // (three blocks), table i with i rows, names with both quotes; the same counts from the DuckDB file and its SQLite copy
+// review 1.4.1: a table that cannot be counted (a view of a dropped table) gets -1; the others keep their counts
+// (one broken table aborted all the counts of the file)
+func TestTableCountsSkipABrokenView(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "broken.duckdb")
+	db, err := sql.Open("duckdb", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`CREATE TABLE a AS SELECT range AS n FROM range(3)`,
+		`CREATE TABLE c AS SELECT 1 AS n`,
+		`CREATE VIEW b AS SELECT * FROM c`,
+		`DROP TABLE c`,
+		`CREATE TABLE d AS SELECT range AS n FROM range(2)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+	m := NewDBManager()
+	defer m.Close()
+	if err := m.Connect(path); err != nil {
+		t.Fatal(err)
+	}
+	tables, _ := m.ListTables()
+	counts, err := m.TableCounts(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	for i, table := range tables {
+		got[table] = counts[i]
+	}
+	if got["a"] != 3 || got["d"] != 2 || got["b"] != -1 {
+		t.Fatalf("counts %v for tables %v", got, tables)
+	}
+}
+
 func TestTableCountsInBlocks(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "many.duckdb")
 	db, err := sql.Open("duckdb", path)
