@@ -132,8 +132,13 @@ fn panicBox(msg: []const u8, ret_addr: ?usize) noreturn {
     std.debug.defaultPanic(msg, ret_addr);
 }
 
-// Falha de memoria (tambem no DuckDB e no sqlite_scanner), pega pelo tratador do Zig: grava o motivo e a pilha e segue
-// o padrao (stderr e saida 3)
+// O tratador de falha do Zig no Windows e vectored: via a excecao antes do __try/__except de quem falhou e derrubava
+// o programa (saida 3) com um acesso invalido que o driver OpenGL da Intel trata sozinho. No Windows ele fica desligado
+// e a queda e registrada pelo filtro do que ninguem tratou (crashlog.watchUnhandled, em run); no Linux fica o do Zig.
+pub const std_options: std.Options = .{ .enable_segfault_handler = !platform.is_windows and std.debug.default_enable_segfault_handler };
+
+// Linux: falha de memoria (tambem no DuckDB e no sqlite_scanner), pega pelo tratador de sinal do Zig: grava o motivo e
+// a pilha e segue o padrao (stderr e saida 3)
 pub const debug = struct {
     pub fn handleSegfault(addr: ?usize, name: []const u8, ctx: ?std.debug.CpuContextPtr) noreturn {
         dbm.crashlog.faulted(addr, name, ctx);
@@ -208,6 +213,7 @@ fn run(init: std.process.Init) !void {
     // uma queda grava o motivo e a pilha ao lado do zig-imgui.ini (crashlog.zig)
     const prefs_path = try settings.prefsPath(arena, @import("builtin").os.tag, init.environ_map);
     if (prefs_path) |p| dbm.crashlog.setDir(std.fs.path.dirname(p) orelse "");
+    if (platform.is_windows) dbm.crashlog.watchUnhandled();
 
     // Arquivos que vem junto do programa (pasta do exe): extensao sqlite e mdbtools/
     const exe_dir = std.process.executableDirPathAlloc(init.io, arena) catch "";

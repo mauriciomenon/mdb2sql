@@ -1,8 +1,9 @@
 // Queda do programa: o motivo e a pilha num arquivo, porque o exe do Windows nao tem console e o stderr se perde (uma
-// captura saiu com codigo 3 em 12 s, sem caixa e sem evento do Windows). main.zig chama panicked no panico do Zig e
-// faulted no tratador de falha de memoria do Zig (vectored exception handler no Windows, sinal no Linux), que pega
-// tambem o acesso invalido em codigo nativo (DuckDB, sqlite_scanner). Depois disso o programa segue o caminho padrao
-// do Zig (caixa do panico, saida 3). Arquivo: zig-imgui-crash-<data>_<hora>.log na pasta do zig-imgui.ini.
+// captura saiu com codigo 3 em 12 s, sem caixa e sem evento do Windows). main.zig chama panicked no panico do Zig;
+// faulted vem do tratador de sinal do Zig no Linux e, no Windows, de unhandled (SetUnhandledExceptionFilter): so a
+// excecao que ninguem tratou, em qualquer thread e modulo (DuckDB, sqlite_scanner, driver OpenGL). Depois disso o
+// programa segue o caminho padrao (panico: caixa e saida 3; Windows: o evento do sistema e a saida com o codigo da
+// excecao). Arquivo: zig-imgui-crash-<data>_<hora>.log na pasta do zig-imgui.ini.
 // !T: A crash writes its reason and stack to zig-imgui-crash-<date>_<time>.log next to zig-imgui.ini
 
 const std = @import("std");
@@ -68,6 +69,28 @@ pub fn faulted(addr: ?usize, name: []const u8, ctx: ?std.debug.CpuContextPtr) vo
     record(reason, .{ .context = ctx, .allow_unsafe_unwind = true });
 }
 
+// Windows: o tratador de falha do proprio Zig e vectored (ve a excecao antes do __try/__except de quem falhou) e
+// derrubava o programa com uma excecao que o driver OpenGL da Intel trata sozinho; main.zig o desliga e instala este
+const win = std.os.windows;
+extern "kernel32" fn SetUnhandledExceptionFilter(filter: ?*const fn (*win.EXCEPTION_POINTERS) callconv(.winapi) c_long) callconv(.winapi) ?*anyopaque;
+
+pub fn watchUnhandled() void {
+    _ = SetUnhandledExceptionFilter(unhandled);
+}
+
+// Grava o registro e devolve CONTINUE_SEARCH: o Windows segue como sempre (evento, saida com o codigo da excecao)
+fn unhandled(info: *win.EXCEPTION_POINTERS) callconv(.winapi) c_long {
+    const r = info.ExceptionRecord;
+    const ctx = std.debug.cpu_context.fromWindowsContext(info.ContextRecord);
+    var buf: [32]u8 = undefined;
+    switch (r.ExceptionCode) {
+        win.EXCEPTION_ACCESS_VIOLATION => faulted(r.ExceptionInformation[1], "Segmentation fault", &ctx),
+        win.EXCEPTION_STACK_OVERFLOW => faulted(null, "Stack overflow", &ctx),
+        else => faulted(@intFromPtr(r.ExceptionAddress), std.fmt.bufPrint(&buf, "Exception 0x{x}", .{r.ExceptionCode}) catch "Exception", &ctx),
+    }
+    return win.EXCEPTION_CONTINUE_SEARCH;
+}
+
 const t = std.testing;
 
 test "crash log: file with the date and time in the settings folder (created), the reason and the stack" {
@@ -85,4 +108,37 @@ test "crash log: file with the date and time in the settings folder (created), t
     try t.expect(std.mem.indexOf(u8, text, "crashlog.zig:") != null);
     var nb: [64]u8 = undefined;
     try t.expectEqualStrings("zig-imgui-crash-2027-01-02_03-04-05.log", fileName(&nb, .{ 2027, 1, 2, 3, 4, 5 }));
+}
+
+test "crash log on Windows: the unhandled-exception filter writes the reason and the stack, and Windows goes on" {
+    if (@import("builtin").os.tag != .windows) return error.SkipZigTest;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [256]u8 = undefined;
+    setDir(try std.fmt.bufPrint(&b, ".zig-cache/tmp/{s}/mdb2sql", .{tmp.sub_path}));
+    defer dir_len = 0;
+    var ctx: win.CONTEXT = undefined;
+    win.ntdll.RtlCaptureContext(&ctx);
+    const cases = [_]struct { code: u32, reason: []const u8 }{
+        .{ .code = win.EXCEPTION_ACCESS_VIOLATION, .reason = "\nSegmentation fault at address 0x10\n\n" },
+        // excecao C++ sem catch (codigo do MSVC): o codigo e o endereco
+        .{ .code = 0xE06D7363, .reason = "\nException 0xe06d7363 at address 0x1234\n\n" },
+    };
+    for (cases) |c| {
+        defer recorded.store(false, .release);
+        var rec: win.EXCEPTION_RECORD = .{ .ExceptionCode = c.code, .ExceptionFlags = 0, .ExceptionRecord = undefined, .ExceptionAddress = @ptrFromInt(0x1234), .NumberParameters = 2, .ExceptionInformation = @splat(0) };
+        rec.ExceptionInformation[1] = 0x10;
+        var info: win.EXCEPTION_POINTERS = .{ .ExceptionRecord = &rec, .ContextRecord = &ctx };
+        try t.expectEqual(win.EXCEPTION_CONTINUE_SEARCH, unhandled(&info));
+        var dir = try tmp.dir.openDir(t.io, "mdb2sql", .{ .iterate = true });
+        defer dir.close(t.io);
+        var it = dir.iterate();
+        const entry = (try it.next(t.io)).?;
+        const text = try dir.readFileAlloc(t.io, entry.name, t.allocator, .unlimited);
+        defer t.allocator.free(text);
+        try t.expect(std.mem.indexOf(u8, text, c.reason) != null);
+        // a pilha vem do contexto da excecao: os quadros deste teste
+        try t.expect(std.mem.indexOf(u8, text, "crashlog.zig:") != null);
+        try dir.deleteFile(t.io, entry.name);
+    }
 }

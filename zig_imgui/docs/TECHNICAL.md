@@ -188,9 +188,13 @@ gzip payload of the single executable use only Zig's standard library.
 - `src/access.zig` - Access reader (mdbtools, ODBC on Windows), conversion to SQLite, temporary files and cleanup.
 - `src/exporter.zig`, `src/xlsx.zig`, `src/csv.zig` - exports. `src/gridtools.zig` - row copy, word search, filters.
 - `src/worker.zig` - background jobs. `src/settings.zig` - saved settings. `src/log.zig` - session log.
-- `src/crashlog.zig` - a Zig panic or a memory fault (also inside DuckDB or the sqlite extension, caught by Zig's
-  handler) writes `zig-imgui-crash-<date>_<time>.log` next to `zig-imgui.ini`: reason, thread and the stack (address
-  and module of each frame; names and lines when the `.pdb` is next to the exe); then the default exit (code 3).
+- `src/crashlog.zig` - a Zig panic or a crash (also inside DuckDB, the sqlite extension or the OpenGL driver) writes
+  `zig-imgui-crash-<date>_<time>.log` next to `zig-imgui.ini`: reason, thread and the stack (address and module of
+  each frame; names and lines when the `.pdb` is next to the exe). A panic then exits with code 3. On Windows a crash
+  is only an exception no one handled (`SetUnhandledExceptionFilter`; Windows then goes on as usual: its event and
+  the exception code as exit code): Zig's own handler is off there (`std_options` in `main.zig`), because it is a
+  vectored handler that sees an exception before the code that raised it can handle it, and it turned an access
+  violation the Intel OpenGL driver handles into exit 3. On Linux Zig's signal handler records it (exit 3).
 - `src/i18n.zig` and `src/lang/` - the language catalogs (one file per language, same keys).
 - `src/about.zig` - window title and About data. `src/dialog.zig` - open/save dialogs. `src/platform.zig` - the
   Windows/Linux differences of the GUI. `src/main.zig` - the GUI. `src/capture.zig` - the screenshot test aid.
