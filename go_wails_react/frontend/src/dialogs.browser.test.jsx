@@ -4,6 +4,7 @@
 // box, the buttons of a row of one size, everything 20 px from the 4 edges (the x of the title 8 px)
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import App from './App.tsx';
 import { LANGS, translate } from './i18n';
 
@@ -113,5 +114,23 @@ describe('dialog layout in Edge', () => {
     expect(problems(await dialog(t('exportRun.title')))).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: t('menu.exit') }));
     expect(problems(await dialog(t('exit.title')))).toEqual([]);
+  });
+
+  // owner 01/12: in a joined group (the scope segments, the table list, a menu) the focus ring was cut at the seam by
+  // the neighbour and lost on the chosen item: now it is inside the item, over its neighbours, in a color its
+  // background does not have
+  it('rings the focused item of a joined group whole, the chosen one too', async () => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    mount('en', { LoadDatabase: async () => ['RANGER_SOACCU', 'RANGER_SOGEN'] });
+    await open(t);
+    await userEvent.keyboard('{Shift}'); // keyboard use: a focus given by code then shows its ring
+    fireEvent.click(screen.getByRole('button', { name: t('menu.file') }));
+    const items = [...screen.getByRole('radiogroup').querySelectorAll('button'), ...document.querySelectorAll('.sidebar .table-item'), screen.getAllByRole('menuitem')[0]];
+    for (const el of items) {
+      el.focus();
+      const s = getComputedStyle(el);
+      const inside = parseFloat(s.outlineOffset) + parseFloat(s.outlineWidth) <= 0;
+      expect([el.matches(':focus-visible'), inside, s.outlineColor !== s.backgroundColor, s.zIndex], el.textContent).toEqual([true, true, true, '1']);
+    }
   });
 });

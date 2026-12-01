@@ -117,6 +117,19 @@ button.primary {
   outline-offset: 1px;
 }
 
+/* the items of a joined group (the segments of .tabs, the items of the table lists and of every menu): the ring goes
+   inside the focused item and over its neighbours, so no seam or scrolling list cuts it; on the chosen item (accent
+   background) it takes the item's text color (owner 01/12) */
+:is(.tabs > button, .table-item, [role^='menuitem']):focus-visible {
+  position: relative;
+  z-index: 1;
+  outline-offset: -2px;
+}
+
+:is(.tabs > button, .table-item):is([aria-checked='true'], [aria-selected='true'], [aria-current='true']):focus-visible {
+  outline-color: var(--accent-text);
+}
+
 /* the tabs Data, Schema, SQL, Advanced Search: own line, chosen one underlined in the accent (v8 mockup): 33 px, then
    the 1 px line under them (the accent sits just above the line, not over it) */
 .view-tabs {

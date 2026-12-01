@@ -69,8 +69,3 @@
   cursor: col-resize;
   z-index: 1;
 }
-
-/* focus ring inside the item so the scrolling list does not clip it */
-.table-item:focus-visible {
-  outline-offset: -2px;
-}

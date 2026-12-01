@@ -52,6 +52,7 @@ export default defineConfig({
                   provider: playwright({ launchOptions: { channel: 'msedge' } }),
                   instances: [{ browser: 'chromium' }],
                   viewport: { width: 1280, height: 800 },
+                  api: { port: 23335 }, // its own port: the Tauri test in Edge uses 23325 and both may run at once
                   screenshotFailures: false // no files in the tree; the failure says which item and how far
                 }
               }
