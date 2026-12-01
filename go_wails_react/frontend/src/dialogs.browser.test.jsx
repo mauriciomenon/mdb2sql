@@ -116,22 +116,24 @@ describe('dialog layout in Edge', () => {
     expect(problems(await dialog(t('exit.title')))).toEqual([]);
   });
 
-  // owner 01/12: in a joined group (the scope segments, the table list, a menu) the focus ring was cut at the seam by
-  // the neighbour and lost on the chosen item: now it is inside the item, over its neighbours, in a color its
-  // background does not have
+  // owner 01/12: in a joined group (the scope segments, the table lists) the focus ring was cut at the seam by the
+  // neighbour and lost on the chosen item: now it is inside the item with a line of the surface color inside it (the
+  // form of Tauri); a menu item shows its focus by its background, without a ring (as Tauri)
   it('rings the focused item of a joined group whole, the chosen one too', async () => {
     const t = (key, ...args) => translate('en', key, ...args);
     mount('en', { LoadDatabase: async () => ['RANGER_SOACCU', 'RANGER_SOGEN'] });
     await open(t);
     await userEvent.keyboard('{Shift}'); // keyboard use: a focus given by code then shows its ring
     fireEvent.click(screen.getByRole('button', { name: t('menu.file') }));
-    const items = [...screen.getByRole('radiogroup').querySelectorAll('button'), ...document.querySelectorAll('.sidebar .table-item'), screen.getAllByRole('menuitem')[0]];
-    for (const el of items) {
+    for (const el of [...screen.getByRole('radiogroup').querySelectorAll('button'), ...document.querySelectorAll('.sidebar .table-item')]) {
       el.focus();
       const s = getComputedStyle(el);
       const inside = parseFloat(s.outlineOffset) + parseFloat(s.outlineWidth) <= 0;
-      expect([el.matches(':focus-visible'), inside, s.outlineColor !== s.backgroundColor, s.zIndex], el.textContent).toEqual([true, true, true, '1']);
+      expect([el.matches(':focus-visible'), inside, s.boxShadow.includes('inset')], el.textContent).toEqual([true, true, true]);
     }
+    const item = screen.getAllByRole('menuitem')[0];
+    item.focus();
+    expect([getComputedStyle(item).outlineStyle, getComputedStyle(item).backgroundColor !== 'rgba(0, 0, 0, 0)']).toEqual(['none', true]);
   });
 
   // as Tauri db48ca4: at 1280 x 800 (a 1264 x 761 page) and 720 wide the Advanced Search tab fits, the not-found box and
