@@ -1008,10 +1008,12 @@ describe('App IPC flow', () => {
     let dialog = await screen.findByRole('dialog', { name: 'Export in progress' });
     expect(dialog.textContent).toContain('Exiting cancels the export of RANGER_SOACCU.');
     expect(buttonTexts(dialog)).toEqual(['×', 'Back', 'Exit']);
+    const progress = () => screen.getByRole('dialog', { name: 'Export' }).closest('.backdrop'); // titled (GO-A4)
+    expect(progress()).toHaveAttribute('inert'); // only the question on top takes Tab (external review 01/12)
     fireEvent.keyDown(window, { key: 'Escape' }); // Back: the export goes on
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Export in progress' })).not.toBeInTheDocument());
     expect(CancelJob).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog', { name: 'Export' })).toBeInTheDocument(); // the progress window, titled (GO-A4)
+    expect(progress()).not.toHaveAttribute('inert'); // the progress window on top again
 
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true }); // Ctrl+Q works during the export
     dialog = await screen.findByRole('dialog', { name: 'Export in progress' });

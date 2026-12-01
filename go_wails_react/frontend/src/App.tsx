@@ -235,9 +235,13 @@ function App() {
   }, [termsRes, termsTable, limit]);
 
   const appRef = useRef<HTMLDivElement>(null);
+  // only the dialog on top takes focus: a question over the progress window leaves that one inert too (external review
+  // 01/12); after every render, as a dialog opens over another without anyModal changing
   useEffect(() => {
-    for (const el of Array.from(appRef.current?.children ?? [])) el.toggleAttribute('inert', anyModal && !el.classList.contains('backdrop'));
-  }, [anyModal]);
+    const all = Array.from(appRef.current?.children ?? []);
+    const top = all.filter((el) => el.classList.contains('backdrop')).pop();
+    for (const el of all) el.toggleAttribute('inert', anyModal && el !== top);
+  });
 
   latest.current = {
     ...{ openPath, loadDatabase, quit, reload, focusSearch, showView, askReplace },
