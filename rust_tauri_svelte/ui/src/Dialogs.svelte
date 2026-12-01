@@ -1,0 +1,482 @@
+<script>
+  // NIVEL BASICO: As caixas de dialogo: Sobre, aviso de X11, pergunta com botoes, Preferencias, Colunas... e o progresso
+  // da exportacao ou da pesquisa. O App abre cada uma (showModal) pela referencia ligada aqui (bind:this) e guarda o que
+  // elas mostram; os 6 dividem o CSS de caixa (dialog, .actions), por isso ficam num arquivo so
+  import { invoke } from '@tauri-apps/api/core';
+  import { columnCellWidth, setListed, toggleShown } from './grid.js';
+  import { LANGS, describe } from './i18n.js';
+  import { MATCHES, SCOPES, THEMES } from './menus.js';
+
+  // a referencia de cada caixa (bind:this) e o que ela mostra ou muda: Sobre e X11; pergunta; Preferencias; Colunas...; progresso
+  let {
+    t, aboutDialog = $bindable(), aboutInfo, aboutLines, openLink, x11Dialog = $bindable(), x11, x11Missing, copyText,
+    askDialog = $bindable(), question, reply, prefsDialog = $bindable(), prefs = $bindable(), prefsKey, savePrefs, pairWidth,
+    columnsDialog = $bindable(), columnSearch = $bindable(), columns, selectedTable, listedColumns, hidden = $bindable(), shownColumns,
+    progressDialog = $bindable(), progress,
+  } = $props();
+</script>
+
+  <dialog bind:this={aboutDialog} class="about" aria-labelledby="about-title">
+    {#if aboutInfo}
+      <!-- secao 18 b: igual nas 4, "MDB2SQL (Rust)" e as linhas de aboutLines, nada mais; os links por ultimo -->
+      <h2 id="about-title">{t('about.title')}</h2>
+      {#each aboutLines as line}
+        <p>{line}</p>
+      {/each}
+      <p class="links">
+        {#each aboutInfo.links as [label, url], i}
+          {#if i}/{/if}
+          <a href={url} title={t('about.linkTip')} onclick={(e) => openLink(e, url)} onauxclick={(e) => e.preventDefault()}>{label}</a>
+        {/each}
+      </p>
+    {/if}
+    <button type="button" class="default" onclick={() => aboutDialog.close()}>{t('common.close')}</button>
+  </dialog>
+
+  <!-- Linux: X11 indisponivel, janela no Wayland (reserva); texto selecionavel -->
+  <dialog bind:this={x11Dialog} class="x11" aria-labelledby="x11-title">
+    <h2 id="x11-title">{t('x11.title')}</h2>
+    {#if x11}
+      <p>{t('x11.wayland')}</p>
+      <p>{x11Missing}</p>
+      {#if x11.command}
+        <p class="command">
+          <span>{x11.distro}:</span>
+          <code>{x11.command}</code>
+          <button type="button" class="secondary" onclick={() => copyText(x11.command)}>{t('x11.copy')}</button>
+        </p>
+      {/if}
+    {/if}
+    <div class="actions">
+      <a href={x11?.link} onclick={(e) => openLink(e, x11.link)} onauxclick={(e) => e.preventDefault()}>{t('x11.help')}</a>
+      <button type="button" class="close default" onclick={() => x11Dialog.close()}>{t('common.ok')}</button>
+    </div>
+  </dialog>
+
+  <!-- pergunta com botoes: sair com o banco convertido nao salvo (Salvar a esquerda; Voltar e Sair a direita, lado a
+       lado), exportacao em andamento ao sair, tabela inteira ou so as linhas encontradas. Esc e o X da caixa nao
+       escolhem nada (Voltar, Cancelar) -->
+  <dialog
+    bind:this={askDialog}
+    class="ask"
+    aria-labelledby="ask-title"
+    oncancel={(e) => {
+      e.preventDefault();
+      reply(null);
+    }}
+  >
+    {#if question}
+      {#if question.x}
+        <button type="button" class="dialog-x" aria-label={t('common.back')} title={t('common.back')} onclick={() => reply(null)}>×</button>
+      {/if}
+      <h2 id="ask-title">{question.title}</h2>
+      {#if question.text}<p>{question.text}</p>{/if}
+      <div class="actions">
+        {#each question.buttons as button, i}
+          <button
+            type="button"
+            class={button.primary ? 'default' : 'secondary'}
+            class:close={button.right && !question.buttons[i - 1]?.right}
+            onclick={() => reply(button.id)}>{t(button.key, button.values)}</button
+          >
+        {/each}
+      </div>
+    {/if}
+  </dialog>
+
+  <!-- secao 22: Preferencias da Pesquisa Avancada (botao da aba: so esta execucao) ou Configuracoes > Preferencias...
+       (Geral = o que o menu Configuracoes tem; Pesquisa Avancada = os padroes, gravados). Um item por linha, linha
+       tenue entre os grupos; OK grava/aplica, Cancelar e Esc nao mudam nada -->
+  {#snippet radios(title, options, value, pick)}
+    <fieldset class="pref-group">
+      <legend>{title}</legend>
+      {#each options as [id, label]}
+        <label><input type="radio" name={title} checked={value === id} onchange={() => pick(id)} />{label}</label>
+      {/each}
+    </fieldset>
+  {/snippet}
+  <dialog bind:this={prefsDialog} class="prefs" aria-labelledby="prefs-title" onclose={() => (prefs = null)} onkeydown={prefsKey}>
+    {#if prefs}
+      <h2 id="prefs-title">{prefs.general ? t('prefs.title') : t('terms.prefsTitle')}</h2>
+      {#if prefs.general}
+        <div class="tabs" role="tablist">
+          {#each [['general', 'prefs.general'], ['terms', 'tabs.terms']] as [id, key]}
+            <button type="button" role="tab" class="secondary" class:active={prefs.tab === id} aria-selected={prefs.tab === id} onclick={() => (prefs = { ...prefs, tab: id })}>{t(key)}</button>
+          {/each}
+        </div>
+      {/if}
+      <div class="pref-page">
+        {#if prefs.general && prefs.tab === 'general'}
+          {@const g = prefs.general}
+          {@const setG = (change) => (prefs = { ...prefs, general: { ...g, ...change } })}
+          {@render radios(t('settings.theme'), THEMES.map(([key], i) => [i, t(key)]), g.theme, (theme) => setG({ theme }))}
+          <hr class="faint" />
+          {@render radios(t('settings.language'), LANGS.map(([code, name]) => [code, name]), g.lang, (lang) => setG({ lang }))}
+          <hr class="faint" />
+          {@render radios(t('settings.searchScope'), SCOPES.map(([id, key]) => [id, t(key)]), g.scope, (scope) => setG({ scope }))}
+          <hr class="faint" />
+          <label><input type="checkbox" checked={g.showNull} onchange={(e) => setG({ showNull: e.currentTarget.checked })} />{t('settings.showNull')}</label>
+        {:else}
+          {@const p = prefs.terms}
+          {@const setP = (change) => (prefs = { ...prefs, terms: { ...p, ...change } })}
+          {@render radios(t('settings.match'), MATCHES.map(([id, key]) => [id, t(key)]), p.match, (match) => setP({ match }))}
+          <hr class="faint" />
+          {@render radios(t('scope.label'), SCOPES.map(([id, key]) => [id, t(key)]), p.scope, (scope) => setP({ scope }))}
+          <hr class="faint" />
+          <fieldset class="pref-group">
+            <legend>{t('terms.inputLines')}</legend>
+            <label><input type="checkbox" checked={p.ignoreBlank} onchange={(e) => setP({ ignoreBlank: e.currentTarget.checked })} />{t('terms.ignoreBlank')}</label>
+            <label><input type="checkbox" checked={p.ignoreDash} onchange={(e) => setP({ ignoreDash: e.currentTarget.checked })} />{t('terms.ignoreDash')}</label>
+          </fieldset>
+        {/if}
+      </div>
+      <div class="actions">
+        <button type="button" class="default close" style:width={pairWidth} onclick={savePrefs}>{t('common.ok')}</button>
+        <button type="button" class="secondary" style:width={pairWidth} onclick={() => prefsDialog.close()}>{t('common.cancel')}</button>
+      </div>
+    {/if}
+  </dialog>
+
+  <!-- marcar/desmarcar vale na hora; da para trocar varias colunas e fechar. A grade de caixas tem quantas
+       colunas couberem (1 a 6) pelo nome mais longo; so rola na vertical. Mostrar/Ocultar todas: so as listadas -->
+  <dialog
+    bind:this={columnsDialog}
+    class="columns"
+    aria-labelledby="columns-title"
+    onclose={() => (columnSearch = '')}
+    style="--cell: {columnCellWidth(columns)}"
+  >
+    <h2 id="columns-title">{t('columns.title', { table: selectedTable })}</h2>
+    <input
+      class="column-search"
+      type="search"
+      bind:value={columnSearch}
+      aria-label={t('columns.search')}
+      placeholder={t('columns.search')}
+      onkeydown={(e) => e.key === 'Enter' && columnsDialog.close()}
+    />
+    <div class="column-list" role="group" aria-label={t('columns.list')}>
+      {#each listedColumns as col (col.name)}
+        <label title="{col.name} ({col.type})">
+          <input
+            type="checkbox"
+            checked={!hidden.has(col.name)}
+            disabled={!hidden.has(col.name) && shownColumns.length === 1}
+            onchange={() => (hidden = toggleShown(hidden, col.name, columns.length))}
+          />
+          <span>{col.name}</span>
+          <small>{col.type}</small>
+        </label>
+      {:else}
+        <p class="none">{t('columns.none')}</p>
+      {/each}
+    </div>
+    <div class="actions">
+      <button type="button" class="secondary" onclick={() => (hidden = setListed(hidden, listedColumns.map((c) => c.name), false))}>{t('columns.showAll')}</button>
+      <button type="button" class="secondary" onclick={() => (hidden = setListed(hidden, listedColumns.map((c) => c.name), true, columns.length))}>{t('columns.hideAll')}</button>
+      <span>{t('columns.count', { shown: shownColumns.length, total: columns.length })}</span>
+      <button type="button" class="close default" onclick={() => columnsDialog.close()}>{t('common.close')}</button>
+    </div>
+  </dialog>
+
+  <!-- Esc = Cancelar a exportacao (o dialogo fecha quando ela para) -->
+  <dialog
+    bind:this={progressDialog}
+    class="progress"
+    aria-labelledby="progress-title"
+    oncancel={(e) => {
+      e.preventDefault();
+      invoke(progress?.terms ? 'cancel_terms' : 'cancel_export');
+    }}
+  >
+    {#if progress}
+      <h2 id="progress-title">{progress.label}</h2>
+      <progress max={progress.total || 1} value={progress.total ? progress.done : 0}></progress>
+      <p>
+        {#if progress.terms}
+          {t('terms.progress', { done: progress.total ? progress.done + 1 : 0, total: progress.total, item: progress.item })}
+        {:else}
+          {progress.total ? t('progress.count', { done: progress.done, total: progress.total }) : t('progress.starting')}{progress.item
+            ? `: ${describe(t, progress.item)}`
+            : ''}
+        {/if}
+      </p>
+      <button type="button" class="secondary default" onclick={() => invoke(progress.terms ? 'cancel_terms' : 'cancel_export')}>{t('common.cancel')}</button>
+    {/if}
+  </dialog>
+
+<style>
+  dialog {
+    max-width: 640px;
+    padding: 20px 24px;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    user-select: text;
+  }
+
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.45);
+  }
+
+  dialog h2 {
+    margin-bottom: 4px;
+  }
+
+  dialog p {
+    margin: 8px 0;
+    overflow-wrap: anywhere;
+  }
+
+  dialog button {
+    display: block;
+    margin: 16px 0 0 auto;
+  }
+
+  dialog.progress {
+    width: 460px;
+  }
+
+  /* Sobre: largura para a linha do commit (40 digitos) caber inteira */
+  dialog.about {
+    width: 560px;
+  }
+
+  /* Sobre: uma linha por informacao, texto simples (secao 18 b) */
+  dialog.about p {
+    margin: 4px 0;
+  }
+
+  dialog.about .links a {
+    color: var(--accent);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  dialog.about .links a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Colunas...: ~65% da janela (420 a 900 px), ate 70% da altura; titulo, busca e botoes fixos, so a lista rola */
+  dialog.columns {
+    box-sizing: border-box;
+    width: clamp(420px, 65vw, 900px);
+    max-width: calc(100vw - 32px);
+    max-height: 70vh;
+  }
+
+  dialog.columns[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .column-search {
+    padding: 4px 8px;
+  }
+
+  dialog .actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+  }
+
+  /* os botoes nao encolhem: com a mesma largura (sameSize) a caixa cresce para caber, nunca aperta um deles */
+  dialog .actions button {
+    flex-shrink: 0;
+    margin: 0;
+    padding: 4px 12px;
+  }
+
+  dialog .actions .close {
+    margin-left: auto;
+  }
+
+  /* grade responsiva: cada caixa tem a largura do nome mais longo (--cell, de columnCellWidth), de 1 a 6 por linha */
+  .column-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--cell), calc((100% - 5 * 4px) / 6))), 1fr));
+    align-content: start;
+    gap: 2px 4px;
+    min-height: 0;
+    padding: 4px;
+    overflow: hidden auto;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+  }
+
+  .column-list label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 3px 6px;
+    border-radius: 4px;
+    color: var(--text);
+    font-size: inherit;
+    font-weight: 400;
+    cursor: pointer;
+  }
+
+  /* nome inteiro, sem reticencias: nome maior que a caixa quebra a linha */
+  .column-list label span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .column-list label:hover {
+    background: var(--row-hover);
+  }
+
+  .column-list small {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: inherit;
+    letter-spacing: 0.04em;
+  }
+
+  .column-list .none {
+    grid-column: 1 / -1;
+    margin: 8px;
+    color: var(--muted);
+  }
+
+  dialog.progress progress {
+    width: 100%;
+    margin-top: 12px;
+  }
+
+  dialog.x11 {
+    width: 520px;
+  }
+
+  dialog.x11 p {
+    margin: 4px 0;
+  }
+
+  /* comando selecionavel, em fonte de codigo, com o botao Copiar ao lado */
+  dialog.x11 .command {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  dialog.x11 code {
+    padding: 2px 6px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-family: inherit;
+    user-select: all;
+  }
+
+  dialog.x11 .command button {
+    margin: 0;
+    padding: 2px 10px;
+    font-weight: 400;
+  }
+
+  dialog.x11 .actions {
+    margin-top: 16px;
+  }
+
+  dialog.x11 .actions a {
+    color: var(--accent);
+  }
+
+  /* pergunta com botoes (sair, exportacao em andamento, tabela inteira ou linhas encontradas): titulo, frase e os
+     botoes numa linha, os da direita lado a lado */
+  dialog.ask {
+    position: relative;
+    width: min-content; /* 460 px ou a linha dos botoes, se for maior (3 botoes de "So as N linhas encontradas") */
+    min-width: 460px;
+  }
+
+  dialog.ask .actions {
+    margin-top: 16px;
+  }
+
+  /* X do dialogo: fecha sem escolher, como o Esc */
+  dialog.ask .dialog-x {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    margin: 0;
+    padding: 0 8px;
+    border-color: transparent;
+    background: none;
+    color: var(--muted);
+    font-size: inherit;
+    font-weight: 400;
+    line-height: 1.4;
+  }
+
+  dialog.ask .dialog-x:hover {
+    color: var(--text);
+  }
+
+  /* foco inicial sempre visivel no botao padrao (o showModal veio de clique, nao de teclado) */
+  dialog.ask button.default:focus {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+
+  /* Preferencias: um item por linha embaixo do titulo do grupo */
+  dialog.prefs {
+    min-width: 420px;
+  }
+
+  dialog.prefs .tabs {
+    display: flex;
+    margin: 12px 0 4px;
+  }
+
+  dialog.prefs .tabs button {
+    border-radius: 0;
+    font-weight: 400;
+  }
+
+  dialog.prefs .tabs button.active {
+    border-color: var(--accent);
+    box-shadow: inset 0 -2px var(--accent);
+  }
+
+  .pref-page {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 12px 0 16px;
+  }
+
+  /* os itens no texto normal (o label do app e cinza e em negrito), como no Python e no Go */
+  .pref-page label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text);
+    font-weight: 400;
+  }
+
+  /* as abas da janela encostadas a esquerda: sem a margem automatica dos botoes de dialogo */
+  dialog.prefs .tabs button {
+    margin: 0;
+  }
+
+  .pref-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .pref-group legend {
+    padding: 0 0 4px;
+    color: var(--muted);
+  }
+</style>

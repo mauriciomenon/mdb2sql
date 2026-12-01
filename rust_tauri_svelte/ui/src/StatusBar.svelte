@@ -1,0 +1,165 @@
+<script>
+  // NIVEL BASICO: Embaixo: o painel do Log (aberto pelas setas, Exibir > Log ou Ctrl+L) e a barra de status com a linha
+  // mais importante, os nao lidos, as colunas ocultas e o modo de leitura. O log e a barra sao estado do App
+  let { t, logOpen, setLog, copyLog, log, logText, headline, unread, hidden, source, openStatusMenu } = $props();
+
+  let logArea = $state();
+  // o log rola sozinho para a ultima mensagem
+  $effect(() => {
+    logText;
+    if (logArea) logArea.scrollTop = logArea.scrollHeight;
+  });
+</script>
+
+  {#if logOpen}
+    <section class="log" aria-labelledby="log-title">
+      <div class="log-bar">
+        <button type="button" class="log-toggle" title={t('log.hide')} aria-label={t('log.hide')} aria-expanded="true" onclick={() => setLog(false)}>▾</button>
+        <h2 id="log-title">{t('log.title')}</h2>
+        <button type="button" class="secondary" onclick={copyLog} disabled={!log.length}>{t('log.copyAll')}</button>
+      </div>
+      <textarea bind:this={logArea} readonly value={logText} aria-labelledby="log-title" spellcheck="false"></textarea>
+    </section>
+  {/if}
+
+  <!-- como a barra do Go: a esquerda a seta do log e a linha mais importante (erro > aviso > acao; clique nela abre o
+       log); a direita os erros/avisos nao lidos, as colunas ocultas e o modo de leitura -->
+  <footer
+    class="statusbar"
+    class:error={headline.level === 'error'}
+    class:warning={headline.level === 'warning'}
+    role="status"
+    aria-live="polite"
+    oncontextmenu={openStatusMenu}
+  >
+    <button
+      type="button"
+      class="log-toggle"
+      title={t(logOpen ? 'log.hide' : 'log.show')}
+      aria-label={t(logOpen ? 'log.hide' : 'log.show')}
+      aria-expanded={logOpen}
+      onclick={() => setLog(!logOpen)}>{logOpen ? '▾' : '▴'}</button
+    >
+    <button type="button" class="message" title={t('log.show')} onclick={() => setLog(true)}>{headline.text}</button>
+    {#if unread.length}<span class="badge" title={t('log.unread', { count: unread.length })}>{unread.length}</span>{/if}
+    {#if hidden.size}<span class="source">{t(hidden.size === 1 ? 'status.hiddenOne' : 'status.hiddenMany', { count: hidden.size })}</span>{/if}
+    {#if source}<span class="source" title={t('status.viaTip')}>{t('status.via', { source })}</span>{/if}
+  </footer>
+
+<style>
+  /* View > Log: mensagens da sessao, selecionaveis (Ctrl+C) */
+  .log {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .log-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .log-bar button {
+    padding: 2px 10px;
+    font-weight: 400;
+  }
+
+  /* ~10% da altura, de 3 linhas a 25%; a borda de baixo do campo redimensiona; fonte de codigo no minimo do app */
+  .log textarea {
+    height: 10vh;
+    min-height: calc(3 * 1.4em + 10px);
+    max-height: 25vh;
+    padding: 4px 8px;
+    resize: vertical;
+    font-family: inherit;
+    font-size: inherit;
+    line-height: 1.4;
+    white-space: pre;
+  }
+
+  /* cabecalho do log compacto (rotulo do tamanho dos outros rotulos), para o painel ficar baixo */
+  .log-bar h2 {
+    margin-right: auto;
+    color: var(--muted);
+    font-size: inherit;
+  }
+
+  /* seta de abrir/recolher o log: discreta, sem caixa */
+  .log-toggle {
+    padding: 0 6px;
+    border-color: transparent;
+    background: none;
+    color: var(--muted);
+    font-weight: 400;
+    line-height: 1;
+  }
+
+  .log-toggle:hover {
+    color: var(--text);
+  }
+
+  .statusbar {
+    display: flex;
+    gap: 16px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: inherit;
+  }
+
+  .statusbar.error {
+    background: var(--error-bg);
+    border-color: var(--error-text);
+    color: var(--error-text);
+  }
+
+  .statusbar {
+    align-items: center;
+  }
+
+  .statusbar .message {
+    flex: 1;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    cursor: pointer;
+  }
+
+  .statusbar.warning {
+    background: var(--warn-bg);
+    border-color: var(--warn-text);
+    color: var(--warn-text);
+  }
+
+  /* contador de erros/avisos nao lidos: numero na cor do fundo sobre um circulo na cor do texto da barra */
+  .statusbar .badge {
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--muted);
+    color: var(--surface);
+    font-weight: 600;
+  }
+
+  .statusbar.error .badge {
+    background: var(--error-text);
+    color: var(--error-bg);
+  }
+
+  .statusbar.warning .badge {
+    background: var(--warn-text);
+    color: var(--warn-bg);
+  }
+
+  /* colunas ocultas e modo de leitura no texto da barra, sem destaque (como no Go) */
+  .statusbar .source {
+    white-space: nowrap;
+  }
+</style>
