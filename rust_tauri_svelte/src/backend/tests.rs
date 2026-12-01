@@ -1002,6 +1002,27 @@ mod tests {
         let opened = manager.connect_with(&path, reader, &mut no_progress()).unwrap();
         let tables = manager.list_tables().unwrap();
         let list = started.elapsed().as_secs_f64();
+        // onda 4: terms_whole | terms_contains com MDB2SQL_BENCH_TERMS = arquivo dos termos: a pesquisa em todas as
+        // tabelas, a grade da 1a tabela achada e o relatorio (as views de todas as achadas lidas inteiras)
+        if let Some(mode) = case.strip_prefix("terms_") {
+            use crate::backend::terms;
+            let pasted = std::fs::read_to_string(std::env::var("MDB2SQL_BENCH_TERMS").unwrap()).unwrap();
+            let terms: Vec<String> = pasted.lines().map(String::from).collect();
+            let conn = manager.export_connection().unwrap();
+            let t = std::time::Instant::now();
+            let hits = terms::search(&conn, &terms, terms::Ignore { blank: true, dash: true }, mode == "whole", &tables, &mut ok_progress()).unwrap();
+            let search = t.elapsed().as_secs_f64();
+            let mut found: Vec<String> = hits.iter().map(|h| h.table.clone()).collect();
+            found.dedup();
+            let t = std::time::Instant::now();
+            let grid = found.first().map_or(0, |table| terms::rows(&conn, table, 1000).unwrap().rows.len());
+            let first = t.elapsed().as_secs_f64();
+            let t = std::time::Instant::now();
+            let rows: i64 = terms::report(&conn, &found).unwrap().iter().map(|v| conn.query_row(&format!("SELECT count(*) FROM \"{v}\""), [], |r| r.get::<_, i64>(0)).unwrap()).sum();
+            let report = t.elapsed().as_secs_f64();
+            println!("BENCH {case} busca={search:.2} grade1={first:.2} relatorio={report:.2} acertos={} tabelas={} linhas_grade={grid} linhas_relatorio={rows}", hits.len(), found.len());
+            return;
+        }
         // primeira tabela visivel: o que a tela pede ao abrir (esquema, 100 linhas, contagem)
         manager.get_table_schema(&tables[0]).unwrap();
         manager.query_table(&tables[0], 100, &[], "").unwrap();
@@ -1708,6 +1729,27 @@ mod tests {
         // a tabela de verdade nao mudou (as views do relatorio sao temporarias da conexao da pesquisa)
         assert_eq!(manager.get_row_count("a_pts", &[], "").unwrap(), 4);
         assert_eq!(manager.get_table_schema("a_pts").unwrap().len(), 3);
+    }
+
+    // onda 4: a pesquisa de termos nao cria nem apaga uma tabela temporaria por tabela (antes "mdb2sql hit <tabela>" para
+    // cada uma do escopo, 287 no DB3, e DROP das sem acerto): uma consulta por tabela; a grade e o relatorio refazem a
+    // consulta da tabela achada
+    #[test]
+    fn term_search_makes_no_temporary_table_per_table() {
+        use crate::backend::terms;
+        let dir = tempdir().unwrap();
+        let manager = DBManager::new();
+        manager.connect(sample_duckdb(dir.path()).to_str().unwrap(), &mut no_progress()).unwrap();
+        let tables = manager.list_tables().unwrap();
+        for whole in [true, false] {
+            let conn = manager.export_connection().unwrap();
+            let hits = terms::search(&conn, &["1".to_string()], Default::default(), whole, &tables, &mut ok_progress()).unwrap();
+            assert_eq!(hits.iter().map(|h| h.table.as_str()).collect::<Vec<_>>(), ["Other table", "points"], "whole {whole}");
+            let per_table: i64 =
+                conn.query_row("SELECT count(*) FROM duckdb_tables() WHERE temporary AND table_name LIKE 'mdb2sql hit%'", [], |r| r.get(0)).unwrap();
+            assert_eq!(per_table, 0, "whole {whole}: a temporary table per searched table");
+            assert_eq!(terms::rows(&conn, "points", usize::MAX).unwrap().rows.len(), 1, "the grid still reads the hit row");
+        }
     }
 
     // BRIEF secoes 13 a e 20: Valor inteiro com numeros, regra frouxa SO no termo (formato EUA ou BR/Europa), comparado

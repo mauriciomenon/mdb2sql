@@ -2,25 +2,20 @@
 // celula igual a um termo (valor inteiro) ou que contem um termo. A celula entra como texto (CAST para VARCHAR);
 // maiusculas e espacos nas pontas nao contam. Serve para qualquer banco e qualquer tabela.
 //
-// NIVEL TECNICO: runs in the engine, on a connection of its own (a clone of the session one). The terms go to a
-// temporary table and each table of the scope gets one statement that stores its hit rows in a temporary table
-// "mdb2sql hit <table>": the term, then the table columns, in the order of the pasted terms and then of the table.
-// The grid, the copy and the report read those tables, so nothing is searched twice. Temporary tables belong to
-// the connection: the open file and the session copy never change.
+// NIVEL TECNICO: runs in the engine, on a connection of its own (a clone of the session one). The terms and the mode
+// of the search go to temporary tables once; each table of the scope gets one query that counts its hits, with no
+// table of its own (onda 4: one CREATE + COUNT + DROP per table before). The grid, the copy and the report run the
+// same query of one table for its rows. Temporary tables belong to the connection: the open file never changes.
 
-use super::db_manager::{ColumnSchema, SqlResult, all_columns, has_rowid, ident, is_number, rows_to_json, table_info};
+use super::db_manager::{ColumnSchema, SqlResult, all_columns, ident, is_number, rows_to_json};
 use duckdb::Connection;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 const TERMS: &str = "\"mdb2sql terms\""; // (ord INTEGER, term VARCHAR): os termos na ordem colada
 const KEYS: &str = "\"mdb2sql keys\""; // (ord INTEGER, key VARCHAR): chaves do valor inteiro de cada termo (texto e numero)
-const ORD: &str = "\"mdb2sql ord\"";
+const MODE: &str = "\"mdb2sql mode\""; // (whole, numbers, empty): como a ultima pesquisa desta conexao comparou
 const RID: &str = "\"mdb2sql rid\"";
-
-fn hit_name(table: &str) -> String {
-    format!("mdb2sql hit {table}")
-}
 
 // NIVEL BASICO: Leituras de numero do TERMO (secoes 13 a e 20, regra frouxa: ha dados em formato EUA e BR/Europa), as
 // mesmas do Python: ponto decimal com virgula de milhar (mdb2sql_n1) e virgula decimal com ponto de milhar (mdb2sql_n2),
@@ -84,12 +79,60 @@ pub fn clean(lines: &[String], ignore: Ignore) -> Vec<(usize, &str)> {
         .collect()
 }
 
+// a pesquisa gravada na conexao (MODE) e o catalogo das tabelas (o relatorio cria views com os mesmos nomes)
+struct Mode {
+    whole: bool,
+    numbers: bool,
+    empty: bool,
+    catalog: String,
+}
+
+fn mode(conn: &Connection) -> Result<Mode, String> {
+    let sql = format!("SELECT whole, numbers, empty, current_database(), current_schema() FROM {MODE}");
+    conn.query_row(&sql, [], |r| {
+        let catalog = format!("{}.{}", ident(&r.get::<_, String>(3)?), ident(&r.get::<_, String>(4)?));
+        Ok(Mode { whole: r.get(0)?, numbers: r.get(1)?, empty: r.get(2)?, catalog })
+    })
+    .map_err(|e| e.to_string())
+}
+
+// NIVEL BASICO: WITH das linhas de `table` achadas pela pesquisa da conexao: base (as linhas com a identidade RID), cell
+// e hit (ord, rid), cada termo x linha achada uma vez
+// NIVEL TECNICO: whole value unnests the cells of each row and hash-joins them with the terms (the time does not grow
+// with the number of terms); contains joins the row text (cells joined by a line break, which a term never has) with
+// every term
+fn hit_cte(conn: &Connection, mode: &Mode, table: &str, cols: &[(String, String)]) -> String {
+    let source = format!("{}.{}", mode.catalog, ident(table));
+    // identidade da linha so dentro deste comando: o rowid; sem ele (view, ou coluna propria chamada rowid), a ordem de
+    // leitura, guardada (MATERIALIZED) para as duas leituras verem a mesma
+    let rowid = !cols.iter().any(|(c, _)| c.eq_ignore_ascii_case("rowid")) && conn.prepare(&format!("SELECT rowid FROM {source} LIMIT 0")).is_ok();
+    let (rid, kept) = if rowid { ("rowid", "") } else { ("row_number() OVER ()", "MATERIALIZED ") };
+    let text: Vec<String> = cols.iter().map(|(c, _)| format!("CAST({} AS VARCHAR)", ident(c))).collect();
+    let (cell, hit) = if mode.whole {
+        // sem termo numerico, so o texto (o custo de antes); com ele, as celulas numericas pelo valor e as de texto
+        // tambem pelas leituras de numero delas
+        let cells: Vec<String> = cols.iter().map(|(c, kind)| cell_keys(&ident(c), kind, mode.numbers)).collect();
+        (format!("unnest(flatten([{}])) AS cell", cells.join(", ")), format!("SELECT DISTINCT k.ord, c.rid FROM cell c JOIN {KEYS} k ON c.cell = k.key"))
+    } else {
+        let joined = format!("lower(concat_ws(chr(10), {})) AS cell", text.join(", "));
+        if mode.empty {
+            // o termo vazio acha as celulas vazias (como no valor inteiro), nunca todas as linhas
+            let trimmed: Vec<String> = text.iter().map(|c| format!("trim({c})")).collect();
+            (
+                format!("{joined}, [{}] AS cells", trimmed.join(", ")),
+                format!("SELECT k.ord, c.rid FROM cell c JOIN {TERMS} k ON CASE WHEN trim(k.term) = '' THEN list_contains(c.cells, '') \
+                         ELSE contains(c.cell, lower(trim(k.term))) END"),
+            )
+        } else {
+            (joined, format!("SELECT k.ord, c.rid FROM cell c JOIN {TERMS} k ON contains(c.cell, lower(trim(k.term)))"))
+        }
+    };
+    format!("WITH base AS {kept}(SELECT {rid} AS {RID}, * FROM {source}), cell AS (SELECT {RID} AS rid, {cell} FROM base), hit AS ({hit})")
+}
+
 // NIVEL BASICO: Pesquisa `terms` (as linhas da caixa, limpas por `clean` com `ignore`) nas tabelas `tables`, na ordem
 // delas. whole: valor inteiro (a celula e o termo); senao contem. Devolve cada termo x tabela com acerto; o que nao
 // aparece nao foi encontrado. progress(feitas, total, tabela) roda antes de cada tabela e devolve Err para cancelar
-// NIVEL TECNICO: whole value unnests the cells of each row and hash-joins them with the terms (the time does not grow
-// with the number of terms); contains joins the row text (cells joined by a line break, which a term never has) with
-// every term. A row found by two terms is stored twice, once per term.
 pub fn search(
     conn: &Connection,
     terms: &[String],
@@ -112,14 +155,13 @@ pub fn search(
     }
     run("COMMIT")?;
     // valor inteiro: chaves 't:' + o texto e, de termo ou celula que se le como numero, 'n:' + cada leitura dele
-    run(&format!("{NUMBER_READINGS} CREATE TEMP TABLE {KEYS} AS {}", term_keys()))?;
-    let numbers = whole
-        && conn
-            .query_row(&format!("SELECT count(*) > 0 FROM {KEYS} WHERE starts_with(key, 'n:')"), [], |row| row.get::<_, bool>(0))
-            .map_err(|e| e.to_string())?;
-    let (catalog, schema): (String, String) = conn
-        .query_row("SELECT current_database(), current_schema()", [], |row| Ok((row.get(0)?, row.get(1)?)))
-        .map_err(|e| e.to_string())?;
+    let empty = terms.iter().any(|(_, term)| term.is_empty());
+    run(&format!(
+        "{NUMBER_READINGS} CREATE TEMP TABLE {KEYS} AS {}; CREATE OR REPLACE TEMP TABLE {MODE} AS SELECT {whole} AS whole, \
+         {whole} AND (SELECT count(*) > 0 FROM {KEYS} WHERE starts_with(key, 'n:')) AS numbers, {empty} AS empty",
+        term_keys()
+    ))?;
+    let mode = mode(conn)?;
     let columns = all_columns(conn)?;
     let mut hits = Vec::new();
     for (i, table) in tables.iter().enumerate() {
@@ -127,70 +169,33 @@ pub fn search(
         let Some(cols) = columns.get(table).filter(|cols| !cols.is_empty()) else {
             continue;
         };
-        let names: Vec<String> = cols.iter().map(|(name, _)| name.clone()).collect();
-        let text = |column: &String| format!("CAST({} AS VARCHAR)", ident(column));
-        // identidade da linha so dentro deste comando: o rowid; sem ele (view), a ordem de leitura, guardada
-        // (MATERIALIZED) para as duas leituras verem a mesma
-        let (rid, kept) = if has_rowid(conn, table, &names) { ("rowid", "") } else { ("row_number() OVER ()", "MATERIALIZED ") };
-        let (cell, hit) = if whole {
-            // sem termo numerico, so o texto (o custo de antes); com ele, as celulas numericas pelo valor e as de texto
-            // tambem pelas leituras de numero delas
-            let cells: Vec<String> = cols.iter().map(|(c, kind)| cell_keys(&ident(c), kind, numbers)).collect();
-            (format!("unnest(flatten([{}])) AS cell", cells.join(", ")), format!("SELECT DISTINCT k.ord, c.rid FROM cell c JOIN {KEYS} k ON c.cell = k.key"))
-        } else {
-            let cells: Vec<String> = names.iter().map(text).collect();
-            let joined = format!("lower(concat_ws(chr(10), {})) AS cell", cells.join(", "));
-            if terms.iter().any(|(_, term)| term.is_empty()) {
-                // o termo vazio acha as celulas vazias (como no valor inteiro), nunca todas as linhas
-                let trimmed: Vec<String> = cells.iter().map(|c| format!("trim({c})")).collect();
-                (
-                    format!("{joined}, [{}] AS cells", trimmed.join(", ")),
-                    format!("SELECT k.ord, c.rid FROM cell c JOIN {TERMS} k ON CASE WHEN trim(k.term) = '' THEN list_contains(c.cells, '') \
-                             ELSE contains(c.cell, lower(trim(k.term))) END"),
-                )
-            } else {
-                (joined, format!("SELECT k.ord, c.rid FROM cell c JOIN {TERMS} k ON contains(c.cell, lower(trim(k.term)))"))
-            }
-        };
-        let name = ident(&hit_name(table));
-        run(&format!(
-            "CREATE TEMP TABLE {name} AS WITH base AS {kept}(SELECT {rid} AS {RID}, * FROM {}.{}.{}), \
-             cell AS (SELECT {RID} AS rid, {cell} FROM base), hit AS ({hit}) \
-             SELECT hit.ord AS {ORD}, base.* FROM hit JOIN base ON base.{RID} = hit.rid ORDER BY hit.ord, hit.rid",
-            ident(&catalog),
-            ident(&schema),
-            ident(table)
-        ))
-        .map_err(|e| format!("{table}: {e}"))?;
+        // cada linha conta uma vez, no primeiro termo que a achou (a tela e o relatorio mostram cada linha uma vez);
+        // termo que so achou linhas ja contadas vem com 0 (foi encontrado)
+        let sql = format!(
+            "{} SELECT ord, count(*) FILTER (WHERE n = 1) FROM (SELECT ord, row_number() OVER (PARTITION BY rid ORDER BY ord) AS n \
+             FROM hit) GROUP BY 1 ORDER BY 1",
+            hit_cte(conn, &mode, table, cols)
+        );
         let found: Vec<(i64, i64)> = conn
-            // cada linha conta uma vez, no primeiro termo que a achou (a tela e o relatorio mostram cada linha uma vez);
-            // termo que so achou linhas ja contadas vem com 0 (foi encontrado)
-            .prepare(&format!(
-                "SELECT {ORD}, count(*) FILTER (WHERE n = 1) FROM (SELECT {ORD}, row_number() OVER (PARTITION BY {RID} ORDER BY {ORD}) AS n \
-                 FROM {name}) GROUP BY 1 ORDER BY 1"
-            ))
+            .prepare(&sql)
             .and_then(|mut stmt| stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?.collect())
             .map_err(|e| format!("{table}: {e}"))?;
-        if found.is_empty() {
-            run(&format!("DROP TABLE {name}"))?;
-        }
-        for (ord, count) in found {
-            hits.push(TermHit { ord: ord as usize, table: table.clone(), count });
-        }
+        hits.extend(found.into_iter().map(|(ord, count)| TermHit { ord: ord as usize, table: table.clone(), count }));
     }
     Ok(hits)
 }
 
-// colunas da tabela achada (sem as duas internas) e o SELECT das linhas dela: so as colunas da tabela, com os titulos e
-// os tipos dela; cada linha uma vez, na ordem do primeiro termo que a achou e depois na da tabela (secao 19 d)
+// colunas da tabela achada e o SELECT das linhas dela: so as colunas da tabela, com os titulos e os tipos dela; cada
+// linha uma vez, na ordem do primeiro termo que a achou e depois na da tabela (secao 19 d)
 fn hit_select(conn: &Connection, table: &str) -> Result<(Vec<ColumnSchema>, String), String> {
-    let mut columns = table_info(conn, &hit_name(table))?;
-    columns.drain(..2.min(columns.len()));
+    let mode = mode(conn)?;
+    let cols = all_columns(conn)?.remove(table).ok_or_else(|| format!("Table not found: {table}"))?;
     let select = format!(
-        "SELECT * EXCLUDE ({ORD}, {RID}) FROM {} QUALIFY row_number() OVER (PARTITION BY {RID} ORDER BY {ORD}) = 1 ORDER BY {ORD}, {RID}",
-        ident(&hit_name(table))
+        "{} SELECT base.* EXCLUDE ({RID}) FROM (SELECT rid, min(ord) AS ord FROM hit GROUP BY rid) h JOIN base ON base.{RID} = h.rid \
+         ORDER BY h.ord, h.rid",
+        hit_cte(conn, &mode, table, &cols)
     );
-    Ok((columns, select))
+    Ok((cols.into_iter().map(|(name, col_type)| ColumnSchema { name, col_type, null: "YES".to_string() }).collect(), select))
 }
 
 // NIVEL BASICO: Linhas achadas de uma tabela (grade da Pesquisa Avancada e Copiar as linhas encontradas): ate `limit`
@@ -206,7 +211,8 @@ pub fn rows(conn: &Connection, table: &str, limit: usize) -> Result<SqlResult, S
 // NIVEL BASICO: Prepara o relatorio da ultima pesquisa: uma view temporaria por tabela com acerto, com o nome da tabela
 // (aba do Excel, tabela do SQLite/DuckDB ou arquivo CSV), com as linhas achadas e so as colunas originais. Sem aba de
 // resumo (secao 19 d). Devolve os nomes, na ordem das abas
-// NIVEL TECNICO: temporary views come first in name lookup, so the writers of export.rs read them by plain name
+// NIVEL TECNICO: temporary views come first in name lookup, so the writers of export.rs read them by plain name (the
+// views read the tables by the catalog name)
 pub fn report(conn: &Connection, tables: &[String]) -> Result<Vec<String>, String> {
     let mut sql = String::new();
     for table in tables {
