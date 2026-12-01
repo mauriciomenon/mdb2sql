@@ -216,7 +216,6 @@ export default {
   'status.openFailed': 'No se pudo abrir el archivo',
   'status.read': 'Leyendo tabla de Access {done} de {total}: {item}',
   'status.convert': 'Escribiendo tabla en SQLite {done} de {total}: {item}',
-  'status.load': 'Cargando tabla {done} de {total}: {item}',
   'status.via': 'Abierto con {source}',
   'status.viaTip': 'Lector usado para abrir el archivo',
   'status.query': 'Resultado SQL: {rows} {rows|fila|filas}',

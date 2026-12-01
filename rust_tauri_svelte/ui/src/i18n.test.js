@@ -34,7 +34,8 @@ test('every key used in the screens exists in the catalog', () => {
   const backend = ['main.rs', 'backend/db_manager.rs', 'backend/export.rs']
     .map((file) => readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8'))
     .join(' ');
-  for (const step of ['read', 'convert', 'load']) assert.ok(`status.${step}` in CATALOGS.en);
+  // os passos que o backend manda no progresso da abertura (db_manager.rs Step: Read, Convert)
+  for (const step of ['read', 'convert']) assert.ok(`status.${step}` in CATALOGS.en);
   for (const format of ['sqlite', 'duckdb', 'xlsx', 'csv']) assert.ok(`save.${format}` in CATALOGS.en && `format.${format}` in CATALOGS.en);
   for (const unit of ['Tables', 'Rows']) {
     for (const sheets of ['', 'Sheets']) assert.ok(`status.exported${unit}${sheets}` in CATALOGS.en, unit + sheets);
