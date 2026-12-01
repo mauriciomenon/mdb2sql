@@ -40,7 +40,6 @@ const localizeImGui = widgets.localizeImGui;
 const status = @import("gui/status.zig");
 const session_log = &status.session_log;
 const log_pad_y = status.log_pad_y;
-const logLine = status.logLine;
 const alert = &status.alert;
 const logEvent = status.logEvent;
 const logEventShort = status.logEventShort;
@@ -48,7 +47,6 @@ const markLogRead = status.markLogRead;
 const logStale = status.logStale;
 const Msg = status.Msg;
 const grid = @import("gui/grid.zig");
-const localizeSchema = grid.localizeSchema;
 const GridSel = grid.GridSel;
 const drawGrid = grid.drawGrid;
 const menu = @import("gui/menu.zig");
@@ -59,6 +57,7 @@ const sidebar = @import("gui/sidebar.zig");
 const data_tab = @import("gui/data_tab.zig");
 const terms_tab = @import("gui/terms_tab.zig");
 const jobs = @import("gui/jobs.zig");
+const actions = @import("gui/actions.zig");
 
 // Backends do ImGui (imgui_impl_glfw/opengl3, compilados com IMGUI_IMPL_API=extern "C")
 extern fn ImGui_ImplGlfw_InitForOpenGL(window: *anyopaque, install_callbacks: bool) bool;
@@ -821,7 +820,7 @@ const Global = struct { term: [256:0]u8, hits: []worker.Hit };
 // (Salvar / Voltar / Sair)
 pub const ExitAsk = enum { export_running, unsaved };
 // Arquivo > Salvar (pasta do original) e Salvar como... (ultima pasta em que o usuario salvou ou exportou)
-const SaveMode = enum { save, save_as };
+pub const SaveMode = enum { save, save_as };
 // Exportar a tabela com busca ou filtro: a tabela inteira ou so as linhas encontradas
 pub const ExportScope = enum { whole, found };
 
@@ -1009,8 +1008,20 @@ pub const App = struct {
     pub const hiddenNow = jobs.hiddenNow;
     pub const takeTable = jobs.takeTable;
 
+    // acoes de arquivo e saida, pedidos do quadro (gui/actions.zig)
+    pub const rememberDir = actions.rememberDir;
+    pub const savePrefs = actions.savePrefs;
+    pub const requestExit = actions.requestExit;
+    pub const exitUnlessUnsaved = actions.exitUnlessUnsaved;
+    pub const isOpenFile = actions.isOpenFile;
+    pub const startSave = actions.startSave;
+    pub const saveTo = actions.saveTo;
+    pub const saved = actions.saved;
+    pub const closeFile = actions.closeFile;
+    pub const update = actions.update;
+
     // Favorita sai da lista ou entra nela (pelo nome); a lista rola ate a tabela aberta (que pode ter ido ao topo)
-    fn toggleFavorite(app: *App, table: usize) void {
+    pub fn toggleFavorite(app: *App, table: usize) void {
         if (table >= app.db.table_names.len) return;
         const name = app.db.table_names[table];
         for (app.favorites.items, 0..) |f, i| if (std.mem.eql(u8, f, name)) {
@@ -1063,7 +1074,7 @@ pub const App = struct {
     }
 
     // Aplica os pedidos de filtro da UI (so chamado sem trabalho rodando)
-    fn editFilters(app: *App) void {
+    pub fn editFilters(app: *App) void {
         const add = app.want_filter;
         app.want_filter = null; // clearFilters nao pode soltar o valor que vai entrar na lista
         if (app.want_clear_filters) app.clearFilters();
@@ -1074,7 +1085,7 @@ pub const App = struct {
         if (f.value) |v| app.gpa.free(v);
     }
 
-    fn freeMarks(app: *App) void {
+    pub fn freeMarks(app: *App) void {
         for (app.marks) |*list| {
             for (list.items) |k| app.gpa.free(k);
             list.deinit(app.gpa);
@@ -1097,7 +1108,7 @@ pub const App = struct {
     }
 
     // Marca ou desmarca a linha pedida da grade de Dados, ou desmarca todas (so sem trabalho rodando)
-    fn editMarks(app: *App) void {
+    pub fn editMarks(app: *App) void {
         const row = app.want_mark;
         const all = app.want_unmark_all;
         app.want_mark = null;
@@ -1239,7 +1250,7 @@ pub const App = struct {
         logEventShort(.err, line.full, msg.text(), line.sql);
     }
 
-    fn setPath(app: *App, p: []const u8) void {
+    pub fn setPath(app: *App, p: []const u8) void {
         copyZ(&app.path, p);
     }
 
@@ -1261,270 +1272,6 @@ pub const App = struct {
     // Outro arquivo vai abrir (Abrir, Reabrir) ou este fecha: as contagens do que sai param (Slot.stopCounts)
     pub fn leaving(app: *const App) bool {
         return app.want_open or app.want_close or app.want_refresh;
-    }
-
-    // Pasta usada por ultimo (abrir ou salvar), gravada para a proxima execucao
-    pub fn rememberDir(app: *App, file_path: []const u8) void {
-        const dir = std.fs.path.dirname(file_path) orelse return;
-        if (std.mem.eql(u8, dir, app.prefs.lastDir())) return;
-        app.prefs.setLastDir(dir);
-        app.savePrefs();
-    }
-
-    pub fn savePrefs(app: *App) void {
-        if (app.prefs_path.len == 0) return;
-        app.prefs.save(app.io, app.prefs_path) catch |e| app.status.set(true, "err_settings", .{e});
-    }
-
-    // Sair do programa (X da janela, Arquivo > Sair, Ctrl+Q, Alt+F4). Antes de tudo, com uma exportacao em andamento,
-    // pergunta (Voltar / Sair); busca ou outro trabalho e cancelado sem perguntar. So com Access convertido e nao salvo
-    // vem a pergunta Salvar / Voltar / Sair.
-    pub fn requestExit(app: *App) void {
-        if (app.exit_ask != null) return;
-        if (app.slot.busyWith(.export_)) {
-            app.exit_ask = .export_running;
-            return;
-        }
-        app.slot.cancel();
-        app.exitUnlessUnsaved();
-    }
-
-    pub fn exitUnlessUnsaved(app: *App) void {
-        const unsaved = if (app.converted) |cv| !cv.saved else false;
-        if (unsaved) app.exit_ask = .unsaved else app.quit = true;
-    }
-
-    // O arquivo aberto e `path`: o original, o SQLite salvo que o substitui ou o SQLite temporario do Access
-    fn isOpenFile(app: *const App, path: []const u8) bool {
-        if (std.ascii.eqlIgnoreCase(path, zstr(&app.loaded_path)) or std.ascii.eqlIgnoreCase(path, zstr(&app.opened_file))) return true;
-        return if (app.converted) |cv| std.ascii.eqlIgnoreCase(path, cv.tmp.slice()) else false;
-    }
-
-    // Caixa de salvar de Arquivo > Salvar e Salvar como...: nome do original, tipos SQLite, DuckDB e Excel, ja marcado
-    // o tipo do arquivo aberto (Access e SQLite: SQLite; DuckDB: DuckDB). Salvar abre na pasta do original; Salvar
-    // como, na ultima pasta em que o usuario salvou ou exportou (sem ela, a do original).
-    fn startSave(app: *App, mode: SaveMode) void {
-        if (!app.db.isOpen()) return;
-        const loaded = zstr(&app.loaded_path);
-        const first: dialog.SaveType = if (app.source == .duckdb) .duckdb else .sqlite;
-        var dir = std.fs.path.dirname(loaded) orelse "";
-        if (mode == .save_as and app.save_dir[0] != 0) dir = zstr(&app.save_dir);
-        if (dir.len > 0) std.Io.Dir.cwd().access(app.io, dir, .{}) catch {
-            dir = "";
-        };
-        const stem = std.fs.path.stem(loaded);
-        var name_buf: [600]u8 = undefined;
-        var sugg_buf: [4096]u8 = undefined;
-        var initial = settings.suggest(&sugg_buf, dir, settings.fileName(&name_buf, stem, first.ext()));
-        // o nome sugerido e o do proprio arquivo aberto: "<nome> (copia)"
-        if (app.isOpenFile(initial)) {
-            var cb: [400]u8 = undefined;
-            initial = settings.suggest(&sugg_buf, dir, settings.fileName(&name_buf, i18n.fmt(&cb, "copy_name", .{stem}), first.ext()));
-        }
-        var path_buf: dialog.PathBuf = undefined;
-        const picked = dialog.pickSave(app.io, app.hwnd, tr("save_title"), initial, first, &path_buf) orelse {
-            if (dialog.unavailable) app.status.set(true, "err_no_dialog", .{});
-            // caixa cancelada: veio da pergunta de saida, ela volta
-            if (app.exit_save) app.exit_ask = .unsaved;
-            app.exit_save = false;
-            return;
-        };
-        app.saveTo(picked.path, picked.type);
-    }
-
-    // Grava o banco aberto em `dest`. Access convertido para SQLite: o temporario e copiado. O resto usa a exportacao
-    // do banco inteiro (gravacao segura em .part, progresso, Cancelar).
-    fn saveTo(app: *App, dest: []const u8, ty: dialog.SaveType) void {
-        if (app.isOpenFile(dest)) {
-            app.exit_save = false;
-            return app.status.set(true, "err_choose_other", .{});
-        }
-        copyZ(&app.save_dir, std.fs.path.dirname(dest) orelse "");
-        if (app.converted) |cv| if (ty == .sqlite) {
-            std.Io.Dir.cwd().copyFile(cv.tmp.slice(), std.Io.Dir.cwd(), dest, app.io, .{}) catch |e| {
-                app.exit_save = false;
-                return app.status.set(true, "err_save_sqlite", .{e});
-            };
-            // so o nome do arquivo na linha de status (o caminho inteiro quebraria a linha); a pasta vai para o log
-            logLine(dest);
-            app.status.set(false, "converted_saved", .{std.fs.path.basename(dest)});
-            return app.saved(dest, ty);
-        };
-        const r = &app.slot.req;
-        r.setDest(dest);
-        r.total_hint = 0;
-        if (ty == .xlsx) for (app.counts) |n| {
-            r.total_hint += n;
-        };
-        r.export_kind = switch (ty) {
-            .sqlite => .db_sqlite,
-            .duckdb => .db_duckdb,
-            .xlsx => .db_xlsx,
-        };
-        app.saving = true;
-        app.start(.export_);
-    }
-
-    // O banco aberto foi salvo em `dest`. Access: a pergunta ao sair some e, salvo em SQLite ou DuckDB, a conversao
-    // fica lembrada (o mesmo Access, sem mudanca, abre o arquivo salvo, tambem em outra execucao). Veio da pergunta
-    // de saida: o programa fecha.
-    pub fn saved(app: *App, dest: []const u8, ty: dialog.SaveType) void {
-        if (app.converted) |*cv| {
-            cv.saved = true;
-            if (ty != .xlsx) {
-                app.prefs.rememberSaved(app.io, zstr(&cv.source), dest);
-                app.savePrefs();
-            }
-        }
-        if (app.exit_save) app.quit = true;
-        app.exit_save = false;
-    }
-
-    // Solta o arquivo aberto (so sem trabalho rodando) e apaga o SQLite temporario, se houver. Fechar, abrir outro e
-    // Reabrir passam por aqui sem perguntar: o convertido que nao foi salvo e descartado e o Log diz
-    fn closeFile(app: *App) void {
-        if (!app.db.isOpen() and app.converted == null) return;
-        const name = std.fs.path.basename(zstr(&app.loaded_path));
-        var nb: [256]u8 = undefined;
-        const shown = nb[0..@min(name.len, nb.len)];
-        @memcpy(shown, name[0..shown.len]);
-        app.clearTable();
-        app.clearResult();
-        app.clearGlobal();
-        app.clearTerms();
-        app.sql_msg.len = 0;
-        app.db.closeSource();
-        app.gpa.free(app.counts);
-        app.counts = &.{};
-        app.counts_due = false;
-        app.freeMarks();
-        app.source = null;
-        app.loaded_path = @splat(0);
-        app.opened_file = @splat(0);
-        if (app.converted) |cv| {
-            access.deleteTemp(app.io, cv.tmp.slice(), zstr(&cv.source));
-            if (!cv.saved) {
-                var lb: [1200]u8 = undefined;
-                logLine(i18n.fmt(&lb, "log_discarded", .{std.fs.path.basename(zstr(&cv.source))}));
-            }
-            app.converted = null;
-        }
-        app.updateTitle();
-        if (shown.len > 0) app.status.set(false, "status_closed", .{shown});
-    }
-
-    fn update(app: *App) void {
-        if (app.slot.poll()) |out| app.apply(out);
-        const now = ig.igGetTime();
-        if (app.search_wait.fire(now)) app.runSearch();
-        if (app.table_filter_wait.fire(now)) app.table_filter_applied = app.table_filter;
-
-        if (app.want_theme) |theme| {
-            app.prefs.theme = theme;
-            applyTheme(settings.isLight(theme, app.gtk_theme), app.hwnd);
-            app.savePrefs();
-        }
-        app.want_theme = null;
-        if (app.want_lang) |l| {
-            i18n.lang = l;
-            localizeImGui();
-            app.prefs.lang = l;
-            app.savePrefs();
-            if (app.status.loaded) app.setLoadedStatus(false);
-            if (app.schema) |*g| localizeSchema(g);
-        }
-        app.want_lang = null;
-        if (app.want_browse) {
-            var buf: dialog.PathBuf = undefined;
-            if (dialog.pick(app.io, .open_db, app.hwnd, "", app.prefs.lastDir(), &buf)) |p| {
-                app.setPath(p);
-                app.want_open = true;
-            } else if (dialog.unavailable) app.status.set(true, "err_no_dialog", .{});
-        }
-        app.want_browse = false;
-
-        // busca global que a tela nao quer mais: para entre uma tabela e outra (o DuckDB interrompe a consulta), para a
-        // busca nova ou a outra acao nao esperarem por ela
-        if (app.slot.busyWith(.search_all) and !app.slot.progress.cancel.load(.monotonic) and !app.wantsGlobal(&app.slot.req.search))
-            app.slot.cancel();
-        // a exportacao acabou com a pergunta "Sair cancela a exportacao" aberta: a saida continua
-        if (app.exit_ask == .export_running and !app.slot.busyWith(.export_)) {
-            app.exit_ask = null;
-            app.exitUnlessUnsaved();
-        }
-        if (app.leaving()) app.slot.stopCounts();
-        // um trabalho por vez; os pedidos abaixo ficam para depois (e nenhum antes do DuckDB nascer, depois do 1o quadro)
-        if (app.slot.busy() or app.db.conn == null) return;
-        if (app.exit_ask != null or app.quit) return; // esperando a resposta da pergunta de saida
-        if (app.want_close) {
-            app.want_close = false;
-            app.closeFile();
-        }
-        // F5 (o do Python): abre de novo o arquivo aberto; o SQLite convertido dele e trocado pelo novo, sem pergunta.
-        // Sem arquivo aberto (item 14): a caixa de escolher arquivo, nunca um banco padrao relativo
-        if (app.want_refresh) {
-            app.want_refresh = false;
-            switch (dbm.screen.refresh(zstr(&app.loaded_path))) {
-                .reopen => {
-                    var again: [1024:0]u8 = app.loaded_path;
-                    app.closeFile();
-                    app.setPath(zstr(&again));
-                    app.want_open = true;
-                },
-                .browse => app.want_browse = true,
-            }
-        }
-        if (app.want_filter != null or app.want_unfilter != null or app.want_clear_filters) {
-            app.editFilters();
-            app.reloadFirstPage();
-        }
-        if (app.want_mark != null or app.want_unmark_all) {
-            app.editMarks();
-            app.want_reload = true;
-        }
-        if (app.want_fav) |i| {
-            app.want_fav = null;
-            app.toggleFavorite(i);
-        }
-        if (app.start_export != null and app.db.isOpen() and !app.want_open and !app.want_reload and !app.want_run) {
-            app.want_export = app.start_export;
-            app.start_export = null;
-        }
-        if (app.want_save) |mode| {
-            app.want_save = null;
-            app.startSave(mode);
-        } else if (app.want_export) |kind| {
-            app.want_export = null;
-            app.startExport(kind);
-        } else if (app.want_open) {
-            app.want_open = false;
-            // abrir outro arquivo nao pergunta: o convertido do anterior, se nao foi salvo, e descartado
-            if (app.converted != null) app.closeFile();
-            app.start(.open);
-        } else if (app.want_select != null) {
-            app.start(.select);
-            app.want_select = null;
-        } else if (app.want_reload) {
-            app.want_reload = false;
-            app.start(.reload);
-        } else if (app.want_run) {
-            app.want_run = false;
-            app.start(.sql);
-        } else if (app.want_global) {
-            app.want_global = false;
-            app.start(.search_all);
-        } else if (app.want_terms) {
-            app.want_terms = false;
-            if (app.terms_counted[0] > 0) app.start(.terms);
-        } else if (app.want_terms_page != null) {
-            app.start(.terms_page);
-            app.want_terms_page = null;
-        } else if (app.want_terms_copy) {
-            app.want_terms_copy = false;
-            app.start(.terms_copy);
-        } else if (app.counts_due) {
-            app.start(.counts); // por ultimo: o que o usuario pede passa na frente
-        }
     }
 
     fn draw(app: *App) void {
