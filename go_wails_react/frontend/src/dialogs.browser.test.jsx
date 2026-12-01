@@ -1,0 +1,115 @@
+// The layout of the dialogs in a real browser (Edge, the engine of WebView2), on every test run: what
+// C:\Users\mauri\git\.clawness\tools\dialog_check.py checks on the exe. jsdom has no layout (App.test.jsx); this runs on
+// Windows only (vite.config.js). Rules (REGRA_VISUAL; dialog standard 1.4.1, decisions 2 and 15): nothing outside the
+// box, the buttons of a row of one size, everything 20 px from the 4 edges (the x of the title 8 px)
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import App from './App.tsx';
+import { LANGS, translate } from './i18n';
+
+function problems(dialog) {
+  const box = dialog.getBoundingClientRect();
+  const shown = [...dialog.querySelectorAll('button, h2, p, label, a, input, img, code, progress')].filter(
+    (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden',
+  );
+  const found = [];
+  const rows = [];
+  for (const e of shown) {
+    const r = e.getBoundingClientRect();
+    const text = e.getAttribute('aria-label') ?? (e.querySelector('.sized > span') ?? e).textContent; // not the hidden sizers
+    const name = `${e.tagName.toLowerCase()} '${text.trim().slice(0, 40)}'`;
+    const gap = Math.min(r.left - box.left, r.top - box.top, box.right - r.right, box.bottom - r.bottom);
+    if (gap < -1) found.push(`outside the box: ${name}`);
+    else if (gap < (e.classList.contains('dialog-x') ? 8 : 20) - 1) found.push(`${Math.round(gap)} px from the edge: ${name}`);
+    // a row of buttons (the tabs of Preferences are tabs, TabItem for UI Automation, as dialog_check.py sees them)
+    if (e.tagName === 'BUTTON' && !e.classList.contains('dialog-x') && e.getAttribute('role') !== 'tab') {
+      const row = rows.find((x) => Math.abs(x.top - r.top) <= 3) ?? rows[rows.push({ top: r.top, sizes: new Set() }) - 1];
+      row.sizes.add(`${Math.round(r.width)}x${Math.round(r.height)}`);
+    }
+  }
+  return [...found, ...rows.filter((x) => x.sizes.size > 1).map((x) => `buttons of one row in sizes ${[...x.sizes].join(', ')}`)];
+}
+
+// the App with a fake Go: one table, 1,234,567 rows found by any search
+function mount(lang, more = {}) {
+  window.go = {
+    main: {
+      App: {
+        LoadDatabase: async () => ['RANGER_SOACCU'],
+        GetTableData: async () => [{ ID: 1, NAME: 'Alpha' }],
+        GetRowCount: async (_t, _f, search) => (search ? 1234567 : 2000000),
+        GetTableSchema: async () => [{ name: 'ID', type: 'INTEGER', null: 'NO' }, { name: 'NAME', type: 'TEXT', null: 'YES' }],
+        GetBootstrap: async () => ({ language: lang, searchScope: 'table' }),
+        GetAppInfo: async () => ({ version: '1.4.1', commit: '0123456789abcdef0123456789abcdef01234567', buildDate: '2026-12-01', go: '1.26.11', wails: '2.13.0', duckdb: 'v2.0.0' }),
+        ...more,
+      },
+    },
+  };
+  render(<App />);
+}
+
+async function open(t) {
+  const path = await screen.findByLabelText(t('top.path'));
+  fireEvent.change(path, { target: { value: 'C:\\db\\DB3.sqlite' } });
+  fireEvent.keyDown(path, { key: 'Enter' });
+  await screen.findByText('Alpha');
+}
+
+// a menubar menu or the Export... button, then each submenu of the path and its last item
+function pick(button, ...path) {
+  fireEvent.click(screen.getByRole('button', { name: button }));
+  const item = (text) => screen.getAllByRole('menuitem').find((e) => e.textContent.replace(/^✓/, '').startsWith(text));
+  for (const name of path.slice(0, -1)) fireEvent.mouseEnter(item(name));
+  fireEvent.click(item(path.at(-1)));
+}
+
+const dialog = (name) => screen.findByRole('dialog', { name });
+
+describe('dialog layout in Edge', () => {
+  afterEach(cleanup);
+
+  it.each(LANGS)('the export question with 1,234,567 rows found (%s)', async (lang) => {
+    const t = (key, ...args) => translate(lang, key, ...args);
+    mount(lang, { ExportTable: async () => '' });
+    await open(t);
+    fireEvent.change(screen.getByLabelText(t('search.label')), { target: { value: '1' } });
+    fireEvent.keyDown(screen.getByLabelText(t('search.label')), { key: 'Enter' });
+    await screen.findByText(/1[.,]234[.,]567/); // the count of the search, under the grid
+    pick(t('top.export'), t('export.table'), t('export.csv'));
+    expect(problems(await dialog(t('exportAsk.title')))).toEqual([]);
+  });
+
+  it('About, Columns..., the two Preferences, the progress window and the questions on exit', async () => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    let finish;
+    mount('en', {
+      ExportTable: () => new Promise((resolve) => (finish = resolve)),
+      CancelJob: async () => finish(''),
+      PendingConversion: async () => 'DB3 with a long name of the Access file converted.accdb',
+    });
+    await open(t);
+    pick(t('menu.help'), t('about.title'));
+    expect(problems(await dialog(t('about.title')))).toEqual([]);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: t('cols.button') }));
+    expect(problems(await dialog(t('cols.title', 'RANGER_SOACCU')))).toEqual([]);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('tab', { name: t('tab.terms') }));
+    fireEvent.click(screen.getByRole('button', { name: t('terms.preferences') }));
+    expect(problems(await dialog(t('terms.prefsTitle')))).toEqual([]);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    pick(t('menu.settings'), t('menu.preferences'));
+    const prefs = await dialog(t('prefs.title'));
+    expect(problems(prefs)).toEqual([]);
+    fireEvent.click(screen.getByRole('tab', { name: t('prefs.general') }));
+    expect(problems(prefs)).toEqual([]);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('tab', { name: t('tab.data') })); // one Export... (the Advanced Search has one)
+    pick(t('top.export'), t('export.table'), t('export.csv'));
+    expect(problems(await dialog(t('exportAsk.title')))).toEqual([]); // the progress window
+    fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
+    expect(problems(await dialog(t('exportRun.title')))).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: t('menu.exit') }));
+    expect(problems(await dialog(t('exit.title')))).toEqual([]);
+  });
+});
