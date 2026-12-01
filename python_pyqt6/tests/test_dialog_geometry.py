@@ -1,0 +1,92 @@
+"""Geometria de todos os dialogos, nos 3 idiomas: nada sai da caixa e os botoes de uma linha tem o mesmo tamanho.
+
+O Go mostrou o Cancelar da pergunta de exportar metade fora da caixa (01/12): a comparacao de pixels so compara uma
+versao com ela mesma; esta regra vale sozinha (REGRA_VISUAL: botoes alinhados, nada cortado; dono: botoes iguais).
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+from PyQt6.QtCore import QPoint, QRect
+from PyQt6.QtGui import QFont, QFontDatabase
+from PyQt6.QtWidgets import (QAbstractButton, QAbstractScrollArea, QApplication, QComboBox, QDialog, QLabel,
+                             QLineEdit, QPushButton, QWidget)
+
+from shared import i18n
+from shared.display import decide
+from ui.dialogs import AboutDialog, ColumnsDialog, DisplayWarning, Preferences, TermsPreferences
+from ui.main_window import MainWindow
+
+CHECKED = (QAbstractButton, QLabel, QLineEdit, QComboBox)
+
+
+def problems(dialog: QDialog) -> list[str]:
+    """O que sai da caixa do dialogo e as linhas de botoes com tamanhos diferentes."""
+    found = []
+    box = dialog.rect()
+    rows: dict[int, list[tuple[str, int, int]]] = {}
+    for widget in dialog.findChildren(QWidget):
+        if not isinstance(widget, CHECKED) or not widget.isVisibleTo(dialog):
+            continue
+        parent = widget.parentWidget()
+        while parent is not None and parent is not dialog and not isinstance(parent, QAbstractScrollArea):
+            parent = parent.parentWidget()
+        if isinstance(parent, QAbstractScrollArea):
+            continue  # dentro de uma lista que rola: a propria area de rolagem e conferida
+        rect = QRect(widget.mapTo(dialog, QPoint(0, 0)), widget.size())
+        name = getattr(widget, "text", lambda: "")() or type(widget).__name__
+        if not box.contains(rect):
+            found.append(f"{type(dialog).__name__}: '{name}' {rect.getCoords()} fora de {box.getCoords()}")
+        if isinstance(widget, QPushButton):
+            row = next((top for top in rows if abs(top - rect.top()) <= 3), rect.top())
+            rows.setdefault(row, []).append((name, rect.width(), rect.height()))
+    for row in rows.values():
+        if len({w for _, w, _ in row}) > 1 or len({h for _, _, h in row}) > 1:
+            found.append(f"{type(dialog).__name__}: botoes diferentes na mesma linha {row}")
+    return found
+
+
+def every_dialog(win: MainWindow) -> list[QDialog]:
+    """Os dialogos como o app os cria, com os textos mais longos que podem aparecer."""
+    _, notice = decide({"WAYLAND_DISPLAY": "wayland-0"}, "ID=debian\n", [])
+    general = {"theme": "system", "language": i18n.language(), "scope": win.default_scope(), "show_null": False}
+    columns = [f"COLUNA_COM_NOME_LONGO_{n}" for n in range(40)]
+    found_box, _, _ = win.found_rows_box(1_234_567)
+    return [AboutDialog(win), ColumnsDialog("RANGER_SOACCU", columns, set(), win), DisplayWarning(notice, win),
+            Preferences(general, win.terms_defaults(), False, win), Preferences(general, win.terms_defaults(), True, win),
+            TermsPreferences(win.terms_options(), win), win.exit_box(Path("2026-11-13 DB3 com nome longo.accdb")),
+            win.export_running_box("RANGER_SOACCU_com_nome_longo.xlsx"), found_box, win.found_rows_box(1)[0],
+            win.overwrite_box(1_234)]
+
+
+@pytest.fixture
+def real_font(qapp):
+    """No Windows o modo offscreen nao acha as fontes do sistema e mede com uma fonte generica (botoes de 446 px, a
+    pergunta de exportar presa nos 800 px da tela virtual): carrega a Segoe UI, a do app no Windows. No Linux o
+    offscreen ja usa as fontes do fontconfig."""
+    before = qapp.font()
+    segoe = Path(r"C:\Windows\Fonts\segoeui.ttf")
+    if sys.platform == "win32" and segoe.exists():
+        QFontDatabase.addApplicationFont(str(segoe))
+        qapp.setFont(QFont("Segoe UI", 9))
+    yield
+    qapp.setFont(before)
+
+
+@pytest.mark.parametrize("language", ["en", "es", "pt_BR"])
+def test_every_dialog_keeps_its_contents_inside_and_equal_buttons(qtbot, real_font, language: str) -> None:
+    i18n.set_language(language)
+    try:
+        win = MainWindow()
+        qtbot.addWidget(win)
+        found = []
+        for dialog in every_dialog(win):
+            dialog.show()
+            QApplication.processEvents()
+            found += problems(dialog)
+            dialog.close()
+            dialog.deleteLater()
+        assert found == [], "\n".join(found)
+    finally:
+        i18n.set_language("en")
