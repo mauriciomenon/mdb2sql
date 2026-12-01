@@ -1,0 +1,107 @@
+// Settings saved by Go (theme, language, scopes, Show NULL, Advanced Search defaults) and the Preferences windows
+import { useEffect, useState } from 'react';
+import { LANGS, translate, type Lang, type T } from './i18n';
+import type { Scope, TermPrefs, Theme } from './types';
+import { MATCHES, SCOPES, THEMES } from './logic';
+import { Sized } from './Sized';
+
+type General = { theme: Theme; lang: Lang; scope: Scope; showNull: boolean };
+
+// The radios of one group of a Preferences window, one per line under the title of the group
+function Radios<V extends string>({ title, values, current, text, set }: { title: string; values: V[]; current: V; text: (v: V) => string; set: (v: V) => void }) {
+  return (
+    <fieldset className="pref-group">
+      <legend>{title}</legend>
+      {values.map((v) => (
+        <label key={v}>
+          <input type="radio" name={title} checked={current === v} onChange={() => set(v)} />
+          {text(v)}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+// The Advanced Search preferences (standard 22): the tab's Preferences... (general = null: this run only) or Settings >
+// Preferences... (General = what the Settings menu has, and the Advanced Search defaults, saved); one item per line,
+// a faint line between the groups; OK / Cancel (Esc)
+export function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose }: { terms: TermPrefs; general: General | null; termsFirst: boolean; t: T; onOk: (p: TermPrefs, g: General | null) => void; onClose: () => void }) {
+  const [p, setP] = useState(terms);
+  const [g, setG] = useState(general);
+  const [tab, setTab] = useState<'general' | 'terms'>(general && !termsFirst ? 'general' : 'terms');
+  const sizes = LANGS.flatMap((l) => [translate(l, 'display.ok'), translate(l, 'job.cancel')]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const termsPage = (
+    <>
+      <Radios title={t('menu.termMatch')} values={MATCHES} current={p.match} text={(m) => t(`terms.${m}`)} set={(match) => setP({ ...p, match })} />
+      <hr className="faint" />
+      <Radios title={t('scope.label')} values={SCOPES} current={p.scope} text={(s) => t(`scope.${s}`)} set={(scope) => setP({ ...p, scope })} />
+      <hr className="faint" />
+      <fieldset className="pref-group">
+        <legend>{t('terms.inputLines')}</legend>
+        <label>
+          <input type="checkbox" checked={p.ignoreBlank} onChange={(e) => setP({ ...p, ignoreBlank: e.target.checked })} />
+          {t('terms.ignoreBlank')}
+        </label>
+        <label>
+          <input type="checkbox" checked={p.ignoreDash} onChange={(e) => setP({ ...p, ignoreDash: e.target.checked })} />
+          {t('terms.ignoreDash')}
+        </label>
+      </fieldset>
+    </>
+  );
+  // Enter = OK, as the default button of the other three: only an action button with the focus (OK, Cancel) does
+  // its own action; on an option, a box or a tab Enter is OK (review 30/11)
+  const onEnter = (e: React.KeyboardEvent) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (e.key !== 'Enter' || (b && b.getAttribute('role') !== 'tab')) return;
+    e.preventDefault();
+    onOk(p, g);
+  };
+  return (
+    <div className="backdrop">
+      <div className="about prefs" role="dialog" aria-modal="true" aria-labelledby="prefs-title" onKeyDown={onEnter}>
+        <h2 id="prefs-title">{g ? t('prefs.title') : t('terms.prefsTitle')}</h2>
+        {g && (
+          <div className="tabs" role="tablist">
+            {(['general', 'terms'] as const).map((k) => (
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
+                {k === 'general' ? t('prefs.general') : t('tab.terms')}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="pref-page">
+          {g && tab === 'general' ? (
+            <>
+              <Radios title={t('menu.theme')} values={THEMES} current={g.theme} text={(th) => t(`theme.${th}`)} set={(theme) => setG({ ...g, theme })} />
+              <hr className="faint" />
+              <Radios title={t('menu.language')} values={LANGS} current={g.lang} text={(l) => t(`lang.${l}`)} set={(lang) => setG({ ...g, lang })} />
+              <hr className="faint" />
+              <Radios title={t('menu.searchScope')} values={SCOPES} current={g.scope} text={(s) => t(`scope.${s}`)} set={(scope) => setG({ ...g, scope })} />
+              <hr className="faint" />
+              <label>
+                <input type="checkbox" checked={g.showNull} onChange={(e) => setG({ ...g, showNull: e.target.checked })} />
+                {t('menu.showNull')}
+              </label>
+            </>
+          ) : (
+            termsPage
+          )}
+        </div>
+        <div className="col-actions">
+          <button className="primary end" autoFocus onClick={() => onOk(p, g)}>
+            <Sized text={t('display.ok')} all={sizes} />
+          </button>
+          <button onClick={onClose}>
+            <Sized text={t('job.cancel')} all={sizes} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

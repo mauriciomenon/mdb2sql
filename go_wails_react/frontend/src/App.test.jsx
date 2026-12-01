@@ -5,7 +5,8 @@ import React from 'react';
 import { readdirSync, readFileSync } from 'node:fs';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { vi, beforeEach } from 'vitest';
-import App, { columnCellWidth } from './App.tsx';
+import App from './App.tsx';
+import { columnCellWidth } from './dialogs';
 import { aboutLines, clampLogHeight, clipText, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, termLines, groupDigits, rowKey, rowToTsv, searchRows, statusLine, tsvField, withFilter } from './logic';
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
