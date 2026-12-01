@@ -446,7 +446,7 @@ class DBManager:
         if sort is not None:
             column, desc = sort
             if column not in self.table_columns().get(table_name, ()):
-                raise ValueError(f"column not found: {column}")
+                raise ValueError(tr("error.column_not_found", column=column))
             tie = f", {MARK_KEY}" if keyed else ""
             select += f" ORDER BY {quote(column)} {'DESC' if desc else 'ASC'} NULLS LAST{tie}"
         return self.fetch_rows(select, params, limit, offset)

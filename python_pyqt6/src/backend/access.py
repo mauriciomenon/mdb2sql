@@ -173,10 +173,19 @@ def _tool_env(tools: Path) -> dict[str, str] | None:
     return {**os.environ, "LD_LIBRARY_PATH": os.pathsep.join(p for p in paths if p)}
 
 
+def _check(done: subprocess.CompletedProcess, tool: str) -> None:
+    """Programa do mdbtools que saiu com erro: o nome dele (e a tabela) e o que ele disse (stderr), na lingua do app,
+    como Go e Tauri; nunca o texto do CalledProcessError (ingles, sem o stderr)."""
+    if done.returncode:
+        message = done.stderr.decode("utf-8", "replace").strip() or str(done.returncode)
+        raise RuntimeError(tr("error.tool_failed", tool=tool, message=message))
+
+
 def _run(tools: Path, exe: str, *args: str) -> str:
     done = subprocess.run(
-        [str(tools / exe), *args], capture_output=True, check=True, creationflags=NO_WINDOW, env=_tool_env(tools)
+        [str(tools / exe), *args], capture_output=True, creationflags=NO_WINDOW, env=_tool_env(tools)
     )
+    _check(done, Path(exe).stem)
     return done.stdout.decode("utf-8")
 
 
@@ -237,11 +246,12 @@ def _load_mdbtools(path: Path, lite: sqlite3.Connection, work: Path, progress: P
         def export(index: int, table: str) -> Path:
             csv_path = Path(tmp) / f"{index}.csv"
             with open(csv_path, "wb") as out:
-                subprocess.run(
+                done = subprocess.run(
                     [str(tools / MDBTOOLS[2]), "-0", NULL, "-D", TIMESTAMP, "-T", TIMESTAMP, "-b", "hex",
                      str(path), table],
-                    stdout=out, stderr=subprocess.PIPE, check=True, creationflags=NO_WINDOW, env=_tool_env(tools),
+                    stdout=out, stderr=subprocess.PIPE, creationflags=NO_WINDOW, env=_tool_env(tools),
                 )
+            _check(done, f"{Path(MDBTOOLS[2]).stem} {table}")
             return csv_path
 
         # o mdb-export de uma tabela grande domina o tempo (DB4: RANGER_SOSTAT, 123 colunas, ~27 s): as mais largas

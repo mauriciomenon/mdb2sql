@@ -13,6 +13,7 @@ import pytest
 from backend import access
 from backend.db_manager import DBManager, column_expr
 from backend.temp_store import NAME, open_session, remove_stale, temp_folders
+from shared import i18n
 
 SCHEMA = """-- That file uses encoding ISO-8859-1
 
@@ -358,6 +359,51 @@ def test_failed_conversion_leaves_no_temporary_file(monkeypatch, tmp_path: Path)
     with pytest.raises(RuntimeError, match="broken"):
         DBManager().connect(str(SAMPLE), work_dir=tmp_path)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_failing_mdbtools_program_shows_its_stderr_in_the_app_language(monkeypatch, tmp_path: Path) -> None:
+    # PY-D3 (auditoria 01/12): mdb-export que falha no meio da conversao mostra o programa, a tabela e o que ele disse
+    # (stderr), como Go e Tauri, na lingua do app; antes vinha o "Command '[...]' returned non-zero exit status 1." do
+    # Python, em ingles e sem o stderr
+    tables, _schema, export = access.MDBTOOLS
+
+    def run(args, **kwargs):
+        name = Path(args[0]).name
+        if name == export:
+            done = subprocess.CompletedProcess(args, 1, None, b"Error: couldn't read table T\n")
+        else:
+            out = b"T\n" if name == tables else b"CREATE TABLE [T]\n (\n\t[A]\t\t\tText (8)\n);\n"
+            done = subprocess.CompletedProcess(args, 0, out, b"")
+        if kwargs.get("check"):
+            done.check_returncode()
+        return done
+
+    monkeypatch.setattr(access, "access_reader", lambda: "mdbtools")
+    monkeypatch.setattr(access, "mdbtools_dir", lambda: tmp_path)
+    monkeypatch.setattr(access.subprocess, "run", run)
+    i18n.set_language("pt_BR")
+    try:
+        with pytest.raises(RuntimeError) as failed:
+            access.convert_access(SAMPLE, tmp_path / "out.sqlite")
+    finally:
+        i18n.set_language("en")
+    assert str(failed.value) == "mdb-export T falhou: Error: couldn't read table T"
+
+
+def test_a_locked_session_folder_says_it_in_the_app_language(monkeypatch, tmp_path: Path) -> None:
+    # PY-D3: a trava da pasta temporaria que nao pega (outra sessao com ela) vem do catalogo, nunca "lock ...: " em
+    # ingles
+    from backend import temp_store
+
+    monkeypatch.setattr(temp_store.uuid, "uuid4", lambda: SimpleNamespace(hex="0123456789abcdef"))
+    first = temp_store.SessionDir(tmp_path)
+    i18n.set_language("pt_BR")
+    try:
+        with pytest.raises(OSError, match="^Não foi possível travar a pasta temporária: "):
+            temp_store.SessionDir(tmp_path)
+    finally:
+        i18n.set_language("en")
+        first.close()
 
 
 def test_stale_sessions_are_removed_and_their_converted_files_counted(tmp_path: Path) -> None:

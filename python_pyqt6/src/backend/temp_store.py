@@ -11,6 +11,8 @@ from typing import Iterable
 
 from PyQt6.QtCore import QDir, QLockFile
 
+from shared.i18n import tr
+
 NAME = "mdb2sql-python-pyqt6"
 
 
@@ -32,7 +34,7 @@ class SessionDir:
         self.path = base / uuid.uuid4().hex[:12]
         self.lock = _lock(self.path.with_suffix(".lock"))
         if not self.lock.tryLock(0):
-            raise OSError(f"lock {self.path}.lock: {self.lock.error()}")
+            raise OSError(tr("error.temp_lock", path=f"{self.path}.lock"))
         self.path.mkdir()
 
     def close(self) -> None:

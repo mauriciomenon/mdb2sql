@@ -4,6 +4,24 @@ import duckdb
 import pytest
 
 from backend.db_manager import MARK_KEY, DBManager
+from shared import i18n
+
+
+def test_sort_by_a_missing_column_says_it_in_the_app_language(tmp_path: Path) -> None:
+    # PY-D3 (auditoria 01/12): o texto do app que chega a barra vem do catalogo ("column not found" aparecia em ingles
+    # na tela pt-BR)
+    db_file = tmp_path / "s.duckdb"
+    with duckdb.connect(str(db_file)) as conn:
+        conn.execute("CREATE TABLE t (a INTEGER)")
+    manager = DBManager()
+    manager.connect(str(db_file))
+    i18n.set_language("pt_BR")
+    try:
+        with pytest.raises(ValueError, match="^Coluna não encontrada: nope$"):
+            manager.query_table("t", sort=("nope", False))
+    finally:
+        i18n.set_language("en")
+        manager.close()
 
 
 def _create_duckdb_file(path: Path) -> None:
