@@ -29,6 +29,7 @@ from shared.about import LINKS, about_lines, link_html
 from shared.bundle import resource
 from shared.display import HELP, Notice
 from shared.i18n import every_language, tr
+from ui.top_bar import CONTROL_HEIGHT, bar_width, button_width
 from ui.widgets import ZWSP, FaintLine
 
 # preferencias da Pesquisa Avancada (BRIEF 22): comparacao, onde pesquisar e as linhas que nao viram termo
@@ -177,15 +178,13 @@ class Preferences(QDialog):
 
 
 def same_size(buttons: list, texts: list[str]) -> None:
-    """Os botoes de uma caixa com a mesma largura e altura: as do maior texto de `texts` (os 3 idiomas), entao a caixa
-    nao muda com o idioma nem com o texto de cada botao."""
-    probe = QPushButton()  # !T: same style and font as the dialog buttons (no style sheet on them)
-    size = QSize()
-    for text in texts:
-        probe.setText(text)
-        size = size.expandedTo(probe.sizeHint())
+    """Os botoes de uma caixa com a mesma largura e altura, iguais nas 4 versoes (decisoes 1 e 2 de 01/12): os 29 px
+    da barra de cima e o maior texto de `texts` (os 3 idiomas) com 16 px de cada lado, nunca mais estreitos que os
+    botoes da barra de cima; a caixa nao muda com o idioma nem com o texto de cada botao."""
+    metrics = QPushButton().fontMetrics()  # !T: the font of the dialog buttons, as the top bar measures its own
+    width = max(button_width(metrics, texts), bar_width(metrics))
     for button in buttons:
-        button.setFixedSize(size)
+        button.setFixedSize(width, CONTROL_HEIGHT)
 
 
 class AboutDialog(QDialog):
@@ -222,7 +221,9 @@ class AboutDialog(QDialog):
         top.addLayout(text, 1)
 
         buttons = QDialogButtonBox()
-        buttons.addButton(tr("button.close"), QDialogButtonBox.ButtonRole.AcceptRole).setDefault(True)  # Enter
+        close = buttons.addButton(tr("button.close"), QDialogButtonBox.ButtonRole.AcceptRole)
+        close.setDefault(True)  # Enter
+        same_size([close], every_language("button.close"))
         buttons.accepted.connect(self.accept)
 
         layout = QVBoxLayout(self)
@@ -316,8 +317,7 @@ class DisplayWarning(QDialog):
         ok = QPushButton(tr("button.ok"))
         ok.setDefault(True)
         ok.clicked.connect(self.accept)
-        if notice.command:
-            same_size([copy, ok], every_language("display.copy") + every_language("button.ok"))
+        same_size([copy, ok] if notice.command else [ok], every_language("display.copy") + every_language("button.ok"))
         bottom = QHBoxLayout()
         bottom.addWidget(self.help)
         bottom.addStretch(1)

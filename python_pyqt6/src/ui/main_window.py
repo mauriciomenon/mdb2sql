@@ -16,7 +16,7 @@ from backend import temp_store
 from backend.db_manager import DBManager
 from shared.about import app_title
 from shared.bundle import resource
-from shared.i18n import counted, every_language, tr
+from shared.i18n import counted, tr
 from ui.actions import Actions
 from ui.data_filters import DataFilters
 from ui.data_marks import DataMarks
@@ -33,7 +33,7 @@ from ui.schema_tab import SchemaTab
 from ui.sidebar import TABLES_STYLE, Sidebar
 from ui.sql_tab import SqlTab
 from ui.terms_tab import TermsTab
-from ui.top_bar import CONTROL_HEIGHT, TAB_HEIGHT, TopBar
+from ui.top_bar import CONTROL_HEIGHT, TAB_HEIGHT, TopBar, bar_width
 from ui.widgets import TabBar
 from ui.worker import DatabaseWorker
 
@@ -210,15 +210,11 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         # BRIEF 22: os botoes da barra de cima e da Pesquisa Avancada com a mesma largura e altura: o maior texto nos 3
         # idiomas com 16 px de cada lado, nunca do tamanho do proprio texto; medido de novo quando a fonte muda
         # (changeEvent), a altura e a do mockup
-        keys = {self.open_button: "button.open", self.export_button: "button.export",
-                self.terms_clear_button: "terms.clear", self.terms_run_button: "terms.search_button",
-                self.terms_prefs_button: "terms.preferences", self.terms_export_button: "button.export",
-                self.terms_copy_rows_button: "terms.copy_rows", self.terms_save_button: "button.save",
-                self.not_found_copy: "action.copy"}
-        metrics = self.open_button.fontMetrics()
-        width = max(metrics.horizontalAdvance(text.replace("&", "")) for key in keys.values()
-                    for text in every_language(key)) + 32
-        for button in keys:
+        # (os textos em BAR_KEYS; os botoes de dialogo nunca ficam mais estreitos que estes)
+        width = bar_width(self.open_button.fontMetrics())
+        for button in (self.open_button, self.export_button, self.terms_clear_button, self.terms_run_button,
+                       self.terms_prefs_button, self.terms_export_button, self.terms_copy_rows_button,
+                       self.terms_save_button, self.not_found_copy):
             button.setFixedSize(width, CONTROL_HEIGHT)
 
     def changeEvent(self, event) -> None:  # noqa: N802 (Qt)

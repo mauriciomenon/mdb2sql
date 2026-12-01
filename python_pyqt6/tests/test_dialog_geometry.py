@@ -18,6 +18,7 @@ from shared import i18n
 from shared.display import decide
 from ui.dialogs import AboutDialog, ColumnsDialog, DisplayWarning, Preferences, TermsPreferences
 from ui.main_window import MainWindow
+from ui.top_bar import CONTROL_HEIGHT
 
 CHECKED = (QAbstractButton, QLabel, QLineEdit, QComboBox)
 
@@ -45,6 +46,20 @@ def problems(dialog: QDialog) -> list[str]:
     for row in rows.values():
         if len({w for _, w, _ in row}) > 1 or len({h for _, _, h in row}) > 1:
             found.append(f"{type(dialog).__name__}: botoes diferentes na mesma linha {row}")
+    return found
+
+
+def button_problems(dialog: QDialog, common: int) -> list[str]:
+    """Decisoes 1 e 2 (01/12, iguais nas 4): botao de dialogo com os 29 px da barra de cima e nunca mais estreito que a
+    largura comum dos botoes dela nem que o proprio texto com 16 px de cada lado."""
+    found = []
+    for button in dialog.findChildren(QPushButton):
+        if not button.isVisibleTo(dialog):
+            continue
+        text = button.fontMetrics().horizontalAdvance(button.text().replace("&", "")) + 32
+        if button.height() != CONTROL_HEIGHT or button.width() < max(common, text):
+            found.append(f"{type(dialog).__name__}: '{button.text()}' {button.width()}x{button.height()}"
+                         f" (comum {common}x{CONTROL_HEIGHT}, texto {text})")
     return found
 
 
@@ -86,6 +101,7 @@ def test_every_dialog_keeps_its_contents_inside_and_equal_buttons(qtbot, real_fo
             dialog.show()
             QApplication.processEvents()
             found += problems(dialog)
+            found += button_problems(dialog, win.open_button.width())
             dialog.close()
             dialog.deleteLater()
         assert found == [], "\n".join(found)

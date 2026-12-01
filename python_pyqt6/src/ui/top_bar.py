@@ -3,10 +3,13 @@
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
 from pathlib import Path
+from typing import Iterable
 
 from PyQt6.QtCore import QPoint, QTimer
+from PyQt6.QtGui import QFontMetrics
 from PyQt6.QtWidgets import QHBoxLayout, QMenu, QPushButton, QSizePolicy, QToolBar, QWidget
 
+from shared.i18n import every_language
 from ui.widgets import PathEdit
 
 # faixa de cima do mockup v8 (y a partir do topo da area interna): menu 0-30 com a linha (do estilo, no topo da barra
@@ -15,6 +18,20 @@ MENU_HEIGHT = 30
 TOP_BAR_HEIGHT = 48
 CONTROL_HEIGHT = 29  # campo do caminho e todos os botoes da barra de cima e da Pesquisa Avancada
 TAB_HEIGHT = 33
+# textos dos 9 botoes da barra de cima e da Pesquisa Avancada (Abrir..., Exportar..., Limpar, Pesquisar,
+# Preferencias..., Exportar..., Copiar Dados, Salvar, Copiar): a largura comum deles vem do maior
+BAR_KEYS = ("button.open", "button.export", "terms.clear", "terms.search_button", "terms.preferences",
+            "terms.copy_rows", "button.save", "action.copy")
+
+
+def button_width(metrics: QFontMetrics, texts: Iterable[str]) -> int:
+    """O maior dos textos com 16 px de cada lado (o & do atalho nao conta)."""
+    return max(metrics.horizontalAdvance(text.replace("&", "")) for text in texts) + 32
+
+
+def bar_width(metrics: QFontMetrics) -> int:
+    """A largura comum dos botoes da barra de cima e da Pesquisa Avancada: o maior texto deles nos 3 idiomas."""
+    return button_width(metrics, (text for key in BAR_KEYS for text in every_language(key)))
 
 
 class TopBar:
