@@ -106,9 +106,12 @@ Debian - dist/debian/amd64/
     $env:MDB2SQL_TEST_OUT = 'C:\copia\saida'             (opcional: exporta .duckdb/.sqlite/.xlsx e confere)
     zig build test -Doptimize=ReleaseSafe --summary all
   Protocolo de desempenho (REGRA_DESEMPENHO): com $env:MDB2SQL_PERF = '1' e as variaveis acima, o mesmo teste mede 3
-  vezes (mediana) cada leitor: ate a lista de tabelas, ate a 1a tabela, conversao (e, no mdbtools, o tempo esperando
-  o mdb-export e gravando o SQLite), reabrir o SQLite salvo, exportar para SQLite e DuckDB, e abrir os arquivos de
-  referencia (.sqlite e o .duckdb de mesmo nome).
+  vezes (mediana) cada leitor: ate a lista e a 1a tabela, ate as contagens de linhas, conversao (e, no mdbtools, o
+  tempo esperando o mdb-export e gravando o SQLite), reabrir o SQLite salvo, exportar para SQLite e DuckDB, e abrir os
+  arquivos de referencia (.sqlite e o .duckdb de mesmo nome).
+  Tempo da abertura na ordem da tela: $env:MDB2SQL_PERF_OPEN = 'C:\copia\DB3.sqlite;C:\copia\DB3.accdb' (COPIAS) e
+  zig build test -Doptimize=ReleaseSafe: os trabalhos .open (a lista e a 1a tabela) e .counts (coluna Linhas), 3 vezes
+  por arquivo, mediana em segundos.
   Variaveis do programa: MDB2SQL_DB_PATH (arquivo aberto ao iniciar), MDB2SQL_ACCESS_READER=odbc|mdbtools|auto.
   Temporarios do programa: <TEMP>/mdb2sql-zig/<pid>-<n>.sqlite (o SQLite convertido) e os CSVs do mdbtools.
 

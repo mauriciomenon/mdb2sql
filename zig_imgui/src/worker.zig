@@ -8,7 +8,7 @@ const exporter = @import("exporter.zig");
 const access = @import("access.zig");
 const Allocator = std.mem.Allocator;
 
-pub const Kind = enum { open, select, reload, sql, export_, search_all, terms, terms_page, terms_copy };
+pub const Kind = enum { open, counts, select, reload, sql, export_, search_all, terms, terms_page, terms_copy };
 const terms = dbm.terms;
 
 // Busca em todas as tabelas: tabela (indice em db.table_names) e linhas encontradas
@@ -114,7 +114,7 @@ pub const Req = struct {
 pub const Out = struct {
     kind: Kind,
     err: ?anyerror = null, // error.DuckDb/Failed: texto em db.lastError()
-    counts: []u64 = &.{}, // open: linhas por tabela, na ordem de db.table_names
+    counts: []u64 = &.{}, // counts: linhas por tabela, na ordem de db.table_names
     source: ?dbm.Source = null, // open: por onde o arquivo foi lido
     table: ?usize = null,
     schema: ?dbm.Grid = null, // open, select
@@ -171,6 +171,18 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
                 try db.openReadOnly(path);
                 out.source = db.source;
             }
+            // a lista e a 1a tabela vao para a tela sem esperar as contagens (o trabalho .counts, depois)
+            const names = db.table_names;
+            if (names.len == 0) return;
+            var index: usize = 0;
+            for (names, 0..) |n, i| {
+                if (std.ascii.eqlIgnoreCase(n, req.table_name)) index = i;
+            }
+            try loadTable(db, index, "", req.limit, &.{}, out);
+        },
+        // !T: Row counts of the table list (the Rows column), a job of its own after the open: 32 tables per query,
+        // stopping between blocks (Cancel, another file opening, this one closing: Slot.stopCounts)
+        .counts => {
             const names = db.table_names;
             out.counts = try gpa.alloc(u64, names.len);
             progress.begin(names.len);
@@ -181,12 +193,6 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
                 try db.countMany(names[first..end], out.counts[first..end]);
                 progress.add(end - first);
             }
-            if (names.len == 0) return;
-            var index: usize = 0;
-            for (names, 0..) |n, i| {
-                if (std.ascii.eqlIgnoreCase(n, req.table_name)) index = i;
-            }
-            try loadTable(db, index, "", req.limit, &.{}, out);
         },
         .select => try loadTable(db, req.table, std.mem.sliceTo(&req.search, 0), req.limit, req.marks, out),
         .reload => {
@@ -465,6 +471,12 @@ pub const Slot = struct {
         s.progress.cancel.store(true, .monotonic);
         s.db.interrupt();
     }
+
+    // Outro arquivo vai abrir, ou este fecha: as contagens dele param (os numeros seriam do arquivo que sai); qualquer
+    // outro trabalho segue
+    pub fn stopCounts(s: *Slot) void {
+        if (s.busyWith(.counts)) s.cancel();
+    }
 };
 
 // -------------------------------------------------------------------- tests
@@ -496,7 +508,7 @@ test "jobs run on a worker thread: open, select, reload, sql, export, errors" {
     var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
     try t.expect(slot.poll() == null and slot.wait() == null);
 
-    // open: contagens de todas as tabelas + schema e primeira pagina da tabela pedida
+    // open: a lista + schema e primeira pagina da tabela pedida, sem as contagens (vem no .counts, logo abaixo)
     slot.req = .{ .kind = .open, .table_name = "PEOPLE" };
     setZ(&slot.req.path, path);
     try slot.start();
@@ -505,10 +517,10 @@ test "jobs run on a worker thread: open, select, reload, sql, export, errors" {
     try t.expect(!slot.busy() and slot.poll() == null);
     try t.expect(out.err == null);
     try t.expectEqual(.duckdb, out.source.?);
-    try t.expectEqual(3, out.counts.len);
+    try t.expectEqual(3, db.table_names.len);
+    try t.expectEqual(0, out.counts.len);
     const people = out.table.?;
     try t.expectEqualStrings("people", db.table_names[people]);
-    try t.expectEqual(4, out.counts[people]);
     try t.expectEqual(3, out.columns.len);
     try t.expectEqual(4, out.total);
     try t.expectEqual(4, out.data.?.rows.len);
@@ -516,6 +528,17 @@ test "jobs run on a worker thread: open, select, reload, sql, export, errors" {
     out.schema = null;
     defer schema.deinit();
     const columns = out.columns;
+    out.deinit(t.allocator);
+
+    // counts: as linhas de todas as tabelas, na ordem da lista
+    slot.req = .{ .kind = .counts };
+    try slot.start();
+    out = slot.wait().?;
+    try t.expect(out.err == null);
+    try t.expectEqual(3, out.counts.len);
+    try t.expectEqual(4, out.counts[people]);
+    try t.expectEqual(250, out.counts[out_table(&db, "big")]);
+    try t.expectEqual(0, out.counts[out_table(&db, "strict")]);
     out.deinit(t.allocator);
 
     // reload: busca sem acento, ordenacao desc
@@ -682,6 +705,98 @@ test "cancel interrupts a long query and the next job still works" {
     defer out.deinit(t.allocator);
     try t.expect(out.err == null);
     try t.expectEqualStrings("42", out.result.?.rows[0][0].?);
+}
+
+fn stamp() std.Io.Timestamp {
+    return std.Io.Timestamp.now(t.io, .awake);
+}
+
+fn since(t0: std.Io.Timestamp) i64 {
+    return t0.durationTo(stamp()).toMilliseconds();
+}
+
+// O trabalho termina em ate `ms`; passou do prazo: cancela e devolve null (o teste falha em vez de travar)
+fn waitAtMost(slot: *Slot, ms: i64) !?Out {
+    const t0 = stamp();
+    while (since(t0) < ms) {
+        if (slot.poll()) |o| return o;
+        try std.Thread.yield();
+    }
+    slot.cancel();
+    var late = slot.wait().?;
+    late.deinit(t.allocator);
+    return null;
+}
+
+test "open shows the list and the first table before the row counts; another file opening stops the counts" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b1: [256]u8 = undefined;
+    const slow = dbm.tmpPath(&b1, &tmp, "slow.duckdb");
+    var b2: [256]u8 = undefined;
+    const other = dbm.tmpPath(&b2, &tmp, "other.duckdb");
+    try dbm.makeSample(other);
+    {
+        // contador lento: contar a view "slow" levaria horas (10^12 linhas filtradas)
+        var w = dbm.Db.init(t.allocator);
+        defer w.close();
+        try w.open(slow, false);
+        try w.exec("CREATE TABLE a AS SELECT range AS n FROM range(7)");
+        try w.exec("CREATE VIEW slow AS SELECT range AS n FROM range(1000000000000) WHERE hash(range) % 7 = 3");
+    }
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
+
+    // abrir: a lista inteira e a 1a tabela com as linhas, sem contar nada
+    slot.req = .{ .kind = .open };
+    setZ(&slot.req.path, slow);
+    try slot.start();
+    var out = (try waitAtMost(&slot, 20_000)) orelse return error.OpenWaitedForTheCounts;
+    try t.expect(out.err == null);
+    try t.expectEqual(2, db.table_names.len);
+    try t.expectEqual(0, out.counts.len);
+    try t.expectEqualStrings("a", db.table_names[out.table.?]);
+    try t.expectEqual(7, out.data.?.rows.len);
+    out.deinit(t.allocator);
+
+    // outro trabalho rodando: stopCounts nao o para
+    slot.req = .{ .kind = .sql };
+    setZ(&slot.req.sql, "SELECT COUNT(*) FROM range(300000000)");
+    try slot.start();
+    slot.stopCounts();
+    out = slot.wait().?;
+    try t.expect(out.err == null);
+    try t.expectEqualStrings("300000000", out.result.?.rows[0][0].?);
+    out.deinit(t.allocator);
+
+    // as contagens rodando no contador lento; outro arquivo vai abrir: a UI chama stopCounts e elas param logo
+    slot.req = .{ .kind = .counts };
+    try slot.start();
+    try t.io.sleep(.fromMilliseconds(300), .awake);
+    try t.expect(slot.busyWith(.counts) and !slot.done.load(.acquire)); // ainda contando "slow"
+    slot.stopCounts();
+    out = (try waitAtMost(&slot, 10_000)) orelse return error.CountsDidNotStop;
+    try t.expectEqual(error.Canceled, out.err.?);
+    out.deinit(t.allocator);
+
+    // o outro arquivo abre e as contagens dele sao as dele
+    slot.req = .{ .kind = .open };
+    setZ(&slot.req.path, other);
+    try slot.start();
+    out = slot.wait().?;
+    try t.expect(out.err == null);
+    try t.expectEqual(3, db.table_names.len);
+    out.deinit(t.allocator);
+    slot.req = .{ .kind = .counts };
+    try slot.start();
+    out = slot.wait().?;
+    defer out.deinit(t.allocator);
+    try t.expect(out.err == null);
+    try t.expectEqual(4, out.counts[out_table(&db, "people")]);
+    try t.expectEqual(250, out.counts[out_table(&db, "big")]);
+    try t.expectEqual(0, out.counts[out_table(&db, "strict")]);
 }
 
 // Sessao longa: abre e reabre (DuckDB e SQLite), troca de tabela, erra SQL, pede resultado enorme,
@@ -1084,4 +1199,76 @@ test "identical rows of a table without rowid are one row for the marks" {
 fn out_table(db: *dbm.Db, name: []const u8) usize {
     for (db.table_names, 0..) |n, i| if (std.mem.eql(u8, n, name)) return i;
     return 0;
+}
+
+// Protocolo de tempo da abertura (onda 2 da 1.4.1): MDB2SQL_PERF_OPEN=<arquivo>[;<arquivo>...] (COPIAS dos bancos).
+// Os trabalhos do programa na ordem da UI, 3 vezes por arquivo, mediana em segundos: a = so o passo que faz a lista
+// (openReadOnly ou access.open, o que o .open chama primeiro); b = o .open (a lista e a 1a tabela chegam juntas na
+// tela); c = b + o .counts (a coluna Linhas). Sem o trabalho .counts (codigo anterior), c = b.
+test "open timing protocol: list, first table, row counts (optional)" {
+    const env = t.environ.getAlloc(t.allocator, "MDB2SQL_PERF_OPEN") catch return error.SkipZigTest;
+    defer t.allocator.free(env);
+    const opts: access.Options = .{ .tools_dir = "mdbtools", .temp_dirs = &.{".zig-cache/tmp"} };
+    var it = std.mem.splitScalar(u8, env, ';');
+    while (it.next()) |path| {
+        var ms: [3][3]i64 = undefined; // a, b, c de cada execucao
+        var tables: usize = 0;
+        var rows: u64 = 0;
+        for (0..3) |rep| {
+            {
+                var db = dbm.testDb();
+                defer db.close();
+                try db.start();
+                var p: exporter.Progress = .{};
+                var conv: access.TempPath = .{};
+                defer access.deleteQuiet(t.io, conv.slice());
+                const t0 = stamp();
+                if (try query.sourceKind(path) == .access) _ = try access.open(&db, t.io, path, opts, &p, &conv) else try db.openReadOnly(path);
+                ms[rep][0] = since(t0);
+                db.closeSource();
+            }
+            var db = dbm.testDb();
+            defer db.close();
+            try db.start();
+            var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io, .access = opts } };
+            slot.req = .{ .kind = .open };
+            setZ(&slot.req.path, path);
+            const t0 = stamp();
+            try slot.start();
+            var out = slot.wait().?;
+            ms[rep][1] = since(t0);
+            defer {
+                db.closeSource();
+                access.deleteQuiet(t.io, out.converted.slice());
+            }
+            if (out.err) |e| {
+                std.debug.print("{s}: {s}\n", .{ path, db.lastError() });
+                out.deinit(t.allocator);
+                return e;
+            }
+            const counts = out.counts;
+            out.counts = &.{};
+            defer t.allocator.free(counts);
+            out.deinit(t.allocator);
+            var later: Out = .{ .kind = .open };
+            defer later.deinit(t.allocator);
+            if (comptime @hasField(Kind, "counts")) {
+                slot.req = .{ .kind = @field(Kind, "counts") };
+                try slot.start();
+                later = slot.wait().?;
+                if (later.err) |e| return e;
+            }
+            ms[rep][2] = since(t0);
+            tables = db.table_names.len;
+            rows = 0;
+            for (if (later.counts.len > 0) later.counts else counts) |n| rows += n;
+        }
+        var med: [3]f64 = undefined;
+        for (&med, 0..) |*m, k| {
+            var col = [3]i64{ ms[0][k], ms[1][k], ms[2][k] };
+            std.mem.sort(i64, &col, {}, std.sort.asc(i64));
+            m.* = @as(f64, @floatFromInt(col[1])) / 1000.0;
+        }
+        std.debug.print("perf {s}: {d} tables, {d} rows; median of 3 (s): a {d:.2}, b {d:.2}, c {d:.2}; ms a/b/c per run: {any}\n", .{ std.fs.path.basename(path), tables, rows, med[0], med[1], med[2], ms });
+    }
 }

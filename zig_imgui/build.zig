@@ -169,14 +169,21 @@ pub fn build(b: *std.Build) void {
             .{ "sqlite_scanner.duckdb_extension", sqlite_ext },
         }) catch @panic("OOM");
         for (mdbtools_files) |f| items.append(b.allocator, .{ b.fmt("mdbtools\\{s}", .{f}), mdbtools_dir.path(b, f) }) catch @panic("OOM");
+        // nome da pasta de extracao: hash dos arquivos comprimidos calculado aqui, uma vez (pack --hash)
+        const run_hash = b.addRunArtifact(pack);
+        run_hash.addArg("--hash");
+        const hash_txt = run_hash.addOutputFileArg("hash.txt");
         for (items.items, 0..) |item, i| {
             const run_pack = b.addRunArtifact(pack);
             run_pack.addFileArg(item[1]);
             const gz = run_pack.addOutputFileArg(b.fmt("{d}.gz", .{i}));
             _ = payload.addCopyFile(gz, b.fmt("{d}.gz", .{i}));
             payload_src.print(b.allocator, "    .{{ .name = \"{f}\", .data = @embedFile(\"{d}.gz\") }},\n", .{ std.zig.fmtString(item[0]), i }) catch @panic("OOM");
+            run_hash.addArg(item[0]);
+            run_hash.addFileArg(gz);
         }
-        payload_src.appendSlice(b.allocator, "};\n") catch @panic("OOM");
+        payload_src.appendSlice(b.allocator, "};\npub const hash = @embedFile(\"hash.txt\");\n") catch @panic("OOM");
+        _ = payload.addCopyFile(hash_txt, "hash.txt");
         const payload_zig = payload.add("payload.zig", payload_src.items);
         const onefile = b.addExecutable(.{
             .name = "mdb2sql-zig-onefile",

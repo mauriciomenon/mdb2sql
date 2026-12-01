@@ -171,7 +171,7 @@ const Capture = struct {
         if (app.slot.busy() or app.want_open or app.want_reload or app.want_run or app.want_select != null or app.want_global or
             app.search_wait.due != null or app.want_filter != null or app.want_unfilter != null or app.want_clear_filters or
             app.want_close or app.want_save != null or app.want_mark != null or app.want_unmark_all or
-            app.want_terms or app.want_terms_page != null or app.want_terms_copy) return false;
+            app.want_terms or app.want_terms_page != null or app.want_terms_copy or app.counts_due) return false;
         return app.db.isOpen() and app.selected != null;
     }
 
@@ -1195,7 +1195,8 @@ const App = struct {
     path: [1024:0]u8 = @splat(0),
     loaded_path: [1024:0]u8 = @splat(0), // arquivo aberto agora (pasta padrao dos dialogos de salvar)
     source: ?dbm.Source = null,
-    counts: []u64 = &.{}, // linhas por tabela, mesma ordem de db.table_names
+    counts: []u64 = &.{}, // linhas por tabela, mesma ordem de db.table_names (vazio ate o trabalho .counts voltar)
+    counts_due: bool = false, // o arquivo abriu e as contagens dele ainda nao foram pedidas
     table_filter: [128:0]u8 = @splat(0),
     table_filter_applied: [128:0]u8 = @splat(0), // o que filtra a lista: o texto da caixa 300 ms depois da ultima tecla
     table_filter_wait: dbm.gridtools.Debounce = .{},
@@ -1558,6 +1559,11 @@ const App = struct {
         return app.slot.busyWith(.open);
     }
 
+    // Outro arquivo vai abrir (Abrir, Reabrir) ou este fecha: as contagens do que sai param (Slot.stopCounts)
+    fn leaving(app: *const App) bool {
+        return app.want_open or app.want_close or app.want_refresh;
+    }
+
     // Copia o estado da UI para o pedido e dispara a thread
     fn start(app: *App, kind: worker.Kind) void {
         const r = &app.slot.req;
@@ -1595,6 +1601,7 @@ const App = struct {
                 r.table_name = app.start_table;
                 app.start_table = "";
             },
+            .counts => app.counts_due = false,
             .select => {
                 r.table = app.want_select orelse return;
                 app.page = 0; // outra tabela: pagina 1
@@ -1666,6 +1673,8 @@ const App = struct {
                 app.updateTitle();
                 // o SQLite convertido existe mesmo se a contagem foi cancelada: a UI fica com ele
                 if (out.converted.len > 0) app.converted = .{ .tmp = out.converted, .source = app.slot.req.path };
+                // a coluna Linhas vem depois, pelo trabalho .counts (update o dispara quando nada mais foi pedido)
+                app.counts_due = app.db.isOpen() and out.err == null;
                 if (app.db.isOpen() and out.err == null) {
                     app.setLoadedStatus(true);
                     app.rememberDir(zstr(&app.slot.req.path));
@@ -1678,6 +1687,15 @@ const App = struct {
                 }
                 app.start_sql = false;
                 if (out.err == null) app.takeTable(&out, "");
+            },
+            .counts => {
+                if (out.err == null and out.counts.len == app.db.table_names.len) {
+                    app.gpa.free(app.counts);
+                    app.counts = out.counts;
+                    out.counts = &.{};
+                }
+                // parou porque outro arquivo vai abrir ou este fecha: nada a dizer (o que vem a seguir troca o status)
+                if (out.err) |e| if (e == error.Canceled and app.leaving()) return;
             },
             .select => if (out.err == null) {
                 app.clearTable();
@@ -1977,6 +1995,7 @@ const App = struct {
         app.db.closeSource();
         app.gpa.free(app.counts);
         app.counts = &.{};
+        app.counts_due = false;
         app.freeMarks();
         app.source = null;
         app.loaded_path = @splat(0);
@@ -2032,7 +2051,9 @@ const App = struct {
             app.exit_ask = null;
             app.exitUnlessUnsaved();
         }
-        if (app.slot.busy()) return; // um trabalho por vez; os pedidos abaixo ficam para depois
+        if (app.leaving()) app.slot.stopCounts();
+        // um trabalho por vez; os pedidos abaixo ficam para depois (e nenhum antes do DuckDB nascer, depois do 1o quadro)
+        if (app.slot.busy() or app.db.conn == null) return;
         if (app.exit_ask != null or app.quit) return; // esperando a resposta da pergunta de saida
         if (app.want_close) {
             app.want_close = false;
@@ -2097,6 +2118,8 @@ const App = struct {
         } else if (app.want_terms_copy) {
             app.want_terms_copy = false;
             app.start(.terms_copy);
+        } else if (app.counts_due) {
+            app.start(.counts); // por ultimo: o que o usuario pede passa na frente
         }
     }
 
@@ -3044,6 +3067,7 @@ const App = struct {
             var wb: [600]u8 = undefined;
             const what = switch (r.kind) {
                 .open => if (query.sourceKind(zstr(&r.path)) catch .duckdb == .access) tr("busy_converting") else tr("busy_opening"),
+                .counts => tr("busy_opening"), // a ultima parte da abertura: a coluna Linhas (so aparece se passar de 0.15 s)
                 .select, .reload, .terms_page => tr("busy_loading"),
                 .sql, .terms_copy => tr("busy_running"),
                 .export_ => tr("busy_exporting"),
@@ -3056,7 +3080,7 @@ const App = struct {
                 },
             };
             textT("busy_elapsed", .{ what, elapsed });
-            if (total > 0 and (r.kind == .open or r.kind == .export_ or r.kind == .search_all or r.kind == .terms)) {
+            if (total > 0 and (r.kind == .open or r.kind == .counts or r.kind == .export_ or r.kind == .search_all or r.kind == .terms)) {
                 ig.igSameLine(0, -1);
                 var buf: [64]u8 = undefined;
                 const unit = if (r.kind != .export_ or r.export_kind.countsTables()) i18n.trCount("unit_tables", total) else i18n.trCount("unit_rows", total);
@@ -4124,8 +4148,6 @@ fn run(init: std.process.Init) !void {
     } } };
     defer app.deinit();
     app.gtk_theme = init.environ_map.get("GTK_THEME") orelse "";
-    // a instancia DuckDB do programa nasce aqui, na thread da UI (ver db.zig)
-    try app.db.start();
 
     // Argumentos: caminho do banco e estado inicial opcional
     const args = try init.minimal.args.toSlice(arena);
@@ -4263,7 +4285,11 @@ fn run(init: std.process.Init) !void {
     // parado (sem trabalho em curso e alguns quadros depois do ultimo evento) espera um evento ou 250 ms, em vez de
     // redesenhar 60 vezes por segundo (revisao 30/11); o cursor que pisca e os textos com hora seguem a 4 quadros/s
     var idle_frames: u32 = 0;
+    var drawn = false; // o 1o quadro ja foi desenhado
     while (!app.quit) {
+        // a instancia DuckDB do programa nasce aqui, na thread da UI, depois do 1o quadro na tela (a janela nao espera
+        // por ela) e antes de qualquer trabalho: update so dispara trabalhos com ela de pe (ver db.zig)
+        if (drawn and app.db.conn == null) try app.db.start();
         if (capture == null and !app.slot.busy() and idle_frames > 3) {
             const t0 = glfw.getTime();
             glfw.waitEventsTimeout(0.25);
@@ -4303,6 +4329,7 @@ fn run(init: std.process.Init) !void {
         gl.clearColor(0.1, 0.1, 0.1, 1);
         gl.clear(0x4000); // GL_COLOR_BUFFER_BIT
         ImGui_ImplOpenGL3_RenderDrawData(ig.igGetDrawData());
+        drawn = true;
         if (capture_on) if (capture) |*c| {
             if (c.after(&app, init.io)) break;
             continue; // janela invisivel: nada para mostrar

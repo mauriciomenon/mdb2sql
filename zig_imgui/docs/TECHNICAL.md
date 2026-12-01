@@ -137,6 +137,23 @@ batches of 8 that waited for the slowest). Table and row counts stay identical t
 real-file test checks every table). Most of the remaining mdbtools time is each `mdb-export` process reading the
 file's catalog again (about 0.3 s per table, 287 tables).
 
+### Opening order (1.4.1)
+
+The open job brings the table list and the first table; the row counts of the list (Rows column) follow as a job of
+their own (`counts` in `src/worker.zig`), after anything the user asked for, stopped by Cancel, by opening another
+file or by closing this one. DuckDB starts after the first frame is on screen, and the single executable gets its
+extraction folder name from a hash made at build time (`pack --hash`; before, it hashed its 37 MB payload on every
+start). Seconds, copies of DB3 (287 tables), timing protocol of README-BUILD.txt, median of 3:
+
+| Case | before: list + first table + counts | now: list + first table | now: counts done |
+|---|---|---|---|
+| DB3.sqlite | 0.35 | 0.15 | 0.32 |
+| DB3.duckdb | 0.13 | 0.05 | 0.13 |
+| DB3.accdb (ODBC) | 3.9 | 3.5 | 3.7 |
+
+From the start of the program until its window is visible (median of 7): the program folder exe 0.17 -> 0.15 s, the
+single executable (already extracted) 0.20 -> 0.17 s.
+
 ## Build
 
 ```powershell

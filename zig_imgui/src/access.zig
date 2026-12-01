@@ -1296,12 +1296,13 @@ test "performance protocol: Access through the readers, saved SQLite, exports, r
             _ = try open(&db, t.io, path, .{ .forced = reader, .tools_dir = tools, .temp_dirs = &.{".zig-cache/tmp"} }, &p, &out);
             conv[run] = t0.durationTo(now()).toMilliseconds();
             st[run] = stats;
+            // a ordem do programa (1.4.1): a lista e a 1a tabela, depois as contagens da coluna Linhas
+            try firstTable(&db);
+            first[run] = t0.durationTo(now()).toMilliseconds();
             const counts = try t.allocator.alloc(u64, db.table_names.len);
             defer t.allocator.free(counts);
             try db.countMany(db.table_names, counts);
             list[run] = t0.durationTo(now()).toMilliseconds();
-            try firstTable(&db);
-            first[run] = t0.durationTo(now()).toMilliseconds();
             // exportar a partir do Access aberto
             var eb: [2][64]u8 = undefined;
             const outs = [_][]const u8{
@@ -1323,7 +1324,7 @@ test "performance protocol: Access through the readers, saved SQLite, exports, r
             reopen[run] = try openAndCount(saved);
             for ([_][]const u8{ outs[0], outs[1], saved }) |f| deleteQuiet(t.io, f);
         }
-        std.debug.print("  {s}: table list {d:.1} | first table {d:.1} | conversion {d:.1}", .{ reader, median3(list), median3(first), median3(conv) });
+        std.debug.print("  {s}: table list and first table {d:.1} | row counts {d:.1} | conversion {d:.1}", .{ reader, median3(first), median3(list), median3(conv) });
         if (std.mem.eql(u8, reader, "mdbtools")) std.debug.print(" (schema {d:.1}, waiting mdb-export {d:.1}, writing SQLite {d:.1})", .{
             median3(.{ st[0].schema_ms, st[1].schema_ms, st[2].schema_ms }),
             median3(.{ st[0].export_wait_ms, st[1].export_wait_ms, st[2].export_wait_ms }),
