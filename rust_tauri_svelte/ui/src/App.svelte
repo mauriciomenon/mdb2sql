@@ -10,6 +10,8 @@
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount, tick } from 'svelte';
   import Grid from './Grid.svelte';
+  import Menu from './Menu.svelte';
+  import TopBar from './TopBar.svelte';
   import {
     ROW_ID,
     columnCellWidth,
@@ -28,7 +30,6 @@
     clipText,
     enterIsOk,
     groupDigits,
-    sameButtonWidth,
     termLines,
     termsOutcome,
     toggleFavorite,
@@ -40,7 +41,7 @@
     withIds,
   } from './grid.js';
   import { LANGS, describe, translator } from './i18n.js';
-  import { EXPORT_MENU, LIMITS, MATCHES, MENUS, SCOPES, THEMES } from './menus.js';
+  import { EXPORT_MENU, LIMITS, MATCHES, SCOPES, THEMES } from './menus.js';
   import { SAVE_FORMATS, baseName, defaultSaveDir, dirOf, joinPath, savedEntry, savedFormat, stem, suggestedName, withSaved } from './paths.js';
 
   // dialogo Abrir, sempre nesta ordem: Access, SQLite, DuckDB
@@ -137,11 +138,6 @@
   let exportEnd = Promise.resolve(); // termina quando a exportacao em andamento para (sair espera por ela)
   let askDialog;
   let prefsDialog; // Preferencias (da aba ou de Configuracoes), secao 22
-  // secao 22: os botoes da barra de cima e da Pesquisa Avancada com uma largura so, a do maior texto deles nos 3
-  // idiomas + 32 px com a borda (medida uma vez: o texto num clone invisivel do Abrir..., sem margem nem borda),
-  // nunca a do proprio texto. O par OK/Cancelar das Preferencias tem a largura dele, como nas outras 3
-  const SAME_KEYS = ['file.open', 'header.export', 'terms.clear', 'terms.search', 'terms.preferences', 'terms.copyRows', 'file.save', 'status.copy'];
-  const PAIR_KEYS = ['common.ok', 'common.cancel'];
   let sameWidth = $state('');
   // largura da lateral (arrastada na borda, gravada): 160 px a metade da janela
   const NAV_WIDTH_KEY = 'mdb2sql.navWidth';
@@ -159,28 +155,12 @@
     window.addEventListener('pointerup', up);
   }
   let pairWidth = $state('');
-  function measureSame(button) {
-    const probe = button.cloneNode(false);
-    probe.style.cssText = 'position: absolute; visibility: hidden; width: auto; padding: 0; border: 0';
-    button.after(probe);
-    const widths = (keys) =>
-      LANGS.flatMap(([code]) =>
-        keys.map((key) => {
-          probe.textContent = translator(code)(key);
-          return probe.getBoundingClientRect().width;
-        }),
-      );
-    sameWidth = `${sameButtonWidth(widths(SAME_KEYS))}px`;
-    pairWidth = `${sameButtonWidth(widths(PAIR_KEYS))}px`;
-    probe.remove();
-  }
   let question = $state.raw(null); // pergunta aberta: { title, text, x, buttons: [{ id, label, primary, right }], resolve }
   let quitting = false; // a pergunta de sair (ou o Salvar dela) esta em andamento
   let x11Dialog;
   let x11 = $state.raw(null); // Linux sem X11: { missing, display, distro, command, link } (backend display.rs)
 
   let dbPath = $state('');
-  let pathFocused = $state(false); // campo do caminho em edicao: mostra o texto inteiro, sem cortar o comeco
   let openedPath = $state('');
   let source = $state('');
   let converted = $state(false); // ha SQLite convertido do Access ainda nao salvo (so entao sair pergunta)
@@ -1421,109 +1401,11 @@
     node.style.left = `${Math.max(4, Math.min(box.left, innerWidth - box.width - 4))}px`;
     node.style.top = `${Math.max(4, Math.min(above ? box.top - box.height : box.top + 4, innerHeight - box.height - 4))}px`;
   };
-  // submenu ao lado do item; sem lugar a direita, abre para a esquerda
-  const beside = (node) => {
-    if (node.getBoundingClientRect().right > innerWidth - 4) node.classList.add('left');
-  };
   const focusNow = (node) => node.focus();
 </script>
 
-<!-- itens de um menu (e, dentro deles, os submenus): a arvore vem de menus.js e o que cada id faz, de `commands`. A
-     lista de exportacao e uma so, mostrada pelo menu Arquivo e pelo botao Exportar... do topo -->
-{#snippet menuItems(items, depth)}
-  {@const checks = items.some((item) => item !== '-' && commands[item[0]]?.on !== undefined)}
-  {#each items as item}
-    {#if item === '-'}
-      <div class="separator" role="separator"></div>
-    {:else}
-      {@const [id, text, extra] = item}
-      {@const command = commands[id] ?? {}}
-      {#if Array.isArray(extra)}
-        <div class="submenu-root" role="none" onmouseenter={() => (subPath = [...subPath.slice(0, depth), id])}>
-          <button
-            type="button"
-            role="menuitem"
-            aria-haspopup="menu"
-            aria-expanded={subPath[depth] === id}
-            disabled={command.off}
-            onclick={(e) => {
-              e.stopPropagation(); // o clique abre o submenu, nao fecha o menu
-              subPath = [...subPath.slice(0, depth), id];
-            }}
-          >
-            {#if checks}<span class="check"></span>{/if}{t(text)} <span class="arrow">▸</span>
-          </button>
-          {#if subPath[depth] === id && !command.off}
-            <div class="dropdown sub" role="menu" aria-label={t(text)} use:beside>{@render menuItems(extra, depth + 1)}</div>
-          {/if}
-        </div>
-      {:else}
-        <button
-          type="button"
-          role={command.on === undefined ? 'menuitem' : command.radio ? 'menuitemradio' : 'menuitemcheckbox'}
-          aria-checked={command.on}
-          disabled={command.off}
-          onmouseenter={() => (subPath = subPath.slice(0, depth))}
-          onclick={() => run(id)}
-        >
-          {#if checks}<span class="check">{command.on ? (command.radio ? '●' : '✓') : ''}</span>{/if}{t(text)}{#if extra}<kbd>{t(extra)}</kbd>{/if}
-        </button>
-      {/if}
-    {/if}
-  {/each}
-{/snippet}
-
 <div class="app">
-  <div class="menubar" role="menubar" aria-label={t('menu.main')}>
-    {#each MENUS as [id, text, items]}
-      <div class="menu-root">
-        <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={openMenu === id} onclick={(e) => toggleMenu(e, id)}>{t(text)}</button>
-        {#if openMenu === id}
-          <div class="dropdown" role="menu" aria-label={t(text)}>{@render menuItems(items, 0)}</div>
-        {/if}
-      </div>
-    {/each}
-  </div>
-
-  <!-- topo (BRIEF secao 14): o caminho ocupa a linha, Abrir... (a caixa de escolher arquivo, = Arquivo > Abrir...) e
-       Exportar... a direita; Enter no campo abre o caminho digitado (vazio: a caixa); arrastar um arquivo tambem abre -->
-  <header>
-    <form onsubmit={openDatabase}>
-      <div class="path">
-        <input
-          id="db-path"
-          type="text"
-          class:elided={!pathFocused && dbPath}
-          bind:value={dbPath}
-          aria-label={t('header.database')}
-          placeholder={t('header.placeholder')}
-          spellcheck="false"
-          autocomplete="off"
-          onfocus={() => (pathFocused = true)}
-          onblur={() => (pathFocused = false)}
-        />
-        {#if !pathFocused && dbPath}
-          <!-- caminho maior que o campo perde o comeco (com ...), nunca o nome do arquivo (ElideLeft do Zig) -->
-          <span class="path-view" aria-hidden="true"><bdi dir="ltr">{dbPath}</bdi></span>
-        {/if}
-      </div>
-      <button type="button" class="secondary" style:width={sameWidth} use:measureSame onclick={browse} disabled={busy}>{t('file.open')}</button>
-      <div class="menu-root">
-        <button
-          type="button"
-          class="secondary"
-          style:width={sameWidth}
-          aria-haspopup="menu"
-          aria-expanded={openMenu === 'export'}
-          disabled={busy || !openedPath}
-          onclick={(e) => toggleMenu(e, 'export')}>{t('header.export')}</button
-        >
-        {#if openMenu === 'export'}
-          <div class="dropdown end" role="menu" aria-label={t('file.export')}>{@render menuItems(EXPORT_MENU, 0)}</div>
-        {/if}
-      </div>
-    </form>
-  </header>
+  <TopBar {t} {openMenu} {toggleMenu} {commands} {run} bind:subPath bind:dbPath {openDatabase} {browse} {busy} {openedPath} bind:sameWidth bind:pairWidth />
 
   <dialog bind:this={aboutDialog} class="about" aria-labelledby="about-title">
     {#if aboutInfo}
@@ -1883,7 +1765,7 @@
                 onclick={(e) => toggleMenu(e, 'termsExport')}>{t('header.export')}</button
               >
               {#if openMenu === 'termsExport'}
-                <div class="dropdown end up" role="menu" aria-label={t('export.terms')}>{@render menuItems(TERMS_EXPORT, 0)}</div>
+                <Menu items={TERMS_EXPORT} cls="end up" label={t('export.terms')} {commands} {run} {t} bind:subPath />
               {/if}
             </div>
             <button type="button" class="secondary" style:width={sameWidth} onclick={copyTermHits} disabled={!termsTable}>{t('terms.copyRows')}</button>
@@ -2126,199 +2008,6 @@
     gap: 10px;
   }
 
-  /* faixa de cima do mockup v8 (revisao 1.4.1, y da area interna): menu de 0 a 31 (30 + a linha), barra do caminho de
-     31 a 78 (campo e botoes de 29 px em y=40), abas em y=86, rotulo em y=134, caixa dos termos em y=160 */
-  .menubar {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    height: 30px;
-    margin: 0 -16px;
-    padding: 0 8px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
-  }
-
-  .menubar > .menu-root > button {
-    background: none;
-    border-color: transparent;
-    color: var(--text);
-    font-weight: 400;
-    padding: 4px 10px;
-  }
-
-  .menubar > .menu-root > button:hover,
-  .menubar > .menu-root > button[aria-expanded='true'] {
-    background: var(--row-hover);
-  }
-
-  .menu-root {
-    position: relative;
-  }
-
-  .dropdown {
-    position: absolute;
-    z-index: 20;
-    top: 100%;
-    left: 0;
-    display: flex;
-    flex-direction: column;
-    min-width: 240px;
-    padding: 4px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    box-shadow: 0 6px 18px rgb(0 0 0 / 0.3);
-  }
-
-  .dropdown button {
-    display: flex;
-    align-items: center;
-    background: none;
-    border-color: transparent;
-    color: var(--text);
-    font-weight: 400;
-    text-align: left;
-  }
-
-  /* atalho e seta do submenu na ponta direita do item, como no menu da grade */
-  .dropdown kbd,
-  .dropdown .arrow {
-    margin-left: auto;
-    padding-left: 16px;
-    color: var(--muted);
-    font: inherit;
-  }
-
-  /* submenu (Arquivo > Exportar, os formatos de cada exportacao, Tema, Idioma...): abre ao lado do item, do tamanho
-     dos textos; sem lugar a direita, abre para a esquerda */
-  .submenu-root {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .dropdown.sub {
-    top: -5px;
-    left: 100%;
-    min-width: 120px;
-  }
-
-  .dropdown.sub:global(.left) {
-    right: 100%;
-    left: auto;
-  }
-
-  .dropdown button:hover:not(:disabled),
-  .dropdown button:focus-visible {
-    background: var(--row-hover);
-  }
-
-  .dropdown .separator {
-    margin: 4px 0;
-    border-top: 1px solid var(--border);
-  }
-
-  .check {
-    display: inline-block;
-    width: 1.4em;
-    color: var(--accent);
-  }
-
-  /* 9 + 29 + 8 + a linha = 47 px (os 46 e a linha do mockup v8); a margem de -10 px anula o gap da .app em cima e
-     embaixo e a de -16 px leva a linha fina de ponta a ponta da janela, como no Go */
-  header {
-    display: flex;
-    align-items: center;
-    margin: -10px -16px;
-    padding: 9px 16px 8px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  form {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: 8px;
-  }
-
-  /* campo do caminho: ocupa a linha ate os botoes */
-  .path {
-    position: relative;
-    display: flex;
-    flex: 1;
-    min-width: 0;
-  }
-
-  /* fora de foco o texto do campo fica por baixo do .path-view, na mesma letra e no mesmo recuo */
-  .path input.elided {
-    color: transparent;
-  }
-
-  /* ElideLeft: em rtl o que nao cabe sai pelo comeco, com "..." ali; o <bdi> mantem o caminho na ordem normal */
-  .path-view {
-    position: absolute;
-    top: 50%;
-    right: 11px;
-    left: 11px;
-    overflow: hidden;
-    direction: rtl;
-    text-align: left;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    pointer-events: none;
-    transform: translateY(-50%);
-  }
-
-  /* menu do botao Exportar... (no fim da linha): abre para a esquerda, dentro da janela */
-  .dropdown.end {
-    right: 0;
-    left: auto;
-  }
-
-  label {
-    color: var(--muted);
-    font-size: inherit;
-    font-weight: 600;
-  }
-
-  /* botoes e campos com 29 px de altura com a borda, como Go, Zig e o mockup v8 (linha de 19 px + 4 px em cima e
-     embaixo); antes 34-35 px (revisao 30/11) */
-  input,
-  select,
-  button,
-  textarea {
-    font: inherit;
-    line-height: 19px;
-    color: inherit;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 4px 12px;
-  }
-
-  form input {
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-  }
-
-  button {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text);
-    font-weight: 400; /* peso normal, como nas outras 3 versoes (revisao 29/11) */
-    box-sizing: border-box; /* a largura dada (sameWidth, pairWidth) ja inclui margem e borda */
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  button.secondary {
-    background: var(--surface);
-    border-color: var(--border);
-    color: var(--text);
-  }
-
   dialog {
     max-width: 640px;
     padding: 20px 24px;
@@ -2460,18 +2149,6 @@
   dialog.progress progress {
     width: 100%;
     margin-top: 12px;
-  }
-
-  button:disabled,
-  select:disabled,
-  input:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-
-  :is(input, select, button, textarea):focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
   }
 
   /* lateral e conteudo com 8 px em cima (mockup v8): o filtro e as abas em y=86 */
@@ -2720,46 +2397,10 @@
     gap: 8px;
   }
 
-  .tabs {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .tabs button {
-    background: none;
-    border: none;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-    color: var(--muted);
-  }
-
-  .tabs button.active {
-    color: var(--text);
-    border-bottom-color: var(--accent);
-  }
-
   /* abas da janela com 33 px (19 + 6 + 6 + a marca de 2 px) e a linha embaixo, como o mockup v8; as da janela
      Preferencias nao mudam */
   main > .tabs button {
     padding: 6px 12px;
-  }
-
-  /* janela estreita (720 px): a barra quebra a linha como a do Go; nada cortado, nada de rolagem horizontal */
-  .table-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 12px;
-    color: var(--muted);
-    font-size: inherit;
-  }
-
-  /* nenhum botao maior que os outros numa linha (dono 26/11, abas Dados, SQL e Pesquisa Avancada): todos com o
-     preenchimento dos seletores e dos campos da linha; a largura vem do texto, a cor diz qual e a acao */
-  .table-bar button {
-    padding: 4px 10px;
   }
 
   /* Linhas [100]: rotulo e lista juntos */
@@ -2775,17 +2416,6 @@
   .limit select {
     height: 29px;
     padding: 0 6px;
-  }
-
-  /* contagem embaixo da grade: uma linha, no texto apagado das outras contagens; a direita, "So as marcadas" */
-  .table-info {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin: 0;
-    color: var(--muted);
-    font-size: inherit;
   }
 
   /* paginas ◀ ▶ logo depois da contagem, do tamanho dos botoes das linhas das abas */
@@ -2861,15 +2491,6 @@
   .terms-lines,
   .terms-actions .prefs-button {
     margin-right: auto;
-  }
-
-  /* linha tenue entre as areas: 1 px, 10% da cor do texto sobre o fundo, 4 px a mais de cada lado */
-  hr.faint {
-    width: 100%;
-    height: 1px;
-    margin: 4px 0;
-    border: 0;
-    background: color-mix(in srgb, var(--text) 10%, var(--bg));
   }
 
   /* o rotulo acima da caixa no texto normal (o label do app e cinza e em negrito) */
@@ -2972,18 +2593,6 @@
     color: var(--muted);
   }
 
-  .dropdown.up {
-    top: auto;
-    bottom: 100%;
-  }
-
-  h2 {
-    margin: 0;
-    color: var(--text);
-    font-size: inherit;
-    font-weight: 600;
-  }
-
   .table-bar .columns-button {
     padding: 4px 10px;
     font-weight: 400;
@@ -3016,47 +2625,6 @@
     color: var(--accent-text);
   }
 
-  /* Todas as tabelas: lista das tabelas achadas, como a lista de tabelas (nome inteiro, rola so na vertical) */
-  .found {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-    padding: 4px;
-    overflow: hidden auto;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-  }
-
-  .found button {
-    flex-shrink: 0;
-    padding: 4px 6px;
-    border: none;
-    border-radius: 4px;
-    background: none;
-    color: var(--text);
-    font-weight: 400;
-    text-align: left;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .found button:hover {
-    background: var(--row-hover);
-  }
-
-  /* aba Termos: a tabela escolhida, como a tabela escolhida na lista de tabelas */
-  .found button.selected {
-    background: var(--accent);
-    color: var(--accent-text);
-  }
-
-  .found p {
-    margin: 4px 6px;
-    color: var(--muted);
-  }
-
   /* a busca estica ate o fim da linha (sem largura maxima); com menos de 160 px vai para a linha de baixo (como o Go) */
   .table-bar .search {
     flex: 1 1 160px;
@@ -3064,21 +2632,11 @@
     padding: 3px 8px;
   }
 
-  /* contagem numa linha so: sem lugar, ela desce inteira */
-  .table-bar > span {
-    white-space: nowrap;
-  }
-
   /* erro do SQL: texto do motor, pode ser longo; quebra a linha em vez de passar da janela */
   .table-bar > .sql-error {
     min-width: 0;
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-
-  .table-bar h2,
-  .table-bar .columns-button {
-    flex-shrink: 0;
   }
 
   /* filtros ativos (clique direito > Filtrar por este valor), um chip por filtro */

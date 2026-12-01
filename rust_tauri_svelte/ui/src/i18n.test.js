@@ -1,11 +1,12 @@
 // Idiomas: os 3 catalogos tem as mesmas chaves e os mesmos {valores}, todo t('chave') usado existe, e nenhum
 // texto de tela fica fora do catalogo (texto solto ou atributo fixo no markup dos .svelte).
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { CATALOGS, LANGS, describe, translator } from './i18n.js';
 
-const SOURCES = ['./App.svelte', './Grid.svelte'];
+// todas as telas (.svelte): o App e os componentes que sairam dele na onda 4, e a grade
+const SOURCES = readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.svelte')).map((f) => `./${f}`);
 const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 // {nome} e {nome|singular|plural}: o nome do valor conta uma vez
 const placeholders = (text) => [...new Set([...text.matchAll(/\{(\w+)(?:\|[^}]*)?\}/g)].map((m) => m[1]))].sort();

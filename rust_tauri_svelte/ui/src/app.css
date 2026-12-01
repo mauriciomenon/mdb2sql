@@ -1,0 +1,168 @@
+/* NIVEL BASICO: Estilo comum das telas (barra do topo, abas, dialogos, lateral, barra de baixo): botoes, campos,
+   rotulos, titulos, as abas, a linha de botoes das abas, as listas de tabelas achadas e a linha tenue. Global, carregado
+   antes do App (main.js); cada componente tem o seu CSS so dele.
+   NIVEL TECNICO: these rules were scoped to App.svelte; as globals they all lose the same 0-1-0 of the Svelte scope
+   class, so no pair of rules swaps winner. The element rules skip the grid (Grid.svelte styles its own buttons and
+   boxes) with a zero-specificity :where(), as the scoped rules never reached it */
+
+.menu-root {
+  position: relative;
+}
+
+label {
+  color: var(--muted);
+  font-size: inherit;
+  font-weight: 600;
+}
+
+/* botoes e campos com 29 px de altura com a borda, como Go, Zig e o mockup v8 (linha de 19 px + 4 px em cima e
+   embaixo); antes 34-35 px (revisao 30/11) */
+:is(input, select, button, textarea):where(:not(.grid *, .menu *)) {
+  font: inherit;
+  line-height: 19px;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 12px;
+}
+
+button:where(:not(.grid *, .menu *)) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 400; /* peso normal, como nas outras 3 versoes (revisao 29/11) */
+  box-sizing: border-box; /* a largura dada (sameWidth, pairWidth) ja inclui margem e borda */
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+button.secondary {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+:is(button, select, input):disabled:where(:not(.grid *, .menu *)) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+:is(input, select, button, textarea):focus-visible:where(:not(.grid *, .menu *)) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs button {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+}
+
+.tabs button.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+/* janela estreita (720 px): a barra quebra a linha como a do Go; nada cortado, nada de rolagem horizontal */
+.table-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  color: var(--muted);
+  font-size: inherit;
+}
+
+/* nenhum botao maior que os outros numa linha (dono 26/11, abas Dados, SQL e Pesquisa Avancada): todos com o
+   preenchimento dos seletores e dos campos da linha; a largura vem do texto, a cor diz qual e a acao */
+.table-bar button {
+  padding: 4px 10px;
+}
+
+/* contagem embaixo da grade: uma linha, no texto apagado das outras contagens; a direita, "So as marcadas" */
+.table-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  color: var(--muted);
+  font-size: inherit;
+}
+
+/* linha tenue entre as areas: 1 px, 10% da cor do texto sobre o fundo, 4 px a mais de cada lado */
+hr.faint {
+  width: 100%;
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: color-mix(in srgb, var(--text) 10%, var(--bg));
+}
+
+h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: inherit;
+  font-weight: 600;
+}
+
+/* Todas as tabelas: lista das tabelas achadas, como a lista de tabelas (nome inteiro, rola so na vertical) */
+.found {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 4px;
+  overflow: hidden auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.found button {
+  flex-shrink: 0;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.found button:hover {
+  background: var(--row-hover);
+}
+
+/* aba Termos: a tabela escolhida, como a tabela escolhida na lista de tabelas */
+.found button.selected {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.found p {
+  margin: 4px 6px;
+  color: var(--muted);
+}
+
+/* contagem numa linha so: sem lugar, ela desce inteira */
+.table-bar > span {
+  white-space: nowrap;
+}
+
+.table-bar h2,
+.table-bar .columns-button {
+  flex-shrink: 0;
+}

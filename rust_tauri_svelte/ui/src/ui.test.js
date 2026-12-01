@@ -11,7 +11,11 @@ import CATALOG_PT from './i18n/pt-BR.js';
 
 // checkout do Windows (core.autocrlf) traz CRLF; as regex usam \n
 const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const css = (file) => source(file).match(/<style>([\s\S]*)<\/style>/)[1];
+// o app.css volta com os 2 espacos do <style> de onde saiu (as regras abaixo conferem as linhas com eles)
+const css = (file) => (file.endsWith('.css') ? `\n${source(file).replace(/^(?=.)/gm, '  ')}` : source(file).match(/<style>([\s\S]*)<\/style>/)[1]);
+// o CSS que era do App.svelte: hoje no App, nos componentes que sairam dele e no app.css (onda 4)
+const APP_CSS = ['./App.svelte', './Menu.svelte', './TopBar.svelte', './app.css'];
+const appCss = () => APP_CSS.map(css).join('\n');
 const rule = (text, sel) => text.match(new RegExp(`\\n {2}${sel.replace(/[.[\]()']/g, '\\$&')} \\{([^}]*)\\}`))[1];
 
 // ---------- CSS ----------
@@ -19,7 +23,7 @@ const rule = (text, sel) => text.match(new RegExp(`\\n {2}${sel.replace(/[.[\]()
 // item 27 e dono 26/11: os botoes de uma caixa nao encolhem e a caixa da pergunta cresce ate a linha deles (3 botoes de
 // 206 px nao cabiam nos 460 px); o botao padrao com o foco tem contorno
 test('dialog buttons never shrink and the question box grows to fit them', () => {
-  const app = css('./App.svelte');
+  const app = appCss();
   assert.match(app, /\n {2}dialog \.actions button \{\s*flex-shrink: 0;/);
   assert.match(app, /\n {2}dialog\.ask \{\s*position: relative;\s*width: min-content;[^\n]*\n\s*min-width: 460px;\s*\}/);
   assert.match(app, /dialog\.ask button\.default:focus \{\s*outline: 2px solid/);
@@ -27,7 +31,7 @@ test('dialog buttons never shrink and the question box grows to fit them', () =>
 
 // padrao item 1: caminho longo mostra o fim (o comeco sai com "..."); o campo fica transparente sob a vista
 test('the path view shows the end of a long path', () => {
-  const app = css('./App.svelte');
+  const app = appCss();
   assert.match(rule(app, '.path-view'), /direction: rtl;[\s\S]*text-overflow: ellipsis;[\s\S]*white-space: nowrap;/);
   assert.match(app, /\.path input\.elided \{\s*color: transparent;/);
 });
@@ -53,7 +57,7 @@ test('grid cells, NULL included, keep full contrast', () => {
 
 // decisao 5 e secao 18 e: uma letra so, Segoe UI 14 px, no body; o resto herda (nada de 11/12/15 px nem de monospace)
 test('one font: Segoe UI 14 px everywhere, the grid included', () => {
-  for (const file of ['./App.svelte', './Grid.svelte']) {
+  for (const file of [...APP_CSS, './Grid.svelte']) {
     const text = css(file);
     assert.doesNotMatch(text, /font-size: (?!inherit)/, file);
     assert.doesNotMatch(text, /monospace|Consolas|font-family: (?!inherit)/, file);
@@ -61,7 +65,7 @@ test('one font: Segoe UI 14 px everywhere, the grid included', () => {
   assert.doesNotMatch(css('./Grid.svelte'), /font(-size)?:\s*[\d.]/); // nada menor na grade
   const app = source('./App.svelte');
   assert.match(app, /:global\(body\) \{[^}]*font: 14px\/1\.4 'Segoe UI'/);
-  assert.equal(app.split('font: 14px').length - 1, 1);
+  assert.equal(APP_CSS.map(source).join('').split('font: 14px').length - 1, 1);
 });
 
 // dono: colunas do Schema apertadas; a grade usa --cell-x de cada lado (10 px; o Schema passa 16 px, app.spec.js)
@@ -74,7 +78,7 @@ test('grid cell spacing comes from --cell-x, 10 px by default', () => {
 // regra do dono: ~65% da janela entre 420 e 900 px, ate 70% da altura, grade de 1 a 6 colunas, so rola na vertical,
 // fonte base na lista
 test('Columns... dialog is proportional to the window', () => {
-  const app = source('./App.svelte');
+  const app = appCss();
   assert.match(rule(app, 'dialog.columns'), /width: clamp\(420px, 65vw, 900px\);[\s\S]*max-height: 70vh;/);
   const list = rule(app, '.column-list');
   assert.match(list, /repeat\(auto-fill, minmax\(min\(100%, max\(var\(--cell\), calc\(\(100% - 5 \* 4px\) \/ 6\)\)\), 1fr\)\)/);
@@ -84,7 +88,7 @@ test('Columns... dialog is proportional to the window', () => {
 
 // adendo 3: nome de tabela e de coluna sempre inteiro, sem "...": "..." so no caminho do topo; a lista rola de lado
 test('table and column names are never cut with an ellipsis', () => {
-  const app = css('./App.svelte');
+  const app = appCss();
   assert.deepEqual([...app.matchAll(/([^{}]+)\{[^}]*text-overflow/g)].map((m) => m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim()), ['.path-view']);
   assert.match(app, /\.table-list \[role='option'\] \{[^}]*white-space: nowrap;/);
   assert.match(app, /\.table-list \{[^}]*overflow: auto;/);
@@ -94,7 +98,7 @@ test('table and column names are never cut with an ellipsis', () => {
 // padrao itens 8 e 24: a linha da aba Dados cabe a 1280 px (nada empurrado por margem automatica) e a 720 px quebra (nada
 // cortado); a busca estica sem largura maxima (base 160 px, como o Go)
 test('Data bar: nothing pushed by an automatic margin, it wraps and the search stretches', () => {
-  const app = css('./App.svelte');
+  const app = appCss();
   assert.doesNotMatch(app.match(/\n {2}\.table-bar \.scope \{[^}]*\}/)[0], /margin-left: auto/);
   assert.doesNotMatch(app.match(/\n {2}\.table-bar \.columns-button \{[^}]*\}/)[0], /margin-left: auto/);
   assert.match(app, /\n {2}\.table-bar \{[^}]*flex-wrap: wrap;/);
@@ -107,19 +111,19 @@ test('Data bar: nothing pushed by an automatic margin, it wraps and the search s
 // BRIEF secao 13 f e revisao 30/11: nenhum botao maior que os outros numa linha das abas: o mesmo preenchimento dos
 // seletores e campos, centrados; botoes e campos com 29 px (linha de 19 px + 4 px), o select com a altura dada
 test('buttons in a tab row all have the same height', () => {
-  const app = css('./App.svelte');
+  const app = appCss();
   assert.match(app, /\n {2}\.table-bar \{[^}]*align-items: center;/);
   assert.match(app, /\n {2}\.table-bar button \{\s*padding: 4px 10px;\s*\}/);
   for (const sel of ['.scope button', '.table-bar .columns-button']) {
     assert.match(app.match(new RegExp(`\\n {2}${sel.replace(/\./g, '\\.')} \\{[^}]*\\}`))[0], /padding: 4px 10px;/, sel);
   }
-  assert.match(app, /\n {2}input,\n {2}select,\n {2}button,\n {2}textarea \{[^}]*line-height: 19px;[^}]*padding: 4px 12px;/);
+  assert.match(app, /\n {2}:is\(input, select, button, textarea\):where\(:not\(\.grid \*, \.menu \*\)\) \{[^}]*line-height: 19px;[^}]*padding: 4px 12px;/);
   assert.match(app, /\n {2}\.limit select \{\s*height: 29px;\s*padding: 0 6px;\s*\}/);
   assert.match(app, /\n {2}\.pages button \{\s*padding: 4px 10px;\s*\}/); // paginas do tamanho de Linhas
 });
 
 test('the table name above the grid is never squeezed', () => {
-  const app = css('./App.svelte');
+  const app = appCss();
   assert.match(app, /\.table-bar h2,\s*\.table-bar \.columns-button\s*\{\s*flex-shrink:\s*0;/);
   assert.doesNotMatch(app, /h2[^{]*\{[^}]*(text-overflow|overflow:\s*hidden)/);
 });
@@ -127,10 +131,10 @@ test('the table name above the grid is never squeezed', () => {
 // secao 22 (mockup v8): os px, os mesmos nas 4 (termos 170, nao encontrados 110, com a borda); a aba rola quando nao
 // cabe; linha tenue; o resultado sem moldura; o Copiar dos nao encontrados a direita; o menu do Exportar... abre para cima
 test('Advanced Search tab: the sizes of the mockup v8', () => {
-  const app = source('./App.svelte');
+  const app = appCss();
   assert.match(app, /\n {2}\.terms-tab > textarea \{\n {4}box-sizing: border-box;\n {4}height: 170px;\n {2}\}/);
   assert.match(app, /\n {2}\.not-found textarea \{\n {4}box-sizing: border-box;\n {4}height: 110px;\n {2}\}/);
-  const style = css('./App.svelte');
+  const style = appCss();
   assert.match(style, /\n {2}\.terms-tab \{[^}]*overflow-y: auto;/);
   assert.match(style, /\n {2}hr\.faint \{[^}]*height: 1px;[^}]*background: color-mix\(in srgb, var\(--text\) 10%, var\(--bg\)\);/);
   assert.doesNotMatch(style.match(/\n {2}\.terms-tab > \.terms-result \{[^}]*\}/)[0], /border/);
@@ -140,7 +144,7 @@ test('Advanced Search tab: the sizes of the mockup v8', () => {
 
 // REGRA_VISUAL "Painel de Log": ~10% da altura (3 linhas a 25%), a letra do app
 test('log panel height', () => {
-  assert.match(css('./App.svelte'), /\.log textarea \{[^}]*height: 10vh;[^}]*min-height: calc\(3 \* 1\.4em \+ 10px\);[^}]*max-height: 25vh;[^}]*font-size: inherit;/);
+  assert.match(appCss(), /\.log textarea \{[^}]*height: 10vh;[^}]*min-height: calc\(3 \* 1\.4em \+ 10px\);[^}]*max-height: 25vh;[^}]*font-size: inherit;/);
 });
 
 // revisao 30/11: paleta escura do mockup v8 e cantos de 4 px, como Go e Zig
@@ -155,7 +159,7 @@ test('dark palette of the mockup v8 and 4 px corners', () => {
 
 // revisao 30/11: botoes sem negrito e com a borda dentro da largura; o nome que ordena a coluna com o foco visivel
 test('buttons: normal weight, border inside the width; the sort header shows the keyboard focus', () => {
-  assert.match(source('./App.svelte'), /\n {2}button \{[^}]*font-weight: 400;[^}]*box-sizing: border-box;/);
+  assert.match(appCss(), /\n {2}button:where\(:not\(\.grid \*, \.menu \*\)\) \{[^}]*font-weight: 400;[^}]*box-sizing: border-box;/);
   assert.match(css('./Grid.svelte'), /\.sort-head:focus-visible \{/);
 });
 
