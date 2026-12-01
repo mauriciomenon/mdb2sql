@@ -16,18 +16,20 @@
   import StatusBar from './StatusBar.svelte';
   import Sidebar from './Sidebar.svelte';
   import Dialogs from './Dialogs.svelte';
-  import { ROW_ID, resolveContext, rowsToTsv, clipText, termsOutcome, toggleFavorite, toggleMarked, toggleShown, withFilter, withIds } from './grid.js';
+  import { ROW_ID, resolveContext, rowsToTsv, clipText, termsOutcome, toggleFavorite } from './grid.js';
   import { LANGS, translator } from './i18n.js';
   import { EXPORT_MENU, LIMITS, MATCHES, SCOPES, THEMES } from './menus.js';
   import { defaultSaveDir, dirOf, joinPath, stem, suggestedName } from './paths.js';
   import { AppState } from './state.svelte.js';
   import { attachSettings } from './settings.svelte.js';
   import { attachDatabase } from './database.svelte.js';
+  import { attachData } from './data.svelte.js';
 
   // o estado da tela (state.svelte.js) e os fluxos de cada modulo, que entram nele: s.<nome>
   const s = new AppState();
   attachSettings(s);
   attachDatabase(s);
+  attachData(s);
 
   $effect(() => {
     document.documentElement.lang = s.lang;
@@ -66,10 +68,10 @@
       copyRowHeader: { run: () => s.grid.copy('row-header'), off: !onCell },
       copyLog: { run: copyLog, off: !s.log.length },
       find: { run: focusSearch, off: !s.selectedTable },
-      filterValue: { run: () => gridActions.filter(s.cell.col, s.cell.row[s.cell.col]), off: !onData },
-      clearFilters: { run: () => setFilters([]), off: !s.filters.length },
-      mark: { run: () => toggleMark(s.cell.row), off: !onData },
-      unmarkAll: { run: unmarkAll, off: !s.markedRows.length },
+      filterValue: { run: () => s.gridActions.filter(s.cell.col, s.cell.row[s.cell.col]), off: !onData },
+      clearFilters: { run: () => s.setFilters([]), off: !s.filters.length },
+      mark: { run: () => s.toggleMark(s.cell.row), off: !onData },
+      unmarkAll: { run: s.unmarkAll, off: !s.markedRows.length },
       'tab.data': { run: () => (s.tab = 'data') },
       'tab.schema': { run: () => (s.tab = 'schema') },
       'tab.sql': { run: focusSql },
@@ -92,10 +94,10 @@
       about: { run: showAbout },
     };
     const radio = (id, run, on) => (list[id] = { run, on, radio: true });
-    for (const n of LIMITS) radio(`limit.${n}`, () => setLimit(n), s.limit === n);
+    for (const n of LIMITS) radio(`limit.${n}`, () => s.setLimit(n), s.limit === n);
     // Exibir > Pesquisar em: o escopo da aba na tela (Termos tem o seu)
     for (const [id] of SCOPES) {
-      radio(`scope.${id}`, () => (s.tab === 'terms' ? (s.termsScope = id) : setScope(id)), (s.tab === 'terms' ? s.termsScope : s.scope) === id);
+      radio(`scope.${id}`, () => (s.tab === 'terms' ? (s.termsScope = id) : s.setScope(id)), (s.tab === 'terms' ? s.termsScope : s.scope) === id);
       radio(`defaultScope.${id}`, () => s.setDefaultScope(id), s.defaultScope === id);
     }
     THEMES.forEach((_, i) => radio(`theme.${i}`, () => s.setTheme(i), s.themeIndex === i));
@@ -217,14 +219,6 @@
     return () => stops.forEach((stop) => stop.then((unlisten) => unlisten()));
   });
 
-  // Linhas (100, 500, 1000): vale para a aba Dados, o resultado do SQL e a grade da aba Termos
-  function setLimit(next) {
-    s.limit = next;
-    s.offset = 0;
-    openTable(s.selectedTable);
-    if (s.termsTable) openTermsTable(s.termsTable);
-  }
-
   // NIVEL TECNICO: __SVELTE_VERSION__ is the bundled Svelte version, injected by vite.config.js
   async function showAbout() {
     s.openMenu = null;
@@ -244,190 +238,10 @@
     event.preventDefault();
     invoke('plugin:opener|open_url', { url }).catch((err) => s.showError(err));
   }
-  function sortBy(column) {
-    s.dataSort = s.dataSort?.column !== column ? { column, desc: false } : !s.dataSort.desc ? { column, desc: true } : null;
-    s.offset = 0;
-    openTable(s.selectedTable);
-  }
-
-  async function openTable(tableName, keep = '') {
-    if (!tableName) return;
-    if (tableName !== s.selectedTable) {
-      s.search = keep;
-      s.hidden = new Set();
-      s.filters = [];
-      s.onlyMarked = false;
-      s.offset = 0;
-      s.dataSort = null; // outra tabela: a ordem dela
-      dropFound();
-    }
-    s.selectedTable = tableName;
-    s.busy = true;
-    s.error = null;
-    try {
-      const asked = s.filters;
-      const at = s.offset;
-      const words = s.search.trim();
-      const narrowed = asked.length > 0 || words !== '';
-      const marked = s.marks.get(tableName);
-      const [schema, page, total, matching] = await Promise.all([
-        invoke('get_table_schema', { tableName }),
-        invoke('get_table_data', { tableName, limit: s.limit, offset: at, filters: asked, search: words, marked: (marked ?? []).map((row) => row[ROW_ID]), sort: s.dataSort }),
-        invoke('get_row_count', { tableName, filters: [], search: '' }),
-        narrowed ? invoke('get_row_count', { tableName, filters: asked, search: words }) : null,
-      ]);
-      // Ignora resposta atrasada se o usuario ja trocou de tabela, filtro ou pesquisa
-      if (tableName !== s.selectedTable || asked !== s.filters || words !== s.search.trim() || at !== s.offset) return;
-      s.columns = schema;
-      s.rows = withIds(page.rows, page.ids);
-      // as marcadas, relidas na ordem da tabela (se o usuario nao marcou outra enquanto a consulta rodava)
-      if (marked && s.marks.get(tableName) === marked) setMarks(tableName, withIds(page.marked, page.marked_ids));
-      s.rowCount = total;
-      s.matchCount = matching ?? total;
-    } catch (err) {
-      s.showError(err);
-    } finally {
-      s.busy = false;
-    }
-  }
-
-  // linhas marcadas de uma tabela (lista vazia tira a tabela do Map e desliga "So as marcadas")
-  function setMarks(table, list) {
-    const next = new Map(s.marks);
-    if (list.length) next.set(table, list);
-    else next.delete(table);
-    s.marks = next;
-    if (!list.length && table === s.selectedTable) s.onlyMarked = false;
-  }
-
-  // caixa da linha, Espaco na linha da celula escolhida, menu da celula e Editar > Marcar ou desmarcar linha. Sem
-  // rowid (view) a identidade e texto e a marcada entra no fim: a tabela e relida para elas voltarem na ordem dela
-  function toggleMark(row) {
-    setMarks(s.selectedTable, toggleMarked(s.markedRows, row));
-    if (typeof row[ROW_ID] !== 'number') openTable(s.selectedTable);
-  }
-  const unmarkAll = () => setMarks(s.selectedTable, []);
-
-  // lista de tabelas: setas, Home e End trocam a tabela aberta
-  async function tableKey(event) {
-    const moves = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity };
-    if (!(event.key in moves) || !s.visibleTables.length) return;
-    event.preventDefault();
-    const at = s.visibleTables.indexOf(s.selectedTable);
-    const next = Math.max(0, Math.min(s.visibleTables.length - 1, (at < 0 ? -1 : at) + moves[event.key]));
-    await openTable(s.visibleTables[next]);
-    await tick();
-    document.getElementById(`table-${next}`)?.scrollIntoView({ block: 'nearest' });
-  }
-
-  // filtro de tabelas e pesquisa da aba Data: valem quando a digitacao para por SEARCH_DELAY_MS; Enter vale na hora
-  const delayOf = (event) => (event.key === 'Enter' ? 0 : s.SEARCH_DELAY_MS);
-
-  function onTableFilter(event) {
-    const text = event.currentTarget.value;
-    clearTimeout(s.tableTimer);
-    s.tableTimer = setTimeout(() => (s.tableFilter = text), delayOf(event));
-  }
-
-  function onSearch(event) {
-    s.search = event.currentTarget.value;
-    s.offset = 0; // outra pesquisa: volta a pagina 1
-    dropFound();
-    clearTimeout(s.searchTimer);
-    s.searchTimer = setTimeout(runSearch, delayOf(event));
-  }
-
-  // a pesquisa vale para a tabela aberta; em Todas as tabelas (com termo) procura em todas
-  function runSearch() {
-    if (s.everywhere) searchAll();
-    else openTable(s.selectedTable);
-  }
-
-  // esquece o resultado de Todas as tabelas (outro termo, escopo, tabela ou arquivo): a resposta da pesquisa que ainda
-  // estiver em andamento e descartada
-  function dropFound() {
-    s.searchRun++;
-    s.found = null;
-  }
-
-  // NIVEL BASICO: Todas as tabelas: lista as tabelas com linhas que tem o termo e quantas (backend: a mesma regra da
-  // pesquisa da tabela, em todas as colunas). Resposta velha nunca aparece; a pesquisa nova para a antiga no backend.
-  // Falha: sai o "Pesquisando" e o erro vai para a barra de status
-  async function searchAll() {
-    dropFound();
-    const run = s.searchRun;
-    const words = s.search.trim();
-    s.busy = true;
-    try {
-      const tables = await invoke('search_all_tables', { search: words });
-      if (run === s.searchRun) s.found = { tables };
-    } catch (err) {
-      if (run === s.searchRun) {
-        s.found = { tables: null };
-        s.showError(err);
-      }
-    } finally {
-      s.busy = false;
-    }
-  }
-
-  function setScope(next) {
-    s.scope = next;
-    dropFound();
-    // campo vazio: o recarregamento que a digitacao agendou continua (senao a grade ficava filtrada sob o campo vazio) e
-    // a pagina fica (a tabela na tela nao muda; antes a linha dizia "1 a 100" sobre as linhas da pagina 2)
-    if (!s.search.trim()) return;
-    s.offset = 0; // outra pesquisa: volta a pagina 1
-    clearTimeout(s.searchTimer);
-    runSearch();
-  }
-
-  // escolher uma tabela achada abre ela na aba Data com a mesma pesquisa (o escopo volta para Esta tabela) e sem os
-  // filtros por valor: a grade mostra o numero da lista
-  function openFound(name) {
-    s.scope = 'table';
-    s.filters = [];
-    openTable(name, s.search);
-  }
-
-  // NIVEL BASICO: Troca os filtros e refaz a consulta da tabela aberta (as linhas vem do banco ja filtradas)
-  // Se a consulta falhar (ex.: valor que o tipo da coluna nao aceita), voltam os filtros de antes,
-  // que sao os das linhas que continuam na tela
-  async function setFilters(next) {
-    const before = s.filters;
-    s.filters = next;
-    s.offset = 0;
-    await openTable(s.selectedTable);
-    if (s.error && s.filters === next) s.filters = before;
-  }
-
-  // paginas da aba Dados (◀ ▶): a pagina anterior ou a seguinte, do tamanho de Linhas, com a mesma pesquisa e filtros
-  function goPage(step) {
-    s.offset = Math.max(0, s.offset + step * s.limit);
-    openTable(s.selectedTable);
-  }
-
-  // acoes do menu de clique direito da grade da aba Data (cabecalho e celula); o menu nao oculta a ultima visivel
-  const gridActions = {
-    hide: (name) => (s.hidden = toggleShown(s.hidden, name, s.columns.length)),
-    columns: openColumns,
-    showAll: () => (s.hidden = new Set()),
-    filter: (column, value) => setFilters(withFilter(s.filters, column, value)),
-    clearFilters: () => setFilters([]),
-  };
-
-  // itens "<formato>..." de um submenu de exportacao, para os menus de clique direito das grades
-  const exportItems = (kind, formats) => formats.map((format) => ({ label: s.t(`format.${format}`), run: () => startExport(kind, format) }));
-  // menu da celula da aba Dados, depois de copiar: marcar a linha, exportar as marcadas, desmarcar todas
-  let dataExtra = $derived([
-    { label: s.t('edit.mark'), run: toggleMark },
-    { label: s.t('marks.export'), off: !canExport('marked'), items: exportItems('marked', ['csv', 'xlsx']) },
-    { label: s.t('edit.unmarkAll'), off: !s.markedRows.length, run: unmarkAll },
-  ]);
   // menu da celula da aba Termos, depois de copiar: todas as linhas achadas da tabela e o relatorio
   let termsExtra = $derived([
     { label: s.t('terms.copyHits'), run: copyTermHits },
-    { label: s.t('export.terms'), off: !canExport('terms'), items: exportItems('terms', ['xlsx', 'csv', 'sqlite', 'duckdb']) },
+    { label: s.t('export.terms'), off: !canExport('terms'), items: s.exportItems('terms', ['xlsx', 'csv', 'sqlite', 'duckdb']) },
   ]);
 
   // NIVEL BASICO: SQL da aba SQL (so comandos de leitura); mostra ate o limite de linhas. Sem erro: sai o erro anterior da
@@ -590,7 +404,7 @@
     if (kind === 'table' && !s.everywhere && (s.search.trim() || s.filters.length)) {
       // a pesquisa digitada que ainda espera os 300 ms vale agora: o numero da pergunta e o das linhas exportadas
       clearTimeout(s.searchTimer);
-      await openTable(s.selectedTable);
+      await s.openTable(s.selectedTable);
       const choice = await ask({
         title,
         buttons: [
@@ -758,7 +572,7 @@
   const focusNow = (node) => node.focus();
 
   // as funcoes que ficam aqui tambem vao para s: os modulos e o estado chamam s.<nome>
-  Object.assign(s, { canExport, run, toggleMenu, sameSize, ask, openColumns, reply, setLimit, showAbout, openLink, sortBy, openTable, setMarks, toggleMark, unmarkAll, tableKey, delayOf, onTableFilter, onSearch, runSearch, dropFound, searchAll, setScope, openFound, setFilters, goPage, gridActions, exportItems, runSql, dropTerms, clearTerms, termsKeydown, runTerms, termsValues, termsKey, openTermsTable, copyTermHits, copyNotFound, EXPORTS, schemaLabels, startExport, runExport, copyText, openStatusMenu, setFavorite, copyStatus, copyLog, shortcut, focusSearch, focusSql, focusTerms, focusTables, keepInside, focusNow });
+  Object.assign(s, { canExport, run, toggleMenu, sameSize, ask, openColumns, reply, showAbout, openLink, runSql, dropTerms, clearTerms, termsKeydown, runTerms, termsValues, termsKey, openTermsTable, copyTermHits, copyNotFound, EXPORTS, schemaLabels, startExport, runExport, copyText, openStatusMenu, setFavorite, copyStatus, copyLog, shortcut, focusSearch, focusSql, focusTerms, focusTables, keepInside, focusNow });
 </script>
 
 <div class="app">
@@ -772,8 +586,8 @@
 
   <div class="workspace">
     <Sidebar
-      t={s.t} fmt={s.fmt} navWidth={s.navWidth} startNavResize={s.startNavResize} tables={s.tables} bind:tableText={s.tableText} {onTableFilter} visibleTables={s.visibleTables} selectedTable={s.selectedTable} {tableKey}
-      {openTable} {openStatusMenu} favorites={s.favorites} tableRows={s.tableRows}
+      t={s.t} fmt={s.fmt} navWidth={s.navWidth} startNavResize={s.startNavResize} tables={s.tables} bind:tableText={s.tableText} onTableFilter={s.onTableFilter} visibleTables={s.visibleTables} selectedTable={s.selectedTable} tableKey={s.tableKey}
+      openTable={s.openTable} {openStatusMenu} favorites={s.favorites} tableRows={s.tableRows}
     />
 
     <main aria-busy={s.busy}>
@@ -800,10 +614,10 @@
         <SchemaTab t={s.t} selectedTable={s.selectedTable} columns={s.columns} schemaColumns={s.schemaColumns} schemaRows={s.schemaRows} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} />
       {:else}
         <DataTab
-          t={s.t} fmt={s.fmt} search={s.search} {onSearch} scope={s.scope} {setScope} limit={s.limit} {setLimit} {openColumns} everywhere={s.everywhere} showOnly={s.showOnly} found={s.found} {openFound}
-          filters={s.filters} {setFilters} bind:grid={s.grid} bind:cell={s.cell} selectedTable={s.selectedTable} shownColumns={s.shownColumns} shownRows={s.shownRows} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError}
-          {gridActions} columns={s.columns} hidden={s.hidden} markedRows={s.markedRows} {toggleMark} {dataExtra} dataSort={s.dataSort} {sortBy} rowCount={s.rowCount} rows={s.rows} range={s.range}
-          matchCount={s.matchCount} offset={s.offset} busy={s.busy} {goPage} bind:onlyMarked={s.onlyMarked}
+          t={s.t} fmt={s.fmt} search={s.search} onSearch={s.onSearch} scope={s.scope} setScope={s.setScope} limit={s.limit} setLimit={s.setLimit} {openColumns} everywhere={s.everywhere} showOnly={s.showOnly} found={s.found} openFound={s.openFound}
+          filters={s.filters} setFilters={s.setFilters} bind:grid={s.grid} bind:cell={s.cell} selectedTable={s.selectedTable} shownColumns={s.shownColumns} shownRows={s.shownRows} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError}
+          gridActions={s.gridActions} columns={s.columns} hidden={s.hidden} markedRows={s.markedRows} toggleMark={s.toggleMark} dataExtra={s.dataExtra} dataSort={s.dataSort} sortBy={s.sortBy} rowCount={s.rowCount} rows={s.rows} range={s.range}
+          matchCount={s.matchCount} offset={s.offset} busy={s.busy} goPage={s.goPage} bind:onlyMarked={s.onlyMarked}
         />
       {/if}
     </main>

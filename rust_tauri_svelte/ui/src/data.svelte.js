@@ -1,0 +1,199 @@
+// NIVEL BASICO: Aba Dados: tabela aberta, paginas, ordem, marcas, filtro da lista, pesquisa, escopo, filtros por
+// valor e menus da grade (antes no App.svelte). attach(s) poe as funcoes no estado s (AppState); o corpo de cada uma
+// e o de antes, com "s." no que e do estado
+import { invoke } from '@tauri-apps/api/core';
+import { tick } from 'svelte';
+import { ROW_ID, toggleMarked, toggleShown, withFilter, withIds } from './grid.js';
+
+export function attachData(s) {
+  // Linhas (100, 500, 1000): vale para a aba Dados, o resultado do SQL e a grade da aba Termos
+  function setLimit(next) {
+    s.limit = next;
+    s.offset = 0;
+    s.openTable(s.selectedTable);
+    if (s.termsTable) s.openTermsTable(s.termsTable);
+  }
+  function sortBy(column) {
+    s.dataSort = s.dataSort?.column !== column ? { column, desc: false } : !s.dataSort.desc ? { column, desc: true } : null;
+    s.offset = 0;
+    s.openTable(s.selectedTable);
+  }
+
+  async function openTable(tableName, keep = '') {
+    if (!tableName) return;
+    if (tableName !== s.selectedTable) {
+      s.search = keep;
+      s.hidden = new Set();
+      s.filters = [];
+      s.onlyMarked = false;
+      s.offset = 0;
+      s.dataSort = null; // outra tabela: a ordem dela
+      s.dropFound();
+    }
+    s.selectedTable = tableName;
+    s.busy = true;
+    s.error = null;
+    try {
+      const asked = s.filters;
+      const at = s.offset;
+      const words = s.search.trim();
+      const narrowed = asked.length > 0 || words !== '';
+      const marked = s.marks.get(tableName);
+      const [schema, page, total, matching] = await Promise.all([
+        invoke('get_table_schema', { tableName }),
+        invoke('get_table_data', { tableName, limit: s.limit, offset: at, filters: asked, search: words, marked: (marked ?? []).map((row) => row[ROW_ID]), sort: s.dataSort }),
+        invoke('get_row_count', { tableName, filters: [], search: '' }),
+        narrowed ? invoke('get_row_count', { tableName, filters: asked, search: words }) : null,
+      ]);
+      // Ignora resposta atrasada se o usuario ja trocou de tabela, filtro ou pesquisa
+      if (tableName !== s.selectedTable || asked !== s.filters || words !== s.search.trim() || at !== s.offset) return;
+      s.columns = schema;
+      s.rows = withIds(page.rows, page.ids);
+      // as marcadas, relidas na ordem da tabela (se o usuario nao marcou outra enquanto a consulta rodava)
+      if (marked && s.marks.get(tableName) === marked) s.setMarks(tableName, withIds(page.marked, page.marked_ids));
+      s.rowCount = total;
+      s.matchCount = matching ?? total;
+    } catch (err) {
+      s.showError(err);
+    } finally {
+      s.busy = false;
+    }
+  }
+
+  // linhas marcadas de uma tabela (lista vazia tira a tabela do Map e desliga "So as marcadas")
+  function setMarks(table, list) {
+    const next = new Map(s.marks);
+    if (list.length) next.set(table, list);
+    else next.delete(table);
+    s.marks = next;
+    if (!list.length && table === s.selectedTable) s.onlyMarked = false;
+  }
+
+  // caixa da linha, Espaco na linha da celula escolhida, menu da celula e Editar > Marcar ou desmarcar linha. Sem
+  // rowid (view) a identidade e texto e a marcada entra no fim: a tabela e relida para elas voltarem na ordem dela
+  function toggleMark(row) {
+    s.setMarks(s.selectedTable, toggleMarked(s.markedRows, row));
+    if (typeof row[ROW_ID] !== 'number') s.openTable(s.selectedTable);
+  }
+  const unmarkAll = () => s.setMarks(s.selectedTable, []);
+
+  // lista de tabelas: setas, Home e End trocam a tabela aberta
+  async function tableKey(event) {
+    const moves = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity };
+    if (!(event.key in moves) || !s.visibleTables.length) return;
+    event.preventDefault();
+    const at = s.visibleTables.indexOf(s.selectedTable);
+    const next = Math.max(0, Math.min(s.visibleTables.length - 1, (at < 0 ? -1 : at) + moves[event.key]));
+    await s.openTable(s.visibleTables[next]);
+    await tick();
+    document.getElementById(`table-${next}`)?.scrollIntoView({ block: 'nearest' });
+  }
+
+  // filtro de tabelas e pesquisa da aba Data: valem quando a digitacao para por SEARCH_DELAY_MS; Enter vale na hora
+  const delayOf = (event) => (event.key === 'Enter' ? 0 : s.SEARCH_DELAY_MS);
+
+  function onTableFilter(event) {
+    const text = event.currentTarget.value;
+    clearTimeout(s.tableTimer);
+    s.tableTimer = setTimeout(() => (s.tableFilter = text), s.delayOf(event));
+  }
+
+  function onSearch(event) {
+    s.search = event.currentTarget.value;
+    s.offset = 0; // outra pesquisa: volta a pagina 1
+    s.dropFound();
+    clearTimeout(s.searchTimer);
+    s.searchTimer = setTimeout(s.runSearch, s.delayOf(event));
+  }
+
+  // a pesquisa vale para a tabela aberta; em Todas as tabelas (com termo) procura em todas
+  function runSearch() {
+    if (s.everywhere) s.searchAll();
+    else s.openTable(s.selectedTable);
+  }
+
+  // esquece o resultado de Todas as tabelas (outro termo, escopo, tabela ou arquivo): a resposta da pesquisa que ainda
+  // estiver em andamento e descartada
+  function dropFound() {
+    s.searchRun++;
+    s.found = null;
+  }
+
+  // NIVEL BASICO: Todas as tabelas: lista as tabelas com linhas que tem o termo e quantas (backend: a mesma regra da
+  // pesquisa da tabela, em todas as colunas). Resposta velha nunca aparece; a pesquisa nova para a antiga no backend.
+  // Falha: sai o "Pesquisando" e o erro vai para a barra de status
+  async function searchAll() {
+    s.dropFound();
+    const run = s.searchRun;
+    const words = s.search.trim();
+    s.busy = true;
+    try {
+      const tables = await invoke('search_all_tables', { search: words });
+      if (run === s.searchRun) s.found = { tables };
+    } catch (err) {
+      if (run === s.searchRun) {
+        s.found = { tables: null };
+        s.showError(err);
+      }
+    } finally {
+      s.busy = false;
+    }
+  }
+
+  function setScope(next) {
+    s.scope = next;
+    s.dropFound();
+    // campo vazio: o recarregamento que a digitacao agendou continua (senao a grade ficava filtrada sob o campo vazio) e
+    // a pagina fica (a tabela na tela nao muda; antes a linha dizia "1 a 100" sobre as linhas da pagina 2)
+    if (!s.search.trim()) return;
+    s.offset = 0; // outra pesquisa: volta a pagina 1
+    clearTimeout(s.searchTimer);
+    s.runSearch();
+  }
+
+  // escolher uma tabela achada abre ela na aba Data com a mesma pesquisa (o escopo volta para Esta tabela) e sem os
+  // filtros por valor: a grade mostra o numero da lista
+  function openFound(name) {
+    s.scope = 'table';
+    s.filters = [];
+    s.openTable(name, s.search);
+  }
+
+  // NIVEL BASICO: Troca os filtros e refaz a consulta da tabela aberta (as linhas vem do banco ja filtradas)
+  // Se a consulta falhar (ex.: valor que o tipo da coluna nao aceita), voltam os filtros de antes,
+  // que sao os das linhas que continuam na tela
+  async function setFilters(next) {
+    const before = s.filters;
+    s.filters = next;
+    s.offset = 0;
+    await s.openTable(s.selectedTable);
+    if (s.error && s.filters === next) s.filters = before;
+  }
+
+  // paginas da aba Dados (◀ ▶): a pagina anterior ou a seguinte, do tamanho de Linhas, com a mesma pesquisa e filtros
+  function goPage(step) {
+    s.offset = Math.max(0, s.offset + step * s.limit);
+    s.openTable(s.selectedTable);
+  }
+
+  // acoes do menu de clique direito da grade da aba Data (cabecalho e celula); o menu nao oculta a ultima visivel
+  const gridActions = {
+    hide: (name) => (s.hidden = toggleShown(s.hidden, name, s.columns.length)),
+    columns: s.openColumns,
+    showAll: () => (s.hidden = new Set()),
+    filter: (column, value) => s.setFilters(withFilter(s.filters, column, value)),
+    clearFilters: () => s.setFilters([]),
+  };
+
+  // itens "<formato>..." de um submenu de exportacao, para os menus de clique direito das grades
+  const exportItems = (kind, formats) => formats.map((format) => ({ label: s.t(`format.${format}`), run: () => s.startExport(kind, format) }));
+  // menu da celula da aba Dados, depois de copiar: marcar a linha, exportar as marcadas, desmarcar todas
+  let dataExtra = $derived([
+    { label: s.t('edit.mark'), run: s.toggleMark },
+    { label: s.t('marks.export'), off: !s.canExport('marked'), items: s.exportItems('marked', ['csv', 'xlsx']) },
+    { label: s.t('edit.unmarkAll'), off: !s.markedRows.length, run: s.unmarkAll },
+  ]);
+
+  Object.assign(s, { setLimit, sortBy, openTable, setMarks, toggleMark, unmarkAll, tableKey, delayOf, onTableFilter, onSearch, runSearch, dropFound, searchAll, setScope, openFound, setFilters, goPage, gridActions, exportItems });
+  Object.defineProperty(s, 'dataExtra', { get: () => dataExtra });
+}
