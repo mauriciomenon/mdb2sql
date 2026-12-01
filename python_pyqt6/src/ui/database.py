@@ -219,7 +219,8 @@ class DatabaseFile:
     def _on_database_error(self, request_id: int, message: str) -> None:
         if request_id != self._db_request:
             return
-        self._set_message(self.status_label, tr("status.error", message=message), error=True)
+        # o mesmo prefixo nas 4 versoes (decisao 6): "Nao foi possivel abrir o arquivo: <motor>"
+        self._set_message(self.status_label, tr("status.open_failed", message=message), error=True)
         self._set_opening(False)
 
     def unsaved_conversion(self) -> bool:

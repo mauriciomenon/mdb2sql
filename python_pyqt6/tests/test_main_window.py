@@ -57,6 +57,31 @@ def test_missing_database_reports_error(qtbot, tmp_path: Path) -> None:
     assert win.status_label.text() == f"File not found: {tmp_path}" and win.current_db_path is None
 
 
+@pytest.mark.parametrize(("language", "prefix"), [("en", "Could not open the file: "),
+                                                  ("es", "No se pudo abrir el archivo: "),
+                                                  ("pt_BR", "Não foi possível abrir o arquivo: ")])
+def test_open_errors_have_the_prefix_of_the_four_versions(qtbot, tmp_path: Path, language: str, prefix: str) -> None:
+    # decisao 6 (01/12): um prefixo so nas 4 ao abrir ("Nao foi possivel abrir o arquivo: {motor}"), no lugar de
+    # "Erro:"; tipo nao suportado e arquivo que nao e banco
+    from shared import i18n
+
+    i18n.set_language(language)
+    try:
+        win = MainWindow()
+        qtbot.addWidget(win)
+        (tmp_path / "notes.txt").write_text("x", encoding="utf-8")
+        (tmp_path / "broken.duckdb").write_bytes(b"not a database at all")
+        for name in ("notes.txt", "broken.duckdb"):
+            win.open_database(tmp_path / name)  # Abrir... desabilitado ate o erro chegar
+            qtbot.waitUntil(lambda: win.open_action.isEnabled(), timeout=30000)
+            assert win.status_label.property("alert") == "error"
+            assert win.status_label.text().startswith(prefix), win.status_label.text()
+        assert win.log_view.toPlainText().count(prefix) == 2
+        assert prefix + i18n.tr("error.extension", suffix=".txt") in win.log_view.toPlainText()
+    finally:
+        i18n.set_language("en")
+
+
 def test_open_lists_tables_and_loads_first(window: MainWindow) -> None:
     names = window.table_names()
 

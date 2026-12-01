@@ -149,6 +149,7 @@
   "status.reader_tip": "Reader used to open the file",
   "status.no_tables": "No tables",
   "status.error": "Error: {message}",
+  "status.open_failed": "Could not open the file: {message}",
   "status.loading_table": "Loading {table}",
   "status.table_error": "Error loading table: {message}",
   "status.showing": "{table}: showing {loaded} of {count} rows",
