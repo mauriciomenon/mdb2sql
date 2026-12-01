@@ -36,6 +36,11 @@ if (Test-Path (Join-Path $toolsPnpm 'pnpm.exe')) {
     $env:PATH = "$toolsPnpm;$env:PATH"
     $env:pnpm_config_store_dir = Join-Path $tools 'pnpm-store'
     $env:pnpm_config_cache_dir = Join-Path $tools 'pnpm-cache'
+    # the node_modules of the repo root is shared with rust_tauri_svelte (pnpm-workspace.yaml) and pnpm 12 refuses to
+    # link it from a second store (ERR_PNPM_UNEXPECTED_STORE, seen 01/12): keep the .tools store it was installed from
+    $modules = Join-Path (Split-Path $Root) 'node_modules\.modules.yaml'
+    $linked = if (Test-Path $modules) { (Select-String -Path $modules -Pattern '"storeDir": "(.+)\\\\v\d+"').Matches.Groups[1].Value -replace '\\\\', '\' }
+    if ($linked -and $linked -like '*\.tools\pnpm-store' -and (Test-Path $linked)) { $env:pnpm_config_store_dir = $linked }
 }
 "go:    $((Get-Command go).Source)"
 "gcc:   $((Get-Command gcc).Source)"
