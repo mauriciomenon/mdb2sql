@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
     QStyle,
     QStyledItemDelegate,
     QStyleOptionFrame,
+    QTabBar,
     QWidget,
 )
 
@@ -218,3 +219,16 @@ class FaintLine(QWidget):
 
     def paintEvent(self, _event) -> None:  # noqa: N802 (Qt)
         QPainter(self).fillRect(0, self.pad, self.width(), 1, self.color())
+
+
+class TabBar(QTabBar):
+    """Abas com a altura fixa `height` em qualquer estilo e fonte (mockup v8: 33 px); a largura e a do estilo."""
+
+    def __init__(self, height: int, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.tab_height = height
+
+    def tabSizeHint(self, index: int) -> QSize:  # noqa: N802 (Qt)
+        size = super().tabSizeHint(index)
+        size.setHeight(self.tab_height)
+        return size

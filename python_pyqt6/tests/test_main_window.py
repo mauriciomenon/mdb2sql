@@ -500,6 +500,29 @@ def test_advanced_search_layout(qtbot, window: MainWindow) -> None:
     assert not any(b.isEnabled() for b in (*actions[1:], window.not_found_copy))  # sem resultado
 
 
+def test_top_strip_has_the_mockup_v8_positions(window: MainWindow) -> None:
+    # revisao 1.4.1 c, mockup v8 (y a partir do topo da area interna): menu 0-30 e a linha; barra de cima ate 78 com o
+    # campo e os botoes de 29 px em y=40; lateral e abas abaixo dela, abas de 33 px em y=86; rotulo de 20 px em 134;
+    # caixa dos termos em 160. Em qualquer estilo e fonte (aqui o Fusion do offscreen; o exe usa o windows11)
+    window.resize(1280, 800)
+    window.tabs.setCurrentWidget(window.terms_page)
+    QApplication.processEvents()
+
+    def box(widget: QWidget) -> tuple[int, int]:
+        return widget.mapTo(window, widget.rect().topLeft()).y(), widget.height()
+
+    menu = window.menuBar()
+    assert box(menu) == (0, 30)
+    assert all(menu.rect().contains(menu.actionGeometry(a)) for a in menu.actions())  # item mais alto some da barra
+    assert box(window.top_bar) == (30, 48)
+    assert {box(w) for w in (window.path_edit, window.open_button, window.export_button)} == {(40, 29)}
+    assert box(window.tables_dock)[0] == box(window.stack)[0] == 78
+    tabs = window.tabs.tabBar()
+    assert box(tabs)[0] == 86 and {tabs.tabRect(i).height() for i in range(tabs.count())} == {33}
+    assert box(window.terms_label) == (134, 20)
+    assert box(window.terms_edit) == (160, 170)
+
+
 def test_enter_searches_and_ctrl_enter_breaks_the_line_in_the_terms_box(qtbot, window: MainWindow,
                                                                         monkeypatch) -> None:
     # BRIEF 21 (dono 26/11): Enter pesquisa; Ctrl+Enter quebra a linha

@@ -19,6 +19,7 @@ from PyQt6.QtCore import (
     QPoint,
     QRunnable,
     QSettings,
+    QSize,
     QSortFilterProxyModel,
     Qt,
     QThreadPool,
@@ -102,7 +103,7 @@ from ui.dialogs import (
     same_size,
 )
 from ui.table_model import COPY_ROLE, SORT_ROLE, TableModel, fold, search_words
-from ui.widgets import FaintLine, FlowLayout, PathEdit, SelectionTextDelegate, WrapLabel
+from ui.widgets import FaintLine, FlowLayout, PathEdit, SelectionTextDelegate, TabBar, WrapLabel
 
 # linhas carregadas da tabela e do resultado SQL: 100 / 500 / 1000 nas 4 versoes (a pesquisa e os filtros vao no
 # banco, alem delas; ordenar e medir as colunas rodam na thread da tela sobre as carregadas)
@@ -113,6 +114,12 @@ SEARCH_DELAY_MS = 300
 # Pesquisa Avancada, mockup v8 (os mesmos px nas 4): caixa dos termos e dos nao encontrados, com a borda
 TERMS_BOX_HEIGHT = 170
 NOT_FOUND_BOX_HEIGHT = 110
+# faixa de cima do mockup v8 (y a partir do topo da area interna): menu 0-30 com a linha (do estilo, no topo da barra
+# de cima); barra de cima 30-78, com o campo do caminho e os botoes de 29 px em y=40; abas de 33 px em y=86
+MENU_HEIGHT = 30
+TOP_BAR_HEIGHT = 48
+CONTROL_HEIGHT = 29  # campo do caminho e todos os botoes da barra de cima e da Pesquisa Avancada
+TAB_HEIGHT = 33
 # grade do Schema: 6 px a mais de cada lado do texto, nas celulas e no cabecalho (igual nas 4 versoes)
 SCHEMA_PAD = 6
 # onde a pesquisa da aba Data procura (valor gravado em QSettings "search_scope" -> texto)
@@ -205,6 +212,23 @@ def file_key(path: Path) -> str:
 def counted(key: str, count: int, **values: object) -> str:
     """Texto com o plural certo: a chave '<key>_one' quando count == 1 ('1 tabela'), '<key>' nos outros casos."""
     return tr(f"{key}_one" if count == 1 else key, count=num(count), **values)
+
+
+class MenuBarStyle(QProxyStyle):
+    """Estilo do app com os itens da barra de menu de no maximo `height` px (mockup v8: 30; o windows11 dava 32).
+
+    !T: QMenuBar hides the items taller than the bar, so a 30 px bar needs items of at most 30 px
+    """
+
+    def __init__(self, height: int) -> None:
+        super().__init__(QStyleFactory.create(QApplication.style().name()))
+        self.item_height = height
+
+    def sizeFromContents(self, kind, option, size, widget=None) -> QSize:  # noqa: N802 (Qt)
+        result = super().sizeFromContents(kind, option, size, widget)
+        if kind == QStyle.ContentsType.CT_MenuBarItem:
+            result.setHeight(min(result.height(), self.item_height))
+        return result
 
 
 class PaddedStyle(QProxyStyle):
@@ -555,6 +579,7 @@ class MainWindow(QMainWindow):
         self.sql_page.setSizes([160, 480])
 
         self.tabs = QTabWidget()
+        self.tabs.setTabBar(TabBar(TAB_HEIGHT))
         self.tabs.setDocumentMode(True)
         self.tabs.addTab(self._create_data_page(), "")
         self.tabs.addTab(self.schema_table, "")
@@ -606,6 +631,7 @@ class MainWindow(QMainWindow):
         self.empty_label.setEnabled(False)  # texto esmaecido pela paleta do sistema
 
         self.stack = QStackedWidget()
+        self.stack.setContentsMargins(0, 8, 0, 0)  # mockup v8: 8 px entre a barra de cima e as abas
         self.stack.addWidget(self.empty_label)
         self.stack.addWidget(self.tabs)
         self.setCentralWidget(self.stack)
@@ -725,6 +751,7 @@ class MainWindow(QMainWindow):
         # A aba rola quando nao cabe; nada rola sozinho
         self.terms_label = QLabel()
         self._t(self.terms_label.setText, "terms.label")
+        self.terms_label.setMinimumHeight(20)  # mockup v8: rotulo de 20 px, a caixa 6 px abaixo
         self.terms_edit = QPlainTextEdit()
         self._t(self.terms_edit.setPlaceholderText, "terms.hint")
         self._t(self.terms_edit.setAccessibleName, "tab.terms")
@@ -792,7 +819,8 @@ class MainWindow(QMainWindow):
 
         content = QWidget()
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(8, 12, 8, 8)  # 12 px entre o titulo da aba e o rotulo (BRIEF 22)
+        # mockup v8: 15 px entre as abas e o rotulo (a linha de 1 px embaixo das abas + 14)
+        layout.setContentsMargins(8, 15, 8, 8)
         layout.setSpacing(6)
         # a linha tenue com 4 px vazios de cada lado: 10 px ate o vizinho, com o espacamento de 6
         for item in (self.terms_label, self.terms_edit, bar, FaintLine(4), self.terms_summary, results, self.terms_info,
@@ -830,9 +858,8 @@ class MainWindow(QMainWindow):
         metrics = self.open_button.fontMetrics()
         width = max(metrics.horizontalAdvance(text.replace("&", "")) for key in keys.values()
                     for text in every_language(key)) + 32
-        height = self.open_button.sizeHint().height()  # a do estilo, sem folha de estilo
         for button in keys:
-            button.setFixedSize(width, height)
+            button.setFixedSize(width, CONTROL_HEIGHT)
 
     def _fit_search_minimum(self) -> None:
         # nunca menor que a dica inteira (nada cortado) nem que 160 px; acima disso estica com a janela
@@ -1095,6 +1122,7 @@ class MainWindow(QMainWindow):
         self._t(self.path_edit.setPlaceholderText, "path.hint")
         self._t(self.path_edit.setAccessibleName, "path.name")
         self.path_edit.setMinimumWidth(120)
+        self.path_edit.setFixedHeight(CONTROL_HEIGHT)
         self.path_edit.returnPressed.connect(self.open_typed_path)
         self.open_button = QPushButton()
         self._t(self.open_button.setText, "button.open")
@@ -1129,7 +1157,8 @@ class MainWindow(QMainWindow):
         bar = QWidget()
         bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         row = QHBoxLayout(bar)
-        row.setContentsMargins(6, 4, 6, 4)
+        # a barra de 48 px centra esta linha (30 px) em qualquer estilo: o campo e os botoes ficam em y=40 (mockup v8)
+        row.setContentsMargins(6, 1, 6, 0)
         row.addWidget(self.path_edit, 1)
         for button in (self.open_button, self.export_button):
             row.addWidget(button)
@@ -1140,6 +1169,7 @@ class MainWindow(QMainWindow):
         toolbar.setMovable(False)
         toolbar.setFloatable(False)
         toolbar.toggleViewAction().setVisible(False)  # a linha de cima nao some pelo menu de contexto
+        toolbar.setFixedHeight(TOP_BAR_HEIGHT)
         toolbar.addWidget(bar)
         self.addToolBar(toolbar)
 
@@ -1193,6 +1223,10 @@ class MainWindow(QMainWindow):
     def _create_menus(self) -> None:
         # arvore igual nas 4 versoes (todo botao tem menu); None = separador
         menu_bar = self.menuBar()
+        self.menu_style = MenuBarStyle(MENU_HEIGHT)  # !T: setStyle does not take ownership: kept on the window
+        self.menu_style.setParent(self)
+        menu_bar.setStyle(self.menu_style)
+        menu_bar.setFixedHeight(MENU_HEIGHT)
         file_menu = menu_bar.addMenu("")
         self._t(file_menu.setTitle, "menu.file")
         for item in (self.open_action, self.open_typed_action, self.reload_action, None, self.save_action,
