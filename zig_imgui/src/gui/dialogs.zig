@@ -74,11 +74,16 @@ pub fn drawPrefs(app: *App) void {
     }
     const w = if (app.prefs_open) |*x| x else return;
     centerNext();
-    if (!ig.igBeginPopupModal(prefsTitle(&tb, w.settings), null, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) return;
+    var open = true;
+    if (!ig.igBeginPopupModal(prefsTitle(&tb, w.settings), &open, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) {
+        if (!open) app.prefs_open = null; // o X = Cancelar
+        return;
+    }
     defer ig.igEndPopup();
     if (capture_on) geo.geoBegin();
     defer if (capture_on) geo.geoEnd(if (!w.settings) "prefs_search" else if (w.tab == .general) "prefs_general" else "prefs_terms");
-    ig.igDummy(.{ .x = ig.igGetFontSize() * 26, .y = 0 }); // largura minima da janela
+    // largura minima (decisao 14): 340 px as da aba, 460 as de Configuracoes; a caixa cresce com o conteudo
+    ig.igDummy(.{ .x = px(dbm.screen.prefsMinWidth(w.settings)) - 2 * ig.igGetStyle().*.WindowPadding.x, .y = 0 });
     if (w.settings) if (ig.igBeginTabBar("##prefs_tabs", 0)) {
         defer ig.igEndTabBar();
         var lb: [2][96]u8 = undefined;
@@ -94,36 +99,31 @@ pub fn drawPrefs(app: *App) void {
             ig.igEndTabItem();
         }
     };
-    if (w.settings and w.tab == .general) {
-        ig.igTextDisabled("%s", tr("menu_theme").ptr);
-        if (ig.igRadioButton_Bool(tr("theme_system"), w.theme == .system)) w.theme = .system;
-        if (ig.igRadioButton_Bool(tr("theme_light"), w.theme == .light)) w.theme = .light;
-        if (ig.igRadioButton_Bool(tr("theme_dark"), w.theme == .dark)) w.theme = .dark;
-        faintLine();
-        ig.igTextDisabled("%s", tr("menu_language").ptr);
-        for (i18n.names, 0..) |n, i| {
-            const l: i18n.Lang = @fromBackingInt(@intCast(i));
-            if (ig.igRadioButton_Bool(n, w.lang == l)) w.lang = l;
+    if (w.settings) {
+        // as duas abas no mesmo lugar, a escondida invisivel e sem clique: a caixa fica do tamanho da maior e nao muda
+        // ao trocar de aba (decisao 14)
+        const top = ig.igGetCursorPos();
+        var bottom = top.y;
+        for ([_]@TypeOf(w.tab){ .general, .terms }) |tab| {
+            const hidden = tab != w.tab;
+            ig.igSetCursorPos(top);
+            if (hidden) {
+                ig.igPushStyleVar_Float(ig.ImGuiStyleVar_Alpha, 0);
+                ig.igBeginDisabled(true);
+            }
+            ig.igPushID_Int(@intFromEnum(tab));
+            ig.igBeginGroup();
+            if (tab == .general) prefsGeneral(w) else prefsTerms(w);
+            ig.igEndGroup();
+            ig.igPopID();
+            if (hidden) {
+                ig.igEndDisabled();
+                ig.igPopStyleVar(1);
+            }
+            bottom = @max(bottom, ig.igGetCursorPos().y);
         }
-        faintLine();
-        ig.igTextDisabled("%s", tr("menu_search_scope").ptr);
-        if (ig.igRadioButton_Bool(tr("scope_table"), w.data_scope == .table)) w.data_scope = .table;
-        if (ig.igRadioButton_Bool(tr("scope_all"), w.data_scope == .all)) w.data_scope = .all;
-        faintLine();
-        _ = ig.igCheckbox(tr("menu_show_null"), &w.show_null);
-    } else {
-        ig.igTextDisabled("%s", tr("menu_term_match").ptr);
-        if (ig.igRadioButton_Bool(tr("match_whole"), w.match == .whole)) w.match = .whole;
-        if (ig.igRadioButton_Bool(tr("match_contains"), w.match == .contains)) w.match = .contains;
-        faintLine();
-        ig.igTextDisabled("%s", tr("scope_label").ptr);
-        if (ig.igRadioButton_Bool(tr("scope_table"), w.scope == .table)) w.scope = .table;
-        if (ig.igRadioButton_Bool(tr("scope_all"), w.scope == .all)) w.scope = .all;
-        faintLine();
-        ig.igTextDisabled("%s", tr("terms_input_lines").ptr);
-        _ = ig.igCheckbox(tr("terms_ignore_blank"), &w.ignore.blank);
-        _ = ig.igCheckbox(tr("terms_ignore_dash"), &w.ignore.dash);
-    }
+        ig.igSetCursorPos(.{ .x = top.x, .y = bottom });
+    } else prefsTerms(w);
     ig.igSpacing();
     const bw = dialogButtonWidth(&.{ "ok", "cancel" });
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (2 * bw + ig.igGetStyle().*.ItemSpacing.x)));
@@ -145,6 +145,41 @@ pub fn drawPrefs(app: *App) void {
         app.prefs_open = null;
         ig.igCloseCurrentPopup();
     }
+}
+
+// Configuracoes > Preferencias, aba Geral: o que o menu Configuracoes tem
+fn prefsGeneral(w: *PrefsWindow) void {
+    ig.igTextDisabled("%s", tr("menu_theme").ptr);
+    if (ig.igRadioButton_Bool(tr("theme_system"), w.theme == .system)) w.theme = .system;
+    if (ig.igRadioButton_Bool(tr("theme_light"), w.theme == .light)) w.theme = .light;
+    if (ig.igRadioButton_Bool(tr("theme_dark"), w.theme == .dark)) w.theme = .dark;
+    faintLine();
+    ig.igTextDisabled("%s", tr("menu_language").ptr);
+    for (i18n.names, 0..) |n, i| {
+        const l: i18n.Lang = @fromBackingInt(@intCast(i));
+        if (ig.igRadioButton_Bool(n, w.lang == l)) w.lang = l;
+    }
+    faintLine();
+    ig.igTextDisabled("%s", tr("menu_search_scope").ptr);
+    if (ig.igRadioButton_Bool(tr("scope_table"), w.data_scope == .table)) w.data_scope = .table;
+    if (ig.igRadioButton_Bool(tr("scope_all"), w.data_scope == .all)) w.data_scope = .all;
+    faintLine();
+    _ = ig.igCheckbox(tr("menu_show_null"), &w.show_null);
+}
+
+// A Pesquisa Avancada: comparacao, escopo e as linhas da entrada que nao viram termo
+fn prefsTerms(w: *PrefsWindow) void {
+    ig.igTextDisabled("%s", tr("menu_term_match").ptr);
+    if (ig.igRadioButton_Bool(tr("match_whole"), w.match == .whole)) w.match = .whole;
+    if (ig.igRadioButton_Bool(tr("match_contains"), w.match == .contains)) w.match = .contains;
+    faintLine();
+    ig.igTextDisabled("%s", tr("scope_label").ptr);
+    if (ig.igRadioButton_Bool(tr("scope_table"), w.scope == .table)) w.scope = .table;
+    if (ig.igRadioButton_Bool(tr("scope_all"), w.scope == .all)) w.scope = .all;
+    faintLine();
+    ig.igTextDisabled("%s", tr("terms_input_lines").ptr);
+    _ = ig.igCheckbox(tr("terms_ignore_blank"), &w.ignore.blank);
+    _ = ig.igCheckbox(tr("terms_ignore_dash"), &w.ignore.dash);
 }
 
 // A janela de progresso (Pesquisa Avancada, exportar e Arquivo > Salvar, como o Python): titulo, texto (quebra a linha),

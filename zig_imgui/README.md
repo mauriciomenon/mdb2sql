@@ -225,7 +225,9 @@ While a file opens, the status line shows the time, a progress bar (tables conve
 - Numbers are right-aligned in the grids and in the row counts of the table list (headers too); arrows are `←` `→`.
 - **Settings > Theme**: System, Light, Dark. **Settings > Language**: English, Português (Brasil), Español.
   **Settings > Default search scope**: This table, All tables. **Settings > Term matching**: Whole value, Contains.
-  **Settings > Show NULL** (off by default). **Settings > Preferences...**: a window with the tabs General (the same
+  **Settings > Show NULL** (off by default). **Settings > Preferences...**: a window (at least 460 px wide, the same
+  size on both tabs; the Preferences... of the Advanced Search tab at least 340 px; Esc and the X are Cancel) with the
+  tabs General (the same
   settings as this menu) and Advanced Search (the defaults of the search). All are saved and apply at once, without
   restarting.
 - **Help > About mdb2sql** (the same lines in the 4 versions, with the app icon at the left on Windows):

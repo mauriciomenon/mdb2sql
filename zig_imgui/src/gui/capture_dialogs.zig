@@ -50,8 +50,13 @@ pub fn geoEnd(dialog: []const u8) void {
     const vp = ig.igGetMainViewport();
     const window: dbm.screen.Rect = .{ .x0 = vp.*.Pos.x, .y0 = vp.*.Pos.y, .x1 = vp.*.Pos.x + vp.*.Size.x, .y1 = vp.*.Pos.y + vp.*.Size.y };
     dbm.screen.dialogProblems(page, &geo_problems, name, window, box, drawn, geo_buttons[0..geo_n]) catch {};
+    // Configuracoes > Preferencias: a aba Pesquisa Avancada do mesmo tamanho da Geral (decisao 14)
+    if (std.mem.eql(u8, dialog, "prefs_general")) prefs_size[0] = size;
+    if (std.mem.eql(u8, dialog, "prefs_terms")) prefs_size[1] = size;
     geo_seen = dialog;
 }
+
+var prefs_size: [2]ig.ImVec2 = @splat(.{ .x = 0, .y = 0 }); // Configuracoes > Preferencias: Geral e Pesquisa Avancada
 
 const State = enum { lang, about, prefs_general, prefs_terms, prefs_search, columns, export_scope, replace, exit_unsaved, exit_export, display, progress, save_progress };
 const langs = [_]i18n.Lang{ .en, .pt_br, .es };
@@ -83,6 +88,9 @@ pub fn step(c: *Capture, app: *App) void {
         c.note(app.gpa, std.fmt.bufPrint(&nb, "progress ({t}): the search ended before the check", .{i18n.lang}) catch "progress");
         return next(c);
     }
+    // Configuracoes > Preferencias: a aba Pesquisa Avancada do mesmo tamanho da Geral (decisao 14)
+    const ps = prefs_size;
+    if (st == .prefs_terms and f == 7 and (@abs(ps[0].x - ps[1].x) > 0.5 or @abs(ps[0].y - ps[1].y) > 0.5)) c.note(app.gpa, std.fmt.bufPrint(&nb, "prefs_terms ({t}): {d:.0}x{d:.0}, the General tab {d:.0}x{d:.0}", .{ i18n.lang, ps[1].x, ps[1].y, ps[0].x, ps[0].y }) catch "prefs size");
     switch (f) {
         0 => open(c, app, st),
         2 => switch (st) {

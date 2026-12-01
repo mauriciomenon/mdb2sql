@@ -62,6 +62,12 @@ pub fn buttonsPerLine(n: usize, bw: f32, gap: f32, avail: f32) usize {
     return k;
 }
 
+// !T: Minimum width of the Preferences, px at 100% (decision 14, the 4 stacks): 340 the tab's, 460 Settings > Preferences
+// (it was about 494 for both); both grow with the content.
+pub fn prefsMinWidth(from_settings: bool) f32 {
+    return if (from_settings) 460 else 340;
+}
+
 // !T: Preferences: OK applies on its click or on Enter (Esc and Cancel change nothing). With the keyboard focus on
 // Cancel in the previous frame, Enter belongs to Cancel, as the default button of the other 3 (it used to apply OK).
 pub fn prefsOk(ok_clicked: bool, enter: bool, cancel_focus: bool) bool {
@@ -350,6 +356,9 @@ test "Preferences: Enter applies OK unless Cancel had the focus; a click on OK a
     try t.expect(prefsOk(true, true, false));
     try t.expect(!prefsOk(false, false, false)); // nada
     try t.expect(!prefsOk(false, false, true));
+    // minimos da decisao 14: 340 px as da aba, 460 as de Configuracoes
+    try t.expectEqual(@as(f32, 340), prefsMinWidth(false));
+    try t.expectEqual(@as(f32, 460), prefsMinWidth(true));
 }
 
 // Abre o banco de teste (people, big, strict) pelo trabalho .open, como a tela
