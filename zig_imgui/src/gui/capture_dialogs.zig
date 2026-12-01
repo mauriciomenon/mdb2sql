@@ -1,0 +1,149 @@
+// --capture (auxiliar de teste): a geometria de cada dialogo nos 3 idiomas (passo x_dialogs, pedido do dono 01/12: o
+// Go tinha o Cancelar da pergunta de exportar metade fora da caixa e a comparacao de pixels nao pegou). Cada dialogo
+// chama geoBegin depois do BeginPopupModal, geoButton depois de cada botao e geoEnd antes do EndPopup; no quadro em
+// que geo_on esta ligado eles conferem (screen.dialogProblems) que nada sai da caixa e que os botoes de uma linha tem
+// o mesmo tamanho. step() abre um dialogo por vez, espera assentar, confere e fecha com Esc.
+
+const std = @import("std");
+const ig = @import("cimgui");
+const dbm = @import("db");
+const i18n = dbm.i18n;
+const App = @import("app.zig").App;
+const Capture = @import("capture_steps.zig").Capture;
+const page = std.heap.page_allocator;
+
+pub var geo_on = false; // o desenho deste quadro confere
+pub var geo_problems: std.ArrayList(u8) = .empty; // do page_allocator; capture_frames.check passa para as notas
+var geo_seen: ?[]const u8 = null; // o dialogo conferido no quadro
+var geo_vtx: c_int = 0;
+var geo_buttons: [8]dbm.screen.Named = undefined;
+var geo_n: usize = 0;
+
+pub fn geoBegin() void {
+    if (!geo_on) return;
+    geo_n = 0;
+    geo_vtx = ig.igGetWindowDrawList().*.VtxBuffer.Size;
+}
+
+pub fn geoButton(name: []const u8) void {
+    if (!geo_on or geo_n == geo_buttons.len) return;
+    const a = ig.igGetItemRectMin();
+    const b = ig.igGetItemRectMax();
+    geo_buttons[geo_n] = .{ .name = name, .r = .{ .x0 = a.x, .y0 = a.y, .x1 = b.x, .y1 = b.y } };
+    geo_n += 1;
+}
+
+// A caixa da janela, o que ela desenhou (os vertices da lista de desenho desde geoBegin) e os botoes
+pub fn geoEnd(dialog: []const u8) void {
+    if (!geo_on) return;
+    const pos = ig.igGetWindowPos();
+    const size = ig.igGetWindowSize();
+    const box: dbm.screen.Rect = .{ .x0 = pos.x, .y0 = pos.y, .x1 = pos.x + size.x, .y1 = pos.y + size.y };
+    const v = ig.igGetWindowDrawList().*.VtxBuffer;
+    var drawn: ?dbm.screen.Rect = null;
+    if (v.Size > geo_vtx) for (v.Data[@intCast(geo_vtx)..@intCast(v.Size)]) |vert| {
+        const d = drawn orelse dbm.screen.Rect{ .x0 = vert.pos.x, .y0 = vert.pos.y, .x1 = vert.pos.x, .y1 = vert.pos.y };
+        drawn = .{ .x0 = @min(d.x0, vert.pos.x), .y0 = @min(d.y0, vert.pos.y), .x1 = @max(d.x1, vert.pos.x), .y1 = @max(d.y1, vert.pos.y) };
+    };
+    var nb: [64]u8 = undefined;
+    const name = std.fmt.bufPrint(&nb, "{s} ({t})", .{ dialog, i18n.lang }) catch dialog;
+    dbm.screen.dialogProblems(page, &geo_problems, name, box, drawn, geo_buttons[0..geo_n]) catch {};
+    geo_seen = dialog;
+}
+
+const State = enum { lang, about, prefs_general, prefs_terms, prefs_search, columns, export_scope, exit_unsaved, exit_export, display, progress };
+const langs = [_]i18n.Lang{ .en, .pt_br, .es };
+const states = std.enums.values(State);
+
+// Um quadro do passo x_dialogs, antes do update: 0 abre, 2 completa (Preferencias e Colunas depois da aba trocar), 6
+// confere (o desenho deste quadro), 7 fecha com Esc, a partir de 10 passa ao proximo (com trabalho rodando, espera)
+pub fn step(c: *Capture, app: *App) void {
+    if (c.dlg >= langs.len * states.len) {
+        c.dlg_done = true;
+        return;
+    }
+    const st = states[c.dlg % states.len];
+    const f = c.dlg_frame;
+    var nb: [96]u8 = undefined;
+    if (geo_on) { // o quadro conferido acabou
+        geo_on = false;
+        if (geo_seen == null) c.note(app.gpa, std.fmt.bufPrint(&nb, "{t} ({t}) did not open", .{ st, i18n.lang }) catch "a dialog did not open");
+    }
+    if (st == .lang) {
+        if (f == 0) app.want_lang = langs[c.dlg / states.len];
+        if (f >= 3) return next(c);
+        c.dlg_frame += 1;
+        return;
+    }
+    // progresso: so com a pesquisa rodando ha meio segundo (a janela abre aos 0,15 s)
+    if (st == .progress and f == 3 and !(app.slot.busyWith(.terms) and ig.igGetTime() - app.busy_since > 0.5)) {
+        if (app.slot.busy()) return;
+        c.note(app.gpa, std.fmt.bufPrint(&nb, "progress ({t}): the search ended before the check", .{i18n.lang}) catch "progress");
+        return next(c);
+    }
+    switch (f) {
+        0 => open(c, app, st),
+        2 => switch (st) {
+            .prefs_general, .prefs_terms => app.want_prefs = .settings,
+            .prefs_search => app.want_prefs = .terms,
+            .columns => app.data_sel.open_columns = true,
+            else => {},
+        },
+        6 => {
+            geo_on = true;
+            geo_seen = null;
+        },
+        7 => c.press(false, ig.ImGuiKey_Escape),
+        8 => if (st == .exit_export) app.slot.cancel(), // o Esc foi o Voltar; a exportacao para
+        else => if (f >= 10) {
+            if (app.slot.busy()) return;
+            app.about_open = false;
+            app.prefs_open = null;
+            app.ask_export = null;
+            app.exit_ask = null;
+            app.display_warning = null;
+            if (st == .export_scope) app.total = c.dlg_total;
+            return next(c);
+        },
+    }
+    c.dlg_frame += 1;
+}
+
+fn next(c: *Capture) void {
+    c.dlg += 1;
+    c.dlg_frame = 0;
+}
+
+fn open(c: *Capture, app: *App, st: State) void {
+    switch (st) {
+        .lang => {},
+        .about => app.want_about = true,
+        .prefs_general, .columns => app.want_tab = .data,
+        .prefs_terms, .prefs_search => app.want_tab = .terms,
+        .export_scope => {
+            // "So as 1.234.567 linhas encontradas": o botao com o maior numero
+            c.dlg_total = app.total;
+            app.total = 1_234_567;
+            app.ask_export = .table_csv;
+        },
+        .exit_unsaved => app.exit_ask = .unsaved,
+        .exit_export => {
+            // uma exportacao de verdade (o banco inteiro em Excel, na pasta das capturas) para a pergunta existir
+            const p = std.fs.path.join(app.gpa, &.{ c.out_dir, "x_dialogs_export.xlsx" }) catch return;
+            defer app.gpa.free(p);
+            app.saveTo(p, .xlsx);
+            app.exit_ask = .export_running;
+        },
+        .display => {
+            app.display_warning = dbm.display.warning(dbm.capture.display_os_release, true, &dbm.display.x11_libs);
+            app.display_shown = false;
+            app.display_dismiss = false;
+        },
+        .progress => {
+            const text = std.Io.Dir.cwd().readFile(app.io, c.terms_file, app.terms_text[0 .. app.terms_text.len - 1]) catch return;
+            app.terms_text[text.len] = 0;
+            app.countTerms();
+            app.want_terms = true;
+        },
+    }
+}

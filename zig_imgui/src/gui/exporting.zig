@@ -17,6 +17,8 @@ const App = @import("app.zig").App;
 const ExportScope = @import("app.zig").ExportScope;
 const app_title = main.app_title;
 const widgets = @import("widgets.zig");
+const capture_on = @import("build_options").capture;
+const geo = @import("capture_dialogs.zig"); // --capture: a geometria (x_dialogs)
 const textSlice = widgets.textSlice;
 const textWidth = widgets.textWidth;
 const idLabel = widgets.idLabel;
@@ -196,6 +198,8 @@ pub fn drawExportScope(app: *App) void {
         return;
     }
     defer ig.igEndPopup();
+    if (capture_on) geo.geoBegin();
+    defer if (capture_on) geo.geoEnd("export_scope");
     if (kind == null) return ig.igCloseCurrentPopup();
     if (!open or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) {
         app.ask_export = null;
@@ -223,6 +227,7 @@ pub fn drawExportScope(app: *App) void {
     }
     const answer: ?ExportScope = blk: {
         if (ig.igButton(whole_l, .{ .x = bw, .y = 0 })) break :blk .whole;
+        if (capture_on) geo.geoButton("whole");
         if (ig.igIsWindowAppearing()) {
             ig.igSetItemDefaultFocus();
             ig.igSetKeyboardFocusHere(-1);
@@ -230,11 +235,13 @@ pub fn drawExportScope(app: *App) void {
         }
         ig.igSameLine(0, -1);
         if (ig.igButton(found_l, .{ .x = bw, .y = 0 })) break :blk .found;
+        if (capture_on) geo.geoButton("found");
         ig.igSameLine(0, -1);
         if (ig.igButton(cancel_l, .{ .x = bw, .y = 0 })) {
             app.ask_export = null;
             ig.igCloseCurrentPopup();
         }
+        if (capture_on) geo.geoButton("cancel");
         break :blk null;
     };
     if (answer) |a| {

@@ -188,6 +188,35 @@ pub const Idle = struct {
     }
 };
 
+// !T: Every dialog keeps its contents inside its box and the buttons of one row have the same width and height (owner
+// 01/12: the Go export question had Cancel half out of the box, and comparing pixels only compares a version with
+// itself). `box`: the dialog window; `drawn`: the bounding box of what the dialog drew; `buttons`: the button
+// rectangles (a row: tops within 3 px). The problems go to `out`, one line each; none = right.
+pub const Rect = struct { x0: f32, y0: f32, x1: f32, y1: f32 };
+pub const Named = struct { name: []const u8, r: Rect };
+
+pub fn dialogProblems(a: std.mem.Allocator, out: *std.ArrayList(u8), dialog: []const u8, box: Rect, drawn: ?Rect, buttons: []const Named) std.mem.Allocator.Error!void {
+    const inside = struct {
+        fn f(r: Rect, b: Rect) bool {
+            return r.x0 >= b.x0 - 0.5 and r.y0 >= b.y0 - 0.5 and r.x1 <= b.x1 + 0.5 and r.y1 <= b.y1 + 0.5;
+        }
+    }.f;
+    if (drawn) |d| if (!inside(d, box))
+        try out.print(a, "{s}: drawn ({d:.0},{d:.0})-({d:.0},{d:.0}) out of the box ({d:.0},{d:.0})-({d:.0},{d:.0})\n", .{ dialog, d.x0, d.y0, d.x1, d.y1, box.x0, box.y0, box.x1, box.y1 });
+    for (buttons, 0..) |b, i| {
+        if (!inside(b.r, box)) try out.print(a, "{s}: button '{s}' ({d:.0},{d:.0})-({d:.0},{d:.0}) out of the box\n", .{ dialog, b.name, b.r.x0, b.r.y0, b.r.x1, b.r.y1 });
+        for (buttons[i + 1 ..]) |o| {
+            if (@abs(o.r.y0 - b.r.y0) > 3) continue;
+            const bw = b.r.x1 - b.r.x0;
+            const bh = b.r.y1 - b.r.y0;
+            const ow = o.r.x1 - o.r.x0;
+            const oh = o.r.y1 - o.r.y0;
+            if (@abs(ow - bw) > 0.5 or @abs(oh - bh) > 0.5)
+                try out.print(a, "{s}: buttons '{s}' {d:.0}x{d:.0} and '{s}' {d:.0}x{d:.0} in the same row\n", .{ dialog, b.name, bw, bh, o.name, ow, oh });
+        }
+    }
+}
+
 // -------------------------------------------------------------------- tests
 
 const t = std.testing;
@@ -539,4 +568,35 @@ test "idle: after 4 quiet frames the loop waits for an event; a job, --capture o
     i.frames = std.math.maxInt(u32);
     i.frame(null);
     try t.expect(i.waits(false, false));
+}
+
+test "dialog geometry: nothing out of the box and same-size buttons per row; the Go case (Cancel half out) is caught" {
+    const a = t.allocator;
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(a);
+    const box: Rect = .{ .x0 = 100, .y0 = 100, .x1 = 500, .y1 = 300 };
+    // certo: tudo dentro; Tabela inteira | So as encontradas | Cancelar com a mesma largura; Fechar sozinho embaixo
+    const row = [_]Named{
+        .{ .name = "whole", .r = .{ .x0 = 110, .y0 = 250, .x1 = 230, .y1 = 280 } },
+        .{ .name = "found", .r = .{ .x0 = 240, .y0 = 251, .x1 = 360, .y1 = 281 } },
+        .{ .name = "cancel", .r = .{ .x0 = 370, .y0 = 250, .x1 = 490, .y1 = 280 } },
+        .{ .name = "close", .r = .{ .x0 = 400, .y0 = 200, .x1 = 490, .y1 = 230 } },
+    };
+    try dialogProblems(a, &out, "export", box, .{ .x0 = 100, .y0 = 100, .x1 = 500, .y1 = 300 }, &row);
+    try t.expectEqualStrings("", out.items);
+    // o caso do Go: Cancelar metade fora da caixa (e o que foi desenhado tambem)
+    var go = row;
+    go[2].r = .{ .x0 = 440, .y0 = 250, .x1 = 560, .y1 = 280 };
+    try dialogProblems(a, &out, "export", box, .{ .x0 = 100, .y0 = 100, .x1 = 560, .y1 = 300 }, &go);
+    try t.expect(std.mem.indexOf(u8, out.items, "export: drawn (100,100)-(560,300) out of the box") != null);
+    try t.expect(std.mem.indexOf(u8, out.items, "export: button 'cancel' (440,250)-(560,280) out of the box") != null);
+    out.clearRetainingCapacity();
+    // botoes da mesma linha com larguras ou alturas diferentes
+    var uneven = row;
+    uneven[1].r.x1 = 380;
+    uneven[2].r.y1 = 284;
+    try dialogProblems(a, &out, "exit", box, null, &uneven);
+    try t.expect(std.mem.indexOf(u8, out.items, "exit: buttons 'whole' 120x30 and 'found' 140x30 in the same row") != null);
+    try t.expect(std.mem.indexOf(u8, out.items, "exit: buttons 'whole' 120x30 and 'cancel' 120x34 in the same row") != null);
+    try t.expectEqual(3, std.mem.count(u8, out.items, "\n")); // e found x cancel
 }

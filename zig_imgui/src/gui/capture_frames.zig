@@ -204,6 +204,13 @@ pub fn check(c: *Capture, app: *const App) void {
             const logged = std.mem.indexOf(u8, log_now[@min(c.log_mark, log_now.len)..], line) != null;
             if (logged == (c.save_type != null)) c.note(app.gpa, "closing logged the discard wrongly (missing, or after saving)");
         },
+        // x_dialogs: o que a geometria dos dialogos achou (capture_dialogs.zig), uma nota por linha
+        .dialogs => {
+            const dlgs = @import("capture_dialogs.zig");
+            var it = std.mem.tokenizeScalar(u8, dlgs.geo_problems.items, '\n');
+            while (it.next()) |line| c.note(app.gpa, line);
+            dlgs.geo_problems.clearAndFree(std.heap.page_allocator);
+        },
         else => {},
     }
 }

@@ -14,6 +14,7 @@ const App = @import("app.zig").App;
 const ExitAsk = @import("app.zig").ExitAsk;
 const openLink = main.openLink;
 const widgets = @import("widgets.zig");
+const geo = @import("capture_dialogs.zig"); // --capture: a geometria (x_dialogs)
 const textSlice = widgets.textSlice;
 const px = widgets.px;
 const sameWidth = widgets.sameWidth;
@@ -75,6 +76,8 @@ pub fn drawPrefs(app: *App) void {
     centerNext();
     if (!ig.igBeginPopupModal(prefsTitle(&tb, w.settings), null, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) return;
     defer ig.igEndPopup();
+    if (capture_on) geo.geoBegin();
+    defer if (capture_on) geo.geoEnd(if (!w.settings) "prefs_search" else if (w.tab == .general) "prefs_general" else "prefs_terms");
     ig.igDummy(.{ .x = ig.igGetFontSize() * 26, .y = 0 }); // largura minima da janela
     if (w.settings) if (ig.igBeginTabBar("##prefs_tabs", 0)) {
         defer ig.igEndTabBar();
@@ -132,9 +135,11 @@ pub fn drawPrefs(app: *App) void {
         app.prefs_open = null;
         return ig.igCloseCurrentPopup();
     }
+    if (capture_on) geo.geoButton("ok");
     focusOnAppear();
     ig.igSameLine(0, -1);
     const cancel = sizedButton(tr("cancel"), bw, false);
+    if (capture_on) geo.geoButton("cancel");
     w.cancel_focus = ig.igIsItemFocused();
     if (cancel or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) {
         app.prefs_open = null;
@@ -152,6 +157,8 @@ pub fn drawTermsProgress(app: *App) void {
     centerNext();
     if (!ig.igBeginPopupModal(title, null, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) return;
     defer ig.igEndPopup();
+    if (capture_on) geo.geoBegin();
+    defer if (capture_on) geo.geoEnd("progress");
     if (!running) return ig.igCloseCurrentPopup();
     const done = app.slot.progress.done.load(.monotonic);
     const total = app.slot.progress.total.load(.monotonic);
@@ -164,6 +171,7 @@ pub fn drawTermsProgress(app: *App) void {
     const bw = dialogButtonWidth(&.{"cancel"});
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
     if (sizedButton(tr("cancel"), bw, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) app.slot.cancel();
+    if (capture_on) geo.geoButton("cancel");
 }
 
 pub fn applyPrefs(app: *App, w: PrefsWindow) void {
@@ -203,6 +211,8 @@ pub fn drawAbout(app: *App) void {
     ig.igPopStyleVar(1);
     if (!shown) return;
     defer ig.igEndPopup();
+    if (capture_on) geo.geoBegin();
+    defer if (capture_on) geo.geoEnd("about");
     if (!app.about_open) ig.igCloseCurrentPopup(); // --capture fecha pelo estado
     const about = dbm.about;
     // o icone do app a esquerda, no alto, e as linhas e os links ao lado dele, como o Python (about.icon)
@@ -233,6 +243,7 @@ pub fn drawAbout(app: *App) void {
     const bw = sameWidth();
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
     if (sizedButton(tr("close"), bw, false) or dialogKeyClose()) ig.igCloseCurrentPopup();
+    if (capture_on) geo.geoButton("close");
 }
 
 // Linux sem X11: aviso curto da abertura (Wayland por reserva): 2 linhas de texto, a distro com o comando
@@ -248,6 +259,8 @@ pub fn drawDisplayWarning(app: *App) void {
     centerNext();
     if (!ig.igBeginPopupModal(title, null, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) return;
     defer ig.igEndPopup();
+    if (capture_on) geo.geoBegin();
+    defer if (capture_on) geo.geoEnd("display");
     if (capture_on and app.display_dismiss) {
         app.display_warning = null;
         return ig.igCloseCurrentPopup();
@@ -270,6 +283,7 @@ pub fn drawDisplayWarning(app: *App) void {
         _ = ig.igInputText("##displaycmd", &app.display_cmd, app.display_cmd.len + 1, ig.ImGuiInputTextFlags_ReadOnly, null, null);
         ig.igSameLine(0, -1);
         if (ig.igButton(copy_l, .{ .x = bw, .y = 0 })) setClipboard(cmd);
+        if (capture_on) geo.geoButton("copy");
     }
     ig.igSpacing();
     ig.igAlignTextToFramePadding();
@@ -280,6 +294,7 @@ pub fn drawDisplayWarning(app: *App) void {
         app.display_warning = null;
         ig.igCloseCurrentPopup();
     }
+    if (capture_on) geo.geoButton("ok");
 }
 
 // Perguntas ao sair do programa. Access convertido e nao salvo: "Salvar" a esquerda; "Voltar" e "Sair" a direita,
@@ -298,6 +313,8 @@ pub fn drawExit(app: *App) void {
             continue;
         }
         defer ig.igEndPopup();
+        if (capture_on) geo.geoBegin();
+        defer if (capture_on) geo.geoEnd(if (kind == .unsaved) "exit_unsaved" else "exit_export");
         if (!want or !open or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) {
             if (want) app.exit_ask = null;
             ig.igCloseCurrentPopup();
@@ -324,6 +341,7 @@ pub fn drawExit(app: *App) void {
                 app.want_save = .save;
                 ig.igCloseCurrentPopup();
             }
+            if (capture_on) geo.geoButton("save");
             focusOnAppear(); // foco inicial visivel em Salvar
             ig.igSameLine(0, -1);
         }
@@ -332,6 +350,7 @@ pub fn drawExit(app: *App) void {
             app.exit_ask = null;
             ig.igCloseCurrentPopup();
         }
+        if (capture_on) geo.geoButton("back");
         if (kind == .export_running) focusOnAppear(); // exportacao em andamento: foco em Voltar
         ig.igSameLine(0, -1);
         if (ig.igButton(exit_l, .{ .x = bw, .y = 0 })) {
@@ -342,5 +361,6 @@ pub fn drawExit(app: *App) void {
                 app.exitUnlessUnsaved();
             } else app.quit = true;
         }
+        if (capture_on) geo.geoButton("exit");
     }
 }

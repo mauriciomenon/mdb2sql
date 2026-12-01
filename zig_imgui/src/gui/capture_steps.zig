@@ -49,7 +49,11 @@ pub const Capture = struct {
     terms_report: std.ArrayList(u8) = .empty, // capture_terms.txt
     dialog: bool = false, // MDB2SQL_CAPTURE_DIALOG=1: o passo save_dialog abre a caixa nativa
     log_mark: usize = 0, // prompt_delete: tamanho do Log antes de Fechar
-    only: []const u8 = "", // MDB2SQL_CAPTURE_ONLY: comecos de nome dos passos que rodam (vazio = todos)
+    only: []const u8 = "", // MDB2SQL_CAPTURE_ONLY: comecos de nome dos passos que rodam (vazio = todos; x_ so pedido)
+    dlg: usize = 0, // x_dialogs: o estado (idioma x dialogo) da vez (capture_dialogs.zig)
+    dlg_frame: u32 = 0, // quadros no estado
+    dlg_done: bool = false,
+    dlg_total: u64 = 0, // o total da aba Dados antes do 1.234.567 da pergunta de exportar
 
     // o quadro, as conferencias e o PNG (capture_frames.zig)
     pub const after = frames.after;
@@ -57,6 +61,9 @@ pub const Capture = struct {
     pub const note = frames.note;
     pub const save = frames.save;
     pub const report = frames.report;
+
+    // a geometria dos dialogos (capture_dialogs.zig)
+    pub const dialogsStep = @import("capture_dialogs.zig").step;
 
     fn wanted(only: []const u8, name: []const u8) bool {
         var it = std.mem.tokenizeScalar(u8, only, ',');
@@ -87,6 +94,7 @@ pub const Capture = struct {
             .prompt_delete => return !app.slot.busy() and !app.want_close and !app.db.isOpen() and app.converted == null,
             .search_mark => return !c.pending_mark and ready(app),
             .terms => return c.terms_phase == 2 and ready(app),
+            .dialogs => return c.dlg_done and ready(app),
             else => return ready(app),
         }
     }
@@ -157,6 +165,7 @@ pub const Capture = struct {
             c.release_key = null;
         }
         c.secondPhase(app);
+        if (c.applied and c.step < dbm.capture.plan.len and dbm.capture.plan[c.step].action == .dialogs and !c.dlg_done) c.dialogsStep(app);
         // global_clear: o termo e apagado com a busca rodando, como o usuario apagando a caixa
         if (c.applied and c.step < dbm.capture.plan.len and dbm.capture.plan[c.step].action == .global_clear and
             !c.cleared and app.slot.busyWith(.search_all))
@@ -168,7 +177,8 @@ pub const Capture = struct {
         while (true) {
             if (c.step == dbm.capture.plan.len or c.applied) return;
             // MDB2SQL_CAPTURE_ONLY=u_,v_: so os passos que comecam assim (medicao rapida); os outros nem rodam
-            if (c.only.len > 0 and !wanted(c.only, dbm.capture.plan[c.step].name)) {
+            const name = dbm.capture.plan[c.step].name;
+            if ((c.only.len > 0 and !wanted(c.only, name)) or (c.only.len == 0 and std.mem.startsWith(u8, name, "x_"))) {
                 c.step += 1;
                 continue;
             }
@@ -188,7 +198,7 @@ pub const Capture = struct {
     }
 
     // Atalho de teclado de verdade: o ImGui ve a tecla no proximo quadro; before() solta no seguinte
-    fn press(c: *Capture, ctrl: bool, key: c_int) void {
+    pub fn press(c: *Capture, ctrl: bool, key: c_int) void {
         if (ctrl) shim_key(ig.ImGuiMod_Ctrl, true);
         shim_key(key, true);
         c.release_key = key;
@@ -305,6 +315,11 @@ pub const Capture = struct {
                     return false;
                 }
                 app.want_export = .terms_xlsx; // = o botao Salvar
+            },
+            .dialogs => {
+                c.dlg = 0;
+                c.dlg_frame = 0;
+                c.dlg_done = false;
             },
             .save_dialog => {
                 if (!c.dialog) {

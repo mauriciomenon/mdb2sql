@@ -52,7 +52,7 @@ pub fn parse(args: []const []const u8) error{Usage}!?Options {
 // (whole|contains), pesquisa, escolhe a tabela RANGER_SOSTAT e grava o resultado em capture_terms.txt (sem a
 // variavel: pulado); terms_show mostra a aba Termos (outro idioma); save_dialog abre a caixa de salvar nativa (so com
 // MDB2SQL_CAPTURE_DIALOG=1: ela bloqueia ate um script de fora fotografar e fechar).
-pub const Action = enum { display_warning, log_error, log_error_open, exit_esc, show, filter, columns, close_columns, other_table, about, log, settings_menu, lang_en, lang_pt_br, lang_es, prompt, prompt_delete, click_cell, global_late, global_clear, global, open_hit, reopen, export_ask, header_menu, cell_menu, file_menu, export_menu, sql_tab, sql_error, key_ctrl_enter, key_ctrl_1, key_ctrl_2, key_ctrl_f, key_f5, reopen_saved, sql_write, favorites, table, search_mark, search_only, only_marked, unmark_all, page_next, edit_menu, view_menu, terms, terms_show, terms_empty, prefs_terms, prefs_settings, terms_keep, terms_save, save_dialog };
+pub const Action = enum { display_warning, log_error, log_error_open, exit_esc, show, filter, columns, close_columns, other_table, about, log, settings_menu, lang_en, lang_pt_br, lang_es, prompt, prompt_delete, click_cell, global_late, global_clear, global, open_hit, reopen, export_ask, header_menu, cell_menu, file_menu, export_menu, sql_tab, sql_error, key_ctrl_enter, key_ctrl_1, key_ctrl_2, key_ctrl_f, key_f5, reopen_saved, sql_write, favorites, table, search_mark, search_only, only_marked, unmark_all, page_next, edit_menu, view_menu, terms, terms_show, terms_empty, prefs_terms, prefs_settings, terms_keep, terms_save, save_dialog, dialogs };
 pub const Step = struct { name: []const u8, action: Action, w: u32, h: u32, arg: []const u8 = "" };
 pub const default_size = [2]u32{ 1280, 800 }; // tamanho em que o programa abre
 pub const max_size = [2]u32{ 1920, 1129 }; // area de trabalho de 1920x1200 menos a barra de tarefas e o titulo
@@ -68,6 +68,9 @@ pub const late_table = "RANGER_SOXAGC";
 pub const fav_tables = [_][]const u8{ "RANGER_SOSTAT", "RANGER_SOEQID", "RANGER_SOTEXT" };
 // linhas marcadas: 3 buscas com 1 marcada em cada, depois outra busca (os PNTNAM da lista do dono, RANGER_SOSTAT)
 pub const mark_terms = [_][]const u8{ "TURBINA CGI VIBRACION ANORMAL 1 CANAL 1", "GENERADOR GGB ALIMENTACION CONTROL 24VCC", "GENERADOR GGB INTERRUPTORES CONTROL CIRCUITO 2", "GENERADOR COJ EMP VIBRACION" };
+
+// x_dialogs: o aviso de tela mais longo (Debian sem servidor X e sem as 5 bibliotecas, com o comando de instalacao)
+pub const display_os_release = "ID=debian\nPRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\n";
 
 pub const plan = [_]Step{
     .{ .name = "0_display_warning", .action = .display_warning, .w = default_size[0], .h = default_size[1] },
@@ -155,6 +158,9 @@ pub const plan = [_]Step{
     .{ .name = "k_closed", .action = .prompt_delete, .w = default_size[0], .h = default_size[1] },
     // o mesmo Access aberto de novo depois do Salvar: abre o arquivo salvo, sem converter
     .{ .name = "k_reopened_saved", .action = .reopen_saved, .w = default_size[0], .h = default_size[1] },
+    // x_dialogs (so com MDB2SQL_CAPTURE_ONLY=x_dialogs; nunca no roteiro inteiro): cada dialogo nos 3 idiomas, com a
+    // geometria conferida (gui/capture_dialogs.zig): nada fora da caixa, botoes da mesma linha do mesmo tamanho
+    .{ .name = "x_dialogs", .action = .dialogs, .w = default_size[0], .h = default_size[1] },
 };
 
 // PNG RGBA 8 bits. `pixels` vem do glReadPixels: linhas de baixo para cima, 4 bytes por pixel.

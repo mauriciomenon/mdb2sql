@@ -10,6 +10,7 @@ const tr = i18n.tr;
 const ExportKind = dbm.worker.ExportKind;
 const capture_on = @import("build_options").capture;
 const widgets = @import("widgets.zig");
+const geo = @import("capture_dialogs.zig"); // --capture: a geometria (x_dialogs)
 const textSlice = widgets.textSlice;
 const textT = widgets.textT;
 const textWidth = widgets.textWidth;
@@ -325,6 +326,8 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     var dialog_open = true;
     if (ig.igBeginPopupModal(dialog_title, &dialog_open, ig.ImGuiWindowFlags_NoSavedSettings)) {
         defer ig.igEndPopup();
+        if (capture_on) geo.geoBegin();
+        defer if (capture_on) geo.geoEnd("columns");
         if (capture_on and sel.close_columns) {
             sel.close_columns = false;
             ig.igCloseCurrentPopup();
@@ -363,10 +366,13 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         ig.igSameLine(st.*.WindowPadding.x + full - 3 * bw - 2 * st.*.ItemSpacing.x, -1);
         // com o campo de busca preenchido, Mostrar/Ocultar todas agem so nas colunas listadas
         if (ig.igButton(show_l, .{ .x = bw, .y = 0 })) dbm.gridtools.setListed(&sel.hidden, g.columns[0..n_cols], needle, false);
+        if (capture_on) geo.geoButton("show_all");
         ig.igSameLine(0, -1);
         if (ig.igButton(hide_l, .{ .x = bw, .y = 0 })) dbm.gridtools.setListed(&sel.hidden, g.columns[0..n_cols], needle, true);
+        if (capture_on) geo.geoButton("hide_all");
         ig.igSameLine(0, -1);
         if (ig.igButton(close_l, .{ .x = bw, .y = 0 }) or dialogKeyClose()) ig.igCloseCurrentPopup();
+        if (capture_on) geo.geoButton("close");
     }
     return changed;
 }
