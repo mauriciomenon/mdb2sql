@@ -486,7 +486,8 @@ def test_catalogs_have_the_same_keys_and_placeholders() -> None:
         assert set(catalog) == keys, code
         for key, text in catalog.items():
             assert _placeholders(text) == _placeholders(catalogs["en"][key]), (code, key)
-    # toda chave usada no codigo existe (as montadas com f-string conferidas pelos prefixos)
+    # toda chave usada no codigo existe (as montadas com f-string conferidas pelos prefixos); estatica de proposito:
+    # cobre caminhos que nenhum teste percorre (executando, tr() com chave ausente ja da KeyError)
     used, plural = set(), set()
     for path in (p for p in SRC.rglob("*.py") if p.name != "i18n.py"):
         used |= set(re.findall(r'tr\("([\w.]+)"', path.read_text(encoding="utf-8")))

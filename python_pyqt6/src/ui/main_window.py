@@ -268,7 +268,7 @@ class _DatabaseWorker(QRunnable):
     def run(self) -> None:
         try:
             result = self.task(self.signals.progress.emit)
-        except Exception as exc:
+        except Exception as exc:  # borda da thread: todo erro vai para quem pediu (sinal error), nunca se perde
             self.signals.error.emit(self.request_id, str(exc) or type(exc).__name__)
         else:
             self.signals.success.emit(self.request_id, result)

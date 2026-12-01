@@ -1,7 +1,11 @@
 import re
+import shutil
+import subprocess
 import sys
 import tomllib
+from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
@@ -27,7 +31,7 @@ def test_license_is_gpl2_or_later() -> None:
     i18n.set_language("pt_BR")
     assert about.about_lines()[-1] == "Licença: GPLv2"
     i18n.set_language("en")
-    # o pacote (zip e instalador) leva o LICENSE
+    # o pacote (zip e instalador) leva o LICENSE; estatica: o script precisa do exe pronto e do makensis
     assert "'LICENSE'" in (ROOT / "scripts" / "package_w11.ps1").read_text(encoding="utf-8")
 
 
@@ -65,9 +69,36 @@ def test_version_from_frozen_bundle(tmp_path, monkeypatch) -> None:
     assert about.about_lines()[1] == f"Version 9.9.9 - commit {commit} - 2026-11-26"  # o hash completo
     (tmp_path / "BUILD").write_text("123 2026-11-15\n", encoding="utf-8")  # formato antigo: dev, nunca "Build 123"
     assert about.about_lines()[1] == "Version 9.9.9 - dev"
-    # o spec grava o commit completo (git rev-parse HEAD), nao o numero de commits
-    spec = (ROOT / "mdb2sql.spec").read_text(encoding="utf-8")
-    assert '"rev-parse", "HEAD"' in spec and "rev-list" not in spec
+
+
+def test_spec_writes_the_full_commit_that_the_about_shows(tmp_path, monkeypatch) -> None:
+    # executa o mdb2sql.spec (PyInstaller trocado por stubs) numa copia do projeto: o BUILD gravado tem o commit
+    # completo (nao o numero de commits), vai no exe e e o que o Sobre mostra
+    shutil.copy(ROOT / "pyproject.toml", tmp_path)
+    for name in ("duckdb_ext/sqlite_scanner.duckdb_extension", "mdbtools/VERSION.txt", *(
+            f"mdbtools/mdb-{tool}{exe}" for tool in ("tables", "schema", "export") for exe in ("", ".exe"))):
+        (tmp_path / ".tools" / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / ".tools" / name).touch()
+    analysis: dict = {}
+
+    def stub_analysis(_scripts, **kwargs):
+        analysis.update(kwargs)
+        return SimpleNamespace(pure=[], scripts=[], binaries=[], datas=kwargs["datas"])
+
+    monkeypatch.chdir(ROOT)  # o git do spec le o commit deste repositorio
+    spec = ROOT / "mdb2sql.spec"
+    exec(compile(spec.read_text(encoding="utf-8"), str(spec), "exec"), {
+        "SPECPATH": str(tmp_path), "Analysis": stub_analysis, "PYZ": lambda *_a, **_k: None,
+        "EXE": lambda *_a, **_k: None, "COLLECT": lambda *_a, **_k: None})
+
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True,
+                            check=True).stdout.strip()
+    assert re.fullmatch(r"[0-9a-f]{40}", commit)
+    today = date.today().isoformat()
+    assert (tmp_path / "build" / "BUILD").read_text(encoding="utf-8") == f"{commit} {today}"
+    assert {("build/VERSION", "."), ("build/BUILD", ".")} <= set(analysis["datas"])
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "build"), raising=False)
+    assert about.about_lines()[1] == f"Version 1.4.1 - commit {commit} - {today}"
 
 
 def test_boxes_with_several_buttons_have_one_button_size_in_every_language(qtbot) -> None:
