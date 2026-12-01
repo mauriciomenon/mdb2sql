@@ -53,10 +53,11 @@ export function useStatus(app: State) {
     setStatusText(text);
     addLog(text, 'warn');
   };
-  // Cancel (or Esc) of the progress window: the answer the job then gets from Go is told as a warning
+  // Cancel (or Esc) of the progress window and Exit during a job: the answer the job then gets from Go is told as a
+  // warning
   const cancelJob = () => {
     jobCancelled.current = true;
-    window.go?.main?.App?.CancelJob?.();
+    return window.go?.main?.App?.CancelJob?.();
   };
   const copyLog = () => copyText(logLines.map((e) => e.line).join('\r\n'), t('copied.log'));
   // log collapsed: the most important unread line (error, then warning) takes the status bar

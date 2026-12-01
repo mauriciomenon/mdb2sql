@@ -9,7 +9,7 @@ export function useDatabase(app: WithDialogs) {
   const { setOpenedPath, setOpenMenu, setPathText, setProgress, setQuerying, setQuestion, setResult } = app;
   const { setResultSql, setRows, setSchema, setScope, setSearch, setSel, setSelectedTable, setSource, setSqlError } = app;
   const { setStatusText, setTableFilter, setTables, setTableSearch, setTermsRes, setTermsTable, sqlReq, t } = app;
-  const { tableReq, termsReq, tn, fail, setError, setStatus, loadTable, save, jobCancelled, warn } = app;
+  const { tableReq, termsReq, tn, fail, setError, setStatus, loadTable, save, jobCancelled, warn, cancelJob } = app;
   // nothing of the previous file may survive: pending answers, rows, SQL result and what Export would write
   function clearDatabase() {
     tableReq.current++;
@@ -62,7 +62,7 @@ export function useDatabase(app: WithDialogs) {
         const back = { key: 'btn.back', value: 'back', cls: 'end' };
         if ((await ask({ title: t('exportRun.title'), text: t('exportRun.text', job.what), buttons: [back, { key: 'menu.exit', value: 'exit' }] })) !== 'exit') return;
       }
-      if (job) await b?.CancelJob?.();
+      if (job) await cancelJob(); // told as a warning if the user then goes Back (external review 01/12)
       for (;;) {
         const name = (await b?.PendingConversion?.()) ?? '';
         if (!name) break;

@@ -991,10 +991,11 @@ describe('App IPC flow', () => {
       if (name === 'exit-asked') exitAsked = cb;
       return () => {};
     });
-    const ExportTable = vi.fn(() => new Promise((resolve) => (finish = resolve)));
-    const CancelJob = vi.fn(async () => finish(''));
+    const ExportTable = vi.fn(() => new Promise((resolve, reject) => (finish = reject)));
+    const CancelJob = vi.fn(async () => finish(new Error('Export cancelled')));
     const Exit = vi.fn(async () => {});
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, ExportTable, CancelJob, Exit, PendingConversion: vi.fn(async () => '') } } }, runtime: { EventsOn } });
+    const PendingConversion = vi.fn(async () => '').mockResolvedValueOnce('').mockResolvedValueOnce('DB3.accdb'); // the open asks first
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, ExportTable, CancelJob, Exit, PendingConversion } } }, runtime: { EventsOn } });
     render(<App />);
     openDefault();
     await screen.findByText('Alpha');
@@ -1015,8 +1016,13 @@ describe('App IPC flow', () => {
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true }); // Ctrl+Q works during the export
     dialog = await screen.findByRole('dialog', { name: 'Export in progress' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Exit' }));
-    await waitFor(() => expect(Exit).toHaveBeenCalled());
+    // Exit cancelled the export, then Back on the converted SQLite question: the cancel is a warning, not a red
+    // "Export failed" (external review 01/12)
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Converted SQLite file' })).getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Export cancelled: RANGER_SOACCU not written'));
     expect(CancelJob).toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
+    await waitFor(() => expect(Exit).toHaveBeenCalled());
   });
 
   // dialog standard 1.4.1 (GO-D2, decisions 12-13): Go asks the UI before replacing a file (an export, File > Save): the
