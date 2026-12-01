@@ -4,17 +4,19 @@
 
 from typing import Callable
 
-from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtCore import QPoint, QSize, Qt
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QListWidget,
     QListWidgetItem,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSplitter,
     QVBoxLayout,
     QWidget,
@@ -25,11 +27,19 @@ from shared.i18n import counted, num, tr
 from shared.tsv import rows_to_tsv
 from ui.dialogs import TermsPreferences, emphasize
 from ui.table_model import TableModel
-from ui.widgets import FaintLine
+from ui.widgets import FaintLine, FlowLayout
 
 # Pesquisa Avancada, mockup v8 (os mesmos px nas 4): caixa dos termos e dos nao encontrados, com a borda
 TERMS_BOX_HEIGHT = 170
 NOT_FOUND_BOX_HEIGHT = 110
+
+
+class ResultArea(QSplitter):
+    """A lista e a grade do resultado: a parte que encolhe para a aba caber em 1280x800 (como o Go e o Tauri). Pede so
+    a altura minima do Qt (com os 192 px que as listas pedem, ou um minimo de 200, a aba rolava) e estica com a sobra."""
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt)
+        return QSize(super().sizeHint().width(), self.minimumSizeHint().height())
 
 
 class TermsTab:
@@ -76,26 +86,33 @@ class TermsTab:
         self.terms_proxy, self.terms_table = self._create_table_view(self.terms_model, "a11y.terms")
         self.terms_info = QLabel()
         self._copy_menu_on(self.terms_info)
-        results = QSplitter(Qt.Orientation.Horizontal)
+        results = ResultArea(Qt.Orientation.Horizontal)
         results.addWidget(self.terms_found)
         results.addWidget(self.terms_table)
         results.setStretchFactor(1, 1)
         results.setSizes([260, 900])
-        results.setMinimumHeight(200)  # menos que isso: a aba rola
+        for label in (self.terms_summary, self.terms_info):
+            label.setWordWrap(True)  # janela estreita: quebra a linha, nada cortado (como a aba Dados)
         self.limit_combo.currentIndexChanged.connect(lambda _index: self._show_term_table(self._term_table()))
 
         # linha das acoes do resultado: Preferencias... a esquerda; Exportar... (os 4 formatos do relatorio = Exportar >
-        # Relatorio da Pesquisa Avancada), Copiar Dados e Salvar (Excel direto) a direita
+        # Relatorio da Pesquisa Avancada), Copiar Dados e Salvar (Excel direto) a direita, num grupo que estica: na
+        # janela estreita (720 px) o grupo desce para a linha de baixo em vez de cortar botoes ou rolar para o lado
         self.terms_prefs_button = self._button("terms.preferences", self.show_terms_preferences)
         self.terms_export_button = self._button("button.export", lambda: self.terms_report_menu.popup(
             self.terms_export_button.mapToGlobal(QPoint(0, self.terms_export_button.height()))))
         self.terms_copy_rows_button = self._button("terms.copy_rows", self.copy_term_hits)
         self.terms_save_button = self._button("button.save", lambda: self.export_terms_as(".xlsx"), main=True)
-        actions = QHBoxLayout()
-        actions.addWidget(self.terms_prefs_button)
-        actions.addStretch(1)
+        right = QWidget()
+        right.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        row = QHBoxLayout(right)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addStretch(1)
         for button in (self.terms_export_button, self.terms_copy_rows_button, self.terms_save_button):
-            actions.addWidget(button)
+            row.addWidget(button)
+        actions = FlowLayout()
+        actions.addWidget(self.terms_prefs_button)
+        actions.addWidget(right)
 
         # nao encontrados: texto so leitura, copiavel, um termo por linha, na ordem colada; Copiar embaixo a direita
         self.not_found_title = QLabel()
@@ -116,7 +133,7 @@ class TermsTab:
         # a linha tenue com 4 px vazios de cada lado: 10 px ate o vizinho, com o espacamento de 6
         for item in (self.terms_label, self.terms_edit, bar, FaintLine(4), self.terms_summary, results, self.terms_info,
                      actions, FaintLine(4), self.not_found_title, self.not_found_edit, copy_row):
-            if isinstance(item, QHBoxLayout):
+            if isinstance(item, QLayout):
                 layout.addLayout(item)
             else:
                 layout.addWidget(item, 1 if item is results else 0)

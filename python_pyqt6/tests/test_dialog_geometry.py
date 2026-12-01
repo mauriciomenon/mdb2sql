@@ -190,6 +190,36 @@ def test_progress_dialogs_keep_the_dialog_rules(qtbot, real_font, language: str)
         i18n.set_language("en")
 
 
+def test_advanced_search_fits_the_1280_window_and_wraps_at_720(qtbot, real_font) -> None:
+    # varredura 01/12 (como o Tauri db48ca4 e ba32336): na janela de 1280x800 (area interna 1264x761) a aba cabe sem
+    # rolar, com os nao encontrados e o Copiar na tela (o resultado e a parte que encolhe); na de 720 as acoes descem
+    # de linha: nada rola para o lado e nenhum botao sai da aba (Pesquisar e Salvar saiam cortados)
+    font, style = QApplication.font(), QApplication.style().name()
+    font.setPointSizeF(10.5)  # a fonte do exe (main.py)
+    QApplication.setFont(font)
+    exe_look = sys.platform == "win32" and QApplication.setStyle("windows11") is not None  # e o estilo dele
+    try:
+        win = MainWindow()
+        qtbot.addWidget(win)
+        win.show()
+        win.stack.setCurrentWidget(win.tabs)
+        win.tabs.setCurrentWidget(win.terms_page)
+        page = win.terms_page
+        for width in (1264, 704):
+            win.resize(width, 761)
+            QApplication.processEvents()
+            view = page.viewport()
+            outside = [b.text() for b in page.findChildren(QPushButton)
+                       if b.mapTo(view, QPoint(b.width(), 0)).x() > view.width()]
+            # a altura so com a fonte e o estilo do exe: com outros as linhas tem outra altura
+            down = page.verticalScrollBar().maximum() if width == 1264 and exe_look else 0
+            assert (page.horizontalScrollBar().maximum(), down, outside) == (0, 0, []), width
+            boxes = [page.widget().layout().itemAt(i).geometry() for i in range(page.widget().layout().count())]
+            assert all(a.bottom() < b.top() for a, b in zip(boxes, boxes[1:])), (width, boxes)  # nada sobreposto
+    finally:
+        QApplication.setStyle(style)
+
+
 BOXES = {"exit": lambda w: w.exit_box(Path("db.accdb")), "running": lambda w: w.export_running_box("x.csv"),
          "found": lambda w: w.found_rows_box(3)[0], "overwrite": lambda w: w.overwrite_box(2),
          "preferences": lambda w: Preferences({"theme": "system", "language": "en", "scope": "all", "show_null": False},
