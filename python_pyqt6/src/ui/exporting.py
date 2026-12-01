@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QAbstractButton, QFileDialog, QMessageBox, QProgressDialog
+from PyQt6.QtWidgets import QAbstractButton, QFileDialog, QMessageBox
 
 from backend.access import quote
 from backend.db_manager import ACCESS_EXT
@@ -25,7 +25,7 @@ from backend.export import (
 )
 from backend.terms import report_sheets
 from shared.i18n import counted, every_language, num, tr
-from ui.dialogs import same_size
+from ui.dialogs import ProgressDialog, message_margins, same_size
 
 
 def file_type(suffix: str) -> str:
@@ -252,6 +252,7 @@ class Exporting:
         box.setEscapeButton(cancel)
         same_size([whole, found, cancel], every_language("export.whole_table")
                   + every_language(f"export.found_rows{one}", count=num(count)) + every_language("button.cancel"))
+        message_margins(box)
         return box, whole, found
 
     def ask_found_rows(self, count: int) -> bool | None:
@@ -272,6 +273,7 @@ class Exporting:
         box.setDefaultButton(no)  # Enter, Esc e o X: Nao (o seguro, nada e substituido)
         box.setEscapeButton(no)
         same_size([yes, no], every_language("button.yes") + every_language("button.no"))
+        message_margins(box)
         return box
 
     def ask_overwrite_many(self, count: int) -> bool:
@@ -306,7 +308,7 @@ class Exporting:
         Enquanto ele roda a janela nao aceita mais nada, menos sair (X, Alt+F4, Ctrl+Q): closeEvent pergunta antes
         quando e uma exportacao (`exporting` = nome do arquivo)."""
         cancel = threading.Event()
-        dialog = QProgressDialog(label, tr("button.cancel"), 0, 0, self)
+        dialog = ProgressDialog(label, tr("button.cancel"), 0, 0, self)
         dialog.setWindowTitle(title)
         dialog.setMinimumDuration(0)
         dialog.setAutoClose(False)

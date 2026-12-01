@@ -16,6 +16,9 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
+    QProgressBar,
+    QProgressDialog,
     QPushButton,
     QRadioButton,
     QStyle,
@@ -32,6 +35,9 @@ from shared.i18n import every_language, num, tr
 from ui.top_bar import CONTROL_HEIGHT, bar_width, button_width
 from ui.widgets import ZWSP, FaintLine
 
+# decisao 15 (01/12, igual nas 4): texto, campo e botao a pelo menos 20 px das bordas de todo dialogo; os botoes no
+# canto de baixo a direita a exatamente 20 px, com 8 px entre eles
+MARGIN, GAP = 20, 8
 # preferencias da Pesquisa Avancada (BRIEF 22): comparacao, onde pesquisar e as linhas que nao viram termo
 TERMS_DEFAULTS = {"match": "whole", "scope": "all", "ignore_blank": True, "ignore_dash": True}
 # botao em destaque (a acao principal da area: Pesquisar, Salvar, Copiar dos nao encontrados), na cor de destaque;
@@ -115,6 +121,7 @@ def _ok_cancel(dialog: QDialog) -> QHBoxLayout:
     cancel.clicked.connect(dialog.reject)
     same_size([ok, cancel], every_language("button.ok") + every_language("button.cancel"))
     row = QHBoxLayout()
+    row.setSpacing(GAP)
     row.addStretch(1)
     row.addWidget(ok)
     row.addWidget(cancel)
@@ -130,7 +137,7 @@ class TermsPreferences(QDialog):
         self.setMinimumWidth(340)
         self.options = SearchOptions(values)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
         layout.setSpacing(12)
         layout.addWidget(self.options)
         layout.addLayout(_ok_cancel(self))
@@ -167,7 +174,7 @@ class Preferences(QDialog):
         self.tabs.addTab(terms_page, tr("tab.terms"))
         self.tabs.setCurrentIndex(1 if terms_first else 0)  # aberta da Pesquisa Avancada: ja na aba dela
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(16, 12, 16, 12)
+        outer.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
         outer.setSpacing(12)
         outer.addWidget(self.tabs)
         outer.addLayout(_ok_cancel(self))
@@ -185,6 +192,47 @@ def same_size(buttons: list, texts: list[str]) -> None:
     width = max(button_width(metrics, texts), bar_width(metrics))
     for button in buttons:
         button.setFixedSize(width, CONTROL_HEIGHT)
+
+
+def message_margins(box: QMessageBox) -> None:
+    """A pergunta do Qt (exportar, substituir) com a margem dos outros dialogos: o estilo dava 11 px e 6 entre botoes."""
+    box.layout().setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
+    box.findChild(QDialogButtonBox).layout().setSpacing(GAP)
+
+
+class ProgressDialog(QProgressDialog):
+    """Progresso com Cancelar (exportar, Salvar, Pesquisa Avancada) com a margem dos outros dialogos.
+
+    !T: QProgressDialog places its label, bar and button by hand (no QLayout), with the style margins (11 px) and the
+    !T: label at y=0; they are placed again here after its own layout, and sizeHint counts the same parts
+    """
+
+    def _parts(self) -> tuple[QLabel, QProgressBar, QPushButton]:
+        return self.findChild(QLabel), self.findChild(QProgressBar), self.findChild(QPushButton)
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt)
+        label, bar, button = self._parts()
+        if label is None or bar is None or button is None:
+            return super().sizeHint()
+        height = label.sizeHint().height() + bar.sizeHint().height() + button.height() + 2 * MARGIN + 2 * GAP
+        return QSize(max(300, label.sizeHint().width(), button.width()) + 2 * MARGIN, height)
+
+    def _place(self) -> None:
+        label, bar, button = self._parts()
+        if label is None or bar is None or button is None:
+            return  # ainda sendo montado pelo QProgressDialog
+        inner = self.width() - 2 * MARGIN
+        button.move(self.width() - MARGIN - button.width(), self.height() - MARGIN - button.height())
+        bar.setGeometry(MARGIN, button.y() - GAP - bar.sizeHint().height(), inner, bar.sizeHint().height())
+        label.setGeometry(MARGIN, MARGIN, inner, bar.y() - GAP - MARGIN)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt)
+        super().resizeEvent(event)
+        self._place()
+
+    def changeEvent(self, event) -> None:  # noqa: N802 (Qt)
+        super().changeEvent(event)  # !T: a style change makes QProgressDialog lay out again
+        self._place()
 
 
 class AboutDialog(QDialog):
@@ -227,7 +275,7 @@ class AboutDialog(QDialog):
         buttons.accepted.connect(self.accept)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 16)
+        layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
         layout.setSpacing(14)
         layout.addLayout(top)
         layout.addWidget(buttons)
@@ -260,6 +308,7 @@ class ChoiceBox(QDialog):
         self.text.setFixedWidth(min(self.fontMetrics().horizontalAdvance(text), QUESTION_WIDTH))
         self.buttons: dict[str, QPushButton] = {}
         row = QHBoxLayout()
+        row.setSpacing(GAP)
         for side in (left, right):
             for key, caption in side.items():
                 button = self.buttons[key] = QPushButton(caption)
@@ -270,7 +319,7 @@ class ChoiceBox(QDialog):
                 row.addStretch(1)
         same_size(list(self.buttons.values()), sizes or [*left.values(), *right.values()])
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 16)
+        layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
         layout.setSpacing(18)
         layout.addWidget(self.text)
         layout.addLayout(row)
@@ -324,7 +373,7 @@ class DisplayWarning(QDialog):
         bottom.addWidget(ok)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 16)
+        layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
         layout.setSpacing(14)
         layout.addLayout(top)
         layout.addLayout(bottom)
@@ -387,13 +436,14 @@ class ColumnsDialog(QDialog):
         same_size([show_all, hide_all, close], [text for key in ("columns.show_all", "columns.hide_all", "button.close")
                                                 for text in every_language(key)])
         buttons = QHBoxLayout()
+        buttons.setSpacing(GAP)
         buttons.addWidget(show_all)
         buttons.addWidget(hide_all)
         buttons.addStretch(1)
         buttons.addWidget(close)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 12)
+        layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
         layout.setSpacing(10)
         top = QHBoxLayout()
         top.addWidget(self.search, 1)

@@ -12,7 +12,7 @@ from PyQt6.QtCore import QPoint, QRect, Qt, QTimer
 from PyQt6.QtGui import QFont, QFontDatabase
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import (QAbstractButton, QAbstractScrollArea, QApplication, QComboBox, QDialog, QLabel,
-                             QLineEdit, QMessageBox, QPushButton, QWidget)
+                             QLineEdit, QMessageBox, QProgressBar, QProgressDialog, QPushButton, QTabWidget, QWidget)
 
 from shared import i18n
 from shared.display import decide
@@ -21,6 +21,7 @@ from ui.main_window import MainWindow
 from ui.top_bar import CONTROL_HEIGHT
 
 CHECKED = (QAbstractButton, QLabel, QLineEdit, QComboBox)
+MARGIN, GAP = 20, 8  # decisao 15: distancia das bordas e entre botoes vizinhos
 
 
 def problems(dialog: QDialog) -> list[str]:
@@ -66,6 +67,44 @@ def button_problems(dialog: QDialog, common: int) -> list[str]:
     return found
 
 
+def _outside_scroll(widget: QWidget, dialog: QDialog) -> bool:
+    parent = widget.parentWidget()
+    while parent is not None and parent is not dialog and not isinstance(parent, QAbstractScrollArea):
+        parent = parent.parentWidget()
+    return not isinstance(parent, QAbstractScrollArea)
+
+
+def margin_problems(dialog: QDialog) -> list[str]:
+    """Decisao 15 (01/12, igual nas 4): todo texto, campo e botao a pelo menos 20 px das 4 bordas da area interna; os
+    botoes da ultima linha no canto de baixo a direita, a exatamente 20 px da borda direita e da de baixo, 8 px entre
+    os vizinhos (um grupo a esquerda, quando ha, comeca a 20 px da borda esquerda)."""
+    found, name = [], type(dialog).__name__
+    inner = dialog.rect().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
+    buttons = []
+    for widget in dialog.findChildren(QWidget):
+        if (not isinstance(widget, (*CHECKED, QAbstractScrollArea, QTabWidget, QProgressBar))
+                or not widget.isVisibleTo(dialog) or not _outside_scroll(widget, dialog)):
+            continue
+        rect = QRect(widget.mapTo(dialog, QPoint(0, 0)), widget.size())
+        if not inner.contains(rect):
+            text = getattr(widget, "text", lambda: "")() or type(widget).__name__
+            found.append(f"{name}: '{text}' {rect.getCoords()} a menos de {MARGIN} px da borda ({dialog.width()}x"
+                         f"{dialog.height()})")
+        if isinstance(widget, QPushButton):
+            buttons.append(rect)
+    if buttons:
+        bottom = max(rect.bottom() for rect in buttons)
+        row = sorted((rect for rect in buttons if abs(rect.bottom() - bottom) <= 3), key=QRect.left)
+        right, below = dialog.width() - row[-1].right() - 1, dialog.height() - bottom - 1
+        if (right, below) != (MARGIN, MARGIN):
+            found.append(f"{name}: botoes de baixo a {right} px da direita e {below} px de baixo (nao {MARGIN})")
+        for before, after in zip(row, row[1:]):
+            gap = after.left() - before.right() - 1
+            if gap != GAP and not (gap > GAP and row[0].left() == MARGIN):
+                found.append(f"{name}: {gap} px entre botoes vizinhos (nao {GAP})")
+    return found
+
+
 def every_dialog(win: MainWindow) -> list[QDialog]:
     """Os dialogos como o app os cria, com os textos mais longos que podem aparecer."""
     _, notice = decide({"WAYLAND_DISPLAY": "wayland-0"}, "ID=debian\n", [])
@@ -105,8 +144,40 @@ def test_every_dialog_keeps_its_contents_inside_and_equal_buttons(qtbot, real_fo
             QApplication.processEvents()
             found += problems(dialog)
             found += button_problems(dialog, win.open_button.width())
+            found += margin_problems(dialog)
             dialog.close()
             dialog.deleteLater()
+        assert found == [], "\n".join(found)
+    finally:
+        i18n.set_language("en")
+
+
+@pytest.mark.parametrize("language", ["en", "es", "pt_BR"])
+def test_progress_dialogs_keep_the_dialog_rules(qtbot, real_font, language: str) -> None:
+    # o progresso de exportar, de Salvar e da Pesquisa Avancada (o mesmo _start_job) segue as regras dos outros
+    # dialogos: nada fora, margem de 20 px com o Cancelar no canto (decisao 15)
+    from backend.export import Cancelled
+
+    def slow(_report, cancel):
+        cancel.wait(30)
+        raise Cancelled()
+
+    i18n.set_language(language)
+    try:
+        win = MainWindow()
+        qtbot.addWidget(win)
+        found = []
+        out = Path("RANGER_SOACCU_com_nome_longo.xlsx")
+        for start in (lambda: win._start_export(out, slow, "rows"),
+                      lambda: win._start_export(out, slow, "tables", saving=True),
+                      lambda: win._start_job(i18n.tr("terms.run"), i18n.tr("terms.progress", done="1", total="12",
+                                                                           table="RANGER_SOACCU"), slow, print, "")):
+            start()
+            dialog = win.findChild(QProgressDialog)
+            QApplication.processEvents()
+            found += problems(dialog) + margin_problems(dialog)
+            dialog.findChild(QAbstractButton).click()
+            qtbot.waitUntil(lambda: win._job is None and not win.findChildren(QProgressDialog), timeout=30000)
         assert found == [], "\n".join(found)
     finally:
         i18n.set_language("en")
