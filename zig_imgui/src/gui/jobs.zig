@@ -1,0 +1,329 @@
+// Trabalhos fora da thread da UI: o pedido (start copia o estado da tela) e o resultado (apply, ja na thread da UI),
+// com a linha de aberto, o titulo da janela, o modo de leitura e as colunas ocultas da barra de baixo
+
+const std = @import("std");
+const ig = @import("cimgui");
+const dbm = @import("db");
+const query = dbm.query;
+const worker = dbm.worker;
+const access = dbm.access;
+const i18n = dbm.i18n;
+const capture_on = @import("build_options").capture;
+const App = @import("../main.zig").App;
+const widgets = @import("widgets.zig");
+const status = @import("status.zig");
+const grid = @import("grid.zig");
+const alert = &status.alert;
+const zstr = widgets.zstr;
+const copyZ = widgets.copyZ;
+const setClipboard = widgets.setClipboard;
+const localizeSchema = grid.localizeSchema;
+const hiddenText = grid.hiddenText;
+const logLine = status.logLine;
+const logEvent = status.logEvent;
+const logStale = status.logStale;
+
+// Copia o estado da UI para o pedido e dispara a thread
+pub fn start(app: *App, kind: worker.Kind) void {
+    const r = &app.slot.req;
+    r.kind = kind;
+    r.limit = app.limit;
+    switch (kind) {
+        .open => {
+            r.path = app.path;
+            app.page = 0;
+            app.open_request = app.path;
+            // Access ja convertido e salvo (chave caminho + tamanho + data, gravada nas configuracoes) e sem mudanca
+            // desde entao: abre o SQLite salvo, sem converter de novo nem perguntar ao fechar
+            const access_file = if (query.sourceKind(zstr(&app.path))) |k| k == .access else |_| false;
+            if (access_file) {
+                // a ultima pasta possivel do convertido e a subpasta ao lado do original: as sobras dela saem aqui
+                var bb: [1100]u8 = undefined;
+                const beside = std.fmt.bufPrint(&bb, "{s}{s}" ++ access.temp_subdir, .{ std.fs.path.dirname(zstr(&app.path)) orelse ".", std.fs.path.sep_str }) catch "";
+                logStale(access.cleanupStale(app.io, beside));
+                // vazia, some; nao existir ou ainda ter arquivos (outra sessao aberta) e o normal
+                std.Io.Dir.cwd().deleteDir(app.io, beside) catch |e| switch (e) {
+                    error.FileNotFound, error.DirNotEmpty => {},
+                    else => {
+                        var eb: [128]u8 = undefined;
+                        logEvent(.warn, i18n.fmt(&eb, "err_generic", .{e}));
+                    },
+                };
+            }
+            if (access_file) if (app.prefs.savedFor(app.io, zstr(&app.path))) |dest| {
+                copyZ(&r.path, dest);
+                var lb: [2200]u8 = undefined;
+                // o formato real do salvo, lido do proprio arquivo: SQLite ou DuckDB
+                const saved_as = dbm.fileFormat(app.io, dest) orelse .sqlite;
+                logLine(i18n.fmt(&lb, "converted_reused", .{ std.fs.path.basename(zstr(&app.path)), saved_as.label(), dest }));
+            };
+            r.table_name = app.start_table;
+            app.start_table = "";
+        },
+        .counts => app.counts_due = false,
+        .select => {
+            r.table = app.want_select orelse return;
+            app.page = 0; // outra tabela: pagina 1
+            r.search = if (app.select_search) app.search else @splat(0);
+            r.marks = app.marksOf(r.table); // as marcadas desta tabela vem no topo
+            app.select_search = false;
+        },
+        .search_all => r.search = app.search,
+        .reload => {
+            r.table = app.selected orelse return;
+            r.columns = app.col_names;
+            r.search = app.search;
+            r.filters = app.filters.items;
+            r.sort_col = app.sort_col;
+            r.sort_desc = app.sort_desc;
+            r.key = app.data_key;
+            r.marks = app.marksOf(r.table);
+            r.only_marked = app.only_marked and r.marks.len > 0;
+            r.offset = app.page * app.limit;
+        },
+        .sql => r.sql = app.sql,
+        .export_ => {}, // preenchido em startExport
+        .terms => {
+            app.clearTerms();
+            // copia: a caixa continua editavel durante a pesquisa (solta em apply)
+            r.terms_text = app.gpa.dupe(u8, std.mem.sliceTo(app.terms_text, 0)) catch return app.status.set(true, "err_generic", .{error.OutOfMemory});
+            r.term_match = app.terms_match;
+            r.terms_only = if (app.terms_scope == .table) app.selected else null;
+            r.terms_ignore = app.terms_ignore;
+        },
+        .terms_page, .terms_copy => {
+            r.terms_res = if (app.terms_res) |*res| res else return;
+            r.terms_hit = if (kind == .terms_page) (app.want_terms_page orelse return) else app.terms_hit;
+        },
+    }
+    app.busy_since = ig.igGetTime();
+    app.slot.start() catch |e| app.status.set(true, "err_worker", .{e});
+}
+
+// Resultado de um trabalho, ja na thread da UI
+pub fn apply(app: *App, result: worker.Out) void {
+    var out = result;
+    defer out.deinit(app.gpa); // libera o que nao foi aproveitado abaixo
+    switch (out.kind) {
+        .open => {
+            app.clearTable();
+            app.clearResult();
+            app.clearGlobal();
+            app.clearTerms();
+            // arquivo novo comeca sem o filtro da lista de tabelas e sem a busca da aba Data, no escopo de Settings
+            app.table_filter = @splat(0);
+            app.table_filter_applied = @splat(0);
+            app.table_filter_wait.due = null;
+            app.search = @splat(0);
+            app.search_wait.due = null;
+            app.scope = app.prefs.search_scope;
+            app.sql_msg.len = 0;
+            app.tables_w = 0;
+            app.opened +%= 1;
+            app.want_select = null;
+            app.want_reload = false;
+            app.gpa.free(app.counts);
+            app.counts = out.counts;
+            out.counts = &.{};
+            app.resetMarks(if (app.db.isOpen()) app.db.table_names.len else 0);
+            app.source = if (app.db.isOpen()) out.source else null;
+            app.loaded_path = if (app.db.isOpen()) app.open_request else @splat(0);
+            app.opened_file = if (app.db.isOpen()) app.slot.req.path else @splat(0);
+            app.updateTitle();
+            // o SQLite convertido existe mesmo se a contagem foi cancelada: a UI fica com ele
+            if (out.converted.len > 0) app.converted = .{ .tmp = out.converted, .source = app.slot.req.path };
+            // a coluna Linhas vem depois, pelo trabalho .counts (update o dispara quando nada mais foi pedido)
+            app.counts_due = app.db.isOpen() and out.err == null;
+            if (app.db.isOpen() and out.err == null) {
+                app.setLoadedStatus(true);
+                app.rememberDir(zstr(&app.slot.req.path));
+                // capturas de tela: so o nome do arquivo na caixa (a pasta tem o nome do usuario)
+                if (capture_on and app.capture_mode) copyZ(&app.path, std.fs.path.basename(zstr(&app.open_request)));
+                if (app.start_sql) {
+                    app.want_run = true;
+                    app.want_tab = .sql;
+                }
+            }
+            app.start_sql = false;
+            if (out.err == null) app.takeTable(&out, "");
+        },
+        .counts => {
+            if (out.err == null and out.counts.len == app.db.table_names.len) {
+                app.gpa.free(app.counts);
+                app.counts = out.counts;
+                out.counts = &.{};
+            }
+            // parou porque outro arquivo vai abrir ou este fecha: nada a dizer (o que vem a seguir troca o status)
+            if (out.err) |e| if (e == error.Canceled and app.leaving()) return;
+        },
+        .select => if (out.err == null) {
+            app.clearTable();
+            app.takeTable(&out, zstr(&app.slot.req.search));
+        },
+        .search_all => {
+            // termo apagado ou trocado, outro escopo, tabela ou arquivo: resultado velho (ou o Cancelar dele) some
+            if (!app.wantsGlobal(&app.slot.req.search)) return;
+            app.clearGlobal(); // falha: lista vazia e o erro na barra de status
+            if (out.err == null) {
+                app.global = .{ .term = app.slot.req.search, .hits = out.hits };
+                out.hits = &.{};
+            }
+        },
+        .reload => if (out.err == null) {
+            if (app.data) |*old| old.deinit();
+            app.data = out.data;
+            out.data = null;
+            app.data_sel.row = null; // as colunas ocultas continuam valendo na mesma tabela
+            app.marked_top = out.marked;
+            app.total = out.total;
+            app.applied_search = app.slot.req.search;
+            // a pagina passou do fim (linhas que sairam dela foram marcadas): a ultima que existe
+            const listed = app.total -| app.marked_top;
+            if (app.page > 0 and !app.only_marked and app.page * app.limit >= listed) {
+                app.page = if (listed == 0) 0 else (listed - 1) / app.limit;
+                app.want_reload = true;
+            }
+        },
+        .sql => {
+            // erro: a grade velha some; certo: o erro anterior sai da linha do botao e da barra de baixo
+            app.clearResult();
+            if (out.err == null) alert.clearSql();
+            if (out.result) |g| {
+                app.result = g;
+                out.result = null;
+                app.result_sql = app.slot.req.sql;
+                if (g.truncated)
+                    app.sql_msg.set(false, "sql_more_rows", .{ g.rows.len, g.rows.len })
+                else
+                    app.sql_msg.setText(false, sqlRowsCols(&app.sql_msg.buf, g.rows.len, g.columns.len));
+            }
+        },
+        .terms => {
+            app.gpa.free(app.slot.req.terms_text);
+            app.slot.req.terms_text = "";
+            app.terms_seconds = ig.igGetTime() - app.busy_since;
+            if (out.err == null) {
+                app.terms_res = out.terms;
+                app.terms_grid = out.data;
+                out.terms = null;
+                out.data = null;
+            }
+        },
+        .terms_page => if (out.err == null) {
+            if (app.terms_grid) |*g| g.deinit();
+            app.terms_grid = out.data;
+            out.data = null;
+            app.terms_hit = app.slot.req.terms_hit;
+            app.terms_sel = .{};
+        },
+        .terms_copy => if (out.copied) |text| setClipboard(text),
+        .export_ => if (out.err == null) {
+            const r = &app.slot.req;
+            // Salvar em DuckDB, Excel (ou SQLite de um banco que nao e Access): o arquivo aberto conta como salvo
+            if (app.saving) app.saved(r.destPath(), switch (r.export_kind) {
+                .db_sqlite => .sqlite,
+                .db_duckdb => .duckdb,
+                else => .xlsx,
+            });
+            // .xlsx: o que o Excel nao comporta aparece na mesma linha, em destaque (nada some calado)
+            const p = &app.slot.progress;
+            var cells_buf: [96]u8 = undefined;
+            var cols_buf: [96]u8 = undefined;
+            const cells_s = if (p.cut_cells > 0) i18n.fmt(&cells_buf, "export_cut_cells", .{p.cut_cells}) else "";
+            const cols_s = if (p.cut_cols > 0) i18n.fmt(&cols_buf, "export_cut_cols", .{p.cut_cols}) else "";
+            const unit = if (r.export_kind.countsTables()) i18n.trCount("unit_tables", out.exported) else i18n.trCount("unit_rows", out.exported);
+            app.status.setText(cells_s.len + cols_s.len > 0, i18n.fmtCount(&app.status.buf, "status_exported", out.exported, .{ out.exported, unit, std.fs.path.basename(r.destPath()), cells_s, cols_s }));
+        },
+    }
+    if (out.kind == .export_) {
+        app.gpa.free(app.slot.req.hits);
+        app.slot.req.hits = &.{};
+        app.saving = false;
+        if (out.err != null) app.exit_save = false; // nao salvou: o programa fica aberto
+    }
+    if (out.err) |e| return app.fail(if (out.kind == .sql) &app.sql_msg else &app.status, e);
+
+    // Estado inicial pedido na linha de comando (--search, --cell), quando os dados dele chegam
+    if (out.kind == .open) {
+        if (app.start_search.len > 0 and app.selected != null) {
+            copyZ(&app.search, app.start_search);
+            app.runSearch(); // no escopo de Settings: esta tabela ou todas
+        }
+        app.start_search = "";
+    }
+    if (app.start_cell) |cell| if (!app.want_run and !app.want_reload) {
+        const sel = if (out.kind == .sql) &app.result_sel else &app.data_sel;
+        sel.* = .{ .row = cell[0], .col = cell[1], .popup = true };
+        app.start_cell = null;
+    };
+}
+
+// "Aberto: <arquivo> (<n> tabelas)" no idioma atual; log = false ao so traduzir a mesma mensagem. O leitor fica
+// fixo a direita da barra de baixo (e vai para o log junto)
+pub fn setLoadedStatus(app: *App, log: bool) void {
+    if (app.source == null) return;
+    var buf: [1024]u8 = undefined;
+    const name = std.fs.path.basename(zstr(&app.loaded_path));
+    const n = app.db.table_names.len;
+    const s = i18n.fmtCount(&buf, "status_loaded", n, .{ name, n });
+    if (log) {
+        app.status.setText(false, s);
+        var sb: [160]u8 = undefined;
+        logLine(app.sourceText(&sb));
+    } else app.status.replace(false, s);
+    app.status.loaded = true;
+}
+
+// Titulo da janela: "<arquivo> - mdb2sql 1.4.1 - Zig" com arquivo aberto, senao "mdb2sql 1.4.1 - Zig"
+pub fn updateTitle(app: *App) void {
+    const w = app.window orelse return;
+    var tb: [1100]u8 = undefined;
+    w.setTitle(dbm.about.windowTitleFor(&tb, std.fs.path.basename(zstr(&app.loaded_path))));
+}
+
+// Modo de leitura do arquivo aberto (direita da barra de baixo): "Aberto via Access ODBC, convertido para
+// SQLite", "Aberto via mdbtools, ...", "Aberto via SQLite" ou "Aberto via DuckDB"; vazio sem arquivo
+pub fn sourceText(app: *const App, buf: []u8) []const u8 {
+    const src = app.source orelse return "";
+    if (app.opening() or !app.db.isOpen()) return "";
+    return if (src.isAccess()) i18n.fmt(buf, "source_via_converted", .{src.label()}) else i18n.fmt(buf, "source_via", .{src.label()});
+}
+
+// Colunas ocultas da grade da aba atual (direita da barra de baixo): "1 coluna oculta", "3 colunas ocultas" ou vazio
+pub fn hiddenNow(app: *const App, buf: []u8) []const u8 {
+    if (app.opening() or !app.db.isOpen()) return "";
+    return switch (app.tab) {
+        .data => hiddenText(buf, &app.data_sel, if (app.data) |g| g.columns.len else 0),
+        .sql => hiddenText(buf, &app.result_sel, if (app.result) |g| g.columns.len else 0),
+        .terms => hiddenText(buf, &app.terms_sel, if (app.terms_grid) |g| g.columns.len else 0),
+        .schema => "",
+    };
+}
+
+// Tabela recem-carregada (schema + primeira pagina): comeca sem ordenacao, com a busca do pedido (vazia ou a
+// da busca global)
+pub fn takeTable(app: *App, out: *worker.Out, search: []const u8) void {
+    app.selected = out.table orelse return;
+    app.reveal_selected = true;
+    app.schema = out.schema;
+    if (app.schema) |*g| localizeSchema(g);
+    app.col_names = out.columns;
+    app.data = out.data;
+    out.schema = null;
+    out.data = null;
+    app.data_key = out.key;
+    app.marked_top = out.marked;
+    app.total = out.total;
+    copyZ(&app.search, search);
+    copyZ(&app.applied_search, search);
+    app.search_wait.due = null; // tecla pendente da tabela anterior nao busca nesta
+    app.sort_col = null;
+    app.sort_desc = false;
+}
+
+// Resultado do SQL: "3 linhas, 1 coluna" (cada contagem com o seu plural)
+fn sqlRowsCols(buf: []u8, rows: usize, cols: usize) []const u8 {
+    var rb: [48]u8 = undefined;
+    var cb: [48]u8 = undefined;
+    return std.fmt.bufPrint(buf, "{s}, {s}", .{ i18n.fmtCount(&rb, "sql_rows", rows, .{rows}), i18n.fmtCount(&cb, "sql_cols", cols, .{cols}) }) catch "";
+}
