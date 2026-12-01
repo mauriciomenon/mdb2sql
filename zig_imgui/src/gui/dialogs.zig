@@ -1,0 +1,338 @@
+// Dialogos: Preferencias (as da aba e Configuracoes > Preferencias...), o progresso da Pesquisa Avancada, o Sobre, o
+// aviso do Linux sem X11 e as perguntas ao sair
+
+const std = @import("std");
+const ig = @import("cimgui");
+const dbm = @import("db");
+const platform = @import("../platform.zig");
+const settings = dbm.settings;
+const i18n = dbm.i18n;
+const tr = i18n.tr;
+const capture_on = @import("build_options").capture;
+const main = @import("../main.zig");
+const App = main.App;
+const ExitAsk = main.ExitAsk;
+const openLink = main.openLink;
+const widgets = @import("widgets.zig");
+const textSlice = widgets.textSlice;
+const px = widgets.px;
+const sameWidth = widgets.sameWidth;
+const sizedButton = widgets.sizedButton;
+const tabItem = widgets.tabItem;
+const faintLine = widgets.faintLine;
+const textWidth = widgets.textWidth;
+const itemTooltip = widgets.itemTooltip;
+const idLabel = widgets.idLabel;
+const centerNext = widgets.centerNext;
+const dialogKeyClose = widgets.dialogKeyClose;
+const focusOnAppear = widgets.focusOnAppear;
+const dialogButtonWidth = widgets.dialogButtonWidth;
+const zstr = widgets.zstr;
+const setClipboard = widgets.setClipboard;
+
+extern fn glfwGetVersion(major: *c_int, minor: *c_int, rev: *c_int) void;
+
+// A janela de Preferencias aberta (secao 22): o que esta sendo escolhido; so vale no OK
+pub const PrefsWindow = struct {
+    settings: bool, // Configuracoes > Preferencias... (com a aba Geral); false = o botao da aba
+    tab: enum { general, terms } = .terms,
+    match: settings.TermMatch,
+    scope: settings.SearchScope,
+    ignore: dbm.terms.Ignore,
+    theme: settings.Theme = .system,
+    lang: i18n.Lang = .en,
+    data_scope: settings.SearchScope = .all,
+    show_null: bool = false,
+    cancel_focus: bool = false, // o Cancelar tinha o foco no quadro anterior: o Enter e dele
+};
+
+fn prefsTitle(buf: []u8, from_settings: bool) [:0]const u8 {
+    return if (from_settings) idLabel(buf, "prefs_title", "prefs") else idLabel(buf, "terms_prefs_title", "prefs");
+}
+
+// Preferencias (secao 22): a do botao da aba (so esta execucao) ou Configuracoes > Preferencias... (Geral = o que o
+// menu Configuracoes tem; Pesquisa Avancada = os padroes, gravados). Um item por linha, linha tenue entre os grupos;
+// OK aplica, Cancelar e Esc nao mudam nada
+pub fn drawPrefs(app: *App) void {
+    var tb: [96]u8 = undefined;
+    if (app.want_prefs) |k| {
+        const p = &app.prefs;
+        app.prefs_open = if (k == .settings) .{
+            .settings = true,
+            .tab = if (app.tab == .terms) .terms else .general,
+            .match = p.term_match,
+            .scope = p.terms_scope,
+            .ignore = .{ .blank = !p.terms_keep_blank, .dash = !p.terms_keep_dash },
+            .theme = p.theme,
+            .lang = i18n.lang,
+            .data_scope = p.search_scope,
+            .show_null = p.show_null,
+        } else .{ .settings = false, .match = app.terms_match, .scope = app.terms_scope, .ignore = app.terms_ignore };
+        app.want_prefs = null;
+        _ = ig.igOpenPopup_Str(prefsTitle(&tb, k == .settings), 0);
+    }
+    const w = if (app.prefs_open) |*x| x else return;
+    centerNext();
+    if (!ig.igBeginPopupModal(prefsTitle(&tb, w.settings), null, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) return;
+    defer ig.igEndPopup();
+    ig.igDummy(.{ .x = ig.igGetFontSize() * 26, .y = 0 }); // largura minima da janela
+    if (w.settings) if (ig.igBeginTabBar("##prefs_tabs", 0)) {
+        defer ig.igEndTabBar();
+        var lb: [2][96]u8 = undefined;
+        const first = ig.igIsWindowAppearing();
+        const sel = ig.ImGuiTabItemFlags_SetSelected;
+        const pad = ig.igGetStyle().*.FramePadding.y; // aqui as abas ficam na altura de sempre
+        if (tabItem(idLabel(&lb[0], "prefs_general", "general"), w.tab == .general, if (first and w.tab == .general) sel else 0, pad)) {
+            w.tab = .general;
+            ig.igEndTabItem();
+        }
+        if (tabItem(idLabel(&lb[1], "tab_terms", "terms"), w.tab == .terms, if (first and w.tab == .terms) sel else 0, pad)) {
+            w.tab = .terms;
+            ig.igEndTabItem();
+        }
+    };
+    if (w.settings and w.tab == .general) {
+        ig.igTextDisabled("%s", tr("menu_theme").ptr);
+        if (ig.igRadioButton_Bool(tr("theme_system"), w.theme == .system)) w.theme = .system;
+        if (ig.igRadioButton_Bool(tr("theme_light"), w.theme == .light)) w.theme = .light;
+        if (ig.igRadioButton_Bool(tr("theme_dark"), w.theme == .dark)) w.theme = .dark;
+        faintLine();
+        ig.igTextDisabled("%s", tr("menu_language").ptr);
+        for (i18n.names, 0..) |n, i| {
+            const l: i18n.Lang = @fromBackingInt(@intCast(i));
+            if (ig.igRadioButton_Bool(n, w.lang == l)) w.lang = l;
+        }
+        faintLine();
+        ig.igTextDisabled("%s", tr("menu_search_scope").ptr);
+        if (ig.igRadioButton_Bool(tr("scope_table"), w.data_scope == .table)) w.data_scope = .table;
+        if (ig.igRadioButton_Bool(tr("scope_all"), w.data_scope == .all)) w.data_scope = .all;
+        faintLine();
+        _ = ig.igCheckbox(tr("menu_show_null"), &w.show_null);
+    } else {
+        ig.igTextDisabled("%s", tr("menu_term_match").ptr);
+        if (ig.igRadioButton_Bool(tr("match_whole"), w.match == .whole)) w.match = .whole;
+        if (ig.igRadioButton_Bool(tr("match_contains"), w.match == .contains)) w.match = .contains;
+        faintLine();
+        ig.igTextDisabled("%s", tr("scope_label").ptr);
+        if (ig.igRadioButton_Bool(tr("scope_table"), w.scope == .table)) w.scope = .table;
+        if (ig.igRadioButton_Bool(tr("scope_all"), w.scope == .all)) w.scope = .all;
+        faintLine();
+        ig.igTextDisabled("%s", tr("terms_input_lines").ptr);
+        _ = ig.igCheckbox(tr("terms_ignore_blank"), &w.ignore.blank);
+        _ = ig.igCheckbox(tr("terms_ignore_dash"), &w.ignore.dash);
+    }
+    ig.igSpacing();
+    const bw = dialogButtonWidth(&.{ "ok", "cancel" });
+    ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (2 * bw + ig.igGetStyle().*.ItemSpacing.x)));
+    // Enter = OK, Esc = Cancelar; com o foco no Cancelar o Enter e dele, como o botao padrao das outras 3 (antes o
+    // Enter aplicava o OK tambem ali)
+    const enter = ig.igIsKeyPressed_Bool(ig.ImGuiKey_Enter, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_KeypadEnter, false);
+    if (dbm.screen.prefsOk(sizedButton(tr("ok"), bw, true), enter, w.cancel_focus)) {
+        app.applyPrefs(w.*);
+        app.prefs_open = null;
+        return ig.igCloseCurrentPopup();
+    }
+    focusOnAppear();
+    ig.igSameLine(0, -1);
+    const cancel = sizedButton(tr("cancel"), bw, false);
+    w.cancel_focus = ig.igIsItemFocused();
+    if (cancel or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) {
+        app.prefs_open = null;
+        ig.igCloseCurrentPopup();
+    }
+}
+
+// Pesquisa Avancada rodando: a janela de progresso com Cancelar (e Esc), como nas outras 3 (revisao 30/11); some
+// quando a busca termina ou para
+pub fn drawTermsProgress(app: *App) void {
+    var tb: [96]u8 = undefined;
+    const title = idLabel(&tb, "tab_terms", "terms_progress");
+    const running = app.slot.busyWith(.terms);
+    if (running and ig.igGetTime() - app.busy_since > 0.15 and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
+    centerNext();
+    if (!ig.igBeginPopupModal(title, null, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) return;
+    defer ig.igEndPopup();
+    if (!running) return ig.igCloseCurrentPopup();
+    const done = app.slot.progress.done.load(.monotonic);
+    const total = app.slot.progress.total.load(.monotonic);
+    const names = app.db.table_names;
+    const at = if (app.slot.req.terms_only) |o| o else @min(done, names.len -| 1);
+    var wb: [600]u8 = undefined;
+    textSlice(i18n.fmt(&wb, "terms_progress", .{ @min(done + 1, @max(total, 1)), @max(total, 1), if (at < names.len) names[at] else "" }));
+    const frac: f32 = if (total == 0) 0 else @floatCast(@as(f64, @floatFromInt(@min(done, total))) / @as(f64, @floatFromInt(total)));
+    ig.igProgressBar(frac, .{ .x = ig.igGetFontSize() * 26, .y = 0 }, "");
+    const bw = dialogButtonWidth(&.{"cancel"});
+    ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
+    if (sizedButton(tr("cancel"), bw, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) app.slot.cancel();
+}
+
+pub fn applyPrefs(app: *App, w: PrefsWindow) void {
+    app.terms_match = w.match;
+    app.terms_scope = w.scope;
+    app.terms_ignore = w.ignore;
+    app.countTerms(); // as linhas ignoradas mudam a contagem e o Pesquisar
+    if (!w.settings) return; // Preferencias... da aba: so esta execucao
+    const p = &app.prefs;
+    p.term_match = w.match;
+    p.terms_scope = w.scope;
+    p.terms_keep_blank = !w.ignore.blank;
+    p.terms_keep_dash = !w.ignore.dash;
+    p.show_null = w.show_null;
+    if (w.data_scope != p.search_scope) {
+        p.search_scope = w.data_scope;
+        app.setScope(w.data_scope);
+    }
+    app.savePrefs();
+    if (w.theme != p.theme) app.want_theme = w.theme;
+    if (w.lang != i18n.lang) app.want_lang = w.lang;
+}
+
+pub fn drawAbout(app: *App) void {
+    var tb: [96]u8 = undefined;
+    const title = idLabel(&tb, "about_title", "about");
+    if (app.want_about) {
+        _ = ig.igOpenPopup_Str(title, 0);
+        app.about_open = true;
+    }
+    app.want_about = false;
+    centerNext();
+    // a margem das outras 3 em volta das linhas (Tauri 20 x 24 px, Go 22 x 26, Python 20): a linha do commit nao
+    // encosta na borda; a caixa cresce com ela (AlwaysAutoResize)
+    ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_WindowPadding, .{ .x = px(24), .y = px(20) });
+    const shown = ig.igBeginPopupModal(title, &app.about_open, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings);
+    ig.igPopStyleVar(1);
+    if (!shown) return;
+    defer ig.igEndPopup();
+    if (!app.about_open) ig.igCloseCurrentPopup(); // --capture fecha pelo estado
+    const about = dbm.about;
+    // item 18 b: so estas linhas, nesta ordem, igual nas 4 (texto tecnico, a fonte de toda a tela; about.linesFor)
+    var glfw_ver: [3]c_int = undefined;
+    glfwGetVersion(&glfw_ver[0], &glfw_ver[1], &glfw_ver[2]);
+    var bufs: [4][200]u8 = undefined;
+    for (about.linesNow(&bufs, std.mem.span(ig.igGetVersion()), glfw_ver, dbm.libraryVersion())) |line| textSlice(line);
+    // GitHub / GitLab: links (abrem no navegador)
+    for (about.links, 0..) |link, i| {
+        if (i > 0) {
+            ig.igSameLine(0, -1);
+            textSlice("/");
+            ig.igSameLine(0, -1);
+        }
+        if (ig.igTextLink(link.label)) openLink(link.url);
+        itemTooltip(tr("about_open_browser"));
+    }
+    // Fechar a direita, 16 px abaixo dos links (sem linha, como as outras 3), na largura comum dos botoes
+    ig.igDummy(.{ .x = 0, .y = @max(0, px(16) - 2 * ig.igGetStyle().*.ItemSpacing.y) });
+    const bw = sameWidth();
+    ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
+    if (sizedButton(tr("close"), bw, false) or dialogKeyClose()) ig.igCloseCurrentPopup();
+}
+
+// Linux sem X11: aviso curto da abertura (Wayland por reserva): 2 linhas de texto, a distro com o comando
+// selecionavel e Copiar, o link Ajuda (abre o navegador) e OK
+pub fn drawDisplayWarning(app: *App) void {
+    const w = if (app.display_warning) |*x| x else return;
+    var tb: [96]u8 = undefined;
+    const title = idLabel(&tb, "display_title", "display");
+    if (!app.display_shown) {
+        _ = ig.igOpenPopup_Str(title, 0);
+        app.display_shown = true;
+    }
+    centerNext();
+    if (!ig.igBeginPopupModal(title, null, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) return;
+    defer ig.igEndPopup();
+    if (capture_on and app.display_dismiss) {
+        app.display_warning = null;
+        return ig.igCloseCurrentPopup();
+    }
+    const text = w.text();
+    const lines_end = if (w.command_len > 0) std.mem.lastIndexOfScalar(u8, text[0..w.command_start], '\n') orelse text.len else text.len;
+    ig.igPushTextWrapPos(ig.igGetFontSize() * 34);
+    textSlice(text[0..lines_end]);
+    ig.igPopTextWrapPos();
+    const copy_l = tr("copy");
+    const ok_l = tr("ok");
+    const bw = dialogButtonWidth(&.{ "copy", "ok" });
+    if (w.command_len > 0) {
+        // "<distro>:" e o comando numa caixa somente leitura (selecionavel) com Copiar ao lado
+        ig.igAlignTextToFramePadding();
+        textSlice(text[lines_end + 1 .. w.command_start]);
+        ig.igSameLine(0, -1);
+        const cmd = std.fmt.bufPrintSentinel(&app.display_cmd, "{s}", .{w.command()}, 0) catch "";
+        ig.igSetNextItemWidth(@max(textWidth(cmd) + 2 * ig.igGetStyle().*.FramePadding.x + 4, ig.igGetFontSize() * 12));
+        _ = ig.igInputText("##displaycmd", &app.display_cmd, app.display_cmd.len + 1, ig.ImGuiInputTextFlags_ReadOnly, null, null);
+        ig.igSameLine(0, -1);
+        if (ig.igButton(copy_l, .{ .x = bw, .y = 0 })) setClipboard(cmd);
+    }
+    ig.igSpacing();
+    ig.igAlignTextToFramePadding();
+    if (ig.igTextLink(tr("display_help"))) if (main.main_io) |io| platform.openUrl(io, dbm.display.help_url);
+    ig.igSameLine(0, -1);
+    ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
+    if (ig.igButton(ok_l, .{ .x = bw, .y = 0 }) or dialogKeyClose()) {
+        app.display_warning = null;
+        ig.igCloseCurrentPopup();
+    }
+}
+
+// Perguntas ao sair do programa. Access convertido e nao salvo: "Salvar" a esquerda; "Voltar" e "Sair" a direita,
+// lado a lado. Exportacao em andamento: "Voltar" e "Sair" (Sair cancela a exportacao; o arquivo pela metade e
+// apagado). Esc e o X da caixa = Voltar.
+pub fn drawExit(app: *App) void {
+    var tb: [2][96]u8 = undefined;
+    const titles = [_][:0]const u8{ idLabel(&tb[0], "export_run_title", "exit_export"), idLabel(&tb[1], "converted_title", "exit_unsaved") };
+    for (titles, [_]ExitAsk{ .export_running, .unsaved }) |title, kind| {
+        const want = app.exit_ask == kind;
+        if (want and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
+        centerNext();
+        var open = true;
+        if (!ig.igBeginPopupModal(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) {
+            if (!open and want) app.exit_ask = null; // o X fecha o popup antes de chegar aqui
+            continue;
+        }
+        defer ig.igEndPopup();
+        if (!want or !open or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) {
+            if (want) app.exit_ask = null;
+            ig.igCloseCurrentPopup();
+            continue;
+        }
+        var mb: [1300]u8 = undefined;
+        const source = if (app.converted) |*cv| zstr(&cv.source) else "";
+        ig.igPushTextWrapPos(ig.igGetFontSize() * 30);
+        textSlice(if (kind == .unsaved)
+            i18n.fmt(&mb, "exit_text", .{std.fs.path.basename(source)})
+        else
+            i18n.fmt(&mb, "export_run_text", .{std.fs.path.basename(app.slot.req.destPath())}));
+        ig.igPopTextWrapPos();
+        ig.igSpacing();
+        const save_l = tr("btn_save");
+        const back_l = tr("btn_back");
+        const exit_l = tr("btn_exit");
+        const bw = dialogButtonWidth(&.{ "btn_save", "btn_back", "btn_exit" });
+        if (kind == .unsaved) {
+            // Salvar abre a caixa de Arquivo > Salvar; cancelada, esta pergunta volta
+            if (sizedButton(save_l, bw, true)) {
+                app.exit_ask = null;
+                app.exit_save = true;
+                app.want_save = .save;
+                ig.igCloseCurrentPopup();
+            }
+            focusOnAppear(); // foco inicial visivel em Salvar
+            ig.igSameLine(0, -1);
+        }
+        ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - 2 * bw - ig.igGetStyle().*.ItemSpacing.x));
+        if (sizedButton(back_l, bw, kind == .export_running)) {
+            app.exit_ask = null;
+            ig.igCloseCurrentPopup();
+        }
+        if (kind == .export_running) focusOnAppear(); // exportacao em andamento: foco em Voltar
+        ig.igSameLine(0, -1);
+        if (ig.igButton(exit_l, .{ .x = bw, .y = 0 })) {
+            app.exit_ask = null;
+            ig.igCloseCurrentPopup();
+            if (kind == .export_running) {
+                app.slot.cancel();
+                app.exitUnlessUnsaved();
+            } else app.quit = true;
+        }
+    }
+}
