@@ -102,7 +102,7 @@ export function useDatabase(app: WithDialogs) {
   async function loadDatabase() {
     setError('');
     try {
-      const bridge = getWailsBridge();
+      const bridge = getWailsBridge(t);
       if (!bridge.SelectDatabase) throw new Error(t('err.bridge'));
       const path = await bridge.SelectDatabase();
       if (!path) return; // dialog cancelled
@@ -123,7 +123,7 @@ export function useDatabase(app: WithDialogs) {
     setProgress(null);
     setStatusText(t('status.loading'));
     try {
-      const bridge = getWailsBridge();
+      const bridge = getWailsBridge(t);
       clearDatabase();
       const tableList = (await bridge.LoadDatabase(path)) ?? [];
       // Go knows which file an empty path resolved to (MDB2SQL_DB_PATH or the bundled sample)

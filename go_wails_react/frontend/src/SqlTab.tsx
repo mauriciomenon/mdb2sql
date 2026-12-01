@@ -14,7 +14,7 @@ export function useSql(app: WithSettings) {
     const req = ++sqlReq.current;
     setQuerying(true);
     try {
-      const bridge = getWailsBridge();
+      const bridge = getWailsBridge(t);
       if (!bridge.RunQuery) throw new Error(t('err.bridge'));
       const res = await bridge.RunQuery(sql, rowLimit);
       if (req !== sqlReq.current) return;

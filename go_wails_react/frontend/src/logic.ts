@@ -157,10 +157,10 @@ export function statusLine(entries: LogEntry[], readMark: number, status: string
   return { text: pick?.text ?? (error || status), level: pick?.level ?? (error ? 'error' : 'info'), unread: unread.length };
 }
 
-export function getWailsBridge() {
+export function getWailsBridge(t: T) {
   const bridge = window.go?.main?.App;
   if (!bridge) {
-    throw new Error('IPC bridge not available');
+    throw new Error(t('err.bridge'));
   }
   return bridge;
 }

@@ -13,7 +13,7 @@ export function useDialogs(app: WithTerms) {
   const { about, colsOpen, displayWarn, exportAsk, job, prefsOpen, question, setAbout, t, fail } = app;
   async function openAbout() {
     try {
-      const bridge = getWailsBridge();
+      const bridge = getWailsBridge(t);
       if (!bridge.GetAppInfo) throw new Error(t('err.bridge'));
       setAbout(await bridge.GetAppInfo());
     } catch (err) {

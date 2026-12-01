@@ -2330,6 +2330,10 @@ describe('App IPC flow', () => {
     render(<App />);
     menu('File', OPEN_DIALOG);
     expect(await screen.findByText(/IPC bridge not available/i)).toBeInTheDocument();
+    // the text comes from the catalog, in the language of the screen (review 1.4.1: it was fixed English text)
+    pick('Settings', 'Language', 'Português (Brasil)');
+    menu('Arquivo', /^Abrir\.\.\./);
+    expect(await screen.findByText('Ponte IPC indisponível')).toBeInTheDocument();
   });
 });
 

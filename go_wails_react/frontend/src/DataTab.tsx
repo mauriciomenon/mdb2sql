@@ -12,7 +12,7 @@ export function useTable(app: WithSql) {
   const { rowCount, rows, schema, scope, selectedTable, setFilters, setHidden, setLimit, setMarks, setPage } = app;
   const { setRowCount, setRows, setSchema, setScope, setSel, setSelectedTable, setShownFind, setShownTable } = app;
   const { setSort, setView, setWidths, shownFind, shownTable, sortRef, tableReq, tables, tableSearch } = app;
-  const { termGrid, tn, view, widths, fail, setError, runSql } = app;
+  const { t, termGrid, tn, view, widths, fail, setError, runSql } = app;
   const searchAll = scope === 'all' && view === 'data' && tableSearch !== '' && tables.length > 0;
   // the list of the search typed now only (the effect above clears an older one after this render)
   const shownHits = hits?.search === tableSearch ? hits.tables : null;
@@ -50,7 +50,7 @@ export function useTable(app: WithSql) {
         setSort(null);
       }
       if (view === 'sql') setView('data');
-      const bridge = getWailsBridge();
+      const bridge = getWailsBridge(t);
       const [data, count, cols] = await Promise.all([
         bridge.GetTableData(tableName, rowLimit, tableFilters, find, pageNo * rowLimit, sortRef.current?.column ?? '', sortRef.current?.desc ?? false),
         bridge.GetRowCount(tableName, tableFilters, find),
