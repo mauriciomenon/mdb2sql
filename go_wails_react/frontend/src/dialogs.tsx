@@ -39,7 +39,8 @@ export function AppDialogs({ app }: { app: AppCtx }) {
   function jobText(j: Job) {
     const p = progress;
     if (j.kind === 'terms') return p?.label ? t('terms.progress', p.done, p.total, p.label) : j.text;
-    if (j.kind === 'load') return !j.what ? j.text : p?.label ? t('job.converting', j.what, p.done, p.total, p.label) : t('job.opening', j.what);
+    // Go sends the index (from 0) of the table it converts: the text counts 1..N, as Python and Tauri
+    if (j.kind === 'load') return !j.what ? j.text : p?.label ? t('job.converting', j.what, p.done + 1, p.total, p.label) : t('job.opening', j.what);
     if (!j.file) return j.text;
     if (j.save) return t('job.savingTo', j.file);
     return p?.label ? t('job.exportingItem', j.file, p.label) : t('job.exportingTo', j.file);

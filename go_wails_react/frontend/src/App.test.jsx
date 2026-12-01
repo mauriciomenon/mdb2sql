@@ -1164,7 +1164,7 @@ describe('App IPC flow', () => {
     fireEvent.keyDown(screen.getByLabelText(en('top.path')), { key: 'Enter' });
     let dialog = await screen.findByRole('dialog', { name: 'Open database' });
     expect(dialog.textContent).toContain('Opening: DB3.accdb');
-    act(() => goProgress({ done: 3, total: 287, label: 'RANGER_SOACCU' }));
+    act(() => goProgress({ done: 2, total: 287, label: 'RANGER_SOACCU' })); // Go sends the index of the table it converts (from 0)
     expect(dialog.textContent).toContain('Converting DB3.accdb: table 3 of 287 (RANGER_SOACCU)');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' })); // the x = Cancel
     expect(CancelJob).toHaveBeenCalledTimes(1);
