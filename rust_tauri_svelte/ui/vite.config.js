@@ -36,9 +36,32 @@ export default defineConfig({
     outDir,
   },
 
-  // a tela montada de verdade (revisao do agy 30/11): so os *.spec.js (os *.test.js sao do node --test)
+  // a tela montada de verdade (revisao do agy 30/11): os *.spec.js no jsdom (os *.test.js sao do node --test); o layout
+  // das caixas (*.browser.spec.js) no Edge do sistema, sem janela e sem baixar navegador (so de desenvolvimento, 01/12)
   test: {
-    environment: 'jsdom',
-    include: ['src/**/*.spec.js'],
+    projects: [
+      // a limpeza da tela entre os testes (o svelteTesting() so a poe na raiz, que o projeto nao herda)
+      {
+        extends: true,
+        test: { name: 'jsdom', environment: 'jsdom', include: ['src/**/*.spec.js'], exclude: ['src/**/*.browser.spec.js'], setupFiles: ['@testing-library/svelte/vitest'] },
+      },
+      {
+        extends: true,
+        // o svelteTesting() deixa as condicoes vazias: sem 'browser' o Svelte do servidor vinha para o navegador
+        resolve: { conditions: ['browser'] },
+        test: {
+          name: 'edge',
+          include: ['src/**/*.browser.spec.js'],
+          browser: {
+            enabled: true,
+            headless: true,
+            screenshotFailures: false,
+            provider: process.env.VITEST && (await import('@vitest/browser-playwright')).playwright({ launchOptions: { channel: 'msedge' } }),
+            instances: [{ browser: 'chromium' }],
+            viewport: { width: 1280, height: 800 },
+          },
+        },
+      },
+    ],
   },
 });
