@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import QAbstractButton, QApplication, QDockWidget, QFileDia
 from backend import access
 from shared import i18n
 from ui import main_window as mw
+from ui.exit_flow import BACK, EXIT, SAVE
 from ui.main_window import MainWindow
 from ui.preferences import SCOPES, THEMES
 
@@ -24,7 +25,7 @@ needs_mdbtools = pytest.mark.skipif(access.mdbtools_dir() is None, reason="sem .
 REAL_ASK = MainWindow.ask_exit  # a pergunta de verdade (o conftest troca por "Sair" em cada teste)
 
 
-@pytest.mark.parametrize(("key", "expected"), [("esc", mw.BACK), ("x", mw.BACK), ("enter", mw.SAVE)])
+@pytest.mark.parametrize(("key", "expected"), [("esc", BACK), ("x", BACK), ("enter", SAVE)])
 def test_exit_prompt_has_save_on_the_left_and_esc_or_x_go_back(qtbot, monkeypatch, key, expected) -> None:
     # item 27: "Salvar" a esquerda; "Voltar" e "Sair" a direita, lado a lado; sem "Lembrar nesta sessao"
     monkeypatch.setattr(MainWindow, "ask_exit", REAL_ASK)
@@ -34,7 +35,7 @@ def test_exit_prompt_has_save_on_the_left_and_esc_or_x_go_back(qtbot, monkeypatc
 
     def answer() -> None:
         box = QApplication.activeModalWidget()
-        save, back, leave = (box.buttons[k] for k in (mw.SAVE, mw.BACK, mw.EXIT))
+        save, back, leave = (box.buttons[k] for k in (SAVE, BACK, EXIT))
         seen.append((box.windowTitle(), box.text.text(), [b.text() for b in (save, back, leave)], save.isDefault(),
                      len(box.findChildren(QAbstractButton))))
         # a folga fica entre Salvar e os dois da direita
@@ -70,14 +71,14 @@ def test_exit_during_an_export_asks_first_and_exit_cancels_it(qtbot, people_db: 
     win._start_export(out, slow, "rows")
     box = win.export_running_box(out.name)
     assert (box.windowTitle(), box.text.text()) == ("Export in progress", "Exiting cancels the export of slow.csv.")
-    assert [b.text() for b in box.buttons.values()] == ["Back", "Exit"] and box.buttons[mw.BACK].isDefault()
+    assert [b.text() for b in box.buttons.values()] == ["Back", "Exit"] and box.buttons[BACK].isDefault()
     # exportando: a janela nao aceita mais nada, mas sair continua valendo (Ctrl+Q tambem com o menu desabilitado)
     assert not win.menuBar().isEnabled() and not win.centralWidget().isEnabled() and win.isEnabled()
     assert win.quit_action in win.actions()
-    answers = [mw.BACK, mw.EXIT]
+    answers = [BACK, EXIT]
     monkeypatch.setattr(win, "ask_export_running", lambda name: answers.pop(0))
     win.close()
-    assert win.isVisible() and win._job is not None and answers == [mw.EXIT]
+    assert win.isVisible() and win._job is not None and answers == [EXIT]
     win.close()
     assert not win.isVisible() and answers == [] and not out.exists()
 
@@ -212,7 +213,7 @@ def test_exit_asks_only_for_an_unsaved_conversion_and_save_closes_after_writing(
     source = win.current_db_path
     target = tmp_path / "kept" / "sample.sqlite"
     target.parent.mkdir()
-    answers = [mw.BACK, mw.SAVE, mw.BACK, mw.SAVE]
+    answers = [BACK, SAVE, BACK, SAVE]
     asked = []
     monkeypatch.setattr(win, "ask_exit", lambda path: asked.append(path) or answers.pop(0))
     dialog = [("", ""), (str(target), "")]  # a caixa de salvar: cancelada, depois o arquivo
@@ -221,7 +222,7 @@ def test_exit_asks_only_for_an_unsaved_conversion_and_save_closes_after_writing(
     win.close()  # Voltar: nada muda
     assert win.isVisible() and win.manager is not None and len(_converted_files(win)) == 1
     win.close()  # Salvar com a caixa cancelada: a pergunta volta (Voltar)
-    assert win.isVisible() and answers == [mw.SAVE] and asked == [source] * 3
+    assert win.isVisible() and answers == [SAVE] and asked == [source] * 3
     win.close()  # Salvar: grava e so entao fecha
     qtbot.waitUntil(lambda: not win.isVisible(), timeout=120000)
     assert asked == [source] * 4 and target.is_file() and not win.session.path.exists()
@@ -232,7 +233,7 @@ def test_exit_asks_only_for_an_unsaved_conversion_and_save_closes_after_writing(
 def test_exit_of_an_unsaved_conversion_deletes_the_temporary_file(qtbot, access_window: MainWindow, monkeypatch):
     win = access_window
     asked = []
-    monkeypatch.setattr(win, "ask_exit", lambda path: asked.append(path) or mw.EXIT)
+    monkeypatch.setattr(win, "ask_exit", lambda path: asked.append(path) or EXIT)
     win.close()
     assert not win.isVisible() and len(asked) == 1 and not win.session.path.exists()  # nada orfao no temporario
 

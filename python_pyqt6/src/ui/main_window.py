@@ -1,6 +1,6 @@
 # Janela principal: a montagem (acoes, barra de cima, abas, menus) e a ligacao dos eventos da janela; cada dominio fica
-# no seu modulo de ui/ (actions, menus, top_bar, sidebar, data_tab, schema_tab, sql_tab, terms_tab, preferences,
-# exporting, database, grids, log_panel), herdado aqui
+# no seu modulo de ui/ (actions, menus, top_bar, exit_flow, sidebar, data_tab, schema_tab, sql_tab, terms_tab,
+# preferences, exporting, database, grids, log_panel), herdado aqui
 # !T: QMainWindow with toolbar + table sidebar + data/schema/SQL views; database work runs on QThreadPool.
 # !T: Every visible text comes from the language catalog (shared.i18n.tr)
 
@@ -20,7 +20,8 @@ from shared.i18n import counted, every_language, tr
 from ui.actions import Actions
 from ui.data_tab import DataTab
 from ui.database import DatabaseFile
-from ui.dialogs import MAIN_BUTTON_STYLE, ChoiceBox
+from ui.dialogs import MAIN_BUTTON_STYLE
+from ui.exit_flow import ExitFlow
 from ui.exporting import Exporting
 from ui.grids import Grids
 from ui.log_panel import LogPanel
@@ -35,12 +36,10 @@ from ui.widgets import TabBar
 from ui.worker import DatabaseWorker
 
 SEARCH_DELAY_MS = 300
-# respostas das perguntas ao sair (SQLite convertido do Access nao salvo; exportacao em andamento)
-SAVE, BACK, EXIT = "save", "back", "exit"
 
 
-class MainWindow(Actions, Menus, TopBar, DatabaseFile, DataTab, Exporting, SettingsMenu, TermsTab, SqlTab, SchemaTab,
-                 Grids, Sidebar, LogPanel, QMainWindow):
+class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, Exporting, SettingsMenu, TermsTab, SqlTab,
+                 SchemaTab, Grids, Sidebar, LogPanel, QMainWindow):
     def __init__(self):
         super().__init__()
         # icone da barra de titulo, da barra de tarefas e dos dialogos, de onde quer que a janela seja aberta (exe,
@@ -331,55 +330,3 @@ class MainWindow(Actions, Menus, TopBar, DatabaseFile, DataTab, Exporting, Setti
         self._busy -= 1
         if self._busy == 0:
             self.progress.hide()
-
-    # ------------------------------------------- fechar e sair: SQLite convertido do Access
-
-    def exit_box(self, source: Path) -> ChoiceBox:
-        """A pergunta ao sair com o SQLite convertido nao salvo (sem abrir): Salvar a esquerda; Voltar e Sair a
-        direita. Esc e o X da caixa: Voltar."""
-        return ChoiceBox(tr("converted.title"), tr("exit.text", name=source.name), {SAVE: tr("button.save")},
-                         {BACK: tr("button.back"), EXIT: tr("button.exit")}, SAVE, BACK, self,
-                         every_language("button.save") + every_language("button.back") + every_language("button.exit"))
-
-    def ask_exit(self, source: Path) -> str:
-        box = self.exit_box(source)
-        box.exec()
-        return box.choice
-
-    def export_running_box(self, name: str) -> ChoiceBox:
-        """A pergunta ao sair com uma exportacao em andamento (sem abrir): Voltar ou Sair (cancela a exportacao)."""
-        return ChoiceBox(tr("export.run_title"), tr("export.run_text", name=name), {},
-                         {BACK: tr("button.back"), EXIT: tr("button.exit")}, BACK, BACK, self,
-                         every_language("button.back") + every_language("button.exit"))
-
-    def ask_export_running(self, name: str) -> str:
-        box = self.export_running_box(name)
-        box.exec()
-        return box.choice
-
-    def closeEvent(self, event) -> None:  # noqa: N802 (Qt)
-        # sair do programa (X, Arquivo > Sair, Ctrl+Q, Alt+F4). Antes de tudo, a exportacao em andamento: Sair
-        # cancela (o arquivo parcial e apagado); a pesquisa de termos em andamento e cancelada sem perguntar
-        if self._job is not None:
-            cancel, exporting = self._job
-            if exporting and self.ask_export_running(exporting) != EXIT:
-                event.ignore()
-                return
-            # !T: No wait here: release_database() below interrupts the query still running (a long table would
-            # !T: freeze the window until it ended) and the cancelled export removes its temporary file
-            cancel.set()
-        # so com Access convertido e nao salvo: Salvar abre a caixa de salvar (cancelada, a pergunta volta) e o
-        # programa fecha depois de gravar; Sair apaga o temporario
-        while self.unsaved_conversion() and self.current_db_path is not None:
-            choice = self.ask_exit(self.current_db_path)
-            if choice == EXIT:
-                break
-            if choice == BACK or self.save_database(then=self.close):
-                event.ignore()
-                return
-        self.release_database()
-        # sobra da sessao (conversao ainda em andamento) some quando as threads terminam
-        self.thread_pool.waitForDone()
-        if self.session is not None:
-            self.session.close()
-        super().closeEvent(event)
