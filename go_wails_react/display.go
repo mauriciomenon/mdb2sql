@@ -93,9 +93,6 @@ func (w *DisplayWarning) Lines() string {
 	return s
 }
 
-// DisplayWarning is the startup warning about the display mode (nil = none); the UI shows it and logs it
-func (a *App) DisplayWarning() *DisplayWarning { return a.displayWarn }
-
 // applyDisplay runs on Linux before GTK starts: sets GDK_BACKEND, keeps the warning for the UI (and stderr), and
 // leaves with an error when there is no display at all
 func applyDisplay(a *App) {

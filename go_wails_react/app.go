@@ -48,7 +48,7 @@ type App struct {
 	converted, convertedFrom string
 	convertedFromKey         string          // accessKey of the Access file converted now
 	convSaved                bool            // File > Save already wrote it somewhere: leaving it asks nothing
-	startLog                 []string        // Log lines of the startup, read by the UI once it listens (StartupLog)
+	startLog                 []string        // Log lines of the startup, read by the UI once it listens (GetBootstrap)
 	displayWarn              *DisplayWarning // Linux: X11 missing, running on Wayland (display.go)
 
 	progressMu   sync.Mutex
@@ -181,11 +181,37 @@ func (a *App) rememberTempDir(root string) {
 	}
 }
 
-// StartupLog returns, once, the Log lines of the startup: the events of Go sent before the UI listens would be lost
-func (a *App) StartupLog() []string {
+// Bootstrap is all the UI reads at startup, in one call (one IPC instead of nine, 141d): the saved settings, the Log
+// lines of the startup, the Linux display warning and the file to open
+type Bootstrap struct {
+	Theme       string    `json:"theme"`
+	Language    string    `json:"language"`
+	ShowNull    bool      `json:"showNull"`
+	NavWidth    int       `json:"navWidth"`
+	SearchScope string    `json:"searchScope"`
+	TermPrefs   TermPrefs `json:"termPrefs"`
+	// the Log lines of the startup, only in the first call: the events of Go sent before the UI listens would be lost
+	Log         []string        `json:"log"`
+	Display     *DisplayWarning `json:"display"`     // nil = none (display.go)
+	StartupPath string          `json:"startupPath"` // "" = nothing to open at startup
+}
+
+// GetBootstrap is what the UI reads once at startup
+func (a *App) GetBootstrap() Bootstrap {
+	s := a.settings
 	lines := a.startLog
 	a.startLog = nil
-	return lines
+	return Bootstrap{
+		Theme:       s.Theme,
+		Language:    s.Language,
+		ShowNull:    s.ShowNull,
+		NavWidth:    s.NavWidth,
+		SearchScope: s.SearchScope,
+		TermPrefs:   a.termPrefs(),
+		Log:         lines,
+		Display:     a.displayWarn,
+		StartupPath: startupPath(),
+	}
 }
 
 // log sends one line to the Log panel (View > Log) in the current language
@@ -356,9 +382,9 @@ func (a *App) CloseDatabase() error {
 	return nil
 }
 
-// StartupPath: arquivo da linha de comando ou, sem ele, MDB2SQL_DB_PATH; "" = nada para abrir ao iniciar. Relativo:
+// startupPath: arquivo da linha de comando ou, sem ele, MDB2SQL_DB_PATH; "" = nada para abrir ao iniciar. Relativo:
 // contra a pasta de onde o programa foi chamado, aqui (LoadDatabase nao resolve caminho relativo, padrao 14)
-func (a *App) StartupPath() string {
+func startupPath() string {
 	path := os.Getenv("MDB2SQL_DB_PATH")
 	for _, arg := range os.Args[1:] {
 		if !strings.HasPrefix(arg, "-") {
@@ -504,7 +530,7 @@ func (a *App) cancelReads() {
 // LoadDatabase abre o arquivo (Access e importado, com progresso) e retorna lista de tabelas
 // !T: Wails automatically exposes this to frontend via IPC
 func (a *App) LoadDatabase(dbPath string) ([]string, error) {
-	typed := dbPath // what the UI sent (path bar, file dialog, dropped file, StartupPath: absolute but the bar)
+	typed := dbPath // what the UI sent (path bar, file dialog, dropped file, startupPath: absolute but the bar)
 	// Se path vazio, tenta env var ou usa default
 	if dbPath == "" {
 		if envPath := os.Getenv("MDB2SQL_DB_PATH"); envPath != "" {

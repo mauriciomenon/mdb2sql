@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"maps"
 	"mdb2sql/backend"
 	"mdb2sql/i18n"
 	"os"
@@ -124,7 +126,8 @@ func TestRunQueryOneAtATime(t *testing.T) {
 }
 
 // audit 2026-11-24: an "All tables" search kept counting on the connection while another file opened or the file
-// closed. Now both stop the search first: its slow count is interrupted and it returns an error.
+// closed. Now both stop the search first: its slow count is interrupted and it returns an error. 141d: the same for
+// the row counts of the table list (TableCounts, asked by the UI after the list shows)
 func TestSearchStopsWhenFileChanges(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "s.duckdb")
 	db, err := sql.Open("duckdb", dbPath)
@@ -142,33 +145,44 @@ func TestSearchStopsWhenFileChanges(t *testing.T) {
 	if err := reopen(); err != nil {
 		t.Fatal(err)
 	}
-	for name, change := range map[string]func() error{"open": reopen, "close": app.CloseDatabase} {
-		if app.dbName == "" {
-			if err := reopen(); err != nil {
-				t.Fatal(err)
+	readers := []struct {
+		name string
+		run  func() error
+		slot *context.CancelFunc // where the reader keeps its cancel
+	}{
+		{"search", func() error { _, err := app.SearchAllTables("x"); return err }, &app.searchCancel},
+		{"count", func() error { _, err := app.TableCounts(); return err }, &app.countCancel},
+	}
+	for _, r := range readers {
+		for change, do := range map[string]func() error{"open": reopen, "close": app.CloseDatabase} {
+			name := r.name + "/" + change
+			if app.dbName == "" {
+				if err := reopen(); err != nil {
+					t.Fatal(err)
+				}
 			}
-		}
-		searched, changed := make(chan error, 1), make(chan error, 1)
-		registered := func() bool { app.jobMu.Lock(); defer app.jobMu.Unlock(); return app.searchCancel != nil }
-		app.jobMu.Lock()
-		app.searchCancel = nil
-		app.jobMu.Unlock()
-		go func() { _, err := app.SearchAllTables("x"); searched <- err }()
-		for !registered() { // a loaded machine may start the goroutine late; the change must find the search
-			time.Sleep(20 * time.Millisecond)
-		}
-		time.Sleep(300 * time.Millisecond) // counting the view by now
-		go func() { changed <- change() }()
-		select {
-		case err := <-searched:
-			if err == nil {
-				t.Errorf("%s: the search must stop with an error", name)
+			searched, changed := make(chan error, 1), make(chan error, 1)
+			registered := func() bool { app.jobMu.Lock(); defer app.jobMu.Unlock(); return *r.slot != nil }
+			app.jobMu.Lock()
+			*r.slot = nil
+			app.jobMu.Unlock()
+			go func() { searched <- r.run() }()
+			for !registered() { // a loaded machine may start the goroutine late; the change must find the search
+				time.Sleep(20 * time.Millisecond)
 			}
-		case <-time.After(20 * time.Second):
-			t.Fatalf("%s: the search was not stopped", name)
-		}
-		if err := <-changed; err != nil {
-			t.Errorf("%s: %v", name, err)
+			time.Sleep(300 * time.Millisecond) // counting the view by now
+			go func() { changed <- do() }()
+			select {
+			case err := <-searched:
+				if err == nil {
+					t.Errorf("%s: the search must stop with an error", name)
+				}
+			case <-time.After(20 * time.Second):
+				t.Fatalf("%s: the search was not stopped", name)
+			}
+			if err := <-changed; err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
 		}
 	}
 }
@@ -386,12 +400,12 @@ func TestOpenMissingFileShortMessage(t *testing.T) {
 	args := os.Args
 	t.Cleanup(func() { os.Args = args })
 	os.Args = []string{"mdb2sql", "-flag", filepath.Join("sub", "db.accdb")}
-	if want, _ := filepath.Abs(filepath.Join("sub", "db.accdb")); app.StartupPath() != want {
-		t.Errorf("StartupPath = %q, want %q", app.StartupPath(), want)
+	if want, _ := filepath.Abs(filepath.Join("sub", "db.accdb")); app.GetBootstrap().StartupPath != want {
+		t.Errorf("StartupPath = %q, want %q", app.GetBootstrap().StartupPath, want)
 	}
 	os.Args = []string{"mdb2sql"}
 	t.Setenv("MDB2SQL_DB_PATH", "")
-	if got := app.StartupPath(); got != "" {
+	if got := app.GetBootstrap().StartupPath; got != "" {
 		t.Errorf("StartupPath without a file = %q", got)
 	}
 }
@@ -572,8 +586,8 @@ func TestStartupCleansLeftovers(t *testing.T) {
 			t.Errorf("leftover folder %s: %v", root, err)
 		}
 	}
-	lines := app.StartupLog()
-	if len(lines) != 1 || !strings.Contains(lines[0], "3") || app.StartupLog() != nil {
+	lines := app.GetBootstrap().Log
+	if len(lines) != 1 || !strings.Contains(lines[0], "3") || app.GetBootstrap().Log != nil {
 		t.Errorf("startup log %q", lines)
 	}
 	if len(NewApp().settings.TempDirs) != 0 {
@@ -630,8 +644,8 @@ func TestSettingsPersist(t *testing.T) {
 	t.Setenv("APPDATA", t.TempDir())         // Windows
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // Linux
 	app := NewApp()
-	if app.GetTheme() != "system" {
-		t.Fatalf("default theme %q", app.GetTheme())
+	if app.GetBootstrap().Theme != "system" {
+		t.Fatalf("default theme %q", app.GetBootstrap().Theme)
 	}
 	if err := app.SetTheme("dark"); err != nil {
 		t.Fatal(err)
@@ -639,27 +653,27 @@ func TestSettingsPersist(t *testing.T) {
 	if err := app.SetTheme("blue"); err == nil {
 		t.Fatal("unknown theme accepted")
 	}
-	if got := NewApp().GetTheme(); got != "dark" {
+	if got := NewApp().GetBootstrap().Theme; got != "dark" {
 		t.Fatalf("theme after restart %q", got)
 	}
 	defer i18n.SetLang("en")
-	if app.GetLanguage() != "en" {
-		t.Fatalf("default language %q", app.GetLanguage())
+	if app.GetBootstrap().Language != "en" {
+		t.Fatalf("default language %q", app.GetBootstrap().Language)
 	}
 	if err := app.SetLanguage("es"); err != nil || app.SetLanguage("fr") == nil {
 		t.Fatalf("SetLanguage: %v", err)
 	}
-	if got := NewApp().GetLanguage(); got != "es" || i18n.T("menu.file") != "Archivo" {
+	if got := NewApp().GetBootstrap().Language; got != "es" || i18n.T("menu.file") != "Archivo" {
 		t.Fatalf("language after restart %q", got)
 	}
 	// Show NULL: off by default, also for a settings file written before the option existed
 	if err := os.WriteFile(settingsPath(), []byte(`{"theme": "dark"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if app = NewApp(); app.GetShowNull() {
+	if app = NewApp(); app.GetBootstrap().ShowNull {
 		t.Fatal("Show NULL on by default")
 	}
-	if err := app.SetShowNull(true); err != nil || !NewApp().GetShowNull() {
+	if err := app.SetShowNull(true); err != nil || !NewApp().GetBootstrap().ShowNull {
 		t.Fatalf("Show NULL after restart: %v", err)
 	}
 	// default search scope (standard 18a): all tables, also over the "searchScope": "table" that older versions wrote
@@ -667,10 +681,58 @@ func TestSettingsPersist(t *testing.T) {
 	if err := os.WriteFile(settingsPath(), []byte(`{"theme": "dark", "searchScope": "table"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if app = NewApp(); app.GetSearchScope() != "all" {
-		t.Fatalf("default search scope %q", app.GetSearchScope())
+	if app = NewApp(); app.GetBootstrap().SearchScope != "all" {
+		t.Fatalf("default search scope %q", app.GetBootstrap().SearchScope)
 	}
-	if err := app.SetSearchScope("table"); err != nil || app.SetSearchScope("everything") == nil || NewApp().GetSearchScope() != "table" {
+	if err := app.SetSearchScope("table"); err != nil || app.SetSearchScope("everything") == nil || NewApp().GetBootstrap().SearchScope != "table" {
 		t.Fatalf("search scope after restart: %v", err)
+	}
+}
+
+// 141d: the UI reads all it needs at startup in one call. Every saved setting comes back as saved, with the JSON names
+// App.tsx reads; the Log lines of the startup only in the first call; the display warning and the startup file too
+func TestGetBootstrap(t *testing.T) {
+	t.Setenv("APPDATA", t.TempDir())         // Windows
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // Linux
+	defer i18n.SetLang("en")
+	saved := Settings{Theme: "dark", Language: "pt-BR", ShowNull: true, NavWidth: 333, SearchScope: "table", TermMatch: "contains", TermScope: "table", TermKeepDash: true}
+	data, _ := json.Marshal(saved)
+	if err := os.MkdirAll(filepath.Dir(settingsPath()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settingsPath(), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	args := os.Args
+	t.Cleanup(func() { os.Args = args })
+	db := filepath.Join(t.TempDir(), "DB3.sqlite")
+	os.Args = []string{"mdb2sql", db}
+	app := NewApp()
+	app.startLog = []string{"3 converted files from an earlier session removed"}
+	app.displayWarn = &DisplayWarning{Text: "X11 unavailable; using Wayland.", Distro: "Debian", Command: "sudo apt install xwayland"}
+	want := Bootstrap{
+		Theme: "dark", Language: "pt-BR", ShowNull: true, NavWidth: 333, SearchScope: "table",
+		TermPrefs:   TermPrefs{Match: "contains", Scope: "table", IgnoreBlank: true, IgnoreDash: false},
+		Log:         app.startLog,
+		Display:     app.displayWarn,
+		StartupPath: db,
+	}
+	got := app.GetBootstrap()
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("bootstrap\n got %+v\nwant %+v", got, want)
+	}
+	out, _ := json.Marshal(got)
+	var fields map[string]any
+	if err := json.Unmarshal(out, &fields); err != nil {
+		t.Fatal(err)
+	}
+	names := slices.Sorted(maps.Keys(fields))
+	if want := []string{"display", "language", "log", "navWidth", "searchScope", "showNull", "startupPath", "termPrefs", "theme"}; !slices.Equal(names, want) {
+		t.Fatalf("JSON fields %q, App.tsx reads %q", names, want)
+	}
+	// a second call (StrictMode in development): the same settings, the startup Log lines already given
+	want.Log = nil
+	if again := app.GetBootstrap(); !reflect.DeepEqual(again, want) {
+		t.Fatalf("second call %+v", again)
 	}
 }

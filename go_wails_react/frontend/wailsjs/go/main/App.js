@@ -18,10 +18,6 @@ export function DatabasePath() {
   return window['go']['main']['App']['DatabasePath']();
 }
 
-export function DisplayWarning() {
-  return window['go']['main']['App']['DisplayWarning']();
-}
-
 export function Exit() {
   return window['go']['main']['App']['Exit']();
 }
@@ -58,24 +54,12 @@ export function GetAppInfo() {
   return window['go']['main']['App']['GetAppInfo']();
 }
 
-export function GetLanguage() {
-  return window['go']['main']['App']['GetLanguage']();
-}
-
-export function GetNavWidth() {
-  return window['go']['main']['App']['GetNavWidth']();
+export function GetBootstrap() {
+  return window['go']['main']['App']['GetBootstrap']();
 }
 
 export function GetRowCount(arg1, arg2, arg3) {
   return window['go']['main']['App']['GetRowCount'](arg1, arg2, arg3);
-}
-
-export function GetSearchScope() {
-  return window['go']['main']['App']['GetSearchScope']();
-}
-
-export function GetShowNull() {
-  return window['go']['main']['App']['GetShowNull']();
 }
 
 export function GetTableData(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
@@ -84,14 +68,6 @@ export function GetTableData(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
 
 export function GetTableSchema(arg1) {
   return window['go']['main']['App']['GetTableSchema'](arg1);
-}
-
-export function GetTermPrefs() {
-  return window['go']['main']['App']['GetTermPrefs']();
-}
-
-export function GetTheme() {
-  return window['go']['main']['App']['GetTheme']();
 }
 
 export function LoadDatabase(arg1) {
@@ -156,14 +132,6 @@ export function SetTheme(arg1) {
 
 export function SourceKind() {
   return window['go']['main']['App']['SourceKind']();
-}
-
-export function StartupLog() {
-  return window['go']['main']['App']['StartupLog']();
-}
-
-export function StartupPath() {
-  return window['go']['main']['App']['StartupPath']();
 }
 
 export function TableCounts() {

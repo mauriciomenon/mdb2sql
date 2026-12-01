@@ -185,6 +185,53 @@ export namespace main {
 	        this.ignoreDash = source["ignoreDash"];
 	    }
 	}
+	export class Bootstrap {
+	    theme: string;
+	    language: string;
+	    showNull: boolean;
+	    navWidth: number;
+	    searchScope: string;
+	    termPrefs: TermPrefs;
+	    log: string[];
+	    display?: DisplayWarning;
+	    startupPath: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Bootstrap(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.theme = source["theme"];
+	        this.language = source["language"];
+	        this.showNull = source["showNull"];
+	        this.navWidth = source["navWidth"];
+	        this.searchScope = source["searchScope"];
+	        this.termPrefs = this.convertValues(source["termPrefs"], TermPrefs);
+	        this.log = source["log"];
+	        this.display = this.convertValues(source["display"], DisplayWarning);
+	        this.startupPath = source["startupPath"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 
 }
 

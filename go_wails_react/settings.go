@@ -45,9 +45,7 @@ type SavedConversion struct {
 
 var searchScopes = map[string]bool{"table": true, "all": true}
 
-// GetSearchScope / SetSearchScope: Settings > Default search scope
-func (a *App) GetSearchScope() string { return a.settings.SearchScope }
-
+// SetSearchScope: Settings > Default search scope (read at startup in GetBootstrap, as the other settings)
 func (a *App) SetSearchScope(scope string) error {
 	if !searchScopes[scope] {
 		return fmt.Errorf("unknown search scope %q", scope)
@@ -77,9 +75,9 @@ type TermPrefs struct {
 	IgnoreDash  bool   `json:"ignoreDash"`
 }
 
-// GetTermPrefs / SetTermPrefs: Settings > Preferences... > Advanced Search (the matching is the same setting as
+// termPrefs / SetTermPrefs: Settings > Preferences... > Advanced Search (the matching is the same setting as
 // Settings > Term matching)
-func (a *App) GetTermPrefs() TermPrefs {
+func (a *App) termPrefs() TermPrefs {
 	s := a.settings
 	return TermPrefs{Match: s.TermMatch, Scope: s.TermScope, IgnoreBlank: !s.TermKeepBlank, IgnoreDash: !s.TermKeepDash}
 }
@@ -93,17 +91,13 @@ func (a *App) SetTermPrefs(p TermPrefs) error {
 	return a.saveSettings()
 }
 
-// GetShowNull / SetShowNull: Settings > Show NULL
-func (a *App) GetShowNull() bool { return a.settings.ShowNull }
-
-// GetNavWidth / SetNavWidth: the sidebar width dragged at its edge (parity review 30/11)
-func (a *App) GetNavWidth() int { return a.settings.NavWidth }
-
+// SetNavWidth: the sidebar width dragged at its edge (parity review 30/11)
 func (a *App) SetNavWidth(width int) error {
 	a.settings.NavWidth = max(width, 0)
 	return a.saveSettings()
 }
 
+// SetShowNull: Settings > Show NULL
 func (a *App) SetShowNull(show bool) error {
 	a.settings.ShowNull = show
 	return a.saveSettings()
@@ -155,9 +149,6 @@ func (a *App) saveSettings() error {
 	return os.WriteFile(path, data, 0o644)
 }
 
-// GetTheme devolve o tema gravado (system, light, dark)
-func (a *App) GetTheme() string { return a.settings.Theme }
-
 // SetTheme grava o tema escolhido em Settings > Theme
 func (a *App) SetTheme(theme string) error {
 	if !themes[theme] {
@@ -166,9 +157,6 @@ func (a *App) SetTheme(theme string) error {
 	a.settings.Theme = theme
 	return a.saveSettings()
 }
-
-// GetLanguage devolve o idioma gravado (en, pt-BR, es)
-func (a *App) GetLanguage() string { return a.settings.Language }
 
 // SetLanguage grava o idioma (Settings > Language) e passa a usa-lo nas mensagens e dialogos do Go
 func (a *App) SetLanguage(lang string) error {

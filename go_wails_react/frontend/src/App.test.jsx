@@ -187,7 +187,7 @@ describe('App IPC flow', () => {
     };
     const SearchTerms = vi.fn(async (_lines, _contains, table) => (table ? { terms, repeated: 0, hits: [], tables: [], notFound: terms } : all));
     const TermRows = vi.fn(async () => ({ columns: ['Term'], rows: [], more: false }));
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchTerms, TermRows, GetSearchScope: vi.fn(async () => 'table') } } } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchTerms, TermRows, GetBootstrap: vi.fn(async () => ({ searchScope: 'table' })) } } } });
     render(<App />);
     openDefault();
     await screen.findByText('Alpha');
@@ -291,6 +291,35 @@ describe('App IPC flow', () => {
     await waitFor(() => expect(CloseDatabase).toHaveBeenCalled());
     await act(async () => late([7, 8]));
     expect(list.querySelector('.count')).toBeNull();
+  });
+
+  // 141d (2.1): opening shows the table list and the first table without waiting for the row counts (slow here);
+  // another file opened while they count drops them (Go stops that count: TestSearchStopsWhenFileChanges) and shows
+  // its own
+  it('shows the table list and the first table before the row counts, and another file drops the old counts', async () => {
+    const answers = [];
+    const TableCounts = vi.fn(() => new Promise((resolve) => answers.push(resolve)));
+    const LoadDatabase = vi.fn(async (path) => (path.endsWith('other.sqlite') ? ['OTHER_A', 'OTHER_B'] : tables));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, LoadDatabase, TableCounts } } } });
+    render(<App />);
+    openDefault();
+    expect(await screen.findByText('Alpha')).toBeInTheDocument(); // the first table's rows
+    const list = screen.getByRole('navigation', { name: 'Tables' });
+    expect(within(list).getByRole('button', { name: 'RANGER_SOGEN' })).toBeInTheDocument();
+    expect(screen.getByText('Loaded: sample.duckdb (2 tables)')).toBeInTheDocument();
+    expect(TableCounts).toHaveBeenCalledTimes(1); // asked, still counting
+    expect(list.querySelector('.count')).toBeNull();
+
+    const field = document.querySelector('.pathbar input');
+    fireEvent.change(field, { target: { value: 'C:\\data\\other.sqlite' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(await within(list).findByRole('button', { name: 'OTHER_B' })).toBeInTheDocument();
+    await waitFor(() => expect(TableCounts).toHaveBeenCalledTimes(2));
+    await act(async () => answers[0]([7, 8])); // the first file's counts, late: dropped
+    expect(list.querySelector('.count')).toBeNull();
+    await act(async () => answers[1]([4, 5]));
+    expect(within(list).getByRole('button', { name: 'OTHER_A' }).querySelector('.count').textContent).toBe('4');
+    expect(within(list).getByRole('button', { name: 'OTHER_B' }).querySelector('.count').textContent).toBe('5');
   });
 
   // standard item 24: Data tab from top to bottom - one line (search, This table | All tables, Rows, Columns...), the
@@ -539,7 +568,7 @@ describe('App IPC flow', () => {
   it('searches the whole table in the database (Data tab), after a pause in typing', async () => {
     const GetRowCount = vi.fn(async (_t, _f, search) => (search ? 1 : 2));
     // Settings > Default search scope chosen This table (the default is All tables since standard 18a)
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetRowCount, GetSearchScope: vi.fn(async () => 'table') } } } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetRowCount, GetBootstrap: vi.fn(async () => ({ searchScope: 'table' })) } } } });
     render(<App />);
     openDefault();
     await screen.findByText('Alpha');
@@ -604,7 +633,7 @@ describe('App IPC flow', () => {
 
   it('keeps the default search scope in Settings and applies it', async () => {
     const SetSearchScope = vi.fn(async () => {});
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SetSearchScope, GetSearchScope: vi.fn(async () => 'all') } } } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SetSearchScope, GetBootstrap: vi.fn(async () => ({ searchScope: 'all' })) } } } });
     render(<App />);
     openDefault();
     await screen.findByText('Alpha');
@@ -624,7 +653,7 @@ describe('App IPC flow', () => {
   it('drops the answer of an older All tables search and ends Searching when the search fails', async () => {
     const answers = [];
     const SearchAllTables = vi.fn(() => new Promise((resolve, reject) => answers.push({ resolve, reject })));
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchAllTables, GetSearchScope: vi.fn(async () => 'all') } } } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchAllTables, GetBootstrap: vi.fn(async () => ({ searchScope: 'all' })) } } } });
     render(<App />);
     openDefault();
     await screen.findByText('Alpha');
@@ -680,7 +709,7 @@ describe('App IPC flow', () => {
       cancelSearch(new Error('Could not count the rows: context canceled'));
       await new Promise((r) => setTimeout(r, 0));
     });
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchAllTables, CloseDatabase, GetSearchScope: vi.fn(async () => 'all') } } } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchAllTables, CloseDatabase, GetBootstrap: vi.fn(async () => ({ searchScope: 'all' })) } } } });
     render(<App />);
     openDefault();
     await screen.findByText('Alpha');
@@ -696,7 +725,7 @@ describe('App IPC flow', () => {
   // audit 2026-11-24: the search of the previous file ran again on the next one
   it('opens another file with no Data search, no table list filter and the search scope of Settings', async () => {
     const SearchAllTables = vi.fn(async () => [{ table: 'RANGER_SOGEN', rows: 1 }]);
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchAllTables, GetSearchScope: vi.fn(async () => 'all') } } } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchAllTables, GetBootstrap: vi.fn(async () => ({ searchScope: 'all' })) } } } });
     render(<App />);
     openDefault();
     await screen.findByText('Alpha');
@@ -765,15 +794,56 @@ describe('App IPC flow', () => {
   });
 
   it('opens the startup file and shows the reader in the status bar', async () => {
-    const StartupPath = vi.fn(async () => 'C:\\data\\DB4.accdb');
+    const GetBootstrap = vi.fn(async () => ({ startupPath: 'C:\\data\\DB4.accdb' }));
     const SourceKind = vi.fn(async () => 'mdbtools');
     const PendingConversion = vi.fn(async () => 'DB4.sqlite');
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, StartupPath, SourceKind, PendingConversion } } } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetBootstrap, SourceKind, PendingConversion } } } });
     render(<App />);
 
     await waitFor(() => expect(bridge.LoadDatabase).toHaveBeenCalledWith('C:\\data\\DB4.accdb'));
     expect(await screen.findByText('Opened via mdbtools, converted to SQLite')).toBeInTheDocument();
     expect(screen.getByText(/Loaded: DB4\.accdb \(2 tables\)/)).toBeInTheDocument();
+  });
+
+  // 141d (2.2): the startup reads all it needs from Go in one call (GetBootstrap), not one per setting: each saved
+  // setting applies, the startup Log lines reach the Log and the startup file opens in the saved language
+  it('reads the startup settings in one call and applies each one', async () => {
+    const pt = (key, ...args) => translate('pt-BR', key, ...args);
+    const GetBootstrap = vi.fn(async () => ({
+      theme: 'dark',
+      language: 'pt-BR',
+      showNull: true,
+      navWidth: 333,
+      searchScope: 'table',
+      termPrefs: { match: 'contains', scope: 'table', ignoreBlank: false, ignoreDash: true },
+      log: ['3 converted files from an earlier session removed'],
+      display: null,
+      startupPath: 'C:\\data\\DB3.sqlite',
+    }));
+    // the nine calls of before: none of them is made
+    const before = ['GetTheme', 'GetLanguage', 'GetShowNull', 'GetNavWidth', 'GetSearchScope', 'GetTermPrefs', 'StartupLog', 'DisplayWarning', 'StartupPath'];
+    const old = Object.fromEntries(before.map((name) => [name, vi.fn(async () => '')]));
+    const GetTableData = vi.fn(async () => [{ ID: 1, NAME: null }]);
+    const SearchTerms = vi.fn(async (lines) => ({ terms: lines, repeated: 0, hits: [], tables: [], notFound: lines }));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, ...old, GetBootstrap, GetTableData, SearchTerms } } } });
+    render(<App />);
+    expect(await screen.findByText('Aberto: DB3.sqlite (2 tabelas)')).toBeInTheDocument();
+    expect(bridge.LoadDatabase).toHaveBeenCalledWith('C:\\data\\DB3.sqlite');
+    expect(GetBootstrap).toHaveBeenCalledTimes(1);
+    for (const name of before) expect(old[name], name).not.toHaveBeenCalled();
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.querySelector('.app').style.gridTemplateColumns).toBe('333px minmax(0, 1fr)');
+    expect(await screen.findByText('NULL')).toBeInTheDocument(); // Show NULL
+    expect(screen.getByRole('radio', { name: pt('scope.table') })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('button', { name: pt('log.expand') }));
+    expect(screen.getByRole('textbox', { name: 'Log' }).value).toMatch(/^\d\d:\d\d:\d\d {2}3 converted files from an earlier session removed$/m);
+    // the Advanced Search defaults: Contains, blank lines kept, "-" lines ignored (the scope: All tables again once a
+    // file opens, as before 141d)
+    fireEvent.click(screen.getByRole('tab', { name: pt('tab.terms') }));
+    const box = screen.getByLabelText(pt('tab.terms'));
+    fireEvent.change(box, { target: { value: 'U9A' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(SearchTerms).toHaveBeenCalledWith(['U9A'], true, '', false, true));
   });
 
   // standard item 27: another file, F5 and Close never ask (Go deletes the unsaved SQLite and logs it); leaving the app
@@ -788,9 +858,9 @@ describe('App IPC flow', () => {
     const SaveDatabase = vi.fn(async () => '');
     const CloseDatabase = vi.fn(async () => {});
     const Exit = vi.fn(async () => {});
-    const StartupLog = vi.fn(async () => ['1 converted file from an earlier session removed']);
+    const GetBootstrap = vi.fn(async () => ({ log: ['1 converted file from an earlier session removed'] }));
     global.window = Object.assign(window, {
-      go: { main: { App: { ...bridge, LoadDatabase, PendingConversion: vi.fn(async () => pending), SaveDatabase, CloseDatabase, Exit, StartupLog } } },
+      go: { main: { App: { ...bridge, LoadDatabase, PendingConversion: vi.fn(async () => pending), SaveDatabase, CloseDatabase, Exit, GetBootstrap } } },
     });
     render(<App />);
     openDefault();
@@ -889,8 +959,8 @@ describe('App IPC flow', () => {
   // owner: every dialog has a visible OK/Close button; Enter = default, Esc = close
   it('gives every dialog a close button, Enter for the default and Esc to close', async () => {
     const GetAppInfo = vi.fn(async () => ({ version: '1.3.0', go: '1', wails: '2', duckdb: '3' }));
-    const DisplayWarning = vi.fn(async () => ({ text: 'X11 unavailable; using Wayland.', missing: 'X server not set (DISPLAY)', distro: 'Debian', command: '', help: 'https://x' }));
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetAppInfo, DisplayWarning } } } });
+    const display = { text: 'X11 unavailable; using Wayland.', missing: 'X server not set (DISPLAY)', distro: 'Debian', command: '', help: 'https://x' };
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetAppInfo, GetBootstrap: vi.fn(async () => ({ display })) } } } });
     render(<App />);
     const warn = await screen.findByRole('alertdialog', { name: 'Display mode' });
     expect(screen.getByRole('button', { name: 'OK' })).toHaveFocus();
@@ -917,8 +987,8 @@ describe('App IPC flow', () => {
 
   it('keeps the theme in Settings > Theme and saves the choice', async () => {
     const SetTheme = vi.fn(async () => {});
-    const GetTheme = vi.fn(async () => 'light');
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SetTheme, GetTheme } } } });
+    const GetBootstrap = vi.fn(async () => ({ theme: 'light' }));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SetTheme, GetBootstrap } } } });
     render(<App />);
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'));
     expect(screen.queryByRole('combobox', { name: /Theme/ })).not.toBeInTheDocument();
@@ -934,8 +1004,8 @@ describe('App IPC flow', () => {
 
   // the startup file was opened by the first render, whose texts were English: pt-BR got "Loaded: ... (2 tables)"
   it('speaks the saved language when it opens the file of the command line', async () => {
-    const StartupPath = vi.fn(async () => 'C:\\data\\DB4.sqlite');
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, StartupPath, GetLanguage: vi.fn(async () => 'pt-BR') } } } });
+    const GetBootstrap = vi.fn(async () => ({ startupPath: 'C:\\data\\DB4.sqlite', language: 'pt-BR' }));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetBootstrap } } } });
     render(<App />);
     expect(await screen.findByText('Aberto: DB4.sqlite (2 tabelas)')).toBeInTheDocument();
   });
@@ -943,7 +1013,7 @@ describe('App IPC flow', () => {
   // standard item 2: "Aberto: {name} ({n} tabelas)", the verb of Python and Zig, with the right plural
   it('says Aberto with the file name and the table count, singular for one table', async () => {
     const LoadDatabase = vi.fn(async () => ['ONLY']);
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, LoadDatabase, GetLanguage: vi.fn(async () => 'pt-BR') } } } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, LoadDatabase, GetBootstrap: vi.fn(async () => ({ language: 'pt-BR' })) } } } });
     render(<App />);
     expect(await screen.findByText('Nenhum banco aberto')).toBeInTheDocument();
     openDefault();
@@ -955,8 +1025,8 @@ describe('App IPC flow', () => {
 
   it('switches the language from Settings > Language without restarting and saves it', async () => {
     const SetLanguage = vi.fn(async () => {});
-    const GetLanguage = vi.fn(async () => 'es');
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SetLanguage, GetLanguage } } } });
+    const GetBootstrap = vi.fn(async () => ({ language: 'es' }));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SetLanguage, GetBootstrap } } } });
     render(<App />);
     expect(await screen.findByRole('button', { name: 'Archivo' })).toBeInTheDocument(); // saved language
     expect(screen.getByText('Ninguna base de datos abierta')).toBeInTheDocument();
@@ -1113,7 +1183,7 @@ describe('App IPC flow', () => {
 
   it('starts with NULL shown when Show NULL was left on', async () => {
     const GetTableData = vi.fn(async () => [{ ID: 1, NAME: null }]);
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, GetShowNull: vi.fn(async () => true) } } } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, GetBootstrap: vi.fn(async () => ({ showNull: true })) } } } });
     render(<App />);
     openDefault();
     expect(await screen.findByText('NULL')).toBeInTheDocument();
@@ -1204,7 +1274,7 @@ describe('App IPC flow', () => {
       Array.from({ length: Math.max(0, Math.min(limit, total(search) - offset)) }, (_, i) => ({ ID: offset + i + 1, NAME: 'n' })),
     );
     const GetRowCount = vi.fn(async (_t, _f, search) => total(search));
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, GetRowCount, GetSearchScope: vi.fn(async () => 'table') } } } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, GetRowCount, GetBootstrap: vi.fn(async () => ({ searchScope: 'table' })) } } } });
     render(<App />);
     openDefault();
     await screen.findByText('RANGER_SOACCU: rows 1 to 100 of 1,050');
@@ -1329,7 +1399,7 @@ describe('App IPC flow', () => {
     const GetRowCount = vi.fn(async (_t, _f, search) => (search ? 1 : all.length));
     const MarkedRows = vi.fn(async (_t, marks) => all.filter((r) => marks.some((m) => m[ROWID] === r[ROWID])));
     const ExportMarked = vi.fn(async () => 'C:\\out\\RANGER_SOACCU_marcadas.csv');
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, GetRowCount, MarkedRows, ExportMarked, GetSearchScope: vi.fn(async () => 'table') } } } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, GetRowCount, MarkedRows, ExportMarked, GetBootstrap: vi.fn(async () => ({ searchScope: 'table' })) } } } });
     render(<App />);
     openDefault();
     await screen.findByText('ggg');
@@ -1439,8 +1509,8 @@ describe('App IPC flow', () => {
       go: {
         main: {
           App: {
-            ...bridge, SearchTerms, TermRows, ExportTerms, SetTermMatch, SetTermPrefs, GetSearchScope: vi.fn(async () => 'all'),
-            GetTermPrefs: vi.fn(async () => ({ match: 'contains', scope: 'all', ignoreBlank: true, ignoreDash: true })),
+            ...bridge, SearchTerms, TermRows, ExportTerms, SetTermMatch, SetTermPrefs,
+            GetBootstrap: vi.fn(async () => ({ searchScope: 'all', termPrefs: { match: 'contains', scope: 'all', ignoreBlank: true, ignoreDash: true } })),
           },
         },
       },
@@ -1644,7 +1714,7 @@ describe('App IPC flow', () => {
   it('asks whole table or only the rows found before exporting a searched table', async () => {
     const ExportTable = vi.fn(async () => 'C:\\out\\t.csv');
     const GetRowCount = vi.fn(async (_t, _f, search) => (search ? 1 : 2));
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, ExportTable, GetRowCount, GetSearchScope: vi.fn(async () => 'table') } } } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, ExportTable, GetRowCount, GetBootstrap: vi.fn(async () => ({ searchScope: 'table' })) } } } });
     render(<App />);
     openDefault();
     await screen.findByText('Alpha');
@@ -1940,29 +2010,27 @@ describe('App IPC flow', () => {
     }
   });
 
-  // review 141b: a setting Go fails to give at start is not swallowed: its error goes to the log, as every other error
-  it('logs the error of a setting read at start', async () => {
-    const GetTheme = vi.fn(async () => {
+  // review 141b: the settings Go fails to give at start are not swallowed: the error goes to the log, as every other
+  // error (141d: one call, GetBootstrap, instead of one per setting); the app still opens a file after it
+  it('logs the error of the settings read at start', async () => {
+    const GetBootstrap = vi.fn(async () => {
       throw new Error('settings file unreadable');
     });
-    const GetTermPrefs = vi.fn(async () => {
-      throw new Error('term preferences unreadable');
-    });
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTheme, GetTermPrefs } } } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetBootstrap } } } });
     render(<App />);
-    await waitFor(() => expect(GetTermPrefs).toHaveBeenCalled());
+    await waitFor(() => expect(GetBootstrap).toHaveBeenCalledTimes(1));
     fireEvent.click(await screen.findByRole('button', { name: 'Show the log' }));
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Log' }).value).toMatch(/^\d\d:\d\d:\d\d {2}settings file unreadable$/m));
-    expect(screen.getByRole('textbox', { name: 'Log' }).value).toMatch(/^\d\d:\d\d:\d\d {2}term preferences unreadable$/m);
+    openDefault();
+    expect(await screen.findByText('Alpha')).toBeInTheDocument();
   });
 
   it('shows the Linux display warning at start: 3 short lines, Copy for the command, Help link, and the log', async () => {
     const help = 'https://github.com/mauriciomenon/mdb2sql/blob/master/go_wails_react/README.md#linux-x11-e-wayland';
     const w = { text: 'X11 unavailable; using Wayland.', missing: 'X server not set (DISPLAY)', distro: 'Debian GNU/Linux 13 (trixie)', command: 'sudo apt install xwayland', help };
-    const DisplayWarning = vi.fn(async () => w);
     const ClipboardSetText = vi.fn(async () => true);
     const BrowserOpenURL = vi.fn();
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, DisplayWarning } } }, runtime: { ClipboardSetText, BrowserOpenURL } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetBootstrap: vi.fn(async () => ({ display: w })) } } }, runtime: { ClipboardSetText, BrowserOpenURL } });
     render(<App />);
     const dialog = await screen.findByRole('alertdialog', { name: 'Display mode' });
     expect(dialog.textContent).toContain('X11 unavailable; using Wayland.');

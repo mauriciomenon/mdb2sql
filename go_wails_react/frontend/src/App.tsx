@@ -48,6 +48,19 @@ export type MenuItem =
     };
 // Linux without X11 (display.go): three short lines, the install command and the README help link
 type DisplayWarning = { text: string; missing: string; distro: string; command: string; help: string };
+// all the UI reads at startup, in one call (Go: Bootstrap in app.go): the saved settings, the Log lines of the startup
+// (removed leftovers), the display warning and the file of the command line or MDB2SQL_DB_PATH
+type Bootstrap = {
+  theme: Theme;
+  language: Lang;
+  showNull: boolean;
+  navWidth: number;
+  searchScope: Scope;
+  termPrefs: TermPrefs;
+  log: string[] | null;
+  display: DisplayWarning | null;
+  startupPath: string;
+};
 export type AppInfo = {
   version: string;
   commit?: string; // full commit hash of the build; "" = not an official build ("dev")
@@ -74,7 +87,7 @@ declare global {
           DatabaseName?: () => Promise<string>;
           DatabasePath?: () => Promise<string>;
           SourceKind?: () => Promise<string>;
-          StartupPath?: () => Promise<string>;
+          GetBootstrap?: () => Promise<Bootstrap>;
           GetAppInfo?: () => Promise<AppInfo>;
           RunQuery?: (query: string, limit: number) => Promise<QueryResult>;
           SaveDatabase?: (saveAs: boolean) => Promise<string>;
@@ -89,26 +102,18 @@ declare global {
           TermRows?: (table: string, terms: string[], contains: boolean, limit: number) => Promise<QueryResult>;
           ExportTerms?: (res: TermsResult, contains: boolean, format: string) => Promise<string>;
           CancelJob?: () => Promise<void>;
-          GetTheme?: () => Promise<Theme>;
           SetTheme?: (theme: Theme) => Promise<void>;
-          GetLanguage?: () => Promise<Lang>;
           SetLanguage?: (lang: Lang) => Promise<void>;
-          GetShowNull?: () => Promise<boolean>;
-          GetNavWidth?: () => Promise<number>;
           SetNavWidth?: (width: number) => Promise<void>;
           SetShowNull?: (show: boolean) => Promise<void>;
-          GetSearchScope?: () => Promise<Scope>;
           SetSearchScope?: (scope: Scope) => Promise<void>;
           SetTermMatch?: (match: Match) => Promise<void>;
-          GetTermPrefs?: () => Promise<TermPrefs>;
           SetTermPrefs?: (prefs: TermPrefs) => Promise<void>;
           SearchAllTables?: (search: string) => Promise<TableHits[]>;
           TableCounts?: () => Promise<number[]>;
           PendingConversion?: () => Promise<string>;
           CloseDatabase?: () => Promise<void>;
           Exit?: () => Promise<void>;
-          StartupLog?: () => Promise<string[] | null>;
-          DisplayWarning?: () => Promise<DisplayWarning | null>;
         };
       };
     };
@@ -614,51 +619,38 @@ function App() {
     window.addEventListener('mouseup', up);
   }
 
-  // startup: saved theme and language, then the file from the command line or MDB2SQL_DB_PATH
+  // startup, one call to Go (GetBootstrap): saved settings, theme and language, then the file from the command line or
+  // MDB2SQL_DB_PATH
   useEffect(() => {
     if (started.current) return; // StrictMode runs effects twice in development
     started.current = true;
-    const bridge = window.go?.main?.App;
-    bridge?.GetTheme?.().then((th) => th && setThemeState(th)).catch(fail);
-    bridge?.GetShowNull?.().then((show) => setShowNull(show === true)).catch(fail);
-    bridge?.GetNavWidth?.().then((w) => w > 0 && setNavWidth(clampNavWidth(w))).catch(fail);
-    bridge?.GetSearchScope?.()
-      .then((s) => {
-        if (SCOPES.includes(s)) {
-          defaultScopeRef.current = s;
-          setDefaultScope(s);
-          setScope(s);
+    Promise.resolve(window.go?.main?.App?.GetBootstrap?.())
+      .then((b) => {
+        if (!b) return;
+        if (b.theme) setThemeState(b.theme);
+        setShowNull(b.showNull === true);
+        if (b.navWidth > 0) setNavWidth(clampNavWidth(b.navWidth));
+        if (SCOPES.includes(b.searchScope)) {
+          defaultScopeRef.current = b.searchScope;
+          setDefaultScope(b.searchScope);
+          setScope(b.searchScope);
         }
-      })
-      .catch(fail);
-    bridge?.GetTermPrefs?.()
-      .then((p) => p && applyTermPrefs(p, true))
-      .catch(fail);
-    // what Go did before the UI listened (converted files of a crash removed)
-    bridge?.StartupLog?.()
-      .then((lines) => lines?.forEach((line) => addLog(line)))
-      .catch(fail);
-    const langLoaded = Promise.resolve(bridge?.GetLanguage?.())
-      .then((l) => {
-        if (l && LANGS.includes(l)) {
-          langRef.current = l; // before the re-render: the startup file below already speaks it
-          setLang(l);
-          setStatusText(translate(l, 'status.none'));
+        if (b.termPrefs) applyTermPrefs(b.termPrefs, true);
+        // what Go did before the UI listened (converted files of a crash removed)
+        b.log?.forEach((line) => addLog(line));
+        if (LANGS.includes(b.language)) {
+          langRef.current = b.language; // before the re-render: the startup file below already speaks it
+          setLang(b.language);
+          setStatusText(translate(b.language, 'status.none'));
         }
-      })
-      .catch(fail);
-    // Linux without X11: the warning of display.go, shown once per start and kept in the log
-    bridge?.DisplayWarning?.()
-      .then((w) => {
+        // Linux without X11: the warning of display.go, shown once per start and kept in the log
+        const w = b.display;
         if (w?.text) {
           setDisplayWarn(w);
           addLog([w.text, w.missing, w.command ? `${w.distro}: ${w.command}` : ''].filter(Boolean).join(' '), 'warn');
         }
+        if (b.startupPath) return openPath(b.startupPath);
       })
-      .catch(fail);
-    langLoaded
-      .then(() => bridge?.StartupPath?.())
-      .then((p) => p && openPath(p))
       .catch(fail);
   }, []);
 

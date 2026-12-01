@@ -79,9 +79,11 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
+/* mockup v8 (141d): the 1 px line under the menu, as the other 3, inside its 31 px (30 + the line): nothing below moves */
 .menubar {
   display: flex;
-  padding: 3px 8px;
+  padding: 3px 8px 2px;
+  border-bottom: 1px solid var(--border);
 }
 
 .menubar > .menu-root > button {
