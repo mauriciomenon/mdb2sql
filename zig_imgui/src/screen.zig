@@ -178,13 +178,21 @@ pub fn exportFileName(buf: []u8, kind: worker.ExportKind, loaded: []const u8, op
     return settings.fileName(buf, std.fmt.bufPrint(&b2, "{s}_export", .{base}) catch base, kind.ext());
 }
 
-// !T: The save box of the Advanced Search report has its title, as Python, Go and Tauri (review 1.4.1); the others
-// keep the system's.
-pub fn saveBoxTitle(kind: worker.ExportKind) [:0]const u8 {
-    return switch (kind) {
-        .terms_xlsx, .terms_sqlite, .terms_duckdb => tr("export_terms"),
-        else => "",
+// !T: The save box (or the folder picker) of an export is titled as its item of the Export list, without "...", as
+// Python (ZI-A9; review 1.4.1: the Advanced Search report). File > Save has its own title (save_title).
+pub fn saveBoxTitle(kind: worker.ExportKind) []const u8 {
+    const item: []const u8 = switch (kind) {
+        .table_csv, .table_xlsx => tr("export_table"),
+        .marked_csv, .marked_xlsx => tr("export_marked"),
+        .schema_csv, .schema_xlsx => tr("export_schema"),
+        .dbschema_csv, .dbschema_xlsx => tr("export_dbschema"),
+        .all_csv => tr("export_all_csv"),
+        .result_csv, .result_xlsx => tr("export_result"),
+        .global_xlsx => tr("export_global"),
+        .terms_xlsx, .terms_csv, .terms_sqlite, .terms_duckdb => tr("export_terms"),
+        .db_duckdb, .db_sqlite, .db_xlsx => tr("save_title"),
     };
+    return std.mem.trimEnd(u8, item, ".");
 }
 
 // !T: A job error as the screen shows it: `short` in the status bar (or the Run line of the SQL tab), `full` in the
@@ -556,14 +564,18 @@ test "item 19 e: the Advanced Search report is suggested as \"<database> - Pesqu
     try t.expectEqualStrings("DB3.sqlite", exportFileName(&b, .db_sqlite, loaded, loaded, null).?);
 }
 
-test "review 1.4.1: the save box of the Advanced Search report has its title; the other exports keep the system's" {
+test "the save box of every export is titled as its Export item (review 1.4.1, ZI-A9)" {
     defer i18n.lang = .en;
     i18n.lang = .pt_br;
     for ([_]worker.ExportKind{ .terms_xlsx, .terms_sqlite, .terms_duckdb }) |k| try t.expectEqualStrings("Relatório da Pesquisa Avançada", saveBoxTitle(k));
     i18n.lang = .en;
     try t.expectEqualStrings("Advanced Search report", saveBoxTitle(.terms_xlsx));
-    // o CSV vai para uma pasta (o seletor de pasta nativo, sem titulo proprio) e o resto, o titulo do sistema
-    for ([_]worker.ExportKind{ .terms_csv, .table_xlsx, .db_sqlite, .global_xlsx, .all_csv }) |k| try t.expectEqualStrings("", saveBoxTitle(k));
+    // as outras: o item da lista Exportar sem "..." (ZI-A9), tambem o seletor de pasta do CSV
+    try t.expectEqualStrings("Advanced Search report", saveBoxTitle(.terms_csv));
+    try t.expectEqualStrings("Current table", saveBoxTitle(.table_xlsx));
+    try t.expectEqualStrings("All-tables search result (Excel)", saveBoxTitle(.global_xlsx));
+    try t.expectEqualStrings("All tables to CSV (one file per table)", saveBoxTitle(.all_csv));
+    for (std.enums.values(worker.ExportKind)) |k| try t.expect(saveBoxTitle(k).len > 0);
 }
 
 test "a refused SQL command shows only the catalog sentence (no SQL query error:) and a good run takes it off the bar and the unread count" {

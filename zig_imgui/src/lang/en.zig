@@ -274,6 +274,7 @@ pub const display_none = "mdb2sql: cannot open a window: neither X11 nor Wayland
 pub const ok = "OK";
 
 // open and save dialogs
+pub const open_title = "Open database";
 pub const dlg_databases = "Databases";
 pub const dlg_all_files = "All files";
 

@@ -222,14 +222,15 @@ fn pickSaveZenity(io: std.Io, title: []const u8, initial: []const u8, first: Sav
 }
 
 // !T: Native folder picker (IFileOpenDialog with FOS_PICKFOLDERS on Windows, zenity --directory on Linux), opened in
-// `initial`. null = canceled, or no dialog available.
-pub fn pickFolder(io: std.Io, owner: ?*anyopaque, initial: []const u8, out: *PathBuf) ?[]const u8 {
-    if (is_windows) return pickFolderWindows(owner, initial, out);
+// `initial`, with `title` (the item of the Export list, as Python; ZI-A9). null = canceled, or no dialog available.
+pub fn pickFolder(io: std.Io, owner: ?*anyopaque, title: []const u8, initial: []const u8, out: *PathBuf) ?[]const u8 {
+    if (is_windows) return pickFolderWindows(owner, title, initial, out);
     var arena_state: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
     var argv: std.ArrayList([]const u8) = .empty;
     argv.appendSlice(a, &.{ "zenity", "--file-selection", "--directory" }) catch return null;
+    if (title.len > 0) argv.append(a, std.fmt.allocPrint(a, "--title={s}", .{title}) catch return null) catch return null;
     if (initial.len > 0) argv.append(a, std.fmt.allocPrint(a, "--filename={s}/", .{initial}) catch return null) catch return null;
     return runZenity(io, a, argv.items, out);
 }
@@ -255,18 +256,22 @@ fn release(obj: *anyopaque) void {
     _ = com(obj, 2, fn (*anyopaque) callconv(.winapi) u32)(obj);
 }
 
-fn pickFolderWindows(owner: ?*anyopaque, initial: []const u8, out: *PathBuf) ?[]const u8 {
+fn pickFolderWindows(owner: ?*anyopaque, title: []const u8, initial: []const u8, out: *PathBuf) ?[]const u8 {
     const init_hr = CoInitializeEx(null, 0x2); // COINIT_APARTMENTTHREADED; S_OK e S_FALSE pedem CoUninitialize
     defer if (init_hr >= 0) CoUninitialize();
     var created: ?*anyopaque = null;
     if (CoCreateInstance(&clsid_file_open_dialog, null, 1, &iid_file_open_dialog, &created) < 0) return null; // CLSCTX_INPROC_SERVER
     const dlg = created orelse return null;
     defer release(dlg);
-    // IFileDialog: 3 Show, 9 SetOptions, 10 GetOptions, 12 SetFolder, 20 GetResult
+    // IFileDialog: 3 Show, 9 SetOptions, 10 GetOptions, 12 SetFolder, 17 SetTitle, 20 GetResult
     var options: u32 = 0;
     _ = com(dlg, 10, fn (*anyopaque, *u32) callconv(.winapi) i32)(dlg, &options);
     // FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR
     _ = com(dlg, 9, fn (*anyopaque, u32) callconv(.winapi) i32)(dlg, options | 0x20 | 0x40 | 0x8);
+    var title_w: [512:0]u16 = @splat(0);
+    const tn = if (title.len < title_w.len) std.unicode.wtf8ToWtf16Le(&title_w, title) catch 0 else 0;
+    title_w[tn] = 0;
+    if (tn > 0) _ = com(dlg, 17, fn (*anyopaque, [*:0]const u16) callconv(.winapi) i32)(dlg, &title_w);
     var dir: [max_path:0]u16 = @splat(0);
     if (initial.len > 0 and initial.len < max_path) {
         const n = std.unicode.wtf8ToWtf16Le(&dir, initial) catch 0;

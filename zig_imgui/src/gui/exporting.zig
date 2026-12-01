@@ -145,7 +145,7 @@ pub fn pickExportFolder(app: *App, kind: ExportKind, initial: []const u8, buf: *
         @memcpy(buf[0..d.len], d);
         return buf[0..d.len];
     }
-    const dir = dialog.pickFolder(app.io, app.hwnd, initial, buf) orelse {
+    const dir = dialog.pickFolder(app.io, app.hwnd, dbm.screen.saveBoxTitle(kind), initial, buf) orelse {
         if (dialog.unavailable) app.status.set(true, "err_no_dialog", .{});
         return null;
     };

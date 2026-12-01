@@ -274,6 +274,7 @@ pub const display_none = "mdb2sql: não foi possível abrir a janela: nem X11 ne
 pub const ok = "OK";
 
 // dialogos de abrir e salvar
+pub const open_title = "Abrir banco de dados";
 pub const dlg_databases = "Bancos de dados";
 pub const dlg_all_files = "Todos os arquivos";
 

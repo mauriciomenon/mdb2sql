@@ -195,7 +195,7 @@ pub fn update(app: *App) void {
     app.want_lang = null;
     if (app.want_browse) {
         var buf: dialog.PathBuf = undefined;
-        if (dialog.pick(app.io, .open_db, app.hwnd, "", app.prefs.lastDir(), &buf)) |p| {
+        if (dialog.pick(app.io, .open_db, app.hwnd, tr("open_title"), app.prefs.lastDir(), &buf)) |p| {
             app.setPath(p);
             app.want_open = true;
         } else if (dialog.unavailable) app.status.set(true, "err_no_dialog", .{});

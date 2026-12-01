@@ -90,6 +90,7 @@ next start (in the temporary folders; next to the source when that Access file i
 ### Opening a file
 
 - The top bar is the path box, **Open...** and **Export...**. **Open...** (= **File > Open...**, Ctrl+O): open dialog
+  titled Open database,
   filtered by type (Access first, then SQLite and DuckDB);
   Windows dialog on Windows, `zenity` on Linux.
 - Type or paste the full path in the box and press Enter (or **File > Open the typed path**); an empty box opens the
@@ -188,7 +189,8 @@ While a file opens, the status line shows the time, a progress bar (tables conve
 - **File**: **Open...** (Ctrl+O, the **Open...** button), **Open the typed path** (Enter in the path box), **Reopen**
   (F5; with no file open it opens the file dialog, never a default relative database), **Save** (Ctrl+S), **Save
   as...** (Ctrl+Shift+S), **Export**, **Close** (Ctrl+W), **Exit** (Ctrl+Q).
-- **Export** (also the **Export...** button), a fixed list where what does not apply is disabled: **Current table** >
+- **Export** (also the **Export...** button; the save box or folder picker is titled as the item), a fixed list where
+  what does not apply is disabled: **Current table** >
   CSV / Excel (the Data table; with a search or value filter it asks first `Export the whole table or only the <n>
   rows found?`: **Whole table** (the default, also Enter), **Only the <n> rows found** or **Cancel** (also Esc and the
   X), at the right; in a narrow window Cancel goes to the line below, nothing is cut), **Marked rows** > CSV / Excel, **Current table schema** > CSV / Excel, **Database schema** > CSV / Excel

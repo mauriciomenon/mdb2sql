@@ -274,6 +274,7 @@ pub const display_none = "mdb2sql: no se pudo abrir la ventana: ni X11 ni Waylan
 pub const ok = "Aceptar";
 
 // dialogos de abrir y guardar
+pub const open_title = "Abrir base de datos";
 pub const dlg_databases = "Bases de datos";
 pub const dlg_all_files = "Todos los archivos";
 
