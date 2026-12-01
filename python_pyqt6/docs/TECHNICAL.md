@@ -53,3 +53,8 @@ Layout: `src/main.py` entry point; `src/ui/` window, dialogs and table model; `s
   one DuckDB view per table. The attached SQLite file is read directly; views only when a column is DECIMAL/BOOLEAN
   (the cast back from DOUBLE/BIGINT) or the file has views, and then one per table in a single transaction (DB3
   opened that way: 0.66 s).
+- The row counts of the table list run after the open, in the background (`table_counts(stop)`, stopped when the file
+  is closed or another one is opened; `close()` waits for the sqlite3 connection of the count before the converted
+  file is deleted). In the window (median of 3, 2026-11-30): DB3 `.sqlite` list 0.25 s and first table 0.53 s (0.30
+  and 0.56 s while the list waited for the counts), the Rows column 0.06 s after the list; DB3 `.accdb` by ODBC
+  10-17 s either way (the conversion is the time).

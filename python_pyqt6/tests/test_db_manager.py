@@ -116,6 +116,42 @@ def test_table_counts_for_duckdb_and_sqlite_files(tmp_path: Path, people_db: Pat
     assert manager.sqlite_file is None
 
 
+def test_table_counts_stop_between_tables_and_close_waits_for_the_sqlite_count(tmp_path: Path) -> None:
+    # o app conta depois de abrir, em segundo plano: `stop` (arquivo fechado ou outro aberto) para entre as tabelas, e
+    # close() espera a conexao sqlite3 da contagem fechar (o SQLite convertido do Access e apagado logo depois)
+    import sqlite3
+    import threading
+
+    db_file = tmp_path / "three.sqlite"
+    lite = sqlite3.connect(db_file)
+    lite.executescript("CREATE TABLE a (x); CREATE TABLE b (x); CREATE TABLE c (x); INSERT INTO b VALUES (1);")
+    lite.close()
+    manager = DBManager(str(db_file))
+    asked: list[int] = []
+    assert manager.table_counts(lambda: asked.append(1) or len(asked) > 2) == {"a": 0, "b": 1}
+
+    inside, release = threading.Event(), threading.Event()
+
+    def stop() -> bool:  # a contagem parada no meio, com a conexao sqlite3 aberta, ate o teste liberar
+        inside.set()
+        release.wait(10)
+        return True
+
+    result: list[dict] = []
+    counter = threading.Thread(target=lambda: result.append(manager.table_counts(stop)))
+    counter.start()
+    assert inside.wait(10)
+    closer = threading.Thread(target=manager.close)
+    closer.start()
+    closer.join(0.3)
+    assert closer.is_alive()  # close() espera a contagem
+    release.set()
+    closer.join(10)
+    counter.join(10)
+    assert not closer.is_alive() and result == [{}] and manager.conn is None
+    db_file.unlink()  # nenhuma conexao ficou com o arquivo aberto
+
+
 def _views(manager: DBManager) -> list[str]:
     with manager.cursor() as cursor:
         return [row[0] for row in cursor.execute("SELECT view_name FROM duckdb_views() WHERE NOT internal"
@@ -280,7 +316,9 @@ def test_window_alive_at_exit_keeps_no_duckdb_type_alive(tmp_path: Path) -> None
 
     code = ("from PyQt6.QtWidgets import QApplication; from ui.main_window import MainWindow;"
             " app = QApplication([]); win = MainWindow()")
+    # a pasta temporaria tambem e a do teste: a janela que nunca fecha deixaria a sessao dela no %TEMP% do usuario
     env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "MDB2SQL_SETTINGS": str(tmp_path / "settings.ini"),
+           "TEMP": str(tmp_path), "TMP": str(tmp_path), "TMPDIR": str(tmp_path),
            "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")}
     done = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=120,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

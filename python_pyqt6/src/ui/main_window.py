@@ -318,6 +318,7 @@ class MainWindow(QMainWindow):
         self._table_request = 0
         self._sql_request = 0
         self._db_request = 0
+        self._counts_request = 0  # coluna Linhas da lista: contada depois de abrir, parada ao fechar o arquivo
         self._found_request = 0  # pesquisa em todas as tabelas
         self._terms_request = 0  # grade da aba Termos
         self._copy_request = 0  # Copiar Dados da Pesquisa Avancada (na thread de trabalho)
@@ -1391,10 +1392,7 @@ class MainWindow(QMainWindow):
             text = tr(key)
             apply(text.replace("&", "") if plain else text)
         self._fit_search_minimum()  # a dica tem outro tamanho
-        for row in range(self.table_list.topLevelItemCount()):
-            item = self.table_list.topLevelItem(row)
-            count = self.table_counts.get(self._table_of(item))
-            item.setText(1, num(count) if count is not None else "")
+        self._show_counts()  # separador de milhar do idioma
         if self.loaded_schema:
             self._show_schema()
             self._fit_columns(self.schema_table)
@@ -1679,11 +1677,7 @@ class MainWindow(QMainWindow):
         def task(report):
             source_key = file_key(db_path)  # a versao do arquivo que vai ser lida (lembrada se o SQLite for salvo)
             manager, tables = open_database(saved or db_path, report, work_dir)
-            try:  # linhas de cada tabela para a lista; sem elas a lista abre do mesmo jeito
-                counts = manager.table_counts()
-            except Exception:  # noqa: BLE001 (a contagem e so informativa)
-                counts = {}
-            return db_path, saved, manager, tables, counts, source_key
+            return db_path, saved, manager, tables, source_key  # as contagens vem depois (_count_rows)
 
         self._run(self._db_request, task, self._on_database_loaded, self._on_database_error, progress)
 
@@ -1721,7 +1715,7 @@ class MainWindow(QMainWindow):
         self.settings.setValue("converted_files", json.dumps(saved))
 
     def _on_database_loaded(self, request_id: int, result: object) -> None:
-        db_path, saved, manager, tables, counts, source_key = result  # type: ignore[misc]
+        db_path, saved, manager, tables, source_key = result  # type: ignore[misc]
         if request_id != self._db_request:
             manager.release()  # abertura antiga terminou depois de outra mais nova: descarta (e o SQLite dela)
             return
@@ -1761,7 +1755,7 @@ class MainWindow(QMainWindow):
         self.path_edit.setText(str(db_path))
         self.stack.setCurrentWidget(self.tabs)
 
-        self._fill_tables(tables, counts)
+        self._fill_tables(tables, {})  # coluna Linhas vazia ate as contagens chegarem
         self._fit_tables_panel(tables)
         self._filter_tables(self.table_filter.text())
 
@@ -1782,6 +1776,31 @@ class MainWindow(QMainWindow):
             self._set_message(self.info_label, tr("status.no_tables"), log=False)
         if self.data_stack.currentWidget() is self.found_list:
             self._search_now()  # lista de todas as tabelas: refeita no banco aberto agora
+        self._count_rows(manager)
+
+    def _count_rows(self, manager: DBManager) -> None:
+        # a lista e a 1a tabela nao esperam as contagens: a coluna Linhas se preenche depois, em segundo plano;
+        # fechar o arquivo ou abrir outro para a contagem (_drop_manager)
+        request = self._counts_request
+        self._run(request, lambda _report: manager.table_counts(lambda: request != self._counts_request),
+                  self._on_counts, self._on_counts_error)
+
+    def _on_counts(self, request_id: int, counts: object) -> None:
+        if request_id != self._counts_request:
+            return  # contagem de um arquivo ja fechado
+        self.table_counts = counts  # type: ignore[assignment]
+        self._show_counts()
+        self._fit_tables_panel(self.table_order)  # o numero mais largo cabe sem rolagem
+
+    def _on_counts_error(self, request_id: int, message: str) -> None:
+        if request_id == self._counts_request:  # a lista fica sem a coluna Linhas; o motivo fica no Log
+            self.log(tr("status.error", message=message), "warning")
+
+    def _show_counts(self) -> None:
+        for row in range(self.table_list.topLevelItemCount()):
+            item = self.table_list.topLevelItem(row)
+            count = self.table_counts.get(self._table_of(item))
+            item.setText(1, num(count) if count is not None else "")
 
     def _show_reader(self) -> None:
         manager = self.manager
@@ -1807,6 +1826,7 @@ class MainWindow(QMainWindow):
         # fechar, abrir outro e reabrir (F5) nao perguntam: o convertido que nao foi salvo e apagado, com a linha no
         # Log
         manager, source, discarded = self.manager, self.current_db_path, self.unsaved_conversion()
+        self._counts_request += 1  # a contagem da coluna Linhas para antes de fechar (release espera por ela)
         if manager is None:
             return
         manager.release()

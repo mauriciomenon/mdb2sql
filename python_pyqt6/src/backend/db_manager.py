@@ -207,7 +207,8 @@ class DBManager:
         self._tables: Optional[List[str]] = None
         self._keyed: Dict[str, str] = {}  # tabela com rowid -> SELECT com ele na coluna MARK_KEY
         self._direct = False  # SQLite sem views: cada cursor le as tabelas do anexo (USE source_db)
-        self._cursors: set[duckdb.DuckDBPyConnection] = set()  # em uso (outras threads); close() interrompe e espera
+        # em uso (outras threads): os cursores e a conexao sqlite3 da contagem; close() interrompe e espera
+        self._cursors: set[duckdb.DuckDBPyConnection | sqlite3.Connection] = set()
         self._idle = threading.Condition()
 
         if db_path:
@@ -313,24 +314,29 @@ class DBManager:
         return str(abs_path)
 
     @contextmanager
-    def cursor(self) -> Iterator[duckdb.DuckDBPyConnection]:
-        # !T: A DuckDB connection must not be shared between threads; a cursor is a new connection to the same db.
-        # !T: Tracked so close() interrupts it and never pulls the connection from under a query in another thread
+    def _tracked(self, open_handle: Callable[[duckdb.DuckDBPyConnection], Any]) -> Iterator[Any]:
+        # !T: Tracked so close() interrupts it and waits: never pulls the connection (or the converted SQLite file)
+        # !T: from under a query in another thread
         with self._idle:
             if not self.conn:
                 raise RuntimeError(tr("error.no_database"))
-            cursor = self.conn.cursor()
-            self._cursors.add(cursor)
-            direct = self._direct
+            handle = open_handle(self.conn)
+            self._cursors.add(handle)
         try:
-            if direct:
-                cursor.execute("USE source_db")  # o USE vale por conexao, e o cursor e uma conexao nova
-            yield cursor
+            yield handle
         finally:
             with self._idle:
-                cursor.close()
-                self._cursors.discard(cursor)
+                handle.close()
+                self._cursors.discard(handle)
                 self._idle.notify_all()
+
+    @contextmanager
+    def cursor(self) -> Iterator[duckdb.DuckDBPyConnection]:
+        # !T: A DuckDB connection must not be shared between threads; a cursor is a new connection to the same db
+        with self._tracked(lambda conn: conn.cursor()) as cursor:
+            if self._direct:  # close() so limpa _direct depois que este cursor sair
+                cursor.execute("USE source_db")  # o USE vale por conexao, e o cursor e uma conexao nova
+            yield cursor
 
     def list_tables(self) -> List[str]:
         """
@@ -515,8 +521,10 @@ class DBManager:
                 found.append((table, count))
         return found
 
-    def table_counts(self) -> Dict[str, Optional[int]]:
+    def table_counts(self, stop: Callable[[], bool] = lambda: False) -> Dict[str, Optional[int]]:
         """Linhas de cada tabela (lista de tabelas com a contagem, igual nas 4 versoes); None se nao deu para contar.
+        `stop` e conferido entre as tabelas: o app conta depois de abrir, em segundo plano, e para ao fechar o arquivo
+        ou abrir outro (devolve o que contou ate ali).
 
         !T: A SQLite file (also the one converted from Access) is counted by sqlite3 straight from the file: through
         !T: the attached DuckDB views the 287 tables of DB4 took 5.9 s, sqlite3 0.3 s. DuckDB files count in one
@@ -524,27 +532,31 @@ class DBManager:
         """
         tables = self.list_tables()
         if self.sqlite_file is not None:
-            lite = sqlite3.connect(Path(self.sqlite_file).as_uri() + "?mode=ro", uri=True)
-            try:
-                return {table: self._count_or_none(lambda t=table: lite.execute(f"SELECT COUNT(*) FROM {quote(t)}"))
-                        for table in tables}
-            finally:
-                lite.close()
+            # a conexao sqlite3 registrada como um cursor: close() a interrompe e espera, antes de apagar o convertido
+            with self._tracked(lambda _conn: sqlite3.connect(Path(str(self.sqlite_file)).as_uri() + "?mode=ro",
+                                                             uri=True)) as lite:
+                return self._count_each(tables, lite.execute, stop)
         with self.cursor() as cursor:
             try:
                 union = " UNION ALL ".join(f"SELECT {i}, COUNT(*) FROM {quote(t)}" for i, t in enumerate(tables))
                 counts = dict(cursor.execute(union).fetchall()) if tables else {}
                 return {table: counts.get(i) for i, table in enumerate(tables)}
-            except duckdb.Error:
-                return {table: self._count_or_none(lambda t=table: cursor.execute(f"SELECT COUNT(*) FROM {quote(t)}"))
-                        for table in tables}
+            except duckdb.Error:  # a interrupcao de close() tambem: com stop() verdadeiro nada mais e contado
+                return self._count_each(tables, cursor.execute, stop)
 
     @staticmethod
-    def _count_or_none(run: Callable[[], Any]) -> Optional[int]:
-        try:
-            return run().fetchone()[0]
-        except (sqlite3.Error, duckdb.Error):
-            return None
+    def _count_each(
+        tables: List[str], execute: Callable[[str], Any], stop: Callable[[], bool]
+    ) -> Dict[str, Optional[int]]:
+        counts: Dict[str, Optional[int]] = {}
+        for table in tables:
+            if stop():
+                break
+            try:
+                counts[table] = execute(f"SELECT COUNT(*) FROM {quote(table)}").fetchone()[0]
+            except (sqlite3.Error, duckdb.Error):
+                counts[table] = None  # a tabela que falha fica sem contagem; as outras seguem
+        return counts
 
     def get_row_count(self, table_name: str, filters: Filters = (), search: str = "") -> int:
         """

@@ -98,6 +98,69 @@ def test_table_list_shows_name_and_count_without_scrolling(qtbot, tmp_path: Path
     assert tree.columnWidth(0) >= tree.sizeHintForColumn(0)
 
 
+def test_open_shows_the_list_and_the_first_table_before_the_row_counts(qtbot, people_db: Path, monkeypatch) -> None:
+    # abrir nao espera as contagens (aqui um contador lento, como as 287 tabelas do DB3): a lista e a 1a tabela
+    # aparecem, e a coluna Linhas se preenche depois
+    import threading
+
+    from backend.db_manager import DBManager
+
+    count, counted = DBManager.table_counts, threading.Event()
+    monkeypatch.setattr(DBManager, "table_counts", lambda self, *stop: counted.wait(30) and count(self, *stop))
+    win = MainWindow()
+    qtbot.addWidget(win)
+    try:
+        win.open_database(people_db)
+        qtbot.waitUntil(lambda: win.loaded_table is not None, timeout=10000)
+        assert win.table_names() == ["empty_table", "people"]
+        assert [win.table_list.topLevelItem(i).text(1) for i in range(2)] == ["", ""]
+        assert win.info_label.text() == "empty_table: 0 rows" and win.table_model.columns == ["code", "label"]
+    finally:
+        counted.set()
+    qtbot.waitUntil(lambda: win._busy == 0, timeout=10000)
+    assert [win.table_list.topLevelItem(i).text(1) for i in range(2)] == ["0", "3"]
+
+
+def test_closing_or_opening_another_file_stops_the_row_counts(qtbot, people_db: Path, tmp_path: Path,
+                                                              monkeypatch) -> None:
+    # a contagem em segundo plano e do arquivo aberto: abrir outro ou fechar a para, e o que ela devolver nao entra
+    import time
+
+    import duckdb
+
+    from backend.db_manager import DBManager
+
+    count, stopped = DBManager.table_counts, []
+
+    def slow(self, stop=lambda: False):  # people.duckdb conta ate o app mandar parar; o outro arquivo, na hora
+        if Path(self.current_db).name != people_db.name:
+            return count(self, stop)
+        deadline = time.monotonic() + 30
+        while not stop() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        stopped.append(stop())
+        return {"empty_table": 7, "people": 7, "t": 7}
+
+    monkeypatch.setattr(DBManager, "table_counts", slow)
+    other = tmp_path / "other.duckdb"
+    with duckdb.connect(str(other)) as conn:
+        conn.execute("CREATE TABLE t AS SELECT 1 AS x")
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_database(people_db)
+    qtbot.waitUntil(lambda: win.loaded_table is not None, timeout=10000)
+    win.open_database(other)
+    qtbot.waitUntil(lambda: win.current_db_path == other and win._busy == 0, timeout=10000)
+    assert stopped == [True]
+    assert win.table_counts == {"t": 1} and win.table_list.topLevelItem(0).text(1) == "1"
+
+    win.open_database(people_db)
+    qtbot.waitUntil(lambda: win.current_db_path == people_db and win.loaded_table is not None, timeout=10000)
+    win.release_database()  # Arquivo > Fechar
+    qtbot.waitUntil(lambda: win._busy == 0, timeout=10000)
+    assert stopped == [True, True] and win.table_list.topLevelItemCount() == 0
+
+
 def test_select_sort_search_and_copy(qtbot, window: MainWindow) -> None:
     _select_table(qtbot, window, "people")
     assert window.info_label.text() == "people: rows 1 to 3 of 3"
@@ -1644,7 +1707,7 @@ def test_results_of_the_previous_database_are_dropped(qtbot, window: MainWindow,
     window.run_sql()
     qtbot.waitUntil(lambda: window.sql_model.rowCount() == 3, timeout=30000)
     stale_table = (window._table_request, load_table_payload(window.manager, "people"))
-    stale_open = (people_db, None, *open_database(people_db), {}, "")  # abertura lenta de A que termina depois de B
+    stale_open = (people_db, None, *open_database(people_db), "")  # abertura lenta de A que termina depois de B
 
     other = people_db.parent / "other.duckdb"
     with duckdb.connect(str(other)) as conn:

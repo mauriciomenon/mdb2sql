@@ -67,6 +67,8 @@ removed on exit, and the leftovers of a session that crashed are removed at the 
 
 Left panel: list of tables with the row count of each one (Table | Rows), and a filter box (Ctrl+T goes to the
 list); all words, any order, no case or accents, applied 300 ms after the last key or at once with Enter.
+Opening does not wait for the counts: the list and the first table show first, the Rows column fills in after
+(counted in the background, stopped when the file is closed or another one is opened).
 Names are never cut: the panel opens as wide as the longest name (up to 35% of the window, then it scrolls).
 Favorite tables (right-click on a table > Add to favorites / Remove from favorites, or View > Favorite or unfavorite
 table, Ctrl+D, for the current one) stay at the top in alphabetical order, marked `★ `; they are kept by name while
