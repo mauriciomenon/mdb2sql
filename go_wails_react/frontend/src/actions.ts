@@ -1,0 +1,144 @@
+// Actions: copies, focus moves, the menu trees (one tree in the 4 apps) and the grid keys
+import { LANGS } from './i18n';
+import type { WithDatabase } from './App';
+import type { MenuItem, MenuName, View } from './types';
+import { cellText, MATCHES, REPORT_FORMATS, ROW_LIMITS, rowToTsv, SCOPES, TABLE_FORMATS, THEMES, VIEWS, withFilter } from './logic';
+
+export function useActions(app: WithDatabase) {
+  const { dbName, defaultMatch, defaultScope, filters, lang, limit, logLines, logOpen, openMenu, querying } = app;
+  const { scope, searchRef, sel, selectedTable, setColsOpen, setMenu, setOnlyMarked, setOpenMenu } = app;
+  const { setPrefsOpen, setScope, setView, showNull, sql, sqlRef, t, tables, termsRef, theme, toggleFavorite } = app;
+  const { view, viewName, copyLog, copyText, toggleLog, chooseDefaultMatch, chooseDefaultScope, chooseLang } = app;
+  const { chooseShowNull, chooseTheme, runSql, applyFilters, changeLimit, gridColumns, markCount, markList } = app;
+  const { onlyShown, toggleMark, unmarkAll, exportItems, exportMarked, exportTerms, formats, save } = app;
+  const { canSearchTerms, copyHits, runTerms, openAbout, closeDatabase, loadDatabase, openTyped, quit, reload } = app;
+  const copyCell = () => sel && copyText(cellText(sel.row[sel.col]), t('copied.value'));
+  const copyRow = (withHeader: boolean) =>
+    sel && copyText(rowToTsv(gridColumns, sel.row, withHeader), t(withHeader ? 'copied.rowHeader' : 'copied.row'));
+  const filterBySel = () => sel && applyFilters(withFilter(filters, { column: sel.col, value: sel.row[sel.col] ?? null }));
+  const focusSearch = () => {
+    const focus = () => {
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    };
+    if (view === 'data') return focus();
+    setView('data'); // only the Data tab has the search field (Schema, SQL and Terms have none, as Python)
+    setTimeout(focus); // the field exists after this render
+  };
+  const showView = (v: View) => {
+    if (tables.length === 0) return;
+    setView(v);
+    if (v === 'sql') setTimeout(() => sqlRef.current?.focus()); // the field exists after this render
+    if (v === 'terms') setTimeout(() => termsRef.current?.focus());
+  };
+  // View > Go to the table list (Ctrl+T): the focus on the open table of the list, or on its first table
+  const goTables = () => ((document.querySelector('.sidebar [aria-current]') ?? document.querySelector('.sidebar .table-item')) as HTMLElement | null)?.focus();
+  // menus drawn from data (standard item 28: every button has a menu item, the same tree in the 4 apps); items are
+  // disabled as their button
+  const radios = <V,>(values: V[], current: V, label: (v: V) => string, choose: (v: V) => void): MenuItem[] =>
+    values.map((v) => ({ label: label(v), checked: v === current, radio: true, run: () => choose(v) }));
+  const fileItems: MenuItem[] = [
+    { label: t('menu.open'), kbd: 'Ctrl+O', run: () => loadDatabase() },
+    { label: t('menu.openTyped'), run: openTyped },
+    { label: t('menu.reopen'), kbd: 'F5', run: reload },
+    { sep: true },
+    { label: t('menu.save'), kbd: 'Ctrl+S', on: !!dbName, run: () => save(false) },
+    { label: t('menu.saveAs'), kbd: 'Ctrl+Shift+S', on: !!dbName, run: () => save(true) },
+    { label: t('menu.export'), on: tables.length > 0, items: exportItems },
+    { sep: true },
+    { label: t('menu.close'), kbd: 'Ctrl+W', on: !!dbName, run: () => closeDatabase() },
+    { sep: true },
+    { label: t('menu.exit'), kbd: 'Ctrl+Q', run: () => quit() },
+  ];
+  const editItems: MenuItem[] = [
+    { label: t('cellmenu.copy'), kbd: 'Ctrl+C', on: !!sel, run: copyCell },
+    { label: t('cellmenu.copyRow'), kbd: 'Ctrl+Shift+C', on: !!sel, run: () => copyRow(false) },
+    { label: t('cellmenu.copyRowHeader'), on: !!sel, run: () => copyRow(true) },
+    { label: t('menu.copyLog'), on: logLines.length > 0, run: copyLog },
+    { sep: true },
+    { label: t('menu.search'), kbd: 'Ctrl+F', on: tables.length > 0, run: focusSearch },
+    { label: t('cellmenu.filter'), on: view === 'data' && !!sel, run: filterBySel },
+    { label: t('cellmenu.clear'), on: view === 'data' && filters.length > 0, run: () => applyFilters([]) },
+    { sep: true },
+    { label: t('menu.mark'), kbd: t('kbd.space'), on: view === 'data' && !!sel, run: () => sel && toggleMark(sel.row) },
+    { label: t('menu.unmarkAll'), on: markList.length > 0, run: unmarkAll },
+  ];
+  const viewItems: MenuItem[] = [
+    ...VIEWS.map((v, i): MenuItem => ({ label: viewName(v), kbd: `Ctrl+${i + 1}`, on: tables.length > 0, checked: view === v, radio: true, run: () => showView(v) })),
+    { sep: true },
+    { label: t('rows.label'), items: radios(ROW_LIMITS, limit, String, changeLimit) },
+    { label: t('cols.button'), on: view === 'data' && gridColumns.length > 0, run: () => setColsOpen(true) },
+    { label: t('scope.label'), on: view === 'data' && tables.length > 0, items: radios(SCOPES, scope, (s) => t(`scope.${s}`), setScope) },
+    { label: t('menu.onlyMarked'), on: markCount > 0, checked: onlyShown, run: () => setOnlyMarked(!onlyShown) },
+    { label: t('menu.goTables'), kbd: 'Ctrl+T', on: tables.length > 0, run: goTables },
+    { label: t('fav.toggle'), kbd: 'Ctrl+D', on: !!selectedTable, run: () => toggleFavorite(selectedTable) },
+    { sep: true },
+    { label: t('menu.runSql'), kbd: 'Ctrl+Enter', on: view === 'sql' && !!sql.trim() && !querying, run: () => runSql() },
+    { label: t('terms.run'), kbd: 'Enter', on: view === 'terms' && canSearchTerms, run: runTerms },
+    { sep: true },
+    { label: t('menu.log'), kbd: 'Ctrl+L', checked: logOpen, run: () => toggleLog() },
+  ];
+  const settingsItems: MenuItem[] = [
+    { label: t('menu.theme'), items: radios(THEMES, theme, (th) => t(`theme.${th}`), chooseTheme) },
+    { label: t('menu.language'), items: LANGS.map((l) => ({ label: t(`lang.${l}`), lang: l, checked: lang === l, radio: true, run: () => chooseLang(l) })) },
+    { label: t('menu.searchScope'), items: radios(SCOPES, defaultScope, (s) => t(`scope.${s}`), chooseDefaultScope) },
+    { label: t('menu.termMatch'), items: radios(MATCHES, defaultMatch, (m) => t(`terms.${m}`), chooseDefaultMatch) },
+    { label: t('menu.showNull'), checked: showNull, run: () => chooseShowNull(!showNull) },
+    { sep: true },
+    { label: t('menu.preferences'), run: () => setPrefsOpen('settings') },
+  ];
+  const menus: [MenuName, string, MenuItem[]][] = [
+    ['file', t('menu.file'), fileItems],
+    ['edit', t('menu.edit'), editItems],
+    ['view', t('menu.view'), viewItems],
+    ['settings', t('menu.settings'), settingsItems],
+    ['help', t('menu.help'), [{ label: t('about.title'), run: openAbout }]],
+  ];
+  const copyItems: MenuItem[] = [
+    { label: t('cellmenu.copy'), kbd: 'Ctrl+C', focus: true, run: copyCell },
+    { label: t('cellmenu.copyRow'), kbd: 'Ctrl+Shift+C', run: () => copyRow(false) },
+    { label: t('cellmenu.copyRowHeader'), run: () => copyRow(true) },
+  ];
+  // menu of a grid cell (standard item 14: the value filters, then the copies); Data adds the marks, Terms the copy of
+  // every row found and the report
+  const cellItems: MenuItem[] =
+    view === 'data'
+      ? [
+          { label: t('cellmenu.filter'), run: filterBySel },
+          { label: t('cellmenu.clear'), on: filters.length > 0, run: () => applyFilters([]) },
+          { sep: true },
+          ...copyItems,
+          { sep: true },
+          { label: t('menu.mark'), kbd: t('kbd.space'), run: () => sel && toggleMark(sel.row) },
+          { label: t('mark.export'), on: markList.length > 0, items: formats(TABLE_FORMATS, exportMarked) },
+          { label: t('menu.unmarkAll'), on: markList.length > 0, run: unmarkAll },
+        ]
+      : view === 'terms'
+        ? [...copyItems, { sep: true }, { label: t('terms.copyHits'), run: copyHits }, { label: t('export.terms'), items: formats(REPORT_FORMATS, exportTerms) }]
+        : copyItems;
+
+  const toggleMenu = (name: MenuName) => (e: React.MouseEvent) => {
+    e.stopPropagation(); // the window click handler would close it again
+    setMenu(null);
+    setOpenMenu(openMenu === name ? null : name);
+  };
+  // keys of a grid: Ctrl+C copies the selected cell (unless the user marked text with the mouse: native copy),
+  // Ctrl+Shift+C its row, Space marks or unmarks its row (Data tab; on the box itself the box does it)
+  const gridKeys = (e: React.KeyboardEvent) => {
+    const k = e.key.toLowerCase();
+    const ctrl = e.ctrlKey || e.metaKey;
+    const action =
+      !sel ? null
+      : ctrl && k === 'c' && e.shiftKey ? () => copyRow(false)
+      : ctrl && k === 'c' && !window.getSelection()?.toString() ? copyCell
+      : e.key === ' ' && view === 'data' && !(e.target instanceof HTMLInputElement) ? () => toggleMark(sel.row)
+      : null;
+    if (!action) return;
+    e.preventDefault();
+    action();
+  };
+  return {
+    ...{ copyCell, copyRow, filterBySel, focusSearch, showView, goTables, radios, fileItems, editItems, viewItems },
+    ...{ settingsItems, menus, copyItems, cellItems, toggleMenu, gridKeys },
+  };
+}

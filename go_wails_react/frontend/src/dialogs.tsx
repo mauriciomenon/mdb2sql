@@ -2,9 +2,27 @@
 import { useEffect, useMemo, useState } from 'react';
 import './dialogs.css';
 import { LANGS, translate, translateN, type T, type TN } from './i18n';
+import type { WithTerms } from './App';
 import type { Question } from './types';
-import { hasAllWords, normalizeText, searchWords } from './logic';
+import { getWailsBridge, hasAllWords, normalizeText, searchWords } from './logic';
 import { Sized } from './Sized';
+
+export function useDialogs(app: WithTerms) {
+  const { about, colsOpen, displayWarn, exportAsk, job, prefsOpen, question, setAbout, t, fail } = app;
+  async function openAbout() {
+    try {
+      const bridge = getWailsBridge();
+      if (!bridge.GetAppInfo) throw new Error(t('err.bridge'));
+      setAbout(await bridge.GetAppInfo());
+    } catch (err) {
+      fail(err);
+    }
+  }
+  // a modal window holds the focus: the rest of the screen is inert, so Tab never leaves it (review 30/11)
+  const dialogOpen = !!(about || colsOpen || question || exportAsk || displayWarn || prefsOpen); // shortcuts stop
+  const anyModal = dialogOpen || !!job;
+  return { openAbout, dialogOpen, anyModal };
+}
 
 // A question on exit (standard item 27): title, text and the buttons in screen order, the first one focused (Enter);
 // Esc and the x answer null, as Back

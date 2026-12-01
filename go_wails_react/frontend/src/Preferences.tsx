@@ -1,9 +1,59 @@
 // Settings saved by Go (theme, language, scopes, Show NULL, Advanced Search defaults) and the Preferences windows
 import { useEffect, useState } from 'react';
 import { LANGS, translate, type Lang, type T } from './i18n';
-import type { Scope, TermPrefs, Theme } from './types';
+import type { WithStatus } from './App';
+import type { Match, Scope, TermPrefs, Theme } from './types';
 import { MATCHES, SCOPES, THEMES } from './logic';
 import { Sized } from './Sized';
+
+export function useSettings(app: WithStatus) {
+  const { defaultScopeRef, ignore, match, setDefaultMatch, setDefaultScope, setIgnore, setLang, setMatch } = app;
+  const { setSavedPrefs, setScope, setShowNull, setTermsScope, setThemeState, termsScope, fail } = app;
+  function chooseTheme(th: Theme) {
+    setThemeState(th);
+    window.go?.main?.App?.SetTheme?.(th)?.catch(fail);
+  }
+
+  function chooseLang(l: Lang) {
+    setLang(l);
+    window.go?.main?.App?.SetLanguage?.(l)?.catch(fail);
+  }
+
+  function chooseShowNull(show: boolean) {
+    setShowNull(show);
+    window.go?.main?.App?.SetShowNull?.(show)?.catch(fail);
+  }
+
+  // the default also applies now; the selector beside the search changes only the current session
+  function chooseDefaultScope(s: Scope) {
+    defaultScopeRef.current = s;
+    setDefaultScope(s);
+    setScope(s);
+    window.go?.main?.App?.SetSearchScope?.(s)?.catch(fail);
+  }
+
+  // Settings > Term matching: also applies now; Preferences... of the tab changes only the current session
+  function chooseDefaultMatch(m: Match) {
+    setDefaultMatch(m);
+    setSavedPrefs((old) => ({ ...old, match: m }));
+    setMatch(m);
+    window.go?.main?.App?.SetTermMatch?.(m)?.catch(fail);
+  }
+
+  // the Advanced Search preferences: of this search (the tab's Preferences...), or the saved defaults (Settings >
+  // Preferences..., which also apply now)
+  function applyTermPrefs(p: TermPrefs, saved: boolean) {
+    if (MATCHES.includes(p.match)) {
+      setMatch(p.match);
+      if (saved) setDefaultMatch(p.match);
+    }
+    if (SCOPES.includes(p.scope)) setTermsScope(p.scope);
+    if (saved) setSavedPrefs(p);
+    setIgnore({ blank: p.ignoreBlank, dash: p.ignoreDash });
+  }
+  const termPrefs = (): TermPrefs => ({ match, scope: termsScope, ignoreBlank: ignore.blank, ignoreDash: ignore.dash });
+  return { chooseTheme, chooseLang, chooseShowNull, chooseDefaultScope, chooseDefaultMatch, applyTermPrefs, termPrefs };
+}
 
 type General = { theme: Theme; lang: Lang; scope: Scope; showNull: boolean };
 

@@ -5,116 +5,74 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './App.css';
 import './TopBar.css';
-import './StatusBar.css';
-import './SqlTab.css';
-import './DataTab.css';
 import './Sidebar.css';
 import './Grid.css';
-import './TermsTab.css';
-import { groupDigits, LANGS, translate, translateN, type Lang, type T, type TN } from './i18n';
-import type { AppInfo, Column, DisplayWarning, Filter, Ignore, Job, LogEntry, LogLevel, Match, MenuItem, MenuName, Progress, QueryResult, Question, Row, Scope, TableHits, TermPrefs, TermsResult, Theme, View } from './types';
-import { aboutLines, cellText, clampLogHeight, clampNavWidth, clipText, favoritesFirst, filterLabel, firstLine, getWailsBridge, gridText, hasAllWords, logLine, MATCHES, NO_ROWS, normalizeText, nullableText, parseTerms, progressText, REPORT_FORMATS, REPOS, ROW_LIMITS, rowKey, rowToTsv, SAME_BUTTONS, SCOPES, searchWords, sqlErrorSummary, statusLine, sumRows, TABLE_FORMATS, termLines, THEMES, tsvField, TYPING_PAUSE, VIEWS, withFilter } from './logic';
-import { PrefsDialog } from './Preferences';
-import { ColumnsDialog, ExportAskDialog, QuestionDialog } from './dialogs';
+import { LANGS, translate } from './i18n';
+import type { MenuName } from './types';
+import { aboutLines, clampLogHeight, clampNavWidth, favoritesFirst, filterLabel, gridText, hasAllWords, normalizeText, nullableText, progressText, REPORT_FORMATS, REPOS, ROW_LIMITS, SAME_BUTTONS, SCOPES, searchWords, sumRows, TYPING_PAUSE, VIEWS } from './logic';
+import { useAppState } from './state';
+import { useStatus } from './StatusBar';
+import { PrefsDialog, useSettings } from './Preferences';
+import { useSql } from './SqlTab';
+import { useTable } from './DataTab';
+import { useExporting } from './exporting';
+import { useTerms } from './TermsTab';
+import { ColumnsDialog, ExportAskDialog, QuestionDialog, useDialogs } from './dialogs';
+import { useDatabase } from './database';
+import { useActions } from './actions';
 import { keepInWindow, MenuList } from './Menu';
 import { Sized } from './Sized';
 
+// the state and the actions of the screen, built in this order by the hook of each domain; each hook reads only
+// what the ones before it built (its type says which), and every part of the screen gets all of it
+export type State = ReturnType<typeof useAppState>;
+export type WithStatus = State & ReturnType<typeof useStatus>;
+export type WithSettings = WithStatus & ReturnType<typeof useSettings>;
+export type WithSql = WithSettings & ReturnType<typeof useSql>;
+export type WithTable = WithSql & ReturnType<typeof useTable>;
+export type WithExporting = WithTable & ReturnType<typeof useExporting>;
+export type WithTerms = WithExporting & ReturnType<typeof useTerms>;
+export type WithDialogs = WithTerms & ReturnType<typeof useDialogs>;
+export type WithDatabase = WithDialogs & ReturnType<typeof useDatabase>;
+export type AppCtx = WithDatabase & ReturnType<typeof useActions>;
+function useApp(): AppCtx {
+  const state = useAppState();
+  const status = { ...state, ...useStatus(state) };
+  const settings = { ...status, ...useSettings(status) };
+  const sql = { ...settings, ...useSql(settings) };
+  const table = { ...sql, ...useTable(sql) };
+  const exporting = { ...table, ...useExporting(table) };
+  const terms = { ...exporting, ...useTerms(exporting) };
+  const dialogs = { ...terms, ...useDialogs(terms) };
+  const database = { ...dialogs, ...useDatabase(dialogs) };
+  return { ...database, ...useActions(database) };
+}
+
 function App() {
-  const [lang, setLang] = useState<Lang>('en');
-  // t reads the language when called, not when its render ran: work started by an older render (the startup file)
-  // finishes in the current language
-  const langRef = useRef<Lang>(lang);
-  langRef.current = lang;
-  const t: T = (key, ...args) => translate(langRef.current, key, ...args);
-  const tn: TN = (key, n, ...args) => translateN(langRef.current, key, n, ...args); // "1 tabela", "2 tabelas"
-  const [tables, setTables] = useState<string[]>([]);
-  const [counts, setCounts] = useState<Record<string, number>>({}); // rows of each table (table list, as Zig)
-  const [dbName, setDbName] = useState('');
-  const [pathText, setPathText] = useState(''); // path field of the top bar (Open/Enter opens it)
+  const app = useApp();
+  const { about, busy, colsOpen, converted, counts, dbName, defaultScope, defaultScopeRef, displayWarn } = app;
+  const { exportAsk, favorites, filter, filters, hidden, job, lang, langRef, latest, limit, loadedFind } = app;
+  const { logHeight, logLines, logOpen, markReq, menu, navWidth, num, openMenu, page, pathText, prefsOpen } = app;
+  const { progress, querying, question, result, rowCount, savedPrefs, schema, scope, search, searching } = app;
+  const { searchRef, searchReq, sel, selectedTable, setAbout, setColsOpen, setDefaultScope, setDisplayWarn } = app;
+  const { setFilter, setHidden, setHits, setLang, setLogHeight, setMarkedRows, setMenu, setNavWidth } = app;
+  const { setOnlyMarked, setOpenMenu, setPathText, setPrefsOpen, setProgress, setScope, setSearch } = app;
+  const { setSearching, setSel, setShowNull, setSql, setStatusText, setTableFilter, setTableSearch } = app;
+  const { setTermGrid, setTermsTable, setTermsText, setThemeState, setView, setWidths, shownFind, shownTable } = app;
+  const { showNull, sort, source, sql, sqlRef, started, t, tableFilter, tables, tableSearch, termGrid } = app;
+  const { termGridReq, termsRef, termsRes, termsTable, termsText, theme, tn, toggleFavorite, view, viewName } = app;
+  const { addLog, copyLog, copyText, fail, shownStatus, toggleLog, applyTermPrefs, chooseDefaultScope } = app;
+  const { chooseLang, chooseShowNull, chooseTheme, termPrefs, runSql, applyFilters, changeLimit, colStyle } = app;
+  const { gridColumns, gridRows, hiddenCount, isMarked, loadTable, markCount, markList, narrowed, numericCols } = app;
+  const { onlyShown, openHit, pageText, searchAll, setColumnHidden, shownColumns, shownHits, sortBy } = app;
+  const { toggleMark, bridge, exportItems, exportTerms, formats, save, canSearchTerms, clearTerms, copyHits } = app;
+  const { inputLines, notFound, runTerms, termsFound, termsHits, termsKeys, anyModal, dialogOpen } = app;
+  const { closeDatabase, loadDatabase, openPath, openTyped, quit, reload, cellItems, focusSearch, goTables } = app;
+  const { gridKeys, menus, showView, toggleMenu } = app;
   const [pathFocused, setPathFocused] = useState(false);
   const pathRef = useRef<HTMLInputElement>(null);
   const [pathElided, setPathElided] = useState(false); // path longer than the field: its start is hidden
-  const [openedPath, setOpenedPath] = useState(''); // the open file, which F5 opens again
-  const searchRef = useRef<HTMLInputElement>(null); // Ctrl+F
-  const sqlRef = useRef<HTMLTextAreaElement>(null); // Ctrl+3
-  const termsRef = useRef<HTMLTextAreaElement>(null); // Ctrl+4
-  const [source, setSource] = useState('');
-  const [converted, setConverted] = useState(false);
-  const [filter, setFilter] = useState('');
-  const [tableFilter, setTableFilter] = useState(''); // filter applied to the table list, after a pause
-  const [selectedTable, setSelectedTable] = useState('');
-  const [rows, setRows] = useState<Row[]>([]);
-  const [rowCount, setRowCount] = useState(0);
-  const [schema, setSchema] = useState<Column[]>([]);
-  const [view, setView] = useState<View>('data');
-  const [limit, setLimit] = useState(ROW_LIMITS[0]);
-  const [status, setStatusText] = useState(() => translate('en', 'status.none'));
-  const [error, setErrorText] = useState('');
-  const [job, setJob] = useState<Job | null>(null); // the running load, export or term search
-  const [progress, setProgress] = useState<Progress | null>(null);
-  const [theme, setThemeState] = useState<Theme>('system');
-  const [showNull, setShowNull] = useState(false); // Settings > Show NULL (off: a NULL cell is empty)
-  const [openMenu, setOpenMenu] = useState<MenuName | null>(null);
-  const [about, setAbout] = useState<AppInfo | null>(null);
-  const [search, setSearch] = useState('');
-  const [tableSearch, setTableSearch] = useState(''); // search applied in the database (Data tab), after a pause
-  // the Data tab searches all tables unless Settings say otherwise (standard 18a: with the first table open, a search
-  // of that table only found nothing)
-  const [scope, setScope] = useState<Scope>('all'); // where the Data tab searches now
-  const [defaultScope, setDefaultScope] = useState<Scope>('all'); // Settings > Default search scope
-  const defaultScopeRef = useRef<Scope>('all'); // the same, for openPath started by an older render (startup file)
-  // "All tables" result and the search it answers (null = searching or failed)
-  const [hits, setHits] = useState<{ search: string; tables: TableHits[] } | null>(null);
-  const [searching, setSearching] = useState(false);
-  const [sel, setSel] = useState<{ row: Row; col: string } | null>(null); // selected cell
   useEffect(() => setSel(null), [view]); // Edit > Copy... never copies a cell of another tab
-  // open context menu: of the selected cell, of a column header (header = column name), of the status bar or of a table
-  // of the table list (table = its name)
-  const [menu, setMenu] = useState<{ x: number; y: number; header?: string; status?: boolean; table?: string } | null>(null);
-  // favorite tables, by name, while the program is open (not saved; another file or F5 keeps them)
-  const [favorites, setFavorites] = useState<Set<string>>(new Set());
-  const toggleFavorite = (table: string) =>
-    setFavorites((old) => {
-      const next = new Set(old);
-      if (!next.delete(table)) next.add(table);
-      return next;
-    });
-  const [filters, setFilters] = useState<Filter[]>([]); // of the current table, applied by Go in the query
-  const [hidden, setHidden] = useState<Set<string>>(new Set()); // hidden columns of the current table
-  const [widths, setWidths] = useState<Record<string, number>>({}); // Data columns resized by hand (current table)
-  const [colsOpen, setColsOpen] = useState(false); // "Columns..." dialog
-  const [sql, setSql] = useState('');
-  const [result, setResult] = useState<QueryResult | null>(null);
-  const [resultSql, setResultSql] = useState(''); // SQL of the result shown (what "Export SQL result" writes)
-  const [logLines, setLogLines] = useState<LogEntry[]>([]);
-  const [logOpen, setLogOpen] = useState(false); // collapsed by default
-  const [readMark, setReadMark] = useState(0); // log lines before this one were seen
-  const [logHeight, setLogHeight] = useState(() => clampLogHeight(Math.round(window.innerHeight * 0.1), window.innerHeight));
-  const [displayWarn, setDisplayWarn] = useState<DisplayWarning | null>(null); // Linux: X11 missing, on Wayland
-  // question asked on exit (export running, converted SQLite not saved); resolve gets the value of the button (null = Esc, x)
-  const [question, setQuestion] = useState<(Question & { resolve: (answer: string | null) => void }) | null>(null);
-  const quitting = useRef(false); // the exit questions are open: another X or Ctrl+Q asks nothing more
-  // marked rows of the Data tab: per table, the key of each marked row (rowKey) and the row as Go sent it
-  const [marks, setMarks] = useState<Record<string, Map<string, Row>>>({});
-  const [markedRows, setMarkedRows] = useState<{ table: string; rows: Row[] }>({ table: '', rows: [] }); // in table order
-  const [onlyMarked, setOnlyMarked] = useState(false); // View > Only marked rows
-  const markReq = useRef(0);
-  // Terms tab: the pasted text, Whole value | Contains (default in Settings), This table | All tables, the answer and
-  // the rows of the table chosen in its list
-  const [termsText, setTermsText] = useState('');
-  const [match, setMatch] = useState<Match>('whole');
-  const [defaultMatch, setDefaultMatch] = useState<Match>('whole');
-  // the Advanced Search has its own default scope (Settings > Preferences..., All tables at first: standard 17 and 22),
-  // whatever the default scope of the Data tab; and the lines that are not terms (blank, only "-")
-  const [termsScope, setTermsScope] = useState<Scope>('all');
-  const [ignore, setIgnore] = useState<Ignore>({ blank: true, dash: true });
-  // the saved defaults of Settings > Preferences... (the Advanced Search tab of that window shows them)
-  const [savedPrefs, setSavedPrefs] = useState<TermPrefs>({ match: 'whole', scope: 'all', ignoreBlank: true, ignoreDash: true });
-  const [prefsOpen, setPrefsOpen] = useState<'terms' | 'settings' | null>(null); // the two Preferences windows
-  const [sort, setSort] = useState<{ column: string; desc: boolean } | null>(null); // the Data header order
-  const sortRef = useRef<{ column: string; desc: boolean } | null>(null); // the same, read by loadTable
-  // the sidebar width, dragged at its right edge and saved (as Python and Zig): 160 px to half the window
-  const [navWidth, setNavWidth] = useState(260);
   function startNavResize(e: React.MouseEvent) {
     e.preventDefault();
     const x0 = e.clientX;
@@ -129,49 +87,6 @@ function App() {
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   }
-  // only: the table searched with This table ('' = all of them), told in the summary
-  const [termsRes, setTermsRes] = useState<{ res: TermsResult; contains: boolean; only: string } | null>(null);
-  const [termsTable, setTermsTable] = useState('');
-  const [termGrid, setTermGrid] = useState<QueryResult | null>(null);
-  const termsReq = useRef(0);
-  const termGridReq = useRef(0);
-  // "whole table or only the n rows found?" before a table export with the search active; resolve(true) = rows found
-  const [exportAsk, setExportAsk] = useState<{ table: string; found: number; resolve: (found: boolean | null) => void } | null>(null);
-  const started = useRef(false);
-  // the functions of the latest render, for listeners registered once (file drop, keyboard shortcuts)
-  const latest = useRef<Record<string, (...args: any[]) => unknown>>({});
-  // request numbers: an answer that is not the latest one (another table, query or file since) is dropped
-  const tableReq = useRef(0);
-  const sqlReq = useRef(0);
-  const searchReq = useRef(0);
-  const countReq = useRef(0);
-  const loadedFind = useRef(''); // search of the last table request
-  const [shownFind, setShownFind] = useState(''); // search of the rows shown in the Data tab
-  const [shownTable, setShownTable] = useState(''); // table of the rows shown (the counts below belong to it)
-  const [page, setPage] = useState(0); // page of the rows shown (Data tab, standard 13h), 0 = the first
-  const [querying, setQuerying] = useState(false);
-
-  // the log keeps the full text; short = the one line the status bar shows for it
-  const addLog = (text: string, level: LogLevel = 'info', short = firstLine(text), sql = false) =>
-    setLogLines((old) => [...old, { line: logLine(text), text: short, level, sql }]);
-  // every status and error also goes to the Log panel
-  const setStatus = (text: string) => {
-    setStatusText(text);
-    addLog(text);
-  };
-  const setError = (text: string, short = firstLine(text)) => {
-    setErrorText(short);
-    if (text) addLog(text, 'error', short);
-  };
-  // collapse/expand (log header arrow, status bar, View > Log, Ctrl+L); the app always opens with it collapsed
-  // (standard 18d). What was in the log when it is opened or closed counts as read.
-  const logCount = useRef(0);
-  logCount.current = logLines.length;
-  const toggleLog = (open?: boolean) =>
-    setLogOpen((old) => {
-      setReadMark(logCount.current);
-      return open ?? !old;
-    });
 
   useEffect(() => {
     if (!menu && !openMenu) return;
@@ -343,7 +258,6 @@ function App() {
 
   // "All tables": Go counts the matching rows of every table; the list replaces the grid. Another term, scope or
   // file drops the running search's answer; a failure shows its error and ends "Searching"
-  const searchAll = scope === 'all' && view === 'data' && tableSearch !== '' && tables.length > 0;
   useEffect(() => {
     const req = ++searchReq.current;
     setHits(null);
@@ -355,381 +269,15 @@ function App() {
       .catch((err) => req === searchReq.current && fail(err))
       .finally(() => req === searchReq.current && setSearching(false));
   }, [searchAll, tableSearch, tables]);
-  // the list of the search typed now only (the effect above clears an older one after this render)
-  const shownHits = hits?.search === tableSearch ? hits.tables : null;
 
   // (a search applied after leaving the Data tab reaches the table when the Data or Schema tab comes back)
   useEffect(() => {
     if (selectedTable && view !== 'sql' && !searchAll && loadedFind.current !== tableSearch) loadTable(selectedTable, limit, filters, tableSearch);
   }, [tableSearch, view, searchAll]);
 
-  async function copyText(text: string, done: string) {
-    try {
-      // the Wails clipboard goes through Go/Win32, so it does not depend on webview clipboard permissions
-      if (window.runtime?.ClipboardSetText) await window.runtime.ClipboardSetText(clipText(text));
-      else await navigator.clipboard.writeText(clipText(text));
-      setStatus(done); // in the status bar (and the log), not under the grid (standard item 24)
-    } catch (err) {
-      fail(err);
-    }
-  }
-
-  function chooseTheme(th: Theme) {
-    setThemeState(th);
-    window.go?.main?.App?.SetTheme?.(th)?.catch(fail);
-  }
-
-  function chooseLang(l: Lang) {
-    setLang(l);
-    window.go?.main?.App?.SetLanguage?.(l)?.catch(fail);
-  }
-
-  function chooseShowNull(show: boolean) {
-    setShowNull(show);
-    window.go?.main?.App?.SetShowNull?.(show)?.catch(fail);
-  }
-
-  // the default also applies now; the selector beside the search changes only the current session
-  function chooseDefaultScope(s: Scope) {
-    defaultScopeRef.current = s;
-    setDefaultScope(s);
-    setScope(s);
-    window.go?.main?.App?.SetSearchScope?.(s)?.catch(fail);
-  }
-
-  // Settings > Term matching: also applies now; Preferences... of the tab changes only the current session
-  function chooseDefaultMatch(m: Match) {
-    setDefaultMatch(m);
-    setSavedPrefs((old) => ({ ...old, match: m }));
-    setMatch(m);
-    window.go?.main?.App?.SetTermMatch?.(m)?.catch(fail);
-  }
-
-  // the Advanced Search preferences: of this search (the tab's Preferences...), or the saved defaults (Settings >
-  // Preferences..., which also apply now)
-  function applyTermPrefs(p: TermPrefs, saved: boolean) {
-    if (MATCHES.includes(p.match)) {
-      setMatch(p.match);
-      if (saved) setDefaultMatch(p.match);
-    }
-    if (SCOPES.includes(p.scope)) setTermsScope(p.scope);
-    if (saved) setSavedPrefs(p);
-    setIgnore({ blank: p.ignoreBlank, dash: p.ignoreDash });
-  }
-  const termPrefs = (): TermPrefs => ({ match, scope: termsScope, ignoreBlank: ignore.blank, ignoreDash: ignore.dash });
-
-  // a table of the "All tables" list opens in the Data tab with the same search
-  function openHit(table: string) {
-    setScope('table');
-    loadTable(table, limit, undefined, tableSearch);
-  }
-
-  async function openAbout() {
-    try {
-      const bridge = getWailsBridge();
-      if (!bridge.GetAppInfo) throw new Error(t('err.bridge'));
-      setAbout(await bridge.GetAppInfo());
-    } catch (err) {
-      fail(err);
-    }
-  }
-
-  function fail(err: unknown, newStatus?: string) {
-    setError(err instanceof Error ? err.message : String(err));
-    if (newStatus) setStatusText(newStatus);
-  }
-
-  // nothing of the previous file may survive: pending answers, rows, SQL result and what Export would write
-  function clearDatabase() {
-    tableReq.current++;
-    sqlReq.current++;
-    searchReq.current++;
-    countReq.current++;
-    setQuerying(false);
-    setTables([]);
-    setCounts({});
-    setSelectedTable('');
-    setRows([]);
-    setSchema([]);
-    setFilters([]);
-    setSel(null);
-    setResult(null);
-    setResultSql('');
-    setDbName('');
-    setOpenedPath('');
-    setSource('');
-    setConverted(false);
-    // the marks and the term search belong to the file (Close, another file and Reopen clear them)
-    setMarks({});
-    setOnlyMarked(false);
-    termsReq.current++;
-    setTermsRes(null);
-    setTermsTable('');
-  }
-
-  const ask = (q: Question) =>
-    new Promise<string | null>((resolve) =>
-      setQuestion({
-        ...q,
-        resolve: (answer) => {
-          setQuestion(null);
-          resolve(answer);
-        },
-      }),
-    );
-
   // window close button and Alt+F4: Go keeps the window open and asks the UI (export running or converted SQLite not saved)
   useEffect(() => window.runtime?.EventsOn?.('exit-asked', () => latest.current.quit()), []);
 
-  // File > Exit, Ctrl+Q and the window close button (standard item 27). An export running asks first: Back or Exit
-  // (Exit cancels it, no half-written file); a term or table search just stops. Then, with the SQLite converted from an
-  // Access file not saved: Save | Back, Exit; Save opens the save dialog, and cancelled there the question comes back.
-  async function quit() {
-    setOpenMenu(null);
-    if (quitting.current) return;
-    quitting.current = true;
-    try {
-      const b = window.go?.main?.App;
-      if (job?.kind === 'export') {
-        const back = { key: 'btn.back', value: 'back', cls: 'end' };
-        if ((await ask({ title: t('exportRun.title'), text: t('exportRun.text', job.what), buttons: [back, { key: 'menu.exit', value: 'exit' }] })) !== 'exit') return;
-      }
-      if (job) await b?.CancelJob?.();
-      for (;;) {
-        const name = (await b?.PendingConversion?.()) ?? '';
-        if (!name) break;
-        const answer = await ask({
-          title: t('exit.title'),
-          text: t('exit.text', name),
-          buttons: [
-            { key: 'menu.save', value: 'save', cls: 'primary' },
-            { key: 'btn.back', value: 'back', cls: 'end' },
-            { key: 'menu.exit', value: 'exit' },
-          ],
-        });
-        if (answer === 'exit') break;
-        if (answer !== 'save') return; // Back, Esc or the x of the question
-        await save(false);
-      }
-      if (b?.Exit) await b.Exit(); // Go closes the window; leaving deletes the converted SQLite
-      else window.runtime?.Quit?.();
-    } finally {
-      quitting.current = false;
-    }
-  }
-
-  // File > Close: nothing is asked; an unsaved converted SQLite is deleted and the Log says so (Go)
-  async function closeDatabase() {
-    setOpenMenu(null);
-    const name = dbName;
-    try {
-      clearDatabase(); // first: Go stops the running search or query, and their "cancelled" answers must be dropped
-      await window.go?.main?.App?.CloseDatabase?.();
-      setStatus(t('status.closed', name));
-    } catch (err) {
-      fail(err);
-    }
-  }
-
-  // File > Open..., Open... of the path bar and Ctrl+O: the native file dialog, then the file chosen opens
-  async function loadDatabase() {
-    setError('');
-    try {
-      const bridge = getWailsBridge();
-      if (!bridge.SelectDatabase) throw new Error(t('err.bridge'));
-      const path = await bridge.SelectDatabase();
-      if (!path) return; // dialog cancelled
-      await openPath(path);
-    } catch (err) {
-      fail(err, t('status.loadError'));
-    }
-  }
-
-  // the path of the top bar field (Enter, File > Open the typed path); an empty field opens the file dialog (standard 14)
-  const openTyped = () => (pathText.trim() ? openPath(pathText.trim()) : loadDatabase());
-
-  // another file (or the same one again, F5): the open one is left without a question (Go deletes its unsaved SQLite)
-  async function openPath(path: string) {
-    setError('');
-    if (path) setPathText(path);
-    setJob({ kind: 'load', text: t('job.loading') });
-    setProgress(null);
-    setStatusText(t('status.loading'));
-    try {
-      const bridge = getWailsBridge();
-      clearDatabase();
-      const tableList = (await bridge.LoadDatabase(path)) ?? [];
-      // Go knows which file an empty path resolved to (MDB2SQL_DB_PATH or the bundled sample)
-      const name = (await bridge.DatabaseName?.()) || path.split(/[\\/]/).pop() || 'sample.duckdb';
-      const opened = (await bridge.DatabasePath?.()) || path;
-      setPathText(opened);
-      setOpenedPath(opened);
-      setSource((await bridge.SourceKind?.()) || '');
-      setConverted(!!(await bridge.PendingConversion?.()));
-      setDbName(name);
-      setTables(tableList);
-      // the row counts come after the list (a file with many tables shows at once); another file drops them
-      const req = ++countReq.current;
-      Promise.resolve(bridge.TableCounts?.())
-        .then((c) => req === countReq.current && c && setCounts(Object.fromEntries(tableList.map((tb, i) => [tb, c[i]]))))
-        .catch((err) => req === countReq.current && fail(err));
-      // another file starts clean: no table list filter, no Data search, the search scope of Settings
-      setFilter('');
-      setTableFilter('');
-      setSearch('');
-      setTableSearch('');
-      setScope(defaultScopeRef.current);
-      // the Advanced Search scope stays as chosen (saved default or this run's Preferences), as Python and Tauri: it
-      // was forced to "All tables" on every open, losing a saved "This table" (review 1.4.1)
-      setStatus(tn('status.loaded', tableList.length, name, tableList.length));
-      if (tableList.length > 0) await loadTable(tableList[0], limit, undefined, '');
-    } catch (err) {
-      setDbName('');
-      setSource('');
-      fail(err, t('status.loadError'));
-    } finally {
-      setJob(null);
-    }
-  }
-
-  // keep = filtros a manter (mesma tabela: novo limite ou filtro); sem keep e outra tabela: filtros e colunas ocultas
-  // zeram. find = pesquisa da aba Data, feita no banco sobre a tabela inteira. pageNo = pagina de rowLimit linhas
-  // (0 = a primeira: outra tabela, busca, filtro ou limite volta a ela)
-  // the Data header sorts the whole table in the engine and goes back to page 1: ascending, descending, then the table
-  // order again (as Zig and Python; review 30/11)
-  function sortBy(col: string) {
-    const cur = sortRef.current;
-    const next = cur?.column !== col ? { column: col, desc: false } : !cur.desc ? { column: col, desc: true } : null;
-    sortRef.current = next;
-    setSort(next);
-    if (selectedTable) loadTable(selectedTable, limit, filters, tableSearch, 0);
-  }
-
-  async function loadTable(tableName: string, rowLimit: number, keep?: Filter[], find = tableSearch, pageNo = 0) {
-    const tableFilters = keep ?? [];
-    const req = ++tableReq.current;
-    loadedFind.current = find;
-    try {
-      setError('');
-      setSelectedTable(tableName);
-      setSel(null);
-      setFilters(tableFilters);
-      if (!keep) {
-        setHidden(new Set());
-        setWidths({});
-        sortRef.current = null; // another table: its own order
-        setSort(null);
-      }
-      if (view === 'sql') setView('data');
-      const bridge = getWailsBridge();
-      const [data, count, cols] = await Promise.all([
-        bridge.GetTableData(tableName, rowLimit, tableFilters, find, pageNo * rowLimit, sortRef.current?.column ?? '', sortRef.current?.desc ?? false),
-        bridge.GetRowCount(tableName, tableFilters, find),
-        bridge.GetTableSchema ? bridge.GetTableSchema(tableName) : Promise.resolve([]),
-      ]);
-      if (req !== tableReq.current) return;
-      setRows(data ?? []); // Go sends null for an empty table
-      setRowCount(count);
-      setSchema(cols ?? []);
-      setShownFind(find);
-      setShownTable(tableName);
-      setPage(pageNo);
-    } catch (err) {
-      if (req === tableReq.current) fail(err);
-    }
-  }
-
-  const applyFilters = (next: Filter[]) => loadTable(selectedTable, limit, next);
-
-  const setColumnHidden = (col: string, hide: boolean) =>
-    setHidden((old) => {
-      const next = new Set(old);
-      if (hide) next.add(col);
-      else next.delete(col);
-      return next;
-    });
-
-  function changeLimit(rowLimit: number) {
-    setLimit(rowLimit);
-    if (view === 'sql') runSql(rowLimit);
-    else if (selectedTable) loadTable(selectedTable, rowLimit, filters);
-  }
-
-  async function runSql(rowLimit = limit) {
-    if (!sql.trim()) return;
-    setError('');
-    setSel(null);
-    // Go runs one query at a time: this one cancels the previous, whose answer is dropped here
-    const req = ++sqlReq.current;
-    setQuerying(true);
-    try {
-      const bridge = getWailsBridge();
-      if (!bridge.RunQuery) throw new Error(t('err.bridge'));
-      const res = await bridge.RunQuery(sql, rowLimit);
-      if (req !== sqlReq.current) return;
-      setResult({ columns: res.columns ?? [], rows: res.rows ?? [], more: res.more });
-      setResultSql(sql);
-      // a query that ran fine takes the earlier SQL error off the status bar (the log keeps it)
-      setLogLines((old) => (old.some((e) => e.sql && !e.cleared) ? old.map((e) => (e.sql ? { ...e, cleared: true } : e)) : old));
-    } catch (err) {
-      if (req !== sqlReq.current) return;
-      setResult(null); // an error clears the old grid
-      setResultSql('');
-      // status bar: one translated line; the engine's full text (LINE 1, carets) goes to the log
-      const full = err instanceof Error ? err.message : String(err);
-      // a refused writing command is shown as is, without "SQL query error:", as Python and Tauri (review 1.4.1)
-      const short = full === t('err.sqlReadOnly') ? full : t('sql.error', sqlErrorSummary(full));
-      setErrorText(short);
-      addLog(full, 'error', short, true);
-    } finally {
-      if (req === sqlReq.current) setQuerying(false);
-    }
-  }
-
-  // every export and File > Save ask for the file in Go (native dialog) and run there, with progress events and
-  // Cancel; what = the name the status bar and the exit question give it. Returns the file written ("" = none).
-  async function runExport(what: string, call: () => Promise<string> | undefined) {
-    setOpenMenu(null);
-    setError('');
-    setJob({ kind: 'export', text: t('job.exporting'), what });
-    setProgress(null);
-    try {
-      const saved = (await call()) ?? '';
-      if (saved) setStatus(t('status.exported', what, saved));
-      return saved;
-    } catch (err) {
-      fail(err);
-      return '';
-    } finally {
-      setJob(null);
-    }
-  }
-
-  // the current table to CSV/Excel; with the Data search or value filters on, first asks: the whole table or only the
-  // n rows found (standard item 17)
-  async function exportTable(format: string) {
-    setOpenMenu(null);
-    const table = selectedTable;
-    const keep = shownTable === table && (filters.length > 0 || shownFind !== '') ? { filters, find: shownFind } : null;
-    let onlyFound = false;
-    if (keep) {
-      const answer = await new Promise<boolean | null>((resolve) => setExportAsk({ table, found: rowCount, resolve }));
-      setExportAsk(null);
-      if (answer === null) return; // Cancel or Esc
-      onlyFound = answer;
-    }
-    await runExport(table, () => bridge?.ExportTable?.(table, format, onlyFound ? keep!.filters : [], onlyFound ? keep!.find : ''));
-  }
-
-  const bridge = window.go?.main?.App;
-  const sqlResultName = t('sql.result');
-
-  // File > Save and Save as... (standard item 28): Go asks for the file (SQLite, DuckDB or Excel) and writes it
-  const save = (saveAs: boolean) => runExport(dbName, () => bridge?.SaveDatabase?.(saveAs));
-
-  // marked rows (standard item 31): the marks of the table on screen; Go returns those rows in table order
-  const tableMarks = marks[shownTable];
-  const markList = useMemo(() => [...(tableMarks?.values() ?? [])], [tableMarks]);
   useEffect(() => {
     const req = ++markReq.current;
     const table = shownTable;
@@ -741,50 +289,9 @@ function App() {
       .then((found) => req === markReq.current && setMarkedRows({ table, rows: found ?? [] }))
       .catch((err) => req === markReq.current && fail(err));
   }, [markList, shownTable]);
-  const shownMarked = markedRows.table === shownTable ? markedRows.rows : NO_ROWS;
-  const markCount = shownMarked.length;
-  const onlyShown = onlyMarked && markCount > 0;
   useEffect(() => {
     if (markCount === 0) setOnlyMarked(false); // with no mark left the box goes away; the next mark shows every row
   }, [markCount]);
-  const isMarked = (row: Row) => !!tableMarks?.has(rowKey(row, tableColumns));
-  const toggleMark = (row: Row) =>
-    setMarks((old) => {
-      const next = new Map(old[shownTable]);
-      const key = rowKey(row, tableColumns);
-      if (!next.delete(key)) next.set(key, row);
-      return { ...old, [shownTable]: next };
-    });
-  const unmarkAll = () => setMarks((old) => ({ ...old, [shownTable]: new Map() }));
-  const exportMarked = (format: string) => runExport(shownTable, () => bridge?.ExportMarked?.(shownTable, format, markList));
-
-  // Terms tab (standard item 32): Go searches every column of the tables in the engine, as a job with progress and
-  // Cancel; the answer of an older search never shows
-  const termsInfo = useMemo(() => parseTerms(termsText, ignore), [termsText, ignore]);
-  const inputLines = useMemo(() => termLines(termsText).length, [termsText]); // the lines of the box (BRIEF 22)
-  // "This table" with no table open: nothing to search (review 29/11: it searched every table)
-  const canSearchTerms = termsInfo.terms.length > 0 && (termsScope === 'all' || !!selectedTable);
-  async function runTerms() {
-    const b = window.go?.main?.App;
-    if (!b?.SearchTerms || !canSearchTerms || tables.length === 0 || busy) return;
-    const contains = match === 'contains';
-    const req = ++termsReq.current;
-    setTermsRes(null);
-    setError('');
-    setJob({ kind: 'terms', text: t('job.searching') });
-    setProgress(null);
-    try {
-      const only = termsScope === 'table' ? selectedTable : '';
-      const res = await b.SearchTerms(termLines(termsText), contains, only, ignore.blank, ignore.dash);
-      if (req !== termsReq.current) return;
-      setTermsRes({ res, contains, only });
-      setTermsTable(res.tables?.[0]?.table ?? '');
-    } catch (err) {
-      if (req === termsReq.current) fail(err);
-    } finally {
-      setJob(null);
-    }
-  }
 
   // the rows of the table chosen in the Terms list (its own columns, each row once), limited as in the Data tab (Rows)
   useEffect(() => {
@@ -795,140 +302,17 @@ function App() {
       .then((r) => req === termGridReq.current && r && setTermGrid({ columns: r.columns ?? [], rows: r.rows ?? [], more: r.more }))
       .catch((err) => req === termGridReq.current && fail(err));
   }, [termsRes, termsTable, limit]);
-  const termsHits = termsRes?.res.tables?.find((h) => h.table === termsTable)?.rows ?? 0;
-
-  // "Copy the rows found in this table": every row found, not only the ones on screen, with the header (the columns of
-  // the table, standard 19d), so a paste in Excel gives exactly those rows
-  async function copyHits() {
-    try {
-      const found = termsRes && (await window.go?.main?.App?.TermRows?.(termsTable, termsRes.res.terms, termsRes.contains, 0));
-      if (!found) return;
-      const cols = found.columns ?? [];
-      const list = found.rows ?? [];
-      await copyText([cols.map(tsvField).join('\t'), ...list.map((r) => rowToTsv(cols, r, false))].join('\r\n'), tn('copied.hits', list.length, list.length));
-    } catch (err) {
-      fail(err);
-    }
-  }
-  const exportTerms = (format: string) => termsRes && runExport(dbName, () => bridge?.ExportTerms?.(termsRes.res, termsRes.contains, format));
-  const termsFound = !!termsRes?.res.tables.length; // Export..., Copy Data and Save need rows found
-  const notFound = termsRes?.res.notFound ?? [];
-
-  // the box of the terms (standard 21): Enter searches; Ctrl+Enter starts a new line where the cursor is (Shift+Enter
-  // too, as in any box)
-  const termsKeys = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key !== 'Enter' || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    if (!e.ctrlKey && !e.metaKey) {
-      runTerms();
-      return;
-    }
-    const box = e.currentTarget;
-    const at = box.selectionStart;
-    setTermsText(box.value.slice(0, at) + '\n' + box.value.slice(box.selectionEnd));
-    requestAnimationFrame(() => box.setSelectionRange(at + 1, at + 1));
-  };
-
-  // Clear (standard 21): the terms and the result go; a search still running is left without an answer
-  const clearTerms = () => {
-    termsReq.current++;
-    setTermsText('');
-    setTermsRes(null);
-    setTermsTable('');
-  };
-
-  // the formats of one export: CSV... / Excel (.xlsx)... (and SQLite, DuckDB for the term search report)
-  const formats = (list: string[], run: (format: string) => unknown): MenuItem[] => list.map((f) => ({ label: t(`export.${f}`), run: () => run(f) }));
-  // the export list (standard item 28), the same under File > Export and the Export... button: a fixed list, what
-  // does not apply now is disabled
-  const exportItems: MenuItem[] = [
-    { label: t('export.table'), on: !!selectedTable, items: formats(TABLE_FORMATS, exportTable) },
-    { label: t('export.marked'), on: markList.length > 0, items: formats(TABLE_FORMATS, exportMarked) },
-    { label: t('export.tableSchema'), on: !!selectedTable, items: formats(TABLE_FORMATS, (f) => runExport(selectedTable, () => bridge?.ExportSchema?.(selectedTable, f))) },
-    { label: t('export.dbSchema'), on: tables.length > 0, items: formats(TABLE_FORMATS, (f) => runExport(dbName, () => bridge?.ExportSchema?.('', f))) },
-    { label: t('export.allCsv'), on: tables.length > 0, run: () => runExport(dbName, () => bridge?.ExportAllCSV?.()) },
-    { label: t('export.sql'), on: !!resultSql, items: formats(TABLE_FORMATS, (f) => runExport(sqlResultName, () => bridge?.ExportQuery?.(resultSql, f))) },
-    { label: t('export.searchAll'), on: !!shownHits?.length, run: () => runExport(dbName, () => bridge?.ExportSearch?.(tableSearch, (shownHits ?? []).map((h) => h.table))) },
-    { label: t('export.terms'), on: !!termsRes?.res.tables.length, items: formats(REPORT_FORMATS, exportTerms) },
-  ];
 
   const visibleTables = useMemo(() => {
     const words = searchWords(tableFilter);
     return favoritesFirst(words.length ? tables.filter((tb) => hasAllWords(normalizeText(tb), words)) : tables, favorites);
   }, [tables, tableFilter, favorites]);
 
-  // schema order = database column order (Go maps reach JS sorted by key); also gives empty tables a header
-  // memoized so the search index below is built once per load, not on every keystroke
-  const tableColumns = useMemo(() => (schema.length > 0 ? schema.map((c) => c.name) : Object.keys(rows[0] ?? {})), [schema, rows]);
-  // Data grid: the marked rows always on top, in table order, then the rows of the search that are not marked (only
-  // the marked ones with View > Only marked rows)
-  const dataRows = useMemo(() => {
-    if (onlyShown) return shownMarked;
-    if (shownMarked.length === 0) return rows;
-    const keys = new Set(shownMarked.map((r) => rowKey(r, tableColumns)));
-    return [...shownMarked, ...rows.filter((r) => !keys.has(rowKey(r, tableColumns)))];
-  }, [onlyShown, shownMarked, rows, tableColumns]);
-  const gridColumns = useMemo(
-    () => (view === 'sql' ? (result?.columns ?? []) : view === 'terms' ? (termGrid?.columns ?? []) : tableColumns),
-    [view, result, termGrid, tableColumns],
-  );
-  const gridRows = useMemo(() => (view === 'sql' ? (result?.rows ?? []) : view === 'terms' ? (termGrid?.rows ?? []) : dataRows), [view, result, termGrid, dataRows]);
-  // hidden columns only leave the Data grid: search, copy row and exports still use every column
-  const shownColumns = useMemo(() => (view === 'data' ? gridColumns.filter((c) => !hidden.has(c)) : gridColumns), [view, gridColumns, hidden]);
-  // numeric columns are right-aligned, header included (cells: by their value type)
-  const numericCols = useMemo(() => new Set(gridColumns.filter((c) => gridRows.some((r) => typeof r[c] === 'number'))), [gridColumns, gridRows]);
-  const hiddenCount = gridColumns.length - shownColumns.length;
-  // a column resized by hand keeps its width and cuts its cells (no "..."); the others fit their content
-  const colStyle = (col: string): React.CSSProperties | undefined => {
-    const w = view === 'data' ? widths[col] : undefined;
-    return w ? { width: w, minWidth: w, maxWidth: w, overflow: 'hidden' } : undefined;
-  };
-  // the search of the rows on screen, not of the one being typed: the counts below belong to those rows
-  const narrowed = filters.length > 0 || shownFind !== '';
-  // line under the Data grid (standard 13h): "{table}: rows 1 to 100 of 36,804" (with a search or filter "... found"),
-  // numbers in the format of the language; nothing to show keeps "showing 0 of 0 rows"
-  const num = (n: number) => groupDigits(n, lang);
-  // a modal window holds the focus: the rest of the screen is inert, so Tab never leaves it (review 30/11)
-  const dialogOpen = !!(about || colsOpen || question || exportAsk || displayWarn || prefsOpen); // shortcuts stop
-  const anyModal = dialogOpen || !!job;
   const appRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     for (const el of Array.from(appRef.current?.children ?? [])) el.toggleAttribute('inert', anyModal && !el.classList.contains('backdrop'));
   }, [anyModal]);
-  const pageText = () =>
-    rowCount === 0
-      ? tn(narrowed ? 'info.found' : 'info.showing', 0, shownTable, 0, 0)
-      : tn(narrowed ? 'info.pageFound' : 'info.page', rowCount, shownTable, num(page * limit + 1), num(page * limit + rows.length), num(rowCount));
-  const copyCell = () => sel && copyText(cellText(sel.row[sel.col]), t('copied.value'));
-  const copyRow = (withHeader: boolean) =>
-    sel && copyText(rowToTsv(gridColumns, sel.row, withHeader), t(withHeader ? 'copied.rowHeader' : 'copied.row'));
-  const copyLog = () => copyText(logLines.map((e) => e.line).join('\r\n'), t('copied.log'));
-  const filterBySel = () => sel && applyFilters(withFilter(filters, { column: sel.col, value: sel.row[sel.col] ?? null }));
-  const busy = job !== null;
   const nullText = showNull ? t('cell.null') : '';
-  // log collapsed: the most important unread line (error, then warning) takes the status bar
-  const shownStatus = logOpen ? { text: error || status, level: error ? 'error' : 'info', unread: 0 } : statusLine(logLines, readMark, status, error);
-  const viewName = (v: View) => t(`tab.${v}`); // "Schema" without the column count (standard item 15)
-
-  // F5 and File > Reopen: the open file again; nothing open: the file dialog (standard 14)
-  const reload = () => (openedPath ? openPath(openedPath) : loadDatabase());
-  const focusSearch = () => {
-    const focus = () => {
-      searchRef.current?.focus();
-      searchRef.current?.select();
-    };
-    if (view === 'data') return focus();
-    setView('data'); // only the Data tab has the search field (Schema, SQL and Terms have none, as Python)
-    setTimeout(focus); // the field exists after this render
-  };
-  const showView = (v: View) => {
-    if (tables.length === 0) return;
-    setView(v);
-    if (v === 'sql') setTimeout(() => sqlRef.current?.focus()); // the field exists after this render
-    if (v === 'terms') setTimeout(() => termsRef.current?.focus());
-  };
-  // View > Go to the table list (Ctrl+T): the focus on the open table of the list, or on its first table
-  const goTables = () => ((document.querySelector('.sidebar [aria-current]') ?? document.querySelector('.sidebar .table-item')) as HTMLElement | null)?.focus();
 
   latest.current = {
     ...{ openPath, loadDatabase, quit, reload, focusSearch, showView },
@@ -940,117 +324,11 @@ function App() {
     busy: () => busy,
   };
 
-  // menus drawn from data (standard item 28: every button has a menu item, the same tree in the 4 apps); items are
-  // disabled as their button
-  const radios = <V,>(values: V[], current: V, label: (v: V) => string, choose: (v: V) => void): MenuItem[] =>
-    values.map((v) => ({ label: label(v), checked: v === current, radio: true, run: () => choose(v) }));
-  const fileItems: MenuItem[] = [
-    { label: t('menu.open'), kbd: 'Ctrl+O', run: () => loadDatabase() },
-    { label: t('menu.openTyped'), run: openTyped },
-    { label: t('menu.reopen'), kbd: 'F5', run: reload },
-    { sep: true },
-    { label: t('menu.save'), kbd: 'Ctrl+S', on: !!dbName, run: () => save(false) },
-    { label: t('menu.saveAs'), kbd: 'Ctrl+Shift+S', on: !!dbName, run: () => save(true) },
-    { label: t('menu.export'), on: tables.length > 0, items: exportItems },
-    { sep: true },
-    { label: t('menu.close'), kbd: 'Ctrl+W', on: !!dbName, run: () => closeDatabase() },
-    { sep: true },
-    { label: t('menu.exit'), kbd: 'Ctrl+Q', run: () => quit() },
-  ];
-  const editItems: MenuItem[] = [
-    { label: t('cellmenu.copy'), kbd: 'Ctrl+C', on: !!sel, run: copyCell },
-    { label: t('cellmenu.copyRow'), kbd: 'Ctrl+Shift+C', on: !!sel, run: () => copyRow(false) },
-    { label: t('cellmenu.copyRowHeader'), on: !!sel, run: () => copyRow(true) },
-    { label: t('menu.copyLog'), on: logLines.length > 0, run: copyLog },
-    { sep: true },
-    { label: t('menu.search'), kbd: 'Ctrl+F', on: tables.length > 0, run: focusSearch },
-    { label: t('cellmenu.filter'), on: view === 'data' && !!sel, run: filterBySel },
-    { label: t('cellmenu.clear'), on: view === 'data' && filters.length > 0, run: () => applyFilters([]) },
-    { sep: true },
-    { label: t('menu.mark'), kbd: t('kbd.space'), on: view === 'data' && !!sel, run: () => sel && toggleMark(sel.row) },
-    { label: t('menu.unmarkAll'), on: markList.length > 0, run: unmarkAll },
-  ];
-  const viewItems: MenuItem[] = [
-    ...VIEWS.map((v, i): MenuItem => ({ label: viewName(v), kbd: `Ctrl+${i + 1}`, on: tables.length > 0, checked: view === v, radio: true, run: () => showView(v) })),
-    { sep: true },
-    { label: t('rows.label'), items: radios(ROW_LIMITS, limit, String, changeLimit) },
-    { label: t('cols.button'), on: view === 'data' && gridColumns.length > 0, run: () => setColsOpen(true) },
-    { label: t('scope.label'), on: view === 'data' && tables.length > 0, items: radios(SCOPES, scope, (s) => t(`scope.${s}`), setScope) },
-    { label: t('menu.onlyMarked'), on: markCount > 0, checked: onlyShown, run: () => setOnlyMarked(!onlyShown) },
-    { label: t('menu.goTables'), kbd: 'Ctrl+T', on: tables.length > 0, run: goTables },
-    { label: t('fav.toggle'), kbd: 'Ctrl+D', on: !!selectedTable, run: () => toggleFavorite(selectedTable) },
-    { sep: true },
-    { label: t('menu.runSql'), kbd: 'Ctrl+Enter', on: view === 'sql' && !!sql.trim() && !querying, run: () => runSql() },
-    { label: t('terms.run'), kbd: 'Enter', on: view === 'terms' && canSearchTerms, run: runTerms },
-    { sep: true },
-    { label: t('menu.log'), kbd: 'Ctrl+L', checked: logOpen, run: () => toggleLog() },
-  ];
-  const settingsItems: MenuItem[] = [
-    { label: t('menu.theme'), items: radios(THEMES, theme, (th) => t(`theme.${th}`), chooseTheme) },
-    { label: t('menu.language'), items: LANGS.map((l) => ({ label: t(`lang.${l}`), lang: l, checked: lang === l, radio: true, run: () => chooseLang(l) })) },
-    { label: t('menu.searchScope'), items: radios(SCOPES, defaultScope, (s) => t(`scope.${s}`), chooseDefaultScope) },
-    { label: t('menu.termMatch'), items: radios(MATCHES, defaultMatch, (m) => t(`terms.${m}`), chooseDefaultMatch) },
-    { label: t('menu.showNull'), checked: showNull, run: () => chooseShowNull(!showNull) },
-    { sep: true },
-    { label: t('menu.preferences'), run: () => setPrefsOpen('settings') },
-  ];
-  const menus: [MenuName, string, MenuItem[]][] = [
-    ['file', t('menu.file'), fileItems],
-    ['edit', t('menu.edit'), editItems],
-    ['view', t('menu.view'), viewItems],
-    ['settings', t('menu.settings'), settingsItems],
-    ['help', t('menu.help'), [{ label: t('about.title'), run: openAbout }]],
-  ];
-  const copyItems: MenuItem[] = [
-    { label: t('cellmenu.copy'), kbd: 'Ctrl+C', focus: true, run: copyCell },
-    { label: t('cellmenu.copyRow'), kbd: 'Ctrl+Shift+C', run: () => copyRow(false) },
-    { label: t('cellmenu.copyRowHeader'), run: () => copyRow(true) },
-  ];
-  // menu of a grid cell (standard item 14: the value filters, then the copies); Data adds the marks, Terms the copy of
-  // every row found and the report
-  const cellItems: MenuItem[] =
-    view === 'data'
-      ? [
-          { label: t('cellmenu.filter'), run: filterBySel },
-          { label: t('cellmenu.clear'), on: filters.length > 0, run: () => applyFilters([]) },
-          { sep: true },
-          ...copyItems,
-          { sep: true },
-          { label: t('menu.mark'), kbd: t('kbd.space'), run: () => sel && toggleMark(sel.row) },
-          { label: t('mark.export'), on: markList.length > 0, items: formats(TABLE_FORMATS, exportMarked) },
-          { label: t('menu.unmarkAll'), on: markList.length > 0, run: unmarkAll },
-        ]
-      : view === 'terms'
-        ? [...copyItems, { sep: true }, { label: t('terms.copyHits'), run: copyHits }, { label: t('export.terms'), items: formats(REPORT_FORMATS, exportTerms) }]
-        : copyItems;
-
-  const toggleMenu = (name: MenuName) => (e: React.MouseEvent) => {
-    e.stopPropagation(); // the window click handler would close it again
-    setMenu(null);
-    setOpenMenu(openMenu === name ? null : name);
-  };
-
   const menuButton = (name: MenuName, label: string) => (
     <button aria-haspopup="menu" aria-expanded={openMenu === name} onClick={toggleMenu(name)}>
       {label}
     </button>
   );
-
-  // keys of a grid: Ctrl+C copies the selected cell (unless the user marked text with the mouse: native copy),
-  // Ctrl+Shift+C its row, Space marks or unmarks its row (Data tab; on the box itself the box does it)
-  const gridKeys = (e: React.KeyboardEvent) => {
-    const k = e.key.toLowerCase();
-    const ctrl = e.ctrlKey || e.metaKey;
-    const action =
-      !sel ? null
-      : ctrl && k === 'c' && e.shiftKey ? () => copyRow(false)
-      : ctrl && k === 'c' && !window.getSelection()?.toString() ? copyCell
-      : e.key === ' ' && view === 'data' && !(e.target instanceof HTMLInputElement) ? () => toggleMark(sel.row)
-      : null;
-    if (!action) return;
-    e.preventDefault();
-    action();
-  };
 
   const grid = (
     <table>

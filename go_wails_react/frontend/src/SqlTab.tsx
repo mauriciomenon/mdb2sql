@@ -1,0 +1,40 @@
+// SQL tab: one read-only query at a time, the result in the grid
+import './SqlTab.css';
+import type { WithSettings } from './App';
+import { getWailsBridge, sqlErrorSummary } from './logic';
+
+export function useSql(app: WithSettings) {
+  const { limit, setErrorText, setLogLines, setQuerying, setResult, setResultSql, setSel, sql, sqlReq, t } = app;
+  const { addLog, setError } = app;
+  async function runSql(rowLimit = limit) {
+    if (!sql.trim()) return;
+    setError('');
+    setSel(null);
+    // Go runs one query at a time: this one cancels the previous, whose answer is dropped here
+    const req = ++sqlReq.current;
+    setQuerying(true);
+    try {
+      const bridge = getWailsBridge();
+      if (!bridge.RunQuery) throw new Error(t('err.bridge'));
+      const res = await bridge.RunQuery(sql, rowLimit);
+      if (req !== sqlReq.current) return;
+      setResult({ columns: res.columns ?? [], rows: res.rows ?? [], more: res.more });
+      setResultSql(sql);
+      // a query that ran fine takes the earlier SQL error off the status bar (the log keeps it)
+      setLogLines((old) => (old.some((e) => e.sql && !e.cleared) ? old.map((e) => (e.sql ? { ...e, cleared: true } : e)) : old));
+    } catch (err) {
+      if (req !== sqlReq.current) return;
+      setResult(null); // an error clears the old grid
+      setResultSql('');
+      // status bar: one translated line; the engine's full text (LINE 1, carets) goes to the log
+      const full = err instanceof Error ? err.message : String(err);
+      // a refused writing command is shown as is, without "SQL query error:", as Python and Tauri (review 1.4.1)
+      const short = full === t('err.sqlReadOnly') ? full : t('sql.error', sqlErrorSummary(full));
+      setErrorText(short);
+      addLog(full, 'error', short, true);
+    } finally {
+      if (req === sqlReq.current) setQuerying(false);
+    }
+  }
+  return { runSql };
+}

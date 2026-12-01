@@ -1,0 +1,164 @@
+// The open file: open (dialog, typed path, drop, F5), close, and the questions on exit
+import type { WithDialogs } from './App';
+import type { Question } from './types';
+import { getWailsBridge } from './logic';
+
+export function useDatabase(app: WithDialogs) {
+  const { countReq, dbName, defaultScopeRef, job, limit, openedPath, pathText, quitting, searchReq } = app;
+  const { setConverted, setCounts, setDbName, setFilter, setFilters, setJob, setMarks, setOnlyMarked } = app;
+  const { setOpenedPath, setOpenMenu, setPathText, setProgress, setQuerying, setQuestion, setResult } = app;
+  const { setResultSql, setRows, setSchema, setScope, setSearch, setSel, setSelectedTable, setSource } = app;
+  const { setStatusText, setTableFilter, setTables, setTableSearch, setTermsRes, setTermsTable, sqlReq, t } = app;
+  const { tableReq, termsReq, tn, fail, setError, setStatus, loadTable, save } = app;
+  // nothing of the previous file may survive: pending answers, rows, SQL result and what Export would write
+  function clearDatabase() {
+    tableReq.current++;
+    sqlReq.current++;
+    searchReq.current++;
+    countReq.current++;
+    setQuerying(false);
+    setTables([]);
+    setCounts({});
+    setSelectedTable('');
+    setRows([]);
+    setSchema([]);
+    setFilters([]);
+    setSel(null);
+    setResult(null);
+    setResultSql('');
+    setDbName('');
+    setOpenedPath('');
+    setSource('');
+    setConverted(false);
+    // the marks and the term search belong to the file (Close, another file and Reopen clear them)
+    setMarks({});
+    setOnlyMarked(false);
+    termsReq.current++;
+    setTermsRes(null);
+    setTermsTable('');
+  }
+
+  const ask = (q: Question) =>
+    new Promise<string | null>((resolve) =>
+      setQuestion({
+        ...q,
+        resolve: (answer) => {
+          setQuestion(null);
+          resolve(answer);
+        },
+      }),
+    );
+  // File > Exit, Ctrl+Q and the window close button (standard item 27). An export running asks first: Back or Exit
+  // (Exit cancels it, no half-written file); a term or table search just stops. Then, with the SQLite converted from an
+  // Access file not saved: Save | Back, Exit; Save opens the save dialog, and cancelled there the question comes back.
+  async function quit() {
+    setOpenMenu(null);
+    if (quitting.current) return;
+    quitting.current = true;
+    try {
+      const b = window.go?.main?.App;
+      if (job?.kind === 'export') {
+        const back = { key: 'btn.back', value: 'back', cls: 'end' };
+        if ((await ask({ title: t('exportRun.title'), text: t('exportRun.text', job.what), buttons: [back, { key: 'menu.exit', value: 'exit' }] })) !== 'exit') return;
+      }
+      if (job) await b?.CancelJob?.();
+      for (;;) {
+        const name = (await b?.PendingConversion?.()) ?? '';
+        if (!name) break;
+        const answer = await ask({
+          title: t('exit.title'),
+          text: t('exit.text', name),
+          buttons: [
+            { key: 'menu.save', value: 'save', cls: 'primary' },
+            { key: 'btn.back', value: 'back', cls: 'end' },
+            { key: 'menu.exit', value: 'exit' },
+          ],
+        });
+        if (answer === 'exit') break;
+        if (answer !== 'save') return; // Back, Esc or the x of the question
+        await save(false);
+      }
+      if (b?.Exit) await b.Exit(); // Go closes the window; leaving deletes the converted SQLite
+      else window.runtime?.Quit?.();
+    } finally {
+      quitting.current = false;
+    }
+  }
+
+  // File > Close: nothing is asked; an unsaved converted SQLite is deleted and the Log says so (Go)
+  async function closeDatabase() {
+    setOpenMenu(null);
+    const name = dbName;
+    try {
+      clearDatabase(); // first: Go stops the running search or query, and their "cancelled" answers must be dropped
+      await window.go?.main?.App?.CloseDatabase?.();
+      setStatus(t('status.closed', name));
+    } catch (err) {
+      fail(err);
+    }
+  }
+
+  // File > Open..., Open... of the path bar and Ctrl+O: the native file dialog, then the file chosen opens
+  async function loadDatabase() {
+    setError('');
+    try {
+      const bridge = getWailsBridge();
+      if (!bridge.SelectDatabase) throw new Error(t('err.bridge'));
+      const path = await bridge.SelectDatabase();
+      if (!path) return; // dialog cancelled
+      await openPath(path);
+    } catch (err) {
+      fail(err, t('status.loadError'));
+    }
+  }
+
+  // the path of the top bar field (Enter, File > Open the typed path); an empty field opens the file dialog (standard 14)
+  const openTyped = () => (pathText.trim() ? openPath(pathText.trim()) : loadDatabase());
+
+  // another file (or the same one again, F5): the open one is left without a question (Go deletes its unsaved SQLite)
+  async function openPath(path: string) {
+    setError('');
+    if (path) setPathText(path);
+    setJob({ kind: 'load', text: t('job.loading') });
+    setProgress(null);
+    setStatusText(t('status.loading'));
+    try {
+      const bridge = getWailsBridge();
+      clearDatabase();
+      const tableList = (await bridge.LoadDatabase(path)) ?? [];
+      // Go knows which file an empty path resolved to (MDB2SQL_DB_PATH or the bundled sample)
+      const name = (await bridge.DatabaseName?.()) || path.split(/[\\/]/).pop() || 'sample.duckdb';
+      const opened = (await bridge.DatabasePath?.()) || path;
+      setPathText(opened);
+      setOpenedPath(opened);
+      setSource((await bridge.SourceKind?.()) || '');
+      setConverted(!!(await bridge.PendingConversion?.()));
+      setDbName(name);
+      setTables(tableList);
+      // the row counts come after the list (a file with many tables shows at once); another file drops them
+      const req = ++countReq.current;
+      Promise.resolve(bridge.TableCounts?.())
+        .then((c) => req === countReq.current && c && setCounts(Object.fromEntries(tableList.map((tb, i) => [tb, c[i]]))))
+        .catch((err) => req === countReq.current && fail(err));
+      // another file starts clean: no table list filter, no Data search, the search scope of Settings
+      setFilter('');
+      setTableFilter('');
+      setSearch('');
+      setTableSearch('');
+      setScope(defaultScopeRef.current);
+      // the Advanced Search scope stays as chosen (saved default or this run's Preferences), as Python and Tauri: it
+      // was forced to "All tables" on every open, losing a saved "This table" (review 1.4.1)
+      setStatus(tn('status.loaded', tableList.length, name, tableList.length));
+      if (tableList.length > 0) await loadTable(tableList[0], limit, undefined, '');
+    } catch (err) {
+      setDbName('');
+      setSource('');
+      fail(err, t('status.loadError'));
+    } finally {
+      setJob(null);
+    }
+  }
+  // F5 and File > Reopen: the open file again; nothing open: the file dialog (standard 14)
+  const reload = () => (openedPath ? openPath(openedPath) : loadDatabase());
+  return { clearDatabase, ask, quit, closeDatabase, loadDatabase, openTyped, openPath, reload };
+}
