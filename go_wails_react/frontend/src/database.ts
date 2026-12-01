@@ -4,7 +4,7 @@ import type { Question } from './types';
 import { getWailsBridge } from './logic';
 
 export function useDatabase(app: WithDialogs) {
-  const { countReq, dbName, defaultScopeRef, job, limit, openedPath, pathText, quitting, searchReq } = app;
+  const { countReq, dbName, defaultScopeRef, job, limit, openedPath, pathText, question, quitting, searchReq } = app;
   const { setConverted, setCounts, setDbName, setFilter, setFilters, setJob, setMarks, setOnlyMarked } = app;
   const { setOpenedPath, setOpenMenu, setPathText, setProgress, setQuerying, setQuestion, setResult } = app;
   const { setResultSql, setRows, setSchema, setScope, setSearch, setSel, setSelectedTable, setSource, setSqlError } = app;
@@ -39,16 +39,19 @@ export function useDatabase(app: WithDialogs) {
     setTermsTable('');
   }
 
+  // a question over another (the window closed while Go asks whether to replace a file): the one below is answered as
+  // its x, so nobody waits for it forever (external review 01/12)
   const ask = (q: Question) =>
-    new Promise<string | null>((resolve) =>
+    new Promise<string | null>((resolve) => {
+      question?.resolve(null);
       setQuestion({
         ...q,
         resolve: (answer) => {
           setQuestion(null);
           resolve(answer);
         },
-      }),
-    );
+      });
+    });
   // File > Exit, Ctrl+Q and the window close button (standard item 27). An export running asks first: Back or Exit
   // (Exit cancels it, no half-written file); a term or table search just stops. Then, with the SQLite converted from an
   // Access file not saved: Save | Back, Exit; Save opens the save dialog, and cancelled there the question comes back.

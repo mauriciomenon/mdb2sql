@@ -187,7 +187,7 @@ function QuestionDialog({ title, text, buttons, resolve, t }: Question & { resol
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && resolve(null);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [resolve]); // Esc answers the question on screen, also when another took its place (external review 01/12)
   return (
     <div className="backdrop">
       <div className="about conversion" role="dialog" aria-modal="true" aria-labelledby="question-title">

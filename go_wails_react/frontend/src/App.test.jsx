@@ -1030,12 +1030,14 @@ describe('App IPC flow', () => {
   // Windows); No by default, Esc and the x = No
   it('asks in the app whether to replace a file, No by default, Esc and the x = No', async () => {
     let replaceAsked;
+    let exitAsked;
     const EventsOn = vi.fn((name, cb) => {
       if (name === 'replace-ask') replaceAsked = cb;
+      if (name === 'exit-asked') exitAsked = cb;
       return () => {};
     });
     const ReplaceAnswer = vi.fn(async () => {});
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, ReplaceAnswer } } }, runtime: { EventsOn } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, ReplaceAnswer, PendingConversion: vi.fn(async () => 'DB3.accdb') } } }, runtime: { EventsOn } });
     render(<App />);
     const asked = async (title) => {
       act(() => {
@@ -1058,6 +1060,19 @@ describe('App IPC flow', () => {
     dialog = await asked('Save');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Yes' }));
     await waitFor(() => expect(ReplaceAnswer).toHaveBeenLastCalledWith(true));
+    // the window closed while Go asks: the exit question goes over it and the one below is answered No (Go waited
+    // forever); Esc answers the one on screen, so Ctrl+Q asks again (external review 01/12)
+    await asked('Export');
+    act(() => {
+      exitAsked();
+    });
+    await screen.findByRole('dialog', { name: 'Converted SQLite file' });
+    await waitFor(() => expect(ReplaceAnswer).toHaveBeenCalledTimes(4));
+    expect(ReplaceAnswer).toHaveBeenLastCalledWith(false);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
+    await screen.findByRole('dialog', { name: 'Converted SQLite file' });
     expect(LANGS.map((l) => [translate(l, 'btn.yes'), translate(l, 'btn.no')])).toEqual([['Yes', 'No'], ['Sim', 'Não'], ['Sí', 'No']]);
   });
 
