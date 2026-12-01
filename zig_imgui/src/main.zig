@@ -750,14 +750,25 @@ fn messageBox(text_utf8: []const u8, icon: platform.Icon) void {
     platform.messageBox(main_io, app_title, text_utf8, icon);
 }
 
-// Panico (checagem de seguranca do ReleaseSafe): mostra a mensagem antes de encerrar, em vez de sumir calado
+// Panico (checagem de seguranca do ReleaseSafe): grava o motivo e a pilha (crashlog.zig) e mostra a mensagem antes de
+// encerrar, em vez de sumir calado
 pub const panic = std.debug.FullPanic(panicBox);
 
 fn panicBox(msg: []const u8, ret_addr: ?usize) noreturn {
+    dbm.crashlog.panicked(msg, ret_addr orelse @returnAddress());
     var buf: [1200]u8 = undefined;
     messageBox(i18n.fmt(&buf, "err_internal", .{msg}), .err);
     std.debug.defaultPanic(msg, ret_addr);
 }
+
+// Falha de memoria (tambem no DuckDB e no sqlite_scanner), pega pelo tratador do Zig: grava o motivo e a pilha e segue
+// o padrao (stderr e saida 3)
+pub const debug = struct {
+    pub fn handleSegfault(addr: ?usize, name: []const u8, ctx: ?std.debug.CpuContextPtr) noreturn {
+        dbm.crashlog.faulted(addr, name, ctx);
+        std.debug.defaultHandleSegfault(addr, name, ctx);
+    }
+};
 
 // ------------------------------------------------------------------- tema
 
@@ -4090,6 +4101,9 @@ fn run(init: std.process.Init) !void {
     const arena = init.arena.allocator();
     log_gpa = init.gpa;
     defer session_log.deinit(init.gpa);
+    // uma queda grava o motivo e a pilha ao lado do zig-imgui.ini (crashlog.zig)
+    const prefs_path = try settings.prefsPath(arena, @import("builtin").os.tag, init.environ_map);
+    if (prefs_path) |p| dbm.crashlog.setDir(std.fs.path.dirname(p) orelse "");
 
     // Arquivos que vem junto do programa (pasta do exe): extensao sqlite e mdbtools/
     const exe_dir = std.process.executableDirPathAlloc(init.io, arena) catch "";
@@ -4120,7 +4134,7 @@ fn run(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(arena);
     // --capture: auxiliar de teste (README-BUILD.txt); nao le nem grava as configuracoes salvas
     const capture_opts: ?dbm.capture.Options = if (capture_on) (dbm.capture.parse(args) catch return showUsage()) else null;
-    if (capture_opts == null) if (try settings.prefsPath(arena, @import("builtin").os.tag, init.environ_map)) |p| {
+    if (capture_opts == null) if (prefs_path) |p| {
         app.prefs_path = p;
         app.prefs = settings.Settings.load(init.io, app.prefs_path);
     };

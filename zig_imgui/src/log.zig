@@ -115,27 +115,23 @@ pub const Once = struct {
     }
 };
 
-// Hora local "HH:MM:SS"
-pub fn localTime(buf: *[8]u8) []const u8 {
-    var h: u32 = 0;
-    var m: u32 = 0;
-    var s: u32 = 0;
+// Data e hora local: ano, mes, dia, hora, minuto, segundo (zeros se o sistema nao responder)
+pub fn localNow() [6]u32 {
     if (builtin.os.tag == .windows) {
         var st: SYSTEMTIME = undefined;
         GetLocalTime(&st);
-        h = st.hour;
-        m = st.minute;
-        s = st.second;
-    } else {
-        const now = time(null);
-        var tm: Tm = undefined;
-        if (localtime_r(&now, &tm) != null) {
-            h = @intCast(tm.hour);
-            m = @intCast(tm.min);
-            s = @intCast(tm.sec);
-        }
+        return .{ st.year, st.month, st.day, st.hour, st.minute, st.second };
     }
-    return std.fmt.bufPrint(buf, "{d:0>2}:{d:0>2}:{d:0>2}", .{ h, m, s }) catch buf;
+    const now = time(null);
+    var tm: Tm = undefined;
+    if (localtime_r(&now, &tm) == null) return @splat(0);
+    return .{ @intCast(tm.year + 1900), @intCast(tm.mon + 1), @intCast(tm.mday), @intCast(tm.hour), @intCast(tm.min), @intCast(tm.sec) };
+}
+
+// Hora local "HH:MM:SS"
+pub fn localTime(buf: *[8]u8) []const u8 {
+    const n = localNow();
+    return std.fmt.bufPrint(buf, "{d:0>2}:{d:0>2}:{d:0>2}", .{ n[3], n[4], n[5] }) catch buf;
 }
 
 const SYSTEMTIME = extern struct { year: u16, month: u16, day_of_week: u16, day: u16, hour: u16, minute: u16, second: u16, ms: u16 };
