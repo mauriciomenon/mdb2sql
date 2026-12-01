@@ -90,7 +90,7 @@ Tabs:
   Columns fit the header name and the longest loaded value, so nothing is cut with "..." (only above 1,200 px; the
   tooltip shows the full text; header tooltip: name and type).
   - **Columns...**: check boxes in a grid that follows the dialog width (1 to 6 per row,
-    4 at the default window size), a filter field on top, "Show all" / "Hide all" (only the columns the filter
+    4 at the default window size), a filter field on top with "N of M visible" at its right, "Show all" / "Hide all" (only the columns the filter
     shows) and "Close"; each change applies at once; one column always stays visible. With several boxes selected,
     checking one checks them all. Right-click on a column header: "Size column to fit", "Size all columns to fit",
     "Hide this column", "Columns...", "Show all columns" (only with a hidden column) and the list of the columns
@@ -168,7 +168,8 @@ Menus:
   session with the time, in the app font like the rest of the window (selectable, Ctrl+C, "Copy all"). It always starts collapsed; the arrow in its header and the arrow at the left of the status bar collapse and expand it. While
   it is collapsed, the status bar shows the most important message (last error in red, then last warning, then
   the last action) and, at its right end, the number of errors and warnings not seen yet; a click on the message
-  opens the log. Right-click on the status bar: Copy (the whole message) and Log. Numeric columns and their headers
+  opens the log. The status bar is one line: a long message ends with "…" and its tooltip has the whole text.
+  Right-click on the status bar: Copy (the whole message) and Log. Numeric columns and their headers
   are right-aligned.
 - **Settings**: Theme (System, Light or Dark; switching changes the whole window), Language (English by default,
   Português (Brasil), Español; applies at once), Default search scope (All tables by default, or This table;
