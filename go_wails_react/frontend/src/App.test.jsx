@@ -5,7 +5,8 @@ import React from 'react';
 import { readdirSync, readFileSync } from 'node:fs';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { vi, beforeEach } from 'vitest';
-import App, { aboutLines, clampLogHeight, clipText, columnCellWidth, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, termLines, groupDigits, rowKey, rowToTsv, searchRows, statusLine, tsvField, withFilter } from './App.tsx';
+import App, { columnCellWidth } from './App.tsx';
+import { aboutLines, clampLogHeight, clipText, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, termLines, groupDigits, rowKey, rowToTsv, searchRows, statusLine, tsvField, withFilter } from './logic';
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
 const tables = ['RANGER_SOACCU', 'RANGER_SOGEN'];
@@ -30,6 +31,13 @@ const en = (key, ...args) => translate('en', key, ...args);
 const readCss = () =>
   readdirSync('src')
     .filter((f) => f.endsWith('.css'))
+    .sort()
+    .map((f) => readFileSync(`src/${f}`, 'utf8'))
+    .join('\n');
+// the code of the screen: App.tsx and the modules split from it (1.4.1), tests and type declarations out
+const readSources = () =>
+  readdirSync('src')
+    .filter((f) => /\.tsx?$/.test(f) && !/\.(test|d)\.tsx?$/.test(f))
     .sort()
     .map((f) => readFileSync(`src/${f}`, 'utf8'))
     .join('\n');
@@ -2277,7 +2285,7 @@ describe('language catalogs', () => {
 
   // static lints of App.tsx (the 2 tests below): every branch, also the error texts no test reaches; the screen itself is
   // checked by running the App in 'show no text outside the catalogs on any screen, menu or dialog'
-  const source = readFileSync('src/App.tsx', 'utf8');
+  const source = readSources();
 
   it('have the same keys in the three languages, none empty', () => {
     const keys = Object.keys(CATALOGS.en).sort();

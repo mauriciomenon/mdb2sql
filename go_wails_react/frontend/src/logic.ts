@@ -1,0 +1,166 @@
+// Rules without React: constants, terms, TSV copy, filters, the About lines, progress, log and status lines
+import { groupDigits, LANGS, translate, type T } from './i18n';
+import type { AppInfo, Filter, Ignore, LogEntry, Match, Progress, Row, Scope, TableHits, Theme, View } from './types';
+
+export const ROW_LIMITS = [100, 500, 1000]; // more would render too many cells (130-column tables)
+export const TYPING_PAUSE = 300; // ms without typing before the table list filter and the Data search apply (Enter: at once)
+export const THEMES: Theme[] = ['system', 'light', 'dark'];
+export const SCOPES: Scope[] = ['table', 'all'];
+export const MATCHES: Match[] = ['whole', 'contains'];
+export const VIEWS: View[] = ['data', 'schema', 'sql', 'terms']; // tab order: Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+4
+export const TABLE_FORMATS = ['csv', 'xlsx']; // Export > ... > CSV... / Excel (.xlsx)...
+export const REPORT_FORMATS = ['xlsx', 'csv', 'sqlite', 'duckdb']; // Export > Term search report
+// standard 22: every button of the top bar and of the Advanced Search has the size of the longest of their texts in the
+// 3 languages (Sized), never the size of its own text
+export const SAME_BUTTONS = LANGS.flatMap((l) =>
+  ['top.open', 'top.export', 'terms.clear', 'terms.search', 'terms.preferences', 'terms.copyRows', 'terms.save', 'status.copy'].map((k) => translate(l, k)),
+);
+// key Go puts in each Data row with the engine's rowid of that row (never a column name): marked rows are told apart by it
+export const ROWID = '\u0000rowid';
+export const NO_ROWS: Row[] = []; // one empty list, so the grid memos keep it between renders
+export const sumRows = (hits: TableHits[]) => hits.reduce((n, h) => n + h.rows, 0);
+// the copied text: on Windows with CRLF line ends, a cell with line breaks too, as Python, Tauri and Zig (review 1.4.1)
+export const clipText = (text: string, windows = /Windows/.test(globalThis.navigator?.userAgent ?? '')) =>
+  windows ? text.replace(/\r?\n/g, '\r\n') : text;
+export { groupDigits }; // the thousands mark (i18n.ts): every count passed to a text gets it
+export const clampNavWidth = (w: number) => Math.round(Math.min(Math.max(160, w), Math.max(160, window.innerWidth / 2)));
+
+// Table list with favorites (standard item 34): the favorite tables of the list first, in alphabetical order, then the
+// others as they were; a favorite name the open file does not have is simply not in the list
+export const favoritesFirst = (tables: string[], favorites: Set<string>) => [
+  ...tables.filter((tb) => favorites.has(tb)).sort(),
+  ...tables.filter((tb) => !favorites.has(tb)),
+];
+
+// What tells a row apart from the others of its table: the engine's rowid when Go sent one, else all its values (rows
+// equal in every value are then marked together)
+export const rowKey = (row: Row, columns: string[]) => (ROWID in row ? `#${row[ROWID]}` : JSON.stringify(columns.map((c) => row[c] ?? null)));
+
+// The lines of the terms box; the line break at the end of a paste from Excel does not start one more line
+// the lines of the box (CRLF, LF or CR, as in the other three); the line break at the end of an Excel paste starts no
+// line and the empty box has none. "N input lines" is how many (BRIEF 22: the preferences do not change it)
+export const termLines = (text: string) => (text === '' ? [] : text.replace(/(\r\n|\n|\r)$/, '').split(/\r\n|\n|\r/));
+
+// Terms of the text pasted in the Terms tab: one per line, without the spaces at the ends (the line is one term, its
+// inner spaces kept); blank lines and lines with only "-" dropped unless the preferences keep them (standard 22); a
+// term already in the list (ignoring case, as the search does) counts as repeated and is searched once (Go: CleanTerms)
+export function parseTerms(text: string, ignore: Ignore = { blank: true, dash: true }) {
+  const seen = new Set<string>();
+  const terms: string[] = [];
+  let repeated = 0;
+  for (const line of termLines(text)) {
+    const term = line.trim();
+    if ((ignore.blank && !term) || (ignore.dash && term === '-')) continue;
+    if (seen.has(term.toLowerCase())) repeated++;
+    else {
+      seen.add(term.toLowerCase());
+      terms.push(term);
+    }
+  }
+  return { terms, repeated };
+}
+
+// The lines of the About dialog, the same in the 4 versions (standard 18b), in this order, technical text only; then
+// the GitHub / GitLab links (REPOS). Version from wails.json, commit and date written by the build, runtimes read now.
+export function aboutLines(info: AppInfo, t: T): string[] {
+  const v = (s = '') => s.replace(/^v/, '');
+  const tools = [info.sqlite && `SQLite ${v(info.sqlite)}`, `DuckDB ${v(info.duckdb)}`, info.mdbtools].filter(Boolean).join(', ');
+  return [
+    'MDB2SQL (Go)',
+    info.commit ? t('about.version', info.version, info.commit, info.buildDate ?? '') : t('about.versionDev', info.version),
+    [`Go ${info.go}`, `Wails ${v(info.wails)}`, info.webview].filter(Boolean).join(', '),
+    t('about.tools', tools),
+    t('about.odbc'),
+    `${t('about.author')}: Mauricio Menon`,
+    `${t('about.license')}: GPLv2`,
+  ];
+}
+export const REPOS: [string, string][] = [
+  ['GitHub', 'https://github.com/mauriciomenon/mdb2sql'],
+  ['GitLab', 'https://gitlab.com/mauricio.menon/mdb2sql'],
+];
+
+// Texto do filtro ativo: SIGLA = 'U9A' | ID = 7 | NOTE IS NULL
+export function filterLabel(f: Filter): string {
+  if (f.value === null || f.value === undefined) return `${f.column} IS NULL`;
+  return `${f.column} = ${typeof f.value === 'string' ? `'${f.value}'` : String(f.value)}`;
+}
+
+// Um filtro por coluna: filtrar de novo a mesma coluna troca o valor (dois valores com AND nao casariam nada)
+export const withFilter = (filters: Filter[], f: Filter) => [...filters.filter((x) => x.column !== f.column), f];
+
+export const cellText = (v: unknown) => String(v ?? '');
+
+// Schema > Nullable: Go sends YES/NO; shown translated (Sim/Nao, Si/No, Yes/No)
+export const nullableText = (v: string, t: T) => (v === 'YES' ? t('schema.yes') : v === 'NO' ? t('schema.no') : v);
+
+// Text a grid cell shows: NULL as nullText (Settings > Show NULL: "NULL" or empty); copy and search use cellText
+export const gridText = (v: unknown, nullText: string) => (v === null || v === undefined ? nullText : String(v));
+
+// Regra de colagem do Excel/Sheets: campo com TAB, quebra de linha ou aspas vai entre aspas, com aspas dobradas
+// !T: Without the quoting, a TAB or line break inside a value would shift the pasted cells
+export function tsvField(v: unknown): string {
+  const s = cellText(v);
+  return /[\t\r\n"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function rowToTsv(columns: string[], row: Row, withHeader: boolean): string {
+  const line = columns.map((c) => tsvField(row[c])).join('\t');
+  return withHeader ? `${columns.map(tsvField).join('\t')}\r\n${line}` : line;
+}
+
+// Minusculas sem acentos (NFD e remove as marcas combinantes): "EXCITAÇÃO" -> "excitacao", "ñ" -> "n"
+export const normalizeText = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+
+// Palavras da busca ja normalizadas; vazio = sem filtro
+export const searchWords = (query: string) => normalizeText(query).split(/\s+/).filter(Boolean);
+
+// Casa quando TODAS as palavras aparecem no texto (uma celula ou um nome de tabela), em qualquer ordem
+export const hasAllWords = (text: string, words: string[]) => words.every((w) => text.includes(w));
+
+// Celulas normalizadas de cada linha; montado uma vez por carga, nao a cada tecla
+export const rowSearchText = (rows: Row[], columns: string[]) =>
+  rows.map((r) => columns.map((c) => normalizeText(cellText(r[c]))));
+
+// Linha casa quando UMA celula contem todas as palavras (aba SQL; a aba Data pesquisa no banco, em Go)
+export function searchRows(rows: Row[], columns: string[], query: string, index?: string[][]): Row[] {
+  const words = searchWords(query);
+  if (words.length === 0) return rows;
+  const cells = index ?? rowSearchText(rows, columns);
+  return rows.filter((_, i) => cells[i].some((cell) => hasAllWords(cell, words)));
+}
+
+// Go counts tables when it loads or exports a database and rows when it exports one table or result
+export function progressText(verb: string, p: Progress | null, t: T): string {
+  if (!p?.label) return verb;
+  return p.total > 0 ? t('progress.of', verb, p.label, p.done, p.total) : t('progress.count', verb, p.label, p.done);
+}
+
+// Linha do painel Log: hora local HH:MM:SS + texto
+export const logLine = (text: string, at = new Date()) => `${at.toTimeString().slice(0, 8)}  ${text}`;
+
+// First line of a message (the status bar shows one line; the log keeps the whole text)
+export const firstLine = (s: string) => s.split(/\r?\n/).find((l) => l.trim() !== '')?.trim() ?? '';
+
+// Engine error of the SQL tab in one line: 'Parser Error: syntax error at or near "selec"\n\nLINE 1...' becomes
+// 'syntax error at or near "selec"'
+export const sqlErrorSummary = (s: string) => firstLine(s).replace(/^[A-Za-z ]*Error:\s*/, '');
+
+// Log panel height: about 10% of the window, at least 3 lines of the 13 px log font, at most 25% of the window
+export const LOG_MIN = 68;
+export const clampLogHeight = (h: number, windowHeight: number) => Math.round(Math.max(LOG_MIN, Math.min(h, windowHeight * 0.25)));
+
+// Status bar with the log collapsed: the last unread error, else the last unread warning, else the status
+export function statusLine(entries: LogEntry[], readMark: number, status: string, error: string) {
+  const unread = entries.slice(readMark).filter((e) => e.level !== 'info' && !e.cleared);
+  const pick = unread.findLast((e) => e.level === 'error') ?? unread.findLast((e) => e.level === 'warn');
+  return { text: pick?.text ?? (error || status), level: pick?.level ?? (error ? 'error' : 'info'), unread: unread.length };
+}
+
+export function getWailsBridge() {
+  const bridge = window.go?.main?.App;
+  if (!bridge) {
+    throw new Error('IPC bridge not available');
+  }
+  return bridge;
+}
