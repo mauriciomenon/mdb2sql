@@ -155,7 +155,7 @@ def test_every_dialog_keeps_its_contents_inside_and_equal_buttons(qtbot, real_fo
 @pytest.mark.parametrize("language", ["en", "es", "pt_BR"])
 def test_progress_dialogs_keep_the_dialog_rules(qtbot, real_font, language: str) -> None:
     # o progresso de exportar, de Salvar e da Pesquisa Avancada (o mesmo _start_job) segue as regras dos outros
-    # dialogos: nada fora, margem de 20 px com o Cancelar no canto (decisao 15)
+    # dialogos: nada fora, Cancelar de 29 px na largura comum (decisao 2), margem de 20 px com ele no canto (15)
     from backend.export import Cancelled
 
     def slow(_report, cancel):
@@ -175,7 +175,7 @@ def test_progress_dialogs_keep_the_dialog_rules(qtbot, real_font, language: str)
             start()
             dialog = win.findChild(QProgressDialog)
             QApplication.processEvents()
-            found += problems(dialog) + margin_problems(dialog)
+            found += problems(dialog) + button_problems(dialog, win.open_button.width()) + margin_problems(dialog)
             dialog.findChild(QAbstractButton).click()
             qtbot.waitUntil(lambda: win._job is None and not win.findChildren(QProgressDialog), timeout=30000)
         assert found == [], "\n".join(found)

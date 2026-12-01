@@ -207,6 +207,10 @@ class ProgressDialog(QProgressDialog):
     !T: label at y=0; they are placed again here after its own layout, and sizeHint counts the same parts
     """
 
+    def __init__(self, label: str, parent: QWidget) -> None:
+        super().__init__(label, tr("button.cancel"), 0, 0, parent)
+        same_size([self.findChild(QPushButton)], every_language("button.cancel"))  # como os outros (decisao 2)
+
     def _parts(self) -> tuple[QLabel, QProgressBar, QPushButton]:
         return self.findChild(QLabel), self.findChild(QProgressBar), self.findChild(QPushButton)
 

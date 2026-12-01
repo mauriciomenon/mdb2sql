@@ -308,7 +308,7 @@ class Exporting:
         Enquanto ele roda a janela nao aceita mais nada, menos sair (X, Alt+F4, Ctrl+Q): closeEvent pergunta antes
         quando e uma exportacao (`exporting` = nome do arquivo)."""
         cancel = threading.Event()
-        dialog = ProgressDialog(label, tr("button.cancel"), 0, 0, self)
+        dialog = ProgressDialog(label, self)
         dialog.setWindowTitle(title)
         dialog.setMinimumDuration(0)
         dialog.setAutoClose(False)
