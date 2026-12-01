@@ -9,13 +9,28 @@
   margin-top: 12px;
 }
 
-/* the Preferences windows: one item per line under the title of its group, a faint line between the groups */
+/* the Preferences windows: one item per line under the title of its group, a faint line between the groups; as
+   Python, the one of the tab at least 340 px, Settings > Preferences at least 460, both growing with their content
+   (dialog standard 1.4.1, decision 14) */
 .prefs {
-  width: min(460px, 100%);
+  min-width: min(340px, 100%);
 }
 
-.prefs .tabs {
+.prefs.settings {
+  min-width: min(460px, 100%);
+}
+
+.prefs .view-tabs {
   margin: 8px 0;
+}
+
+/* both pages of Settings > Preferences in one cell (the other one hidden): one size on either tab */
+.pref-pages {
+  display: grid;
+}
+
+.pref-pages > .pref-page {
+  grid-area: 1 / 1;
 }
 
 .pref-page {

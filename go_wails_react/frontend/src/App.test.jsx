@@ -1175,6 +1175,47 @@ describe('App IPC flow', () => {
     expect(LANGS.map((l) => translate(l, 'job.savingTo', 'x'))).toEqual(['Saving to x', 'Salvando em x', 'Guardando en x']);
   });
 
+  // dialog standard 1.4.1 (GO-A7, GO-A8, decisions 11, 14): the Preferences of the tab at least 340 px and Settings >
+  // Preferences at least 460, both growing with their content (no fixed 460), the second one the same size on either
+  // page (both pages in one cell, the other one hidden); its pages as the app's tabs (underlined, not the segmented
+  // bar); an x that cancels
+  it('sizes the two Preferences windows by their content, one size for both pages, with an x', async () => {
+    const SetTermPrefs = vi.fn(async () => {});
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SetTermPrefs } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
+    let dialog = screen.getByRole('dialog', { name: 'Preferences for this search' });
+    expect(dialog.className).toBe('about prefs');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Contains' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' })); // the x = Cancel: nothing changes
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
+    expect(within(screen.getByRole('dialog')).getByRole('radio', { name: 'Whole value' })).toBeChecked();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    pick('Settings', 'Preferences...');
+    dialog = screen.getByRole('dialog', { name: 'Preferences' });
+    expect(dialog.className).toBe('about prefs settings');
+    expect(within(dialog).getByRole('tablist').className).toBe('view-tabs'); // the app's tabs
+    // both pages in the same cell: the window keeps its size when the tab changes; the other page is hidden
+    const pages = [...dialog.querySelectorAll('.pref-pages > .pref-page')];
+    expect(pages).toHaveLength(2);
+    expect(pages.map((p) => p.style.visibility)).toEqual(['hidden', '']); // opened from the Advanced Search tab
+    fireEvent.click(within(dialog).getByRole('tab', { name: 'General' }));
+    expect(pages.map((p) => p.style.visibility)).toEqual(['', 'hidden']);
+    expect(within(dialog).queryByRole('checkbox', { name: 'Ignore blank lines' })).toBeNull(); // hidden page: out of reach
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(SetTermPrefs).not.toHaveBeenCalled();
+    const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*>]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
+    expect(rule('.prefs')).toMatch(/min-width: min\(340px, 100%\);/);
+    expect(rule('.prefs.settings')).toMatch(/min-width: min\(460px, 100%\);/);
+    expect(rule('.prefs') + rule('.prefs.settings')).not.toMatch(/(^|[^-])width:/);
+    expect(rule('.pref-pages > .pref-page')).toMatch(/grid-area: 1 \/ 1;/);
+  });
+
   // dialog standard 1.4.1 (decisions 1-3, GO-D1, GO-A6, GO-A14): every button of a dialog as wide as the longest text of
   // the dialog in the 3 languages or the common width of the top bar, whichever is larger (text + 32, 29 px high); no
   // accent color in a dialog, the default button shown by its focus; the box 20 px in, 16 at the bottom, as Python

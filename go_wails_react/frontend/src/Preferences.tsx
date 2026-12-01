@@ -112,12 +112,24 @@ export function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose }: { 
     e.preventDefault();
     onOk(p, g);
   };
+  // Settings > Preferences...: both pages in one grid cell, the other one hidden, so the window keeps the size of the
+  // larger page when the tab changes (dialog standard 1.4.1, decision 14)
+  const page = (k: 'general' | 'terms', content: React.ReactNode) => (
+    <div className="pref-page" style={tab === k ? undefined : { visibility: 'hidden' }} aria-hidden={tab === k ? undefined : true}>
+      {content}
+    </div>
+  );
   return (
     <div className="backdrop">
-      <div className="about prefs" role="dialog" aria-modal="true" aria-labelledby="prefs-title" onKeyDown={onEnter}>
-        <h2 id="prefs-title">{g ? t('prefs.title') : t('terms.prefsTitle')}</h2>
+      <div className={g ? 'about prefs settings' : 'about prefs'} role="dialog" aria-modal="true" aria-labelledby="prefs-title" onKeyDown={onEnter}>
+        <div className="dialog-head">
+          <h2 id="prefs-title">{g ? t('prefs.title') : t('terms.prefsTitle')}</h2>
+          <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={onClose}>
+            ×
+          </button>
+        </div>
         {g && (
-          <div className="tabs" role="tablist">
+          <div className="view-tabs" role="tablist">
             {(['general', 'terms'] as const).map((k) => (
               <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
                 {k === 'general' ? t('prefs.general') : t('tab.terms')}
@@ -125,24 +137,28 @@ export function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose }: { 
             ))}
           </div>
         )}
-        <div className="pref-page">
-          {g && tab === 'general' ? (
-            <>
-              <Radios title={t('menu.theme')} values={THEMES} current={g.theme} text={(th) => t(`theme.${th}`)} set={(theme) => setG({ ...g, theme })} />
-              <hr className="faint" />
-              <Radios title={t('menu.language')} values={LANGS} current={g.lang} text={(l) => t(`lang.${l}`)} set={(lang) => setG({ ...g, lang })} />
-              <hr className="faint" />
-              <Radios title={t('menu.searchScope')} values={SCOPES} current={g.scope} text={(s) => t(`scope.${s}`)} set={(scope) => setG({ ...g, scope })} />
-              <hr className="faint" />
-              <label>
-                <input type="checkbox" checked={g.showNull} onChange={(e) => setG({ ...g, showNull: e.target.checked })} />
-                {t('menu.showNull')}
-              </label>
-            </>
-          ) : (
-            termsPage
-          )}
-        </div>
+        {g ? (
+          <div className="pref-pages">
+            {page(
+              'general',
+              <>
+                <Radios title={t('menu.theme')} values={THEMES} current={g.theme} text={(th) => t(`theme.${th}`)} set={(theme) => setG({ ...g, theme })} />
+                <hr className="faint" />
+                <Radios title={t('menu.language')} values={LANGS} current={g.lang} text={(l) => t(`lang.${l}`)} set={(lang) => setG({ ...g, lang })} />
+                <hr className="faint" />
+                <Radios title={t('menu.searchScope')} values={SCOPES} current={g.scope} text={(s) => t(`scope.${s}`)} set={(scope) => setG({ ...g, scope })} />
+                <hr className="faint" />
+                <label>
+                  <input type="checkbox" checked={g.showNull} onChange={(e) => setG({ ...g, showNull: e.target.checked })} />
+                  {t('menu.showNull')}
+                </label>
+              </>,
+            )}
+            {page('terms', termsPage)}
+          </div>
+        ) : (
+          <div className="pref-page">{termsPage}</div>
+        )}
         <div className="col-actions">
           <button className="end" autoFocus onClick={() => onOk(p, g)}>
             <Sized text={t('display.ok')} all={sizes} />
