@@ -53,6 +53,12 @@ button.secondary {
   outline-offset: 1px;
 }
 
+/* grupos colados (escopo, tabelas achadas): o anel inteiro dentro do item, com 1 px do fundo por dentro (visivel no accent) */
+:is(.scope, .found) button:focus-visible {
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 3px var(--surface);
+}
+
 .tabs {
   display: flex;
   align-items: center;

@@ -3,7 +3,7 @@
 // app: 8; decisao 15 do PADRAO_DIALOGOS_141.md) e os botoes de uma linha do mesmo tamanho. O jsdom nao mede; o
 // comportamento das caixas esta no app.spec.js
 import { flushSync, mount, unmount } from 'svelte';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { afterEach, expect, test, vi } from 'vitest';
 import { translator } from './i18n.js';
 import './app.css'; // o estilo comum, como no main.js (sem ele os botoes tinham a fonte e a altura do navegador)
@@ -124,6 +124,23 @@ test('the Advanced Search tab fits the window: the not-found box and its Copy st
     expect(bottoms.filter((b) => b > Math.min(tab.bottom, innerHeight) + 0.5), `${width}`).toEqual([]);
     close();
   }
+});
+
+// grupos colados (escopo, tabelas achadas): o anel do foco pelo teclado fica dentro do item, com o fio da cor do fundo
+// por dentro (aparece sobre o escolhido)
+test('the keyboard focus ring of a glued group item stays whole inside it, also on the chosen one', async () => {
+  await openApp('en', { search_all_tables: () => [{ table: 'ALPHA', count: 3 }] });
+  const ring = (s = getComputedStyle(document.activeElement)) => [document.activeElement.matches(':focus-visible'), s.outlineOffset, s.boxShadow.includes('inset')];
+  const search = document.querySelector(`input[aria-label="${t('search.label')}"]`);
+  search.focus();
+  await userEvent.keyboard('{Tab}'); // Esta tabela, a escolhida
+  expect(ring()).toEqual([true, '-2px', true]);
+  await userEvent.keyboard('{Tab}{Enter}'); // Todas as tabelas: a lista das achadas
+  search.value = 'a';
+  search.dispatchEvent(new Event('input', { bubbles: true }));
+  await until(() => document.querySelector('.found button'));
+  document.querySelector('.found button').focus(); // o teclado ja foi usado: o foco continua visivel
+  expect(ring()).toEqual([true, '-2px', true]);
 });
 
 // as outras caixas: sair com o convertido, exportacao em curso e o progresso, as duas Preferencias, Sobre e Colunas
