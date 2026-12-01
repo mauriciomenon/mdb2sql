@@ -34,7 +34,8 @@ from ui.widgets import ZWSP, FaintLine
 
 # preferencias da Pesquisa Avancada (BRIEF 22): comparacao, onde pesquisar e as linhas que nao viram termo
 TERMS_DEFAULTS = {"match": "whole", "scope": "all", "ignore_blank": True, "ignore_dash": True}
-# botao em destaque (a acao principal da area: Pesquisar, Salvar, Copiar dos nao encontrados, OK), na cor de destaque
+# botao em destaque (a acao principal da area: Pesquisar, Salvar, Copiar dos nao encontrados), na cor de destaque;
+# nunca num dialogo
 # !T: The windows11 style draws a default QPushButton almost like the others, so the emphasis is a style sheet
 MAIN_BUTTON_STYLE = (
     "QPushButton { background: palette(highlight); color: palette(highlighted-text); border: 1px solid palette(highlight);"
@@ -108,8 +109,7 @@ class SearchOptions(QWidget):
 
 def _ok_cancel(dialog: QDialog) -> QHBoxLayout:
     ok = QPushButton(tr("button.ok"))
-    ok.setDefault(True)  # Enter
-    emphasize(ok)
+    ok.setDefault(True)  # Enter; sem cor de destaque nos dialogos (decisao 3, igual nas 4): o padrao aparece pelo foco
     ok.clicked.connect(dialog.accept)
     cancel = QPushButton(tr("button.cancel"))
     cancel.clicked.connect(dialog.reject)

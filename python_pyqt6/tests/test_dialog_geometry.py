@@ -60,6 +60,9 @@ def button_problems(dialog: QDialog, common: int) -> list[str]:
         if button.height() != CONTROL_HEIGHT or button.width() < max(common, text):
             found.append(f"{type(dialog).__name__}: '{button.text()}' {button.width()}x{button.height()}"
                          f" (comum {common}x{CONTROL_HEIGHT}, texto {text})")
+        # decisao 3: nenhum em cor de destaque (o padrao aparece pelo foco)
+        if button.property("main") or button.styleSheet():
+            found.append(f"{type(dialog).__name__}: '{button.text()}' em destaque")
     return found
 
 
