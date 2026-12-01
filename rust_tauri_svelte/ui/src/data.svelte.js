@@ -54,7 +54,7 @@ export function attachData(s) {
       s.rowCount = total;
       s.matchCount = matching ?? total;
     } catch (err) {
-      s.showError(err);
+      s.showError(err, 'status.tableError'); // "Erro ao carregar a tabela: <motor>", como o Python
     } finally {
       s.busy = false;
     }
@@ -133,7 +133,7 @@ export function attachData(s) {
     } catch (err) {
       if (run === s.searchRun) {
         s.found = { tables: null };
-        s.showError(err);
+        s.showError(err, 'status.error');
       }
     } finally {
       s.busy = false;

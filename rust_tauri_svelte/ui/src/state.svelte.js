@@ -54,6 +54,12 @@ export class AppState {
     this.error = { err: String(err), context };
     this.note('error', this.error);
   };
+  // aviso (exportacao ou pesquisa cancelada): amarelo na barra, nao erro vermelho (padrao dos dialogos: TA-A12, decisao 9)
+  showWarning = (key, values = {}) => {
+    this.error = null;
+    this.status = [key, values];
+    this.note('warning', { key, values });
+  };
 
   // abre/recolhe o painel de log (seta no log e na barra de status, Exibir > Log, Ctrl+L), so ate fechar o programa
   setLog = (open) => {
@@ -226,8 +232,10 @@ export class AppState {
   unread = $derived(this.logOpen ? [] : unreadEntries(this.log.slice(this.seen)));
   headline = $derived.by(() => {
     const pick = importantEntry(this.unread);
-    if (pick) return { text: statusLine(this.entryText(pick)), level: pick.level };
-    return this.errorText ? { text: statusLine(this.errorText), level: 'error' } : { text: this.statusText, level: 'info' };
+    // full: o texto inteiro, na dica da barra (decisao 7: a barra tem uma linha so)
+    if (pick) return { text: statusLine(this.entryText(pick)), full: this.entryText(pick), level: pick.level };
+    if (this.errorText) return { text: statusLine(this.errorText), full: this.errorText, level: 'error' };
+    return { text: this.statusText, full: this.statusText, level: 'info' };
   });
 
   sql = $state('');

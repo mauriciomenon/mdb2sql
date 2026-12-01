@@ -31,7 +31,7 @@ test('every key used in the screens exists in the catalog', () => {
     for (const [, key] of read(file).matchAll(/\bt\('([\w.]+)'/g)) assert.ok(key in CATALOGS.en, `${file}: ${key}`);
   }
   // chaves montadas no codigo: [[chave]] do backend, status.<step> do progresso, save.<formato>
-  const backend = ['main.rs', 'backend/db_manager.rs', 'backend/export.rs']
+  const backend = ['main.rs', 'backend/db_manager.rs', 'backend/export.rs', 'backend/access.rs']
     .map((file) => readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8'))
     .join(' ');
   // os passos que o backend manda no progresso da abertura (db_manager.rs Step: Read, Convert)

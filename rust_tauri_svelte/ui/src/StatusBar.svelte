@@ -40,7 +40,7 @@
       aria-expanded={logOpen}
       onclick={() => setLog(!logOpen)}>{logOpen ? '▾' : '▴'}</button
     >
-    <button type="button" class="message" title={t('log.show')} onclick={() => setLog(true)}>{headline.text}</button>
+    <button type="button" class="message" title={headline.full} onclick={() => setLog(true)}>{headline.text}</button>
     {#if unread.length}<span class="badge" title={t('log.unread', { count: unread.length })}>{unread.length}</span>{/if}
     {#if hidden.size}<span class="source">{t(hidden.size === 1 ? 'status.hiddenOne' : 'status.hiddenMany', { count: hidden.size })}</span>{/if}
     {#if source}<span class="source" title={t('status.viaTip')}>{t('status.via', { source })}</span>{/if}
@@ -128,8 +128,11 @@
     color: inherit;
     font: inherit;
     text-align: left;
-    overflow-wrap: anywhere;
-    white-space: normal;
+    /* uma linha so, cortada no fim com "…"; o texto inteiro na dica e no log (padrao dos dialogos, decisao 7) */
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     cursor: pointer;
   }
 

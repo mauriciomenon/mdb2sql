@@ -94,7 +94,8 @@ impl duckdb::ToSql for Cell<'_> {
 
 // NIVEL BASICO: Abre o arquivo SQLite so para leitura
 pub(crate) fn open_read_only(path: &Path) -> Result<rusqlite::Connection, String> {
-    rusqlite::Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| format!("Failed to open SQLite: {e}"))
+    // o texto do motor: a interface poe "Nao foi possivel abrir o arquivo:" no idioma da tela (TA-D7)
+    rusqlite::Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())
 }
 
 // NIVEL BASICO: Arquivo SQLite aberto: todas as tabelas (a lista da tela) e quais ja foram copiadas para o DuckDB
@@ -112,7 +113,7 @@ impl SqliteFile {
         let tables: Vec<String> = lite
             .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name")
             .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
-            .map_err(|e| format!("Failed to list SQLite tables: {e}"))?;
+            .map_err(|e| e.to_string())?;
         let copied = vec![false; tables.len()];
         Ok(SqliteFile { lite, tables, copied })
     }

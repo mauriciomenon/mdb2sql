@@ -20,6 +20,14 @@ const rule = (text, sel) => text.match(new RegExp(`\\n {2}${sel.replace(/[.[\]()
 
 // ---------- CSS ----------
 
+// padrao dos dialogos 01/12 (decisao 7): a mensagem da barra de baixo em UMA linha, cortada no fim com "…"; o texto
+// inteiro fica na dica (title, app.spec.js) e no log
+test('the status bar message is one line cut with an ellipsis', () => {
+  const message = rule(css('./StatusBar.svelte'), '.statusbar .message');
+  for (const decl of ['min-width: 0;', 'overflow: hidden;', 'text-overflow: ellipsis;', 'white-space: nowrap;']) assert.ok(message.includes(decl), decl);
+  assert.doesNotMatch(message, /overflow-wrap|white-space: normal/);
+});
+
 // item 27 e dono 26/11: os botoes de uma caixa nao encolhem e a caixa da pergunta cresce ate a linha deles (3 botoes de
 // 206 px nao cabiam nos 460 px); o botao padrao com o foco tem contorno
 test('dialog buttons never shrink and the question box grows to fit them', () => {
@@ -92,7 +100,8 @@ test('Columns... dialog is proportional to the window', () => {
 // adendo 3: nome de tabela e de coluna sempre inteiro, sem "...": "..." so no caminho do topo; a lista rola de lado
 test('table and column names are never cut with an ellipsis', () => {
   const app = appCss();
-  assert.deepEqual([...app.matchAll(/([^{}]+)\{[^}]*text-overflow/g)].map((m) => m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim()), ['.path-view']);
+  // e na mensagem da barra de baixo (padrao dos dialogos, decisao 7: uma linha, o texto inteiro na dica e no log)
+  assert.deepEqual([...app.matchAll(/([^{}]+)\{[^}]*text-overflow/g)].map((m) => m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim()), ['.path-view', '.statusbar .message']);
   assert.match(app, /\.table-list \[role='option'\] \{[^}]*white-space: nowrap;/);
   assert.match(app, /\.table-list \{[^}]*overflow: auto;/);
   assert.match(app, /\.column-list label span \{[^}]*overflow-wrap: anywhere;/);

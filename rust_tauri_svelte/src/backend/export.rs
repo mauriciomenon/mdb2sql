@@ -300,18 +300,26 @@ pub(crate) fn via_partial<T>(path: &Path, write: impl FnOnce(&Path) -> Result<T,
         match std::fs::create_dir(&dir) {
             Ok(()) => break dir,
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
-            Err(e) => return Err(format!("{}: {e}", dir.display())),
+            Err(e) => return Err(write_error(&dir, e)),
         }
     };
     let partial = dir.join(&file_name);
     let result = write(&partial).and_then(|summary| {
-        std::fs::rename(&partial, path).map_err(|e| format!("{}: {e}", path.display()))?;
+        std::fs::rename(&partial, path).map_err(|e| write_error(path, e))?;
         Ok(summary)
     });
     // so tem o que este processo criou: o resultado (arquivo no lugar, ou o erro da gravacao) e o que vale; uma pasta
     // oculta que nao sair (arquivo preso pelo antivirus) nao tem dado do usuario
     let _ = std::fs::remove_dir_all(&dir);
     result
+}
+
+// NIVEL BASICO: Arquivo preso por outro programa (o Excel com ele aberto) ou pasta sem permissao: a frase do catalogo
+// na barra, o caminho e o texto do sistema na linha de baixo, so no log (padrao dos dialogos, decisao 8). 32 e 33:
+// ERROR_SHARING_VIOLATION e ERROR_LOCK_VIOLATION do Windows
+fn write_error(path: &Path, e: std::io::Error) -> String {
+    let locked = e.kind() == std::io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(32 | 33));
+    format!("{}{}: {e}", if locked { "[[err.cannotWrite]]\n" } else { "" }, path.display())
 }
 
 // NIVEL BASICO: Banco inteiro (Arquivo > Salvar): format = "duckdb", "sqlite" ou "xlsx"

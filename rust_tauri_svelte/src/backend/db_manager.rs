@@ -719,7 +719,7 @@ impl DBManager {
                 engine
                     .conn
                     .execute_batch(&format!("ATTACH {} AS src (READ_ONLY); USE src;", literal(&path)))
-                    .map_err(|e| format!("Failed to connect: {e}"))?;
+                    .map_err(|e| e.to_string())?;
                 engine.probe.run("USE src")?; // USE vale por conexao: a que classifica ve as mesmas tabelas
                 (engine, "DuckDB".to_string(), "src", None)
             }
@@ -851,10 +851,11 @@ impl DBManager {
             let id = row_id(conn, table_name, &names);
             let select = format!("SELECT {id} AS {}, * FROM {}", ident(ROW_ID), ident(table_name));
             let read = |query: String, params: Vec<duckdb::types::Value>| {
-                let mut stmt = conn.prepare(&query).map_err(|e| format!("Failed to prepare query: {e}"))?;
+                // o texto do motor: a interface poe "Erro ao carregar a tabela:" no idioma da tela (TA-D7)
+                let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
                 // NIVEL TECNICO: duckdb-rs panics if column metadata is read before the
                 // statement runs, so execute first and take the names from the result
-                let mut rows = stmt.query(duckdb::params_from_iter(params)).map_err(|e| format!("Failed to query table: {e}"))?;
+                let mut rows = stmt.query(duckdb::params_from_iter(params)).map_err(|e| e.to_string())?;
                 let names = rows.as_ref().map(|s| s.column_names()).unwrap_or_default();
                 let mut rows = rows_to_json(&mut rows, &names, usize::MAX)?.0;
                 let ids: Vec<serde_json::Value> =

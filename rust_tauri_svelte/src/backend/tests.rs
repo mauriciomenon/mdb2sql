@@ -648,6 +648,37 @@ mod tests {
         assert!(xlsx.metadata().unwrap().len() > 0 && all.metadata().unwrap().len() > 0);
     }
 
+    // padrao dos dialogos 01/12 (decisao 8): destino preso por outro programa (o Excel com o arquivo aberto) e a frase do
+    // catalogo na barra; o caminho e o texto do sistema vao na linha de baixo, so para o log. O destino fica como estava
+    #[cfg(windows)]
+    #[test]
+    fn a_locked_target_gives_the_cannot_write_sentence_and_the_system_text_below() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempdir().unwrap();
+        let out = dir.path().join("out.csv");
+        std::fs::write(&out, "old").unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&out).unwrap();
+        let err = export::via_partial(&out, |partial| std::fs::write(partial, "new").map_err(|e| e.to_string())).unwrap_err();
+        let (first, rest) = err.split_once('\n').unwrap_or((&err, ""));
+        assert_eq!(first, "[[err.cannotWrite]]", "{err}");
+        assert!(rest.starts_with(&out.display().to_string()) && rest.contains("os error"), "{err}");
+        drop(held);
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "old");
+    }
+
+    // TA-D7: o erro de abrir e o do motor, sem frase em ingles do app na frente (a interface poe "Nao foi possivel abrir o
+    // arquivo:" no idioma da tela)
+    #[test]
+    fn open_errors_are_the_engine_text_without_english_app_wrappers() {
+        let dir = tempdir().unwrap();
+        for name in ["bad.sqlite", "bad.duckdb"] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, [b'x'; 4096]).unwrap();
+            let err = DBManager::new().connect(path.to_str().unwrap(), &mut no_progress()).err().unwrap();
+            assert!(!err.contains("Failed to"), "{name}: {err}");
+        }
+    }
+
     #[test]
     fn access_reader_prefers_odbc_then_mdbtools() {
         // o mdbtools e preparado (extraido) so quando a escolha precisa dele
@@ -657,17 +688,17 @@ mod tests {
         assert_eq!(choose_reader(None, true, tools), Ok(Reader::Odbc));
         assert_eq!(choose_reader(None, true, unused), Ok(Reader::Odbc));
         assert_eq!(choose_reader(Some("odbc"), true, unused), Ok(Reader::Odbc));
-        assert!(choose_reader(Some("odbc"), false, unused).unwrap_err().contains("not installed"));
+        assert!(choose_reader(Some("odbc"), false, unused).unwrap_err().contains("[[err.noOdbc]]"));
         assert_eq!(choose_reader(None, false, tools), Ok(Reader::Mdbtools));
         assert_eq!(choose_reader(Some(""), false, tools), Ok(Reader::Mdbtools));
         assert_eq!(choose_reader(Some("MDBTOOLS"), true, tools), Ok(Reader::Mdbtools));
         assert_eq!(choose_reader(Some("odbc"), true, broken), Ok(Reader::Odbc));
-        // sem nenhum: diz o que instalar
+        // sem nenhum: diz o que instalar, no idioma da tela (chaves do catalogo); o erro do mdbtools na linha de baixo
         let err = choose_reader(None, false, broken).unwrap_err();
-        assert!(err.contains("Microsoft Access Database Engine 2016 Redistributable") && err.contains("disk full"), "{err}");
-        assert!(choose_reader(Some("odbc"), false, tools).unwrap_err().contains("not installed"));
-        assert!(choose_reader(Some("mdbtools"), true, broken).unwrap_err().contains("disk full"));
-        assert!(choose_reader(Some("jet"), true, tools).unwrap_err().contains("must be odbc or mdbtools"));
+        assert_eq!(err, "[[err.noReader]] [[err.installAccess]]\ndisk full");
+        assert!(choose_reader(Some("odbc"), false, tools).unwrap_err().contains("[[err.noOdbc]] [[err.installAccess]]"));
+        assert_eq!(choose_reader(Some("mdbtools"), true, broken).unwrap_err(), "MDB2SQL_ACCESS_READER=mdbtools: [[err.noMdbtools]]\ndisk full");
+        assert_eq!(choose_reader(Some("jet"), true, tools).unwrap_err(), "MDB2SQL_ACCESS_READER=jet: [[err.readerVar]]");
         assert_eq!(Reader::Odbc.label(), "Access ODBC");
         assert_eq!(Reader::Mdbtools.label(), "mdbtools");
     }

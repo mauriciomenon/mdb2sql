@@ -20,8 +20,6 @@ use std::sync::mpsc;
 #[cfg(windows)]
 pub const ACCESS_DRIVER: &str = "Microsoft Access Driver (*.mdb, *.accdb)";
 pub const MDBTOOLS_VERSION: &str = "1.0.1";
-const INSTALL_HINT: &str = "Install the Microsoft Access Database Engine 2016 Redistributable, 64-bit \
-    (accessdatabaseengine_X64.exe, free from Microsoft), or convert the file to .duckdb or .sqlite.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Reader {
@@ -47,22 +45,15 @@ pub(crate) fn choose_reader(
     odbc: bool,
     mdbtools: impl FnOnce() -> Result<PathBuf, String>,
 ) -> Result<Reader, String> {
-    let tools_error = |e: String| format!("the embedded mdbtools could not be used ({e})");
+    // [[chave]]: a frase do catalogo no idioma da tela (TA-D7); o erro do mdbtools na linha de baixo, so no log
     match forced.map(str::trim).unwrap_or("").to_ascii_lowercase().as_str() {
         "" | "odbc" if odbc => Ok(Reader::Odbc),
-        "" => mdbtools().map(|_| Reader::Mdbtools).map_err(|e| {
-            format!(
-                "Cannot read .mdb/.accdb: the Microsoft Access ODBC driver (64-bit) is not installed and {}. {INSTALL_HINT}",
-                tools_error(e)
-            )
-        }),
-        "odbc" => Err(format!(
-            "MDB2SQL_ACCESS_READER=odbc, but the Microsoft Access ODBC driver (64-bit) is not installed. {INSTALL_HINT}"
-        )),
+        "" => mdbtools().map(|_| Reader::Mdbtools).map_err(|e| format!("[[err.noReader]] [[err.installAccess]]\n{e}")),
+        "odbc" => Err("MDB2SQL_ACCESS_READER=odbc: [[err.noOdbc]] [[err.installAccess]]".to_string()),
         "mdbtools" => mdbtools()
             .map(|_| Reader::Mdbtools)
-            .map_err(|e| format!("MDB2SQL_ACCESS_READER=mdbtools, but {}.", tools_error(e))),
-        other => Err(format!("MDB2SQL_ACCESS_READER must be odbc or mdbtools, got: {other}")),
+            .map_err(|e| format!("MDB2SQL_ACCESS_READER=mdbtools: [[err.noMdbtools]]\n{e}")),
+        other => Err(format!("MDB2SQL_ACCESS_READER={other}: [[err.readerVar]]")),
     }
 }
 

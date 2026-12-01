@@ -1067,7 +1067,7 @@ test('All tables: a stale answer never shows and a failure ends the searching st
   expect(statusText()).not.toBe('old failure');
   held.search_all_tables[2].reject('boom');
   await waitFor(() => expect(tableInfo()).toBe(''));
-  expect(statusText()).toBe('boom');
+  expect(statusText()).toBe('Error: boom'); // TA-D7: o prefixo do Python
   // outro escopo e volta: a resposta da pesquisa anterior a troca nao aparece
   await type('d');
   await waitFor(() => expect(held.search_all_tables).toHaveLength(4));
@@ -1803,21 +1803,77 @@ test('status bar: arrow, message, unread count, hidden columns and reader; right
     throw 'boom';
   };
   await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
-  await waitFor(() => expect(statusText()).toBe('boom'));
+  await waitFor(() => expect(statusText()).toBe('Error loading table: boom')); // TA-D7: o prefixo do Python
   backend.get_table_data = (args) => page(TWO(), [1, 2], args);
   await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ }));
   await waitFor(() => expect(dataGrid()).toBeTruthy());
   await fireEvent.contextMenu([...dataGrid().querySelectorAll('th[data-c]')][1]);
   await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
   const footer = document.querySelector('footer');
-  expect([...footer.children].map((n) => n.textContent.trim())).toEqual(['▴', 'boom', '1', '1 hidden column', 'Opened via DuckDB']);
+  expect([...footer.children].map((n) => n.textContent.trim())).toEqual(['▴', 'Error loading table: boom', '1', '1 hidden column', 'Opened via DuckDB']);
   expect(footer.querySelector('.badge').title).toBe('1 unread error or warning');
-  expect(statusText()).toBe('boom');
+  expect(statusText()).toBe('Error loading table: boom');
   await fireEvent.contextMenu(footer, { clientX: 10, clientY: 500 });
   await fireEvent.click(screen.getByRole('menuitem', { name: 'Copy' }));
-  await waitFor(() => expect(clipboard).toEqual(['boom']));
+  await waitFor(() => expect(clipboard).toEqual(['Error loading table: boom']));
   await key('l', { ctrlKey: true });
   expect(footer.querySelector('.badge')).toBeNull();
+});
+
+// padrao dos dialogos 01/12 (TA-D7, TA-A12, decisoes 7 a 9): o erro diz onde aconteceu com o prefixo traduzido (os do
+// Python); arquivo preso e a frase do catalogo (o caminho e o texto do sistema so no log); exportacao e pesquisa
+// canceladas sao aviso, nao erro; a barra tem uma linha e o texto inteiro fica na dica
+test('errors say where they happened; a locked file is the catalog sentence; cancelled export and search are warnings', async () => {
+  await openApp();
+  const footer = () => document.querySelector('footer');
+  const seen = async () => {
+    await key('l', { ctrlKey: true });
+    await key('l', { ctrlKey: true });
+  };
+  backend.get_table_data = () => {
+    throw 'Catalog Error: Table BETA does not exist!\nDid you mean "ALPHA"?';
+  };
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
+  await waitFor(() => expect(statusText()).toBe('Error loading table: Table BETA does not exist!'));
+  expect(footer().querySelector('.message').title).toBe('Error loading table: Catalog Error: Table BETA does not exist!\nDid you mean "ALPHA"?');
+  backend.get_table_data = (args) => page(TWO(), [1, 2], args);
+  await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ }));
+  await waitFor(() => expect(dataGrid()).toBeTruthy());
+  backend.export = () => {
+    throw 'C:\\out\\ALPHA.csv: disk on fire';
+  };
+  await pick('File', 'Export', 'Current table', 'CSV...');
+  await waitFor(() => expect(statusText()).toBe('Export failed: C:\\out\\ALPHA.csv: disk on fire'));
+  backend.export = () => {
+    throw '[[err.cannotWrite]]\nC:\\out\\ALPHA.csv: Access is denied. (os error 5)';
+  };
+  await pick('File', 'Export', 'Current table', 'CSV...');
+  await waitFor(() => expect(statusText()).toBe('Cannot write the file: it is open in another program or the folder is read-only'));
+  await seen();
+  backend.export = () => {
+    throw '[[err.exportCancelled]]';
+  };
+  await pick('File', 'Export', 'Current table', 'CSV...');
+  await waitFor(() => expect(statusText()).toBe('Export cancelled: ALPHA.csv not written'));
+  expect([footer().classList.contains('warning'), footer().classList.contains('error')]).toEqual([true, false]);
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
+  backend.search_terms = () => {
+    throw 'Binder Error: no table';
+  };
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(statusText()).toBe('Error: no table'));
+  await seen();
+  backend.search_terms = () => {
+    throw '[[err.searchCancelled]]';
+  };
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(statusText()).toBe('Search cancelled'));
+  expect([footer().classList.contains('warning'), footer().classList.contains('error')]).toEqual([true, false]);
+  await key('l', { ctrlKey: true });
+  expect(document.querySelector('.log textarea').value).toContain(
+    'Cannot write the file: it is open in another program or the folder is read-only\nC:\\out\\ALPHA.csv: Access is denied. (os error 5)',
+  );
 });
 
 // ---------- configuracoes e lateral ----------

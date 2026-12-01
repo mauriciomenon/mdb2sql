@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { tick } from 'svelte';
 import { ROW_ID } from './grid.js';
 import { EXPORT_MENU } from './menus.js';
-import { defaultSaveDir, dirOf, joinPath, stem, suggestedName } from './paths.js';
+import { baseName, defaultSaveDir, dirOf, joinPath, stem, suggestedName } from './paths.js';
 
 export function attachExporting(s) {
   // NIVEL BASICO: O que cada exportacao precisa para estar habilitada (a lista e fixa; o que nao se aplica fica
@@ -105,7 +105,7 @@ export function attachExporting(s) {
       }
       await s.runExport(title, request, unit);
     } catch (err) {
-      s.showError(err);
+      exportError(err);
     }
   }
 
@@ -125,7 +125,9 @@ export function attachExporting(s) {
       s.showStatus(unit ? `status.exported${unit}${done.sheets == null ? '' : 'Sheets'}` : 'status.sqliteSaved', values);
       return true;
     } catch (err) {
-      s.showError(err);
+      // o Cancelar: aviso "Exportacao cancelada: <arquivo> nao foi gravado", como o Python (TA-A12)
+      if (String(err) === '[[err.exportCancelled]]') s.showWarning('export.cancelled', { name: baseName(request.path) });
+      else exportError(err);
       return false;
     } finally {
       s.progress = null;
@@ -133,6 +135,10 @@ export function attachExporting(s) {
       finish();
     }
   }
+
+  // "Falha na exportacao: <motor>" (o prefixo do Python, TA-D7); a frase inteira do catalogo (arquivo preso, o banco
+  // aberto como destino) vai sem prefixo
+  const exportError = (err) => s.showError(err, /^\[\[err\.(cannotWrite|sameFile)\]\]/.test(String(err)) ? undefined : 'export.failed');
 
   Object.assign(s, { canExport, EXPORTS, schemaLabels, startExport, runExport });
 }

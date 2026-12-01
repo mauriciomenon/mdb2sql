@@ -89,7 +89,8 @@ export function attachSearch(s) {
       s.showStatus(s.termsKey(s.termsResult), s.termsValues(s.termsResult));
       if (s.termsResult.tables.length) await s.openTermsTable(s.termsResult.tables[0].table);
     } catch (err) {
-      if (run === s.termsRun) s.showError(err);
+      // o Cancelar da janela de progresso: aviso "Pesquisa cancelada", nao erro (decisao 9)
+      if (run === s.termsRun) String(err) === '[[err.searchCancelled]]' ? s.showWarning('err.searchCancelled') : s.showError(err, 'status.error');
     } finally {
       if (run === s.termsRun) s.termsWork = null;
       if (s.progress?.terms) {
@@ -112,7 +113,7 @@ export function attachSearch(s) {
       const page = await invoke('terms_rows', { table, limit: s.limit });
       if (run === s.termsRun && table === s.termsTable) s.termsPage = page;
     } catch (err) {
-      if (run === s.termsRun) s.showError(err);
+      if (run === s.termsRun) s.showError(err, 'status.error');
     }
   }
 
@@ -124,7 +125,7 @@ export function attachSearch(s) {
       const names = all.columns.map((col) => col.name);
       if (await s.copyText(rowsToTsv(names, all.rows))) s.showStatus('terms.copied', { count: s.fmt(all.rows.length) });
     } catch (err) {
-      s.showError(err);
+      s.showError(err, 'status.error');
     }
   }
 
