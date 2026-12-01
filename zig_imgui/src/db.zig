@@ -21,6 +21,7 @@ pub const settings = @import("settings.zig");
 pub const i18n = @import("i18n.zig");
 pub const log = @import("log.zig");
 pub const display = @import("display.zig");
+pub const screen = @import("screen.zig");
 const Allocator = std.mem.Allocator;
 
 pub const Error = error{ DuckDb, Canceled, SqlReadOnly } || query.BuildError || query.PathError;
@@ -764,6 +765,7 @@ test {
     _ = i18n;
     _ = log;
     _ = display;
+    _ = screen;
 }
 
 // Cria um banco de teste gravavel e fecha

@@ -1,0 +1,542 @@
+// Decisoes da tela sem Dear ImGui: o que um estado habilita e o que um clique ou uma tecla faz. main.zig desenha e
+// chama estas funcoes; os testes daqui as executam (o desenho em si nao roda num teste).
+// !T: Screen decisions without Dear ImGui: what a state enables and what a click or a key does. main.zig draws and
+// calls these functions; the tests below run them (the drawing itself does not run in a test).
+
+const std = @import("std");
+const dbm = @import("db.zig");
+const i18n = @import("i18n.zig");
+const settings = @import("settings.zig");
+const terms = @import("terms.zig");
+const worker = @import("worker.zig");
+const tr = i18n.tr;
+
+// secao 22: os botoes da barra de cima e da Pesquisa Avancada com uma largura so (commonWidth), nunca a do proprio texto
+pub const same_keys = [_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy" };
+
+// !T: Common width of a group of buttons: the widest of their texts in the 3 languages plus `pad`, at least `min`. No
+// button changes size with the language or with its neighbour (owner, 26/11). `width` measures a text on the screen.
+pub fn commonWidth(comptime keys: []const []const u8, comptime width: fn ([]const u8) f32, pad: f32, min: f32) f32 {
+    var w: f32 = 0;
+    inline for (i18n.catalogs) |C| inline for (keys) |k| {
+        w = @max(w, width(@field(C, k)));
+    };
+    return @max(min, w + pad);
+}
+
+// !T: Preferences: OK applies on its click or on Enter (Esc and Cancel change nothing). With the keyboard focus on
+// Cancel in the previous frame, Enter belongs to Cancel, as the default button of the other 3 (it used to apply OK).
+pub fn prefsOk(ok_clicked: bool, enter: bool, cancel_focus: bool) bool {
+    return ok_clicked or (enter and !cancel_focus);
+}
+
+// !T: The Advanced Search report (Export..., Copy Data, Save and File > Export > report) exists only with a table
+// found: 0 tables used to write an empty .xlsx.
+pub fn hasTermsReport(res: ?*const terms.Result) bool {
+    const r = res orelse return false;
+    return r.tables.len > 0;
+}
+
+// Termos sem nenhuma linha ("Nao encontrados (N)")
+pub fn missingTerms(res: ?*const terms.Result) usize {
+    const r = res orelse return 0;
+    return r.terms.len - r.found;
+}
+
+// O estado da aba Pesquisa Avancada que decide os botoes. A tela le de novo a cada botao: um clique no mesmo quadro
+// (Limpar) ja vale para os botoes seguintes.
+pub const TermsState = struct {
+    busy: bool, // algum trabalho rodando
+    searching: bool, // a Pesquisa Avancada rodando
+    box_empty: bool,
+    res: ?*const terms.Result,
+    terms: usize, // termos da caixa, sem os repetidos e sem as linhas que as Preferencias ignoram
+    scope: settings.SearchScope,
+    table_open: bool, // uma tabela escolhida na lista (Esta tabela pesquisa nela)
+};
+
+pub const TermsButtons = struct { clear: bool, search: bool, report: bool, copy_missing: bool };
+
+// !T: Advanced Search buttons. Clear: something to clear (terms or a result) and no job running. Search: some term,
+// not already searching, and with This table a table chosen. Export..., Copy Data and Save: a report (hasTermsReport)
+// and no job running. Copy (not found): some term without rows.
+pub fn termsButtons(s: TermsState) TermsButtons {
+    return .{
+        .clear = !s.busy and !(s.box_empty and s.res == null),
+        .search = !s.searching and s.terms > 0 and !(s.scope == .table and !s.table_open),
+        .report = hasTermsReport(s.res) and !s.busy,
+        .copy_missing = missingTerms(s.res) > 0,
+    };
+}
+
+// !T: The screen at start, from the saved settings: the Log always starts closed (item 18 d), even if it was open at
+// the end of the last run; the Data tab search in its saved scope; the Advanced Search with its own saved defaults
+// (match, scope, ignored lines: items 17 and 22), never the Data tab scope.
+pub const Start = struct { scope: settings.SearchScope, terms_match: settings.TermMatch, terms_scope: settings.SearchScope, terms_ignore: terms.Ignore };
+
+pub fn start(p: *settings.Settings) Start {
+    p.log_open = false;
+    return .{
+        .scope = p.search_scope,
+        .terms_match = p.term_match,
+        .terms_scope = p.terms_scope,
+        .terms_ignore = .{ .blank = !p.terms_keep_blank, .dash = !p.terms_keep_dash },
+    };
+}
+
+// !T: The Data tab search (Enter, 300 ms after the last key, or a scope change with a text not applied in the new
+// scope). This table: reload from page 1 with the text. All tables: search the text in every table; a blank box only
+// drops the list (the page is not touched).
+pub const SearchStep = enum { first_page, all_tables, no_list };
+
+pub fn searchStep(scope: settings.SearchScope, search: []const u8) SearchStep {
+    if (scope == .table) return .first_page;
+    return if (std.mem.indexOfNone(u8, search, &std.ascii.whitespace) != null) .all_tables else .no_list;
+}
+
+// !T: Scope selector (This table | All tables, View > Search in, Settings): true when the box text is already the one
+// applied in the new scope (the same table search, the same All tables list). Then nothing runs: the page and the grid
+// stay (with an empty box the page never goes back to 1); else searchStep runs.
+pub fn scopeApplied(to: settings.SearchScope, search: []const u8, applied: []const u8, global_term: ?[]const u8) bool {
+    if (to == .table) return std.mem.eql(u8, applied, search);
+    const g = global_term orelse return false;
+    return std.mem.eql(u8, g, search);
+}
+
+// !T: F5 and File > Reopen (item 14): open the open file again; with no file open, the file box (never a default
+// relative database).
+pub const Refresh = enum { reopen, browse };
+
+pub fn refresh(loaded: []const u8) Refresh {
+    return if (loaded.len > 0) .reopen else .browse;
+}
+
+// !T: Name suggested in the save box of an export (no folder). `loaded`: the open file; `opened`: the file the database
+// has open (the saved SQLite of a reused Access); `table`: the table of the Data tab (null: none chosen, the table
+// exports do not run). Item 19 e: the Advanced Search report is "<database> - <tab name>" in the screen language, with
+// .xlsx, .sqlite or .duckdb by the format, never _termos or .xls. A name equal to the open file gets "_export".
+pub fn exportFileName(buf: []u8, kind: worker.ExportKind, loaded: []const u8, opened: []const u8, table: ?[]const u8) ?[]const u8 {
+    var name_buf: [512]u8 = undefined;
+    const base: []const u8 = switch (kind) {
+        .db_duckdb, .db_sqlite, .db_xlsx, .all_csv => std.fs.path.stem(loaded),
+        .table_csv, .table_xlsx => table orelse return null,
+        .schema_csv, .schema_xlsx => std.fmt.bufPrint(&name_buf, "{s}_schema", .{table orelse return null}) catch "schema",
+        .dbschema_csv, .dbschema_xlsx => std.fmt.bufPrint(&name_buf, "{s}_schema", .{std.fs.path.stem(loaded)}) catch "schema",
+        .result_csv, .result_xlsx => "query",
+        .marked_csv, .marked_xlsx => std.fmt.bufPrint(&name_buf, "{s}_marcadas", .{table orelse return null}) catch "marcadas",
+        .terms_xlsx, .terms_csv, .terms_sqlite, .terms_duckdb => std.fmt.bufPrint(&name_buf, "{s} - {s}", .{ std.fs.path.stem(loaded), tr("tab_terms") }) catch tr("tab_terms"),
+        .global_xlsx => std.fmt.bufPrint(&name_buf, "{s}_busca", .{std.fs.path.stem(loaded)}) catch "busca",
+    };
+    const file = settings.fileName(buf, base, kind.ext());
+    // DB4.duckdb exportado para .duckdb: o nome sugerido nao pode ser o do proprio arquivo aberto
+    if (!std.ascii.eqlIgnoreCase(file, std.fs.path.basename(loaded)) and !std.ascii.eqlIgnoreCase(file, std.fs.path.basename(opened))) return file;
+    var b2: [520]u8 = undefined;
+    return settings.fileName(buf, std.fmt.bufPrint(&b2, "{s}_export", .{base}) catch base, kind.ext());
+}
+
+// !T: The save box of the Advanced Search report has its title, as Python, Go and Tauri (review 1.4.1); the others
+// keep the system's.
+pub fn saveBoxTitle(kind: worker.ExportKind) [:0]const u8 {
+    return switch (kind) {
+        .terms_xlsx, .terms_sqlite, .terms_duckdb => tr("export_terms"),
+        else => "",
+    };
+}
+
+// !T: A job error as the screen shows it: `short` in the status bar (or the Run line of the SQL tab), `full` in the
+// Log. Engine errors: the translated prefix with the one-line summary, the whole engine text in the Log. The program's
+// own messages, a writing command refused by the SQL tab included, go as the catalog says, without "SQL query error:"
+// (as Python, Tauri and Go). `sql`: an error of the SQL tab, which leaves the bar when an SQL runs right (item 16).
+// `engine`: the engine's last error; `open_path`: the file of a failed open (null: another job).
+pub const ErrorLine = struct { short: []const u8, full: []const u8, sql: bool };
+
+pub fn errorLine(short_buf: *[1024]u8, full_buf: *[1100]u8, err: anyerror, sql_tab: bool, engine: []const u8, open_path: ?[]const u8) ErrorLine {
+    const s: []const u8 = switch (err) {
+        error.DuckDb => return if (sql_tab) engineLine(short_buf, full_buf, "err_sql", engine, true) else engineLine(short_buf, full_buf, "err_db", engine, false),
+        error.Failed => return engineLine(short_buf, full_buf, "err_plain", engine, sql_tab),
+        error.Canceled => i18n.fmt(short_buf, "canceled", .{}),
+        error.SqlReadOnly => i18n.fmt(short_buf, "sql_read_only", .{}),
+        error.UnsupportedExtension => i18n.fmt(short_buf, "err_not_db", .{}),
+        // abrir um arquivo que nao existe: so "Arquivo nao encontrado: <caminho>", nunca o texto do sistema
+        error.FileNotFound => if (open_path) |p| i18n.fmt(short_buf, "err_file_not_found", .{p}) else i18n.fmt(short_buf, "err_generic", .{err}),
+        error.AccessDenied, error.FileBusy, error.PermissionDenied => i18n.fmt(short_buf, "err_cannot_write", .{err}),
+        else => i18n.fmt(short_buf, "err_generic", .{err}),
+    };
+    return .{ .short = s, .full = s, .sql = sql_tab };
+}
+
+fn engineLine(short_buf: *[1024]u8, full_buf: *[1100]u8, comptime key: []const u8, engine: []const u8, sql: bool) ErrorLine {
+    return .{ .short = i18n.fmt(short_buf, key, .{dbm.errorSummary(engine)}), .full = i18n.fmt(full_buf, key, .{engine}), .sql = sql };
+}
+
+// !T: The main loop at rest (no job, no --capture, 4 frames after the last event) waits for an event or 250 ms instead
+// of drawing 60 frames a second (review 30/11); an event (the wait came back early) gives a few full frames again, so
+// the screen settles. The blinking cursor and the texts with the time keep 4 frames a second.
+pub const Idle = struct {
+    frames: u32 = 0,
+
+    pub fn waits(i: Idle, busy: bool, capture: bool) bool {
+        return !capture and !busy and i.frames > 3;
+    }
+
+    // Fim do quadro; `waited`: os segundos da espera deste quadro (null: nao esperou)
+    pub fn frame(i: *Idle, waited: ?f64) void {
+        if (waited) |s| {
+            if (s < 0.24) i.frames = 0;
+        }
+        i.frames +|= 1;
+    }
+};
+
+// -------------------------------------------------------------------- tests
+
+const t = std.testing;
+
+fn byteWidth(s: []const u8) f32 {
+    return @floatFromInt(s.len);
+}
+
+test "same button width: the longest text of the group in the 3 languages + 32 px, whatever the screen language; dialogs at least 88" {
+    defer i18n.lang = .en;
+    // os botoes da barra de cima e todos os da Pesquisa Avancada estao no grupo
+    for ([_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy" }) |k| {
+        for (same_keys) |s| {
+            if (std.mem.eql(u8, s, k)) break;
+        } else return error.KeyNotInGroup;
+    }
+    var widths: [3]f32 = undefined;
+    for ([_]i18n.Lang{ .en, .pt_br, .es }, &widths) |l, *w| {
+        i18n.lang = l;
+        w.* = commonWidth(&same_keys, byteWidth, 32, 0);
+    }
+    // o mesmo em qualquer idioma: nenhum botao muda de tamanho ao trocar o idioma
+    try t.expect(widths[0] == widths[1] and widths[1] == widths[2]);
+    // cabe o maior texto de qualquer idioma, sem folga: "Preferências..." (16 bytes, pt_br) com o idioma en na tela
+    var longest: f32 = 0;
+    inline for (i18n.catalogs) |C| inline for (same_keys) |k| {
+        try t.expect(byteWidth(@field(C, k)) + 32 <= widths[0]);
+        longest = @max(longest, byteWidth(@field(C, k)));
+    };
+    try t.expectEqual(@as(f32, 16 + 32), widths[0]);
+    try t.expectEqual(longest + 32, widths[0]);
+    // dialogos: o padding dos 2 lados, no minimo 88 (OK e Cancelar curtos nao encolhem)
+    try t.expectEqual(@as(f32, 88), commonWidth(&.{ "ok", "cancel" }, byteWidth, 16, 88));
+    try t.expectEqual(@as(f32, 300), commonWidth(&.{ "ok", "cancel" }, struct {
+        fn w(s: []const u8) f32 {
+            return if (std.mem.eql(u8, s, "Cancelar")) 284 else 10;
+        }
+    }.w, 16, 88));
+}
+
+test "Preferences: Enter applies OK unless Cancel had the focus; a click on OK always applies" {
+    try t.expect(prefsOk(false, true, false)); // Enter: OK
+    try t.expect(!prefsOk(false, true, true)); // Enter com o foco no Cancelar: e dele, nao do OK
+    try t.expect(prefsOk(true, false, true)); // clique no OK
+    try t.expect(prefsOk(true, true, false));
+    try t.expect(!prefsOk(false, false, false)); // nada
+    try t.expect(!prefsOk(false, false, true));
+}
+
+// Abre o banco de teste (people, big, strict) pelo trabalho .open, como a tela
+fn openSample(slot: *worker.Slot, path: [:0]const u8) !void {
+    slot.req = .{ .kind = .open };
+    @memcpy(slot.req.path[0..path.len], path);
+    slot.req.path[path.len] = 0;
+    try slot.start();
+    var out = slot.wait().?;
+    defer out.deinit(t.allocator);
+    if (out.err) |e| return e;
+}
+
+// A Pesquisa Avancada pelo trabalho .terms, como a tela; o resultado fica com quem chamou
+fn searchTerms(slot: *worker.Slot, text: []const u8, only: ?usize) !terms.Result {
+    slot.req = .{ .kind = .terms, .terms_text = text, .terms_only = only, .limit = 100 };
+    try slot.start();
+    var out = slot.wait().?;
+    defer out.deinit(t.allocator);
+    if (out.err) |e| return e;
+    const res = out.terms.?;
+    out.terms = null;
+    return res;
+}
+
+test "Advanced Search: the report and its buttons only with a table found, never while a job runs; Clear, Search and Copy by the state" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const path = dbm.tmpPath(&buf, &tmp, "sample.duckdb");
+    try dbm.makeSample(path);
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    var slot: worker.Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
+    try openSample(&slot, path);
+
+    // antes de pesquisar: sem relatorio; a caixa vazia nao tem o que limpar nem pesquisar
+    try t.expect(!hasTermsReport(null));
+    const idle: TermsState = .{ .busy = false, .searching = false, .box_empty = true, .res = null, .terms = 0, .scope = .all, .table_open = false };
+    try t.expectEqual(TermsButtons{ .clear = false, .search = false, .report = false, .copy_missing = false }, termsButtons(idle));
+
+    // um termo achado (people) e um nao: relatorio ligado; Copiar (nao encontrados) ligado
+    var found = try searchTerms(&slot, "Bruno\nnada", null);
+    defer found.deinit();
+    try t.expectEqual(1, found.tables.len);
+    try t.expect(hasTermsReport(&found));
+    try t.expectEqual(1, missingTerms(&found));
+    var s = idle;
+    s.box_empty = false;
+    s.terms = 2;
+    s.res = &found;
+    try t.expectEqual(TermsButtons{ .clear = true, .search = true, .report = true, .copy_missing = true }, termsButtons(s));
+    // com um trabalho rodando: nem Limpar nem o relatorio; pesquisando: nem Pesquisar
+    s.busy = true;
+    try t.expectEqual(TermsButtons{ .clear = false, .search = true, .report = false, .copy_missing = true }, termsButtons(s));
+    s.searching = true;
+    try t.expect(!termsButtons(s).search);
+
+    // relatorio 2.3: 0 tabelas achadas = sem relatorio (antes gravava um .xlsx vazio); todos os termos faltam
+    var none = try searchTerms(&slot, "nada\nnenhum", null);
+    defer none.deinit();
+    try t.expectEqual(0, none.tables.len);
+    try t.expect(!hasTermsReport(&none));
+    s = idle;
+    s.res = &none;
+    s.terms = 2;
+    const b = termsButtons(s);
+    try t.expect(!b.report and b.copy_missing and b.clear and b.search);
+    // todos achados: Copiar (nao encontrados) apagado
+    var all = try searchTerms(&slot, "Bruno", null);
+    defer all.deinit();
+    s.res = &all;
+    try t.expect(!termsButtons(s).copy_missing and termsButtons(s).report);
+
+    // Esta tabela sem tabela escolhida: sem Pesquisar; com a tabela, pesquisa so nela
+    s = idle;
+    s.box_empty = false;
+    s.terms = 1;
+    s.scope = .table;
+    try t.expect(!termsButtons(s).search);
+    s.table_open = true;
+    try t.expect(termsButtons(s).search);
+    // a caixa vazia com um resultado na tela: Limpar ainda limpa o resultado
+    s = idle;
+    s.res = &none;
+    try t.expect(termsButtons(s).clear);
+}
+
+test "Advanced Search box: input lines never change with the Preferences; ignored lines leave no term and Search off" {
+    const text = "\n - \n\n-\n";
+    // "4 linhas de entrada", nenhum termo com o padrao (em branco e "-" ignorados): Pesquisar apagado
+    try t.expectEqual(4, terms.lineCount(text));
+    const with_defaults = try terms.countBox(t.allocator, text, .{});
+    try t.expectEqual([2]usize{ 0, 0 }, with_defaults);
+    const s: TermsState = .{ .busy = false, .searching = false, .box_empty = false, .res = null, .terms = with_defaults[0], .scope = .all, .table_open = false };
+    try t.expect(!termsButtons(s).search);
+    // Preferencias sem ignorar: "", "-" (o 2o "-" e o 2o vazio sao repetidos) e Pesquisar ligado; as linhas, as mesmas
+    const keep = try terms.countBox(t.allocator, text, .{ .blank = false, .dash = false });
+    try t.expectEqual([2]usize{ 2, 2 }, keep);
+    var s2 = s;
+    s2.terms = keep[0];
+    try t.expect(termsButtons(s2).search);
+    try t.expectEqual(4, terms.lineCount(text));
+    // "8 termos, 1 repetido": o repetido sem diferenciar maiusculas
+    try t.expectEqual([2]usize{ 2, 1 }, try terms.countBox(t.allocator, "Bomba 1\r\nbomba 1\r\nZ\r\n", .{}));
+}
+
+test "start: the Log always closed, whatever was saved (item 18 d); Data tab and Advanced Search scopes each from its own default (item 17)" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const path = dbm.tmpPath(&buf, &tmp, "zig-imgui.ini");
+    // a execucao anterior terminou com o Log aberto, a aba Dados em Esta tabela e a Pesquisa Avancada em Todas
+    const before: settings.Settings = .{ .log_open = true, .search_scope = .table, .terms_scope = .all, .term_match = .contains, .terms_keep_blank = true };
+    try before.save(t.io, path);
+    var p = settings.Settings.load(t.io, path);
+    try t.expect(p.log_open);
+    const st = start(&p);
+    try t.expect(!p.log_open);
+    try t.expectEqual(settings.SearchScope.table, st.scope);
+    try t.expectEqual(settings.SearchScope.all, st.terms_scope); // nunca o escopo da aba Dados
+    try t.expectEqual(settings.TermMatch.contains, st.terms_match);
+    try t.expect(!st.terms_ignore.blank and st.terms_ignore.dash);
+    // o contrario: a Pesquisa Avancada gravada em Esta tabela fica, mesmo com a aba Dados em Todas
+    p.search_scope = .all;
+    p.terms_scope = .table;
+    try t.expectEqual(settings.SearchScope.table, start(&p).terms_scope);
+    // sem configuracoes (primeira execucao, --capture): Log fechado e a Pesquisa Avancada em Todas as tabelas
+    var fresh: settings.Settings = .{};
+    const f = start(&fresh);
+    try t.expect(!fresh.log_open);
+    try t.expectEqual(settings.SearchScope.all, f.terms_scope);
+    try t.expectEqual(settings.TermMatch.whole, f.terms_match);
+    try t.expect(f.terms_ignore.blank and f.terms_ignore.dash);
+}
+
+test "Data tab scope switch on page 2: with an empty box nothing reloads and the page stays; a text not applied there searches from page 1" {
+    // pagina 2 da tabela, caixa vazia e nada aplicado: para Todas as tabelas so some a lista (a pagina fica);
+    // de volta a Esta tabela, nada roda (a grade e a pagina 2 ficam). O Tauri voltava para a pagina 1 sem recarregar.
+    try t.expect(!scopeApplied(.all, "", "", null));
+    try t.expectEqual(SearchStep.no_list, searchStep(.all, ""));
+    try t.expectEqual(SearchStep.no_list, searchStep(.all, " \t"));
+    try t.expect(scopeApplied(.table, "", "", null));
+    // com um termo: Todas as tabelas busca o termo; Esta tabela com o termo ainda nao aplicado volta a pagina 1
+    try t.expect(!scopeApplied(.all, "bomba", "", null));
+    try t.expectEqual(SearchStep.all_tables, searchStep(.all, "bomba"));
+    try t.expect(!scopeApplied(.table, "bomba", "", "bomba"));
+    try t.expectEqual(SearchStep.first_page, searchStep(.table, "bomba"));
+    // o termo ja aplicado no escopo novo (a mesma busca da tabela, a mesma lista de Todas): nada roda
+    try t.expect(scopeApplied(.table, "bomba", "bomba", null));
+    try t.expect(scopeApplied(.all, "bomba", "", "bomba"));
+    // a caixa apagada com a grade ainda filtrada pelo termo anterior: Esta tabela recarrega da pagina 1 (sem o termo)
+    try t.expect(!scopeApplied(.table, "", "bomba", null));
+}
+
+test "F5 and File > Reopen: the open file again; with no file open, the file box" {
+    try t.expectEqual(Refresh.reopen, refresh("C:\\dados\\DB3.accdb"));
+    try t.expectEqual(Refresh.browse, refresh(""));
+}
+
+test "item 19 e: the Advanced Search report is suggested as \"<database> - Pesquisa Avançada.xlsx\" (tab name, screen language), never _termos or .xls; the other names" {
+    defer i18n.lang = .en;
+    i18n.lang = .pt_br;
+    var b: [600]u8 = undefined;
+    const dir = if (@import("builtin").os.tag == .windows) "C:\\dados\\" else "/dados/";
+    const loaded = dir ++ "DB3.accdb";
+    try t.expectEqualStrings("DB3 - Pesquisa Avançada.xlsx", exportFileName(&b, .terms_xlsx, loaded, loaded, null).?);
+    try t.expectEqualStrings("DB3 - Pesquisa Avançada.sqlite", exportFileName(&b, .terms_sqlite, loaded, loaded, null).?);
+    try t.expectEqualStrings("DB3 - Pesquisa Avançada.duckdb", exportFileName(&b, .terms_duckdb, loaded, loaded, null).?);
+    try t.expectEqualStrings("DB3 - Pesquisa Avançada.csv", exportFileName(&b, .terms_csv, loaded, loaded, null).?);
+    i18n.lang = .en;
+    try t.expectEqualStrings("DB3 - Advanced Search.xlsx", exportFileName(&b, .terms_xlsx, loaded, loaded, "people").?);
+    i18n.lang = .es;
+    try t.expectEqualStrings("DB3 - Búsqueda Avanzada.xlsx", exportFileName(&b, .terms_xlsx, loaded, loaded, null).?);
+    for (std.enums.values(worker.ExportKind)) |k| {
+        const name = exportFileName(&b, k, loaded, loaded, "people") orelse return error.NoName;
+        try t.expect(std.mem.indexOf(u8, name, "_termos") == null);
+        try t.expect(!std.mem.endsWith(u8, name, ".xls"));
+    }
+    // a tabela da aba Dados: sem tabela escolhida, as exportacoes dela nao rodam
+    try t.expectEqualStrings("people.csv", exportFileName(&b, .table_csv, loaded, loaded, "people").?);
+    try t.expectEqualStrings("people_schema.xlsx", exportFileName(&b, .schema_xlsx, loaded, loaded, "people").?);
+    try t.expectEqualStrings("people_marcadas.csv", exportFileName(&b, .marked_csv, loaded, loaded, "people").?);
+    for ([_]worker.ExportKind{ .table_csv, .table_xlsx, .schema_csv, .schema_xlsx, .marked_csv, .marked_xlsx }) |k|
+        try t.expect(exportFileName(&b, k, loaded, loaded, null) == null);
+    try t.expectEqualStrings("DB3_schema.csv", exportFileName(&b, .dbschema_csv, loaded, loaded, null).?);
+    try t.expectEqualStrings("query.xlsx", exportFileName(&b, .result_xlsx, loaded, loaded, null).?);
+    try t.expectEqualStrings("DB3_busca.xlsx", exportFileName(&b, .global_xlsx, loaded, loaded, null).?);
+    // nome de tabela com caractere proibido em arquivo
+    try t.expectEqualStrings("a_b.csv", exportFileName(&b, .table_csv, loaded, loaded, "a/b").?);
+    // o nome igual ao do arquivo aberto (DB4.duckdb para .duckdb) ou ao SQLite salvo que o substitui: _export
+    try t.expectEqualStrings("DB4_export.duckdb", exportFileName(&b, .db_duckdb, dir ++ "DB4.duckdb", dir ++ "DB4.duckdb", null).?);
+    try t.expectEqualStrings("DB3_export.sqlite", exportFileName(&b, .db_sqlite, loaded, dir ++ "db3.SQLITE", null).?);
+    try t.expectEqualStrings("DB3.sqlite", exportFileName(&b, .db_sqlite, loaded, loaded, null).?);
+}
+
+test "review 1.4.1: the save box of the Advanced Search report has its title; the other exports keep the system's" {
+    defer i18n.lang = .en;
+    i18n.lang = .pt_br;
+    for ([_]worker.ExportKind{ .terms_xlsx, .terms_sqlite, .terms_duckdb }) |k| try t.expectEqualStrings("Relatório da Pesquisa Avançada", saveBoxTitle(k));
+    i18n.lang = .en;
+    try t.expectEqualStrings("Advanced Search report", saveBoxTitle(.terms_xlsx));
+    // o CSV vai para uma pasta (o seletor de pasta nativo, sem titulo proprio) e o resto, o titulo do sistema
+    for ([_]worker.ExportKind{ .terms_csv, .table_xlsx, .db_sqlite, .global_xlsx, .all_csv }) |k| try t.expectEqualStrings("", saveBoxTitle(k));
+}
+
+test "a refused SQL command shows only the catalog sentence (no SQL query error:) and a good run takes it off the bar and the unread count" {
+    defer i18n.lang = .en;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const path = dbm.tmpPath(&buf, &tmp, "sample.duckdb");
+    try dbm.makeSample(path);
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    var slot: worker.Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
+    try openSample(&slot, path);
+
+    // o trabalho .sql da tela com um comando que escreve: recusado antes de rodar
+    const sqlJob = struct {
+        fn run(s: *worker.Slot, sql: []const u8) !?anyerror {
+            s.req = .{ .kind = .sql };
+            @memcpy(s.req.sql[0..sql.len], sql);
+            s.req.sql[sql.len] = 0;
+            try s.start();
+            var out = s.wait().?;
+            defer out.deinit(t.allocator);
+            return out.err;
+        }
+    }.run;
+    const refused = (try sqlJob(&slot, "DELETE FROM people")).?;
+    try t.expectEqual(error.SqlReadOnly, refused);
+    var sb: [1024]u8 = undefined;
+    var fb: [1100]u8 = undefined;
+    for ([_]i18n.Lang{ .en, .pt_br, .es }) |l| {
+        i18n.lang = l;
+        const each = errorLine(&sb, &fb, refused, true, db.lastError(), null);
+        // so a frase do catalogo, como Python (sql_tab.py), Tauri e Go: sem "SQL query error:"
+        try t.expectEqualStrings(tr("sql_read_only"), each.short);
+        try t.expectEqualStrings(tr("sql_read_only"), each.full);
+        try t.expect(each.sql);
+    }
+    i18n.lang = .en;
+    try t.expectEqualStrings("The SQL tab only reads the database: this command is not allowed", errorLine(&sb, &fb, refused, true, "", null).short);
+
+    // a barra de baixo com o Log recolhido: o recusado e um erro da aba SQL, nao lido
+    var alert: dbm.log.Alert = .{};
+    const line = errorLine(&sb, &fb, refused, true, db.lastError(), null);
+    alert.add(.err, line.short, line.sql);
+    try t.expectEqualStrings(tr("sql_read_only"), alert.text());
+    try t.expectEqual(1, alert.unread());
+    // um aviso de outra origem continua depois
+    alert.add(.warn, "aviso", false);
+    // um SQL que roda certo (a tela chama alert.clearSql no resultado .sql sem erro): sai da barra e da contagem
+    try t.expect(try sqlJob(&slot, "SELECT COUNT(*) FROM people") == null);
+    alert.clearSql();
+    try t.expectEqualStrings("", alert.text());
+    try t.expectEqual(1, alert.unread()); // so o aviso
+
+    // erro do motor na aba SQL: o prefixo com o resumo na barra, o texto inteiro no Log; sai do mesmo jeito
+    const engine_err = (try sqlJob(&slot, "SELEC nonsense")).?;
+    try t.expectEqual(error.DuckDb, engine_err);
+    const eng = errorLine(&sb, &fb, engine_err, true, db.lastError(), null);
+    try t.expect(std.mem.startsWith(u8, eng.short, "SQL query error: ") and std.mem.indexOf(u8, eng.short, "LINE") == null);
+    try t.expect(std.mem.indexOf(u8, eng.full, db.lastError()) != null);
+    try t.expect(eng.sql);
+    // o mesmo erro do motor fora da aba SQL: "Database error:" e nao sai com um SQL certo
+    const other = errorLine(&sb, &fb, engine_err, false, db.lastError(), null);
+    try t.expect(std.mem.startsWith(u8, other.short, "Database error: ") and !other.sql);
+    alert.add(.err, other.short, other.sql);
+    alert.clearSql();
+    try t.expect(std.mem.startsWith(u8, alert.text(), "Database error: "));
+    // abrir um arquivo que nao existe: so o caminho, nunca o texto do sistema
+    try t.expectEqualStrings("File not found: C:\\x\\no.accdb", errorLine(&sb, &fb, error.FileNotFound, false, "", "C:\\x\\no.accdb").short);
+    try t.expectEqualStrings("Error: FileNotFound", errorLine(&sb, &fb, error.FileNotFound, false, "", null).short);
+    try t.expectEqualStrings("Canceled", errorLine(&sb, &fb, error.Canceled, true, "", null).short);
+}
+
+test "idle: after 4 quiet frames the loop waits for an event; a job, --capture or an event keep drawing" {
+    var i: Idle = .{};
+    // os primeiros quadros sempre cheios
+    for (0..4) |_| {
+        try t.expect(!i.waits(false, false));
+        i.frame(null);
+    }
+    try t.expect(i.waits(false, false));
+    try t.expect(!i.waits(true, false)); // trabalho rodando: a barra de progresso anda
+    try t.expect(!i.waits(false, true)); // --capture: nunca espera
+    // esperou os 250 ms inteiros (nada aconteceu): continua esperando
+    i.frame(0.25);
+    try t.expect(i.waits(false, false));
+    // um evento (a espera voltou antes): alguns quadros cheios de novo
+    i.frame(0.01);
+    for (0..3) |_| {
+        try t.expect(!i.waits(false, false));
+        i.frame(null);
+    }
+    try t.expect(i.waits(false, false));
+    // muitos quadros parados nao estouram a contagem
+    i.frames = std.math.maxInt(u32);
+    i.frame(null);
+    try t.expect(i.waits(false, false));
+}

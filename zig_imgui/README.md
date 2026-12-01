@@ -221,7 +221,7 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   restarting.
 - **Help > About mdb2sql** (the same lines in the 4 versions): `MDB2SQL (Zig)`, `Version 1.4.1 - commit <full hash> -
   <date>` (`dev` outside the official build), the runtime (Zig, Dear ImGui, GLFW, OpenGL), `Tools: SQLite, DuckDB,
-  mdbtools` with their versions, `ODBC driver support, if installed.` (Windows), the author, `License: GPLv2` and the
+  mdbtools` with their versions, `ODBC driver support, if installed.`, the author, `License: GPLv2` and the
   GitHub / GitLab links.
 
 ### Saved settings

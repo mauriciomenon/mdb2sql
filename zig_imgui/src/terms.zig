@@ -87,6 +87,14 @@ fn foldKey(a: Allocator, term: []const u8) Allocator.Error![]u8 {
     return out.toOwnedSlice(a);
 }
 
+// Termos da caixa e repetidos ("8 termos, 1 repetido"; o Pesquisar so com algum termo): refeitos quando o texto ou
+// as Preferencias mudam
+pub fn countBox(a: Allocator, text: []const u8, ignore: Ignore) Allocator.Error![2]usize {
+    const list = try parse(a, text, ignore);
+    defer a.free(list.terms);
+    return .{ list.terms.len, list.repeated };
+}
+
 pub fn parse(a: Allocator, text: []const u8, ignore: Ignore) Allocator.Error!List {
     var seen: std.StringHashMapUnmanaged(void) = .empty;
     defer {

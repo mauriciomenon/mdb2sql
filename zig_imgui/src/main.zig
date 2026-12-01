@@ -925,14 +925,6 @@ const Msg = struct {
         logEventShort(if (is_err) .err else .info, m.buf[0..m.len], m.buf[0..m.len], m.sql);
     }
 
-    // Erro do motor: uma linha na tela com o prefixo traduzido (key = "err_sql" ou "err_db"); o texto inteiro no log
-    fn setEngineError(m: *Msg, comptime key: []const u8, full: []const u8) void {
-        var b: [1024]u8 = undefined;
-        m.replace(true, i18n.fmt(&b, key, .{dbm.errorSummary(full)}));
-        var fb: [1100]u8 = undefined;
-        logEventShort(.err, i18n.fmt(&fb, key, .{full}), m.buf[0..m.len], m.sql);
-    }
-
     // So troca o texto (sem nova linha no log): a mesma mensagem refeita em outro idioma
     fn replace(m: *Msg, is_err: bool, s: []const u8) void {
         m.is_err = is_err;
@@ -993,10 +985,6 @@ fn button(label: [*:0]const u8) bool {
     return ig.igButton(label, .{ .x = 0, .y = 0 });
 }
 
-// secao 22: os botoes da barra de cima e da Pesquisa Avancada com uma largura so, a do maior texto deles nos 3
-// idiomas com 16 px de cada lado; nunca a do proprio texto
-const same_keys = [_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy" };
-
 // tamanho da fonte do ImGui a 100%: 18.6 = letra de 14 px (o ImGui mede a altura da linha, 1.33x a letra no Segoe UI)
 const font_size_100: f32 = 18.6;
 
@@ -1008,12 +996,10 @@ fn px(v: f32) f32 {
     return v * ui_scale;
 }
 
+// secao 22: os botoes da barra de cima e da Pesquisa Avancada com uma largura so, a do maior texto deles nos 3
+// idiomas com 16 px de cada lado (como Python, Go, Tauri e o mockup v8); nunca a do proprio texto
 fn sameWidth() f32 {
-    var w: f32 = 0;
-    inline for (i18n.catalogs) |C| inline for (same_keys) |k| {
-        w = @max(w, textWidth(@field(C, k)));
-    };
-    return w + px(32); // o maior texto + 32 px, como Python, Go, Tauri e o mockup v8
+    return dbm.screen.commonWidth(&dbm.screen.same_keys, textWidth, px(32), 0);
 }
 
 // Botao da largura `w` (0: a do texto). primary = a acao principal da area, no azul do tema com o texto escuro do
@@ -1135,11 +1121,7 @@ fn focusOnAppear() void {
 // Botoes de um dialogo todos do mesmo tamanho (a altura e a de sempre): a largura do maior texto entre eles nos 3
 // idiomas, assim nenhum botao muda de tamanho com o idioma nem com o vizinho (pedido do dono, 26/11)
 fn dialogButtonWidth(comptime keys: []const []const u8) f32 {
-    var w: f32 = 88;
-    inline for (i18n.catalogs) |C| inline for (keys) |k| {
-        w = @max(w, buttonWidth(@field(C, k)));
-    };
-    return w;
+    return dbm.screen.commonWidth(keys, textWidth, 2 * ig.igGetStyle().*.FramePadding.x, 88);
 }
 
 fn zstr(buf: anytype) [:0]const u8 {
@@ -1444,16 +1426,26 @@ const App = struct {
     fn countTerms(app: *App) void {
         const text = std.mem.sliceTo(app.terms_text, 0);
         app.terms_lines = dbm.terms.lineCount(text);
-        const list = dbm.terms.parse(app.gpa, text, app.terms_ignore) catch return;
-        defer app.gpa.free(list.terms);
-        app.terms_counted = .{ list.terms.len, list.repeated };
+        app.terms_counted = dbm.terms.countBox(app.gpa, text, app.terms_ignore) catch return;
     }
 
     // Exportar, Copiar Dados e Salvar do relatorio: so com alguma tabela achada (aba, Arquivo > Exportar e o botao
     // Exportar... do topo; antes o menu gravava um .xlsx vazio com 0 tabelas)
     fn hasTermsReport(app: *const App) bool {
-        const res = app.terms_res orelse return false;
-        return res.tables.len > 0;
+        return dbm.screen.hasTermsReport(if (app.terms_res) |*r| r else null);
+    }
+
+    // Os botoes da aba Pesquisa Avancada pelo estado de agora (dbm.screen.termsButtons)
+    fn termsButtons(app: *const App) dbm.screen.TermsButtons {
+        return dbm.screen.termsButtons(.{
+            .busy = app.slot.busy(),
+            .searching = app.slot.busyWith(.terms),
+            .box_empty = app.terms_text[0] == 0,
+            .res = if (app.terms_res) |*r| r else null,
+            .terms = app.terms_counted[0],
+            .scope = app.terms_scope,
+            .table_open = app.selected != null,
+        });
     }
 
     fn clearTable(app: *App) void {
@@ -1483,9 +1475,13 @@ const App = struct {
     // anterior some ate o resultado do termo novo chegar
     fn runSearch(app: *App) void {
         app.search_wait.due = null;
-        if (app.scope == .table) return app.reloadFirstPage();
-        app.clearGlobal();
-        app.want_global = std.mem.indexOfNone(u8, zstr(&app.search), &std.ascii.whitespace) != null;
+        switch (dbm.screen.searchStep(app.scope, zstr(&app.search))) {
+            .first_page => app.reloadFirstPage(),
+            .all_tables, .no_list => |step| {
+                app.clearGlobal();
+                app.want_global = step == .all_tables;
+            },
+        }
     }
 
     // A busca global com este termo ainda e a que a tela pede: escopo Todas as tabelas, o mesmo texto na caixa e
@@ -1494,15 +1490,12 @@ const App = struct {
         return app.scope == .all and !app.want_open and std.mem.eql(u8, zstr(term), zstr(&app.search));
     }
 
-    // Seletor da aba Data ou Configuracoes: o texto da caixa ainda nao aplicado neste escopo e buscado agora
+    // Seletor da aba Data ou Configuracoes: o texto da caixa ainda nao aplicado neste escopo e buscado agora; o ja
+    // aplicado (a caixa vazia na pagina 2, por exemplo) deixa a pagina e a grade como estao
     fn setScope(app: *App, s: settings.SearchScope) void {
         if (app.scope == s) return;
         app.scope = s;
-        const done = if (s == .all)
-            (if (app.global) |g| std.mem.eql(u8, zstr(&g.term), zstr(&app.search)) else false)
-        else
-            std.mem.eql(u8, zstr(&app.applied_search), zstr(&app.search));
-        if (!done) app.runSearch();
+        if (!dbm.screen.scopeApplied(s, zstr(&app.search), zstr(&app.applied_search), if (app.global) |*g| zstr(&g.term) else null)) app.runSearch();
     }
 
     // Tabela escolhida no resultado da busca global: abre na aba Data com a mesma busca e sem filtros por valor, para
@@ -1525,19 +1518,15 @@ const App = struct {
         app.result_sel = .{};
     }
 
+    // Erro de um trabalho: a linha da tela (motor: uma linha com prefixo; o comando recusado da aba SQL e as mensagens
+    // do programa: o texto do catalogo) e o texto inteiro no log (dbm.screen.errorLine)
     fn fail(app: *App, msg: *Msg, err: anyerror) void {
-        switch (err) {
-            // motor: uma linha com prefixo na tela, o texto inteiro no log; as mensagens do programa ja vem traduzidas
-            error.DuckDb => if (msg == &app.sql_msg) msg.setEngineError("err_sql", app.db.lastError()) else msg.setEngineError("err_db", app.db.lastError()),
-            error.Failed => msg.setEngineError("err_plain", app.db.lastError()),
-            error.Canceled => msg.set(true, "canceled", .{}),
-            error.SqlReadOnly => msg.set(true, "sql_read_only", .{}),
-            error.UnsupportedExtension => msg.set(true, "err_not_db", .{}),
-            // abrir um arquivo que nao existe: so "Arquivo nao encontrado: <caminho>", nunca o texto do sistema
-            error.FileNotFound => if (app.slot.req.kind == .open) msg.set(true, "err_file_not_found", .{zstr(&app.slot.req.path)}) else msg.set(true, "err_generic", .{err}),
-            error.AccessDenied, error.FileBusy, error.PermissionDenied => msg.set(true, "err_cannot_write", .{err}),
-            else => msg.set(true, "err_generic", .{err}),
-        }
+        var sb: [1024]u8 = undefined;
+        var fb: [1100]u8 = undefined;
+        const open_path: ?[]const u8 = if (app.slot.req.kind == .open) zstr(&app.slot.req.path) else null;
+        const line = dbm.screen.errorLine(&sb, &fb, err, msg == &app.sql_msg, app.db.lastError(), open_path);
+        msg.replace(true, line.short);
+        logEventShort(.err, line.full, msg.text(), line.sql);
     }
 
     fn setPath(app: *App, p: []const u8) void {
@@ -2063,12 +2052,15 @@ const App = struct {
         // Sem arquivo aberto (item 14): a caixa de escolher arquivo, nunca um banco padrao relativo
         if (app.want_refresh) {
             app.want_refresh = false;
-            if (app.loaded_path[0] != 0) {
-                var again: [1024:0]u8 = app.loaded_path;
-                app.closeFile();
-                app.setPath(zstr(&again));
-                app.want_open = true;
-            } else app.want_browse = true;
+            switch (dbm.screen.refresh(zstr(&app.loaded_path))) {
+                .reopen => {
+                    var again: [1024:0]u8 = app.loaded_path;
+                    app.closeFile();
+                    app.setPath(zstr(&again));
+                    app.want_open = true;
+                },
+                .browse => app.want_browse = true,
+            }
         }
         if (app.want_filter != null or app.want_unfilter != null or app.want_clear_filters) {
             app.editFilters();
@@ -2141,25 +2133,9 @@ const App = struct {
         const kind = kind_in;
         const r = &app.slot.req;
         const loaded = zstr(&app.loaded_path);
-        var name_buf: [512]u8 = undefined;
-        const base: []const u8 = switch (kind) {
-            .db_duckdb, .db_sqlite, .db_xlsx, .all_csv => std.fs.path.stem(loaded),
-            .table_csv, .table_xlsx => app.db.table_names[app.selected orelse return],
-            .schema_csv, .schema_xlsx => std.fmt.bufPrint(&name_buf, "{s}_schema", .{app.db.table_names[app.selected orelse return]}) catch "schema",
-            .dbschema_csv, .dbschema_xlsx => std.fmt.bufPrint(&name_buf, "{s}_schema", .{std.fs.path.stem(loaded)}) catch "schema",
-            .result_csv, .result_xlsx => "query",
-            .marked_csv, .marked_xlsx => std.fmt.bufPrint(&name_buf, "{s}_marcadas", .{app.db.table_names[app.selected orelse return]}) catch "marcadas",
-            // item 19 e: "<banco> - Pesquisa Avançada.xlsx" (.sqlite/.duckdb conforme o tipo), o nome da aba no idioma da tela
-            .terms_xlsx, .terms_csv, .terms_sqlite, .terms_duckdb => std.fmt.bufPrint(&name_buf, "{s} - {s}", .{ std.fs.path.stem(loaded), tr("tab_terms") }) catch tr("tab_terms"),
-            .global_xlsx => std.fmt.bufPrint(&name_buf, "{s}_busca", .{std.fs.path.stem(loaded)}) catch "busca",
-        };
+        // o nome sugerido (item 19 e: "<banco> - Pesquisa Avançada.xlsx"); sem tabela escolhida, a da tabela nao roda
         var file_buf: [600]u8 = undefined;
-        var file = settings.fileName(&file_buf, base, kind.ext());
-        // DB4.duckdb exportado para .duckdb: o nome sugerido nao pode ser o do proprio arquivo aberto
-        if (std.ascii.eqlIgnoreCase(file, std.fs.path.basename(loaded)) or std.ascii.eqlIgnoreCase(file, std.fs.path.basename(zstr(&app.opened_file)))) {
-            var b2: [520]u8 = undefined;
-            file = settings.fileName(&file_buf, std.fmt.bufPrint(&b2, "{s}_export", .{base}) catch base, kind.ext());
-        }
+        const file = dbm.screen.exportFileName(&file_buf, kind, loaded, zstr(&app.opened_file), if (app.selected) |i| (if (i < app.db.table_names.len) app.db.table_names[i] else null) else null) orelse return;
         var sugg_buf: [4096]u8 = undefined;
         var dir = settings.defaultDir(loaded, app.prefs.lastDir());
         // pasta que nao existe mais (apagada, pendrive removido): o dialogo recusaria abrir
@@ -2176,10 +2152,7 @@ const App = struct {
         var path_buf: dialog.PathBuf = undefined;
         // um CSV por tabela ou por aba: o seletor de pasta nativo
         // o relatorio da Pesquisa Avancada com o titulo dele na caixa, como Python, Go e Tauri (revisao 1.4.1)
-        const box_title = switch (kind) {
-            .terms_xlsx, .terms_sqlite, .terms_duckdb => tr("export_terms"),
-            else => "",
-        };
+        const box_title = dbm.screen.saveBoxTitle(kind);
         const picked = if (kind.toFolder()) app.pickExportFolder(kind, dir, &path_buf) else dialog.pick(app.io, dkind, app.hwnd, box_title, initial, &path_buf);
         const dest = picked orelse {
             if (!kind.toFolder() and dialog.unavailable) app.status.set(true, "err_no_dialog", .{});
@@ -2717,8 +2690,8 @@ const App = struct {
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (2 * bw + ig.igGetStyle().*.ItemSpacing.x)));
         // Enter = OK, Esc = Cancelar; com o foco no Cancelar o Enter e dele, como o botao padrao das outras 3 (antes o
         // Enter aplicava o OK tambem ali)
-        const enter = !w.cancel_focus and (ig.igIsKeyPressed_Bool(ig.ImGuiKey_Enter, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_KeypadEnter, false));
-        if (sizedButton(tr("ok"), bw, true) or enter) {
+        const enter = ig.igIsKeyPressed_Bool(ig.ImGuiKey_Enter, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_KeypadEnter, false);
+        if (dbm.screen.prefsOk(sizedButton(tr("ok"), bw, true), enter, w.cancel_focus)) {
             app.applyPrefs(w.*);
             app.prefs_open = null;
             return ig.igCloseCurrentPopup();
@@ -2787,22 +2760,20 @@ const App = struct {
         }
         app.want_about = false;
         centerNext();
-        if (!ig.igBeginPopupModal(title, &app.about_open, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings)) return;
+        // a margem das outras 3 em volta das linhas (Tauri 20 x 24 px, Go 22 x 26, Python 20): a linha do commit nao
+        // encosta na borda; a caixa cresce com ela (AlwaysAutoResize)
+        ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_WindowPadding, .{ .x = px(24), .y = px(20) });
+        const shown = ig.igBeginPopupModal(title, &app.about_open, ig.ImGuiWindowFlags_AlwaysAutoResize | ig.ImGuiWindowFlags_NoSavedSettings);
+        ig.igPopStyleVar(1);
+        if (!shown) return;
         defer ig.igEndPopup();
         if (!app.about_open) ig.igCloseCurrentPopup(); // --capture fecha pelo estado
         const about = dbm.about;
-        // item 18 b: so estas linhas, nesta ordem, igual nas 4 (texto tecnico, a fonte de toda a tela)
+        // item 18 b: so estas linhas, nesta ordem, igual nas 4 (texto tecnico, a fonte de toda a tela; about.linesFor)
         var glfw_ver: [3]c_int = undefined;
         glfwGetVersion(&glfw_ver[0], &glfw_ver[1], &glfw_ver[2]);
         var bufs: [4][200]u8 = undefined;
-        textSlice(about.title_line);
-        textSlice(about.versionLine(&bufs[0]));
-        textSlice(about.runtimeText(&bufs[1], std.mem.span(ig.igGetVersion()), glfw_ver));
-        textSlice(about.toolsText(&bufs[2], dbm.libraryVersion()));
-        // o driver ODBC do Access so existe no Windows (no Linux o Access e lido so pelo mdbtools)
-        if (platform.is_windows) textSlice(tr("about_odbc"));
-        textSlice(i18n.fmt(&bufs[3], "about_author_line", .{about.author}));
-        textSlice(tr("about_license_line"));
+        for (about.linesNow(&bufs, std.mem.span(ig.igGetVersion()), glfw_ver, dbm.libraryVersion())) |line| textSlice(line);
         // GitHub / GitLab: links (abrem no navegador)
         for (about.links, 0..) |link, i| {
             if (i > 0) {
@@ -2813,14 +2784,11 @@ const App = struct {
             if (ig.igTextLink(link.label)) openLink(link.url);
             itemTooltip(tr("about_open_browser"));
         }
-        ig.igSpacing();
-        ig.igSeparator();
-        ig.igSpacing();
-        // Fechar a direita, do mesmo tamanho dos botoes dos outros dialogos
-        const close_l = tr("close");
-        const bw = dialogButtonWidth(&.{"close"});
-        ig.igSetCursorPosX(ig.igGetCursorPosX() + ig.igGetContentRegionAvail().x - bw);
-        if (ig.igButton(close_l, .{ .x = bw, .y = 0 }) or dialogKeyClose()) ig.igCloseCurrentPopup();
+        // Fechar a direita, 16 px abaixo dos links (sem linha, como as outras 3), na largura comum dos botoes
+        ig.igDummy(.{ .x = 0, .y = @max(0, px(16) - 2 * ig.igGetStyle().*.ItemSpacing.y) });
+        const bw = sameWidth();
+        ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
+        if (sizedButton(tr("close"), bw, false) or dialogKeyClose()) ig.igCloseCurrentPopup();
     }
 
     // Linux sem X11: aviso curto da abertura (Wayland por reserva): 2 linhas de texto, a distro com o comando
@@ -3295,8 +3263,8 @@ const App = struct {
         textSlice(i18n.fmtCount(&lb, "terms_lines", app.terms_lines, .{app.terms_lines}));
         ig.igSameLine(0, -1);
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (2 * bw + gap)));
-        // Limpar: os termos e o resultado (nada a limpar com um trabalho rodando)
-        ig.igBeginDisabled(app.slot.busy() or (app.terms_text[0] == 0 and app.terms_res == null));
+        // Limpar: os termos e o resultado (nada a limpar com um trabalho rodando); cada botao le o estado de agora
+        ig.igBeginDisabled(!app.termsButtons().clear);
         if (sizedButton(tr("terms_clear"), bw, false)) {
             app.terms_text[0] = 0;
             app.countTerms();
@@ -3304,7 +3272,7 @@ const App = struct {
         }
         ig.igEndDisabled();
         ig.igSameLine(0, -1);
-        ig.igBeginDisabled(app.slot.busyWith(.terms) or app.terms_counted[0] == 0 or (app.terms_scope == .table and app.selected == null));
+        ig.igBeginDisabled(!app.termsButtons().search);
         if (sizedButton(tr("terms_search"), bw, true)) app.want_terms = true;
         ig.igEndDisabled();
         faintLine();
@@ -3320,7 +3288,7 @@ const App = struct {
         ig.igEndChild();
 
         // Preferencias... a esquerda; Exportar... (os 4 formatos do relatorio), Copiar Dados e Salvar (Excel) a direita
-        const has_res = app.hasTermsReport() and !app.slot.busy();
+        const has_res = app.termsButtons().report;
         if (sizedButton(tr("terms_preferences"), bw, false)) app.want_prefs = .terms;
         ig.igSameLine(0, -1);
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (3 * bw + 2 * gap)));
@@ -3339,13 +3307,12 @@ const App = struct {
 
         // "Nao encontrados (2)"; a caixa deles (um termo por linha, na ordem colada) e Copiar embaixo, a direita
         const res: ?*const dbm.terms.Result = if (app.terms_res) |*x| x else null;
-        const missing: usize = if (res) |r| r.terms.len - r.found else 0;
         const none: [:0]const u8 = "";
         const nf: [:0]const u8 = if (res) |r| r.not_found else none;
-        textT("not_found_title", .{missing});
+        textT("not_found_title", .{dbm.screen.missingTerms(res)});
         _ = ig.igInputTextMultiline("##notfound", @constCast(nf.ptr), nf.len + 1, .{ .x = -1, .y = nf_box_h }, ig.ImGuiInputTextFlags_ReadOnly, null, null);
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
-        ig.igBeginDisabled(missing == 0);
+        ig.igBeginDisabled(!app.termsButtons().copy_missing);
         if (sizedButton(tr("copy"), bw, true)) setClipboard(nf);
         ig.igEndDisabled();
     }
@@ -4158,13 +4125,12 @@ fn run(init: std.process.Init) !void {
         app.prefs = settings.Settings.load(init.io, app.prefs_path);
     };
     i18n.lang = app.prefs.lang;
-    // o Log abre sempre fechado (item 18 d), mesmo que tenha ficado aberto na execucao anterior
-    app.prefs.log_open = false;
-    app.scope = app.prefs.search_scope;
-    // aba Pesquisa Avançada: a comparacao padrao das configuracoes; o escopo comeca em Todas as tabelas; a caixa vazia
-    app.terms_match = app.prefs.term_match;
-    app.terms_scope = app.prefs.terms_scope;
-    app.terms_ignore = .{ .blank = !app.prefs.terms_keep_blank, .dash = !app.prefs.terms_keep_dash };
+    // o Log abre sempre fechado (item 18 d); a aba Dados e a Pesquisa Avançada, cada uma com o seu padrao; a caixa vazia
+    const at_start = dbm.screen.start(&app.prefs);
+    app.scope = at_start.scope;
+    app.terms_match = at_start.terms_match;
+    app.terms_scope = at_start.terms_scope;
+    app.terms_ignore = at_start.terms_ignore;
     app.terms_text = try init.gpa.alloc(u8, terms_box_size + 1);
     @memset(app.terms_text, 0);
     var theme = app.prefs.theme;
@@ -4284,18 +4250,19 @@ fn run(init: std.process.Init) !void {
 
     // parado (sem trabalho em curso e alguns quadros depois do ultimo evento) espera um evento ou 250 ms, em vez de
     // redesenhar 60 vezes por segundo (revisao 30/11); o cursor que pisca e os textos com hora seguem a 4 quadros/s
-    var idle_frames: u32 = 0;
+    var idle: dbm.screen.Idle = .{};
     var drawn = false; // o 1o quadro ja foi desenhado
     while (!app.quit) {
         // a instancia DuckDB do programa nasce aqui, na thread da UI, depois do 1o quadro na tela (a janela nao espera
         // por ela) e antes de qualquer trabalho: update so dispara trabalhos com ela de pe (ver db.zig)
         if (drawn and app.db.conn == null) try app.db.start();
-        if (capture == null and !app.slot.busy() and idle_frames > 3) {
+        var waited: ?f64 = null; // veio um evento antes dos 250 ms: alguns quadros cheios para assentar (Idle.frame)
+        if (idle.waits(app.slot.busy(), capture != null)) {
             const t0 = glfw.getTime();
             glfw.waitEventsTimeout(0.25);
-            if (glfw.getTime() - t0 < 0.24) idle_frames = 0; // veio um evento: alguns quadros cheios para assentar
+            waited = glfw.getTime() - t0;
         } else glfw.pollEvents();
-        idle_frames +|= 1;
+        idle.frame(waited);
         // X da janela e Alt+F4: a mesma saida de Arquivo > Sair (Voltar mantem o programa aberto)
         if (window.shouldClose()) {
             window.setShouldClose(false);

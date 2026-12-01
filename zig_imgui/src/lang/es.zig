@@ -164,7 +164,7 @@ pub const about_tools = "Herramientas: SQLite {s}, DuckDB {s}, mdbtools {s}";
 pub const about_odbc = "Soporte del controlador ODBC, si está instalado.";
 pub const about_author_line = "Autor: {s}";
 pub const about_license_line = "Licencia: GPLv2";
-pub const about_open_browser = "Abrir en el navegador";
+pub const about_open_browser = "Abrir en el navegador predeterminado";
 
 // botones comunes
 pub const close = "Cerrar";

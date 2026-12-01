@@ -45,10 +45,6 @@ pub fn versionText(buf: []u8, commit: []const u8, date: []const u8) []const u8 {
     return i18n.fmt(buf, "about_version", .{ version, commit, date });
 }
 
-pub fn versionLine(buf: []u8) []const u8 {
-    return versionText(buf, options.commit, options.build_date);
-}
-
 // "Zig 0.17.1, Dear ImGui 1.93.0, GLFW 3.4.0, OpenGL 3.3": Dear ImGui e GLFW lidos pela UI em execucao
 pub fn runtimeText(buf: []u8, imgui: []const u8, glfw: [3]c_int) []const u8 {
     return std.fmt.bufPrint(buf, "Zig {s}, Dear ImGui {s}, GLFW {d}.{d}.{d}, OpenGL 3.3", .{ zig_version, imgui, glfw[0], glfw[1], glfw[2] }) catch "Zig";
@@ -57,6 +53,26 @@ pub fn runtimeText(buf: []u8, imgui: []const u8, glfw: [3]c_int) []const u8 {
 // "Ferramentas: SQLite 3.38.1, DuckDB 2.0.0, mdbtools 1.0.1" (a do DuckDB lida da biblioteca)
 pub fn toolsText(buf: []u8, duckdb: []const u8) []const u8 {
     return i18n.fmt(buf, "about_tools", .{ sqlite_version, std.mem.trimStart(u8, duckdb, "v"), mdbtools_version });
+}
+
+// !T: The About lines (item 18 b), the same in the 4 versions and in this order, technical text only: name, version
+// with the full commit (or dev), runtime, tools, ODBC (on every system, as the other 3), author, license. The GitHub /
+// GitLab links come after, on their own line. `imgui`, `glfw`: read from the running UI; `duckdb`: from the library.
+pub fn linesFor(bufs: *[4][200]u8, build_commit: []const u8, date: []const u8, imgui: []const u8, glfw: [3]c_int, duckdb: []const u8) [7][]const u8 {
+    return .{
+        title_line,
+        versionText(&bufs[0], build_commit, date),
+        runtimeText(&bufs[1], imgui, glfw),
+        toolsText(&bufs[2], duckdb),
+        i18n.tr("about_odbc"),
+        i18n.fmt(&bufs[3], "about_author_line", .{author}),
+        i18n.tr("about_license_line"),
+    };
+}
+
+// As linhas deste exe: o commit e a data do build oficial (build options; fora dele, "dev")
+pub fn linesNow(bufs: *[4][200]u8, imgui: []const u8, glfw: [3]c_int, duckdb: []const u8) [7][]const u8 {
+    return linesFor(bufs, options.commit, options.build_date, imgui, glfw, duckdb);
 }
 
 test "window title is short and carries the zon version" {
@@ -107,6 +123,35 @@ test "item 18 b: About lines: version with the full commit (or dev), runtime, to
     defer std.testing.allocator.free(ext);
     try std.testing.expect(std.mem.indexOf(u8, ext, "\x00" ++ sqlite_version ++ "\x00") != null);
 }
+
+test "item 18 b: the About shows these 7 lines in this order in the 3 languages, nothing else; ODBC on every system" {
+    defer i18n.lang = .en;
+    var bufs: [4][200]u8 = undefined;
+    const c40 = "40be0d326ee2987ca673a65e0117331dcbe19fec";
+    const runtime = "Zig " ++ zig_version ++ ", Dear ImGui 1.93.0, GLFW 3.4.0, OpenGL 3.3";
+    const tools = "SQLite " ++ sqlite_version ++ ", DuckDB 2.0.0, mdbtools " ++ mdbtools_version;
+    const cases = [_]struct { lang: i18n.Lang, want: [7][]const u8 }{
+        .{ .lang = .en, .want = .{ "MDB2SQL (Zig)", "Version " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Tools: " ++ tools, "ODBC driver support, if installed.", "Author: Mauricio Menon", "License: GPLv2" } },
+        .{ .lang = .pt_br, .want = .{ "MDB2SQL (Zig)", "Versão " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Ferramentas: " ++ tools, "Suporte ao driver ODBC, caso instalado.", "Autor: Mauricio Menon", "Licença: GPLv2" } },
+        .{ .lang = .es, .want = .{ "MDB2SQL (Zig)", "Versión " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Herramientas: " ++ tools, "Soporte del controlador ODBC, si está instalado.", "Autor: Mauricio Menon", "Licencia: GPLv2" } },
+    };
+    for (cases) |c| {
+        i18n.lang = c.lang;
+        const got = linesFor(&bufs, c40, "2026-11-30", "1.93.0", .{ 3, 4, 0 }, "v2.0.0");
+        for (c.want, got) |w, g| try std.testing.expectEqualStrings(w, g);
+    }
+    // fora do build oficial: "dev" no lugar do commit e da data
+    i18n.lang = .pt_br;
+    try std.testing.expectEqualStrings("Versão " ++ version ++ " - dev", linesFor(&bufs, "", "", "1.93.0", .{ 3, 4, 0 }, "2.0.0")[1]);
+    // os links por ultimo, numa linha propria: GitHub e GitLab
+    try std.testing.expectEqualStrings("GitHub", links[0].label);
+    try std.testing.expectEqualStrings("GitLab", links[1].label);
+}
+
+// ---- Estatica (le main.zig de proposito). So o que nao roda sem a janela: a ordem em que menus e areas sao
+// declarados (o Dear ImGui desenha nessa ordem), o estilo (paleta, padding, px do mockup v8) e textos ou chamadas que
+// nao podem existir. O comportamento (o que um estado habilita, o que um clique ou uma tecla faz, o que abre ao
+// iniciar) e testado executando src/screen.zig, que main.zig chama; o ultimo teste daqui so confere essas chamadas.
 
 test "UI texts: one Export button, no copyright line, no lecturing hints" {
     const ui = @embedFile("main.zig");
@@ -176,13 +221,6 @@ test "item 13 f: every button has the height of its line (none taller to show hi
     try expectOrder("fn tabItem(", &.{ "igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, pad_y);", "ig.igBeginTabItem(", "ig.igPopStyleVar(1);" });
 }
 
-test "item 18 d: the Log starts closed, whatever was saved by the last run" {
-    try expectOrder("app.prefs = settings.Settings.load(init.io, app.prefs_path);", &.{ "i18n.lang = app.prefs.lang;", "app.prefs.log_open = false;" });
-    try std.testing.expect(!(settings_defaults.log_open));
-}
-
-const settings_defaults: @import("settings.zig").Settings = .{};
-
 test "item 18 e: one font only: the UI font at one size in tabs, boxes, grids, labels, the About and the Log" {
     const ui = @embedFile("main.zig");
     try std.testing.expect(std.mem.indexOf(u8, ui, "igPushFont") == null);
@@ -190,29 +228,21 @@ test "item 18 e: one font only: the UI font at one size in tabs, boxes, grids, l
     try std.testing.expect(std.mem.indexOf(u8, ui, "mono_font") == null);
 }
 
-test "item 19 e: the Advanced Search report is suggested as \"<database> - Pesquisa Avançada.xlsx\" (the tab name), never _termos or .xls" {
-    try expectOrder("// item 19 e:", &.{ ".terms_xlsx, .terms_csv, .terms_sqlite, .terms_duckdb => std.fmt.bufPrint(&name_buf, \"{s} - {s}\"", "tr(\"tab_terms\")" });
+// o escopo e o nome sugerido do relatorio rodam em screen.zig ("start: ...", "item 19 e: ...")
+test "item 17: This table says where it searched (layout); no Data tab scope code writes the Advanced Search scope" {
     const ui = @embedFile("main.zig");
-    try std.testing.expect(std.mem.indexOf(u8, ui, "_termos") == null);
-    try std.testing.expect(std.mem.indexOf(u8, ui, "\".xls\"") == null);
-    try std.testing.expectEqualStrings("Pesquisa Avançada", i18n.catalogs[1].tab_terms);
-}
-
-test "item 17: Advanced Search starts in All tables, never the Data tab default scope; This table says where it searched" {
-    const ui = @embedFile("main.zig");
-    try std.testing.expect(std.mem.indexOf(u8, ui, "terms_scope: settings.SearchScope = .all,") != null);
-    try std.testing.expect(std.mem.indexOf(u8, ui, "app.terms_scope = app.prefs.terms_scope;") != null); // o padrao proprio (secao 22)
     try std.testing.expect(std.mem.indexOf(u8, ui, "terms_scope = app.prefs.search_scope") == null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "app.terms_scope = s;") == null);
     try expectOrder("fn drawTermsResult(", &.{ "\"terms_summary\"", "if (res.only) |ti|", "\"terms_only_in\"" });
 }
 
-test "item 14: top bar path | Open... | Export...: Open... opens the file dialog, Enter goes by the typed path rule; no Browse" {
+// F5 sem arquivo (a caixa de escolher arquivo) roda em screen.zig ("F5 and File > Reopen: ..."); a regra do caminho
+// digitado em query.zig ("typed path: ...")
+test "item 14: top bar path | Open... | Export...; the typed path rule's 3 answers wired to browse, error and open; no Browse" {
     try expectOrder("// Barra superior (item 14)", &.{ "\"##path\"", "app.openTyped();", "if (sizedButton(tr(\"open\"), bw, false)) app.want_browse = true;", "tr(\"export_button\")" });
     try expectOrder("fn openTyped(", &.{ ".pick => app.want_browse = true", ".not_found => app.status.set(true, \"err_file_not_found\"", ".open => app.want_open = true" });
     try std.testing.expect(std.mem.indexOf(u8, @embedFile("main.zig"), "tr(\"browse\")") == null);
-    // F5 e Arquivo > Reabrir sem arquivo aberto: a caixa de escolher arquivo (o item do menu fica habilitado)
-    try expectOrder("if (app.want_refresh) {", &.{ "app.want_open = true;", "} else app.want_browse = true;" });
+    // o item Reabrir (F5) fica habilitado sem arquivo aberto
     try expectOrder("tr(\"menu_reopen\"), \"F5\", false, !app.opening())", &.{"app.want_refresh = true;"});
 }
 
@@ -229,7 +259,9 @@ test "exit question (item 27): Save on the left, Back and Exit on the right; no 
 
 test "item 18 b: About, the same in the 4: title, version, runtime, tools, ODBC, author, license, links; nothing else" {
     try std.testing.expectEqualStrings("Sobre o mdb2sql", i18n.catalogs[1].about_title);
-    try expectOrder("fn drawAbout(", &.{ "about.title_line", "about.versionLine(", "about.runtimeText(", "about.toolsText(", "tr(\"about_odbc\")", "\"about_author_line\"", "tr(\"about_license_line\")", "about.links", "tr(\"close\")" });
+    // as linhas e a ordem rodam acima ("item 18 b: the About shows these 7 lines ..."); aqui o desenho: as linhas, os
+    // links, Fechar
+    try expectOrder("fn drawAbout(", &.{ "for (about.linesNow(", "textSlice(line);", "about.links", "tr(\"close\")" });
     const ui = @embedFile("main.zig");
     for ([_][]const u8{ "about_tagline", "about_build", "about_stack", "about_window", "about_database", "about_access", "about_write" }) |gone|
         try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
@@ -283,7 +315,7 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try std.testing.expect(std.mem.indexOf(u8, ui, ".{ ig.ImGuiCol_Button, 0x2B3138, 1 }") != null);
     try std.testing.expect(std.mem.indexOf(u8, ui, ".{ ig.ImGuiCol_WindowBg, 0x1B1F24, 1 }") != null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "const dark_accent = [4]u24{ 0x5AA0F0,") != null);
-    try std.testing.expect(std.mem.indexOf(u8, ui, "if (sizedButton(tr(\"ok\"), bw, true) or enter)") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, "dbm.screen.prefsOk(sizedButton(tr(\"ok\"), bw, true),") != null); // o OK e o primario
     // as 6 abas (4 da tela, 2 das Preferencias) pelo tabItem: sem fundo, a escolhida sublinhada
     try std.testing.expectEqual(6, std.mem.count(u8, ui, "if (tabItem(idLabel("));
     try std.testing.expectEqual(1, std.mem.count(u8, ui, "ig.igBeginTabItem("));
@@ -294,13 +326,9 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
         std.mem.indexOf(u8, ui, "app.drawPrefs();\r\n        app.drawTermsProgress();") != null);
 }
 
-test "review 30/11: idle, the window waits for an event instead of drawing 60 frames a second" {
-    try expectOrder("var idle_frames: u32 = 0;", &.{ "while (!app.quit)", "!app.slot.busy() and idle_frames > 3", "glfw.waitEventsTimeout(0.25);", "idle_frames = 0;", "glfw.pollEvents();", "idle_frames +|= 1;" });
-}
-
-test "review 30/11: +32 px and 200 px measured against the 18.6 font (14 px letter), not 14" {
+// a espera parada (review 30/11) e o +32 px dos botoes rodam em screen.zig ("idle: ...", "same button width: ...")
+test "review 30/11: 200 px measured against the 18.6 font (14 px letter), not 14" {
     const ui = @embedFile("main.zig");
-    try std.testing.expect(std.mem.indexOf(u8, ui, "return w + px(32);") != null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "@max(px(200),") != null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "igGetFontSize() / 14") == null);
     try std.testing.expectEqual(2, std.mem.count(u8, ui, "font_size_100 * scale"));
@@ -310,24 +338,22 @@ test "review 1.4.1: the Advanced Search boxes with the mockup v8 px, the same in
     try expectOrder("fn drawTerms(", &.{ "const box_h = px(170);", "\"##terms\"", "const nf_box_h = px(110);", "@max(px(200),", "\"##notfound\"" });
 }
 
+// qual exportacao tem o titulo roda em screen.zig ("review 1.4.1: the save box ..."); aqui a caixa do sistema (Win32,
+// modal: nao abre num teste) que o recebe
 test "review 1.4.1: the save box of the Advanced Search report has its title, as Python, Go and Tauri" {
     const ui = @embedFile("main.zig");
-    try std.testing.expect(std.mem.indexOf(u8, ui, ".terms_xlsx, .terms_sqlite, .terms_duckdb => tr(\"export_terms\"),") != null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "dialog.pick(app.io, dkind, app.hwnd, box_title, initial, &path_buf)") != null);
     const dlg = @embedFile("dialog.zig");
     try std.testing.expect(std.mem.indexOf(u8, dlg, ".lpstrTitle = if (tn > 0) &title_w else null,") != null);
     try std.testing.expectEqual(2, std.mem.count(u8, dlg, ".lpstrTitle = if (tn > 0) &title_w else null,")); // pick e pickSave
 }
 
-test "review 1.4.1: report off with 0 tables, Enter on Cancel does not save, SQL tab without the result filter, neutral buttons" {
+// o relatorio com 0 tabelas (2.3) e o Enter com o foco no Cancelar (2.2) rodam em screen.zig; aqui os botoes que o
+// estado do relatorio liga (os 3, dentro do mesmo BeginDisabled) e o resto, estatico
+test "review 1.4.1: the report state covers Export..., Copy Data and Save; SQL tab without the result filter, neutral buttons" {
     const ui = @embedFile("main.zig");
-    // relatorio 2.3: Arquivo > Exportar > Relatorio e o Exportar... da aba so com alguma tabela achada
-    try expectOrder("fn hasTermsReport(", &.{ "app.terms_res orelse return false;", "return res.tables.len > 0;" });
-    try std.testing.expect(std.mem.indexOf(u8, ui, "termsReportMenu(has_db and app.hasTermsReport())") != null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "termsReportMenu(has_db and app.terms_res != null)") == null);
-    try expectOrder("fn drawTerms(", &.{ "const has_res = app.hasTermsReport() and !app.slot.busy();", "ig.igBeginDisabled(!has_res);", "sizedButton(tr(\"export_button\"), bw, false)", "sizedButton(tr(\"btn_save\"), bw, true)", "ig.igEndDisabled();" });
-    // relatorio 2.2: com o foco no Cancelar (quadro anterior) o Enter nao aplica o OK
-    try expectOrder("fn drawPrefs(", &.{ "const enter = !w.cancel_focus and (", "if (sizedButton(tr(\"ok\"), bw, true) or enter)", "const cancel = sizedButton(tr(\"cancel\"), bw, false);", "w.cancel_focus = ig.igIsItemFocused();" });
+    try expectOrder("fn drawTerms(", &.{ "const has_res = app.termsButtons().report;", "ig.igBeginDisabled(!has_res);", "sizedButton(tr(\"export_button\"), bw, false)", "sizedButton(tr(\"copy_rows\"), bw, false)", "sizedButton(tr(\"btn_save\"), bw, true)", "ig.igEndDisabled();" });
     // 1.4.1 b: a aba SQL como a do Python: SQL, Executar com a mensagem, o resultado; sem o filtro do resultado
     // (##rfilter, rows_match) e sem Colunas... na aba (antes: o filtro descontava Colunas... e a contagem)
     try expectOrder("fn drawSql(", &.{ "\"##sql\"", "button(tr(\"run\"))", "app.sql_msg.draw()", "drawGrid(\"##result\", g, null, &app.result_sel, null," });
@@ -340,4 +366,37 @@ test "review 1.4.1: report off with 0 tables, Enter on Cancel does not save, SQL
     try expectOrder("fn drawSql(", &.{"if (button(tr(\"run\")) or enter)"});
     for ([_][]const u8{ "if (button(chip))", "if (button(prev_l))", "if (button(next_l))", "if (button(tr(\"columns_button\")))" }) |s|
         try std.testing.expect(std.mem.indexOf(u8, ui, s) != null);
+}
+
+// Liga o desenho as decisoes: o que cada uma faz e testado rodando screen.zig (e terms.zig, log.zig); aqui so que
+// main.zig chama a funcao testada em vez de ter a sua propria copia da regra
+test "static: the drawing calls the decisions that screen.zig tests by running them" {
+    const ui = @embedFile("main.zig");
+    for ([_][]const u8{
+        "return dbm.screen.commonWidth(&dbm.screen.same_keys, textWidth, px(32), 0);",
+        "return dbm.screen.commonWidth(keys, textWidth, 2 * ig.igGetStyle().*.FramePadding.x, 88);",
+        "return dbm.screen.hasTermsReport(if (app.terms_res) |*r| r else null);",
+        "termsReportMenu(has_db and app.hasTermsReport())",
+        "ig.igBeginDisabled(!app.termsButtons().clear);",
+        "ig.igBeginDisabled(!app.termsButtons().search);",
+        "ig.igBeginDisabled(!app.termsButtons().copy_missing);",
+        "app.terms_counted = dbm.terms.countBox(app.gpa, text, app.terms_ignore) catch return;",
+        "const at_start = dbm.screen.start(&app.prefs);",
+        "app.terms_scope = at_start.terms_scope;",
+        "switch (dbm.screen.searchStep(app.scope, zstr(&app.search))) {",
+        "if (!dbm.screen.scopeApplied(s, zstr(&app.search), zstr(&app.applied_search),",
+        "switch (dbm.screen.refresh(zstr(&app.loaded_path))) {",
+        "const file = dbm.screen.exportFileName(&file_buf, kind, loaded, zstr(&app.opened_file),",
+        "const box_title = dbm.screen.saveBoxTitle(kind);",
+        "const line = dbm.screen.errorLine(&sb, &fb, err, msg == &app.sql_msg, app.db.lastError(), open_path);",
+        "logEventShort(.err, line.full, msg.text(), line.sql);",
+        "if (out.err == null) alert.clearSql();",
+        "if (idle.waits(app.slot.busy(), capture != null)) {",
+        "idle.frame(waited);",
+    }) |call| if (std.mem.indexOf(u8, ui, call) == null) {
+        std.debug.print("main.zig does not call: {s}\n", .{call});
+        return error.NotCalled;
+    };
+    // Preferencias: o foco do Cancelar neste quadro decide o Enter do proximo (prefsOk)
+    try expectOrder("fn drawPrefs(", &.{ "dbm.screen.prefsOk(sizedButton(tr(\"ok\"), bw, true), enter, w.cancel_focus)", "const cancel = sizedButton(tr(\"cancel\"), bw, false);", "w.cancel_focus = ig.igIsItemFocused();" });
 }

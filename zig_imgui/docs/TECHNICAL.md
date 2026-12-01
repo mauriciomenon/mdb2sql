@@ -191,6 +191,10 @@ gzip payload of the single executable use only Zig's standard library.
 - `src/i18n.zig` and `src/lang/` - the language catalogs (one file per language, same keys).
 - `src/about.zig` - window title and About data. `src/dialog.zig` - open/save dialogs. `src/platform.zig` - the
   Windows/Linux differences of the GUI. `src/main.zig` - the GUI. `src/capture.zig` - the screenshot test aid.
+- `src/screen.zig` - the GUI's decisions without Dear ImGui (what a state enables, what a click or a key does: button
+  states, Enter in the Preferences, the start state, the Data tab search steps, export names, job error lines, the
+  idle wait). `main.zig` calls them; `zig build test` runs them. The tests that read `main.zig` (`src/about.zig`) keep
+  only the static part: declaration order, style values and texts that must not exist.
 - `src/launcher.zig`, `src/pack.zig` - the Windows single executable.
 - `testdata/mdb2sql_test.mdb` (made by `scripts/make_test_mdb.ps1`) - the small Access file of the unit tests.
 - `scripts/` - setup, build, test and packaging scripts. `assets/` - icon, Windows resource, Linux menu entry.
