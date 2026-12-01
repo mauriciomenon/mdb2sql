@@ -1873,6 +1873,37 @@ describe('App IPC flow', () => {
     expect(translate('pt-BR', 'export.table')).toBe('Tabela atual');
   });
 
+  // owner 01/12: Cancel came out at the right of the box (480 px box, 3 buttons of the longest text). As Python's
+  // found_rows_box: the 3 buttons one size, the longest of their texts in the 3 languages (the count included), and the
+  // box as wide as they are, the window the only limit (jsdom has no layout: the rule is checked; the screen by capture)
+  it('keeps the three buttons of the export question inside its box', async () => {
+    const GetRowCount = vi.fn(async (_t, _f, search) => (search ? 1234567 : 2000000));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, ExportTable: vi.fn(async () => ''), GetRowCount, GetBootstrap: vi.fn(async () => ({ searchScope: 'table' })) } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.change(screen.getByLabelText('Search the table'), { target: { value: 'alp' } });
+    fireEvent.keyDown(screen.getByLabelText('Search the table'), { key: 'Enter' });
+    await screen.findByText(/of 1,234,567 found/);
+    pick('Export...', 'Current table', 'CSV...');
+    const dialog = await screen.findByRole('dialog', { name: 'Export RANGER_SOACCU' });
+    const buttons = within(dialog).getAllByRole('button');
+    expect(buttons.map((b) => b.querySelector('.sized > span').textContent)).toEqual(['Whole table', 'Only the 1,234,567 rows found', 'Cancel']);
+    // one size: each button holds the same 9 texts (3 buttons x 3 languages), the count in the format of each language
+    const texts = (b) => [...b.querySelectorAll('.sized > .ghost')].map((s) => s.textContent);
+    expect(texts(buttons[0])).toHaveLength(9);
+    expect(texts(buttons[0])).toContain('Só as 1.234.567 linhas encontradas');
+    expect(texts(buttons[1])).toEqual(texts(buttons[0]));
+    expect(texts(buttons[2])).toEqual(texts(buttons[0]));
+    // the box grows to its buttons (no fixed 480 px, no 640 px cap); in a window narrower than them they wrap
+    expect(dialog.classList.contains('ask')).toBe(true);
+    const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
+    expect(rule('.about.ask')).toMatch(/width: max-content;/);
+    expect(rule('.about.ask')).toMatch(/max-width: 100%;/);
+    expect(rule('.about.ask .col-actions')).toMatch(/flex-wrap: wrap;/);
+  });
+
   it('selects a cell by focus and opens its menu from the keyboard', async () => {
     render(<App />);
     openDefault();

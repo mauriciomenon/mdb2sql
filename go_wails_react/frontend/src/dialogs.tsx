@@ -191,7 +191,7 @@ function ExportAskDialog({ table, found, t, tn, onAnswer }: ExportAskProps) {
   }, []);
   return (
     <div className="backdrop">
-      <div className="about conversion" role="dialog" aria-modal="true" aria-labelledby="export-ask-title">
+      <div className="about conversion ask" role="dialog" aria-modal="true" aria-labelledby="export-ask-title">
         <h2 id="export-ask-title">{t('exportAsk.title', table)}</h2>
         <div className="col-actions">
           <button autoFocus onClick={() => onAnswer(false)}>

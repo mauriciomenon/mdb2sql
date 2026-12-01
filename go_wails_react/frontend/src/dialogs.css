@@ -159,6 +159,19 @@
   width: min(480px, 100%);
 }
 
+/* whole table or only the rows found: as wide as its three buttons (each the longest of their texts in the 3
+   languages, the count included, as Python), at least the 480 px of the other questions; the window is the only limit,
+   and in a narrower one the buttons wrap instead of leaving the box */
+.about.ask {
+  width: max-content;
+  min-width: min(480px, 100%);
+  max-width: 100%;
+}
+
+.about.ask .col-actions {
+  flex-wrap: wrap;
+}
+
 /* dialog title with its x (closes like Esc and Cancel) */
 .dialog-head {
   display: flex;
