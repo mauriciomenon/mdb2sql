@@ -347,7 +347,7 @@ fn uiTextOutsideCatalog(src: []const u8) ?[]const u8 {
 }
 
 test "no screen text outside the catalogs (main.zig, src/gui/, dialog.zig, platform.zig)" {
-    inline for (.{ "main.zig", "gui/style.zig", "gui/widgets.zig", "gui/status.zig", "gui/grid.zig", "gui/menu.zig", "gui/dialogs.zig", "dialog.zig", "platform.zig" }) |f| {
+    inline for (.{ "main.zig", "gui/style.zig", "gui/widgets.zig", "gui/status.zig", "gui/grid.zig", "gui/menu.zig", "gui/dialogs.zig", "gui/exporting.zig", "dialog.zig", "platform.zig" }) |f| {
         if (uiTextOutsideCatalog(@embedFile(f))) |lit| {
             std.debug.print("{s}: \"{s}\" is not in the catalogs\n", .{ f, lit });
             return error.TextOutsideCatalog;

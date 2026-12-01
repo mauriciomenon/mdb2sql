@@ -10,7 +10,6 @@ const tr = i18n.tr;
 const ExportKind = dbm.worker.ExportKind;
 const capture_on = @import("build_options").capture;
 const widgets = @import("widgets.zig");
-const main = @import("../main.zig");
 const textSlice = widgets.textSlice;
 const textT = widgets.textT;
 const textWidth = widgets.textWidth;
@@ -21,7 +20,7 @@ const centerNext = widgets.centerNext;
 const dialogKeyClose = widgets.dialogKeyClose;
 const dialogButtonWidth = widgets.dialogButtonWidth;
 const zstr = widgets.zstr;
-const termsReportMenu = main.termsReportMenu;
+const termsReportMenu = @import("exporting.zig").termsReportMenu;
 
 extern fn shim_clipper_range(clipper: *const ig.ImGuiListClipper, start: *c_int, end: *c_int) void;
 
