@@ -2242,7 +2242,7 @@ describe('App IPC flow', () => {
     expect(dialog.classList.contains('ask')).toBe(true);
     const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
-    expect(rule('.about.ask')).toMatch(/width: max-content;/);
+    expect(rule('.about.ask')).toMatch(/width: fit-content;/); // max-content made the backdrop grid wider than a 720 px window (Edge test)
     expect(rule('.about.ask')).toMatch(/max-width: 100%;/);
     expect(rule('.about.ask .col-actions')).toMatch(/flex-wrap: wrap;/);
   });

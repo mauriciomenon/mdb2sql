@@ -183,9 +183,10 @@
 
 /* whole table or only the rows found: as wide as its three buttons (each the longest of their texts in the 3
    languages, the count included, as Python), at least the 480 px of the other questions; the window is the only limit,
-   and in a narrower one the buttons wrap instead of leaving the box */
+   and in a narrower one the buttons wrap instead of leaving the box (fit-content: max-content made the grid of the
+   backdrop as wide as the 3 buttons, 732 px in a 720 px window, varredura 01/12) */
 .about.ask {
-  width: max-content;
+  width: fit-content;
   min-width: min(480px, 100%);
   max-width: 100%;
 }

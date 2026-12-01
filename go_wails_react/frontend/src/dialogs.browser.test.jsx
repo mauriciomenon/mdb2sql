@@ -13,7 +13,8 @@ function problems(dialog) {
   const shown = [...dialog.querySelectorAll('button, h2, p, label, a, input, img, code, progress')].filter(
     (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden',
   );
-  const found = [];
+  // the box inside the window: the varredura of 01/12 saw the export question 732 px wide in a 720 px window, Cancel cut
+  const found = box.left < -0.5 || box.top < -0.5 || box.right > innerWidth + 0.5 || box.bottom > innerHeight + 0.5 ? ['the box past the window'] : [];
   const rows = [];
   for (const e of shown) {
     const r = e.getBoundingClientRect();
@@ -71,15 +72,18 @@ const dialog = (name) => screen.findByRole('dialog', { name });
 describe('dialog layout in Edge', () => {
   afterEach(cleanup);
 
-  it.each(LANGS)('the export question with 1,234,567 rows found (%s)', async (lang) => {
+  it.each(LANGS.flatMap((l) => [[l, 1280], [l, 720]]))('the export question with 1,234,567 rows found (%s, %i px)', async (lang, width) => {
     const t = (key, ...args) => translate(lang, key, ...args);
+    await page.viewport(width, 800);
     mount(lang, { ExportTable: async () => '' });
     await open(t);
     fireEvent.change(screen.getByLabelText(t('search.label')), { target: { value: '1' } });
     fireEvent.keyDown(screen.getByLabelText(t('search.label')), { key: 'Enter' });
     await screen.findByText(/1[.,]234[.,]567/); // the count of the search, under the grid
     pick(t('top.export'), t('export.table'), t('export.csv'));
-    expect(problems(await dialog(t('exportAsk.title')))).toEqual([]);
+    const found = problems(await dialog(t('exportAsk.title')));
+    await page.viewport(1280, 800);
+    expect(found).toEqual([]);
   });
 
   it('About, Columns..., the two Preferences, the progress window and the questions on exit', async () => {
