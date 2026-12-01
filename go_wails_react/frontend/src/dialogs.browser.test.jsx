@@ -150,9 +150,13 @@ describe('dialog layout in Edge', () => {
     fireEvent.change(screen.getByLabelText(t('tab.terms')), { target: { value: 'a\nb' } });
     fireEvent.click(screen.getByRole('button', { name: t('terms.search') }));
     await screen.findAllByText('Alpha', { selector: '.terms-hits td' });
-    const view = Math.min(innerHeight, document.querySelector('.terms').getBoundingClientRect().bottom);
+    const terms = document.querySelector('.terms');
+    const view = Math.min(innerHeight, terms.getBoundingClientRect().bottom);
     const below = ['.terms-missing textarea', '.terms-missing button'].map((s) => document.querySelector(s).getBoundingClientRect().bottom - view);
+    // the varredura of 01/12: at 720 the Save of the result actions went past the right edge and the tab scrolled sideways
+    const right = Math.max(...[...document.querySelectorAll('.terms-actions button')].map((b) => b.getBoundingClientRect().right));
+    const sideways = terms.scrollWidth > terms.clientWidth || right > terms.getBoundingClientRect().right + 0.5;
     await page.viewport(1280, 800);
-    expect(below.filter((d) => d > 0.5)).toEqual([]);
+    expect([below.filter((d) => d > 0.5), sideways]).toEqual([[], false]);
   });
 });

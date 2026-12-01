@@ -55,7 +55,13 @@
   flex: 1;
 }
 
-/* Preferences... at the left; Export..., Copy Data and Save at the right */
+/* Preferences... at the left; Export..., Copy Data and Save at the right; in a narrow window (720 px) the buttons go
+   to a second line on the right instead of past the edge (varredura 01/12) */
+.terms-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .terms-actions > :first-child {
   margin-right: auto;
 }
