@@ -1,0 +1,103 @@
+// Lateral: a lista de tabelas com o filtro, as favoritas no topo, o menu do clique direito e a coluna Linhas
+
+const std = @import("std");
+const ig = @import("cimgui");
+const dbm = @import("db");
+const i18n = dbm.i18n;
+const tr = i18n.tr;
+const capture_on = @import("build_options").capture;
+const App = @import("../main.zig").App;
+const widgets = @import("widgets.zig");
+const textSlice = widgets.textSlice;
+const textWidth = widgets.textWidth;
+const tooltip = widgets.tooltip;
+const itemTooltip = widgets.itemTooltip;
+const rightAlign = widgets.rightAlign;
+const rightHeader = widgets.rightHeader;
+const zstr = widgets.zstr;
+const status = @import("status.zig");
+const logEvent = status.logEvent;
+
+var table_order_err: dbm.log.Once = .{}; // lista de tabelas (refeita a cada quadro)
+
+pub fn drawTables(app: *App) void {
+    if (app.focus_tables) { // Ctrl+T
+        app.focus_tables = false;
+        ig.igSetKeyboardFocusHere(0);
+    }
+    ig.igSetNextItemWidth(-1);
+    // filtra 300 ms depois da ultima tecla; Enter filtra na hora
+    var hb: [96]u8 = undefined;
+    if (ig.igInputTextWithHint("##filter", i18n.fmtCountZ(&hb, "filter_tables", app.db.table_names.len, .{app.db.table_names.len}), &app.table_filter, app.table_filter.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null)) {
+        app.table_filter_wait.due = null;
+        app.table_filter_applied = app.table_filter;
+    } else if (ig.igIsItemEdited()) app.table_filter_wait.edited(ig.igGetTime());
+    itemTooltip(tr("search_rule"));
+    // colunas na largura do conteudo: o nome inteiro aparece (rolagem horizontal se o painel for estreito)
+    const flags = ig.ImGuiTableFlags_RowBg | ig.ImGuiTableFlags_ScrollY | ig.ImGuiTableFlags_ScrollX | ig.ImGuiTableFlags_BordersInnerV;
+    if (!ig.igBeginTable("##tbl", 2, flags, .{ .x = 0, .y = 0 }, 0)) return;
+    defer ig.igEndTable();
+    ig.igTableSetupScrollFreeze(0, 1);
+    ig.igTableSetupColumn(tr("col_table"), ig.ImGuiTableColumnFlags_WidthFixed, 0, 0);
+    ig.igTableSetupColumn(tr("col_rows"), ig.ImGuiTableColumnFlags_WidthFixed, 0, 0);
+    // cabecalho com "Linhas" a direita, como os numeros
+    ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers, ig.igTableGetHeaderRowHeight());
+    if (ig.igTableSetColumnIndex(0)) ig.igTableHeader(tr("col_table"));
+    if (ig.igTableSetColumnIndex(1)) {
+        _ = rightHeader(tr("col_rows"), 0);
+    }
+    var fbuf: [app.table_filter.len]u8 = undefined;
+    const words = dbm.gridtools.fold(&fbuf, zstr(&app.table_filter_applied));
+    // favoritas primeiro, em ordem alfabetica; depois as outras na ordem do arquivo (o filtro vale para todas)
+    // refeita a cada quadro: o erro vai para o Log uma vez (de novo so depois de dar certo)
+    if (dbm.gridtools.tableOrder(app.gpa, &app.table_order, &app.filter_scratch, app.db.table_names, app.favorites.items, words)) |_| {
+        table_order_err.ok();
+    } else |e| if (table_order_err.first(e)) {
+        var eb: [128]u8 = undefined;
+        logEvent(.err, i18n.fmt(&eb, "err_generic", .{e}));
+    }
+    for (app.table_order.items) |i| {
+        const name = app.db.table_names[i];
+        const fav = dbm.gridtools.isFavorite(app.favorites.items, name);
+        ig.igTableNextRow(0, 0);
+        _ = ig.igTableNextColumn();
+        ig.igPushID_Int(@intCast(i));
+        // "##" + PushID: o rotulo fica vazio e o nome (que nao termina em 0) vai por textSlice
+        if (ig.igSelectable_Bool("##t", app.selected == i, ig.ImGuiSelectableFlags_SpanAllColumns, .{ .x = 0, .y = 0 })) {
+            app.want_select = i;
+            app.scope = .table; // a aba Data mostra a tabela escolhida
+        }
+        const hovered = ig.igIsItemHovered(0);
+        // clique direito: Favoritar / Desfavoritar (--capture abre o menu sem mouse, logo abaixo da linha)
+        if (capture_on and app.fav_menu == i) {
+            app.fav_menu = null;
+            _ = ig.igOpenPopup_Str("##tablemenu", 0);
+            ig.igSetNextWindowPos(.{ .x = ig.igGetItemRectMin().x + 24, .y = ig.igGetItemRectMax().y }, ig.ImGuiCond_Always, .{ .x = 0, .y = 0 });
+        }
+        if (ig.igBeginPopupContextItem("##tablemenu", ig.ImGuiPopupFlags_MouseButtonRight)) {
+            defer ig.igEndPopup();
+            if (ig.igMenuItem_Bool(if (fav) tr("fav_remove") else tr("fav_add"), null, false, true)) app.want_fav = i;
+        }
+        ig.igPopID();
+        if (app.selected == i and app.reveal_selected) {
+            ig.igSetScrollHereY(0.5);
+            app.reveal_selected = false;
+        }
+        ig.igSameLine(0, 0);
+        // nome mais largo que a coluna (painel estreito): o nome inteiro aparece no tooltip
+        if (hovered and textWidth(name) > ig.igGetContentRegionAvail().x) tooltip(name);
+        // favorita: "★ " antes do nome, na cor do texto
+        if (fav) {
+            textSlice("\u{2605} ");
+            ig.igSameLine(0, 0);
+        }
+        textSlice(name);
+        _ = ig.igTableNextColumn();
+        if (i < app.counts.len) {
+            var nb: [32]u8 = undefined;
+            const n = i18n.num(&nb, app.counts[i]); // com o milhar, como nas outras 3
+            rightAlign(textWidth(n), 0);
+            textSlice(n);
+        }
+    }
+}

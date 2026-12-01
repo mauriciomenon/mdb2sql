@@ -44,8 +44,6 @@ const itemTooltip = widgets.itemTooltip;
 const buttonWidth = widgets.buttonWidth;
 const idLabel = widgets.idLabel;
 const sameLineIfFits = widgets.sameLineIfFits;
-const rightAlign = widgets.rightAlign;
-const rightHeader = widgets.rightHeader;
 const zstr = widgets.zstr;
 const copyZ = widgets.copyZ;
 const setClipboard = widgets.setClipboard;
@@ -72,6 +70,7 @@ const dialogs = @import("gui/dialogs.zig");
 const PrefsWindow = dialogs.PrefsWindow;
 const exporting = @import("gui/exporting.zig");
 const termsReportFormats = exporting.termsReportFormats;
+const sidebar = @import("gui/sidebar.zig");
 
 // Backends do ImGui (imgui_impl_glfw/opengl3, compilados com IMGUI_IMPL_API=extern "C")
 extern fn ImGui_ImplGlfw_InitForOpenGL(window: *anyopaque, install_callbacks: bool) bool;
@@ -819,10 +818,6 @@ pub const debug = struct {
     }
 };
 
-// ------------------------------------------------------------------- texto e log
-
-var table_order_err: dbm.log.Once = .{}; // lista de tabelas (refeita a cada quadro)
-
 // ------------------------------------------------------------------- app
 
 const Tab = enum { data, schema, sql, terms };
@@ -1004,6 +999,9 @@ pub const App = struct {
     pub const folderFiles = exporting.folderFiles;
     pub const exportItems = exporting.exportItems;
     pub const drawExportScope = exporting.drawExportScope;
+
+    // lateral (gui/sidebar.zig)
+    pub const drawTables = sidebar.drawTables;
 
     // Favorita sai da lista ou entra nela (pelo nome); a lista rola ate a tabela aberta (que pode ter ido ao topo)
     fn toggleFavorite(app: *App, table: usize) void {
@@ -1915,88 +1913,6 @@ pub const App = struct {
         // cabecalho + 3 linhas da fonte do log (um passo menor) + as margens da caixa e do painel
         const min_h = ig.igGetFrameHeightWithSpacing() + 3 * @max(13, ig.igGetFontSize() - 2) + 2 * ig.igGetStyle().*.FramePadding.y + 2 * log_pad_y + 2;
         return std.math.clamp(frac * win_h, min_h, @max(min_h, settings.max_log_frac * win_h));
-    }
-
-    fn drawTables(app: *App) void {
-        if (app.focus_tables) { // Ctrl+T
-            app.focus_tables = false;
-            ig.igSetKeyboardFocusHere(0);
-        }
-        ig.igSetNextItemWidth(-1);
-        // filtra 300 ms depois da ultima tecla; Enter filtra na hora
-        var hb: [96]u8 = undefined;
-        if (ig.igInputTextWithHint("##filter", i18n.fmtCountZ(&hb, "filter_tables", app.db.table_names.len, .{app.db.table_names.len}), &app.table_filter, app.table_filter.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null)) {
-            app.table_filter_wait.due = null;
-            app.table_filter_applied = app.table_filter;
-        } else if (ig.igIsItemEdited()) app.table_filter_wait.edited(ig.igGetTime());
-        itemTooltip(tr("search_rule"));
-        // colunas na largura do conteudo: o nome inteiro aparece (rolagem horizontal se o painel for estreito)
-        const flags = ig.ImGuiTableFlags_RowBg | ig.ImGuiTableFlags_ScrollY | ig.ImGuiTableFlags_ScrollX | ig.ImGuiTableFlags_BordersInnerV;
-        if (!ig.igBeginTable("##tbl", 2, flags, .{ .x = 0, .y = 0 }, 0)) return;
-        defer ig.igEndTable();
-        ig.igTableSetupScrollFreeze(0, 1);
-        ig.igTableSetupColumn(tr("col_table"), ig.ImGuiTableColumnFlags_WidthFixed, 0, 0);
-        ig.igTableSetupColumn(tr("col_rows"), ig.ImGuiTableColumnFlags_WidthFixed, 0, 0);
-        // cabecalho com "Linhas" a direita, como os numeros
-        ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers, ig.igTableGetHeaderRowHeight());
-        if (ig.igTableSetColumnIndex(0)) ig.igTableHeader(tr("col_table"));
-        if (ig.igTableSetColumnIndex(1)) {
-            _ = rightHeader(tr("col_rows"), 0);
-        }
-        var fbuf: [app.table_filter.len]u8 = undefined;
-        const words = dbm.gridtools.fold(&fbuf, zstr(&app.table_filter_applied));
-        // favoritas primeiro, em ordem alfabetica; depois as outras na ordem do arquivo (o filtro vale para todas)
-        // refeita a cada quadro: o erro vai para o Log uma vez (de novo so depois de dar certo)
-        if (dbm.gridtools.tableOrder(app.gpa, &app.table_order, &app.filter_scratch, app.db.table_names, app.favorites.items, words)) |_| {
-            table_order_err.ok();
-        } else |e| if (table_order_err.first(e)) {
-            var eb: [128]u8 = undefined;
-            logEvent(.err, i18n.fmt(&eb, "err_generic", .{e}));
-        }
-        for (app.table_order.items) |i| {
-            const name = app.db.table_names[i];
-            const fav = dbm.gridtools.isFavorite(app.favorites.items, name);
-            ig.igTableNextRow(0, 0);
-            _ = ig.igTableNextColumn();
-            ig.igPushID_Int(@intCast(i));
-            // "##" + PushID: o rotulo fica vazio e o nome (que nao termina em 0) vai por textSlice
-            if (ig.igSelectable_Bool("##t", app.selected == i, ig.ImGuiSelectableFlags_SpanAllColumns, .{ .x = 0, .y = 0 })) {
-                app.want_select = i;
-                app.scope = .table; // a aba Data mostra a tabela escolhida
-            }
-            const hovered = ig.igIsItemHovered(0);
-            // clique direito: Favoritar / Desfavoritar (--capture abre o menu sem mouse, logo abaixo da linha)
-            if (capture_on and app.fav_menu == i) {
-                app.fav_menu = null;
-                _ = ig.igOpenPopup_Str("##tablemenu", 0);
-                ig.igSetNextWindowPos(.{ .x = ig.igGetItemRectMin().x + 24, .y = ig.igGetItemRectMax().y }, ig.ImGuiCond_Always, .{ .x = 0, .y = 0 });
-            }
-            if (ig.igBeginPopupContextItem("##tablemenu", ig.ImGuiPopupFlags_MouseButtonRight)) {
-                defer ig.igEndPopup();
-                if (ig.igMenuItem_Bool(if (fav) tr("fav_remove") else tr("fav_add"), null, false, true)) app.want_fav = i;
-            }
-            ig.igPopID();
-            if (app.selected == i and app.reveal_selected) {
-                ig.igSetScrollHereY(0.5);
-                app.reveal_selected = false;
-            }
-            ig.igSameLine(0, 0);
-            // nome mais largo que a coluna (painel estreito): o nome inteiro aparece no tooltip
-            if (hovered and textWidth(name) > ig.igGetContentRegionAvail().x) tooltip(name);
-            // favorita: "★ " antes do nome, na cor do texto
-            if (fav) {
-                textSlice("\u{2605} ");
-                ig.igSameLine(0, 0);
-            }
-            textSlice(name);
-            _ = ig.igTableNextColumn();
-            if (i < app.counts.len) {
-                var nb: [32]u8 = undefined;
-                const n = i18n.num(&nb, app.counts[i]); // com o milhar, como nas outras 3
-                rightAlign(textWidth(n), 0);
-                textSlice(n);
-            }
-        }
     }
 
     fn drawContent(app: *App) void {
