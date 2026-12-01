@@ -36,18 +36,30 @@ pub fn write(w: *Io.Writer, now: [6]u32, reason: []const u8, stack: std.debug.St
     try std.debug.writeCurrentStackTrace(stack, .{ .writer = w, .mode = .no_color });
 }
 
-// Grava o registro em <dir>/<fileName> (cria a pasta)
+// Grava o registro em <dir>/<fileName> (cria a pasta). Os buffers sao estaticos, nao da pilha: num estouro de pilha
+// o filtro roda na pilha que sobrou (guardStack) e 8 KB locais caiam de novo, sem registro (grava-se uma vez so)
+var name_buf: [64]u8 = undefined;
+var path_buf: [dir_buf.len + 64]u8 = undefined;
+var write_buf: [4096]u8 = undefined;
+
 pub fn save(io: Io, dir: []const u8, now: [6]u32, reason: []const u8, stack: std.debug.StackUnwindOptions) !void {
     try Io.Dir.cwd().createDirPath(io, dir);
-    var nb: [64]u8 = undefined;
-    var pb: [dir_buf.len + 64]u8 = undefined;
-    const path = try std.fmt.bufPrint(&pb, "{s}{c}{s}", .{ dir, std.fs.path.sep, fileName(&nb, now) });
+    const path = try std.fmt.bufPrint(&path_buf, "{s}{c}{s}", .{ dir, std.fs.path.sep, fileName(&name_buf, now) });
     const file = try Io.Dir.cwd().createFile(io, path, .{});
     defer file.close(io);
-    var wbuf: [4096]u8 = undefined;
-    var fw = file.writer(io, &wbuf);
+    var fw = file.writer(io, &write_buf);
     try write(&fw.interface, now, reason, stack);
     try fw.end();
+}
+
+// Windows: pilha reservada para o tratamento de um estouro de pilha nesta thread (o filtro grava o registro nela);
+// main.zig chama na thread da tela e o worker na dele
+extern "kernel32" fn SetThreadStackGuarantee(size: *u32) callconv(.winapi) c_int;
+
+pub fn guardStack() void {
+    if (@import("builtin").os.tag != .windows) return;
+    var size: u32 = 64 * 1024;
+    _ = SetThreadStackGuarantee(&size);
 }
 
 // Uma vez so: uma falha durante a gravacao (ou outra thread caindo junto) nao entra de novo; erros ignorados
@@ -106,6 +118,8 @@ test "crash log: file with the date and time in the settings folder (created), t
     try t.expect(std.mem.indexOf(u8, text, "\nSegmentation fault at address 0x0\n\n") != null);
     // os quadros deste teste, com nome e linha (informacao de depuracao do exe de teste)
     try t.expect(std.mem.indexOf(u8, text, "crashlog.zig:") != null);
+    // o caminho passou pelo buffer estatico (nada de buffer grande na pilha de um estouro de pilha)
+    try t.expect(std.mem.indexOf(u8, &path_buf, "zig-imgui-crash-2026-11-30_23-36-08.log") != null);
     var nb: [64]u8 = undefined;
     try t.expectEqualStrings("zig-imgui-crash-2027-01-02_03-04-05.log", fileName(&nb, .{ 2027, 1, 2, 3, 4, 5 }));
 }

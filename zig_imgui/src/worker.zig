@@ -439,6 +439,7 @@ pub const Slot = struct {
     }
 
     fn work(s: *Slot) void {
+        dbm.crashlog.guardStack(); // pilha para o registro de um estouro de pilha nesta thread
         s.out = run(s.db, s.gpa, s.env, &s.req, &s.progress);
         s.done.store(true, .release);
     }

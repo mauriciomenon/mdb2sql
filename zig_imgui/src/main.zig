@@ -214,6 +214,7 @@ fn run(init: std.process.Init) !void {
     const prefs_path = try settings.prefsPath(arena, @import("builtin").os.tag, init.environ_map);
     if (prefs_path) |p| dbm.crashlog.setDir(std.fs.path.dirname(p) orelse "");
     if (platform.is_windows) dbm.crashlog.watchUnhandled();
+    dbm.crashlog.guardStack(); // pilha para o registro de um estouro de pilha nesta thread
 
     // Arquivos que vem junto do programa (pasta do exe): extensao sqlite e mdbtools/
     const exe_dir = std.process.executableDirPathAlloc(init.io, arena) catch "";
