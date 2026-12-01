@@ -758,11 +758,13 @@ func (a *App) saveDialog(title, name, format string) (string, error) {
 	if err != nil || path == "" {
 		return "", err
 	}
+	// the native box asks itself about the name it returns ("Confirm Save As"); a name the app completes with the
+	// extension is a file the box never saw, so only that one is asked here (never the same question twice)
 	if !strings.EqualFold(filepath.Ext(path), "."+format) {
 		path += "." + format
-	}
-	if !a.replaceOK(i18n.T("exportAsk.title"), path) {
-		return "", nil
+		if !a.replaceOK(i18n.T("exportAsk.title"), path) {
+			return "", nil
+		}
 	}
 	a.settings.LastDir = filepath.Dir(path)
 	a.saveSettings()
@@ -898,17 +900,20 @@ func (a *App) SaveDatabase(saveAs bool) (string, error) {
 		return "", err
 	}
 	// the dialog puts the extension of the type chosen in it; a name with any other extension gets the starting type
+	added := false
 	if ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(path), ".")); saveFilters[ext][0] != "" {
 		format = ext
 	} else {
 		path += "." + format
+		added = true
 	}
 	for _, open := range []string{a.dbManager.Path(), a.converted} {
 		if open != "" && strings.EqualFold(path, open) {
 			return "", errors.New(i18n.T("err.exportOverOpen")) // refused before "replace it?" is asked
 		}
 	}
-	if !a.replaceOK(i18n.T("menu.save"), path) {
+	// the native box already asked about the name it returned; only a name the app completed is asked here
+	if added && !a.replaceOK(i18n.T("menu.save"), path) {
 		return "", nil
 	}
 	a.settings.LastDir = filepath.Dir(path)

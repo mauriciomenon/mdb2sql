@@ -31,7 +31,10 @@ func TestReplaceAsksInTheApp(t *testing.T) {
 	if err := os.WriteFile(out, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	saveFileDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return out, nil }
+	// the name typed without its extension: the app adds it, and only the app can ask about that file
+	saveFileDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) {
+		return filepath.Join(dir, "query"), nil
+	}
 	a := &App{ctx: context.Background()}
 	// No (or Esc, or the x): nothing written, no error
 	if got, err := a.saveDialog("SQL result", "query", "csv"); got != "" || err != nil {
@@ -40,6 +43,12 @@ func TestReplaceAsksInTheApp(t *testing.T) {
 	yes = true
 	if got, err := a.saveDialog("SQL result", "query", "csv"); got != out || err != nil {
 		t.Errorf("Yes: %q %v", got, err)
+	}
+	// the whole name: the native box already asked (its own "Confirm Save As", seen in the capture of 01/12); asking
+	// again would be the same question twice
+	saveFileDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return out, nil }
+	if got, err := a.saveDialog("SQL result", "query", "csv"); got != out || err != nil {
+		t.Errorf("whole name: %q %v", got, err)
 	}
 	// a folder of CSV files: one question for all of them
 	folderDialog = func(context.Context, runtime.OpenDialogOptions) (string, error) { return dir, nil }
