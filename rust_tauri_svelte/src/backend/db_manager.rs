@@ -2,18 +2,20 @@
 // Abre .accdb/.mdb, .sqlite/.sqlite3/.db e .duckdb, lista tabelas, executa queries
 //
 // NIVEL TECNICO: every format ends up in one in-memory DuckDB connection: a DuckDB file is
-// ATTACHed READ_ONLY as "src" (and made current with USE), SQLite and Access tables are copied
-// into the in-memory database. The rest of the app only sees DuckDB. Nothing the user does changes that copy:
-// the SQL tab runs read commands only (see Probe).
+// ATTACHed READ_ONLY as "src" (and made current with USE), Access tables are copied into the in-memory database and
+// SQLite tables too, each one the first time something needs it (sqlite_io::SqliteFile). The rest of the app only sees
+// DuckDB. Nothing the user does changes that copy: the SQL tab runs read commands only (see Probe).
 
 use super::converted::{self, Converted};
-use super::{access, sqlite_io};
+use super::sqlite_io::{self, SqliteFile};
+use super::access;
 use duckdb::types::ValueRef;
 use duckdb::{Connection, Rows, ffi};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 // NIVEL BASICO: Struct que representa schema de uma coluna
 // NIVEL TECNICO: Serializable for JSON responses to frontend
@@ -295,13 +297,13 @@ pub(crate) fn rows_to_json(
     Ok((results, false))
 }
 
-// NIVEL BASICO: Etapa da abertura, para a barra de status: ler o Access, gravar o SQLite, carregar as tabelas
+// NIVEL BASICO: Etapa da abertura do Access, para a barra de status: ler o Access, gravar o SQLite (o SQLite aberto
+// nao tem etapa: so lista as tabelas)
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Step {
     Read,
     Convert,
-    Load,
 }
 
 // NIVEL BASICO: Resultado da abertura: por onde foi lido e o SQLite convertido (so Access)
@@ -463,8 +465,9 @@ fn new_duckdb() -> Result<Engine, String> {
 pub(crate) fn rolled_back<T>(conn: &Connection, f: impl FnOnce(&Connection) -> Result<T, String>) -> Result<T, String> {
     conn.execute_batch("BEGIN TRANSACTION READ ONLY").map_err(|e| e.to_string())?;
     let result = f(conn);
-    let _ = conn.execute_batch("ROLLBACK");
-    result
+    // ROLLBACK que falha deixa a conexao numa transacao (o proximo BEGIN falharia): vira o erro, depois do erro de `f`
+    let undone = conn.execute_batch("ROLLBACK").map_err(|e| e.to_string());
+    result.and_then(|value| undone.map(|()| value))
 }
 
 // NIVEL BASICO: Access -> SQLite temporario, uma vez: le com tipos (ODBC ou mdbtools) num DuckDB em memoria e
@@ -486,17 +489,66 @@ fn convert_access(
         Ok(())
     });
     if let Err(e) = written {
+        // o erro da gravacao e o que o usuario precisa ver; um arquivo que nao saiu tem o prefixo deste processo: na
+        // pasta temporaria, a saida do app (remove_own) ou a proxima abertura (clean_stale) o apaga
         let _ = std::fs::remove_file(&file);
         return Err(format!("SQLite: {e}"));
     }
     Ok((Converted::new(file), used, scratch))
 }
 
-// NIVEL BASICO: Banco aberto: motor, caminho e catalogo onde estao as tabelas
+// NIVEL BASICO: Banco aberto: motor, caminho, catalogo onde estao as tabelas e, se for SQLite, o arquivo de onde as
+// tabelas sao copiadas sob demanda
 struct OpenDb {
     engine: Engine,
     path: String,
     catalog: &'static str,
+    sqlite: Option<SqliteFile>,
+}
+
+// conexao propria do mesmo banco (para outra thread), com o catalogo do banco aberto como o corrente
+fn clone_connection(open: &OpenDb) -> Result<Connection, String> {
+    let conn = open.engine.conn.try_clone().map_err(|e| format!("Failed to clone connection: {e}"))?;
+    conn.execute_batch(&format!("USE {}", ident(open.catalog)))
+        .map_err(|e| format!("Failed to select database: {e}"))?;
+    Ok(conn)
+}
+
+// SQLite: conta no proprio arquivo (nada e copiado para o DuckDB so para contar); os outros, no DuckDB da sessao
+enum Counter {
+    Sqlite(rusqlite::Connection),
+    Duck(Connection),
+}
+
+// NIVEL BASICO: Contagem das linhas de cada tabela (coluna Linhas), pedida depois que a lista e a 1a tabela aparecem.
+// Roda fora do lock do banco aberto, numa conexao propria; abrir outro banco ou fechar este a para
+pub struct RowCount {
+    tables: Vec<String>,
+    counter: Counter,
+    run: u64,
+    current: Arc<AtomicU64>,
+}
+
+impl RowCount {
+    // NIVEL BASICO: Linhas de cada tabela, na ordem da lista. Tabela que nao da para contar (ex.: view de um .duckdb que
+    // le um arquivo que sumiu) fica sem numero (None): o arquivo abre do mesmo jeito e o erro aparece so ao abrir essa
+    // tabela. None no lugar da lista: outro banco abriu ou este fechou no meio, e a contagem parou
+    // shortcut: a COUNT(*) already running finishes its table before the stop is seen; interrupt it if one table ever
+    // takes seconds
+    pub fn run(&self) -> Option<Vec<Option<i64>>> {
+        let mut rows = Vec::with_capacity(self.tables.len());
+        for table in &self.tables {
+            if self.current.load(Ordering::SeqCst) != self.run {
+                return None;
+            }
+            let sql = format!("SELECT COUNT(*) FROM {}", ident(table));
+            rows.push(match &self.counter {
+                Counter::Sqlite(lite) => lite.query_row(&sql, [], |row| row.get(0)).ok(),
+                Counter::Duck(conn) => conn.query_row(&sql, [], |row| row.get(0)).ok(),
+            });
+        }
+        Some(rows)
+    }
 }
 
 // coluna da identidade da linha nas consultas da aba Dados (sai das linhas antes de irem para a tela)
@@ -587,6 +639,8 @@ pub(crate) fn schema_select(table: Option<&str>, labels: &[String]) -> Result<St
 // NIVEL TECNICO: Mutex ensures safe concurrent access from Tauri commands
 pub struct DBManager {
     open: Mutex<Option<OpenDb>>,
+    // sobe a cada abertura que deu certo e ao fechar: a contagem de linhas do banco anterior ve o numero mudar e para
+    opened: Arc<AtomicU64>,
 }
 
 impl DBManager {
@@ -594,6 +648,7 @@ impl DBManager {
     pub fn new() -> Self {
         DBManager {
             open: Mutex::new(None),
+            opened: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -630,8 +685,9 @@ impl DBManager {
     }
 
     // NIVEL BASICO: connect com o leitor do Access escolhido (testes forcam o mdbtools sem mexer no ambiente)
-    // NIVEL TECNICO: Access is read once into a scratch DuckDB (typed), written once to a SQLite file and the
-    // session then reads that file the same way as any .sqlite. progress(step, done, total, table) runs per table.
+    // NIVEL TECNICO: Access is read once into a scratch DuckDB (typed) and written once to a SQLite file; the session
+    // keeps reading that DuckDB. A SQLite file only lists its tables here. progress(step, done, total, table) runs per
+    // table of the Access.
     pub fn connect_with(
         &self,
         db_path: &str,
@@ -647,7 +703,7 @@ impl DBManager {
         }
         let mut converted = None;
         // um motor DuckDB por abertura: o do Access e o da conversao (convert_access), nenhum criado a toa
-        let (engine, source, catalog) = match format {
+        let (engine, source, catalog, sqlite) = match format {
             Format::DuckDb => {
                 let engine = new_duckdb()?;
                 // DuckDB nao entende "?access_mode=..." no caminho (isso e DSN do go-duckdb); read-only vai no ATTACH
@@ -656,27 +712,37 @@ impl DBManager {
                     .execute_batch(&format!("ATTACH {} AS src (READ_ONLY); USE src;", literal(&path)))
                     .map_err(|e| format!("Failed to connect: {e}"))?;
                 engine.probe.run("USE src")?; // USE vale por conexao: a que classifica ve as mesmas tabelas
-                (engine, "DuckDB".to_string(), "src")
+                (engine, "DuckDB".to_string(), "src", None)
             }
-            Format::Sqlite => {
-                let engine = new_duckdb()?;
-                sqlite_io::import(&engine.conn, Path::new(&path), &mut |d, t, i| progress(Step::Load, d, t, i))?;
-                (engine, "SQLite".to_string(), "memory")
-            }
+            // so a lista: cada tabela vai para o DuckDB quando alguem precisa dela (load)
+            Format::Sqlite => (new_duckdb()?, "SQLite".to_string(), "memory", Some(SqliteFile::open(Path::new(&path))?)),
             Format::Access => {
                 let (lite, used, engine) = convert_access(&path, reader, progress)?;
                 converted = Some(lite);
                 // seta Unicode na tela (regra do dono), nunca ">" nem "->"
-                (engine, format!("{used} → SQLite"), "memory")
+                (engine, format!("{used} → SQLite"), "memory", None)
             }
         };
-        *self.open.lock().unwrap_or_else(PoisonError::into_inner) = Some(OpenDb { engine, path, catalog });
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        *open = Some(OpenDb { engine, path, catalog, sqlite });
+        self.opened.fetch_add(1, Ordering::SeqCst);
         Ok(Connected { source, converted })
     }
 
     // NIVEL BASICO: Fecha o banco aberto (o SQLite convertido e cuidado por quem chamou)
     pub fn close(&self) {
-        *self.open.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        *open = None;
+        self.opened.fetch_add(1, Ordering::SeqCst);
+    }
+
+    // NIVEL BASICO: Copia do SQLite aberto para o DuckDB a tabela `only` (com None, todas) que ainda falta; nos outros
+    // formatos nao ha nada a copiar
+    fn load(&self, only: Option<&str>) -> Result<(), String> {
+        match self.open.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+            Some(OpenDb { engine, sqlite: Some(file), .. }) => file.load(&engine.conn, only),
+            _ => Ok(()),
+        }
     }
 
     fn with_open<T>(&self, f: impl FnOnce(&OpenDb) -> Result<T, String>) -> Result<T, String> {
@@ -695,33 +761,39 @@ impl DBManager {
         self.open.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(|open| open.path.clone())
     }
 
-    // NIVEL BASICO: Conexao propria para a exportacao rodar em outra thread sem travar a grade
+    // NIVEL BASICO: Conexao propria para a exportacao (e a pesquisa de termos) rodar em outra thread sem travar a grade;
+    // o SQLite aberto copia antes as tabelas que faltam (a exportacao, a pesquisa e o SQL veem o banco inteiro)
     // NIVEL TECNICO: same database instance; USE makes the source tables resolve unqualified
     pub fn export_connection(&self) -> Result<Connection, String> {
+        self.load(None)?;
+        self.with_open(clone_connection)
+    }
+
+    // NIVEL BASICO: Retorna lista de nomes de tabelas no banco atual (do SQLite: todas, copiadas ou nao)
+    pub fn list_tables(&self) -> Result<Vec<String>, String> {
+        self.with_open(|open| match &open.sqlite {
+            Some(file) => Ok(file.tables.clone()),
+            None => list_tables(&open.engine.conn),
+        })
+    }
+
+    // NIVEL BASICO: Contagem das linhas de cada tabela da lista (coluna Linhas, como no Zig), para rodar depois e fora
+    // deste lock (RowCount::run)
+    pub fn row_count(&self) -> Result<RowCount, String> {
         let guard = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         let open = guard.as_ref().ok_or("[[err.noDatabase]]")?;
-        let conn = open.engine.conn.try_clone().map_err(|e| format!("Failed to clone connection: {e}"))?;
-        conn.execute_batch(&format!("USE {}", ident(open.catalog)))
-            .map_err(|e| format!("Failed to select database: {e}"))?;
-        Ok(conn)
+        let (tables, counter) = match &open.sqlite {
+            Some(file) => (file.tables.clone(), Counter::Sqlite(sqlite_io::open_read_only(Path::new(&open.path))?)),
+            None => (list_tables(&open.engine.conn)?, Counter::Duck(clone_connection(open)?)),
+        };
+        Ok(RowCount { tables, counter, run: self.opened.load(Ordering::SeqCst), current: Arc::clone(&self.opened) })
     }
 
-    // NIVEL BASICO: Retorna lista de nomes de tabelas no banco atual
-    pub fn list_tables(&self) -> Result<Vec<String>, String> {
-        self.with_conn(list_tables)
-    }
-
-    // NIVEL BASICO: Linhas de cada tabela, na ordem de `tables` (coluna Linhas da lista de tabelas, como no Zig).
-    // Tabela que nao da para contar (ex.: view de um .duckdb que le um arquivo que sumiu) fica sem numero (None): o
-    // arquivo abre do mesmo jeito e o erro aparece so ao abrir essa tabela, como antes da coluna existir
-    // NIVEL TECNICO: one COUNT(*) per table on the session engine; DB4 (287 tables, 114 k rows) takes milliseconds
+    #[cfg(test)] // as linhas de `tables`, na hora (o app usa row_count)
     pub fn table_rows(&self, tables: &[String]) -> Result<Vec<Option<i64>>, String> {
-        self.with_conn(|conn| {
-            Ok(tables
-                .iter()
-                .map(|table| conn.query_row(&format!("SELECT COUNT(*) FROM {}", ident(table)), [], |row| row.get(0)).ok())
-                .collect())
-        })
+        let mut count = self.row_count()?;
+        count.tables = tables.to_vec();
+        count.run().ok_or_else(|| "stopped".to_string())
     }
 
     // NIVEL BASICO: Valida se tableName existe no banco
@@ -740,9 +812,11 @@ impl DBManager {
         Ok(self.get_table_schema(table_name)?.into_iter().map(|c| (c.name, c.col_type)).collect())
     }
 
-    // NIVEL BASICO: Retorna schema (colunas e tipos) de uma tabela
+    // NIVEL BASICO: Retorna schema (colunas e tipos) de uma tabela. Toda consulta de uma tabela passa por aqui antes
+    // (columns): a tabela do SQLite e copiada para o DuckDB na primeira vez
     pub fn get_table_schema(&self, table_name: &str) -> Result<Vec<ColumnSchema>, String> {
         self.validate_table_name(table_name)?;
+        self.load(Some(table_name))?;
         self.with_conn(|conn| table_info(conn, table_name))
     }
 
@@ -807,6 +881,7 @@ impl DBManager {
     // antes de rodar ([[err.sqlReadOnly]])
     // NIVEL TECNICO: DuckDB itself says what each statement is (Probe::statement_types), never the text
     pub fn check_read_only(&self, sql: &str) -> Result<(), String> {
+        self.load(None)?; // o SQL pode citar qualquer tabela: todas copiadas antes de classificar e rodar
         self.with_open(|open| match open.engine.probe.reads_only(sql)? {
             true => Ok(()),
             false => Err("[[err.sqlReadOnly]]".to_string()),
@@ -847,6 +922,7 @@ impl DBManager {
     // one COUNT per table. The time is the CAST and lower(strip_accents()) of every cell (measured on DB3 in tests.rs)
     // stop() true (outra pesquisa comecou): para antes da proxima tabela com [[err.searchCancelled]]
     pub fn search_tables(&self, search: &str, stop: &dyn Fn() -> bool) -> Result<Vec<Found>, String> {
+        self.load(None)?;
         self.with_conn(|conn| {
             let columns = all_columns(conn)?;
             let mut found = Vec::new();

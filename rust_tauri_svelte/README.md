@@ -74,11 +74,14 @@ from it, without converting or asking on exit, also after closing and opening th
 if the Access or the saved file changed, the Access is converted again.
 
 SQLite and Access stay in an in-memory DuckDB while the database is open (the engine of the queries, filters and
-export); DuckDB files are opened directly, read-only.
+export); DuckDB files are opened directly, read-only. A SQLite file opens with its list of tables only: each table is
+read from the file the first time it is opened, and the SQL tab, the search in all tables, the Advanced Search and
+the export read the tables still missing first.
 
 **Screen**:
 - **Tables** (left): the list of tables with the whole name on one line (a long one scrolls sideways) and the rows of
-  each (columns **Table** and **Rows**); **Filter N tables** filters by name (300 ms after the last key, as the search of
+  each (columns **Table** and **Rows**; the rows are counted after the list and the first table show); **Filter N
+  tables** filters by name (300 ms after the last key, as the search of
   the Data tab; Enter filters at once). A click or the arrows (Home/End) open the table. Drag the right edge of the list
   to change its width (saved). **Favorites**: right-click a table > **Add to favorites** (or **View > Favorite or
   unfavorite table**, `Ctrl+D`, on the open table): it goes to the top of the list, in alphabetical order, with "★ "

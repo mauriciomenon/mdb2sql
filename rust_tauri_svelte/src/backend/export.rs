@@ -308,7 +308,9 @@ pub(crate) fn via_partial<T>(path: &Path, write: impl FnOnce(&Path) -> Result<T,
         std::fs::rename(&partial, path).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(summary)
     });
-    let _ = std::fs::remove_dir_all(&dir); // so tem o que este processo criou
+    // so tem o que este processo criou: o resultado (arquivo no lugar, ou o erro da gravacao) e o que vale; uma pasta
+    // oculta que nao sair (arquivo preso pelo antivirus) nao tem dado do usuario
+    let _ = std::fs::remove_dir_all(&dir);
     result
 }
 

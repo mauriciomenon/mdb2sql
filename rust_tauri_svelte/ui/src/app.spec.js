@@ -6,13 +6,16 @@ import { beforeEach, expect, test, vi } from 'vitest';
 const ROW_ID = '\u0000rowid';
 const calls = [];
 let searchAnswer = null; // a pesquisa de termos espera ate o teste responder
+const rowsAnswers = []; // contagens da coluna Linhas que esperam o teste responder (contador lento)
+const opened = (name, tables) => ({ tables, path: `C:\\db\\${name}`, file: name, source: 'DuckDB', converted: false });
 const backend = {
   startup_path: () => 'C:\\db\\t.duckdb',
   display_warning: () => null,
   clean_stale: () => 0,
   file_key: () => null,
   save_setting: () => null,
-  load_database: () => ({ tables: ['ALPHA', 'BETA'], rows: [2, 1], path: 'C:\\db\\t.duckdb', file: 't.duckdb', source: 'DuckDB', converted: false }),
+  load_database: () => opened('t.duckdb', ['ALPHA', 'BETA']),
+  table_rows: () => new Promise((resolve) => rowsAnswers.push(resolve)),
   get_table_schema: () => [
     { name: 'ID', type: 'INTEGER', null: 'NO' },
     { name: 'NAME', type: 'VARCHAR', null: 'YES' },
@@ -61,7 +64,52 @@ async function openApp() {
 beforeEach(() => {
   calls.length = 0;
   searchAnswer = null;
+  rowsAnswers.length = 0;
+  backend.load_database = () => opened('t.duckdb', ['ALPHA', 'BETA']);
   window.__MDB2SQL_SETTINGS__ = {};
+});
+
+// celula Linhas de uma tabela da lista
+const rowsCell = (name) => screen.getByRole('option', { name: new RegExp(`^${name}`) }).querySelector('.rows').textContent;
+
+// onda 2 (1.4.1): abrir mostra a lista e a 1a tabela sem esperar as contagens; a coluna Linhas se preenche depois
+test('open: the list and the first table show before the row counts, which fill the Rows column afterwards', async () => {
+  await openApp(); // a 1a tabela com linhas na tela, e o contador ainda nao respondeu
+  await waitFor(() => expect(rowsAnswers.length).toBe(1));
+  expect([rowsCell('ALPHA'), rowsCell('BETA')]).toEqual(['', '']);
+  const order = calls.map(([c]) => c);
+  expect(order.indexOf('table_rows')).toBeGreaterThan(order.indexOf('get_table_data'));
+  rowsAnswers[0]([2000, null]); // null: a tabela que nao deu para contar fica vazia
+  await waitFor(() => expect(rowsCell('ALPHA')).toBe('2,000'));
+  expect(rowsCell('BETA')).toBe('');
+});
+
+test('opening another file or closing this one drops the row counts still on the way', async () => {
+  await openApp();
+  await waitFor(() => expect(rowsAnswers.length).toBe(1));
+  backend.load_database = () => opened('u.duckdb', ['ALPHA', 'GAMMA']);
+  const path = screen.getByRole('textbox', { name: 'Database file' });
+  await fireEvent.input(path, { target: { value: 'C:\\db\\u.duckdb' } });
+  await fireEvent.submit(path.closest('form'));
+  await waitFor(() => expect(rowsAnswers.length).toBe(2)); // o outro arquivo abriu e pediu as contagens dele
+  rowsAnswers[0]([7, 7]); // resposta atrasada do primeiro arquivo
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect([rowsCell('ALPHA'), rowsCell('GAMMA')]).toEqual(['', '']);
+  rowsAnswers[1]([3, 4]);
+  await waitFor(() => expect([rowsCell('ALPHA'), rowsCell('GAMMA')]).toEqual(['3', '4']));
+  // fechar: a contagem que estava a caminho nao preenche a lista de quem abrir depois, nem do mesmo arquivo
+  backend.load_database = () => opened('t.duckdb', ['ALPHA', 'BETA']);
+  await fireEvent.submit(path.closest('form'));
+  await waitFor(() => expect(rowsAnswers.length).toBe(3));
+  await fireEvent.keyDown(window, { key: 'w', ctrlKey: true });
+  await waitFor(() => expect(screen.queryByRole('option', { name: /^ALPHA/ })).toBeNull());
+  await fireEvent.submit(path.closest('form'));
+  await waitFor(() => expect(rowsAnswers.length).toBe(4));
+  rowsAnswers[2]([9, 9]); // resposta atrasada do arquivo fechado
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect([rowsCell('ALPHA'), rowsCell('BETA')]).toEqual(['', '']);
+  rowsAnswers[3]([1, 2]);
+  await waitFor(() => expect([rowsCell('ALPHA'), rowsCell('BETA')]).toEqual(['1', '2']));
 });
 
 test('the Data header sorts the whole table in the backend: ascending, descending, the table order', async () => {

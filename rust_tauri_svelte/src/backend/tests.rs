@@ -352,6 +352,85 @@ mod tests {
         assert_eq!(manager.get_row_count("t", &[], "").unwrap(), 2);
     }
 
+    // onda 2 (2.4): o SQLite abre so com a lista (na ordem que o DuckDB da depois da copia); cada tabela e lida do
+    // arquivo na primeira vez que alguem a abre, e o SQL, a pesquisa e a exportacao copiam antes as que faltam. Coluna
+    // gerada (fora do PRAGMA table_info) nao desloca os valores das outras
+    #[test]
+    fn sqlite_tables_load_on_demand() {
+        use crate::backend::db_manager::list_tables;
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lazy.sqlite");
+        let lite = rusqlite::Connection::open(&path).unwrap();
+        lite.execute_batch(
+            "CREATE TABLE b (k INTEGER); INSERT INTO b VALUES (1), (2);
+             CREATE TABLE \"A\" (x INTEGER, g INTEGER GENERATED ALWAYS AS (x * 10), y TEXT); INSERT INTO \"A\" (x, y) VALUES (1, 'um');
+             CREATE TABLE \"Ção\" (v TEXT); CREATE TABLE a_2 (v TEXT); CREATE TABLE \"Zeta\" (v TEXT);",
+        )
+        .unwrap();
+        let manager = DBManager::new();
+        assert_eq!(manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap().source, "SQLite");
+        let listed = manager.list_tables().unwrap();
+        assert_eq!(listed, ["A", "Zeta", "a_2", "b", "Ção"]);
+        // b ainda nao foi lida: a linha gravada no arquivo depois da abertura aparece quando a tabela abre
+        lite.execute_batch("INSERT INTO b VALUES (3)").unwrap();
+        assert_eq!(manager.get_row_count("b", &[], "").unwrap(), 3);
+        // ja copiada, ela e a copia: as identidades das linhas marcadas (rowid) nao mudam no meio da sessao
+        lite.execute_batch("INSERT INTO b VALUES (4)").unwrap();
+        assert_eq!(manager.get_row_count("b", &[], "").unwrap(), 3);
+        let rows = manager.query_table("A", 10, &[], "").unwrap();
+        assert_eq!((&rows[0]["x"], &rows[0]["y"], rows[0].get("g")), (&json!(1), &json!("um"), None));
+        // o SQL ve qualquer tabela; a exportacao ve todas, na ordem da lista
+        assert_eq!(manager.run_sql("SELECT count(*) AS n FROM \"Zeta\"", 10).unwrap().rows[0]["n"], json!(0));
+        assert_eq!(list_tables(&manager.export_connection().unwrap()).unwrap(), listed);
+        assert_eq!(manager.list_tables().unwrap(), listed);
+    }
+
+    // onda 2 (2.1): a coluna Linhas e contada depois da abertura, fora do lock: o SQLite no proprio arquivo (sem copiar
+    // tabela), os outros na sessao. Abrir outro banco ou fechar este para a contagem que nao terminou; uma abertura que
+    // falha nao para
+    #[test]
+    fn row_counts_run_after_the_open_and_stop_when_the_database_changes() {
+        let dir = tempdir().unwrap();
+        let lite = dir.path().join("rows.sqlite");
+        let file = rusqlite::Connection::open(&lite).unwrap();
+        file.execute_batch("CREATE TABLE a (k INTEGER); INSERT INTO a VALUES (1), (2), (3); CREATE TABLE b (k INTEGER); INSERT INTO b VALUES (1);")
+            .unwrap();
+        let manager = DBManager::new();
+        manager.connect(lite.to_str().unwrap(), &mut no_progress()).unwrap();
+        assert_eq!(manager.row_count().unwrap().run(), Some(vec![Some(3), Some(1)]));
+        // contar nao copiou a tabela: a linha gravada depois aparece quando ela abre
+        file.execute_batch("INSERT INTO a VALUES (4)").unwrap();
+        assert_eq!(manager.get_row_count("a", &[], "").unwrap(), 4);
+
+        let pending = manager.row_count().unwrap();
+        let missing = dir.path().join("nao_existe.sqlite");
+        assert!(manager.connect(missing.to_str().unwrap(), &mut no_progress()).is_err());
+        assert_eq!(pending.run(), Some(vec![Some(4), Some(1)]), "a failed open keeps the database and its count");
+        manager.connect(sample_duckdb(dir.path()).to_str().unwrap(), &mut no_progress()).unwrap();
+        assert_eq!(pending.run(), None, "another database opened");
+
+        let pending = manager.row_count().unwrap();
+        assert_eq!(pending.run(), Some(vec![Some(5), Some(2)]));
+        manager.close();
+        assert_eq!(pending.run(), None, "closed");
+        assert_eq!(manager.row_count().err().as_deref(), Some("[[err.noDatabase]]"));
+    }
+
+    // F4: ROLLBACK que falha (a transacao ja acabou dentro de f) vira erro, nunca um Ok com a conexao sem a transacao
+    // de leitura; o erro de f vem antes
+    #[test]
+    fn rolled_back_reports_a_failed_rollback() {
+        use crate::backend::db_manager::rolled_back;
+        let conn = duckdb::Connection::open_in_memory().unwrap();
+        let one = |c: &duckdb::Connection| c.query_row("SELECT 1", [], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string());
+        assert_eq!(rolled_back(&conn, one), Ok(1));
+        let ended = rolled_back(&conn, |c| c.execute_batch("COMMIT").map_err(|e| e.to_string()));
+        assert!(ended.is_err(), "{ended:?}");
+        assert_eq!(rolled_back(&conn, one), Ok(1));
+        let both = rolled_back(&conn, |c| c.execute_batch("COMMIT").map_err(|e| e.to_string()).and(Err::<(), _>("f".to_string())));
+        assert_eq!(both, Err("f".to_string()));
+    }
+
     // coluna INTEGER com texto dentro (o SQLite deixa): a tabela entra inteira como texto
     #[test]
     fn sqlite_values_outside_declared_type_fall_back_to_text() {
@@ -814,7 +893,9 @@ mod tests {
     // REGRA_DESEMPENHO: um caso por processo (o pico de memoria e do processo inteiro). Roda so com
     // MDB2SQL_BENCH_CASE = odbc | mdbtools | open | export_sqlite | export_duckdb e MDB2SQL_BENCH_PATH = arquivo;
     // MDB2SQL_BENCH_SAVE = onde copiar o SQLite convertido (para medir depois o "reabrir o SQLite salvo").
-    // Imprime "BENCH caso lista=s tabela1=s total=s pico_mb=N" (scripts de medicao no tmp, nao no repo).
+    // Imprime "BENCH caso a_lista=s b_tabela1=s c_contagens=s d_resto=s total=s pico_mb=N" na ordem do app (scripts de
+    // medicao no tmp, nao no repo): a = lista na tela, b = 1a tabela com linhas, c = coluna Linhas preenchida,
+    // d = o que a 1a pesquisa em todas as tabelas, o SQL ou a exportacao ainda esperam (export_connection)
     #[test]
     fn bench_open_protocol() {
         let (Ok(case), Ok(path)) = (std::env::var("MDB2SQL_BENCH_CASE"), std::env::var("MDB2SQL_BENCH_PATH")) else {
@@ -834,6 +915,12 @@ mod tests {
         manager.query_table(&tables[0], 100, &[], "").unwrap();
         manager.get_row_count(&tables[0], &[], "").unwrap();
         let first = started.elapsed().as_secs_f64();
+        // a coluna Linhas, pedida depois da 1a tabela (comando table_rows: row_count e run fora do lock)
+        let rows = manager.row_count().unwrap().run().unwrap();
+        let counted = started.elapsed().as_secs_f64();
+        let t = std::time::Instant::now();
+        drop(manager.export_connection().unwrap());
+        let rest = t.elapsed().as_secs_f64();
         let mut total = first;
         if let Some(format) = case.strip_prefix("export_") {
             let out = tempdir().unwrap();
@@ -854,7 +941,11 @@ mod tests {
         } else {
             0
         };
-        println!("BENCH {case} lista={list:.1} tabela1={first:.1} total={total:.1} pico_mb={peak} tabelas={}", tables.len());
+        let counted_rows: i64 = rows.iter().flatten().sum();
+        println!(
+            "BENCH {case} a_lista={list:.2} b_tabela1={first:.2} c_contagens={counted:.2} d_resto={rest:.2} total={total:.2} pico_mb={peak} tabelas={} linhas={counted_rows}",
+            tables.len()
+        );
     }
 
     // REGRA_X11: (ambiente, os-release, servidor X) -> (backend, aviso)
@@ -974,8 +1065,8 @@ mod tests {
         let b = converted::new_temp_path("x.csv", None).unwrap();
         assert_ne!(a, b);
         assert!(a.is_file() && b.is_file());
-        let _ = std::fs::remove_file(a);
-        let _ = std::fs::remove_file(b);
+        std::fs::remove_file(a).unwrap();
+        std::fs::remove_file(b).unwrap();
     }
 
     #[test]
@@ -1865,6 +1956,8 @@ mod tests {
                             assert_eq!((rows[1][0].1.as_str(), rows[1][1].1.as_str()), ("n", "n"), "RTUNO, PNTNO");
                         }
                         assert_eq!(widths.len(), columns.len());
+                        // so a limpeza do %TEMP% depois das verificacoes: um arquivo preso (antivirus lendo o xlsx
+                        // recem-gravado) nao muda o resultado do teste
                         let _ = std::fs::remove_file(&file);
                         let _ = std::fs::remove_dir_all(file.with_extension("unzipped"));
                     }

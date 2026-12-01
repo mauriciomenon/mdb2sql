@@ -1,11 +1,13 @@
 // NIVEL BASICO: SQLite pela biblioteca nativa (rusqlite, SQLite compilado dentro do exe)
-// Abrir: copia as tabelas do arquivo SQLite para o DuckDB em memoria. Exportar: grava um SQLite novo.
+// Abrir: lista as tabelas do arquivo SQLite; cada tabela e copiada para o DuckDB em memoria quando alguem precisa dela
+// (sob demanda). Exportar: grava um SQLite novo.
 //
-// NIVEL TECNICO: the DuckDB sqlite extension would do both in SQL, but it is a 47 MB file that
-// would have to ship inside the exe; rusqlite adds about 1.5 MB.
+// NIVEL TECNICO: the DuckDB sqlite extension would do both in SQL (and read on demand), but it is a 47 MB file that
+// would have to ship inside the exe; rusqlite adds about 1.5 MB. A copied table is a real DuckDB table, so the types
+// (with the text fallback below) and the rowid of the marked rows are the same as when the open copied everything.
 
 use super::db_manager::{ident, json_text, value_to_json};
-use duckdb::types::{Value as DuckValue, ValueRef as DuckRef};
+use duckdb::types::{ToSqlOutput, Value as DuckValue, ValueRef as DuckRef};
 use rusqlite::types::{Value as LiteValue, ValueRef as LiteRef};
 use rusqlite::{OpenFlags, params_from_iter};
 use std::io::Read;
@@ -68,39 +70,68 @@ pub(crate) fn duck_type(declared: &str) -> String {
     .to_string()
 }
 
-fn lite_to_duck(value: LiteRef, as_text: bool) -> DuckValue {
-    match value {
-        LiteRef::Null => DuckValue::Null,
-        LiteRef::Integer(i) if as_text => DuckValue::Text(i.to_string()),
-        LiteRef::Real(f) if as_text => DuckValue::Text(f.to_string()),
-        LiteRef::Integer(i) => DuckValue::BigInt(i),
-        LiteRef::Real(f) => DuckValue::Double(f),
-        LiteRef::Text(t) => DuckValue::Text(String::from_utf8_lossy(t).into_owned()),
-        LiteRef::Blob(b) => DuckValue::Blob(b.to_vec()),
+// NIVEL BASICO: Celula do SQLite como parametro do Appender do DuckDB, sem copia: texto e blob vao emprestados da linha
+// (antes: um Vec<Value> por linha e uma String ou Vec por texto e blob). as_text: numero vai como texto
+struct Cell<'a>(LiteRef<'a>, bool);
+
+impl duckdb::ToSql for Cell<'_> {
+    fn to_sql(&self) -> duckdb::Result<ToSqlOutput<'_>> {
+        Ok(match self.0 {
+            LiteRef::Null => ToSqlOutput::Borrowed(DuckRef::Null),
+            LiteRef::Integer(i) if self.1 => ToSqlOutput::Owned(DuckValue::Text(i.to_string())),
+            LiteRef::Real(f) if self.1 => ToSqlOutput::Owned(DuckValue::Text(f.to_string())),
+            LiteRef::Integer(i) => ToSqlOutput::Borrowed(DuckRef::BigInt(i)),
+            LiteRef::Real(f) => ToSqlOutput::Borrowed(DuckRef::Double(f)),
+            // texto que nao e UTF-8 valido vai com o caractere de substituicao, como antes (o DuckDB recusa o invalido)
+            LiteRef::Text(t) if std::str::from_utf8(t).is_err() => {
+                ToSqlOutput::Owned(DuckValue::Text(String::from_utf8_lossy(t).into_owned()))
+            }
+            LiteRef::Text(t) => ToSqlOutput::Borrowed(DuckRef::Text(t)),
+            LiteRef::Blob(b) => ToSqlOutput::Borrowed(DuckRef::Blob(b)),
+        })
     }
 }
 
-// NIVEL BASICO: Copia todas as tabelas do SQLite (aberto so para leitura) para o DuckDB em memoria
-pub fn import(
-    duck: &duckdb::Connection,
-    path: &Path,
-    progress: &mut dyn FnMut(usize, usize, &str),
-) -> Result<(), String> {
-    let lite = rusqlite::Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .map_err(|e| format!("Failed to open SQLite: {e}"))?;
-    let tables: Vec<String> = lite
-        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name")
-        .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
-        .map_err(|e| format!("Failed to list SQLite tables: {e}"))?;
-    for (i, table) in tables.iter().enumerate() {
-        progress(i, tables.len(), table);
-        // um valor que nao cabe no tipo declarado (SQLite aceita qualquer coisa) derruba a copia tipada;
-        // nesse caso a tabela entra com todas as colunas como texto, sem perder linha
-        if import_table(duck, &lite, table, false).is_err() {
-            import_table(duck, &lite, table, true).map_err(|e| format!("{table}: {e}"))?;
-        }
+// NIVEL BASICO: Abre o arquivo SQLite so para leitura
+pub(crate) fn open_read_only(path: &Path) -> Result<rusqlite::Connection, String> {
+    rusqlite::Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| format!("Failed to open SQLite: {e}"))
+}
+
+// NIVEL BASICO: Arquivo SQLite aberto: todas as tabelas (a lista da tela) e quais ja foram copiadas para o DuckDB
+pub(crate) struct SqliteFile {
+    lite: rusqlite::Connection,
+    pub(crate) tables: Vec<String>,
+    copied: Vec<bool>,
+}
+
+impl SqliteFile {
+    // NIVEL BASICO: Abre o arquivo e lista as tabelas, sem copiar nenhuma. A ordem (bytes do nome) e a do SHOW TABLES do
+    // DuckDB depois da copia (teste sqlite_tables_load_on_demand)
+    pub(crate) fn open(path: &Path) -> Result<Self, String> {
+        let lite = open_read_only(path)?;
+        let tables: Vec<String> = lite
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name")
+            .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
+            .map_err(|e| format!("Failed to list SQLite tables: {e}"))?;
+        let copied = vec![false; tables.len()];
+        Ok(SqliteFile { lite, tables, copied })
     }
-    Ok(())
+
+    // NIVEL BASICO: Copia para o DuckDB a tabela `only` (com None, todas) que ainda nao foi copiada
+    pub(crate) fn load(&mut self, duck: &duckdb::Connection, only: Option<&str>) -> Result<(), String> {
+        for (table, copied) in self.tables.iter().zip(self.copied.iter_mut()) {
+            if *copied || only.is_some_and(|name| name != table) {
+                continue;
+            }
+            // um valor que nao cabe no tipo declarado (SQLite aceita qualquer coisa) derruba a copia tipada;
+            // nesse caso a tabela entra com todas as colunas como texto, sem perder linha
+            if import_table(duck, &self.lite, table, false).is_err() {
+                import_table(duck, &self.lite, table, true).map_err(|e| format!("{table}: {e}"))?;
+            }
+            *copied = true;
+        }
+        Ok(())
+    }
 }
 
 fn import_table(duck: &duckdb::Connection, lite: &rusqlite::Connection, table: &str, as_text: bool) -> Result<(), String> {
@@ -115,15 +146,16 @@ fn import_table(duck: &duckdb::Connection, lite: &rusqlite::Connection, table: &
     duck.execute_batch(&format!("DROP TABLE IF EXISTS {0}; CREATE TABLE {0} ({1})", ident(table), defs.join(", ")))
         .map_err(|e| e.to_string())?;
 
-    let mut stmt = lite.prepare(&format!("SELECT * FROM {}", ident(table))).map_err(|e| e.to_string())?;
+    // as colunas pelo nome: SELECT * traz tambem as colunas geradas, que o PRAGMA table_info nao lista (os valores
+    // iriam para a coluna errada)
+    let names: Vec<String> = columns.iter().map(|(name, _)| ident(name)).collect();
+    let mut stmt = lite.prepare(&format!("SELECT {} FROM {}", names.join(", "), ident(table))).map_err(|e| e.to_string())?;
     let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
     let mut appender = duck.appender(table).map_err(|e| e.to_string())?;
     while let Some(row) = rows.next().map_err(|e| e.to_string())? {
-        let values: Vec<DuckValue> = (0..columns.len())
-            .map(|i| row.get_ref(i).map(|v| lite_to_duck(v, as_text)))
-            .collect::<Result<_, _>>()
-            .map_err(|e| e.to_string())?;
-        appender.append_row(duckdb::appender_params_from_iter(values)).map_err(|e| e.to_string())?;
+        // a consulta tem exatamente columns.len() colunas: o indice nunca sai do resultado
+        let cells = (0..columns.len()).map(|i| Cell(row.get_ref_unwrap(i), as_text));
+        appender.append_row(duckdb::appender_params_from_iter(cells)).map_err(|e| e.to_string())?;
     }
     appender.flush().map_err(|e| e.to_string())
 }

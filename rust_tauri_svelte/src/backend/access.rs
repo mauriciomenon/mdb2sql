@@ -427,7 +427,9 @@ fn import_mdbtools(
                         break;
                     }
                     if let Err(mpsc::SendError((_, Ok(csv)))) = sender.send((i, export_csv(dir, path, &tables[i]))) {
-                        let _ = std::fs::remove_file(csv); // a carga ja parou por erro
+                        // a carga ja parou por erro (e ele que o usuario ve); o CSV que nao sair tem o prefixo deste
+                        // processo e a saida do app (remove_own) ou a proxima abertura (clean_stale) o apaga
+                        let _ = std::fs::remove_file(csv);
                         break;
                     }
                 }
@@ -439,6 +441,8 @@ fn import_mdbtools(
             progress(done, tables.len(), &tables[i]);
             let csv = csv?;
             let loaded = load_csv(duck, &csv, &tables[i], schema.get(&tables[i].to_lowercase()));
+            // o CSV ja foi lido; um que nao sair (preso pelo antivirus) a saida do app (remove_own) ou a proxima
+            // abertura (clean_stale) apaga: nao para a leitura do Access
             let _ = std::fs::remove_file(&csv);
             loaded?;
         }
@@ -465,6 +469,8 @@ fn export_csv(dir: &Path, path: &str, table: &str) -> Result<PathBuf, String> {
     match written {
         Ok(()) => Ok(csv),
         Err(e) => {
+            // o erro do mdb-export e o que importa; o CSV pela metade que nao sair a saida do app (remove_own) ou a
+            // proxima abertura (clean_stale) apaga
             let _ = std::fs::remove_file(&csv);
             Err(e)
         }

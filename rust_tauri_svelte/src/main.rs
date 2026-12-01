@@ -62,8 +62,8 @@ impl AppState {
     }
 }
 
-// NIVEL BASICO: Banco aberto: caminho absoluto, tabelas e as linhas de cada uma (mesma ordem), por qual caminho foi
-// lido e se ha SQLite convertido
+// NIVEL BASICO: Banco aberto: caminho absoluto, tabelas, por qual caminho foi lido e se ha SQLite convertido (as linhas
+// de cada tabela vem depois, de table_rows)
 #[derive(Serialize)]
 struct Opened {
     path: String,
@@ -71,7 +71,6 @@ struct Opened {
     // gravar por cima dele)
     file: String,
     tables: Vec<String>,
-    rows: Vec<Option<i64>>, // None: a tabela nao deu para contar (a celula fica vazia)
     source: String,
     converted: bool,
     // pasta do temporario quando ele ficou ao lado do original: a interface guarda para a limpeza da proxima abertura
@@ -86,7 +85,7 @@ struct Progress<'a> {
     item: &'a str,
 }
 
-// evento de progresso da abertura: step = read (Access), convert (gravando o SQLite) ou load (carregando tabelas)
+// evento de progresso da abertura do Access: step = read (lendo) ou convert (gravando o SQLite)
 #[derive(Clone, Serialize)]
 struct OpenProgress<'a> {
     step: Step,
@@ -110,12 +109,14 @@ fn startup_path() -> String {
 // salvo do banco anterior e apagado quando o novo banco abre (a interface poe a linha no Log).
 // saved: o arquivo salvo deste mesmo Access (SQLite ou DuckDB), sem mudanca nos dois (a interface conferiu as chaves de
 // file_key): e ele que abre, sem converter de novo nem perguntar ao sair; titulo e caminho na tela continuam os do Access
-// NIVEL TECNICO: async so a long Access import runs off the main thread; progress goes as events
+// NIVEL TECNICO: async so a long Access import runs off the main thread; progress goes as events. The row counts of
+// the table list are not waited for here (table_rows, asked after the first table shows)
 #[tauri::command(async)]
 fn load_database(app: AppHandle, db_path: String, saved: Option<String>, state: State<'_, AppState>) -> Result<Opened, String> {
     let manager = state.db_manager.lock().unwrap_or_else(PoisonError::into_inner);
     let path = db_path; // vazio ou relativo: "Arquivo nao encontrado" (a interface manda o vazio para a caixa de escolher)
     let connected = manager.connect(saved.as_deref().unwrap_or(&path), &mut |step, done, total, item| {
+        // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
         let _ = app.emit("open-progress", OpenProgress { step, done, total, item });
     })?;
     // abriu: a pesquisa de termos do banco anterior para e some (se falhar, o anterior e o resultado dele continuam)
@@ -128,17 +129,25 @@ fn load_database(app: AppHandle, db_path: String, saved: Option<String>, state: 
         None => manager.current_path().unwrap_or(path),
     };
     let tables = manager.list_tables()?;
-    let rows = manager.table_rows(&tables)?;
     show_title(&app, Some(&opened));
     Ok(Opened {
         file: manager.current_path().unwrap_or_else(|| opened.clone()),
         path: opened,
-        rows,
         tables,
         source: connected.source,
         converted: has_converted,
         beside,
     })
+}
+
+// NIVEL BASICO: Coluna Linhas da lista de tabelas, pedida pela interface depois que a lista e a 1a tabela aparecem: as
+// linhas de cada tabela, na ordem da lista. null: outro banco abriu ou este fechou no meio (a contagem parou)
+// NIVEL TECNICO: the count runs on its own connection after the db_manager lock is released, so opening a table,
+// closing or opening another file never waits for it
+#[tauri::command(async)]
+fn table_rows(state: State<'_, AppState>) -> Result<Option<Vec<Option<i64>>>, String> {
+    let count = state.db_manager.lock().unwrap_or_else(PoisonError::into_inner).row_count()?;
+    Ok(count.run())
 }
 
 // NIVEL BASICO: Fecha o banco (Arquivo > Fechar); o SQLite convertido que ainda existir e apagado
@@ -311,6 +320,7 @@ fn export(app: AppHandle, state: State<'_, AppState>, request: ExportRequest) ->
         if cancelled() {
             return Err("[[err.exportCancelled]]".to_string());
         }
+        // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
         let _ = app.emit("export-progress", Progress { done, total, item });
         Ok(())
     };
@@ -426,6 +436,7 @@ fn search_terms(
         if stopped() {
             return Err(cancelled());
         }
+        // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
         let _ = app.emit("terms-progress", Progress { done, total, item });
         Ok(())
     });
@@ -474,6 +485,7 @@ fn window_title(path: Option<&str>) -> String {
 
 fn show_title(app: &AppHandle, path: Option<&str>) {
     if let Some(window) = app.get_webview_window("main") {
+        // so o texto da barra de titulo: falha so sem a janela (fechando)
         let _ = window.set_title(&window_title(path));
     }
 }
@@ -569,6 +581,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             startup_path,
             load_database,
+            table_rows,
             close_database,
             clean_stale,
             save_dialog,
@@ -598,7 +611,10 @@ fn main() {
                 let pending = state.exporting.load(Ordering::SeqCst) || state.converted.lock().unwrap_or_else(PoisonError::into_inner).is_some();
                 if !state.exiting.load(Ordering::SeqCst) && pending {
                     api.prevent_close();
-                    let _ = window.emit("close-requested", ());
+                    // sem o evento a interface nao pergunta e a janela nunca fecharia: sai (a saida apaga o temporario)
+                    if window.emit("close-requested", ()).is_err() {
+                        window.app_handle().exit(0);
+                    }
                 }
             }
         })

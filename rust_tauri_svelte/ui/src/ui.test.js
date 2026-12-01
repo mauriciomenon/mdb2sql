@@ -117,12 +117,17 @@ test('table list shows the row count of each table', () => {
   assert.match(list, /<div class="table-head" aria-hidden="true"><span>\{t\('tables\.name'\)\}<\/span><span>\{t\('tables\.rows'\)\}<\/span><\/div>/);
   // tabela que nao deu para contar (null): celula vazia, nunca um 0 que nao e verdade
   assert.match(list, /<span class="name">\{favorites\.has\(name\) \? '★ ' : ''\}\{name\}<\/span><span class="rows">\{tableRows\.get\(name\) == null \? '' : fmt\(tableRows\.get\(name\)\)\}<\/span>/);
-  assert.match(appFunction('openDatabase'), /tableRows = new Map\(opened\.tables\.map\(\(name, i\) => \[name, opened\.rows\[i\]\]\)\);/);
-  assert.match(appFunction('closeDatabase'), /tableRows = new Map\(\);/);
+  // onda 2 (1.4.1): as linhas chegam depois da 1a tabela (countRows -> table_rows), na ordem da lista
+  assert.match(appFunction('openDatabase'), /tableRows = new Map\(\);\s*rowsRun\+\+;[\s\S]*if \(tables\.length > 0\) \{\s*await openTable\(tables\[0\]\);\s*countRows\(\);\s*\}/);
+  assert.match(appFunction('countRows'), /const rows = await invoke\('table_rows'\);\s*if \(rows && run === rowsRun\) tableRows = new Map\(tables\.map\(\(name, i\) => \[name, rows\[i\]\]\)\);/);
+  assert.match(appFunction('closeDatabase'), /tableRows = new Map\(\);\s*rowsRun\+\+;/);
   assert.deepEqual([en['tables.name'], en['tables.rows'], CATALOG_PT['tables.rows'], CATALOG_ES['tables.rows']], ['Table', 'Rows', 'Linhas', 'Filas']);
   const main = readFileSync(new URL('../../src/main.rs', import.meta.url), 'utf8');
-  // o titulo so muda depois da lista e das contagens (uma falha ali nao deixa o titulo do arquivo novo)
-  assert.match(main, /let tables = manager\.list_tables\(\)\?;\s*let rows = manager\.table_rows\(&tables\)\?;\s*show_title\(&app, Some\(&opened\)\);/);
+  // o titulo so muda depois da lista (uma falha ali nao deixa o titulo do arquivo novo); a abertura nao conta linhas
+  assert.match(main, /let tables = manager\.list_tables\(\)\?;\s*show_title\(&app, Some\(&opened\)\);/);
+  const load = main.match(/\nfn load_database\([\s\S]*?\n\}/)[0];
+  assert.doesNotMatch(load, /table_rows|row_count/);
+  assert.match(main, /\nfn table_rows\(state: State<'_, AppState>\) -> Result<Option<Vec<Option<i64>>>, String> \{\s*let count = state\.db_manager\.lock\(\)\.unwrap_or_else\(PoisonError::into_inner\)\.row_count\(\)\?;\s*Ok\(count\.run\(\)\)/);
 });
 
 // secao 18 b: Sobre igual nas 4, so estas linhas, nesta ordem: MDB2SQL (Rust) / Versao 1.3.0 - commit <hash> - <data> /

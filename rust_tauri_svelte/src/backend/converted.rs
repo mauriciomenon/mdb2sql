@@ -105,8 +105,11 @@ impl Converted {
 impl Drop for Converted {
     fn drop(&mut self) {
         self._guard = None;
+        // drop nao tem a quem devolver o erro: um arquivo que nao sair (preso por outro programa) tem o prefixo deste
+        // processo e a saida do app (remove_own) ou a proxima abertura (clean_stale) o apaga
         let _ = std::fs::remove_file(&self.path);
-        // ao lado do original nao fica nem a subpasta vazia (remove_dir so apaga pasta vazia)
+        // ao lado do original nao fica nem a subpasta vazia (remove_dir so apaga pasta vazia: com outro arquivo dentro,
+        // falhar e o certo)
         if let Some(dir) = self.beside() {
             let _ = std::fs::remove_dir(dir);
         }
@@ -162,6 +165,7 @@ pub fn clean_all(beside: &[String]) -> usize {
     let mut removed: usize = temp_dirs(None).iter().map(|dir| clean_stale(dir)).sum();
     for dir in beside.iter().map(Path::new).filter(|dir| dir.file_name().is_some_and(|name| name == FOLDER)) {
         removed += clean_stale(dir);
+        // so some vazia: com um temporario de outra instancia aberta dentro, falhar e o certo
         let _ = std::fs::remove_dir(dir);
     }
     removed
@@ -172,6 +176,7 @@ pub fn remove_own(dir: &Path) {
     let prefix = own_prefix();
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         if entry.file_name().to_string_lossy().starts_with(&prefix) {
+            // o app esta saindo: um arquivo preso por outro programa a proxima abertura (clean_stale) apaga
             let _ = std::fs::remove_file(entry.path());
         }
     }

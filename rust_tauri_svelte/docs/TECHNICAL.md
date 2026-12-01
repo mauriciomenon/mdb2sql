@@ -39,6 +39,25 @@ pede uma segunda conexao e travas por tabela; ganho so na espera da 1a tela), ta
 nao informa o tamanho antes do mdb-export) e cache ao reabrir o mesmo .accdb (o temporario e salvo ou apagado ao
 fechar; salvar o SQLite e reabri-lo ja da o mesmo ganho: ~3 s).
 
+### Abertura sem esperar a copia do SQLite nem as contagens (1.4.1)
+
+O SQLite abre so com a lista de tabelas (`sqlite_io::SqliteFile`): cada tabela e copiada para o DuckDB em memoria na
+primeira vez que e aberta (tipos, texto de reserva e rowid como antes); o SQL, a pesquisa em todas as tabelas, a
+Pesquisa Avancada e a exportacao copiam antes as que faltam ("resto"). A copia vai celula a celula para o Appender
+sem `Vec<Value>` por linha nem `String` por texto. A coluna Linhas e contada depois da 1a tabela (`table_rows`,
+`RowCount`), fora do lock, no proprio arquivo quando e SQLite; abrir outro banco ou fechar para a contagem.
+A extensao sqlite do DuckDB leria direto do arquivo, mas sao 47 MB dentro do exe.
+
+`bench_open_protocol` (`MDB2SQL_BENCH_CASE=open`), DB3 (287 tabelas, 112.190 linhas), 3 execucoes intercaladas antes
+e depois, mediana, segundos. a = lista na tela, b = 1a tabela com linhas, c = coluna Linhas preenchida, resto = o
+que a 1a pesquisa em todas as tabelas, o SQL ou a exportacao ainda esperam.
+
+| Banco | a antes | a depois | b antes | b depois | c antes | c depois | resto depois |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| DB3.sqlite | 2,69 | 0,03 | 2,78 | 0,05 | 2,78 | 0,09 | 1,92 |
+| DB3.duckdb | 0,32 | 0,10 | 0,42 | 0,19 | 0,42 | 0,45 | 0 |
+| DB3.accdb (ODBC) | 6,59 | 5,94 | 6,65 | 6,01 | 6,65 | 6,23 | 0 |
+
 ## Build
 
 ```powershell

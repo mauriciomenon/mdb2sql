@@ -185,7 +185,8 @@
   let source = $state('');
   let converted = $state(false); // ha SQLite convertido do Access ainda nao salvo (so entao sair pergunta)
   let tables = $state([]);
-  let tableRows = $state.raw(new Map()); // linhas de cada tabela (coluna Linhas da lista), lidas ao abrir o arquivo
+  let tableRows = $state.raw(new Map()); // linhas de cada tabela (coluna Linhas da lista), contadas depois de abrir
+  let rowsRun = 0; // numero do arquivo aberto: a contagem de um arquivo anterior que ainda chegar e descartada
   let tableText = $state(''); // texto do filtro de tabelas; tableFilter e o que esta valendo na lista
   let tableFilter = $state('');
   let tableTimer;
@@ -682,7 +683,8 @@
       const opened = await invoke('load_database', { dbPath: path, saved });
       if (discarded) note('info', { key: 'status.discarded', values: { name: discarded } });
       tables = opened.tables;
-      tableRows = new Map(opened.tables.map((name, i) => [name, opened.rows[i]]));
+      tableRows = new Map();
+      rowsRun++;
       openedPath = opened.path;
       readFile = opened.file;
       source = opened.source;
@@ -702,12 +704,28 @@
       if (saved) note('info', { key: 'status.reused', values: { name: baseName(opened.path), format: source, path: saved } });
       note('info', { key: 'status.via', values: { source } });
       resetTable();
-      if (tables.length > 0) await openTable(tables[0]);
+      // a lista e a 1a tabela primeiro; a coluna Linhas se preenche depois, em segundo plano
+      if (tables.length > 0) {
+        await openTable(tables[0]);
+        countRows();
+      }
     } catch (err) {
       // arquivo que nao existe: so 'Arquivo nao encontrado: {caminho}' (secao 14), sem o 'Nao foi possivel abrir'
       showError(err, String(err).startsWith('[[err.badPath]]') ? undefined : 'status.openFailed');
     } finally {
       busy = false;
+    }
+  }
+
+  // NIVEL BASICO: Coluna Linhas da lista de tabelas, contada no backend depois que a lista e a 1a tabela aparecem.
+  // Abrir outro arquivo ou fechar este para a contagem no backend (null) e a resposta atrasada e descartada
+  async function countRows() {
+    const run = rowsRun;
+    try {
+      const rows = await invoke('table_rows');
+      if (rows && run === rowsRun) tableRows = new Map(tables.map((name, i) => [name, rows[i]]));
+    } catch (err) {
+      if (run === rowsRun) showError(err);
     }
   }
 
@@ -725,6 +743,7 @@
     if (converted) note('info', { key: 'status.discarded', values: { name } });
     tables = [];
     tableRows = new Map();
+    rowsRun++;
     openedPath = '';
     readFile = '';
     source = '';
@@ -2203,12 +2222,14 @@
     color: var(--accent);
   }
 
-  /* 9 + 29 + 9 = 47 px (os 46 e a linha do mockup); a margem de -10 px anula o gap da .app em cima e embaixo */
+  /* 9 + 29 + 8 + a linha = 47 px (os 46 e a linha do mockup v8); a margem de -10 px anula o gap da .app em cima e
+     embaixo e a de -16 px leva a linha fina de ponta a ponta da janela, como no Go */
   header {
     display: flex;
     align-items: center;
-    margin: -10px 0;
-    padding: 9px 0;
+    margin: -10px -16px;
+    padding: 9px 16px 8px;
+    border-bottom: 1px solid var(--border);
   }
 
   form {
