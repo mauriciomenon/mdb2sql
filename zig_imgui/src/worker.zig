@@ -475,18 +475,10 @@ pub const Slot = struct {
         s.db.interrupt();
     }
 
-    // Outro arquivo vai abrir, ou este fecha: as contagens dele param (os numeros seriam do arquivo que sai); qualquer
-    // outro trabalho segue
+    // Outro arquivo vai abrir, este fecha (os numeros seriam do arquivo que sai) ou o usuario pediu outra coisa (a
+    // contagem volta depois, counts_due na tela): as contagens param; qualquer outro trabalho segue
     pub fn stopCounts(s: *Slot) void {
         if (s.busyWith(.counts)) s.cancel();
-    }
-
-    // Um pedido do usuario (tabela, recarregar, SQL, exportar, termos) esperando: a contagem para agora e volta depois
-    // dele (counts_due na tela); qualquer outro trabalho segue
-    pub fn yieldCounts(s: *Slot, user_pending: bool) bool {
-        if (!user_pending or !s.busyWith(.counts)) return false;
-        s.cancel();
-        return true;
     }
 };
 
@@ -814,50 +806,6 @@ test "open shows the list and the first table before the row counts; another fil
     try t.expectEqual(4, out.counts[out_table(&db, "people")]);
     try t.expectEqual(250, out.counts[out_table(&db, "big")]);
     try t.expectEqual(0, out.counts[out_table(&db, "strict")]);
-}
-
-test "a user request waiting stops the row count and it comes back after it" {
-    var tmp = t.tmpDir(.{});
-    defer tmp.cleanup();
-    var b: [256]u8 = undefined;
-    const slow = dbm.tmpPath(&b, &tmp, "slow2.duckdb");
-    {
-        var w = dbm.Db.init(t.allocator);
-        defer w.close();
-        try w.open(slow, false);
-        try w.exec("CREATE TABLE a AS SELECT range AS n FROM range(7)");
-        try w.exec("CREATE VIEW slow AS SELECT range AS n FROM range(1000000000000) WHERE hash(range) % 7 = 3");
-    }
-    var db = dbm.testDb();
-    defer db.close();
-    try db.start();
-    var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
-    slot.req = .{ .kind = .open };
-    setZ(&slot.req.path, slow);
-    try slot.start();
-    var out = slot.wait().?;
-    try t.expect(out.err == null);
-    out.deinit(t.allocator);
-    slot.req = .{ .kind = .counts };
-    try slot.start();
-    try t.io.sleep(.fromMilliseconds(300), .awake);
-    try t.expect(slot.busyWith(.counts) and !slot.done.load(.acquire));
-    // sem pedido do usuario a contagem continua
-    try t.expect(!slot.yieldCounts(false));
-    try t.expect(slot.busyWith(.counts));
-    // com um pedido esperando ela para agora
-    try t.expect(slot.yieldCounts(true));
-    out = (try waitAtMost(&slot, 10_000)) orelse return error.CountsDidNotStop;
-    try t.expectEqual(error.Canceled, out.err.?); // parada: nao vira erro na barra (jobs.zig)
-    out.deinit(t.allocator);
-    // outro trabalho rodando nao e parado
-    slot.req = .{ .kind = .sql };
-    setZ(&slot.req.sql, "SELECT 1");
-    try slot.start();
-    try t.expect(!slot.yieldCounts(true));
-    out = slot.wait().?;
-    try t.expect(out.err == null);
-    out.deinit(t.allocator);
 }
 
 // Sessao longa: abre e reabre (DuckDB e SQLite), troca de tabela, erra SQL, pede resultado enorme,
