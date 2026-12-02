@@ -491,38 +491,44 @@ fn cancel_export(state: State<'_, AppState>) {
 #[tauri::command]
 async fn search_terms(app: AppHandle, terms: Vec<String>, ignore: terms::Ignore, whole: bool, table: Option<String>) -> Result<Vec<TermHit>, String> {
     blocking(app, move |state, app| {
-        state.drop_terms();
-        let run = state.terms_run.load(Ordering::SeqCst);
-        let stopped = || state.terms_run.load(Ordering::SeqCst) != run;
-        let cancelled = || "[[err.searchCancelled]]".to_string();
-        let tables = match table {
-            Some(table) => vec![table],
-            None => state.db_manager.list_tables()?,
-        };
-        let conn = state.db_manager.export_connection(&mut |_, _, _| if stopped() { Err(cancelled()) } else { Ok(()) })?;
-        *lock(&state.terms_interrupt) = Some((run, conn.interrupt_handle()));
-        let found = terms::search(&conn, &terms, ignore, whole, &tables, &mut |done, total, item| {
-            if stopped() {
-                return Err(cancelled());
-            }
-            // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
-            let _ = app.emit("terms-progress", Progress { done, total, item });
-            Ok(())
-        });
-        lock(&state.terms_interrupt).take_if(|(owner, _)| *owner == run);
-        // consulta interrompida no meio: o erro do motor vira "Pesquisa cancelada"
-        let hits = found.map_err(|e| if stopped() { cancelled() } else { e })?;
-        let mut slot = lock(&state.terms);
+        // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
+        terms_request(state, &terms, ignore, whole, table, &mut |done, total, item| drop(app.emit("terms-progress", Progress { done, total, item })))
+    })
+    .await
+}
+
+// a pesquisa sem a janela (os testes a executam): `shown` recebe o progresso, da copia do SQLite e de cada tabela
+fn terms_request(state: &AppState, terms: &[String], ignore: terms::Ignore, whole: bool, table: Option<String>, shown: &mut dyn FnMut(usize, usize, &str)) -> Result<Vec<TermHit>, String> {
+    state.drop_terms();
+    let run = state.terms_run.load(Ordering::SeqCst);
+    let stopped = || state.terms_run.load(Ordering::SeqCst) != run;
+    let cancelled = || "[[err.searchCancelled]]".to_string();
+    let tables = match table {
+        Some(table) => vec![table],
+        None => state.db_manager.list_tables()?,
+    };
+    let mut progress = |done: usize, total: usize, item: &str| -> Result<(), String> {
         if stopped() {
             return Err(cancelled());
         }
-        // os acertos vem agrupados por tabela, na ordem da lista
-        let mut with_hits: Vec<String> = hits.iter().map(|hit| hit.table.clone()).collect();
-        with_hits.dedup();
-        *slot = Some(TermsRun { conn, tables: with_hits });
-        Ok(hits)
-    })
-    .await
+        shown(done, total, item);
+        Ok(())
+    };
+    let conn = state.db_manager.export_connection(&mut progress)?;
+    *lock(&state.terms_interrupt) = Some((run, conn.interrupt_handle()));
+    let found = terms::search(&conn, terms, ignore, whole, &tables, &mut progress);
+    lock(&state.terms_interrupt).take_if(|(owner, _)| *owner == run);
+    // consulta interrompida no meio: o erro do motor vira "Pesquisa cancelada"
+    let hits = found.map_err(|e| if stopped() { cancelled() } else { e })?;
+    let mut slot = lock(&state.terms);
+    if stopped() {
+        return Err(cancelled());
+    }
+    // os acertos vem agrupados por tabela, na ordem da lista
+    let mut with_hits: Vec<String> = hits.iter().map(|hit| hit.table.clone()).collect();
+    with_hits.dedup();
+    *slot = Some(TermsRun { conn, tables: with_hits });
+    Ok(hits)
 }
 
 #[tauri::command]

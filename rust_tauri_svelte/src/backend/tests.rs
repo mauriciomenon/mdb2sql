@@ -1189,6 +1189,21 @@ mod tests {
         assert_eq!(rest, [(0, 3, "t2".to_string()), (1, 3, "t3".to_string()), (2, 3, "t4".to_string())]);
     }
 
+    // 1.4.2: a 1a Pesquisa Avancada num SQLite mostra tambem a copia das tabelas que faltam (a janela ficava parada)
+    #[test]
+    fn the_terms_search_shows_the_sqlite_copy_too() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("two.sqlite");
+        rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE a (x INTEGER); CREATE TABLE b (x INTEGER);").unwrap();
+        let state = crate::AppState::new(Default::default(), None);
+        state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let mut steps = Vec::new();
+        let mut shown = |done: usize, total: usize, item: &str| steps.push((done, total, item.to_string()));
+        crate::terms_request(&state, &["1".to_string()], Default::default(), true, Some("b".to_string()), &mut shown).unwrap();
+        // a copia das duas tabelas e depois a pesquisa, so em "b"
+        assert_eq!(steps, [(0, 2, "a".to_string()), (1, 2, "b".to_string()), (0, 1, "b".to_string())]);
+    }
+
     // Salvar copia o SQLite convertido (gravacao segura de main.rs save_converted, o que o export "converted" roda); erro
     // deixa o temporario; Cancelar antes da copia nao grava; o temporario some quando o Converted vai embora (salvo,
     // fechar, abrir outro, sair); restos de processos mortos somem
