@@ -84,10 +84,19 @@ pub fn faulted(addr: ?usize, name: []const u8, ctx: ?std.debug.CpuContextPtr) vo
 // Windows: o tratador de falha do proprio Zig e vectored (ve a excecao antes do __try/__except de quem falhou) e
 // derrubava o programa com uma excecao que o driver OpenGL da Intel trata sozinho; main.zig o desliga e instala este
 const win = std.os.windows;
-extern "kernel32" fn SetUnhandledExceptionFilter(filter: ?*const fn (*win.EXCEPTION_POINTERS) callconv(.winapi) c_long) callconv(.winapi) ?*anyopaque;
+const Filter = *const fn (*win.EXCEPTION_POINTERS) callconv(.winapi) c_long;
+extern "kernel32" fn SetUnhandledExceptionFilter(filter: ?Filter) callconv(.winapi) ?Filter;
+
+// O filtro que estava no lugar (o do driver OpenGL, carregado depois): chamado quando o nosso nao trata
+var prev_filter: ?Filter = null;
 
 pub fn watchUnhandled() void {
-    _ = SetUnhandledExceptionFilter(unhandled);
+    // instalar de novo (depois do contexto OpenGL, o driver pode ter trocado o filtro) e guardar o dele para seguir
+    const prev = SetUnhandledExceptionFilter(unhandled);
+    prev_filter = null;
+    if (prev) |p| if (p != unhandled) {
+        prev_filter = p;
+    };
 }
 
 // Grava o registro e devolve CONTINUE_SEARCH: o Windows segue como sempre (evento, saida com o codigo da excecao)
@@ -100,6 +109,8 @@ fn unhandled(info: *win.EXCEPTION_POINTERS) callconv(.winapi) c_long {
         win.EXCEPTION_STACK_OVERFLOW => faulted(null, "Stack overflow", &ctx),
         else => faulted(@intFromPtr(r.ExceptionAddress), std.fmt.bufPrint(&buf, "Exception 0x{x}", .{r.ExceptionCode}) catch "Exception", &ctx),
     }
+    // o filtro anterior decide (o nosso nao trata); sem ele, o caminho padrao do Windows
+    if (prev_filter) |p| return p(info);
     return win.EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -155,4 +166,31 @@ test "crash log on Windows: the unhandled-exception filter writes the reason and
         try t.expect(std.mem.indexOf(u8, text, "crashlog.zig:") != null);
         try dir.deleteFile(t.io, entry.name);
     }
+}
+
+var probe_called: bool = false;
+
+// Um filtro alheio: retorna que tratou (o driver OpenGL, ao ser carregado, troca o filtro)
+fn probe(_: *win.EXCEPTION_POINTERS) callconv(.winapi) c_long {
+    probe_called = true;
+    return 1; // EXCEPTION_EXECUTE_HANDLER
+}
+
+test "the unhandled filter installed again after the OpenGL context chains to the previous filter" {
+    if (@import("builtin").os.tag != .windows) return error.SkipZigTest;
+    _ = SetUnhandledExceptionFilter(probe);
+    watchUnhandled(); // main.zig instala o nosso de novo depois do contexto OpenGL
+    defer {
+        _ = SetUnhandledExceptionFilter(unhandled);
+        watchUnhandled(); // o filtro da vez ja era o nosso: nada a encadear
+    }
+    var ctx: win.CONTEXT = undefined;
+    win.ntdll.RtlCaptureContext(&ctx);
+    var rec: win.EXCEPTION_RECORD = .{ .ExceptionCode = win.EXCEPTION_ACCESS_VIOLATION, .ExceptionFlags = 0, .ExceptionRecord = undefined, .ExceptionAddress = @ptrFromInt(0x1234), .NumberParameters = 2, .ExceptionInformation = @splat(0) };
+    var info: win.EXCEPTION_POINTERS = .{ .ExceptionRecord = &rec, .ContextRecord = &ctx };
+    dir_len = 0; // este teste e do encadeamento: nada e gravado
+    probe_called = false;
+    // o nosso nao trata: o filtro anterior e chamado e decide
+    try t.expectEqual(@as(c_long, 1), unhandled(&info)); // EXCEPTION_EXECUTE_HANDLER
+    try t.expect(probe_called);
 }

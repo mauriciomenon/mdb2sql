@@ -324,6 +324,8 @@ fn run(init: std.process.Init) !void {
     if (platform.is_windows) app.hwnd = @ptrCast(glfw.getWin32Window(window));
     app.window = window;
     gl = try Gl.load();
+    // o driver OpenGL carregado com o contexto pode ter trocado o filtro: instala o nosso de novo (encadeado)
+    if (platform.is_windows) dbm.crashlog.watchUnhandled();
 
     _ = ig.igCreateContext(null);
     defer ig.igDestroyContext(null);
