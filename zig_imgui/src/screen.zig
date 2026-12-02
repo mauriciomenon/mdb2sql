@@ -55,6 +55,14 @@ pub fn exitCancels(unsaved: bool, counting: bool) bool {
     return !(unsaved and counting);
 }
 
+// !T: A user request that waits for the worker: the Rows column count stops for it and comes back after it. `app`: the
+// App (its want_ fields)
+pub fn userWaits(app: anytype) bool {
+    return app.want_select != null or app.want_reload or app.want_run or app.want_export != null or app.want_terms or
+        app.want_save != null or app.want_global or app.want_filter != null or app.want_unfilter != null or app.want_clear_filters or
+        app.want_mark != null or app.want_unmark_all or app.want_fav != null or app.want_terms_page != null or app.want_terms_copy;
+}
+
 // !T: The jobs with a progress window (title, text, bar and Cancel), as Python: the Advanced Search, an export and File >
 // Save, which says Save / "Saving to <file>" (decision 10; ZI-A3: the export had only the status bar). The status bar
 // then shows only the text: no second Cancel behind the window (ZI-D1). `none`: the status bar has the progress.
@@ -397,6 +405,22 @@ test "replace question: its Yes is for the next start of the same export only, o
 test "Exit with a converted Access not saved keeps the row count running; the other cases stop the job" {
     try t.expect(!exitCancels(true, true)); // a pergunta abre: Voltar acha a contagem rodando
     try t.expect(exitCancels(false, true) and exitCancels(true, false) and exitCancels(false, false));
+}
+
+test "the row count gives way to every user request that waits for the worker, not only another table" {
+    const Wants = struct {
+        want_select: ?u8 = null, want_reload: bool = false, want_run: bool = false, want_export: ?u8 = null, want_terms: bool = false,
+        want_save: ?u8 = null, want_global: bool = false, want_filter: ?u8 = null, want_unfilter: ?u8 = null, want_clear_filters: bool = false,
+        want_mark: ?u8 = null, want_unmark_all: bool = false, want_fav: ?u8 = null, want_terms_page: ?u8 = null, want_terms_copy: bool = false,
+    };
+    try t.expect(!userWaits(Wants{}));
+    const info = @typeInfo(Wants).@"struct";
+    inline for (info.field_names, info.field_types) |name, ft| {
+        var w: Wants = .{};
+        @field(w, name) = if (ft == bool) true else 0;
+        errdefer std.debug.print("{s} does not stop the count\n", .{name});
+        try t.expect(userWaits(w));
+    }
 }
 
 test "progress window: Advanced Search, export and File > Save (titled Save); the other jobs only in the status bar" {
