@@ -91,12 +91,10 @@ extern "kernel32" fn SetUnhandledExceptionFilter(filter: ?Filter) callconv(.wina
 var prev_filter: ?Filter = null;
 
 pub fn watchUnhandled() void {
-    // instalar de novo (depois do contexto OpenGL, o driver pode ter trocado o filtro) e guardar o dele para seguir
+    // instalar de novo (depois do contexto OpenGL, o driver pode ter trocado o filtro) e guardar o dele para seguir;
+    // se o da vez ja era o nosso, o guardado antes continua
     const prev = SetUnhandledExceptionFilter(unhandled);
-    prev_filter = null;
-    if (prev) |p| if (p != unhandled) {
-        prev_filter = p;
-    };
+    if (prev != @as(?Filter, &unhandled)) prev_filter = prev;
 }
 
 // Grava o registro e devolve CONTINUE_SEARCH: o Windows segue como sempre (evento, saida com o codigo da excecao)
@@ -181,11 +179,12 @@ fn probe(_: *win.EXCEPTION_POINTERS) callconv(.winapi) c_long {
 
 test "the unhandled filter installed again after the OpenGL context chains to the previous filter" {
     if (@import("builtin").os.tag != .windows) return error.SkipZigTest;
-    _ = SetUnhandledExceptionFilter(probe);
+    const original = SetUnhandledExceptionFilter(probe);
     watchUnhandled(); // main.zig instala o nosso de novo depois do contexto OpenGL
+    watchUnhandled(); // de novo sem ninguem ter trocado o filtro: o anterior guardado continua
     defer {
-        _ = SetUnhandledExceptionFilter(unhandled);
-        watchUnhandled(); // o filtro da vez ja era o nosso: nada a encadear
+        _ = SetUnhandledExceptionFilter(original);
+        prev_filter = null;
     }
     var ctx: win.CONTEXT = undefined;
     win.ntdll.RtlCaptureContext(&ctx);
