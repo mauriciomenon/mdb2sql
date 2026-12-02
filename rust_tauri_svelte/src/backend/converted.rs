@@ -159,16 +159,34 @@ pub fn clean_stale(dir: &Path) -> usize {
 }
 
 // NIVEL BASICO: Na abertura do app: apaga as sobras nas pastas temporarias e nas pastas ao lado de arquivos originais
-// que a interface guardou (`beside`; so vale pasta com o nome da subpasta do app, e vazia ela some). Devolve quantos
-// arquivos apagou (linha do Log)
+// que a interface guardou (`beside`; so vale pasta com o nome da subpasta do app, e vazia ela some). No Linux limpa
+// tambem a pasta antiga da 1.4.0 (~/.cache), que a 1.4.1 deixou de usar. Devolve quantos arquivos apagou (linha do Log)
 pub fn clean_all(beside: &[String]) -> usize {
     let mut removed: usize = temp_dirs(None).iter().map(|dir| clean_stale(dir)).sum();
+    #[cfg(target_os = "linux")]
+    if let Some(dir) = old_cache_dir() {
+        removed += clean_dir(&dir);
+    }
     for dir in beside.iter().map(Path::new).filter(|dir| dir.file_name().is_some_and(|name| name == FOLDER)) {
-        removed += clean_stale(dir);
-        // so some vazia: com um temporario de outra instancia aberta dentro, falhar e o certo
-        let _ = std::fs::remove_dir(dir);
+        removed += clean_dir(dir);
     }
     removed
+}
+
+// NIVEL BASICO: Apaga as sobras de uma pasta do app e, se ficar vazia, a pasta (com um temporario de outra instancia
+// aberto dentro, remove_dir falha e isso e o certo); devolve quantos arquivos apagou
+pub(crate) fn clean_dir(dir: &Path) -> usize {
+    let removed = clean_stale(dir);
+    let _ = std::fs::remove_dir(dir);
+    removed
+}
+
+// pasta do temporario da 1.4.0 no Linux: $XDG_CACHE_HOME ou ~/.cache
+#[cfg(target_os = "linux")]
+fn old_cache_dir() -> Option<PathBuf> {
+    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+    let base = var("XDG_CACHE_HOME").map(PathBuf::from).or_else(|| var("HOME").map(|home| PathBuf::from(home).join(".cache")))?;
+    Some(base.join(FOLDER))
 }
 
 // NIVEL BASICO: Na saida do app: apaga os temporarios deste processo (inclusive uma conversao interrompida)

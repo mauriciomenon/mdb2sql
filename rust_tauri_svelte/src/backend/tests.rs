@@ -1569,6 +1569,18 @@ mod tests {
         assert!(removed >= 1 && !stale.exists() && !all[2].exists() && other.exists(), "{removed}");
     }
 
+    // 1.4.2: a pasta antiga do temporario no Linux (~/.cache, da 1.4.0) e limpa na abertura como as de hoje
+    #[test]
+    fn the_old_linux_cache_folder_is_cleaned_at_startup() {
+        let dir = tempdir().unwrap();
+        let old = dir.path().join("mdb2sql-rust-tauri-svelte");
+        std::fs::create_dir(&old).unwrap();
+        let stale = old.join("4294967294-1-old.sqlite");
+        File::create(&stale).unwrap();
+        assert_eq!(converted::clean_dir(&old), 1);
+        assert!(!stale.exists() && !old.exists());
+    }
+
     // item 33: a aba SQL roda so comandos de leitura (tipo do comando pelo DuckDB); os outros sao recusados antes de
     // rodar e o banco, a copia e a memoria nunca mudam (EXPLAIN ANALYZE de escrita tambem nao)
     #[test]
