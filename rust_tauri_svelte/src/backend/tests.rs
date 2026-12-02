@@ -1584,16 +1584,26 @@ mod tests {
         assert!(removed >= 1 && !stale.exists() && !all[2].exists() && other.exists(), "{removed}");
     }
 
-    // 1.4.2: a pasta antiga do temporario no Linux (~/.cache, da 1.4.0) e limpa na abertura como as de hoje
+    // 1.4.2: a pasta antiga do temporario no Linux ($XDG_CACHE_HOME ou ~/.cache, da 1.4.0) e limpa na abertura como as
+    // de hoje; o que nao e do app fica, e a pasta com ele
     #[test]
     fn the_old_linux_cache_folder_is_cleaned_at_startup() {
         let dir = tempdir().unwrap();
-        let old = dir.path().join("mdb2sql-rust-tauri-svelte");
+        let base = dir.path().as_os_str().to_owned();
+        let old = converted::old_cache_dir(|name| (name == "XDG_CACHE_HOME").then(|| base.clone())).unwrap();
+        assert_eq!(old, dir.path().join("mdb2sql-rust-tauri-svelte"));
+        assert_eq!(converted::old_cache_dir(|name| (name == "HOME").then(|| base.clone())), Some(dir.path().join(".cache").join("mdb2sql-rust-tauri-svelte")));
+        assert_eq!(converted::old_cache_dir(|_| None), None);
         std::fs::create_dir(&old).unwrap();
         let stale = old.join("4294967294-1-old.sqlite");
+        let other = old.join("notes.txt");
         File::create(&stale).unwrap();
+        File::create(&other).unwrap();
         assert_eq!(converted::clean_dir(&old), 1);
-        assert!(!stale.exists() && !old.exists());
+        assert!(!stale.exists() && other.exists());
+        std::fs::remove_file(&other).unwrap();
+        assert_eq!(converted::clean_dir(&old), 0);
+        assert!(!old.exists());
     }
 
     // item 33: a aba SQL roda so comandos de leitura (tipo do comando pelo DuckDB); os outros sao recusados antes de

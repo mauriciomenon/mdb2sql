@@ -164,7 +164,7 @@ pub fn clean_stale(dir: &Path) -> usize {
 pub fn clean_all(beside: &[String]) -> usize {
     let mut removed: usize = temp_dirs(None).iter().map(|dir| clean_stale(dir)).sum();
     #[cfg(target_os = "linux")]
-    if let Some(dir) = old_cache_dir() {
+    if let Some(dir) = old_cache_dir(|name| std::env::var_os(name)) {
         removed += clean_dir(&dir);
     }
     for dir in beside.iter().map(Path::new).filter(|dir| dir.file_name().is_some_and(|name| name == FOLDER)) {
@@ -181,10 +181,10 @@ pub(crate) fn clean_dir(dir: &Path) -> usize {
     removed
 }
 
-// pasta do temporario da 1.4.0 no Linux: $XDG_CACHE_HOME ou ~/.cache
-#[cfg(target_os = "linux")]
-fn old_cache_dir() -> Option<PathBuf> {
-    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+// pasta do temporario da 1.4.0 no Linux: $XDG_CACHE_HOME ou ~/.cache (`var` le uma variavel de ambiente)
+#[cfg(any(test, target_os = "linux"))]
+pub(crate) fn old_cache_dir(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let var = |name: &str| var(name).filter(|v| !v.is_empty());
     let base = var("XDG_CACHE_HOME").map(PathBuf::from).or_else(|| var("HOME").map(|home| PathBuf::from(home).join(".cache")))?;
     Some(base.join(FOLDER))
 }
