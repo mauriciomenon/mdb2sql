@@ -1,5 +1,23 @@
 # Changelog - mdb2sql (Rust + Tauri + Svelte)
 
+## 1.4.2 (2026-12-02)
+
+Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
+
+- The four versions: with no database open, the content area shows only "No database loaded" in the middle, with no
+  tabs, as in Python.
+- Go version: opening a database with no tables shows the tabs (SQL remains available) and "No table open" on Data and
+  Schema instead of "No database loaded" or an empty table footer.
+- Tauri version: copying the remaining tables of a large SQLite file on the first full-database export or Advanced
+  Search reports progress and stops on Cancel between tables; single-table exports and "This table" Advanced Search copy
+  only that table (saving a converted Access file or exporting an Advanced Search report skips copying); on Linux,
+  leftover temporary files from 1.4.0 in ~/.cache/mdb2sql-rust-tauri-svelte (or an absolute $XDG_CACHE_HOME) are cleaned
+  at startup.
+- Zig version: any user action (picking another table, search, filter, mark, favorite, SQL, Save, export or Advanced
+  Search) stops the background row count and lets it resume afterward (a count that already finished does not run a
+  second time); on Windows, the crash-log exception filter is installed again after creating the OpenGL context and
+  chains to the previous filter without re-entering on a loop.
+
 ## 1.4.1 (2026-12-01)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
