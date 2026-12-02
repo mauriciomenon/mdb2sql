@@ -333,21 +333,21 @@ fn check_target(state: &AppState, target: &Path) -> Result<(), String> {
 // "schema" (da tabela, ou do banco sem tabela; labels = titulos), "sql" (resultado do SQL), "found" (resultado da
 // busca em todas as tabelas, xlsx), "tables" (todas as tabelas em CSV; path = pasta) e "terms" (relatorio da
 // pesquisa de termos: xlsx, sqlite, duckdb ou csv numa pasta; labels = titulos e nomes das abas)
-#[derive(Deserialize)]
-struct ExportRequest {
-    scope: String,
-    format: String,
-    path: String,
-    table: Option<String>,
-    sql: Option<String>,
+#[derive(Default, Deserialize)]
+pub(crate) struct ExportRequest {
+    pub(crate) scope: String,
+    pub(crate) format: String,
+    pub(crate) path: String,
+    pub(crate) table: Option<String>,
+    pub(crate) sql: Option<String>,
     #[serde(default)]
-    filters: Vec<Filter>,
+    pub(crate) filters: Vec<Filter>,
     #[serde(default)]
-    search: String,
+    pub(crate) search: String,
     #[serde(default)]
-    ids: Vec<serde_json::Value>,
+    pub(crate) ids: Vec<serde_json::Value>,
     #[serde(default)]
-    labels: Vec<String>,
+    pub(crate) labels: Vec<String>,
 }
 
 // marca "exportando" enquanto vive (fechar a janela pergunta antes de sair)
@@ -367,16 +367,21 @@ async fn export(app: AppHandle, request: ExportRequest) -> Result<Summary, Strin
     blocking(app, move |state, app| export_request(state, app, &request)).await
 }
 
-// "exportando" e o Cancelar zerado ANTES da copia do SQLite que export_connection faz (segundos): o progresso e o
-// Cancelar valem ja nela
-fn start_export<'a>(
-    state: &'a AppState,
-    progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
-) -> Result<(duckdb::Connection, Exporting<'a>), String> {
+fn arm_export(state: &AppState) -> Exporting<'_> {
     state.cancel_export.store(false, Ordering::SeqCst);
     state.exporting.store(true, Ordering::SeqCst);
-    let exporting = Exporting(&state.exporting);
-    let conn = state.db_manager.export_connection(progress)?;
+    Exporting(&state.exporting)
+}
+
+// "exportando" e o Cancelar zerado ANTES da copia do SQLite que export_connection faz (segundos): o progresso e o
+// Cancelar valem ja nela (`only` copia so a tabela pedida; None copia todas as que faltam)
+fn start_export<'a>(
+    state: &'a AppState,
+    only: Option<&str>,
+    progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
+) -> Result<(duckdb::Connection, Exporting<'a>), String> {
+    let exporting = arm_export(state);
+    let conn = state.db_manager.export_connection_only(only, progress)?;
     if state.cancel_export.load(Ordering::SeqCst) {
         return Err("[[err.exportCancelled]]".to_string());
     }
@@ -384,8 +389,6 @@ fn start_export<'a>(
 }
 
 fn export_request(state: &AppState, app: &AppHandle, request: &ExportRequest) -> Result<Summary, String> {
-    let target = Path::new(&request.path);
-    check_target(state, target)?;
     let cancelled = || state.cancel_export.load(Ordering::SeqCst);
     let mut progress = |done: usize, total: usize, item: &str| -> Result<(), String> {
         if cancelled() {
@@ -395,14 +398,47 @@ fn export_request(state: &AppState, app: &AppHandle, request: &ExportRequest) ->
         let _ = app.emit("export-progress", Progress { done, total, item });
         Ok(())
     };
-    let (conn, _exporting) = start_export(state, &mut progress)?;
-    let table = || request.table.clone().ok_or("No table selected");
+    export_work(state, request, &mut progress)
+}
+
+fn export_work(
+    state: &AppState,
+    request: &ExportRequest,
+    progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
+) -> Result<Summary, String> {
+    let target = Path::new(&request.path);
+    check_target(state, target)?;
+    let cancelled = || state.cancel_export.load(Ordering::SeqCst);
     let format = request.format.as_str();
     match request.scope.as_str() {
-        "database" => export::export_database(&conn, format, target, &mut progress),
         // Arquivo > Salvar do Access convertido em SQLite: copia o temporario (a caixa de salvar ja perguntou se
         // substitui); ele continua ate a interface dizer que o banco esta salvo (discard_converted)
-        "converted" => save_converted(state, target, &mut progress),
+        "converted" => {
+            let _exporting = arm_export(state);
+            return save_converted(state, target, progress);
+        }
+        "terms" => {
+            let _exporting = arm_export(state);
+            let slot = lock(&state.terms);
+            let run = slot.as_ref().ok_or("[[err.searchCancelled]]")?;
+            let names = terms::report(&run.conn, &run.tables)?;
+            return match format {
+                "csv" => export::export_folder(&run.conn, &names, target, progress),
+                _ => export::write_tables(&run.conn, &names, format, target, progress),
+            };
+        }
+        _ => {}
+    }
+    let table = || request.table.clone().ok_or("No table selected");
+    let only = match request.scope.as_str() {
+        "table" | "marked" => Some(table()?),
+        "schema" => request.table.clone(),
+        "database" | "sql" | "found" | "tables" => None,
+        other => return Err(format!("Unknown export scope: {other}")),
+    };
+    let (conn, _exporting) = start_export(state, only.as_deref(), progress)?;
+    match request.scope.as_str() {
+        "database" => export::export_database(&conn, format, target, progress),
         "table" => {
             let table = table()?;
             let source = if request.filters.is_empty() && request.search.trim().is_empty() {
@@ -411,24 +447,24 @@ fn export_request(state: &AppState, app: &AppHandle, request: &ExportRequest) ->
                 let (filter, params) = state.db_manager.rows_where(&table, &request.filters, &request.search)?;
                 Source::Rows(table, filter, params)
             };
-            export::export_source(&conn, &source, format, target, &mut progress)
+            export::export_source(&conn, &source, format, target, progress)
         }
         "marked" => {
             let table = table()?;
             let (filter, params) = state.db_manager.marked_where(&table, &request.ids)?;
-            export::export_source(&conn, &Source::Rows(table, filter, params), format, target, &mut progress)
+            export::export_source(&conn, &Source::Rows(table, filter, params), format, target, progress)
         }
         "schema" => {
             let name = target.file_stem().map_or("schema".into(), |stem| stem.to_string_lossy().into_owned());
             let select = db_manager::schema_select(request.table.as_deref(), &request.labels)?;
-            export::export_source(&conn, &Source::Query(name, select), format, target, &mut progress)
+            export::export_source(&conn, &Source::Query(name, select), format, target, progress)
         }
         "sql" => {
             let sql = request.sql.clone().ok_or("No SQL to export")?;
             state.db_manager.check_read_only(&sql)?;
             let source = Source::Sql(sql);
             // como na aba SQL: o que o resultado rodar e desfeito no fim
-            db_manager::rolled_back(&conn, |conn| export::export_source(conn, &source, format, target, &mut progress))
+            db_manager::rolled_back(&conn, |conn| export::export_source(conn, &source, format, target, progress))
         }
         "found" => {
             // as tabelas que a busca acha e, de cada uma, as linhas achadas (a mesma regra da grade)
@@ -439,18 +475,9 @@ fn export_request(state: &AppState, app: &AppHandle, request: &ExportRequest) ->
                 let rows = |f: Found| manager.rows_where(&f.table, &[], &request.search).map(|(filter, params)| Source::Rows(f.table, filter, params));
                 found.into_iter().map(rows).collect::<Result<Vec<_>, _>>()?
             };
-            export::export_workbook(&conn, &sources, target, &mut progress)
+            export::export_workbook(&conn, &sources, target, progress)
         }
-        "tables" => export::export_folder(&conn, &db_manager::list_tables(&conn)?, target, &mut progress),
-        "terms" => {
-            let slot = lock(&state.terms);
-            let run = slot.as_ref().ok_or("[[err.searchCancelled]]")?;
-            let names = terms::report(&run.conn, &run.tables)?;
-            match format {
-                "csv" => export::export_folder(&run.conn, &names, target, &mut progress),
-                _ => export::write_tables(&run.conn, &names, format, target, &mut progress),
-            }
-        }
+        "tables" => export::export_folder(&conn, &db_manager::list_tables(&conn)?, target, progress),
         other => Err(format!("Unknown export scope: {other}")),
     }
 }
@@ -503,8 +530,8 @@ fn terms_request(state: &AppState, terms: &[String], ignore: terms::Ignore, whol
     let run = state.terms_run.load(Ordering::SeqCst);
     let stopped = || state.terms_run.load(Ordering::SeqCst) != run;
     let cancelled = || "[[err.searchCancelled]]".to_string();
-    let tables = match table {
-        Some(table) => vec![table],
+    let tables = match &table {
+        Some(table) => vec![table.clone()],
         None => state.db_manager.list_tables()?,
     };
     let mut progress = |done: usize, total: usize, item: &str| -> Result<(), String> {
@@ -514,7 +541,7 @@ fn terms_request(state: &AppState, terms: &[String], ignore: terms::Ignore, whol
         shown(done, total, item);
         Ok(())
     };
-    let conn = state.db_manager.export_connection(&mut progress)?;
+    let conn = state.db_manager.export_connection_only(table.as_deref(), &mut progress)?;
     *lock(&state.terms_interrupt) = Some((run, conn.interrupt_handle()));
     let found = terms::search(&conn, terms, ignore, whole, &tables, &mut progress);
     lock(&state.terms_interrupt).take_if(|(owner, _)| *owner == run);

@@ -1157,7 +1157,7 @@ mod tests {
         let state = AppState::new(Default::default(), None);
         state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         std::thread::scope(|scope| {
-            let export = scope.spawn(|| start_export(&state, &mut ok_progress()).map(|_| ()));
+            let export = scope.spawn(|| start_export(&state, None, &mut ok_progress()).map(|_| ()));
             while !state.exporting.load(Ordering::SeqCst) && !export.is_finished() {
                 std::thread::yield_now();
             }
@@ -1189,19 +1189,53 @@ mod tests {
         assert_eq!(rest, [(0, 3, "t2".to_string()), (1, 3, "t3".to_string()), (2, 3, "t4".to_string())]);
     }
 
-    // 1.4.2: a 1a Pesquisa Avancada num SQLite mostra tambem a copia das tabelas que faltam (a janela ficava parada)
+    // 1.4.2: a Pesquisa Avancada num SQLite mostra a copia e, em "Esta tabela", copia so ela (as outras ficam para depois)
     #[test]
     fn the_terms_search_shows_the_sqlite_copy_too() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("two.sqlite");
-        rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE a (x INTEGER); CREATE TABLE b (x INTEGER);").unwrap();
+        rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE a (x INTEGER); CREATE TABLE b (x INTEGER); INSERT INTO b VALUES (1);").unwrap();
         let state = crate::AppState::new(Default::default(), None);
         state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let mut steps = Vec::new();
         let mut shown = |done: usize, total: usize, item: &str| steps.push((done, total, item.to_string()));
         crate::terms_request(&state, &["1".to_string()], Default::default(), true, Some("b".to_string()), &mut shown).unwrap();
-        // a copia das duas tabelas e depois a pesquisa, so em "b"
-        assert_eq!(steps, [(0, 2, "a".to_string()), (1, 2, "b".to_string()), (0, 1, "b".to_string())]);
+        assert_eq!(steps, [(0, 1, "b".to_string()), (0, 1, "b".to_string())]);
+        // em todas as tabelas, copia so "a" (que faltava) e pesquisa as duas
+        steps.clear();
+        crate::terms_request(&state, &["1".to_string()], Default::default(), true, None, &mut |done, total, item| steps.push((done, total, item.to_string()))).unwrap();
+        assert_eq!(steps, [(0, 1, "a".to_string()), (0, 2, "a".to_string()), (1, 2, "b".to_string())]);
+    }
+
+    // 1.4.2: exportar 1 tabela, marcadas, esquema de 1 tabela ou relatorio de termos de um SQLite nao copia as outras tabelas
+    #[test]
+    fn single_table_and_terms_exports_do_not_copy_the_rest_of_sqlite() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("two.sqlite");
+        rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE a (x INTEGER); CREATE TABLE b (x INTEGER); INSERT INTO b VALUES (1);").unwrap();
+        let state = crate::AppState::new(Default::default(), None);
+        state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let req = |scope: &str, file: &str, table: Option<&str>| crate::ExportRequest {
+            scope: scope.to_string(),
+            format: "csv".to_string(),
+            path: dir.path().join(file).to_string_lossy().into_owned(),
+            table: table.map(str::to_string),
+            labels: vec!["Table", "Column", "Type", "Nullable", "Yes", "No"].into_iter().map(str::to_string).collect(),
+            ..Default::default()
+        };
+        crate::export_work(&state, &req("table", "b.csv", Some("b")), &mut ok_progress()).unwrap();
+        crate::export_work(&state, &req("schema", "b_schema.csv", Some("b")), &mut ok_progress()).unwrap();
+        let mut marked = req("marked", "b_marked.csv", Some("b"));
+        marked.ids = vec![serde_json::json!(0)];
+        crate::export_work(&state, &marked, &mut ok_progress()).unwrap();
+        crate::terms_request(&state, &["1".to_string()], Default::default(), true, Some("b".to_string()), &mut |_, _, _| {}).unwrap();
+        let terms_dir = dir.path().join("terms_out");
+        std::fs::create_dir(&terms_dir).unwrap();
+        crate::export_work(&state, &req("terms", "terms_out", None), &mut ok_progress()).unwrap();
+        // "a" ainda nao foi copiada em nenhuma dessas operacoes
+        let mut rest = Vec::new();
+        state.db_manager.export_connection(&mut |done, total, item| { rest.push((done, total, item.to_string())); Ok(()) }).unwrap();
+        assert_eq!(rest, [(0, 1, "a".to_string())]);
     }
 
     // Salvar copia o SQLite convertido (gravacao segura de main.rs save_converted, o que o export "converted" roda); erro

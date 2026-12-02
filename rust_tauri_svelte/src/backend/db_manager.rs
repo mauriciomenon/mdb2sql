@@ -775,7 +775,12 @@ impl DBManager {
     // progress(feitas, faltando, tabela) roda durante essa copia e devolve Err para cancelar
     // NIVEL TECNICO: same database instance; USE makes the source tables resolve unqualified
     pub fn export_connection(&self, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<Connection, String> {
-        self.load(None, progress)?;
+        self.export_connection_only(None, progress)
+    }
+
+    // copia so `only` (ou todas, com None) antes de clonar a conexao para a exportacao ou Pesquisa Avancada
+    pub fn export_connection_only(&self, only: Option<&str>, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<Connection, String> {
+        self.load(only, progress)?;
         self.with_open(clone_connection)
     }
 
