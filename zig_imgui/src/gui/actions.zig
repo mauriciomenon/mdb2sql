@@ -215,6 +215,9 @@ pub fn update(app: *App) void {
         app.exitUnlessUnsaved();
     }
     if (app.leaving()) app.slot.stopCounts();
+    // o que o usuario pede nao espera a contagem inteira: ela para e volta depois do pedido
+    if (app.slot.yieldCounts(app.want_select != null or app.want_reload or app.want_run or app.want_export != null or app.want_terms))
+        app.counts_due = true;
     // um trabalho por vez; os pedidos abaixo ficam para depois (e nenhum antes do DuckDB nascer, depois do 1o quadro)
     if (app.slot.busy() or app.db.conn == null) return;
     if (app.exit_ask != null or app.quit) return; // esperando a resposta da pergunta de saida
