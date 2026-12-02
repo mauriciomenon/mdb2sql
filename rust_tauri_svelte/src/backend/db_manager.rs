@@ -747,9 +747,9 @@ impl DBManager {
 
     // NIVEL BASICO: Copia do SQLite aberto para o DuckDB a tabela `only` (com None, todas) que ainda falta; nos outros
     // formatos nao ha nada a copiar
-    fn load(&self, only: Option<&str>) -> Result<(), String> {
+    fn load(&self, only: Option<&str>, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<(), String> {
         match lock(&self.open).as_mut() {
-            Some(OpenDb { engine, sqlite: Some(file), .. }) => file.load(&engine.conn, only),
+            Some(OpenDb { engine, sqlite: Some(file), .. }) => file.load(&engine.conn, only, progress),
             _ => Ok(()),
         }
     }
@@ -771,10 +771,11 @@ impl DBManager {
     }
 
     // NIVEL BASICO: Conexao propria para a exportacao (e a pesquisa de termos) rodar em outra thread sem travar a grade;
-    // o SQLite aberto copia antes as tabelas que faltam (a exportacao, a pesquisa e o SQL veem o banco inteiro)
+    // o SQLite aberto copia antes as tabelas que faltam (a exportacao, a pesquisa e o SQL veem o banco inteiro).
+    // progress(feitas, faltando, tabela) roda durante essa copia e devolve Err para cancelar
     // NIVEL TECNICO: same database instance; USE makes the source tables resolve unqualified
-    pub fn export_connection(&self) -> Result<Connection, String> {
-        self.load(None)?;
+    pub fn export_connection(&self, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<Connection, String> {
+        self.load(None, progress)?;
         self.with_open(clone_connection)
     }
 
@@ -825,7 +826,7 @@ impl DBManager {
     // (columns): a tabela do SQLite e copiada para o DuckDB na primeira vez
     pub fn get_table_schema(&self, table_name: &str) -> Result<Vec<ColumnSchema>, String> {
         self.validate_table_name(table_name)?;
-        self.load(Some(table_name))?;
+        self.load(Some(table_name), &mut |_, _, _| Ok(()))?;
         self.with_conn(|conn| table_info(conn, table_name))
     }
 
@@ -891,7 +892,7 @@ impl DBManager {
     // antes de rodar ([[err.sqlReadOnly]])
     // NIVEL TECNICO: DuckDB itself says what each statement is (Probe::statement_types), never the text
     pub fn check_read_only(&self, sql: &str) -> Result<(), String> {
-        self.load(None)?; // o SQL pode citar qualquer tabela: todas copiadas antes de classificar e rodar
+        self.load(None, &mut |_, _, _| Ok(()))?; // o SQL pode citar qualquer tabela: todas copiadas antes de classificar e rodar
         self.with_open(|open| match open.engine.probe.reads_only(sql)? {
             true => Ok(()),
             false => Err("[[err.sqlReadOnly]]".to_string()),
@@ -933,7 +934,8 @@ impl DBManager {
     // stop() true (outra pesquisa comecou) ou outro banco aberto: para antes da proxima tabela com [[err.searchCancelled]]
     // (onda 4) a trava do banco aberto so ate a conexao propria: abrir uma tabela nao espera a varredura
     pub fn search_tables(&self, search: &str, stop: &dyn Fn() -> bool) -> Result<Vec<Found>, String> {
-        self.load(None)?;
+        // a copia das tabelas que faltam tambem para no Cancelar (entre uma tabela e outra)
+        self.load(None, &mut |_, _, _| if stop() { Err("[[err.searchCancelled]]".to_string()) } else { Ok(()) })?;
         let run = self.opened.load(Ordering::SeqCst);
         let conn = self.with_open(clone_connection)?;
         let columns = all_columns(&conn)?;

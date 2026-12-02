@@ -82,7 +82,7 @@ mod tests {
         duckdb::Connection::open(&path).unwrap().execute_batch("UPDATE points SET name = 'um texto bem comprido para a coluna crescer' WHERE id = 1").unwrap();
         let manager = DBManager::new();
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
-        let conn = manager.export_connection().unwrap();
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
         let file = dir.path().join("points.xlsx");
         export::write_tables(&conn, &["points".to_string()], "xlsx", &file, &mut ok_progress()).unwrap();
         let (rows, widths) = xlsx_sheet(&file, 1);
@@ -309,7 +309,7 @@ mod tests {
         let dir = tempdir().unwrap();
         let manager = DBManager::new();
         manager.connect(sample_duckdb(dir.path()).to_str().unwrap(), &mut no_progress()).unwrap();
-        let conn = manager.export_connection().unwrap();
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
 
         for (format, label) in [("sqlite", "SQLite"), ("duckdb", "DuckDB")] {
             let out = dir.path().join(format!("out.{format}"));
@@ -381,7 +381,7 @@ mod tests {
         assert_eq!((&rows[0]["x"], &rows[0]["y"], rows[0].get("g")), (&json!(1), &json!("um"), None));
         // o SQL ve qualquer tabela; a exportacao ve todas, na ordem da lista
         assert_eq!(manager.run_sql("SELECT count(*) AS n FROM \"Zeta\"", 10).unwrap().rows[0]["n"], json!(0));
-        assert_eq!(list_tables(&manager.export_connection().unwrap()).unwrap(), listed);
+        assert_eq!(list_tables(&manager.export_connection(&mut ok_progress()).unwrap()).unwrap(), listed);
         assert_eq!(manager.list_tables().unwrap(), listed);
     }
 
@@ -612,7 +612,7 @@ mod tests {
         let dir = tempdir().unwrap();
         let manager = DBManager::new();
         manager.connect(sample_duckdb(dir.path()).to_str().unwrap(), &mut no_progress()).unwrap();
-        let conn = manager.export_connection().unwrap();
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
 
         let csv = dir.path().join("points.csv");
         let table = Source::Table("points".into());
@@ -792,7 +792,7 @@ mod tests {
             );
             drop(lite);
             let out = dir.path().join(format!("{reader}.duckdb"));
-            export::export_database(&manager.export_connection().unwrap(), "duckdb", &out, &mut ok_progress()).unwrap();
+            export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), "duckdb", &out, &mut ok_progress()).unwrap();
             conn.execute_batch(&format!("ATTACH '{}' AS {reader} (READ_ONLY)", out.display())).unwrap();
 
             // pesquisa na tabela inteira: termo alem das 100 primeiras linhas, todas as palavras na mesma celula
@@ -1039,7 +1039,7 @@ mod tests {
             use crate::backend::terms;
             let pasted = std::fs::read_to_string(std::env::var("MDB2SQL_BENCH_TERMS").unwrap()).unwrap();
             let terms: Vec<String> = pasted.lines().map(String::from).collect();
-            let conn = manager.export_connection().unwrap();
+            let conn = manager.export_connection(&mut ok_progress()).unwrap();
             let t = std::time::Instant::now();
             let hits = terms::search(&conn, &terms, terms::Ignore { blank: true, dash: true }, mode == "whole", &tables, &mut ok_progress()).unwrap();
             let search = t.elapsed().as_secs_f64();
@@ -1063,13 +1063,13 @@ mod tests {
         let rows = manager.row_count().unwrap().run().unwrap();
         let counted = started.elapsed().as_secs_f64();
         let t = std::time::Instant::now();
-        drop(manager.export_connection().unwrap());
+        drop(manager.export_connection(&mut ok_progress()).unwrap());
         let rest = t.elapsed().as_secs_f64();
         let mut total = first;
         if let Some(format) = case.strip_prefix("export_") {
             let out = tempdir().unwrap();
             let t = std::time::Instant::now();
-            export::export_database(&manager.export_connection().unwrap(), format, &out.path().join(format!("x.{format}")), &mut ok_progress())
+            export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), format, &out.path().join(format!("x.{format}")), &mut ok_progress())
                 .unwrap();
             total = t.elapsed().as_secs_f64(); // so a exportacao
         }
@@ -1157,7 +1157,7 @@ mod tests {
         let state = AppState::new(Default::default(), None);
         state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         std::thread::scope(|scope| {
-            let export = scope.spawn(|| start_export(&state).map(|_| ()));
+            let export = scope.spawn(|| start_export(&state, &mut ok_progress()).map(|_| ()));
             while !state.exporting.load(Ordering::SeqCst) && !export.is_finished() {
                 std::thread::yield_now();
             }
@@ -1165,6 +1165,28 @@ mod tests {
             assert_eq!(export.join().unwrap(), Err("[[err.exportCancelled]]".to_string()));
         });
         assert!(!state.exporting.load(Ordering::SeqCst));
+    }
+
+    // 1.4.2: a copia das tabelas que faltam (load(None)) manda progresso e confere o Cancelar entre uma tabela e outra
+    #[test]
+    fn the_sqlite_copy_reports_progress_and_stops_on_cancel() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("many.sqlite");
+        let ddl: String = (0..5).map(|i| format!("CREATE TABLE t{i} (x INTEGER);")).collect();
+        rusqlite::Connection::open(&path).unwrap().execute_batch(&ddl).unwrap();
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let mut steps = Vec::new();
+        let stopped = manager.export_connection(&mut |done, total, item| {
+            steps.push((done, total, item.to_string()));
+            if done == 2 { Err("[[err.exportCancelled]]".to_string()) } else { Ok(()) }
+        });
+        assert_eq!(stopped.err().as_deref(), Some("[[err.exportCancelled]]"));
+        assert_eq!(steps, [(0, 5, "t0".to_string()), (1, 5, "t1".to_string()), (2, 5, "t2".to_string())]);
+        // a copia parou de verdade: a proxima conexao so copia as tres que faltam
+        let mut rest = Vec::new();
+        manager.export_connection(&mut |done, total, item| { rest.push((done, total, item.to_string())); Ok(()) }).unwrap();
+        assert_eq!(rest, [(0, 3, "t2".to_string()), (1, 3, "t3".to_string()), (2, 3, "t4".to_string())]);
     }
 
     // Salvar copia o SQLite convertido (gravacao segura de main.rs save_converted, o que o export "converted" roda); erro
@@ -1374,7 +1396,7 @@ mod tests {
         let dir = tempdir().unwrap();
         let manager = DBManager::new();
         manager.connect(sample_duckdb(dir.path()).to_str().unwrap(), &mut no_progress()).unwrap();
-        let conn = manager.export_connection().unwrap();
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
         let table = Source::Table("points".into());
         for format in ["csv", "duckdb"] {
             let out = dir.path().join(format!("out.{format}"));
@@ -1435,7 +1457,7 @@ mod tests {
         let manager = DBManager::new();
         manager.connect(src.to_str().unwrap(), &mut no_progress()).unwrap();
         let out = dir.path().join("big.sqlite");
-        export::export_database(&manager.export_connection().unwrap(), "sqlite", &out, &mut ok_progress()).unwrap();
+        export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), "sqlite", &out, &mut ok_progress()).unwrap();
 
         let lite = rusqlite::Connection::open(&out).unwrap();
         // secao 20: o schema do SQLite tem o tipo de cada coluna; coluna numerica tem numero (nenhum texto)
@@ -1472,7 +1494,7 @@ mod tests {
 
         // DuckDB salvo: DECIMAL continua DECIMAL, exato
         let saved = dir.path().join("big_saved.duckdb");
-        export::export_database(&manager.export_connection().unwrap(), "duckdb", &saved, &mut ok_progress()).unwrap();
+        export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), "duckdb", &saved, &mut ok_progress()).unwrap();
         let duck = duckdb::Connection::open(&saved).unwrap();
         let (kind, d): (String, String) = duck
             .query_row("SELECT typeof(d), CAST(d AS VARCHAR) FROM big WHERE uh = 7", [], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -1663,7 +1685,7 @@ mod tests {
             assert_eq!(page.marked, [json!({ "id": 2, "s": "kkk2" }), json!({ "id": 4, "s": "kkk4" })]);
             let (filter, params) = manager.marked_where("p", &marked).unwrap();
             let out = dir.path().join("p_marcadas.csv");
-            let conn = manager.export_connection().unwrap();
+            let conn = manager.export_connection(&mut ok_progress()).unwrap();
             let done = export::export_source(&conn, &Source::Rows("p".into(), filter, params), "csv", &out, &mut ok_progress()).unwrap();
             assert_eq!(done.count, 2);
             assert_eq!(std::fs::read_to_string(&out).unwrap(), "\u{FEFF}id,s\r\n2,kkk2\r\n4,kkk4\r\n");
@@ -1707,7 +1729,7 @@ mod tests {
         let terms: Vec<String> = ["PNTNAM", "generador x", "GENERADOR Y", "238", "2024-01-02", "Y"].map(String::from).to_vec();
         let hit = |ord: usize, table: &str, count: i64| TermHit { ord, table: table.to_string(), count };
 
-        let conn = manager.export_connection().unwrap();
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
         let whole = terms::search(&conn, &terms, Default::default(), true, &tables, &mut ok_progress()).unwrap();
         // secao 19 d: cada linha conta uma vez, no primeiro termo que a achou; "238" so achou a linha de "generador x" (0)
         // e "2024-01-02" a de "GENERADOR Y" (0): os dois foram encontrados
@@ -1722,22 +1744,22 @@ mod tests {
         assert_eq!(terms::rows(&conn, "a_pts", 2).unwrap().rows.len(), 2, "the grid limit");
 
         // Contem: "Y" acha as linhas de GENERADOR Y, ja contadas pelo termo dele (0)
-        let conn = manager.export_connection().unwrap();
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
         let contains = terms::search(&conn, &terms, Default::default(), false, &tables, &mut ok_progress()).unwrap();
         assert_eq!(
             contains,
             [hit(1, "a_pts", 2), hit(2, "a_pts", 1), hit(3, "a_pts", 0), hit(5, "a_pts", 0), hit(2, "b_other", 1), hit(4, "b_other", 0), hit(5, "b_other", 0)]
         );
         // so esta tabela
-        let conn = manager.export_connection().unwrap();
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
         assert_eq!(terms::search(&conn, &terms, Default::default(), true, &["b_other".to_string()], &mut ok_progress()).unwrap(), [hit(2, "b_other", 1), hit(4, "b_other", 0)]);
         // Cancelar (o progresso devolve erro) para a pesquisa
-        let conn = manager.export_connection().unwrap();
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
         assert!(terms::search(&conn, &terms, Default::default(), true, &tables, &mut |_, _, _| Err("[[err.searchCancelled]]".into())).is_err());
 
         // relatorio da pesquisa por inteiro (secao 19 d): so uma aba (tabela, arquivo CSV) por tabela com acerto, com o nome
         // dela, as linhas achadas uma vez e as colunas originais; sem "Resultado Filtro" nem coluna Termo
-        let conn = manager.export_connection().unwrap();
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
         terms::search(&conn, &terms, Default::default(), true, &tables, &mut ok_progress()).unwrap();
         let with_hits = ["a_pts".to_string(), "b_other".to_string()];
         let names = terms::report(&conn, &with_hits).unwrap();
@@ -1796,7 +1818,7 @@ mod tests {
         manager.connect(sample_duckdb(dir.path()).to_str().unwrap(), &mut no_progress()).unwrap();
         let tables = manager.list_tables().unwrap();
         for whole in [true, false] {
-            let conn = manager.export_connection().unwrap();
+            let conn = manager.export_connection(&mut ok_progress()).unwrap();
             let hits = terms::search(&conn, &["1".to_string()], Default::default(), whole, &tables, &mut ok_progress()).unwrap();
             assert_eq!(hits.iter().map(|h| h.table.as_str()).collect::<Vec<_>>(), ["Other table", "points"], "whole {whole}");
             let per_table: i64 =
@@ -1873,7 +1895,7 @@ mod tests {
         let hit = |ord: usize, count: i64| TermHit { ord, table: "n".to_string(), count };
         let search = |terms: &[&str]| {
             let terms: Vec<String> = terms.iter().map(|t| t.to_string()).collect();
-            terms::search(&manager.export_connection().unwrap(), &terms, Default::default(), true, &["n".to_string()], &mut ok_progress()).unwrap()
+            terms::search(&manager.export_connection(&mut ok_progress()).unwrap(), &terms, Default::default(), true, &["n".to_string()], &mut ok_progress()).unwrap()
         };
         // "216": linha 1 (i 216) e linha 5 (o texto "216"); nunca 2160 nem 216.5 (linha 2) nem o texto "216,0"
         // "0,1": d 0.1 (linha 1); "1234.5": m 1234.50 (linha 1; o texto "1.234,5" da linha 2 nao); "1,234": i 1234 (linha
@@ -1923,7 +1945,7 @@ mod tests {
             .unwrap();
         let manager = DBManager::new();
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
-        let conn = manager.export_connection().unwrap();
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
         terms::search(&conn, &["A".to_string()], Default::default(), true, &["t".to_string()], &mut ok_progress()).unwrap();
         let rows = terms::rows(&conn, "t", usize::MAX).unwrap();
         let names: Vec<&str> = rows.columns.iter().map(|c| c.name.as_str()).collect();
@@ -1945,7 +1967,7 @@ mod tests {
         let manager = DBManager::new();
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         for (whole, want) in [(true, vec![1, 2, 3]), (false, vec![1, 2, 3, 4])] {
-            let conn = manager.export_connection().unwrap(); // uma conexao por pesquisa, como o app
+            let conn = manager.export_connection(&mut ok_progress()).unwrap(); // uma conexao por pesquisa, como o app
             terms::search(&conn, &[String::new(), "-".to_string()], Default::default(), whole, &["b".to_string()], &mut ok_progress()).unwrap();
             let mut ids: Vec<i64> = terms::rows(&conn, "b", usize::MAX).unwrap().rows.iter().map(|r| r["id"].as_i64().unwrap()).collect();
             ids.sort();
@@ -1973,11 +1995,11 @@ mod tests {
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let hit = |ord: usize, count: i64| TermHit { ord, table: "c".to_string(), count };
         for whole in [true, false] {
-            let conn = manager.export_connection().unwrap();
+            let conn = manager.export_connection(&mut ok_progress()).unwrap();
             // a linha repetida nao vira um segundo termo (antes: ord 1 e 4 tambem, com 0 linhas)
             assert_eq!(terms::search(&conn, &lines, both, whole, &["c".to_string()], &mut ok_progress()).unwrap(), [hit(0, 1), hit(5, 1)], "whole {whole}");
         }
-        let conn = manager.export_connection().unwrap();
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
         assert_eq!(terms::search(&conn, &lines, Ignore::default(), true, &["c".to_string()], &mut ok_progress()).unwrap(), [hit(0, 1), hit(2, 1), hit(5, 1)]);
     }
 
@@ -2059,7 +2081,7 @@ mod tests {
         let dir = tempdir().unwrap();
         let manager = DBManager::new();
         manager.connect(sample_duckdb(dir.path()).to_str().unwrap(), &mut no_progress()).unwrap();
-        let conn = manager.export_connection().unwrap();
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
         let labels: Vec<String> = ["Tabela", "Coluna", "Tipo", "Aceita nulo", "Sim", "Não"].map(String::from).to_vec();
         let out = dir.path().join("points_schema.csv");
         let select = schema_select(Some("points"), &labels).unwrap();
@@ -2109,7 +2131,7 @@ mod tests {
             manager.connect(file.to_str().unwrap(), &mut no_progress()).unwrap();
             let tables = manager.list_tables().unwrap();
             eprintln!("DB3 {}: opened in {:?}, {} tables", file.display(), started.elapsed(), tables.len());
-            let conn = manager.export_connection().unwrap();
+            let conn = manager.export_connection(&mut ok_progress()).unwrap();
             if file_is_access {
                 // secao 19 a: o Access convertido com os tipos do mdb-schema do DB3: 1.681 Numeric(p,0) inteiras, 5.816 Double,
                 // 2.861 texto (2.858 VARCHAR + 3 memo) e 6 datas (o BRIEF diz 2.867 texto: e texto + datas)
@@ -2167,7 +2189,7 @@ mod tests {
                 assert_eq!(now, folded, "{search}");
             }
             for whole in [true, false] {
-                let conn = manager.export_connection().unwrap();
+                let conn = manager.export_connection(&mut ok_progress()).unwrap();
                 let t = std::time::Instant::now();
                 let hits = terms::search(&conn, &terms, Default::default(), whole, &tables, &mut ok_progress()).unwrap();
                 let time = t.elapsed();
@@ -2214,7 +2236,7 @@ mod tests {
             }
             // secao 13 a: com termos numericos o valor inteiro le tambem os numeros das celulas de texto (o custo novo)
             let numbers: Vec<String> = ["238", "2190", "50", "0,1", "216,0", "U9A"].map(String::from).to_vec();
-            let conn = manager.export_connection().unwrap();
+            let conn = manager.export_connection(&mut ok_progress()).unwrap();
             let t = std::time::Instant::now();
             let hits = terms::search(&conn, &numbers, Default::default(), true, &tables, &mut ok_progress()).unwrap();
             eprintln!("DB3 numeric terms whole=true: {} terms, all tables in {:?}; {} term x table hits", numbers.len(), t.elapsed(), hits.len());

@@ -367,12 +367,16 @@ async fn export(app: AppHandle, request: ExportRequest) -> Result<Summary, Strin
     blocking(app, move |state, app| export_request(state, app, &request)).await
 }
 
-// "exportando" e o Cancelar zerado ANTES da copia do SQLite que export_connection faz (segundos): Cancelar ou Sair nela vale
-fn start_export(state: &AppState) -> Result<(duckdb::Connection, Exporting<'_>), String> {
+// "exportando" e o Cancelar zerado ANTES da copia do SQLite que export_connection faz (segundos): o progresso e o
+// Cancelar valem ja nela
+fn start_export<'a>(
+    state: &'a AppState,
+    progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
+) -> Result<(duckdb::Connection, Exporting<'a>), String> {
     state.cancel_export.store(false, Ordering::SeqCst);
     state.exporting.store(true, Ordering::SeqCst);
     let exporting = Exporting(&state.exporting);
-    let conn = state.db_manager.export_connection()?;
+    let conn = state.db_manager.export_connection(progress)?;
     if state.cancel_export.load(Ordering::SeqCst) {
         return Err("[[err.exportCancelled]]".to_string());
     }
@@ -382,7 +386,6 @@ fn start_export(state: &AppState) -> Result<(duckdb::Connection, Exporting<'_>),
 fn export_request(state: &AppState, app: &AppHandle, request: &ExportRequest) -> Result<Summary, String> {
     let target = Path::new(&request.path);
     check_target(state, target)?;
-    let (conn, _exporting) = start_export(state)?;
     let cancelled = || state.cancel_export.load(Ordering::SeqCst);
     let mut progress = |done: usize, total: usize, item: &str| -> Result<(), String> {
         if cancelled() {
@@ -392,6 +395,7 @@ fn export_request(state: &AppState, app: &AppHandle, request: &ExportRequest) ->
         let _ = app.emit("export-progress", Progress { done, total, item });
         Ok(())
     };
+    let (conn, _exporting) = start_export(state, &mut progress)?;
     let table = || request.table.clone().ok_or("No table selected");
     let format = request.format.as_str();
     match request.scope.as_str() {
@@ -495,7 +499,7 @@ async fn search_terms(app: AppHandle, terms: Vec<String>, ignore: terms::Ignore,
             Some(table) => vec![table],
             None => state.db_manager.list_tables()?,
         };
-        let conn = state.db_manager.export_connection()?;
+        let conn = state.db_manager.export_connection(&mut |_, _, _| if stopped() { Err(cancelled()) } else { Ok(()) })?;
         *lock(&state.terms_interrupt) = Some((run, conn.interrupt_handle()));
         let found = terms::search(&conn, &terms, ignore, whole, &tables, &mut |done, total, item| {
             if stopped() {

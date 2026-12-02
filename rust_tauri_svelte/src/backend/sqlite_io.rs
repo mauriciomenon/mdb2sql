@@ -118,18 +118,28 @@ impl SqliteFile {
         Ok(SqliteFile { lite, tables, copied })
     }
 
-    // NIVEL BASICO: Copia para o DuckDB a tabela `only` (com None, todas) que ainda nao foi copiada
-    pub(crate) fn load(&mut self, duck: &duckdb::Connection, only: Option<&str>) -> Result<(), String> {
+    // NIVEL BASICO: Copia para o DuckDB a tabela `only` (com None, todas) que ainda nao foi copiada; progress(feitas,
+    // faltando, tabela) roda antes de cada uma e devolve Err para cancelar entre uma tabela e outra
+    pub(crate) fn load(
+        &mut self,
+        duck: &duckdb::Connection,
+        only: Option<&str>,
+        progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let pending = (0..self.tables.len()).filter(|&i| !self.copied[i] && only.is_none_or(|name| name == self.tables[i])).count();
+        let mut done = 0;
         for (table, copied) in self.tables.iter().zip(self.copied.iter_mut()) {
             if *copied || only.is_some_and(|name| name != table) {
                 continue;
             }
+            progress(done, pending, table)?;
             // um valor que nao cabe no tipo declarado (SQLite aceita qualquer coisa) derruba a copia tipada;
             // nesse caso a tabela entra com todas as colunas como texto, sem perder linha
             if import_table(duck, &self.lite, table, false).is_err() {
                 import_table(duck, &self.lite, table, true).map_err(|e| format!("{table}: {e}"))?;
             }
             *copied = true;
+            done += 1;
         }
         Ok(())
     }
