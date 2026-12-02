@@ -358,7 +358,17 @@ pub const App = struct {
             ig.igSameLine(0, -1);
             if (ig.igBeginChild_Str("##content", .{ .x = 0, .y = content_h }, 0, 0)) app.drawContent();
             ig.igEndChild();
-        } else ig.igDummy(.{ .x = 1, .y = content_h });
+        } else {
+            // sem banco, como o Python: so "No database loaded" no meio da area
+            const top = ig.igGetCursorPosY();
+            if (!app.opening()) {
+                const text = tr("no_db");
+                ig.igSetCursorPos(.{ .x = (ig.igGetWindowWidth() - textWidth(text)) / 2, .y = top + (content_h - ig.igGetTextLineHeight()) / 2 });
+                ig.igTextDisabled("%s", text.ptr);
+            }
+            ig.igSetCursorPosY(top);
+            ig.igDummy(.{ .x = 1, .y = content_h });
+        }
         if (app.prefs.log_open) {
             // borda arrastavel: muda a altura do Log (fracao da janela, gravada ao soltar)
             _ = ig.igInvisibleButton("##logsplit", .{ .x = @max(1, ig.igGetContentRegionAvail().x), .y = split_h }, 0);
