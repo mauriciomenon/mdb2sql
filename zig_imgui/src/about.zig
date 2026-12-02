@@ -422,6 +422,10 @@ test "static: the drawing calls the decisions that screen.zig tests by running t
     try expectOrder("fn drawPrefs(", &.{ "dbm.screen.prefsOk(sizedButton(tr(\"ok\"), bw, false), enter, w.cancel_focus)", "const cancel = sizedButton(tr(\"cancel\"), bw, false);", "w.cancel_focus = ig.igIsItemFocused();" });
 }
 
+test "no database open: only the no_db text, disabled, in the middle of the area; not while a file opens" {
+    try expectOrder("if (!app.opening() and app.db.isOpen()) {", &.{ "app.drawContent();", "} else {", "if (!app.opening()) {", "const text = tr(\"no_db\");", "(ig.igGetWindowWidth() - textWidth(text)) / 2", "(content_h - ig.igGetTextLineHeight()) / 2", "ig.igTextDisabled(\"%s\", text.ptr);", "ig.igDummy(.{ .x = 1, .y = content_h });", "if (app.prefs.log_open) {" });
+}
+
 test "row counts: a user request stops the count and it starts again last, after the request; a count that ended whole is not due again" {
     try expectOrder("if (dbm.screen.userWaits(app) and app.slot.busyWith(.counts)) {", &.{ "app.slot.stopCounts();", "app.counts_due = true;", "} else if (app.counts_due) {", "app.start(.counts);" });
     try expectOrder("if (out.err == null and out.counts.len == app.db.table_names.len) {", &.{ "app.counts_due = false;", "if (out.err) |e| if (e == error.Canceled) return;" });
