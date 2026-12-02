@@ -780,11 +780,26 @@ test "open shows the list and the first table before the row counts; another fil
     try t.expectEqualStrings("300000000", out.result.?.rows[0][0].?);
     out.deinit(t.allocator);
 
-    // as contagens rodando no contador lento; outro arquivo vai abrir: a UI chama stopCounts e elas param logo
+    // as contagens rodando no contador lento; outro arquivo ou um pedido do usuario chama stopCounts e elas param logo
     slot.req = .{ .kind = .counts };
     try slot.start();
     try t.io.sleep(.fromMilliseconds(300), .awake);
     try t.expect(slot.busyWith(.counts) and !slot.done.load(.acquire)); // ainda contando "slow"
+    slot.stopCounts();
+    out = (try waitAtMost(&slot, 10_000)) orelse return error.CountsDidNotStop;
+    try t.expectEqual(error.Canceled, out.err.?);
+    out.deinit(t.allocator);
+
+    // um pedido do usuario (.select) roda logo depois no mesmo banco e a contagem volta a rodar
+    slot.req = .{ .kind = .select, .table = out_table(&db, "a") };
+    try slot.start();
+    out = slot.wait().?;
+    try t.expect(out.err == null and out.data.?.rows.len == 7);
+    out.deinit(t.allocator);
+    slot.req = .{ .kind = .counts };
+    try slot.start();
+    try t.io.sleep(.fromMilliseconds(150), .awake);
+    try t.expect(slot.busyWith(.counts));
     slot.stopCounts();
     out = (try waitAtMost(&slot, 10_000)) orelse return error.CountsDidNotStop;
     try t.expectEqual(error.Canceled, out.err.?);
