@@ -121,6 +121,9 @@
     />
 
     <main aria-busy={s.busy}>
+      {#if !s.openedPath}
+        <p class="empty">{s.t('status.noDatabase')}</p>
+      {:else}
       <div class="tabs" role="tablist" aria-label={s.t('tabs.view')}>
         {#each s.TABS as [id, key]}
           <button type="button" role="tab" aria-selected={s.tab === id} class:active={s.tab === id} onclick={() => (s.tab = id)}>{s.t(key)}</button>
@@ -149,6 +152,7 @@
           gridActions={s.gridActions} columns={s.columns} hidden={s.hidden} markedRows={s.markedRows} toggleMark={s.toggleMark} dataExtra={s.dataExtra} dataSort={s.dataSort} sortBy={s.sortBy} rowCount={s.rowCount} rows={s.rows} range={s.range}
           matchCount={s.matchCount} offset={s.offset} busy={s.busy} goPage={s.goPage} bind:onlyMarked={s.onlyMarked}
         />
+      {/if}
       {/if}
     </main>
   </div>

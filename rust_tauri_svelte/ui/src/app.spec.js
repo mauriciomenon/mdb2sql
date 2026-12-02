@@ -190,6 +190,14 @@ beforeEach(() => {
 
 // ---------- topo, abrir e fechar ----------
 
+// sem banco aberto, como o Python: so "No database loaded" no meio da area da direita, sem as abas
+test('nothing open: only "No database loaded" in the content area, no tabs', async () => {
+  await openApp();
+  await key('w', { ctrlKey: true });
+  await waitFor(() => expect(document.querySelector('main > .empty')?.textContent).toBe('No database loaded'));
+  expect(document.querySelector('main [role="tablist"]')).toBeNull();
+});
+
 // padrao item 1 (topo = Zig) e secao 14: so o campo do caminho, Abrir... e Exportar...; Abrir... e Arquivo > Abrir... sao
 // a caixa de escolher arquivo (Access, SQLite, DuckDB nesta ordem); o escolhido vai para o campo e abre
 test('top bar: path field, Open... and Export...; Open... and File > Open... show the file box, Access first', async () => {
