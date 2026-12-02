@@ -185,7 +185,8 @@ pub(crate) fn clean_dir(dir: &Path) -> usize {
 #[cfg(any(test, target_os = "linux"))]
 pub(crate) fn old_cache_dir(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
     let var = |name: &str| var(name).filter(|v| !v.is_empty());
-    let base = var("XDG_CACHE_HOME").map(PathBuf::from).or_else(|| var("HOME").map(|home| PathBuf::from(home).join(".cache")))?;
+    // um $XDG_CACHE_HOME relativo nao vale (XDG): a limpeza nunca olha uma pasta dentro da pasta atual
+    let base = var("XDG_CACHE_HOME").map(PathBuf::from).filter(|dir| dir.is_absolute()).or_else(|| var("HOME").map(|home| PathBuf::from(home).join(".cache")))?;
     Some(base.join(FOLDER))
 }
 

@@ -1594,6 +1594,8 @@ mod tests {
         assert_eq!(old, dir.path().join("mdb2sql-rust-tauri-svelte"));
         assert_eq!(converted::old_cache_dir(|name| (name == "HOME").then(|| base.clone())), Some(dir.path().join(".cache").join("mdb2sql-rust-tauri-svelte")));
         assert_eq!(converted::old_cache_dir(|_| None), None);
+        // XDG_CACHE_HOME relativo nao vale (XDG): nunca uma pasta dentro da pasta atual
+        assert_eq!(converted::old_cache_dir(|name| (name == "XDG_CACHE_HOME").then(|| "cache".into())), None);
         std::fs::create_dir(&old).unwrap();
         let stale = old.join("4294967294-1-old.sqlite");
         let other = old.join("notes.txt");
