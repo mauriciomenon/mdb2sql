@@ -148,7 +148,7 @@ export function DataBar({ app }: { app: AppCtx }) {
       {/* only the Data tab has this bar (search, scope, Rows, Columns...), as Python: the Terms tab starts its label
           under the tabs (review 1.4.1: the table name pushed it 30 px down), Schema its grid and SQL its box (141b:
           no search of the result there) */}
-      {view === 'data' && (
+      {view === 'data' && selectedTable && (
       <div className="content-bar">
         <h2>{selectedTable}</h2>
         <input
@@ -211,6 +211,7 @@ export function TableView({ app }: { app: AppCtx }) {
   const { filters, limit, num, page, progress, result, rowCount, searching, selectedTable, setOnlyMarked } = app;
   const { shownFind, shownTable, t, tableSearch, tn, view, viewName, gridRows, loadTable, markCount, narrowed } = app;
   const { onlyShown, openHit, pageText, searchAll, shownColumns, shownHits, gridKeys } = app;
+  if (view !== 'sql' && view !== 'terms' && !selectedTable) return <p className="empty center">{t('empty.noTable')}</p>;
   return (
     <>
       {/* tabIndex: the scroll area must be reachable and scrollable by keyboard */}

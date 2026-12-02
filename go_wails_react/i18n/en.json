@@ -58,6 +58,7 @@
   "empty.noColumns": "No visible column",
   "empty.noFilterMatch": "No row matches.",
   "empty.noRows": "This table has no rows.",
+  "empty.noTable": "No table open",
   "err.badPath": "Invalid database path",
   "err.badReader": "MDB2SQL_ACCESS_READER=\"{0}\": use odbc, mdbtools or leave it empty",
   "err.bridge": "IPC bridge not available",

@@ -433,14 +433,21 @@ describe('App IPC flow', () => {
     expect(screen.getAllByText('No database loaded')).toHaveLength(2); // the status bar and the content area
   });
 
-  // an open database with no tables is not the empty screen: the tabs, never "No database loaded" (as Python)
+  // an open database with no tables is not the empty screen: the tabs, "No table open" on Data/Schema, SQL available
   it('shows the tabs for an open database with no tables', async () => {
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, LoadDatabase: vi.fn(async () => []) } } } });
     render(<App />);
     openDefault();
     expect(await screen.findByText('Loaded: sample.duckdb (0 tables)')).toBeInTheDocument();
     expect(screen.getByRole('tablist')).toBeInTheDocument();
-    expect(document.querySelector('.content > .empty.center')).toBeNull();
+    expect(screen.getByText('No table open')).toBeInTheDocument();
+    expect(screen.queryByText('This table has no rows.')).toBeNull();
+    expect(screen.queryByText(': showing 0 of 0 rows')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
+    expect(screen.getByText('No table open')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+    expect(screen.queryByText('No table open')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'SQL' })).toBeInTheDocument();
   });
 
   it('shows the real file name when the default database is loaded', async () => {

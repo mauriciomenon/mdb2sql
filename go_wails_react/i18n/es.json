@@ -58,6 +58,7 @@
   "empty.noColumns": "Ninguna columna visible",
   "empty.noFilterMatch": "Ninguna fila coincide.",
   "empty.noRows": "Esta tabla no tiene filas.",
+  "empty.noTable": "Ninguna tabla abierta",
   "err.badPath": "Ruta de base de datos no válida",
   "err.badReader": "MDB2SQL_ACCESS_READER=\"{0}\": use odbc, mdbtools o déjelo vacío",
   "err.bridge": "Puente IPC no disponible",
