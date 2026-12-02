@@ -152,6 +152,7 @@ pub fn apply(app: *App, result: worker.Out) void {
                 app.gpa.free(app.counts);
                 app.counts = out.counts;
                 out.counts = &.{};
+                app.counts_due = false; // inteira, mesmo parada no fim por um pedido do usuario: nao roda de novo
             }
             // parada (outro arquivo, Fechar, o Cancelar do usuario): nunca um erro na barra (a pergunta de sair nao para
             // mais a contagem: screen.exitCancels)
