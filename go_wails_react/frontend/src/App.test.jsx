@@ -290,7 +290,9 @@ describe('App IPC flow', () => {
     await idle();
     key({ key: 'w', ctrlKey: true });
     await waitFor(() => expect(CloseDatabase).toHaveBeenCalled());
-    await screen.findByText(en('empty.formats'));
+    // nothing open: as Python, only "No database loaded" in the middle of the content area (no tabs)
+    await waitFor(() => expect(document.querySelector('.content > .empty.center')?.textContent).toBe(en('status.none')));
+    expect(screen.queryByRole('tablist')).toBeNull();
     key({ key: 's', ctrlKey: true }); // nothing open: Save is disabled, its key too
     expect(SaveDatabase).toHaveBeenCalledTimes(2);
     key({ key: 'q', ctrlKey: true });
@@ -428,7 +430,7 @@ describe('App IPC flow', () => {
 
     await waitFor(() => expect(SelectDatabase).toHaveBeenCalled());
     expect(bridge.LoadDatabase).not.toHaveBeenCalled();
-    expect(screen.getByText('No database loaded')).toBeInTheDocument();
+    expect(screen.getAllByText('No database loaded')).toHaveLength(2); // the status bar and the content area
   });
 
   it('shows the real file name when the default database is loaded', async () => {
@@ -1399,7 +1401,7 @@ describe('App IPC flow', () => {
     const LoadDatabase = vi.fn(async () => ['ONLY']);
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, LoadDatabase, GetBootstrap: vi.fn(async () => ({ language: 'pt-BR' })) } } } });
     render(<App />);
-    expect(await screen.findByText('Nenhum banco aberto')).toBeInTheDocument();
+    expect(await screen.findAllByText('Nenhum banco aberto')).toHaveLength(2);
     openDefault();
     expect(await screen.findByText('Aberto: sample.duckdb (1 tabela)')).toBeInTheDocument();
     expect(translate('en', 'status.loaded', 'x.mdb', 2)).toBe('Loaded: x.mdb (2 tables)');
@@ -1413,7 +1415,7 @@ describe('App IPC flow', () => {
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, SetLanguage, GetBootstrap } } } });
     render(<App />);
     expect(await screen.findByRole('button', { name: 'Archivo' })).toBeInTheDocument(); // saved language
-    expect(screen.getByText('Ninguna base de datos abierta')).toBeInTheDocument();
+    expect(screen.getAllByText('Ninguna base de datos abierta')).toHaveLength(2);
 
     pick('Configuración', 'Idioma', 'Português (Brasil)');
     expect(SetLanguage).toHaveBeenCalledWith('pt-BR');

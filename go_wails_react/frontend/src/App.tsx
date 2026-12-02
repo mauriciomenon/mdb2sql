@@ -263,7 +263,7 @@ function App() {
 
       <main className="content">
         {tables.length === 0 ? (
-          <p className="empty">{t('empty.formats')}</p>
+          <p className="empty center">{t('status.none')}</p>
         ) : (
           <>
             {/* the tabs in their own line, the chosen one underlined (v8 mockup, as the other three) */}

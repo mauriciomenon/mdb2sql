@@ -236,3 +236,8 @@ button:has(> .sized) {
 .empty {
   padding: 16px;
 }
+
+/* nothing open: the text in the middle of the content area, as Python */
+.empty.center {
+  margin: auto;
+}

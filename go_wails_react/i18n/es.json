@@ -55,7 +55,6 @@
   "display.ok": "Aceptar",
   "display.title": "Modo de visualización",
   "display.wayland": "X11 no disponible; usando Wayland.",
-  "empty.formats": "Access (.accdb, .mdb), SQLite, DuckDB",
   "empty.noColumns": "Ninguna columna visible",
   "empty.noFilterMatch": "Ninguna fila coincide.",
   "empty.noRows": "Esta tabla no tiene filas.",
