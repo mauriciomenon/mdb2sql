@@ -45,24 +45,29 @@ export default defineConfig({
         extends: true,
         test: { name: 'jsdom', environment: 'jsdom', include: ['src/**/*.spec.js'], exclude: ['src/**/*.browser.spec.js'], setupFiles: ['@testing-library/svelte/vitest'] },
       },
-      {
-        extends: true,
-        // o svelteTesting() deixa as condicoes vazias: sem 'browser' o Svelte do servidor vinha para o navegador
-        resolve: { conditions: ['browser'] },
-        test: {
-          name: 'edge',
-          include: ['src/**/*.browser.spec.js'],
-          api: { port: 23325 }, // a porta padrao (23315) e a do teste do Go no Edge: os dois podem rodar juntos
-          browser: {
-            enabled: true,
-            headless: true,
-            screenshotFailures: false,
-            provider: process.env.VITEST && (await import('@vitest/browser-playwright')).playwright({ launchOptions: { channel: 'msedge' } }),
-            instances: [{ browser: 'chromium' }],
-            viewport: { width: 1280, height: 800 },
-          },
-        },
-      },
+      // Edge do sistema so existe no Windows: no build Debian roda apenas jsdom + node --test (como go_wails_react)
+      ...(process.platform === 'win32'
+        ? [
+            {
+              extends: true,
+              // o svelteTesting() deixa as condicoes vazias: sem 'browser' o Svelte do servidor vinha para o navegador
+              resolve: { conditions: ['browser'] },
+              test: {
+                name: 'edge',
+                include: ['src/**/*.browser.spec.js'],
+                api: { port: 23325 }, // a porta padrao (23315) e a do teste do Go no Edge: os dois podem rodar juntos
+                browser: {
+                  enabled: true,
+                  headless: true,
+                  screenshotFailures: false,
+                  provider: process.env.VITEST && (await import('@vitest/browser-playwright')).playwright({ launchOptions: { channel: 'msedge' } }),
+                  instances: [{ browser: 'chromium' }],
+                  viewport: { width: 1280, height: 800 },
+                },
+              },
+            },
+          ]
+        : []),
     ],
   },
 });
