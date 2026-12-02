@@ -110,8 +110,11 @@ fn unhandled(info: *win.EXCEPTION_POINTERS) callconv(.winapi) c_long {
         else => faulted(@intFromPtr(r.ExceptionAddress), std.fmt.bufPrint(&buf, "Exception 0x{x}", .{r.ExceptionCode}) catch "Exception", &ctx),
     }
     // o filtro anterior decide (o nosso nao trata); sem ele, o caminho padrao do Windows
-    if (prev_filter) |p| return p(info);
-    return win.EXCEPTION_CONTINUE_SEARCH;
+    // fora do lugar durante a chamada: um anterior que encadeia de volta para o nosso nao entra em laco
+    const p = prev_filter orelse return win.EXCEPTION_CONTINUE_SEARCH;
+    prev_filter = null;
+    defer prev_filter = p;
+    return p(info);
 }
 
 const t = std.testing;
@@ -193,4 +196,15 @@ test "the unhandled filter installed again after the OpenGL context chains to th
     // o nosso nao trata: o filtro anterior e chamado e decide
     try t.expectEqual(@as(c_long, 1), unhandled(&info)); // EXCEPTION_EXECUTE_HANDLER
     try t.expect(probe_called);
+    // um filtro que encadeia de volta para o nosso (instalado antes dele) e chamado uma vez so, sem laco
+    prev_filter = back;
+    try t.expectEqual(win.EXCEPTION_CONTINUE_SEARCH, unhandled(&info));
+    try t.expectEqual(1, back_calls);
+}
+
+var back_calls: u32 = 0;
+
+fn back(info: *win.EXCEPTION_POINTERS) callconv(.winapi) c_long {
+    back_calls += 1;
+    return if (back_calls < 3) unhandled(info) else 1;
 }
