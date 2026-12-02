@@ -262,7 +262,7 @@ function App() {
       <Sidebar app={app} />
 
       <main className="content">
-        {tables.length === 0 ? (
+        {!dbName ? (
           <p className="empty center">{t('status.none')}</p>
         ) : (
           <>
