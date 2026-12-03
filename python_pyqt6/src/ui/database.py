@@ -72,6 +72,7 @@ class DatabaseFile:
         self.open_cancel.setVisible(opening)
         self.open_esc.setEnabled(opening)
         if opening:
+            self._update_export_actions()  # exportar espera a abertura
             return
         if self._opening is not None:
             self._opening[0].set()  # abertura trocada por outra, fechada ou cancelada: a conversao para na proxima tabela
@@ -79,6 +80,7 @@ class DatabaseFile:
         self.progress.setRange(0, 0)  # de volta a indeterminado (os outros trabalhos nao informam percentual)
         if self._cancel_box is not None:
             self._cancel_box.reject()  # a abertura terminou com a pergunta na tela: nada mais a cancelar
+        self._update_export_actions()  # a abertura acabou: exportar volta a valer (se o banco ficou aberto)
 
     def cancel_open_box(self, name: str) -> QMessageBox:
         """A pergunta do Esc durante a abertura (sem abrir): Sim cancela; Nao (padrao: Enter, Esc e o X) continua."""

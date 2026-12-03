@@ -36,7 +36,8 @@ class Exporting:
     """Arquivo > Salvar / Salvar como... e Exportar."""
 
     def _update_export_actions(self) -> None:
-        opened = self.manager is not None
+        # abrindo outro arquivo: o banco de antes segue aberto, mas exportar espera (a troca o fecharia no meio)
+        opened = self.manager is not None and self._opening is None
         for action in (self.save_action, self.save_as_action, *self.export_db_schema_actions):
             action.setEnabled(opened)
         self.export_all_csv_action.setEnabled(opened and bool(self.table_list.topLevelItemCount()))
