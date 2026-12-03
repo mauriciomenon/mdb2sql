@@ -11,7 +11,7 @@
 mod backend;
 
 use backend::converted::{self, Converted};
-use backend::db_manager::{self, ColumnSchema, DBManager, Filter, Found, SqlResult, Step, TablePage, lock};
+use backend::db_manager::{self, ColumnSchema, DBManager, Filter, Found, Pace, SqlResult, Step, TablePage, lock};
 use backend::display::DisplayWarning;
 use backend::export::{self, Source, Summary};
 use backend::terms::{self, TermHit};
@@ -146,9 +146,10 @@ fn startup_path() -> String {
 #[tauri::command]
 async fn load_database(app: AppHandle, db_path: String, saved: Option<String>) -> Result<Opened, String> {
     blocking(app, move |state, app| {
+        let mut pace = Pace::default();
         let opened = open_database(state, db_path, saved, &mut |step, done, total, item| {
             // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
-            let _ = app.emit("open-progress", OpenProgress { step, done, total, item });
+            pace.send(done, total, || drop(app.emit("open-progress", OpenProgress { step, done, total, item })));
         })?;
         // o titulo so muda quando a abertura inteira (com a lista) deu certo: uma falha nao deixa o titulo do arquivo novo
         show_title(app, Some(&opened.path));
@@ -396,12 +397,13 @@ fn start_export<'a>(
 
 fn export_request(state: &AppState, app: &AppHandle, request: &ExportRequest) -> Result<Summary, String> {
     let cancelled = || state.cancel_export.load(Ordering::SeqCst);
+    let mut pace = Pace::default();
     let mut progress = |done: usize, total: usize, item: &str| -> Result<(), String> {
         if cancelled() {
             return Err("[[err.exportCancelled]]".to_string());
         }
         // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
-        let _ = app.emit("export-progress", Progress { done, total, item });
+        pace.send(done, total, || drop(app.emit("export-progress", Progress { done, total, item })));
         Ok(())
     };
     export_work(state, request, &mut progress)
@@ -525,7 +527,9 @@ fn cancel_export(state: State<'_, AppState>) {
 async fn search_terms(app: AppHandle, terms: Vec<String>, ignore: terms::Ignore, whole: bool, table: Option<String>) -> Result<Vec<TermHit>, String> {
     blocking(app, move |state, app| {
         // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
-        terms_request(state, &terms, ignore, whole, table, &mut |done, total, item| drop(app.emit("terms-progress", Progress { done, total, item })))
+        let mut pace = Pace::default();
+        let mut send = |done, total, item: &str| pace.send(done, total, || drop(app.emit("terms-progress", Progress { done, total, item })));
+        terms_request(state, &terms, ignore, whole, table, &mut send)
     })
     .await
 }

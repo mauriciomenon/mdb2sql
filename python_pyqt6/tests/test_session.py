@@ -20,6 +20,7 @@ from ui import main_window as mw
 from ui.exit_flow import BACK, EXIT, SAVE
 from ui.main_window import MainWindow
 from ui.preferences import SCOPES, THEMES
+from ui.worker import paced
 
 SAMPLE = Path(__file__).with_name("data") / "sample.mdb"
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -383,6 +384,7 @@ def test_open_wait_has_progress_a_discreet_cancel_and_esc_asks_with_no_as_defaul
     assert win.open_cancel.isVisible() and win.open_cancel.autoRaise() and win.open_cancel.text() == "Cancel"
     assert (win.progress.value(), win.status_label.text()) == (1, "Converting people.duckdb: table 2 of 4 (points)")
     assert win.menuBar().isEnabled() and win.centralWidget().isEnabled() and not win.open_button.isEnabled()
+    assert win.path_edit.text() == str(people_db)  # o caminho ja no campo durante a abertura, como nas outras (1.5.1)
     for how in ("enter", "esc", "x"):
         esc(how)
         assert win._opening is not None and win.open_cancel.isVisible()
@@ -670,3 +672,14 @@ def test_no_ui_text_outside_the_catalogs(qtbot, people_db: Path, monkeypatch) ->
         if leftover and not NOT_TEXT.fullmatch(text.replace("&", "").strip()):
             outside.append((kind, text))
     assert outside == [], "\n".join(map(repr, outside))
+
+
+def test_progress_goes_at_most_five_times_a_second() -> None:
+    """Dono 26/11 (como no Go): o andamento vai para a tela no maximo 5 vezes por segundo, o primeiro e o ultimo sempre."""
+    sent, now = [], [0.0]
+    progress = paced(lambda done, total, text: sent.append(done), lambda: now[0])
+    steps = ((1, 287, 0), (2, 287, 10), (3, 287, 199), (4, 287, 200), (5, 287, 350), (287, 287, 360), (40, 0, 370), (41, 0, 560))
+    for done, total, ms in steps:
+        now[0] = ms / 1000
+        progress(done, total, "")
+    assert sent == [1, 4, 287, 41]

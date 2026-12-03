@@ -3,7 +3,7 @@
 mod tests {
     use crate::backend::access::{self, Reader, choose_reader, parse_pg_schema, pg_to_duck};
     use crate::backend::converted;
-    use crate::backend::db_manager::{DBManager, Filter, Step, search_condition, where_clause};
+    use crate::backend::db_manager::{DBManager, Filter, Pace, Step, search_condition, where_clause};
     use serde_json::json;
     use crate::backend::export::{self, EXCEL_MAX_DATA_ROWS, SheetNamer, Source, Summary};
     use crate::backend::sqlite_io::duck_type;
@@ -200,6 +200,16 @@ mod tests {
         let script = manager.run_sql("SELECT 1 AS one;\n\nSELECT count(*) AS n FROM points;", 10);
         assert_eq!(script.map(|r| r.columns.iter().map(|c| c.name.clone()).collect::<Vec<_>>()), Ok(vec!["n".to_string()]));
         assert_eq!(manager.run_sql("SELECT 1; DELETE FROM points; SELECT 2", 10).unwrap_err(), "[[err.sqlReadOnly]]");
+    }
+
+    // dono 26/11 (como no Go): o andamento vai para a tela no maximo 5 vezes por segundo, o primeiro e o ultimo sempre
+    #[test]
+    fn progress_goes_at_most_five_times_a_second() {
+        let (mut pace, t0) = (Pace::default(), std::time::Instant::now());
+        let steps = [(1, 287, 0, true), (2, 287, 10, false), (3, 287, 199, false), (4, 287, 200, true), (5, 287, 350, false)];
+        for (done, total, ms, want) in steps.into_iter().chain([(287, 287, 360, true), (40, 0, 370, false), (41, 0, 560, true)]) {
+            assert_eq!(pace.due(done, total, t0 + std::time::Duration::from_millis(ms)), want, "{done} de {total} aos {ms} ms");
+        }
     }
 
     // coluna Linhas: uma tabela que nao da para contar (view de um .duckdb sobre um CSV que sumiu) fica sem numero e o

@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 // NIVEL BASICO: Struct que representa schema de uma coluna
 // NIVEL TECNICO: Serializable for JSON responses to frontend
@@ -312,6 +313,28 @@ pub(crate) fn rows_to_json(
 pub enum Step {
     Read,
     Convert,
+}
+
+// NIVEL BASICO: no maximo um evento de andamento a cada 200 ms (5 por segundo, como o Go), sempre o primeiro e o ultimo
+// de cada etapa: cada evento passa pela thread da janela, e um por tabela a ocupa sem mostrar nada a mais
+#[derive(Default)]
+pub struct Pace(Option<Instant>);
+
+impl Pace {
+    pub fn due(&mut self, done: usize, total: usize, now: Instant) -> bool {
+        let soon = self.0.is_some_and(|last| now.duration_since(last) < Duration::from_millis(200));
+        if soon && done > 1 && (total == 0 || done < total) {
+            return false;
+        }
+        self.0 = Some(now);
+        true
+    }
+
+    pub fn send(&mut self, done: usize, total: usize, emit: impl FnOnce()) {
+        if self.due(done, total, Instant::now()) {
+            emit();
+        }
+    }
 }
 
 // NIVEL BASICO: Resultado da abertura: por onde foi lido e o SQLite convertido (so Access)

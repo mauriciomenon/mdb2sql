@@ -10,6 +10,10 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   the Go version (there Ctrl+Enter starts a new line).
 - The four versions, SQL tab: a template added after SQL that did not end with a semicolon puts the semicolon there.
   Run then reads both commands and shows the result of the last one; it was a syntax error.
+- Python version: the path field shows the file from the start of the opening (command line, Open..., Reload), as
+  in the other versions; it stayed empty until the file had opened.
+- Python and Tauri versions: the progress of an opening, an export and a term search reaches the screen at most 5
+  times a second (the first and the last always), as in the Go version; it was one update per table.
 
 ## 1.5.0 (2026-12-03)
 

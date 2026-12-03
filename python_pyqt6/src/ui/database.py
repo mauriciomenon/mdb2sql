@@ -127,6 +127,7 @@ class DatabaseFile:
         self.open_database(self.current_db_path)
 
     def open_database(self, db_path: Path) -> None:
+        self.path_edit.setText(str(db_path))  # o caminho no campo desde o inicio (argumento, Abrir..., F5), como nas outras
         if not db_path.is_file():  # uma pasta tambem: o motor daria o texto do sistema
             self._set_message(self.status_label, tr("status.not_found", path=str(db_path)), error=True)
             return
