@@ -128,7 +128,11 @@ export function attachCommands(s) {
   // grade, Ctrl+C copia a celula, Ctrl+Shift+C a linha e Espaco marca a linha (Grid.svelte).
   // Com um dialogo aberto so valem as teclas dele; F5 nunca recarrega a pagina do webview (a tela voltaria do zero)
   function shortcut(e) {
-    if (e.key === 'Escape') (s.openMenu = null), (s.contextMenu = null);
+    // Esc fecha o menu aberto; sem menu nem dialogo, durante a abertura de um arquivo, pergunta se cancela (decisao 5)
+    if (e.key === 'Escape') {
+      if (!s.openMenu && !s.contextMenu && s.opening && !document.querySelector('dialog[open]')) s.askCancelOpen();
+      (s.openMenu = null), (s.contextMenu = null);
+    }
     if (e.key === 'F5') e.preventDefault();
     const key = e.key.toLowerCase();
     if (document.querySelector('dialog[open]') || e.altKey) {

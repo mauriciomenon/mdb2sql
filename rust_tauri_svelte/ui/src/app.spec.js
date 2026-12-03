@@ -694,6 +694,64 @@ test('export and save progress say Export / Save and the file name, as Python; t
   await waitFor(() => expect(progress.open).toBe(false));
 });
 
+// decisao 5: abrir (ou converter) mostra na barra de baixo a frase, o progresso e um Cancelar com cara de texto, com a
+// tela livre (nenhuma janela); o Cancelar cancela na hora; Esc pergunta "Cancel opening {name}?" com o Nao por padrao
+// (Enter, Esc e o X continuam abrindo) e o Sim cancela: aviso na barra e no Log, o banco de antes continua aberto
+test('open wait: progress and a discreet Cancel in the status bar; Esc asks first, No by default', async () => {
+  await openApp();
+  backend.load_database = hold('load_database');
+  backend.cancel_open = () => held.load_database.at(-1).reject('[[err.openCancelled]]');
+  const footer = () => document.querySelector('footer.statusbar');
+  const bar = () => footer().querySelector('progress');
+  const cancel = () => footer().querySelector('.open-cancel');
+  expect([bar(), cancel()]).toEqual([null, null]); // so durante a abertura
+  await openPath('C:\\db\\DB3.accdb');
+  await waitFor(() => expect(held.load_database).toHaveLength(1));
+  expect(statusText()).toBe('Opening the database');
+  expect([cancel().textContent, bar().hasAttribute('value'), document.querySelector('dialog[open]')]).toEqual(['Cancel', false, null]);
+  await handlers['open-progress']({ payload: { step: 'read', done: 2, total: 4, item: 'BETA' } });
+  await waitFor(() => expect(statusText()).toBe('Reading Access table 3 of 4: BETA'));
+  expect([bar().max, bar().value]).toEqual([8, 2]); // uma barra para as duas etapas
+  await handlers['open-progress']({ payload: { step: 'convert', done: 1, total: 4, item: 'ALPHA' } });
+  await waitFor(() => expect([statusText(), bar().value]).toEqual(['Writing SQLite table 2 of 4: ALPHA', 5]));
+  // Esc com um menu aberto so fecha o menu
+  await fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'File' }));
+  await closeMenus();
+  expect([document.querySelector('.dropdown'), dialog('ask').open]).toEqual([null, false]);
+  const ask = dialog('ask');
+  for (const how of ['enter', 'esc', 'x']) {
+    await key('Escape');
+    await waitFor(() => expect(document.activeElement).toBe(ask.querySelector('button.default')));
+    expect([ask.querySelector('h2').textContent, ask.querySelector('p').textContent, labels(ask.querySelector('.actions'))]).toEqual(['Open database', 'Cancel opening DB3.accdb?', ['Yes', 'No']]);
+    expect(document.activeElement.textContent).toBe('No');
+    if (how === 'enter') await fireEvent.click(document.activeElement);
+    else if (how === 'esc') await fireEvent(ask, new Event('cancel', { cancelable: true }));
+    else await fireEvent.click(ask.querySelector('.dialog-x'));
+    expect([ask.open, count('cancel_open'), statusText()]).toEqual([false, 0, 'Writing SQLite table 2 of 4: ALPHA']);
+  }
+  await key('Escape');
+  await waitFor(() => expect(ask.open).toBe(true));
+  await fireEvent.click(within(ask).getByRole('button', { name: 'Yes' }));
+  await waitFor(() => expect(statusText()).toBe('Opening cancelled: DB3.accdb'));
+  expect([count('cancel_open'), footer().classList.contains('warning'), bar(), cancel()]).toEqual([1, true, null, null]);
+  expect(names()).toEqual(['ALPHA', 'BETA']);
+  // o Cancelar da barra cancela na hora, sem pergunta
+  await openPath('C:\\db\\DB3.accdb');
+  await waitFor(() => expect(held.load_database).toHaveLength(2));
+  await fireEvent.click(cancel());
+  await waitFor(() => expect(cancel()).toBeNull());
+  expect([count('cancel_open'), ask.open]).toEqual([2, false]);
+  // a abertura que termina com a pergunta na tela leva a pergunta embora, e o arquivo abre
+  await openPath('C:\\db\\u.duckdb');
+  await waitFor(() => expect(held.load_database).toHaveLength(3));
+  await key('Escape');
+  await waitFor(() => expect(ask.open).toBe(true));
+  held.load_database[2].resolve(opened('C:\\db\\u.duckdb', ['ALPHA']));
+  await waitFor(() => expect(names()).toEqual(['ALPHA']));
+  expect([ask.open, count('cancel_open')]).toEqual([false, 2]);
+  expect(await logText()).toContain('Opening cancelled: DB3.accdb');
+});
+
 // padrao dos dialogos 01/12 (TA-A8, TA-A9, decisoes 2, 3, 11 e 14): Configuracoes > Preferencias do tamanho da maior aba
 // (as duas paginas montadas no mesmo lugar, a outra invisivel, inerte e fora da leitura de tela), minimo de 460 px; as
 // da aba, minimo de 340 px; as abas como as da janela; OK sem cor de destaque e da largura padrao; o X = Cancelar

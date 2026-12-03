@@ -848,6 +848,33 @@ mod tests {
         }
     }
 
+    // decisao 5: o Cancelar da abertura para a conversao do Access na proxima tabela, na leitura ou na gravacao do
+    // SQLite, com o erro do catalogo (sem o prefixo do leitor); o banco aberto antes continua aberto e a abertura
+    // seguinte comeca sem o pedido antigo
+    #[test]
+    fn cancelling_stops_the_access_conversion_at_the_next_table_and_keeps_the_open_database() {
+        let dir = tempdir().unwrap();
+        let before = dir.path().join("before.duckdb");
+        duckdb::Connection::open(&before).unwrap().execute_batch("CREATE TABLE kept (a INTEGER)").unwrap();
+        let manager = DBManager::new();
+        manager.connect(before.to_str().unwrap(), &mut no_progress()).unwrap();
+        let mdb = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("data").join("sample.mdb");
+        for at in [Step::Read, Step::Convert] {
+            let mut seen = Vec::new();
+            let stopped = manager.connect_with(mdb.to_str().unwrap(), Some("mdbtools"), &mut |step, done, _, _| {
+                seen.push((step, done));
+                if step == at {
+                    manager.cancel_open.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
+            });
+            assert_eq!(stopped.err(), Some("[[err.openCancelled]]".to_string()), "{at:?}");
+            assert_eq!(seen.last(), Some(&(at, 0)), "{at:?}: no table after the one it was cancelled at");
+            assert_eq!(manager.list_tables().unwrap(), ["kept"]);
+        }
+        let opened = manager.connect_with(mdb.to_str().unwrap(), Some("mdbtools"), &mut no_progress());
+        assert_eq!(opened.map(|o| o.source), Ok("mdbtools → SQLite".to_string()));
+    }
+
     // .mdb pequeno versionado (tests/data/sample.mdb, scripts/make_test_mdb.ps1): pelo mdbtools vira um SQLite
     // com os tipos e os NULL preservados, e o app le dali. Roda em qualquer maquina com o mdbtools (embutido ou PATH).
     #[test]

@@ -181,6 +181,8 @@ export class AppState {
   // "linhas 1 a 100": a primeira e a ultima linha da pagina na tela
   range = $derived({ table: this.selectedTable, from: this.fmt(this.offset + 1), to: this.fmt(this.offset + this.rows.length) });
   busy = $state(false);
+  opening = $state(''); // nome do arquivo que esta abrindo: a barra de baixo mostra o progresso e o Cancelar (decisao 5)
+  openWork = $state.raw(null); // { done, total } das tabelas do Access na abertura; null: sem progresso para mostrar
 
   // linhas marcadas de cada tabela (Map tabela -> linhas, cada uma com a identidade em ROW_ID), enquanto o arquivo
   // estiver aberto; ficam sempre no topo da grade, qualquer que seja a pesquisa
@@ -231,6 +233,8 @@ export class AppState {
   // acao
   unread = $derived(this.logOpen ? [] : unreadEntries(this.log.slice(this.seen)));
   headline = $derived.by(() => {
+    // abrindo um arquivo: a frase da abertura, ao lado do progresso e do Cancelar (decisao 5)
+    if (this.opening) return { text: this.statusText, full: this.statusText, level: 'info' };
     const pick = importantEntry(this.unread);
     // full: o texto inteiro, na dica da barra (decisao 7: a barra tem uma linha so)
     if (pick) return { text: statusLine(this.entryText(pick)), full: this.entryText(pick), level: pick.level };

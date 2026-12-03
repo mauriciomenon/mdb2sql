@@ -157,6 +157,12 @@ async fn load_database(app: AppHandle, db_path: String, saved: Option<String>) -
     .await
 }
 
+// NIVEL BASICO: Cancelar da abertura: a conversao do Access para na proxima tabela ([[err.openCancelled]]); o banco de antes fica
+#[tauri::command]
+fn cancel_open(state: State<'_, AppState>) {
+    state.db_manager.cancel_open.store(true, Ordering::SeqCst);
+}
+
 // NIVEL BASICO: O que load_database faz, sem a janela: abre, troca o estado (pesquisa de termos, convertido) e lista as
 // tabelas. Se falhar, o banco anterior e o resultado dele continuam
 fn open_database(state: &AppState, db_path: String, saved: Option<String>, progress: &mut dyn FnMut(Step, usize, usize, &str)) -> Result<Opened, String> {
@@ -692,6 +698,7 @@ fn main() {
             export,
             export_existing,
             cancel_export,
+            cancel_open,
             search_terms,
             cancel_terms,
             terms_rows,

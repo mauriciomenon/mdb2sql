@@ -14,7 +14,7 @@ use duckdb::{Connection, Rows, ffi};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 // NIVEL BASICO: Struct que representa schema de uma coluna
@@ -483,25 +483,27 @@ pub(crate) fn rolled_back<T>(conn: &Connection, f: impl FnOnce(&Connection) -> R
 // grava o SQLite com os tipos declarados (mesmo gravador do Exportar > SQLite). Devolve o arquivo, o leitor e o
 // proprio DuckDB, que vira o motor da sessao: o SQLite foi gravado dele (mesmos dados e tipos; teste com o .mdb e com
 // o DB4) e reler o arquivo so custava tempo (REGRA_DESEMPENHO: sem conversao dupla). Em erro o temporario some.
+// stopped: o Cancelar da abertura (decisao 5); a conversao para entre uma tabela e outra, na leitura e na gravacao, e
+// o erro e so OPEN_CANCELLED (sem o prefixo do leitor)
 fn convert_access(
     path: &str,
     reader: Option<&str>,
     progress: &mut dyn FnMut(Step, usize, usize, &str),
+    stopped: &dyn Fn() -> bool,
 ) -> Result<(Converted, String, Engine), String> {
+    let cancelled = |e: String| if stopped() { OPEN_CANCELLED.to_string() } else { e };
+    let mut step = |step, d: usize, t: usize, i: &str| if stopped() { Err(String::new()) } else { Ok(progress(step, d, t, i)) };
     let scratch = new_duckdb()?;
-    let used = access::import(&scratch.conn, path, reader, &mut |d, t, i| progress(Step::Read, d, t, i))?;
+    let used = access::import(&scratch.conn, path, reader, &mut |d, t, i| step(Step::Read, d, t, i)).map_err(cancelled)?;
     let tables = list_tables(&scratch.conn)?;
     let name = Path::new(path).file_stem().map_or("access".into(), |s| s.to_string_lossy().into_owned());
     let file = converted::new_temp_path(&format!("{name}.sqlite"), Path::new(path).parent())?;
-    let written = sqlite_io::export(&scratch.conn, &tables, &file, &mut |d, t, i| {
-        progress(Step::Convert, d, t, i);
-        Ok(())
-    });
+    let written = sqlite_io::export(&scratch.conn, &tables, &file, &mut |d, t, i| step(Step::Convert, d, t, i));
     if let Err(e) = written {
         // o erro da gravacao e o que o usuario precisa ver; um arquivo que nao saiu tem o prefixo deste processo: na
         // pasta temporaria, a saida do app (remove_own) ou a proxima abertura (clean_stale) o apaga
         let _ = std::fs::remove_file(&file);
-        return Err(format!("SQLite: {e}"));
+        return Err(cancelled(format!("SQLite: {e}")));
     }
     Ok((Converted::new(file), used, scratch))
 }
@@ -650,7 +652,12 @@ pub struct DBManager {
     pub(crate) open: Mutex<Option<OpenDb>>,
     // sobe a cada abertura que deu certo e ao fechar: a contagem de linhas do banco anterior ve o numero mudar e para
     opened: Arc<AtomicU64>,
+    // o Cancelar da abertura (barra de baixo): a conversao do Access em andamento para na proxima tabela
+    pub cancel_open: AtomicBool,
 }
+
+// o erro da abertura cancelada: a interface mostra o aviso "Abertura cancelada: <arquivo>"
+pub const OPEN_CANCELLED: &str = "[[err.openCancelled]]";
 
 impl DBManager {
     // NIVEL BASICO: Cria novo DBManager sem conectar
@@ -658,6 +665,7 @@ impl DBManager {
         DBManager {
             open: Mutex::new(None),
             opened: Arc::new(AtomicU64::new(0)),
+            cancel_open: AtomicBool::new(false),
         }
     }
 
@@ -726,7 +734,8 @@ impl DBManager {
             // so a lista: cada tabela vai para o DuckDB quando alguem precisa dela (load)
             Format::Sqlite => (new_duckdb()?, "SQLite".to_string(), "memory", Some(SqliteFile::open(Path::new(&path))?)),
             Format::Access => {
-                let (lite, used, engine) = convert_access(&path, reader, progress)?;
+                self.cancel_open.store(false, Ordering::SeqCst);
+                let (lite, used, engine) = convert_access(&path, reader, progress, &|| self.cancel_open.load(Ordering::SeqCst))?;
                 converted = Some(lite);
                 // seta Unicode na tela (regra do dono), nunca ">" nem "->"
                 (engine, format!("{used} → SQLite"), "memory", None)

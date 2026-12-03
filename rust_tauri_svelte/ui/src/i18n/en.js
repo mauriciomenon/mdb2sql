@@ -64,6 +64,7 @@ export default {
   'help.about': 'About mdb2sql',
 
   'open.title': 'Open database',
+  'open.cancelAsk': 'Cancel opening {name}?',
   'open.all': 'All databases',
   'open.access': 'Access (.accdb, .mdb)',
   'open.sqlite': 'SQLite (.sqlite, .sqlite3, .db)',
@@ -226,6 +227,7 @@ export default {
 
   'status.noDatabase': 'No database loaded',
   'status.opening': 'Opening the database',
+  'status.openCancelled': 'Opening cancelled: {name}',
   'status.opened': 'Loaded: {name} ({count} {count|table|tables})',
   'status.openFailed': 'Could not open the file',
   'status.read': 'Reading Access table {done} of {total}: {item}',
@@ -266,6 +268,7 @@ export default {
   'err.noConverted': 'There is no converted SQLite',
   'err.exportCancelled': 'Export cancelled',
   'err.searchCancelled': 'Search cancelled',
+  'err.openCancelled': 'Opening cancelled',
   'err.countRows': 'Could not count the rows of',
   'status.error': 'Error',
   'status.tableError': 'Error loading table',

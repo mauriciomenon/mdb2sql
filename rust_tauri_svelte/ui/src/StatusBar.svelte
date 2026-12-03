@@ -1,7 +1,7 @@
 <script>
   // NIVEL BASICO: Embaixo: o painel do Log (aberto pelas setas, Exibir > Log ou Ctrl+L) e a barra de status com a linha
   // mais importante, os nao lidos, as colunas ocultas e o modo de leitura. O log e a barra sao estado do App
-  let { t, logOpen, setLog, copyLog, log, logText, headline, unread, hidden, source, openStatusMenu } = $props();
+  let { t, logOpen, setLog, copyLog, log, logText, headline, unread, hidden, source, openStatusMenu, opening, openWork, cancelOpen } = $props();
 
   let logArea = $state();
   // o log rola sozinho para a ultima mensagem
@@ -41,6 +41,11 @@
       onclick={() => setLog(!logOpen)}>{logOpen ? '▾' : '▴'}</button
     >
     <button type="button" class="message" title={headline.full} onclick={() => setLog(true)}>{headline.text}</button>
+    {#if opening}
+      <!-- abrindo um arquivo (decisao 5): o progresso e um Cancelar com cara de texto, so enquanto abre; a tela fica livre -->
+      {#if openWork?.total}<progress max={openWork.total} value={openWork.done}></progress>{:else}<progress></progress>{/if}
+      <button type="button" class="open-cancel" onclick={cancelOpen}>{t('common.cancel')}</button>
+    {/if}
     {#if unread.length}<span class="badge" title={t('log.unread', { count: unread.length })}>{unread.length}</span>{/if}
     {#if hidden.size}<span class="source">{t(hidden.size === 1 ? 'status.hiddenOne' : 'status.hiddenMany', { count: hidden.size })}</span>{/if}
     {#if source}<span class="source" title={t('status.viaTip')}>{t('status.via', { source })}</span>{/if}
@@ -95,8 +100,22 @@
     line-height: 1;
   }
 
-  .log-toggle:hover {
+  .log-toggle:hover,
+  .open-cancel:hover {
     color: var(--text);
+  }
+
+  /* abertura de um arquivo: o progresso e o Cancelar discreto (texto da barra, sem fundo nem cor) */
+  .statusbar progress {
+    width: 120px;
+  }
+
+  .open-cancel {
+    padding: 0 6px;
+    border-color: transparent;
+    background: none;
+    color: inherit;
+    font: inherit;
   }
 
   .statusbar {

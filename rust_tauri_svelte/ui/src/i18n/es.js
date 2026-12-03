@@ -64,6 +64,7 @@ export default {
   'help.about': 'Acerca de mdb2sql',
 
   'open.title': 'Abrir base de datos',
+  'open.cancelAsk': '¿Cancelar la apertura de {name}?',
   'open.all': 'Todas las bases de datos',
   'open.access': 'Access (.accdb, .mdb)',
   'open.sqlite': 'SQLite (.sqlite, .sqlite3, .db)',
@@ -227,6 +228,7 @@ export default {
 
   'status.noDatabase': 'Ninguna base de datos abierta',
   'status.opening': 'Abriendo la base de datos',
+  'status.openCancelled': 'Apertura cancelada: {name}',
   'status.opened': 'Abierto: {name} ({count} {count|tabla|tablas})',
   'status.openFailed': 'No se pudo abrir el archivo',
   'status.read': 'Leyendo tabla de Access {done} de {total}: {item}',
@@ -268,6 +270,7 @@ export default {
   'err.noConverted': 'No hay SQLite convertido',
   'err.exportCancelled': 'Exportación cancelada',
   'err.searchCancelled': 'Búsqueda cancelada',
+  'err.openCancelled': 'Apertura cancelada',
   'err.countRows': 'No se pudieron contar las filas de',
   'status.error': 'Error',
   'status.tableError': 'Error al cargar la tabla',

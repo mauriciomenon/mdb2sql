@@ -140,6 +140,8 @@ export function attachDatabase(s) {
     if (!path) return s.browse();
     s.dbPath = path;
     s.busy = true;
+    s.opening = baseName(path);
+    s.openWork = null;
     const discarded = s.converted ? baseName(s.openedPath) : '';
     s.showStatus('status.opening');
     try {
@@ -147,6 +149,7 @@ export function attachDatabase(s) {
       const key = s.isAccess(path) ? await invoke('file_key', { path }) : null;
       const saved = await s.savedSqlite(key);
       const opened = await invoke('load_database', { dbPath: path, saved });
+      endOpening(); // abriu: nada mais a cancelar
       if (discarded) s.note('info', { key: 'status.discarded', values: { name: discarded } });
       s.tables = opened.tables;
       s.tableRows = new Map();
@@ -176,11 +179,38 @@ export function attachDatabase(s) {
         s.countRows();
       }
     } catch (err) {
+      // o Cancelar da abertura: aviso, nao erro, e o banco de antes continua aberto (decisao 5)
+      if (String(err) === '[[err.openCancelled]]') s.showWarning('status.openCancelled', { name: baseName(path) });
       // arquivo que nao existe: so 'Arquivo nao encontrado: {caminho}' (secao 14), sem o 'Nao foi possivel abrir'
-      s.showError(err, String(err).startsWith('[[err.badPath]]') ? undefined : 'status.openFailed');
+      else s.showError(err, String(err).startsWith('[[err.badPath]]') ? undefined : 'status.openFailed');
     } finally {
       s.busy = false;
+      endOpening();
     }
+  }
+
+  // a abertura acabou (abriu, falhou ou foi cancelada): o progresso e o Cancelar saem da barra de baixo e a pergunta
+  // do Esc, se estiver na tela, some
+  function endOpening() {
+    s.opening = '';
+    if (s.question?.forOpen) s.reply(null);
+  }
+
+  // NIVEL BASICO: Progresso da abertura do Access (evento open-progress): a frase da etapa na barra de baixo (e no Log,
+  // na 1a tabela) e a barra de progresso, uma so para as duas etapas (ler o Access, gravar o SQLite)
+  function openProgress(p) {
+    s.status = [`status.${p.step}`, { done: p.done + 1, total: p.total, item: p.item }];
+    if (p.done === 0) s.note('info', { key: s.status[0], values: s.status[1] });
+    s.openWork = { done: (p.step === 'convert' ? p.total : 0) + p.done, total: 2 * p.total };
+  }
+
+  // NIVEL BASICO: O Cancelar da barra de baixo, so durante a abertura: cancela na hora. O Esc pergunta antes
+  // "Cancelar a abertura de <arquivo>?", Sim / Nao com o Nao por padrao (Enter, Esc e o X continuam abrindo)
+  const cancelOpen = () => invoke('cancel_open');
+  async function askCancelOpen() {
+    const buttons = [{ id: 'yes', key: 'common.yes', right: true }, { id: 'no', key: 'common.no', primary: true, right: true }];
+    const choice = await s.ask({ title: s.t('open.title'), text: s.t('open.cancelAsk', { name: s.opening }), x: 'common.no', forOpen: true, buttons });
+    if (choice === 'yes') await cancelOpen();
   }
 
   // NIVEL BASICO: Coluna Linhas da lista de tabelas, contada no backend depois que a lista e a 1a tabela aparecem.
@@ -251,5 +281,5 @@ export function attachDatabase(s) {
     s.openDatabase();
   }
 
-  Object.assign(s, { quit, savedSqlite, rememberSaved, save, resetTable, openDatabase, countRows, closeDatabase, browse, reload });
+  Object.assign(s, { quit, savedSqlite, rememberSaved, save, resetTable, openDatabase, openProgress, cancelOpen, askCancelOpen, countRows, closeDatabase, browse, reload });
 }

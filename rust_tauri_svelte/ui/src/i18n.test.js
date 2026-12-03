@@ -151,6 +151,9 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['tables.filter', { count: 3 }, 'sidebar.filter', [3]],
     ['status.query', { rows: 5 }, 'info.sql', [5]],
     ['log.unread', { count: 2 }, 'log.unread', [2]],
+    // 1.5.0, decisao 5: a pergunta do Esc e o aviso da abertura cancelada
+    ['open.cancelAsk', { name: 'x.mdb' }, 'dlg.openCancel', ['x.mdb']],
+    ['status.openCancelled', { name: 'x.mdb' }, 'status.openCancelled', ['x.mdb']],
     ['data.showing', { table: 'T', shown: 1, total: 2 }, 'info.showing', ['T', 1, 2]],
   ];
   // um item que o Go deixou de ter (a chave saiu do catalogo dele) nao tem com o que comparar

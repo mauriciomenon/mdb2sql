@@ -44,10 +44,7 @@
     const stored = THEMES.findIndex(([, value]) => value === s.loadSetting(s.THEME_KEY));
     if (stored > 0) s.setTheme(stored);
     const stops = [
-      listen('open-progress', ({ payload: p }) => {
-        s.status = [`status.${p.step}`, { done: p.done + 1, total: p.total, item: p.item }];
-        if (p.done === 0) s.note('info', { key: s.status[0], values: s.status[1] });
-      }),
+      listen('open-progress', ({ payload }) => s.openProgress(payload)),
       listen('export-progress', ({ payload }) => {
         if (s.progress) s.progress = { ...s.progress, ...payload };
       }),
@@ -157,7 +154,7 @@
     </main>
   </div>
 
-  <StatusBar t={s.t} logOpen={s.logOpen} setLog={s.setLog} copyLog={s.copyLog} log={s.log} logText={s.logText} headline={s.headline} unread={s.unread} hidden={s.hidden} source={s.source} openStatusMenu={s.openStatusMenu} />
+  <StatusBar t={s.t} logOpen={s.logOpen} setLog={s.setLog} copyLog={s.copyLog} log={s.log} logText={s.logText} headline={s.headline} unread={s.unread} hidden={s.hidden} source={s.source} openStatusMenu={s.openStatusMenu} opening={s.opening} openWork={s.openWork} cancelOpen={s.cancelOpen} />
 
   {#if s.contextMenu?.table}
     {@const text = s.t(s.favorites.has(s.contextMenu.table) ? 'fav.remove' : 'fav.add')}

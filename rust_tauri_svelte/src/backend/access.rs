@@ -78,12 +78,13 @@ pub fn mdbtools_embedded() -> bool {
 }
 
 // NIVEL BASICO: Copia todas as tabelas do Access para o DuckDB; devolve o leitor usado
-// forced: "odbc", "mdbtools" ou None (escolha automatica; ver choose_reader)
+// forced: "odbc", "mdbtools" ou None (escolha automatica; ver choose_reader). progress roda a cada tabela e devolve Err
+// para cancelar (o Cancelar da abertura)
 pub fn import(
     duck: &duckdb::Connection,
     path: &str,
     forced: Option<&str>,
-    progress: &mut dyn FnMut(usize, usize, &str),
+    progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
 ) -> Result<String, String> {
     // o mdbtools so e extraido quando e ele o leitor; a pasta preparada pela escolha e a usada na leitura
     let mut tools = None;
@@ -100,7 +101,7 @@ pub fn import(
 // a) ODBC (so Windows)
 
 #[cfg(not(windows))]
-fn import_odbc(_: &duckdb::Connection, _: &str, _: &mut dyn FnMut(usize, usize, &str)) -> Result<(), String> {
+fn import_odbc(_: &duckdb::Connection, _: &str, _: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<(), String> {
     Err("the Access ODBC driver exists only on Windows".into())
 }
 
@@ -147,7 +148,7 @@ fn odbc_column(data_type: DataType) -> (String, Fetch) {
 }
 
 #[cfg(windows)]
-fn import_odbc(duck: &duckdb::Connection, path: &str, progress: &mut dyn FnMut(usize, usize, &str)) -> Result<(), String> {
+fn import_odbc(duck: &duckdb::Connection, path: &str, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<(), String> {
     let err = |e: odbc_api::Error| e.to_string();
     let env = environment().map_err(err)?;
     let conn_str = format!(
@@ -167,7 +168,7 @@ fn import_odbc(duck: &duckdb::Connection, path: &str, progress: &mut dyn FnMut(u
     tables.sort();
 
     for (i, table) in tables.iter().enumerate() {
-        progress(i, tables.len(), table);
+        progress(i, tables.len(), table)?;
         let mut cursor = conn
             .execute(&format!("SELECT * FROM [{table}]"), (), None)
             .map_err(|e| format!("{table}: {e}"))?
@@ -385,7 +386,7 @@ fn import_mdbtools(
     duck: &duckdb::Connection,
     dir: &Path,
     path: &str,
-    progress: &mut dyn FnMut(usize, usize, &str),
+    progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut tables_cmd = mdb_tool(dir, "mdb-tables");
     tables_cmd.args(["-1", path]);
@@ -429,7 +430,10 @@ fn import_mdbtools(
         drop(sender);
         // into_iter: o receptor vive dentro deste bloco; um erro (?) o fecha antes do scope esperar os workers
         for (done, (i, csv)) in finished.into_iter().enumerate() {
-            progress(done, tables.len(), &tables[i]);
+            if let Err(cancelled) = progress(done, tables.len(), &tables[i]) {
+                let _ = csv.map(std::fs::remove_file); // cancelado: o CSV desta tabela nao fica para tras
+                return Err(cancelled);
+            }
             let csv = csv?;
             let loaded = load_csv(duck, &csv, &tables[i], schema.get(&tables[i].to_lowercase()));
             // o CSV ja foi lido; um que nao sair (preso pelo antivirus) a saida do app (remove_own) ou a proxima
