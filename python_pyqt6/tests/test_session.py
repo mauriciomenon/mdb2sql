@@ -411,9 +411,15 @@ def test_open_wait_has_progress_a_discreet_cancel_and_esc_asks_with_no_as_defaul
     assert "Loaded: people.duckdb (2 tables)" in win.log_view.toPlainText() and win.open_cancel.isHidden()
     assert QApplication.activeModalWidget() is None and win._cancel_box is None and win.manager is not None
     go.clear()  # outro arquivo cancelado: o banco de antes continua aberto, com a tabela na tela
+    win.terms_edit.setPlainText("Ana")
+    jobs = (win.save_as_action, win.export_table_actions[0], win.terms_run_button)
+    assert all(job.isEnabled() for job in jobs)
     win._open_chosen(Path(shutil.copy(people_db, people_db.with_name("other.duckdb"))))
     qtbot.waitUntil(lambda: win.progress.maximum() == 4, timeout=30000)
+    # enquanto o outro abre, Salvar, Exportar e Pesquisar termos esperam: o banco de antes fecharia no meio (PR 28)
+    assert [job.isEnabled() for job in jobs] == [False, False, False] and win.templates_action.isEnabled()
     win.open_cancel.click()
+    assert all(job.isEnabled() for job in jobs)
     qtbot.waitUntil(lambda: win._busy == 0, timeout=30000)
     assert win.current_db_path == people_db and win.loaded_table is not None and win.stack.currentWidget() is win.tabs
 

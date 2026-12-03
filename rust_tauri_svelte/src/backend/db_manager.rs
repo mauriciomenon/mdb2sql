@@ -712,6 +712,8 @@ impl DBManager {
         progress: &mut dyn FnMut(Step, usize, usize, &str),
     ) -> Result<Connected, String> {
         let path = self.validate_database_path(db_path)?;
+        // o Cancelar vale para esta abertura inteira, em qualquer formato; o pedido de uma abertura anterior nao
+        self.cancel_open.store(false, Ordering::SeqCst);
 
         let mut format = format_of(Path::new(&path)).expect("validated extension");
         // .db tambem e extensao comum de SQLite: decide pelo cabecalho do arquivo
@@ -734,13 +736,17 @@ impl DBManager {
             // so a lista: cada tabela vai para o DuckDB quando alguem precisa dela (load)
             Format::Sqlite => (new_duckdb()?, "SQLite".to_string(), "memory", Some(SqliteFile::open(Path::new(&path))?)),
             Format::Access => {
-                self.cancel_open.store(false, Ordering::SeqCst);
                 let (lite, used, engine) = convert_access(&path, reader, progress, &|| self.cancel_open.load(Ordering::SeqCst))?;
                 converted = Some(lite);
                 // seta Unicode na tela (regra do dono), nunca ">" nem "->"
                 (engine, format!("{used} → SQLite"), "memory", None)
             }
         };
+        // Cancelar que chegou depois da ultima tabela, ou abrindo SQLite/DuckDB: nada troca, o banco de antes fica (o
+        // SQLite convertido desta abertura some com o Drop)
+        if self.cancel_open.load(Ordering::SeqCst) {
+            return Err(OPEN_CANCELLED.to_string());
+        }
         let mut open = lock(&self.open);
         *open = Some(OpenDb { engine, path, catalog, sqlite });
         self.opened.fetch_add(1, Ordering::SeqCst);

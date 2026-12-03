@@ -71,11 +71,13 @@ class DatabaseFile:
             item.setEnabled(not opening)
         self.open_cancel.setVisible(opening)
         self.open_esc.setEnabled(opening)
-        if opening:
-            return
-        if self._opening is not None:
+        if self._opening is not None and not opening:
             self._opening[0].set()  # abertura trocada por outra, fechada ou cancelada: a conversao para na proxima tabela
             self._opening = None
+        self._update_export_actions()  # salvar, exportar e pesquisar termos esperam a abertura (o banco de antes fecha)
+        self._update_run_actions()
+        if opening:
+            return
         self.progress.setRange(0, 0)  # de volta a indeterminado (os outros trabalhos nao informam percentual)
         if self._cancel_box is not None:
             self._cancel_box.reject()  # a abertura terminou com a pergunta na tela: nada mais a cancelar

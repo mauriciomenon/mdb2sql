@@ -36,7 +36,8 @@ class Exporting:
     """Arquivo > Salvar / Salvar como... e Exportar."""
 
     def _update_export_actions(self) -> None:
-        opened = self.manager is not None
+        # abrindo outro arquivo: o banco de antes segue na tela, mas salvar e exportar esperam (a troca o fecha)
+        opened = self.manager is not None and self._opening is None
         for action in (self.save_action, self.save_as_action, *self.export_db_schema_actions):
             action.setEnabled(opened)
         self.export_all_csv_action.setEnabled(opened and bool(self.table_list.topLevelItemCount()))
@@ -54,7 +55,7 @@ class Exporting:
         self.marked_menu.setEnabled(marked)
         self.mark_action.setEnabled(self.manager is not None and self.loaded_table is not None)
         self.favorite_action.setEnabled(self.manager is not None and self.loaded_table is not None)
-        self.templates_action.setEnabled(opened)  # sem banco a aba SQL nao esta na tela: a lista abria solta
+        self.templates_action.setEnabled(self.manager is not None)  # sem banco a aba SQL nao esta na tela: a lista abria solta
         report = self.manager is not None and self.terms_result is not None and bool(self.terms_result["hits"])
         for action in (*self.export_terms_actions, self.copy_hits_action):
             action.setEnabled(report)

@@ -43,7 +43,7 @@ export function attachSearch(s) {
 
   // Modelos... da aba SQL (1.5.0): o modelo, com a tabela aberta e a 1a coluna dela, entra na caixa; nunca executa
   function insertTemplate(key) {
-    s.sql = withTemplate(s.sql, sqlTemplate(key, s.selectedTable, s.selectedTable ? (s.columns[0]?.name ?? '') : '', s.t));
+    s.sql = withTemplate(s.sql, sqlTemplate(key, s.selectedTable, s.columnsOf === s.selectedTable ? (s.columns[0]?.name ?? '') : '', s.t));
     s.focusSql();
   }
 

@@ -230,7 +230,7 @@
   "sql.tpl.wordTable": "tabla",
   "sql.tpl.wordColumn": "columna",
   "sql.tpl.wordText": "texto",
-  "sql.tpl.wordEmpty": "vacios",
+  "sql.tpl.wordEmpty": "vacíos",
   "status.closed": "{0} cerrado",
   "status.copy": "Copiar",
   "status.error": "Error: {0}",

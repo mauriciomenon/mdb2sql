@@ -947,6 +947,8 @@ func (m *DBManager) close() error {
 		m.converted = ""
 		m.tableSet = nil
 		m.tableList = nil
+		m.schemas.Clear() // File > Close: the columns kept for the file go with it
+		m.rowIDs.Clear()
 		return err
 	}
 	return nil

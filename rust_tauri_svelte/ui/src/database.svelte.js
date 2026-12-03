@@ -132,9 +132,12 @@ export function attachDatabase(s) {
   // NIVEL BASICO: Abre o banco; caminho vazio (Enter no campo vazio): a caixa de escolher arquivo
   // chosen: arquivo do dialogo Abrir ou arrastado para a janela. O Access convertido e nao salvo que estava aberto e
   // apagado sem pergunta quando o outro abre (linha no Log)
+  let loading = false; // load_database ja foi chamado nesta abertura: so entao o Cancelar chega ao backend
+  let cancelled = false; // Cancelar pedido antes disso (a tela ainda conferia o arquivo salvo): nada e carregado
   async function openDatabase(event, chosen) {
     event?.preventDefault();
     s.openMenu = null;
+    if (s.busy) return; // ocupado: Enter no caminho espera, como o Abrir... (uma abertura so, um so Cancelar)
     // "Copiar como caminho" do Windows cola o caminho entre aspas
     const path = (chosen ?? s.dbPath).trim().replace(/^"(.*)"$/, '$1');
     if (!path) return s.browse();
@@ -142,12 +145,15 @@ export function attachDatabase(s) {
     s.busy = true;
     s.opening = baseName(path);
     s.openWork = null;
+    loading = cancelled = false;
     const discarded = s.converted ? baseName(s.openedPath) : '';
     s.showStatus('status.opening', { name: s.opening });
     try {
       // Access ja convertido e salvo, sem mudanca: abre o arquivo salvo (nada de converter de novo)
       const key = s.isAccess(path) ? await invoke('file_key', { path }) : null;
       const saved = await s.savedSqlite(key);
+      if (cancelled) throw '[[err.openCancelled]]';
+      loading = true;
       const opened = await invoke('load_database', { dbPath: path, saved });
       endOpening(); // abriu: nada mais a cancelar
       if (discarded) s.note('info', { key: 'status.discarded', values: { name: discarded } });
@@ -208,7 +214,7 @@ export function attachDatabase(s) {
 
   // NIVEL BASICO: O Cancelar da barra de baixo, so durante a abertura: cancela na hora. O Esc pergunta antes
   // "Cancelar a abertura de <arquivo>?", Sim / Nao com o Nao por padrao (Enter, Esc e o X continuam abrindo)
-  const cancelOpen = () => invoke('cancel_open');
+  const cancelOpen = () => ((cancelled = true), loading ? invoke('cancel_open') : undefined);
   async function askCancelOpen() {
     const buttons = [{ id: 'yes', key: 'common.yes', right: true }, { id: 'no', key: 'common.no', primary: true, right: true }];
     const choice = await s.ask({ title: s.t('open.title'), text: s.t('open.cancelAsk', { name: s.opening }), x: 'common.no', forOpen: true, buttons });

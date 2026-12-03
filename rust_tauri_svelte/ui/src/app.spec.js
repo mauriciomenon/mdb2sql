@@ -709,6 +709,9 @@ test('open wait: progress and a discreet Cancel in the status bar; Esc asks firs
   await waitFor(() => expect(held.load_database).toHaveLength(1));
   expect(statusText()).toBe('Opening: DB3.accdb');
   expect([cancel().textContent, bar().hasAttribute('value'), document.querySelector('dialog[open]')]).toEqual(['Cancel', false, null]);
+  // Enter no caminho durante a abertura espera, como o Abrir...: uma abertura so, um so Cancelar (PR 28)
+  await fireEvent.submit(pathField().closest('form'));
+  expect([count('file_key'), held.load_database.length]).toEqual([1, 1]);
   await handlers['open-progress']({ payload: { step: 'read', done: 2, total: 4, item: 'BETA' } });
   await waitFor(() => expect(statusText()).toBe('Converting DB3.accdb: table 3 of 4 (BETA)'));
   expect([bar().max, bar().value]).toEqual([8, 2]); // uma barra para as duas etapas
@@ -750,6 +753,14 @@ test('open wait: progress and a discreet Cancel in the status bar; Esc asks firs
   await waitFor(() => expect(names()).toEqual(['ALPHA']));
   expect([ask.open, count('cancel_open')]).toEqual([false, 2]);
   expect(await logText()).toContain('Opening cancelled: DB3.accdb');
+  // Cancelar antes de a conversao comecar (a tela ainda confere o arquivo salvo): nada e carregado, o banco de antes fica
+  backend.file_key = hold('file_key');
+  await openPath('C:\\db\\DB3.accdb');
+  await waitFor(() => expect(held.file_key).toHaveLength(1));
+  await fireEvent.click(cancel());
+  held.file_key[0].resolve('k');
+  await waitFor(() => expect(statusText()).toBe('Opening cancelled: DB3.accdb'));
+  expect([held.load_database.length, count('cancel_open'), names(), cancel()]).toEqual([3, 2, ['ALPHA'], null]);
 });
 
 // padrao dos dialogos 01/12 (TA-A8, TA-A9, decisoes 2, 3, 11 e 14): Configuracoes > Preferencias do tamanho da maior aba
@@ -1661,6 +1672,13 @@ test('SQL tab: Templates... puts a template in the box without erasing or runnin
   await fireEvent.click(screen.getByRole('menuitem', { name: 'Count by value' }));
   await waitFor(() => expect(editor.value).toBe('SELECT * FROM "ALPHA" LIMIT 100;\n\nSELECT "ID", COUNT(*) AS total FROM "ALPHA" GROUP BY "ID" ORDER BY total DESC LIMIT 100;'));
   expect(count('run_sql')).toBe(0);
+  // outra tabela ainda chegando: o modelo nao leva a coluna da tabela anterior, leva a palavra do catalogo (PR 28)
+  backend.get_table_schema = hold('get_table_schema');
+  await fireEvent.click(screen.getByRole('option', { name: /BETA/ }));
+  await fireEvent.input(editor, { target: { value: '' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Templates...' }));
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Count by value' }));
+  await waitFor(() => expect(editor.value).toBe('SELECT "column", COUNT(*) AS total FROM "BETA" GROUP BY "column" ORDER BY total DESC LIMIT 100;'));
 });
 
 // erro do SQL na linha do Executar (prefixo traduzido, uma linha) e na barra de baixo; a grade do SQL anterior sai;

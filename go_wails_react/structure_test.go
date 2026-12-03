@@ -14,7 +14,7 @@ import (
 // da espera ao abrir na barra de baixo, com o Cancelar discreto e a pergunta do Esc (decisao 5); e as das colunas e do
 // rowid de cada tabela lidos uma vez por arquivo aberto (db_manager.go).
 func TestStructureCaps(t *testing.T) {
-	caps := map[string]int{"source": 9083, "tests": 7370, "app.go": 1054, "frontend/src/App.tsx": 299}
+	caps := map[string]int{"source": 9085, "tests": 7370, "app.go": 1054, "frontend/src/App.tsx": 299}
 	lines := func(path string) int {
 		b, err := os.ReadFile(path)
 		if err != nil {

@@ -43,7 +43,7 @@
     <button type="button" class="message" title={headline.full} onclick={() => setLog(true)}>{headline.text}</button>
     {#if opening}
       <!-- abrindo um arquivo (decisao 5): o progresso e um Cancelar com cara de texto, so enquanto abre; a tela fica livre -->
-      {#if openWork?.total}<progress max={openWork.total} value={openWork.done}></progress>{:else}<progress></progress>{/if}
+      {#if openWork?.total}<progress aria-label={headline.text} max={openWork.total} value={openWork.done}></progress>{:else}<progress aria-label={headline.text}></progress>{/if}
       <button type="button" class="open-cancel" onclick={cancelOpen}>{t('common.cancel')}</button>
     {/if}
     {#if unread.length}<span class="badge" title={t('log.unread', { count: unread.length })}>{unread.length}</span>{/if}

@@ -766,11 +766,11 @@ test "a refused SQL command shows only the catalog sentence (no SQL query error:
     try t.expectEqualStrings("Error: file not found (FileNotFound)", nf.full);
     try t.expectEqualStrings("Canceled", errorLine(&sb, &fb, error.Canceled, true, "", null, false).short);
     // decisao 5: a abertura cancelada e um aviso com o nome do arquivo (antes "Canceled" em vermelho)
-    const oc = errorLine(&sb, &fb, error.Canceled, false, "", "C:\\x\\DB3.accdb", false);
+    const oc = errorLine(&sb, &fb, error.Canceled, false, "", "C:/x/DB3.accdb", false); // barra normal: o nome sai igual no Windows e no Linux
     try t.expect(oc.warn and !oc.sql);
     try t.expectEqualStrings("Opening cancelled: DB3.accdb", oc.short);
     try t.expectEqualStrings("Opening cancelled: DB3.accdb", oc.full);
-    try t.expectEqualStrings("Export cancelled: T1.xlsx not written", exportCanceled(&sb, "C:\\x\\T1.xlsx"));
+    try t.expectEqualStrings("Export cancelled: T1.xlsx not written", exportCanceled(&sb, "C:/x/T1.xlsx"));
     // decisao 8: arquivo aberto em outro programa ou pasta so leitura
     try t.expectEqualStrings("Cannot write the file: it is open in another program or the folder is read-only", errorLine(&sb, &fb, error.AccessDenied, false, "", null, false).short);
     // decisao 6: ao abrir, um prefixo so; o texto inteiro do motor no Log

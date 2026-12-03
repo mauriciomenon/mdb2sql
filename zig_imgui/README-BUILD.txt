@@ -1,7 +1,7 @@
 MDB2SQL (Zig + Dear ImGui) - BUILD, PRODUTOS E LIMPEZA
 =======================================================
 Guia pratico de build desta pasta. O README.md descreve o app; este arquivo diz qual comando rodar e onde
-fica cada coisa. Versao: .version em build.zig.zon (fonte unica; hoje 1.3.0).
+fica cada coisa. Versao: .version em build.zig.zon (fonte unica).
 
 
 1. REGRAS

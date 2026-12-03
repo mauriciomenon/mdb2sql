@@ -200,7 +200,7 @@ class TermsTab:
         # Ctrl+Enter: na aba Termos pesquisa os termos, nas outras roda o SQL
         terms_tab = self.tabs.currentWidget() is self.terms_page
         scope_ok = self.terms_scope_actions["all"].isChecked() or self.loaded_table is not None
-        ready = self.manager is not None and bool(self._terms()[0]) and scope_ok
+        ready = self.manager is not None and self._opening is None and bool(self._terms()[0]) and scope_ok
         self.run_sql_action.setEnabled(not terms_tab)
         self.run_terms_action.setEnabled(terms_tab and ready)
         self.terms_run_button.setEnabled(ready)
@@ -210,7 +210,7 @@ class TermsTab:
         """Pesquisar termos: cada termo da caixa em todas as colunas das tabelas do escopo, no motor, com progresso e
         Cancelar; o resultado anterior sai na hora (nunca aparece um resultado velho)."""
         terms, _repeated = self._terms()
-        if self.manager is None or not terms or self._job is not None:
+        if self.manager is None or not terms or self._job is not None or self._opening is not None:
             return
         only = None if self.terms_scope_actions["all"].isChecked() else self.loaded_table[0] if self.loaded_table else ""
         if only is None:

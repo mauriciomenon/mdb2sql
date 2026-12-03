@@ -170,7 +170,7 @@ function App() {
       setAbout(null);
       setColsOpen(false);
       setDisplayWarn(null);
-      if (job && !menu && !openMenu && !latest.current.modal()) escJob();
+      if (job && !menu && !openMenu && !latest.current.modal()) void escJob();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

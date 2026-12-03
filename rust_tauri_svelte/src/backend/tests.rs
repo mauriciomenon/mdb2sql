@@ -923,6 +923,14 @@ mod tests {
             assert_eq!(seen.last(), Some(&(at, 0)), "{at:?}: no table after the one it was cancelled at");
             assert_eq!(manager.list_tables().unwrap(), ["kept"]);
         }
+        // o Cancelar que chega na ultima tabela (nenhuma conferencia vinha depois dela) tambem vale: nada abre (PR 28)
+        let late = manager.connect_with(mdb.to_str().unwrap(), Some("mdbtools"), &mut |step, done, total, _| {
+            if step == Step::Convert && done + 1 == total {
+                manager.cancel_open.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        });
+        assert_eq!(late.err(), Some("[[err.openCancelled]]".to_string()));
+        assert_eq!(manager.list_tables().unwrap(), ["kept"]);
         let opened = manager.connect_with(mdb.to_str().unwrap(), Some("mdbtools"), &mut no_progress());
         assert_eq!(opened.map(|o| o.source), Ok("mdbtools → SQLite".to_string()));
     }

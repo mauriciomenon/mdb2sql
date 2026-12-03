@@ -24,17 +24,18 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   rows; in the Go version the Advanced Search found nothing in it and in the Tauri version Save as SQLite failed.
 - Python version: opening another file keeps the open one on the screen until the new one arrives: a cancelled or
   failed opening no longer leaves the window empty (Reopen already worked this way). While a file opens, Enter in the
-  path box and a file dropped on the window wait, as Open... does. Export > Schema works for a table with a dot or a
-  double quote in its name.
+  path box and a file dropped on the window wait, as Open... does, and so do Save, Export and Search terms. Export >
+  Schema works for a table with a dot or a double quote in its name.
 - Go version: the progress window of the opening is gone; File > Open, opening the typed path and Reopen are off while a
   file opens. Exporting to Excel is faster: each sheet is counted and measured in one query instead of three, and Save
   as reads the declared types of the whole file at once (a SQLite file with 287 tables: about 40% less time). The
   columns of a table are read once per open file: from the second Advanced Search over all tables on, about half the
   time on that file. File > Close also clears the table the Templates... use.
 - Tauri version: the conversion of an Access file can be cancelled (it stops at the next table); the database open
-  before stays open. Two instances that open an Access file for the first time at the same moment no longer write the
-  same temporary file while extracting the embedded mdbtools (the same fix the Go version got in 1.4.3). An Access
-  table with a double quote in its name and an OLE column converts.
+  before stays open. While a file opens, Enter in the path box waits, as Open... does. Two instances that open an
+  Access file for the first time at the same moment no longer write the same temporary file while extracting the
+  embedded mdbtools (the same fix the Go version got in 1.4.3). An Access table with a double quote in its name and an
+  OLE column converts.
 - Zig version: Settings > Preferences opened from the Advanced Search tab opens on the Advanced Search tab (it showed
   General). In a narrow window the three action buttons at the right of the Advanced Search go to a second row instead
   of being cut. A cancelled export or Save is reported as a warning, "Export cancelled: {name} not written", and a

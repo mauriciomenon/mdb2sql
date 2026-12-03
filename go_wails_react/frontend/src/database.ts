@@ -177,7 +177,7 @@ export function useDatabase(app: WithDialogs) {
     if (job?.kind !== 'load') return cancelJob();
     const yes = { key: 'btn.yes', value: 'yes', cls: 'end' };
     const q = { title: t('dlg.open'), text: t('dlg.openCancel', job.what), forLoad: true, buttons: [yes, { key: 'btn.no', value: 'no', focus: true }] };
-    if ((await ask(q)) === 'yes') cancelJob();
+    if ((await ask(q)) === 'yes') await cancelJob();
   }
   // the opening ended with its Esc question on the screen: nothing left to cancel, the question goes away
   useEffect(() => {

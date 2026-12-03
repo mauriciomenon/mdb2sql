@@ -160,7 +160,7 @@ export default {
   'sql.tpl.wordTable': 'tabla',
   'sql.tpl.wordColumn': 'columna',
   'sql.tpl.wordText': 'texto',
-  'sql.tpl.wordEmpty': 'vacios',
+  'sql.tpl.wordEmpty': 'vacíos',
   'sql.runTip': 'Ctrl+Enter',
   'sql.summary': '{rows} {rows|fila|filas}, {columns} {columns|columna|columnas}',
   'sql.result': 'Resultado SQL',

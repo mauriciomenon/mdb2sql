@@ -160,6 +160,7 @@ export class AppState {
   tableTimer;
   selectedTable = $state('');
   columns = $state([]); // [{ name, type, null }] na ordem real da tabela
+  columnsOf = ''; // a tabela dessas colunas: outra ainda chegando nao empresta a 1a coluna a um modelo do SQL
   // raw: linhas so sao trocadas inteiras, sem proxy por celula
   rows = $state.raw([]);
   rowCount = $state(0); // linhas da tabela inteira

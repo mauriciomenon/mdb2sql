@@ -48,6 +48,7 @@ export function attachData(s) {
       // Ignora resposta atrasada se o usuario ja trocou de tabela, filtro ou pesquisa
       if (tableName !== s.selectedTable || asked !== s.filters || words !== s.search.trim() || at !== s.offset) return;
       s.columns = schema;
+      s.columnsOf = tableName;
       s.rows = withIds(page.rows, page.ids);
       // as marcadas, relidas na ordem da tabela (se o usuario nao marcou outra enquanto a consulta rodava)
       if (marked && s.marks.get(tableName) === marked) s.setMarks(tableName, withIds(page.marked, page.marked_ids));
