@@ -75,6 +75,27 @@ export const groupDigits = (n, lang) => Number(n).toLocaleString(lang, { useGrou
 // largura comum dos botoes (secao 22): o maior texto nos 3 idiomas + 32 px com a borda, como Python, Go e o mockup v8
 export const sameButtonWidth = (textWidths) => Math.ceil(Math.max(0, ...textWidths)) + 32;
 
+// NIVEL BASICO: Modelos da aba SQL (1.5.0), o mesmo SQL nas 4 versoes: 7 consultas so de leitura com a tabela aberta
+// {t} e a 1a coluna dela {c}; a chave e a do rotulo no catalogo. CAST(... AS VARCHAR): ILIKE numa coluna numerica da
+// Binder Error no DuckDB. Sem JOIN e so SELECT
+export const SQL_TEMPLATES = [
+  ['sql.tpl.preview', 'SELECT * FROM {t} LIMIT 100;'],
+  ['sql.tpl.filter', "SELECT * FROM {t} WHERE CAST({c} AS VARCHAR) ILIKE '%{text}%' LIMIT 100;"],
+  ['sql.tpl.sort', 'SELECT * FROM {t} ORDER BY {c} DESC NULLS LAST LIMIT 100;'],
+  ['sql.tpl.count', 'SELECT {c}, COUNT(*) AS total FROM {t} GROUP BY {c} ORDER BY total DESC LIMIT 100;'],
+  ['sql.tpl.duplicates', 'SELECT {c}, COUNT(*) AS total FROM {t} GROUP BY {c} HAVING COUNT(*) > 1 ORDER BY total DESC LIMIT 100;'],
+  ['sql.tpl.distinct', 'SELECT DISTINCT {c} FROM {t} ORDER BY {c} LIMIT 100;'],
+  ['sql.tpl.empty', "SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE {c} IS NULL OR trim(CAST({c} AS VARCHAR)) = '') AS {empty} FROM {t};"],
+];
+const quoteIdent = (name) => `"${name.replace(/"/g, '""')}"`;
+// o SQL do modelo `key`; sem tabela ou coluna aberta, a palavra do idioma (tabela, coluna) no lugar
+export function sqlTemplate(key, table, column, t) {
+  const words = { t: quoteIdent(table || t('sql.tpl.wordTable')), c: quoteIdent(column || t('sql.tpl.wordColumn')), text: t('sql.tpl.wordText'), empty: t('sql.tpl.wordEmpty') };
+  return SQL_TEMPLATES.find(([k]) => k === key)[1].replace(/\{(\w+)\}/g, (_, w) => words[w]);
+}
+// um modelo na caixa do SQL: sozinho na caixa vazia, senao no fim depois de uma linha em branco; nada apagado
+export const withTemplate = (sql, tpl) => (sql.trim() ? `${sql}\n\n${tpl}` : tpl);
+
 export function parseTerms(text, ignore = { blank: true, dash: true }) {
   const seen = new Set();
   const terms = [];

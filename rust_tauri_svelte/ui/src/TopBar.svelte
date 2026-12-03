@@ -12,7 +12,7 @@
   // idiomas + 32 px com a borda (medida uma vez: o texto num clone invisivel do Abrir..., sem margem nem borda),
   // nunca a do proprio texto. O par OK/Cancelar das Preferencias: o maior dos dois, nunca menos que os da barra
   // (padrao dos dialogos, decisao 2)
-  const SAME_KEYS = ['file.open', 'header.export', 'terms.clear', 'terms.search', 'terms.preferences', 'terms.copyRows', 'file.save', 'status.copy'];
+  const SAME_KEYS = ['file.open', 'header.export', 'terms.clear', 'terms.search', 'terms.preferences', 'terms.copyRows', 'file.save', 'status.copy', 'sql.templates', 'sql.run'];
   const PAIR_KEYS = ['common.ok', 'common.cancel'];
   function measureSame(button) {
     const probe = button.cloneNode(false);

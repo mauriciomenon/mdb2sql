@@ -2,7 +2,7 @@
 // App.svelte). attach(s) poe as funcoes no estado s (AppState); o corpo de cada uma e o de antes, com "s." no que e
 // do estado
 import { tick } from 'svelte';
-import { clipText, toggleFavorite } from './grid.js';
+import { clipText, SQL_TEMPLATES, toggleFavorite } from './grid.js';
 import { LANGS } from './i18n.js';
 import { EXPORT_MENU, LIMITS, MATCHES, SCOPES, THEMES } from './menus.js';
 
@@ -62,6 +62,7 @@ export function attachCommands(s) {
     THEMES.forEach((_, i) => radio(`theme.${i}`, () => s.setTheme(i), s.themeIndex === i));
     for (const [code] of LANGS) radio(`lang.${code}`, () => s.setLang(code), s.lang === code);
     for (const [id] of MATCHES) radio(`match.${id}`, () => s.setDefaultMatch(id), s.defaultMatch === id);
+    for (const [key] of SQL_TEMPLATES) list[key] = { run: () => s.insertTemplate(key) }; // menu do Modelos... da aba SQL
     // Exportar: "export.<o que>" (com submenu de formatos) ou "export.<o que>.<formato>"
     for (const [id, , formats] of EXPORT_MENU) {
       const [, kind, format] = id.split('.');

@@ -3,7 +3,7 @@
 // do estado
 import { invoke } from '@tauri-apps/api/core';
 import { tick } from 'svelte';
-import { resolveContext, rowsToTsv, termsOutcome } from './grid.js';
+import { resolveContext, rowsToTsv, sqlTemplate, termsOutcome, withTemplate } from './grid.js';
 
 export function attachSearch(s) {
   // menu da celula da aba Termos, depois de copiar: todas as linhas achadas da tabela e o relatorio
@@ -39,6 +39,12 @@ export function attachSearch(s) {
     } finally {
       s.busy = false;
     }
+  }
+
+  // Modelos... da aba SQL (1.5.0): o modelo, com a tabela aberta e a 1a coluna dela, entra na caixa; nunca executa
+  function insertTemplate(key) {
+    s.sql = withTemplate(s.sql, sqlTemplate(key, s.selectedTable, s.selectedTable ? (s.columns[0]?.name ?? '') : '', s.t));
+    s.focusSql();
   }
 
   // esquece a pesquisa de termos (outra pesquisa, outro arquivo): a resposta da que estiver em andamento e descartada
@@ -140,6 +146,6 @@ export function attachSearch(s) {
     if (await s.copyText(list.join('\r\n'))) s.showStatus('terms.copied', { count: s.fmt(list.length) });
   }
 
-  Object.assign(s, { runSql, dropTerms, clearTerms, termsKeydown, runTerms, termsValues, termsKey, openTermsTable, copyTermHits, copyNotFound });
+  Object.assign(s, { runSql, insertTemplate, dropTerms, clearTerms, termsKeydown, runTerms, termsValues, termsKey, openTermsTable, copyTermHits, copyNotFound });
   Object.defineProperty(s, 'termsExtra', { get: () => termsExtra });
 }

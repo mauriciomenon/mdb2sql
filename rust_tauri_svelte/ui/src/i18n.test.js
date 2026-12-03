@@ -134,6 +134,9 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['status.logCopied', 'copied.log'], ['x11.title', 'display.title'], ['x11.wayland', 'display.wayland'],
     ['x11.noDisplay', 'display.missingServer'], ['x11.copy', 'display.copy'], ['x11.help', 'display.help'],
     ['common.ok', 'display.ok'], ['err.exportCancelled', 'err.exportCancelled'],
+    // 1.5.0: Modelos... da aba SQL e os textos da Pesquisa Avancada (SPEC_142 itens 1 e 2)
+    ['terms.label', 'terms.label'], ['terms.hint', 'terms.hint'],
+    ...['templates', 'tpl.preview', 'tpl.filter', 'tpl.sort', 'tpl.count', 'tpl.duplicates', 'tpl.distinct', 'tpl.empty', 'tpl.wordTable', 'tpl.wordColumn', 'tpl.wordText', 'tpl.wordEmpty'].map((k) => [`sql.${k}`, `sql.${k}`]),
   ];
   // [chave daqui, valores, chave do Go, argumentos do Go]
   const filled = [
@@ -181,15 +184,18 @@ test('new texts of Save, exit, marked rows and Terms are the agreed ones', () =>
     ['marks.count', { count: 1 }, ', 1 marcada', ', 1 marked', ', 1 marcada'],
     ['marks.only', {}, 'Só as marcadas', 'Only marked', 'Solo las marcadas'],
     ['marks.export', {}, 'Exportar linhas marcadas', 'Export marked rows', 'Exportar filas marcadas'],
-    // secao 22: o rotulo acima da caixa (a linha inteira e o termo) e o texto de fundo com um termo com espacos
-    ['terms.label', {}, 'Termos de pesquisa: cada linha é um termo.', 'Search terms: each line is one term.', 'Términos de búsqueda: cada línea es un término.'],
+    // 1.5.0 (SPEC_142 item 2): o rotulo diz um termo por linha e as teclas; o texto de fundo, de onde vem os termos, com
+    // um codigo, um nome com espaco e um numero; a linha de baixo junta as linhas e o modo em uso
+    ['terms.label', {}, 'Termos de pesquisa (um por linha; Enter pesquisa, Ctrl+Enter quebra linha):', 'Search terms (one per line; Enter searches, Ctrl+Enter new line):', 'Términos de búsqueda (uno por línea; Enter busca, Ctrl+Enter nueva línea):'],
     [
       'terms.hint',
       {},
-      'Digite ou cole os termos. Exemplo:\ntermo1\ntermo com espaços\ntermo3',
-      'Type or paste the terms. Example:\nterm1\nterm with spaces\nterm3',
-      'Escriba o pegue los términos. Ejemplo:\ntérmino1\ntérmino con espacios\ntérmino3',
+      'Cole do Excel ou digite um por linha (busca qualquer termo em todas as colunas):\nABC-123\nMaria Silva\n1045,50',
+      'Paste from Excel or type one per line (matches any term across all columns):\nABC-123\nJane Smith\n1045.50',
+      'Pegue desde Excel o escriba uno por línea (busca cualquier término en todas las columnas):\nABC-123\nMaría López\n1045,50',
     ],
+    ['terms.mode', { lines: 'L', match: 'M', scope: 'S' }, 'L · M · S', 'L · M · S', 'L · M · S'],
+    ['sql.templates', {}, 'Modelos...', 'Templates...', 'Plantillas...'],
     ['terms.preferences', {}, 'Preferências...', 'Preferences...', 'Preferencias...'],
     ['terms.ignoreDash', {}, 'Ignorar linhas só com "-"', 'Ignore lines with only "-"', 'Ignorar líneas solo con "-"'],
     ['match.help', {}, 'Valor inteiro: a célula inteira é igual ao termo. Contém: a célula contém o termo. Maiúsculas e espaços nas pontas não contam.', 'Whole value: the whole cell equals the term. Contains: the cell contains the term. Case and spaces at the ends do not count.', 'Valor completo: la celda entera es igual al término. Contiene: la celda contiene el término. Mayúsculas y espacios en los extremos no cuentan.'],

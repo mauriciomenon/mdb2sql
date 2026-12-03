@@ -133,11 +133,11 @@
       {#if s.tab === 'sql'}
         <SqlTab
           t={s.t} fmt={s.fmt} bind:sql={s.sql} runSql={s.runSql} busy={s.busy} openedPath={s.openedPath} sqlError={s.sqlError} errorLine={s.errorLine} sqlContext={s.sqlContext} sqlResult={s.sqlResult} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText}
-          showStatus={s.showStatus} showError={s.showError}
+          showStatus={s.showStatus} showError={s.showError} sameWidth={s.sameWidth} openMenu={s.openMenu} toggleMenu={s.toggleMenu} commands={s.commands} run={s.run} bind:subPath={s.subPath}
         />
       {:else if s.tab === 'terms'}
         <TermsTab
-          t={s.t} fmt={s.fmt} bind:termsText={s.termsText} termsKeydown={s.termsKeydown} inputLines={s.inputLines} sameWidth={s.sameWidth} clearTerms={s.clearTerms} termsResult={s.termsResult} runTerms={s.runTerms} canRunTerms={s.canRunTerms} termsKey={s.termsKey}
+          t={s.t} fmt={s.fmt} bind:termsText={s.termsText} termsKeydown={s.termsKeydown} inputLines={s.inputLines} match={s.match} termsScope={s.termsScope} sameWidth={s.sameWidth} clearTerms={s.clearTerms} termsResult={s.termsResult} runTerms={s.runTerms} canRunTerms={s.canRunTerms} termsKey={s.termsKey}
           termsValues={s.termsValues} termsTable={s.termsTable} openTermsTable={s.openTermsTable} termsPage={s.termsPage} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} termsExtra={s.termsExtra}
           openPrefs={s.openPrefs} openMenu={s.openMenu} toggleMenu={s.toggleMenu} canExport={s.canExport} commands={s.commands} run={s.run} bind:subPath={s.subPath} copyTermHits={s.copyTermHits} startExport={s.startExport} copyNotFound={s.copyNotFound}
         />

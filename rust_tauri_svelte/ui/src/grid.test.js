@@ -17,6 +17,9 @@ import {
   groupDigits,
   parseTerms,
   sameButtonWidth,
+  SQL_TEMPLATES,
+  sqlTemplate,
+  withTemplate,
   termLines,
   resolveContext,
   rowToTsv,
@@ -286,6 +289,16 @@ test('revisao 30/11: linhas da caixa, Enter nas Preferencias e largura comum', (
     [true, true, false, false],
   );
   assert.equal(sameButtonWidth([90.2, 101.4]), 134); // o maior texto + 32 px
+});
+
+test('1.5.0: os 7 modelos da aba SQL com a tabela e a 1a coluna; sem tabela, a palavra do idioma; a caixa nao perde nada', () => {
+  const pt = (key) => ({ 'sql.tpl.wordTable': 'tabela', 'sql.tpl.wordColumn': 'coluna', 'sql.tpl.wordText': 'texto', 'sql.tpl.wordEmpty': 'vazios' })[key];
+  assert.equal(SQL_TEMPLATES.length, 7);
+  assert.equal(sqlTemplate('sql.tpl.filter', '', '', pt), `SELECT * FROM "tabela" WHERE CAST("coluna" AS VARCHAR) ILIKE '%texto%' LIMIT 100;`);
+  // aspa no nome dobrada; o nome com espaco entre aspas
+  assert.equal(sqlTemplate('sql.tpl.empty', 'a"b', 'c d', pt), `SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE "c d" IS NULL OR trim(CAST("c d" AS VARCHAR)) = '') AS vazios FROM "a""b";`);
+  for (const [key] of SQL_TEMPLATES) assert.doesNotMatch(sqlTemplate(key, 'T', 'C', pt), /[{}]|^(?!SELECT )/, key);
+  assert.deepEqual([withTemplate('', 'X'), withTemplate(' \n', 'X'), withTemplate('SELECT 1', 'X')], ['X', 'X', 'SELECT 1\n\nX']);
 });
 
 test('revisao 30/11: copiar no Windows com CRLF, como Python e Zig (log, celula, linhas); fora dele, o texto como esta', () => {

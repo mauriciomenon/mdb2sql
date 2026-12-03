@@ -6,7 +6,7 @@
   import { EXPORT_MENU } from './menus.js';
 
   let {
-    t, fmt, termsText = $bindable(), termsKeydown, inputLines, sameWidth, clearTerms, termsResult, runTerms, canRunTerms,
+    t, fmt, termsText = $bindable(), termsKeydown, inputLines, match, termsScope, sameWidth, clearTerms, termsResult, runTerms, canRunTerms,
     termsKey, termsValues, termsTable, openTermsTable, termsPage, grid = $bindable(), cell = $bindable(), nullText,
     showStatus, showError, termsExtra, openPrefs, openMenu, toggleMenu, canExport, commands, run, subPath = $bindable(),
     copyTermHits, startExport, copyNotFound,
@@ -33,7 +33,7 @@
             onkeydown={termsKeydown}
           ></textarea>
           <div class="terms-bar">
-            <span class="terms-lines">{t('terms.lines', { count: fmt(inputLines) })}</span>
+            <span class="terms-lines">{t('terms.mode', { lines: t('terms.lines', { count: fmt(inputLines) }), match: t(`match.${match}`), scope: t(`scope.${termsScope}`) })}</span>
             <button type="button" class="secondary" style:width={sameWidth} onclick={clearTerms} disabled={!termsText && !termsResult}>{t('terms.clear')}</button>
             <button type="button" style:width={sameWidth} onclick={runTerms} disabled={!canRunTerms}>{t('terms.search')}</button>
           </div>
@@ -153,6 +153,12 @@
   .terms-lines,
   .terms-actions .prefs-button {
     margin-right: auto;
+  }
+
+  /* 1.5.0: a linha com o modo ativo e longa; na janela estreita o texto quebra e Limpar e Pesquisar ficam na linha */
+  .terms-lines {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   /* o rotulo acima da caixa no texto normal (o label do app e cinza e em negrito) */

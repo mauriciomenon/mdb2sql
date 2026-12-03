@@ -1583,6 +1583,28 @@ test('SQL tab: no Rows selector on the Run line, Run is a neutral button; the Da
   expect(screen.queryByRole('combobox', { name: 'Rows' })).toBeNull();
 });
 
+// 1.5.0 (SPEC_142 item 1): Modelos... a esquerda do Executar, da mesma largura; o menu tem os 7 modelos com a tabela
+// aberta e a 1a coluna dela; o escolhido entra na caixa (sozinho, ou no fim depois de uma linha em branco) e nao executa
+test('SQL tab: Templates... puts a template in the box without erasing or running it', async () => {
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+  const editor = screen.getByRole('textbox', { name: 'SQL' });
+  const button = screen.getByRole('button', { name: 'Templates...' });
+  const runButton = screen.getByRole('button', { name: 'Run' });
+  expect(button.parentElement.nextElementSibling).toBe(runButton);
+  expect([button.style.width, button.className]).toEqual([runButton.style.width, 'secondary']);
+  await fireEvent.click(button);
+  expect(labels(screen.getByRole('menu', { name: 'Templates...' }))).toEqual(['Preview rows', 'Filter by text', 'Sort by column', 'Count by value', 'Duplicate values', 'Distinct values', 'Count empty or null']);
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Preview rows' }));
+  await waitFor(() => expect(editor.value).toBe('SELECT * FROM "ALPHA" LIMIT 100;'));
+  await waitFor(() => expect(document.activeElement).toBe(editor));
+  expect(screen.queryByRole('menu')).toBeNull();
+  await fireEvent.click(button);
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Count by value' }));
+  await waitFor(() => expect(editor.value).toBe('SELECT * FROM "ALPHA" LIMIT 100;\n\nSELECT "ID", COUNT(*) AS total FROM "ALPHA" GROUP BY "ID" ORDER BY total DESC LIMIT 100;'));
+  expect(count('run_sql')).toBe(0);
+});
+
 // erro do SQL na linha do Executar (prefixo traduzido, uma linha) e na barra de baixo; a grade do SQL anterior sai;
 // comando recusado: so a frase do catalogo; SQL que roda sem erro, outro arquivo ou fechar tiram o erro dos dois lugares
 test('SQL tab: the error goes on the Run line and the status bar, the old grid leaves, and a good run clears it', async () => {
@@ -1647,7 +1669,8 @@ test('Advanced Search: lines of the box, Enter on an option is OK, progress wind
   await openApp();
   const box = await termsTab();
   await fireEvent.input(box, { target: { value: 'a\n - \n\nb\na\n' } });
-  expect(screen.getByText('5 input lines')).toBeTruthy(); // as linhas da caixa (BRIEF 22)
+  // as linhas da caixa (BRIEF 22) e, ao lado, o modo em uso (1.5.0, SPEC_142 item 2c)
+  expect(document.querySelector('.terms-lines').textContent).toBe('5 input lines · Whole value · All tables');
 
   // Preferencias: Enter numa opcao e OK (a escolha vale na proxima pesquisa)
   await fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
@@ -1656,6 +1679,7 @@ test('Advanced Search: lines of the box, Enter on an option is OK, progress wind
   await fireEvent.click(contains);
   await fireEvent.keyDown(contains, { key: 'Enter' });
   expect(prefs.open).toBe(false);
+  expect(document.querySelector('.terms-lines').textContent).toBe('5 input lines · Contains · All tables');
 
   // a pesquisa: a janela de progresso com Cancelar enquanto roda; Contem chegou ao backend
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
@@ -1698,7 +1722,7 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
   backend.search_terms = () => [{ ord: 1, table: 'ALPHA', count: 1 }];
   await openApp();
   const box = await termsTab();
-  expect(box.placeholder).toBe('Type or paste the terms. Example:\nterm1\nterm with spaces\nterm3');
+  expect(box.placeholder).toBe('Paste from Excel or type one per line (matches any term across all columns):\nABC-123\nJane Smith\n1045.50');
   expect(document.querySelector('.terms-tab [role="radiogroup"]')).toBeNull();
   await fireEvent.input(box, { target: { value: 'zz\na' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
@@ -1725,7 +1749,7 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
     within(tab.querySelector('.not-found')).getByRole('button', { name: 'Copy' }),
   ];
   order.slice(1).forEach((node, i) => expect(order[i].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy());
-  expect(tab.querySelector('label.terms-label').textContent).toBe('Search terms: each line is one term.');
+  expect(tab.querySelector('label.terms-label').textContent).toBe('Search terms (one per line; Enter searches, Ctrl+Enter new line):');
   expect(document.getElementById('not-found-title').textContent).toBe('Not found (1)');
   expect(tab.querySelector('.not-found textarea').value).toBe('zz');
   expect(tab.querySelector('.not-found textarea').readOnly).toBe(true);
@@ -1733,7 +1757,7 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
   // Limpar, Pesquisar, Preferencias..., Exportar..., Copiar Dados, Salvar, Copiar e Abrir.../Exportar... do topo: a mesma
   // largura (o maior texto deles nos 3 idiomas + 32 px), so Pesquisar, Salvar e o Copiar em destaque
   const same = ['Clear', 'Search', 'Preferences...', 'Export...', 'Copy Data', 'Save', 'Copy'].map((name) => within(tab).getByRole('button', { name }));
-  const width = `${Math.ceil(Math.max(...LANGS.flatMap(([c]) => ['file.open', 'header.export', 'terms.clear', 'terms.search', 'terms.preferences', 'terms.copyRows', 'file.save', 'status.copy'].map((k) => translator(c)(k).length * 7)))) + 32}px`;
+  const width = `${Math.ceil(Math.max(...LANGS.flatMap(([c]) => ['file.open', 'header.export', 'terms.clear', 'terms.search', 'terms.preferences', 'terms.copyRows', 'file.save', 'status.copy', 'sql.templates', 'sql.run'].map((k) => translator(c)(k).length * 7)))) + 32}px`;
   expect(same.concat(labels(document.querySelector('header')).map((name) => within(document.querySelector('header')).getByRole('button', { name }))).map((b) => b.style.width)).toEqual(Array(9).fill(width));
   expect(same.filter((b) => !b.classList.contains('secondary')).map((b) => b.textContent)).toEqual(['Search', 'Save', 'Copy']);
   await fireEvent.click(within(tab).getByRole('button', { name: 'Export...' }));
