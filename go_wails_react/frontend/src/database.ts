@@ -8,7 +8,7 @@ export function useDatabase(app: WithDialogs) {
   const { countReq, dbName, defaultScopeRef, job, limit, openedPath, pathText, question, quitting, searchReq } = app;
   const { setConverted, setCounts, setDbName, setFilter, setFilters, setJob, setMarks, setOnlyMarked } = app;
   const { setOpenedPath, setOpenMenu, setPathText, setProgress, setQuerying, setQuestion, setResult } = app;
-  const { setResultSql, setRows, setSchema, setScope, setSearch, setSel, setSelectedTable, setSource, setSqlError } = app;
+  const { setResultSql, setRows, setSchema, setScope, setSearch, setSel, setSelectedTable, setShownTable, setSource, setSqlError } = app;
   const { setStatusText, setTableFilter, setTables, setTableSearch, setTermsRes, setTermsTable, sqlReq, t } = app;
   const { tableReq, termsReq, tn, fail, setError, setStatus, loadTable, save, jobCancelled, warn, cancelJob } = app;
   // nothing of the previous file may survive: pending answers, rows, SQL result and what Export would write
@@ -21,6 +21,7 @@ export function useDatabase(app: WithDialogs) {
     setTables([]);
     setCounts({});
     setSelectedTable('');
+    setShownTable(''); // Templates... writes its SQL with it
     setRows([]);
     setSchema([]);
     setFilters([]);

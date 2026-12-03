@@ -216,6 +216,50 @@ func TestTableFactsAreReadAgainForAnotherFile(t *testing.T) {
 	}
 }
 
+// a table whose name has a dot, quotes, a space or other signs, in a folder with a space and an apostrophe: columns,
+// rows, count, term search and export work as for any table, in a DuckDB file and in the SQLite file saved from it
+func TestOddTableNamesAndPathsWork(t *testing.T) {
+	names := []string{"a.b", `we"ird`, "it's", "sp ace", "100%", "ção", `back\slash`, "[x]"}
+	dir := filepath.Join(t.TempDir(), "odd dir's")
+	path := filepath.Join(dir, "the file.duckdb")
+	err := os.Mkdir(dir, 0o755)
+	if db, e := sql.Open("duckdb", path); err == nil && e == nil {
+		for _, n := range names {
+			if _, e := db.Exec("CREATE TABLE " + quoteIdent(n) + " AS SELECT 1 AS " + quoteIdent(n) + ", 'x' AS v"); e != nil {
+				err = e
+			}
+		}
+		db.Close()
+	}
+	m := NewDBManager()
+	defer m.Close()
+	for _, file := range []string{path, filepath.Join(dir, "out the file.duckdb.sqlite")} {
+		if err == nil {
+			err = m.Connect(file)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range names {
+			schema, e1 := m.GetTableSchema(n)
+			rows, e2 := m.QueryTable(n, 10, "x")
+			count, e3 := m.GetRowCount(n, "")
+			if e1 != nil || e2 != nil || e3 != nil || len(schema) != 2 || schema[0].Name != n || len(rows) != 1 || count != 1 {
+				t.Errorf("%s, %s: columns %v (%v), rows %v (%v), count %d (%v)", filepath.Base(file), n, schema, e1, rows, e2, count, e3)
+			}
+		}
+		res, e4 := m.SearchTerms(context.Background(), []string{"x"}, false, "", Ignore{}, noProgress)
+		if e4 != nil || len(res.Hits) != len(names) {
+			t.Errorf("%s: search hits %d of %d (%v)", filepath.Base(file), len(res.Hits), len(names), e4)
+		}
+		for _, format := range []string{"xlsx", "sqlite"} { // the SQLite written from the DuckDB file is the second file
+			if e := m.ExportDatabase(context.Background(), format, filepath.Join(dir, "out "+filepath.Base(file)+"."+format), noProgress); e != nil {
+				t.Errorf("%s: export %s: %v", filepath.Base(file), format, e)
+			}
+		}
+	}
+}
+
 // Help > About names the embedded mdbtools with the version of its VERSION.txt (standard item 21, as Rust)
 func TestMdbtoolsVersionLabel(t *testing.T) {
 	for text, want := range map[string]string{

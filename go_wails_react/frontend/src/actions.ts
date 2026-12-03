@@ -75,6 +75,8 @@ export function useActions(app: WithDatabase) {
     { label: t('fav.toggle'), kbd: 'Ctrl+D', on: !!selectedTable, run: () => toggleFavorite(selectedTable) },
     { sep: true },
     { label: t('menu.runSql'), kbd: 'Ctrl+Enter', on: view === 'sql' && !!sql.trim() && !querying, run: () => runSql() },
+    // the Templates... list of the SQL tab; after this click's own handlers, which close every menu
+    { label: t('sql.templates'), on: !!dbName, run: () => (showView('sql'), setTimeout(() => setOpenMenu('sqlTpl'))) },
     { label: t('terms.run'), kbd: 'Enter', on: view === 'terms' && canSearchTerms, run: runTerms },
     { sep: true },
     { label: t('menu.log'), kbd: 'Ctrl+L', checked: logOpen, run: () => toggleLog() },

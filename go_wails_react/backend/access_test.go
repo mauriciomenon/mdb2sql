@@ -254,7 +254,7 @@ func TestSQLiteColumnKeepsWholeNumbersInteger(t *testing.T) {
 	}
 }
 
-// 1.4.3: another instance placed the extracted file first (held open here, as a loaded extension): its file is used
+// 1.5.0: another instance placed the extracted file first (held open here, as a loaded extension): its file is used
 func TestPlaceAssetKeepsFileOfAnotherInstance(t *testing.T) {
 	dir := t.TempDir()
 	dest, tmp := filepath.Join(dir, "x.bin"), filepath.Join(dir, "x.bin.1.tmp")

@@ -11,7 +11,7 @@
   "info": {
     "companyName": "Mauricio Menon",
     "productName": "MDB2SQL",
-    "productVersion": "1.4.3",
+    "productVersion": "1.5.0",
     "copyright": "GPL v2 ou posterior",
     "comments": "Viewer and converter for Microsoft Access, SQLite and DuckDB databases"
   }

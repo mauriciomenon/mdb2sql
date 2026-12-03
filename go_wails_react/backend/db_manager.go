@@ -419,7 +419,8 @@ func (m *DBManager) tableSchema(tableName string) ([]ColumnSchema, error) {
 
 	// PRAGMA table_info retorna metadata sem varrer dados
 	// !T: More efficient than DESCRIBE SELECT *
-	query := fmt.Sprintf(`PRAGMA table_info(%s)`, quoteIdent(tableName))
+	// the quoted name inside a string: with a dot or a quote in it the PRAGMA read schema.table and failed (1.5.0)
+	query := fmt.Sprintf(`PRAGMA table_info(%s)`, quoteLiteral(quoteIdent(tableName)))
 	rows, err := m.conn.Query(query)
 	if err != nil {
 		return nil, err

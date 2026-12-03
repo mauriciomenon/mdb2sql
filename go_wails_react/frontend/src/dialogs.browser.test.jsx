@@ -44,7 +44,7 @@ function mount(lang, more = {}) {
         GetRowCount: async (_t, _f, search) => (search ? 1234567 : 2000000),
         GetTableSchema: async () => [{ name: 'ID', type: 'INTEGER', null: 'NO' }, { name: 'NAME', type: 'TEXT', null: 'YES' }],
         GetBootstrap: async () => ({ language: lang, searchScope: 'table' }),
-        GetAppInfo: async () => ({ version: '1.4.3', commit: '0123456789abcdef0123456789abcdef01234567', buildDate: '2026-12-01', go: '1.26.11', wails: '2.13.0', duckdb: 'v2.0.0' }),
+        GetAppInfo: async () => ({ version: '1.5.0', commit: '0123456789abcdef0123456789abcdef01234567', buildDate: '2026-12-01', go: '1.26.11', wails: '2.13.0', duckdb: 'v2.0.0' }),
         ...more,
       },
     },

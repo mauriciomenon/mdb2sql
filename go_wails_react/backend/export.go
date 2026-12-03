@@ -167,20 +167,28 @@ func tableItems(tables []string) []exportItem {
 // declared DECIMAL(p,s), BOOLEAN or REAL comes back as that type (DuckDB reads them as DOUBLE, BIGINT and DOUBLE): the
 // schema, standard 19h and 20. One query for the whole file (it was one per table, before the progress started)
 func (m *DBManager) savedSelects(items []exportItem) {
-	if m.source == SourceDuckDB {
+	if m.source == SourceDuckDB || m.savedSelectsOf(items, "") {
 		return
 	}
-	pragma := "SELECT m.name AS tbl, p.name AS col, p.type AS decl FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type IN ('table', 'view') ORDER BY m.name, p.cid"
+	// a table the file cannot describe (a view of a dropped table) fails the whole query: each one by itself, as it
+	// was, so only that one loses its types
+	for i := range items {
+		m.savedSelectsOf(items[i:i+1], " AND m.name = "+quoteLiteral(items[i].name))
+	}
+}
+
+func (m *DBManager) savedSelectsOf(items []exportItem, only string) bool {
+	pragma := "SELECT m.name AS tbl, p.name AS col, p.type AS decl FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type IN ('table', 'view')" + only + " ORDER BY m.name, p.cid"
 	rows, err := m.conn.Query("SELECT * FROM sqlite_query('src', " + quoteLiteral(pragma) + ")")
 	if err != nil {
-		return
+		return false
 	}
 	defer rows.Close()
 	cols, cast := map[string][]string{}, map[string]bool{}
 	for rows.Next() {
 		var table, name, typ string
 		if err := rows.Scan(&table, &name, &typ); err != nil {
-			return
+			return false
 		}
 		col, t := quoteIdent(name), strings.ToUpper(strings.TrimSpace(typ))
 		var p, s int
@@ -192,13 +200,14 @@ func (m *DBManager) savedSelects(items []exportItem) {
 		cols[table] = append(cols[table], col)
 	}
 	if rows.Err() != nil {
-		return
+		return false
 	}
 	for i, it := range items {
 		if cast[it.name] {
 			items[i].query = "SELECT " + strings.Join(cols[it.name], ", ") + " FROM " + quoteIdent(it.name)
 		}
 	}
+	return true
 }
 
 func (m *DBManager) ExportDatabase(ctx context.Context, format, out string, progress Progress) error {
