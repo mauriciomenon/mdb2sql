@@ -249,6 +249,7 @@ pub const canceled = "Cancelado";
 pub const terms_canceled = "Pesquisa cancelada";
 pub const open_canceled = "Abertura cancelada: {s}";
 pub const cancel_open_ask = "Cancelar a abertura de {s}?";
+pub const export_canceled = "Exportação cancelada: {s} não foi gravado";
 pub const err_open = "Não foi possível abrir o arquivo: {s}";
 pub const err_extension = "Formato de banco não suportado: {s}";
 pub const err_cannot_write = "Não foi possível gravar o arquivo: ele está aberto em outro programa ou a pasta é somente leitura";

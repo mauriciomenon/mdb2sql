@@ -22,7 +22,9 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   before stays open.
 - Zig version: Settings > Preferences opened from the Advanced Search tab opens on the Advanced Search tab (it showed
   General). In a narrow window the three action buttons at the right of the Advanced Search go to a second row instead
-  of being cut. A cancelled opening no longer shows "Canceled" in red.
+  of being cut. A cancelled export or Save is reported as a warning, "Export cancelled: {name} not written", and a
+  cancelled opening as the warning above; both showed "Canceled" in red. While a file opens, Open... (the button,
+  File > Open, Ctrl+O and the typed path) is off, as in the other three.
 
 ## 1.4.3 (2026-12-03)
 

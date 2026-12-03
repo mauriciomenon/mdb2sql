@@ -238,6 +238,11 @@ pub fn clearResult(app: *App) void {
 pub fn fail(app: *App, msg: *Msg, err: anyerror) void {
     var sb: [1024]u8 = undefined;
     var fb: [1100]u8 = undefined;
+    // exportacao ou Salvar cancelado: um aviso com o nome do arquivo, como nas outras 3 (antes "Canceled" em vermelho)
+    if (err == error.Canceled and app.slot.req.kind == .export_) {
+        msg.replace(false, dbm.screen.exportCanceled(&sb, app.slot.req.destPath()));
+        return logEventShort(.warn, msg.text(), msg.text(), false);
+    }
     const open_path: ?[]const u8 = if (app.slot.req.kind == .open) zstr(&app.slot.req.path) else null;
     const line = dbm.screen.errorLine(&sb, &fb, err, msg == &app.sql_msg, app.db.lastError(), open_path, app.slot.req.kind == .terms);
     msg.replace(!line.warn, line.short);
@@ -252,6 +257,7 @@ pub fn setPath(app: *App, p: []const u8) void {
 // caminho relativo = "Arquivo nao encontrado" (nunca resolvido contra a pasta do exe); sem as aspas de "Copiar como
 // caminho" do Windows
 pub fn openTyped(app: *App) void {
+    if (app.opening()) return; // abrindo um arquivo: Abrir... espera, como nas outras 3 (so o Cancelar e o Esc valem)
     const p = query.cleanPath(zstr(&app.path));
     switch (query.typedPath(p)) {
         .pick => app.want_browse = true,

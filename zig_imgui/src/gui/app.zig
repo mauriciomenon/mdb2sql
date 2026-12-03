@@ -319,7 +319,9 @@ pub const App = struct {
         // ElideLeft: caminho maior que a linha perde o comeco (com ...), nunca o nome do arquivo
         if (ig.igInputTextWithHint("##path", tr("path_hint"), &app.path, app.path.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue | ig.ImGuiInputTextFlags_ElideLeft, null, null)) app.openTyped();
         ig.igSameLine(0, -1);
+        ig.igBeginDisabled(app.opening());
         if (sizedButton(tr("open"), bw, false)) app.want_browse = true;
+        ig.igEndDisabled();
         ig.igSameLine(0, -1);
         ig.igBeginDisabled(app.opening() or !app.db.isOpen());
         if (sizedButton(tr("export_button"), bw, false) or app.takeStartMenu(.Export)) _ = ig.igOpenPopup_Str("##export_menu", 0);

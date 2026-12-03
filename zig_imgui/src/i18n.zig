@@ -265,6 +265,7 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         // 1.5.0 (decisao 5): a pergunta do Esc durante a abertura e o aviso da abertura cancelada, os textos das outras 3
         .{ "cancel_open_ask", "Cancel opening {s}?", "Cancelar a abertura de {s}?", "¿Cancelar la apertura de {s}?" },
         .{ "open_canceled", "Opening cancelled: {s}", "Abertura cancelada: {s}", "Apertura cancelada: {s}" },
+        .{ "export_canceled", "Export cancelled: {s} not written", "Exportação cancelada: {s} não foi gravado", "Exportación cancelada: {s} no se escribió" },
         .{ "copy_rows", "Copy Data", "Copiar Dados", "Copiar Datos" },
         // revisao 30/11: os outros textos da secao 22 (BRIEF 22), nos 3 idiomas
         .{ "terms_preferences", "Preferences...", "Preferências...", "Preferencias..." },

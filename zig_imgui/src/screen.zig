@@ -278,6 +278,12 @@ pub fn errorLine(short_buf: *[1024]u8, full_buf: *[1100]u8, err: anyerror, sql_t
     };
 }
 
+// !T: A canceled export or Save: a warning with the file name, the sentence of Python, Go and Tauri (it was "Canceled"
+// in red, counted as an unread error)
+pub fn exportCanceled(buf: *[1024]u8, dest: []const u8) []const u8 {
+    return i18n.fmt(buf, "export_canceled", .{std.fs.path.basename(dest)});
+}
+
 fn plain(s: []const u8, sql: bool) ErrorLine {
     return .{ .short = s, .full = s, .sql = sql };
 }
@@ -764,6 +770,7 @@ test "a refused SQL command shows only the catalog sentence (no SQL query error:
     try t.expect(oc.warn and !oc.sql);
     try t.expectEqualStrings("Opening cancelled: DB3.accdb", oc.short);
     try t.expectEqualStrings("Opening cancelled: DB3.accdb", oc.full);
+    try t.expectEqualStrings("Export cancelled: T1.xlsx not written", exportCanceled(&sb, "C:\\x\\T1.xlsx"));
     // decisao 8: arquivo aberto em outro programa ou pasta so leitura
     try t.expectEqualStrings("Cannot write the file: it is open in another program or the folder is read-only", errorLine(&sb, &fb, error.AccessDenied, false, "", null, false).short);
     // decisao 6: ao abrir, um prefixo so; o texto inteiro do motor no Log

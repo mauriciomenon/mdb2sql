@@ -249,6 +249,7 @@ pub const canceled = "Cancelado";
 pub const terms_canceled = "Búsqueda cancelada";
 pub const open_canceled = "Apertura cancelada: {s}";
 pub const cancel_open_ask = "¿Cancelar la apertura de {s}?";
+pub const export_canceled = "Exportación cancelada: {s} no se escribió";
 pub const err_open = "No se pudo abrir el archivo: {s}";
 pub const err_extension = "Formato de base de datos no compatible: {s}";
 pub const err_cannot_write = "No se puede escribir el archivo: está abierto en otro programa o la carpeta es de solo lectura";

@@ -249,6 +249,7 @@ pub const canceled = "Canceled";
 pub const terms_canceled = "Search cancelled";
 pub const open_canceled = "Opening cancelled: {s}";
 pub const cancel_open_ask = "Cancel opening {s}?";
+pub const export_canceled = "Export cancelled: {s} not written";
 pub const err_open = "Could not open the file: {s}";
 pub const err_extension = "Unsupported database format: {s}";
 pub const err_cannot_write = "Cannot write the file: it is open in another program or the folder is read-only";

@@ -57,8 +57,8 @@ pub fn drawMenu(app: *App) void {
     const has_db = !app.opening() and app.db.isOpen();
     if (ig.igBeginMenu(file_l, true)) {
         defer ig.igEndMenu();
-        if (ig.igMenuItem_Bool(tr("menu_open"), "Ctrl+O", false, true)) app.want_browse = true;
-        if (ig.igMenuItem_Bool(tr("menu_open_typed"), null, false, true)) app.openTyped();
+        if (ig.igMenuItem_Bool(tr("menu_open"), "Ctrl+O", false, !app.opening())) app.want_browse = true;
+        if (ig.igMenuItem_Bool(tr("menu_open_typed"), null, false, !app.opening())) app.openTyped();
         if (ig.igMenuItem_Bool(tr("menu_reopen"), "F5", false, !app.opening())) app.want_refresh = true;
         ig.igSeparator();
         if (ig.igMenuItem_Bool(tr("menu_save"), "Ctrl+S", false, has_db)) app.want_save = .save;
@@ -214,7 +214,7 @@ pub fn drawMenu(app: *App) void {
     // Ctrl+L (Log), Ctrl+Enter (rodar o SQL); Ctrl+C fica na grade
     const chord = ig.igIsKeyChordPressed_Nil;
     const ctrl = ig.ImGuiMod_Ctrl;
-    if (chord(ctrl | ig.ImGuiKey_O)) app.want_browse = true;
+    if (chord(ctrl | ig.ImGuiKey_O) and !app.opening()) app.want_browse = true;
     if (chord(ctrl | ig.ImGuiKey_L)) app.setLogOpen(!app.prefs.log_open);
     if (chord(ctrl | ig.ImGuiKey_Q)) app.requestExit();
     if (has_db) {

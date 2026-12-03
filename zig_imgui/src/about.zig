@@ -352,6 +352,12 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // Preferencias aberta a partir da aba Pesquisa Avancada: no quadro em que a janela aparece a aba que o ImGui ainda
     // mostra nao troca a pedida (abria na Geral; o x_dialogs do --capture confere executando: prefs_terms)
     try std.testing.expectEqual(2, std.mem.count(u8, ui, "if (!first) w.tab = ."));
+    // gemeas: abrindo um arquivo, Abrir... espera (botao, os 2 itens do menu, Ctrl+O, Enter no caminho), como nas
+    // outras 3; a exportacao cancelada e o aviso com o nome do arquivo (screen.exportCanceled)
+    try expectOrder("ig.igBeginDisabled(app.opening());", &.{ "if (sizedButton(tr(\"open\"), bw, false)) app.want_browse = true;", "ig.igEndDisabled();" });
+    try expectOrder("tr(\"menu_open\"), \"Ctrl+O\", false, !app.opening())", &.{ "tr(\"menu_open_typed\"), null, false, !app.opening())", "if (chord(ctrl | ig.ImGuiKey_O) and !app.opening()) app.want_browse = true;" });
+    try expectOrder("pub fn openTyped(", &.{ "if (app.opening()) return;", "query.typedPath(p)" });
+    try expectOrder("pub fn fail(", &.{ "if (err == error.Canceled and app.slot.req.kind == .export_) {", "dbm.screen.exportCanceled(&sb, app.slot.req.destPath())", "logEventShort(.warn," });
 }
 
 // a espera parada (review 30/11) e o +32 px dos botoes rodam em screen.zig ("idle: ...", "same button width: ...")
