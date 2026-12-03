@@ -53,6 +53,7 @@ class TermsTab:
         self.terms_label = QLabel()
         self._t(self.terms_label.setText, "terms.label")
         self.terms_label.setMinimumHeight(20)  # mockup v8: rotulo de 20 px, a caixa 6 px abaixo
+        self.terms_label.setWordWrap(True)  # 1.5.0: uma linha a 1280; na janela estreita quebra, nada cortado
         self.terms_edit = QPlainTextEdit()
         self._t(self.terms_edit.setPlaceholderText, "terms.hint")
         self._t(self.terms_edit.setAccessibleName, "tab.terms")
@@ -67,6 +68,9 @@ class TermsTab:
         self.terms_clear_button = self._button("terms.clear", lambda: (self.terms_edit.clear(), self._clear_terms()))
         self.terms_run_button = self._button("terms.search_button", self.run_terms, main=True)
         self.terms_count = QLabel()
+        self.terms_count.setWordWrap(True)  # com o modo ativo ao lado, na janela estreita quebra em vez de empurrar
+        for action in (*self.match_actions.values(), *self.terms_scope_actions.values()):
+            action.toggled.connect(lambda _on: self._count_terms())  # o modo ativo ao lado da contagem
         bar = QHBoxLayout()
         bar.addWidget(self.terms_count, 1)
         bar.addWidget(self.terms_clear_button)
@@ -185,8 +189,11 @@ class TermsTab:
         return self._terms_cache[1]
 
     def _count_terms(self) -> None:
-        # "10 linhas de entrada": as linhas da caixa, enquanto o texto muda; nao muda com as Preferencias (BRIEF 22)
-        self.terms_count.setText(counted("terms.lines", len(term_lines(self.terms_edit.toPlainText()))))
+        # "10 linhas de entrada": as linhas da caixa, enquanto o texto muda; nao muda com as Preferencias (BRIEF 22).
+        # Depois, o modo ativo (1.5.0): "· Valor inteiro · Todas as tabelas", na hora com as Preferencias e o idioma
+        options = self.terms_options()
+        self.terms_count.setText(tr("terms.mode", lines=counted("terms.lines", len(term_lines(self.terms_edit.toPlainText()))),
+                                    match=tr(f"terms.{options['match']}"), scope=tr(f"scope.{options['scope']}")))
         self._update_run_actions()
 
     def _update_run_actions(self) -> None:

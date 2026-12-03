@@ -546,11 +546,12 @@ def test_terms_tab_is_called_advanced_search_in_every_language(window: MainWindo
 def test_terms_label_and_background_text(window: MainWindow) -> None:
     # BRIEF 22: rotulo acima da caixa (a linha inteira e o termo) e o exemplo com um termo com espacos
     window.set_language("pt_BR")
-    assert window.terms_label.text() == "Termos de pesquisa: cada linha é um termo."
+    assert window.terms_label.text() == "Termos de pesquisa (um por linha; Enter pesquisa, Ctrl+Enter quebra linha):"
     assert window.terms_edit.placeholderText().split("\n") == [
-        "Digite ou cole os termos. Exemplo:", "termo1", "termo com espaços", "termo3"]
+        "Cole do Excel ou digite um por linha (busca qualquer termo em todas as colunas):", "ABC-123", "Maria Silva",
+        "1045,50"]
     window.set_language("en")
-    assert window.terms_edit.placeholderText().split("\n")[1:] == ["term1", "term with spaces", "term3"]
+    assert window.terms_edit.placeholderText().split("\n")[1:] == ["ABC-123", "Jane Smith", "1045.50"]
     assert window.terms_edit.height() >= 5 * window.terms_edit.fontMetrics().lineSpacing()
     # revisao 1.4.1: os px do mockup v8, os mesmos nas 4 versoes (termos 170, nao encontrados 110, com a borda)
     assert (window.terms_edit.height(), window.not_found_edit.height()) == (170, 110)
@@ -574,7 +575,7 @@ def test_advanced_search_layout(qtbot, window: MainWindow) -> None:
     def pos(widget):
         return widget.mapTo(page, widget.rect().topLeft())
 
-    assert window.terms_count.text() == "3 input lines"
+    assert window.terms_count.text() == "3 input lines · Whole value · All tables"
     top = [window.terms_count, window.terms_clear_button, window.terms_run_button]
     assert [w.text() for w in top[1:]] == ["Clear", "Search"]
     assert [pos(w).x() for w in top] == sorted(pos(w).x() for w in top)
@@ -646,7 +647,7 @@ def test_terms_zero_lines_shift_enter_and_clear(qtbot, window: MainWindow, monke
     runs = []
     monkeypatch.setattr(window, "run_terms", lambda: runs.append(1))
     window.tabs.setCurrentWidget(window.terms_page)
-    assert window.terms_count.text() == "0 input lines" and not window.terms_clear_button.isEnabled()
+    assert window.terms_count.text() == "0 input lines · Whole value · All tables" and not window.terms_clear_button.isEnabled()
     window.terms_edit.setPlainText("a")
     window.terms_edit.moveCursor(QTextCursor.MoveOperation.End)
     QTest.keyClick(window.terms_edit, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
@@ -654,7 +655,7 @@ def test_terms_zero_lines_shift_enter_and_clear(qtbot, window: MainWindow, monke
     QTest.keyClick(window.terms_edit, Qt.Key.Key_End)
     assert QApplication.keyboardModifiers() == Qt.KeyboardModifier.NoModifier
     assert window.terms_edit.toPlainText() == "a\n" and runs == [] and window.terms_clear_button.isEnabled()
-    assert window.terms_count.text() == "1 input line"  # a quebra no fim nao abre linha (como a colagem do Excel)
+    assert window.terms_count.text() == "1 input line · Whole value · All tables"  # a quebra no fim nao abre linha (como a colagem do Excel)
     window.terms_result = {"hits": [("people", {0: 1})], "terms": ["a"], "rows": {"people": 1}}
     window._update_export_actions()
     assert all(b.isEnabled() for b in (window.terms_export_button, window.terms_copy_rows_button,
@@ -766,7 +767,8 @@ def test_terms_preferences_apply_to_this_run_only(qtbot, window: MainWindow) -> 
     from ui.dialogs import TermsPreferences
 
     window.terms_edit.setPlainText("a\n - \n\nb")
-    assert window.terms_count.text() == "4 input lines"  # as linhas da caixa (BRIEF 22), com as Preferencias padrao
+    # as linhas da caixa (BRIEF 22), com as Preferencias padrao; ao lado, o modo ativo (1.5.0)
+    assert window.terms_count.text() == "4 input lines · Whole value · All tables"
     window.show_terms_preferences()
     box = window.findChild(TermsPreferences)
     assert box.options.values() == {"match": "whole", "scope": "all", "ignore_blank": True, "ignore_dash": True}
@@ -776,7 +778,8 @@ def test_terms_preferences_apply_to_this_run_only(qtbot, window: MainWindow) -> 
     box.options.blank.setChecked(False)
     box.accept()
     assert window.match_actions["contains"].isChecked() and window.terms_scope_actions["table"].isChecked()
-    assert window.terms_count.text() == "4 input lines"  # a contagem nao muda; "-" e a em branco viram termo
+    # a contagem nao muda; "-" e a em branco viram termo; o modo ativo muda na hora
+    assert window.terms_count.text() == "4 input lines · Contains · This table"
     assert window._terms() == (["a", "-", "", "b"], 0)
     assert QSettings().value("terms_match", "whole") == "whole" and QSettings().value("terms_ignore_dash") is None
 
@@ -1667,7 +1670,7 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
         assert [k.toString() for k in action.shortcuts()] == ["Ctrl+Enter", "Ctrl+Return"]
     assert not win.run_sql_action.isEnabled() and not win.run_terms_action.isEnabled()  # caixa vazia
     win.terms_edit.setPlainText("PNTNAM\nu9a\n\n turbina cgi \nU9A\n")
-    assert win.terms_count.text() == "5 input lines"  # as linhas da caixa, a em branco e a repetida incluidas (BRIEF 22)
+    assert win.terms_count.text() == "5 input lines · Whole value · All tables"  # as linhas da caixa, a em branco e a repetida incluidas (BRIEF 22)
     assert win.run_terms_action.isEnabled() and win.terms_run_button.isEnabled()
     assert win.match_actions["whole"].isChecked() and win.match_actions["whole"].toolTip().startswith("Whole value:")
     win.terms_scope_actions["all"].trigger()

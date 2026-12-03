@@ -450,7 +450,9 @@ PROPER = {"SQLite", "DuckDB", "Excel", "CSV", "UTF-8", "Access", "ODBC", "SQL", 
           # nome da aba Pesquisa Avancada (13 d), como o dono escreveu
           "Search", "Pesquisa", "Avançada", "Búsqueda", "Avanzada"}
 # "Copiar Dados" como o dono escreveu (29/11): Dados = o nome da aba, so neste botao (revisao 5.3)
-PROPER_IN = {"terms.copy_rows": {"Dados", "Data", "Datos"}}
+PROPER_IN = {"terms.copy_rows": {"Dados", "Data", "Datos"},
+             # 1.5.0: o nome de pessoa do exemplo da caixa dos termos (texto do dono, SPEC_142 item 2b)
+             "terms.hint": {"Jane", "Smith", "Maria", "Silva", "María", "López"}}
 
 
 def _title_case_words(key: str, text: str) -> list[str]:

@@ -1,10 +1,10 @@
 """Trava de estrutura (dono 01/12): o total do app (src), o total dos testes e a janela principal nao crescem sem
 decisao, para o codigo nao voltar para o main nem se duplicar. Sem teto por arquivo. Os tetos sao os do fecho da
-1.4.1 e so descem (o passo 5 encolhe); a 1.5.0 soma as linhas exatas do Modelos... da aba SQL (SPEC_142 item 1)."""
+1.4.1 e so descem (o passo 5 encolhe); a 1.5.0 soma as linhas exatas do Modelos... da aba SQL e do modo ativo da Pesquisa Avancada (SPEC_142 itens 1 e 2)."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CAPS = {"src": 6111, "tests": 5530, "src/ui/main_window.py": 330}
+CAPS = {"src": 6118, "tests": 5535, "src/ui/main_window.py": 330}
 
 
 def lines(paths) -> int:
