@@ -18,7 +18,9 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 - Python version: a table with a dot or a double quote in its name opens (it failed to open).
 - Go version: the progress window of the opening is gone; File > Open, opening the typed path and Reopen are off while a
   file opens. Exporting to Excel is faster: each sheet is counted and measured in one query instead of three, and Save
-  as reads the declared types of the whole file at once (a SQLite file with 287 tables: 24 s before, 14 s now).
+  as reads the declared types of the whole file at once (a SQLite file with 287 tables: about 40% less time). The
+  columns of a table are read once per open file: from the second Advanced Search over all tables on, about half the
+  time on that file.
 - Tauri version: the conversion of an Access file can be cancelled (it stops at the next table); the database open
   before stays open. Two instances that open an Access file for the first time at the same moment no longer write the
   same temporary file while extracting the embedded mdbtools (the same fix the Go version got in 1.4.3).

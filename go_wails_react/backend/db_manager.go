@@ -39,6 +39,9 @@ type DBManager struct {
 	converted string // Access only: the SQLite file it was converted to, which is what conn reads
 	tableSet  map[string]struct{}
 	tableList []string
+	// read once per table of the open file (attached read-only): its columns and that it has a rowid. Asking the
+	// engine again for every table was almost half of an Advanced Search over a file with many tables
+	schemas, rowIDs sync.Map
 }
 
 // Progress reports long work (Access import, export): done of total steps; label = current table
@@ -410,6 +413,9 @@ func (m *DBManager) tableSchema(tableName string) ([]ColumnSchema, error) {
 		return nil, err
 	}
 	tableName = validatedName
+	if s, ok := m.schemas.Load(tableName); ok {
+		return s.([]ColumnSchema), nil
+	}
 
 	// PRAGMA table_info retorna metadata sem varrer dados
 	// !T: More efficient than DESCRIBE SELECT *
@@ -446,7 +452,11 @@ func (m *DBManager) tableSchema(tableName string) ([]ColumnSchema, error) {
 		})
 	}
 
-	return schema, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	m.schemas.Store(tableName, schema)
+	return schema, nil
 }
 
 // Valida se tableName existe no banco
@@ -625,10 +635,14 @@ func (m *DBManager) rowIDIn(table string, schema []ColumnSchema) (bool, error) {
 			return false, nil
 		}
 	}
+	if _, ok := m.rowIDs.Load(table); ok {
+		return true, nil
+	}
 	rows, err := m.conn.Query("SELECT rowid FROM " + quoteIdent(table) + " LIMIT 0")
 	if err != nil {
 		return false, nil // no rowid for this table: not an error
 	}
+	m.rowIDs.Store(table, true)
 	return true, rows.Close()
 }
 
@@ -970,5 +984,7 @@ func (m *DBManager) refreshTableCache() error {
 	}
 	m.tableSet = tableSet
 	m.tableList = tableList
+	m.schemas.Clear() // another file: its tables are read again
+	m.rowIDs.Clear()
 	return nil
 }

@@ -188,6 +188,34 @@ func fixtureDB(t *testing.T) string {
 	return path
 }
 
+// 1.5.0: the columns and the rowid of a table are read once per open file; a table of the same name in the next file
+// opened gets its own (here a view: other columns and no rowid)
+func TestTableFactsAreReadAgainForAnotherFile(t *testing.T) {
+	m := NewDBManager()
+	defer m.Close()
+	for i, ddl := range []string{`CREATE TABLE t (id INTEGER, nome VARCHAR)`, `CREATE VIEW t AS SELECT 'x' AS outra`} {
+		path := filepath.Join(t.TempDir(), "f.duckdb")
+		db, err := sql.Open("duckdb", path)
+		if err == nil {
+			_, err = db.Exec(ddl)
+			db.Close()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := m.Connect(path); err != nil {
+			t.Fatal(err)
+		}
+		for read := 1; read <= 2; read++ { // the second read is the kept one
+			schema, err := m.tableSchema("t")
+			rowID, _ := m.hasRowID("t")
+			if err != nil || len(schema) != 2-i || rowID != (i == 0) {
+				t.Errorf("file %d, read %d: columns %v rowid %v (%v)", i+1, read, schema, rowID, err)
+			}
+		}
+	}
+}
+
 // Help > About names the embedded mdbtools with the version of its VERSION.txt (standard item 21, as Rust)
 func TestMdbtoolsVersionLabel(t *testing.T) {
 	for text, want := range map[string]string{
