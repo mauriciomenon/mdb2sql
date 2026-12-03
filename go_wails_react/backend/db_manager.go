@@ -66,9 +66,43 @@ func (m *DBManager) Connect(dbPath string) error {
 	return m.Open(context.Background(), dbPath, nil)
 }
 
-// Open fecha o banco anterior e abre dbPath pelo leitor do formato; Access e importado para a memoria
+// Prepared is a file opened beside the one open now, which keeps answering: Switch makes it the open file, Discard
+// gives it up (1.5.1: a cancelled or failed opening leaves the open file on the screen, as the other versions)
+type Prepared struct {
+	conn                    *sql.DB
+	path, source, converted string
+	Tables                  []string
+}
+
+// Open abre dbPath e, so se abriu, troca o banco anterior por ele
 func (m *DBManager) Open(ctx context.Context, dbPath string, progress Progress) error {
-	m.Close()
+	p, err := Prepare(ctx, dbPath, progress)
+	if err == nil {
+		m.Switch(p)
+	}
+	return err
+}
+
+// Discard closes a prepared file nobody switched to; the SQLite converted for it goes too
+func (p *Prepared) Discard() {
+	p.conn.Close()
+	RemoveConverted(p.converted)
+}
+
+// Switch closes the file open now (it waits for its reads) and makes p the open file
+func (m *DBManager) Switch(p *Prepared) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.close() // also forgets the columns kept for the file that goes
+	m.conn, m.currentDB, m.source, m.converted, m.tableList = p.conn, p.path, p.source, p.converted, p.Tables
+	m.tableSet = make(map[string]struct{}, len(p.Tables)) // table names are validated against it, no query per call
+	for _, t := range p.Tables {
+		m.tableSet[t] = struct{}{}
+	}
+}
+
+// Prepare abre dbPath pelo leitor do formato, sem mexer no banco aberto; Access e convertido para SQLite antes
+func Prepare(ctx context.Context, dbPath string, progress Progress) (*Prepared, error) {
 	if progress == nil {
 		progress = func(int, int, string) {}
 	}
@@ -93,21 +127,17 @@ func (m *DBManager) Open(ctx context.Context, dbPath string, progress Progress) 
 			conn.Close()
 		}
 	}
+	var tables []string
+	if err == nil {
+		if tables, err = listTables(conn); err != nil {
+			conn.Close()
+		}
+	}
 	if err != nil {
 		RemoveConverted(converted)
-		return err
+		return nil, err
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.conn, m.currentDB, m.source, m.converted = conn, dbPath, source, converted
-
-	// Pre-carrega cache de tabelas para validar nomes sem overhead por chamada
-	if err := m.refreshTableCache(); err != nil {
-		m.close()
-		RemoveConverted(converted)
-		return err
-	}
-	return nil
+	return &Prepared{conn, dbPath, source, converted, tables}, nil
 }
 
 // Source returns the reader used for the open file ("" when nothing is open)
@@ -970,24 +1000,4 @@ func listTables(db *sql.DB) ([]string, error) {
 		tables = append(tables, name)
 	}
 	return tables, rows.Err()
-}
-
-// Atualiza cache de tabelas existentes no banco atual (Open, under mu.Lock)
-func (m *DBManager) refreshTableCache() error {
-	if m.conn == nil {
-		return noDatabase()
-	}
-	tableList, err := listTables(m.conn)
-	if err != nil {
-		return err
-	}
-	tableSet := make(map[string]struct{}, len(tableList))
-	for _, t := range tableList {
-		tableSet[t] = struct{}{}
-	}
-	m.tableSet = tableSet
-	m.tableList = tableList
-	m.schemas.Clear() // another file: its tables are read again
-	m.rowIDs.Clear()
-	return nil
 }

@@ -1,5 +1,12 @@
 # Changelog - MDB2SQL (Go + Wails + React)
 
+## 1.5.1 (in development, not released)
+
+Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
+
+- Go version: opening another file keeps the open one on the screen until the new one arrives. A wrong path, a
+  cancelled or a failed opening no longer leave the window empty, as in the Python and Tauri versions.
+
 ## 1.5.0 (2026-12-03)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.

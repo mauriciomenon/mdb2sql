@@ -44,6 +44,11 @@ type App struct {
 	dbName    string
 	dbPath    string // resolved path of the open file; default folder of the save dialogs
 	settings  Settings
+	// LoadDatabase opened this file beside the open one, which keeps answering until SwitchDatabase: the file asked for,
+	// the SQLite or DuckDB saved from it that was opened in its place ("" = none) and when the opening began
+	pending                   *backend.Prepared
+	pendingPath, pendingSaved string
+	pendingStart              time.Time
 
 	// Access file converted to SQLite: the temporary file it is read from and the Access file it came from
 	converted, convertedFrom string
@@ -265,6 +270,7 @@ func (a *App) Exit() {
 func (a *App) shutdown(context.Context) {
 	a.CancelJob()
 	a.cancelReads()
+	a.dropPending()
 	a.dbManager.Close()
 	backend.RemoveConverted(a.converted)
 }
@@ -389,6 +395,11 @@ func (a *App) closeDatabase() {
 	a.dbManager.Close()
 	a.dbName, a.dbPath = "", ""
 	a.updateTitle()
+	a.dropConverted()
+}
+
+// dropConverted deletes the SQLite converted for the Access file that was open (its connection is already closed)
+func (a *App) dropConverted() {
 	if a.converted != "" {
 		backend.RemoveConverted(a.converted)
 		if !a.convSaved {
@@ -560,75 +571,6 @@ func (a *App) cancelReads() {
 			cancel()
 		}
 	}
-}
-
-// LoadDatabase abre o arquivo (Access e importado, com progresso) e retorna lista de tabelas
-// !T: Wails automatically exposes this to frontend via IPC
-func (a *App) LoadDatabase(dbPath string) ([]string, error) {
-	typed := dbPath // what the UI sent (path bar, file dialog, dropped file, startupPath: absolute but the bar)
-	// Se path vazio, tenta env var ou usa default
-	if dbPath == "" {
-		if envPath := os.Getenv("MDB2SQL_DB_PATH"); envPath != "" {
-			dbPath = envPath
-		} else {
-			dbPath = filepath.Join("data", "sample.duckdb")
-			// !T: the macOS .app bundle keeps data/ in Contents/Resources/
-			if exePath, err := os.Executable(); err == nil {
-				bundled := filepath.Join(filepath.Dir(filepath.Dir(exePath)), "Resources", "data", "sample.duckdb")
-				if _, err := os.Stat(bundled); err == nil {
-					dbPath = bundled
-				}
-			}
-		}
-	}
-
-	// Valida caminho do banco
-	// !T: Prevent path traversal and validate file extension
-	validatedPath, err := a.validateDatabasePath(dbPath)
-	if typed != "" && !filepath.IsAbs(typed) {
-		// a relative path typed in the path bar would resolve against the folder of the exe (standard 14)
-		validatedPath, err = "", errors.New(i18n.T("err.notFound", typed))
-	}
-	// the file open until now is left either way (the UI has already dropped it, also for a wrong path typed in the
-	// path bar): its queries and searches stop, and the unsaved SQLite of an Access file is deleted, nobody asked
-	a.closeDatabase()
-	if err != nil {
-		return nil, err
-	}
-	ctx, done := a.startJob(false)
-	defer done()
-	defer a.updateTitle() // the new file's name, or none if it failed
-	start := time.Now()
-	// the same Access file (path, size, date) saved as SQLite, in this run or an earlier one: open that file, no new
-	// conversion
-	openPath := validatedPath
-	saved := a.savedConversion(validatedPath)
-	if saved != "" {
-		openPath = saved
-	}
-	if err := a.dbManager.Open(ctx, openPath, a.progress); err != nil {
-		if ctx.Err() != nil {
-			return nil, errors.New(i18n.T("err.loadCancelled"))
-		}
-		return nil, fmt.Errorf("%s: %w", i18n.T("err.openFailed"), err)
-	}
-	if saved != "" { // the format the saved file was read as: SQLite or DuckDB (standard 13)
-		a.log("log.reused", filepath.Base(validatedPath), a.dbManager.Source(), saved)
-	}
-	a.dbName = filepath.Base(validatedPath)
-	a.dbPath = validatedPath
-	if conv := a.dbManager.Converted(); conv != "" {
-		a.converted, a.convertedFrom, a.convertedFromKey = conv, validatedPath, accessKey(validatedPath)
-		a.log("log.converted", a.dbName, a.dbManager.Source(), time.Since(start).Round(100*time.Millisecond), conv)
-	}
-
-	// Lista tabelas disponiveis
-	tables, err := a.dbManager.ListTables()
-	if err != nil {
-		return nil, err
-	}
-
-	return tables, nil
 }
 
 // GetTableData retorna linhas de uma tabela com limite configuravel; filters = coluna = valor (clique direito) e

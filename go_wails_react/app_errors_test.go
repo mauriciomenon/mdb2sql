@@ -17,7 +17,7 @@ func TestOpenErrorsInTheCatalog(t *testing.T) {
 	app := NewApp()
 	t.Cleanup(func() { _ = app.dbManager.Close() })
 	dir := t.TempDir()
-	if _, err := app.LoadDatabase(dir); err == nil || err.Error() != "File not found: "+dir {
+	if _, err := app.open(dir); err == nil || err.Error() != "File not found: "+dir {
 		t.Errorf("folder: %v", err)
 	}
 	bad := filepath.Join(dir, "bad.duckdb")
@@ -26,7 +26,7 @@ func TestOpenErrorsInTheCatalog(t *testing.T) {
 	}
 	for lang, prefix := range map[string]string{"en": "Could not open the file: ", "pt-BR": "Não foi possível abrir o arquivo: "} {
 		i18n.SetLang(lang)
-		_, err := app.LoadDatabase(bad)
+		_, err := app.open(bad)
 		if err == nil || !strings.HasPrefix(err.Error(), prefix) || strings.Contains(err.Error(), "failed to") {
 			t.Errorf("%s: %v", lang, err)
 		}

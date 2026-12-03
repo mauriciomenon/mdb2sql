@@ -32,7 +32,7 @@ func TestExportOverFileInUse(t *testing.T) {
 	}
 	app := NewApp()
 	t.Cleanup(func() { _ = app.dbManager.Close() })
-	if _, err := app.LoadDatabase(dbPath); err != nil {
+	if _, err := app.open(dbPath); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "query.csv")

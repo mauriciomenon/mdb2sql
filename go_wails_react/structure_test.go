@@ -13,8 +13,9 @@ import (
 // 1.5.0: mais as linhas exatas do Modelos... da aba SQL e do modo ativo da Pesquisa Avancada (SPEC_142 itens 1 e 2) e
 // da espera ao abrir na barra de baixo, com o Cancelar discreto e a pergunta do Esc (decisao 5); e as das colunas e do
 // rowid de cada tabela lidos uma vez por arquivo aberto (db_manager.go).
+// 1.5.1: mais as da abertura em dois passos (o banco anterior fica se a nova falha); ela saiu do app.go (open.go).
 func TestStructureCaps(t *testing.T) {
-	caps := map[string]int{"source": 9085, "tests": 7370, "app.go": 1054, "frontend/src/App.tsx": 299}
+	caps := map[string]int{"source": 9142, "tests": 7406, "app.go": 996, "frontend/src/App.tsx": 299}
 	lines := func(path string) int {
 		b, err := os.ReadFile(path)
 		if err != nil {

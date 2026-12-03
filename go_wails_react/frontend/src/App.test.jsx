@@ -1299,6 +1299,19 @@ describe('App IPC flow', () => {
     await screen.findByText('Alpha');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(CancelJob).toHaveBeenCalledTimes(1);
+    // 1.5.1: the open file stays on the screen while another opens and when that opening fails; it is only left, and
+    // Go told to switch to the new one, for a file that opened
+    const SwitchDatabase = (window.go.main.App.SwitchDatabase = vi.fn(async () => {}));
+    const names = () => [...document.querySelectorAll('.table-item .name')].map((el) => el.textContent);
+    await open();
+    expect(names()).toEqual(tables);
+    await act(async () => refuse(new Error('boom')));
+    await waitFor(() => expect(status().textContent).not.toBe('Opening: DB3.accdb'));
+    expect([names(), SwitchDatabase.mock.calls.length]).toEqual([tables, 0]);
+    await open();
+    await act(async () => finish(['OTHER']));
+    await waitFor(() => expect(names()).toEqual(['OTHER']));
+    expect(SwitchDatabase.mock.calls.length).toBe(1);
     expect(LANGS.map((l) => translate(l, 'dlg.openCancel', 'x'))).toEqual(['Cancel opening x?', 'Cancelar a abertura de x?', '¿Cancelar la apertura de x?']);
     expect(LANGS.map((l) => translate(l, 'status.openCancelled', 'x'))).toEqual(['Opening cancelled: x', 'Abertura cancelada: x', 'Apertura cancelada: x']);
   });

@@ -93,7 +93,7 @@ func TestRunQueryOneAtATime(t *testing.T) {
 	db.Close()
 	app := NewApp()
 	t.Cleanup(func() { _ = app.dbManager.Close() })
-	if _, err := app.LoadDatabase(dbPath); err != nil {
+	if _, err := app.open(dbPath); err != nil {
 		t.Fatal(err)
 	}
 	const slow = "SELECT sum(a.range * b.range) FROM range(1000000000) a, range(1000) b" // minutes if not stopped
@@ -119,7 +119,7 @@ func TestRunQueryOneAtATime(t *testing.T) {
 	})
 	stopped(app.CancelJob)
 	stopped(func() {
-		if _, err := app.LoadDatabase(dbPath); err != nil {
+		if _, err := app.open(dbPath); err != nil {
 			t.Errorf("reopen: %v", err)
 		}
 	})
@@ -141,7 +141,7 @@ func TestSearchStopsWhenFileChanges(t *testing.T) {
 	db.Close()
 	app := NewApp()
 	t.Cleanup(func() { _ = app.dbManager.Close() })
-	reopen := func() error { _, err := app.LoadDatabase(dbPath); return err }
+	reopen := func() error { _, err := app.open(dbPath); return err }
 	if err := reopen(); err != nil {
 		t.Fatal(err)
 	}
@@ -202,20 +202,42 @@ func TestLoadDatabase_ReportsRealFileNameFromEnv(t *testing.T) {
 
 	app := NewApp()
 	t.Cleanup(func() { _ = app.dbManager.Close() })
-	tables, err := app.LoadDatabase("")
+	tables, err := app.open("")
 	if err != nil {
 		t.Fatalf("load failed: %v", err)
 	}
 	if len(tables) != 1 || app.DatabaseName() != "other name.duckdb" {
 		t.Fatalf("got tables %v, name %q", tables, app.DatabaseName())
 	}
-	// a wrong path typed in the path bar: the UI drops the open file, Go closes it too (title without a name)
-	if _, err := app.LoadDatabase(filepath.Join(t.TempDir(), "missing.duckdb")); err == nil {
+	// a wrong path typed in the path bar: the open file stays open (1.5.1; it was closed, and the UI dropped it)
+	if _, err := app.open(filepath.Join(t.TempDir(), "missing.duckdb")); err == nil {
 		t.Fatal("a missing file opened")
 	}
-	if app.DatabaseName() != "" || app.DatabasePath() != "" || app.dbManager.Source() != "" {
-		t.Fatalf("still open after a failed open: %q %q", app.DatabaseName(), app.dbManager.Source())
+	if app.DatabaseName() != "other name.duckdb" || app.DatabasePath() != dbPath || app.dbManager.Source() != backend.SourceDuckDB {
+		t.Fatalf("a failed open closed the open file: %q %q", app.DatabaseName(), app.dbManager.Source())
 	}
+	// the same file prepared again (F5): the open one answers until SwitchDatabase; never switched to, it is closed
+	// when the app leaves (its file can be deleted) and the open one too
+	if tables, err := app.LoadDatabase(dbPath); err != nil || len(tables) != 1 || app.pending == nil {
+		t.Fatalf("prepare: %v %v", tables, err)
+	}
+	if rows, err := app.GetRowCount("t", nil, ""); err != nil || rows != 0 {
+		t.Fatalf("the open file must answer while another is prepared: %d rows (%v)", rows, err)
+	}
+	app.shutdown(context.Background())
+	if err := os.Remove(dbPath); err != nil || app.pending != nil {
+		t.Fatalf("after leaving the file is still held: %v", err)
+	}
+}
+
+// open opens path as the UI does: LoadDatabase prepares the file beside the open one, SwitchDatabase leaves the old
+// one for it
+func (a *App) open(path string) ([]string, error) {
+	tables, err := a.LoadDatabase(path)
+	if err == nil {
+		a.SwitchDatabase()
+	}
+	return tables, err
 }
 
 func TestValidateDatabasePath_AllowsSupportedExts(t *testing.T) {
@@ -343,7 +365,7 @@ func TestExportTermsWritesXLSX(t *testing.T) {
 	}
 	app := NewApp()
 	t.Cleanup(func() { _ = app.dbManager.Close() })
-	if _, err := app.LoadDatabase(dbPath); err != nil {
+	if _, err := app.open(dbPath); err != nil {
 		t.Fatal(err)
 	}
 	res, err := app.SearchTerms([]string{"gerador a", "nada mais"}, false, "", false, false)
@@ -408,7 +430,7 @@ func TestOpenMissingFileShortMessage(t *testing.T) {
 		"data",                                 // relative: what the owner hit (...\amd64\data)
 		filepath.Join("data", "sample.duckdb"), // relative, even where it exists
 	} {
-		_, err := app.LoadDatabase(path)
+		_, err := app.open(path)
 		if want := "File not found: " + path; err == nil || err.Error() != want {
 			t.Errorf("LoadDatabase(%q) = %v, want %q", path, err, want)
 		}
@@ -466,7 +488,7 @@ func TestConvertedSQLiteLifecycle(t *testing.T) {
 	t.Cleanup(func() { logHook = nil })
 	app := NewApp()
 	t.Cleanup(func() { app.shutdown(context.Background()) })
-	if _, err := app.LoadDatabase(mdb); err != nil {
+	if _, err := app.open(mdb); err != nil {
 		t.Skipf("no Access reader or sqlite extension here (run a build first): %v", err)
 	}
 	first := app.converted
@@ -477,14 +499,14 @@ func TestConvertedSQLiteLifecycle(t *testing.T) {
 		t.Fatal("leaving with the converted file not saved must ask")
 	}
 	// another file: nobody is asked, the converted file is deleted
-	if _, err := app.LoadDatabase(other); err != nil || app.dbName != "other.duckdb" || app.converted != "" || !gone(first) {
+	if _, err := app.open(other); err != nil || app.dbName != "other.duckdb" || app.converted != "" || !gone(first) {
 		t.Fatalf("another file: %v, open %q, converted %q left=%v", err, app.dbName, app.converted, !gone(first))
 	}
 	if app.asksOnExit() {
 		t.Fatal("nothing to ask with a DuckDB file open")
 	}
 	// Close: the same
-	if _, err := app.LoadDatabase(mdb); err != nil {
+	if _, err := app.open(mdb); err != nil {
 		t.Fatal(err)
 	}
 	second := app.converted
@@ -494,7 +516,7 @@ func TestConvertedSQLiteLifecycle(t *testing.T) {
 
 	// Save as SQLite: a copy of the converted file; the database stays open, nothing more to ask, and it is remembered
 	dir := t.TempDir()
-	if _, err := app.LoadDatabase(mdb); err != nil {
+	if _, err := app.open(mdb); err != nil {
 		t.Fatal(err)
 	}
 	third, saved := app.converted, filepath.Join(dir, "types.sqlite")
@@ -508,7 +530,7 @@ func TestConvertedSQLiteLifecycle(t *testing.T) {
 		t.Fatalf("the database must stay open after a save: %d rows (%v)", rows, err)
 	}
 	// Reopen (F5): the temporary file goes, and the same unchanged Access file opens the SQLite saved from it
-	if _, err := app.LoadDatabase(mdb); err != nil || !gone(third) || app.converted != "" || app.dbManager.Source() != backend.SourceSQLite {
+	if _, err := app.open(mdb); err != nil || !gone(third) || app.converted != "" || app.dbManager.Source() != backend.SourceSQLite {
 		t.Fatalf("reopen: %v, temp left=%v, converted %q, source %q", err, !gone(third), app.converted, app.dbManager.Source())
 	}
 	// the name Save proposes there would be the file that is open: "<name> (copy)"; and saving over it is refused
@@ -524,14 +546,14 @@ func TestConvertedSQLiteLifecycle(t *testing.T) {
 
 	// Save as DuckDB: remembered too (the same Access file then opens the DuckDB file)
 	second2 := copyMDB("duck.mdb")
-	if _, err := app.LoadDatabase(second2); err != nil {
+	if _, err := app.open(second2); err != nil {
 		t.Fatal(err)
 	}
 	duck := filepath.Join(dir, "duck.duckdb")
 	if err := app.saveTo(duck, "duckdb"); err != nil || app.asksOnExit() {
 		t.Fatalf("save as DuckDB: %v", err)
 	}
-	if _, err := app.LoadDatabase(second2); err != nil || app.converted != "" || app.dbManager.Source() != backend.SourceDuckDB || app.dbManager.Path() != duck {
+	if _, err := app.open(second2); err != nil || app.converted != "" || app.dbManager.Source() != backend.SourceDuckDB || app.dbManager.Path() != duck {
 		t.Fatalf("reopen after DuckDB: %v, converted %q, source %q", err, app.converted, app.dbManager.Source())
 	}
 	// the Log says the format of the saved file (standard 13), SQLite or DuckDB, never "SQLite" for a .duckdb
@@ -542,14 +564,14 @@ func TestConvertedSQLiteLifecycle(t *testing.T) {
 	}
 	// Save as Excel: nothing more to ask, but the Access file is converted again next time
 	third2 := copyMDB("sheet.mdb")
-	if _, err := app.LoadDatabase(third2); err != nil {
+	if _, err := app.open(third2); err != nil {
 		t.Fatal(err)
 	}
 	if err := app.saveTo(filepath.Join(dir, "sheet.xlsx"), "xlsx"); err != nil || app.asksOnExit() || app.savedConversion(third2) != "" {
 		t.Fatalf("save as Excel: %v, asks %v, remembered %q", err, app.asksOnExit(), app.savedConversion(third2))
 	}
 	// a save that fails leaves the question in place
-	if _, err := app.LoadDatabase(copyMDB("fail.mdb")); err != nil {
+	if _, err := app.open(copyMDB("fail.mdb")); err != nil {
 		t.Fatal(err)
 	}
 	if err := app.saveTo(filepath.Join(dir, "missing", "x.sqlite"), "sqlite"); err == nil || !app.asksOnExit() {

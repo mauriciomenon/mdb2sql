@@ -1,0 +1,104 @@
+package main
+
+// Abrir um arquivo em dois passos (1.5.1): LoadDatabase prepara o novo ao lado do aberto, que segue respondendo;
+// SwitchDatabase troca. Abertura que falha ou e cancelada nao mexe no banco aberto
+
+import (
+	"errors"
+	"fmt"
+	"mdb2sql/backend"
+	"mdb2sql/i18n"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+// LoadDatabase abre o arquivo (Access e importado, com progresso) e retorna lista de tabelas
+// !T: Wails automatically exposes this to frontend via IPC
+func (a *App) LoadDatabase(dbPath string) ([]string, error) {
+	typed := dbPath // what the UI sent (path bar, file dialog, dropped file, startupPath: absolute but the bar)
+	// Se path vazio, tenta env var ou usa default
+	if dbPath == "" {
+		if envPath := os.Getenv("MDB2SQL_DB_PATH"); envPath != "" {
+			dbPath = envPath
+		} else {
+			dbPath = filepath.Join("data", "sample.duckdb")
+			// !T: the macOS .app bundle keeps data/ in Contents/Resources/
+			if exePath, err := os.Executable(); err == nil {
+				bundled := filepath.Join(filepath.Dir(filepath.Dir(exePath)), "Resources", "data", "sample.duckdb")
+				if _, err := os.Stat(bundled); err == nil {
+					dbPath = bundled
+				}
+			}
+		}
+	}
+
+	// Valida caminho do banco
+	// !T: Prevent path traversal and validate file extension
+	validatedPath, err := a.validateDatabasePath(dbPath)
+	if typed != "" && !filepath.IsAbs(typed) {
+		// a relative path typed in the path bar would resolve against the folder of the exe (standard 14)
+		validatedPath, err = "", errors.New(i18n.T("err.notFound", typed))
+	}
+	// the file open until now stays open and on the screen: a wrong path, a failed or a cancelled opening change
+	// nothing. It is only left when the new one is ready and the UI asks for the switch (SwitchDatabase)
+	a.dropPending()
+	if err != nil {
+		return nil, err
+	}
+	ctx, done := a.startJob(false)
+	defer done()
+	start := time.Now()
+	// the same Access file (path, size, date) saved as SQLite, in this run or an earlier one: open that file, no new
+	// conversion
+	openPath := validatedPath
+	saved := a.savedConversion(validatedPath)
+	if saved != "" {
+		openPath = saved
+	}
+	p, err := backend.Prepare(ctx, openPath, a.progress)
+	if err == nil && ctx.Err() != nil { // Cancel arrived when the file was already open: nothing opens either
+		p.Discard()
+		err = ctx.Err()
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, errors.New(i18n.T("err.loadCancelled"))
+		}
+		return nil, fmt.Errorf("%s: %w", i18n.T("err.openFailed"), err)
+	}
+	a.pending, a.pendingPath, a.pendingSaved, a.pendingStart = p, validatedPath, saved, start
+	return p.Tables, nil
+}
+
+// SwitchDatabase leaves the file open until now (its queries and searches stop, and the unsaved SQLite of an Access
+// file is deleted, nobody asked) and makes the file LoadDatabase prepared the open one. The UI calls it right after
+// dropping what it showed of the old file: the "cancelled" answers of the reads stopped here are not shown as errors
+func (a *App) SwitchDatabase() {
+	p := a.pending
+	if p == nil {
+		return
+	}
+	a.pending = nil
+	a.cancelReads()
+	a.dbManager.Switch(p)
+	a.dropConverted()
+	if a.pendingSaved != "" { // the format the saved file was read as: SQLite or DuckDB (standard 13)
+		a.log("log.reused", filepath.Base(a.pendingPath), a.dbManager.Source(), a.pendingSaved)
+	}
+	a.dbName = filepath.Base(a.pendingPath)
+	a.dbPath = a.pendingPath
+	if conv := a.dbManager.Converted(); conv != "" {
+		a.converted, a.convertedFrom, a.convertedFromKey = conv, a.pendingPath, accessKey(a.pendingPath)
+		a.log("log.converted", a.dbName, a.dbManager.Source(), time.Since(a.pendingStart).Round(100*time.Millisecond), conv)
+	}
+	a.updateTitle()
+}
+
+// dropPending closes a file LoadDatabase prepared that was never switched to (another opening, the app is leaving)
+func (a *App) dropPending() {
+	if a.pending != nil {
+		a.pending.Discard()
+		a.pending = nil
+	}
+}

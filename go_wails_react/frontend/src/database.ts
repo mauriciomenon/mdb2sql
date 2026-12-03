@@ -125,7 +125,8 @@ export function useDatabase(app: WithDialogs) {
     return typed ? openPath(typed) : loadDatabase();
   }
 
-  // another file (or the same one again, F5): the open one is left without a question (Go deletes its unsaved SQLite)
+  // another file (or the same one again, F5): the open one is left without a question (Go deletes its unsaved SQLite),
+  // but only when the new one has opened: a wrong path, a failed or a cancelled opening leave it on the screen (1.5.1)
   async function openPath(path: string) {
     setError('');
     if (path) setPathText(path);
@@ -135,8 +136,9 @@ export function useDatabase(app: WithDialogs) {
     setStatusText(t('status.loading'));
     try {
       const bridge = getWailsBridge(t);
-      clearDatabase();
-      const tableList = (await bridge.LoadDatabase(path)) ?? [];
+      const tableList = (await bridge.LoadDatabase(path)) ?? []; // opened beside the open file, which still answers
+      clearDatabase(); // first: SwitchDatabase stops the old file's search or query, and their answers must be dropped
+      await bridge.SwitchDatabase?.();
       // Go knows which file an empty path resolved to (MDB2SQL_DB_PATH or the bundled sample)
       const name = (await bridge.DatabaseName?.()) || path.split(/[\\/]/).pop() || 'sample.duckdb';
       const opened = (await bridge.DatabasePath?.()) || path;
@@ -162,8 +164,6 @@ export function useDatabase(app: WithDialogs) {
       setStatus(tn('status.loaded', tableList.length, name, tableList.length));
       if (tableList.length > 0) await loadTable(tableList[0], limit, undefined, '');
     } catch (err) {
-      setDbName('');
-      setSource('');
       if (jobCancelled.current) warn(t('status.openCancelled', path.split(/[\\/]/).pop())); // cancelled: a warning (GO-A12)
       else fail(err, t('status.loadError'));
     } finally {
