@@ -14,7 +14,7 @@ use duckdb::{Connection, Rows, ffi};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -675,8 +675,11 @@ pub struct DBManager {
     pub(crate) open: Mutex<Option<OpenDb>>,
     // sobe a cada abertura que deu certo e ao fechar: a contagem de linhas do banco anterior ve o numero mudar e para
     opened: Arc<AtomicU64>,
-    // o Cancelar da abertura (barra de baixo): a conversao do Access em andamento para na proxima tabela
-    pub cancel_open: AtomicBool,
+    // o Cancelar da abertura (barra de baixo): a conversao do Access em andamento para na proxima tabela. A tela numera
+    // cada abertura (opening) e o Cancelar leva o numero da que ele cancela (cancel_open): o que chega antes de a
+    // abertura comecar nao se perde, e o que chega depois de ela acabar nao cancela a seguinte
+    pub cancel_open: AtomicU64,
+    pub opening: AtomicU64,
 }
 
 // o erro da abertura cancelada: a interface mostra o aviso "Abertura cancelada: <arquivo>"
@@ -688,7 +691,8 @@ impl DBManager {
         DBManager {
             open: Mutex::new(None),
             opened: Arc::new(AtomicU64::new(0)),
-            cancel_open: AtomicBool::new(false),
+            cancel_open: AtomicU64::new(0),
+            opening: AtomicU64::new(1),
         }
     }
 
@@ -736,7 +740,7 @@ impl DBManager {
     ) -> Result<Connected, String> {
         let path = self.validate_database_path(db_path)?;
         // o Cancelar vale para esta abertura inteira, em qualquer formato; o pedido de uma abertura anterior nao
-        self.cancel_open.store(false, Ordering::SeqCst);
+        let cancelled = || self.cancel_open.load(Ordering::SeqCst) == self.opening.load(Ordering::SeqCst);
 
         let mut format = format_of(Path::new(&path)).expect("validated extension");
         // .db tambem e extensao comum de SQLite: decide pelo cabecalho do arquivo
@@ -759,7 +763,7 @@ impl DBManager {
             // so a lista: cada tabela vai para o DuckDB quando alguem precisa dela (load)
             Format::Sqlite => (new_duckdb()?, "SQLite".to_string(), "memory", Some(SqliteFile::open(Path::new(&path))?)),
             Format::Access => {
-                let (lite, used, engine) = convert_access(&path, reader, progress, &|| self.cancel_open.load(Ordering::SeqCst))?;
+                let (lite, used, engine) = convert_access(&path, reader, progress, &cancelled)?;
                 converted = Some(lite);
                 // seta Unicode na tela (regra do dono), nunca ">" nem "->"
                 (engine, format!("{used} → SQLite"), "memory", None)
@@ -767,7 +771,7 @@ impl DBManager {
         };
         // Cancelar que chegou depois da ultima tabela, ou abrindo SQLite/DuckDB: nada troca, o banco de antes fica (o
         // SQLite convertido desta abertura some com o Drop)
-        if self.cancel_open.load(Ordering::SeqCst) {
+        if cancelled() {
             return Err(OPEN_CANCELLED.to_string());
         }
         let mut open = lock(&self.open);

@@ -218,7 +218,7 @@ test('top bar: path field, Open... and Export...; Open... and File > Open... sho
   expect(count('plugin:dialog|open')).toBe(2);
   backend['plugin:dialog|open'] = () => 'C:\\db\\u.duckdb';
   await fireEvent.click(open);
-  await waitFor(() => expect(last('load_database')).toEqual({ dbPath: 'C:\\db\\u.duckdb', saved: null }));
+  await waitFor(() => expect(last('load_database')).toEqual({ dbPath: 'C:\\db\\u.duckdb', saved: null, id: expect.any(Number) }));
   await waitFor(() => expect(pathField().value).toBe('C:\\db\\u.duckdb'));
   // abrindo: Abrir..., Exportar... e Arquivo > Abrir... desabilitados
   backend.load_database = hold('load_database');
@@ -238,7 +238,7 @@ test('top bar: path field, Open... and Export...; Open... and File > Open... sho
 test('Enter in the path field opens the typed path; File > Open the typed path too; empty Enter shows the file box', async () => {
   await openApp();
   await openPath('  "C:\\db\\u.duckdb"  ');
-  await waitFor(() => expect(last('load_database')).toEqual({ dbPath: 'C:\\db\\u.duckdb', saved: null }));
+  await waitFor(() => expect(last('load_database')).toEqual({ dbPath: 'C:\\db\\u.duckdb', saved: null, id: expect.any(Number) }));
   await fireEvent.input(pathField(), { target: { value: 'C:\\db\\w.duckdb' } });
   await pick('File', 'Open the typed path');
   await waitFor(() => expect(last('load_database').dbPath).toBe('C:\\db\\w.duckdb'));
@@ -737,6 +737,8 @@ test('open wait: progress and a discreet Cancel in the status bar; Esc asks firs
   await fireEvent.click(within(ask).getByRole('button', { name: 'Yes' }));
   await waitFor(() => expect(statusText()).toBe('Opening cancelled: DB3.accdb'));
   expect([count('cancel_open'), footer().classList.contains('warning'), bar(), cancel()]).toEqual([1, true, null, null]);
+  // o Cancelar leva o numero da abertura que ele cancela (1.5.1): o backend nao o perde nem o usa na abertura seguinte
+  expect(last('cancel_open')).toEqual({ id: last('load_database').id });
   expect(names()).toEqual(['ALPHA', 'BETA']);
   // o Cancelar da barra cancela na hora, sem pergunta
   await openPath('C:\\db\\DB3.accdb');
@@ -2265,7 +2267,7 @@ test('a saved Access conversion is remembered and reopened while neither file ch
   // abrir de novo o mesmo Access: abre o salvo (o backend diz o formato que leu)
   backend.load_database = ({ dbPath, saved: file }) => opened(dbPath, ['ALPHA'], { source: file ? 'DuckDB' : 'ODBC → SQLite', file: file ?? dbPath, converted: !file });
   await key('F5');
-  await waitFor(() => expect(last('load_database')).toEqual({ dbPath: 'C:\\db\\x.accdb', saved: 'C:\\out\\x.sqlite' }));
+  await waitFor(() => expect(last('load_database')).toEqual({ dbPath: 'C:\\db\\x.accdb', saved: 'C:\\out\\x.sqlite', id: expect.any(Number) }));
   expect(await logText()).toMatch(/x\.accdb: opened the DuckDB saved from it \(C:\\out\\x\.sqlite\)/);
   await key('l', { ctrlKey: true });
   // um Access reaberto pelo .duckdb salvo continua com SQLite marcado ao salvar
@@ -2277,7 +2279,7 @@ test('a saved Access conversion is remembered and reopened while neither file ch
   keys['C:\\out\\x.sqlite'] = 'c:\\out\\x.sqlite|6|2';
   await key('F5');
   await waitFor(() => expect(count('load_database')).toBe(3));
-  expect(last('load_database')).toEqual({ dbPath: 'C:\\db\\x.accdb', saved: null });
+  expect(last('load_database')).toEqual({ dbPath: 'C:\\db\\x.accdb', saved: null, id: expect.any(Number) });
   // Excel nao e lembrado
   await waitFor(() => expect(statusText()).toMatch(/^Loaded: x\.accdb/));
   backend.save_dialog = () => ['C:\\out\\x.xlsx', 2];

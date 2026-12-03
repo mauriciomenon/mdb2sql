@@ -1226,6 +1226,11 @@ describe('App IPC flow', () => {
     await act(async () => finish(tables));
     expect(document.querySelector('.statusbar progress')).toBeNull(); // only while it opens
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    // the cancelled opening shows nothing, even when Go had already opened the file (1.5.1): opened again for the rest
+    expect(screen.queryByText('Alpha')).toBeNull();
+    fireEvent.keyDown(screen.getByLabelText(en('top.path')), { key: 'Enter' });
+    await waitFor(() => expect(LoadDatabase).toHaveBeenCalledTimes(2));
+    await act(async () => finish(tables));
     await screen.findByText('Alpha');
     pick('Export...', 'Current table', 'CSV...');
     dialog = await screen.findByRole('dialog', { name: 'Export' });
@@ -1312,6 +1317,13 @@ describe('App IPC flow', () => {
     await act(async () => finish(['OTHER']));
     await waitFor(() => expect(names()).toEqual(['OTHER']));
     expect(SwitchDatabase.mock.calls.length).toBe(1);
+    // Cancel pressed before Go had the opening to stop (its first milliseconds): the file that opens then is not shown
+    CancelJob.mockImplementation(async () => {});
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await act(async () => finish(['LATE']));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull());
+    expect([names(), SwitchDatabase.mock.calls.length]).toEqual([['OTHER'], 1]);
     expect(LANGS.map((l) => translate(l, 'dlg.openCancel', 'x'))).toEqual(['Cancel opening x?', 'Cancelar a abertura de x?', '¿Cancelar la apertura de x?']);
     expect(LANGS.map((l) => translate(l, 'status.openCancelled', 'x'))).toEqual(['Opening cancelled: x', 'Abertura cancelada: x', 'Apertura cancelada: x']);
   });

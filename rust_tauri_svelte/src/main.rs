@@ -144,8 +144,9 @@ fn startup_path() -> String {
 // NIVEL TECNICO: a long Access import runs off the window (blocking); progress goes as events. The row counts of the
 // table list are not waited for here (table_rows, asked after the first table shows)
 #[tauri::command]
-async fn load_database(app: AppHandle, db_path: String, saved: Option<String>) -> Result<Opened, String> {
+async fn load_database(app: AppHandle, db_path: String, saved: Option<String>, id: u64) -> Result<Opened, String> {
     blocking(app, move |state, app| {
+        state.db_manager.opening.store(id, Ordering::SeqCst); // o numero desta abertura: so o Cancelar dela a para
         let mut pace = Pace::default();
         let opened = open_database(state, db_path, saved, &mut |step, done, total, item| {
             // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
@@ -160,8 +161,8 @@ async fn load_database(app: AppHandle, db_path: String, saved: Option<String>) -
 
 // NIVEL BASICO: Cancelar da abertura: a conversao do Access para na proxima tabela ([[err.openCancelled]]); o banco de antes fica
 #[tauri::command]
-fn cancel_open(state: State<'_, AppState>) {
-    state.db_manager.cancel_open.store(true, Ordering::SeqCst);
+fn cancel_open(state: State<'_, AppState>, id: u64) {
+    state.db_manager.cancel_open.store(id, Ordering::SeqCst);
 }
 
 // NIVEL BASICO: O que load_database faz, sem a janela: abre, troca o estado (pesquisa de termos, convertido) e lista as

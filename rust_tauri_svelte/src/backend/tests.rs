@@ -924,15 +924,21 @@ mod tests {
         let before = dir.path().join("before.duckdb");
         duckdb::Connection::open(&before).unwrap().execute_batch("CREATE TABLE kept (a INTEGER)").unwrap();
         let manager = DBManager::new();
-        manager.cancel_open.store(true, std::sync::atomic::Ordering::SeqCst); // pedido antigo: nao cancela um DuckDB
+        use std::sync::atomic::Ordering::SeqCst;
+        // cada abertura tem um numero (a tela o da) e o Cancelar leva o da abertura que ele cancela
+        let next = || manager.opening.fetch_add(1, SeqCst) + 1;
+        let cancel = || manager.cancel_open.store(manager.opening.load(SeqCst), SeqCst);
+        cancel(); // pedido antigo, de outra abertura: nao cancela esta
+        next();
         manager.connect(before.to_str().unwrap(), &mut no_progress()).unwrap();
         let mdb = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("data").join("sample.mdb");
         for at in [Step::Read, Step::Convert] {
             let mut seen = Vec::new();
+            next();
             let stopped = manager.connect_with(mdb.to_str().unwrap(), Some("mdbtools"), &mut |step, done, _, _| {
                 seen.push((step, done));
                 if step == at {
-                    manager.cancel_open.store(true, std::sync::atomic::Ordering::SeqCst);
+                    cancel();
                 }
             });
             assert_eq!(stopped.err(), Some("[[err.openCancelled]]".to_string()), "{at:?}");
@@ -940,13 +946,20 @@ mod tests {
             assert_eq!(manager.list_tables().unwrap(), ["kept"]);
         }
         // o Cancelar que chega na ultima tabela (nenhuma conferencia vinha depois dela) tambem vale: nada abre (PR 28)
+        next();
         let late = manager.connect_with(mdb.to_str().unwrap(), Some("mdbtools"), &mut |step, done, total, _| {
             if step == Step::Convert && done + 1 == total {
-                manager.cancel_open.store(true, std::sync::atomic::Ordering::SeqCst);
+                cancel();
             }
         });
         assert_eq!(late.err(), Some("[[err.openCancelled]]".to_string()));
         assert_eq!(manager.list_tables().unwrap(), ["kept"]);
+        // o Cancelar que chega antes de a abertura comecar (os primeiros milissegundos) tambem vale (1.5.1)
+        next();
+        cancel();
+        let early = manager.connect(before.to_str().unwrap(), &mut no_progress());
+        assert_eq!(early.err(), Some("[[err.openCancelled]]".to_string()));
+        next();
         let opened = manager.connect_with(mdb.to_str().unwrap(), Some("mdbtools"), &mut no_progress());
         assert_eq!(opened.map(|o| o.source), Ok("mdbtools → SQLite".to_string()));
     }

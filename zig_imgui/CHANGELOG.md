@@ -14,6 +14,8 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   in the other versions; it stayed empty until the file had opened.
 - Python and Tauri versions: the progress of an opening, an export and a term search reaches the screen at most 5
   times a second (the first and the last always), as in the Go version; it was one update per table.
+- Go and Tauri versions: Cancel pressed in the first instants of an opening is no longer lost; the file does not
+  open and the one open before stays.
 
 ## 1.5.0 (2026-12-03)
 

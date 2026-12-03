@@ -134,6 +134,7 @@ export function attachDatabase(s) {
   // apagado sem pergunta quando o outro abre (linha no Log)
   let loading = false; // load_database ja foi chamado nesta abertura: so entao o Cancelar chega ao backend
   let cancelled = false; // Cancelar pedido antes disso (a tela ainda conferia o arquivo salvo): nada e carregado
+  let openId = Date.now(); // o numero de cada abertura, que o Cancelar dela leva (nunca repete o de outra execucao da tela)
   async function openDatabase(event, chosen) {
     event?.preventDefault();
     s.openMenu = null;
@@ -154,7 +155,7 @@ export function attachDatabase(s) {
       const saved = await s.savedSqlite(key);
       if (cancelled) throw '[[err.openCancelled]]';
       loading = true;
-      const opened = await invoke('load_database', { dbPath: path, saved });
+      const opened = await invoke('load_database', { dbPath: path, saved, id: ++openId });
       endOpening(); // abriu: nada mais a cancelar
       if (discarded) s.note('info', { key: 'status.discarded', values: { name: discarded } });
       s.tables = opened.tables;
@@ -214,7 +215,7 @@ export function attachDatabase(s) {
 
   // NIVEL BASICO: O Cancelar da barra de baixo, so durante a abertura: cancela na hora. O Esc pergunta antes
   // "Cancelar a abertura de <arquivo>?", Sim / Nao com o Nao por padrao (Enter, Esc e o X continuam abrindo)
-  const cancelOpen = () => ((cancelled = true), loading ? invoke('cancel_open') : undefined);
+  const cancelOpen = () => ((cancelled = true), loading ? invoke('cancel_open', { id: openId }) : undefined);
   async function askCancelOpen() {
     const buttons = [{ id: 'yes', key: 'common.yes', right: true }, { id: 'no', key: 'common.no', primary: true, right: true }];
     const choice = await s.ask({ title: s.t('open.title'), text: s.t('open.cancelAsk', { name: s.opening }), x: 'common.no', forOpen: true, buttons });
