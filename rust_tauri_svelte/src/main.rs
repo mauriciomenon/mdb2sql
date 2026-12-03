@@ -169,7 +169,10 @@ fn open_database(state: &AppState, db_path: String, saved: Option<String>, progr
     let _switching = lock(&state.switching);
     let manager = &state.db_manager;
     let path = db_path; // vazio ou relativo: "Arquivo nao encontrado" (a interface manda o vazio para a caixa de escolher)
-    let connected = manager.connect(saved.as_deref().unwrap_or(&path), progress)?;
+    let connected = manager.connect(saved.as_deref().unwrap_or(&path), progress);
+    // a abertura acabou (abriu, falhou ou foi cancelada): o Cancelar dela nao vale para a proxima
+    manager.cancel_open.store(false, Ordering::SeqCst);
+    let connected = connected?;
     // abriu: a pesquisa de termos do banco anterior para e some (se falhar, o anterior e o resultado dele continuam)
     state.drop_terms();
     let has_converted = connected.converted.is_some();

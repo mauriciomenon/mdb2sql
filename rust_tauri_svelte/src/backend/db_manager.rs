@@ -734,13 +734,17 @@ impl DBManager {
             // so a lista: cada tabela vai para o DuckDB quando alguem precisa dela (load)
             Format::Sqlite => (new_duckdb()?, "SQLite".to_string(), "memory", Some(SqliteFile::open(Path::new(&path))?)),
             Format::Access => {
-                self.cancel_open.store(false, Ordering::SeqCst);
                 let (lite, used, engine) = convert_access(&path, reader, progress, &|| self.cancel_open.load(Ordering::SeqCst))?;
                 converted = Some(lite);
                 // seta Unicode na tela (regra do dono), nunca ">" nem "->"
                 (engine, format!("{used} → SQLite"), "memory", None)
             }
         };
+        // Cancelar que chegou durante a abertura (antes da conversao, na espera do lock ou depois dela): o banco de antes
+        // fica; o convertido desta abertura some com o Drop (SQLite nao salvo apagado)
+        if self.cancel_open.swap(false, Ordering::SeqCst) {
+            return Err(OPEN_CANCELLED.to_string());
+        }
         let mut open = lock(&self.open);
         *open = Some(OpenDb { engine, path, catalog, sqlite });
         self.opened.fetch_add(1, Ordering::SeqCst);
