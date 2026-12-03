@@ -176,9 +176,11 @@ pub fn drawStatus(app: *App) void {
         ig.igAlignTextToFramePadding();
         var wb: [600]u8 = undefined;
         const window = dbm.screen.progressWindow(r.kind, app.saving);
+        // "Abrindo: {arquivo}", a frase das outras 3 (dono 03/12); a contagem de linhas e do arquivo ja aberto
+        const name = std.fs.path.basename(zstr(if (r.kind == .open) &r.path else &app.loaded_path));
         const what = switch (r.kind) {
-            .open => if (query.sourceKind(zstr(&r.path)) catch .duckdb == .access) tr("busy_converting") else tr("busy_opening"),
-            .counts => tr("busy_opening"), // a ultima parte da abertura: a coluna Linhas (so aparece se passar de 0.15 s)
+            .open => if (query.sourceKind(zstr(&r.path)) catch .duckdb == .access) i18n.fmt(&wb, "busy_converting", .{name}) else i18n.fmt(&wb, "busy_opening", .{name}),
+            .counts => i18n.fmt(&wb, "busy_opening", .{name}), // a ultima parte da abertura: a coluna Linhas (so aparece se passar de 0.15 s)
             .select, .reload, .terms_page => tr("busy_loading"),
             .sql, .terms_copy => tr("busy_running"),
             .search_all => tr("busy_searching"),

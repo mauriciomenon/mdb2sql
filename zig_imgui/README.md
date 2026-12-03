@@ -3,7 +3,7 @@
 Desktop program to open Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`, `.sqlite3`, `.db`) and DuckDB
 (`.duckdb`) databases, browse and search their tables, run SQL, and export them to SQLite, Excel (`.xlsx`, one sheet
 per table), CSV and DuckDB. Written in Zig with Dear ImGui (GLFW + OpenGL 3.3) and the DuckDB C API. Version
-**1.4.3**. Windows 10/11 x64 and Debian 13 amd64. English (default), Portuguese (Brazil) and Spanish.
+**1.5.0**. Windows 10/11 x64 and Debian 13 amd64. English (default), Portuguese (Brazil) and Spanish.
 
 The file you open is never changed. An Access file is read once, without Microsoft Access, by the **mdbtools that
 ship with the program**, and converted into a SQLite file; the program then reads that SQLite file. SQLite and DuckDB
@@ -14,20 +14,18 @@ Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-The 1.4.3 files are not attached to the release yet; until they are, use the files of release `zig_imgui-v1.4.2`.
-
-Release `zig_imgui-v1.4.3`; every file holds the same program:
+Release `zig_imgui-v1.5.0`; every file holds the same program:
 
 | File | What it is | When to use it |
 | --- | --- | --- |
-| `mdb2sql-1.4.3-w11-amd64-zig-imgui.exe` | single executable (Windows) | copy anywhere and double-click; nothing to install |
-| `mdb2sql-1.4.3-w11-amd64-zig-imgui.zip` | the program folder (Windows) | unzip anywhere and run `mdb2sql-zig.exe`; keep the files together |
-| `mdb2sql-1.4.3-w11-amd64-zig-imgui-installer.exe` | installer (NSIS) | installs for the current user (no administrator), Start menu shortcut, uninstall in Settings > Apps |
-| `mdb2sql-1.4.3-debian-amd64-zig-imgui.deb` | Debian package | `sudo apt install ./mdb2sql-1.4.3-debian-amd64-zig-imgui.deb`; command `mdb2sql-zig`, menu entry |
-| `mdb2sql-1.4.3-debian-amd64-zig-imgui.zip` | the program folder (Linux) | unzip and run `mdb2sql-zig`; needs the runtime packages listed below |
+| `mdb2sql-1.5.0-w11-amd64-zig-imgui.exe` | single executable (Windows) | copy anywhere and double-click; nothing to install |
+| `mdb2sql-1.5.0-w11-amd64-zig-imgui.zip` | the program folder (Windows) | unzip anywhere and run `mdb2sql-zig.exe`; keep the files together |
+| `mdb2sql-1.5.0-w11-amd64-zig-imgui-installer.exe` | installer (NSIS) | installs for the current user (no administrator), Start menu shortcut, uninstall in Settings > Apps |
+| `mdb2sql-1.5.0-debian-amd64-zig-imgui.deb` | Debian package | `sudo apt install ./mdb2sql-1.5.0-debian-amd64-zig-imgui.deb`; command `mdb2sql-zig`, menu entry |
+| `mdb2sql-1.5.0-debian-amd64-zig-imgui.zip` | the program folder (Linux) | unzip and run `mdb2sql-zig`; needs the runtime packages listed below |
 
 The single executable carries the program folder compressed inside it. On its first run it extracts the folder
-once to `%LOCALAPPDATA%\mdb2sql\zig-imgui-1.4.3-<hash>\` and starts the program from there; the next runs start at
+once to `%LOCALAPPDATA%\mdb2sql\zig-imgui-1.5.0-<hash>\` and starts the program from there; the next runs start at
 once. Older `zig-imgui-*` folders there are deleted automatically.
 
 The program folder holds `mdb2sql-zig(.exe)`, the DuckDB 2.0.0 library (`duckdb.dll` / `libduckdb.so`),
@@ -206,7 +204,8 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   row** (Space), **Unmark all rows**.
 - **View**: **Data** (Ctrl+1), **Schema** (Ctrl+2), **SQL** (Ctrl+3), **Advanced Search** (Ctrl+4); **Rows** > 100 / 500 /
   1000, **Columns...**, **Search in** > This table / All tables, **Only marked rows**, **Go to the table list**
-  (Ctrl+T), **Favorite or unfavorite table** (Ctrl+D); **Run SQL** and **Search terms** (Ctrl+Enter); **Log**
+  (Ctrl+T), **Favorite or unfavorite table** (Ctrl+D); **Run SQL** (Ctrl+Enter), **Templates...**, **Search terms**
+  (Ctrl+Enter); **Log**
   (Ctrl+L).
 - **Log** panel at the bottom (**View > Log**, Ctrl+L, or the arrow at the left of the status bar and in the panel
   header): every message of the session with its time, in the font and size of the whole window; select and Ctrl+C, or
@@ -238,7 +237,7 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   settings as this menu) and Advanced Search (the defaults of the search). All are saved and apply at once, without
   restarting.
 - **Help > About mdb2sql** (the same lines in the 4 versions, with the app icon at the left on Windows):
-  `MDB2SQL (Zig)`, `Version 1.4.3 - commit <full hash> - <date>` (`dev` outside the official build), the runtime
+  `MDB2SQL (Zig)`, `Version 1.5.0 - commit <full hash> - <date>` (`dev` outside the official build), the runtime
   (Zig, Dear ImGui, GLFW, OpenGL), `Tools: SQLite, DuckDB, mdbtools` with their versions, `ODBC driver support, if
   installed.`, the author, `License: GPLv2` and the GitHub / GitLab links.
 

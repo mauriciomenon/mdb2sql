@@ -211,8 +211,8 @@ pub const log_unread = "{d} unread errors or warnings";
 pub const log_unread_one = "{d} unread error or warning";
 
 // work in progress
-pub const busy_converting = "Converting the Access database";
-pub const busy_opening = "Opening the database";
+pub const busy_converting = "Converting {s}";
+pub const busy_opening = "Opening: {s}";
 pub const busy_loading = "Loading table";
 pub const busy_running = "Running query";
 pub const busy_searching = "Searching all tables";

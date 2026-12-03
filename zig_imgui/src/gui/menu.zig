@@ -145,6 +145,10 @@ pub fn drawMenu(app: *App) void {
             app.want_tab = .sql;
             app.want_run = true;
         }
+        if (ig.igMenuItem_Bool(tr("templates"), null, false, has_db)) {
+            app.want_tab = .sql;
+            app.open_templates = true; // a aba SQL abre a lista do Modelos... ao ser desenhada
+        }
         if (ig.igMenuItem_Bool(tr("terms_run"), "Ctrl+Enter", false, has_db and app.terms_counted[0] > 0)) {
             app.want_tab = .terms;
             app.want_terms = true;

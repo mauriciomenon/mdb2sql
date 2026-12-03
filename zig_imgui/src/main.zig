@@ -397,9 +397,12 @@ fn run(init: std.process.Init) !void {
             app.requestExit();
         }
         if (dropped[0] != 0) {
-            app.setPath(zstr(&dropped));
+            // abrindo um arquivo: o arrastado e ignorado, como o Abrir... (ele trocava o arquivo que acabou de abrir)
+            if (!app.opening()) {
+                app.setPath(zstr(&dropped));
+                app.want_open = true;
+            }
             dropped[0] = 0;
-            app.want_open = true;
         }
         if (capture_on) if (capture) |*c| c.before(&app);
         app.update();

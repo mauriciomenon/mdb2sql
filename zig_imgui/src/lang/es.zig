@@ -211,8 +211,8 @@ pub const log_unread = "{d} errores o advertencias sin leer";
 pub const log_unread_one = "{d} error o advertencia sin leer";
 
 // trabajo en curso
-pub const busy_converting = "Convirtiendo la base de datos Access";
-pub const busy_opening = "Abriendo la base de datos";
+pub const busy_converting = "Convirtiendo {s}";
+pub const busy_opening = "Abriendo: {s}";
 pub const busy_loading = "Cargando la tabla";
 pub const busy_running = "Ejecutando la consulta";
 pub const busy_searching = "Buscando en todas las tablas";

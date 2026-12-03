@@ -211,8 +211,8 @@ pub const log_unread = "{d} erros ou avisos não lidos";
 pub const log_unread_one = "{d} erro ou aviso não lido";
 
 // trabalho em andamento
-pub const busy_converting = "Convertendo o banco Access";
-pub const busy_opening = "Abrindo o banco";
+pub const busy_converting = "Convertendo {s}";
+pub const busy_opening = "Abrindo: {s}";
 pub const busy_loading = "Carregando a tabela";
 pub const busy_running = "Executando a consulta";
 pub const busy_searching = "Pesquisando todas as tabelas";
