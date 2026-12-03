@@ -163,40 +163,42 @@ func tableItems(tables []string) []exportItem {
 }
 
 // ExportDatabase writes every table to out; format is "duckdb", "sqlite" or "xlsx"
-// savedSelect is the SELECT of a whole table for Save as: from a SQLite file (also a converted Access) a column
-// declared DECIMAL(p,s), BOOLEAN or REAL comes back as that type (DuckDB reads them as DOUBLE, BIGINT and DOUBLE), so a
-// DuckDB file saved keeps DECIMAL and a SQLite one keeps the declared type: the schema, standard 19h and 20
-func (m *DBManager) savedSelect(table string) string {
-	all := "SELECT * FROM " + quoteIdent(table)
+// savedSelects gives each table its SELECT for Save as: from a SQLite file (also a converted Access) a column
+// declared DECIMAL(p,s), BOOLEAN or REAL comes back as that type (DuckDB reads them as DOUBLE, BIGINT and DOUBLE): the
+// schema, standard 19h and 20. One query for the whole file (it was one per table, before the progress started)
+func (m *DBManager) savedSelects(items []exportItem) {
 	if m.source == SourceDuckDB {
-		return all
+		return
 	}
-	pragma := "SELECT name, type FROM pragma_table_info(" + quoteLiteral(table) + ")"
+	pragma := "SELECT m.name AS tbl, p.name AS col, p.type AS decl FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type IN ('table', 'view') ORDER BY m.name, p.cid"
 	rows, err := m.conn.Query("SELECT * FROM sqlite_query('src', " + quoteLiteral(pragma) + ")")
 	if err != nil {
-		return all
+		return
 	}
 	defer rows.Close()
-	var cols []string
-	cast := false
+	cols, cast := map[string][]string{}, map[string]bool{}
 	for rows.Next() {
-		var name, typ string
-		if err := rows.Scan(&name, &typ); err != nil {
-			return all
+		var table, name, typ string
+		if err := rows.Scan(&table, &name, &typ); err != nil {
+			return
 		}
 		col, t := quoteIdent(name), strings.ToUpper(strings.TrimSpace(typ))
 		var p, s int
 		if _, err := fmt.Sscanf(t, "DECIMAL(%d,%d)", &p, &s); err == nil && decimalType(p, s) != "DOUBLE" {
-			col, cast = "CAST("+col+" AS "+decimalType(p, s)+") AS "+col, true
+			col, cast[table] = "CAST("+col+" AS "+decimalType(p, s)+") AS "+col, true
 		} else if t == "BOOLEAN" || t == "REAL" {
-			col, cast = "CAST("+col+" AS "+t+") AS "+col, true
+			col, cast[table] = "CAST("+col+" AS "+t+") AS "+col, true
 		}
-		cols = append(cols, col)
+		cols[table] = append(cols[table], col)
 	}
-	if !cast || rows.Err() != nil {
-		return all
+	if rows.Err() != nil {
+		return
 	}
-	return "SELECT " + strings.Join(cols, ", ") + " FROM " + quoteIdent(table)
+	for i, it := range items {
+		if cast[it.name] {
+			items[i].query = "SELECT " + strings.Join(cols[it.name], ", ") + " FROM " + quoteIdent(it.name)
+		}
+	}
 }
 
 func (m *DBManager) ExportDatabase(ctx context.Context, format, out string, progress Progress) error {
@@ -206,9 +208,7 @@ func (m *DBManager) ExportDatabase(ctx context.Context, format, out string, prog
 		return noDatabase()
 	}
 	items := tableItems(m.tableList)
-	for i := range items {
-		items[i].query = m.savedSelect(items[i].name)
-	}
+	m.savedSelects(items)
 	return m.writeAtomically(out, func(tmp string) error {
 		switch format {
 		case "duckdb", "sqlite":
@@ -659,12 +659,7 @@ func (m *DBManager) writeSheets(ctx context.Context, f *excelize.File, used map[
 	// and a SQL tab result has its read-only one. A query that cannot be counted (EXPLAIN) fails in the parser, which
 	// leaves the read-only transaction usable (TestSQLTabIsReadOnly exports one)
 	q := m.queryerOf(it)
-	total := -1 // row count for the sheet dimension; unknown (-1) if the query cannot be counted
-	countQuery := "SELECT count(*) FROM (" + strings.TrimRight(strings.TrimSpace(it.query), "; \t\r\n") + ")"
-	if err := q.QueryRowContext(ctx, countQuery, it.args...).Scan(&total); err != nil {
-		total = -1
-	}
-	widths := xlsxWidths(ctx, q, it)
+	total, longest := xlsxMeasure(ctx, q, it) // row count for the sheet dimension; unknown (-1) if it cannot be counted
 	rows, err := q.QueryContext(ctx, it.query, it.args...)
 	if err != nil {
 		return err
@@ -674,6 +669,7 @@ func (m *DBManager) writeSheets(ctx context.Context, f *excelize.File, used map[
 	if err != nil {
 		return err
 	}
+	widths := xlsxWidths(cols, longest)
 	uuids := uuidColumns(rows)
 	header := make([]any, len(cols))
 	for i, c := range cols {
@@ -748,33 +744,37 @@ func (m *DBManager) writeSheets(ctx context.Context, f *excelize.File, used map[
 	return sw.Flush()
 }
 
+// xlsxMeasure: the row count of a sheet (-1 if it cannot be counted) and the longest text of each column (nil if it
+// cannot be measured), in ONE query on q (they were three, and preparing each one is what costs on a SQLite file).
+// COLUMNS(*) takes the columns by position, so a result that repeats a name is measured too
+func xlsxMeasure(ctx context.Context, q queryer, it exportItem) (int, []int64) {
+	inner := strings.TrimRight(strings.TrimSpace(it.query), "; \t\r\n")
+	total := -1
+	rows, err := q.QueryContext(ctx, "SELECT count(*), coalesce(max(length(CAST(COLUMNS(*) AS VARCHAR))), 0) FROM ("+inner+")", it.args...)
+	if err == nil {
+		names, _ := rows.Columns()
+		longest := make([]int64, max(len(names)-1, 0))
+		ptrs := []any{&total}
+		for i := range longest {
+			ptrs = append(ptrs, &longest[i])
+		}
+		ok := len(longest) > 0 && rows.Next() && rows.Scan(ptrs...) == nil
+		rows.Close() // before the count below: the pool has one connection
+		if ok {
+			return total, longest
+		}
+	}
+	// what cannot be measured still gets its row count, when it has one
+	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM ("+inner+")", it.args...).Scan(&total); err != nil {
+		return -1, nil
+	}
+	return total, nil
+}
+
 // xlsxWidths: the width of each column of a sheet, fitted to the longest text of its title and cells (best fit,
-// standard 19g), between 8 and 60 characters; nil (Excel's default) if the query cannot be measured. Measured on q,
-// as the row count, with the columns renamed by position (a result may repeat a name); the names come from LIMIT 0
-func xlsxWidths(ctx context.Context, q queryer, it exportItem) []float64 {
-	head, err := q.QueryContext(ctx, "SELECT * FROM ("+strings.TrimRight(strings.TrimSpace(it.query), "; \t\r\n")+") LIMIT 0", it.args...)
-	if err != nil {
-		return nil
-	}
-	cols, err := head.Columns()
-	head.Close()
-	if err != nil || len(cols) == 0 {
-		return nil
-	}
-	alias := make([]string, len(cols))
-	exprs := make([]string, len(cols))
-	for i := range cols {
-		alias[i] = fmt.Sprintf("c%d", i)
-		exprs[i] = fmt.Sprintf("coalesce(max(length(CAST(c%d AS VARCHAR))), 0)", i)
-	}
-	query := fmt.Sprintf("SELECT %s FROM (%s) AS mdb2sql_w(%s)", strings.Join(exprs, ", "),
-		strings.TrimRight(strings.TrimSpace(it.query), "; \t\r\n"), strings.Join(alias, ", "))
-	longest := make([]int64, len(cols))
-	ptrs := make([]any, len(cols))
-	for i := range longest {
-		ptrs[i] = &longest[i]
-	}
-	if err := q.QueryRowContext(ctx, query, it.args...).Scan(ptrs...); err != nil {
+// standard 19g), between 8 and 60 characters; nil (Excel's default) if the result was not measured
+func xlsxWidths(cols []string, longest []int64) []float64 {
+	if len(longest) != len(cols) {
 		return nil
 	}
 	widths := make([]float64, len(cols))
