@@ -2,11 +2,21 @@
 # e a grade do resultado (Linhas 100/500/1000)
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QSplitter, QToolButton, QVBoxLayout, QWidget
+from PyQt6.QtCore import QPoint, QSize, Qt
+from PyQt6.QtGui import QTextCursor
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPlainTextEdit, QSplitter, QToolButton, QVBoxLayout, QWidget
 
+from backend.sql_templates import sql_templates
 from shared.i18n import counted, tr
 from ui.table_model import TableModel
+from ui.top_bar import bar_width
+
+
+class BarButton(QToolButton):
+    """Botao da linha da aba SQL (Modelos..., Executar): a largura comum dos botoes do app, a qualquer fonte."""
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt)
+        return QSize(bar_width(self.fontMetrics()), super().sizeHint().height())
 
 
 class SqlTab:
@@ -20,11 +30,19 @@ class SqlTab:
         self.sql_edit.setPlaceholderText("SELECT * FROM ...")  # a fonte do app, como todo o resto (BRIEF 18 e)
         self.sql_edit.addAction(self.run_sql_action)
         # botao do mesmo tipo dos outros das abas (QToolButton): mesma altura e preenchimento numa linha (13 f)
-        run_button = QToolButton()
+        run_button = BarButton()
         self._t(run_button.setText, "button.run")
         self._t(run_button.setAccessibleName, "action.run_sql", plain=True)
         self._t(run_button.setToolTip, "tip.run_sql")
         run_button.clicked.connect(self.run_sql)
+        # Modelos... (1.5.0): botao-menu a esquerda do Executar, o menu logo abaixo dele, como o Exportar...; os 7
+        # modelos saem do estado em memoria (tabela aberta e 1a coluna), montados quando o menu abre
+        self.templates_menu = QMenu(self)
+        self.templates_menu.aboutToShow.connect(self._fill_templates)
+        self.templates_button = BarButton()
+        self._t(self.templates_button.setText, "button.templates")
+        self.templates_button.clicked.connect(lambda: self.templates_menu.popup(
+            self.templates_button.mapToGlobal(QPoint(0, self.templates_button.height()))))
         # linha do botao: resultado (linhas) ou erro da ultima consulta
         self.sql_info = QLabel()
         self.sql_info.setContentsMargins(6, 0, 0, 0)
@@ -32,6 +50,7 @@ class SqlTab:
         self._copy_menu_on(self.sql_info)
         sql_bar = QHBoxLayout()
         sql_bar.addWidget(self.sql_info, 1)
+        sql_bar.addWidget(self.templates_button)
         sql_bar.addWidget(run_button)
         editor = QWidget()
         editor_layout = QVBoxLayout(editor)
@@ -46,6 +65,26 @@ class SqlTab:
 
     def _focus_sql(self) -> None:
         self.tabs.setCurrentWidget(self.sql_page)
+        self.sql_edit.setFocus()
+
+    def _fill_templates(self) -> None:
+        table = self.loaded_table[0] if self.loaded_table else None
+        column = self.loaded_schema[0]["column_name"] if table and self.loaded_schema else None
+        self.templates_menu.clear()
+        for label, sql in sql_templates(table, column, tr):
+            self.templates_menu.addAction(label, lambda sql=sql: self.insert_sql(sql))
+
+    def insert_sql(self, sql: str) -> None:
+        """Poe um modelo na caixa do SQL: vazia, ele entra; com texto, vai para o fim depois de uma linha em branco,
+        sem apagar nada (Ctrl+Z desfaz). Nunca executa."""
+        cursor = self.sql_edit.textCursor()
+        if self.sql_edit.toPlainText().strip():
+            cursor.movePosition(QTextCursor.MoveOperation.End)
+            cursor.insertText("\n\n" + sql)
+        else:
+            cursor.select(QTextCursor.SelectionType.Document)
+            cursor.insertText(sql)
+        self.sql_edit.setTextCursor(cursor)
         self.sql_edit.setFocus()
 
     def run_sql(self) -> None:

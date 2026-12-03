@@ -1122,6 +1122,33 @@ def test_sql_tab_runs_query_and_copies(qtbot, window: MainWindow) -> None:
     assert [w.text() for w in window.statusBar().findChildren(QLabel)].count(window.status_label.text()) == 1
 
 
+def test_sql_templates_menu_inserts_without_erasing_and_never_runs(qtbot, window: MainWindow) -> None:
+    # 1.5.0: Modelos... a esquerda do Executar, com a largura dos botoes do app; os 7 modelos com a tabela aberta e a
+    # 1a coluna dela; caixa vazia: o modelo entra; com texto: vai para o fim sem apagar e o Ctrl+Z desfaz
+    window.tabs.setCurrentWidget(window.sql_page)
+    QApplication.processEvents()
+    run = next(b for b in window.sql_page.findChildren(QAbstractButton) if b.text() == "Run")
+    assert window.templates_button.text() == "Templates..." and window.templates_button.x() < run.x()
+    assert window.templates_button.size() == run.size() and run.width() == window.open_button.width()
+    window.templates_menu.aboutToShow.emit()
+    actions = window.templates_menu.actions()
+    table, column = window.loaded_table[0], window.loaded_schema[0]["column_name"]
+    assert [a.text() for a in actions][:2] == ["Preview rows", "Filter by text"] and len(actions) == 7
+    requests = window._sql_request
+    actions[0].trigger()
+    assert window.sql_edit.toPlainText() == f'SELECT * FROM "{table}" LIMIT 100;' and window.sql_edit.hasFocus()
+    actions[5].trigger()
+    assert window.sql_edit.toPlainText() == (f'SELECT * FROM "{table}" LIMIT 100;\n\n'
+                                             f'SELECT DISTINCT "{column}" FROM "{table}" ORDER BY "{column}" LIMIT 100;')
+    window.sql_edit.undo()
+    assert window.sql_edit.toPlainText() == f'SELECT * FROM "{table}" LIMIT 100;'
+    assert window._sql_request == requests and window.sql_model.rowCount() == 0  # nunca executa sozinho
+    window.set_language("pt_BR")
+    window.templates_menu.aboutToShow.emit()
+    assert window.templates_button.text() == "Modelos..."
+    assert window.templates_menu.actions()[6].text() == "Contar vazios ou nulos"
+
+
 def test_sql_error_clears_the_grid_and_success_clears_the_error(qtbot, window: MainWindow) -> None:
     # igual nas 4 versoes: o erro limpa a grade velha; a consulta seguinte que da certo tira o erro da linha do botao
     # e da barra de baixo (com o Log recolhido o erro nao lido ficava na barra)

@@ -376,7 +376,8 @@ class DBManager:
         # PRAGMA table_info retorna metadata sem varrer dados
         # !T: PRAGMA returns: cid, name, type, notnull, dflt_value, pk
         with self.cursor() as cursor:
-            result = cursor.execute(f"PRAGMA table_info({sql_string(table_name)})").fetchall()
+            # o nome entre aspas dentro do texto: com um ponto ou uma aspa o PRAGMA lia esquema.tabela e falhava (1.5.0)
+            result = cursor.execute(f"PRAGMA table_info({sql_string(quote(table_name))})").fetchall()
         return [
             {
                 "column_name": row[1],  # name

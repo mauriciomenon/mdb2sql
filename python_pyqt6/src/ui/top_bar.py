@@ -21,7 +21,7 @@ TAB_HEIGHT = 33
 # textos dos 9 botoes da barra de cima e da Pesquisa Avancada (Abrir..., Exportar..., Limpar, Pesquisar,
 # Preferencias..., Exportar..., Copiar Dados, Salvar, Copiar): a largura comum deles vem do maior
 BAR_KEYS = ("button.open", "button.export", "terms.clear", "terms.search_button", "terms.preferences",
-            "terms.copy_rows", "button.save", "action.copy")
+            "terms.copy_rows", "button.save", "action.copy", "button.templates", "button.run")
 
 
 def button_width(metrics: QFontMetrics, texts: Iterable[str]) -> int:
