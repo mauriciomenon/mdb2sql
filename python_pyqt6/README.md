@@ -3,22 +3,24 @@
 Desktop program that opens Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`, `.sqlite3`, `.db`) and DuckDB
 (`.duckdb`) databases read-only, shows tables, schema and data, runs SQL, and exports the whole database to
 SQLite, DuckDB or Excel (one sheet per table), or the current table / SQL result to CSV or Excel.
-Access files open without Microsoft Access, drivers or anything else installed. Version 1.4.2.
+Access files open without Microsoft Access, drivers or anything else installed. Version 1.4.3.
 
 Technical notes (tests, performance, changes, build, code layout): [docs/TECHNICAL.md](docs/TECHNICAL.md).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `python_pyqt6-v1.4.2`. Windows: the three files are the same program, pick one.
+The 1.4.3 files are not attached to the release yet; until they are, use the files of release `python_pyqt6-v1.4.2`.
+
+Release `python_pyqt6-v1.4.3`. Windows: the three files are the same program, pick one.
 
 | File | What it is | When to use |
 | --- | --- | --- |
-| `mdb2sql-1.4.2-w11-amd64-python-pyqt6.exe` | Single exe. Double-click, nothing to install. At every start it unpacks the whole program into a temporary folder (a few seconds) and removes it on exit. | Try it, run from a USB stick or a shared folder. |
-| `mdb2sql-1.4.2-w11-amd64-python-pyqt6.zip` | The app folder (`mdb2sql.exe` + `_internal\`). Unzip anywhere, run `mdb2sql.exe`. Starts faster than the single exe: nothing to unpack. | Daily use without installing. |
-| `mdb2sql-1.4.2-w11-amd64-python-pyqt6-installer.exe` | Installer for the current user (no administrator): `%LOCALAPPDATA%\Programs\MDB2SQL (Python + PyQt6)`, Start menu shortcut, uninstaller in Settings > Apps. Starts as fast as the zip (nothing to unpack). | Daily use, installed like any program. |
-| `mdb2sql-1.4.2-debian-amd64-python-pyqt6.deb` | Debian 13 / Ubuntu package: `/opt/mdb2sql-python-pyqt6`, command `mdb2sql-python-pyqt6`, menu entry. `sudo apt install ./<file>.deb` | Debian and derivatives, amd64. |
-| `mdb2sql-1.4.2-debian-amd64-python-pyqt6.zip` | The Linux app folder; unzip and run `mdb2sql`. Needs the libraries listed as `Depends` of the `.deb` (present on a desktop install). | Linux without installing. |
+| `mdb2sql-1.4.3-w11-amd64-python-pyqt6.exe` | Single exe. Double-click, nothing to install. At every start it unpacks the whole program into a temporary folder (a few seconds) and removes it on exit. | Try it, run from a USB stick or a shared folder. |
+| `mdb2sql-1.4.3-w11-amd64-python-pyqt6.zip` | The app folder (`mdb2sql.exe` + `_internal\`). Unzip anywhere, run `mdb2sql.exe`. Starts faster than the single exe: nothing to unpack. | Daily use without installing. |
+| `mdb2sql-1.4.3-w11-amd64-python-pyqt6-installer.exe` | Installer for the current user (no administrator): `%LOCALAPPDATA%\Programs\MDB2SQL (Python + PyQt6)`, Start menu shortcut, uninstaller in Settings > Apps. Starts as fast as the zip (nothing to unpack). | Daily use, installed like any program. |
+| `mdb2sql-1.4.3-debian-amd64-python-pyqt6.deb` | Debian 13 / Ubuntu package: `/opt/mdb2sql-python-pyqt6`, command `mdb2sql-python-pyqt6`, menu entry. `sudo apt install ./<file>.deb` | Debian and derivatives, amd64. |
+| `mdb2sql-1.4.3-debian-amd64-python-pyqt6.zip` | The Linux app folder; unzip and run `mdb2sql`. Needs the libraries listed as `Depends` of the `.deb` (present on a desktop install). | Linux without installing. |
 
 Windows may show SmartScreen ("Windows protected your PC") because the files are not signed:
 More info > Run anyway.
@@ -177,12 +179,12 @@ Menus:
   (off by default: a NULL cell is empty) and Preferences...: a window with the tabs General (the same settings as
   this menu) and Advanced Search (the defaults of Term matching, Search in and Input lines). All are saved (Windows registry `HKCU\Software\MDB2SQL`,
   Linux `~/.config/MDB2SQL/MDB2SQL.conf`; with the environment variable `MDB2SQL_SETTINGS=<file.ini>`, in that file).
-- **Help > About mdb2sql**: the same lines in the four versions: `MDB2SQL (Python)`, `Version 1.4.2 - commit
+- **Help > About mdb2sql**: the same lines in the four versions: `MDB2SQL (Python)`, `Version 1.4.3 - commit
   <full hash> - <build date>` (`dev` when run from the source), `Python x, PyQt6 x (Qt x)`, `Tools: SQLite x,
   DuckDB x, mdbtools x`, `ODBC driver support, if installed.`, `Author: Mauricio Menon`, `License: GPLv2`, and
   the GitHub / GitLab links.
 
-The window title is short, `mdb2sql 1.4.2 - Python` (with a file open, `<file> - mdb2sql 1.4.2 - Python`).
+The window title is short, `mdb2sql 1.4.3 - Python` (with a file open, `<file> - mdb2sql 1.4.3 - Python`).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Linux: X11 and Wayland

@@ -276,7 +276,7 @@ pub fn setLoadedStatus(app: *App, log: bool) void {
     app.status.loaded = true;
 }
 
-// Titulo da janela: "<arquivo> - mdb2sql 1.4.2 - Zig" com arquivo aberto, senao "mdb2sql 1.4.2 - Zig"
+// Titulo da janela: "<arquivo> - mdb2sql 1.4.3 - Zig" com arquivo aberto, senao "mdb2sql 1.4.3 - Zig"
 pub fn updateTitle(app: *App) void {
     const w = app.window orelse return;
     var tb: [1100]u8 = undefined;

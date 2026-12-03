@@ -1,5 +1,19 @@
 # Changelog - MDB2SQL (Go + Wails + React)
 
+## 1.4.3 (2026-12-03)
+
+Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
+
+- Zig version: opening a file, the row count, loading a table and running an SQL are no longer stopped by the closed
+  progress window. In 1.4.1 and 1.4.2 a file opened from the command line (or by double-click on an associated file)
+  could end with "Canceled" in red and no database loaded.
+- Go version: with a database that has no tables open, Export... (the button and File > Export) and the tab shortcuts
+  Ctrl+1 to Ctrl+4 (the same items of the View menu) work, as in Python and Tauri. Two instances that start at the same
+  time no longer fail to extract the embedded SQLite extension (opening an Access file reported "The process cannot
+  access the file").
+- Tauri version: the cookie crate goes from 0.18.2 to 0.18.3 (security fix).
+- Python version: no change besides the version number.
+
 ## 1.4.2 (2026-12-02)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
