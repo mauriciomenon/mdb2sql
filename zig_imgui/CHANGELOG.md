@@ -19,7 +19,8 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 - Go version: the progress window of the opening is gone; File > Open, opening the typed path and Reopen are off while a
   file opens.
 - Tauri version: the conversion of an Access file can be cancelled (it stops at the next table); the database open
-  before stays open.
+  before stays open. Two instances that open an Access file for the first time at the same moment no longer write the
+  same temporary file while extracting the embedded mdbtools (the same fix the Go version got in 1.4.3).
 - Zig version: Settings > Preferences opened from the Advanced Search tab opens on the Advanced Search tab (it showed
   General). In a narrow window the three action buttons at the right of the Advanced Search go to a second row instead
   of being cut. A cancelled export or Save is reported as a warning, "Export cancelled: {name} not written", and a

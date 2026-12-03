@@ -666,6 +666,26 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "old");
     }
 
+    // 1.5.0: duas instancias extraindo o mdbtools no primeiro uso: a que chega depois (rename recusado, o exe da outra
+    // em uso) usa o arquivo que ja esta la e apaga o seu temporario; com outro tamanho no lugar, o erro aparece
+    #[cfg(windows)]
+    #[test]
+    fn an_extracted_tool_already_placed_by_another_instance_is_used() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempdir().unwrap();
+        let (file, partial) = (dir.path().join("mdb-export.exe"), dir.path().join("mdb-export.exe.1.partial"));
+        std::fs::write(&file, "tool").unwrap();
+        std::fs::write(&partial, "tool").unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
+        assert!(access::place(&partial, &file, 5).is_err() && partial.exists());
+        access::place(&partial, &file, 4).unwrap();
+        assert!(!partial.exists());
+        drop(held);
+        std::fs::write(&partial, "tool2").unwrap();
+        access::place(&partial, &file, 5).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "tool2");
+    }
+
     // TA-D7: o erro de abrir e o do motor, sem frase em ingles do app na frente (a interface poe "Nao foi possivel abrir o
     // arquivo:" no idioma da tela)
     #[test]

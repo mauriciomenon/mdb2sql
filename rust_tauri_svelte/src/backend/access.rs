@@ -277,15 +277,15 @@ fn mdbtools_dir() -> Result<PathBuf, String> {
     for (name, bytes) in MDBTOOLS_FILES {
         let file = dir.join(name);
         if std::fs::metadata(&file).map(|m| m.len()).ok() != Some(bytes.len() as u64) {
-            // grava ao lado e renomeia: um exe pela metade nunca fica com o nome final
-            let partial = dir.join(format!("{name}.partial"));
+            // grava ao lado (um nome por processo) e renomeia: um exe pela metade nunca fica com o nome final
+            let partial = dir.join(format!("{name}.{}.partial", std::process::id()));
             std::fs::write(&partial, bytes).map_err(io)?;
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
                 std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o755)).map_err(io)?;
             }
-            std::fs::rename(&partial, &file).map_err(io)?;
+            place(&partial, &file, bytes.len() as u64).map_err(io)?;
         }
     }
     for entry in std::fs::read_dir(&base).map_err(io)?.flatten() {
@@ -296,6 +296,16 @@ fn mdbtools_dir() -> Result<PathBuf, String> {
         }
     }
     Ok(dir)
+}
+
+// NIVEL TECNICO: poe o arquivo extraido no lugar. Outra instancia chegou antes (o Windows recusa o rename sobre um exe
+// em uso; duas no primeiro uso gravavam o mesmo ".partial"): vale o arquivo dela, como no Go (placeAsset)
+#[cfg(any(mdbtools_embedded, test))]
+pub(crate) fn place(partial: &Path, file: &Path, len: u64) -> std::io::Result<()> {
+    match std::fs::rename(partial, file) {
+        Err(_) if std::fs::metadata(file).map(|m| m.len()).ok() == Some(len) => std::fs::remove_file(partial),
+        other => other,
+    }
 }
 
 // build sem o mdbtools embutido (desenvolvimento, CI de lint): usa o mdbtools do sistema, pelo PATH
