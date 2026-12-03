@@ -1,5 +1,29 @@
 # Changelog - MDB2SQL (Python + PyQt6)
 
+## 1.5.0 (in development, not released)
+
+Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
+
+- The four versions, SQL tab: Templates... at the left of Run opens a menu with 7 read-only queries (Preview rows,
+  Filter by text, Sort by column, Count by value, Duplicate values, Distinct values, Count empty or null) written with
+  the open table and its first column. The one picked goes into the SQL box, alone or after a blank line at the end,
+  and does not run by itself.
+- The four versions, Advanced Search: the label says "one per line; Enter searches, Ctrl+Enter new line", the hint in
+  the box shows the paste from Excel, and the line under the box shows the mode in use next to the line count (match
+  and scope). In a narrow window these texts wrap instead of pushing the buttons out.
+- The four versions, opening a file: the text and the progress are in the status bar and the screen stays free. A
+  Cancel that looks like text stays there only during the wait and cancels at once; Esc asks "Cancel opening {name}?"
+  with No as the default (Enter, Esc and the X keep opening). A cancelled opening is reported as a warning, "Opening
+  cancelled: {name}".
+- Python version: a table with a dot or a double quote in its name opens (it failed to open).
+- Go version: the progress window of the opening is gone; File > Open, opening the typed path and Reopen are off while a
+  file opens.
+- Tauri version: the conversion of an Access file can be cancelled (it stops at the next table); the database open
+  before stays open.
+- Zig version: Settings > Preferences opened from the Advanced Search tab opens on the Advanced Search tab (it showed
+  General). In a narrow window the three action buttons at the right of the Advanced Search go to a second row instead
+  of being cut. A cancelled opening no longer shows "Canceled" in red.
+
 ## 1.4.3 (2026-12-03)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
