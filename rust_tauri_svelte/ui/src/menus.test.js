@@ -76,6 +76,7 @@ const TREE = [
   '  Favoritar ou desfavoritar tabela  Ctrl+D',
   '  --',
   '  Executar SQL  Ctrl+Enter',
+  '  Modelos...',
   '  Pesquisar termos  Ctrl+Enter',
   '  --',
   '  Log  Ctrl+L',

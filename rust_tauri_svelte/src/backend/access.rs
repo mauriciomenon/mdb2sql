@@ -500,7 +500,7 @@ fn load_csv(duck: &duckdb::Connection, csv: &Path, table: &str, types: Option<&V
     for (c, t) in types.iter().enumerate() {
         if t == "BLOB" {
             let name: String = duck
-                .query_row(&format!("SELECT name FROM pragma_table_info({}) WHERE cid = {c}", literal(table)), [], |r| r.get(0))
+                .query_row(&format!("SELECT name FROM pragma_table_info({}) WHERE cid = {c}", literal(&ident(table))), [], |r| r.get(0))
                 .map_err(|e| e.to_string())?;
             duck.execute_batch(&format!("ALTER TABLE {0} ALTER COLUMN {1} TYPE BLOB USING unhex({1})", ident(table), ident(&name)))
                 .map_err(|e| format!("{table}: {e}"))?;

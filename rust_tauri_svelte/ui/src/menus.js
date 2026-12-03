@@ -90,6 +90,7 @@ export const MENUS = [
       ['favorite', 'view.favorite', 'Ctrl+D'],
       '-',
       ['runSql', 'view.runSql', 'Ctrl+Enter'],
+      ['templates', 'sql.templates'],
       ['runTerms', 'terms.run', 'Ctrl+Enter'],
       '-',
       ['log', 'view.log', 'Ctrl+L'],

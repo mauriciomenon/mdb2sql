@@ -34,8 +34,8 @@ test('every key used in the screens exists in the catalog', () => {
   const backend = ['main.rs', 'backend/db_manager.rs', 'backend/export.rs', 'backend/access.rs']
     .map((file) => readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8'))
     .join(' ');
-  // os passos que o backend manda no progresso da abertura (db_manager.rs Step: Read, Convert)
-  for (const step of ['read', 'convert']) assert.ok(`status.${step}` in CATALOGS.en);
+  // a frase do progresso da abertura (database.svelte.js openProgress: uma so para os passos Read e Convert)
+  assert.ok('status.converting' in CATALOGS.en);
   for (const format of ['sqlite', 'duckdb', 'xlsx', 'csv']) assert.ok(`save.${format}` in CATALOGS.en && `format.${format}` in CATALOGS.en);
   for (const unit of ['Tables', 'Rows']) {
     for (const sheets of ['', 'Sheets']) assert.ok(`status.exported${unit}${sheets}` in CATALOGS.en, unit + sheets);
@@ -129,7 +129,7 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['grid.columns', 'colmenu.columns'], ['grid.showAll', 'colmenu.showAll'], ['grid.filterValue', 'cellmenu.filter'],
     ['grid.clearFilters', 'cellmenu.clear'], ['grid.copiedValue', 'copied.value'], ['grid.copiedRow', 'copied.row'],
     ['grid.copiedRowHeader', 'copied.rowHeader'], ['log.title', 'log.title'], ['log.copyAll', 'log.copyAll'],
-    ['log.show', 'log.expand'], ['log.hide', 'log.collapse'], ['status.copy', 'status.copy'], ['status.opening', 'status.loading'],
+    ['log.show', 'log.expand'], ['log.hide', 'log.collapse'], ['status.copy', 'status.copy'],
     ['status.openFailed', 'err.openFailed'], ['status.viaTip', 'status.sourceTip'], ['status.hiddenOne', 'hidden.one'],
     ['status.logCopied', 'copied.log'], ['x11.title', 'display.title'], ['x11.wayland', 'display.wayland'],
     ['x11.noDisplay', 'display.missingServer'], ['x11.copy', 'display.copy'], ['x11.help', 'display.help'],
@@ -146,6 +146,7 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['status.via', { source: 'S' }, 'status.source', ['S']],
     ['status.hiddenMany', { count: 3 }, 'hidden.many', [3]],
     ['status.closed', { name: 'x.mdb' }, 'status.closed', ['x.mdb']],
+    ['status.opening', { name: 'x.mdb' }, 'job.opening', ['x.mdb']], ['status.converting', { name: 'x.mdb', done: 2, total: 5, item: 'T' }, 'job.converting', ['x.mdb', 2, 5, 'T']],
     ['status.sqliteSaved', { path: 'P' }, 'log.convertedSaved', ['P']],
     ['status.staleRemoved', { count: 3 }, 'log.staleRemoved', [3]],
     ['tables.filter', { count: 3 }, 'sidebar.filter', [3]],

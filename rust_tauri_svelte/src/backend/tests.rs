@@ -338,6 +338,38 @@ mod tests {
         assert!(!out.exists() && !dir.path().join("cancel.duckdb.partial").exists());
     }
 
+    // tabela com ponto, aspas, espaco e outros sinais no nome, numa pasta com espaco e apostrofo: colunas, linhas,
+    // contagem e exportacao como qualquer outra, no DuckDB e no SQLite gravado a partir dele
+    #[test]
+    fn odd_table_names_and_paths_work() {
+        use crate::backend::db_manager::ident;
+        let names = ["a.b", "we\"ird", "it's", "sp ace", "100%", "ção", "back\\slash", "[x]"];
+        let dir = tempdir().unwrap();
+        let folder = dir.path().join("odd dir's");
+        std::fs::create_dir(&folder).unwrap();
+        let duck = folder.join("the file.duckdb");
+        let conn = duckdb::Connection::open(&duck).unwrap();
+        for n in names {
+            conn.execute_batch(&format!("CREATE TABLE {0} AS SELECT 1 AS {0}, 'x' AS v", ident(n))).unwrap();
+        }
+        drop(conn);
+        for (round, file) in [duck, folder.join("out 0.sqlite")].iter().enumerate() {
+            let manager = DBManager::new();
+            manager.connect(file.to_str().unwrap(), &mut no_progress()).unwrap();
+            for n in names {
+                let schema = manager.get_table_schema(n).unwrap();
+                assert_eq!((schema.len(), schema[0].name.as_str()), (2, n), "{round}");
+                assert_eq!(manager.query_table(n, 10, &[], "x").unwrap().len(), 1, "{round} {n}");
+                assert_eq!(manager.get_row_count(n, &[], "").unwrap(), 1, "{round} {n}");
+            }
+            let conn = manager.export_connection(&mut ok_progress()).unwrap();
+            for format in ["xlsx", "sqlite"] {
+                let out = folder.join(format!("out {round}.{format}")); // o SQLite da 1a volta e o arquivo da 2a
+                assert_eq!(export::export_database(&conn, format, &out, &mut ok_progress()).unwrap().count, names.len(), "{round} {format}");
+            }
+        }
+    }
+
     // .db com cabecalho de SQLite abre como SQLite
     #[test]
     fn db_extension_detects_sqlite_files() {

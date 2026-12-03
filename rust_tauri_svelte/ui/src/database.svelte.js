@@ -143,7 +143,7 @@ export function attachDatabase(s) {
     s.opening = baseName(path);
     s.openWork = null;
     const discarded = s.converted ? baseName(s.openedPath) : '';
-    s.showStatus('status.opening');
+    s.showStatus('status.opening', { name: s.opening });
     try {
       // Access ja convertido e salvo, sem mudanca: abre o arquivo salvo (nada de converter de novo)
       const key = s.isAccess(path) ? await invoke('file_key', { path }) : null;
@@ -197,10 +197,12 @@ export function attachDatabase(s) {
   }
 
   // NIVEL BASICO: Progresso da abertura do Access (evento open-progress): a frase da etapa na barra de baixo (e no Log,
-  // na 1a tabela) e a barra de progresso, uma so para as duas etapas (ler o Access, gravar o SQLite)
+  // na 1a tabela) e a barra de progresso, uma so para as duas etapas (ler o Access, gravar o SQLite). A frase e a de
+  // Python e Go nas duas etapas (decisao do dono 03/12): a contagem de tabelas passa duas vezes, a barra uma so
   function openProgress(p) {
-    s.status = [`status.${p.step}`, { done: p.done + 1, total: p.total, item: p.item }];
-    if (p.done === 0) s.note('info', { key: s.status[0], values: s.status[1] });
+    if (!s.opening) return; // evento atrasado: a abertura ja terminou ou foi cancelada
+    s.status = ['status.converting', { name: s.opening, done: p.done + 1, total: p.total, item: p.item }];
+    if (p.done === 0 && p.step === 'read') s.note('info', { key: s.status[0], values: s.status[1] });
     s.openWork = { done: (p.step === 'convert' ? p.total : 0) + p.done, total: 2 * p.total };
   }
 

@@ -6,7 +6,7 @@
 // would have to ship inside the exe; rusqlite adds about 1.5 MB. A copied table is a real DuckDB table, so the types
 // (with the text fallback below) and the rowid of the marked rows are the same as when the open copied everything.
 
-use super::db_manager::{ident, json_text, value_to_json};
+use super::db_manager::{ident, json_text, literal, value_to_json};
 use duckdb::types::{ToSqlOutput, Value as DuckValue, ValueRef as DuckRef};
 use rusqlite::types::{Value as LiteValue, ValueRef as LiteRef};
 use rusqlite::{OpenFlags, params_from_iter};
@@ -213,7 +213,7 @@ pub fn export(
     for (i, table) in tables.iter().enumerate() {
         progress(i, tables.len(), table)?;
         let mut stmt = duck
-            .prepare(&format!("PRAGMA table_info({})", ident(table)))
+            .prepare(&format!("PRAGMA table_info({})", literal(&ident(table))))
             .map_err(|e| e.to_string())?;
         let columns: Vec<(String, String)> = stmt
             .query_map([], |r| Ok((r.get(1)?, r.get(2)?)))

@@ -1007,7 +1007,8 @@ impl DBManager {
 pub(crate) fn table_info(conn: &Connection, table: &str) -> Result<Vec<ColumnSchema>, String> {
     // NIVEL TECNICO: PRAGMA returns: cid, name, type, notnull, dflt_value, pk
     let mut stmt = conn
-        .prepare(&format!("PRAGMA table_info({})", ident(table)))
+        // o nome entre aspas dentro do texto: com um ponto ou uma aspa o PRAGMA lia esquema.tabela e falhava (1.5.0)
+        .prepare(&format!("PRAGMA table_info({})", literal(&ident(table))))
         .map_err(|e| format!("Failed to get table info: {}", e))?;
     let schema = stmt
         .query_map([], |row| {

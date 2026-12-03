@@ -42,6 +42,8 @@ export function attachCommands(s) {
       goTables: { run: s.focusTables, off: !s.tables.length },
       favorite: { run: () => s.setFavorite(s.selectedTable), off: !s.selectedTable },
       runSql: { run: () => ((s.tab = 'sql'), s.runSql()), off: s.busy || !open || !s.sql.trim() },
+      // a lista do Modelos... da aba SQL; depois dos tratadores deste clique, que fecham todo menu
+      templates: { run: () => ((s.tab = 'sql'), setTimeout(() => (s.openMenu = 'sqlTemplates'))), off: !open },
       runTerms: { run: () => ((s.tab = 'terms'), s.runTerms()), off: !s.canRunTerms },
       log: { run: () => s.setLog(!s.logOpen), on: s.logOpen },
       theme: {},

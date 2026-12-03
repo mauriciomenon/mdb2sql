@@ -707,13 +707,13 @@ test('open wait: progress and a discreet Cancel in the status bar; Esc asks firs
   expect([bar(), cancel()]).toEqual([null, null]); // so durante a abertura
   await openPath('C:\\db\\DB3.accdb');
   await waitFor(() => expect(held.load_database).toHaveLength(1));
-  expect(statusText()).toBe('Opening the database');
+  expect(statusText()).toBe('Opening: DB3.accdb');
   expect([cancel().textContent, bar().hasAttribute('value'), document.querySelector('dialog[open]')]).toEqual(['Cancel', false, null]);
   await handlers['open-progress']({ payload: { step: 'read', done: 2, total: 4, item: 'BETA' } });
-  await waitFor(() => expect(statusText()).toBe('Reading Access table 3 of 4: BETA'));
+  await waitFor(() => expect(statusText()).toBe('Converting DB3.accdb: table 3 of 4 (BETA)'));
   expect([bar().max, bar().value]).toEqual([8, 2]); // uma barra para as duas etapas
   await handlers['open-progress']({ payload: { step: 'convert', done: 1, total: 4, item: 'ALPHA' } });
-  await waitFor(() => expect([statusText(), bar().value]).toEqual(['Writing SQLite table 2 of 4: ALPHA', 5]));
+  await waitFor(() => expect([statusText(), bar().value]).toEqual(['Converting DB3.accdb: table 2 of 4 (ALPHA)', 5]));
   // Esc com um menu aberto so fecha o menu
   await fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'File' }));
   await closeMenus();
@@ -727,7 +727,7 @@ test('open wait: progress and a discreet Cancel in the status bar; Esc asks firs
     if (how === 'enter') await fireEvent.click(document.activeElement);
     else if (how === 'esc') await fireEvent(ask, new Event('cancel', { cancelable: true }));
     else await fireEvent.click(ask.querySelector('.dialog-x'));
-    expect([ask.open, count('cancel_open'), statusText()]).toEqual([false, 0, 'Writing SQLite table 2 of 4: ALPHA']);
+    expect([ask.open, count('cancel_open'), statusText()]).toEqual([false, 0, 'Converting DB3.accdb: table 2 of 4 (ALPHA)']);
   }
   await key('Escape');
   await waitFor(() => expect(ask.open).toBe(true));
