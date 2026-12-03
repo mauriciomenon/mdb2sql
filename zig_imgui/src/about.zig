@@ -342,6 +342,16 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // checkout do Windows (core.autocrlf) traz CRLF no main.zig embutido
     try std.testing.expect(std.mem.indexOf(u8, ui, "app.drawPrefs();\n        app.drawProgress();") != null or
         std.mem.indexOf(u8, ui, "app.drawPrefs();\r\n        app.drawProgress();") != null);
+    // decisao 5: o Cancelar da barra de baixo sem fundo nem borda; o Esc da abertura pergunta (Sim, depois Nao com o
+    // foco) pelas decisoes de screen.zig, e a pergunta e desenhada a cada quadro
+    try expectOrder("fn drawStatus(", &.{ "igPushStyleColor_U32(ig.ImGuiCol_Button, 0);", "igPushStyleColor_U32(ig.ImGuiCol_Border, 0);", "if (button(tr(\"cancel\"))) app.slot.cancel();" });
+    // (o unico outro fundo de botao trocado alem do sizedButton primary: este, transparente)
+    try std.testing.expectEqual(1, std.mem.count(u8, ui, "igPushStyleColor_U32(ig.ImGuiCol_Button,"));
+    try expectOrder("fn drawCancelOpen(", &.{ "dbm.screen.escAsksOpen(", "igOpenPopup_Str(title, 0)", "\"cancel_open_ask\"", "tr(\"yes\")", "tr(\"no\")", "focusOnAppear();", "dbm.screen.openAskStep(asking, yes, no or esc)", "if (step.cancel) app.slot.cancel();" });
+    try std.testing.expect(std.mem.indexOf(u8, ui, "app.drawCancelOpen();") != null);
+    // Preferencias aberta a partir da aba Pesquisa Avancada: no quadro em que a janela aparece a aba que o ImGui ainda
+    // mostra nao troca a pedida (abria na Geral; o x_dialogs do --capture confere executando: prefs_terms)
+    try std.testing.expectEqual(2, std.mem.count(u8, ui, "if (!first) w.tab = ."));
 }
 
 // a espera parada (review 30/11) e o +32 px dos botoes rodam em screen.zig ("idle: ...", "same button width: ...")

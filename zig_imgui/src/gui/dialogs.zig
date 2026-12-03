@@ -89,12 +89,14 @@ pub fn drawPrefs(app: *App) void {
         const first = ig.igIsWindowAppearing();
         const sel = ig.ImGuiTabItemFlags_SetSelected;
         const pad = ig.igGetStyle().*.FramePadding.y; // aqui as abas ficam na altura de sempre
+        // no quadro em que a janela aparece a aba pedida so e escolhida (vale no seguinte): a que o ImGui ainda mostra,
+        // a primeira ou a da vez anterior, nao troca a pedida (Preferencias aberta na Pesquisa Avancada abria na Geral)
         if (tabItem(idLabel(&lb[0], "prefs_general", "general"), w.tab == .general, if (first and w.tab == .general) sel else 0, pad)) {
-            w.tab = .general;
+            if (!first) w.tab = .general;
             ig.igEndTabItem();
         }
         if (tabItem(idLabel(&lb[1], "tab_terms", "terms"), w.tab == .terms, if (first and w.tab == .terms) sel else 0, pad)) {
-            w.tab = .terms;
+            if (!first) w.tab = .terms;
             ig.igEndTabItem();
         }
     };
@@ -224,6 +226,50 @@ pub fn drawProgress(app: *App) void {
     if (capture_on) geo.geoButton("cancel");
     focusOnAppear(); // Cancelar: o botao padrao (o Enter, como o Python)
     if (cancel or !open or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) app.slot.cancel();
+}
+
+// Esc durante a abertura de um arquivo (decisao 5): "Cancelar a abertura de <arquivo>?" com Sim e Nao do catalogo e o
+// titulo Abrir banco de dados; Nao e o padrao (foco visivel) e Enter, Esc e o X = Nao: a abertura continua. Sim cancela,
+// como o Cancelar da barra de baixo. A pergunta some quando a abertura termina. Esc com um menu, um dialogo ou um campo
+// em edicao e deles; a pergunta abre no quadro seguinte ao Esc (nele o Esc ja nao conta como o Nao dela)
+pub fn drawCancelOpen(app: *App) void {
+    var tb: [96]u8 = undefined;
+    const title = idLabel(&tb, "open_title", "cancel_open");
+    const esc = ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false);
+    const asking = app.ask_cancel_open and app.slot.busyWith(.open);
+    if (!asking and !ig.igIsPopupOpen_Str(title, 0)) {
+        const taken = ig.igIsPopupOpen_Str("", ig.ImGuiPopupFlags_AnyPopup) or ig.igIsAnyItemActive();
+        app.ask_cancel_open = dbm.screen.escAsksOpen(if (app.slot.busy()) app.slot.req.kind else null, taken, esc);
+        return;
+    }
+    if (!ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
+    const was_open = ig.igIsPopupOpen_Str(title, 0);
+    var open = true;
+    if (!widgets.beginDialog(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (dbm.screen.closedByX(was_open, open)) app.ask_cancel_open = false; // o X = Nao
+        return;
+    }
+    defer ig.igEndPopup();
+    if (capture_on) geo.geoBegin();
+    defer if (capture_on) geo.geoEnd("cancel_open");
+    var qb: [700]u8 = undefined;
+    ig.igPushTextWrapPos(ig.igGetFontSize() * 30);
+    textSlice(i18n.fmt(&qb, "cancel_open_ask", .{std.fs.path.basename(zstr(&app.slot.req.path))}));
+    ig.igPopTextWrapPos();
+    ig.igSpacing();
+    const bw = dialogButtonWidth(&.{ "yes", "no" });
+    ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - 2 * bw - ig.igGetStyle().*.ItemSpacing.x));
+    const yes = ig.igButton(tr("yes"), .{ .x = bw, .y = 0 });
+    if (capture_on) geo.geoButton("yes");
+    ig.igSameLine(0, -1);
+    const no = ig.igButton(tr("no"), .{ .x = bw, .y = 0 });
+    if (capture_on) geo.geoButton("no");
+    focusOnAppear(); // Nao: o padrao (o seguro)
+    const step = dbm.screen.openAskStep(asking, yes, no or esc);
+    if (step.cancel) app.slot.cancel();
+    if (step.asking) return;
+    app.ask_cancel_open = false;
+    ig.igCloseCurrentPopup();
 }
 
 // O texto do trabalho com janela: "Pesquisando termos: tabela 3 de 287 (RANGER_SOSTAT)", "Exportando para X.csv",

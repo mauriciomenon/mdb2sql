@@ -148,6 +148,7 @@ pub fn check(c: *Capture, app: *const App) void {
         .reopen => if (app.table_filter[0] != 0 or app.table_filter_applied[0] != 0 or app.search[0] != 0 or app.scope != app.prefs.search_scope)
             c.note(app.gpa, "the reopened file kept the table filter, the search or the scope"),
         .export_ask => if (app.ask_export == null) c.note(app.gpa, "the whole table / rows found question did not open"),
+        .open_ask => if (!app.ask_cancel_open or !app.slot.busyWith(.open)) c.note(app.gpa, "Esc during the opening did not ask before canceling"),
         .key_ctrl_1 => if (app.tab != .data) c.note(app.gpa, "Ctrl+1 did not show the Data tab"),
         .key_ctrl_2 => if (app.tab != .schema) c.note(app.gpa, "Ctrl+2 did not show the Schema tab"),
         .key_ctrl_f => if (app.tab != .data or app.focus_search) c.note(app.gpa, "Ctrl+F did not focus the Data search"),

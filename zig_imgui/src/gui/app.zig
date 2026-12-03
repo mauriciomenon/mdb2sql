@@ -173,6 +173,7 @@ pub const App = struct {
     export_scope: ?ExportScope = null, // resposta, usada pelo proximo startExport
     // pasta de exportacao com arquivos que ja existem: a pergunta Substituir? aberta; o Sim exporta para replace_dir
     ask_replace: ?struct { kind: ExportKind, count: usize } = null,
+    ask_cancel_open: bool = false, // pergunta aberta: o Esc durante a abertura de um arquivo (decisao 5)
     replace_dir: [4096:0]u8 = @splat(0),
     replace_for: ?ExportKind = null, // o Sim da pergunta de substituir: so a proxima exportacao deste tipo (screen.takeAnswer)
     want_theme: ?settings.Theme = null,
@@ -213,6 +214,7 @@ pub const App = struct {
     // dialogos (gui/dialogs.zig)
     pub const drawPrefs = dialogs.drawPrefs;
     pub const drawProgress = dialogs.drawProgress;
+    pub const drawCancelOpen = dialogs.drawCancelOpen;
     pub const progressText = dialogs.progressText;
     pub const applyPrefs = dialogs.applyPrefs;
     pub const drawAbout = dialogs.drawAbout;
@@ -305,6 +307,7 @@ pub const App = struct {
         app.drawExit();
         app.drawExportScope();
         app.drawReplace();
+        app.drawCancelOpen();
         app.drawDisplayWarning();
 
         // Barra superior (item 14): caminho | Abrir... | Exportar... (tambem aceita arrastar o arquivo para a janela).

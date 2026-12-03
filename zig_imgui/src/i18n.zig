@@ -262,6 +262,9 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         .{ "tpl_duplicates", "Duplicate values", "Valores repetidos", "Valores repetidos" },
         .{ "tpl_distinct", "Distinct values", "Valores únicos", "Valores únicos" },
         .{ "tpl_empty", "Count empty or null", "Contar vazios ou nulos", "Contar vacíos o nulos" },
+        // 1.5.0 (decisao 5): a pergunta do Esc durante a abertura e o aviso da abertura cancelada, os textos das outras 3
+        .{ "cancel_open_ask", "Cancel opening {s}?", "Cancelar a abertura de {s}?", "¿Cancelar la apertura de {s}?" },
+        .{ "open_canceled", "Opening cancelled: {s}", "Abertura cancelada: {s}", "Apertura cancelada: {s}" },
         .{ "copy_rows", "Copy Data", "Copiar Dados", "Copiar Datos" },
         // revisao 30/11: os outros textos da secao 22 (BRIEF 22), nos 3 idiomas
         .{ "terms_preferences", "Preferences...", "Preferências...", "Preferencias..." },

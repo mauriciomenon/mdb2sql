@@ -61,7 +61,7 @@ pub fn geoEnd(dialog: []const u8) void {
 
 var prefs_size: [2]ig.ImVec2 = @splat(.{ .x = 0, .y = 0 }); // Configuracoes > Preferencias: Geral e Pesquisa Avancada
 
-const State = enum { lang, about, prefs_general, prefs_terms, prefs_search, columns, export_scope, replace, exit_unsaved, exit_export, display, progress, save_progress };
+const State = enum { lang, about, prefs_general, prefs_terms, prefs_search, columns, export_scope, replace, exit_unsaved, exit_export, display, progress, save_progress, cancel_open };
 const langs = [_]i18n.Lang{ .en, .pt_br, .es };
 const states = std.enums.values(State);
 
@@ -91,9 +91,43 @@ pub fn step(c: *Capture, app: *App) void {
         c.note(app.gpa, std.fmt.bufPrint(&nb, "progress ({t}): the search ended before the check", .{i18n.lang}) catch "progress");
         return next(c);
     }
+    // a pergunta do Esc na abertura (decisao 5; so com Access: a conversao demora): abre de novo o arquivo e, com a
+    // abertura rodando ha 0,3 s, aperta Esc; depois os quadros dos outros dialogos (6 confere, 7 Esc = Nao)
+    if (st == .cancel_open and f == 0) {
+        if (c.dlg_open_at == 0) {
+            if (app.converted == null) return next(c); // so antes do pedido: abrir de novo descarta o convertido
+            c.dlg_open_at = ig.igGetTime();
+            app.setPath(widgets.zstr(&app.loaded_path));
+            app.want_open = true;
+            return;
+        }
+        if (!app.slot.busyWith(.open)) {
+            // ainda nao comecou (a contagem das linhas para antes): espera ate 10 s
+            if (ig.igGetTime() - c.dlg_open_at < 10) return;
+            c.dlg_open_at = 0;
+            c.note(app.gpa, std.fmt.bufPrint(&nb, "cancel_open ({t}): no opening to ask about in 10 s", .{i18n.lang}) catch "cancel_open");
+            return next(c);
+        }
+        if (ig.igGetTime() - app.busy_since < 0.3) return;
+        c.dlg_open_at = 0;
+        c.press(false, ig.ImGuiKey_Escape);
+        c.dlg_frame = 1;
+        return;
+    }
+    // o Esc do quadro 7 foi o Nao: a pergunta fechou e a abertura continua (o quadro 10 espera ela terminar)
+    if (st == .cancel_open and f == 9 and (app.ask_cancel_open or app.slot.progress.cancel.load(.monotonic)))
+        c.note(app.gpa, std.fmt.bufPrint(&nb, "cancel_open ({t}): Esc (No) did not keep the opening", .{i18n.lang}) catch "cancel_open");
+    if (st == .cancel_open and f >= 10 and !Capture.ready(app)) return;
     // Configuracoes > Preferencias: a aba Pesquisa Avancada do mesmo tamanho da Geral (decisao 14)
     const ps = prefs_size;
     if (st == .prefs_terms and f == 7 and (@abs(ps[0].x - ps[1].x) > 0.5 or @abs(ps[0].y - ps[1].y) > 0.5)) c.note(app.gpa, std.fmt.bufPrint(&nb, "prefs_terms ({t}): {d:.0}x{d:.0}, the General tab {d:.0}x{d:.0}", .{ i18n.lang, ps[1].x, ps[1].y, ps[0].x, ps[0].y }) catch "prefs size");
+    // a aba pedida no quadro 0 ja e a da tela: so entao o dialogo dela abre (em 03/12 a troca levou um quadro a mais que
+    // em 01/12, com o mesmo codigo: Preferencias abria na aba Geral e Colunas nao abria)
+    if (f == 2) switch (st) {
+        .prefs_terms, .prefs_search => if (app.tab != .terms) return,
+        .prefs_general, .columns => if (app.tab != .data) return,
+        else => {},
+    };
     switch (f) {
         0 => open(c, app, st),
         2 => switch (st) {
@@ -105,6 +139,9 @@ pub fn step(c: *Capture, app: *App) void {
         6 => {
             geo_on = true;
             geo_seen = null;
+            // a medida e do conteudo (decisao 15): o anel de foco do botao padrao (4 px em volta dele) fica fora. Em
+            // 01/12 ele nao aparecia no quadro conferido; em 03/12, com o mesmo codigo, aparecia (16 px da borda)
+            ig.igSetNavCursorVisible(false);
         },
         7 => c.press(false, ig.ImGuiKey_Escape),
         8 => if (st == .exit_export) app.slot.cancel(), // o Esc foi o Voltar; a exportacao para
@@ -117,6 +154,7 @@ pub fn step(c: *Capture, app: *App) void {
             app.exit_ask = null;
             app.display_warning = null;
             if (st == .export_scope) app.total = c.dlg_total;
+            if (st == .columns) app.scope = app.prefs.search_scope;
             return next(c);
         },
     }
@@ -130,9 +168,14 @@ fn next(c: *Capture) void {
 
 fn open(c: *Capture, app: *App, st: State) void {
     switch (st) {
-        .lang => {},
+        .lang, .cancel_open => {},
         .about => app.want_about = true,
-        .prefs_general, .columns => app.want_tab = .data,
+        .prefs_general => app.want_tab = .data,
+        // Colunas... e da grade de "Esta tabela" (em "Todas as tabelas", o padrao, a aba mostra a lista dos acertos)
+        .columns => {
+            app.want_tab = .data;
+            app.scope = .table;
+        },
         .prefs_terms, .prefs_search => app.want_tab = .terms,
         .export_scope => {
             // "So as 1.234.567 linhas encontradas": o botao com o maior numero

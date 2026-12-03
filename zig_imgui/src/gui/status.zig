@@ -196,6 +196,11 @@ pub fn drawStatus(app: *App) void {
             ig.igProgressBar(frac, .{ .x = widgets.px(240), .y = 0 }, overlay);
         }
         ig.igSameLine(0, -1);
+        // Cancelar discreto (decisao 5): com cara de texto, na fonte da barra, sem fundo nem borda; o clique cancela na
+        // hora (o Esc da abertura pergunta antes: drawCancelOpen)
+        ig.igPushStyleColor_U32(ig.ImGuiCol_Button, 0);
+        ig.igPushStyleColor_U32(ig.ImGuiCol_Border, 0);
+        defer ig.igPopStyleColor(2);
         if (button(tr("cancel"))) app.slot.cancel();
         return;
     }

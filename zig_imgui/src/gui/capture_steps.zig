@@ -53,6 +53,7 @@ pub const Capture = struct {
     dlg: usize = 0, // x_dialogs: o estado (idioma x dialogo) da vez (capture_dialogs.zig)
     dlg_frame: u32 = 0, // quadros no estado
     dlg_done: bool = false,
+    dlg_open_at: f64 = 0, // cancel_open: igGetTime() do pedido de abertura do estado (0 = nao pedida)
     dlg_total: u64 = 0, // o total da aba Dados antes do 1.234.567 da pergunta de exportar
 
     // o quadro, as conferencias e o PNG (capture_frames.zig)
@@ -77,7 +78,7 @@ pub const Capture = struct {
     }
 
     // Nada rodando nem pedido, banco aberto com uma tabela: pronto para o proximo estado
-    fn ready(app: *const App) bool {
+    pub fn ready(app: *const App) bool {
         if (app.slot.busy() or app.want_open or app.want_reload or app.want_run or app.want_select != null or app.want_global or
             app.search_wait.due != null or app.want_filter != null or app.want_unfilter != null or app.want_clear_filters or
             app.want_close or app.want_save != null or app.want_mark != null or app.want_unmark_all or
@@ -95,6 +96,10 @@ pub const Capture = struct {
             .search_mark => return !c.pending_mark and ready(app),
             .terms => return c.terms_phase == 2 and ready(app),
             .dialogs => return c.dlg_done and ready(app),
+            // a abertura rodando, com a barra de baixo na tela (aparece aos 0,15 s)
+            // shortcut: um Access que converte em menos de 1 s nunca assenta (para no limite de 15 min); os da captura levam segundos
+            .open_wait => return app.slot.busyWith(.open) and ig.igGetTime() - app.busy_since > 0.3,
+            .open_ask => return app.ask_cancel_open or !app.slot.busy(),
             else => return ready(app),
         }
     }
@@ -185,6 +190,11 @@ pub const Capture = struct {
             // reopen_saved comeca com o arquivo fechado (depois do Salvar)
             if (dbm.capture.plan[c.step].action == .reopen_saved) {
                 if (app.slot.busy() or app.exit_ask != null) return;
+                if (c.apply(app)) return;
+                continue;
+            }
+            // open_ask comeca com a abertura do passo anterior ainda rodando (o Esc pergunta)
+            if (dbm.capture.plan[c.step].action == .open_ask) {
                 if (c.apply(app)) return;
                 continue;
             }
@@ -446,6 +456,21 @@ pub const Capture = struct {
                 app.scope = .all;
                 app.setPath(zstr(&app.loaded_path));
                 app.want_open = true;
+            },
+            .open_wait => {
+                if (app.converted == null) {
+                    c.skip(app.gpa, "not an Access file (the opening ends before the capture)");
+                    return false;
+                }
+                app.setPath(zstr(&app.loaded_path));
+                app.want_open = true;
+            },
+            .open_ask => {
+                if (!app.slot.busyWith(.open)) {
+                    c.skip(app.gpa, "no file opening to ask about");
+                    return false;
+                }
+                c.press(false, ig.ImGuiKey_Escape);
             },
             .prompt, .prompt_delete => {
                 const cv = app.converted orelse {

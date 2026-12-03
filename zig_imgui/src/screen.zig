@@ -83,6 +83,22 @@ pub fn progressWindow(job: worker.Kind, saving: bool) ProgressWindow {
     };
 }
 
+// !T: Esc while a file opens (decision 5, the 4 stacks) asks "Cancel opening {name}?" before canceling; the Cancel of
+// the status bar cancels at once. Only the open job asks, and only with no menu or dialog on the screen (their Esc
+// closes them).
+pub fn escAsksOpen(job: ?worker.Kind, popup_open: bool, esc: bool) bool {
+    return job == .open and esc and !popup_open;
+}
+
+// !T: One frame of that question: Yes cancels the opening; No (the default: Enter, Esc and the X too) keeps it; the
+// question goes away when the opening ends. `asking`: the question stays on the screen; `cancel`: cancel the job now.
+pub const OpenAsk = struct { asking: bool, cancel: bool = false };
+
+pub fn openAskStep(opening: bool, yes: bool, no: bool) OpenAsk {
+    if (!opening or no) return .{ .asking = false };
+    return .{ .asking = !yes, .cancel = yes };
+}
+
 // !T: A row of `n` dialog buttons that does not fit `avail` (the export question in the 720 px window): as many as fit
 // stay on each line, right-aligned, and the rest go down; nothing is cut. Returns the buttons per line (at least 1).
 pub fn buttonsPerLine(n: usize, bw: f32, gap: f32, avail: f32) usize {
@@ -238,7 +254,12 @@ pub fn errorLine(short_buf: *[1024]u8, full_buf: *[1100]u8, err: anyerror, sql_t
     if (open_path) |p| switch (err) {
         // abrir um arquivo que nao existe (ou uma pasta): so "Arquivo nao encontrado: <caminho>"
         error.FileNotFound => return plain(i18n.fmt(short_buf, "err_file_not_found", .{p}), false),
-        error.Canceled => {},
+        // a abertura cancelada e um aviso com o nome do arquivo, como nas outras 3 (decisao 5)
+        error.Canceled => {
+            var line = plain(i18n.fmt(short_buf, "open_canceled", .{std.fs.path.basename(p)}), false);
+            line.warn = true;
+            return line;
+        },
         error.DuckDb, error.Failed => return engineLine(short_buf, full_buf, "err_open", engine, false),
         else => {
             var wb: [600]u8 = undefined;
@@ -738,6 +759,11 @@ test "a refused SQL command shows only the catalog sentence (no SQL query error:
     try t.expectEqualStrings("Error: file not found", nf.short);
     try t.expectEqualStrings("Error: file not found (FileNotFound)", nf.full);
     try t.expectEqualStrings("Canceled", errorLine(&sb, &fb, error.Canceled, true, "", null, false).short);
+    // decisao 5: a abertura cancelada e um aviso com o nome do arquivo (antes "Canceled" em vermelho)
+    const oc = errorLine(&sb, &fb, error.Canceled, false, "", "C:\\x\\DB3.accdb", false);
+    try t.expect(oc.warn and !oc.sql);
+    try t.expectEqualStrings("Opening cancelled: DB3.accdb", oc.short);
+    try t.expectEqualStrings("Opening cancelled: DB3.accdb", oc.full);
     // decisao 8: arquivo aberto em outro programa ou pasta so leitura
     try t.expectEqualStrings("Cannot write the file: it is open in another program or the folder is read-only", errorLine(&sb, &fb, error.AccessDenied, false, "", null, false).short);
     // decisao 6: ao abrir, um prefixo so; o texto inteiro do motor no Log
@@ -749,6 +775,25 @@ test "a refused SQL command shows only the catalog sentence (no SQL query error:
     const tc = errorLine(&sb, &fb, error.Canceled, false, "", null, true);
     try t.expect(tc.warn);
     try t.expectEqualStrings("Search cancelled", tc.short);
+}
+
+test "decision 5: Esc while a file opens asks first; No keeps opening, Yes cancels, the end of the opening closes it" {
+    // so a abertura pergunta, e so sem menu nem dialogo na tela; sem Esc, nada
+    try t.expect(escAsksOpen(.open, false, true));
+    try t.expect(!escAsksOpen(.open, true, true));
+    try t.expect(!escAsksOpen(.open, false, false));
+    try t.expect(!escAsksOpen(.sql, false, true));
+    try t.expect(!escAsksOpen(.counts, false, true));
+    try t.expect(!escAsksOpen(null, false, true));
+    // a pergunta na tela: nada clicado, ela fica e a abertura continua
+    try t.expectEqual(OpenAsk{ .asking = true }, openAskStep(true, false, false));
+    // Nao (o padrao: Enter, Esc e o X tambem): fecha e a abertura continua
+    try t.expectEqual(OpenAsk{ .asking = false }, openAskStep(true, false, true));
+    // Sim: fecha e cancela
+    try t.expectEqual(OpenAsk{ .asking = false, .cancel = true }, openAskStep(true, true, false));
+    // a abertura terminou com a pergunta na tela: ela some e nada e cancelado (nem com um Sim atrasado)
+    try t.expectEqual(OpenAsk{ .asking = false }, openAskStep(false, false, false));
+    try t.expectEqual(OpenAsk{ .asking = false }, openAskStep(false, true, false));
 }
 
 test "idle: after 4 quiet frames the loop waits for an event; a job, --capture or an event keep drawing" {
