@@ -441,7 +441,7 @@ pub fn drawExit(app: *App) void {
         const source = if (app.converted) |*cv| zstr(&cv.source) else "";
         ig.igPushTextWrapPos(ig.igGetFontSize() * 30);
         textSlice(if (kind == .unsaved)
-            i18n.fmt(&mb, "exit_text", .{std.fs.path.basename(source)})
+            i18n.fmt(&mb, "exit_text", .{std.fs.path.stem(source)})
         else
             i18n.fmt(&mb, "export_run_text", .{std.fs.path.basename(app.slot.req.destPath())}));
         ig.igPopTextWrapPos();

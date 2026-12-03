@@ -35,7 +35,7 @@ export function attachDatabase(s) {
       while (s.converted) {
         const choice = await s.ask({
           title: s.t('convert.title'),
-          text: s.t('exit.text', { name: baseName(s.openedPath) }),
+          text: s.t('exit.text', { name: stem(s.openedPath) }),
           x: 'common.back',
           buttons: [
             { id: 'save', key: 'file.save', primary: true },

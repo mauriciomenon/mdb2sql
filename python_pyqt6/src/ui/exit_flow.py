@@ -17,7 +17,7 @@ class ExitFlow:
     def exit_box(self, source: Path) -> ChoiceBox:
         """A pergunta ao sair com o SQLite convertido nao salvo (sem abrir): Salvar a esquerda; Voltar e Sair a
         direita. Esc e o X da caixa: Voltar."""
-        return ChoiceBox(tr("converted.title"), tr("exit.text", name=source.name), {SAVE: tr("button.save")},
+        return ChoiceBox(tr("converted.title"), tr("exit.text", name=source.stem), {SAVE: tr("button.save")},
                          {BACK: tr("button.back"), EXIT: tr("button.exit")}, SAVE, BACK, self,
                          every_language("button.save") + every_language("button.back") + every_language("button.exit"))
 

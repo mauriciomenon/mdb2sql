@@ -55,7 +55,7 @@ def test_exit_prompt_has_save_on_the_left_and_esc_or_x_go_back(qtbot, real_font,
 
     QTimer.singleShot(0, answer)
     assert win.ask_exit(Path("db.accdb")) == expected
-    assert seen == [("Converted SQLite file", "The database converted from db.accdb was not saved. Save before exiting?",
+    assert seen == [("Converted SQLite file", "The database converted from db was not saved. Save before exiting?",
                      ["Save", "Back", "Exit"], True, 3)]
 
 

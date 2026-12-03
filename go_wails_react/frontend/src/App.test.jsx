@@ -967,7 +967,7 @@ describe('App IPC flow', () => {
       return screen.findByRole('dialog', { name: 'Converted SQLite file' });
     };
     let dialog = await exitQuestion();
-    expect(dialog.textContent).toContain('The database converted from DB3.accdb was not saved. Save before exiting?');
+    expect(dialog.textContent).toContain('The database converted from DB3 was not saved. Save before exiting?');
     expect(buttonTexts(dialog)).toEqual(['×', 'Save', 'Back', 'Exit']);
     // Save, Back and Exit of one size: each one sized by the same texts, the three of them in the three languages
     const sized = within(dialog).getAllByRole('button').slice(1).map(sizers);

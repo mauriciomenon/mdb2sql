@@ -17,6 +17,9 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   cancelled: {name}". The wait text is "Opening: {name}" and, for an Access file, "Converting {name}: table 2 of 4
   ({table})" (the Zig version shows "Converting {name}" with the count in its bar); the Tauri and Zig versions said
   "Opening the database".
+- The four versions, leaving with a converted Access file not saved: the question names the file without its
+  extension, "The database converted from DB3 was not saved. Save before exiting?" (it said "DB3.accdb"; an .mdb or
+  .accdb file is never written).
 - Python, Go and Tauri versions: a table with a dot or a double quote in its name opens. It showed no columns and no
   rows; in the Go version the Advanced Search found nothing in it and in the Tauri version Save as SQLite failed.
 - Python version: opening another file keeps the open one on the screen until the new one arrives: a cancelled or

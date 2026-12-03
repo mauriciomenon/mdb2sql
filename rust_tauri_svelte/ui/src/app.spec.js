@@ -501,7 +501,7 @@ test('exit with an unsaved conversion asks Save / Back / Exit; Back, Esc and the
   const ask = dialog('ask');
   expect(ask.open).toBe(true);
   expect(ask.querySelector('h2').textContent).toBe('Converted SQLite file');
-  expect(ask.querySelector('p').textContent).toBe('The database converted from x.accdb was not saved. Save before exiting?');
+  expect(ask.querySelector('p').textContent).toBe('The database converted from x was not saved. Save before exiting?');
   expect(askButtons().map((b) => [b.textContent, b.classList.contains('default'), b.classList.contains('close')])).toEqual([
     ['Save', true, false],
     ['Back', false, true],

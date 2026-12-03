@@ -73,7 +73,7 @@ export function useDatabase(app: WithDialogs) {
         if (!name) break;
         const answer = await ask({
           title: t('exit.title'),
-          text: t('exit.text', name),
+          text: t('exit.text', name.replace(/\.[^.]+$/, '')), // no .accdb/.mdb: what is saved is the converted one
           buttons: [
             { key: 'menu.save', value: 'save' },
             { key: 'btn.back', value: 'back', cls: 'end' },

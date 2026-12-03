@@ -270,7 +270,7 @@ test "File menu (item 28: Open..., Open the typed path, Reopen, Save, Save as...
 }
 
 test "exit question (item 27): Save on the left, Back and Exit on the right; no Remember for this session" {
-    try expectOrder("fn drawExit(", &.{ "\"exit_text\"", "tr(\"btn_save\")", "tr(\"btn_back\")", "tr(\"btn_exit\")", "sizedButton(save_l, bw, false)", "sizedButton(back_l, bw, false)", "igButton(exit_l" });
+    try expectOrder("fn drawExit(", &.{ "\"exit_text\", .{std.fs.path.stem(source)}", "tr(\"btn_save\")", "tr(\"btn_back\")", "tr(\"btn_exit\")", "sizedButton(save_l, bw, false)", "sizedButton(back_l, bw, false)", "igButton(exit_l" });
     const ui = ui_src;
     for ([_][]const u8{ "converted_remember", "session_choice", "requestLeave" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
 }
