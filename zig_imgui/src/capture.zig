@@ -52,7 +52,7 @@ pub fn parse(args: []const []const u8) error{Usage}!?Options {
 // (whole|contains), pesquisa, escolhe a tabela RANGER_SOSTAT e grava o resultado em capture_terms.txt (sem a
 // variavel: pulado); terms_show mostra a aba Termos (outro idioma); save_dialog abre a caixa de salvar nativa (so com
 // MDB2SQL_CAPTURE_DIALOG=1: ela bloqueia ate um script de fora fotografar e fechar).
-pub const Action = enum { display_warning, log_error, log_error_open, exit_esc, show, filter, columns, close_columns, other_table, about, log, settings_menu, lang_en, lang_pt_br, lang_es, prompt, prompt_delete, click_cell, global_late, global_clear, global, open_hit, reopen, export_ask, header_menu, cell_menu, file_menu, export_menu, sql_tab, sql_error, key_ctrl_enter, key_ctrl_1, key_ctrl_2, key_ctrl_f, key_f5, reopen_saved, sql_write, favorites, table, search_mark, search_only, only_marked, unmark_all, page_next, edit_menu, view_menu, terms, terms_show, terms_empty, prefs_terms, prefs_settings, terms_keep, terms_save, save_dialog, dialogs };
+pub const Action = enum { display_warning, log_error, log_error_open, exit_esc, show, filter, columns, close_columns, other_table, about, log, settings_menu, lang_en, lang_pt_br, lang_es, prompt, prompt_delete, click_cell, global_late, global_clear, global, open_hit, reopen, export_ask, header_menu, cell_menu, file_menu, export_menu, sql_tab, sql_templates, sql_template, sql_error, key_ctrl_enter, key_ctrl_1, key_ctrl_2, key_ctrl_f, key_f5, reopen_saved, sql_write, favorites, table, search_mark, search_only, only_marked, unmark_all, page_next, edit_menu, view_menu, terms, terms_show, terms_empty, prefs_terms, prefs_settings, terms_keep, terms_save, save_dialog, dialogs };
 pub const Step = struct { name: []const u8, action: Action, w: u32, h: u32, arg: []const u8 = "" };
 pub const default_size = [2]u32{ 1280, 800 }; // tamanho em que o programa abre
 pub const max_size = [2]u32{ 1920, 1129 }; // area de trabalho de 1920x1200 menos a barra de tarefas e o titulo
@@ -95,6 +95,10 @@ pub const plan = [_]Step{
     .{ .name = "q_ctrl1_data", .action = .key_ctrl_1, .w = default_size[0], .h = default_size[1] },
     .{ .name = "q_ctrlf_search", .action = .key_ctrl_f, .w = default_size[0], .h = default_size[1] },
     .{ .name = "r_sql_empty", .action = .sql_tab, .w = default_size[0], .h = default_size[1] },
+    // 1.5.0: Modelos... aberto (os 7 modelos) e um modelo na caixa (nao executa: sem resultado)
+    .{ .name = "r_sql_templates", .action = .sql_templates, .w = default_size[0], .h = default_size[1] },
+    .{ .name = "r_sql_template_in", .action = .sql_template, .w = default_size[0], .h = default_size[1] },
+    .{ .name = "r_sql_template_narrow", .action = .sql_template, .w = narrow_size[0], .h = narrow_size[1] },
     .{ .name = "r_sql_error", .action = .sql_error, .w = default_size[0], .h = default_size[1] },
     // item 33: um comando que escreve e recusado antes de rodar (a tabela aberta continua la)
     .{ .name = "r_sql_write_refused", .action = .sql_write, .w = default_size[0], .h = default_size[1], .arg = "DROP TABLE " ++ first_table },
@@ -120,6 +124,8 @@ pub const plan = [_]Step{
     .{ .name = "v_favorites_pt_br", .action = .favorites, .w = default_size[0], .h = default_size[1] },
     // item 13 e: a aba Pesquisa Avançada vazia, com o texto de fundo do exemplo
     .{ .name = "u_terms_empty_pt_br", .action = .terms_empty, .w = default_size[0], .h = default_size[1] },
+    // 1.5.0: na janela estreita o rotulo e a linha do modo quebram (nada cortado, nada por cima dos botoes)
+    .{ .name = "u_terms_empty_narrow_pt_br", .action = .terms_empty, .w = narrow_size[0], .h = narrow_size[1] },
     .{ .name = "u_terms_pt_br", .action = .terms, .w = default_size[0], .h = default_size[1], .arg = "whole" },
     .{ .name = "u_terms_contains_pt_br", .action = .terms, .w = default_size[0], .h = default_size[1], .arg = "contains" },
     // secao 22: as Preferencias desta pesquisa (na aba) e Configuracoes > Preferencias... (aberta na aba Dados: Geral)
@@ -146,6 +152,8 @@ pub const plan = [_]Step{
     .{ .name = "g_log_pt_br", .action = .log, .w = default_size[0], .h = default_size[1] },
     .{ .name = "i_table_es", .action = .lang_es, .w = default_size[0], .h = default_size[1] },
     .{ .name = "u_terms_es", .action = .terms_show, .w = default_size[0], .h = default_size[1] },
+    .{ .name = "u_terms_empty_es", .action = .terms_empty, .w = default_size[0], .h = default_size[1] },
+    .{ .name = "u_terms_empty_narrow_es", .action = .terms_empty, .w = narrow_size[0], .h = narrow_size[1] },
     .{ .name = "b_about_es", .action = .about, .w = default_size[0], .h = default_size[1] },
     .{ .name = "j_prompt_es", .action = .prompt, .w = default_size[0], .h = default_size[1] },
     .{ .name = "i_table_en", .action = .lang_en, .w = default_size[0], .h = default_size[1] },

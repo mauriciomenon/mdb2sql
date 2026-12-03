@@ -382,6 +382,10 @@ test "review 1.4.1: the report state covers Export..., Copy Data and Save; SQL t
     // Colunas..., setas de pagina, chips de filtro e Executar: botao comum (neutro); o azul so no sizedButton primary
     try std.testing.expectEqual(1, std.mem.count(u8, ui, "igPushStyleColor_Vec4(ig.ImGuiCol_Button,"));
     try expectOrder("fn drawSql(", &.{"if (button(tr(\"run\")) or enter)"});
+    // 1.5.0: Modelos... a esquerda do Executar, na largura comum; o menu so poe o modelo na caixa (nunca executa)
+    try expectOrder("fn drawSql(", &.{ "\"##sql\"", "sizedButton(tr(\"templates\"), sameWidth(), false)", "\"##sql_templates\"", "app.insertTemplate(tp[1])", "button(tr(\"run\"))" });
+    try expectOrder("fn insertTemplate(", &.{ "query.withTemplate(", "app.focus_sql = true;" });
+    try expectOrder("fn drawTerms(", &.{ "\"terms_mode\"", "\"terms_lines\"", "tr(\"match_whole\")", "tr(\"scope_all\")", "sizedButton(tr(\"terms_clear\"), bw, false)" });
     for ([_][]const u8{ "if (button(chip))", "if (button(prev_l))", "if (button(next_l))", "if (button(tr(\"columns_button\")))" }) |s|
         try std.testing.expect(std.mem.indexOf(u8, ui, s) != null);
 }

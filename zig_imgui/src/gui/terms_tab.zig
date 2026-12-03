@@ -36,18 +36,29 @@ pub fn drawTerms(app: *App) void {
     defer ig.igEndChild();
     // mockup v8: o rotulo 15 px abaixo da barra das abas (a linha de 1 px + 14), com 20 px; a caixa 6 px abaixo
     ig.igDummy(.{ .x = 0, .y = px(3) }); // + o espacamento depois das abas e o deste item: 15 px
+    ig.igPushTextWrapPos(0); // 1.5.0: o rotulo longo cabe em 1 linha a 1280; na janela estreita quebra
     textSlice(tr("terms_label"));
+    ig.igPopTextWrapPos();
     ig.igSetCursorPosY(ig.igGetCursorPosY() + px(20) - ig.igGetTextLineHeight());
     // mockup v8, os mesmos px nas 4 (revisao 1.4.1): 170 px com a borda (8 linhas da fonte davam outra altura)
     const box_h = px(170);
     // dono 26/11: Enter pesquisa; Ctrl+Enter quebra a linha (colar uma coluna do Excel ja traz as linhas)
-    if (ig.igInputTextEx("##terms", tr("terms_hint"), app.terms_text.ptr, @intCast(app.terms_text.len), .{ .x = -1, .y = box_h }, ig.ImGuiInputTextFlags_Multiline | ig.ImGuiInputTextFlags_EnterReturnsTrue | ig.ImGuiInputTextFlags_CtrlEnterForNewLine, null, null)) app.want_terms = true;
+    // WordWrap (1.5.0): a linha longa quebra na tela, como nas outras 3 (o texto de fundo nao e cortado na janela estreita)
+    if (ig.igInputTextEx("##terms", tr("terms_hint"), app.terms_text.ptr, @intCast(app.terms_text.len), .{ .x = -1, .y = box_h }, ig.ImGuiInputTextFlags_Multiline | ig.ImGuiInputTextFlags_EnterReturnsTrue | ig.ImGuiInputTextFlags_CtrlEnterForNewLine | ig.ImGuiInputTextFlags_WordWrap, null, null)) app.want_terms = true;
     if (ig.igIsItemEdited()) app.countTerms();
 
-    // "N linhas de entrada" | a direita Limpar e Pesquisar
+    // "N linhas de entrada · Valor inteiro · Todas as tabelas" (1.5.0: o modo em uso) | a direita Limpar e Pesquisar;
+    // na janela estreita o texto quebra antes dos botoes
     var lb: [64]u8 = undefined;
+    var mb: [200]u8 = undefined;
     ig.igAlignTextToFramePadding();
-    textSlice(i18n.fmtCount(&lb, "terms_lines", app.terms_lines, .{app.terms_lines}));
+    ig.igPushTextWrapPos(ig.igGetCursorPosX() + @max(px(120), ig.igGetContentRegionAvail().x - (2 * bw + 2 * gap)));
+    textSlice(i18n.fmt(&mb, "terms_mode", .{
+        i18n.fmtCount(&lb, "terms_lines", app.terms_lines, .{app.terms_lines}),
+        if (app.terms_match == .contains) tr("match_contains") else tr("match_whole"),
+        if (app.terms_scope == .table) tr("scope_table") else tr("scope_all"),
+    }));
+    ig.igPopTextWrapPos();
     ig.igSameLine(0, -1);
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (2 * bw + gap)));
     // Limpar: os termos e o resultado (nada a limpar com um trabalho rodando); cada botao le o estado de agora
@@ -68,7 +79,9 @@ pub fn drawTerms(app: *App) void {
     const frame = ig.igGetFrameHeight();
     const sp = st.*.ItemSpacing.y;
     const nf_box_h = px(110); // mockup v8: 110 px com a borda, nas 4
-    const below = (frame + sp) + (2 * faint_pad + 1 + sp) + (ig.igGetTextLineHeight() + sp) + (nf_box_h + sp) + frame;
+    // janela estreita: os 4 botoes das acoes nao cabem numa linha e os 3 da direita descem (nenhum cortado)
+    const two_rows = ig.igGetContentRegionAvail().x < 4 * bw + 3 * gap;
+    const below = (frame + sp) * @as(f32, if (two_rows) 2 else 1) + (2 * faint_pad + 1 + sp) + (ig.igGetTextLineHeight() + sp) + (nf_box_h + sp) + frame;
     const area_h = @max(px(200), ig.igGetContentRegionAvail().y - below - sp); // no minimo 200 px, como nas outras 3
     _ = ig.igBeginChild_Str("##terms_result", .{ .x = 0, .y = area_h }, 0, ig.ImGuiWindowFlags_NoScrollbar);
     app.drawTermsResult();
@@ -77,7 +90,7 @@ pub fn drawTerms(app: *App) void {
     // Preferencias... a esquerda; Exportar... (os 4 formatos do relatorio), Copiar Dados e Salvar (Excel) a direita
     const has_res = app.termsButtons().report;
     if (sizedButton(tr("terms_preferences"), bw, false)) app.want_prefs = .terms;
-    ig.igSameLine(0, -1);
+    if (!two_rows) ig.igSameLine(0, -1);
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (3 * bw + 2 * gap)));
     ig.igBeginDisabled(!has_res);
     if (sizedButton(tr("export_button"), bw, false)) _ = ig.igOpenPopup_Str("##terms_save", 0);

@@ -248,9 +248,20 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         // item 13 d: a aba Termos vira Pesquisa Avançada (Exibir Ctrl+4 e Exportar)
         .{ "tab_terms", "Advanced Search", "Pesquisa Avançada", "Búsqueda Avanzada" },
         .{ "export_terms", "Advanced Search report", "Relatório da Pesquisa Avançada", "Informe de la Búsqueda Avanzada" },
-        // secao 22: o rotulo acima da caixa (a linha inteira e o termo) e o texto de fundo com um termo com espacos
-        .{ "terms_label", "Search terms: each line is one term.", "Termos de pesquisa: cada linha é um termo.", "Términos de búsqueda: cada línea es un término." },
-        .{ "terms_hint", "Type or paste the terms. Example:\nterm1\nterm with spaces\nterm3", "Digite ou cole os termos. Exemplo:\ntermo1\ntermo com espaços\ntermo3", "Escriba o pegue los términos. Ejemplo:\ntérmino1\ntérmino con espacios\ntérmino3" },
+        // 1.5.0 (SPEC_142 item 2): o rotulo diz um termo por linha e as teclas; o texto de fundo, de onde vem os termos,
+        // com um codigo, um nome com espaco e um numero; a linha de baixo junta as linhas e o modo em uso
+        .{ "terms_label", "Search terms (one per line; Enter searches, Ctrl+Enter new line):", "Termos de pesquisa (um por linha; Enter pesquisa, Ctrl+Enter quebra linha):", "Términos de búsqueda (uno por línea; Enter busca, Ctrl+Enter nueva línea):" },
+        .{ "terms_hint", "Paste from Excel or type one per line (matches any term across all columns):\nABC-123\nJane Smith\n1045.50", "Cole do Excel ou digite um por linha (busca qualquer termo em todas as colunas):\nABC-123\nMaria Silva\n1045,50", "Pegue desde Excel o escriba uno por línea (busca cualquier término en todas las columnas):\nABC-123\nMaría López\n1045,50" },
+        .{ "terms_mode", "{s} · {s} · {s}", "{s} · {s} · {s}", "{s} · {s} · {s}" },
+        // 1.5.0 (SPEC_142 item 1): Modelos... da aba SQL e os 7 modelos, os textos das outras 3
+        .{ "templates", "Templates...", "Modelos...", "Plantillas..." },
+        .{ "tpl_preview", "Preview rows", "Ver primeiras linhas", "Ver primeras filas" },
+        .{ "tpl_filter", "Filter by text", "Filtrar por texto", "Filtrar por texto" },
+        .{ "tpl_sort", "Sort by column", "Ordenar por coluna", "Ordenar por columna" },
+        .{ "tpl_count", "Count by value", "Contar por valor", "Contar por valor" },
+        .{ "tpl_duplicates", "Duplicate values", "Valores repetidos", "Valores repetidos" },
+        .{ "tpl_distinct", "Distinct values", "Valores únicos", "Valores únicos" },
+        .{ "tpl_empty", "Count empty or null", "Contar vazios ou nulos", "Contar vacíos o nulos" },
         .{ "copy_rows", "Copy Data", "Copiar Dados", "Copiar Datos" },
         // revisao 30/11: os outros textos da secao 22 (BRIEF 22), nos 3 idiomas
         .{ "terms_preferences", "Preferences...", "Preferências...", "Preferencias..." },

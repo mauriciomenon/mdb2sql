@@ -150,6 +150,8 @@ pub const App = struct {
     want_terms_copy: bool = false, // Copiar as linhas encontradas desta tabela
 
     sql: [8192:0]u8 = @splat(0),
+    focus_sql: bool = false, // um modelo entrou na caixa do SQL: ela fica com o foco
+    open_templates: bool = false, // --capture: abre o menu do Modelos...
     result: ?dbm.Grid = null,
     result_sql: [8192:0]u8 = @splat(0), // SQL que gerou `result` (a exportacao roda de novo, sem limite)
     sql_msg: Msg = .{ .sql = true },
@@ -432,10 +434,37 @@ pub const App = struct {
         }
     }
 
+    // Modelos... da aba SQL (1.5.0): o modelo, com a tabela aberta e a 1a coluna dela, vai para a caixa (sozinho, ou no
+    // fim depois de uma linha em branco) e a caixa fica com o foco; nunca executa. Sem lugar na caixa, nada muda
+    pub fn insertTemplate(app: *App, template: []const u8) void {
+        const open = app.selected != null and app.selected.? < app.db.table_names.len;
+        const text = query.withTemplate(app.gpa, widgets.zstr(&app.sql), template, .{
+            .table = if (open) app.db.table_names[app.selected.?] else tr("tpl_word_table"),
+            .column = if (open and app.col_names.len > 0) app.col_names[0] else tr("tpl_word_column"),
+            .text = tr("tpl_word_text"),
+            .empty = tr("tpl_word_empty"),
+        }) catch return;
+        defer app.gpa.free(text);
+        if (text.len > app.sql.len) return;
+        widgets.copyZ(&app.sql, text);
+        app.focus_sql = true;
+    }
+
     fn drawSql(app: *App) void {
+        if (app.focus_sql) ig.igSetKeyboardFocusHere(0);
+        app.focus_sql = false;
         // campo vazio com a dica "SELECT * FROM ..." (o do Python); InputTextMultiline nao aceita dica, InputTextEx sim
         const enter = ig.igInputTextEx("##sql", tr("sql_hint"), &app.sql, app.sql.len + 1, .{ .x = -1, .y = ig.igGetTextLineHeight() * 7 }, ig.ImGuiInputTextFlags_Multiline | ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null);
         const running = app.slot.busyWith(.sql);
+        // Modelos... a esquerda do Executar, na largura comum dos botoes; o menu abre logo abaixo do botao
+        if (sizedButton(tr("templates"), sameWidth(), false) or app.open_templates) _ = ig.igOpenPopup_Str("##sql_templates", 0);
+        app.open_templates = false;
+        ig.igSetNextWindowPos(.{ .x = ig.igGetItemRectMin().x, .y = ig.igGetItemRectMax().y }, ig.ImGuiCond_Appearing, .{ .x = 0, .y = 0 });
+        if (ig.igBeginPopup("##sql_templates", 0)) {
+            defer ig.igEndPopup();
+            inline for (query.sql_templates) |tp| if (ig.igMenuItem_Bool(tr(tp[0]), null, false, true)) app.insertTemplate(tp[1]);
+        }
+        ig.igSameLine(0, -1);
         ig.igBeginDisabled(running);
         if (button(tr("run")) or enter) app.want_run = true;
         ig.igEndDisabled();

@@ -336,6 +336,42 @@ pub fn buildCount(a: Allocator, spec: Spec) BuildError!Built {
     return finish(&out, &params, a);
 }
 
+// Modelos da aba SQL (1.5.0), o mesmo SQL nas 4 versoes: 7 consultas so de leitura com a tabela aberta {t} e a 1a
+// coluna dela {c}; a chave e a do rotulo no catalogo. CAST(... AS VARCHAR): ILIKE numa coluna numerica da Binder Error
+// no DuckDB. Sem JOIN e so SELECT
+pub const sql_templates = [_][2][]const u8{
+    .{ "tpl_preview", "SELECT * FROM {t} LIMIT 100;" },
+    .{ "tpl_filter", "SELECT * FROM {t} WHERE CAST({c} AS VARCHAR) ILIKE '%{text}%' LIMIT 100;" },
+    .{ "tpl_sort", "SELECT * FROM {t} ORDER BY {c} DESC NULLS LAST LIMIT 100;" },
+    .{ "tpl_count", "SELECT {c}, COUNT(*) AS total FROM {t} GROUP BY {c} ORDER BY total DESC LIMIT 100;" },
+    .{ "tpl_duplicates", "SELECT {c}, COUNT(*) AS total FROM {t} GROUP BY {c} HAVING COUNT(*) > 1 ORDER BY total DESC LIMIT 100;" },
+    .{ "tpl_distinct", "SELECT DISTINCT {c} FROM {t} ORDER BY {c} LIMIT 100;" },
+    .{ "tpl_empty", "SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE {c} IS NULL OR trim(CAST({c} AS VARCHAR)) = '') AS {empty} FROM {t};" },
+};
+
+pub const TemplateWords = struct { table: []const u8, column: []const u8, text: []const u8, empty: []const u8 };
+
+// !T: The SQL box after a template goes in: the box as it is, a blank line and the template at the end (alone when the
+// box is empty); nothing is erased. Table and column go as quoted identifiers.
+pub fn withTemplate(a: Allocator, box: []const u8, template: []const u8, w: TemplateWords) Allocator.Error![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(a);
+    if (std.mem.trim(u8, box, " \t\r\n").len > 0) {
+        try out.appendSlice(a, box);
+        try out.appendSlice(a, "\n\n");
+    }
+    var rest = template;
+    while (std.mem.indexOfScalar(u8, rest, '{')) |open| {
+        const close = std.mem.indexOfScalarPos(u8, rest, open, '}') orelse break;
+        const word = rest[open + 1 .. close];
+        try out.appendSlice(a, rest[0..open]);
+        if (std.mem.eql(u8, word, "t")) try writeIdent(&out, a, w.table) else if (std.mem.eql(u8, word, "c")) try writeIdent(&out, a, w.column) else try out.appendSlice(a, if (std.mem.eql(u8, word, "text")) w.text else w.empty);
+        rest = rest[close + 1 ..];
+    }
+    try out.appendSlice(a, rest);
+    return out.toOwnedSlice(a);
+}
+
 // !T: DESCRIBE gives name, type and YES/NO null as text (same 3 fields as python_pyqt6 get_table_schema)
 pub fn buildSchema(a: Allocator, tables: []const []const u8, table: []const u8) BuildError![:0]u8 {
     if (!contains(tables, table)) return error.TableNotFound;
@@ -434,6 +470,22 @@ test "unknown table and column are rejected, identifiers are quoted" {
     const s = try buildSchema(t.allocator, &t_tables, "odd\"name");
     defer t.allocator.free(s);
     try t.expectEqualStrings("DESCRIBE \"odd\"\"name\"", s);
+}
+
+test "1.5.0: SQL templates with the table and its first column quoted; the box keeps its text, the template after a blank line" {
+    const words: TemplateWords = .{ .table = "a\"b", .column = "c d", .text = "texto", .empty = "vazios" };
+    const alone = try withTemplate(t.allocator, " \n", sql_templates[1][1], words);
+    defer t.allocator.free(alone);
+    try t.expectEqualStrings("SELECT * FROM \"a\"\"b\" WHERE CAST(\"c d\" AS VARCHAR) ILIKE '%texto%' LIMIT 100;", alone);
+    const after = try withTemplate(t.allocator, "SELECT 1", sql_templates[6][1], words);
+    defer t.allocator.free(after);
+    try t.expectEqualStrings("SELECT 1\n\nSELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE \"c d\" IS NULL OR trim(CAST(\"c d\" AS VARCHAR)) = '') AS vazios FROM \"a\"\"b\";", after);
+    try t.expectEqual(7, sql_templates.len);
+    for (sql_templates) |tp| { // so leitura e nenhuma palavra sem trocar
+        const sql = try withTemplate(t.allocator, "", tp[1], words);
+        defer t.allocator.free(sql);
+        try t.expect(std.mem.startsWith(u8, sql, "SELECT ") and std.mem.indexOfAny(u8, sql, "{}") == null);
+    }
 }
 
 test "search, criteria, sort and paging" {

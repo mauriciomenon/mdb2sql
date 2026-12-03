@@ -12,7 +12,7 @@ const worker = @import("worker.zig");
 const tr = i18n.tr;
 
 // secao 22: os botoes da barra de cima e da Pesquisa Avancada com uma largura so (commonWidth), nunca a do proprio texto
-pub const same_keys = [_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy" };
+pub const same_keys = [_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy", "templates" };
 
 // !T: Common width of a group of buttons: the widest of their texts in the 3 languages plus `pad`, at least `min`. No
 // button changes size with the language or with its neighbour (owner, 26/11). `width` measures a text on the screen.
@@ -353,7 +353,7 @@ fn byteWidth(s: []const u8) f32 {
 test "same button width: the longest text of the group in the 3 languages + 32 px, whatever the screen language; at least min" {
     defer i18n.lang = .en;
     // os botoes da barra de cima e todos os da Pesquisa Avancada estao no grupo
-    for ([_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy" }) |k| {
+    for ([_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy", "templates" }) |k| {
         for (same_keys) |s| {
             if (std.mem.eql(u8, s, k)) break;
         } else return error.KeyNotInGroup;

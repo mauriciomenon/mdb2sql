@@ -214,7 +214,7 @@ pub const Capture = struct {
         if (action != .export_ask) app.ask_export = null;
         app.close_popups = true;
         switch (action) {
-            .sql_tab, .sql_error, .sql_write, .key_ctrl_enter => app.want_tab = .sql,
+            .sql_tab, .sql_templates, .sql_template, .sql_error, .sql_write, .key_ctrl_enter => app.want_tab = .sql,
             .terms, .terms_show, .terms_empty, .prefs_terms, .terms_keep, .terms_save => app.want_tab = .terms,
             .key_ctrl_1, .key_ctrl_2, .key_ctrl_f => {},
             else => app.want_tab = .data,
@@ -332,6 +332,12 @@ pub const Capture = struct {
                 app.sql[0] = 0;
                 app.clearResult();
                 app.sql_msg.len = 0;
+            },
+            // 1.5.0: o menu do Modelos... aberto e o 2o modelo (Filtrar por texto) na caixa, sem executar
+            .sql_templates => app.open_templates = true,
+            .sql_template => {
+                ig.igClearActiveID(); // como o clique no botao: a caixa do SQL deixa de ser o item ativo
+                app.insertTemplate(dbm.query.sql_templates[1][1]);
             },
             .sql_error => {
                 copyZ(&app.sql, "SELEC 1");
