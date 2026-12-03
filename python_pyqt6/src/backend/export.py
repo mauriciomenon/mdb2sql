@@ -162,7 +162,7 @@ def table_schema_query(table: str) -> tuple[str, list[Any]]:
     """Schema da tabela como na aba Schema: Coluna, Tipo, Aceita nulo (Sim/Nao no idioma da tela)."""
     names = [quote(tr(key)) for key in ("schema.column", "schema.type", "schema.nullable")]
     return (f'SELECT name AS {names[0]}, type AS {names[1]}, CASE WHEN "notnull" THEN ? ELSE ? END AS {names[2]}'
-            " FROM pragma_table_info(?)", [tr("schema.no"), tr("schema.yes"), table])
+            " FROM pragma_table_info(?)", [tr("schema.no"), tr("schema.yes"), quote(table)])  # aspas: nome com ponto
 
 
 def database_schema_query(tables: Sequence[str]) -> tuple[str, list[Any]]:

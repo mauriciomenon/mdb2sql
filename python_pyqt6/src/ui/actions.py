@@ -85,6 +85,8 @@ class Actions:
         self.sql_tab_action = self._action("tab.sql_menu", self._focus_sql, "Ctrl+3")
         self.run_sql_action = self._action("action.run_sql", self.run_sql, "Ctrl+Return")
         self._t(self.run_sql_action.setToolTip, "tip.run_sql")
+        # Exibir > Modelos...: a aba SQL com a lista do botao aberta
+        self.templates_action = self._action("button.templates", lambda: (self._focus_sql(), self.templates_button.click()))
         # aba Termos (Ctrl+4); Ctrl+Enter nela pesquisa os termos (a acao do SQL fica desabilitada na aba Termos e a
         # dos termos fora dela: um atalho so valendo de cada vez)
         self.terms_tab_action = self._action("tab.terms_menu", self._focus_terms, "Ctrl+4")

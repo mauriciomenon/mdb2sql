@@ -35,7 +35,7 @@ def test_starts_empty(qtbot) -> None:
     qtbot.addWidget(win)
 
     assert win.stack.currentWidget() is win.empty_label
-    assert win.windowTitle() == "mdb2sql 1.4.3 - Python"
+    assert win.windowTitle() == "mdb2sql 1.5.0 - Python"
     assert win.empty_label.text() == "No database loaded" and win.status_label.text() == ""
     assert win.progress.isHidden()
 
@@ -94,7 +94,7 @@ def test_open_lists_tables_and_loads_first(window: MainWindow) -> None:
     assert window.table_list.topLevelItem(1).textAlignment(1) & Qt.AlignmentFlag.AlignRight
     assert window.status_label.text() == "Loaded: people.duckdb (2 tables)"
     assert window.reader_label.text() == "Opened via DuckDB"  # fixo a direita da barra de baixo
-    assert window.windowTitle() == "people.duckdb - mdb2sql 1.4.3 - Python"
+    assert window.windowTitle() == "people.duckdb - mdb2sql 1.5.0 - Python"
     assert window.stack.currentWidget() is window.tabs
     # tabela vazia ainda mostra as colunas do schema
     assert window.info_label.text() == "empty_table: 0 rows"
@@ -506,7 +506,7 @@ def test_menu_tree_is_the_same_in_the_four_versions(window: MainWindow) -> None:
     assert _tree(_menu(window, "&View")) == [
         "Data Ctrl+1", "Schema Ctrl+2", "SQL Ctrl+3", "Advanced Search Ctrl+4", "-", ("Rows", ["100", "500", "1000"]),
         "Columns...", ("Search in", ["This table", "All tables"]), "Only marked rows", "Go to the table list Ctrl+T",
-        "Favorite or unfavorite table Ctrl+D", "-", "Run SQL Ctrl+Enter", "Search terms Ctrl+Enter", "-", "Log Ctrl+L"]
+        "Favorite or unfavorite table Ctrl+D", "-", "Run SQL Ctrl+Enter", "Templates...", "Search terms Ctrl+Enter", "-", "Log Ctrl+L"]
     assert _tree(_menu(window, "&Settings")) == [
         ("Theme", ["System", "Light", "Dark"]), ("Language", ["English", "Português (Brasil)", "Español"]),
         ("Default search scope", ["This table", "All tables"]), ("Term matching", ["Whole value", "Contains"]),

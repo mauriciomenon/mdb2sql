@@ -49,6 +49,8 @@ class DatabaseFile:
 
     def open_typed_path(self) -> None:
         """O caminho do campo (Enter, Abrir o caminho digitado, arquivo arrastado); vazio, a caixa de abrir."""
+        if self._opening is not None:  # abrindo: Enter no caminho e arquivo arrastado esperam, como o Abrir...
+            return
         text = self.path_edit.text().strip().strip('"')
         if not text:
             self.choose_database()
@@ -102,7 +104,7 @@ class DatabaseFile:
         self._set_message(self.status_label, tr("status.open_cancelled", name=name), warning=True)
 
     def _open_chosen(self, path: Path) -> None:
-        self.release_database()
+        # o banco aberto fica ate o novo chegar (_on_database_loaded troca): cancelar ou falhar nao esvazia a tela
         self._remember_dir(path)
         self.open_database(path)
 
@@ -199,8 +201,10 @@ class DatabaseFile:
         if saved is not None:
             # o formato do arquivo salvo (SQLite ou DuckDB), como o leitor o reconheceu ao abrir
             self.log(tr("log.reused", name=db_path.name, format=manager.reader, path=saved))
-        previous = self._table_of(self.table_list.currentItem()) if self.table_list.currentItem() else None
-        if db_path != self.current_db_path:
+        # a tabela escolhida so se mantem ao reabrir o mesmo arquivo; outro arquivo comeca na 1a
+        same = db_path == self.current_db_path
+        previous = self._table_of(self.table_list.currentItem()) if same and self.table_list.currentItem() else None
+        if not same:
             self._reset_view(None)  # outro arquivo: filtros e colunas ocultas nao valem mais
             # nem a pesquisa da aba Data e o filtro da lista; o escopo volta ao padrao de Configuracoes (4 versoes)
             self.search_edit.clear()

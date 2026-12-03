@@ -73,7 +73,7 @@ class Menus:
         for item in (self.data_tab_action, self.schema_tab_action, self.sql_tab_action, self.terms_tab_action, None,
                      rows_menu, self.columns_action, scope_menu, self.only_marked_action, self.tables_action,
                      self.favorite_action, None,
-                     self.run_sql_action, self.run_terms_action, None, self.log_action):
+                     self.run_sql_action, self.templates_action, self.run_terms_action, None, self.log_action):
             self._add_item(view_menu, item)
 
         self.settings_menu = menu_bar.addMenu("")

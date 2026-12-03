@@ -410,6 +410,12 @@ def test_open_wait_has_progress_a_discreet_cancel_and_esc_asks_with_no_as_defaul
     # (a barra segue com o aviso do cancelamento ate o Log ser aberto: aviso nao lido vale mais que a ultima acao)
     assert "Loaded: people.duckdb (2 tables)" in win.log_view.toPlainText() and win.open_cancel.isHidden()
     assert QApplication.activeModalWidget() is None and win._cancel_box is None and win.manager is not None
+    go.clear()  # outro arquivo cancelado: o banco de antes continua aberto, com a tabela na tela
+    win._open_chosen(Path(shutil.copy(people_db, people_db.with_name("other.duckdb"))))
+    qtbot.waitUntil(lambda: win.progress.maximum() == 4, timeout=30000)
+    win.open_cancel.click()
+    qtbot.waitUntil(lambda: win._busy == 0, timeout=30000)
+    assert win.current_db_path == people_db and win.loaded_table is not None and win.stack.currentWidget() is win.tabs
 
 
 def test_log_panel_keeps_the_messages_and_copies(qtbot, people_db: Path) -> None:

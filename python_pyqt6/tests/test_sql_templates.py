@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from backend import access
+from backend import access, export
 from backend.db_manager import DBManager
 from backend.sql_templates import sql_templates
 from shared.i18n import tr
@@ -62,5 +62,7 @@ def test_every_template_runs_whatever_the_type_of_the_column(tmp_path: Path, ope
             assert rows == [{"total": 4, "empty": 2}]  # o NULL e o so com espaco
             _names, rows, _more = manager.execute_query(sql_templates(table, "Nº do item", tr)[4][1])
             assert rows == [{"Nº do item": 1, "total": 2}]
+            # Exportar > Esquema da tabela com aspa no nome (falhava como o PRAGMA)
+            assert len(manager.fetch_rows(*export.table_schema_query(table))) == 2
     finally:
         manager.close()

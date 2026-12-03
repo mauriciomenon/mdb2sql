@@ -110,7 +110,7 @@ class TopBar:
         return None
 
     def dragEnterEvent(self, event) -> None:  # noqa: N802 (Qt)
-        if self.dropped_file(event) is not None and self._job is None:  # exportando: nada abre
+        if self.dropped_file(event) is not None and self._job is None and self._opening is None:  # ocupado: nada abre
             event.acceptProposedAction()
 
     def dropEvent(self, event) -> None:  # noqa: N802 (Qt)
