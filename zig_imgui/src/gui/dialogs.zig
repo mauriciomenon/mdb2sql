@@ -196,9 +196,10 @@ pub fn drawProgress(app: *App) void {
     };
     const running = kind != .none and app.slot.busy() and app.exit_ask == null and !app.slot.progress.cancel.load(.monotonic);
     if (running and ig.igGetTime() - app.busy_since > 0.15 and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
+    const was_open = ig.igIsPopupOpen_Str(title, 0);
     var open = true;
     if (!widgets.beginDialog(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize)) {
-        if (!open) app.slot.cancel(); // o X
+        if (dbm.screen.closedByX(was_open, open)) app.slot.cancel(); // o X (janela fechada nao cancela nada)
         return;
     }
     defer ig.igEndPopup();

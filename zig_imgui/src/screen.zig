@@ -55,6 +55,13 @@ pub fn exitCancels(unsaved: bool, counting: bool) bool {
     return !(unsaved and counting);
 }
 
+// !T: The X of the progress window. Dear ImGui's BeginPopupModal also sets *p_open = false when the popup is NOT open,
+// so "closed" alone canceled every job without that window (an open, a row count, an SQL) at each frame drawn while it
+// ran (1.4.1 and 1.4.2: "Canceled" in red). Only a window that was open before the call was closed by its X.
+pub fn closedByX(was_open: bool, open: bool) bool {
+    return was_open and !open;
+}
+
 // !T: A user request that waits for the worker: the Rows column count stops for it and comes back after it. `app`: the
 // App (its want_ fields)
 pub fn userWaits(app: anytype) bool {
@@ -405,6 +412,12 @@ test "replace question: its Yes is for the next start of the same export only, o
 test "Exit with a converted Access not saved keeps the row count running; the other cases stop the job" {
     try t.expect(!exitCancels(true, true)); // a pergunta abre: Voltar acha a contagem rodando
     try t.expect(exitCancels(false, true) and exitCancels(true, false) and exitCancels(false, false));
+}
+
+test "only the X of an open progress window cancels the job; a window that is not open never does" {
+    try t.expect(closedByX(true, false)); // aberta e voltou fechada: o X
+    try t.expect(!closedByX(false, false)); // nao estava aberta: o BeginPopupModal zera p_open sozinho
+    try t.expect(!closedByX(true, true) and !closedByX(false, true));
 }
 
 test "the row count gives way to every user request that waits for the worker, not only another table" {
