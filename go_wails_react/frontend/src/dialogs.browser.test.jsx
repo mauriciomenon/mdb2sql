@@ -160,7 +160,10 @@ describe('dialog layout in Edge', () => {
     // the varredura of 01/12: at 720 the Save of the result actions went past the right edge and the tab scrolled sideways
     const right = Math.max(...[...document.querySelectorAll('.terms-actions button')].map((b) => b.getBoundingClientRect().right));
     const sideways = terms.scrollWidth > terms.clientWidth || right > terms.getBoundingClientRect().right + 0.5;
+    // 1.5.0: the long label is one line at 1264 and, when it wraps in a narrow window, stays above the box
+    const label = document.querySelector('.terms-label').getBoundingClientRect();
+    const labelBad = label.bottom > document.querySelector('.terms-text').getBoundingClientRect().top + 0.5 || (width === 1264 && label.height > 20.5);
     await page.viewport(1280, 800);
-    expect([below.filter((d) => d > 0.5), sideways]).toEqual([[], false]);
+    expect([below.filter((d) => d > 0.5), sideways, labelBad]).toEqual([[], false, false]);
   });
 });

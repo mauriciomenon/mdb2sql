@@ -91,7 +91,7 @@ export function TermsTab({ app }: { app: AppCtx }) {
   const { num, openMenu, setPrefsOpen, setTermsTable, setTermsText, t, termGrid, termsRef, termsRes } = app;
   const { termsTable, termsText, tn, view, viewName, copyText, exportTerms, formats, canSearchTerms } = app;
   const { clearTerms, copyHits, inputLines, notFound, runTerms, termsFound, termsHits, termsKeys, gridKeys } = app;
-  const { toggleMenu } = app;
+  const { toggleMenu, match, termsScope } = app;
   return (
     <>
       {/* Advanced Search (standard 22, mockup v8), top to bottom: the label and the terms (Enter searches, Ctrl+Enter
@@ -117,11 +117,11 @@ export function TermsTab({ app }: { app: AppCtx }) {
             onKeyDown={termsKeys}
           />
           <div className="terms-bar">
-            <span className="info">{tn('terms.lines', inputLines, num(inputLines))}</span>
+            <span className="info">{t('terms.mode', tn('terms.lines', inputLines, num(inputLines)), t(`terms.${match}`), t(`scope.${termsScope}`))}</span>
             <button disabled={!termsText && !termsRes} onClick={clearTerms}>
               <Sized text={t('terms.clear')} all={SAME_BUTTONS} />
             </button>
-            <button className="primary" disabled={!canSearchTerms} onClick={runTerms} title="Enter">
+            <button className="primary" disabled={!canSearchTerms} onClick={runTerms}>
               <Sized text={t('terms.search')} all={SAME_BUTTONS} />
             </button>
           </div>

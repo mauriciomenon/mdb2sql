@@ -1,7 +1,9 @@
 // SQL tab: one read-only query at a time, the result in the grid
 import './SqlTab.css';
 import type { AppCtx, WithSettings } from './App';
-import { getWailsBridge, sqlErrorSummary } from './logic';
+import { getWailsBridge, SAME_BUTTONS, sqlErrorSummary, sqlTemplates, withTemplate } from './logic';
+import { MenuList } from './Menu';
+import { Sized } from './Sized';
 
 export function useSql(app: WithSettings) {
   const { limit, setErrorText, setLogLines, setQuerying, setResult, setResultSql, setSel, sql, sqlReq, t } = app;
@@ -41,9 +43,15 @@ export function useSql(app: WithSettings) {
   return { runSql };
 }
 
-// the SQL box and Run (Ctrl+Enter) or Cancel
+// the SQL box, Templates... (a menu: the template goes to the box, never runs) and Run (Ctrl+Enter) or Cancel
 export function SqlBar({ app }: { app: AppCtx }) {
   const { querying, setSql, sql, sqlError, sqlRef, t, view, runSql, bridge } = app;
+  const { openMenu, schema, shownTable, toggleMenu } = app;
+  const insert = (tpl: string) => {
+    setSql(withTemplate(sql, tpl));
+    sqlRef.current?.focus();
+  };
+  const templates = () => sqlTemplates(shownTable, shownTable ? (schema[0]?.name ?? '') : '', t).map(([label, tpl]) => ({ label, run: () => insert(tpl) }));
   return (
     <>
       {view === 'sql' && (
@@ -63,11 +71,19 @@ export function SqlBar({ app }: { app: AppCtx }) {
             }}
           />
           <div className="sql-run">
+            <div className="menu-root">
+              <button aria-haspopup="menu" aria-expanded={openMenu === 'sqlTpl'} onClick={toggleMenu('sqlTpl')}>
+                <Sized text={t('sql.templates')} all={SAME_BUTTONS} />
+              </button>
+              {openMenu === 'sqlTpl' && <MenuList items={templates()} label={t('sql.templates')} className="dropdown" />}
+            </div>
             {querying ? (
-              <button onClick={() => bridge?.CancelJob?.()}>{t('sql.cancel')}</button>
+              <button onClick={() => bridge?.CancelJob?.()}>
+                <Sized text={t('sql.cancel')} all={SAME_BUTTONS} />
+              </button>
             ) : (
               <button onClick={() => runSql()} title="Ctrl+Enter">
-                {t('sql.run')}
+                <Sized text={t('sql.run')} all={SAME_BUTTONS} />
               </button>
             )}
             {sqlError && (

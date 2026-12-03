@@ -13,8 +13,28 @@ export const REPORT_FORMATS = ['xlsx', 'csv', 'sqlite', 'duckdb']; // Export > T
 // standard 22: every button of the top bar and of the Advanced Search has the size of the longest of their texts in the
 // 3 languages (Sized), never the size of its own text
 export const SAME_BUTTONS = LANGS.flatMap((l) =>
-  ['top.open', 'top.export', 'terms.clear', 'terms.search', 'terms.preferences', 'terms.copyRows', 'terms.save', 'status.copy'].map((k) => translate(l, k)),
+  ['top.open', 'top.export', 'terms.clear', 'terms.search', 'terms.preferences', 'terms.copyRows', 'terms.save', 'status.copy', 'sql.templates', 'sql.run'].map((k) => translate(l, k)),
 );
+// SQL tab templates (1.5.0), the same SQL in the 4 versions: 7 read-only queries with the open table {t} and its
+// first column {c}. CAST(... AS VARCHAR): ILIKE on a numeric column is a Binder Error in DuckDB. No JOIN, SELECT only
+const SQL_TEMPLATES: [string, string][] = [
+  ['sql.tpl.preview', 'SELECT * FROM {t} LIMIT 100;'],
+  ['sql.tpl.filter', "SELECT * FROM {t} WHERE CAST({c} AS VARCHAR) ILIKE '%{text}%' LIMIT 100;"],
+  ['sql.tpl.sort', 'SELECT * FROM {t} ORDER BY {c} DESC NULLS LAST LIMIT 100;'],
+  ['sql.tpl.count', 'SELECT {c}, COUNT(*) AS total FROM {t} GROUP BY {c} ORDER BY total DESC LIMIT 100;'],
+  ['sql.tpl.duplicates', 'SELECT {c}, COUNT(*) AS total FROM {t} GROUP BY {c} HAVING COUNT(*) > 1 ORDER BY total DESC LIMIT 100;'],
+  ['sql.tpl.distinct', 'SELECT DISTINCT {c} FROM {t} ORDER BY {c} LIMIT 100;'],
+  ['sql.tpl.empty', "SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE {c} IS NULL OR trim(CAST({c} AS VARCHAR)) = '') AS {empty} FROM {t};"],
+];
+const quoteIdent = (name: string) => `"${name.replace(/"/g, '""')}"`;
+// [label, SQL] of the 7 templates; with no table or column open, the word of the language (table, column) in its place
+export function sqlTemplates(table: string, column: string, t: T): [string, string][] {
+  const words: Record<string, string> = { t: quoteIdent(table || t('sql.tpl.wordTable')), c: quoteIdent(column || t('sql.tpl.wordColumn')) };
+  Object.assign(words, { text: t('sql.tpl.wordText'), empty: t('sql.tpl.wordEmpty') });
+  return SQL_TEMPLATES.map(([key, sql]) => [t(key), sql.replace(/\{(\w+)\}/g, (_, w) => words[w])]);
+}
+// a template in the SQL box: alone in an empty box, else at the end after a blank line; nothing erased, never run
+export const withTemplate = (sql: string, tpl: string) => (sql.trim() ? `${sql}\n\n${tpl}` : tpl);
 // key Go puts in each Data row with the engine's rowid of that row (never a column name): marked rows are told apart by it
 export const ROWID = '\u0000rowid';
 export const NO_ROWS: Row[] = []; // one empty list, so the grid memos keep it between renders

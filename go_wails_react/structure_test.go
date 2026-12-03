@@ -10,8 +10,9 @@ import (
 
 // Trava de estrutura (dono 01/12): o total do app (Go + frontend/src), o dos testes, app.go e App.tsx nao crescem sem
 // decisao, para o codigo nao voltar para o main nem se duplicar. Sem teto por arquivo; tetos da 1.4.3: so sobem o que um conserto soma.
+// 1.5.0: mais as linhas exatas do Modelos... da aba SQL e do modo ativo da Pesquisa Avancada (SPEC_142 itens 1 e 2).
 func TestStructureCaps(t *testing.T) {
-	caps := map[string]int{"source": 8984, "tests": 7188, "app.go": 1054, "frontend/src/App.tsx": 299}
+	caps := map[string]int{"source": 9021, "tests": 7225, "app.go": 1054, "frontend/src/App.tsx": 299}
 	lines := func(path string) int {
 		b, err := os.ReadFile(path)
 		if err != nil {

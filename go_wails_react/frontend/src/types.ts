@@ -11,7 +11,7 @@ export type Match = 'whole' | 'contains'; // Terms tab: the whole cell equals th
 export type Ignore = { blank: boolean; dash: boolean };
 export type TermPrefs = { match: Match; scope: Scope; ignoreBlank: boolean; ignoreDash: boolean };
 export type TableHits = { table: string; rows: number };
-export type MenuName = 'file' | 'edit' | 'exportBar' | 'view' | 'settings' | 'help' | 'termsOut';
+export type MenuName = 'file' | 'edit' | 'exportBar' | 'view' | 'settings' | 'help' | 'termsOut' | 'sqlTpl';
 export type QueryResult = { columns: string[]; rows: Row[]; more: boolean };
 export type Progress = { done: number; total: number; label: string };
 // answer of a term search (Go: backend.TermsResult): the terms searched, in pasted order, and where each one is

@@ -7,7 +7,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import { vi, beforeEach } from 'vitest';
 import App from './App.tsx';
 import { columnCellWidth } from './dialogs';
-import { aboutLines, clampLogHeight, clipText, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, termLines, groupDigits, rowKey, rowToTsv, searchRows, statusLine, tsvField, withFilter } from './logic';
+import { aboutLines, clampLogHeight, clipText, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, termLines, groupDigits, rowKey, rowToTsv, searchRows, sqlTemplates, statusLine, tsvField, withFilter } from './logic';
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
 const tables = ['RANGER_SOACCU', 'RANGER_SOGEN'];
@@ -2001,15 +2001,19 @@ describe('App IPC flow', () => {
     await screen.findByText('Alpha');
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
     const box = screen.getByLabelText('Advanced Search');
-    // standard 22: the label above the box (the whole line is the term) and the hint with a term with spaces
-    expect(screen.getByText('Search terms: each line is one term.')).toBeInTheDocument();
-    expect(box.getAttribute('placeholder').split('\n')).toEqual(['Type or paste the terms. Example:', 'term1', 'term with spaces', 'term3']);
-    expect(translate('pt-BR', 'terms.label')).toBe('Termos de pesquisa: cada linha é um termo.');
+    // 1.5.0 (SPEC_142 item 2): the label says one term per line and the keys; the hint says where the terms come from
+    // and shows a code, a name with a space and a number; Search has no lone "Enter" tip (the label says it)
+    expect(screen.getByText('Search terms (one per line; Enter searches, Ctrl+Enter new line):')).toBeInTheDocument();
+    expect(box.getAttribute('placeholder').split('\n')).toEqual(['Paste from Excel or type one per line (matches any term across all columns):', 'ABC-123', 'Jane Smith', '1045.50']);
+    expect(translate('pt-BR', 'terms.label')).toBe('Termos de pesquisa (um por linha; Enter pesquisa, Ctrl+Enter quebra linha):');
+    expect(translate('pt-BR', 'terms.hint').split('\n')).toEqual(['Cole do Excel ou digite um por linha (busca qualquer termo em todas as colunas):', 'ABC-123', 'Maria Silva', '1045,50']);
+    expect(screen.getByRole('button', { name: 'Search' })).not.toHaveAttribute('title');
     expect(screen.queryByRole('radio')).toBeNull(); // no Whole value | Contains, This table | All tables in the tab
     fireEvent.change(box, { target: { value: 'TENSAO\n  pntnam \n\nU9A\ntensao\n - ' } });
     // standard 22: under the box only the input lines (the 6 lines of the box: the blank one, " - " and the repeat
-    // count too, though they are no terms), Clear and Search; the result actions wait for a result
-    expect(document.querySelector('.terms-bar .info').textContent).toBe('6 input lines');
+    // count too, though they are no terms) with the mode in use beside them (1.5.0), Clear and Search; the result
+    // actions wait for a result
+    expect(document.querySelector('.terms-bar .info').textContent).toBe('6 input lines · Contains · All tables');
     const shown = (b) => b.querySelector('.sized > span').textContent; // the text on screen (Sized keeps the others hidden)
     const buttons = (sel) => [...document.querySelectorAll(sel)].map((b) => [shown(b), b.disabled]);
     expect(buttons('.terms-bar button')).toEqual([['Clear', false], ['Search', false]]);
@@ -2115,7 +2119,7 @@ describe('App IPC flow', () => {
 
     // review 30/11: "N input lines" counts the lines of the box, the blank one, " - " and the repeat too (BRIEF 22)
     fireEvent.change(box, { target: { value: 'a\n - \n\nb\na\n' } });
-    expect(document.querySelector('.terms-bar .info').textContent).toBe('5 input lines');
+    expect(document.querySelector('.terms-bar .info').textContent).toBe('5 input lines · Whole value · All tables');
     // the numbers of the result with the thousands mark, as in the other three
     fireEvent.keyDown(box, { key: 'Enter' });
     await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(['a', ' - ', '', 'b', 'a'], false, '', true, true)); // the lines; Go drops what is ignored
@@ -2153,7 +2157,7 @@ describe('App IPC flow', () => {
     fireEvent.click(dialog.getByRole('checkbox', { name: 'Ignore blank lines' }));
     fireEvent.click(dialog.getByRole('button', { name: 'OK' }));
     fireEvent.change(box, { target: { value: 'a\n\nb' } });
-    expect(document.querySelector('.terms-bar .info').textContent).toBe('3 input lines');
+    expect(document.querySelector('.terms-bar .info').textContent).toBe('3 input lines · Whole value · All tables');
     fireEvent.keyDown(box, { key: 'Enter' });
     await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(['a', '', 'b'], false, '', false, true));
     await act(async () => answer(res));
@@ -2352,6 +2356,35 @@ describe('App IPC flow', () => {
     expect(screen.getByRole('button', { name: 'Run' }).className).toBe('');
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
     expect(screen.getByRole('button', { name: 'Search' }).className).toBe('primary'); // standard 22: highlighted, same size
+  });
+
+  // 1.5.0 (SPEC_142 item 1): Templates... at the left of Run; its menu has the 7 templates with the open table and its
+  // first column; the one picked goes to the box (alone, or at the end after a blank line) and never runs
+  it('puts a SQL template in the box without erasing or running it', async () => {
+    const pt = (k, ...a) => translate('pt-BR', k, ...a);
+    // no table open: the words of the language; a quote in a name is doubled
+    expect(sqlTemplates('', '', pt)[1]).toEqual(['Filtrar por texto', `SELECT * FROM "tabela" WHERE CAST("coluna" AS VARCHAR) ILIKE '%texto%' LIMIT 100;`]);
+    expect(sqlTemplates('a"b', 'c d', pt)[6][1]).toBe(`SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE "c d" IS NULL OR trim(CAST("c d" AS VARCHAR)) = '') AS vazios FROM "a""b";`);
+    const RunQuery = vi.fn(async () => ({ columns: [], rows: [], more: false }));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, RunQuery } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+    const box = screen.getByLabelText('SQL');
+    const button = screen.getByRole('button', { name: 'Templates...' });
+    expect(button.parentElement.nextElementSibling).toBe(screen.getByRole('button', { name: 'Run' }));
+    fireEvent.click(button);
+    const labels = ['Preview rows', 'Filter by text', 'Sort by column', 'Count by value', 'Duplicate values', 'Distinct values', 'Count empty or null'];
+    expect(within(screen.getByRole('menu', { name: 'Templates...' })).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(labels);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Preview rows' }));
+    expect(box).toHaveValue('SELECT * FROM "RANGER_SOACCU" LIMIT 100;');
+    expect(box).toHaveFocus();
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Count by value' }));
+    expect(box).toHaveValue('SELECT * FROM "RANGER_SOACCU" LIMIT 100;\n\nSELECT "ID", COUNT(*) AS total FROM "RANGER_SOACCU" GROUP BY "ID" ORDER BY total DESC LIMIT 100;');
+    expect(RunQuery).not.toHaveBeenCalled();
   });
 
   // audit items 3 and 16: late answers of an older table, query or file must not show, and Export must not

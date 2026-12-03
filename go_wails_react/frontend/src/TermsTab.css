@@ -40,7 +40,7 @@
 
 /* mockup v8: the label 20 px high, the terms box 6 px under it (y 160) */
 .terms-label {
-  height: 20px;
+  min-height: 20px; /* one line at 1280 px; in a narrow window the long label wraps instead of going past the edge */
 }
 
 /* "N input lines" at the left; Clear and Search at the right */
