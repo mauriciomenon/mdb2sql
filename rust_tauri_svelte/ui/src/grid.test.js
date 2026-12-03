@@ -298,7 +298,8 @@ test('1.5.0: os 7 modelos da aba SQL com a tabela e a 1a coluna; sem tabela, a p
   // aspa no nome dobrada; o nome com espaco entre aspas
   assert.equal(sqlTemplate('sql.tpl.empty', 'a"b', 'c d', pt), `SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE "c d" IS NULL OR trim(CAST("c d" AS VARCHAR)) = '') AS vazios FROM "a""b";`);
   for (const [key] of SQL_TEMPLATES) assert.doesNotMatch(sqlTemplate(key, 'T', 'C', pt), /[{}]|^(?!SELECT )/, key);
-  assert.deepEqual([withTemplate('', 'X'), withTemplate(' \n', 'X'), withTemplate('SELECT 1', 'X')], ['X', 'X', 'SELECT 1\n\nX']);
+  // o SQL que ja estava sem ponto e virgula ganha um: os dois comandos rodam (1.5.1; dava erro de sintaxe)
+  assert.deepEqual([withTemplate('', 'X'), withTemplate(' \n', 'X'), withTemplate('SELECT 1 \n', 'X'), withTemplate('SELECT 1;', 'X')], ['X', 'X', 'SELECT 1;\n\nX', 'SELECT 1;\n\nX']);
 });
 
 test('revisao 30/11: copiar no Windows com CRLF, como Python e Zig (log, celula, linhas); fora dele, o texto como esta', () => {

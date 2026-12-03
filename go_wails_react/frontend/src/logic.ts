@@ -33,8 +33,8 @@ export function sqlTemplates(table: string, column: string, t: T): [string, stri
   Object.assign(words, { text: t('sql.tpl.wordText'), empty: t('sql.tpl.wordEmpty') });
   return SQL_TEMPLATES.map(([key, sql]) => [t(key), sql.replace(/\{(\w+)\}/g, (_, w) => words[w])]);
 }
-// a template in the SQL box: alone in an empty box, else at the end after a blank line; nothing erased, never run
-export const withTemplate = (sql: string, tpl: string) => (sql.trim() ? `${sql}\n\n${tpl}` : tpl);
+// a template in the SQL box: alone in an empty box, else at the end after a blank line (the SQL there ends with ";")
+export const withTemplate = (sql: string, tpl: string) => (sql.trim() ? `${sql.trimEnd().replace(/;?$/, ';')}\n\n${tpl}` : tpl);
 // key Go puts in each Data row with the engine's rowid of that row (never a column name): marked rows are told apart by it
 export const ROWID = '\u0000rowid';
 export const NO_ROWS: Row[] = []; // one empty list, so the grid memos keep it between renders

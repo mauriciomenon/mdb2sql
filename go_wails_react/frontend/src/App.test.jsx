@@ -2468,6 +2468,11 @@ describe('App IPC flow', () => {
     fireEvent.click(button);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Count by value' }));
     expect(box).toHaveValue('SELECT * FROM "RANGER_SOACCU" LIMIT 100;\n\nSELECT "ID", COUNT(*) AS total FROM "RANGER_SOACCU" GROUP BY "ID" ORDER BY total DESC LIMIT 100;');
+    // the SQL already there without a semicolon gets one: both commands run (1.5.1; it was a syntax error)
+    fireEvent.change(box, { target: { value: 'SELECT 1 \n' } });
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Preview rows' }));
+    expect(box).toHaveValue('SELECT 1;\n\nSELECT * FROM "RANGER_SOACCU" LIMIT 100;');
     expect(RunQuery).not.toHaveBeenCalled();
   });
 

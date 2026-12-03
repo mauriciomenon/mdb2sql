@@ -1149,6 +1149,11 @@ def test_sql_templates_menu_inserts_without_erasing_and_never_runs(qtbot, window
                                              f'SELECT DISTINCT "{column}" FROM "{table}" ORDER BY "{column}" LIMIT 100;')
     window.sql_edit.undo()
     assert window.sql_edit.toPlainText() == f'SELECT * FROM "{table}" LIMIT 100;'
+    # o SQL que ja estava sem ponto e virgula ganha um: os dois comandos rodam (1.5.1; dava erro de sintaxe)
+    window.sql_edit.setPlainText("SELECT 1 \n")
+    actions[0].trigger()
+    assert window.sql_edit.toPlainText() == f'SELECT 1;\n\nSELECT * FROM "{table}" LIMIT 100;'
+    window.sql_edit.setPlainText(f'SELECT * FROM "{table}" LIMIT 100;')
     assert window._sql_request == requests and window.sql_model.rowCount() == 0  # nunca executa sozinho
     window.set_language("pt_BR")
     window.templates_menu.aboutToShow.emit()

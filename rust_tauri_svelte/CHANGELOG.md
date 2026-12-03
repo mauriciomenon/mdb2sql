@@ -8,6 +8,8 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   cancelled or a failed opening no longer leave the window empty, as in the Python and Tauri versions.
 - Python, Tauri and Zig versions, View menu: Search terms shows Enter, the key that searches in the terms box, as in
   the Go version (there Ctrl+Enter starts a new line).
+- The four versions, SQL tab: a template added after SQL that did not end with a semicolon puts the semicolon there.
+  Run then reads both commands and shows the result of the last one; it was a syntax error.
 
 ## 1.5.0 (2026-12-03)
 

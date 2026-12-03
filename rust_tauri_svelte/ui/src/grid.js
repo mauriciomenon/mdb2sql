@@ -93,8 +93,8 @@ export function sqlTemplate(key, table, column, t) {
   const words = { t: quoteIdent(table || t('sql.tpl.wordTable')), c: quoteIdent(column || t('sql.tpl.wordColumn')), text: t('sql.tpl.wordText'), empty: t('sql.tpl.wordEmpty') };
   return SQL_TEMPLATES.find(([k]) => k === key)[1].replace(/\{(\w+)\}/g, (_, w) => words[w]);
 }
-// um modelo na caixa do SQL: sozinho na caixa vazia, senao no fim depois de uma linha em branco; nada apagado
-export const withTemplate = (sql, tpl) => (sql.trim() ? `${sql}\n\n${tpl}` : tpl);
+// um modelo na caixa do SQL: sozinho na caixa vazia, senao no fim depois de uma linha em branco (o SQL de antes com ";")
+export const withTemplate = (sql, tpl) => (sql.trim() ? `${sql.trimEnd().replace(/;?$/, ';')}\n\n${tpl}` : tpl);
 
 export function parseTerms(text, ignore = { blank: true, dash: true }) {
   const seen = new Set();

@@ -356,9 +356,10 @@ pub const TemplateWords = struct { table: []const u8, column: []const u8, text: 
 pub fn withTemplate(a: Allocator, box: []const u8, template: []const u8, w: TemplateWords) Allocator.Error![]u8 {
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(a);
-    if (std.mem.trim(u8, box, " \t\r\n").len > 0) {
-        try out.appendSlice(a, box);
-        try out.appendSlice(a, "\n\n");
+    const kept = std.mem.trimEnd(u8, box, " \t\r\n");
+    if (kept.len > 0) { // o SQL que ja estava termina com ; (os dois comandos rodam), depois uma linha em branco
+        try out.appendSlice(a, kept);
+        try out.appendSlice(a, if (kept[kept.len - 1] == ';') "\n\n" else ";\n\n");
     }
     var rest = template;
     while (std.mem.indexOfScalar(u8, rest, '{')) |open| {
@@ -477,9 +478,10 @@ test "1.5.0: SQL templates with the table and its first column quoted; the box k
     const alone = try withTemplate(t.allocator, " \n", sql_templates[1][1], words);
     defer t.allocator.free(alone);
     try t.expectEqualStrings("SELECT * FROM \"a\"\"b\" WHERE CAST(\"c d\" AS VARCHAR) ILIKE '%texto%' LIMIT 100;", alone);
-    const after = try withTemplate(t.allocator, "SELECT 1", sql_templates[6][1], words);
+    // o SQL que ja estava sem ponto e virgula ganha um: os dois comandos rodam (1.5.1; dava erro de sintaxe)
+    const after = try withTemplate(t.allocator, "SELECT 1 \n", sql_templates[6][1], words);
     defer t.allocator.free(after);
-    try t.expectEqualStrings("SELECT 1\n\nSELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE \"c d\" IS NULL OR trim(CAST(\"c d\" AS VARCHAR)) = '') AS vazios FROM \"a\"\"b\";", after);
+    try t.expectEqualStrings("SELECT 1;\n\nSELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE \"c d\" IS NULL OR trim(CAST(\"c d\" AS VARCHAR)) = '') AS vazios FROM \"a\"\"b\";", after);
     try t.expectEqual(7, sql_templates.len);
     for (sql_templates) |tp| { // so leitura e nenhuma palavra sem trocar
         const sql = try withTemplate(t.allocator, "", tp[1], words);

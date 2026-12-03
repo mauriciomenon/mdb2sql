@@ -195,6 +195,11 @@ mod tests {
         assert_eq!(result.columns.len(), 2);
         assert_eq!(result.rows.len(), 1);
         assert!(result.truncated);
+        // varios comandos de leitura (um modelo inserido depois do SQL que ja estava na caixa): o resultado e o do
+        // ultimo, como no Python e no Go; uma escrita no meio recusa tudo
+        let script = manager.run_sql("SELECT 1 AS one;\n\nSELECT count(*) AS n FROM points;", 10);
+        assert_eq!(script.map(|r| r.columns.iter().map(|c| c.name.clone()).collect::<Vec<_>>()), Ok(vec!["n".to_string()]));
+        assert_eq!(manager.run_sql("SELECT 1; DELETE FROM points; SELECT 2", 10).unwrap_err(), "[[err.sqlReadOnly]]");
     }
 
     // coluna Linhas: uma tabela que nao da para contar (view de um .duckdb sobre um CSV que sumiu) fica sem numero e o

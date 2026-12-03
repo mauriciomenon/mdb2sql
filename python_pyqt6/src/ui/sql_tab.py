@@ -78,9 +78,12 @@ class SqlTab:
         """Poe um modelo na caixa do SQL: vazia, ele entra; com texto, vai para o fim depois de uma linha em branco,
         sem apagar nada (Ctrl+Z desfaz). Nunca executa."""
         cursor = self.sql_edit.textCursor()
-        if self.sql_edit.toPlainText().strip():
+        text = self.sql_edit.toPlainText()
+        if kept := text.rstrip():
+            # o SQL que ja estava termina com ; (os dois comandos rodam): troca so os espacos do fim
             cursor.movePosition(QTextCursor.MoveOperation.End)
-            cursor.insertText("\n\n" + sql)
+            cursor.movePosition(QTextCursor.MoveOperation.Left, QTextCursor.MoveMode.KeepAnchor, len(text) - len(kept))
+            cursor.insertText(("" if kept.endswith(";") else ";") + "\n\n" + sql)
         else:
             cursor.select(QTextCursor.SelectionType.Document)
             cursor.insertText(sql)
