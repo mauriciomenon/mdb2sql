@@ -72,23 +72,37 @@ func assetPath(name string) (string, error) {
 		defer gz.Close()
 		r = gz
 	}
-	tmp := dest + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755) // executable: the Linux mdbtools
+	// a name of its own: two instances starting together wrote the same ".tmp" (1.4.3)
+	f, err := os.CreateTemp(dir, filepath.Base(dest)+".*.tmp")
 	if err != nil {
 		return "", err
 	}
+	tmp := f.Name()
 	_, err = io.Copy(f, r)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err == nil {
-		err = os.Rename(tmp, dest)
+		err = os.Chmod(tmp, 0o755) // executable: the Linux mdbtools
+	}
+	if err == nil {
+		err = placeAsset(tmp, dest)
 	}
 	if err != nil {
 		os.Remove(tmp)
 		return "", fmt.Errorf("extract %s: %w", name, err)
 	}
 	return dest, nil
+}
+
+// placeAsset moves the extracted file into place. When another instance placed it first (Windows refuses the rename
+// over a loaded file: opening an Access file failed, and so did the test packages run together), its file is used
+func placeAsset(tmp, dest string) error {
+	err := os.Rename(tmp, dest)
+	if _, serr := os.Stat(dest); err != nil && serr == nil {
+		return os.Remove(tmp)
+	}
+	return err
 }
 
 // removeOldCaches deletes the folders of other builds of this stack (errors ignored: an old instance may still run)

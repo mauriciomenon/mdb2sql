@@ -9,7 +9,7 @@ import { Sized } from './Sized';
 
 // the menu bar and the path line (Enter opens the typed path; Open... and Export...)
 export function TopBar({ app }: { app: AppCtx }) {
-  const { busy, openMenu, pathText, setPathText, t, tables, exportItems, loadDatabase, openTyped, menus } = app;
+  const { busy, dbName, openMenu, pathText, setPathText, t, exportItems, loadDatabase, openTyped, menus } = app;
   const { toggleMenu } = app;
   const [pathFocused, setPathFocused] = useState(false);
   const pathRef = useRef<HTMLInputElement>(null);
@@ -63,7 +63,7 @@ export function TopBar({ app }: { app: AppCtx }) {
           <Sized text={t('top.open')} all={SAME_BUTTONS} />
         </button>
         <div className="menu-root">
-          <button aria-haspopup="menu" aria-expanded={openMenu === 'exportBar'} disabled={busy || tables.length === 0} onClick={toggleMenu('exportBar')}>
+          <button aria-haspopup="menu" aria-expanded={openMenu === 'exportBar'} disabled={busy || !dbName} onClick={toggleMenu('exportBar')}>
             <Sized text={t('top.export')} all={SAME_BUTTONS} />
           </button>
           {openMenu === 'exportBar' && <MenuList items={exportItems} label={t('menu.export')} className="dropdown right" />}

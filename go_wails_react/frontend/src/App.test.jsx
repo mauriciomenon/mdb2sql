@@ -448,6 +448,10 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
     expect(screen.queryByText('No table open')).toBeNull();
     expect(screen.getByRole('textbox', { name: 'SQL' })).toBeInTheDocument();
+    // 1.4.3: as Tauri and Python, Export... and Ctrl+1..4 follow the open database, not the table count
+    expect(screen.getByRole('button', { name: 'Export...' })).toBeEnabled();
+    fireEvent.keyDown(window, { key: '1', ctrlKey: true });
+    expect(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('shows the real file name when the default database is loaded', async () => {
@@ -464,7 +468,7 @@ describe('App IPC flow', () => {
   // coordinator 01/12, as Python (dialogs.py AboutDialog): the app icon, 72 x 72, at the left of the text, aligned to the
   // top, 16 px to the text; the text, the links and Close as before
   it('shows the app icon at the left of the About text, as Python', async () => {
-    const GetAppInfo = vi.fn(async () => ({ version: '1.4.2', go: '1', wails: '2', duckdb: '3' }));
+    const GetAppInfo = vi.fn(async () => ({ version: '1.4.3', go: '1', wails: '2', duckdb: '3' }));
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetAppInfo } } } });
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Help' }));
@@ -1274,7 +1278,7 @@ describe('App IPC flow', () => {
   // button, their x, Enter and Esc, never by a click outside (as Python); in Columns... Enter closes from a box too, and
   // unchecking the last visible column checks it again (it was a disabled box)
   it('closes About, Columns and the display warning by button, x, Enter or Esc, not by a click outside', async () => {
-    const GetAppInfo = vi.fn(async () => ({ version: '1.4.2', go: '1', wails: '2', duckdb: '3' }));
+    const GetAppInfo = vi.fn(async () => ({ version: '1.4.3', go: '1', wails: '2', duckdb: '3' }));
     const display = { text: 'X11 unavailable; using Wayland.', missing: 'X server not set (DISPLAY)', distro: 'Debian', command: '', help: 'https://x' };
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetAppInfo, GetBootstrap: vi.fn(async () => ({ display })) } } } });
     render(<App />);
@@ -1314,7 +1318,7 @@ describe('App IPC flow', () => {
   it('sizes every dialog button by its texts in 3 languages and the top bar, with no accent color', async () => {
     let finish;
     const LoadDatabase = vi.fn(() => new Promise((resolve) => (finish = resolve)));
-    const GetAppInfo = vi.fn(async () => ({ version: '1.4.2', go: '1', wails: '2', duckdb: '3' }));
+    const GetAppInfo = vi.fn(async () => ({ version: '1.4.3', go: '1', wails: '2', duckdb: '3' }));
     const w = { text: 'X11 unavailable; using Wayland.', missing: 'X server not set (DISPLAY)', distro: 'Debian', command: 'sudo apt install xwayland', help: 'https://x' };
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, LoadDatabase, GetAppInfo, GetBootstrap: vi.fn(async () => ({ display: w })) } } } });
     render(<App />);
@@ -2802,7 +2806,7 @@ describe('language catalogs', () => {
         SearchTerms: vi.fn(() => terms.promise),
         TermRows: vi.fn(async () => ({ columns: ['ID', 'NAME'], rows, more: false })),
         ExportSchema: vi.fn(() => exporting.promise),
-        GetAppInfo: vi.fn(async () => ({ version: '1.4.2', commit: 'c0ffee', buildDate: '2026-11-30', go: '1.26', wails: 'v2.13.0', duckdb: 'v1.4.1', sqlite: '3.50', webview: 'WebView2 142' })),
+        GetAppInfo: vi.fn(async () => ({ version: '1.4.3', commit: 'c0ffee', buildDate: '2026-11-30', go: '1.26', wails: 'v2.13.0', duckdb: 'v1.4.1', sqlite: '3.50', webview: 'WebView2 142' })),
       };
       const ClipboardSetText = vi.fn(async () => true);
       global.window = Object.assign(window, { go: { main: { App: api } }, runtime: { EventsOn, ClipboardSetText } });

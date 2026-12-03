@@ -26,7 +26,7 @@ export function useActions(app: WithDatabase) {
     setTimeout(focus); // the field exists after this render
   };
   const showView = (v: View) => {
-    if (tables.length === 0) return;
+    if (!dbName) return;
     setView(v);
     if (v === 'sql') setTimeout(() => sqlRef.current?.focus()); // the field exists after this render
     if (v === 'terms') setTimeout(() => termsRef.current?.focus());
@@ -44,7 +44,7 @@ export function useActions(app: WithDatabase) {
     { sep: true },
     { label: t('menu.save'), kbd: 'Ctrl+S', on: !!dbName, run: () => save(false) },
     { label: t('menu.saveAs'), kbd: 'Ctrl+Shift+S', on: !!dbName, run: () => save(true) },
-    { label: t('menu.export'), on: tables.length > 0, items: exportItems },
+    { label: t('menu.export'), on: !!dbName, items: exportItems },
     { sep: true },
     { label: t('menu.close'), kbd: 'Ctrl+W', on: !!dbName, run: () => closeDatabase() },
     { sep: true },
@@ -64,7 +64,7 @@ export function useActions(app: WithDatabase) {
     { label: t('menu.unmarkAll'), on: markList.length > 0, run: unmarkAll },
   ];
   const viewItems: MenuItem[] = [
-    ...VIEWS.map((v, i): MenuItem => ({ label: viewName(v), kbd: `Ctrl+${i + 1}`, on: tables.length > 0, checked: view === v, radio: true, run: () => showView(v) })),
+    ...VIEWS.map((v, i): MenuItem => ({ label: viewName(v), kbd: `Ctrl+${i + 1}`, on: !!dbName, checked: view === v, radio: true, run: () => showView(v) })),
     { sep: true },
     { label: t('rows.label'), items: radios(ROW_LIMITS, limit, String, changeLimit) },
     { label: t('cols.button'), on: view === 'data' && gridColumns.length > 0, run: () => setColsOpen(true) },

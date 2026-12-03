@@ -253,3 +253,25 @@ func TestSQLiteColumnKeepsWholeNumbersInteger(t *testing.T) {
 		}
 	}
 }
+
+// 1.4.3: another instance placed the extracted file first (held open here, as a loaded extension): its file is used
+func TestPlaceAssetKeepsFileOfAnotherInstance(t *testing.T) {
+	dir := t.TempDir()
+	dest, tmp := filepath.Join(dir, "x.bin"), filepath.Join(dir, "x.bin.1.tmp")
+	for _, p := range []string{dest, tmp} {
+		if err := os.WriteFile(p, []byte(p), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	held, err := os.Open(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	if err := placeAsset(tmp, dest); err != nil {
+		t.Fatalf("placeAsset: %v", err)
+	}
+	if _, err := os.Stat(tmp); !os.IsNotExist(err) {
+		t.Errorf("the temporary file stayed: %v", err)
+	}
+}
