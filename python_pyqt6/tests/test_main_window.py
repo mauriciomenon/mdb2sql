@@ -38,6 +38,7 @@ def test_starts_empty(qtbot) -> None:
     assert win.windowTitle() == "mdb2sql 1.5.0 - Python"
     assert win.empty_label.text() == "No database loaded" and win.status_label.text() == ""
     assert win.progress.isHidden()
+    assert not win.templates_action.isEnabled()  # Exibir > Modelos... so com um banco aberto, como nas outras 3
 
 
 def test_window_has_app_icon_without_main(qtbot) -> None:
@@ -1132,6 +1133,7 @@ def test_sql_templates_menu_inserts_without_erasing_and_never_runs(qtbot, window
     QApplication.processEvents()
     run = next(b for b in window.sql_page.findChildren(QAbstractButton) if b.text() == "Run")
     assert window.templates_button.text() == "Templates..." and window.templates_button.x() < run.x()
+    assert window.templates_action.isEnabled()
     assert window.templates_button.size() == run.size() and run.width() == window.open_button.width()
     window.templates_menu.aboutToShow.emit()
     actions = window.templates_menu.actions()

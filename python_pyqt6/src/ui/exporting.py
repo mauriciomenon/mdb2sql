@@ -54,6 +54,7 @@ class Exporting:
         self.marked_menu.setEnabled(marked)
         self.mark_action.setEnabled(self.manager is not None and self.loaded_table is not None)
         self.favorite_action.setEnabled(self.manager is not None and self.loaded_table is not None)
+        self.templates_action.setEnabled(opened)  # sem banco a aba SQL nao esta na tela: a lista abria solta
         report = self.manager is not None and self.terms_result is not None and bool(self.terms_result["hits"])
         for action in (*self.export_terms_actions, self.copy_hits_action):
             action.setEnabled(report)
