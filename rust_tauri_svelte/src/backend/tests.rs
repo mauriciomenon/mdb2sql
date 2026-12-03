@@ -909,6 +909,7 @@ mod tests {
         let before = dir.path().join("before.duckdb");
         duckdb::Connection::open(&before).unwrap().execute_batch("CREATE TABLE kept (a INTEGER)").unwrap();
         let manager = DBManager::new();
+        manager.cancel_open.store(true, std::sync::atomic::Ordering::SeqCst); // pedido antigo: nao cancela um DuckDB
         manager.connect(before.to_str().unwrap(), &mut no_progress()).unwrap();
         let mdb = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("data").join("sample.mdb");
         for at in [Step::Read, Step::Convert] {

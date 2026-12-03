@@ -137,7 +137,7 @@ export function attachDatabase(s) {
   async function openDatabase(event, chosen) {
     event?.preventDefault();
     s.openMenu = null;
-    if (s.busy) return; // ocupado: Enter no caminho espera, como o Abrir... (uma abertura so, um so Cancelar)
+    if (event && s.busy) return; // ocupado: Enter no caminho espera, como o Abrir... (uma abertura so, um so Cancelar)
     // "Copiar como caminho" do Windows cola o caminho entre aspas
     const path = (chosen ?? s.dbPath).trim().replace(/^"(.*)"$/, '$1');
     if (!path) return s.browse();

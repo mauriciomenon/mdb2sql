@@ -50,13 +50,15 @@ class Exporting:
             opened and self.data_stack.currentWidget() is self.found_list and bool(self.found_list.count())
         )
         marked = self.manager is not None and self.loaded_table is not None and bool(self.marks.get(self.loaded_table[0]))
-        for action in (*self.export_marked_actions, self.unmark_all_action, self.only_marked_action):
+        for action in self.export_marked_actions:
+            action.setEnabled(marked and opened)
+        for action in (self.unmark_all_action, self.only_marked_action):
             action.setEnabled(marked)
         self.marked_menu.setEnabled(marked)
         self.mark_action.setEnabled(self.manager is not None and self.loaded_table is not None)
         self.favorite_action.setEnabled(self.manager is not None and self.loaded_table is not None)
         self.templates_action.setEnabled(self.manager is not None)  # sem banco a aba SQL nao esta na tela: a lista abria solta
-        report = self.manager is not None and self.terms_result is not None and bool(self.terms_result["hits"])
+        report = opened and self.terms_result is not None and bool(self.terms_result["hits"])
         for action in (*self.export_terms_actions, self.copy_hits_action):
             action.setEnabled(report)
         for name in ("terms_export_button", "terms_copy_rows_button", "terms_save_button"):
