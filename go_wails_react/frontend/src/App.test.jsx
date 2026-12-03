@@ -1209,13 +1209,23 @@ describe('App IPC flow', () => {
     render(<App />);
     fireEvent.change(screen.getByLabelText(en('top.path')), { target: { value: 'C:\\db\\DB3.accdb' } });
     fireEvent.keyDown(screen.getByLabelText(en('top.path')), { key: 'Enter' });
-    let dialog = await screen.findByRole('dialog', { name: 'Open database' });
-    expect(dialog.textContent).toContain('Opening: DB3.accdb');
+    // a file opening has no window (decision 5): the same texts in the status bar, with the progress and a Cancel
+    // that looks like text and cancels at once, without a question
+    const status = () => screen.getByRole('status');
+    await waitFor(() => expect(status().textContent).toBe('Opening: DB3.accdb'));
     act(() => goProgress({ done: 2, total: 287, label: 'RANGER_SOACCU' })); // Go sends the index of the table it converts (from 0)
-    expect(dialog.textContent).toContain('Converting DB3.accdb: table 3 of 287 (RANGER_SOACCU)');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' })); // the x = Cancel
+    expect(status().textContent).toBe('Converting DB3.accdb: table 3 of 287 (RANGER_SOACCU)');
+    const bar = document.querySelector('.statusbar progress');
+    expect([bar.max, bar.value, bar.nextElementSibling.className]).toEqual([287, 2, 'open-cancel']);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.querySelector('.app > [inert]')).toBeNull(); // the screen stays free
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(CancelJob).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    let dialog;
     await act(async () => finish(tables));
+    expect(document.querySelector('.statusbar progress')).toBeNull(); // only while it opens
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
     await screen.findByText('Alpha');
     pick('Export...', 'Current table', 'CSV...');
     dialog = await screen.findByRole('dialog', { name: 'Export' });
@@ -1231,6 +1241,66 @@ describe('App IPC flow', () => {
     expect(dialog.textContent).not.toMatch(/Exporting/);
     await act(async () => finish('C:\\out\\DB3.sqlite'));
     expect(LANGS.map((l) => translate(l, 'job.savingTo', 'x'))).toEqual(['Saving to x', 'Salvando em x', 'Guardando en x']);
+  });
+
+  // decision 5: Esc while a file opens asks "Cancel opening {name}?" with No as the default: Enter, Esc and the x keep
+  // opening; Yes cancels (a warning in the bar); the question goes away when the opening ends
+  it('asks before Esc cancels a file opening, with No as the default', async () => {
+    let finish;
+    let refuse;
+    const LoadDatabase = vi.fn(() => new Promise((yes, no) => ((finish = yes), (refuse = no))));
+    const CancelJob = vi.fn(async () => refuse(new Error('Loading cancelled')));
+    const GetAppInfo = vi.fn(async () => ({ version: '1.5.0', go: '1', wails: '2', duckdb: '3' }));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, LoadDatabase, CancelJob, GetAppInfo } } } });
+    render(<App />);
+    const status = () => screen.getByRole('status');
+    const open = async () => {
+      fireEvent.change(screen.getByLabelText(en('top.path')), { target: { value: 'C:\\db\\DB3.accdb' } });
+      fireEvent.keyDown(screen.getByLabelText(en('top.path')), { key: 'Enter' });
+      await waitFor(() => expect(status().textContent).toBe('Opening: DB3.accdb'));
+    };
+    const esc = () => fireEvent.keyDown(window, { key: 'Escape' });
+    await open();
+    // the screen is free while it opens: the menus open, the three Open items off as the Open... button; Esc with a menu
+    // or a dialog (About) open only closes that one
+    fireEvent.click(screen.getByRole('button', { name: 'File' }));
+    const fileItem = (key) => screen.getAllByRole('menuitem').find((e) => e.textContent.startsWith(en(key)));
+    expect(['menu.open', 'menu.openTyped', 'menu.reopen', 'menu.exit'].map((k) => fileItem(k).disabled)).toEqual([true, true, true, false]);
+    esc();
+    expect(screen.queryByRole('menu')).toBeNull();
+    menu('Help', 'About mdb2sql');
+    await screen.findByRole('dialog', { name: 'About mdb2sql' });
+    esc();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(status().textContent).toBe('Opening: DB3.accdb');
+    for (const how of ['enter', 'esc', 'x']) {
+      esc();
+      const box = await screen.findByRole('dialog', { name: 'Open database' });
+      expect(box.querySelector('p').textContent).toBe('Cancel opening DB3.accdb?');
+      expect(within(box).getAllByRole('button').map((b) => b.querySelector('.sized > span')?.textContent ?? b.textContent)).toEqual(['×', 'Yes', 'No']);
+      expect(document.activeElement).toBe(within(box).getByRole('button', { name: 'No' }));
+      if (how === 'enter') fireEvent.click(document.activeElement);
+      else if (how === 'esc') esc();
+      else fireEvent.click(within(box).getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(CancelJob).not.toHaveBeenCalled();
+      expect(status().textContent).toBe('Opening: DB3.accdb');
+    }
+    esc();
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Open database' })).getByRole('button', { name: 'Yes' }));
+    await waitFor(() => expect(status().textContent).toBe('Opening cancelled: DB3.accdb'));
+    expect([CancelJob.mock.calls.length, status().className]).toEqual([1, 'status warn']);
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    // the opening that ends with the question on the screen takes the question away, and the file opens
+    await open();
+    esc();
+    await screen.findByRole('dialog', { name: 'Open database' });
+    await act(async () => finish(tables));
+    await screen.findByText('Alpha');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(CancelJob).toHaveBeenCalledTimes(1);
+    expect(LANGS.map((l) => translate(l, 'dlg.openCancel', 'x'))).toEqual(['Cancel opening x?', 'Cancelar a abertura de x?', '¿Cancelar la apertura de x?']);
+    expect(LANGS.map((l) => translate(l, 'status.openCancelled', 'x'))).toEqual(['Opening cancelled: x', 'Abertura cancelada: x', 'Apertura cancelada: x']);
   });
 
   // dialog standard 1.4.1 (GO-A7, GO-A8, decisions 11, 14): the Preferences of the tab at least 340 px and Settings >
@@ -1317,10 +1387,10 @@ describe('App IPC flow', () => {
   // accent color in a dialog, the default button shown by its focus; the content 20 px from the 4 edges (decision 15)
   it('sizes every dialog button by its texts in 3 languages and the top bar, with no accent color', async () => {
     let finish;
-    const LoadDatabase = vi.fn(() => new Promise((resolve) => (finish = resolve)));
+    const ExportTable = vi.fn(() => new Promise((resolve) => (finish = resolve)));
     const GetAppInfo = vi.fn(async () => ({ version: '1.4.3', go: '1', wails: '2', duckdb: '3' }));
     const w = { text: 'X11 unavailable; using Wayland.', missing: 'X server not set (DISPLAY)', distro: 'Debian', command: 'sudo apt install xwayland', help: 'https://x' };
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, LoadDatabase, GetAppInfo, GetBootstrap: vi.fn(async () => ({ display: w })) } } } });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, ExportTable, GetAppInfo, GetBootstrap: vi.fn(async () => ({ display: w })) } } } });
     render(<App />);
     const of = (keys) => [...new Set([...LANGS.flatMap((l) => keys.map((k) => translate(l, k))), ...SAME_BUTTONS])];
     const sizedBy = (b) => [...b.querySelectorAll('.sized > .ghost')].map((g) => g.textContent);
@@ -1338,13 +1408,14 @@ describe('App IPC flow', () => {
     expect(sizedBy(closeButton(about))).toEqual(of(['about.close']));
     expect(about.querySelector('button.primary')).toBeNull();
     fireEvent.keyDown(window, { key: 'Escape' });
-    // the progress window: Cancel sized
+    // the progress window: Cancel sized (the one of an export: a file opening has no window, decision 5)
     fireEvent.change(screen.getByLabelText(en('top.path')), { target: { value: 'C:\\db\\x.duckdb' } });
     fireEvent.keyDown(screen.getByLabelText(en('top.path')), { key: 'Enter' });
-    const progress = await screen.findByRole('dialog', { name: /Loading|Open/ });
-    expect(sizedBy(within(progress).getByRole('button', { name: 'Cancel' }))).toEqual(of(['job.cancel']));
-    await act(async () => finish(tables));
     await screen.findByText('Alpha');
+    pick('Export...', 'Current table', 'CSV...');
+    const progress = await screen.findByRole('dialog', { name: 'Export' });
+    expect(sizedBy(within(progress).getByRole('button', { name: 'Cancel' }))).toEqual(of(['job.cancel']));
+    await act(async () => finish('C:\\out\\t.csv'));
     // Columns... and Settings > Preferences...: no accent on Close / OK
     fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
     const cols = screen.getByRole('dialog', { name: /Columns of/ });

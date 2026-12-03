@@ -28,7 +28,8 @@ export type Job = { kind: 'load' | 'export' | 'terms'; text: string; what?: stri
 // a question with its buttons in screen order (key: catalog key of the text; the first one, or the one with focus, has
 // the focus: Enter); cls
 // "end" starts the right group
-export type Question = { title: string; text: string; buttons: { key: string; value: string; cls?: string; focus?: boolean }[] };
+// forLoad: the Esc question of a file opening (it goes away when the opening ends)
+export type Question = { title: string; text: string; forLoad?: boolean; buttons: { key: string; value: string; cls?: string; focus?: boolean }[] };
 // One line of a menu: a separator, a command (run), a submenu (items) or a check/radio item (checked)
 export type MenuItem =
   | { sep: true }

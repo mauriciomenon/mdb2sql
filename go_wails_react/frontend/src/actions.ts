@@ -5,7 +5,7 @@ import type { MenuItem, MenuName, View } from './types';
 import { cellText, MATCHES, REPORT_FORMATS, ROW_LIMITS, rowToTsv, SCOPES, TABLE_FORMATS, THEMES, VIEWS, withFilter } from './logic';
 
 export function useActions(app: WithDatabase) {
-  const { dbName, defaultMatch, defaultScope, filters, lang, limit, logLines, logOpen, openMenu, querying } = app;
+  const { busy, dbName, defaultMatch, defaultScope, filters, lang, limit, logLines, logOpen, openMenu, querying } = app;
   const { scope, searchRef, sel, selectedTable, setColsOpen, setMenu, setOnlyMarked, setOpenMenu } = app;
   const { setPrefsOpen, setScope, setView, showNull, sql, sqlRef, t, tables, termsRef, theme, toggleFavorite } = app;
   const { view, viewName, copyLog, copyText, toggleLog, chooseDefaultMatch, chooseDefaultScope, chooseLang } = app;
@@ -38,9 +38,10 @@ export function useActions(app: WithDatabase) {
   const radios = <V,>(values: V[], current: V, label: (v: V) => string, choose: (v: V) => void): MenuItem[] =>
     values.map((v) => ({ label: label(v), checked: v === current, radio: true, run: () => choose(v) }));
   const fileItems: MenuItem[] = [
-    { label: t('menu.open'), kbd: 'Ctrl+O', run: () => loadDatabase() },
-    { label: t('menu.openTyped'), run: openTyped },
-    { label: t('menu.reopen'), kbd: 'F5', run: reload },
+    // off while a file opens, as the Open... button and the shortcuts (the opening leaves the menus free, decision 5)
+    { label: t('menu.open'), kbd: 'Ctrl+O', on: !busy, run: () => loadDatabase() },
+    { label: t('menu.openTyped'), on: !busy, run: openTyped },
+    { label: t('menu.reopen'), kbd: 'F5', on: !busy, run: reload },
     { sep: true },
     { label: t('menu.save'), kbd: 'Ctrl+S', on: !!dbName, run: () => save(false) },
     { label: t('menu.saveAs'), kbd: 'Ctrl+Shift+S', on: !!dbName, run: () => save(true) },

@@ -55,7 +55,7 @@ function App() {
   const { setThemeState, setView, shownTable, started, t, tables, tableSearch, termGridReq, termsRes } = app;
   const { termsTable, theme, toggleFavorite, view, viewName, addLog, fail, failAs, toggleLog, applyTermPrefs } = app;
   const { loadTable, markCount, markList, searchAll, save, anyModal, dialogOpen, closeDatabase, loadDatabase } = app;
-  const { openPath, quit, reload, focusSearch, goTables, showView, askReplace, cancelJob } = app;
+  const { openPath, quit, reload, focusSearch, goTables, showView, askReplace, escJob } = app;
   useEffect(() => setSel(null), [view]); // Edit > Copy... never copies a cell of another tab
 
   useEffect(() => {
@@ -164,17 +164,17 @@ function App() {
   useEffect(() => {
     // a question (on exit) takes Esc itself: it must not also cancel the export running under it
     if ((!about && !colsOpen && !displayWarn && !job) || question) return;
-    // Esc closes every dialog (the progress window: Cancel); each one also has its own OK/Close/Cancel button
+    // Esc closes every dialog; with no dialog or menu open, the job: an opening asks first, the others cancel (escJob)
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       setAbout(null);
       setColsOpen(false);
       setDisplayWarn(null);
-      if (job) cancelJob(); // told as a warning when Go answers (GO-A12)
+      if (job && !menu && !openMenu && !latest.current.modal()) escJob();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [about, colsOpen, displayWarn, job, question]);
+  }, [about, colsOpen, displayWarn, job, question, menu, openMenu]);
 
   // the Data tab searches the whole table in the database: wait for a pause in typing, then query
   useEffect(() => {

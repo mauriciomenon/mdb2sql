@@ -22,7 +22,7 @@ export function useDialogs(app: WithTerms) {
   }
   // a modal window holds the focus: the rest of the screen is inert, so Tab never leaves it (review 30/11)
   const dialogOpen = !!(about || colsOpen || question || exportAsk || displayWarn || prefsOpen); // shortcuts stop
-  const anyModal = dialogOpen || !!job;
+  const anyModal = dialogOpen || (!!job && job.kind !== 'load'); // a file opening leaves the screen free (decision 5)
   return { openAbout, dialogOpen, anyModal };
 }
 
@@ -34,20 +34,19 @@ export function AppDialogs({ app }: { app: AppCtx }) {
   const { chooseShowNull, chooseTheme, termPrefs, gridColumns, cancelJob } = app;
   const displaySizes = LANGS.flatMap((l) => [translate(l, 'display.copy'), translate(l, 'display.ok')]); // Copy = OK
   // the progress window as Python's (dialog standard 1.4.1, GO-A4, GO-A5, decision 10): its title, then what it does,
-  // with the file Go writes (job-file) and the item of the last progress event
-  const jobTitle = (j: Job) => t(j.kind === 'terms' ? 'terms.run' : j.kind === 'load' ? 'dlg.open' : j.save ? 'menu.save' : 'exportAsk.title');
+  // with the file Go writes (job-file) and the item of the last progress event. A file opening has no window: its
+  // text, progress and Cancel are in the status bar (decision 5)
+  const jobTitle = (j: Job) => t(j.kind === 'terms' ? 'terms.run' : j.save ? 'menu.save' : 'exportAsk.title');
   function jobText(j: Job) {
     const p = progress;
     if (j.kind === 'terms') return p?.label ? t('terms.progress', p.done, p.total, p.label) : j.text;
-    // Go sends the index (from 0) of the table it converts: the text counts 1..N, as Python and Tauri
-    if (j.kind === 'load') return !j.what ? j.text : p?.label ? t('job.converting', j.what, p.done + 1, p.total, p.label) : t('job.opening', j.what);
     if (!j.file) return j.text;
     if (j.save) return t('job.savingTo', j.file);
     return p?.label ? t('job.exportingItem', j.file, p.label) : t('job.exportingTo', j.file);
   }
   return (
     <>
-      {job && (
+      {job && job.kind !== 'load' && (
         <div className="backdrop">
           <div className="about progress" role="dialog" aria-modal="true" aria-labelledby="progress-title">
             <div className="dialog-head">

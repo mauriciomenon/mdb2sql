@@ -1,4 +1,5 @@
 // The open file: open (dialog, typed path, drop, F5), close, and the questions on exit
+import { useEffect } from 'react';
 import type { WithDialogs } from './App';
 import type { Question } from './types';
 import { getWailsBridge } from './logic';
@@ -162,12 +163,25 @@ export function useDatabase(app: WithDialogs) {
     } catch (err) {
       setDbName('');
       setSource('');
-      if (jobCancelled.current) warn(t('err.loadCancelled')); // cancelled: a warning (GO-A12)
+      if (jobCancelled.current) warn(t('status.openCancelled', path.split(/[\\/]/).pop())); // cancelled: a warning (GO-A12)
       else fail(err, t('status.loadError'));
     } finally {
       setJob(null);
     }
   }
+  // Esc during a job cancels it, as the Cancel of the progress window (told as a warning when Go answers, GO-A12). A
+  // file opening (decision 5) asks first, No by default (Enter, Esc and the x keep opening); Yes cancels, as the Cancel
+  // of the status bar does at once
+  async function escJob() {
+    if (job?.kind !== 'load') return cancelJob();
+    const yes = { key: 'btn.yes', value: 'yes', cls: 'end' };
+    const q = { title: t('dlg.open'), text: t('dlg.openCancel', job.what), forLoad: true, buttons: [yes, { key: 'btn.no', value: 'no', focus: true }] };
+    if ((await ask(q)) === 'yes') cancelJob();
+  }
+  // the opening ended with its Esc question on the screen: nothing left to cancel, the question goes away
+  useEffect(() => {
+    if (!job && question?.forLoad) question.resolve(null);
+  }, [job]);
   // F5 and File > Reopen: the open file again; nothing open: the file dialog (standard 14)
   const reload = () => (openedPath ? openPath(openedPath) : loadDatabase());
   // Go asks before replacing a file (dialog standard 1.4.1, decisions 12-13): the app's question, Yes / No of the
@@ -176,5 +190,5 @@ export function useDatabase(app: WithDialogs) {
     const answer = await ask({ title, text, buttons: [{ key: 'btn.yes', value: 'yes', cls: 'end' }, { key: 'btn.no', value: 'no', focus: true }] });
     await window.go?.main?.App?.ReplaceAnswer?.(answer === 'yes');
   }
-  return { clearDatabase, ask, quit, closeDatabase, loadDatabase, openTyped, openPath, reload, askReplace };
+  return { clearDatabase, ask, quit, closeDatabase, loadDatabase, openTyped, openPath, reload, askReplace, escJob };
 }

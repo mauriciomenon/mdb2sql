@@ -91,7 +91,13 @@
 }
 
 /* discreet arrow that collapses (log header) or expands (status bar) the log */
-.log-toggle {
+/* a file opening (decision 5): the progress and a Cancel that looks like text, only while it opens */
+.open-progress {
+  width: 120px;
+}
+
+.log-toggle,
+.open-cancel {
   padding: 0 6px;
   border: 0;
   background: none;
@@ -99,7 +105,8 @@
   line-height: 1.4;
 }
 
-.log-toggle:hover:not(:disabled) {
+.log-toggle:hover:not(:disabled),
+.open-cancel:hover {
   color: var(--text);
   background: var(--row-hover);
 }

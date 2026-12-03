@@ -111,7 +111,12 @@ export function LogPanel({ app }: { app: AppCtx }) {
 
 // the status bar: the status or the unread error, the hidden columns and the reader of the file
 export function StatusBar({ app }: { app: AppCtx }) {
-  const { converted, logOpen, setMenu, setOpenMenu, source, t, tn, shownStatus, toggleLog, hiddenCount } = app;
+  const { converted, job, logOpen, progress: p, setMenu, setOpenMenu, source, t, tn, toggleLog, hiddenCount, cancelJob } = app;
+  // a file opening (decision 5): its text and progress here, the screen free, and a text-like Cancel that cancels at
+  // once (Esc asks first). Go sends the index (from 0) of the table it converts: the text counts 1..N, as the others
+  const load = job?.kind === 'load' && job.what ? job : null;
+  const loadText = load && (p?.label ? t('job.converting', load.what, p.done + 1, p.total, p.label) : t('job.opening', load.what));
+  const shownStatus = loadText ? { text: loadText, level: 'info', unread: app.shownStatus.unread } : app.shownStatus;
   return (
     <footer
       className="statusbar"
@@ -135,6 +140,12 @@ export function StatusBar({ app }: { app: AppCtx }) {
       >
         {shownStatus.text}
       </p>
+      {job?.kind === 'load' && <progress className="open-progress" max={p?.total || undefined} value={p?.total ? p.done : undefined} />}
+      {job?.kind === 'load' && (
+        <button className="open-cancel" onClick={cancelJob}>
+          {t('job.cancel')}
+        </button>
+      )}
       {shownStatus.unread > 0 && (
         <span className="badge" title={tn('log.unread', shownStatus.unread, shownStatus.unread)}>
           {shownStatus.unread}
