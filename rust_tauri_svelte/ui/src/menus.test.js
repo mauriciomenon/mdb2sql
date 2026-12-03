@@ -77,7 +77,7 @@ const TREE = [
   '  --',
   '  Executar SQL  Ctrl+Enter',
   '  Modelos...',
-  '  Pesquisar termos  Ctrl+Enter',
+  '  Pesquisar termos  Enter',
   '  --',
   '  Log  Ctrl+L',
   'Configurações >',
@@ -109,11 +109,11 @@ test('the menu tree is the agreed one, in this order', () => {
   assert.deepEqual(menuLines(EXPORT_MENU, pt), EXPORT);
   // ingles e espanhol: os itens novos com o texto combinado
   const en = menuLines(MENUS, translator('en'));
-  for (const line of ['  Open the typed path', '  Reopen  F5', '  Save  Ctrl+S', '  Save as...  Ctrl+Shift+S', '  Copy the whole log', '  Mark or unmark row  Space', '  Unmark all rows', '  Only marked rows', '  Go to the table list  Ctrl+T', '  Run SQL  Ctrl+Enter', '  Search terms  Ctrl+Enter', '  Advanced Search  Ctrl+4', '    Whole value', '    Contains', '    Advanced Search report >', '    All tables to CSV (one file per table)...', '    All-tables search result (Excel)...']) {
+  for (const line of ['  Open the typed path', '  Reopen  F5', '  Save  Ctrl+S', '  Save as...  Ctrl+Shift+S', '  Copy the whole log', '  Mark or unmark row  Space', '  Unmark all rows', '  Only marked rows', '  Go to the table list  Ctrl+T', '  Run SQL  Ctrl+Enter', '  Search terms  Enter', '  Advanced Search  Ctrl+4', '    Whole value', '    Contains', '    Advanced Search report >', '    All tables to CSV (one file per table)...', '    All-tables search result (Excel)...']) {
     assert.ok(en.includes(line), `en: ${line}`);
   }
   const es = menuLines(MENUS, translator('es'));
-  for (const line of ['  Abrir la ruta escrita', '  Guardar como...  Ctrl+Shift+S', '  Copiar todo el log', '  Marcar o desmarcar fila  Espacio', '  Desmarcar todas las filas', '  Solo las filas marcadas', '  Ir a la lista de tablas  Ctrl+T', '  Ejecutar SQL  Ctrl+Enter', '  Buscar términos  Ctrl+Enter', '  Búsqueda Avanzada  Ctrl+4', '  Comparación de términos >', '    Informe de la Búsqueda Avanzada >']) {
+  for (const line of ['  Abrir la ruta escrita', '  Guardar como...  Ctrl+Shift+S', '  Copiar todo el log', '  Marcar o desmarcar fila  Espacio', '  Desmarcar todas las filas', '  Solo las filas marcadas', '  Ir a la lista de tablas  Ctrl+T', '  Ejecutar SQL  Ctrl+Enter', '  Buscar términos  Enter', '  Búsqueda Avanzada  Ctrl+4', '  Comparación de términos >', '    Informe de la Búsqueda Avanzada >']) {
     assert.ok(es.includes(line), `es: ${line}`);
   }
 });
@@ -131,7 +131,7 @@ test('every menu item has a command and a text', () => {
       ids.push(id);
       assert.ok(text in CATALOGS.en || /^\d+$/.test(text) || /^[A-Z]/.test(text), `${id}: ${text}`);
       if (Array.isArray(extra)) walk(extra);
-      else if (extra) assert.ok(extra in CATALOGS.en || /^(Ctrl\+|F5$)/.test(extra), `${id}: ${extra}`);
+      else if (extra) assert.ok(extra in CATALOGS.en || /^(Ctrl\+|F5$|Enter$)/.test(extra), `${id}: ${extra}`);
     }
   };
   walk(MENUS.map(([id, text, items]) => [id, text, items]));

@@ -91,7 +91,10 @@ class Actions:
         # dos termos fora dela: um atalho so valendo de cada vez)
         self.terms_tab_action = self._action("tab.terms_menu", self._focus_terms, "Ctrl+4")
         self.run_terms_action = self._action("terms.run", self.run_terms)
-        # o menu mostra "Ctrl+Enter" (o texto das 4 versoes); Ctrl com o Enter principal (Return) tambem vale
+        # o menu mostra "Enter", o da caixa dos termos (nela o Ctrl+Enter quebra a linha): o texto depois da tabulacao
+        # aparece no lugar do atalho da acao, que segue valendo fora da caixa
+        self._t(lambda text: self.run_terms_action.setText(f"{text}\tEnter"), "terms.run")
+        # o do SQL mostra "Ctrl+Enter" (o texto das 4 versoes); Ctrl com o Enter principal (Return) tambem vale
         for action in (self.run_sql_action, self.run_terms_action):
             action.setShortcuts([QKeySequence("Ctrl+Enter"), QKeySequence("Ctrl+Return")])
         self.copy_hits_action = self._action("terms.copy_hits", self.copy_term_hits)

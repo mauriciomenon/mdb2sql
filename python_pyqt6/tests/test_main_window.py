@@ -483,6 +483,8 @@ def _tree(menu) -> list:
             items.append("-")
         elif action.menu():
             items.append((text, _tree(action.menu())))
+        elif "\t" in text:  # o Qt mostra o que vem depois da tabulacao no lugar do atalho da acao
+            items.append(text.replace("\t", " "))
         else:
             items.append(f"{text} {action.shortcut().toString()}".strip())
     return items
@@ -507,7 +509,7 @@ def test_menu_tree_is_the_same_in_the_four_versions(window: MainWindow) -> None:
     assert _tree(_menu(window, "&View")) == [
         "Data Ctrl+1", "Schema Ctrl+2", "SQL Ctrl+3", "Advanced Search Ctrl+4", "-", ("Rows", ["100", "500", "1000"]),
         "Columns...", ("Search in", ["This table", "All tables"]), "Only marked rows", "Go to the table list Ctrl+T",
-        "Favorite or unfavorite table Ctrl+D", "-", "Run SQL Ctrl+Enter", "Templates...", "Search terms Ctrl+Enter", "-", "Log Ctrl+L"]
+        "Favorite or unfavorite table Ctrl+D", "-", "Run SQL Ctrl+Enter", "Templates...", "Search terms Enter", "-", "Log Ctrl+L"]
     assert _tree(_menu(window, "&Settings")) == [
         ("Theme", ["System", "Light", "Dark"]), ("Language", ["English", "Português (Brasil)", "Español"]),
         ("Default search scope", ["This table", "All tables"]), ("Term matching", ["Whole value", "Contains"]),
@@ -1667,7 +1669,7 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
     win.terms_tab_action.trigger()
     assert win.tabs.currentWidget() is win.terms_page
     # Ctrl+Enter na aba Termos pesquisa os termos; o do SQL so vale fora dela
-    # o menu mostra Ctrl+Enter; Ctrl com o Enter principal (Return) tambem vale
+    # o menu do SQL mostra Ctrl+Enter e o dos termos Enter (o da caixa); Ctrl com o Enter principal (Return) tambem vale
     for action in (win.run_terms_action, win.run_sql_action):
         assert [k.toString() for k in action.shortcuts()] == ["Ctrl+Enter", "Ctrl+Return"]
     assert not win.run_sql_action.isEnabled() and not win.run_terms_action.isEnabled()  # caixa vazia

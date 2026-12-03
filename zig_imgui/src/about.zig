@@ -301,7 +301,7 @@ test "section 22: Advanced Search layout v8: label, box; input lines | Clear Sea
     // sai "N termos", a caixa do resumo na linha dos controles e o botao "Pesquisar termos" da aba (fica no menu)
     // e saem da aba os seletores em caixa (vao para as Preferencias) e a moldura do resultado (secao 22)
     for ([_][]const u8{ "\"terms_count\"", "\"terms_repeated\"", "frameText(", "button(run_l)", "segmented(1, &match_l", "segmented(2, &scope_l" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
-    try expectOrder("if (ig.igBeginMenu(view_l", &.{"tr(\"terms_run\"), \"Ctrl+Enter\""});
+    try expectOrder("if (ig.igBeginMenu(view_l", &.{"tr(\"terms_run\"), \"Enter\""}); // na caixa o Enter pesquisa e o Ctrl+Enter quebra a linha (1.5.1)
     // a aba nova vem depois da SQL; Ctrl+4 a abre
     try expectOrder("fn drawContent(", &.{ "\"tab_data\"", "\"tab_schema\"", "\"tab_sql\"", "\"tab_terms\"" });
     try expectOrder("const chord = ig.igIsKeyChordPressed_Nil;", &.{ "ImGuiKey_3)", "ImGuiKey_4)" });
@@ -312,7 +312,7 @@ test "menus of item 28: the fixed Export list, Edit, View and Settings in the br
     try expectOrder("fn formatMenu(", &.{ "tr(\"fmt_csv\")", "tr(\"fmt_xlsx\")" });
     try expectOrder("fn termsReportMenu(", &.{ "tr(\"fmt_xlsx\")", "tr(\"fmt_csv\")", "tr(\"fmt_sqlite\")", "tr(\"fmt_duckdb\")" });
     try expectOrder("if (ig.igBeginMenu(edit_l", &.{ "tr(\"copy_value\"), \"Ctrl+C\"", "tr(\"copy_row\"), \"Ctrl+Shift+C\"", "tr(\"copy_row_header\")", "tr(\"menu_copy_log\")", "igSeparator", "tr(\"menu_search\"), \"Ctrl+F\"", "tr(\"filter_by_value\")", "tr(\"clear_filters\")", "igSeparator", "tr(\"menu_mark\"), tr(\"key_space\")", "tr(\"menu_unmark_all\")" });
-    try expectOrder("if (ig.igBeginMenu(view_l", &.{ "tr(\"tab_data\"), \"Ctrl+1\"", "tr(\"tab_schema\"), \"Ctrl+2\"", "tr(\"tab_sql\"), \"Ctrl+3\"", "tr(\"tab_terms\"), \"Ctrl+4\"", "igSeparator", "\"rows_label\"", "tr(\"columns_button\")", "\"menu_search_in\"", "tr(\"menu_only_marked\")", "tr(\"menu_goto_tables\"), \"Ctrl+T\"", "tr(\"fav_toggle\"), \"Ctrl+D\"", "igSeparator", "tr(\"menu_run_sql\"), \"Ctrl+Enter\"", "tr(\"terms_run\"), \"Ctrl+Enter\"", "igSeparator", "tr(\"menu_log\"), \"Ctrl+L\"" });
+    try expectOrder("if (ig.igBeginMenu(view_l", &.{ "tr(\"tab_data\"), \"Ctrl+1\"", "tr(\"tab_schema\"), \"Ctrl+2\"", "tr(\"tab_sql\"), \"Ctrl+3\"", "tr(\"tab_terms\"), \"Ctrl+4\"", "igSeparator", "\"rows_label\"", "tr(\"columns_button\")", "\"menu_search_in\"", "tr(\"menu_only_marked\")", "tr(\"menu_goto_tables\"), \"Ctrl+T\"", "tr(\"fav_toggle\"), \"Ctrl+D\"", "igSeparator", "tr(\"menu_run_sql\"), \"Ctrl+Enter\"", "tr(\"terms_run\"), \"Enter\"", "igSeparator", "tr(\"menu_log\"), \"Ctrl+L\"" });
     try expectOrder("if (ig.igBeginMenu(settings_l", &.{ "\"menu_theme\"", "igBeginMenu(lang_l", "\"menu_search_scope\"", "\"menu_term_match\"", "tr(\"menu_show_null\")" });
     try expectOrder("fn drawMenu(", &.{ "igBeginMenu(file_l", "igBeginMenu(edit_l", "igBeginMenu(view_l", "igBeginMenu(settings_l", "igBeginMenu(help_l" });
 }

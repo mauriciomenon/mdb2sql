@@ -91,7 +91,7 @@ export const MENUS = [
       '-',
       ['runSql', 'view.runSql', 'Ctrl+Enter'],
       ['templates', 'sql.templates'],
-      ['runTerms', 'terms.run', 'Ctrl+Enter'],
+      ['runTerms', 'terms.run', 'Enter'], // o da caixa dos termos (nela o Ctrl+Enter quebra a linha)
       '-',
       ['log', 'view.log', 'Ctrl+L'],
     ],

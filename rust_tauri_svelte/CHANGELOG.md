@@ -6,6 +6,8 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 
 - Go version: opening another file keeps the open one on the screen until the new one arrives. A wrong path, a
   cancelled or a failed opening no longer leave the window empty, as in the Python and Tauri versions.
+- Python, Tauri and Zig versions, View menu: Search terms shows Enter, the key that searches in the terms box, as in
+  the Go version (there Ctrl+Enter starts a new line).
 
 ## 1.5.0 (2026-12-03)
 
