@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QAction, QGuiApplication, QKeySequence
+from PyQt6.QtGui import QAction, QGuiApplication, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QDockWidget,
     QHBoxLayout,
@@ -159,6 +159,15 @@ class LogPanel:
         self.progress.setTextVisible(False)
         self.progress.setFixedWidth(120)
         self.progress.hide()
+        # decisao 5 (espera ao abrir/converter): Cancelar discreto (aparencia de texto, como o Copiar tudo do Log) ao
+        # lado da barra, so durante a abertura; o clique cancela direto e o Esc pergunta antes (Nao e o padrao)
+        self.open_cancel = QToolButton()
+        self.open_cancel.setAutoRaise(True)
+        self._t(self.open_cancel.setText, "button.cancel")
+        self.open_cancel.clicked.connect(self.cancel_open)
+        self.open_cancel.hide()
+        self.open_esc = QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.ask_cancel_open)
+        self.open_esc.setEnabled(False)
 
         # seta que recolhe/reexibe o painel Log e o contador de erros/avisos nao lidos (so com o painel recolhido)
         self.log_toggle = QToolButton()
@@ -178,6 +187,7 @@ class LogPanel:
         status_bar.addWidget(self.log_toggle)
         status_bar.addWidget(self.status_label, 1)
         status_bar.addPermanentWidget(self.progress)
+        status_bar.addPermanentWidget(self.open_cancel)
         status_bar.addPermanentWidget(self.log_unread)
         status_bar.addPermanentWidget(self.hidden_label)
         status_bar.addPermanentWidget(self.reader_label)

@@ -3,15 +3,16 @@
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
 import json
+import threading
 from pathlib import Path
 
-from PyQt6.QtWidgets import QFileDialog
+from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
 from backend import temp_store
 from backend.access import CONVERTER_VERSION
 from backend.database_tasks import open_database
 from backend.db_manager import ACCESS_EXT
-from backend.export import default_save_dir
+from backend.export import Cancelled, default_save_dir
 from shared.about import app_title
 from shared.i18n import counted, num, tr
 
@@ -59,10 +60,46 @@ class DatabaseFile:
             return
         self._open_chosen(path)
 
+    _opening: tuple[threading.Event, Path] | None = None  # a abertura em andamento: o cancelar dela e o arquivo
+    _cancel_box: QMessageBox | None = None  # a pergunta do Esc, enquanto esta na tela
+
     def _set_opening(self, opening: bool) -> None:
-        # abrindo um arquivo: Abrir..., Ctrl+O e F5 esperam
+        # abrindo um arquivo: Abrir..., Ctrl+O e F5 esperam; o Cancelar da barra de baixo e o Esc so valem agora
         for item in (self.open_action, self.open_typed_action, self.reload_action, self.open_button):
             item.setEnabled(not opening)
+        self.open_cancel.setVisible(opening)
+        self.open_esc.setEnabled(opening)
+        if opening:
+            return
+        if self._opening is not None:
+            self._opening[0].set()  # abertura trocada por outra, fechada ou cancelada: a conversao para na proxima tabela
+            self._opening = None
+        self.progress.setRange(0, 0)  # de volta a indeterminado (os outros trabalhos nao informam percentual)
+        if self._cancel_box is not None:
+            self._cancel_box.reject()  # a abertura terminou com a pergunta na tela: nada mais a cancelar
+
+    def cancel_open_box(self, name: str) -> QMessageBox:
+        """A pergunta do Esc durante a abertura (sem abrir): Sim cancela; Nao (padrao: Enter, Esc e o X) continua."""
+        return self.yes_no_box(tr("dialog.open"), tr("dialog.cancel_open", name=name))
+
+    def ask_cancel_open(self) -> None:
+        if self._opening is None or self._cancel_box is not None:
+            return
+        box = self._cancel_box = self.cancel_open_box(self._opening[1].name)
+        box.exec()
+        self._cancel_box = None
+        box.deleteLater()
+        if box.clickedButton() is box.button(QMessageBox.StandardButton.Yes):
+            self.cancel_open()
+
+    def cancel_open(self) -> None:
+        """O Cancelar da barra de baixo (direto) ou o Sim da pergunta do Esc: a abertura em andamento para e nada abre."""
+        if self._opening is None:
+            return
+        name = self._opening[1].name
+        self._db_request += 1  # o que a abertura ainda devolver e descartado (e o SQLite convertido dela, apagado)
+        self._set_opening(False)
+        self._set_message(self.status_label, tr("status.open_cancelled", name=name), warning=True)
 
     def _open_chosen(self, path: Path) -> None:
         self.release_database()
@@ -90,13 +127,18 @@ class DatabaseFile:
             self._set_message(self.status_label, tr("status.not_found", path=str(db_path)), error=True)
             return
 
+        self._set_opening(False)  # uma abertura ainda em andamento para aqui
+        cancel = threading.Event()
+        self._opening = (cancel, db_path)
         self._set_opening(True)
         self._set_message(self.status_label, tr("status.loading", name=db_path.name))
 
         def progress(done: int, total: int, table: str) -> None:
-            if total and table:
+            if total and table and not cancel.is_set():  # cancelada: o que ainda chegar nao volta para a barra
                 text = tr("status.converting", name=db_path.name, done=num(done + 1), total=num(total), table=table)
                 self._set_message(self.status_label, text, log=False)  # uma linha por tabela: fora do log
+                self.progress.setRange(0, total)
+                self.progress.setValue(done)
 
         self._db_request += 1  # abrir outro arquivo invalida a abertura anterior ainda em andamento
         if db_path.suffix.lower() in ACCESS_EXT:
@@ -109,8 +151,13 @@ class DatabaseFile:
         # converter de novo
         saved = self.saved_conversion(db_path)
         def task(report):
+            def step(done: int, total: int, table: str) -> None:
+                if cancel.is_set():  # Cancelar: a conversao para entre duas tabelas (o SQLite parcial e apagado)
+                    raise Cancelled()
+                report(done, total, table)
+
             source_key = file_key(db_path)  # a versao do arquivo que vai ser lida (lembrada se o SQLite for salvo)
-            manager, tables = open_database(saved or db_path, report, work_dir)
+            manager, tables = open_database(saved or db_path, step, work_dir)
             return db_path, saved, manager, tables, source_key  # as contagens vem depois (_count_rows)
 
         self._run(self._db_request, task, self._on_database_loaded, self._on_database_error, progress)

@@ -4,13 +4,15 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
 from PyQt6.QtCore import QSettings, Qt, QTimer
 from PyQt6.QtTest import QTest
 from PyQt6.QtGui import QAction
-from PyQt6.QtWidgets import QAbstractButton, QApplication, QDockWidget, QFileDialog, QLabel, QLineEdit, QMenu, QTabWidget
+from PyQt6.QtWidgets import (QAbstractButton, QApplication, QDockWidget, QFileDialog, QLabel, QLineEdit, QMenu,
+                             QMessageBox, QTabWidget)
 
 from backend import access
 from shared import i18n
@@ -26,8 +28,9 @@ REAL_ASK = MainWindow.ask_exit  # a pergunta de verdade (o conftest troca por "S
 
 
 @pytest.mark.parametrize(("key", "expected"), [("esc", BACK), ("x", BACK), ("enter", SAVE)])
-def test_exit_prompt_has_save_on_the_left_and_esc_or_x_go_back(qtbot, monkeypatch, key, expected) -> None:
+def test_exit_prompt_has_save_on_the_left_and_esc_or_x_go_back(qtbot, real_font, monkeypatch, key, expected) -> None:
     # item 27: "Salvar" a esquerda; "Voltar" e "Sair" a direita, lado a lado; sem "Lembrar nesta sessao"
+    # real_font: com a fonte generica do offscreen os botoes nao cabem na caixa e a folga nao e medida
     monkeypatch.setattr(MainWindow, "ask_exit", REAL_ASK)
     win = MainWindow()
     qtbot.addWidget(win)
@@ -35,17 +38,20 @@ def test_exit_prompt_has_save_on_the_left_and_esc_or_x_go_back(qtbot, monkeypatc
 
     def answer() -> None:
         box = QApplication.activeModalWidget()
-        save, back, leave = (box.buttons[k] for k in (SAVE, BACK, EXIT))
-        seen.append((box.windowTitle(), box.text.text(), [b.text() for b in (save, back, leave)], save.isDefault(),
-                     len(box.findChildren(QAbstractButton))))
-        # a folga fica entre Salvar e os dois da direita
-        assert back.x() - save.geometry().right() > leave.x() - back.geometry().right() >= 0
-        if key == "esc":
-            QTest.keyClick(box, Qt.Key.Key_Escape)
-        elif key == "x":
-            box.close()  # o X da caixa
-        else:
-            QTest.keyClick(box, Qt.Key.Key_Return)
+        try:
+            save, back, leave = (box.buttons[k] for k in (SAVE, BACK, EXIT))
+            seen.append((box.windowTitle(), box.text.text(), [b.text() for b in (save, back, leave)],
+                         save.isDefault(), len(box.findChildren(QAbstractButton))))
+            # a folga fica entre Salvar e os dois da direita
+            assert back.x() - save.geometry().right() > leave.x() - back.geometry().right() >= 0
+            if key == "esc":
+                QTest.keyClick(box, Qt.Key.Key_Escape)
+            elif key == "x":
+                box.close()  # o X da caixa
+            else:
+                QTest.keyClick(box, Qt.Key.Key_Return)
+        finally:
+            box.close()  # uma conferencia que falha aqui nao deixa a caixa aberta (o teste ficava parado nela)
 
     QTimer.singleShot(0, answer)
     assert win.ask_exit(Path("db.accdb")) == expected
@@ -324,6 +330,86 @@ def test_close_during_a_reopen_keeps_no_database(qtbot, access_window: MainWindo
     win.release_database()
     qtbot.waitUntil(lambda: win._busy == 0, timeout=120000)
     assert win.manager is None and _converted_files(win) == [] and win.loaded_schema == []
+
+
+def test_open_wait_has_progress_a_discreet_cancel_and_esc_asks_with_no_as_default(qtbot, people_db: Path,
+                                                                                  monkeypatch) -> None:
+    # decisao 5: texto + barra na barra de baixo, tela livre; Cancelar discreto so durante a espera, que cancela
+    # direto; Esc pergunta e Enter, Esc e o X respondem Nao (a abertura continua); Sim cancela
+    from ui import database
+
+    go = threading.Event()
+    real = database.open_database
+
+    def slow(path, report, work_dir):  # uma conversao que anda tabela a tabela ate o teste soltar
+        while not go.wait(0.01):
+            report(1, 4, "points")
+        return real(path, None, work_dir)
+
+    monkeypatch.setattr(database, "open_database", slow)
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    assert win.open_cancel.isHidden() and not win.open_esc.isEnabled()
+    seen = []
+
+    def answer(how: str) -> None:
+        box = QApplication.activeModalWidget()
+        if box is None:  # o Esc nao abriu a pergunta
+            seen.append(None)
+            return
+        try:
+            yes, no = (box.button(b) for b in (QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No))
+            seen.append((box.windowTitle(), box.text(), yes.text(), no.text(), no.isDefault()))
+            keys = {"enter": Qt.Key.Key_Return, "esc": Qt.Key.Key_Escape}
+            if how in keys:
+                QTest.keyClick(box, keys[how])
+            elif how == "yes":
+                yes.click()
+        finally:
+            box.close()  # o X da caixa; e uma conferencia que falha aqui nao deixa a caixa aberta
+
+    def start() -> None:
+        win.open_database(people_db)
+        qtbot.waitUntil(lambda: win.progress.maximum() == 4, timeout=30000)
+
+    def esc(how: str) -> None:
+        win.activateWindow()  # sem tela (offscreen) a janela nao volta a ser a ativa sozinha depois de uma caixa
+        qtbot.waitUntil(win.isActiveWindow, timeout=5000)
+        QTimer.singleShot(0, lambda: answer(how))
+        QTest.keyClick(win, Qt.Key.Key_Escape)
+
+    start()
+    assert win.open_cancel.isVisible() and win.open_cancel.autoRaise() and win.open_cancel.text() == "Cancel"
+    assert (win.progress.value(), win.status_label.text()) == (1, "Converting people.duckdb: table 2 of 4 (points)")
+    assert win.menuBar().isEnabled() and win.centralWidget().isEnabled() and not win.open_button.isEnabled()
+    for how in ("enter", "esc", "x"):
+        esc(how)
+        assert win._opening is not None and win.open_cancel.isVisible()
+    assert seen == [("Open database", "Cancel opening people.duckdb?", "Yes", "No", True)] * 3
+    esc("yes")
+    cancelled = "Opening cancelled: people.duckdb"
+    assert win._opening is None and win.open_cancel.isHidden() and not win.open_esc.isEnabled()
+    assert win.status_label.text() == cancelled and win.log_view.toPlainText().endswith(cancelled)
+    assert win.open_button.isEnabled() and win.progress.maximum() == 0
+    qtbot.waitUntil(lambda: win._busy == 0, timeout=30000)
+    assert win.manager is None and win.status_label.text() == cancelled  # o que a abertura devolveu foi descartado
+    # o Cancelar da barra cancela direto, sem pergunta
+    start()
+    win.open_cancel.click()
+    assert win._opening is None and win.status_label.text() == cancelled and len(seen) == 4
+    qtbot.waitUntil(lambda: win._busy == 0, timeout=30000)
+    # a abertura que termina com a pergunta na tela fecha a pergunta, e o arquivo abre
+    start()
+    win.activateWindow()
+    qtbot.waitUntil(win.isActiveWindow, timeout=5000)
+    QTimer.singleShot(0, lambda: (seen.append(QApplication.activeModalWidget() is not None), go.set()))
+    QTest.keyClick(win, Qt.Key.Key_Escape)
+    assert seen[-1] is True  # a pergunta estava na tela quando a abertura terminou
+    qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
+    # (a barra segue com o aviso do cancelamento ate o Log ser aberto: aviso nao lido vale mais que a ultima acao)
+    assert "Loaded: people.duckdb (2 tables)" in win.log_view.toPlainText() and win.open_cancel.isHidden()
+    assert QApplication.activeModalWidget() is None and win._cancel_box is None and win.manager is not None
 
 
 def test_log_panel_keeps_the_messages_and_copies(qtbot, people_db: Path) -> None:

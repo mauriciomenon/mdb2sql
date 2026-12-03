@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 from PyQt6.QtCore import QPoint, QRect, Qt, QTimer
-from PyQt6.QtGui import QFont, QFontDatabase
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import (QAbstractButton, QAbstractScrollArea, QApplication, QComboBox, QDialog, QLabel,
                              QLineEdit, QMessageBox, QProgressBar, QProgressDialog, QPushButton, QTabWidget, QWidget)
@@ -116,20 +115,6 @@ def every_dialog(win: MainWindow) -> list[QDialog]:
             TermsPreferences(win.terms_options(), win), win.exit_box(Path("2026-11-13 DB3 com nome longo.accdb")),
             win.export_running_box("RANGER_SOACCU_com_nome_longo.xlsx"), found_box, win.found_rows_box(1)[0],
             win.overwrite_box(1_234)]
-
-
-@pytest.fixture
-def real_font(qapp):
-    """No Windows o modo offscreen nao acha as fontes do sistema e mede com uma fonte generica (botoes de 446 px, a
-    pergunta de exportar presa nos 800 px da tela virtual): carrega a Segoe UI, a do app no Windows. No Linux o
-    offscreen ja usa as fontes do fontconfig."""
-    before = qapp.font()
-    segoe = Path(r"C:\Windows\Fonts\segoeui.ttf")
-    if sys.platform == "win32" and segoe.exists():
-        QFontDatabase.addApplicationFont(str(segoe))
-        qapp.setFont(QFont("Segoe UI", 9))
-    yield
-    qapp.setFont(before)
 
 
 @pytest.mark.parametrize("language", ["en", "es", "pt_BR"])

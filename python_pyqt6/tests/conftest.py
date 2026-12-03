@@ -1,9 +1,11 @@
 import os
+import sys
 from pathlib import Path
 
 import duckdb
 import pytest
 from PyQt6.QtCore import QSettings
+from PyQt6.QtGui import QFont, QFontDatabase
 
 from backend import temp_store
 from shared import i18n
@@ -31,6 +33,20 @@ def isolated_settings(tmp_path_factory, monkeypatch):
 
     monkeypatch.setattr(MainWindow, "ask_exit", lambda _self, _source: EXIT)
     monkeypatch.setattr(MainWindow, "ask_export_running", lambda _self, _name: EXIT)
+
+
+@pytest.fixture
+def real_font(qapp):
+    """No Windows o modo offscreen nao acha as fontes do sistema e mede com uma fonte generica (botoes de 446 px, a
+    pergunta de exportar presa nos 800 px da tela virtual): carrega a Segoe UI, a do app no Windows. No Linux o
+    offscreen ja usa as fontes do fontconfig."""
+    before = qapp.font()
+    segoe = Path(r"C:\Windows\Fonts\segoeui.ttf")
+    if sys.platform == "win32" and segoe.exists():
+        QFontDatabase.addApplicationFont(str(segoe))
+        qapp.setFont(QFont("Segoe UI", 9))
+    yield
+    qapp.setFont(before)
 
 
 @pytest.fixture

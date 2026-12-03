@@ -263,14 +263,17 @@ class Exporting:
         return {whole: False, found: True}.get(box.clickedButton())
 
     def overwrite_box(self, count: int) -> QMessageBox:
-        """A pergunta dos arquivos que ja existem na pasta (sem abrir), igual nas 4: titulo Exportar, Sim / Nao do
-        catalogo do mesmo tamanho nos 3 idiomas."""
-        box = QMessageBox(QMessageBox.Icon.Question, tr("export.title"), counted("export.overwrite_many", count),
+        """A pergunta dos arquivos que ja existem na pasta (sem abrir), igual nas 4: titulo Exportar."""
+        return self.yes_no_box(tr("export.title"), counted("export.overwrite_many", count))
+
+    def yes_no_box(self, title: str, text: str) -> QMessageBox:
+        """Uma pergunta Sim / Nao (sem abrir), igual nas 4: Sim / Nao do catalogo do mesmo tamanho nos 3 idiomas."""
+        box = QMessageBox(QMessageBox.Icon.Question, title, text,
                           QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
         yes, no = box.button(QMessageBox.StandardButton.Yes), box.button(QMessageBox.StandardButton.No)
         yes.setText(tr("button.yes"))
         no.setText(tr("button.no"))
-        box.setDefaultButton(no)  # Enter, Esc e o X: Nao (o seguro, nada e substituido)
+        box.setDefaultButton(no)  # Enter, Esc e o X: Nao (o seguro: nada e substituido nem cancelado)
         box.setEscapeButton(no)
         same_size([yes, no], every_language("button.yes") + every_language("button.no"))
         message_margins(box)
