@@ -126,7 +126,7 @@ fn pickWindows(kind: Kind, owner: ?*anyopaque, title: []const u8, initial: []con
             ofn.lpstrFilter = switch (i18n.lang) {
                 inline else => |l| L(@field(i18n.catalogs[@backingInt(l)], "dlg_databases") ++ " (" ++ open_patterns ++ ")\x00" ++ open_patterns ++ "\x00" ++
                     "Access (*.accdb;*.mdb)\x00*.accdb;*.mdb\x00SQLite (*.sqlite;*.sqlite3;*.db)\x00*.sqlite;*.sqlite3;*.db\x00" ++
-                    "DuckDB (*.duckdb;*.db)\x00*.duckdb;*.db\x00" ++ @field(i18n.catalogs[@backingInt(l)], "dlg_all_files") ++ " (*.*)\x00*.*\x00"),
+                    "DuckDB (*.duckdb)\x00*.duckdb\x00" ++ @field(i18n.catalogs[@backingInt(l)], "dlg_all_files") ++ " (*.*)\x00*.*\x00"),
             };
             ofn.Flags |= OFN_FILEMUSTEXIST;
             break :blk GetOpenFileNameW(&ofn);

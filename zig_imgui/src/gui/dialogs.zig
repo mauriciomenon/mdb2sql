@@ -135,7 +135,8 @@ pub fn drawPrefs(app: *App) void {
         }
         ig.igSetCursorPos(.{ .x = top.x, .y = bottom });
     } else prefsTerms(w);
-    ig.igSpacing();
+    // 28 px do ultimo item ao OK, como no Go e no Python (o ItemSpacing vem antes e depois do espaco)
+    ig.igDummy(.{ .x = 0, .y = @max(0, px(28) - 2 * ig.igGetStyle().*.ItemSpacing.y) });
     const bw = dialogButtonWidth(&.{ "ok", "cancel" });
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (2 * bw + ig.igGetStyle().*.ItemSpacing.x)));
     // Enter = OK, Esc = Cancelar; com o foco no Cancelar o Enter e dele, como o botao padrao das outras 3 (antes o

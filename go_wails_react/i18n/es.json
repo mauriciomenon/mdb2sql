@@ -110,6 +110,7 @@
   "filter.all": "Todas las bases de datos",
   "filter.csvOut": "CSV UTF-8 (*.csv)",
   "filter.duckdbOut": "Base de datos DuckDB (*.duckdb)",
+  "filter.files": "Todos los archivos",
   "filter.sqliteOut": "Base de datos SQLite (*.sqlite)",
   "filter.xlsxDb": "Libro de Excel, una hoja por tabla (*.xlsx)",
   "filter.xlsxOut": "Libro de Excel (*.xlsx)",

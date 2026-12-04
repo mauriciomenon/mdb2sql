@@ -112,6 +112,7 @@ test "1.5.1: callsAttach follows nested /* */ comments" {
 
 test "1.5.1: callsAttach skips a $tag$ text" {
     try t.expect(callsAttach("SELECT $$ ' $$, sqlite_attach('x')"));
+    try t.expect(!callsAttach("SELECT $$ sqlite_attach('x') $$"));
 }
 
 test "SQL tab: a SELECT that calls a table function attaching a database is caught; the same words in text are not" {

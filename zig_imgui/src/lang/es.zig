@@ -294,7 +294,7 @@ pub const ok = "Aceptar";
 
 // dialogos de abrir y guardar
 pub const open_title = "Abrir base de datos";
-pub const dlg_databases = "Bases de datos";
+pub const dlg_databases = "Todas las bases de datos";
 pub const dlg_all_files = "Todos los archivos";
 
 // ayuda de la linea de comandos (cuadro de mensaje)

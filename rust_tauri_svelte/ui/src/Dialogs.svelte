@@ -558,6 +558,11 @@
     margin: 12px 0 16px;
   }
 
+  /* 28 px da pagina ao OK, como no Go e no Python (16 da pagina + 12) */
+  dialog.prefs .actions {
+    margin-top: 12px;
+  }
+
   /* os itens no texto normal (o label do app e cinza e em negrito), como no Python e no Go */
   .pref-page label {
     display: flex;

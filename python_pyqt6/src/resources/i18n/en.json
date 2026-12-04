@@ -105,7 +105,7 @@
   "save.copy_name": "{name} (copy)",
   "save.running": "Saving to {name}",
   "save.running_item": "Saving to {name}: {item}",
-  "filter.databases": "Databases",
+  "filter.databases": "All databases",
   "filter.all": "All files",
   "filter.sqlite": "SQLite database",
   "filter.duckdb": "DuckDB database",

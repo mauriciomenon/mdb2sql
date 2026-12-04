@@ -294,7 +294,7 @@ pub const ok = "OK";
 
 // open and save dialogs
 pub const open_title = "Open database";
-pub const dlg_databases = "Databases";
+pub const dlg_databases = "All databases";
 pub const dlg_all_files = "All files";
 
 // command line help (message box)
