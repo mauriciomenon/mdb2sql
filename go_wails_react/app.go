@@ -452,7 +452,7 @@ func startupPath() string {
 func (a *App) SelectDatabase() (string, error) {
 	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
 		Title:            i18n.T("dlg.open"),
-		DefaultDirectory: existingDir(a.settings.LastDir),
+		DefaultDirectory: a.OpenDir(),
 		Filters:          openFilters(),
 	})
 }

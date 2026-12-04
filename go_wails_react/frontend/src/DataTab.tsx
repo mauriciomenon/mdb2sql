@@ -147,7 +147,7 @@ export function useTable(app: WithSql) {
 // the bar over the Data grid (table name, search, scope, Rows, Columns...) and the value filters
 export function DataBar({ app }: { app: AppCtx }) {
   const { filters, limit, scope, search, searchRef, selectedTable, setColsOpen, setScope, setSearch } = app;
-  const { setTableSearch, t, view, applyFilters, changeLimit, gridColumns } = app;
+  const { setTableSearch, t, view, applyFilters, changeLimit, gridColumns, decimalCols } = app;
   return (
     <>
       {/* only the Data tab has this bar (search, scope, Rows, Columns...), as Python: the Terms tab starts its label
@@ -194,7 +194,7 @@ export function DataBar({ app }: { app: AppCtx }) {
         <div className="filters" role="group" aria-label={t('filters.group')}>
           {filters.map((f) => (
             <span key={f.column} className="chip">
-              <span>{t('filters.chip', filterLabel(f))}</span>
+              <span>{t('filters.chip', filterLabel(f, decimalCols.has(f.column)))}</span>
               <button
                 aria-label={t('filters.remove', f.column)}
                 title={t('filters.removeTip')}

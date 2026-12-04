@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"mdb2sql/i18n"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // Settings sao gravadas em %APPDATA%\mdb2sql\go-wails-react.json (tema, idioma e ultima pasta usada)
@@ -15,7 +18,9 @@ type Settings struct {
 	Theme    string `json:"theme"`    // system, light or dark
 	Language string `json:"language"` // en (default), pt-BR or es
 	LastDir  string `json:"lastDir"`
-	ShowNull bool   `json:"showNull"` // a NULL cell shows "NULL"; off (default) it stays empty
+	// the folder File > Open starts in, of Settings > Preferences; "" = Downloads
+	DefaultDir string `json:"defaultDir"`
+	ShowNull   bool   `json:"showNull"` // a NULL cell shows "NULL"; off (default) it stays empty
 	// Data tab search when the app starts: "all" (all tables, default, standard 18a) or "table" (the open table). A new
 	// key: older versions wrote "searchScope": "table" for everyone, chosen or not, so that one is no longer read
 	SearchScope string `json:"dataScope"`
@@ -101,6 +106,28 @@ func (a *App) SetNavWidth(width int) error {
 func (a *App) SetShowNull(show bool) error {
 	a.settings.ShowNull = show
 	return a.saveSettings()
+}
+
+// OpenDir: the folder File > Open starts in; a chosen folder that is gone is skipped, not forgotten
+func (a *App) OpenDir() string {
+	for _, dir := range []string{a.settings.DefaultDir, downloadsDir()} {
+		if existingDir(dir) != "" {
+			return dir
+		}
+	}
+	home, _ := os.UserHomeDir()
+	return home
+}
+
+// SetDefaultDir: Settings > Preferences, the folder of File > Open ("" = Downloads); answers the folder in use
+func (a *App) SetDefaultDir(dir string) (string, error) {
+	a.settings.DefaultDir = strings.TrimSpace(dir)
+	return a.OpenDir(), a.saveSettings()
+}
+
+// ChooseFolder: the folder box of Settings > Preferences, starting at the folder of the field
+func (a *App) ChooseFolder(start string) (string, error) {
+	return folderDialog(a.ctx, runtime.OpenDialogOptions{Title: i18n.T("prefs.defaultDir"), DefaultDirectory: existingDir(start)})
 }
 
 var themes = map[string]bool{"system": true, "light": true, "dark": true}

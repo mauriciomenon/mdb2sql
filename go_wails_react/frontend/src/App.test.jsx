@@ -1248,6 +1248,39 @@ describe('App IPC flow', () => {
     expect(LANGS.map((l) => translate(l, 'job.savingTo', 'x'))).toEqual(['Saving to x', 'Salvando em x', 'Guardando en x']);
   });
 
+  // 1.5.1: the "Converting ..." text of an Access opening cancelled while it converted does not come back with the next
+  // opening, a SQLite file
+  it('never shows the converting text of a cancelled opening at the next one', async () => {
+    let goProgress;
+    const EventsOn = vi.fn((name, cb) => {
+      if (name === 'progress') goProgress = cb;
+      return () => {};
+    });
+    let finish;
+    let refuse;
+    const LoadDatabase = vi.fn(() => new Promise((yes, no) => ((finish = yes), (refuse = no))));
+    const CancelJob = vi.fn(async () => refuse(new Error('Loading cancelled')));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, LoadDatabase, CancelJob } } }, runtime: { EventsOn } });
+    render(<App />);
+    const status = () => screen.getByRole('status');
+    const open = (path) => {
+      fireEvent.change(screen.getByLabelText(en('top.path')), { target: { value: path } });
+      fireEvent.keyDown(screen.getByLabelText(en('top.path')), { key: 'Enter' });
+    };
+    open('C:\\db\\DB3.accdb');
+    await waitFor(() => expect(status().textContent).toBe('Opening: DB3.accdb'));
+    act(() => goProgress({ done: 2, total: 287, label: 'RANGER_SOACCU' }));
+    expect(status().textContent).toBe('Converting DB3.accdb: table 3 of 287 (RANGER_SOACCU)');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull());
+    expect(status().textContent).not.toMatch(/Converting/);
+    open('C:\\db\\DB2.sqlite');
+    await waitFor(() => expect(status().textContent).toBe('Opening: DB2.sqlite'));
+    await act(async () => finish(tables));
+    await screen.findByText('Alpha');
+    expect(status().textContent).not.toMatch(/Converting/);
+  });
+
   // decision 5: Esc while a file opens asks "Cancel opening {name}?" with No as the default: Enter, Esc and the x keep
   // opening; Yes cancels (a warning in the bar); the question goes away when the opening ends
   it('asks before Esc cancels a file opening, with No as the default', async () => {
@@ -1332,6 +1365,25 @@ describe('App IPC flow', () => {
     expect([names(), SwitchDatabase.mock.calls.length, DropPending.mock.calls.length]).toEqual([['OTHER'], 1, 1]);
     expect(LANGS.map((l) => translate(l, 'dlg.openCancel', 'x'))).toEqual(['Cancel opening x?', 'Cancelar a abertura de x?', '¿Cancelar la apertura de x?']);
     expect(LANGS.map((l) => translate(l, 'status.openCancelled', 'x'))).toEqual(['Opening cancelled: x', 'Abertura cancelada: x', 'Apertura cancelada: x']);
+  });
+
+  // 1.5.1: once Go switched to the new file there is nothing left to cancel: no Cancel, and Esc asks nothing, while the
+  // screen still reads the rest of the file
+  it('drops Cancel once the opened file is switched in; Esc asks nothing', async () => {
+    let named;
+    const SwitchDatabase = vi.fn(async () => {});
+    const DatabaseName = vi.fn(() => new Promise((resolve) => (named = resolve)));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SwitchDatabase, DatabaseName } } } });
+    render(<App />);
+    openDefault();
+    await waitFor(() => expect(DatabaseName).toHaveBeenCalled());
+    expect(SwitchDatabase).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await act(async () => {});
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => named('sample.duckdb'));
+    await screen.findByText('Alpha');
   });
 
   // dialog standard 1.4.1 (GO-A7, GO-A8, decisions 11, 14): the Preferences of the tab at least 340 px and Settings >
@@ -1697,6 +1749,26 @@ describe('App IPC flow', () => {
     expect(GetLogOpen).not.toHaveBeenCalled();
   });
 
+  // 1.5.1 (D1): File > Open starts in the folder of Settings > Preferences (Downloads when none was chosen), no longer in
+  // the last folder used
+  it('Settings > Preferences shows the default folder of Open; Choose... fills it and OK saves it', async () => {
+    const OpenDir = vi.fn(async () => 'C:\\Users\\u\\Downloads');
+    const ChooseFolder = vi.fn(async () => 'D:\\bancos');
+    const SetDefaultDir = vi.fn(async (dir) => dir);
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, OpenDir, ChooseFolder, SetDefaultDir } } } });
+    render(<App />);
+    await act(async () => {});
+    pick('Settings', 'Preferences...');
+    const dialog = within(screen.getByRole('dialog', { name: 'Preferences' }));
+    const field = dialog.getByRole('textbox', { name: 'Default folder to open databases' });
+    expect(field).toHaveValue('C:\\Users\\u\\Downloads');
+    fireEvent.click(dialog.getByRole('button', { name: 'Choose...' }));
+    await waitFor(() => expect(field).toHaveValue('D:\\bancos'));
+    expect(ChooseFolder).toHaveBeenCalledWith('C:\\Users\\u\\Downloads');
+    fireEvent.click(dialog.getByRole('button', { name: 'OK' }));
+    expect(SetDefaultDir).toHaveBeenCalledWith('D:\\bancos');
+  });
+
   it('leaves NULL cells empty by default; Settings > Show NULL shows NULL and saves the choice', async () => {
     const SetShowNull = vi.fn(async () => {});
     const ClipboardSetText = vi.fn(async () => true);
@@ -1747,6 +1819,10 @@ describe('App IPC flow', () => {
     openDefault();
     const cell = await screen.findByRole('cell', { name: '1.50' });
     expect([cell.className, screen.getByRole('columnheader', { name: 'ID' }).className, screen.getByRole('cell', { name: 'x' }).className]).toEqual(['num', 'num', '']);
+    // its filter chip shows the number without quotes, as before 1.5.1 (it read ID = '1.50' once it came as text)
+    fireEvent.contextMenu(cell);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Filter by this value' }));
+    expect(await screen.findByText('Filter: ID = 1.50')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
     fireEvent.change(screen.getByLabelText('SQL'), { target: { value: 'select 1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Run' }));

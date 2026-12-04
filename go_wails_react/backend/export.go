@@ -377,10 +377,32 @@ func (m *DBManager) writeCSVFolder(ctx context.Context, dir string, items []expo
 		}
 	}
 	progress(len(items), len(items), "")
+	var backups, moved []string
+	undo := func() {
+		for _, name := range moved {
+			os.Remove(filepath.Join(dir, name))
+		}
+		for _, name := range backups {
+			os.Rename(filepath.Join(tmp, name+".old"), filepath.Join(dir, name))
+		}
+	}
+	// a file held by another program fails here, before anything is replaced; a folder would go with tmp: not moved
 	for _, name := range names {
-		if err := os.Rename(filepath.Join(tmp, name), filepath.Join(dir, name)); err != nil {
+		if st, err := os.Lstat(filepath.Join(dir, name)); err != nil || !st.Mode().IsRegular() {
+			continue
+		}
+		if err := os.Rename(filepath.Join(dir, name), filepath.Join(tmp, name+".old")); err != nil {
+			undo()
 			return err
 		}
+		backups = append(backups, name)
+	}
+	for _, name := range names {
+		if err := os.Rename(filepath.Join(tmp, name), filepath.Join(dir, name)); err != nil {
+			undo()
+			return err
+		}
+		moved = append(moved, name)
 	}
 	return nil
 }

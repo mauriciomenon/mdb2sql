@@ -23,8 +23,8 @@ export type TermsResult = {
   notFound: string[];
 };
 // the running job: a file being opened, an export or save (what = its name; leaving the app asks first; file = the file it
-// writes, from Go; save = File > Save) or a term search
-export type Job = { kind: 'load' | 'export' | 'terms'; text: string; what?: string; file?: string; save?: boolean };
+// writes, from Go; save = File > Save) or a term search; switched: the file opened is already the open one (no Cancel)
+export type Job = { kind: 'load' | 'export' | 'terms'; text: string; what?: string; file?: string; save?: boolean; switched?: boolean };
 // a question with its buttons in screen order (key: catalog key of the text; the first one, or the one with focus, has
 // the focus: Enter); cls
 // "end" starts the right group
@@ -107,6 +107,9 @@ declare global {
           SetLanguage?: (lang: Lang) => Promise<void>;
           SetNavWidth?: (width: number) => Promise<void>;
           SetShowNull?: (show: boolean) => Promise<void>;
+          OpenDir?: () => Promise<string>;
+          SetDefaultDir?: (dir: string) => Promise<string>;
+          ChooseFolder?: (start: string) => Promise<string>;
           SetSearchScope?: (scope: Scope) => Promise<void>;
           SetTermMatch?: (match: Match) => Promise<void>;
           SetTermPrefs?: (prefs: TermPrefs) => Promise<void>;

@@ -61,6 +61,17 @@
   color: var(--muted);
 }
 
+/* the folder of File > Open: the field takes the width of the row, Choose... at its right */
+.pref-dir {
+  display: flex;
+  gap: 8px;
+}
+
+.pref-dir input {
+  flex: 1;
+  min-width: 0;
+}
+
 /* About dialog */
 .backdrop {
   position: fixed;

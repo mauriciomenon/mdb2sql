@@ -313,6 +313,28 @@ func TestDefaultSaveDir(t *testing.T) {
 	}
 }
 
+// 1.5.1 (D1): File > Open starts in the folder of Settings > Preferences; without it (or gone) in Downloads, else in the
+// home folder; no longer in the last folder used (an export changed it)
+func TestOpenStartsInTheDefaultFolder(t *testing.T) {
+	t.Setenv("APPDATA", t.TempDir())         // Windows
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // Linux
+	last, chosen := t.TempDir(), t.TempDir()
+	app := &App{settings: Settings{LastDir: last}}
+	first := app.OpenDir()
+	if first == last || existingDir(first) == "" {
+		t.Fatalf("Open starts in %q (last folder %q)", first, last)
+	}
+	if got, err := app.SetDefaultDir(" " + chosen + " "); got != chosen || err != nil {
+		t.Fatalf("SetDefaultDir: %q, %v", got, err)
+	}
+	if got := NewApp().OpenDir(); got != chosen {
+		t.Fatalf("after restart %q, want %q", got, chosen)
+	}
+	if got, err := app.SetDefaultDir(filepath.Join(chosen, "gone")); got != first || err != nil {
+		t.Fatalf("folder gone: %q, %v, want %q", got, err, first)
+	}
+}
+
 // standard 19e (owner 26/11): the Advanced Search report is proposed as "<database> - Pesquisa Avançada", in the
 // language of the screen, never "_termos"
 func TestTermsReportName(t *testing.T) {

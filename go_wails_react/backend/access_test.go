@@ -28,7 +28,7 @@ func declTipos(t *testing.T, m *DBManager) []string {
 	return decl
 }
 
-// numericTipos: the number columns of Tipos are numeric types when read (a declared DECIMAL reads as DOUBLE)
+// numericTipos: the number columns of Tipos are numeric types when read (a declared DECIMAL reads as that DECIMAL, 1.5.1)
 func numericTipos(t *testing.T, m *DBManager) {
 	t.Helper()
 	schema, _ := m.GetTableSchema("Tipos")
@@ -39,11 +39,12 @@ func numericTipos(t *testing.T, m *DBManager) {
 	}
 }
 
-// rows of Tipos by ID as cellString text; NULL stays NULL
+// rows of Tipos by ID as cellString text; NULL stays NULL. Since 1.5.1 Flag reads as BOOLEAN and Money, Dec as their
+// DECIMAL (with its scale), as Python
 var wantRows = [][]string{
-	{"1", "1", "200", "-5", "123456", "1234567.8901", "0.1", "0.1", "0.1", "2020-01-02 03:04:05", "Ação é ñ", "linha 1\r\nlinha 2", "AABB00"},
-	{"2", "0", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"},
-	{"3", "0", "0", "0", "0", "0", "0", "0", "0", "1899-12-30", "NULL", "NULL", "01"},
+	{"1", "true", "200", "-5", "123456", "1234567.8901", "0.10", "0.1", "0.1", "2020-01-02 03:04:05", "Ação é ñ", "linha 1\r\nlinha 2", "AABB00"},
+	{"2", "false", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"},
+	{"3", "false", "0", "0", "0", "0.0000", "0.00", "0", "0", "1899-12-30", "NULL", "NULL", "01"},
 }
 
 func queryText(t *testing.T, m *DBManager, q string) [][]string {

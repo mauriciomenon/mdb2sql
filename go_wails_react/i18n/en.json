@@ -289,6 +289,8 @@
   "terms.ignoreDash": "Ignore lines with only \"-\"",
   "prefs.title": "Preferences",
   "prefs.general": "General",
+  "prefs.defaultDir": "Default folder to open databases",
+  "prefs.choose": "Choose...",
   "menu.preferences": "Preferences...",
   "terms.save": "Save"
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -527,6 +528,65 @@ func TestSchemaFolderAndSearchExports(t *testing.T) {
 	})
 	if q := valuesQuery([]string{"a", "b"}, nil); q != `SELECT CAST(NULL AS VARCHAR) AS "a", CAST(NULL AS VARCHAR) AS "b" WHERE false` {
 		t.Errorf("empty valuesQuery: %s", q)
+	}
+}
+
+// D2 (1.5.1): the end of a folder export is all-or-nothing too: b.csv held by another program (as Excel holds it) fails
+// the export before any file is replaced; a.csv keeps its old content too and nothing else is left in the folder. A
+// folder named b.csv is no old CSV: it is never moved away (it went with the temporary folder), the export fails
+func TestFolderExportReplacesAllOrNothing(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "ab.duckdb")
+	db, err := sql.Open("duckdb", src)
+	if err == nil {
+		_, err = db.Exec("CREATE TABLE a AS SELECT 1 AS x; CREATE TABLE b AS SELECT 2 AS x")
+		db.Close()
+	}
+	m := NewDBManager()
+	if err == nil {
+		err = m.Connect(src)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	folder := filepath.Join(dir, "out")
+	os.MkdirAll(filepath.Join(folder, "b.csv"), 0o755)
+	os.WriteFile(filepath.Join(folder, "a.csv"), []byte("old"), 0o644)
+	os.WriteFile(filepath.Join(folder, "b.csv", "keep.txt"), []byte("keep"), 0o644)
+	listing := func() (names []string) {
+		entries, _ := os.ReadDir(folder)
+		for _, e := range entries {
+			data, _ := os.ReadFile(filepath.Join(folder, e.Name())) // a folder reads as ""
+			names = append(names, e.Name()+": "+string(data))
+		}
+		return names
+	}
+	if err := m.ExportTablesCSV(context.Background(), folder, noProgress); err == nil {
+		t.Fatal("the export over a folder b.csv did not fail")
+	}
+	if data, err := os.ReadFile(filepath.Join(folder, "b.csv", "keep.txt")); err != nil || string(data) != "keep" {
+		t.Errorf("b.csv/keep.txt after the failed export: %q %v", data, err)
+	}
+	if names, want := listing(), []string{"a.csv: old", "b.csv: "}; !reflect.DeepEqual(names, want) {
+		t.Errorf("folder after the export over a folder %q, want %q", names, want)
+	}
+	if runtime.GOOS != "windows" {
+		t.Skip("only Windows refuses to rename a file another program holds open")
+	}
+	os.RemoveAll(filepath.Join(folder, "b.csv"))
+	os.WriteFile(filepath.Join(folder, "b.csv"), []byte("old"), 0o644)
+	held, err := os.Open(filepath.Join(folder, "b.csv")) // Go opens without delete sharing on Windows: no rename
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = m.ExportTablesCSV(context.Background(), folder, noProgress)
+	held.Close()
+	if err == nil {
+		t.Fatal("the export over a held b.csv did not fail")
+	}
+	if names, want := listing(), []string{"a.csv: old", "b.csv: old"}; !reflect.DeepEqual(names, want) {
+		t.Errorf("folder after the failed export %q, want %q", names, want)
 	}
 }
 

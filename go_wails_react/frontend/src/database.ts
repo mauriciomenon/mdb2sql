@@ -142,6 +142,8 @@ export function useDatabase(app: WithDialogs) {
       if (jobCancelled.current) throw new Error(t('status.openCancelled', path.split(/[\\/]/).pop()));
       clearDatabase(); // first: SwitchDatabase stops the old file's search or query, and their answers must be dropped
       await bridge.SwitchDatabase?.();
+      jobCancelled.current = false;
+      setJob((j) => j && { ...j, switched: true });
       // Go knows which file an empty path resolved to (MDB2SQL_DB_PATH or the bundled sample)
       const name = (await bridge.DatabaseName?.()) || path.split(/[\\/]/).pop() || 'sample.duckdb';
       const opened = (await bridge.DatabasePath?.()) || path;
@@ -178,6 +180,7 @@ export function useDatabase(app: WithDialogs) {
   // of the status bar does at once
   async function escJob() {
     if (job?.kind !== 'load') return cancelJob();
+    if (job.switched) return; // the file is open already: nothing left to cancel
     const yes = { key: 'btn.yes', value: 'yes', cls: 'end' };
     const q = { title: t('dlg.open'), text: t('dlg.openCancel', job.what), forLoad: true, buttons: [yes, { key: 'btn.no', value: 'no', focus: true }] };
     if ((await ask(q)) === 'yes') await cancelJob();

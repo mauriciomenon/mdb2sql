@@ -68,6 +68,11 @@ func (a *App) LoadDatabase(dbPath string) ([]string, error) {
 		return nil, fmt.Errorf("%s: %w", i18n.T("err.openFailed"), err)
 	}
 	a.pendingMu.Lock()
+	if ctx.Err() != nil { // a Cancel or the exit between the check above and the lock found no file here to close
+		a.pendingMu.Unlock()
+		p.Discard()
+		return nil, errors.New(i18n.T("err.loadCancelled"))
+	}
 	old := a.pending
 	a.pending, a.pendingPath, a.pendingSaved, a.pendingStart = p, validatedPath, saved, start
 	a.pendingMu.Unlock()

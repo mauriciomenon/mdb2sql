@@ -36,6 +36,7 @@ export function useAppState() {
   const [progress, setProgress] = useState<Progress | null>(null);
   const [theme, setThemeState] = useState<Theme>('system');
   const [showNull, setShowNull] = useState(false); // Settings > Show NULL (off: a NULL cell is empty)
+  const [openDir, setOpenDir] = useState(''); // the folder File > Open starts in (Settings > Preferences)
   const [openMenu, setOpenMenu] = useState<MenuName | null>(null);
   const [about, setAbout] = useState<AppInfo | null>(null);
   const [search, setSearch] = useState('');
@@ -139,6 +140,6 @@ export function useAppState() {
     ...{ setSort, sortRef, navWidth, setNavWidth, termsRes, setTermsRes, termsTable, setTermsTable, termGrid },
     ...{ setTermGrid, termsReq, termGridReq, exportAsk, setExportAsk, started, latest, tableReq, sqlReq, searchReq },
     ...{ countReq, loadedFind, shownFind, setShownFind, shownTable, setShownTable, page, setPage, querying },
-    ...{ setQuerying, sqlError, setSqlError, jobCancelled, num, busy, viewName },
+    ...{ setQuerying, sqlError, setSqlError, jobCancelled, num, busy, viewName, openDir, setOpenDir },
   };
 }

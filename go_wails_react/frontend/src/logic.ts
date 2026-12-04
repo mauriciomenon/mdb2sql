@@ -106,9 +106,10 @@ export const REPOS: [string, string][] = [
 ];
 
 // Texto do filtro ativo: SIGLA = 'U9A' | ID = 7 | NOTE IS NULL
-export function filterLabel(f: Filter): string {
+// decimal: a DECIMAL comes as text since 1.5.1, but is shown as the number it is
+export function filterLabel(f: Filter, decimal = false): string {
   if (f.value === null || f.value === undefined) return `${f.column} IS NULL`;
-  return `${f.column} = ${typeof f.value === 'string' ? `'${f.value}'` : String(f.value)}`;
+  return `${f.column} = ${typeof f.value === 'string' && !decimal ? `'${f.value}'` : String(f.value)}`;
 }
 
 // Um filtro por coluna: filtrar de novo a mesma coluna troca o valor (dois valores com AND nao casariam nada)

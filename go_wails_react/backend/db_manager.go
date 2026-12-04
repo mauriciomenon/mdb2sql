@@ -14,6 +14,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -191,8 +192,81 @@ func openAttached(path string, sqlite bool) (*sql.DB, error) {
 		}
 		setup = append(setup, "LOAD "+quoteLiteral(ext))
 		attach = "ATTACH IF NOT EXISTS " + quoteLiteral(path) + " AS src (TYPE sqlite, READ_ONLY)"
+		if db, err := typedSQLite(append(setup, attach)); db != nil || err != nil {
+			return db, err
+		}
 	}
 	return openMemory(append(setup, attach, "USE src")...)
+}
+
+// typedSQLite reads a SQLite file as Python does when a column is declared DECIMAL(p,s) or BOOLEAN (DuckDB reads DOUBLE
+// and BIGINT) or the file has a view (DuckDB does not list its columns): one view per table and view, in memory, with
+// those columns cast to the declared type. nil, nil: none needed, the tables are read directly (USE src)
+func typedSQLite(setup []string) (*sql.DB, error) {
+	db, err := openMemory(setup...)
+	if err != nil {
+		return nil, err
+	}
+	views, err := sqliteViews(db)
+	if err == nil && len(views) > 0 {
+		// one transaction, as Python: 287 single CREATE VIEW took 1.5 s on DB3, one transaction 0.3 s
+		if _, err = db.Exec("BEGIN; " + strings.Join(views, "; ") + "; COMMIT"); err == nil {
+			return db, nil
+		}
+	}
+	db.Close()
+	return nil, err
+}
+
+// sqliteViews: the CREATE VIEW of every table and view of the SQLite file attached as src, or none when no column
+// needs a cast and the file has no view
+func sqliteViews(db *sql.DB) ([]string, error) {
+	q := `SELECT m.name AS tbl, m.type AS kind, p.name AS col, p.type AS decl FROM sqlite_master m, pragma_table_info(m.name) p
+		WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite~_%' ESCAPE '~' ORDER BY m.name, p.cid`
+	rows, err := db.Query("SELECT * FROM sqlite_query('src', " + quoteLiteral(q) + ")")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var names []string
+	exprs, needed := map[string][]string{}, false
+	for rows.Next() {
+		var table, kind, col, declared string
+		if err := rows.Scan(&table, &kind, &col, &declared); err != nil {
+			return nil, err
+		}
+		if exprs[table] == nil {
+			names = append(names, table)
+		}
+		expr := columnExpr(col, declared)
+		exprs[table] = append(exprs[table], expr)
+		needed = needed || kind == "view" || expr != quoteIdent(col)
+	}
+	if err := rows.Err(); err != nil || !needed {
+		return nil, err
+	}
+	for i, name := range names {
+		names[i] = "CREATE VIEW " + quoteIdent(name) + " AS SELECT " + strings.Join(exprs[name], ", ") + " FROM src." + quoteIdent(name)
+	}
+	return names, nil
+}
+
+var (
+	declaredDecimal = regexp.MustCompile(`(?i)^\s*(?:DECIMAL|NUMERIC)\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)\s*$`)
+	declaredBoolean = regexp.MustCompile(`(?i)^\s*BOOL(?:EAN)?\s*$`)
+)
+
+// columnExpr: a column of the view over a SQLite file; DECIMAL(p,s) and BOOLEAN as declared, a plain CAST as Python
+func columnExpr(name, declared string) string {
+	kind := "BOOLEAN"
+	if d := declaredDecimal.FindStringSubmatch(declared); d != nil {
+		p, _ := strconv.Atoi(d[1])
+		s, _ := strconv.Atoi(d[2])
+		kind = fmt.Sprintf("DECIMAL(%d,%d)", min(p, 38), min(s, p, 38))
+	} else if !declaredBoolean.MatchString(declared) {
+		return quoteIdent(name)
+	}
+	return "CAST(" + quoteIdent(name) + " AS " + kind + ") AS " + quoteIdent(name)
 }
 
 // openMemory opens an in-memory DuckDB; setup runs on every pooled connection because USE is per connection
@@ -706,7 +780,10 @@ func (m *DBManager) rowIDIn(table string, schema []ColumnSchema) (bool, error) {
 		return kept.(bool), nil
 	}
 	rows, err := m.conn.Query("SELECT rowid FROM " + quoteIdent(table) + " LIMIT 0")
-	m.rowIDs.Store(table, err == nil) // a view has none: asked once too
+	// a view has none (the engine's Binder Error): asked once too; another error (no such table yet, busy) asks again
+	if err == nil || strings.Contains(err.Error(), "Binder Error") {
+		m.rowIDs.Store(table, err == nil)
+	}
 	if err != nil {
 		return false, nil // no rowid for this table: not an error
 	}

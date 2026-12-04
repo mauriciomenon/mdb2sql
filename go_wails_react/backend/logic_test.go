@@ -221,6 +221,126 @@ func TestTableFactsAreReadAgainForAnotherFile(t *testing.T) {
 	}
 }
 
+// 1.5.1: only the engine's Binder Error (no rowid column: a view) is kept as "no rowid"; another failed probe (here a
+// table not created yet) is asked again, and the table created after it in the same open file has its rowid
+func TestFailedRowIDProbeIsNotKept(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE a (x INTEGER)")
+	m := NewDBManager()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if has, _ := m.rowIDIn("novo", nil); has {
+		t.Fatal("rowid of a table that does not exist")
+	}
+	write("CREATE TABLE novo (x INTEGER)")
+	if has, err := m.rowIDIn("novo", nil); !has || err != nil {
+		t.Fatalf("table created after the probe: rowid %v (%v)", has, err)
+	}
+}
+
+// sqliteWriter makes an empty SQLite file: its path and a function that runs raw SQLite statements in it
+func sqliteWriter(t *testing.T) (string, func(string)) {
+	t.Helper()
+	if !hasAsset(sqliteExtensionAsset) {
+		t.Skip("no embedded sqlite extension (run a build first)")
+	}
+	ext, _ := sqliteExtension()
+	lite := filepath.Join(t.TempDir(), "f.sqlite")
+	w, err := openMemory("LOAD "+quoteLiteral(ext), "ATTACH "+quoteLiteral(lite)+" AS w (TYPE sqlite)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { w.Close() })
+	return lite, func(stmt string) {
+		if _, err := w.Exec("CALL sqlite_query('w', " + quoteLiteral(stmt) + ")"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// G8 (1.5.1, as Python): a SQLite column declared DECIMAL(p,s) or BOOLEAN reads with that type (DuckDB reads DOUBLE and
+// BIGINT) through one view per table; a file with no such column and no view reads its tables directly, no view. The
+// exports read back are logged: the type and value of every cell
+func TestSQLiteDeclaredDecimalAndBoolean(t *testing.T) {
+	plain, writePlain := sqliteWriter(t)
+	writePlain("CREATE TABLE p (id INTEGER, name TEXT, x REAL)")
+	writePlain("INSERT INTO p VALUES (1, 'a', 1.5)")
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE t (id INTEGER, price DECIMAL(10,2), ok BOOLEAN)")
+	write("INSERT INTO t VALUES (1, 1.5, 1), (2, -1, 0), (3, NULL, NULL)")
+	m := NewDBManager()
+	defer m.Close()
+	views := "SELECT database_name || '.' || view_name FROM duckdb_views() WHERE NOT internal"
+	if err := m.Connect(plain); err != nil {
+		t.Fatal(err)
+	}
+	tables, _ := m.ListTables()
+	rows, err := m.QueryTable("p", 10, "")
+	if v := queryText(t, m, views); len(v) != 0 || fmt.Sprint(tables, rows, err) != "[p] [map[\x00rowid:1 id:1 name:a x:1.5]] <nil>" {
+		t.Errorf("the file with no DECIMAL/BOOLEAN column: views %v, tables %v, rows %v (%v)", v, tables, rows, err)
+	}
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	if v := queryText(t, m, views); fmt.Sprint(v) != "[[memory.t]]" {
+		t.Errorf("views over the typed file: %v", v)
+	}
+	rows, err = m.QueryTable("t", 10, "")
+	for _, r := range rows {
+		delete(r, RowIDKey)
+	}
+	grid, _ := json.Marshal(rows)
+	if want := `[{"id":1,"ok":true,"price":"1.50"},{"id":2,"ok":false,"price":"-1.00"},{"id":3,"ok":null,"price":null}]`; err != nil || string(grid) != want {
+		t.Errorf("grid %s (%v), want %s", grid, err, want)
+	}
+	dir, ctx := t.TempDir(), context.Background()
+	for _, format := range []string{"csv", "xlsx"} {
+		out := filepath.Join(dir, "t."+format)
+		err := m.ExportTable(ctx, "t", format, out, noProgress, "")
+		data, _ := os.ReadFile(out)
+		cells := []string{fmt.Sprintf("%q", data)}
+		if f, e := excelize.OpenFile(out); format == "xlsx" && e == nil {
+			cells = nil
+			for i := range 12 {
+				axis, _ := excelize.CoordinatesToCellName(i%3+1, i/3+1)
+				typ, _ := f.GetCellType(f.GetSheetName(0), axis)
+				v, _ := f.GetCellValue(f.GetSheetName(0), axis)
+				cells = append(cells, fmt.Sprintf("%s %s %q", axis, []string{"unset", "bool", "date", "error", "formula", "inlineString", "number", "sharedString"}[typ], v))
+			}
+			f.Close()
+		}
+		t.Logf("%s (%v): %v", format, err, cells)
+	}
+	for _, format := range []string{"sqlite", "duckdb"} {
+		out := filepath.Join(dir, "copy."+format)
+		err := m.ExportDatabase(ctx, format, out, noProgress)
+		back := NewDBManager()
+		if err == nil {
+			err = back.Connect(out)
+		}
+		q := `SELECT typeof(id) || ' ' || coalesce(id::VARCHAR, 'NULL'), typeof(price) || ' ' || coalesce(price::VARCHAR, 'NULL'),
+			typeof(ok) || ' ' || coalesce(ok::VARCHAR, 'NULL') FROM t ORDER BY id`
+		if format == "sqlite" { // as SQLite keeps them: the declared types, then the storage class and value of every cell
+			q = "SELECT * FROM sqlite_query('src', " + quoteLiteral(`SELECT group_concat(name || ' ' || type, ', ') FROM pragma_table_info('t')
+				UNION ALL SELECT typeof(id) || ' ' || quote(id) || ', ' || typeof(price) || ' ' || quote(price) || ', ' || typeof(ok) || ' ' || quote(ok) FROM t`) + ")"
+		}
+		if err == nil {
+			t.Logf("%s: %v", format, queryText(t, back, q))
+		} else {
+			t.Errorf("%s: %v", format, err)
+		}
+		back.Close()
+	}
+	// a SQLite view of a dropped table: its columns cannot be read (Python fails such a file too)
+	broken, writeBroken := sqliteWriter(t)
+	for _, stmt := range []string{"CREATE TABLE c (x INTEGER)", "CREATE VIEW b AS SELECT * FROM c", "CREATE TABLE d (x INTEGER)", "DROP TABLE c"} {
+		writeBroken(stmt)
+	}
+	t.Logf("a SQLite file with a view of a dropped table: %v", m.Connect(broken))
+}
+
 // a table whose name has a dot, quotes, a space or other signs, in a folder with a space and an apostrophe: columns,
 // rows, count, term search and export work as for any table, in a DuckDB file and in the SQLite file saved from it
 func TestOddTableNamesAndPathsWork(t *testing.T) {

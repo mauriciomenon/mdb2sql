@@ -31,7 +31,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
   const { about, colsOpen, defaultScope, displayWarn, exportAsk, hidden, job, lang, prefsOpen, progress } = app;
   const { question, savedPrefs, selectedTable, setAbout, setColsOpen, setDisplayWarn, setHidden, setPrefsOpen } = app;
   const { showNull, t, theme, tn, view, copyText, fail, applyTermPrefs, chooseDefaultScope, chooseLang } = app;
-  const { chooseShowNull, chooseTheme, termPrefs, gridColumns, cancelJob } = app;
+  const { chooseShowNull, chooseTheme, termPrefs, gridColumns, cancelJob, openDir, chooseDefaultDir, chooseFolder } = app;
   const displaySizes = LANGS.flatMap((l) => [translate(l, 'display.copy'), translate(l, 'display.ok')]); // Copy = OK
   // the progress window as Python's (dialog standard 1.4.1, GO-A4, GO-A5, decision 10): its title, then what it does,
   // with the file Go writes (job-file) and the item of the last progress event. A file opening has no window: its
@@ -157,9 +157,10 @@ export function AppDialogs({ app }: { app: AppCtx }) {
       {prefsOpen && (
         <PrefsDialog
           terms={prefsOpen === 'settings' ? savedPrefs : termPrefs()}
-          general={prefsOpen === 'settings' ? { theme, lang, scope: defaultScope, showNull } : null}
+          general={prefsOpen === 'settings' ? { theme, lang, scope: defaultScope, showNull, defaultDir: openDir } : null}
           termsFirst={view === 'terms'}
           t={t}
+          chooseFolder={chooseFolder}
           onClose={() => setPrefsOpen(null)}
           onOk={(p, g) => {
             setPrefsOpen(null);
@@ -169,6 +170,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
             if (g.theme !== theme) chooseTheme(g.theme);
             if (g.scope !== defaultScope) chooseDefaultScope(g.scope);
             if (g.showNull !== showNull) chooseShowNull(g.showNull);
+            if (g.defaultDir.trim() !== openDir) chooseDefaultDir(g.defaultDir);
             if (g.lang !== lang) chooseLang(g.lang);
           }}
         />

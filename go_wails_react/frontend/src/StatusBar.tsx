@@ -141,7 +141,7 @@ export function StatusBar({ app }: { app: AppCtx }) {
         {shownStatus.text}
       </p>
       {job?.kind === 'load' && <progress className="open-progress" aria-label={shownStatus.text} max={p?.total || undefined} value={p?.total ? p.done : undefined} />}
-      {job?.kind === 'load' && (
+      {job?.kind === 'load' && !job.switched && (
         <button className="open-cancel" onClick={cancelJob}>
           {t('job.cancel')}
         </button>

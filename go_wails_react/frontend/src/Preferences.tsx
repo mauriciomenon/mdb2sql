@@ -8,7 +8,10 @@ import { Sized } from './Sized';
 
 export function useSettings(app: WithStatus) {
   const { defaultScopeRef, ignore, match, setDefaultMatch, setDefaultScope, setIgnore, setLang, setMatch } = app;
-  const { setSavedPrefs, setScope, setShowNull, setTermsScope, setThemeState, termsScope, fail } = app;
+  const { setOpenDir, setSavedPrefs, setScope, setShowNull, setTermsScope, setThemeState, termsScope, fail } = app;
+  useEffect(() => {
+    window.go?.main?.App?.OpenDir?.()?.then(setOpenDir).catch(fail);
+  }, []);
   function chooseTheme(th: Theme) {
     setThemeState(th);
     window.go?.main?.App?.SetTheme?.(th)?.catch(fail);
@@ -23,6 +26,11 @@ export function useSettings(app: WithStatus) {
     setShowNull(show);
     window.go?.main?.App?.SetShowNull?.(show)?.catch(fail);
   }
+
+  function chooseDefaultDir(dir: string) {
+    window.go?.main?.App?.SetDefaultDir?.(dir)?.then(setOpenDir).catch(fail);
+  }
+  const chooseFolder = (start: string) => window.go?.main?.App?.ChooseFolder?.(start)?.catch(fail);
 
   // the default also applies now; the selector beside the search changes only the current session
   function chooseDefaultScope(s: Scope) {
@@ -52,10 +60,10 @@ export function useSettings(app: WithStatus) {
     setIgnore({ blank: p.ignoreBlank, dash: p.ignoreDash });
   }
   const termPrefs = (): TermPrefs => ({ match, scope: termsScope, ignoreBlank: ignore.blank, ignoreDash: ignore.dash });
-  return { chooseTheme, chooseLang, chooseShowNull, chooseDefaultScope, chooseDefaultMatch, applyTermPrefs, termPrefs };
+  return { chooseTheme, chooseLang, chooseShowNull, chooseDefaultScope, chooseDefaultMatch, applyTermPrefs, termPrefs, chooseDefaultDir, chooseFolder };
 }
 
-type General = { theme: Theme; lang: Lang; scope: Scope; showNull: boolean };
+type General = { theme: Theme; lang: Lang; scope: Scope; showNull: boolean; defaultDir: string };
 
 // The radios of one group of a Preferences window, one per line under the title of the group
 function Radios<V extends string>({ title, values, current, text, set }: { title: string; values: V[]; current: V; text: (v: V) => string; set: (v: V) => void }) {
@@ -75,7 +83,7 @@ function Radios<V extends string>({ title, values, current, text, set }: { title
 // The Advanced Search preferences (standard 22): the tab's Preferences... (general = null: this run only) or Settings >
 // Preferences... (General = what the Settings menu has, and the Advanced Search defaults, saved); one item per line,
 // a faint line between the groups; OK / Cancel (Esc)
-export function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose }: { terms: TermPrefs; general: General | null; termsFirst: boolean; t: T; onOk: (p: TermPrefs, g: General | null) => void; onClose: () => void }) {
+export function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose, chooseFolder }: { terms: TermPrefs; general: General | null; termsFirst: boolean; t: T; onOk: (p: TermPrefs, g: General | null) => void; onClose: () => void; chooseFolder: (start: string) => Promise<string | void> | undefined }) {
   const [p, setP] = useState(terms);
   const [g, setG] = useState(general);
   const [tab, setTab] = useState<'general' | 'terms'>(general && !termsFirst ? 'general' : 'terms');
@@ -152,6 +160,21 @@ export function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose }: { 
                   <input type="checkbox" checked={g.showNull} onChange={(e) => setG({ ...g, showNull: e.target.checked })} />
                   {t('menu.showNull')}
                 </label>
+                <hr className="faint" />
+                <fieldset className="pref-group">
+                  <legend>{t('prefs.defaultDir')}</legend>
+                  <div className="pref-dir">
+                    <input type="text" aria-label={t('prefs.defaultDir')} value={g.defaultDir} onChange={(e) => setG({ ...g, defaultDir: e.target.value })} />
+                    <button
+                      onClick={async () => {
+                        const dir = await chooseFolder(g.defaultDir);
+                        if (dir) setG({ ...g, defaultDir: dir });
+                      }}
+                    >
+                      <Sized text={t('prefs.choose')} all={LANGS.map((l) => translate(l, 'prefs.choose'))} />
+                    </button>
+                  </div>
+                </fieldset>
               </>,
             )}
             {page('terms', termsPage)}
