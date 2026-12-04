@@ -1104,6 +1104,65 @@ test "1.5.1: the decimal places of the fit check are decided in DuckDB: 30 opens
     }
 }
 
+test "1.5.1: a value that rounds past its DECIMAL makes only its own column untyped (stage 2 uses TRY_CAST)" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [2][256]u8 = undefined;
+    const lite = dbm.tmpPath(&b[0], &tmp, "w.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.loadSqlite();
+    try sqliteFile(&db, lite, &.{"CREATE TABLE w (id INTEGER, x DECIMAL(10,2), y DECIMAL(10,2))"}, &.{
+        "INSERT INTO w.main.w VALUES (1, 99999999.999::DOUBLE, 1.5::DOUBLE), (2, 1.25::DOUBLE, 3::DOUBLE)",
+    });
+    db.openReadOnly(lite) catch |e| {
+        std.debug.print("{s}\n", .{db.lastError()});
+        return e;
+    };
+    var got: std.ArrayList(u8) = .empty;
+    defer got.deinit(t.allocator);
+    try appendRows(&db, &got, "SELECT string_agg(column_name || ' ' || column_type, ', ') FROM (DESCRIBE w)");
+    var p: Progress = .{};
+    const csv_out = dbm.tmpPath(&b[1], &tmp, "w.csv");
+    _ = try selection(&db, t.io, .csv, .{ .sql = "SELECT y FROM w ORDER BY id", .sheet = "w" }, csv_out, &p, 2);
+    var cbuf: [64]u8 = undefined;
+    try got.appendSlice(t.allocator, try Io.Dir.cwd().readFile(t.io, csv_out, &cbuf));
+    // 99999999.999 arredonda para 100000000.00, alem do DECIMAL(10,2): so x fica sem o tipo
+    try t.expectEqualStrings("id BIGINT, x DOUBLE, y DECIMAL(10,2)\n\xEF\xBB\xBFy\r\n1.50\r\n3.00\r\n", got.items);
+}
+
+test "1.5.1: an INTEGER whose cast to the DECIMAL is exact keeps the type, even at or above M" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [2][256]u8 = undefined;
+    const lite = dbm.tmpPath(&b[0], &tmp, "i.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.loadSqlite();
+    try sqliteFile(&db, lite, &.{"CREATE TABLE i (id INTEGER, a DECIMAL(38,10), b DECIMAL(18,0), c DECIMAL(38,10))"}, &.{
+        "INSERT INTO w.main.i VALUES (1, 200000, 1125899906842625, 200000), (2, 7, 3, 1000000000)",
+    });
+    db.openReadOnly(lite) catch |e| {
+        std.debug.print("{s}\n", .{db.lastError()});
+        return e;
+    };
+    var got: std.ArrayList(u8) = .empty;
+    defer got.deinit(t.allocator);
+    // os valores ficam INTEGER no arquivo (afinidade NUMERIC)
+    try appendRows(&db, &got, "SELECT * FROM sqlite_query('src', 'SELECT typeof(a) || typeof(b) || typeof(c) FROM i ORDER BY id')");
+    try appendRows(&db, &got, "SELECT string_agg(column_name || ' ' || column_type, ', ') FROM (DESCRIBE i)");
+    var p: Progress = .{};
+    const csv_out = dbm.tmpPath(&b[1], &tmp, "i.csv");
+    _ = try selection(&db, t.io, .csv, .{ .sql = "SELECT a, b FROM i ORDER BY id", .sheet = "i" }, csv_out, &p, 2);
+    var cbuf: [128]u8 = undefined;
+    try got.appendSlice(t.allocator, try Io.Dir.cwd().readFile(t.io, csv_out, &cbuf));
+    // F para s' 10 e 922337203: c (1000000000) nao cabe
+    try t.expectEqualStrings("integerintegerinteger; integerintegerinteger\nid BIGINT, a DECIMAL(38,10), b DECIMAL(18,0), c DOUBLE\n" ++
+        "\xEF\xBB\xBFa,b\r\n200000.0000000000,1125899906842625\r\n7.0000000000,3\r\n", got.items);
+}
+
 test "1.5.1: DECIMAL(0,0) is not a candidate: the file opens and the column is not a DECIMAL" {
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();

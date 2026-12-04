@@ -972,8 +972,17 @@ fn writeFitFlag(out: *std.ArrayList(u8), gpa: Allocator, name: []const u8, cand:
             try query.writeIdent(out, gpa, name);
             try out.print(gpa, " >= {s} OR ", .{lim});
             try query.writeIdent(out, gpa, name);
+            // um INTEGER ate F = (2^53 - 1) div 5^s' converte exato no DuckDB (c * 10^s em double), mesmo acima de M
+            // (REVISAO5 I); s' acima de 22: F 0
+            const f: u64 = if (d.s <= 22) 9007199254740991 / std.math.pow(u64, 5, d.s) else 0;
+            try out.print(gpa, " <= -{s}) THEN 1 WHEN typeof(", .{lim});
+            try query.writeIdent(out, gpa, name);
+            try out.appendSlice(gpa, ") = 'integer' AND ");
+            try query.writeIdent(out, gpa, name);
+            try out.print(gpa, " <= {d} AND ", .{f});
+            try query.writeIdent(out, gpa, name);
+            try out.print(gpa, " >= -{d} THEN 0 WHEN (", .{f});
             // M = 2^50 / 10^s': acima dele o DuckDB, que multiplica por 10^s em double, nao converte exato (REVISAO3 M)
-            try out.print(gpa, " <= -{s}) THEN 1 WHEN (", .{lim});
             try query.writeIdent(out, gpa, name);
             try out.print(gpa, " >= {s} OR ", .{mlit(&mb, d.s)});
             try query.writeIdent(out, gpa, name);
@@ -984,11 +993,13 @@ fn writeFitFlag(out: *std.ArrayList(u8), gpa: Allocator, name: []const u8, cand:
 }
 
 // !T: The decimal-places flag of a DECIMAL(p,s) candidate, in DuckDB SQL on the file as DuckDB reads it: 1 = a value
-// is not the double of a decimal with s places (its CAST to DECIMAL(p,s) and back is not the same double)
+// is not the double of a decimal with s places (its TRY_CAST to DECIMAL(p,s) and back is not the same double, or NULL)
 fn writePlacesFlag(out: *std.ArrayList(u8), gpa: Allocator, name: []const u8, p: u32, s: u32) Allocator.Error!void {
     try out.appendSlice(gpa, "max(CASE WHEN ");
     try query.writeIdent(out, gpa, name);
-    try out.appendSlice(gpa, " IS NULL THEN 0 WHEN CAST(CAST(");
+    // TRY_CAST: um valor que arredonda alem do tipo da NULL (so a coluna dele nao cabe), em vez de derrubar a consulta
+    // da tabela toda (REVISAO5 T)
+    try out.appendSlice(gpa, " IS NULL THEN 0 WHEN CAST(TRY_CAST(");
     try query.writeIdent(out, gpa, name);
     try out.print(gpa, " AS DECIMAL({d},{d})) AS DOUBLE) = ", .{ p, s });
     try query.writeIdent(out, gpa, name);
