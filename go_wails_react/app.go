@@ -457,8 +457,7 @@ func (a *App) SelectDatabase() (string, error) {
 	})
 }
 
-// openFilters: Access first, SQLite second, DuckDB last (owner's order); "All databases" is the default filter and
-// "All files" closes the list, as in the other three versions
+// openFilters: "All databases" (default), Access, SQLite, DuckDB (owner's order), "All files", as the other three
 func openFilters() []runtime.FileFilter {
 	return []runtime.FileFilter{
 		{DisplayName: i18n.T("filter.all") + " (*.accdb;*.mdb;*.sqlite;*.sqlite3;*.db;*.duckdb)", Pattern: "*.accdb;*.mdb;*.sqlite;*.sqlite3;*.db;*.duckdb"},
