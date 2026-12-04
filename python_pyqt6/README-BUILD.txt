@@ -61,8 +61,8 @@ Ferramentas fixas (scripts\setup_tools.ps1 baixa para .tools\, sha256 conferido;
                        Ao trocar o DuckDB no uv.lock, troque a versao e o sha256 no setup_tools.ps1.
   .tools\nsis\         NSIS 3.12 (makensis), nsis-3.12.zip, sha256 56581f90db321581c5381193d796fffcf2d24b2f8fed2160a6c6a3baa67f2c4f
   Cada pasta tem um arquivo .sha256 com o hash baixado; hash diferente no script -> novo download.
-  uv.lock           PyInstaller 6.22.3, PyQt6 6.10.0, DuckDB 2.0.0, XlsxWriter 3.3.1, pyodbc 5.3.0,
-                    pytest 9.0.3, pytest-qt 4.5.0, openpyxl 3.1.5 (so nos testes, para reler o .xlsx)
+  uv.lock           PyInstaller 6.22.3, PyQt6 6.12.1, DuckDB 2.0.0, XlsxWriter 3.3.1, pyodbc 5.5.0,
+                    pytest 9.2.0, pytest-qt 4.5.0, openpyxl 3.1.5 (so nos testes, para reler o .xlsx)
 
 
 3. "MAKE CLEAN" - LIMPAR
@@ -92,7 +92,7 @@ Fora de dist\, em tempo de uso:
   %LOCALAPPDATA%\mdb2sql\python-pyqt6-<versao>\mdbtools\   copia do mdbtools, feita ao abrir .mdb/.accdb sem
                                                           ODBC; versoes velhas sao apagadas; o desinstalador
                                                           apaga a da versao dele.
-  HKCU\Software\MDB2SQL\MDB2SQL                           tema, idioma e ultima pasta usada (QSettings);
+  HKCU\Software\MDB2SQL\MDB2SQL                           tema, idioma, pasta padrao do Abrir e ultima pasta usada (QSettings);
                                                           Linux: ~/.config/MDB2SQL/MDB2SQL.conf
   %TEMP%\mdb2sql-python-pyqt6\<sessao>\ e <sessao>.lock    SQLite convertido do Access (Linux: /tmp/...);
                                                           apagada ao sair; a de uma sessao que caiu (trava sem
