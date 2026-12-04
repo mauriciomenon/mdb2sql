@@ -928,7 +928,8 @@ fn candidate(declared: []const u8) ?Cand {
     if (!(std.ascii.eqlIgnoreCase(word, "DECIMAL") or std.ascii.eqlIgnoreCase(word, "NUMERIC")) or ty[ty.len - 1] != ')') return null;
     var it = std.mem.splitScalar(u8, ty[open + 1 .. ty.len - 1], ',');
     const p = std.fmt.parseInt(u32, std.mem.trim(u8, it.next().?, ws), 10) catch return null;
-    const s = std.fmt.parseInt(u32, std.mem.trim(u8, it.next() orelse return null, ws), 10) catch return null;
+    // DECIMAL(p) com um numero so e DECIMAL(p,0), como no Tauri (REVISAO6 D)
+    const s = if (it.next()) |text| std.fmt.parseInt(u32, std.mem.trim(u8, text, ws), 10) catch return null else 0;
     // p 0 daria DECIMAL(0,0), que o DuckDB recusa (REVISAO3 Z)
     if (it.next() != null or p == 0) return null;
     return .{ .decimal = .{ .p = @min(p, 38), .s = @min(s, p, 38) } };

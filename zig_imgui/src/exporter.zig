@@ -295,12 +295,14 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
             const had = try arena.allocator().alloc(bool, files.len);
             @memset(had, false);
             var placed: usize = 0;
-            // roda antes do deleteTree acima: as copias .old voltam antes de a pasta temporaria sumir. Uma volta que falha
-            // nao para as outras e guarda a pasta, com a copia que nao voltou; o erro na tela diz qual pasta (1.5.1)
+            // roda antes do deleteTree acima: as copias .old voltam antes de a pasta temporaria sumir. Uma volta (ou a
+            // remocao de um novo ja posto) que falha nao para as outras e guarda a pasta; o erro na tela diz qual (1.5.1)
             errdefer {
                 for (files, had, 0..) |f, h, i| {
                     const file = csvPath(&file_buf, dest, f) catch continue;
-                    if (i < placed) deleteQuiet(io, file);
+                    if (i < placed) unplace(io, f, file) catch {
+                        keep = true;
+                    };
                     if (h) restore(io, f, oldPath(&old_buf, csvPath(&part_buf, work, f) catch unreachable) catch unreachable, file) catch {
                         keep = true;
                     };
@@ -373,11 +375,20 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
 
 // Os testes fazem falhar a volta deste arquivo (nome dado por csvNames) no desfazer da exportacao em pasta
 var test_fail_restore: []const u8 = "";
+// Os testes fazem falhar a remocao deste arquivo novo ja posto, no mesmo desfazer
+var test_fail_unplace: []const u8 = "";
 
 // Devolve o arquivo antigo `f` da pasta temporaria ao seu lugar (o desfazer da exportacao em pasta)
 fn restore(io: Io, f: []const u8, old: []const u8, file: []const u8) !void {
     if (builtin.is_test and std.mem.eql(u8, f, test_fail_restore)) return error.AccessDenied;
     try commit(io, old, file);
+}
+
+// Tira do destino o arquivo novo `f` ja posto (o desfazer da exportacao em pasta; uma falha guarda a pasta temporaria,
+// como nas outras 3)
+fn unplace(io: Io, f: []const u8, file: []const u8) !void {
+    if (builtin.is_test and std.mem.eql(u8, f, test_fail_unplace)) return error.AccessDenied;
+    try Io.Dir.cwd().deleteFile(io, file);
 }
 
 // <pasta>/<arquivo>, o arquivo dado por csvNames
@@ -776,6 +787,25 @@ test "1.5.1: two tables whose CSV names are one file for Windows (Greek case) ma
     try t.expectEqual(1, n);
 }
 
+test "1.5.1: a placed CSV that the folder export undo cannot delete keeps the temporary folder, named in the error" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b0: [256]u8 = undefined;
+    var db = try sampleDb(&tmp, &b0);
+    defer db.close();
+    var p: Progress = .{};
+    // b.csv e uma pasta: a troca dele falha com a.csv (novo, sem antigo) ja posto; tirar o a.csv falha (forcado)
+    try tmp.dir.createDirPath(t.io, "pasta/b.csv");
+    var b1: [256]u8 = undefined;
+    const items = [_]Select{ .{ .sql = "SELECT 1 AS n", .sheet = "a" }, .{ .sql = "SELECT 2 AS n", .sheet = "b" } };
+    test_fail_unplace = "a.csv";
+    defer test_fail_unplace = "";
+    if (bundle(&db, t.io, .csv_dir, &items, dbm.tmpPath(&b1, &tmp, "pasta"), &p, 0)) |_| return error.TestUnexpectedResult else |_| {}
+    try t.expect(p.kept().len > 0);
+    var kept = try Io.Dir.cwd().openDir(t.io, p.kept(), .{});
+    kept.close(t.io);
+}
+
 test "1.5.1: the folder export undo tries every file; an old file that cannot go back keeps the temporary folder, named in the error" {
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
@@ -1161,6 +1191,31 @@ test "1.5.1: an INTEGER whose cast to the DECIMAL is exact keeps the type, even 
     // F para s' 10 e 922337203: c (1000000000) nao cabe
     try t.expectEqualStrings("integerintegerinteger; integerintegerinteger\nid BIGINT, a DECIMAL(38,10), b DECIMAL(18,0), c DOUBLE\n" ++
         "\xEF\xBB\xBFa,b\r\n200000.0000000000,1125899906842625\r\n7.0000000000,3\r\n", got.items);
+}
+
+test "1.5.1: DECIMAL(p) and NUMERIC(p) with one number read as DECIMAL(p,0)" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [2][256]u8 = undefined;
+    const lite = dbm.tmpPath(&b[0], &tmp, "d1.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.loadSqlite();
+    try sqliteFile(&db, lite, &.{ "CREATE TABLE d1 (id INTEGER, a DECIMAL(10), b NUMERIC(5))", "INSERT INTO d1 VALUES (1, 3, 7), (2, 12, NULL)" }, &.{});
+    db.openReadOnly(lite) catch |e| {
+        std.debug.print("{s}\n", .{db.lastError()});
+        return e;
+    };
+    var got: std.ArrayList(u8) = .empty;
+    defer got.deinit(t.allocator);
+    try appendRows(&db, &got, "SELECT string_agg(column_name || ' ' || column_type, ', ') FROM (DESCRIBE d1)");
+    var p: Progress = .{};
+    const csv_out = dbm.tmpPath(&b[1], &tmp, "d1.csv");
+    _ = try selection(&db, t.io, .csv, .{ .sql = "SELECT a, b FROM d1 ORDER BY id", .sheet = "d1" }, csv_out, &p, 2);
+    var cbuf: [64]u8 = undefined;
+    try got.appendSlice(t.allocator, try Io.Dir.cwd().readFile(t.io, csv_out, &cbuf));
+    try t.expectEqualStrings("id BIGINT, a DECIMAL(10,0), b DECIMAL(5,0)\n\xEF\xBB\xBFa,b\r\n3,7\r\n12,\r\n", got.items);
 }
 
 test "1.5.1: DECIMAL(0,0) is not a candidate: the file opens and the column is not a DECIMAL" {
