@@ -54,6 +54,7 @@ class Actions:
         self.copy_log_action = self._action(
             "action.copy_log", lambda: QGuiApplication.clipboard().setText(self.log_view.toPlainText())
         )
+        self.copy_log_action.setEnabled(False)  # Log vazio: nada a copiar (como no Tauri); a 1a linha habilita (log)
 
         # linhas marcadas (aba Dados): Espaco na grade, Editar e o menu da celula marcam/desmarcam a linha atual
         self.mark_action = self._action("action.mark", self.toggle_current_mark, "Space")

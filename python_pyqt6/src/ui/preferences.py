@@ -86,7 +86,8 @@ class SettingsMenu:
     def show_preferences(self) -> None:
         """Configuracoes > Preferencias...: Geral aplica como o menu; Pesquisa Avancada grava os padroes e ja vale."""
         general = {"theme": str(self.settings.value("theme", "system")), "language": i18n.language(),
-                   "scope": self.default_scope(), "show_null": self.show_null_action.isChecked()}
+                   "scope": self.default_scope(), "show_null": self.show_null_action.isChecked(),
+                   "default_dir": str(self.open_dir())}
         box = Preferences(general, self.terms_defaults(), self.tabs.currentWidget() is self.terms_page, self)
         box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         box.accepted.connect(lambda: self._apply_preferences(general, box.general(), box.terms.values()))
@@ -98,6 +99,8 @@ class SettingsMenu:
         if general["scope"] != before["scope"]:
             self.set_default_scope(general["scope"])
         self.show_null_action.setChecked(general["show_null"])  # toggled grava e aplica
+        if general["default_dir"] != before["default_dir"]:  # so a troca grava: sem ela o padrao segue o sistema
+            self.settings.setValue("default_dir", general["default_dir"])
         self.set_default_match(terms["match"])
         for key in ("scope", "ignore_blank", "ignore_dash"):
             self.settings.setValue(f"terms_{key}", terms[key])

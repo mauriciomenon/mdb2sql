@@ -107,7 +107,8 @@ def margin_problems(dialog: QDialog) -> list[str]:
 def every_dialog(win: MainWindow) -> list[QDialog]:
     """Os dialogos como o app os cria, com os textos mais longos que podem aparecer."""
     _, notice = decide({"WAYLAND_DISPLAY": "wayland-0"}, "ID=debian\n", [])
-    general = {"theme": "system", "language": i18n.language(), "scope": win.default_scope(), "show_null": False}
+    general = {"theme": "system", "language": i18n.language(), "scope": win.default_scope(), "show_null": False,
+               "default_dir": ""}
     columns = [f"COLUNA_COM_NOME_LONGO_{n}" for n in range(40)]
     found_box, _, _ = win.found_rows_box(1_234_567)
     return [AboutDialog(win), ColumnsDialog("RANGER_SOACCU", columns, set(), win), DisplayWarning(notice, win),
@@ -207,8 +208,8 @@ def test_advanced_search_fits_the_1280_window_and_wraps_at_720(qtbot, real_font)
 
 BOXES = {"exit": lambda w: w.exit_box(Path("db.accdb")), "running": lambda w: w.export_running_box("x.csv"),
          "found": lambda w: w.found_rows_box(3)[0], "overwrite": lambda w: w.overwrite_box(2),
-         "preferences": lambda w: Preferences({"theme": "system", "language": "en", "scope": "all", "show_null": False},
-                                              w.terms_defaults(), False, w),
+         "preferences": lambda w: Preferences({"theme": "system", "language": "en", "scope": "all", "show_null": False,
+                                               "default_dir": ""}, w.terms_defaults(), False, w),
          "terms": lambda w: TermsPreferences(w.terms_options(), w), "about": AboutDialog,
          "columns": lambda w: ColumnsDialog("t", ["a"], set(), w),
          "warning": lambda w: DisplayWarning(decide({"WAYLAND_DISPLAY": "w"}, "ID=debian\n", [])[1], w)}
@@ -262,7 +263,7 @@ def test_preferences_grow_with_the_content_and_keep_their_size_across_tabs(qtbot
         assert small.minimumWidth() == 340 and small.width() >= max(340, small.sizeHint().width())
         assert problems(small) == []
         small.close()
-        general = {"theme": "system", "language": language, "scope": "all", "show_null": False}
+        general = {"theme": "system", "language": language, "scope": "all", "show_null": False, "default_dir": ""}
         sizes = []
         for terms_first in (False, True):
             box = Preferences(general, win.terms_defaults(), terms_first, win)

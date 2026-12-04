@@ -14,7 +14,7 @@ from backend.db_manager import ACCESS_EXT
 from backend.export import (
     Cancelled,
     Sheet,
-    csv_name,
+    csv_names,
     database_schema_query,
     default_save_dir,
     export_csv_folder,
@@ -67,8 +67,11 @@ class Exporting:
         for submenu in self.export_submenus:  # submenu sem nenhum item valendo: desabilitado
             submenu.setEnabled(any(action.isEnabled() for action in submenu.actions()))
         self._update_run_actions()
-        self.export_button.setEnabled(self.manager is not None)
-        self.close_db_action.setEnabled(self.manager is not None)
+        # sem banco nada a exportar, fechar, copiar, procurar, filtrar, nem colunas e lista de tabelas (como no Tauri)
+        for item in (self.export_button, self.export_menu, self.close_db_action, self.copy_action, self.copy_row_action,
+                     self.copy_row_header_action, self.find_action, self.filter_value_action, self.columns_action,
+                     self.tables_action):
+            item.setEnabled(self.manager is not None)
 
     def _ask_save_path(self, title: str, name: str, suffixes: tuple[str, ...], chosen: str = "",
                        folder: Path | None = None) -> Path | None:
@@ -236,7 +239,7 @@ class Exporting:
         if not chosen:
             return
         folder, manager = Path(chosen), self.manager
-        existing = sum((folder / csv_name(name)).exists() for name, _query, _params in sheets)
+        existing = sum((folder / file).exists() for file in csv_names([name for name, _query, _params in sheets]))
         if existing and not self.ask_overwrite_many(existing):
             return
         self.settings.setValue("last_dir", str(folder))

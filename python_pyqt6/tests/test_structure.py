@@ -4,7 +4,7 @@ decisao, para o codigo nao voltar para o main nem se duplicar. Sem teto por arqu
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CAPS = {"src": 6219, "tests": 5677, "src/ui/main_window.py": 330}
+CAPS = {"src": 6301, "tests": 5771, "src/ui/main_window.py": 330}
 
 
 def lines(paths) -> int:

@@ -41,6 +41,33 @@ def test_starts_empty(qtbot) -> None:
     assert not win.templates_action.isEnabled()  # Exibir > Modelos... so com um banco aberto, como nas outras 3
 
 
+def test_with_no_database_the_enabled_items_are_those_of_tauri(qtbot) -> None:
+    # sem banco, com o campo do caminho e o Log vazios: valem os mesmos itens de menu e botoes da barra de cima do
+    # Tauri (commands.svelte.js, TopBar.svelte); "Menu > item", com os submenus habilitados abertos
+    win = MainWindow()
+    qtbot.addWidget(win)
+
+    def enabled(menu, prefix: str = "") -> list[str]:
+        items = []
+        for action in menu.actions():
+            if action.isEnabled() and not action.isSeparator():
+                text = prefix + action.text().split("\t")[0].replace("&", "")
+                items += [text, *(enabled(action.menu(), text + " > ") if action.menu() else [])]
+        return items
+
+    assert enabled(win.menuBar()) == [
+        "File", "File > Open...", "File > Reopen", "File > Exit", "Edit", "View", "View > Data", "View > Schema",
+        "View > SQL", "View > Advanced Search", "View > Rows", "View > Rows > 100", "View > Rows > 500",
+        "View > Rows > 1000", "View > Search in", "View > Search in > This table", "View > Search in > All tables",
+        "View > Log", "Settings", "Settings > Theme", "Settings > Theme > System", "Settings > Theme > Light",
+        "Settings > Theme > Dark", "Settings > Language", "Settings > Language > English",
+        "Settings > Language > Português (Brasil)", "Settings > Language > Español", "Settings > Default search scope",
+        "Settings > Default search scope > This table", "Settings > Default search scope > All tables",
+        "Settings > Term matching", "Settings > Term matching > Whole value", "Settings > Term matching > Contains",
+        "Settings > Show NULL", "Settings > Preferences...", "Help", "Help > About mdb2sql"]
+    assert win.open_button.isEnabled() and not win.export_button.isEnabled()
+
+
 def test_window_has_app_icon_without_main(qtbot) -> None:
     # a janela aberta sem main.py (testes, codigo) tambem leva o icone: .ico com varios tamanhos, lido pelo Qt
     win = MainWindow()
@@ -807,6 +834,26 @@ def test_settings_preferences_save_the_defaults_and_apply_them(qtbot, window: Ma
     assert window.terms_model.null_text == "NULL"  # Exibir NULL chega a grade da Pesquisa Avancada (agy 29/11)
 
 
+def test_open_starts_in_the_default_folder_of_the_preferences(qtbot, window: MainWindow, tmp_path, monkeypatch) -> None:
+    # 1.5.1: Abrir nao comeca mais na ultima pasta usada (uma exportacao a mudava): comeca em Downloads, e
+    # Preferencias > Geral troca a pasta
+    from ui.dialogs import Preferences
+
+    asked = []
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a: asked.append(a[2]) or ("", ""))
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a: str(tmp_path))
+    QSettings().setValue("last_dir", str(tmp_path))
+    window.choose_database()
+    assert asked[0] != str(tmp_path)
+    window.show_preferences()
+    box = window.findChild(Preferences)
+    assert box.default_dir.text() == asked[0]  # o campo mostra a pasta em uso
+    box.choose_dir.click()
+    box.accept()
+    window.choose_database()
+    assert asked[1] == str(tmp_path) == QSettings().value("default_dir")
+
+
 def test_buttons_of_a_row_have_one_height_and_do_not_touch_the_boxes(qtbot, window: MainWindow) -> None:
     # 13 f): numa linha, todos os botoes da mesma altura (o Pesquisar termos e o Executar eram maiores); nenhum encosta
     # na caixa de cima ou de baixo
@@ -1137,7 +1184,9 @@ def test_sql_templates_menu_inserts_without_erasing_and_never_runs(qtbot, window
     assert window.templates_button.text() == "Templates..." and window.templates_button.x() < run.x()
     assert window.templates_action.isEnabled()
     assert window.templates_button.size() == run.size() and run.width() == window.open_button.width()
-    window.templates_menu.aboutToShow.emit()
+    view = next(a.menu() for a in window.menuBar().actions() if a.text() == "&View")
+    templates = next(a for a in view.actions() if a.text() == "Templates...")  # Exibir > Modelos..., como o usuario
+    templates.trigger()
     actions = window.templates_menu.actions()
     table, column = window.loaded_table[0], window.loaded_schema[0]["column_name"]
     assert [a.text() for a in actions][:2] == ["Preview rows", "Filter by text"] and len(actions) == 7
@@ -1160,7 +1209,7 @@ def test_sql_templates_menu_inserts_without_erasing_and_never_runs(qtbot, window
     window.sql_edit.setPlainText(f'SELECT * FROM "{table}" LIMIT 100;')
     assert window._sql_request == requests and window.sql_model.rowCount() == 0  # nunca executa sozinho
     window.set_language("pt_BR")
-    window.templates_menu.aboutToShow.emit()
+    templates.trigger()
     assert window.templates_button.text() == "Modelos..."
     assert window.templates_menu.actions()[6].text() == "Contar vazios ou nulos"
 

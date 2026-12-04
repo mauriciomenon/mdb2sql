@@ -6,13 +6,14 @@ import json
 import threading
 from pathlib import Path
 
+from PyQt6.QtCore import QStandardPaths
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
 from backend import temp_store
 from backend.access import CONVERTER_VERSION
 from backend.database_tasks import open_database
 from backend.db_manager import ACCESS_EXT
-from backend.export import Cancelled, default_save_dir
+from backend.export import Cancelled, default_open_dir
 from shared.about import app_title
 from shared.i18n import counted, num, tr
 
@@ -67,13 +68,14 @@ class DatabaseFile:
 
     def _set_opening(self, opening: bool) -> None:
         # abrindo um arquivo: Abrir..., Ctrl+O e F5 esperam; o Cancelar da barra de baixo e o Esc so valem agora
-        for item in (self.open_action, self.open_typed_action, self.reload_action, self.open_button):
+        for item in (self.open_action, self.reload_action, self.open_button):
             item.setEnabled(not opening)
         self.open_cancel.setVisible(opening)
         self.open_esc.setEnabled(opening)
         if self._opening is not None and not opening:
             self._opening[0].set()  # abertura trocada por outra, fechada ou cancelada: a conversao para na proxima tabela
             self._opening = None
+        self._update_open_typed()
         self._update_export_actions()  # salvar, exportar e pesquisar termos esperam a abertura (o banco de antes fecha)
         self._update_run_actions()
         if opening:
@@ -81,6 +83,10 @@ class DatabaseFile:
         self.progress.setRange(0, 0)  # de volta a indeterminado (os outros trabalhos nao informam percentual)
         if self._cancel_box is not None:
             self._cancel_box.reject()  # a abertura terminou com a pergunta na tela: nada mais a cancelar
+
+    def _update_open_typed(self) -> None:
+        # Abrir o caminho digitado: so com algo no campo e fora de uma abertura (como no Tauri)
+        self.open_typed_action.setEnabled(self._opening is None and bool(self.path_edit.text().strip()))
 
     def cancel_open_box(self, name: str) -> QMessageBox:
         """A pergunta do Esc durante a abertura (sem abrir): Sim cancela; Nao (padrao: Enter, Esc e o X) continua."""
@@ -113,8 +119,12 @@ class DatabaseFile:
     def _remember_dir(self, path: Path) -> None:
         self.settings.setValue("last_dir", str(path.parent))
 
+    def open_dir(self) -> Path:
+        downloads = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+        return default_open_dir(self.settings.value("default_dir"), downloads)
+
     def choose_database(self) -> None:
-        start_dir = default_save_dir(self.current_db_path, self.settings.value("last_dir"))
+        start_dir = self.open_dir()
         file_name, _ = QFileDialog.getOpenFileName(self, tr("dialog.open"), str(start_dir), open_filter())
         if file_name:
             self._open_chosen(Path(file_name))

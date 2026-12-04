@@ -232,6 +232,8 @@
   "terms.ignore_dash": "Ignore lines with only \"-\"",
   "prefs.title": "Preferences",
   "prefs.general": "General",
+  "prefs.default_dir": "Default folder to open databases",
+  "button.choose": "Choose...",
   "terms.lines": "{count} input lines",
   "terms.lines_one": "{count} input line",
   "terms.mode": "{lines} · {match} · {scope}",

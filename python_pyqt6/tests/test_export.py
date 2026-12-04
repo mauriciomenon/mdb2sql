@@ -11,7 +11,7 @@ import pytest
 
 from backend import export
 from backend.db_manager import DBManager
-from backend.export import Cancelled, default_save_dir, export_database, export_result, sheet_name
+from backend.export import Cancelled, default_open_dir, default_save_dir, export_database, export_result, sheet_name
 from shared import i18n
 
 
@@ -107,6 +107,17 @@ def test_default_save_dir(tmp_path: Path) -> None:
     assert default_save_dir(None, None) == Path.home()
 
 
+def test_default_open_dir(tmp_path: Path) -> None:
+    # 1.5.1: Arquivo > Abrir comeca na pasta das Preferencias; sem ela (ou sumida), em Downloads; senao na do usuario
+    chosen, downloads = tmp_path / "bancos", tmp_path / "Downloads"
+    chosen.mkdir()
+    downloads.mkdir()
+    assert default_open_dir(str(chosen), str(downloads)) == chosen
+    assert default_open_dir("", str(downloads)) == downloads
+    assert default_open_dir(str(tmp_path / "gone"), str(downloads)) == downloads
+    assert default_open_dir(None, str(tmp_path / "gone")) == Path.home()
+
+
 @pytest.fixture
 def manager(people_db: Path):
     with DBManager(str(people_db)) as opened:
@@ -156,6 +167,39 @@ def test_export_result_csv_utf8_bom(manager: DBManager, tmp_path: Path) -> None:
     data = out.read_bytes()
     assert data.startswith(b"\xef\xbb\xbf")
     assert data.decode("utf-8-sig").splitlines() == ["id,name", "1,Ana", "2,Bruno", "10,carla"]
+
+
+def test_csv_folder_gives_each_table_its_own_file(manager: DBManager, tmp_path: Path) -> None:
+    # nomes que so diferem no que um arquivo nao aceita (ou nas maiusculas) davam o mesmo arquivo: o CSVNames do Go
+    folder = tmp_path / "csv"
+    folder.mkdir()
+    sheets = [(name, "SELECT ? AS n", (index,)) for index, name in enumerate(["a/b", "a:b", "X", "x"])]
+    assert export.export_csv_folder(manager, sheets, folder, _noop) == 4
+    assert {p.name: p.read_text(encoding="utf-8-sig").splitlines() for p in folder.iterdir()} == {
+        "a_b.csv": ["n", "0"], "a_b (2).csv": ["n", "1"], "X.csv": ["n", "2"], "x (2).csv": ["n", "3"]}
+    assert export.csv_names(["a/b", "A_B", "CON", "x.", 'q:"*?<>|\\']) == [
+        "a_b.csv", "A_B (2).csv", "_CON.csv", "x.csv", "q" + "_" * 8 + ".csv"]
+
+
+def test_csv_folder_keeps_the_old_files_when_one_cannot_be_replaced(manager: DBManager, tmp_path: Path,
+                                                                     monkeypatch) -> None:
+    # b.csv preso por outro programa (aberto no Excel): a pasta fica como estava, sem a.csv novo nem sobra
+    folder = tmp_path / "csv"
+    folder.mkdir()
+    for name in ("a.csv", "b.csv"):
+        (folder / name).write_text("old")
+    replace = os.replace
+
+    def held(src, dst) -> None:  # o Windows nao renomeia o arquivo aberto sem compartilhar a exclusao, nem para ele
+        if folder / "b.csv" in (Path(src), Path(dst)):
+            raise PermissionError("held by another program")
+        replace(src, dst)
+
+    monkeypatch.setattr(export.os, "replace", held)
+    with pytest.raises(PermissionError) as failed:
+        export.export_csv_folder(manager, [(name, "SELECT 1 AS n", ()) for name in ("a", "b")], folder, _noop)
+    assert str(failed.value).partition("\n")[0] == i18n.tr("error.cannot_write")
+    assert [(p.name, p.read_text()) for p in sorted(folder.iterdir())] == [("a.csv", "old"), ("b.csv", "old")]
 
 
 def test_export_result_xlsx_keeps_text_that_looks_like_formula(tmp_path: Path) -> None:

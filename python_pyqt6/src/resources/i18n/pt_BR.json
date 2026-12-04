@@ -232,6 +232,8 @@
   "terms.ignore_dash": "Ignorar linhas só com \"-\"",
   "prefs.title": "Preferências",
   "prefs.general": "Geral",
+  "prefs.default_dir": "Pasta padrão para abrir bancos",
+  "button.choose": "Escolher...",
   "terms.lines": "{count} linhas de entrada",
   "terms.lines_one": "{count} linha de entrada",
   "terms.mode": "{lines} · {match} · {scope}",

@@ -95,6 +95,7 @@ class LogPanel:
     def log(self, text: str, level: str = "info") -> None:
         """Linha do painel Log; level 'error' ou 'warning' entra na barra de status quando o painel esta recolhido."""
         self.log_view.appendPlainText(f"{datetime.now():%H:%M:%S}  {text}")
+        self.copy_log_action.setEnabled(True)
         if level in self._latest:
             self._latest[level] = text
             if self.log_dock.isHidden():

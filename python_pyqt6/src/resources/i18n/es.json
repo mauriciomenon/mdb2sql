@@ -232,6 +232,8 @@
   "terms.ignore_dash": "Ignorar líneas solo con \"-\"",
   "prefs.title": "Preferencias",
   "prefs.general": "General",
+  "prefs.default_dir": "Carpeta predeterminada para abrir bases",
+  "button.choose": "Elegir...",
   "terms.lines": "{count} líneas de entrada",
   "terms.lines_one": "{count} línea de entrada",
   "terms.mode": "{lines} · {match} · {scope}",

@@ -31,6 +31,7 @@ MAX_COLUMN_WIDTH = 80  # caracteres: um Memo longo nao vira uma coluna da largur
 CHUNK = 5_000
 _BAD_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]")
 _BAD_FILE_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_RESERVED_FILE = re.compile(r"(?i)con|prn|aux|nul|com[1-9]|lpt[1-9]")  # nomes de dispositivo do Windows
 _EXCEL_TYPES = (str, int, float, Decimal, bool, datetime, date, time, timedelta)
 DATABASE_FORMATS = (".duckdb", ".sqlite", ".xlsx")
 RESULT_FORMATS = (".csv", ".xlsx")
@@ -62,6 +63,12 @@ def default_save_dir(source: Path | None, last_dir: str | None) -> Path:
     if last_dir and Path(last_dir).is_dir():
         return Path(last_dir)
     return Path.home()
+
+
+def default_open_dir(chosen: str | None, downloads: str) -> Path:
+    """Pasta em que Arquivo > Abrir comeca (1.5.1): a das Preferencias; sem ela (ou sumida), Downloads; senao a do
+    usuario. Nao e mais a ultima pasta usada: uma exportacao a mudava."""
+    return next((Path(folder) for folder in (chosen, downloads) if folder and Path(folder).is_dir()), Path.home())
 
 
 def _check(cancel: threading.Event | None) -> None:
@@ -146,9 +153,30 @@ def export_sheets(
     return len(sheets)
 
 
+def unique_fold(names: Sequence[str]) -> list[str]:
+    """Um nome ja usado, sem diferenciar maiusculas (como nomes de arquivo e de tabela), ganha " (2)", " (3)"..."""
+    used: set[str] = set()
+    out = []
+    for base in names:
+        name, n = base, 2
+        while name.lower() in used:
+            name, n = f"{base} ({n})", n + 1
+        used.add(name.lower())
+        out.append(name)
+    return out
+
+
+def csv_names(names: Sequence[str]) -> list[str]:
+    """Nome do arquivo .csv de cada tabela ou aba (como o CSVNames do Go): caracteres que o Windows nao aceita viram _,
+    vazio ou nome de dispositivo ganha _ na frente e um nome ja usado ganha " (2)", " (3)"..."""
+    stems = [_BAD_FILE_CHARS.sub("_", name).rstrip(". ") for name in names]
+    stems = [f"_{stem}" if not stem or _RESERVED_FILE.fullmatch(stem) else stem for stem in stems]
+    return [f"{stem}.csv" for stem in unique_fold(stems)]
+
+
 def csv_name(name: str) -> str:
-    """Nome do arquivo .csv de uma tabela ou aba (caracteres que o Windows nao aceita viram _)."""
-    return _BAD_FILE_CHARS.sub("_", name).rstrip(". ") + ".csv"
+    """Nome do arquivo .csv de uma tabela ou aba sozinha."""
+    return csv_names([name])[0]
 
 
 def export_csv_folder(
@@ -159,16 +187,31 @@ def export_csv_folder(
     folder e so no fim vao para os seus nomes: cancelada ou com erro no meio, a exportacao nao deixa parte deles nem
     troca os que ja estavam la (como no Go; 1.5.1)."""
     tmp = folder / f".mdb2sql-export-{uuid.uuid4().hex[:12]}"
+    files = csv_names([name for name, *_ in sheets])
     try:
         with _cannot_write():
             tmp.mkdir()
-        for done, (name, query, params) in enumerate(sheets):
+        for done, ((name, query, params), file) in enumerate(zip(sheets, files)):
             _check(cancel)
             progress(done, len(sheets), name)
-            export_result(manager, query, name, tmp / csv_name(name), lambda *_args: None, cancel, params)
+            export_result(manager, query, name, tmp / file, lambda *_args: None, cancel, params)
+        backups, moved = [], []
         with _cannot_write():
-            for name, *_ in sheets:
-                os.replace(tmp / csv_name(name), folder / csv_name(name))
+            try:
+                # copia dos que ja existem: um arquivo preso por outro programa falha aqui, antes de trocar qualquer um
+                for file in files:
+                    if (folder / file).is_file():
+                        os.replace(folder / file, tmp / f"{file}.old")
+                        backups.append(file)
+                for file in files:
+                    os.replace(tmp / file, folder / file)
+                    moved.append(file)
+            except OSError:
+                for file in moved:
+                    (folder / file).unlink(missing_ok=True)
+                for file in backups:
+                    os.replace(tmp / f"{file}.old", folder / file)
+                raise
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     progress(len(sheets), len(sheets), "")

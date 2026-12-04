@@ -4,6 +4,8 @@
 # !T: About and Columns are opened with open() by the caller: no nested event loop, so tests and UI Automation do
 # !T: not block
 
+from pathlib import Path
+
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QFontMetrics, QGuiApplication, QPalette, QPixmap
 from PyQt6.QtWidgets import (
@@ -11,6 +13,7 @@ from PyQt6.QtWidgets import (
     QCheckBox,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -165,6 +168,17 @@ class Preferences(QDialog):
         self.show_null = QCheckBox(plain("settings.show_null"))
         self.show_null.setChecked(general["show_null"])
         layout.addWidget(self.show_null)
+        layout.addWidget(FaintLine())
+        _title(layout, "prefs.default_dir")
+        self.default_dir = QLineEdit(general["default_dir"])  # a pasta em uso; vazio volta a Downloads
+        self.choose_dir = QPushButton(tr("button.choose"))
+        self.choose_dir.clicked.connect(self._choose_dir)
+        same_size([self.choose_dir], every_language("button.choose"))
+        row = QHBoxLayout()
+        row.setSpacing(GAP)
+        row.addWidget(self.default_dir, 1)
+        row.addWidget(self.choose_dir)
+        layout.addLayout(row)
         layout.addStretch(1)
         self.terms = SearchOptions(terms)
         terms_page = QWidget()
@@ -181,7 +195,12 @@ class Preferences(QDialog):
 
     def general(self) -> dict:
         return {"theme": _checked(self.theme), "language": _checked(self.language), "scope": _checked(self.scope),
-                "show_null": self.show_null.isChecked()}
+                "show_null": self.show_null.isChecked(), "default_dir": self.default_dir.text().strip()}
+
+    def _choose_dir(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(self, plain("prefs.default_dir"), self.default_dir.text().strip())
+        if chosen:
+            self.default_dir.setText(str(Path(chosen)))
 
 
 def same_size(buttons: list, texts: list[str]) -> None:

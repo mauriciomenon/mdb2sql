@@ -47,6 +47,8 @@ class TopBar:
         self.path_edit.setMinimumWidth(120)
         self.path_edit.setFixedHeight(CONTROL_HEIGHT)
         self.path_edit.returnPressed.connect(self.open_typed_path)
+        self.path_edit.textChanged.connect(self._update_open_typed)
+        self._update_open_typed()  # o campo comeca vazio
         self.open_button = QPushButton()
         self._t(self.open_button.setText, "button.open")
         self._t(self.open_button.setToolTip, "tip.open")
