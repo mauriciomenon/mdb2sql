@@ -625,6 +625,61 @@ func TestDecimalFitIsTheSameOnEveryOpen(t *testing.T) {
 	}
 }
 
+// REVISAO5 T (1.5.1): a value that rounds past the DECIMAL type in the DuckDB check drops only its own column, not
+// every DECIMAL column of the table
+func TestDecimalCheckRoundingPastTheType(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE w (id INTEGER, x DECIMAL(10,2), y DECIMAL(10,2))")
+	write("INSERT INTO w.w VALUES (?, ?, ?), (?, ?, ?)", 1, 99999999.999, 1.5, 2, 1.25, 3)
+	m := NewDBManager()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if got := schemaText(t, m, "w"); got != "[id BIGINT x DOUBLE y DECIMAL(10,2)] <nil>" {
+		t.Errorf("types %s", got)
+	}
+	if got := fmt.Sprint(csvColumn(t, m, "w", 2)); got != "[y 1.50 3.00]" {
+		t.Errorf("csv column y %s", got)
+	}
+}
+
+// REVISAO5 I (1.5.1, as Tauri): an INTEGER at or above M whose cast is exact (|c| * 5^s < 2^53) keeps the DECIMAL type
+func TestDecimalIntegerWithExactCast(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE i (id INTEGER, a DECIMAL(38,10), b DECIMAL(18,0), c DECIMAL(38,10))")
+	write("INSERT INTO w.i VALUES (?, ?, ?, ?), (?, ?, ?, ?)", 1, 200000, 1125899906842625, 200000, 2, 7, 3, 1000000000)
+	m := NewDBManager()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if got := schemaText(t, m, "i"); got != "[id BIGINT a DECIMAL(38,10) b DECIMAL(18,0) c DOUBLE] <nil>" {
+		t.Errorf("types %s", got)
+	}
+	if got := fmt.Sprint(csvColumn(t, m, "i", 1), csvColumn(t, m, "i", 2)); got != "[a 200000.0000000000 7.0000000000] [b 1125899906842625 3]" {
+		t.Errorf("csv columns a, b %s", got)
+	}
+}
+
+// REVISAO6 D (1.5.1, as Tauri): DECIMAL(p) or NUMERIC(p) with one number is DECIMAL(p,0)
+func TestDecimalWithPrecisionOnly(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE d1 (id INTEGER, a DECIMAL(10), b NUMERIC(5))")
+	write("INSERT INTO d1 VALUES (1, 3, 7), (2, 12, NULL)")
+	m := NewDBManager()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if got := schemaText(t, m, "d1"); got != "[id BIGINT a DECIMAL(10,0) b DECIMAL(5,0)] <nil>" {
+		t.Errorf("types %s", got)
+	}
+	if got := fmt.Sprint(csvColumn(t, m, "d1", 1), csvColumn(t, m, "d1", 2)); got != "[a 3 12] [b 7 ]" {
+		t.Errorf("csv columns a, b %q", got)
+	}
+}
+
 // a table whose name has a dot, quotes, a space or other signs, in a folder with a space and an apostrophe: columns,
 // rows, count, term search and export work as for any table, in a DuckDB file and in the SQLite file saved from it
 func TestOddTableNamesAndPathsWork(t *testing.T) {

@@ -309,7 +309,8 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
 }
 
 var (
-	declaredDecimal = regexp.MustCompile(`(?i)^\s*(?:DECIMAL|NUMERIC)\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)\s*$`)
+	// DECIMAL(p) is DECIMAL(p,0), as Tauri: a missing s is "", which Atoi reads as 0
+	declaredDecimal = regexp.MustCompile(`(?i)^\s*(?:DECIMAL|NUMERIC)\s*\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?\)\s*$`)
 	declaredBoolean = regexp.MustCompile(`(?i)^\s*BOOL(?:EAN)?\s*$`)
 )
 
@@ -343,11 +344,17 @@ func columnCast(name, declared string) (cast, flag, check string) {
 		if s > 0 {
 			most += "e-" + strconv.Itoa(s)
 		}
+		// exact: (2^53 - 1) div 5^s, an INTEGER at most this far from 0 casts exactly (0 once 5^s passes 2^53, s > 22)
+		exact := int64(1<<53 - 1)
+		for range s {
+			exact /= 5
+		}
 		kind = fmt.Sprintf("DECIMAL(%d,%d)", p, s)
 		flag = fmt.Sprintf("max(CASE WHEN %[1]s IS NULL THEN 0 WHEN typeof(%[1]s) NOT IN ('integer', 'real') THEN 1 "+
-			"WHEN (%[1]s >= %[2]s OR %[1]s <= -%[2]s) THEN 1 WHEN (%[1]s >= %[3]s OR %[1]s <= -%[3]s) THEN 1 ELSE 0 END)",
-			c, limit, most)
-		check = fmt.Sprintf("max(CASE WHEN %[1]s IS NULL THEN 0 WHEN CAST(CAST(%[1]s AS %[2]s) AS DOUBLE) = %[1]s THEN 0 ELSE 1 END)", c, kind)
+			"WHEN (%[1]s >= %[2]s OR %[1]s <= -%[2]s) THEN 1 WHEN typeof(%[1]s) = 'integer' AND %[1]s <= %[4]d AND %[1]s >= -%[4]d THEN 0 "+
+			"WHEN (%[1]s >= %[3]s OR %[1]s <= -%[3]s) THEN 1 ELSE 0 END)", c, limit, most, exact)
+		// TRY_CAST: a value that rounds past the type drops only its own column (a failing query drops them all)
+		check = fmt.Sprintf("max(CASE WHEN %[1]s IS NULL THEN 0 WHEN CAST(TRY_CAST(%[1]s AS %[2]s) AS DOUBLE) = %[1]s THEN 0 ELSE 1 END)", c, kind)
 	} else if !declaredBoolean.MatchString(declared) {
 		return "", "", ""
 	}
