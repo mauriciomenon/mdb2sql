@@ -448,6 +448,28 @@ func TestDeclaredTypeOnlyWhenEveryValueFits(t *testing.T) {
 	}
 }
 
+// REVISAO2 L2 (1.5.1): the DECIMAL flag never overflows: SQLite's abs() fails on -9223372036854775808, so a DECIMAL
+// column holding it stopped the file from opening; it reads untyped (DOUBLE), as column c of the L test
+func TestDecimalFlagOfTheSmallestInteger(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE n (id INTEGER, d DECIMAL(10,2))")
+	write("INSERT INTO n VALUES (1, -9223372036854775808)")
+	m := NewDBManager()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	schema, err := m.GetTableSchema("n")
+	var types []string
+	for _, c := range schema {
+		types = append(types, c.Name+" "+c.Type)
+	}
+	rows, err2 := m.QueryTable("n", 10, "")
+	if fmt.Sprint(types, err, len(rows), err2) != "[id BIGINT d DOUBLE] <nil> 1 <nil>" {
+		t.Errorf("types %v (%v), %d rows (%v)", types, err, len(rows), err2)
+	}
+}
+
 // a table whose name has a dot, quotes, a space or other signs, in a folder with a space and an apostrophe: columns,
 // rows, count, term search and export work as for any table, in a DuckDB file and in the SQLite file saved from it
 func TestOddTableNamesAndPathsWork(t *testing.T) {

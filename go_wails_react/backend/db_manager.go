@@ -315,7 +315,7 @@ func columnCast(name, declared string) (cast, flag string) {
 		}
 		kind = fmt.Sprintf("DECIMAL(%d,%d)", p, s)
 		flag = fmt.Sprintf("max(CASE WHEN %[1]s IS NULL THEN 0 WHEN typeof(%[1]s) NOT IN ('integer', 'real') THEN 1 "+
-			"WHEN abs(%[1]s) >= %[2]s THEN 1 WHEN round(%[1]s, %[3]d) <> %[1]s THEN 1 ELSE 0 END)", c, limit, s)
+			"WHEN (%[1]s >= %[2]s OR %[1]s <= -%[2]s) THEN 1 WHEN round(%[1]s, %[3]d) <> %[1]s THEN 1 ELSE 0 END)", c, limit, s)
 	} else if !declaredBoolean.MatchString(declared) {
 		return "", ""
 	}
