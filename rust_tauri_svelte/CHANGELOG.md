@@ -70,6 +70,13 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   stayed until the next opening or until the program was closed.
 - Python and Tauri versions: leaving the program while another file opens stops that opening, as in the Go
   version. The question about the unsaved converted file, and its Save, are then about the file that is open.
+- Go and Zig versions: a SQLite table with a column named mdb2sql_id shows the values of that column; the Go version
+  showed it empty and the Zig version showed the row number in it.
+- Go version: the question of Esc during an opening closes when the new file is in; its Yes then stopped the
+  loading of the first table.
+- Zig version, SQL tab: a comment inside a comment (/* a /* b */ c */) with a semicolon in it runs, as in the other
+  versions; it gave a syntax error. A command that attaches a file is refused also after a text between $$ and $$.
+  The error line that names the folder with the old CSV files shows a long folder path in full.
 
 ## 1.5.0 (2026-12-03)
 
