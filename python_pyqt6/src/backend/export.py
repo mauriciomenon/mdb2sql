@@ -196,18 +196,21 @@ def export_csv_folder(
             _check(cancel)
             progress(done, len(sheets), name)
             export_result(manager, query, name, tmp / file, lambda *_args: None, cancel, params)
+        _check(cancel)  # cancelado depois da ultima geracao: nada foi trocado ainda
         backups, moved = [], []
         with _cannot_write():
             try:
                 # copia dos que ja existem: um arquivo preso por outro programa falha aqui, antes de trocar qualquer um
                 for file in files:
+                    _check(cancel)
                     if (folder / file).is_file():
                         os.replace(folder / file, tmp / f"{file}.old")
                         backups.append(file)
                 for file in files:
+                    _check(cancel)
                     os.replace(tmp / file, folder / file)
                     moved.append(file)
-            except OSError as error:
+            except (OSError, Cancelled) as error:
                 # desfaz todos, sem parar no primeiro que falha
                 for file in moved:
                     try:
@@ -221,7 +224,9 @@ def export_csv_folder(
                         kept = True
                 if kept:  # a linha abaixo da de "nao foi possivel gravar" diz onde estao os antigos
                     # o erro novo perde o errno: EROFS vai como PermissionError (continua "nao foi possivel gravar")
-                    kind = PermissionError if error.errno == errno.EROFS else type(error)
+                    kind = PermissionError if getattr(error, "errno", None) == errno.EROFS else type(error)
+                    if isinstance(error, Cancelled):  # Cancelled nao leva a mensagem: a pasta com os antigos vira OSError
+                        kind = OSError
                     raise kind(f"{tr('error.old_files_kept', path=tmp)}\n{error}") from error
                 raise
     finally:
@@ -464,3 +469,4 @@ def export_result(
             finally:
                 book.close()
     return written
+eturn written

@@ -417,6 +417,7 @@ pub fn export_folder(conn: &Connection, tables: &[String], dir: &Path, progress:
             let select = format!("SELECT * FROM {}", ident(table));
             write_csv(conn, &select, &[], &staged(file), &mut || progress(i, n, table))?;
         }
+        progress(n, n, "")?; // cancelado depois da ultima geracao: nada foi trocado ainda
         // arquivo preso por outro programa falha aqui, antes de qualquer troca; so arquivo (uma pasta sumiria com tmp)
         let old = |file: &Path| tmp.join(format!("{}.old", file.file_name().unwrap_or_default().to_string_lossy()));
         let (mut saved, mut placed) = (Vec::new(), Vec::new());
@@ -424,6 +425,7 @@ pub fn export_folder(conn: &Connection, tables: &[String], dir: &Path, progress:
             std::fs::rename(file, old(file)).map(|_| saved.push(file)).map_err(|e| write_error(file, e))
         });
         let moved = moved.and_then(|_| {
+            progress(n, n, "")?; // cancelado entre a copia dos antigos e a troca: o desfazer leva tudo de volta
             files.iter().try_for_each(|file| std::fs::rename(staged(file), file).map(|_| placed.push(file)).map_err(|e| write_error(file, e)))
         });
         if moved.is_err() {

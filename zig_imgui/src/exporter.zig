@@ -314,6 +314,7 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
             }
             // a file held by another program fails here, before anything is replaced
             for (files, had) |f, *h| {
+                try progress.check(); // cancelado: o que ja foi copiado volta pelo errdefer
                 const file = try csvPath(&file_buf, dest, f);
                 const st = Io.Dir.cwd().statFile(io, file, .{}) catch continue;
                 if (st.kind != .file) continue;
@@ -321,6 +322,7 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
                 h.* = true;
             }
             for (files) |f| {
+                try progress.check(); // cancelado entre a copia dos antigos e a troca: o errdefer desfaz
                 try commit(io, try csvPath(&part_buf, work, f), try csvPath(&file_buf, dest, f));
                 placed += 1;
             }
@@ -436,7 +438,8 @@ fn foldEql(x: []const u8, y: []const u8) bool {
 // Extended-A (U+0100-U+017F; I com ponto, i sem ponto, kra, n apostrofado, Y com trema e s longo nao tem par no bloco)
 fn foldCp(c: u21) u21 {
     return switch (c) {
-        'A'...'Z', 0xC0...0xD6, 0xD8...0xDE => c + 0x20,
+        'A'...'Z', 0xC0...0xD6, 0xD8...0xDE, 0x391...0x3A1, 0x3A3...0x3A9, 0x410...0x42F => c + 0x20,
+        0x400...0x40F => c + 0x50, // Cyrillic U+0400-U+040F to U+0450-U+045F
         0x100...0x12F, 0x132...0x137, 0x14A...0x177 => c | 1,
         0x139...0x148, 0x179...0x17E => if (c % 2 == 1) c + 1 else c,
         else => c,
@@ -762,7 +765,7 @@ test "1.5.1: the folder export works in its own temporary folder: the user's a.c
     while (try it.next(t.io)) |e| try t.expect(!std.mem.startsWith(u8, e.name, ".mdb2sql-export-"));
 }
 
-test "1.5.1: two tables whose CSV names are one file for Windows (Greek case) make the folder export fail; nothing is overwritten" {
+test "1.5.1: two tables whose CSV names are one file for Windows (Greek case) get distinct CSV files" {
     if (builtin.os.tag != .windows) return error.SkipZigTest;
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
@@ -773,18 +776,20 @@ test "1.5.1: two tables whose CSV names are one file for Windows (Greek case) ma
     try tmp.dir.createDirPath(t.io, "pasta");
     try tmp.dir.writeFile(t.io, .{ .sub_path = "pasta/old.csv", .data = "old" });
     var b1: [256]u8 = undefined;
-    // "Α" (U+0391) e "α" (U+03B1): Α.csv e α.csv sao o mesmo arquivo no Windows
+    // "Α" (U+0391) e "α" (U+03B1): o segundo ganha " (2)", ja que os dois sao o mesmo arquivo no Windows
     const items = [_]Select{ .{ .sql = "SELECT 1 AS n", .sheet = "\u{391}" }, .{ .sql = "SELECT 2 AS n", .sheet = "\u{3B1}" } };
-    if (bundle(&db, t.io, .csv_dir, &items, dbm.tmpPath(&b1, &tmp, "pasta"), &p, 0)) |_| return error.TestUnexpectedResult else |_| {}
-    var cbuf: [16]u8 = undefined;
+    try t.expectEqual(2, try bundle(&db, t.io, .csv_dir, &items, dbm.tmpPath(&b1, &tmp, "pasta"), &p, 0));
+    var cbuf: [32]u8 = undefined;
+    try t.expectEqualStrings("\xEF\xBB\xBFn\r\n1\r\n", try tmp.dir.readFile(t.io, "pasta/\u{391}.csv", &cbuf));
+    try t.expectEqualStrings("\xEF\xBB\xBFn\r\n2\r\n", try tmp.dir.readFile(t.io, "pasta/\u{3B1} (2).csv", &cbuf));
     try t.expectEqualStrings("old", try tmp.dir.readFile(t.io, "pasta/old.csv", &cbuf));
-    // so o old.csv na pasta (nem CSV novo nem a pasta temporaria)
+    // so os tres arquivos na pasta (nem a pasta temporaria)
     var folder = try tmp.dir.openDir(t.io, "pasta", .{ .iterate = true });
     defer folder.close(t.io);
     var it = folder.iterate();
     var n: usize = 0;
-    while (try it.next(t.io)) |e| : (n += 1) try t.expectEqualStrings("old.csv", e.name);
-    try t.expectEqual(1, n);
+    while (try it.next(t.io)) |e| : (n += 1) try t.expect(!std.mem.startsWith(u8, e.name, ".mdb2sql-export-"));
+    try t.expectEqual(3, n);
 }
 
 test "1.5.1: a placed CSV that the folder export undo cannot delete keeps the temporary folder, named in the error" {
