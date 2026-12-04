@@ -659,6 +659,31 @@ func (m *DBManager) hasRowID(table string) (bool, error) {
 	return m.rowIDIn(table, schema)
 }
 
+// allSchemas reads the columns of every table of the open file in one query, as the other versions (one PRAGMA per
+// table: 287 statements prepared before the first Advanced Search). A table it does not give is read by tableSchema
+func (m *DBManager) allSchemas() {
+	rows, err := m.conn.Query(`SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns
+		WHERE table_catalog = current_database() AND table_schema = current_schema() ORDER BY table_name, ordinal_position`)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	found := map[string][]ColumnSchema{}
+	for rows.Next() {
+		var table string
+		var c ColumnSchema
+		if rows.Scan(&table, &c.Name, &c.Type, &c.Null) != nil {
+			return
+		}
+		found[table] = append(found[table], c)
+	}
+	for table, schema := range found {
+		if _, ok := m.tableSet[table]; ok && rows.Err() == nil {
+			m.schemas.LoadOrStore(table, schema)
+		}
+	}
+}
+
 // rowIDIn is hasRowID for a schema the caller already read: a term search reads each table's schema once, not twice
 func (m *DBManager) rowIDIn(table string, schema []ColumnSchema) (bool, error) {
 	for _, c := range schema {
@@ -666,14 +691,14 @@ func (m *DBManager) rowIDIn(table string, schema []ColumnSchema) (bool, error) {
 			return false, nil
 		}
 	}
-	if _, ok := m.rowIDs.Load(table); ok {
-		return true, nil
+	if kept, ok := m.rowIDs.Load(table); ok {
+		return kept.(bool), nil
 	}
 	rows, err := m.conn.Query("SELECT rowid FROM " + quoteIdent(table) + " LIMIT 0")
+	m.rowIDs.Store(table, err == nil) // a view has none: asked once too
 	if err != nil {
 		return false, nil // no rowid for this table: not an error
 	}
-	m.rowIDs.Store(table, true)
 	return true, rows.Close()
 }
 

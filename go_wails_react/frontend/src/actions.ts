@@ -43,11 +43,12 @@ export function useActions(app: WithDatabase) {
     { label: t('menu.openTyped'), on: !busy, run: openTyped },
     { label: t('menu.reopen'), kbd: 'F5', on: !busy, run: reload },
     { sep: true },
-    { label: t('menu.save'), kbd: 'Ctrl+S', on: !!dbName, run: () => save(false) },
-    { label: t('menu.saveAs'), kbd: 'Ctrl+Shift+S', on: !!dbName, run: () => save(true) },
-    { label: t('menu.export'), on: !!dbName, items: exportItems },
+    // off too while another file opens: their job would take the place, and the Cancel, of the opening
+    { label: t('menu.save'), kbd: 'Ctrl+S', on: !!dbName && !busy, run: () => save(false) },
+    { label: t('menu.saveAs'), kbd: 'Ctrl+Shift+S', on: !!dbName && !busy, run: () => save(true) },
+    { label: t('menu.export'), on: !!dbName && !busy, items: exportItems },
     { sep: true },
-    { label: t('menu.close'), kbd: 'Ctrl+W', on: !!dbName, run: () => closeDatabase() },
+    { label: t('menu.close'), kbd: 'Ctrl+W', on: !!dbName && !busy, run: () => closeDatabase() },
     { sep: true },
     { label: t('menu.exit'), kbd: 'Ctrl+Q', run: () => quit() },
   ];

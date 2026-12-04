@@ -67,7 +67,13 @@ func (a *App) LoadDatabase(dbPath string) ([]string, error) {
 		}
 		return nil, fmt.Errorf("%s: %w", i18n.T("err.openFailed"), err)
 	}
+	a.pendingMu.Lock()
+	old := a.pending
 	a.pending, a.pendingPath, a.pendingSaved, a.pendingStart = p, validatedPath, saved, start
+	a.pendingMu.Unlock()
+	if old != nil { // another opening prepared a file meanwhile: only the last one stays
+		old.Discard()
+	}
 	return p.Tables, nil
 }
 
@@ -75,30 +81,40 @@ func (a *App) LoadDatabase(dbPath string) ([]string, error) {
 // file is deleted, nobody asked) and makes the file LoadDatabase prepared the open one. The UI calls it right after
 // dropping what it showed of the old file: the "cancelled" answers of the reads stopped here are not shown as errors
 func (a *App) SwitchDatabase() {
-	p := a.pending
+	a.pendingMu.Lock()
+	p, path, saved, start := a.pending, a.pendingPath, a.pendingSaved, a.pendingStart
+	a.pending = nil
+	a.pendingMu.Unlock()
 	if p == nil {
 		return
 	}
-	a.pending = nil
 	a.cancelReads()
 	a.dbManager.Switch(p)
 	a.dropConverted()
-	if a.pendingSaved != "" { // the format the saved file was read as: SQLite or DuckDB (standard 13)
-		a.log("log.reused", filepath.Base(a.pendingPath), a.dbManager.Source(), a.pendingSaved)
+	if saved != "" { // the format the saved file was read as: SQLite or DuckDB (standard 13)
+		a.log("log.reused", filepath.Base(path), a.dbManager.Source(), saved)
 	}
-	a.dbName = filepath.Base(a.pendingPath)
-	a.dbPath = a.pendingPath
+	a.dbName = filepath.Base(path)
+	a.dbPath = path
 	if conv := a.dbManager.Converted(); conv != "" {
-		a.converted, a.convertedFrom, a.convertedFromKey = conv, a.pendingPath, accessKey(a.pendingPath)
-		a.log("log.converted", a.dbName, a.dbManager.Source(), time.Since(a.pendingStart).Round(100*time.Millisecond), conv)
+		a.converted, a.convertedFrom, a.convertedFromKey = conv, path, accessKey(path)
+		a.log("log.converted", a.dbName, a.dbManager.Source(), time.Since(start).Round(100*time.Millisecond), conv)
 	}
 	a.updateTitle()
 }
 
+// DropPending: the UI cancelled the opening when Go had already prepared the file (Cancel in its first instants)
+func (a *App) DropPending() {
+	a.dropPending()
+}
+
 // dropPending closes a file LoadDatabase prepared that was never switched to (another opening, the app is leaving)
 func (a *App) dropPending() {
-	if a.pending != nil {
-		a.pending.Discard()
-		a.pending = nil
+	a.pendingMu.Lock()
+	p := a.pending
+	a.pending = nil
+	a.pendingMu.Unlock()
+	if p != nil {
+		p.Discard()
 	}
 }

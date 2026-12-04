@@ -1153,6 +1153,10 @@ def test_sql_templates_menu_inserts_without_erasing_and_never_runs(qtbot, window
     window.sql_edit.setPlainText("SELECT 1 \n")
     actions[0].trigger()
     assert window.sql_edit.toPlainText() == f'SELECT 1;\n\nSELECT * FROM "{table}" LIMIT 100;'
+    # depois de um comentario "--" no fim, o ponto e virgula vai na linha de baixo (na mesma linha o comentario o engoliria)
+    window.sql_edit.setPlainText("SELECT 1; -- a;")
+    actions[0].trigger()
+    assert window.sql_edit.toPlainText() == f'SELECT 1; -- a;\n;\n\nSELECT * FROM "{table}" LIMIT 100;'
     window.sql_edit.setPlainText(f'SELECT * FROM "{table}" LIMIT 100;')
     assert window._sql_request == requests and window.sql_model.rowCount() == 0  # nunca executa sozinho
     window.set_language("pt_BR")

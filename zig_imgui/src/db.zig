@@ -550,6 +550,31 @@ pub const Db = struct {
         // um SELECT pode chamar uma funcao de tabela que anexa outro banco (sqlite_attach cria views e abre o arquivo):
         // recusado antes de preparar
         if (callsAttach(sql)) return error.SqlReadOnly;
+        // varios comandos (um modelo inserido depois do SQL que ja estava na caixa): cada um e preparado e classificado
+        // sozinho pelo DuckDB, todos antes de qualquer um rodar; o resultado e o do ultimo, como nas outras 3
+        var total: usize = 0;
+        var it: query.Statements = .{ .rest = sql };
+        while (it.next()) |_| total += 1;
+        if (total < 2) return self.runOne(sql);
+        for ([_]bool{ false, true }) |running| {
+            it = .{ .rest = sql };
+            var left = total;
+            while (it.next()) |text| : (left -= 1) {
+                const one = try self.gpa.dupeSentinel(u8, text, 0);
+                defer self.gpa.free(one);
+                if (!running) {
+                    if (!readsOnly(try self.statementType(one))) return error.SqlReadOnly;
+                    continue;
+                }
+                var grid = try self.runOne(one);
+                if (left == 1) return grid;
+                grid.deinit();
+            }
+        }
+        unreachable;
+    }
+
+    fn runOne(self: *Db, sql: [:0]const u8) Error!Grid {
         const ty = try self.statementType(sql);
         if (!readsOnly(ty)) return error.SqlReadOnly;
         if (ty != c.DUCKDB_STATEMENT_TYPE_EXPLAIN) return self.run(sql, &.{});
@@ -871,8 +896,17 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
         grid.deinit();
     } else |_| {}
     try t.expectError(error.DuckDb, db.exec("SELECT * FROM memory.main.sneaky"));
-    // varios comandos de uma vez nunca rodaram na aba SQL (o DuckDB recusa ao preparar)
-    try t.expectError(error.DuckDb, db.runReadOnly("SELECT 1; DROP TABLE people"));
+    // varios comandos (um modelo inserido depois do SQL que ja estava na caixa, 1.5.1): cada um passa pelo filtro antes
+    // de qualquer um rodar; so de leitura, rodam e o resultado e o do ultimo, como nas outras 3
+    try t.expectError(error.SqlReadOnly, db.runReadOnly("SELECT 1; DROP TABLE people"));
+    try t.expectError(error.SqlReadOnly, db.runReadOnly("EXPLAIN ANALYZE CREATE TABLE memory.main.sneaky AS SELECT 1 AS a; DROP TABLE people"));
+    try t.expectError(error.DuckDb, db.exec("SELECT * FROM memory.main.sneaky")); // nenhum rodou
+    {
+        var last = try db.runReadOnly("SELECT ';' AS one; -- nota; com ponto e virgula\n\nSELECT count(*) AS n FROM people;\n");
+        defer last.deinit();
+        try t.expectEqualStrings("n", last.columns[0]);
+        try t.expectEqualStrings("4", last.rows[0][0].?);
+    }
     // SQL errado: o erro do DuckDB, como antes
     try t.expectError(error.DuckDb, db.runReadOnly("SELEC 1"));
     try t.expect(std.mem.indexOf(u8, db.lastError(), "syntax error") != null);

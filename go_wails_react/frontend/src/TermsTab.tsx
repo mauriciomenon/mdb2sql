@@ -91,7 +91,7 @@ export function TermsTab({ app }: { app: AppCtx }) {
   const { num, openMenu, setPrefsOpen, setTermsTable, setTermsText, t, termGrid, termsRef, termsRes } = app;
   const { termsTable, termsText, tn, view, viewName, copyText, exportTerms, formats, canSearchTerms } = app;
   const { clearTerms, copyHits, inputLines, notFound, runTerms, termsFound, termsHits, termsKeys, gridKeys } = app;
-  const { toggleMenu, match, termsScope } = app;
+  const { toggleMenu, match, termsScope, busy } = app;
   return (
     <>
       {/* Advanced Search (standard 22, mockup v8), top to bottom: the label and the terms (Enter searches, Ctrl+Enter
@@ -168,7 +168,7 @@ export function TermsTab({ app }: { app: AppCtx }) {
             <button disabled={!termsFound} onClick={copyHits}>
               <Sized text={t('terms.copyRows')} all={SAME_BUTTONS} />
             </button>
-            <button className="primary" disabled={!termsFound} onClick={() => exportTerms('xlsx')}>
+            <button className="primary" disabled={!termsFound || busy} onClick={() => exportTerms('xlsx')}>
               <Sized text={t('terms.save')} all={SAME_BUTTONS} />
             </button>
           </div>

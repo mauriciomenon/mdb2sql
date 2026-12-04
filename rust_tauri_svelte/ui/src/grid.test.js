@@ -300,6 +300,8 @@ test('1.5.0: os 7 modelos da aba SQL com a tabela e a 1a coluna; sem tabela, a p
   for (const [key] of SQL_TEMPLATES) assert.doesNotMatch(sqlTemplate(key, 'T', 'C', pt), /[{}]|^(?!SELECT )/, key);
   // o SQL que ja estava sem ponto e virgula ganha um: os dois comandos rodam (1.5.1; dava erro de sintaxe)
   assert.deepEqual([withTemplate('', 'X'), withTemplate(' \n', 'X'), withTemplate('SELECT 1 \n', 'X'), withTemplate('SELECT 1;', 'X')], ['X', 'X', 'SELECT 1;\n\nX', 'SELECT 1;\n\nX']);
+  // depois de um comentario "--" no fim, o ponto e virgula vai na linha de baixo (na mesma linha o comentario o engoliria)
+  assert.deepEqual([withTemplate('SELECT 1 -- a', 'X'), withTemplate('SELECT 1; -- a;', 'X')], ['SELECT 1 -- a\n;\n\nX', 'SELECT 1; -- a;\n;\n\nX']);
 });
 
 test('revisao 30/11: copiar no Windows com CRLF, como Python e Zig (log, celula, linhas); fora dele, o texto como esta', () => {

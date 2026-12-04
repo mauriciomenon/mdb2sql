@@ -7,7 +7,7 @@ export function useExporting(app: WithTable) {
   const { dbName, filters, resultSql, rowCount, selectedTable, setExportAsk, setJob, setOpenMenu, setProgress } = app;
   const { shownFind, shownTable, t, tables, tableSearch, termsRes, failAs, setError, setStatus, markList } = app;
   const { jobCancelled, warn } = app;
-  const { shownHits } = app;
+  const { shownHits, busy } = app;
   // every export and File > Save ask for the file in Go (native dialog) and run there, with progress events and
   // Cancel; what = the name the status bar and the exit question give it. Returns the file written ("" = none).
   async function runExport(what: string, call: () => Promise<string> | undefined, save = false) {
@@ -54,7 +54,7 @@ export function useExporting(app: WithTable) {
   const exportMarked = (format: string) => runExport(shownTable, () => bridge?.ExportMarked?.(shownTable, format, markList));
   const exportTerms = (format: string) => termsRes && runExport(dbName, () => bridge?.ExportTerms?.(termsRes.res, termsRes.contains, format));
   // the formats of one export: CSV... / Excel (.xlsx)... (and SQLite, DuckDB for the term search report)
-  const formats = (list: string[], run: (format: string) => unknown): MenuItem[] => list.map((f) => ({ label: t(`export.${f}`), run: () => run(f) }));
+  const formats = (list: string[], run: (format: string) => unknown): MenuItem[] => list.map((f) => ({ label: t(`export.${f}`), on: !busy, run: () => run(f) }));
   // the export list (standard item 28), the same under File > Export and the Export... button: a fixed list, what
   // does not apply now is disabled
   const exportItems: MenuItem[] = [

@@ -303,7 +303,7 @@ test('main.rs: no command runs blocking work on the async runtime threads', () =
 // e da espera ao abrir: cancelar no backend, progresso e Cancelar discreto na barra de baixo, pergunta do Esc (decisao 5);
 // e da extracao do mdbtools por duas instancias (access.rs place)
 test('structure caps: source total, test total and the two main files', () => {
-  const CAPS = { source: 9490, tests: 6073, 'src/main.rs': 867, 'ui/src/App.svelte': 288 };
+  const CAPS = { source: 9468, tests: 6064, 'src/main.rs': 863, 'ui/src/App.svelte': 288 };
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;
   const files = ['src', 'ui/src'].flatMap((dir) => readdirSync(new URL(dir, root), { recursive: true }).map((f) => `${dir}/${f.replaceAll('\\', '/')}`)).filter((f) => /\.(rs|svelte|js|css)$/.test(f));

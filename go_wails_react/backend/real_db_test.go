@@ -83,6 +83,7 @@ func TestRealDB_OpenAllFormats(t *testing.T) {
 				if m.Source() != c.source {
 					t.Fatalf("source %q, want %q", m.Source(), c.source)
 				}
+				sameSchemas(t, m)
 				counts := rowCounts(t, m)
 				total := 0
 				for _, n := range counts {

@@ -94,7 +94,12 @@ export function sqlTemplate(key, table, column, t) {
   return SQL_TEMPLATES.find(([k]) => k === key)[1].replace(/\{(\w+)\}/g, (_, w) => words[w]);
 }
 // um modelo na caixa do SQL: sozinho na caixa vazia, senao no fim depois de uma linha em branco (o SQL de antes com ";")
-export const withTemplate = (sql, tpl) => (sql.trim() ? `${sql.trimEnd().replace(/;?$/, ';')}\n\n${tpl}` : tpl);
+// depois de um comentario "--" o ";" vai na linha de baixo: na mesma linha o comentario o engoliria
+export function withTemplate(sql, tpl) {
+  const kept = sql.trimEnd();
+  const end = /--[^\n]*$/.test(kept) ? '\n;' : kept.endsWith(';') ? '' : ';';
+  return kept ? `${kept}${end}\n\n${tpl}` : tpl;
+}
 
 export function parseTerms(text, ignore = { blank: true, dash: true }) {
   const seen = new Set();

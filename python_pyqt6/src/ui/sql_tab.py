@@ -83,7 +83,9 @@ class SqlTab:
             # o SQL que ja estava termina com ; (os dois comandos rodam): troca so os espacos do fim
             cursor.movePosition(QTextCursor.MoveOperation.End)
             cursor.movePosition(QTextCursor.MoveOperation.Left, QTextCursor.MoveMode.KeepAnchor, len(text) - len(kept))
-            cursor.insertText(("" if kept.endswith(";") else ";") + "\n\n" + sql)
+            # depois de um comentario "--" o ; vai na linha de baixo: na mesma linha o comentario o engoliria
+            end = "\n;" if "--" in kept.rsplit("\n", 1)[-1] else "" if kept.endswith(";") else ";"
+            cursor.insertText(end + "\n\n" + sql)
         else:
             cursor.select(QTextCursor.SelectionType.Document)
             cursor.insertText(sql)

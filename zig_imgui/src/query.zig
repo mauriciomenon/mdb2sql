@@ -351,6 +351,45 @@ pub const sql_templates = [_][2][]const u8{
 
 pub const TemplateWords = struct { table: []const u8, column: []const u8, text: []const u8, empty: []const u8 };
 
+// Os comandos de um texto SQL, um por vez (sem o ";"); pedacos so com espaco ou comentario sao pulados. O ";" dentro de
+// texto ('...'), de nome ("..."), de $$...$$ ou de comentario nao separa.
+// !T: only to hand DuckDB one statement at a time (its C API prepares one): each piece is prepared and classified by
+// DuckDB alone before it runs, so a wrong cut can only give an error, never run a write.
+pub const Statements = struct {
+    rest: []const u8,
+
+    pub fn next(self: *Statements) ?[]const u8 {
+        while (self.rest.len > 0) {
+            const sql = self.rest;
+            var content = false;
+            var i: usize = 0;
+            while (i < sql.len and sql[i] != ';') {
+                const ch = sql[i];
+                const tail = sql[i..];
+                if (std.mem.startsWith(u8, tail, "--")) {
+                    i = std.mem.indexOfScalarPos(u8, sql, i, '\n') orelse sql.len;
+                } else if (std.mem.startsWith(u8, tail, "/*")) {
+                    i = if (std.mem.indexOfPos(u8, sql, i + 2, "*/")) |e| e + 2 else sql.len;
+                } else {
+                    content = content or !std.ascii.isWhitespace(ch);
+                    const close: []const u8 = if (ch == '\'' or ch == '"') tail[0..1] else if (ch == '$') dollarTag(tail) else "";
+                    i = if (close.len == 0) i + 1 else if (std.mem.indexOfPos(u8, sql, i + close.len, close)) |e| e + close.len else sql.len;
+                }
+            }
+            self.rest = sql[@min(i + 1, sql.len)..];
+            if (content) return sql[0..i];
+        }
+        return null;
+    }
+
+    // "$$" ou "$nome$" no inicio de `tail` (o que abre um texto entre cifroes); "" se nao for (um parametro $1)
+    fn dollarTag(tail: []const u8) []const u8 {
+        var end: usize = 1;
+        while (end < tail.len and (std.ascii.isAlphanumeric(tail[end]) or tail[end] == '_')) end += 1;
+        return if (end < tail.len and tail[end] == '$') tail[0 .. end + 1] else "";
+    }
+};
+
 // !T: The SQL box after a template goes in: the box as it is, a blank line and the template at the end (alone when the
 // box is empty); nothing is erased. Table and column go as quoted identifiers.
 pub fn withTemplate(a: Allocator, box: []const u8, template: []const u8, w: TemplateWords) Allocator.Error![]u8 {
@@ -359,7 +398,10 @@ pub fn withTemplate(a: Allocator, box: []const u8, template: []const u8, w: Temp
     const kept = std.mem.trimEnd(u8, box, " \t\r\n");
     if (kept.len > 0) { // o SQL que ja estava termina com ; (os dois comandos rodam), depois uma linha em branco
         try out.appendSlice(a, kept);
-        try out.appendSlice(a, if (kept[kept.len - 1] == ';') "\n\n" else ";\n\n");
+        // depois de um comentario "--" o ; vai na linha de baixo: na mesma linha o comentario o engoliria
+        const last_line = kept[if (std.mem.lastIndexOfScalar(u8, kept, '\n')) |n| n + 1 else 0..];
+        const commented = std.mem.indexOf(u8, last_line, "--") != null;
+        try out.appendSlice(a, if (commented) "\n;\n\n" else if (kept[kept.len - 1] == ';') "\n\n" else ";\n\n");
     }
     var rest = template;
     while (std.mem.indexOfScalar(u8, rest, '{')) |open| {
@@ -473,6 +515,19 @@ test "unknown table and column are rejected, identifiers are quoted" {
     try t.expectEqualStrings("DESCRIBE \"odd\"\"name\"", s);
 }
 
+test "1.5.1: the statements of a SQL text, one at a time; a semicolon in text, a name or a comment does not cut" {
+    const sql = "SELECT ';' AS \"a;b\", $$x;y$$, $t$;$t$ -- n;ota\n;; /* c;c */ ;\n SELECT $1 ; -- fim;\n";
+    var it: Statements = .{ .rest = sql };
+    try t.expectEqualStrings("SELECT ';' AS \"a;b\", $$x;y$$, $t$;$t$ -- n;ota\n", it.next().?);
+    try t.expectEqualStrings("\n SELECT $1 ", it.next().?);
+    try t.expectEqual(null, it.next());
+    it = .{ .rest = " \n-- so um comentario" };
+    try t.expectEqual(null, it.next());
+    it = .{ .rest = "SELECT 'aberto; SELECT 2" }; // texto que nao fecha: um pedaco so (o DuckDB da o erro)
+    try t.expectEqualStrings("SELECT 'aberto; SELECT 2", it.next().?);
+    try t.expectEqual(null, it.next());
+}
+
 test "1.5.0: SQL templates with the table and its first column quoted; the box keeps its text, the template after a blank line" {
     const words: TemplateWords = .{ .table = "a\"b", .column = "c d", .text = "texto", .empty = "vazios" };
     const alone = try withTemplate(t.allocator, " \n", sql_templates[1][1], words);
@@ -482,6 +537,10 @@ test "1.5.0: SQL templates with the table and its first column quoted; the box k
     const after = try withTemplate(t.allocator, "SELECT 1 \n", sql_templates[6][1], words);
     defer t.allocator.free(after);
     try t.expectEqualStrings("SELECT 1;\n\nSELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE \"c d\" IS NULL OR trim(CAST(\"c d\" AS VARCHAR)) = '') AS vazios FROM \"a\"\"b\";", after);
+    // depois de um comentario "--" no fim, o ponto e virgula vai na linha de baixo (na mesma linha o comentario o engoliria)
+    const commented = try withTemplate(t.allocator, "SELECT 1; -- a;", sql_templates[0][1], words);
+    defer t.allocator.free(commented);
+    try t.expectEqualStrings("SELECT 1; -- a;\n;\n\nSELECT * FROM \"a\"\"b\" LIMIT 100;", commented);
     try t.expectEqual(7, sql_templates.len);
     for (sql_templates) |tp| { // so leitura e nenhuma palavra sem trocar
         const sql = try withTemplate(t.allocator, "", tp[1], words);

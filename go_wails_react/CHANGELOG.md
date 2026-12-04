@@ -12,8 +12,10 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   Run then reads both commands and shows the result of the last one; it was a syntax error.
 - Python version: the path field shows the file from the start of the opening (command line, Open..., Reload), as
   in the other versions; it stayed empty until the file had opened.
-- Python and Tauri versions: the progress of an opening, an export and a term search reaches the screen at most 5
-  times a second (the first and the last always), as in the Go version; it was one update per table.
+- Zig version, SQL tab: several read-only commands in the box run and the result shown is the one of the last, as
+  in the other versions; it refused more than one command.
+- Go version: the first Advanced Search after opening a file reads the columns of all the tables in one query, as
+  the other versions; it asked table by table. A table without a row id is asked about it once.
 - Go and Tauri versions: Cancel pressed in the first instants of an opening is no longer lost; the file does not
   open and the one open before stays.
 - Python and Tauri versions: leaving the program while another file opens stops that opening, as in the Go

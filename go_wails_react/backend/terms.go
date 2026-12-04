@@ -209,6 +209,9 @@ func (m *DBManager) SearchTerms(ctx context.Context, lines []string, contains bo
 	if table != "" {
 		tables = []string{table}
 	}
+	if table == "" {
+		m.allSchemas()
+	}
 	counts := make([]map[int]int, len(tables)) // per table: position of the term -> rows
 	for i, tb := range tables {
 		if err := ctx.Err(); err != nil {

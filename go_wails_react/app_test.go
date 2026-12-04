@@ -224,6 +224,13 @@ func TestLoadDatabase_ReportsRealFileNameFromEnv(t *testing.T) {
 	if rows, err := app.GetRowCount("t", nil, ""); err != nil || rows != 0 {
 		t.Fatalf("the open file must answer while another is prepared: %d rows (%v)", rows, err)
 	}
+	// Cancel pressed in the first instants, which only the UI saw: it asks Go to close the prepared file at once
+	if app.DropPending(); app.pending != nil {
+		t.Fatal("DropPending kept the prepared file")
+	}
+	if _, err := app.LoadDatabase(dbPath); err != nil || app.pending == nil {
+		t.Fatalf("prepare again: %v", err)
+	}
 	app.shutdown(context.Background())
 	if err := os.Remove(dbPath); err != nil || app.pending != nil {
 		t.Fatalf("after leaving the file is still held: %v", err)

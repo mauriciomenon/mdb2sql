@@ -7,7 +7,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import { vi, beforeEach } from 'vitest';
 import App from './App.tsx';
 import { columnCellWidth } from './dialogs';
-import { aboutLines, clampLogHeight, clipText, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, termLines, groupDigits, rowKey, rowToTsv, searchRows, sqlTemplates, statusLine, tsvField, withFilter } from './logic';
+import { aboutLines, clampLogHeight, clipText, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, termLines, groupDigits, rowKey, rowToTsv, searchRows, sqlTemplates, statusLine, tsvField, withFilter, withTemplate } from './logic';
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
 const tables = ['RANGER_SOACCU', 'RANGER_SOGEN'];
@@ -1310,6 +1310,11 @@ describe('App IPC flow', () => {
     const names = () => [...document.querySelectorAll('.table-item .name')].map((el) => el.textContent);
     await open();
     expect(names()).toEqual(tables);
+    // while the other file opens, Save, Save as, Export and Close of the open one wait, as in Python and Tauri: their job
+    // would take the place (and the Cancel) of the opening; the exports of the context menus and of the Terms tab too
+    fireEvent.click(screen.getByRole('button', { name: 'File' }));
+    expect(['menu.save', 'menu.saveAs', 'menu.export', 'menu.close'].map((k) => fileItem(k).disabled)).toEqual([true, true, true, true]);
+    esc();
     await act(async () => refuse(new Error('boom')));
     await waitFor(() => expect(status().textContent).not.toBe('Opening: DB3.accdb'));
     expect([names(), SwitchDatabase.mock.calls.length]).toEqual([tables, 0]);
@@ -1319,11 +1324,12 @@ describe('App IPC flow', () => {
     expect(SwitchDatabase.mock.calls.length).toBe(1);
     // Cancel pressed before Go had the opening to stop (its first milliseconds): the file that opens then is not shown
     CancelJob.mockImplementation(async () => {});
+    const DropPending = (window.go.main.App.DropPending = vi.fn(async () => {}));
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await act(async () => finish(['LATE']));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull());
-    expect([names(), SwitchDatabase.mock.calls.length]).toEqual([['OTHER'], 1]);
+    expect([names(), SwitchDatabase.mock.calls.length, DropPending.mock.calls.length]).toEqual([['OTHER'], 1, 1]);
     expect(LANGS.map((l) => translate(l, 'dlg.openCancel', 'x'))).toEqual(['Cancel opening x?', 'Cancelar a abertura de x?', '¿Cancelar la apertura de x?']);
     expect(LANGS.map((l) => translate(l, 'status.openCancelled', 'x'))).toEqual(['Opening cancelled: x', 'Abertura cancelada: x', 'Apertura cancelada: x']);
   });
@@ -2485,6 +2491,8 @@ describe('App IPC flow', () => {
     fireEvent.click(button);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Preview rows' }));
     expect(box).toHaveValue('SELECT 1;\n\nSELECT * FROM "RANGER_SOACCU" LIMIT 100;');
+    // after a "--" comment at the end the semicolon goes on the next line (on the same line the comment would swallow it)
+    expect([withTemplate('SELECT 1 -- a', 'X'), withTemplate('SELECT 1; -- a;', 'X')]).toEqual(['SELECT 1 -- a\n;\n\nX', 'SELECT 1; -- a;\n;\n\nX']);
     expect(RunQuery).not.toHaveBeenCalled();
   });
 

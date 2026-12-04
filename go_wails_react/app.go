@@ -46,6 +46,7 @@ type App struct {
 	settings  Settings
 	// LoadDatabase opened this file beside the open one, which keeps answering until SwitchDatabase: the file asked for,
 	// the SQLite or DuckDB saved from it that was opened in its place ("" = none) and when the opening began
+	pendingMu                 sync.Mutex // the three fields below: LoadDatabase, SwitchDatabase and shutdown may meet
 	pending                   *backend.Prepared
 	pendingPath, pendingSaved string
 	pendingStart              time.Time

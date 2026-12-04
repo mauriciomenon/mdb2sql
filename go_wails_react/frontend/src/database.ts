@@ -138,6 +138,7 @@ export function useDatabase(app: WithDialogs) {
       const bridge = getWailsBridge(t);
       const tableList = (await bridge.LoadDatabase(path)) ?? []; // opened beside the open file, which still answers
       // Cancel pressed before Go had the opening to stop: no switch (Go drops the file at the next opening or on exit)
+      if (jobCancelled.current) await bridge.DropPending?.();
       if (jobCancelled.current) throw new Error(t('status.openCancelled', path.split(/[\\/]/).pop()));
       clearDatabase(); // first: SwitchDatabase stops the old file's search or query, and their answers must be dropped
       await bridge.SwitchDatabase?.();

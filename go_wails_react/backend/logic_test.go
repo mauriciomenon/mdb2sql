@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -151,6 +152,7 @@ func TestRunQueryResultsAreJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.Close()
+	sameSchemas(t, m) // DECIMAL(10,2), DOUBLE, BOOLEAN, TIMESTAMP
 	res, err := m.RunQuery(context.Background(), `SELECT MAP {1: 'a'} AS m, 'nan'::DOUBLE AS d, 12.5::DECIMAL(5,2) AS dec,
 		'0e7f1b43-9d2c-4f1a-8a50-6f3c3f0b1a2c'::UUID AS u, [1, 2] AS l, {'k': 1} AS s, '\xC3\xA9'::BLOB AS b,
 		TIMESTAMP '2026-07-14 10:20:30' AS ts, 1 AS id, 2 AS id`, 10)
@@ -209,6 +211,9 @@ func TestTableFactsAreReadAgainForAnotherFile(t *testing.T) {
 		for read := 1; read <= 2; read++ { // the second read is the kept one
 			schema, err := m.tableSchema("t")
 			rowID, _ := m.hasRowID("t")
+			if kept, ok := m.rowIDs.Load("t"); !ok || kept != (i == 0) {
+				t.Errorf("file %d: rowid kept as %v (%v), want %v", i+1, kept, ok, i == 0)
+			}
 			if err != nil || len(schema) != 2-i || rowID != (i == 0) {
 				t.Errorf("file %d, read %d: columns %v rowid %v (%v)", i+1, read, schema, rowID, err)
 			}
@@ -240,6 +245,7 @@ func TestOddTableNamesAndPathsWork(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		sameSchemas(t, m)
 		for _, n := range names {
 			schema, e1 := m.GetTableSchema(n)
 			rows, e2 := m.QueryTable(n, 10, "x")
@@ -256,6 +262,20 @@ func TestOddTableNamesAndPathsWork(t *testing.T) {
 			if e := m.ExportDatabase(context.Background(), format, filepath.Join(dir, "out "+filepath.Base(file)+"."+format), noProgress); e != nil {
 				t.Errorf("%s: export %s: %v", filepath.Base(file), format, e)
 			}
+		}
+	}
+}
+
+// 1.5.1: the columns of every table, read in one query, are the ones PRAGMA table_info gives table by table; a
+// table without a rowid is asked once (it was asked again at every search)
+func sameSchemas(t *testing.T, m *DBManager) {
+	t.Helper()
+	m.allSchemas()
+	for _, tb := range m.tableList {
+		kept, _ := m.schemas.LoadAndDelete(tb)
+		one, _ := kept.([]ColumnSchema)
+		if fresh, err := m.tableSchema(tb); err != nil || !slices.Equal(one, fresh) {
+			t.Errorf("%s: columns in one query %v, by PRAGMA %v (%v)", tb, one, fresh, err)
 		}
 	}
 }
