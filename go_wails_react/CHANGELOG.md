@@ -28,7 +28,8 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   program) leaves every file of the folder as it was; the first ones were already replaced and the others kept old.
 - Python, Tauri and Zig versions: two tables whose names differ only in characters a file name cannot have, or only
   in upper and lower case, each get their own file in an export to a folder of CSV files ("name (2).csv"), as in
-  the Go version; the second one wrote over the first one.
+  the Go version; the second one wrote over the first one. In the Zig version this holds for Latin letters; with
+  other letters (Greek, Cyrillic) such an export fails and changes nothing in the folder.
 - The four versions: File > Open starts in the Downloads folder the system gives (also when it was moved), or in the
   folder chosen in Settings > Preferences > General ("Default folder to open databases", with Choose...). It
   started in the last folder used, which an export changed.
@@ -39,8 +40,11 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 - The four versions: a SQLite column declared DECIMAL(p,s) or BOOLEAN takes that type only when every value stored
   in it fits the type (SQLite does not check it); if one does not fit, the column is read and written as stored.
   Before, where a version used the declared type, a value with more decimal places was rounded (1.239 in a
-  DECIMAL(10,2) became 1.24), 2 and -1 in a BOOLEAN became true, and a value too large for the type gave an error
-  (the Tauri version read the whole table as text).
+  DECIMAL(10,2) became 1.24), a value with 16 digits or more could change in its last digit (90782541791057.33 in
+  a DECIMAL(18,2) became 90782541791057.32), 2 and -1 in a BOOLEAN became true, and a value too large for the type
+  gave an error (the Tauri version read the whole table as text).
+- Python version: a SQLite file with a column declared DECIMAL(0,0) or NUMERIC(0,0) opens, with that column read
+  as stored; the file did not open.
 - Go and Zig versions: Save as of a SQLite file keeps the exact value of a REAL column (0.1 became
   0.10000000149011612 and 1e300 gave an error), as in the Python and Tauri versions; in a DuckDB file the column is
   DOUBLE. A converted Access file keeps its Single columns as before.
