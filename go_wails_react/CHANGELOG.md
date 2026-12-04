@@ -77,6 +77,11 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 - Zig version, SQL tab: a comment inside a comment (/* a /* b */ c */) with a semicolon in it runs, as in the other
   versions; it gave a syntax error. A command that attaches a file is refused also after a text between $$ and $$.
   The error line that names the folder with the old CSV files shows a long folder path in full.
+- The four versions, File > Open: the same file types in the same order (All databases, Access, SQLite, DuckDB, All
+  files). The Python and Zig versions named the first one Databases, the Go version had no All files and the DuckDB
+  type of the Zig version also listed .db files.
+- Tauri and Zig versions: in the Preferences windows the OK and Cancel buttons are as far from the last item as in
+  the Python and Go versions; they were closer.
 
 ## 1.5.0 (2026-12-03)
 

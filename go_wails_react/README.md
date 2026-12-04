@@ -178,6 +178,8 @@ come with GTK, so the X server is the only part that can be missing.
 - Writing `.mdb`/`.accdb` is not offered: there is no reliable library to create Access files.
 - SQLite stores decimals as 8-byte floats: Currency/Decimal values are exact up to 15 significant digits (all
   values of the NMR5 files); beyond that they are rounded. Integers are exact.
+- A SQLite file with a view that reads a table no longer in the file (the table was dropped, the view stayed) does not
+  open: the error says `no such table`. Drop that view with another SQLite tool and open the file again.
 - mdbtools 1.0.1 exports an Access zero-length text ("") as NULL; the ODBC reader keeps "".
 - The grid shows at most 1000 rows; search, filters and exports cover every row.
 - Excel dates before 1900 are written as text; cells longer than 32,767 characters are cut by Excel; numbers

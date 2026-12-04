@@ -215,6 +215,8 @@ Other distributions: the warning lists the missing libraries without a command.
   Access file must be in the Windows ANSI code page.
 - SQLite stores decimals as REAL: values with more than 15 significant digits lose the last digits (Access Currency
   up to 100 billion with 4 decimals is exact). The program shows them again as DECIMAL(p,s).
+- A SQLite file with a view that reads a table no longer in the file (the table was dropped, the view stayed) does not
+  open: the error says `no such table`. Drop that view with another SQLite tool and open the file again.
 - Sort works on the loaded rows (100 by default, at most 1000); search and filters run on the whole table.
 - Every file is opened read-only and the SQL tab only reads: changes are made in a saved copy with another tool.
 - Excel limits: text longer than 32,767 characters is cut; dates before 1900 are written as text.

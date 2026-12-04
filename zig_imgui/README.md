@@ -291,6 +291,8 @@ libdecor, which loads GTK; two early starts on WSLg crashed inside it (README-BU
   values are stored as SQLite numbers (REAL, or INTEGER when whole): exact up to 15 significant digits (any value
   below 100 billion with 4 decimals); longer values are rounded to the nearest double. The program reads them as
   DOUBLE. (DB4 and DB3 1 have no Currency and no Numeric with decimals.)
+- A SQLite file with a view that reads a table no longer in the file (the table was dropped, the view stayed) does not
+  open: the error says `no such table`. Drop that view with another SQLite tool and open the file again.
 - The ODBC driver may create a `.laccdb` lock file next to the `.accdb` while it reads it (normal Access behavior).
 - The single executable (Windows) needs `%LOCALAPPDATA%` to be writable.
 - The open and save dialogs block the window while open (running work continues). On Linux without `zenity` there
