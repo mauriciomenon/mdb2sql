@@ -678,6 +678,37 @@ mod tests {
         assert_eq!((types, &rows[0]["x"], &rows[1]["x"]), (vec!["INTEGER".to_string(), "DOUBLE".to_string()], &json!(0.5), &json!(1.0)));
     }
 
+    // 1.5.1 (REVISAO6 C): Salvar como SQLite grava o DECIMAL inteiro como INTEGER exato (em REAL 9007199254740993 virava
+    // 9007199254740992)
+    #[test]
+    fn sqlite_save_writes_an_integral_decimal_exactly() {
+        let dir = tempdir().unwrap();
+        let (path, out) = (dir.path().join("big.sqlite"), dir.path().join("saved.sqlite"));
+        let ddl = "CREATE TABLE big (id INTEGER, i DECIMAL(20,0)); INSERT INTO big VALUES (1, 9007199254740993);";
+        rusqlite::Connection::open(&path).unwrap().execute_batch(ddl).unwrap();
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), "sqlite", &out, &mut ok_progress()).unwrap();
+        let lite = rusqlite::Connection::open(&out).unwrap();
+        let saved: (String, rusqlite::types::Value) = lite.query_row("SELECT typeof(i), i FROM big", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!(saved, ("integer".to_string(), rusqlite::types::Value::Integer(9007199254740993)));
+    }
+
+    // 1.5.1 (REVISAO6 P): DECIMAL declarado alem do DuckDB fica no maior que cabe, como nos outros tres (p ate 38, s ate p)
+    #[test]
+    fn sqlite_decimal_wider_than_duckdb_is_clamped_as_in_the_others() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("w.sqlite");
+        let ddl = "CREATE TABLE w (id INTEGER, a DECIMAL(60,2), b DECIMAL(5,7)); INSERT INTO w VALUES (1, 1.5, 0.5);";
+        rusqlite::Connection::open(&path).unwrap().execute_batch(ddl).unwrap();
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let types: Vec<String> = manager.get_table_schema("w").unwrap().into_iter().map(|c| c.col_type).collect();
+        export::export_folder(&manager.export_connection(&mut ok_progress()).unwrap(), &["w".to_string()], dir.path(), &mut ok_progress()).unwrap();
+        let csv = std::fs::read_to_string(dir.path().join("w.csv")).unwrap();
+        assert_eq!((types, csv.as_str()), (vec!["INTEGER".to_string(), "DECIMAL(38,2)".into(), "DECIMAL(5,5)".into()], "\u{FEFF}id,a,b\r\n1,1.50,0.50000\r\n"));
+    }
+
     #[test]
     fn sqlite_declared_types_map_to_duckdb() {
         assert_eq!(duck_type("REAL_DECIMAL(19,4)"), "DECIMAL(19,4)");
@@ -685,7 +716,9 @@ mod tests {
             ("INTEGER", "INTEGER"),
             ("int(11)", "BIGINT"),
             ("NUMERIC(10, 0)", "DECIMAL(10,0)"),
-            ("decimal(60,2)", "DOUBLE"),
+            ("decimal(60,2)", "DECIMAL(38,2)"),
+            ("decimal(5,7)", "DECIMAL(5,5)"),
+            ("DECIMAL(60)", "DECIMAL(38,0)"),
             ("REAL", "DOUBLE"),
             ("TEXT", "VARCHAR"),
             ("", "VARCHAR"),

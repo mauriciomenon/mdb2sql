@@ -47,8 +47,8 @@ pub(crate) fn duck_type(declared: &str) -> String {
     if (d.starts_with("DECIMAL(") || d.starts_with("NUMERIC(")) && d.ends_with(')') {
         let args: Vec<Option<u32>> = d[8..d.len() - 1].split(',').map(|a| a.trim().parse().ok()).collect();
         return match args.as_slice() {
-            [Some(p)] if (1..=38).contains(p) => format!("DECIMAL({p},0)"),
-            [Some(p), Some(s)] if (1..=38).contains(p) && s <= p => format!("DECIMAL({p},{s})"),
+            [Some(p)] if *p >= 1 => format!("DECIMAL({},0)", p.min(&38)),
+            [Some(p), Some(s)] if *p >= 1 => format!("DECIMAL({},{})", p.min(&38), s.min(p).min(&38)),
             _ => "DOUBLE".to_string(),
         };
     }
@@ -214,7 +214,7 @@ fn misfit(column: &str, duck: &str) -> String {
 }
 
 // NIVEL BASICO: Valor do DuckDB para gravar no SQLite: numero como numero (INTEGER ou REAL; o SQLite nao tem decimal:
-// o DECIMAL vai como REAL e a coluna continua declarada DECIMAL(p,s)), nunca texto; datas e horas como texto ISO
+// o DECIMAL inteiro vai como INTEGER exato, o resto como REAL, e a coluna continua DECIMAL(p,s)), nunca texto; datas ISO
 // shortcut: an integer beyond i64 goes as REAL (about 16 digits kept); store such ids as text only if a database ever
 // needs them exact
 fn duck_to_lite(value: DuckRef) -> LiteValue {
@@ -234,7 +234,10 @@ fn duck_to_lite(value: DuckRef) -> LiteValue {
         DuckRef::Float(f) => LiteValue::Real(f.into()),
         DuckRef::Double(f) => LiteValue::Real(f),
         DuckRef::Blob(b) => LiteValue::Blob(b.to_vec()),
-        DuckRef::Decimal(d) => d.to_string().parse().map_or_else(|_| LiteValue::Text(d.to_string()), LiteValue::Real),
+        DuckRef::Decimal(d) => {
+            let t = d.to_string();
+            t.parse().map(LiteValue::Integer).or_else(|_| t.parse().map(LiteValue::Real)).unwrap_or(LiteValue::Text(t))
+        }
         // data, hora e outros nao numericos: o texto mostrado
         other => LiteValue::Text(json_text(&value_to_json(other))),
     }
