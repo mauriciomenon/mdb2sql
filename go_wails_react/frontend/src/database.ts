@@ -141,9 +141,9 @@ export function useDatabase(app: WithDialogs) {
       if (jobCancelled.current) await bridge.DropPending?.();
       if (jobCancelled.current) throw new Error(t('status.openCancelled', path.split(/[\\/]/).pop()));
       clearDatabase(); // first: SwitchDatabase stops the old file's search or query, and their answers must be dropped
+      setJob((j) => j && { ...j, switched: true }); // Cancel is gone from here on: SwitchDatabase cannot be stopped
       await bridge.SwitchDatabase?.();
       jobCancelled.current = false;
-      setJob((j) => j && { ...j, switched: true });
       // Go knows which file an empty path resolved to (MDB2SQL_DB_PATH or the bundled sample)
       const name = (await bridge.DatabaseName?.()) || path.split(/[\\/]/).pop() || 'sample.duckdb';
       const opened = (await bridge.DatabasePath?.()) || path;
