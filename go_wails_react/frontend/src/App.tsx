@@ -232,7 +232,7 @@ function App() {
     setTermGrid(null);
     if (!termsRes || !termsTable) return;
     Promise.resolve(window.go?.main?.App?.TermRows?.(termsTable, termsRes.res.terms, termsRes.contains, limit))
-      .then((r) => req === termGridReq.current && r && setTermGrid({ columns: r.columns ?? [], rows: r.rows ?? [], more: r.more }))
+      .then((r) => req === termGridReq.current && r && setTermGrid({ ...r, columns: r.columns ?? [], rows: r.rows ?? [] }))
       .catch((err) => req === termGridReq.current && fail(err));
   }, [termsRes, termsTable, limit]);
 

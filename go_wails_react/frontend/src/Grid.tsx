@@ -6,7 +6,7 @@ import { gridText } from './logic';
 // the grid of the Data, SQL and Advanced Search tabs
 export function Grid({ app }: { app: AppCtx }) {
   const { sel, setMenu, setOpenMenu, setSel, setWidths, showNull, sort, t, view, colStyle, gridRows, isMarked } = app;
-  const { numericCols, shownColumns, sortBy, toggleMark } = app;
+  const { numericCols, decimalCols, shownColumns, sortBy, toggleMark } = app;
   // dragging the right edge of a Data header sets the column width (header menu > Size column to fit undoes it)
   function startColResize(e: React.MouseEvent<HTMLElement>, col: string) {
     e.preventDefault();
@@ -65,7 +65,7 @@ export function Grid({ app }: { app: AppCtx }) {
             {shownColumns.map((col) => (
               <td
                 key={col}
-                className={typeof row[col] === 'number' ? 'num' : undefined}
+                className={typeof row[col] === 'number' || (decimalCols.has(col) && row[col] != null) ? 'num' : undefined}
                 style={colStyle(col)}
                 aria-selected={sel?.row === row && sel.col === col ? 'true' : undefined}
                 tabIndex={-1} // focusable: keyboard and UI Automation can select a cell and open its menu (menu key)

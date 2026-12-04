@@ -116,8 +116,13 @@ export function useTable(app: WithSql) {
   const gridRows = useMemo(() => (view === 'sql' ? (result?.rows ?? []) : view === 'terms' ? (termGrid?.rows ?? []) : dataRows), [view, result, termGrid, dataRows]);
   // hidden columns only leave the Data grid: search, copy row and exports still use every column
   const shownColumns = useMemo(() => (view === 'data' ? gridColumns.filter((c) => !hidden.has(c)) : gridColumns), [view, gridColumns, hidden]);
-  // numeric columns are right-aligned, header included (cells: by their value type)
-  const numericCols = useMemo(() => new Set(gridColumns.filter((c) => gridRows.some((r) => typeof r[c] === 'number'))), [gridColumns, gridRows]);
+  // numeric columns are right-aligned, header included (cells: by their value type). A DECIMAL comes as text with its
+  // scale ("1.50"): its columns by the type (Data) or as Go names them (SQL result, rows found)
+  const decimalCols = useMemo(
+    () => new Set(view === 'sql' ? result?.decimal : view === 'terms' ? termGrid?.decimal : schema.filter((c) => c.type.startsWith('DECIMAL')).map((c) => c.name)),
+    [view, result, termGrid, schema],
+  );
+  const numericCols = useMemo(() => new Set(gridColumns.filter((c) => decimalCols.has(c) || gridRows.some((r) => typeof r[c] === 'number'))), [gridColumns, gridRows, decimalCols]);
   const hiddenCount = gridColumns.length - shownColumns.length;
   // a column resized by hand keeps its width and cuts its cells (no "..."); the others fit their content
   const colStyle = (col: string): React.CSSProperties | undefined => {
@@ -135,7 +140,7 @@ export function useTable(app: WithSql) {
   return {
     ...{ searchAll, shownHits, openHit, sortBy, loadTable, applyFilters, setColumnHidden, changeLimit, tableMarks },
     ...{ markList, shownMarked, markCount, onlyShown, isMarked, toggleMark, unmarkAll, tableColumns, dataRows },
-    ...{ gridColumns, gridRows, shownColumns, numericCols, hiddenCount, colStyle, narrowed, pageText },
+    ...{ gridColumns, gridRows, shownColumns, numericCols, decimalCols, hiddenCount, colStyle, narrowed, pageText },
   };
 }
 

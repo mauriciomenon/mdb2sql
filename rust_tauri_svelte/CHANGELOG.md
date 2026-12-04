@@ -16,6 +16,9 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   in the other versions; it refused more than one command.
 - Go version: the first Advanced Search after opening a file reads the columns of all the tables in one query, as
   the other versions; it asked table by table. A table without a row id is asked about it once.
+- Go version: a DECIMAL value shows every digit of its scale (1.50, it was 1.5) in the grid, in a copy and in a
+  CSV file, as in the other versions. Its type and its value in the SQLite, DuckDB and Excel files written are the
+  same as before.
 - Go and Tauri versions: Cancel pressed in the first instants of an opening is no longer lost; the file does not
   open and the one open before stays.
 - Python and Tauri versions: leaving the program while another file opens stops that opening, as in the Go

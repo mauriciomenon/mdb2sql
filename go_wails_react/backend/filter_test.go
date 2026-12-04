@@ -93,6 +93,7 @@ func TestTableFilters(t *testing.T) {
 		{"injection text is just a value", []Filter{{sigla, `x' OR '1'='1`}}, "", 1},
 		{"null", []Filter{{sigla, nil}}, "", 1},
 		{"integer", []Filter{{"id", 3.0}}, "", 1}, // JSON numbers reach Go as float64
+		{"decimal, as the grid shows it (1.5.1: text with its scale)", []Filter{{"valor", "12.34"}}, "", 1},
 		{"beyond the loaded rows", []Filter{{sigla, "U18A"}}, "", 1},
 		{"two filters are ANDed", []Filter{{sigla, "U9A"}, {"valor", nil}}, "", 1},
 		{"no match", []Filter{{sigla, "u9a"}}, "", 0},
@@ -292,7 +293,7 @@ func TestBigNumbersKeepDigits(t *testing.T) {
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("rows %d %v", len(rows), err)
 	}
-	want := map[string]any{"i": "9007199254740993", "u": "18446744073709551615", "d": "123456789012345678.91", "small": 12.3, "n": 7.0}
+	want := map[string]any{"i": "9007199254740993", "u": "18446744073709551615", "d": "123456789012345678.91", "small": "12.30", "n": 7.0}
 	for col, w := range want {
 		if got := uiValue(t, rows[0][col]); got != w {
 			t.Errorf("%s: UI gets %#v, want %#v", col, got, w)

@@ -163,7 +163,7 @@ func TestRunQueryResultsAreJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("not JSON: %v", err)
 	}
-	for _, want := range []string{`"d":"NaN"`, `"dec":12.5`, `"u":"0e7f1b43-9d2c-4f1a-8a50-6f3c3f0b1a2c"`, `"ts":"2026-07-14 10:20:30"`, `"id (2)":2`, `"b":"é"`} {
+	for _, want := range []string{`"d":"NaN"`, `"dec":"12.50"`, `"decimal":["dec"]`, `"u":"0e7f1b43-9d2c-4f1a-8a50-6f3c3f0b1a2c"`, `"ts":"2026-07-14 10:20:30"`, `"id (2)":2`, `"b":"é"`} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("%s missing in %s", want, data)
 		}
@@ -522,7 +522,7 @@ func TestExportTableCSVAndDatabases(t *testing.T) {
 	}
 	data, _ := os.ReadFile(csvPath)
 	want := "\xEF\xBB\xBFid,valor,x,nome,ok,em\r\n1,12.34,0.5,\"LÍMITE \"\"a\"\", b\",true,2026-07-14 10:20:30\r\n" +
-		"2,,,,,\r\n3,-1,1000000,,false,2026-01-02\r\n"
+		"2,,,,,\r\n3,-1.00,1000000,,false,2026-01-02\r\n"
 	if string(data) != want {
 		t.Errorf("csv:\n%q\nwant\n%q", data, want)
 	}
@@ -572,6 +572,14 @@ func TestExportTableCSVAndDatabases(t *testing.T) {
 		}
 		tables, _ := back.ListTables()
 		res, err := back.RunQuery(context.Background(), `SELECT nome FROM "Pontos A" WHERE id = 1`, 5)
+		// 1.5.1: the screen shows a DECIMAL as text with its scale; the file written keeps its type and its value
+		typed := `SELECT typeof(valor) || ' ' || CAST(valor AS VARCHAR) AS k FROM "Pontos A" WHERE id = 3`
+		if format == "sqlite" {
+			typed = `SELECT * FROM sqlite_query('src', 'SELECT p.type || '' '' || typeof(valor) || '' '' || valor AS k FROM pragma_table_info(''Pontos A'') p, "Pontos A" WHERE p.name = ''valor'' AND id = 3')`
+		}
+		if kind, e := back.RunQuery(context.Background(), typed, 5); e != nil || kind.Rows[0]["k"] != map[string]string{"duckdb": "DECIMAL(10,2) -1.00", "sqlite": "DECIMAL(10,2) integer -1"}[format] {
+			t.Errorf("%s: DECIMAL written as %v (%v)", format, kind.Rows, e)
+		}
 		back.Close()
 		if err != nil || len(tables) != 3 || res.Rows[0]["nome"] != `LÍMITE "a", b` {
 			t.Errorf("%s: tables %v, rows %v, %v", format, tables, res.Rows, err)

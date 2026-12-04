@@ -20,7 +20,7 @@ export function useSql(app: WithSettings) {
       if (!bridge.RunQuery) throw new Error(t('err.bridge'));
       const res = await bridge.RunQuery(sql, rowLimit);
       if (req !== sqlReq.current) return;
-      setResult({ columns: res.columns ?? [], rows: res.rows ?? [], more: res.more });
+      setResult({ ...res, columns: res.columns ?? [], rows: res.rows ?? [] });
       setResultSql(sql);
       // a query that ran fine takes the earlier SQL error off the status bar and beside Run (the log keeps it)
       setSqlError('');

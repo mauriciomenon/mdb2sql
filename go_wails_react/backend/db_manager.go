@@ -237,13 +237,7 @@ func jsonValue(v any) any {
 			return strconv.FormatUint(x, 10)
 		}
 	case duckdb.Decimal:
-		f := x.Float64()
-		exact, ok1 := new(big.Rat).SetString(x.String())
-		shown, ok2 := new(big.Rat).SetString(strconv.FormatFloat(f, 'g', -1, 64))
-		if ok1 && ok2 && exact.Cmp(shown) != 0 {
-			return x.String()
-		}
-		return f
+		return decimalText(x)
 	case *big.Int:
 		return x.String()
 	case float64:
@@ -261,10 +255,19 @@ func jsonValue(v any) any {
 }
 
 // cellString is the text form of a value for CSV, the UI and copy (dates without a zero time part)
+// decimalText: a DECIMAL with every digit of its scale ("1.50"), as the other versions show it in the grid, in a copy
+// and in a CSV; it went as a number (1.5), and the driver's own text drops the zeros at the end
+func decimalText(d duckdb.Decimal) string {
+	unit := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(d.Scale)), nil)
+	return new(big.Rat).SetFrac(d.Value, unit).FloatString(int(d.Scale))
+}
+
 func cellString(v any) string {
 	switch x := v.(type) {
 	case nil:
 		return ""
+	case duckdb.Decimal:
+		return decimalText(x)
 	case string:
 		return x
 	case duckdb.UUID:
@@ -301,6 +304,7 @@ type QueryResult struct {
 	Columns []string         `json:"columns"`
 	Rows    []map[string]any `json:"rows"`
 	More    bool             `json:"more"` // more rows than the limit
+	Decimal []string         `json:"decimal"` // its DECIMAL columns: text with the scale, still numbers for the grid
 }
 
 // queryer runs a SELECT: the connection pool, or the one connection of a SQL tab query (readOnlyConn)
@@ -336,7 +340,14 @@ func queryResult(ctx context.Context, q queryer, query string, limit int) (Query
 		return QueryResult{}, err
 	}
 	uuids := uuidColumns(rows)
-	res := QueryResult{Columns: uniqueNames(cols), Rows: []map[string]any{}}
+	res := QueryResult{Columns: uniqueNames(cols), Rows: []map[string]any{}, Decimal: []string{}}
+	if types, err := rows.ColumnTypes(); err == nil {
+		for i, t := range types {
+			if strings.HasPrefix(t.DatabaseTypeName(), "DECIMAL") {
+				res.Decimal = append(res.Decimal, res.Columns[i])
+			}
+		}
+	}
 	values := make([]any, len(cols))
 	ptrs := make([]any, len(cols))
 	for i := range values {

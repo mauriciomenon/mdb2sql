@@ -1736,6 +1736,25 @@ describe('App IPC flow', () => {
     expect(screen.getByRole('cell', { name: '2' }).className).toBe('num');
   });
 
+  // 1.5.1: a DECIMAL comes from Go as text with its scale ("1.50", as the other three show it) and is still a number:
+  // at the right, in the Data grid (by the type of the column) and in a SQL result (Go names its DECIMAL columns)
+  it('keeps a DECIMAL column at the right, shown with its scale', async () => {
+    const GetTableSchema = vi.fn(async () => [{ name: 'ID', type: 'DECIMAL(5,2)', null: 'NO' }, { name: 'NAME', type: 'TEXT', null: 'YES' }]);
+    const GetTableData = vi.fn(async () => [{ ID: '1.50', NAME: 'x' }]);
+    const RunQuery = vi.fn(async () => ({ columns: ['m', 's'], rows: [{ m: '2.50', s: '2.50' }], more: false, decimal: ['m'] }));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableSchema, GetTableData, RunQuery } } } });
+    render(<App />);
+    openDefault();
+    const cell = await screen.findByRole('cell', { name: '1.50' });
+    expect([cell.className, screen.getByRole('columnheader', { name: 'ID' }).className, screen.getByRole('cell', { name: 'x' }).className]).toEqual(['num', 'num', '']);
+    fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+    fireEvent.change(screen.getByLabelText('SQL'), { target: { value: 'select 1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const cells = await screen.findAllByRole('cell', { name: '2.50' });
+    expect(cells.map((c) => c.className)).toEqual(['num', '']);
+    expect(['m', 's'].map((name) => screen.getByRole('columnheader', { name }).className)).toEqual(['num', '']);
+  });
+
   // standard item 28: every button has a menu item; the menu tree of the standard (the same in the 4 apps), the Export
   // list also under the Export... button; pt-BR with no English
   it('has the menu tree of the standard, in English and in pt-BR', async () => {
