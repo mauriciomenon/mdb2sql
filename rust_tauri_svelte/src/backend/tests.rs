@@ -641,6 +641,43 @@ mod tests {
         assert_eq!((types, manager.query_table("n", 10, &[], "").unwrap().len()), (vec!["INTEGER".to_string(), "DOUBLE".to_string()], 1));
     }
 
+    // 1.5.1 (REVISAO3 M): REAL com digitos demais para a conta em double (>= 2^50 / 10^s) nao cabe (o DuckDB mudaria
+    // 90782541791057.33 para .32); INTEGER dentro do limite cabe sempre: vai exato para o DECIMAL
+    #[test]
+    fn sqlite_decimal_with_too_many_digits_for_a_double_reads_as_double() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("m.sqlite");
+        let ddl = "CREATE TABLE m (id INTEGER, a DECIMAL(18,2), b DECIMAL(16,1), c DECIMAL(18,2));
+                   INSERT INTO m VALUES (1, 90782541791057.33, 999999999999999.9, 1.25), (2, NULL, NULL, 2.5);
+                   CREATE TABLE big (id INTEGER, i DECIMAL(20,0)); INSERT INTO big VALUES (1, 9007199254740993);";
+        rusqlite::Connection::open(&path).unwrap().execute_batch(ddl).unwrap();
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let types = |table: &str| -> Vec<String> { manager.get_table_schema(table).unwrap().into_iter().map(|c| c.col_type).collect() };
+        assert_eq!([types("m"), types("big")], [vec!["INTEGER", "DOUBLE", "DOUBLE", "DECIMAL(18,2)"], vec!["INTEGER", "DECIMAL(20,0)"]]);
+        let rows = manager.query_table("m", 10, &[], "").unwrap();
+        assert_eq!((rows[0]["a"].as_f64(), rows[0]["b"].as_f64()), (Some(90782541791057.33), Some(999999999999999.9)));
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
+        export::export_folder(&conn, &["m", "big"].map(String::from), dir.path(), &mut ok_progress()).unwrap();
+        let csv = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
+        assert_eq!(csv("m.csv"), "\u{FEFF}id,a,b,c\r\n1,90782541791057.33,999999999999999.9,1.25\r\n2,,,2.50\r\n");
+        assert_eq!(csv("big.csv"), "\u{FEFF}id,i\r\n1,9007199254740993\r\n");
+    }
+
+    // 1.5.1 (REVISAO3 B): BOOLEAN com um REAL que nao e 0 nem 1 fica DOUBLE (em BIGINT o DuckDB arredondaria 0.5 para 0)
+    #[test]
+    fn sqlite_boolean_holding_a_fraction_reads_as_double() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("h.sqlite");
+        let ddl = "CREATE TABLE h (id INTEGER, x BOOLEAN); INSERT INTO h VALUES (1, 0.5), (2, 1);";
+        rusqlite::Connection::open(&path).unwrap().execute_batch(ddl).unwrap();
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let types: Vec<String> = manager.get_table_schema("h").unwrap().into_iter().map(|c| c.col_type).collect();
+        let rows = manager.query_table("h", 10, &[], "").unwrap();
+        assert_eq!((types, &rows[0]["x"], &rows[1]["x"]), (vec!["INTEGER".to_string(), "DOUBLE".to_string()], &json!(0.5), &json!(1.0)));
+    }
+
     #[test]
     fn sqlite_declared_types_map_to_duckdb() {
         assert_eq!(duck_type("REAL_DECIMAL(19,4)"), "DECIMAL(19,4)");
@@ -1669,7 +1706,7 @@ mod tests {
 
     // secoes 19 h e 20 (substituem a auditoria externa 4): no SQLite salvo cada coluna tem o tipo do DuckDB no schema
     // (DECIMAL(p,s) continua DECIMAL(p,s)) e nada numerico vai como texto (o SQLite guarda o numero, ~15 digitos); os
-    // tipos voltam iguais e, no DuckDB salvo, DECIMAL continua DECIMAL exato
+    // tipos voltam iguais (menos d e money, REAL acima do M: DOUBLE com o mesmo REAL) e, no DuckDB salvo, DECIMAL exato
     #[test]
     fn sqlite_export_writes_every_number_as_a_number() {
         let dir = tempdir().unwrap();
@@ -1709,16 +1746,21 @@ mod tests {
         let (sum, over): (f64, i64) = lite.query_row("SELECT sum(money), count(*) FROM big WHERE money > 2000000", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
         assert_eq!(over, 1, "money compares as a number");
         assert!(sum > 9.2e14, "{sum}");
+        let stored: Vec<(f64, f64)> =
+            lite.prepare("SELECT d, money FROM big").unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().collect::<Result<_, _>>().unwrap();
         drop(lite);
 
         let reopened = DBManager::new();
         reopened.connect(out.to_str().unwrap(), &mut no_progress()).unwrap();
         let types: Vec<String> = reopened.get_table_schema("big").unwrap().into_iter().map(|c| c.col_type).collect();
-        assert_eq!(types, ["DECIMAL(38,10)", "HUGEINT", "UBIGINT", "UHUGEINT", "DECIMAL(10,2)", "DECIMAL(12,0)", "DECIMAL(19,4)"]);
+        // REVISAO3 M: d e money guardam REAL acima de 2^50 / 10^s: voltam DOUBLE, com o mesmo REAL do SQLite salvo
+        assert_eq!(types, ["DOUBLE", "HUGEINT", "UBIGINT", "UHUGEINT", "DECIMAL(10,2)", "DECIMAL(12,0)", "DOUBLE"]);
         let rows = reopened.query_table("big", 10, &[], "").unwrap();
+        let shown: Vec<(Option<f64>, Option<f64>)> = rows.iter().map(|r| (r["d"].as_f64(), r["money"].as_f64())).collect();
+        assert_eq!(shown, stored.iter().map(|&(d, money)| (Some(d), Some(money))).collect::<Vec<_>>());
         assert_eq!(rows[0]["small"], "12.30");
         assert_eq!(rows[0]["whole"], "123456789012");
-        assert_eq!(rows[1]["money"], "1234567.8912");
+        assert_eq!(rows[1]["money"], 1234567.8912);
         assert_eq!(rows[1]["u"], 1);
 
         // DuckDB salvo: DECIMAL continua DECIMAL, exato

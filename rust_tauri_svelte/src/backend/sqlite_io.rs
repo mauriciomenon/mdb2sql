@@ -173,7 +173,7 @@ fn import_table(duck: &duckdb::Connection, lite: &rusqlite::Connection, table: &
 }
 
 // NIVEL BASICO: (1.5.1) DECIMAL/BOOLEAN do SQLite so com o tipo declarado se todo valor cabe nele (o SQLite nao confere:
-// a copia faria 1.239 virar 1.24 e 2 virar true); senao DOUBLE ou BIGINT. TEXT_/REAL_ sao deste app, exatos
+// a copia faria 1.239 virar 1.24 e 2 virar true); senao DOUBLE (ou BIGINT: BOOLEAN de inteiros). TEXT_/REAL_ sao exatos
 fn fit_declared(lite: &rusqlite::Connection, table: &str, columns: &[(String, String)], types: &mut [String]) -> Result<(), String> {
     let own = |decl: &str| ["TEXT_", "REAL_"].iter().any(|prefix| decl.trim().to_ascii_uppercase().starts_with(prefix));
     let candidates: Vec<usize> =
@@ -186,24 +186,30 @@ fn fit_declared(lite: &rusqlite::Connection, table: &str, columns: &[(String, St
     let misfits: Vec<Option<i64>> =
         lite.query_row(&sql, [], |r| (0..candidates.len()).map(|k| r.get(k)).collect()).map_err(|e| e.to_string())?;
     for (&i, flag) in candidates.iter().zip(misfits) {
-        if flag == Some(1) {
-            types[i] = if types[i] == "BOOLEAN" { "BIGINT" } else { "DOUBLE" }.to_string();
+        match flag {
+            Some(1) if types[i] == "BOOLEAN" => types[i] = "BIGINT".to_string(),
+            Some(1 | 2) => types[i] = "DOUBLE".to_string(),
+            _ => {}
         }
     }
     Ok(())
 }
 
-// 1 quando algum valor nao cabe (tabela vazia: NULL); o DECIMAL(p,s) de duck_type ja vem com p <= 38 e s <= p
+// 1 quando algum valor nao cabe (tabela vazia: NULL); BOOLEAN: 1 so inteiros (BIGINT), 2 com fracao (DOUBLE: em BIGINT o
+// DuckDB arredondaria 0.5 para 0). O DECIMAL(p,s) de duck_type ja vem com p <= 38 e s <= p
 fn misfit(column: &str, duck: &str) -> String {
     if duck == "BOOLEAN" {
-        return format!("max(CASE WHEN {column} IS NULL OR {column} IN (0, 1) THEN 0 ELSE 1 END)");
+        return format!("max(CASE WHEN {column} IS NULL OR {column} IN (0, 1) THEN 0 WHEN typeof({column}) = 'integer' THEN 1 ELSE 2 END)");
     }
     let (p, s) = duck[8..duck.len() - 1].split_once(',').map_or((0, 0), |(p, s)| (p.parse().unwrap_or(0), s.parse().unwrap_or(0)));
     let limit = if p - s <= 18 { 10u64.pow(p - s).to_string() } else { format!("1e{}", p - s) };
+    // M = 2^50 / 10^s: acima dele o DuckDB muda o REAL (multiplica por 10^s em double); um INTEGER dentro de L vai exato
+    let most = if s == 0 { "1125899906842624".to_string() } else { format!("1125899906842624e-{s}") };
     // sem abs: abs(-9223372036854775808) e "integer overflow" no SQLite
     format!(
         "max(CASE WHEN {column} IS NULL THEN 0 WHEN typeof({column}) NOT IN ('integer', 'real') THEN 1 \
-         WHEN ({column} >= {limit} OR {column} <= -{limit}) THEN 1 WHEN round({column}, {s}) <> {column} THEN 1 ELSE 0 END)"
+         WHEN ({column} >= {limit} OR {column} <= -{limit}) THEN 1 WHEN typeof({column}) = 'integer' THEN 0 \
+         WHEN ({column} >= {most} OR {column} <= -{most}) THEN 1 WHEN round({column}, {s}) <> {column} THEN 1 ELSE 0 END)"
     )
 }
 
