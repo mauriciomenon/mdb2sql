@@ -466,6 +466,24 @@ test('F5 reopens the open file, without one shows the file box, never reloads th
   expect(count('plugin:dialog|open')).toBe(1);
 });
 
+// auditoria 1.5.1: o F5 (o mesmo arquivo de novo) mantem a tabela aberta, a pesquisa e o escopo, como no Python (voltava
+// a 1a tabela sem pesquisa); outro arquivo comeca limpo
+test('F5 keeps the open table, its search and the scope, as Python', async () => {
+  await openApp();
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
+  await waitFor(() => expect(last('get_table_data').tableName).toBe('BETA'));
+  await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+  await fireEvent.input(screen.getByRole('searchbox', { name: 'Search the table' }), { target: { value: 'a' } });
+  await waitFor(() => expect(last('get_table_data').search).toBe('a'));
+  await key('F5');
+  await waitFor(() => expect(count('load_database')).toBe(2));
+  await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'BETA', search: 'a' }));
+  expect(screen.getByRole('searchbox', { name: 'Search the table' }).value).toBe('a');
+  expect(screen.getByRole('radio', { name: 'This table' }).getAttribute('aria-checked')).toBe('true');
+  await openPath('C:\\db\\other.duckdb');
+  await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'ALPHA', search: '' }));
+});
+
 // com dialogo aberto (ou Alt) os atalhos da janela nao valem, menos o Ctrl+Q com a barra de progresso (pergunta antes)
 test('with a dialog open or Alt held the window shortcuts do nothing', async () => {
   await openApp();
@@ -1630,10 +1648,10 @@ test('Data pages: range line, previous and next, back to page 1 on every change'
   await fireEvent.click(next());
   await waitFor(() => expect(held.get_table_data).toHaveLength(1));
   await fireEvent.change(screen.getByRole('combobox', { name: 'Rows' }), { target: { value: '500' } });
-  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 1 to 250 of 250'));
+  await waitFor(() => expect(tableInfo()).toBe('BETA: rows 1 to 250 of 250')); // o F5 acima manteve a BETA (1.5.1)
   held.get_table_data[0].resolve(page(all.map((r) => ({ ...r, NAME: 'stale' })), ids, { offset: 100 }));
   await settle();
-  expect(cell(dataGrid(), 'stale')).toBeUndefined();
+  expect(cell(dataGrid('BETA'), 'stale')).toBeUndefined();
 });
 
 // padrao item 24: aba Dados de cima para baixo: (a) busca | escopo | Linhas | Colunas... numa linha; (b) filtros so com

@@ -27,13 +27,12 @@ const EXACT_AS_TEXT: [(&str, &str); 3] = [("TEXT_HUGE128", "HUGEINT"), ("TEXT_UH
 
 
 // NIVEL BASICO: Tipo declarado no SQLite vira tipo do DuckDB (regras de afinidade do SQLite)
-// NIVEL TECNICO: the exporter below declares DuckDB type names, so a round trip keeps them
+// NIVEL TECNICO: the exporter below declares DuckDB type names, so a round trip keeps them; but INTEGER, FLOAT and the
+// narrower integers of any SQLite file hold 64 bits there: they go by the affinity rules below (BIGINT, DOUBLE), as
+// in the other three (audit 1.5.1: a value above 2^31 put the whole table in text, a FLOAT lost digits)
 pub(crate) fn duck_type(declared: &str) -> String {
     let d = declared.trim().to_ascii_uppercase();
-    const SAME: [&str; 18] = [
-        "BOOLEAN", "TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UHUGEINT", "UTINYINT", "USMALLINT",
-        "UINTEGER", "UBIGINT", "FLOAT", "DOUBLE", "DATE", "TIME", "TIMESTAMP", "BLOB", "VARCHAR",
-    ];
+    const SAME: [&str; 10] = ["BOOLEAN", "BIGINT", "HUGEINT", "UHUGEINT", "UBIGINT", "DOUBLE", "DATE", "TIME", "TIMESTAMP", "BLOB"];
     if SAME.contains(&d.as_str()) {
         return d;
     }

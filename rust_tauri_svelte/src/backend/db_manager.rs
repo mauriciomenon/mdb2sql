@@ -342,9 +342,11 @@ impl Drop for Probe {
 }
 
 // comandos que a aba SQL roda: consulta (SELECT, WITH, VALUES, FROM, SHOW, DESCRIBE, SUMMARIZE e os PRAGMA de leitura,
-// que o DuckDB reescreve como SELECT) e EXPLAIN de uma consulta
+// que o DuckDB reescreve como SELECT), EXPLAIN de uma consulta e MULTI (o PIVOT sem a lista de valores, como no Go e no
+// Python: um CREATE ... AS PIVOT esbarra na transacao so de leitura, desfeita)
 const EXPLAIN: ffi::duckdb_statement_type = ffi::duckdb_statement_type_DUCKDB_STATEMENT_TYPE_EXPLAIN;
-const READ_STATEMENTS: [ffi::duckdb_statement_type; 2] = [ffi::duckdb_statement_type_DUCKDB_STATEMENT_TYPE_SELECT, EXPLAIN];
+const READ_STATEMENTS: [ffi::duckdb_statement_type; 3] =
+    [ffi::duckdb_statement_type_DUCKDB_STATEMENT_TYPE_SELECT, EXPLAIN, ffi::duckdb_statement_type_DUCKDB_STATEMENT_TYPE_MULTI];
 
 // o texto depois da palavra-chave (sem diferenciar maiusculas), se ele comeca com ela
 fn keyword<'a>(text: &'a str, word: &str) -> Option<&'a str> {

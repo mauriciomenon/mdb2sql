@@ -337,7 +337,10 @@ mod tests {
             assert_eq!(reopened.list_tables().unwrap(), vec!["Other table", "points"]);
             assert_eq!(reopened.get_row_count("Other table", &[], "").unwrap(), 5);
             let types: Vec<String> = reopened.get_table_schema("points").unwrap().into_iter().map(|c| c.col_type).collect();
-            assert_eq!(types, ["INTEGER", "VARCHAR", "TIMESTAMP", "DATE", "TIME", "DECIMAL(10,2)", "UINTEGER", "BOOLEAN", "DOUBLE"], "{format}");
+            // pelo SQLite os inteiros voltam BIGINT (64 bits no SQLite), como nas outras 3
+            let int = if format == "sqlite" { "BIGINT" } else { "INTEGER" };
+            let uint = if format == "sqlite" { "BIGINT" } else { "UINTEGER" };
+            assert_eq!(types, [int, "VARCHAR", "TIMESTAMP", "DATE", "TIME", "DECIMAL(10,2)", uint, "BOOLEAN", "DOUBLE"], "{format}");
             let rows = reopened.query_table("points", 10, &[], "").unwrap();
             assert_eq!(rows[0]["name"], "a, \"b\"");
             assert_eq!(rows[0]["ts"], "2026-07-14 10:00:00");
@@ -601,7 +604,7 @@ mod tests {
         let manager = DBManager::new();
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let types = |m: &DBManager| -> Vec<String> { m.get_table_schema("t").unwrap().into_iter().map(|c| c.col_type).collect() };
-        assert_eq!(types(&manager), ["INTEGER", "DECIMAL(10,2)", "DOUBLE", "DOUBLE", "BOOLEAN", "BIGINT"]);
+        assert_eq!(types(&manager), ["BIGINT", "DECIMAL(10,2)", "DOUBLE", "DOUBLE", "BOOLEAN", "BIGINT"]);
         let rows = manager.query_table("t", 10, &[], "").unwrap();
         let shown = [&rows[0]["a"], &rows[0]["b"], &rows[0]["c"], &rows[0]["f"], &rows[0]["g"], &rows[1]["g"]];
         assert_eq!(shown, [&json!("1.50"), &json!(1.239), &json!(1000000.0), &json!(true), &json!(2), &json!(-1)]);
@@ -638,7 +641,7 @@ mod tests {
         let manager = DBManager::new();
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let types: Vec<String> = manager.get_table_schema("n").unwrap().into_iter().map(|c| c.col_type).collect();
-        assert_eq!((types, manager.query_table("n", 10, &[], "").unwrap().len()), (vec!["INTEGER".to_string(), "DOUBLE".to_string()], 1));
+        assert_eq!((types, manager.query_table("n", 10, &[], "").unwrap().len()), (vec!["BIGINT".to_string(), "DOUBLE".to_string()], 1));
     }
 
     // 1.5.1 (REVISAO3 M): REAL com digitos demais para a conta em double (>= 2^50 / 10^s) nao cabe (o DuckDB mudaria
@@ -654,7 +657,7 @@ mod tests {
         let manager = DBManager::new();
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let types = |table: &str| -> Vec<String> { manager.get_table_schema(table).unwrap().into_iter().map(|c| c.col_type).collect() };
-        assert_eq!([types("m"), types("big")], [vec!["INTEGER", "DOUBLE", "DOUBLE", "DECIMAL(18,2)"], vec!["INTEGER", "DECIMAL(20,0)"]]);
+        assert_eq!([types("m"), types("big")], [vec!["BIGINT", "DOUBLE", "DOUBLE", "DECIMAL(18,2)"], vec!["BIGINT", "DECIMAL(20,0)"]]);
         let rows = manager.query_table("m", 10, &[], "").unwrap();
         assert_eq!((rows[0]["a"].as_f64(), rows[0]["b"].as_f64()), (Some(90782541791057.33), Some(999999999999999.9)));
         let conn = manager.export_connection(&mut ok_progress()).unwrap();
@@ -675,7 +678,7 @@ mod tests {
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let types: Vec<String> = manager.get_table_schema("h").unwrap().into_iter().map(|c| c.col_type).collect();
         let rows = manager.query_table("h", 10, &[], "").unwrap();
-        assert_eq!((types, &rows[0]["x"], &rows[1]["x"]), (vec!["INTEGER".to_string(), "DOUBLE".to_string()], &json!(0.5), &json!(1.0)));
+        assert_eq!((types, &rows[0]["x"], &rows[1]["x"]), (vec!["BIGINT".to_string(), "DOUBLE".to_string()], &json!(0.5), &json!(1.0)));
     }
 
     // 1.5.1 (REVISAO6 C): Salvar como SQLite grava o DECIMAL inteiro como INTEGER exato (em REAL 9007199254740993 virava
@@ -706,14 +709,31 @@ mod tests {
         let types: Vec<String> = manager.get_table_schema("w").unwrap().into_iter().map(|c| c.col_type).collect();
         export::export_folder(&manager.export_connection(&mut ok_progress()).unwrap(), &["w".to_string()], dir.path(), &mut ok_progress()).unwrap();
         let csv = std::fs::read_to_string(dir.path().join("w.csv")).unwrap();
-        assert_eq!((types, csv.as_str()), (vec!["INTEGER".to_string(), "DECIMAL(38,2)".into(), "DECIMAL(5,5)".into()], "\u{FEFF}id,a,b\r\n1,1.50,0.50000\r\n"));
+        assert_eq!((types, csv.as_str()), (vec!["BIGINT".to_string(), "DECIMAL(38,2)".into(), "DECIMAL(5,5)".into()], "\u{FEFF}id,a,b\r\n1,1.50,0.50000\r\n"));
+    }
+
+    // 1.5.1 (auditoria A1): INTEGER e FLOAT do SQLite sao de 64 bits; lidos como BIGINT e DOUBLE, como nas outras 3
+    // (antes INTEGER e FLOAT de 32 bits: um id acima de 2147483647 punha a tabela inteira como texto e o FLOAT perdia digitos)
+    #[test]
+    fn sqlite_integer_and_float_keep_64_bits() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("w64.sqlite");
+        let ddl = "CREATE TABLE w (id INTEGER, s SMALLINT, f FLOAT); INSERT INTO w VALUES (3000000000, 100000, 3.141592653589793);";
+        rusqlite::Connection::open(&path).unwrap().execute_batch(ddl).unwrap();
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let types: Vec<String> = manager.get_table_schema("w").unwrap().into_iter().map(|c| c.col_type).collect();
+        let rows = manager.query_table("w", 10, &[], "").unwrap();
+        assert_eq!((types, &rows[0]["id"], &rows[0]["s"], &rows[0]["f"]), (vec!["BIGINT".to_string(), "BIGINT".into(), "DOUBLE".into()], &json!(3000000000i64), &json!(100000), &json!(3.141592653589793)));
     }
 
     #[test]
     fn sqlite_declared_types_map_to_duckdb() {
         assert_eq!(duck_type("REAL_DECIMAL(19,4)"), "DECIMAL(19,4)");
         for (declared, duck) in [
-            ("INTEGER", "INTEGER"),
+            ("INTEGER", "BIGINT"),
+            ("FLOAT", "DOUBLE"),
+            ("SMALLINT", "BIGINT"),
             ("int(11)", "BIGINT"),
             ("NUMERIC(10, 0)", "DECIMAL(10,0)"),
             ("decimal(60,2)", "DECIMAL(38,2)"),
@@ -1925,6 +1945,8 @@ mod tests {
                 format!("  explain   analyze FROM {table};"),
                 format!("EXPLAIN (ANALYZE) SELECT * FROM {table}"),
                 format!("SELECT 1; SELECT count(*) FROM {table}"),
+                // auditoria 1.5.1: o PIVOT sem a lista de valores (tipo MULTI) roda, como no Go e no Python
+                format!("PIVOT {table} ON id USING count(*)"),
             ];
             for sql in &reads {
                 assert!(manager.run_sql(sql, 10).is_ok(), "{sql}: {:?}", manager.run_sql(sql, 10).err());
@@ -1969,6 +1991,11 @@ mod tests {
             for sql in &writes {
                 assert_eq!(manager.run_sql(sql, 10).err().as_deref(), Some("[[err.sqlReadOnly]]"), "{sql}");
             }
+            // um CREATE ... AS PIVOT tambem e MULTI: o motor recusa a tabela, e a temporaria some no ROLLBACK
+            assert!(manager.run_sql(&format!("CREATE TABLE u AS PIVOT {table} ON id USING count(*)"), 10).is_err());
+            let _ = manager.run_sql(&format!("CREATE TEMP TABLE {table} AS PIVOT {table} ON id USING count(*)"), 10);
+            assert_eq!(manager.run_sql(&format!("SELECT count(*) AS n FROM {table}"), 10).unwrap().rows[0]["n"], json!(2));
+            assert!(manager.run_sql("SELECT * FROM temp.main.u", 10).is_err());
             assert_eq!(manager.get_row_count(table, &[], "").unwrap(), 2, "{table}");
             assert_eq!(manager.list_tables().unwrap().len(), if path == lite { 1 } else { 2 });
             assert!(!copy.exists(), "EXPLAIN ANALYZE COPY wrote a file");

@@ -12,8 +12,8 @@
     "windows": [
       {
         "title": "mdb2sql 1.5.1 - Rust",
-        "width": 1200,
-        "height": 800,
+        "width": 1264,
+        "height": 761,
         "resizable": true,
         "fullscreen": false,
         "useHttpsScheme": true

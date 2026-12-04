@@ -157,6 +157,9 @@ export function attachDatabase(s) {
     s.openWork = null;
     loading = cancelled = false;
     const discarded = s.converted ? baseName(s.openedPath) : '';
+    // F5 (o mesmo arquivo de novo): a tabela aberta, a pesquisa, os filtros de valor, as colunas ocultas, a ordem e o
+    // escopo ficam, como no Python; outro arquivo comeca limpo
+    const before = { path: s.openedPath, table: s.selectedTable, search: s.search, filters: s.filters, hidden: s.hidden, sort: s.dataSort, scope: s.scope };
     s.showStatus('status.opening', { name: s.opening });
     try {
       // Access ja convertido e salvo, sem mudanca: abre o arquivo salvo (nada de converter de novo)
@@ -177,8 +180,11 @@ export function attachDatabase(s) {
       s.accessKey = key;
       if (opened.beside) s.saveSetting(s.TEMP_KEY, JSON.stringify([...new Set([...s.loadJson(s.TEMP_KEY, []), opened.beside])]));
       s.dbPath = opened.path;
-      clearTimeout(s.tableTimer);
-      s.tableText = s.tableFilter = '';
+      const same = !!before.path && opened.path === before.path;
+      if (!same) {
+        clearTimeout(s.tableTimer);
+        s.tableText = s.tableFilter = '';
+      }
       s.sqlResult = null;
       s.sqlError = '';
       s.log = resolveContext(s.log, 'err.sql'); // erro de SQL do arquivo anterior sai da barra de baixo tambem
@@ -189,9 +195,12 @@ export function attachDatabase(s) {
       if (saved) s.note('info', { key: 'status.reused', values: { name: baseName(opened.path), format: s.source, path: saved } });
       s.note('info', { key: 'status.via', values: { source: s.source } });
       s.resetTable();
-      // a lista e a 1a tabela primeiro; a coluna Linhas se preenche depois, em segundo plano
+      const kept = same && s.tables.includes(before.table);
+      if (same) Object.assign(s, { scope: before.scope, search: before.search });
+      if (kept) Object.assign(s, { selectedTable: before.table, filters: before.filters, hidden: before.hidden, dataSort: before.sort });
+      // a lista e a 1a tabela (ou a que estava aberta, no F5) primeiro; a coluna Linhas se preenche depois
       if (s.tables.length > 0) {
-        await s.openTable(s.tables[0]);
+        await s.openTable(kept ? before.table : s.tables[0], same ? before.search : '');
         s.countRows();
       }
     } catch (err) {

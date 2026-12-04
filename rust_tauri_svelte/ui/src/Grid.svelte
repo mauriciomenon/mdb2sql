@@ -348,9 +348,31 @@
 
   /* texto da grade na fonte do app (Segoe UI 14 px, a do Go/Wails), cabecalho, tipo e menus tambem */
   table {
+    min-width: 100%;
     border-collapse: separate;
     border-spacing: 0;
     font-variant-numeric: tabular-nums;
+  }
+
+  /* cada coluna da largura do conteudo; a sobra fica numa celula vazia depois da ultima, com a listra, a linha e o
+     cabecalho ate a borda da grade (como no Python e no Zig; antes a sobra esticava as colunas) */
+  th,
+  td {
+    width: 1px;
+  }
+
+  tr::after {
+    content: '';
+    display: table-cell;
+    border-bottom: 1px solid var(--border);
+  }
+
+  thead tr::after {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--surface);
+    border-bottom-width: 2px;
   }
 
   /* z-index: o cabecalho fixo fica sempre por cima das celulas que rolam por baixo dele */
@@ -504,7 +526,7 @@
 
   /* caixa de marcar a linha: coluna estreita, sem titulo */
   .mark {
-    width: 1%;
+    width: 1px;
     padding-right: 0;
     text-align: center;
   }
