@@ -517,8 +517,10 @@ pub const Db = struct {
     }
 
     // !T: The candidate columns of one table or view whose stored values do not all fit the declared type lose it
-    // (cands[i] = null): one query in SQLite with a flag per candidate, 1 = a value does not fit, NULL (empty) = fits.
-    // True: a candidate keeps its type.
+    // (cands[i] = null): one query in SQLite with a flag per candidate, 1 = a value does not fit, NULL (empty) = fits;
+    // if the query fails, every candidate of that table or view loses it. Then the decimal places of the DECIMAL
+    // candidates left, in one DuckDB query on the file as DuckDB reads it (the SQLite inside the extension gives float
+    // results that change from run to run); if it fails, those DECIMAL candidates lose it. True: a candidate keeps its type.
     fn dropUnfit(self: *Db, sql: *std.ArrayList(u8), table: []const u8, rows: []const []?[]const u8, cands: []?Cand) Error!bool {
         var inner: std.ArrayList(u8) = .empty;
         defer inner.deinit(self.gpa);
@@ -536,15 +538,44 @@ pub const Db = struct {
         try query.writeLiteral(sql, self.gpa, inner.items);
         try sql.appendSlice(self.gpa, ")");
         try sql.append(self.gpa, 0);
-        var g = try self.runMax(sql.items[0 .. sql.items.len - 1 :0], &.{}, 1);
+        // a consulta roda a tabela ou view inteira: uma view que quebra ao rodar (ou outro erro) deixa as candidatas
+        // dela sem o tipo e a abertura segue (REVISAO3 V)
+        var g = self.runMax(sql.items[0 .. sql.items.len - 1 :0], &.{}, 1) catch {
+            @memset(cands, null);
+            return false;
+        };
         defer g.deinit();
-        var kept = false;
         var j: usize = 0;
         for (cands) |*cand| if (cand.* != null) {
-            if (g.rows.len > 0 and std.mem.eql(u8, g.rows[0][j] orelse "0", "1")) cand.* = null else kept = true;
+            if (g.rows.len > 0 and std.mem.eql(u8, g.rows[0][j] orelse "0", "1")) cand.* = null;
             j += 1;
         };
-        return kept;
+        // 2a etapa, no DuckDB (REVISAO4 R1): as casas decimais das DECIMAL que sobraram
+        inner.clearRetainingCapacity();
+        n = 0;
+        for (rows, cands) |r, maybe| if (maybe) |cand| if (cand == .decimal) {
+            try inner.appendSlice(self.gpa, if (n == 0) "SELECT " else ", ");
+            try writePlacesFlag(&inner, self.gpa, r[1] orelse "", cand.decimal.p, cand.decimal.s);
+            n += 1;
+        };
+        if (n > 0) {
+            try inner.appendSlice(self.gpa, " FROM src.");
+            try query.writeIdent(&inner, self.gpa, table);
+            try inner.append(self.gpa, 0);
+            var places = self.runMax(inner.items[0 .. inner.items.len - 1 :0], &.{}, 1) catch {
+                for (cands) |*cand| if (cand.* != null and cand.*.? == .decimal) {
+                    cand.* = null;
+                };
+                return anyCand(cands);
+            };
+            defer places.deinit();
+            j = 0;
+            for (cands) |*cand| if (cand.* != null and cand.*.? == .decimal) {
+                if (places.rows.len > 0 and std.mem.eql(u8, places.rows[0][j] orelse "0", "1")) cand.* = null;
+                j += 1;
+            };
+        }
+        return anyCand(cands);
     }
 
     // Extensao sqlite do DuckDB, lida do arquivo ao lado do programa (sem internet)
@@ -898,8 +929,14 @@ fn candidate(declared: []const u8) ?Cand {
     var it = std.mem.splitScalar(u8, ty[open + 1 .. ty.len - 1], ',');
     const p = std.fmt.parseInt(u32, std.mem.trim(u8, it.next().?, ws), 10) catch return null;
     const s = std.fmt.parseInt(u32, std.mem.trim(u8, it.next() orelse return null, ws), 10) catch return null;
-    if (it.next() != null) return null;
+    // p 0 daria DECIMAL(0,0), que o DuckDB recusa (REVISAO3 Z)
+    if (it.next() != null or p == 0) return null;
     return .{ .decimal = .{ .p = @min(p, 38), .s = @min(s, p, 38) } };
+}
+
+// O literal de M = 2^50 / 10^s da flag DECIMAL: 1125899906842624e-<s> (s 0: 1125899906842624)
+fn mlit(buf: *[24]u8, s: u32) []const u8 {
+    return (if (s == 0) std.fmt.bufPrint(buf, "1125899906842624", .{}) else std.fmt.bufPrint(buf, "1125899906842624e-{d}", .{s})) catch unreachable;
 }
 
 // O tipo que a view da a candidata
@@ -910,8 +947,8 @@ fn castType(buf: []u8, cand: Cand) []const u8 {
     };
 }
 
-// A flag de encaixe de uma candidata, em SQL do SQLite: 1 = um valor guardado nao cabe no tipo (texto, numero grande
-// demais ou com mais casas que a escala; booleano fora de 0/1)
+// A flag de encaixe de uma candidata, em SQL do SQLite: 1 = um valor guardado nao cabe no tipo (texto ou numero grande
+// demais; booleano fora de 0/1). As casas decimais sao a 2a etapa, no DuckDB (writePlacesFlag)
 fn writeFitFlag(out: *std.ArrayList(u8), gpa: Allocator, name: []const u8, cand: Cand) Allocator.Error!void {
     switch (cand) {
         .boolean => {
@@ -928,19 +965,39 @@ fn writeFitFlag(out: *std.ArrayList(u8), gpa: Allocator, name: []const u8, cand:
             try query.writeIdent(out, gpa, name);
             // sem abs(): o abs do SQLite estoura no inteiro -9223372036854775808 (REVISAO2 L2)
             var lb: [24]u8 = undefined;
+            var mb: [24]u8 = undefined;
             const e = d.p - d.s;
             const lim = (if (e <= 18) std.fmt.bufPrint(&lb, "{d}", .{std.math.pow(u64, 10, e)}) else std.fmt.bufPrint(&lb, "1e{d}", .{e})) catch unreachable;
             try out.appendSlice(gpa, ") NOT IN ('integer', 'real') THEN 1 WHEN (");
             try query.writeIdent(out, gpa, name);
             try out.print(gpa, " >= {s} OR ", .{lim});
             try query.writeIdent(out, gpa, name);
-            try out.print(gpa, " <= -{s}) THEN 1 WHEN round(", .{lim});
+            // M = 2^50 / 10^s': acima dele o DuckDB, que multiplica por 10^s em double, nao converte exato (REVISAO3 M)
+            try out.print(gpa, " <= -{s}) THEN 1 WHEN (", .{lim});
             try query.writeIdent(out, gpa, name);
-            try out.print(gpa, ", {d}) <> ", .{d.s});
+            try out.print(gpa, " >= {s} OR ", .{mlit(&mb, d.s)});
             try query.writeIdent(out, gpa, name);
-            try out.appendSlice(gpa, " THEN 1 ELSE 0 END)");
+            // as casas decimais ficam para o DuckDB (writePlacesFlag; REVISAO4 R1)
+            try out.print(gpa, " <= -{s}) THEN 1 ELSE 0 END)", .{mlit(&mb, d.s)});
         },
     }
+}
+
+// !T: The decimal-places flag of a DECIMAL(p,s) candidate, in DuckDB SQL on the file as DuckDB reads it: 1 = a value
+// is not the double of a decimal with s places (its CAST to DECIMAL(p,s) and back is not the same double)
+fn writePlacesFlag(out: *std.ArrayList(u8), gpa: Allocator, name: []const u8, p: u32, s: u32) Allocator.Error!void {
+    try out.appendSlice(gpa, "max(CASE WHEN ");
+    try query.writeIdent(out, gpa, name);
+    try out.appendSlice(gpa, " IS NULL THEN 0 WHEN CAST(CAST(");
+    try query.writeIdent(out, gpa, name);
+    try out.print(gpa, " AS DECIMAL({d},{d})) AS DOUBLE) = ", .{ p, s });
+    try query.writeIdent(out, gpa, name);
+    try out.appendSlice(gpa, " THEN 0 ELSE 1 END)");
+}
+
+fn anyCand(cands: []const ?Cand) bool {
+    for (cands) |cand| if (cand != null) return true;
+    return false;
 }
 
 // -------------------------------------------------------------------- tests

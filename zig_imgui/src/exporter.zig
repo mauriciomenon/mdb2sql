@@ -409,7 +409,7 @@ pub fn csvNames(a: std.mem.Allocator, names: []const []const u8) ![][]const u8 {
 }
 
 // Mesmo nome sem diferenciar caixa, letra a letra (UTF-8; texto invalido: so ASCII)
-// shortcut: folds ASCII, Latin-1 and Latin Extended-A only (Windows folds every script): names differing only in the case of a Greek or Cyrillic letter share a file; fold those blocks too if such tables appear
+// shortcut: folds ASCII, Latin-1 and Latin Extended-A only, other scripts (Greek, Cyrillic...) are not folded; two names the file system sees as equal make the folder export fail, nothing is overwritten (the Greek-case guard test); fold those blocks too if such tables appear
 fn foldEql(x: []const u8, y: []const u8) bool {
     var ix = (std.unicode.Utf8View.init(x) catch return std.ascii.eqlIgnoreCase(x, y)).iterator();
     var iy = (std.unicode.Utf8View.init(y) catch return std.ascii.eqlIgnoreCase(x, y)).iterator();
@@ -751,6 +751,31 @@ test "1.5.1: the folder export works in its own temporary folder: the user's a.c
     while (try it.next(t.io)) |e| try t.expect(!std.mem.startsWith(u8, e.name, ".mdb2sql-export-"));
 }
 
+test "1.5.1: two tables whose CSV names are one file for Windows (Greek case) make the folder export fail; nothing is overwritten" {
+    if (builtin.os.tag != .windows) return error.SkipZigTest;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b0: [256]u8 = undefined;
+    var db = try sampleDb(&tmp, &b0);
+    defer db.close();
+    var p: Progress = .{};
+    try tmp.dir.createDirPath(t.io, "pasta");
+    try tmp.dir.writeFile(t.io, .{ .sub_path = "pasta/old.csv", .data = "old" });
+    var b1: [256]u8 = undefined;
+    // "Α" (U+0391) e "α" (U+03B1): Α.csv e α.csv sao o mesmo arquivo no Windows
+    const items = [_]Select{ .{ .sql = "SELECT 1 AS n", .sheet = "\u{391}" }, .{ .sql = "SELECT 2 AS n", .sheet = "\u{3B1}" } };
+    if (bundle(&db, t.io, .csv_dir, &items, dbm.tmpPath(&b1, &tmp, "pasta"), &p, 0)) |_| return error.TestUnexpectedResult else |_| {}
+    var cbuf: [16]u8 = undefined;
+    try t.expectEqualStrings("old", try tmp.dir.readFile(t.io, "pasta/old.csv", &cbuf));
+    // so o old.csv na pasta (nem CSV novo nem a pasta temporaria)
+    var folder = try tmp.dir.openDir(t.io, "pasta", .{ .iterate = true });
+    defer folder.close(t.io);
+    var it = folder.iterate();
+    var n: usize = 0;
+    while (try it.next(t.io)) |e| : (n += 1) try t.expectEqualStrings("old.csv", e.name);
+    try t.expectEqual(1, n);
+}
+
 test "1.5.1: the folder export undo tries every file; an old file that cannot go back keeps the temporary folder, named in the error" {
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
@@ -860,7 +885,8 @@ test "1.5.1: a declared DECIMAL or BOOLEAN column keeps its type only when every
     var sb: [400]u8 = undefined;
     try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
     try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE t (id INTEGER, a DECIMAL(10,2), b DECIMAL(10,2), c DECIMAL(5,2), f BOOLEAN, g BOOLEAN)')");
-    try db.exec("SELECT * FROM sqlite_query('w', 'INSERT INTO t VALUES (1, 1.5, 1.239, 1e6, 1, 2), (2, NULL, 2, 3, 0, -1)')");
+    // os REAL pelo DuckDB, exatos (REVISAO4 R2)
+    try db.exec("INSERT INTO w.t VALUES (1, 1.5::DOUBLE, 1.239::DOUBLE, 1e6::DOUBLE, 1, 2), (2, NULL, 2, 3, 0, -1)");
     try db.exec("DETACH w");
     try db.openReadOnly(lite);
     var got: std.ArrayList(u8) = .empty;
@@ -940,7 +966,8 @@ test "1.5.1: a REAL column of a plain SQLite file is saved with its exact 64-bit
     var sb: [400]u8 = undefined;
     try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
     try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE r (id INTEGER, x REAL)')");
-    try db.exec("SELECT * FROM sqlite_query('w', 'INSERT INTO r VALUES (1, 0.1), (2, 1e300)')");
+    // os REAL pelo DuckDB, exatos (REVISAO4 R2)
+    try db.exec("INSERT INTO w.r VALUES (1, 0.1::DOUBLE), (2, 1e300::DOUBLE)");
     try db.exec("DETACH w");
     try db.openReadOnly(lite);
     var p: Progress = .{};
@@ -972,6 +999,129 @@ test "1.5.1: a REAL column of a plain SQLite file is saved with its exact 64-bit
     defer d.deinit();
     try t.expectEqual(2, d.rows.len);
     for (d.rows, want) |row, w| try t.expectEqual(w, try std.fmt.parseFloat(f64, row[0].?));
+}
+
+// Um arquivo SQLite de teste feito pelo DuckDB: `sqls` rodam no SQLite pelo sqlite_query (o tipo declarado e o texto
+// exato; aspas ja dobradas), `rows` no DuckDB com o arquivo anexado como w (os REAL entram como DOUBLE exato: o SQLite
+// da extensao le literais de float de um jeito diferente a cada vez, REVISAO4 R2)
+fn sqliteFile(db: *Db, path: []const u8, comptime sqls: []const []const u8, comptime rows: []const [:0]const u8) !void {
+    var sb: [400]u8 = undefined;
+    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{path}, 0));
+    inline for (sqls) |s| try db.exec("SELECT * FROM sqlite_query('w', '" ++ s ++ "')");
+    inline for (rows) |s| try db.exec(s);
+    try db.exec("DETACH w");
+}
+
+test "1.5.1: a DECIMAL value with too many digits to convert exactly does not fit: the column reads DOUBLE with its exact values" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [2][256]u8 = undefined;
+    const lite = dbm.tmpPath(&b[0], &tmp, "m.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.loadSqlite();
+    var sb: [400]u8 = undefined;
+    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
+    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE m (id INTEGER, a DECIMAL(18,2), b DECIMAL(16,1), c DECIMAL(18,2))')");
+    // os doubles exatos pelo DuckDB: o SQLite do leitor le o literal 90782541791057.33 como ...3125 e
+    // 999999999999999.9 como 1e15 (nao arredonda certo)
+    try db.exec("INSERT INTO w.m VALUES (1, 90782541791057.33::DOUBLE, 999999999999999.9::DOUBLE, 1.25::DOUBLE), (2, NULL, NULL, 2.5::DOUBLE)");
+    try db.exec("DETACH w");
+    try db.openReadOnly(lite);
+    var got: std.ArrayList(u8) = .empty;
+    defer got.deinit(t.allocator);
+    try appendRows(&db, &got, "SELECT string_agg(column_name || ' ' || column_type, ', ') FROM (DESCRIBE m)");
+    var p: Progress = .{};
+    const csv_out = dbm.tmpPath(&b[1], &tmp, "m.csv");
+    _ = try selection(&db, t.io, .csv, .{ .sql = "SELECT id, c FROM m ORDER BY id", .sheet = "m" }, csv_out, &p, 2);
+    var cbuf: [64]u8 = undefined;
+    try got.appendSlice(t.allocator, try Io.Dir.cwd().readFile(t.io, csv_out, &cbuf));
+    try t.expectEqualStrings("id BIGINT, a DOUBLE, b DOUBLE, c DECIMAL(18,2)\n\xEF\xBB\xBFid,c\r\n1,1.25\r\n2,2.50\r\n", got.items);
+    // o DuckDB multiplica por 10^s em double: com o tipo declarado, a lia 90782541791057.32 e b 999999999999999.8
+    var g = try db.run("SELECT a, b FROM m WHERE id = 1", &.{});
+    defer g.deinit();
+    errdefer std.debug.print("a {s}, b {s}\n", .{ g.rows[0][0].?, g.rows[0][1].? });
+    try t.expectEqual(@as(f64, 90782541791057.33), try std.fmt.parseFloat(f64, g.rows[0][0].?));
+    try t.expectEqual(@as(f64, 999999999999999.9), try std.fmt.parseFloat(f64, g.rows[0][1].?));
+}
+
+test "1.5.1: a fit query that fails (a SQLite view that breaks when it runs) does not stop the open; that view's columns read untyped" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [2][256]u8 = undefined;
+    const lite = dbm.tmpPath(&b[0], &tmp, "v.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.loadSqlite();
+    try sqliteFile(&db, lite, &.{
+        "CREATE TABLE t (id INTEGER, d DECIMAL(10,2), n INTEGER)",
+        // DISTINCT: o SQLite nao pula o abs, que estoura nesse n
+        "CREATE VIEW v AS SELECT DISTINCT d, abs(n) AS a FROM t",
+    }, &.{"INSERT INTO w.t VALUES (1, 1.5::DOUBLE, 1), (2, 2.5::DOUBLE, -9223372036854775808)"});
+    db.openReadOnly(lite) catch |e| {
+        std.debug.print("{s}\n", .{db.lastError()});
+        return e;
+    };
+    var got: std.ArrayList(u8) = .empty;
+    defer got.deinit(t.allocator);
+    try appendRows(&db, &got, "SELECT string_agg(column_name || ' ' || column_type, ', ') FROM (DESCRIBE t)");
+    var p: Progress = .{};
+    const csv_out = dbm.tmpPath(&b[1], &tmp, "t.csv");
+    _ = try selection(&db, t.io, .csv, .{ .sql = "SELECT id, d FROM t ORDER BY id", .sheet = "t" }, csv_out, &p, 2);
+    var cbuf: [64]u8 = undefined;
+    try got.appendSlice(t.allocator, try Io.Dir.cwd().readFile(t.io, csv_out, &cbuf));
+    try t.expectEqualStrings("id BIGINT, d DECIMAL(10,2), n BIGINT\n\xEF\xBB\xBFid,d\r\n1,1.50\r\n2,2.50\r\n", got.items);
+}
+
+test "1.5.1: the decimal places of the fit check are decided in DuckDB: 30 opens of one file give the same types every time" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [2][256]u8 = undefined;
+    const lite = dbm.tmpPath(&b[0], &tmp, "q.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.loadSqlite();
+    try sqliteFile(&db, lite, &.{"CREATE TABLE q (id INTEGER, x DECIMAL(15,2), y DECIMAL(10,2))"}, &.{
+        "INSERT INTO w.q VALUES (1, 1234567890123.45::DOUBLE, 1.239::DOUBLE), (2, 0.07::DOUBLE, 1.5::DOUBLE), (3, 98765432109.87::DOUBLE, NULL)",
+    });
+    const csv_out = dbm.tmpPath(&b[1], &tmp, "q.csv");
+    var got: std.ArrayList(u8) = .empty;
+    defer got.deinit(t.allocator);
+    // o SQLite da extensao (3.38.1) da round() diferente a cada vez no mesmo processo
+    for (0..30) |n| {
+        try db.openReadOnly(lite);
+        got.clearRetainingCapacity();
+        try appendRows(&db, &got, "SELECT string_agg(column_name || ' ' || column_type, ', ') FROM (DESCRIBE q)");
+        var p: Progress = .{};
+        _ = try selection(&db, t.io, .csv, .{ .sql = "SELECT x FROM q ORDER BY id", .sheet = "q" }, csv_out, &p, 3);
+        var cbuf: [128]u8 = undefined;
+        try got.appendSlice(t.allocator, try Io.Dir.cwd().readFile(t.io, csv_out, &cbuf));
+        errdefer std.debug.print("open {d}\n", .{n + 1});
+        try t.expectEqualStrings("id BIGINT, x DECIMAL(15,2), y DOUBLE\n\xEF\xBB\xBFx\r\n1234567890123.45\r\n0.07\r\n98765432109.87\r\n", got.items);
+    }
+}
+
+test "1.5.1: DECIMAL(0,0) is not a candidate: the file opens and the column is not a DECIMAL" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [256]u8 = undefined;
+    const lite = dbm.tmpPath(&b, &tmp, "z.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.loadSqlite();
+    try sqliteFile(&db, lite, &.{ "CREATE TABLE z (id INTEGER, d DECIMAL(0,0))", "INSERT INTO z VALUES (1, 0)" }, &.{});
+    db.openReadOnly(lite) catch |e| {
+        std.debug.print("{s}\n", .{db.lastError()});
+        return e;
+    };
+    var g = try db.run("SELECT (SELECT count(*) FROM z), (SELECT column_type FROM (DESCRIBE z) WHERE column_name = 'd')", &.{});
+    defer g.deinit();
+    try t.expectEqualStrings("1", g.rows[0][0].?);
+    try t.expect(!std.mem.startsWith(u8, g.rows[0][1].?, "DECIMAL"));
 }
 
 test "1.5.1: a SQLite file with a view (and no DECIMAL or BOOLEAN column) is read through the typed views too" {
