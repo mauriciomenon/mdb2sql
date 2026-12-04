@@ -48,6 +48,9 @@ class ExitFlow:
             # !T: No wait here: release_database() below interrupts the query still running (a long table would
             # !T: freeze the window until it ended) and the cancelled export removes its temporary file
             cancel.set()
+        # a abertura em andamento para aqui, sem perguntar (como no Go): a pergunta abaixo e o Salvar dela valem para o
+        # banco aberto, que a abertura trocaria no meio
+        self.cancel_open()
         # so com Access convertido e nao salvo: Salvar abre a caixa de salvar (cancelada, a pergunta volta) e o
         # programa fecha depois de gravar; Sair apaga o temporario
         while self.unsaved_conversion() and self.current_db_path is not None:

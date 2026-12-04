@@ -515,8 +515,15 @@ test('exit with an unsaved conversion asks Save / Back / Exit; Back, Esc and the
   await waitFor(() => expect(ask.open).toBe(true));
   await fireEvent(ask, new Event('cancel', { cancelable: true }));
   expect(ask.open).toBe(false);
+  // sair com outra abertura em andamento: ela para sem perguntar (como no Go); a pergunta e o Salvar valem para o
+  // banco aberto, que a abertura trocaria no meio (1.5.1)
+  backend.load_database = hold('load_database');
+  backend.cancel_open = () => held.load_database.at(-1).reject('[[err.openCancelled]]');
+  await openPath('C:\\db\\u.duckdb');
+  await waitFor(() => expect(statusText()).toBe('Opening: u.duckdb'));
   await pick('File', 'Exit');
   await waitFor(() => expect(ask.open).toBe(true));
+  expect([count('cancel_open'), ask.querySelector('p').textContent]).toEqual([1, 'The database converted from x was not saved. Save before exiting?']);
   const x = ask.querySelector('.dialog-x');
   expect([x.textContent, x.getAttribute('aria-label')]).toEqual(['×', 'Back']);
   await fireEvent.click(x);

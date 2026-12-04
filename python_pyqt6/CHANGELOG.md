@@ -16,6 +16,8 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   times a second (the first and the last always), as in the Go version; it was one update per table.
 - Go and Tauri versions: Cancel pressed in the first instants of an opening is no longer lost; the file does not
   open and the one open before stays.
+- Python and Tauri versions: leaving the program while another file opens stops that opening, as in the Go
+  version. The question about the unsaved converted file, and its Save, are then about the file that is open.
 
 ## 1.5.0 (2026-12-03)
 

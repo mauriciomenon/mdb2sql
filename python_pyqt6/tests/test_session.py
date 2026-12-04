@@ -427,6 +427,16 @@ def test_open_wait_has_progress_a_discreet_cancel_and_esc_asks_with_no_as_defaul
     assert all(job.isEnabled() for job in jobs)
     qtbot.waitUntil(lambda: win._busy == 0, timeout=30000)
     assert win.current_db_path == people_db and win.loaded_table is not None and win.stack.currentWidget() is win.tabs
+    # sair com uma abertura em andamento: ela para sem perguntar (como no Go, e como a pesquisa de termos); a pergunta
+    # de sair e o Salvar dela valem para o banco aberto, que a abertura trocaria no meio (1.5.1)
+    win._open_chosen(people_db.with_name("other.duckdb"))
+    qtbot.waitUntil(lambda: win.progress.maximum() == 4, timeout=30000)
+    asked = []
+    monkeypatch.setattr(win, "unsaved_conversion", lambda: True)
+    monkeypatch.setattr(win, "ask_exit", lambda path: asked.append((path, win._opening)) or BACK)
+    win.close()
+    assert asked == [(people_db, None)] and win.isVisible()
+    qtbot.waitUntil(lambda: win._busy == 0, timeout=30000)
 
 
 def test_log_panel_keeps_the_messages_and_copies(qtbot, people_db: Path) -> None:

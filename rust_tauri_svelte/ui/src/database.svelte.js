@@ -29,6 +29,9 @@ export function attachDatabase(s) {
       await invoke('cancel_export');
       await s.exportEnd;
     }
+    // a abertura em andamento para aqui, sem perguntar (como no Go): a pergunta abaixo e o Salvar dela valem para o
+    // banco aberto, que a abertura trocaria no meio
+    if (s.opening) await s.cancelOpen();
     if (s.quitting) return; // era o Salvar desta pergunta: cancelado, ela volta no quit que a abriu
     s.quitting = true;
     try {
