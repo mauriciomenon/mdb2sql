@@ -699,7 +699,6 @@ func TestColumnNamedAsTheRowKey(t *testing.T) {
 	}
 }
 
-
 // a table whose name has a dot, quotes, a space or other signs, in a folder with a space and an apostrophe: columns,
 // rows, count, term search and export work as for any table, in a DuckDB file and in the SQLite file saved from it
 func TestOddTableNamesAndPathsWork(t *testing.T) {

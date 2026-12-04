@@ -224,8 +224,8 @@ func typedSQLite(setup []string) (*sql.DB, map[string]string, error) {
 }
 
 // sqliteViews: the CREATE VIEW of every table and view of the SQLite file attached as src, or none when no column
-// needs a cast and the file has no view. keyed: per table with a rowid (not WITHOUT ROWID, not a view), the SELECT of
-// its view with that rowid first as mdb2sql_id: the view has none, and the marks need it (as Python). A column keeps
+// needs a cast and the file has no view. keyed: per table with a rowid (not WITHOUT ROWID, not a view, no column named
+// mdb2sql_id), the SELECT of its view with that rowid first as mdb2sql_id: the view has none, the marks need it. A column keeps
 // its declared DECIMAL/BOOLEAN only when every value fits (SQLite does not enforce it): one query per such table, and
 // one in DuckDB for the decimal part of its DECIMAL columns (the SQLite inside the extension rounds differently from
 // run to run)
@@ -471,7 +471,7 @@ func formatFloat(f float64) string {
 type QueryResult struct {
 	Columns []string         `json:"columns"`
 	Rows    []map[string]any `json:"rows"`
-	More    bool             `json:"more"` // more rows than the limit
+	More    bool             `json:"more"`    // more rows than the limit
 	Decimal []string         `json:"decimal"` // its DECIMAL columns: text with the scale, still numbers for the grid
 }
 

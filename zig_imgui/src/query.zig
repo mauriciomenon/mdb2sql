@@ -397,7 +397,9 @@ pub const Statements = struct {
                         i = @min(i + 1, sql.len);
                         continue;
                     }
-                    const close: []const u8 = if (ch == '\'' or ch == '"') tail[0..1] else if (ch == '$') dollarTag(tail) else "";
+                    // um $ logo depois de um nome e parte dele (a$$), nao abre texto
+                    const in_name = i > 0 and (std.ascii.isAlphanumeric(sql[i - 1]) or sql[i - 1] == '_' or sql[i - 1] == '$');
+                    const close: []const u8 = if (ch == '\'' or ch == '"') tail[0..1] else if (ch == '$' and !in_name) dollarTag(tail) else "";
                     i = if (close.len == 0) i + 1 else if (std.mem.indexOfPos(u8, sql, i + close.len, close)) |e| e + close.len else sql.len;
                 }
             }
@@ -561,6 +563,13 @@ test "unknown table and column are rejected, identifiers are quoted" {
 test "1.5.1: a /* */ comment inside a comment (DuckDB nests them) does not end the outer one" {
     var it: Statements = .{ .rest = "SELECT 1 /* a /* b */ ; c */ AS a; SELECT 2" };
     try t.expectEqualStrings("SELECT 1 /* a /* b */ ; c */ AS a", it.next().?);
+    try t.expectEqualStrings(" SELECT 2", it.next().?);
+    try t.expectEqual(null, it.next());
+}
+
+test "1.5.1: a $ after a name is part of the name (a$$), not the start of a $$ text" {
+    var it: Statements = .{ .rest = "SELECT 1 AS a$$; SELECT 2" };
+    try t.expectEqualStrings("SELECT 1 AS a$$", it.next().?);
     try t.expectEqualStrings(" SELECT 2", it.next().?);
     try t.expectEqual(null, it.next());
 }

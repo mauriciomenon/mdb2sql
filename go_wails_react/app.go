@@ -464,7 +464,7 @@ func openFilters() []runtime.FileFilter {
 		{DisplayName: "Access (*.accdb;*.mdb)", Pattern: "*.accdb;*.mdb"},
 		{DisplayName: "SQLite (*.sqlite;*.sqlite3;*.db)", Pattern: "*.sqlite;*.sqlite3;*.db"},
 		{DisplayName: "DuckDB (*.duckdb)", Pattern: "*.duckdb"},
-		{DisplayName: i18n.T("filter.files") + " (*.*)", Pattern: "*.*"},
+		{DisplayName: i18n.T("filter.files") + " (*)", Pattern: "*"},
 	}
 }
 

@@ -93,7 +93,7 @@ pub fn callsAttach(sql: []const u8) bool {
             var end = start;
             if (quoted) {
                 end = std.mem.indexOfScalarPos(u8, sql, start, '"') orelse sql.len;
-            } else while (end < sql.len and (std.ascii.isAlphanumeric(sql[end]) or sql[end] == '_')) end += 1;
+            } else while (end < sql.len and (std.ascii.isAlphanumeric(sql[end]) or sql[end] == '_' or sql[end] == '$')) end += 1; // a$$ e um nome
             const name = sql[start..end];
             i = if (quoted) @min(end + 1, sql.len) else end;
             var j = i;
@@ -113,6 +113,7 @@ test "1.5.1: callsAttach follows nested /* */ comments" {
 test "1.5.1: callsAttach skips a $tag$ text" {
     try t.expect(callsAttach("SELECT $$ ' $$, sqlite_attach('x')"));
     try t.expect(!callsAttach("SELECT $$ sqlite_attach('x') $$"));
+    try t.expect(callsAttach("SELECT 1 AS a$$, * FROM sqlite_attach('x')")); // a$$ e um nome, nao abre texto
 }
 
 test "SQL tab: a SELECT that calls a table function attaching a database is caught; the same words in text are not" {
