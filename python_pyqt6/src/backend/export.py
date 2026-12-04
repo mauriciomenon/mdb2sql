@@ -220,7 +220,9 @@ def export_csv_folder(
                     except OSError:
                         kept = True
                 if kept:  # a linha abaixo da de "nao foi possivel gravar" diz onde estao os antigos
-                    raise type(error)(f"{tr('error.old_files_kept', path=tmp)}\n{error}") from error
+                    # o erro novo perde o errno: EROFS vai como PermissionError (continua "nao foi possivel gravar")
+                    kind = PermissionError if error.errno == errno.EROFS else type(error)
+                    raise kind(f"{tr('error.old_files_kept', path=tmp)}\n{error}") from error
                 raise
     finally:
         if not kept:

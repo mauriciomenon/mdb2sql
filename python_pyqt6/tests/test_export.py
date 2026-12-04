@@ -1,3 +1,4 @@
+import errno
 import os
 import sqlite3
 import subprocess
@@ -203,8 +204,11 @@ def test_csv_folder_keeps_the_old_files_when_one_cannot_be_replaced(manager: DBM
     assert [(p.name, p.read_text()) for p in sorted(folder.iterdir())] == [("a.csv", "old"), ("b.csv", "old")]
 
 
+# disco so leitura (EROFS): tambem a frase de nao poder gravar na 1a linha e a pasta guardada na de baixo
+@pytest.mark.parametrize("failure", [lambda: PermissionError("held by another program"),
+                                     lambda: OSError(errno.EROFS, "read-only")], ids=["held", "read-only"])
 def test_csv_folder_undo_tries_every_file_and_keeps_the_backup(manager: DBManager, tmp_path: Path,
-                                                                monkeypatch) -> None:
+                                                                monkeypatch, failure) -> None:
     # o desfazer nao para no primeiro erro (b.csv e c.csv voltam); o a.csv antigo, que nao voltou, fica na pasta
     # temporaria e a mensagem diz qual
     folder = tmp_path / "csv"
@@ -215,7 +219,7 @@ def test_csv_folder_undo_tries_every_file_and_keeps_the_backup(manager: DBManage
 
     def failing(src, dst) -> None:  # o c.csv novo nao entra (desfaz tudo) e o a.csv antigo nao volta
         if (Path(src).name, Path(dst)) in {("c.csv", folder / "c.csv"), ("a.csv.old", folder / "a.csv")}:
-            raise PermissionError("held by another program")
+            raise failure()
         replace(src, dst)
 
     monkeypatch.setattr(export.os, "replace", failing)

@@ -156,13 +156,15 @@ def declared_type(name: str, declared: str) -> tuple[str, str] | None:
     da 1 quando um valor guardado nao cabe no tipo: o SQLite nao impoe o tipo declarado e o CAST mudaria o valor."""
     column = quote(name)
     decimal = _DECIMAL.fullmatch(declared or "")
-    if decimal:
+    if decimal and int(decimal[1]):  # DECIMAL(0,0) daria um tipo que o DuckDB recusa: fica sem o tipo declarado
         p, s = min(int(decimal[1]), 38), min(int(decimal[2]), int(decimal[1]), 38)
         limit = 10 ** (p - s) if p - s <= 18 else f"1e{p - s}"
+        exact = f"1125899906842624e-{s}" if s else "1125899906842624"  # 2^50 / 10^s: acima, o CAST (em double) erra
         return f"DECIMAL({p},{s})", (
             f"max(CASE WHEN {column} IS NULL THEN 0 WHEN typeof({column}) NOT IN ('integer', 'real') THEN 1"
-            f" WHEN ({column} >= {limit} OR {column} <= -{limit}) THEN 1 WHEN round({column}, {s}) <> {column} THEN 1"
-            " ELSE 0 END)")
+            f" WHEN ({column} >= {limit} OR {column} <= -{limit}) THEN 1"
+            f" WHEN ({column} >= {exact} OR {column} <= -{exact}) THEN 1"
+            f" WHEN round({column}, {s}) <> {column} THEN 1 ELSE 0 END)")
     if _BOOLEAN.fullmatch(declared or ""):
         return "BOOLEAN", f"max(CASE WHEN {column} IS NULL OR {column} IN (0, 1) THEN 0 ELSE 1 END)"
     return None
@@ -191,7 +193,10 @@ def sqlite_views(path: str) -> list[tuple[str, str, str | None, bool]]:
             typed = [declared_type(column[1], column[2]) for column in columns]
             flags = [kind[1] for kind in typed if kind]
             # 1 = um valor nao cabe: a coluna fica sem o CAST, como sem o tipo (tabela vazia da NULL: cabe)
-            misfit = iter(lite.execute(f"SELECT {', '.join(flags)} FROM {quote(name)}").fetchone() if flags else ())
+            try:
+                misfit = iter(lite.execute(f"SELECT {', '.join(flags)} FROM {quote(name)}").fetchone() if flags else ())
+            except sqlite3.Error:  # a consulta falhou (view com erro nos dados): todas sem o CAST, e a abertura segue
+                misfit = iter([1] * len(flags))
             exprs = [column_expr(column[1], column[2]) if kind and next(misfit) != 1 else quote(column[1])
                      for column, kind in zip(columns, typed)]
             select = ", ".join(exprs) or "*"

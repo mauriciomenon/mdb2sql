@@ -277,6 +277,54 @@ def test_sqlite_decimal_flag_does_not_overflow(tmp_path: Path) -> None:
         assert manager.column_types()["n"]["d"] == "DOUBLE"
 
 
+def test_sqlite_decimal_too_large_to_convert_exactly_does_not_fit(tmp_path: Path) -> None:
+    # o DuckDB multiplica por 10^s em double: com digitos demais o CAST muda o valor (.33 vira .32) mesmo com
+    # round(c, s) = c no SQLite; a partir de 2^50 / 10^s a coluna fica sem o tipo
+    from backend.export import export_result
+
+    source = tmp_path / "m.sqlite"
+    with sqlite3.connect(source) as conn:
+        conn.execute("CREATE TABLE m (id INTEGER, a DECIMAL(18,2), b DECIMAL(16,1), c DECIMAL(18,2))")
+        conn.execute("INSERT INTO m VALUES (1, 90782541791057.33, 999999999999999.9, 1.25), (2, NULL, NULL, 2.5)")
+    conn.close()
+    with DBManager(str(source)) as manager:
+        assert manager.column_types()["m"] == {"id": "BIGINT", "a": "DOUBLE", "b": "DOUBLE", "c": "DECIMAL(18,2)"}
+        row = manager.query_table("m")[0]
+        assert (row["a"], row["b"]) == (90782541791057.33, 999999999999999.9)
+        export_result(manager, "SELECT * FROM m ORDER BY id", "m", tmp_path / "m.csv", lambda *_a: None)
+    assert (tmp_path / "m.csv").read_text(encoding="utf-8-sig").splitlines() == [
+        "id,a,b,c", "1,90782541791057.33,999999999999999.9,1.25", "2,,,2.50"]
+
+
+def test_sqlite_flag_query_that_fails_does_not_stop_the_open(tmp_path: Path) -> None:
+    # a view do SQLite que da erro ao rodar (abs do menor inteiro) fazia a consulta dos flags falhar e o arquivo nao
+    # abria: as colunas dela ficam sem o tipo e a tabela t continua com ele
+    from backend.export import export_result
+
+    source = tmp_path / "v.sqlite"
+    with sqlite3.connect(source) as conn:
+        conn.execute("CREATE TABLE t (id INTEGER, d DECIMAL(10,2), n INTEGER)")
+        conn.execute("INSERT INTO t VALUES (1, 1.5, 1), (2, 2.5, -9223372036854775808)")
+        conn.execute("CREATE VIEW v AS SELECT DISTINCT d, abs(n) AS a FROM t")
+    conn.close()
+    with DBManager(str(source)) as manager:
+        assert manager.column_types()["t"]["d"] == "DECIMAL(10,2)"
+        export_result(manager, "SELECT d FROM t ORDER BY id", "t", tmp_path / "t.csv", lambda *_a: None)
+    assert (tmp_path / "t.csv").read_text(encoding="utf-8-sig").splitlines() == ["d", "1.50", "2.50"]
+
+
+def test_sqlite_decimal_with_precision_0_is_read_without_the_type(tmp_path: Path) -> None:
+    # DECIMAL(0,0) virava um tipo que o DuckDB recusa e o arquivo nao abria
+    source = tmp_path / "z.sqlite"
+    with sqlite3.connect(source) as conn:
+        conn.execute("CREATE TABLE z (id INTEGER, d DECIMAL(0,0))")
+        conn.execute("INSERT INTO z VALUES (1, 0)")
+    conn.close()
+    with DBManager(str(source)) as manager:
+        assert len(manager.query_table("z")) == 1
+        assert not manager.column_types()["z"]["d"].startswith("DECIMAL")
+
+
 SAMPLE = Path(__file__).with_name("data") / "sample.mdb"  # gerado por tests/data/make_sample_mdb.py
 SAMPLE_ROWS = [
     (1, "U9A", "EXCITACIÓN TENSIÓN DE CAMPO", 2316.0, Decimal("18.0000"), 7, 200, True,
