@@ -376,20 +376,30 @@ pub fn export_workbook(conn: &Connection, sources: &[Source], path: &Path, progr
     })
 }
 
-// caracteres que o Windows nao aceita em nome de arquivo viram "_" (a mesma regra de safeFileName na interface)
+// caracteres que o Windows nao aceita em nome de arquivo viram "_", sem espaco nem ponto no fim; vazio ou nome reservado
+// do Windows (CON, PRN, AUX, NUL, COM1-9, LPT1-9) ganha "_" na frente (a regra de CSVNames do Go)
 fn safe_file_name(name: &str) -> String {
     let clean: String = name.chars().map(|c| if "<>:\"/\\|?*".contains(c) || c.is_control() { '_' } else { c }).collect();
-    match clean.trim() {
-        "" => "export".to_string(),
-        text => text.to_string(),
-    }
+    let clean = clean.trim_end_matches([' ', '.']);
+    let lower = clean.to_ascii_lowercase();
+    let device = lower.strip_prefix("com").or_else(|| lower.strip_prefix("lpt")).is_some_and(|n| n.len() == 1 && n != "0" && n.as_bytes()[0].is_ascii_digit());
+    if clean.is_empty() || device || ["con", "prn", "aux", "nul"].contains(&lower.as_str()) { format!("_{clean}") } else { clean.to_string() }
 }
 
-// NIVEL BASICO: O CSV de cada tabela dentro da pasta: "<tabela>.csv"
-// shortcut: two tables whose names differ only in characters a file name cannot have (or only in case, on Windows)
-// write the same file; give the second a suffix when a database has such names
+// NIVEL BASICO: O CSV de cada tabela dentro da pasta: "<tabela>.csv"; um nome ja usado, sem diferenciar maiusculas
+// (como os nomes de arquivo), ganha " (2)", " (3)"... (CSVNames e uniqueFold do Go): uma tabela nunca grava o arquivo
+// de outra
 pub fn csv_files(dir: &Path, tables: &[String]) -> Vec<PathBuf> {
-    tables.iter().map(|table| dir.join(format!("{}.csv", safe_file_name(table)))).collect()
+    let mut used = HashSet::new();
+    let mut unique = |base: String| {
+        let (mut name, mut k) = (base.clone(), 1);
+        while !used.insert(name.to_lowercase()) {
+            k += 1;
+            name = format!("{base} ({k})");
+        }
+        name
+    };
+    tables.iter().map(|table| dir.join(format!("{}.csv", unique(safe_file_name(table))))).collect()
 }
 
 // NIVEL BASICO: Todas estas tabelas (ou views) em CSV na pasta, um arquivo por tabela. Ficam prontos numa pasta
@@ -406,7 +416,20 @@ pub fn export_folder(conn: &Connection, tables: &[String], dir: &Path, progress:
             let select = format!("SELECT * FROM {}", ident(table));
             write_csv(conn, &select, &[], &staged(file), &mut || progress(i, n, table))?;
         }
-        files.iter().try_for_each(|file| std::fs::rename(staged(file), file).map_err(|e| write_error(file, e)))?;
+        // arquivo preso por outro programa falha aqui, antes de qualquer troca; so arquivo (uma pasta sumiria com tmp)
+        let old = |file: &Path| tmp.join(format!("{}.old", file.file_name().unwrap_or_default().to_string_lossy()));
+        let (mut saved, mut placed) = (Vec::new(), Vec::new());
+        let moved = files.iter().filter(|file| file.is_file()).try_for_each(|file| {
+            std::fs::rename(file, old(file)).map(|_| saved.push(file)).map_err(|e| write_error(file, e))
+        });
+        let moved = moved.and_then(|_| {
+            files.iter().try_for_each(|file| std::fs::rename(staged(file), file).map(|_| placed.push(file)).map_err(|e| write_error(file, e)))
+        });
+        if moved.is_err() {
+            placed.iter().for_each(|file| drop(std::fs::remove_file(file)));
+            saved.iter().for_each(|file| drop(std::fs::rename(old(file), file)));
+        }
+        moved?;
         Ok(Summary { count: n, sheets: None })
     })();
     let _ = std::fs::remove_dir_all(&tmp);

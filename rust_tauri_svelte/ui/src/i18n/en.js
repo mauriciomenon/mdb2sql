@@ -133,6 +133,8 @@ export default {
   'terms.ignoreDash': 'Ignore lines with only "-"',
   'prefs.title': 'Preferences',
   'prefs.general': 'General',
+  'prefs.defaultDir': 'Default folder to open databases',
+  'prefs.choose': 'Choose...',
   'terms.summary': '{found} of {total} {total|term|terms} found: {rows} {rows|row|rows} in {tables} {tables|table|tables}',
   'terms.summaryIn':
     '{found} of {total} {total|term|terms} found: {rows} {rows|row|rows} in {tables} {tables|table|tables} (only in {table})',

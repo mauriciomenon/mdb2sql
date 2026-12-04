@@ -133,6 +133,8 @@ export default {
   'terms.ignoreDash': 'Ignorar linhas só com "-"',
   'prefs.title': 'Preferências',
   'prefs.general': 'Geral',
+  'prefs.defaultDir': 'Pasta padrão para abrir bancos',
+  'prefs.choose': 'Escolher...',
   'terms.summary':
     '{found} de {total} {total|termo encontrado|termos encontrados}: {rows} {rows|linha|linhas} em {tables} {tables|tabela|tabelas}',
   'terms.summaryIn':

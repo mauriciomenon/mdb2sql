@@ -43,6 +43,12 @@ pub fn init_script(all: &Settings) -> String {
     format!("window.__MDB2SQL_SETTINGS__ = {};", serde_json::to_string(all).unwrap_or_else(|_| "{}".into()))
 }
 
+// NIVEL BASICO: Pasta em que Arquivo > Abrir comeca (1.5.1): a das Preferencias (mdb2sql.defaultDir) se ela existe;
+// senao Downloads; senao a do usuario. Nao e mais a ultima pasta usada: uma exportacao a mudava (vazio nao e pasta)
+pub fn default_open_dir(chosen: &str, downloads: Option<PathBuf>, home: Option<PathBuf>) -> PathBuf {
+    [Some(PathBuf::from(chosen)), downloads].into_iter().flatten().find(|dir| dir.is_dir()).or(home).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,5 +91,20 @@ mod tests {
             assert_eq!(path_in(home_only), file(Path::new("home").join(".config")));
         }
         assert_eq!(path_in(env(&[])), None);
+    }
+
+    // 1.5.1: a pasta escolhida que existe; vazia ou sumida, Downloads; sem Downloads, a do usuario; sem nenhuma, vazio
+    #[test]
+    fn open_dir_is_the_chosen_folder_then_downloads_then_home() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chosen, downloads, home, gone) = (dir.path().join("bancos"), dir.path().join("Downloads"), dir.path().join("home"), dir.path().join("gone"));
+        std::fs::create_dir(&chosen).unwrap();
+        std::fs::create_dir(&downloads).unwrap();
+        let open = |chosen: &Path, downloads: &Path| default_open_dir(chosen.to_str().unwrap(), Some(downloads.to_path_buf()), Some(home.clone()));
+        assert_eq!(open(&chosen, &downloads), chosen);
+        assert_eq!(open(Path::new(""), &downloads), downloads);
+        assert_eq!(open(&gone, &downloads), downloads);
+        assert_eq!(open(Path::new(""), &gone), home);
+        assert_eq!(default_open_dir("", None, None), PathBuf::new());
     }
 }

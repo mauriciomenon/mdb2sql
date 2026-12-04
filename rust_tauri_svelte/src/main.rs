@@ -662,6 +662,16 @@ async fn save_setting(app: AppHandle, key: String, value: Option<String>) -> Res
     .await
 }
 
+// NIVEL BASICO: Pasta em que Arquivo > Abrir comeca: a das Preferencias, senao Downloads, senao a do usuario
+#[tauri::command]
+async fn open_dir(app: AppHandle) -> Result<String, String> {
+    blocking(app, |state, app| {
+        let chosen = lock(&state.settings).get("mdb2sql.defaultDir").cloned().unwrap_or_default();
+        Ok(backend::settings::default_open_dir(&chosen, app.path().download_dir().ok(), app.path().home_dir().ok()).to_string_lossy().into_owned())
+    })
+    .await
+}
+
 fn main() {
     // NIVEL BASICO: Builder pattern cria app Tauri
     // invoke_handler registra comandos disponiveis para frontend
@@ -705,6 +715,7 @@ fn main() {
             cancel_terms,
             terms_rows,
             save_setting,
+            open_dir,
             about
         ])
         // fechar a janela (X, Alt+F4) com exportacao em andamento ou SQLite convertido nao salvo: a interface pergunta

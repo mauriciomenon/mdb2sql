@@ -133,6 +133,8 @@ export default {
   'terms.ignoreDash': 'Ignorar líneas solo con "-"',
   'prefs.title': 'Preferencias',
   'prefs.general': 'General',
+  'prefs.defaultDir': 'Carpeta predeterminada para abrir bases',
+  'prefs.choose': 'Elegir...',
   'terms.summary':
     '{found} de {total} {total|término encontrado|términos encontrados}: {rows} {rows|fila|filas} en {tables} {tables|tabla|tablas}',
   'terms.summaryIn':

@@ -19,6 +19,13 @@
 
   // Cancelar, Esc e o X do progresso: a exportacao ou a pesquisa para; a caixa fecha quando ela parar
   const cancelProgress = () => invoke(progress?.terms ? 'cancel_terms' : 'cancel_export');
+
+  // Preferencias > Geral, Escolher...: a caixa de pasta nativa comeca na pasta do campo; cancelada, nada muda
+  async function chooseDir() {
+    const options = { title: t('prefs.defaultDir'), directory: true, defaultPath: prefs.general.defaultDir.trim() || undefined };
+    const picked = await invoke('plugin:dialog|open', { options });
+    if (picked && prefs) prefs = { ...prefs, general: { ...prefs.general, defaultDir: String(picked) } };
+  }
 </script>
 
   <dialog bind:this={aboutDialog} class="about" aria-labelledby="about-title">
@@ -139,6 +146,14 @@
             {@render radios(t('settings.searchScope'), SCOPES.map(([id, key]) => [id, t(key)]), g.scope, (scope) => setG({ scope }))}
             <hr class="faint" />
             <label><input type="checkbox" checked={g.showNull} onchange={(e) => setG({ showNull: e.currentTarget.checked })} />{t('settings.showNull')}</label>
+            <hr class="faint" />
+            <fieldset class="pref-group">
+              <legend>{t('prefs.defaultDir')}</legend>
+              <div class="dir-row">
+                <input type="text" aria-label={t('prefs.defaultDir')} value={g.defaultDir} oninput={(e) => setG({ defaultDir: e.currentTarget.value })} />
+                <button type="button" class="secondary" style:width={pairWidth} onclick={chooseDir}>{t('prefs.choose')}</button>
+              </div>
+            </fieldset>
           </div>
         {/if}
         {#if prefs.terms}
@@ -569,5 +584,21 @@
   .pref-group legend {
     padding: 0 0 4px;
     color: var(--muted);
+  }
+
+  /* pasta padrao: o campo com a largura da linha e o Escolher... a direita, 8 px entre eles (como os botoes da caixa) */
+  .dir-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .dir-row input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .dir-row button {
+    flex-shrink: 0;
+    margin: 0;
   }
 </style>

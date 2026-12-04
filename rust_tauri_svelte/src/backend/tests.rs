@@ -3,7 +3,7 @@
 mod tests {
     use crate::backend::access::{self, Reader, choose_reader, parse_pg_schema, pg_to_duck};
     use crate::backend::converted;
-    use crate::backend::db_manager::{DBManager, Filter, Step, search_condition, where_clause};
+    use crate::backend::db_manager::{DBManager, Filter, Step, lock, search_condition, where_clause};
     use serde_json::json;
     use crate::backend::export::{self, EXCEL_MAX_DATA_ROWS, SheetNamer, Source, Summary};
     use crate::backend::sqlite_io::duck_type;
@@ -17,6 +17,16 @@ mod tests {
 
     fn ok_progress() -> impl FnMut(usize, usize, &str) -> Result<(), String> {
         |_, _, _| Ok(())
+    }
+
+    // as conversoes do Access dos testes, uma por vez: o CSV do mdb-export de uma nao aparece na conferencia de outra
+    static ACCESS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    // os CSV do mdb-export deste processo na pasta temporaria do app ("<pid>-<n>-mdbtools.csv")
+    fn own_mdbtools_csvs() -> Vec<String> {
+        let prefix = format!("{}-", std::process::id());
+        let names = std::fs::read_dir(&converted::temp_dirs(None)[0]).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned());
+        names.filter(|name| name.starts_with(&prefix) && name.ends_with("-mdbtools.csv")).collect()
     }
 
     // Le de volta uma aba de um .xlsx (secao 19 f): o tar do Windows abre zip. Devolve, por linha, as celulas como
@@ -784,6 +794,7 @@ mod tests {
     // celula a celula e testa a pesquisa na tabela inteira. Sem as variaveis o teste nao faz nada.
     #[test]
     fn real_access_file_converts_to_sqlite_like_the_reference() {
+        let _access = lock(&ACCESS);
         let (Ok(accdb), Ok(reference)) = (std::env::var("MDB2SQL_TEST_ACCDB"), std::env::var("MDB2SQL_TEST_DUCKDB")) else {
             eprintln!("MDB2SQL_TEST_ACCDB/MDB2SQL_TEST_DUCKDB not set, skipping");
             return;
@@ -910,6 +921,7 @@ mod tests {
     // seguinte comeca sem o pedido antigo
     #[test]
     fn cancelling_stops_the_access_conversion_at_the_next_table_and_keeps_the_open_database() {
+        let _access = lock(&ACCESS);
         let dir = tempdir().unwrap();
         let before = dir.path().join("before.duckdb");
         duckdb::Connection::open(&before).unwrap().execute_batch("CREATE TABLE kept (a INTEGER)").unwrap();
@@ -934,6 +946,8 @@ mod tests {
             assert_eq!(stopped.err(), Some("[[err.openCancelled]]".to_string()), "{at:?}");
             assert_eq!(seen.last(), Some(&(at, 0)), "{at:?}: no table after the one it was cancelled at");
             assert_eq!(manager.list_tables().unwrap(), ["kept"]);
+            // 1.5.1: os workers param no Cancelar: nenhum CSV do mdb-export fica na pasta temporaria
+            assert_eq!(own_mdbtools_csvs(), Vec::<String>::new(), "{at:?}");
         }
         // o Cancelar que chega na ultima tabela (nenhuma conferencia vinha depois dela) tambem vale: nada abre (PR 28)
         next();
@@ -958,6 +972,7 @@ mod tests {
     // com os tipos e os NULL preservados, e o app le dali. Roda em qualquer maquina com o mdbtools (embutido ou PATH).
     #[test]
     fn sample_mdb_converts_to_sqlite_with_types_and_nulls() {
+        let _access = lock(&ACCESS);
         let manager = DBManager::new();
         // caminho completo: relativo nao abre (BRIEF secao 14)
         let mdb = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("data").join("sample.mdb");
@@ -1074,6 +1089,7 @@ mod tests {
     // Esperado (Products.UnitPrice, Moeda): 37 linhas > 20, soma 1695.11, maiores 263.5, 123.79, 97.0
     #[test]
     fn currency_in_the_converted_sqlite_compares_as_a_number() {
+        let _access = lock(&ACCESS);
         let Ok(nwind) = std::env::var("MDB2SQL_TEST_NWIND") else {
             eprintln!("MDB2SQL_TEST_NWIND not set, skipping");
             return;
@@ -1127,6 +1143,7 @@ mod tests {
     // d = o que a 1a pesquisa em todas as tabelas, o SQL ou a exportacao ainda esperam (export_connection)
     #[test]
     fn bench_open_protocol() {
+        let _access = lock(&ACCESS);
         let (Ok(case), Ok(path)) = (std::env::var("MDB2SQL_BENCH_CASE"), std::env::var("MDB2SQL_BENCH_PATH")) else {
             return;
         };
@@ -2291,6 +2308,45 @@ mod tests {
         assert_eq!((err.as_str(), left.join(" "), std::fs::read_to_string(part.join("points.csv")).unwrap()), ("Export cancelled", "points.csv".to_string(), "old".to_string()));
     }
 
+    // 1.5.1: duas tabelas que dariam o mesmo CSV (caractere que um nome de arquivo nao aceita, ou so maiusculas) ganham
+    // cada uma o seu arquivo, com os nomes do Go (CSVNames); no DuckDB x e a mesma tabela X (nome sem maiusculas)
+    #[test]
+    fn csv_folder_names_follow_go_and_never_overwrite_another_table() {
+        let conn = duckdb::Connection::open_in_memory().unwrap();
+        conn.execute_batch(r#"CREATE TABLE "a/b" AS SELECT 1 AS n; CREATE TABLE "a:b" AS SELECT 2 AS n; CREATE TABLE "X" AS SELECT 3 AS n"#).unwrap();
+        let dir = tempdir().unwrap();
+        let tables = ["a/b", "a:b", "X", "x"].map(String::from);
+        assert_eq!(export::export_folder(&conn, &tables, dir.path(), &mut ok_progress()).unwrap().count, 4);
+        let read = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
+        let rows = |n: u8| format!("\u{FEFF}n\r\n{n}\r\n");
+        assert_eq!([read("a_b.csv"), read("a_b (2).csv"), read("X.csv"), read("x (2).csv")], [rows(1), rows(2), rows(3), rows(3)]);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 4);
+        let names = ["a/b", "A_B", "CON", "x.", "q:\"*?<>|\\"].map(String::from);
+        let files: Vec<String> = export::csv_files(Path::new(""), &names).iter().map(|f| f.to_string_lossy().into_owned()).collect();
+        assert_eq!(files, ["a_b.csv", "A_B (2).csv", "_CON.csv", "x.csv", "q________.csv"]);
+    }
+
+    // 1.5.1: um CSV da pasta preso por outro programa (o Excel com b.csv aberto): a exportacao falha antes de trocar
+    // qualquer arquivo; a.csv e b.csv ficam como estavam e nada temporario sobra
+    #[cfg(windows)]
+    #[test]
+    fn csv_folder_with_a_locked_file_stays_as_it_was() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let conn = duckdb::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE a AS SELECT 1 AS n; CREATE TABLE b AS SELECT 2 AS n").unwrap();
+        let dir = tempdir().unwrap();
+        for name in ["a.csv", "b.csv"] {
+            std::fs::write(dir.path().join(name), "old").unwrap();
+        }
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(dir.path().join("b.csv")).unwrap();
+        let err = export::export_folder(&conn, &["a".to_string(), "b".to_string()], dir.path(), &mut ok_progress()).unwrap_err();
+        drop(held);
+        assert!(err.starts_with("[[err.cannotWrite]]\n"), "{err}");
+        let read = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
+        let left: Vec<String> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!((left.join(" "), read("a.csv"), read("b.csv")), ("a.csv b.csv".to_string(), "old".to_string(), "old".to_string()));
+    }
+
     // Aceitacao do BRIEF (secao 7) e tempos com o DB3 do dono (copias fora do git): MDB2SQL_TEST_DB3_DIR = pasta com
     // DB3.sqlite, DB3.duckdb (e DB3.accdb, opcional: conversao demora) e termos_dono.txt. Imprime os tempos da busca em
     // todas as tabelas (so colunas de texto, como o dev 2f17599, x todas as colunas) e da pesquisa de termos
@@ -2298,6 +2354,7 @@ mod tests {
     fn db3_acceptance_and_times() {
         use crate::backend::db_manager::{ident, search_condition};
         use crate::backend::terms;
+        let _access = lock(&ACCESS);
         let Ok(folder) = std::env::var("MDB2SQL_TEST_DB3_DIR") else {
             eprintln!("MDB2SQL_TEST_DB3_DIR not set, skipping");
             return;

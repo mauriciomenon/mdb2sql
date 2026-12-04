@@ -1,6 +1,7 @@
 // NIVEL BASICO: Estado gravado e Preferencias: tema, idioma, escopo e comparacao padrao, Exibir NULL, largura da
 // lateral (antes no App.svelte). attach(s) poe as funcoes no estado s (AppState); o corpo de cada uma e o de antes,
 // com "s." no que e do estado
+import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { tick } from 'svelte';
 import { enterIsOk } from './grid.js';
@@ -59,10 +60,12 @@ export function attachSettings(s) {
     s.ignore = { blank: p.ignoreBlank, dash: p.ignoreDash };
   }
 
-  function openPrefs(settings) {
+  let shownDir = ''; // a pasta que as Preferencias mostraram ao abrir: OK so grava a pasta padrao se o texto mudou
+  async function openPrefs(settings) {
     s.openMenu = null;
     const terms = settings ? s.savedPrefs : { match: s.match, scope: s.termsScope, ignoreBlank: s.ignore.blank, ignoreDash: s.ignore.dash };
-    const general = settings ? { theme: s.themeIndex, lang: s.lang, scope: s.defaultScope, showNull: s.showNull } : null;
+    if (settings) shownDir = (await invoke('open_dir')) || ''; // a pasta em uso: a escolhida, senao Downloads
+    const general = settings ? { theme: s.themeIndex, lang: s.lang, scope: s.defaultScope, showNull: s.showNull, defaultDir: shownDir } : null;
     s.prefs = { general, terms, tab: settings && s.tab !== 'terms' ? 'general' : 'terms' };
     tick().then(() => {
       s.prefsDialog.showModal();
@@ -91,6 +94,8 @@ export function attachSettings(s) {
     if (general.theme !== s.themeIndex) s.setTheme(general.theme);
     if (general.scope !== s.defaultScope) s.setDefaultScope(general.scope);
     if (general.showNull !== s.showNull) s.setShowNull(general.showNull);
+    // so a troca grava (vazio volta a Downloads): sem ela a pasta padrao segue a do sistema
+    if (general.defaultDir.trim() !== shownDir) s.saveSetting(s.DEFAULT_DIR_KEY, general.defaultDir.trim());
     if (general.lang !== s.lang) s.setLang(general.lang);
   }
 

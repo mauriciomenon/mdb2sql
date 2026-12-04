@@ -14,7 +14,7 @@ use odbc_api::{
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
 
 #[cfg(windows)]
@@ -412,23 +412,29 @@ fn import_mdbtools(
     let schema = parse_pg_schema(&run(schema_cmd)?);
 
     // NIVEL TECNICO: one mdb-export process per table, up to min(cores - 1, 6) at a time (each one reads the file on its own);
-    // the DuckDB connection loads the CSVs one by one in this thread, in the order they finish. On an error the
-    // channel closes, workers stop at their next send and every CSV is deleted (here or at exit: remove_own).
+    // the DuckDB connection loads the CSVs one by one in this thread, in the order they finish. On an error (Cancel
+    // included) the stop flag is set: workers take no other table, delete the CSV they finish and every CSV is deleted.
     // min(nucleos - 1, 6): um nucleo fica para a interface e para a carga no DuckDB (REGRA_DESEMPENHO)
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).saturating_sub(1).clamp(1, 6);
-    let next = AtomicUsize::new(0);
+    let (next, stop) = (AtomicUsize::new(0), AtomicBool::new(false));
     let (sender, finished) = mpsc::channel::<(usize, Result<PathBuf, String>)>();
     let tables = &tables;
     std::thread::scope(|scope| {
         for _ in 0..workers {
-            let (sender, next) = (sender.clone(), &next);
+            let (sender, next, stop) = (sender.clone(), &next, &stop);
             scope.spawn(move || {
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
-                    if i >= tables.len() {
+                    if i >= tables.len() || stop.load(Ordering::SeqCst) {
                         break;
                     }
-                    if let Err(mpsc::SendError((_, Ok(csv)))) = sender.send((i, export_csv(dir, path, &tables[i]))) {
+                    let csv = export_csv(dir, path, &tables[i]);
+                    if stop.load(Ordering::SeqCst) {
+                        // a carga parou enquanto esta tabela saia: o CSV dela nao entra na fila (ninguem mais a le)
+                        let _ = csv.map(std::fs::remove_file);
+                        break;
+                    }
+                    if let Err(mpsc::SendError((_, Ok(csv)))) = sender.send((i, csv)) {
                         // a carga ja parou por erro (e ele que o usuario ve); o CSV que nao sair tem o prefixo deste
                         // processo e a saida do app (remove_own) ou a proxima abertura (clean_stale) o apaga
                         let _ = std::fs::remove_file(csv);
@@ -452,8 +458,9 @@ fn import_mdbtools(
             let _ = std::fs::remove_file(&csv);
             loaded
         });
-        // parou no meio (erro ou Cancelar): os CSVs prontos que esperavam na fila saem ja, nao so ao sair (1.5.1)
+        // parou no meio (erro ou Cancelar): os workers param e os CSVs prontos que esperavam na fila saem ja (1.5.1)
         if result.is_err() {
+            stop.store(true, Ordering::SeqCst);
             finished.try_iter().for_each(|(_, csv)| drop(csv.map(std::fs::remove_file)));
         }
         result

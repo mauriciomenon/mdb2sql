@@ -94,6 +94,7 @@ export class AppState {
   THEME_KEY = 'mdb2sql.theme';
   LAST_DIR_KEY = 'mdb2sql.lastDir';
   SAVE_DIR_KEY = 'mdb2sql.lastSaveDir'; // ultima pasta em que o usuario salvou ou exportou (Salvar como...)
+  DEFAULT_DIR_KEY = 'mdb2sql.defaultDir'; // pasta em que Arquivo > Abrir comeca (Preferencias; o backend le em open_dir)
   LANG_KEY = 'mdb2sql.lang';
   NULL_KEY = 'mdb2sql.showNull'; // 'on' = celula NULL mostra "NULL" (padrao, sem valor gravado: vazia)
   SCOPE_KEY = 'mdb2sql.searchScope'; // 'table' = a pesquisa comeca em Esta tabela (padrao: Todas as tabelas, secao 18 a)
@@ -136,6 +137,7 @@ export class AppState {
   progressDialog;
   progress = $state.raw(null); // { label, path, done, total, item } da exportacao em andamento
   exportEnd = Promise.resolve(); // termina quando a exportacao em andamento para (sair espera por ela)
+  openEnd = Promise.resolve(); // termina quando a abertura em andamento para (sair espera por ela)
   askDialog;
   prefsDialog; // Preferencias (da aba ou de Configuracoes), secao 22
   sameWidth = $state('');

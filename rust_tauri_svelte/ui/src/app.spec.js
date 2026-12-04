@@ -60,6 +60,7 @@ function freshBackend() {
     terms_rows: () => ({ columns: [{ name: 'ID', type: 'INTEGER' }, { name: 'NAME', type: 'VARCHAR' }], rows: [{ ID: 1, NAME: 'a' }], total: 1 }),
     cancel_terms: () => null,
     cancel_export: () => null,
+    open_dir: () => 'C:\\Users\\u\\Downloads',
     'plugin:dialog|open': () => null,
     'plugin:dialog|save': ({ options }) => `C:\\out\\${options.defaultPath.split('\\').pop()}`,
     'plugin:dialog|message': () => 'Yes',
@@ -211,7 +212,7 @@ test('top bar: path field, Open... and Export...; Open... and File > Open... sho
   await fireEvent.click(open);
   const box = last('plugin:dialog|open').options;
   expect(box.title).toBe('Open database');
-  expect(box.defaultPath).toBe('C:\\db');
+  expect(box.defaultPath).toBe('C:\\Users\\u\\Downloads');
   expect(box.filters.map((f) => f.name)).toEqual(['All databases', 'Access (.accdb, .mdb)', 'SQLite (.sqlite, .sqlite3, .db)', 'DuckDB (.duckdb)', 'All files']);
   expect(box.filters[1].extensions).toEqual(['accdb', 'mdb']);
   await pick('File', 'Open...');
@@ -537,6 +538,32 @@ test('exit with an unsaved conversion asks Save / Back / Exit; Back, Esc and the
   expect(count('save_dialog')).toBe(0);
 });
 
+// 1.5.1: sair durante uma abertura espera ela parar: a pergunta vale para o banco que o backend tem (o novo, se ele ja
+// passava do Cancelar; o de antes, se a abertura foi cancelada)
+test('exit during an opening waits for it: the exit question is about the database the backend holds', async () => {
+  await convertedApp();
+  const ask = dialog('ask');
+  const question = (name) => `The database converted from ${name} was not saved. Save before exiting?`;
+  backend.load_database = hold('load_database');
+  backend.cancel_open = () => null; // o backend ja passou da ultima conferencia do Cancelar
+  await openPath('C:\\db\\n.accdb');
+  await waitFor(() => expect(held.load_database).toHaveLength(1));
+  await key('q', { ctrlKey: true });
+  await waitFor(() => expect(count('cancel_open')).toBe(1));
+  held.load_database[0].resolve(opened('C:\\db\\n.accdb', ['ALPHA'], { converted: true, source: 'mdbtools → SQLite' }));
+  await waitFor(() => expect(ask.open).toBe(true));
+  expect([ask.querySelector('p').textContent, names()]).toEqual([question('n'), ['ALPHA']]);
+  await fireEvent.click(askButtons()[1]);
+  // cancelada a tempo: o banco de antes (n) continua aberto e a pergunta e dele
+  backend.cancel_open = () => held.load_database.at(-1).reject('[[err.openCancelled]]');
+  await openPath('C:\\db\\m.accdb');
+  await waitFor(() => expect(held.load_database).toHaveLength(2));
+  await key('q', { ctrlKey: true });
+  await waitFor(() => expect(ask.open).toBe(true));
+  expect([ask.querySelector('p').textContent, names(), statusText()]).toEqual([question('n'), ['ALPHA'], 'Opening cancelled: m.accdb']);
+  await fireEvent.click(askButtons()[1]);
+});
+
 // Salvar da pergunta: caixa cancelada, a pergunta volta; salvo, sai. Vale mesmo com uma consulta rodando (o Salvar do
 // menu, nao)
 test('Save from the exit question: cancelled it asks again; saved it exits, even with a query running', async () => {
@@ -805,6 +832,35 @@ test('Preferences keep their size across tabs; tabs as the window ones; OK witho
   expect(prefs.classList.contains('settings')).toBe(false);
   expect(within(prefs).getByRole('radio', { name: 'Contains' }).checked).toBe(false);
   expect(prefs.querySelectorAll('.pref-page')).toHaveLength(1);
+});
+
+// 1.5.1: Arquivo > Abrir nao comeca mais na ultima pasta usada (uma exportacao a mudava): comeca na pasta das
+// Preferencias, senao em Downloads (open_dir do backend); Preferencias > Geral mostra a pasta em uso e troca
+test('File > Open starts in the default folder of the Preferences, never in the last folder', async () => {
+  const saved = {};
+  backend.save_setting = ({ key, value }) => void (saved[key] = value);
+  backend.open_dir = () => saved['mdb2sql.defaultDir'] || 'C:\\Users\\u\\Downloads';
+  backend.startup_path = () => '';
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lastDir': 'C:\\tmp\\last' };
+  await openApp(null);
+  await pick('File', 'Open...');
+  await waitFor(() => expect(count('plugin:dialog|open')).toBe(1));
+  expect(last('plugin:dialog|open').options.defaultPath).toBe('C:\\Users\\u\\Downloads');
+  await pick('Settings', 'Preferences...');
+  const prefs = dialog('prefs');
+  await waitFor(() => expect(prefs.open).toBe(true));
+  const field = within(prefs).getByRole('textbox', { name: 'Default folder to open databases' });
+  expect(field.value).toBe('C:\\Users\\u\\Downloads');
+  backend['plugin:dialog|open'] = () => 'D:\\bancos';
+  await fireEvent.click(within(prefs).getByRole('button', { name: 'Choose...' }));
+  await waitFor(() => expect(field.value).toBe('D:\\bancos'));
+  expect(last('plugin:dialog|open').options).toEqual({ title: 'Default folder to open databases', directory: true, defaultPath: 'C:\\Users\\u\\Downloads' });
+  await fireEvent.click(within(prefs).getByRole('button', { name: 'OK' }));
+  expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.defaultDir', value: 'D:\\bancos' }]);
+  backend['plugin:dialog|open'] = () => null;
+  await pick('File', 'Open...');
+  await waitFor(() => expect(count('plugin:dialog|open')).toBe(3));
+  expect(last('plugin:dialog|open').options.defaultPath).toBe('D:\\bancos');
 });
 
 // ---------- exportacoes ----------

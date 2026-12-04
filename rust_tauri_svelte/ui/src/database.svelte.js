@@ -2,7 +2,7 @@
 // attach(s) poe as funcoes no estado s (AppState); o corpo de cada uma e o de antes, com "s." no que e do estado
 import { invoke } from '@tauri-apps/api/core';
 import { resolveContext } from './grid.js';
-import { SAVE_FORMATS, baseName, defaultSaveDir, dirOf, joinPath, savedEntry, savedFormat, stem, suggestedName, withSaved } from './paths.js';
+import { SAVE_FORMATS, baseName, dirOf, joinPath, savedEntry, savedFormat, stem, suggestedName, withSaved } from './paths.js';
 
 export function attachDatabase(s) {
   // NIVEL BASICO: Sair do programa (Arquivo > Sair, Ctrl+Q, X da janela, Alt+F4). Exportacao em andamento: pergunta
@@ -31,7 +31,10 @@ export function attachDatabase(s) {
     }
     // a abertura em andamento para aqui, sem perguntar (como no Go): a pergunta abaixo e o Salvar dela valem para o
     // banco aberto, que a abertura trocaria no meio
-    if (s.opening) await s.cancelOpen();
+    if (s.opening) {
+      await s.cancelOpen();
+      await s.openEnd; // o Cancelar pode chegar tarde: a pergunta vale para o banco que o backend ficou (1.5.1)
+    }
     if (s.quitting) return; // era o Salvar desta pergunta: cancelado, ela volta no quit que a abriu
     s.quitting = true;
     try {
@@ -147,6 +150,8 @@ export function attachDatabase(s) {
     if (!path) return s.browse();
     s.dbPath = path;
     s.busy = true;
+    let finish;
+    s.openEnd = new Promise((resolve) => (finish = resolve));
     s.opening = baseName(path);
     s.openWork = null;
     loading = cancelled = false;
@@ -196,6 +201,7 @@ export function attachDatabase(s) {
     } finally {
       s.busy = false;
       endOpening();
+      finish();
     }
   }
 
@@ -273,7 +279,7 @@ export function attachDatabase(s) {
       const picked = await invoke('plugin:dialog|open', {
         options: {
           title: s.t('open.title'),
-          defaultPath: defaultSaveDir(s.openedPath, s.loadSetting(s.LAST_DIR_KEY)) || undefined,
+          defaultPath: (await invoke('open_dir')) || undefined,
           filters: s.OPEN_FILTERS.map(([key, extensions]) => ({ name: s.t(key), extensions })),
         },
       });
