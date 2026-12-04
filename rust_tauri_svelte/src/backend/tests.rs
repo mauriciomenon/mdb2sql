@@ -2280,6 +2280,15 @@ mod tests {
         assert_eq!(export::export_folder(&conn, &tables, &folder, &mut ok_progress()).unwrap().count, 2);
         assert_eq!(std::fs::read_to_string(folder.join("Other table.csv")).unwrap(), "\u{FEFF}k\r\n0\r\n1\r\n2\r\n3\r\n4\r\n");
         assert!(folder.join("points.csv").is_file());
+        // 1.5.1: cancelada na 2a tabela, a exportacao da pasta nao deixa a 1a nem troca o arquivo que ja estava la
+        // (como no Go); nada temporario fica
+        let part = dir.path().join("part");
+        std::fs::create_dir(&part).unwrap();
+        std::fs::write(part.join("points.csv"), "old").unwrap();
+        let stop = &mut |i: usize, _: usize, _: &str| if i == 1 { Err("Export cancelled".to_string()) } else { Ok(()) };
+        let err = export::export_folder(&conn, &tables, &part, stop).unwrap_err();
+        let left: Vec<String> = std::fs::read_dir(&part).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!((err.as_str(), left.join(" "), std::fs::read_to_string(part.join("points.csv")).unwrap()), ("Export cancelled", "points.csv".to_string(), "old".to_string()));
     }
 
     // Aceitacao do BRIEF (secao 7) e tempos com o DB3 do dono (copias fora do git): MDB2SQL_TEST_DB3_DIR = pasta com

@@ -75,6 +75,18 @@ def _remove(path: Path) -> None:
 
 
 @contextmanager
+def _cannot_write() -> Iterator[None]:
+    """Pasta sem permissao ou destino aberto em outro programa (WinError 5 e 32 sao PermissionError): a frase do
+    catalogo na primeira linha (a barra), o texto do sistema na de baixo (o Log), igual nas 4."""
+    try:
+        yield
+    except OSError as exc:
+        if isinstance(exc, PermissionError) or exc.errno == errno.EROFS:
+            raise PermissionError(f"{tr('error.cannot_write')}\n{exc}") from exc
+        raise
+
+
+@contextmanager
 def _staged(out: Path, cancel: threading.Event | None) -> Iterator[Path]:
     """Grava num arquivo temporario so desta exportacao e so no sucesso troca o destino.
 
@@ -83,7 +95,7 @@ def _staged(out: Path, cancel: threading.Event | None) -> Iterator[Path]:
     """
     temp = out.with_name(f"{out.stem}.{uuid.uuid4().hex[:12]}.partial{out.suffix}")
     try:
-        try:
+        with _cannot_write():
             # !T: Probe: a folder without permission fails here with the OS error, the same for every format (SQLite
             # !T: and DuckDB would give their own engine text)
             temp.touch(exist_ok=False)
@@ -91,12 +103,6 @@ def _staged(out: Path, cancel: threading.Event | None) -> Iterator[Path]:
             yield temp
             _check(cancel)
             os.replace(temp, out)
-        except OSError as exc:
-            # pasta sem permissao ou destino aberto em outro programa (WinError 5 e 32 sao PermissionError): a frase
-            # do catalogo na primeira linha (a barra), o texto do sistema na de baixo (o Log), igual nas 4
-            if isinstance(exc, PermissionError) or exc.errno == errno.EROFS:
-                raise PermissionError(f"{tr('error.cannot_write')}\n{exc}") from exc
-            raise
     finally:
         _remove(temp)
 
@@ -149,11 +155,22 @@ def export_csv_folder(
     manager: DBManager, sheets: Sequence[Sheet], folder: Path, progress: Progress,
     cancel: threading.Event | None = None,
 ) -> int:
-    """Um <nome>.csv por item em folder (cada um so troca o existente quando termina); devolve o numero de itens."""
-    for done, (name, query, params) in enumerate(sheets):
-        _check(cancel)
-        progress(done, len(sheets), name)
-        export_result(manager, query, name, folder / csv_name(name), lambda *_args: None, cancel, params)
+    """Um <nome>.csv por item em folder; devolve o numero de itens. Ficam prontos numa pasta temporaria dentro de
+    folder e so no fim vao para os seus nomes: cancelada ou com erro no meio, a exportacao nao deixa parte deles nem
+    troca os que ja estavam la (como no Go; 1.5.1)."""
+    tmp = folder / f".mdb2sql-export-{uuid.uuid4().hex[:12]}"
+    try:
+        with _cannot_write():
+            tmp.mkdir()
+        for done, (name, query, params) in enumerate(sheets):
+            _check(cancel)
+            progress(done, len(sheets), name)
+            export_result(manager, query, name, tmp / csv_name(name), lambda *_args: None, cancel, params)
+        with _cannot_write():
+            for name, *_ in sheets:
+                os.replace(tmp / csv_name(name), folder / csv_name(name))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     progress(len(sheets), len(sheets), "")
     return len(sheets)
 

@@ -293,16 +293,7 @@ fn write_csv(
 // check-then-create race) and cleaning it up never touches a file of the user; the DuckDB .wal lands inside it
 // too. Same folder as the target, so the final rename stays on one disk and replaces the target in one step.
 pub(crate) fn via_partial<T>(path: &Path, write: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
-    let file_name = path.file_name().ok_or("Invalid file name")?.to_string_lossy().into_owned();
-    let mut n = 0u32;
-    let dir: PathBuf = loop {
-        let dir = path.with_file_name(format!(".{file_name}.{}-{n}.partial", std::process::id()));
-        match std::fs::create_dir(&dir) {
-            Ok(()) => break dir,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
-            Err(e) => return Err(write_error(&dir, e)),
-        }
-    };
+    let (dir, file_name) = partial_dir(path)?;
     let partial = dir.join(&file_name);
     let result = write(&partial).and_then(|summary| {
         std::fs::rename(&partial, path).map_err(|e| write_error(path, e))?;
@@ -312,6 +303,20 @@ pub(crate) fn via_partial<T>(path: &Path, write: impl FnOnce(&Path) -> Result<T,
     // oculta que nao sair (arquivo preso pelo antivirus) nao tem dado do usuario
     let _ = std::fs::remove_dir_all(&dir);
     result
+}
+
+// a pasta temporaria de via_partial, criada, e o nome do arquivo de path
+fn partial_dir(path: &Path) -> Result<(PathBuf, String), String> {
+    let file_name = path.file_name().ok_or("Invalid file name")?.to_string_lossy().into_owned();
+    let mut n = 0u32;
+    loop {
+        let dir = path.with_file_name(format!(".{file_name}.{}-{n}.partial", std::process::id()));
+        match std::fs::create_dir(&dir) {
+            Ok(()) => return Ok((dir, file_name)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
+            Err(e) => return Err(write_error(&dir, e)),
+        }
+    }
 }
 
 // NIVEL BASICO: Arquivo preso por outro programa (o Excel com ele aberto) ou pasta sem permissao: a frase do catalogo
@@ -387,15 +392,25 @@ pub fn csv_files(dir: &Path, tables: &[String]) -> Vec<PathBuf> {
     tables.iter().map(|table| dir.join(format!("{}.csv", safe_file_name(table)))).collect()
 }
 
-// NIVEL BASICO: Todas estas tabelas (ou views) em CSV na pasta, um arquivo por tabela; cada arquivo so aparece inteiro
+// NIVEL BASICO: Todas estas tabelas (ou views) em CSV na pasta, um arquivo por tabela. Ficam prontos numa pasta
+// temporaria dentro da escolhida e so no fim vao para os seus nomes: cancelada ou com erro no meio, a exportacao nao
+// deixa parte dos arquivos nem troca os que ja estavam la (como no Go; 1.5.1)
 pub fn export_folder(conn: &Connection, tables: &[String], dir: &Path, progress: Progress) -> Result<Summary, String> {
     let n = tables.len();
-    for (i, (table, file)) in tables.iter().zip(csv_files(dir, tables)).enumerate() {
-        progress(i, n, table)?;
-        let select = format!("SELECT * FROM {}", ident(table));
-        via_partial(&file, |partial| write_csv(conn, &select, &[], partial, &mut || progress(i, n, table)))?;
-    }
-    Ok(Summary { count: n, sheets: None })
+    let files = csv_files(dir, tables);
+    let (tmp, _) = partial_dir(&dir.join("csv"))?;
+    let staged = |file: &Path| tmp.join(file.file_name().unwrap_or_default());
+    let result = (|| {
+        for (i, (table, file)) in tables.iter().zip(&files).enumerate() {
+            progress(i, n, table)?;
+            let select = format!("SELECT * FROM {}", ident(table));
+            write_csv(conn, &select, &[], &staged(file), &mut || progress(i, n, table))?;
+        }
+        files.iter().try_for_each(|file| std::fs::rename(staged(file), file).map_err(|e| write_error(file, e)))?;
+        Ok(Summary { count: n, sheets: None })
+    })();
+    let _ = std::fs::remove_dir_all(&tmp);
+    result
 }
 
 // NIVEL BASICO: Tabela atual ou resultado do SQL: format = "csv" ou "xlsx"

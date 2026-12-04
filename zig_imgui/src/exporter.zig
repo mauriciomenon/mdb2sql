@@ -267,15 +267,26 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
             return progress.done.load(.monotonic);
         },
         .csv_dir => {
+            // todos os .part primeiro e so no fim cada um vira o seu .csv: cancelada ou com erro no meio, a exportacao
+            // nao deixa parte dos arquivos nem troca os que ja estavam la (como no Go; 1.5.1)
             progress.begin(total_hint);
+            var file_buf: [4096]u8 = undefined;
+            var started: usize = 0;
+            errdefer {
+                for (items[0..started]) |item| {
+                    const file = csvPath(&file_buf, dest, item.sheet) catch continue;
+                    deleteQuiet(io, partPath(&part_buf, file) catch continue);
+                }
+            }
             for (items) |item| {
                 try progress.check();
-                var file_buf: [4096]u8 = undefined;
-                const file = try csvPath(&file_buf, dest, item.sheet);
-                const part = try partPath(&part_buf, file);
-                errdefer deleteQuiet(io, part);
+                const part = try partPath(&part_buf, try csvPath(&file_buf, dest, item.sheet));
+                started += 1;
                 try writeCsv(db, io, item, part, progress);
-                try commit(io, part, file);
+            }
+            for (items) |item| {
+                const file = try csvPath(&file_buf, dest, item.sheet);
+                try commit(io, try partPath(&part_buf, file), file);
             }
             return progress.done.load(.monotonic);
         },
@@ -542,6 +553,13 @@ test "cancel leaves no file behind" {
     try t.expectError(error.FileNotFound, Io.Dir.cwd().access(t.io, dbm.tmpPath(&b2, &tmp, "never.duckdb.part"), .{}));
     try t.expectError(error.Canceled, workbookAll(&db, t.io, dbm.tmpPath(&b1, &tmp, "never.xlsx"), &p, 100));
     try t.expectError(error.FileNotFound, Io.Dir.cwd().access(t.io, dbm.tmpPath(&b1, &tmp, "never.xlsx.part"), .{}));
+    // 1.5.1: a pasta de CSV que para na 2a tabela (aqui um erro; o Cancelar para no mesmo ponto) nao fica com a 1a
+    p.cancel.store(false, .monotonic);
+    const items = [_]Select{ .{ .sql = "SELECT 1 AS a", .sheet = "one" }, .{ .sql = "SELECT * FROM nope", .sheet = "two" } };
+    const dir = std.fs.path.dirname(out).?;
+    if (bundle(&db, t.io, .csv_dir, &items, dir, &p, 0)) |_| return error.TestUnexpectedResult else |_| {}
+    for ([_][]const u8{ "one.csv", "one.csv.part", "two.csv.part" }) |name|
+        try t.expectError(error.FileNotFound, Io.Dir.cwd().access(t.io, dbm.tmpPath(&b2, &tmp, name), .{}));
 }
 
 // Le as abas de volta: nomes no workbook.xml e numero de <row> em cada sheetN.xml

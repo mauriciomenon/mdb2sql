@@ -22,6 +22,8 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 - Go and Tauri versions: Cancel pressed in the first instants of an opening is no longer lost; the file does not
   open and the one open before stays.
 - Tauri version: the progress of an opening that was cancelled no longer shows in the opening that follows.
+- Python, Tauri and Zig versions: an export to a folder of CSV files that is cancelled, or fails, in the middle
+  no longer leaves the files of the first tables there nor replaces the ones that were there, as in the Go version.
 - Python and Tauri versions: leaving the program while another file opens stops that opening, as in the Go
   version. The question about the unsaved converted file, and its Save, are then about the file that is open.
 
