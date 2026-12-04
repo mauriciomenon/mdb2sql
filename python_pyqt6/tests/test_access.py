@@ -325,6 +325,23 @@ def test_sqlite_decimal_with_precision_0_is_read_without_the_type(tmp_path: Path
         assert not manager.column_types()["z"]["d"].startswith("DECIMAL")
 
 
+def test_sqlite_decimal_integer_with_an_exact_cast_keeps_the_type(tmp_path: Path) -> None:
+    # um inteiro com |c| * 5^s < 2^53 vira DECIMAL exato no CAST (em double), mesmo acima de 2^50 / 10^s
+    from backend.export import export_result
+
+    source = tmp_path / "i.sqlite"
+    with sqlite3.connect(source) as conn:
+        conn.execute("CREATE TABLE i (id INTEGER, a DECIMAL(38,10), b DECIMAL(18,0), c DECIMAL(38,10))")
+        conn.execute("INSERT INTO i VALUES (1, 200000, 1125899906842625, 200000), (2, 7, 3, 1000000000)")
+    conn.close()
+    with DBManager(str(source)) as manager:
+        assert manager.column_types()["i"] == {"id": "BIGINT", "a": "DECIMAL(38,10)", "b": "DECIMAL(18,0)",
+                                               "c": "DOUBLE"}
+        export_result(manager, "SELECT a, b FROM i ORDER BY id", "i", tmp_path / "i.csv", lambda *_a: None)
+    assert (tmp_path / "i.csv").read_text(encoding="utf-8-sig").splitlines() == [
+        "a,b", "200000.0000000000,1125899906842625", "7.0000000000,3"]
+
+
 SAMPLE = Path(__file__).with_name("data") / "sample.mdb"  # gerado por tests/data/make_sample_mdb.py
 SAMPLE_ROWS = [
     (1, "U9A", "EXCITACIÓN TENSIÓN DE CAMPO", 2316.0, Decimal("18.0000"), 7, 200, True,

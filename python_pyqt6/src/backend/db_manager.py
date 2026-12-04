@@ -160,9 +160,11 @@ def declared_type(name: str, declared: str) -> tuple[str, str] | None:
         p, s = min(int(decimal[1]), 38), min(int(decimal[2]), int(decimal[1]), 38)
         limit = 10 ** (p - s) if p - s <= 18 else f"1e{p - s}"
         exact = f"1125899906842624e-{s}" if s else "1125899906842624"  # 2^50 / 10^s: acima, o CAST (em double) erra
+        whole = (2**53 - 1) // 5**s  # inteiro com |c| * 5^s < 2^53: o CAST e exato (s > 22 da 0)
         return f"DECIMAL({p},{s})", (
             f"max(CASE WHEN {column} IS NULL THEN 0 WHEN typeof({column}) NOT IN ('integer', 'real') THEN 1"
             f" WHEN ({column} >= {limit} OR {column} <= -{limit}) THEN 1"
+            f" WHEN typeof({column}) = 'integer' AND {column} <= {whole} AND {column} >= -{whole} THEN 0"
             f" WHEN ({column} >= {exact} OR {column} <= -{exact}) THEN 1"
             f" WHEN round({column}, {s}) <> {column} THEN 1 ELSE 0 END)")
     if _BOOLEAN.fullmatch(declared or ""):
