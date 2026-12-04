@@ -255,6 +255,7 @@ pub const export_canceled = "Exportación cancelada: {s} no se escribió";
 pub const err_open = "No se pudo abrir el archivo: {s}";
 pub const err_extension = "Formato de base de datos no compatible: {s}";
 pub const err_cannot_write = "No se puede escribir el archivo: está abierto en otro programa o la carpeta es de solo lectura";
+pub const err_old_kept = "Los archivos antiguos están en {s}";
 pub const why_not_found = "archivo no encontrado";
 pub const why_locked = "el archivo está abierto en otro programa o la carpeta es de solo lectura";
 pub const why_memory = "memoria insuficiente";

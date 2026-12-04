@@ -3,6 +3,7 @@
 // canceled, and write to "<dest>.part" first: the destination is replaced only when everything worked.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const dbm = @import("db.zig");
 const query = dbm.query;
 const xlsx = @import("xlsx.zig");
@@ -19,12 +20,20 @@ pub const Progress = struct {
     // .xlsx: o que o Excel nao comporta e ficou de fora; a UI le depois que o trabalho termina
     cut_cells: u64 = 0, // textos cortados em 32.767 caracteres
     cut_cols: u64 = 0, // colunas alem da 16.384a (somadas por tabela)
+    // exportacao em pasta: a pasta temporaria que o desfazer guardou (nela ficaram arquivos antigos que nao voltaram)
+    kept_buf: [4096]u8 = undefined,
+    kept_len: usize = 0,
 
     pub fn begin(p: *Progress, total: u64) void {
         p.done.store(0, .monotonic);
         p.total.store(total, .monotonic);
         p.cut_cells = 0;
         p.cut_cols = 0;
+        p.kept_len = 0;
+    }
+
+    pub fn kept(p: *const Progress) []const u8 {
+        return p.kept_buf[0..p.kept_len];
     }
 
     pub fn add(p: *Progress, n: u64) void {
@@ -163,18 +172,10 @@ fn copyToSqlite(db: *Db, gpa: std.mem.Allocator, out_table: []const u8, schema_t
     try db.exec(try zsql(&sql, gpa));
 }
 
-// DECIMAL(p,s) ou NUMERIC(p,s) declarado no SQLite, com p ate 38: o mesmo tipo no DuckDB
-fn decimalDeclared(ty: []const u8) bool {
-    const up = if (std.ascii.startsWithIgnoreCase(ty, "DECIMAL(")) ty["DECIMAL(".len..] else if (std.ascii.startsWithIgnoreCase(ty, "NUMERIC(")) ty["NUMERIC(".len..] else return false;
-    if (up.len < 2 or up[up.len - 1] != ')') return false;
-    var it = std.mem.splitScalar(u8, up[0 .. up.len - 1], ',');
-    const p = std.fmt.parseInt(u8, std.mem.trim(u8, it.next() orelse "", " "), 10) catch return false;
-    const s = std.fmt.parseInt(u8, std.mem.trim(u8, it.next() orelse "0", " "), 10) catch return false;
-    return p >= 1 and p <= 38 and s <= p and it.next() == null;
-}
-
-// !T: The SELECT of a DuckDB output (item 20): from a SQLite source, each column takes back the type of the schema
-// that the DuckDB reader simplified: DECIMAL(p,s) stays DECIMAL(p,s), BOOLEAN BOOLEAN, REAL FLOAT; the rest as read.
+// !T: The SELECT of a DuckDB output (item 20): from a converted Access file, a column declared REAL (an Access Single,
+// exact in 32 bits) takes back FLOAT, which the DuckDB reader simplified to DOUBLE; from any other SQLite file REAL is a
+// 64-bit double and stays DOUBLE. DECIMAL(p,s) and BOOLEAN keep the type the source gives (the typed view's, only when
+// every stored value fits, db.zig typedViews); the rest as read.
 fn duckSelect(db: *Db, gpa: std.mem.Allocator, sql: *std.ArrayList(u8), schema_table: ?[]const u8, source: []const u8) !void {
     if (!sqliteSource(db) or schema_table == null) return sql.appendSlice(gpa, source);
     var cols = try outputColumns(db, gpa, schema_table, source);
@@ -184,7 +185,7 @@ fn duckSelect(db: *Db, gpa: std.mem.Allocator, sql: *std.ArrayList(u8), schema_t
         if (i > 0) try sql.appendSlice(gpa, ", ");
         const name = r[0] orelse "";
         const ty = r[1] orelse "";
-        const cast: ?[]const u8 = if (decimalDeclared(ty)) ty else if (std.ascii.eqlIgnoreCase(ty, "BOOLEAN")) "BOOLEAN" else if (std.ascii.eqlIgnoreCase(ty, "REAL")) "FLOAT" else null;
+        const cast: ?[]const u8 = if (db.source.?.isAccess() and std.ascii.eqlIgnoreCase(ty, "REAL")) "FLOAT" else null;
         if (cast != null) try sql.appendSlice(gpa, "CAST(");
         try sql.appendSlice(gpa, "q.");
         try query.writeIdent(sql, gpa, name);
@@ -283,7 +284,8 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
             const files = try csvNames(arena.allocator(), sheets);
             const work = try std.fmt.allocPrint(arena.allocator(), "{s}{s}.mdb2sql-export-{d}-{x}", .{ dest, std.fs.path.sep_str, access.pid(), access.randomU64(io) });
             try Io.Dir.cwd().createDir(io, work, .default_dir);
-            defer Io.Dir.cwd().deleteTree(io, work) catch {};
+            var keep = false; // o desfazer nao devolveu um arquivo antigo: a pasta fica com ele
+            defer if (!keep) Io.Dir.cwd().deleteTree(io, work) catch {};
             var file_buf: [4096]u8 = undefined;
             for (items, files) |item, f| {
                 try progress.check();
@@ -293,12 +295,19 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
             const had = try arena.allocator().alloc(bool, files.len);
             @memset(had, false);
             var placed: usize = 0;
-            // roda antes do deleteTree acima: as copias .old voltam antes de a pasta temporaria sumir
+            // roda antes do deleteTree acima: as copias .old voltam antes de a pasta temporaria sumir. Uma volta que falha
+            // nao para as outras e guarda a pasta, com a copia que nao voltou; o erro na tela diz qual pasta (1.5.1)
             errdefer {
                 for (files, had, 0..) |f, h, i| {
                     const file = csvPath(&file_buf, dest, f) catch continue;
                     if (i < placed) deleteQuiet(io, file);
-                    if (h) commit(io, oldPath(&old_buf, csvPath(&part_buf, work, f) catch continue) catch continue, file) catch {};
+                    if (h) restore(io, f, oldPath(&old_buf, csvPath(&part_buf, work, f) catch unreachable) catch unreachable, file) catch {
+                        keep = true;
+                    };
+                }
+                if (keep) {
+                    progress.kept_len = @min(work.len, progress.kept_buf.len);
+                    @memcpy(progress.kept_buf[0..progress.kept_len], work[0..progress.kept_len]);
                 }
             }
             // a file held by another program fails here, before anything is replaced
@@ -362,20 +371,28 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
     }
 }
 
+// Os testes fazem falhar a volta deste arquivo (nome dado por csvNames) no desfazer da exportacao em pasta
+var test_fail_restore: []const u8 = "";
+
+// Devolve o arquivo antigo `f` da pasta temporaria ao seu lugar (o desfazer da exportacao em pasta)
+fn restore(io: Io, f: []const u8, old: []const u8, file: []const u8) !void {
+    if (builtin.is_test and std.mem.eql(u8, f, test_fail_restore)) return error.AccessDenied;
+    try commit(io, old, file);
+}
+
 // <pasta>/<arquivo>, o arquivo dado por csvNames
 pub fn csvPath(buf: []u8, dir: []const u8, file: []const u8) error{NameTooLong}![]const u8 {
     return std.fmt.bufPrint(buf, "{s}{s}{s}", .{ dir, std.fs.path.sep_str, file }) catch error.NameTooLong;
 }
 
-// !T: The file of each table or sheet in a folder export, as Go CSVNames: the characters a file name cannot have become
-// "_", spaces and dots at the end go, an empty name or a device name (CON, LPT1...) gets "_" in front and a name already
-// taken (case ignored) gets " (2)", " (3)"...
-// shortcut: case folded in ASCII only (Go folds every letter); names differing only in an accented letter's case share a file
+// !T: The file of each table or sheet in a folder export, as Go CSVNames: the characters a file name cannot have (and
+// the control characters U+0000-U+001F) become "_", spaces and dots at the end go, an empty name or a device name (CON,
+// LPT1...) gets "_" in front and a name already taken (case ignored) gets " (2)", " (3)"...
 pub fn csvNames(a: std.mem.Allocator, names: []const []const u8) ![][]const u8 {
     const out = try a.alloc([]const u8, names.len);
     for (names, 0..) |n, i| {
         const clean = try a.dupe(u8, n);
-        for (clean) |*ch| if (std.mem.indexOfScalar(u8, "<>:\"/\\|?*", ch.*) != null) {
+        for (clean) |*ch| if (ch.* < 0x20 or std.mem.indexOfScalar(u8, "<>:\"/\\|?*", ch.*) != null) {
             ch.* = '_';
         };
         var base = std.mem.trimEnd(u8, clean, " .");
@@ -383,12 +400,36 @@ pub fn csvNames(a: std.mem.Allocator, names: []const []const u8) ![][]const u8 {
         var name = base;
         var k: usize = 2;
         while (for (out[0..i]) |o| {
-            if (std.ascii.eqlIgnoreCase(o, name)) break true;
+            if (foldEql(o, name)) break true;
         } else false) : (k += 1) name = try std.fmt.allocPrint(a, "{s} ({d})", .{ base, k });
         out[i] = name;
     }
     for (out) |*o| o.* = try std.fmt.allocPrint(a, "{s}.csv", .{o.*});
     return out;
+}
+
+// Mesmo nome sem diferenciar caixa, letra a letra (UTF-8; texto invalido: so ASCII)
+// shortcut: folds ASCII, Latin-1 and Latin Extended-A only (Windows folds every script): names differing only in the case of a Greek or Cyrillic letter share a file; fold those blocks too if such tables appear
+fn foldEql(x: []const u8, y: []const u8) bool {
+    var ix = (std.unicode.Utf8View.init(x) catch return std.ascii.eqlIgnoreCase(x, y)).iterator();
+    var iy = (std.unicode.Utf8View.init(y) catch return std.ascii.eqlIgnoreCase(x, y)).iterator();
+    while (true) {
+        const cx = ix.nextCodepoint();
+        const cy = iy.nextCodepoint();
+        if (cx == null or cy == null) return cx == null and cy == null;
+        if (foldCp(cx.?) != foldCp(cy.?)) return false;
+    }
+}
+
+// Minuscula de uma letra ASCII, Latin-1 (U+00C0-U+00DE menos U+00D7) ou dos pares maiuscula/minuscula do Latin
+// Extended-A (U+0100-U+017F; I com ponto, i sem ponto, kra, n apostrofado, Y com trema e s longo nao tem par no bloco)
+fn foldCp(c: u21) u21 {
+    return switch (c) {
+        'A'...'Z', 0xC0...0xD6, 0xD8...0xDE => c + 0x20,
+        0x100...0x12F, 0x132...0x137, 0x14A...0x177 => c | 1,
+        0x139...0x148, 0x179...0x17E => if (c % 2 == 1) c + 1 else c,
+        else => c,
+    };
 }
 
 // CON, PRN, AUX, NUL, COM1-9, LPT1-9 (os nomes de aparelho do Windows), sem diferenciar caixa
@@ -570,7 +611,8 @@ test "items 19 h and 20: the schema keeps the nature of the numbers: SQLite save
     var kinds = try db.run("SELECT * FROM sqlite_query('src', 'SELECT typeof(id) || typeof(preco) || typeof(valor) || typeof(razao) || typeof(d) || typeof(ativo) FROM money')", &.{});
     defer kinds.deinit();
     try t.expectEqualStrings("integerrealrealrealrealinteger", kinds.rows[0][0].?);
-    // do SQLite para o DuckDB: DECIMAL volta DECIMAL, BOOLEAN volta BOOLEAN, REAL e FLOAT (o tipo do schema)
+    // do SQLite para o DuckDB: DECIMAL volta DECIMAL, BOOLEAN volta BOOLEAN; REAL de um SQLite comum fica DOUBLE (so o
+    // Access convertido, com o Single de 32 bits, volta FLOAT; REVISAO2 Z-R)
     try database(&db, t.io, .duckdb, back, &p);
     // e para o Excel: os numeros sao celulas numericas, a data e data
     try workbookAll(&db, t.io, book, &p, xlsx.max_data_rows);
@@ -579,10 +621,13 @@ test "items 19 h and 20: the schema keeps the nature of the numbers: SQLite save
     try check.openReadOnly(back);
     var types = try check.run("SELECT string_agg(column_name || ' ' || data_type, ', ' ORDER BY column_index) FROM duckdb_columns() WHERE table_name = 'money'", &.{});
     defer types.deinit();
-    try t.expectEqualStrings("id BIGINT, preco DECIMAL(19,4), valor DECIMAL(10,2), razao FLOAT, d DOUBLE, ativo BOOLEAN, quando TIMESTAMP, nome VARCHAR", types.rows[0][0].?);
+    try t.expectEqualStrings("id BIGINT, preco DECIMAL(19,4), valor DECIMAL(10,2), razao DOUBLE, d DOUBLE, ativo BOOLEAN, quando TIMESTAMP, nome VARCHAR", types.rows[0][0].?);
     var vals = try check.run("SELECT preco::VARCHAR || '|' || valor::VARCHAR FROM money", &.{});
     defer vals.deinit();
     try t.expectEqualStrings("19.9900|1234.56", vals.rows[0][0].?);
+    var razao = try check.run("SELECT razao = 0.5::DOUBLE FROM money", &.{});
+    defer razao.deinit();
+    try t.expectEqualStrings("true", razao.rows[0][0].?);
     const sheet = try xlsx.readPart(t.allocator, t.io, book, "xl/worksheets/sheet1.xml");
     defer t.allocator.free(sheet);
     try t.expect(std.mem.indexOf(u8, sheet, "<c r=\"B2\"><v>19.9900</v></c><c r=\"C2\"><v>1234.56</v></c><c r=\"D2\"><v>0.5</v></c>") != null);
@@ -642,6 +687,20 @@ test "1.5.1: tables whose file names clash each get their own CSV of the folder,
     for ([_][]const u8{ "a_b.csv", "A_B (2).csv", "_CON.csv", "x.csv", "q________.csv" }, go) |want, got| try t.expectEqualStrings(want, got);
 }
 
+test "1.5.1: a control character (U+0000-U+001F) in a CSV file name becomes _" {
+    var arena: std.heap.ArenaAllocator = .init(t.allocator);
+    defer arena.deinit();
+    try t.expectEqualStrings("a_b.csv", (try csvNames(arena.allocator(), &.{"a\tb"}))[0]);
+}
+
+test "1.5.1: CSV file names that differ only in the case of a Latin letter get (2)" {
+    var arena: std.heap.ArenaAllocator = .init(t.allocator);
+    defer arena.deinit();
+    const names = try csvNames(arena.allocator(), &.{ "Medições", "MEDIÇÕES" });
+    try t.expectEqualStrings("Medições.csv", names[0]);
+    try t.expectEqualStrings("MEDIÇÕES (2).csv", names[1]);
+}
+
 test "1.5.1: the folder export replaces its files all or nothing (a target it cannot replace leaves every old file)" {
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
@@ -690,6 +749,42 @@ test "1.5.1: the folder export works in its own temporary folder: the user's a.c
     defer folder.close(t.io);
     var it = folder.iterate();
     while (try it.next(t.io)) |e| try t.expect(!std.mem.startsWith(u8, e.name, ".mdb2sql-export-"));
+}
+
+test "1.5.1: the folder export undo tries every file; an old file that cannot go back keeps the temporary folder, named in the error" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b0: [256]u8 = undefined;
+    var db = try sampleDb(&tmp, &b0);
+    defer db.close();
+    var p: Progress = .{};
+    // b.csv e uma pasta: a troca dele falha com a.csv ja posto, e o desfazer roda; a volta de a.csv falha (forcada)
+    try tmp.dir.createDirPath(t.io, "pasta/b.csv");
+    try tmp.dir.writeFile(t.io, .{ .sub_path = "pasta/a.csv", .data = "old a" });
+    try tmp.dir.writeFile(t.io, .{ .sub_path = "pasta/c.csv", .data = "old c" });
+    var b1: [256]u8 = undefined;
+    const items = [_]Select{ .{ .sql = "SELECT 1 AS n", .sheet = "a" }, .{ .sql = "SELECT 2 AS n", .sheet = "b" }, .{ .sql = "SELECT 3 AS n", .sheet = "c" } };
+    test_fail_restore = "a.csv";
+    defer test_fail_restore = "";
+    if (bundle(&db, t.io, .csv_dir, &items, dbm.tmpPath(&b1, &tmp, "pasta"), &p, 0)) |_| return error.TestUnexpectedResult else |_| {}
+    var cbuf: [16]u8 = undefined;
+    // o desfazer seguiu depois da falha: c.csv voltou
+    try t.expectEqualStrings("old c", try tmp.dir.readFile(t.io, "pasta/c.csv", &cbuf));
+    // a pasta temporaria ficou, com a copia de a.csv
+    var folder = try tmp.dir.openDir(t.io, "pasta", .{ .iterate = true });
+    defer folder.close(t.io);
+    var it = folder.iterate();
+    var nb: [128]u8 = undefined;
+    var old_a: []const u8 = "(no temporary folder)";
+    while (try it.next(t.io)) |e| if (std.mem.startsWith(u8, e.name, ".mdb2sql-export-")) {
+        old_a = try std.fmt.bufPrint(&nb, "pasta/{s}/a.csv.old", .{e.name});
+    };
+    try t.expectEqualStrings("old a", tmp.dir.readFile(t.io, old_a, &cbuf) catch old_a);
+    // o erro diz qual pasta (a linha embaixo do erro na tela)
+    try t.expect(std.mem.endsWith(u8, p.kept(), std.fs.path.dirname(old_a).?["pasta/".len..]));
+    var mb: [600]u8 = undefined;
+    var eb: [600]u8 = undefined;
+    try t.expectEqualStrings(try std.fmt.bufPrint(&eb, "The old files are kept in {s}", .{p.kept()}), dbm.i18n.fmtIn(.en, &mb, "err_old_kept", .{p.kept()}));
 }
 
 // As linhas de um SQL num texto: celulas com |, linhas com "; ", NULL escrito NULL
@@ -751,6 +846,155 @@ test "1.5.1: SQLite columns declared DECIMAL(p,s) and BOOLEAN read with that typ
         "csv: \xEF\xBB\xBFid,price,ok\r\n1,1.50,true\r\n2,-1.00,false\r\n3,,\r\n\n" ++
         "sqlite: id INTEGER, price DECIMAL(10,2), ok BOOLEAN\ninteger:1|real:1.5|integer:1; integer:2|integer:-1|integer:0; integer:3|null:NULL|null:NULL\n" ++
         "duckdb: id BIGINT, price DECIMAL(10,2), ok BOOLEAN\n1|1.50|true; 2|-1.00|false; 3|NULL|NULL\n", got.items);
+}
+
+test "1.5.1: a declared DECIMAL or BOOLEAN column keeps its type only when every stored value fits; the others read as before" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [4][256]u8 = undefined;
+    const lite = dbm.tmpPath(&b[0], &tmp, "fit.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.loadSqlite();
+    var sb: [400]u8 = undefined;
+    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
+    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE t (id INTEGER, a DECIMAL(10,2), b DECIMAL(10,2), c DECIMAL(5,2), f BOOLEAN, g BOOLEAN)')");
+    try db.exec("SELECT * FROM sqlite_query('w', 'INSERT INTO t VALUES (1, 1.5, 1.239, 1e6, 1, 2), (2, NULL, 2, 3, 0, -1)')");
+    try db.exec("DETACH w");
+    try db.openReadOnly(lite);
+    var got: std.ArrayList(u8) = .empty;
+    defer got.deinit(t.allocator);
+    try got.appendSlice(t.allocator, "grid: ");
+    try appendRows(&db, &got, "SELECT string_agg(column_name || ' ' || column_type, ', ') FROM (DESCRIBE t)");
+    // a tabela le sem erro (1e6 em DECIMAL(5,2) era um Conversion Error)
+    appendRows(&db, &got, "SELECT * FROM t ORDER BY id") catch |e| {
+        std.debug.print("{s}\n", .{db.lastError()});
+        return e;
+    };
+    var p: Progress = .{};
+    const csv_out = dbm.tmpPath(&b[1], &tmp, "t.csv");
+    _ = try selection(&db, t.io, .csv, .{ .sql = "SELECT * FROM t ORDER BY id", .sheet = "t" }, csv_out, &p, 2);
+    var cbuf: [256]u8 = undefined;
+    try got.print(t.allocator, "csv: {s}\n", .{try Io.Dir.cwd().readFile(t.io, csv_out, &cbuf)});
+    // Salvar como SQLite: cada celula guardada (classe e valor) igual a do arquivo de origem
+    const cells = "SELECT * FROM sqlite_query('src', 'SELECT typeof(id) || '':'' || quote(id), typeof(a) || '':'' || quote(a), typeof(b) || '':'' || quote(b), " ++
+        "typeof(c) || '':'' || quote(c), typeof(f) || '':'' || quote(f), typeof(g) || '':'' || quote(g) FROM t ORDER BY id')";
+    try got.appendSlice(t.allocator, "source: ");
+    try appendRows(&db, &got, cells);
+    const lite_out = dbm.tmpPath(&b[2], &tmp, "out.sqlite");
+    try database(&db, t.io, .sqlite, lite_out, &p);
+    var check = dbm.testDb();
+    defer check.close();
+    try check.openReadOnly(lite_out);
+    try got.appendSlice(t.allocator, "sqlite: ");
+    try appendRows(&check, &got, cells);
+    const duck_out = dbm.tmpPath(&b[3], &tmp, "out.duckdb");
+    try database(&db, t.io, .duckdb, duck_out, &p);
+    try check.openReadOnly(duck_out);
+    try got.appendSlice(t.allocator, "duckdb: ");
+    try appendRows(&check, &got, "SELECT string_agg(column_name || ' ' || data_type, ', ' ORDER BY column_index) FROM duckdb_columns() WHERE database_name = 'src' AND table_name = 't'");
+    try appendRows(&check, &got, "SELECT * FROM t ORDER BY id");
+    const stored = "integer:1|real:1.5|real:1.239|integer:1000000|integer:1|integer:2; integer:2|null:NULL|integer:2|integer:3|integer:0|integer:-1\n";
+    try t.expectEqualStrings("grid: id BIGINT, a DECIMAL(10,2), b DOUBLE, c DOUBLE, f BOOLEAN, g BIGINT\n1|1.50|1.239|1000000.0|true|2; 2|NULL|2.0|3.0|false|-1\n" ++
+        "csv: \xEF\xBB\xBFid,a,b,c,f,g\r\n1,1.50,1.239,1000000.0,true,2\r\n2,,2.0,3.0,false,-1\r\n\n" ++
+        "source: " ++ stored ++ "sqlite: " ++ stored ++
+        "duckdb: id BIGINT, a DECIMAL(10,2), b DOUBLE, c DOUBLE, f BOOLEAN, g BIGINT\n1|1.50|1.239|1000000.0|true|2; 2|NULL|2.0|3.0|false|-1\n", got.items);
+}
+
+test "1.5.1: a DECIMAL column holding the smallest 64-bit integer opens and reads untyped (the fit flag does not overflow)" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [256]u8 = undefined;
+    const lite = dbm.tmpPath(&b, &tmp, "min.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.loadSqlite();
+    var sb: [400]u8 = undefined;
+    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
+    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE n (id INTEGER, d DECIMAL(10,2))')");
+    try db.exec("SELECT * FROM sqlite_query('w', 'INSERT INTO n VALUES (1, -9223372036854775808)')");
+    try db.exec("DETACH w");
+    db.openReadOnly(lite) catch |e| {
+        std.debug.print("{s}\n", .{db.lastError()});
+        return e;
+    };
+    var got: std.ArrayList(u8) = .empty;
+    defer got.deinit(t.allocator);
+    try appendRows(&db, &got, "SELECT string_agg(column_name || ' ' || column_type, ', ') FROM (DESCRIBE n)");
+    try appendRows(&db, &got, "SELECT count(*) FROM n");
+    // d como a coluna c do teste acima (DECIMAL que nao cabe): DOUBLE
+    try t.expectEqualStrings("id BIGINT, d DOUBLE\n1\n", got.items);
+}
+
+test "1.5.1: a REAL column of a plain SQLite file is saved with its exact 64-bit values (FLOAT only for a converted Access)" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [3][256]u8 = undefined;
+    const lite = dbm.tmpPath(&b[0], &tmp, "real.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.loadSqlite();
+    var sb: [400]u8 = undefined;
+    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
+    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE r (id INTEGER, x REAL)')");
+    try db.exec("SELECT * FROM sqlite_query('w', 'INSERT INTO r VALUES (1, 0.1), (2, 1e300)')");
+    try db.exec("DETACH w");
+    try db.openReadOnly(lite);
+    var p: Progress = .{};
+    const lite_out = dbm.tmpPath(&b[1], &tmp, "out.sqlite");
+    try database(&db, t.io, .sqlite, lite_out, &p);
+    const duck_out = dbm.tmpPath(&b[2], &tmp, "out.duckdb");
+    database(&db, t.io, .duckdb, duck_out, &p) catch |e| {
+        std.debug.print("{s}\n", .{db.lastError()});
+        return e;
+    };
+    const want = [_]f64{ 0.1, 1e300 };
+    var check = dbm.testDb();
+    defer check.close();
+    // Salvar como SQLite: as duas linhas real, com o valor exato
+    try check.openReadOnly(lite_out);
+    var g = try check.run("SELECT * FROM sqlite_query('src', 'SELECT typeof(x), x FROM r ORDER BY id')", &.{});
+    defer g.deinit();
+    try t.expectEqual(2, g.rows.len);
+    for (g.rows, want) |row, w| {
+        try t.expectEqualStrings("real", row[0].?);
+        try t.expectEqual(w, try std.fmt.parseFloat(f64, row[1].?));
+    }
+    // Salvar como DuckDB: x DOUBLE, com o valor exato
+    try check.openReadOnly(duck_out);
+    var ty = try check.run("SELECT data_type FROM duckdb_columns() WHERE database_name = 'src' AND table_name = 'r' AND column_name = 'x'", &.{});
+    defer ty.deinit();
+    try t.expectEqualStrings("DOUBLE", ty.rows[0][0].?);
+    var d = try check.run("SELECT x FROM r ORDER BY id", &.{});
+    defer d.deinit();
+    try t.expectEqual(2, d.rows.len);
+    for (d.rows, want) |row, w| try t.expectEqual(w, try std.fmt.parseFloat(f64, row[0].?));
+}
+
+test "1.5.1: a SQLite file with a view (and no DECIMAL or BOOLEAN column) is read through the typed views too" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [256]u8 = undefined;
+    const lite = dbm.tmpPath(&b, &tmp, "view.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.loadSqlite();
+    var sb: [400]u8 = undefined;
+    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
+    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE p (x INTEGER)')");
+    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE VIEW pv AS SELECT x FROM p')");
+    try db.exec("DETACH w");
+    try db.openReadOnly(lite);
+    var got: std.ArrayList(u8) = .empty;
+    defer got.deinit(t.allocator);
+    // as colunas da view do SQLite no catalogo (o DuckDB nao as lista), e a tabela com o rowid
+    try appendRows(&db, &got, "SELECT current_database() || ':' || (SELECT count(*) FROM duckdb_columns() WHERE database_name = current_database() AND table_name = 'pv')");
+    try t.expectEqualStrings("typed:1\n", got.items);
+    try t.expectEqual(query.RowKey.rowid, try db.rowKey("p", &.{"x"}));
 }
 
 // Le as abas de volta: nomes no workbook.xml e numero de <row> em cada sheetN.xml

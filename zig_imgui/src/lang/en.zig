@@ -255,6 +255,7 @@ pub const export_canceled = "Export cancelled: {s} not written";
 pub const err_open = "Could not open the file: {s}";
 pub const err_extension = "Unsupported database format: {s}";
 pub const err_cannot_write = "Cannot write the file: it is open in another program or the folder is read-only";
+pub const err_old_kept = "The old files are kept in {s}";
 pub const why_not_found = "file not found";
 pub const why_locked = "the file is open in another program or the folder is read-only";
 pub const why_memory = "not enough memory";

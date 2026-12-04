@@ -63,7 +63,12 @@ pub fn build(b: *std.Build) void {
         .link_libc = true,
         .imports = &.{ .{ .name = "duckdb_c", .module = duckdb_c }, .{ .name = "build_options", .module = build_options } },
     });
-    if (windows) core.linkSystemLibrary("odbc32", .{}); // leitor ODBC do Access (opcional, so Windows)
+    if (windows) {
+        core.linkSystemLibrary("odbc32", .{}); // leitor ODBC do Access (opcional, so Windows)
+        // a pasta Downloads do sistema (settings.systemDownloads: SHGetKnownFolderPath e CoTaskMemFree)
+        core.linkSystemLibrary("shell32", .{});
+        core.linkSystemLibrary("ole32", .{});
+    }
     core.addAnonymousImport("LICENSE", .{ .root_source_file = b.path("LICENSE") }); // so o teste da licenca le
 
     const zglfw = b.dependency("zglfw", .{ .target = target, .optimize = optimize });

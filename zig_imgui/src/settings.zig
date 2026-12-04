@@ -245,21 +245,64 @@ pub fn defaultDir(source_path: []const u8, last_dir: []const u8) []const u8 {
 }
 
 // !T: Folder where File > Open starts (1.5.1): the folder of the preferences, else Downloads, else home; a folder that
-// no longer exists is skipped (and stays in the settings)
+// no longer exists, or a path to a file, is skipped (and stays in the settings)
 pub fn openDir(io: Io, chosen: []const u8, downloads: []const u8, home: []const u8) []const u8 {
-    for ([_][]const u8{ chosen, downloads }) |dir| if (dir.len > 0) {
-        Io.Dir.cwd().access(io, dir, .{}) catch continue;
-        return dir;
+    for ([_][]const u8{ chosen, downloads }) |path| if (path.len > 0) {
+        var dir = Io.Dir.cwd().openDir(io, path, .{}) catch continue;
+        dir.close(io);
+        return path;
     };
     return home;
 }
 
 pub const UserDirs = struct { downloads: []const u8 = "", home: []const u8 = "" };
 
-// shortcut: <profile>\Downloads, not the known-folder API; the preference covers a moved folder
-pub fn userDirs(a: std.mem.Allocator, os: std.Target.Os.Tag, env: anytype) !UserDirs {
+// The home and Downloads folders; `system`: the Downloads the system gives (systemDownloads), else <home>/Downloads
+pub fn userDirs(a: std.mem.Allocator, os: std.Target.Os.Tag, env: anytype, system: ?[]const u8) !UserDirs {
     const home = env.get(if (os == .windows) "USERPROFILE" else "HOME") orelse return .{};
-    return .{ .downloads = try std.fs.path.join(a, &.{ home, "Downloads" }), .home = home };
+    return .{ .downloads = system orelse try std.fs.path.join(a, &.{ home, "Downloads" }), .home = home };
+}
+
+// !T: The Downloads folder of the system: on Windows the known folder (SHGetKnownFolderPath, FOLDERID_Downloads), on
+// Linux XDG_DOWNLOAD_DIR of $XDG_CONFIG_HOME/user-dirs.dirs (default ~/.config/user-dirs.dirs); null: <home>/Downloads
+pub fn systemDownloads(a: std.mem.Allocator, io: Io, env: anytype) ?[]const u8 {
+    if (builtin.os.tag == .windows) {
+        var wide: ?[*:0]u16 = null;
+        defer known.CoTaskMemFree(@ptrCast(wide)); // a documentacao manda liberar mesmo quando a chamada falha
+        if (known.SHGetKnownFolderPath(&known.downloads, 0, null, &wide) < 0) return null;
+        return std.unicode.wtf16LeToWtf8Alloc(a, std.mem.span(wide orelse return null)) catch null;
+    }
+    const home = env.get("HOME") orelse return null;
+    const config = env.get("XDG_CONFIG_HOME") orelse "";
+    const path = (if (config.len > 0) std.fs.path.join(a, &.{ config, "user-dirs.dirs" }) else std.fs.path.join(a, &.{ home, ".config", "user-dirs.dirs" })) catch return null;
+    const text = Io.Dir.cwd().readFileAlloc(io, path, a, .limited(64 * 1024)) catch return null;
+    return xdgDownloads(a, text, home) catch null;
+}
+
+const known = struct {
+    const GUID = extern struct { a: u32, b: u16, c: u16, d: [8]u8 };
+    // FOLDERID_Downloads {374DE290-123F-4565-9164-39C4925E467B}
+    const downloads: GUID = .{ .a = 0x374DE290, .b = 0x123F, .c = 0x4565, .d = .{ 0x91, 0x64, 0x39, 0xC4, 0x92, 0x5E, 0x46, 0x7B } };
+    extern "shell32" fn SHGetKnownFolderPath(id: *const GUID, flags: u32, token: ?*anyopaque, path: *?[*:0]u16) callconv(.winapi) i32;
+    extern "ole32" fn CoTaskMemFree(p: ?*anyopaque) callconv(.winapi) void;
+};
+
+// !T: XDG_DOWNLOAD_DIR of a user-dirs.dirs text: the value in double quotes, a leading $HOME replaced by `home`; no
+// such line or an empty value gives null
+pub fn xdgDownloads(a: std.mem.Allocator, text: []const u8, home: []const u8) !?[]const u8 {
+    var found: ?[]const u8 = null;
+    var lines = std.mem.tokenizeAny(u8, text, "\r\n");
+    while (lines.next()) |raw| {
+        const line = std.mem.trim(u8, raw, " \t");
+        const key = "XDG_DOWNLOAD_DIR=";
+        if (!std.mem.startsWith(u8, line, key)) continue;
+        // como o shell que le o arquivo: vale a ultima linha
+        found = std.mem.trim(u8, line[key.len..], "\"");
+    }
+    const value = found orelse return null;
+    if (value.len == 0) return null;
+    if (std.mem.startsWith(u8, value, "$HOME")) return try std.mem.concat(a, u8, &.{ home, value["$HOME".len..] });
+    return try a.dupe(u8, value);
 }
 
 // Caminho completo sugerido ao dialogo (pasta + nome); sem pasta, so o nome
@@ -403,11 +446,13 @@ test "1.5.1: File > Open starts in the folder of the preferences; without it (or
     const a = arena.allocator();
     const J = std.fs.path.join;
     const env: Env = .{ .kv = &.{ .{ "USERPROFILE", "C:\\Users\\u" }, .{ "HOME", "/home/u" } } };
-    const win = try userDirs(a, .windows, env);
+    const win = try userDirs(a, .windows, env, null);
     try t.expectEqualStrings(try J(a, &.{ "C:\\Users\\u", "Downloads" }), win.downloads);
     try t.expectEqualStrings("C:\\Users\\u", win.home);
-    try t.expectEqualStrings(try J(a, &.{ "/home/u", "Downloads" }), (try userDirs(a, .linux, env)).downloads);
-    try t.expectEqualStrings("", (try userDirs(a, .windows, Env{ .kv = &.{} })).downloads);
+    try t.expectEqualStrings(try J(a, &.{ "/home/u", "Downloads" }), (try userDirs(a, .linux, env, null)).downloads);
+    try t.expectEqualStrings("", (try userDirs(a, .windows, Env{ .kv = &.{} }, null)).downloads);
+    // a pasta que o sistema da vale no lugar de <home>/Downloads
+    try t.expectEqualStrings("D:\\Baixados", (try userDirs(a, .windows, env, "D:\\Baixados")).downloads);
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.createDirPath(t.io, "bancos");
@@ -419,6 +464,43 @@ test "1.5.1: File > Open starts in the folder of the preferences; without it (or
     try t.expectEqualStrings(downloads, openDir(t.io, "", downloads, "H"));
     try t.expectEqualStrings(downloads, openDir(t.io, gone, downloads, "H"));
     try t.expectEqualStrings("H", openDir(t.io, "", gone, "H"));
+}
+
+test "1.5.1: Downloads from the system: the known folder on Windows, XDG_DOWNLOAD_DIR of user-dirs.dirs on Linux" {
+    var arena: std.heap.ArenaAllocator = .init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const dirs = "# comentario\nXDG_DESKTOP_DIR=\"$HOME/Desktop\"\nXDG_DOWNLOAD_DIR=\"$HOME/Baixados\"\n";
+    try t.expectEqualStrings("/home/u/Baixados", (try xdgDownloads(a, dirs, "/home/u")).?);
+    try t.expectEqualStrings("/dados/dl", (try xdgDownloads(a, "XDG_DOWNLOAD_DIR=\"/dados/dl\"\n", "/home/u")).?);
+    // linha vazia, sem a linha ou sem o arquivo: <home>/Downloads (userDirs)
+    try t.expect(try xdgDownloads(a, "XDG_DOWNLOAD_DIR=\"\"\n", "/home/u") == null);
+    try t.expect(try xdgDownloads(a, "XDG_DESKTOP_DIR=\"$HOME/Desktop\"\n", "/home/u") == null);
+    try t.expect(try xdgDownloads(a, "", "/home/u") == null);
+    // no Windows a pasta conhecida Downloads existe
+    if (builtin.os.tag == .windows) {
+        const Env = struct {
+            pub fn get(_: @This(), _: []const u8) ?[]const u8 {
+                return null;
+            }
+        };
+        const sys = systemDownloads(a, t.io, Env{}) orelse return error.TestUnexpectedResult;
+        var d = try Io.Dir.cwd().openDir(t.io, sys, .{});
+        d.close(t.io);
+    }
+}
+
+test "1.5.1: File > Open skips a preference or a Downloads that is a file, as a missing folder" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(t.io, .{ .sub_path = "bancos.txt", .data = "x" });
+    try tmp.dir.createDirPath(t.io, "Downloads");
+    var b1: [256]u8 = undefined;
+    var b2: [256]u8 = undefined;
+    const file = try std.fmt.bufPrint(&b1, ".zig-cache/tmp/{s}/bancos.txt", .{tmp.sub_path});
+    const downloads = try std.fmt.bufPrint(&b2, ".zig-cache/tmp/{s}/Downloads", .{tmp.sub_path});
+    try t.expectEqualStrings(downloads, openDir(t.io, file, downloads, "H"));
+    try t.expectEqualStrings("H", openDir(t.io, "", file, "H"));
 }
 
 test "settings round trip through the file" {

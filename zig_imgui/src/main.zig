@@ -240,7 +240,7 @@ fn run(init: std.process.Init) !void {
     } } };
     defer app.deinit();
     app.gtk_theme = init.environ_map.get("GTK_THEME") orelse "";
-    app.user_dirs = try settings.userDirs(arena, @import("builtin").os.tag, init.environ_map);
+    app.user_dirs = try settings.userDirs(arena, @import("builtin").os.tag, init.environ_map, settings.systemDownloads(arena, init.io, init.environ_map));
 
     // Argumentos: caminho do banco e estado inicial opcional
     const args = try init.minimal.args.toSlice(arena);

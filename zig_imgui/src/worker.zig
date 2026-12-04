@@ -173,8 +173,12 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
                 try db.openReadOnly(path);
                 out.source = db.source;
             }
-            // o Cancelar durante o ATTACH: o interrupt do DuckDB so para uma consulta que esta rodando
-            try progress.check();
+            // o Cancelar durante o ATTACH: o interrupt do DuckDB so para uma consulta que esta rodando. Nada fica aberto
+            // (o arquivo anterior ja foi fechado: fechar antes de abrir)
+            progress.check() catch |e| {
+                db.closeSource();
+                return e;
+            };
             // a lista e a 1a tabela vao para a tela sem esperar as contagens (o trabalho .counts, depois)
             const names = db.table_names;
             if (names.len == 0) return;
@@ -736,6 +740,8 @@ test "1.5.1: Cancel while a SQLite or DuckDB file opens stops the opening before
     defer out.deinit(t.allocator);
     try t.expectEqual(@as(?anyerror, error.Canceled), out.err);
     try t.expect(out.data == null);
+    // nada fica aberto (o arquivo anterior ja tinha sido fechado: fechar antes de abrir)
+    try t.expect(!db.isOpen());
 }
 
 fn stamp() std.Io.Timestamp {

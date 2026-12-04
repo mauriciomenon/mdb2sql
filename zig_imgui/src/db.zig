@@ -455,23 +455,36 @@ pub const Db = struct {
     // (the DuckDB reader gives DOUBLE/BIGINT), every table and view of the file is read through a view of the in-memory
     // database "typed" with a plain CAST to that type. A view has no rowid, so each SQLite table with a rowid also keeps
     // its keyed SELECT (`keyed`, as Python's MARK_KEY): the rowid as mdb2sql_id and the same columns, read only by the
-    // paths that use the row identity. False: no such column, the tables are read directly, as before.
+    // paths that use the row identity. A column keeps its declared type only when every stored value fits (decided in
+    // SQLite, one query per table or view with such a column); one that does not fit is read as without this feature.
+    // The views are made when a column keeps its type or the file has a SQLite view (DuckDB does not list its columns,
+    // as Go and Python). False: neither, the tables are read directly, as before.
     fn typedViews(self: *Db) Error!bool {
         var cols = try self.runMax("SELECT * FROM sqlite_query('src', 'SELECT m.name t, p.name c, p.type d, " ++
-            "m.type = ''table'' AND upper(m.sql) NOT LIKE ''%WITHOUT ROWID%'' r FROM sqlite_master m, pragma_table_info(m.name) p " ++
+            "m.type = ''table'' AND upper(m.sql) NOT LIKE ''%WITHOUT ROWID%'' r, m.type k FROM sqlite_master m, pragma_table_info(m.name) p " ++
             "WHERE m.type IN (''table'', ''view'') AND m.name NOT LIKE ''sqlite~_%'' ESCAPE ''~'' ORDER BY m.name, p.cid')", &.{}, std.math.maxInt(usize));
         defer cols.deinit();
+        const cands = try self.gpa.alloc(?Cand, cols.rows.len);
+        defer self.gpa.free(cands);
+        for (cols.rows, cands) |r, *cand| cand.* = candidate(r[2] orelse "");
+        var needed = false;
+        var sql: std.ArrayList(u8) = .empty;
+        defer sql.deinit(self.gpa);
+        var i: usize = 0;
+        while (i < cols.rows.len) {
+            const table = cols.rows[i][0] orelse "";
+            const first = i;
+            while (i < cols.rows.len and std.mem.eql(u8, cols.rows[i][0] orelse "", table)) i += 1;
+            needed = needed or std.mem.eql(u8, cols.rows[first][4] orelse "", "view");
+            if (try self.dropUnfit(&sql, table, cols.rows[first..i], cands[first..i])) needed = true;
+        }
+        if (!needed) return false;
         var tb: [40]u8 = undefined;
-        for (cols.rows) |r| {
-            if (castType(&tb, r[2] orelse "") != null) break;
-        } else return false;
         try self.exec("ATTACH ':memory:' AS typed");
         // uma transacao so, como o Go: 287 CREATE VIEW soltos levavam 1,5 s no DB3, juntos 0,3 s
         try self.exec("BEGIN TRANSACTION");
         errdefer self.exec("ROLLBACK") catch {};
-        var sql: std.ArrayList(u8) = .empty;
-        defer sql.deinit(self.gpa);
-        var i: usize = 0;
+        i = 0;
         while (i < cols.rows.len) {
             const table = cols.rows[i][0] orelse "";
             sql.clearRetainingCapacity();
@@ -483,10 +496,10 @@ pub const Db = struct {
             while (i < cols.rows.len and std.mem.eql(u8, cols.rows[i][0] orelse "", table)) : (i += 1) {
                 if (i > first) try sql.appendSlice(self.gpa, ", ");
                 const name = cols.rows[i][1] orelse "";
-                if (castType(&tb, cols.rows[i][2] orelse "")) |ty| {
+                if (cands[i]) |cand| {
                     try sql.appendSlice(self.gpa, "CAST(");
                     try query.writeIdent(&sql, self.gpa, name);
-                    try sql.print(self.gpa, " AS {s}) AS ", .{ty});
+                    try sql.print(self.gpa, " AS {s}) AS ", .{castType(&tb, cand)});
                 }
                 try query.writeIdent(&sql, self.gpa, name);
             }
@@ -501,6 +514,37 @@ pub const Db = struct {
         }
         try self.exec("COMMIT");
         return true;
+    }
+
+    // !T: The candidate columns of one table or view whose stored values do not all fit the declared type lose it
+    // (cands[i] = null): one query in SQLite with a flag per candidate, 1 = a value does not fit, NULL (empty) = fits.
+    // True: a candidate keeps its type.
+    fn dropUnfit(self: *Db, sql: *std.ArrayList(u8), table: []const u8, rows: []const []?[]const u8, cands: []?Cand) Error!bool {
+        var inner: std.ArrayList(u8) = .empty;
+        defer inner.deinit(self.gpa);
+        var n: usize = 0;
+        for (rows, cands) |r, maybe| if (maybe) |cand| {
+            try inner.appendSlice(self.gpa, if (n == 0) "SELECT " else ", ");
+            try writeFitFlag(&inner, self.gpa, r[1] orelse "", cand);
+            n += 1;
+        };
+        if (n == 0) return false;
+        try inner.appendSlice(self.gpa, " FROM ");
+        try query.writeIdent(&inner, self.gpa, table);
+        sql.clearRetainingCapacity();
+        try sql.appendSlice(self.gpa, "SELECT * FROM sqlite_query('src', ");
+        try query.writeLiteral(sql, self.gpa, inner.items);
+        try sql.appendSlice(self.gpa, ")");
+        try sql.append(self.gpa, 0);
+        var g = try self.runMax(sql.items[0 .. sql.items.len - 1 :0], &.{}, 1);
+        defer g.deinit();
+        var kept = false;
+        var j: usize = 0;
+        for (cands) |*cand| if (cand.* != null) {
+            if (g.rows.len > 0 and std.mem.eql(u8, g.rows[0][j] orelse "0", "1")) cand.* = null else kept = true;
+            j += 1;
+        };
+        return kept;
     }
 
     // Extensao sqlite do DuckDB, lida do arquivo ao lado do programa (sem internet)
@@ -840,12 +884,14 @@ pub const Db = struct {
     }
 };
 
-// Tipo declarado no SQLite que a view devolve (como o Python): DECIMAL/NUMERIC(p,s) vira DECIMAL(min(p,38),min(s,p,38)),
-// BOOL/BOOLEAN vira BOOLEAN; null = o tipo que o leitor do DuckDB da
-fn castType(buf: []u8, declared: []const u8) ?[]const u8 {
+// Coluna do SQLite que a view le com o tipo declarado (como o Python): DECIMAL/NUMERIC(p,s) com p' = min(p,38) e
+// s' = min(s,p,38), ou BOOL/BOOLEAN; null = o tipo que o leitor do DuckDB da
+const Cand = union(enum) { boolean, decimal: struct { p: u32, s: u32 } };
+
+fn candidate(declared: []const u8) ?Cand {
     const ws = &std.ascii.whitespace;
     const ty = std.mem.trim(u8, declared, ws);
-    if (std.ascii.eqlIgnoreCase(ty, "BOOL") or std.ascii.eqlIgnoreCase(ty, "BOOLEAN")) return "BOOLEAN";
+    if (std.ascii.eqlIgnoreCase(ty, "BOOL") or std.ascii.eqlIgnoreCase(ty, "BOOLEAN")) return .boolean;
     const open = std.mem.indexOfScalar(u8, ty, '(') orelse return null;
     const word = std.mem.trimEnd(u8, ty[0..open], ws);
     if (!(std.ascii.eqlIgnoreCase(word, "DECIMAL") or std.ascii.eqlIgnoreCase(word, "NUMERIC")) or ty[ty.len - 1] != ')') return null;
@@ -853,7 +899,48 @@ fn castType(buf: []u8, declared: []const u8) ?[]const u8 {
     const p = std.fmt.parseInt(u32, std.mem.trim(u8, it.next().?, ws), 10) catch return null;
     const s = std.fmt.parseInt(u32, std.mem.trim(u8, it.next() orelse return null, ws), 10) catch return null;
     if (it.next() != null) return null;
-    return std.fmt.bufPrint(buf, "DECIMAL({d},{d})", .{ @min(p, 38), @min(s, p, 38) }) catch null;
+    return .{ .decimal = .{ .p = @min(p, 38), .s = @min(s, p, 38) } };
+}
+
+// O tipo que a view da a candidata
+fn castType(buf: []u8, cand: Cand) []const u8 {
+    return switch (cand) {
+        .boolean => "BOOLEAN",
+        .decimal => |d| std.fmt.bufPrint(buf, "DECIMAL({d},{d})", .{ d.p, d.s }) catch unreachable,
+    };
+}
+
+// A flag de encaixe de uma candidata, em SQL do SQLite: 1 = um valor guardado nao cabe no tipo (texto, numero grande
+// demais ou com mais casas que a escala; booleano fora de 0/1)
+fn writeFitFlag(out: *std.ArrayList(u8), gpa: Allocator, name: []const u8, cand: Cand) Allocator.Error!void {
+    switch (cand) {
+        .boolean => {
+            try out.appendSlice(gpa, "max(CASE WHEN ");
+            try query.writeIdent(out, gpa, name);
+            try out.appendSlice(gpa, " IS NULL OR ");
+            try query.writeIdent(out, gpa, name);
+            try out.appendSlice(gpa, " IN (0, 1) THEN 0 ELSE 1 END)");
+        },
+        .decimal => |d| {
+            try out.appendSlice(gpa, "max(CASE WHEN ");
+            try query.writeIdent(out, gpa, name);
+            try out.appendSlice(gpa, " IS NULL THEN 0 WHEN typeof(");
+            try query.writeIdent(out, gpa, name);
+            // sem abs(): o abs do SQLite estoura no inteiro -9223372036854775808 (REVISAO2 L2)
+            var lb: [24]u8 = undefined;
+            const e = d.p - d.s;
+            const lim = (if (e <= 18) std.fmt.bufPrint(&lb, "{d}", .{std.math.pow(u64, 10, e)}) else std.fmt.bufPrint(&lb, "1e{d}", .{e})) catch unreachable;
+            try out.appendSlice(gpa, ") NOT IN ('integer', 'real') THEN 1 WHEN (");
+            try query.writeIdent(out, gpa, name);
+            try out.print(gpa, " >= {s} OR ", .{lim});
+            try query.writeIdent(out, gpa, name);
+            try out.print(gpa, " <= -{s}) THEN 1 WHEN round(", .{lim});
+            try query.writeIdent(out, gpa, name);
+            try out.print(gpa, ", {d}) <> ", .{d.s});
+            try query.writeIdent(out, gpa, name);
+            try out.appendSlice(gpa, " THEN 1 ELSE 0 END)");
+        },
+    }
 }
 
 // -------------------------------------------------------------------- tests

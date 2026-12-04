@@ -255,6 +255,7 @@ pub const export_canceled = "Exportação cancelada: {s} não foi gravado";
 pub const err_open = "Não foi possível abrir o arquivo: {s}";
 pub const err_extension = "Formato de banco não suportado: {s}";
 pub const err_cannot_write = "Não foi possível gravar o arquivo: ele está aberto em outro programa ou a pasta é somente leitura";
+pub const err_old_kept = "Os arquivos antigos estão em {s}";
 pub const why_not_found = "arquivo não encontrado";
 pub const why_locked = "o arquivo está aberto em outro programa ou a pasta é somente leitura";
 pub const why_memory = "memória insuficiente";
