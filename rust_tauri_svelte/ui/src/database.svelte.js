@@ -153,6 +153,7 @@ export function attachDatabase(s) {
     let finish;
     s.openEnd = new Promise((resolve) => (finish = resolve));
     s.opening = baseName(path);
+    const id = ++openId;
     s.openWork = null;
     loading = cancelled = false;
     const discarded = s.converted ? baseName(s.openedPath) : '';
@@ -163,7 +164,7 @@ export function attachDatabase(s) {
       const saved = await s.savedSqlite(key);
       if (cancelled) throw '[[err.openCancelled]]';
       loading = true;
-      const opened = await invoke('load_database', { dbPath: path, saved, id: ++openId });
+      const opened = await invoke('load_database', { dbPath: path, saved, id });
       endOpening(); // abriu: nada mais a cancelar
       if (discarded) s.note('info', { key: 'status.discarded', values: { name: discarded } });
       s.tables = opened.tables;

@@ -41,7 +41,7 @@ The Windows exe is not digitally signed: on the first run SmartScreen may warn (
 
 **Open a database** (any of these ways):
 - the **Open...** button (= File > Open..., `Ctrl+O`): the system dialog, with the Access, SQLite and DuckDB filters
-  (opens in the folder of the last database);
+  (starts in the Downloads folder, or in the folder chosen in Settings > Preferences > General);
 - type or paste the full path in the field at the top and press **Enter** (or File > Open the typed path; empty field:
   the dialog; the quotes of "Copy as path" are accepted); a path longer than the field shows its end (the file name)
   and the start becomes "...". A file that does not exist (or a relative path): only "File not found: <path>";

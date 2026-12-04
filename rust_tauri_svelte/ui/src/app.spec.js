@@ -797,6 +797,9 @@ test('open wait: progress and a discreet Cancel in the status bar; Esc asks firs
   backend.file_key = hold('file_key');
   await openPath('C:\\db\\DB3.accdb');
   await waitFor(() => expect(held.file_key).toHaveLength(1));
+  // o andamento atrasado da abertura anterior, com esta ainda no file_key, nao aparece: o numero vem do inicio (REVISAO7 G)
+  await handlers['open-progress']({ payload: { step: 'read', done: 0, total: 9, item: 'OLD', id: last('load_database').id } });
+  expect(statusText()).toBe('Opening: DB3.accdb');
   await fireEvent.click(cancel());
   held.file_key[0].resolve('k');
   await waitFor(() => expect(statusText()).toBe('Opening cancelled: DB3.accdb'));

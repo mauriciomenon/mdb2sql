@@ -461,7 +461,8 @@ fn import_mdbtools(
         // parou no meio (erro ou Cancelar): os workers param e os CSVs prontos que esperavam na fila saem ja (1.5.1)
         if result.is_err() {
             stop.store(true, Ordering::SeqCst);
-            finished.try_iter().for_each(|(_, csv)| drop(csv.map(std::fs::remove_file)));
+            // iter, nao try_iter: espera os workers que ainda enviam (o scope ja os espera) e apaga todo CSV que eles mandam
+            finished.iter().for_each(|(_, csv)| drop(csv.map(std::fs::remove_file)));
         }
         result
     })
