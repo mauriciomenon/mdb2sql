@@ -265,7 +265,19 @@ def test_sqlite_declared_type_only_when_every_value_fits(tmp_path: Path) -> None
             {"id": 2, "a": None, "b": 2.0, "c": 3.0, "f": False, "g": -1}]
 
 
-SAMPLE =Path(__file__).with_name("data") / "sample.mdb"  # gerado por tests/data/make_sample_mdb.py
+def test_sqlite_decimal_flag_does_not_overflow(tmp_path: Path) -> None:
+    # abs() do SQLite da "integer overflow" no menor inteiro de 64 bits: o flag dava erro e o arquivo nao abria
+    source = tmp_path / "min.sqlite"
+    with sqlite3.connect(source) as conn:
+        conn.execute("CREATE TABLE n (id INTEGER, d DECIMAL(10,2))")
+        conn.execute("INSERT INTO n VALUES (1, -9223372036854775808)")
+    conn.close()
+    with DBManager(str(source)) as manager:
+        assert len(manager.query_table("n")) == 1
+        assert manager.column_types()["n"]["d"] == "DOUBLE"
+
+
+SAMPLE = Path(__file__).with_name("data") / "sample.mdb"  # gerado por tests/data/make_sample_mdb.py
 SAMPLE_ROWS = [
     (1, "U9A", "EXCITACIÓN TENSIÓN DE CAMPO", 2316.0, Decimal("18.0000"), 7, 200, True,
      datetime(2026, 7, 14, 10, 11, 12), b"\x00\x01\xff", "a"),

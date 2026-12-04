@@ -161,7 +161,8 @@ def declared_type(name: str, declared: str) -> tuple[str, str] | None:
         limit = 10 ** (p - s) if p - s <= 18 else f"1e{p - s}"
         return f"DECIMAL({p},{s})", (
             f"max(CASE WHEN {column} IS NULL THEN 0 WHEN typeof({column}) NOT IN ('integer', 'real') THEN 1"
-            f" WHEN abs({column}) >= {limit} THEN 1 WHEN round({column}, {s}) <> {column} THEN 1 ELSE 0 END)")
+            f" WHEN ({column} >= {limit} OR {column} <= -{limit}) THEN 1 WHEN round({column}, {s}) <> {column} THEN 1"
+            " ELSE 0 END)")
     if _BOOLEAN.fullmatch(declared or ""):
         return "BOOLEAN", f"max(CASE WHEN {column} IS NULL OR {column} IN (0, 1) THEN 0 ELSE 1 END)"
     return None
