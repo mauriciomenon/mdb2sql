@@ -7,6 +7,7 @@ const dbm = @import("db.zig");
 const query = dbm.query;
 const xlsx = @import("xlsx.zig");
 const csv = @import("csv.zig");
+const access = @import("access.zig");
 const Io = std.Io;
 const Db = dbm.Db;
 
@@ -47,6 +48,10 @@ pub const Select = struct {
 
 fn partPath(buf: []u8, dest: []const u8) error{NameTooLong}![]const u8 {
     return std.fmt.bufPrint(buf, "{s}.part", .{dest}) catch error.NameTooLong;
+}
+
+fn oldPath(buf: []u8, dest: []const u8) error{NameTooLong}![]const u8 {
+    return std.fmt.bufPrint(buf, "{s}.old", .{dest}) catch error.NameTooLong;
 }
 
 fn deleteQuiet(io: Io, path: []const u8) void {
@@ -248,8 +253,8 @@ pub fn selection(db: *Db, io: Io, format: FileFormat, sel: Select, dest: []const
 pub const BundleFormat = enum { xlsx, csv_dir, sqlite, duckdb };
 
 // !T: Several queries into one destination: the sheets of one Excel workbook, one CSV file per query in the folder
-// `dest` (<name>.csv; each file is written as .part and renamed, so a cancel leaves no half file), or the tables of
-// a new SQLite/DuckDB file. Returns the rows written (workbook, CSV) or the tables created (database).
+// `dest` (<name>.csv; each file is written in a temporary folder inside `dest` and renamed, so a cancel leaves no half
+// file), or the tables of a new SQLite/DuckDB file. Returns the rows written (workbook, CSV) or the tables created (database).
 pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest: []const u8, progress: *Progress, total_hint: u64) !u64 {
     var part_buf: [4096]u8 = undefined;
     switch (format) {
@@ -267,26 +272,46 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
             return progress.done.load(.monotonic);
         },
         .csv_dir => {
-            // todos os .part primeiro e so no fim cada um vira o seu .csv: cancelada ou com erro no meio, a exportacao
-            // nao deixa parte dos arquivos nem troca os que ja estavam la (como no Go; 1.5.1)
+            // os .csv novos e as copias .old numa pasta temporaria propria dentro do destino (como as outras 3): nada ao
+            // lado dos arquivos do usuario, e so no fim cada um vira o seu .csv. Cancelada ou com erro no meio, a
+            // exportacao nao deixa parte dos arquivos nem troca os que ja estavam la (como no Go; 1.5.1)
             progress.begin(total_hint);
+            var arena: std.heap.ArenaAllocator = .init(db.gpa);
+            defer arena.deinit();
+            const sheets = try arena.allocator().alloc([]const u8, items.len);
+            for (items, sheets) |item, *s| s.* = item.sheet;
+            const files = try csvNames(arena.allocator(), sheets);
+            const work = try std.fmt.allocPrint(arena.allocator(), "{s}{s}.mdb2sql-export-{d}-{x}", .{ dest, std.fs.path.sep_str, access.pid(), access.randomU64(io) });
+            try Io.Dir.cwd().createDir(io, work, .default_dir);
+            defer Io.Dir.cwd().deleteTree(io, work) catch {};
             var file_buf: [4096]u8 = undefined;
-            var started: usize = 0;
+            for (items, files) |item, f| {
+                try progress.check();
+                try writeCsv(db, io, item, try csvPath(&part_buf, work, f), progress);
+            }
+            var old_buf: [4100]u8 = undefined;
+            const had = try arena.allocator().alloc(bool, files.len);
+            @memset(had, false);
+            var placed: usize = 0;
+            // roda antes do deleteTree acima: as copias .old voltam antes de a pasta temporaria sumir
             errdefer {
-                for (items[0..started]) |item| {
-                    const file = csvPath(&file_buf, dest, item.sheet) catch continue;
-                    deleteQuiet(io, partPath(&part_buf, file) catch continue);
+                for (files, had, 0..) |f, h, i| {
+                    const file = csvPath(&file_buf, dest, f) catch continue;
+                    if (i < placed) deleteQuiet(io, file);
+                    if (h) commit(io, oldPath(&old_buf, csvPath(&part_buf, work, f) catch continue) catch continue, file) catch {};
                 }
             }
-            for (items) |item| {
-                try progress.check();
-                const part = try partPath(&part_buf, try csvPath(&file_buf, dest, item.sheet));
-                started += 1;
-                try writeCsv(db, io, item, part, progress);
+            // a file held by another program fails here, before anything is replaced
+            for (files, had) |f, *h| {
+                const file = try csvPath(&file_buf, dest, f);
+                const st = Io.Dir.cwd().statFile(io, file, .{}) catch continue;
+                if (st.kind != .file) continue;
+                try commit(io, file, try oldPath(&old_buf, try csvPath(&part_buf, work, f)));
+                h.* = true;
             }
-            for (items) |item| {
-                const file = try csvPath(&file_buf, dest, item.sheet);
-                try commit(io, try partPath(&part_buf, file), file);
+            for (files) |f| {
+                try commit(io, try csvPath(&part_buf, work, f), try csvPath(&file_buf, dest, f));
+                placed += 1;
             }
             return progress.done.load(.monotonic);
         },
@@ -337,12 +362,39 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
     }
 }
 
-// <pasta>/<nome>.csv, com o nome sem os caracteres que um arquivo nao aceita
-// shortcut: two tables whose names differ only in those characters share one file (the last one written wins)
-pub fn csvPath(buf: []u8, dir: []const u8, name: []const u8) error{NameTooLong}![]const u8 {
-    var name_buf: [600]u8 = undefined;
-    const file = @import("settings.zig").fileName(&name_buf, name, ".csv");
+// <pasta>/<arquivo>, o arquivo dado por csvNames
+pub fn csvPath(buf: []u8, dir: []const u8, file: []const u8) error{NameTooLong}![]const u8 {
     return std.fmt.bufPrint(buf, "{s}{s}{s}", .{ dir, std.fs.path.sep_str, file }) catch error.NameTooLong;
+}
+
+// !T: The file of each table or sheet in a folder export, as Go CSVNames: the characters a file name cannot have become
+// "_", spaces and dots at the end go, an empty name or a device name (CON, LPT1...) gets "_" in front and a name already
+// taken (case ignored) gets " (2)", " (3)"...
+// shortcut: case folded in ASCII only (Go folds every letter); names differing only in an accented letter's case share a file
+pub fn csvNames(a: std.mem.Allocator, names: []const []const u8) ![][]const u8 {
+    const out = try a.alloc([]const u8, names.len);
+    for (names, 0..) |n, i| {
+        const clean = try a.dupe(u8, n);
+        for (clean) |*ch| if (std.mem.indexOfScalar(u8, "<>:\"/\\|?*", ch.*) != null) {
+            ch.* = '_';
+        };
+        var base = std.mem.trimEnd(u8, clean, " .");
+        if (base.len == 0 or deviceName(base)) base = try std.fmt.allocPrint(a, "_{s}", .{base});
+        var name = base;
+        var k: usize = 2;
+        while (for (out[0..i]) |o| {
+            if (std.ascii.eqlIgnoreCase(o, name)) break true;
+        } else false) : (k += 1) name = try std.fmt.allocPrint(a, "{s} ({d})", .{ base, k });
+        out[i] = name;
+    }
+    for (out) |*o| o.* = try std.fmt.allocPrint(a, "{s}.csv", .{o.*});
+    return out;
+}
+
+// CON, PRN, AUX, NUL, COM1-9, LPT1-9 (os nomes de aparelho do Windows), sem diferenciar caixa
+fn deviceName(name: []const u8) bool {
+    for ([_][]const u8{ "con", "prn", "aux", "nul" }) |d| if (std.ascii.eqlIgnoreCase(name, d)) return true;
+    return name.len == 4 and (std.ascii.startsWithIgnoreCase(name, "com") or std.ascii.startsWithIgnoreCase(name, "lpt")) and name[3] >= '1' and name[3] <= '9';
 }
 
 fn writeCsv(db: *Db, io: Io, sel: Select, path: []const u8, progress: *Progress) !void {
@@ -533,7 +585,7 @@ test "items 19 h and 20: the schema keeps the nature of the numbers: SQLite save
     try t.expectEqualStrings("19.9900|1234.56", vals.rows[0][0].?);
     const sheet = try xlsx.readPart(t.allocator, t.io, book, "xl/worksheets/sheet1.xml");
     defer t.allocator.free(sheet);
-    try t.expect(std.mem.indexOf(u8, sheet, "<c r=\"B2\"><v>19.99</v></c><c r=\"C2\"><v>1234.56</v></c><c r=\"D2\"><v>0.5</v></c>") != null);
+    try t.expect(std.mem.indexOf(u8, sheet, "<c r=\"B2\"><v>19.9900</v></c><c r=\"C2\"><v>1234.56</v></c><c r=\"D2\"><v>0.5</v></c>") != null);
     try t.expect(std.mem.indexOf(u8, sheet, "<c r=\"G2\" s=\"2\"><v>46217.4375</v></c>") != null);
 }
 
@@ -560,6 +612,145 @@ test "cancel leaves no file behind" {
     if (bundle(&db, t.io, .csv_dir, &items, dir, &p, 0)) |_| return error.TestUnexpectedResult else |_| {}
     for ([_][]const u8{ "one.csv", "one.csv.part", "two.csv.part" }) |name|
         try t.expectError(error.FileNotFound, Io.Dir.cwd().access(t.io, dbm.tmpPath(&b2, &tmp, name), .{}));
+}
+
+test "1.5.1: tables whose file names clash each get their own CSV of the folder, named as Go CSVNames" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b0: [256]u8 = undefined;
+    var db = try sampleDb(&tmp, &b0);
+    defer db.close();
+    var p: Progress = .{};
+    try tmp.dir.createDirPath(t.io, "pasta");
+    var b1: [256]u8 = undefined;
+    const dir = dbm.tmpPath(&b1, &tmp, "pasta");
+    const items = [_]Select{
+        .{ .sql = "SELECT 1 AS n", .sheet = "a/b" }, .{ .sql = "SELECT 2 AS n", .sheet = "a:b" },
+        .{ .sql = "SELECT 3 AS n", .sheet = "X" },   .{ .sql = "SELECT 4 AS n", .sheet = "x" },
+    };
+    try t.expectEqual(4, try bundle(&db, t.io, .csv_dir, &items, dir, &p, 0));
+    var b2: [300]u8 = undefined;
+    var cbuf: [64]u8 = undefined;
+    inline for (.{ .{ "a_b.csv", "1" }, .{ "a_b (2).csv", "2" }, .{ "X.csv", "3" }, .{ "x (2).csv", "4" } }) |f| {
+        const path = try std.fmt.bufPrint(&b2, "{s}/{s}", .{ dir, f[0] });
+        try t.expectEqualStrings("\xEF\xBB\xBFn\r\n" ++ f[1] ++ "\r\n", try Io.Dir.cwd().readFile(t.io, path, &cbuf));
+    }
+    // os nomes esperados do teste do Go (features_test.go, CSVNames)
+    var arena: std.heap.ArenaAllocator = .init(t.allocator);
+    defer arena.deinit();
+    const go = try csvNames(arena.allocator(), &.{ "a/b", "A_B", "CON", "x.", "q:\"*?<>|\\" });
+    for ([_][]const u8{ "a_b.csv", "A_B (2).csv", "_CON.csv", "x.csv", "q________.csv" }, go) |want, got| try t.expectEqualStrings(want, got);
+}
+
+test "1.5.1: the folder export replaces its files all or nothing (a target it cannot replace leaves every old file)" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b0: [256]u8 = undefined;
+    var db = try sampleDb(&tmp, &b0);
+    defer db.close();
+    var p: Progress = .{};
+    // b.csv e uma pasta com um arquivo: nenhuma troca a substitui
+    try tmp.dir.createDirPath(t.io, "pasta/b.csv");
+    try tmp.dir.writeFile(t.io, .{ .sub_path = "pasta/a.csv", .data = "old" });
+    try tmp.dir.writeFile(t.io, .{ .sub_path = "pasta/b.csv/keep.txt", .data = "keep" });
+    var b1: [256]u8 = undefined;
+    const items = [_]Select{ .{ .sql = "SELECT 1 AS n", .sheet = "a" }, .{ .sql = "SELECT 2 AS n", .sheet = "b" } };
+    if (bundle(&db, t.io, .csv_dir, &items, dbm.tmpPath(&b1, &tmp, "pasta"), &p, 0)) |_| return error.TestUnexpectedResult else |_| {}
+    var cbuf: [16]u8 = undefined;
+    try t.expectEqualStrings("old", try tmp.dir.readFile(t.io, "pasta/a.csv", &cbuf));
+    try t.expectEqualStrings("keep", try tmp.dir.readFile(t.io, "pasta/b.csv/keep.txt", &cbuf));
+    // nada a mais na pasta (nem .part nem .old)
+    var folder = try tmp.dir.openDir(t.io, "pasta", .{ .iterate = true });
+    defer folder.close(t.io);
+    var it = folder.iterate();
+    var n: usize = 0;
+    while (try it.next(t.io)) |e| : (n += 1) try t.expect(std.mem.eql(u8, e.name, "a.csv") or std.mem.eql(u8, e.name, "b.csv"));
+    try t.expectEqual(2, n);
+}
+
+test "1.5.1: the folder export works in its own temporary folder: the user's a.csv.old and b.csv.part stay, none is left" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b0: [256]u8 = undefined;
+    var db = try sampleDb(&tmp, &b0);
+    defer db.close();
+    var p: Progress = .{};
+    try tmp.dir.createDirPath(t.io, "pasta");
+    try tmp.dir.writeFile(t.io, .{ .sub_path = "pasta/a.csv", .data = "old" });
+    try tmp.dir.writeFile(t.io, .{ .sub_path = "pasta/a.csv.old", .data = "mine" });
+    try tmp.dir.writeFile(t.io, .{ .sub_path = "pasta/b.csv.part", .data = "mine" });
+    var b1: [256]u8 = undefined;
+    const items = [_]Select{ .{ .sql = "SELECT 1 AS n", .sheet = "a" }, .{ .sql = "SELECT 2 AS n", .sheet = "b" } };
+    try t.expectEqual(2, try bundle(&db, t.io, .csv_dir, &items, dbm.tmpPath(&b1, &tmp, "pasta"), &p, 0));
+    var cbuf: [16]u8 = undefined;
+    try t.expectEqualStrings("\xEF\xBB\xBFn\r\n1\r\n", try tmp.dir.readFile(t.io, "pasta/a.csv", &cbuf));
+    try t.expectEqualStrings("mine", try tmp.dir.readFile(t.io, "pasta/a.csv.old", &cbuf));
+    try t.expectEqualStrings("mine", try tmp.dir.readFile(t.io, "pasta/b.csv.part", &cbuf));
+    var folder = try tmp.dir.openDir(t.io, "pasta", .{ .iterate = true });
+    defer folder.close(t.io);
+    var it = folder.iterate();
+    while (try it.next(t.io)) |e| try t.expect(!std.mem.startsWith(u8, e.name, ".mdb2sql-export-"));
+}
+
+// As linhas de um SQL num texto: celulas com |, linhas com "; ", NULL escrito NULL
+fn appendRows(db: *Db, out: *std.ArrayList(u8), sql: [:0]const u8) !void {
+    var g = try db.run(sql, &.{});
+    defer g.deinit();
+    for (g.rows, 0..) |row, r| {
+        if (r > 0) try out.appendSlice(t.allocator, "; ");
+        for (row, 0..) |cell, c| {
+            if (c > 0) try out.append(t.allocator, '|');
+            try out.appendSlice(t.allocator, cell orelse "NULL");
+        }
+    }
+    try out.append(t.allocator, '\n');
+}
+
+test "1.5.1: SQLite columns declared DECIMAL(p,s) and BOOLEAN read with that type: grid, CSV, SQLite and DuckDB exports" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [4][256]u8 = undefined;
+    const lite = dbm.tmpPath(&b[0], &tmp, "typed.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.loadSqlite();
+    var sb: [400]u8 = undefined;
+    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
+    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE t (id INTEGER, price DECIMAL(10,2), ok BOOLEAN)')");
+    try db.exec("SELECT * FROM sqlite_query('w', 'INSERT INTO t VALUES (1, 1.5, 1), (2, -1, 0), (3, NULL, NULL)')");
+    try db.exec("DETACH w");
+    try db.openReadOnly(lite);
+    var got: std.ArrayList(u8) = .empty;
+    defer got.deinit(t.allocator);
+    // a grade: o tipo de cada coluna e o texto de cada celula
+    try got.appendSlice(t.allocator, "grid: ");
+    try appendRows(&db, &got, "SELECT string_agg(column_name || ' ' || column_type, ', ') FROM (DESCRIBE t)");
+    try appendRows(&db, &got, "SELECT * FROM t ORDER BY id");
+    var p: Progress = .{};
+    const csv_out = dbm.tmpPath(&b[1], &tmp, "t.csv");
+    _ = try selection(&db, t.io, .csv, .{ .sql = "SELECT * FROM t ORDER BY id", .sheet = "t" }, csv_out, &p, 3);
+    var cbuf: [256]u8 = undefined;
+    try got.print(t.allocator, "csv: {s}\n", .{try Io.Dir.cwd().readFile(t.io, csv_out, &cbuf)});
+    // os salvos lidos de volta: SQLite (tipo declarado; tipo guardado e valor de cada celula) e DuckDB
+    const lite_out = dbm.tmpPath(&b[2], &tmp, "out.sqlite");
+    try database(&db, t.io, .sqlite, lite_out, &p);
+    var check = dbm.testDb();
+    defer check.close();
+    try check.openReadOnly(lite_out);
+    try got.appendSlice(t.allocator, "sqlite: ");
+    try appendRows(&check, &got, "SELECT * FROM sqlite_query('src', 'SELECT group_concat(name || '' '' || type, '', '') FROM pragma_table_info(''t'')')");
+    try appendRows(&check, &got, "SELECT * FROM sqlite_query('src', 'SELECT typeof(id) || '':'' || quote(id), typeof(price) || '':'' || quote(price), typeof(ok) || '':'' || quote(ok) FROM t ORDER BY id')");
+    const duck_out = dbm.tmpPath(&b[3], &tmp, "out.duckdb");
+    try database(&db, t.io, .duckdb, duck_out, &p);
+    try check.openReadOnly(duck_out);
+    try got.appendSlice(t.allocator, "duckdb: ");
+    try appendRows(&check, &got, "SELECT string_agg(column_name || ' ' || data_type, ', ' ORDER BY column_index) FROM duckdb_columns() WHERE database_name = 'src' AND table_name = 't'");
+    try appendRows(&check, &got, "SELECT * FROM t ORDER BY id");
+    try t.expectEqualStrings("grid: id BIGINT, price DECIMAL(10,2), ok BOOLEAN\n1|1.50|true; 2|-1.00|false; 3|NULL|NULL\n" ++
+        "csv: \xEF\xBB\xBFid,price,ok\r\n1,1.50,true\r\n2,-1.00,false\r\n3,,\r\n\n" ++
+        "sqlite: id INTEGER, price DECIMAL(10,2), ok BOOLEAN\ninteger:1|real:1.5|integer:1; integer:2|integer:-1|integer:0; integer:3|null:NULL|null:NULL\n" ++
+        "duckdb: id BIGINT, price DECIMAL(10,2), ok BOOLEAN\n1|1.50|true; 2|-1.00|false; 3|NULL|NULL\n", got.items);
 }
 
 // Le as abas de volta: nomes no workbook.xml e numero de <row> em cada sheetN.xml

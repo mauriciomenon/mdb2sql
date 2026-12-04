@@ -125,7 +125,14 @@ pub const Pair = struct { term: usize, table: usize, rows: u64 };
 // Tabela com acerto: indice em db.table_names, linhas achadas (cada linha uma vez, item 19 d), identidade de linha e
 // as colunas (do arena do resultado). numeric: quais colunas sao numericas, quando os numeros casam pelo valor
 // (Valor inteiro com algum termo que e numero); null = so texto
-pub const Table = struct { table: usize, rows: u64, key: query.RowKey, columns: []const []const u8, numeric: ?[]const bool = null };
+pub const Table = struct {
+    table: usize,
+    rows: u64,
+    key: query.RowKey,
+    columns: []const []const u8,
+    numeric: ?[]const bool = null,
+    from: ?[]const u8 = null, // a SELECT com chave da tabela (Db.keyed), so com key .rowid; copia do resultado
+};
 
 pub const Result = struct {
     arena: std.heap.ArenaAllocator,
@@ -176,7 +183,8 @@ pub fn search(db: *Db, gpa: Allocator, text: []const u8, match: Match, only: ?us
         for (i..end) |ti| {
             const tc = try tableColumns(db, a, &cols, names[ti]);
             if (tc.names.len == 0 or res.terms.len == 0) continue;
-            try parts.append(gpa, .{ .table = ti, .columns = tc.names, .numeric = if (numbers) tc.numeric else null, .key = if (query.hasRowidColumn(tc.names)) .hash else .rowid });
+            const key: query.RowKey = if (query.hasRowidColumn(tc.names)) .hash else .rowid;
+            try parts.append(gpa, .{ .table = ti, .columns = tc.names, .numeric = if (numbers) tc.numeric else null, .key = key, .from = if (key == .rowid) db.keyed.get(names[ti]) else null });
         }
         if (parts.items.len > 0) {
             // as tabelas do lote numa consulta so; se ela falhar (view sem rowid), uma por uma
@@ -190,13 +198,14 @@ pub fn search(db: *Db, gpa: Allocator, text: []const u8, match: Match, only: ?us
             } else |e| {
                 if (e != error.DuckDb or progress.cancel.load(.monotonic)) return e;
                 for (parts.items) |*part| {
-                    var g = try tableCounts(db, gpa, names[part.table], part.columns, part.numeric, match, &part.key, progress);
+                    var g = try tableCounts(db, gpa, names[part.table], part.from, part.columns, part.numeric, match, &part.key, progress);
                     defer g.deinit();
                     for (g.rows) |r| try addCount(a, &pairs, found, part, r[0], r[1], r[2]);
                 }
             }
             for (parts.items) |part| if (part.rows > 0) {
-                try tables.append(a, .{ .table = part.table, .rows = part.rows, .key = part.key, .columns = part.columns, .numeric = part.numeric });
+                const from = if (part.key == .rowid) part.from else null;
+                try tables.append(a, .{ .table = part.table, .rows = part.rows, .key = part.key, .columns = part.columns, .numeric = part.numeric, .from = if (from) |f| try a.dupe(u8, f) else null });
                 res.rows += part.rows;
             };
         }
@@ -262,7 +271,7 @@ fn hasNumbers(db: *Db) !bool {
 const batch = 32;
 
 // Tabela de um lote: colunas (da arena do resultado), identidade de linha e as linhas achadas
-const Part = struct { table: usize, columns: []const []const u8, numeric: ?[]const bool, key: query.RowKey, rows: u64 = 0 };
+const Part = struct { table: usize, columns: []const []const u8, numeric: ?[]const bool, key: query.RowKey, rows: u64 = 0, from: ?[]const u8 = null };
 
 const TableColumns = struct { names: []const []const u8, numeric: []const bool };
 
@@ -311,7 +320,7 @@ fn batchCounts(db: *Db, gpa: Allocator, names: []const []const u8, parts: []cons
     for (parts, 0..) |part, p| {
         if (p > 0) try sql.appendSlice(gpa, " UNION ALL ");
         try sql.print(gpa, "SELECT {d} AS p, " ++ count_cols, .{p});
-        try writeMatches(&sql, gpa, names[part.table], part.columns, part.numeric, match, query.keyExpr(part.key), false);
+        try writeMatches(&sql, gpa, names[part.table], part.from, part.columns, part.numeric, match, query.idExpr(part.key, part.from), false);
         try sql.appendSlice(gpa, count_groups);
     }
     try sql.appendSlice(gpa, " ORDER BY 1, 2");
@@ -321,14 +330,15 @@ fn batchCounts(db: *Db, gpa: Allocator, names: []const []const u8, parts: []cons
 
 // Linhas por termo de uma tabela: (ord, n, d). A identidade de linha e o rowid do motor; a tabela sem rowid (view, ou
 // com uma coluna chamada rowid) usa o texto da linha inteira.
-fn tableCounts(db: *Db, gpa: Allocator, table: []const u8, columns: []const []const u8, numeric: ?[]const bool, match: Match, key: *query.RowKey, progress: *Progress) !dbm.Grid {
+fn tableCounts(db: *Db, gpa: Allocator, table: []const u8, keyed: ?[]const u8, columns: []const []const u8, numeric: ?[]const bool, match: Match, key: *query.RowKey, progress: *Progress) !dbm.Grid {
     key.* = if (query.hasRowidColumn(columns)) .hash else .rowid;
     while (true) {
         var sql: std.ArrayList(u8) = .empty;
         defer sql.deinit(gpa);
         // os pares (linha, termo) sem repetir ja contam: a tabela e lida uma vez
         try sql.appendSlice(gpa, "SELECT " ++ count_cols);
-        try writeMatches(&sql, gpa, table, columns, numeric, match, query.keyExpr(key.*), false);
+        const from = if (key.* == .rowid) keyed else null;
+        try writeMatches(&sql, gpa, table, from, columns, numeric, match, query.idExpr(key.*, from), false);
         try sql.appendSlice(gpa, count_groups ++ " ORDER BY 1");
         try sql.append(gpa, 0);
         return db.runMax(sql.items[0 .. sql.items.len - 1 :0], &.{}, std.math.maxInt(usize)) catch |e| {
@@ -344,10 +354,21 @@ fn tableCounts(db: *Db, gpa: Allocator, table: []const u8, columns: []const []co
 // itself goes along as the struct mdb2sql_r, so the grid, the copy and the report come from this one scan: joining
 // the table again by rowid gave no rows at random on SQLite files (DB3/DB5 through the sqlite extension).
 // `numeric` (Valor inteiro com numeros): a coluna numerica do schema entra pelo valor; a de texto, so pelo texto.
-fn writeMatches(out: *std.ArrayList(u8), a: Allocator, table: []const u8, columns: []const []const u8, numeric: ?[]const bool, match: Match, key_sql: []const u8, whole_row: bool) Allocator.Error!void {
-    try out.print(a, "(SELECT DISTINCT ON (c.k, t.ord) c.k, t.ord, t.term{s} FROM (SELECT {s} AS k, {s}unnest([", .{
-        if (whole_row) ", c.mdb2sql_r" else "", key_sql, if (whole_row) row ++ " AS mdb2sql_r, " else "",
-    });
+// `from`: the keyed SELECT of the table (Db.keyed), read in its place; its row has no mdb2sql_id.
+fn writeMatches(out: *std.ArrayList(u8), a: Allocator, table: []const u8, from: ?[]const u8, columns: []const []const u8, numeric: ?[]const bool, match: Match, key_sql: []const u8, whole_row: bool) Allocator.Error!void {
+    try out.print(a, "(SELECT DISTINCT ON (c.k, t.ord) c.k, t.ord, t.term{s} FROM (SELECT {s} AS k, ", .{ if (whole_row) ", c.mdb2sql_r" else "", key_sql });
+    if (whole_row and from != null) {
+        // a linha so com as colunas da tabela, na ordem delas (sem a mdb2sql_id da SELECT com chave)
+        try out.appendSlice(a, "struct_pack(");
+        for (columns, 0..) |col, i| {
+            if (i > 0) try out.appendSlice(a, ", ");
+            try query.writeIdent(out, a, col);
+            try out.appendSlice(a, " := " ++ row ++ ".");
+            try query.writeIdent(out, a, col);
+        }
+        try out.appendSlice(a, ") AS mdb2sql_r, ");
+    } else if (whole_row) try out.appendSlice(a, row ++ " AS mdb2sql_r, ");
+    try out.appendSlice(a, "unnest([");
     for (columns, 0..) |col, i| {
         if (i > 0) try out.appendSlice(a, ", ");
         const nums = numeric orelse {
@@ -368,7 +389,11 @@ fn writeMatches(out: *std.ArrayList(u8), a: Allocator, table: []const u8, column
         try out.appendSlice(a, " AS VARCHAR)))");
     }
     try out.appendSlice(a, "]) AS v FROM ");
-    try query.writeIdent(out, a, table);
+    if (from) |f| {
+        try out.append(a, '(');
+        try out.appendSlice(a, f);
+        try out.append(a, ')');
+    } else try query.writeIdent(out, a, table);
     // Contem com o termo vazio (linha em branco mantida pelas Preferencias): a celula vazia, como no valor inteiro,
     // nunca toda celula
     try out.print(a, " AS " ++ row ++ ") c JOIN {s} t ON {s})", .{
@@ -383,7 +408,8 @@ pub fn buildRows(a: Allocator, table: []const u8, hit: Table, match: Match, limi
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(a);
     try out.appendSlice(a, "SELECT mdb2sql_r.* FROM (SELECT DISTINCT ON (m.k) m.k, m.ord, m.mdb2sql_r FROM ");
-    try writeMatches(&out, a, table, hit.columns, hit.numeric, match, query.keyExpr(hit.key), true);
+    const from = if (hit.key == .rowid) hit.from else null;
+    try writeMatches(&out, a, table, from, hit.columns, hit.numeric, match, query.idExpr(hit.key, from), true);
     try out.appendSlice(a, if (hit.key == .rowid) " m ORDER BY m.k, m.ord) m ORDER BY m.ord, m.k" else " m ORDER BY m.k, m.ord) m ORDER BY m.ord");
     if (limit > 0) try out.print(a, " LIMIT {d}", .{limit});
     return out.toOwnedSliceSentinel(a, 0);
@@ -673,7 +699,7 @@ test "term search on a real database: every table's grid has the rows counted (o
                     try query.writeIdent(&sql, t.allocator, name);
                 } else {
                     try sql.appendSlice(t.allocator, "SELECT m.ord, COUNT(*) FROM ");
-                    try writeMatches(&sql, t.allocator, name, of.items, null, .whole, if (std.mem.eql(u8, variant, "rowid")) query.keyExpr(.rowid) else "row_number() OVER ()", false);
+                    try writeMatches(&sql, t.allocator, name, null, of.items, null, .whole, if (std.mem.eql(u8, variant, "rowid")) query.keyExpr(.rowid) else "row_number() OVER ()", false);
                     try sql.appendSlice(t.allocator, " m GROUP BY m.ord");
                 }
                 try sql.append(t.allocator, 0);

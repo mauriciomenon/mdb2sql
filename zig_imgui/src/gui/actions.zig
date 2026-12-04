@@ -198,12 +198,19 @@ pub fn update(app: *App) void {
     app.want_lang = null;
     if (app.want_browse) {
         var buf: dialog.PathBuf = undefined;
-        if (dialog.pick(app.io, .open_db, app.hwnd, tr("open_title"), app.prefs.lastDir(), &buf)) |p| {
+        if (dialog.pick(app.io, .open_db, app.hwnd, tr("open_title"), settings.openDir(app.io, app.prefs.defaultDir(), app.user_dirs.downloads, app.user_dirs.home), &buf)) |p| {
             app.setPath(p);
             app.want_open = true;
         } else if (dialog.unavailable) app.status.set(true, "err_no_dialog", .{});
     }
     app.want_browse = false;
+    if (app.want_pick_default_dir) if (app.prefs_open) |*w| {
+        var buf: dialog.PathBuf = undefined;
+        const start = std.mem.trim(u8, zstr(&w.default_dir), &std.ascii.whitespace);
+        if (dialog.pickFolder(app.io, app.hwnd, tr("prefs_default_dir"), start, &buf)) |d| copyZ(&w.default_dir, d)
+        else if (dialog.unavailable) app.status.set(true, "err_no_dialog", .{});
+    };
+    app.want_pick_default_dir = false;
 
     // busca global que a tela nao quer mais: para entre uma tabela e outra (o DuckDB interrompe a consulta), para a
     // busca nova ou a outra acao nao esperarem por ela

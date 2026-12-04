@@ -29,6 +29,7 @@ const dialogKeyClose = widgets.dialogKeyClose;
 const focusOnAppear = widgets.focusOnAppear;
 const dialogButtonWidth = widgets.dialogButtonWidth;
 const zstr = widgets.zstr;
+const copyZ = widgets.copyZ;
 const setClipboard = widgets.setClipboard;
 
 extern fn glfwGetVersion(major: *c_int, minor: *c_int, rev: *c_int) void;
@@ -44,6 +45,8 @@ pub const PrefsWindow = struct {
     lang: i18n.Lang = .en,
     data_scope: settings.SearchScope = .all,
     show_null: bool = false,
+    default_dir: [2048:0]u8 = @splat(0), // a pasta do Arquivo > Abrir, o texto do campo
+    default_dir_start: [2048:0]u8 = @splat(0), // o texto com que a janela abriu: so grava se mudou
     cancel_focus: bool = false, // o Cancelar tinha o foco no quadro anterior: o Enter e dele
 };
 
@@ -69,6 +72,11 @@ pub fn drawPrefs(app: *App) void {
             .data_scope = p.search_scope,
             .show_null = p.show_null,
         } else .{ .settings = false, .match = app.terms_match, .scope = app.terms_scope, .ignore = app.terms_ignore };
+        if (k == .settings) {
+            const x = &app.prefs_open.?;
+            copyZ(&x.default_dir, settings.openDir(app.io, p.defaultDir(), app.user_dirs.downloads, app.user_dirs.home));
+            x.default_dir_start = x.default_dir;
+        }
         app.want_prefs = null;
         _ = ig.igOpenPopup_Str(prefsTitle(&tb, k == .settings), 0);
     }
@@ -116,7 +124,7 @@ pub fn drawPrefs(app: *App) void {
             }
             ig.igPushID_Int(@intFromEnum(tab));
             ig.igBeginGroup();
-            if (tab == .general) prefsGeneral(w) else prefsTerms(w);
+            if (tab == .general) prefsGeneral(app, w) else prefsTerms(w);
             ig.igEndGroup();
             ig.igPopID();
             if (hidden) {
@@ -151,7 +159,7 @@ pub fn drawPrefs(app: *App) void {
 }
 
 // Configuracoes > Preferencias, aba Geral: o que o menu Configuracoes tem
-fn prefsGeneral(w: *PrefsWindow) void {
+fn prefsGeneral(app: *App, w: *PrefsWindow) void {
     ig.igTextDisabled("%s", tr("menu_theme").ptr);
     if (ig.igRadioButton_Bool(tr("theme_system"), w.theme == .system)) w.theme = .system;
     if (ig.igRadioButton_Bool(tr("theme_light"), w.theme == .light)) w.theme = .light;
@@ -168,6 +176,13 @@ fn prefsGeneral(w: *PrefsWindow) void {
     if (ig.igRadioButton_Bool(tr("scope_all"), w.data_scope == .all)) w.data_scope = .all;
     faintLine();
     _ = ig.igCheckbox(tr("menu_show_null"), &w.show_null);
+    faintLine();
+    ig.igTextDisabled("%s", tr("prefs_default_dir").ptr);
+    const bw = dialogButtonWidth(&.{ "ok", "cancel", "prefs_choose" });
+    ig.igSetNextItemWidth(ig.igGetContentRegionAvail().x - bw - ig.igGetStyle().*.ItemSpacing.x);
+    _ = ig.igInputText("##default_dir", &w.default_dir, w.default_dir.len + 1, 0, null, null);
+    ig.igSameLine(0, -1);
+    if (sizedButton(tr("prefs_choose"), bw, false)) app.want_pick_default_dir = true; // a caixa abre no update
 }
 
 // A Pesquisa Avancada: comparacao, escopo e as linhas da entrada que nao viram termo
@@ -306,6 +321,8 @@ pub fn applyPrefs(app: *App, w: PrefsWindow) void {
         p.search_scope = w.data_scope;
         app.setScope(w.data_scope);
     }
+    const dir = std.mem.trim(u8, zstr(&w.default_dir), &std.ascii.whitespace);
+    if (!std.mem.eql(u8, dir, zstr(&w.default_dir_start))) p.setDefaultDir(dir);
     app.savePrefs();
     if (w.theme != p.theme) app.want_theme = w.theme;
     if (w.lang != i18n.lang) app.want_lang = w.lang;

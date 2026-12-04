@@ -334,9 +334,13 @@ pub const Db = struct {
     sqlite_loaded: bool = false,
     err_buf: [1024]u8 = undefined,
     err_len: usize = 0,
+    // arquivo SQLite lido pelas views tipadas: tabela -> a SELECT dela com o rowid na coluna mdb2sql_id (marcadas e
+    // pesquisa de termos; tabela WITHOUT ROWID e view do SQLite nao tem). Memoria em keyed_arena, solta com o arquivo
+    keyed: std.StringHashMapUnmanaged([]const u8) = .empty,
+    keyed_arena: std.heap.ArenaAllocator,
 
     pub fn init(gpa: Allocator) Db {
-        return .{ .gpa = gpa, .tables = .{ .arena = .init(gpa) } };
+        return .{ .gpa = gpa, .tables = .{ .arena = .init(gpa) }, .keyed_arena = .init(gpa) };
     }
 
     pub fn isOpen(self: *const Db) bool {
@@ -400,6 +404,8 @@ pub const Db = struct {
         _ = self.tables.arena.reset(.free_all);
         self.tables.rows = &.{};
         self.table_names = &.{};
+        self.keyed = .empty;
+        _ = self.keyed_arena.reset(.free_all);
     }
 
     // Solta o arquivo aberto (o lock do arquivo sai junto)
@@ -409,6 +415,7 @@ pub const Db = struct {
         if (self.conn == null) return;
         terms.dropTables(self);
         self.exec("USE memory") catch {};
+        self.exec("DETACH DATABASE IF EXISTS typed") catch {};
         self.exec("DETACH DATABASE IF EXISTS src") catch {};
     }
 
@@ -439,9 +446,61 @@ pub const Db = struct {
         try sql.append(self.gpa, 0);
         try self.exec(sql.items[0 .. sql.items.len - 1 :0]);
         errdefer self.closeSource();
-        try self.exec("USE src");
+        try self.exec(if (kind == .sqlite and try self.typedViews()) "USE typed" else "USE src");
         try self.refreshTables();
         self.source = if (kind == .sqlite) .sqlite else .duckdb;
+    }
+
+    // !T: SQLite source (as Python, in one query as Go): when a column is declared DECIMAL/NUMERIC(p,s) or BOOL/BOOLEAN
+    // (the DuckDB reader gives DOUBLE/BIGINT), every table and view of the file is read through a view of the in-memory
+    // database "typed" with a plain CAST to that type. A view has no rowid, so each SQLite table with a rowid also keeps
+    // its keyed SELECT (`keyed`, as Python's MARK_KEY): the rowid as mdb2sql_id and the same columns, read only by the
+    // paths that use the row identity. False: no such column, the tables are read directly, as before.
+    fn typedViews(self: *Db) Error!bool {
+        var cols = try self.runMax("SELECT * FROM sqlite_query('src', 'SELECT m.name t, p.name c, p.type d, " ++
+            "m.type = ''table'' AND upper(m.sql) NOT LIKE ''%WITHOUT ROWID%'' r FROM sqlite_master m, pragma_table_info(m.name) p " ++
+            "WHERE m.type IN (''table'', ''view'') AND m.name NOT LIKE ''sqlite~_%'' ESCAPE ''~'' ORDER BY m.name, p.cid')", &.{}, std.math.maxInt(usize));
+        defer cols.deinit();
+        var tb: [40]u8 = undefined;
+        for (cols.rows) |r| {
+            if (castType(&tb, r[2] orelse "") != null) break;
+        } else return false;
+        try self.exec("ATTACH ':memory:' AS typed");
+        // uma transacao so, como o Go: 287 CREATE VIEW soltos levavam 1,5 s no DB3, juntos 0,3 s
+        try self.exec("BEGIN TRANSACTION");
+        errdefer self.exec("ROLLBACK") catch {};
+        var sql: std.ArrayList(u8) = .empty;
+        defer sql.deinit(self.gpa);
+        var i: usize = 0;
+        while (i < cols.rows.len) {
+            const table = cols.rows[i][0] orelse "";
+            sql.clearRetainingCapacity();
+            try sql.appendSlice(self.gpa, "CREATE VIEW typed.main.");
+            try query.writeIdent(&sql, self.gpa, table);
+            try sql.appendSlice(self.gpa, " AS SELECT ");
+            const body = sql.items.len;
+            const first = i;
+            while (i < cols.rows.len and std.mem.eql(u8, cols.rows[i][0] orelse "", table)) : (i += 1) {
+                if (i > first) try sql.appendSlice(self.gpa, ", ");
+                const name = cols.rows[i][1] orelse "";
+                if (castType(&tb, cols.rows[i][2] orelse "")) |ty| {
+                    try sql.appendSlice(self.gpa, "CAST(");
+                    try query.writeIdent(&sql, self.gpa, name);
+                    try sql.print(self.gpa, " AS {s}) AS ", .{ty});
+                }
+                try query.writeIdent(&sql, self.gpa, name);
+            }
+            try sql.appendSlice(self.gpa, " FROM src.");
+            try query.writeIdent(&sql, self.gpa, table);
+            if (std.mem.eql(u8, cols.rows[first][3] orelse "", "1")) {
+                const ka = self.keyed_arena.allocator();
+                try self.keyed.put(ka, try ka.dupe(u8, table), try std.fmt.allocPrint(ka, "SELECT rowid AS " ++ query.keyed_id ++ ", {s}", .{sql.items[body..]}));
+            }
+            try sql.append(self.gpa, 0);
+            try self.exec(sql.items[0 .. sql.items.len - 1 :0]);
+        }
+        try self.exec("COMMIT");
+        return true;
     }
 
     // Extensao sqlite do DuckDB, lida do arquivo ao lado do programa (sem internet)
@@ -660,8 +719,16 @@ pub const Db = struct {
         return grid;
     }
 
+    // The spec with the keyed SELECT of its table (a SQLite table read through its typed view): the paths with the
+    // rowid read the table from it (query.Spec.from)
+    pub fn keyedSpec(self: *const Db, spec: query.Spec) query.Spec {
+        var s = spec;
+        s.from = self.keyed.get(spec.table);
+        return s;
+    }
+
     pub fn page(self: *Db, spec: query.Spec) Error!Grid {
-        const built = try query.buildSelect(self.gpa, spec);
+        const built = try query.buildSelect(self.gpa, self.keyedSpec(spec));
         defer built.deinit(self.gpa);
         var g = try self.run(built.sql, built.params);
         errdefer g.deinit();
@@ -670,11 +737,13 @@ pub const Db = struct {
     }
 
     // !T: Row identity of a table for the marked rows: the engine's rowid when the table has one (DuckDB tables, and
-    // SQLite tables through the sqlite extension, so also the converted Access file); a view, or a table with a
-    // column of its own called rowid, has none and uses the md5 of the whole row (identical rows are one row).
+    // SQLite tables through the sqlite extension, also read through their typed view by the keyed SELECT, so also the
+    // converted Access file); a view, or a table with a column of its own called rowid, has none and uses the md5 of
+    // the whole row (identical rows are one row).
     pub fn rowKey(self: *Db, table: []const u8, columns: []const []const u8) Error!query.RowKey {
         if (query.hasRowidColumn(columns)) return .hash;
         if (!query.contains(self.table_names, table)) return error.TableNotFound;
+        if (self.keyed.contains(table)) return .rowid;
         var sql: std.ArrayList(u8) = .empty;
         defer sql.deinit(self.gpa);
         try sql.appendSlice(self.gpa, "SELECT " ++ query.row_alias ++ ".rowid FROM ");
@@ -687,7 +756,7 @@ pub const Db = struct {
     }
 
     pub fn count(self: *Db, spec: query.Spec) Error!u64 {
-        const built = try query.buildCount(self.gpa, spec);
+        const built = try query.buildCount(self.gpa, self.keyedSpec(spec));
         defer built.deinit(self.gpa);
         var g = try self.run(built.sql, built.params);
         defer g.deinit();
@@ -770,6 +839,22 @@ pub const Db = struct {
         }
     }
 };
+
+// Tipo declarado no SQLite que a view devolve (como o Python): DECIMAL/NUMERIC(p,s) vira DECIMAL(min(p,38),min(s,p,38)),
+// BOOL/BOOLEAN vira BOOLEAN; null = o tipo que o leitor do DuckDB da
+fn castType(buf: []u8, declared: []const u8) ?[]const u8 {
+    const ws = &std.ascii.whitespace;
+    const ty = std.mem.trim(u8, declared, ws);
+    if (std.ascii.eqlIgnoreCase(ty, "BOOL") or std.ascii.eqlIgnoreCase(ty, "BOOLEAN")) return "BOOLEAN";
+    const open = std.mem.indexOfScalar(u8, ty, '(') orelse return null;
+    const word = std.mem.trimEnd(u8, ty[0..open], ws);
+    if (!(std.ascii.eqlIgnoreCase(word, "DECIMAL") or std.ascii.eqlIgnoreCase(word, "NUMERIC")) or ty[ty.len - 1] != ')') return null;
+    var it = std.mem.splitScalar(u8, ty[open + 1 .. ty.len - 1], ',');
+    const p = std.fmt.parseInt(u32, std.mem.trim(u8, it.next().?, ws), 10) catch return null;
+    const s = std.fmt.parseInt(u32, std.mem.trim(u8, it.next() orelse return null, ws), 10) catch return null;
+    if (it.next() != null) return null;
+    return std.fmt.bufPrint(buf, "DECIMAL({d},{d})", .{ @min(p, 38), @min(s, p, 38) }) catch null;
+}
 
 // -------------------------------------------------------------------- tests
 

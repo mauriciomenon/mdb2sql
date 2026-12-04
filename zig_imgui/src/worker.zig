@@ -173,6 +173,8 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
                 try db.openReadOnly(path);
                 out.source = db.source;
             }
+            // o Cancelar durante o ATTACH: o interrupt do DuckDB so para uma consulta que esta rodando
+            try progress.check();
             // a lista e a 1a tabela vao para a tela sem esperar as contagens (o trabalho .counts, depois)
             const names = db.table_names;
             if (names.len == 0) return;
@@ -321,7 +323,7 @@ fn exportJob(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *
             // a tabela: a busca e os filtros da tela, sem olhar as marcas; as marcadas: todas, na ordem da tabela
             const marked = req.export_kind == .marked_csv or req.export_kind == .marked_xlsx;
             if (marked) spec.marked = .only else spec.marks = &.{};
-            const built = try query.buildSelect(gpa, spec);
+            const built = try query.buildSelect(gpa, db.keyedSpec(spec));
             defer built.deinit(gpa);
             const format: exporter.FileFormat = if (req.export_kind == .table_csv or req.export_kind == .marked_csv) .csv else .xlsx;
             return exporter.selection(db, env.io, format, .{ .sql = built.sql, .params = built.params, .sheet = spec.table }, dest, progress, req.total_hint);
@@ -716,6 +718,26 @@ test "cancel interrupts a long query and the next job still works" {
     try t.expectEqualStrings("42", out.result.?.rows[0][0].?);
 }
 
+test "1.5.1: Cancel while a SQLite or DuckDB file opens stops the opening before the first table loads" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const path = dbm.tmpPath(&buf, &tmp, "sample.duckdb");
+    try dbm.makeSample(path);
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    var req: Req = .{ .kind = .open };
+    setZ(&req.path, path);
+    // o Cancelar chegou durante o ATTACH (o interrupt do DuckDB so para uma consulta que esta rodando)
+    var p: exporter.Progress = .{};
+    p.cancel.store(true, .monotonic);
+    var out = run(&db, t.allocator, .{ .io = t.io }, &req, &p);
+    defer out.deinit(t.allocator);
+    try t.expectEqual(@as(?anyerror, error.Canceled), out.err);
+    try t.expect(out.data == null);
+}
+
 fn stamp() std.Io.Timestamp {
     return std.Io.Timestamp.now(t.io, .awake);
 }
@@ -1036,6 +1058,74 @@ test "marked rows (item 31): always on top in table order during other searches,
     try t.expectEqual(query.RowKey.rowid, try db.rowKey("people", &.{ "id", "name", "score" }));
 }
 
+test "1.5.1: a SQLite table read with its declared types keeps the rowid: grid, marked rows, exports, term search" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [3][256]u8 = undefined;
+    const lite = dbm.tmpPath(&b[0], &tmp, "keyed.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.loadSqlite();
+    var sb: [400]u8 = undefined;
+    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
+    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE t (id INTEGER, price DECIMAL(10,2))')");
+    try db.exec("SELECT * FROM sqlite_query('w', 'INSERT INTO t VALUES (1, 1.5), (1, 1.5), (2, 2.5)')");
+    try db.exec("DETACH w");
+    try db.openReadOnly(lite);
+    try t.expectEqual(query.RowKey.rowid, try db.rowKey("t", &.{ "id", "price" }));
+    // a grade: 3 linhas, cada uma com a sua identidade, so com as colunas da tabela
+    var sel: Out = .{ .kind = .select };
+    defer sel.deinit(t.allocator);
+    try loadTable(&db, out_table(&db, "t"), "", 100, &.{}, &sel);
+    const g = sel.data.?;
+    try t.expectEqual(2, g.columns.len);
+    try t.expectEqualStrings("id", g.columns[0]);
+    try t.expectEqualStrings("price", g.columns[1]);
+    for (g.keys, [_][]const u8{ "1", "2", "3" }) |k, want| try t.expectEqualStrings(want, k);
+    for (g.rows, [_][]const u8{ "1.50", "1.50", "2.50" }) |r, want| try t.expectEqualStrings(want, r[1].?);
+    // so a 1a linha marcada: 1 linha nas marcadas e na exportacao delas
+    const marks = [_][]const u8{g.keys[0]};
+    var only: Out = .{ .kind = .reload };
+    defer only.deinit(t.allocator);
+    try loadRows(&db, .{ .table = "t", .tables = db.table_names, .columns = sel.columns, .key = sel.key, .with_key = true, .marks = &marks }, true, &only);
+    try t.expectEqual(1, only.data.?.rows.len);
+    try t.expectEqualStrings("1", only.data.?.rows[0][0].?);
+    try t.expectEqualStrings("1.50", only.data.?.rows[0][1].?);
+    var p: exporter.Progress = .{};
+    var cbuf: [256]u8 = undefined;
+    var req: Req = .{ .kind = .export_, .export_kind = .marked_csv, .table = out_table(&db, "t"), .columns = sel.columns, .key = sel.key, .marks = &marks };
+    req.setDest(dbm.tmpPath(&b[1], &tmp, "marcadas.csv"));
+    try t.expectEqual(1, try exportJob(&db, t.allocator, .{ .io = t.io }, &req, &p));
+    try t.expectEqualStrings("\xEF\xBB\xBFid,price\r\n1,1.50\r\n", try std.Io.Dir.cwd().readFile(t.io, req.destPath(), &cbuf));
+    // a tabela inteira: sem a coluna da identidade, 3 linhas
+    req.export_kind = .table_csv;
+    req.setDest(dbm.tmpPath(&b[2], &tmp, "t.csv"));
+    try t.expectEqual(3, try exportJob(&db, t.allocator, .{ .io = t.io }, &req, &p));
+    try t.expectEqualStrings("\xEF\xBB\xBFid,price\r\n1,1.50\r\n1,1.50\r\n2,2.50\r\n", try std.Io.Dir.cwd().readFile(t.io, req.destPath(), &cbuf));
+    // a pesquisa do termo 1.5 (valor inteiro): as 2 linhas iguais sao 2 linhas, e as achadas so tem as colunas da tabela
+    var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
+    slot.req = .{ .kind = .terms, .terms_text = "1.5", .limit = 100 };
+    try slot.start();
+    var out = slot.wait().?;
+    try t.expect(out.err == null);
+    var res = out.terms.?;
+    out.terms = null;
+    defer res.deinit();
+    try t.expectEqual(1, res.tables.len);
+    try t.expectEqual(2, res.tables[0].rows);
+    try t.expectEqual(2, out.data.?.columns.len);
+    try t.expectEqualStrings("id", out.data.?.columns[0]);
+    try t.expectEqualStrings("price", out.data.?.columns[1]);
+    try t.expectEqual(2, out.data.?.rows.len);
+    out.deinit(t.allocator);
+    slot.req = .{ .kind = .terms_copy, .terms_res = &res, .terms_hit = 0 };
+    try slot.start();
+    out = slot.wait().?;
+    try t.expectEqualStrings("id\tprice\r\n1\t1.50\r\n1\t1.50", out.copied.?);
+    out.deinit(t.allocator);
+}
+
 test "term search jobs (item 32): result with the first table's grid, another table's page, copy and report" {
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
@@ -1087,9 +1177,9 @@ test "term search jobs (item 32): result with the first table's grid, another ta
     var b3: [300]u8 = undefined;
     var cbuf: [256]u8 = undefined;
     // um arquivo por tabela com acerto, com os titulos dela; sem Resultado Filtro
-    const csv = try std.Io.Dir.cwd().readFile(t.io, try exporter.csvPath(&b3, dbm.tmpPath(&b2, &tmp, ""), "people"), &cbuf);
+    const csv = try std.Io.Dir.cwd().readFile(t.io, try exporter.csvPath(&b3, dbm.tmpPath(&b2, &tmp, ""), "people.csv"), &cbuf);
     try t.expect(std.mem.startsWith(u8, csv, "\xEF\xBB\xBFid,name,score") and std.mem.indexOf(u8, csv, "Zé") != null);
-    try t.expectError(error.FileNotFound, std.Io.Dir.cwd().access(t.io, try exporter.csvPath(&b3, dbm.tmpPath(&b2, &tmp, ""), "Resultado Filtro"), .{}));
+    try t.expectError(error.FileNotFound, std.Io.Dir.cwd().access(t.io, try exporter.csvPath(&b3, dbm.tmpPath(&b2, &tmp, ""), "Resultado Filtro.csv"), .{}));
 }
 
 test "Export list (item 28): every table to CSV in a folder, the all-tables search to Excel, the database schema" {
@@ -1110,7 +1200,7 @@ test "Export list (item 28): every table to CSV in a folder, the all-tables sear
     try t.expectEqual(254, try exportJob(&db, t.allocator, .{ .io = t.io }, &req, &p));
     var b3: [300]u8 = undefined;
     var cbuf: [256]u8 = undefined;
-    try t.expectEqualStrings("\xEF\xBB\xBFid,note\r\n", try std.Io.Dir.cwd().readFile(t.io, try exporter.csvPath(&b3, folder, "strict"), &cbuf));
+    try t.expectEqualStrings("\xEF\xBB\xBFid,note\r\n", try std.Io.Dir.cwd().readFile(t.io, try exporter.csvPath(&b3, folder, "strict.csv"), &cbuf));
     // busca em todas as tabelas: as linhas que ela acha, uma aba por tabela com acerto
     const hits = try searchAll(&db, t.allocator, "acao", &p);
     defer t.allocator.free(hits);

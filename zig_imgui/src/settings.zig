@@ -85,6 +85,8 @@ pub const Settings = struct {
     show_null: bool = false, // ligado, NULL aparece como "NULL"; desligado (padrao), celula vazia
     last_dir_buf: [2048]u8 = undefined,
     last_dir_len: usize = 0,
+    default_dir_buf: [2048]u8 = undefined, // a pasta do Arquivo > Abrir (Preferencias); vazia = Downloads
+    default_dir_len: usize = 0,
     saved: [max_saved]Saved = undefined, // Access convertido e salvo, o mais recente primeiro
     saved_len: usize = 0,
 
@@ -130,6 +132,15 @@ pub const Settings = struct {
         @memcpy(s.last_dir_buf[0..s.last_dir_len], dir[0..s.last_dir_len]);
     }
 
+    pub fn defaultDir(s: *const Settings) []const u8 {
+        return s.default_dir_buf[0..s.default_dir_len];
+    }
+
+    pub fn setDefaultDir(s: *Settings, dir: []const u8) void {
+        s.default_dir_len = @min(dir.len, s.default_dir_buf.len);
+        @memcpy(s.default_dir_buf[0..s.default_dir_len], dir[0..s.default_dir_len]);
+    }
+
     // Linhas chave=valor; o que nao for reconhecido e ignorado (arquivo de outra versao)
     pub fn parse(text: []const u8) Settings {
         var s: Settings = .{};
@@ -142,6 +153,7 @@ pub const Settings = struct {
             if (std.mem.eql(u8, key, "theme")) s.theme = std.meta.stringToEnum(Theme, value) orelse .system;
             if (std.mem.eql(u8, key, "lang")) s.lang = std.meta.stringToEnum(Lang, value) orelse .en;
             if (std.mem.eql(u8, key, "last_dir")) s.setLastDir(value);
+            if (std.mem.eql(u8, key, "default_dir")) s.setDefaultDir(value);
             if (std.mem.eql(u8, key, "log_open")) s.log_open = std.mem.eql(u8, value, "1");
             if (std.mem.eql(u8, key, "log_frac")) s.log_frac = clampLogFrac(std.fmt.parseFloat(f32, value) catch default_log_frac);
             if (std.mem.eql(u8, key, "search_scope")) s.search_scope = std.meta.stringToEnum(SearchScope, value) orelse .all;
@@ -177,7 +189,7 @@ pub const Settings = struct {
             s.theme,        s.lang,       @intFromBool(s.log_open),  s.log_frac,
             s.search_scope, s.term_match, @intFromBool(s.show_null), s.lastDir(),
         });
-        try w.print("terms_scope={t}\r\nterms_keep_blank={d}\r\nterms_keep_dash={d}\r\n", .{ s.terms_scope, @intFromBool(s.terms_keep_blank), @intFromBool(s.terms_keep_dash) });
+        try w.print("terms_scope={t}\r\nterms_keep_blank={d}\r\nterms_keep_dash={d}\r\ndefault_dir={s}\r\n", .{ s.terms_scope, @intFromBool(s.terms_keep_blank), @intFromBool(s.terms_keep_dash), s.defaultDir() });
         for (s.saved[0..s.saved_len]) |*e|
             try w.print("saved={d}|{d}|{d}|{d}|{d}|{s}\t{s}\r\n", .{ converter_version, e.src_key.size, e.src_key.mtime, e.dest_key.size, e.dest_key.mtime, e.src(), e.dest() });
     }
@@ -230,6 +242,24 @@ pub fn prefsPath(a: std.mem.Allocator, os: std.Target.Os.Tag, env: anytype) !?[]
 pub fn defaultDir(source_path: []const u8, last_dir: []const u8) []const u8 {
     if (source_path.len > 0) if (std.fs.path.dirname(source_path)) |d| return d;
     return last_dir;
+}
+
+// !T: Folder where File > Open starts (1.5.1): the folder of the preferences, else Downloads, else home; a folder that
+// no longer exists is skipped (and stays in the settings)
+pub fn openDir(io: Io, chosen: []const u8, downloads: []const u8, home: []const u8) []const u8 {
+    for ([_][]const u8{ chosen, downloads }) |dir| if (dir.len > 0) {
+        Io.Dir.cwd().access(io, dir, .{}) catch continue;
+        return dir;
+    };
+    return home;
+}
+
+pub const UserDirs = struct { downloads: []const u8 = "", home: []const u8 = "" };
+
+// shortcut: <profile>\Downloads, not the known-folder API; the preference covers a moved folder
+pub fn userDirs(a: std.mem.Allocator, os: std.Target.Os.Tag, env: anytype) !UserDirs {
+    const home = env.get(if (os == .windows) "USERPROFILE" else "HOME") orelse return .{};
+    return .{ .downloads = try std.fs.path.join(a, &.{ home, "Downloads" }), .home = home };
 }
 
 // Caminho completo sugerido ao dialogo (pasta + nome); sem pasta, so o nome
@@ -360,9 +390,41 @@ test "default folder of the save dialog" {
     try t.expectEqualStrings("a_b_c.csv", fileName(&b, "a/b:c", ".csv"));
 }
 
+test "1.5.1: File > Open starts in the folder of the preferences; without it (or gone), in Downloads; else in home" {
+    const Env = struct {
+        kv: []const [2][]const u8,
+        pub fn get(e: @This(), k: []const u8) ?[]const u8 {
+            for (e.kv) |p| if (std.mem.eql(u8, p[0], k)) return p[1];
+            return null;
+        }
+    };
+    var arena: std.heap.ArenaAllocator = .init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const J = std.fs.path.join;
+    const env: Env = .{ .kv = &.{ .{ "USERPROFILE", "C:\\Users\\u" }, .{ "HOME", "/home/u" } } };
+    const win = try userDirs(a, .windows, env);
+    try t.expectEqualStrings(try J(a, &.{ "C:\\Users\\u", "Downloads" }), win.downloads);
+    try t.expectEqualStrings("C:\\Users\\u", win.home);
+    try t.expectEqualStrings(try J(a, &.{ "/home/u", "Downloads" }), (try userDirs(a, .linux, env)).downloads);
+    try t.expectEqualStrings("", (try userDirs(a, .windows, Env{ .kv = &.{} })).downloads);
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(t.io, "bancos");
+    try tmp.dir.createDirPath(t.io, "Downloads");
+    const chosen = try std.fmt.allocPrint(a, ".zig-cache/tmp/{s}/bancos", .{tmp.sub_path});
+    const downloads = try std.fmt.allocPrint(a, ".zig-cache/tmp/{s}/Downloads", .{tmp.sub_path});
+    const gone = try std.fmt.allocPrint(a, ".zig-cache/tmp/{s}/gone", .{tmp.sub_path});
+    try t.expectEqualStrings(chosen, openDir(t.io, chosen, downloads, "H"));
+    try t.expectEqualStrings(downloads, openDir(t.io, "", downloads, "H"));
+    try t.expectEqualStrings(downloads, openDir(t.io, gone, downloads, "H"));
+    try t.expectEqualStrings("H", openDir(t.io, "", gone, "H"));
+}
+
 test "settings round trip through the file" {
     var s: Settings = .{ .theme = .dark, .lang = .pt_br, .log_open = true, .log_frac = 0.22, .search_scope = .all, .term_match = .contains, .show_null = true, .terms_scope = .table, .terms_keep_dash = true };
     s.setLastDir("C:\\pasta com espaço");
+    s.setDefaultDir("D:\\bancos padrão");
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
     var pb: [256]u8 = undefined;
@@ -401,6 +463,9 @@ test "settings round trip through the file" {
     try t.expectEqual(max_log_frac, Settings.parse("log_frac=0.9").log_frac);
     try t.expectEqual(default_log_frac, Settings.parse("log_frac=x").log_frac);
     try t.expectEqualStrings("C:\\pasta com espaço", back.lastDir());
+    // 1.5.1: a pasta padrao do Abrir volta; arquivo antigo, sem a linha: vazia (Downloads)
+    try t.expectEqualStrings("D:\\bancos padrão", back.defaultDir());
+    try t.expectEqualStrings("", Settings.parse("theme=dark\nlast_dir=C:\\x\n").defaultDir());
     // arquivo ausente ou estranho: padroes
     try t.expectEqual(.system, Settings.load(t.io, "nao/existe.ini").theme);
     try t.expectEqual(.system, Settings.parse("theme=roxo\nlixo\n").theme);

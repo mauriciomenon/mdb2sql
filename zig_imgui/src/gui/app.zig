@@ -67,6 +67,7 @@ pub const App = struct {
     prefs: settings.Settings = .{},
     prefs_path: []const u8 = "",
     gtk_theme: []const u8 = "",
+    user_dirs: settings.UserDirs = .{}, // Downloads e a pasta do usuario (onde o Arquivo > Abrir comeca)
 
     path: [1024:0]u8 = @splat(0),
     loaded_path: [1024:0]u8 = @splat(0), // arquivo aberto agora (pasta padrao dos dialogos de salvar)
@@ -140,6 +141,7 @@ pub const App = struct {
     terms_scope: settings.SearchScope = .all,
     terms_ignore: dbm.terms.Ignore = .{},
     prefs_open: ?PrefsWindow = null, // a janela de Preferencias aberta (secao 22)
+    want_pick_default_dir: bool = false, // Preferencias: o Escolher... da pasta padrao (a caixa abre no update)
     terms_res: ?dbm.terms.Result = null, // resultado mostrado
     terms_hit: usize = 0, // tabela escolhida na lista (indice em terms_res.tables)
     terms_grid: ?dbm.Grid = null, // as linhas achadas da tabela escolhida (so as colunas dela, item 19 d)

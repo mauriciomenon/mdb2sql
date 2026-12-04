@@ -134,12 +134,23 @@ pub const Criterion = struct {
 pub const RowKey = enum { rowid, hash };
 
 pub const row_alias = "mdb2sql_row"; // alias da tabela nas consultas que usam a identidade da linha
+pub const keyed_id = "mdb2sql_id"; // a coluna do rowid na SELECT com chave (Spec.from, Db.keyed)
 
 pub fn keyExpr(k: RowKey) []const u8 {
     return switch (k) {
         .rowid => row_alias ++ ".rowid",
         .hash => "md5(CAST(" ++ row_alias ++ " AS VARCHAR))",
     };
+}
+
+// A identidade da linha lida da tabela ou, com a SELECT com chave (`from`), da coluna mdb2sql_id dela
+pub fn idExpr(k: RowKey, from: ?[]const u8) []const u8 {
+    return if (k == .rowid and from != null) row_alias ++ "." ++ keyed_id else keyExpr(k);
+}
+
+// A SELECT com chave da tabela, so no caminho do rowid
+fn keyedFrom(spec: Spec) ?[]const u8 {
+    return if (spec.key == .rowid) spec.from else null;
 }
 
 pub fn hasRowidColumn(columns: []const []const u8) bool {
@@ -166,6 +177,7 @@ pub const Spec = struct {
     with_key: bool = false, // a identidade vem como 1a coluna do SELECT (a grade guarda uma por linha)
     marks: []const []const u8 = &.{}, // identidades das linhas marcadas
     marked: Marked = .any,
+    from: ?[]const u8 = null, // com key .rowid: a SELECT com chave da tabela (Db.keyedSpec), lida no lugar dela
 };
 
 pub const BuildError = error{ TableNotFound, ColumnNotFound } || Allocator.Error;
@@ -236,7 +248,11 @@ fn writeCriterion(out: *std.ArrayList(u8), params: *std.ArrayList([]const u8), a
 fn writeFromWhere(out: *std.ArrayList(u8), params: *std.ArrayList([]const u8), a: Allocator, spec: Spec) BuildError!void {
     if (!contains(spec.tables, spec.table)) return error.TableNotFound;
     try out.appendSlice(a, " FROM ");
-    try writeIdent(out, a, spec.table);
+    if (keyedFrom(spec)) |f| {
+        try out.append(a, '(');
+        try out.appendSlice(a, f);
+        try out.append(a, ')');
+    } else try writeIdent(out, a, spec.table);
     if (spec.key != null) try out.appendSlice(a, " AS " ++ row_alias);
     if (spec.marked == .only) return writeMarks(out, params, a, spec, " WHERE ", " IN ");
 
@@ -282,7 +298,7 @@ fn writeMarks(out: *std.ArrayList(u8), params: *std.ArrayList([]const u8), a: Al
     try out.appendSlice(a, lead);
     const key = spec.key orelse .rowid;
     if (spec.marks.len == 0 or spec.key == null) return out.appendSlice(a, "1 = 0");
-    try out.appendSlice(a, keyExpr(key));
+    try out.appendSlice(a, idExpr(key, keyedFrom(spec)));
     try out.appendSlice(a, op);
     for (spec.marks, 0..) |m, i| {
         try out.appendSlice(a, if (i == 0) "(" else ", ");
@@ -306,18 +322,20 @@ pub fn buildSelect(a: Allocator, spec: Spec) BuildError!Built {
     errdefer params.deinit(a);
 
     try out.appendSlice(a, "SELECT ");
-    if (spec.with_key) try out.print(a, "{s} AS mdb2sql_key, ", .{keyExpr(spec.key orelse .rowid)});
-    try out.append(a, '*');
+    const id = idExpr(spec.key orelse .rowid, keyedFrom(spec));
+    if (spec.with_key) try out.print(a, "{s} AS mdb2sql_key, ", .{id});
+    // a coluna da identidade da SELECT com chave nunca chega ao usuario
+    try out.appendSlice(a, if (keyedFrom(spec) != null) "* EXCLUDE (" ++ keyed_id ++ ")" else "*");
     try writeFromWhere(&out, &params, a, spec);
     if (spec.marked == .only) {
-        if (spec.key == .rowid) try out.appendSlice(a, " ORDER BY " ++ row_alias ++ ".rowid");
+        if (spec.key == .rowid) try out.print(a, " ORDER BY {s}", .{id});
     } else if (spec.sort_column) |col| {
         if (!contains(spec.columns, col)) return error.ColumnNotFound;
         try out.appendSlice(a, " ORDER BY ");
         try writeIdent(&out, a, col);
         try out.appendSlice(a, if (spec.sort_desc) " DESC NULLS LAST" else " ASC NULLS LAST");
         // empates na ordem da tabela: as paginas nao repetem nem pulam linhas (a ordenacao do motor nao e estavel)
-        if (spec.key == .rowid) try out.appendSlice(a, ", " ++ row_alias ++ ".rowid");
+        if (spec.key == .rowid) try out.print(a, ", {s}", .{id});
     }
     // limit 0 = todas as linhas (exportacao da tabela inteira)
     if (spec.limit > 0) try out.print(a, " LIMIT {d} OFFSET {d}", .{ spec.limit, spec.offset });
@@ -372,6 +390,13 @@ pub const Statements = struct {
                     i = if (std.mem.indexOfPos(u8, sql, i + 2, "*/")) |e| e + 2 else sql.len;
                 } else {
                     content = content or !std.ascii.isWhitespace(ch);
+                    if (ch == '\'' and i > 0 and std.ascii.toUpper(sql[i - 1]) == 'E' and (i < 2 or !(std.ascii.isAlphanumeric(sql[i - 2]) or sql[i - 2] == '_'))) {
+                        // E'...' (e nao nome'...'): a barra escapa o caractere seguinte, o \' nao fecha o texto
+                        i += 1;
+                        while (i < sql.len and sql[i] != '\'') i += if (sql[i] == '\\') 2 else 1;
+                        i = @min(i + 1, sql.len);
+                        continue;
+                    }
                     const close: []const u8 = if (ch == '\'' or ch == '"') tail[0..1] else if (ch == '$') dollarTag(tail) else "";
                     i = if (close.len == 0) i + 1 else if (std.mem.indexOfPos(u8, sql, i + close.len, close)) |e| e + close.len else sql.len;
                 }
@@ -525,6 +550,14 @@ test "1.5.1: the statements of a SQL text, one at a time; a semicolon in text, a
     try t.expectEqual(null, it.next());
     it = .{ .rest = "SELECT 'aberto; SELECT 2" }; // texto que nao fecha: um pedaco so (o DuckDB da o erro)
     try t.expectEqualStrings("SELECT 'aberto; SELECT 2", it.next().?);
+    try t.expectEqual(null, it.next());
+    // E'...': a barra escapa o caractere seguinte (o \' nao fecha o texto); sem o E, a barra e so uma barra
+    it = .{ .rest = "SELECT E'it\\'s; ok' AS x" };
+    try t.expectEqualStrings("SELECT E'it\\'s; ok' AS x", it.next().?);
+    try t.expectEqual(null, it.next());
+    it = .{ .rest = "SELECT 'a\\'; SELECT 2" };
+    try t.expectEqualStrings("SELECT 'a\\'", it.next().?);
+    try t.expectEqualStrings(" SELECT 2", it.next().?);
     try t.expectEqual(null, it.next());
 }
 

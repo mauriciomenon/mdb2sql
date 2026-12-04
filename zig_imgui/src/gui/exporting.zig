@@ -154,7 +154,7 @@ pub fn pickExportFolder(app: *App, kind: ExportKind, initial: []const u8, buf: *
     };
     var arena: std.heap.ArenaAllocator = .init(app.gpa);
     defer arena.deinit();
-    const names = app.folderFiles(arena.allocator(), kind) catch return null;
+    const names = dbm.exporter.csvNames(arena.allocator(), app.folderFiles(arena.allocator(), kind) catch return null) catch return null;
     var existing: usize = 0;
     for (names) |n| {
         var pb: [4096]u8 = undefined;

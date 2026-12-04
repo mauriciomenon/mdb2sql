@@ -423,7 +423,7 @@ fn createConvTable(db: *Db, name: []const u8, columns: []const Column) !void {
     try db.createSqliteTable("conv", name, names, types);
 }
 
-fn randomU64(io: Io) u64 {
+pub fn randomU64(io: Io) u64 {
     var b: [8]u8 = undefined;
     io.random(&b);
     return std.mem.readInt(u64, &b, .little);
@@ -936,7 +936,7 @@ test "versioned .mdb through mdbtools becomes a SQLite file with types and NULLs
     // tipos lidos de volta do SQLite
     var sch = try db.schema("Tipos");
     defer sch.deinit();
-    const want_types = [_][]const u8{ "BIGINT", "VARCHAR", "DOUBLE", "DOUBLE", "DOUBLE", "TIMESTAMP", "BIGINT", "BIGINT", "BIGINT", "VARCHAR", "BLOB" };
+    const want_types = [_][]const u8{ "BIGINT", "VARCHAR", "DECIMAL(10,2)", "DECIMAL(19,4)", "DOUBLE", "TIMESTAMP", "BOOLEAN", "BIGINT", "BIGINT", "VARCHAR", "BLOB" };
     for (sch.rows, want_types) |row, ty| try t.expectEqualStrings(ty, row[1].?);
     // item 20: o schema do SQLite convertido tem o tipo do Access de cada coluna (Numeric(10,2) e Currency DECIMAL,
     // Double DOUBLE, DateTime TIMESTAMP, Boolean BOOLEAN, Long/Byte/Integer INTEGER, Text/Memo TEXT, OLE BLOB)
@@ -945,9 +945,9 @@ test "versioned .mdb through mdbtools becomes a SQLite file with types and NULLs
     try expectCell(&db, "integer|real|real|real|text|integer|integer", "SELECT concat_ws('|', a, b, c, d, e, f, g) FROM sqlite_query('src', 'SELECT typeof(id) a, typeof(valor) b, typeof(preco) c, typeof(razao) d, typeof(quando) e, typeof(ativo) f, typeof(curto) g FROM Tipos WHERE id = 1')");
     try expectCell(&db, "2|19.99|1", "SELECT concat_ws('|', n, s, m) FROM sqlite_query('src', 'SELECT count(*) n, sum(preco) s, min(id) m FROM Tipos WHERE preco >= 0')");
     try expectCell(&db, "1|2|3", "SELECT g FROM sqlite_query('src', 'SELECT group_concat(id, ''|'') g FROM (SELECT id FROM Tipos ORDER BY preco DESC NULLS LAST, id)')");
-    // valores: decimais, data ISO, booleano 0/1, binario, acentos e aspas
-    try expectCell(&db, "Ação|1234.56|19.99|0.5|2026-07-14 10:30:00|1|255|-7|linha 1|\\x00\\xFF\\x10", "SELECT concat_ws('|', nome, valor, preco, razao, quando, ativo, pequeno, curto, nota, dados) FROM Tipos WHERE id = 1");
-    try expectCell(&db, "it's \"q\"|-0.01|0.0|2316.0|1999-12-31 00:00:00|0|0|32000", "SELECT concat_ws('|', nome, valor, preco, razao, quando, ativo, pequeno, curto) FROM Tipos WHERE id = 2");
+    // valores: decimais com a escala declarada, data ISO, booleano true/false, binario, acentos e aspas
+    try expectCell(&db, "Ação|1234.56|19.9900|0.5|2026-07-14 10:30:00|true|255|-7|linha 1|\\x00\\xFF\\x10", "SELECT concat_ws('|', nome, valor, preco, razao, quando, ativo, pequeno, curto, nota, dados) FROM Tipos WHERE id = 1");
+    try expectCell(&db, "it's \"q\"|-0.01|0.0000|2316.0|1999-12-31 00:00:00|false|0|32000", "SELECT concat_ws('|', nome, valor, preco, razao, quando, ativo, pequeno, curto) FROM Tipos WHERE id = 2");
     // NULL continua NULL (a linha 3 so tem id e o booleano, que no Access nunca e nulo)
     try expectCell(&db, "9", "SELECT CAST(count(*) FILTER (WHERE nome IS NULL) + count(*) FILTER (WHERE valor IS NULL) + count(*) FILTER (WHERE preco IS NULL) + count(*) FILTER (WHERE razao IS NULL) + count(*) FILTER (WHERE quando IS NULL) + count(*) FILTER (WHERE pequeno IS NULL) + count(*) FILTER (WHERE curto IS NULL) + count(*) FILTER (WHERE nota IS NULL) + count(*) FILTER (WHERE dados IS NULL) AS VARCHAR) FROM Tipos WHERE id = 3");
     try expectCell(&db, "TENSÃO DE CAMPO", "SELECT \"Descrição\" FROM \"Medições de campo\" WHERE \"Ponto nº\" = 10");
