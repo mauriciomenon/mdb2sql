@@ -240,8 +240,10 @@ func TestFailedRowIDProbeIsNotKept(t *testing.T) {
 	}
 }
 
-// sqliteWriter makes an empty SQLite file: its path and a function that runs raw SQLite statements in it
-func sqliteWriter(t *testing.T) (string, func(string)) {
+// sqliteWriter makes an empty SQLite file: its path and a function that runs raw SQLite statements in it; a statement
+// with arguments runs in DuckDB, bound, on the file attached as w (REVISAO4 R2: the SQLite inside the extension parses
+// float literals differently from run to run)
+func sqliteWriter(t *testing.T) (string, func(string, ...any)) {
 	t.Helper()
 	if !hasAsset(sqliteExtensionAsset) {
 		t.Skip("no embedded sqlite extension (run a build first)")
@@ -253,8 +255,12 @@ func sqliteWriter(t *testing.T) (string, func(string)) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { w.Close() })
-	return lite, func(stmt string) {
-		if _, err := w.Exec("CALL sqlite_query('w', " + quoteLiteral(stmt) + ")"); err != nil {
+	return lite, func(stmt string, args ...any) {
+		q := "CALL sqlite_query('w', " + quoteLiteral(stmt) + ")"
+		if len(args) > 0 {
+			q = stmt
+		}
+		if _, err := w.Exec(q, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -389,7 +395,7 @@ func TestTypedSQLiteKeepsTheRowID(t *testing.T) {
 func TestDeclaredTypeOnlyWhenEveryValueFits(t *testing.T) {
 	lite, write := sqliteWriter(t)
 	write("CREATE TABLE t (id INTEGER, a DECIMAL(10,2), b DECIMAL(10,2), c DECIMAL(5,2), f BOOLEAN, g BOOLEAN)")
-	write("INSERT INTO t VALUES (1, 1.5, 1.239, 1e6, 1, 2), (2, NULL, 2, 3, 0, -1)")
+	write("INSERT INTO w.t VALUES (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)", 1, 1.5, 1.239, 1e6, 1, 2, 2, nil, 2, 3, 0, -1)
 	m := NewDBManager()
 	if err := m.Connect(lite); err != nil {
 		t.Fatal(err)
@@ -453,7 +459,7 @@ func TestDeclaredTypeOnlyWhenEveryValueFits(t *testing.T) {
 func TestSaveAsKeepsSQLiteRealExact(t *testing.T) {
 	lite, write := sqliteWriter(t)
 	write("CREATE TABLE r (id INTEGER, x REAL)")
-	write("INSERT INTO r VALUES (1, 0.1), (2, 1e300)")
+	write("INSERT INTO w.r VALUES (?, ?), (?, ?)", 1, 0.1, 2, 1e300)
 	m := NewDBManager()
 	if err := m.Connect(lite); err != nil {
 		t.Fatal(err)
@@ -545,7 +551,7 @@ func csvColumn(t *testing.T, m *DBManager, table string, i int) []string {
 func TestDecimalTooLargeToConvertExactly(t *testing.T) {
 	lite, write := sqliteWriter(t)
 	write("CREATE TABLE m (id INTEGER, a DECIMAL(18,2), b DECIMAL(16,1), c DECIMAL(18,2))")
-	write("INSERT INTO m VALUES (1, 90782541791057.33, 999999999999999.9, 1.25), (2, NULL, NULL, 2.5)")
+	write("INSERT INTO w.m VALUES (?, ?, ?, ?), (?, ?, ?, ?)", 1, 90782541791057.33, 999999999999999.9, 1.25, 2, nil, nil, 2.5)
 	m := NewDBManager()
 	if err := m.Connect(lite); err != nil {
 		t.Fatal(err)
@@ -568,7 +574,7 @@ func TestDecimalTooLargeToConvertExactly(t *testing.T) {
 func TestFailingFlagQueryDoesNotStopTheOpen(t *testing.T) {
 	lite, write := sqliteWriter(t)
 	write("CREATE TABLE t (id INTEGER, d DECIMAL(10,2), n INTEGER)")
-	write("INSERT INTO t VALUES (1, 1.5, 1), (2, 2.5, -9223372036854775808)")
+	write("INSERT INTO w.t VALUES (?, ?, ?), (?, ?, ?)", 1, 1.5, 1, 2, 2.5, -9223372036854775808)
 	write("CREATE VIEW v AS SELECT DISTINCT d, abs(n) AS a FROM t")
 	m := NewDBManager()
 	if err := m.Connect(lite); err != nil {
@@ -597,6 +603,25 @@ func TestDecimalOfPrecisionZero(t *testing.T) {
 	rows, err := m.QueryTable("z", 10, "")
 	if got := schemaText(t, m, "z"); err != nil || len(rows) != 1 || strings.Contains(got, "d DECIMAL") {
 		t.Errorf("types %s, %d rows (%v)", got, len(rows), err)
+	}
+}
+
+// REVISAO4 R1 (1.5.1): the decimal part of the fit check runs in DuckDB, so the same file opens with the same types
+// every time (the SQLite inside the extension rounds differently from run to run)
+func TestDecimalFitIsTheSameOnEveryOpen(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE q (id INTEGER, x DECIMAL(15,2), y DECIMAL(10,2))")
+	write("INSERT INTO w.q VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?)", 1, 1234567890123.45, 1.239, 2, 0.07, 1.5, 3, 98765432109.87, nil)
+	for i := range 30 {
+		m := NewDBManager()
+		if err := m.Connect(lite); err != nil {
+			t.Fatal(err)
+		}
+		types, x := schemaText(t, m, "q"), fmt.Sprint(csvColumn(t, m, "q", 1))
+		m.Close()
+		if types != "[id BIGINT x DECIMAL(15,2) y DOUBLE] <nil>" || x != "[x 1234567890123.45 0.07 98765432109.87]" {
+			t.Fatalf("open %d: types %s, csv column x %s", i+1, types, x)
+		}
 	}
 }
 

@@ -226,7 +226,9 @@ func typedSQLite(setup []string) (*sql.DB, map[string]string, error) {
 // sqliteViews: the CREATE VIEW of every table and view of the SQLite file attached as src, or none when no column
 // needs a cast and the file has no view. keyed: per table with a rowid (not WITHOUT ROWID, not a view), the SELECT of
 // its view with that rowid first as mdb2sql_id: the view has none, and the marks need it (as Python). A column keeps
-// its declared DECIMAL/BOOLEAN only when every value fits (SQLite does not enforce it): one query per such table
+// its declared DECIMAL/BOOLEAN only when every value fits (SQLite does not enforce it): one query per such table, and
+// one in DuckDB for the decimal part of its DECIMAL columns (the SQLite inside the extension rounds differently from
+// run to run)
 func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
 	q := `SELECT m.name AS tbl, m.type AS kind, p.name AS col, p.type AS decl,
 		m.type = 'table' AND upper(m.sql) NOT LIKE '%WITHOUT ROWID%' AS has_rowid FROM sqlite_master m, pragma_table_info(m.name) p
@@ -237,7 +239,7 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
 	}
 	defer rows.Close()
 	var names []string
-	exprs, casts, flags := map[string][]string{}, map[string][]string{}, map[string][]string{}
+	exprs, casts, flags, checks := map[string][]string{}, map[string][]string{}, map[string][]string{}, map[string][]string{}
 	rowID, needed := map[string]bool{}, false
 	for rows.Next() {
 		var table, kind, col, declared string
@@ -248,10 +250,10 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
 		if exprs[table] == nil {
 			names = append(names, table)
 		}
-		cast, flag := columnCast(col, declared)
+		cast, flag, check := columnCast(col, declared)
 		exprs[table], casts[table], rowID[table] = append(exprs[table], quoteIdent(col)), append(casts[table], cast), hasRowID
 		if flag != "" {
-			flags[table] = append(flags[table], flag)
+			flags[table], checks[table] = append(flags[table], flag), append(checks[table], check)
 		}
 		needed = needed || kind == "view"
 	}
@@ -262,14 +264,25 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
 		if len(flags[name]) == 0 {
 			continue
 		}
-		misfit := make([]sql.NullInt64, len(flags[name]))
-		ptrs := make([]any, len(misfit))
-		for i := range misfit {
-			ptrs[i] = &misfit[i]
-		}
 		q := "SELECT " + strings.Join(flags[name], ", ") + " FROM " + quoteIdent(name)
-		if err := db.QueryRow("SELECT * FROM sqlite_query('src', " + quoteLiteral(q) + ")").Scan(ptrs...); err != nil {
+		misfit, err := flagRow(db, "SELECT * FROM sqlite_query('src', "+quoteLiteral(q)+")", len(flags[name]))
+		if err != nil {
 			continue // it fails when it runs (a view with bad data): its columns read without the cast, the open goes on
+		}
+		var second []string
+		var at []int
+		for f, check := range checks[name] {
+			if check != "" && misfit[f].Int64 != 1 {
+				second, at = append(second, check), append(at, f)
+			}
+		}
+		if len(second) > 0 {
+			got, err := flagRow(db, "SELECT "+strings.Join(second, ", ")+" FROM src."+quoteIdent(name), len(second))
+			for k, f := range at {
+				if err != nil || got[k].Int64 == 1 { // a failing query: no DECIMAL column of it fits, the open goes on
+					misfit[f].Int64 = 1
+				}
+			}
 		}
 		for i, f := 0, 0; i < len(casts[name]); i++ {
 			if casts[name][i] == "" {
@@ -300,15 +313,25 @@ var (
 	declaredBoolean = regexp.MustCompile(`(?i)^\s*BOOL(?:EAN)?\s*$`)
 )
 
-// columnCast: for a SQLite column declared DECIMAL(p,s) or BOOLEAN, its plain CAST to that type as Python, and the
-// SQLite flag (1) of a stored value that does not fit it; "", "" for any other column
-func columnCast(name, declared string) (cast, flag string) {
+// flagRow runs q, which gives one row of n flags (NULL: an empty table)
+func flagRow(db *sql.DB, q string, n int) ([]sql.NullInt64, error) {
+	flags, ptrs := make([]sql.NullInt64, n), make([]any, n)
+	for i := range flags {
+		ptrs[i] = &flags[i]
+	}
+	return flags, db.QueryRow(q).Scan(ptrs...)
+}
+
+// columnCast: for a SQLite column declared DECIMAL(p,s) or BOOLEAN, its plain CAST to that type as Python, the SQLite
+// flag (1) of a stored value that does not fit it, and for a DECIMAL the DuckDB check (1) of a value that is not the
+// double of a decimal with s places; "", "", "" for any other column
+func columnCast(name, declared string) (cast, flag, check string) {
 	c := quoteIdent(name)
 	kind, flag := "BOOLEAN", "max(CASE WHEN "+c+" IS NULL OR "+c+" IN (0, 1) THEN 0 ELSE 1 END)"
 	if d := declaredDecimal.FindStringSubmatch(declared); d != nil {
 		p, _ := strconv.Atoi(d[1])
 		if p == 0 { // DuckDB refuses DECIMAL(0,0): read as without the declared type
-			return "", ""
+			return "", "", ""
 		}
 		s, _ := strconv.Atoi(d[2])
 		p, s = min(p, 38), min(s, p, 38)
@@ -322,12 +345,13 @@ func columnCast(name, declared string) (cast, flag string) {
 		}
 		kind = fmt.Sprintf("DECIMAL(%d,%d)", p, s)
 		flag = fmt.Sprintf("max(CASE WHEN %[1]s IS NULL THEN 0 WHEN typeof(%[1]s) NOT IN ('integer', 'real') THEN 1 "+
-			"WHEN (%[1]s >= %[2]s OR %[1]s <= -%[2]s) THEN 1 WHEN (%[1]s >= %[4]s OR %[1]s <= -%[4]s) THEN 1 "+
-			"WHEN round(%[1]s, %[3]d) <> %[1]s THEN 1 ELSE 0 END)", c, limit, s, most)
+			"WHEN (%[1]s >= %[2]s OR %[1]s <= -%[2]s) THEN 1 WHEN (%[1]s >= %[3]s OR %[1]s <= -%[3]s) THEN 1 ELSE 0 END)",
+			c, limit, most)
+		check = fmt.Sprintf("max(CASE WHEN %[1]s IS NULL THEN 0 WHEN CAST(CAST(%[1]s AS %[2]s) AS DOUBLE) = %[1]s THEN 0 ELSE 1 END)", c, kind)
 	} else if !declaredBoolean.MatchString(declared) {
-		return "", ""
+		return "", "", ""
 	}
-	return "CAST(" + c + " AS " + kind + ") AS " + c, flag
+	return "CAST(" + c + " AS " + kind + ") AS " + c, flag, check
 }
 
 // openMemory opens an in-memory DuckDB; setup runs on every pooled connection because USE is per connection
