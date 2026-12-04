@@ -45,6 +45,11 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   gave an error (the Tauri version read the whole table as text).
 - Python version: a SQLite file with a column declared DECIMAL(0,0) or NUMERIC(0,0) opens, with that column read
   as stored; the file did not open.
+- The four versions read a SQLite column declared DECIMAL(p,s) the same way: DECIMAL(p) is DECIMAL(p,0) (Python, Go
+  and Zig read it as a plain number, 3.0), a precision above 38 is 38 and a scale above the precision is the
+  precision (the Tauri version read such a column as a plain number).
+- Tauri version: Save as SQLite writes a DECIMAL value without decimal places exactly (9007199254740993 in a
+  DECIMAL(20,0) became 9007199254740992).
 - Go and Zig versions: Save as of a SQLite file keeps the exact value of a REAL column (0.1 became
   0.10000000149011612 and 1e300 gave an error), as in the Python and Tauri versions; in a DuckDB file the column is
   DOUBLE. A converted Access file keeps its Single columns as before.
