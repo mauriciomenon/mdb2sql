@@ -110,11 +110,14 @@ var numberTerm = regexp.MustCompile(`^[+-]?[0-9]+([.,][0-9]+)*$`)
 // it, once. Whole value: the trimmed lowercase text of every cell equal to the term; and, when a term reads as a
 // number, the value of the numeric columns (by the schema) equal to a reading of the term.
 // Contains: the cells of a row as one lowercase text, apart by a control character no term has, containing the term.
-func termsWith(table string, schema []ColumnSchema, rowID bool, terms []string, contains bool) string {
+func (m *DBManager) termsWith(table string, schema []ColumnSchema, rowID bool, terms []string, contains bool) string {
 	// base is read more than once: a position (no rowid) is numbered once, so every read sees the same numbers
-	base, rn := "MATERIALIZED (", "row_number() OVER ()"
+	base, rn, all, from := "MATERIALIZED (", "row_number() OVER ()", "*", quoteIdent(table)
 	if rowID {
-		base, rn = "(", "rowid"
+		base = "("
+		if from, rn = m.rowIDFrom(table); rn != "rowid" {
+			all = "* EXCLUDE (mdb2sql_id)"
+		}
 	}
 	numeric := false
 	values := make([]string, len(terms))
@@ -130,7 +133,7 @@ func termsWith(table string, schema []ColumnSchema, rowID bool, terms []string, 
 			texts = append(texts, "CAST("+quoteIdent(c.Name)+" AS VARCHAR)")
 		}
 	}
-	with := "WITH base AS " + base + "SELECT " + rn + " AS mdb2sql_rn, * FROM " + quoteIdent(table) + "), v(ord, term) AS (VALUES " +
+	with := "WITH base AS " + base + "SELECT " + rn + " AS mdb2sql_rn, " + all + " FROM " + from + "), v(ord, term) AS (VALUES " +
 		strings.Join(values, ", ") + "), "
 	if contains {
 		if !slices.Contains(terms, "") {
@@ -187,7 +190,7 @@ func (m *DBManager) termsSelect(table string, terms []string, contains bool) (st
 	for i, c := range schema {
 		cols[i] = "c." + quoteIdent(c.Name)
 	}
-	return termsWith(table, schema, rowID, terms, contains) + " SELECT " + strings.Join(cols, ", ") +
+	return m.termsWith(table, schema, rowID, terms, contains) + " SELECT " + strings.Join(cols, ", ") +
 		" FROM (SELECT rn, min(ord) AS ord FROM hits GROUP BY rn) h JOIN base c ON c.mdb2sql_rn = h.rn ORDER BY h.ord, h.rn", nil
 }
 
@@ -227,7 +230,7 @@ func (m *DBManager) SearchTerms(ctx context.Context, lines []string, contains bo
 			return TermsResult{}, err
 		}
 		// per term, its rows; per table, its rows found by any term, each once (the grid and the report show each row once)
-		rows, err := m.conn.QueryContext(ctx, termsWith(tb, schema, rowID, terms, contains)+
+		rows, err := m.conn.QueryContext(ctx, m.termsWith(tb, schema, rowID, terms, contains)+
 			" SELECT ord, count(*), (SELECT count(DISTINCT rn) FROM hits) FROM hits GROUP BY ord")
 		if err != nil {
 			return TermsResult{}, fmt.Errorf("%s: %w", tb, err)

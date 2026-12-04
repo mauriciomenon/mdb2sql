@@ -43,6 +43,7 @@ type DBManager struct {
 	// read once per table of the open file (attached read-only): its columns and that it has a rowid. Asking the
 	// engine again for every table was almost half of an Advanced Search over a file with many tables
 	schemas, rowIDs sync.Map
+	keyed           map[string]string // the keyed SELECT of each table of a typed SQLite file with a rowid (sqliteViews)
 }
 
 // Progress reports long work (Access import, export): done of total steps; label = current table
@@ -73,6 +74,7 @@ type Prepared struct {
 	conn                    *sql.DB
 	path, source, converted string
 	Tables                  []string
+	keyed                   map[string]string
 }
 
 // Open abre dbPath e, so se abriu, troca o banco anterior por ele
@@ -95,7 +97,7 @@ func (m *DBManager) Switch(p *Prepared) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.close() // also forgets the columns kept for the file that goes
-	m.conn, m.currentDB, m.source, m.converted, m.tableList = p.conn, p.path, p.source, p.converted, p.Tables
+	m.conn, m.currentDB, m.source, m.converted, m.tableList, m.keyed = p.conn, p.path, p.source, p.converted, p.Tables, p.keyed
 	m.tableSet = make(map[string]struct{}, len(p.Tables)) // table names are validated against it, no query per call
 	for _, t := range p.Tables {
 		m.tableSet[t] = struct{}{}
@@ -109,17 +111,18 @@ func Prepare(ctx context.Context, dbPath string, progress Progress) (*Prepared, 
 	}
 	var conn *sql.DB
 	var source, converted string
+	var keyed map[string]string
 	var err error
 	switch fileKind(dbPath) {
 	case "access":
 		if converted, source, err = openAccess(ctx, dbPath, progress); err == nil {
-			conn, err = openAttached(converted, true)
+			conn, keyed, err = openAttached(converted, true)
 		}
 	case "sqlite":
-		conn, err = openAttached(dbPath, true)
+		conn, keyed, err = openAttached(dbPath, true)
 		source = SourceSQLite
 	default:
-		conn, err = openAttached(dbPath, false)
+		conn, keyed, err = openAttached(dbPath, false)
 		source = SourceDuckDB
 	}
 	if err == nil {
@@ -138,7 +141,7 @@ func Prepare(ctx context.Context, dbPath string, progress Progress) (*Prepared, 
 		RemoveConverted(converted)
 		return nil, err
 	}
-	return &Prepared{conn, dbPath, source, converted, tables}, nil
+	return &Prepared{conn, dbPath, source, converted, tables, keyed}, nil
 }
 
 // Source returns the reader used for the open file ("" when nothing is open)
@@ -182,73 +185,83 @@ func fileKind(path string) string {
 }
 
 // openAttached attaches the file read-only as "src" in an in-memory DuckDB, so exports can ATTACH writable files
-func openAttached(path string, sqlite bool) (*sql.DB, error) {
+func openAttached(path string, sqlite bool) (*sql.DB, map[string]string, error) {
 	var setup []string
 	attach := "ATTACH IF NOT EXISTS " + quoteLiteral(path) + " AS src (READ_ONLY)"
 	if sqlite {
 		ext, err := sqliteExtension()
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		setup = append(setup, "LOAD "+quoteLiteral(ext))
 		attach = "ATTACH IF NOT EXISTS " + quoteLiteral(path) + " AS src (TYPE sqlite, READ_ONLY)"
-		if db, err := typedSQLite(append(setup, attach)); db != nil || err != nil {
-			return db, err
+		if db, keyed, err := typedSQLite(append(setup, attach)); db != nil || err != nil {
+			return db, keyed, err
 		}
 	}
-	return openMemory(append(setup, attach, "USE src")...)
+	db, err := openMemory(append(setup, attach, "USE src")...)
+	return db, nil, err
 }
 
 // typedSQLite reads a SQLite file as Python does when a column is declared DECIMAL(p,s) or BOOLEAN (DuckDB reads DOUBLE
 // and BIGINT) or the file has a view (DuckDB does not list its columns): one view per table and view, in memory, with
-// those columns cast to the declared type. nil, nil: none needed, the tables are read directly (USE src)
-func typedSQLite(setup []string) (*sql.DB, error) {
+// those columns cast to the declared type, and the keyed SELECTs (sqliteViews). nil: none needed, the tables are read
+// directly (USE src)
+func typedSQLite(setup []string) (*sql.DB, map[string]string, error) {
 	db, err := openMemory(setup...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	views, err := sqliteViews(db)
+	views, keyed, err := sqliteViews(db)
 	if err == nil && len(views) > 0 {
 		// one transaction, as Python: 287 single CREATE VIEW took 1.5 s on DB3, one transaction 0.3 s
 		if _, err = db.Exec("BEGIN; " + strings.Join(views, "; ") + "; COMMIT"); err == nil {
-			return db, nil
+			return db, keyed, nil
 		}
 	}
 	db.Close()
-	return nil, err
+	return nil, nil, err
 }
 
 // sqliteViews: the CREATE VIEW of every table and view of the SQLite file attached as src, or none when no column
-// needs a cast and the file has no view
-func sqliteViews(db *sql.DB) ([]string, error) {
-	q := `SELECT m.name AS tbl, m.type AS kind, p.name AS col, p.type AS decl FROM sqlite_master m, pragma_table_info(m.name) p
+// needs a cast and the file has no view. keyed: per table with a rowid (not WITHOUT ROWID, not a view), the SELECT of
+// its view with that rowid first as mdb2sql_id: the view has none, and the marks need it (as Python)
+func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
+	q := `SELECT m.name AS tbl, m.type AS kind, p.name AS col, p.type AS decl,
+		m.type = 'table' AND upper(m.sql) NOT LIKE '%WITHOUT ROWID%' AS has_rowid FROM sqlite_master m, pragma_table_info(m.name) p
 		WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite~_%' ESCAPE '~' ORDER BY m.name, p.cid`
 	rows, err := db.Query("SELECT * FROM sqlite_query('src', " + quoteLiteral(q) + ")")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	var names []string
-	exprs, needed := map[string][]string{}, false
+	exprs, rowID, needed := map[string][]string{}, map[string]bool{}, false
 	for rows.Next() {
 		var table, kind, col, declared string
-		if err := rows.Scan(&table, &kind, &col, &declared); err != nil {
-			return nil, err
+		var hasRowID bool
+		if err := rows.Scan(&table, &kind, &col, &declared, &hasRowID); err != nil {
+			return nil, nil, err
 		}
 		if exprs[table] == nil {
 			names = append(names, table)
 		}
 		expr := columnExpr(col, declared)
-		exprs[table] = append(exprs[table], expr)
+		exprs[table], rowID[table] = append(exprs[table], expr), hasRowID
 		needed = needed || kind == "view" || expr != quoteIdent(col)
 	}
 	if err := rows.Err(); err != nil || !needed {
-		return nil, err
+		return nil, nil, err
 	}
+	keyed := map[string]string{}
 	for i, name := range names {
-		names[i] = "CREATE VIEW " + quoteIdent(name) + " AS SELECT " + strings.Join(exprs[name], ", ") + " FROM src." + quoteIdent(name)
+		sel, from := strings.Join(exprs[name], ", "), " FROM src."+quoteIdent(name)
+		if rowID[name] {
+			keyed[name] = "SELECT rowid AS mdb2sql_id, " + sel + from
+		}
+		names[i] = "CREATE VIEW " + quoteIdent(name) + " AS SELECT " + sel + from
 	}
-	return names, nil
+	return names, keyed, nil
 }
 
 var (
@@ -705,9 +718,10 @@ func (m *DBManager) QueryTableSorted(tableName string, limit, offset int, search
 	if err != nil {
 		return nil, err
 	}
-	order := ""
+	order, from, id := "", quoteIdent(tableName), "rowid"
 	if rowID {
-		order = " ORDER BY rowid"
+		from, id = m.rowIDFrom(tableName)
+		order = " ORDER BY " + id
 	}
 	if by != nil && by.Column != "" {
 		schema, err := m.tableSchema(tableName)
@@ -723,10 +737,11 @@ func (m *DBManager) QueryTableSorted(tableName string, limit, offset int, search
 		}
 		order = " ORDER BY " + quoteIdent(by.Column) + dir + " NULLS LAST"
 		if rowID {
-			order += ", rowid"
+			order += ", " + id
 		}
 	}
-	query := fmt.Sprintf(`SELECT %s FROM %s%s%s LIMIT ? OFFSET ?`, selectRows(rowID), quoteIdent(tableName), where, order)
+	// the keyed SELECT gives its id first, as "rowid, *" does
+	query := fmt.Sprintf(`SELECT %s FROM %s%s%s LIMIT ? OFFSET ?`, selectRows(rowID && id == "rowid"), from, where, order)
 	return m.rowMaps(rowID, query, append(args, limit, max(offset, 0))...)
 }
 
@@ -776,6 +791,9 @@ func (m *DBManager) rowIDIn(table string, schema []ColumnSchema) (bool, error) {
 			return false, nil
 		}
 	}
+	if _, ok := m.keyed[table]; ok {
+		return true, nil
+	}
 	if kept, ok := m.rowIDs.Load(table); ok {
 		return kept.(bool), nil
 	}
@@ -788,6 +806,15 @@ func (m *DBManager) rowIDIn(table string, schema []ColumnSchema) (bool, error) {
 		return false, nil // no rowid for this table: not an error
 	}
 	return true, rows.Close()
+}
+
+// rowIDFrom is what a rowid path reads for table: the keyed SELECT of a typed SQLite table and its id column (the view
+// has no rowid), else the table and its rowid
+func (m *DBManager) rowIDFrom(table string) (from, id string) {
+	if keyed, ok := m.keyed[table]; ok {
+		return "(" + keyed + ")", "mdb2sql_id"
+	}
+	return quoteIdent(table), "rowid"
 }
 
 func selectRows(rowID bool) string {
@@ -864,7 +891,11 @@ func (m *DBManager) markedTail(table string, marks []map[string]any) (sel, from 
 				return "", "", nil, rowID, fmt.Errorf("marked row without its rowid")
 			}
 		}
-		return "*", " FROM " + quoteIdent(table) + " WHERE rowid IN (" + strings.Join(ids, ", ") + ") ORDER BY rowid", nil, rowID, nil
+		from, id := m.rowIDFrom(table)
+		if sel = "*"; id != "rowid" {
+			sel = "* EXCLUDE (mdb2sql_id)"
+		}
+		return sel, " FROM " + from + " WHERE " + id + " IN (" + strings.Join(ids, ", ") + ") ORDER BY " + id, nil, rowID, nil
 	}
 	schema, err := m.tableSchema(table)
 	if err != nil {
@@ -904,8 +935,8 @@ func (m *DBManager) MarkedRows(table string, marks []map[string]any) ([]map[stri
 	if err != nil || from == "" {
 		return []map[string]any{}, err
 	}
-	if rowID {
-		sel = selectRows(true)
+	if _, id := m.rowIDFrom(table); rowID {
+		sel = selectRows(id == "rowid") // the keyed SELECT gives its id first
 	}
 	return m.rowMaps(rowID, "SELECT "+sel+from, args...)
 }
@@ -1092,6 +1123,7 @@ func (m *DBManager) close() error {
 		m.tableList = nil
 		m.schemas.Clear() // File > Close: the columns kept for the file go with it
 		m.rowIDs.Clear()
+		m.keyed = nil
 		return err
 	}
 	return nil

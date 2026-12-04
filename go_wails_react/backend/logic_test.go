@@ -341,6 +341,49 @@ func TestSQLiteDeclaredDecimalAndBoolean(t *testing.T) {
 	t.Logf("a SQLite file with a view of a dropped table: %v", m.Connect(broken))
 }
 
+// MARCAS (1.5.1, as Python): a typed SQLite table, read through its view, keeps its rowid for the grid, the marks and
+// the term search (its keyed SELECT): two equal rows are two rows, and the id column is never shown nor exported
+func TestTypedSQLiteKeepsTheRowID(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE t (id INTEGER, price DECIMAL(10,2))")
+	write("INSERT INTO t VALUES (1, 1.5), (1, 1.5), (2, 2.5)")
+	m := NewDBManager()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if has, err := m.hasRowID("t"); !has || err != nil {
+		t.Errorf("row identity of the typed table: %v (%v)", has, err)
+	}
+	rows, err := m.QueryTable("t", 10, "")
+	if fmt.Sprint(rows, err) != "[map[\x00rowid:1 id:1 price:1.50] map[\x00rowid:2 id:1 price:1.50] map[\x00rowid:3 id:2 price:2.50]] <nil>" {
+		t.Errorf("grid %q (%v)", rows, err)
+	}
+	if len(rows) == 0 {
+		t.FailNow()
+	}
+	marks, ctx, dir := []map[string]any{rows[0]}, context.Background(), t.TempDir()
+	if marked, err := m.MarkedRows("t", marks); fmt.Sprint(marked, err) != "[map[\x00rowid:1 id:1 price:1.50]] <nil>" {
+		t.Errorf("marked rows %q (%v)", marked, err)
+	}
+	csv := func(export func(out string) error) string {
+		out := filepath.Join(dir, "out.csv")
+		err := export(out)
+		data, _ := os.ReadFile(out)
+		return fmt.Sprint(string(data), err)
+	}
+	const bom = "\xef\xbb\xbf"
+	if got := csv(func(out string) error { return m.ExportMarked(ctx, "t", marks, "csv", out, noProgress) }); got != bom+"id,price\r\n1,1.50\r\n<nil>" {
+		t.Errorf("marked export %q", got)
+	}
+	if got := csv(func(out string) error { return m.ExportTable(ctx, "t", "csv", out, noProgress, "") }); got != bom+"id,price\r\n1,1.50\r\n1,1.50\r\n2,2.50\r\n<nil>" {
+		t.Errorf("table export %q", got)
+	}
+	if res, err := m.SearchTerms(ctx, []string{"1.5"}, false, "t", Ignore{}, noProgress); fmt.Sprint(res.Tables, err) != "[{t 2}] <nil>" {
+		t.Errorf("term 1.5 in t: %v (%v)", res.Tables, err)
+	}
+}
+
 // a table whose name has a dot, quotes, a space or other signs, in a folder with a space and an apostrophe: columns,
 // rows, count, term search and export work as for any table, in a DuckDB file and in the SQLite file saved from it
 func TestOddTableNamesAndPathsWork(t *testing.T) {
