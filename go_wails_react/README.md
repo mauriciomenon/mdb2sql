@@ -107,7 +107,8 @@ Favorite tables: right-click a table of the list (Add to favorites / Remove from
 table. Favorites come first in the list, in alphabetical order, with "★ " before the name; they are kept by name while
 the program is open (also for another file), never saved.
 - Settings: Theme, Language, Default search scope, Term matching (Whole value, Contains), Show NULL, Preferences...
-  (a window with the tabs General, the same settings as this menu, and Advanced Search, the saved defaults).
+  (a window with the tabs General, the same settings as this menu, and Advanced Search, the saved defaults). General
+  also has "Default folder to open databases" with Choose...: File > Open starts there (Downloads when empty).
 - Help: About mdb2sql.
 
 An Access file is converted to a SQLite file in the temporary folder. Close, another file and Reopen leave it
@@ -152,8 +153,8 @@ Files the program creates (nothing else):
   Linux: `/tmp/...`): the SQLite converted from an Access file, deleted when the file is left or the program
   exits; left-overs of a crash are deleted at the next start.
 - `%LOCALAPPDATA%\mdb2sql\go-wails-react-webview\`: WebView2 data (Windows).
-- `%APPDATA%\mdb2sql\go-wails-react.json` (Linux: `~/.config/mdb2sql/`): theme, language, last folder, Log panel
-  state, Show NULL, default search scope, term matching and the files saved from Access files.
+- `%APPDATA%\mdb2sql\go-wails-react.json` (Linux: `~/.config/mdb2sql/`): theme, language, last folder,
+  default folder of Open, Log panel state, Show NULL, default search scope, term matching and the files saved from Access files.
 
 ## Linux: X11 and Wayland
 

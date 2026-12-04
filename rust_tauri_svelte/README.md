@@ -178,7 +178,8 @@ The text of the status bar can be copied too: right-click > **Copy**.
 search scope** (This table, All tables), **Term matching** (Whole value, Contains: the default of the Advanced Search),
 **Show NULL** (off by default: a NULL cell stays empty; on, it shows `NULL`) and **Preferences...** (a window with the
 tabs General, the same as this menu, and Advanced Search, the defaults of the search); the choices are saved and apply
-at once.
+at once. General also has "Default folder to open databases" with Choose...: File > Open starts there (Downloads when
+empty).
 
 **Help > About mdb2sql menu**, the same in the 4 versions: "MDB2SQL (Rust)", "Version 1.5.1 - commit <hash> - <date>",
 the runtime line (Rust, Tauri, Svelte, WebView2/WebKitGTK), "Tools: SQLite, DuckDB, mdbtools" with the versions, "ODBC
@@ -204,8 +205,8 @@ Search, `Ctrl+L` log, `Ctrl+Enter` run the SQL or search the terms (in the tab o
   Access while it is open (deleted on close, on opening another or on exit; what a crash leaves is deleted at the next
   start) and the mdbtools work CSV during the reading. Without permission there, the system temporary folder
   (`%SystemRoot%\Temp`, `/tmp`) and, last, the Access folder, always in the subfolder `mdb2sql-rust-tauri-svelte`.
-- The settings (theme, language, last folder, the sidebar width, the defaults of the Advanced Search, the SQLite saved
-  from each Access: path, size and date): Windows `%APPDATA%\mdb2sql\rust-tauri-svelte.json`, Linux
+- The settings (theme, language, last folder, default folder of Open, the sidebar width, the defaults of the Advanced
+  Search, the SQLite saved from each Access: path, size and date): Windows `%APPDATA%\mdb2sql\rust-tauri-svelte.json`, Linux
   `~/.config/mdb2sql/rust-tauri-svelte.json`, as the other versions. The webview data: Windows
   `%LOCALAPPDATA%\com.mdb2sql.app\`, Linux `~/.local/share/com.mdb2sql.app/`.
 - Only the files you export or save. The open database is never changed.

@@ -175,7 +175,9 @@ Menus:
   Português (Brasil), Español; applies at once), Default search scope (All tables by default, or This table;
   the Data tab only), Term matching (Whole value or Contains), Show NULL
   (off by default: a NULL cell is empty) and Preferences...: a window with the tabs General (the same settings as
-  this menu) and Advanced Search (the defaults of Term matching, Search in and Input lines). All are saved (Windows registry `HKCU\Software\MDB2SQL`,
+  this menu, plus "Default folder to open databases" with Choose...: File > Open starts there, Downloads when
+  empty) and Advanced Search (the defaults of Term matching, Search in and Input lines).
+  All are saved (Windows registry `HKCU\Software\MDB2SQL`,
   Linux `~/.config/MDB2SQL/MDB2SQL.conf`; with the environment variable `MDB2SQL_SETTINGS=<file.ini>`, in that file).
 - **Help > About mdb2sql**: the same lines in the four versions: `MDB2SQL (Python)`, `Version 1.5.1 - commit
   <full hash> - <build date>` (`dev` when run from the source), `Python x, PyQt6 x (Qt x)`, `Tools: SQLite x,

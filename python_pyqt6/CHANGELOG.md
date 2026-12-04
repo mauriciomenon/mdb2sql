@@ -24,8 +24,26 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 - Tauri version: the progress of an opening that was cancelled no longer shows in the opening that follows.
 - Python, Tauri and Zig versions: an export to a folder of CSV files that is cancelled, or fails, in the middle
   no longer leaves the files of the first tables there nor replaces the ones that were there, as in the Go version.
-- Tauri version: a cancelled Access conversion deletes at once the temporary files that were ready; some stayed
-  until the next opening or until the program was closed.
+- The four versions: an export to a folder of CSV files that cannot replace one of the files there (open in another
+  program) leaves every file of the folder as it was; the first ones were already replaced and the others kept old.
+- Python, Tauri and Zig versions: two tables whose names differ only in characters a file name cannot have, or only
+  in upper and lower case, each get their own file in an export to a folder of CSV files ("name (2).csv"), as in
+  the Go version; the second one wrote over the first one.
+- The four versions: File > Open starts in the Downloads folder, or in the folder chosen in Settings >
+  Preferences > General ("Default folder to open databases", with Choose...). It started in the last folder used,
+  which an export changed.
+- Go and Zig versions: a SQLite file with a column declared DECIMAL(p,s) or BOOLEAN reads it with that type, as in
+  the Python and Tauri versions: 1.50 and true/false in the grid, in a copy and in a CSV file (it was 1.5 and 1/0).
+  The SQLite and DuckDB files written from it keep the same types and values as before.
+- Python version: with no database open, the items that need one are off (Export, the copies, Search, Filter by
+  this value, Columns..., Go to the table list, Run SQL), as in the other versions. Open the typed path needs a path
+  in the field, and Copy the whole log a line in the Log.
+- Go version: after the new file is in, the status bar no longer shows Cancel, which could not stop anything then.
+  A filter on a DECIMAL value shows the value without quotes.
+- Zig version: Cancel during the opening of a SQLite or DuckDB file stops it before the first table loads. The SQL
+  tab button reads Run, as in the other versions (Ctrl+Enter is in the View menu).
+- Tauri version: a cancelled Access conversion stops at once and deletes the temporary files that were ready; some
+  stayed until the next opening or until the program was closed.
 - Python and Tauri versions: leaving the program while another file opens stops that opening, as in the Go
   version. The question about the unsaved converted file, and its Save, are then about the file that is open.
 

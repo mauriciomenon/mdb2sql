@@ -234,8 +234,8 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   **Settings > Show NULL** (off by default). **Settings > Preferences...**: a window (at least 460 px wide, the same
   size on both tabs; the Preferences... of the Advanced Search tab at least 340 px; Esc and the X are Cancel) with the
   tabs General (the same
-  settings as this menu) and Advanced Search (the defaults of the search). All are saved and apply at once, without
-  restarting.
+  settings as this menu, plus "Default folder to open databases" with Choose...: File > Open starts there, Downloads
+  when empty) and Advanced Search (the defaults of the search). All are saved and apply at once, without restarting.
 - **Help > About mdb2sql** (the same lines in the 4 versions, with the app icon at the left on Windows):
   `MDB2SQL (Zig)`, `Version 1.5.1 - commit <full hash> - <date>` (`dev` outside the official build), the runtime
   (Zig, Dear ImGui, GLFW, OpenGL), `Tools: SQLite, DuckDB, mdbtools` with their versions, `ODBC driver support, if
@@ -244,8 +244,8 @@ While a file opens, the status line shows the time, a progress bar (tables conve
 ### Saved settings
 
 Windows: `%APPDATA%\mdb2sql\zig-imgui.ini`; Linux: `~/.config/mdb2sql/zig-imgui.ini` (`$XDG_CONFIG_HOME` if set).
-Theme, language, Log panel height, default search scope, term matching, Show NULL, the last folder used and the last 8
-Access files saved as SQLite or DuckDB (converter version, path, size and date of both files: a file saved by an
+Theme, language, Log panel height, default search scope, term matching, Show NULL, the last folder used, the default
+folder of Open and the last 8 Access files saved as SQLite or DuckDB (converter version, path, size and date of both files: a file saved by an
 older converter is converted again). The Log panel always starts closed. If the program crashes, the reason and the
 stack go to `zig-imgui-crash-<date>_<time>.log` in the same folder.
 
