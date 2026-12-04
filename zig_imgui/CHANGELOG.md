@@ -24,6 +24,8 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 - Tauri version: the progress of an opening that was cancelled no longer shows in the opening that follows.
 - Python, Tauri and Zig versions: an export to a folder of CSV files that is cancelled, or fails, in the middle
   no longer leaves the files of the first tables there nor replaces the ones that were there, as in the Go version.
+- Tauri version: a cancelled Access conversion deletes at once the temporary files that were ready; some stayed
+  until the next opening or until the program was closed.
 - Python and Tauri versions: leaving the program while another file opens stops that opening, as in the Go
   version. The question about the unsaved converted file, and its Save, are then about the file that is open.
 

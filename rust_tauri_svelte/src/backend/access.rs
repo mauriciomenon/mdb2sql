@@ -438,8 +438,9 @@ fn import_mdbtools(
             });
         }
         drop(sender);
-        // into_iter: o receptor vive dentro deste bloco; um erro (?) o fecha antes do scope esperar os workers
-        for (done, (i, csv)) in finished.into_iter().enumerate() {
+        // o receptor vive dentro deste bloco: um erro o fecha antes do scope esperar os workers
+        let finished = finished;
+        let result = finished.iter().enumerate().try_for_each(|(done, (i, csv))| {
             if let Err(cancelled) = progress(done, tables.len(), &tables[i]) {
                 let _ = csv.map(std::fs::remove_file); // cancelado: o CSV desta tabela nao fica para tras
                 return Err(cancelled);
@@ -449,9 +450,13 @@ fn import_mdbtools(
             // o CSV ja foi lido; um que nao sair (preso pelo antivirus) a saida do app (remove_own) ou a proxima
             // abertura (clean_stale) apaga: nao para a leitura do Access
             let _ = std::fs::remove_file(&csv);
-            loaded?;
+            loaded
+        });
+        // parou no meio (erro ou Cancelar): os CSVs prontos que esperavam na fila saem ja, nao so ao sair (1.5.1)
+        if result.is_err() {
+            finished.try_iter().for_each(|(_, csv)| drop(csv.map(std::fs::remove_file)));
         }
-        Ok(())
+        result
     })
 }
 
