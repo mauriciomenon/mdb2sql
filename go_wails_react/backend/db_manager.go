@@ -240,7 +240,7 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
 	defer rows.Close()
 	var names []string
 	exprs, casts, flags, checks := map[string][]string{}, map[string][]string{}, map[string][]string{}, map[string][]string{}
-	rowID, needed := map[string]bool{}, false
+	rowID, keyName, needed := map[string]bool{}, map[string]bool{}, false
 	for rows.Next() {
 		var table, kind, col, declared string
 		var hasRowID bool
@@ -252,6 +252,8 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
 		}
 		cast, flag, check := columnCast(col, declared)
 		exprs[table], casts[table], rowID[table] = append(exprs[table], quoteIdent(col)), append(casts[table], cast), hasRowID
+		// a column named as the row key: no keyed SELECT, the table reads as a view does
+		keyName[table] = keyName[table] || strings.EqualFold(col, "mdb2sql_id")
 		if flag != "" {
 			flags[table], checks[table] = append(flags[table], flag), append(checks[table], check)
 		}
@@ -300,7 +302,7 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
 	keyed := map[string]string{}
 	for i, name := range names {
 		sel, from := strings.Join(exprs[name], ", "), " FROM src."+quoteIdent(name)
-		if rowID[name] {
+		if rowID[name] && !keyName[name] {
 			keyed[name] = "SELECT rowid AS mdb2sql_id, " + sel + from
 		}
 		names[i] = "CREATE VIEW " + quoteIdent(name) + " AS SELECT " + sel + from

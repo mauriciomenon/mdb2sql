@@ -680,6 +680,26 @@ func TestDecimalWithPrecisionOnly(t *testing.T) {
 	}
 }
 
+// REVISAO7 A (1.5.1): a table with a column named as the row key gets no keyed SELECT; it reads as a view does
+func TestColumnNamedAsTheRowKey(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE u (mdb2sql_id INTEGER, price DECIMAL(10,2))")
+	write("INSERT INTO w.u VALUES (?, ?), (?, ?)", 5, 1.5, 6, 2.25)
+	m := NewDBManager()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if got := schemaText(t, m, "u"); got != "[mdb2sql_id BIGINT price DECIMAL(10,2)] <nil>" {
+		t.Errorf("types %s", got)
+	}
+	rows, err := m.QueryTableSorted("u", 10, 0, "", &Sort{})
+	if fmt.Sprint(rows, err) != "[map[mdb2sql_id:5 price:1.50] map[mdb2sql_id:6 price:2.25]] <nil>" {
+		t.Errorf("grid %q (%v)", rows, err)
+	}
+}
+
+
 // a table whose name has a dot, quotes, a space or other signs, in a folder with a space and an apostrophe: columns,
 // rows, count, term search and export work as for any table, in a DuckDB file and in the SQLite file saved from it
 func TestOddTableNamesAndPathsWork(t *testing.T) {

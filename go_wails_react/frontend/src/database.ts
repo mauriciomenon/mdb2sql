@@ -141,9 +141,9 @@ export function useDatabase(app: WithDialogs) {
       if (jobCancelled.current) await bridge.DropPending?.();
       if (jobCancelled.current) throw new Error(t('status.openCancelled', path.split(/[\\/]/).pop()));
       clearDatabase(); // first: SwitchDatabase stops the old file's search or query, and their answers must be dropped
-      await bridge.SwitchDatabase?.();
       jobCancelled.current = false;
       setJob((j) => j && { ...j, switched: true });
+      await bridge.SwitchDatabase?.();
       // Go knows which file an empty path resolved to (MDB2SQL_DB_PATH or the bundled sample)
       const name = (await bridge.DatabaseName?.()) || path.split(/[\\/]/).pop() || 'sample.duckdb';
       const opened = (await bridge.DatabasePath?.()) || path;
@@ -185,9 +185,9 @@ export function useDatabase(app: WithDialogs) {
     const q = { title: t('dlg.open'), text: t('dlg.openCancel', job.what), forLoad: true, buttons: [yes, { key: 'btn.no', value: 'no', focus: true }] };
     if ((await ask(q)) === 'yes') await cancelJob();
   }
-  // the opening ended with its Esc question on the screen: nothing left to cancel, the question goes away
+  // the opening ended (or its file is switched in) with its Esc question on the screen: nothing left to cancel, it goes
   useEffect(() => {
-    if (!job && question?.forLoad) question.resolve(null);
+    if ((!job || job.switched) && question?.forLoad) question.resolve(null);
   }, [job]);
   // F5 and File > Reopen: the open file again; nothing open: the file dialog (standard 14)
   const reload = () => (openedPath ? openPath(openedPath) : loadDatabase());

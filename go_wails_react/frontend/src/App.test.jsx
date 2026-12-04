@@ -1386,6 +1386,26 @@ describe('App IPC flow', () => {
     await screen.findByText('Alpha');
   });
 
+  // REVISAO7 F (1.5.1): the Esc question of an opening goes away once the opened file is being switched in (nothing
+  // left to cancel), while the switch still runs; no cancel is sent
+  it('takes the Esc question away when the opened file is switched in', async () => {
+    let finish;
+    const LoadDatabase = vi.fn(() => new Promise((yes) => (finish = yes)));
+    const SwitchDatabase = vi.fn(() => new Promise(() => {}));
+    const CancelJob = vi.fn(async () => {});
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, LoadDatabase, SwitchDatabase, CancelJob } } } });
+    render(<App />);
+    fireEvent.change(screen.getByLabelText(en('top.path')), { target: { value: 'C:\\db\\DB3.accdb' } });
+    fireEvent.keyDown(screen.getByLabelText(en('top.path')), { key: 'Enter' });
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Opening: DB3.accdb'));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await screen.findByRole('dialog', { name: 'Open database' });
+    await act(async () => finish(tables));
+    await waitFor(() => expect(SwitchDatabase).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(CancelJob).not.toHaveBeenCalled();
+  });
+
   // dialog standard 1.4.1 (GO-A7, GO-A8, decisions 11, 14): the Preferences of the tab at least 340 px and Settings >
   // Preferences at least 460, both growing with their content (no fixed 460), the second one the same size on either
   // page (both pages in one cell, the other one hidden); its pages as the app's tabs (underlined, not the segmented
