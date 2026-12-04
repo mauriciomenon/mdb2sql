@@ -150,10 +150,11 @@ fn import_table(duck: &duckdb::Connection, lite: &rusqlite::Connection, table: &
         .prepare(&format!("PRAGMA table_info({})", ident(table)))
         .and_then(|mut s| s.query_map([], |r| Ok((r.get(1)?, r.get(2)?)))?.collect())
         .map_err(|e| e.to_string())?;
-    let defs: Vec<String> = columns
-        .iter()
-        .map(|(name, decl)| format!("{} {}", ident(name), if as_text { "VARCHAR".into() } else { duck_type(decl) }))
-        .collect();
+    let mut types: Vec<String> = columns.iter().map(|(_, decl)| if as_text { "VARCHAR".into() } else { duck_type(decl) }).collect();
+    if !as_text {
+        fit_declared(lite, table, &columns, &mut types)?;
+    }
+    let defs: Vec<String> = columns.iter().zip(&types).map(|((name, _), duck)| format!("{} {duck}", ident(name))).collect();
     duck.execute_batch(&format!("DROP TABLE IF EXISTS {0}; CREATE TABLE {0} ({1})", ident(table), defs.join(", ")))
         .map_err(|e| e.to_string())?;
 
@@ -169,6 +170,41 @@ fn import_table(duck: &duckdb::Connection, lite: &rusqlite::Connection, table: &
         appender.append_row(duckdb::appender_params_from_iter(cells)).map_err(|e| e.to_string())?;
     }
     appender.flush().map_err(|e| e.to_string())
+}
+
+// NIVEL BASICO: (1.5.1) DECIMAL/BOOLEAN do SQLite so com o tipo declarado se todo valor cabe nele (o SQLite nao confere:
+// a copia faria 1.239 virar 1.24 e 2 virar true); senao DOUBLE ou BIGINT. TEXT_/REAL_ sao deste app, exatos
+fn fit_declared(lite: &rusqlite::Connection, table: &str, columns: &[(String, String)], types: &mut [String]) -> Result<(), String> {
+    let own = |decl: &str| ["TEXT_", "REAL_"].iter().any(|prefix| decl.trim().to_ascii_uppercase().starts_with(prefix));
+    let candidates: Vec<usize> =
+        (0..columns.len()).filter(|&i| (types[i] == "BOOLEAN" || types[i].starts_with("DECIMAL(")) && !own(&columns[i].1)).collect();
+    if candidates.is_empty() {
+        return Ok(());
+    }
+    let flags: Vec<String> = candidates.iter().map(|&i| misfit(&ident(&columns[i].0), &types[i])).collect();
+    let sql = format!("SELECT {} FROM {}", flags.join(", "), ident(table));
+    let misfits: Vec<Option<i64>> =
+        lite.query_row(&sql, [], |r| (0..candidates.len()).map(|k| r.get(k)).collect()).map_err(|e| e.to_string())?;
+    for (&i, flag) in candidates.iter().zip(misfits) {
+        if flag == Some(1) {
+            types[i] = if types[i] == "BOOLEAN" { "BIGINT" } else { "DOUBLE" }.to_string();
+        }
+    }
+    Ok(())
+}
+
+// 1 quando algum valor nao cabe (tabela vazia: NULL); o DECIMAL(p,s) de duck_type ja vem com p <= 38 e s <= p
+fn misfit(column: &str, duck: &str) -> String {
+    if duck == "BOOLEAN" {
+        return format!("max(CASE WHEN {column} IS NULL OR {column} IN (0, 1) THEN 0 ELSE 1 END)");
+    }
+    let (p, s) = duck[8..duck.len() - 1].split_once(',').map_or((0, 0), |(p, s)| (p.parse().unwrap_or(0), s.parse().unwrap_or(0)));
+    let limit = if p - s <= 18 { 10u64.pow(p - s).to_string() } else { format!("1e{}", p - s) };
+    // sem abs: abs(-9223372036854775808) e "integer overflow" no SQLite
+    format!(
+        "max(CASE WHEN {column} IS NULL THEN 0 WHEN typeof({column}) NOT IN ('integer', 'real') THEN 1 \
+         WHEN ({column} >= {limit} OR {column} <= -{limit}) THEN 1 WHEN round({column}, {s}) <> {column} THEN 1 ELSE 0 END)"
+    )
 }
 
 // NIVEL BASICO: Valor do DuckDB para gravar no SQLite: numero como numero (INTEGER ou REAL; o SQLite nao tem decimal:

@@ -379,7 +379,7 @@ pub fn export_workbook(conn: &Connection, sources: &[Source], path: &Path, progr
 // caracteres que o Windows nao aceita em nome de arquivo viram "_", sem espaco nem ponto no fim; vazio ou nome reservado
 // do Windows (CON, PRN, AUX, NUL, COM1-9, LPT1-9) ganha "_" na frente (a regra de CSVNames do Go)
 fn safe_file_name(name: &str) -> String {
-    let clean: String = name.chars().map(|c| if "<>:\"/\\|?*".contains(c) || c.is_control() { '_' } else { c }).collect();
+    let clean: String = name.chars().map(|c| if "<>:\"/\\|?*".contains(c) || c < ' ' { '_' } else { c }).collect();
     let clean = clean.trim_end_matches([' ', '.']);
     let lower = clean.to_ascii_lowercase();
     let device = lower.strip_prefix("com").or_else(|| lower.strip_prefix("lpt")).is_some_and(|n| n.len() == 1 && n != "0" && n.as_bytes()[0].is_ascii_digit());
@@ -410,6 +410,7 @@ pub fn export_folder(conn: &Connection, tables: &[String], dir: &Path, progress:
     let files = csv_files(dir, tables);
     let (tmp, _) = partial_dir(&dir.join("csv"))?;
     let staged = |file: &Path| tmp.join(file.file_name().unwrap_or_default());
+    let mut kept = false; // o desfazer falhou: a pasta temporaria guarda os arquivos antigos e o erro diz onde ela esta
     let result = (|| {
         for (i, (table, file)) in tables.iter().zip(&files).enumerate() {
             progress(i, n, table)?;
@@ -426,13 +427,21 @@ pub fn export_folder(conn: &Connection, tables: &[String], dir: &Path, progress:
             files.iter().try_for_each(|file| std::fs::rename(staged(file), file).map(|_| placed.push(file)).map_err(|e| write_error(file, e)))
         });
         if moved.is_err() {
-            placed.iter().for_each(|file| drop(std::fs::remove_file(file)));
-            saved.iter().for_each(|file| drop(std::fs::rename(old(file), file)));
+            // tenta todos os arquivos, sem parar no primeiro que falhar
+            let undone = placed.iter().map(|file| std::fs::remove_file(file)).chain(saved.iter().map(|file| std::fs::rename(old(file), file)));
+            kept = undone.fold(false, |failed, step| failed | step.is_err());
         }
-        moved?;
+        // na linha de baixo da frase do erro: onde ficaram os arquivos antigos
+        let kept_in = |e: String| match e.split_once('\n') {
+            Some((first, rest)) => format!("{first}\n[[err.oldFilesKept]] {}\n{rest}", tmp.display()),
+            None => format!("{e}\n[[err.oldFilesKept]] {}", tmp.display()),
+        };
+        moved.map_err(|e| if kept { kept_in(e) } else { e })?;
         Ok(Summary { count: n, sheets: None })
     })();
-    let _ = std::fs::remove_dir_all(&tmp);
+    if !kept {
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
     result
 }
 

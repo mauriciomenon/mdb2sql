@@ -278,6 +278,7 @@ export default {
   'export.failed': 'Falha na exportação',
   'export.cancelled': 'Exportação cancelada: {name} não foi gravado',
   'err.cannotWrite': 'Não foi possível gravar o arquivo: ele está aberto em outro programa ou a pasta é somente leitura',
+  'err.oldFilesKept': 'Os arquivos antigos estão em',
   'err.noReader': 'Não foi possível ler .mdb/.accdb: o driver ODBC do Microsoft Access (64 bits) não está instalado e o mdbtools embutido não pôde ser usado.',
   'err.noOdbc': 'O driver ODBC do Microsoft Access (64 bits) não está instalado.',
   'err.noMdbtools': 'O mdbtools embutido não pôde ser usado.',

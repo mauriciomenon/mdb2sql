@@ -278,6 +278,7 @@ export default {
   'export.failed': 'Error al exportar',
   'export.cancelled': 'Exportación cancelada: {name} no se escribió',
   'err.cannotWrite': 'No se puede escribir el archivo: está abierto en otro programa o la carpeta es de solo lectura',
+  'err.oldFilesKept': 'Los archivos antiguos están en',
   'err.noReader': 'No se puede leer .mdb/.accdb: el controlador ODBC de Microsoft Access (64 bits) no está instalado y no se pudo usar el mdbtools incluido.',
   'err.noOdbc': 'El controlador ODBC de Microsoft Access (64 bits) no está instalado.',
   'err.noMdbtools': 'No se pudo usar el mdbtools incluido.',

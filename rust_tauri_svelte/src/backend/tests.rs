@@ -584,6 +584,63 @@ mod tests {
         assert_eq!((rows[0]["a"].clone(), rows[1]["a"].clone()), ("1".into(), "abc".into()));
     }
 
+    // 1.5.1 (REVISAO1 L): DECIMAL/BOOLEAN do SQLite so com o tipo declarado se todo valor guardado cabe nele (o SQLite
+    // nao confere): 1.239 nao vira 1.24, 2 e -1 nao viram true, 1e6 em DECIMAL(5,2) nao derruba a tabela
+    #[test]
+    fn sqlite_decimal_and_boolean_keep_the_declared_type_only_when_every_value_fits() {
+        use rusqlite::types::Value::{Integer as I, Null, Real as R};
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("fit.sqlite");
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE t (id INTEGER, a DECIMAL(10,2), b DECIMAL(10,2), c DECIMAL(5,2), f BOOLEAN, g BOOLEAN);
+                 INSERT INTO t VALUES (1, 1.5, 1.239, 1e6, 1, 2), (2, NULL, 2, 3, 0, -1);",
+            )
+            .unwrap();
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let types = |m: &DBManager| -> Vec<String> { m.get_table_schema("t").unwrap().into_iter().map(|c| c.col_type).collect() };
+        assert_eq!(types(&manager), ["INTEGER", "DECIMAL(10,2)", "DOUBLE", "DOUBLE", "BOOLEAN", "BIGINT"]);
+        let rows = manager.query_table("t", 10, &[], "").unwrap();
+        let shown = [&rows[0]["a"], &rows[0]["b"], &rows[0]["c"], &rows[0]["f"], &rows[0]["g"], &rows[1]["g"]];
+        assert_eq!(shown, [&json!("1.50"), &json!(1.239), &json!(1000000.0), &json!(true), &json!(2), &json!(-1)]);
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
+        export::export_folder(&conn, &["t".to_string()], dir.path(), &mut ok_progress()).unwrap();
+        let csv = std::fs::read_to_string(dir.path().join("t.csv")).unwrap();
+        assert_eq!(csv, "\u{FEFF}id,a,b,c,f,g\r\n1,1.50,1.239,1000000.0,true,2\r\n2,,2.0,3.0,false,-1\r\n");
+        let (lite, duck) = (dir.path().join("saved.sqlite"), dir.path().join("saved.duckdb"));
+        export::export_database(&conn, "sqlite", &lite, &mut ok_progress()).unwrap();
+        export::export_database(&conn, "duckdb", &duck, &mut ok_progress()).unwrap();
+        // a classe de cada celula vem com o valor (Integer, Real, Null = typeof)
+        let stored = |file: &Path| -> Vec<Vec<rusqlite::types::Value>> {
+            let db = rusqlite::Connection::open(file).unwrap();
+            let mut stmt = db.prepare("SELECT id, a, b, c, f, g FROM t ORDER BY id").unwrap();
+            stmt.query_map([], |r| (0..6).map(|i| r.get(i)).collect()).unwrap().collect::<Result<_, _>>().unwrap()
+        };
+        assert_eq!(stored(&path), [[I(1), R(1.5), R(1.239), I(1000000), I(1), I(2)], [I(2), Null, I(2), I(3), I(0), I(-1)]]);
+        // Salvar como SQLite: id, a e f iguais ao arquivo; b e c o mesmo numero, REAL como todo DOUBLE; g o mesmo inteiro
+        assert_eq!(stored(&lite), [[I(1), R(1.5), R(1.239), R(1e6), I(1), I(2)], [I(2), Null, R(2.0), R(3.0), I(0), I(-1)]]);
+        // Salvar como DuckDB: os mesmos tipos e valores da tela
+        let reopened = DBManager::new();
+        reopened.connect(duck.to_str().unwrap(), &mut no_progress()).unwrap();
+        assert_eq!((types(&reopened), reopened.query_table("t", 10, &[], "").unwrap()), (types(&manager), rows));
+    }
+
+    // 1.5.1 (REVISAO2 L2): DECIMAL com o menor inteiro do SQLite: a conferencia nao estoura (abs daria "integer
+    // overflow") e a coluna, que nao cabe em DECIMAL(10,2), fica DOUBLE como a c do teste acima
+    #[test]
+    fn sqlite_decimal_holding_the_smallest_integer_keeps_the_table_readable() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("min.sqlite");
+        let ddl = "CREATE TABLE n (id INTEGER, d DECIMAL(10,2)); INSERT INTO n VALUES (1, -9223372036854775808);";
+        rusqlite::Connection::open(&path).unwrap().execute_batch(ddl).unwrap();
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let types: Vec<String> = manager.get_table_schema("n").unwrap().into_iter().map(|c| c.col_type).collect();
+        assert_eq!((types, manager.query_table("n", 10, &[], "").unwrap().len()), (vec!["INTEGER".to_string(), "DOUBLE".to_string()], 1));
+    }
+
     #[test]
     fn sqlite_declared_types_map_to_duckdb() {
         assert_eq!(duck_type("REAL_DECIMAL(19,4)"), "DECIMAL(19,4)");
@@ -2324,6 +2381,8 @@ mod tests {
         let names = ["a/b", "A_B", "CON", "x.", "q:\"*?<>|\\"].map(String::from);
         let files: Vec<String> = export::csv_files(Path::new(""), &names).iter().map(|f| f.to_string_lossy().into_owned()).collect();
         assert_eq!(files, ["a_b.csv", "A_B (2).csv", "_CON.csv", "x.csv", "q________.csv"]);
+        // so U+0000-U+001F viram "_" (a regra do Python); U+007F fica no nome
+        assert_eq!(export::csv_files(Path::new(""), &["a\tb", "a\u{7f}b"].map(String::from)), [PathBuf::from("a_b.csv"), PathBuf::from("a\u{7f}b.csv")]);
     }
 
     // 1.5.1: um CSV da pasta preso por outro programa (o Excel com b.csv aberto): a exportacao falha antes de trocar
@@ -2345,6 +2404,31 @@ mod tests {
         let read = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
         let left: Vec<String> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         assert_eq!((left.join(" "), read("a.csv"), read("b.csv")), ("a.csv b.csv".to_string(), "old".to_string(), "old".to_string()));
+    }
+
+    // 1.5.1: o desfazer que nao consegue devolver um arquivo antigo (o novo a.csv virou pasta: nao sai e o antigo nao
+    // volta) tenta os outros e deixa a pasta temporaria, com o antigo dentro; o erro diz onde ela esta
+    #[test]
+    fn csv_folder_undo_that_fails_keeps_the_temporary_folder_with_the_old_file() {
+        let conn = duckdb::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE a AS SELECT 1 AS n; CREATE TABLE b AS SELECT 2 AS n; CREATE TABLE c AS SELECT 3 AS n").unwrap();
+        let dir = tempdir().unwrap();
+        std::fs::write(dir.path().join("a.csv"), "old").unwrap();
+        std::fs::create_dir(dir.path().join("b.csv")).unwrap(); // pasta com o nome do CSV: o novo b.csv nao entra
+        std::fs::write(dir.path().join("c.csv"), "old").unwrap();
+        let tmp = dir.path().join(format!(".csv.{}-0.partial", std::process::id()));
+        let staged = tmp.join("a.csv");
+        let swap = &mut |i: usize, _: usize, _: &str| -> Result<(), String> {
+            if i == 2 && staged.is_file() {
+                std::fs::remove_file(&staged).unwrap();
+                std::fs::create_dir(&staged).unwrap();
+            }
+            Ok(())
+        };
+        let err = export::export_folder(&conn, &["a", "b", "c"].map(String::from), dir.path(), swap).unwrap_err();
+        let read = |file: PathBuf| std::fs::read_to_string(file).unwrap();
+        assert_eq!((read(dir.path().join("c.csv")), read(tmp.join("a.csv.old"))), ("old".to_string(), "old".to_string()));
+        assert_eq!(err.lines().nth(1), Some(format!("[[err.oldFilesKept]] {}", tmp.display()).as_str()), "{err}");
     }
 
     // Aceitacao do BRIEF (secao 7) e tempos com o DB3 do dono (copias fora do git): MDB2SQL_TEST_DB3_DIR = pasta com

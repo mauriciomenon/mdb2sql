@@ -276,6 +276,7 @@ export default {
   'export.failed': 'Export failed',
   'export.cancelled': 'Export cancelled: {name} not written',
   'err.cannotWrite': 'Cannot write the file: it is open in another program or the folder is read-only',
+  'err.oldFilesKept': 'The old files are kept in',
   'err.noReader': 'Cannot read .mdb/.accdb: the Microsoft Access ODBC driver (64-bit) is not installed and the embedded mdbtools could not be used.',
   'err.noOdbc': 'The Microsoft Access ODBC driver (64-bit) is not installed.',
   'err.noMdbtools': 'The embedded mdbtools could not be used.',
