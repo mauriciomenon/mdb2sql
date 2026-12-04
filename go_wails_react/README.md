@@ -1,4 +1,4 @@
-# MDB2SQL (Go + Wails + React) 1.5.0
+# MDB2SQL (Go + Wails + React) 1.5.1
 
 Program to open, browse and convert databases: Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`,
 `.sqlite3`, `.db`) and DuckDB (`.duckdb`). Access files open without Microsoft Access or any driver installed
@@ -12,20 +12,20 @@ Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `go_wails_react-v1.5.0`. Windows 11, 64-bit, three files with the same program:
+Release `go_wails_react-v1.5.1`. Windows 11, 64-bit, three files with the same program:
 
 | File | What it is | When to use |
 | --- | --- | --- |
-| `mdb2sql-1.5.0-w11-amd64-go-wails-react.exe` | single executable, nothing to install | copy anywhere and double-click |
-| `mdb2sql-1.5.0-w11-amd64-go-wails-react.zip` | folder with `mdb2sql.exe`, `LEIAME.txt` and `LICENSE` | unzip to a folder (USB stick, shared drive) |
-| `mdb2sql-1.5.0-w11-amd64-go-wails-react-installer.exe` | NSIS installer: `Program Files\Mauricio Menon\MDB2SQL`, Start menu and desktop shortcuts, uninstaller | permanent install; asks for administrator rights |
+| `mdb2sql-1.5.1-w11-amd64-go-wails-react.exe` | single executable, nothing to install | copy anywhere and double-click |
+| `mdb2sql-1.5.1-w11-amd64-go-wails-react.zip` | folder with `mdb2sql.exe`, `LEIAME.txt` and `LICENSE` | unzip to a folder (USB stick, shared drive) |
+| `mdb2sql-1.5.1-w11-amd64-go-wails-react-installer.exe` | NSIS installer: `Program Files\Mauricio Menon\MDB2SQL`, Start menu and desktop shortcuts, uninstaller | permanent install; asks for administrator rights |
 
 Debian 13 (trixie), amd64:
 
 | File | What it is |
 | --- | --- |
-| `mdb2sql-1.5.0-debian-amd64-go-wails-react.deb` | package: command `mdb2sql-go-wails-react`, menu entry; `sudo apt install ./<file>.deb` installs the libraries it needs |
-| `mdb2sql-1.5.0-debian-amd64-go-wails-react.zip` | folder with the `mdb2sql` binary, `README.md` and `LICENSE`; needs the libraries below |
+| `mdb2sql-1.5.1-debian-amd64-go-wails-react.deb` | package: command `mdb2sql-go-wails-react`, menu entry; `sudo apt install ./<file>.deb` installs the libraries it needs |
+| `mdb2sql-1.5.1-debian-amd64-go-wails-react.zip` | folder with the `mdb2sql` binary, `README.md` and `LICENSE`; needs the libraries below |
 
 Debian runtime libraries (the `.deb` declares them; for the `.zip`: `sudo apt install libgtk-3-0t64
 libwebkit2gtk-4.1-0 libglib2.0-0t64`): GTK 3 and WebKitGTK 4.1 draw the window (Wails on Linux),
@@ -183,7 +183,7 @@ come with GTK, so the X server is the only part that can be missing.
   above 15 significant digits lose precision in Excel.
 - Messages that come from the database engines themselves (an error in a SQL typed in the SQL tab) stay in
   English.
-- Arch, macOS and BSD builds are not offered in 1.5.0.
+- Arch, macOS and BSD builds are not offered in 1.5.1.
 
 ---
 

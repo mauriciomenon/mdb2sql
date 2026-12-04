@@ -13,7 +13,7 @@ pub const zig_version = builtin.zig_version_string;
 pub const name = "mdb2sql";
 // Titulo curto da janela e das caixas de mensagem; os detalhes ficam no Sobre
 pub const window_title = name ++ " " ++ version ++ " - Zig";
-// Titulo com o arquivo aberto (o do Python): "<arquivo> - mdb2sql 1.5.0 - Zig"; sem arquivo, window_title
+// Titulo com o arquivo aberto (o do Python): "<arquivo> - mdb2sql 1.5.1 - Zig"; sem arquivo, window_title
 pub fn windowTitleFor(buf: []u8, file_name: []const u8) [:0]const u8 {
     if (file_name.len == 0) return window_title;
     return std.fmt.bufPrintSentinel(buf, "{s} - " ++ window_title, .{file_name}, 0) catch window_title;
@@ -37,7 +37,7 @@ pub fn allowedLink(url: []const u8) ?[:0]const u8 {
 pub const sqlite_version = options.sqlite_version;
 
 // Sobre igual nas 4 (item 18 b), uma linha cada: "MDB2SQL (Zig)", versao, runtime, ferramentas, ODBC, autor,
-// licenca, links. "Versão 1.5.0 - commit <40 digitos> - 2026-11-26"; fora do build oficial: "Versão 1.5.0 - dev"
+// licenca, links. "Versão 1.5.1 - commit <40 digitos> - 2026-11-26"; fora do build oficial: "Versão 1.5.1 - dev"
 pub const title_line = "MDB2SQL (Zig)";
 
 pub fn versionText(buf: []u8, commit: []const u8, date: []const u8) []const u8 {
@@ -92,13 +92,13 @@ test "About: the app icon as Python, 72 px at the left and 16 px to the text at 
 
 test "window title is short and carries the zon version" {
     _ = try std.SemanticVersion.parse(version);
-    try std.testing.expectEqualStrings("mdb2sql 1.5.0 - Zig", window_title); // muda junto com build.zig.zon
+    try std.testing.expectEqualStrings("mdb2sql 1.5.1 - Zig", window_title); // muda junto com build.zig.zon
     // com arquivo aberto o nome vem antes; sem arquivo, so o titulo
     var b: [128]u8 = undefined;
-    try std.testing.expectEqualStrings("mdb2sql_test.mdb - mdb2sql 1.5.0 - Zig", windowTitleFor(&b, "mdb2sql_test.mdb"));
-    try std.testing.expectEqualStrings("mdb2sql 1.5.0 - Zig", windowTitleFor(&b, ""));
+    try std.testing.expectEqualStrings("mdb2sql_test.mdb - mdb2sql 1.5.1 - Zig", windowTitleFor(&b, "mdb2sql_test.mdb"));
+    try std.testing.expectEqualStrings("mdb2sql 1.5.1 - Zig", windowTitleFor(&b, ""));
     var tiny: [8]u8 = undefined;
-    try std.testing.expectEqualStrings("mdb2sql 1.5.0 - Zig", windowTitleFor(&tiny, "um nome longo demais.accdb"));
+    try std.testing.expectEqualStrings("mdb2sql 1.5.1 - Zig", windowTitleFor(&tiny, "um nome longo demais.accdb"));
 }
 
 test "only the two About links may be opened" {

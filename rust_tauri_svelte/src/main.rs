@@ -590,7 +590,7 @@ async fn terms_rows(app: AppHandle, table: String, limit: usize) -> Result<SqlRe
 // ja nascer com ele (cargo test confere)
 const WINDOW_TITLE: &str = concat!("mdb2sql ", env!("CARGO_PKG_VERSION"), " - Rust");
 
-// NIVEL BASICO: Titulo das 4 versoes: "{arquivo} - mdb2sql 1.5.0 - Rust" com banco aberto, "mdb2sql 1.5.0 - Rust" sem
+// NIVEL BASICO: Titulo das 4 versoes: "{arquivo} - mdb2sql 1.5.1 - Rust" com banco aberto, "mdb2sql 1.5.1 - Rust" sem
 fn window_title(path: Option<&str>) -> String {
     match path.and_then(|p| Path::new(p).file_name()) {
         Some(name) => format!("{} - {WINDOW_TITLE}", name.to_string_lossy()),
@@ -751,7 +751,7 @@ mod tests {
     #[test]
     fn about_has_version_build_stack_engines_and_links() {
         let about = about("5.0.0".to_string());
-        assert_eq!(about.version, "1.5.0");
+        assert_eq!(about.version, "1.5.1");
         // secao 18 b: "commit <40 digitos hex> - AAAA-MM-DD" no build oficial, "dev" fora dele (nada de "Build 552")
         let official = about.build.strip_prefix("commit ").and_then(|rest| rest.split_once(" - ")).is_some_and(|(hash, date)| {
             hash.len() == 40 && hash.chars().all(|c| c.is_ascii_hexdigit()) && date.len() == 10 && date.as_bytes()[4] == b'-'
@@ -805,17 +805,17 @@ mod tests {
         assert!(urls.iter().all(|url| url.starts_with("https://") && !url.contains('*')));
     }
 
-    // padrao item 3: "{arquivo} - mdb2sql 1.5.0 - Rust" com arquivo aberto, "mdb2sql 1.5.0 - Rust" sem; a janela ja nasce
+    // padrao item 3: "{arquivo} - mdb2sql 1.5.1 - Rust" com arquivo aberto, "mdb2sql 1.5.1 - Rust" sem; a janela ja nasce
     // com o titulo sem arquivo (tauri.conf.json), nunca com outro texto antes do setup
     #[test]
     fn window_title_is_short_and_shows_the_version() {
-        assert_eq!(WINDOW_TITLE, "mdb2sql 1.5.0 - Rust");
+        assert_eq!(WINDOW_TITLE, "mdb2sql 1.5.1 - Rust");
         assert_eq!(WINDOW_TITLE, format!("mdb2sql {} - Rust", env!("CARGO_PKG_VERSION")));
-        assert_eq!(window_title(None), "mdb2sql 1.5.0 - Rust");
+        assert_eq!(window_title(None), "mdb2sql 1.5.1 - Rust");
         if cfg!(windows) {
-            assert_eq!(window_title(Some(r"C:\dados\DB4.accdb")), "DB4.accdb - mdb2sql 1.5.0 - Rust");
+            assert_eq!(window_title(Some(r"C:\dados\DB4.accdb")), "DB4.accdb - mdb2sql 1.5.1 - Rust");
         }
-        assert_eq!(window_title(Some("/home/u/x y.sqlite")), "x y.sqlite - mdb2sql 1.5.0 - Rust");
+        assert_eq!(window_title(Some("/home/u/x y.sqlite")), "x y.sqlite - mdb2sql 1.5.1 - Rust");
         let conf: serde_json::Value = serde_json::from_str(&std::fs::read_to_string("tauri.conf.json").unwrap()).unwrap();
         assert_eq!(conf["app"]["windows"][0]["title"], WINDOW_TITLE);
     }
