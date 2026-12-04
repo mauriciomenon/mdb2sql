@@ -419,7 +419,7 @@ fn import_mdbtools(
     let (next, stop) = (AtomicUsize::new(0), AtomicBool::new(false));
     let (sender, finished) = mpsc::channel::<(usize, Result<PathBuf, String>)>();
     let tables = &tables;
-    std::thread::scope(|scope| {
+    let result = std::thread::scope(|scope| {
         for _ in 0..workers {
             let (sender, next, stop) = (sender.clone(), &next, &stop);
             scope.spawn(move || {
@@ -444,8 +444,6 @@ fn import_mdbtools(
             });
         }
         drop(sender);
-        // o receptor vive dentro deste bloco: um erro o fecha antes do scope esperar os workers
-        let finished = finished;
         let result = finished.iter().enumerate().try_for_each(|(done, (i, csv))| {
             if let Err(cancelled) = progress(done, tables.len(), &tables[i]) {
                 let _ = csv.map(std::fs::remove_file); // cancelado: o CSV desta tabela nao fica para tras
@@ -458,13 +456,17 @@ fn import_mdbtools(
             let _ = std::fs::remove_file(&csv);
             loaded
         });
-        // parou no meio (erro ou Cancelar): os workers param e os CSVs prontos que esperavam na fila saem ja (1.5.1)
+        // parou no meio (erro ou Cancelar): os workers param (o scope espera por eles logo abaixo)
         if result.is_err() {
             stop.store(true, Ordering::SeqCst);
-            finished.try_iter().for_each(|(_, csv)| drop(csv.map(std::fs::remove_file)));
         }
         result
-    })
+    });
+    // o scope so volta com todos os workers parados: um CSV enviado depois do erro ainda esta na fila e sai agora
+    if result.is_err() {
+        finished.try_iter().for_each(|(_, csv)| drop(csv.map(std::fs::remove_file)));
+    }
+    result
 }
 
 // NIVEL BASICO: mdb-export de uma tabela para um CSV temporario novo (pasta dos temporarios do app: se o app cair,
