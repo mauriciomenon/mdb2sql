@@ -269,7 +269,7 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
 		}
 		q := "SELECT " + strings.Join(flags[name], ", ") + " FROM " + quoteIdent(name)
 		if err := db.QueryRow("SELECT * FROM sqlite_query('src', " + quoteLiteral(q) + ")").Scan(ptrs...); err != nil {
-			return nil, nil, err
+			continue // it fails when it runs (a view with bad data): its columns read without the cast, the open goes on
 		}
 		for i, f := 0, 0; i < len(casts[name]); i++ {
 			if casts[name][i] == "" {
@@ -307,15 +307,23 @@ func columnCast(name, declared string) (cast, flag string) {
 	kind, flag := "BOOLEAN", "max(CASE WHEN "+c+" IS NULL OR "+c+" IN (0, 1) THEN 0 ELSE 1 END)"
 	if d := declaredDecimal.FindStringSubmatch(declared); d != nil {
 		p, _ := strconv.Atoi(d[1])
+		if p == 0 { // DuckDB refuses DECIMAL(0,0): read as without the declared type
+			return "", ""
+		}
 		s, _ := strconv.Atoi(d[2])
 		p, s = min(p, 38), min(s, p, 38)
-		limit := "1e" + strconv.Itoa(p-s)
+		// most: 2^50 / 10^s; beyond it DuckDB's cast (x 10^s in double) can change the value although round(c, s) = c
+		limit, most := "1e"+strconv.Itoa(p-s), "1125899906842624"
 		if p-s <= 18 {
 			limit = "1" + strings.Repeat("0", p-s)
 		}
+		if s > 0 {
+			most += "e-" + strconv.Itoa(s)
+		}
 		kind = fmt.Sprintf("DECIMAL(%d,%d)", p, s)
 		flag = fmt.Sprintf("max(CASE WHEN %[1]s IS NULL THEN 0 WHEN typeof(%[1]s) NOT IN ('integer', 'real') THEN 1 "+
-			"WHEN (%[1]s >= %[2]s OR %[1]s <= -%[2]s) THEN 1 WHEN round(%[1]s, %[3]d) <> %[1]s THEN 1 ELSE 0 END)", c, limit, s)
+			"WHEN (%[1]s >= %[2]s OR %[1]s <= -%[2]s) THEN 1 WHEN (%[1]s >= %[4]s OR %[1]s <= -%[4]s) THEN 1 "+
+			"WHEN round(%[1]s, %[3]d) <> %[1]s THEN 1 ELSE 0 END)", c, limit, s, most)
 	} else if !declaredBoolean.MatchString(declared) {
 		return "", ""
 	}

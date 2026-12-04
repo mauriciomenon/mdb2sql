@@ -15,7 +15,7 @@ import (
 // rowid de cada tabela lidos uma vez por arquivo aberto (db_manager.go).
 // 1.5.1: mais as da abertura em dois passos (o banco anterior fica se a nova falha); ela saiu do app.go (open.go).
 func TestStructureCaps(t *testing.T) {
-	caps := map[string]int{"source": 9550, "tests": 8032, "app.go": 997, "frontend/src/App.tsx": 299}
+	caps := map[string]int{"source": 9558, "tests": 8118, "app.go": 997, "frontend/src/App.tsx": 299}
 	lines := func(path string) int {
 		b, err := os.ReadFile(path)
 		if err != nil {

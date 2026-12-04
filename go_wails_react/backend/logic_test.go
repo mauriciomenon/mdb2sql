@@ -514,6 +514,92 @@ func TestDecimalFlagOfTheSmallestInteger(t *testing.T) {
 	}
 }
 
+// schemaText is the schema of table as "name TYPE" per column
+func schemaText(t *testing.T, m *DBManager, table string) string {
+	t.Helper()
+	schema, err := m.GetTableSchema(table)
+	var types []string
+	for _, c := range schema {
+		types = append(types, c.Name+" "+c.Type)
+	}
+	return fmt.Sprint(types, err)
+}
+
+// csvColumn is the text of column i in the CSV export of table, header first
+func csvColumn(t *testing.T, m *DBManager, table string, i int) []string {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "out.csv")
+	if err := m.ExportTable(context.Background(), table, "csv", out, noProgress, ""); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(out)
+	var col []string
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\r\n") {
+		col = append(col, strings.Split(line, ",")[i])
+	}
+	return col
+}
+
+// REVISAO3 M (1.5.1): DuckDB multiplies by 10^s in double, so a DECIMAL value with too many digits in all changes in the
+// cast although round(c, s) = c in SQLite: such a column reads as DOUBLE, exact
+func TestDecimalTooLargeToConvertExactly(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE m (id INTEGER, a DECIMAL(18,2), b DECIMAL(16,1), c DECIMAL(18,2))")
+	write("INSERT INTO m VALUES (1, 90782541791057.33, 999999999999999.9, 1.25), (2, NULL, NULL, 2.5)")
+	m := NewDBManager()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if got := schemaText(t, m, "m"); got != "[id BIGINT a DOUBLE b DOUBLE c DECIMAL(18,2)] <nil>" {
+		t.Errorf("types %s", got)
+	}
+	rows, err := m.QueryTable("m", 10, "")
+	if err != nil || len(rows) != 2 || rows[0]["a"] != 90782541791057.33 || rows[0]["b"] != 999999999999999.9 {
+		t.Errorf("grid %q (%v)", rows, err)
+	}
+	if got := fmt.Sprint(csvColumn(t, m, "m", 3)); got != "[c 1.25 2.50]" {
+		t.Errorf("csv column c %s", got)
+	}
+}
+
+// REVISAO3 V (1.5.1): a SQLite view that fails when it runs makes its flag query fail; its columns read without the
+// cast and the file still opens
+func TestFailingFlagQueryDoesNotStopTheOpen(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE t (id INTEGER, d DECIMAL(10,2), n INTEGER)")
+	write("INSERT INTO t VALUES (1, 1.5, 1), (2, 2.5, -9223372036854775808)")
+	write("CREATE VIEW v AS SELECT DISTINCT d, abs(n) AS a FROM t")
+	m := NewDBManager()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if got := schemaText(t, m, "t"); got != "[id BIGINT d DECIMAL(10,2) n BIGINT] <nil>" {
+		t.Errorf("types %s", got)
+	}
+	if got := fmt.Sprint(csvColumn(t, m, "t", 1)); got != "[d 1.50 2.50]" {
+		t.Errorf("csv column d %s", got)
+	}
+}
+
+// REVISAO3 Z (1.5.1): DuckDB refuses DECIMAL(0,0), so a column declared with precision 0 reads as without the
+// declared type
+func TestDecimalOfPrecisionZero(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE z (id INTEGER, d DECIMAL(0,0))")
+	write("INSERT INTO z VALUES (1, 0)")
+	m := NewDBManager()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	rows, err := m.QueryTable("z", 10, "")
+	if got := schemaText(t, m, "z"); err != nil || len(rows) != 1 || strings.Contains(got, "d DECIMAL") {
+		t.Errorf("types %s, %d rows (%v)", got, len(rows), err)
+	}
+}
+
 // a table whose name has a dot, quotes, a space or other signs, in a folder with a space and an apostrophe: columns,
 // rows, count, term search and export work as for any table, in a DuckDB file and in the SQLite file saved from it
 func TestOddTableNamesAndPathsWork(t *testing.T) {
