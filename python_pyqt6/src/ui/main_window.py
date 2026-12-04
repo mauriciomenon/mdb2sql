@@ -120,7 +120,7 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
 
     def init_ui(self):
         self.setWindowTitle(app_title())
-        self.resize(1200, 800)
+        self.resize(1264, 761)  # a janela de 1280x800 com a moldura do Windows (16x39), a do Go; igual nas 4
 
         self._create_actions()
         self._create_central()

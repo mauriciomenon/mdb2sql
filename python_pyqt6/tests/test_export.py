@@ -396,3 +396,12 @@ def test_export_refuses_to_overwrite_open_database(manager: DBManager) -> None:
     with pytest.raises(ValueError, match="is the open database"):
         export_database(manager, Path(manager.current_db), _noop)
     assert Path(manager.current_db).exists()
+
+
+def test_sqlite_save_keeps_the_fraction_of_a_second() -> None:
+    """Auditoria 1.5.1 (A3): Salvar como SQLite grava a fracao de segundo do TIMESTAMP, sem zeros no fim, como as
+    outras 3 (antes cortava: 03:04:05.123456 virava 03:04:05)."""
+    from datetime import datetime
+    assert export._sqlite_value(datetime(2024, 1, 2, 3, 4, 5, 123456)) == "2024-01-02 03:04:05.123456"
+    assert export._sqlite_value(datetime(2024, 1, 2, 3, 4, 5, 500000)) == "2024-01-02 03:04:05.5"
+    assert export._sqlite_value(datetime(2024, 1, 2, 3, 4, 5)) == "2024-01-02 03:04:05"

@@ -75,6 +75,16 @@ def _calls_writer(conn: duckdb.DuckDBPyConnection, statement: str) -> bool:
     return any(_WRITING_FUNCTIONS.fullmatch(name) for name in _function_names(tree))
 
 
+def _explained(text: str) -> str | None:
+    """O comando que um EXPLAIN explica: o texto depois de EXPLAIN [ANALYZE | ANALYSE | (opcoes)]; None se o texto nao
+    comeca assim ou se as opcoes tem algo alem de palavras e virgulas (a aba SQL recusa), como no Tauri."""
+    match = re.match(r"\s*EXPLAIN\b\s*(?:(ANALYZE|ANALYSE)\b|(\()[\w\s,]*\))?", text, re.IGNORECASE)
+    if match is None:
+        return None
+    rest = text[match.end():].lstrip()
+    return None if rest.startswith("(") and match.group(1) is None and match.group(2) is None else rest
+
+
 def reads_only(query: str) -> bool:
     """A aba SQL so le: todo comando de query e de leitura, pelo tipo que o DuckDB da a ele (nao pelo texto), e
     nenhum chama uma funcao que anexa, grava ou roda outro SQL (_WRITING_FUNCTIONS).
@@ -85,8 +95,17 @@ def reads_only(query: str) -> bool:
     try:
         statements = duckdb.extract_statements(query)
         with duckdb.connect() as conn:  # uma conexao em memoria para todos os comandos (antes uma por comando)
-            return all(statement.type.name in READ_STATEMENTS and not _calls_writer(conn, statement.query)
-                       for statement in statements)
+            if not all(statement.type.name in READ_STATEMENTS and not _calls_writer(conn, statement.query)
+                       for statement in statements):
+                return False
+        if all(statement.type.name != "EXPLAIN" for statement in statements):
+            return True
+        # EXPLAIN so de uma consulta, sozinho e sem comentario, como no Tauri: EXPLAIN ANALYZE roda o comando que explica,
+        # e um COPY ... TO gravava um arquivo (auditoria 1.5.1: a transacao so de leitura nao impede)
+        inner = _explained(query)
+        if len(statements) != 1 or "--" in query or "/*" in query or inner is None:
+            return False
+        return len(duckdb.extract_statements(inner)) == 1 and reads_only(inner)
     except duckdb.ParserException:
         return True  # erro de sintaxe: a consulta roda e mostra o erro do motor
     except ValueError:

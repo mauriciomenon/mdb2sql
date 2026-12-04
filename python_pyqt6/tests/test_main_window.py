@@ -1723,6 +1723,12 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
     win.show()
     win.open_database(db_file)
     qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
+    # Executar do SQL (botao e menu): desligado com a caixa vazia, como no Tauri (auditoria 1.5.1: o botao ficava ligado)
+    assert (win.sql_run_button.isEnabled(), win.run_sql_action.isEnabled()) == (False, False)
+    win.sql_edit.setPlainText("SELECT 1")
+    assert (win.sql_run_button.isEnabled(), win.run_sql_action.isEnabled()) == (True, True)
+    win.sql_edit.setPlainText("  \n")
+    assert (win.sql_run_button.isEnabled(), win.run_sql_action.isEnabled()) == (False, False)
     assert win.tabs.tabText(3) == "Advanced Search" and win.terms_tab_action.shortcut().toString() == "Ctrl+4"
     win.terms_tab_action.trigger()
     assert win.tabs.currentWidget() is win.terms_page
@@ -2179,7 +2185,7 @@ def test_columns_dialog_grid_is_proportional(qtbot) -> None:
     # tamanho padrao do app e maximizada; no Windows (Segoe UI 9) da 4 e 5 colunas, conferido nas capturas
     # !T: The offscreen test platform has a wider fallback font, so the count is checked against the formula
     shown = []
-    for size in (QSize(1200, 800), QSize(1920, 1040)):
+    for size in (QSize(1264, 761), QSize(1920, 1040)):
         parent.resize(size)
         dialog = ColumnsDialog("t", names, set(), parent)
         dialog.show()

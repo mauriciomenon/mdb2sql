@@ -30,11 +30,12 @@ class SqlTab:
         self.sql_edit.setPlaceholderText("SELECT * FROM ...")  # a fonte do app, como todo o resto (BRIEF 18 e)
         self.sql_edit.addAction(self.run_sql_action)
         # botao do mesmo tipo dos outros das abas (QToolButton): mesma altura e preenchimento numa linha (13 f)
-        run_button = BarButton()
+        self.sql_run_button = run_button = BarButton()
         self._t(run_button.setText, "button.run")
         self._t(run_button.setAccessibleName, "action.run_sql", plain=True)
         self._t(run_button.setToolTip, "tip.run_sql")
         run_button.clicked.connect(self.run_sql)
+        self.sql_edit.textChanged.connect(self._update_run_actions)  # caixa vazia: Executar desligado
         # Modelos... (1.5.0): botao-menu a esquerda do Executar, o menu logo abaixo dele, como o Exportar...; os 7
         # modelos saem do estado em memoria (tabela aberta e 1a coluna), montados quando o menu abre
         self.templates_menu = QMenu(self)

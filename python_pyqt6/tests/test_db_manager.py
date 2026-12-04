@@ -242,7 +242,7 @@ def test_sqlite_with_a_cast_or_a_view_gets_one_view_per_table(tmp_path: Path) ->
 READS = ("SELECT count(*) FROM people", "WITH p AS (SELECT * FROM people) SELECT name FROM p", "SHOW TABLES",
          "DESCRIBE people", "SUMMARIZE people", "EXPLAIN SELECT * FROM people", "EXPLAIN ANALYZE SELECT * FROM people",
          "PRAGMA table_info('people')", "VALUES (1)", "FROM people", "select 1; select 2",
-         "SELECT * FROM range(3)", "SELECT * FROM query_table('people')")
+         "SELECT * FROM range(3)", "SELECT * FROM query_table('people')", "PIVOT people ON name USING count(*)")
 WRITES = ("CREATE TABLE made (a INT)", "CREATE TEMP TABLE made AS SELECT 1", "CREATE VIEW made AS SELECT 1",
           "INSERT INTO people VALUES (4, 'Dora', 1)", "UPDATE people SET name = 'x'", "DELETE FROM people",
           "DROP TABLE people", "ALTER TABLE people ADD COLUMN z INT", "ATTACH ':memory:' AS made", "SET threads = 1",
@@ -255,10 +255,19 @@ WRITES = ("CREATE TABLE made (a INT)", "CREATE TEMP TABLE made AS SELECT 1", "CR
           "SELECT * FROM sqlite_query('made.sqlite', 'DELETE FROM people')",
           "SELECT * FROM query('SELECT * FROM sqlite_attach(''made.sqlite'')')", "SELECT * FROM checkpoint()",
           "SELECT * FROM force_checkpoint()", "SELECT * FROM enable_logging()",
-          "EXPLAIN ANALYZE SELECT * FROM sqlite_attach('made.sqlite')")
+          "EXPLAIN ANALYZE SELECT * FROM sqlite_attach('made.sqlite')",
+          # auditoria 1.5.1: EXPLAIN ANALYZE roda o comando; um COPY ... TO gravava o arquivo (a transacao so de leitura
+          # nao impede), como o Tauri ja recusava
+          "EXPLAIN ANALYZE COPY people TO 'made.csv'", "explain analyse copy (select 1) to 'made2.csv'",
+          "EXPLAIN (ANALYZE) COPY people TO 'made3.csv'", "EXPLAIN ANALYZE SELECT 1; SELECT 2",
+          "EXPLAIN ANALYZE /* x */ COPY people TO 'made4.csv'", "EXPLAIN (FORMAT 'json') SELECT 1")
 # o tipo e de leitura (EXPLAIN, PRAGMA), mas rodariam uma escrita: o motor recusa (transacao so de leitura)
 ENGINE_REFUSED = ("EXPLAIN ANALYZE CREATE TABLE made AS SELECT 1", "EXPLAIN ANALYZE DELETE FROM people",
-                  "IMPORT DATABASE 'made'")
+                  "IMPORT DATABASE 'made'", "CREATE TABLE made AS PIVOT people ON name USING count(*)")
+# PIVOT (tipo MULTI) roda; um CREATE TEMP ... AS PIVOT roda na transacao so de leitura, desfeita: nada fica (conferido
+# no catalogo no fim do teste)
+LEFT_NOTHING = ("CREATE TEMP TABLE made AS PIVOT people ON name USING count(*)",
+                "CREATE TEMP TABLE people AS PIVOT people ON name USING count(*)")
 
 
 @pytest.mark.parametrize("kind", ["duckdb", "sqlite"])
@@ -292,6 +301,9 @@ def test_sql_tab_runs_only_read_statements_and_nothing_changes(tmp_path: Path, p
     for query in ENGINE_REFUSED:
         with pytest.raises((PermissionError, duckdb.Error)):
             manager.execute_query(query)
+    for query in LEFT_NOTHING:
+        manager.execute_query(query)
+    assert manager.execute_query("SELECT name FROM people ORDER BY id")[0] == ["name"]  # a tabela do arquivo, nao a temporaria
     with pytest.raises(duckdb.ParserException):  # erro de sintaxe continua sendo o erro do motor
         manager.execute_query("selec 1")
 

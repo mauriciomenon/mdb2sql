@@ -286,8 +286,9 @@ def _sqlite_value(value: object) -> object:
     # o texto exato; data e hora no formato do Access convertido; o que o SQLite nao guarda (lista, uuid...) como texto
     if isinstance(value, Decimal):
         return str(value)
-    if isinstance(value, datetime):
-        return value.strftime("%Y-%m-%d %H:%M:%S")
+    if isinstance(value, datetime):  # a fracao de segundo fica, sem zeros no fim (como as outras 3)
+        text = value.strftime("%Y-%m-%d %H:%M:%S")
+        return f"{text}.{value.microsecond:06d}".rstrip("0") if value.microsecond else text
     if isinstance(value, (date, time)):
         return value.isoformat()
     if isinstance(value, int) and not -(2**63) <= value < 2**63:

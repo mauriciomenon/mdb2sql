@@ -201,7 +201,10 @@ class TermsTab:
         terms_tab = self.tabs.currentWidget() is self.terms_page
         scope_ok = self.terms_scope_actions["all"].isChecked() or self.loaded_table is not None
         ready = self.manager is not None and self._opening is None and bool(self._terms()[0]) and scope_ok
-        self.run_sql_action.setEnabled(not terms_tab and self.manager is not None)  # sem banco: nada a rodar (Tauri)
+        # sem banco, abrindo outro (rodava no de antes) ou sem SQL na caixa: nada a rodar (como no Tauri)
+        sql_ok = self.manager is not None and self._opening is None and bool(self.sql_edit.toPlainText().strip())
+        self.run_sql_action.setEnabled(not terms_tab and sql_ok)
+        self.sql_run_button.setEnabled(sql_ok)
         self.run_terms_action.setEnabled(terms_tab and ready)
         self.terms_run_button.setEnabled(ready)
         self.terms_clear_button.setEnabled(bool(self.terms_edit.toPlainText()) or self.terms_result is not None)
