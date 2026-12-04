@@ -39,6 +39,7 @@ pub fn deinit(app: *App) void {
         out.deinit(app.gpa);
     }
     app.clearTable();
+    freeCriteria(app.gpa, if (app.reopen) |*k| &k.filters else null); // saiu no meio de um F5
     app.clearResult();
     app.clearGlobal();
     app.clearTerms();
@@ -56,6 +57,26 @@ pub fn deinit(app: *App) void {
     // saida sem resposta (conversao terminada no Cancelar, erro ao iniciar): nada de temporario orfao
     if (late.len > 0) access.deleteTemp(app.io, late.slice(), zstr(&app.slot.req.path));
     if (app.converted) |cv| access.deleteTemp(app.io, cv.tmp.slice(), zstr(&cv.source));
+}
+
+// F5: guarda a tabela aberta, os filtros de valor e as colunas ocultas dela (closeFile os limparia)
+pub fn keepView(app: *App) void {
+    freeCriteria(app.gpa, if (app.reopen) |*k| &k.filters else null);
+    var keep: App.Reopen = .{ .filters = app.filters, .hidden = app.data_sel.hidden };
+    app.filters = .empty;
+    if (app.selected) |i| {
+        const name = app.db.table_names[i];
+        keep.len = @min(name.len, keep.table.len);
+        @memcpy(keep.table[0..keep.len], name[0..keep.len]);
+    }
+    app.reopen = keep;
+}
+
+// uma lista de filtros e os valores dela (do gpa)
+pub fn freeCriteria(gpa: std.mem.Allocator, list: ?*std.ArrayList(query.Criterion)) void {
+    const l = list orelse return;
+    for (l.items) |f| gpa.free(f.value);
+    l.deinit(gpa);
 }
 
 pub fn clearFilters(app: *App) void {
@@ -275,6 +296,11 @@ pub fn openTyped(app: *App) void {
             app.want_open = true;
         },
     }
+}
+
+// Executar (botao, menu, Ctrl+Enter) so com SQL na caixa, como nas outras 3 (so espacos: desligado)
+pub fn hasSql(app: *const App) bool {
+    return std.mem.trim(u8, zstr(&app.sql), &std.ascii.whitespace).len > 0;
 }
 
 // Enquanto o banco esta sendo aberto a outra thread troca db.table_names: nao desenhar o banco

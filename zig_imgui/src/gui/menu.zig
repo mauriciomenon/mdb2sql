@@ -58,7 +58,9 @@ pub fn drawMenu(app: *App) void {
     if (ig.igBeginMenu(file_l, true)) {
         defer ig.igEndMenu();
         if (ig.igMenuItem_Bool(tr("menu_open"), "Ctrl+O", false, !app.opening())) app.want_browse = true;
-        if (ig.igMenuItem_Bool(tr("menu_open_typed"), null, false, !app.opening())) app.openTyped();
+        // so com um caminho no campo, como no Python e no Tauri (vazio: o Enter no campo abre a caixa de escolher)
+        const typed = std.mem.trim(u8, zstr(&app.path), &std.ascii.whitespace).len > 0;
+        if (ig.igMenuItem_Bool(tr("menu_open_typed"), null, false, !app.opening() and typed)) app.openTyped();
         if (ig.igMenuItem_Bool(tr("menu_reopen"), "F5", false, !app.opening())) app.want_refresh = true;
         ig.igSeparator();
         if (ig.igMenuItem_Bool(tr("menu_save"), "Ctrl+S", false, has_db)) app.want_save = .save;
@@ -141,7 +143,7 @@ pub fn drawMenu(app: *App) void {
         if (ig.igMenuItem_Bool(tr("menu_goto_tables"), "Ctrl+T", false, has_db)) app.focus_tables = true;
         if (ig.igMenuItem_Bool(tr("fav_toggle"), "Ctrl+D", false, has_db and app.selected != null)) app.want_fav = app.selected;
         ig.igSeparator();
-        if (ig.igMenuItem_Bool(tr("menu_run_sql"), "Ctrl+Enter", false, has_db and zstr(&app.sql).len > 0)) {
+        if (ig.igMenuItem_Bool(tr("menu_run_sql"), "Ctrl+Enter", false, has_db and app.hasSql())) {
             app.want_tab = .sql;
             app.want_run = true;
         }
@@ -247,7 +249,7 @@ pub fn drawMenu(app: *App) void {
         if (chord(ctrl | ig.ImGuiKey_Enter) or chord(ctrl | ig.ImGuiKey_KeypadEnter)) {
             if (app.tab == .terms) {
                 if (!ig.igIsAnyItemActive()) app.want_terms = true;
-            } else if (zstr(&app.sql).len > 0) {
+            } else if (app.hasSql()) {
                 app.want_tab = .sql;
                 app.want_run = true;
             }

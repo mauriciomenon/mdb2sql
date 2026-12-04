@@ -326,6 +326,11 @@ fn pickZenity(io: std.Io, kind: Kind, title: []const u8, initial: []const u8, ou
         .save_sqlite => "--file-filter=SQLite | *.sqlite",
     };
     argv.append(a, filter) catch return null;
+    if (kind == .open_db) {
+        // os tipos um a um e Todos os arquivos, como no Windows e nas outras 3
+        argv.appendSlice(a, &.{ "--file-filter=Access | *.accdb *.mdb", "--file-filter=SQLite | *.sqlite *.sqlite3 *.db", "--file-filter=DuckDB | *.duckdb" }) catch return null;
+        argv.append(a, std.fmt.allocPrint(a, "--file-filter={s} | *", .{i18n.tr("dlg_all_files")}) catch return null) catch return null;
+    }
     if (kind != .open_db) argv.appendSlice(a, &.{ "--save", "--confirm-overwrite" }) catch return null;
     if (initial.len > 0) {
         // pasta inicial: termina em / para o zenity abrir dentro dela

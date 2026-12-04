@@ -167,6 +167,9 @@ pub const App = struct {
     want_open: bool = false,
     want_select: ?usize = null,
     want_reload: bool = false,
+    // F5 (o mesmo arquivo de novo): a tabela aberta, os filtros de valor e as colunas ocultas dela, guardados ate a
+    // abertura terminar; a pesquisa, o escopo e o filtro da lista nem saem (como no Python)
+    reopen: ?Reopen = null,
     want_run: bool = false,
     want_global: bool = false,
     want_browse: bool = false,
@@ -268,6 +271,13 @@ pub const App = struct {
     pub const toggleFavorite = state.toggleFavorite;
     pub const deinit = state.deinit;
     pub const clearFilters = state.clearFilters;
+    pub const keepView = state.keepView;
+    pub const Reopen = struct {
+        table: [256]u8 = undefined,
+        len: usize = 0,
+        filters: std.ArrayList(query.Criterion) = .empty,
+        hidden: @FieldType(GridSel, "hidden") = .empty,
+    };
     pub const editFilters = state.editFilters;
     pub const freeMarks = state.freeMarks;
     pub const resetMarks = state.resetMarks;
@@ -289,6 +299,7 @@ pub const App = struct {
     pub const setPath = state.setPath;
     pub const openTyped = state.openTyped;
     pub const opening = state.opening;
+    pub const hasSql = state.hasSql;
     pub const leaving = state.leaving;
 
     pub fn draw(app: *App) void {
@@ -472,8 +483,8 @@ pub const App = struct {
             inline for (query.sql_templates) |tp| if (ig.igMenuItem_Bool(tr(tp[0]), null, false, true)) app.insertTemplate(tp[1]);
         }
         ig.igSameLine(0, -1);
-        ig.igBeginDisabled(running);
-        if (button(tr("run")) or enter) app.want_run = true;
+        ig.igBeginDisabled(running or !app.hasSql()); // caixa vazia: desligado, como nas outras 3 (antes o erro do motor)
+        if ((button(tr("run")) or enter) and app.hasSql()) app.want_run = true;
         ig.igEndDisabled();
         ig.igSameLine(0, -1);
         if (running) ig.igTextDisabled("%s", tr("busy_running").ptr) else app.sql_msg.draw();

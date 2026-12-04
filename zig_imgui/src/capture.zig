@@ -54,7 +54,7 @@ pub fn parse(args: []const []const u8) error{Usage}!?Options {
 // MDB2SQL_CAPTURE_DIALOG=1: ela bloqueia ate um script de fora fotografar e fechar).
 pub const Action = enum { display_warning, log_error, log_error_open, exit_esc, show, filter, columns, close_columns, other_table, about, log, settings_menu, lang_en, lang_pt_br, lang_es, prompt, prompt_delete, click_cell, global_late, global_clear, global, open_hit, reopen, export_ask, header_menu, cell_menu, file_menu, export_menu, sql_tab, sql_templates, sql_template, sql_error, key_ctrl_enter, key_ctrl_1, key_ctrl_2, key_ctrl_f, key_f5, reopen_saved, sql_write, favorites, table, search_mark, search_only, only_marked, unmark_all, page_next, edit_menu, view_menu, terms, terms_show, terms_empty, prefs_terms, prefs_settings, terms_keep, terms_save, save_dialog, dialogs, open_wait, open_ask };
 pub const Step = struct { name: []const u8, action: Action, w: u32, h: u32, arg: []const u8 = "" };
-pub const default_size = [2]u32{ 1280, 800 }; // tamanho em que o programa abre
+pub const default_size = [2]u32{ 1280, 800 }; // tamanho das capturas (o programa abre em 1264x761 por dentro)
 pub const max_size = [2]u32{ 1920, 1129 }; // area de trabalho de 1920x1200 menos a barra de tarefas e o titulo
 pub const narrow_size = [2]u32{ 720, 800 }; // a linha da tabela quebra em vez de ser cortada
 pub const filter_column = "SUBNAM";

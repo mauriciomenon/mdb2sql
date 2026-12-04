@@ -241,6 +241,7 @@ pub fn update(app: *App) void {
         switch (dbm.screen.refresh(zstr(&app.loaded_path))) {
             .reopen => {
                 var again: [1024:0]u8 = app.loaded_path;
+                app.keepView();
                 app.closeFile();
                 app.setPath(zstr(&again));
                 app.want_open = true;

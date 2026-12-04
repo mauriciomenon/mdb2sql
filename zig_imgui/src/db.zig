@@ -31,8 +31,10 @@ pub const Error = error{ DuckDb, Canceled, SqlReadOnly } || query.BuildError || 
 // queries (SELECT, WITH, VALUES, SHOW, DESCRIBE, SUMMARIZE and the PRAGMAs that DuckDB rewrites into a query) and
 // EXPLAIN are read; everything else (CREATE, INSERT, UPDATE, DELETE, DROP, ALTER, COPY, ATTACH, SET, a PRAGMA that
 // sets something, CALL, LOAD, transactions...) is refused before it runs.
+// MULTI is a PIVOT without its list of values (DuckDB first creates a type from the values): it runs in a read-only
+// transaction that is rolled back, as in the other three (1.5.1).
 pub fn readsOnly(ty: c.duckdb_statement_type) bool {
-    return ty == c.DUCKDB_STATEMENT_TYPE_SELECT or ty == c.DUCKDB_STATEMENT_TYPE_EXPLAIN;
+    return ty == c.DUCKDB_STATEMENT_TYPE_SELECT or ty == c.DUCKDB_STATEMENT_TYPE_EXPLAIN or ty == c.DUCKDB_STATEMENT_TYPE_MULTI;
 }
 
 // !T: The format written in the file itself (its first bytes), not in its name: SQLite or DuckDB; null = neither
@@ -73,11 +75,16 @@ pub fn callsAttach(sql: []const u8) bool {
     var i: usize = 0;
     while (i < sql.len) {
         const ch = sql[i];
-        if (ch == '\'') { // texto: ate o apostrofo que fecha ('' e um apostrofo dentro)
+        if (ch == '\'') { // texto: ate o apostrofo que fecha ('' e um apostrofo dentro; em E'...' a barra escapa)
+            const escaped = i > 0 and std.ascii.toUpper(sql[i - 1]) == 'E' and (i < 2 or !(std.ascii.isAlphanumeric(sql[i - 2]) or sql[i - 2] == '_'));
             i += 1;
-            while (i < sql.len) : (i += 1) if (sql[i] == '\'') {
-                if (i + 1 < sql.len and sql[i + 1] == '\'') i += 1 else break;
-            };
+            while (i < sql.len) : (i += 1) {
+                if (escaped and sql[i] == '\\') {
+                    i += 1;
+                } else if (sql[i] == '\'') {
+                    if (i + 1 < sql.len and sql[i + 1] == '\'') i += 1 else break;
+                }
+            }
             i += 1;
         } else if (ch == '-' and i + 1 < sql.len and sql[i + 1] == '-') {
             i = std.mem.indexOfScalarPos(u8, sql, i, '\n') orelse sql.len;
@@ -108,6 +115,11 @@ pub fn callsAttach(sql: []const u8) bool {
 test "1.5.1: callsAttach follows nested /* */ comments" {
     try t.expect(!callsAttach("SELECT 1 /* a /* b */ sqlite_attach( */"));
     try t.expect(callsAttach("/* a /* b */ */ sqlite_attach('x')"));
+}
+
+test "1.5.1: callsAttach skips an E'...' text (the backslash escapes the quote)" {
+    try t.expect(callsAttach("SELECT E'\\'' AS a, * FROM sqlite_attach('x')"));
+    try t.expect(!callsAttach("SELECT E'\\' sqlite_attach(' AS a"));
 }
 
 test "1.5.1: callsAttach skips a $tag$ text" {
@@ -302,8 +314,8 @@ fn cellText(ty: c.duckdb_type, data: ?*anyopaque, r: usize, buf: *[64]u8) []cons
         c.DUCKDB_TYPE_UBIGINT => fmtNum(buf, at(u64, data)[r]),
         c.DUCKDB_TYPE_FLOAT => fmtNum(buf, at(f32, data)[r]),
         c.DUCKDB_TYPE_DOUBLE => fmtNum(buf, at(f64, data)[r]),
-        // shortcut: other types of non-SELECT statements (and of a SELECT with text after its
-        // final ";", which cannot be wrapped) are not decoded; wrap the statement
+        // shortcut: other types of non-SELECT statements (that cannot be wrapped in the
+        // SELECT that casts to VARCHAR) are not decoded; wrap the statement
         // in a SELECT (e.g. FROM pragma_xxx()) to see the values
         else => "(not text)",
     };
@@ -707,7 +719,16 @@ pub const Db = struct {
         var total: usize = 0;
         var it: query.Statements = .{ .rest = sql };
         while (it.next()) |_| total += 1;
-        if (total < 2) return self.runOne(sql);
+        if (total == 0) return self.runOne(sql); // vazio ou so comentario: o erro do motor
+        if (total == 1) {
+            // o comando sem o ";" e o que vem depois (um comentario): assim ele vai dentro do SELECT que converte cada
+            // valor em texto (antes "SELECT d; -- nota" mostrava "(not text)" nas datas e decimais)
+            it = .{ .rest = sql };
+            const one = try self.gpa.dupeSentinel(u8, it.next().?, 0);
+            defer self.gpa.free(one);
+            if (try self.statementType(one) == c.DUCKDB_STATEMENT_TYPE_EXPLAIN) try self.explainReads(sql, one);
+            return self.runOne(one);
+        }
         for ([_]bool{ false, true }) |running| {
             it = .{ .rest = sql };
             var left = total;
@@ -715,7 +736,9 @@ pub const Db = struct {
                 const one = try self.gpa.dupeSentinel(u8, text, 0);
                 defer self.gpa.free(one);
                 if (!running) {
-                    if (!readsOnly(try self.statementType(one))) return error.SqlReadOnly;
+                    // EXPLAIN so sozinho (explainReads)
+                    const ty = try self.statementType(one);
+                    if (!readsOnly(ty) or ty == c.DUCKDB_STATEMENT_TYPE_EXPLAIN) return error.SqlReadOnly;
                     continue;
                 }
                 var grid = try self.runOne(one);
@@ -726,12 +749,40 @@ pub const Db = struct {
         unreachable;
     }
 
+    // EXPLAIN so de uma consulta, sozinho e sem comentario, como nas outras 3: EXPLAIN ANALYZE roda o comando que
+    // explica, e um COPY ... TO gravava um arquivo (auditoria 1.5.1: o ROLLBACK nao desfaz o arquivo)
+    fn explainReads(self: *Db, sql: []const u8, one: []const u8) Error!void {
+        if (std.mem.indexOf(u8, sql, "--") != null or std.mem.indexOf(u8, sql, "/*") != null) return error.SqlReadOnly;
+        const inner = query.explained(one) orelse return error.SqlReadOnly;
+        var n: usize = 0;
+        var it: query.Statements = .{ .rest = inner };
+        while (it.next()) |_| n += 1;
+        if (n != 1) return error.SqlReadOnly;
+        const z = try self.gpa.dupeSentinel(u8, inner, 0);
+        defer self.gpa.free(z);
+        const ty = try self.statementType(z);
+        if (!readsOnly(ty)) return error.SqlReadOnly;
+        if (ty == c.DUCKDB_STATEMENT_TYPE_EXPLAIN) try self.explainReads(z, z);
+    }
+
+    // A exportacao do resultado SQL roda o SQL de novo: o PIVOT (MULTI) tambem na transacao so de leitura, como na aba
+    // (sem ela um CREATE TEMP ... AS PIVOT ficava na conexao). true = transacao aberta: quem chamou faz o ROLLBACK
+    pub fn beginIfMulti(self: *Db, sql: [:0]const u8) Error!bool {
+        const multi = (self.statementType(sql) catch return false) == c.DUCKDB_STATEMENT_TYPE_MULTI;
+        if (multi) try self.exec("BEGIN TRANSACTION READ ONLY");
+        return multi;
+    }
+
     fn runOne(self: *Db, sql: [:0]const u8) Error!Grid {
         const ty = try self.statementType(sql);
         if (!readsOnly(ty)) return error.SqlReadOnly;
-        if (ty != c.DUCKDB_STATEMENT_TYPE_EXPLAIN) return self.run(sql, &.{});
-        try self.exec("BEGIN TRANSACTION");
+        if (ty == c.DUCKDB_STATEMENT_TYPE_SELECT) return self.run(sql, &.{});
+        // o PIVOT (MULTI) cria um tipo antes de ler: na transacao so de leitura desfeita, como nas outras 3 (um CREATE
+        // ... AS PIVOT nao fica); o resultado em texto, como o de um SELECT
+        const multi = ty == c.DUCKDB_STATEMENT_TYPE_MULTI;
+        try self.exec(if (multi) "BEGIN TRANSACTION READ ONLY" else "BEGIN TRANSACTION");
         defer self.exec("ROLLBACK") catch {};
+        if (multi) return self.run(sql, &.{});
         // como veio (o EXPLAIN ja devolve texto): uma tentativa que falha dentro da transacao a deixaria abortada
         return self.collect(sql, &.{}, max_rows, .{ .wrap = false, .types = true });
     }
@@ -1121,6 +1172,23 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
         };
         g.deinit();
     }
+    {
+        // auditoria 1.5.1: o PIVOT sem a lista de valores (tipo MULTI) roda, como nas outras 3, com os valores em texto;
+        // um CREATE TEMP ... AS PIVOT nao fica (transacao so de leitura, desfeita)
+        var pv = try db.runReadOnly("PIVOT (SELECT name, id FROM people) ON name USING sum(id)");
+        defer pv.deinit();
+        try t.expectEqual(1, pv.rows.len);
+        try t.expectEqual(4, pv.columns.len);
+        const bruno = for (pv.columns, 0..) |col, i| {
+            if (std.mem.eql(u8, col, "Bruno")) break i;
+        } else return error.TestUnexpectedResult;
+        try t.expectEqualStrings("2", pv.rows[0][bruno].?);
+    }
+    if (db.runReadOnly("CREATE TEMP TABLE pv AS PIVOT people ON name USING count(*)")) |g| {
+        var grid = g;
+        grid.deinit();
+    } else |_| {}
+    try t.expectError(error.DuckDb, db.exec("SELECT * FROM temp.main.pv"));
     // escrita na memoria (o arquivo esta anexado so para leitura), configuracao, arquivos, outros bancos: recusados
     const writes = [_][:0]const u8{
         "CREATE TABLE memory.main.x (a INTEGER)",           "CREATE TEMP TABLE x AS SELECT 1 AS a",
@@ -1138,7 +1206,17 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
         "PREPARE p AS SELECT 1",                            "LOAD sqlite",
         "SELECT * FROM sqlite_attach('ro_other.sqlite', overwrite=true)",
     };
-    for (writes) |sql| {
+    // auditoria 1.5.1: EXPLAIN ANALYZE roda o comando e um COPY ... TO gravava o arquivo (o ROLLBACK nao o desfaz):
+    // EXPLAIN so de uma consulta, sozinho e sem comentario, como nas outras 3
+    const explains = [_][:0]const u8{
+        "EXPLAIN ANALYZE COPY people TO 'explained.csv'",
+        "explain analyse copy (select 1) to 'explained.csv'",
+        "EXPLAIN (ANALYZE) COPY people TO 'explained.csv'",
+        "EXPLAIN ANALYZE /* x */ COPY people TO 'explained.csv'",
+        "EXPLAIN ANALYZE SELECT 1; SELECT 2",
+        "EXPLAIN (FORMAT 'json') SELECT 1",
+    };
+    for (writes ++ explains) |sql| {
         if (db.runReadOnly(sql)) |g| {
             var grid = g;
             grid.deinit();
@@ -1166,6 +1244,12 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
         try t.expectEqualStrings("n", last.columns[0]);
         try t.expectEqualStrings("4", last.rows[0][0].?);
     }
+    {
+        // um comando so com texto depois do ";": a data aparece como texto, nao "(not text)" (auditoria 1.5.1)
+        var one = try db.runReadOnly("SELECT DATE '2024-01-02' AS d; -- nota");
+        defer one.deinit();
+        try t.expectEqualStrings("2024-01-02", one.rows[0][0].?);
+    }
     // SQL errado: o erro do DuckDB, como antes
     try t.expectError(error.DuckDb, db.runReadOnly("SELEC 1"));
     try t.expect(std.mem.indexOf(u8, db.lastError(), "syntax error") != null);
@@ -1173,10 +1257,12 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
     try t.expectEqual(3, db.table_names.len);
     try t.expectEqual(4, try db.count(.{ .table = "people", .tables = db.table_names, .columns = &.{} }));
     try t.expectError(error.FileNotFound, std.Io.Dir.cwd().access(t.io, "one.csv", .{}));
+    try t.expectError(error.FileNotFound, std.Io.Dir.cwd().access(t.io, "explained.csv", .{}));
     try t.expectError(error.FileNotFound, std.Io.Dir.cwd().access(t.io, "people_copy.csv", .{}));
     try t.expectError(error.FileNotFound, std.Io.Dir.cwd().access(t.io, "ro_other.sqlite", .{}));
-    try t.expect(readsOnly(c.DUCKDB_STATEMENT_TYPE_SELECT) and readsOnly(c.DUCKDB_STATEMENT_TYPE_EXPLAIN));
-    for ([_]c.duckdb_statement_type{ c.DUCKDB_STATEMENT_TYPE_INSERT, c.DUCKDB_STATEMENT_TYPE_UPDATE, c.DUCKDB_STATEMENT_TYPE_DELETE, c.DUCKDB_STATEMENT_TYPE_CREATE, c.DUCKDB_STATEMENT_TYPE_DROP, c.DUCKDB_STATEMENT_TYPE_ALTER, c.DUCKDB_STATEMENT_TYPE_COPY, c.DUCKDB_STATEMENT_TYPE_ATTACH, c.DUCKDB_STATEMENT_TYPE_DETACH, c.DUCKDB_STATEMENT_TYPE_SET, c.DUCKDB_STATEMENT_TYPE_PRAGMA, c.DUCKDB_STATEMENT_TYPE_CALL, c.DUCKDB_STATEMENT_TYPE_LOAD, c.DUCKDB_STATEMENT_TYPE_TRANSACTION, c.DUCKDB_STATEMENT_TYPE_EXPORT, c.DUCKDB_STATEMENT_TYPE_MULTI, c.DUCKDB_STATEMENT_TYPE_INVALID }) |ty|
+    // MULTI e o PIVOT sem a lista de valores (1.5.1: roda, como nas outras 3)
+    try t.expect(readsOnly(c.DUCKDB_STATEMENT_TYPE_SELECT) and readsOnly(c.DUCKDB_STATEMENT_TYPE_EXPLAIN) and readsOnly(c.DUCKDB_STATEMENT_TYPE_MULTI));
+    for ([_]c.duckdb_statement_type{ c.DUCKDB_STATEMENT_TYPE_INSERT, c.DUCKDB_STATEMENT_TYPE_UPDATE, c.DUCKDB_STATEMENT_TYPE_DELETE, c.DUCKDB_STATEMENT_TYPE_CREATE, c.DUCKDB_STATEMENT_TYPE_DROP, c.DUCKDB_STATEMENT_TYPE_ALTER, c.DUCKDB_STATEMENT_TYPE_COPY, c.DUCKDB_STATEMENT_TYPE_ATTACH, c.DUCKDB_STATEMENT_TYPE_DETACH, c.DUCKDB_STATEMENT_TYPE_SET, c.DUCKDB_STATEMENT_TYPE_PRAGMA, c.DUCKDB_STATEMENT_TYPE_CALL, c.DUCKDB_STATEMENT_TYPE_LOAD, c.DUCKDB_STATEMENT_TYPE_TRANSACTION, c.DUCKDB_STATEMENT_TYPE_EXPORT, c.DUCKDB_STATEMENT_TYPE_INVALID }) |ty|
         try t.expect(!readsOnly(ty));
 }
 

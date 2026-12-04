@@ -317,7 +317,8 @@ fn run(init: std.process.Init) !void {
     glfw.windowHint(.context_version_minor, 3);
     glfw.windowHint(.opengl_profile, .opengl_core_profile);
     if (capture_opts != null) glfw.windowHint(.visible, false); // nada aparece na tela do usuario
-    const window = try glfw.Window.create(1280, 800, app_title, null, null);
+    // por dentro: a janela de 1280x800 com a moldura do Windows (16x39), a do Go; igual nas 4
+    const window = try glfw.Window.create(1264, 761, app_title, null, null);
     defer window.destroy();
     glfw.makeContextCurrent(window);
     glfw.swapInterval(if (capture_opts != null) 0 else 1);

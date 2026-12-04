@@ -213,6 +213,13 @@ test "All tables result: the count line and the list \"table (n)\" (Python and R
     try expectOrder("fn drawGlobal(", &.{ "\"global_found\"", "\"{s} ({d})\"" });
 }
 
+// auditoria 1.5.1: o F5 voltava a 1a tabela sem pesquisa; como no Python, o mesmo arquivo de novo mantem a tabela, a
+// pesquisa, o escopo, os filtros de valor e as colunas ocultas (outro arquivo comeca limpo)
+test "F5 keeps the open table, its search, value filters, hidden columns and the scope, as Python" {
+    try expectOrder(".reopen => {", &.{ "app.keepView();", "app.closeFile();" });
+    try expectOrder(".open => {", &.{ "var keep = app.reopen;", "if (keep == null) {", "app.scope = app.prefs.search_scope;", "app.search = box;", "app.data_sel.hidden = k.hidden;", "app.want_reload = app.filters.items.len > 0;" });
+}
+
 test "Data tab below the search (standard 24): filters line, grid, then the count line with the pages (item 13 h)" {
     try expectOrder("fn drawData(", &.{ "tr(\"rows_label\")", "tr(\"columns_button\")", "tr(\"filters_label\")", "drawGrid(\"##data\"", "\"rows_page_found\"", "\"rows_page\"", "tr(\"page_prev\")", "tr(\"page_next\")" });
     const ui = ui_src;
@@ -287,14 +294,14 @@ test "item 18 b: About, the same in the 4: title, version, runtime, tools, ODBC,
 
 test "section 22: Advanced Search layout v8: label, box; input lines | Clear Search; faint line; result; Preferences... | Export... Copy Data Save; faint line; not found with Copy under it" {
     try expectOrder("fn drawTerms(", &.{
-        "\"##terms_page\"",                     "tr(\"terms_label\")",                        "\"##terms\"",
-        "tr(\"terms_hint\")",                   "ImGuiInputTextFlags_CtrlEnterForNewLine",    "\"terms_lines\"",
-        "sizedButton(tr(\"terms_clear\"), bw, false)", "app.clearTerms();",                    "sizedButton(tr(\"terms_search\"), bw, true)",
-        "faintLine();",                         "\"##terms_result\"",                         "app.drawTermsResult()",
+        "\"##terms_page\"",                                  "tr(\"terms_label\")",                           "\"##terms\"",
+        "tr(\"terms_hint\")",                                "ImGuiInputTextFlags_CtrlEnterForNewLine",       "\"terms_lines\"",
+        "sizedButton(tr(\"terms_clear\"), bw, false)",       "app.clearTerms();",                             "sizedButton(tr(\"terms_search\"), bw, true)",
+        "faintLine();",                                      "\"##terms_result\"",                            "app.drawTermsResult()",
         "sizedButton(tr(\"terms_preferences\"), bw, false)", "sizedButton(tr(\"export_button\"), bw, false)", "sizedButton(tr(\"copy_rows\"), bw, false)",
-        "app.want_terms_copy = true",           "sizedButton(tr(\"btn_save\"), bw, true)",   "app.want_export = .terms_xlsx",
-        "termsReportFormats()",                 "faintLine();",                                "\"not_found_title\"",
-        "\"##notfound\"",                       "sizedButton(tr(\"copy\"), bw, true)",
+        "app.want_terms_copy = true",                        "sizedButton(tr(\"btn_save\"), bw, true)",       "app.want_export = .terms_xlsx",
+        "termsReportFormats()",                              "faintLine();",                                  "\"not_found_title\"",
+        "\"##notfound\"",                                    "sizedButton(tr(\"copy\"), bw, true)",
     });
     try expectOrder("fn drawTermsResult(", &.{ "\"terms_summary\"", "\"terms_only_in\"", "\"##terms_tables\"", "drawGrid(\"##termsgrid\"", "\"rows_showing\"" });
     const ui = ui_src;
@@ -355,7 +362,8 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // gemeas: abrindo um arquivo, Abrir... espera (botao, os 2 itens do menu, Ctrl+O, Enter no caminho), como nas
     // outras 3; a exportacao cancelada e o aviso com o nome do arquivo (screen.exportCanceled)
     try expectOrder("ig.igBeginDisabled(app.opening());", &.{ "if (sizedButton(tr(\"open\"), bw, false)) app.want_browse = true;", "ig.igEndDisabled();" });
-    try expectOrder("tr(\"menu_open\"), \"Ctrl+O\", false, !app.opening())", &.{ "tr(\"menu_open_typed\"), null, false, !app.opening())", "if (chord(ctrl | ig.ImGuiKey_O) and !app.opening()) app.want_browse = true;" });
+    // 1.5.1 (auditoria): Abrir o caminho digitado tambem so com um caminho no campo, como no Python e no Tauri
+    try expectOrder("tr(\"menu_open\"), \"Ctrl+O\", false, !app.opening())", &.{ "tr(\"menu_open_typed\"), null, false, !app.opening() and typed)", "if (chord(ctrl | ig.ImGuiKey_O) and !app.opening()) app.want_browse = true;" });
     try expectOrder("pub fn openTyped(", &.{ "if (app.opening()) return;", "query.typedPath(p)" });
     try expectOrder("pub fn fail(", &.{ "if (err == error.Canceled and app.slot.req.kind == .export_) {", "dbm.screen.exportCanceled(&sb, app.slot.req.destPath())", "logEventShort(.warn," });
 }
@@ -397,7 +405,8 @@ test "review 1.4.1: the report state covers Export..., Copy Data and Save; SQL t
     for ([_][]const u8{ "result_filter", "result_rows", "refilter(" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
     // Colunas..., setas de pagina, chips de filtro e Executar: botao comum (neutro); o azul so no sizedButton primary
     try std.testing.expectEqual(1, std.mem.count(u8, ui, "igPushStyleColor_Vec4(ig.ImGuiCol_Button,"));
-    try expectOrder("fn drawSql(", &.{"if (button(tr(\"run\")) or enter)"});
+    // 1.5.1 (auditoria): Executar desligado com a caixa vazia, como nas outras 3
+    try expectOrder("fn drawSql(", &.{ "ig.igBeginDisabled(running or !app.hasSql());", "if ((button(tr(\"run\")) or enter) and app.hasSql())" });
     // 1.5.0: Modelos... a esquerda do Executar, na largura comum; o menu so poe o modelo na caixa (nunca executa)
     try expectOrder("fn drawSql(", &.{ "\"##sql\"", "sizedButton(tr(\"templates\"), sameWidth(), false)", "\"##sql_templates\"", "app.insertTemplate(tp[1])", "button(tr(\"run\"))" });
     try expectOrder("fn insertTemplate(", &.{ "query.withTemplate(", "app.focus_sql = true;" });

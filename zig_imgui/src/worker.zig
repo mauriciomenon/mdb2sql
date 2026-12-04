@@ -74,10 +74,10 @@ test "export question only for the Data tab table with a search or filter" {
 pub const Req = struct {
     kind: Kind = .open,
     path: [1024:0]u8 = @splat(0), // open
-    table_name: []const u8 = "", // open: tabela inicial (sem diferenciar caixa); vazio = a primeira
+    table_name: []const u8 = "", // open: tabela inicial (sem diferenciar caixa); vazio = a primeira (F5: a aberta)
     table: usize = 0, // select, reload, export de tabela
     columns: []const []const u8 = &.{}, // reload/export: colunas da tabela (do schema ja carregado)
-    search: [256:0]u8 = @splat(0), // select (vazio = sem busca), reload, export, search_all
+    search: [256:0]u8 = @splat(0), // open (F5), select (vazio = sem busca), reload, export, search_all
     filters: []const query.Criterion = &.{}, // reload/export: filtros coluna = valor exato (a UI so muda a lista sem trabalho rodando)
     key: ?query.RowKey = null, // reload/export: identidade de linha da tabela (a do Out.key do select)
     marks: []const []const u8 = &.{}, // select/reload/export: linhas marcadas da tabela (a UI so muda sem trabalho rodando)
@@ -158,6 +158,20 @@ pub fn run(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *ex
     return out;
 }
 
+// A abertura cancelada no fim: fecha o arquivo e apaga o SQLite convertido do Access (antes a tela o guardava sem
+// arquivo aberto e o Sair perguntava se salvava um arquivo que nao estava aberto)
+fn dropOpened(db: *dbm.Db, io: std.Io, out: *Out) void {
+    db.closeSource();
+    if (out.converted.len > 0) access.deleteQuiet(io, out.converted.slice());
+    out.converted.len = 0;
+}
+
+// A abertura falhou antes de fechar o arquivo anterior (caminho que nao existe, tipo nao suportado, sem leitor de
+// Access): ele segue aberto e inteiro, e a tela fica como estava (so o erro aparece), como nas outras 3
+pub fn keptPrevious(out: *const Out, db: *const dbm.Db) bool {
+    return out.kind == .open and out.err != null and out.source == null and db.isOpen();
+}
+
 fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *exporter.Progress, out: *Out) !void {
     switch (req.kind) {
         .open => {
@@ -173,10 +187,10 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
                 try db.openReadOnly(path);
                 out.source = db.source;
             }
-            // o Cancelar durante o ATTACH: o interrupt do DuckDB so para uma consulta que esta rodando. Nada fica aberto
-            // (o arquivo anterior ja foi fechado: fechar antes de abrir)
+            // o Cancelar durante o ATTACH ou no fim da conversao do Access: o interrupt do DuckDB so para uma consulta que
+            // esta rodando. Nada fica aberto (o arquivo anterior ja foi fechado: fechar antes de abrir)
             progress.check() catch |e| {
-                db.closeSource();
+                dropOpened(db, env.io, out);
                 return e;
             };
             // a lista e a 1a tabela vao para a tela sem esperar as contagens (o trabalho .counts, depois)
@@ -186,7 +200,7 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
             for (names, 0..) |n, i| {
                 if (std.ascii.eqlIgnoreCase(n, req.table_name)) index = i;
             }
-            try loadTable(db, index, "", req.limit, &.{}, out);
+            try loadTable(db, index, std.mem.sliceTo(&req.search, 0), req.limit, &.{}, out); // F5: a pesquisa que valia
         },
         // !T: Row counts of the table list (the Rows column), a job of its own after the open: 32 tables per query,
         // stopping between blocks (Cancel, another file opening, this one closing: Slot.stopCounts)
@@ -335,7 +349,10 @@ fn exportJob(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *
         // os esquemas chegam aqui como resultado (a UI monta o SQL)
         .result_csv, .result_xlsx, .schema_csv, .schema_xlsx, .dbschema_csv, .dbschema_xlsx => {
             const csv_file = req.export_kind == .result_csv or req.export_kind == .schema_csv or req.export_kind == .dbschema_csv;
-            return exporter.selection(db, env.io, if (csv_file) .csv else .xlsx, .{ .sql = std.mem.sliceTo(&req.sql, 0), .sheet = "Query" }, dest, progress, req.total_hint);
+            const sql = std.mem.sliceTo(&req.sql, 0);
+            const tx = try db.beginIfMulti(sql);
+            defer if (tx) db.exec("ROLLBACK") catch {};
+            return exporter.selection(db, env.io, if (csv_file) .csv else .xlsx, .{ .sql = sql, .sheet = "Query" }, dest, progress, req.total_hint);
         },
         .all_csv => {
             // <pasta>/<tabela>.csv, todas as linhas e colunas
@@ -663,6 +680,20 @@ test "jobs run on a worker thread: open, select, reload, sql, export, errors" {
     try t.expect(out.result == null);
     out.deinit(t.allocator);
 
+    // 1.5.1 (auditoria): exportar o resultado SQL roda o SQL de novo; o PIVOT (MULTI) na transacao so de leitura
+    // desfeita, como na aba SQL e nas outras 3: um CREATE TEMP ... AS PIVOT nao fica na conexao
+    var b_pv: [256]u8 = undefined;
+    for ([_][]const u8{ "PIVOT people ON name USING count(*)", "CREATE TEMP TABLE pv AS PIVOT people ON name USING count(*)" }, 0..) |sql, i| {
+        slot.req = .{ .kind = .export_, .export_kind = .result_csv };
+        setZ(&slot.req.sql, sql);
+        slot.req.setDest(dbm.tmpPath(&b_pv, &tmp, "pivot.csv"));
+        try slot.start();
+        out = slot.wait().?;
+        if (i == 0) try t.expect(out.err == null and out.exported == 4);
+        out.deinit(t.allocator);
+    }
+    try t.expectError(error.DuckDb, db.exec("SELECT * FROM temp.main.pv"));
+
     slot.req = .{ .kind = .select, .table = 99 };
     try slot.start();
     out = slot.wait().?;
@@ -742,6 +773,50 @@ test "1.5.1: Cancel while a SQLite or DuckDB file opens stops the opening before
     try t.expect(out.data == null);
     // nada fica aberto (o arquivo anterior ja tinha sido fechado: fechar antes de abrir)
     try t.expect(!db.isOpen());
+}
+
+test "1.5.1 (audit): Cancel at the very end of an Access opening also deletes the converted SQLite" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const path = dbm.tmpPath(&buf, &tmp, "converted.duckdb");
+    try dbm.makeSample(path);
+    var db = dbm.testDb();
+    defer db.close();
+    try db.openReadOnly(path); // o convertido, aberto como access.open o deixa
+    var out: Out = .{ .kind = .open };
+    @memcpy(out.converted.buf[0..path.len], path);
+    out.converted.len = path.len;
+    dropOpened(&db, t.io, &out);
+    // nada aberto e nada para a tela guardar (antes o Sair perguntava por um arquivo que nao estava aberto)
+    try t.expect(!db.isOpen());
+    try t.expectEqual(0, out.converted.len);
+    try t.expectError(error.FileNotFound, std.Io.Dir.cwd().access(t.io, path, .{}));
+}
+
+test "1.5.1 (audit): a path that does not exist leaves the open file as it was (the screen keeps it)" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const path = dbm.tmpPath(&buf, &tmp, "open.duckdb");
+    try dbm.makeSample(path);
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.openReadOnly(path);
+    var bad: [256]u8 = undefined;
+    for ([_][]const u8{ "nao_existe.duckdb", "open.txt" }) |name| {
+        const other = dbm.tmpPath(&bad, &tmp, name);
+        if (std.mem.endsWith(u8, name, ".txt")) try std.Io.Dir.cwd().writeFile(t.io, .{ .sub_path = other, .data = "x" });
+        var req: Req = .{ .kind = .open };
+        setZ(&req.path, other);
+        var p: exporter.Progress = .{};
+        var out = run(&db, t.allocator, .{ .io = t.io }, &req, &p);
+        defer out.deinit(t.allocator);
+        try t.expect(out.err != null);
+        try t.expect(keptPrevious(&out, &db));
+        try t.expectEqual(3, db.table_names.len); // o anterior, inteiro
+    }
 }
 
 fn stamp() std.Io.Timestamp {

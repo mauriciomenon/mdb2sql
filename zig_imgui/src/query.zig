@@ -62,6 +62,35 @@ pub fn typedPath(text: []const u8) Typed {
     return if (std.fs.path.isAbsolute(p)) .open else .not_found;
 }
 
+// O texto depois da palavra-chave (sem diferenciar maiusculas), se ele comeca com ela
+fn keyword(text: []const u8, word: []const u8) ?[]const u8 {
+    if (text.len < word.len or !std.ascii.eqlIgnoreCase(text[0..word.len], word)) return null;
+    const rest = text[word.len..];
+    return if (rest.len > 0 and (std.ascii.isAlphanumeric(rest[0]) or rest[0] == '_')) null else rest;
+}
+
+// O comando que um EXPLAIN explica: o texto depois de EXPLAIN [ANALYZE | ANALYSE | (opcoes)]; null se o texto nao
+// comeca assim ou se as opcoes tem algo alem de palavras e virgulas (a aba SQL recusa), como nas outras 3
+pub fn explained(sql: []const u8) ?[]const u8 {
+    const ws = &std.ascii.whitespace;
+    const rest = std.mem.trimStart(u8, keyword(std.mem.trimStart(u8, sql, ws), "EXPLAIN") orelse return null, ws);
+    if (keyword(rest, "ANALYZE") orelse keyword(rest, "ANALYSE")) |after| return std.mem.trimStart(u8, after, ws);
+    if (rest.len == 0 or rest[0] != '(') return rest;
+    const end = std.mem.indexOfScalar(u8, rest, ')') orelse return null;
+    for (rest[1..end]) |ch| if (!(std.ascii.isAlphanumeric(ch) or ch == '_' or ch == ',' or std.ascii.isWhitespace(ch))) return null;
+    return std.mem.trimStart(u8, rest[end + 1 ..], ws);
+}
+
+test "1.5.1 (auditoria): explained da o comando que o EXPLAIN explica, como nas outras 3" {
+    try std.testing.expectEqualStrings("SELECT 1", explained("  EXPLAIN SELECT 1").?);
+    try std.testing.expectEqualStrings("COPY t TO 'x'", explained("explain analyse COPY t TO 'x'").?);
+    try std.testing.expectEqualStrings("COPY t TO 'x'", explained("EXPLAIN (ANALYZE) COPY t TO 'x'").?);
+    try std.testing.expectEqualStrings("(SELECT 1)", explained("EXPLAIN ANALYZE (SELECT 1)").?);
+    try std.testing.expect(explained("EXPLAIN (FORMAT 'json') SELECT 1") == null);
+    try std.testing.expect(explained("EXPLAINED SELECT 1") == null);
+    try std.testing.expect(explained("SELECT 1") == null);
+}
+
 // O caminho digitado sem espacos e sem as aspas em volta ("Copiar como caminho" do Windows), como o Python
 pub fn cleanPath(text: []const u8) []const u8 {
     return std.mem.trim(u8, std.mem.trim(u8, text, &std.ascii.whitespace), "\"");

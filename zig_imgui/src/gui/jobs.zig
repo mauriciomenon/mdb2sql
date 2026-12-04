@@ -10,6 +10,7 @@ const access = dbm.access;
 const i18n = dbm.i18n;
 const capture_on = @import("build_options").capture;
 const App = @import("app.zig").App;
+const state = @import("state.zig");
 const widgets = @import("widgets.zig");
 const status = @import("status.zig");
 const grid = @import("grid.zig");
@@ -31,7 +32,6 @@ pub fn start(app: *App, kind: worker.Kind) void {
     switch (kind) {
         .open => {
             r.path = app.path;
-            app.page = 0;
             app.open_request = app.path;
             // Access ja convertido e salvo (chave caminho + tamanho + data, gravada nas configuracoes) e sem mudanca
             // desde entao: abre o SQLite salvo, sem converter de novo nem perguntar ao fechar
@@ -59,6 +59,11 @@ pub fn start(app: *App, kind: worker.Kind) void {
             };
             r.table_name = app.start_table;
             app.start_table = "";
+            // F5: a tabela que estava aberta, com a pesquisa aplicada a ela
+            r.search = if (app.reopen != null) app.applied_search else @splat(0);
+            if (app.reopen) |*k| if (k.len > 0) {
+                r.table_name = k.table[0..k.len];
+            };
         },
         .counts => app.counts_due = false,
         .select => {
@@ -105,47 +110,72 @@ pub fn apply(app: *App, result: worker.Out) void {
     var out = result;
     defer out.deinit(app.gpa); // libera o que nao foi aproveitado abaixo
     switch (out.kind) {
+        // o arquivo anterior nao foi fechado (caminho que nao existe, tipo nao suportado, sem leitor de Access): a tela
+        // fica com ele, o nome e a contagem dele; so o erro aparece (antes ela ficava com o nome do arquivo que falhou)
         .open => {
-            app.clearTable();
-            app.clearResult();
-            app.clearGlobal();
-            app.clearTerms();
-            // arquivo novo comeca sem o filtro da lista de tabelas e sem a busca da aba Data, no escopo de Settings
-            app.table_filter = @splat(0);
-            app.table_filter_applied = @splat(0);
-            app.table_filter_wait.due = null;
-            app.search = @splat(0);
-            app.search_wait.due = null;
-            app.scope = app.prefs.search_scope;
-            app.sql_msg.len = 0;
-            app.tables_w = 0;
-            app.opened +%= 1;
-            app.want_select = null;
-            app.want_reload = false;
-            app.gpa.free(app.counts);
-            app.counts = out.counts;
-            out.counts = &.{};
-            app.resetMarks(if (app.db.isOpen()) app.db.table_names.len else 0);
-            app.source = if (app.db.isOpen()) out.source else null;
-            app.loaded_path = if (app.db.isOpen()) app.open_request else @splat(0);
-            app.opened_file = if (app.db.isOpen()) app.slot.req.path else @splat(0);
-            app.updateTitle();
-            // o SQLite convertido existe mesmo se a contagem foi cancelada: a UI fica com ele
-            if (out.converted.len > 0) app.converted = .{ .tmp = out.converted, .source = app.slot.req.path };
-            // a coluna Linhas vem depois, pelo trabalho .counts (update o dispara quando nada mais foi pedido)
-            app.counts_due = app.db.isOpen() and out.err == null;
-            if (app.db.isOpen() and out.err == null) {
-                app.setLoadedStatus(true);
-                app.rememberDir(zstr(&app.slot.req.path));
-                // capturas de tela: so o nome do arquivo na caixa (a pasta tem o nome do usuario)
-                if (capture_on and app.capture_mode) copyZ(&app.path, std.fs.path.basename(zstr(&app.open_request)));
-                if (app.start_sql) {
-                    app.want_run = true;
-                    app.want_tab = .sql;
+            var keep = app.reopen; // F5: o que fica da tela (o que sobrar dele e solto aqui)
+            app.reopen = null;
+            defer state.freeCriteria(app.gpa, if (keep) |*k| &k.filters else null);
+            if (worker.keptPrevious(&out, &app.db)) {
+                app.start_sql = false;
+            } else {
+                app.page = 0; // so quando a abertura troca o arquivo (antes no pedido: o anterior mantido voltava a pagina)
+                app.clearTable();
+                app.clearResult();
+                app.clearGlobal();
+                app.clearTerms();
+                // arquivo novo comeca sem o filtro da lista de tabelas e sem a busca da aba Data, no escopo de Settings
+                // (o F5 mantem os tres, como no Python)
+                if (keep == null) {
+                    app.table_filter = @splat(0);
+                    app.table_filter_applied = @splat(0);
+                    app.table_filter_wait.due = null;
+                    app.search = @splat(0);
+                    app.search_wait.due = null;
+                    app.scope = app.prefs.search_scope;
+                }
+                app.sql_msg.len = 0;
+                app.tables_w = 0;
+                app.opened +%= 1;
+                app.want_select = null;
+                app.want_reload = false;
+                app.gpa.free(app.counts);
+                app.counts = out.counts;
+                out.counts = &.{};
+                app.resetMarks(if (app.db.isOpen()) app.db.table_names.len else 0);
+                app.source = if (app.db.isOpen()) out.source else null;
+                app.loaded_path = if (app.db.isOpen()) app.open_request else @splat(0);
+                app.opened_file = if (app.db.isOpen()) app.slot.req.path else @splat(0);
+                app.updateTitle();
+                // o SQLite convertido existe mesmo se a contagem foi cancelada: a UI fica com ele
+                if (out.converted.len > 0) app.converted = .{ .tmp = out.converted, .source = app.slot.req.path };
+                // a coluna Linhas vem depois, pelo trabalho .counts (update o dispara quando nada mais foi pedido)
+                app.counts_due = app.db.isOpen() and out.err == null;
+                if (app.db.isOpen() and out.err == null) {
+                    app.setLoadedStatus(true);
+                    app.rememberDir(zstr(&app.slot.req.path));
+                    // capturas de tela: so o nome do arquivo na caixa (a pasta tem o nome do usuario)
+                    if (capture_on and app.capture_mode) copyZ(&app.path, std.fs.path.basename(zstr(&app.open_request)));
+                    if (app.start_sql) {
+                        app.want_run = true;
+                        app.want_tab = .sql;
+                    }
+                }
+                app.start_sql = false;
+                if (out.err == null) {
+                    const box = app.search;
+                    const applied = app.applied_search;
+                    app.takeTable(&out, if (keep != null) zstr(&applied) else "");
+                    if (keep) |*k| {
+                        app.search = box; // a caixa como estava (no escopo Todas, a pesquisa nao filtrava a tabela)
+                        if (app.selected) |i| if (std.mem.eql(u8, app.db.table_names[i], k.table[0..k.len])) {
+                            app.data_sel.hidden = k.hidden;
+                            std.mem.swap(std.ArrayList(query.Criterion), &app.filters, &k.filters);
+                            app.want_reload = app.filters.items.len > 0; // a pagina com os filtros de valor
+                        };
+                    }
                 }
             }
-            app.start_sql = false;
-            if (out.err == null) app.takeTable(&out, "");
         },
         .counts => {
             if (out.err == null and out.counts.len == app.db.table_names.len) {
