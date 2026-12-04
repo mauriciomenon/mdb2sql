@@ -1,5 +1,5 @@
 // The layout of the dialogs in a real browser (Edge, the engine of WebView2), on every test run: what
-// C:\Users\mauri\git\.clawness\tools\dialog_check.py checks on the exe. jsdom has no layout (App.test.jsx); this runs on
+// the dialog check of the release tools (dialog_check.py) does on the exe. jsdom has no layout (App.test.jsx); this runs on
 // Windows only (vite.config.js). Rules (REGRA_VISUAL; dialog standard 1.4.1, decisions 2 and 15): nothing outside the
 // box, the buttons of a row of one size, everything 20 px from the 4 edges (the x of the title 8 px)
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
