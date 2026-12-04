@@ -448,6 +448,50 @@ func TestDeclaredTypeOnlyWhenEveryValueFits(t *testing.T) {
 	}
 }
 
+// REVISAO1 G-R (1.5.1, as Python and Tauri): a REAL column of a plain SQLite file holds a 64-bit double: Save as keeps
+// it DOUBLE and exact (the cast to a 32-bit REAL is only for a converted Access file, whose REAL holds a Single)
+func TestSaveAsKeepsSQLiteRealExact(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE r (id INTEGER, x REAL)")
+	write("INSERT INTO r VALUES (1, 0.1), (2, 1e300)")
+	m := NewDBManager()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	dir := t.TempDir()
+	for format, want := range map[string]string{"sqlite": "real", "duckdb": "DOUBLE"} {
+		out := filepath.Join(dir, "saved."+format)
+		err := m.ExportDatabase(context.Background(), format, out, noProgress)
+		back := NewDBManager()
+		if err == nil {
+			err = back.Connect(out)
+		}
+		q := "SELECT typeof(x), x FROM r ORDER BY id"
+		if format == "sqlite" {
+			q = "SELECT * FROM sqlite_query('src', " + quoteLiteral(q) + ")"
+		}
+		var types []string
+		var values []float64
+		if err == nil {
+			var rows *sql.Rows
+			if rows, err = back.conn.Query(q); err == nil {
+				for rows.Next() {
+					var typ string
+					var x float64
+					err = rows.Scan(&typ, &x)
+					types, values = append(types, typ), append(values, x)
+				}
+				rows.Close()
+			}
+		}
+		back.Close()
+		if err != nil || len(values) != 2 || values[0] != 0.1 || values[1] != 1e300 || fmt.Sprint(types) != "["+want+" "+want+"]" {
+			t.Errorf("Save as %s: types %v, values %v (%v)", format, types, values, err)
+		}
+	}
+}
+
 // REVISAO2 L2 (1.5.1): the DECIMAL flag never overflows: SQLite's abs() fails on -9223372036854775808, so a DECIMAL
 // column holding it stopped the file from opening; it reads untyped (DOUBLE), as column c of the L test
 func TestDecimalFlagOfTheSmallestInteger(t *testing.T) {

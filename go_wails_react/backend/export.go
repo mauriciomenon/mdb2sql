@@ -169,12 +169,13 @@ func tableItems(tables []string) []exportItem {
 }
 
 // ExportDatabase writes every table to out; format is "duckdb", "sqlite" or "xlsx"
-// savedSelects gives each table its SELECT for Save as: from a SQLite file (also a converted Access) a column
-// declared REAL comes back as REAL (DuckDB reads DOUBLE); DECIMAL(p,s) and BOOLEAN come typed from the view of the
-// file, only where every value fits (sqliteViews): the schema, standard 19h and 20. One query for the whole file (it
-// was one per table, before the progress started)
+// savedSelects gives each table its SELECT for Save as: from a converted Access file a column declared REAL comes back
+// as REAL (DuckDB reads DOUBLE; there it holds an Access Single); in any other file it stays DOUBLE, exact, as Python
+// and Tauri. DECIMAL(p,s) and BOOLEAN come typed from the view of the file, only where every value fits
+// (sqliteViews): the schema, standard 19h and 20. One query for the whole file (it was one per table, before the
+// progress started)
 func (m *DBManager) savedSelects(items []exportItem) {
-	if m.source == SourceDuckDB || m.savedSelectsOf(items, "") {
+	if m.converted == "" || m.savedSelectsOf(items, "") {
 		return
 	}
 	// a table the file cannot describe (a view of a dropped table) fails the whole query: each one by itself, as it

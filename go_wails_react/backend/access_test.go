@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -180,8 +181,29 @@ func TestAccessConvertsToSQLite(t *testing.T) {
 			if err := again.Connect(lite); err != nil {
 				t.Fatal(err)
 			}
-			if decl := declTipos(t, again); !reflect.DeepEqual(decl, wantDecl) {
-				t.Errorf("Save as SQLite declared types\n got %q\nwant %q", decl, wantDecl)
+			// back is a plain SQLite file: its REAL Sng is saved as an exact DOUBLE (G-R), with the same values
+			wantAgain := append([]string{}, wantDecl...)
+			wantAgain[7] = "Sng DOUBLE"
+			if decl := declTipos(t, again); !reflect.DeepEqual(decl, wantAgain) {
+				t.Errorf("Save as SQLite declared types\n got %q\nwant %q", decl, wantAgain)
+			}
+			sng := func(m *DBManager) (v []sql.NullFloat64) {
+				rows, err := m.conn.Query(`SELECT * FROM sqlite_query('src', 'SELECT Sng FROM Tipos ORDER BY ID')`)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer rows.Close()
+				for rows.Next() {
+					var x sql.NullFloat64
+					if err := rows.Scan(&x); err != nil {
+						t.Fatal(err)
+					}
+					v = append(v, x)
+				}
+				return v
+			}
+			if got, want := sng(again), sng(back); len(want) != 3 || !reflect.DeepEqual(got, want) {
+				t.Errorf("Save as SQLite Sng values\n got %v\nwant %v", got, want)
 			}
 			numericTipos(t, again)
 		})
