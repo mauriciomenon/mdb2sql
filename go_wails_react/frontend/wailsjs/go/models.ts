@@ -34,6 +34,7 @@ export namespace backend {
 	    columns: string[];
 	    rows: any[];
 	    more: boolean;
+	    decimal: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new QueryResult(source);
@@ -44,6 +45,7 @@ export namespace backend {
 	        this.columns = source["columns"];
 	        this.rows = source["rows"];
 	        this.more = source["more"];
+	        this.decimal = source["decimal"];
 	    }
 	}
 	export class TableHits {

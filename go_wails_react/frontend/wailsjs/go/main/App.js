@@ -6,6 +6,10 @@ export function CancelJob() {
   return window['go']['main']['App']['CancelJob']();
 }
 
+export function ChooseFolder(arg1) {
+  return window['go']['main']['App']['ChooseFolder'](arg1);
+}
+
 export function CloseDatabase() {
   return window['go']['main']['App']['CloseDatabase']();
 }
@@ -16,6 +20,10 @@ export function DatabaseName() {
 
 export function DatabasePath() {
   return window['go']['main']['App']['DatabasePath']();
+}
+
+export function DropPending() {
+  return window['go']['main']['App']['DropPending']();
 }
 
 export function Exit() {
@@ -78,6 +86,10 @@ export function MarkedRows(arg1, arg2) {
   return window['go']['main']['App']['MarkedRows'](arg1, arg2);
 }
 
+export function OpenDir() {
+  return window['go']['main']['App']['OpenDir']();
+}
+
 export function PendingConversion() {
   return window['go']['main']['App']['PendingConversion']();
 }
@@ -104,6 +116,10 @@ export function SearchTerms(arg1, arg2, arg3, arg4, arg5) {
 
 export function SelectDatabase() {
   return window['go']['main']['App']['SelectDatabase']();
+}
+
+export function SetDefaultDir(arg1) {
+  return window['go']['main']['App']['SetDefaultDir'](arg1);
 }
 
 export function SetLanguage(arg1) {
@@ -136,6 +152,10 @@ export function SetTheme(arg1) {
 
 export function SourceKind() {
   return window['go']['main']['App']['SourceKind']();
+}
+
+export function SwitchDatabase() {
+  return window['go']['main']['App']['SwitchDatabase']();
 }
 
 export function TableCounts() {

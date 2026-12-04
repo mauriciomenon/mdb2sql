@@ -5,11 +5,15 @@ import {main} from '../models';
 
 export function CancelJob():Promise<void>;
 
+export function ChooseFolder(arg1:string):Promise<string>;
+
 export function CloseDatabase():Promise<void>;
 
 export function DatabaseName():Promise<string>;
 
 export function DatabasePath():Promise<string>;
+
+export function DropPending():Promise<void>;
 
 export function Exit():Promise<void>;
 
@@ -41,6 +45,8 @@ export function LoadDatabase(arg1:string):Promise<Array<string>>;
 
 export function MarkedRows(arg1:string,arg2:Array<Record<string, any>>):Promise<Array<Record<string, any>>>;
 
+export function OpenDir():Promise<string>;
+
 export function PendingConversion():Promise<string>;
 
 export function ReplaceAnswer(arg1:boolean):Promise<void>;
@@ -54,6 +60,8 @@ export function SearchAllTables(arg1:string):Promise<Array<backend.TableHits>>;
 export function SearchTerms(arg1:Array<string>,arg2:boolean,arg3:string,arg4:boolean,arg5:boolean):Promise<backend.TermsResult>;
 
 export function SelectDatabase():Promise<string>;
+
+export function SetDefaultDir(arg1:string):Promise<string>;
 
 export function SetLanguage(arg1:string):Promise<void>;
 
@@ -70,6 +78,8 @@ export function SetTermPrefs(arg1:main.TermPrefs):Promise<void>;
 export function SetTheme(arg1:string):Promise<void>;
 
 export function SourceKind():Promise<string>;
+
+export function SwitchDatabase():Promise<void>;
 
 export function TableCounts():Promise<Array<number>>;
 
