@@ -2,6 +2,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
 from pathlib import Path
 
@@ -200,6 +201,42 @@ def test_csv_folder_keeps_the_old_files_when_one_cannot_be_replaced(manager: DBM
         export.export_csv_folder(manager, [(name, "SELECT 1 AS n", ()) for name in ("a", "b")], folder, _noop)
     assert str(failed.value).partition("\n")[0] == i18n.tr("error.cannot_write")
     assert [(p.name, p.read_text()) for p in sorted(folder.iterdir())] == [("a.csv", "old"), ("b.csv", "old")]
+
+
+def test_csv_folder_undo_tries_every_file_and_keeps_the_backup(manager: DBManager, tmp_path: Path,
+                                                                monkeypatch) -> None:
+    # o desfazer nao para no primeiro erro (b.csv e c.csv voltam); o a.csv antigo, que nao voltou, fica na pasta
+    # temporaria e a mensagem diz qual
+    folder = tmp_path / "csv"
+    folder.mkdir()
+    for name in ("a.csv", "b.csv", "c.csv"):
+        (folder / name).write_text("old")
+    replace = os.replace
+
+    def failing(src, dst) -> None:  # o c.csv novo nao entra (desfaz tudo) e o a.csv antigo nao volta
+        if (Path(src).name, Path(dst)) in {("c.csv", folder / "c.csv"), ("a.csv.old", folder / "a.csv")}:
+            raise PermissionError("held by another program")
+        replace(src, dst)
+
+    monkeypatch.setattr(export.os, "replace", failing)
+    with pytest.raises(PermissionError) as failed:
+        export.export_csv_folder(manager, [(name, "SELECT 1 AS n", ()) for name in "abc"], folder, _noop)
+    assert [(p.name, p.read_text()) for p in sorted(folder.glob("*.csv"))] == [("b.csv", "old"), ("c.csv", "old")]
+    kept = next(folder.glob(".mdb2sql-export-*"))
+    assert (kept / "a.csv.old").read_text() == "old"
+    assert str(failed.value).splitlines()[:2] == [i18n.tr("error.cannot_write"),
+                                                  i18n.tr("error.old_files_kept", path=kept)]
+
+
+def test_csv_folder_keeps_a_user_folder_with_the_temporary_name(manager: DBManager, tmp_path: Path,
+                                                                  monkeypatch) -> None:
+    # o primeiro nome sorteado e o de uma pasta do usuario: o mkdtemp tenta outro (antes o finally a apagava)
+    mine = tmp_path / "csv" / ".mdb2sql-export-taken"
+    mine.mkdir(parents=True)
+    (mine / "keep.txt").write_text("mine")
+    monkeypatch.setattr(tempfile, "_get_candidate_names", lambda: iter(["taken", "free"]))
+    assert export.export_csv_folder(manager, [("a", "SELECT 1 AS n", ())], mine.parent, _noop) == 1
+    assert (mine / "keep.txt").read_text() == "mine"
 
 
 def test_export_result_xlsx_keeps_text_that_looks_like_formula(tmp_path: Path) -> None:

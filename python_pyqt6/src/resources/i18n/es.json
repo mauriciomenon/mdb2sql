@@ -272,6 +272,7 @@
   "error.export_format": "Formato de exportación no admitido: {suffix}",
   "error.export_self": "El archivo de salida es la base de datos abierta; elija otro nombre",
   "error.cannot_write": "No se puede escribir el archivo: está abierto en otro programa o la carpeta es de solo lectura",
+  "error.old_files_kept": "Los archivos antiguos están en {path}",
   "error.no_rows": "La consulta no devuelve filas",
   "error.sql_read_only": "La pestaña SQL solo lee la base de datos: este comando no está permitido",
   "display.title": "Modo de visualización",

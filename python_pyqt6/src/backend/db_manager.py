@@ -151,22 +151,33 @@ def load_sqlite_extension(conn: duckdb.DuckDBPyConnection) -> None:
     conn.execute(f"LOAD {sql_string(path.as_posix()) if path.is_file() else 'sqlite'}")
 
 
-def column_expr(name: str, declared: str) -> str:
-    """Coluna da view sobre o SQLite: DECIMAL(p,s) e BOOLEAN declarados voltam ao tipo (o DuckDB le DOUBLE/BIGINT)."""
+def declared_type(name: str, declared: str) -> tuple[str, str] | None:
+    """(tipo, flag) de uma coluna DECIMAL(p,s) ou BOOLEAN declarada no SQLite; None nas outras. O flag (SQL do SQLite)
+    da 1 quando um valor guardado nao cabe no tipo: o SQLite nao impoe o tipo declarado e o CAST mudaria o valor."""
+    column = quote(name)
     decimal = _DECIMAL.fullmatch(declared or "")
     if decimal:
-        kind = f"DECIMAL({min(int(decimal[1]), 38)},{min(int(decimal[2]), int(decimal[1]), 38)})"
-    elif _BOOLEAN.fullmatch(declared or ""):
-        kind = "BOOLEAN"
-    else:
-        return quote(name)
-    return f"CAST({quote(name)} AS {kind}) AS {quote(name)}"
+        p, s = min(int(decimal[1]), 38), min(int(decimal[2]), int(decimal[1]), 38)
+        limit = 10 ** (p - s) if p - s <= 18 else f"1e{p - s}"
+        return f"DECIMAL({p},{s})", (
+            f"max(CASE WHEN {column} IS NULL THEN 0 WHEN typeof({column}) NOT IN ('integer', 'real') THEN 1"
+            f" WHEN abs({column}) >= {limit} THEN 1 WHEN round({column}, {s}) <> {column} THEN 1 ELSE 0 END)")
+    if _BOOLEAN.fullmatch(declared or ""):
+        return "BOOLEAN", f"max(CASE WHEN {column} IS NULL OR {column} IN (0, 1) THEN 0 ELSE 1 END)"
+    return None
+
+
+def column_expr(name: str, declared: str) -> str:
+    """Coluna da view sobre o SQLite: DECIMAL(p,s) e BOOLEAN declarados voltam ao tipo (o DuckDB le DOUBLE/BIGINT)."""
+    typed = declared_type(name, declared)
+    return f"CAST({quote(name)} AS {typed[0]}) AS {quote(name)}" if typed else quote(name)
 
 
 def sqlite_views(path: str) -> list[tuple[str, str, str | None, bool]]:
     """(nome, SELECT ..., SELECT com o rowid na coluna MARK_KEY ou None, precisa de view) de cada tabela e view do
     SQLite, lidas por source_db, com os tipos declarados. Sem rowid: view e tabela WITHOUT ROWID. Precisa de view: uma
-    coluna DECIMAL/BOOLEAN (o cast) ou uma view do SQLite (o DuckDB nao da as colunas dela no information_schema)."""
+    coluna DECIMAL/BOOLEAN (o cast) ou uma view do SQLite (o DuckDB nao da as colunas dela no information_schema).
+    Uma coluna DECIMAL/BOOLEAN so ganha o tipo quando todo valor guardado cabe nele (uma consulta por tabela)."""
     lite = sqlite3.connect(Path(path).as_uri() + "?mode=ro", uri=True)
     try:
         found = lite.execute(
@@ -176,7 +187,12 @@ def sqlite_views(path: str) -> list[tuple[str, str, str | None, bool]]:
         views = []
         for name, rowid, is_view in found:
             columns = lite.execute(f"PRAGMA table_info({quote(name)})").fetchall()
-            exprs = [column_expr(column[1], column[2]) for column in columns]
+            typed = [declared_type(column[1], column[2]) for column in columns]
+            flags = [kind[1] for kind in typed if kind]
+            # 1 = um valor nao cabe: a coluna fica sem o CAST, como sem o tipo (tabela vazia da NULL: cabe)
+            misfit = iter(lite.execute(f"SELECT {', '.join(flags)} FROM {quote(name)}").fetchone() if flags else ())
+            exprs = [column_expr(column[1], column[2]) if kind and next(misfit) != 1 else quote(column[1])
+                     for column, kind in zip(columns, typed)]
             select = ", ".join(exprs) or "*"
             keyed = f"SELECT rowid AS {MARK_KEY}, {select} FROM source_db.{quote(name)}" if rowid else None
             cast = exprs != [quote(column[1]) for column in columns]

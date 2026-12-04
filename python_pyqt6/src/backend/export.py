@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import sqlite3
+import tempfile
 import threading
 import uuid
 from contextlib import contextmanager
@@ -186,11 +187,11 @@ def export_csv_folder(
     """Um <nome>.csv por item em folder; devolve o numero de itens. Ficam prontos numa pasta temporaria dentro de
     folder e so no fim vao para os seus nomes: cancelada ou com erro no meio, a exportacao nao deixa parte deles nem
     troca os que ja estavam la (como no Go; 1.5.1)."""
-    tmp = folder / f".mdb2sql-export-{uuid.uuid4().hex[:12]}"
     files = csv_names([name for name, *_ in sheets])
+    with _cannot_write():
+        tmp = Path(tempfile.mkdtemp(prefix=".mdb2sql-export-", dir=folder))
+    kept = False  # um passo do desfazer falhou: a pasta temporaria guarda os arquivos antigos e fica
     try:
-        with _cannot_write():
-            tmp.mkdir()
         for done, ((name, query, params), file) in enumerate(zip(sheets, files)):
             _check(cancel)
             progress(done, len(sheets), name)
@@ -206,14 +207,24 @@ def export_csv_folder(
                 for file in files:
                     os.replace(tmp / file, folder / file)
                     moved.append(file)
-            except OSError:
+            except OSError as error:
+                # desfaz todos, sem parar no primeiro que falha
                 for file in moved:
-                    (folder / file).unlink(missing_ok=True)
+                    try:
+                        (folder / file).unlink(missing_ok=True)
+                    except OSError:
+                        kept = True
                 for file in backups:
-                    os.replace(tmp / f"{file}.old", folder / file)
+                    try:
+                        os.replace(tmp / f"{file}.old", folder / file)
+                    except OSError:
+                        kept = True
+                if kept:  # a linha abaixo da de "nao foi possivel gravar" diz onde estao os antigos
+                    raise type(error)(f"{tr('error.old_files_kept', path=tmp)}\n{error}") from error
                 raise
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        if not kept:
+            shutil.rmtree(tmp, ignore_errors=True)
     progress(len(sheets), len(sheets), "")
     return len(sheets)
 

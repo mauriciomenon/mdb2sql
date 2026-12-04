@@ -227,7 +227,45 @@ def test_sqlite_declared_decimal_and_boolean_keep_their_type(tmp_path: Path) -> 
         ]
 
 
-SAMPLE = Path(__file__).with_name("data") / "sample.mdb"  # gerado por tests/data/make_sample_mdb.py
+def test_sqlite_declared_type_only_when_every_value_fits(tmp_path: Path) -> None:
+    # o SQLite nao impoe o tipo declarado: o CAST mudaria 1.239 (b) para 1.24 e 2 e -1 (g) para true, e 1e6 em
+    # DECIMAL(5,2) (c) dava erro de conversao na tabela inteira; essas colunas ficam como sem o tipo (DOUBLE, BIGINT)
+    from backend.export import export_database, export_result
+
+    source = tmp_path / "fit.sqlite"
+    with sqlite3.connect(source) as conn:
+        conn.execute("CREATE TABLE t (id INTEGER, a DECIMAL(10,2), b DECIMAL(10,2), c DECIMAL(5,2), f BOOLEAN,"
+                     " g BOOLEAN)")
+        conn.execute("INSERT INTO t VALUES (1, 1.5, 1.239, 1e6, 1, 2), (2, NULL, 2, 3, 0, -1)")
+    conn.close()
+    types = {"id": "BIGINT", "a": "DECIMAL(10,2)", "b": "DOUBLE", "c": "DOUBLE", "f": "BOOLEAN", "g": "BIGINT"}
+    with DBManager(str(source)) as manager:
+        export_result(manager, "SELECT * FROM t ORDER BY id", "t", tmp_path / "t.csv", lambda *_a: None)
+        assert manager.column_types()["t"] == types
+        for suffix in (".sqlite", ".duckdb"):
+            export_database(manager, tmp_path / f"saved{suffix}", lambda *_a: None)
+    assert (tmp_path / "t.csv").read_text(encoding="utf-8-sig").splitlines() == [
+        "id,a,b,c,f,g", "1,1.50,1.239,1000000.0,True,2", "2,,2.0,3.0,False,-1"]
+    cells = []
+    for path in (source, tmp_path / "saved.sqlite"):
+        lite = sqlite3.connect(path)
+        cells.append(lite.execute("SELECT typeof(id), id, typeof(a), a, typeof(b), b, typeof(c), c, typeof(f), f,"
+                                  " typeof(g), g FROM t ORDER BY id").fetchall())
+        lite.close()
+    # salvo: id, a e f com a classe e o valor da origem; b, c e g com o valor (2 == 2.0) na classe de hoje do tipo
+    assert cells == [
+        [("integer", 1, "real", 1.5, "real", 1.239, "integer", 1000000, "integer", 1, "integer", 2),
+         ("integer", 2, "null", None, "integer", 2, "integer", 3, "integer", 0, "integer", -1)],
+        [("integer", 1, "real", 1.5, "real", 1.239, "real", 1000000.0, "integer", 1, "integer", 2),
+         ("integer", 2, "null", None, "real", 2.0, "real", 3.0, "integer", 0, "integer", -1)]]
+    with DBManager(str(tmp_path / "saved.duckdb")) as saved:
+        assert saved.column_types()["t"] == types
+        assert saved.query_table("t") == [
+            {"id": 1, "a": Decimal("1.50"), "b": 1.239, "c": 1000000.0, "f": True, "g": 2},
+            {"id": 2, "a": None, "b": 2.0, "c": 3.0, "f": False, "g": -1}]
+
+
+SAMPLE =Path(__file__).with_name("data") / "sample.mdb"  # gerado por tests/data/make_sample_mdb.py
 SAMPLE_ROWS = [
     (1, "U9A", "EXCITACIÓN TENSIÓN DE CAMPO", 2316.0, Decimal("18.0000"), 7, 200, True,
      datetime(2026, 7, 14, 10, 11, 12), b"\x00\x01\xff", "a"),
