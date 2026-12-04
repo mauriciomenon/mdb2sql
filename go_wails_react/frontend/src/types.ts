@@ -134,4 +134,5 @@ declare global {
 
 export type LogLevel = 'info' | 'warn' | 'error';
 // sql: an error of the SQL tab; cleared: a later query ran fine, so the status bar no longer shows it
-export type LogEntry = { line: string; text: string; level: LogLevel; sql?: boolean; cleared?: boolean };
+// tip: the whole text when the status bar shows a shorter line (the tip of the bar, as Python)
+export type LogEntry = { line: string; text: string; level: LogLevel; sql?: boolean; cleared?: boolean; tip?: string };

@@ -504,7 +504,7 @@ func (a *App) validateDatabasePath(dbPath string) (string, error) {
 	// Valida extensao do arquivo no caminho final
 	ext := strings.ToLower(filepath.Ext(resolvedPath))
 	if _, ok := allowedExts[ext]; !ok {
-		return "", errors.New(i18n.T("err.unsupported", ext))
+		return "", fmt.Errorf("%s: %s", i18n.T("err.openFailed"), i18n.T("err.unsupported", ext)) // the prefix of the other 3
 	}
 
 	return resolvedPath, nil

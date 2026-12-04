@@ -6,6 +6,7 @@ import { cellText, MATCHES, REPORT_FORMATS, ROW_LIMITS, rowToTsv, SCOPES, TABLE_
 
 export function useActions(app: WithDatabase) {
   const { busy, dbName, defaultMatch, defaultScope, filters, lang, limit, logLines, logOpen, openMenu, querying } = app;
+  const { pathText } = app;
   const { scope, searchRef, sel, selectedTable, setColsOpen, setMenu, setOnlyMarked, setOpenMenu } = app;
   const { setPrefsOpen, setScope, setView, showNull, sql, sqlRef, t, tables, termsRef, theme, toggleFavorite } = app;
   const { view, viewName, copyLog, copyText, toggleLog, chooseDefaultMatch, chooseDefaultScope, chooseLang } = app;
@@ -40,7 +41,7 @@ export function useActions(app: WithDatabase) {
   const fileItems: MenuItem[] = [
     // off while a file opens, as the Open... button and the shortcuts (the opening leaves the menus free, decision 5)
     { label: t('menu.open'), kbd: 'Ctrl+O', on: !busy, run: () => loadDatabase() },
-    { label: t('menu.openTyped'), on: !busy, run: openTyped },
+    { label: t('menu.openTyped'), on: !busy && !!pathText.trim(), run: openTyped }, // needs a path, as Python and Tauri
     { label: t('menu.reopen'), kbd: 'F5', on: !busy, run: reload },
     { sep: true },
     // off too while another file opens: their job would take the place, and the Cancel, of the opening
@@ -75,7 +76,9 @@ export function useActions(app: WithDatabase) {
     { label: t('menu.goTables'), kbd: 'Ctrl+T', on: tables.length > 0, run: goTables },
     { label: t('fav.toggle'), kbd: 'Ctrl+D', on: !!selectedTable, run: () => toggleFavorite(selectedTable) },
     { sep: true },
-    { label: t('menu.runSql'), kbd: 'Ctrl+Enter', on: view === 'sql' && !!sql.trim() && !querying, run: () => runSql() },
+    // as the Run button: a file open, no job (an opening ran it on the old file) and SQL in the box; from any tab, in the
+    // SQL tab (as Tauri and Zig)
+    { label: t('menu.runSql'), kbd: 'Ctrl+Enter', on: !!dbName && !busy && !!sql.trim() && !querying, run: () => (showView('sql'), runSql()) },
     // the Templates... list of the SQL tab; after this click's own handlers, which close every menu
     { label: t('sql.templates'), on: !!dbName, run: () => (showView('sql'), setTimeout(() => setOpenMenu('sqlTpl'))) },
     { label: t('terms.run'), kbd: 'Enter', on: view === 'terms' && canSearchTerms, run: runTerms },

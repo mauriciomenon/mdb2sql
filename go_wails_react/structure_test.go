@@ -16,7 +16,7 @@ import (
 // 1.5.1: mais as da abertura em dois passos (o banco anterior fica se a nova falha); ela saiu do app.go (open.go). E
 // a linha do "All files" no Abrir (app.go), como nas outras 3.
 func TestStructureCaps(t *testing.T) {
-	caps := map[string]int{"source": 9592, "tests": 8239, "app.go": 998, "frontend/src/App.tsx": 299}
+	caps := map[string]int{"source": 9689, "tests": 8293, "app.go": 998, "frontend/src/App.tsx": 299}
 	lines := func(path string) int {
 		b, err := os.ReadFile(path)
 		if err != nil {

@@ -7,7 +7,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import { vi, beforeEach } from 'vitest';
 import App from './App.tsx';
 import { columnCellWidth } from './dialogs';
-import { aboutLines, clampLogHeight, clipText, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, termLines, groupDigits, rowKey, rowToTsv, searchRows, sqlTemplates, statusLine, tsvField, withFilter, withTemplate } from './logic';
+import { aboutLines, clampLogHeight, clipText, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, termLines, groupDigits, rowKey, rowToTsv, searchRows, sqlTemplates, statusLine, statusSummary, tsvField, withFilter, withTemplate } from './logic';
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
 const tables = ['RANGER_SOACCU', 'RANGER_SOGEN'];
@@ -79,9 +79,9 @@ const menuTree = (menuEl) =>
 
 // opens a database as a path typed in the path bar and Enter (Open..., F5 and File > Reopen with nothing open are the
 // file dialog since standard 14); the field found by its class, in any language
-const openDefault = () => {
+const openDefault = (path = 'C:\\data\\sample.duckdb') => {
   const field = document.querySelector('.pathbar input');
-  fireEvent.change(field, { target: { value: 'C:\\data\\sample.duckdb' } });
+  fireEvent.change(field, { target: { value: path } });
   fireEvent.keyDown(field, { key: 'Enter' });
 };
 
@@ -185,6 +185,10 @@ describe('App IPC flow', () => {
     // Enter on an empty field opens the file dialog, never an empty path
     const calls = bridge.LoadDatabase.mock.calls.length;
     fireEvent.change(field, { target: { value: '  ' } });
+    // File > Open the typed path needs a path in the field, as Python and Tauri (audit 1.5.1: it opened the dialog)
+    fireEvent.click(screen.getByRole('button', { name: 'File' }));
+    expect(screen.getByRole('menuitem', { name: 'Open the typed path' })).toBeDisabled();
+    fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.keyDown(field, { key: 'Enter' });
     await waitFor(() => expect(SelectDatabase).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(bridge.LoadDatabase).toHaveBeenCalledTimes(calls + 1));
@@ -242,6 +246,26 @@ describe('App IPC flow', () => {
   });
 
   // standard items 20 and 28: the shortcuts of the menus
+  // audit 1.5.1: F5 (the same file again) keeps the open table and its Data search, as Python (it went back to the first
+  // table with nothing searched); another file starts clean
+  it('F5 keeps the open table and its search, as Python', async () => {
+    const DatabasePath = vi.fn(async () => 'C:\\data\\db.duckdb');
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, DatabasePath } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByText(/^RANGER_SOGEN/));
+    await waitFor(() => expect(bridge.GetTableData.mock.lastCall[0]).toBe('RANGER_SOGEN'));
+    fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+    fireEvent.change(screen.getByLabelText('Search the table'), { target: { value: 'alp' } });
+    await waitFor(() => expect(bridge.GetTableData.mock.lastCall[3]).toBe('alp'));
+    fireEvent.keyDown(window, { key: 'F5' });
+    await waitFor(() => expect(bridge.LoadDatabase).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(bridge.GetTableData.mock.lastCall.slice(0, 4)).toEqual(['RANGER_SOGEN', 100, [], 'alp']));
+    expect(screen.getByLabelText('Search the table')).toHaveValue('alp');
+    expect(screen.getByRole('radio', { name: 'This table' })).toHaveAttribute('aria-checked', 'true'); // not the saved default
+  });
+
   it('has the shortcuts Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+W, Ctrl+F, Ctrl+T, F5, Ctrl+Q and Ctrl+1/2/3/4', async () => {
     const SelectDatabase = vi.fn(async () => '');
     const DatabasePath = vi.fn(async () => 'C:\\data\\db.duckdb');
@@ -827,7 +851,7 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
     fireEvent.change(screen.getByLabelText('Filter 2 tables'), { target: { value: 'gen' } });
 
-    openDefault();
+    openDefault('C:\\data\\other.duckdb'); // another file (the same one again, F5, keeps them, as Python)
     await waitFor(() => expect(bridge.LoadDatabase).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], '', 0, '', false));
     expect(screen.getByLabelText('Search the table')).toHaveValue('');
@@ -1136,11 +1160,13 @@ describe('App IPC flow', () => {
     expect(screen.getByRole('status')).toHaveAttribute('title', exportError); // the tip of the line the bar may cut
     tableFails = true;
     fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Error loading table: Catalog Error: Table with name x does not exist!'));
+    // the line without the engine's error kind, as Python (1.5.1); the whole text in the tip and the log
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Error loading table: Table with name x does not exist!'));
+    expect(screen.getByRole('status')).toHaveAttribute('title', 'Error loading table: Catalog Error: Table with name x does not exist!');
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
     fireEvent.change(screen.getByLabelText('Advanced Search'), { target: { value: 'x' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Error: Catalog Error: boom'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Error: boom'));
     expect(LANGS.map((l) => translate(l, 'export.failed', 'x'))).toEqual(['Export failed: x', 'Falha na exportação: x', 'Error al exportar: x']);
     const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
@@ -1695,6 +1721,8 @@ describe('App IPC flow', () => {
     expect(statusLine(entries, 0, 'ok', '')).toEqual({ text: 'e', level: 'error', unread: 2 });
     expect(statusLine(entries, 2, 'ok', '')).toEqual({ text: 'ok', level: 'info', unread: 0 });
     expect(statusLine(entries.slice(0, 1), 0, 'ok', '')).toEqual({ text: 'w', level: 'warn', unread: 1 });
+    // the status bar without the engine's error kind, as the Python (audit 1.5.1); the log keeps the whole text
+    expect(statusSummary('Could not open the file: Invalid Error: no such table: main.gone\nmore')).toBe('Could not open the file: no such table: main.gone');
   });
 
   // standard item 16: the SQL field starts empty with the hint; a query that runs fine takes the earlier error off the
@@ -2021,7 +2049,7 @@ describe('App IPC flow', () => {
 
     // another file keeps them by name; a name the file does not have is not shown
     LoadDatabase.mockImplementation(async () => ['RANGER_SOGEN', 'RANGER_SOSTAT']);
-    openDefault();
+    openDefault('C:\\data\\other.duckdb');
     await waitFor(() => expect(names()).toEqual(['★ RANGER_SOSTAT', 'RANGER_SOGEN']));
     fireEvent.contextMenu(within(list).getByRole('button', { name: 'RANGER_SOSTAT' }));
     fireEvent.click(item('Remove from favorites'));
@@ -2070,9 +2098,14 @@ describe('App IPC flow', () => {
     await idle();
 
     fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+    // Run and View > Run SQL: off with an empty box; the menu item runs from any tab, in the SQL tab (audit 1.5.1)
+    fireEvent.change(screen.getByLabelText('SQL'), { target: { value: '  ' } });
+    expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('SQL'), { target: { value: 'select 1' } });
+    fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
     pick('View', 'Run SQL');
     await waitFor(() => expect(RunQuery).toHaveBeenCalledWith('select 1', 100));
+    expect(screen.getByRole('tab', { name: 'SQL' })).toHaveAttribute('aria-selected', 'true');
     await screen.findByText(/SQL result: 1 row/);
     pick('Export...', 'SQL result', 'CSV...');
     await waitFor(() => expect(ExportQuery).toHaveBeenCalledWith('select 1', 'csv'));

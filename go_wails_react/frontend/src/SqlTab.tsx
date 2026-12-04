@@ -46,7 +46,7 @@ export function useSql(app: WithSettings) {
 // the SQL box, Templates... (a menu: the template goes to the box, never runs) and Run (Ctrl+Enter) or Cancel
 export function SqlBar({ app }: { app: AppCtx }) {
   const { querying, setSql, sql, sqlError, sqlRef, t, view, runSql, bridge } = app;
-  const { openMenu, schema, shownTable, toggleMenu } = app;
+  const { openMenu, schema, shownTable, toggleMenu, busy, dbName } = app;
   const insert = (tpl: string) => {
     setSql(withTemplate(sql, tpl));
     sqlRef.current?.focus();
@@ -82,7 +82,7 @@ export function SqlBar({ app }: { app: AppCtx }) {
                 <Sized text={t('sql.cancel')} all={SAME_BUTTONS} />
               </button>
             ) : (
-              <button onClick={() => runSql()} title="Ctrl+Enter">
+              <button onClick={() => runSql()} title="Ctrl+Enter" disabled={busy || !dbName || !sql.trim()}>
                 <Sized text={t('sql.run')} all={SAME_BUTTONS} />
               </button>
             )}

@@ -82,6 +82,36 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   type of the Zig version also listed .db files.
 - Tauri and Zig versions: in the Preferences windows the OK and Cancel buttons are as far from the last item as in
   the Python and Go versions; they were closer.
+- The four versions, SQL tab: EXPLAIN runs only alone, on one read-only command and with no comment, as in the Tauri
+  version. In the Python, Go and Zig versions an EXPLAIN ANALYZE of a COPY ... TO wrote the file. A PIVOT without
+  its list of values runs as a read in the four versions; a table made with CREATE ... AS PIVOT is not kept.
+- Zig version, SQL tab: the export of the result of a PIVOT runs it as the tab does and leaves no table behind.
+- Tauri version: a SQLite column declared INTEGER or FLOAT is read as a 64-bit number, as in the other versions; a
+  value above 2147483647 put the whole table in text and a FLOAT value lost digits.
+- Python version: Save as SQLite keeps the fraction of a second of a date and time (12:00:00.5), as in the other
+  versions; it was dropped.
+- Go and Tauri versions: in a table with few columns each column is as wide as its content, as in the Python and Zig
+  versions; the first column took up to half of the grid.
+- Go version: the status bar shows an error without the kind the engine gives it ("Catalog Error:", "Invalid
+  Error:"), as in the Python version; its tip and the Log keep the whole text. A file of a type it does not open
+  gives "Could not open the file: Unsupported database format: ...", as in the other versions.
+- Python, Tauri and Zig versions open with the same window size as the Go version (1280 x 800 on Windows, 1264 x
+  761 inside the frame).
+- Python, Go and Zig versions, SQL tab: Run and View > Run SQL are off while the box is empty, as in the Tauri
+  version. Go version: View > Run SQL from another tab goes to the SQL tab.
+- Go and Zig versions: File > Open the typed path needs a path in the field, as in the Python and Tauri versions;
+  with the field empty it showed the file box.
+- Go, Tauri and Zig versions: F5 (File > Reopen) keeps the open table, its search, its value filters and hidden
+  columns and the search scope, as in the Python version; it went back to the first table with no search. Another
+  file starts with none of them.
+- Zig version: a path that does not exist, a file type it does not read or a missing Access reader leave the open
+  file whole and on the screen, as in the other versions; it stayed half open under the name of the new file.
+- Zig version: Cancel at the very end of an Access opening deletes the converted file; Exit then asked about saving
+  a file that was not open.
+- Zig version, SQL tab: one command with a comment after its ";" shows dates and decimals as text; they showed "(not
+  text)".
+- Go and Zig versions, SQL tab: a command that attaches a file is refused also after a text E'...' with \' in it.
+- Zig version on Linux: the Open dialog lists the file types one by one and All files, as on Windows.
 
 ## 1.5.0 (2026-12-03)
 

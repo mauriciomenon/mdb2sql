@@ -3,22 +3,25 @@ import { useRef } from 'react';
 import './StatusBar.css';
 import type { AppCtx, State } from './App';
 import type { LogLevel } from './types';
-import { clampLogHeight, clipText, firstLine, logLine, statusLine } from './logic';
+import { clampLogHeight, clipText, firstLine, logLine, statusLine, statusSummary } from './logic';
 
 export function useStatus(app: State) {
   const { error, logLines, logOpen, readMark, setErrorText, setLogLines, setLogOpen, setReadMark } = app;
   const { jobCancelled, setStatusText, status, t } = app;
   // the log keeps the full text; short = the one line the status bar shows for it
-  const addLog = (text: string, level: LogLevel = 'info', short = firstLine(text), sql = false) =>
-    setLogLines((old) => [...old, { line: logLine(text), text: short, level, sql }]);
+  const addLog = (text: string, level: LogLevel = 'info', short = firstLine(text), sql = false, tip?: string) =>
+    setLogLines((old) => [...old, { line: logLine(text), text: short, level, sql, ...(tip && { tip }) }]);
   // every status and error also goes to the Log panel
   const setStatus = (text: string) => {
     setStatusText(text);
     addLog(text);
   };
-  const setError = (text: string, short = firstLine(text)) => {
-    setErrorText(short);
-    if (text) addLog(text, 'error', short);
+  // the line without the engine's error kind, as Python; then the whole text is the tip of the bar (an own short line,
+  // as the SQL error's, keeps the line as tip: the text beside Run has the whole one)
+  const setError = (text: string, short?: string) => {
+    const line = short ?? statusSummary(text);
+    setErrorText(line);
+    if (text) addLog(text, 'error', line, false, short === undefined && line !== text ? text : undefined);
   };
   // collapse/expand (log header arrow, status bar, View > Log, Ctrl+L); the app always opens with it collapsed
   // (standard 18d). What was in the log when it is opened or closed counts as read.
@@ -61,7 +64,7 @@ export function useStatus(app: State) {
   };
   const copyLog = () => copyText(logLines.map((e) => e.line).join('\r\n'), t('copied.log'));
   // log collapsed: the most important unread line (error, then warning) takes the status bar
-  const shownStatus = logOpen ? { text: error || status, level: error ? 'error' : 'info', unread: 0 } : statusLine(logLines, readMark, status, error);
+  const shownStatus = logOpen ? { text: error || status, tip: undefined, level: error ? 'error' : 'info', unread: 0 } : statusLine(logLines, readMark, status, error);
   return { addLog, setStatus, setError, logCount, toggleLog, copyText, fail, failAs, warn, cancelJob, copyLog, shownStatus };
 }
 
@@ -116,7 +119,7 @@ export function StatusBar({ app }: { app: AppCtx }) {
   // once (Esc asks first). Go sends the index (from 0) of the table it converts: the text counts 1..N, as the others
   const load = job?.kind === 'load' && job.what ? job : null;
   const loadText = load && (p?.label ? t('job.converting', load.what, p.done + 1, p.total, p.label) : t('job.opening', load.what));
-  const shownStatus = loadText ? { text: loadText, level: 'info', unread: app.shownStatus.unread } : app.shownStatus;
+  const shownStatus = loadText ? { text: loadText, tip: undefined, level: 'info', unread: app.shownStatus.unread } : app.shownStatus;
   return (
     <footer
       className="statusbar"
@@ -135,7 +138,7 @@ export function StatusBar({ app }: { app: AppCtx }) {
         className={shownStatus.level === 'error' ? 'status error' : shownStatus.level === 'warn' ? 'status warn' : 'status'}
         role="status"
         aria-live="polite"
-        title={shownStatus.text} // the whole line when the bar cuts it with "…"
+        title={shownStatus.tip ?? shownStatus.text} // the whole text when the bar cuts it with "…" or shows a shorter line
         onClick={() => !logOpen && !window.getSelection()?.toString() && toggleLog(true)}
       >
         {shownStatus.text}

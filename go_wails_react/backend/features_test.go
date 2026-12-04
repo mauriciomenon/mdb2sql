@@ -70,6 +70,21 @@ func eachFeatureDB(t *testing.T, test func(t *testing.T, m *DBManager, source st
 
 func noProgress(int, int, string) {}
 
+// 1.5.1 (audit): E'...' (the backslash escapes), $$...$$, $tag$...$tag$ and nested /* */ are text or comment, as in
+// DuckDB: a writing function after them is a call (refused), inside them it is not
+func TestCalledFunctionsKnowsEveryText(t *testing.T) {
+	for q, refused := range map[string]bool{
+		`SELECT E'\'' AS a, * FROM sqlite_attach('x')`: true, `SELECT $$'$$ AS a, * FROM sqlite_attach('x')`: true,
+		`SELECT $t$'$t$ AS a, * FROM sqlite_attach('x')`: true, `SELECT 1 AS a$$, * FROM sqlite_attach('x')`: true,
+		`SELECT 1 /* a /* b */ sqlite_attach( */`: false, `SELECT E'\' sqlite_attach(' AS a`: false,
+		`SELECT $$ sqlite_attach('x') $$`: false,
+	} {
+		if got := checkFunctions(q) != nil; got != refused {
+			t.Errorf("%s: refused %v, want %v", q, got, refused)
+		}
+	}
+}
+
 // section 5: the SQL tab runs reads only, classified by DuckDB's statement type; nothing else runs at all, and the
 // file, its copy and the in-memory catalog stay as they were
 func TestSQLTabIsReadOnly(t *testing.T) {
@@ -103,6 +118,11 @@ func TestSQLTabIsReadOnly(t *testing.T) {
 			`SELECT * FROM sqlite_attach(` + quoteLiteral(filepath.Join(t.TempDir(), "outro.sqlite")) + `, overwrite=true)`,
 			`FROM SQLITE_ATTACH('x.sqlite')`, `SELECT * FROM checkpoint()`, `SELECT 1; SELECT * FROM force_checkpoint()`,
 			`SELECT * FROM (SELECT * FROM postgres_attach('dbname=x')) s`,
+			// audit 1.5.1: EXPLAIN ANALYZE runs what it explains and a COPY ... TO wrote the file (the read-only transaction
+			// does not stop it): EXPLAIN only of a query, alone and without a comment, as Tauri
+			`EXPLAIN ANALYZE COPY pontos TO ` + quoteLiteral(target), `explain analyse copy (select 1) to ` + quoteLiteral(target),
+			`EXPLAIN (ANALYZE) COPY pontos TO ` + quoteLiteral(target), `EXPLAIN ANALYZE /* x */ COPY pontos TO ` + quoteLiteral(target),
+			`EXPLAIN ANALYZE SELECT 1; SELECT 2`, `EXPLAIN (FORMAT 'json') SELECT 1`,
 		} {
 			if _, err := m.RunQuery(ctx, q, 10); err == nil || err.Error() != refused {
 				t.Errorf("write not refused: %s: %v", q, err)

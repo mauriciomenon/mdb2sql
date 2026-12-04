@@ -11,6 +11,7 @@ export function useDatabase(app: WithDialogs) {
   const { setResultSql, setRows, setSchema, setScope, setSearch, setSel, setSelectedTable, setShownTable, setSource, setSqlError } = app;
   const { setStatusText, setTableFilter, setTables, setTableSearch, setTermsRes, setTermsTable, sqlReq, t } = app;
   const { tableReq, termsReq, tn, fail, setError, setStatus, loadTable, save, jobCancelled, warn, cancelJob } = app;
+  const { selectedTable, filters, tableSearch } = app;
   // nothing of the previous file may survive: pending answers, rows, SQL result and what Export would write
   function clearDatabase() {
     tableReq.current++;
@@ -128,6 +129,8 @@ export function useDatabase(app: WithDialogs) {
   // another file (or the same one again, F5): the open one is left without a question (Go deletes its unsaved SQLite),
   // but only when the new one has opened: a wrong path, a failed or a cancelled opening leave it on the screen (1.5.1)
   async function openPath(path: string) {
+    // F5 (the same file again): the open table, its search, value filters, hidden columns and the scope stay, as Python
+    const before = { path: openedPath, table: selectedTable, filters, find: tableSearch };
     setError('');
     if (path) setPathText(path);
     jobCancelled.current = false;
@@ -159,15 +162,19 @@ export function useDatabase(app: WithDialogs) {
         .then((c) => req === countReq.current && c && setCounts(Object.fromEntries(tableList.map((tb, i) => [tb, c[i]]))))
         .catch((err) => req === countReq.current && fail(err));
       // another file starts clean: no table list filter, no Data search, the search scope of Settings
-      setFilter('');
-      setTableFilter('');
-      setSearch('');
-      setTableSearch('');
-      setScope(defaultScopeRef.current);
+      const same = !!before.path && opened === before.path;
+      if (!same) {
+        setFilter('');
+        setTableFilter('');
+        setSearch('');
+        setTableSearch('');
+        setScope(defaultScopeRef.current);
+      }
       // the Advanced Search scope stays as chosen (saved default or this run's Preferences), as Python and Tauri: it
       // was forced to "All tables" on every open, losing a saved "This table" (review 1.4.1)
       setStatus(tn('status.loaded', tableList.length, name, tableList.length));
-      if (tableList.length > 0) await loadTable(tableList[0], limit, undefined, '');
+      const kept = same && tableList.includes(before.table);
+      if (tableList.length > 0) await loadTable(kept ? before.table : tableList[0], limit, kept ? before.filters : undefined, same ? before.find : '');
     } catch (err) {
       if (jobCancelled.current) warn(t('status.openCancelled', path.split(/[\\/]/).pop())); // cancelled: a warning (GO-A12)
       else fail(err, t('status.loadError'));

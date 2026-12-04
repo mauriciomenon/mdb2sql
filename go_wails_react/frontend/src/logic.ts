@@ -171,6 +171,8 @@ export const firstLine = (s: string) => s.split(/\r?\n/).find((l) => l.trim() !=
 // Engine error of the SQL tab in one line: 'Parser Error: syntax error at or near "selec"\n\nLINE 1...' becomes
 // 'syntax error at or near "selec"'
 export const sqlErrorSummary = (s: string) => firstLine(s).replace(/^[A-Za-z ]*Error:\s*/, '');
+// Status bar line of an error without the engine's error kind, as the Python ('...: Invalid Error: x' -> '...: x')
+export const statusSummary = (s: string) => firstLine(s).replace(/: (?:[A-Z][a-z]+ )+Error: /, ': ');
 
 // Log panel height: about 10% of the window, at least 3 lines of the 13 px log font, at most 25% of the window
 export const LOG_MIN = 68;
@@ -180,7 +182,7 @@ export const clampLogHeight = (h: number, windowHeight: number) => Math.round(Ma
 export function statusLine(entries: LogEntry[], readMark: number, status: string, error: string) {
   const unread = entries.slice(readMark).filter((e) => e.level !== 'info' && !e.cleared);
   const pick = unread.findLast((e) => e.level === 'error') ?? unread.findLast((e) => e.level === 'warn');
-  return { text: pick?.text ?? (error || status), level: pick?.level ?? (error ? 'error' : 'info'), unread: unread.length };
+  return { text: pick?.text ?? (error || status), tip: pick?.tip, level: pick?.level ?? (error ? 'error' : 'info'), unread: unread.length };
 }
 
 export function getWailsBridge(t: T) {

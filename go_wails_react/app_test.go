@@ -291,6 +291,8 @@ func TestValidateDatabasePath_RejectsUnsupportedExt(t *testing.T) {
 
 	if _, err := app.validateDatabasePath(tmp.Name()); err == nil {
 		t.Fatalf("expected error for unsupported extension")
+	} else if want := i18n.T("err.openFailed") + ": " + i18n.T("err.unsupported", ".txt"); err.Error() != want {
+		t.Errorf("message %q, want %q (the prefix of the other three)", err, want) // audit 1.5.1
 	}
 }
 

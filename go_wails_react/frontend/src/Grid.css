@@ -18,12 +18,27 @@ table {
 
 th,
 td {
+  width: 1px; /* each column as wide as its content: the space left goes to the empty cell after the last (as Python) */
   padding: 3px 10px; /* 27 px a row with its border, as Zig */
   line-height: 20px;
   text-align: left;
   /* no max-width: each column is as wide as its longest value (no cut fields) */
   white-space: nowrap;
   border-bottom: 1px solid var(--border);
+}
+
+/* the empty cell after the last column: the row (stripe, line, header) goes on to the right edge of the grid */
+tr::after {
+  content: "";
+  display: table-cell;
+  border-bottom: 1px solid var(--border);
+}
+
+thead tr::after {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  border-bottom-width: 2px;
 }
 
 th {
