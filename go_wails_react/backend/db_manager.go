@@ -225,7 +225,8 @@ func typedSQLite(setup []string) (*sql.DB, map[string]string, error) {
 
 // sqliteViews: the CREATE VIEW of every table and view of the SQLite file attached as src, or none when no column
 // needs a cast and the file has no view. keyed: per table with a rowid (not WITHOUT ROWID, not a view), the SELECT of
-// its view with that rowid first as mdb2sql_id: the view has none, and the marks need it (as Python)
+// its view with that rowid first as mdb2sql_id: the view has none, and the marks need it (as Python). A column keeps
+// its declared DECIMAL/BOOLEAN only when every value fits (SQLite does not enforce it): one query per such table
 func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
 	q := `SELECT m.name AS tbl, m.type AS kind, p.name AS col, p.type AS decl,
 		m.type = 'table' AND upper(m.sql) NOT LIKE '%WITHOUT ROWID%' AS has_rowid FROM sqlite_master m, pragma_table_info(m.name) p
@@ -236,7 +237,8 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
 	}
 	defer rows.Close()
 	var names []string
-	exprs, rowID, needed := map[string][]string{}, map[string]bool{}, false
+	exprs, casts, flags := map[string][]string{}, map[string][]string{}, map[string][]string{}
+	rowID, needed := map[string]bool{}, false
 	for rows.Next() {
 		var table, kind, col, declared string
 		var hasRowID bool
@@ -246,12 +248,41 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
 		if exprs[table] == nil {
 			names = append(names, table)
 		}
-		expr := columnExpr(col, declared)
-		exprs[table], rowID[table] = append(exprs[table], expr), hasRowID
-		needed = needed || kind == "view" || expr != quoteIdent(col)
+		cast, flag := columnCast(col, declared)
+		exprs[table], casts[table], rowID[table] = append(exprs[table], quoteIdent(col)), append(casts[table], cast), hasRowID
+		if flag != "" {
+			flags[table] = append(flags[table], flag)
+		}
+		needed = needed || kind == "view"
 	}
-	if err := rows.Err(); err != nil || !needed {
+	if err := rows.Err(); err != nil {
 		return nil, nil, err
+	}
+	for _, name := range names {
+		if len(flags[name]) == 0 {
+			continue
+		}
+		misfit := make([]sql.NullInt64, len(flags[name]))
+		ptrs := make([]any, len(misfit))
+		for i := range misfit {
+			ptrs[i] = &misfit[i]
+		}
+		q := "SELECT " + strings.Join(flags[name], ", ") + " FROM " + quoteIdent(name)
+		if err := db.QueryRow("SELECT * FROM sqlite_query('src', " + quoteLiteral(q) + ")").Scan(ptrs...); err != nil {
+			return nil, nil, err
+		}
+		for i, f := 0, 0; i < len(casts[name]); i++ {
+			if casts[name][i] == "" {
+				continue
+			}
+			if misfit[f].Int64 != 1 { // NULL: an empty table fits
+				exprs[name][i], needed = casts[name][i], true
+			}
+			f++
+		}
+	}
+	if !needed {
+		return nil, nil, nil
 	}
 	keyed := map[string]string{}
 	for i, name := range names {
@@ -269,17 +300,26 @@ var (
 	declaredBoolean = regexp.MustCompile(`(?i)^\s*BOOL(?:EAN)?\s*$`)
 )
 
-// columnExpr: a column of the view over a SQLite file; DECIMAL(p,s) and BOOLEAN as declared, a plain CAST as Python
-func columnExpr(name, declared string) string {
-	kind := "BOOLEAN"
+// columnCast: for a SQLite column declared DECIMAL(p,s) or BOOLEAN, its plain CAST to that type as Python, and the
+// SQLite flag (1) of a stored value that does not fit it; "", "" for any other column
+func columnCast(name, declared string) (cast, flag string) {
+	c := quoteIdent(name)
+	kind, flag := "BOOLEAN", "max(CASE WHEN "+c+" IS NULL OR "+c+" IN (0, 1) THEN 0 ELSE 1 END)"
 	if d := declaredDecimal.FindStringSubmatch(declared); d != nil {
 		p, _ := strconv.Atoi(d[1])
 		s, _ := strconv.Atoi(d[2])
-		kind = fmt.Sprintf("DECIMAL(%d,%d)", min(p, 38), min(s, p, 38))
+		p, s = min(p, 38), min(s, p, 38)
+		limit := "1e" + strconv.Itoa(p-s)
+		if p-s <= 18 {
+			limit = "1" + strings.Repeat("0", p-s)
+		}
+		kind = fmt.Sprintf("DECIMAL(%d,%d)", p, s)
+		flag = fmt.Sprintf("max(CASE WHEN %[1]s IS NULL THEN 0 WHEN typeof(%[1]s) NOT IN ('integer', 'real') THEN 1 "+
+			"WHEN abs(%[1]s) >= %[2]s THEN 1 WHEN round(%[1]s, %[3]d) <> %[1]s THEN 1 ELSE 0 END)", c, limit, s)
 	} else if !declaredBoolean.MatchString(declared) {
-		return quoteIdent(name)
+		return "", ""
 	}
-	return "CAST(" + quoteIdent(name) + " AS " + kind + ") AS " + quoteIdent(name)
+	return "CAST(" + c + " AS " + kind + ") AS " + c, flag
 }
 
 // openMemory opens an in-memory DuckDB; setup runs on every pooled connection because USE is per connection

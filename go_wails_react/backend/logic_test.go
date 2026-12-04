@@ -384,6 +384,70 @@ func TestTypedSQLiteKeepsTheRowID(t *testing.T) {
 	}
 }
 
+// REVISAO1 L (1.5.1): SQLite does not enforce a declared type, so a DECIMAL/BOOLEAN column gets it only when every
+// stored value fits; one that does not reads as without the feature (DOUBLE, BIGINT): no value changes, no table fails
+func TestDeclaredTypeOnlyWhenEveryValueFits(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE t (id INTEGER, a DECIMAL(10,2), b DECIMAL(10,2), c DECIMAL(5,2), f BOOLEAN, g BOOLEAN)")
+	write("INSERT INTO t VALUES (1, 1.5, 1.239, 1e6, 1, 2), (2, NULL, 2, 3, 0, -1)")
+	m := NewDBManager()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	schema, err := m.GetTableSchema("t")
+	var types []string
+	for _, c := range schema {
+		types = append(types, c.Name+" "+c.Type)
+	}
+	if fmt.Sprint(types, err) != "[id BIGINT a DECIMAL(10,2) b DOUBLE c DOUBLE f BOOLEAN g BIGINT] <nil>" {
+		t.Errorf("types %v (%v)", types, err)
+	}
+	rows, err := m.QueryTable("t", 10, "")
+	if fmt.Sprint(rows, err) != "[map[\x00rowid:1 a:1.50 b:1.239 c:1e+06 f:true g:2 id:1] map[\x00rowid:2 a:<nil> b:2 c:3 f:false g:-1 id:2]] <nil>" {
+		t.Errorf("grid %q (%v)", rows, err)
+	}
+	ctx, dir := context.Background(), t.TempDir()
+	out := filepath.Join(dir, "t.csv")
+	err = m.ExportTable(ctx, "t", "csv", out, noProgress, "")
+	data, _ := os.ReadFile(out)
+	if got := fmt.Sprint(string(data), err); got != "\xef\xbb\xbfid,a,b,c,f,g\r\n1,1.50,1.239,1000000,true,2\r\n2,,2,3,false,-1\r\n<nil>" {
+		t.Errorf("csv %q", got)
+	}
+	// Save as SQLite keeps every value: a typed column and id also the storage class; b and c, read as DOUBLE, are
+	// written as REAL, as any DOUBLE column (decision D-L1). Save as DuckDB has the types of the grid
+	cells := "SELECT * FROM sqlite_query('src', " + quoteLiteral(`SELECT typeof(id) || ' ' || quote(id), typeof(a) || ' ' || quote(a),
+		typeof(b) || ' ' || quote(b), typeof(c) || ' ' || quote(c), typeof(f) || ' ' || quote(f), typeof(g) || ' ' || quote(g) FROM t ORDER BY rowid`) + ")"
+	source := "[[integer 1 real 1.5 real 1.239 integer 1000000 integer 1 integer 2] [integer 2 null NULL integer 2 integer 3 integer 0 integer -1]]"
+	if got := fmt.Sprint(queryText(t, m, cells)); got != source {
+		t.Errorf("source cells %s", got)
+	}
+	want := "[[integer 1 real 1.5 real 1.239 real 1000000.0 integer 1 integer 2] [integer 2 null NULL real 2.0 real 3.0 integer 0 integer -1]]"
+	for _, format := range []string{"sqlite", "duckdb"} {
+		out := filepath.Join(dir, "saved."+format)
+		err := m.ExportDatabase(ctx, format, out, noProgress)
+		back := NewDBManager()
+		if err == nil {
+			err = back.Connect(out)
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", format, err)
+		}
+		got := ""
+		if format == "sqlite" {
+			got = fmt.Sprint(queryText(t, back, cells))
+		} else {
+			want = "[[BIGINT 1 DECIMAL(10,2) 1.50 DOUBLE 1.239 DOUBLE 1000000.0 BOOLEAN true BIGINT 2] [BIGINT 2 DECIMAL(10,2) NULL DOUBLE 2.0 DOUBLE 3.0 BOOLEAN false BIGINT -1]]"
+			got = fmt.Sprint(queryText(t, back, `SELECT concat_ws(' ', typeof(id), id, typeof(a), coalesce(a::VARCHAR, 'NULL'), typeof(b), b,
+				typeof(c), c, typeof(f), f, typeof(g), g) FROM t ORDER BY id`))
+		}
+		back.Close()
+		if got != want {
+			t.Errorf("Save as %s:\n got %s\nwant %s", format, got, want)
+		}
+	}
+}
+
 // a table whose name has a dot, quotes, a space or other signs, in a folder with a space and an apostrophe: columns,
 // rows, count, term search and export work as for any table, in a DuckDB file and in the SQLite file saved from it
 func TestOddTableNamesAndPathsWork(t *testing.T) {

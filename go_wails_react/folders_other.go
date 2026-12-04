@@ -9,8 +9,13 @@ import (
 	"path/filepath"
 )
 
-// shortcut: ~/Downloads without reading the XDG user-dirs file; the preference covers a moved folder
+// downloadsDir: XDG_DOWNLOAD_DIR of $XDG_CONFIG_HOME/user-dirs.dirs (default ~/.config); without it ~/Downloads
 func downloadsDir() string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "Downloads")
+	config := os.Getenv("XDG_CONFIG_HOME")
+	if config == "" {
+		config = filepath.Join(home, ".config")
+	}
+	text, _ := os.ReadFile(filepath.Join(config, "user-dirs.dirs"))
+	return xdgDownloadDir(string(text), home)
 }

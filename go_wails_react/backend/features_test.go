@@ -590,6 +590,60 @@ func TestFolderExportReplacesAllOrNothing(t *testing.T) {
 	}
 }
 
+// REVISAO1 U (1.5.1): the undo of a folder export tries every old file; one it cannot put back stays in the temporary
+// folder, which is kept, and the error names that folder
+func TestFolderExportUndoKeepsABackupItCannotRestore(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "abc.duckdb")
+	db, err := sql.Open("duckdb", src)
+	if err == nil {
+		_, err = db.Exec("CREATE TABLE a AS SELECT 1 AS x; CREATE TABLE b AS SELECT 2 AS x; CREATE TABLE c AS SELECT 3 AS x")
+		db.Close()
+	}
+	m := NewDBManager()
+	if err == nil {
+		err = m.Connect(src)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	folder := filepath.Join(dir, "out")
+	os.Mkdir(folder, 0o755)
+	for _, name := range []string{"a.csv", "b.csv", "c.csv"} {
+		os.WriteFile(filepath.Join(folder, name), []byte("old"), 0o644)
+	}
+	// the new c.csv cannot be moved in, and then the old b.csv cannot be put back
+	renameFile = func(from, to string) error {
+		if to == filepath.Join(folder, "c.csv") && !strings.HasSuffix(from, ".old") || strings.HasSuffix(from, "b.csv.old") {
+			return os.ErrInvalid
+		}
+		return os.Rename(from, to)
+	}
+	defer func() { renameFile = os.Rename }()
+	err = m.ExportTablesCSV(context.Background(), folder, noProgress)
+	kept, _ := filepath.Glob(filepath.Join(folder, ".mdb2sql-export-*"))
+	if len(kept) != 1 || err == nil || !strings.HasSuffix(err.Error(), "\n"+i18n.T("err.oldFilesKept", kept[0])) {
+		t.Fatalf("temporary folder %q, error %v", kept, err)
+	}
+	var got []string
+	for _, f := range []string{"a.csv", "b.csv", "c.csv", filepath.Join(filepath.Base(kept[0]), "b.csv.old")} {
+		data, err := os.ReadFile(filepath.Join(folder, f))
+		got = append(got, f+": "+string(data)+" "+strconv.FormatBool(err == nil))
+	}
+	if want := []string{"a.csv: old true", "b.csv:  false", "c.csv: old true", filepath.Join(filepath.Base(kept[0]), "b.csv.old") + ": old true"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("after the undo %q, want %q", got, want)
+	}
+}
+
+// REVISAO1 C (1.5.1, as Python): the control characters U+0000-U+001F of a name become "_" in its CSV file name
+// (Windows refuses them: the folder export failed)
+func TestCSVNamesReplaceControlCharacters(t *testing.T) {
+	if got := CSVNames([]string{"a\tb"}); !reflect.DeepEqual(got, []string{"a_b.csv"}) {
+		t.Errorf("CSVNames %q", got)
+	}
+}
+
 // review 26/11 (P1): the marked rows of a big table come in table order, by rowid and by values (a view has no
 // rowid), whatever the order of marking, also in their export
 func TestMarkedRowsOfABigTableInTableOrder(t *testing.T) {

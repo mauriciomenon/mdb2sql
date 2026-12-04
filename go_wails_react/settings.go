@@ -119,6 +119,24 @@ func (a *App) OpenDir() string {
 	return home
 }
 
+// xdgDownloadDir: on Linux, the Downloads folder of the text of user-dirs.dirs: XDG_DOWNLOAD_DIR="..." with a leading
+// $HOME expanded; no such line or an empty value: ~/Downloads
+func xdgDownloadDir(text, home string) string {
+	dir := ""
+	for _, line := range strings.Split(text, "\n") {
+		if value, ok := strings.CutPrefix(strings.TrimSpace(line), "XDG_DOWNLOAD_DIR="); ok {
+			dir = strings.Trim(value, `"`)
+		}
+	}
+	if rest, ok := strings.CutPrefix(dir, "$HOME"); ok {
+		dir = filepath.Join(home, rest)
+	}
+	if dir == "" {
+		return filepath.Join(home, "Downloads")
+	}
+	return dir
+}
+
 // SetDefaultDir: Settings > Preferences, the folder of File > Open ("" = Downloads); answers the folder in use
 func (a *App) SetDefaultDir(dir string) (string, error) {
 	a.settings.DefaultDir = strings.TrimSpace(dir)

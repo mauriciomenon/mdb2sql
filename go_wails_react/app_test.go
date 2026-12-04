@@ -335,6 +335,23 @@ func TestOpenStartsInTheDefaultFolder(t *testing.T) {
 	}
 }
 
+// REVISAO1 G-X (1.5.1): on Linux, Downloads is XDG_DOWNLOAD_DIR of user-dirs.dirs, with "$HOME" expanded; no file, no
+// line or an empty value: ~/Downloads
+func TestXDGDownloadDir(t *testing.T) {
+	home := filepath.Join("/home", "u")
+	for _, c := range [][2]string{
+		{"", filepath.Join(home, "Downloads")},
+		{"XDG_DESKTOP_DIR=\"$HOME/Desktop\"\n", filepath.Join(home, "Downloads")},
+		{"XDG_DOWNLOAD_DIR=\"\"\n", filepath.Join(home, "Downloads")},
+		{"# x\nXDG_DOWNLOAD_DIR=\"$HOME/Baixados\"\nXDG_MUSIC_DIR=\"$HOME/Music\"\n", filepath.Join(home, "Baixados")},
+		{"XDG_DOWNLOAD_DIR=\"/data/dl\"\n", "/data/dl"},
+	} {
+		if got := xdgDownloadDir(c[0], home); got != c[1] {
+			t.Errorf("%q: %q, want %q", c[0], got, c[1])
+		}
+	}
+}
+
 // standard 19e (owner 26/11): the Advanced Search report is proposed as "<database> - Pesquisa Avançada", in the
 // language of the screen, never "_termos"
 func TestTermsReportName(t *testing.T) {

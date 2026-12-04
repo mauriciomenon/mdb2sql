@@ -75,6 +75,7 @@
   "err.noSqliteExtension": "Este build não tem a extensão sqlite do DuckDB embutida (rode o script setup_tools e compile de novo)",
   "err.noTable": "Tabela não encontrada: {0}",
   "err.notFound": "Arquivo não encontrado: {0}",
+  "err.oldFilesKept": "Os arquivos antigos estão em {0}",
   "err.openFailed": "Não foi possível abrir o arquivo",
   "err.queryCancelled": "Consulta cancelada",
   "err.sqlReadOnly": "A aba SQL só lê o banco: este comando não é permitido",

@@ -118,7 +118,13 @@ func valuesQuery(header []string, rows [][]any) string {
 }
 
 var (
-	fileBad      = strings.NewReplacer("<", "_", ">", "_", ":", "_", `"`, "_", "/", "_", `\`, "_", "|", "_", "?", "_", "*", "_")
+	fileBad = func() *strings.Replacer {
+		pairs := []string{"<", "_", ">", "_", ":", "_", `"`, "_", "/", "_", `\`, "_", "|", "_", "?", "_", "*", "_"}
+		for c := range 0x20 { // the control characters U+0000-U+001F too, as Python: Windows refuses them in a name
+			pairs = append(pairs, string(rune(c)), "_")
+		}
+		return strings.NewReplacer(pairs...)
+	}()
 	fileReserved = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com[1-9]|lpt[1-9])$`) // device names on Windows
 )
 
@@ -164,8 +170,9 @@ func tableItems(tables []string) []exportItem {
 
 // ExportDatabase writes every table to out; format is "duckdb", "sqlite" or "xlsx"
 // savedSelects gives each table its SELECT for Save as: from a SQLite file (also a converted Access) a column
-// declared DECIMAL(p,s), BOOLEAN or REAL comes back as that type (DuckDB reads them as DOUBLE, BIGINT and DOUBLE): the
-// schema, standard 19h and 20. One query for the whole file (it was one per table, before the progress started)
+// declared REAL comes back as REAL (DuckDB reads DOUBLE); DECIMAL(p,s) and BOOLEAN come typed from the view of the
+// file, only where every value fits (sqliteViews): the schema, standard 19h and 20. One query for the whole file (it
+// was one per table, before the progress started)
 func (m *DBManager) savedSelects(items []exportItem) {
 	if m.source == SourceDuckDB || m.savedSelectsOf(items, "") {
 		return
@@ -190,12 +197,9 @@ func (m *DBManager) savedSelectsOf(items []exportItem, only string) bool {
 		if err := rows.Scan(&table, &name, &typ); err != nil {
 			return false
 		}
-		col, t := quoteIdent(name), strings.ToUpper(strings.TrimSpace(typ))
-		var p, s int
-		if _, err := fmt.Sscanf(t, "DECIMAL(%d,%d)", &p, &s); err == nil && decimalType(p, s) != "DOUBLE" {
-			col, cast[table] = "CAST("+col+" AS "+decimalType(p, s)+") AS "+col, true
-		} else if t == "BOOLEAN" || t == "REAL" {
-			col, cast[table] = "CAST("+col+" AS "+t+") AS "+col, true
+		col := quoteIdent(name)
+		if strings.EqualFold(strings.TrimSpace(typ), "REAL") {
+			col, cast[table] = "CAST("+col+" AS REAL) AS "+col, true
 		}
 		cols[table] = append(cols[table], col)
 	}
@@ -351,6 +355,27 @@ func (m *DBManager) ExportSearch(ctx context.Context, search string, tables []st
 	return m.writeAtomically(out, func(tmp string) error { return m.writeXLSX(ctx, tmp, items, progress, 0) })
 }
 
+// renameFile is os.Rename; a test makes one rename of a folder export fail
+var renameFile = os.Rename
+
+// KeptError: the undo of a folder export could not put every old file back; they stay in Dir, told on a second line
+type KeptError struct {
+	Err error
+	Dir string
+}
+
+func (e *KeptError) Error() string { return e.Err.Error() + KeptLine(e) }
+func (e *KeptError) Unwrap() error { return e.Err }
+
+// KeptLine is that second line ("" for another error): app.go keeps it under its own "cannot write" text
+func KeptLine(err error) string {
+	var kept *KeptError
+	if !errors.As(err, &kept) {
+		return ""
+	}
+	return "\n" + i18n.T("err.oldFilesKept", kept.Dir)
+}
+
 // writeCSVFolder writes one CSV per item into dir (names by CSVNames): all of them go to a private folder inside dir
 // first and are moved at the end, so a cancelled or failed export leaves dir as it was
 func (m *DBManager) writeCSVFolder(ctx context.Context, dir string, items []exportItem, progress Progress) error {
@@ -363,7 +388,12 @@ func (m *DBManager) writeCSVFolder(ctx context.Context, dir string, items []expo
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(tmp)
+	keep := false // an old file the undo could not put back is still in tmp
+	defer func() {
+		if !keep {
+			os.RemoveAll(tmp)
+		}
+	}()
 	for i, it := range items {
 		progress(i, len(items), it.name)
 		if err := m.writeCSV(ctx, filepath.Join(tmp, names[i]), it, func(int, int, string) {}, 0); err != nil {
@@ -378,29 +408,33 @@ func (m *DBManager) writeCSVFolder(ctx context.Context, dir string, items []expo
 	}
 	progress(len(items), len(items), "")
 	var backups, moved []string
-	undo := func() {
+	// every step is tried; when one fails, tmp (with the old files) is kept and the error names it
+	undo := func(err error) error {
+		failed := false
 		for _, name := range moved {
-			os.Remove(filepath.Join(dir, name))
+			failed = os.Remove(filepath.Join(dir, name)) != nil || failed
 		}
 		for _, name := range backups {
-			os.Rename(filepath.Join(tmp, name+".old"), filepath.Join(dir, name))
+			failed = renameFile(filepath.Join(tmp, name+".old"), filepath.Join(dir, name)) != nil || failed
 		}
+		if keep = failed; failed {
+			return &KeptError{err, tmp}
+		}
+		return err
 	}
 	// a file held by another program fails here, before anything is replaced; a folder would go with tmp: not moved
 	for _, name := range names {
 		if st, err := os.Lstat(filepath.Join(dir, name)); err != nil || !st.Mode().IsRegular() {
 			continue
 		}
-		if err := os.Rename(filepath.Join(dir, name), filepath.Join(tmp, name+".old")); err != nil {
-			undo()
-			return err
+		if err := renameFile(filepath.Join(dir, name), filepath.Join(tmp, name+".old")); err != nil {
+			return undo(err)
 		}
 		backups = append(backups, name)
 	}
 	for _, name := range names {
-		if err := os.Rename(filepath.Join(tmp, name), filepath.Join(dir, name)); err != nil {
-			undo()
-			return err
+		if err := renameFile(filepath.Join(tmp, name), filepath.Join(dir, name)); err != nil {
+			return undo(err)
 		}
 		moved = append(moved, name)
 	}

@@ -901,7 +901,7 @@ func (a *App) writeError(err error) error {
 		return err
 	}
 	a.logText(err.Error())
-	return errors.New(i18n.T("err.cannotWrite"))
+	return errors.New(i18n.T("err.cannotWrite") + backend.KeptLine(err))
 }
 
 // ExportTable exporta a tabela atual (format csv ou xlsx): inteira, ou com search/filters so as linhas encontradas
