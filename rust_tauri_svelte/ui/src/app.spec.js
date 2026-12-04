@@ -719,10 +719,14 @@ test('open wait: progress and a discreet Cancel in the status bar; Esc asks firs
   // Enter no caminho durante a abertura espera, como o Abrir...: uma abertura so, um so Cancelar (PR 28)
   await fireEvent.submit(pathField().closest('form'));
   expect([count('file_key'), held.load_database.length]).toEqual([1, 1]);
-  await handlers['open-progress']({ payload: { step: 'read', done: 2, total: 4, item: 'BETA' } });
+  // 1.5.1: o andamento atrasado de outra abertura (cancelada antes desta) nao aparece nesta: o evento leva o numero
+  const id = last('load_database').id;
+  await handlers['open-progress']({ payload: { step: 'read', done: 0, total: 9, item: 'OLD', id: id - 1 } });
+  expect(statusText()).toBe('Opening: DB3.accdb');
+  await handlers['open-progress']({ payload: { step: 'read', done: 2, total: 4, item: 'BETA', id } });
   await waitFor(() => expect(statusText()).toBe('Converting DB3.accdb: table 3 of 4 (BETA)'));
   expect([bar().max, bar().value]).toEqual([8, 2]); // uma barra para as duas etapas
-  await handlers['open-progress']({ payload: { step: 'convert', done: 1, total: 4, item: 'ALPHA' } });
+  await handlers['open-progress']({ payload: { step: 'convert', done: 1, total: 4, item: 'ALPHA', id } });
   await waitFor(() => expect([statusText(), bar().value]).toEqual(['Converting DB3.accdb: table 2 of 4 (ALPHA)', 5]));
   // Esc com um menu aberto so fecha o menu
   await fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'File' }));

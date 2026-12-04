@@ -124,6 +124,7 @@ struct OpenProgress<'a> {
     done: usize,
     total: usize,
     item: &'a str,
+    id: u64, // o numero da abertura: a tela ignora o andamento atrasado de outra
 }
 
 // NIVEL BASICO: Caminho passado na linha de comando (ou "Abrir com" do Windows), senao MDB2SQL_DB_PATH; relativo vale
@@ -149,7 +150,7 @@ async fn load_database(app: AppHandle, db_path: String, saved: Option<String>, i
         state.db_manager.opening.store(id, Ordering::SeqCst); // o numero desta abertura: so o Cancelar dela a para
         let opened = open_database(state, db_path, saved, &mut |step, done, total, item| {
             // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
-            let _ = app.emit("open-progress", OpenProgress { step, done, total, item });
+            let _ = app.emit("open-progress", OpenProgress { step, done, total, item, id });
         })?;
         // o titulo so muda quando a abertura inteira (com a lista) deu certo: uma falha nao deixa o titulo do arquivo novo
         show_title(app, Some(&opened.path));

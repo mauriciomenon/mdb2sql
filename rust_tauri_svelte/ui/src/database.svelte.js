@@ -210,7 +210,7 @@ export function attachDatabase(s) {
   // na 1a tabela) e a barra de progresso, uma so para as duas etapas (ler o Access, gravar o SQLite). A frase e a de
   // Python e Go nas duas etapas (decisao do dono 03/12): a contagem de tabelas passa duas vezes, a barra uma so
   function openProgress(p) {
-    if (!s.opening) return; // evento atrasado: a abertura ja terminou ou foi cancelada
+    if (!s.opening || p.id !== openId) return; // evento atrasado: a abertura ja terminou, foi cancelada ou e outra
     s.status = ['status.converting', { name: s.opening, done: p.done + 1, total: p.total, item: p.item }];
     if (p.done === 0 && p.step === 'read') s.note('info', { key: s.status[0], values: s.status[1] });
     s.openWork = { done: (p.step === 'convert' ? p.total : 0) + p.done, total: 2 * p.total };
