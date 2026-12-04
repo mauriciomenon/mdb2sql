@@ -248,8 +248,8 @@ pub fn fail(app: *App, msg: *Msg, err: anyerror) void {
     // exportacao em pasta cujo desfazer guardou a pasta temporaria: a linha embaixo do erro diz onde estao os arquivos
     // antigos (na tela e na linha seguinte do Log)
     const kept = if (app.slot.req.kind == .export_) app.slot.progress.kept() else "";
-    var kb: [1024]u8 = undefined;
-    var ks: [2048]u8 = undefined;
+    var kb: [5120]u8 = undefined;
+    var ks: [6400]u8 = undefined;
     const kept_line = if (kept.len > 0) dbm.i18n.fmt(&kb, "err_old_kept", .{kept}) else "";
     msg.replace(!line.warn, if (kept.len > 0) std.fmt.bufPrint(&ks, "{s}\n{s}", .{ line.short, kept_line }) catch line.short else line.short);
     logEventShort(if (line.warn) .warn else .err, line.full, msg.text(), line.sql);

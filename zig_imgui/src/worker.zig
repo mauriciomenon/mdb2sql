@@ -1064,6 +1064,31 @@ test "marked rows (item 31): always on top in table order during other searches,
     try t.expectEqual(query.RowKey.rowid, try db.rowKey("people", &.{ "id", "name", "score" }));
 }
 
+test "1.5.1: a SQLite table with a column named mdb2sql_id gets no keyed SELECT: the grid shows that column's own values" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [256]u8 = undefined;
+    const lite = dbm.tmpPath(&b, &tmp, "u.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.loadSqlite();
+    var sb: [400]u8 = undefined;
+    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
+    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE u (mdb2sql_id INTEGER, price DECIMAL(10,2))')");
+    try db.exec("INSERT INTO w.main.u VALUES (5, 1.5::DOUBLE), (6, 2.25::DOUBLE)");
+    try db.exec("DETACH w");
+    try db.openReadOnly(lite);
+    var sel: Out = .{ .kind = .select };
+    defer sel.deinit(t.allocator);
+    try loadTable(&db, out_table(&db, "u"), "", 100, &.{}, &sel);
+    var got: std.ArrayList(u8) = .empty;
+    defer got.deinit(t.allocator);
+    for (sel.data.?.columns) |col| try got.print(t.allocator, "{s};", .{col});
+    for (sel.data.?.rows) |r| for (r) |cell| try got.print(t.allocator, " {s}", .{cell orelse "NULL"});
+    try t.expectEqualStrings("mdb2sql_id;price; 5 1.50 6 2.25", got.items);
+}
+
 test "1.5.1: a SQLite table read with its declared types keeps the rowid: grid, marked rows, exports, term search" {
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();

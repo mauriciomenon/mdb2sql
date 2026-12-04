@@ -82,7 +82,10 @@ pub fn callsAttach(sql: []const u8) bool {
         } else if (ch == '-' and i + 1 < sql.len and sql[i + 1] == '-') {
             i = std.mem.indexOfScalarPos(u8, sql, i, '\n') orelse sql.len;
         } else if (ch == '/' and i + 1 < sql.len and sql[i + 1] == '*') {
-            i = if (std.mem.indexOfPos(u8, sql, i + 2, "*/")) |e| e + 2 else sql.len;
+            i = query.commentEnd(sql, i);
+        } else if (ch == '$' and query.Statements.dollarTag(sql[i..]).len > 0) { // $tag$...$tag$: texto, como em query.Statements
+            const tag = query.Statements.dollarTag(sql[i..]);
+            i = if (std.mem.indexOfPos(u8, sql, i + tag.len, tag)) |e| e + tag.len else sql.len;
         } else if (ch == '"' or std.ascii.isAlphabetic(ch) or ch == '_') {
             // nome (entre aspas ou nao) e, depois dos espacos, "("
             const quoted = ch == '"';
@@ -100,6 +103,15 @@ pub fn callsAttach(sql: []const u8) bool {
         } else i += 1;
     }
     return false;
+}
+
+test "1.5.1: callsAttach follows nested /* */ comments" {
+    try t.expect(!callsAttach("SELECT 1 /* a /* b */ sqlite_attach( */"));
+    try t.expect(callsAttach("/* a /* b */ */ sqlite_attach('x')"));
+}
+
+test "1.5.1: callsAttach skips a $tag$ text" {
+    try t.expect(callsAttach("SELECT $$ ' $$, sqlite_attach('x')"));
 }
 
 test "SQL tab: a SELECT that calls a table function attaching a database is caught; the same words in text are not" {
@@ -505,7 +517,11 @@ pub const Db = struct {
             }
             try sql.appendSlice(self.gpa, " FROM src.");
             try query.writeIdent(&sql, self.gpa, table);
-            if (std.mem.eql(u8, cols.rows[first][3] orelse "", "1")) {
+            // uma coluna com o nome da chave (mdb2sql_id): sem SELECT com chave, lida como uma view
+            const own_id = for (cols.rows[first..i]) |r| {
+                if (std.ascii.eqlIgnoreCase(r[1] orelse "", query.keyed_id)) break true;
+            } else false;
+            if (!own_id and std.mem.eql(u8, cols.rows[first][3] orelse "", "1")) {
                 const ka = self.keyed_arena.allocator();
                 try self.keyed.put(ka, try ka.dupe(u8, table), try std.fmt.allocPrint(ka, "SELECT rowid AS " ++ query.keyed_id ++ ", {s}", .{sql.items[body..]}));
             }

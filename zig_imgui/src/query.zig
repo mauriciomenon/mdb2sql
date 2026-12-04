@@ -387,7 +387,7 @@ pub const Statements = struct {
                 if (std.mem.startsWith(u8, tail, "--")) {
                     i = std.mem.indexOfScalarPos(u8, sql, i, '\n') orelse sql.len;
                 } else if (std.mem.startsWith(u8, tail, "/*")) {
-                    i = if (std.mem.indexOfPos(u8, sql, i + 2, "*/")) |e| e + 2 else sql.len;
+                    i = commentEnd(sql, i);
                 } else {
                     content = content or !std.ascii.isWhitespace(ch);
                     if (ch == '\'' and i > 0 and std.ascii.toUpper(sql[i - 1]) == 'E' and (i < 2 or !(std.ascii.isAlphanumeric(sql[i - 2]) or sql[i - 2] == '_'))) {
@@ -408,12 +408,30 @@ pub const Statements = struct {
     }
 
     // "$$" ou "$nome$" no inicio de `tail` (o que abre um texto entre cifroes); "" se nao for (um parametro $1)
-    fn dollarTag(tail: []const u8) []const u8 {
+    pub fn dollarTag(tail: []const u8) []const u8 {
         var end: usize = 1;
         while (end < tail.len and (std.ascii.isAlphanumeric(tail[end]) or tail[end] == '_')) end += 1;
         return if (end < tail.len and tail[end] == '$') tail[0 .. end + 1] else "";
     }
 };
+
+// O fim do comentario /* */ que abre em sql[start]; o DuckDB aninha: cada /* abre um nivel, cada */ fecha um (sem
+// fechar: o fim do texto)
+pub fn commentEnd(sql: []const u8, start: usize) usize {
+    var depth: usize = 0;
+    var i = start;
+    while (i + 1 < sql.len) {
+        if (sql[i] == '/' and sql[i + 1] == '*') {
+            depth += 1;
+            i += 2;
+        } else if (sql[i] == '*' and sql[i + 1] == '/') {
+            depth -= 1;
+            i += 2;
+            if (depth == 0) return i;
+        } else i += 1;
+    }
+    return sql.len;
+}
 
 // !T: The SQL box after a template goes in: the box as it is, a blank line and the template at the end (alone when the
 // box is empty); nothing is erased. Table and column go as quoted identifiers.
@@ -538,6 +556,13 @@ test "unknown table and column are rejected, identifiers are quoted" {
     const s = try buildSchema(t.allocator, &t_tables, "odd\"name");
     defer t.allocator.free(s);
     try t.expectEqualStrings("DESCRIBE \"odd\"\"name\"", s);
+}
+
+test "1.5.1: a /* */ comment inside a comment (DuckDB nests them) does not end the outer one" {
+    var it: Statements = .{ .rest = "SELECT 1 /* a /* b */ ; c */ AS a; SELECT 2" };
+    try t.expectEqualStrings("SELECT 1 /* a /* b */ ; c */ AS a", it.next().?);
+    try t.expectEqualStrings(" SELECT 2", it.next().?);
+    try t.expectEqual(null, it.next());
 }
 
 test "1.5.1: the statements of a SQL text, one at a time; a semicolon in text, a name or a comment does not cut" {
