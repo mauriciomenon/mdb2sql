@@ -29,19 +29,34 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 - Python, Tauri and Zig versions: two tables whose names differ only in characters a file name cannot have, or only
   in upper and lower case, each get their own file in an export to a folder of CSV files ("name (2).csv"), as in
   the Go version; the second one wrote over the first one.
-- The four versions: File > Open starts in the Downloads folder, or in the folder chosen in Settings >
-  Preferences > General ("Default folder to open databases", with Choose...). It started in the last folder used,
-  which an export changed.
-- Go and Zig versions: a SQLite file with a column declared DECIMAL(p,s) or BOOLEAN reads it with that type, as in
-  the Python and Tauri versions: 1.50 and true/false in the grid, in a copy and in a CSV file (it was 1.5 and 1/0).
-  The SQLite and DuckDB files written from it keep the same types and values as before.
+- The four versions: File > Open starts in the Downloads folder the system gives (also when it was moved), or in the
+  folder chosen in Settings > Preferences > General ("Default folder to open databases", with Choose...). It
+  started in the last folder used, which an export changed.
+- Go and Zig versions: a SQLite file (also a converted Access file) with a column declared DECIMAL(p,s) or BOOLEAN
+  reads it with that type, as in the Python and Tauri versions: 1.50 and true/false in the grid, in a copy and in a
+  CSV file (it was 1.5 and 1/0). In an Excel file a BOOLEAN cell is TRUE/FALSE, as in the Python version. In the SQL
+  tab the tables of such a file have no rowid, as in the Python version.
+- The four versions: a SQLite column declared DECIMAL(p,s) or BOOLEAN takes that type only when every value stored
+  in it fits the type (SQLite does not check it); if one does not fit, the column is read and written as stored.
+  Before, where a version used the declared type, a value with more decimal places was rounded (1.239 in a
+  DECIMAL(10,2) became 1.24), 2 and -1 in a BOOLEAN became true, and a value too large for the type gave an error
+  (the Tauri version read the whole table as text).
+- Go and Zig versions: Save as of a SQLite file keeps the exact value of a REAL column (0.1 became
+  0.10000000149011612 and 1e300 gave an error), as in the Python and Tauri versions; in a DuckDB file the column is
+  DOUBLE. A converted Access file keeps its Single columns as before.
+- The four versions: when an export to a folder of CSV files fails and an old file cannot be put back, the old
+  files stay in a folder inside the chosen folder, and the error message names it; that folder was deleted with
+  them. Python version: the temporary folder of that export is never a folder that was already there.
+- Go, Tauri and Zig versions: a control character (a tab, a line break) in a table name becomes _ in the name of its
+  CSV file, as in the Python version; in the Go and Zig versions the export to a folder failed. The Tauri version
+  keeps the characters U+007F to U+009F, as the others.
 - Python version: with no database open, the items that need one are off (Export, the copies, Search, Filter by
   this value, Columns..., Go to the table list, Run SQL), as in the other versions. Open the typed path needs a path
   in the field, and Copy the whole log a line in the Log.
 - Go version: after the new file is in, the status bar no longer shows Cancel, which could not stop anything then.
   A filter on a DECIMAL value shows the value without quotes.
-- Zig version: Cancel during the opening of a SQLite or DuckDB file stops it before the first table loads. The SQL
-  tab button reads Run, as in the other versions (Ctrl+Enter is in the View menu).
+- Zig version: Cancel during the opening of a SQLite or DuckDB file stops it before the first table loads and
+  leaves no file open. The SQL tab button reads Run, as in the other versions (Ctrl+Enter is in the View menu).
 - Tauri version: a cancelled Access conversion stops at once and deletes the temporary files that were ready; some
   stayed until the next opening or until the program was closed.
 - Python and Tauri versions: leaving the program while another file opens stops that opening, as in the Go
