@@ -29,7 +29,7 @@ DUCKDB_EXT = {".duckdb"}
 SUPPORTED_EXT = ACCESS_EXT | SQLITE_EXT | DUCKDB_EXT
 SQLITE_EXTENSION = "duckdb_ext/sqlite_scanner.duckdb_extension"
 # tipo declarado no SQLite que o DuckDB le como DOUBLE/BIGINT e volta ao tipo certo pela view
-_DECIMAL = re.compile(r"\s*(?:DECIMAL|NUMERIC)\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)\s*", re.IGNORECASE)
+_DECIMAL = re.compile(r"\s*(?:DECIMAL|NUMERIC)\s*\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?\)\s*", re.IGNORECASE)
 _BOOLEAN = re.compile(r"\s*BOOL(?:EAN)?\s*", re.IGNORECASE)
 
 
@@ -157,7 +157,7 @@ def declared_type(name: str, declared: str) -> tuple[str, str] | None:
     column = quote(name)
     decimal = _DECIMAL.fullmatch(declared or "")
     if decimal and int(decimal[1]):  # DECIMAL(0,0) daria um tipo que o DuckDB recusa: fica sem o tipo declarado
-        p, s = min(int(decimal[1]), 38), min(int(decimal[2]), int(decimal[1]), 38)
+        p, s = min(int(decimal[1]), 38), min(int(decimal[2] or 0), int(decimal[1]), 38)  # DECIMAL(p): s = 0
         limit = 10 ** (p - s) if p - s <= 18 else f"1e{p - s}"
         exact = f"1125899906842624e-{s}" if s else "1125899906842624"  # 2^50 / 10^s: acima, o CAST (em double) erra
         whole = (2**53 - 1) // 5**s  # inteiro com |c| * 5^s < 2^53: o CAST e exato (s > 22 da 0)

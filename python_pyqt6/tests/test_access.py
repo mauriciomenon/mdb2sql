@@ -342,6 +342,21 @@ def test_sqlite_decimal_integer_with_an_exact_cast_keeps_the_type(tmp_path: Path
         "a,b", "200000.0000000000,1125899906842625", "7.0000000000,3"]
 
 
+def test_sqlite_decimal_with_one_number_is_scale_0(tmp_path: Path) -> None:
+    # DECIMAL(p) e NUMERIC(p) sem as casas sao DECIMAL(p,0), como no Tauri
+    from backend.export import export_result
+
+    source = tmp_path / "d1.sqlite"
+    with sqlite3.connect(source) as conn:
+        conn.execute("CREATE TABLE d1 (id INTEGER, a DECIMAL(10), b NUMERIC(5))")
+        conn.execute("INSERT INTO d1 VALUES (1, 3, 7), (2, 12, NULL)")
+    conn.close()
+    with DBManager(str(source)) as manager:
+        assert manager.column_types()["d1"] == {"id": "BIGINT", "a": "DECIMAL(10,0)", "b": "DECIMAL(5,0)"}
+        export_result(manager, "SELECT a, b FROM d1 ORDER BY id", "d1", tmp_path / "d1.csv", lambda *_a: None)
+    assert (tmp_path / "d1.csv").read_text(encoding="utf-8-sig").splitlines() == ["a,b", "3,7", "12,"]
+
+
 SAMPLE = Path(__file__).with_name("data") / "sample.mdb"  # gerado por tests/data/make_sample_mdb.py
 SAMPLE_ROWS = [
     (1, "U9A", "EXCITACIÓN TENSIÓN DE CAMPO", 2316.0, Decimal("18.0000"), 7, 200, True,
