@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
 from backend.database_tasks import TablePayload, load_table_payload
 from shared.i18n import counted, num, tr
 from ui.table_model import TableModel
-from ui.widgets import FlowLayout
+from ui.widgets import FitLabel, FlowLayout
 
 # linhas carregadas da tabela e do resultado SQL: 100 / 500 / 1000 nas 4 versoes (a pesquisa e os filtros vao no
 # banco, alem delas; ordenar e medir as colunas rodam na thread da tela sobre as carregadas)
@@ -118,9 +118,9 @@ class DataTab:
         layout.setContentsMargins(0, 0, 0, 0)
         # barra da tabela, embaixo da grade (como o Go): linhas mostradas / encontradas / na tabela, ou a pesquisa em
         # todas as tabelas
-        self.info_label = QLabel()
+        self.info_label = FitLabel()  # janela estreita: quebra a linha, nada cortado
         self.info_label.setContentsMargins(6, 0, 6, 2)
-        self.info_label.setWordWrap(True)  # janela estreita: quebra a linha, nada cortado
+        self.info_label.setText("")
         self._copy_menu_on(self.info_label)
         # a direita, so com linhas marcadas: "So as marcadas" (= Exibir > So as linhas marcadas)
         self.only_marked_box = QCheckBox()
@@ -139,9 +139,11 @@ class DataTab:
             button.setEnabled(False)
             self.page_buttons.append(button)
         self.info_row = QHBoxLayout()
-        self.info_row.addWidget(self.info_label, 1)
+        # as setas logo depois do texto, como nas outras 3 (dono 05/12); "So as marcadas" a direita
+        self.info_row.addWidget(self.info_label, 1000)  # ate a largura do texto dele; o resto vai para o espaco
         for button in self.page_buttons:
             self.info_row.addWidget(button)
+        self.info_row.addStretch(1)
         self.info_row.addWidget(self.only_marked_box)
 
         layout.setSpacing(4)

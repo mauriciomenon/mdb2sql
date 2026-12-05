@@ -29,6 +29,8 @@ QPushButton:hover, QToolButton:hover {{ border-color: {mark}; }}
 QPushButton:pressed, QToolButton:pressed {{ background: {row_hover}; }}
 QPushButton:checked, QToolButton:checked {{ background: {accent}; color: {accent_text}; border-color: {accent}; }}
 QPushButton:disabled, QToolButton:disabled {{ color: {off}; }}
+QToolButton[autoRaise="true"] {{ background: transparent; border: none; color: {muted}; padding: 1px 6px; }}
+QToolButton[autoRaise="true"]:hover {{ background: {row_hover}; color: {text}; }}
 QLineEdit, QPlainTextEdit, QTextEdit {{ background: {surface}; color: {text}; border: 1px solid {border};
   border-radius: 4px; padding: 3px 6px; selection-background-color: {accent}; selection-color: {accent_text}; }}
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {{ border-color: {mark}; }}
@@ -52,6 +54,14 @@ QHeaderView::section:vertical {{ border-bottom: 1px solid {line}; padding: 0 6px
 QTableCornerButton::section {{ background: {surface}; border: none; border-right: 1px solid {line};
   border-bottom: 2px solid {border}; }}
 QStatusBar::item {{ border: none; }}
+QMenuBar {{ background: {surface}; border-bottom: 1px solid {border}; padding: 0 8px; spacing: 2px; }}
+QMenuBar::item {{ background: transparent; padding: 4px 11px; border-radius: 4px; }}
+QMenuBar::item:selected, QMenuBar::item:pressed {{ background: {row_hover}; }}
+QMenu {{ background: {surface}; color: {text}; border: 1px solid {border}; padding: 4px; }}
+QMenu::item {{ padding: 4px 24px 4px 26px; border-radius: 4px; }}
+QMenu::item:selected {{ background: {row_hover}; }}
+QMenu::item:disabled {{ color: {off}; }}
+QMenu::separator {{ height: 1px; background: {border}; margin: 4px 6px; }}
 """
 
 

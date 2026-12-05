@@ -385,8 +385,19 @@ def test_data_tab_has_one_line_then_filters_grid_and_table_line(qtbot, window: M
     widgets = [page.itemAt(i).widget() or page.itemAt(i).layout() for i in range(page.count())]
     assert widgets[1:] == [window.filters_bar, window.data_stack, window.info_row]
     # a linha da tabela, as paginas ◀ ▶ (13 h) e, so com marcadas, "So as marcadas"
-    assert [window.info_row.itemAt(i).widget() for i in range(4)] == [window.info_label, *window.page_buttons,
+    # 1.5.2 (dono 05/12): as setas logo depois do texto, como nas outras 3 (ficavam na ponta direita); a caixa a direita
+    assert [window.info_row.itemAt(i).widget() for i in range(5)] == [window.info_label, *window.page_buttons, None,
                                                                      window.only_marked_box]
+    assert window.info_row.itemAt(3).spacerItem() is not None
+    # o texto ocupa so a largura dele (e ainda quebra a linha na janela estreita): as setas ficam encostadas nele
+    window.info_label.setText("people: rows 1 to 3 of 3")
+    assert window.info_label.wordWrap() and window.info_label.maximumWidth() == (
+        window.info_label.fontMetrics().horizontalAdvance("people: rows 1 to 3 of 3") + 6 + 6 + 4)
+    # botoes com aparencia de texto (seta do Log, Copiar tudo, Cancelar da abertura): sem caixa no tema do app
+    from ui import theme
+
+    assert "QToolButton[autoRaise=\"true\"] { background: transparent; border: none;" in theme.SHEET.replace("{{", "{")
+    assert all(b.autoRaise() for b in (window.log_toggle, window.log_collapse, window.log_copy_button, window.open_cancel))
     assert window.filters_bar.isHidden()
     _reloaded(qtbot, window, lambda: window.add_filter("name", "Ana"))
     assert not window.filters_bar.isHidden()

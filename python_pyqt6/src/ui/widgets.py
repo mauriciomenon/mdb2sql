@@ -52,6 +52,24 @@ class ElideLabel(QLabel):
                                   self.isEnabled(), self.shown_text(), self.foregroundRole())
 
 
+class FitLabel(QLabel):
+    """Texto que quebra a linha na janela estreita e, com espaco, tem a largura do proprio texto: o que vem depois na
+    linha (as setas das paginas) fica logo ao lado dele."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWordWrap(True)
+
+    def setText(self, text: str) -> None:  # noqa: N802 (Qt)
+        super().setText(text)
+        margins = self.contentsMargins()
+        widest = max(self.fontMetrics().horizontalAdvance(line) for line in text.split("\n"))
+        self.setMaximumWidth(widest + margins.left() + margins.right() + 4)
+
+    def clear(self) -> None:
+        self.setText("")
+
+
 class PathEdit(QLineEdit):
     """Caminho do arquivo: sem foco e maior que o campo, mostra o fim (nome do arquivo) com "..." no comeco."""
 
