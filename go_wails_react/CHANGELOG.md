@@ -4,6 +4,12 @@
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
+- Python version: the table list filter says how many tables the file has ("Filter 287 tables") and the panel has no
+  "Tables" title above it, as the other three.
+- Go version, Data tab: the search box says "Search the whole table" and the table name is no longer written before
+  it, as the other three. The name stays in the line under the grid.
+- Tauri version: for an Access file the status bar and the Log say "Opened via Access ODBC, converted to SQLite", as
+  the other three. It said "Opened via Access ODBC → SQLite".
 - The four versions, SQL tab: EXPLAIN ANALYZE with options in parentheses after it (EXPLAIN ANALYZE (FORMAT JSON) COPY
   ... TO ...) is refused as a write. The Python version ran it and wrote the file; the Tauri and Zig versions showed
   the engine error.

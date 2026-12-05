@@ -275,7 +275,7 @@ test('engine errors show one line in the status bar, with the translated prefix'
   const duck = 'SQL query error: Parser Error: syntax error at or near "selec"\n\nLINE 1: selec 1\n        ^';
   assert.equal(statusLine(duck), 'SQL query error: syntax error at or near "selec"');
   assert.equal(statusLine('Erro na consulta SQL: Catalog Error: Table with name x does not exist!'), 'Erro na consulta SQL: Table with name x does not exist!');
-  assert.equal(statusLine('Opened via mdbtools → SQLite'), 'Opened via mdbtools → SQLite');
+  assert.equal(statusLine('Opened via mdbtools, converted to SQLite'), 'Opened via mdbtools, converted to SQLite');
   assert.equal(statusLine('Export failed: IO Error: disk full'), 'Export failed: disk full');
   assert.equal(statusLine('Error: Out of Range Error: too big'), 'Error: too big');
 });

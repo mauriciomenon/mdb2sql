@@ -16,7 +16,7 @@ from PyQt6.QtWidgets import (
 )
 
 from backend.db_manager import DBManager
-from shared.i18n import num, tr
+from shared.i18n import counted, num, tr
 from ui.table_model import fold, search_words
 
 # lista de tabelas: linha selecionada com o destaque da paleta (claro e escuro)
@@ -28,9 +28,7 @@ class Sidebar:
 
     def _create_sidebar(self) -> None:
         self.table_filter = QLineEdit()
-        self._t(self.table_filter.setPlaceholderText, "tables.filter")
         self.table_filter.setClearButtonEnabled(True)
-        self._t(self.table_filter.setAccessibleName, "tables.filter")
         self._t(self.table_filter.setToolTip, "tip.words")
         self.table_filter.textChanged.connect(lambda _text: self.table_filter_timer.start())
         self.table_filter.returnPressed.connect(self._filter_tables_now)  # Enter: na hora, sem os 300 ms
@@ -74,8 +72,12 @@ class Sidebar:
         layout.addWidget(self.table_filter)
         layout.addWidget(self.table_list)
 
+        self._show_filter_hint()
         self.tables_dock = QDockWidget(self)
         self._t(self.tables_dock.setWindowTitle, "tables.title")
+        # sem a faixa do titulo "Tabelas" em cima do filtro, como nas outras 3 (o nome fica para a acessibilidade)
+        self.tables_dock.setTitleBarWidget(QWidget())
+        self.tables_dock.titleBarWidget().setMaximumHeight(0)
         self.tables_dock.setObjectName("tablesDock")
         # o painel de tabelas nao fecha (igual nas 4 versoes: sem o X)
         self.tables_dock.setFeatures(QDockWidget.DockWidgetFeature.NoDockWidgetFeatures)
@@ -138,6 +140,7 @@ class Sidebar:
         self.table_list.clear()
         self.table_list.addTopLevelItems(items)
         self.table_list.blockSignals(False)
+        self._show_filter_hint()
 
     def toggle_favorite(self, name: str | None = None) -> None:
         """Favoritar ou desfavoritar a tabela `name` (sem ela, a tabela atual). Guardadas pelo nome, so na memoria:
@@ -210,7 +213,14 @@ class Sidebar:
         if request_id == self._counts_request:  # a lista fica sem a coluna Linhas; o motivo fica no Log
             self.log(tr("status.error", message=message), "warning")
 
+    def _show_filter_hint(self) -> None:
+        # "Filtrar 287 tabelas", como nas outras 3: quantas o arquivo tem, no idioma atual
+        hint = counted("tables.filter", self.table_list.topLevelItemCount())
+        self.table_filter.setPlaceholderText(hint)
+        self.table_filter.setAccessibleName(hint)
+
     def _show_counts(self) -> None:
+        self._show_filter_hint()  # o idioma mudou
         for row in range(self.table_list.topLevelItemCount()):
             item = self.table_list.topLevelItem(row)
             count = self.table_counts.get(self._table_of(item))

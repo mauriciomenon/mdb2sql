@@ -155,12 +155,11 @@ export function DataBar({ app }: { app: AppCtx }) {
           no search of the result there) */}
       {view === 'data' && selectedTable && (
       <div className="content-bar">
-        <h2>{selectedTable}</h2>
         <input
           ref={searchRef}
           type="search"
           className="search"
-          placeholder={t('search.label')}
+          placeholder={t('search.placeholder')}
           aria-label={t('search.label')}
           title={t('search.tip')}
           value={search}

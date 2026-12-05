@@ -1,7 +1,7 @@
 <script>
   // NIVEL BASICO: Embaixo: o painel do Log (aberto pelas setas, Exibir > Log ou Ctrl+L) e a barra de status com a linha
   // mais importante, os nao lidos, as colunas ocultas e o modo de leitura. O log e a barra sao estado do App
-  let { t, logOpen, setLog, copyLog, log, logText, headline, unread, hidden, source, openStatusMenu, opening, openWork, cancelOpen } = $props();
+  let { t, logOpen, setLog, copyLog, log, logText, headline, unread, hidden, source, converted, openStatusMenu, opening, openWork, cancelOpen } = $props();
 
   let logArea = $state();
   // o log rola sozinho para a ultima mensagem
@@ -48,7 +48,7 @@
     {/if}
     {#if unread.length}<span class="badge" title={t('log.unread', { count: unread.length })}>{unread.length}</span>{/if}
     {#if hidden.size}<span class="source">{t(hidden.size === 1 ? 'status.hiddenOne' : 'status.hiddenMany', { count: hidden.size })}</span>{/if}
-    {#if source}<span class="source" title={t('status.viaTip')}>{t('status.via', { source })}</span>{/if}
+    {#if source}<span class="source" title={t('status.viaTip')}>{t(converted ? 'status.viaConverted' : 'status.via', { source })}</span>{/if}
   </footer>
 
 <style>

@@ -235,6 +235,7 @@ export default {
   'status.openFailed': 'No se pudo abrir el archivo',
   'status.converting': 'Convirtiendo {name}: tabla {done} de {total} ({item})',
   'status.via': 'Abierto con {source}',
+  'status.viaConverted': 'Abierto con {source}, convertido a SQLite',
   'status.viaTip': 'Lector usado para abrir el archivo',
   'status.query': 'Resultado SQL: {rows} {rows|fila|filas}',
   'status.executed': 'Instrucción ejecutada',

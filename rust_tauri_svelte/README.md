@@ -54,7 +54,7 @@ The **Export...** button next to **Open...** opens the same export list as the F
 **Access**: the file is read once (into an in-memory DuckDB, the engine of the screen) and written once to a
 **temporary SQLite** with the same data and types (integer, exact decimal, text, date, boolean and binary, and the
 NULLs); nothing is converted twice. The status bar shows the step (reading Access, writing SQLite) and then "Opened via
-mdbtools → SQLite" (or "Access ODBC → SQLite"). The app only asks on **exit** (X, File > Exit, `Ctrl+Q`, `Alt+F4`)
+mdbtools, converted to SQLite" (or "Access ODBC"). The app only asks on **exit** (X, File > Exit, `Ctrl+Q`, `Alt+F4`)
 with the converted Access not saved (**Converted SQLite file**: "The database converted from `<name>` was not saved.
 Save before exiting?"): **Save** opens the save box (cancelled, the question comes back); **Back** returns to the app
 (Esc and the X of the box too); **Exit** deletes the temporary file and exits. **Close** (File > Close), **opening

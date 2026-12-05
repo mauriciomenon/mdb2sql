@@ -745,8 +745,8 @@ impl DBManager {
             Format::Access => {
                 let (lite, used, engine) = convert_access(&path, reader, progress, &cancelled)?;
                 converted = Some(lite);
-                // seta Unicode na tela (regra do dono), nunca ">" nem "->"
-                (engine, format!("{used} → SQLite"), "memory", None)
+                // so o leitor: a tela diz "Aberto via {leitor}, convertido para SQLite", como nas outras 3 (dono 05/12)
+                (engine, used.to_string(), "memory", None)
             }
         };
         // Cancelar que chegou depois da ultima tabela, ou abrindo SQLite/DuckDB: nada troca, o banco de antes fica (o

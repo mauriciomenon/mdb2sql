@@ -20,14 +20,6 @@
   gap: 8px 12px;
 }
 
-.content-bar h2 {
-  flex: none;
-  max-width: 100%;
-  white-space: normal;
-  overflow: visible;
-  overflow-wrap: anywhere;
-}
-
 /* "Only marked" at the right of the line under the grid */
 .only-marked {
   float: right;

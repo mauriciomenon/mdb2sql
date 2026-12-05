@@ -192,7 +192,7 @@ export function attachDatabase(s) {
       s.showStatus('status.opened', { name: baseName(opened.path), count: s.fmt(s.tables.length) });
       // o formato vem do arquivo salvo como o backend o abriu (extensao e cabecalho): SQLite ou DuckDB, nunca fixo
       if (saved) s.note('info', { key: 'status.reused', values: { name: baseName(opened.path), format: s.source, path: saved } });
-      s.note('info', { key: 'status.via', values: { source: s.source } });
+      s.note('info', { key: s.converted ? 'status.viaConverted' : 'status.via', values: { source: s.source } });
       s.resetTable();
       const kept = same && s.tables.includes(before.table);
       if (same) Object.assign(s, { scope: before.scope, search: before.search });

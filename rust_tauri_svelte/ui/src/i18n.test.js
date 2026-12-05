@@ -143,7 +143,7 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['columns.title', { table: 'T' }, 'cols.title', ['T']],
     ['columns.count', { shown: 2, total: 5 }, 'cols.count', [2, 5]],
     ['filters.remove', { filter: 'F' }, 'filters.remove', ['F']],
-    ['status.via', { source: 'S' }, 'status.source', ['S']],
+    ['status.via', { source: 'S' }, 'status.source', ['S']], ['status.viaConverted', { source: 'S' }, 'status.sourceConverted', ['S']],
     ['status.hiddenMany', { count: 3 }, 'hidden.many', [3]],
     ['status.closed', { name: 'x.mdb' }, 'status.closed', ['x.mdb']],
     ['status.opening', { name: 'x.mdb' }, 'job.opening', ['x.mdb']], ['status.converting', { name: 'x.mdb', done: 2, total: 5, item: 'T' }, 'job.converting', ['x.mdb', 2, 5, 'T']],

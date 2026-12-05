@@ -432,7 +432,11 @@ describe('App IPC flow', () => {
     expect(parts()).toEqual(['view-tabs', 'content-bar', 'table-container', 'info']);
     const bar = content.querySelector('.content-bar');
     const search = within(bar).getByLabelText('Search the table');
-    expect(search).toHaveAttribute('placeholder', 'Search the table');
+    // 1.5.2 (owner, photo 05/12): the box says "Search the whole table" and the bar has no table name before it, as
+    // the other three (the name is in the line under the grid)
+    expect(search).toHaveAttribute('placeholder', 'Search the whole table');
+    expect(within(bar).queryByRole('heading')).toBeNull();
+    expect(bar.firstElementChild).toBe(search);
     expect(within(bar).getByRole('radiogroup', { name: 'Search in' })).toBeInTheDocument();
     expect(within(bar).getByRole('combobox')).toBeInTheDocument();
     expect(within(bar).getByRole('button', { name: 'Columns...' })).toBeInTheDocument();
@@ -2570,9 +2574,10 @@ describe('App IPC flow', () => {
   it('never cuts a name with "...": table title, headers, table list, Columns... list', () => {
     const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
-    const title = rule('.content-bar h2');
-    expect(title).toMatch(/flex: none/);
-    expect(title).toMatch(/white-space: normal/);
+    // 1.5.2: the bar lost its table title (it was 'flex: none' and 'white-space: normal' so the name was never cut);
+    // the name is now only in the line under the grid, which has no "..." rule
+    expect(rule('.content-bar h2')).toBe('');
+    expect(rule('.info')).not.toMatch(/ellipsis/);
     expect(rule('.content-bar')).toMatch(/flex-wrap: wrap/);
     const cells = rule('th,\ntd');
     expect(cells).toMatch(/white-space: nowrap/);

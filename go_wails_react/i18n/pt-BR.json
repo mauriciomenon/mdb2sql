@@ -208,6 +208,7 @@
   "scope.label": "Pesquisar em",
   "scope.table": "Esta tabela",
   "search.label": "Pesquisar na tabela",
+  "search.placeholder": "Pesquisar na tabela inteira",
   "search.tip": "Todas as palavras, em qualquer ordem, na mesma célula; ignora maiúsculas e acentos",
   "sidebar.filter": "Filtrar {0} tabelas",
   "sidebar.filter.one": "Filtrar 1 tabela",

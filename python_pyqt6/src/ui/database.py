@@ -329,6 +329,7 @@ class DatabaseFile:
         self.table_list.blockSignals(True)
         self.table_list.clear()
         self.table_list.blockSignals(False)
+        self._show_filter_hint()
         self.stack.setCurrentWidget(self.empty_label)
         self.setWindowTitle(app_title())
         self.status_label.clear()

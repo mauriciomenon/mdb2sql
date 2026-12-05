@@ -164,8 +164,13 @@ def test_open_shows_the_list_and_the_first_table_before_the_row_counts(qtbot, pe
     win = MainWindow()
     qtbot.addWidget(win)
     try:
+        # 1.5.2 (dono, foto 05/12): o filtro diz quantas tabelas o arquivo tem, como nas outras 3 (era "Filter
+        # tables"), e o painel nao tem o titulo "Tables" em cima do filtro
+        assert win.table_filter.placeholderText() == win.table_filter.accessibleName() == "Filter 0 tables"
+        assert win.tables_dock.titleBarWidget() is not None and win.tables_dock.titleBarWidget().maximumHeight() == 0
         win.open_database(people_db)
         qtbot.waitUntil(lambda: win.loaded_table is not None, timeout=10000)
+        assert win.table_filter.placeholderText() == win.table_filter.accessibleName() == "Filter 2 tables"
         assert win.table_names() == ["empty_table", "people"]
         assert [win.table_list.topLevelItem(i).text(1) for i in range(2)] == ["", ""]
         assert win.info_label.text() == "empty_table: 0 rows" and win.table_model.columns == ["code", "label"]

@@ -510,9 +510,15 @@ test('with a dialog open or Alt held the window shortcuts do nothing', async () 
 
 const convertedApp = async () => {
   backend.startup_path = () => 'C:\\db\\x.accdb';
-  backend.load_database = ({ dbPath }) => opened(dbPath, ['ALPHA', 'BETA'], { converted: /\.accdb$/.test(dbPath), source: 'ODBC → SQLite' });
+  backend.load_database = ({ dbPath }) => opened(dbPath, ['ALPHA', 'BETA'], { converted: /\.accdb$/.test(dbPath), source: 'Access ODBC' });
   await openApp();
 };
+// 1.5.2 (dono, foto 05/12): o Access convertido diz ", converted to SQLite" na barra e no Log, como nas outras 3
+test('a converted Access file says "converted to SQLite" in the status bar and in the Log', async () => {
+  await convertedApp();
+  expect(document.querySelector('.statusbar .source[title]').textContent).toBe('Opened via Access ODBC, converted to SQLite');
+  expect(await logText()).toMatch(/Opened via Access ODBC, converted to SQLite/);
+});
 const askButtons = () => [...dialog('ask').querySelectorAll('.actions > button')];
 // largura comum dos botoes de uma caixa: o maior texto nos 3 idiomas (sameSize, com o padding do botao)
 // padrao dos dialogos (decisao 2, 01/12): o maior texto nos 3 idiomas + 32 (no jsdom PAD + 6), nunca menos que os botoes
@@ -577,7 +583,7 @@ test('exit during an opening waits for it: the exit question is about the databa
   await waitFor(() => expect(held.load_database).toHaveLength(1));
   await key('q', { ctrlKey: true });
   await waitFor(() => expect(count('cancel_open')).toBe(1));
-  held.load_database[0].resolve(opened('C:\\db\\n.accdb', ['ALPHA'], { converted: true, source: 'mdbtools → SQLite' }));
+  held.load_database[0].resolve(opened('C:\\db\\n.accdb', ['ALPHA'], { converted: true, source: 'mdbtools' }));
   await waitFor(() => expect(ask.open).toBe(true));
   expect([ask.querySelector('p').textContent, names()]).toEqual([question('n'), ['ALPHA']]);
   await fireEvent.click(askButtons()[1]);
@@ -2374,7 +2380,7 @@ test('a saved Access conversion is remembered and reopened while neither file ch
   await key('q', { ctrlKey: true });
   await waitFor(() => expect(count('exit_app')).toBe(1)); // salvo: sair nao pergunta
   // abrir de novo o mesmo Access: abre o salvo (o backend diz o formato que leu)
-  backend.load_database = ({ dbPath, saved: file }) => opened(dbPath, ['ALPHA'], { source: file ? 'DuckDB' : 'ODBC → SQLite', file: file ?? dbPath, converted: !file });
+  backend.load_database = ({ dbPath, saved: file }) => opened(dbPath, ['ALPHA'], { source: file ? 'DuckDB' : 'Access ODBC', file: file ?? dbPath, converted: !file });
   await key('F5');
   await waitFor(() => expect(last('load_database')).toEqual({ dbPath: 'C:\\db\\x.accdb', saved: 'C:\\out\\x.sqlite', id: expect.any(Number) }));
   expect(await logText()).toMatch(/x\.accdb: opened the DuckDB saved from it \(C:\\out\\x\.sqlite\)/);
