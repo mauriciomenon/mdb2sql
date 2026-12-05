@@ -38,12 +38,16 @@ def isolated_settings(tmp_path_factory, monkeypatch):
 @pytest.fixture(autouse=True)
 def theme_untouched(qapp):
     # o tema (paleta e folha de estilo do app) aplicado por um teste nao passa para o seguinte
-    palette, sheet = qapp.palette(), qapp.styleSheet()
+    palette, sheet, style = qapp.palette(), qapp.styleSheet(), qapp.style().name()
     yield
     if qapp.styleSheet() != sheet:
         qapp.setStyleSheet(sheet)
     if qapp.palette() != palette:
         qapp.setPalette(palette)
+    # o estilo tambem: com a folha de estilo ligada o teste nao le o nome do estilo de antes e nao consegue devolve-lo
+    # (o windows11 de um teste de geometria passava para os seguintes: menu de 31 px em vez de 30)
+    if qapp.style().name() != style:
+        qapp.setStyle(style)
 
 
 @pytest.fixture

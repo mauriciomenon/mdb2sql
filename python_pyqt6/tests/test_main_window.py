@@ -2315,14 +2315,16 @@ def test_header_menu_fits_hides_and_shows_columns(qtbot, window: MainWindow) -> 
     # a mais estreita que o cabecalho aceita (20 px no Windows; 38 no Linux, pela fonte/estilo: revisao 1.4.1), sempre
     # menor que a ajustada, senao ajustar nao provaria nada
     narrow = max(20, table.horizontalHeader().minimumSectionSize())
-    assert narrow < min(fitted)
+    # 1.5.2: com as colunas justas a de "id" pode ter a propria largura minima; a de "name" e a de "id" com a seta
+    # (ordenada, logo abaixo) sao as que provam o ajuste
+    assert narrow <= fitted[0] and narrow < fitted[1]
     window.data_table.sortByColumn(0, Qt.SortOrder.DescendingOrder)
     table.setColumnWidth(0, narrow)
     table.setColumnWidth(1, narrow)
     # 1.5.2 (item 16): colunas justas; a ordenada (id) e a unica com o lugar da seta, entao fica mais larga que antes
     # de ordenar (era igual: o Qt reservava o lugar da seta em todas)
     with_arrow = table.horizontalHeader().sectionSizeHint(0)
-    assert with_arrow > fitted[0]
+    assert with_arrow > fitted[0] and with_arrow > narrow
     _header_action(window, 0, "Size column to fit").trigger()
     assert [table.columnWidth(c) for c in range(2)] == [with_arrow, narrow]
     _header_action(window, 0, "Size all columns to fit").trigger()
