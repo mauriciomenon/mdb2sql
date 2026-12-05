@@ -42,18 +42,31 @@ class Grids:
         header.setSortIndicatorClearable(True)
         header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
         view.setSortingEnabled(True)
+        # colunas justas (_fit_columns): a coluna que passa a ser a ordenada ganha na hora o lugar da seta
+        # !T: The slot must not hold the header itself (cycle only the GC sees: crash, as the right-click of 1.3.0)
+        header.sortIndicatorChanged.connect(lambda column, _order, v=view: self._room_for_arrow(v, column))
 
         view.verticalHeader().setDefaultSectionSize(view.fontMetrics().height() + 8)
         view.box = WholeRows(view)  # o que entra na aba no lugar da grade: da a ela a altura de linhas inteiras
         return proxy, view
+
+    def _room_for_arrow(self, view: QTableView, column: int) -> None:
+        if column >= 0:
+            view.setColumnWidth(column, max(view.columnWidth(column), view.horizontalHeader().sectionSizeHint(column)))
 
     def _fit_columns(self, view: QTableView, columns: list[int] | None = None) -> None:
         """Largura das colunas (todas sem `columns`) pelo texto mais longo: cabecalho ou valor de qualquer linha."""
         model: TableModel = view.model().sourceModel()
         # margem do texto pelo estilo da grade (no Schema, 6 px a mais de cada lado: PaddedStyle)
         padding = 2 * (view.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, view) + 1) + 8
+        # dono 05/12 (item 16): coluna justa: o Qt reserva o lugar da seta de ordenar em todo cabecalho; so a coluna
+        # ordenada precisa dele (a seta some so durante a medida)
+        header = view.horizontalHeader()
+        arrows, ordered = header.isSortIndicatorShown(), header.sortIndicatorSection()
         for column in range(len(model.columns)) if columns is None else columns:
+            header.setSortIndicatorShown(arrows and column == ordered)
             view.resizeColumnToContents(column)  # !T: Qt takes the larger of the header text and the content
+            header.setSortIndicatorShown(arrows)
             # !T: Qt measures only the first rows (resize precision); the longest texts of all loaded rows are
             # !T: measured here so no value is cut with "..."; only above MAX_COLUMN_WIDTH (tooltip has the full text)
             metrics = view.fontMetrics()

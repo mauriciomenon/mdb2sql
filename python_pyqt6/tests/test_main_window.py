@@ -946,6 +946,19 @@ def test_theme_is_saved(qtbot, window: MainWindow, monkeypatch) -> None:
     assert QSettings().value("theme") == "system"
 
 
+def test_sorted_column_gets_room_for_the_arrow_in_grids_that_sort_without_reloading(window: MainWindow) -> None:
+    # item 16 (dono 05/12): colunas justas; a coluna em que o usuario clica para ordenar ganha o lugar da seta na hora
+    # (Schema, SQL e Pesquisa Avancada ordenam sem recarregar, entao nao passam de novo pelo ajuste das colunas)
+    view = window.schema_table
+    window._fit_columns(view)
+    header = view.horizontalHeader()
+    assert view.columnWidth(0) < header.sectionSizeHint(0)
+    other = view.columnWidth(1)
+    header.setSortIndicator(0, Qt.SortOrder.AscendingOrder)
+    assert view.columnWidth(0) >= header.sectionSizeHint(0)
+    assert view.columnWidth(1) == other  # so a ordenada muda (a ultima estica ate a borda)
+
+
 def test_grids_end_on_a_whole_row_at_any_height(window: MainWindow, qtbot) -> None:
     # dono 05/12 (C7): a grade termina numa linha inteira em qualquer altura da janela; a moldura fecha nela e a sobra
     # (menos de uma linha) fica vazia embaixo
@@ -2061,7 +2074,15 @@ def test_column_headers_and_table_names_are_not_cut(qtbot, tmp_path: Path) -> No
     for column, name in enumerate(win.table_model.columns[:3]):
         # largura da secao >= largura do nome da coluna (o valor 1 e curto: so o nome define a largura)
         assert win.data_table.columnWidth(column) >= metrics.horizontalAdvance(name), name
+        # 1.5.2 (dono 05/12, item 16): coluna justa como no Rust e no Go: o Qt reservava o lugar da seta de ordenar em
+        # todo cabecalho (sectionSizeHint); agora so a coluna ordenada tem esse lugar
+        assert win.data_table.columnWidth(column) < header.sectionSizeHint(column), name
         assert win.table_model.headerData(column, Qt.Orientation.Horizontal, Qt.ItemDataRole.ToolTipRole).startswith(name)
+    header.setSortIndicator(1, Qt.SortOrder.AscendingOrder)
+    qtbot.waitUntil(lambda: win.data_table.columnWidth(1) >= header.sectionSizeHint(1), timeout=5000)
+    assert win.data_table.columnWidth(0) < header.sectionSizeHint(0)  # as outras seguem justas
+    header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+    qtbot.waitUntil(lambda: win._busy == 0 and win.data_table.columnWidth(1) < header.sectionSizeHint(1), timeout=5000)
     # valor de 70 caracteres inteiro (sem "..."): largura >= texto + margens da celula
     cell_metrics = win.data_table.fontMetrics()
     assert win.data_table.columnWidth(4) >= cell_metrics.horizontalAdvance(value70) + 6
@@ -2298,10 +2319,14 @@ def test_header_menu_fits_hides_and_shows_columns(qtbot, window: MainWindow) -> 
     window.data_table.sortByColumn(0, Qt.SortOrder.DescendingOrder)
     table.setColumnWidth(0, narrow)
     table.setColumnWidth(1, narrow)
+    # 1.5.2 (item 16): colunas justas; a ordenada (id) e a unica com o lugar da seta, entao fica mais larga que antes
+    # de ordenar (era igual: o Qt reservava o lugar da seta em todas)
+    with_arrow = table.horizontalHeader().sectionSizeHint(0)
+    assert with_arrow > fitted[0]
     _header_action(window, 0, "Size column to fit").trigger()
-    assert [table.columnWidth(c) for c in range(2)] == [fitted[0], narrow]
+    assert [table.columnWidth(c) for c in range(2)] == [with_arrow, narrow]
     _header_action(window, 0, "Size all columns to fit").trigger()
-    assert [table.columnWidth(c) for c in range(2)] == fitted
+    assert [table.columnWidth(c) for c in range(2)] == [with_arrow, fitted[1]]
     assert _column(window, 0) == ["10", "2", "1"]
 
     # a lista alterna; ocultar desta coluna; a ultima visivel nao pode sair
