@@ -6,7 +6,9 @@ import { gridText } from './logic';
 // the grid of the Data, SQL and Advanced Search tabs
 export function Grid({ app }: { app: AppCtx }) {
   const { sel, setMenu, setOpenMenu, setSel, setWidths, showNull, sort, t, view, colStyle, gridRows, isMarked } = app;
-  const { numericCols, decimalCols, shownColumns, sortBy, toggleMark } = app;
+  const { numericCols, decimalCols, shownColumns, sortBy, toggleMark, limit, onlyMarked, page } = app;
+  // the number of the first row: the Data page starts at page * limit + 1 (101, 102... on page 2); the others at 1
+  const first = view === 'data' && !onlyMarked ? page * limit + 1 : 1;
   // dragging the right edge of a Data header sets the column width (header menu > Size column to fit undoes it)
   function startColResize(e: React.MouseEvent<HTMLElement>, col: string) {
     e.preventDefault();
@@ -26,6 +28,8 @@ export function Grid({ app }: { app: AppCtx }) {
     <table>
       <thead>
         <tr>
+          {/* the row number (as the Python version), no title; not read as a data cell */}
+          <th className="n" aria-hidden="true" />
           {/* Data: the narrow column of the boxes that mark rows, no title (its tip says what it is) */}
           {view === 'data' && <th className="mark" title={t('mark.tip')} />}
           {shownColumns.map((col) => (
@@ -57,6 +61,7 @@ export function Grid({ app }: { app: AppCtx }) {
       <tbody>
         {gridRows.map((row, idx) => (
           <tr key={idx} className={sel?.row === row ? 'selected' : undefined}>
+            <td className="n" aria-hidden="true">{first + idx}</td>
             {view === 'data' && (
               <td className="mark">
                 <input type="checkbox" aria-label={t('mark.tip')} checked={isMarked(row)} onChange={() => toggleMark(row)} />

@@ -90,6 +90,15 @@ th {
   cursor: col-resize;
 }
 
+/* the row number: a narrow column in the header color, out of the selection and of the copy */
+th.n,
+td.n {
+  width: 1px;
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
 /* Data: the narrow first column of the boxes that mark rows */
 th.mark,
 td.mark {

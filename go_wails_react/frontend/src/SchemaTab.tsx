@@ -9,14 +9,16 @@ export function SchemaTable({ app }: { app: AppCtx }) {
     <table className="schema">
       <thead>
         <tr>
+          <th className="n" aria-hidden="true" />
           <th scope="col">{t('schema.column')}</th>
           <th scope="col">{t('schema.type')}</th>
           <th scope="col">{t('schema.nullable')}</th>
         </tr>
       </thead>
       <tbody>
-        {schema.map((col) => (
+        {schema.map((col, i) => (
           <tr key={col.name}>
+            <td className="n" aria-hidden="true">{i + 1}</td>
             <td>{col.name}</td>
             <td>{col.type}</td>
             <td>{nullableText(col.null, t)}</td>

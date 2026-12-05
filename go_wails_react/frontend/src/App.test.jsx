@@ -132,7 +132,9 @@ describe('App IPC flow', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Schema' }));
     expect(screen.getByText('INTEGER')).toBeInTheDocument();
     const schemaTable = screen.getByRole('columnheader', { name: 'Nullable' }).closest('table');
-    expect([...schemaTable.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['Column', 'Type', 'Nullable']);
+    // 1.5.2: the row number column in front, without a title, in every grid
+    expect([...schemaTable.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['', 'Column', 'Type', 'Nullable']);
+    expect([...schemaTable.querySelectorAll('td.n')].map((td) => td.textContent)).toEqual(['1', '2']);
     expect([...schemaTable.querySelectorAll('tbody tr')].map((tr) => tr.lastChild.textContent)).toEqual(['No', 'Yes']);
     expect(schemaTable.className).toBe('schema'); // 6 px more on each side than the data grid (App.css)
     const pt = (key, ...args) => translate('pt-BR', key, ...args);
@@ -2016,7 +2018,10 @@ describe('App IPC flow', () => {
     await screen.findByText('RANGER_SOACCU: rows 1 to 100 of 1,050');
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     await screen.findByText('RANGER_SOACCU: rows 101 to 200 of 1,050');
-    const firstId = () => document.querySelector('.table-container tbody td:not(.mark)')?.textContent;
+    // 1.5.2 (owner 05/12): a row number column, as the Python version, that goes on in the next page (101, 102...)
+    const numbers = [...document.querySelectorAll('.table-container tbody td.n')].map((e) => e.textContent);
+    expect([numbers[0], numbers[1], numbers[99], document.querySelector('.table-container th.n').textContent]).toEqual(['101', '102', '200', '']);
+    const firstId = () => document.querySelector('.table-container tbody td:not(.mark):not(.n)')?.textContent;
     const calls = GetTableData.mock.calls.length;
     for (const scope of ['All tables', 'This table', 'All tables', 'This table']) {
       fireEvent.click(screen.getByRole('radio', { name: scope }));
@@ -2168,7 +2173,8 @@ describe('App IPC flow', () => {
     render(<App />);
     openDefault();
     await screen.findByText('ggg');
-    const names = () => [...document.querySelectorAll('.table-container tbody tr')].map((tr) => tr.cells[2].textContent);
+    // cells: the row number (1.5.2), the box that marks the row, ID, NAME
+    const names = () => [...document.querySelectorAll('.table-container tbody tr')].map((tr) => tr.cells[3].textContent);
     const searchFor = (text) => {
       fireEvent.change(screen.getByLabelText('Search the table'), { target: { value: text } });
       fireEvent.keyDown(screen.getByLabelText('Search the table'), { key: 'Enter' });
@@ -2355,7 +2361,7 @@ describe('App IPC flow', () => {
     expect(screen.getByRole('button', { name: 'RANGER_SOGEN (1)' })).toHaveAttribute('aria-current', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOSTAT (2)' }));
     await waitFor(() => expect(TermRows).toHaveBeenLastCalledWith('RANGER_SOSTAT', res.terms, true, 100));
-    await waitFor(() => expect([...document.querySelectorAll('.terms-hits th')].map((th) => th.textContent)).toEqual(['ID', 'NAME']));
+    await waitFor(() => expect([...document.querySelectorAll('.terms-hits th')].map((th) => th.textContent)).toEqual(['', 'ID', 'NAME']));
     expect(document.querySelectorAll('.terms-hits tbody tr')).toHaveLength(2);
     expect(screen.getByText('RANGER_SOSTAT: showing 2 of 2 rows')).toBeInTheDocument();
 
