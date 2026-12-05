@@ -302,6 +302,7 @@ class DataTab:
         self.loaded_only_marked, payload = result  # type: ignore[misc]
         schema = payload["schema"]
         self.table_model.marks = self.marks.setdefault(payload["table_name"], set())
+        self.table_model.first_row = payload["offset"] + 1
         self.table_model.set_rows(
             payload["rows"],
             [column["column_name"] for column in schema],

@@ -1627,6 +1627,11 @@ def test_scope_change_keeps_the_page_and_the_line_always_names_the_rows_shown(qt
         return win.info_label.text(), win.data_proxy.index(0, 0).data()
 
     assert shown() == ("big: rows 101 to 200 of 1,050", "101")
+    # 1.5.2 (dono 05/12): o numero da linha continua na pagina seguinte (101, 102...; recomecava em 1), como a linha
+    # de baixo diz; as outras grades (Esquema, SQL) contam do 1
+    vertical = Qt.Orientation.Vertical
+    assert [win.data_proxy.headerData(r, vertical) for r in (0, 1, 99)] == ["101", "102", "200"]
+    assert win.schema_proxy.headerData(0, vertical) == "1"
     request = win._table_request
     for action in (win.scope_actions["all"], win.scope_actions["table"], win.default_scope_actions["all"],
                    win.default_scope_actions["table"]):
