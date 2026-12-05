@@ -399,8 +399,12 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // decisao 5: o Cancelar da barra de baixo sem fundo nem borda; o Esc da abertura pergunta (Sim, depois Nao com o
     // foco) pelas decisoes de screen.zig, e a pergunta e desenhada a cada quadro
     try expectOrder("fn drawStatus(", &.{ "igPushStyleColor_U32(ig.ImGuiCol_Button, 0);", "igPushStyleColor_U32(ig.ImGuiCol_Border, 0);", "if (button(tr(\"cancel\"))) app.slot.cancel();" });
-    // (o unico outro fundo de botao trocado alem do sizedButton primary: este, transparente)
-    try std.testing.expectEqual(1, std.mem.count(u8, ui, "igPushStyleColor_U32(ig.ImGuiCol_Button,"));
+    // (os unicos outros fundos de botao trocados alem do sizedButton primary: este e, desde a 1.5.2, a seta do Log
+    // (item 21 do dono: sem caixa, como no Rust e no Go), os dois transparentes)
+    try std.testing.expectEqual(2, std.mem.count(u8, ui, "igPushStyleColor_U32(ig.ImGuiCol_Button,"));
+    try expectOrder("fn drawStatus(", &.{ "igPushStyleColor_U32(ig.ImGuiCol_Button, 0);", "igPushStyleColor_U32(ig.ImGuiCol_Border, 0);", "defer ig.igPopStyleColor(2);", "ig.igArrowButton(\"##logtoggle\"", "itemTooltip(if (open) tr(\"log_hide\")", "igPushStyleColor_U32(ig.ImGuiCol_Button, 0);", "if (button(tr(\"cancel\"))) app.slot.cancel();" });
+    // item 11: Colunas... encostado na borda da grade
+    try expectOrder("fn drawData(", &.{ "const slack = @max(0, ig.igGetCursorScreenPos().x + ig.igGetContentRegionAvail().x - edge) + 1;", "widgets.rightAlign(buttonWidth(tr(\"columns_button\")), 0);", "columnsButton(&app.data_sel);" });
     try expectOrder("fn drawCancelOpen(", &.{ "dbm.screen.escAsksOpen(", "igOpenPopup_Str(title, 0)", "\"cancel_open_ask\"", "tr(\"yes\")", "tr(\"no\")", "focusOnAppear();", "dbm.screen.openAskStep(asking, yes, no or esc)", "if (step.cancel) app.slot.cancel();" });
     try std.testing.expect(std.mem.indexOf(u8, ui, "app.drawCancelOpen();") != null);
     // Preferencias aberta a partir da aba Pesquisa Avancada: no quadro em que a janela aparece a aba que o ImGui ainda

@@ -44,7 +44,11 @@ pub fn drawData(app: *App) void {
     // Todas as tabelas: a lista delas so toma o lugar da grade com um termo na busca, como nas outras 3 (1.5.1: a aba
     // ficava vazia ao abrir um arquivo nesse escopo, o padrao)
     const global = app.listsAll();
-    const tail_w = if (!global) limit_w + buttonWidth(tr("columns_button")) + 4 * gap else 0;
+    // dono 05/12 (item 11): Colunas... termina na borda da grade (como o Exportar... na barra de cima), entao a
+    // folga e so a distancia real entre a borda que sameLineIfFits mede e a do painel, + 1 px de arredondamento
+    const edge = ig.igGetWindowPos().x + ig.igGetWindowWidth() - st.*.WindowPadding.x;
+    const slack = @max(0, ig.igGetCursorScreenPos().x + ig.igGetContentRegionAvail().x - edge) + 1;
+    const tail_w = if (!global) limit_w + buttonWidth(tr("columns_button")) + slack else 0;
     if (app.focus_search) { // Ctrl+F
         app.focus_search = false;
         ig.igSetKeyboardFocusHere(0);
@@ -79,6 +83,7 @@ pub fn drawData(app: *App) void {
     }
     // exportar a tabela fica so no Exportar... da barra de cima (um botao por acao)
     sameLineIfFits(buttonWidth(tr("columns_button")), -1);
+    widgets.rightAlign(buttonWidth(tr("columns_button")), 0);
     columnsButton(&app.data_sel);
 
     // Abaixo da busca, igual nas 4 (padrao 24): so com filtros por valor, a linha deles; a grade; embaixo dela a
