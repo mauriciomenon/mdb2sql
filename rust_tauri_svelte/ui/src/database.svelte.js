@@ -201,6 +201,7 @@ export function attachDatabase(s) {
       // a lista e a 1a tabela (ou a que estava aberta, no F5) primeiro; a coluna Linhas se preenche depois
       if (s.tables.length > 0) {
         await s.openTable(kept ? before.table : s.tables[0], same ? before.search : '');
+        if (same && s.scope === 'all' && s.search.trim()) s.searchAll(); // F5: a lista de Todas as tabelas de novo
         s.countRows();
       }
     } catch (err) {

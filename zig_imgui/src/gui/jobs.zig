@@ -168,6 +168,7 @@ pub fn apply(app: *App, result: worker.Out) void {
                     app.takeTable(&out, if (keep != null) zstr(&applied) else "");
                     if (keep) |*k| {
                         app.search = box; // a caixa como estava (no escopo Todas, a pesquisa nao filtrava a tabela)
+                        app.want_global = app.scope == .all and app.search[0] != 0; // a lista de Todas as tabelas de novo
                         if (app.selected) |i| if (std.mem.eql(u8, app.db.table_names[i], k.table[0..k.len])) {
                             app.data_sel.hidden = k.hidden;
                             std.mem.swap(std.ArrayList(query.Criterion), &app.filters, &k.filters);

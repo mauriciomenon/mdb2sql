@@ -484,6 +484,21 @@ test('F5 keeps the open table, its search and the scope, as Python', async () =>
   await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'ALPHA', search: '' }));
 });
 
+// revisao 1.5.1: o F5 no escopo Todas as tabelas com um termo refaz a lista delas, como no Python e no Go (ficava
+// "Pesquisando..." sem lista)
+test('F5 in All tables scope with a term lists the tables found again', async () => {
+  backend.search_all_tables = () => [{ table: 'ALPHA', count: 1 }];
+  await openApp();
+  const search = screen.getByRole('searchbox', { name: 'Search the table' });
+  await fireEvent.input(search, { target: { value: 'a' } });
+  await fireEvent.keyDown(search, { key: 'Enter' });
+  await screen.findByRole('button', { name: 'ALPHA (1)' });
+  await key('F5');
+  await waitFor(() => expect(count('load_database')).toBe(2));
+  await screen.findByRole('button', { name: 'ALPHA (1)' });
+  expect(count('search_all_tables')).toBe(2);
+});
+
 // com dialogo aberto (ou Alt) os atalhos da janela nao valem, menos o Ctrl+Q com a barra de progresso (pergunta antes)
 test('with a dialog open or Alt held the window shortcuts do nothing', async () => {
   await openApp();

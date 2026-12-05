@@ -102,8 +102,8 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 - Go and Zig versions: File > Open the typed path needs a path in the field, as in the Python and Tauri versions;
   with the field empty it showed the file box.
 - Go, Tauri and Zig versions: F5 (File > Reopen) keeps the open table, its search, sort order, value filters and
-  hidden columns and the search scope, as in the Python version; it went back to the first table with no search. Another
-  file starts with none of them.
+  hidden columns and the search scope, as in the Python version, and with All tables chosen it lists the tables found
+  again; it went back to the first table with no search. Another file starts with none of them.
 - Zig version: a path that does not exist, a file type it does not read or a missing Access reader leave the open
   file whole and on the screen, as in the other versions; it stayed half open under the name of the new file.
 - Zig version: Cancel at the very end of an Access opening deletes the converted file; Exit then asked about saving
