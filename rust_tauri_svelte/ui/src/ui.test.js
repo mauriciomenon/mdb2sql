@@ -214,6 +214,22 @@ test('dark palette of the mockup v8 and 4 px corners', () => {
 
 // 1.5.2 (dono 05/12): a lista de tabelas e as grades tem o mesmo padrao: base e listra, linha tenue nas duas direcoes,
 // selecao cheia no tom unico; anel de foco, sublinhado, marca e links (tracos finos) usam --mark, nunca o tom cheio
+// item 19 (dono 05/12: a barra de rolagem do Python, medida na foto dele): trilho de 12 px sem setas nem fundo,
+// pegador de 2 px a 1 px da borda (#97999b escuro, #8d8d8d claro), 6 px com o mouse em cima
+test('scroll bars are thin, without arrows, in the measured colors of the Python version', () => {
+  const style = `\n${source('./app.css')}`;
+  assert.ok(style.includes('\n:root {\n  --scroll: #8d8d8d;\n}\n\n@media (prefers-color-scheme: dark) {\n  :root {\n    --scroll: #97999b;\n  }\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar {\n  width: 12px;\n  height: 12px;\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar-thumb {\n  background: var(--scroll);\n  background-clip: padding-box;\n  border: 1px solid transparent;\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar-thumb:vertical {\n  border-left-width: 9px;\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar-thumb:horizontal {\n  border-top-width: 9px;\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar-thumb:vertical:hover {\n  border-left-width: 5px;\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar-thumb:horizontal:hover {\n  border-top-width: 5px;\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar-corner {\n  background: transparent;\n}'));
+  // as propriedades padrao desligariam as regras acima
+  for (const file of readdirSync(new URL('.', import.meta.url)).filter((f) => /\.(svelte|css)$/.test(f))) assert.doesNotMatch(source(`./${file}`), /scrollbar-(width|color):/, file);
+});
+
 test('table list and grids share one pattern; thin marks never use the fill tone', () => {
   const grid = css('./Grid.svelte'), list = css('./Sidebar.svelte');
   for (const [text, row, cell, picked] of [[grid, 'tbody tr:nth-child(even)', 'td', 'td.selected'], [list, ".table-list [role='option']:nth-child(odd)", ".table-list [role='option'] span", ".table-list [role='option'].selected"]]) {

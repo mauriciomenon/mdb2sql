@@ -5,6 +5,49 @@
    class, so no pair of rules swaps winner. The element rules skip the grid (Grid.svelte styles its own buttons and
    boxes) with a zero-specificity :where(), as the scoped rules never reached it */
 
+/* Barra de rolagem (dono 05/12, item 19: a do Python, medida na foto dele): trilho de 12 px sem setas nem fundo,
+   pegador de 2 px a 1 px da borda, 6 px com o mouse em cima. A cor fica aqui, junto das regras que a usam */
+:root {
+  --scroll: #8d8d8d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --scroll: #97999b;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scroll);
+  background-clip: padding-box;
+  border: 1px solid transparent;
+}
+
+::-webkit-scrollbar-thumb:vertical {
+  border-left-width: 9px;
+}
+
+::-webkit-scrollbar-thumb:horizontal {
+  border-top-width: 9px;
+}
+
+::-webkit-scrollbar-thumb:vertical:hover {
+  border-left-width: 5px;
+}
+
+::-webkit-scrollbar-thumb:horizontal:hover {
+  border-top-width: 5px;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 .menu-root {
   position: relative;
 }

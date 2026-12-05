@@ -42,6 +42,23 @@
     });
   });
 
+  // dono 05/12 (C7): a grade termina numa linha inteira; a sobra da altura (menos de uma linha) vira margem embaixo.
+  // Medido na tela (cabecalho, linha, barra horizontal), a cada mudanca de tamanho da area
+  $effect(() => {
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const fit = () => {
+      const row = box.querySelector('tbody tr')?.getBoundingClientRect().height;
+      const head = box.querySelector('thead').getBoundingClientRect().height;
+      const inner = box.clientHeight + parseFloat(box.style.marginBottom || 0); // a altura sem a margem ja posta
+      const left = row && inner > head + row ? (inner - head) % row : 0;
+      box.style.marginBottom = `${row - left < 0.5 ? 0 : left}px`;
+    };
+    const watch = new ResizeObserver(fit);
+    watch.observe(box);
+    watch.observe(box.firstElementChild); // a tabela: outras linhas, outra largura (a barra horizontal entra ou sai)
+    return () => watch.disconnect();
+  });
+
   let menu = $state.raw(null); // { x, y, header }: menu aberto; header = nome da coluna do cabecalho clicado
   let openSub = $state(-1); // item de `extra` com o submenu aberto
   // largura (px) das colunas arrastadas pela borda do cabecalho; sem entrada, a coluna cabe o conteudo inteiro

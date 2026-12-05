@@ -60,7 +60,8 @@ export default defineConfig({
                   enabled: true,
                   headless: true,
                   screenshotFailures: false,
-                  provider: process.env.VITEST && (await import('@vitest/browser-playwright')).playwright({ launchOptions: { channel: 'msedge' } }),
+                  // as barras de rolagem ligadas, como no exe (sem janela o Edge as esconde): ocupam lugar e os testes medem
+                  provider: process.env.VITEST && (await import('@vitest/browser-playwright')).playwright({ launchOptions: { channel: 'msedge', ignoreDefaultArgs: ['--hide-scrollbars'] } }),
                   instances: [{ browser: 'chromium' }],
                   viewport: { width: 1280, height: 800 },
                 },
