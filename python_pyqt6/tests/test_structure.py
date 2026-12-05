@@ -4,7 +4,10 @@ decisao, para o codigo nao voltar para o main nem se duplicar. Sem teto por arqu
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CAPS = {"src": 6362, "tests": 5969, "src/ui/main_window.py": 330}
+# 1.5.1: a base e a contagem do fecho da 1.5.1 e o teto e ela mais 3% (o teto exato quebrava a cada conserto de uma
+# linha); duplicar um modulo ou voltar codigo para o main (centenas de linhas) ainda quebra. A base so muda no fecho.
+BASE = {"src": 6362, "tests": 5972, "src/ui/main_window.py": 330}
+CAPS = {key: n * 103 // 100 for key, n in BASE.items()}
 
 
 def lines(paths) -> int:

@@ -14,9 +14,15 @@ import (
 // da espera ao abrir na barra de baixo, com o Cancelar discreto e a pergunta do Esc (decisao 5); e as das colunas e do
 // rowid de cada tabela lidos uma vez por arquivo aberto (db_manager.go).
 // 1.5.1: mais as da abertura em dois passos (o banco anterior fica se a nova falha); ela saiu do app.go (open.go). E
-// a linha do "All files" no Abrir (app.go), como nas outras 3.
+// a linha do "All files" no Abrir (app.go), como nas outras 3. A base e a contagem do fecho da 1.5.1 e o teto e ela
+// mais 3% (o teto exato quebrava a cada conserto de uma linha); duplicar um modulo ou voltar codigo para o main
+// (centenas de linhas) ainda quebra. A base so muda no fecho de cada versao.
 func TestStructureCaps(t *testing.T) {
-	caps := map[string]int{"source": 9689, "tests": 8293, "app.go": 998, "frontend/src/App.tsx": 299}
+	base := map[string]int{"source": 9689, "tests": 8299, "app.go": 998, "frontend/src/App.tsx": 299}
+	caps := map[string]int{}
+	for key, n := range base {
+		caps[key] = n * 103 / 100
+	}
 	lines := func(path string) int {
 		b, err := os.ReadFile(path)
 		if err != nil {

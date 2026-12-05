@@ -302,8 +302,11 @@ test('main.rs: no command runs blocking work on the async runtime threads', () =
 // 1.5.0: mais as linhas exatas do Modelos... da aba SQL e do modo ativo da Pesquisa Avancada (os catalogos contam aqui)
 // e da espera ao abrir: cancelar no backend, progresso e Cancelar discreto na barra de baixo, pergunta do Esc (decisao 5);
 // e da extracao do mdbtools por duas instancias (access.rs place)
+// 1.5.1: a base e a contagem do fecho da 1.5.1 e o teto e ela mais 3% (o teto exato quebrava a cada conserto de uma
+// linha); duplicar um modulo ou voltar codigo para o main (centenas de linhas) ainda quebra. A base so muda no fecho.
 test('structure caps: source total, test total and the two main files', () => {
-  const CAPS = { source: 9693, tests: 6412, 'src/main.rs': 875, 'ui/src/App.svelte': 288 };
+  const BASE = { source: 9693, tests: 6404, 'src/main.rs': 875, 'ui/src/App.svelte': 288 };
+  const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;
   const files = ['src', 'ui/src'].flatMap((dir) => readdirSync(new URL(dir, root), { recursive: true }).map((f) => `${dir}/${f.replaceAll('\\', '/')}`)).filter((f) => /\.(rs|svelte|js|css)$/.test(f));
