@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QMenu, QStyle, QTableView
 from shared.i18n import tr
 from shared.tsv import rows_to_tsv
 from ui.table_model import COPY_ROLE, SORT_ROLE, TableModel
-from ui.widgets import SelectionTextDelegate
+from ui.widgets import SelectionTextDelegate, WholeRows
 
 
 MAX_COLUMN_WIDTH = 1200  # trava de seguranca: abaixo disso nenhum valor nem nome de coluna e cortado
@@ -44,6 +44,7 @@ class Grids:
         view.setSortingEnabled(True)
 
         view.verticalHeader().setDefaultSectionSize(view.fontMetrics().height() + 8)
+        view.box = WholeRows(view)  # o que entra na aba no lugar da grade: da a ela a altura de linhas inteiras
         return proxy, view
 
     def _fit_columns(self, view: QTableView, columns: list[int] | None = None) -> None:

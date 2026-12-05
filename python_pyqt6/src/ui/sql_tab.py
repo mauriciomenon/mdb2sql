@@ -61,7 +61,7 @@ class SqlTab:
         editor_layout.addLayout(sql_bar)
         self.sql_page = QSplitter(Qt.Orientation.Vertical)
         self.sql_page.addWidget(editor)
-        self.sql_page.addWidget(self.sql_table)
+        self.sql_page.addWidget(self.sql_table.box)
         self.sql_page.setSizes([160, 480])
 
     def _focus_sql(self) -> None:

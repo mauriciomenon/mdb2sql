@@ -110,7 +110,7 @@ class DataTab:
         self.found_list.itemClicked.connect(self.open_found_table)
         self.found_list.itemActivated.connect(self.open_found_table)  # Enter
         self.data_stack = QStackedWidget()
-        self.data_stack.addWidget(self.data_table)
+        self.data_stack.addWidget(self.data_table.box)
         self.data_stack.addWidget(self.found_list)
 
         self.data_page = QWidget()
@@ -201,7 +201,7 @@ class DataTab:
         self.found_list.clear()
         self._found_summary = None
         everywhere =self.scope_actions["all"].isChecked() and bool(self.search_edit.text().split())
-        self.data_stack.setCurrentWidget(self.found_list if everywhere else self.data_table)
+        self.data_stack.setCurrentWidget(self.found_list if everywhere else self.data_table.box)
         self._update_export_actions()  # Exportar > Resultado da busca em todas as tabelas: so com a lista
         if everywhere:  # a lista de tabelas nao tem paginas
             for button in self.page_buttons:

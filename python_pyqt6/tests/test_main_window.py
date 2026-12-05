@@ -946,6 +946,20 @@ def test_theme_is_saved(qtbot, window: MainWindow, monkeypatch) -> None:
     assert QSettings().value("theme") == "system"
 
 
+def test_grids_end_on_a_whole_row_at_any_height(window: MainWindow, qtbot) -> None:
+    # dono 05/12 (C7): a grade termina numa linha inteira em qualquer altura da janela; a moldura fecha nela e a sobra
+    # (menos de uma linha) fica vazia embaixo
+    view = window.data_table
+    box = view.parentWidget()
+    row = view.verticalHeader().defaultSectionSize()
+    for height in (403, 371, 290):
+        box.resize(box.width(), height)
+        qtbot.waitUntil(lambda: view.viewport().height() % row == 0, timeout=2000)
+        assert (view.y(), view.width()) == (0, box.width()) and 0 <= box.height() - view.height() < row, height
+    for grid in (window.schema_table, window.sql_table, window.terms_table):
+        assert type(grid.parentWidget()) is type(box)
+
+
 def test_theme_uses_the_fixed_colors_of_the_four_versions(qapp) -> None:
     # 1.5.2 (dono 05/12): as cores nao vem mais do Windows (o destaque saia no tom do sistema, quase ciano, e o fundo
     # no cinza dele). Destaque cheio no azul escuro com letra clara; traco fino (aba, foco) no azul claro; lista de
@@ -1075,7 +1089,7 @@ def test_search_all_tables_and_open_one(qtbot, window: MainWindow) -> None:
     scope_texts = ("This table", "All tables")
     buttons = [b for b in window.findChildren(QAbstractButton) if b.isVisible() and b.text() in scope_texts]
     assert sorted(b.text() for b in buttons) == ["All tables", "This table"] and all(b.isCheckable() for b in buttons)
-    assert window.scope_actions["table"].isChecked() and window.data_stack.currentWidget() is window.data_table
+    assert window.scope_actions["table"].isChecked() and window.data_stack.currentWidget() is window.data_table.box
 
     window.scope_actions["all"].trigger()
     window.search_edit.setText("ANA")  # 300 ms depois: lista das tabelas com linhas encontradas no lugar da grade
@@ -1088,7 +1102,7 @@ def test_search_all_tables_and_open_one(qtbot, window: MainWindow) -> None:
     window.found_list.itemClicked.emit(window.found_list.item(0))
     qtbot.waitUntil(lambda: window.loaded_table is not None and window.loaded_table[0] == "people"
                     and window._busy == 0, timeout=30000)
-    assert window.scope_actions["table"].isChecked() and window.data_stack.currentWidget() is window.data_table
+    assert window.scope_actions["table"].isChecked() and window.data_stack.currentWidget() is window.data_table.box
     assert _column(window, 1) == ["Ana"]
     assert window.info_label.text() == "people: row 1 of 1 found"
 
@@ -1637,11 +1651,11 @@ def test_scope_change_keeps_the_page_and_the_line_always_names_the_rows_shown(qt
                    win.default_scope_actions["table"]):
         action.trigger()
         qtbot.wait(10)
-        assert shown() == ("big: rows 101 to 200 of 1,050", "101") and win.data_stack.currentWidget() is win.data_table
+        assert shown() == ("big: rows 101 to 200 of 1,050", "101") and win.data_stack.currentWidget() is win.data_table.box
     assert win._table_request == request and following.isEnabled()  # nada recarregado: a pagina ficou
 
     def agree() -> None:
-        qtbot.waitUntil(lambda: win._busy == 0 and win.data_stack.currentWidget() is win.data_table
+        qtbot.waitUntil(lambda: win._busy == 0 and win.data_stack.currentWidget() is win.data_table.box
                         and bool(re.search(r"rows ([\d,]+) to", win.info_label.text())), timeout=30000)
         first = re.search(r"rows ([\d,]+) to", win.info_label.text())[1].replace(",", "")
         assert win.data_proxy.index(0, 0).data() == first
@@ -2107,7 +2121,7 @@ def test_another_file_starts_without_search_and_with_the_default_scope(qtbot, wi
                     and window._busy == 0, timeout=30000)
 
     assert window.search_edit.text() == "" and window.table_filter.text() == ""
-    assert window.scope_actions["table"].isChecked() and window.data_stack.currentWidget() is window.data_table
+    assert window.scope_actions["table"].isChecked() and window.data_stack.currentWidget() is window.data_table.box
     assert not window.table_list.topLevelItem(0).isHidden() and window.loaded_search == ""
 
 

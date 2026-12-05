@@ -92,7 +92,7 @@ class TermsTab:
         self._copy_menu_on(self.terms_info)
         results = ResultArea(Qt.Orientation.Horizontal)
         results.addWidget(self.terms_found)
-        results.addWidget(self.terms_table)
+        results.addWidget(self.terms_table.box)
         results.setStretchFactor(1, 1)
         results.setSizes([260, 900])
         for label in (self.terms_summary, self.terms_info):

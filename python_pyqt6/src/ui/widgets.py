@@ -16,8 +16,33 @@ from PyQt6.QtWidgets import (
     QStyledItemDelegate,
     QStyleOptionFrame,
     QTabBar,
+    QTableView,
     QWidget,
 )
+
+
+class WholeRows(QWidget):
+    """Da a grade uma altura de linhas inteiras (dono 05/12): a moldura fecha na ultima linha inteira e a sobra da
+    altura, menos de uma linha, fica vazia embaixo. A grade segue sendo a mesma (`view`); este e so o lugar dela."""
+
+    def __init__(self, view: QTableView) -> None:
+        super().__init__()
+        self.view = view
+        view.setParent(self)
+        self.setFocusProxy(view)
+        view.horizontalScrollBar().rangeChanged.connect(lambda *_: self.fit())  # a barra horizontal entra ou sai
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt)
+        self.fit()
+
+    def fit(self) -> None:
+        view, bar = self.view, self.view.horizontalScrollBar()
+        header = view.horizontalHeader()
+        fixed = 2 * view.frameWidth() + (0 if header.isHidden() else header.sizeHint().height())
+        fixed += bar.sizeHint().height() if bar.maximum() > 0 else 0
+        row = view.verticalHeader().defaultSectionSize()
+        rows = (self.height() - fixed) // row
+        view.setGeometry(0, 0, self.width(), fixed + rows * row if rows > 0 else self.height())
 
 
 class SelectionTextDelegate(QStyledItemDelegate):

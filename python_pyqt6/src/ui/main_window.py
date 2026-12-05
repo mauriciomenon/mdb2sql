@@ -152,7 +152,7 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         self.tabs.setTabBar(TabBar(TAB_HEIGHT))
         self.tabs.setDocumentMode(True)
         self.tabs.addTab(self._create_data_page(), "")
-        self.tabs.addTab(self.schema_table, "")
+        self.tabs.addTab(self.schema_table.box, "")
         self._t(lambda text: self.tabs.setTabText(0, text), "tab.data")
         self._t(lambda text: self.tabs.setTabText(1, text), "tab.schema")
         self.tabs.addTab(self.sql_page, "SQL")
