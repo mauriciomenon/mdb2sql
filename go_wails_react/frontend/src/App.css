@@ -16,6 +16,7 @@
   --list: #ffffff;
   --row-alt: #f2f4f7;
   --row-hover: #e3edfb;
+  --scroll: #8d8d8d;
   --error: #b3261e;
   --warn: #8a5300;
 }
@@ -34,6 +35,7 @@
   --list: #1b1f24;
   --row-alt: #262b32;
   --row-hover: #2c323a;
+  --scroll: #97999b;
   --error: #ff8a80;
   --warn: #ffcc66;
 }
@@ -53,6 +55,7 @@
     --list: #1b1f24;
     --row-alt: #262b32;
     --row-hover: #2c323a;
+    --scroll: #97999b;
     --error: #ff8a80;
     --warn: #ffcc66;
   }
@@ -60,6 +63,39 @@
 
 * {
   box-sizing: border-box;
+}
+
+/* Scroll bar (owner 05/12, item 19: the one of the Python version, measured on its photo): a 12 px lane without
+   arrows or track, a 2 px handle 1 px from the edge, 6 px under the mouse */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scroll);
+  background-clip: padding-box;
+  border: 1px solid transparent;
+}
+
+::-webkit-scrollbar-thumb:vertical {
+  border-left-width: 9px;
+}
+
+::-webkit-scrollbar-thumb:horizontal {
+  border-top-width: 9px;
+}
+
+::-webkit-scrollbar-thumb:vertical:hover {
+  border-left-width: 5px;
+}
+
+::-webkit-scrollbar-thumb:horizontal:hover {
+  border-top-width: 5px;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 html,

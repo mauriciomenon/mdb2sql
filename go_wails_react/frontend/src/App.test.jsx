@@ -2259,6 +2259,18 @@ describe('App IPC flow', () => {
     expect(css).not.toMatch(/(outline|border): [^;]*var\(--accent\)|\n\s*color: var\(--accent\);|border-bottom-color: var\(--accent\)/);
     // C8: the "Rows" label in the text color, as the other labels of the line (it was the faded color)
     expect(css).toMatch(/\n\.field \{[^}]*color: var\(--text\);/);
+    // item 19 (owner 05/12: the scroll bar of the Python version, measured on its photo): a 12 px lane without arrows
+    // or track, a 2 px handle 1 px from the edge (#97999b dark, #8d8d8d light), 6 px under the mouse
+    expect(light).toContain('--scroll: #8d8d8d;');
+    expect(dark).toContain('--scroll: #97999b;');
+    expect(css).toMatch(/\n::-webkit-scrollbar \{\n  width: 12px;\n  height: 12px;\n\}/);
+    expect(css).toMatch(/\n::-webkit-scrollbar-thumb \{\n  background: var\(--scroll\);\n  background-clip: padding-box;\n  border: 1px solid transparent;\n\}/);
+    expect(css).toMatch(/\n::-webkit-scrollbar-thumb:vertical \{\n  border-left-width: 9px;\n\}/);
+    expect(css).toMatch(/\n::-webkit-scrollbar-thumb:horizontal \{\n  border-top-width: 9px;\n\}/);
+    expect(css).toMatch(/\n::-webkit-scrollbar-thumb:vertical:hover \{\n  border-left-width: 5px;\n\}/);
+    expect(css).toMatch(/\n::-webkit-scrollbar-thumb:horizontal:hover \{\n  border-top-width: 5px;\n\}/);
+    expect(css).toMatch(/\n::-webkit-scrollbar-corner \{\n  background: transparent;\n\}/);
+    expect(css).not.toMatch(/scrollbar-(width|color):/); // the standard properties would turn the rules above off
   });
 
   // standard item 32: the pasted terms (count, repeats), Whole value | Contains and This table | All tables (defaults of

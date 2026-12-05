@@ -49,7 +49,8 @@ export default defineConfig({
                 browser: {
                   enabled: true,
                   headless: true,
-                  provider: playwright({ launchOptions: { channel: 'msedge' } }),
+                  // the scroll bars on, as in the exe (headless hides them): they take room and the tests measure it
+                  provider: playwright({ launchOptions: { channel: 'msedge', ignoreDefaultArgs: ['--hide-scrollbars'] } }),
                   instances: [{ browser: 'chromium' }],
                   viewport: { width: 1280, height: 800 },
                   api: { port: 23335 }, // its own port: the Tauri test in Edge uses 23325 and both may run at once

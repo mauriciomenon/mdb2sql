@@ -1,4 +1,5 @@
 // The grid
+import { useEffect, useRef } from 'react';
 import './Grid.css';
 import type { AppCtx } from './App';
 import { gridText } from './logic';
@@ -24,8 +25,27 @@ export function Grid({ app }: { app: AppCtx }) {
     window.addEventListener('mouseup', up);
   }
   const nullText = showNull ? t('cell.null') : '';
+  // owner 05/12 (C7): the grid ends on a whole row; what is left of the height (less than a row) becomes a margin
+  // under it. Measured on the screen (header, row, horizontal bar), at every change of size of the area
+  const tableRef = useRef<HTMLTableElement>(null);
+  useEffect(() => {
+    const table = tableRef.current;
+    const box = table?.parentElement;
+    if (!table || !box || typeof ResizeObserver === 'undefined') return;
+    const fit = () => {
+      const row = table.querySelector('tbody tr')?.getBoundingClientRect().height;
+      const head = table.querySelector('thead')!.getBoundingClientRect().height;
+      const inner = box.clientHeight + parseFloat(box.style.marginBottom || '0'); // the height without the margin set
+      const left = row && inner > head + row ? (inner - head) % row : 0;
+      box.style.marginBottom = `${row && row - left < 0.5 ? 0 : left}px`;
+    };
+    const watch = new ResizeObserver(fit);
+    watch.observe(box);
+    watch.observe(table); // other rows, another width (the horizontal bar comes or goes)
+    return () => watch.disconnect();
+  }, []);
   return (
-    <table>
+    <table ref={tableRef}>
       <thead>
         <tr>
           {/* the row number (as the Python version), no title; not read as a data cell */}
