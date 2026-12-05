@@ -15,12 +15,19 @@ from PyQt6.QtWidgets import (QAbstractButton, QAbstractScrollArea, QApplication,
 
 from shared import i18n
 from shared.display import decide
+from ui import theme
 from ui.dialogs import AboutDialog, ColumnsDialog, DisplayWarning, Preferences, TermsPreferences
 from ui.main_window import MainWindow
 from ui.top_bar import CONTROL_HEIGHT
 
 CHECKED = (QAbstractButton, QLabel, QLineEdit, QComboBox)
 MARGIN, GAP = 20, 8  # decisao 15: distancia das bordas e entre botoes vizinhos
+
+
+@pytest.fixture(autouse=True)
+def themed(qapp):
+    # 1.5.2: as regras de geometria valem com as cores e formas do app (theme.py), como no exe
+    theme.apply(dark=False)
 
 
 def problems(dialog: QDialog) -> list[str]:

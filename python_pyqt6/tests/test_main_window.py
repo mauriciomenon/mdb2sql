@@ -935,6 +935,29 @@ def test_theme_is_saved(qtbot, window: MainWindow, monkeypatch) -> None:
     assert QSettings().value("theme") == "system"
 
 
+def test_theme_uses_the_fixed_colors_of_the_four_versions(qapp) -> None:
+    # 1.5.2 (dono 05/12): as cores nao vem mais do Windows (o destaque saia no tom do sistema, quase ciano, e o fundo
+    # no cinza dele). Destaque cheio no azul escuro com letra clara; traco fino (aba, foco) no azul claro; lista de
+    # tabelas e grades com a mesma base, listra e linha tenue
+    from PyQt6.QtGui import QPalette
+
+    from ui.preferences import apply_theme
+
+    role = QPalette.ColorRole
+    for name, window, base, stripe, fill, fill_text, mark, line in (
+            ("dark", "#1b1f24", "#1b1f24", "#262b32", "#2f5d8f", "#e6e9ed", "#5aa0f0", "#2c323a"),
+            ("light", "#f6f7f9", "#ffffff", "#f2f4f7", "#1a5fb4", "#ffffff", "#1a5fb4", "#d8dce2")):
+        apply_theme(name)
+        palette = QApplication.palette()
+        assert [palette.color(r).name() for r in (role.Window, role.Base, role.AlternateBase, role.Highlight,
+                                                  role.HighlightedText)] == [window, base, stripe, fill, fill_text]
+        sheet = qapp.styleSheet()
+        assert f"QTabBar::tab:selected {{ color: {palette.color(role.Text).name()}; border-bottom-color: {mark}; }}" in sheet
+        assert f"gridline-color: {line};" in sheet and f"border-bottom: 1px solid {line}; border-right: 1px solid {line};" in sheet
+        assert f"QTableView::item:selected {{ background: {fill}; color: {fill_text}; }}" in sheet  # C5: celula cheia
+        assert f"checked {{ background: {fill}; color: {fill_text}; border-color: {fill}; }}" in sheet
+        assert f"hover {{ border-color: {mark}; }}" in sheet
+
 def test_theme_change_restyles_the_table_list_and_the_alerts(qtbot, window: MainWindow, monkeypatch) -> None:
     # trocar escuro <-> claro muda tudo (a lista de tabelas ficava escura no claro: a folha de estilo guardava a
     # paleta antiga); o erro destacado troca para a cor legivel no tema novo

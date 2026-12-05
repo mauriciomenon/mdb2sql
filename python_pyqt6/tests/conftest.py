@@ -35,6 +35,17 @@ def isolated_settings(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(MainWindow, "ask_export_running", lambda _self, _name: EXIT)
 
 
+@pytest.fixture(autouse=True)
+def theme_untouched(qapp):
+    # o tema (paleta e folha de estilo do app) aplicado por um teste nao passa para o seguinte
+    palette, sheet = qapp.palette(), qapp.styleSheet()
+    yield
+    if qapp.styleSheet() != sheet:
+        qapp.setStyleSheet(sheet)
+    if qapp.palette() != palette:
+        qapp.setPalette(palette)
+
+
 @pytest.fixture
 def real_font(qapp):
     """No Windows o modo offscreen nao acha as fontes do sistema e mede com uma fonte generica (botoes de 446 px, a

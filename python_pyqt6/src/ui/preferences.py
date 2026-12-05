@@ -9,6 +9,7 @@ from PyQt6.QtGui import QGuiApplication
 
 from shared import i18n
 from shared.i18n import tr
+from ui import theme
 from ui.dialogs import TERMS_DEFAULTS, Preferences
 
 # onde a pesquisa da aba Data procura (valor gravado em QSettings "search_scope" -> texto)
@@ -43,7 +44,10 @@ def load_qt_texts(language: str) -> None:
 
 def apply_theme(name: str) -> None:
     # !T: Unknown = follow the system; Qt 6.8+ restyles every window when the scheme changes
-    QGuiApplication.styleHints().setColorScheme(THEMES.get(name, Qt.ColorScheme.Unknown))
+    hints = QGuiApplication.styleHints()
+    hints.setColorScheme(THEMES.get(name, Qt.ColorScheme.Unknown))
+    # as cores e formas das 4 versoes (theme.py); "sistema" so escolhe entre o claro e o escuro delas
+    theme.apply(name == "dark" or (name != "light" and hints.colorScheme() == Qt.ColorScheme.Dark))
 
 
 class SettingsMenu:

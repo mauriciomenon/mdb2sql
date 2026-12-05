@@ -61,6 +61,8 @@ def main():
         app.setStyle("Fusion")
     # Configuracoes > Tema gravado na execucao anterior (sistema, claro ou escuro)
     apply_theme(str(app_settings().value("theme", "system")))
+    # Tema "sistema": o Windows trocou entre claro e escuro com o programa aberto, as cores do app trocam junto
+    app.styleHints().colorSchemeChanged.connect(lambda _scheme: apply_theme(str(app_settings().value("theme", "system"))))
     # os textos do proprio Qt (menu de contexto dos campos) no idioma escolhido; trocam junto com Configuracoes > Idioma
     load_qt_texts(language)
 
