@@ -423,7 +423,9 @@ describe('App IPC flow', () => {
     // the sidebar edge drags its width, saved when the mouse is released
     const SetNavWidth = vi.fn(async () => {});
     window.go.main.App.SetNavWidth = SetNavWidth;
-    fireEvent.mouseDown(document.querySelector('.nav-resize'), { clientX: 260 });
+    // 1.5.2: the list starts 250 px wide as the Tauri version (266 with its 16 px to the window edge; it was 260)
+    expect(document.querySelector('.app').style.gridTemplateColumns).toBe('266px minmax(0, 1fr)');
+    fireEvent.mouseDown(document.querySelector('.nav-resize'), { clientX: 266 });
     fireEvent.mouseMove(window, { clientX: 320 });
     fireEvent.mouseUp(window);
     expect(SetNavWidth).toHaveBeenCalledWith(320);
@@ -2226,12 +2228,31 @@ describe('App IPC flow', () => {
   it('uses the v8 mockup dark palette and 4 px corners, as Tauri and Zig (parity review 30/11)', () => {
     const css = readCss().replace(/\r\n/g, '\n');
     const dark = css.slice(css.indexOf(":root[data-theme='dark'] {"), css.indexOf('@media (prefers-color-scheme: dark)'));
-    for (const [v, c] of [['--bg', '#1b1f24'], ['--surface', '#22272e'], ['--border', '#3a414b'], ['--accent', '#5aa0f0'], ['--accent-text', '#0b1a2b'], ['--row-alt', '#262b32']]) {
+    // 1.5.2 (owner 05/12): one highlight tone. --accent = fill (dark blue, light text); --mark = thin marks
+    for (const [v, c] of [['--bg', '#1b1f24'], ['--surface', '#22272e'], ['--border', '#3a414b'], ['--accent', '#2f5d8f'], ['--accent-text', '#e6e9ed'], ['--mark', '#5aa0f0'], ['--row-alt', '#262b32'], ['--line', '#2c323a'], ['--list', '#1b1f24']]) {
       expect(dark).toContain(`${v}: ${c};`);
+    }
+    // the light theme with the same values as the Tauri version (they differed by one or two levels)
+    const light = css.slice(css.indexOf(':root {'), css.indexOf(":root[data-theme='dark'] {"));
+    for (const [v, c] of [['--border', '#d5d9e0'], ['--text', '#1c2330'], ['--muted', '#5d6778'], ['--accent', '#1a5fb4'], ['--accent-text', '#ffffff'], ['--mark', '#1a5fb4'], ['--row-alt', '#f2f4f7'], ['--row-hover', '#e3edfb'], ['--line', '#d8dce2'], ['--list', '#ffffff']]) {
+      expect(light).toContain(`${v}: ${c};`);
     }
     expect(css).not.toMatch(/border-radius: 6px/);
     // review 1.4.1: the grid stripes alternate rows with --row-alt, as the other three
     expect(css).toMatch(/\ntbody tr:nth-child\(even\) \{\n  background: var\(--row-alt\);\n\}/);
+    // 1.5.2 (owner 05/12): the table list and the grids share one pattern: frame, base and stripe, faint lines both
+    // ways, filled selection; thin marks (focus ring, underline, links, chip) never use the fill tone
+    for (const frame of ['.table-container {', '.sidebar ul {']) {
+      expect(css.slice(css.indexOf(`\n${frame}`)).split('}')[0]).toMatch(/background: var\(--list\);\s+border: 1px solid var\(--border\);\s+border-radius: 4px;/);
+    }
+    expect(css).toMatch(/\n\.sidebar li:nth-child\(odd\) \.table-item \{\n  background: var\(--row-alt\);\n\}/);
+    expect(css).toMatch(/\n\.sidebar \.table-item > span \{\n  padding: 3px 10px;\n  line-height: 20px;\n  border-bottom: 1px solid var\(--line\);\n\}/);
+    expect(css).toMatch(/\ntd \+ td,\nth \+ th \{\n  border-left: 1px solid var\(--line\);\n\}/);
+    expect(css).toMatch(/\n\.sidebar \.rows,\n\.sidebar \.table-head span:last-child \{\n  border-left: 1px solid var\(--line\);/);
+    expect(css).toMatch(/\ntd\[aria-selected='true'\] \{\n  background: var\(--accent\);\n  color: var\(--accent-text\);\n\}/);
+    expect(css).not.toMatch(/(outline|border): [^;]*var\(--accent\)|\n\s*color: var\(--accent\);|border-bottom-color: var\(--accent\)/);
+    // C8: the "Rows" label in the text color, as the other labels of the line (it was the faded color)
+    expect(css).toMatch(/\n\.field \{[^}]*color: var\(--text\);/);
   });
 
   // standard item 32: the pasted terms (count, repeats), Whole value | Contains and This table | All tables (defaults of
@@ -2596,7 +2617,7 @@ describe('App IPC flow', () => {
     const chosen = rule(".table-item\\[aria-current='true'\\]"); // [ ] escaped: rule() escapes only . and *
     expect(chosen).toMatch(/background: var\(--accent\)/);
     expect(chosen).not.toMatch(/font-weight/);
-    expect(rule(".view-tabs button\\[aria-selected='true'\\]")).toMatch(/border-bottom-color: var\(--accent\)/);
+    expect(rule(".view-tabs button\\[aria-selected='true'\\]")).toMatch(/border-bottom-color: var\(--mark\)/);
     expect(rule('.sql-bar')).toMatch(/flex-direction: column/);
   });
 

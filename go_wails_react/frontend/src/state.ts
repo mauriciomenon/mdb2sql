@@ -96,7 +96,8 @@ export function useAppState() {
   const [sort, setSort] = useState<{ column: string; desc: boolean } | null>(null); // the Data header order
   const sortRef = useRef<{ column: string; desc: boolean } | null>(null); // the same, read by loadTable
   // the sidebar width, dragged at its right edge and saved (as Python and Zig): 160 px to half the window
-  const [navWidth, setNavWidth] = useState(260);
+  // 266 = the 16 px to the window edge + a 250 px list, the list width of the Tauri version
+  const [navWidth, setNavWidth] = useState(266);
   // only: the table searched with This table ('' = all of them), told in the summary
   const [termsRes, setTermsRes] = useState<{ res: TermsResult; contains: boolean; only: string } | null>(null);
   const [termsTable, setTermsTable] = useState('');

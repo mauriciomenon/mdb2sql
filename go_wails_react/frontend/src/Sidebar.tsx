@@ -40,14 +40,14 @@ export function Sidebar({ app }: { app: AppCtx }) {
         onKeyDown={(e) => e.key === 'Enter' && setTableFilter(filter)}
         disabled={tables.length === 0}
       />
-      {/* as Zig: the table name and its row count */}
-      {tables.length > 0 && (
-        <div className="table-head">
-          <span>{t('sidebar.table')}</span>
-          <span>{t('sidebar.rows')}</span>
-        </div>
-      )}
       <ul>
+        {/* as Zig: the table name and its row count; the titles inside the list, lined up with its two columns */}
+        {tables.length > 0 && (
+          <li className="table-head" aria-hidden="true">
+            <span>{t('sidebar.table')}</span>
+            <span>{t('sidebar.rows')}</span>
+          </li>
+        )}
         {visibleTables.map((table) => (
           <li key={table}>
             <button
@@ -66,7 +66,8 @@ export function Sidebar({ app }: { app: AppCtx }) {
             >
               {/* a favorite: a discreet star before the name, in the text color */}
               <span className="name">{favorites.has(table) ? `★ ${table}` : table}</span>
-              {counts[table] >= 0 && <span className="count">{num(counts[table])}</span>}
+              {/* the Rows cell is always there (its line and stripe); the number only when the table was counted */}
+              <span className="rows">{counts[table] >= 0 && <span className="count">{num(counts[table])}</span>}</span>
             </button>
           </li>
         ))}

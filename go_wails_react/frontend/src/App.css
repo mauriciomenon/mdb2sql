@@ -1,17 +1,21 @@
-/* Tema claro/escuro por variaveis; data-theme (auto|light|dark) e definido em App.tsx. O escuro e o do mockup v8,
-   o mesmo das outras versoes desenhadas (Tauri, Zig); raio de 4 px nos botoes, caixas e listas */
+/* Tema claro/escuro por variaveis; data-theme (auto|light|dark) e definido em App.tsx. As mesmas cores nas 4 versoes
+   (dono 05/12); raio de 4 px nos botoes, caixas e listas. --accent: destaque cheio (selecao, botao em destaque);
+   --mark: traco fino (foco, sublinhado, links); --list, --row-alt, --line: base, listra e linha das listas e grades */
 
 :root {
   color-scheme: light;
   --bg: #f6f7f9;
   --surface: #ffffff;
-  --border: #d5dae1;
-  --text: #1c2430;
-  --muted: #5b6675;
-  --accent: #0b62c4;
+  --border: #d5d9e0;
+  --text: #1c2330;
+  --muted: #5d6778;
+  --accent: #1a5fb4;
   --accent-text: #ffffff;
-  --row-alt: #f3f5f8;
-  --row-hover: #e6effb;
+  --mark: #1a5fb4;
+  --line: #d8dce2;
+  --list: #ffffff;
+  --row-alt: #f2f4f7;
+  --row-hover: #e3edfb;
   --error: #b3261e;
   --warn: #8a5300;
 }
@@ -23,8 +27,11 @@
   --border: #3a414b;
   --text: #e6e9ed;
   --muted: #9aa3ad;
-  --accent: #5aa0f0;
-  --accent-text: #0b1a2b;
+  --accent: #2f5d8f;
+  --accent-text: #e6e9ed;
+  --mark: #5aa0f0;
+  --line: #2c323a;
+  --list: #1b1f24;
   --row-alt: #262b32;
   --row-hover: #2c323a;
   --error: #ff8a80;
@@ -39,8 +46,11 @@
     --border: #3a414b;
     --text: #e6e9ed;
     --muted: #9aa3ad;
-    --accent: #5aa0f0;
-    --accent-text: #0b1a2b;
+    --accent: #2f5d8f;
+    --accent-text: #e6e9ed;
+    --mark: #5aa0f0;
+    --line: #2c323a;
+    --list: #1b1f24;
     --row-alt: #262b32;
     --row-hover: #2c323a;
     --error: #ff8a80;
@@ -97,7 +107,7 @@ button {
 }
 
 button:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--mark);
 }
 
 button:disabled,
@@ -113,7 +123,7 @@ button.primary {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--mark);
   outline-offset: 1px;
 }
 
@@ -150,7 +160,7 @@ button.primary {
 }
 
 .view-tabs button[aria-selected='true'] {
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--mark);
   color: var(--text);
 }
 

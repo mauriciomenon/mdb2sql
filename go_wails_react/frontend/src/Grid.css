@@ -4,7 +4,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  background: var(--surface);
+  background: var(--list);
   border: 1px solid var(--border);
   border-radius: 4px;
 }
@@ -24,21 +24,28 @@ td {
   text-align: left;
   /* no max-width: each column is as wide as its longest value (no cut fields) */
   white-space: nowrap;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
+}
+
+/* faint lines both ways, in the grids and in the table list (owner 05/12) */
+td + td,
+th + th {
+  border-left: 1px solid var(--line);
 }
 
 /* the empty cell after the last column: the row (stripe, line, header) goes on to the right edge of the grid */
 tr::after {
   content: "";
   display: table-cell;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
+  border-left: 1px solid var(--line);
 }
 
 thead tr::after {
   position: sticky;
   top: 0;
   background: var(--surface);
-  border-bottom-width: 2px;
+  border-bottom: 2px solid var(--border);
 }
 
 th {
@@ -57,7 +64,14 @@ th {
 }
 
 .hits .table-item {
-  padding: 4px 10px;
+  padding: 3px 10px;
+  line-height: 20px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.hits li:nth-child(even) .table-item {
+  background: var(--row-alt);
 }
 
 /* Schema grid: 6 px more on each side between its three columns */
@@ -110,6 +124,6 @@ tbody tr.selected:hover {
 }
 
 td[aria-selected='true'] {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  background: var(--accent);
+  color: var(--accent-text);
 }

@@ -110,7 +110,7 @@
 }
 
 .about a {
-  color: var(--accent);
+  color: var(--mark);
 }
 
 .about > button {
@@ -259,7 +259,7 @@
 
 .help-link {
   align-self: center;
-  color: var(--accent);
+  color: var(--mark);
 }
 
 /* --col-w (set in App.tsx from the longest name) is the minimum cell, never wider than the list; at most 6 per row */
