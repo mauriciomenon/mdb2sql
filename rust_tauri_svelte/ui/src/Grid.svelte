@@ -53,10 +53,18 @@
       const left = row && inner > head + row ? (inner - head) % row : 0;
       box.style.marginBottom = `${row - left < 0.5 ? 0 : left}px`;
     };
-    const watch = new ResizeObserver(fit);
+    // no quadro seguinte: mudar o tamanho dentro do observador e o erro "ResizeObserver loop" do navegador
+    let frame = 0;
+    const watch = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    });
     watch.observe(box);
     watch.observe(box.firstElementChild); // a tabela: outras linhas, outra largura (a barra horizontal entra ou sai)
-    return () => watch.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+    };
   });
 
   let menu = $state.raw(null); // { x, y, header }: menu aberto; header = nome da coluna do cabecalho clicado

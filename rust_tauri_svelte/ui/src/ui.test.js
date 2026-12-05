@@ -226,6 +226,9 @@ test('scroll bars are thin, without arrows, in the measured colors of the Python
   assert.ok(style.includes('\n::-webkit-scrollbar-thumb:vertical:hover {\n  border-left-width: 5px;\n}'));
   assert.ok(style.includes('\n::-webkit-scrollbar-thumb:horizontal:hover {\n  border-top-width: 5px;\n}'));
   assert.ok(style.includes('\n::-webkit-scrollbar-corner {\n  background: transparent;\n}'));
+  // o trilho ocupa 12 px dentro da lista de tabelas: a largura padrao dela soma esses 12 px (250 + 12), senao a
+  // coluna Rows ficava cortada e aparecia a barra horizontal
+  assert.ok(source('./state.svelte.js').includes('Number(this.loadSetting(this.NAV_WIDTH_KEY)) || 262));'));
   // as propriedades padrao desligariam as regras acima
   for (const file of readdirSync(new URL('.', import.meta.url)).filter((f) => /\.(svelte|css)$/.test(f))) assert.doesNotMatch(source(`./${file}`), /scrollbar-(width|color):/, file);
 });

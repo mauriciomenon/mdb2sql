@@ -15,6 +15,10 @@ const frames = () => new Promise((resolve) => setTimeout(resolve, 80));
 
 // dono 05/12 (C7): a grade termina numa linha inteira em qualquer altura da janela; a sobra fica fora dela
 test('the grid ends on a whole row at any height, with and without the horizontal scroll bar', async () => {
+  // o ajuste nao pode gerar o erro "ResizeObserver loop completed with undelivered notifications" do navegador
+  const errors = [];
+  const note = (event) => errors.push(event.message);
+  window.addEventListener('error', note);
   host = document.createElement('div');
   host.style.cssText = 'display:flex;flex-direction:column;width:600px;height:403px';
   document.body.append(host);
@@ -34,4 +38,6 @@ test('the grid ends on a whole row at any height, with and without the horizonta
     expect(host.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom).toBeLessThan(row);
   }
   expect(box.scrollWidth).toBeGreaterThan(box.clientWidth); // a ultima medida foi com a barra horizontal
+  window.removeEventListener('error', note);
+  expect(errors).toEqual([]);
 });

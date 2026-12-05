@@ -141,9 +141,9 @@ export class AppState {
   askDialog;
   prefsDialog; // Preferencias (da aba ou de Configuracoes), secao 22
   sameWidth = $state('');
-  // largura da lateral (arrastada na borda, gravada): 160 px a metade da janela
+  // largura da lateral (arrastada na borda, gravada): 160 px a metade da janela; sem valor, 250 + os 12 px do trilho
   NAV_WIDTH_KEY = 'mdb2sql.navWidth';
-  navWidth = $state(Math.max(160, Number(this.loadSetting(this.NAV_WIDTH_KEY)) || 250));
+  navWidth = $state(Math.max(160, Number(this.loadSetting(this.NAV_WIDTH_KEY)) || 262));
   pairWidth = $state('');
   question = $state.raw(null); // pergunta aberta: { title, text, x, buttons: [{ id, label, primary, right }], resolve }
   quitting = false; // a pergunta de sair (ou o Salvar dela) esta em andamento

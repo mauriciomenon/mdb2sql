@@ -2247,7 +2247,7 @@ test('a value an old version left in the WebView storage moves to the settings f
   }
 });
 
-// a lateral: largura do arquivo de configuracoes (160 px no minimo, 250 sem valor), arrastada pela borda e gravada; sem o
+// a lateral: largura do arquivo de configuracoes (160 px no minimo, 262 sem valor), arrastada pela borda e gravada; sem o
 // rotulo "Tabelas (x/y)" sobre o filtro
 test('sidebar: width from the settings file, dragged by its border and saved', async () => {
   window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.navWidth': '90' };
