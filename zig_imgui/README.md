@@ -21,8 +21,9 @@ Release `zig_imgui-v1.5.1`; every file holds the same program:
 | `mdb2sql-1.5.1-w11-amd64-zig-imgui.exe` | single executable (Windows) | copy anywhere and double-click; nothing to install |
 | `mdb2sql-1.5.1-w11-amd64-zig-imgui.zip` | the program folder (Windows) | unzip anywhere and run `mdb2sql-zig.exe`; keep the files together |
 | `mdb2sql-1.5.1-w11-amd64-zig-imgui-installer.exe` | installer (NSIS) | installs for the current user (no administrator), Start menu shortcut, uninstall in Settings > Apps |
-| `mdb2sql-1.5.1-debian-amd64-zig-imgui.deb` | Debian package | `sudo apt install ./mdb2sql-1.5.1-debian-amd64-zig-imgui.deb`; command `mdb2sql-zig`, menu entry |
-| `mdb2sql-1.5.1-debian-amd64-zig-imgui.zip` | the program folder (Linux) | unzip and run `mdb2sql-zig`; needs the runtime packages listed below |
+
+Debian: 1.5.1 has Windows files only. The Debian package (command `mdb2sql-zig`, menu entry) and the Linux program
+folder are in release `zig_imgui-v1.4.2`, or build them with `zig_imgui\build_debian_amd64_wsl.ps1`.
 
 The single executable carries the program folder compressed inside it. On its first run it extracts the folder
 once to `%LOCALAPPDATA%\mdb2sql\zig-imgui-1.5.1-<hash>\` and starts the program from there; the next runs start at

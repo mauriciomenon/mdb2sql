@@ -13,7 +13,7 @@ Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `rust_tauri_svelte-v1.5.1` (folders `dist\w11\amd64\` and `dist/debian/amd64/` of the build):
+Release `rust_tauri_svelte-v1.5.1` (folder `dist\w11\amd64\` of the build):
 
 | File | For whom |
 | --- | --- |
@@ -21,8 +21,9 @@ Release `rust_tauri_svelte-v1.5.1` (folders `dist\w11\amd64\` and `dist/debian/a
 | `mdb2sql-1.5.1-w11-amd64-rust-tauri-svelte.zip` | The same exe, this README and the LICENSE in a folder; extract and run `mdb2sql.exe`. |
 | `mdb2sql-1.5.1-w11-amd64-rust-tauri-svelte-installer.exe` | NSIS installer: Start menu shortcut and uninstaller. Does not ask for administrator. |
 | `mdb2sql-1.5.1-w11-amd64-rust-tauri-svelte-installer.msi` | MSI installer (WiX), for distribution by policy/GPO. |
-| `mdb2sql-1.5.1-debian-amd64-rust-tauri-svelte.deb` | **Debian/Ubuntu amd64**: `sudo apt install ./mdb2sql-...deb` (installs the dependencies). |
-| `mdb2sql-1.5.1-debian-amd64-rust-tauri-svelte.zip` | Linux amd64: the `mdb2sql` binary, README and LICENSE; needs WebKitGTK 4.1 installed. |
+
+Debian/Ubuntu amd64: 1.5.1 has Windows files only. The `.deb` and `.zip` are in release `rust_tauri_svelte-v1.4.2`,
+or build them with `rust_tauri_svelte\build_debian_amd64_wsl.ps1` (folder `dist/debian/amd64/`).
 
 The Windows exe is not digitally signed: on the first run SmartScreen may warn ("More info" > "Run anyway").
 

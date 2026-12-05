@@ -17,8 +17,10 @@ Release `python_pyqt6-v1.5.1`. Windows: the three files are the same program, pi
 | `mdb2sql-1.5.1-w11-amd64-python-pyqt6.exe` | Single exe. Double-click, nothing to install. At every start it unpacks the whole program into a temporary folder (a few seconds) and removes it on exit. | Try it, run from a USB stick or a shared folder. |
 | `mdb2sql-1.5.1-w11-amd64-python-pyqt6.zip` | The app folder (`mdb2sql.exe` + `_internal\`). Unzip anywhere, run `mdb2sql.exe`. Starts faster than the single exe: nothing to unpack. | Daily use without installing. |
 | `mdb2sql-1.5.1-w11-amd64-python-pyqt6-installer.exe` | Installer for the current user (no administrator): `%LOCALAPPDATA%\Programs\MDB2SQL (Python + PyQt6)`, Start menu shortcut, uninstaller in Settings > Apps. Starts as fast as the zip (nothing to unpack). | Daily use, installed like any program. |
-| `mdb2sql-1.5.1-debian-amd64-python-pyqt6.deb` | Debian 13 / Ubuntu package: `/opt/mdb2sql-python-pyqt6`, command `mdb2sql-python-pyqt6`, menu entry. `sudo apt install ./<file>.deb` | Debian and derivatives, amd64. |
-| `mdb2sql-1.5.1-debian-amd64-python-pyqt6.zip` | The Linux app folder; unzip and run `mdb2sql`. Needs the libraries listed as `Depends` of the `.deb` (present on a desktop install). | Linux without installing. |
+
+Debian: 1.5.1 has Windows files only. The Debian 13 / Ubuntu amd64 files (`.deb` package with the command
+`mdb2sql-python-pyqt6` and a menu entry, and a `.zip` with the app folder) are in release `python_pyqt6-v1.4.2`, or
+build them with `python_pyqt6\build_debian_amd64_wsl.ps1`.
 
 Windows may show SmartScreen ("Windows protected your PC") because the files are not signed:
 More info > Run anyway.

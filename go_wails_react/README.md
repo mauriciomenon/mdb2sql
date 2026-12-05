@@ -20,12 +20,9 @@ Release `go_wails_react-v1.5.1`. Windows 11, 64-bit, three files with the same p
 | `mdb2sql-1.5.1-w11-amd64-go-wails-react.zip` | folder with `mdb2sql.exe`, `LEIAME.txt` and `LICENSE` | unzip to a folder (USB stick, shared drive) |
 | `mdb2sql-1.5.1-w11-amd64-go-wails-react-installer.exe` | NSIS installer: `Program Files\Mauricio Menon\MDB2SQL`, Start menu and desktop shortcuts, uninstaller | permanent install; asks for administrator rights |
 
-Debian 13 (trixie), amd64:
-
-| File | What it is |
-| --- | --- |
-| `mdb2sql-1.5.1-debian-amd64-go-wails-react.deb` | package: command `mdb2sql-go-wails-react`, menu entry; `sudo apt install ./<file>.deb` installs the libraries it needs |
-| `mdb2sql-1.5.1-debian-amd64-go-wails-react.zip` | folder with the `mdb2sql` binary, `README.md` and `LICENSE`; needs the libraries below |
+Debian 13 (trixie), amd64: 1.5.1 has Windows files only. The `.deb` package (command `mdb2sql-go-wails-react`, menu
+entry) and the `.zip` folder are in release `go_wails_react-v1.4.2`, or build them with
+`go_wails_react\build_debian_amd64_wsl.ps1`.
 
 Debian runtime libraries (the `.deb` declares them; for the `.zip`: `sudo apt install libgtk-3-0t64
 libwebkit2gtk-4.1-0 libglib2.0-0t64`): GTK 3 and WebKitGTK 4.1 draw the window (Wails on Linux),
