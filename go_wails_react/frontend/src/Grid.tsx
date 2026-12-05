@@ -39,10 +39,18 @@ export function Grid({ app }: { app: AppCtx }) {
       const left = row && inner > head + row ? (inner - head) % row : 0;
       box.style.marginBottom = `${row && row - left < 0.5 ? 0 : left}px`;
     };
-    const watch = new ResizeObserver(fit);
+    // in the next frame: changing the size inside the observer is the "ResizeObserver loop" error of the browser
+    let frame = 0;
+    const watch = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    });
     watch.observe(box);
     watch.observe(table); // other rows, another width (the horizontal bar comes or goes)
-    return () => watch.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+    };
   }, []);
   return (
     <table ref={tableRef}>

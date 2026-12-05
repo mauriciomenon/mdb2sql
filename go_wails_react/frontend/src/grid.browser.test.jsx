@@ -21,6 +21,10 @@ it('ends the grid on a whole row at any height, with and without the horizontal 
       },
     },
   };
+  // the fit must not raise the "ResizeObserver loop completed with undelivered notifications" error of the browser
+  const errors = [];
+  const note = (event) => errors.push(event.message);
+  window.addEventListener('error', note);
   const { container } = render(<App />);
   const path = await screen.findByLabelText('Database file (.accdb, .mdb, .sqlite, .duckdb)');
   fireEvent.change(path, { target: { value: 'C:\\db\\generated.sqlite' } });
@@ -37,4 +41,6 @@ it('ends the grid on a whole row at any height, with and without the horizontal 
     expect(box.clientHeight).toBeGreaterThan(head + 3 * row); // the grid is on the screen, some rows high
   }
   expect(box.scrollWidth).toBeGreaterThan(box.clientWidth); // the last measure had the horizontal bar
+  window.removeEventListener('error', note);
+  expect(errors).toEqual([]);
 });

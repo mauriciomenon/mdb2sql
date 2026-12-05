@@ -425,9 +425,10 @@ describe('App IPC flow', () => {
     // the sidebar edge drags its width, saved when the mouse is released
     const SetNavWidth = vi.fn(async () => {});
     window.go.main.App.SetNavWidth = SetNavWidth;
-    // 1.5.2: the list starts 250 px wide as the Tauri version (266 with its 16 px to the window edge; it was 260)
-    expect(document.querySelector('.app').style.gridTemplateColumns).toBe('266px minmax(0, 1fr)');
-    fireEvent.mouseDown(document.querySelector('.nav-resize'), { clientX: 266 });
+    // 1.5.2: the list starts 262 px wide as the Tauri version: 250 for the names and the rows plus the 12 px lane of
+    // the thin scroll bar, which cut the Rows column (278 with its 16 px to the window edge; it was 260)
+    expect(document.querySelector('.app').style.gridTemplateColumns).toBe('278px minmax(0, 1fr)');
+    fireEvent.mouseDown(document.querySelector('.nav-resize'), { clientX: 278 });
     fireEvent.mouseMove(window, { clientX: 320 });
     fireEvent.mouseUp(window);
     expect(SetNavWidth).toHaveBeenCalledWith(320);
