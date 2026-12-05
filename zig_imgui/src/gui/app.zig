@@ -444,7 +444,7 @@ pub const App = struct {
                 // um pouco mais de espaco entre as colunas (so o horizontal das celulas, +6 px de cada lado)
                 const pad = ig.igGetStyle().*.CellPadding;
                 ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_CellPadding, .{ .x = pad.x * 2, .y = pad.y });
-                _ = drawGrid("##schema", &shown, null, &app.schema_sel, null, .plain, &app.prefs, "", 0, null);
+                _ = drawGrid("##schema", &shown, null, &app.schema_sel, null, .plain, &app.prefs, "", 0, null, 1);
                 ig.igPopStyleVar(1);
             }
         }
@@ -498,7 +498,7 @@ pub const App = struct {
         if (running) ig.igTextDisabled("%s", tr("busy_running").ptr) else app.sql_msg.draw();
         // como o Python: SQL, Executar com a mensagem e o resultado (sem filtro nem Colunas... na aba)
         const g = if (app.result) |*x| x else return;
-        _ = drawGrid("##result", g, null, &app.result_sel, null, .hide, &app.prefs, tr("sql_result"), 0, null);
+        _ = drawGrid("##result", g, null, &app.result_sel, null, .hide, &app.prefs, tr("sql_result"), 0, null, 1);
     }
 
     // Altura do painel de Log: fracao da janela (~10%), entre 3 linhas (+ cabecalho) e 25%

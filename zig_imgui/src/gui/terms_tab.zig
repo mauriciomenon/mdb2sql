@@ -158,7 +158,7 @@ pub fn drawTermsResult(app: *App) void {
     const hit = if (app.terms_hit < res.tables.len) res.tables[app.terms_hit] else res.tables[0];
     const name = app.db.table_names[hit.table];
     if (ig.igBeginChild_Str("##terms_grid", .{ .x = 0, .y = mid_h }, 0, 0)) {
-        if (app.terms_grid) |*g| _ = drawGrid("##termsgrid", g, null, &app.terms_sel, null, .terms, &app.prefs, name, 0, null);
+        if (app.terms_grid) |*g| _ = drawGrid("##termsgrid", g, null, &app.terms_sel, null, .terms, &app.prefs, name, 0, null, 1);
     }
     ig.igEndChild();
     // pedidos do menu da grade

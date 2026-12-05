@@ -115,8 +115,9 @@ pub fn copySelection(g: *const dbm.Grid, sel: *const GridSel, whole_row: bool, h
 // colunas. NULL aparece como "NULL" ou como celula vazia (Configuracoes > Exibir NULL). `bottom`: altura livre embaixo
 // da grade (a linha da contagem na aba Dados). `owner`: tabela ou resultado,
 // no titulo do dialogo Colunas. `mark` (aba Dados): a 1a coluna e a das caixas de marcar a linha.
-pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSel, rows: ?[]const usize, mode: GridMode, prefs: *settings.Settings, owner: []const u8, bottom: f32, mark: ?Marking) ?Sort {
-    const off: usize = @intFromBool(mark != null); // colunas do ImGui = a das caixas + as do banco
+pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSel, rows: ?[]const usize, mode: GridMode, prefs: *settings.Settings, owner: []const u8, bottom: f32, mark: ?Marking, first: usize) ?Sort {
+    // colunas do ImGui = a do numero da linha (`first`: o da 1a linha) + a das caixas + as do banco
+    const off = @as(usize, 1) + @intFromBool(mark != null); // usize antes da soma: `1 + u1` estoura (1 bit)
     const n_cols: usize = @min(g.columns.len, max_grid_cols - off);
     if (n_cols == 0) return null;
     const can_hide = mode != .plain;
@@ -128,10 +129,12 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     defer ig.igEndTable();
     const table = ig.igGetCurrentTable(); // "Ajustar coluna" do menu do cabecalho
 
-    // a coluna das caixas, estreita e sem titulo, fica parada na rolagem horizontal
+    // o numero da linha e a coluna das caixas, estreitas e sem titulo, ficam paradas na rolagem horizontal
     ig.igTableSetupScrollFreeze(@intCast(off), 1);
-    if (mark != null) ig.igTableSetupColumn("##mark", ig.ImGuiTableColumnFlags_WidthFixed | ig.ImGuiTableColumnFlags_NoResize | ig.ImGuiTableColumnFlags_NoHide |
-        ig.ImGuiTableColumnFlags_NoSort | ig.ImGuiTableColumnFlags_NoReorder, ig.igGetFontSize(), 0);
+    const fixed = ig.ImGuiTableColumnFlags_WidthFixed | ig.ImGuiTableColumnFlags_NoResize | ig.ImGuiTableColumnFlags_NoHide |
+        ig.ImGuiTableColumnFlags_NoSort | ig.ImGuiTableColumnFlags_NoReorder;
+    ig.igTableSetupColumn("##n", fixed, 0, 0);
+    if (mark != null) ig.igTableSetupColumn("##mark", fixed, ig.igGetFontSize(), 0);
     for (g.columns[0..n_cols]) |name| ig.igTableSetupColumn(name.ptr, 0, 0, 0);
     var open_header = false;
     var header_at: ?[2]f32 = null; // --capture: onde o menu do cabecalho abre
@@ -140,7 +143,8 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         for (0..n_cols) |c| ig.igTableSetColumnEnabled(@intCast(c + off), !sel.hidden.isSet(c));
         // cabecalho como o TableHeadersRow, mais o clique direito com o nosso menu
         ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers, ig.igTableGetHeaderRowHeight());
-        if (mark != null and ig.igTableSetColumnIndex(0)) {
+        if (ig.igTableSetColumnIndex(0)) ig.igTableHeader("##n");
+        if (mark != null and ig.igTableSetColumnIndex(1)) {
             ig.igTableHeader("##mark");
             if (ig.igIsItemHovered(0)) tooltip(tr("mark_tip"));
         }
@@ -194,6 +198,14 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         for (@intCast(start)..@intCast(end)) |shown| {
             const r = if (rows) |list| list[shown] else shown;
             ig.igTableNextRow(0, 0);
+            if (ig.igTableNextColumn()) {
+                // numero da linha, a direita, sobre a cor do cabecalho
+                ig.igTableSetBgColor(ig.ImGuiTableBgTarget_CellBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableHeaderBg, 1), -1);
+                var nb: [24]u8 = undefined;
+                const n = std.fmt.bufPrint(&nb, "{d}", .{first + shown}) catch "";
+                rightAlign(textWidth(n), 0);
+                textSlice(n);
+            }
             if (mark) |m| if (ig.igTableNextColumn()) {
                 // caixa da altura do texto: a linha nao cresce
                 var on = r < m.top;

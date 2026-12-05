@@ -359,6 +359,10 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // o tema claro com os valores das versoes Tauri e Go; a tabela escolhida no azul do destaque (era azul bem claro)
     for ([_][]const u8{ "ImGuiCol_Text, 0x1C2330, 1", "ImGuiCol_TextDisabled, 0x5D6778, 1", "ImGuiCol_WindowBg, 0xF6F7F9, 1", "ImGuiCol_Border, 0xD5D9E0, 1", "ImGuiCol_Header, 0x1A5FB4, 1", "ImGuiCol_TableRowBg, 0xFFFFFF, 1", "ImGuiCol_TableRowBgAlt, 0xF2F4F7, 1", "ImGuiCol_TableHeaderBg, 0xFFFFFF, 1" }) |c|
         try std.testing.expect(std.mem.indexOf(u8, ui, c) != null);
+    // coluna do numero da linha em todas as grades, como o Python; na aba Dados continua na pagina seguinte (101...)
+    try std.testing.expect(std.mem.indexOf(u8, ui, "const off = @as(usize, 1) + @intFromBool(mark != null);") != null);
+    try expectOrder("pub fn drawGrid(", &.{ "ig.igTableSetupColumn(\"##n\",", "ig.igTableSetupColumn(\"##mark\",", "std.fmt.bufPrint(&nb, \"{d}\", .{first + shown})" });
+    try std.testing.expect(std.mem.indexOf(u8, ui, "count_h, marking, if (app.only_marked) 1 else app.page * app.limit + 1)) |s| {") != null);
     // traco fino (sublinhado da aba) no azul claro `mark`, nunca no tom cheio
     try std.testing.expect(std.mem.indexOf(u8, ui, "ig.igGetColorU32_Vec4(mark.*), 2, 0);") != null);
     // a linha escolhida (lista de tabelas, celula, lista da Pesquisa Avancada, Linhas) passa pelo `selectable`, que

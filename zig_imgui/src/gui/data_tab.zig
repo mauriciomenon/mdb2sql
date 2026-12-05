@@ -110,7 +110,7 @@ pub fn drawData(app: *App) void {
     const n_marked = app.marksOf(index).len;
     // a coluna das caixas de marcar so com a identidade das linhas (a grade carregada com ela)
     const marking: ?Marking = if (app.data) |g| (if (g.keys.len == g.rows.len) Marking{ .top = app.marked_top, .count = n_marked } else null) else null;
-    if (app.data) |*g| if (drawGrid("##data", g, .{ .col = app.sort_col, .desc = app.sort_desc }, &app.data_sel, null, .filter, &app.prefs, name, count_h, marking)) |s| {
+    if (app.data) |*g| if (drawGrid("##data", g, .{ .col = app.sort_col, .desc = app.sort_desc }, &app.data_sel, null, .filter, &app.prefs, name, count_h, marking, if (app.only_marked) 1 else app.page * app.limit + 1)) |s| {
         app.sort_col = s.col;
         app.sort_desc = s.desc;
         app.reloadFirstPage();
