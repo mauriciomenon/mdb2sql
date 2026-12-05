@@ -248,6 +248,11 @@ test('Enter in the path field opens the typed path; File > Open the typed path t
   await pick('File');
   expect(menuItem('Open the typed path').disabled).toBe(true);
   await closeMenus();
+  await fireEvent.input(pathField(), { target: { value: ' "" ' } }); // so aspas: campo vazio, como para o Enter (1.5.2)
+  await pick('File');
+  expect(menuItem('Open the typed path').disabled).toBe(true);
+  await closeMenus();
+  await fireEvent.input(pathField(), { target: { value: '   ' } });
   const loads = count('load_database');
   await fireEvent.submit(pathField().closest('form'));
   await waitFor(() => expect(count('plugin:dialog|open')).toBe(1));
@@ -1789,6 +1794,18 @@ test('SQL tab: the error goes on the Run line and the status bar, the old grid l
   await runSql('SELECT 1');
   await screen.findByRole('region', { name: 'SQL result' });
   expect(statusText()).toBe('SQL result: 1 row');
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  await pick('View');
+  expect(menuItem('Run SQL').disabled).toBe(true); // desligado na Pesquisa Avancada, como no Python
+  await closeMenus();
+  // 1.5.2: Ctrl+Enter e o atalho desse item tambem nas outras abas, como no Python e no Zig (so valia na aba SQL)
+  const ran = count('run_sql');
+  await fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+  await key('Enter', { ctrlKey: true });
+  await waitFor(() => expect(count('run_sql')).toBe(ran + 1));
+  expect(screen.getByRole('tab', { name: 'SQL' }).getAttribute('aria-selected')).toBe('true');
+  await waitFor(() => expect(statusText()).toBe('SQL result: 1 row'));
+  await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
   backend.run_sql = () => {
     throw 'Parser Error: syntax error at or near "SELEC"\nLINE 1: SELEC 1';
   };

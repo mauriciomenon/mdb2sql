@@ -61,8 +61,8 @@ pub fn start(app: *App, kind: worker.Kind) void {
             app.start_table = "";
             // F5: a tabela que estava aberta, com a pesquisa aplicada a ela
             r.search = if (app.reopen != null) app.applied_search else @splat(0);
-            if (app.reopen) |*k| if (k.len > 0) {
-                r.table_name = k.table[0..k.len];
+            if (app.reopen) |*k| if (k.table.len > 0) {
+                r.table_name = k.table;
             };
         },
         .counts => app.counts_due = false,
@@ -77,7 +77,9 @@ pub fn start(app: *App, kind: worker.Kind) void {
         .reload => {
             r.table = app.selected orelse return;
             r.columns = app.col_names;
-            r.search = app.search;
+            // em Todas as tabelas com termo a caixa e da lista de tabelas: a pagina recarregada (F5 com ordem ou filtro
+            // de valor) fica com a pesquisa que a tabela ja tinha
+            r.search = if (app.listsAll()) app.applied_search else app.search;
             r.filters = app.filters.items;
             r.sort_col = app.sort_col;
             r.sort_desc = app.sort_desc;
@@ -115,7 +117,7 @@ pub fn apply(app: *App, result: worker.Out) void {
         .open => {
             var keep = app.reopen; // F5: o que fica da tela (o que sobrar dele e solto aqui)
             app.reopen = null;
-            defer if (keep) |*k| dbm.gridtools.freeKept(app.gpa, &k.filters);
+            defer if (keep) |*k| k.deinit(app.gpa);
             if (worker.keptPrevious(&out, &app.db)) {
                 app.start_sql = false;
             } else {
@@ -168,8 +170,8 @@ pub fn apply(app: *App, result: worker.Out) void {
                     app.takeTable(&out, if (keep != null) zstr(&applied) else "");
                     if (keep) |*k| {
                         app.search = box; // a caixa como estava (no escopo Todas, a pesquisa nao filtrava a tabela)
-                        app.want_global = app.scope == .all and app.search[0] != 0; // a lista de Todas as tabelas de novo
-                        if (app.selected) |i| if (std.mem.eql(u8, app.db.table_names[i], k.table[0..k.len])) {
+                        app.want_global = app.listsAll(); // a lista de Todas as tabelas de novo
+                        if (app.selected) |i| if (std.mem.eql(u8, app.db.table_names[i], k.table)) {
                             app.data_sel.hidden = k.hidden;
                             dbm.gridtools.takeKept(app.gpa, &k.filters, app.col_names, &app.filters);
                             app.sort_col = k.sort_col;

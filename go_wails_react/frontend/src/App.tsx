@@ -87,7 +87,7 @@ function App() {
   useEffect(() => window.runtime?.EventsOn?.('log', (text: string) => addLog(text)), []);
 
   // shortcuts of the menus (standard items 20, 28 and 34): Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+W, Ctrl+Q, F5, Ctrl+F,
-  // Ctrl+T, Ctrl+D, Ctrl+1/2/3/4, Ctrl+L here; Ctrl+Enter in the SQL field, Enter in the Advanced Search box (Ctrl+Enter
+  // Ctrl+T, Ctrl+D, Ctrl+1/2/3/4, Ctrl+L, Ctrl+Enter (View > Run SQL) here; Enter in the Advanced Search box (Ctrl+Enter
   // there: a new line), Ctrl+C, Ctrl+Shift+C and Space in the grid. The
   // keys are always taken from the webview (F5 would reload the page); with a dialog open they do nothing, and while a
   // job runs only Ctrl+Q works (it asks before leaving)
@@ -108,6 +108,7 @@ function App() {
         : k === 'd' ? () => L.toggleFavorite()
         : k === 'q' ? () => L.quit()
         : k === 'l' ? () => toggleLog()
+        : k === 'enter' ? (e.defaultPrevented ? null : () => L.runSqlKey()) // the SQL field and the terms box took theirs
         : ['1', '2', '3', '4'].includes(e.key) ? () => L.showView(VIEWS[Number(e.key) - 1])
         : null;
       if (!action) return;
@@ -251,6 +252,7 @@ function App() {
     closeDatabase: () => dbName && closeDatabase(),
     focusTables: goTables,
     toggleFavorite: () => selectedTable && toggleFavorite(selectedTable),
+    runSqlKey: () => app.canRunSql && app.runSqlTab(),
     modal: () => dialogOpen,
     busy: () => busy,
   };

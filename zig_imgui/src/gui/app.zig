@@ -273,12 +273,17 @@ pub const App = struct {
     pub const clearFilters = state.clearFilters;
     pub const keepView = state.keepView;
     pub const Reopen = struct {
-        table: [256]u8 = undefined,
-        len: usize = 0,
+        table: []const u8 = "", // do gpa, o nome inteiro (cortado em 256 bytes o F5 abria a 1a tabela)
         filters: std.ArrayList(query.Criterion) = .empty,
         hidden: @FieldType(GridSel, "hidden") = .empty,
         sort_col: ?usize = null,
         sort_desc: bool = false,
+
+        pub fn deinit(k: *Reopen, gpa: std.mem.Allocator) void {
+            dbm.gridtools.freeKept(gpa, &k.filters);
+            gpa.free(k.table);
+            k.table = "";
+        }
     };
     pub const editFilters = state.editFilters;
     pub const freeMarks = state.freeMarks;
@@ -294,6 +299,7 @@ pub const App = struct {
     pub const reloadFirstPage = state.reloadFirstPage;
     pub const runSearch = state.runSearch;
     pub const wantsGlobal = state.wantsGlobal;
+    pub const listsAll = state.listsAll;
     pub const setScope = state.setScope;
     pub const pickGlobal = state.pickGlobal;
     pub const clearResult = state.clearResult;

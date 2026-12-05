@@ -5,6 +5,7 @@ import { tick } from 'svelte';
 import { clipText, SQL_TEMPLATES, toggleFavorite } from './grid.js';
 import { LANGS } from './i18n.js';
 import { EXPORT_MENU, LIMITS, MATCHES, SCOPES, THEMES } from './menus.js';
+import { typedPath } from './paths.js';
 
 export function attachCommands(s) {
   // NIVEL BASICO: O que cada item dos menus faz (run), quando fica desabilitado (off) e marcado (on; radio = um de um
@@ -15,7 +16,7 @@ export function attachCommands(s) {
     const onData = s.tab === 'data' && onCell && !!s.selectedTable;
     const list = {
       open: { run: s.browse, off: s.busy },
-      openPath: { run: () => s.openDatabase(), off: s.busy || !s.dbPath.trim() },
+      openPath: { run: () => s.openDatabase(), off: s.busy || !typedPath(s.dbPath) },
       reopen: { run: s.reload, off: s.busy },
       save: { run: () => s.save(false), off: s.busy || !open },
       saveAs: { run: () => s.save(true), off: s.busy || !open },
@@ -41,7 +42,8 @@ export function attachCommands(s) {
       onlyMarked: { run: () => (s.onlyMarked = !s.showOnly), on: s.showOnly, off: !s.markedRows.length },
       goTables: { run: s.focusTables, off: !s.tables.length },
       favorite: { run: () => s.setFavorite(s.selectedTable), off: !s.selectedTable },
-      runSql: { run: () => ((s.tab = 'sql'), s.runSql()), off: s.busy || !open || !s.sql.trim() },
+      // desligado na Pesquisa Avancada, como no Python (la o Ctrl+Enter e da caixa dos termos)
+      runSql: { run: () => ((s.tab = 'sql'), s.runSql()), off: s.busy || !open || !s.sql.trim() || s.tab === 'terms' },
       // a lista do Modelos... da aba SQL; depois dos tratadores deste clique, que fecham todo menu
       templates: { run: () => ((s.tab = 'sql'), setTimeout(() => (s.openMenu = 'sqlTemplates'))), off: !open },
       runTerms: { run: () => ((s.tab = 'terms'), s.runTerms()), off: !s.canRunTerms },
@@ -157,7 +159,7 @@ export function attachCommands(s) {
       2: 'tab.schema',
       3: 'tab.sql',
       4: 'tab.terms',
-      enter: s.tab === 'terms' ? 'runTerms' : s.tab === 'sql' ? 'runSql' : '',
+      enter: s.tab === 'terms' ? 'runTerms' : 'runSql', // das outras abas vai para a aba SQL, como o item do menu
     };
     if (!ids[key]) return;
     e.preventDefault();

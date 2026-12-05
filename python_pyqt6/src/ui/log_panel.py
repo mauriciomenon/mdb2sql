@@ -34,7 +34,7 @@ def status_line(text: str) -> str:
     !T: 'SQL query error: syntax error at or near "selec"'; the full text stays in the log and the tooltip
     """
     first = text.splitlines()[0] if text else ""
-    return re.sub(r": (?:[A-Z][a-z]+ )+Error: ", ": ", first, count=1)
+    return re.sub(r": (?:[A-Za-z]+ )+Error: ", ": ", first, count=1)  # "IO Error", "Out of Range Error" tambem
 
 
 class LogPanel:

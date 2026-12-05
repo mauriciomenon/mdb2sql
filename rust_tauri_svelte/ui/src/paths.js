@@ -5,6 +5,9 @@ function lastSeparator(path) {
   return Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'));
 }
 
+// o caminho digitado sem os espacos e sem as aspas do "Copiar como caminho" do Windows, como no Python
+export const typedPath = (text) => text.trim().replace(/^"+|"+$/g, '');
+
 // pasta de um caminho de arquivo ('' se nao tem pasta)
 export function dirOf(path) {
   const i = lastSeparator(path || '');

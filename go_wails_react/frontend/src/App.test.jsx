@@ -189,6 +189,11 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'File' }));
     expect(screen.getByRole('menuitem', { name: 'Open the typed path' })).toBeDisabled();
     fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.change(field, { target: { value: ' "" ' } }); // quotes alone: an empty field, as for Enter (1.5.2)
+    fireEvent.click(screen.getByRole('button', { name: 'File' }));
+    expect(screen.getByRole('menuitem', { name: 'Open the typed path' })).toBeDisabled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.change(field, { target: { value: '  ' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     await waitFor(() => expect(SelectDatabase).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(bridge.LoadDatabase).toHaveBeenCalledTimes(calls + 1));
@@ -1723,6 +1728,13 @@ describe('App IPC flow', () => {
     expect(statusLine(entries.slice(0, 1), 0, 'ok', '')).toEqual({ text: 'w', level: 'warn', unread: 1 });
     // the status bar without the engine's error kind, as the Python (audit 1.5.1); the log keeps the whole text
     expect(statusSummary('Could not open the file: Invalid Error: no such table: main.gone\nmore')).toBe('Could not open the file: no such table: main.gone');
+    // 1.5.2: a kind with an all-caps or lowercase word leaves too, as Tauri
+    expect(statusSummary('Export failed: IO Error: disk full')).toBe('Export failed: disk full');
+    expect(statusSummary('Error: Out of Range Error: too big')).toBe('Error: too big');
+    // 1.5.2: the whole error stays as the tip of the bar after it is read (log opened, or closed again)
+    const read = [{ line: '', text: 'short', level: 'error', tip: 'short\nwhole' }];
+    expect(statusLine(read, 1, 'ok', 'short')).toEqual({ text: 'short', tip: 'short\nwhole', level: 'error', unread: 0 });
+    expect(statusLine(read, 1, 'ok', '').tip).toBeUndefined();
   });
 
   // standard item 16: the SQL field starts empty with the hint; a query that runs fine takes the earlier error off the
@@ -2098,15 +2110,32 @@ describe('App IPC flow', () => {
     await idle();
 
     fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
-    // Run and View > Run SQL: off with an empty box; the menu item runs from any tab, in the SQL tab (audit 1.5.1)
+    // Run and View > Run SQL: off with an empty box; the menu item runs from the other tabs, in the SQL tab (audit
+    // 1.5.1), and is off in the Advanced Search tab, as Python (Ctrl+Enter there belongs to the terms box)
     fireEvent.change(screen.getByLabelText('SQL'), { target: { value: '  ' } });
     expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('SQL'), { target: { value: 'select 1' } });
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+    fireEvent.click(screen.getByRole('button', { name: 'View' }));
+    expect(item('Run SQL')).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'View' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
     pick('View', 'Run SQL');
     await waitFor(() => expect(RunQuery).toHaveBeenCalledWith('select 1', 100));
     expect(screen.getByRole('tab', { name: 'SQL' })).toHaveAttribute('aria-selected', 'true');
     await screen.findByText(/SQL result: 1 row/);
+    // 1.5.2: Ctrl+Enter is the shortcut of that item from the other tabs too, as Python and Zig (it only ran in the SQL
+    // field); in the SQL field it runs once
+    const ran = RunQuery.mock.calls.length;
+    fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(RunQuery).toHaveBeenCalledTimes(ran + 1));
+    expect(screen.getByRole('tab', { name: 'SQL' })).toHaveAttribute('aria-selected', 'true');
+    await screen.findByText(/SQL result: 1 row/);
+    fireEvent.keyDown(screen.getByLabelText('SQL'), { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(RunQuery).toHaveBeenCalledTimes(ran + 2));
+    await screen.findByText(/SQL result: 1 row/);
+    expect(RunQuery).toHaveBeenCalledTimes(ran + 2);
     pick('Export...', 'SQL result', 'CSV...');
     await waitFor(() => expect(ExportQuery).toHaveBeenCalledWith('select 1', 'csv'));
     await idle();

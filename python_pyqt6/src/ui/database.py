@@ -85,8 +85,8 @@ class DatabaseFile:
             self._cancel_box.reject()  # a abertura terminou com a pergunta na tela: nada mais a cancelar
 
     def _update_open_typed(self) -> None:
-        # Abrir o caminho digitado: so com algo no campo e fora de uma abertura (como no Tauri)
-        self.open_typed_action.setEnabled(self._opening is None and bool(self.path_edit.text().strip()))
+        # Abrir o caminho digitado: so com algo no campo (so aspas e vazio, como para o Enter) e fora de uma abertura
+        self.open_typed_action.setEnabled(self._opening is None and bool(self.path_edit.text().strip().strip('"')))
 
     def cancel_open_box(self, name: str) -> QMessageBox:
         """A pergunta do Esc durante a abertura (sem abrir): Sim cancela; Nao (padrao: Enter, Esc e o X) continua."""

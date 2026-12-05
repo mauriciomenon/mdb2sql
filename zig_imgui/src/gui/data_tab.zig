@@ -42,7 +42,7 @@ pub fn drawData(app: *App) void {
     // +2 gaps de folga em cada parte: sameLineIfFits mede pela borda da janela, um pouco antes da borda do painel
     // Todas as tabelas: a lista delas so toma o lugar da grade com um termo na busca, como nas outras 3 (1.5.1: a aba
     // ficava vazia ao abrir um arquivo nesse escopo, o padrao)
-    const global = app.scope == .all and app.search[0] != 0;
+    const global = app.listsAll();
     const tail_w = if (!global) limit_w + buttonWidth(tr("columns_button")) + 4 * gap else 0;
     if (app.focus_search) { // Ctrl+F
         app.focus_search = false;

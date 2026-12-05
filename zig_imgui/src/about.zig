@@ -216,14 +216,21 @@ test "All tables result: the count line and the list \"table (n)\" (Python and R
 // 1.5.1: no escopo Todas as tabelas (o padrao) a aba Dados ficava vazia ao abrir um arquivo; como no Go, no Tauri e no
 // Python, a lista de Todas as tabelas so toma o lugar da grade com um termo na busca
 test "Data tab: the grid in All tables scope until a term is searched, as the other three" {
-    try expectOrder("pub fn drawData(", &.{ "const global = app.scope == .all and app.search[0] != 0;", "const tail_w = if (!global)", "if (global) return app.drawGlobal();", "drawGrid(\"##data\"" });
+    try expectOrder("pub fn drawData(", &.{ "const global = app.listsAll();", "const tail_w = if (!global)", "if (global) return app.drawGlobal();", "drawGrid(\"##data\"" });
 }
 
 // auditoria 1.5.1: o F5 voltava a 1a tabela sem pesquisa; como no Python, o mesmo arquivo de novo mantem a tabela, a
 // pesquisa, o escopo, os filtros de valor e as colunas ocultas (outro arquivo comeca limpo)
 test "F5 keeps the open table, its search, value filters, hidden columns and the scope, as Python" {
     try expectOrder(".reopen => {", &.{ "app.keepView();", "app.closeFile();" });
-    try expectOrder(".open => {", &.{ "var keep = app.reopen;", "if (keep == null) {", "app.scope = app.prefs.search_scope;", "app.search = box;", "app.want_global = app.scope == .all and app.search[0] != 0;", "app.data_sel.hidden = k.hidden;", "app.sort_col = k.sort_col;", "app.want_reload = app.filters.items.len > 0 or app.sort_col != null;" });
+    // 1.5.2 (cubic): so espacos na caixa nao e termo (a aba ficava vazia); o nome da tabela guardado inteiro (o de mais
+    // de 256 bytes abria a 1a tabela); em Todas com termo a pagina recarregada fica com a pesquisa que a tabela ja tinha;
+    // F5 e Fechar param a pesquisa em todas as tabelas em vez de esperar por ela
+    try expectOrder("pub fn listsAll(", &.{"return dbm.screen.searchStep(app.scope, zstr(&app.search)) == .all_tables;"});
+    try expectOrder("pub fn keepView(", &.{"keep.table = app.gpa.dupe(u8, app.db.table_names[i]) catch \"\";"});
+    try expectOrder(".reload => {", &.{"r.search = if (app.listsAll()) app.applied_search else app.search;"});
+    try expectOrder("pub fn wantsGlobal(", &.{"!app.want_open and !app.want_refresh and !app.want_close"});
+    try expectOrder(".open => {", &.{ "var keep = app.reopen;", "if (keep == null) {", "app.scope = app.prefs.search_scope;", "app.search = box;", "app.want_global = app.listsAll();", "app.data_sel.hidden = k.hidden;", "app.sort_col = k.sort_col;", "app.want_reload = app.filters.items.len > 0 or app.sort_col != null;" });
 }
 
 test "Data tab below the search (standard 24): filters line, grid, then the count line with the pages (item 13 h)" {
@@ -369,7 +376,8 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // outras 3; a exportacao cancelada e o aviso com o nome do arquivo (screen.exportCanceled)
     try expectOrder("ig.igBeginDisabled(app.opening());", &.{ "if (sizedButton(tr(\"open\"), bw, false)) app.want_browse = true;", "ig.igEndDisabled();" });
     // 1.5.1 (auditoria): Abrir o caminho digitado tambem so com um caminho no campo, como no Python e no Tauri
-    try expectOrder("tr(\"menu_open\"), \"Ctrl+O\", false, !app.opening())", &.{ "tr(\"menu_open_typed\"), null, false, !app.opening() and typed)", "if (chord(ctrl | ig.ImGuiKey_O) and !app.opening()) app.want_browse = true;" });
+    // 1.5.2: so aspas no campo e campo vazio (a mesma limpeza do Enter: query.cleanPath)
+    try expectOrder("tr(\"menu_open\"), \"Ctrl+O\", false, !app.opening())", &.{ "const typed = query.cleanPath(zstr(&app.path)).len > 0;", "tr(\"menu_open_typed\"), null, false, !app.opening() and typed)", "if (chord(ctrl | ig.ImGuiKey_O) and !app.opening()) app.want_browse = true;" });
     try expectOrder("pub fn openTyped(", &.{ "if (app.opening()) return;", "query.typedPath(p)" });
     try expectOrder("pub fn fail(", &.{ "if (err == error.Canceled and app.slot.req.kind == .export_) {", "dbm.screen.exportCanceled(&sb, app.slot.req.destPath())", "logEventShort(.warn," });
 }
@@ -413,6 +421,8 @@ test "review 1.4.1: the report state covers Export..., Copy Data and Save; SQL t
     try std.testing.expectEqual(1, std.mem.count(u8, ui, "igPushStyleColor_Vec4(ig.ImGuiCol_Button,"));
     // 1.5.1 (auditoria): Executar desligado com a caixa vazia, como nas outras 3
     try expectOrder("fn drawSql(", &.{ "ig.igBeginDisabled(running or !app.hasSql());", "if ((button(tr(\"run\")) or enter) and app.hasSql())" });
+    // 1.5.2: Exibir > Executar SQL desligado na aba Pesquisa Avancada, como no Python (la o Ctrl+Enter e dos termos)
+    try expectOrder("if (ig.igBeginMenu(view_l", &.{"tr(\"menu_run_sql\"), \"Ctrl+Enter\", false, has_db and app.hasSql() and app.tab != .terms)"});
     // 1.5.0: Modelos... a esquerda do Executar, na largura comum; o menu so poe o modelo na caixa (nunca executa)
     try expectOrder("fn drawSql(", &.{ "\"##sql\"", "sizedButton(tr(\"templates\"), sameWidth(), false)", "\"##sql_templates\"", "app.insertTemplate(tp[1])", "button(tr(\"run\"))" });
     try expectOrder("fn insertTemplate(", &.{ "query.withTemplate(", "app.focus_sql = true;" });

@@ -2,7 +2,7 @@
 // attach(s) poe as funcoes no estado s (AppState); o corpo de cada uma e o de antes, com "s." no que e do estado
 import { invoke } from '@tauri-apps/api/core';
 import { resolveContext } from './grid.js';
-import { SAVE_FORMATS, baseName, dirOf, joinPath, savedEntry, savedFormat, stem, suggestedName, withSaved } from './paths.js';
+import { SAVE_FORMATS, baseName, dirOf, joinPath, savedEntry, savedFormat, stem, suggestedName, typedPath, withSaved } from './paths.js';
 
 export function attachDatabase(s) {
   // NIVEL BASICO: Sair do programa (Arquivo > Sair, Ctrl+Q, X da janela, Alt+F4). Exportacao em andamento: pergunta
@@ -145,8 +145,7 @@ export function attachDatabase(s) {
     event?.preventDefault();
     s.openMenu = null;
     if (event && s.busy) return; // ocupado: Enter no caminho espera, como o Abrir... (uma abertura so, um so Cancelar)
-    // "Copiar como caminho" do Windows cola o caminho entre aspas
-    const path = (chosen ?? s.dbPath).trim().replace(/^"(.*)"$/, '$1');
+    const path = typedPath(chosen ?? s.dbPath);
     if (!path) return s.browse();
     s.dbPath = path;
     s.busy = true;

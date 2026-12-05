@@ -39,7 +39,7 @@ pub fn deinit(app: *App) void {
         out.deinit(app.gpa);
     }
     app.clearTable();
-    if (app.reopen) |*k| dbm.gridtools.freeKept(app.gpa, &k.filters); // saiu no meio de um F5
+    if (app.reopen) |*k| k.deinit(app.gpa); // saiu no meio de um F5
     app.clearResult();
     app.clearGlobal();
     app.clearTerms();
@@ -61,15 +61,11 @@ pub fn deinit(app: *App) void {
 
 // F5: guarda a tabela aberta, os filtros de valor, as colunas ocultas e a ordem dela (closeFile os limparia)
 pub fn keepView(app: *App) void {
-    if (app.reopen) |*k| dbm.gridtools.freeKept(app.gpa, &k.filters);
+    if (app.reopen) |*k| k.deinit(app.gpa);
     var keep: App.Reopen = .{ .filters = app.filters, .hidden = app.data_sel.hidden, .sort_col = app.sort_col, .sort_desc = app.sort_desc };
     app.filters = .empty;
     dbm.gridtools.ownColumns(app.gpa, &keep.filters); // os nomes apontavam para o schema, que closeFile solta
-    if (app.selected) |i| {
-        const name = app.db.table_names[i];
-        keep.len = @min(name.len, keep.table.len);
-        @memcpy(keep.table[0..keep.len], name[0..keep.len]);
-    }
+    if (app.selected) |i| keep.table = app.gpa.dupe(u8, app.db.table_names[i]) catch "";
     app.reopen = keep;
 }
 
@@ -215,9 +211,14 @@ pub fn runSearch(app: *App) void {
 }
 
 // A busca global com este termo ainda e a que a tela pede: escopo Todas as tabelas, o mesmo texto na caixa e
-// nenhum arquivo para abrir. Senao o resultado e descartado e a busca em andamento para.
+// nenhum arquivo para abrir, reabrir (F5) ou fechar. Senao o resultado e descartado e a busca em andamento para.
 pub fn wantsGlobal(app: *const App, term: *const [256:0]u8) bool {
-    return app.scope == .all and !app.want_open and std.mem.eql(u8, zstr(term), zstr(&app.search));
+    return app.scope == .all and !app.want_open and !app.want_refresh and !app.want_close and std.mem.eql(u8, zstr(term), zstr(&app.search));
+}
+
+// A lista de Todas as tabelas toma o lugar da grade: nesse escopo e com um termo na caixa (so espacos nao e termo)
+pub fn listsAll(app: *const App) bool {
+    return dbm.screen.searchStep(app.scope, zstr(&app.search)) == .all_tables;
 }
 
 // Seletor da aba Data ou Configuracoes: o texto da caixa ainda nao aplicado neste escopo e buscado agora; o ja

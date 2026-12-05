@@ -2,7 +2,7 @@
 import { useEffect } from 'react';
 import type { WithDialogs } from './App';
 import type { Question } from './types';
-import { getWailsBridge } from './logic';
+import { getWailsBridge, typedPath } from './logic';
 
 export function useDatabase(app: WithDialogs) {
   const { countReq, dbName, defaultScopeRef, job, limit, openedPath, pathText, question, quitting, searchReq } = app;
@@ -119,10 +119,9 @@ export function useDatabase(app: WithDialogs) {
     }
   }
 
-  // the path of the top bar field (Enter, File > Open the typed path); an empty field opens the file dialog (standard 14).
-  // The quotes of a path pasted from Explorer ("Copy as path") go away, as Python (GO-A13)
+  // the path of the top bar field (Enter, File > Open the typed path); an empty field opens the file dialog (standard 14)
   function openTyped() {
-    const typed = pathText.trim().replace(/^"+|"+$/g, '');
+    const typed = typedPath(pathText);
     return typed ? openPath(typed) : loadDatabase();
   }
 

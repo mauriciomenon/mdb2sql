@@ -911,6 +911,8 @@ def test_menu_items_are_disabled_like_their_buttons(qtbot, window: MainWindow) -
     window.release_database()  # sem banco: so Abrir, Abrir o caminho digitado, Reabrir e Sair
     assert not window.export_button.isEnabled() and not any(a.isEnabled() for a in window.export_menu.actions())
     assert window.open_typed_action.isEnabled() and not window.save_action.isEnabled()
+    window.path_edit.setText(' "" ')  # so aspas: o campo esta vazio, como para o Enter (1.5.2)
+    assert not window.open_typed_action.isEnabled()
 
 
 def test_theme_is_saved(qtbot, window: MainWindow, monkeypatch) -> None:
@@ -1173,6 +1175,11 @@ def test_sql_tab_runs_query_and_copies(qtbot, window: MainWindow) -> None:
     assert window.status_label.text() == 'SQL query error: syntax error at or near "selec"'
     assert "LINE 1: selec 1" in window.status_label.toolTip() and "LINE 1: selec 1" in window.log_view.toPlainText()
     assert [w.text() for w in window.statusBar().findChildren(QLabel)].count(window.status_label.text()) == 1
+    # 1.5.2: o tipo do motor com palavra em maiusculas ou minusculas tambem sai (como no Tauri)
+    from ui.log_panel import status_line
+
+    assert status_line("Export failed: IO Error: disk full") == "Export failed: disk full"
+    assert status_line("Error: Out of Range Error: too big\nmore") == "Error: too big"
 
 
 def test_sql_templates_menu_inserts_without_erasing_and_never_runs(qtbot, window: MainWindow) -> None:

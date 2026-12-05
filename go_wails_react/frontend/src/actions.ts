@@ -2,7 +2,7 @@
 import { LANGS } from './i18n';
 import type { WithDatabase } from './App';
 import type { MenuItem, MenuName, View } from './types';
-import { cellText, MATCHES, REPORT_FORMATS, ROW_LIMITS, rowToTsv, SCOPES, TABLE_FORMATS, THEMES, VIEWS, withFilter } from './logic';
+import { cellText, MATCHES, REPORT_FORMATS, ROW_LIMITS, rowToTsv, SCOPES, TABLE_FORMATS, THEMES, typedPath, VIEWS, withFilter } from './logic';
 
 export function useActions(app: WithDatabase) {
   const { busy, dbName, defaultMatch, defaultScope, filters, lang, limit, logLines, logOpen, openMenu, querying } = app;
@@ -41,7 +41,7 @@ export function useActions(app: WithDatabase) {
   const fileItems: MenuItem[] = [
     // off while a file opens, as the Open... button and the shortcuts (the opening leaves the menus free, decision 5)
     { label: t('menu.open'), kbd: 'Ctrl+O', on: !busy, run: () => loadDatabase() },
-    { label: t('menu.openTyped'), on: !busy && !!pathText.trim(), run: openTyped }, // needs a path, as Python and Tauri
+    { label: t('menu.openTyped'), on: !busy && !!typedPath(pathText), run: openTyped }, // needs a path, as Python and Tauri
     { label: t('menu.reopen'), kbd: 'F5', on: !busy, run: reload },
     { sep: true },
     // off too while another file opens: their job would take the place, and the Cancel, of the opening
@@ -66,6 +66,11 @@ export function useActions(app: WithDatabase) {
     { label: t('menu.mark'), kbd: t('kbd.space'), on: view === 'data' && !!sel, run: () => sel && toggleMark(sel.row) },
     { label: t('menu.unmarkAll'), on: markList.length > 0, run: unmarkAll },
   ];
+  // View > Run SQL and its Ctrl+Enter, as the Run button: a file open, no job (an opening ran it on the old file) and SQL
+  // in the box; from the other tabs, in the SQL tab; off in the Advanced Search tab, as Python (Ctrl+Enter there belongs
+  // to the terms box)
+  const canRunSql = !!dbName && !busy && !!sql.trim() && !querying && view !== 'terms';
+  const runSqlTab = () => (showView('sql'), runSql());
   const viewItems: MenuItem[] = [
     ...VIEWS.map((v, i): MenuItem => ({ label: viewName(v), kbd: `Ctrl+${i + 1}`, on: !!dbName, checked: view === v, radio: true, run: () => showView(v) })),
     { sep: true },
@@ -76,9 +81,7 @@ export function useActions(app: WithDatabase) {
     { label: t('menu.goTables'), kbd: 'Ctrl+T', on: tables.length > 0, run: goTables },
     { label: t('fav.toggle'), kbd: 'Ctrl+D', on: !!selectedTable, run: () => toggleFavorite(selectedTable) },
     { sep: true },
-    // as the Run button: a file open, no job (an opening ran it on the old file) and SQL in the box; from any tab, in the
-    // SQL tab (as Tauri and Zig)
-    { label: t('menu.runSql'), kbd: 'Ctrl+Enter', on: !!dbName && !busy && !!sql.trim() && !querying, run: () => (showView('sql'), runSql()) },
+    { label: t('menu.runSql'), kbd: 'Ctrl+Enter', on: canRunSql, run: runSqlTab },
     // the Templates... list of the SQL tab; after this click's own handlers, which close every menu
     { label: t('sql.templates'), on: !!dbName, run: () => (showView('sql'), setTimeout(() => setOpenMenu('sqlTpl'))) },
     { label: t('terms.run'), kbd: 'Enter', on: view === 'terms' && canSearchTerms, run: runTerms },
@@ -146,6 +149,6 @@ export function useActions(app: WithDatabase) {
   };
   return {
     ...{ copyCell, copyRow, filterBySel, focusSearch, showView, goTables, radios, fileItems, editItems, viewItems },
-    ...{ settingsItems, menus, copyItems, cellItems, toggleMenu, gridKeys },
+    ...{ settingsItems, menus, copyItems, cellItems, toggleMenu, gridKeys, canRunSql, runSqlTab },
   };
 }

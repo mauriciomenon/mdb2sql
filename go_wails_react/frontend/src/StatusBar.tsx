@@ -64,7 +64,7 @@ export function useStatus(app: State) {
   };
   const copyLog = () => copyText(logLines.map((e) => e.line).join('\r\n'), t('copied.log'));
   // log collapsed: the most important unread line (error, then warning) takes the status bar
-  const shownStatus = logOpen ? { text: error || status, tip: undefined, level: error ? 'error' : 'info', unread: 0 } : statusLine(logLines, readMark, status, error);
+  const shownStatus = statusLine(logLines, logOpen ? logLines.length : readMark, status, error);
   return { addLog, setStatus, setError, logCount, toggleLog, copyText, fail, failAs, warn, cancelJob, copyLog, shownStatus };
 }
 

@@ -276,6 +276,8 @@ test('engine errors show one line in the status bar, with the translated prefix'
   assert.equal(statusLine(duck), 'SQL query error: syntax error at or near "selec"');
   assert.equal(statusLine('Erro na consulta SQL: Catalog Error: Table with name x does not exist!'), 'Erro na consulta SQL: Table with name x does not exist!');
   assert.equal(statusLine('Opened via mdbtools → SQLite'), 'Opened via mdbtools → SQLite');
+  assert.equal(statusLine('Export failed: IO Error: disk full'), 'Export failed: disk full');
+  assert.equal(statusLine('Error: Out of Range Error: too big'), 'Error: too big');
 });
 
 test('revisao 30/11: linhas da caixa, Enter nas Preferencias e largura comum', () => {
