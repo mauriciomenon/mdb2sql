@@ -15,8 +15,9 @@ const dark_colors = [_]Color{
     .{ ig.ImGuiCol_FrameBg, 0x22272E, 1 },              .{ ig.ImGuiCol_FrameBgHovered, 0x272D34, 1 },
     .{ ig.ImGuiCol_FrameBgActive, 0x2C323A, 1 },        .{ ig.ImGuiCol_TitleBg, 0x22272E, 1 },
     .{ ig.ImGuiCol_TitleBgActive, 0x2B3138, 1 },        .{ ig.ImGuiCol_MenuBarBg, 0x22272E, 1 },
-    .{ ig.ImGuiCol_ScrollbarBg, 0x1B1F24, 0.6 },        .{ ig.ImGuiCol_ScrollbarGrab, 0x485160, 1 },
-    .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x58616F, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x68717F, 1 },
+    // barra de rolagem como a do Python (medida na foto): sem trilho, pegador fino de uma cor so
+    .{ ig.ImGuiCol_ScrollbarBg, 0x1B1F24, 0 },          .{ ig.ImGuiCol_ScrollbarGrab, 0x97999B, 1 },
+    .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x97999B, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x97999B, 1 },
     .{ ig.ImGuiCol_CheckMark, 0x5AA0F0, 1 },            .{ ig.ImGuiCol_Button, 0x22272E, 1 },
     .{ ig.ImGuiCol_ButtonHovered, 0x2C323A, 1 },        .{ ig.ImGuiCol_ButtonActive, 0x353C45, 1 },
     .{ ig.ImGuiCol_Header, 0x2F5D8F, 1 },               .{ ig.ImGuiCol_HeaderHovered, 0x2C323A, 1 },
@@ -42,8 +43,8 @@ const light_colors = [_]Color{
     .{ ig.ImGuiCol_FrameBg, 0xFFFFFF, 1 },              .{ ig.ImGuiCol_FrameBgHovered, 0xEDF3FA, 1 },
     .{ ig.ImGuiCol_FrameBgActive, 0xDDE9F7, 1 },        .{ ig.ImGuiCol_TitleBg, 0xE4E7EB, 1 },
     .{ ig.ImGuiCol_TitleBgActive, 0xD5DAE0, 1 },        .{ ig.ImGuiCol_MenuBarBg, 0xE9ECF0, 1 },
-    .{ ig.ImGuiCol_ScrollbarBg, 0xE9ECF0, 0.6 },        .{ ig.ImGuiCol_ScrollbarGrab, 0xB4BAC3, 1 },
-    .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x9AA1AB, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x808893, 1 },
+    .{ ig.ImGuiCol_ScrollbarBg, 0xFFFFFF, 0 },          .{ ig.ImGuiCol_ScrollbarGrab, 0x8D8D8D, 1 },
+    .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x8D8D8D, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x8D8D8D, 1 },
     .{ ig.ImGuiCol_CheckMark, 0x1A5FB4, 1 },            .{ ig.ImGuiCol_Button, 0xFFFFFF, 1 },
     .{ ig.ImGuiCol_ButtonHovered, 0xE3EDFB, 1 },        .{ ig.ImGuiCol_ButtonActive, 0xDDE9F7, 1 },
     .{ ig.ImGuiCol_Header, 0x1A5FB4, 1 },               .{ ig.ImGuiCol_HeaderHovered, 0xE3EDFB, 1 },
@@ -91,7 +92,9 @@ pub fn setupSizes(scale: f32) void {
     st.*.GrabRounding = 4;
     st.*.TabRounding = 4;
     st.*.PopupRounding = 6;
-    st.*.ScrollbarSize = 14;
+    // barra de rolagem fina como a do Python: trilho de 12 px, pegador de 2 px (12 - 2 x 5; no ImGui fica no meio)
+    st.*.ScrollbarSize = 12;
+    st.*.ScrollbarPadding = 5;
     st.*.FrameBorderSize = 1; // caixas de texto com contorno: no tema claro o fundo delas e branco
     ig.ImGuiStyle_ScaleAllSizes(st, scale);
 }

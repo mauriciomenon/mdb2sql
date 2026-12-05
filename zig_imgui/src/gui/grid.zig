@@ -28,6 +28,7 @@ const zstr = widgets.zstr;
 const termsReportMenu = @import("exporting.zig").termsReportMenu;
 
 extern fn shim_clipper_range(clipper: *const ig.ImGuiListClipper, start: *c_int, end: *c_int) void;
+extern fn shim_table_scrolls_x(id: ig.ImGuiID) bool;
 
 var schema_titles: [3][:0]const u8 = .{ "", "", "" }; // titulos da grade do Esquema no idioma da tela
 
@@ -95,6 +96,13 @@ const GridMode = enum { plain, hide, filter, terms };
 // Coluna das caixas de marcar da aba Dados: as `top` primeiras linhas sao as marcadas; `count` marcadas na tabela
 pub const Marking = struct { top: usize, count: usize };
 
+// Espaco vazio de altura `h` logo abaixo do item anterior, sem somar outro espacamento entre itens
+fn gap(h: f32) void {
+    ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_ItemSpacing, .{ .x = 0, .y = 0 });
+    ig.igDummy(.{ .x = 0, .y = h });
+    ig.igPopStyleVar(1);
+}
+
 // Poe na area de transferencia o valor da celula selecionada ou a linha dela separada por TAB (NULL = vazio);
 // `header`: a linha de nomes das colunas vem antes; `skip`: colunas do comeco que a linha nao leva (Termo)
 pub fn copySelection(g: *const dbm.Grid, sel: *const GridSel, whole_row: bool, header: bool, skip: usize) void {
@@ -125,7 +133,15 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         ig.ImGuiTableFlags_ScrollX | ig.ImGuiTableFlags_ScrollY | ig.ImGuiTableFlags_SizingFixedFit;
     if (sort != null) flags |= ig.ImGuiTableFlags_Sortable | ig.ImGuiTableFlags_SortTristate;
     if (can_hide) flags |= ig.ImGuiTableFlags_Hideable;
-    if (!ig.igBeginTable(id, @intCast(n_cols + off), flags, .{ .x = 0, .y = -bottom }, 0)) return null;
+    // dono 05/12 (C7): a grade termina numa linha inteira: a altura e um numero inteiro de linhas (o cabecalho tem a
+    // altura de uma) mais a barra horizontal, se o quadro anterior a mostrou; a sobra fica embaixo da grade (gap)
+    const line_h = ig.igGetTextLineHeight() + 2 * ig.igGetStyle().*.CellPadding.y;
+    const bar_h: f32 = if (shim_table_scrolls_x(ig.igGetID_Str(id))) ig.igGetStyle().*.ScrollbarSize else 0;
+    const room = ig.igGetContentRegionAvail().y - bottom - bar_h;
+    const height: f32 = if (room >= 2 * line_h) @floor(room / line_h) * line_h + bar_h else -bottom;
+    const left: f32 = if (height > 0) room + bar_h - height else 0;
+    if (!ig.igBeginTable(id, @intCast(n_cols + off), flags, .{ .x = 0, .y = height }, 0)) return null;
+    defer if (left > 0) gap(left);
     defer ig.igEndTable();
     const table = ig.igGetCurrentTable(); // "Ajustar coluna" do menu do cabecalho
 
@@ -199,12 +215,10 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
             const r = if (rows) |list| list[shown] else shown;
             ig.igTableNextRow(0, 0);
             if (ig.igTableNextColumn()) {
-                // numero da linha, a direita, sobre a cor do cabecalho
+                // numero da linha, a esquerda como no Python, sobre a cor do cabecalho
                 ig.igTableSetBgColor(ig.ImGuiTableBgTarget_CellBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableHeaderBg, 1), -1);
                 var nb: [24]u8 = undefined;
-                const n = std.fmt.bufPrint(&nb, "{d}", .{first + shown}) catch "";
-                rightAlign(textWidth(n), 0);
-                textSlice(n);
+                textSlice(std.fmt.bufPrint(&nb, "{d}", .{first + shown}) catch "");
             }
             if (mark) |m| if (ig.igTableNextColumn()) {
                 // caixa da altura do texto: a linha nao cresce

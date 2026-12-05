@@ -363,6 +363,22 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try std.testing.expect(std.mem.indexOf(u8, ui, "const off = @as(usize, 1) + @intFromBool(mark != null);") != null);
     try expectOrder("pub fn drawGrid(", &.{ "ig.igTableSetupColumn(\"##n\",", "ig.igTableSetupColumn(\"##mark\",", "std.fmt.bufPrint(&nb, \"{d}\", .{first + shown})" });
     try std.testing.expect(std.mem.indexOf(u8, ui, "count_h, marking, if (app.only_marked) 1 else app.page * app.limit + 1)) |s| {") != null);
+    // C7 (dono 05/12): a grade termina numa linha inteira (N linhas + a barra horizontal); a sobra fica embaixo dela
+    try expectOrder("pub fn drawGrid(", &.{
+        "const line_h = ig.igGetTextLineHeight() + 2 * ig.igGetStyle().*.CellPadding.y;",
+        "@floor(room / line_h) * line_h + bar_h else -bottom;",
+        "ig.igBeginTable(id, @intCast(n_cols + off), flags, .{ .x = 0, .y = height }, 0)",
+        "defer if (left > 0) gap(left);",
+        "defer ig.igEndTable();",
+    });
+    // item 19: barra de rolagem fina como a do Python (medida na foto): trilho de 12 px sem fundo, pegador de 2 px
+    for ([_][]const u8{
+        "st.*.ScrollbarSize = 12;",                   "st.*.ScrollbarPadding = 5;",
+        ".{ ig.ImGuiCol_ScrollbarBg, 0x1B1F24, 0 },", ".{ ig.ImGuiCol_ScrollbarGrab, 0x97999B, 1 }",
+        ".{ ig.ImGuiCol_ScrollbarBg, 0xFFFFFF, 0 },", ".{ ig.ImGuiCol_ScrollbarGrab, 0x8D8D8D, 1 }",
+        ".{ ig.ImGuiCol_ScrollbarGrabHovered, 0x97999B, 1 }", ".{ ig.ImGuiCol_ScrollbarGrabActive, 0x97999B, 1 }",
+        ".{ ig.ImGuiCol_ScrollbarGrabHovered, 0x8D8D8D, 1 }", ".{ ig.ImGuiCol_ScrollbarGrabActive, 0x8D8D8D, 1 }",
+    }) |need| try std.testing.expect(std.mem.indexOf(u8, ui, need) != null);
     // traco fino (sublinhado da aba) no azul claro `mark`, nunca no tom cheio
     try std.testing.expect(std.mem.indexOf(u8, ui, "ig.igGetColorU32_Vec4(mark.*), 2, 0);") != null);
     // a linha escolhida (lista de tabelas, celula, lista da Pesquisa Avancada, Linhas) passa pelo `selectable`, que

@@ -49,3 +49,9 @@ void shim_clipper_range(const ImGuiListClipper *clipper, int *start, int *end) {
     *start = clipper->DisplayStart;
     *end = clipper->DisplayEnd;
 }
+
+// A tabela `id` mostrou a barra de rolagem horizontal no quadro anterior (ImGuiTable e opaco no Zig: tem bitfields)
+bool shim_table_scrolls_x(ImGuiID id) {
+    const ImGuiTable *table = igTableFindByID(id);
+    return table && table->InnerWindow && table->InnerWindow->ScrollbarX;
+}
