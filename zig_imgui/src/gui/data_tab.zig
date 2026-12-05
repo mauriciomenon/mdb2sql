@@ -40,7 +40,10 @@ pub fn drawData(app: *App) void {
     const combo_w = textWidth("0000") + ig.igGetFrameHeight() + 2 * st.*.FramePadding.x;
     const limit_w = textWidth(rows_l) + gap + combo_w;
     // +2 gaps de folga em cada parte: sameLineIfFits mede pela borda da janela, um pouco antes da borda do painel
-    const tail_w = if (app.scope == .table) limit_w + buttonWidth(tr("columns_button")) + 4 * gap else 0;
+    // Todas as tabelas: a lista delas so toma o lugar da grade com um termo na busca, como nas outras 3 (1.5.1: a aba
+    // ficava vazia ao abrir um arquivo nesse escopo, o padrao)
+    const global = app.scope == .all and app.search[0] != 0;
+    const tail_w = if (!global) limit_w + buttonWidth(tr("columns_button")) + 4 * gap else 0;
     if (app.focus_search) { // Ctrl+F
         app.focus_search = false;
         ig.igSetKeyboardFocusHere(0);
@@ -53,7 +56,7 @@ pub fn drawData(app: *App) void {
     itemTooltip(tr("search_rule"));
     sameLineIfFits(selector_w, -1);
     app.scopeSelector();
-    if (app.scope == .all) return app.drawGlobal();
+    if (global) return app.drawGlobal();
     // Linhas: 100 / 500 / 1000 primeiras linhas (da busca e dos filtros, na ordem da grade); o rotulo e a lista
     // descem juntos se nao couberem
     sameLineIfFits(limit_w, -1);

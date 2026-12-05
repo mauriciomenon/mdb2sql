@@ -112,6 +112,8 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   text)".
 - Go and Zig versions, SQL tab: a command that attaches a file is refused also after a text E'...' with \' in it.
 - Zig version on Linux: the Open dialog lists the file types one by one and All files, as on Windows.
+- Zig version: with All tables chosen for the search (the default), the Data tab shows the table when a file opens,
+  as in the other versions; it stayed empty until a term was searched.
 
 ## 1.5.0 (2026-12-03)
 

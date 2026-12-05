@@ -213,6 +213,12 @@ test "All tables result: the count line and the list \"table (n)\" (Python and R
     try expectOrder("fn drawGlobal(", &.{ "\"global_found\"", "\"{s} ({d})\"" });
 }
 
+// 1.5.1: no escopo Todas as tabelas (o padrao) a aba Dados ficava vazia ao abrir um arquivo; como no Go, no Tauri e no
+// Python, a lista de Todas as tabelas so toma o lugar da grade com um termo na busca
+test "Data tab: the grid in All tables scope until a term is searched, as the other three" {
+    try expectOrder("pub fn drawData(", &.{ "const global = app.scope == .all and app.search[0] != 0;", "const tail_w = if (!global)", "if (global) return app.drawGlobal();", "drawGrid(\"##data\"" });
+}
+
 // auditoria 1.5.1: o F5 voltava a 1a tabela sem pesquisa; como no Python, o mesmo arquivo de novo mantem a tabela, a
 // pesquisa, o escopo, os filtros de valor e as colunas ocultas (outro arquivo comeca limpo)
 test "F5 keeps the open table, its search, value filters, hidden columns and the scope, as Python" {
