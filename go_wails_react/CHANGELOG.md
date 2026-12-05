@@ -1,6 +1,6 @@
 # Changelog - MDB2SQL (Go + Wails + React)
 
-## 1.5.1 (in development, not released)
+## 1.5.1 (2026-12-04)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
