@@ -8,6 +8,7 @@ const dbm = @import("db");
 const i18n = dbm.i18n;
 const tr = i18n.tr;
 const accent = &@import("style.zig").accent;
+const mark = &@import("style.zig").mark;
 
 pub var log_gpa: std.mem.Allocator = std.heap.page_allocator; // trocado pelo gpa do programa em run()
 
@@ -76,9 +77,28 @@ pub fn tabItem(label: [*:0]const u8, chosen: bool, flags: c_int, pad_y: f32) boo
     if (open) {
         const a = ig.igGetItemRectMin();
         const b = ig.igGetItemRectMax();
-        ig.ImDrawList_AddLine(ig.igGetWindowDrawList(), .{ .x = a.x, .y = b.y - 1 }, .{ .x = b.x, .y = b.y - 1 }, ig.igGetColorU32_Vec4(accent[0]), 2, 0);
+        ig.ImDrawList_AddLine(ig.igGetWindowDrawList(), .{ .x = a.x, .y = b.y - 1 }, .{ .x = b.x, .y = b.y - 1 }, ig.igGetColorU32_Vec4(mark.*), 2, 0);
     }
     return open;
+}
+
+// Linha que se escolhe (tabela da lista, celula da grade, item de lista): a escolhida no destaque cheio do tema, que
+// continua sob o mouse, com a letra do destaque (branca no tema claro). O texto desenhado depois usa selectedText
+pub fn selectable(label: [*:0]const u8, chosen: bool, flags: c_int) bool {
+    if (chosen) {
+        ig.igPushStyleColor_Vec4(ig.ImGuiCol_HeaderHovered, accent[0]);
+        ig.igPushStyleColor_Vec4(ig.ImGuiCol_HeaderActive, accent[2]);
+        ig.igPushStyleColor_Vec4(ig.ImGuiCol_Text, accent[3]);
+    }
+    defer if (chosen) ig.igPopStyleColor(3);
+    return ig.igSelectable_Bool(label, chosen, flags, .{ .x = 0, .y = 0 });
+}
+
+// O texto de uma linha escolhida, desenhado depois do selectable de rotulo vazio
+pub fn selectedText(chosen: bool, s: []const u8) void {
+    if (chosen) ig.igPushStyleColor_Vec4(ig.ImGuiCol_Text, accent[3]);
+    defer if (chosen) ig.igPopStyleColor(1);
+    textSlice(s);
 }
 
 // Linha tenue de 1 px entre as areas (secao 22): 10% da cor do texto sobre o fundo, 4 px vazios de cada lado
@@ -223,7 +243,7 @@ pub fn segmented(id: c_int, labels: []const [:0]const u8, current: usize, hovere
         const max = ig.igGetItemRectMax();
         ig.ImDrawList_AddRectFilled(dl, min, max, ig.igGetColorU32_Col(col, 1), st.*.FrameRounding, corners);
         ig.ImDrawList_AddRect(dl, min, max, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), st.*.FrameRounding, st.*.FrameBorderSize, corners);
-        ig.ImDrawList_AddText_Vec2(dl, .{ .x = min.x + st.*.FramePadding.x, .y = min.y + st.*.FramePadding.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), label.ptr, label.ptr + label.len);
+        ig.ImDrawList_AddText_Vec2(dl, .{ .x = min.x + st.*.FramePadding.x, .y = min.y + st.*.FramePadding.y }, if (current == i) ig.igGetColorU32_Vec4(accent[3]) else ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), label.ptr, label.ptr + label.len);
     }
     return clicked;
 }

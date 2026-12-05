@@ -7,7 +7,8 @@ const tr = i18n.tr;
 const capture_on = @import("build_options").capture;
 const App = @import("app.zig").App;
 const widgets = @import("widgets.zig");
-const textSlice = widgets.textSlice;
+const selectable = widgets.selectable;
+const selectedText = widgets.selectedText;
 const textWidth = widgets.textWidth;
 const tooltip = widgets.tooltip;
 const itemTooltip = widgets.itemTooltip;
@@ -33,7 +34,8 @@ pub fn drawTables(app: *App) void {
     } else if (ig.igIsItemEdited()) app.table_filter_wait.edited(ig.igGetTime());
     itemTooltip(tr("search_rule"));
     // colunas na largura do conteudo: o nome inteiro aparece (rolagem horizontal se o painel for estreito)
-    const flags = ig.ImGuiTableFlags_RowBg | ig.ImGuiTableFlags_ScrollY | ig.ImGuiTableFlags_ScrollX | ig.ImGuiTableFlags_BordersInnerV;
+    // moldura e linhas tenues nos dois sentidos, como a grade dos dados (dono 05/12)
+    const flags = ig.ImGuiTableFlags_RowBg | ig.ImGuiTableFlags_ScrollY | ig.ImGuiTableFlags_ScrollX | ig.ImGuiTableFlags_Borders;
     if (!ig.igBeginTable("##tbl", 2, flags, .{ .x = 0, .y = 0 }, 0)) return;
     defer ig.igEndTable();
     ig.igTableSetupScrollFreeze(0, 1);
@@ -61,8 +63,9 @@ pub fn drawTables(app: *App) void {
         ig.igTableNextRow(0, 0);
         _ = ig.igTableNextColumn();
         ig.igPushID_Int(@intCast(i));
-        // "##" + PushID: o rotulo fica vazio e o nome (que nao termina em 0) vai por textSlice
-        if (ig.igSelectable_Bool("##t", app.selected == i, ig.ImGuiSelectableFlags_SpanAllColumns, .{ .x = 0, .y = 0 })) {
+        // "##" + PushID: o rotulo fica vazio e o nome (que nao termina em 0) vai por selectedText
+        const chosen = app.selected == i;
+        if (selectable("##t", chosen, ig.ImGuiSelectableFlags_SpanAllColumns)) {
             app.want_select = i;
             app.scope = .table; // a aba Data mostra a tabela escolhida
         }
@@ -87,16 +90,16 @@ pub fn drawTables(app: *App) void {
         if (hovered and textWidth(name) > ig.igGetContentRegionAvail().x) tooltip(name);
         // favorita: "★ " antes do nome, na cor do texto
         if (fav) {
-            textSlice("\u{2605} ");
+            selectedText(chosen, "\u{2605} ");
             ig.igSameLine(0, 0);
         }
-        textSlice(name);
+        selectedText(chosen, name);
         _ = ig.igTableNextColumn();
         if (i < app.counts.len) {
             var nb: [32]u8 = undefined;
             const n = i18n.num(&nb, app.counts[i]); // com o milhar, como nas outras 3
             rightAlign(textWidth(n), 0);
-            textSlice(n);
+            selectedText(chosen, n);
         }
     }
 }

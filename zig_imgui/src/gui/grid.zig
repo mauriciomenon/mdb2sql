@@ -13,6 +13,8 @@ const widgets = @import("widgets.zig");
 const px = widgets.px;
 const geo = @import("capture_dialogs.zig"); // --capture: a geometria (x_dialogs)
 const textSlice = widgets.textSlice;
+const selectable = widgets.selectable;
+const selectedText = widgets.selectedText;
 const textT = widgets.textT;
 const textWidth = widgets.textWidth;
 const tooltip = widgets.tooltip;
@@ -206,7 +208,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
                 ig.igPushID_Int(@intCast(r * n_cols + c));
                 const selected = sel.row == r and sel.col == c;
                 // rotulo vazio: a area clicavel e a celula toda e o texto vem logo depois
-                if (ig.igSelectable_Bool("##cell", selected, 0, .{ .x = 0, .y = 0 })) sel.pick(r, c);
+                if (selectable("##cell", selected, 0)) sel.pick(r, c);
                 if (ig.igIsItemHovered(0) and ig.igIsMouseClicked_Bool(1, false)) {
                     sel.pick(r, c);
                     open_menu = true;
@@ -227,7 +229,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
                     ig.igSameLine(0, 0);
                     // numero alinhado a direita (o cabecalho tambem); texto a esquerda
                     if (c < g.num_cols.len and g.num_cols[c]) rightAlign(textWidth(txt), 0);
-                    textSlice(txt);
+                    selectedText(selected, txt);
                 }
             }
         }

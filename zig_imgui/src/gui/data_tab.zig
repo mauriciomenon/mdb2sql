@@ -12,6 +12,7 @@ const widgets = @import("widgets.zig");
 const grid = @import("grid.zig");
 const fitLine = widgets.fitLine;
 const textSlice = widgets.textSlice;
+const selectable = widgets.selectable;
 const button = widgets.button;
 const textWidth = widgets.textWidth;
 const tooltip = widgets.tooltip;
@@ -70,7 +71,7 @@ pub fn drawData(app: *App) void {
         for (query.row_limits) |n| {
             var nb: [16]u8 = undefined;
             const item = std.fmt.bufPrintSentinel(&nb, "{d}", .{n}, 0) catch continue;
-            if (ig.igSelectable_Bool(item, n == app.limit, 0, .{ .x = 0, .y = 0 }) and n != app.limit) {
+            if (selectable(item, n == app.limit, 0) and n != app.limit) {
                 app.limit = n;
                 app.reloadFirstPage();
             }
@@ -210,7 +211,7 @@ pub fn drawGlobal(app: *App) void {
         if (h.table >= app.db.table_names.len) continue;
         ig.igPushID_Int(@intCast(i));
         // "##" + PushID: o rotulo fica vazio e o texto (que nao termina em 0 e pode ter "#") vai por textSlice
-        if (ig.igSelectable_Bool("##g", false, 0, .{ .x = 0, .y = 0 })) app.pickGlobal(h.table, &g.term);
+        if (selectable("##g", false, 0)) app.pickGlobal(h.table, &g.term);
         ig.igPopID();
         ig.igSameLine(0, 0);
         var ib: [600]u8 = undefined;

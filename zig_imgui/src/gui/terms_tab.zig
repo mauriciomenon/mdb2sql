@@ -13,6 +13,8 @@ const termsReportFormats = @import("exporting.zig").termsReportFormats;
 const rawWidth = widgets.rawWidth;
 const fitLine = widgets.fitLine;
 const textSlice = widgets.textSlice;
+const selectable = widgets.selectable;
+const selectedText = widgets.selectedText;
 const textT = widgets.textT;
 const px = widgets.px;
 const sameWidth = widgets.sameWidth;
@@ -145,10 +147,10 @@ pub fn drawTermsResult(app: *App) void {
     if (ig.igBeginChild_Str("##terms_tables", .{ .x = list_w, .y = mid_h }, ig.ImGuiChildFlags_Borders, 0)) {
         for (res.tables, 0..) |hit, i| {
             ig.igPushID_Int(@intCast(i));
-            if (ig.igSelectable_Bool("##h", app.terms_hit == i, 0, .{ .x = 0, .y = 0 }) and i != app.terms_hit) app.want_terms_page = i;
+            if (selectable("##h", app.terms_hit == i, 0) and i != app.terms_hit) app.want_terms_page = i;
             ig.igPopID();
             ig.igSameLine(0, 0);
-            textSlice(std.fmt.bufPrint(&nb, "{s} ({d})", .{ app.db.table_names[hit.table], hit.rows }) catch app.db.table_names[hit.table]);
+            selectedText(app.terms_hit == i, std.fmt.bufPrint(&nb, "{s} ({d})", .{ app.db.table_names[hit.table], hit.rows }) catch app.db.table_names[hit.table]);
         }
     }
     ig.igEndChild();

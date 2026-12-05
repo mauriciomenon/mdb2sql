@@ -350,9 +350,23 @@ test "license: GPLv2 in About (three languages, item 18 b), LICENSE file is the 
 test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progress window" {
     const ui = ui_src;
     // botao comum neutro e paleta escura do mockup v8; o azul so na acao principal (sizedButton primary)
-    try std.testing.expect(std.mem.indexOf(u8, ui, ".{ ig.ImGuiCol_Button, 0x2B3138, 1 }") != null);
+    // 1.5.2 (dono 05/12): botao e caixa na cor do painel com borda fina; destaque cheio no azul escuro com letra clara
+    try std.testing.expect(std.mem.indexOf(u8, ui, ".{ ig.ImGuiCol_Button, 0x22272E, 1 }") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, ".{ ig.ImGuiCol_FrameBg, 0x22272E, 1 }") != null);
     try std.testing.expect(std.mem.indexOf(u8, ui, ".{ ig.ImGuiCol_WindowBg, 0x1B1F24, 1 }") != null);
-    try std.testing.expect(std.mem.indexOf(u8, ui, "const dark_accent = [4]u24{ 0x5AA0F0,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, "const dark_accent = [4]u24{ 0x2F5D8F, 0x3A6CA3, 0x284F7A, 0xE6E9ED };") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, "const light_accent = [4]u24{ 0x1A5FB4, 0x2B6FC2, 0x164F96, 0xFFFFFF };") != null);
+    // o tema claro com os valores das versoes Tauri e Go; a tabela escolhida no azul do destaque (era azul bem claro)
+    for ([_][]const u8{ "ImGuiCol_Text, 0x1C2330, 1", "ImGuiCol_TextDisabled, 0x5D6778, 1", "ImGuiCol_WindowBg, 0xF6F7F9, 1", "ImGuiCol_Border, 0xD5D9E0, 1", "ImGuiCol_Header, 0x1A5FB4, 1", "ImGuiCol_TableRowBg, 0xFFFFFF, 1", "ImGuiCol_TableRowBgAlt, 0xF2F4F7, 1", "ImGuiCol_TableHeaderBg, 0xFFFFFF, 1" }) |c|
+        try std.testing.expect(std.mem.indexOf(u8, ui, c) != null);
+    // traco fino (sublinhado da aba) no azul claro `mark`, nunca no tom cheio
+    try std.testing.expect(std.mem.indexOf(u8, ui, "ig.igGetColorU32_Vec4(mark.*), 2, 0);") != null);
+    // a linha escolhida (lista de tabelas, celula, lista da Pesquisa Avancada, Linhas) passa pelo `selectable`, que
+    // mantem o azul sob o mouse e poe a letra do destaque; a lista de tabelas com moldura e linhas, como a grade
+    try std.testing.expectEqual(1, std.mem.count(u8, ui, "ig.igSelectable_Bool("));
+    try std.testing.expectEqual(4, std.mem.count(u8, ui, "selectable(\"##"));
+    try std.testing.expect(std.mem.indexOf(u8, ui, "if (selectable(item, n == app.limit, 0) and n != app.limit) {") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, "const flags = ig.ImGuiTableFlags_RowBg | ig.ImGuiTableFlags_ScrollY | ig.ImGuiTableFlags_ScrollX | ig.ImGuiTableFlags_Borders;") != null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "dbm.screen.prefsOk(sizedButton(tr(\"ok\"), bw, false),") != null); // o OK sem destaque (decisao 3)
     // as 6 abas (4 da tela, 2 das Preferencias) pelo tabItem: sem fundo, a escolhida sublinhada
     try std.testing.expectEqual(6, std.mem.count(u8, ui, "if (tabItem(idLabel("));
