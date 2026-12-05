@@ -1986,6 +1986,7 @@ mod tests {
                 format!("EXPLAIN ANALYZE /* /* */ SELECT 1 -- */ COPY {table} TO '{copy_sql}'"),
                 format!("EXPLAIN (ANALYZE /* ) SELECT 1 -- */) COPY {table} TO '{copy_sql}'"),
                 format!("EXPLAIN (ANALYZE /* ) -- */) COPY {table} TO '{copy_sql}'"),
+                format!("EXPLAIN ANALYZE (FORMAT JSON) COPY {table} TO '{copy_sql}'"), // cubic 1.5.1
                 format!("-- c\n explain /* c */ analyze FROM {table};"),
             ];
             for sql in &writes {

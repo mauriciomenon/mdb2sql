@@ -39,7 +39,7 @@ pub fn deinit(app: *App) void {
         out.deinit(app.gpa);
     }
     app.clearTable();
-    freeCriteria(app.gpa, if (app.reopen) |*k| &k.filters else null); // saiu no meio de um F5
+    if (app.reopen) |*k| dbm.gridtools.freeKept(app.gpa, &k.filters); // saiu no meio de um F5
     app.clearResult();
     app.clearGlobal();
     app.clearTerms();
@@ -61,22 +61,16 @@ pub fn deinit(app: *App) void {
 
 // F5: guarda a tabela aberta, os filtros de valor, as colunas ocultas e a ordem dela (closeFile os limparia)
 pub fn keepView(app: *App) void {
-    freeCriteria(app.gpa, if (app.reopen) |*k| &k.filters else null);
+    if (app.reopen) |*k| dbm.gridtools.freeKept(app.gpa, &k.filters);
     var keep: App.Reopen = .{ .filters = app.filters, .hidden = app.data_sel.hidden, .sort_col = app.sort_col, .sort_desc = app.sort_desc };
     app.filters = .empty;
+    dbm.gridtools.ownColumns(app.gpa, &keep.filters); // os nomes apontavam para o schema, que closeFile solta
     if (app.selected) |i| {
         const name = app.db.table_names[i];
         keep.len = @min(name.len, keep.table.len);
         @memcpy(keep.table[0..keep.len], name[0..keep.len]);
     }
     app.reopen = keep;
-}
-
-// uma lista de filtros e os valores dela (do gpa)
-pub fn freeCriteria(gpa: std.mem.Allocator, list: ?*std.ArrayList(query.Criterion)) void {
-    const l = list orelse return;
-    for (l.items) |f| gpa.free(f.value);
-    l.deinit(gpa);
 }
 
 pub fn clearFilters(app: *App) void {

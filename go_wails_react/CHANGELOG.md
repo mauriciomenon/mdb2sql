@@ -1,5 +1,15 @@
 # Changelog - MDB2SQL (Go + Wails + React)
 
+## 1.5.2 (in development, not released)
+
+Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
+
+- The four versions, SQL tab: EXPLAIN ANALYZE with options in parentheses after it (EXPLAIN ANALYZE (FORMAT JSON) COPY
+  ... TO ...) is refused as a write. The Python version ran it and wrote the file; the Tauri and Zig versions showed
+  the engine error.
+- Zig version: F5 (File > Reopen) keeps the value filters on the columns of the reopened table. They could point to the
+  columns of the closed file, filter on a wrong column or close the program.
+
 ## 1.5.1 (2026-12-04)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.

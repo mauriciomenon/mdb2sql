@@ -219,6 +219,41 @@ pub fn addFilter(gpa: Allocator, list: *std.ArrayList(query.Criterion), column: 
     gpa.free(v);
 }
 
+// F5: os filtros guardados passam a ter o nome da coluna em memoria propria (o do schema some ao fechar o arquivo);
+// o que nao copia sai da lista
+pub fn ownColumns(gpa: Allocator, list: *std.ArrayList(query.Criterion)) void {
+    var i: usize = 0;
+    while (i < list.items.len) {
+        if (gpa.dupe(u8, list.items[i].column)) |c| {
+            list.items[i].column = c;
+            i += 1;
+        } else |_| gpa.free(list.orderedRemove(i).value);
+    }
+}
+
+// F5: cada filtro guardado volta para `list` com o nome da coluna de mesmo nome da tabela reaberta; o de coluna que
+// sumiu sai. `kept` fica vazia
+pub fn takeKept(gpa: Allocator, kept: *std.ArrayList(query.Criterion), columns: []const []const u8, list: *std.ArrayList(query.Criterion)) void {
+    for (kept.items) |*f| {
+        for (columns) |col| {
+            if (!std.mem.eql(u8, col, f.column)) continue;
+            if (list.append(gpa, .{ .column = col, .op = f.op, .value = f.value })) |_| f.value = "" else |_| {}
+            break;
+        }
+    }
+    freeKept(gpa, kept);
+}
+
+// Solta uma lista guardada pelo F5: os nomes de coluna e os valores (do gpa)
+pub fn freeKept(gpa: Allocator, kept: *std.ArrayList(query.Criterion)) void {
+    for (kept.items) |f| {
+        gpa.free(f.column);
+        gpa.free(f.value);
+    }
+    kept.deinit(gpa);
+    kept.* = .empty;
+}
+
 // Corta em ate `max` bytes sem partir um caractere UTF-8
 fn cutUtf8(s: []const u8, max: usize) []const u8 {
     var end = @min(s.len, max);
@@ -409,6 +444,28 @@ test "filter button label: value quoted, NULL, long value cut on a whole UTF-8 c
 }
 
 const t = std.testing;
+
+test "F5: the kept filters own their column names and come back on the columns of the reopened table" {
+    const gpa = t.allocator;
+    const old_cols = [_][]u8{ try gpa.dupe(u8, "NAME"), try gpa.dupe(u8, "GONE") };
+    var kept: std.ArrayList(query.Criterion) = .empty;
+    addFilter(gpa, &kept, old_cols[0], try gpa.dupe(u8, "x"));
+    addFilter(gpa, &kept, old_cols[1], null);
+    ownColumns(gpa, &kept);
+    for (old_cols) |c| { // o schema do arquivo fechado some (cubic 1.5.1: os filtros apontavam para ele)
+        @memset(c, 'z');
+        gpa.free(c);
+    }
+    const cols = [_][]const u8{ "ID", "NAME" };
+    var list: std.ArrayList(query.Criterion) = .empty;
+    defer list.deinit(gpa);
+    takeKept(gpa, &kept, &cols, &list);
+    try t.expectEqual(1, list.items.len); // o filtro da coluna que sumiu sai
+    try t.expectEqual(cols[1].ptr, list.items[0].column.ptr);
+    try t.expectEqualStrings("x", list.items[0].value);
+    gpa.free(list.items[0].value);
+    freeKept(gpa, &kept); // takeKept ja soltou: nada de novo
+}
 
 fn field(buf: []u8, cell: ?[]const u8) ![]const u8 {
     var w: Writer = .fixed(buf);

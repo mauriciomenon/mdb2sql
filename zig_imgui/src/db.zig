@@ -760,7 +760,8 @@ pub const Db = struct {
         if (n != 1) return error.SqlReadOnly;
         const z = try self.gpa.dupeSentinel(u8, inner, 0);
         defer self.gpa.free(z);
-        const ty = try self.statementType(z);
+        // o de dentro que nao e um comando (EXPLAIN ANALYZE (FORMAT JSON) COPY ...) e recusado, como no Go e no Python
+        const ty = self.statementType(z) catch return error.SqlReadOnly;
         if (!readsOnly(ty)) return error.SqlReadOnly;
         if (ty == c.DUCKDB_STATEMENT_TYPE_EXPLAIN) try self.explainReads(z, z);
     }
@@ -1215,6 +1216,7 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
         "EXPLAIN ANALYZE /* x */ COPY people TO 'explained.csv'",
         "EXPLAIN ANALYZE SELECT 1; SELECT 2",
         "EXPLAIN (FORMAT 'json') SELECT 1",
+        "EXPLAIN ANALYZE (FORMAT JSON) COPY people TO 'explained.csv'", // cubic 1.5.1: o de dentro nao e comando
     };
     for (writes ++ explains) |sql| {
         if (db.runReadOnly(sql)) |g| {

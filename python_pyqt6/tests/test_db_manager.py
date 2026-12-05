@@ -260,7 +260,8 @@ WRITES = ("CREATE TABLE made (a INT)", "CREATE TEMP TABLE made AS SELECT 1", "CR
           # nao impede), como o Tauri ja recusava
           "EXPLAIN ANALYZE COPY people TO 'made.csv'", "explain analyse copy (select 1) to 'made2.csv'",
           "EXPLAIN (ANALYZE) COPY people TO 'made3.csv'", "EXPLAIN ANALYZE SELECT 1; SELECT 2",
-          "EXPLAIN ANALYZE /* x */ COPY people TO 'made4.csv'", "EXPLAIN (FORMAT 'json') SELECT 1")
+          "EXPLAIN ANALYZE /* x */ COPY people TO 'made4.csv'", "EXPLAIN (FORMAT 'json') SELECT 1",
+          "EXPLAIN ANALYZE (FORMAT JSON) COPY people TO 'made5.csv'")  # cubic 1.5.1: o texto de dentro nao e comando
 # o tipo e de leitura (EXPLAIN, PRAGMA), mas rodariam uma escrita: o motor recusa (transacao so de leitura)
 ENGINE_REFUSED = ("EXPLAIN ANALYZE CREATE TABLE made AS SELECT 1", "EXPLAIN ANALYZE DELETE FROM people",
                   "IMPORT DATABASE 'made'", "CREATE TABLE made AS PIVOT people ON name USING count(*)")

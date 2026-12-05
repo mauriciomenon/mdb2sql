@@ -115,7 +115,7 @@ pub fn apply(app: *App, result: worker.Out) void {
         .open => {
             var keep = app.reopen; // F5: o que fica da tela (o que sobrar dele e solto aqui)
             app.reopen = null;
-            defer state.freeCriteria(app.gpa, if (keep) |*k| &k.filters else null);
+            defer if (keep) |*k| dbm.gridtools.freeKept(app.gpa, &k.filters);
             if (worker.keptPrevious(&out, &app.db)) {
                 app.start_sql = false;
             } else {
@@ -171,8 +171,11 @@ pub fn apply(app: *App, result: worker.Out) void {
                         app.want_global = app.scope == .all and app.search[0] != 0; // a lista de Todas as tabelas de novo
                         if (app.selected) |i| if (std.mem.eql(u8, app.db.table_names[i], k.table[0..k.len])) {
                             app.data_sel.hidden = k.hidden;
-                            std.mem.swap(std.ArrayList(query.Criterion), &app.filters, &k.filters);
+                            dbm.gridtools.takeKept(app.gpa, &k.filters, app.col_names, &app.filters);
                             app.sort_col = k.sort_col;
+                            if (app.sort_col) |c| if (c >= app.col_names.len) {
+                                app.sort_col = null; // a tabela mudou no disco e perdeu a coluna da ordem
+                            };
                             app.sort_desc = k.sort_desc;
                             app.want_reload = app.filters.items.len > 0 or app.sort_col != null; // a pagina com os filtros e a ordem
                         };
