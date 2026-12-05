@@ -223,7 +223,7 @@ test "Data tab: the grid in All tables scope until a term is searched, as the ot
 // pesquisa, o escopo, os filtros de valor e as colunas ocultas (outro arquivo comeca limpo)
 test "F5 keeps the open table, its search, value filters, hidden columns and the scope, as Python" {
     try expectOrder(".reopen => {", &.{ "app.keepView();", "app.closeFile();" });
-    try expectOrder(".open => {", &.{ "var keep = app.reopen;", "if (keep == null) {", "app.scope = app.prefs.search_scope;", "app.search = box;", "app.data_sel.hidden = k.hidden;", "app.want_reload = app.filters.items.len > 0;" });
+    try expectOrder(".open => {", &.{ "var keep = app.reopen;", "if (keep == null) {", "app.scope = app.prefs.search_scope;", "app.search = box;", "app.data_sel.hidden = k.hidden;", "app.sort_col = k.sort_col;", "app.want_reload = app.filters.items.len > 0 or app.sort_col != null;" });
 }
 
 test "Data tab below the search (standard 24): filters line, grid, then the count line with the pages (item 13 h)" {

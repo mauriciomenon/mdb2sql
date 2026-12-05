@@ -59,10 +59,10 @@ pub fn deinit(app: *App) void {
     if (app.converted) |cv| access.deleteTemp(app.io, cv.tmp.slice(), zstr(&cv.source));
 }
 
-// F5: guarda a tabela aberta, os filtros de valor e as colunas ocultas dela (closeFile os limparia)
+// F5: guarda a tabela aberta, os filtros de valor, as colunas ocultas e a ordem dela (closeFile os limparia)
 pub fn keepView(app: *App) void {
     freeCriteria(app.gpa, if (app.reopen) |*k| &k.filters else null);
-    var keep: App.Reopen = .{ .filters = app.filters, .hidden = app.data_sel.hidden };
+    var keep: App.Reopen = .{ .filters = app.filters, .hidden = app.data_sel.hidden, .sort_col = app.sort_col, .sort_desc = app.sort_desc };
     app.filters = .empty;
     if (app.selected) |i| {
         const name = app.db.table_names[i];

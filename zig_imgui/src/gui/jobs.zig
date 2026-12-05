@@ -171,7 +171,9 @@ pub fn apply(app: *App, result: worker.Out) void {
                         if (app.selected) |i| if (std.mem.eql(u8, app.db.table_names[i], k.table[0..k.len])) {
                             app.data_sel.hidden = k.hidden;
                             std.mem.swap(std.ArrayList(query.Criterion), &app.filters, &k.filters);
-                            app.want_reload = app.filters.items.len > 0; // a pagina com os filtros de valor
+                            app.sort_col = k.sort_col;
+                            app.sort_desc = k.sort_desc;
+                            app.want_reload = app.filters.items.len > 0 or app.sort_col != null; // a pagina com os filtros e a ordem
                         };
                     }
                 }

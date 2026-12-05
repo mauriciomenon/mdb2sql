@@ -1995,7 +1995,7 @@ mod tests {
             assert!(manager.run_sql(&format!("CREATE TABLE u AS PIVOT {table} ON id USING count(*)"), 10).is_err());
             let _ = manager.run_sql(&format!("CREATE TEMP TABLE {table} AS PIVOT {table} ON id USING count(*)"), 10);
             assert_eq!(manager.run_sql(&format!("SELECT count(*) AS n FROM {table}"), 10).unwrap().rows[0]["n"], json!(2));
-            assert!(manager.run_sql("SELECT * FROM temp.main.u", 10).is_err());
+            assert!(manager.run_sql("SELECT * FROM u", 10).is_err()); // o CREATE TABLE u recusado nao deixou a tabela
             assert_eq!(manager.get_row_count(table, &[], "").unwrap(), 2, "{table}");
             assert_eq!(manager.list_tables().unwrap().len(), if path == lite { 1 } else { 2 });
             assert!(!copy.exists(), "EXPLAIN ANALYZE COPY wrote a file");

@@ -167,7 +167,7 @@ pub const App = struct {
     want_open: bool = false,
     want_select: ?usize = null,
     want_reload: bool = false,
-    // F5 (o mesmo arquivo de novo): a tabela aberta, os filtros de valor e as colunas ocultas dela, guardados ate a
+    // F5 (o mesmo arquivo de novo): a tabela aberta, os filtros de valor, as colunas ocultas e a ordem dela, ate a
     // abertura terminar; a pesquisa, o escopo e o filtro da lista nem saem (como no Python)
     reopen: ?Reopen = null,
     want_run: bool = false,
@@ -277,6 +277,8 @@ pub const App = struct {
         len: usize = 0,
         filters: std.ArrayList(query.Criterion) = .empty,
         hidden: @FieldType(GridSel, "hidden") = .empty,
+        sort_col: ?usize = null,
+        sort_desc: bool = false,
     };
     pub const editFilters = state.editFilters;
     pub const freeMarks = state.freeMarks;
