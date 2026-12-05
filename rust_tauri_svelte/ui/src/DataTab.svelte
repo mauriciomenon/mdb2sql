@@ -225,7 +225,7 @@
     align-items: center;
     gap: 6px;
     padding: 2px 4px 2px 10px;
-    border: 1px solid var(--accent);
+    border: 1px solid var(--mark);
     border-radius: 999px;
     background: var(--row-hover);
     color: var(--text);

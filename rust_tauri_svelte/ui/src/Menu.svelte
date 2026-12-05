@@ -123,7 +123,7 @@
   .check {
     display: inline-block;
     width: 1.4em;
-    color: var(--accent);
+    color: var(--mark);
   }
 
   /* menu do botao Exportar... (no fim da linha): abre para a esquerda, dentro da janela */

@@ -203,10 +203,33 @@ test('log panel height', () => {
 test('dark palette of the mockup v8 and 4 px corners', () => {
   const app = source('./App.svelte');
   const dark = app.slice(app.indexOf('@media (prefers-color-scheme: dark)'));
-  for (const [v, c] of [['--bg', '#1b1f24'], ['--surface', '#22272e'], ['--border', '#3a414b'], ['--accent', '#5aa0f0'], ['--accent-text', '#0b1a2b'], ['--row-alt', '#262b32']]) {
+  // 1.5.2 (dono 05/12): um tom de destaque so. --accent = area cheia (azul escuro, letra clara); --mark = traco fino
+  for (const [v, c] of [['--bg', '#1b1f24'], ['--surface', '#22272e'], ['--border', '#3a414b'], ['--accent', '#2f5d8f'], ['--accent-text', '#e6e9ed'], ['--mark', '#5aa0f0'], ['--row-alt', '#262b32'], ['--line', '#2c323a'], ['--list', '#1b1f24']]) {
     assert.ok(dark.includes(`${v}: ${c};`), v);
   }
+  const light = app.slice(0, app.indexOf('@media (prefers-color-scheme: dark)'));
+  for (const [v, c] of [['--accent', '#1a5fb4'], ['--accent-text', '#ffffff'], ['--mark', '#1a5fb4'], ['--line', '#d8dce2'], ['--list', '#ffffff']]) assert.ok(light.includes(`${v}: ${c};`), v);
   assert.doesNotMatch(app, /border-radius: 6px/);
+});
+
+// 1.5.2 (dono 05/12): a lista de tabelas e as grades tem o mesmo padrao: base e listra, linha tenue nas duas direcoes,
+// selecao cheia no tom unico; anel de foco, sublinhado, marca e links (tracos finos) usam --mark, nunca o tom cheio
+test('table list and grids share one pattern; thin marks never use the fill tone', () => {
+  const grid = css('./Grid.svelte'), list = css('./Sidebar.svelte');
+  for (const [text, row, cell, picked] of [[grid, 'tbody tr:nth-child(even)', 'td', 'td.selected'], [list, ".table-list [role='option']:nth-child(odd)", ".table-list [role='option'] span", ".table-list [role='option'].selected"]]) {
+    assert.match(rule(text, row), /background: var\(--row-alt\);/);
+    assert.ok(text.includes(`\n  ${cell} {\n    padding: 4px var(--cell-x, 10px);\n    border-bottom: 1px solid var(--line);`), cell);
+    assert.match(rule(text, picked), /background: var\(--accent\);\s*color: var\(--accent-text\);/);
+    assert.doesNotMatch(rule(text, picked), /outline/);
+  }
+  assert.match(rule(grid, '.grid'), /background: var\(--list\);[^}]*border-radius: 4px;/);
+  assert.match(rule(list, '.table-list'), /background: var\(--list\);[^}]*border-radius: 4px;/);
+  assert.ok(grid.includes('\n  td + td,\n  th + th {\n    border-left: 1px solid var(--line);'), 'grid column lines');
+  assert.match(rule(list, ".table-list .rows,\n  .table-head span:last-child"), /border-left: 1px solid var\(--line\);/);
+  assert.match(rule(css('./app.css'), '.found button.selected'), /background: var\(--accent\);/);
+  const all = `${appCss()}\n${grid}`;
+  assert.doesNotMatch(all, /(outline|border): [^;]*var\(--accent\)|\n\s*color: var\(--accent\);|border-bottom-color: var\(--accent\)/);
+  assert.match(rule(css('./app.css'), '.tabs button.active'), /border-bottom-color: var\(--mark\);/);
 });
 
 // revisao 30/11: botoes sem negrito e com a borda dentro da largura; o nome que ordena a coluna com o foco visivel

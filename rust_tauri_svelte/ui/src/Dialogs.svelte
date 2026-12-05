@@ -332,13 +332,13 @@
   }
 
   dialog.about .links a {
-    color: var(--accent);
+    color: var(--mark);
     text-decoration: underline;
     cursor: pointer;
   }
 
   dialog.about .links a:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--mark);
     outline-offset: 2px;
   }
 
@@ -469,7 +469,7 @@
   }
 
   dialog.x11 .actions a {
-    color: var(--accent);
+    color: var(--mark);
   }
 
   /* pergunta com botoes (sair, exportacao em andamento, tabela inteira ou linhas encontradas): titulo, frase e os

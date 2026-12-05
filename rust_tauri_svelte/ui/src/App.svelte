@@ -171,7 +171,8 @@
 <svelte:window onclick={() => ((s.openMenu = null), (s.contextMenu = null))} onkeydown={s.shortcut} />
 
 <style>
-  /* NIVEL BASICO: Cores em variaveis; o tema (Settings > Theme) troca o esquema da janela */
+  /* NIVEL BASICO: Cores em variaveis; o tema (Settings > Theme) troca o esquema da janela. --accent: destaque cheio
+     (selecao, botao em destaque); --mark: traco fino (foco, sublinhado, marca); --list/--row-alt/--line: listas e grades */
   :global(:root) {
     color-scheme: light dark;
     --bg: #f6f7f9;
@@ -181,6 +182,9 @@
     --muted: #5d6778;
     --accent: #1a5fb4;
     --accent-text: #ffffff;
+    --mark: #1a5fb4;
+    --line: #d8dce2;
+    --list: #ffffff;
     --row-alt: #f2f4f7;
     --row-hover: #e3edfb;
     --error-bg: #fde8e8;
@@ -196,8 +200,11 @@
       --border: #3a414b;
       --text: #e6e9ed;
       --muted: #9aa3ad;
-      --accent: #5aa0f0;
-      --accent-text: #0b1a2b;
+      --accent: #2f5d8f;
+      --accent-text: #e6e9ed;
+      --mark: #5aa0f0;
+      --line: #2c323a;
+      --list: #1b1f24;
       --row-alt: #262b32;
       --row-hover: #2c323a;
       --error-bg: #4a1f1f;

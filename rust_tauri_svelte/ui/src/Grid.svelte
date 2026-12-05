@@ -328,21 +328,22 @@
   }
 
   .sort-head:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--mark);
     outline-offset: 1px;
   }
 
+  /* o mesmo padrao da lista de tabelas (dono 05/12): moldura, base e listra, linha tenue nas duas direcoes */
   .grid {
     flex: 1;
     min-height: 0;
     overflow: auto;
-    background: var(--surface);
+    background: var(--list);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px;
   }
 
   .grid:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--mark);
     outline-offset: 1px;
   }
 
@@ -364,7 +365,8 @@
   tr::after {
     content: '';
     display: table-cell;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
+    border-left: 1px solid var(--line);
   }
 
   thead tr::after {
@@ -372,7 +374,12 @@
     top: 0;
     z-index: 1;
     background: var(--surface);
-    border-bottom-width: 2px;
+    border-bottom: 2px solid var(--border);
+  }
+
+  td + td,
+  th + th {
+    border-left: 1px solid var(--line);
   }
 
   /* z-index: o cabecalho fixo fica sempre por cima das celulas que rolam por baixo dele */
@@ -403,7 +410,7 @@
   /* sem largura maxima: a coluna cresce ate caber o valor inteiro (nenhum campo cortado) */
   td {
     padding: 4px var(--cell-x, 10px);
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
     white-space: nowrap;
   }
 
@@ -416,9 +423,8 @@
   }
 
   td.selected {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-    background: var(--row-hover);
+    background: var(--accent);
+    color: var(--accent-text);
   }
 
   .num {
@@ -496,7 +502,7 @@
   .check {
     display: inline-block;
     width: 1.4em;
-    color: var(--accent);
+    color: var(--mark);
   }
 
   .menu kbd,
