@@ -82,6 +82,7 @@
         <!-- table: larguras arrastadas a mao valem ate trocar de tabela (a grade e a mesma, so atualiza) -->
         <Grid
           table={selectedTable}
+          first={showOnly ? 1 : offset + 1}
           bind:this={grid}
           bind:selected={cell}
           columns={shownColumns}

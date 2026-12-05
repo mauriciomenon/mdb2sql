@@ -1545,7 +1545,8 @@ test('the Advanced Search cell menu copies the rows found and exports the report
 test('Data grid: mark column, marked rows on top, the count and the only-marked box', async () => {
   await openApp();
   const grid = dataGrid();
-  const mark = grid.querySelector('th');
+  const [number, mark] = grid.querySelectorAll('th'); // 1.5.2: o numero da linha vem antes da caixa de marcar
+  expect([number.classList.contains('n'), number.textContent]).toEqual([true, '']);
   expect([mark.classList.contains('mark'), mark.textContent, mark.title]).toEqual([true, '', 'Mark rows']);
   const rowsShown = () => [...dataGrid().querySelectorAll('tbody tr')].map((tr) => tr.querySelector('td[data-c="1"]')?.textContent);
   const boxes = () => within(dataGrid()).getAllByRole('checkbox', { name: 'Mark rows' });
@@ -1611,8 +1612,12 @@ test('Data pages: range line, previous and next, back to page 1 on every change'
   const prev = () => screen.getByRole('button', { name: 'Previous' });
   const next = () => screen.getByRole('button', { name: 'Next' });
   expect([prev().disabled, next().disabled]).toEqual([true, false]);
+  // 1.5.2 (dono 05/12): coluna do numero da linha, como o Python, que continua na pagina seguinte (101, 102...)
+  const numbers = () => [...document.querySelectorAll('.grid td.n')].map((e) => e.textContent);
+  expect([numbers()[0], numbers()[99], document.querySelector('.grid th.n').textContent]).toEqual(['1', '100', '']);
   await fireEvent.click(next());
   await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 101 to 200 of 250'));
+  expect([numbers()[0], numbers()[1], numbers()[99]]).toEqual(['101', '102', '200']);
   expect(last('get_table_data')).toMatchObject({ limit: 100, offset: 100 });
   await fireEvent.click(next());
   await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 201 to 250 of 250'));
@@ -1732,8 +1737,8 @@ test('grid headers show only the name; only the Schema grid gets the wider cell 
   // padrao item 15: Coluna, Tipo, Aceita nulo (sem "#"), a nulidade traduzida (o backend manda YES/NO)
   expect([...schema.querySelectorAll('th[data-c]')].map((th) => th.textContent.trim())).toEqual(['Column', 'Type', 'Nullable']);
   expect([...schema.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent))).toEqual([
-    ['ID', 'INTEGER', 'No'],
-    ['NAME', 'VARCHAR', 'Yes'],
+    ['1', 'ID', 'INTEGER', 'No'], // 1.5.2: o numero da linha na frente, em todas as grades
+    ['2', 'NAME', 'VARCHAR', 'Yes'],
   ]);
   await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
   await fireEvent.input(screen.getByRole('textbox', { name: 'SQL' }), { target: { value: 'SELECT 1' } });
@@ -2079,7 +2084,7 @@ test('Advanced Search: the first table comes chosen, Rows reloads it, a late pag
   const grid = await screen.findByRole('region', { name: 'Rows of ALPHA' });
   held.terms_rows[0].resolve({ columns: [{ name: 'ID', type: 'INTEGER' }], rows: [{ ID: 99 }], total: 1 });
   await settle();
-  expect([...grid.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['1']);
+  expect([...grid.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['1', '1']); // numero da linha e o ID
   await fireEvent.click(within(found()).getByRole('button', { name: 'BETA (1)' }));
   await waitFor(() => expect(last('terms_rows')).toEqual({ table: 'BETA', limit: 100 }));
   await fireEvent.click(screen.getByRole('tab', { name: 'Data' }));

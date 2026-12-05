@@ -28,6 +28,7 @@
     sort = null, // aba Dados: { column, desc } da ordem pedida no cabecalho
     onsort = null, // aba Dados: o cabecalho ordena (no banco, pelo App)
     table = null, // o que a grade mostra (tabela, resultado): outro volta as larguras arrastadas e a rolagem
+    first = 1, // numero da 1a linha (aba Dados: a pagina comeca em offset + 1)
   } = $props();
   let box = $state(); // a area que rola
 
@@ -171,7 +172,8 @@
   <table>
     <thead>
       <tr>
-        <!-- coluna das caixas de marcar: estreita e sem titulo (a dica diz o que e) -->
+        <!-- numero da linha (como o Python), depois a coluna das caixas de marcar: estreita, sem titulo (a dica diz) -->
+        <th class="n"></th>
         {#if marks}<th class="mark" title={t('marks.tip')}></th>{/if}
         {#each columns as col, c (c)}
           <!-- coluna estreitada a mao: o nome inteiro fica na dica -->
@@ -200,6 +202,7 @@
     <tbody>
       {#each rows as row, r}
         <tr data-r={r}>
+          <td class="n">{first + r}</td>
           {#if marks}
             <td class="mark"><input type="checkbox" aria-label={t('marks.tip')} checked={marks.has(row)} onchange={() => marks.toggle(row)} /></td>
           {/if}
@@ -213,7 +216,7 @@
         </tr>
       {:else}
         <tr>
-          <td class="null" colspan={Math.max(columns.length, 1) + (marks ? 1 : 0)}>{emptyText}</td>
+          <td class="null" colspan={Math.max(columns.length, 1) + (marks ? 2 : 1)}>{emptyText}</td>
         </tr>
       {/each}
     </tbody>
@@ -528,6 +531,14 @@
   .menu.sub:global(.left) {
     right: 100%;
     left: auto;
+  }
+
+  /* numero da linha: coluna estreita na cor do cabecalho, nao entra na selecao nem na copia */
+  .n {
+    width: 1px;
+    background: var(--surface);
+    font-variant-numeric: tabular-nums;
+    user-select: none;
   }
 
   /* caixa de marcar a linha: coluna estreita, sem titulo */
