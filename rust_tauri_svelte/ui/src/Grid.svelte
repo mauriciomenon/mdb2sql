@@ -173,7 +173,7 @@
     <thead>
       <tr>
         <!-- numero da linha (como o Python), depois a coluna das caixas de marcar: estreita, sem titulo (a dica diz) -->
-        <th class="n"></th>
+        <th class="n" aria-hidden="true"></th>
         {#if marks}<th class="mark" title={t('marks.tip')}></th>{/if}
         {#each columns as col, c (c)}
           <!-- coluna estreitada a mao: o nome inteiro fica na dica -->
@@ -202,7 +202,7 @@
     <tbody>
       {#each rows as row, r}
         <tr data-r={r}>
-          <td class="n">{first + r}</td>
+          <td class="n" aria-hidden="true">{first + r}</td>
           {#if marks}
             <td class="mark"><input type="checkbox" aria-label={t('marks.tip')} checked={marks.has(row)} onchange={() => marks.toggle(row)} /></td>
           {/if}
