@@ -4,6 +4,18 @@
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
+- The four versions have the same colors in the dark and in the light theme. One highlight tone fills the selected
+  table, the selected cell and the checked buttons: dark blue with light text in the dark theme, blue with white text
+  in the light theme. Thin marks (focus ring, tab underline, links) are light blue in the dark theme. The Python
+  version used the Windows accent color and the Windows button and field shapes.
+- The table list and the grids have the same frame, row stripes, faint lines between rows and columns and filled
+  selection.
+- The grids have a row number column (only the Python version had it). In the Data tab the number goes on in the next
+  page (101, 102, ...); in the Python version it started again at 1.
+- The grids end on a whole row at any window height. The last row was cut.
+- Scroll bars are thin and have no arrows in the four versions, as in the Python version.
+- Python version: the menus have the colors of the window, and the page arrows come right after the text under the
+  grid. They were at the right end of the line.
 - Python version: the table list filter says how many tables the file has ("Filter 287 tables") and the panel has no
   "Tables" title above it, as the other three.
 - Go version, Data tab: the search box says "Search the whole table" and the table name is no longer written before
