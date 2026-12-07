@@ -82,6 +82,8 @@ class Grids:
             return self.data_table
         if page is self.terms_page:
             return self.terms_table
+        if page is self.schema_table.box:  # a aba Schema mostra a grade dentro de um WholeRows
+            return self.schema_table
         return page if isinstance(page, QTableView) else None
 
     def copy_selection(self) -> None:
