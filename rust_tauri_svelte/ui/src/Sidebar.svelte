@@ -14,7 +14,7 @@
         aria-label={t('tables.filter', { count: fmt(tables.length) })}
         bind:value={tableText}
         oninput={onTableFilter}
-        onkeydown={(e) => e.key === 'Enter' && onTableFilter(e)}
+        onkeydown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && onTableFilter(e)}
         placeholder={t('tables.filter', { count: fmt(tables.length) })}
         disabled={tables.length === 0}
       />

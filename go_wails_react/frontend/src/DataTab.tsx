@@ -164,7 +164,7 @@ export function DataBar({ app }: { app: AppCtx }) {
           title={t('search.tip')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && setTableSearch(search.trim())}
+          onKeyDown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && setTableSearch(search.trim())}
         />
         <div className="tabs" role="radiogroup" aria-label={t('scope.label')}>
           {SCOPES.map((s) => (

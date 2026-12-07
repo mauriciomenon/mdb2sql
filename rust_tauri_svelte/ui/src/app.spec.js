@@ -1002,6 +1002,25 @@ test('each export suggests its name and sends its request', async () => {
   expect(await run('All-tables search result (Excel)...')).toEqual(['C:\\db\\t_busca.xlsx', { scope: 'found', search: 'x', format: 'xlsx', path: 'C:\\out\\t_busca.xlsx' }]);
 });
 
+// PR 32 (bots): Ctrl+Enter na pesquisa da tabela e no filtro da lista roda so o SQL (como o Python); antes tambem
+// pesquisava a tabela ou filtrava a lista com a mesma tecla
+test('Ctrl+Enter in the table search or the table filter runs only the SQL', async () => {
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'SQL' }), { target: { value: 'SELECT 1 AS n' } });
+  await fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+  const search = screen.getByRole('searchbox', { name: 'Search the table' });
+  await fireEvent.input(search, { target: { value: 'x' } });
+  const before = count('get_table_data') + count('search_all_tables');
+  await fireEvent.keyDown(search, { key: 'Enter', ctrlKey: true });
+  const filter = screen.getByRole('searchbox', { name: /^Filter \d+ tables$/ });
+  await fireEvent.input(filter, { target: { value: 'AL' } });
+  await fireEvent.keyDown(filter, { key: 'Enter', ctrlKey: true });
+  await waitFor(() => expect(count('run_sql')).toBe(2));
+  await settle();
+  expect(count('get_table_data') + count('search_all_tables')).toBe(before);
+});
+
 // exportacoes de pasta (um CSV por tabela): o seletor de pasta, e uma pergunta so se algum arquivo ja existe ali
 test('folder exports pick a folder and ask once when files already exist', async () => {
   await openApp();

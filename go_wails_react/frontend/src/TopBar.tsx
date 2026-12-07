@@ -54,7 +54,7 @@ export function TopBar({ app }: { app: AppCtx }) {
             value={pathText}
             disabled={busy}
             onChange={(e) => setPathText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && openTyped()}
+            onKeyDown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && openTyped()}
             onFocus={() => setPathFocused(true)}
             onBlur={() => setPathFocused(false)}
           />

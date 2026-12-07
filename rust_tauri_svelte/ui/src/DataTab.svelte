@@ -41,7 +41,7 @@
             type="search"
             value={search}
             oninput={onSearch}
-            onkeydown={(e) => e.key === 'Enter' && onSearch(e)}
+            onkeydown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && onSearch(e)}
             aria-label={t('search.label')}
             placeholder={t('search.placeholder')}
           />

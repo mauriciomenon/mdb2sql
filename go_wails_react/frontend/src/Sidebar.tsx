@@ -37,7 +37,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         title={t('search.tip')}
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && setTableFilter(filter)}
+        onKeyDown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && setTableFilter(filter)}
         disabled={tables.length === 0}
       />
       <ul>

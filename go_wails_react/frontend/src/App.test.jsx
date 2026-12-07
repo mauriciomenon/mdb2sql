@@ -2148,6 +2148,18 @@ describe('App IPC flow', () => {
     await waitFor(() => expect(RunQuery).toHaveBeenCalledTimes(ran + 2));
     await screen.findByText(/SQL result: 1 row/);
     expect(RunQuery).toHaveBeenCalledTimes(ran + 2);
+    // PR 32 (bots): Ctrl+Enter in the path field or the table search runs only the SQL, as Python (it also opened the
+    // typed path or searched the table)
+    const { LoadDatabase, GetTableData } = window.go.main.App;
+    const opened = LoadDatabase.mock.calls.length, fetched = GetTableData.mock.calls.length;
+    fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+    fireEvent.keyDown(screen.getByLabelText('Search the table'), { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(RunQuery).toHaveBeenCalledTimes(ran + 3));
+    await screen.findByText(/SQL result: 1 row/);
+    fireEvent.keyDown(screen.getByLabelText(en('top.path')), { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(RunQuery).toHaveBeenCalledTimes(ran + 4));
+    await screen.findByText(/SQL result: 1 row/);
+    expect([LoadDatabase.mock.calls.length, GetTableData.mock.calls.length]).toEqual([opened, fetched]);
     pick('Export...', 'SQL result', 'CSV...');
     await waitFor(() => expect(ExportQuery).toHaveBeenCalledWith('select 1', 'csv'));
     await idle();
