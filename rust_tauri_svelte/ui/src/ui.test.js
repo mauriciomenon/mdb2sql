@@ -246,6 +246,8 @@ test('table list and grids share one pattern; thin marks never use the fill tone
   assert.ok(grid.includes('\n  td + td,\n  th + th {\n    border-left: 1px solid var(--line);'), 'grid column lines');
   assert.match(rule(list, ".table-list .rows,\n  .table-head span:last-child"), /border-left: 1px solid var\(--line\);/);
   assert.match(rule(css('./app.css'), '.found button.selected'), /background: var\(--accent\);/);
+  // item 17 (Rust e Go): a caixa de marcar no meio da coluna, como no Go (encostava na linha da direita)
+  assert.match(rule(grid, '.mark'), /width: 1px;\s*padding: 0 6px;\s*text-align: center;/);
   const all = `${appCss()}\n${grid}`;
   assert.doesNotMatch(all, /(outline|border): [^;]*var\(--accent\)|\n\s*color: var\(--accent\);|border-bottom-color: var\(--accent\)/);
   assert.match(rule(css('./app.css'), '.tabs button.active'), /border-bottom-color: var\(--mark\);/);

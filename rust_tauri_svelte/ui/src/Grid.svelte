@@ -566,10 +566,10 @@
     user-select: none;
   }
 
-  /* caixa de marcar a linha: coluna estreita, sem titulo */
+  /* caixa de marcar a linha: coluna estreita, sem titulo, a caixa no meio (como o Go) */
   .mark {
     width: 1px;
-    padding-right: 0;
+    padding: 0 6px;
     text-align: center;
   }
 
