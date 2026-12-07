@@ -136,6 +136,12 @@
     flex-shrink: 0;
     align-items: center;
     gap: 6px;
+    color: var(--text); /* revisao 07/12: "Linhas" e o numero no texto normal, como nas outras 3 (era cinza e negrito) */
+  }
+
+  .limit label {
+    color: inherit;
+    font-weight: 400;
   }
 
   /* o select do Chromium ignora line-height (com 3 px ficava 1,4 px mais alto): 2,4 px em cima e embaixo da a altura

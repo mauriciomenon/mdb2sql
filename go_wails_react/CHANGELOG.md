@@ -28,6 +28,8 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 - Python version: the table list and the All tables list have row stripes, as the grids and the other versions.
 - Go version: Ctrl+Enter in the Advanced Search tab, outside the terms box, searches the terms, as in the other
   versions. It did nothing.
+- Rust version: "Rows" and its number beside the search are in the normal text, as in the other versions. They
+  were gray and bold.
 - The four versions have the same colors in the dark and in the light theme. One highlight tone fills the selected
   table, the selected cell and the checked buttons: dark blue with light text in the dark theme, blue with white text
   in the light theme. Thin marks (focus ring, tab underline, links) are light blue in the dark theme. The Python
