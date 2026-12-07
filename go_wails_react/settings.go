@@ -16,7 +16,7 @@ import (
 // !T: In Go, not in WebView localStorage: the WebView store depends on the exe name (single exe vs installed)
 type Settings struct {
 	Theme    string `json:"theme"`    // system, light or dark
-	Language string `json:"language"` // en (default), pt-BR or es
+	Language string `json:"language"` // pt-BR (default), en or es
 	LastDir  string `json:"lastDir"`
 	// the folder File > Open starts in, of Settings > Preferences; "" = Downloads
 	DefaultDir string `json:"defaultDir"`
@@ -158,8 +158,11 @@ func settingsPath() string {
 	return filepath.Join(dir, "mdb2sql", "go-wails-react.json")
 }
 
+// portugues por padrao (dono 07/12); os testes trocam para ingles (TestMain)
+var defaultLang = "pt-BR"
+
 func loadSettings() Settings {
-	s := Settings{Theme: "system", Language: i18n.Langs[0]}
+	s := Settings{Theme: "system", Language: defaultLang}
 	if data, err := os.ReadFile(settingsPath()); err == nil {
 		_ = json.Unmarshal(data, &s) // a broken file just falls back to the defaults
 	}
@@ -176,7 +179,7 @@ func loadSettings() Settings {
 		s.TermScope = "all"
 	}
 	if !i18n.Valid(s.Language) {
-		s.Language = i18n.Langs[0]
+		s.Language = defaultLang
 	}
 	i18n.SetLang(s.Language)
 	return s

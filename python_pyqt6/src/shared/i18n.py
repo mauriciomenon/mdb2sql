@@ -7,7 +7,7 @@ import json
 from shared.bundle import resource
 
 LANGUAGES = ("en", "pt_BR", "es")
-DEFAULT = "en"
+DEFAULT = "pt_BR"  # portugues por padrao (dono 07/12)
 _catalog: dict[str, str] = {}
 _language = ""
 
@@ -17,7 +17,7 @@ def catalog(language: str) -> dict[str, str]:
 
 
 def set_language(language: str) -> str:
-    """Carrega o catalogo (idioma desconhecido: ingles); devolve o idioma em uso."""
+    """Carrega o catalogo (idioma desconhecido: portugues); devolve o idioma em uso."""
     global _catalog, _language
     _language = language if language in LANGUAGES else DEFAULT
     _catalog = catalog(_language)

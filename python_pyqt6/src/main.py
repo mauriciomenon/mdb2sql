@@ -36,7 +36,7 @@ def main():
     QCoreApplication.setApplicationName("MDB2SQL")
     QCoreApplication.setOrganizationName("MDB2SQL")
     QCoreApplication.setOrganizationDomain("mdb2sql.local")
-    # Configuracoes > Idioma (padrao ingles)
+    # Configuracoes > Idioma (padrao portugues, dono 07/12)
     language = i18n.set_language(str(app_settings().value("language", i18n.DEFAULT)))
 
     # Linux: X11 primeiro, Wayland so como reserva (com aviso); sem nenhum dos dois, erro no stderr

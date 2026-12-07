@@ -4,6 +4,8 @@
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
+- The four versions start in Portuguese (Brazil) when no language was chosen yet. A language chosen in
+  Settings > Language is kept.
 - Python and Zig versions: the grid columns are as wide as their content, the last one too, as in the Tauri and Go
   versions. Each header kept room for the sort arrow; now only the sorted column has it. The Python version stretched
   the last column to the edge of the grid.

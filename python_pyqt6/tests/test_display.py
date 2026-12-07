@@ -111,3 +111,7 @@ def test_warning_dialog_command_copy_and_help_link(qtbot) -> None:
     assert QApplication.clipboard().text() == "sudo apt install xwayland"
     assert box.help.text() == f'<a href="{HELP}">Help</a>' and box.help.openExternalLinks()
     assert HELP not in "\n".join(notice.lines)  # sem URL crua no texto
+
+
+def test_without_a_saved_language_the_app_is_in_portuguese() -> None:
+    assert i18n.DEFAULT == "pt_BR" and i18n.set_language("klingon") == "pt_BR"  # dono 07/12

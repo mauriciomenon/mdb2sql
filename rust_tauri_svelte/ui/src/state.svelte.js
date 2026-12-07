@@ -117,9 +117,9 @@ export class AppState {
   // armazenamento do WebView passa para o arquivo na primeira leitura
   SETTINGS = window.__MDB2SQL_SETTINGS__ ?? {};
 
-  // idioma: ingles por padrao; a troca vale na hora (todo texto passa por t)
+  // idioma: portugues por padrao (dono 07/12); a troca vale na hora (todo texto passa por t)
   storedLang = this.loadSetting(this.LANG_KEY);
-  lang = $state(LANGS.some(([code]) => code === this.storedLang) ? this.storedLang : LANGS[0][0]);
+  lang = $state(LANGS.some(([code]) => code === this.storedLang) ? this.storedLang : 'pt-BR');
   t = $derived(translator(this.lang));
   fmt = (n) => groupDigits(n, this.lang);
   // Settings > Exibir NULL (so a tela, a gosto do usuario): desligado por padrao, a celula NULL fica vazia; ligado,

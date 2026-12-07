@@ -501,6 +501,11 @@ func TestMain(m *testing.M) {
 	dir, _ := os.MkdirTemp("", "mdb2sql-settings-")
 	os.Setenv("APPDATA", dir)
 	os.Setenv("XDG_CONFIG_HOME", dir)
+	// o padrao e portugues (dono 07/12); estes testes leem as mensagens em ingles
+	if defaultLang != "pt-BR" {
+		panic("default language " + defaultLang)
+	}
+	defaultLang = "en"
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

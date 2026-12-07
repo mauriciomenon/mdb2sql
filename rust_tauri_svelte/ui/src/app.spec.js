@@ -185,8 +185,14 @@ beforeEach(() => {
   for (const k of Object.keys(handlers)) delete handlers[k];
   for (const k of Object.keys(backend)) delete backend[k];
   Object.assign(backend, freshBackend());
-  window.__MDB2SQL_SETTINGS__ = {};
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en' }; // os testes leem os textos em ingles
   localStorage.clear();
+});
+
+test('with no saved language the app opens in Portuguese (owner 07/12)', async () => {
+  window.__MDB2SQL_SETTINGS__ = {};
+  await openApp(null);
+  await waitFor(() => expect(screen.getAllByText('Nenhum banco aberto').length).toBeGreaterThan(0));
 });
 
 // ---------- topo, abrir e fechar ----------
@@ -397,7 +403,7 @@ test('File > Close closes the file, Copy all = Edit > Copy the whole log, both o
 
 // padrao item 20 e BRIEF secao 4: os atalhos sao os dos itens de menu (passam pelo mesmo comando e valem quando ele vale)
 test('keyboard shortcuts run the menu commands', async () => {
-  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lastSaveDir': 'D:\\saved' };
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.lastSaveDir': 'D:\\saved' };
   await openApp();
   await key('o', { ctrlKey: true });
   expect(count('plugin:dialog|open')).toBe(1);
@@ -877,7 +883,7 @@ test('File > Open starts in the default folder of the Preferences, never in the 
   backend.save_setting = ({ key, value }) => void (saved[key] = value);
   backend.open_dir = () => saved['mdb2sql.defaultDir'] || 'C:\\Users\\u\\Downloads';
   backend.startup_path = () => '';
-  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lastDir': 'C:\\tmp\\last' };
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.lastDir': 'C:\\tmp\\last' };
   await openApp(null);
   await pick('File', 'Open...');
   await waitFor(() => expect(count('plugin:dialog|open')).toBe(1));
@@ -1312,7 +1318,7 @@ test('Data search scope: a two-option selector by the field; its default in Sett
 });
 
 test('a saved default scope This table is where the search starts', async () => {
-  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.searchScope': 'table' };
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.searchScope': 'table' };
   await openApp();
   expect(screen.getByRole('radio', { name: 'This table' }).getAttribute('aria-checked')).toBe('true');
 });
@@ -2028,7 +2034,7 @@ test('the terms box: Enter searches once, Ctrl+Enter breaks the line at the curs
 // "so em {tabela}" no resumo quando a busca foi so na tabela aberta
 test('Advanced Search preferences: saved defaults, this-search changes, and only-in-table summary', async () => {
   backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 2 }];
-  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.termScope': 'table', 'mdb2sql.termKeep': 'blank' };
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.termScope': 'table', 'mdb2sql.termKeep': 'blank' };
   await openApp();
   const box = await termsTab();
   await fireEvent.input(box, { target: { value: 'a\n\n-' } });
@@ -2252,6 +2258,7 @@ test('settings go to the backend file (save_setting), not to the WebView storage
 });
 
 test('a value an old version left in the WebView storage moves to the settings file once', async () => {
+  window.__MDB2SQL_SETTINGS__ = {};
   localStorage.setItem('mdb2sql.lang', 'es');
   const setItem = vi.spyOn(Storage.prototype, 'setItem');
   try {
@@ -2270,7 +2277,7 @@ test('a value an old version left in the WebView storage moves to the settings f
 // a lateral: largura do arquivo de configuracoes (160 px no minimo, 262 sem valor), arrastada pela borda e gravada; sem o
 // rotulo "Tabelas (x/y)" sobre o filtro
 test('sidebar: width from the settings file, dragged by its border and saved', async () => {
-  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.navWidth': '90' };
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.navWidth': '90' };
   await openApp();
   const nav = screen.getByRole('navigation', { name: 'Table list' });
   expect(nav.style.width).toBe('160px');
@@ -2293,7 +2300,7 @@ test('start: no leftover folders stored, nothing is cleared', async () => {
 });
 
 test('start: the stored leftover folders are cleaned and the list is cleared', async () => {
-  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.tempDirs': JSON.stringify(['C:\\db\\mdb2sql']) };
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.tempDirs': JSON.stringify(['C:\\db\\mdb2sql']) };
   backend.clean_stale = () => 2;
   await openApp();
   expect(last('clean_stale')).toEqual({ beside: ['C:\\db\\mdb2sql'] });
@@ -2333,7 +2340,7 @@ test('NULL shows empty by default and "NULL" with Settings > Show NULL in every 
 });
 
 test('Show NULL saved on: the grid starts showing NULL', async () => {
-  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.showNull': 'on' };
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.showNull': 'on' };
   backend.get_table_data = (args) => page([{ ID: 1, NAME: null }], [1], args);
   await openApp(/rows 1 to 1 of 2/);
   expect([...dataGrid().querySelectorAll('td[data-c]')].map((td) => td.textContent)).toEqual(['1', 'NULL']);
