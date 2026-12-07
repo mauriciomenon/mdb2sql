@@ -154,6 +154,7 @@ export class AppState {
   openedPath = $state('');
   source = $state('');
   converted = $state(false); // ha SQLite convertido do Access ainda nao salvo (so entao sair pergunta)
+  openedConverted = $state(false); // o arquivo aberto veio de um Access convertido (a barra diz isso mesmo depois de salvar)
   tables = $state([]);
   tableRows = $state.raw(new Map()); // linhas de cada tabela (coluna Linhas da lista), contadas depois de abrir
   rowsRun = 0; // numero do arquivo aberto: a contagem de um arquivo anterior que ainda chegar e descartada

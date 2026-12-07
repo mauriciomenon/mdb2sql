@@ -176,6 +176,7 @@ export function attachDatabase(s) {
       s.readFile = opened.file;
       s.source = opened.source;
       s.converted = opened.converted;
+      s.openedConverted = opened.converted;
       s.accessKey = key;
       if (opened.beside) s.saveSetting(s.TEMP_KEY, JSON.stringify([...new Set([...s.loadJson(s.TEMP_KEY, []), opened.beside])]));
       s.dbPath = opened.path;
@@ -272,6 +273,7 @@ export function attachDatabase(s) {
     s.readFile = '';
     s.source = '';
     s.converted = false;
+    s.openedConverted = false;
     s.accessKey = null;
     s.sqlResult = null;
     s.sqlError = '';
