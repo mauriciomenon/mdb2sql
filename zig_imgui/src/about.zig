@@ -249,10 +249,11 @@ test "item 13 f: every button has the height of its line (none taller to show hi
         try std.testing.expect(std.mem.indexOf(u8, line, ".y = 0 }") != null);
     }
     try std.testing.expect(n > 5);
-    // os segmentos tem a altura do quadro; o preenchimento so muda na caixa de marcar da grade e (1.4.1 c, mockup v8)
-    // o vertical na barra de menu (30 px) e nas abas (33 px), tirado logo depois de cada Begin: nunca chega a um botao
+    // os segmentos tem a altura do quadro; o preenchimento so muda (1.4.1 c, mockup v8) no vertical da barra de menu
+    // (30 px) e das abas (33 px), tirado logo depois de cada Begin: nunca chega a um botao (a caixa de marcar da grade,
+    // que tirava o preenchimento, e desenhada desde a 1.5.2: smallCheckbox)
     try std.testing.expect(std.mem.indexOf(u8, ui, ".y = ig.igGetFrameHeight() }, 0)) clicked = i;") != null);
-    try std.testing.expectEqual(4, std.mem.count(u8, ui, "ImGuiStyleVar_FramePadding"));
+    try std.testing.expectEqual(3, std.mem.count(u8, ui, "ImGuiStyleVar_FramePadding"));
     try std.testing.expectEqual(3, std.mem.count(u8, ui, "igPushStyleVarY(ig.ImGuiStyleVar_FramePadding,"));
     try expectOrder("fn drawMenu(", &.{ "igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, (px(30)", "ig.igBeginMainMenuBar();", "ig.igPopStyleVar(1);", "if (!bar) return;" });
     try expectOrder("fn drawContent(", &.{ "igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, tab_pad);", "ig.igBeginTabBar(\"##tabs\", 0);", "ig.igPopStyleVar(1);", "if (!bar) return;" });
@@ -399,10 +400,22 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // decisao 5: o Cancelar da barra de baixo sem fundo nem borda; o Esc da abertura pergunta (Sim, depois Nao com o
     // foco) pelas decisoes de screen.zig, e a pergunta e desenhada a cada quadro
     try expectOrder("fn drawStatus(", &.{ "igPushStyleColor_U32(ig.ImGuiCol_Button, 0);", "igPushStyleColor_U32(ig.ImGuiCol_Border, 0);", "if (button(tr(\"cancel\"))) app.slot.cancel();" });
-    // (os unicos outros fundos de botao trocados alem do sizedButton primary: este e, desde a 1.5.2, a seta do Log
-    // (item 21 do dono: sem caixa, como no Rust e no Go), os dois transparentes)
-    try std.testing.expectEqual(2, std.mem.count(u8, ui, "igPushStyleColor_U32(ig.ImGuiCol_Button,"));
-    try expectOrder("fn drawStatus(", &.{ "igPushStyleColor_U32(ig.ImGuiCol_Button, 0);", "igPushStyleColor_U32(ig.ImGuiCol_Border, 0);", "defer ig.igPopStyleColor(2);", "ig.igArrowButton(\"##logtoggle\"", "itemTooltip(if (open) tr(\"log_hide\")", "igPushStyleColor_U32(ig.ImGuiCol_Button, 0);", "if (button(tr(\"cancel\"))) app.slot.cancel();" });
+    // (o unico outro fundo de botao trocado alem do sizedButton primary: este, transparente; a seta do Log, item 21
+    // do dono, nao tem caixa nenhuma: botao invisivel com a seta pequena e apagada, como o "▴" do Rust e do Go)
+    try std.testing.expectEqual(1, std.mem.count(u8, ui, "igPushStyleColor_U32(ig.ImGuiCol_Button,"));
+    try expectOrder("fn drawStatus(", &.{ "ig.igInvisibleButton(\"##logtoggle\"", "ig.ImGuiCol_TextDisabled, 1);", "widgets.smallArrow(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(),", "itemTooltip(if (open) tr(\"log_hide\")", "igPushStyleColor_U32(ig.ImGuiCol_Button, 0);", "if (button(tr(\"cancel\"))) app.slot.cancel();" });
+    // item 9: a caixa Linhas sem a seta grande do ImGui (caixa propria), com a seta pequena por cima, a direita
+    try expectOrder("fn drawData(", &.{ "ig.igBeginCombo(\"##limit\",", "ig.ImGuiComboFlags_NoArrowButton);", "widgets.smallArrow(dl, .{ .x = at.x + combo_w - fh, .y = at.y },", "if (rows_open) {", "defer ig.igEndCombo();" });
+    // item 16: colunas justas como Rust e Go: o lugar da seta de ordenar so na coluna ordenada (o ImGui o poe em todas)
+    // e o nome da coluna numerica com a margem dos valores (encostava na borda); a que passa a ser ordenada ganha o lugar
+    try expectOrder("pub fn columnHeader(", &.{ "@trunc(ig.igGetFontSize() * 0.65 + st.*.FramePadding.x)", "if (arrow == null) ig.igSetCursorScreenPos(.{ .x = at.x - w_arrow, .y = at.y });", "ig.igTableHeader(label.ptr);", "if (arrow) |dir| ig.igRenderArrow(", "const end = cell_end - st.*.CellPadding.x - (if (arrow != null) w_arrow else 0);" });
+    try expectOrder("pub fn drawGrid(", &.{ "const hovered = columnHeader(name, c < g.num_cols.len and g.num_cols[c], sort != null, arrow);", "if (new.col) |col| if (new.col != cur.col) ig.igTableSetColumnWidthAutoSingle(table, @intCast(col + off));" });
+    try std.testing.expect(std.mem.indexOf(u8, ui, "_ = columnHeader(tr(\"col_rows\"), true, false, null);") != null);
+    // padrao 05/12: a base da lista de tabelas e das grades (branca no claro) ate embaixo, nao so atras das linhas
+    inline for (.{ "pub fn drawGrid(", "pub fn drawTables(" }) |f| try expectOrder(f, &.{ "ig.igPushStyleColor_U32(ig.ImGuiCol_ChildBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1));", "ig.igBeginTable(", "ig.igPopStyleColor(1);" });
+    // item 17: a caixa de marcar da grade pequena (13 px), como a do Rust e do Go (a do ImGui tem a altura da letra)
+    try expectOrder("pub fn drawGrid(", &.{"if (widgets.smallCheckbox(\"##m\", &on)) sel.want_mark = r;"});
+    try expectOrder("pub fn smallCheckbox(", &.{ "ig.igInvisibleButton(id,", "const box = px(13);", "ig.ImGuiCol_TextDisabled, 1), px(2), 1, 0);", "if (on.*) ig.igRenderCheckMark(" });
     // item 11: Colunas... encostado na borda da grade
     try expectOrder("fn drawData(", &.{ "const slack = @max(0, ig.igGetCursorScreenPos().x + ig.igGetContentRegionAvail().x - edge) + 1;", "widgets.rightAlign(buttonWidth(tr(\"columns_button\")), 0);", "columnsButton(&app.data_sel);" });
     try expectOrder("fn drawCancelOpen(", &.{ "dbm.screen.escAsksOpen(", "igOpenPopup_Str(title, 0)", "\"cancel_open_ask\"", "tr(\"yes\")", "tr(\"no\")", "focusOnAppear();", "dbm.screen.openAskStep(asking, yes, no or esc)", "if (step.cancel) app.slot.cancel();" });

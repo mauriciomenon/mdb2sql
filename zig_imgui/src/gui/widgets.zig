@@ -150,20 +150,56 @@ pub fn rightAlign(width: f32, reserve: f32) void {
     if (avail > width) ig.igSetCursorPosX(ig.igGetCursorPosX() + avail - width);
 }
 
-// Cabecalho de coluna numerica: o nome encostado a direita, deixando `reserve` px (seta de ordenacao). O rotulo do
-// TableHeader fica invisivel e so conta para a largura automatica da coluna. Devolve se o cabecalho esta sob o mouse.
-pub fn rightHeader(label: [:0]const u8, reserve: f32) bool {
-    const y0 = ig.igGetCursorScreenPos().y;
-    ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0);
+// Cabecalho de coluna: o nome a esquerda, ou a direita (`right`, coluna numerica) com a margem dos valores. O rotulo
+// do TableHeader fica invisivel e so conta para a largura automatica. Dono 05/12 (item 16, colunas justas como Rust e
+// Go): o ImGui soma o lugar da seta de ordenar a largura de toda coluna de tabela ordenavel (`sortable`); so a
+// ordenada (`arrow`, a direcao) fica com ele: nas outras o rotulo invisivel comeca esse tanto antes. Devolve se o
+// cabecalho esta sob o mouse.
+pub fn columnHeader(label: [:0]const u8, right: bool, sortable: bool, arrow: ?ig.ImGuiDir) bool {
+    const st = ig.igGetStyle();
+    const at = ig.igGetCursorScreenPos();
+    const w_arrow: f32 = if (sortable) @trunc(ig.igGetFontSize() * 0.65 + st.*.FramePadding.x) else 0; // a conta do TableHeader
+    if (arrow == null) ig.igSetCursorScreenPos(.{ .x = at.x - w_arrow, .y = at.y });
+    ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0); // tambem a seta do ImGui: a dele sairia invisivel, a nossa vem abaixo
     ig.igTableHeader(label.ptr);
     ig.igPopStyleColor(1);
     const hovered = ig.igIsItemHovered(0);
-    const min_x = ig.igGetItemRectMin().x;
-    const max_x = ig.igGetItemRectMax().x - reserve;
+    const cell_end = ig.igGetItemRectMax().x;
+    if (arrow) |dir| ig.igRenderArrow(ig.igGetWindowDrawList(), .{ .x = cell_end - w_arrow, .y = at.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), dir, 0.65);
+    const end = cell_end - st.*.CellPadding.x - (if (arrow != null) w_arrow else 0);
     ig.igSameLine(0, 0);
-    ig.igSetCursorScreenPos(.{ .x = @max(min_x, max_x - textWidth(label)), .y = y0 });
+    ig.igSetCursorScreenPos(.{ .x = if (right) @max(at.x, end - textWidth(label)) else at.x, .y = at.y });
     textSlice(label);
     return hovered;
+}
+
+// Seta pequena (a da ordenacao do cabecalho, 0,65 da letra) no meio da caixa `min`-`max`: Linhas e Log (dono 05/12,
+// itens 9 e 21: como a seta pequena do Rust e do Go, sem caixa propria)
+pub fn smallArrow(dl: *ig.ImDrawList, min: ig.ImVec2, max: ig.ImVec2, dir: ig.ImGuiDir, col: ig.ImU32) void {
+    const s: f32 = 0.65;
+    const h = ig.igGetFontSize(); // igRenderArrow: centro em pos + (h / 2, h / 2 * s)
+    ig.igRenderArrow(dl, .{ .x = (min.x + max.x - h) / 2, .y = (min.y + max.y) / 2 - h * 0.5 * s }, col, dir, s);
+}
+
+// Caixa de marcar pequena (dono 05/12, item 17: 13 px na escala 100%, a do Rust e do Go) com as cores da do ImGui,
+// que tem a altura da letra; a area de clique e a celula inteira (altura da linha)
+pub fn smallCheckbox(id: [*:0]const u8, on: *bool) bool {
+    const h = ig.igGetTextLineHeight();
+    const pressed = ig.igInvisibleButton(id, .{ .x = h, .y = h }, 0);
+    if (pressed) on.* = !on.*;
+    const box = px(13);
+    const min = ig.igGetItemRectMin();
+    const max = ig.igGetItemRectMax();
+    const a: ig.ImVec2 = .{ .x = @round((min.x + max.x - box) / 2), .y = @round((min.y + max.y - box) / 2) };
+    const b: ig.ImVec2 = .{ .x = a.x + box, .y = a.y + box };
+    const dl = ig.igGetWindowDrawList();
+    const bg = if (ig.igIsItemActive()) ig.ImGuiCol_FrameBgActive else if (ig.igIsItemHovered(0)) ig.ImGuiCol_FrameBgHovered else ig.ImGuiCol_FrameBg;
+    ig.ImDrawList_AddRectFilled(dl, a, b, ig.igGetColorU32_Col(bg, 1), px(2), 0);
+    // borda no cinza do texto apagado: a do painel quase some na listra (a do Rust e do Go e cinza medio)
+    ig.ImDrawList_AddRect(dl, a, b, ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1), px(2), 1, 0);
+    const pad = @max(1, @trunc(box / 6)); // a margem da marca no Checkbox do ImGui
+    if (on.*) ig.igRenderCheckMark(dl, .{ .x = a.x + pad, .y = a.y + pad }, ig.igGetColorU32_Col(ig.ImGuiCol_CheckMark, 1), box - 2 * pad);
+    return pressed;
 }
 
 // Janela/dialogo sempre no centro da janela principal (mesmo redimensionada)

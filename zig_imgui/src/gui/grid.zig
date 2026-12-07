@@ -19,7 +19,7 @@ const textT = widgets.textT;
 const textWidth = widgets.textWidth;
 const tooltip = widgets.tooltip;
 const rightAlign = widgets.rightAlign;
-const rightHeader = widgets.rightHeader;
+const columnHeader = widgets.columnHeader;
 const centerNext = widgets.centerNext;
 const dialogKeyClose = widgets.dialogKeyClose;
 const focusOnAppear = widgets.focusOnAppear;
@@ -140,7 +140,11 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     const room = ig.igGetContentRegionAvail().y - bottom - bar_h;
     const height: f32 = if (room >= 2 * line_h) @floor(room / line_h) * line_h + bar_h else -bottom;
     const left: f32 = if (height > 0) room + bar_h - height else 0;
-    if (!ig.igBeginTable(id, @intCast(n_cols + off), flags, .{ .x = 0, .y = height }, 0)) return null;
+    // a base da grade (branca no claro) ate embaixo, nao so atras das linhas: o fundo da area que rola
+    ig.igPushStyleColor_U32(ig.ImGuiCol_ChildBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1));
+    const began = ig.igBeginTable(id, @intCast(n_cols + off), flags, .{ .x = 0, .y = height }, 0);
+    ig.igPopStyleColor(1);
+    if (!began) return null;
     defer if (left > 0) gap(left);
     defer ig.igEndTable();
     const table = ig.igGetCurrentTable(); // "Ajustar coluna" do menu do cabecalho
@@ -168,15 +172,9 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
             if (!ig.igTableSetColumnIndex(@intCast(c + off))) continue;
             const avail = ig.igGetContentRegionAvail().x;
             ig.igPushID_Int(@intCast(c));
-            var hovered = false;
-            if (c < g.num_cols.len and g.num_cols[c]) {
-                // coluna numerica: o nome a direita, deixando lugar para a seta de ordenacao
-                // o cabecalho com o nome invisivel mantem o ajuste automatico da largura pelo nome
-                hovered = rightHeader(name, if (sort != null and sort.?.col == c) ig.igGetFontSize() * 0.8 else 0); // seta so na ordenada
-            } else {
-                ig.igTableHeader(name.ptr);
-                hovered = ig.igIsItemHovered(0);
-            }
+            // coluna numerica: o nome a direita, como os valores; o lugar da seta de ordenar so na ordenada
+            const arrow: ?ig.ImGuiDir = if (sort) |s| (if (s.col == c) (if (s.desc) ig.ImGuiDir_Down else ig.ImGuiDir_Up) else null) else null;
+            const hovered = columnHeader(name, c < g.num_cols.len and g.num_cols[c], sort != null, arrow);
             ig.igPopID();
             // a largura inicial ja inclui o cabecalho (auto-fit do ImGui); estreitada a mao, o nome vai no tooltip
             if (hovered and textWidth(name) > avail) tooltip(name);
@@ -201,6 +199,8 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         else
             .{ .col = null, .desc = false };
         if (new.col != cur.col or new.desc != cur.desc) changed = new;
+        // a coluna que passa a ser a ordenada ganha o lugar da seta (as outras nao o tem: columnHeader)
+        if (new.col) |col| if (new.col != cur.col) ig.igTableSetColumnWidthAutoSingle(table, @intCast(col + off));
     };
 
     const clipper = ig.ImGuiListClipper_ImGuiListClipper();
@@ -221,12 +221,10 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
                 textSlice(std.fmt.bufPrint(&nb, "{d}", .{first + shown}) catch "");
             }
             if (mark) |m| if (ig.igTableNextColumn()) {
-                // caixa da altura do texto: a linha nao cresce
+                // area de clique da altura do texto (a linha nao cresce), caixa pequena no meio
                 var on = r < m.top;
                 ig.igPushID_Int(@intCast(r));
-                ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_FramePadding, .{ .x = 0, .y = 0 });
-                if (ig.igCheckbox("##m", &on)) sel.want_mark = r;
-                ig.igPopStyleVar(1);
+                if (widgets.smallCheckbox("##m", &on)) sel.want_mark = r;
                 ig.igPopID();
             };
             for (g.rows[r][0..n_cols], 0..) |cell, c| {

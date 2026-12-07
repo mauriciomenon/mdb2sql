@@ -146,13 +146,11 @@ pub fn drawLogPanel(app: *App, h: f32) void {
 // (destacado), senao o status; clicar nela abre o Log. Mensagem longa termina em "…" (inteira no tooltip e no Log).
 pub fn drawStatus(app: *App) void {
     const open = app.prefs.log_open;
-    {
-        // dono 05/12 (item 21): a seta do Log sem caixa, como no Rust e no Go (so o realce ao passar o mouse)
-        ig.igPushStyleColor_U32(ig.ImGuiCol_Button, 0);
-        ig.igPushStyleColor_U32(ig.ImGuiCol_Border, 0);
-        defer ig.igPopStyleColor(2);
-        if (ig.igArrowButton("##logtoggle", if (open) ig.ImGuiDir_Down else ig.ImGuiDir_Up)) app.setLogOpen(!open);
-    }
+    // dono 05/12 (item 21): a seta do Log pequena, apagada e sem caixa, como o "▴" do Rust e do Go; clara sob o mouse
+    const fh = ig.igGetFrameHeight();
+    if (ig.igInvisibleButton("##logtoggle", .{ .x = fh, .y = fh }, 0)) app.setLogOpen(!open);
+    const toggle_col = ig.igGetColorU32_Col(if (ig.igIsItemHovered(0)) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled, 1);
+    widgets.smallArrow(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(), if (open) ig.ImGuiDir_Down else ig.ImGuiDir_Up, toggle_col);
     itemTooltip(if (open) tr("log_hide") else tr("log_show"));
     ig.igSameLine(0, -1);
 

@@ -13,7 +13,7 @@ const textWidth = widgets.textWidth;
 const tooltip = widgets.tooltip;
 const itemTooltip = widgets.itemTooltip;
 const rightAlign = widgets.rightAlign;
-const rightHeader = widgets.rightHeader;
+const columnHeader = widgets.columnHeader;
 const zstr = widgets.zstr;
 const status = @import("status.zig");
 const logEvent = status.logEvent;
@@ -36,7 +36,11 @@ pub fn drawTables(app: *App) void {
     // colunas na largura do conteudo: o nome inteiro aparece (rolagem horizontal se o painel for estreito)
     // moldura e linhas tenues nos dois sentidos, como a grade dos dados (dono 05/12)
     const flags = ig.ImGuiTableFlags_RowBg | ig.ImGuiTableFlags_ScrollY | ig.ImGuiTableFlags_ScrollX | ig.ImGuiTableFlags_Borders;
-    if (!ig.igBeginTable("##tbl", 2, flags, .{ .x = 0, .y = 0 }, 0)) return;
+    // a base da lista (branca no claro) ate embaixo, nao so atras das linhas: o fundo da area que rola
+    ig.igPushStyleColor_U32(ig.ImGuiCol_ChildBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1));
+    const began = ig.igBeginTable("##tbl", 2, flags, .{ .x = 0, .y = 0 }, 0);
+    ig.igPopStyleColor(1);
+    if (!began) return;
     defer ig.igEndTable();
     ig.igTableSetupScrollFreeze(0, 1);
     ig.igTableSetupColumn(tr("col_table"), ig.ImGuiTableColumnFlags_WidthFixed, 0, 0);
@@ -45,7 +49,7 @@ pub fn drawTables(app: *App) void {
     ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers, ig.igTableGetHeaderRowHeight());
     if (ig.igTableSetColumnIndex(0)) ig.igTableHeader(tr("col_table"));
     if (ig.igTableSetColumnIndex(1)) {
-        _ = rightHeader(tr("col_rows"), 0);
+        _ = columnHeader(tr("col_rows"), true, false, null);
     }
     var fbuf: [app.table_filter.len]u8 = undefined;
     const words = dbm.gridtools.fold(&fbuf, zstr(&app.table_filter_applied));

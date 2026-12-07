@@ -70,7 +70,13 @@ pub fn drawData(app: *App) void {
     ig.igSameLine(0, -1);
     ig.igSetNextItemWidth(combo_w);
     var lb: [16]u8 = undefined;
-    if (ig.igBeginCombo("##limit", std.fmt.bufPrintSentinel(&lb, "{d}", .{app.limit}, 0) catch "", 0)) {
+    // dono 05/12 (item 9): a caixa como a do Rust e do Go, com a seta pequena (a do ImGui e grande, numa caixa propria)
+    const dl = ig.igGetWindowDrawList();
+    const at = ig.igGetCursorScreenPos();
+    const rows_open = ig.igBeginCombo("##limit", std.fmt.bufPrintSentinel(&lb, "{d}", .{app.limit}, 0) catch "", ig.ImGuiComboFlags_NoArrowButton);
+    const fh = ig.igGetFrameHeight();
+    widgets.smallArrow(dl, .{ .x = at.x + combo_w - fh, .y = at.y }, .{ .x = at.x + combo_w, .y = at.y + fh }, ig.ImGuiDir_Down, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1));
+    if (rows_open) {
         defer ig.igEndCombo();
         for (query.row_limits) |n| {
             var nb: [16]u8 = undefined;
