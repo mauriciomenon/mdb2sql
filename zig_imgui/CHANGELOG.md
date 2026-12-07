@@ -9,6 +9,7 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   the last column to the edge of the grid.
 - Python version: the Rows box is as high as the search box and the buttons beside it. It was 2 px lower.
 - Rust and Go versions: the table list starts 12 px wider, so the thin scroll bar does not cut the Rows column.
+- Rust version: the check box of the grid sits in the middle of its column, as in the Go version.
 - Zig version: the Log arrow in the status bar and the arrow of the Rows box are small and have no box of their own,
   and the "Columns..." button ends at the edge of the grid. The check boxes of the grid are small (13 px), the names of
   number columns keep the margin of the values, and in the light theme the table list and the grids are white down to
