@@ -256,6 +256,14 @@ def test_select_sort_search_and_copy(qtbot, window: MainWindow) -> None:
     window.copy_selection()
     assert QApplication.clipboard().text() == "10\tcarla\t7.25"
 
+    # PR 32 (bots): a pagina da aba Schema e a caixa WholeRows (schema_table.box); copiar ali nao copiava nada
+    window.tabs.setCurrentWidget(window.schema_table.box)
+    first = window.schema_table.model().index(0, 0)
+    window.schema_table.setCurrentIndex(first)
+    QApplication.clipboard().setText("")
+    window.copy_selection()
+    assert QApplication.clipboard().text() == str(first.data())
+
 
 def test_top_bar_path_open_and_drop(qtbot, window: MainWindow, people_db: Path, tmp_path: Path) -> None:
     # linha de cima igual nas 4 versoes: caminho do arquivo aberto, Abrir... / Exportar... (BRIEF 14)
