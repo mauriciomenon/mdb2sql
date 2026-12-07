@@ -6,6 +6,8 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 
 - The four versions start in Portuguese (Brazil) when no language was chosen yet. A language chosen in
   Settings > Language is kept.
+- Paging through a table keeps the column widths of the page on screen; another table fits them again. The wait
+  message of a table or page load shows only when it takes more than 1 second, so it no longer flashes at each page.
 - Python and Zig versions: the grid columns are as wide as their content, the last one too, as in the Tauri and Go
   versions. Each header kept room for the sort arrow; now only the sorted column has it. The Python version stretched
   the last column to the edge of the grid.

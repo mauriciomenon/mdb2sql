@@ -189,6 +189,7 @@ class DataTab:
         if item is None or self.loaded_table is None:
             return
         self.page_offset = max(0, self.loaded_offset + step * int(self.limit_combo.currentData()))
+        self.keep_widths = True  # dono 07/12: a outra pagina fica com as larguras desta
         self.on_table_selected(self._table_of(item))
         self._start_table_worker()
 
@@ -272,8 +273,14 @@ class DataTab:
         if table_name != self.view_table:
             self._reset_view(table_name)  # trocar de tabela limpa os filtros e mostra todas as colunas
         self.pending_table_name = table_name
-        self._set_message(self.info_label, tr("status.loading_table", table=table_name), log=False)
+        self.loading_name = table_name  # "Carregando" so depois de 1 s (_show_busy)
         self.table_load_timer.start()
+
+    def _show_busy(self) -> None:  # busy_timer: o trabalho passou de 1 s
+        if self._busy:
+            self.progress.show()
+            if self.loading_name:
+                self._set_message(self.info_label, tr("status.loading_table", table=self.loading_name), log=False)
 
     def _start_table_worker(self) -> None:
         self.table_load_timer.stop()
@@ -324,8 +331,10 @@ class DataTab:
 
         # o Schema volta para a ordem do backend; a aba Dados guarda a ordem pedida (feita no banco, data_sort)
         self.schema_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
-        for view in (self.data_table, self.schema_table):
+        self.loading_name = ""
+        for view in (self.schema_table,) if self.keep_widths else (self.data_table, self.schema_table):
             self._fit_columns(view)
+        self.keep_widths = False
         self._place_mark_column()
         self._apply_hidden_columns()  # o reset do modelo mostra todas: oculta de novo as escolhidas
         self._apply_search()
@@ -333,6 +342,7 @@ class DataTab:
 
     def _on_table_error(self, request_id: int, message: str) -> None:
         if request_id == self._table_request:
+            self.loading_name, self.keep_widths = "", False
             self._set_message(self.status_label, tr("status.table_error", message=message), error=True)
             self._apply_search()  # sai o "Carregando": a barra da tabela volta para a tabela que esta na grade
 

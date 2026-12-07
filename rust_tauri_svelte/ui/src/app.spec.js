@@ -1629,6 +1629,24 @@ test('marking a row without a numeric id reloads the table so the marked rows co
 
 // BRIEF secao 13 h: paginas do tamanho de Linhas; ◀ ▶ desabilitadas na ponta; outra pesquisa, filtro, escopo, Linhas,
 // tabela ou arquivo voltam a pagina 1; resposta de uma pagina anterior nao entra
+// dono 07/12: a outra pagina fica com as larguras da que esta na tela (cada pagina media as suas linhas)
+test('paging keeps the column widths of the page on screen', async () => {
+  const ids = Array.from({ length: 250 }, (_, i) => i + 1);
+  backend.get_row_count = () => 250;
+  backend.get_table_data = (args) => page(ids.map((id) => ({ ID: id, NAME: `n${id}` })), ids, args);
+  await openApp(/rows 1 to 100 of 250/);
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 80, height: 0, top: 0, left: 0, right: 80, bottom: 0 });
+  try {
+    const head = () => document.querySelector('.grid th[data-c="1"]');
+    expect(head().style.width).toBe('');
+    await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 101 to 200 of 250'));
+    expect(head().style.width).toBe('80px');
+  } finally {
+    rect.mockRestore();
+  }
+});
+
 test('Data pages: range line, previous and next, back to page 1 on every change', async () => {
   const ids = Array.from({ length: 250 }, (_, i) => i + 1);
   const all = ids.map((id) => ({ ID: id, NAME: `n${id}` }));

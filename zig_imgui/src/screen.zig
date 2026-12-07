@@ -75,6 +75,15 @@ pub fn userWaits(app: anytype) bool {
 // then shows only the text: no second Cancel behind the window (ZI-D1). `none`: the status bar has the progress.
 pub const ProgressWindow = enum { none, terms, export_, save };
 
+// Segundos de trabalho antes da espera aparecer na barra de baixo: trocar de tabela ou de pagina so mostra "Carregando"
+// se passar de 1 s (dono 07/12: nao piscar a cada pagina); o resto aos 0,15 s
+pub fn busyShowsAfter(job: worker.Kind) f64 {
+    return switch (job) {
+        .select, .reload, .terms_page => 1,
+        else => 0.15,
+    };
+}
+
 pub fn progressWindow(job: worker.Kind, saving: bool) ProgressWindow {
     return switch (job) {
         .terms => .terms,
@@ -468,6 +477,11 @@ test "progress window: Advanced Search, export and File > Save (titled Save); th
     try t.expectEqual(ProgressWindow.export_, progressWindow(.export_, false));
     try t.expectEqual(ProgressWindow.save, progressWindow(.export_, true));
     for ([_]worker.Kind{ .open, .counts, .select, .sql, .search_all }) |k| try t.expectEqual(ProgressWindow.none, progressWindow(k, false));
+}
+
+test "owner 07/12: loading a table or a page shows the wait in the status bar only after 1 s; the other jobs at 0.15 s" {
+    for ([_]worker.Kind{ .select, .reload, .terms_page }) |k| try t.expectEqual(@as(f64, 1), busyShowsAfter(k));
+    for ([_]worker.Kind{ .open, .counts, .sql, .search_all }) |k| try t.expectEqual(@as(f64, 0.15), busyShowsAfter(k));
 }
 
 test "Preferences: Enter applies OK unless Cancel had the focus; a click on OK always applies" {

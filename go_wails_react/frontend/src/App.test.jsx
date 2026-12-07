@@ -2004,6 +2004,21 @@ describe('App IPC flow', () => {
     expect(translateN('pt-BR', 'info.page', 36804, 'T', '1', '100', (36804).toLocaleString('pt-BR'))).toBe('T: linhas 1 a 100 de 36.804');
   });
 
+  // owner 07/12: paging keeps the widths of the page on screen (each page fitted its own rows); another table fits again
+  it('paging keeps the column widths of the page on screen', async () => {
+    const GetTableData = vi.fn(async (_t, limit, _f, _s, offset) => Array.from({ length: Math.min(limit, 250 - offset) }, (_, i) => ({ ID: offset + i + 1, NAME: 'n' })));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, GetRowCount: vi.fn(async () => 250), GetBootstrap: vi.fn(async () => ({ searchScope: 'table' })) } } } });
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 80, height: 0, top: 0, left: 0, right: 80, bottom: 0 });
+    render(<App />);
+    openDefault();
+    await screen.findByText('RANGER_SOACCU: rows 1 to 100 of 250');
+    expect(document.querySelector('th[title="NAME"]').style.width).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await screen.findByText('RANGER_SOACCU: rows 101 to 200 of 250');
+    expect(document.querySelector('th[title="NAME"]').style.width).toBe('80px');
+    rect.mockRestore();
+  });
+
   // review 1.4.1 (found in Tauri): on page 2 with no search, This table | All tables changes nothing on screen (Tauri
   // said "rows 1 to 100" over rows 101-200); with a term too, the line under the grid and its rows always agree
   it('keeps the page and its rows when the search scope changes, the line and the rows always agree', async () => {

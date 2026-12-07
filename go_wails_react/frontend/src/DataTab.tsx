@@ -213,7 +213,15 @@ export function DataBar({ app }: { app: AppCtx }) {
 // the grid area of the Data, Schema and SQL tabs (or the All tables list) and the line under it
 export function TableView({ app }: { app: AppCtx }) {
   const { filters, limit, num, page, progress, result, rowCount, searching, selectedTable, setOnlyMarked } = app;
-  const { shownFind, shownTable, t, tableSearch, tn, view, viewName, gridRows, loadTable, markCount, narrowed } = app;
+  const { shownFind, shownTable, t, tableSearch, tn, view, viewName, gridRows, loadTable, markCount, narrowed, setWidths } = app;
+  // owner 07/12: another page keeps the widths of the page on screen (each page fitted its own rows); another table
+  // fits again (loadTable with no keep). As a dragged column, what does not fit is cut
+  const turnPage = (to: number) => {
+    const shown: Record<string, number> = {};
+    document.querySelectorAll<HTMLElement>('th[scope="col"][title]').forEach((th) => (shown[th.title] = Math.round(th.getBoundingClientRect().width)));
+    setWidths((old) => ({ ...shown, ...old }));
+    loadTable(shownTable, limit, filters, shownFind, to);
+  };
   const { onlyShown, openHit, pageText, searchAll, shownColumns, shownHits, gridKeys } = app;
   if (view !== 'sql' && view !== 'terms' && !selectedTable) return <p className="empty center">{t('empty.noTable')}</p>;
   return (
@@ -272,10 +280,10 @@ export function TableView({ app }: { app: AppCtx }) {
           {/* pages of the Data tab (standard 13h): previous and next, disabled at the ends */}
           {view === 'data' && !searchAll && rowCount > 0 && (
             <span className="pager">
-              <button aria-label={t('page.prev')} title={t('page.prev')} disabled={page === 0} onClick={() => loadTable(shownTable, limit, filters, shownFind, page - 1)}>
+              <button aria-label={t('page.prev')} title={t('page.prev')} disabled={page === 0} onClick={() => turnPage(page - 1)}>
                 ◀
               </button>
-              <button aria-label={t('page.next')} title={t('page.next')} disabled={(page + 1) * limit >= rowCount} onClick={() => loadTable(shownTable, limit, filters, shownFind, page + 1)}>
+              <button aria-label={t('page.next')} title={t('page.next')} disabled={(page + 1) * limit >= rowCount} onClick={() => turnPage(page + 1)}>
                 ▶
               </button>
             </span>

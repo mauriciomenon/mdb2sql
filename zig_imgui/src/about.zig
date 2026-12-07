@@ -430,6 +430,8 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // no Go e no Rust (abria o caminho, buscava ou filtrava e ainda rodava o SQL)
     try std.testing.expectEqual(3, std.mem.count(u8, ui, "if (plainEnter(ig.igInputTextWithHint(\"##"));
     try expectOrder("pub fn plainEnter(", &.{"return submitted and !ig.igGetIO_Nil().*.KeyCtrl;"});
+    // dono 07/12: a espera da barra de baixo pela regra testada em screen.zig (tabela e pagina so depois de 1 s)
+    try expectOrder("pub fn drawStatus(", &.{"if (app.slot.busy() and elapsed > dbm.screen.busyShowsAfter(app.slot.req.kind)) {"});
     // item 11: Colunas... encostado na borda da grade
     try expectOrder("fn drawData(", &.{ "const slack = @max(0, ig.igGetCursorScreenPos().x + ig.igGetContentRegionAvail().x - edge) + 1;", "widgets.rightAlign(buttonWidth(tr(\"columns_button\")), 0);", "columnsButton(&app.data_sel);" });
     try expectOrder("fn drawCancelOpen(", &.{ "dbm.screen.escAsksOpen(", "igOpenPopup_Str(title, 0)", "\"cancel_open_ask\"", "tr(\"yes\")", "tr(\"no\")", "focusOnAppear();", "dbm.screen.openAskStep(asking, yes, no or esc)", "if (step.cancel) app.slot.cancel();" });

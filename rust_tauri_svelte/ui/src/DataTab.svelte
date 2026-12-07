@@ -119,8 +119,8 @@
             {#if !showOnly && !everywhere}
               <!-- paginas do tamanho de Linhas; desabilitadas na ponta -->
               <span class="pages">
-                <button type="button" class="secondary" title={t('page.previous')} aria-label={t('page.previous')} disabled={busy || offset === 0} onclick={() => goPage(-1)}>◀</button>
-                <button type="button" class="secondary" title={t('page.next')} aria-label={t('page.next')} disabled={busy || offset + rows.length >= matchCount} onclick={() => goPage(1)}>▶</button>
+                <button type="button" class="secondary" title={t('page.previous')} aria-label={t('page.previous')} disabled={busy || offset === 0} onclick={() => (grid.keepWidths(), goPage(-1))}>◀</button>
+                <button type="button" class="secondary" title={t('page.next')} aria-label={t('page.next')} disabled={busy || offset + rows.length >= matchCount} onclick={() => (grid.keepWidths(), goPage(1))}>▶</button>
               </span>
             {/if}
           </span>

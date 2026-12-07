@@ -178,7 +178,7 @@ pub fn drawStatus(app: *App) void {
     defer drawStatusRight(&right, right_x, gap, unread);
 
     const elapsed = ig.igGetTime() - app.busy_since;
-    if (app.slot.busy() and elapsed > 0.15) {
+    if (app.slot.busy() and elapsed > dbm.screen.busyShowsAfter(app.slot.req.kind)) {
         const r = &app.slot.req;
         const done = app.slot.progress.done.load(.monotonic);
         const total = app.slot.progress.total.load(.monotonic);

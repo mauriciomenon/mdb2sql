@@ -102,6 +102,10 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         self.table_load_timer.setSingleShot(True)
         self.table_load_timer.setInterval(150)
         self.table_load_timer.timeout.connect(self._start_table_worker)
+        # dono 07/12: a espera (barra de progresso e "Carregando {loading_name}") so aparece se passar de 1 s; na troca
+        # de pagina (keep_widths) a grade fica com as larguras da pagina anterior
+        self.busy_timer = QTimer(self, singleShot=True, interval=1000, timeout=self._show_busy)
+        self.loading_name, self.keep_widths = "", False
 
         # pesquisa da aba Data e filtro da lista de tabelas: 300 ms depois da ultima tecla (igual nas 4 versoes)
         self.search_timer = QTimer(self)
@@ -321,10 +325,11 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
             worker.signals.progress.connect(on_progress)
         worker.signals.finished.connect(self._on_worker_finished)
         self._busy += 1
-        self.progress.show()
+        self.busy_timer.start()
         self.thread_pool.start(worker)
 
     def _on_worker_finished(self) -> None:
         self._busy -= 1
         if self._busy == 0:
+            self.busy_timer.stop()
             self.progress.hide()

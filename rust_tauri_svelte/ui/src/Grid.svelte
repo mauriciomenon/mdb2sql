@@ -113,6 +113,12 @@
     grip.onlostpointercapture = () => (grip.onpointermove = null);
   }
 
+  // dono 07/12: a outra pagina fica com as larguras da que esta na tela (cada pagina media as suas linhas); como a
+  // coluna arrastada, o que nao cabe fica escondido. Outra tabela ou Ajustar volta a medir
+  export function keepWidths() {
+    for (const th of box?.querySelectorAll('th[data-c]') ?? []) widths[columns[th.dataset.c].name] ??= Math.round(th.getBoundingClientRect().width);
+  }
+
   // Ajustar coluna (name) / Ajustar todas as colunas (null): a largura volta a caber cabecalho e valores
   function fit(name) {
     menu = null;

@@ -1622,7 +1622,13 @@ def test_data_tab_pages_with_previous_and_next(qtbot, tmp_path: Path) -> None:
                 previous.isEnabled(), following.isEnabled())
 
     assert state() == ("big: rows 1 to 1,000 of 2,550", "0", 1000, False, True)
-    _reloaded(qtbot, win, following.click)
+    # dono 07/12: a outra pagina fica com as larguras da que esta na tela, e a troca rapida nao pisca "Carregando" nem
+    # a barra de progresso (so depois de 1 s)
+    win.data_table.setColumnWidth(1, 77)
+    following.click()
+    assert win.info_label.text() == "big: rows 1 to 1,000 of 2,550" and win.progress.isHidden()
+    qtbot.waitUntil(lambda: win.loaded_offset == 1000 and win._busy == 0, timeout=30000)
+    assert win.data_table.columnWidth(1) == 77
     assert state() == ("big: rows 1,001 to 2,000 of 2,550", "1000", 1000, True, True)
     _reloaded(qtbot, win, following.click)
     assert state() == ("big: rows 2,001 to 2,550 of 2,550", "2000", 550, True, False)  # a ultima, incompleta
