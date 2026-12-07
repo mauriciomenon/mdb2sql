@@ -154,7 +154,7 @@
     </main>
   </div>
 
-  <StatusBar t={s.t} logOpen={s.logOpen} setLog={s.setLog} copyLog={s.copyLog} log={s.log} logText={s.logText} headline={s.headline} unread={s.unread} hidden={s.hidden} source={s.source} converted={s.converted} openStatusMenu={s.openStatusMenu} opening={s.opening} openWork={s.openWork} cancelOpen={s.cancelOpen} />
+  <StatusBar t={s.t} logOpen={s.logOpen} setLog={s.setLog} copyLog={s.copyLog} log={s.log} logText={s.logText} headline={s.headline} unread={s.unread} hidden={s.hidden} source={s.source} converted={s.readConverted} openStatusMenu={s.openStatusMenu} opening={s.opening} openWork={s.openWork} cancelOpen={s.cancelOpen} />
 
   {#if s.contextMenu?.table}
     {@const text = s.t(s.favorites.has(s.contextMenu.table) ? 'fav.remove' : 'fav.add')}

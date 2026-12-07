@@ -2426,6 +2426,8 @@ test('a saved Access conversion is remembered and reopened while neither file ch
   const saves = calls.filter(([c, a]) => c === 'save_setting' && a.key === 'mdb2sql.savedSqlite').length;
   await pick('File', 'Save');
   await waitFor(() => expect(count('discard_converted')).toBe(2));
+  // PR 32 (bots): salvar nao muda como o arquivo aberto foi lido; a barra continua dizendo que foi convertido
+  expect([...document.querySelectorAll('footer .source')].at(-1).textContent).toBe('Opened via Access ODBC, converted to SQLite');
   expect(last('export').request).toEqual({ scope: 'database', format: 'xlsx', path: 'C:\\out\\x.xlsx' });
   expect(calls.filter(([c, a]) => c === 'save_setting' && a.key === 'mdb2sql.savedSqlite')).toHaveLength(saves);
 });
