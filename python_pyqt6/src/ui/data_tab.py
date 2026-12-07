@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
 from backend.database_tasks import TablePayload, load_table_payload
 from shared.i18n import counted, num, tr
 from ui.table_model import TableModel
+from ui.top_bar import CONTROL_HEIGHT
 from ui.widgets import FitLabel, FlowLayout
 
 # linhas carregadas da tabela e do resultado SQL: 100 / 500 / 1000 nas 4 versoes (a pesquisa e os filtros vao no
@@ -84,6 +85,9 @@ class DataTab:
         rows_row.addWidget(self.limit_combo)
         self.columns_button = QToolButton()
         self.columns_button.setDefaultAction(self.columns_action)
+        # dono 05/12 (item 9): a caixa Linhas tinha 26 px entre vizinhos de 28; a linha inteira na altura da barra de cima
+        for widget in (self.search_edit, *self.scope_buttons, self.limit_combo, self.columns_button):
+            widget.setFixedHeight(CONTROL_HEIGHT)
         # janela estreita (720 px) igual ao Go: a barra quebra a linha, nada cortado nem escondido; o campo de busca
         # estica (sem maximo) e nunca fica menor que 160 px
         bar = FlowLayout()

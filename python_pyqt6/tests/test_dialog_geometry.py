@@ -213,6 +213,29 @@ def test_advanced_search_fits_the_1280_window_and_wraps_at_720(qtbot, real_font)
         QApplication.setStyle(style)
 
 
+def test_rows_box_is_as_high_as_its_neighbours_and_grids_do_not_stretch_the_last_column(qtbot, real_font) -> None:
+    # dono 05/12: caixa "Rows" (item 9) e largura das colunas (item 16) como Rust e Go: a caixa tinha 26 px entre
+    # vizinhos de 28 e a ultima coluna da grade esticava ate a borda
+    font, style = QApplication.font(), QApplication.style().name()
+    font.setPointSizeF(10.5)
+    QApplication.setFont(font)
+    QApplication.setStyle("windows11")
+    try:
+        win = MainWindow()
+        qtbot.addWidget(win)
+        win.show()
+        win.stack.setCurrentWidget(win.tabs)
+        win.tabs.setCurrentWidget(win.data_page)
+        QApplication.processEvents()
+        line = {w.accessibleName() or w.text(): w.height()
+                for w in (win.search_edit, win.limit_combo, win.columns_button, *win.scope_buttons)}
+        assert len(set(line.values())) == 1, line
+        for view in (win.data_table, win.sql_table, win.terms_table, win.schema_table):
+            assert not view.horizontalHeader().stretchLastSection(), view.accessibleName()
+    finally:
+        QApplication.setStyle(style)
+
+
 BOXES = {"exit": lambda w: w.exit_box(Path("db.accdb")), "running": lambda w: w.export_running_box("x.csv"),
          "found": lambda w: w.found_rows_box(3)[0], "overwrite": lambda w: w.overwrite_box(2),
          "preferences": lambda w: Preferences({"theme": "system", "language": "en", "scope": "all", "show_null": False,
