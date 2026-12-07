@@ -2456,6 +2456,12 @@ describe('App IPC flow', () => {
     // Settings > Term matching also applies now
     pick('Settings', 'Term matching', 'Whole value');
     expect(SetTermMatch).toHaveBeenCalledWith('whole');
+    // review 07/12: Ctrl+Enter outside the terms box searches too, as the other three (it did nothing)
+    const searches = SearchTerms.mock.calls.length;
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(SearchTerms).toHaveBeenCalledTimes(searches + 1));
+    await act(async () => answer(res));
+    expect(await screen.findByText('2 of 3 terms found: 3 rows in 2 tables')).toBeInTheDocument();
     // a new search: the old answer leaves at once
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(screen.queryByText('2 of 3 terms found: 3 rows in 2 tables')).not.toBeInTheDocument();

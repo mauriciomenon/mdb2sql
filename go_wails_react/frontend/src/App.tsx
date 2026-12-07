@@ -252,7 +252,8 @@ function App() {
     closeDatabase: () => dbName && closeDatabase(),
     focusTables: goTables,
     toggleFavorite: () => selectedTable && toggleFavorite(selectedTable),
-    runSqlKey: () => app.canRunSql && app.runSqlTab(),
+    // Ctrl+Enter: in the Advanced Search tab it searches the terms (as the other three), elsewhere it runs the SQL
+    runSqlKey: () => (app.view === 'terms' ? app.canSearchTerms && app.runTerms() : app.canRunSql && app.runSqlTab()),
     modal: () => dialogOpen,
     busy: () => busy,
   };

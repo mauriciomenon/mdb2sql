@@ -23,6 +23,11 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   the other versions. The arrow that closes the open Log has no box, as the one in the status bar. The tabs of
   Preferences have no background: only the chosen one is underlined. A menu item with the keyboard focus has no ring
   around it.
+- Zig version: Ctrl+Enter in the path field, the Data search or the table list filter only runs the SQL, as in the
+  other versions. It also opened the typed path, searched or filtered.
+- Python version: the table list and the All tables list have row stripes, as the grids and the other versions.
+- Go version: Ctrl+Enter in the Advanced Search tab, outside the terms box, searches the terms, as in the other
+  versions. It did nothing.
 - The four versions have the same colors in the dark and in the light theme. One highlight tone fills the selected
   table, the selected cell and the checked buttons: dark blue with light text in the dark theme, blue with white text
   in the light theme. Thin marks (focus ring, tab underline, links) are light blue in the dark theme. The Python
