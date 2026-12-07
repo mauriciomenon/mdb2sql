@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
 )
 
 from backend.database_tasks import TablePayload, load_table_payload
+from backend.db_manager import MARK_KEY
 from shared.i18n import counted, num, tr
 from ui.table_model import TableModel
 from ui.widgets import FitLabel, FlowLayout
@@ -303,6 +304,9 @@ class DataTab:
         schema = payload["schema"]
         self.table_model.marks = self.marks.setdefault(payload["table_name"], set())
         self.table_model.first_row = payload["offset"] + 1
+        # as marcadas vem primeiro (fixadas, de qualquer pagina); so as marcadas mostra a grade sem fixar
+        self.table_model.pinned = 0 if self.loaded_only_marked else sum(
+            1 for row in payload["rows"] if row[MARK_KEY] in self.table_model.marks)
         self.table_model.set_rows(
             payload["rows"],
             [column["column_name"] for column in schema],
