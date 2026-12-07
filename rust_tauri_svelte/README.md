@@ -1,4 +1,4 @@
-# MDB2SQL (Rust + Tauri + Svelte) 1.5.1
+# MDB2SQL (Rust + Tauri + Svelte) 1.5.2
 
 A program to open Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`, `.sqlite3`, `.db`) and DuckDB (`.duckdb`)
 databases, see tables, schema and data, search, run SQL and export the whole database to SQLite, DuckDB or Excel (one
@@ -13,16 +13,16 @@ Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `rust_tauri_svelte-v1.5.1` (folder `dist\w11\amd64\` of the build):
+Release `rust_tauri_svelte-v1.5.2` (folder `dist\w11\amd64\` of the build):
 
 | File | For whom |
 | --- | --- |
-| `mdb2sql-1.5.1-w11-amd64-rust-tauri-svelte.exe` | **Windows, single executable**: download and double-click. Installs nothing. |
-| `mdb2sql-1.5.1-w11-amd64-rust-tauri-svelte.zip` | The same exe, this README and the LICENSE in a folder; extract and run `mdb2sql.exe`. |
-| `mdb2sql-1.5.1-w11-amd64-rust-tauri-svelte-installer.exe` | NSIS installer: Start menu shortcut and uninstaller. Does not ask for administrator. |
-| `mdb2sql-1.5.1-w11-amd64-rust-tauri-svelte-installer.msi` | MSI installer (WiX), for distribution by policy/GPO. |
+| `mdb2sql-1.5.2-w11-amd64-rust-tauri-svelte.exe` | **Windows, single executable**: download and double-click. Installs nothing. |
+| `mdb2sql-1.5.2-w11-amd64-rust-tauri-svelte.zip` | The same exe, this README and the LICENSE in a folder; extract and run `mdb2sql.exe`. |
+| `mdb2sql-1.5.2-w11-amd64-rust-tauri-svelte-installer.exe` | NSIS installer: Start menu shortcut and uninstaller. Does not ask for administrator. |
+| `mdb2sql-1.5.2-w11-amd64-rust-tauri-svelte-installer.msi` | MSI installer (WiX), for distribution by policy/GPO. |
 
-Debian/Ubuntu amd64: 1.5.1 has Windows files only. The `.deb` and `.zip` are in release `rust_tauri_svelte-v1.4.2`,
+Debian/Ubuntu amd64: 1.5.2 has Windows files only. The `.deb` and `.zip` are in release `rust_tauri_svelte-v1.4.2`,
 or build them with `rust_tauri_svelte\build_debian_amd64_wsl.ps1` (folder `dist/debian/amd64/`).
 
 The Windows exe is not digitally signed: on the first run SmartScreen may warn ("More info" > "Run anyway").
@@ -182,7 +182,7 @@ tabs General, the same as this menu, and Advanced Search, the defaults of the se
 at once. General also has "Default folder to open databases" with Choose...: File > Open starts there (Downloads when
 empty).
 
-**Help > About mdb2sql menu**, the same in the 4 versions: "MDB2SQL (Rust)", "Version 1.5.1 - commit <hash> - <date>",
+**Help > About mdb2sql menu**, the same in the 4 versions: "MDB2SQL (Rust)", "Version 1.5.2 - commit <hash> - <date>",
 the runtime line (Rust, Tauri, Svelte, WebView2/WebKitGTK), "Tools: SQLite, DuckDB, mdbtools" with the versions, "ODBC
 driver support, if installed.", author, "License: GPLv2" and the GitHub / GitLab links (the app can only open these two
 addresses).
@@ -198,8 +198,8 @@ Search, `Ctrl+L` log, `Ctrl+Enter` run the SQL or search the terms (in the tab o
 
 ## What the program saves on the computer
 
-- Windows `%LOCALAPPDATA%\mdb2sql\rust-tauri-svelte-1.5.1\mdbtools\`, Linux
-  `~/.local/share/mdb2sql/rust-tauri-svelte-1.5.1/mdbtools/`: the embedded mdbtools, extracted the first time an Access
+- Windows `%LOCALAPPDATA%\mdb2sql\rust-tauri-svelte-1.5.2\mdbtools\`, Linux
+  `~/.local/share/mdb2sql/rust-tauri-svelte-1.5.2/mdbtools/`: the embedded mdbtools, extracted the first time an Access
   file is read with it (not when the Access ODBC driver reads the file; 3 programs + the GPL and LGPL licenses, less
   than 1 MB). Old versions are deleted by themselves.
 - Windows `%TEMP%\mdb2sql-rust-tauri-svelte\`, Linux `/tmp/mdb2sql-rust-tauri-svelte/` (or `$TMPDIR`): the SQLite converted from

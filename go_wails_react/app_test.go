@@ -46,17 +46,17 @@ func TestLicense(t *testing.T) {
 
 func TestGetAppInfo(t *testing.T) {
 	info := NewApp().GetAppInfo()
-	if info.Version != "1.5.1" {
+	if info.Version != "1.5.2" {
 		t.Fatalf("version must come from wails.json info.productVersion, got %q", info.Version)
 	}
-	if got := windowTitle(); got != "mdb2sql 1.5.1 - Go" {
+	if got := windowTitle(); got != "mdb2sql 1.5.2 - Go" {
 		t.Fatalf("window title must carry the wails.json version, got %q", got)
 	}
 	// standard item 3: the open file's name in front of the title, as Python
-	if got := titleFor("DB4.accdb"); got != "DB4.accdb - mdb2sql 1.5.1 - Go" {
+	if got := titleFor("DB4.accdb"); got != "DB4.accdb - mdb2sql 1.5.2 - Go" {
 		t.Fatalf("title with a file open: %q", got)
 	}
-	if got := titleFor(""); got != "mdb2sql 1.5.1 - Go" {
+	if got := titleFor(""); got != "mdb2sql 1.5.2 - Go" {
 		t.Fatalf("title without a file: %q", got)
 	}
 	if !regexp.MustCompile(`^\d+\.\d+`).MatchString(info.Go) {
