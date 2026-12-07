@@ -4,10 +4,15 @@
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
-- Python version: the grid columns are as wide as their content, as in the other three. Each header kept room for the
-  sort arrow; now only the sorted column has it.
+- Python and Zig versions: the grid columns are as wide as their content, the last one too, as in the Tauri and Go
+  versions. Each header kept room for the sort arrow; now only the sorted column has it. The Python version stretched
+  the last column to the edge of the grid.
+- Python version: the Rows box is as high as the search box and the buttons beside it. It was 2 px lower.
 - Rust and Go versions: the table list starts 12 px wider, so the thin scroll bar does not cut the Rows column.
-- Zig version: the Log arrow in the status bar has no box, and the "Columns..." button ends at the edge of the grid.
+- Zig version: the Log arrow in the status bar and the arrow of the Rows box are small and have no box of their own,
+  and the "Columns..." button ends at the edge of the grid. The check boxes of the grid are small (13 px), the names of
+  number columns keep the margin of the values, and in the light theme the table list and the grids are white down to
+  the bottom, not only behind the rows.
 - The four versions have the same colors in the dark and in the light theme. One highlight tone fills the selected
   table, the selected cell and the checked buttons: dark blue with light text in the dark theme, blue with white text
   in the light theme. Thin marks (focus ring, tab underline, links) are light blue in the dark theme. The Python
