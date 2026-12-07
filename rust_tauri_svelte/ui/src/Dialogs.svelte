@@ -44,7 +44,7 @@
           {/each}
           <p class="links">
             {#each aboutInfo.links as [label, url], i}
-              {#if i}/{/if}
+              {#if i}{' / '}{/if}
               <a href={url} title={t('about.linkTip')} onclick={(e) => openLink(e, url)} onauxclick={(e) => e.preventDefault()}>{label}</a>
             {/each}
           </p>

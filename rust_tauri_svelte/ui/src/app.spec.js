@@ -1174,7 +1174,8 @@ test('About: the same lines in the 4 versions, then the two links', async () => 
     'Author: Mauricio Menon',
     'License: GPLv2',
   ]);
-  expect(about.querySelector('.links').textContent.replace(/\s+/g, '')).toBe('GitHub/GitLab');
+  // 06/12 (foto): sem espaco antes da barra saia "GitHub/ GitLab"; o Go mostra "GitHub / GitLab"
+  expect(about.querySelector('.links').textContent.replace(/\s+/g, ' ').trim()).toBe('GitHub / GitLab');
   expect([...about.querySelectorAll('.links a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual(ABOUT.links);
   expect(about.querySelector('dl, .tagline, .version')).toBeNull();
   await fireEvent.click(within(about).getByRole('link', { name: 'GitLab' }));
