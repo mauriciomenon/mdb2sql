@@ -375,7 +375,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
                     var shown = !sel.hidden.isSet(c);
                     ig.igPushID_Int(@intCast(c));
                     ig.igBeginDisabled(shown and last);
-                    if (ig.igCheckbox(name.ptr, &shown)) sel.hidden.setValue(c, !shown);
+                    if (widgets.checkItem(name.ptr, &shown)) sel.hidden.setValue(c, !shown);
                     ig.igEndDisabled();
                     ig.igPopID();
                 }

@@ -15,6 +15,10 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   and the "Columns..." button ends at the edge of the grid. The check boxes of the grid are small (13 px), the names of
   number columns keep the margin of the values, and in the light theme the table list and the grids are white down to
   the bottom, not only behind the rows.
+- Zig version: the check boxes and option buttons of Preferences, Columns and "Only marked" are small (13 px), as in
+  the other versions. The arrow that closes the open Log has no box, as the one in the status bar. The tabs of
+  Preferences have no background: only the chosen one is underlined. A menu item with the keyboard focus has no ring
+  around it.
 - The four versions have the same colors in the dark and in the light theme. One highlight tone fills the selected
   table, the selected cell and the checked buttons: dark blue with light text in the dark theme, blue with white text
   in the light theme. Thin marks (focus ring, tab underline, links) are light blue in the dark theme. The Python

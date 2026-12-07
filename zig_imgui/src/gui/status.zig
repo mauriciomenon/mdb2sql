@@ -115,7 +115,12 @@ pub fn drawLogPanel(app: *App, h: f32) void {
     const visible = ig.igBeginChild_Str("##logpanel", .{ .x = 0, .y = h }, ig.ImGuiChildFlags_Borders, ig.ImGuiWindowFlags_NoScrollbar);
     ig.igPopStyleVar(1);
     if (!visible) return;
-    if (ig.igArrowButton("##logclose", ig.ImGuiDir_Down)) app.setLogOpen(false);
+    // a seta de recolher como a da barra de baixo: pequena, apagada, sem caixa (relatorio 07/12)
+    const fh = ig.igGetFrameHeight();
+    const close = ig.igInvisibleButton("##logclose", .{ .x = fh, .y = fh }, 0);
+    const close_col = ig.igGetColorU32_Col(if (ig.igIsItemHovered(0)) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled, 1);
+    widgets.smallArrow(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(), ig.ImGuiDir_Down, close_col);
+    if (close) app.setLogOpen(false);
     itemTooltip(tr("log_hide"));
     ig.igSameLine(0, -1);
     ig.igAlignTextToFramePadding();

@@ -416,6 +416,16 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // item 17: a caixa de marcar da grade pequena (13 px), como a do Rust e do Go (a do ImGui tem a altura da letra)
     try expectOrder("pub fn drawGrid(", &.{"if (widgets.smallCheckbox(\"##m\", &on)) sel.want_mark = r;"});
     try expectOrder("pub fn smallCheckbox(", &.{ "ig.igInvisibleButton(id,", "const box = px(13);", "ig.ImGuiCol_TextDisabled, 1), px(2), 1, 0);", "if (on.*) ig.igRenderCheckMark(" });
+    // relatorio 07/12, secao 4: caixas e opcoes com rotulo de 13 px (Preferencias, Colunas, "so as marcadas"), nenhuma
+    // do ImGui (28 px); seta do Log aberto sem caixa, como a da barra; menu sem o anel de foco (no Rust e no Go so o
+    // fundo muda); abas das Preferencias sem fundo (o fundo da aba e o da janela, nao o do dialogo): so o sublinhado
+    try std.testing.expectEqual(0, std.mem.count(u8, ui, "ig.igCheckbox("));
+    try std.testing.expectEqual(0, std.mem.count(u8, ui, "ig.igRadioButton_Bool("));
+    try std.testing.expectEqual(0, std.mem.count(u8, ui, "igArrowButton("));
+    try expectOrder("fn choiceItem(", &.{ "const box = px(13);", "ig.igInvisibleButton(label,", "igRenderNavCursor(" });
+    try expectOrder("pub fn drawLogPanel(", &.{ "ig.igInvisibleButton(\"##logclose\",", "widgets.smallArrow(", "app.setLogOpen(false);" });
+    try expectOrder("pub fn drawMenu(", &.{ "ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0);", "ig.igBeginMainMenuBar();" });
+    try expectOrder("pub fn tabItem(", &.{ "ig.igPushStyleColor_U32(ig.ImGuiCol_TabSelected, 0);", "ig.igBeginTabItem(" });
     // item 11: Colunas... encostado na borda da grade
     try expectOrder("fn drawData(", &.{ "const slack = @max(0, ig.igGetCursorScreenPos().x + ig.igGetContentRegionAvail().x - edge) + 1;", "widgets.rightAlign(buttonWidth(tr(\"columns_button\")), 0);", "columnsButton(&app.data_sel);" });
     try expectOrder("fn drawCancelOpen(", &.{ "dbm.screen.escAsksOpen(", "igOpenPopup_Str(title, 0)", "\"cancel_open_ask\"", "tr(\"yes\")", "tr(\"no\")", "focusOnAppear();", "dbm.screen.openAskStep(asking, yes, no or esc)", "if (step.cancel) app.slot.cancel();" });

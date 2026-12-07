@@ -70,10 +70,13 @@ pub fn sizedButton(label: [*:0]const u8, w: f32, primary: bool) bool {
 pub fn tabItem(label: [*:0]const u8, chosen: bool, flags: c_int, pad_y: f32) bool {
     const c = &ig.igGetStyle().*.Colors;
     ig.igPushStyleColor_Vec4(ig.ImGuiCol_Text, c[@intCast(if (chosen) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled)]);
+    // sem fundo: o Tab/TabSelected do tema e o fundo da janela, que no dialogo (PopupBg) virava caixa (relatorio 07/12)
+    ig.igPushStyleColor_U32(ig.ImGuiCol_TabSelected, 0);
+    ig.igPushStyleColor_U32(ig.ImGuiCol_Tab, 0);
     ig.igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, pad_y);
     const open = ig.igBeginTabItem(label, null, flags);
     ig.igPopStyleVar(1);
-    ig.igPopStyleColor(1);
+    ig.igPopStyleColor(3);
     if (open) {
         const a = ig.igGetItemRectMin();
         const b = ig.igGetItemRectMax();
@@ -199,6 +202,49 @@ pub fn smallCheckbox(id: [*:0]const u8, on: *bool) bool {
     ig.ImDrawList_AddRect(dl, a, b, ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1), px(2), 1, 0);
     const pad = @max(1, @trunc(box / 6)); // a margem da marca no Checkbox do ImGui
     if (on.*) ig.igRenderCheckMark(dl, .{ .x = a.x + pad, .y = a.y + pad }, ig.igGetColorU32_Col(ig.ImGuiCol_CheckMark, 1), box - 2 * pad);
+    return pressed;
+}
+
+// Caixa de marcar e opcao com rotulo, 13 px como a smallCheckbox (relatorio 07/12: as do ImGui tem 28 px); a linha
+// tem a altura do quadro, como antes, e o clique vale na caixa e no rotulo
+pub fn checkItem(label: [*:0]const u8, on: *bool) bool {
+    const pressed = choiceItem(label, on.*, false);
+    if (pressed) on.* = !on.*;
+    return pressed;
+}
+
+pub fn radioItem(label: [*:0]const u8, active: bool) bool {
+    return choiceItem(label, active, true);
+}
+
+fn choiceItem(label: [*:0]const u8, on: bool, round: bool) bool {
+    const box = px(13);
+    const s = std.mem.span(label);
+    const shown = s[0 .. std.mem.indexOf(u8, s, "##") orelse s.len];
+    const gap = ig.igGetStyle().*.ItemInnerSpacing.x;
+    const fh = ig.igGetFrameHeight();
+    const pressed = ig.igInvisibleButton(label, .{ .x = box + gap + @max(1, rawWidth(shown)), .y = fh }, 0);
+    const min = ig.igGetItemRectMin();
+    const max = ig.igGetItemRectMax();
+    const dl = ig.igGetWindowDrawList();
+    const a: ig.ImVec2 = .{ .x = @round(min.x), .y = @round(min.y + (fh - box) / 2) };
+    const b: ig.ImVec2 = .{ .x = a.x + box, .y = a.y + box };
+    const bg = ig.igGetColorU32_Col(if (ig.igIsItemActive()) ig.ImGuiCol_FrameBgActive else if (ig.igIsItemHovered(0)) ig.ImGuiCol_FrameBgHovered else ig.ImGuiCol_FrameBg, 1);
+    const edge = ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1);
+    const pad = @max(1, @trunc(box / 6));
+    if (round) {
+        const c: ig.ImVec2 = .{ .x = a.x + box / 2, .y = a.y + box / 2 };
+        ig.ImDrawList_AddCircleFilled(dl, c, box / 2, bg, 0);
+        ig.ImDrawList_AddCircle(dl, c, box / 2, edge, 0, 1, 0);
+        if (on) ig.ImDrawList_AddCircleFilled(dl, c, box / 2 - pad - 1, ig.igGetColorU32_Col(ig.ImGuiCol_CheckMark, 1), 0);
+    } else {
+        ig.ImDrawList_AddRectFilled(dl, a, b, bg, px(2), 0);
+        ig.ImDrawList_AddRect(dl, a, b, edge, px(2), 1, 0);
+        if (on) ig.igRenderCheckMark(dl, .{ .x = a.x + pad, .y = a.y + pad }, ig.igGetColorU32_Col(ig.ImGuiCol_CheckMark, 1), box - 2 * pad);
+    }
+    const ty = min.y + (fh - ig.igGetFontSize()) / 2;
+    ig.ImDrawList_AddText_Vec2(dl, .{ .x = b.x + gap, .y = ty }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), shown.ptr, shown.ptr + shown.len);
+    ig.igRenderNavCursor(.{ .Min = min, .Max = max }, ig.igGetItemID(), 0, 0); // o foco de teclado, como no Checkbox
     return pressed;
 }
 

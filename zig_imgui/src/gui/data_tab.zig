@@ -21,6 +21,7 @@ const buttonWidth = widgets.buttonWidth;
 const sameLineIfFits = widgets.sameLineIfFits;
 const zstr = widgets.zstr;
 const segmented = widgets.segmented;
+const checkItem = widgets.checkItem;
 const GridSel = grid.GridSel;
 const Marking = grid.Marking;
 const drawGrid = grid.drawGrid;
@@ -145,7 +146,7 @@ pub fn drawData(app: *App) void {
     var clb: [780]u8 = undefined;
     const count_line = if (n_marked > 0) std.fmt.bufPrint(&clb,"{s}{s}", .{ rows_line, i18n.fmtCount(&mb, "marked_count", n_marked, .{n_marked}) }) catch rows_line else rows_line;
     const only_l = tr("only_marked");
-    const box_w = if (n_marked > 0) ig.igGetFrameHeight() + st.*.ItemInnerSpacing.x + textWidth(only_l) + 2 * gap else 0;
+    const box_w = if (n_marked > 0) widgets.px(13) + st.*.ItemInnerSpacing.x + textWidth(only_l) + 2 * gap else 0;
     const prev_l = "\u{25C0}##page_prev";
     const next_l = "\u{25B6}##page_next";
     const pager_w = buttonWidth(prev_l) + buttonWidth(next_l) + 2 * gap;
@@ -175,7 +176,7 @@ pub fn drawData(app: *App) void {
         ig.igSameLine(0, -1);
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (box_w - 2 * gap)));
         var only = app.only_marked;
-        if (ig.igCheckbox(only_l, &only)) {
+        if (checkItem(only_l, &only)) {
             app.only_marked = only;
             app.reloadFirstPage();
         }

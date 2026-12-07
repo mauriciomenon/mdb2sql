@@ -34,6 +34,9 @@ pub fn drawMenu(app: *App) void {
     // mockup v8: barra de 30 px (a fonte + 2 x FramePadding.y), linha e barra de cima a partir de y 31; so a barra,
     // os menus abertos ficam com o FramePadding de sempre
     ig.igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, (px(30) - ig.igGetFontSize()) / 2);
+    // sem o anel de foco nos itens (cruzava os vizinhos): o item com foco so muda o fundo, como no Rust e no Go
+    ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0);
+    defer ig.igPopStyleColor(1);
     const bar = ig.igBeginMainMenuBar();
     ig.igPopStyleVar(1);
     if (!bar) return;

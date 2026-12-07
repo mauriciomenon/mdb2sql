@@ -21,6 +21,8 @@ const sameWidth = widgets.sameWidth;
 const sizedButton = widgets.sizedButton;
 const tabItem = widgets.tabItem;
 const faintLine = widgets.faintLine;
+const checkItem = widgets.checkItem;
+const radioItem = widgets.radioItem;
 const textWidth = widgets.textWidth;
 const itemTooltip = widgets.itemTooltip;
 const idLabel = widgets.idLabel;
@@ -162,21 +164,21 @@ pub fn drawPrefs(app: *App) void {
 // Configuracoes > Preferencias, aba Geral: o que o menu Configuracoes tem
 fn prefsGeneral(app: *App, w: *PrefsWindow) void {
     ig.igTextDisabled("%s", tr("menu_theme").ptr);
-    if (ig.igRadioButton_Bool(tr("theme_system"), w.theme == .system)) w.theme = .system;
-    if (ig.igRadioButton_Bool(tr("theme_light"), w.theme == .light)) w.theme = .light;
-    if (ig.igRadioButton_Bool(tr("theme_dark"), w.theme == .dark)) w.theme = .dark;
+    if (radioItem(tr("theme_system"), w.theme == .system)) w.theme = .system;
+    if (radioItem(tr("theme_light"), w.theme == .light)) w.theme = .light;
+    if (radioItem(tr("theme_dark"), w.theme == .dark)) w.theme = .dark;
     faintLine();
     ig.igTextDisabled("%s", tr("menu_language").ptr);
     for (i18n.names, 0..) |n, i| {
         const l: i18n.Lang = @fromBackingInt(@intCast(i));
-        if (ig.igRadioButton_Bool(n, w.lang == l)) w.lang = l;
+        if (radioItem(n, w.lang == l)) w.lang = l;
     }
     faintLine();
     ig.igTextDisabled("%s", tr("menu_search_scope").ptr);
-    if (ig.igRadioButton_Bool(tr("scope_table"), w.data_scope == .table)) w.data_scope = .table;
-    if (ig.igRadioButton_Bool(tr("scope_all"), w.data_scope == .all)) w.data_scope = .all;
+    if (radioItem(tr("scope_table"), w.data_scope == .table)) w.data_scope = .table;
+    if (radioItem(tr("scope_all"), w.data_scope == .all)) w.data_scope = .all;
     faintLine();
-    _ = ig.igCheckbox(tr("menu_show_null"), &w.show_null);
+    _ = checkItem(tr("menu_show_null"), &w.show_null);
     faintLine();
     ig.igTextDisabled("%s", tr("prefs_default_dir").ptr);
     const bw = dialogButtonWidth(&.{ "ok", "cancel", "prefs_choose" });
@@ -189,16 +191,16 @@ fn prefsGeneral(app: *App, w: *PrefsWindow) void {
 // A Pesquisa Avancada: comparacao, escopo e as linhas da entrada que nao viram termo
 fn prefsTerms(w: *PrefsWindow) void {
     ig.igTextDisabled("%s", tr("menu_term_match").ptr);
-    if (ig.igRadioButton_Bool(tr("match_whole"), w.match == .whole)) w.match = .whole;
-    if (ig.igRadioButton_Bool(tr("match_contains"), w.match == .contains)) w.match = .contains;
+    if (radioItem(tr("match_whole"), w.match == .whole)) w.match = .whole;
+    if (radioItem(tr("match_contains"), w.match == .contains)) w.match = .contains;
     faintLine();
     ig.igTextDisabled("%s", tr("scope_label").ptr);
-    if (ig.igRadioButton_Bool(tr("scope_table"), w.scope == .table)) w.scope = .table;
-    if (ig.igRadioButton_Bool(tr("scope_all"), w.scope == .all)) w.scope = .all;
+    if (radioItem(tr("scope_table"), w.scope == .table)) w.scope = .table;
+    if (radioItem(tr("scope_all"), w.scope == .all)) w.scope = .all;
     faintLine();
     ig.igTextDisabled("%s", tr("terms_input_lines").ptr);
-    _ = ig.igCheckbox(tr("terms_ignore_blank"), &w.ignore.blank);
-    _ = ig.igCheckbox(tr("terms_ignore_dash"), &w.ignore.dash);
+    _ = checkItem(tr("terms_ignore_blank"), &w.ignore.blank);
+    _ = checkItem(tr("terms_ignore_dash"), &w.ignore.dash);
 }
 
 // A janela de progresso (Pesquisa Avancada, exportar e Arquivo > Salvar, como o Python): titulo, texto (quebra a linha),
