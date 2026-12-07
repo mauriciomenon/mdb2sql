@@ -41,6 +41,7 @@ class Sidebar:
         self._t(lambda text: self.table_list.headerItem().setText(1, text), "tables.column_rows")
         self.table_list.headerItem().setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.table_list.setRootIsDecorated(False)
+        self.table_list.setAlternatingRowColors(True)  # listras como a grade e as outras 3 (revisao 07/12)
         self.table_list.setUniformRowHeights(True)
         self.table_list.setAllColumnsShowFocus(True)
         # selecao como faixa de destaque comum na linha inteira (o estilo windows11 desenha um cinza quase igual ao

@@ -120,6 +120,8 @@ def test_open_lists_tables_and_loads_first(window: MainWindow) -> None:
     assert [header.text(0), header.text(1)] == ["Table", "Rows"]
     assert [window.table_list.topLevelItem(i).text(1) for i in range(2)] == ["0", "3"]
     assert window.table_list.topLevelItem(1).textAlignment(1) & Qt.AlignmentFlag.AlignRight
+    # listras na lista de tabelas e na de "Todas as tabelas", como a grade e as outras 3 (revisao 07/12)
+    assert window.table_list.alternatingRowColors() and window.found_list.alternatingRowColors()
     assert window.status_label.text() == "Loaded: people.duckdb (2 tables)"
     assert window.reader_label.text() == "Opened via DuckDB"  # fixo a direita da barra de baixo
     assert window.windowTitle() == "people.duckdb - mdb2sql 1.5.2 - Python"

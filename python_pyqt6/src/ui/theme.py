@@ -39,7 +39,7 @@ QTabBar::tab {{ background: transparent; color: {muted}; border: none; border-bo
   padding: 5px 12px; }}
 QTabBar::tab:hover {{ color: {text}; }}
 QTabBar::tab:selected {{ color: {text}; border-bottom-color: {mark}; }}
-QTreeView, QTableView {{ background: {list}; alternate-background-color: {row_alt}; border: 1px solid {border};
+QTreeView, QTableView, QListView {{ background: {list}; alternate-background-color: {row_alt}; border: 1px solid {border};
   border-radius: 4px; gridline-color: {line}; selection-background-color: {accent};
   selection-color: {accent_text}; }}
 QTreeView::item {{ padding: 4px 4px; border-bottom: 1px solid {line}; border-right: 1px solid {line}; }}

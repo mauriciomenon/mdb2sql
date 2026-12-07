@@ -205,6 +205,11 @@ pub fn smallCheckbox(id: [*:0]const u8, on: *bool) bool {
     return pressed;
 }
 
+// Enter de um campo de uma linha sem o Ctrl: o Ctrl+Enter e o atalho global do SQL (revisao 07/12)
+pub fn plainEnter(submitted: bool) bool {
+    return submitted and !ig.igGetIO_Nil().*.KeyCtrl;
+}
+
 // Caixa de marcar e opcao com rotulo, 13 px como a smallCheckbox (relatorio 07/12: as do ImGui tem 28 px); a linha
 // tem a altura do quadro, como antes, e o clique vale na caixa e no rotulo
 pub fn checkItem(label: [*:0]const u8, on: *bool) bool {

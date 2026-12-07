@@ -8,6 +8,7 @@ const capture_on = @import("build_options").capture;
 const App = @import("app.zig").App;
 const widgets = @import("widgets.zig");
 const selectable = widgets.selectable;
+const plainEnter = widgets.plainEnter;
 const selectedText = widgets.selectedText;
 const textWidth = widgets.textWidth;
 const tooltip = widgets.tooltip;
@@ -28,7 +29,7 @@ pub fn drawTables(app: *App) void {
     ig.igSetNextItemWidth(-1);
     // filtra 300 ms depois da ultima tecla; Enter filtra na hora
     var hb: [96]u8 = undefined;
-    if (ig.igInputTextWithHint("##filter", i18n.fmtCountZ(&hb, "filter_tables", app.db.table_names.len, .{app.db.table_names.len}), &app.table_filter, app.table_filter.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null)) {
+    if (plainEnter(ig.igInputTextWithHint("##filter", i18n.fmtCountZ(&hb, "filter_tables", app.db.table_names.len, .{app.db.table_names.len}), &app.table_filter, app.table_filter.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null))) {
         app.table_filter_wait.due = null;
         app.table_filter_applied = app.table_filter;
     } else if (ig.igIsItemEdited()) app.table_filter_wait.edited(ig.igGetTime());

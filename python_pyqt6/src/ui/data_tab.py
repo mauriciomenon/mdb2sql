@@ -110,6 +110,7 @@ class DataTab:
         # pesquisa em todas as tabelas: lista "TABELA (linhas encontradas)" no lugar da grade; escolher uma abre
         # essa tabela com a mesma pesquisa
         self.found_list = QListWidget()
+        self.found_list.setAlternatingRowColors(True)  # listras como no Go e no Rust (revisao 07/12)
         self._t(self.found_list.setAccessibleName, "search.found_name")
         self.found_list.itemClicked.connect(self.open_found_table)
         self.found_list.itemActivated.connect(self.open_found_table)  # Enter

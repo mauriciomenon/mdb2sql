@@ -426,6 +426,10 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try expectOrder("pub fn drawLogPanel(", &.{ "ig.igInvisibleButton(\"##logclose\",", "widgets.smallArrow(", "app.setLogOpen(false);" });
     try expectOrder("pub fn drawMenu(", &.{ "ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0);", "ig.igBeginMainMenuBar();" });
     try expectOrder("pub fn tabItem(", &.{ "ig.igPushStyleColor_U32(ig.ImGuiCol_TabSelected, 0);", "ig.igBeginTabItem(" });
+    // revisao 07/12: o Ctrl+Enter e so do SQL (atalho global); nos 3 campos de uma linha so o Enter sem Ctrl age, como
+    // no Go e no Rust (abria o caminho, buscava ou filtrava e ainda rodava o SQL)
+    try std.testing.expectEqual(3, std.mem.count(u8, ui, "if (plainEnter(ig.igInputTextWithHint(\"##"));
+    try expectOrder("pub fn plainEnter(", &.{"return submitted and !ig.igGetIO_Nil().*.KeyCtrl;"});
     // item 11: Colunas... encostado na borda da grade
     try expectOrder("fn drawData(", &.{ "const slack = @max(0, ig.igGetCursorScreenPos().x + ig.igGetContentRegionAvail().x - edge) + 1;", "widgets.rightAlign(buttonWidth(tr(\"columns_button\")), 0);", "columnsButton(&app.data_sel);" });
     try expectOrder("fn drawCancelOpen(", &.{ "dbm.screen.escAsksOpen(", "igOpenPopup_Str(title, 0)", "\"cancel_open_ask\"", "tr(\"yes\")", "tr(\"no\")", "focusOnAppear();", "dbm.screen.openAskStep(asking, yes, no or esc)", "if (step.cancel) app.slot.cancel();" });

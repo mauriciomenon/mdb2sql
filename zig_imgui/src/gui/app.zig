@@ -28,6 +28,7 @@ const state = @import("state.zig");
 const Msg = status.Msg;
 const PrefsWindow = dialogs.PrefsWindow;
 const button = widgets.button;
+const plainEnter = widgets.plainEnter;
 const px = widgets.px;
 const sameWidth = widgets.sameWidth;
 const sizedButton = widgets.sizedButton;
@@ -338,7 +339,7 @@ pub const App = struct {
         const buttons = 2 * bw + 2 * ig.igGetStyle().*.ItemSpacing.x;
         ig.igSetNextItemWidth(ig.igGetContentRegionAvail().x - buttons);
         // ElideLeft: caminho maior que a linha perde o comeco (com ...), nunca o nome do arquivo
-        if (ig.igInputTextWithHint("##path", tr("path_hint"), &app.path, app.path.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue | ig.ImGuiInputTextFlags_ElideLeft, null, null)) app.openTyped();
+        if (plainEnter(ig.igInputTextWithHint("##path", tr("path_hint"), &app.path, app.path.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue | ig.ImGuiInputTextFlags_ElideLeft, null, null))) app.openTyped();
         ig.igSameLine(0, -1);
         ig.igBeginDisabled(app.opening());
         if (sizedButton(tr("open"), bw, false)) app.want_browse = true;

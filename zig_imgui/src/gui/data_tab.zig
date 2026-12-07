@@ -14,6 +14,7 @@ const fitLine = widgets.fitLine;
 const textSlice = widgets.textSlice;
 const selectable = widgets.selectable;
 const button = widgets.button;
+const plainEnter = widgets.plainEnter;
 const textWidth = widgets.textWidth;
 const tooltip = widgets.tooltip;
 const itemTooltip = widgets.itemTooltip;
@@ -56,7 +57,7 @@ pub fn drawData(app: *App) void {
     }
     ig.igSetNextItemWidth(dbm.gridtools.searchWidth(ig.igGetContentRegionAvail().x, ig.igGetFontSize() * 8, selector_w + 3 * gap, tail_w));
     // busca 300 ms depois da ultima tecla; Enter busca na hora
-    if (ig.igInputTextWithHint("##search", tr("search"), &app.search, app.search.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null)) {
+    if (plainEnter(ig.igInputTextWithHint("##search", tr("search"), &app.search, app.search.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null))) {
         app.runSearch();
     } else if (ig.igIsItemEdited()) app.search_wait.edited(ig.igGetTime());
     itemTooltip(tr("search_rule"));
