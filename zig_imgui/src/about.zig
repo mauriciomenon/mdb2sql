@@ -429,7 +429,9 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // revisao 07/12: o Ctrl+Enter e so do SQL (atalho global); nos 3 campos de uma linha so o Enter sem Ctrl age, como
     // no Go e no Rust (abria o caminho, buscava ou filtrava e ainda rodava o SQL)
     try std.testing.expectEqual(3, std.mem.count(u8, ui, "if (plainEnter(ig.igInputTextWithHint(\"##"));
-    try expectOrder("pub fn plainEnter(", &.{"return submitted and !ig.igGetIO_Nil().*.KeyCtrl;"});
+    try expectOrder("pub fn plainEnter(", &.{"return submitted and !ig.igIsKeyDown_Nil(ig.ImGuiMod_Ctrl);"});
+    // o ImGuiIO e tipo opaco no cimgui: igGetIO_Nil().* nao compila no exe (o teste nao compila a interface)
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "igGetIO_Nil().*") == null);
     // dono 07/12: a espera da barra de baixo pela regra testada em screen.zig (tabela e pagina so depois de 1 s)
     try expectOrder("pub fn drawStatus(", &.{"if (app.slot.busy() and elapsed > dbm.screen.busyShowsAfter(app.slot.req.kind)) {"});
     // item 11: Colunas... encostado na borda da grade
