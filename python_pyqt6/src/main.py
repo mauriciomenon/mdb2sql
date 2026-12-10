@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 # Entry point da aplicacao PyQt6 - cria janela e inicia event loop
 # !T: sys.argv allows CLI args, QApplication manages event loop and system resources
@@ -62,7 +61,7 @@ def main():
     # Configuracoes > Tema gravado na execucao anterior (sistema, claro ou escuro)
     apply_theme(str(app_settings().value("theme", "system")))
     # Tema "sistema": o Windows trocou entre claro e escuro com o programa aberto, as cores do app trocam junto
-    app.styleHints().colorSchemeChanged.connect(lambda _scheme: apply_theme(str(app_settings().value("theme", "system"))))
+    app.styleHints().colorSchemeChanged.connect(lambda _: apply_theme(str(app_settings().value("theme", "system"))))
     # os textos do proprio Qt (menu de contexto dos campos) no idioma escolhido; trocam junto com Configuracoes > Idioma
     load_qt_texts(language)
 

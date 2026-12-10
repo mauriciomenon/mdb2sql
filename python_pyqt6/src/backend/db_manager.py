@@ -108,7 +108,7 @@ def reads_only(query: str) -> bool:
         try:
             explained = duckdb.extract_statements(inner)
         except duckdb.Error:
-            return False  # o de dentro nao e um comando: EXPLAIN ANALYZE (FORMAT JSON) COPY ... TO o motor roda (cubic 1.5.1)
+            return False  # o de dentro nao e comando: EXPLAIN ANALYZE (FORMAT JSON) COPY ... TO roda (cubic 1.5.1)
         return len(explained) == 1 and reads_only(inner)
     except duckdb.ParserException:
         return True  # erro de sintaxe: a consulta roda e mostra o erro do motor

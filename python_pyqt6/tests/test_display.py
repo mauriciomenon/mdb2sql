@@ -33,16 +33,13 @@ def test_user_choice_is_respected() -> None:
     assert decide({"QT_QPA_PLATFORM": "offscreen"}, "", []) == (None, None)
 
 
-@pytest.mark.parametrize(
-    ("release", "command", "distro"),
-    [
-        (DEBIAN, "sudo apt install xwayland", "Debian GNU/Linux 13 (trixie)"),
-        (UBUNTU, "sudo apt install xwayland", "Ubuntu 24.04.3 LTS"),
-        (FEDORA, "sudo dnf install xorg-x11-server-Xwayland", "Fedora Linux 43 (Workstation Edition)"),
-        (ARCH, "sudo pacman -S xorg-xwayland", "Arch Linux"),
-        (SUSE, "sudo zypper install xwayland", "openSUSE Tumbleweed"),
-    ],
-)
+@pytest.mark.parametrize(("release", "command", "distro"), [
+    (DEBIAN, "sudo apt install xwayland", "Debian GNU/Linux 13 (trixie)"),
+    (UBUNTU, "sudo apt install xwayland", "Ubuntu 24.04.3 LTS"),
+    (FEDORA, "sudo dnf install xorg-x11-server-Xwayland", "Fedora Linux 43 (Workstation Edition)"),
+    (ARCH, "sudo pacman -S xorg-xwayland", "Arch Linux"),
+    (SUSE, "sudo zypper install xwayland", "openSUSE Tumbleweed"),
+])
 def test_no_x_server_falls_back_to_wayland_with_the_distro_command(release, command, distro) -> None:
     platform, notice = decide(WAYLAND, release, [])
     assert platform == "xcb;wayland" and notice == Notice(
@@ -52,15 +49,10 @@ def test_no_x_server_falls_back_to_wayland_with_the_distro_command(release, comm
     assert notice.text() == f"X11 unavailable; using Wayland.\nX server not set (DISPLAY)\n{distro}: {command}"
 
 
-@pytest.mark.parametrize(
-    ("release", "command"),
-    [
-        (DEBIAN, "sudo apt install libxcb1 libegl1"),
-        (FEDORA, "sudo dnf install libxcb libglvnd-egl"),
-        (ARCH, "sudo pacman -S libxcb libglvnd"),
-        (SUSE, "sudo zypper install libxcb1 libEGL1"),
-    ],
-)
+@pytest.mark.parametrize(("release", "command"), [
+    (DEBIAN, "sudo apt install libxcb1 libegl1"), (FEDORA, "sudo dnf install libxcb libglvnd-egl"),
+    (ARCH, "sudo pacman -S libxcb libglvnd"), (SUSE, "sudo zypper install libxcb1 libEGL1"),
+])
 def test_missing_libraries_are_named_with_their_packages(release, command) -> None:
     platform, notice = decide(X11, release, ["libxcb.so.1", "libEGL.so.1"])
     assert platform == "xcb;wayland" and notice.command == command
@@ -115,3 +107,4 @@ def test_warning_dialog_command_copy_and_help_link(qtbot) -> None:
 
 def test_without_a_saved_language_the_app_is_in_portuguese() -> None:
     assert i18n.DEFAULT == "pt_BR" and i18n.set_language("klingon") == "pt_BR"  # dono 07/12
+    i18n.set_language("en")  # os outros testes contam com o ingles do conftest

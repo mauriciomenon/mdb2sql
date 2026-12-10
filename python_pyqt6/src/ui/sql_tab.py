@@ -9,14 +9,14 @@ from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPlainTextEdit, QSplitte
 from backend.sql_templates import sql_templates
 from shared.i18n import counted, tr
 from ui.table_model import TableModel
-from ui.top_bar import bar_width
+from ui.top_bar import CONTROL_HEIGHT, bar_width
 
 
 class BarButton(QToolButton):
     """Botao da linha da aba SQL (Modelos..., Executar): a largura comum dos botoes do app, a qualquer fonte."""
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt)
-        return QSize(bar_width(self.fontMetrics()), super().sizeHint().height())
+        return QSize(bar_width(self.fontMetrics()), CONTROL_HEIGHT)
 
 
 class SqlTab:
@@ -50,12 +50,12 @@ class SqlTab:
         self.sql_info.setWordWrap(True)
         self._copy_menu_on(self.sql_info)
         sql_bar = QHBoxLayout()
-        sql_bar.addWidget(self.sql_info, 1)
         sql_bar.addWidget(self.templates_button)
         sql_bar.addWidget(run_button)
+        sql_bar.addWidget(self.sql_info, 1)
         editor = QWidget()
         editor_layout = QVBoxLayout(editor)
-        editor_layout.setContentsMargins(0, 0, 0, 4)
+        editor_layout.setContentsMargins(6, 4, 6, 4)
         editor_layout.setSpacing(6)  # o botao Executar nao encosta na caixa do SQL
         editor_layout.addWidget(self.sql_edit)
         editor_layout.addLayout(sql_bar)

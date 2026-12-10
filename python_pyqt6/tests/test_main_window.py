@@ -3,9 +3,10 @@ from pathlib import Path
 
 import pytest
 from PyQt6.QtCore import QSettings, QSize, Qt
-from PyQt6.QtGui import QGuiApplication, QTextCursor
-from PyQt6.QtWidgets import QAbstractButton, QApplication, QFileDialog, QLabel, QProgressDialog, QWidget
+from PyQt6.QtGui import QGuiApplication, QStandardItemModel, QTextCursor
+from PyQt6.QtWidgets import QAbstractButton, QApplication, QFileDialog, QLabel, QProgressDialog, QTableView, QWidget
 
+from ui import theme
 from ui.dialogs import ColumnsDialog, grid_columns
 from ui.main_window import MainWindow
 
@@ -121,7 +122,7 @@ def test_open_lists_tables_and_loads_first(window: MainWindow) -> None:
     assert [window.table_list.topLevelItem(i).text(1) for i in range(2)] == ["0", "3"]
     assert window.table_list.topLevelItem(1).textAlignment(1) & Qt.AlignmentFlag.AlignRight
     # listras na lista de tabelas e na de "Todas as tabelas", como a grade e as outras 3 (revisao 07/12)
-    assert window.table_list.alternatingRowColors() and window.found_list.alternatingRowColors()
+    assert all(w.alternatingRowColors() for w in (window.table_list, window.found_list, window.terms_found))
     assert window.status_label.text() == "Loaded: people.duckdb (2 tables)"
     assert window.reader_label.text() == "Opened via DuckDB"  # fixo a direita da barra de baixo
     assert window.windowTitle() == "people.duckdb - mdb2sql 1.5.2 - Python"
@@ -238,8 +239,8 @@ def test_select_sort_search_and_copy(qtbot, window: MainWindow) -> None:
         return [view.style().pixelMetric(m, None, view) for m in (QStyle.PixelMetric.PM_FocusFrameHMargin,
                                                                   QStyle.PixelMetric.PM_HeaderMargin)]
     grid, header = margins(window.data_table), margins(window.schema_table)
-    assert [b - a for a, b in zip(grid, header)] == [6, 6]
-    assert window.schema_table.horizontalHeader().style() is window.schema_table.style()
+    # item 20 (agy 07/12): o cabecalho anda pelo padding do QSS, nao pelo PM_HeaderMargin (que so alargava a secao)
+    assert [b - a for a, b in zip(grid, header)] == [6, 0]
 
     # numeros ordenam como numeros (10 > 2), nao como texto
     window.data_table.sortByColumn(0, Qt.SortOrder.DescendingOrder)
@@ -257,6 +258,23 @@ def test_select_sort_search_and_copy(qtbot, window: MainWindow) -> None:
     window.data_table.selectAll()
     window.copy_selection()
     assert QApplication.clipboard().text() == "10\tcarla\t7.25"
+    theme.apply(False)  # o QSS do app, como no main.py; o 1o titulo do Schema ("Column") numa grade comum igual
+    plain, model, schema_head = QTableView(), QStandardItemModel(0, 1), window.schema_table.horizontalHeader()
+    model.setHorizontalHeaderLabels(["Column"])
+    plain.setModel(model)
+    qtbot.addWidget(plain)
+    plain.setFont(window.schema_table.font())
+    plain.setSortingEnabled(True)
+    plain.horizontalHeader().setDefaultAlignment(schema_head.defaultAlignment())
+    plain.show()
+
+    def title(head):  # nos pixels, onde o texto do 1o titulo comeca; e a largura pedida pela secao
+        image, size = head.grab().toImage(), head.sectionSize(0)
+        back = image.pixelColor(size - 3, 3).lightness()
+        return next(x for x in range(size - 2) for y in range(2, head.height() - 3)
+                    if abs(image.pixelColor(x, y).lightness() - back) > 60), head.sectionSizeHint(0)
+    (at, hint), (plain_at, plain_hint) = title(schema_head), title(plain.horizontalHeader())
+    assert (at - plain_at, hint - plain_hint) == (6, 12)  # o titulo 6 px depois; a secao 6 px maior de cada lado
 
     # PR 32 (bots): a pagina da aba Schema e a caixa WholeRows (schema_table.box); copiar ali nao copiava nada
     window.tabs.setCurrentWidget(window.schema_table.box)
@@ -395,19 +413,17 @@ def test_data_tab_has_one_line_then_filters_grid_and_table_line(qtbot, window: M
     widgets = [page.itemAt(i).widget() or page.itemAt(i).layout() for i in range(page.count())]
     assert widgets[1:] == [window.filters_bar, window.data_stack, window.info_row]
     # a linha da tabela, as paginas ◀ ▶ (13 h) e, so com marcadas, "So as marcadas"
-    # 1.5.2 (dono 05/12): as setas logo depois do texto, como nas outras 3 (ficavam na ponta direita); a caixa a direita
-    assert [window.info_row.itemAt(i).widget() for i in range(5)] == [window.info_label, *window.page_buttons, None,
-                                                                     window.only_marked_box]
-    assert window.info_row.itemAt(3).spacerItem() is not None
-    # o texto ocupa so a largura dele (e ainda quebra a linha na janela estreita): as setas ficam encostadas nele
+    # dono 09/12: as setas fixas na ponta direita (nao andam com o texto), a caixa logo antes, como nas outras 3
+    assert [window.info_row.itemAt(i).widget() for i in range(5)] == [window.info_label, None, window.only_marked_box,
+                                                                     *window.page_buttons]
+    assert window.info_row.itemAt(1).spacerItem() is not None and window.info_row.stretch(0) > window.info_row.stretch(1)
+    # o texto ocupa so a largura dele (e ainda quebra a linha na janela estreita)
     window.info_label.setText("people: rows 1 to 3 of 3")
     assert window.info_label.wordWrap() and window.info_label.maximumWidth() == (
         window.info_label.fontMetrics().horizontalAdvance("people: rows 1 to 3 of 3") + 6 + 6 + 4)
     # botoes com aparencia de texto (seta do Log, Copiar tudo, Cancelar da abertura): sem caixa no tema do app
-    from ui import theme
-
     assert "QToolButton[autoRaise=\"true\"] { background: transparent; border: none;" in theme.SHEET.replace("{{", "{")
-    assert all(b.autoRaise() for b in (window.log_toggle, window.log_collapse, window.log_copy_button, window.open_cancel))
+    assert all(getattr(window, n).autoRaise() for n in ("log_toggle", "log_collapse", "log_copy_button", "open_cancel"))
     assert window.filters_bar.isHidden()
     _reloaded(qtbot, window, lambda: window.add_filter("name", "Ana"))
     assert not window.filters_bar.isHidden()
@@ -970,12 +986,14 @@ def test_sorted_column_gets_room_for_the_arrow_in_grids_that_sort_without_reload
 
 
 def test_grids_end_on_a_whole_row_at_any_height(window: MainWindow, qtbot) -> None:
-    # dono 05/12 (C7): a grade termina numa linha inteira em qualquer altura da janela; a moldura fecha nela e a sobra
-    # (menos de uma linha) fica vazia embaixo
+    # dono 05/12 (C7): a grade termina numa linha inteira em qualquer altura; a moldura fecha nela, a sobra fica embaixo
     view = window.data_table
     box = view.parentWidget()
     row = view.verticalHeader().defaultSectionSize()
-    for height in (403, 371, 290):
+    # item 8 (revisores 07/12): ja ao abrir a 1a tabela (o cabecalho chega com ela), sem redimensionar a janela
+    assert view.viewport().height() % row == 0 and 0 <= box.height() - view.height() < row
+    assert view.horizontalScrollBarPolicy().name == "ScrollBarAlwaysOn" and "QScrollBar:horizontal {{ height: 5px;" in theme.SHEET
+    for height in (403, 371, 290, view.height() - view.viewport().height() + row // 2):  # PR 32: menos de 1 linha
         box.resize(box.width(), height)
         qtbot.waitUntil(lambda: view.viewport().height() % row == 0, timeout=2000)
         assert (view.y(), view.width()) == (0, box.width()) and 0 <= box.height() - view.height() < row, height
@@ -1000,8 +1018,9 @@ def test_theme_uses_the_fixed_colors_of_the_four_versions(qapp) -> None:
         assert [palette.color(r).name() for r in (role.Window, role.Base, role.AlternateBase, role.Highlight,
                                                   role.HighlightedText)] == [window, base, stripe, fill, fill_text]
         sheet = qapp.styleSheet()
-        assert f"QTabBar::tab:selected {{ color: {palette.color(role.Text).name()}; border-bottom-color: {mark}; }}" in sheet
-        assert f"gridline-color: {line};" in sheet and f"border-bottom: 1px solid {line}; border-right: 1px solid {line};" in sheet
+        assert f"tab:selected {{ color: {palette.color(role.Text).name()}; border-bottom-color: {mark}; }}" in sheet
+        assert f"gridline-color: {line};" in sheet
+        assert f"border-bottom: 1px solid {line}; border-right: 1px solid {line};" in sheet
         assert f"QTableView::item:selected {{ background: {fill}; color: {fill_text}; }}" in sheet  # C5: celula cheia
         assert f"checked {{ background: {fill}; color: {fill_text}; border-color: {fill}; }}" in sheet
         assert f"hover {{ border-color: {mark}; }}" in sheet
@@ -1612,6 +1631,7 @@ def test_data_tab_pages_with_previous_and_next(qtbot, tmp_path: Path) -> None:
     qtbot.addWidget(win)
     win.show()
     win.open_database(db_file)
+    assert win.progress.isVisible()  # abrir o arquivo mostra a espera na hora; tabela e pagina so depois de 1 s
     qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
     previous, following = win.page_buttons
     assert [previous.text(), following.text()] == ["◀", "▶"] and previous.toolTip() == "Previous page"
@@ -1629,6 +1649,10 @@ def test_data_tab_pages_with_previous_and_next(qtbot, tmp_path: Path) -> None:
     assert win.info_label.text() == "big: rows 1 to 1,000 of 2,550" and win.progress.isHidden()
     qtbot.waitUntil(lambda: win.loaded_offset == 1000 and win._busy == 0, timeout=30000)
     assert win.data_table.columnWidth(1) == 77
+    assert not win.fit_widths  # uma pagina pedida e outra tabela escolhida antes da resposta: a outra tabela se ajusta
+    win._reset_view("other")
+    assert win.fit_widths
+    win._reset_view("big")
     assert state() == ("big: rows 1,001 to 2,000 of 2,550", "1000", 1000, True, True)
     _reloaded(qtbot, win, following.click)
     assert state() == ("big: rows 2,001 to 2,550 of 2,550", "2000", 550, True, False)  # a ultima, incompleta
@@ -1645,6 +1669,9 @@ def test_data_tab_pages_with_previous_and_next(qtbot, tmp_path: Path) -> None:
     assert state() == ("big: rows 1,001 to 1,275 of 1,275 found, 1 marked", "2549", 275, True, False)
     _reloaded(qtbot, win, lambda: win.limit_combo.setCurrentIndex(0))  # trocar Linhas tambem volta a pagina 1
     assert state()[0] == "big: rows 1 to 100 of 1,275 found, 1 marked" and not previous.isEnabled()
+    win.loading_name, win.fit_widths = "big", False  # fechar o banco no meio da carga: nada do banco fechado sobra
+    win._clear_database()
+    assert (win.loading_name, win.fit_widths) == ("", True)
 
 
 def test_scope_change_keeps_the_page_and_the_line_always_names_the_rows_shown(qtbot, tmp_path: Path) -> None:
@@ -1680,7 +1707,8 @@ def test_scope_change_keeps_the_page_and_the_line_always_names_the_rows_shown(qt
                    win.default_scope_actions["table"]):
         action.trigger()
         qtbot.wait(10)
-        assert shown() == ("big: rows 101 to 200 of 1,050", "101") and win.data_stack.currentWidget() is win.data_table.box
+        assert shown() == ("big: rows 101 to 200 of 1,050", "101")
+        assert win.data_stack.currentWidget() is win.data_table.box
     assert win._table_request == request and following.isEnabled()  # nada recarregado: a pagina ficou
 
     def agree() -> None:
@@ -1849,6 +1877,9 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
 
     win.terms_found.selectionModel().select(win.terms_found.model().index(1, 0),
                                             QItemSelectionModel.SelectionFlag.ClearAndSelect)
+    assert win.progress.isHidden() and win.terms_model.columns == ["txt"]  # a grade fica; a espera so depois de 1 s
+    win.busy_timer.timeout.emit()
+    assert win.terms_info.text() == "Loading pts" and win.progress.isVisible()
     qtbot.waitUntil(lambda: win._busy == 0 and win.terms_model.columns[:1] == ["RTUNO"], timeout=30000)
     proxy = win.terms_proxy
     # so as colunas da tabela (sem Termo: BRIEF 19 d), cada linha uma vez, na ordem do 1o termo que a achou
@@ -2087,22 +2118,20 @@ def test_column_headers_and_table_names_are_not_cut(qtbot, tmp_path: Path) -> No
 
     header = win.data_table.horizontalHeader()
     metrics = header.fontMetrics()
+    widths = [win.data_table.columnWidth(c) for c in range(5)]
     for column, name in enumerate(win.table_model.columns[:3]):
         # largura da secao >= largura do nome da coluna (o valor 1 e curto: so o nome define a largura)
         assert win.data_table.columnWidth(column) >= metrics.horizontalAdvance(name), name
-        # 1.5.2 (dono 05/12, item 16): coluna justa como no Rust e no Go: o Qt reservava o lugar da seta de ordenar em
-        # todo cabecalho (sectionSizeHint); agora so a coluna ordenada tem esse lugar
-        assert win.data_table.columnWidth(column) < header.sectionSizeHint(column), name
+        # dono 07/12: o lugar da seta em toda coluna da aba Dados (sectionSizeHint), o titulo nunca cortado
+        assert win.data_table.columnWidth(column) >= header.sectionSizeHint(column), name
         assert win.table_model.headerData(column, Qt.Orientation.Horizontal, Qt.ItemDataRole.ToolTipRole).startswith(name)
-    header.setSortIndicator(1, Qt.SortOrder.AscendingOrder)
-    qtbot.waitUntil(lambda: win.data_table.columnWidth(1) >= header.sectionSizeHint(1), timeout=5000)
-    assert win.data_table.columnWidth(0) < header.sectionSizeHint(0)  # as outras seguem justas
-    header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
-    qtbot.waitUntil(lambda: win._busy == 0 and win.data_table.columnWidth(1) < header.sectionSizeHint(1), timeout=5000)
+    for column in (1, -1):  # ordenar e voltar a ordem da tabela: nenhuma largura muda
+        _reloaded(qtbot, win, lambda c=column: header.setSortIndicator(c, Qt.SortOrder.AscendingOrder))
+        assert [win.data_table.columnWidth(c) for c in range(5)] == widths
     # valor de 70 caracteres inteiro (sem "..."): largura >= texto + margens da celula
     cell_metrics = win.data_table.fontMetrics()
-    assert win.data_table.columnWidth(4) >= cell_metrics.horizontalAdvance(value70) + 6
-    assert win.data_table.columnWidth(3) == 1200  # so acima de 1200 px corta (texto inteiro na dica)
+    assert widths[4] >= cell_metrics.horizontalAdvance(value70) + 6
+    assert widths[3] == 1200  # so acima de 1200 px corta (texto inteiro na dica)
     assert win.table_list.topLevelItem(0).toolTip(0) == table
     # nome de tabela nunca vira "...": o painel cabe o nome mais longo do DB4 inteiro; acima de 35% da janela,
     # rolagem horizontal na lista (o nome continua inteiro)
@@ -2113,7 +2142,7 @@ def test_column_headers_and_table_names_are_not_cut(qtbot, tmp_path: Path) -> No
     qtbot.waitUntil(lambda: win.tables_dock.width() >= round(win.width() * 0.35) - 8, timeout=3000)
     assert list_metrics.horizontalAdvance(table) > win.tables_dock.width()  # nome maior que o limite
     qtbot.waitUntil(lambda: win.table_list.horizontalScrollBar().maximum() > 0, timeout=3000)
-    assert win.info_label.toolTip() == win.info_label.text()
+    assert win.info_label.toolTip() == win.info_label.text().replace("\u200b", "")  # sem os pontos de quebra
 
 
 def test_results_of_the_previous_database_are_dropped(qtbot, window: MainWindow, people_db: Path, monkeypatch) -> None:
@@ -2337,10 +2366,9 @@ def test_header_menu_fits_hides_and_shows_columns(qtbot, window: MainWindow) -> 
     window.data_table.sortByColumn(0, Qt.SortOrder.DescendingOrder)
     table.setColumnWidth(0, narrow)
     table.setColumnWidth(1, narrow)
-    # 1.5.2 (item 16): colunas justas; a ordenada (id) e a unica com o lugar da seta, entao fica mais larga que antes
-    # de ordenar (era igual: o Qt reservava o lugar da seta em todas)
+    # dono 07/12: na aba Dados o lugar da seta fica em toda coluna: ajustar da a mesma largura com e sem ordem
     with_arrow = table.horizontalHeader().sectionSizeHint(0)
-    assert with_arrow > fitted[0] and with_arrow > narrow
+    assert with_arrow == fitted[0] and with_arrow > narrow
     _header_action(window, 0, "Size column to fit").trigger()
     assert [table.columnWidth(c) for c in range(2)] == [with_arrow, narrow]
     _header_action(window, 0, "Size all columns to fit").trigger()

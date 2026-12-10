@@ -197,7 +197,8 @@ class LogPanel:
     def status_menu(self, label: QLabel) -> QMenu:
         menu = QMenu(self)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        copy = menu.addAction(tr("action.copy"), lambda: QGuiApplication.clipboard().setText(label.text()))
+        text = label.text().replace("\u200b", "")  # sem os pontos de quebra do FitLabel
+        copy = menu.addAction(tr("action.copy"), lambda: QGuiApplication.clipboard().setText(text))
         copy.setEnabled(bool(label.text()))
         menu.addAction(self.log_action)
         return menu

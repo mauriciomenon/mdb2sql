@@ -5,44 +5,42 @@
 # !T: its horizontally expanding items (the search field), like the Go/Wails flex bar
 
 from PyQt6.QtCore import QPoint, QRect, QSize, Qt
-from PyQt6.QtGui import QColor, QPainter, QPalette
+from PyQt6.QtGui import QColor, QFontMetrics, QPainter, QPalette
 from PyQt6.QtWidgets import (
-    QLabel,
-    QLayout,
-    QLayoutItem,
-    QLineEdit,
-    QSizePolicy,
-    QStyle,
-    QStyledItemDelegate,
-    QStyleOptionFrame,
-    QTabBar,
-    QTableView,
-    QWidget,
+    QLabel, QLayout, QLayoutItem, QLineEdit, QSizePolicy, QStackedWidget,
+    QStyle, QStyledItemDelegate, QStyleOptionFrame, QTabBar, QTableView, QWidget,
 )
 
 
 class WholeRows(QWidget):
-    """Da a grade uma altura de linhas inteiras (dono 05/12): a moldura fecha na ultima linha inteira e a sobra da
-    altura, menos de uma linha, fica vazia embaixo. A grade segue sendo a mesma (`view`); este e so o lugar dela."""
+    """O lugar da grade (`view`): altura de linhas inteiras (dono 05/12); com `footer` (aba Dados), a sobra de menos
+    de 1 linha vai para a margem de baixo dele e a distancia entre a grade e a linha fica fixa."""
 
     def __init__(self, view: QTableView) -> None:
         super().__init__()
         self.view = view
+        self.footer: QLayout | None = None
         view.setParent(self)
         self.setFocusProxy(view)
-        view.horizontalScrollBar().rangeChanged.connect(lambda *_: self.fit())  # a barra horizontal entra ou sai
+        view.horizontalHeader().geometriesChanged.connect(self.fit)  # titulos da 1a tabela: o cabecalho muda de altura
 
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt)
         self.fit()
 
     def fit(self) -> None:
-        view, bar = self.view, self.view.horizontalScrollBar()
-        header = view.horizontalHeader()
-        fixed = 2 * view.frameWidth() + (0 if header.isHidden() else header.sizeHint().height())
-        fixed += bar.sizeHint().height() if bar.maximum() > 0 else 0
+        view, header, bar = self.view, self.view.horizontalHeader(), self.view.horizontalScrollBar()  # bar: sempre
+        fixed = 2 * view.frameWidth() + bar.sizeHint().height() + (0 if header.isHidden() else header.sizeHint().height())
         row = view.verticalHeader().defaultSectionSize()
-        rows = (self.height() - fixed) // row
-        view.setGeometry(0, 0, self.width(), fixed + rows * row if rows > 0 else self.height())
+        height = self.height()
+        if self.footer is not None and (stack := self.parentWidget()) is not None and height == stack.height():
+            if not isinstance(stack, QStackedWidget) or stack.currentWidget() is self:
+                m = self.footer.contentsMargins()
+                total = height + m.bottom()
+                want = max(0, total - min(total, fixed + max((total - fixed) // row, 0) * row))
+                if want != m.bottom():
+                    self.footer.setContentsMargins(m.left(), m.top(), m.right(), want)
+        rows = (height - fixed) // row
+        view.setGeometry(0, 0, self.width(), min(height, fixed + max(rows, 0) * row))  # 0 linha: o cabecalho
 
 
 class SelectionTextDelegate(QStyledItemDelegate):
@@ -60,7 +58,13 @@ class SelectionTextDelegate(QStyledItemDelegate):
                                         option.palette.color(group, QPalette.ColorRole.HighlightedText))
 
 
-ZWSP = "​"  # espaco de largura zero: ponto onde uma palavra longa pode quebrar a linha
+ZWSP = "\u200b"  # espaco de largura zero: ponto onde uma palavra longa pode quebrar a linha
+
+
+def breakable(text: str, metrics: QFontMetrics, width: int) -> str:
+    """Palavra mais larga que a linha (nome de arquivo sem espaco) pode quebrar em qualquer letra, como o
+    overflow-wrap: anywhere do Tauri; as outras quebram so nos espacos."""
+    return " ".join(ZWSP.join(word) if metrics.horizontalAdvance(word) > width else word for word in text.split(" "))
 
 
 class ElideLabel(QLabel):
@@ -78,15 +82,14 @@ class ElideLabel(QLabel):
 
 
 class FitLabel(QLabel):
-    """Texto que quebra a linha na janela estreita e, com espaco, tem a largura do proprio texto: o que vem depois na
-    linha (as setas das paginas) fica logo ao lado dele."""
+    """Quebra na janela estreita (palavra longa: em qualquer letra) e tem a largura do texto; setas logo ao lado."""
 
     def __init__(self) -> None:
         super().__init__()
         self.setWordWrap(True)
 
     def setText(self, text: str) -> None:  # noqa: N802 (Qt)
-        super().setText(text)
+        super().setText(breakable(text, self.fontMetrics(), 150))  # 150 px: menos que a linha na janela minima
         margins = self.contentsMargins()
         widest = max(self.fontMetrics().horizontalAdvance(line) for line in text.split("\n"))
         self.setMaximumWidth(widest + margins.left() + margins.right() + 4)

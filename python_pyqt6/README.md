@@ -173,8 +173,8 @@ Menus:
   opens the log. The status bar is one line: a long message ends with "…" and its tooltip has the whole text.
   Right-click on the status bar: Copy (the whole message) and Log. Numeric columns and their headers
   are right-aligned.
-- **Settings**: Theme (System, Light or Dark; switching changes the whole window), Language (English by default,
-  Português (Brasil), Español; applies at once), Default search scope (All tables by default, or This table;
+- **Settings**: Theme (System, Light or Dark; switching changes the whole window), Language (Português (Brasil) by
+  default, English, Español; applies at once), Default search scope (All tables by default, or This table;
   the Data tab only), Term matching (Whole value or Contains), Show NULL
   (off by default: a NULL cell is empty) and Preferences...: a window with the tabs General (the same settings as
   this menu, plus "Default folder to open databases" with Choose...: File > Open starts there, Downloads when

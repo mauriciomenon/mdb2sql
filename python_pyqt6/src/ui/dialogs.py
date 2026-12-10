@@ -7,7 +7,7 @@
 from pathlib import Path
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QFontMetrics, QGuiApplication, QPalette, QPixmap
+from PyQt6.QtGui import QGuiApplication, QPalette, QPixmap
 from PyQt6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -36,7 +36,7 @@ from shared.bundle import resource
 from shared.display import HELP, Notice
 from shared.i18n import every_language, num, tr
 from ui.top_bar import CONTROL_HEIGHT, bar_width, button_width
-from ui.widgets import ZWSP, FaintLine
+from ui.widgets import FaintLine, breakable
 
 # decisao 15 (01/12, igual nas 4): texto, campo e botao a pelo menos 20 px das bordas de todo dialogo; os botoes no
 # canto de baixo a direita a exatamente 20 px, com 8 px entre eles
@@ -49,8 +49,8 @@ TERMS_DEFAULTS = {"match": "whole", "scope": "all", "ignore_blank": True, "ignor
 MAIN_BUTTON_STYLE = (
     "QPushButton { background: palette(highlight); color: palette(highlighted-text); border: 1px solid palette(highlight);"
     " border-radius: 4px; } QPushButton:hover { border-color: palette(highlighted-text); }"
-    " QPushButton:pressed { background: palette(dark); } QPushButton:disabled { background: palette(button);"
-    " color: palette(mid); border-color: palette(mid); }")
+    " QPushButton:pressed { background: palette(dark); } QPushButton:disabled { background: palette(shadow);"
+    " color: palette(bright-text); border-color: palette(shadow); }")
 
 
 def emphasize(button: QPushButton) -> None:
@@ -306,12 +306,6 @@ class AboutDialog(QDialog):
 
 
 QUESTION_WIDTH = 460  # texto das perguntas ao sair (Tauri 460, Go 480, Zig ~570): o resto quebra a linha
-
-
-def breakable(text: str, metrics: QFontMetrics, width: int) -> str:
-    """Palavra mais larga que a linha (nome de arquivo sem espaco) pode quebrar em qualquer letra, como o
-    overflow-wrap: anywhere do Tauri; as outras quebram so nos espacos."""
-    return " ".join(ZWSP.join(word) if metrics.horizontalAdvance(word) > width else word for word in text.split(" "))
 
 
 class ChoiceBox(QDialog):

@@ -29,6 +29,7 @@ class Grids:
         self._t(view.setAccessibleName, name)
         view.setModel(proxy)
         view.setAlternatingRowColors(True)
+        view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)  # dono 09/12: a mesma altura em toda tabela
         view.setItemDelegate(SelectionTextDelegate(view))  # celula selecionada legivel no tema claro e no escuro
         view.setWordWrap(False)
         view.setHorizontalScrollMode(QTableView.ScrollMode.ScrollPerPixel)
@@ -51,20 +52,20 @@ class Grids:
         return proxy, view
 
     def _room_for_arrow(self, view: QTableView, column: int) -> None:
-        if column >= 0:
+        if column >= 0 and view is not self.data_table:  # dono 07/12: na aba Dados a seta ja tem lugar em todas
             view.setColumnWidth(column, max(view.columnWidth(column), view.horizontalHeader().sectionSizeHint(column)))
 
     def _fit_columns(self, view: QTableView, columns: list[int] | None = None) -> None:
         """Largura das colunas (todas sem `columns`) pelo texto mais longo: cabecalho ou valor de qualquer linha."""
         model: TableModel = view.model().sourceModel()
-        # margem do texto pelo estilo da grade (no Schema, 6 px a mais de cada lado: PaddedStyle)
+        # margem do texto pelo estilo da grade (no Schema, 6 px a mais de cada lado: PaddedStyle nas celulas)
         padding = 2 * (view.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, view) + 1) + 8
         # dono 05/12 (item 16): coluna justa: o Qt reserva o lugar da seta de ordenar em todo cabecalho; so a coluna
-        # ordenada precisa dele (a seta some so durante a medida)
+        # ordenada precisa dele (a seta some so durante a medida). Na aba Dados (dono 07/12) o lugar fica em todas
         header = view.horizontalHeader()
         arrows, ordered = header.isSortIndicatorShown(), header.sortIndicatorSection()
         for column in range(len(model.columns)) if columns is None else columns:
-            header.setSortIndicatorShown(arrows and column == ordered)
+            header.setSortIndicatorShown(arrows and (column == ordered or view is self.data_table))
             view.resizeColumnToContents(column)  # !T: Qt takes the larger of the header text and the content
             header.setSortIndicatorShown(arrows)
             # !T: Qt measures only the first rows (resize precision); the longest texts of all loaded rows are
