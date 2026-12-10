@@ -67,9 +67,10 @@
 
 /* Scroll bar (owner 05/12, item 19: the one of the Python version, measured on its photo): a 12 px lane without
    arrows or track, a 2 px handle 1 px from the edge, 6 px under the mouse */
+/* owner 09/12: the horizontal bar takes 5 px under the grid, shown or not */
 ::-webkit-scrollbar {
   width: 12px;
-  height: 12px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-thumb {
@@ -83,7 +84,7 @@
 }
 
 ::-webkit-scrollbar-thumb:horizontal {
-  border-top-width: 9px;
+  border-top-width: 2px;
 }
 
 ::-webkit-scrollbar-thumb:vertical:hover {
@@ -91,7 +92,7 @@
 }
 
 ::-webkit-scrollbar-thumb:horizontal:hover {
-  border-top-width: 5px;
+  border-top-width: 0;
 }
 
 ::-webkit-scrollbar-corner {

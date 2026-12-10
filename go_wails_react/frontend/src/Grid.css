@@ -3,7 +3,8 @@
 .table-container {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow-x: scroll; /* the bar always there: the grid keeps its height on any table (owner 09/12) */
+  overflow-y: auto;
   background: var(--list);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -22,7 +23,7 @@ td {
   padding: 3px 10px; /* 27 px a row with its border, as Zig */
   line-height: 20px;
   text-align: left;
-  /* no max-width: each column is as wide as its longest value (no cut fields) */
+  /* no max-width: each column opens as wide as its longest value on screen */
   white-space: nowrap;
   border-bottom: 1px solid var(--line);
 }
@@ -78,6 +79,11 @@ th {
 .schema th,
 .schema td {
   padding: 3px 16px;
+}
+
+/* the arrow of an unsorted column: its place stays, so sorting changes no width (owner 07/12) */
+.sort-mark.off {
+  visibility: hidden;
 }
 
 /* right edge of a Data header: drag to resize the column (header menu > Size column to fit undoes it) */

@@ -242,6 +242,7 @@
   "status.loaded": "Aberto: {0} ({1} tabelas)",
   "status.loaded.one": "Aberto: {0} (1 tabela)",
   "status.loading": "Abrindo o banco",
+  "status.loadingTable": "Carregando {0}",
   "status.none": "Nenhum banco aberto",
   "status.openCancelled": "Abertura cancelada: {0}",
   "status.source": "Aberto via {0}",

@@ -11,18 +11,13 @@ import { aboutLines, clampLogHeight, clipText, favoritesFirst, filterLabel, grid
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
 const tables = ['RANGER_SOACCU', 'RANGER_SOGEN'];
-const rows = [
-  { ID: 1, NAME: 'Alpha' },
-  { ID: 2, NAME: 'Beta' },
-];
+const rows = [{ ID: 1, NAME: 'Alpha' }, { ID: 2, NAME: 'Beta' }];
 
 const bridge = {
-  LoadDatabase: vi.fn(async () => tables),
-  GetTableData: vi.fn(async () => rows),
+  LoadDatabase: vi.fn(async () => tables), GetTableData: vi.fn(async () => rows),
   GetRowCount: vi.fn(async () => rows.length),
   GetTableSchema: vi.fn(async () => [
-    { name: 'ID', type: 'INTEGER', null: 'NO' },
-    { name: 'NAME', type: 'TEXT', null: 'YES' },
+    { name: 'ID', type: 'INTEGER', null: 'NO' }, { name: 'NAME', type: 'TEXT', null: 'YES' },
   ]),
 };
 
@@ -93,9 +88,7 @@ beforeEach(() => {
   bridge.GetTableData.mockClear();
   bridge.GetRowCount.mockClear();
   bridge.GetTableSchema.mockClear();
-  global.window = Object.assign(window, {
-    go: { main: { App: bridge } },
-  });
+  global.window = Object.assign(window, { go: { main: { App: bridge } } });
   delete window.runtime;
 });
 
@@ -119,8 +112,8 @@ describe('App IPC flow', () => {
   });
 
   it('opens the file picked in the native dialog and shows its schema', async () => {
-    const SelectDatabase = vi.fn(async () => 'C:\\data\\real.duckdb');
-    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SelectDatabase } } } });
+    const [SelectDatabase, ClipboardSetText] = [vi.fn(async () => 'C:\\data\\real.duckdb'), vi.fn(async () => true)];
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SelectDatabase } } }, runtime: { ClipboardSetText } });
     render(<App />);
 
     menu('File', OPEN_DIALOG);
@@ -137,6 +130,12 @@ describe('App IPC flow', () => {
     expect([...schemaTable.querySelectorAll('td.n')].map((td) => td.textContent)).toEqual(['1', '2']);
     expect([...schemaTable.querySelectorAll('tbody tr')].map((tr) => tr.lastChild.textContent)).toEqual(['No', 'Yes']);
     expect(schemaTable.className).toBe('schema'); // 6 px more on each side than the data grid (App.css)
+    // item 6: the Schema grid as the others (Python, Tauri): a cell is chosen, its row copied, and it has the cell menu
+    fireEvent.focus(screen.getByText('INTEGER'));
+    fireEvent.keyDown(screen.getByText('INTEGER'), { key: 'C', ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(ClipboardSetText).toHaveBeenLastCalledWith('ID\tINTEGER\tNo'));
+    fireEvent.contextMenu(screen.getByText('INTEGER'));
+    expect(menuTree(screen.getByRole('menu', { name: 'Cell' }))).toEqual(['Copy value Ctrl+C', 'Copy row Ctrl+Shift+C', 'Copy row with header']);
     const pt = (key, ...args) => translate('pt-BR', key, ...args);
     const es = (key, ...args) => translate('es', key, ...args);
     expect(['YES', 'NO'].map((v) => nullableText(v, pt))).toEqual(['Sim', 'Não']);
@@ -345,7 +344,7 @@ describe('App IPC flow', () => {
     const list = screen.getByRole('navigation', { name: 'Tables' });
     await waitFor(() => expect(within(list).getByRole('button', { name: 'RANGER_SOGEN' }).textContent).toBe('RANGER_SOGEN3'));
     expect(within(list).getByRole('button', { name: 'RANGER_SOACCU' }).querySelector('.count').textContent).toBe('2');
-    expect(list.querySelector('.table-head').textContent).toBe('TableRows');
+    expect([list.querySelector('.table-head').textContent, list.querySelector('ul').getAttribute('aria-describedby')]).toEqual(['TableRows', 'table-head']); // the titles describe the list
 
     openDefault(); // the second count answers after the file was closed: dropped
     await waitFor(() => expect(TableCounts).toHaveBeenCalledTimes(2));
@@ -410,10 +409,10 @@ describe('App IPC flow', () => {
     const nameHeader = screen.getByRole('columnheader', { name: 'NAME' });
     fireEvent.click(nameHeader);
     await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], '', 0, 'NAME', false));
-    expect(screen.getByRole('columnheader', { name: /NAME/ })).toHaveAttribute('aria-sort', 'ascending');
-    fireEvent.click(screen.getByRole('columnheader', { name: /NAME/ }));
+    expect([screen.getByRole('columnheader', { name: /NAME/ }).getAttribute('aria-sort'), nameHeader.tabIndex]).toEqual(['ascending', 0]);
+    fireEvent.keyDown(screen.getByRole('columnheader', { name: /NAME/ }), { key: 'Enter' }); // the keyboard sorts too
     await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], '', 0, 'NAME', true));
-    fireEvent.click(screen.getByRole('columnheader', { name: /NAME/ }));
+    fireEvent.keyDown(screen.getByRole('columnheader', { name: /NAME/ }), { key: ' ' });
     await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], '', 0, '', false));
     expect(screen.getByRole('columnheader', { name: 'NAME' })).not.toHaveAttribute('aria-sort');
     // review 30/11: Rows and Columns... only in the Data tab (as Python and Zig)
@@ -545,14 +544,9 @@ describe('App IPC flow', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'About mdb2sql' });
     expect([...dialog.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
-      'MDB2SQL (Go)',
-      `Version 1.3.0 - commit ${commit} - 2026-11-26`,
-      'Go 1.26.11, Wails 2.13.0, WebView2 158.0.4370.33',
-      'Tools: SQLite 3.38.1, DuckDB 2.0.0, mdbtools 1.0.1',
-      'ODBC driver support, if installed.',
-      'Author: Mauricio Menon',
-      'License: GPLv2',
-      'GitHub / GitLab',
+      'MDB2SQL (Go)', `Version 1.3.0 - commit ${commit} - 2026-11-26`,
+      'Go 1.26.11, Wails 2.13.0, WebView2 158.0.4370.33', 'Tools: SQLite 3.38.1, DuckDB 2.0.0, mdbtools 1.0.1',
+      'ODBC driver support, if installed.', 'Author: Mauricio Menon', 'License: GPLv2', 'GitHub / GitLab',
     ]);
 
     // the links open in the default browser, never inside the app's own webview
@@ -594,8 +588,7 @@ describe('App IPC flow', () => {
     expect(header('NAME')).not.toBeInTheDocument();
     expect(screen.queryByText('Alpha')).not.toBeInTheDocument();
     expect(screen.getByText('1 hidden column')).toBeInTheDocument();
-    // one column always stays: Hide all keeps the first listed, and unchecking the last visible one checks it again, as
-    // Python (dialog standard 1.4.1, GO-A10; its box was disabled)
+    // one column always stays: Hide all keeps the first; unchecking the last visible one checks it again (GO-A10)
     fireEvent.click(screen.getByRole('button', { name: 'Hide all' }));
     expect(screen.getByText('1 hidden column')).toBeInTheDocument();
     expect(header('ID')).toBeInTheDocument();
@@ -630,6 +623,7 @@ describe('App IPC flow', () => {
     fireEvent.contextMenu(header('NAME'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
     fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
+    expect(header('NAME')).not.toBeInTheDocument(); // the old grid keeps its hidden columns until the new table arrives
     await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 100, [], '', 0, '', false));
     await waitFor(() => expect(header('NAME')).toBeInTheDocument());
   });
@@ -725,6 +719,7 @@ describe('App IPC flow', () => {
       return () => {};
     });
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchAllTables } } }, runtime: { EventsOn } });
+    vi.stubGlobal('ResizeObserver', class { constructor(f) { this.f = f; } observe() { this.f(); } disconnect() {} });
     render(<App />);
     openDefault();
     await screen.findByText('Alpha');
@@ -748,17 +743,21 @@ describe('App IPC flow', () => {
     const hit = await screen.findByRole('button', { name: 'RANGER_SOGEN (3)' });
     expect(hit.closest('ul').className).toBe('hits');
     expect(screen.queryByRole('columnheader')).not.toBeInTheDocument();
-    expect(screen.getByText('1 table with rows matching "tensao"')).toBeInTheDocument();
+    expect(screen.getByText('1 table with rows matching "tensao"')).toBeInTheDocument(), expect([...document.querySelectorAll('.pager button')].map((b) => b.disabled)).toEqual([true, true]); // owner 09/12: in place, disabled
     expect(bridge.GetTableData).not.toHaveBeenCalledWith('RANGER_SOACCU', 100, [], 'tensao', 0); // the grid is not queried
 
     fireEvent.click(hit);
     await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 100, [], 'tensao', 0, '', false));
     expect(within(scope).getByRole('radio', { name: 'This table' })).toHaveAttribute('aria-checked', 'true');
     expect(await screen.findByText('Alpha')).toBeInTheDocument();
+    const info = document.querySelector('footer.info'); // the whole-row margin of the Data grid goes under its footer
+    await waitFor(() => expect(info.style.marginBottom).toBe('0px'));
 
     SearchAllTables.mockImplementationOnce(async () => []);
     fireEvent.click(within(scope).getByRole('radio', { name: 'All tables' }));
     expect(await screen.findByText('No table matches.')).toBeInTheDocument();
+    expect(info.style.marginBottom).toBe(''); // the hit list leaves the footer without the grid's margin
+    vi.unstubAllGlobals();
   });
 
   it('keeps the default search scope in Settings and applies it', async () => {
@@ -940,15 +939,9 @@ describe('App IPC flow', () => {
   it('reads the startup settings in one call and applies each one', async () => {
     const pt = (key, ...args) => translate('pt-BR', key, ...args);
     const GetBootstrap = vi.fn(async () => ({
-      theme: 'dark',
-      language: 'pt-BR',
-      showNull: true,
-      navWidth: 333,
-      searchScope: 'table',
+      theme: 'dark', language: 'pt-BR', showNull: true, navWidth: 333, searchScope: 'table',
       termPrefs: { match: 'contains', scope: 'table', ignoreBlank: false, ignoreDash: true },
-      log: ['3 converted files from an earlier session removed'],
-      display: null,
-      startupPath: 'C:\\data\\DB3.sqlite',
+      log: ['3 converted files from an earlier session removed'], display: null, startupPath: 'C:\\data\\DB3.sqlite',
     }));
     // the nine calls of before: none of them is made
     const before = ['GetTheme', 'GetLanguage', 'GetShowNull', 'GetNavWidth', 'GetSearchScope', 'GetTermPrefs', 'StartupLog', 'DisplayWarning', 'StartupPath'];
@@ -1012,7 +1005,7 @@ describe('App IPC flow', () => {
     // (dialog standard 1.4.1, decision 2: and the texts of the top bar, so none is narrower than its buttons)
     expect(sized[0]).toEqual([...new Set(['Save', 'Back', 'Exit', 'Salvar', 'Voltar', 'Sair', 'Guardar', 'Volver', 'Salir', ...SAME_BUTTONS])]);
     expect(sized.every((s) => s.join() === sized[0].join())).toBe(true);
-    expect(within(dialog).getByRole('button', { name: 'Save' })).toHaveFocus(); // Enter = Save
+    expect(within(dialog).getByRole('button', { name: 'Exit' })).toHaveFocus(); // Enter = Exit without saving (owner 09/12)
     expect(within(dialog).getByRole('button', { name: 'Back' }).className).toBe('end'); // Back and Exit on the right
     expect(dialog.textContent).not.toMatch(/Remember/);
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -1070,9 +1063,7 @@ describe('App IPC flow', () => {
     pick('Export...', 'Current table', 'CSV...');
     await waitFor(() => expect(ExportTable).toHaveBeenCalled());
 
-    act(() => {
-      exitAsked(); // the window close button: Go asks the UI
-    });
+    act(() => { exitAsked(); }); // the window close button: Go asks the UI
     let dialog = await screen.findByRole('dialog', { name: 'Export in progress' });
     expect(dialog.textContent).toContain('Exiting cancels the export of RANGER_SOACCU.');
     expect(buttonTexts(dialog)).toEqual(['×', 'Back', 'Exit']);
@@ -1627,7 +1618,9 @@ describe('App IPC flow', () => {
   it('speaks the saved language when it opens the file of the command line', async () => {
     const GetBootstrap = vi.fn(async () => ({ startupPath: 'C:\\data\\DB4.sqlite', language: 'pt-BR' }));
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetBootstrap } } } });
+    document.documentElement.lang = 'pt-BR'; // index.html: the first paint is already pt-BR, no English (item 8)
     render(<App />);
+    expect(screen.getAllByText(translate('pt-BR', 'status.none')).length).toBeGreaterThan(0);
     expect(await screen.findByText('Aberto: DB4.sqlite (2 tabelas)')).toBeInTheDocument();
   });
 
@@ -1728,8 +1721,7 @@ describe('App IPC flow', () => {
     expect(clampLogHeight(500, 800)).toBe(200); // at most 25% of the window
     expect(clampLogHeight(80, 800)).toBe(80);
     const entries = [
-      { line: '', text: 'w', level: 'warn' },
-      { line: '', text: 'e', level: 'error' },
+      { line: '', text: 'w', level: 'warn' }, { line: '', text: 'e', level: 'error' },
       { line: '', text: 'ok', level: 'info' },
     ];
     expect(statusLine(entries, 0, 'ok', '')).toEqual({ text: 'e', level: 'error', unread: 2 });
@@ -2004,19 +1996,74 @@ describe('App IPC flow', () => {
     expect(translateN('pt-BR', 'info.page', 36804, 'T', '1', '100', (36804).toLocaleString('pt-BR'))).toBe('T: linhas 1 a 100 de 36.804');
   });
 
-  // owner 07/12: paging keeps the widths of the page on screen (each page fitted its own rows); another table fits again
-  it('paging keeps the column widths of the page on screen', async () => {
+  // owner 07/12: the Data widths do not change with another page or order; the arrow has its place in every header.
+  // Session (D3, not his words): measured when the table opens; F5 keeps them; another table, Size column to fit measure
+  it('measures the widths when the table opens; pages and sorts keep them; another table measures again', async () => {
     const GetTableData = vi.fn(async (_t, limit, _f, _s, offset) => Array.from({ length: Math.min(limit, 250 - offset) }, (_, i) => ({ ID: offset + i + 1, NAME: 'n' })));
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, GetRowCount: vi.fn(async () => 250), GetBootstrap: vi.fn(async () => ({ searchScope: 'table' })) } } } });
-    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 80, height: 0, top: 0, left: 0, right: 80, bottom: 0 });
+    let width = 80; // what the browser lays out for the rows on screen
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () { const w = parseFloat(this.style.width) || width; return { width: w, height: 0, top: 0, left: 0, right: w, bottom: 0 }; }); // a width in the style is what the browser lays out
+    // the width set is the laid out one (border-box, App.css): padding and line inside
+    const laid = () => parseFloat(document.querySelector('th[title="NAME"]').style.width);
+    try {
+      render(<App />);
+      openDefault();
+      await screen.findByText('RANGER_SOACCU: rows 1 to 100 of 250');
+      await waitFor(() => expect(laid()).toBe(80));
+      for (const [w, next, shown] of [[60, 'Next page', 'rows 101 to 200'], [120, 'Next page', 'rows 201 to 250']]) {
+        width = w; // shorter or longer values: the width stays
+        fireEvent.click(screen.getByRole('button', { name: next }));
+        await screen.findByText(`RANGER_SOACCU: ${shown} of 250`);
+        expect(laid()).toBe(80);
+      }
+      fireEvent.click(document.querySelector('th[title="NAME"]'));
+      await screen.findByText('RANGER_SOACCU: rows 1 to 100 of 250');
+      expect(laid()).toBe(80);
+      expect([...document.querySelectorAll('th .sort-mark')].map((s) => s.className)).toEqual(['sort-mark off', 'sort-mark']);
+      fireEvent.contextMenu(document.querySelector('th[title="NAME"]'));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Size column to fit' }));
+      await waitFor(() => expect(laid()).toBe(120));
+      width = 70;
+      fireEvent.keyDown(window, { key: 'F5' }); // the same file again: the widths stay (D3)
+      await waitFor(() => expect(GetTableData.mock.calls.length).toBe(5));
+      await screen.findByText('RANGER_SOACCU: rows 1 to 100 of 250');
+      expect(laid()).toBe(120);
+      width = 50;
+      fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
+      await screen.findByText('RANGER_SOGEN: rows 1 to 100 of 250');
+      await waitFor(() => expect(laid()).toBe(50));
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
+  // owner 07/12: the wait of a table or page shows only after 1 s ("Loading {table}" and the bar), as Python and Zig:
+  // it only says the program did not freeze; a quick page does not blink it
+  it('shows the table wait only after 1 s', async () => {
+    let release;
+    const rows = (limit, offset) => Array.from({ length: Math.min(limit, 250 - offset) }, (_, i) => ({ ID: offset + i + 1, NAME: 'n' }));
+    const GetTableData = vi.fn(async (_t, limit, _f, _s, offset) => (offset ? new Promise((r) => (release = () => r(rows(limit, offset)))) : rows(limit, offset)));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, GetRowCount: vi.fn(async () => 250), GetBootstrap: vi.fn(async () => ({ searchScope: 'table' })) } } } });
     render(<App />);
     openDefault();
     await screen.findByText('RANGER_SOACCU: rows 1 to 100 of 250');
-    expect(document.querySelector('th[title="NAME"]').style.width).toBe('');
-    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      await act(() => vi.advanceTimersByTimeAsync(900));
+      expect([screen.queryByText('Loading RANGER_SOACCU'), screen.queryByRole('progressbar')]).toEqual([null, null]);
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      expect(screen.getByText('Loading RANGER_SOACCU')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar', { name: 'Loading RANGER_SOACCU' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: 'Schema' })); // agy5: the wait text is the Data line, not Schema's
+      expect(screen.queryByText('Loading RANGER_SOACCU')).toBeNull();
+      fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+    } finally {
+      vi.useRealTimers();
+    }
+    await act(async () => release());
     await screen.findByText('RANGER_SOACCU: rows 101 to 200 of 250');
-    expect(document.querySelector('th[title="NAME"]').style.width).toBe('80px');
-    rect.mockRestore();
+    expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
   // review 1.4.1 (found in Tauri): on page 2 with no search, This table | All tables changes nothing on screen (Tauri
@@ -2226,7 +2273,7 @@ describe('App IPC flow', () => {
     await waitFor(() => expect(names()).toEqual(['kkk', 'jjj', 'hhh', 'ggg']));
     expect(screen.getAllByRole('checkbox', { name: 'Mark rows' }).map((c) => c.checked)).toEqual([true, true, true, false]);
     const info = document.querySelector('.info');
-    expect(info.textContent).toBe('Only marked' + 'RANGER_SOACCU: row 1 of 1 found, 3 marked' + '◀▶');
+    expect(info.textContent).toBe('RANGER_SOACCU: row 1 of 1 found, 3 marked' + 'Only marked' + '◀▶'); // owner 09/12: fixed at the right
 
     // Only marked (the box under the grid and View > Only marked rows)
     fireEvent.click(screen.getByRole('checkbox', { name: 'Only marked' }));
@@ -2291,12 +2338,12 @@ describe('App IPC flow', () => {
     // or track, a 2 px handle 1 px from the edge (#97999b dark, #8d8d8d light), 6 px under the mouse
     expect(light).toContain('--scroll: #8d8d8d;');
     expect(dark).toContain('--scroll: #97999b;');
-    expect(css).toMatch(/\n::-webkit-scrollbar \{\n  width: 12px;\n  height: 12px;\n\}/);
+    expect(css).toMatch(/\n::-webkit-scrollbar \{\n  width: 12px;\n  height: 5px;\n\}/);
     expect(css).toMatch(/\n::-webkit-scrollbar-thumb \{\n  background: var\(--scroll\);\n  background-clip: padding-box;\n  border: 1px solid transparent;\n\}/);
     expect(css).toMatch(/\n::-webkit-scrollbar-thumb:vertical \{\n  border-left-width: 9px;\n\}/);
-    expect(css).toMatch(/\n::-webkit-scrollbar-thumb:horizontal \{\n  border-top-width: 9px;\n\}/);
+    expect(css).toMatch(/\n::-webkit-scrollbar-thumb:horizontal \{\n  border-top-width: 2px;\n\}/);
     expect(css).toMatch(/\n::-webkit-scrollbar-thumb:vertical:hover \{\n  border-left-width: 5px;\n\}/);
-    expect(css).toMatch(/\n::-webkit-scrollbar-thumb:horizontal:hover \{\n  border-top-width: 5px;\n\}/);
+    expect(css).toMatch(/\n::-webkit-scrollbar-thumb:horizontal:hover \{\n  border-top-width: 0;\n\}/);
     expect(css).toMatch(/\n::-webkit-scrollbar-corner \{\n  background: transparent;\n\}/);
     expect(css).not.toMatch(/scrollbar-(width|color):/); // the standard properties would turn the rules above off
   });
@@ -2309,8 +2356,7 @@ describe('App IPC flow', () => {
       terms: ['TENSAO', 'PNTNAM', 'U9A'],
       repeated: 1,
       hits: [
-        { term: 'TENSAO', table: 'RANGER_SOSTAT', rows: 2 },
-        { term: 'U9A', table: 'RANGER_SOGEN', rows: 1 },
+        { term: 'TENSAO', table: 'RANGER_SOSTAT', rows: 2 }, { term: 'U9A', table: 'RANGER_SOGEN', rows: 1 },
         { term: 'U9A', table: 'RANGER_SOSTAT', rows: 1 },
       ],
       tables: [
@@ -2321,10 +2367,7 @@ describe('App IPC flow', () => {
     };
     let answer;
     const SearchTerms = vi.fn(() => new Promise((resolve) => (answer = resolve)));
-    const stat = [
-      { ID: 1, NAME: 'a' },
-      { ID: 2, NAME: 'b' },
-    ];
+    const stat = [{ ID: 1, NAME: 'a' }, { ID: 2, NAME: 'b' }];
     const TermRows = vi.fn(async (table) => ({ columns: ['ID', 'NAME'], rows: table === 'RANGER_SOGEN' ? [{ ID: 7, NAME: 'g' }] : stat, more: false }));
     const ExportTerms = vi.fn(async () => 'C:\\out\\sample - Advanced Search.xlsx');
     const SetTermMatch = vi.fn(async () => {});
@@ -2336,14 +2379,10 @@ describe('App IPC flow', () => {
       return () => {};
     });
     global.window = Object.assign(window, {
-      go: {
-        main: {
-          App: {
-            ...bridge, SearchTerms, TermRows, ExportTerms, SetTermMatch, SetTermPrefs,
-            GetBootstrap: vi.fn(async () => ({ searchScope: 'all', termPrefs: { match: 'contains', scope: 'all', ignoreBlank: true, ignoreDash: true } })),
-          },
-        },
-      },
+      go: { main: { App: {
+        ...bridge, SearchTerms, TermRows, ExportTerms, SetTermMatch, SetTermPrefs,
+        GetBootstrap: vi.fn(async () => ({ searchScope: 'all', termPrefs: { match: 'contains', scope: 'all', ignoreBlank: true, ignoreDash: true } })),
+      } } },
       runtime: { ClipboardSetText, EventsOn },
     });
     render(<App />);
@@ -2398,16 +2437,23 @@ describe('App IPC flow', () => {
 
     // the first table found is chosen; its rows, its own columns, limited as in Data (Rows)
     await waitFor(() => expect(TermRows).toHaveBeenLastCalledWith('RANGER_SOGEN', res.terms, true, 100));
-    expect(screen.getByRole('button', { name: 'RANGER_SOGEN (1)' })).toHaveAttribute('aria-current', 'true');
+    expect([screen.getByRole('button', { name: 'RANGER_SOGEN (1)' }).getAttribute('aria-current'), (await screen.findByText('g')).tagName]).toEqual(['true', 'TD']);
+    let release; // RANGER_SOSTAT held: the RANGER_SOGEN grid stays, "Loading" and the bar only after 1 s
+    TermRows.mockImplementationOnce(() => new Promise((r) => (release = r)));
+    vi.useFakeTimers();
     fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOSTAT (2)' }));
+    await act(() => vi.advanceTimersByTimeAsync(900));
+    expect([screen.getByText('g').tagName, screen.queryByRole('progressbar'), screen.getByText('RANGER_SOGEN: showing 1 of 1 row').tagName]).toEqual(['TD', null, 'FOOTER']);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect([screen.getByRole('progressbar', { name: 'Loading RANGER_SOSTAT' }).tagName, screen.getByText('Loading RANGER_SOSTAT').tagName]).toEqual(['PROGRESS', 'FOOTER']);
+    vi.useRealTimers();
+    await act(async () => release({ columns: ['ID', 'NAME'], rows: stat, more: false }));
     await waitFor(() => expect(TermRows).toHaveBeenLastCalledWith('RANGER_SOSTAT', res.terms, true, 100));
     await waitFor(() => expect([...document.querySelectorAll('.terms-hits th')].map((th) => th.textContent)).toEqual(['', 'ID', 'NAME']));
-    expect(document.querySelectorAll('.terms-hits tbody tr')).toHaveLength(2);
-    expect(screen.getByText('RANGER_SOSTAT: showing 2 of 2 rows')).toBeInTheDocument();
+    expect([document.querySelectorAll('.terms-hits tbody tr').length, !!screen.getByText('RANGER_SOSTAT: showing 2 of 2 rows')]).toEqual([2, true]);
 
     // not found: one per line, in pasted order, with Copy
-    expect(screen.getByRole('heading', { name: 'Not found (1)' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Not found (1)' })).toHaveValue('PNTNAM');
+    expect([!!screen.getByRole('heading', { name: 'Not found (1)' }), screen.getByRole('textbox', { name: 'Not found (1)' }).value]).toEqual([true, 'PNTNAM']);
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     await waitFor(() => expect(ClipboardSetText).toHaveBeenLastCalledWith('PNTNAM'));
 
@@ -2421,21 +2467,18 @@ describe('App IPC flow', () => {
     fireEvent.contextMenu(screen.getByText('a'));
     fireEvent.click(item('Copy the rows found in this table'));
     await waitFor(() => expect(ClipboardSetText).toHaveBeenLastCalledWith('ID\tNAME\r\n1\ta\r\n2\tb'));
-    expect(TermRows).toHaveBeenLastCalledWith('RANGER_SOSTAT', res.terms, true, 0);
-    expect(screen.getByRole('status').textContent).toBe('Copied 2 rows');
+    expect([TermRows.mock.lastCall, screen.getByRole('status').textContent]).toEqual([['RANGER_SOSTAT', res.terms, true, 0], 'Copied 2 rows']);
 
     // the report: cell menu and Export
     fireEvent.contextMenu(screen.getByText('a'));
     fireEvent.mouseEnter(item('Advanced Search report'));
     expect(menuTree(screen.getByRole('menu', { name: 'Advanced Search report' }))).toEqual(['Excel (.xlsx)...', 'CSV...', 'SQLite (.sqlite)...', 'DuckDB (.duckdb)...']);
     fireEvent.click(item('Excel (.xlsx)...'));
-    await waitFor(() => expect(ExportTerms).toHaveBeenCalledWith(res, true, 'xlsx'));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => (expect(ExportTerms).toHaveBeenCalledWith(res, true, 'xlsx'), expect(screen.queryByRole('dialog')).toBeNull()));
     fireEvent.click(within(document.querySelector('header.top')).getByRole('button', { name: 'Export...' })); // the top bar one
     fireEvent.mouseEnter(item('Advanced Search report'));
     fireEvent.click(item('DuckDB (.duckdb)...'));
-    await waitFor(() => expect(ExportTerms).toHaveBeenLastCalledWith(res, true, 'duckdb'));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => (expect(ExportTerms).toHaveBeenLastCalledWith(res, true, 'duckdb'), expect(screen.queryByRole('dialog')).toBeNull()));
 
     // standard 22, the result actions: Export... (the 4 formats of the report, as Export > Advanced Search report),
     // Copy Data (the rows of the chosen table, as "Copy the rows found") and Save (the report in Excel)
@@ -2443,15 +2486,12 @@ describe('App IPC flow', () => {
     fireEvent.click(actions.getByRole('button', { name: 'Export...' }));
     expect(menuTree(screen.getByRole('menu', { name: 'Advanced Search report' }))).toEqual(['Excel (.xlsx)...', 'CSV...', 'SQLite (.sqlite)...', 'DuckDB (.duckdb)...']);
     fireEvent.click(screen.getByRole('menuitem', { name: 'SQLite (.sqlite)...' }));
-    await waitFor(() => expect(ExportTerms).toHaveBeenLastCalledWith(res, true, 'sqlite'));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => (expect(ExportTerms).toHaveBeenLastCalledWith(res, true, 'sqlite'), expect(screen.queryByRole('dialog')).toBeNull()));
     const copies = ClipboardSetText.mock.calls.length;
     fireEvent.click(actions.getByRole('button', { name: 'Copy Data' }));
-    await waitFor(() => expect(ClipboardSetText).toHaveBeenCalledTimes(copies + 1));
-    expect(ClipboardSetText).toHaveBeenLastCalledWith('ID\tNAME\r\n1\ta\r\n2\tb');
+    await waitFor(() => expect([ClipboardSetText.mock.calls.length, ClipboardSetText.mock.lastCall]).toEqual([copies + 1, ['ID\tNAME\r\n1\ta\r\n2\tb']]));
     fireEvent.click(actions.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(ExportTerms).toHaveBeenLastCalledWith(res, true, 'xlsx'));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => (expect(ExportTerms).toHaveBeenLastCalledWith(res, true, 'xlsx'), expect(screen.queryByRole('dialog')).toBeNull()));
 
     // Settings > Term matching also applies now
     pick('Settings', 'Term matching', 'Whole value');
@@ -2470,8 +2510,7 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(box).toHaveValue('');
     await act(async () => answer(res));
-    expect(document.querySelector('.terms-result').textContent).toBe('');
-    expect(out().map((b) => b.disabled)).toEqual([true, true, true]);
+    expect([document.querySelector('.terms-result').textContent, out().map((b) => b.disabled)]).toEqual(['', [true, true, true]]);
 
     // review 30/11: "N input lines" counts the lines of the box, the blank one, " - " and the repeat too (BRIEF 22)
     fireEvent.change(box, { target: { value: 'a\n - \n\nb\na\n' } });
@@ -2642,6 +2681,28 @@ describe('App IPC flow', () => {
     await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [{ column: 'NAME', value: 'Beta' }], '', 0, '', false));
   });
 
+  it('moves by the arrows in the grid, the table list, the tabs, the menu bar and a menu', async () => {
+    render(<App />);
+    openDefault();
+    const key = (k, el = document.activeElement) => fireEvent.keyDown(el, { key: k });
+    const focused = () => [document.activeElement.textContent, document.activeElement.getAttribute('aria-selected')];
+    key('ArrowDown', await screen.findByText('Alpha'));
+    expect(focused()).toEqual(['Beta', 'true']);
+    key('ArrowLeft');
+    expect(focused()).toEqual(['2', 'true']);
+    key('ArrowDown', within(screen.getByRole('navigation', { name: 'Tables' })).getByRole('button', { name: 'RANGER_SOACCU' }));
+    await waitFor(() => expect(bridge.GetTableData.mock.lastCall[0]).toBe('RANGER_SOGEN'));
+    expect(document.activeElement).toHaveAttribute('aria-current', 'true');
+    key('ArrowRight', screen.getByRole('tab', { name: /Data/ }));
+    expect([screen.getByRole('tab', { name: /Schema/ }).getAttribute('aria-selected'), document.activeElement.textContent]).toEqual(['true', 'Schema']);
+    key('ArrowDown', screen.getByRole('button', { name: 'File' })); // opens File and enters it
+    expect(document.activeElement).toHaveTextContent('Open... Ctrl+O');
+    key('ArrowUp'); // from the first item to the last
+    expect(document.activeElement).toHaveTextContent('Exit Ctrl+Q');
+    key('ArrowRight'); // the next menu of the bar, open, on its first enabled item (Schema: no cell to copy)
+    expect([screen.queryByRole('menu', { name: 'File' }), document.activeElement.textContent]).toEqual([null, 'Copy the whole log']);
+  });
+
   // jsdom has no layout, so the rules themselves are checked: 1.2.0 cut "RANGER_SOSTAT" to "RAN..." and the table
   // list and the Columns... list used "..." for long names
   it('never cuts a name with "...": table title, headers, table list, Columns... list', () => {
@@ -2650,8 +2711,8 @@ describe('App IPC flow', () => {
     // 1.5.2: the bar lost its table title (it was 'flex: none' and 'white-space: normal' so the name was never cut);
     // the name is now only in the line under the grid, which has no "..." rule
     expect(rule('.content-bar h2')).toBe('');
-    expect(rule('.info')).not.toMatch(/ellipsis/);
-    expect(rule('.content-bar')).toMatch(/flex-wrap: wrap/);
+    expect(rule('.info,\n.empty')).toBe('\n  margin: 0;\n  color: var(--muted);\n'); // PR 32: '.info' alone never matched
+    expect(rule('.content-bar')).toMatch(/flex-wrap: wrap/), expect([rule('.table-container'), rule('footer.info')]).toEqual([expect.stringMatching(/overflow-x: scroll/), expect.stringMatching(/display: flex/)]); // owner 09/12
     const cells = rule('th,\ntd');
     expect(cells).toMatch(/white-space: nowrap/);
     expect(cells + rule('th')).not.toMatch(/max-width|text-overflow|overflow: hidden/);
@@ -2837,11 +2898,8 @@ describe('App IPC flow', () => {
     expect(clipText('line1\nline2\r\nline3', true)).toBe('line1\r\nline2\r\nline3');
     expect(clipText('a\nb', false)).toBe('a\nb');
     const res = {
-      terms: ['LINE1', 'X1', 'X2'],
-      repeated: 0,
-      hits: [{ term: 'LINE1', table: 'RANGER_SOACCU', rows: 1 }],
-      tables: [{ table: 'RANGER_SOACCU', rows: 1 }],
-      notFound: ['X1', 'X2'],
+      terms: ['LINE1', 'X1', 'X2'], repeated: 0, hits: [{ term: 'LINE1', table: 'RANGER_SOACCU', rows: 1 }],
+      tables: [{ table: 'RANGER_SOACCU', rows: 1 }], notFound: ['X1', 'X2'],
     };
     const ClipboardSetText = vi.fn(async () => true);
     let goLog;
@@ -2854,8 +2912,7 @@ describe('App IPC flow', () => {
       // Go's texts, here with a line break to see it go out: the command of the display warning and the file name the
       // status bar gives
       GetBootstrap: vi.fn(async () => ({ display: { text: 'X11 unavailable.', missing: '', distro: 'Debian', command: 'sudo apt install\nxwayland', help: 'https://x' } })),
-      DatabaseName: vi.fn(async () => 'two\nlines.duckdb'),
-      GetTableData: vi.fn(async () => [NOTE_ROW]),
+      DatabaseName: vi.fn(async () => 'two\nlines.duckdb'), GetTableData: vi.fn(async () => [NOTE_ROW]),
       SearchTerms: vi.fn(async () => res),
       TermRows: vi.fn(async () => ({ columns: ['ID', 'NAME'], rows: [NOTE_ROW], more: false })),
     };
@@ -2962,10 +3019,8 @@ describe('App IPC flow', () => {
 
   it('finds rows with one cell holding every word, in any order, ignoring accents', () => {
     const pts = [
-      { ID: 1, PNTNAM: 'EXCITAÇÃO TENSÃO DE CAMPO', SUB: 'U9A' },
-      { ID: 2, PNTNAM: 'TENSÃO BARRA', SUB: 'CAMPO NOVO' },
-      { ID: 3, PNTNAM: 'Excitação', SUB: 'Peña' },
-      { ID: 4, PNTNAM: 'TENSÃO DE LINHA', SUB: 'U18A' },
+      { ID: 1, PNTNAM: 'EXCITAÇÃO TENSÃO DE CAMPO', SUB: 'U9A' }, { ID: 2, PNTNAM: 'TENSÃO BARRA', SUB: 'CAMPO NOVO' },
+      { ID: 3, PNTNAM: 'Excitação', SUB: 'Peña' }, { ID: 4, PNTNAM: 'TENSÃO DE LINHA', SUB: 'U18A' },
     ];
     const cols = ['ID', 'PNTNAM', 'SUB'];
     const ids = (q) => searchRows(pts, cols, q).map((r) => r.ID);
@@ -3041,7 +3096,7 @@ describe('App IPC flow', () => {
     const parts = () => [...content.children].map((el) => el.className);
     expect(parts()).toEqual(['view-tabs', 'content-bar', 'table-container', 'info']);
     for (const [tab, shown] of [
-      ['Schema', ['view-tabs', 'table-container', 'info']],
+      ['Schema', ['view-tabs', 'table-container']],
       ['SQL', ['view-tabs', 'sql-bar', 'table-container', 'info']],
     ]) {
       fireEvent.click(screen.getByRole('tab', { name: tab }));
@@ -3190,10 +3245,8 @@ describe('language catalogs', () => {
         // Go's texts come translated by Go (its own catalogs): marked here as well
         GetBootstrap: vi.fn(async () => ({ searchScope: 'table', display: { text: '[[x11]]', missing: '[[display]]', distro: '[[distro]]', command: '[[command]]', help: 'https://x' } })),
         GetTableData: vi.fn(async (table, limit, filters) => (table === 'RANGER_SOGEN' || filters.length > 0 ? [] : rows)),
-        GetRowCount: vi.fn(async () => 2500),
-        TableCounts: vi.fn(async () => [2, 0]),
-        SourceKind: vi.fn(async () => 'DuckDB'),
-        PendingConversion: vi.fn(async () => 'DB4.sqlite'),
+        GetRowCount: vi.fn(async () => 2500), TableCounts: vi.fn(async () => [2, 0]),
+        SourceKind: vi.fn(async () => 'DuckDB'), PendingConversion: vi.fn(async () => 'DB4.sqlite'),
         MarkedRows: vi.fn(async () => [rows[0]]),
         SearchAllTables: vi.fn(async () => [{ table: 'RANGER_SOGEN', rows: 1 }]),
         RunQuery: vi.fn(async (q) => {

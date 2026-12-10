@@ -3,7 +3,6 @@
 /* Menu bar + toolbar */
 .top {
   grid-column: 1 / -1;
-  background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
 
@@ -11,6 +10,7 @@
 .menubar {
   display: flex;
   padding: 3px 8px 2px;
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
 

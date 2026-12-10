@@ -242,6 +242,7 @@
   "status.loaded": "Loaded: {0} ({1} tables)",
   "status.loaded.one": "Loaded: {0} (1 table)",
   "status.loading": "Opening the database",
+  "status.loadingTable": "Loading {0}",
   "status.none": "No database loaded",
   "status.openCancelled": "Opening cancelled: {0}",
   "status.source": "Opened via {0}",

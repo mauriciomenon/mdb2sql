@@ -1,11 +1,12 @@
 // The state of the screen: every useState and useRef of the App, and the texts in the current language
 import { useRef, useState } from 'react';
-import { groupDigits, translate, translateN, type Lang, type T, type TN } from './i18n';
+import { groupDigits, LANGS, translate, translateN, type Lang, type T, type TN } from './i18n';
 import type { AppInfo, Column, DisplayWarning, Filter, Ignore, Job, LogEntry, Match, MenuName, Progress, QueryResult, Question, Row, Scope, TableHits, TermPrefs, TermsResult, Theme, View } from './types';
 import { clampLogHeight, ROW_LIMITS } from './logic';
 
 export function useAppState() {
-  const [lang, setLang] = useState<Lang>('en');
+  // the first paint speaks the default language (index.html, pt-BR), not English, until the saved one arrives
+  const [lang, setLang] = useState<Lang>(() => LANGS.find((l) => l === document.documentElement.lang) ?? 'pt-BR');
   // t reads the language when called, not when its render ran: work started by an older render (the startup file)
   // finishes in the current language
   const langRef = useRef<Lang>(lang);
@@ -63,7 +64,8 @@ export function useAppState() {
     });
   const [filters, setFilters] = useState<Filter[]>([]); // of the current table, applied by Go in the query
   const [hidden, setHidden] = useState<Set<string>>(new Set()); // hidden columns of the current table
-  const [widths, setWidths] = useState<Record<string, number>>({}); // Data columns resized by hand (current table)
+  // width of each Data column of the current table: measured when it opens (Grid) or dragged by hand
+  const [widths, setWidths] = useState<Record<string, number>>({});
   const [colsOpen, setColsOpen] = useState(false); // "Columns..." dialog
   const [sql, setSql] = useState('');
   const [result, setResult] = useState<QueryResult | null>(null);
@@ -102,7 +104,8 @@ export function useAppState() {
   // only: the table searched with This table ('' = all of them), told in the summary
   const [termsRes, setTermsRes] = useState<{ res: TermsResult; contains: boolean; only: string } | null>(null);
   const [termsTable, setTermsTable] = useState('');
-  const [termGrid, setTermGrid] = useState<QueryResult | null>(null);
+  const [termGrid, setTermGrid] = useState<(QueryResult & { table: string }) | null>(null);
+  const [termsWaiting, setTermsWaiting] = useState(''); // table of that grid whose rows passed 1 s: "Loading {table}"
   const termsReq = useRef(0);
   const termGridReq = useRef(0);
   // "whole table or only the n rows found?" before a table export with the search active; resolve(true) = rows found
@@ -119,6 +122,7 @@ export function useAppState() {
   const [shownFind, setShownFind] = useState(''); // search of the rows shown in the Data tab
   const [shownTable, setShownTable] = useState(''); // table of the rows shown (the counts below belong to it)
   const [page, setPage] = useState(0); // page of the rows shown (Data tab, standard 13h), 0 = the first
+  const [waiting, setWaiting] = useState(''); // table whose load passed 1 s: "Loading {table}" and the bar (owner 07/12)
   const [querying, setQuerying] = useState(false);
   const [sqlError, setSqlError] = useState(''); // the SQL error shown beside Run (GO-D6)
   const jobCancelled = useRef(false); // the user cancelled the running job: its error is a warning (GO-A12)
@@ -140,8 +144,8 @@ export function useAppState() {
     ...{ setOnlyMarked, markReq, termsText, setTermsText, match, setMatch, defaultMatch, setDefaultMatch },
     ...{ termsScope, setTermsScope, ignore, setIgnore, savedPrefs, setSavedPrefs, prefsOpen, setPrefsOpen, sort },
     ...{ setSort, sortRef, navWidth, setNavWidth, termsRes, setTermsRes, termsTable, setTermsTable, termGrid },
-    ...{ setTermGrid, termsReq, termGridReq, exportAsk, setExportAsk, started, latest, tableReq, sqlReq, searchReq },
+    ...{ setTermGrid, termsWaiting, setTermsWaiting, termsReq, termGridReq, exportAsk, setExportAsk, started, latest, tableReq, sqlReq, searchReq },
     ...{ countReq, loadedFind, shownFind, setShownFind, shownTable, setShownTable, page, setPage, querying },
-    ...{ setQuerying, sqlError, setSqlError, jobCancelled, num, busy, viewName, openDir, setOpenDir },
+    ...{ setQuerying, sqlError, setSqlError, jobCancelled, num, busy, viewName, openDir, setOpenDir, waiting, setWaiting },
   };
 }

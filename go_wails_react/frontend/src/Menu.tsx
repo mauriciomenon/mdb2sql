@@ -1,5 +1,6 @@
 // Menus drawn from data (MenuList) and the context menus of the screen
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import './Menu.css';
 import type { AppCtx } from './App';
 import type { MenuItem } from './types';
@@ -11,7 +12,7 @@ export function ContextMenus({ app }: { app: AppCtx }) {
   return (
     <>
       {menu?.status && (
-        <div className="menu" role="menu" aria-label={t('status.copy')} style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 50) }}>
+        <div className="menu" role="menu" aria-label={t('status.copy')} onKeyDown={menuKeys} style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 50) }}>
           <button role="menuitem" autoFocus onClick={() => copyText(shownStatus.text, t('copied.status'))}>
             {t('status.copy')}
           </button>
@@ -27,6 +28,7 @@ export function ContextMenus({ app }: { app: AppCtx }) {
           className="menu"
           role="menu"
           aria-label={t('colmenu.label')}
+          onKeyDown={menuKeys}
           style={{ left: Math.min(menu.x, window.innerWidth - 220), top: menu.y }}
         >
           <button
@@ -34,7 +36,7 @@ export function ContextMenus({ app }: { app: AppCtx }) {
             autoFocus
             onClick={() =>
               setWidths((old) => {
-                const { [menu.header!]: _, ...rest } = old;
+                const { [menu.header!]: _, ...rest } = old; // measured again on the rows on screen (Grid)
                 return rest;
               })
             }
@@ -103,6 +105,47 @@ function keepInWindow(el: HTMLElement | null) {
   el.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - el.offsetWidth - 4))}px`;
 }
 
+// opens the menu of `button` now (drawn before this returns) and gives its first enabled item
+export function openFirst(button: HTMLElement, menu: string) {
+  if (button.getAttribute('aria-expanded') !== 'true') flushSync(() => button.click());
+  return button.parentElement?.querySelector<HTMLElement>(`${menu} [role^="menuitem"]:not(:disabled)`);
+}
+
+// arrows in an open menu, as a native one (keyboard item 6): Up/Down (Home/End) move between its enabled items, Right
+// opens the submenu of the item and enters it, Left goes back from a submenu to its item
+export function menuKeys(e: React.KeyboardEvent<HTMLElement>) {
+  const menu = e.currentTarget;
+  const items = [...menu.querySelectorAll<HTMLButtonElement>(':scope > [role^="menuitem"], :scope > .menu-root > [role^="menuitem"]')].filter((b) => !b.disabled);
+  const at = items.indexOf(e.target as HTMLButtonElement);
+  const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+  const sub = e.key === 'ArrowRight' && items[at]?.getAttribute('aria-haspopup') ? items[at] : null;
+  const back = e.key === 'ArrowLeft' && menu.classList.contains('sub');
+  if (!step && !sub && !back && e.key !== 'Home' && e.key !== 'End') return; // Left/Right go on to the menu bar
+  e.preventDefault();
+  e.stopPropagation(); // a submenu inside a menu: only the inner one moves
+  const first = step > 0 || e.key === 'Home' ? 0 : items.length - 1;
+  (step && at >= 0 ? items[(at + step + items.length) % items.length]
+    : sub ? openFirst(sub, '.sub')
+    : back ? menu.parentElement?.querySelector<HTMLElement>(':scope > [role="menuitem"]')
+    : items[first])?.focus();
+}
+
+// the arrows of a row of buttons (tabs, the table list), as a native one: `back`/`ahead` (and Home/End) choose the
+// next button (no wrap) and the focus goes with it
+export function arrowKeys(selector: string, back: string, ahead: string) {
+  return (e: React.KeyboardEvent<HTMLElement>) => {
+    const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>(selector)].filter((b) => !b.disabled);
+    const at = all.indexOf(e.target as HTMLButtonElement);
+    const step = e.key === ahead ? 1 : e.key === back ? -1 : 0;
+    const next = at < 0 ? null : step ? all[Math.max(0, Math.min(all.length - 1, at + step))] : { Home: all[0], End: all[all.length - 1] }[e.key];
+    if (!next) return;
+    e.preventDefault();
+    next.click();
+    next.focus();
+  };
+}
+export const tabKeys = arrowKeys(':scope > [role="tab"]', 'ArrowLeft', 'ArrowRight');
+
 // a menu drawn from data: commands, check/radio items, separators and submenus (opened by hover or click)
 type MenuListProps = { items: MenuItem[]; label: string; className: string; style?: React.CSSProperties; place?: (el: HTMLElement | null) => void };
 export function MenuList({ items, label, className, style, place }: MenuListProps) {
@@ -110,7 +153,7 @@ export function MenuList({ items, label, className, style, place }: MenuListProp
   // as a native menu: with any check or radio item, every item keeps the column of the check mark
   const checks = items.some((it) => !('sep' in it) && it.checked !== undefined);
   return (
-    <div ref={place} className={className} style={style} role="menu" aria-label={label}>
+    <div ref={place} className={className} style={style} role="menu" aria-label={label} onKeyDown={menuKeys}>
       {items.map((it, i) =>
         'sep' in it ? (
           <hr key={i} />

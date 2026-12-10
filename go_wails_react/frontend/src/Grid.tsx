@@ -1,12 +1,12 @@
 // The grid
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import './Grid.css';
 import type { AppCtx } from './App';
 import { gridText } from './logic';
 
-// the grid of the Data, SQL and Advanced Search tabs
+// the grid of the Data, Schema, SQL and Advanced Search tabs
 export function Grid({ app }: { app: AppCtx }) {
-  const { sel, setMenu, setOpenMenu, setSel, setWidths, showNull, sort, t, view, colStyle, gridRows, isMarked } = app;
+  const { sel, setMenu, setOpenMenu, setSel, setWidths, showNull, sort, t, view, colStyle, gridRows, isMarked, widths } = app;
   const { numericCols, decimalCols, shownColumns, sortBy, toggleMark, limit, onlyMarked, page } = app;
   // the number of the first row: the Data page starts at page * limit + 1 (101, 102... on page 2); the others at 1
   const first = view === 'data' && !onlyMarked ? page * limit + 1 : 1;
@@ -25,35 +25,39 @@ export function Grid({ app }: { app: AppCtx }) {
     window.addEventListener('mouseup', up);
   }
   const nullText = showNull ? t('cell.null') : '';
-  // owner 05/12 (C7): the grid ends on a whole row; what is left of the height (less than a row) becomes a margin
-  // under it. Measured on the screen (header, row, horizontal bar), at every change of size of the area
   const tableRef = useRef<HTMLTableElement>(null);
+  // owner 07/12 (no width change on another page or order): a Data column with no width yet (the table just opened, Size
+  // column to fit, a column shown again) takes the width the browser gives it for the rows on screen, before the paint
+  useLayoutEffect(() => {
+    if (view !== 'data') return;
+    const measured: Record<string, number> = {};
+    tableRef.current?.querySelectorAll<HTMLElement>('th[scope="col"]').forEach((th) => {
+      // up: a rounded down width would cut the widest value (border-box, App.css: the width style is the whole cell)
+      const w = widths[th.title] ? 0 : Math.ceil(th.getBoundingClientRect().width);
+      if (w > 0) measured[th.title] = w; // 0: nothing laid out (jsdom), nothing to keep
+    });
+    if (Object.keys(measured).length) setWidths((old) => ({ ...old, ...measured }));
+  }, [view, gridRows, shownColumns, widths, setWidths]);
+  // owner 05/12 (C7): whole-row grid; remainder goes under Data footer (6 px fixed gap) or under the grid on other tabs
   useEffect(() => {
-    const table = tableRef.current;
-    const box = table?.parentElement;
+    const table = tableRef.current, box = table?.parentElement;
     if (!table || !box || typeof ResizeObserver === 'undefined') return;
+    const target = (view === 'data' && box.nextElementSibling?.matches('footer.info') ? box.nextElementSibling : box) as HTMLElement;
     const fit = () => {
       const row = table.querySelector('tbody tr')?.getBoundingClientRect().height;
       const head = table.querySelector('thead')!.getBoundingClientRect().height;
-      const inner = box.clientHeight + parseFloat(box.style.marginBottom || '0'); // the height without the margin set
-      const left = row && inner > head + row ? (inner - head) % row : 0;
-      box.style.marginBottom = `${row && row - left < 0.5 ? 0 : left}px`;
+      const inner = box.clientHeight + parseFloat(target.style.marginBottom || '0'); // height without the margin set
+      const left = row && inner > head ? (inner - head) % row : 0; // PR 32: less than a row: the header only
+      target.style.marginBottom = `${row && row - left < 0.5 ? 0 : left}px`;
     };
-    // in the next frame: changing the size inside the observer is the "ResizeObserver loop" error of the browser
-    let frame = 0;
-    const watch = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(fit);
-    });
+    let frame = 0; // next frame: changing size inside ResizeObserver raises the browser loop error
+    const watch = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); });
     watch.observe(box);
     watch.observe(table); // other rows, another width (the horizontal bar comes or goes)
-    return () => {
-      cancelAnimationFrame(frame);
-      watch.disconnect();
-    };
-  }, []);
+    return () => { cancelAnimationFrame(frame); watch.disconnect(); target.style.marginBottom = ''; };
+  }, [view]);
   return (
-    <table ref={tableRef}>
+    <table ref={tableRef} className={view === 'schema' ? 'schema' : undefined}>
       <thead>
         <tr>
           {/* the row number (as the Python version), no title; not read as a data cell */}
@@ -69,6 +73,9 @@ export function Grid({ app }: { app: AppCtx }) {
               title={col}
               aria-sort={view === 'data' && sort?.column === col ? (sort.desc ? 'descending' : 'ascending') : undefined}
               onClick={view === 'data' ? (e) => !(e.target as HTMLElement).classList.contains('col-resize') && sortBy(col) : undefined}
+              // the keyboard sorts too, as the title button of Tauri: Tab reaches the title, Enter or Space sorts
+              tabIndex={view === 'data' ? 0 : undefined}
+              onKeyDown={view === 'data' ? (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.stopPropagation(), sortBy(col)) : undefined}
               onContextMenu={
                 view === 'data'
                   ? (e) => {
@@ -80,7 +87,12 @@ export function Grid({ app }: { app: AppCtx }) {
               }
             >
               {col}
-              {view === 'data' && sort?.column === col && <span className="sort-mark" aria-hidden="true">{sort.desc ? ' ▼' : ' ▲'}</span>}
+              {/* the place of the arrow in every column, shown only on the sorted one: sorting changes no width (owner 07/12) */}
+              {view === 'data' && (
+                <span className={sort?.column === col ? 'sort-mark' : 'sort-mark off'} aria-hidden="true">
+                  {sort?.column === col && sort.desc ? ' ▼' : ' ▲'}
+                </span>
+              )}
               {view === 'data' && <span className="col-resize" onMouseDown={(e) => startColResize(e, col)} />}
             </th>
           ))}

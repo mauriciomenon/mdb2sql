@@ -137,6 +137,18 @@ export function useActions(app: WithDatabase) {
   const gridKeys = (e: React.KeyboardEvent) => {
     const k = e.key.toLowerCase();
     const ctrl = e.ctrlKey || e.metaKey;
+    // arrows between the cells, as the other three: the focus goes to the next cell, which is then the chosen one and
+    // shows; from the grid itself (Tab) they enter its chosen cell or the first one
+    if (e.key.startsWith('Arrow') && !ctrl && !e.altKey && !(e.target instanceof HTMLInputElement)) {
+      const grid = e.currentTarget;
+      const td = (e.target as HTMLElement).closest('td');
+      const tr = td?.parentElement;
+      const next = e.target === grid ? (grid.querySelector('td[aria-selected]') ?? grid.querySelector('td[tabindex]'))
+        : !td ? null : e.key === 'ArrowLeft' ? td.previousElementSibling : e.key === 'ArrowRight' ? td.nextElementSibling
+        : (e.key === 'ArrowUp' ? tr?.previousElementSibling : tr?.nextElementSibling)?.children[td.cellIndex];
+      if (next instanceof HTMLElement && next.hasAttribute('tabindex')) (e.preventDefault(), next.focus());
+      return;
+    }
     const action =
       !sel ? null
       : ctrl && k === 'c' && e.shiftKey ? () => copyRow(false)

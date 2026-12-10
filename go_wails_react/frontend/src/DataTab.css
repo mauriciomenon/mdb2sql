@@ -20,10 +20,25 @@
   gap: 8px 12px;
 }
 
-/* "Only marked" at the right of the line under the grid */
-.only-marked {
-  float: right;
+/* the line under the grid (owner 09/12): the height of the buttons always, the pages fixed at the right (their place
+   kept when hidden), so neither the grid nor the buttons move with the text; the text is never cut (a long one wraps) */
+footer.info {
   display: flex;
+  align-items: center;
+  gap: 12px;
+}
+footer.info:has(.pager) { margin-top: -4px; } /* Data tab: fixed 6 px gap (.content gap is 10 px); remainder under footer */
+
+.info-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere; /* a name with no space wraps at any letter, as Python (omp 09/12) */
+}
+
+/* "Only marked" just before the pages */
+.only-marked {
+  display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 6px;
 }
@@ -32,12 +47,11 @@
   margin: 0;
 }
 
-/* pages of the Data tab: the previous and next buttons after the line, as large as every button */
+/* pages of the Data tab: the previous and next buttons, as large as every button */
 .pager {
   display: inline-flex;
+  flex-shrink: 0;
   gap: 4px;
-  margin-left: 12px;
-  vertical-align: middle;
 }
 
 /* basis 160 px: with the scope selector beside it the bar still fits one line at the default 1280 px window */

@@ -3,6 +3,10 @@ import { useMemo } from 'react';
 import './Sidebar.css';
 import type { AppCtx } from './App';
 import { clampNavWidth, favoritesFirst, hasAllWords, normalizeText, searchWords } from './logic';
+import { arrowKeys } from './Menu';
+
+// the table list by keyboard, as Tauri: Up/Down (Home/End) open the next table, the focus goes with it
+const listKeys = arrowKeys('.table-item', 'ArrowUp', 'ArrowDown');
 
 // the table list: filter, favorites first, row counts, width dragged at the right edge
 export function Sidebar({ app }: { app: AppCtx }) {
@@ -40,10 +44,11 @@ export function Sidebar({ app }: { app: AppCtx }) {
         onKeyDown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && setTableFilter(filter)}
         disabled={tables.length === 0}
       />
-      <ul>
-        {/* as Zig: the table name and its row count; the titles inside the list, lined up with its two columns */}
+      <ul onKeyDown={listKeys} aria-describedby={tables.length > 0 ? 'table-head' : undefined}>
+        {/* as Zig: the table name and its row count; the titles inside the list, lined up with its two columns (a screen
+            reader hears them as the description of the list, as Tauri, not as an item) */}
         {tables.length > 0 && (
-          <li className="table-head" aria-hidden="true">
+          <li className="table-head" id="table-head" aria-hidden="true">
             <span>{t('sidebar.table')}</span>
             <span>{t('sidebar.rows')}</span>
           </li>

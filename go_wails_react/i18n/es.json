@@ -242,6 +242,7 @@
   "status.loaded": "Abierto: {0} ({1} tablas)",
   "status.loaded.one": "Abierto: {0} (1 tabla)",
   "status.loading": "Abriendo la base de datos",
+  "status.loadingTable": "Cargando {0}",
   "status.none": "Ninguna base de datos abierta",
   "status.openCancelled": "Apertura cancelada: {0}",
   "status.source": "Abierto con {0}",

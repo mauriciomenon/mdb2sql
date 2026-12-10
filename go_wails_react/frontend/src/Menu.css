@@ -29,8 +29,8 @@
 .dropdown button {
   display: flex;
   align-items: center;
-  padding-top: 3px;
-  padding-bottom: 3px;
+  width: 100%;
+  padding-block: 3px;
   border: 0;
   text-align: left;
   white-space: nowrap;
