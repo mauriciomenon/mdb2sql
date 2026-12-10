@@ -141,7 +141,7 @@ pub const Result = struct {
     repeated: usize = 0,
     pairs: []const Pair = &.{}, // na ordem das tabelas; dentro da tabela, na ordem dos termos
     tables: []const Table = &.{}, // na ordem da lista de tabelas
-    only: ?usize = null, // pesquisou so esta tabela ("Esta tabela"); null = todas
+    only: ?usize = null, // pesquisou so esta tabela ("Tabela atual"); null = todas
     found: usize = 0, // termos com pelo menos uma linha
     rows: u64 = 0,
     not_found: [:0]const u8 = "", // os termos sem acerto, um por linha, na ordem colada (a caixa copiavel da tela)

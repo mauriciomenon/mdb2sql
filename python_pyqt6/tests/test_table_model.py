@@ -72,9 +72,9 @@ def test_model_roles(qtbot) -> None:
     assert model.data(model.index(0, 0), Qt.ItemDataRole.FontRole) is None
     assert model.data(model.index(0, 1), Qt.ItemDataRole.FontRole) is None
     assert model.headerData(1, Qt.Orientation.Horizontal) == "name"
-    # cabecalho alinhado como a coluna: numeros a direita, texto a esquerda
+    # todo titulo a esquerda, numero ou texto (dono 10/12; ate 1.5.2 o de numero ia a direita)
     align = Qt.ItemDataRole.TextAlignmentRole
-    assert model.headerData(0, Qt.Orientation.Horizontal, align) & Qt.AlignmentFlag.AlignRight
+    assert model.headerData(0, Qt.Orientation.Horizontal, align) & Qt.AlignmentFlag.AlignLeft
     assert model.headerData(1, Qt.Orientation.Horizontal, align) & Qt.AlignmentFlag.AlignLeft
     model.set_rows([{"note": "x" * 50}, {"note": "short"}])
     assert model.data(model.index(0, 0), Qt.ItemDataRole.ToolTipRole) == "x" * 50

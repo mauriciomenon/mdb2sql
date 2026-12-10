@@ -15,7 +15,7 @@
   font: inherit; /* one font, Segoe UI 14 px, in every tab, box, grid and label (standard 18e) */
   color: var(--text);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 4px;
   padding: 6px 8px;
 }

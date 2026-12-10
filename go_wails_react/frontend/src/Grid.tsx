@@ -1,5 +1,5 @@
 // The grid
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import './Grid.css';
 import type { AppCtx } from './App';
 import { gridText } from './logic';
@@ -38,26 +38,6 @@ export function Grid({ app }: { app: AppCtx }) {
     });
     if (Object.keys(measured).length) setWidths((old) => ({ ...old, ...measured }));
   }, [view, gridRows, shownColumns, widths, setWidths]);
-  // owner 05/12 (C7): whole-row grid; remainder goes under Data footer (6 px fixed gap) or under the grid on other tabs
-  useEffect(() => {
-    const table = tableRef.current, box = table?.parentElement;
-    if (!table || !box || typeof ResizeObserver === 'undefined') return;
-    const target = (view === 'data' && box.nextElementSibling?.matches('footer.info') ? box.nextElementSibling : box) as HTMLElement;
-    const fit = () => {
-      const row = table.querySelector('tbody tr')?.getBoundingClientRect().height;
-      const head = table.querySelector('thead')!.getBoundingClientRect().height;
-      const inner = box.clientHeight + parseFloat(target.style.marginBottom || '0'); // height without the margin set
-      const left = row && inner > head ? (inner - head) % row : 0; // PR 32: less than a row: the header only
-      // whole px: clientHeight is whole and a row can be fractional (scaled screen); a fractional margin changed the
-      // sum on every frame and the line under the grid flickered (owner 09/12)
-      target.style.marginBottom = `${row && row - left < 0.5 ? 0 : Math.round(left)}px`;
-    };
-    let frame = 0; // next frame: changing size inside ResizeObserver raises the browser loop error
-    const watch = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); });
-    watch.observe(box);
-    watch.observe(table); // other rows, another width (the horizontal bar comes or goes)
-    return () => { cancelAnimationFrame(frame); watch.disconnect(); target.style.marginBottom = ''; };
-  }, [view]);
   return (
     <table ref={tableRef} className={view === 'schema' ? 'schema' : undefined}>
       <thead>

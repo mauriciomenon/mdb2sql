@@ -12,16 +12,8 @@ from PyQt6.QtWidgets import QAbstractButton, QFileDialog, QMessageBox
 from backend.access import quote
 from backend.db_manager import ACCESS_EXT
 from backend.export import (
-    Cancelled,
-    Sheet,
-    csv_names,
-    database_schema_query,
-    default_save_dir,
-    export_csv_folder,
-    export_database,
-    export_result,
-    export_sheets,
-    table_schema_query,
+    Cancelled, Sheet, csv_names, database_schema_query, default_save_dir, export_csv_folder, export_database,
+    export_result, export_sheets, table_schema_query,
 )
 from backend.terms import report_sheets
 from shared.i18n import counted, every_language, num, tr
@@ -174,9 +166,7 @@ class Exporting:
         out = self._ask_save_path(tr("export.sql"), "query", (suffix,))
         if out is not None:
             manager = self.manager
-            self._start_export(
-                out, lambda report, cancel: export_result(manager, query, "query", out, report, cancel), "rows"
-            )
+            self._start_export(out, lambda report, cancel: export_result(manager, query, "query", out, report, cancel), "rows")
 
     def export_table_schema_as(self, suffix: str) -> None:
         # Coluna, Tipo, Aceita nulo (como a aba Schema): <tabela>_schema
@@ -244,8 +234,7 @@ class Exporting:
             return
         self.settings.setValue("last_dir", str(folder))
         self.settings.setValue("save_dir", str(folder))
-        self._start_export(folder, lambda report, cancel: export_csv_folder(manager, sheets, folder, report, cancel),
-                           "tables")
+        self._start_export(folder, lambda report, cancel: export_csv_folder(manager, sheets, folder, report, cancel), "tables")
 
     def found_rows_box(self, count: int) -> tuple[QMessageBox, QAbstractButton, QAbstractButton]:
         """A pergunta da exportacao (tabela inteira, so as `count` encontradas, Cancelar), sem abrir."""

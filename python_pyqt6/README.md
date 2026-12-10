@@ -67,7 +67,7 @@ Ctrl+Q, Alt+F4) with an unsaved conversion asks "Save" (the save dialog; cancell
 cancels the export (no half-written file). Temporary files are never left behind: the folder of the session is
 removed on exit, and the leftovers of a session that crashed are removed at the next start, with a Log line.
 
-Left panel: list of tables with the row count of each one (Table | Rows), and a filter box (Ctrl+T goes to the
+Left panel: list of tables with the row count of each one (Table | Rows), and a filter box (View > Go to the table list goes to the
 list); all words, any order, no case or accents, applied 300 ms after the last key or at once with Enter.
 Opening does not wait for the counts: the list and the first table show first, the Rows column fills in after
 (counted in the background, stopped when the file is closed or another one is opened).
@@ -77,7 +77,7 @@ table, Ctrl+D, for the current one) stay at the top in alphabetical order, marke
 the program is open (closing, opening another file and F5 keep them; nothing is saved).
 Tabs:
 
-- **Data** (Ctrl+1): first rows of the selected table. Click a header to sort the loaded rows (numbers sort as
+- **Data**: first rows of the selected table. Click a header to sort the loaded rows (numbers sort as
   numbers; third click returns to the original order). One line above the grid holds the search field (Ctrl+F),
   "This table | All tables" (All tables by default), "Rows" (rows loaded from the table and from the SQL result: 100 by default, 500,
   1000) and Columns...; in a narrow window it wraps to a second line. The
@@ -111,15 +111,15 @@ Tabs:
     order, `<table>_marcadas`). A row is identified by the engine rowid (DuckDB and SQLite tables, also the
     converted Access); in a view or a SQLite `WITHOUT ROWID` table by all its values, so identical rows mark
     together.
-- **Schema** (Ctrl+2): columns, types and nullability (Yes / No), 6 px more on each side of the text.
-- **SQL** (Ctrl+3): SQL (DuckDB dialect) over the open database, run with Ctrl+Enter or Run. Only reading commands
+- **Schema**: columns, types and nullability (Yes / No), 6 px more on each side of the text.
+- **SQL**: SQL (DuckDB dialect) over the open database, run with Ctrl+Enter (in the SQL box) or Run. Only reading commands
   run (SELECT/WITH, SHOW, DESCRIBE, EXPLAIN, SUMMARIZE, reading PRAGMA, by the DuckDB statement type); anything else
   is refused before it runs ("The SQL tab only reads the database"), so the file, the converted copy and the memory
   never change. Shows up to
   the "Rows" limit. Table names with spaces or symbols go in double quotes: `SELECT * FROM "My Table"`. The line of
   the Run button shows the result (`SQL result: 3 rows`) or the error; an error clears the previous result, and the
   next query that works clears the error there and in the status bar.
-- **Advanced Search** (Ctrl+4): "Search terms: each line is one term." above the box; type or paste the terms (for
+- **Advanced Search**: "Search terms: each line is one term." above the box; type or paste the terms (for
   example an Excel column); a line with spaces is one term. Enter searches, Ctrl+Enter starts a new line. The line
   under the box: `N input lines` at the left, Clear (the terms and the result) and Search at the right. Every column
   of every table is compared as text: whole value = the cell without spaces at the ends is the term; contains = the
@@ -159,13 +159,13 @@ Menus:
     `query.xlsx`. CSV is UTF-8 with BOM, comma separated.
   - The save dialog opens in the folder of the open database (after that, the last folder used). Exports run in the
     background with a progress window; Cancel stops and deletes the partial file.
-- **Edit**: Copy value (Ctrl+C), Copy row (Ctrl+Shift+C), Copy row with header, Copy the whole log, Search (Ctrl+F),
+- **Edit**: Copy value (Ctrl+C), Copy row, Copy row with header, Copy the whole log, Search (Ctrl+F),
   Filter by this value, Clear filters, Mark or unmark row (Space), Unmark all rows. Right-click on a cell of the
   Data grid: Filter by this value and Clear filters first, then the three copy items, then the mark items and
   Export marked rows (the other grids: copy only). Copied rows are TAB-separated: they paste as columns in Excel.
-- **View**: Data / Schema / SQL / Advanced Search tabs (Ctrl+1 to Ctrl+4), Rows (100 / 500 / 1000), Columns..., Search in
-  (This table / All tables), Only marked rows, Go to the table list (Ctrl+T), Run SQL (Ctrl+Enter), Templates..., Search terms
-  (Ctrl+Enter in the Advanced Search tab), Log (Ctrl+L). The tables panel cannot be closed.
+- **View**: Data / Schema / SQL / Advanced Search tabs, Rows (100 / 500 / 1000), Columns..., Search in
+  (This table / All tables), Only marked rows, Go to the table list, Run SQL (Ctrl+Enter in the SQL box), Templates..., Search terms
+  (Enter in the terms box), Log. The tables panel cannot be closed.
   The **Log** panel, at the bottom (about 10% of the height, drag the edge to resize), lists the messages of the
   session with the time, in the app font like the rest of the window (selectable, Ctrl+C, "Copy all"). It always starts collapsed; the arrow in its header and the arrow at the left of the status bar collapse and expand it. While
   it is collapsed, the status bar shows the most important message (last error in red, then last warning, then

@@ -171,7 +171,7 @@ fn open(c: *Capture, app: *App, st: State) void {
         .lang, .cancel_open => {},
         .about => app.want_about = true,
         .prefs_general => app.want_tab = .data,
-        // Colunas... e da grade de "Esta tabela" (em "Todas as tabelas", o padrao, a aba mostra a lista dos acertos)
+        // Colunas e da grade de "Tabela atual" (em "Todas as tabelas", o padrao, a aba mostra a lista dos acertos)
         .columns => {
             app.want_tab = .data;
             app.scope = .table;

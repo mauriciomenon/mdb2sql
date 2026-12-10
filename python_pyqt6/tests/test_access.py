@@ -335,8 +335,7 @@ def test_sqlite_decimal_integer_with_an_exact_cast_keeps_the_type(tmp_path: Path
         conn.execute("INSERT INTO i VALUES (1, 200000, 1125899906842625, 200000), (2, 7, 3, 1000000000)")
     conn.close()
     with DBManager(str(source)) as manager:
-        assert manager.column_types()["i"] == {"id": "BIGINT", "a": "DECIMAL(38,10)", "b": "DECIMAL(18,0)",
-                                               "c": "DOUBLE"}
+        assert manager.column_types()["i"] == {"id": "BIGINT", "a": "DECIMAL(38,10)", "b": "DECIMAL(18,0)", "c": "DOUBLE"}
         export_result(manager, "SELECT a, b FROM i ORDER BY id", "i", tmp_path / "i.csv", lambda *_a: None)
     assert (tmp_path / "i.csv").read_text(encoding="utf-8-sig").splitlines() == [
         "a,b", "200000.0000000000,1125899906842625", "7.0000000000,3"]

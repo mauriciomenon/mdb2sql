@@ -182,7 +182,7 @@ pub fn drawReplace(app: *App) void {
         if (!open) app.ask_replace = null;
         return;
     }
-    defer ig.igEndPopup();
+    defer widgets.endDialog();
     if (capture_on) geo.geoBegin();
     defer if (capture_on) geo.geoEnd("replace");
     const q = ask orelse return ig.igCloseCurrentPopup();
@@ -232,10 +232,10 @@ pub fn exportItems(app: *App) void {
     if (formatMenu(tr("export_marked"), has_table and app.marksOf(app.selected).len > 0)) |csv| app.want_export = if (csv) .marked_csv else .marked_xlsx;
     if (formatMenu(tr("export_schema"), has_table)) |csv| app.want_export = if (csv) .schema_csv else .schema_xlsx;
     if (formatMenu(tr("export_dbschema"), has_db)) |csv| app.want_export = if (csv) .dbschema_csv else .dbschema_xlsx;
-    if (ig.igMenuItem_Bool(tr("export_all_csv"), null, false, has_db)) app.want_export = .all_csv;
+    if (widgets.menuItem(tr("export_all_csv"), null, false, has_db)) app.want_export = .all_csv;
     if (formatMenu(tr("export_result"), has_db and app.result != null)) |csv| app.want_export = if (csv) .result_csv else .result_xlsx;
     const has_global = if (app.global) |g| g.hits.len > 0 else false;
-    if (ig.igMenuItem_Bool(tr("export_global"), null, false, has_db and has_global)) app.want_export = .global_xlsx;
+    if (widgets.menuItem(tr("export_global"), null, false, has_db and has_global)) app.want_export = .global_xlsx;
     if (termsReportMenu(has_db and app.hasTermsReport())) |k| app.want_export = k;
 }
 
@@ -251,7 +251,7 @@ pub fn drawExportScope(app: *App) void {
         if (!open) app.ask_export = null;
         return;
     }
-    defer ig.igEndPopup();
+    defer widgets.endDialog();
     if (capture_on) geo.geoBegin();
     defer if (capture_on) geo.geoEnd("export_scope");
     if (kind == null) return ig.igCloseCurrentPopup();
@@ -299,26 +299,26 @@ pub fn drawExportScope(app: *App) void {
 
 // Submenu "CSV... / Excel (.xlsx)..." da lista Exportar: true = CSV, false = Excel, null = nada escolhido
 fn formatMenu(label: [:0]const u8, enabled: bool) ?bool {
-    if (!ig.igBeginMenu(label, enabled)) return null;
-    defer ig.igEndMenu();
-    if (ig.igMenuItem_Bool(tr("fmt_csv"), null, false, true)) return true;
-    if (ig.igMenuItem_Bool(tr("fmt_xlsx"), null, false, true)) return false;
+    if (!widgets.beginMenu(label, enabled)) return null;
+    defer widgets.endMenu();
+    if (widgets.menuItem(tr("fmt_csv"), null, false, true)) return true;
+    if (widgets.menuItem(tr("fmt_xlsx"), null, false, true)) return false;
     return null;
 }
 
 // Relatorio da pesquisa de termos > Excel / CSV / SQLite / DuckDB (menu Exportar e menu da grade de Termos)
 pub fn termsReportMenu(enabled: bool) ?ExportKind {
-    if (!ig.igBeginMenu(tr("export_terms"), enabled)) return null;
-    defer ig.igEndMenu();
+    if (!widgets.beginMenu(tr("export_terms"), enabled)) return null;
+    defer widgets.endMenu();
     return termsReportFormats();
 }
 
 // Os 4 formatos do relatorio da Pesquisa Avançada: menu Exportar, menu da grade e Salvar/Exportar... da aba (item 21)
 pub fn termsReportFormats() ?ExportKind {
     var pick: ?ExportKind = null;
-    if (ig.igMenuItem_Bool(tr("fmt_xlsx"), null, false, true)) pick = .terms_xlsx;
-    if (ig.igMenuItem_Bool(tr("fmt_csv"), null, false, true)) pick = .terms_csv;
-    if (ig.igMenuItem_Bool(tr("fmt_sqlite"), null, false, true)) pick = .terms_sqlite;
-    if (ig.igMenuItem_Bool(tr("fmt_duckdb"), null, false, true)) pick = .terms_duckdb;
+    if (widgets.menuItem(tr("fmt_xlsx"), null, false, true)) pick = .terms_xlsx;
+    if (widgets.menuItem(tr("fmt_csv"), null, false, true)) pick = .terms_csv;
+    if (widgets.menuItem(tr("fmt_sqlite"), null, false, true)) pick = .terms_sqlite;
+    if (widgets.menuItem(tr("fmt_duckdb"), null, false, true)) pick = .terms_duckdb;
     return pick;
 }

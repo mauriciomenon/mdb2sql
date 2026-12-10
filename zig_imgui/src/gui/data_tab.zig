@@ -1,4 +1,4 @@
-// Aba Dados: a busca e o escopo (Esta tabela | Todas as tabelas), Linhas, Colunas..., os filtros por valor, a grade com
+// Aba Dados: a busca e o escopo (Tabela atual | Todas as tabelas), Linhas, Colunas, os filtros por valor, a grade com
 // as marcadas, a contagem com as paginas e o resultado de Todas as tabelas
 
 const std = @import("std");
@@ -9,15 +9,15 @@ const i18n = dbm.i18n;
 const tr = i18n.tr;
 const App = @import("app.zig").App;
 const widgets = @import("widgets.zig");
+const style = @import("style.zig");
 const grid = @import("grid.zig");
-const fitLine = widgets.fitLine;
+const px = widgets.px;
 const textSlice = widgets.textSlice;
 const selectable = widgets.selectable;
 const list_rows = widgets.list_rows;
 const button = widgets.button;
 const plainEnter = widgets.plainEnter;
 const textWidth = widgets.textWidth;
-const tooltip = widgets.tooltip;
 const itemTooltip = widgets.itemTooltip;
 const buttonWidth = widgets.buttonWidth;
 const sameLineIfFits = widgets.sameLineIfFits;
@@ -38,7 +38,7 @@ pub fn drawData(app: *App) void {
     ig.igPushID_StrStr(name.ptr, name.ptr + name.len);
     defer ig.igPopID();
 
-    // a busca ocupa o que sobra da linha depois do seletor e (em "Esta tabela") de Linhas e Colunas...; minimo de
+    // a busca ocupa o que sobra da linha depois do seletor e (em "Tabela atual") de Linhas e Colunas; minimo de
     // 8 letras. Janela estreita (720 px): Linhas e Colunas descem, depois o seletor (nada cortado)
     const st = ig.igGetStyle();
     const gap = st.*.ItemSpacing.x;
@@ -50,7 +50,7 @@ pub fn drawData(app: *App) void {
     // Todas as tabelas: a lista delas so toma o lugar da grade com um termo na busca, como nas outras 3 (1.5.1: a aba
     // ficava vazia ao abrir um arquivo nesse escopo, o padrao)
     const global = app.listsAll();
-    // dono 05/12 (item 11): Colunas... termina na borda da grade (como o Exportar... na barra de cima), entao a
+    // dono 05/12 (item 11): Colunas termina na borda da grade (como o Exportar... na barra de cima), entao a
     // folga e so a distancia real entre a borda que sameLineIfFits mede e a do painel, + 1 px de arredondamento
     const edge = ig.igGetWindowPos().x + ig.igGetWindowWidth() - st.*.WindowPadding.x;
     const slack = @max(0, ig.igGetCursorScreenPos().x + ig.igGetContentRegionAvail().x - edge) + 1;
@@ -79,8 +79,14 @@ pub fn drawData(app: *App) void {
     // dono 05/12 (item 9): a caixa como a do Rust e do Go, com a seta pequena (a do ImGui e grande, numa caixa propria)
     const dl = ig.igGetWindowDrawList();
     const at = ig.igGetCursorScreenPos();
+    // a lista que abre com a borda de painel; a caixa e um controle: sem a borda do ImGui, com a de controle por cima
+    widgets.pushPanelBorder();
+    ig.igPushStyleVar_Float(ig.ImGuiStyleVar_FrameBorderSize, 0);
     const rows_open = ig.igBeginCombo("##limit", std.fmt.bufPrintSentinel(&lb, "{d}", .{app.limit}, 0) catch "", ig.ImGuiComboFlags_NoArrowButton);
+    ig.igPopStyleVar(1);
+    ig.igPopStyleColor(1);
     const fh = ig.igGetFrameHeight();
+    ig.ImDrawList_AddRect(dl, at, .{ .x = at.x + combo_w, .y = at.y + fh }, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);
     widgets.smallArrow(dl, .{ .x = at.x + combo_w - fh, .y = at.y }, .{ .x = at.x + combo_w, .y = at.y + fh }, ig.ImGuiDir_Down, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1));
     if (rows_open) {
         defer ig.igEndCombo();
@@ -122,26 +128,18 @@ pub fn drawData(app: *App) void {
     }
 
     app.data_sel.has_filters = app.filters.items.len > 0;
-    // a grade deixa embaixo a linha da contagem
-    const count_h = ig.igGetFrameHeight() + st.*.ItemSpacing.y;
-    const n_marked = app.marksOf(index).len;
-    // a coluna das caixas de marcar so com a identidade das linhas (a grade carregada com ela)
-    const marking: ?Marking = if (app.data) |g| (if (g.keys.len == g.rows.len) Marking{ .top = app.marked_top, .count = n_marked } else null) else null;
-    if (app.data) |*g| if (drawGrid("##data", g, .{ .col = app.sort_col, .desc = app.sort_desc }, &app.data_sel, null, .filter, &app.prefs, name, count_h, marking, if (app.only_marked) 1 else app.page * app.limit + 1)) |s| {
-        app.sort_col = s.col;
-        app.sort_desc = s.desc;
-        app.reloadFirstPage();
-    };
     // "<tabela>: linhas 1 a 100 de 36804" (com busca ou filtro: "... encontradas") + ", N marcadas" e as paginas
     // ◀ ▶ (a pagina = a lista Linhas; as marcadas ficam fora dela, no topo de toda pagina); as colunas ocultas
-    // ficam na barra de baixo. Uma linha: o que nao cabe termina em "…" (inteira no tooltip). Com marcadas, a
-    // direita a caixa "So as marcadas" (= Exibir > So as linhas marcadas).
+    // ficam na barra de baixo. O que a grade mostra de fato (shown_*), nao o pedido em andamento: numeros e nome so
+    // mudam quando a pagina ou a tabela chega (dono 10/12). Nome longo sem espaco quebra a linha (nunca "…") e a
+    // linha cresce, a grade encolhe. Com marcadas, a direita a caixa "So as marcadas" (= Exibir > So as linhas marcadas).
+    const n_marked = app.marksOf(index).len;
     const shown: u64 = if (app.data) |g| g.rows.len else 0;
-    const top: u64 = if (app.only_marked) 0 else app.marked_top;
+    const top: u64 = if (app.shown_only) 0 else app.marked_top;
     const listed = app.total -| top;
     const on_page = shown -| top;
-    const first_row = if (on_page == 0) 0 else app.page * app.limit + 1;
-    const last_row = app.page * app.limit + on_page;
+    const first_row = if (on_page == 0) 0 else app.shown_offset + 1;
+    const last_row = app.shown_offset + on_page;
     var cb: [700]u8 = undefined;
     const rows_line = if (app.applied_search[0] != 0 or app.filters.items.len > 0)
         i18n.fmtCount(&cb, "rows_page_found", listed, .{ name, first_row, last_row, listed })
@@ -149,17 +147,35 @@ pub fn drawData(app: *App) void {
         i18n.fmtCount(&cb, "rows_page", listed, .{ name, first_row, last_row, listed });
     var mb: [64]u8 = undefined;
     var clb: [780]u8 = undefined;
-    const count_line = if (n_marked > 0) std.fmt.bufPrint(&clb,"{s}{s}", .{ rows_line, i18n.fmtCount(&mb, "marked_count", n_marked, .{n_marked}) }) catch rows_line else rows_line;
+    const count_line = if (n_marked > 0) std.fmt.bufPrint(&clb, "{s}{s}", .{ rows_line, i18n.fmtCount(&mb, "marked_count", n_marked, .{n_marked}) }) catch rows_line else rows_line;
     const only_l = tr("only_marked");
     const box_w = if (n_marked > 0) widgets.px(13) + st.*.ItemInnerSpacing.x + textWidth(only_l) + 2 * gap else 0;
     const prev_l = "\u{25C0}##page_prev";
     const next_l = "\u{25B6}##page_next";
-    const pager_w = buttonWidth(prev_l) + buttonWidth(next_l) + 2 * gap;
+    const arrow_w = px(style.arrow_w); // as duas setas com a largura das outras 3, a `tight` uma da outra
+    const pager_w = 2 * arrow_w + px(style.tight) + gap;
+    const wrap_w = @max(px(40), ig.igGetContentRegionAvail().x - box_w - pager_w);
+    const wrapped_h = ig.igCalcTextSize(count_line.ptr, count_line.ptr + count_line.len, false, wrap_w).y;
+    // a grade deixa embaixo a linha da contagem; dono 10/12: a linha no minimo (a do texto, `text_line`, mais `tight`:
+    // metade em cima e embaixo dele), a `tight` da grade; mais as linhas que o nome longo quebrou
+    const line_pad = (px(style.text_line + style.tight) - ig.igGetFontSize()) / 2;
+    const count_h = ig.igGetFontSize() + 2 * line_pad + px(style.tight) + @max(0, wrapped_h - ig.igGetTextLineHeight());
+    // a coluna das caixas de marcar so com a identidade das linhas (a grade carregada com ela)
+    const marking: ?Marking = if (app.data) |g| (if (g.keys.len == g.rows.len) Marking{ .top = app.marked_top, .count = n_marked } else null) else null;
+    if (app.data) |*g| if (drawGrid("##data", g, .{ .col = app.sort_col, .desc = app.sort_desc }, &app.data_sel, null, .filter, &app.prefs, name, count_h, marking, if (app.shown_only) 1 else app.shown_offset + 1)) |s| {
+        app.sort_col = s.col;
+        app.sort_desc = s.desc;
+        app.reloadFirstPage();
+    };
+    // o EndTable soma o ItemSpacing.y: a linha fica a `tight` da grade; as setas de pagina (e a caixa "So as marcadas")
+    // tem a altura da linha, nao a dos outros botoes (dono 10/12)
+    if (app.data != null) ig.igSetCursorPosY(ig.igGetCursorPosY() - st.*.ItemSpacing.y + px(style.tight));
+    ig.igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, line_pad);
+    defer ig.igPopStyleVar(1);
     ig.igAlignTextToFramePadding();
-    var fb: [800]u8 = undefined;
-    const fitted = fitLine(&fb, count_line, ig.igGetContentRegionAvail().x - box_w - pager_w);
-    textSlice(fitted);
-    if (fitted.len != count_line.len and ig.igIsItemHovered(0)) tooltip(count_line);
+    ig.igPushTextWrapPos(ig.igGetCursorPosX() + wrap_w);
+    textSlice(count_line);
+    ig.igPopTextWrapPos();
     const last_page = if (listed == 0) 0 else (listed - 1) / app.limit;
     // dono 09/12: "So as marcadas" e as paginas fixas na direita (nao andam com o texto), como nas outras 3
     if (n_marked > 0) {
@@ -174,15 +190,15 @@ pub fn drawData(app: *App) void {
     ig.igSameLine(0, -1);
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (pager_w - gap)));
     ig.igBeginDisabled(app.page == 0 or app.only_marked);
-    if (button(prev_l)) {
+    if (widgets.sizedButton(prev_l, arrow_w, false)) {
         app.page -= 1;
         app.want_reload = true;
     }
     itemTooltip(tr("page_prev"));
     ig.igEndDisabled();
-    ig.igSameLine(0, -1);
+    ig.igSameLine(0, px(style.tight));
     ig.igBeginDisabled(app.page >= last_page or app.only_marked);
-    if (button(next_l)) {
+    if (widgets.sizedButton(next_l, arrow_w, false)) {
         app.page += 1;
         app.want_reload = true;
     }
@@ -209,7 +225,7 @@ pub fn drawData(app: *App) void {
     sel.want_clear = false;
 }
 
-// Escopo da busca ao lado da caixa: "Esta tabela" | "Todas as tabelas", dois segmentos colados; o escolhido com
+// Escopo da busca ao lado da caixa: "Tabela atual" | "Todas as tabelas", dois segmentos colados; o escolhido com
 // a cor de botao do tema, o outro com a cor das caixas de texto
 pub fn scopeSelector(app: *App) void {
     const labels = [_][:0]const u8{ tr("scope_table"), tr("scope_all") };
@@ -225,7 +241,10 @@ pub fn drawGlobal(app: *App) void {
     textSlice(i18n.fmtCount(&hb, "global_found", g.hits.len, .{ g.hits.len, zstr(&g.term) }));
     if (g.hits.len == 0) return;
     defer ig.igEndChild();
-    if (!ig.igBeginChild_Str("##global", .{ .x = 0, .y = 0 }, ig.ImGuiChildFlags_Borders, 0)) return;
+    widgets.pushPanelBorder();
+    const list = ig.igBeginChild_Str("##global", .{ .x = 0, .y = 0 }, ig.ImGuiChildFlags_Borders, 0);
+    ig.igPopStyleColor(1);
+    if (!list) return;
     // listras e linha tenue entre as linhas (list_rows)
     if (!ig.igBeginTable("##global_rows", 1, list_rows, .{ .x = 0, .y = 0 }, 0)) return;
     defer ig.igEndTable();
@@ -243,7 +262,7 @@ pub fn drawGlobal(app: *App) void {
     }
 }
 
-// Botao "Colunas..." da barra da grade: o dialogo e desenhado por drawGrid
+// Botao "Colunas" da barra da grade: o dialogo e desenhado por drawGrid
 fn columnsButton(sel: *GridSel) void {
     if (button(tr("columns_button"))) sel.open_columns = true;
     itemTooltip(tr("columns_tip"));

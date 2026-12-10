@@ -59,7 +59,7 @@ class SettingsMenu:
         apply_theme(name)
 
     def default_scope(self) -> str:
-        # padrao Todas as tabelas (BRIEF 18 a): com Esta tabela, a busca com a 1a tabela aberta nao achava nada
+        # padrao Todas as tabelas (BRIEF 18 a): com Tabela atual, a busca com a 1a tabela aberta nao achava nada
         scope = str(self.settings.value("search_scope", "all"))
         return scope if scope in SCOPES else "all"
 

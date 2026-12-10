@@ -347,6 +347,21 @@ func TestSQLiteDeclaredDecimalAndBoolean(t *testing.T) {
 	t.Logf("a SQLite file with a view of a dropped table: %v", m.Connect(broken))
 }
 
+// safeguards 1.5.3 (F34): a SQLite file lists its views with its tables, as Python, Rust and Zig
+func TestSQLiteListsItsViews(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE c (x INTEGER)")
+	write("CREATE VIEW v AS SELECT x FROM c")
+	m := NewDBManager()
+	defer m.Close()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	if tables, _ := m.ListTables(); strings.Join(tables, ",") != "c,v" {
+		t.Fatalf("tables %v, want c and v", tables)
+	}
+}
+
 // MARCAS (1.5.1, as Python): a typed SQLite table, read through its view, keeps its rowid for the grid, the marks and
 // the term search (its keyed SELECT): two equal rows are two rows, and the id column is never shown nor exported
 func TestTypedSQLiteKeepsTheRowID(t *testing.T) {

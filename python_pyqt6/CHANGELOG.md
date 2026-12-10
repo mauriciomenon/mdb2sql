@@ -27,7 +27,7 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 - Rust version: the check box of the grid sits in the middle of its column, as in the Go version.
 - Rust version: About shows "GitHub / GitLab" with a space before the slash.
 - Zig version: the Log arrow in the status bar and the arrow of the Rows box are small and have no box of their own,
-  and the "Columns..." button ends at the edge of the grid. The check boxes of the grid are small (13 px), the names of
+  and the Columns button ends at the edge of the grid. The check boxes of the grid are small (13 px), the names of
   number columns keep the margin of the values, and in the light theme the table list and the grids are white down to
   the bottom, not only behind the rows.
 - Zig version: the check boxes and option buttons of Preferences, Columns and "Only marked" are small (13 px), as in
@@ -49,9 +49,33 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   selection.
 - The grids have a row number column (only the Python version had it). In the Data tab the number goes on in the next
   page (101, 102, ...); in the Python version it started again at 1.
-- The grids end on a whole row at any window height. The last row was cut.
+- The line under the Data grid (table name, rows shown, page arrows) is as high as its text plus a small margin
+  (24 px; the page buttons held it at 29 px) and stays 4 px from the grid and 4 px from the status bar. The page
+  arrows have the same size in the four versions.
+- The status bar is a framed box in the four versions, as in the Tauri version. Its text is in the muted color, as in
+  the Go version, and the Log arrow is the thin chevron of the Python version.
 - Tauri version: the grid rows are 27 px high and the grid titles 28 px, as in the Go and Zig versions (28.6 and
   33.6 px before): more rows fit in the window.
+- The column titles of the grids and of the table list are in normal text and on the left, with the cell margin, in
+  the four versions. The Tauri, Go and Python versions wrote them in bold; the Python version put the titles of number
+  columns on the right.
+- The titles of the tabs (Data, Schema, SQL, Advanced Search, and the tabs of Preferences) are bold and one size
+  larger than the text (15 px). The row numbers of the grids are one size smaller (13 px).
+- The Columns button and menu items no longer end in "...", and "This table" is now "Current table" (Portuguese
+  "Tabela atual", Spanish "Tabla actual").
+- Python version: "Current table" and "All tables" are one joined pair of buttons, as in the other versions.
+- Python version: the texts of the window, such as the line under the grid, can be selected with the mouse and copied
+  with Ctrl+C, as in the Tauri and Go versions. The message of the status bar keeps Copy on the right button, because a
+  click on it opens the Log.
+- Python and Zig versions: 16 px side margins around the table list, the grid and the status bar box, as in the
+  Tauri and Go versions (Python 6 px, with the grid touching the right edge; Zig 10 px).
+- Python version: the check box of the grid is small (13 px), square and centered in its column, as in the other
+  versions, in both themes. The text is smoothed in gray, as in the Tauri and Go versions, without colored edges.
+- Tauri version: a SQLite file lists its views with the tables, as in the other versions.
+- Go version: the Windows title bar of a window in the background is light, as in the other versions. It was dark and
+  its text was hard to read.
+- Buttons and text boxes have a stronger border, with the 3:1 contrast that WCAG 2.2 asks for controls, in both
+  themes. Panel frames and the faint lines between rows keep their color.
 - Scroll bars are thin and have no arrows in the four versions, as in the Python version on Windows 11 (its native
   bars).
 - Python version: the menus have the colors of the window.

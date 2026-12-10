@@ -1,5 +1,5 @@
 <script>
-  // NIVEL BASICO: Embaixo: o painel do Log (aberto pelas setas, Exibir > Log ou Ctrl+L) e a barra de status com a linha
+  // NIVEL BASICO: Embaixo: o painel do Log (aberto pelas setas ou Exibir > Log) e a barra de status com a linha
   // mais importante, os nao lidos, as colunas ocultas e o modo de leitura. O log e a barra sao estado do App
   let { t, logOpen, setLog, copyLog, log, logText, headline, unread, hidden, source, converted, openStatusMenu, opening, openWork, cancelOpen, waiting, busy } = $props();
   // dono 09/12: SQL e Todas as tabelas tambem mostram a barra depois de 1 s, como nas outras 3
@@ -22,7 +22,7 @@
   {#if logOpen}
     <section class="log" aria-labelledby="log-title">
       <div class="log-bar">
-        <button type="button" class="log-toggle" title={t('log.hide')} aria-label={t('log.hide')} aria-expanded="true" onclick={() => setLog(false)}>▾</button>
+        <button type="button" class="log-toggle" title={t('log.hide')} aria-label={t('log.hide')} aria-expanded="true" onclick={() => setLog(false)}>{@render chevron(false)}</button>
         <h2 id="log-title">{t('log.title')}</h2>
         <button type="button" class="secondary" onclick={copyLog} disabled={!log.length}>{t('log.copyAll')}</button>
       </div>
@@ -30,8 +30,9 @@
     </section>
   {/if}
 
-  <!-- como a barra do Go: a esquerda a seta do log e a linha mais importante (erro > aviso > acao; clique nela abre o
-       log); a direita os erros/avisos nao lidos, as colunas ocultas e o modo de leitura -->
+  <!-- a esquerda a seta do log (desenhada como a do Python, dono 10/12: 10 x 6 px, traco de ~1 px) e a linha mais importante
+       (erro > aviso > acao; clique nela abre o log); a direita os erros/avisos nao lidos, as colunas ocultas e o modo de leitura -->
+  {#snippet chevron(up)}<svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true" style="display: block"><path d={up ? 'M.6 5.4 5 1l4.4 4.4' : 'M.6 .6 5 5l4.4-4.4'} fill="none" stroke="currentColor" stroke-width="1.25" /></svg>{/snippet}
   <footer
     class="statusbar"
     class:error={headline.level === 'error'}
@@ -46,7 +47,7 @@
       title={t(logOpen ? 'log.hide' : 'log.show')}
       aria-label={t(logOpen ? 'log.hide' : 'log.show')}
       aria-expanded={logOpen}
-      onclick={() => setLog(!logOpen)}>{logOpen ? '▾' : '▴'}</button
+      onclick={() => setLog(!logOpen)}>{@render chevron(!logOpen)}</button
     >
     <button type="button" class="message" title={headline.full} onclick={() => setLog(true)}>{headline.text}</button>
     {#if opening}
@@ -99,14 +100,13 @@
     font-size: inherit;
   }
 
-  /* seta de abrir/recolher o log: discreta, sem caixa */
+  /* seta de abrir/recolher o log: discreta, sem caixa, no meio da altura da linha */
   .log-toggle {
+    align-self: stretch;
     padding: 0 6px;
-    border-color: transparent;
+    border: 0;
     background: none;
     color: var(--muted);
-    font-weight: 400;
-    line-height: 1;
   }
 
   .log-toggle:hover,
@@ -129,7 +129,9 @@
 
   .statusbar {
     display: flex;
+    align-items: center;
     gap: 16px;
+    margin-top: calc(var(--tight) - 10px); /* a caixa, padrao das 4 (dono 10/12), a --tight da linha de baixo (.app: gap 10 px) */
     padding: 4px 10px;
     border-radius: 4px;
     background: var(--surface);
@@ -142,10 +144,6 @@
     background: var(--error-bg);
     border-color: var(--error-text);
     color: var(--error-text);
-  }
-
-  .statusbar {
-    align-items: center;
   }
 
   .statusbar .message {

@@ -4,9 +4,14 @@
 
 :root {
   color-scheme: light;
+  --font-size: 14px; /* the text of the 4 versions; tabs one size up (normal weight), row numbers one size down (owner 10/12) */
+  --font-size-tab: 15px;
+  --font-size-small: 13px;
+  --tight: 4px; /* the least gap (owner 10/12): grid -> line under it -> status box; half of it over and under the text of that line */
   --bg: #f6f7f9;
   --surface: #ffffff;
   --border: #d5d9e0;
+  --control-border: #8690a0; /* buttons and text boxes: the faintest with contrast 3 (WCAG) on both backgrounds, owner 10/12 */
   --text: #1c2330;
   --muted: #5d6778;
   --accent: #1a5fb4;
@@ -26,6 +31,7 @@
   --bg: #1b1f24;
   --surface: #22272e;
   --border: #3a414b;
+  --control-border: #677080;
   --text: #e6e9ed;
   --muted: #9aa3ad;
   --accent: #2f5d8f;
@@ -46,6 +52,7 @@
     --bg: #1b1f24;
     --surface: #22272e;
     --border: #3a414b;
+    --control-border: #677080;
     --text: #e6e9ed;
     --muted: #9aa3ad;
     --accent: #2f5d8f;
@@ -109,7 +116,7 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.4 'Segoe UI', system-ui, -apple-system, 'Roboto', sans-serif;
+  font: var(--font-size)/1.4 'Segoe UI', system-ui, -apple-system, 'Roboto', sans-serif;
 }
 
 .app {
@@ -134,7 +141,7 @@ input {
   line-height: 19px;
   color: inherit;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 4px;
   padding: 4px 12px;
 }
@@ -180,7 +187,8 @@ button.primary {
 }
 
 /* the tabs Data, Schema, SQL, Advanced Search: own line, chosen one underlined in the accent (v8 mockup): 33 px, then
-   the 1 px line under them (the accent sits just above the line, not over it) */
+   the 1 px line under them (the accent sits just above the line, not over it); all in the text color and normal
+   weight, the chosen one told only by the line (owner 10/12) */
 .view-tabs {
   display: flex;
   gap: 2px;
@@ -189,16 +197,15 @@ button.primary {
 
 .view-tabs button {
   padding: 6px 12px;
+  font-size: var(--font-size-tab);
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
   background: none;
-  color: var(--muted);
 }
 
 .view-tabs button[aria-selected='true'] {
   border-bottom-color: var(--mark);
-  color: var(--text);
 }
 
 /* Content */
@@ -208,7 +215,7 @@ button.primary {
   gap: 10px;
   min-width: 0;
   min-height: 0;
-  padding: 8px 16px 12px; /* mockup v8: the tabs 8 px under the top bar (y 86) */
+  padding: var(--tight) 16px; /* owner 10/12: the tabs --tight under the top bar (8 px in the v8 mockup) */
 }
 
 .tabs {

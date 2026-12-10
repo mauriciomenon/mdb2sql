@@ -10,13 +10,14 @@ from typing import Any, Callable
 
 from PyQt6.QtCore import QEvent, Qt, QThreadPool, QTimer
 from PyQt6.QtGui import QAction, QGuiApplication, QIcon
-from PyQt6.QtWidgets import QLabel, QMainWindow, QMenu, QPushButton, QStackedWidget, QTabWidget, QWidget
+from PyQt6.QtWidgets import QLabel, QLineEdit, QMainWindow, QMenu, QPushButton, QStackedWidget, QTabWidget, QWidget
 
 from backend import temp_store
 from backend.db_manager import DBManager
 from shared.about import app_title
 from shared.bundle import resource
 from shared.i18n import counted, tr
+from ui import theme
 from ui.actions import Actions
 from ui.data_filters import DataFilters
 from ui.data_marks import DataMarks
@@ -34,7 +35,7 @@ from ui.sidebar import TABLES_STYLE, Sidebar
 from ui.sql_tab import SqlTab
 from ui.terms_tab import TermsTab
 from ui.top_bar import CONTROL_HEIGHT, TAB_HEIGHT, TopBar, bar_width
-from ui.widgets import TabBar
+from ui.widgets import TabBar, selectable
 from ui.worker import DatabaseWorker
 
 SEARCH_DELAY_MS = 300
@@ -133,11 +134,13 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         self._create_menus()
         self._create_status_bar()
         self._update_export_actions()
+        selectable(*(label for label in self.findChildren(QLabel) if label is not self.status_label))  # o clique reabre o Log
 
         # Ordem do Tab: filtro de tabelas, lista, busca, dados
         QWidget.setTabOrder(self.table_filter, self.table_list)
         QWidget.setTabOrder(self.table_list, self.search_edit)
-        QWidget.setTabOrder(self.search_edit, self.data_table)
+        QWidget.setTabOrder(self.search_edit, self.data_table.horizontalHeader())  # o titulo (Enter ordena), depois as celulas
+        QWidget.setTabOrder(self.data_table.horizontalHeader(), self.data_table)
 
     def _t(self, apply: Callable[[str], object], key: str, plain: bool = False) -> None:
         """Texto fixo da tela pelo catalogo (plain: sem o & do atalho), lembrado para o idioma trocar na hora."""
@@ -155,7 +158,7 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         self.tabs.setTabBar(TabBar(TAB_HEIGHT))
         self.tabs.setDocumentMode(True)
         self.tabs.addTab(self._create_data_page(), "")
-        self.tabs.addTab(self.schema_table.box, "")
+        self.tabs.addTab(self.schema_table, "")
         self._t(lambda text: self.tabs.setTabText(0, text), "tab.data")
         self._t(lambda text: self.tabs.setTabText(1, text), "tab.schema")
         self.tabs.addTab(self.sql_page, "SQL")
@@ -173,8 +176,7 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         separator = QAction(self)
         separator.setSeparator(True)
         self.terms_table.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
-        self.terms_table.addActions([*copy_actions, self.copy_hits_action, separator,
-                                     self.terms_report_menu.menuAction()])
+        self.terms_table.addActions([*copy_actions, self.copy_hits_action, separator, self.terms_report_menu.menuAction()])
         # menu da celula igual nas 4 versoes (Go): na aba Data primeiro os filtros por valor, depois copiar e as linhas
         # marcadas
         separators = [QAction(self) for _ in range(2)]
@@ -188,15 +190,12 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         self._t(self.marked_menu.setTitle, "mark.export")
         self.marked_menu.addActions(self.export_marked_actions)
         # Marcar, Exportar marcadas, Desmarcar todas: a ordem das outras 3 (revisao 30/11)
-        self.data_table.addActions([separators[1], self.mark_action, self.marked_menu.menuAction(),
-                                    self.unmark_all_action])
+        self.data_table.addActions([separators[1], self.mark_action, self.marked_menu.menuAction(), self.unmark_all_action])
         for view in (self.data_table, self.sql_table):
             view.horizontalHeader().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             # !T: The slot must not hold the header itself: header wrapper <-> slot is a cycle only the GC sees, and
             # !T: after a gc.collect() the slot was gone (no menu) or freed (crash on right-click, 1.3.0)
-            view.horizontalHeader().customContextMenuRequested.connect(
-                lambda pos, v=view: self._popup_header_menu(v, pos)
-            )
+            view.horizontalHeader().customContextMenuRequested.connect(lambda pos, v=view: self._popup_header_menu(v, pos))
 
         self.empty_label = QLabel()
         self._t(self.empty_label.setText, "status.empty")
@@ -204,7 +203,7 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         self.empty_label.setEnabled(False)  # texto esmaecido pela paleta do sistema
 
         self.stack = QStackedWidget()
-        self.stack.setContentsMargins(0, 8, 0, 0)  # mockup v8: 8 px entre a barra de cima e as abas
+        self.stack.setContentsMargins(0, theme.TIGHT, theme.SIDE, 0)  # dono 10/12: 4 px entre a barra de cima e as abas (eram 8)
         self.stack.addWidget(self.empty_label)
         self.stack.addWidget(self.tabs)
         self.setCentralWidget(self.stack)
@@ -257,20 +256,17 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         # !T: Checks the event type first: an exception here aborts the process, and the filter already runs while
         # !T: the window is still being built (status_label does not exist yet)
         # clique na mensagem da barra de status reexibe o log
-        # caixa dos termos (BRIEF 21): Enter pesquisa; Ctrl+Enter quebra a linha (e nao dispara o atalho da janela)
-        keys = (QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride)
-        if event.type() in keys and watched is getattr(self, "terms_edit", None):
-            if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-                ctrl = bool(event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier))
-                if event.type() == QEvent.Type.ShortcutOverride:
-                    if ctrl:
-                        event.accept()
-                        return True
-                    return False
+        # caixa dos termos (BRIEF 21): Enter pesquisa; Ctrl+Enter quebra a linha. No caminho, na busca e no filtro (os
+        # QLineEdit daqui) o Ctrl+Enter nao faz o Enter: ele so vale na caixa do SQL (dono 10/12)
+        if event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            ctrl = bool(event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier))
+            if watched is getattr(self, "terms_edit", None):
                 if ctrl:
                     self.terms_edit.insertPlainText("\n")
                 else:
                     self.run_terms()
+                return True
+            if isinstance(watched, QLineEdit) and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
                 return True
         if event.type() == QEvent.Type.MouseButtonRelease and watched is getattr(self, "status_label", None):
             if event.button() == Qt.MouseButton.LeftButton and self.log_dock.isHidden():

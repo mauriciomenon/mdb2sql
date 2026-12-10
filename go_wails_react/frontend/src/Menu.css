@@ -25,13 +25,12 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
-/* an item of an open menu: 25 px, as Zig */
+/* an item of an open menu: the size of a button (29 px, border included), as Tauri (owner 10/12: its row spacing) */
 .dropdown button {
   display: flex;
   align-items: center;
   width: 100%;
-  padding-block: 3px;
-  border: 0;
+  border-color: transparent;
   text-align: left;
   white-space: nowrap;
   background: none;
@@ -41,7 +40,7 @@
 .dropdown kbd,
 .dropdown .sub-arrow {
   margin-left: auto;
-  padding-left: 24px;
+  padding-left: 16px;
   font: inherit;
   color: var(--muted);
 }
@@ -50,6 +49,7 @@
 .dropdown.sub {
   top: -5px;
   left: 100%;
+  min-width: 120px;
 }
 
 .right .dropdown.sub {
@@ -64,6 +64,7 @@
 
 .dropdown button:hover:not(:disabled) {
   background: var(--row-hover);
+  border-color: transparent;
 }
 
 .dropdown hr {
@@ -73,9 +74,11 @@
   border-top: 1px solid var(--border);
 }
 
+/* the mark of a choice (the dot) or an on/off item (the tick), in the accent line color, as Tauri */
 .check {
   display: inline-block;
   width: 1.4em;
+  color: var(--mark);
 }
 
 /* the report formats under Export...: open upward, the list would cover the terms not found */

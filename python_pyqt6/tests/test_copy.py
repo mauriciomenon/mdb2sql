@@ -76,8 +76,6 @@ def test_selection_without_current_loads_table(qtbot, people_db: Path) -> None:
     # UI Automation seleciona o item sem torna-lo o item atual
     win = _open(qtbot, people_db)
     item = win.table_list.findItems("people", Qt.MatchFlag.MatchExactly)[0]
-    win.table_list.selectionModel().select(
-        win.table_list.indexFromItem(item), QItemSelectionModel.SelectionFlag.ClearAndSelect
-    )
+    win.table_list.selectionModel().select(win.table_list.indexFromItem(item), QItemSelectionModel.SelectionFlag.ClearAndSelect)
 
     qtbot.waitUntil(lambda: win.loaded_table is not None and win.loaded_table[0] == "people", timeout=30000)

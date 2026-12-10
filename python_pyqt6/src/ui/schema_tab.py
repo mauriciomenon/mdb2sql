@@ -37,13 +37,12 @@ class SchemaTab:
         self.schema_style.setParent(self)
         self.schema_table.setStyle(self.schema_style)
         self.schema_table.horizontalHeader().setStyleSheet(  # titulo: o espaco das outras grades + 6 px de cada lado
-            "QHeaderView::section {{ padding-left: {0}px; padding-right: {0}px; }}".format(theme.HEADER_X + SCHEMA_PAD))
+            "QHeaderView::section {{ padding-left: {0}px; padding-right: {1}px; }}".format(theme.HEADER_X + SCHEMA_PAD, theme.ARROW_X - 8 + SCHEMA_PAD))
 
     def _show_schema(self) -> None:
         # titulos e nulidade traduzidos (Coluna / Tipo / Aceita nulo; Sim / Nao): as chaves e o YES/NO do backend nao
         # vao para a tela
         titles = {"column_name": tr("schema.column"), "column_type": tr("schema.type"), "null": tr("schema.nullable")}
         answer = {"YES": tr("schema.yes"), "NO": tr("schema.no")}
-        rows = [{titles[k]: answer.get(v, v) if k == "null" else v for k, v in column.items()}
-                for column in self.loaded_schema]
+        rows = [{titles[k]: answer.get(v, v) if k == "null" else v for k, v in column.items()} for column in self.loaded_schema]
         self.schema_model.set_rows(rows, list(titles.values()))

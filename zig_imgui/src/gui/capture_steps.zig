@@ -226,7 +226,7 @@ pub const Capture = struct {
         switch (action) {
             .sql_tab, .sql_templates, .sql_template, .sql_error, .sql_write, .key_ctrl_enter => app.want_tab = .sql,
             .terms, .terms_show, .terms_empty, .prefs_terms, .terms_keep, .terms_save => app.want_tab = .terms,
-            .key_ctrl_1, .key_ctrl_2, .key_ctrl_f => {},
+            .key_ctrl_f => {},
             else => app.want_tab = .data,
         }
         // so os passos de Log abrem o painel (a captura nao le nem grava as configuracoes)
@@ -275,7 +275,7 @@ pub const Capture = struct {
                 if (app.selected != i) app.want_select = i;
             },
             .search_mark, .search_only => {
-                // busca digitada na aba Dados (Esta tabela); search_mark marca depois a 1a linha nao marcada
+                // busca digitada na aba Dados (Tabela atual); search_mark marca depois a 1a linha nao marcada
                 app.scope = .table;
                 copyZ(&app.search, cap.plan[c.step].arg);
                 app.runSearch();
@@ -359,10 +359,9 @@ pub const Capture = struct {
             },
             .key_ctrl_enter => {
                 copyZ(&app.sql, "SELECT 42 AS n");
+                app.focus_sql = true; // o Ctrl+Enter e so o da caixa do SQL (dono 10/12)
                 c.press(true, ig.ImGuiKey_Enter);
             },
-            .key_ctrl_1 => c.press(true, ig.ImGuiKey_1),
-            .key_ctrl_2 => c.press(true, ig.ImGuiKey_2),
             .key_ctrl_f => c.press(true, ig.ImGuiKey_F),
             .key_f5 => c.press(false, ig.ImGuiKey_F5),
             .reopen_saved => {

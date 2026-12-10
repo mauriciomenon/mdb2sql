@@ -218,6 +218,8 @@ pub fn apply(app: *App, result: worker.Out) void {
             if (app.data) |*old| old.deinit();
             app.data = out.data;
             out.data = null;
+            app.shown_offset = app.slot.req.offset; // a pagina que chegou (a linha de baixo so muda agora)
+            app.shown_only = app.slot.req.only_marked;
             app.data_sel.row = null; // as colunas ocultas continuam valendo na mesma tabela
             app.marked_top = out.marked;
             app.total = out.total;
@@ -354,6 +356,8 @@ pub fn takeTable(app: *App, out: *worker.Out, search: []const u8) void {
     if (app.schema) |*g| localizeSchema(g);
     app.col_names = out.columns;
     app.data = out.data;
+    app.shown_offset = 0; // a 1a pagina da tabela que chegou
+    app.shown_only = false;
     out.schema = null;
     out.data = null;
     app.data_key = out.key;

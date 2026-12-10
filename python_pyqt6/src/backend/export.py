@@ -122,9 +122,7 @@ def _refuse_open(manager: DBManager, out: Path) -> None:
         raise ValueError(tr("error.export_self"))
 
 
-def export_database(
-    manager: DBManager, out: Path, progress: Progress, cancel: threading.Event | None = None
-) -> int:
+def export_database(manager: DBManager, out: Path, progress: Progress, cancel: threading.Event | None = None) -> int:
     """Grava todas as tabelas em out (.duckdb, .sqlite ou .xlsx); devolve o numero de tabelas."""
     tables = manager.list_tables()
     if out.suffix.lower() != ".sqlite" or manager.converted is None:

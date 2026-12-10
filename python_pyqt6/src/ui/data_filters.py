@@ -1,5 +1,5 @@
 # Filtros por valor e colunas ocultas da aba Dados: filtrar pela celula, a linha dos filtros ativos, Limpar filtros e
-# Colunas...
+# Colunas
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
 from typing import Any

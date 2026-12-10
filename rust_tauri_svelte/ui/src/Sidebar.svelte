@@ -96,7 +96,7 @@
     position: sticky;
     top: 0;
     background: var(--surface);
-    font-weight: 600;
+    font-weight: 400; /* texto normal, como os titulos da grade (dono 10/12) */
   }
 
   .table-head span {
@@ -115,6 +115,7 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
+  .table-head span:last-child { text-align: left; } /* titulos a esquerda (dono 10/12) */
 
   .table-list:focus-visible {
     outline: 2px solid var(--mark);

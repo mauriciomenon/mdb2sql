@@ -162,13 +162,13 @@ export function useTable(app: WithSql) {
   };
 }
 
-// the bar over the Data grid (table name, search, scope, Rows, Columns...) and the value filters
+// the bar over the Data grid (table name, search, scope, Rows, Columns) and the value filters
 export function DataBar({ app }: { app: AppCtx }) {
   const { filters, limit, scope, search, searchRef, selectedTable, setColsOpen, setScope, setSearch } = app;
   const { setTableSearch, t, view, applyFilters, changeLimit, gridColumns, decimalCols } = app;
   return (
     <>
-      {/* only the Data tab has this bar (search, scope, Rows, Columns...), as Python: the Terms tab starts its label
+      {/* only the Data tab has this bar (search, scope, Rows, Columns), as Python: the Terms tab starts its label
           under the tabs (review 1.4.1: the table name pushed it 30 px down), Schema its grid and SQL its box (141b:
           no search of the result there) */}
       {view === 'data' && selectedTable && (

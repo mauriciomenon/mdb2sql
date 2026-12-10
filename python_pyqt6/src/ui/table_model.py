@@ -100,8 +100,7 @@ class TableModel(QAbstractTableModel):
         """As marcas mudaram: a coluna das caixas e redesenhada."""
         column = self.mark_column()
         if column >= 0 and self.rows:
-            self.dataChanged.emit(self.index(0, column), self.index(len(self.rows) - 1, column),
-                                  [Qt.ItemDataRole.CheckStateRole])
+            self.dataChanged.emit(self.index(0, column), self.index(len(self.rows) - 1, column), [Qt.ItemDataRole.CheckStateRole])
         self.marksChanged.emit()
 
     def flags(self, index: QModelIndex) -> Qt.ItemFlag:
@@ -160,12 +159,7 @@ class TableModel(QAbstractTableModel):
             return grid_text(value, self.null_text)
         return display_text(value) if role == COPY_ROLE else sort_key(value)
 
-    def headerData(
-        self,
-        section: int,
-        orientation: Qt.Orientation,
-        role: int = Qt.ItemDataRole.DisplayRole,
-    ) -> Any:
+    def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
         if orientation == Qt.Orientation.Vertical:
             # o numero continua entre as paginas da aba Dados (101, 102...), como a linha de baixo diz
             return str(self.first_row + section) if role == Qt.ItemDataRole.DisplayRole else None
@@ -177,8 +171,8 @@ class TableModel(QAbstractTableModel):
             return self.columns[section]
         if role == Qt.ItemDataRole.ToolTipRole:  # nome inteiro mesmo se a coluna ficar estreita
             return self.column_tips[section] if self.column_tips else self.columns[section]
-        if role == Qt.ItemDataRole.TextAlignmentRole:  # cabecalho alinhado como a coluna: numeros a direita
-            return self.data(self.index(0, section), role) if self.rows else None
+        if role == Qt.ItemDataRole.TextAlignmentRole:  # todo titulo a esquerda, numero ou texto (dono 10/12)
+            return Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
         return None
 
     def set_rows(

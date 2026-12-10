@@ -7,19 +7,8 @@ from typing import Callable
 from PyQt6.QtCore import QPoint, QSize, Qt
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QLayout,
-    QListWidget,
-    QListWidgetItem,
-    QPlainTextEdit,
-    QPushButton,
-    QScrollArea,
-    QSizePolicy,
-    QSplitter,
-    QVBoxLayout,
-    QWidget,
+    QFrame, QHBoxLayout, QLabel, QLayout, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea,
+    QSizePolicy, QSplitter, QVBoxLayout, QWidget,
 )
 
 from backend.terms import not_found, parse_terms, search_terms, table_hits, term_lines
@@ -93,7 +82,7 @@ class TermsTab:
         self._copy_menu_on(self.terms_info)
         results = ResultArea(Qt.Orientation.Horizontal)
         results.addWidget(self.terms_found)
-        results.addWidget(self.terms_table.box)
+        results.addWidget(self.terms_table)
         results.setStretchFactor(1, 1)
         results.setSizes([260, 900])
         for label in (self.terms_summary, self.terms_info):
@@ -198,7 +187,7 @@ class TermsTab:
         self._update_run_actions()
 
     def _update_run_actions(self) -> None:
-        # Ctrl+Enter: na aba Termos pesquisa os termos, nas outras roda o SQL
+        # Executar SQL desligado na aba Termos (como nas outras 3); Pesquisar termos so nela
         terms_tab = self.tabs.currentWidget() is self.terms_page
         scope_ok = self.terms_scope_actions["all"].isChecked() or self.loaded_table is not None
         ready = self.manager is not None and self._opening is None and bool(self._terms()[0]) and scope_ok
@@ -261,7 +250,7 @@ class TermsTab:
         found = counted("terms.found", len(result["terms"]), found=num(len(result["terms"]) - len(missing)))
         summary = tr("terms.summary", found=found, rows=counted("terms.rows", rows),
                      tables=counted("terms.tables", len(result["hits"])))
-        if result.get("only"):  # Esta tabela: diz onde pesquisou, para o termo nunca parecer ausente do banco
+        if result.get("only"):  # Tabela atual: diz onde pesquisou, para o termo nunca parecer ausente do banco
             summary = tr("terms.summary_only", summary=summary, table=result["only"])
         self.terms_summary.setText(summary)
         self.not_found_title.setText(tr("terms.not_found", count=num(len(missing))))

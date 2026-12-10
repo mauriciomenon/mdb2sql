@@ -40,7 +40,8 @@ func main() {
 	app := NewApp()
 	applyDisplay(app) // Linux: X11 first, Wayland as fallback with a warning; before GTK starts in wails.Run
 
-	winOpts := &windows.Options{}
+	// barra de titulo do Windows sempre clara, em qualquer tema, como as outras 3 (dono 10/12: escura, sem foco, ilegivel)
+	winOpts := &windows.Options{Theme: windows.Light}
 	if dir, err := os.UserCacheDir(); err == nil {
 		// fixed WebView2 data folder: the default one is named after the exe, so each exe name would get its own
 		winOpts.WebviewUserDataPath = filepath.Join(dir, "mdb2sql", "go-wails-react-webview")

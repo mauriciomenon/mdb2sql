@@ -15,7 +15,7 @@ pub const tab_schema = "Schema";
 pub const tab_sql = "SQL";
 pub const select_table = "Selecione uma tabela";
 pub const search = "Pesquisar na tabela inteira";
-pub const columns_button = "Colunas...";
+pub const columns_button = "Colunas";
 pub const columns_tip = "Pesquisa e exportação usam todas as colunas";
 pub const rows_label = "Linhas";
 pub const rows_showing = "{s}: mostrando {d} de {d} linhas";
@@ -53,7 +53,7 @@ pub const schema_null = "Aceita nulo";
 pub const null_text = "NULL";
 pub const yes = "Sim";
 pub const no = "Não";
-pub const scope_table = "Esta tabela";
+pub const scope_table = "Tabela atual";
 pub const scope_all = "Todas as tabelas";
 pub const scope_label = "Pesquisar em";
 pub const global_found = "{d} tabelas com linhas que contêm \"{s}\"";
@@ -207,8 +207,8 @@ pub const log_stale_removed_one = "{d} arquivo convertido de uma sessão anterio
 
 // janela Log
 pub const log_title = "Log";
-pub const log_hide = "Recolher o log (Ctrl+L)";
-pub const log_show = "Mostrar o log (Ctrl+L)";
+pub const log_hide = "Recolher o log";
+pub const log_show = "Mostrar o log";
 pub const log_unread = "{d} erros ou avisos não lidos";
 pub const log_unread_one = "{d} erro ou aviso não lido";
 

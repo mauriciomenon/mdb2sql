@@ -19,7 +19,7 @@ export function ContextMenus({ app }: { app: AppCtx }) {
         </div>
       )}
 
-      {/* header menu in the order of Rust (Grid.svelte): fit, fit all, hide, Columns..., show all, then the columns with a
+      {/* header menu in the order of Rust (Grid.svelte): fit, fit all, hide, Columns, show all, then the columns with a
           check mark; the last visible column cannot be hidden here (its header is what opens this menu) */}
       {menu?.header !== undefined && (
         <div
@@ -186,7 +186,7 @@ export function MenuList({ items, label, className, style, place }: MenuListProp
             onMouseEnter={() => setSub(-1)}
             onClick={it.run}
           >
-            {checks && <span className="check">{it.checked ? '✓' : ''}</span>}
+            {checks && <span className="check">{it.checked ? (it.radio ? '●' : '✓') : ''}</span>}
             {it.label}
             {it.kbd && (
               <>

@@ -42,7 +42,7 @@ export function attachCommands(s) {
       onlyMarked: { run: () => (s.onlyMarked = !s.showOnly), on: s.showOnly, off: !s.markedRows.length },
       goTables: { run: s.focusTables, off: !s.tables.length },
       favorite: { run: () => s.setFavorite(s.selectedTable), off: !s.selectedTable },
-      // desligado na Pesquisa Avancada, como no Python (la o Ctrl+Enter e da caixa dos termos)
+      // desligado na Pesquisa Avancada, como no Python
       runSql: { run: () => ((s.tab = 'sql'), s.runSql()), off: s.busy || !open || !s.sql.trim() || s.tab === 'terms' },
       // a lista do Modelos... da aba SQL; depois dos tratadores deste clique, que fecham todo menu
       templates: { run: () => ((s.tab = 'sql'), setTimeout(() => (s.openMenu = 'sqlTemplates'))), off: !open },
@@ -127,9 +127,8 @@ export function attachCommands(s) {
   }
 
   // NIVEL BASICO: Atalhos, os mesmos nas 4 versoes e os dos itens de menu (valem quando o item vale): Ctrl+O abrir, F5
-  // reabrir, Ctrl+S salvar, Ctrl+Shift+S salvar como, Ctrl+W fechar, Ctrl+Q sair, Ctrl+F pesquisar, Ctrl+T lista de
-  // tabelas, Ctrl+1/2/3/4 abas, Ctrl+L log, Ctrl+Enter executar o SQL ou pesquisar os termos (na aba de cada um); na
-  // grade, Ctrl+C copia a celula, Ctrl+Shift+C a linha e Espaco marca a linha (Grid.svelte).
+  // reabrir, Ctrl+S salvar, Ctrl+Shift+S salvar como, Ctrl+W fechar, Ctrl+Q sair, Ctrl+F pesquisar, Ctrl+D favoritar;
+  // Ctrl+Enter so na caixa do SQL (SqlTab.svelte); na grade, Ctrl+C copia a celula e Espaco marca a linha (Grid.svelte).
   // Com um dialogo aberto so valem as teclas dele; F5 nunca recarrega a pagina do webview (a tela voltaria do zero)
   function shortcut(e) {
     // Esc fecha o menu aberto; sem menu nem dialogo, durante a abertura de um arquivo, pergunta se cancela (decisao 5)
@@ -152,14 +151,7 @@ export function attachCommands(s) {
       w: 'close',
       q: 'exit',
       f: 'find',
-      t: 'goTables',
       d: 'favorite',
-      l: 'log',
-      1: 'tab.data',
-      2: 'tab.schema',
-      3: 'tab.sql',
-      4: 'tab.terms',
-      enter: s.tab === 'terms' ? 'runTerms' : 'runSql', // das outras abas vai para a aba SQL, como o item do menu
     };
     if (!ids[key]) return;
     e.preventDefault();
@@ -175,7 +167,7 @@ export function attachCommands(s) {
     field?.select();
   }
 
-  // Ctrl+3: aba SQL com o editor em foco; Ctrl+4: aba Termos com a caixa dos termos em foco
+  // Exibir > SQL: aba SQL com o editor em foco; Exibir > Pesquisa Avancada: aba Termos com a caixa dos termos em foco
   async function focusSql() {
     s.tab = 'sql';
     await tick();
@@ -188,7 +180,7 @@ export function attachCommands(s) {
     document.getElementById('terms-text')?.focus();
   }
 
-  // Ctrl+T: a lista de tabelas em foco (setas, Home e End trocam a tabela)
+  // Exibir > Ir para a lista de tabelas: a lista em foco (setas, Home e End trocam a tabela)
   const focusTables = () => document.querySelector('.table-list')?.focus();
 
   Object.assign(s, { run, toggleMenu, copyText, openStatusMenu, setFavorite, copyStatus, copyLog, shortcut, focusSearch, focusSql, focusTerms, focusTables });

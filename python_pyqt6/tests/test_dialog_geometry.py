@@ -202,8 +202,7 @@ def test_advanced_search_fits_the_1280_window_and_wraps_at_720(qtbot, real_font)
             win.resize(width, 761)
             QApplication.processEvents()
             view = page.viewport()
-            outside = [b.text() for b in page.findChildren(QPushButton)
-                       if b.mapTo(view, QPoint(b.width(), 0)).x() > view.width()]
+            outside = [b.text() for b in page.findChildren(QPushButton) if b.mapTo(view, QPoint(b.width(), 0)).x() > view.width()]
             # a altura so com a fonte e o estilo do exe: com outros as linhas tem outra altura
             down = page.verticalScrollBar().maximum() if width == 1264 and exe_look else 0
             assert (page.horizontalScrollBar().maximum(), down, outside) == (0, 0, []), width
@@ -271,8 +270,7 @@ def test_exit_questions_wrap_a_long_name_inside_the_maximum_width(qtbot, real_fo
         box.show()
         QApplication.processEvents()
         label = box.text
-        drawn = label.fontMetrics().boundingRect(QRect(0, 0, label.width(), 10**5), Qt.TextFlag.TextWordWrap.value,
-                                                 label.text())
+        drawn = label.fontMetrics().boundingRect(QRect(0, 0, label.width(), 10**5), Qt.TextFlag.TextWordWrap.value, label.text())
         assert box.width() <= 500, box.width()
         assert problems(box) == []
         assert drawn.width() <= label.width() and drawn.height() <= label.height(), (drawn, label.size())
@@ -335,8 +333,7 @@ def test_columns_dialog_counts_the_visible_columns(qtbot, language: str, texts) 
         i18n.set_language("en")
 
 
-@pytest.mark.parametrize(("language", "texts"), [("en", ("Yes", "No")), ("es", ("Sí", "No")),
-                                                 ("pt_BR", ("Sim", "Não"))])
+@pytest.mark.parametrize(("language", "texts"), [("en", ("Yes", "No")), ("es", ("Sí", "No")), ("pt_BR", ("Sim", "Não"))])
 @pytest.mark.parametrize("key", ["enter", "esc", "x"])
 def test_overwrite_question_has_the_apps_yes_no_with_no_as_default(qtbot, language: str, texts, key: str) -> None:
     # PY-D2 e decisoes 12 e 13 (01/12): titulo Exportar; Sim/Nao do catalogo, os dois medidos com os 6 textos dos 3

@@ -332,8 +332,7 @@ def test_close_during_a_reopen_keeps_no_database(qtbot, access_window: MainWindo
     assert win.manager is None and _converted_files(win) == [] and win.loaded_schema == []
 
 
-def test_open_wait_has_progress_a_discreet_cancel_and_esc_asks_with_no_as_default(qtbot, people_db: Path,
-                                                                                  monkeypatch) -> None:
+def test_open_wait_has_progress_a_discreet_cancel_and_esc_asks_with_no_as_default(qtbot, people_db: Path, monkeypatch) -> None:
     # decisao 5: texto + barra na barra de baixo, tela livre; Cancelar discreto so durante a espera, que cancela
     # direto; Esc pergunta e Enter, Esc e o X respondem Nao (a abertura continua); Sim cancela
     from ui import database
@@ -467,15 +466,17 @@ def test_log_panel_keeps_the_messages_and_copies(qtbot, people_db: Path) -> None
     assert win.info_label.heightForWidth(100) > 6 * win.info_label.fontMetrics().height()  # sem quebra: 3 ou 4 linhas
     win.status_menu(win.info_label).actions()[0].trigger()
     assert QApplication.clipboard().text() == text
+    win.info_label.setSelection(0, len(win.info_label.text()))  # tudo copiavel (10/12): so seleciona se o rotulo deixa
+    QTest.keyClick(win.info_label, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
+    assert QApplication.clipboard().text() == text  # Ctrl+C da selecao, sem U+200B
 
 
 def test_log_panel_collapsed_shows_the_most_important_line(qtbot) -> None:
     win = MainWindow()
     qtbot.addWidget(win)
     win.show()
-    # recolhido por padrao; Ctrl+L, Exibir > Log e as setas (barra de status e cabecalho do painel)
-    assert win.log_dock.isHidden() and win.log_action.shortcut().toString() == "Ctrl+L"
-    assert win.tables_action.shortcut().toString() == "Ctrl+T"
+    # recolhido por padrao; Exibir > Log e as setas (barra de status e cabecalho do painel); sem Ctrl+L (dono 10/12)
+    assert win.log_dock.isHidden() and win.log_action.shortcut().isEmpty() and win.tables_action.shortcut().isEmpty()
     assert win.log_toggle.arrowType() == Qt.ArrowType.UpArrow and win.log_unread.isHidden()
     # uma fonte so (BRIEF 18 e): o Log e a caixa do SQL na fonte do app (Segoe UI 14 px); minimo de 3 linhas
     for box in (win.log_view, win.sql_edit, win.terms_edit, win.data_table, win.terms_table):
@@ -525,8 +526,7 @@ def test_language_applies_at_once_and_is_saved(qtbot, people_db: Path) -> None:
     try:
         win.language_actions["pt_BR"].trigger()
         assert QSettings().value("language") == "pt_BR"
-        assert [a.text() for a in win.menuBar().actions()] == ["&Arquivo", "&Editar", "E&xibir", "&Configurações",
-                                                               "Aj&uda"]
+        assert [a.text() for a in win.menuBar().actions()] == ["&Arquivo", "&Editar", "E&xibir", "&Configurações", "Aj&uda"]
         assert win.open_action.text() == "&Abrir..." and win.open_button.text() == "Abrir..."
         assert win.tabs.tabText(0) == "Dados" and win.tables_dock.windowTitle() == "Tabelas"
         assert win.table_list.headerItem().text(1) == "Linhas" and win.limit_label.text() == "&Linhas"
@@ -562,7 +562,7 @@ def test_language_applies_at_once_and_is_saved(qtbot, people_db: Path) -> None:
 
 # nomes proprios e siglas que podem vir com maiuscula no meio da frase
 PROPER = {"SQLite", "DuckDB", "Excel", "CSV", "UTF-8", "Access", "ODBC", "SQL", "NULL", "X11", "Wayland", "DISPLAY",
-          "WAYLAND_DISPLAY", "GPL", "Ctrl+O", "Ctrl+F", "Ctrl+L", "Ctrl+Enter", "Enter", "F5", "Windows", "Brasil",
+          "WAYLAND_DISPLAY", "GPL", "Ctrl+O", "Ctrl+F", "Ctrl+Enter", "Enter", "F5", "Windows", "Brasil",
           "MDB2SQL_ACCESS_READER", "Log", "X", "Microsoft",
           # nome da aba Pesquisa Avancada (13 d), como o dono escreveu
           "Search", "Pesquisa", "Avançada", "Búsqueda", "Avanzada"}

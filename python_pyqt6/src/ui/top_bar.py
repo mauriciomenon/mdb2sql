@@ -10,6 +10,7 @@ from PyQt6.QtGui import QFontMetrics
 from PyQt6.QtWidgets import QHBoxLayout, QMenu, QPushButton, QSizePolicy, QToolBar, QWidget
 
 from shared.i18n import every_language
+from ui import theme
 from ui.widgets import PathEdit
 
 # faixa de cima do mockup v8 (y a partir do topo da area interna): menu 0-30 com a linha (do estilo, no topo da barra
@@ -83,7 +84,7 @@ class TopBar:
         bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         row = QHBoxLayout(bar)
         # a barra de 48 px centra esta linha (30 px) em qualquer estilo: o campo e os botoes ficam em y=40 (mockup v8)
-        row.setContentsMargins(6, 1, 6, 0)
+        row.setContentsMargins(theme.SIDE, 1, theme.SIDE, 0)  # a barra sem margem propria (theme.SHEET, QToolBar)
         row.addWidget(self.path_edit, 1)
         for button in (self.open_button, self.export_button):
             row.addWidget(button)

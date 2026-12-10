@@ -7,7 +7,7 @@ export const TYPING_PAUSE = 300; // ms without typing before the table list filt
 export const THEMES: Theme[] = ['system', 'light', 'dark'];
 export const SCOPES: Scope[] = ['table', 'all'];
 export const MATCHES: Match[] = ['whole', 'contains'];
-export const VIEWS: View[] = ['data', 'schema', 'sql', 'terms']; // tab order: Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+4
+export const VIEWS: View[] = ['data', 'schema', 'sql', 'terms']; // tab order
 export const TABLE_FORMATS = ['csv', 'xlsx']; // Export > ... > CSV... / Excel (.xlsx)...
 export const REPORT_FORMATS = ['xlsx', 'csv', 'sqlite', 'duckdb']; // Export > Term search report
 // standard 22: every button of the top bar and of the Advanced Search has the size of the longest of their texts in the

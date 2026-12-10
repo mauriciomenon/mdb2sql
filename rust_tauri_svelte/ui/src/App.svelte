@@ -176,9 +176,11 @@
      (selecao, botao em destaque); --mark: traco fino (foco, sublinhado, marca); --list/--row-alt/--line: listas e grades */
   :global(:root) {
     color-scheme: light dark;
+    --font-size: 14px; --font-size-tab: 15px; --font-size-small: 13px; /* texto, aba (peso normal), numero da linha: dono 10/12 */
+    --tight: 4px; /* vao minimo (dono 10/12): grade -> linha de baixo -> caixa da barra; no texto da linha, metade em cima e embaixo */
     --bg: #f6f7f9;
     --surface: #ffffff;
-    --border: #d5d9e0;
+    --border: #d5d9e0; --control-border: #8690a0; /* control: botoes e caixas, contraste 3 (WCAG) nos 2 fundos (dono 10/12) */
     --text: #1c2330;
     --muted: #5d6778;
     --accent: #1a5fb4;
@@ -198,7 +200,7 @@
     :global(:root) {
       --bg: #1b1f24;
       --surface: #22272e;
-      --border: #3a414b;
+      --border: #3a414b; --control-border: #677080;
       --text: #e6e9ed;
       --muted: #9aa3ad;
       --accent: #2f5d8f;
@@ -225,8 +227,7 @@
   :global(body) {
     background: var(--bg);
     color: var(--text);
-    /* 14px: o tamanho de letra das 4 versoes (o do Go/Wails) */
-    font: 14px/1.4 'Segoe UI', system-ui, -apple-system, 'Roboto', sans-serif;
+    font: var(--font-size)/1.4 'Segoe UI', system-ui, -apple-system, 'Roboto', sans-serif;
   }
 
   .app {
@@ -271,7 +272,7 @@
 
   .context button:hover,
   .context button:focus-visible {
-    background: var(--row-hover);
+    background: var(--row-hover); outline: none; /* como os menus da barra: so o fundo */
   }
 
   main {
@@ -279,7 +280,7 @@
     flex-direction: column;
     flex: 1;
     min-width: 0;
-    gap: 8px;
+    gap: 8px; margin-top: calc(var(--tight) - 8px); /* dono 10/12: as abas a --tight da barra de cima (a lateral fica nos 8 px) */
   }
 
   /* abas da janela com 33 px (19 + 6 + 6 + a marca de 2 px) e a linha embaixo, como o mockup v8; as da janela
@@ -292,5 +293,4 @@
     margin: auto;
     color: var(--muted);
   }
-
 </style>

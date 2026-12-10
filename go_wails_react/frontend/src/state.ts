@@ -66,7 +66,7 @@ export function useAppState() {
   const [hidden, setHidden] = useState<Set<string>>(new Set()); // hidden columns of the current table
   // width of each Data column of the current table: measured when it opens (Grid) or dragged by hand
   const [widths, setWidths] = useState<Record<string, number>>({});
-  const [colsOpen, setColsOpen] = useState(false); // "Columns..." dialog
+  const [colsOpen, setColsOpen] = useState(false); // "Columns" dialog
   const [sql, setSql] = useState('');
   const [result, setResult] = useState<QueryResult | null>(null);
   const [resultSql, setResultSql] = useState(''); // SQL of the result shown (what "Export SQL result" writes)
@@ -83,7 +83,7 @@ export function useAppState() {
   const [markedRows, setMarkedRows] = useState<{ table: string; rows: Row[] }>({ table: '', rows: [] }); // in table order
   const [onlyMarked, setOnlyMarked] = useState(false); // View > Only marked rows
   const markReq = useRef(0);
-  // Terms tab: the pasted text, Whole value | Contains (default in Settings), This table | All tables, the answer and
+  // Terms tab: the pasted text, Whole value | Contains (default in Settings), Current table | All tables, the answer and
   // the rows of the table chosen in its list
   const [termsText, setTermsText] = useState('');
   const [match, setMatch] = useState<Match>('whole');
@@ -101,7 +101,7 @@ export function useAppState() {
   // 278 = the 16 px to the window edge + a 262 px list, the list width of the Tauri version (250 for the names and
   // the rows + the 12 px lane of the scroll bar)
   const [navWidth, setNavWidth] = useState(278);
-  // only: the table searched with This table ('' = all of them), told in the summary
+  // only: the table searched with Current table ('' = all of them), told in the summary
   const [termsRes, setTermsRes] = useState<{ res: TermsResult; contains: boolean; only: string } | null>(null);
   const [termsTable, setTermsTable] = useState('');
   const [termGrid, setTermGrid] = useState<(QueryResult & { table: string }) | null>(null);

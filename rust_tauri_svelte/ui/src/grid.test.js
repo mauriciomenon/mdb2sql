@@ -3,40 +3,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  ROW_ID,
-  cellText,
-  columnCellWidth,
-  filterLabel,
-  fold,
-  gridRows,
-  hasAllWords,
-  importantEntry,
-  favoritesFirst,
-  clipText,
-  enterIsOk,
-  groupDigits,
-  parseTerms,
-  sameButtonWidth,
-  SQL_TEMPLATES,
-  sqlTemplate,
-  withTemplate,
-  termLines,
-  resolveContext,
-  rowToTsv,
-  rowsToTsv,
-  searchWords,
-  setListed,
-  statusLine,
-  termsOutcome,
-  toggleFavorite,
-  toggleHidden,
-  toggleMarked,
-  toggleShown,
-  tsvField,
-  unreadEntries,
-  visibleColumns,
-  withFilter,
-  withIds,
+  ROW_ID, cellText, columnCellWidth, filterLabel, fold, gridRows, hasAllWords, importantEntry, favoritesFirst, clipText,
+  enterIsOk, groupDigits, parseTerms, sameButtonWidth, SQL_TEMPLATES, sqlTemplate, withTemplate, termLines,
+  resolveContext, rowToTsv, rowsToTsv, searchWords, setListed, statusLine, termsOutcome, toggleFavorite, toggleHidden,
+  toggleMarked, toggleShown, tsvField, unreadEntries, visibleColumns, withFilter, withIds,
 } from './grid.js';
 
 // item 31: as marcadas ficam sempre no topo, na ordem da tabela, qualquer que seja a pesquisa; abaixo, as linhas da
@@ -179,7 +149,7 @@ test('the header menu hides several columns but never the last visible one', () 
   assert.equal(toggleShown(new Set(), 'x', 1).size, 0); // tabela de uma coluna so
 });
 
-// Colunas... com busca: Mostrar/Ocultar todas valem so para as colunas listadas; as outras ficam como estavam
+// Colunas com busca: Mostrar/Ocultar todas valem so para as colunas listadas; as outras ficam como estavam
 test('Show all / Hide all act only on the listed (searched) columns', () => {
   let hidden = new Set(['note']);
   hidden = setListed(hidden, ['RTUNO', 'RTUNAM'], true);
@@ -209,7 +179,7 @@ test('grid shows whole doubles without .0 and NULL as the Show NULL setting says
 });
 
 // padrao dos dialogos 01/12 (TA-A11): a caixa so com o nome, como o Python (o tipo saiu)
-test('Columns... cell fits the longest name', () => {
+test('Columns cell fits the longest name', () => {
   const columns = [{ name: 'RTUNO', type: 'DOUBLE' }, { name: 'PNTNAM', type: 'VARCHAR' }];
   assert.equal(columnCellWidth(columns), 'calc(9.6ch + 36px)');
   assert.equal(columnCellWidth([]), 'calc(1.6ch + 36px)'); // tabela sem colunas nao quebra o CSS

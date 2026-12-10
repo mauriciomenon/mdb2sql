@@ -9,25 +9,9 @@ from pathlib import Path
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QGuiApplication, QPalette, QPixmap
 from PyQt6.QtWidgets import (
-    QButtonGroup,
-    QCheckBox,
-    QDialog,
-    QDialogButtonBox,
-    QFileDialog,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
-    QListWidget,
-    QListWidgetItem,
-    QMessageBox,
-    QProgressBar,
-    QProgressDialog,
-    QPushButton,
-    QRadioButton,
-    QStyle,
-    QTabWidget,
-    QVBoxLayout,
-    QWidget,
+    QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QListWidgetItem, QMessageBox, QProgressBar, QProgressDialog, QPushButton, QRadioButton, QStyle, QTabWidget,
+    QVBoxLayout, QWidget,
 )
 
 from shared import i18n
@@ -36,7 +20,7 @@ from shared.bundle import resource
 from shared.display import HELP, Notice
 from shared.i18n import every_language, num, tr
 from ui.top_bar import CONTROL_HEIGHT, bar_width, button_width
-from ui.widgets import FaintLine, breakable
+from ui.widgets import FaintLine, breakable, selectable
 
 # decisao 15 (01/12, igual nas 4): texto, campo e botao a pelo menos 20 px das bordas de todo dialogo; os botoes no
 # canto de baixo a direita a exatamente 20 px, com 8 px entre eles
@@ -144,6 +128,7 @@ class TermsPreferences(QDialog):
         layout.setSpacing(12)
         layout.addWidget(self.options)
         layout.addLayout(_ok_cancel(self))
+        selectable(*self.findChildren(QLabel))  # texto copiavel em toda caixa (dono 10/12, so o Python e o Go/Rust)
 
 
 class Preferences(QDialog):
@@ -192,6 +177,7 @@ class Preferences(QDialog):
         outer.setSpacing(12)
         outer.addWidget(self.tabs)
         outer.addLayout(_ok_cancel(self))
+        selectable(*self.findChildren(QLabel))
 
     def general(self) -> dict:
         return {"theme": _checked(self.theme), "language": _checked(self.language), "scope": _checked(self.scope),
@@ -305,7 +291,7 @@ class AboutDialog(QDialog):
         layout.addWidget(buttons)
 
 
-QUESTION_WIDTH = 460  # texto das perguntas ao sair (Tauri 460, Go 480, Zig ~570): o resto quebra a linha
+QUESTION_WIDTH = 502  # caixa das perguntas ao sair, fixa como o Go (502; o texto quebra em 502 - 2 * MARGIN = 462)
 
 
 class ChoiceBox(QDialog):
@@ -319,11 +305,11 @@ class ChoiceBox(QDialog):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.choice = escape
-        # texto longo (nome de arquivo) quebra a linha em QUESTION_WIDTH: a caixa para em 500 px, como nas outras 3;
-        # o curto fica numa linha (sem a largura fixa, o Qt quebraria o curto numa coluna estreita)
-        self.text = QLabel(breakable(text, self.fontMetrics(), QUESTION_WIDTH))
+        # a caixa tem sempre QUESTION_WIDTH (502, como o Go); o texto que cabe fica numa linha, o resto quebra
+        self.setFixedWidth(QUESTION_WIDTH)
+        self.text = QLabel(breakable(text, self.fontMetrics(), QUESTION_WIDTH - 2 * MARGIN))
         self.text.setWordWrap(True)
-        self.text.setFixedWidth(min(self.fontMetrics().horizontalAdvance(text), QUESTION_WIDTH))
+        self.text.setFixedWidth(QUESTION_WIDTH - 2 * MARGIN)
         self.buttons: dict[str, QPushButton] = {}
         row = QHBoxLayout()
         row.setSpacing(GAP)
@@ -342,6 +328,7 @@ class ChoiceBox(QDialog):
         layout.addWidget(self.text)
         layout.addLayout(row)
         self.buttons[default].setFocus()
+        selectable(self.text)
 
     def _pick(self, key: str) -> None:
         self.choice = key
@@ -469,6 +456,7 @@ class ColumnsDialog(QDialog):
         layout.addLayout(top)
         layout.addWidget(self.list, 1)
         layout.addLayout(buttons)
+        selectable(self.count)
 
         # ~65% da janela principal (420..900 px) e altura ate 70% dela; sem janela, o tamanho padrao do app
         base = parent.window().size() if parent else QSize(1200, 800)

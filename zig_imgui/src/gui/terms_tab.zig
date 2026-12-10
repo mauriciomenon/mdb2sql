@@ -102,12 +102,14 @@ pub fn drawTerms(app: *App) void {
     ig.igSameLine(0, -1);
     if (sizedButton(tr("btn_save"), bw, true)) app.want_export = .terms_xlsx;
     ig.igEndDisabled();
+    widgets.pushPanelBorder();
     if (ig.igBeginPopup("##terms_save", 0)) {
         defer ig.igEndPopup();
         ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
         defer ig.igPopStyleColor(1);
         if (termsReportFormats()) |k| app.want_export = k;
     }
+    ig.igPopStyleColor(1);
     faintLine();
 
     // "Nao encontrados (2)"; a caixa deles (um termo por linha, na ordem colada) e Copiar embaixo, a direita
@@ -126,7 +128,7 @@ pub fn drawTerms(app: *App) void {
 pub fn drawTermsResult(app: *App) void {
     const st = ig.igGetStyle();
     const res: *const dbm.terms.Result = if (app.terms_res) |*x| x else return; // antes de pesquisar: vazia
-    // "8 de 8 termos encontrados: 16 linhas em 2 tabelas" e, com Esta tabela, "(so em X)" (item 17)
+    // "8 de 8 termos encontrados: 16 linhas em 2 tabelas" e, com Tabela atual, "(so em X)" (item 17)
     var sb: [3][96]u8 = undefined;
     var summary: [400]u8 = undefined;
     textSlice(i18n.fmt(&summary, "terms_summary", .{
@@ -148,9 +150,10 @@ pub fn drawTermsResult(app: *App) void {
     for (res.tables) |hit| longest = @max(longest, rawWidth(std.fmt.bufPrint(&nb, "{s} ({d})", .{ app.db.table_names[hit.table], hit.rows }) catch ""));
     // a celula da tabela das listras (list_rows) soma CellPadding.x de cada lado
     const list_w = std.math.clamp(longest + 2 * (st.*.WindowPadding.x + st.*.CellPadding.x) + st.*.ScrollbarSize, 160, @max(160, ig.igGetContentRegionAvail().x * 0.35));
-    if (ig.igBeginChild_Str("##terms_tables", .{ .x = list_w, .y = mid_h }, ig.ImGuiChildFlags_Borders, 0) and
-        ig.igBeginTable("##terms_rows", 1, list_rows, .{ .x = 0, .y = 0 }, 0))
-    {
+    widgets.pushPanelBorder();
+    const tables = ig.igBeginChild_Str("##terms_tables", .{ .x = list_w, .y = mid_h }, ig.ImGuiChildFlags_Borders, 0);
+    ig.igPopStyleColor(1);
+    if (tables and ig.igBeginTable("##terms_rows", 1, list_rows, .{ .x = 0, .y = 0 }, 0)) {
         defer ig.igEndTable();
         for (res.tables, 0..) |hit, i| {
             ig.igTableNextRow(0, 0);

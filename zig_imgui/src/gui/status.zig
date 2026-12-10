@@ -112,14 +112,16 @@ pub fn drawLogPanel(app: *App, h: f32) void {
     markLogRead(); // aberto: tudo esta a vista
     defer ig.igEndChild();
     ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_WindowPadding, .{ .x = 8, .y = log_pad_y }); // painel enxuto
+    widgets.pushPanelBorder();
     const visible = ig.igBeginChild_Str("##logpanel", .{ .x = 0, .y = h }, ig.ImGuiChildFlags_Borders, ig.ImGuiWindowFlags_NoScrollbar);
+    ig.igPopStyleColor(1);
     ig.igPopStyleVar(1);
     if (!visible) return;
-    // a seta de recolher como a da barra de baixo: pequena, apagada, sem caixa (relatorio 07/12)
+    // a seta de recolher como a da barra de baixo: apagada, sem caixa (relatorio 07/12), a do Python (dono 10/12)
     const fh = ig.igGetFrameHeight();
     const close = ig.igInvisibleButton("##logclose", .{ .x = fh, .y = fh }, ig.ImGuiButtonFlags_EnableNav);
     const close_col = ig.igGetColorU32_Col(if (ig.igIsItemHovered(0)) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled, 1);
-    widgets.smallArrow(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(), ig.ImGuiDir_Down, close_col);
+    widgets.chevron(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(), false, close_col);
     if (close) app.setLogOpen(false);
     itemTooltip(tr("log_hide"));
     ig.igSameLine(0, -1);
@@ -145,17 +147,22 @@ pub fn drawLogPanel(app: *App, h: f32) void {
     _ = ig.igInputTextMultiline("##logtext", @ptrCast(buf), len, .{ .x = -1, .y = -1 }, ig.ImGuiInputTextFlags_ReadOnly, null, null);
 }
 
-// Barra de baixo (a do Go): a esquerda a seta que abre/recolhe o Log e a mensagem (ou o trabalho em andamento,
-// com progresso e Cancelar); a direita, fixos, os erros/avisos nao lidos do Log, as colunas ocultas da grade atual
-// e o modo de leitura do arquivo aberto. Com o Log recolhido a mensagem e o erro ou aviso ainda nao visto
-// (destacado), senao o status; clicar nela abre o Log. Mensagem longa termina em "…" (inteira no tooltip e no Log).
+// Dono 10/12: o texto da barra de status apagado, como o do Go (erro e aviso continuam com as cores deles)
+fn pushMuted() void {
+    ig.igPushStyleColor_U32(ig.ImGuiCol_Text, ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1));
+}
+
+// Barra de baixo (dentro da caixa que app.zig desenha): a esquerda a seta que abre/recolhe o Log e a mensagem (ou o
+// trabalho em andamento, com progresso e Cancelar); a direita, fixos, os erros/avisos nao lidos do Log, as colunas
+// ocultas da grade atual e o modo de leitura do arquivo aberto. Com o Log recolhido a mensagem e o erro ou aviso ainda
+// nao visto (destacado), senao o status; clicar nela abre o Log. Mensagem longa termina em "…" (inteira no tooltip e no Log).
 pub fn drawStatus(app: *App) void {
     const open = app.prefs.log_open;
-    // dono 05/12 (item 21): a seta do Log pequena, apagada e sem caixa, como o "▴" do Rust e do Go; clara sob o mouse
+    // dono 10/12: a seta do Log e a do Python ("^" de traco fino), apagada e sem caixa; clara sob o mouse
     const fh = ig.igGetFrameHeight();
     if (ig.igInvisibleButton("##logtoggle", .{ .x = fh, .y = fh }, ig.ImGuiButtonFlags_EnableNav)) app.setLogOpen(!open);
     const toggle_col = ig.igGetColorU32_Col(if (ig.igIsItemHovered(0)) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled, 1);
-    widgets.smallArrow(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(), if (open) ig.ImGuiDir_Down else ig.ImGuiDir_Up, toggle_col);
+    widgets.chevron(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(), !open, toggle_col);
     itemTooltip(if (open) tr("log_hide") else tr("log_show"));
     ig.igSameLine(0, -1);
 
@@ -182,6 +189,8 @@ pub fn drawStatus(app: *App) void {
         const r = &app.slot.req;
         const done = app.slot.progress.done.load(.monotonic);
         const total = app.slot.progress.total.load(.monotonic);
+        pushMuted();
+        defer ig.igPopStyleColor(1);
         ig.igAlignTextToFramePadding();
         var wb: [600]u8 = undefined;
         const window = dbm.screen.progressWindow(r.kind, app.saving);
@@ -216,7 +225,7 @@ pub fn drawStatus(app: *App) void {
         return;
     }
     ig.igAlignTextToFramePadding();
-    // erro em vermelho, aviso em ambar; sem arquivo, "Nenhum banco aberto" apagado
+    // erro em vermelho, aviso em ambar; o resto apagado
     var shown: []const u8 = app.status.text();
     var color: ?[3]f32 = if (app.status.is_err) errorColor() else null;
     if (unread > 0 and alert.len > 0) {
@@ -227,12 +236,13 @@ pub fn drawStatus(app: *App) void {
     if (empty) shown = tr("no_db");
     var fb: [1100]u8 = undefined;
     const line = fitLine(&fb, shown, right_x - ig.igGetCursorPosX() - gap);
-    if (color) |c| pushTextColor(c) else if (empty) ig.igPushStyleColor_U32(ig.ImGuiCol_Text, ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1));
+    if (color) |c| pushTextColor(c) else pushMuted();
     textSlice(line);
-    if (color != null or empty) ig.igPopStyleColor(1);
+    ig.igPopStyleColor(1);
     if (line.len != shown.len and ig.igIsItemHovered(0)) tooltip(shown);
     const line_clicked = ig.igIsItemClicked(0);
     // clique direito na linha de status: Copiar (o texto inteiro, como aparece) e Log
+    widgets.pushPanelBorder();
     if (ig.igBeginPopupContextItem("##status_menu", ig.ImGuiPopupFlags_MouseButtonRight)) {
         defer ig.igEndPopup();
         ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
@@ -240,6 +250,7 @@ pub fn drawStatus(app: *App) void {
         if (ig.igMenuItem_Bool(tr("copy"), null, false, !empty)) setClipboard(shown);
         if (ig.igMenuItem_Bool(tr("log_show"), null, false, !open)) app.setLogOpen(true);
     }
+    ig.igPopStyleColor(1);
     if (!open and line_clicked) app.setLogOpen(true);
 }
 
@@ -254,7 +265,9 @@ fn drawStatusRight(right: []const []const u8, right_x: f32, gap: f32, unread: u3
         x += gap;
         ig.igSameLine(0, 0);
         ig.igSetCursorPosX(x);
+        pushMuted();
         textSlice(s);
+        ig.igPopStyleColor(1);
         if (ig.igIsItemHovered(0)) {
             var tb: [96]u8 = undefined;
             if (i == 0) tooltip(i18n.fmtCount(&tb, "log_unread", unread, .{unread}));

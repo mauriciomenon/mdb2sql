@@ -1,4 +1,4 @@
-/* Dialogs: About, progress, questions, display warning, Columns..., Preferences */
+/* Dialogs: About, progress, questions, display warning, Columns, Preferences */
 
 .progress {
   min-width: 380px;
@@ -139,7 +139,7 @@
   margin-left: auto;
 }
 
-/* "Colunas..." dialog: about 65% of the window wide (420-900 px), up to 70% high; the list scrolls vertically */
+/* "Colunas" dialog: about 65% of the window wide (420-900 px), up to 70% high; the list scrolls vertically */
 .columns {
   display: flex;
   flex-direction: column;
@@ -187,9 +187,10 @@
   margin-left: auto;
 }
 
-/* questions (exit, export running, whole table or rows found) and the display warning */
+/* questions (exit, export running, whole table or rows found) and the display warning: the text breaks at 460 px, as
+   Tauri and Python (owner 10/12: at 438 the exit question took 2 lines where the other 3 took one) */
 .conversion {
-  width: min(480px, 100%);
+  width: min(502px, 100%);
 }
 
 /* whole table or only the rows found: as wide as its three buttons (each the longest of their texts in the 3
@@ -233,10 +234,11 @@
 }
 
 /* no accent color in a dialog (dialog standard 1.4.1, decision 3): the default button (Enter) shows its focus from
-   the start, as every button of a dialog with the focus (the tabs and the x keep the focus ring of the app) */
+   the start, as every button of a dialog with the focus (the tabs and the x keep the focus ring of the app); 3 px off
+   the border, as the other 3 (owner 10/12: at 2 it looked glued) */
 .backdrop button:not([role='tab'], .dialog-x):focus {
   outline: 2px solid var(--text);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
 /* "Display mode" warning (Linux without X11): the command is selectable and has its own Copy button */

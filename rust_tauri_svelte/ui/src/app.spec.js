@@ -146,7 +146,7 @@ const names = () => within(screen.getByRole('listbox', { name: 'Table list' })).
 // celula Linhas de uma tabela da lista
 const rowsCell = (name) => screen.getByRole('option', { name: new RegExp(`^(★ )?${name}`) }).querySelector('.rows').textContent;
 async function logText() {
-  if (!document.querySelector('section.log')) await key('l', { ctrlKey: true });
+  if (!document.querySelector('section.log')) await pick('View', 'Log');
   return document.querySelector('section.log textarea').value;
 }
 
@@ -321,11 +321,11 @@ test('the main window has no repeated button; every tab shows its buttons once',
     // secao 22: o Exportar... da Pesquisa Avancada (o relatorio) alem do Exportar... do topo (aprovado no mockup v8)
     expect(repeated(onScreen()), tab).toEqual(tab === 'Advanced Search' ? ['Export...'] : []);
   }
-  for (const label of ['Open...', 'Export...', 'Columns...', 'Run', 'Search', 'Preferences...', 'Copy Data', 'Save', 'Clear']) {
+  for (const label of ['Open...', 'Export...', 'Columns', 'Run', 'Search', 'Preferences...', 'Copy Data', 'Save', 'Clear']) {
     expect([...seen], label).toContain(label);
   }
   // o Log aberto: Copiar tudo uma vez; a seta do Log e a da barra recolhem o Log (REGRA_VISUAL: as duas)
-  await key('l', { ctrlKey: true });
+  await pick('View', 'Log');
   expect(onScreen().filter((label) => label === 'Copy all')).toHaveLength(1);
   expect(repeated(onScreen())).toEqual(['Export...', 'Collapse the log']);
 });
@@ -362,7 +362,7 @@ test('File > Close closes the file, Copy all = Edit > Copy the whole log, both o
   await pick('Edit');
   expect(menuItem('Copy the whole log').disabled).toBe(true);
   await closeMenus();
-  await key('l', { ctrlKey: true });
+  await pick('View', 'Log');
   expect(screen.getByRole('button', { name: 'Copy all' }).disabled).toBe(true);
   await openPath('C:\\db\\t.duckdb');
   await waitFor(() => expect(screen.getByText(/rows 1 to 2 of 2/)).toBeTruthy());
@@ -398,35 +398,30 @@ test('keyboard shortcuts run the menu commands', async () => {
   await waitFor(() => expect(last('save_dialog').path).toBe('D:\\saved\\t.duckdb'));
   await key('f', { ctrlKey: true });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search the table' })));
-  await key('t', { ctrlKey: true });
-  expect(document.activeElement).toBe(screen.getByRole('listbox', { name: 'Table list' }));
   await key('d', { ctrlKey: true });
   expect(names()).toEqual(['★ ALPHA', 'BETA']);
-  await key('l', { ctrlKey: true });
-  expect(document.querySelector('section.log')).toBeTruthy();
-  for (const [k, tab] of [['2', 'Schema'], ['3', 'SQL'], ['4', 'Advanced Search'], ['1', 'Data']]) {
-    await key(k, { ctrlKey: true });
-    await waitFor(() => expect(screen.getByRole('tab', { name: tab }).getAttribute('aria-selected')).toBe('true'));
-  }
-  // Ctrl+Enter: na aba Dados nada; na SQL o SQL (so com texto); na Pesquisa Avancada os termos
-  await key('Enter', { ctrlKey: true });
-  expect(count('run_sql') + count('search_terms')).toBe(0);
-  await key('3', { ctrlKey: true });
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'SQL' })));
-  await key('Enter', { ctrlKey: true });
-  expect(count('run_sql')).toBe(0);
-  await fireEvent.input(screen.getByRole('textbox', { name: 'SQL' }), { target: { value: 'SELECT 1' } });
-  await fireEvent.keyDown(screen.getByRole('textbox', { name: 'SQL' }), { key: 'Enter', ctrlKey: true });
-  await waitFor(() => expect(count('run_sql')).toBe(1)); // uma vez so: o editor nao tem atalho proprio
+  // dono 10/12: sem Ctrl+T, Ctrl+L, Ctrl+1 a 4 e sem Ctrl+Enter fora da caixa do SQL (as acoes ficam nos menus)
+  const focused = document.activeElement;
+  for (const k of ['t', 'l', '2', '3', '4', 'Enter']) await key(k, { ctrlKey: true });
   await settle();
-  expect(count('run_sql')).toBe(1);
-  await key('4', { ctrlKey: true });
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Advanced Search' })));
+  expect([document.activeElement, document.querySelector('section.log')]).toEqual([focused, null]);
+  expect(screen.getByRole('tab', { name: 'Data' }).getAttribute('aria-selected')).toBe('true');
+  await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+  const sql = screen.getByRole('textbox', { name: 'SQL' });
+  await fireEvent.keyDown(sql, { key: 'Enter', ctrlKey: true });
+  await fireEvent.input(sql, { target: { value: 'SELECT 1' } });
+  await key('Enter', { ctrlKey: true });
+  await settle();
+  expect(count('run_sql')).toBe(0); // caixa vazia ou fora dela: nada
+  await fireEvent.keyDown(sql, { key: 'Enter', ctrlKey: true });
+  await waitFor(() => expect(count('run_sql')).toBe(1));
+  await settle();
+  expect(count('run_sql')).toBe(1); // uma vez so
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
   await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
   await key('Enter', { ctrlKey: true });
-  await waitFor(() => expect(count('search_terms')).toBe(1));
-  held.search_terms[0].resolve([]);
-  await waitFor(() => expect(dialog('progress').open).toBe(false));
+  await settle();
+  expect(count('search_terms')).toBe(0);
   await key('w', { ctrlKey: true });
   await waitFor(() => expect(count('close_database')).toBe(1));
   await key('q', { ctrlKey: true });
@@ -462,14 +457,14 @@ test('F5 keeps the open table, its search and the scope, as Python', async () =>
   await openApp();
   await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
   await waitFor(() => expect(last('get_table_data').tableName).toBe('BETA'));
-  await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'Current table' }));
   await fireEvent.input(screen.getByRole('searchbox', { name: 'Search the table' }), { target: { value: 'a' } });
   await waitFor(() => expect(last('get_table_data').search).toBe('a'));
   await key('F5');
   await waitFor(() => expect(count('load_database')).toBe(2));
   await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'BETA', search: 'a' }));
   expect(screen.getByRole('searchbox', { name: 'Search the table' }).value).toBe('a');
-  expect(screen.getByRole('radio', { name: 'This table' }).getAttribute('aria-checked')).toBe('true');
+  expect(screen.getByRole('radio', { name: 'Current table' }).getAttribute('aria-checked')).toBe('true');
   await fireEvent.click(screen.getByRole('radio', { name: 'All tables' })); // no Todas, o F5 refaz a lista (revisao 1.5.1)
   const searches = count('search_all_tables');
   await key('F5');
@@ -586,7 +581,7 @@ test('Save from the exit question: cancelled it asks again; saved it exits, even
   backend.run_sql = hold('run_sql');
   await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
   await fireEvent.input(screen.getByRole('textbox', { name: 'SQL' }), { target: { value: 'SELECT 1' } });
-  await key('Enter', { ctrlKey: true });
+  await fireEvent.keyDown(screen.getByRole('textbox', { name: 'SQL' }), { key: 'Enter', ctrlKey: true });
   await waitFor(() => expect(count('run_sql')).toBe(1));
   await key('s', { ctrlKey: true });
   expect(count('save_dialog')).toBe(0);
@@ -657,7 +652,7 @@ test('closing, opening another file or reopening never asks: the unsaved convers
   await waitFor(() => expect(count('close_database')).toBe(1));
   expect(dialog('ask').open).toBeFalsy();
   expect(await logText()).toMatch(/SQLite converted from x\.accdb discarded/);
-  await key('l', { ctrlKey: true });
+  await pick('View', 'Log');
   await openPath('C:\\db\\x.accdb');
   await waitFor(() => expect(screen.getByText(/rows 1 to 2 of 2/)).toBeTruthy());
   backend.load_database = () => {
@@ -666,7 +661,7 @@ test('closing, opening another file or reopening never asks: the unsaved convers
   await openPath('C:\\db\\u.duckdb');
   await waitFor(() => expect(statusText()).toMatch(/Could not open/));
   expect((await logText()).match(/discarded/g)).toHaveLength(1);
-  await key('l', { ctrlKey: true });
+  await pick('View', 'Log');
   backend.load_database = ({ dbPath }) => opened(dbPath, ['ALPHA']);
   await key('F5');
   await waitFor(() => expect(statusText()).toBe('Loaded: x.accdb (1 table)'));
@@ -683,7 +678,7 @@ test('every dialog has a default button with the focus; Esc on the progress wind
   await waitFor(() => expect(document.activeElement).toBe(dialog('about').querySelector('button.default')));
   expect(dialog('about').querySelector('button.default').textContent).toBe('Close');
   await fireEvent.click(dialog('about').querySelector('button.default'));
-  await fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
   expect(dialog('columns').querySelector('button.default').textContent).toBe('Close');
   await fireEvent.keyDown(within(dialog('columns')).getByRole('searchbox', { name: 'Filter columns' }), { key: 'Enter' });
   expect(dialog('columns').open).toBe(false);
@@ -888,7 +883,7 @@ test('File > Open starts in the default folder of the Preferences, never in the 
 test('exporting a searched table asks whole table or only the rows found; Cancel and Esc export nothing', async () => {
   backend.get_row_count = ({ search, filters }) => (search || filters.length ? 1 : 2);
   await openApp();
-  await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'Current table' }));
   await fireEvent.input(screen.getByRole('searchbox', { name: 'Search the table' }), { target: { value: 'a' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Export...' }));
   await fireEvent.click(menuItem('Current table'));
@@ -982,9 +977,9 @@ test('each export suggests its name and sends its request', async () => {
   expect(await run('All-tables search result (Excel)...')).toEqual(['C:\\db\\t_busca.xlsx', { scope: 'found', search: 'x', format: 'xlsx', path: 'C:\\out\\t_busca.xlsx' }]);
 });
 
-// PR 32 (bots): Ctrl+Enter na pesquisa da tabela e no filtro da lista roda so o SQL (como o Python); antes tambem
-// pesquisava a tabela ou filtrava a lista com a mesma tecla
-test('Ctrl+Enter in the table search or the table filter runs only the SQL', async () => {
+// PR 32 (bots): Ctrl+Enter na pesquisa da tabela e no filtro da lista nao pesquisa nem filtra; dono 10/12: nem roda o
+// SQL (o Ctrl+Enter so vale na caixa do SQL)
+test('Ctrl+Enter in the table search or the table filter does nothing', async () => {
   await openApp();
   await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
   await fireEvent.input(screen.getByRole('textbox', { name: 'SQL' }), { target: { value: 'SELECT 1 AS n' } });
@@ -996,9 +991,8 @@ test('Ctrl+Enter in the table search or the table filter runs only the SQL', asy
   const filter = screen.getByRole('searchbox', { name: /^Filter \d+ tables$/ });
   await fireEvent.input(filter, { target: { value: 'AL' } });
   await fireEvent.keyDown(filter, { key: 'Enter', ctrlKey: true });
-  await waitFor(() => expect(count('run_sql')).toBe(2));
   await settle();
-  expect(count('get_table_data') + count('search_all_tables')).toBe(before);
+  expect([count('run_sql'), count('get_table_data') + count('search_all_tables')]).toEqual([0, before]);
 });
 
 // exportacoes de pasta (um CSV por tabela): o seletor de pasta, e uma pergunta so se algum arquivo ja existe ali
@@ -1257,7 +1251,7 @@ test('About, display warning and Columns: titles, same-size buttons without acce
   await fireEvent.click(about.querySelector('.dialog-x'));
   expect(about.open).toBe(false);
 
-  await fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
   const columns = dialog('columns');
   expect(columns.querySelector('.column-list small')).toBeNull();
   expect(columns.querySelector('.column-list label').textContent.trim()).toBe('ID');
@@ -1265,7 +1259,7 @@ test('About, display warning and Columns: titles, same-size buttons without acce
   const box = within(columns).getAllByRole('checkbox')[1];
   await fireEvent.keyDown(box, { key: 'Enter' });
   expect(columns.open).toBe(false);
-  await fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
   await fireEvent.keyDown(within(columns).getByRole('button', { name: 'Hide all' }), { key: 'Enter' });
   expect(columns.open).toBe(true); // num botao, Enter faz o dele
   await fireEvent.click(columns.querySelector('.dialog-x'));
@@ -1280,24 +1274,24 @@ test('Data search scope: a two-option selector by the field; its default in Sett
   await openApp();
   const bar = document.querySelector('.data-bar');
   const radios = within(within(bar).getByRole('radiogroup', { name: 'Search in' })).getAllByRole('radio');
-  expect(radios.map((r) => [r.textContent, r.getAttribute('aria-checked')])).toEqual([['This table', 'false'], ['All tables', 'true']]);
+  expect(radios.map((r) => [r.textContent, r.getAttribute('aria-checked')])).toEqual([['Current table', 'false'], ['All tables', 'true']]);
   expect(bar.querySelector('input[type="checkbox"]')).toBeNull();
-  await pick('Settings', 'Default search scope', 'This table');
+  await pick('Settings', 'Default search scope', 'Current table');
   expect(last('save_setting')).toEqual({ key: 'mdb2sql.searchScope', value: 'table' });
   expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false']);
   await pick('Settings', 'Default search scope');
-  expect(menuItem('This table').getAttribute('aria-checked')).toBe('true');
+  expect(menuItem('Current table').getAttribute('aria-checked')).toBe('true');
   await fireEvent.click(menuItem('All tables'));
   expect(last('save_setting')).toEqual({ key: 'mdb2sql.searchScope', value: null });
 });
 
-test('a saved default scope This table is where the search starts', async () => {
+test('a saved default scope Current table is where the search starts', async () => {
   window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.searchScope': 'table' };
   await openApp();
-  expect(screen.getByRole('radio', { name: 'This table' }).getAttribute('aria-checked')).toBe('true');
+  expect(screen.getByRole('radio', { name: 'Current table' }).getAttribute('aria-checked')).toBe('true');
 });
 
-// Todas as tabelas lista as achadas; escolher uma abre com a mesma pesquisa, Esta tabela e sem os filtros por valor
+// Todas as tabelas lista as achadas; escolher uma abre com a mesma pesquisa, Tabela atual e sem os filtros por valor
 // (decisao 1: a grade mostra o numero da lista)
 test('All tables lists the tables found; choosing one opens it with the same search and no value filters', async () => {
   backend.search_all_tables = () => [{ table: 'ALPHA', count: 1 }];
@@ -1311,14 +1305,14 @@ test('All tables lists the tables found; choosing one opens it with the same sea
   await waitFor(() => expect(last('search_all_tables')).toEqual({ search: 'a' }));
   await fireEvent.click(await screen.findByRole('button', { name: 'ALPHA (1)' }));
   await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'ALPHA', search: 'a', filters: [] }));
-  expect(screen.getByRole('radio', { name: 'This table' }).getAttribute('aria-checked')).toBe('true');
+  expect(screen.getByRole('radio', { name: 'Current table' }).getAttribute('aria-checked')).toBe('true');
 });
 
 // apagar o termo e trocar o escopo antes de 300 ms: o recarregamento agendado continua (a grade ficava filtrada sob o
 // campo vazio)
 test('switching scope with the field just emptied keeps the pending table reload', async () => {
   await openApp();
-  await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'Current table' }));
   const search = screen.getByRole('searchbox', { name: 'Search the table' });
   await fireEvent.input(search, { target: { value: 'a' } });
   await fireEvent.keyDown(search, { key: 'Enter' });
@@ -1358,7 +1352,7 @@ test('All tables: a stale answer never shows and a failure ends the searching st
   // outro escopo e volta: a resposta da pesquisa anterior a troca nao aparece
   await type('d');
   await waitFor(() => expect(held.search_all_tables).toHaveLength(4));
-  await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'Current table' }));
   await fireEvent.click(screen.getByRole('radio', { name: 'All tables' }));
   await waitFor(() => expect(held.search_all_tables).toHaveLength(5));
   held.search_all_tables[3].resolve([{ table: 'ALPHA', count: 9 }]);
@@ -1374,7 +1368,7 @@ test('opening another file clears the table filter and the search and goes back 
   await fireEvent.input(filter, { target: { value: 'BE' } });
   await fireEvent.keyDown(filter, { key: 'Enter' });
   await waitFor(() => expect(names()).toEqual(['BETA']));
-  await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'Current table' }));
   await fireEvent.input(screen.getByRole('searchbox', { name: 'Search the table' }), { target: { value: 'x' } });
   await openPath('C:\\db\\u.duckdb');
   await waitFor(() => expect(names()).toEqual(['ALPHA', 'BETA']));
@@ -1398,7 +1392,7 @@ test('table filter and Data search wait 300 ms after typing; Enter runs at once'
   await fireEvent.keyDown(filter, { key: 'Enter' });
   await waitFor(() => expect(names()).toEqual(['ALPHA', 'BETA']), { timeout: 1000 });
   expect(performance.now() - at).toBeLessThan(250);
-  await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'Current table' }));
   const search = screen.getByRole('searchbox', { name: 'Search the table' });
   at = performance.now();
   await fireEvent.input(search, { target: { value: 'a' } });
@@ -1418,7 +1412,7 @@ test('table filter and Data search wait 300 ms after typing; Enter runs at once'
 // dialogo, que fica acima da lista); os 3 botoes com a mesma largura
 test('the Columns dialog never hides the last visible column and acts on the listed columns', async () => {
   await openApp();
-  await fireEvent.click(screen.getByRole('button', { name: 'Columns...' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
   const box = dialog('columns');
   expect(box.open).toBe(true);
   expect(box.querySelector('h2').textContent).toBe('Columns of ALPHA');
@@ -1475,7 +1469,7 @@ test('header menu: size columns in every grid; in Data it lists the columns to s
   const th = (name) => [...dataGrid().querySelectorAll('th[data-c]')].find((h) => h.textContent.trim().startsWith(name));
   await fireEvent.contextMenu(th('NAME'));
   let menu = screen.getByRole('menu', { name: 'Column NAME' });
-  expect(labels(menu)).toEqual(['Size column to fit', 'Size all columns to fit', 'Hide this column', 'Columns...', 'Show all columns', 'ID', 'NAME']);
+  expect(labels(menu)).toEqual(['Size column to fit', 'Size all columns to fit', 'Hide this column', 'Columns', 'Show all columns', 'ID', 'NAME']);
   const check = (name) => within(menu).getByRole('menuitemcheckbox', { name: new RegExp(`${name}$`) });
   expect([check('ID'), check('NAME')].map((c) => c.getAttribute('aria-checked'))).toEqual(['true', 'true']);
   expect(within(menu).getByRole('menuitem', { name: 'Show all columns' }).disabled).toBe(true);
@@ -1500,7 +1494,7 @@ test('header menu: size columns in every grid; in Data it lists the columns to s
   await fireEvent.click(screen.getByRole('menuitem', { name: 'Size column to fit' }));
   expect([th('NAME').style.width === width, th('NAME').style.width]).toEqual([false, `${th('NAME').getBoundingClientRect().width}px`]);
   await fireEvent.contextMenu(th('NAME'));
-  await fireEvent.click(screen.getByRole('menuitem', { name: 'Columns...' })); // a acao era lida antes de existir (revisao)
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Columns' })); // a acao era lida antes de existir (revisao)
   expect(dialog('columns').open).toBe(true);
   dialog('columns').close();
   // aba Schema: so ajustar
@@ -1692,7 +1686,7 @@ test('Data pages: range line, previous and next, back to page 1 on every change'
   await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 101 to 200 of 250'));
   // trocar o escopo sem termo nao muda a tabela: a pagina fica
   const loads = count('get_table_data');
-  await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'Current table' }));
   await settle();
   expect(count('get_table_data')).toBe(loads);
   expect(tableInfo()).toBe('ALPHA: rows 101 to 200 of 250');
@@ -1711,7 +1705,7 @@ test('Data pages: range line, previous and next, back to page 1 on every change'
   await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 1 to 100 of 150 found'));
   await backToFirst(async () => {
     await fireEvent.click(screen.getByRole('radio', { name: 'All tables' }));
-    await fireEvent.click(screen.getByRole('radio', { name: 'This table' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'Current table' }));
   });
   await backToFirst(async () => {
     await fireEvent.input(search, { target: { value: '' } });
@@ -1740,7 +1734,7 @@ test('Data pages: range line, previous and next, back to page 1 on every change'
   expect(cell(dataGrid('BETA'), 'stale')).toBeUndefined();
 });
 
-// padrao item 24: aba Dados de cima para baixo: (a) busca | escopo | Linhas | Colunas... numa linha; (b) filtros so com
+// padrao item 24: aba Dados de cima para baixo: (a) busca | escopo | Linhas | Colunas numa linha; (b) filtros so com
 // filtro; (c) a grade; (d) "{tabela}: ..." embaixo. Linhas nao fica na linha das abas, nem na aba SQL
 test('Data tab layout: search line, filters only with a filter, grid, count line', async () => {
   await openApp();
@@ -1750,7 +1744,7 @@ test('Data tab layout: search line, filters only with a filter, grid, count line
     within(bar).getByRole('searchbox', { name: 'Search the table' }),
     within(bar).getByRole('radiogroup', { name: 'Search in' }),
     within(bar).getByRole('combobox', { name: 'Rows' }),
-    within(bar).getByRole('button', { name: 'Columns...' }),
+    within(bar).getByRole('button', { name: 'Columns' }),
   ];
   parts.slice(1).forEach((part, i) => expect(parts[i].compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
   expect(bar.querySelector('h2')).toBeNull();
@@ -1792,14 +1786,14 @@ test('the Data header sorts the whole table in the backend: ascending, descendin
 });
 
 // decisao 5 e revisao 30/11: cabecalho so com o nome (o tipo esta na aba Schema); so a grade do Schema tem as celulas mais
-// largas (--cell-x 16 px)
+// largas (--cell-x: as 5 px das outras + 6 = 11 px, dono 10/12)
 test('grid headers show only the name; only the Schema grid gets the wider cell spacing', async () => {
   await openApp();
   expect(heads()).toEqual(['ID', 'NAME']);
   expect(dataGrid().closest('[style*="--cell-x"]')).toBeNull();
   await fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
   const schema = screen.getByRole('region', { name: 'Schema of ALPHA' });
-  expect(schema.parentElement.style.getPropertyValue('--cell-x')).toBe('16px');
+  expect(schema.parentElement.style.getPropertyValue('--cell-x')).toBe('11px');
   // padrao item 15: Coluna, Tipo, Aceita nulo (sem "#"), a nulidade traduzida (o backend manda YES/NO)
   expect([...schema.querySelectorAll('th[data-c]')].map((th) => th.textContent.trim())).toEqual(['Column', 'Type', 'Nullable']);
   expect([...schema.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent))).toEqual([
@@ -1875,10 +1869,10 @@ test('SQL tab: the error goes on the Run line and the status bar, the old grid l
   await pick('View');
   expect(menuItem('Run SQL').disabled).toBe(true); // desligado na Pesquisa Avancada, como no Python
   await closeMenus();
-  // 1.5.2: Ctrl+Enter e o atalho desse item tambem nas outras abas, como no Python e no Zig (so valia na aba SQL)
+  // o item roda das outras abas e vai para a aba SQL (o Ctrl+Enter, dono 10/12, so na caixa do SQL)
   const ran = count('run_sql');
   await fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
-  await key('Enter', { ctrlKey: true });
+  await pick('View', 'Run SQL');
   await waitFor(() => expect(count('run_sql')).toBe(ran + 1));
   expect(screen.getByRole('tab', { name: 'SQL' }).getAttribute('aria-selected')).toBe('true');
   await waitFor(() => expect(statusText()).toBe('SQL result: 1 row'));
@@ -1906,8 +1900,8 @@ test('SQL tab: the error goes on the Run line and the status bar, the old grid l
   // padrao item 16: o comando recusado tambem sai da barra de baixo depois de um SQL certo (revisao 1.4.1)
   expect(statusText()).toBe('Statement executed');
   expect(document.querySelector('footer .badge')).toBeNull();
-  await key('l', { ctrlKey: true }); // Log visto: nada nao lido
-  await key('l', { ctrlKey: true });
+  await pick('View', 'Log'); // Log visto: nada nao lido
+  await pick('View', 'Log');
   for (const leave of [() => openPath('C:\\db\\u.duckdb'), () => key('w', { ctrlKey: true })]) {
     backend.run_sql = () => {
       throw 'Binder Error: no table';
@@ -2091,7 +2085,7 @@ test('Advanced Search preferences: saved defaults, this-search changes, and only
   await waitFor(() => expect(last('search_terms').table).toBeNull());
   await waitFor(() => expect(document.getElementById('terms-summary').textContent).toBe('1 of 2 terms found: 2 rows in 1 table'));
   // Settings > Default search scope (aba Dados) nao muda a Pesquisa Avancada
-  await pick('Settings', 'Default search scope', 'This table');
+  await pick('Settings', 'Default search scope', 'Current table');
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await waitFor(() => expect(count('search_terms')).toBe(3));
   expect(last('search_terms').table).toBeNull();
@@ -2100,7 +2094,7 @@ test('Advanced Search preferences: saved defaults, this-search changes, and only
   await waitFor(() => expect(dialog('prefs').open).toBe(true));
   expect(dialog('prefs').querySelector('h2').textContent).toBe('Preferences');
   await fireEvent.click(within(dialog('prefs')).getByRole('checkbox', { name: 'Ignore blank lines' }));
-  await fireEvent.click(within(dialog('prefs')).getByRole('radio', { name: 'This table' }));
+  await fireEvent.click(within(dialog('prefs')).getByRole('radio', { name: 'Current table' }));
   await fireEvent.click(within(dialog('prefs')).getByRole('button', { name: 'OK' }));
   expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.termScope', value: 'table' }]);
   expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.termKeep', value: null }]);
@@ -2187,8 +2181,8 @@ test('Exit during the Advanced Search cancels the search and exits without askin
 // ---------- Log e barra de status ----------
 
 // REGRA_VISUAL "Painel de Log": sempre comeca fechado (nada gravado), abre e fecha pelas setas, Exibir > Log (item
-// marcavel), Ctrl+L e pelo clique na mensagem; texto selecionavel (readonly)
-test('log panel: starts closed, opens and closes by the arrows, View > Log, Ctrl+L and the message', async () => {
+// marcavel) e pelo clique na mensagem, sem Ctrl+L (dono 10/12); texto selecionavel (readonly)
+test('log panel: starts closed, opens and closes by the arrows, View > Log and the message, not by Ctrl+L', async () => {
   await openApp();
   const panel = () => document.querySelector('section.log');
   expect(panel()).toBeNull();
@@ -2199,6 +2193,8 @@ test('log panel: starts closed, opens and closes by the arrows, View > Log, Ctrl
   await fireEvent.click(within(panel()).getByRole('button', { name: 'Collapse the log' }));
   expect(panel()).toBeNull();
   await key('l', { ctrlKey: true });
+  expect(panel()).toBeNull();
+  await pick('View', 'Log');
   expect(panel()).toBeTruthy();
   await pick('View');
   const item = menuItem('Log');
@@ -2225,13 +2221,14 @@ test('status bar: arrow, message, unread count, hidden columns and reader; right
   await fireEvent.contextMenu([...dataGrid().querySelectorAll('th[data-c]')][1]);
   await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
   const footer = document.querySelector('footer');
-  expect([...footer.children].map((n) => n.textContent.trim())).toEqual(['▴', 'Error loading table: boom', '1', '1 hidden column', 'Opened via DuckDB']);
+  // dono 10/12: a seta do Log e a do Python, desenhada (Log fechado: para cima), sem o glifo "▴"
+  expect([...footer.children].map((n) => n.querySelector('path')?.getAttribute('d') ?? n.textContent.trim())).toEqual(['M.6 5.4 5 1l4.4 4.4', 'Error loading table: boom', '1', '1 hidden column', 'Opened via DuckDB']);
   expect(footer.querySelector('.badge').title).toBe('1 unread error or warning');
   expect(statusText()).toBe('Error loading table: boom');
   await fireEvent.contextMenu(footer, { clientX: 10, clientY: 500 });
   await fireEvent.click(screen.getByRole('menuitem', { name: 'Copy' }));
   await waitFor(() => expect(clipboard).toEqual(['Error loading table: boom']));
-  await key('l', { ctrlKey: true });
+  await pick('View', 'Log');
   expect(footer.querySelector('.badge')).toBeNull();
 });
 
@@ -2242,8 +2239,8 @@ test('errors say where they happened; a locked file is the catalog sentence; can
   await openApp();
   const footer = () => document.querySelector('footer');
   const seen = async () => {
-    await key('l', { ctrlKey: true });
-    await key('l', { ctrlKey: true });
+    await pick('View', 'Log');
+    await pick('View', 'Log');
   };
   backend.get_table_data = () => {
     throw 'Catalog Error: Table BETA does not exist!\nDid you mean "ALPHA"?';
@@ -2285,7 +2282,7 @@ test('errors say where they happened; a locked file is the catalog sentence; can
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await waitFor(() => expect(statusText()).toBe('Search cancelled'));
   expect([footer().classList.contains('warning'), footer().classList.contains('error')]).toEqual([true, false]);
-  await key('l', { ctrlKey: true });
+  await pick('View', 'Log');
   expect(document.querySelector('.log textarea').value).toContain(
     'Cannot write the file: it is open in another program or the folder is read-only\nC:\\out\\ALPHA.csv: Access is denied. (os error 5)',
   );
@@ -2399,7 +2396,8 @@ test('copying on Windows ends lines with CRLF: a grid cell and the log', async (
     await fireEvent.click(cell(dataGrid(), 'x\ny'));
     await fireEvent.keyDown(dataGrid(), { key: 'c', ctrlKey: true });
     await waitFor(() => expect(clipboard).toEqual(['x\r\ny']));
-    await fireEvent.keyDown(dataGrid(), { key: 'C', ctrlKey: true, shiftKey: true }); // Ctrl+Shift+C: a linha
+    await fireEvent.keyDown(dataGrid(), { key: 'C', ctrlKey: true, shiftKey: true }); // sem Ctrl+Shift+C (dono 10/12)
+    await pick('Edit', 'Copy row');
     await waitFor(() => expect(clipboard[1]).toBe('1\t"x\r\ny"'));
     await pick('Edit', 'Copy the whole log');
     await waitFor(() => expect(clipboard).toHaveLength(3));
@@ -2460,7 +2458,7 @@ test('a saved Access conversion is remembered and reopened while neither file ch
   await key('F5');
   await waitFor(() => expect(last('load_database')).toEqual({ dbPath: 'C:\\db\\x.accdb', saved: 'C:\\out\\x.sqlite', id: expect.any(Number) }));
   expect(await logText()).toMatch(/x\.accdb: opened the DuckDB saved from it \(C:\\out\\x\.sqlite\)/);
-  await key('l', { ctrlKey: true });
+  await pick('View', 'Log');
   // um Access reaberto pelo .duckdb salvo continua com SQLite marcado ao salvar
   backend.save_dialog = () => null;
   await pick('File', 'Save');

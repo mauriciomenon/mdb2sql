@@ -20,7 +20,7 @@ table {
 th,
 td {
   width: 1px; /* each column as wide as its content: the space left goes to the empty cell after the last (as Python) */
-  padding: 3px 10px; /* 27 px a row with its border, as Zig */
+  padding: 3px 5px; /* 27 px a row with its border, as Zig; 5 px each side (owner 10/12) */
   line-height: 20px;
   text-align: left;
   /* no max-width: each column opens as wide as its longest value on screen */
@@ -53,7 +53,7 @@ th {
   position: sticky;
   top: 0;
   background: var(--surface);
-  font-weight: 600;
+  font-weight: 400; /* titles in plain text (owner 10/12) */
   border-bottom: 2px solid var(--border);
 }
 
@@ -75,13 +75,25 @@ th {
   background: var(--row-alt);
 }
 
-/* Schema grid: 6 px more on each side between its three columns */
+/* Schema grid: 6 px more on each side between its three columns (the 5 of the grids + 6, owner 10/12) */
 .schema th,
 .schema td {
-  padding: 3px 16px;
+  padding: 3px 11px;
 }
 
-/* the arrow of an unsorted column: its place stays, so sorting changes no width (owner 07/12) */
+/* the arrow in the right padding of every Data title (owner 10/12): 14 px, the arrow (0.7 of the letter) 3 px from the
+   line, clear of the name; unsorted, its place stays, so sorting changes no width (owner 07/12) */
+th:has(> .sort-mark) {
+  padding-right: 14px;
+}
+
+.sort-mark {
+  position: absolute;
+  right: 3px;
+  transform: scale(0.7);
+  transform-origin: right;
+}
+
 .sort-mark.off {
   visibility: hidden;
 }
@@ -101,6 +113,7 @@ th.n,
 td.n {
   width: 1px;
   background: var(--surface);
+  font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
   user-select: none;
 }
@@ -117,9 +130,8 @@ td.mark input {
   vertical-align: middle;
 }
 
-/* numbers to the right, the header of a numeric column too */
-td.num,
-th.num {
+/* numbers to the right; every title on the left (owner 10/12) */
+td.num {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }

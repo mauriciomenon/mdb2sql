@@ -94,11 +94,11 @@ Menus (every button has a menu item):
   rows, Current table schema, Database schema (each CSV or Excel), All tables to CSV (one file per table, in a
   folder), SQL result (CSV or Excel, `query.csv`), All-tables search result (Excel), Advanced Search report (Excel,
   CSV, SQLite or DuckDB). All with progress and Cancel; a failed export leaves no half file.
-- Edit: Copy value Ctrl+C, Copy row Ctrl+Shift+C, Copy row with header, Copy the whole log, Search Ctrl+F, Filter
+- Edit: Copy value Ctrl+C, Copy row, Copy row with header, Copy the whole log, Search Ctrl+F, Filter
   by this value, Clear filters, Mark or unmark row (Space), Unmark all rows.
-- View: Data Ctrl+1, Schema Ctrl+2, SQL Ctrl+3, Advanced Search Ctrl+4, Rows (100/500/1000), Columns..., Search in (This
-  table, All tables), Only marked rows, Go to the table list Ctrl+T, Favorite or unfavorite table Ctrl+D, Run SQL
-  Ctrl+Enter, Templates..., Search terms Ctrl+Enter, Log Ctrl+L.
+- View: Data, Schema, SQL, Advanced Search, Rows (100/500/1000), Columns..., Search in (This
+  table, All tables), Only marked rows, Go to the table list, Favorite or unfavorite table Ctrl+D, Run SQL
+  (Ctrl+Enter in the SQL box), Templates..., Search terms (Enter in the terms box), Log.
 
 Favorite tables: right-click a table of the list (Add to favorites / Remove from favorites) or Ctrl+D on the open
 table. Favorites come first in the list, in alphabetical order, with "★ " before the name; they are kept by name while

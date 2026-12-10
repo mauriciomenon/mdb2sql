@@ -8,10 +8,18 @@ var light_theme = false;
 
 const Color = struct { c_int, u24, f32 }; // ImGuiCol, 0xRRGGBB, alfa
 
+// Dono 10/12, como nas outras 3: botoes e caixas de texto com a borda de controle (a do tema, ImGuiCol_Border: a mais
+// fraca com contraste 3 do WCAG nos 2 fundos); molduras de painel, menus, dicas e dialogos com a de painel
+// (widgets.pushPanelBorder antes do Begin deles)
+const dark_control_border: u24 = 0x677080;
+const light_control_border: u24 = 0x8690A0;
+const dark_panel_border: u24 = 0x3A414B;
+const light_panel_border: u24 = 0xD5D9E0;
+
 const dark_colors = [_]Color{
     .{ ig.ImGuiCol_Text, 0xE6E9ED, 1 },                 .{ ig.ImGuiCol_TextDisabled, 0x9AA3AD, 1 },
     .{ ig.ImGuiCol_WindowBg, 0x1B1F24, 1 },             .{ ig.ImGuiCol_ChildBg, 0x000000, 0 },
-    .{ ig.ImGuiCol_PopupBg, 0x22272E, 1 },              .{ ig.ImGuiCol_Border, 0x3A414B, 1 },
+    .{ ig.ImGuiCol_PopupBg, 0x22272E, 1 },              .{ ig.ImGuiCol_Border, dark_control_border, 1 },
     .{ ig.ImGuiCol_FrameBg, 0x22272E, 1 },              .{ ig.ImGuiCol_FrameBgHovered, 0x272D34, 1 },
     .{ ig.ImGuiCol_FrameBgActive, 0x2C323A, 1 },        .{ ig.ImGuiCol_TitleBg, 0x22272E, 1 },
     .{ ig.ImGuiCol_TitleBgActive, 0x2B3138, 1 },        .{ ig.ImGuiCol_MenuBarBg, 0x22272E, 1 },
@@ -42,7 +50,7 @@ const light_accent = [4]u24{ 0x1A5FB4, 0x2B6FC2, 0x164F96, 0xFFFFFF };
 const light_colors = [_]Color{
     .{ ig.ImGuiCol_Text, 0x1C2330, 1 },                 .{ ig.ImGuiCol_TextDisabled, 0x5D6778, 1 },
     .{ ig.ImGuiCol_WindowBg, 0xF6F7F9, 1 },             .{ ig.ImGuiCol_ChildBg, 0x000000, 0 },
-    .{ ig.ImGuiCol_PopupBg, 0xFFFFFF, 1 },              .{ ig.ImGuiCol_Border, 0xD5D9E0, 1 },
+    .{ ig.ImGuiCol_PopupBg, 0xFFFFFF, 1 },              .{ ig.ImGuiCol_Border, light_control_border, 1 },
     .{ ig.ImGuiCol_FrameBg, 0xFFFFFF, 1 },              .{ ig.ImGuiCol_FrameBgHovered, 0xEDF3FA, 1 },
     .{ ig.ImGuiCol_FrameBgActive, 0xDDE9F7, 1 },        .{ ig.ImGuiCol_TitleBg, 0xE4E7EB, 1 },
     .{ ig.ImGuiCol_TitleBgActive, 0xD5DAE0, 1 },        .{ ig.ImGuiCol_MenuBarBg, 0xFFFFFF, 1 },
@@ -70,6 +78,7 @@ fn channel(hex: u24, shift: u5) f32 {
 // Cores do tema (os tamanhos sao definidos uma vez em setupSizes) + barra de titulo do Windows
 pub var accent: [4]ig.ImVec4 = undefined; // o destaque cheio do tema (applyTheme)
 pub var mark: ig.ImVec4 = undefined; // o traco fino do tema: sublinhado da aba (o azul do CheckMark e do foco)
+pub var panel: ig.ImVec4 = undefined; // a borda de painel do tema (applyTheme)
 
 fn rgb(hex: u24) ig.ImVec4 {
     return .{ .x = channel(hex, 16), .y = channel(hex, 8), .z = channel(hex, 0), .w = 1 };
@@ -83,6 +92,7 @@ pub fn applyTheme(light: bool, hwnd: ?*anyopaque) void {
         st.*.Colors[@intCast(c[0])] = .{ .x = channel(c[1], 16), .y = channel(c[1], 8), .z = channel(c[1], 0), .w = c[2] };
     for (if (light) light_accent else dark_accent, 0..) |hex, i| accent[i] = rgb(hex);
     mark = st.*.Colors[@intCast(ig.ImGuiCol_CheckMark)];
+    panel = rgb(if (light) light_panel_border else dark_panel_border);
     platform.darkTitleBar(hwnd, !light);
 }
 
@@ -103,6 +113,17 @@ pub fn setupSizes(scale: f32) void {
     st.*.FrameBorderSize = 1; // caixas de texto com contorno: no tema claro o fundo delas e branco
     ig.ImGuiStyle_ScaleAllSizes(st, scale);
 }
+
+// Dono 10/12, px a 100% (quem usa passa por widgets.px): `tight` e o vao minimo grade -> linha de baixo -> caixa da barra
+// de status; a linha de baixo e as setas de pagina tem `text_line` + `tight` de altura e as setas `arrow_w` de largura;
+// a caixa da barra tem `status_box` de altura e fica a `status_edge` do fundo da janela; `side` e a margem dos lados da
+// janela nas 4 (painel das tabelas, barra de cima, grade e caixa da barra de status)
+pub const side: f32 = 16;
+pub const tight: f32 = 4;
+pub const text_line: f32 = 20;
+pub const arrow_w: f32 = 34;
+pub const status_box: f32 = 30;
+pub const status_edge: f32 = 6;
 
 // Erro em vermelho, aviso em ambar (mensagens e barra de baixo)
 pub fn errorColor() [3]f32 {

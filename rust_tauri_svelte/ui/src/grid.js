@@ -154,7 +154,7 @@ export function visibleColumns(columns, hidden) {
   return columns.filter((col) => !hidden.has(col.name));
 }
 
-// largura de uma caixa do dialogo Colunas... (CSS): caixa + nome mais longo. Em `ch` (largura
+// largura de uma caixa do dialogo Colunas (CSS): caixa + nome mais longo. Em `ch` (largura
 // do "0"): as maiusculas largas do Segoe UI (M, W) tem ate ~1,6ch
 export function columnCellWidth(columns) {
   const longest = (key) => Math.max(1, ...columns.map((col) => String(col[key] ?? '').length));
@@ -174,7 +174,7 @@ export function toggleShown(hidden, name, total) {
   return !hidden.has(name) && total - hidden.size <= 1 ? hidden : toggleHidden(hidden, name);
 }
 
-// Mostrar todas (hide = false) / Ocultar todas (hide = true) so nas colunas listadas no dialogo Colunas...
+// Mostrar todas (hide = false) / Ocultar todas (hide = true) so nas colunas listadas no dialogo Colunas
 // (com busca, so as que aparecem); devolve um Set novo. Ocultar nunca deixa a tabela (total colunas) sem coluna
 // visivel: com todas ocultas, a primeira listada volta (como no Zig)
 export function setListed(hidden, names, hide, total = Infinity) {

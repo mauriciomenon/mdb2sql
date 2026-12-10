@@ -15,7 +15,7 @@ pub const tab_schema = "Schema";
 pub const tab_sql = "SQL";
 pub const select_table = "Select a table";
 pub const search = "Search the whole table";
-pub const columns_button = "Columns...";
+pub const columns_button = "Columns";
 pub const columns_tip = "Search and export use every column";
 pub const rows_label = "Rows";
 pub const rows_showing = "{s}: showing {d} of {d} rows";
@@ -53,7 +53,7 @@ pub const schema_null = "Nullable";
 pub const null_text = "NULL";
 pub const yes = "Yes";
 pub const no = "No";
-pub const scope_table = "This table";
+pub const scope_table = "Current table";
 pub const scope_all = "All tables";
 pub const scope_label = "Search in";
 pub const global_found = "{d} tables with rows matching \"{s}\"";
@@ -207,8 +207,8 @@ pub const log_stale_removed_one = "Removed {d} converted file left by a previous
 
 // Log window
 pub const log_title = "Log";
-pub const log_hide = "Collapse the log (Ctrl+L)";
-pub const log_show = "Show the log (Ctrl+L)";
+pub const log_hide = "Collapse the log";
+pub const log_show = "Show the log";
 pub const log_unread = "{d} unread errors or warnings";
 pub const log_unread_one = "{d} unread error or warning";
 

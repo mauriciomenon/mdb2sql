@@ -91,8 +91,7 @@ def test_spec_writes_the_full_commit_that_the_about_shows(tmp_path, monkeypatch)
         "SPECPATH": str(tmp_path), "Analysis": stub_analysis, "PYZ": lambda *_a, **_k: None,
         "EXE": lambda *_a, **_k: None, "COLLECT": lambda *_a, **_k: None})
 
-    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True,
-                            check=True).stdout.strip()
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
     assert re.fullmatch(r"[0-9a-f]{40}", commit)
     today = date.today().isoformat()
     assert (tmp_path / "build" / "BUILD").read_text(encoding="utf-8") == f"{commit} {today}"

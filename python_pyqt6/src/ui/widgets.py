@@ -4,43 +4,11 @@
 # !T: FlowLayout wraps its items to the next line when the width is short, and gives the spare width of each line to
 # !T: its horizontally expanding items (the search field), like the Go/Wails flex bar
 
-from PyQt6.QtCore import QPoint, QRect, QSize, Qt
-from PyQt6.QtGui import QColor, QFontMetrics, QPainter, QPalette
-from PyQt6.QtWidgets import (
-    QLabel, QLayout, QLayoutItem, QLineEdit, QSizePolicy, QStackedWidget,
-    QStyle, QStyledItemDelegate, QStyleOptionFrame, QTabBar, QTableView, QWidget,
-)
+from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt
+from PyQt6.QtGui import QColor, QContextMenuEvent, QFontMetrics, QKeySequence, QMouseEvent, QPainter, QPalette, QPen
+from PyQt6.QtWidgets import QApplication, QHeaderView, QLabel, QLayout, QLayoutItem, QLineEdit, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionFrame, QStyleOptionViewItem, QTabBar, QWidget
 
-
-class WholeRows(QWidget):
-    """O lugar da grade (`view`): altura de linhas inteiras (dono 05/12); com `footer` (aba Dados), a sobra de menos
-    de 1 linha vai para a margem de baixo dele e a distancia entre a grade e a linha fica fixa."""
-
-    def __init__(self, view: QTableView) -> None:
-        super().__init__()
-        self.view = view
-        self.footer: QLayout | None = None
-        view.setParent(self)
-        self.setFocusProxy(view)
-        view.horizontalHeader().geometriesChanged.connect(self.fit)  # titulos da 1a tabela: o cabecalho muda de altura
-
-    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt)
-        self.fit()
-
-    def fit(self) -> None:
-        view, header, bar = self.view, self.view.horizontalHeader(), self.view.horizontalScrollBar()  # bar: sempre
-        fixed = 2 * view.frameWidth() + bar.sizeHint().height() + (0 if header.isHidden() else header.sizeHint().height())
-        row = view.verticalHeader().defaultSectionSize()
-        height = self.height()
-        if self.footer is not None and (stack := self.parentWidget()) is not None and height == stack.height():
-            if not isinstance(stack, QStackedWidget) or stack.currentWidget() is self:
-                m = self.footer.contentsMargins()
-                total = height + m.bottom()
-                want = max(0, total - min(total, fixed + max((total - fixed) // row, 0) * row))
-                if want != m.bottom():
-                    self.footer.setContentsMargins(m.left(), m.top(), m.right(), want)
-        rows = (height - fixed) // row
-        view.setGeometry(0, 0, self.width(), min(height, fixed + max(rows, 0) * row))  # 0 linha: o cabecalho
+from ui import theme
 
 
 class SelectionTextDelegate(QStyledItemDelegate):
@@ -52,10 +20,38 @@ class SelectionTextDelegate(QStyledItemDelegate):
 
     def initStyleOption(self, option, index) -> None:  # noqa: N802 (Qt)
         super().initStyleOption(option, index)
+        option.features &= ~QStyleOptionViewItem.ViewItemFeature.HasCheckIndicator  # a caixa de marcar e a do paint
         if option.state & QStyle.StateFlag.State_Selected:
             for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
-                option.palette.setColor(group, QPalette.ColorRole.Text,
-                                        option.palette.color(group, QPalette.ColorRole.HighlightedText))
+                option.palette.setColor(group, QPalette.ColorRole.Text, option.palette.color(group, QPalette.ColorRole.HighlightedText))
+
+    def paint(self, painter, option, index) -> None:
+        super().paint(painter, option, index)
+        if (state := index.data(Qt.ItemDataRole.CheckStateRole)) is None:
+            return
+        # dono 10/12: a caixa de marcar do Rust e do Go (13 px no meio, borda de controle, canto de 2 px, marca no traco fino)
+        colors, rect = theme.COLORS[option.palette.color(QPalette.ColorRole.Window).name() == theme.COLORS[True]["bg"]], option.rect
+        box = QRectF(rect.x() + (rect.width() - 13) // 2 + 0.5, rect.y() + (rect.height() - 13) // 2 + 0.5, 12, 12)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QColor(colors["control_border"]))
+        painter.setBrush(QColor(colors["surface"]))
+        painter.drawRoundedRect(box, 2, 2)
+        if state == Qt.CheckState.Checked:
+            painter.setPen(QPen(QColor(colors["mark"]), 1.5))
+            painter.drawPolyline([QPointF(box.x() + x, box.y() + y) for x, y in ((2.5, 6), (5, 8.5), (9.5, 3.5))])
+        painter.restore()
+
+    def editorEvent(self, event, model, option, index) -> bool:  # noqa: N802 (Qt); a caixa marca no clique na celula toda
+        state = index.data(Qt.ItemDataRole.CheckStateRole)
+        if state is None or not isinstance(event, QMouseEvent) or event.button() != Qt.MouseButton.LeftButton:
+            return super().editorEvent(event, model, option, index)
+        if event.type() != QEvent.Type.MouseButtonRelease:
+            return event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
+        return model.setData(index, (Qt.CheckState.Unchecked if state == Qt.CheckState.Checked else Qt.CheckState.Checked).value, Qt.ItemDataRole.CheckStateRole)
+
+    def sizeHint(self, option, index) -> QSize:  # noqa: N802 (Qt); a lista de tabelas na altura da linha da grade
+        return QSize(super().sizeHint(option, index).width(), option.fontMetrics.height() + 8)  # = grids.py (27 px)
 
 
 ZWSP = "\u200b"  # espaco de largura zero: ponto onde uma palavra longa pode quebrar a linha
@@ -65,6 +61,11 @@ def breakable(text: str, metrics: QFontMetrics, width: int) -> str:
     """Palavra mais larga que a linha (nome de arquivo sem espaco) pode quebrar em qualquer letra, como o
     overflow-wrap: anywhere do Tauri; as outras quebram so nos espacos."""
     return " ".join(ZWSP.join(word) if metrics.horizontalAdvance(word) > width else word for word in text.split(" "))
+
+
+def selectable(*labels: QLabel) -> None:  # o mouse seleciona e o Ctrl+C copia, como no Go e no Rust (dono 10/12)
+    for label in labels:
+        label.setTextInteractionFlags(label.textInteractionFlags() | Qt.TextInteractionFlag.TextSelectableByMouse)
 
 
 class ElideLabel(QLabel):
@@ -96,6 +97,11 @@ class FitLabel(QLabel):
 
     def clear(self) -> None:
         self.setText("")
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt); Ctrl+C da selecao sem os pontos de quebra (ZWSP)
+        if not (event.matches(QKeySequence.StandardKey.Copy) and self.hasSelectedText()):
+            return super().keyPressEvent(event)
+        QApplication.clipboard().setText(self.selectedText().replace(ZWSP, ""))
 
 
 class PathEdit(QLineEdit):
@@ -257,3 +263,42 @@ class TabBar(QTabBar):
         size = super().tabSizeHint(index)
         size.setHeight(self.tab_height)
         return size
+
+
+class SortHeader(QHeaderView):
+    """Titulos das colunas que o Tab alcanca (igual nas 4): Esquerda/Direita escolhem a coluna, Enter ou Espaco
+    ordenam como o clique (crescente, decrescente, sem ordem), Menu e Shift+F10 abrem o menu dela; o foco e um anel."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(Qt.Orientation.Horizontal, parent)
+        self.focus_section = 0
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt)
+        key, shown = event.key(), [s for s in range(self.count()) if not self.isSectionHidden(s)]
+        if key in (Qt.Key.Key_Left, Qt.Key.Key_Right) and shown:
+            later = [s for s in shown if (s > self.focus_section) == (key == Qt.Key.Key_Right) and s != self.focus_section]
+            self.focus_section = (later[0] if key == Qt.Key.Key_Right else later[-1]) if later else self.focus_section
+            self.viewport().update()
+        elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space) and self.focus_section in shown:
+            first = self.sortIndicatorSection() != self.focus_section
+            descending = self.sortIndicatorOrder() == Qt.SortOrder.DescendingOrder
+            self.setSortIndicator(self.focus_section if first or not descending else -1,
+                                  Qt.SortOrder.AscendingOrder if first or descending else Qt.SortOrder.DescendingOrder)
+        else:
+            super().keyPressEvent(event)
+
+    def event(self, event) -> bool:
+        if event.type() == QEvent.Type.ShortcutOverride and event.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return):
+            event.accept()  # o Espaco do menu Marcar nao vale aqui
+        elif event.type() == QEvent.Type.ContextMenu and event.reason() == QContextMenuEvent.Reason.Keyboard:
+            self.customContextMenuRequested.emit(QPoint(self.sectionViewportPosition(self.focus_section) + 2, 2))
+            return True
+        return super().event(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt)
+        super().paintEvent(event)
+        if self.hasFocus() and self.count():
+            painter = QPainter(self.viewport())
+            painter.setPen(self.palette().color(QPalette.ColorRole.Accent))
+            painter.drawRect(self.sectionViewportPosition(self.focus_section) + 1, 1, self.sectionSize(self.focus_section) - 3, self.height() - 4)

@@ -89,7 +89,7 @@ pub fn drawPrefs(app: *App) void {
         if (!open) app.prefs_open = null; // o X = Cancelar
         return;
     }
-    defer ig.igEndPopup();
+    defer widgets.endDialog();
     defer if (capture_on) geo.geoEnd(if (!w.settings) "prefs_search" else if (w.tab == .general) "prefs_general" else "prefs_terms");
     // Enter = OK antes das caixas serem desenhadas: o Enter do ImGui tambem marcava a caixa com o foco (marcava e
     // fechava); nas outras 3 o Enter so aceita. Com o foco num botao (Cancelar, Escolher...) o Enter e dele (prefsOk)
@@ -102,7 +102,10 @@ pub fn drawPrefs(app: *App) void {
     // largura minima (decisao 14): 340 px as da aba, 460 as de Configuracoes, com a margem de 20 px (beginDialog); a
     // caixa cresce com o conteudo
     ig.igDummy(.{ .x = px(dbm.screen.prefsMinWidth(w.settings)) - 2 * px(20), .y = 0 });
-    if (w.settings) if (ig.igBeginTabBar("##prefs_tabs", 0)) {
+    widgets.pushFont(widgets.font_tab_ratio); // a barra na altura da letra das abas (widgets.tabItem)
+    const tabs = w.settings and ig.igBeginTabBar("##prefs_tabs", 0);
+    ig.igPopFont();
+    if (tabs) {
         defer ig.igEndTabBar();
         var lb: [2][96]u8 = undefined;
         const first = ig.igIsWindowAppearing();
@@ -110,15 +113,15 @@ pub fn drawPrefs(app: *App) void {
         const pad = ig.igGetStyle().*.FramePadding.y; // aqui as abas ficam na altura de sempre
         // no quadro em que a janela aparece a aba pedida so e escolhida (vale no seguinte): a que o ImGui ainda mostra,
         // a primeira ou a da vez anterior, nao troca a pedida (Preferencias aberta na Pesquisa Avancada abria na Geral)
-        if (tabItem(idLabel(&lb[0], "prefs_general", "general"), w.tab == .general, if (first and w.tab == .general) sel else 0, pad)) {
+        if (tabItem(idLabel(&lb[0], "prefs_general", "general"), if (first and w.tab == .general) sel else 0, pad)) {
             if (!first) w.tab = .general;
             ig.igEndTabItem();
         }
-        if (tabItem(idLabel(&lb[1], "tab_terms", "terms"), w.tab == .terms, if (first and w.tab == .terms) sel else 0, pad)) {
+        if (tabItem(idLabel(&lb[1], "tab_terms", "terms"), if (first and w.tab == .terms) sel else 0, pad)) {
             if (!first) w.tab = .terms;
             ig.igEndTabItem();
         }
-    };
+    }
     // a geometria confere do conteudo para baixo: a linha da barra de abas do ImGui passa meia margem da borda
     if (capture_on) geo.geoBegin();
     if (w.settings) {
@@ -232,7 +235,7 @@ pub fn drawProgress(app: *App) void {
         if (dbm.screen.closedByX(was_open, open)) app.slot.cancel(); // o X (janela fechada nao cancela nada)
         return;
     }
-    defer ig.igEndPopup();
+    defer widgets.endDialog();
     if (capture_on) geo.geoBegin();
     defer if (capture_on) geo.geoEnd("progress");
     if (!running) return ig.igCloseCurrentPopup();
@@ -277,7 +280,7 @@ pub fn drawCancelOpen(app: *App) void {
         if (dbm.screen.closedByX(was_open, open)) app.ask_cancel_open = false; // o X = Nao
         return;
     }
-    defer ig.igEndPopup();
+    defer widgets.endDialog();
     if (capture_on) geo.geoBegin();
     defer if (capture_on) geo.geoEnd("cancel_open");
     var qb: [700]u8 = undefined;
@@ -351,7 +354,7 @@ pub fn drawAbout(app: *App) void {
     app.want_about = false;
     // a margem de todo dialogo (20 px, decisao 15): a linha do commit nao encosta na borda; a caixa cresce com ela
     if (!widgets.beginDialog(title, &app.about_open, ig.ImGuiWindowFlags_AlwaysAutoResize)) return;
-    defer ig.igEndPopup();
+    defer widgets.endDialog();
     if (capture_on) geo.geoBegin();
     defer if (capture_on) geo.geoEnd("about");
     if (!app.about_open) ig.igCloseCurrentPopup(); // --capture fecha pelo estado
@@ -403,7 +406,7 @@ pub fn drawDisplayWarning(app: *App) void {
         if (!open) app.display_warning = null; // o X = OK
         return;
     }
-    defer ig.igEndPopup();
+    defer widgets.endDialog();
     if (capture_on) geo.geoBegin();
     defer if (capture_on) geo.geoEnd("display");
     if (capture_on and app.display_dismiss) {
@@ -448,6 +451,9 @@ pub fn drawDisplayWarning(app: *App) void {
 // Perguntas ao sair do programa. Access convertido e nao salvo: "Salvar" a esquerda; "Voltar" e "Sair" a direita,
 // lado a lado. Exportacao em andamento: "Voltar" e "Sair" (Sair cancela a exportacao; o arquivo pela metade e
 // apagado). Esc e o X da caixa = Voltar.
+pub const exit_box_w: f32 = 502; // largura da caixa da pergunta de sair (px a 100%): 460 de texto + 2 x 20 + as bordas, como no Go
+pub const exit_text_w: f32 = 460;
+
 pub fn drawExit(app: *App) void {
     var tb: [2][96]u8 = undefined;
     const titles = [_][:0]const u8{ idLabel(&tb[0], "export_run_title", "exit_export"), idLabel(&tb[1], "converted_title", "exit_unsaved") };
@@ -455,11 +461,13 @@ pub fn drawExit(app: *App) void {
         const want = app.exit_ask == kind;
         if (want and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
         var open = true;
-        if (!widgets.beginDialog(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize)) {
+        // dono 10/12: a caixa das perguntas com 502 px (o texto quebra em 460) nas 4, a altura pelo conteudo (0)
+        ig.igSetNextWindowSize(.{ .x = px(exit_box_w), .y = 0 }, ig.ImGuiCond_Always);
+        if (!widgets.beginDialog(title, &open, 0)) {
             if (!open and want) app.exit_ask = null; // o X fecha o popup antes de chegar aqui
             continue;
         }
-        defer ig.igEndPopup();
+        defer widgets.endDialog();
         if (capture_on) geo.geoBegin();
         defer if (capture_on) geo.geoEnd(if (kind == .unsaved) "exit_unsaved" else "exit_export");
         if (!want or !open or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) {
@@ -469,7 +477,7 @@ pub fn drawExit(app: *App) void {
         }
         var mb: [1300]u8 = undefined;
         const source = if (app.converted) |*cv| zstr(&cv.source) else "";
-        ig.igPushTextWrapPos(ig.igGetFontSize() * 30);
+        ig.igPushTextWrapPos(px(20 + exit_text_w)); // local a janela: a margem de 20 px do dialogo e depois o texto
         textSlice(if (kind == .unsaved)
             i18n.fmt(&mb, "exit_text", .{std.fs.path.stem(source)})
         else

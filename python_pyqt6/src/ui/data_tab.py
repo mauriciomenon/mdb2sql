@@ -1,8 +1,9 @@
-# Aba Dados da janela principal: a pesquisa (esta tabela ou todas), Linhas, Colunas..., as paginas e a grade da
+# Aba Dados da janela principal: a pesquisa (esta tabela ou todas), Linhas, Colunas, as paginas e a grade da
 # tabela aberta (as linhas marcadas ficam em data_marks; os filtros por valor e as colunas ocultas, em data_filters)
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget,
@@ -10,6 +11,7 @@ from PyQt6.QtWidgets import (
 
 from backend.database_tasks import TablePayload, load_table_payload
 from shared.i18n import counted, num, tr
+from ui import theme
 from ui.table_model import TableModel
 from ui.top_bar import CONTROL_HEIGHT
 from ui.widgets import FitLabel, FlowLayout
@@ -36,7 +38,7 @@ class DataTab:
 
     def _create_data_page(self) -> QWidget:
         # aba Dados igual nas 4 versoes, de cima para baixo: uma linha so com a pesquisa (Ctrl+F, estica), Esta
-        # tabela | Todas as tabelas, Linhas e Colunas...; a linha dos filtros por valor (so com filtro); a grade; a
+        # tabela | Todas as tabelas, Linhas e Colunas; a linha dos filtros por valor (so com filtro); a grade; a
         # linha da tabela embaixo dela. Nada mais
         self.search_edit = QLineEdit()
         self._t(self.search_edit.setPlaceholderText, "search.placeholder")
@@ -56,6 +58,7 @@ class DataTab:
         for action in self.scope_actions.values():
             button = QToolButton()
             button.setDefaultAction(action)
+            button.setProperty("segment", "last" if self.scope_buttons else "first")  # par colado, como as outras 3
             scope_row.addWidget(button)
             self.scope_buttons.append(button)
         # Linhas carregadas da tabela (e do resultado SQL): 100 / 500 / 1000
@@ -105,7 +108,7 @@ class DataTab:
         self.found_list.itemClicked.connect(self.open_found_table)
         self.found_list.itemActivated.connect(self.open_found_table)  # Enter
         self.data_stack = QStackedWidget()
-        self.data_stack.addWidget(self.data_table.box)
+        self.data_stack.addWidget(self.data_table)
         self.data_stack.addWidget(self.found_list)
 
         self.data_page = QWidget()
@@ -113,36 +116,37 @@ class DataTab:
         layout.setContentsMargins(0, 0, 0, 0)
         # barra da tabela embaixo da grade: linhas mostradas / encontradas / na tabela ou busca global
         self.info_label = FitLabel()  # janela estreita: quebra a linha, nada cortado
-        self.info_label.setContentsMargins(6, 0, 6, 2)
+        self.info_label.setContentsMargins(6, 0, 6, 0)
         self.info_label.setText("")
         self._copy_menu_on(self.info_label)
         # a direita, so com linhas marcadas: "So as marcadas" (= Exibir > So as linhas marcadas)
         self.only_marked_box = QCheckBox()
         self._t(self.only_marked_box.setText, "mark.only")
-        self.only_marked_box.setContentsMargins(0, 0, 6, 2)
+        self.only_marked_box.setContentsMargins(0, 0, 6, 0)
         self.only_marked_box.toggled.connect(self.set_only_marked)
         self.only_marked_box.hide()
-        # paginas: ◀ ▶ (Anterior / Proxima), desabilitados na ponta, botoes como os outros da aba
+        # paginas: ◀ ▶ (Anterior / Proxima), desabilitados na ponta; dono 10/12: da altura da linha de baixo (o texto +
+        # TIGHT) e do tamanho das setas das outras 3, nao mais como os outros botoes da aba
         self.page_buttons: list[QToolButton] = []
         for text, key, step in (("◀", "page.prev", -1), ("▶", "page.next", 1)):
             button = QToolButton()
             button.setText(text)
+            button.setFont(QFont(theme.ARROW_FONT))
             self._t(button.setToolTip, key)
             self._t(button.setAccessibleName, key)
             button.clicked.connect(lambda _checked=False, s=step: self.go_page(s))
-            button.setFixedHeight(CONTROL_HEIGHT)
+            button.setFixedSize(*theme.PAGE_BUTTON)
             button.setEnabled(False)
             self.page_buttons.append(button)
         self.info_row = QHBoxLayout()
-        self.info_row.setContentsMargins(0, 2, 6, 0)  # topo + spacing 4 = 6 px fixos; sobra < 1 linha na margem de baixo
+        self.info_row.setContentsMargins(0, 0, 6, 0)  # o spacing (TIGHT) e o vao fixo ate a grade; nada embaixo da linha
         self.info_row.addWidget(self.info_label, 1000)  # ate a largura do texto (nunca cortado; estreita: quebra)
         self.info_row.addStretch(1)
         self.info_row.addWidget(self.only_marked_box)
         for button in self.page_buttons:
             self.info_row.addWidget(button)
-        self.data_table.box.footer = self.info_row
 
-        layout.setSpacing(4)
+        layout.setSpacing(theme.TIGHT)
         layout.addLayout(bar)
         layout.addWidget(self.filters_bar)
         layout.addWidget(self.data_stack)
@@ -197,11 +201,7 @@ class DataTab:
         self.found_list.clear()
         self._found_summary = None
         everywhere = self.scope_actions["all"].isChecked() and bool(self.search_edit.text().split())
-        self.data_stack.setCurrentWidget(self.found_list if everywhere else self.data_table.box)
-        if everywhere:
-            self.info_row.setContentsMargins(0, 2, 6, 0)  # lista de tabelas achadas: sem a sobra da grade
-        else:
-            self.data_table.box.fit()
+        self.data_stack.setCurrentWidget(self.found_list if everywhere else self.data_table)
         self._update_export_actions()  # Exportar > Resultado da busca em todas as tabelas: so com a lista
         if everywhere:  # a lista de tabelas nao tem paginas
             for button in self.page_buttons:
@@ -212,7 +212,7 @@ class DataTab:
             self.reload_table()
 
     def _scope_changed(self) -> None:
-        # Esta tabela | Todas as tabelas (e o escopo padrao): com a busca vazia a grade e a mesma nos dois, a pagina
+        # Tabela atual | Todas as tabelas (e o escopo padrao): com a busca vazia a grade e a mesma nos dois, a pagina
         # fica e nada recarrega (a digitacao agendada continua); com termo, outra pesquisa (pagina 1), igual nas 4
         if self.search_edit.text().split():
             self._search_now()
@@ -316,6 +316,7 @@ class DataTab:
             [f"{column['column_name']}: {column['column_type']}" for column in schema],
         )
         self.loaded_schema = schema
+        self._show_sort()
         self._show_schema()
         self.loaded_table = (payload["table_name"], payload["total_rows"])
         self.loaded_shown = payload["shown"]
@@ -373,15 +374,20 @@ class DataTab:
         self.page_buttons[0].setEnabled(self.loaded_offset > 0 and not self.loaded_only_marked)
         self.page_buttons[1].setEnabled(last < count and not self.loaded_only_marked)
 
+    def _show_sort(self) -> None:
+        """A seta de ordenar no titulo da coluna ordenada, achada pelo NOME (F5 com o arquivo mudado: a coluna mudou de lugar)."""
+        name, descending = self.data_sort or ("", False)
+        header, columns = self.data_table.horizontalHeader(), self.table_model.columns
+        header.blockSignals(True)
+        header.setSortIndicator(columns.index(name) if name in columns else -1, Qt.SortOrder.DescendingOrder if descending else Qt.SortOrder.AscendingOrder)
+        header.blockSignals(False)
+
     def _reset_view(self, table_name: str | None) -> None:
         self.view_table, self.fit_widths = table_name, True  # outra tabela se ajusta (pagina pedida antes)
         self.filters.clear()
         self.hidden_columns.clear()
         self.data_sort = None  # outra tabela: a ordem dela
-        header = self.data_table.horizontalHeader()
-        header.blockSignals(True)
-        header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
-        header.blockSignals(False)
+        self._show_sort()
         self._check_only_marked(False)  # "So as marcadas" vale para a tabela em que foi ligado (marcas por tabela)
         self.page_offset = 0  # outra tabela (ou outro arquivo): pagina 1
         self._refresh_filter_bar()

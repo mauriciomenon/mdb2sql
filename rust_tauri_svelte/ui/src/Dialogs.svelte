@@ -1,5 +1,5 @@
 <script>
-  // NIVEL BASICO: As caixas de dialogo: Sobre, aviso de X11, pergunta com botoes, Preferencias, Colunas... e o progresso
+  // NIVEL BASICO: As caixas de dialogo: Sobre, aviso de X11, pergunta com botoes, Preferencias, Colunas e o progresso
   // da exportacao ou da pesquisa. O App abre cada uma (showModal) pela referencia ligada aqui (bind:this) e guarda o que
   // elas mostram; os 6 dividem o CSS de caixa (dialog, .actions), por isso ficam num arquivo so
   import { invoke } from '@tauri-apps/api/core';
@@ -10,7 +10,7 @@
   // o icone do app (o mesmo desenho da janela e do exe), no Sobre como no Python
   import appIcon from '../../icons/icon.png';
 
-  // a referencia de cada caixa (bind:this) e o que ela mostra ou muda: Sobre e X11; pergunta; Preferencias; Colunas...; progresso
+  // a referencia de cada caixa (bind:this) e o que ela mostra ou muda: Sobre e X11; pergunta; Preferencias; Colunas; progresso
   let {
     t, aboutDialog = $bindable(), aboutInfo, aboutLines, openLink, x11Dialog = $bindable(), x11, x11Missing, copyText,
     askDialog = $bindable(), question, reply, prefsDialog = $bindable(), prefs = $bindable(), prefsKey, savePrefs, pairWidth,
@@ -345,7 +345,7 @@
     outline-offset: 2px;
   }
 
-  /* Colunas...: ~65% da janela (420 a 900 px), ate 70% da altura; titulo, busca e botoes fixos, so a lista rola */
+  /* Colunas: ~65% da janela (420 a 900 px), ate 70% da altura; titulo, busca e botoes fixos, so a lista rola */
   dialog.columns {
     position: relative;
     box-sizing: border-box;
@@ -531,7 +531,7 @@
      padrao aparece pelo foco (decisao 3) */
   dialog button.default:focus {
     outline: 2px solid var(--text);
-    outline-offset: 2px;
+    outline-offset: 3px; /* dono 10/12: a 2 px parecia colado na borda */
   }
 
   /* Preferencias: um item por linha embaixo do titulo do grupo; a caixa inteira com no minimo 340 px (as da aba) ou 460

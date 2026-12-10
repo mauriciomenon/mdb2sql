@@ -47,7 +47,7 @@ function pick(top, ...path) {
 const open = (cls) => document.querySelector(`dialog.${cls}[open]`);
 
 async function openApp(lang, extra = {}) {
-  // pesquisa em Esta tabela: a exportacao da tabela pesquisada pergunta inteira ou so as encontradas
+  // pesquisa em Tabela atual: a exportacao da tabela pesquisada pergunta inteira ou so as encontradas
   window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': lang, 'mdb2sql.searchScope': 'table' };
   t = translator(lang);
   Object.assign(backend, {
@@ -137,7 +137,7 @@ test('the keyboard focus ring of a glued group item stays whole inside it, also 
   const ring = (s = getComputedStyle(document.activeElement)) => [document.activeElement.matches(':focus-visible'), s.outlineOffset, s.boxShadow.includes('inset')];
   const search = document.querySelector(`input[aria-label="${t('search.label')}"]`);
   search.focus();
-  await userEvent.keyboard('{Tab}'); // Esta tabela, a escolhida
+  await userEvent.keyboard('{Tab}'); // Tabela atual, a escolhida
   expect(ring()).toEqual([true, '-2px', true]);
   await userEvent.keyboard('{Tab}{Enter}'); // Todas as tabelas: a lista das achadas
   search.value = 'a';
@@ -160,7 +160,7 @@ test('every other dialog keeps 20 px from its borders and same-size buttons in a
   await openApp('en', { get_table_schema: schema, startup_path: () => 'C:\\db\\x.accdb', load_database: ({ dbPath }) => ({ tables: ['ALPHA'], path: dbPath, file: dbPath, source: 'Access ODBC', converted: true, beside: null }) });
   key('q', true);
   await check('exit', 'ask');
-  press(t('common.back'), open('ask'));
+  expect(getComputedStyle(document.activeElement).outlineOffset).toBe('3px'), press(t('common.back'), open('ask')); // dono 10/12: o anel do padrao a 3 px da borda (a 2, colado)
   pick('menu.settings', 'settings.preferences');
   await check('preferences, General', 'prefs');
   press(t('tabs.terms'), open('prefs'));
@@ -185,4 +185,23 @@ test('every other dialog keeps 20 px from its borders and same-size buttons in a
   key('q', true);
   await check('export running', 'ask');
   expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, []])));
+});
+
+// dono 10/12: a linha de baixo da aba Dados no minimo (texto + 2 px em cima e embaixo; setas da altura dela, 34 px de
+// largura), a 4 px da grade e a 4 px da caixa da barra de status (sem sobra: a regra da linha inteira saiu), que fica a
+// 16 px dos lados e 6 do fundo, com o texto apagado; a seta do Log e desenhada (a do Python: 10 x 6 px), sem glifo
+test('the line under the Data grid and the status box take the least room; the Log arrow is drawn', async () => {
+  await page.viewport(944, 539);
+  await openApp('pt-BR');
+  const [grid, line, arrow, bar, toggle, tabs, top] = ['main .grid', 'p.table-info', '.pages button', '.statusbar', '.statusbar .log-toggle', 'main > .tabs', 'header'].map((s) => document.querySelector(s));
+  const box = (el) => el.getBoundingClientRect();
+  await vi.waitFor(() => expect([box(line).top - box(grid).bottom, box(line).height, box(arrow).height, box(arrow).width, box(bar).top - box(line).bottom].map(Math.round)).toEqual([4, 24, 24, 34, 4]));
+  expect([box(bar).left, innerWidth - box(bar).right, innerHeight - box(bar).bottom, box(bar).height, box(tabs).top - box(top).bottom].map(Math.round)).toEqual([16, 16, 6, 30, 4]); // dono 10/12: as abas a 4 px da barra de cima
+  const drawn = box(toggle.querySelector('svg') ?? toggle);
+  expect([toggle.textContent.trim(), drawn.width, drawn.height, getComputedStyle(bar).color]).toEqual(['', 10, 6, getComputedStyle(line).color]); // o apagado (as abas sairam dele, dono 10/12)
+});
+test('Rust guards: look, menus, keys and F5 by names (F10 F17 F19 F22 F28 F32 F36 F38 F43 F44 F48 F62 F64)', async () => { // dono 10/12: colunas do conteudo, caixas de 13 px, menu sem anel, Linhas e titulos em texto normal, texto selecionavel, bordas #8690a0/#677080, menus de 29 px, tecla Menu e Shift+F10, abas sem depender do foco, so a grade rola; o F5 mantem filtro, ordem e coluna oculta pelo NOME
+  const [m, args, cs] = [{}, [], (el, ...p) => p.map((k) => getComputedStyle(el)[k])]; const q = (s, root = document) => root.querySelector(s); const names = () => [...document.querySelectorAll('th[data-c]')].map((th) => th.textContent.trim()); const menuOf = () => q('.menu')?.getAttribute('aria-label'); const menu = async (el, name) => { el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 400, clientY: 300 })); await until(() => q('.menu')); press(name, q('.menu')); await frame(); }; await page.viewport(1280, 800); await openApp('en', { run_sql: () => ({ columns: [{ name: 'n', type: 'INTEGER' }], rows: [{ n: 1 }], truncated: false }), get_table_data: (a) => (args.push(a), { rows: [{ ID: 1, NAME: 'a' }, { ID: 2, NAME: 'b' }], ids: [1, 2], marked: [], marked_ids: [] }) }); const [id, name] = document.querySelectorAll('th[data-c]'); const tab = q('main > .tabs button.active'), tabs = q('main > .tabs'); m.F10 = q("main .grid").getBoundingClientRect().right - name.getBoundingClientRect().right > 300; m.F22 = [cs(q('.limit label'), 'color')[0] === cs(document.body, 'color')[0], ...cs(q('.limit label'), 'fontWeight'), ...cs(q('#row-limit'), 'fontWeight')]; m.F28 = [...cs(name, 'fontWeight', 'textAlign'), ...cs(id, 'textAlign')]; m.F32 = [...new Set(['p.table-info', '.statusbar .message', '.limit label', 'nav .table-head span', 'main .grid td[data-c]'].map((s) => cs(q(s), 'userSelect')[0]))]; m.F36 = [...new Set(['button.columns-button', 'input.search', '#row-limit'].map((s) => cs(q(s), 'borderTopColor')[0]))]; m.F36dark = (await import('./App.svelte?raw')).default.match(/prefers-color-scheme: dark[\s\S]*?--control-border: (#\w+)/)[1]; const look = () => JSON.stringify([cs(tab, 'color', 'borderBottomColor'), cs(tabs, 'borderBottomColor')]); const before = look(); window.dispatchEvent(new Event('blur')); m.F62 = look() === before;
+  pick('menu.view'); const items = [...document.querySelectorAll('.dropdown button')]; m.F38 = [[...new Set(items.map((b) => b.getBoundingClientRect().height))], items.filter((b) => b.querySelector('.arrow')).map(text), [...new Set(items.map((b) => b.querySelector('.check')?.textContent ?? ''))]]; items[1].focus(); await userEvent.keyboard('{ArrowDown}'); m.F19 = [document.activeElement.matches(':focus-visible'), ...cs(document.activeElement, 'outlineStyle')]; document.body.click(); flushSync(); pick('menu.settings', 'settings.theme'); m.F38.push([...document.querySelectorAll('.dropdown.sub button')].map((b) => b.querySelector('.check').textContent)); document.body.click(); flushSync(); const sizes = () => [...new Set([...document.querySelectorAll('dialog[open] input:not([type=text],[type=search])')].map((i) => i.getBoundingClientRect().width))]; pick('menu.settings', 'settings.preferences'); await until(() => open('prefs')); m.F17 = sizes(); close(); document.body.innerHTML = ''; await openApp('en', { get_table_data: (a) => (args.push(a), { rows: [{ ID: 1, NAME: 'a' }, { ID: 2, NAME: 'b' }], ids: [1, 2], marked: [], marked_ids: [] }) }); press(t('columns.button')); await until(() => open('columns')); m.F17.push(...sizes()); open('columns').close(); q('.mark input').click(); await until(() => q('.only-marked input')); m.F17.push(q('.only-marked input').getBoundingClientRect().width); q('td[data-c="1"]').click(); q('main .grid').focus(); await userEvent.keyboard('{ContextMenu}'); await frame(); m.F48 = [menuOf()]; await userEvent.keyboard('{Escape}'); await frame(); q('th[data-c] .sort-head').focus(); await userEvent.keyboard('{Shift>}{F10}{/Shift}'); await frame(); m.F48.push(menuOf()); await userEvent.keyboard('{Escape}'); await frame(); const scrolls = () => [...q('main').querySelectorAll('*')].filter((e) => /scroll|auto/.test(cs(e, 'overflowX', 'overflowY').join()) && !/TEXTAREA|SELECT/.test(e.tagName)).map((e) => e.classList[0]);
+  press(t('tabs.sql'), q('[role="tablist"]')); q('.sql textarea').value = 'select 1'; q('.sql textarea').dispatchEvent(new Event('input', { bubbles: true })); flushSync(); press(t('sql.run'), q('.sql')); await until(() => q('main .grid')); m.F64 = [scrolls()]; press(t('tabs.schema'), q('[role="tablist"]')); m.F64.push(scrolls()); press(t('tabs.data'), q('[role="tablist"]')); await frame(); await menu(q('td[data-c="1"]'), t('grid.filterValue')); await menu(q('th[data-c="0"]'), t('grid.hideColumn')); q('th[data-c] .sort-head').click(); await frame(); backend.get_table_schema = () => [{ name: 'NEW', type: 'INTEGER', null: 'NO' }, { name: 'ID', type: 'INTEGER', null: 'NO' }, { name: 'NAME', type: 'VARCHAR', null: 'YES' }]; args.length = 0; key('F5'); await until(() => args.length); await frame(); m.F44 = [names(), q('th[aria-sort]')?.textContent.trim(), args.at(-1).sort?.column, args.at(-1).filters.length, q('.chip')?.textContent.trim().slice(0, 9)]; expect(m).toEqual({ F10: true, F17: [13, 13, 13], F19: [true, 'none'], F22: [true, '400', '400'], F28: ['400', 'left', 'left'], F32: ['auto'], F36: ['rgb(134, 144, 160)'], F36dark: '#677080', F38: [[29], ['Rows', 'Search in'], [''], ['●', '', '']], F44: [['NEW ▲', 'NAME ▲'], 'NAME ▲', 'NAME', 1, "NAME = 'a"], F48: ['Cell', 'Column ID'], F62: true, F64: [['grid'], ['grid']] });
 });

@@ -15,7 +15,7 @@ export function useTerms(app: WithExporting) {
   // Cancel; the answer of an older search never shows
   const termsInfo = useMemo(() => parseTerms(termsText, ignore), [termsText, ignore]);
   const inputLines = useMemo(() => termLines(termsText).length, [termsText]); // the lines of the box (BRIEF 22)
-  // "This table" with no table open: nothing to search (review 29/11: it searched every table)
+  // "Current table" with no table open: nothing to search (review 29/11: it searched every table)
   const canSearchTerms = termsInfo.terms.length > 0 && (termsScope === 'all' || !!selectedTable);
   async function runTerms() {
     const b = window.go?.main?.App;

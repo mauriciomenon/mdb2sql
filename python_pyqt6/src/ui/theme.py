@@ -6,11 +6,14 @@
 from PyQt6.QtGui import QColor, QPalette
 from PyQt6.QtWidgets import QApplication
 
+# letra num lugar so (dono 10/12): texto das 4 (14 px), abas um tamanho acima (peso normal), numero da linha um abaixo (pt)
+FONTS, WINDOWS_PLATFORM = {"font": 10.5, "font_tab": 11.25, "font_small": 9.75}, "windows:fontengine=freetype"
+
 COLORS = {
-    False: {"bg": "#f6f7f9", "surface": "#ffffff", "border": "#d5d9e0", "text": "#1c2330", "muted": "#5d6778", "accent": "#1a5fb4",
+    False: {"bg": "#f6f7f9", "surface": "#ffffff", "border": "#d5d9e0", "control_border": "#8690a0","text": "#1c2330", "muted": "#5d6778", "accent": "#1a5fb4",
             "accent_text": "#ffffff", "accent_off": "#7da3d3", "accent_text_off": "#eaf1fa", "mark": "#1a5fb4", "line": "#d8dce2",
             "list": "#ffffff", "row_alt": "#f2f4f7", "row_hover": "#e3edfb", "off": "#9aa3ad", "pressed": "#164f96", "scroll": "#8d8d8d"},
-    True: {"bg": "#1b1f24", "surface": "#22272e", "border": "#3a414b", "text": "#e6e9ed", "muted": "#9aa3ad", "accent": "#2f5d8f",
+    True: {"bg": "#1b1f24", "surface": "#22272e", "border": "#3a414b", "control_border": "#677080","text": "#e6e9ed", "muted": "#9aa3ad", "accent": "#2f5d8f",
            "accent_text": "#e6e9ed", "accent_off": "#26415f", "accent_text_off": "#909eb0", "mark": "#5aa0f0", "line": "#2c323a",
            "list": "#1b1f24", "row_alt": "#262b32", "row_hover": "#2c323a", "off": "#6b7480", "pressed": "#284f7a", "scroll": "#97999b"},
 }
@@ -21,47 +24,60 @@ ROLES = {"Window": "bg", "WindowText": "text", "Base": "list", "AlternateBase": 
          "Accent": "mark", "Link": "mark", "PlaceholderText": "muted", "ToolTipBase": "surface", "ToolTipText": "text",
          "Mid": "border", "Midlight": "row_alt", "Light": "row_hover", "Dark": "pressed", "Shadow": "accent_off", "BrightText": "accent_text_off"}
 
-HEADER_X = 8  # titulo das grades: espaco de cada lado do texto (px); o cabecalho do Schema soma o SCHEMA_PAD a ele
+HEADER_X, CELL_X, ARROW_X, HEADER_H = 5, 2, 14, 28  # dono 10/12 (px): titulo de 28 px; texto e celulas a 5 da linha (CELL_X + os 3 do estilo), lugar da seta a direita do titulo; o Schema soma o SCHEMA_PAD
+# dono 10/12 (px): TIGHT = vao minimo grade -> linha de baixo -> caixa da barra de status; TEXT_LINE = linha do texto de
+# 14 px; as setas de pagina tem a largura das outras 3 e a altura da linha de baixo, e ARROW_FONT desenha "◀ ▶" com os
+# 10 x 11 px do Edge (a Segoe UI: 6 px); SIDE = margem dos lados da janela nas 4 (barra de cima, tabelas, grade, Log e a
+# caixa da barra, a STATUS_EDGE do fundo); STATUS_INSIDE: os itens dentro dela (borda 1 + 4 em cima e embaixo e 10 dos
+TIGHT, TEXT_LINE, STATUS_EDGE, SIDE, ARROW_FONT = 4, 20, 6, 16, "Segoe UI Symbol"  # lados, menos os 3/2/2 px da QStatusBar)
+PAGE_BUTTON, STATUS_INSIDE = (34, TEXT_LINE + TIGHT), (SIDE + 5, TIGHT + 2, SIDE + 11, STATUS_EDGE + 3)
 SHEET = """
-QPushButton, QToolButton {{ background: {surface}; color: {text}; border: 1px solid {border}; border-radius: 4px;
+QMenuBar, QMenu, QAbstractItemView, QHeaderView, QStatusBar {{ font-size: {font}pt; }} QTabBar::tab {{ font-size: {font_tab}pt; }}
+QPushButton, QToolButton {{ background: {surface}; color: {text}; border: 1px solid {control_border}; border-radius: 4px;
   padding: 2px 10px; }}
 QPushButton:hover, QToolButton:hover {{ border-color: {mark}; }}
 QPushButton:pressed, QToolButton:pressed {{ background: {row_hover}; }}
 QPushButton:checked, QToolButton:checked {{ background: {accent}; color: {accent_text}; border-color: {accent}; }}
 QPushButton:disabled, QToolButton:disabled {{ color: {off}; }}
+QToolButton[segment="first"] {{ border-top-right-radius: 0; border-bottom-right-radius: 0; }}
+QToolButton[segment="last"] {{ border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: none; }}
 QToolButton[autoRaise="true"] {{ background: transparent; border: none; color: {muted}; padding: 1px 6px; }}
 QToolButton[autoRaise="true"]:hover {{ background: {row_hover}; color: {text}; }}
-QLineEdit, QPlainTextEdit, QTextEdit {{ background: {surface}; color: {text}; border: 1px solid {border};
+QLineEdit, QPlainTextEdit, QTextEdit {{ background: {surface}; color: {text}; border: 1px solid {control_border};
   border-radius: 4px; padding: 3px 6px; selection-background-color: {accent}; selection-color: {accent_text}; }}
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {{ border-color: {mark}; }}
 QTabWidget::pane {{ border: none; border-top: 1px solid {border}; position: absolute; top: -1px; }}
-QTabBar::tab {{ background: transparent; color: {muted}; border: none; border-bottom: 2px solid transparent;
-  padding: 5px 12px; }}
-QTabBar::tab:hover {{ color: {text}; }} QTabBar::tab:selected {{ color: {text}; border-bottom-color: {mark}; }}
+QTabBar::tab {{ background: transparent; color: {text}; border: none; border-bottom: 2px solid transparent;
+  padding: 4px 12px 6px; }}
+QTabBar::tab:selected {{ border-bottom-color: {mark}; }}
 QTreeView, QTableView, QListView {{ background: {list}; alternate-background-color: {row_alt};
   border: 1px solid {border}; border-radius: 4px; gridline-color: {line}; selection-background-color: {accent};
   selection-color: {accent_text}; }}
 QTreeView::item {{ padding: 4px 4px; border-bottom: 1px solid {line}; border-right: 1px solid {line}; }}
 QTableView::item:selected {{ background: {accent}; color: {accent_text}; }}
-QTableView::indicator {{ width: 13px; height: 13px; }}
-QTabBar {{ background: {bg}; }} QComboBox {{ min-height: 22px; }}
+QCheckBox::indicator, QRadioButton::indicator, QTableView::indicator {{ width: 13px; height: 13px; }} QTableView::item {{ padding: 0 {cell_x}px; }}
+QTabBar {{ background: {bg}; }} QComboBox {{ min-height: 22px; }} QToolBar {{ padding: 0; margin: 0; }}
 QHeaderView::section {{ background: {surface}; color: {text}; border: none; border-right: 1px solid {line};
-  border-bottom: 2px solid {border}; padding: 3px {header_x}px; }}
-QHeaderView::section:horizontal {{ font-weight: 600; }}
-QHeaderView::section:vertical {{ border-bottom: 1px solid {line}; padding: 0 6px; }}
+  border-bottom: 2px solid {border}; padding: 3px {arrow_pad}px 3px {header_x}px; }} QHeaderView::up-arrow, QHeaderView::down-arrow {{
+  subcontrol-origin: padding; subcontrol-position: center right; right: 3px; width: 8px; height: 8px; }}
+QHeaderView::section:vertical {{ border-bottom: 1px solid {line}; padding: 0 6px; font-size: {font_small}pt; }}
 QTableCornerButton::section {{ background: {surface}; border: none; border-right: 1px solid {line};
   border-bottom: 2px solid {border}; }}
-QStatusBar::item {{ border: none; }}
+QStatusBar {{ background: {surface}; border: 1px solid {border}; border-radius: 4px; margin: {tight}px {side}px {edge}px; }}
+QStatusBar QLabel {{ color: {muted}; }} QStatusBar::item {{ border: none; }}
 QMenuBar {{ background: {surface}; border-bottom: 1px solid {border}; padding: 0 8px; spacing: 2px; }}
 QMenuBar::item {{ background: transparent; padding: 4px 11px; border-radius: 4px; }}
 QMenuBar::item:selected, QMenuBar::item:pressed {{ background: {row_hover}; }}
 QMenu {{ background: {surface}; color: {text}; border: 1px solid {border}; padding: 4px; }}
-QMenu::item {{ padding: 4px 24px 4px 26px; border-radius: 4px; }}
+QMenu::item {{ padding: 4px 12px; border: 1px solid transparent; border-radius: 4px; }} QMenu[arrows="true"]::item {{ padding-right: 40px; }}
+QMenu::indicator {{ width: 20px; height: 19px; left: 12px; }} QMenu::right-arrow {{ width: 12px; height: 19px; right: 12px; }}
 QMenu::item:selected {{ background: {row_hover}; }} QMenu::item:disabled {{ color: {off}; }}
 QMenu::separator {{ height: 1px; background: {border}; margin: 4px 6px; }}
 QScrollBar:horizontal {{ height: 5px; background: transparent; }}
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
 QScrollBar::handle:horizontal {{ background: {scroll}; min-width: 24px; margin: 2px 0 1px 0; }} QScrollBar::handle:horizontal:disabled {{ background: transparent; }}
+QScrollBar:vertical {{ width: 12px; background: transparent; }} QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QScrollBar::handle:vertical {{ background: {scroll}; min-height: 24px; margin: 0 1px 0 9px; }}
 """
 
 
@@ -78,4 +94,5 @@ def apply(dark: bool) -> None:
     app = QApplication.instance()
     if isinstance(app, QApplication):
         app.setPalette(palette(dark))
-        app.setStyleSheet(SHEET.format(**COLORS[dark], header_x=HEADER_X))
+        # o Qt corta o titulo arrow_pad antes da linha; a seta do estilo (~7 px) fica a 3 px da linha (o lugar: ARROW_X)
+        app.setStyleSheet(SHEET.format(**COLORS[dark], **FONTS, header_x=HEADER_X, cell_x=CELL_X, arrow_pad=ARROW_X - 8, tight=TIGHT, edge=STATUS_EDGE, side=SIDE))

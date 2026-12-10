@@ -3,21 +3,13 @@
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (
-    QDockWidget,
-    QHeaderView,
-    QLineEdit,
-    QMenu,
-    QStyle,
-    QTreeWidget,
-    QTreeWidgetItem,
-    QVBoxLayout,
-    QWidget,
-)
+from PyQt6.QtWidgets import QDockWidget, QHeaderView, QLineEdit, QMenu, QStyle, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
 from backend.db_manager import DBManager
 from shared.i18n import counted, num, tr
+from ui import theme
 from ui.table_model import fold, search_words
+from ui.widgets import SelectionTextDelegate
 
 # lista de tabelas: linha selecionada com o destaque da paleta (claro e escuro)
 TABLES_STYLE ="QTreeView::item:selected { background: palette(highlight); color: palette(highlighted-text); }"
@@ -39,10 +31,13 @@ class Sidebar:
         self.table_list.setColumnCount(2)
         self._t(lambda text: self.table_list.headerItem().setText(0, text), "tables.column_table")
         self._t(lambda text: self.table_list.headerItem().setText(1, text), "tables.column_rows")
-        self.table_list.headerItem().setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        # os titulos descrevem a lista para o leitor de tela (Table Rows), como o aria-describedby do Go e do Rust
+        self._t(lambda text: self.table_list.setAccessibleDescription(f"{text} {tr('tables.column_rows')}"), "tables.column_table")
+        self.table_list.header().setFixedHeight(theme.HEADER_H)
         self.table_list.setRootIsDecorated(False)
         self.table_list.setAlternatingRowColors(True)  # listras como a grade e as outras 3 (revisao 07/12)
         self.table_list.setUniformRowHeights(True)
+        self.table_list.setItemDelegate(SelectionTextDelegate(self.table_list))  # linha da altura da grade (10/12)
         self.table_list.setAllColumnsShowFocus(True)
         # selecao como faixa de destaque comum na linha inteira (o estilo windows11 desenha um cinza quase igual ao
         # fundo); cores da paleta: vale para claro e escuro
@@ -69,7 +64,7 @@ class Sidebar:
 
         panel = QWidget()
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setContentsMargins(theme.SIDE, 6, 6, 0)  # embaixo: a lista termina na linha de baixo da aba, a TIGHT da caixa da barra
         layout.addWidget(self.table_filter)
         layout.addWidget(self.table_list)
 
@@ -131,8 +126,7 @@ class Sidebar:
         items = []
         for name in favorites + [name for name in tables if name not in self.favorites]:
             count = counts.get(name)
-            item = QTreeWidgetItem([f"★ {name}" if name in self.favorites else name,
-                                    num(count) if count is not None else ""])
+            item = QTreeWidgetItem([f"★ {name}" if name in self.favorites else name, num(count) if count is not None else ""])
             item.setData(0, Qt.ItemDataRole.UserRole, name)
             item.setToolTip(0, name)  # nome inteiro tambem na dica
             item.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -180,8 +174,7 @@ class Sidebar:
         tree = self.table_list
         metrics = tree.fontMetrics()
         # o nome com a estrela de favorita, se for uma
-        longest = max((metrics.horizontalAdvance(f"★ {name}" if name in self.favorites else name) for name in tables),
-                      default=0)
+        longest = max((metrics.horizontalAdvance(f"★ {name}" if name in self.favorites else name) for name in tables), default=0)
         # margens do item no estilo atual, medidas na propria lista (o windows11 poe mais que o Fusion)
         listed = [tree.topLevelItem(i).text(0) for i in range(tree.topLevelItemCount())]
         shown = max((metrics.horizontalAdvance(name) for name in listed), default=0)

@@ -8,8 +8,9 @@ from PyQt6.QtWidgets import QMenu, QStyle, QTableView
 
 from shared.i18n import tr
 from shared.tsv import rows_to_tsv
+from ui import theme
 from ui.table_model import COPY_ROLE, SORT_ROLE, TableModel
-from ui.widgets import SelectionTextDelegate, WholeRows
+from ui.widgets import SelectionTextDelegate, SortHeader
 
 
 MAX_COLUMN_WIDTH = 1200  # trava de seguranca: abaixo disso nenhum valor nem nome de coluna e cortado
@@ -34,7 +35,10 @@ class Grids:
         view.setWordWrap(False)
         view.setHorizontalScrollMode(QTableView.ScrollMode.ScrollPerPixel)
 
+        view.setHorizontalHeader(SortHeader(view))  # o Tab alcanca o titulo; o Tab da grade passa adiante (nao vai de celula em celula)
+        view.setTabKeyNavigation(False)
         header = view.horizontalHeader()
+        header.setFixedHeight(theme.HEADER_H)  # titulo de 28 px (a grade e a lista), como as outras 3
         header.setStretchLastSection(False)  # dono 05/12 (item 16): colunas justas como Rust e Go, a ultima tambem
         header.setHighlightSections(False)
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
@@ -42,38 +46,26 @@ class Grids:
         # !T: A third click on a header returns to the order the backend gave
         header.setSortIndicatorClearable(True)
         header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
-        view.setSortingEnabled(True)
-        # colunas justas (_fit_columns): a coluna que passa a ser a ordenada ganha na hora o lugar da seta
-        # !T: The slot must not hold the header itself (cycle only the GC sees: crash, as the right-click of 1.3.0)
-        header.sortIndicatorChanged.connect(lambda column, _order, v=view: self._room_for_arrow(v, column))
+        view.setSortingEnabled(True)  # o lugar da seta ja esta em todo titulo (_fit_columns): ordenar nao muda largura
 
+        view.ensurePolished()  # a letra da folha do tema (theme.FONTS), a mesma da lista de tabelas (SelectionTextDelegate)
         view.verticalHeader().setDefaultSectionSize(view.fontMetrics().height() + 8)
-        view.box = WholeRows(view)  # o que entra na aba no lugar da grade: da a ela a altura de linhas inteiras
         return proxy, view
-
-    def _room_for_arrow(self, view: QTableView, column: int) -> None:
-        if column >= 0 and view is not self.data_table:  # dono 07/12: na aba Dados a seta ja tem lugar em todas
-            view.setColumnWidth(column, max(view.columnWidth(column), view.horizontalHeader().sectionSizeHint(column)))
 
     def _fit_columns(self, view: QTableView, columns: list[int] | None = None) -> None:
         """Largura das colunas (todas sem `columns`) pelo texto mais longo: cabecalho ou valor de qualquer linha."""
         model: TableModel = view.model().sourceModel()
-        # margem do texto pelo estilo da grade (no Schema, 6 px a mais de cada lado: PaddedStyle nas celulas)
-        padding = 2 * (view.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, view) + 1) + 8
-        # dono 05/12 (item 16): coluna justa: o Qt reserva o lugar da seta de ordenar em todo cabecalho; so a coluna
-        # ordenada precisa dele (a seta some so durante a medida). Na aba Dados (dono 07/12) o lugar fica em todas
-        header = view.horizontalHeader()
-        arrows, ordered = header.isSortIndicatorShown(), header.sortIndicatorSection()
+        # dono 10/12: texto a 5 px de cada lado (o estilo poe PM_FocusFrameHMargin + 1, a folha CELL_X; no Schema, 6 px
+        # a mais: PaddedStyle) e o titulo com o lugar da seta a direita (ARROW_X), em toda coluna e toda grade: ordenar
+        # nao muda largura (dono 07/12). O lugar do Qt (a altura do cabecalho, so na ordenada) nao entra mais
+        inset = view.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, view) + 1 + theme.CELL_X
+        metrics, titles = view.fontMetrics(), view.horizontalHeader().fontMetrics()
         for column in range(len(model.columns)) if columns is None else columns:
-            header.setSortIndicatorShown(arrows and (column == ordered or view is self.data_table))
-            view.resizeColumnToContents(column)  # !T: Qt takes the larger of the header text and the content
-            header.setSortIndicatorShown(arrows)
-            # !T: Qt measures only the first rows (resize precision); the longest texts of all loaded rows are
-            # !T: measured here so no value is cut with "..."; only above MAX_COLUMN_WIDTH (tooltip has the full text)
-            metrics = view.fontMetrics()
+            # !T: All loaded rows are measured (Qt measures only the first ones), so no value is cut with "..."; only
+            # !T: above MAX_COLUMN_WIDTH (tooltip has the full text). The + 1 is the grid line, inside the column width
             longest = max((metrics.horizontalAdvance(text) for text in model.longest_texts(column)), default=0)
-            width = max(view.columnWidth(column), longest + padding)
-            view.setColumnWidth(column, min(width, MAX_COLUMN_WIDTH))
+            title = titles.horizontalAdvance(str(view.model().headerData(column, Qt.Orientation.Horizontal)))
+            view.setColumnWidth(column, min(max(longest + 2 * inset, title + inset + theme.ARROW_X) + 1, MAX_COLUMN_WIDTH))
 
     def _current_view(self) -> QTableView | None:
         page = self.tabs.currentWidget()
@@ -83,9 +75,7 @@ class Grids:
             return self.data_table
         if page is self.terms_page:
             return self.terms_table
-        if page is self.schema_table.box:  # a aba Schema e a caixa de linhas inteiras (WholeRows), nao a grade
-            return self.schema_table
-        return page if isinstance(page, QTableView) else None
+        return page if isinstance(page, QTableView) else None  # a aba Schema e a propria grade
 
     def copy_selection(self) -> None:
         # Copia o valor da celula; com varias celulas selecionadas, texto separado por TAB

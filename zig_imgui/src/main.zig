@@ -341,7 +341,8 @@ fn run(init: std.process.Init) !void {
     // do ImGui. O ImGui mede a altura da linha (no Segoe UI, 1.33x a letra): 18.6 = letra de 14 px, a do Go/Wails
     // (com 16 ficava em 12 px, pequena); titulos seguem proporcionais (FontSizeBase)
     // Os glifos (acentos, setas U+2190-21FF) entram no atlas sob demanda (fontes dinamicas do Dear ImGui 1.92+)
-    _ = for (platform.fonts) |font| {
+    // (as abas na mesma letra, um tamanho acima e no peso normal: dono 10/12, sem a semibold)
+    for (platform.fonts) |font| {
         if (std.Io.Dir.cwd().access(init.io, font, .{})) |_| {
             _ = shim_add_font(font, font_size_100 * scale);
             // a estrela das favoritas (U+2605) e as setas das paginas (U+25B6, U+25C0) de outra fonte, juntada a esta
@@ -349,12 +350,9 @@ fn run(init: std.process.Init) !void {
                 _ = shim_merge_glyphs(star, font_size_100 * scale, &symbol_glyphs);
                 break;
             } else |_| {};
-            break true;
+            break;
         } else |_| {}
-    } else blk: {
-        ig.igGetStyle().*.FontScaleDpi = scale;
-        break :blk false;
-    };
+    } else ig.igGetStyle().*.FontScaleDpi = scale;
 
     // no --capture o GLFW nao entrega mouse nem teclado reais ao ImGui
     if (!ImGui_ImplGlfw_InitForOpenGL(window, capture_opts == null)) return error.PlatformError;

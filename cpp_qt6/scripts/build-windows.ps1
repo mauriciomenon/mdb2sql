@@ -1,0 +1,37 @@
+#Requires -Version 5.1
+# Configure, build and test the POC on Windows (Qt kit and MinGW taken from C:\Qt, as the SSA scripts do:
+# tools\qt-detect.conf says Qt 6.12.1 mingw_64, compilers from C:\Qt\Tools\mingw*).
+[CmdletBinding()]
+param(
+    [string]$Preset = "dev",
+    [string]$QtRoot = "C:\Qt",
+    [string]$QtVersion = "6.12.1",
+    [string]$QtSubdir = "mingw_64",
+    [switch]$SemTestes
+)
+$ErrorActionPreference = "Stop"
+$root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$qt = Join-Path $QtRoot "$QtVersion\$QtSubdir"
+if (-not (Test-Path (Join-Path $qt "lib\cmake\Qt6\Qt6Config.cmake"))) { throw "Qt kit not found: $qt" }
+$mingw = Get-ChildItem (Join-Path $QtRoot "Tools") -Directory -Filter "mingw*" |
+    Sort-Object Name -Descending | Where-Object { Test-Path (Join-Path $_.FullName "bin\g++.exe") } |
+    Select-Object -First 1
+if (-not $mingw) { throw "MinGW not found under $QtRoot\Tools" }
+$ninja = Join-Path $QtRoot "Tools\Ninja"
+$cmakeBin = Join-Path $QtRoot "Tools\CMake_64\bin"
+# MinGW first: another g++ on PATH (llvm-mingw) must not win.
+$env:Path = "$($mingw.FullName)\bin;$qt\bin;$ninja;$cmakeBin;$env:Path"
+$env:QT_QPA_PLATFORM = "offscreen"  # tests only; the exe photo script does not inherit this
+Push-Location $root
+try {
+    cmake --preset $Preset "-DCMAKE_PREFIX_PATH=$qt" "-DCMAKE_CXX_COMPILER=$($mingw.FullName)\bin\g++.exe"
+    if ($LASTEXITCODE) { throw "configure failed" }
+    cmake --build --preset $Preset
+    if ($LASTEXITCODE) { throw "build failed" }
+    if (-not $SemTestes) {
+        ctest --preset $Preset
+        if ($LASTEXITCODE) { throw "tests failed" }
+    }
+} finally {
+    Pop-Location
+}

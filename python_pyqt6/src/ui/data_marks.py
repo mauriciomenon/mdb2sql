@@ -27,7 +27,7 @@ class DataMarks:
 
     def toggle_current_mark(self) -> None:
         """Marca ou desmarca a linha atual da grade de Dados (Espaco, Editar, menu da celula)."""
-        if self.loaded_table is None or self.data_stack.currentWidget() is not self.data_table.box:
+        if self.loaded_table is None or self.data_stack.currentWidget() is not self.data_table:
             return
         index = self.data_table.currentIndex()
         selected = self.data_table.selectedIndexes()

@@ -8,6 +8,7 @@
 }
 
 .field select {
+  height: 29px; /* as the search and the buttons beside it: the native box was 31 px (safeguards 1.5.3, F11) */
   padding: 4px 8px;
   color: var(--text);
 }
@@ -27,7 +28,7 @@ footer.info {
   align-items: center;
   gap: 12px;
 }
-footer.info:has(.pager) { margin-top: -4px; } /* Data tab: fixed 6 px gap (.content gap is 10 px); remainder under footer */
+footer.info:has(.pager) { margin-top: calc(var(--tight) - 10px); } /* Data tab: fixed --tight gap (.content gap is 10 px); the grid stretches down to it */
 
 .info-text {
   flex: 1;
@@ -47,12 +48,13 @@ footer.info:has(.pager) { margin-top: -4px; } /* Data tab: fixed 6 px gap (.cont
   margin: 0;
 }
 
-/* pages of the Data tab: the previous and next buttons, as large as every button */
+/* pages of the Data tab; owner 10/12: as tall as their line (its 20 px text + 2 px over and under), in the text color */
 .pager {
   display: inline-flex;
   flex-shrink: 0;
-  gap: 4px;
+  gap: var(--tight);
 }
+.pager button { height: calc(20px + var(--tight)); padding: 0 10px; color: var(--text); }
 
 /* basis 160 px: with the scope selector beside it the bar still fits one line at the default 1280 px window */
 .search {
@@ -94,6 +96,6 @@ footer.info:has(.pager) { margin-top: -4px; } /* Data tab: fixed 6 px gap (.cont
   border: 0;
   border-radius: 999px;
   background: none;
-  font-size: 14px;
+  font-size: var(--font-size);
   line-height: 1.2;
 }

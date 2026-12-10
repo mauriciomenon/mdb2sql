@@ -8,19 +8,12 @@ from datetime import datetime
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QAction, QGuiApplication, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QDockWidget,
-    QHBoxLayout,
-    QLabel,
-    QMenu,
-    QPlainTextEdit,
-    QProgressBar,
-    QSizePolicy,
-    QToolButton,
-    QVBoxLayout,
+    QDockWidget, QHBoxLayout, QLabel, QMenu, QPlainTextEdit, QProgressBar, QSizePolicy, QToolButton, QVBoxLayout,
     QWidget,
 )
 
 from shared.i18n import counted, tr
+from ui import theme
 from ui.widgets import ElideLabel
 
 
@@ -51,7 +44,7 @@ class LogPanel:
         self.log_view.setMinimumHeight(3 * self.log_view.fontMetrics().lineSpacing() + 10)  # minimo: 3 linhas
         panel = QWidget()
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(6, 0, 6, 4)
+        layout.setContentsMargins(theme.SIDE, 0, theme.SIDE, 4)
         layout.addWidget(self.log_view)
 
         # cabecalho do painel: titulo, "Copiar tudo" e a seta que recolhe (sem botoes de flutuar/fechar)
@@ -85,7 +78,6 @@ class LogPanel:
         self.log_dock.hide()
         self.log_action = QAction(self, checkable=True)
         self._t(self.log_action.setText, "menu.log")
-        self.log_action.setShortcut(QKeySequence("Ctrl+L"))
         self.log_action.triggered.connect(self.set_log_visible)
         self._latest = {"error": "", "warning": ""}  # ultimo erro e ultimo aviso da sessao
         self._unread = {"error": 0, "warning": 0}  # chegaram com o painel recolhido
@@ -185,6 +177,13 @@ class LogPanel:
         self._t(self.reader_label.setToolTip, "status.reader_tip")
 
         status_bar = self.statusBar()
+        # dono 10/12: a caixa do Rust, o padrao das 4 (moldura e texto apagado na folha, theme.SHEET): os itens dentro
+        # dela, nenhum mais alto que a linha do texto, e sem o pegador do canto
+        status_bar.setSizeGripEnabled(False)
+        status_bar.setContentsMargins(*theme.STATUS_INSIDE)
+        for widget in (self.log_toggle, self.progress, self.open_cancel):
+            widget.setMaximumHeight(theme.TEXT_LINE)
+        self.status_label.setContentsMargins(5, 0, 0, 0)  # a mensagem a 22 px da seta, como nas outras 3
         status_bar.addWidget(self.log_toggle)
         status_bar.addWidget(self.status_label, 1)
         status_bar.addPermanentWidget(self.progress)
@@ -203,9 +202,7 @@ class LogPanel:
         menu.addAction(self.log_action)
         return menu
 
-    def _set_message(
-        self, label: QLabel, text: str, error: bool = False, log: bool = True, warning: bool = False
-    ) -> None:
+    def _set_message(self, label: QLabel, text: str, error: bool = False, log: bool = True, warning: bool = False) -> None:
         level = "error" if error else "warning" if warning else "info"
         label.setText(status_line(text))
         label.setToolTip(text)  # texto inteiro (erro do motor com LINE 1 e ^^^) na dica e no Log

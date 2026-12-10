@@ -335,7 +335,7 @@ func TestSearchTerms(t *testing.T) {
 		if want := []string{"gerador a/pontos/iiii", "gerador a/termos/i", "238/outra/i", "238/pontos/i", "turbina b/outra/i", "turbina b/pontos/i"}; err != nil || !reflect.DeepEqual(hitsOf(has), want) {
 			t.Errorf("contains hits %v (%v)\nwant %v", hitsOf(has), err, want)
 		}
-		// one table only (scope "This table")
+		// one table only (scope "Current table")
 		one, err := m.SearchTerms(ctx, lines, false, "outra", IgnoreBoth, noProgress)
 		if err != nil || !reflect.DeepEqual(hitsOf(one), []string{"238/outra/i"}) || !reflect.DeepEqual(one.NotFound, []string{"gerador a", "PNTNAM", "turbina b"}) {
 			t.Errorf("one table: %v, not found %q (%v)", hitsOf(one), one.NotFound, err)

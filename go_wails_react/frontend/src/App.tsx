@@ -53,9 +53,9 @@ function App() {
   const { setJob, setMarkedRows, setMenu, setNavWidth, setOnlyMarked, setOpenMenu, setProgress, setScope } = app;
   const { setSearching, setSel, setShowNull, setStatusText, setTableFilter, setTableSearch, setTermGrid, setTermsWaiting } = app;
   const { setThemeState, setView, shownTable, started, t, tables, tableSearch, termGridReq, termsRes } = app;
-  const { termsTable, theme, toggleFavorite, view, viewName, addLog, fail, failAs, toggleLog, applyTermPrefs } = app;
+  const { termsTable, theme, toggleFavorite, view, viewName, addLog, fail, failAs, applyTermPrefs } = app;
   const { loadTable, markCount, markList, searchAll, save, anyModal, dialogOpen, closeDatabase, loadDatabase } = app;
-  const { openPath, quit, reload, focusSearch, goTables, showView, askReplace, escJob } = app;
+  const { openPath, quit, reload, focusSearch, askReplace, escJob } = app;
   useEffect(() => setSel(null), [view]); // Edit > Copy... never copies a cell of another tab
 
   useEffect(() => {
@@ -87,8 +87,8 @@ function App() {
   useEffect(() => window.runtime?.EventsOn?.('log', (text: string) => addLog(text)), []);
 
   // shortcuts of the menus (standard items 20, 28 and 34): Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+W, Ctrl+Q, F5, Ctrl+F,
-  // Ctrl+T, Ctrl+D, Ctrl+1/2/3/4, Ctrl+L, Ctrl+Enter (View > Run SQL) here; Enter in the Advanced Search box (Ctrl+Enter
-  // there: a new line), Ctrl+C, Ctrl+Shift+C and Space in the grid. The
+  // Ctrl+D here; Ctrl+Enter only in the SQL box (owner 10/12), Enter in the Advanced Search box (Ctrl+Enter there: a new
+  // line), Ctrl+C and Space in the grid. The
   // keys are always taken from the webview (F5 would reload the page); with a dialog open they do nothing, and while a
   // job runs only Ctrl+Q works (it asks before leaving)
   useEffect(() => {
@@ -104,12 +104,8 @@ function App() {
         : k === 's' ? () => L.save(false)
         : k === 'w' ? () => L.closeDatabase()
         : k === 'f' ? () => L.focusSearch()
-        : k === 't' ? () => L.focusTables()
         : k === 'd' ? () => L.toggleFavorite()
         : k === 'q' ? () => L.quit()
-        : k === 'l' ? () => toggleLog()
-        : k === 'enter' ? (e.defaultPrevented ? null : () => L.runSqlKey()) // the SQL field and the terms box took theirs
-        : ['1', '2', '3', '4'].includes(e.key) ? () => L.showView(VIEWS[Number(e.key) - 1])
         : null;
       if (!action) return;
       e.preventDefault();
@@ -251,14 +247,11 @@ function App() {
   });
 
   latest.current = {
-    ...{ openPath, loadDatabase, quit, reload, focusSearch, showView, askReplace },
+    ...{ openPath, loadDatabase, quit, reload, focusSearch, askReplace },
     save: (saveAs: boolean) => dbName && save(saveAs),
     closeDatabase: () => dbName && closeDatabase(),
-    focusTables: goTables,
     toggleFavorite: () => selectedTable && toggleFavorite(selectedTable),
-    // Ctrl+Enter: in the Advanced Search tab it searches the terms (as the other three), elsewhere it runs the SQL
-    runSqlKey: () => (app.view === 'terms' ? app.canSearchTerms && app.runTerms() : app.canRunSql && app.runSqlTab()),
-    modal: () => dialogOpen,
+    modal: () => dialogOpen || !!menu || !!openMenu, // a menu open takes the keys as a dialog does
     busy: () => busy,
   };
 

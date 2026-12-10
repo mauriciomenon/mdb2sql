@@ -19,6 +19,7 @@
             aria-label={t('sql.label')}
             spellcheck="false"
             placeholder={SQL_HINT}
+            onkeydown={(e) => e.ctrlKey && e.key === 'Enter' && (e.preventDefault(), run('runSql'))}
           ></textarea>
           <div class="table-bar">
             <!-- Modelos... (1.5.0): o menu poe um modelo na caixa, nunca executa; a esquerda do Executar, da mesma largura -->

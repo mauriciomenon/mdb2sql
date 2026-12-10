@@ -114,6 +114,7 @@
   .dropdown button:hover:not(:disabled),
   .dropdown button:focus-visible {
     background: var(--row-hover);
+    outline: none; /* dono 10/12: o item com o foco mostra so o fundo, sem anel */
   }
 
   .dropdown .separator {

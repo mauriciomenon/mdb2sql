@@ -66,9 +66,7 @@ def test_search_all_tables_counts_what_the_opened_table_shows(manager: DBManager
 def test_search_all_tables_lists_only_tables_with_rows(tmp_path: Path) -> None:
     db_file = tmp_path / "g.duckdb"
     with duckdb.connect(str(db_file)) as conn:
-        conn.execute(
-            "CREATE TABLE a AS SELECT * FROM (VALUES (1, 'U9A'), (2, 'u9a x'), (3, 'U18A'), (9, NULL)) v(id, sigla)"
-        )
+        conn.execute("CREATE TABLE a AS SELECT * FROM (VALUES (1, 'U9A'), (2, 'u9a x'), (3, 'U18A'), (9, NULL)) v(id, sigla)")
         conn.execute("CREATE TABLE b AS SELECT 9 AS n")
         conn.execute("CREATE TABLE c AS SELECT 'Tensão U9A' AS obs")
     with DBManager(str(db_file)) as opened:

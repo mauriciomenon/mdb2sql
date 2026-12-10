@@ -14,6 +14,7 @@ const tr = i18n.tr;
 const ExportKind = worker.ExportKind;
 const capture_on = @import("build_options").capture;
 const widgets = @import("widgets.zig");
+const style = @import("style.zig");
 const status = @import("status.zig");
 const grid = @import("grid.zig");
 const menu = @import("menu.zig");
@@ -128,6 +129,10 @@ pub const App = struct {
     data_key: ?query.RowKey = null, // identidade de linha da tabela aberta
     marked_top: usize = 0, // as primeiras linhas de `data` sao as marcadas
     only_marked: bool = false, // Exibir > So as linhas marcadas (a caixa "So as marcadas")
+    // o que a grade `data` mostra de fato (so muda quando a pagina chega, dono 10/12): a linha de baixo e o numero das
+    // linhas leem estes, nao `page` e `only_marked`, que ja valem o pedido em andamento
+    shown_offset: u64 = 0,
+    shown_only: bool = false,
     want_mark: ?usize = null, // marcar ou desmarcar esta linha da grade de Dados
     want_unmark_all: bool = false,
 
@@ -136,7 +141,7 @@ pub const App = struct {
     terms_counted: [2]usize = .{ 0, 0 }, // termos sem os repetidos e os repetidos da caixa (refeito ao editar)
     terms_lines: usize = 0, // as linhas da caixa: "N linhas de entrada" (secao 22)
     terms_match: settings.TermMatch = .whole, // Valor inteiro | Contem (padrao em Configuracoes)
-    // Esta tabela | Todas as tabelas: o padrao da Pesquisa Avancada (Configuracoes > Preferencias..., inicial Todas as
+    // Tabela atual | Todas as tabelas: o padrao da Pesquisa Avancada (Configuracoes > Preferencias..., inicial Todas as
     // tabelas: itens 17 e 22), nunca o escopo padrao da aba Dados; e as linhas que nao viram termo
     terms_scope: settings.SearchScope = .all,
     terms_ignore: dbm.terms.Ignore = .{},
@@ -190,7 +195,7 @@ pub const App = struct {
     log_seen: usize = 0, // tamanho do log no ultimo quadro (linha nova: rola para o fim)
     want_tab: ?Tab = null, // aba a selecionar no proximo quadro (atalhos, --sql)
     focus_search: bool = false, // Ctrl+F: foco na busca da aba Dados
-    focus_tables: bool = false, // Ctrl+T: foco na tabela escolhida da lista (ou na primeira)
+    focus_tables: bool = false, // Exibir > Ir para a lista de tabelas: foco na tabela escolhida (ou na primeira)
     want_refresh: bool = false, // F5: abre de novo o arquivo aberto
     close_popups: bool = false, // --capture: cada passo comeca sem os menus do passo anterior
     reveal_selected: bool = false, // rola a lista de tabelas ate a selecionada (ex.: --table)
@@ -325,8 +330,14 @@ pub const App = struct {
         const vp = ig.igGetMainViewport();
         ig.igSetNextWindowPos(vp.*.WorkPos, ig.ImGuiCond_Always, .{ .x = 0, .y = 0 });
         ig.igSetNextWindowSize(vp.*.WorkSize, ig.ImGuiCond_Always);
-        _ = ig.igBegin("##main", null, ig.ImGuiWindowFlags_NoDecoration | ig.ImGuiWindowFlags_NoMove |
+        // NoScrollWithMouse: a caixa da barra de status entra na margem de baixo da janela, que nunca rola com a roda.
+        // Dono 10/12: `side` dos lados, como nas outras 3; so nesta janela (as de dentro ficam com a margem de sempre)
+        widgets.pushPanelBorder();
+        ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_WindowPadding, .{ .x = px(style.side), .y = ig.igGetStyle().*.WindowPadding.y });
+        _ = ig.igBegin("##main", null, ig.ImGuiWindowFlags_NoDecoration | ig.ImGuiWindowFlags_NoMove | ig.ImGuiWindowFlags_NoScrollWithMouse |
             ig.ImGuiWindowFlags_NoSavedSettings | ig.ImGuiWindowFlags_NoBringToFrontOnFocus);
+        ig.igPopStyleVar(1);
+        ig.igPopStyleColor(1);
         defer ig.igEnd();
         app.drawAbout();
         app.drawPrefs();
@@ -357,12 +368,19 @@ pub const App = struct {
         const below_y = ig.igGetItemRectMax().y;
         ig.igEndDisabled();
         ig.igSetNextWindowPos(.{ .x = below_x, .y = below_y }, ig.ImGuiCond_Appearing, .{ .x = 0, .y = 0 });
-        if (ig.igBeginPopup("##export_menu", 0)) {
+        widgets.pushMenuBox(); // o menu do Tauri, como o Arquivo > Exportar (dono 10/12)
+        widgets.pushPanelBorder();
+        const export_open = ig.igBeginPopup("##export_menu", 0);
+        ig.igPopStyleVar(1);
+        if (export_open) {
             defer ig.igEndPopup();
             ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
             defer ig.igPopStyleColor(1);
+            widgets.pushMenuItems(false);
+            defer ig.igPopStyleVar(2);
             app.exportItems();
         }
+        ig.igPopStyleColor(1);
         // mockup v8: a linha 8 px abaixo do campo (barra de 46 px); as tabelas e o conteudo comecam na linha (a borda
         // de cima do painel das tabelas cai em cima dela)
         const st = ig.igGetStyle();
@@ -370,8 +388,9 @@ pub const App = struct {
         ig.igSeparator();
         ig.igSetCursorPosY(ig.igGetCursorPosY() - st.*.ItemSpacing.y - st.*.SeparatorSize);
 
-        // Embaixo: painel de Log (quando aberto, com a borda de cima arrastavel) e a barra de status
-        const status_h = ig.igGetFrameHeight() + st.*.ItemSpacing.y + 1;
+        // Embaixo: painel de Log (quando aberto, com a borda de cima arrastavel) e a barra de status. Dono 10/12: a barra
+        // e a caixa do Rust nas 4, a `tight` do que fica acima e a `status_edge` do fundo da janela
+        const status_h = px(style.tight + style.status_box + style.status_edge) - st.*.WindowPadding.y;
         const avail_h = ig.igGetContentRegionAvail().y - status_h;
         const split_h: f32 = 6;
         const log_h: f32 = if (app.prefs.log_open) logPanelHeight(app.prefs.log_frac, vp.*.WorkSize.y) else 0;
@@ -384,11 +403,13 @@ pub const App = struct {
             if (app.tables_w == 0) {
                 var longest: f32 = 0;
                 for (app.db.table_names) |n| longest = @max(longest, textWidth(n));
-                const w = longest + textWidth("0000000") + 4 * st.*.CellPadding.x + 2 * st.*.WindowPadding.x + st.*.ScrollbarSize + 8;
-                app.tables_w = std.math.clamp(w, 260, @max(260, vp.*.WorkSize.x * 0.4));
+                app.tables_w = dbm.gridtools.tablesPanelWidth(longest, textWidth("0000000"), st.*.CellPadding.x, st.*.WindowPadding.x, st.*.ScrollbarSize, vp.*.WorkSize.x);
             }
             ig.igPushID_Int(@intCast(app.opened % 1_000_000));
-            if (ig.igBeginChild_Str("##tables", .{ .x = app.tables_w, .y = content_h }, ig.ImGuiChildFlags_ResizeX | ig.ImGuiChildFlags_Borders, 0)) app.drawTables();
+            widgets.pushPanelBorder();
+            const tables = ig.igBeginChild_Str("##tables", .{ .x = app.tables_w, .y = content_h }, ig.ImGuiChildFlags_ResizeX | ig.ImGuiChildFlags_Borders, 0);
+            ig.igPopStyleColor(1);
+            if (tables) app.drawTables();
             ig.igEndChild();
             ig.igPopID();
             ig.igSameLine(0, -1);
@@ -417,31 +438,43 @@ pub const App = struct {
             if (ig.igIsItemDeactivated()) app.savePrefs();
             app.drawLogPanel(log_h);
         }
-        ig.igSeparator();
-        app.drawStatus();
+        // a caixa: moldura com o fundo dos campos e o canto dos botoes; o item de cima ja somou o ItemSpacing.y
+        ig.igSetCursorPosY(ig.igGetCursorPosY() - st.*.ItemSpacing.y + px(style.tight));
+        ig.igPushStyleColor_U32(ig.ImGuiCol_ChildBg, ig.igGetColorU32_Col(ig.ImGuiCol_FrameBg, 1));
+        ig.igPushStyleVar_Float(ig.ImGuiStyleVar_ChildRounding, st.*.FrameRounding);
+        ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_WindowPadding, .{ .x = st.*.WindowPadding.x + 1, .y = (px(style.status_box) - ig.igGetFrameHeight()) / 2 });
+        widgets.pushPanelBorder();
+        const box = ig.igBeginChild_Str("##status", .{ .x = 0, .y = px(style.status_box) }, ig.ImGuiChildFlags_Borders, ig.ImGuiWindowFlags_NoScrollbar);
+        ig.igPopStyleVar(2);
+        ig.igPopStyleColor(2);
+        if (box) app.drawStatus();
+        ig.igEndChild();
     }
 
     fn drawContent(app: *App) void {
-        // mockup v8: abas de 33 px, 8 px abaixo da linha da barra de cima (este painel comeca na linha, 1 px antes)
-        ig.igSetCursorPosY(ig.igGetCursorPosY() + ig.igGetStyle().*.SeparatorSize + px(8));
+        // mockup v8: abas de 33 px (este painel comeca na linha da barra de cima, 1 px antes); dono 10/12: 3 px abaixo dela
+        // (eram 8): o texto das abas a 14 px da linha, como nas outras 3
+        ig.igSetCursorPosY(ig.igGetCursorPosY() + ig.igGetStyle().*.SeparatorSize + px(3));
+        widgets.pushFont(widgets.font_tab_ratio); // a barra na altura da letra das abas (widgets.tabItem)
         const tab_pad = (px(33) - ig.igGetFontSize()) / 2;
         ig.igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, tab_pad);
         const bar = ig.igBeginTabBar("##tabs", 0);
         ig.igPopStyleVar(1);
+        ig.igPopFont();
         if (!bar) return;
         defer ig.igEndTabBar();
         var lb: [4][64]u8 = undefined;
-        // aba pedida por atalho (Ctrl+1/2/3/4, Ctrl+F, Ctrl+Enter) ou pelo --sql
+        // aba pedida por menu, atalho (Ctrl+F) ou pelo --sql
         const pick = app.want_tab;
         app.want_tab = null;
         const sel = ig.ImGuiTabItemFlags_SetSelected;
 
-        if (tabItem(idLabel(&lb[0], "tab_data", "data"), app.tab == .data, if (pick == .data) sel else 0, tab_pad)) {
+        if (tabItem(idLabel(&lb[0], "tab_data", "data"), if (pick == .data) sel else 0, tab_pad)) {
             defer ig.igEndTabItem();
             app.tab = .data;
             app.drawData();
         }
-        if (tabItem(idLabel(&lb[1], "tab_schema", "schema"), app.tab == .schema, if (pick == .schema) sel else 0, tab_pad)) {
+        if (tabItem(idLabel(&lb[1], "tab_schema", "schema"), if (pick == .schema) sel else 0, tab_pad)) {
             defer ig.igEndTabItem();
             app.tab = .schema;
             if (app.schema) |*g| {
@@ -449,19 +482,20 @@ pub const App = struct {
                 const cols = [_][:0]const u8{ tr("schema_column"), tr("schema_type"), tr("schema_null") };
                 var shown = g.*;
                 shown.columns = &cols;
-                // um pouco mais de espaco entre as colunas (so o horizontal das celulas, +6 px de cada lado)
+                // um pouco mais de espaco entre as colunas (so o horizontal das celulas, +6 px de cada lado nos 5 das
+                // outras grades: dono 10/12)
                 const pad = ig.igGetStyle().*.CellPadding;
-                ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_CellPadding, .{ .x = pad.x * 2, .y = pad.y });
+                ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_CellPadding, .{ .x = px(5 + 6), .y = pad.y });
                 _ = drawGrid("##schema", &shown, null, &app.schema_sel, null, .plain, &app.prefs, "", 0, null, 1);
                 ig.igPopStyleVar(1);
             }
         }
-        if (tabItem(idLabel(&lb[2], "tab_sql", "sql"), app.tab == .sql, if (pick == .sql) sel else 0, tab_pad)) {
+        if (tabItem(idLabel(&lb[2], "tab_sql", "sql"), if (pick == .sql) sel else 0, tab_pad)) {
             defer ig.igEndTabItem();
             app.tab = .sql;
             app.drawSql();
         }
-        if (tabItem(idLabel(&lb[3], "tab_terms", "terms"), app.tab == .terms, if (pick == .terms) sel else 0, tab_pad)) {
+        if (tabItem(idLabel(&lb[3], "tab_terms", "terms"), if (pick == .terms) sel else 0, tab_pad)) {
             defer ig.igEndTabItem();
             app.tab = .terms;
             app.drawTerms();
@@ -494,19 +528,26 @@ pub const App = struct {
         if (sizedButton(tr("templates"), sameWidth(), false) or app.open_templates) _ = ig.igOpenPopup_Str("##sql_templates", 0);
         app.open_templates = false;
         ig.igSetNextWindowPos(.{ .x = ig.igGetItemRectMin().x, .y = ig.igGetItemRectMax().y }, ig.ImGuiCond_Appearing, .{ .x = 0, .y = 0 });
-        if (ig.igBeginPopup("##sql_templates", 0)) {
+        widgets.pushMenuBox(); // o menu do Tauri, como os da barra (dono 10/12)
+        widgets.pushPanelBorder();
+        const templates_open = ig.igBeginPopup("##sql_templates", 0);
+        ig.igPopStyleVar(1);
+        if (templates_open) {
             defer ig.igEndPopup();
             ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
             defer ig.igPopStyleColor(1);
-            inline for (query.sql_templates) |tp| if (ig.igMenuItem_Bool(tr(tp[0]), null, false, true)) app.insertTemplate(tp[1]);
+            widgets.pushMenuItems(false);
+            defer ig.igPopStyleVar(2);
+            inline for (query.sql_templates) |tp| if (widgets.menuItem(tr(tp[0]), null, false, true)) app.insertTemplate(tp[1]);
         }
+        ig.igPopStyleColor(1);
         ig.igSameLine(0, -1);
         ig.igBeginDisabled(running or !app.hasSql()); // caixa vazia: desligado, como nas outras 3 (antes o erro do motor)
         if ((sizedButton(tr("run"), sameWidth(), false) or enter) and app.hasSql()) app.want_run = true;
         ig.igEndDisabled();
         ig.igSameLine(0, -1);
         if (running) ig.igTextDisabled("%s", tr("busy_running").ptr) else app.sql_msg.draw();
-        // como o Python: SQL, Executar com a mensagem e o resultado (sem filtro nem Colunas... na aba)
+        // como o Python: SQL, Executar com a mensagem e o resultado (sem filtro nem Colunas na aba)
         const g = if (app.result) |*x| x else return;
         _ = drawGrid("##result", g, null, &app.result_sel, null, .hide, &app.prefs, tr("sql_result"), 0, null, 1);
     }

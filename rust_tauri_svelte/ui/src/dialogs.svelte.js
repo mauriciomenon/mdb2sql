@@ -1,4 +1,4 @@
-// NIVEL BASICO: Caixas: pergunta com botoes da mesma largura, Colunas..., Sobre e os links (antes no App.svelte).
+// NIVEL BASICO: Caixas: pergunta com botoes da mesma largura, Colunas, Sobre e os links (antes no App.svelte).
 // attach(s) poe as funcoes no estado s (AppState); o corpo de cada uma e o de antes, com "s." no que e do estado
 import { invoke } from '@tauri-apps/api/core';
 import { tick } from 'svelte';
@@ -41,7 +41,7 @@ export function attachDialogs(s) {
     return answer;
   }
 
-  // dialogo Colunas...: os 3 botoes com a mesma largura (sameSize)
+  // dialogo Colunas: os 3 botoes com a mesma largura (sameSize)
   function openColumns() {
     s.columnsDialog.showModal();
     s.sameSize(s.columnsDialog.querySelector('.actions'), [['columns.showAll'], ['columns.hideAll'], ['common.close']]);

@@ -23,7 +23,7 @@ export function useStatus(app: State) {
     setErrorText(line);
     if (text) addLog(text, 'error', line, false, short === undefined && line !== text ? text : undefined);
   };
-  // collapse/expand (log header arrow, status bar, View > Log, Ctrl+L); the app always opens with it collapsed
+  // collapse/expand (log header arrow, status bar, View > Log); the app always opens with it collapsed
   // (standard 18d). What was in the log when it is opened or closed counts as read.
   const logCount = useRef(0);
   logCount.current = logLines.length;
@@ -68,7 +68,10 @@ export function useStatus(app: State) {
   return { addLog, setStatus, setError, logCount, toggleLog, copyText, fail, failAs, warn, cancelJob, copyLog, shownStatus };
 }
 
-// the Log panel (View > Log, Ctrl+L): the full lines, selectable; its top border drags the height
+// the Log arrow, drawn as the one of the Python version (owner 10/12): 10 x 6 px, a ~1 px line in the color of its button
+const Chevron = ({ up }: { up?: boolean }) => <svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true" style={{ display: 'block' }}><path d={up ? 'M.6 5.4 5 1l4.4 4.4' : 'M.6 .6 5 5l4.4-4.4'} fill="none" stroke="currentColor" strokeWidth="1.25" /></svg>;
+
+// the Log panel (View > Log): the full lines, selectable; its top border drags the height
 export function LogPanel({ app }: { app: AppCtx }) {
   const { logHeight, logLines, logOpen, setLogHeight, t, copyLog, toggleLog } = app;
   // dragging the top border of the Log panel resizes it (10% of the window by default, 3 lines to 25%)
@@ -90,9 +93,7 @@ export function LogPanel({ app }: { app: AppCtx }) {
         <section className="log" aria-label={t('log.title')}>
           <div className="log-resize" role="separator" aria-orientation="horizontal" title={t('log.resize')} onMouseDown={startLogResize} />
           <div className="log-bar">
-            <button className="log-toggle" aria-label={t('log.collapse')} title={`${t('log.collapse')} (Ctrl+L)`} onClick={() => toggleLog(false)}>
-              ▾
-            </button>
+            <button className="log-toggle" aria-label={t('log.collapse')} title={t('log.collapse')} onClick={() => toggleLog(false)}><Chevron /></button>
             <h2>{t('log.title')}</h2>
             <button onClick={copyLog} disabled={logLines.length === 0}>
               {t('log.copyAll')}
@@ -140,9 +141,7 @@ export function StatusBar({ app }: { app: AppCtx }) {
       }}
     >
       {!logOpen && (
-        <button className="log-toggle" aria-label={t('log.expand')} title={`${t('log.expand')} (Ctrl+L)`} onClick={() => toggleLog(true)}>
-          ▴
-        </button>
+        <button className="log-toggle" aria-label={t('log.expand')} title={t('log.expand')} onClick={() => toggleLog(true)}><Chevron up /></button>
       )}
       <p
         className={shownStatus.level === 'error' ? 'status error' : shownStatus.level === 'warn' ? 'status warn' : 'status'}

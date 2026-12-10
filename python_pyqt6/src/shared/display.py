@@ -18,8 +18,7 @@ SYSTEM_LIBS = {
 }
 # servidor X dentro de uma sessao Wayland (DISPLAY ausente)
 XWAYLAND = {"debian": "xwayland", "fedora": "xorg-x11-server-Xwayland", "arch": "xorg-xwayland", "suse": "xwayland"}
-INSTALL = {"debian": "sudo apt install", "fedora": "sudo dnf install", "arch": "sudo pacman -S",
-           "suse": "sudo zypper install"}
+INSTALL = {"debian": "sudo apt install", "fedora": "sudo dnf install", "arch": "sudo pacman -S", "suse": "sudo zypper install"}
 
 
 def os_release(text: str) -> tuple[str, str]:

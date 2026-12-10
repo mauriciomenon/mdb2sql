@@ -2,8 +2,8 @@
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
 from PyQt6.QtCore import QSize, Qt
-from PyQt6.QtGui import QAction, QActionGroup
-from PyQt6.QtWidgets import QApplication, QMenu, QProxyStyle, QStyle, QStyleFactory
+from PyQt6.QtGui import QAction, QActionGroup, QPalette
+from PyQt6.QtWidgets import QApplication, QMenu, QProxyStyle, QStyle, QStyleFactory, QStyleOptionMenuItem
 
 from ui.data_tab import ROW_LIMITS
 from ui.dialogs import AboutDialog
@@ -11,10 +11,21 @@ from ui.top_bar import MENU_HEIGHT
 
 
 class MenuBarStyle(QProxyStyle):
-    """Estilo do app com os itens da barra de menu de no maximo `height` px (mockup v8: 30; o windows11 dava 32).
+    """Estilo do app com os itens da barra de menu de no maximo `height` px (mockup v8: 30; o windows11 dava 32) e, nos
+    menus, as marcas do Tauri (dono 10/12): a seta discreta do submenu (▸ na cor apagada) e a bolinha da opcao escolhida
+    (● na cor do traco fino; o visto nos itens de ligar e desligar), nos lugares da folha (theme.py).
 
     !T: QMenuBar hides the items taller than the bar, so a 30 px bar needs items of at most 30 px
     """
+
+    def drawPrimitive(self, element, option, painter, widget=None) -> None:  # noqa: N802 (Qt)
+        arrow = element == QStyle.PrimitiveElement.PE_IndicatorArrowRight
+        if not isinstance(widget, QMenu) or not (arrow or element == QStyle.PrimitiveElement.PE_IndicatorMenuCheckMark):
+            return super().drawPrimitive(element, option, painter, widget)
+        painter.setPen(option.palette.color(QPalette.ColorRole.PlaceholderText if arrow else QPalette.ColorRole.Accent))
+        radio = option.checkType == QStyleOptionMenuItem.CheckType.Exclusive
+        side = Qt.AlignmentFlag.AlignRight if arrow else Qt.AlignmentFlag.AlignLeft
+        painter.drawText(option.rect, side | Qt.AlignmentFlag.AlignVCenter, "▸" if arrow else "●" if radio else "✓")
 
     def __init__(self, height: int) -> None:
         super().__init__(QStyleFactory.create(QApplication.style().name()))
@@ -90,6 +101,10 @@ class Menus:
         help_menu = menu_bar.addMenu("")
         self._t(help_menu.setTitle, "menu.help")
         self._t(help_menu.addAction("", self.show_about).setText, "menu.about")
+        for menu in (self.settings_menu, self.export_menu):  # submenus sem coluna de atalho: a folha reserva a seta
+            menu.setProperty("arrows", True)
+        for menu in self.findChildren(QMenu):  # todos os menus da janela com as marcas do Tauri
+            menu.setStyle(self.menu_style)
 
     @staticmethod
     def _add_item(menu: QMenu, item: QAction | QMenu | None) -> None:

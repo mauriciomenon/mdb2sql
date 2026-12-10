@@ -3,6 +3,28 @@
 #define CIMGUI_DEFINE_ENUMS_AND_STRUCTS
 #include "cimgui.h"
 
+// Menu (widgets.menuEntry desenha o texto por cima do item): a janela do menu cresce ate a largura que o item pede
+void shim_grow_window_x(float x) {
+    ImGuiWindow *w = igGetCurrentWindow();
+    if (w && w->DC.CursorMaxPos.x < x) w->DC.CursorMaxPos.x = x;
+}
+// A margem dos lados das celulas da tabela em desenho (a do estilo no BeginTable: dono 10/12, 5 px nas grades)
+float shim_table_cell_padding_x(void) {
+    const ImGuiTable *table = igGetCurrentTable();
+    return table ? table->CellPaddingX : igGetStyle()->CellPadding.x;
+}
+
+// O anel do foco do teclado num dialogo (widgets.endDialog, dono 10/12): o retangulo do item com o foco e o recorte da
+// janela dele, se o anel esta visivel e o item esta na janela atual ou num filho dela (NavRectRel e relativo a ela)
+bool shim_nav_rect(ImVec2 *min, ImVec2 *max, ImVec2 *clip_min, ImVec2 *clip_max) {
+    ImGuiContext *g = igGetCurrentContext();
+    ImGuiWindow *nw = g->NavWindow;
+    if (!g->NavCursorVisible || !g->NavId || !nw || nw->RootWindow != igGetCurrentWindow()) return false;
+    ImRect r = igWindowRectRelToAbs(nw, nw->NavRectRel[g->NavLayer]);
+    *min = r.Min, *max = r.Max, *clip_min = nw->ClipRect.Min, *clip_max = nw->ClipRect.Max;
+    return true;
+}
+
 void shim_io_setup(void) {
     ImGuiIO *io = igGetIO_Nil();
     io->IniFilename = NULL; // nao grava imgui.ini no diretorio atual

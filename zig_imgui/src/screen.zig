@@ -151,13 +151,13 @@ pub const TermsState = struct {
     res: ?*const terms.Result,
     terms: usize, // termos da caixa, sem os repetidos e sem as linhas que as Preferencias ignoram
     scope: settings.SearchScope,
-    table_open: bool, // uma tabela escolhida na lista (Esta tabela pesquisa nela)
+    table_open: bool, // uma tabela escolhida na lista (Tabela atual pesquisa nela)
 };
 
 pub const TermsButtons = struct { clear: bool, search: bool, report: bool, copy_missing: bool };
 
 // !T: Advanced Search buttons. Clear: something to clear (terms or a result) and no job running. Search: some term,
-// not already searching, and with This table a table chosen. Export..., Copy Data and Save: a report (hasTermsReport)
+// not already searching, and with Current table a table chosen. Export..., Copy Data and Save: a report (hasTermsReport)
 // and no job running. Copy (not found): some term without rows.
 pub fn termsButtons(s: TermsState) TermsButtons {
     return .{
@@ -184,7 +184,7 @@ pub fn start(p: *settings.Settings) Start {
 }
 
 // !T: The Data tab search (Enter, 300 ms after the last key, or a scope change with a text not applied in the new
-// scope). This table: reload from page 1 with the text. All tables: search the text in every table; a blank box only
+// scope). Current table: reload from page 1 with the text. All tables: search the text in every table; a blank box only
 // drops the list (the page is not touched).
 pub const SearchStep = enum { first_page, all_tables, no_list };
 
@@ -193,7 +193,7 @@ pub fn searchStep(scope: settings.SearchScope, search: []const u8) SearchStep {
     return if (std.mem.indexOfNone(u8, search, &std.ascii.whitespace) != null) .all_tables else .no_list;
 }
 
-// !T: Scope selector (This table | All tables, View > Search in, Settings): true when the box text is already the one
+// !T: Scope selector (Current table | All tables, View > Search in, Settings): true when the box text is already the one
 // applied in the new scope (the same table search, the same All tables list). Then nothing runs: the page and the grid
 // stay (with an empty box the page never goes back to 1); else searchStep runs.
 pub fn scopeApplied(to: settings.SearchScope, search: []const u8, applied: []const u8, global_term: ?[]const u8) bool {
@@ -570,7 +570,7 @@ test "Advanced Search: the report and its buttons only with a table found, never
     s.res = &all;
     try t.expect(!termsButtons(s).copy_missing and termsButtons(s).report);
 
-    // Esta tabela sem tabela escolhida: sem Pesquisar; com a tabela, pesquisa so nela
+    // Tabela atual sem tabela escolhida: sem Pesquisar; com a tabela, pesquisa so nela
     s = idle;
     s.box_empty = false;
     s.terms = 1;
@@ -608,7 +608,7 @@ test "start: the Log always closed, whatever was saved (item 18 d); Data tab and
     defer tmp.cleanup();
     var buf: [256]u8 = undefined;
     const path = dbm.tmpPath(&buf, &tmp, "zig-imgui.ini");
-    // a execucao anterior terminou com o Log aberto, a aba Dados em Esta tabela e a Pesquisa Avancada em Todas
+    // a execucao anterior terminou com o Log aberto, a aba Dados em Tabela atual e a Pesquisa Avancada em Todas
     const before: settings.Settings = .{ .log_open = true, .search_scope = .table, .terms_scope = .all, .term_match = .contains, .terms_keep_blank = true };
     try before.save(t.io, path);
     var p = settings.Settings.load(t.io, path);
@@ -619,7 +619,7 @@ test "start: the Log always closed, whatever was saved (item 18 d); Data tab and
     try t.expectEqual(settings.SearchScope.all, st.terms_scope); // nunca o escopo da aba Dados
     try t.expectEqual(settings.TermMatch.contains, st.terms_match);
     try t.expect(!st.terms_ignore.blank and st.terms_ignore.dash);
-    // o contrario: a Pesquisa Avancada gravada em Esta tabela fica, mesmo com a aba Dados em Todas
+    // o contrario: a Pesquisa Avancada gravada em Tabela atual fica, mesmo com a aba Dados em Todas
     p.search_scope = .all;
     p.terms_scope = .table;
     try t.expectEqual(settings.SearchScope.table, start(&p).terms_scope);
@@ -634,12 +634,12 @@ test "start: the Log always closed, whatever was saved (item 18 d); Data tab and
 
 test "Data tab scope switch on page 2: with an empty box nothing reloads and the page stays; a text not applied there searches from page 1" {
     // pagina 2 da tabela, caixa vazia e nada aplicado: para Todas as tabelas so some a lista (a pagina fica);
-    // de volta a Esta tabela, nada roda (a grade e a pagina 2 ficam). O Tauri voltava para a pagina 1 sem recarregar.
+    // de volta a Tabela atual, nada roda (a grade e a pagina 2 ficam). O Tauri voltava para a pagina 1 sem recarregar.
     try t.expect(!scopeApplied(.all, "", "", null));
     try t.expectEqual(SearchStep.no_list, searchStep(.all, ""));
     try t.expectEqual(SearchStep.no_list, searchStep(.all, " \t"));
     try t.expect(scopeApplied(.table, "", "", null));
-    // com um termo: Todas as tabelas busca o termo; Esta tabela com o termo ainda nao aplicado volta a pagina 1
+    // com um termo: Todas as tabelas busca o termo; Tabela atual com o termo ainda nao aplicado volta a pagina 1
     try t.expect(!scopeApplied(.all, "bomba", "", null));
     try t.expectEqual(SearchStep.all_tables, searchStep(.all, "bomba"));
     try t.expect(!scopeApplied(.table, "bomba", "", "bomba"));
@@ -647,7 +647,7 @@ test "Data tab scope switch on page 2: with an empty box nothing reloads and the
     // o termo ja aplicado no escopo novo (a mesma busca da tabela, a mesma lista de Todas): nada roda
     try t.expect(scopeApplied(.table, "bomba", "bomba", null));
     try t.expect(scopeApplied(.all, "bomba", "", "bomba"));
-    // a caixa apagada com a grade ainda filtrada pelo termo anterior: Esta tabela recarrega da pagina 1 (sem o termo)
+    // a caixa apagada com a grade ainda filtrada pelo termo anterior: Tabela atual recarrega da pagina 1 (sem o termo)
     try t.expect(!scopeApplied(.table, "", "bomba", null));
 }
 

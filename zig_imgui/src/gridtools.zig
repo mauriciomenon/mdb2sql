@@ -57,7 +57,7 @@ pub fn fitLine(buf: []u8, s: []const u8, max: f32, comptime width: fn ([]const u
     return std.fmt.bufPrint(buf, "{s}" ++ dots, .{fitPrefix(s, max - width(dots), width)}) catch s;
 }
 
-// !T: Width of the Data tab search box. The line is [search][This table | All tables][Rows ...][Columns...]: the box
+// !T: Width of the Data tab search box. The line is [search][Current table | All tables][Rows ...][Columns]: the box
 // takes what is left, at least `min`. When the tail does not fit beside a box of `min` it goes down a line (the box
 // grows again); when the scope selector does not fit either, it goes down too and the box takes the whole line.
 // `scope_w` and `tail_w` include their gaps. Nothing is cut and there is no sideways scrolling (Go at 720 px).
@@ -65,6 +65,22 @@ pub fn searchWidth(avail: f32, min: f32, scope_w: f32, tail_w: f32) f32 {
     if (avail - scope_w - tail_w >= min) return avail - scope_w - tail_w;
     if (avail - scope_w >= min) return avail - scope_w;
     return avail;
+}
+
+// !T: Starting width of the table list: the longest name, the Rows column (digits as wide as `rows_w`) and both cells'
+// padding, plus the scrollbar lane, so Table and Rows show whole with the thin bar; at least 260 and at most 40% of the
+// window (a longer name scrolls sideways, nothing is cut).
+pub fn tablesPanelWidth(longest: f32, rows_w: f32, cell_pad_x: f32, win_pad_x: f32, scrollbar: f32, win_w: f32) f32 {
+    const w = longest + rows_w + 4 * cell_pad_x + 2 * win_pad_x + scrollbar + 8;
+    return std.math.clamp(w, 260, @max(260, win_w * 0.4));
+}
+
+test "table list width: Table and Rows whole with the thin bar (no sideways bar), never under 260 nor over 40% of the window" {
+    // nomes do DB4 (~150 px) e "4,460": cabe com a folga da barra fina (12 px) e das 2 colunas
+    const need = 150 + 40 + 4 * 6 + 3 + 12; // nome + Linhas + respiros das celulas + bordas + faixa da barra
+    try std.testing.expect(tablesPanelWidth(150, 56, 6, 8, 12, 944) >= need);
+    try std.testing.expectEqual(@as(f32, 260), tablesPanelWidth(40, 56, 6, 8, 12, 944)); // nomes curtos: o minimo
+    try std.testing.expectApproxEqAbs(@as(f32, 377.6), tablesPanelWidth(600, 56, 6, 8, 12, 944), 0.01); // nome enorme: 40% (rola de lado)
 }
 
 test "Data search box: fills the line; the tail, then the scope selector go down instead of being cut" {

@@ -74,13 +74,13 @@ pub fn drawTables(app: *App) void {
     ig.igTableSetupScrollFreeze(0, 1);
     ig.igTableSetupColumn(tr("col_table"), ig.ImGuiTableColumnFlags_WidthStretch, 1, 0);
     ig.igTableSetupColumn(tr("col_rows"), ig.ImGuiTableColumnFlags_WidthFixed, rows_w, 0);
-    // cabecalho com "Linhas" a direita, como os numeros
-    ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers, ig.igTableGetHeaderRowHeight());
+    // o cabecalho "Linhas" a esquerda como os outros titulos (dono 10/12); so os numeros vao a direita
+    ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers, widgets.headerHeight());
     if (ig.igTableSetColumnIndex(0)) ig.igTableHeader(tr("col_table"));
     if (ig.igTableSetColumnIndex(1)) {
-        _ = columnHeader(tr("col_rows"), true, false, null);
+        _ = columnHeader(tr("col_rows"), false, null);
     }
-    // Ctrl+T: o foco na tabela escolhida da lista (ou na primeira dela), como nas outras 3; nao no filtro
+    // Exibir > Ir para a lista de tabelas: foco na tabela escolhida (ou na primeira), como nas outras 3; nao no filtro
     const shown = app.table_order.items;
     const in_list = if (app.selected) |s| std.mem.indexOfScalar(usize, shown, s) != null else false;
     const focus: ?usize = if (!app.focus_tables or shown.len == 0) null else if (in_list) app.selected else shown[0];
@@ -108,12 +108,14 @@ pub fn drawTables(app: *App) void {
             _ = ig.igOpenPopup_Str("##tablemenu", 0);
             ig.igSetNextWindowPos(.{ .x = ig.igGetItemRectMin().x + 24, .y = ig.igGetItemRectMax().y }, ig.ImGuiCond_Always, .{ .x = 0, .y = 0 });
         }
+        widgets.pushPanelBorder();
         if (ig.igBeginPopupContextItem("##tablemenu", ig.ImGuiPopupFlags_MouseButtonRight)) {
             defer ig.igEndPopup();
             ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
             defer ig.igPopStyleColor(1);
             if (ig.igMenuItem_Bool(if (fav) tr("fav_remove") else tr("fav_add"), null, false, true)) app.want_fav = i;
         }
+        ig.igPopStyleColor(1);
         ig.igPopID();
         if (app.selected == i and app.reveal_selected) {
             ig.igSetScrollHereY(0.5);

@@ -1,26 +1,25 @@
 /* Status bar and Log panel */
 
-/* Status bar: last action or error, and the reader that opened the file */
+/* Status bar: last action or error, and the reader that opened the file. The framed box of the Tauri version, the
+   standard of the four (owner 10/12): 16 px from the sides, 6 from the bottom, the text muted */
 .statusbar {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 4px 16px;
-  background: var(--surface);
-  border-top: 1px solid var(--border);
-}
-
-.source {
+  margin: 0 16px 6px;
+  padding: 4px 10px;
   color: var(--muted);
   white-space: nowrap;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
 }
 
 .status {
   flex: 1;
   min-width: 0;
   margin: 0;
-  color: var(--muted);
   /* one line (REGRA_VISUAL: errors in ONE line; dialog standard 1.4.1, decision 7): a long message ends with "…",
      the whole text is in its tip and in View > Log */
   white-space: nowrap;
@@ -55,6 +54,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  margin-bottom: var(--tight); /* the status box under it never touches the panel */
   padding: 4px 16px 6px;
   background: var(--surface);
   border-top: 1px solid var(--border);
@@ -68,15 +68,12 @@
 
 /* a compact header: the panel stays small */
 .log-bar h2 {
-  font-size: 14px;
+  margin-right: auto;
+  font-size: var(--font-size);
 }
 
 .log-bar button:not(.log-toggle) {
   padding: 2px 10px;
-}
-
-.log-bar h2 {
-  margin-right: auto;
 }
 
 /* the top border drags the height (10% of the window, 3 lines to 25%) */
@@ -98,6 +95,7 @@
 
 .log-toggle,
 .open-cancel {
+  align-self: stretch; /* the drawn arrow sits in the middle of the line */
   padding: 0 6px;
   border: 0;
   background: none;
@@ -117,7 +115,7 @@
   font: inherit;
   color: var(--text);
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 4px;
   padding: 4px 8px;
 }

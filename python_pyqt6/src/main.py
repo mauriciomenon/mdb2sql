@@ -17,6 +17,7 @@ from shared.i18n import tr
 from ui.dialogs import DisplayWarning
 from ui.main_window import MainWindow
 from ui.preferences import app_settings, apply_theme, load_qt_texts
+from ui.theme import FONTS, WINDOWS_PLATFORM
 
 # !T: sys.argv permite passar argumentos via linha de comando
 # !T: QApplication gerencia event loop, temas, recursos do sistema
@@ -47,12 +48,13 @@ def main():
             sys.exit(1)
         if platform:
             os.environ["QT_QPA_PLATFORM"], ours = platform, True
+    elif sys.platform == "win32":  # dono 10/12: o FreeType do Qt, a letra em cinza do WebView2 (o DirectWrite so faz ClearType)
+        os.environ.setdefault("QT_QPA_PLATFORM", WINDOWS_PLATFORM)
 
     # Cria aplicacao Qt - cada app PyQt6 precisa exatamente 1 QApplication
     app = QApplication(sys.argv)
-    # texto no tamanho das outras versoes (Segoe UI 14 px do Go/Wails = 10.5 pt); o padrao do sistema (9 pt) era menor
     font = app.font()
-    font.setPointSizeF(10.5)
+    font.setPointSizeF(FONTS["font"])
     app.setFont(font)
     # Tema claro/escuro segue o sistema pelo estilo nativo (windows11, macOS, Fusion)
     # !T: The Windows 10 style ("windowsvista") has no dark mode; Fusion follows the system scheme

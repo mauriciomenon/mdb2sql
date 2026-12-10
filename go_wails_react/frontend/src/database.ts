@@ -171,7 +171,7 @@ export function useDatabase(app: WithDialogs) {
         setScope(defaultScopeRef.current);
       }
       // the Advanced Search scope stays as chosen (saved default or this run's Preferences), as Python and Tauri: it
-      // was forced to "All tables" on every open, losing a saved "This table" (review 1.4.1)
+      // was forced to "All tables" on every open, losing a saved "Current table" (review 1.4.1)
       setStatus(tn('status.loaded', tableList.length, name, tableList.length));
       const kept = same && tableList.includes(before.table);
       if (tableList.length > 0) await loadTable(kept ? before.table : tableList[0], limit, kept ? before.filters : undefined, same ? before.find : '');

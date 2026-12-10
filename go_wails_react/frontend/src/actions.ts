@@ -32,7 +32,7 @@ export function useActions(app: WithDatabase) {
     if (v === 'sql') setTimeout(() => sqlRef.current?.focus()); // the field exists after this render
     if (v === 'terms') setTimeout(() => termsRef.current?.focus());
   };
-  // View > Go to the table list (Ctrl+T): the focus on the open table of the list, or on its first table
+  // View > Go to the table list: the focus on the open table of the list, or on its first table
   const goTables = () => ((document.querySelector('.sidebar [aria-current]') ?? document.querySelector('.sidebar .table-item')) as HTMLElement | null)?.focus();
   // menus drawn from data (standard item 28: every button has a menu item, the same tree in the 4 apps); items are
   // disabled as their button
@@ -55,7 +55,7 @@ export function useActions(app: WithDatabase) {
   ];
   const editItems: MenuItem[] = [
     { label: t('cellmenu.copy'), kbd: 'Ctrl+C', on: !!sel, run: copyCell },
-    { label: t('cellmenu.copyRow'), kbd: 'Ctrl+Shift+C', on: !!sel, run: () => copyRow(false) },
+    { label: t('cellmenu.copyRow'), on: !!sel, run: () => copyRow(false) },
     { label: t('cellmenu.copyRowHeader'), on: !!sel, run: () => copyRow(true) },
     { label: t('menu.copyLog'), on: logLines.length > 0, run: copyLog },
     { sep: true },
@@ -66,19 +66,18 @@ export function useActions(app: WithDatabase) {
     { label: t('menu.mark'), kbd: t('kbd.space'), on: view === 'data' && !!sel, run: () => sel && toggleMark(sel.row) },
     { label: t('menu.unmarkAll'), on: markList.length > 0, run: unmarkAll },
   ];
-  // View > Run SQL and its Ctrl+Enter, as the Run button: a file open, no job (an opening ran it on the old file) and SQL
-  // in the box; from the other tabs, in the SQL tab; off in the Advanced Search tab, as Python (Ctrl+Enter there belongs
-  // to the terms box)
+  // View > Run SQL, as the Run button (its Ctrl+Enter is the SQL box's): a file open, no job (an opening ran it on the
+  // old file) and SQL in the box; from the other tabs, in the SQL tab; off in the Advanced Search tab, as Python
   const canRunSql = !!dbName && !busy && !!sql.trim() && !querying && view !== 'terms';
   const runSqlTab = () => (showView('sql'), runSql());
   const viewItems: MenuItem[] = [
-    ...VIEWS.map((v, i): MenuItem => ({ label: viewName(v), kbd: `Ctrl+${i + 1}`, on: !!dbName, checked: view === v, radio: true, run: () => showView(v) })),
+    ...VIEWS.map((v): MenuItem => ({ label: viewName(v), on: !!dbName, run: () => showView(v) })), // no mark on the open tab (owner 10/12)
     { sep: true },
     { label: t('rows.label'), items: radios(ROW_LIMITS, limit, String, changeLimit) },
     { label: t('cols.button'), on: view === 'data' && gridColumns.length > 0, run: () => setColsOpen(true) },
     { label: t('scope.label'), on: view === 'data' && tables.length > 0, items: radios(SCOPES, scope, (s) => t(`scope.${s}`), setScope) },
     { label: t('menu.onlyMarked'), on: markCount > 0, checked: onlyShown, run: () => setOnlyMarked(!onlyShown) },
-    { label: t('menu.goTables'), kbd: 'Ctrl+T', on: tables.length > 0, run: goTables },
+    { label: t('menu.goTables'), on: tables.length > 0, run: goTables },
     { label: t('fav.toggle'), kbd: 'Ctrl+D', on: !!selectedTable, run: () => toggleFavorite(selectedTable) },
     { sep: true },
     { label: t('menu.runSql'), kbd: 'Ctrl+Enter', on: canRunSql, run: runSqlTab },
@@ -86,7 +85,7 @@ export function useActions(app: WithDatabase) {
     { label: t('sql.templates'), on: !!dbName, run: () => (showView('sql'), setTimeout(() => setOpenMenu('sqlTpl'))) },
     { label: t('terms.run'), kbd: 'Enter', on: view === 'terms' && canSearchTerms, run: runTerms },
     { sep: true },
-    { label: t('menu.log'), kbd: 'Ctrl+L', checked: logOpen, run: () => toggleLog() },
+    { label: t('menu.log'), checked: logOpen, run: () => toggleLog() },
   ];
   const settingsItems: MenuItem[] = [
     { label: t('menu.theme'), items: radios(THEMES, theme, (th) => t(`theme.${th}`), chooseTheme) },
@@ -106,7 +105,7 @@ export function useActions(app: WithDatabase) {
   ];
   const copyItems: MenuItem[] = [
     { label: t('cellmenu.copy'), kbd: 'Ctrl+C', focus: true, run: copyCell },
-    { label: t('cellmenu.copyRow'), kbd: 'Ctrl+Shift+C', run: () => copyRow(false) },
+    { label: t('cellmenu.copyRow'), run: () => copyRow(false) },
     { label: t('cellmenu.copyRowHeader'), run: () => copyRow(true) },
   ];
   // menu of a grid cell (standard item 14: the value filters, then the copies); Data adds the marks, Terms the copy of
@@ -133,7 +132,7 @@ export function useActions(app: WithDatabase) {
     setOpenMenu(openMenu === name ? null : name);
   };
   // keys of a grid: Ctrl+C copies the selected cell (unless the user marked text with the mouse: native copy),
-  // Ctrl+Shift+C its row, Space marks or unmarks its row (Data tab; on the box itself the box does it)
+  // Space marks or unmarks its row (Data tab; on the box itself the box does it)
   const gridKeys = (e: React.KeyboardEvent) => {
     const k = e.key.toLowerCase();
     const ctrl = e.ctrlKey || e.metaKey;
@@ -151,7 +150,7 @@ export function useActions(app: WithDatabase) {
     }
     const action =
       !sel ? null
-      : ctrl && k === 'c' && e.shiftKey ? () => copyRow(false)
+      : ctrl && k === 'c' && e.shiftKey ? null // no Ctrl+Shift+C (owner 10/12): Edit > Copy row
       : ctrl && k === 'c' && !window.getSelection()?.toString() ? copyCell
       : e.key === ' ' && view === 'data' && !(e.target instanceof HTMLInputElement) ? () => toggleMark(sel.row)
       : null;

@@ -61,7 +61,7 @@ export class AppState {
     this.note('warning', { key, values });
   };
 
-  // abre/recolhe o painel de log (seta no log e na barra de status, Exibir > Log, Ctrl+L), so ate fechar o programa
+  // abre/recolhe o painel de log (seta no log e na barra de status, Exibir > Log), so ate fechar o programa
   setLog = (open) => {
     this.openMenu = null;
     this.logOpen = open;
@@ -97,9 +97,9 @@ export class AppState {
   DEFAULT_DIR_KEY = 'mdb2sql.defaultDir'; // pasta em que Arquivo > Abrir comeca (Preferencias; o backend le em open_dir)
   LANG_KEY = 'mdb2sql.lang';
   NULL_KEY = 'mdb2sql.showNull'; // 'on' = celula NULL mostra "NULL" (padrao, sem valor gravado: vazia)
-  SCOPE_KEY = 'mdb2sql.searchScope'; // 'table' = a pesquisa comeca em Esta tabela (padrao: Todas as tabelas, secao 18 a)
+  SCOPE_KEY = 'mdb2sql.searchScope'; // 'table' = a pesquisa comeca em Tabela atual (padrao: Todas as tabelas, secao 18 a)
   MATCH_KEY = 'mdb2sql.termMatch'; // 'contains' = a pesquisa de termos comeca em Contem (padrao: Valor inteiro)
-  TERMS_SCOPE_KEY = 'mdb2sql.termScope'; // 'table' = a Pesquisa Avancada comeca em Esta tabela (padrao: Todas)
+  TERMS_SCOPE_KEY = 'mdb2sql.termScope'; // 'table' = a Pesquisa Avancada comeca em Tabela atual (padrao: Todas)
   TERMS_KEEP_KEY = 'mdb2sql.termKeep'; // 'blank', 'dash' ou 'blank,dash': linhas que viram termo (padrao: nenhuma)
   // Access ja convertido e salvo (SQLite ou DuckDB): { [chave do Access]: { dest, destKey } } com as chaves de file_key
   // (caminho, tamanho, data). Fica entre execucoes; as 50 mais recentes
@@ -267,7 +267,7 @@ export class AppState {
     return favoritesFirst(this.tables.filter((name) => hasAllWords(fold(name), words)), this.favorites);
   });
   shownColumns = $derived(visibleColumns(this.columns, this.hidden));
-  columnSearch = $state(''); // busca do dialogo Colunas...
+  columnSearch = $state(''); // busca do dialogo Colunas
   listedColumns = $derived.by(() => {
     const words = searchWords(this.columnSearch);
     return this.columns.filter((col) => hasAllWords(fold(col.name), words));

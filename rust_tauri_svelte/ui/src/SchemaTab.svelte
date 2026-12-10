@@ -10,7 +10,7 @@
           table={selectedTable}
           bind:this={grid}
           bind:selected={cell}
-          --cell-x="16px"
+          --cell-x="11px"
           columns={schemaColumns}
           rows={schemaRows}
           label={t('schema.label', { table: selectedTable })}

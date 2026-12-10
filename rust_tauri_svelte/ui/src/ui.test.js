@@ -107,27 +107,27 @@ test('grid cells, NULL included, keep full contrast', () => {
 });
 
 // decisao 5 e secao 18 e: uma letra so, Segoe UI 14 px, no body; o resto herda (nada de 11/12/15 px nem de monospace)
-test('one font: Segoe UI 14 px everywhere, the grid included', () => {
+test('one font, Segoe UI: sizes only from the App.svelte variables (text 14, tabs 15, row numbers 13; owner 10/12)', () => {
   for (const file of [...APP_CSS, './Grid.svelte']) {
     const text = css(file);
-    assert.doesNotMatch(text, /font-size: (?!inherit)/, file);
+    assert.doesNotMatch(text, /(?<!-)font-size: (?!inherit|var\(--font-size)/, file);
     assert.doesNotMatch(text, /monospace|Consolas|font-family: (?!inherit)/, file);
   }
   assert.doesNotMatch(css('./Grid.svelte'), /font(-size)?:\s*[\d.]/); // nada menor na grade
   const app = source('./App.svelte');
-  assert.match(app, /:global\(body\) \{[^}]*font: 14px\/1\.4 'Segoe UI'/);
-  assert.equal(APP_CSS.map(source).join('').split('font: 14px').length - 1, 1);
+  assert.match(app, /--font-size: 14px; --font-size-tab: 15px; --font-size-small: 13px;[^]*:global\(body\) \{[^}]*font: var\(--font-size\)\/1\.4 'Segoe UI'/);
+  assert.equal(APP_CSS.map(source).join('').split('font: var(--font-size)/').length - 1, 1); // a letra posta num lugar so
 });
 
-// dono: colunas do Schema apertadas; a grade usa --cell-x de cada lado (10 px; o Schema passa 16 px, app.spec.js)
-test('grid cell spacing comes from --cell-x, 10 px by default', () => {
+// dono: colunas do Schema apertadas; a grade usa --cell-x de cada lado (5 px, dono 10/12; o Schema passa 16 px, app.spec.js)
+test('grid cell spacing comes from --cell-x, 5 px by default', () => {
   const grid = css('./Grid.svelte');
-  assert.match(grid, /\n {2}th,\n {2}td \{[^}]*padding: 3px var\(--cell-x, 10px\);[^}]*line-height: 20px;/), assert.match(source('./Grid.svelte'), /Math\.round\(left\)/); // sobra em px inteiro: fracionaria oscilava (09/12)
+  assert.match(grid, /\n {2}th,\n {2}td \{[^}]*padding: 3px var\(--cell-x, 5px\);[^}]*line-height: 20px;/), assert.doesNotMatch(source('./Grid.svelte'), /marginBottom|ResizeObserver/); // dono 10/12: sem a regra da linha inteira, nenhuma sobra nem ajuste (oscilava, 09/12)
 });
 
 // regra do dono: ~65% da janela entre 420 e 900 px, ate 70% da altura, grade de 1 a 6 colunas, so rola na vertical,
 // fonte base na lista
-test('Columns... dialog is proportional to the window', () => {
+test('Columns dialog is proportional to the window', () => {
   const app = appCss();
   assert.match(rule(app, 'dialog.columns'), /width: clamp\(420px, 65vw, 900px\);[\s\S]*max-height: 70vh;/);
   const list = rule(app, '.column-list');
@@ -170,7 +170,8 @@ test('buttons in a tab row all have the same height', () => {
   }
   assert.match(app, /\n {2}:is\(input, select, button, textarea\):where\(:not\(\.grid \*, \.menu \*\)\) \{[^}]*line-height: 19px;[^}]*padding: 4px 12px;/);
   assert.match(app, /\n {2}\.limit select \{\s*height: 29px;\s*padding: 0 6px;\s*\}/);
-  assert.match(app, /\n {2}\.pages button \{\s*padding: 4px 10px;\s*\}/); // paginas do tamanho de Linhas
+  // dono 10/12: as setas de pagina na altura da linha de baixo (texto de 20 px + --tight), nao mais na dos botoes das abas
+  assert.match(app, /\n {2}\.pages button \{\s*height: calc\(20px \+ var\(--tight\)\);\s*padding: 0 10px;\s*\}/);
 });
 
 test('the table name above the grid is never squeezed', () => {
@@ -235,9 +236,9 @@ test('scroll bars are thin, without arrows, in the measured colors of the Python
 
 test('table list and grids share one pattern; thin marks never use the fill tone', () => {
   const grid = css('./Grid.svelte'), list = css('./Sidebar.svelte');
-  for (const [text, row, cell, picked] of [[grid, 'tbody tr:nth-child(even)', 'td', 'td.selected'], [list, ".table-list [role='option']:nth-child(odd)", ".table-list [role='option'] span", ".table-list [role='option'].selected"]]) {
+  for (const [text, row, cell, picked, x] of [[grid, 'tbody tr:nth-child(even)', 'td', 'td.selected', 5], [list, ".table-list [role='option']:nth-child(odd)", ".table-list [role='option'] span", ".table-list [role='option'].selected", 10]]) {
     assert.match(rule(text, row), /background: var\(--row-alt\);/);
-    assert.match(rule(text, cell), /padding: 3px var\(--cell-x, 10px\);/, cell), assert.match(text, new RegExp(`\\n {2}${cell.replace(/[.[\]()']/g, '\\$&')} \\{[^}]*border-bottom: 1px solid var\\(--line\\);`), cell);
+    assert.match(rule(text, cell), new RegExp(`padding: 3px var\\(--cell-x, ${x}px\\);`), cell), assert.match(text, new RegExp(`\\n {2}${cell.replace(/[.[\]()']/g, '\\$&')} \\{[^}]*border-bottom: 1px solid var\\(--line\\);`), cell);
     assert.match(rule(text, picked), /background: var\(--accent\);\s*color: var\(--accent-text\);/);
     assert.doesNotMatch(rule(text, picked), /outline/);
   }
@@ -250,7 +251,7 @@ test('table list and grids share one pattern; thin marks never use the fill tone
   assert.match(rule(grid, '.mark'), /width: 1px;\s*padding: 0 6px;\s*text-align: center;/);
   const all = `${appCss()}\n${grid}`;
   assert.doesNotMatch(all, /(outline|border): [^;]*var\(--accent\)|\n\s*color: var\(--accent\);|border-bottom-color: var\(--accent\)/);
-  assert.match(rule(css('./app.css'), '.tabs button.active'), /border-bottom-color: var\(--mark\);/);
+  assert.match(rule(css('./app.css'), '.tabs button.active'), /border-bottom-color: var\(--mark\);/), assert.match(rule(css('./app.css'), '.tabs button'), /^(?![^]*font-weight)[^]*color: var\(--text\);/); // dono 10/12: todas na cor do texto, peso normal
 });
 
 // revisao 30/11: botoes sem negrito e com a borda dentro da largura; o nome que ordena a coluna com o foco visivel
@@ -270,7 +271,7 @@ test('catalog texts of the table list, the top bar and the Data tab', () => {
   // ordem do app: Access, SQLite, DuckDB
   const order = ['.accdb', '.sqlite', '.duckdb'].map((ext) => en['header.placeholder'].indexOf(ext));
   assert.ok(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), order.join(','));
-  assert.deepEqual([en['scope.table'], en['scope.all']], ['This table', 'All tables']);
+  assert.deepEqual([en['scope.table'], en['scope.all']], ['Current table', 'All tables']);
   assert.equal(en['data.showing'], '{table}: showing {shown} of {total} {total|row|rows}');
   const pt = (key, values) => CATALOG_PT[key].replace(/\{(\w+)\|([^|}]+)\|([^}]+)\}/g, (_, n, one, many) => (values[n] === '1' ? one : many)).replace(/\{(\w+)\}/g, (_, n) => values[n]);
   assert.equal(pt('data.range', { table: 'T', from: '1', to: '100', total: '36.804' }), 'T: linhas 1 a 100 de 36.804');

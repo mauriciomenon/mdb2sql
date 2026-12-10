@@ -105,12 +105,12 @@ pub(crate) struct SqliteFile {
 }
 
 impl SqliteFile {
-    // NIVEL BASICO: Abre o arquivo e lista as tabelas, sem copiar nenhuma. A ordem (bytes do nome) e a do SHOW TABLES do
-    // DuckDB depois da copia (teste sqlite_tables_load_on_demand)
+    // NIVEL BASICO: Abre o arquivo e lista as tabelas e as views (a view e copiada como tabela, como Python, Go e Zig a
+    // listam), sem copiar nenhuma. A ordem (bytes do nome) e a do SHOW TABLES do DuckDB depois da copia (teste sqlite_tables_load_on_demand)
     pub(crate) fn open(path: &Path) -> Result<Self, String> {
         let lite = open_read_only(path)?;
         let tables: Vec<String> = lite
-            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name")
+            .prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name")
             .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
             .map_err(|e| e.to_string())?;
         let copied = vec![false; tables.len()];

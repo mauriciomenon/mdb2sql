@@ -47,7 +47,7 @@ const TREE = [
   '  Sair  Ctrl+Q',
   'Editar >',
   '  Copiar valor  Ctrl+C',
-  '  Copiar linha  Ctrl+Shift+C',
+  '  Copiar linha',
   '  Copiar linha com cabeçalho',
   '  Copiar todo o Log',
   '  --',
@@ -58,28 +58,28 @@ const TREE = [
   '  Marcar ou desmarcar linha  Espaço',
   '  Desmarcar todas as linhas',
   'Exibir >',
-  '  Dados  Ctrl+1',
-  '  Schema  Ctrl+2',
-  '  SQL  Ctrl+3',
-  '  Pesquisa Avançada  Ctrl+4',
+  '  Dados',
+  '  Schema',
+  '  SQL',
+  '  Pesquisa Avançada',
   '  --',
   '  Linhas >',
   '    100',
   '    500',
   '    1000',
-  '  Colunas...',
+  '  Colunas',
   '  Pesquisar em >',
-  '    Esta tabela',
+  '    Tabela atual',
   '    Todas as tabelas',
   '  Só as linhas marcadas',
-  '  Ir para a lista de tabelas  Ctrl+T',
+  '  Ir para a lista de tabelas',
   '  Favoritar ou desfavoritar tabela  Ctrl+D',
   '  --',
   '  Executar SQL  Ctrl+Enter',
   '  Modelos...',
   '  Pesquisar termos  Enter',
   '  --',
-  '  Log  Ctrl+L',
+  '  Log',
   'Configurações >',
   '  Tema >',
   '    Sistema',
@@ -90,7 +90,7 @@ const TREE = [
   '    Português (Brasil)',
   '    Español',
   '  Escopo padrão da busca >',
-  '    Esta tabela',
+  '    Tabela atual',
   '    Todas as tabelas',
   '  Comparação dos termos >',
   '    Valor inteiro',
@@ -109,11 +109,11 @@ test('the menu tree is the agreed one, in this order', () => {
   assert.deepEqual(menuLines(EXPORT_MENU, pt), EXPORT);
   // ingles e espanhol: os itens novos com o texto combinado
   const en = menuLines(MENUS, translator('en'));
-  for (const line of ['  Open the typed path', '  Reopen  F5', '  Save  Ctrl+S', '  Save as...  Ctrl+Shift+S', '  Copy the whole log', '  Mark or unmark row  Space', '  Unmark all rows', '  Only marked rows', '  Go to the table list  Ctrl+T', '  Run SQL  Ctrl+Enter', '  Search terms  Enter', '  Advanced Search  Ctrl+4', '    Whole value', '    Contains', '    Advanced Search report >', '    All tables to CSV (one file per table)...', '    All-tables search result (Excel)...']) {
+  for (const line of ['  Open the typed path', '  Reopen  F5', '  Save  Ctrl+S', '  Save as...  Ctrl+Shift+S', '  Copy the whole log', '  Mark or unmark row  Space', '  Unmark all rows', '  Only marked rows', '  Go to the table list', '  Run SQL  Ctrl+Enter', '  Search terms  Enter', '  Advanced Search', '    Whole value', '    Contains', '    Advanced Search report >', '    All tables to CSV (one file per table)...', '    All-tables search result (Excel)...']) {
     assert.ok(en.includes(line), `en: ${line}`);
   }
   const es = menuLines(MENUS, translator('es'));
-  for (const line of ['  Abrir la ruta escrita', '  Guardar como...  Ctrl+Shift+S', '  Copiar todo el log', '  Marcar o desmarcar fila  Espacio', '  Desmarcar todas las filas', '  Solo las filas marcadas', '  Ir a la lista de tablas  Ctrl+T', '  Ejecutar SQL  Ctrl+Enter', '  Buscar términos  Enter', '  Búsqueda Avanzada  Ctrl+4', '  Comparación de términos >', '    Informe de la Búsqueda Avanzada >']) {
+  for (const line of ['  Abrir la ruta escrita', '  Guardar como...  Ctrl+Shift+S', '  Copiar todo el log', '  Marcar o desmarcar fila  Espacio', '  Desmarcar todas las filas', '  Solo las filas marcadas', '  Ir a la lista de tablas', '  Ejecutar SQL  Ctrl+Enter', '  Buscar términos  Enter', '  Búsqueda Avanzada', '  Comparación de términos >', '    Informe de la Búsqueda Avanzada >']) {
     assert.ok(es.includes(line), `es: ${line}`);
   }
 });

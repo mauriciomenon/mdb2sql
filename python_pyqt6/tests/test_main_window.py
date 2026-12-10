@@ -1,10 +1,11 @@
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
-from PyQt6.QtCore import QSettings, QSize, Qt
-from PyQt6.QtGui import QGuiApplication, QStandardItemModel, QTextCursor
-from PyQt6.QtWidgets import QAbstractButton, QApplication, QFileDialog, QLabel, QProgressDialog, QTableView, QWidget
+from PyQt6.QtCore import QMargins, QSettings, QSize, Qt
+from PyQt6.QtGui import QColor, QGuiApplication, QStandardItemModel, QTextCursor
+from PyQt6.QtWidgets import QAbstractButton, QApplication, QFileDialog, QLabel, QProgressDialog, QStyle, QStyleOptionMenuItem, QTableView, QTreeWidgetItem, QWidget
 
 from ui import theme
 from ui.dialogs import ColumnsDialog, grid_columns
@@ -59,11 +60,11 @@ def test_with_no_database_the_enabled_items_are_those_of_tauri(qtbot) -> None:
     assert enabled(win.menuBar()) == [
         "File", "File > Open...", "File > Reopen", "File > Exit", "Edit", "View", "View > Data", "View > Schema",
         "View > SQL", "View > Advanced Search", "View > Rows", "View > Rows > 100", "View > Rows > 500",
-        "View > Rows > 1000", "View > Search in", "View > Search in > This table", "View > Search in > All tables",
+        "View > Rows > 1000", "View > Search in", "View > Search in > Current table", "View > Search in > All tables",
         "View > Log", "Settings", "Settings > Theme", "Settings > Theme > System", "Settings > Theme > Light",
         "Settings > Theme > Dark", "Settings > Language", "Settings > Language > English",
         "Settings > Language > Português (Brasil)", "Settings > Language > Español", "Settings > Default search scope",
-        "Settings > Default search scope > This table", "Settings > Default search scope > All tables",
+        "Settings > Default search scope > Current table", "Settings > Default search scope > All tables",
         "Settings > Term matching", "Settings > Term matching > Whole value", "Settings > Term matching > Contains",
         "Settings > Show NULL", "Settings > Preferences...", "Help", "Help > About mdb2sql"]
     assert win.open_button.isEnabled() and not win.export_button.isEnabled()
@@ -183,8 +184,7 @@ def test_open_shows_the_list_and_the_first_table_before_the_row_counts(qtbot, pe
     assert [win.table_list.topLevelItem(i).text(1) for i in range(2)] == ["0", "3"]
 
 
-def test_closing_or_opening_another_file_stops_the_row_counts(qtbot, people_db: Path, tmp_path: Path,
-                                                              monkeypatch) -> None:
+def test_closing_or_opening_another_file_stops_the_row_counts(qtbot, people_db: Path, tmp_path: Path, monkeypatch) -> None:
     # a contagem em segundo plano e do arquivo aberto: abrir outro ou fechar a para, e o que ela devolver nao entra
     import time
 
@@ -276,8 +276,8 @@ def test_select_sort_search_and_copy(qtbot, window: MainWindow) -> None:
     (at, hint), (plain_at, plain_hint) = title(schema_head), title(plain.horizontalHeader())
     assert (at - plain_at, hint - plain_hint) == (6, 12)  # o titulo 6 px depois; a secao 6 px maior de cada lado
 
-    # PR 32 (bots): a pagina da aba Schema e a caixa WholeRows (schema_table.box); copiar ali nao copiava nada
-    window.tabs.setCurrentWidget(window.schema_table.box)
+    # PR 32 (bots): copiar na aba Schema nao copiava nada (a pagina era uma caixa em volta da grade; hoje e a grade)
+    window.tabs.setCurrentWidget(window.schema_table)
     first = window.schema_table.model().index(0, 0)
     window.schema_table.setCurrentIndex(first)
     QApplication.clipboard().setText("")
@@ -398,7 +398,7 @@ def test_narrow_window_wraps_the_data_bar_and_the_search_stretches(qtbot, window
 
 
 def test_data_tab_has_one_line_then_filters_grid_and_table_line(qtbot, window: MainWindow) -> None:
-    # aba Dados igual nas 4 (item 24): busca | Esta tabela | Todas as tabelas | Linhas | Colunas... numa linha so
+    # aba Dados igual nas 4 (item 24): busca | Tabela atual | Todas as tabelas | Linhas | Colunas numa linha so
     # (1280 px), a linha dos filtros so com filtro, a grade e a linha da tabela embaixo; nada mais
     _select_table(qtbot, window, "people")
     window.resize(1280, 800)
@@ -573,15 +573,15 @@ def test_menu_tree_is_the_same_in_the_four_versions(window: MainWindow) -> None:
         ("Export", export), "-", "Close Ctrl+W", "-", "Exit Ctrl+Q"]
     assert _tree(window.export_menu) == export  # o botao Exportar... abre o mesmo menu
     assert _tree(_menu(window, "&Edit")) == [
-        "Copy value Ctrl+C", "Copy row Ctrl+Shift+C", "Copy row with header", "Copy the whole log", "-",
+        "Copy value Ctrl+C", "Copy row", "Copy row with header", "Copy the whole log", "-",
         "Search Ctrl+F", "Filter by this value", "Clear filters", "-", "Mark or unmark row Space", "Unmark all rows"]
     assert _tree(_menu(window, "&View")) == [
-        "Data Ctrl+1", "Schema Ctrl+2", "SQL Ctrl+3", "Advanced Search Ctrl+4", "-", ("Rows", ["100", "500", "1000"]),
-        "Columns...", ("Search in", ["This table", "All tables"]), "Only marked rows", "Go to the table list Ctrl+T",
-        "Favorite or unfavorite table Ctrl+D", "-", "Run SQL Ctrl+Enter", "Templates...", "Search terms Enter", "-", "Log Ctrl+L"]
+        "Data", "Schema", "SQL", "Advanced Search", "-", ("Rows", ["100", "500", "1000"]),
+        "Columns", ("Search in", ["Current table", "All tables"]), "Only marked rows", "Go to the table list",
+        "Favorite or unfavorite table Ctrl+D", "-", "Run SQL Ctrl+Enter", "Templates...", "Search terms Enter", "-", "Log"]
     assert _tree(_menu(window, "&Settings")) == [
         ("Theme", ["System", "Light", "Dark"]), ("Language", ["English", "Português (Brasil)", "Español"]),
-        ("Default search scope", ["This table", "All tables"]), ("Term matching", ["Whole value", "Contains"]),
+        ("Default search scope", ["Current table", "All tables"]), ("Term matching", ["Whole value", "Contains"]),
         "Show NULL", "-", "Preferences..."]
     assert _tree(_menu(window, "&Help")) == ["About mdb2sql"]
     # sai o "Painel de tabelas" (Ctrl+B) e o X do painel: ele nao fecha
@@ -589,6 +589,16 @@ def test_menu_tree_is_the_same_in_the_four_versions(window: MainWindow) -> None:
 
     assert window.tables_dock.features() == QDockWidget.DockWidgetFeature.NoDockWidgetFeatures
     assert window.export_button.isEnabled()
+    # dono 10/12, menus do Tauri: itens de 29 px (a linha + 2 x 4 + a borda); seta (▸) apagada, bolinha e visto no traco fino
+    theme.apply(False)
+    menu, option, painter, pe = _menu(window, "&Settings"), QStyleOptionMenuItem(), Mock(), QStyle.PrimitiveElement
+    menu.setStyle(window.menu_style)  # !T: as in main.py, the sheet comes before the menu's own style
+    assert window.export_menu.testAttribute(Qt.WidgetAttribute.WA_SetStyle)  # todos os menus da janela, nao so a barra
+    assert menu.actionGeometry(menu.actions()[0]).height() == menu.fontMetrics().height() + 10
+    for element, check, mark, color in ((pe.PE_IndicatorArrowRight, 0, "▸", "muted"), (pe.PE_IndicatorMenuCheckMark, 1, "●", "mark"), (pe.PE_IndicatorMenuCheckMark, 2, "✓", "mark")):
+        option.checkType = QStyleOptionMenuItem.CheckType(check)
+        window.menu_style.drawPrimitive(element, option, painter, menu)
+        assert (painter.drawText.call_args.args[2], painter.setPen.call_args.args[0]) == (mark, QColor(theme.COLORS[False][color]))
 
 
 def test_schema_tab_is_called_schema_in_every_language(window: MainWindow) -> None:
@@ -605,13 +615,12 @@ def test_schema_tab_is_called_schema_in_every_language(window: MainWindow) -> No
 
 
 def test_terms_tab_is_called_advanced_search_in_every_language(window: MainWindow) -> None:
-    # 13 d): a aba, Exibir (Ctrl+4) e Exportar > Relatorio; o botao da aba e "Pesquisar" (BRIEF 21)
+    # 13 d): a aba, Exibir e Exportar > Relatorio; o botao da aba e "Pesquisar" (BRIEF 21)
     for code, tab, report, button in (("pt_BR", "Pesquisa Avançada", "Relatório da Pesquisa Avançada", "Pesquisar"),
                                       ("es", "Búsqueda Avanzada", "Informe de la Búsqueda Avanzada", "Buscar"),
                                       ("en", "Advanced Search", "Advanced Search report", "Search")):
         window.set_language(code)
         assert window.tabs.tabText(3) == tab == window.terms_tab_action.text().replace("&", "")
-        assert window.terms_tab_action.shortcut().toString() == "Ctrl+4"
         assert report in {a.text() for a in window.export_menu.actions()} and window.terms_run_button.text() == button
 
 
@@ -652,8 +661,7 @@ def test_advanced_search_layout(qtbot, window: MainWindow) -> None:
     assert [w.text() for w in top[1:]] == ["Clear", "Search"]
     assert [pos(w).x() for w in top] == sorted(pos(w).x() for w in top)
     assert len({w.mapTo(page, w.rect().center()).y() // 8 for w in top}) == 1
-    actions = [window.terms_prefs_button, window.terms_export_button, window.terms_copy_rows_button,
-               window.terms_save_button]
+    actions = [window.terms_prefs_button, window.terms_export_button, window.terms_copy_rows_button, window.terms_save_button]
     assert [b.text() for b in actions] == ["Preferences...", "Export...", "Copy Data", "Save"]
     assert [pos(w).x() for w in actions] == sorted(pos(w).x() for w in actions)
     order = [window.terms_label, window.terms_edit, window.terms_run_button, window.terms_summary,
@@ -673,8 +681,8 @@ def test_advanced_search_layout(qtbot, window: MainWindow) -> None:
 
 def test_top_strip_has_the_mockup_v8_positions(window: MainWindow) -> None:
     # revisao 1.4.1 c, mockup v8 (y a partir do topo da area interna): menu 0-30 e a linha; barra de cima ate 78 com o
-    # campo e os botoes de 29 px em y=40; lateral e abas abaixo dela, abas de 33 px em y=86; rotulo de 20 px em 134;
-    # caixa dos termos em 160. Em qualquer estilo e fonte (aqui o Fusion do offscreen; o exe usa o windows11)
+    # campo e os botoes de 29 px em y=40; lateral e abas abaixo dela, abas de 33 px em y=82 (dono 10/12; eram 86);
+    # rotulo de 20 px em 130; caixa dos termos em 156. Em qualquer estilo e fonte (aqui o Fusion do offscreen; o exe usa o windows11)
     window.resize(1280, 800)
     window.tabs.setCurrentWidget(window.terms_page)
     QApplication.processEvents()
@@ -689,63 +697,47 @@ def test_top_strip_has_the_mockup_v8_positions(window: MainWindow) -> None:
     assert {box(w) for w in (window.path_edit, window.open_button, window.export_button)} == {(40, 29)}
     assert box(window.tables_dock)[0] == box(window.stack)[0] == 78
     tabs = window.tabs.tabBar()
-    assert box(tabs)[0] == 86 and {tabs.tabRect(i).height() for i in range(tabs.count())} == {33}
-    assert box(window.terms_label) == (134, 20)
-    assert box(window.terms_edit) == (160, 170)
+    assert box(tabs)[0] == 82 and {tabs.tabRect(i).height() for i in range(tabs.count())} == {33}  # dono 10/12: 4 px (eram 8)
+    assert box(window.terms_label) == (130, 20)
+    assert box(window.terms_edit) == (156, 170)
 
 
-def test_enter_searches_and_ctrl_enter_breaks_the_line_in_the_terms_box(qtbot, window: MainWindow,
-                                                                        monkeypatch) -> None:
-    # BRIEF 21 (dono 26/11): Enter pesquisa; Ctrl+Enter quebra a linha
-    from PyQt6.QtTest import QTest
-
-    runs = []
-    monkeypatch.setattr(window, "run_terms", lambda: runs.append(1))
-    window.tabs.setCurrentWidget(window.terms_page)
-    window.terms_edit.setFocus()
-    window.terms_edit.setPlainText("a")
-    window.terms_edit.moveCursor(QTextCursor.MoveOperation.End)
-    QTest.keyClick(window.terms_edit, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
-    assert window.terms_edit.toPlainText() == "a\n" and runs == []
-    QTest.keyClick(window.terms_edit, Qt.Key.Key_Return)
-    assert runs == [1] and window.terms_edit.toPlainText() == "a\n"
-
-
-def test_terms_zero_lines_shift_enter_and_clear(qtbot, window: MainWindow, monkeypatch) -> None:
-    # revisao 29/11: "0 linhas de entrada" na caixa vazia; Limpar so com algo a limpar e desabilita as acoes do
-    # resultado; Shift+Enter quebra a linha (como nas outras 3), so o Enter sozinho pesquisa
+def test_terms_box_keys_zero_lines_and_clear(qtbot, window: MainWindow, monkeypatch) -> None:
+    # BRIEF 21 (dono 26/11): Enter pesquisa; Ctrl+Enter quebra a linha. Revisao 29/11: "0 linhas de entrada" na caixa
+    # vazia; Limpar so com algo a limpar e desabilita as acoes do resultado; Shift+Enter tambem quebra a linha (como
+    # nas outras 3), so o Enter sozinho pesquisa
     from PyQt6.QtTest import QTest
 
     runs = []
     monkeypatch.setattr(window, "run_terms", lambda: runs.append(1))
     window.tabs.setCurrentWidget(window.terms_page)
     assert window.terms_count.text() == "0 input lines · Whole value · All tables" and not window.terms_clear_button.isEnabled()
-    window.terms_edit.setPlainText("a")
-    window.terms_edit.moveCursor(QTextCursor.MoveOperation.End)
-    QTest.keyClick(window.terms_edit, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
-    # !T: a key without modifier after it: Qt keeps the last modifiers as the application state for the next tests
-    QTest.keyClick(window.terms_edit, Qt.Key.Key_End)
+    window.terms_edit.setFocus()
+    for done, modifier in enumerate((Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier)):
+        window.terms_edit.setPlainText("a")
+        window.terms_edit.moveCursor(QTextCursor.MoveOperation.End)
+        QTest.keyClick(window.terms_edit, Qt.Key.Key_Return, modifier)
+        assert window.terms_edit.toPlainText() == "a\n" and len(runs) == done and window.terms_clear_button.isEnabled()
+        # !T: a key without modifier after it: Qt keeps the last modifiers as the application state for the next tests
+        QTest.keyClick(window.terms_edit, Qt.Key.Key_Return)
+        assert len(runs) == done + 1 and window.terms_edit.toPlainText() == "a\n"
     assert QApplication.keyboardModifiers() == Qt.KeyboardModifier.NoModifier
-    assert window.terms_edit.toPlainText() == "a\n" and runs == [] and window.terms_clear_button.isEnabled()
     assert window.terms_count.text() == "1 input line · Whole value · All tables"  # a quebra no fim nao abre linha (como a colagem do Excel)
     window.terms_result = {"hits": [("people", {0: 1})], "terms": ["a"], "rows": {"people": 1}}
     window._update_export_actions()
-    assert all(b.isEnabled() for b in (window.terms_export_button, window.terms_copy_rows_button,
-                                       window.terms_save_button))
+    assert all(b.isEnabled() for b in (window.terms_export_button, window.terms_copy_rows_button, window.terms_save_button))
     window._clear_terms()  # o que a busca nova e a troca de banco chamam, nao so o botao Limpar
-    assert not any(b.isEnabled() for b in (window.terms_export_button, window.terms_copy_rows_button,
-                                           window.terms_save_button))
+    assert not any(b.isEnabled() for b in (window.terms_export_button, window.terms_copy_rows_button, window.terms_save_button))
     window.terms_result = {"hits": [], "terms": ["a"], "rows": {}}  # 0 tabelas achadas: nada a gravar nem copiar
     window._update_export_actions()
-    assert not any(b.isEnabled() for b in (window.terms_export_button, window.terms_copy_rows_button,
-                                           window.terms_save_button))
+    assert not any(b.isEnabled() for b in (window.terms_export_button, window.terms_copy_rows_button, window.terms_save_button))
     window.terms_clear_button.click()
     assert window.terms_edit.toPlainText() == "" and window.terms_result is None
     assert not window.terms_clear_button.isEnabled() and not window.terms_save_button.isEnabled()
 
 
 def test_terms_this_table_needs_an_open_table(qtbot, window: MainWindow) -> None:
-    # revisao 29/11: Pesquisar em "Esta tabela" sem tabela aberta nao pesquisa: Pesquisar e Ctrl+Enter desligados
+    # revisao 29/11: Pesquisar em "Tabela atual" sem tabela aberta nao pesquisa: Pesquisar e Ctrl+Enter desligados
     window.tabs.setCurrentWidget(window.terms_page)
     window.terms_edit.setPlainText("Ana")
     assert window.terms_run_button.isEnabled()  # Todas as tabelas
@@ -762,8 +754,7 @@ def test_terms_this_table_needs_an_open_table(qtbot, window: MainWindow) -> None
 
 @pytest.mark.parametrize(("language", "text"), [("en", "Search cancelled"), ("es", "Búsqueda cancelada"),
                                                 ("pt_BR", "Pesquisa cancelada")])
-def test_cancelled_advanced_search_shows_a_warning(qtbot, window: MainWindow, monkeypatch, language: str,
-                                                   text: str) -> None:
+def test_cancelled_advanced_search_shows_a_warning(qtbot, window: MainWindow, monkeypatch, language: str, text: str) -> None:
     # decisao 9 (01/12, igual nas 4): Pesquisa Avancada cancelada avisa "Pesquisa cancelada" (aviso, nao erro); ate
     # 1.4.0 a barra nao dizia nada
     from backend.export import Cancelled
@@ -789,7 +780,7 @@ def test_cancelled_advanced_search_shows_a_warning(qtbot, window: MainWindow, mo
 
 
 def test_terms_this_table_without_a_table_does_not_search(qtbot, window: MainWindow, monkeypatch) -> None:
-    # revisao 1.4.1: "Esta tabela" sem tabela aberta nao pesquisa por nenhum caminho (botao, Ctrl+Enter, Enter na
+    # revisao 1.4.1: "Tabela atual" sem tabela aberta nao pesquisa por nenhum caminho (botao, Ctrl+Enter, Enter na
     # caixa, chamada direta); o Enter da caixa chama run_terms sem passar pelo botao desligado
     from PyQt6.QtTest import QTest
 
@@ -851,7 +842,7 @@ def test_terms_preferences_apply_to_this_run_only(qtbot, window: MainWindow) -> 
     box.accept()
     assert window.match_actions["contains"].isChecked() and window.terms_scope_actions["table"].isChecked()
     # a contagem nao muda; "-" e a em branco viram termo; o modo ativo muda na hora
-    assert window.terms_count.text() == "4 input lines · Contains · This table"
+    assert window.terms_count.text() == "4 input lines · Contains · Current table"
     assert window._terms() == (["a", "-", "", "b"], 0)
     assert QSettings().value("terms_match", "whole") == "whole" and QSettings().value("terms_ignore_dash") is None
 
@@ -934,7 +925,7 @@ def test_copy_the_whole_log_in_spanish_says_log(window: MainWindow) -> None:
 
 
 def test_menu_items_are_disabled_like_their_buttons(qtbot, window: MainWindow) -> None:
-    # Linhas do menu = lista Linhas da aba Dados; Pesquisar em = Esta tabela | Todas as tabelas
+    # Linhas do menu = lista Linhas da aba Dados; Pesquisar em = Tabela atual | Todas as tabelas
     window.rows_actions[2].trigger()
     assert window.limit_combo.currentData() == 1000
     window.limit_combo.setCurrentIndex(0)
@@ -973,35 +964,71 @@ def test_theme_is_saved(qtbot, window: MainWindow, monkeypatch) -> None:
 
 
 def test_sorted_column_gets_room_for_the_arrow_in_grids_that_sort_without_reloading(window: MainWindow) -> None:
-    # item 16 (dono 05/12): colunas justas; a coluna em que o usuario clica para ordenar ganha o lugar da seta na hora
-    # (Schema, SQL e Pesquisa Avancada ordenam sem recarregar, entao nao passam de novo pelo ajuste das colunas)
+    # item 16 (dono 05/12): colunas justas. Dono 10/12: o lugar da seta e o respiro da direita de todo titulo (14 px, a
+    # seta a 3 px da linha), ja na largura: ordenar nao muda nenhuma (Schema, SQL e Pesquisa Avancada sem recarregar)
     view = window.schema_table
     window._fit_columns(view)
-    header = view.horizontalHeader()
-    assert view.columnWidth(0) < header.sectionSizeHint(0)
+    header, widths = view.horizontalHeader(), [view.columnWidth(c) for c in range(3)]
+    assert widths[0] >= header.fontMetrics().horizontalAdvance(view.model().headerData(0, Qt.Orientation.Horizontal)) + 11 + 14 + 1
     other = view.columnWidth(1)
     header.setSortIndicator(0, Qt.SortOrder.AscendingOrder)
-    assert view.columnWidth(0) >= header.sectionSizeHint(0)
-    assert view.columnWidth(1) == other  # so a ordenada muda (a ultima estica ate a borda)
+    assert [view.columnWidth(c) for c in range(3)] == widths and "subcontrol-position: center right; right: 3px;" in theme.SHEET
+    assert view.columnWidth(1) == other  # nenhuma muda (antes a ordenada crescia com o lugar do Qt)
 
 
-def test_grids_end_on_a_whole_row_at_any_height(window: MainWindow, qtbot) -> None:
-    # dono 05/12 (C7): a grade termina numa linha inteira em qualquer altura; a moldura fecha nela, a sobra fica embaixo
-    view = window.data_table
-    box = view.parentWidget()
-    row = view.verticalHeader().defaultSectionSize()
-    # item 8 (revisores 07/12): ja ao abrir a 1a tabela (o cabecalho chega com ela), sem redimensionar a janela
-    assert view.viewport().height() % row == 0 and 0 <= box.height() - view.height() < row
+def test_grids_fill_their_place_and_the_line_and_status_box_take_the_least_room(window: MainWindow) -> None:
+    # dono 10/12: a regra da linha inteira (C7) saiu: a grade ocupa o lugar todo (a ultima linha pode ficar cortada), nada
+    # sobra embaixo da linha da tabela, que fica a TIGHT da grade com as setas de 34 x 24 px; a barra e a caixa do Rust
+    view, stack, bar = window.data_table, window.data_stack, window.statusBar()
     assert view.horizontalScrollBarPolicy().name == "ScrollBarAlwaysOn" and "QScrollBar:horizontal {{ height: 5px;" in theme.SHEET
-    for height in (403, 371, 290, view.height() - view.viewport().height() + row // 2):  # PR 32: menos de 1 linha
-        box.resize(box.width(), height)
-        qtbot.waitUntil(lambda: view.viewport().height() % row == 0, timeout=2000)
-        assert (view.y(), view.width()) == (0, box.width()) and 0 <= box.height() - view.height() < row, height
-    for grid in (window.schema_table, window.sql_table, window.terms_table):
-        assert type(grid.parentWidget()) is type(box)
+    for height in (window.height(), 571, 490, 380):  # a 1a: ja ao abrir a 1a tabela, sem redimensionar (item 8, 07/12)
+        window.resize(window.width(), height)
+        line = [b.geometry() for b in window.page_buttons]
+        assert view.geometry() == stack.rect() and line[0].top() - stack.geometry().bottom() - 1 == theme.TIGHT == 4, height
+        assert {(b.width(), b.height()) for b in line} == {theme.PAGE_BUTTON} == {(34, 24)} and line[0].bottom() == window.data_page.rect().bottom(), height
+    assert not bar.isSizeGripEnabled() and not any(hasattr(g, "box") for g in (view, window.schema_table, window.sql_table, window.terms_table))
+    theme.apply(False)  # a moldura (a TIGHT do topo da barra, os itens dentro dela) e o texto apagado vem do tema
+    assert bar.contentsMargins() == QMargins(*theme.STATUS_INSIDE) and bar.grab().toImage().pixelColor(bar.width() // 2, theme.TIGHT).name() == "#d5d9e0"
+    assert {w.palette().windowText().color().name() for w in (window.status_label, window.reader_label)} == {theme.COLORS[False]["muted"]}
 
 
-def test_theme_uses_the_fixed_colors_of_the_four_versions(qapp) -> None:
+def test_sides_are_16_px_as_the_other_three(window: MainWindow, qtbot) -> None:
+    # dono 10/12: theme.SIDE dos lados nas 4 (caminho, filtro e tabelas; Exportar..., abas e grade, que encostava na borda;
+    # a caixa da barra de status, era STATUS_EDGE, com a seta onde estava), com a folha do app como ao abrir
+    theme.apply(True)
+    qtbot.wait(50)
+    left = {w.mapTo(window, w.rect().topLeft()).x() for w in (window.path_edit, window.table_filter, window.table_list)}
+    right = {window.width() - 1 - w.mapTo(window, w.rect().topRight()).x() for w in (window.export_button, window.tabs, window.data_table)}
+    bar, inside = window.statusBar().grab().toImage(), window.log_toggle.mapTo(window.statusBar(), window.log_toggle.rect().topLeft()).x()
+    edges = [bar.pixelColor(x, bar.height() // 2).name() == theme.COLORS[True]["border"] for x in (theme.SIDE - 1, theme.SIDE, bar.width() - 1 - theme.SIDE, bar.width() - theme.SIDE)]
+    assert (left, right, inside - theme.SIDE, edges) == ({16}, {theme.SIDE}, 7, [False, True, True, False])
+
+
+def test_mark_box_is_13_px_in_the_middle_of_its_cell_as_rust_and_go(window: MainWindow, qtbot) -> None:
+    # dono 10/12: a caixa de marcar quadrada de 13 px no meio da coluna, borda fina na cor de controle (a do estilo do
+    # Windows era redonda, maior e encostada na linha da esquerda); o clique na celula marca e desmarca
+    theme.apply(True)
+    _select_table(qtbot, window, "people")
+    view, index = window.data_table, window.data_proxy.index(1, window.table_model.mark_column())
+    cell, image = view.visualRect(index), view.viewport().grab().toImage()
+    edges = [x - cell.left() for x in range(cell.left(), cell.right() + 1) if image.pixelColor(x, cell.center().y()).name() == theme.COLORS[True]["control_border"]]
+    qtbot.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=cell.center())
+    assert edges == [(cell.width() - 13) // 2, (cell.width() - 13) // 2 + 12] and index.data(Qt.ItemDataRole.CheckStateRole) == Qt.CheckState.Checked
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="motor de letra do Windows")
+def test_text_is_smoothed_in_gray_as_webview2() -> None:
+    # dono 10/12 ("fontes levemente serrilhadas"): no Windows o main.py poe o FreeType do Qt, a letra em cinza como o WebView2
+    # do Go e do Rust; o DirectWrite (padrao do Qt) so faz ClearType, de bordas coloridas, e ignora o NoSubpixelAntialias
+    import subprocess
+    code = ("import sys; from PyQt6.QtGui import QColor, QImage, QPainter; from PyQt6.QtWidgets import QApplication; app = QApplication(['x', '-platform', sys.argv[1]]);"
+            " img = QImage(300, 30, QImage.Format.Format_RGB32); img.fill(QColor('black')); p = QPainter(img); f = app.font(); f.setPointSizeF(10.5); p.setFont(f);"
+            " p.setPen(QColor('white')); p.drawText(6, 21, 'ATIVOS Pesquisar'); p.end(); print(sum(len({c.red(), c.green(), c.blue()}) > 1 for c in (img.pixelColor(x, y) for x in range(300) for y in range(30))))")
+    colored = [int(subprocess.run([sys.executable, "-c", code, platform], capture_output=True, text=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW).stdout) for platform in ("windows", theme.WINDOWS_PLATFORM)]
+    assert colored[0] > 0 and colored[1] == 0 and 'os.environ.setdefault("QT_QPA_PLATFORM", WINDOWS_PLATFORM)' in Path(__file__).parents[1].joinpath("src/main.py").read_text("utf-8")
+
+
+def test_theme_uses_the_fixed_colors_of_the_four_versions(qapp, qtbot) -> None:
     # 1.5.2 (dono 05/12): as cores nao vem mais do Windows (o destaque saia no tom do sistema, quase ciano, e o fundo
     # no cinza dele). Destaque cheio no azul escuro com letra clara; traco fino (aba, foco) no azul claro; lista de
     # tabelas e grades com a mesma base, listra e linha tenue
@@ -1010,20 +1037,25 @@ def test_theme_uses_the_fixed_colors_of_the_four_versions(qapp) -> None:
     from ui.preferences import apply_theme
 
     role = QPalette.ColorRole
-    for name, window, base, stripe, fill, fill_text, mark, line in (
-            ("dark", "#1b1f24", "#1b1f24", "#262b32", "#2f5d8f", "#e6e9ed", "#5aa0f0", "#2c323a"),
-            ("light", "#f6f7f9", "#ffffff", "#f2f4f7", "#1a5fb4", "#ffffff", "#1a5fb4", "#d8dce2")):
+    for name, window, base, stripe, fill, fill_text, mark, line, control in (  # control: borda de botao/caixa, contraste 3
+            ("dark", "#1b1f24", "#1b1f24", "#262b32", "#2f5d8f", "#e6e9ed", "#5aa0f0", "#2c323a", "#677080"),
+            ("light", "#f6f7f9", "#ffffff", "#f2f4f7", "#1a5fb4", "#ffffff", "#1a5fb4", "#d8dce2", "#8690a0")):
         apply_theme(name)
         palette = QApplication.palette()
         assert [palette.color(r).name() for r in (role.Window, role.Base, role.AlternateBase, role.Highlight,
                                                   role.HighlightedText)] == [window, base, stripe, fill, fill_text]
         sheet = qapp.styleSheet()
-        assert f"tab:selected {{ color: {palette.color(role.Text).name()}; border-bottom-color: {mark}; }}" in sheet
+        assert f"tab {{ background: transparent; color: {palette.color(role.Text).name()};" in sheet and "font-weight" not in sheet  # abas: dono 10/12
         assert f"gridline-color: {line};" in sheet
         assert f"border-bottom: 1px solid {line}; border-right: 1px solid {line};" in sheet
         assert f"QTableView::item:selected {{ background: {fill}; color: {fill_text}; }}" in sheet  # C5: celula cheia
         assert f"checked {{ background: {fill}; color: {fill_text}; border-color: {fill}; }}" in sheet
-        assert f"hover {{ border-color: {mark}; }}" in sheet
+        assert f"hover {{ border-color: {mark}; }}" in sheet and sheet.count(f"border: 1px solid {control};") == 2  # botao/caixa
+    qtbot.addWidget(win := MainWindow())  # dono 10/12: com a folha o menu, a lista, as grades e a barra iam a 9 pt
+    win.show()
+    assert {w.font().pointSizeF() for w in (win.menuBar(), win.table_list, win.data_table, win.statusBar())} == {theme.FONTS["font"]}
+    row = win.table_list.visualItemRect(QTreeWidgetItem(win.table_list, ["ATIVOS", "150"])).height()  # lista = grade, 10/12
+    assert row == win.data_table.verticalHeader().defaultSectionSize()
 
 def test_theme_change_restyles_the_table_list_and_the_alerts(qtbot, window: MainWindow, monkeypatch) -> None:
     # trocar escuro <-> claro muda tudo (a lista de tabelas ficava escura no claro: a folha de estilo guardava a
@@ -1128,10 +1160,10 @@ def test_selected_cell_text_uses_the_highlighted_text_color(window: MainWindow) 
 
 def test_search_all_tables_and_open_one(qtbot, window: MainWindow) -> None:
     # controle de duas opcoes junto ao campo; padrao: esta tabela
-    scope_texts = ("This table", "All tables")
+    scope_texts = ("Current table", "All tables")
     buttons = [b for b in window.findChildren(QAbstractButton) if b.isVisible() and b.text() in scope_texts]
-    assert sorted(b.text() for b in buttons) == ["All tables", "This table"] and all(b.isCheckable() for b in buttons)
-    assert window.scope_actions["table"].isChecked() and window.data_stack.currentWidget() is window.data_table.box
+    assert sorted(b.text() for b in buttons) == ["All tables", "Current table"] and all(b.isCheckable() for b in buttons)
+    assert window.scope_actions["table"].isChecked() and window.data_stack.currentWidget() is window.data_table
 
     window.scope_actions["all"].trigger()
     window.search_edit.setText("ANA")  # 300 ms depois: lista das tabelas com linhas encontradas no lugar da grade
@@ -1144,7 +1176,7 @@ def test_search_all_tables_and_open_one(qtbot, window: MainWindow) -> None:
     window.found_list.itemClicked.emit(window.found_list.item(0))
     qtbot.waitUntil(lambda: window.loaded_table is not None and window.loaded_table[0] == "people"
                     and window._busy == 0, timeout=30000)
-    assert window.scope_actions["table"].isChecked() and window.data_stack.currentWidget() is window.data_table.box
+    assert window.scope_actions["table"].isChecked() and window.data_stack.currentWidget() is window.data_table
     assert _column(window, 1) == ["Ana"]
     assert window.info_label.text() == "people: row 1 of 1 found"
 
@@ -1161,7 +1193,7 @@ def test_search_all_tables_and_open_one(qtbot, window: MainWindow) -> None:
 
 def test_data_search_starts_in_all_tables(qtbot, tmp_path: Path) -> None:
     # BRIEF 18 a: sem nada gravado, a busca da aba Dados comeca em Todas as tabelas: o texto que so existe em outras
-    # tabelas aparece com a 1a tabela aberta, sem mexer em nada (com Esta tabela o dono nao achava nada)
+    # tabelas aparece com a 1a tabela aberta, sem mexer em nada (com Tabela atual o dono nao achava nada)
     import duckdb
 
     QSettings().remove("search_scope")  # o padrao de fabrica
@@ -1456,8 +1488,7 @@ def test_save_and_export_actions_write_files_next_to_source(qtbot, window: MainW
     qtbot.waitUntil(lambda: not window.findChildren(QProgressDialog), timeout=5000)
 
 
-def test_schema_all_tables_csv_and_search_result_exports(qtbot, window: MainWindow, people_db: Path,
-                                                         monkeypatch) -> None:
+def test_schema_all_tables_csv_and_search_result_exports(qtbot, window: MainWindow, people_db: Path, monkeypatch) -> None:
     # Exportar: esquema da tabela (<tabela>_schema), do banco (<banco>_schema), todas as tabelas em CSV (pasta, uma
     # pergunta para os que ja existem) e o resultado da busca em todas as tabelas (<banco>_busca.xlsx)
     import openpyxl
@@ -1516,8 +1547,7 @@ def test_overwrite_many_question_has_the_right_plural(qtbot, window: MainWindow)
     for count in (1, 3):
         QTimer.singleShot(0, answer)
         assert window.ask_overwrite_many(count) is False
-    assert seen == ["1 file already exists in this folder. Replace it?",
-                    "3 files already exist in this folder. Replace them?"]
+    assert seen == ["1 file already exists in this folder. Replace it?", "3 files already exist in this folder. Replace them?"]
 
 
 @pytest.mark.parametrize(("language", "title", "running"), [("en", "Save", "Saving to people.sqlite"),
@@ -1604,16 +1634,14 @@ def test_favorite_tables_go_to_the_top_in_alphabetical_order(qtbot, tmp_path: Pa
     assert [win.table_list.topLevelItem(i).isHidden() for i in range(4)] == [True, True, False, True]
 
     win.open_database(second)  # outro arquivo: as favoritas pelo nome; t_a e t_d nao existem nele
-    qtbot.waitUntil(lambda: win.current_db_path == second and win.loaded_table is not None and win._busy == 0,
-                    timeout=30000)
+    qtbot.waitUntil(lambda: win.current_db_path == second and win.loaded_table is not None and win._busy == 0, timeout=30000)
     assert shown() == ["★ t_b", "other"] and win.loaded_table[0] == "t_b"  # a primeira da lista abre
     win.reload_action.trigger()  # F5 mantem
     qtbot.waitUntil(lambda: win._busy == 0 and win.loaded_table is not None, timeout=30000)
     assert shown() == ["★ t_b", "other"]
     win.release_database()
     win.open_database(first)
-    qtbot.waitUntil(lambda: win.current_db_path == first and win.loaded_table is not None and win._busy == 0,
-                    timeout=30000)
+    qtbot.waitUntil(lambda: win.current_db_path == first and win.loaded_table is not None and win._busy == 0, timeout=30000)
     assert shown() == ["★ t_a", "★ t_b", "★ t_d", "t_c"]
     assert not [key for key in QSettings().allKeys() if "fav" in key.lower()]  # nada nas configuracoes
 
@@ -1708,11 +1736,11 @@ def test_scope_change_keeps_the_page_and_the_line_always_names_the_rows_shown(qt
         action.trigger()
         qtbot.wait(10)
         assert shown() == ("big: rows 101 to 200 of 1,050", "101")
-        assert win.data_stack.currentWidget() is win.data_table.box
+        assert win.data_stack.currentWidget() is win.data_table
     assert win._table_request == request and following.isEnabled()  # nada recarregado: a pagina ficou
 
     def agree() -> None:
-        qtbot.waitUntil(lambda: win._busy == 0 and win.data_stack.currentWidget() is win.data_table.box
+        qtbot.waitUntil(lambda: win._busy == 0 and win.data_stack.currentWidget() is win.data_table
                         and bool(re.search(r"rows ([\d,]+) to", win.info_label.text())), timeout=30000)
         first = re.search(r"rows ([\d,]+) to", win.info_label.text())[1].replace(",", "")
         assert win.data_proxy.index(0, 0).data() == first
@@ -1851,13 +1879,13 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
     assert (win.sql_run_button.isEnabled(), win.run_sql_action.isEnabled()) == (True, True)
     win.sql_edit.setPlainText("  \n")
     assert (win.sql_run_button.isEnabled(), win.run_sql_action.isEnabled()) == (False, False)
-    assert win.tabs.tabText(3) == "Advanced Search" and win.terms_tab_action.shortcut().toString() == "Ctrl+4"
+    assert win.tabs.tabText(3) == "Advanced Search"
     win.terms_tab_action.trigger()
     assert win.tabs.currentWidget() is win.terms_page
-    # Ctrl+Enter na aba Termos pesquisa os termos; o do SQL so vale fora dela
-    # o menu do SQL mostra Ctrl+Enter e o dos termos Enter (o da caixa); Ctrl com o Enter principal (Return) tambem vale
-    for action in (win.run_terms_action, win.run_sql_action):
-        assert [k.toString() for k in action.shortcuts()] == ["Ctrl+Enter", "Ctrl+Return"]
+    # dono 10/12: Ctrl+Enter (e Ctrl+Return) so na caixa do SQL; Pesquisar termos sem atalho; no caminho ele nao faz o Enter
+    assert [k.toString() for k in win.run_sql_action.shortcuts()] == ["Ctrl+Enter", "Ctrl+Return"] and not win.run_terms_action.shortcuts() and win.run_sql_action.shortcutContext() == Qt.ShortcutContext.WidgetWithChildrenShortcut
+    with qtbot.assertNotEmitted(win.path_edit.returnPressed):
+        qtbot.keyClick(win.path_edit, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
     assert not win.run_sql_action.isEnabled() and not win.run_terms_action.isEnabled()  # caixa vazia
     win.terms_edit.setPlainText("PNTNAM\nu9a\n\n turbina cgi \nU9A\n")
     assert win.terms_count.text() == "5 input lines · Whole value · All tables"  # as linhas da caixa, a em branco e a repetida incluidas (BRIEF 22)
@@ -1875,8 +1903,7 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
     # UI Automation seleciona o item sem torna-lo o atual: a grade segue a selecao
     from PyQt6.QtCore import QItemSelectionModel
 
-    win.terms_found.selectionModel().select(win.terms_found.model().index(1, 0),
-                                            QItemSelectionModel.SelectionFlag.ClearAndSelect)
+    win.terms_found.selectionModel().select(win.terms_found.model().index(1, 0), QItemSelectionModel.SelectionFlag.ClearAndSelect)
     assert win.progress.isHidden() and win.terms_model.columns == ["txt"]  # a grade fica; a espera so depois de 1 s
     win.busy_timer.timeout.emit()
     assert win.terms_info.text() == "Loading pts" and win.progress.isVisible()
@@ -1981,7 +2008,7 @@ def test_terms_grid_and_copy_with_a_table_column_named_like_the_term_column(qtbo
 
 def test_advanced_search_starts_in_all_tables_whatever_the_data_tab_scope(qtbot, tmp_path: Path) -> None:
     # BRIEF 17: o dono colou do Excel (CRLF) termos que estao em 2 tabelas, com a 1a tabela aberta e a aba Dados em
-    # Esta tabela (o padrao), e Pesquisar termos sem mexer em nada nao achava nada (so a 1a tabela era pesquisada)
+    # Tabela atual (o padrao), e Pesquisar termos sem mexer em nada nao achava nada (so a 1a tabela era pesquisada)
     import duckdb
 
     db_file = tmp_path / "plant.duckdb"
@@ -2002,15 +2029,14 @@ def test_advanced_search_starts_in_all_tables_whatever_the_data_tab_scope(qtbot,
     qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and win.terms_result is not None, timeout=30000)
     assert [(t, sum(c.values())) for t, c in win.terms_result["hits"]] == [("soeqid", 2), ("sostat", 2)]
     assert win.terms_summary.text() == "2 of 2 terms found: 4 rows in 2 tables"
-    # Esta tabela: o resumo diz onde pesquisou
+    # Tabela atual: o resumo diz onde pesquisou
     win.terms_scope_actions["table"].trigger()
     win.terms_run_button.click()
     qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and win.terms_result is not None, timeout=30000)
     assert win.terms_summary.text() == "0 of 2 terms found: 0 rows in 0 tables (only in accu)"
 
 
-def test_export_of_a_subset_asks_whole_table_or_found_rows(qtbot, window: MainWindow, people_db: Path,
-                                                           monkeypatch) -> None:
+def test_export_of_a_subset_asks_whole_table_or_found_rows(qtbot, window: MainWindow, people_db: Path, monkeypatch) -> None:
     # igual nas 4 versoes: a grade mostra parte da tabela (pesquisa ou filtro por valor): "Tabela inteira" ou "So as N
     # linhas encontradas" (Cancelar nao grava)
     import csv
@@ -2122,8 +2148,8 @@ def test_column_headers_and_table_names_are_not_cut(qtbot, tmp_path: Path) -> No
     for column, name in enumerate(win.table_model.columns[:3]):
         # largura da secao >= largura do nome da coluna (o valor 1 e curto: so o nome define a largura)
         assert win.data_table.columnWidth(column) >= metrics.horizontalAdvance(name), name
-        # dono 07/12: o lugar da seta em toda coluna da aba Dados (sectionSizeHint), o titulo nunca cortado
-        assert win.data_table.columnWidth(column) >= header.sectionSizeHint(column), name
+        # dono 07/12: o lugar da seta em toda coluna da aba Dados, o titulo nunca cortado (dono 10/12: 5 + nome + 14 + a linha)
+        assert win.data_table.columnWidth(column) >= metrics.horizontalAdvance(name) + theme.HEADER_X + 14 + 1, name
         assert win.table_model.headerData(column, Qt.Orientation.Horizontal, Qt.ItemDataRole.ToolTipRole).startswith(name)
     for column in (1, -1):  # ordenar e voltar a ordem da tabela: nenhuma largura muda
         _reloaded(qtbot, win, lambda c=column: header.setSortIndicator(c, Qt.SortOrder.AscendingOrder))
@@ -2187,7 +2213,7 @@ def test_another_file_starts_without_search_and_with_the_default_scope(qtbot, wi
                     and window._busy == 0, timeout=30000)
 
     assert window.search_edit.text() == "" and window.table_filter.text() == ""
-    assert window.scope_actions["table"].isChecked() and window.data_stack.currentWidget() is window.data_table.box
+    assert window.scope_actions["table"].isChecked() and window.data_stack.currentWidget() is window.data_table
     assert not window.table_list.topLevelItem(0).isHidden() and window.loaded_search == ""
 
 
@@ -2199,7 +2225,7 @@ def test_nothing_duplicated(qtbot, points_window: MainWindow) -> None:
 
     buttons = _texts(b for b in win.findChildren(QAbstractButton) if b.isVisible())
     assert _repeated(buttons) == []
-    assert buttons.count("Export...") == 1 and buttons.count("Columns...") == 1 and buttons.count("Clear filters") == 1
+    assert buttons.count("Export...") == 1 and buttons.count("Columns") == 1 and buttons.count("Clear filters") == 1
     assert "Open..." in buttons and "Browse..." not in buttons  # linha de cima: Abrir... / Exportar... (BRIEF 14)
     # nenhum item repetido dentro de um menu (os formatos CSV... / Excel (.xlsx)... se repetem em submenus diferentes)
     menus = [a.menu() for a in win.menuBar().actions()]
@@ -2346,7 +2372,7 @@ def test_header_menu_fits_hides_and_shows_columns(qtbot, window: MainWindow) -> 
     _select_table(qtbot, window, "people")
     menu = window.header_menu(2)
     assert [a.text() for a in menu.actions() if not a.isSeparator()] == [
-        "Size column to fit", "Size all columns to fit", "Hide this column", "Columns...", "Show all columns",
+        "Size column to fit", "Size all columns to fit", "Hide this column", "Columns", "Show all columns",
         "id", "name", "score",
     ]
     assert all(a.isCheckable() and a.isChecked() for a in menu.actions()[-3:])  # marca = visivel
@@ -2366,8 +2392,8 @@ def test_header_menu_fits_hides_and_shows_columns(qtbot, window: MainWindow) -> 
     window.data_table.sortByColumn(0, Qt.SortOrder.DescendingOrder)
     table.setColumnWidth(0, narrow)
     table.setColumnWidth(1, narrow)
-    # dono 07/12: na aba Dados o lugar da seta fica em toda coluna: ajustar da a mesma largura com e sem ordem
-    with_arrow = table.horizontalHeader().sectionSizeHint(0)
+    # dono 07/12: o lugar da seta em toda coluna, ajustar da a mesma largura com e sem ordem; 10/12: "id" + 5 + 14 + a linha
+    with_arrow = table.horizontalHeader().fontMetrics().horizontalAdvance("id") + theme.HEADER_X + 14 + 1
     assert with_arrow == fitted[0] and with_arrow > narrow
     _header_action(window, 0, "Size column to fit").trigger()
     assert [table.columnWidth(c) for c in range(2)] == [with_arrow, narrow]
@@ -2417,7 +2443,7 @@ def test_sql_header_menu_hides_until_the_next_query(qtbot, window: MainWindow) -
     qtbot.waitUntil(lambda: window.sql_model.rowCount() == 3, timeout=30000)
     texts = [a.text() for a in window.header_menu(0, window.sql_table).actions() if not a.isSeparator()]
     assert texts == ["Size column to fit", "Size all columns to fit", "Hide this column", "Show all columns",
-                     "id", "name"]  # sem "Colunas...": o dialogo e da aba Data
+                     "id", "name"]  # sem "Colunas": o dialogo e da aba Data
 
     _header_action(window, 0, "id", window.sql_table).trigger()
     assert window.sql_table.isColumnHidden(0) and not window.sql_table.isColumnHidden(1)

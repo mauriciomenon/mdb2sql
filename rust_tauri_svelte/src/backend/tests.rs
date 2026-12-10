@@ -414,13 +414,14 @@ mod tests {
         lite.execute_batch(
             "CREATE TABLE b (k INTEGER); INSERT INTO b VALUES (1), (2);
              CREATE TABLE \"A\" (x INTEGER, g INTEGER GENERATED ALWAYS AS (x * 10), y TEXT); INSERT INTO \"A\" (x, y) VALUES (1, 'um');
-             CREATE TABLE \"Ção\" (v TEXT); CREATE TABLE a_2 (v TEXT); CREATE TABLE \"Zeta\" (v TEXT);",
+             CREATE TABLE \"Ção\" (v TEXT); CREATE TABLE a_2 (v TEXT); CREATE TABLE \"Zeta\" (v TEXT);
+             CREATE VIEW vb AS SELECT k FROM b WHERE k > 1;",
         )
         .unwrap();
         let manager = DBManager::new();
         assert_eq!(manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap().source, "SQLite");
         let listed = manager.list_tables().unwrap();
-        assert_eq!(listed, ["A", "Zeta", "a_2", "b", "Ção"]);
+        assert_eq!(listed, ["A", "Zeta", "a_2", "b", "vb", "Ção"]);
         // b ainda nao foi lida: a linha gravada no arquivo depois da abertura aparece quando a tabela abre
         lite.execute_batch("INSERT INTO b VALUES (3)").unwrap();
         assert_eq!(manager.get_row_count("b", &[], "").unwrap(), 3);
@@ -433,6 +434,9 @@ mod tests {
         assert_eq!(manager.run_sql("SELECT count(*) AS n FROM \"Zeta\"", 10).unwrap().rows[0]["n"], json!(0));
         assert_eq!(list_tables(&manager.export_connection(&mut ok_progress()).unwrap()).unwrap(), listed);
         assert_eq!(manager.list_tables().unwrap(), listed);
+        // 1.5.3: a view vb (b com k > 1: 2, 3, 4 no arquivo) e uma tabela como em Python, Go e Zig: contada, tipo declarado, pesquisa
+        assert_eq!((manager.table_rows(&listed).unwrap()[4], manager.get_table_schema("vb").unwrap()[0].col_type.as_str()), (Some(3), "BIGINT"));
+        assert_eq!(manager.search_tables("4", &|| false).unwrap().into_iter().map(|f| (f.table, f.count)).collect::<Vec<_>>(), [("vb".to_string(), 1)]);
     }
 
     // onda 2 (2.1): a coluna Linhas e contada depois da abertura, fora do lock: o SQLite no proprio arquivo (sem copiar
@@ -1459,7 +1463,7 @@ mod tests {
         assert_eq!(rest, [(0, 3, "t2".to_string()), (1, 3, "t3".to_string()), (2, 3, "t4".to_string())]);
     }
 
-    // 1.4.2: a Pesquisa Avancada num SQLite mostra a copia e, em "Esta tabela", copia so ela (as outras ficam para depois)
+    // 1.4.2: a Pesquisa Avancada num SQLite mostra a copia e, em "Tabela atual", copia so ela (as outras ficam para depois)
     #[test]
     fn the_terms_search_shows_the_sqlite_copy_too() {
         let dir = tempdir().unwrap();

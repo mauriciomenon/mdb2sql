@@ -18,10 +18,7 @@ from shared.i18n import tr
 
 APP_NAME = "mdb2sql"
 STACK = "Python"  # nome curto, usado no titulo da janela; a stack completa fica no Sobre
-LINKS = (
-    ("GitHub", "https://github.com/mauriciomenon/mdb2sql"),
-    ("GitLab", "https://gitlab.com/mauricio.menon/mdb2sql"),
-)
+LINKS = (("GitHub", "https://github.com/mauriciomenon/mdb2sql"), ("GitLab", "https://gitlab.com/mauricio.menon/mdb2sql"))
 
 
 def _bundle() -> Path | None:

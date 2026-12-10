@@ -62,7 +62,7 @@ async function open(t) {
 // a menubar menu or the Export... button, then each submenu of the path and its last item
 function pick(button, ...path) {
   fireEvent.click(screen.getByRole('button', { name: button }));
-  const item = (text) => screen.getAllByRole('menuitem').find((e) => e.textContent.replace(/^✓/, '').startsWith(text));
+  const item = (text) => screen.getAllByRole('menuitem').find((e) => e.textContent.replace(/^[✓●]/, '').startsWith(text));
   for (const name of path.slice(0, -1)) fireEvent.mouseEnter(item(name));
   fireEvent.click(item(path.at(-1)));
 }
@@ -86,7 +86,7 @@ describe('dialog layout in Edge', () => {
     expect(found).toEqual([]);
   });
 
-  it('About, Columns..., the two Preferences, the progress window and the questions on exit', async () => {
+  it('About, Columns, the two Preferences, the progress window and the questions on exit', async () => {
     const t = (key, ...args) => translate('en', key, ...args);
     let finish;
     mount('en', {
@@ -116,8 +116,8 @@ describe('dialog layout in Edge', () => {
     expect(problems(await dialog(t('exportAsk.title')))).toEqual([]); // the progress window
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
     expect(problems(await dialog(t('exportRun.title')))).toEqual([]);
-    fireEvent.click(screen.getByRole('button', { name: t('menu.exit') }));
-    expect(problems(await dialog(t('exit.title')))).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: t('menu.exit') })); // owner 10/12: exit text in 460 px as the other 3; the default's ring 3 px off it
+    const exit = await dialog(t('exit.title')); expect([problems(exit), exit.getBoundingClientRect().width, getComputedStyle(document.activeElement).outlineOffset]).toEqual([[], 502, '3px']);
   });
 
   // owner 01/12: in a joined group (the scope segments, the table lists) the focus ring was cut at the seam by the
@@ -138,6 +138,21 @@ describe('dialog layout in Edge', () => {
     const item = screen.getAllByRole('menuitem')[0];
     item.focus();
     expect([getComputedStyle(item).outlineStyle, getComputedStyle(item).backgroundColor !== 'rgba(0, 0, 0, 0)']).toEqual(['none', true]);
+  });
+
+  // owner 10/12, the menus of Tauri (measured there): items of 29 px, no mark on the open tab, the dot in the mark color
+  // on the choice, the muted arrow 13 px from the right end of a submenu item
+  it('draws the menus as Tauri: 29 px items, the dot of a choice, the muted arrow, no mark on the open tab', async () => {
+    mount('en');
+    await open((key) => translate('en', key));
+    fireEvent.click(screen.getByRole('button', { name: 'View' }));
+    const items = [...document.querySelectorAll('.dropdown [role^="menuitem"]')];
+    const arrow = document.querySelector('.dropdown .sub-arrow');
+    fireEvent.mouseEnter(arrow.parentElement);
+    const dot = document.querySelector('.dropdown.sub [aria-checked="true"] .check');
+    const [ends, color] = [arrow.parentElement.getBoundingClientRect().right - arrow.getBoundingClientRect().right, (el) => getComputedStyle(el).color];
+    expect([[...new Set(items.map((b) => b.getBoundingClientRect().height))], items[0].querySelector('.check').textContent, dot.textContent, color(dot), arrow.textContent, color(arrow), ends])
+      .toEqual([[29], '', '●', 'rgb(26, 95, 180)', '▸', 'rgb(93, 103, 120)', 13]);
   });
 
   // as Tauri db48ca4: at 1280 x 800 (a 1264 x 761 page) and 720 wide the Advanced Search tab fits, the not-found box and
@@ -165,5 +180,28 @@ describe('dialog layout in Edge', () => {
     const labelBad = label.bottom > document.querySelector('.terms-text').getBoundingClientRect().top + 0.5 || (width === 1264 && label.height > 20.5);
     await page.viewport(1280, 800);
     expect([below.filter((d) => d > 0.5), sideways, labelBad]).toEqual([[], false, false]);
+  });
+
+  // safeguards 1.5.3 (F17): the boxes and options of Columns and of both Preferences are 13 px; the exit question (pt-BR, a short
+  // name) is 502 px wide with its text in ONE line (the same box in en and es takes 2 lines at 460 px of text)
+  it('draws the boxes of the dialogs at 13 px and the exit question at 502 px with one line of text', async () => {
+    const t = (key, ...args) => translate('pt-BR', key, ...args);
+    mount('pt-BR', { PendingConversion: async () => 'mdb2sql_test.accdb' });
+    await open(t);
+    const boxes = (d) => [...new Set([...d.querySelectorAll('input[type=checkbox], input[type=radio]')].map((i) => `${i.offsetWidth}x${i.offsetHeight}`))];
+    fireEvent.click(screen.getByRole('button', { name: t('cols.button') })); const cols = boxes(await dialog(t('cols.title', 'RANGER_SOACCU'))); fireEvent.keyDown(window, { key: 'Escape' });
+    pick(t('menu.settings'), t('menu.preferences')); const prefs = boxes(await dialog(t('prefs.title'))); fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
+    const exit = await dialog(t('exit.title'));
+    expect([cols, prefs, Math.round(exit.getBoundingClientRect().width), Math.round(exit.querySelector('p').getBoundingClientRect().height), Math.round(exit.getBoundingClientRect().height)]).toEqual([['13x13'], ['13x13'], 502, 20, 130]);
+  });
+
+  // safeguards 1.5.3 (F50): Tab reaches the scope pair, Rows, Columns, the page arrows and the Log arrow, one focus ring at a time
+  it('reaches the scope, Rows, Columns, the page arrows and the Log arrow with Tab, with one focus ring at a time', async () => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    mount('en'); await open(t); await userEvent.keyboard('{Shift}');
+    const [seen, rings] = [[], new Set()];
+    for (let i = 0; i < 40; i++) { await userEvent.keyboard('{Tab}'); const a = document.activeElement; seen.push(a.getAttribute('aria-label') ?? (a.tagName === 'SELECT' ? 'Rows' : a.textContent.trim())); if (a !== document.body) rings.add(document.querySelectorAll(":focus-visible").length); }
+    expect([['Current table', 'All tables', 'Rows', 'Columns', 'Next page', 'Show the log'].filter((n) => !seen.includes(n)), rings]).toEqual([[], new Set([1])]);
   });
 });

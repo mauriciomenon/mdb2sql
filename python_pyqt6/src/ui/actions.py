@@ -15,8 +15,7 @@ from ui.preferences import MATCHES, SCOPES, THEMES
 class Actions:
     """Acoes e atalhos."""
 
-    def _action(self, key: str, slot: Callable, shortcut: QKeySequence | str | None = None,
-                checkable: bool = False) -> QAction:
+    def _action(self, key: str, slot: Callable, shortcut: QKeySequence | str | None = None, checkable: bool = False) -> QAction:
         action = QAction(self, checkable=checkable)
         self._t(action.setText, key)
         if shortcut is not None:
@@ -65,8 +64,7 @@ class Actions:
         self.copy_action = self._action("action.copy_value", self.copy_selection, QKeySequence.StandardKey.Copy)
         # !T: Scoped to the tables so Ctrl+C keeps working in the text fields
         self.copy_action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-        self.copy_row_action = self._action("action.copy_row", lambda: self.copy_rows(), "Ctrl+Shift+C")
-        self.copy_row_action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.copy_row_action = self._action("action.copy_row", lambda: self.copy_rows())
         self.copy_row_header_action = self._action("action.copy_row_header", lambda: self.copy_rows(header=True))
 
         # clique direito numa celula da aba Data: filtro coluna = valor feito na consulta ao banco
@@ -79,25 +77,23 @@ class Actions:
         self._t(self.columns_action.setToolTip, "tip.columns")
 
         self.find_action = self._action("action.find", self._focus_search, QKeySequence.StandardKey.Find)
-        self.tables_action = self._action("action.go_tables", self._focus_tables, "Ctrl+T")
+        self.tables_action = self._action("action.go_tables", self._focus_tables)
         self.favorite_action = self._action("action.fav_toggle", lambda: self.toggle_favorite(), "Ctrl+D")
-        self.data_tab_action = self._action("tab.data_menu", lambda: self.tabs.setCurrentIndex(0), "Ctrl+1")
-        self.schema_tab_action = self._action("tab.schema_menu", lambda: self.tabs.setCurrentIndex(1), "Ctrl+2")
-        self.sql_tab_action = self._action("tab.sql_menu", self._focus_sql, "Ctrl+3")
-        self.run_sql_action = self._action("action.run_sql", self.run_sql, "Ctrl+Return")
+        self.data_tab_action = self._action("tab.data_menu", lambda: self.tabs.setCurrentIndex(0))
+        self.schema_tab_action = self._action("tab.schema_menu", lambda: self.tabs.setCurrentIndex(1))
+        self.sql_tab_action = self._action("tab.sql_menu", self._focus_sql)
+        # Ctrl+Enter so na caixa do SQL (dono 10/12; o menu mostra "Ctrl+Enter"); Ctrl com o Enter principal tambem vale
+        self.run_sql_action = self._action("action.run_sql", self.run_sql)
+        self.run_sql_action.setShortcuts([QKeySequence("Ctrl+Enter"), QKeySequence("Ctrl+Return")])
+        self.run_sql_action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self._t(self.run_sql_action.setToolTip, "tip.run_sql")
         # Exibir > Modelos...: a aba SQL com a lista do botao aberta
         self.templates_action = self._action("button.templates", lambda: (self._focus_sql(), self.templates_button.click()))
-        # aba Termos (Ctrl+4); Ctrl+Enter nela pesquisa os termos (a acao do SQL fica desabilitada na aba Termos e a
-        # dos termos fora dela: um atalho so valendo de cada vez)
-        self.terms_tab_action = self._action("tab.terms_menu", self._focus_terms, "Ctrl+4")
+        self.terms_tab_action = self._action("tab.terms_menu", self._focus_terms)
         self.run_terms_action = self._action("terms.run", self.run_terms)
         # o menu mostra "Enter", o da caixa dos termos (nela o Ctrl+Enter quebra a linha): o texto depois da tabulacao
-        # aparece no lugar do atalho da acao, que segue valendo fora da caixa
+        # aparece no lugar do atalho
         self._t(lambda text: self.run_terms_action.setText(f"{text}\tEnter"), "terms.run")
-        # o do SQL mostra "Ctrl+Enter" (o texto das 4 versoes); Ctrl com o Enter principal (Return) tambem vale
-        for action in (self.run_sql_action, self.run_terms_action):
-            action.setShortcuts([QKeySequence("Ctrl+Enter"), QKeySequence("Ctrl+Return")])
         self.copy_hits_action = self._action("terms.copy_hits", self.copy_term_hits)
         self.export_terms_actions = []
         for suffix, key in ((".xlsx", "export.xlsx"), (".csv", "export.csv"), (".sqlite", "export.sqlite"),
@@ -140,7 +136,7 @@ class Actions:
             self.language_group.addAction(action)
             self.language_actions[code] = action
 
-        # pesquisa da aba Data: Esta tabela | Todas as tabelas junto ao campo; o escopo inicial vem de
+        # pesquisa da aba Data: Tabela atual | Todas as tabelas junto ao campo; o escopo inicial vem de
         # Configuracoes > Escopo padrao da busca (gravado entre execucoes)
         scope = self.default_scope()
         self.scope_group = QActionGroup(self)

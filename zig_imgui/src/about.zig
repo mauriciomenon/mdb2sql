@@ -208,7 +208,7 @@ test "cell menu as in Go: value filters, then copy value, row and row with heade
     try expectOrder("pub fn drawGrid(", &.{ "if (head.menu) {", "const menu_key = widgets.menuKey();", "} else if (menu_key and ig.igIsItemFocused()) {", "sel.popup = true;" });
 }
 
-test "header menu as in Rust: fit, fit all, hide, Columns..., show all, then the column list" {
+test "header menu as in Rust: fit, fit all, hide, Columns, show all, then the column list" {
     try expectOrder("igBeginPopup(\"##header\"", &.{ "tr(\"fit_column\")", "tr(\"fit_all_columns\")", "tr(\"hide_column\")", "tr(\"columns_button\")", "tr(\"show_all_columns\")", "for (g.columns[0..n_cols]" });
     // marcar uma coluna fecha o menu, como nas outras 3 (item 6; ficava aberto)
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "ImGuiItemFlags_AutoClosePopups") == null);
@@ -246,8 +246,8 @@ test "F5 keeps the open table, its search, value filters, hidden columns and the
 }
 
 test "Data tab below the search (standard 24): filters line, grid, then the count line with the pages (item 13 h)" {
-    try expectOrder("fn drawData(", &.{ "tr(\"rows_label\")", "tr(\"columns_button\")", "tr(\"filters_label\")", "drawGrid(\"##data\"", "\"rows_page_found\"", "\"rows_page\"", "tr(\"page_prev\")", "tr(\"page_next\")" });
-    // item 7: Colunas... vai para a direita so na mesma linha; quebrado, fica a esquerda, como nas outras 3
+    try expectOrder("fn drawData(", &.{ "tr(\"rows_label\")", "tr(\"columns_button\")", "tr(\"filters_label\")", "\"rows_page_found\"", "\"rows_page\"", "drawGrid(\"##data\"", "tr(\"page_prev\")", "tr(\"page_next\")" });
+    // item 7: Colunas vai para a direita so na mesma linha; quebrado, fica a esquerda, como nas outras 3
     try expectOrder("fn drawData(", &.{"if (sameLineIfFits(buttonWidth(tr(\"columns_button\")), -1)) widgets.rightAlign("});
     try expectOrder("pub fn sameLineIfFits(", &.{ "> right) return false;", "ig.igSameLine(0, spacing);", "return true;" });
     const ui = ui_src;
@@ -266,24 +266,28 @@ test "item 13 f: every button has the height of its line (none taller to show hi
     try std.testing.expect(n > 5);
     // os segmentos tem a altura do quadro; o preenchimento so muda (1.4.1 c, mockup v8) no vertical da barra de menu
     // (30 px) e das abas (33 px), tirado logo depois de cada Begin: nunca chega a um botao (a caixa de marcar da grade,
-    // que tirava o preenchimento, e desenhada desde a 1.5.2: smallCheckbox)
+    // que tirava o preenchimento, e desenhada desde a 1.5.2: smallCheckbox). Dono 10/12: e na linha de baixo da aba
+    // Dados, a do texto + `tight`: as setas de pagina tem a altura dela e a largura das outras 3, a `tight` uma da outra
     try std.testing.expect(std.mem.indexOf(u8, ui, ".y = ig.igGetFrameHeight() }, ig.ImGuiButtonFlags_EnableNav)) clicked = i;") != null);
-    try std.testing.expectEqual(3, std.mem.count(u8, ui, "ImGuiStyleVar_FramePadding"));
-    try std.testing.expectEqual(3, std.mem.count(u8, ui, "igPushStyleVarY(ig.ImGuiStyleVar_FramePadding,"));
+    try std.testing.expectEqual(5, std.mem.count(u8, ui, "ImGuiStyleVar_FramePadding")); // e o X do lugar da seta (columnHeader)
+    try std.testing.expectEqual(4, std.mem.count(u8, ui, "igPushStyleVarY(ig.ImGuiStyleVar_FramePadding,"));
+    try expectOrder("fn drawData(", &.{ "const line_pad = (px(style.text_line + style.tight) - ig.igGetFontSize()) / 2;", "drawGrid(\"##data\"", "ig.igGetCursorPosY() - st.*.ItemSpacing.y + px(style.tight));", "igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, line_pad);", "defer ig.igPopStyleVar(1);", "widgets.sizedButton(prev_l, arrow_w, false)", "ig.igSameLine(0, px(style.tight));", "widgets.sizedButton(next_l, arrow_w, false)" });
     try expectOrder("fn drawMenu(", &.{ "igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, (px(30)", "ig.igBeginMainMenuBar();", "ig.igPopStyleVar(1);", "if (!bar) return;" });
-    try expectOrder("fn drawContent(", &.{ "igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, tab_pad);", "ig.igBeginTabBar(\"##tabs\", 0);", "ig.igPopStyleVar(1);", "if (!bar) return;" });
+    try expectOrder("fn drawContent(", &.{ "SeparatorSize + px(3));", "igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, tab_pad);", "ig.igBeginTabBar(\"##tabs\", 0);", "ig.igPopStyleVar(1);", "if (!bar) return;" });
     try expectOrder("fn tabItem(", &.{ "igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, pad_y);", "ig.igBeginTabItem(", "ig.igPopStyleVar(1);" });
 }
 
-test "item 18 e: one font only: the UI font at one size in tabs, boxes, grids, labels, the About and the Log" {
+test "item 18 e + owner 10/12: one UI font; only the tab titles (one size up, normal weight) and row numbers (one down) differ" {
     const ui = ui_src;
-    try std.testing.expect(std.mem.indexOf(u8, ui, "igPushFont") == null);
-    try std.testing.expectEqual(2, std.mem.count(u8, ui, "shim_add_font(")); // a declaracao e a fonte da interface
-    try std.testing.expect(std.mem.indexOf(u8, ui, "mono_font") == null);
+    try std.testing.expectEqual(1, std.mem.count(u8, ui, "igPushFont(")); // so em widgets.pushFont, com os tamanhos dele
+    try std.testing.expectEqual(2, std.mem.count(u8, ui, "shim_add_font(")); // a declaracao e a da interface (sem semibold)
+    try std.testing.expect(std.mem.indexOf(u8, ui, "mono_font") == null and std.mem.indexOf(u8, ui, "font_bold") == null);
+    // dono 10/12: as abas todas na cor do texto (sem o TextDisabled das nao escolhidas); a escolhida so pelo traco
+    try expectOrder("pub fn tabItem(", &.{ "pushFont(font_tab_ratio);", "ig.igBeginTabItem(", "ig.igPopStyleColor(4);" });
 }
 
 // o escopo e o nome sugerido do relatorio rodam em screen.zig ("start: ...", "item 19 e: ...")
-test "item 17: This table says where it searched (layout); no Data tab scope code writes the Advanced Search scope" {
+test "item 17: Current table says where it searched (layout); no Data tab scope code writes the Advanced Search scope" {
     const ui = ui_src;
     try std.testing.expect(std.mem.indexOf(u8, ui, "terms_scope = app.prefs.search_scope") == null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "app.terms_scope = s;") == null);
@@ -301,8 +305,10 @@ test "item 14: top bar path | Open... | Export...; the typed path rule's 3 answe
 }
 
 test "File menu (item 28: Open..., Open the typed path, Reopen, Save, Save as..., Export, Close, Exit) and the shortcuts" {
-    try expectOrder("if (ig.igBeginMenu(file_l", &.{ "tr(\"menu_open\"), \"Ctrl+O\"", "tr(\"menu_open_typed\")", "tr(\"menu_reopen\"), \"F5\"", "igSeparator", "tr(\"menu_save\"), \"Ctrl+S\"", "tr(\"menu_save_as\"), \"Ctrl+Shift+S\"", "igBeginMenu(export_l", "igSeparator", "tr(\"menu_close\"), \"Ctrl+W\"", "igSeparator", "tr(\"menu_exit\"), \"Ctrl+Q\"" });
-    try expectOrder("const chord = ig.igIsKeyChordPressed_Nil;", &.{ "ImGuiKey_O)", "ImGuiKey_L)", "ImGuiKey_Q)", "ImGuiKey_S)", "ImGuiMod_Shift | ig.ImGuiKey_S)", "ImGuiKey_W)", "ImGuiKey_F)", "ImGuiKey_F5,", "ImGuiKey_1)", "ImGuiKey_2)", "ImGuiKey_3)", "ImGuiKey_Enter)" });
+    try expectOrder("if (ig.igBeginMenu(file_l", &.{ "tr(\"menu_open\"), \"Ctrl+O\"", "tr(\"menu_open_typed\")", "tr(\"menu_reopen\"), \"F5\"", "igSeparator", "tr(\"menu_save\"), \"Ctrl+S\"", "tr(\"menu_save_as\"), \"Ctrl+Shift+S\"", "beginMenu(export_l", "igSeparator", "tr(\"menu_close\"), \"Ctrl+W\"", "igSeparator", "tr(\"menu_exit\"), \"Ctrl+Q\"" });
+    try expectOrder("const chord = ig.igIsKeyChordPressed_Nil;", &.{ "ImGuiKey_O)", "ImGuiKey_Q)", "ImGuiKey_S)", "ImGuiMod_Shift | ig.ImGuiKey_S)", "ImGuiKey_W)", "ImGuiKey_D)", "ImGuiKey_F)", "ImGuiKey_F5," });
+    // dono 10/12: sem Ctrl+1 a 4, Ctrl+T, Ctrl+L e Ctrl+Shift+C; o Ctrl+Enter so na caixa do SQL (o InputText dela)
+    for ([_][]const u8{ "chord(ctrl | ig.ImGuiKey_1)", "chord(ctrl | ig.ImGuiKey_4)", "chord(ctrl | ig.ImGuiKey_T)", "chord(ctrl | ig.ImGuiKey_L)", "chord(ctrl | ig.ImGuiKey_Enter)", "ig.ImGuiMod_Shift | ig.ImGuiKey_C)" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui_src, gone) == null);
     // item 5: com dialogo ou menu aberto nenhum atalho dispara atras dele
     try expectOrder("pub fn drawMenu(", &.{ "if (ig.igIsPopupOpen_Str(\"\", ig.ImGuiPopupFlags_AnyPopup)) return;", "const chord = ig.igIsKeyChordPressed_Nil;" });
 }
@@ -340,19 +346,24 @@ test "section 22: Advanced Search layout v8: label, box; input lines | Clear Sea
     // e saem da aba os seletores em caixa (vao para as Preferencias) e a moldura do resultado (secao 22)
     for ([_][]const u8{ "\"terms_count\"", "\"terms_repeated\"", "frameText(", "button(run_l)", "segmented(1, &match_l", "segmented(2, &scope_l" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
     try expectOrder("if (ig.igBeginMenu(view_l", &.{"tr(\"terms_run\"), \"Enter\""}); // na caixa o Enter pesquisa e o Ctrl+Enter quebra a linha (1.5.1)
-    // a aba nova vem depois da SQL; Ctrl+4 a abre
+    // a aba nova vem depois da SQL; Exibir > Pesquisa Avancada a abre (sem Ctrl+4, dono 10/12)
     try expectOrder("fn drawContent(", &.{ "\"tab_data\"", "\"tab_schema\"", "\"tab_sql\"", "\"tab_terms\"" });
-    try expectOrder("const chord = ig.igIsKeyChordPressed_Nil;", &.{ "ImGuiKey_3)", "ImGuiKey_4)" });
+    try expectOrder("if (ig.igBeginMenu(view_l", &.{"tr(\"tab_terms\"), null, false, has_db)) app.want_tab = .terms;"});
 }
 
 test "menus of item 28: the fixed Export list, Edit, View and Settings in the brief's order; menu bar File, Edit, View, Settings, Help" {
     try expectOrder("fn exportItems(", &.{ "tr(\"export_table\")", "tr(\"export_marked\")", "tr(\"export_schema\")", "tr(\"export_dbschema\")", "tr(\"export_all_csv\")", "tr(\"export_result\")", "tr(\"export_global\")", "termsReportMenu(" });
     try expectOrder("fn formatMenu(", &.{ "tr(\"fmt_csv\")", "tr(\"fmt_xlsx\")" });
     try expectOrder("fn termsReportMenu(", &.{ "tr(\"fmt_xlsx\")", "tr(\"fmt_csv\")", "tr(\"fmt_sqlite\")", "tr(\"fmt_duckdb\")" });
-    try expectOrder("if (ig.igBeginMenu(edit_l", &.{ "tr(\"copy_value\"), \"Ctrl+C\"", "tr(\"copy_row\"), \"Ctrl+Shift+C\"", "tr(\"copy_row_header\")", "tr(\"menu_copy_log\")", "igSeparator", "tr(\"menu_search\"), \"Ctrl+F\"", "tr(\"filter_by_value\")", "tr(\"clear_filters\")", "igSeparator", "tr(\"menu_mark\"), tr(\"key_space\")", "tr(\"menu_unmark_all\")" });
-    try expectOrder("if (ig.igBeginMenu(view_l", &.{ "tr(\"tab_data\"), \"Ctrl+1\"", "tr(\"tab_schema\"), \"Ctrl+2\"", "tr(\"tab_sql\"), \"Ctrl+3\"", "tr(\"tab_terms\"), \"Ctrl+4\"", "igSeparator", "\"rows_label\"", "tr(\"columns_button\")", "\"menu_search_in\"", "tr(\"menu_only_marked\")", "tr(\"menu_goto_tables\"), \"Ctrl+T\"", "tr(\"fav_toggle\"), \"Ctrl+D\"", "igSeparator", "tr(\"menu_run_sql\"), \"Ctrl+Enter\"", "tr(\"terms_run\"), \"Enter\"", "igSeparator", "tr(\"menu_log\"), \"Ctrl+L\"" });
-    try expectOrder("if (ig.igBeginMenu(settings_l", &.{ "\"menu_theme\"", "igBeginMenu(lang_l", "\"menu_search_scope\"", "\"menu_term_match\"", "tr(\"menu_show_null\")" });
+    try expectOrder("if (ig.igBeginMenu(edit_l", &.{ "tr(\"copy_value\"), \"Ctrl+C\"", "tr(\"copy_row\"), null", "tr(\"copy_row_header\")", "tr(\"menu_copy_log\")", "igSeparator", "tr(\"menu_search\"), \"Ctrl+F\"", "tr(\"filter_by_value\")", "tr(\"clear_filters\")", "igSeparator", "tr(\"menu_mark\"), tr(\"key_space\")", "tr(\"menu_unmark_all\")" });
+    try expectOrder("if (ig.igBeginMenu(view_l", &.{ "tr(\"tab_data\"), null", "tr(\"tab_schema\"), null", "tr(\"tab_sql\"), null", "tr(\"tab_terms\"), null", "igSeparator", "\"rows_label\"", "tr(\"columns_button\")", "\"menu_search_in\"", "tr(\"menu_only_marked\")", "tr(\"menu_goto_tables\"), null", "tr(\"fav_toggle\"), \"Ctrl+D\"", "igSeparator", "tr(\"menu_run_sql\"), \"Ctrl+Enter\"", "tr(\"terms_run\"), \"Enter\"", "igSeparator", "tr(\"menu_log\"), null" });
+    try expectOrder("if (ig.igBeginMenu(settings_l", &.{ "\"menu_theme\"", "beginMenu(lang_l", "\"menu_search_scope\"", "\"menu_term_match\"", "tr(\"menu_show_null\")" });
     try expectOrder("fn drawMenu(", &.{ "igBeginMenu(file_l", "igBeginMenu(edit_l", "igBeginMenu(view_l", "igBeginMenu(settings_l", "igBeginMenu(help_l" });
+    // dono 10/12, os menus do Tauri: caixa e itens (29 px), a coluna da marca so em Exibir e Configuracoes, a bolinha nas
+    // escolhas; o item do ImGui com o texto transparente e o texto, a seta (▸) e as marcas desenhados por cima
+    try expectOrder("pub fn drawMenu(", &.{ "widgets.pushMenuBox();", "widgets.pushMenuItems(false);", "widgets.pushMenuItems(false);", "widgets.pushMenuItems(true);", "menuChoice(item, app.limit == n)", "menuChoice(tr(\"scope_table\"), app.scope == .table)", "widgets.pushMenuItems(true);", "menuChoice(tr(\"theme_system\"), cur == .system)", "widgets.pushMenuItems(false);" });
+    try expectOrder("pub fn pushMenuItems(", &.{ "ig.ImGuiStyleVar_ItemSpacing, .{ .x = px(2 * menu_inset), .y = px(10) }", "ig.ImGuiStyleVar_MenuItemRounding, px(4)" });
+    try expectOrder("fn menuEntry(", &.{ "ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0);", "ig.igBeginMenu(label, enabled) else ig.igMenuItem_Bool(label, shortcut, false, enabled)", "ig.ImDrawList_AddTriangleFilled(", "ig.ImDrawList_AddCircleFilled(", "ig.igRenderCheckMark(" });
 }
 
 test "license: GPLv2 in About (three languages, item 18 b), LICENSE file is the GPL v2 text" {
@@ -376,7 +387,7 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try std.testing.expect(std.mem.indexOf(u8, ui, "const light_accent = [4]u24{ 0x1A5FB4, 0x2B6FC2, 0x164F96, 0xFFFFFF };") != null);
     // o tema claro com os valores das versoes Tauri e Go; a tabela escolhida no azul do destaque (era azul bem claro);
     // a barra de menus branca (--surface), como as outras 3 (item 7: era cinza 0xE9ECF0)
-    for ([_][]const u8{ "ImGuiCol_Text, 0x1C2330, 1", "ImGuiCol_TextDisabled, 0x5D6778, 1", "ImGuiCol_WindowBg, 0xF6F7F9, 1", "ImGuiCol_Border, 0xD5D9E0, 1", "ImGuiCol_Header, 0x1A5FB4, 1", "ImGuiCol_TableRowBg, 0xFFFFFF, 1", "ImGuiCol_TableRowBgAlt, 0xF2F4F7, 1", "ImGuiCol_TableHeaderBg, 0xFFFFFF, 1", "ImGuiCol_MenuBarBg, 0xFFFFFF, 1" }) |c|
+    for ([_][]const u8{ "ImGuiCol_Text, 0x1C2330, 1", "ImGuiCol_TextDisabled, 0x5D6778, 1", "ImGuiCol_WindowBg, 0xF6F7F9, 1", "light_panel_border: u24 = 0xD5D9E0", "ImGuiCol_Header, 0x1A5FB4, 1", "ImGuiCol_TableRowBg, 0xFFFFFF, 1", "ImGuiCol_TableRowBgAlt, 0xF2F4F7, 1", "ImGuiCol_TableHeaderBg, 0xFFFFFF, 1", "ImGuiCol_MenuBarBg, 0xFFFFFF, 1" }) |c|
         try std.testing.expect(std.mem.indexOf(u8, ui, c) != null);
     // item 7: as listas "tabela (n)" com listras e linha tenue entre as linhas, como a lista de tabelas
     try std.testing.expect(std.mem.indexOf(u8, ui, "pub const list_rows = ig.ImGuiTableFlags_RowBg | ig.ImGuiTableFlags_BordersInnerH;") != null);
@@ -387,19 +398,20 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // coluna do numero da linha em todas as grades, como o Python; na aba Dados continua na pagina seguinte (101...)
     try std.testing.expect(std.mem.indexOf(u8, ui, "const off = @as(usize, 1) + @intFromBool(mark != null);") != null);
     try expectOrder("pub fn drawGrid(", &.{ "ig.igTableSetupColumn(\"##n\",", "ig.igTableSetupColumn(\"##mark\",", "std.fmt.bufPrint(&nb, \"{d}\", .{first + shown})" });
-    try std.testing.expect(std.mem.indexOf(u8, ui, "count_h, marking, if (app.only_marked) 1 else app.page * app.limit + 1)) |s| {") != null);
-    // C7 (dono 05/12): a grade termina numa linha inteira (N linhas + a barra horizontal); a sobra fica embaixo dela.
+    try std.testing.expect(std.mem.indexOf(u8, ui, "count_h, marking, if (app.shown_only) 1 else app.shown_offset + 1)) |s| {") != null);
+    // dono 10/12: a regra da linha inteira (C7 de 05/12) saiu: a grade ocupa a altura toda ate `bottom` (altura negativa:
+    // o que resta da area menos isso), sem conta de linhas nem sobra embaixo da linha da contagem.
     // Dono 09/12: o lugar da barra sempre reservado; sem barra, a faixa vazia (`under`): a mesma altura em qualquer tabela
     try expectOrder("pub fn drawGrid(", &.{
-        "const line_h = ig.igGetTextLineHeight() + 2 * ig.igGetStyle().*.CellPadding.y;",
         "const bar_h: f32 = 5;",
         "const below = @max(bottom, ig.igGetStyle().*.ItemSpacing.y);",
-        "if (room >= line_h) @floor(room / line_h) * line_h + bar_h - strip else -below;", // PR 32: so o cabecalho
+        "const height = -(below + strip);",
         "ig.igPushStyleVar_Float(ig.ImGuiStyleVar_ScrollbarSize, bar_h);", // dono 09/12: barra de 5 px
         "ig.igBeginTable(id, @intCast(n_cols + off), flags, .{ .x = 0, .y = height }, 0)",
-        "defer under(if (height > 0) strip else 0, if (bottom > 0) 0 else left);",
+        "defer under(strip);",
         "defer ig.igEndTable();",
     });
+    inline for (.{ "@floor(room / line_h)", "const left: f32" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui_src, gone) == null);
     // item 19: barra de rolagem fina como a do Python (medida na foto): trilho de 12 px sem fundo, pegador de 2 px
     for ([_][]const u8{
         "st.*.ScrollbarSize = 12;",                   "st.*.ScrollbarPadding = 5;",
@@ -429,20 +441,25 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // foco) pelas decisoes de screen.zig, e a pergunta e desenhada a cada quadro
     try expectOrder("fn drawStatus(", &.{ "igPushStyleColor_U32(ig.ImGuiCol_Button, 0);", "igPushStyleColor_U32(ig.ImGuiCol_Border, 0);", "if (button(tr(\"cancel\"))) app.slot.cancel();" });
     // (o unico outro fundo de botao trocado alem do sizedButton primary: este, transparente; a seta do Log, item 21
-    // do dono, nao tem caixa nenhuma: botao invisivel com a seta pequena e apagada, como o "▴" do Rust e do Go)
+    // do dono, nao tem caixa nenhuma: botao invisivel com a seta apagada; dono 10/12: a seta e a do Python nas 4, o "^"
+    // de traco fino de widgets.chevron, para cima com o Log fechado; e o texto da barra apagado, como o do Go)
     try std.testing.expectEqual(1, std.mem.count(u8, ui, "igPushStyleColor_U32(ig.ImGuiCol_Button,"));
-    try expectOrder("fn drawStatus(", &.{ "ig.igInvisibleButton(\"##logtoggle\"", "ig.ImGuiCol_TextDisabled, 1);", "widgets.smallArrow(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(),", "itemTooltip(if (open) tr(\"log_hide\")", "igPushStyleColor_U32(ig.ImGuiCol_Button, 0);", "if (button(tr(\"cancel\"))) app.slot.cancel();" });
+    try expectOrder("fn drawStatus(", &.{ "ig.igInvisibleButton(\"##logtoggle\"", "ig.ImGuiCol_TextDisabled, 1);", "widgets.chevron(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(), !open, toggle_col);", "itemTooltip(if (open) tr(\"log_hide\")", "igPushStyleColor_U32(ig.ImGuiCol_Button, 0);", "if (button(tr(\"cancel\"))) app.slot.cancel();", "if (color) |c| pushTextColor(c) else pushMuted();" });
+    try expectOrder("pub fn chevron(", &.{ "ig.ImDrawList_PathLineTo(dl, .{ .x = cx - px(4.4), .y = cy - tip });", "ig.ImDrawList_PathStroke(dl, col, px(1.25), 0);" });
     // item 9: a caixa Linhas sem a seta grande do ImGui (caixa propria), com a seta pequena por cima, a direita
     try expectOrder("fn drawData(", &.{ "ig.igBeginCombo(\"##limit\",", "ig.ImGuiComboFlags_NoArrowButton);", "widgets.smallArrow(dl, .{ .x = at.x + combo_w - fh, .y = at.y },", "if (rows_open) {", "defer ig.igEndCombo();" });
     // dono 07/12: o lugar da seta de ordenar em todo titulo (o do ImGui), ordenar nao muda largura; o nome da coluna
     // numerica com a margem dos valores e antes do lugar da seta (encostava na borda)
-    // item 7: o nome cortado antes do lugar da seta (passava por cima dela ao estreitar a coluna)
-    try expectOrder("pub fn columnHeader(", &.{ "@trunc(ig.igGetFontSize() * 0.65 + st.*.FramePadding.x)", "ig.igTableHeader(label.ptr);", "if (arrow) |dir| ig.igRenderArrow(", "const end = cell_end - st.*.CellPadding.x - w_arrow;", "ig.igPushClipRect(at, .{ .x = end, .y = bottom }, true);", "textSlice(label);", "ig.igPopClipRect();" });
-    try expectOrder("pub fn drawGrid(", &.{"const head = columnHeader(name, c < g.num_cols.len and g.num_cols[c], sort != null, arrow);"});
+    // item 7: o nome cortado antes do lugar da seta (passava por cima dela ao estreitar a coluna). Dono 10/12: 5 px de
+    // cada lado nas grades (o Schema fica com o dele) e o lugar da seta e o respiro da direita do titulo (14 px), a seta
+    // a 3 px da linha; o TableHeader soma ao nome o mesmo lugar (o FramePadding.x vai a conta dele)
+    try expectOrder("pub fn columnHeader(", &.{ "const pad = shim_table_cell_padding_x();", "const w_arrow: f32 = if (sortable) px(14) - pad else 0;", "ig.igPushStyleVarX(ig.ImGuiStyleVar_FramePadding, w_arrow - ig.igGetFontSize() * 0.65 + 0.5);", "ig.igTableHeader(label.ptr);", "if (arrow) |dir| smallArrow(", "cell_end - px(3)", "const end = cell_end - pad - w_arrow;", "ig.igPushClipRect(at, .{ .x = end, .y = bottom }, true);", "textSlice(label);", "ig.igPopClipRect();" });
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_CellPadding, .{ .x = px(5 + 6), .y = pad.y });") != null); // Schema: + 6
+    try expectOrder("pub fn drawGrid(", &.{ "if (mode != .plain) ig.igPushStyleVarX(ig.ImGuiStyleVar_CellPadding, px(5));", "ig.igBeginTable(", "const head = columnHeader(name, sort != null, arrow);" });
     inline for (.{ "ig.igSetCursorScreenPos(.{ .x = at.x - w_arrow", "if (new.col != cur.col) ig.igTableSetColumnWidthAutoSingle" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui_src, gone) == null);
     // as larguras da aba Dados sao do arquivo e da tabela (nome), nao da posicao na lista: outro arquivo mede de novo
     try expectOrder("pub fn drawData(", &.{ "ig.igPushID_Str(&app.loaded_path);", "ig.igPushID_StrStr(name.ptr, name.ptr + name.len);" });
-    try std.testing.expect(std.mem.indexOf(u8, ui, "_ = columnHeader(tr(\"col_rows\"), true, false, null);") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, "_ = columnHeader(tr(\"col_rows\"), false, null);") != null);
     // padrao 05/12: a base da lista de tabelas e das grades (branca no claro) ate embaixo, nao so atras das linhas
     inline for (.{ "pub fn drawGrid(", "pub fn drawTables(" }) |f| try expectOrder(f, &.{ "ig.igPushStyleColor_U32(ig.ImGuiCol_ChildBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1));", "ig.igBeginTable(", "ig.igPopStyleColor(1);" });
     // item 17: a caixa de marcar da grade pequena (13 px), como a do Rust e do Go (a do ImGui tem a altura da letra)
@@ -460,24 +477,27 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try std.testing.expect(std.mem.indexOf(u8, ui, "\"##seg\", .{ .x = textWidth(label) + 2 * st.*.FramePadding.x, .y = ig.igGetFrameHeight() }, ig.ImGuiButtonFlags_EnableNav)") != null);
     for ([_][]const u8{ "\"##logtoggle\", .{ .x = fh, .y = fh }, ig.ImGuiButtonFlags_EnableNav)", "\"##logclose\", .{ .x = fh, .y = fh }, ig.ImGuiButtonFlags_EnableNav)" }) |k|
         try std.testing.expect(std.mem.indexOf(u8, ui, k) != null);
-    try expectOrder("pub fn drawLogPanel(", &.{ "ig.igInvisibleButton(\"##logclose\",", "widgets.smallArrow(", "app.setLogOpen(false);" });
+    try expectOrder("pub fn drawLogPanel(", &.{ "ig.igInvisibleButton(\"##logclose\",", "widgets.chevron(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(), false, close_col);", "app.setLogOpen(false);" });
     try expectOrder("pub fn drawMenu(", &.{ "ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0);", "ig.igBeginMainMenuBar();" });
-    // item 5: os 7 menus de clique direito e listas de botao tambem sem o anel (o item com o foco fica com o fundo)
-    try std.testing.expectEqual(8, std.mem.count(u8, ui, "ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0);"));
-    try expectOrder("pub fn tabItem(", &.{ "ig.ImGuiCol_TabSelected, ig.ImGuiCol_Tab, ig.ImGuiCol_TabDimmed, ig.ImGuiCol_TabDimmedSelected })", "ig.igPushStyleColor_U32(col, 0);", "ig.igBeginTabItem(", "ig.igPopStyleColor(5);" });
-    // revisao 07/12: o Ctrl+Enter e so do SQL (atalho global); nos 3 campos de uma linha so o Enter sem Ctrl age, como
-    // no Go e no Rust (abria o caminho, buscava ou filtrava e ainda rodava o SQL)
+    // item 5: os 7 menus de clique direito e listas de botao tambem sem o anel (o item com o foco fica com o fundo); e os
+    // dialogos (dono 10/12): o anel do ImGui fica a 2 px da borda (colado), o endDialog desenha um a 3 px
+    try std.testing.expectEqual(9, std.mem.count(u8, ui, "ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0);"));
+    try std.testing.expectEqual(std.mem.count(u8, ui, "widgets.beginDialog("), std.mem.count(u8, ui, "defer widgets.endDialog();"));
+    try expectOrder("pub fn endDialog(", &.{ "ig.igPopStyleColor(1);", "if (shim_nav_rect(&min, &max, &clip_min, &clip_max)) {", "const d = px(ring_gap + 2);", "ig.ImDrawList_AddRect(", "ig.igEndPopup();" });
+    try expectOrder("pub fn tabItem(", &.{ "ig.ImGuiCol_TabSelected, ig.ImGuiCol_Tab, ig.ImGuiCol_TabDimmed, ig.ImGuiCol_TabDimmedSelected })", "ig.igPushStyleColor_U32(col, 0);", "ig.igBeginTabItem(", "ig.igPopStyleColor(4);" });
+    // revisao 07/12 e dono 10/12: o Ctrl+Enter so vale na caixa do SQL; nos 3 campos de uma linha so o Enter sem Ctrl
+    // age, como no Go e no Rust (abria o caminho, buscava ou filtrava e ainda rodava o SQL)
     try std.testing.expectEqual(3, std.mem.count(u8, ui, "if (plainEnter(ig.igInputTextWithHint(\"##"));
     try expectOrder("pub fn plainEnter(", &.{"return submitted and !ig.igIsKeyDown_Nil(ig.ImGuiMod_Ctrl);"});
     // a largura medida com todas as linhas da pagina nos quadros do ajuste (media so as da tela: clipper)
     try expectOrder("pub fn drawGrid(", &.{ "ig.ImGuiListClipper_Begin(clipper, count, -1);", "if (shim_table_fitting(table_id)) ig.ImGuiListClipper_IncludeItemsByIndex(clipper, 0, count);", "while (ig.ImGuiListClipper_Step(clipper))" });
-    // Ctrl+T leva o foco a tabela escolhida da lista (ou a primeira), como nas outras 3 (ia para o filtro)
+    // Exibir > Ir para a lista de tabelas leva o foco a tabela escolhida (ou a primeira), como nas outras 3
     try expectOrder("pub fn drawTables(", &.{ "if (focus == i) {", "ig.igSetKeyboardFocusHere(0);", "if (selectable(\"##t\", chosen," });
     // o ImGuiIO e tipo opaco no cimgui: igGetIO_Nil().* nao compila no exe (o teste nao compila a interface)
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "igGetIO_Nil().*") == null);
     // dono 07/12: a espera da barra de baixo pela regra testada em screen.zig (tabela e pagina so depois de 1 s)
     try expectOrder("pub fn drawStatus(", &.{"if (app.slot.busy() and elapsed > dbm.screen.busyShowsAfter(app.slot.req.kind)) {"});
-    // item 11: Colunas... encostado na borda da grade
+    // item 11: Colunas encostado na borda da grade
     try expectOrder("fn drawData(", &.{ "const slack = @max(0, ig.igGetCursorScreenPos().x + ig.igGetContentRegionAvail().x - edge) + 1;", "widgets.rightAlign(buttonWidth(tr(\"columns_button\")), 0);", "columnsButton(&app.data_sel);" });
     try expectOrder("fn drawCancelOpen(", &.{ "dbm.screen.escAsksOpen(", "igOpenPopup_Str(title, 0)", "\"cancel_open_ask\"", "tr(\"yes\")", "tr(\"no\")", "focusOnAppear();", "dbm.screen.openAskStep(asking, yes, no or esc)", "if (step.cancel) app.slot.cancel();" });
     try std.testing.expect(std.mem.indexOf(u8, ui, "app.drawCancelOpen();") != null);
@@ -499,7 +519,7 @@ test "review 30/11: 200 px measured against the 18.6 font (14 px letter), not 14
     const ui = ui_src;
     try std.testing.expect(std.mem.indexOf(u8, ui, "@max(px(80),") != null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "igGetFontSize() / 14") == null);
-    try std.testing.expectEqual(2, std.mem.count(u8, ui, "font_size_100 * scale"));
+    try std.testing.expectEqual(2, std.mem.count(u8, ui, "font_size_100 * scale")); // interface e simbolos
 }
 
 test "review 1.4.1: the Advanced Search boxes with the mockup v8 px, the same in the 4 (terms 170, not found 110)" {
@@ -523,23 +543,24 @@ test "review 1.4.1: the report state covers Export..., Copy Data and Save; SQL t
     try std.testing.expect(std.mem.indexOf(u8, ui, "termsReportMenu(has_db and app.terms_res != null)") == null);
     try expectOrder("fn drawTerms(", &.{ "const has_res = app.termsButtons().report;", "ig.igBeginDisabled(!has_res);", "sizedButton(tr(\"export_button\"), bw, false)", "sizedButton(tr(\"copy_rows\"), bw, false)", "sizedButton(tr(\"btn_save\"), bw, true)", "ig.igEndDisabled();" });
     // 1.4.1 b: a aba SQL como a do Python: SQL, Executar com a mensagem, o resultado; sem o filtro do resultado
-    // (##rfilter, rows_match) e sem Colunas... na aba (antes: o filtro descontava Colunas... e a contagem)
+    // (##rfilter, rows_match) e sem Colunas na aba (antes: o filtro descontava Colunas e a contagem)
     try expectOrder("fn drawSql(", &.{ "\"##sql\"", "sizedButton(tr(\"run\"), sameWidth(), false)", "app.sql_msg.draw()", "drawGrid(\"##result\", g, null, &app.result_sel, null," });
     const sql_at = std.mem.indexOf(u8, ui, "fn drawSql(").?;
     const sql_fn = ui[sql_at .. std.mem.indexOfPos(u8, ui, sql_at + 1, "\n    fn ") orelse ui.len];
     for ([_][]const u8{ "##rfilter", "rows_match", "search_rows", "columnsButton(", "columns_button" }) |gone| try std.testing.expect(std.mem.indexOf(u8, sql_fn, gone) == null);
     for ([_][]const u8{ "result_filter", "result_rows", "refilter(" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
-    // Colunas..., setas de pagina, chips de filtro e Executar: botao comum (neutro); o azul so no sizedButton primary
+    // Colunas, setas de pagina, chips de filtro e Executar: botao comum (neutro); o azul so no sizedButton primary
     try std.testing.expectEqual(1, std.mem.count(u8, ui, "igPushStyleColor_Vec4(ig.ImGuiCol_Button,"));
     // 1.5.1 (auditoria): Executar desligado com a caixa vazia, como nas outras 3
     try expectOrder("fn drawSql(", &.{ "ig.igBeginDisabled(running or !app.hasSql());", "if ((sizedButton(tr(\"run\"), sameWidth(), false) or enter) and app.hasSql())" });
-    // 1.5.2: Exibir > Executar SQL desligado na aba Pesquisa Avancada, como no Python (la o Ctrl+Enter e dos termos)
+    // 1.5.2: Exibir > Executar SQL desligado na aba Pesquisa Avancada, como no Python
     try expectOrder("if (ig.igBeginMenu(view_l", &.{"tr(\"menu_run_sql\"), \"Ctrl+Enter\", false, has_db and app.hasSql() and app.tab != .terms)"});
     // 1.5.0: Modelos... a esquerda do Executar, na largura comum; o menu so poe o modelo na caixa (nunca executa)
     try expectOrder("fn drawSql(", &.{ "\"##sql\"", "sizedButton(tr(\"templates\"), sameWidth(), false)", "\"##sql_templates\"", "app.insertTemplate(tp[1])", "sizedButton(tr(\"run\"), sameWidth(), false)" });
     try expectOrder("fn insertTemplate(", &.{ "query.withTemplate(", "app.focus_sql = true;" });
     try expectOrder("fn drawTerms(", &.{ "\"terms_mode\"", "\"terms_lines\"", "tr(\"match_whole\")", "tr(\"scope_all\")", "sizedButton(tr(\"terms_clear\"), bw, false)" });
-    for ([_][]const u8{ "if (button(chip))", "if (button(prev_l))", "if (button(next_l))", "if (button(tr(\"columns_button\")))" }) |s|
+    // setas de pagina na largura delas, neutras (false = sem o azul do primary; dono 10/12: altura da linha de baixo)
+    for ([_][]const u8{ "if (button(chip))", "widgets.sizedButton(prev_l, arrow_w, false)", "widgets.sizedButton(next_l, arrow_w, false)", "if (button(tr(\"columns_button\")))" }) |s|
         try std.testing.expect(std.mem.indexOf(u8, ui, s) != null);
 }
 
@@ -590,4 +611,105 @@ test "no database open: only the no_db text, disabled, in the middle of the area
 test "row counts: a user request stops the count and it starts again last, after the request; a count that ended whole is not due again" {
     try expectOrder("if (dbm.screen.userWaits(app) and app.slot.busyWith(.counts)) {", &.{ "app.slot.stopCounts();", "app.counts_due = true;", "} else if (app.counts_due) {", "app.start(.counts);" });
     try expectOrder("if (out.err == null and out.counts.len == app.db.table_names.len) {", &.{ "app.counts_due = false;", "if (out.err) |e| if (e == error.Canceled) return;" });
+}
+
+test "owner 10/12: control border on buttons and text boxes, panel border on frames, menus, tips and dialogs; 16 px sides" {
+    // a borda de controle e a do tema (ImGuiCol_Border: a mais fraca com contraste 3 nos 2 fundos); a de painel, a de antes
+    for ([_][]const u8{ "const dark_control_border: u24 = 0x677080;", "const light_control_border: u24 = 0x8690A0;", "const dark_panel_border: u24 = 0x3A414B;", "const light_panel_border: u24 = 0xD5D9E0;", ".{ ig.ImGuiCol_Border, dark_control_border, 1 }", ".{ ig.ImGuiCol_Border, light_control_border, 1 }" }) |need|
+        try std.testing.expect(std.mem.indexOf(u8, ui_src, need) != null);
+    // o ImGui desenha a borda de uma janela dentro do Begin dela: todo Begin de janela com borda (filho com moldura, popup,
+    // dialogo, barra de menus, janela principal, lista do Linhas, dica, menu padrao do cabecalho) tem a de painel posta
+    // ate 3 linhas antes; os submenus (BeginMenu) abrem dentro de um destes, que ainda a tem
+    const begins = [_][]const u8{ "igBeginPopup", "igBeginMainMenuBar(", "igBegin(\"", "igBeginCombo(", "igSetTooltip(", "igSetItemTooltip(", "igTableGetColumnCount(" };
+    var prev = [3][]const u8{ "", "", "" };
+    var sites: usize = 0;
+    var lines = std.mem.splitScalar(u8, ui_src, '\n');
+    while (lines.next()) |line| : (prev = .{ prev[1], prev[2], line }) {
+        if (std.mem.startsWith(u8, std.mem.trimStart(u8, line, " "), "//")) continue;
+        var window = std.mem.indexOf(u8, line, "igBeginChild_Str(") != null and std.mem.indexOf(u8, line, "ChildFlags_Borders") != null;
+        for (begins) |b| window = window or std.mem.indexOf(u8, line, b) != null;
+        if (!window) continue;
+        sites += 1;
+        const pushed = for (prev) |p| {
+            if (std.mem.indexOf(u8, p, "pushPanelBorder();") != null) break true;
+        } else false;
+        if (!pushed) std.debug.print("no panel border before: {s}\n", .{line});
+        try std.testing.expect(pushed);
+    }
+    try std.testing.expectEqual(20, sites);
+    // a caixa do Linhas e um controle: sem a borda do ImGui (a de painel, posta para a lista), com a de controle por cima
+    try expectOrder("fn drawData(", &.{ "ig.igPushStyleVar_Float(ig.ImGuiStyleVar_FrameBorderSize, 0);", "ig.igBeginCombo(\"##limit\",", "ig.ImDrawList_AddRect(dl, at, .{ .x = at.x + combo_w, .y = at.y + fh }, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1)," });
+    // dono 10/12: 16 px dos lados nas 4 (painel das tabelas, grade, barra de cima, caixa da barra de status): a margem da
+    // janela principal; as janelas dentro dela ficam com a de sempre
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "pub const side: f32 = 16;") != null);
+    try expectOrder("pub fn draw(app: *App)", &.{ "ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_WindowPadding, .{ .x = px(style.side), .y = ig.igGetStyle().*.WindowPadding.y });", "ig.igBegin(\"##main\"", "ig.igPopStyleVar(1);" });
+}
+
+// O texto de ui_src de `start` ate `end` (null: o fim de ui_src)
+fn between(start: []const u8, end: ?[]const u8) ![]const u8 {
+    const from = std.mem.indexOf(u8, ui_src, start) orelse return error.NotFound;
+    return ui_src[from .. if (end) |e| std.mem.indexOfPos(u8, ui_src, from, e) orelse return error.NotFound else ui_src.len];
+}
+
+fn lacks(text: []const u8, gone: []const []const u8) !void {
+    for (gone) |g| if (std.mem.indexOf(u8, text, g) != null) {
+        std.debug.print("still there: {s}\n", .{g});
+        return error.Present;
+    };
+}
+
+// matriz F05/F56/F53 (Z): a linha de baixo e o numero das linhas leem o que a grade mostra (so muda quando a pagina ou a
+// tabela chega), nao o pedido em andamento; o nome longo sem espaco quebra a linha, nunca "…", e a grade encolhe
+test "Z F05 F56 F53: the line under the grid follows the page that arrived and wraps a long name" {
+    const data = try between("pub fn drawData(", "// Escopo da busca ao lado da caixa");
+    try lacks(data, &.{ "app.page * app.limit", "if (app.only_marked) 0", "fitLine(", "tooltip(count_line" });
+    try expectOrder("pub fn drawData(", &.{ "app.marked_top;", "app.shown_offset + 1", "ig.igCalcTextSize(count_line.ptr", "const count_h = ", "drawGrid(\"##data\"", "ig.igPushTextWrapPos(ig.igGetCursorPosX() + wrap_w);", "textSlice(count_line);" });
+    try expectOrder("pub fn apply(app: *App, result: worker.Out)", &.{ ".reload => if (out.err == null) {", "app.shown_offset = app.slot.req.offset;", "app.shown_only = app.slot.req.only_marked;" });
+    try expectOrder("pub fn takeTable(", &.{ "app.data = out.data;", "app.shown_offset = 0;", "app.shown_only = false;" });
+}
+
+// matriz F28 F31 F10 F22 F57 F64 (Z): titulos sempre a esquerda (so a celula numerica vai a direita), o par colado com uma
+// borda so, a ultima coluna na largura do conteudo, "Linhas" no texto normal, o Schema (so ele) com 6 px a mais, as
+// abas Schema, SQL e Pesquisa Avancada sem barra de rolagem por fora
+test "Z F28 F31 F10 F22 F57 F64: headers on the left, joined pair with one border, last column not stretched" {
+    try lacks(try between("pub fn columnHeader(", "pub fn chevron("), &.{ "right", "end - textWidth(label)" });
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "columnHeader(name, c < g.num_cols") == null);
+    try expectOrder("pub fn segmented(", &.{ "ig.igSameLine(0, 0);", "ig.igSetCursorPosX(ig.igGetCursorPosX() - 1);", "ImDrawFlags_RoundLeft", "ImDrawFlags_RoundRight", "ImDrawFlags_RoundNone" });
+    try lacks(try between("pub fn drawGrid(", "const clipper ="), &.{ "WidthStretch", "SizingStretch" });
+    try expectOrder("pub fn drawGrid(", &.{ "ImGuiTableFlags_Resizable", "ImGuiTableFlags_SizingFixedFit", "NoResize" });
+    try lacks(try between("ig.igAlignTextToFramePadding();\n    textSlice(rows_l);", "ig.igBeginCombo(\"##limit\""), &.{ "StyleColor", "TextDisabled" });
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "return @max(ig.igTableGetHeaderRowHeight(), px(28));") != null); // F27: titulo de 28 px
+    try std.testing.expectEqual(3, std.mem.count(u8, ui_src, "widgets.headerHeight()")); // grade, Schema e lista de tabelas
+    try std.testing.expectEqual(1, std.mem.count(u8, ui_src, "px(5 + 6)"));
+    try std.testing.expectEqual(3, std.mem.count(u8, ui_src, ", 0, null, 1);")); // Schema, SQL, Pesquisa Avancada: bottom 0
+    try expectOrder("pub fn drawGrid(", &.{ "const below = @max(bottom, ig.igGetStyle().*.ItemSpacing.y);", "const height = -(below + strip);" });
+}
+
+// matriz F12 F45 F46 F47 F48 F61 (Z): a lista abre larga o bastante, o teclado do ImGui ligado (setas, Tab ate o titulo,
+// Enter ou Espaco), a celula do Schema escolhida/copiada/menu pelo mesmo drawGrid, a largura arrastada vale ate trocar de tabela
+test "Z F12 F45 F46 F47 F48 F61: panel width by gridtools, keyboard navigation on, Schema grid shares the cell code" {
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "app.tables_w = dbm.gridtools.tablesPanelWidth(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, @embedFile("shim.c"), "ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;") != null);
+    try expectOrder("pub fn columnHeader(", &.{ "ig.igTableHeader(label.ptr);", "ig.igIsItemFocused() and menuKey()" }); // titulo: item com foco, Enter ou Espaco o aciona
+    try expectOrder("pub fn drawGrid(", &.{ "ImGuiTableFlags_Sortable", "selectable(\"##cell\", selected, 0)", "igIsKeyChordPressed_Nil(ig.ImGuiMod_Ctrl | ig.ImGuiKey_C)", "igBeginPopup(\"##copy\"" });
+    try expectOrder("fn drawContent(", &.{ "\"tab_schema\"", "drawGrid(\"##schema\", &shown, null, &app.schema_sel, null, .plain," });
+    try expectOrder("pub fn drawData(", &.{ "ig.igPushID_Str(&app.loaded_path);", "ig.igPushID_StrStr(name.ptr, name.ptr + name.len);" }); // o ID da tabela guarda a largura arrastada
+}
+
+// matriz F39 F41 (Z): o filtro da lista diz "Filtrar N tabelas" (sem titulo) e o Access convertido "Aberto via X, convertido
+// para SQLite", nos 3 idiomas com o texto do Go; a barra escolhe a frase pelo leitor
+test "Z F39 F41: filter hint and Access converted status, as the Go catalog" {
+    inline for (.{ .{ i18n.catalogs[0], "Filter {d} tables", "Opened via {s}, converted to SQLite" }, .{ i18n.catalogs[1], "Filtrar {d} tabelas", "Aberto via {s}, convertido para SQLite" }, .{ i18n.catalogs[2], "Filtrar {d} tablas", "Abierto con {s}, convertido a SQLite" } }) |c| {
+        try std.testing.expectEqualStrings(c[1], c[0].filter_tables);
+        try std.testing.expectEqualStrings(c[2], c[0].source_via_converted);
+    }
+    try expectOrder("pub fn sourceText(", &.{ "src.isAccess()) i18n.fmt(buf, \"source_via_converted\"", "i18n.fmt(buf, \"source_via\"" });
+    try lacks(try between("pub fn drawTables(", "\n}\n"), &.{"TextDisabled"});
+}
+
+// pergunta de sair com o Access convertido nao salvo: a caixa de 502 px com o texto em 460 (1 linha), como o Go
+test "Z exit question: 502 px box, text breaks at 460, height by content" {
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "pub const exit_box_w: f32 = 502;") != null and std.mem.indexOf(u8, ui_src, "pub const exit_text_w: f32 = 460;") != null);
+    try expectOrder("pub fn drawExit(", &.{ "ig.igSetNextWindowSize(.{ .x = px(exit_box_w), .y = 0 }, ig.ImGuiCond_Always);", "widgets.beginDialog(title, &open, 0)", "ig.igPushTextWrapPos(px(20 + exit_text_w));" });
+    try lacks(try between("pub fn drawExit(", "\n}\n"), &.{ "AlwaysAutoResize", "igGetFontSize() * 30" });
 }

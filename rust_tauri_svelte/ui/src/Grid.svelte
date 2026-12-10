@@ -1,7 +1,7 @@
 <script>
   // NIVEL BASICO: Grade de dados (tabela aberta, esquema, resultado do SQL ou da pesquisa de termos) com menu de copia
-  // e de colunas. Clique seleciona a celula; botao direito ou tecla de menu abre o menu; Ctrl+C copia o valor e
-  // Ctrl+Shift+C a linha. Cabecalho: arrastar a borda direita muda a largura; botao direito > Ajustar coluna / todas.
+  // e de colunas. Clique seleciona a celula; botao direito ou tecla de menu abre o menu; Ctrl+C copia o valor.
+  // Cabecalho: arrastar a borda direita muda a largura; botao direito > Ajustar coluna / todas.
   // Aba Dados: primeira coluna com a caixa de marcar a linha (Espaco marca a linha da celula escolhida)
   import { tick, untrack } from 'svelte';
   import { cellText, clipText, kept, rowToTsv } from './grid.js';
@@ -63,33 +63,6 @@
       const w = name && !widths[name] ? Math.ceil(th.getBoundingClientRect().width) : 0;
       if (w > 0) widths[name] = w; // 0: nada desenhado (jsdom)
     }
-  });
-
-  // dono 05/12 (C7): a grade termina numa linha inteira; a sobra (menos de uma linha) vai para baixo da linha de baixo
-  // na aba Dados ou vira margem nas outras abas; em px inteiro (fracionaria, a linha de baixo oscilava: dono 09/12)
-  $effect(() => {
-    if (!box || typeof ResizeObserver === 'undefined') return;
-    const target = onsort && box.nextElementSibling?.matches('p.table-info') ? box.nextElementSibling : box;
-    const fit = () => {
-      const row = box.querySelector('tbody tr')?.getBoundingClientRect().height;
-      const head = box.querySelector('thead').getBoundingClientRect().height;
-      const inner = box.clientHeight + parseFloat(target.style.marginBottom || 0); // a altura sem a margem ja posta
-      const left = row && inner > head ? (inner - head) % row : 0; // PR 32: menos de uma linha: so o cabecalho
-      target.style.marginBottom = `${row && row - left < 0.5 ? 0 : Math.round(left)}px`;
-    };
-    // no quadro seguinte: mudar o tamanho dentro do observador e o erro "ResizeObserver loop" do navegador
-    let frame = 0;
-    const watch = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(fit);
-    });
-    watch.observe(box);
-    watch.observe(box.firstElementChild); // a tabela: outras linhas, outra largura (a barra horizontal entra ou sai)
-    return () => {
-      cancelAnimationFrame(frame);
-      watch.disconnect();
-      target.style.marginBottom = ''; // outra aba ou Todas as tabelas: a linha de baixo fica sem a sobra desta grade
-    };
   });
 
   let menu = $state.raw(null); // { x, y, header }: menu aberto; header = nome da coluna do cabecalho clicado
@@ -193,9 +166,9 @@
 
   function gridKey(event) {
     // com texto selecionado pelo mouse vale o Ctrl+C normal do navegador
-    if (event.ctrlKey && event.key.toLowerCase() === 'c' && selected && !String(getSelection())) {
+    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'c' && selected && !String(getSelection())) {
       event.preventDefault();
-      copy(event.shiftKey ? 'row' : 'value');
+      copy('value');
     }
     // Espaco marca ou desmarca a linha da celula escolhida (na propria caixa de marcar o Espaco ja e dela)
     if (event.key === ' ' && marks && selected && event.target.tagName !== 'INPUT') {
@@ -421,11 +394,23 @@
   th,
   td {
     width: 1px;
-    padding: 3px var(--cell-x, 10px); /* --cell-x: espaco de cada lado; a grade do Schema passa um pouco mais */
+    padding: 3px var(--cell-x, 5px); /* --cell-x: espaco de cada lado (5 px, dono 10/12); a grade do Schema passa mais */
     line-height: 20px; /* 27 px a linha com a borda (28 o cabecalho), como Go e Zig */
   }
 
-  /* a seta da coluna que nao esta ordenada: o lugar fica, ordenar nao muda largura (dono 07/12) */
+  /* a seta no respiro da direita de todo titulo da aba Dados (dono 10/12): 14 px, a seta (0,7 da letra) a 3 px da linha,
+     sem cobrir o nome; na coluna nao ordenada o lugar fica, ordenar nao muda largura (dono 07/12) */
+  th:has(.sort-head) {
+    padding-right: 14px;
+  }
+
+  .arrow-place {
+    position: absolute;
+    right: 3px;
+    transform: scale(0.7);
+    transform-origin: right;
+  }
+
   .arrow-place.off {
     visibility: hidden;
   }
@@ -458,7 +443,7 @@
     background: var(--surface);
     border-bottom: 2px solid var(--border);
     text-align: left;
-    font-weight: 600;
+    font-weight: 400; /* titulos em texto normal (dono 10/12) */
     white-space: nowrap;
   }
 
@@ -491,8 +476,8 @@
     color: var(--accent-text);
   }
 
-  .num {
-    text-align: right;
+  td.num {
+    text-align: right; /* so a celula: todo titulo fica a esquerda (dono 10/12) */
   }
 
   /* NULL so em italico, com a mesma cor e contraste das outras celulas: com cor apagada e opacity as colunas
@@ -598,6 +583,7 @@
   .n {
     width: 1px;
     background: var(--surface);
+    font-size: var(--font-size-small);
     font-variant-numeric: tabular-nums;
     user-select: none;
   }

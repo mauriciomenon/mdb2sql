@@ -94,7 +94,7 @@ pub const Req = struct {
     // Pesquisa de termos (item 32)
     terms_text: []const u8 = "", // terms: a caixa (copia do gpa feita pela UI, solta por ela depois)
     term_match: terms.Match = .whole,
-    terms_only: ?usize = null, // terms: so esta tabela (Esta tabela); null = todas
+    terms_only: ?usize = null, // terms: so esta tabela (Tabela atual); null = todas
     terms_ignore: terms.Ignore = .{}, // terms: as linhas que nao viram termo (Preferencias, secao 22)
     terms_res: ?*const terms.Result = null, // terms_page, terms_copy, relatorio: o resultado mostrado (da UI)
     terms_hit: usize = 0, // terms_page, terms_copy: indice em terms_res.tables

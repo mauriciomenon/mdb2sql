@@ -106,7 +106,7 @@ the export read the tables still missing first.
   the search or filter; under the grid ", N marked" and the **Only marked** box. They hold per table while the file is
   open (closing, opening another and F5 clear them). A row is told apart by DuckDB's `rowid` (tables of the .duckdb and
   those copied from SQLite and Access); in a view, by all its values (identical rows mark together).
-- **Advanced Search** tab (`Ctrl+4`): above the box, "Search terms: each line is one term."; type or paste the terms
+- **Advanced Search** tab: above the box, "Search terms: each line is one term."; type or paste the terms
   (for example an Excel column); a line with spaces is one term. Under the box: "N input lines" (the lines of the box)
   at the left, and **Clear** (the terms and the result) and **Search** at the right (`Enter` in the box also searches;
   `Ctrl+Enter` breaks the line; View > Search terms too); the search runs in the engine, in every column, with a
@@ -148,8 +148,8 @@ the export read the tables still missing first.
 
 **File menu**: **Open...** (`Ctrl+O`), **Open the typed path**, **Reopen** (`F5`), **Save** (`Ctrl+S`), **Save
 as...** (`Ctrl+Shift+S`), **Export** (submenu, below; the same list as the **Export...** button), **Close** (`Ctrl+W`)
-and **Exit** (`Ctrl+Q`). The other menus: **Edit** (copy, Log, search, filters, mark), **View** (tabs `Ctrl+1` to `4`,
-Rows, Columns..., scope, Only marked rows, table list `Ctrl+T`, favorite `Ctrl+D`, Run SQL, Templates..., Search terms, Log),
+and **Exit** (`Ctrl+Q`). The other menus: **Edit** (copy, Log, search, filters, mark), **View** (the tabs,
+Rows, Columns..., scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQL, Templates..., Search terms, Log),
 **Settings** and **Help**: every button of the screen has its item.
   - Export (a fixed list; what does not apply is disabled): **Current table**, **Marked rows**, **Current table
     schema**, **Database schema** (CSV or Excel), **All tables to CSV (one file per table)** (a folder; one question
@@ -189,9 +189,8 @@ addresses).
 
 **Shortcuts** (those of the menu items; they work when the item works): `Ctrl+O` open, `F5` open the database again
 (no database open: the dialog), `Ctrl+S` save, `Ctrl+Shift+S` save as, `Ctrl+W` close, `Ctrl+Q` exit, `Ctrl+F` search in
-the Data tab, `Ctrl+T` table list, `Ctrl+D` favorite the open table, `Ctrl+1`/`2`/`3`/`4` tabs Data/Schema/SQL/Advanced
-Search, `Ctrl+L` log, `Ctrl+Enter` run the SQL or search the terms (in the tab of each), `Ctrl+C` copy the chosen cell,
-`Ctrl+Shift+C` the row, `Space` mark the row.
+the Data tab, `Ctrl+D` favorite the open table, `Ctrl+Enter` run the SQL (in the SQL box), `Ctrl+C` copy the chosen
+cell, `Space` mark the row.
 
 **Environment variables** (optional): `MDB2SQL_DB_PATH` = database opened at start; `MDB2SQL_ACCESS_READER=mdbtools`
 (or `odbc`) forces the .mdb/.accdb reader.

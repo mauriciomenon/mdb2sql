@@ -4,11 +4,20 @@
 
 const std = @import("std");
 const ig = @import("cimgui");
+extern fn shim_grow_window_x(x: f32) void; // shim.c: campo de ImGuiWindow que o translate-c deixa opaco
 const dbm = @import("db");
 const i18n = dbm.i18n;
 const tr = i18n.tr;
 const accent = &@import("style.zig").accent;
 const mark = &@import("style.zig").mark;
+const panel = &@import("style.zig").panel;
+
+// A borda de painel (dono 10/12): o ImGuiCol_Border do tema e a de controle (botoes, caixas) e o ImGui desenha a borda
+// de uma janela dentro do Begin dela, entao vai antes do Begin de toda janela com borda (filho com moldura, popup, menu,
+// dica, dialogo) e sai com igPopStyleColor(1) logo depois dele (nos menus, depois do bloco: os submenus a herdam)
+pub fn pushPanelBorder() void {
+    ig.igPushStyleColor_Vec4(ig.ImGuiCol_Border, panel.*);
+}
 
 pub var log_gpa: std.mem.Allocator = std.heap.page_allocator; // trocado pelo gpa do programa em run()
 
@@ -37,6 +46,14 @@ pub fn button(label: [*:0]const u8) bool {
 
 // tamanho da fonte do ImGui a 100%: 18.6 = letra de 14 px (o ImGui mede a altura da linha, 1.33x a letra no Segoe UI)
 pub const font_size_100: f32 = 18.6;
+// Tamanhos de letra, num lugar so (dono 10/12): font_size_100 e o texto (14 px); os titulos das abas um tamanho acima
+// (no peso normal: a semibold parecia outra letra), o numero da linha das grades um abaixo, nas proporcoes das outras 3
+// versoes (15 e 13 px)
+pub const font_tab_ratio: f32 = 15.0 / 14.0;
+pub const font_small_ratio: f32 = 13.0 / 14.0;
+pub fn pushFont(ratio: f32) void {
+    ig.igPushFont(null, ig.igGetStyle().*.FontSizeBase * ratio);
+}
 
 // listas "tabela (n)" (Todas as tabelas, Pesquisa Avancada): listras e linha tenue entre as linhas, como a lista de
 // tabelas e as outras 3 (item 7)
@@ -69,19 +86,20 @@ pub fn sizedButton(label: [*:0]const u8, w: f32, primary: bool) bool {
     return ig.igButton(label, .{ .x = w, .y = 0 });
 }
 
-// Aba no estilo do mockup v8 (como as outras 3): sem fundo, a escolhida sublinhada no azul, as outras apagadas.
-// pad_y: o FramePadding.y da barra (igBeginTabBar), a aba tem a fonte + 2 x pad_y de altura
-pub fn tabItem(label: [*:0]const u8, chosen: bool, flags: c_int, pad_y: f32) bool {
-    const c = &ig.igGetStyle().*.Colors;
-    ig.igPushStyleColor_Vec4(ig.ImGuiCol_Text, c[@intCast(if (chosen) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled)]);
+// Aba no estilo do mockup v8 (como as outras 3): sem fundo, a escolhida sublinhada no azul; todas na cor do texto
+// (dono 10/12: a escolhida so pelo traco). pad_y: o FramePadding.y da barra (igBeginTabBar), a aba tem a fonte + 2 x
+// pad_y de altura
+pub fn tabItem(label: [*:0]const u8, flags: c_int, pad_y: f32) bool {
     // sem fundo: o Tab/TabSelected do tema e o fundo da janela, que no dialogo (PopupBg) virava caixa (relat. 07/12);
     // os Dimmed tambem: com a janela sem foco (seletor de pasta, menu por cima) o ImGui desenhava as caixas (item 7)
     for ([_]c_int{ ig.ImGuiCol_TabSelected, ig.ImGuiCol_Tab, ig.ImGuiCol_TabDimmed, ig.ImGuiCol_TabDimmedSelected }) |col|
         ig.igPushStyleColor_U32(col, 0);
     ig.igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, pad_y);
+    pushFont(font_tab_ratio); // so o titulo da aba; o conteudo dela fica na letra do texto
     const open = ig.igBeginTabItem(label, null, flags);
+    ig.igPopFont();
     ig.igPopStyleVar(1);
-    ig.igPopStyleColor(5);
+    ig.igPopStyleColor(4);
     if (open) {
         const a = ig.igGetItemRectMin();
         const b = ig.igGetItemRectMax();
@@ -128,10 +146,14 @@ pub fn textWidth(s: []const u8) f32 {
 }
 
 pub fn tooltip(s: []const u8) void {
+    pushPanelBorder();
+    defer ig.igPopStyleColor(1);
     ig.igSetTooltip("%.*s", @as(c_int, @intCast(@min(s.len, 4096))), s.ptr);
 }
 
 pub fn itemTooltip(s: [:0]const u8) void {
+    pushPanelBorder();
+    defer ig.igPopStyleColor(1);
     ig.igSetItemTooltip("%s", s.ptr);
 }
 
@@ -161,6 +183,11 @@ pub fn rightAlign(width: f32, reserve: f32) void {
     if (avail > width) ig.igSetCursorPosX(ig.igGetCursorPosX() + avail - width);
 }
 
+// Altura da linha dos titulos das grades e da lista: 28 px (dono 10/12; a das linhas, 27, e a do texto + o respiro)
+pub fn headerHeight() f32 {
+    return @max(ig.igTableGetHeaderRowHeight(), px(28));
+}
+
 // tecla Menu ou Shift+F10: o menu de clique direito do item com o foco, como nas outras 3
 pub fn menuKey() bool {
     return ig.igIsKeyReleased_Nil(ig.ImGuiKey_Menu) or ig.igIsKeyChordPressed_Nil(ig.ImGuiMod_Shift | ig.ImGuiKey_F10);
@@ -169,25 +196,30 @@ pub fn menuKey() bool {
 // o que o titulo pediu: ponteiro em cima (dica) e o menu (clique direito, ou tecla Menu com o foco nele)
 pub const Header = struct { hovered: bool, menu: bool };
 
-// Cabecalho de coluna: o nome a esquerda, ou a direita (`right`, coluna numerica) com a margem dos valores. O rotulo
+// Cabecalho de coluna: o nome sempre a esquerda, tambem na coluna numerica (dono 10/12: so a celula vai a direita). O rotulo
 // do TableHeader fica invisivel e so conta para a largura automatica. Dono 07/12: o lugar da seta de ordenar fica em
 // toda coluna de tabela ordenavel (`sortable`, o ImGui ja o soma), ordenar nao muda largura; a seta (`arrow`, a
-// direcao) so na ordenada. O nome para antes do lugar da seta. Devolve o que o titulo pediu (Header).
-pub fn columnHeader(label: [:0]const u8, right: bool, sortable: bool, arrow: ?ig.ImGuiDir) Header {
-    const st = ig.igGetStyle();
+// direcao) so na ordenada. O nome para antes do lugar da seta. Devolve o que o titulo pediu (Header). Dono 10/12: o
+// lugar da seta e o respiro da direita do titulo (14 px com o da celula), a seta a 3 px da linha, no meio da linha do
+// texto; o TableHeader soma ao nome o mesmo lugar (a fonte x 0,65 + FramePadding.x, truncado: o X vai a essa conta)
+pub fn columnHeader(label: [:0]const u8, sortable: bool, arrow: ?ig.ImGuiDir) Header {
     const at = ig.igGetCursorScreenPos();
-    const w_arrow: f32 = if (sortable) @trunc(ig.igGetFontSize() * 0.65 + st.*.FramePadding.x) else 0; // a conta do TableHeader
+    const pad = shim_table_cell_padding_x();
+    const w_arrow: f32 = if (sortable) px(14) - pad else 0;
     ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0); // tambem a seta do ImGui: a dele sairia invisivel, a nossa vem abaixo
+    ig.igPushStyleVarX(ig.ImGuiStyleVar_FramePadding, w_arrow - ig.igGetFontSize() * 0.65 + 0.5);
     ig.igTableHeader(label.ptr);
+    ig.igPopStyleVar(1);
     ig.igPopStyleColor(1);
     const hovered = ig.igIsItemHovered(0);
     const menu = (hovered and ig.igIsMouseReleased_Nil(1)) or (ig.igIsItemFocused() and menuKey());
     const cell_end = ig.igGetItemRectMax().x;
-    if (arrow) |dir| ig.igRenderArrow(ig.igGetWindowDrawList(), .{ .x = cell_end - w_arrow, .y = at.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), dir, 0.65);
-    const end = cell_end - st.*.CellPadding.x - w_arrow; // o lugar da seta em todo titulo (dono 07/12)
+    const h = ig.igGetFontSize(); // a seta de smallArrow tem 0,45 da letra de largura
+    if (arrow) |dir| smallArrow(ig.igGetWindowDrawList(), .{ .x = cell_end - px(3) - 0.45 * h, .y = at.y }, .{ .x = cell_end - px(3), .y = at.y + h }, dir, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1));
+    const end = cell_end - pad - w_arrow; // o lugar da seta em todo titulo (dono 07/12)
     const bottom = ig.igGetItemRectMax().y;
     ig.igSameLine(0, 0);
-    ig.igSetCursorScreenPos(.{ .x = if (right) @max(at.x, end - textWidth(label)) else at.x, .y = at.y });
+    ig.igSetCursorScreenPos(at);
     // cortado antes do lugar da seta: estreitando a coluna, o nome passava por cima dela (item 7)
     ig.igPushClipRect(at, .{ .x = end, .y = bottom }, true);
     textSlice(label);
@@ -195,12 +227,100 @@ pub fn columnHeader(label: [:0]const u8, right: bool, sortable: bool, arrow: ?ig
     return .{ .hovered = hovered, .menu = menu };
 }
 
-// Seta pequena (a da ordenacao do cabecalho, 0,65 da letra) no meio da caixa `min`-`max`: Linhas e Log (dono 05/12,
-// itens 9 e 21: como a seta pequena do Rust e do Go, sem caixa propria)
+// Seta do Log (dono 10/12: a do Python nas 4, no lugar da seta pequena): um "^" de traco fino, 10 x 5 px a 100%, no meio
+// da caixa `min`-`max`; `up` falso aponta para baixo (Log aberto)
+pub fn chevron(dl: *ig.ImDrawList, min: ig.ImVec2, max: ig.ImVec2, up: bool, col: ig.ImU32) void {
+    const cx = (min.x + max.x) / 2;
+    const cy = (min.y + max.y) / 2;
+    const tip: f32 = if (up) -px(2.2) else px(2.2);
+    ig.ImDrawList_PathLineTo(dl, .{ .x = cx - px(4.4), .y = cy - tip });
+    ig.ImDrawList_PathLineTo(dl, .{ .x = cx, .y = cy + tip });
+    ig.ImDrawList_PathLineTo(dl, .{ .x = cx + px(4.4), .y = cy - tip });
+    ig.ImDrawList_PathStroke(dl, col, px(1.25), 0);
+}
+
+// Seta pequena (a da ordenacao do cabecalho, 0,65 da letra) no meio da caixa `min`-`max`: a caixa Linhas (dono 05/12,
+// item 9: como a seta pequena do Rust e do Go, sem caixa propria)
 pub fn smallArrow(dl: *ig.ImDrawList, min: ig.ImVec2, max: ig.ImVec2, dir: ig.ImGuiDir, col: ig.ImU32) void {
     const s: f32 = 0.65;
     const h = ig.igGetFontSize(); // igRenderArrow: centro em pos + (h / 2, h / 2 * s)
     ig.igRenderArrow(dl, .{ .x = (min.x + max.x - h) / 2, .y = (min.y + max.y) / 2 - h * 0.5 * s }, col, dir, s);
+}
+
+// Menus como os do Tauri (dono 10/12, medidos la a 100%, letra de 14 px): item de 29 px (a linha + 2 x 5), realce a 5
+// px da borda da caixa com o texto 13 px dentro dele; atalho e seta do submenu (o ▸ discreto, na cor apagada) 13 px
+// antes da ponta do realce; a bolinha da opcao escolhida e o visto do item ligado (no traco fino) na coluna da marca
+// (1,4 letra), que so existe nos menus com escolha (menu_marks: Exibir, Configuracoes e as escolhas). O ImGui faz o
+// item (realce, clique, teclado) com o texto transparente e o texto e as marcas sao desenhados aqui por cima
+pub var menu_marks = false;
+const menu_inset: f32 = 13; // texto, atalho e seta a 13 px das pontas do realce (o realce: metade do ItemSpacing.x)
+const menu_col: f32 = 19.6; // coluna da marca
+const menu_gap: f32 = 16; // menor vao entre o texto e o atalho ou a seta
+
+// a caixa de um menu que vai abrir (antes do Begin dele: o da barra ou o BeginPopup): o texto a 5 + 13 px da borda
+pub fn pushMenuBox() void {
+    ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_WindowPadding, .{ .x = px(5 + menu_inset), .y = px(10) });
+}
+
+// os itens de um menu aberto: a linha + 10 e o realce de canto arredondado; endMenu (ou PopStyleVar(2)) desfaz
+pub fn pushMenuItems(marks: bool) void {
+    menu_marks = marks;
+    ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_ItemSpacing, .{ .x = px(2 * menu_inset), .y = px(10) });
+    ig.igPushStyleVar_Float(ig.ImGuiStyleVar_MenuItemRounding, px(4));
+}
+
+pub fn endMenu() void {
+    ig.igPopStyleVar(2);
+    ig.igEndMenu();
+}
+
+// item comum (selected: o visto do item ligado), opcao (a bolinha na escolhida) e submenu (a seta); os submenus herdam
+// a coluna da marca do menu de cima (igual em todos os deste app)
+pub fn menuItem(label: [*:0]const u8, shortcut: ?[*:0]const u8, selected: bool, enabled: bool) bool {
+    return menuEntry(label, shortcut, if (selected) 2 else 0, enabled, false);
+}
+
+pub fn menuChoice(label: [*:0]const u8, chosen: bool) bool {
+    return menuEntry(label, null, if (chosen) 1 else 0, true, false);
+}
+
+pub fn beginMenu(label: [*:0]const u8, enabled: bool) bool {
+    const open = menuEntry(label, null, 0, enabled, true);
+    if (open) pushMenuItems(menu_marks);
+    return open;
+}
+
+// kind: 0 sem marca, 1 bolinha, 2 visto. Os contornos sao os da fonte do Tauri a 14 px a partir do topo da linha (a
+// linha de base a 15,1 px): ● centro (4,23; 11,14) raio 3; ▸ de (-8,27; 7,7) e (-8,27; 12,68) a (-3,78; 10,18)
+fn menuEntry(label: [*:0]const u8, shortcut: ?[*:0]const u8, kind: u2, enabled: bool, sub: bool) bool {
+    const dl = ig.igGetWindowDrawList();
+    const p = ig.igGetCursorScreenPos();
+    const right = p.x + ig.igGetContentRegionAvail().x;
+    ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0);
+    ig.igPushStyleColor_U32(ig.ImGuiCol_TextDisabled, 0);
+    if (sub) pushMenuBox(); // a caixa do submenu, que o BeginMenu abre (tambem nos menus de clique direito)
+    const hit = if (sub) ig.igBeginMenu(label, enabled) else ig.igMenuItem_Bool(label, shortcut, false, enabled);
+    if (sub) ig.igPopStyleVar(1);
+    ig.igPopStyleColor(2);
+    const alpha: f32 = if (enabled) 1 else ig.igGetStyle().*.DisabledAlpha;
+    const x = p.x + if (menu_marks) px(menu_col) else 0;
+    const end = ig.igFindRenderedTextEnd(label, null);
+    ig.ImDrawList_AddText_Vec2(dl, .{ .x = x, .y = p.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, alpha), label, end);
+    const muted = ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, alpha);
+    var tail: f32 = 0; // largura do atalho ou da seta: a caixa cresce ate caber, como o menu do Tauri
+    if (shortcut) |s| {
+        tail = ig.igCalcTextSize(s, null, false, -1).x;
+        ig.ImDrawList_AddText_Vec2(dl, .{ .x = right - tail, .y = p.y }, muted, s, null);
+    } else if (sub) {
+        tail = px(12.05);
+        ig.ImDrawList_AddTriangleFilled(dl, .{ .x = right - px(8.27), .y = p.y + px(7.7) }, .{ .x = right - px(3.78), .y = p.y + px(10.18) }, .{ .x = right - px(8.27), .y = p.y + px(12.68) }, muted);
+    }
+    const need = x + ig.igCalcTextSize(label, end, false, -1).x + if (tail > 0) px(menu_gap) + tail else 0;
+    shim_grow_window_x(need); // a janela do item (o submenu aberto vira a atual so depois do BeginMenu)
+    const col = ig.igGetColorU32_Vec4(mark.*);
+    if (kind == 1) ig.ImDrawList_AddCircleFilled(dl, .{ .x = p.x + px(4.23), .y = p.y + px(11.14) }, px(3), col, 0);
+    if (kind == 2) ig.igRenderCheckMark(dl, .{ .x = p.x, .y = p.y + px(5) }, col, px(10));
+    return hit;
 }
 
 // Caixa de marcar pequena (dono 05/12, item 17: 13 px na escala 100%, a do Rust e do Go) com as cores da do ImGui,
@@ -224,7 +344,7 @@ pub fn smallCheckbox(id: [*:0]const u8, on: *bool) bool {
     return pressed;
 }
 
-// Enter de um campo de uma linha sem o Ctrl: o Ctrl+Enter e o atalho global do SQL (revisao 07/12)
+// Enter de um campo de uma linha sem o Ctrl: o Ctrl+Enter so vale na caixa do SQL (dono 10/12), nos campos nao faz nada
 pub fn plainEnter(submitted: bool) bool {
     return submitted and !ig.igIsKeyDown_Nil(ig.ImGuiMod_Ctrl);
 }
@@ -283,9 +403,37 @@ pub fn centerNext() void {
 pub fn beginDialog(title: [*:0]const u8, open: ?*bool, flags: c_int) bool {
     centerNext();
     ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_WindowPadding, .{ .x = px(20), .y = px(20) });
-    defer ig.igPopStyleVar(1);
-    return ig.igBeginPopupModal(title, open, flags | ig.ImGuiWindowFlags_NoSavedSettings);
+    pushPanelBorder();
+    const shown = ig.igBeginPopupModal(title, open, flags | ig.ImGuiWindowFlags_NoSavedSettings);
+    ig.igPopStyleColor(1);
+    ig.igPopStyleVar(1);
+    // dono 10/12: o anel do foco do ImGui fica a 2 px da borda do botao (colado); no dialogo o dele some e o endDialog
+    // desenha o nosso a ring_gap px
+    if (shown) ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0);
+    return shown;
 }
+
+pub const ring_gap: f32 = 3; // o anel do foco a 3 px da borda do item, como o do botao padrao nas outras 3 (dono 10/12)
+
+// Fim de um dialogo aberto por beginDialog (defer widgets.endDialog()): o anel do foco do teclado no item com o foco
+// (no dialogo ou num filho dele), traco de 2 px na cor do foco a ring_gap px da borda, por cima de tudo, e o EndPopup
+pub fn endDialog() void {
+    ig.igPopStyleColor(1);
+    var min: ig.ImVec2 = undefined;
+    var max: ig.ImVec2 = undefined;
+    var clip_min: ig.ImVec2 = undefined;
+    var clip_max: ig.ImVec2 = undefined;
+    if (shim_nav_rect(&min, &max, &clip_min, &clip_max)) {
+        const d = px(ring_gap + 2);
+        const dl = ig.igGetForegroundDrawList_Nil();
+        ig.ImDrawList_PushClipRect(dl, clip_min, clip_max, false);
+        ig.ImDrawList_AddRect(dl, .{ .x = min.x - d, .y = min.y - d }, .{ .x = max.x + d, .y = max.y + d }, ig.igGetColorU32_Col(ig.ImGuiCol_NavCursor, 1), ig.igGetStyle().*.FrameRounding, px(2), 0);
+        ig.ImDrawList_PopClipRect(dl);
+    }
+    ig.igEndPopup();
+}
+extern fn shim_nav_rect(min: *ig.ImVec2, max: *ig.ImVec2, clip_min: *ig.ImVec2, clip_max: *ig.ImVec2) bool;
+extern fn shim_table_cell_padding_x() f32;
 
 // Dialogo com um botao so (Fechar/OK): Esc fecha sempre; Enter fecha so sem item em foco (na caixa de busca o Enter
 // so filtra; um botao com foco e acionado pela navegacao do Dear ImGui)
@@ -327,7 +475,7 @@ pub fn setClipboard(s: []const u8) void {
     ig.igSetClipboardText(out.written().ptr);
 }
 
-// Segmentos colados ("Esta tabela | Todas as tabelas", "Valor inteiro | Contem"): o escolhido com a cor de botao do
+// Segmentos colados ("Tabela atual | Todas as tabelas", "Valor inteiro | Contem"): o escolhido com a cor de botao do
 // tema, os outros com a cor das caixas de texto. Devolve o segmento clicado; `hovered`: o mouse esta sobre ele.
 pub fn segmented(id: c_int, labels: []const [:0]const u8, current: usize, hovered: ?*bool) ?usize {
     const st = ig.igGetStyle();
@@ -336,7 +484,10 @@ pub fn segmented(id: c_int, labels: []const [:0]const u8, current: usize, hovere
     ig.igPushID_Int(id);
     defer ig.igPopID();
     for (labels, 0..) |label, i| {
-        if (i > 0) ig.igSameLine(0, 0);
+        if (i > 0) { // colados e uma so borda no meio: o proximo comeca sobre a borda do anterior (1 px, sem vao)
+            ig.igSameLine(0, 0);
+            ig.igSetCursorPosX(ig.igGetCursorPosX() - 1);
+        }
         ig.igPushID_Int(@intCast(i));
         if (ig.igInvisibleButton("##seg", .{ .x = textWidth(label) + 2 * st.*.FramePadding.x, .y = ig.igGetFrameHeight() }, ig.ImGuiButtonFlags_EnableNav)) clicked = i; // no Tab (item 5)
         ig.igPopID();

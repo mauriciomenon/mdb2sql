@@ -42,8 +42,8 @@ pub fn parse(args: []const []const u8) error{Usage}!?Options {
 // valor e o mesmo arquivo aberto de novo.
 // Estados do padrao das 4 versoes: export_ask (pergunta tabela inteira / so as encontradas, com a busca do acerto),
 // header_menu e cell_menu (os menus da grade), file_menu e export_menu, sql_tab (dica do campo vazio), sql_error e
-// key_ctrl_enter (erro e depois SQL certo pelo Ctrl+Enter: o erro sai da barra), key_* (atalhos teclados de verdade:
-// Ctrl+1/2/F, F5) e reopen_saved (Access salvo aberto de novo: o arquivo salvo, sem converter; so com
+// key_ctrl_enter (erro e depois SQL certo pelo Ctrl+Enter na caixa: o erro sai da barra), key_* (atalhos de verdade:
+// Ctrl+F, F5) e reopen_saved (Access salvo aberto de novo: o arquivo salvo, sem converter; so com
 // MDB2SQL_CAPTURE_SAVE=sqlite ou duckdb). exit_esc sai pelo Ctrl+Q.
 // Itens 27-33 (passos t_, u_, s_, em pt-BR): table abre a tabela `arg`; search_mark busca `arg` na aba Dados e marca a
 // 1a linha nao marcada (o exemplo do dono: 3 buscas, 1 marcada em cada); search_only busca `arg` (as 3 marcadas
@@ -52,7 +52,7 @@ pub fn parse(args: []const []const u8) error{Usage}!?Options {
 // (whole|contains), pesquisa, escolhe a tabela RANGER_SOSTAT e grava o resultado em capture_terms.txt (sem a
 // variavel: pulado); terms_show mostra a aba Termos (outro idioma); save_dialog abre a caixa de salvar nativa (so com
 // MDB2SQL_CAPTURE_DIALOG=1: ela bloqueia ate um script de fora fotografar e fechar).
-pub const Action = enum { display_warning, log_error, log_error_open, exit_esc, show, filter, columns, close_columns, other_table, about, log, settings_menu, lang_en, lang_pt_br, lang_es, prompt, prompt_delete, click_cell, global_late, global_clear, global, open_hit, reopen, export_ask, header_menu, cell_menu, file_menu, export_menu, sql_tab, sql_templates, sql_template, sql_error, key_ctrl_enter, key_ctrl_1, key_ctrl_2, key_ctrl_f, key_f5, reopen_saved, sql_write, favorites, table, search_mark, search_only, only_marked, unmark_all, page_next, edit_menu, view_menu, terms, terms_show, terms_empty, prefs_terms, prefs_settings, terms_keep, terms_save, save_dialog, dialogs, open_wait, open_ask };
+pub const Action = enum { display_warning, log_error, log_error_open, exit_esc, show, filter, columns, close_columns, other_table, about, log, settings_menu, lang_en, lang_pt_br, lang_es, prompt, prompt_delete, click_cell, global_late, global_clear, global, open_hit, reopen, export_ask, header_menu, cell_menu, file_menu, export_menu, sql_tab, sql_templates, sql_template, sql_error, key_ctrl_enter, key_ctrl_f, key_f5, reopen_saved, sql_write, favorites, table, search_mark, search_only, only_marked, unmark_all, page_next, edit_menu, view_menu, terms, terms_show, terms_empty, prefs_terms, prefs_settings, terms_keep, terms_save, save_dialog, dialogs, open_wait, open_ask };
 pub const Step = struct { name: []const u8, action: Action, w: u32, h: u32, arg: []const u8 = "" };
 pub const default_size = [2]u32{ 1280, 800 }; // tamanho das capturas (o programa abre em 1264x761 por dentro)
 pub const max_size = [2]u32{ 1920, 1129 }; // area de trabalho de 1920x1200 menos a barra de tarefas e o titulo
@@ -91,8 +91,6 @@ pub const plan = [_]Step{
     .{ .name = "p_cell_menu", .action = .cell_menu, .w = default_size[0], .h = default_size[1] },
     .{ .name = "p_file_menu", .action = .file_menu, .w = default_size[0], .h = default_size[1] },
     .{ .name = "p_export_menu", .action = .export_menu, .w = default_size[0], .h = default_size[1] },
-    .{ .name = "q_ctrl2_schema", .action = .key_ctrl_2, .w = default_size[0], .h = default_size[1] },
-    .{ .name = "q_ctrl1_data", .action = .key_ctrl_1, .w = default_size[0], .h = default_size[1] },
     .{ .name = "q_ctrlf_search", .action = .key_ctrl_f, .w = default_size[0], .h = default_size[1] },
     .{ .name = "r_sql_empty", .action = .sql_tab, .w = default_size[0], .h = default_size[1] },
     // 1.5.0: Modelos... aberto (os 7 modelos) e um modelo na caixa (nao executa: sem resultado)

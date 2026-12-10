@@ -1,4 +1,4 @@
-// Dialogs: questions, whole table or rows found, Columns..., and the dialogs of the screen
+// Dialogs: questions, whole table or rows found, Columns, and the dialogs of the screen
 import { useEffect, useMemo, useState } from 'react';
 import './dialogs.css';
 import appIcon from '../../build/appicon.png'; // the icon of the exe, as Python's About
@@ -26,7 +26,7 @@ export function useDialogs(app: WithTerms) {
   return { openAbout, dialogOpen, anyModal };
 }
 
-// the dialogs of the screen: progress, questions, display warning, About, Columns..., Preferences
+// the dialogs of the screen: progress, questions, display warning, About, Columns, Preferences
 export function AppDialogs({ app }: { app: AppCtx }) {
   const { about, colsOpen, defaultScope, displayWarn, exportAsk, hidden, job, lang, prefsOpen, progress } = app;
   const { question, savedPrefs, selectedTable, setAbout, setColsOpen, setDisplayWarn, setHidden, setPrefsOpen } = app;
@@ -247,7 +247,7 @@ function ExportAskDialog({ found, t, tn, onAnswer }: ExportAskProps) {
   );
 }
 
-// Minimum width of one checkbox cell of "Columns...": longest name (~8 px per character at the 14 px base font)
+// Minimum width of one checkbox cell of "Columns": longest name (~8 px per character at the 14 px base font)
 // plus box and gaps, at least 150 px; the CSS grid fits as many as the dialog allows, 1 to 6 (about 4 at 1280x800)
 export const columnCellWidth = (columns: string[]) => Math.max(150, Math.max(0, ...columns.map((c) => c.length)) * 8 + 44);
 
@@ -260,7 +260,7 @@ type ColumnsDialogProps = {
   t: T;
 };
 
-// "Columns...": search on top, responsive checkbox grid (vertical scroll only), buttons in one row
+// "Columns": search on top, responsive checkbox grid (vertical scroll only), buttons in one row
 function ColumnsDialog({ table, columns, hidden, setHidden, onClose, t }: ColumnsDialogProps) {
   const sizes = LANGS.flatMap((l) => ['cols.showAll', 'cols.hideAll', 'cols.close'].map((k) => translate(l, k)));
   const [query, setQuery] = useState('');

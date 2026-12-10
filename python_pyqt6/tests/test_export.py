@@ -58,8 +58,7 @@ def test_every_output_keeps_the_columns_titles_and_types(tmp_path: Path) -> None
     header = ("RTUNO", "PNTNO", "BIAS", "PRECO", "QUANDO", "ATIVO", "NOME")
     with DBManager(str(db_file)) as manager:
         keys = [row[MARK_KEY] for row in manager.fetch_rows(*manager.select_table("t", keyed=True))]
-        outputs = {"table": manager.select_table("t"), "marked": manager.marked_query("t", keys),
-                   "sql": ("SELECT * FROM t", [])}
+        outputs = {"table": manager.select_table("t"), "marked": manager.marked_query("t", keys), "sql": ("SELECT * FROM t", [])}
         for name, (query, params) in outputs.items():
             export_result(manager, query, "t", tmp_path / f"{name}.xlsx", _noop, params=params)
         for suffix in (".xlsx", ".duckdb", ".sqlite"):
@@ -136,18 +135,13 @@ def test_export_database_keeps_tables_and_rows(manager: DBManager, tmp_path: Pat
     with DBManager(str(out)) as copy:
         assert copy.list_tables() == ["empty_table", "people"]
         assert copy.get_row_count("people") == 3
-        assert copy.execute_query("SELECT name, score FROM people ORDER BY id")[1][2] == {
-            "name": "carla",
-            "score": 7.25,
-        }
+        assert copy.execute_query("SELECT name, score FROM people ORDER BY id")[1][2] == {"name": "carla", "score": 7.25}
     # o ATTACH da exportacao nao fica preso ao banco aberto
     with manager.cursor() as cursor:
         assert "export_db" not in {row[0] for row in cursor.execute("SHOW DATABASES").fetchall()}
 
 
-def test_export_database_xlsx_one_sheet_per_table_and_split(
-    manager: DBManager, tmp_path: Path, monkeypatch
-) -> None:
+def test_export_database_xlsx_one_sheet_per_table_and_split(manager: DBManager, tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(export, "MAX_SHEET_ROWS", 2)  # 3 linhas de people viram 2 abas
     out = tmp_path / "all.xlsx"
 
@@ -183,8 +177,7 @@ def test_csv_folder_gives_each_table_its_own_file(manager: DBManager, tmp_path: 
         "a_b.csv", "A_B (2).csv", "_CON.csv", "x.csv", "q" + "_" * 8 + ".csv"]
 
 
-def test_csv_folder_keeps_the_old_files_when_one_cannot_be_replaced(manager: DBManager, tmp_path: Path,
-                                                                     monkeypatch) -> None:
+def test_csv_folder_keeps_the_old_files_when_one_cannot_be_replaced(manager: DBManager, tmp_path: Path, monkeypatch) -> None:
     # b.csv preso por outro programa (aberto no Excel): a pasta fica como estava, sem a.csv novo nem sobra
     folder = tmp_path / "csv"
     folder.mkdir()
@@ -207,8 +200,7 @@ def test_csv_folder_keeps_the_old_files_when_one_cannot_be_replaced(manager: DBM
 # disco so leitura (EROFS): tambem a frase de nao poder gravar na 1a linha e a pasta guardada na de baixo
 @pytest.mark.parametrize("failure", [lambda: PermissionError("held by another program"),
                                      lambda: OSError(errno.EROFS, "read-only")], ids=["held", "read-only"])
-def test_csv_folder_undo_tries_every_file_and_keeps_the_backup(manager: DBManager, tmp_path: Path,
-                                                                monkeypatch, failure) -> None:
+def test_csv_folder_undo_tries_every_file_and_keeps_the_backup(manager: DBManager, tmp_path: Path, monkeypatch, failure) -> None:
     # o desfazer nao para no primeiro erro (b.csv e c.csv voltam); o a.csv antigo, que nao voltou, fica na pasta
     # temporaria e a mensagem diz qual
     folder = tmp_path / "csv"
@@ -228,12 +220,10 @@ def test_csv_folder_undo_tries_every_file_and_keeps_the_backup(manager: DBManage
     assert [(p.name, p.read_text()) for p in sorted(folder.glob("*.csv"))] == [("b.csv", "old"), ("c.csv", "old")]
     kept = next(folder.glob(".mdb2sql-export-*"))
     assert (kept / "a.csv.old").read_text() == "old"
-    assert str(failed.value).splitlines()[:2] == [i18n.tr("error.cannot_write"),
-                                                  i18n.tr("error.old_files_kept", path=kept)]
+    assert str(failed.value).splitlines()[:2] == [i18n.tr("error.cannot_write"), i18n.tr("error.old_files_kept", path=kept)]
 
 
-def test_csv_folder_keeps_a_user_folder_with_the_temporary_name(manager: DBManager, tmp_path: Path,
-                                                                  monkeypatch) -> None:
+def test_csv_folder_keeps_a_user_folder_with_the_temporary_name(manager: DBManager, tmp_path: Path, monkeypatch) -> None:
     # o primeiro nome sorteado e o de uma pasta do usuario: o mkdtemp tenta outro (antes o finally a apagava)
     mine = tmp_path / "csv" / ".mdb2sql-export-taken"
     mine.mkdir(parents=True)
@@ -294,8 +284,7 @@ def locked_folder(tmp_path: Path):
 
 
 @pytest.mark.parametrize("suffix", [".csv", ".xlsx", ".sqlite", ".duckdb"])
-def test_a_folder_without_permission_gives_the_catalog_sentence(manager: DBManager, locked_folder: Path,
-                                                                suffix: str) -> None:
+def test_a_folder_without_permission_gives_the_catalog_sentence(manager: DBManager, locked_folder: Path, suffix: str) -> None:
     # decisao 8 (01/12, igual nas 4): pasta sem permissao (ou arquivo aberto em outro programa) da a frase do catalogo
     # na primeira linha, no idioma do app, em todos os formatos; o texto do sistema vem na linha de baixo (Log)
     out = locked_folder / f"people{suffix}"

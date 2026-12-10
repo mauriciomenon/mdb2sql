@@ -147,9 +147,9 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   `WITH`, `VALUES`, `SHOW`, `DESCRIBE`, `SUMMARIZE`, reading `PRAGMA`s) and `EXPLAIN` (inside a rolled back
   transaction) run; anything else is refused before running with `The SQL tab only reads the database: this command
   is not allowed` (the file, the converted copy and the memory database never change). The empty box shows
-  `SELECT * FROM ...`; **Run** (Ctrl+Enter), first 10,000 rows shown; a run that works clears the previous error next
+  `SELECT * FROM ...`; **Run** (Ctrl+Enter in the box), first 10,000 rows shown; a run that works clears the previous error next
   to the button and in the status bar, an error clears the old grid.
-- **Advanced Search** tab (Ctrl+4), top to bottom: "Search terms: each line is one term." above the box (type or paste
+- **Advanced Search** tab, top to bottom: "Search terms: each line is one term." above the box (type or paste
   the terms, for example an Excel column; a line with spaces is one term; Enter searches, Ctrl+Enter adds a line);
   under it `<n> input lines` at the left and **Clear** (the terms and the result) and **Search** at the right; the
   result (the summary, with This table ending in `(only in <table>)`, the tables and the grid, then `showing X of Y
@@ -200,15 +200,14 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   folder. Replace them?` with **Yes** and **No**, the default; Esc and the X are No), **SQL result** > CSV / Excel, **All-tables search
   result (Excel)...** (one sheet per table with rows: the rows the search finds, every column; `<database>_busca`),
   **Advanced Search report** > Excel / CSV / SQLite / DuckDB.
-- **Edit**: **Copy value** (Ctrl+C), **Copy row** (Ctrl+Shift+C), **Copy row with header** (the grid of the current
+- **Edit**: **Copy value** (Ctrl+C), **Copy row**, **Copy row with header** (the grid of the current
   tab), **Copy the whole log**; **Search** (Ctrl+F), **Filter by this value**, **Clear filters**; **Mark or unmark
   row** (Space), **Unmark all rows**.
-- **View**: **Data** (Ctrl+1), **Schema** (Ctrl+2), **SQL** (Ctrl+3), **Advanced Search** (Ctrl+4); **Rows** > 100 / 500 /
-  1000, **Columns...**, **Search in** > This table / All tables, **Only marked rows**, **Go to the table list**
-  (Ctrl+T), **Favorite or unfavorite table** (Ctrl+D); **Run SQL** (Ctrl+Enter), **Templates...**, **Search terms**
-  (Ctrl+Enter); **Log**
-  (Ctrl+L).
-- **Log** panel at the bottom (**View > Log**, Ctrl+L, or the arrow at the left of the status bar and in the panel
+- **View**: **Data**, **Schema**, **SQL**, **Advanced Search**; **Rows** > 100 / 500 /
+  1000, **Columns...**, **Search in** > This table / All tables, **Only marked rows**, **Go to the table list**,
+  **Favorite or unfavorite table** (Ctrl+D); **Run SQL** (Ctrl+Enter in the SQL box), **Templates...**, **Search terms**
+  (Enter in the terms box); **Log**.
+- **Log** panel at the bottom (**View > Log**, or the arrow at the left of the status bar and in the panel
   header): every message of the session with its time, in the font and size of the whole window; select and Ctrl+C, or
   **Copy all**, **Clear**. About 10% of the window high (at least 3 lines, at most 25%), resized by dragging its top
   edge; open/closed state and height are saved; closed by default. While it is closed, the status bar shows the most
@@ -221,9 +220,8 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   was read (`Opened via Access ODBC, converted to SQLite`, `Opened via mdbtools, ...`, `Opened via SQLite`,
   `Opened via DuckDB`). Opening a file says `Loaded: <file> (<n> tables)`.
 - Shortcuts (the same in the 4 versions): Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+W close, Ctrl+Q exit,
-  F5 open the file again, Ctrl+F Data search, Ctrl+T table list, Ctrl+1 / Ctrl+2 / Ctrl+3 / Ctrl+4 Data / Schema /
-  SQL / Advanced Search tab, Ctrl+L Log, Ctrl+Enter run the SQL (in the Advanced Search tab: search the terms, except inside the terms box, where Enter searches and Ctrl+Enter adds a line), Ctrl+C copy the cell,
-  Ctrl+Shift+C copy the row, Space mark the row, Ctrl+D favorite the open table.
+  F5 open the file again, Ctrl+F Data search, Ctrl+Enter run the SQL (in the SQL box; in the terms box Enter searches and
+  Ctrl+Enter adds a line), Ctrl+C copy the cell, Space mark the row, Ctrl+D favorite the open table.
 - Dialog buttons: in a dialog every button has the same width and height (29 px), the longest of their texts in the
   three languages + 32 px (a count as shown, with the thousands mark), never narrower than **Open...** and
   **Export...**; no dialog button is colored: the default one has the keyboard focus. Every dialog keeps its texts,

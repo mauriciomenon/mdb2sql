@@ -197,8 +197,7 @@ def test_sqlite_without_casts_is_read_directly_without_views(tmp_path: Path) -> 
     try:
         assert _views(manager) == []
         assert manager.list_tables() == ["a", "b", "c"]
-        assert [row["Table"] for row in manager.fetch_rows(*database_schema_query(manager.list_tables()))] == [
-            "a", "b", "b", "c"]
+        assert [row["Table"] for row in manager.fetch_rows(*database_schema_query(manager.list_tables()))] == ["a", "b", "b", "c"]
         assert manager.query_table("b", keyed=True) == [{MARK_KEY: 1, "id": 1, "name": "Ana"},
                                                         {MARK_KEY: 2, "id": 2, "name": "Bruno"}]
         # o NOT NULL do arquivo aparece (pela view todo campo saia como "aceita nulo"), como no Go e no Zig
@@ -272,8 +271,7 @@ LEFT_NOTHING = ("CREATE TEMP TABLE made AS PIVOT people ON name USING count(*)",
 
 
 @pytest.mark.parametrize("kind", ["duckdb", "sqlite"])
-def test_sql_tab_runs_only_read_statements_and_nothing_changes(tmp_path: Path, people_db: Path, kind: str,
-                                                               monkeypatch) -> None:
+def test_sql_tab_runs_only_read_statements_and_nothing_changes(tmp_path: Path, people_db: Path, kind: str, monkeypatch) -> None:
     # arquivo DuckDB (so leitura) e arquivo SQLite (anexado so leitura a um DuckDB em memoria, onde dava para criar)
     import sqlite3
 

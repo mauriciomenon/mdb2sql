@@ -1,5 +1,5 @@
 // A grade (tabela) das abas: celula escolhida, ordenacao, colunas ocultas, os menus da celula e do cabecalho, o dialogo
-// Colunas... e o Esquema no idioma da tela
+// Colunas e o Esquema no idioma da tela
 
 const std = @import("std");
 const ig = @import("cimgui");
@@ -104,19 +104,18 @@ fn gap(h: f32) void {
 }
 
 // Logo abaixo da tabela (o ultimo item): a faixa vazia da barra horizontal quando ela nao aparece (`strip`, dono 09/12:
-// a moldura tem a mesma altura com e sem barra), no fundo da grade e com as bordas dela; depois a sobra `left`
-fn under(strip: f32, left: f32) void {
-    if (strip > 0) {
-        const a = ig.igGetItemRectMin();
-        const b = ig.igGetItemRectMax();
-        const dl = ig.igGetWindowDrawList();
-        const border = ig.igGetColorU32_Col(ig.ImGuiCol_TableBorderStrong, 1);
-        ig.ImDrawList_AddRectFilled(dl, .{ .x = a.x, .y = b.y }, .{ .x = b.x, .y = b.y + strip }, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1), 0, 0);
-        ig.ImDrawList_AddLine(dl, .{ .x = a.x, .y = b.y - 1 }, .{ .x = a.x, .y = b.y + strip - 1 }, border, 1, 0);
-        ig.ImDrawList_AddLine(dl, .{ .x = b.x - 1, .y = b.y - 1 }, .{ .x = b.x - 1, .y = b.y + strip - 1 }, border, 1, 0);
-        ig.ImDrawList_AddLine(dl, .{ .x = a.x, .y = b.y + strip - 1 }, .{ .x = b.x, .y = b.y + strip - 1 }, border, 1, 0);
-    }
-    if (strip + left > 0) gap(strip + left);
+// a moldura tem a mesma altura com e sem barra), no fundo da grade e com as bordas dela
+fn under(strip: f32) void {
+    if (strip <= 0) return;
+    const a = ig.igGetItemRectMin();
+    const b = ig.igGetItemRectMax();
+    const dl = ig.igGetWindowDrawList();
+    const border = ig.igGetColorU32_Col(ig.ImGuiCol_TableBorderStrong, 1);
+    ig.ImDrawList_AddRectFilled(dl, .{ .x = a.x, .y = b.y }, .{ .x = b.x, .y = b.y + strip }, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1), 0, 0);
+    ig.ImDrawList_AddLine(dl, .{ .x = a.x, .y = b.y - 1 }, .{ .x = a.x, .y = b.y + strip - 1 }, border, 1, 0);
+    ig.ImDrawList_AddLine(dl, .{ .x = b.x - 1, .y = b.y - 1 }, .{ .x = b.x - 1, .y = b.y + strip - 1 }, border, 1, 0);
+    ig.ImDrawList_AddLine(dl, .{ .x = a.x, .y = b.y + strip - 1 }, .{ .x = b.x, .y = b.y + strip - 1 }, border, 1, 0);
+    gap(strip);
 }
 
 // Poe na area de transferencia o valor da celula selecionada ou a linha dela separada por TAB (NULL = vazio);
@@ -149,29 +148,27 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         ig.ImGuiTableFlags_ScrollX | ig.ImGuiTableFlags_ScrollY | ig.ImGuiTableFlags_SizingFixedFit;
     if (sort != null) flags |= ig.ImGuiTableFlags_Sortable | ig.ImGuiTableFlags_SortTristate;
     if (can_hide) flags |= ig.ImGuiTableFlags_Hideable;
-    // dono 05/12 (C7): a grade termina numa linha inteira: a altura e um numero inteiro de linhas (o cabecalho tem a
-    // altura de uma) mais a barra horizontal. Com `bottom` > 0 (aba Dados), a linha de baixo vem logo apos o
-    // ItemSpacing.y fixo (6 px) e a sobra fica embaixo dela; sem `bottom`, a sobra fica embaixo da grade (`under`).
-    // Dono 09/12: o lugar da barra fica sempre reservado (sem barra, a faixa dela fica vazia em `under`)
-    const line_h = ig.igGetTextLineHeight() + 2 * ig.igGetStyle().*.CellPadding.y;
+    // dono 10/12: a regra da linha inteira (C7 de 05/12) saiu: a grade ocupa a altura toda ate `bottom` (a ultima linha
+    // pode ficar cortada) e nada sobra embaixo. Dono 09/12: o lugar da barra horizontal fica sempre reservado (sem
+    // barra, a faixa dela fica vazia em `under`)
     const table_id = ig.igGetID_Str(id); // antes do BeginTable: dentro dela o id sairia com a semente da tabela
     const bar_h: f32 = 5; // dono 09/12: a barra horizontal da grade ocupa 5 px (aparecendo ou nao), como nas outras 3
     const strip: f32 = if (shim_table_scrolls_x(table_id)) 0 else bar_h; // sem barra no quadro anterior
     // embaixo fica ao menos o ItemSpacing.y que o EndTable soma: sem ele, com bottom 0 (Schema, SQL, Pesquisa Avancada)
-    // a sobra passava 6 px da area e abria uma barra de rolagem por fora (item 7, agy 07/12)
+    // a grade passava 6 px da area e abria uma barra de rolagem por fora (item 7, agy 07/12)
     const below = @max(bottom, ig.igGetStyle().*.ItemSpacing.y);
-    const room = ig.igGetContentRegionAvail().y - below - bar_h;
-    const height: f32 = if (room >= line_h) @floor(room / line_h) * line_h + bar_h - strip else -below; // PR 32: so o cabecalho
-    const left: f32 = if (height > 0) room + bar_h - height - strip else 0;
+    const height = -(below + strip); // negativa: a area que resta menos isto
     // a base da grade (branca no claro) ate embaixo, nao so atras das linhas: o fundo da area que rola
     ig.igPushStyleColor_U32(ig.ImGuiCol_ChildBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1));
     ig.igPushStyleVar_Float(ig.ImGuiStyleVar_ScrollbarSize, bar_h); // as duas barras da grade: 5 px, pegador de 2
     ig.igPushStyleVar_Float(ig.ImGuiStyleVar_ScrollbarPadding, 1.5);
+    // dono 10/12: 5 px de cada lado nas celulas (eram 6; o Schema, .plain, fica com o dele): a tabela guarda o da hora
+    if (mode != .plain) ig.igPushStyleVarX(ig.ImGuiStyleVar_CellPadding, px(5));
     const began = ig.igBeginTable(id, @intCast(n_cols + off), flags, .{ .x = 0, .y = height }, 0);
-    ig.igPopStyleVar(2);
+    ig.igPopStyleVar(if (mode != .plain) 3 else 2);
     ig.igPopStyleColor(1);
     if (!began) return null;
-    defer under(if (height > 0) strip else 0, if (bottom > 0) 0 else left);
+    defer under(strip);
     defer ig.igEndTable();
     const table = ig.igGetCurrentTable(); // "Ajustar coluna" do menu do cabecalho
 
@@ -188,7 +185,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         // a lista de ocultas e nossa (GridSel.hidden); o ImGui so executa
         for (0..n_cols) |c| ig.igTableSetColumnEnabled(@intCast(c + off), !sel.hidden.isSet(c));
         // cabecalho como o TableHeadersRow, mais o clique direito com o nosso menu
-        ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers, ig.igTableGetHeaderRowHeight());
+        ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers, widgets.headerHeight());
         if (ig.igTableSetColumnIndex(0)) ig.igTableHeader("##n");
         if (mark != null and ig.igTableSetColumnIndex(1)) {
             ig.igTableHeader("##mark");
@@ -198,9 +195,9 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
             if (!ig.igTableSetColumnIndex(@intCast(c + off))) continue;
             const avail = ig.igGetContentRegionAvail().x;
             ig.igPushID_Int(@intCast(c));
-            // coluna numerica: o nome a direita, como os valores; o lugar da seta de ordenar em todas (dono 07/12)
+            // o nome a esquerda em toda coluna, a numerica tambem (dono 10/12); o lugar da seta de ordenar em todas (dono 07/12)
             const arrow: ?ig.ImGuiDir = if (sort) |s| (if (s.col == c) (if (s.desc) ig.ImGuiDir_Down else ig.ImGuiDir_Up) else null) else null;
-            const head = columnHeader(name, c < g.num_cols.len and g.num_cols[c], sort != null, arrow);
+            const head = columnHeader(name, sort != null, arrow);
             ig.igPopID();
             // a largura inicial ja inclui o cabecalho (auto-fit do ImGui); estreitada a mao, o nome vai no tooltip
             if (head.hovered and textWidth(name) > avail) tooltip(name);
@@ -217,7 +214,19 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
                 header_at = .{ ig.igGetItemRectMin().x, ig.igGetItemRectMax().y };
             }
         }
-    } else ig.igTableHeadersRow();
+    } else {
+        // o TableHeadersRow do ImGui, com a altura de 28 px dos titulos (ele mesmo usa a do texto); o menu padrao do
+        // ImGui no cabecalho (grade do Esquema) abre dentro desta chamada
+        widgets.pushPanelBorder();
+        ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers, widgets.headerHeight());
+        for (0..@intCast(ig.igTableGetColumnCount())) |c| {
+            if (!ig.igTableSetColumnIndex(@intCast(c))) continue;
+            ig.igPushID_Int(@intCast(c));
+            ig.igTableHeader(ig.igTableGetColumnName_Int(@intCast(c)));
+            ig.igPopID();
+        }
+        ig.igPopStyleColor(1);
+    }
 
     var changed: ?Sort = null;
     if (sort) |cur| if (ig.igTableGetSortSpecs()) |specs| if (specs.*.SpecsDirty) {
@@ -248,7 +257,11 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
                 // numero da linha, a esquerda como no Python, sobre a cor do cabecalho
                 ig.igTableSetBgColor(ig.ImGuiTableBgTarget_CellBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableHeaderBg, 1), -1);
                 var nb: [24]u8 = undefined;
+                const full = ig.igGetFontSize(); // um tamanho abaixo (widgets.font_small_ratio), no meio da linha
+                widgets.pushFont(widgets.font_small_ratio);
+                ig.igSetCursorPosY(ig.igGetCursorPosY() + (full - ig.igGetFontSize()) / 2);
                 textSlice(std.fmt.bufPrint(&nb, "{d}", .{first + shown}) catch "");
+                ig.igPopFont();
             }
             if (mark) |m| if (ig.igTableNextColumn()) {
                 // area de clique da altura do texto (a linha nao cresce), caixa pequena no meio
@@ -297,6 +310,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     if (ig.igIsWindowFocused(0) and ig.igIsKeyChordPressed_Nil(ig.ImGuiMod_Ctrl | ig.ImGuiKey_C)) copySelection(g, sel, false, false, 0);
     if (open_menu) _ = ig.igOpenPopup_Str("##copy", 0);
     // menu da celula do Go: filtros por valor (aba Dados), depois copiar valor, linha e linha com o cabecalho
+    widgets.pushPanelBorder();
     if (ig.igBeginPopup("##copy", 0)) {
         defer ig.igEndPopup();
         ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
@@ -327,13 +341,15 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
             if (ig.igMenuItem_Bool(tr("menu_unmark_all"), null, false, m.count > 0)) sel.want_unmark_all = true;
         }
     }
+    ig.igPopStyleColor(1);
     if (!can_hide) return changed;
 
     // Cabecalho: este menu abre depois do menu padrao do ImGui (TableHeader) no mesmo quadro e toma o lugar dele.
-    // Ordem do Rust: Ajustar coluna, Ajustar todas, Ocultar esta coluna, Colunas..., Mostrar todas (sem coluna oculta,
+    // Ordem do Rust: Ajustar coluna, Ajustar todas, Ocultar esta coluna, Colunas, Mostrar todas (sem coluna oculta,
     // desabilitado) e a lista das colunas; a ultima coluna visivel nao pode ser ocultada.
     if (open_header) _ = ig.igOpenPopup_Str("##header", 0);
     if (header_at) |p| ig.igSetNextWindowPos(.{ .x = p[0], .y = p[1] }, ig.ImGuiCond_Always, .{ .x = 0, .y = 0 });
+    widgets.pushPanelBorder();
     if (ig.igBeginPopup("##header", 0)) {
         defer ig.igEndPopup();
         ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
@@ -347,7 +363,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         if (ig.igMenuItem_Bool(tr("show_all_columns"), null, false, visible < n_cols)) sel.hidden = .empty;
         ig.igSeparator();
         // uma linha por coluna, marcada se visivel: clicar alterna e fecha o menu, como nas outras 3
-        // (varias de uma vez: Colunas...)
+        // (varias de uma vez: Colunas)
         for (g.columns[0..n_cols], 0..) |name, c| {
             const on = !sel.hidden.isSet(c);
             ig.igPushID_Int(@intCast(c));
@@ -355,6 +371,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
             ig.igPopID();
         }
     }
+    ig.igPopStyleColor(1);
 
     // "Colunas de <tabela>": dialogo no centro da janela, uma caixa por coluna; marcar e desmarcar varias e fechar
     var nb: [400]u8 = undefined;
@@ -389,7 +406,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     ig.igSetNextWindowSizeConstraints(.{ .x = @min(px(420), vp.*.Size.x - px(16)), .y = overhead + 3 * row_h }, .{ .x = vp.*.Size.x - px(16), .y = vp.*.Size.y - px(16) }, null, null);
     var dialog_open = true;
     if (widgets.beginDialog(dialog_title, &dialog_open, 0)) { // sempre no centro e dentro da janela
-        defer ig.igEndPopup();
+        defer widgets.endDialog();
         if (capture_on) geo.geoBegin();
         defer if (capture_on) geo.geoEnd("columns");
         if (capture_on and sel.close_columns) {
@@ -407,7 +424,10 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         ig.igPopStyleColor(1);
         const needle = zstr(&sel.col_filter);
         // so rolagem vertical: a grade usa a largura da lista, sem barra horizontal
-        if (ig.igBeginChild_Str("##list", .{ .x = 0, .y = -footer_h }, ig.ImGuiChildFlags_Borders, 0)) {
+        widgets.pushPanelBorder();
+        const list = ig.igBeginChild_Str("##list", .{ .x = 0, .y = -footer_h }, ig.ImGuiChildFlags_Borders, 0);
+        ig.igPopStyleColor(1);
+        if (list) {
             const per_row = dbm.gridtools.checkboxGridColumns(ig.igGetContentRegionAvail().x, cell_w);
             if (ig.igBeginTable("##grid", @intCast(per_row), ig.ImGuiTableFlags_SizingStretchSame, .{ .x = 0, .y = 0 }, 0)) {
                 defer ig.igEndTable();

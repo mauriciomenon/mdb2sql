@@ -229,7 +229,7 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         // item 14: o botao Abrir... escolhe o arquivo; arquivo que nao existe, so a mensagem curta com o caminho
         .{ "open", "Open...", "Abrir...", "Abrir..." },
         .{ "err_file_not_found", "File not found: {s}", "Arquivo não encontrado: {s}", "Archivo no encontrado: {s}" },
-        // item 17: com Esta tabela o resumo diz onde pesquisou
+        // item 17: com Tabela atual o resumo diz onde pesquisou
         .{ "terms_only_in", " (only in {s})", " (só em {s})", " (solo en {s})" },
         // item 21: os botoes do layout novo da Pesquisa Avançada (Exibir > Pesquisar termos continua)
         .{ "terms_search", "Search", "Pesquisar", "Buscar" },
@@ -245,7 +245,7 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         .{ "tab_schema", "Schema", "Schema", "Schema" },
         .{ "export_schema", "Current table schema", "Schema da tabela atual", "Schema de la tabla actual" },
         .{ "export_dbschema", "Database schema", "Schema do banco", "Schema de la base de datos" },
-        // item 13 d: a aba Termos vira Pesquisa Avançada (Exibir Ctrl+4 e Exportar)
+        // item 13 d: a aba Termos vira Pesquisa Avançada (Exibir e Exportar)
         .{ "tab_terms", "Advanced Search", "Pesquisa Avançada", "Búsqueda Avanzada" },
         .{ "export_terms", "Advanced Search report", "Relatório da Pesquisa Avançada", "Informe de la Búsqueda Avanzada" },
         // 1.5.0 (SPEC_142 item 2): o rotulo diz um termo por linha e as teclas; o texto de fundo, de onde vem os termos,
@@ -318,7 +318,7 @@ test "translations differ from English where words are involved" {
 // sem espaco). Excecoes: SQL, nomes de produto, atalhos, variaveis de ambiente e mensagens do --capture.
 fn uiTextOutsideCatalog(src: []const u8) ?[]const u8 {
     const allowed_lines = [_][]const u8{ "c.failed", "c.skip(", "c.note(", "rep.print(", "sql.appendSlice(", "@import(", "extern ", "\\x00*.", "--file-filter=", "segoeui", "seguisym", "consola.ttf", "copyZ(&app.sql", "SQLite format 3", "env.get(" };
-    const allowed = [_][]const u8{ "GLFW {d}.{d}.{d} + OpenGL 3.3", "DuckDB {s}", "#version 330", "X11 (DISPLAY={s}: {t})", "Ctrl+O", "Ctrl+L", "Ctrl+C", "Ctrl+Q", "Ctrl+S", "Ctrl+Shift+S", "Ctrl+W", "F5", "Enter", "Ctrl+Shift+C", "Ctrl+F", "Ctrl+T", "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+Enter", "Ctrl+D" };
+    const allowed = [_][]const u8{ "GLFW {d}.{d}.{d} + OpenGL 3.3", "DuckDB {s}", "#version 330", "X11 (DISPLAY={s}: {t})", "Ctrl+O", "Ctrl+C", "Ctrl+Q", "Ctrl+S", "Ctrl+Shift+S", "Ctrl+W", "F5", "Enter", "Ctrl+F", "Ctrl+Enter", "Ctrl+D" };
     var lines = std.mem.splitScalar(u8, src, '\n');
     while (lines.next()) |full| {
         // sem o comentario do fim da linha (// fora de string)

@@ -1,5 +1,5 @@
 <script>
-  // NIVEL BASICO: Aba Dados: a linha da busca (escopo, Linhas, Colunas...), os filtros por valor, a grade (ou as tabelas
+  // NIVEL BASICO: Aba Dados: a linha da busca (escopo, Linhas, Colunas), os filtros por valor, a grade (ou as tabelas
   // achadas em Todas as tabelas) e a linha de baixo com as paginas e "So as marcadas". Tudo estado e acao do App
   import Grid from './Grid.svelte';
   import { filterLabel } from './grid.js';
@@ -49,7 +49,7 @@
         </div>
       {/snippet}
 
-        <!-- aba Dados igual nas 4 versoes (padrao item 24): (a) busca | Esta tabela | Todas as tabelas | Linhas | Colunas...
+        <!-- aba Dados igual nas 4 versoes (padrao item 24): (a) busca | Tabela atual | Todas as tabelas | Linhas | Colunas
              numa linha (estreita, quebra como o Go); (b) filtros por valor, so quando houver; (c) a grade (ou as tabelas
              achadas), com as linhas marcadas sempre no topo; (d) a contagem embaixo e, com marcas, "So as marcadas" -->
         <div class="table-bar data-bar">
@@ -127,7 +127,7 @@
           {#if markedRows.length}
             <label class="only-marked"><input type="checkbox" checked={showOnly} onchange={(e) => (onlyMarked = e.currentTarget.checked)} />{t('marks.only')}</label>
           {/if}
-          <!-- paginas do tamanho de Linhas; desabilitadas na ponta -->
+          <!-- paginas do tamanho de Linhas, botoes da altura desta linha; desabilitadas na ponta -->
           <span class="pages">
             <button type="button" class="secondary" title={t('page.previous')} aria-label={t('page.previous')} disabled={showOnly || everywhere || busy || offset === 0} onclick={() => goPage(-1)}>◀</button>
             <button type="button" class="secondary" title={t('page.next')} aria-label={t('page.next')} disabled={showOnly || everywhere || busy || offset + rows.length >= matchCount} onclick={() => goPage(1)}>▶</button>
@@ -156,16 +156,16 @@
     padding: 0 6px;
   }
 
-  /* paginas ◀ ▶ logo depois da contagem, do tamanho dos botoes das linhas das abas */
+  /* paginas ◀ ▶ fixas na direita; dono 10/12: botoes da altura da linha de baixo, a do texto (20 px) + 2 em cima e embaixo */
   .pages {
     display: inline-flex;
     flex-shrink: 0;
-    gap: 4px;
+    gap: var(--tight);
   }
 
-  /* aba Dados: 6 px fixos entre a grade e a linha de baixo (main tem gap 8 px); a sobra fica embaixo dela */
+  /* aba Dados: --tight fixos entre a grade e a linha de baixo (main tem gap 8 px); a grade estica ate ela (dono 10/12) */
   .table-info {
-    margin-top: -2px;
+    margin-top: calc(var(--tight) - 8px);
   }
 
   .info-text {
@@ -175,7 +175,8 @@
   }
 
   .pages button {
-    padding: 4px 10px;
+    height: calc(20px + var(--tight));
+    padding: 0 10px;
   }
 
   /* caixa discreta: no tamanho e na cor da contagem */
@@ -202,7 +203,7 @@
   .table-bar .scope {
     display: inline-flex;
     flex-shrink: 0;
-    border: 1px solid var(--border);
+    border: 1px solid var(--control-border);
     border-radius: 4px;
     overflow: hidden;
   }
@@ -217,7 +218,7 @@
   }
 
   .scope button + button {
-    border-left: 1px solid var(--border);
+    border-left: 1px solid var(--control-border);
   }
 
   .scope button.active {
