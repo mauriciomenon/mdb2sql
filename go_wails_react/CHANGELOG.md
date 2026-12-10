@@ -1,6 +1,6 @@
 # Changelog - MDB2SQL (Go + Wails + React)
 
-## 1.5.2 (in development, not released)
+## 1.5.2 (2026-12-10)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
@@ -84,7 +84,7 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   before the place of the sort arrow.
 - Zig version: a file that does not open (damaged, of another format, an Access file whose conversion fails or is
   cancelled) leaves the open file on the screen and only shows the error, as in the other versions. F5 on a file that
-  was moved or deleted also only shows the error. The screen became empty.
+  was moved or deleted also only shows the error; before this fix, the screen became empty.
 - Python version: a long table name without spaces in the line under the grid breaks into more lines in a narrow
   window, as in the other versions, and is no longer cut. Copy gives the name as it is.
 - When less than one row fits under the header of a grid (a short result area of the SQL tab), the grid shows only

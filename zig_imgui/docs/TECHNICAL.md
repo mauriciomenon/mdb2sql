@@ -60,6 +60,7 @@ the public mdbtools test data, and the small `testdata/mdb2sql_test.mdb` kept in
   cells and dates, with column widths fitted to the content; the Advanced Search grid, copy and report carry only the
   table's columns (no Term column, no summary sheet), each row once; an Access file saved by an older converter is
   converted again.
+- Starts in Portuguese (Brazil) when no language was chosen yet (1.5.2; before: English).
 
 ### Changes in 1.3.0
 
@@ -71,7 +72,7 @@ the public mdbtools test data, and the small `testdata/mdb2sql_test.mdb` kept in
   `Currency` and decimal `Numeric` are REAL: no number is stored as text in the SQLite file.
 - Row counts of SQLite files and of converted Access files are computed by SQLite itself: opening DB4.sqlite no
   longer spends about 8 s counting.
-- Languages: Portuguese (Brazil) (default), English, Spanish, in **Settings > Language**, saved, applied at once.
+- Languages: English (default), Portuguese (Brazil), Spanish, in **Settings > Language**, saved, applied at once.
   Every screen text, dialog, message, tooltip and About line comes from `src/lang/en.zig`, `pt_br.zig`, `es.zig`.
 - Log panel docked at the bottom (time + text, monospace, selectable, **Copy all**), closed by default, with the
   status bar moved to the bottom showing the last unseen error or warning; right-click the status bar to copy it.

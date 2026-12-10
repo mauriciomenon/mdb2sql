@@ -31,7 +31,7 @@ Setup guides: docs\SetupWindows11.md, docs\SetupDebian.md. Details: README-BUILD
 | [zig_imgui](zig_imgui/README.md) | Zig 0.17 | Dear ImGui 1.93, GLFW 3.4, libduckdb 2.0, ODBC (Windows) + mdbtools 1.0.1 | 1.5.2 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `zig_imgui\build_w11_amd64.ps1` / `zig_imgui\build_debian_amd64_wsl.ps1` |
 
 Version 1.5.2 (same version across all four stacks; full history in each stack's `CHANGELOG.md`, earlier notes in
-[RELEASE-NOTES-v1.3.0.md](RELEASE-NOTES-v1.3.0.md)). The latest release, 1.5.1, carries the Windows files only; the
+[RELEASE-NOTES-v1.3.0.md](RELEASE-NOTES-v1.3.0.md)). The latest release, 1.5.2, carries the Windows files only; the
 Debian `.deb` and `.zip` are in the `<stack>-v1.4.2` releases, or come from the WSL build above.
 
 Run each build with `pwsh -NoProfile -File <script>`. Every build cleans, downloads its pinned tools into
