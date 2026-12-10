@@ -49,7 +49,8 @@ pub const PrefsWindow = struct {
     show_null: bool = false,
     default_dir: [2048:0]u8 = @splat(0), // a pasta do Arquivo > Abrir, o texto do campo
     default_dir_start: [2048:0]u8 = @splat(0), // o texto com que a janela abriu: so grava se mudou
-    cancel_focus: bool = false, // o Cancelar tinha o foco no quadro anterior: o Enter e dele
+    button_focus: bool = false, // um botao (Cancelar, Escolher...) tinha o foco no quadro anterior: o Enter e dele
+    choose_focus: bool = false, // o Escolher... com o foco neste quadro (prefsGeneral); entra no button_focus
 };
 
 fn prefsTitle(buf: []u8, from_settings: bool) [:0]const u8 {
@@ -90,6 +91,14 @@ pub fn drawPrefs(app: *App) void {
     }
     defer ig.igEndPopup();
     defer if (capture_on) geo.geoEnd(if (!w.settings) "prefs_search" else if (w.tab == .general) "prefs_general" else "prefs_terms");
+    // Enter = OK antes das caixas serem desenhadas: o Enter do ImGui tambem marcava a caixa com o foco (marcava e
+    // fechava); nas outras 3 o Enter so aceita. Com o foco num botao (Cancelar, Escolher...) o Enter e dele (prefsOk)
+    const enter = ig.igIsKeyPressed_Bool(ig.ImGuiKey_Enter, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_KeypadEnter, false);
+    if (dbm.screen.prefsOk(false, enter, w.button_focus)) {
+        app.applyPrefs(w.*);
+        app.prefs_open = null;
+        return ig.igCloseCurrentPopup();
+    }
     // largura minima (decisao 14): 340 px as da aba, 460 as de Configuracoes, com a margem de 20 px (beginDialog); a
     // caixa cresce com o conteudo
     ig.igDummy(.{ .x = px(dbm.screen.prefsMinWidth(w.settings)) - 2 * px(20), .y = 0 });
@@ -141,10 +150,9 @@ pub fn drawPrefs(app: *App) void {
     ig.igDummy(.{ .x = 0, .y = @max(0, px(28) - 2 * ig.igGetStyle().*.ItemSpacing.y) });
     const bw = dialogButtonWidth(&.{ "ok", "cancel" });
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (2 * bw + ig.igGetStyle().*.ItemSpacing.x)));
-    // Enter = OK, Esc = Cancelar; com o foco no Cancelar o Enter e dele, como o botao padrao das outras 3 (antes o
-    // Enter aplicava o OK tambem ali)
-    const enter = ig.igIsKeyPressed_Bool(ig.ImGuiKey_Enter, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_KeypadEnter, false);
-    if (dbm.screen.prefsOk(sizedButton(tr("ok"), bw, false), enter, w.cancel_focus)) {
+    // Esc = Cancelar; com o foco no Cancelar o Enter e dele, como o botao padrao das outras 3 (antes o Enter aplicava
+    // o OK tambem ali)
+    if (dbm.screen.prefsOk(sizedButton(tr("ok"), bw, false), enter, w.button_focus)) {
         app.applyPrefs(w.*);
         app.prefs_open = null;
         return ig.igCloseCurrentPopup();
@@ -154,7 +162,8 @@ pub fn drawPrefs(app: *App) void {
     ig.igSameLine(0, -1);
     const cancel = sizedButton(tr("cancel"), bw, false);
     if (capture_on) geo.geoButton("cancel");
-    w.cancel_focus = ig.igIsItemFocused();
+    w.button_focus = ig.igIsItemFocused() or w.choose_focus;
+    w.choose_focus = false; // so vale no quadro em que o Escolher... foi desenhado (item 5: Enter nele tambem fechava)
     if (cancel or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false)) {
         app.prefs_open = null;
         ig.igCloseCurrentPopup();
@@ -186,6 +195,7 @@ fn prefsGeneral(app: *App, w: *PrefsWindow) void {
     _ = ig.igInputText("##default_dir", &w.default_dir, w.default_dir.len + 1, 0, null, null);
     ig.igSameLine(0, -1);
     if (sizedButton(tr("prefs_choose"), bw, false)) app.want_pick_default_dir = true; // a caixa abre no update
+    w.choose_focus = ig.igIsItemFocused();
 }
 
 // A Pesquisa Avancada: comparacao, escopo e as linhas da entrada que nao viram termo
@@ -479,7 +489,6 @@ pub fn drawExit(app: *App) void {
                 ig.igCloseCurrentPopup();
             }
             if (capture_on) geo.geoButton("save");
-            focusOnAppear(); // foco inicial visivel em Salvar
             ig.igSameLine(0, -1);
         }
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - 2 * bw - ig.igGetStyle().*.ItemSpacing.x));
@@ -498,6 +507,7 @@ pub fn drawExit(app: *App) void {
                 app.exitUnlessUnsaved();
             } else app.quit = true;
         }
+        if (kind == .unsaved) focusOnAppear(); // dono 09/12: foco inicial (Enter) em Sair sem salvar
         if (capture_on) geo.geoButton("exit");
     }
 }

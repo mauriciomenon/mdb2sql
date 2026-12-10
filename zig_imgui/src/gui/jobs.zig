@@ -122,6 +122,7 @@ pub fn apply(app: *App, result: worker.Out) void {
                 app.start_sql = false;
             } else {
                 app.page = 0; // so quando a abertura troca o arquivo (antes no pedido: o anterior mantido voltava a pagina)
+                app.dropConverted(); // o convertido do anterior (o ATTACH dele saiu na troca, db.attachAs)
                 app.clearTable();
                 app.clearResult();
                 app.clearGlobal();
@@ -171,13 +172,17 @@ pub fn apply(app: *App, result: worker.Out) void {
                     if (keep) |*k| {
                         app.search = box; // a caixa como estava (no escopo Todas, a pesquisa nao filtrava a tabela)
                         app.want_global = app.listsAll(); // a lista de Todas as tabelas de novo
-                        if (app.selected) |i| if (std.mem.eql(u8, app.db.table_names[i], k.table)) {
-                            app.data_sel.hidden = k.hidden;
-                            dbm.gridtools.takeKept(app.gpa, &k.filters, app.col_names, &app.filters);
-                            app.sort_col = k.sort_col;
-                            if (app.sort_col) |c| if (c >= app.col_names.len) {
-                                app.sort_col = null; // a tabela mudou no disco e perdeu a coluna da ordem
+                        // sem diferenciar maiusculas, como o worker escolhe a tabela (PR 32)
+                        if (app.selected) |i| if (std.ascii.eqlIgnoreCase(app.db.table_names[i], k.table)) {
+                            app.data_sel.hidden = .empty; // pelo nome, como a ordem: a coluna pode ter mudado de lugar
+                            for (k.hidden.items) |kept| for (app.col_names, 0..) |name, c| {
+                                if (c < @TypeOf(app.data_sel.hidden).bit_length and std.mem.eql(u8, name, kept)) app.data_sel.hidden.set(c);
                             };
+                            dbm.gridtools.takeKept(app.gpa, &k.filters, app.col_names, &app.filters);
+                            // pela coluna de mesmo nome (PR 32): sem ela no disco agora, a pagina vem sem ordem
+                            app.sort_col = for (app.col_names, 0..) |name, c| {
+                                if (std.mem.eql(u8, name, k.sort_name)) break c;
+                            } else null;
                             app.sort_desc = k.sort_desc;
                             app.want_reload = app.filters.items.len > 0 or app.sort_col != null; // a pagina com os filtros e a ordem
                         };

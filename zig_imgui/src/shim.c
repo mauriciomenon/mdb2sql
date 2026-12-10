@@ -55,3 +55,13 @@ bool shim_table_scrolls_x(ImGuiID id) {
     const ImGuiTable *table = igTableFindByID(id);
     return table && table->InnerWindow && table->InnerWindow->ScrollbarX;
 }
+
+// A tabela `id` ainda ajusta a largura de alguma coluna (1a vez, outra tabela, Ajustar coluna): o ImGui mede so as
+// celulas desenhadas, entao nesses quadros quem chama desenha todas as linhas (o clipper desenhava so as da tela)
+bool shim_table_fitting(ImGuiID id) {
+    const ImGuiTable *table = igTableFindByID(id);
+    if (!table) return false;
+    for (const ImGuiTableColumn *c = table->Columns.Data; c < table->Columns.DataEnd; c++)
+        if (c->AutoFitQueue) return true;
+    return false;
+}

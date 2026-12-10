@@ -34,9 +34,10 @@ pub fn drawMenu(app: *App) void {
     // mockup v8: barra de 30 px (a fonte + 2 x FramePadding.y), linha e barra de cima a partir de y 31; so a barra,
     // os menus abertos ficam com o FramePadding de sempre
     ig.igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, (px(30) - ig.igGetFontSize()) / 2);
-    // sem o anel de foco nos itens (cruzava os vizinhos): o item com foco so muda o fundo, como no Rust e no Go
+    // sem o anel de foco nos itens (cruzava os vizinhos) e aba aberta no tom neutro, como nas outras 3
     ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0);
-    defer ig.igPopStyleColor(1);
+    ig.igPushStyleColor_U32(ig.ImGuiCol_Header, ig.igGetColorU32_Col(ig.ImGuiCol_HeaderHovered, 1));
+    defer ig.igPopStyleColor(2);
     const bar = ig.igBeginMainMenuBar();
     ig.igPopStyleVar(1);
     if (!bar) return;
@@ -222,6 +223,8 @@ pub fn drawMenu(app: *App) void {
     }
     // atalhos do Python (os mesmos nas 4): Ctrl+O, Ctrl+F (busca), F5 (abrir de novo), Ctrl+Q, Ctrl+1/2/3 (abas),
     // Ctrl+L (Log), Ctrl+Enter (rodar o SQL); Ctrl+C fica na grade
+    // com dialogo ou menu aberto nenhum dispara atras dele, como nas outras 3 (item 5)
+    if (ig.igIsPopupOpen_Str("", ig.ImGuiPopupFlags_AnyPopup)) return;
     const chord = ig.igIsKeyChordPressed_Nil;
     const ctrl = ig.ImGuiMod_Ctrl;
     if (chord(ctrl | ig.ImGuiKey_O) and !app.opening()) app.want_browse = true;

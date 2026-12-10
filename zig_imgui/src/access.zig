@@ -103,7 +103,7 @@ pub fn open(db: *Db, io: Io, path: []const u8, opts: Options, progress: *Progres
     });
 
     try db.start();
-    db.closeSource();
+    // o arquivo anterior fica aberto durante a conversao: so sai quando o convertido abre (db.attachAs, dono 1.5.2)
     try db.loadSqlite();
     var dir_buf: [4096]u8 = undefined;
     const temp_dir = pickTempDir(io, &dir_buf, opts.temp_dirs, path) catch |e| return failFmt(db, "err_temp_dir", .{ std.fs.path.dirname(path) orelse ".", i18n.errText(e) });
@@ -111,7 +111,6 @@ pub fn open(db: *Db, io: Io, path: []const u8, opts: Options, progress: *Progres
     tmp.len = name.len;
     errdefer {
         db.exec("ROLLBACK") catch {};
-        db.closeSource();
         db.exec("DETACH DATABASE IF EXISTS conv") catch {};
         deleteQuiet(io, tmp.slice());
         tmp.len = 0;

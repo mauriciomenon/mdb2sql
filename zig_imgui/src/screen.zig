@@ -12,7 +12,7 @@ const worker = @import("worker.zig");
 const tr = i18n.tr;
 
 // secao 22: os botoes da barra de cima e da Pesquisa Avancada com uma largura so (commonWidth), nunca a do proprio texto
-pub const same_keys = [_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy", "templates" };
+pub const same_keys = [_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy", "templates", "run" };
 
 // !T: Common width of a group of buttons: the widest of their texts in the 3 languages plus `pad`, at least `min`. No
 // button changes size with the language or with its neighbour (owner, 26/11). `width` measures a text on the screen.
@@ -75,12 +75,12 @@ pub fn userWaits(app: anytype) bool {
 // then shows only the text: no second Cancel behind the window (ZI-D1). `none`: the status bar has the progress.
 pub const ProgressWindow = enum { none, terms, export_, save };
 
-// Segundos de trabalho antes da espera aparecer na barra de baixo: trocar de tabela ou de pagina so mostra "Carregando"
-// se passar de 1 s (dono 07/12: nao piscar a cada pagina); o resto aos 0,15 s
+// Segundos de trabalho antes da espera aparecer na barra de baixo. Dono 09/12 (padrao das 4): toda espera so depois de
+// 1 s (07/12: nao piscar a cada pagina); abrir, exportar e a pesquisa de termos (com progresso) aos 0,15 s
 pub fn busyShowsAfter(job: worker.Kind) f64 {
     return switch (job) {
-        .select, .reload, .terms_page => 1,
-        else => 0.15,
+        .open, .export_, .terms => 0.15,
+        else => 1,
     };
 }
 
@@ -122,10 +122,11 @@ pub fn prefsMinWidth(from_settings: bool) f32 {
     return if (from_settings) 460 else 340;
 }
 
-// !T: Preferences: OK applies on its click or on Enter (Esc and Cancel change nothing). With the keyboard focus on
-// Cancel in the previous frame, Enter belongs to Cancel, as the default button of the other 3 (it used to apply OK).
-pub fn prefsOk(ok_clicked: bool, enter: bool, cancel_focus: bool) bool {
-    return ok_clicked or (enter and !cancel_focus);
+// !T: Preferences: OK applies on its click or on Enter (Esc and Cancel change nothing). With the keyboard focus on a
+// button (Cancel, Choose...) in the previous frame, Enter belongs to that button, as in the other 3 (it used to apply
+// OK; on Choose... it also closed the window, item 5).
+pub fn prefsOk(ok_clicked: bool, enter: bool, button_focus: bool) bool {
+    return ok_clicked or (enter and !button_focus);
 }
 
 // !T: The Advanced Search report (Export..., Copy Data, Save and File > Export > report) exists only with a table
@@ -389,7 +390,7 @@ fn byteWidth(s: []const u8) f32 {
 test "same button width: the longest text of the group in the 3 languages + 32 px, whatever the screen language; at least min" {
     defer i18n.lang = .en;
     // os botoes da barra de cima e todos os da Pesquisa Avancada estao no grupo
-    for ([_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy", "templates" }) |k| {
+    for ([_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy", "templates", "run" }) |k| {
         for (same_keys) |s| {
             if (std.mem.eql(u8, s, k)) break;
         } else return error.KeyNotInGroup;
@@ -479,14 +480,14 @@ test "progress window: Advanced Search, export and File > Save (titled Save); th
     for ([_]worker.Kind{ .open, .counts, .select, .sql, .search_all }) |k| try t.expectEqual(ProgressWindow.none, progressWindow(k, false));
 }
 
-test "owner 07/12: loading a table or a page shows the wait in the status bar only after 1 s; the other jobs at 0.15 s" {
-    for ([_]worker.Kind{ .select, .reload, .terms_page }) |k| try t.expectEqual(@as(f64, 1), busyShowsAfter(k));
-    for ([_]worker.Kind{ .open, .counts, .sql, .search_all }) |k| try t.expectEqual(@as(f64, 0.15), busyShowsAfter(k));
+test "owner 09/12: every wait shows in the status bar only after 1 s; opening, exporting and the terms search at 0.15 s" {
+    for ([_]worker.Kind{ .select, .reload, .terms_page, .counts, .sql, .search_all, .terms_copy }) |k| try t.expectEqual(@as(f64, 1), busyShowsAfter(k));
+    for ([_]worker.Kind{ .open, .export_, .terms }) |k| try t.expectEqual(@as(f64, 0.15), busyShowsAfter(k));
 }
 
 test "Preferences: Enter applies OK unless Cancel had the focus; a click on OK always applies" {
     try t.expect(prefsOk(false, true, false)); // Enter: OK
-    try t.expect(!prefsOk(false, true, true)); // Enter com o foco no Cancelar: e dele, nao do OK
+    try t.expect(!prefsOk(false, true, true)); // Enter com o foco no Cancelar ou no Escolher...: e dele, nao do OK
     try t.expect(prefsOk(true, false, true)); // clique no OK
     try t.expect(prefsOk(true, true, false));
     try t.expect(!prefsOk(false, false, false)); // nada

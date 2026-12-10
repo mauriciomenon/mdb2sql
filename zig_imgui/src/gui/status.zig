@@ -117,7 +117,7 @@ pub fn drawLogPanel(app: *App, h: f32) void {
     if (!visible) return;
     // a seta de recolher como a da barra de baixo: pequena, apagada, sem caixa (relatorio 07/12)
     const fh = ig.igGetFrameHeight();
-    const close = ig.igInvisibleButton("##logclose", .{ .x = fh, .y = fh }, 0);
+    const close = ig.igInvisibleButton("##logclose", .{ .x = fh, .y = fh }, ig.ImGuiButtonFlags_EnableNav);
     const close_col = ig.igGetColorU32_Col(if (ig.igIsItemHovered(0)) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled, 1);
     widgets.smallArrow(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(), ig.ImGuiDir_Down, close_col);
     if (close) app.setLogOpen(false);
@@ -153,7 +153,7 @@ pub fn drawStatus(app: *App) void {
     const open = app.prefs.log_open;
     // dono 05/12 (item 21): a seta do Log pequena, apagada e sem caixa, como o "▴" do Rust e do Go; clara sob o mouse
     const fh = ig.igGetFrameHeight();
-    if (ig.igInvisibleButton("##logtoggle", .{ .x = fh, .y = fh }, 0)) app.setLogOpen(!open);
+    if (ig.igInvisibleButton("##logtoggle", .{ .x = fh, .y = fh }, ig.ImGuiButtonFlags_EnableNav)) app.setLogOpen(!open);
     const toggle_col = ig.igGetColorU32_Col(if (ig.igIsItemHovered(0)) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled, 1);
     widgets.smallArrow(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(), if (open) ig.ImGuiDir_Down else ig.ImGuiDir_Up, toggle_col);
     itemTooltip(if (open) tr("log_hide") else tr("log_show"));
@@ -235,6 +235,8 @@ pub fn drawStatus(app: *App) void {
     // clique direito na linha de status: Copiar (o texto inteiro, como aparece) e Log
     if (ig.igBeginPopupContextItem("##status_menu", ig.ImGuiPopupFlags_MouseButtonRight)) {
         defer ig.igEndPopup();
+        ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
+        defer ig.igPopStyleColor(1);
         if (ig.igMenuItem_Bool(tr("copy"), null, false, !empty)) setClipboard(shown);
         if (ig.igMenuItem_Bool(tr("log_show"), null, false, !open)) app.setLogOpen(true);
     }

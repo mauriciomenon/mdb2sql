@@ -38,6 +38,10 @@ pub fn button(label: [*:0]const u8) bool {
 // tamanho da fonte do ImGui a 100%: 18.6 = letra de 14 px (o ImGui mede a altura da linha, 1.33x a letra no Segoe UI)
 pub const font_size_100: f32 = 18.6;
 
+// listas "tabela (n)" (Todas as tabelas, Pesquisa Avancada): listras e linha tenue entre as linhas, como a lista de
+// tabelas e as outras 3 (item 7)
+pub const list_rows = ig.ImGuiTableFlags_RowBg | ig.ImGuiTableFlags_BordersInnerH;
+
 // escala do monitor (run); o tamanho da fonte nao serve de escala: o ImGui o arredonda (18.6 -> 19 a 100%)
 pub var ui_scale: f32 = 1;
 
@@ -70,13 +74,14 @@ pub fn sizedButton(label: [*:0]const u8, w: f32, primary: bool) bool {
 pub fn tabItem(label: [*:0]const u8, chosen: bool, flags: c_int, pad_y: f32) bool {
     const c = &ig.igGetStyle().*.Colors;
     ig.igPushStyleColor_Vec4(ig.ImGuiCol_Text, c[@intCast(if (chosen) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled)]);
-    // sem fundo: o Tab/TabSelected do tema e o fundo da janela, que no dialogo (PopupBg) virava caixa (relatorio 07/12)
-    ig.igPushStyleColor_U32(ig.ImGuiCol_TabSelected, 0);
-    ig.igPushStyleColor_U32(ig.ImGuiCol_Tab, 0);
+    // sem fundo: o Tab/TabSelected do tema e o fundo da janela, que no dialogo (PopupBg) virava caixa (relat. 07/12);
+    // os Dimmed tambem: com a janela sem foco (seletor de pasta, menu por cima) o ImGui desenhava as caixas (item 7)
+    for ([_]c_int{ ig.ImGuiCol_TabSelected, ig.ImGuiCol_Tab, ig.ImGuiCol_TabDimmed, ig.ImGuiCol_TabDimmedSelected }) |col|
+        ig.igPushStyleColor_U32(col, 0);
     ig.igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, pad_y);
     const open = ig.igBeginTabItem(label, null, flags);
     ig.igPopStyleVar(1);
-    ig.igPopStyleColor(3);
+    ig.igPopStyleColor(5);
     if (open) {
         const a = ig.igGetItemRectMin();
         const b = ig.igGetItemRectMax();
@@ -139,12 +144,15 @@ pub fn idLabel(buf: []u8, comptime key: []const u8, comptime id: []const u8) [:0
     return std.fmt.bufPrintSentinel(buf, "{s}###" ++ id, .{tr(key)}, 0) catch "###" ++ id;
 }
 
-// Proximo item na mesma linha se `width` ainda cabe ate a borda da janela; senao ele desce (nunca e cortado)
-pub fn sameLineIfFits(width: f32, spacing: f32) void {
+// Proximo item na mesma linha se `width` ainda cabe ate a borda da janela; senao ele desce (nunca e cortado).
+// Devolve se ficou na mesma linha
+pub fn sameLineIfFits(width: f32, spacing: f32) bool {
     const st = ig.igGetStyle();
     const gap = if (spacing < 0) st.*.ItemSpacing.x else spacing;
     const right = ig.igGetWindowPos().x + ig.igGetWindowWidth() - st.*.WindowPadding.x;
-    if (ig.igGetItemRectMax().x + gap + width <= right) ig.igSameLine(0, spacing);
+    if (ig.igGetItemRectMax().x + gap + width > right) return false;
+    ig.igSameLine(0, spacing);
+    return true;
 }
 
 // Proximo item encostado a direita do espaco que sobra (numero numa celula de tabela), menos `reserve` px
@@ -153,27 +161,38 @@ pub fn rightAlign(width: f32, reserve: f32) void {
     if (avail > width) ig.igSetCursorPosX(ig.igGetCursorPosX() + avail - width);
 }
 
+// tecla Menu ou Shift+F10: o menu de clique direito do item com o foco, como nas outras 3
+pub fn menuKey() bool {
+    return ig.igIsKeyReleased_Nil(ig.ImGuiKey_Menu) or ig.igIsKeyChordPressed_Nil(ig.ImGuiMod_Shift | ig.ImGuiKey_F10);
+}
+
+// o que o titulo pediu: ponteiro em cima (dica) e o menu (clique direito, ou tecla Menu com o foco nele)
+pub const Header = struct { hovered: bool, menu: bool };
+
 // Cabecalho de coluna: o nome a esquerda, ou a direita (`right`, coluna numerica) com a margem dos valores. O rotulo
-// do TableHeader fica invisivel e so conta para a largura automatica. Dono 05/12 (item 16, colunas justas como Rust e
-// Go): o ImGui soma o lugar da seta de ordenar a largura de toda coluna de tabela ordenavel (`sortable`); so a
-// ordenada (`arrow`, a direcao) fica com ele: nas outras o rotulo invisivel comeca esse tanto antes. Devolve se o
-// cabecalho esta sob o mouse.
-pub fn columnHeader(label: [:0]const u8, right: bool, sortable: bool, arrow: ?ig.ImGuiDir) bool {
+// do TableHeader fica invisivel e so conta para a largura automatica. Dono 07/12: o lugar da seta de ordenar fica em
+// toda coluna de tabela ordenavel (`sortable`, o ImGui ja o soma), ordenar nao muda largura; a seta (`arrow`, a
+// direcao) so na ordenada. O nome para antes do lugar da seta. Devolve o que o titulo pediu (Header).
+pub fn columnHeader(label: [:0]const u8, right: bool, sortable: bool, arrow: ?ig.ImGuiDir) Header {
     const st = ig.igGetStyle();
     const at = ig.igGetCursorScreenPos();
     const w_arrow: f32 = if (sortable) @trunc(ig.igGetFontSize() * 0.65 + st.*.FramePadding.x) else 0; // a conta do TableHeader
-    if (arrow == null) ig.igSetCursorScreenPos(.{ .x = at.x - w_arrow, .y = at.y });
     ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0); // tambem a seta do ImGui: a dele sairia invisivel, a nossa vem abaixo
     ig.igTableHeader(label.ptr);
     ig.igPopStyleColor(1);
     const hovered = ig.igIsItemHovered(0);
+    const menu = (hovered and ig.igIsMouseReleased_Nil(1)) or (ig.igIsItemFocused() and menuKey());
     const cell_end = ig.igGetItemRectMax().x;
     if (arrow) |dir| ig.igRenderArrow(ig.igGetWindowDrawList(), .{ .x = cell_end - w_arrow, .y = at.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), dir, 0.65);
-    const end = cell_end - st.*.CellPadding.x - (if (arrow != null) w_arrow else 0);
+    const end = cell_end - st.*.CellPadding.x - w_arrow; // o lugar da seta em todo titulo (dono 07/12)
+    const bottom = ig.igGetItemRectMax().y;
     ig.igSameLine(0, 0);
     ig.igSetCursorScreenPos(.{ .x = if (right) @max(at.x, end - textWidth(label)) else at.x, .y = at.y });
+    // cortado antes do lugar da seta: estreitando a coluna, o nome passava por cima dela (item 7)
+    ig.igPushClipRect(at, .{ .x = end, .y = bottom }, true);
     textSlice(label);
-    return hovered;
+    ig.igPopClipRect();
+    return .{ .hovered = hovered, .menu = menu };
 }
 
 // Seta pequena (a da ordenacao do cabecalho, 0,65 da letra) no meio da caixa `min`-`max`: Linhas e Log (dono 05/12,
@@ -228,9 +247,9 @@ fn choiceItem(label: [*:0]const u8, on: bool, round: bool) bool {
     const shown = s[0 .. std.mem.indexOf(u8, s, "##") orelse s.len];
     const gap = ig.igGetStyle().*.ItemInnerSpacing.x;
     const fh = ig.igGetFrameHeight();
-    const pressed = ig.igInvisibleButton(label, .{ .x = box + gap + @max(1, rawWidth(shown)), .y = fh }, 0);
+    // EnableNav: no Tab, como nas outras 3; o InvisibleButton desenha o anel do foco (um so) na caixa e no texto
+    const pressed = ig.igInvisibleButton(label, .{ .x = box + gap + @max(1, rawWidth(shown)), .y = fh }, ig.ImGuiButtonFlags_EnableNav);
     const min = ig.igGetItemRectMin();
-    const max = ig.igGetItemRectMax();
     const dl = ig.igGetWindowDrawList();
     const a: ig.ImVec2 = .{ .x = @round(min.x), .y = @round(min.y + (fh - box) / 2) };
     const b: ig.ImVec2 = .{ .x = a.x + box, .y = a.y + box };
@@ -249,7 +268,6 @@ fn choiceItem(label: [*:0]const u8, on: bool, round: bool) bool {
     }
     const ty = min.y + (fh - ig.igGetFontSize()) / 2;
     ig.ImDrawList_AddText_Vec2(dl, .{ .x = b.x + gap, .y = ty }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), shown.ptr, shown.ptr + shown.len);
-    ig.igRenderNavCursor(.{ .Min = min, .Max = max }, ig.igGetItemID(), 0, 0); // o foco de teclado, como no Checkbox
     return pressed;
 }
 
@@ -320,7 +338,7 @@ pub fn segmented(id: c_int, labels: []const [:0]const u8, current: usize, hovere
     for (labels, 0..) |label, i| {
         if (i > 0) ig.igSameLine(0, 0);
         ig.igPushID_Int(@intCast(i));
-        if (ig.igInvisibleButton("##seg", .{ .x = textWidth(label) + 2 * st.*.FramePadding.x, .y = ig.igGetFrameHeight() }, 0)) clicked = i;
+        if (ig.igInvisibleButton("##seg", .{ .x = textWidth(label) + 2 * st.*.FramePadding.x, .y = ig.igGetFrameHeight() }, ig.ImGuiButtonFlags_EnableNav)) clicked = i; // no Tab (item 5)
         ig.igPopID();
         const over = ig.igIsItemHovered(0);
         if (hovered) |h| h.* = h.* or over;

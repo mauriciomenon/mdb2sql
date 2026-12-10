@@ -144,6 +144,17 @@ pub fn saved(app: *App, dest: []const u8, ty: dialog.SaveType) void {
 
 // Solta o arquivo aberto (so sem trabalho rodando) e apaga o SQLite temporario, se houver. Fechar, abrir outro e
 // Reabrir passam por aqui sem perguntar: o convertido que nao foi salvo e descartado e o Log diz
+// O SQLite convertido do Access que estava aberto (ja fora do ATTACH) e apagado; se nao foi salvo, o Log diz que saiu
+pub fn dropConverted(app: *App) void {
+    const cv = app.converted orelse return;
+    access.deleteTemp(app.io, cv.tmp.slice(), zstr(&cv.source));
+    if (!cv.saved) {
+        var lb: [1200]u8 = undefined;
+        logLine(i18n.fmt(&lb, "log_discarded", .{std.fs.path.basename(zstr(&cv.source))}));
+    }
+    app.converted = null;
+}
+
 pub fn closeFile(app: *App) void {
     if (!app.db.isOpen() and app.converted == null) return;
     const name = std.fs.path.basename(zstr(&app.loaded_path));
@@ -163,14 +174,7 @@ pub fn closeFile(app: *App) void {
     app.source = null;
     app.loaded_path = @splat(0);
     app.opened_file = @splat(0);
-    if (app.converted) |cv| {
-        access.deleteTemp(app.io, cv.tmp.slice(), zstr(&cv.source));
-        if (!cv.saved) {
-            var lb: [1200]u8 = undefined;
-            logLine(i18n.fmt(&lb, "log_discarded", .{std.fs.path.basename(zstr(&cv.source))}));
-        }
-        app.converted = null;
-    }
+    app.dropConverted();
     app.updateTitle();
     if (shown.len > 0) app.status.set(false, "status_closed", .{shown});
 }
@@ -240,11 +244,16 @@ pub fn update(app: *App) void {
         app.want_refresh = false;
         switch (dbm.screen.refresh(zstr(&app.loaded_path))) {
             .reopen => {
-                var again: [1024:0]u8 = app.loaded_path;
-                app.keepView();
-                app.closeFile();
-                app.setPath(zstr(&again));
-                app.want_open = true;
+                // o arquivo sumiu (apagado, movido): so o erro e o aberto fica na tela, como nas outras 3 (dono 1.5.2:
+                // o anterior fica; antes o F5 fechava e a tela ficava vazia)
+                const gone = if (std.Io.Dir.cwd().statFile(app.io, zstr(&app.loaded_path), .{})) |st| st.kind != .file else |_| true;
+                if (gone) app.status.set(true, "err_file_not_found", .{zstr(&app.loaded_path)}) else {
+                    var again: [1024:0]u8 = app.loaded_path;
+                    app.keepView();
+                    app.closeFile();
+                    app.setPath(zstr(&again));
+                    app.want_open = true;
+                }
             },
             .browse => app.want_browse = true,
         }
@@ -273,8 +282,8 @@ pub fn update(app: *App) void {
         app.startExport(kind);
     } else if (app.want_open) {
         app.want_open = false;
-        // abrir outro arquivo nao pergunta: o convertido do anterior, se nao foi salvo, e descartado
-        if (app.converted != null) app.closeFile();
+        // abrir outro arquivo nao pergunta: o convertido do anterior, se nao foi salvo, e descartado quando o novo abre
+        // (jobs.zig, dropConverted); se a abertura falha, ele fica (dono 1.5.2: o anterior fica)
         app.start(.open);
     } else if (app.want_select != null) {
         app.start(.select);

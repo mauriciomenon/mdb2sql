@@ -71,7 +71,7 @@ the public mdbtools test data, and the small `testdata/mdb2sql_test.mdb` kept in
   `Currency` and decimal `Numeric` are REAL: no number is stored as text in the SQLite file.
 - Row counts of SQLite files and of converted Access files are computed by SQLite itself: opening DB4.sqlite no
   longer spends about 8 s counting.
-- Languages: English (default), Portuguese (Brazil), Spanish, in **Settings > Language**, saved, applied at once.
+- Languages: Portuguese (Brazil) (default), English, Spanish, in **Settings > Language**, saved, applied at once.
   Every screen text, dialog, message, tooltip and About line comes from `src/lang/en.zig`, `pt_br.zig`, `es.zig`.
 - Log panel docked at the bottom (time + text, monospace, selectable, **Copy all**), closed by default, with the
   status bar moved to the bottom showing the last unseen error or warning; right-click the status bar to copy it.

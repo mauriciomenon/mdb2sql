@@ -62,7 +62,14 @@ pub fn deinit(app: *App) void {
 // F5: guarda a tabela aberta, os filtros de valor, as colunas ocultas e a ordem dela (closeFile os limparia)
 pub fn keepView(app: *App) void {
     if (app.reopen) |*k| k.deinit(app.gpa);
-    var keep: App.Reopen = .{ .filters = app.filters, .hidden = app.data_sel.hidden, .sort_col = app.sort_col, .sort_desc = app.sort_desc };
+    var keep: App.Reopen = .{ .filters = app.filters, .sort_desc = app.sort_desc };
+    for (app.col_names, 0..) |name, c| if (c < @TypeOf(app.data_sel.hidden).bit_length and app.data_sel.hidden.isSet(c)) {
+        const own = app.gpa.dupe(u8, name) catch continue;
+        keep.hidden.append(app.gpa, own) catch app.gpa.free(own);
+    };
+    if (app.sort_col) |c| if (c < app.col_names.len) {
+        keep.sort_name = app.gpa.dupe(u8, app.col_names[c]) catch "";
+    };
     app.filters = .empty;
     dbm.gridtools.ownColumns(app.gpa, &keep.filters); // os nomes apontavam para o schema, que closeFile solta
     if (app.selected) |i| keep.table = app.gpa.dupe(u8, app.db.table_names[i]) catch "";

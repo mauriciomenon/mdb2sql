@@ -467,21 +467,43 @@ pub const Db = struct {
     }
 
     fn attachAs(self: *Db, path: []const u8, kind: query.SourceKind) Error!void {
-        self.closeSource();
         if (kind == .sqlite) try self.loadSqlite();
-        var sql: std.ArrayList(u8) = .empty;
-        defer sql.deinit(self.gpa);
-        try sql.appendSlice(self.gpa, "ATTACH ");
-        try query.writeLiteral(&sql, self.gpa, path);
-        // TYPE duckdb explicito: com a extensao sqlite instalada no PC (~\.duckdb\extensions), um ATTACH sem TYPE abria um
-        // .db de SQLite como DuckDB (revisao 1.4.1); assim o DuckDB recusa e openReadOnly anexa como SQLite
-        try sql.appendSlice(self.gpa, if (kind == .sqlite) " AS src (TYPE sqlite, READ_ONLY)" else " AS src (TYPE duckdb, READ_ONLY)");
-        try sql.append(self.gpa, 0);
-        try self.exec(sql.items[0 .. sql.items.len - 1 :0]);
+        try self.probe(path, kind);
+        self.closeSource();
+        try self.attachFile(path, kind, "src");
         errdefer self.closeSource();
         try self.exec(if (kind == .sqlite and try self.typedViews()) "USE typed" else "USE src");
         try self.refreshTables();
         self.source = if (kind == .sqlite) .sqlite else .duckdb;
+    }
+
+    // ATTACH so de leitura com o nome `alias`. TYPE duckdb explicito: com a extensao sqlite instalada no PC
+    // (~\.duckdb\extensions), um ATTACH sem TYPE abria um .db de SQLite como DuckDB (revisao 1.4.1); assim o DuckDB
+    // recusa e openReadOnly anexa como SQLite
+    fn attachFile(self: *Db, path: []const u8, kind: query.SourceKind, comptime alias: []const u8) Error!void {
+        var sql: std.ArrayList(u8) = .empty;
+        defer sql.deinit(self.gpa);
+        try sql.appendSlice(self.gpa, "ATTACH ");
+        try query.writeLiteral(&sql, self.gpa, path);
+        try sql.appendSlice(self.gpa, if (kind == .sqlite) " AS " ++ alias ++ " (TYPE sqlite, READ_ONLY)" else " AS " ++ alias ++ " (TYPE duckdb, READ_ONLY)");
+        try sql.append(self.gpa, 0);
+        try self.exec(sql.items[0 .. sql.items.len - 1 :0]);
+    }
+
+    // !T: Open beside (owner, 1.5.2: the previous file stays): a file the engine refuses (damaged, another format) fails
+    // in this trial ATTACH while the previous one is still open and whole (worker.keptPrevious), as in the other 3. The
+    // table count reads the catalog (SQLite reads the file only on the first query). The path already open is not
+    // attached twice (DuckDB refuses one path under two names): that one is closed and opened, as before.
+    fn probe(self: *Db, path: []const u8, kind: query.SourceKind) Error!void {
+        if (self.isOpen()) {
+            var same = try self.run("SELECT 1 FROM duckdb_databases() WHERE database_name = 'src' AND path = ?", &.{path});
+            defer same.deinit();
+            if (same.rows.len > 0) return;
+        }
+        try self.attachFile(path, kind, "probe");
+        defer self.exec("DETACH DATABASE IF EXISTS probe") catch {};
+        var tables = try self.run("SELECT count(*) FROM duckdb_tables() WHERE database_name = 'probe'", &.{});
+        tables.deinit();
     }
 
     // !T: SQLite source (as Python, in one query as Go): when a column is declared DECIMAL/NUMERIC(p,s) or BOOL/BOOLEAN
@@ -1522,6 +1544,32 @@ test "reopen closes the previous file" {
     var other = Db.init(t.allocator);
     defer other.close();
     try other.open(first, false);
+}
+
+test "a file the engine refuses keeps the open one (owner 1.5.2: the previous file stays)" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b1: [256]u8 = undefined;
+    const good = tmpPath(&b1, &tmp, "good.duckdb");
+    try makeSample(good);
+    const bad = [_][]const u8{ "bad.duckdb", "bad.sqlite", "bad.db" };
+    const junk: [6000]u8 = @splat('x'); // texto, nenhum cabecalho de banco
+    for (bad) |n| try tmp.dir.writeFile(t.io, .{ .sub_path = n, .data = &junk });
+    var db = testDb();
+    defer db.close();
+    try db.openReadOnly(good);
+    const names = db.table_names.len;
+    for (bad) |n| {
+        var b2: [256]u8 = undefined;
+        if (db.openReadOnly(tmpPath(&b2, &tmp, n))) |_| return error.TestUnexpectedResult else |_| {}
+        try t.expectEqual(.duckdb, db.source.?);
+        try t.expectEqual(names, db.table_names.len);
+        var g = try db.run("SELECT count(*) FROM people", &.{});
+        g.deinit();
+    }
+    // o mesmo arquivo de novo: sem anexo de prova (o DuckDB recusa um caminho com dois nomes), fecha e abre
+    try db.openReadOnly(good);
+    try t.expectEqual(.duckdb, db.source.?);
 }
 
 test "sqlite file through the embedded DuckDB sqlite extension" {

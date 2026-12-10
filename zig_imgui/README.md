@@ -3,7 +3,7 @@
 Desktop program to open Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`, `.sqlite3`, `.db`) and DuckDB
 (`.duckdb`) databases, browse and search their tables, run SQL, and export them to SQLite, Excel (`.xlsx`, one sheet
 per table), CSV and DuckDB. Written in Zig with Dear ImGui (GLFW + OpenGL 3.3) and the DuckDB C API. Version
-**1.5.2**. Windows 10/11 x64 and Debian 13 amd64. English (default), Portuguese (Brazil) and Spanish.
+**1.5.2**. Windows 10/11 x64 and Debian 13 amd64. Portuguese (Brazil) (default), English and Spanish.
 
 The file you open is never changed. An Access file is read once, without Microsoft Access, by the **mdbtools that
 ship with the program**, and converted into a SQLite file; the program then reads that SQLite file. SQLite and DuckDB
