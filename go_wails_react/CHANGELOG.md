@@ -50,6 +50,8 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 - The grids have a row number column (only the Python version had it). In the Data tab the number goes on in the next
   page (101, 102, ...); in the Python version it started again at 1.
 - The grids end on a whole row at any window height. The last row was cut.
+- Tauri version: the grid rows are 27 px high and the grid titles 28 px, as in the Go and Zig versions (28.6 and
+  33.6 px before): more rows fit in the window.
 - Scroll bars are thin and have no arrows in the four versions, as in the Python version on Windows 11 (its native
   bars).
 - Python version: the menus have the colors of the window.

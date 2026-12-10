@@ -751,7 +751,7 @@ describe('App IPC flow', () => {
     expect(within(scope).getByRole('radio', { name: 'This table' })).toHaveAttribute('aria-checked', 'true');
     expect(await screen.findByText('Alpha')).toBeInTheDocument();
     const info = document.querySelector('footer.info'); // the whole-row margin of the Data grid goes under its footer
-    await waitFor(() => expect(info.style.marginBottom).toBe('0px'));
+    await waitFor(() => expect(info.style.marginBottom).toBe('0px')), expect(readSources()).toMatch(/Math\.round\(left\)/); // whole px (09/12)
 
     SearchAllTables.mockImplementationOnce(async () => []);
     fireEvent.click(within(scope).getByRole('radio', { name: 'All tables' }));

@@ -181,7 +181,8 @@ h2 {
 /* linhas como as da lista de tabelas e das grades: base e listra, linha tenue embaixo */
 .found button {
   flex-shrink: 0;
-  padding: 4px 10px;
+  padding: 3px 10px;
+  line-height: 20px;
   border: none;
   border-bottom: 1px solid var(--line);
   border-radius: 0;

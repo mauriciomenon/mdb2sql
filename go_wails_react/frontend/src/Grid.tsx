@@ -48,7 +48,9 @@ export function Grid({ app }: { app: AppCtx }) {
       const head = table.querySelector('thead')!.getBoundingClientRect().height;
       const inner = box.clientHeight + parseFloat(target.style.marginBottom || '0'); // height without the margin set
       const left = row && inner > head ? (inner - head) % row : 0; // PR 32: less than a row: the header only
-      target.style.marginBottom = `${row && row - left < 0.5 ? 0 : left}px`;
+      // whole px: clientHeight is whole and a row can be fractional (scaled screen); a fractional margin changed the
+      // sum on every frame and the line under the grid flickered (owner 09/12)
+      target.style.marginBottom = `${row && row - left < 0.5 ? 0 : Math.round(left)}px`;
     };
     let frame = 0; // next frame: changing size inside ResizeObserver raises the browser loop error
     const watch = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); });

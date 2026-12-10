@@ -80,6 +80,7 @@
     background: var(--list);
     border: 1px solid var(--border);
     border-radius: 4px;
+    line-height: 20px; /* 27 px a linha com a borda (28 o cabecalho), como a grade, Go e Zig */
   }
 
   .table-head,
@@ -99,12 +100,12 @@
   }
 
   .table-head span {
-    padding: 6px var(--cell-x, 10px);
+    padding: 3px var(--cell-x, 10px);
     border-bottom: 2px solid var(--border);
   }
 
   .table-list [role='option'] span {
-    padding: 4px var(--cell-x, 10px);
+    padding: 3px var(--cell-x, 10px);
     border-bottom: 1px solid var(--line);
   }
 

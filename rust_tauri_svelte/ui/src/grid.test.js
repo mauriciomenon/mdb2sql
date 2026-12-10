@@ -253,7 +253,6 @@ test('row is TAB-separated in column order, header optional', () => {
   assert.equal(rowToTsv(names, row, true), 'id\tname\tnote\r\n1\t\t"x\ty"');
 });
 
-
 test('table filter uses the same words rule', () => {
   const tables = ['RANGER_SOANLG', 'RANGER_SOSTAT', 'Medição Área'];
   const pick = (query) => tables.filter((t) => hasAllWords(fold(t), searchWords(query)));

@@ -65,8 +65,8 @@
     }
   });
 
-  // dono 05/12 (C7): a grade termina numa linha inteira; a sobra da altura (menos de uma linha) vai para baixo da
-  // linha de baixo na aba Dados (6 px fixos entre elas) ou vira margem embaixo da grade nas outras abas
+  // dono 05/12 (C7): a grade termina numa linha inteira; a sobra (menos de uma linha) vai para baixo da linha de baixo
+  // na aba Dados ou vira margem nas outras abas; em px inteiro (fracionaria, a linha de baixo oscilava: dono 09/12)
   $effect(() => {
     if (!box || typeof ResizeObserver === 'undefined') return;
     const target = onsort && box.nextElementSibling?.matches('p.table-info') ? box.nextElementSibling : box;
@@ -75,7 +75,7 @@
       const head = box.querySelector('thead').getBoundingClientRect().height;
       const inner = box.clientHeight + parseFloat(target.style.marginBottom || 0); // a altura sem a margem ja posta
       const left = row && inner > head ? (inner - head) % row : 0; // PR 32: menos de uma linha: so o cabecalho
-      target.style.marginBottom = `${row && row - left < 0.5 ? 0 : left}px`;
+      target.style.marginBottom = `${row && row - left < 0.5 ? 0 : Math.round(left)}px`;
     };
     // no quadro seguinte: mudar o tamanho dentro do observador e o erro "ResizeObserver loop" do navegador
     let frame = 0;
@@ -421,6 +421,8 @@
   th,
   td {
     width: 1px;
+    padding: 3px var(--cell-x, 10px); /* --cell-x: espaco de cada lado; a grade do Schema passa um pouco mais */
+    line-height: 20px; /* 27 px a linha com a borda (28 o cabecalho), como Go e Zig */
   }
 
   /* a seta da coluna que nao esta ordenada: o lugar fica, ordenar nao muda largura (dono 07/12) */
@@ -455,8 +457,6 @@
     z-index: 1;
     background: var(--surface);
     border-bottom: 2px solid var(--border);
-    /* --cell-x: espaco de cada lado da celula; a grade do Schema passa um pouco mais */
-    padding: 6px var(--cell-x, 10px);
     text-align: left;
     font-weight: 600;
     white-space: nowrap;
@@ -472,10 +472,8 @@
     cursor: col-resize;
   }
 
-
   /* sem largura maxima: a coluna abre com o valor mais largo da tela */
   td {
-    padding: 4px var(--cell-x, 10px);
     border-bottom: 1px solid var(--line);
     white-space: nowrap;
   }

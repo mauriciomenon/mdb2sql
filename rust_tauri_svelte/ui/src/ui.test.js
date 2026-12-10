@@ -122,8 +122,7 @@ test('one font: Segoe UI 14 px everywhere, the grid included', () => {
 // dono: colunas do Schema apertadas; a grade usa --cell-x de cada lado (10 px; o Schema passa 16 px, app.spec.js)
 test('grid cell spacing comes from --cell-x, 10 px by default', () => {
   const grid = css('./Grid.svelte');
-  assert.match(grid, /\n {2}th \{[^}]*padding: 6px var\(--cell-x, 10px\);/);
-  assert.match(grid, /\n {2}td \{[^}]*padding: 4px var\(--cell-x, 10px\);/);
+  assert.match(grid, /\n {2}th,\n {2}td \{[^}]*padding: 3px var\(--cell-x, 10px\);[^}]*line-height: 20px;/), assert.match(source('./Grid.svelte'), /Math\.round\(left\)/); // sobra em px inteiro: fracionaria oscilava (09/12)
 });
 
 // regra do dono: ~65% da janela entre 420 e 900 px, ate 70% da altura, grade de 1 a 6 colunas, so rola na vertical,
@@ -238,12 +237,12 @@ test('table list and grids share one pattern; thin marks never use the fill tone
   const grid = css('./Grid.svelte'), list = css('./Sidebar.svelte');
   for (const [text, row, cell, picked] of [[grid, 'tbody tr:nth-child(even)', 'td', 'td.selected'], [list, ".table-list [role='option']:nth-child(odd)", ".table-list [role='option'] span", ".table-list [role='option'].selected"]]) {
     assert.match(rule(text, row), /background: var\(--row-alt\);/);
-    assert.ok(text.includes(`\n  ${cell} {\n    padding: 4px var(--cell-x, 10px);\n    border-bottom: 1px solid var(--line);`), cell);
+    assert.match(rule(text, cell), /padding: 3px var\(--cell-x, 10px\);/, cell), assert.match(text, new RegExp(`\\n {2}${cell.replace(/[.[\]()']/g, '\\$&')} \\{[^}]*border-bottom: 1px solid var\\(--line\\);`), cell);
     assert.match(rule(text, picked), /background: var\(--accent\);\s*color: var\(--accent-text\);/);
     assert.doesNotMatch(rule(text, picked), /outline/);
   }
   assert.match(rule(grid, '.grid'), /background: var\(--list\);[^}]*border-radius: 4px;/);
-  assert.match(rule(list, '.table-list'), /background: var\(--list\);[^}]*border-radius: 4px;/);
+  assert.match(rule(list, '.table-list'), /background: var\(--list\);[^}]*border-radius: 4px;\s*line-height: 20px;/);
   assert.ok(grid.includes('\n  td + td,\n  th + th {\n    border-left: 1px solid var(--line);'), 'grid column lines');
   assert.match(rule(list, ".table-list .rows,\n  .table-head span:last-child"), /border-left: 1px solid var\(--line\);/);
   assert.match(rule(css('./app.css'), '.found button.selected'), /background: var\(--accent\);/);

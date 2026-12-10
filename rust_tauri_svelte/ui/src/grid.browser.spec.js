@@ -19,7 +19,7 @@ test('the grid ends on a whole row at any height, with and without the horizonta
   const note = (event) => errors.push(event.message);
   window.addEventListener('error', note);
   host = document.createElement('div');
-  host.style.cssText = 'display:flex;flex-direction:column;width:600px;height:403px';
+  host.style.cssText = "display:flex;flex-direction:column;width:600px;height:403px;font:14px/1.4 'Segoe UI'"; // do App
   document.body.append(host);
   const rows = Array.from({ length: 80 }, (_, i) => ({ ID: i + 1, NAME: `name ${i}`, NOTE: 'x'.repeat(40) }));
   const columns = ['ID', 'NAME', 'NOTE'].map((name) => ({ name, type: name === 'ID' ? 'INTEGER' : 'VARCHAR' }));
@@ -37,6 +37,8 @@ test('the grid ends on a whole row at any height, with and without the horizonta
       expect(host.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom).toBeLessThan(row);
       expect([width, box.scrollWidth > box.clientWidth]).toEqual([width, width === 240]); // a barra so com 240 px
     });
+    const settled = box.style.marginBottom; for (let i = 0; i < 8; i++) await new Promise(requestAnimationFrame);
+    expect([width, height, box.style.marginBottom]).toEqual([width, height, settled]); // dono 09/12: a sobra oscilava
   }
   window.removeEventListener('error', note);
   expect(errors).toEqual([]);
