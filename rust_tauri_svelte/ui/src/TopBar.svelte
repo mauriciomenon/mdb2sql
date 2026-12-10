@@ -2,6 +2,7 @@
   // NIVEL BASICO: Faixa de cima: a barra de menus e a linha do caminho do banco, com Abrir... e Exportar... Os botoes
   // da barra e da Pesquisa Avancada tem a largura medida aqui (sameWidth, pairWidth: estado do App)
   import Menu from './Menu.svelte';
+  import { barKeys, onKeys } from './keys.js';
   import { sameButtonWidth } from './grid.js';
   import { LANGS, translator } from './i18n.js';
   import { EXPORT_MENU, MENUS } from './menus.js';
@@ -32,7 +33,7 @@
   let pathFocused = $state(false); // campo do caminho em edicao: mostra o texto inteiro, sem cortar o comeco
 </script>
 
-  <div class="menubar" role="menubar" aria-label={t('menu.main')}>
+  <div class="menubar" role="menubar" aria-label={t('menu.main')} use:onKeys={barKeys}>
     {#each MENUS as [id, text, items]}
       <div class="menu-root">
         <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={openMenu === id} onclick={(e) => toggleMenu(e, id)}>{t(text)}</button>

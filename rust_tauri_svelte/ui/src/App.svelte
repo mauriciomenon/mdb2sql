@@ -17,6 +17,7 @@
   import Sidebar from './Sidebar.svelte';
   import Dialogs from './Dialogs.svelte';
   import { THEMES } from './menus.js';
+  import { onKeys, tabKeys } from './keys.js';
   import { AppState } from './state.svelte.js';
   import { attachSettings } from './settings.svelte.js';
   import { attachDatabase } from './database.svelte.js';
@@ -121,7 +122,7 @@
       {#if !s.openedPath}
         <p class="empty">{s.t('status.noDatabase')}</p>
       {:else}
-      <div class="tabs" role="tablist" aria-label={s.t('tabs.view')}>
+      <div class="tabs" role="tablist" aria-label={s.t('tabs.view')} use:onKeys={tabKeys}>
         {#each s.TABS as [id, key]}
           <button type="button" role="tab" aria-selected={s.tab === id} class:active={s.tab === id} onclick={() => (s.tab = id)}>{s.t(key)}</button>
         {/each}
@@ -135,26 +136,26 @@
       {:else if s.tab === 'terms'}
         <TermsTab
           t={s.t} fmt={s.fmt} bind:termsText={s.termsText} termsKeydown={s.termsKeydown} inputLines={s.inputLines} match={s.match} termsScope={s.termsScope} sameWidth={s.sameWidth} clearTerms={s.clearTerms} termsResult={s.termsResult} runTerms={s.runTerms} canRunTerms={s.canRunTerms} termsKey={s.termsKey}
-          termsValues={s.termsValues} termsTable={s.termsTable} openTermsTable={s.openTermsTable} termsPage={s.termsPage} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} termsExtra={s.termsExtra}
+          termsValues={s.termsValues} termsTable={s.termsTable} openTermsTable={s.openTermsTable} termsPage={s.termsPage} termsWaiting={s.termsWaiting} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} termsExtra={s.termsExtra}
           openPrefs={s.openPrefs} openMenu={s.openMenu} toggleMenu={s.toggleMenu} canExport={s.canExport} commands={s.commands} run={s.run} bind:subPath={s.subPath} copyTermHits={s.copyTermHits} startExport={s.startExport} copyNotFound={s.copyNotFound}
         />
       {:else if !s.selectedTable}
         <p class="empty">{s.t('data.noTable')}</p>
       {:else if s.tab === 'schema'}
-        <SchemaTab t={s.t} selectedTable={s.selectedTable} columns={s.columns} schemaColumns={s.schemaColumns} schemaRows={s.schemaRows} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} />
+        <SchemaTab t={s.t} selectedTable={s.selectedTable} schemaColumns={s.schemaColumns} schemaRows={s.schemaRows} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} />
       {:else}
         <DataTab
           t={s.t} fmt={s.fmt} search={s.search} onSearch={s.onSearch} scope={s.scope} setScope={s.setScope} limit={s.limit} setLimit={s.setLimit} openColumns={s.openColumns} everywhere={s.everywhere} showOnly={s.showOnly} found={s.found} openFound={s.openFound}
           filters={s.filters} setFilters={s.setFilters} bind:grid={s.grid} bind:cell={s.cell} selectedTable={s.selectedTable} shownColumns={s.shownColumns} shownRows={s.shownRows} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError}
           gridActions={s.gridActions} columns={s.columns} hidden={s.hidden} markedRows={s.markedRows} toggleMark={s.toggleMark} dataExtra={s.dataExtra} dataSort={s.dataSort} sortBy={s.sortBy} rowCount={s.rowCount} rows={s.rows} range={s.range}
-          matchCount={s.matchCount} offset={s.offset} busy={s.busy} goPage={s.goPage} bind:onlyMarked={s.onlyMarked}
+          matchCount={s.matchCount} offset={s.offset} shownOffset={s.shownOffset} busy={s.busy} goPage={s.goPage} bind:onlyMarked={s.onlyMarked} waiting={s.waiting} columnsOf={s.columnsOf}
         />
       {/if}
       {/if}
     </main>
   </div>
 
-  <StatusBar t={s.t} logOpen={s.logOpen} setLog={s.setLog} copyLog={s.copyLog} log={s.log} logText={s.logText} headline={s.headline} unread={s.unread} hidden={s.hidden} source={s.source} converted={s.readConverted} openStatusMenu={s.openStatusMenu} opening={s.opening} openWork={s.openWork} cancelOpen={s.cancelOpen} />
+  <StatusBar t={s.t} logOpen={s.logOpen} setLog={s.setLog} copyLog={s.copyLog} log={s.log} logText={s.logText} headline={s.headline} unread={s.unread} hidden={s.hidden} source={s.source} converted={s.readConverted} openStatusMenu={s.openStatusMenu} opening={s.opening} openWork={s.openWork} cancelOpen={s.cancelOpen} waiting={s.waiting || s.termsWaiting} busy={s.busy} />
 
   {#if s.contextMenu?.table}
     {@const text = s.t(s.favorites.has(s.contextMenu.table) ? 'fav.remove' : 'fav.add')}

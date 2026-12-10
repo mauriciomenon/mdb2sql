@@ -4,15 +4,26 @@
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
+- The grids keep the same height on every table: the horizontal scroll bar always has its place under the rows, 5 px
+  high, shown or not. A wide table no longer made the grid shorter than a narrow one.
+- Data tab: under the grid, the page buttons ◀ ▶ stay at the right edge, with "Only marked" just before them. They no
+  longer move with the length of the table name; with no page to turn they stay in place, disabled.
+- Every wait shows in the status bar only when it takes more than 1 second; opening a file and exporting show their
+  progress at once (Zig version: after 0.15 second). Python version: a quick SQL no longer flashes the bar. Go and Rust
+  versions: a SQL or an All tables search past 1 second now shows the bar. Zig version: the other waits showed at
+  0.15 second.
+- Rust version: while another table loads, the line under the grid keeps the table on the screen and its numbers.
+- The question on exit with a converted Access file not saved has Exit (without saving) as the default button (Enter).
 - The four versions start in Portuguese (Brazil) when no language was chosen yet. A language chosen in
   Settings > Language is kept.
-- Paging through a table keeps the column widths of the page on screen; another table fits them again. The wait
-  message of a table or page load shows only when it takes more than 1 second, so it no longer flashes at each page.
+- Data tab: the column widths are measured when a table opens and stay the same on the other pages and when
+  sorting; another table measures them again. Every header has room for the sort arrow. The wait message of a table
+  or page load shows only when it takes more than 1 second, so it no longer flashes at each page.
 - Python and Zig versions: the grid columns are as wide as their content, the last one too, as in the Tauri and Go
-  versions. Each header kept room for the sort arrow; now only the sorted column has it. The Python version stretched
-  the last column to the edge of the grid.
+  versions. The Python version stretched the last column to the edge of the grid.
 - Python version: the Rows box is as high as the search box and the buttons beside it. It was 2 px lower.
-- Rust and Go versions: the table list starts 12 px wider, so the thin scroll bar does not cut the Rows column.
+- Rust and Go versions: the table list starts wider (Rust 12 px, Go 18 px), so the thin scroll bar does not cut the
+  Rows column.
 - Rust version: the check box of the grid sits in the middle of its column, as in the Go version.
 - Rust version: About shows "GitHub / GitLab" with a space before the slash.
 - Zig version: the Log arrow in the status bar and the arrow of the Rows box are small and have no box of their own,
@@ -39,9 +50,9 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 - The grids have a row number column (only the Python version had it). In the Data tab the number goes on in the next
   page (101, 102, ...); in the Python version it started again at 1.
 - The grids end on a whole row at any window height. The last row was cut.
-- Scroll bars are thin and have no arrows in the four versions, as in the Python version.
-- Python version: the menus have the colors of the window, and the page arrows come right after the text under the
-  grid. They were at the right end of the line.
+- Scroll bars are thin and have no arrows in the four versions, as in the Python version on Windows 11 (its native
+  bars).
+- Python version: the menus have the colors of the window.
 - Python version: the table list filter says how many tables the file has ("Filter 287 tables") and the panel has no
   "Tables" title above it, as the other three.
 - Go version, Data tab: the search box says "Search the whole table" and the table name is no longer written before
@@ -53,6 +64,40 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   the engine error.
 - Zig version: F5 (File > Reopen) keeps the value filters on the columns of the reopened table. They could point to the
   columns of the closed file, filter on a wrong column or close the program.
+- Go and Rust versions: the arrow keys move in the menus (Up, Down, Home, End; Right opens a submenu, Left goes
+  back), in the menu bar (Down opens a menu, Left and Right go to the next one), in the tabs, also of Preferences, and
+  between the cells of the grids, as in the Python and Zig versions. In the Go version also in the table list.
+- Go version: a column of the Data tab is sorted from the keyboard: Tab to its title, then Enter or Space.
+- Go version, Schema tab: a cell is selected and copied, has the right-click menu and moves with the arrow keys, as in
+  the Data tab and in the other versions.
+- Zig version: the Menu key and Shift+F10 open the right-click menu of the cell or of the column title with the focus.
+  Ctrl+T moves the focus to the chosen table of the list. Enter in Preferences is OK, also on a check box: it also
+  checked or unchecked the box.
+- Zig version: Tab reaches the check boxes and option buttons, the "This table / All tables" selector and the two Log
+  arrows. The keyboard focus has one ring. The right-click menus show the item with the keyboard focus by its
+  background, without a ring, as the menu bar. With a dialog or a menu open, the keyboard shortcuts do nothing behind
+  it. Enter in Preferences with the focus on "Choose..." opens the folder: it also applied and closed Preferences.
+- Zig version: the All tables list and the table list of Advanced Search have row stripes and faint lines between the
+  rows. The menu bar is white in the light theme, as in the other versions. The tabs and the line under them keep
+  their colors when the window loses the focus. The Schema, SQL and Advanced Search tabs have no extra scroll bar
+  beside the grid. "Columns..." stays on the left when it moves to a new line. The title of a narrow column stops
+  before the place of the sort arrow.
+- Zig version: a file that does not open (damaged, of another format, an Access file whose conversion fails or is
+  cancelled) leaves the open file on the screen and only shows the error, as in the other versions. F5 on a file that
+  was moved or deleted also only shows the error. The screen became empty.
+- Python version: a long table name without spaces in the line under the grid breaks into more lines in a narrow
+  window, as in the other versions, and is no longer cut. Copy gives the name as it is.
+- When less than one row fits under the header of a grid (a short result area of the SQL tab), the grid shows only
+  its header instead of a cut row.
+- Zig version: F5 restores the sort and the hidden columns by the names of the columns, so they stay on the same
+  columns when the file changed on disk and the columns moved.
+- Rust and Zig versions: checking a column in the menu of a column title closes the menu, as in the Python and Go
+  versions. Columns... changes several at once.
+- Rust version, Data tab: the line "rows 101 to 200" and the row numbers change when the next page arrives. They
+  changed before the page was on the screen.
+- Python version, Schema tab: the column titles have 6 px more on each side, as the values. Only the values had it.
+- Go and Rust versions: a screen reader reads the Table and Rows titles of the table list as the description of the
+  list.
 
 ## 1.5.1 (2026-12-04)
 

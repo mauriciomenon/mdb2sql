@@ -219,13 +219,14 @@ test('dark palette of the mockup v8 and 4 px corners', () => {
 test('scroll bars are thin, without arrows, in the measured colors of the Python version', () => {
   const style = `\n${source('./app.css')}`;
   assert.ok(style.includes('\n:root {\n  --scroll: #8d8d8d;\n}\n\n@media (prefers-color-scheme: dark) {\n  :root {\n    --scroll: #97999b;\n  }\n}'));
-  assert.ok(style.includes('\n::-webkit-scrollbar {\n  width: 12px;\n  height: 12px;\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar {\n  width: 12px;\n  height: 5px;\n}'));
   assert.ok(style.includes('\n::-webkit-scrollbar-thumb {\n  background: var(--scroll);\n  background-clip: padding-box;\n  border: 1px solid transparent;\n}'));
   assert.ok(style.includes('\n::-webkit-scrollbar-thumb:vertical {\n  border-left-width: 9px;\n}'));
-  assert.ok(style.includes('\n::-webkit-scrollbar-thumb:horizontal {\n  border-top-width: 9px;\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar-thumb:horizontal {\n  border-top-width: 2px;\n}'));
   assert.ok(style.includes('\n::-webkit-scrollbar-thumb:vertical:hover {\n  border-left-width: 5px;\n}'));
-  assert.ok(style.includes('\n::-webkit-scrollbar-thumb:horizontal:hover {\n  border-top-width: 5px;\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar-thumb:horizontal:hover {\n  border-top-width: 0;\n}'));
   assert.ok(style.includes('\n::-webkit-scrollbar-corner {\n  background: transparent;\n}'));
+  assert.doesNotMatch(style, /::-webkit-scrollbar-button/), assert.match(source('./Grid.svelte'), /overflow-x: scroll;/); // sem setas (PR 32); barra horizontal sempre (dono 09/12)
   // o trilho ocupa 12 px dentro da lista de tabelas: a largura padrao dela soma esses 12 px (250 + 12), senao a
   // coluna Rows ficava cortada e aparecia a barra horizontal
   assert.ok(source('./state.svelte.js').includes('Number(this.loadSetting(this.NAV_WIDTH_KEY)) || 262));'));

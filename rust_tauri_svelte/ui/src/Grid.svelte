@@ -3,8 +3,9 @@
   // e de colunas. Clique seleciona a celula; botao direito ou tecla de menu abre o menu; Ctrl+C copia o valor e
   // Ctrl+Shift+C a linha. Cabecalho: arrastar a borda direita muda a largura; botao direito > Ajustar coluna / todas.
   // Aba Dados: primeira coluna com a caixa de marcar a linha (Espaco marca a linha da celula escolhida)
-  import { untrack } from 'svelte';
-  import { cellText, clipText, rowToTsv } from './grid.js';
+  import { tick, untrack } from 'svelte';
+  import { cellText, clipText, kept, rowToTsv } from './grid.js';
+  import { menuKeys, onKeys } from './keys.js';
 
   // actions (so a grade da aba Data): { hide(nome), columns(), showAll(), filter(nome, valor), clearFilters(),
   // all (todas as colunas da tabela), hidden (Set das ocultas), filtered }; sem ele o menu so copia e ajusta colunas
@@ -32,26 +33,49 @@
   } = $props();
   let box = $state(); // a area que rola
 
-  // onda 4: a grade e atualizada, nao recriada ({#key}); outra tabela (outro resultado do SQL, outra tabela achada) comeca
-  // com as larguras do conteudo e do comeco, como quando a grade era recriada
+  // largura (px, com a margem) de cada coluna: a medida quando a tabela abre ou a arrastada pela borda do cabecalho. A
+  // grade da aba Dados guarda as suas enquanto outra aba esta na tela (kept): voltar nao mede de novo
+  let widthsOf = untrack(() => (onsort && kept.table === table ? table : null));
+  let widths = $state(widthsOf === null ? {} : kept.widths);
   $effect(() => {
-    table;
+    if (onsort) Object.assign(kept, { table, widths });
+  });
+
+  // onda 4: a grade e atualizada, nao recriada ({#key}); outra tabela (outro resultado do SQL, outra tabela achada) comeca
+  // com as larguras do conteudo e do comeco, como quando a grade era recriada. Antes de desenhar (.pre): a medida abaixo
+  // nao le a tabela nova ainda com as larguras da anterior
+  $effect.pre(() => {
+    if (table === widthsOf) return;
+    widthsOf = table;
     untrack(() => {
       widths = {};
       if (box) box.scrollTop = box.scrollLeft = 0;
     });
   });
 
-  // dono 05/12 (C7): a grade termina numa linha inteira; a sobra da altura (menos de uma linha) vira margem embaixo.
-  // Medido na tela (cabecalho, linha, barra horizontal), a cada mudanca de tamanho da area
+  // dono 07/12: na aba Dados a largura nao muda com outra pagina ou ordem. Coluna sem largura (a tabela acabou de abrir,
+  // Ajustar coluna, coluna mostrada de novo) fica com a que o navegador da para as linhas da tela, antes de pintar
+  $effect(() => {
+    if (!onsort || !box) return;
+    rows;
+    for (const th of box.querySelectorAll('th[data-c]')) {
+      const name = columns[th.dataset.c]?.name;
+      const w = name && !widths[name] ? Math.ceil(th.getBoundingClientRect().width) : 0;
+      if (w > 0) widths[name] = w; // 0: nada desenhado (jsdom)
+    }
+  });
+
+  // dono 05/12 (C7): a grade termina numa linha inteira; a sobra da altura (menos de uma linha) vai para baixo da
+  // linha de baixo na aba Dados (6 px fixos entre elas) ou vira margem embaixo da grade nas outras abas
   $effect(() => {
     if (!box || typeof ResizeObserver === 'undefined') return;
+    const target = onsort && box.nextElementSibling?.matches('p.table-info') ? box.nextElementSibling : box;
     const fit = () => {
       const row = box.querySelector('tbody tr')?.getBoundingClientRect().height;
       const head = box.querySelector('thead').getBoundingClientRect().height;
-      const inner = box.clientHeight + parseFloat(box.style.marginBottom || 0); // a altura sem a margem ja posta
-      const left = row && inner > head + row ? (inner - head) % row : 0;
-      box.style.marginBottom = `${row - left < 0.5 ? 0 : left}px`;
+      const inner = box.clientHeight + parseFloat(target.style.marginBottom || 0); // a altura sem a margem ja posta
+      const left = row && inner > head ? (inner - head) % row : 0; // PR 32: menos de uma linha: so o cabecalho
+      target.style.marginBottom = `${row && row - left < 0.5 ? 0 : left}px`;
     };
     // no quadro seguinte: mudar o tamanho dentro do observador e o erro "ResizeObserver loop" do navegador
     let frame = 0;
@@ -64,13 +88,12 @@
     return () => {
       cancelAnimationFrame(frame);
       watch.disconnect();
+      target.style.marginBottom = ''; // outra aba ou Todas as tabelas: a linha de baixo fica sem a sobra desta grade
     };
   });
 
   let menu = $state.raw(null); // { x, y, header }: menu aberto; header = nome da coluna do cabecalho clicado
   let openSub = $state(-1); // item de `extra` com o submenu aberto
-  // largura (px) das colunas arrastadas pela borda do cabecalho; sem entrada, a coluna cabe o conteudo inteiro
-  let widths = $state({});
   let last = $derived(columns.length === 1); // so uma coluna na tela: o menu nao deixa oculta-la
 
   // outra tabela, outra busca ou outro resultado: a celula escolhida antes nao vale mais (copiaria dado velho); marcar
@@ -97,7 +120,7 @@
     if (node.getBoundingClientRect().right > innerWidth - 4) node.classList.add('left');
   };
 
-  // coluna arrastada: largura fixa e o que passa fica escondido (sem "..."); Ajustar coluna volta ao conteudo inteiro
+  // coluna com largura: fixa e o que passa fica escondido (sem "..."); Ajustar coluna mede de novo
   const sized = (name) => {
     const w = widths[name];
     return w ? `box-sizing: border-box; width: ${w}px; min-width: ${w}px; max-width: ${w}px; overflow: hidden` : undefined;
@@ -113,13 +136,7 @@
     grip.onlostpointercapture = () => (grip.onpointermove = null);
   }
 
-  // dono 07/12: a outra pagina fica com as larguras da que esta na tela (cada pagina media as suas linhas); como a
-  // coluna arrastada, o que nao cabe fica escondido. Outra tabela ou Ajustar volta a medir
-  export function keepWidths() {
-    for (const th of box?.querySelectorAll('th[data-c]') ?? []) widths[columns[th.dataset.c].name] ??= Math.round(th.getBoundingClientRect().width);
-  }
-
-  // Ajustar coluna (name) / Ajustar todas as colunas (null): a largura volta a caber cabecalho e valores
+  // Ajustar coluna (name) / Ajustar todas as colunas (null): medidas de novo nas linhas da tela
   function fit(name) {
     menu = null;
     if (name) delete widths[name];
@@ -185,6 +202,16 @@
       event.preventDefault();
       marks.toggle(selected.row);
     }
+    // setas: a celula escolhida anda (sem escolhida, entra na primeira) e fica a vista, como nas outras 3; nos titulos
+    // e nas caixas de marcar as setas sao deles
+    const [dr, dc] = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[event.key] ?? [];
+    if (dr === undefined || event.target !== box || event.ctrlKey || event.altKey || !rows.length || !columns.length) return;
+    event.preventDefault();
+    const at = (list, i, d) => (i < 0 ? 0 : Math.max(0, Math.min(list.length - 1, i + d)));
+    const r = at(rows, rows.indexOf(selected?.row), dr);
+    const c = at(columns, columns.findIndex((col) => col.name === selected?.col), dc);
+    selected = { row: rows[r], col: columns[c].name };
+    tick().then(() => box.querySelector(`tr[data-r="${r}"] td[data-c="${c}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
   }
 </script>
 
@@ -219,7 +246,9 @@
             {#if onsort}
               <!-- aba Dados: o nome e um botao que ordena (crescente, decrescente, a ordem da tabela) -->
               <button type="button" class="sort-head" onclick={() => onsort(col.name)}
-                >{col.name}{#if sort?.column === col.name}<span aria-hidden="true">{sort.desc ? ' ▼' : ' ▲'}</span>{/if}</button
+                >{col.name}<span class="arrow-place" class:off={sort?.column !== col.name} aria-hidden="true"
+                  >{sort?.column === col.name && sort.desc ? ' ▼' : ' ▲'}</span
+                ></button
               >
             {:else}
               {col.name}
@@ -256,8 +285,8 @@
 
 {#if menu?.header}
   <!-- como o menu do cabecalho do Dear ImGui (versao Zig): ajustar largura; na aba Data tambem ocultar/mostrar. A lista
-       marca as colunas visiveis, o clique alterna e o menu fica aberto (varias de uma vez); a ultima visivel nao sai -->
-  <div class="menu" role="menu" aria-label={t('grid.columnMenu', { name: menu.header })} style="left: {menu.x}px; top: {menu.y}px" use:keepInside>
+       marca as colunas visiveis, o clique alterna e fecha o menu, como nas outras 3; a ultima visivel nao sai -->
+  <div class="menu" role="menu" aria-label={t('grid.columnMenu', { name: menu.header })} style="left: {menu.x}px; top: {menu.y}px" use:keepInside use:onKeys={menuKeys}>
     <button type="button" role="menuitem" use:focusNow onclick={() => fit(menu.header)}>{t('grid.fitColumn')}</button>
     <button type="button" role="menuitem" onclick={() => fit(null)}>{t('grid.fitAll')}</button>
     {#if actions}
@@ -274,10 +303,7 @@
             role="menuitemcheckbox"
             aria-checked={shown}
             disabled={shown && last}
-            onclick={(e) => {
-              e.stopPropagation(); // o clique nao fecha o menu
-              actions.hide(col.name);
-            }}><span class="check">{shown ? '✓' : ''}</span>{col.name}</button
+            onclick={() => actions.hide(col.name)}><span class="check">{shown ? '✓' : ''}</span>{col.name}</button
           >
         {/each}
       </div>
@@ -285,7 +311,7 @@
   </div>
 {:else if menu}
   <!-- como o menu da celula do Go: na aba Data primeiro os filtros por valor, depois copiar (foco em Copiar valor) -->
-  <div class="menu" role="menu" aria-label={t('grid.cell')} style="left: {menu.x}px; top: {menu.y}px" use:keepInside>
+  <div class="menu" role="menu" aria-label={t('grid.cell')} style="left: {menu.x}px; top: {menu.y}px" use:keepInside use:onKeys={menuKeys}>
     {#if actions}
       <button type="button" role="menuitem" onclick={() => act('filter', selected.col, selected.row[selected.col])}>
         {t('grid.filterValue')}
@@ -370,7 +396,8 @@
   .grid {
     flex: 1;
     min-height: 0;
-    overflow: auto;
+    overflow-x: scroll; /* a barra sempre ali: a grade fica da mesma altura em qualquer tabela (dono 09/12) */
+    overflow-y: auto;
     background: var(--list);
     border: 1px solid var(--border);
     border-radius: 4px;
@@ -394,6 +421,11 @@
   th,
   td {
     width: 1px;
+  }
+
+  /* a seta da coluna que nao esta ordenada: o lugar fica, ordenar nao muda largura (dono 07/12) */
+  .arrow-place.off {
+    visibility: hidden;
   }
 
   tr::after {
@@ -441,7 +473,7 @@
   }
 
 
-  /* sem largura maxima: a coluna cresce ate caber o valor inteiro (nenhum campo cortado) */
+  /* sem largura maxima: a coluna abre com o valor mais largo da tela */
   td {
     padding: 4px var(--cell-x, 10px);
     border-bottom: 1px solid var(--line);

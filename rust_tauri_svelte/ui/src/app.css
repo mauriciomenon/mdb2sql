@@ -17,9 +17,10 @@
   }
 }
 
+/* dono 09/12: a barra horizontal ocupa 5 px embaixo da grade, aparecendo ou nao */
 ::-webkit-scrollbar {
   width: 12px;
-  height: 12px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-thumb {
@@ -33,7 +34,7 @@
 }
 
 ::-webkit-scrollbar-thumb:horizontal {
-  border-top-width: 9px;
+  border-top-width: 2px;
 }
 
 ::-webkit-scrollbar-thumb:vertical:hover {
@@ -41,7 +42,7 @@
 }
 
 ::-webkit-scrollbar-thumb:horizontal:hover {
-  border-top-width: 5px;
+  border-top-width: 0;
 }
 
 ::-webkit-scrollbar-corner {

@@ -2,10 +2,9 @@
   // NIVEL BASICO: Aba Schema: o nome da tabela, quantas colunas e a grade Coluna | Tipo | Aceita nulo (estado do App)
   import Grid from './Grid.svelte';
 
-  let { t, selectedTable, columns, schemaColumns, schemaRows, grid = $bindable(), cell = $bindable(), nullText, showStatus, showError } = $props();
+  let { t, selectedTable, schemaColumns, schemaRows, grid = $bindable(), cell = $bindable(), nullText, showStatus, showError } = $props();
 </script>
 
-        <div class="table-bar"><h2>{selectedTable}</h2><span>{t('schema.columns', { count: columns.length })}</span></div>
         <!-- Schema: 6 px a mais de cada lado da celula (as colunas ficavam apertadas) -->
         <Grid
           table={selectedTable}

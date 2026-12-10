@@ -26,11 +26,13 @@
         tabindex="0"
         aria-label={t('tables.list')}
         aria-activedescendant={visibleTables.includes(selectedTable) ? `table-${visibleTables.indexOf(selectedTable)}` : undefined}
+        aria-describedby={tables.length ? 'table-head' : undefined}
         onkeydown={tableKey}
       >
-        <!-- como a lista do Zig: colunas Tabela e Linhas (o titulo fica no alto enquanto a lista rola) -->
+        <!-- como a lista do Zig: colunas Tabela e Linhas (o titulo fica no alto enquanto a lista rola); o leitor de tela
+             ouve os titulos como descricao da lista (aria-describedby), nao como uma opcao -->
         {#if tables.length}
-          <div class="table-head" aria-hidden="true"><span>{t('tables.name')}</span><span>{t('tables.rows')}</span></div>
+          <div class="table-head" id="table-head" aria-hidden="true"><span>{t('tables.name')}</span><span>{t('tables.rows')}</span></div>
         {/if}
         {#each visibleTables as name, i (name)}
           <div

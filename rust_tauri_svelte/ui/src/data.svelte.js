@@ -3,9 +3,10 @@
 // e o de antes, com "s." no que e do estado
 import { invoke } from '@tauri-apps/api/core';
 import { tick } from 'svelte';
-import { ROW_ID, toggleMarked, toggleShown, withFilter, withIds } from './grid.js';
+import { kept, ROW_ID, toggleMarked, toggleShown, withFilter, withIds } from './grid.js';
 
 export function attachData(s) {
+  let loadReq = 0; // numero da carga de tabela que vale para a espera
   // Linhas (100, 500, 1000): vale para a aba Dados, o resultado do SQL e a grade da aba Termos
   function setLimit(next) {
     s.limit = next;
@@ -23,16 +24,21 @@ export function attachData(s) {
     if (!tableName) return;
     if (tableName !== s.selectedTable) {
       s.search = keep;
-      s.hidden = new Set();
       s.filters = [];
       s.onlyMarked = false;
       s.offset = 0;
       s.dataSort = null; // outra tabela: a ordem dela
       s.dropFound();
+      kept.table = null; // a grade da aba Dados fora da tela mede de novo (mesmo nome de outro arquivo, ida e volta)
     }
     s.selectedTable = tableName;
     s.busy = true;
     s.error = null;
+    // a espera so aparece depois de 1 s, como no Python e no Zig (dono 07/12: so avisa que o programa nao travou)
+    const req = ++loadReq;
+    if (s.waiting) s.waiting = tableName;
+    // outro arquivo ou Fechar no meio (resetTable tira a tabela escolhida): a espera nao aparece sem tabela
+    const wait = setTimeout(() => req === loadReq && s.selectedTable === tableName && (s.waiting = tableName), 1000);
     try {
       const asked = s.filters;
       const at = s.offset;
@@ -47,17 +53,24 @@ export function attachData(s) {
       ]);
       // Ignora resposta atrasada se o usuario ja trocou de tabela, filtro ou pesquisa
       if (tableName !== s.selectedTable || asked !== s.filters || words !== s.search.trim() || at !== s.offset) return;
+      if (s.columnsOf !== tableName) s.hidden = new Set(); // outra tabela: a grade velha ficou com as ocultas dela ate aqui
       s.columns = schema;
       s.columnsOf = tableName;
       s.rows = withIds(page.rows, page.ids);
+      s.shownOffset = at;
       // as marcadas, relidas na ordem da tabela (se o usuario nao marcou outra enquanto a consulta rodava)
       if (marked && s.marks.get(tableName) === marked) s.setMarks(tableName, withIds(page.marked, page.marked_ids));
       s.rowCount = total;
       s.matchCount = matching ?? total;
     } catch (err) {
-      s.showError(err, 'status.tableError'); // "Erro ao carregar a tabela: <motor>", como o Python
+      if (req === loadReq) s.showError(err, 'status.tableError'); // "Erro ao carregar a tabela: <motor>", como o Python
     } finally {
-      s.busy = false;
+      clearTimeout(wait);
+      // so a ultima carga solta: uma antiga que termina depois nao reabilita ◀ ▶ nem tira a espera da nova
+      if (req === loadReq) {
+        s.waiting = '';
+        s.busy = false;
+      }
     }
   }
 

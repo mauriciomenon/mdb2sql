@@ -1,6 +1,7 @@
 <script>
   // NIVEL BASICO: Um menu aberto (barra de menus, Exportar... do topo e da Pesquisa Avancada) com os submenus. cls: as
   // classes a mais da caixa (end: abre para a esquerda; up: abre para cima); subPath: os submenus abertos (App.svelte)
+  import { menuKeys, onKeys } from './keys.js';
   let { items, cls = '', label, commands, run, t, subPath = $bindable() } = $props();
 
   // submenu ao lado do item; sem lugar a direita, abre para a esquerda
@@ -54,7 +55,7 @@
   {/each}
 {/snippet}
 
-<div class={['dropdown', cls]} role="menu" aria-label={label}>{@render menuItems(items, 0)}</div>
+<div class={['dropdown', cls]} role="menu" aria-label={label} use:onKeys={menuKeys}>{@render menuItems(items, 0)}</div>
 
 <style>
   .dropdown {

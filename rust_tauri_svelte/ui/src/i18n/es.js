@@ -170,6 +170,7 @@ export default {
 
   'data.noTable': 'Ninguna tabla abierta',
   'data.showing': '{table}: mostrando {shown} de {total} {total|fila|filas}',
+  'data.loading': 'Cargando {table}',
   'data.showingMatches': '{table}: mostrando {shown} de {matching} {matching|fila encontrada|filas encontradas}',
   'data.range': '{table}: filas {from} a {to} de {total}',
   'data.rangeMatches': '{table}: filas {from} a {to} de {matching} {matching|encontrada|encontradas}',

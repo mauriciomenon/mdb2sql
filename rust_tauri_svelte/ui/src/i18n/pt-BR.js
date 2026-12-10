@@ -170,6 +170,7 @@ export default {
 
   'data.noTable': 'Nenhuma tabela aberta',
   'data.showing': '{table}: mostrando {shown} de {total} {total|linha|linhas}',
+  'data.loading': 'Carregando {table}',
   'data.showingMatches': '{table}: mostrando {shown} de {matching} {matching|linha encontrada|linhas encontradas}',
   'data.range': '{table}: linhas {from} a {to} de {total}',
   'data.rangeMatches': '{table}: linhas {from} a {to} de {matching} {matching|encontrada|encontradas}',

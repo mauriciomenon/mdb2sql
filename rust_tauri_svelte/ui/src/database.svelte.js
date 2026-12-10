@@ -44,9 +44,9 @@ export function attachDatabase(s) {
           text: s.t('exit.text', { name: stem(s.openedPath) }),
           x: 'common.back',
           buttons: [
-            { id: 'save', key: 'file.save', primary: true },
+            { id: 'save', key: 'file.save' },
             { id: 'back', key: 'common.back', right: true },
-            { id: 'exit', key: 'file.exit', right: true },
+            { id: 'exit', key: 'file.exit', right: true, primary: true }, // dono 09/12: o padrao (Enter) e Sair sem salvar
           ],
         });
         if (choice === 'exit') break; // o backend apaga o temporario ao sair
@@ -126,10 +126,11 @@ export function attachDatabase(s) {
     s.scope = s.defaultScope;
     s.dropFound();
     s.columns = [];
+    s.columnsOf = s.waiting = ''; // a tabela de mesmo nome do outro arquivo mede as larguras de novo
     s.rows = [];
     s.rowCount = 0;
     s.matchCount = 0;
-    s.offset = 0;
+    s.offset = s.shownOffset = 0;
     s.marks = new Map();
     s.onlyMarked = false;
     s.dropTerms();
@@ -196,7 +197,8 @@ export function attachDatabase(s) {
       s.resetTable();
       const kept = same && s.tables.includes(before.table);
       if (same) Object.assign(s, { scope: before.scope, search: before.search });
-      if (kept) Object.assign(s, { selectedTable: before.table, filters: before.filters, hidden: before.hidden, dataSort: before.sort });
+      // columnsOf de volta antes de a grade ver '': as larguras ficam no F5, como no Go (decisao D3 da sessao)
+      if (kept) Object.assign(s, { selectedTable: before.table, columnsOf: before.table, filters: before.filters, hidden: before.hidden, dataSort: before.sort });
       // a lista e a 1a tabela (ou a que estava aberta, no F5) primeiro; a coluna Linhas se preenche depois
       if (s.tables.length > 0) {
         await s.openTable(kept ? before.table : s.tables[0], same ? before.search : '');

@@ -169,6 +169,7 @@ export default {
 
   'data.noTable': 'No table open',
   'data.showing': '{table}: showing {shown} of {total} {total|row|rows}',
+  'data.loading': 'Loading {table}',
   'data.showingMatches': '{table}: showing {shown} of {matching} {matching|row found|rows found}',
   'data.range': '{table}: rows {from} to {to} of {total}',
   'data.rangeMatches': '{table}: rows {from} to {to} of {matching} found',

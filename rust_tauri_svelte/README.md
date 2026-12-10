@@ -6,7 +6,7 @@ sheet per table), or the current table/result to CSV or Excel. The opened file i
 **Access opens without Access installed**: mdbtools ships inside the program.
 
 Rust backend (SQLite and DuckDB embedded), Tauri 2 window (WebView2 on Windows, WebKitGTK on Linux) and a Svelte 5
-interface. Interface in English (default), Portuguese (Brazil) or Spanish.
+interface. Interface in Portuguese (Brazil) (default), English or Spanish.
 
 Technical notes (tests, performance, changes, build, code layout): [docs/TECHNICAL.md](docs/TECHNICAL.md).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).

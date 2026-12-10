@@ -1,6 +1,9 @@
 // NIVEL BASICO: Logica da grade sem interface: texto para copiar, colunas ocultas, filtros e busca por palavras
 // NIVEL TECNICO: plain module so `node --test` can run it without a browser
 
+// as larguras da grade da aba Dados e a tabela delas, guardadas enquanto outra aba esta na tela (a grade sai da tela)
+export const kept = { table: null, widths: {} };
+
 // Valor de uma celula como texto puro; NULL vira nullText (vazio para copiar; na grade, "NULL" com Settings > Exibir NULL)
 export function cellText(value, nullText = '') {
   return value === null || value === undefined ? nullText : String(value);
