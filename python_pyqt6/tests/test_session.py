@@ -27,7 +27,7 @@ needs_mdbtools = pytest.mark.skipif(access.mdbtools_dir() is None, reason="sem .
 REAL_ASK = MainWindow.ask_exit  # a pergunta de verdade (o conftest troca por "Sair" em cada teste)
 
 
-@pytest.mark.parametrize(("key", "expected"), [("esc", BACK), ("x", BACK), ("enter", SAVE)])
+@pytest.mark.parametrize(("key", "expected"), [("esc", BACK), ("x", BACK), ("enter", EXIT)])  # dono 09/12: Enter = Sair
 def test_exit_prompt_has_save_on_the_left_and_esc_or_x_go_back(qtbot, real_font, monkeypatch, key, expected) -> None:
     # item 27: "Salvar" a esquerda; "Voltar" e "Sair" a direita, lado a lado; sem "Lembrar nesta sessao"
     # real_font: com a fonte generica do offscreen os botoes nao cabem na caixa e a folga nao e medida
@@ -41,7 +41,7 @@ def test_exit_prompt_has_save_on_the_left_and_esc_or_x_go_back(qtbot, real_font,
         try:
             save, back, leave = (box.buttons[k] for k in (SAVE, BACK, EXIT))
             seen.append((box.windowTitle(), box.text.text(), [b.text() for b in (save, back, leave)],
-                         save.isDefault(), len(box.findChildren(QAbstractButton))))
+                         leave.isDefault(), len(box.findChildren(QAbstractButton))))  # dono 09/12: Sair e o padrao
             # a folga fica entre Salvar e os dois da direita
             assert back.x() - save.geometry().right() > leave.x() - back.geometry().right() >= 0
             if key == "esc":
@@ -462,6 +462,11 @@ def test_log_panel_keeps_the_messages_and_copies(qtbot, people_db: Path) -> None
     assert [a.text() for a in menu.actions()] == ["&Copy", "&Log"]
     menu.actions()[0].trigger()
     assert QApplication.clipboard().text() == "Loaded: people.duckdb (2 tables)"
+    # PR 32: palavra longa sem espaco na linha de baixo da aba Dados quebra em qualquer letra; Copiar sai sem U+200B
+    win.info_label.setText(text := "a_" * 80 + ": rows 1 to 3 of 3")
+    assert win.info_label.heightForWidth(100) > 6 * win.info_label.fontMetrics().height()  # sem quebra: 3 ou 4 linhas
+    win.status_menu(win.info_label).actions()[0].trigger()
+    assert QApplication.clipboard().text() == text
 
 
 def test_log_panel_collapsed_shows_the_most_important_line(qtbot) -> None:

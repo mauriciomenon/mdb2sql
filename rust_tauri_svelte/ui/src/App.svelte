@@ -17,6 +17,7 @@
   import Sidebar from './Sidebar.svelte';
   import Dialogs from './Dialogs.svelte';
   import { THEMES } from './menus.js';
+  import { onKeys, tabKeys } from './keys.js';
   import { AppState } from './state.svelte.js';
   import { attachSettings } from './settings.svelte.js';
   import { attachDatabase } from './database.svelte.js';
@@ -121,7 +122,7 @@
       {#if !s.openedPath}
         <p class="empty">{s.t('status.noDatabase')}</p>
       {:else}
-      <div class="tabs" role="tablist" aria-label={s.t('tabs.view')}>
+      <div class="tabs" role="tablist" aria-label={s.t('tabs.view')} use:onKeys={tabKeys}>
         {#each s.TABS as [id, key]}
           <button type="button" role="tab" aria-selected={s.tab === id} class:active={s.tab === id} onclick={() => (s.tab = id)}>{s.t(key)}</button>
         {/each}
@@ -135,26 +136,26 @@
       {:else if s.tab === 'terms'}
         <TermsTab
           t={s.t} fmt={s.fmt} bind:termsText={s.termsText} termsKeydown={s.termsKeydown} inputLines={s.inputLines} match={s.match} termsScope={s.termsScope} sameWidth={s.sameWidth} clearTerms={s.clearTerms} termsResult={s.termsResult} runTerms={s.runTerms} canRunTerms={s.canRunTerms} termsKey={s.termsKey}
-          termsValues={s.termsValues} termsTable={s.termsTable} openTermsTable={s.openTermsTable} termsPage={s.termsPage} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} termsExtra={s.termsExtra}
+          termsValues={s.termsValues} termsTable={s.termsTable} openTermsTable={s.openTermsTable} termsPage={s.termsPage} termsWaiting={s.termsWaiting} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} termsExtra={s.termsExtra}
           openPrefs={s.openPrefs} openMenu={s.openMenu} toggleMenu={s.toggleMenu} canExport={s.canExport} commands={s.commands} run={s.run} bind:subPath={s.subPath} copyTermHits={s.copyTermHits} startExport={s.startExport} copyNotFound={s.copyNotFound}
         />
       {:else if !s.selectedTable}
         <p class="empty">{s.t('data.noTable')}</p>
       {:else if s.tab === 'schema'}
-        <SchemaTab t={s.t} selectedTable={s.selectedTable} columns={s.columns} schemaColumns={s.schemaColumns} schemaRows={s.schemaRows} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} />
+        <SchemaTab t={s.t} selectedTable={s.selectedTable} schemaColumns={s.schemaColumns} schemaRows={s.schemaRows} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} />
       {:else}
         <DataTab
           t={s.t} fmt={s.fmt} search={s.search} onSearch={s.onSearch} scope={s.scope} setScope={s.setScope} limit={s.limit} setLimit={s.setLimit} openColumns={s.openColumns} everywhere={s.everywhere} showOnly={s.showOnly} found={s.found} openFound={s.openFound}
           filters={s.filters} setFilters={s.setFilters} bind:grid={s.grid} bind:cell={s.cell} selectedTable={s.selectedTable} shownColumns={s.shownColumns} shownRows={s.shownRows} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError}
           gridActions={s.gridActions} columns={s.columns} hidden={s.hidden} markedRows={s.markedRows} toggleMark={s.toggleMark} dataExtra={s.dataExtra} dataSort={s.dataSort} sortBy={s.sortBy} rowCount={s.rowCount} rows={s.rows} range={s.range}
-          matchCount={s.matchCount} offset={s.offset} busy={s.busy} goPage={s.goPage} bind:onlyMarked={s.onlyMarked}
+          matchCount={s.matchCount} offset={s.offset} shownOffset={s.shownOffset} busy={s.busy} goPage={s.goPage} bind:onlyMarked={s.onlyMarked} waiting={s.waiting} columnsOf={s.columnsOf}
         />
       {/if}
       {/if}
     </main>
   </div>
 
-  <StatusBar t={s.t} logOpen={s.logOpen} setLog={s.setLog} copyLog={s.copyLog} log={s.log} logText={s.logText} headline={s.headline} unread={s.unread} hidden={s.hidden} source={s.source} openStatusMenu={s.openStatusMenu} opening={s.opening} openWork={s.openWork} cancelOpen={s.cancelOpen} />
+  <StatusBar t={s.t} logOpen={s.logOpen} setLog={s.setLog} copyLog={s.copyLog} log={s.log} logText={s.logText} headline={s.headline} unread={s.unread} hidden={s.hidden} source={s.source} converted={s.readConverted} openStatusMenu={s.openStatusMenu} opening={s.opening} openWork={s.openWork} cancelOpen={s.cancelOpen} waiting={s.waiting || s.termsWaiting} busy={s.busy} />
 
   {#if s.contextMenu?.table}
     {@const text = s.t(s.favorites.has(s.contextMenu.table) ? 'fav.remove' : 'fav.add')}
@@ -171,7 +172,8 @@
 <svelte:window onclick={() => ((s.openMenu = null), (s.contextMenu = null))} onkeydown={s.shortcut} />
 
 <style>
-  /* NIVEL BASICO: Cores em variaveis; o tema (Settings > Theme) troca o esquema da janela */
+  /* NIVEL BASICO: Cores em variaveis; o tema (Settings > Theme) troca o esquema da janela. --accent: destaque cheio
+     (selecao, botao em destaque); --mark: traco fino (foco, sublinhado, marca); --list/--row-alt/--line: listas e grades */
   :global(:root) {
     color-scheme: light dark;
     --bg: #f6f7f9;
@@ -181,6 +183,9 @@
     --muted: #5d6778;
     --accent: #1a5fb4;
     --accent-text: #ffffff;
+    --mark: #1a5fb4;
+    --line: #d8dce2;
+    --list: #ffffff;
     --row-alt: #f2f4f7;
     --row-hover: #e3edfb;
     --error-bg: #fde8e8;
@@ -196,8 +201,11 @@
       --border: #3a414b;
       --text: #e6e9ed;
       --muted: #9aa3ad;
-      --accent: #5aa0f0;
-      --accent-text: #0b1a2b;
+      --accent: #2f5d8f;
+      --accent-text: #e6e9ed;
+      --mark: #5aa0f0;
+      --line: #2c323a;
+      --list: #1b1f24;
       --row-alt: #262b32;
       --row-hover: #2c323a;
       --error-bg: #4a1f1f;

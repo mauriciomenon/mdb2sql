@@ -4,7 +4,7 @@ import './TopBar.css';
 import type { AppCtx } from './App';
 import type { MenuName } from './types';
 import { SAME_BUTTONS } from './logic';
-import { MenuList } from './Menu';
+import { MenuList, openFirst } from './Menu';
 import { Sized } from './Sized';
 
 // the menu bar and the path line (Enter opens the typed path; Open... and Export...)
@@ -27,6 +27,17 @@ export function TopBar({ app }: { app: AppCtx }) {
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
   }, [pathText, pathFocused]);
+  // the menu bar by keyboard, as a native one: Down opens the menu of the focused name and enters it; Left/Right go to
+  // the next name, opening its menu when one is open (also from inside a menu: its items leave these keys to the bar)
+  function barKeys(e: React.KeyboardEvent<HTMLElement>) {
+    const tops = [...e.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > .menu-root > button')];
+    const at = tops.findIndex((b) => b.parentElement!.contains(e.target as Node));
+    const go = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    const target = at < 0 ? null : go ? tops[(at + go + tops.length) % tops.length] : e.key === 'ArrowDown' && e.target === tops[at] ? tops[at] : null;
+    if (!target) return;
+    e.preventDefault();
+    ((openMenu || !go ? openFirst(target, '.dropdown') : null) ?? target).focus();
+  }
   const menuButton = (name: MenuName, label: string) => (
     <button aria-haspopup="menu" aria-expanded={openMenu === name} onClick={toggleMenu(name)}>
       {label}
@@ -34,7 +45,7 @@ export function TopBar({ app }: { app: AppCtx }) {
   );
   return (
     <header className="top">
-      <nav className="menubar" aria-label={t('menu.main')}>
+      <nav className="menubar" aria-label={t('menu.main')} onKeyDown={barKeys}>
         {menus.map(([name, label, items]) => (
           <div className="menu-root" key={name}>
             {menuButton(name, label)}
@@ -54,7 +65,7 @@ export function TopBar({ app }: { app: AppCtx }) {
             value={pathText}
             disabled={busy}
             onChange={(e) => setPathText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && openTyped()}
+            onKeyDown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && openTyped()}
             onFocus={() => setPathFocused(true)}
             onBlur={() => setPathFocused(false)}
           />

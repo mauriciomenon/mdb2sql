@@ -6,6 +6,7 @@
   import { columnCellWidth, setListed, toggleShown } from './grid.js';
   import { LANGS, describe } from './i18n.js';
   import { MATCHES, SCOPES, THEMES } from './menus.js';
+  import { onKeys, tabKeys } from './keys.js';
   // o icone do app (o mesmo desenho da janela e do exe), no Sobre como no Python
   import appIcon from '../../icons/icon.png';
 
@@ -44,7 +45,7 @@
           {/each}
           <p class="links">
             {#each aboutInfo.links as [label, url], i}
-              {#if i}/{/if}
+              {#if i}{' / '}{/if}
               <a href={url} title={t('about.linkTip')} onclick={(e) => openLink(e, url)} onauxclick={(e) => e.preventDefault()}>{label}</a>
             {/each}
           </p>
@@ -127,7 +128,7 @@
       <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => prefsDialog.close()}>×</button>
       <h2 id="prefs-title">{prefs.general ? t('prefs.title') : t('terms.prefsTitle')}</h2>
       {#if prefs.general}
-        <div class="tabs" role="tablist">
+        <div class="tabs" role="tablist" use:onKeys={tabKeys}>
           {#each [['general', 'prefs.general'], ['terms', 'tabs.terms']] as [id, key]}
             <button type="button" role="tab" class:active={prefs.tab === id} aria-selected={prefs.tab === id} onclick={() => (prefs = { ...prefs, tab: id })}>{t(key)}</button>
           {/each}
@@ -197,13 +198,16 @@
   >
     <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => columnsDialog.close()}>×</button>
     <h2 id="columns-title">{t('columns.title', { table: selectedTable })}</h2>
-    <input
-      class="column-search"
-      type="search"
-      bind:value={columnSearch}
-      aria-label={t('columns.search')}
-      placeholder={t('columns.search')}
-    />
+    <div class="col-top">
+      <input
+        class="column-search"
+        type="search"
+        bind:value={columnSearch}
+        aria-label={t('columns.search')}
+        placeholder={t('columns.search')}
+      />
+      <span>{t('columns.count', { shown: shownColumns.length, total: columns.length })}</span>
+    </div>
     <div class="column-list" role="group" aria-label={t('columns.list')}>
       {#each listedColumns as col (col.name)}
         <!-- so o nome, como o Python (TA-A11) -->
@@ -223,7 +227,6 @@
     <div class="actions">
       <button type="button" class="secondary" onclick={() => (hidden = setListed(hidden, listedColumns.map((c) => c.name), false))}>{t('columns.showAll')}</button>
       <button type="button" class="secondary" onclick={() => (hidden = setListed(hidden, listedColumns.map((c) => c.name), true, columns.length))}>{t('columns.hideAll')}</button>
-      <span>{t('columns.count', { shown: shownColumns.length, total: columns.length })}</span>
       <button type="button" class="secondary default close" onclick={() => columnsDialog.close()}>{t('common.close')}</button>
     </div>
   </dialog>
@@ -332,13 +335,13 @@
   }
 
   dialog.about .links a {
-    color: var(--accent);
+    color: var(--mark);
     text-decoration: underline;
     cursor: pointer;
   }
 
   dialog.about .links a:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--mark);
     outline-offset: 2px;
   }
 
@@ -363,7 +366,17 @@
     white-space: nowrap;
   }
 
+  .col-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
   .column-search {
+    flex: 1;
+    min-width: 0;
     padding: 4px 8px;
   }
 
@@ -391,7 +404,7 @@
     grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--cell), calc((100% - 5 * 4px) / 6))), 1fr));
     align-content: start;
     gap: 2px 4px;
-    min-height: 0;
+    min-height: 80px;
     padding: 4px;
     overflow: hidden auto;
     border: 1px solid var(--border);
@@ -469,7 +482,7 @@
   }
 
   dialog.x11 .actions a {
-    color: var(--accent);
+    color: var(--mark);
   }
 
   /* pergunta com botoes (sair, exportacao em andamento, tabela inteira ou linhas encontradas): titulo, frase e os

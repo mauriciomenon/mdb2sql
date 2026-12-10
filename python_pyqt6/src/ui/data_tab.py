@@ -4,24 +4,15 @@
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
-    QCheckBox,
-    QComboBox,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
-    QListWidget,
-    QListWidgetItem,
-    QSizePolicy,
-    QStackedWidget,
-    QToolButton,
-    QVBoxLayout,
-    QWidget,
+    QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QListWidgetItem, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
 from backend.database_tasks import TablePayload, load_table_payload
 from shared.i18n import counted, num, tr
 from ui.table_model import TableModel
-from ui.widgets import FlowLayout
+from ui.top_bar import CONTROL_HEIGHT
+from ui.widgets import FitLabel, FlowLayout
 
 # linhas carregadas da tabela e do resultado SQL: 100 / 500 / 1000 nas 4 versoes (a pesquisa e os filtros vao no
 # banco, alem delas; ordenar e medir as colunas rodam na thread da tela sobre as carregadas)
@@ -84,6 +75,9 @@ class DataTab:
         rows_row.addWidget(self.limit_combo)
         self.columns_button = QToolButton()
         self.columns_button.setDefaultAction(self.columns_action)
+        # dono 05/12 (item 9): a caixa Linhas tinha 26 px entre vizinhos de 28; a linha toda na altura da barra de cima
+        for widget in (self.search_edit, *self.scope_buttons, self.limit_combo, self.columns_button):
+            widget.setFixedHeight(CONTROL_HEIGHT)
         # janela estreita (720 px) igual ao Go: a barra quebra a linha, nada cortado nem escondido; o campo de busca
         # estica (sem maximo) e nunca fica menor que 160 px
         bar = FlowLayout()
@@ -106,21 +100,21 @@ class DataTab:
         # pesquisa em todas as tabelas: lista "TABELA (linhas encontradas)" no lugar da grade; escolher uma abre
         # essa tabela com a mesma pesquisa
         self.found_list = QListWidget()
+        self.found_list.setAlternatingRowColors(True)  # listras como no Go e no Rust (revisao 07/12)
         self._t(self.found_list.setAccessibleName, "search.found_name")
         self.found_list.itemClicked.connect(self.open_found_table)
         self.found_list.itemActivated.connect(self.open_found_table)  # Enter
         self.data_stack = QStackedWidget()
-        self.data_stack.addWidget(self.data_table)
+        self.data_stack.addWidget(self.data_table.box)
         self.data_stack.addWidget(self.found_list)
 
         self.data_page = QWidget()
         layout = QVBoxLayout(self.data_page)
         layout.setContentsMargins(0, 0, 0, 0)
-        # barra da tabela, embaixo da grade (como o Go): linhas mostradas / encontradas / na tabela, ou a pesquisa em
-        # todas as tabelas
-        self.info_label = QLabel()
+        # barra da tabela embaixo da grade: linhas mostradas / encontradas / na tabela ou busca global
+        self.info_label = FitLabel()  # janela estreita: quebra a linha, nada cortado
         self.info_label.setContentsMargins(6, 0, 6, 2)
-        self.info_label.setWordWrap(True)  # janela estreita: quebra a linha, nada cortado
+        self.info_label.setText("")
         self._copy_menu_on(self.info_label)
         # a direita, so com linhas marcadas: "So as marcadas" (= Exibir > So as linhas marcadas)
         self.only_marked_box = QCheckBox()
@@ -136,13 +130,17 @@ class DataTab:
             self._t(button.setToolTip, key)
             self._t(button.setAccessibleName, key)
             button.clicked.connect(lambda _checked=False, s=step: self.go_page(s))
+            button.setFixedHeight(CONTROL_HEIGHT)
             button.setEnabled(False)
             self.page_buttons.append(button)
         self.info_row = QHBoxLayout()
-        self.info_row.addWidget(self.info_label, 1)
+        self.info_row.setContentsMargins(0, 2, 6, 0)  # topo + spacing 4 = 6 px fixos; sobra < 1 linha na margem de baixo
+        self.info_row.addWidget(self.info_label, 1000)  # ate a largura do texto (nunca cortado; estreita: quebra)
+        self.info_row.addStretch(1)
+        self.info_row.addWidget(self.only_marked_box)
         for button in self.page_buttons:
             self.info_row.addWidget(button)
-        self.info_row.addWidget(self.only_marked_box)
+        self.data_table.box.footer = self.info_row
 
         layout.setSpacing(4)
         layout.addLayout(bar)
@@ -198,8 +196,12 @@ class DataTab:
         self._found_request += 1  # pesquisa em todas as tabelas ainda rodando: o resultado dela e descartado
         self.found_list.clear()
         self._found_summary = None
-        everywhere =self.scope_actions["all"].isChecked() and bool(self.search_edit.text().split())
-        self.data_stack.setCurrentWidget(self.found_list if everywhere else self.data_table)
+        everywhere = self.scope_actions["all"].isChecked() and bool(self.search_edit.text().split())
+        self.data_stack.setCurrentWidget(self.found_list if everywhere else self.data_table.box)
+        if everywhere:
+            self.info_row.setContentsMargins(0, 2, 6, 0)  # lista de tabelas achadas: sem a sobra da grade
+        else:
+            self.data_table.box.fit()
         self._update_export_actions()  # Exportar > Resultado da busca em todas as tabelas: so com a lista
         if everywhere:  # a lista de tabelas nao tem paginas
             for button in self.page_buttons:
@@ -265,8 +267,15 @@ class DataTab:
         if table_name != self.view_table:
             self._reset_view(table_name)  # trocar de tabela limpa os filtros e mostra todas as colunas
         self.pending_table_name = table_name
-        self._set_message(self.info_label, tr("status.loading_table", table=table_name), log=False)
+        self.loading_name = table_name  # "Carregando" so depois de 1 s (_show_busy)
         self.table_load_timer.start()
+
+    def _show_busy(self) -> None:  # busy_timer: a tabela, a pagina ou a tabela da Pesquisa Avancada passou de 1 s
+        if self._busy:
+            self.progress.show()
+            for label, name in ((self.info_label, self.loading_name), (self.terms_info, self.terms_loading)):
+                if name:
+                    self._set_message(label, tr("status.loading_table", table=name), log=False)
 
     def _start_table_worker(self) -> None:
         self.table_load_timer.stop()
@@ -300,6 +309,7 @@ class DataTab:
         self.loaded_only_marked, payload = result  # type: ignore[misc]
         schema = payload["schema"]
         self.table_model.marks = self.marks.setdefault(payload["table_name"], set())
+        self.table_model.first_row = payload["offset"] + 1
         self.table_model.set_rows(
             payload["rows"],
             [column["column_name"] for column in schema],
@@ -316,8 +326,11 @@ class DataTab:
 
         # o Schema volta para a ordem do backend; a aba Dados guarda a ordem pedida (feita no banco, data_sort)
         self.schema_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
-        for view in (self.data_table, self.schema_table):
+        self.loading_name = ""
+        # dono 07/12: outra pagina nao muda a largura: a aba Dados mede so quando a tabela abre (fit_widths)
+        for view in (self.data_table, self.schema_table) if self.fit_widths else (self.schema_table,):
             self._fit_columns(view)
+        self.fit_widths = False
         self._place_mark_column()
         self._apply_hidden_columns()  # o reset do modelo mostra todas: oculta de novo as escolhidas
         self._apply_search()
@@ -325,6 +338,7 @@ class DataTab:
 
     def _on_table_error(self, request_id: int, message: str) -> None:
         if request_id == self._table_request:
+            self.loading_name = ""
             self._set_message(self.status_label, tr("status.table_error", message=message), error=True)
             self._apply_search()  # sai o "Carregando": a barra da tabela volta para a tabela que esta na grade
 
@@ -360,7 +374,7 @@ class DataTab:
         self.page_buttons[1].setEnabled(last < count and not self.loaded_only_marked)
 
     def _reset_view(self, table_name: str | None) -> None:
-        self.view_table = table_name
+        self.view_table, self.fit_widths = table_name, True  # outra tabela se ajusta (pagina pedida antes)
         self.filters.clear()
         self.hidden_columns.clear()
         self.data_sort = None  # outra tabela: a ordem dela

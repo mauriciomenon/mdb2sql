@@ -34,7 +34,7 @@ def status_line(text: str) -> str:
     !T: 'SQL query error: syntax error at or near "selec"'; the full text stays in the log and the tooltip
     """
     first = text.splitlines()[0] if text else ""
-    return re.sub(r": (?:[A-Z][a-z]+ )+Error: ", ": ", first, count=1)
+    return re.sub(r": (?:[A-Za-z]+ )+Error: ", ": ", first, count=1)  # "IO Error", "Out of Range Error" tambem
 
 
 class LogPanel:
@@ -197,7 +197,8 @@ class LogPanel:
     def status_menu(self, label: QLabel) -> QMenu:
         menu = QMenu(self)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        copy = menu.addAction(tr("action.copy"), lambda: QGuiApplication.clipboard().setText(label.text()))
+        text = label.text().replace("\u200b", "")  # sem os pontos de quebra do FitLabel
+        copy = menu.addAction(tr("action.copy"), lambda: QGuiApplication.clipboard().setText(text))
         copy.setEnabled(bool(label.text()))
         menu.addAction(self.log_action)
         return menu

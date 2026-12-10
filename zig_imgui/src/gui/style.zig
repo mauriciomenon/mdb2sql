@@ -12,17 +12,21 @@ const dark_colors = [_]Color{
     .{ ig.ImGuiCol_Text, 0xE6E9ED, 1 },                 .{ ig.ImGuiCol_TextDisabled, 0x9AA3AD, 1 },
     .{ ig.ImGuiCol_WindowBg, 0x1B1F24, 1 },             .{ ig.ImGuiCol_ChildBg, 0x000000, 0 },
     .{ ig.ImGuiCol_PopupBg, 0x22272E, 1 },              .{ ig.ImGuiCol_Border, 0x3A414B, 1 },
-    .{ ig.ImGuiCol_FrameBg, 0x161A1F, 1 },              .{ ig.ImGuiCol_FrameBgHovered, 0x1F242A, 1 },
-    .{ ig.ImGuiCol_FrameBgActive, 0x272D34, 1 },        .{ ig.ImGuiCol_TitleBg, 0x22272E, 1 },
+    .{ ig.ImGuiCol_FrameBg, 0x22272E, 1 },              .{ ig.ImGuiCol_FrameBgHovered, 0x272D34, 1 },
+    .{ ig.ImGuiCol_FrameBgActive, 0x2C323A, 1 },        .{ ig.ImGuiCol_TitleBg, 0x22272E, 1 },
     .{ ig.ImGuiCol_TitleBgActive, 0x2B3138, 1 },        .{ ig.ImGuiCol_MenuBarBg, 0x22272E, 1 },
-    .{ ig.ImGuiCol_ScrollbarBg, 0x1B1F24, 0.6 },        .{ ig.ImGuiCol_ScrollbarGrab, 0x485160, 1 },
-    .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x58616F, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x68717F, 1 },
-    .{ ig.ImGuiCol_CheckMark, 0x5AA0F0, 1 },            .{ ig.ImGuiCol_Button, 0x2B3138, 1 },
-    .{ ig.ImGuiCol_ButtonHovered, 0x353C45, 1 },        .{ ig.ImGuiCol_ButtonActive, 0x3F4752, 1 },
-    .{ ig.ImGuiCol_Header, 0x2F5D8F, 1 },               .{ ig.ImGuiCol_HeaderHovered, 0x2B3138, 1 },
+    // barra de rolagem como a do Python (medida na foto): sem trilho, pegador fino de uma cor so
+    .{ ig.ImGuiCol_ScrollbarBg, 0x1B1F24, 0 },          .{ ig.ImGuiCol_ScrollbarGrab, 0x97999B, 1 },
+    .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x97999B, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x97999B, 1 },
+    .{ ig.ImGuiCol_CheckMark, 0x5AA0F0, 1 },            .{ ig.ImGuiCol_Button, 0x22272E, 1 },
+    .{ ig.ImGuiCol_ButtonHovered, 0x2C323A, 1 },        .{ ig.ImGuiCol_ButtonActive, 0x353C45, 1 },
+    .{ ig.ImGuiCol_Header, 0x2F5D8F, 1 },               .{ ig.ImGuiCol_HeaderHovered, 0x2C323A, 1 },
     .{ ig.ImGuiCol_HeaderActive, 0x3A6CA3, 1 },         .{ ig.ImGuiCol_Separator, 0x3A414B, 1 },
     .{ ig.ImGuiCol_Tab, 0x1B1F24, 1 },                  .{ ig.ImGuiCol_TabHovered, 0x22272E, 1 },
     .{ ig.ImGuiCol_TabSelected, 0x1B1F24, 1 },          .{ ig.ImGuiCol_TabSelectedOverline, 0x000000, 0 },
+    // sem foco (menu, dialogo, seletor de pasta por cima) as abas e a linha embaixo delas ficam iguais (item 7)
+    .{ ig.ImGuiCol_TabDimmed, 0x1B1F24, 1 },            .{ ig.ImGuiCol_TabDimmedSelected, 0x1B1F24, 1 },
+    .{ ig.ImGuiCol_TabDimmedSelectedOverline, 0x000000, 0 },
     .{ ig.ImGuiCol_TableHeaderBg, 0x22272E, 1 },        .{ ig.ImGuiCol_TableBorderStrong, 0x3A414B, 1 },
     .{ ig.ImGuiCol_TableBorderLight, 0x2C323A, 1 },     .{ ig.ImGuiCol_TableRowBg, 0x000000, 0 },
     .{ ig.ImGuiCol_TableRowBgAlt, 0x262B32, 1 },        .{ ig.ImGuiCol_TextSelectedBg, 0x5AA0F0, 0.4 },
@@ -30,30 +34,33 @@ const dark_colors = [_]Color{
     .{ ig.ImGuiCol_PlotHistogram, 0x5AA0F0, 1 },
 };
 
-// a acao principal (azul) de cada tema: fundo, sob o mouse, apertado e o texto em cima
-const dark_accent = [4]u24{ 0x5AA0F0, 0x6EACF2, 0x4A90E0, 0x0B1A2B };
-const light_accent = [4]u24{ 0x1F6FC4, 0x2B7DD3, 0x1A5FA8, 0xFFFFFF };
+// o destaque CHEIO de cada tema (tabela e celula escolhidas, botao em destaque, segmento escolhido): fundo, sob o
+// mouse, apertado e o texto em cima. Um tom so nas 4 versoes (dono 05/12); o traco fino usa `mark`
+const dark_accent = [4]u24{ 0x2F5D8F, 0x3A6CA3, 0x284F7A, 0xE6E9ED };
+const light_accent = [4]u24{ 0x1A5FB4, 0x2B6FC2, 0x164F96, 0xFFFFFF };
 
 const light_colors = [_]Color{
-    .{ ig.ImGuiCol_Text, 0x1C1F23, 1 },                 .{ ig.ImGuiCol_TextDisabled, 0x646B75, 1 },
-    .{ ig.ImGuiCol_WindowBg, 0xF4F5F7, 1 },             .{ ig.ImGuiCol_ChildBg, 0x000000, 0 },
-    .{ ig.ImGuiCol_PopupBg, 0xFFFFFF, 1 },              .{ ig.ImGuiCol_Border, 0xBFC5CD, 1 },
+    .{ ig.ImGuiCol_Text, 0x1C2330, 1 },                 .{ ig.ImGuiCol_TextDisabled, 0x5D6778, 1 },
+    .{ ig.ImGuiCol_WindowBg, 0xF6F7F9, 1 },             .{ ig.ImGuiCol_ChildBg, 0x000000, 0 },
+    .{ ig.ImGuiCol_PopupBg, 0xFFFFFF, 1 },              .{ ig.ImGuiCol_Border, 0xD5D9E0, 1 },
     .{ ig.ImGuiCol_FrameBg, 0xFFFFFF, 1 },              .{ ig.ImGuiCol_FrameBgHovered, 0xEDF3FA, 1 },
     .{ ig.ImGuiCol_FrameBgActive, 0xDDE9F7, 1 },        .{ ig.ImGuiCol_TitleBg, 0xE4E7EB, 1 },
-    .{ ig.ImGuiCol_TitleBgActive, 0xD5DAE0, 1 },        .{ ig.ImGuiCol_MenuBarBg, 0xE9ECF0, 1 },
-    .{ ig.ImGuiCol_ScrollbarBg, 0xE9ECF0, 0.6 },        .{ ig.ImGuiCol_ScrollbarGrab, 0xB4BAC3, 1 },
-    .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x9AA1AB, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x808893, 1 },
-    .{ ig.ImGuiCol_CheckMark, 0x1F6FC4, 1 },            .{ ig.ImGuiCol_Button, 0xFFFFFF, 1 },
-    .{ ig.ImGuiCol_ButtonHovered, 0xEDF3FA, 1 },        .{ ig.ImGuiCol_ButtonActive, 0xDDE9F7, 1 },
-    .{ ig.ImGuiCol_Header, 0xBCD4EF, 1 },               .{ ig.ImGuiCol_HeaderHovered, 0xD3E2F4, 1 },
-    .{ ig.ImGuiCol_HeaderActive, 0xA3C4EA, 1 },         .{ ig.ImGuiCol_Separator, 0xBFC5CD, 1 },
-    .{ ig.ImGuiCol_Tab, 0xF4F5F7, 1 },                  .{ ig.ImGuiCol_TabHovered, 0xE4E7EB, 1 },
-    .{ ig.ImGuiCol_TabSelected, 0xF4F5F7, 1 },          .{ ig.ImGuiCol_TabSelectedOverline, 0x000000, 0 },
-    .{ ig.ImGuiCol_TableHeaderBg, 0xE1E5EA, 1 },        .{ ig.ImGuiCol_TableBorderStrong, 0xBFC5CD, 1 },
-    .{ ig.ImGuiCol_TableBorderLight, 0xD8DCE2, 1 },     .{ ig.ImGuiCol_TableRowBg, 0x000000, 0 },
-    .{ ig.ImGuiCol_TableRowBgAlt, 0x000000, 0.035 },    .{ ig.ImGuiCol_TextSelectedBg, 0x1F6FC4, 0.3 },
-    .{ ig.ImGuiCol_NavCursor, 0x1F6FC4, 1 },            .{ ig.ImGuiCol_ModalWindowDimBg, 0x000000, 0.35 },
-    .{ ig.ImGuiCol_PlotHistogram, 0x1F6FC4, 1 },
+    .{ ig.ImGuiCol_TitleBgActive, 0xD5DAE0, 1 },        .{ ig.ImGuiCol_MenuBarBg, 0xFFFFFF, 1 },
+    .{ ig.ImGuiCol_ScrollbarBg, 0xFFFFFF, 0 },          .{ ig.ImGuiCol_ScrollbarGrab, 0x8D8D8D, 1 },
+    .{ ig.ImGuiCol_ScrollbarGrabHovered, 0x8D8D8D, 1 }, .{ ig.ImGuiCol_ScrollbarGrabActive, 0x8D8D8D, 1 },
+    .{ ig.ImGuiCol_CheckMark, 0x1A5FB4, 1 },            .{ ig.ImGuiCol_Button, 0xFFFFFF, 1 },
+    .{ ig.ImGuiCol_ButtonHovered, 0xE3EDFB, 1 },        .{ ig.ImGuiCol_ButtonActive, 0xDDE9F7, 1 },
+    .{ ig.ImGuiCol_Header, 0x1A5FB4, 1 },               .{ ig.ImGuiCol_HeaderHovered, 0xE3EDFB, 1 },
+    .{ ig.ImGuiCol_HeaderActive, 0xA3C4EA, 1 },         .{ ig.ImGuiCol_Separator, 0xD5D9E0, 1 },
+    .{ ig.ImGuiCol_Tab, 0xF6F7F9, 1 },                  .{ ig.ImGuiCol_TabHovered, 0xE4E7EB, 1 },
+    .{ ig.ImGuiCol_TabSelected, 0xF6F7F9, 1 },          .{ ig.ImGuiCol_TabSelectedOverline, 0x000000, 0 },
+    .{ ig.ImGuiCol_TabDimmed, 0xF6F7F9, 1 },            .{ ig.ImGuiCol_TabDimmedSelected, 0xF6F7F9, 1 },
+    .{ ig.ImGuiCol_TabDimmedSelectedOverline, 0x000000, 0 },
+    .{ ig.ImGuiCol_TableHeaderBg, 0xFFFFFF, 1 },        .{ ig.ImGuiCol_TableBorderStrong, 0xD5D9E0, 1 },
+    .{ ig.ImGuiCol_TableBorderLight, 0xD8DCE2, 1 },     .{ ig.ImGuiCol_TableRowBg, 0xFFFFFF, 1 },
+    .{ ig.ImGuiCol_TableRowBgAlt, 0xF2F4F7, 1 },        .{ ig.ImGuiCol_TextSelectedBg, 0x1A5FB4, 0.3 },
+    .{ ig.ImGuiCol_NavCursor, 0x1A5FB4, 1 },            .{ ig.ImGuiCol_ModalWindowDimBg, 0x000000, 0.35 },
+    .{ ig.ImGuiCol_PlotHistogram, 0x1A5FB4, 1 },
 };
 
 fn channel(hex: u24, shift: u5) f32 {
@@ -61,7 +68,8 @@ fn channel(hex: u24, shift: u5) f32 {
 }
 
 // Cores do tema (os tamanhos sao definidos uma vez em setupSizes) + barra de titulo do Windows
-pub var accent: [4]ig.ImVec4 = undefined; // a acao principal do tema (applyTheme)
+pub var accent: [4]ig.ImVec4 = undefined; // o destaque cheio do tema (applyTheme)
+pub var mark: ig.ImVec4 = undefined; // o traco fino do tema: sublinhado da aba (o azul do CheckMark e do foco)
 
 fn rgb(hex: u24) ig.ImVec4 {
     return .{ .x = channel(hex, 16), .y = channel(hex, 8), .z = channel(hex, 0), .w = 1 };
@@ -74,6 +82,7 @@ pub fn applyTheme(light: bool, hwnd: ?*anyopaque) void {
     for (if (light) &light_colors else &dark_colors) |c|
         st.*.Colors[@intCast(c[0])] = .{ .x = channel(c[1], 16), .y = channel(c[1], 8), .z = channel(c[1], 0), .w = c[2] };
     for (if (light) light_accent else dark_accent, 0..) |hex, i| accent[i] = rgb(hex);
+    mark = st.*.Colors[@intCast(ig.ImGuiCol_CheckMark)];
     platform.darkTitleBar(hwnd, !light);
 }
 
@@ -88,7 +97,9 @@ pub fn setupSizes(scale: f32) void {
     st.*.GrabRounding = 4;
     st.*.TabRounding = 4;
     st.*.PopupRounding = 6;
-    st.*.ScrollbarSize = 14;
+    // barra de rolagem fina como a do Python: trilho de 12 px, pegador de 2 px (12 - 2 x 5; no ImGui fica no meio)
+    st.*.ScrollbarSize = 12;
+    st.*.ScrollbarPadding = 5;
     st.*.FrameBorderSize = 1; // caixas de texto com contorno: no tema claro o fundo delas e branco
     ig.ImGuiStyle_ScaleAllSizes(st, scale);
 }

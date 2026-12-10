@@ -1,7 +1,15 @@
 <script>
   // NIVEL BASICO: Embaixo: o painel do Log (aberto pelas setas, Exibir > Log ou Ctrl+L) e a barra de status com a linha
   // mais importante, os nao lidos, as colunas ocultas e o modo de leitura. O log e a barra sao estado do App
-  let { t, logOpen, setLog, copyLog, log, logText, headline, unread, hidden, source, openStatusMenu, opening, openWork, cancelOpen } = $props();
+  let { t, logOpen, setLog, copyLog, log, logText, headline, unread, hidden, source, converted, openStatusMenu, opening, openWork, cancelOpen, waiting, busy } = $props();
+  // dono 09/12: SQL e Todas as tabelas tambem mostram a barra depois de 1 s, como nas outras 3
+  let late = $state(false);
+  $effect(() => {
+    late = false;
+    if (!busy) return;
+    const timer = setTimeout(() => (late = true), 1000);
+    return () => clearTimeout(timer);
+  });
 
   let logArea = $state();
   // o log rola sozinho para a ultima mensagem
@@ -45,10 +53,11 @@
       <!-- abrindo um arquivo (decisao 5): o progresso e um Cancelar com cara de texto, so enquanto abre; a tela fica livre -->
       {#if openWork?.total}<progress aria-label={headline.text} max={openWork.total} value={openWork.done}></progress>{:else}<progress aria-label={headline.text}></progress>{/if}
       <button type="button" class="open-cancel" onclick={cancelOpen}>{t('common.cancel')}</button>
+    {:else if waiting || late}<progress aria-label={waiting ? t('data.loading', { table: waiting }) : headline.text}></progress>
     {/if}
     {#if unread.length}<span class="badge" title={t('log.unread', { count: unread.length })}>{unread.length}</span>{/if}
     {#if hidden.size}<span class="source">{t(hidden.size === 1 ? 'status.hiddenOne' : 'status.hiddenMany', { count: hidden.size })}</span>{/if}
-    {#if source}<span class="source" title={t('status.viaTip')}>{t('status.via', { source })}</span>{/if}
+    {#if source}<span class="source" title={t('status.viaTip')}>{t(converted ? 'status.viaConverted' : 'status.via', { source })}</span>{/if}
   </footer>
 
 <style>

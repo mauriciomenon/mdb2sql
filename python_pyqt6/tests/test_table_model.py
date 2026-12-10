@@ -3,16 +3,7 @@ from decimal import Decimal
 
 from PyQt6.QtCore import Qt
 
-from ui.table_model import (
-    COPY_ROLE,
-    SORT_ROLE,
-    TableModel,
-    display_text,
-    fold,
-    is_missing,
-    is_number,
-    sort_key,
-)
+from ui.table_model import COPY_ROLE, SORT_ROLE, TableModel, display_text, fold, is_missing, is_number, sort_key
 
 
 def test_missing_values_show_as_empty_text() -> None:

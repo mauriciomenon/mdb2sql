@@ -218,8 +218,11 @@ pub fn errorSummary(msg: []const u8) []const u8 {
     if (std.mem.indexOfScalar(u8, s, '\n')) |nl| s = s[0..nl];
     if (std.mem.indexOf(u8, s, "LINE ")) |l| s = s[0..l];
     if (std.mem.indexOf(u8, s, " Error: ")) |e| {
-        const kind = s[0..e];
-        if (kind.len > 0 and kind.len <= 24 and std.mem.indexOfScalar(u8, kind, ' ') == null) s = s[e + " Error: ".len ..];
+        const kind = s[0..e]; // so letras e espacos: "Parser", "IO", "Out of Range"
+        const words = for (kind) |ch| {
+            if (!std.ascii.isAlphabetic(ch) and ch != ' ') break false;
+        } else true;
+        if (kind.len > 0 and kind.len <= 24 and words) s = s[e + " Error: ".len ..];
     }
     return std.mem.trim(u8, s, " \t\r");
 }
@@ -230,6 +233,10 @@ test "engine error summary: first line, no DuckDB kind prefix, no LINE pointer" 
     try t.expectEqualStrings("Table with name nope does not exist!", errorSummary("Catalog Error: Table with name nope does not exist!\nDid you mean \"note\"?"));
     try t.expectEqualStrings("File not found", errorSummary("File not found"));
     try t.expectEqualStrings("mdb-export failed on table X", errorSummary("mdb-export failed on table X"));
+    // 1.5.2: o tipo com mais de uma palavra tambem sai, como no Tauri
+    try t.expectEqualStrings("too big", errorSummary("Out of Range Error: too big"));
+    try t.expectEqualStrings("disk full", errorSummary("IO Error: disk full"));
+    try t.expectEqualStrings("copy: Some Error: x", errorSummary("copy: Some Error: x"));
 }
 
 // Versao da libduckdb carregada (ex.: "v2.0.0")
@@ -460,21 +467,43 @@ pub const Db = struct {
     }
 
     fn attachAs(self: *Db, path: []const u8, kind: query.SourceKind) Error!void {
-        self.closeSource();
         if (kind == .sqlite) try self.loadSqlite();
-        var sql: std.ArrayList(u8) = .empty;
-        defer sql.deinit(self.gpa);
-        try sql.appendSlice(self.gpa, "ATTACH ");
-        try query.writeLiteral(&sql, self.gpa, path);
-        // TYPE duckdb explicito: com a extensao sqlite instalada no PC (~\.duckdb\extensions), um ATTACH sem TYPE abria um
-        // .db de SQLite como DuckDB (revisao 1.4.1); assim o DuckDB recusa e openReadOnly anexa como SQLite
-        try sql.appendSlice(self.gpa, if (kind == .sqlite) " AS src (TYPE sqlite, READ_ONLY)" else " AS src (TYPE duckdb, READ_ONLY)");
-        try sql.append(self.gpa, 0);
-        try self.exec(sql.items[0 .. sql.items.len - 1 :0]);
+        try self.probe(path, kind);
+        self.closeSource();
+        try self.attachFile(path, kind, "src");
         errdefer self.closeSource();
         try self.exec(if (kind == .sqlite and try self.typedViews()) "USE typed" else "USE src");
         try self.refreshTables();
         self.source = if (kind == .sqlite) .sqlite else .duckdb;
+    }
+
+    // ATTACH so de leitura com o nome `alias`. TYPE duckdb explicito: com a extensao sqlite instalada no PC
+    // (~\.duckdb\extensions), um ATTACH sem TYPE abria um .db de SQLite como DuckDB (revisao 1.4.1); assim o DuckDB
+    // recusa e openReadOnly anexa como SQLite
+    fn attachFile(self: *Db, path: []const u8, kind: query.SourceKind, comptime alias: []const u8) Error!void {
+        var sql: std.ArrayList(u8) = .empty;
+        defer sql.deinit(self.gpa);
+        try sql.appendSlice(self.gpa, "ATTACH ");
+        try query.writeLiteral(&sql, self.gpa, path);
+        try sql.appendSlice(self.gpa, if (kind == .sqlite) " AS " ++ alias ++ " (TYPE sqlite, READ_ONLY)" else " AS " ++ alias ++ " (TYPE duckdb, READ_ONLY)");
+        try sql.append(self.gpa, 0);
+        try self.exec(sql.items[0 .. sql.items.len - 1 :0]);
+    }
+
+    // !T: Open beside (owner, 1.5.2: the previous file stays): a file the engine refuses (damaged, another format) fails
+    // in this trial ATTACH while the previous one is still open and whole (worker.keptPrevious), as in the other 3. The
+    // table count reads the catalog (SQLite reads the file only on the first query). The path already open is not
+    // attached twice (DuckDB refuses one path under two names): that one is closed and opened, as before.
+    fn probe(self: *Db, path: []const u8, kind: query.SourceKind) Error!void {
+        if (self.isOpen()) {
+            var same = try self.run("SELECT 1 FROM duckdb_databases() WHERE database_name = 'src' AND path = ?", &.{path});
+            defer same.deinit();
+            if (same.rows.len > 0) return;
+        }
+        try self.attachFile(path, kind, "probe");
+        defer self.exec("DETACH DATABASE IF EXISTS probe") catch {};
+        var tables = try self.run("SELECT count(*) FROM duckdb_tables() WHERE database_name = 'probe'", &.{});
+        tables.deinit();
     }
 
     // !T: SQLite source (as Python, in one query as Go): when a column is declared DECIMAL/NUMERIC(p,s) or BOOL/BOOLEAN
@@ -630,6 +659,10 @@ pub const Db = struct {
     }
 
     // Executa SQL com parametros '?' em fluxo (ver Rows)
+    fn asText(self: *Db, sql: []const u8) Error![:0]u8 {
+        return self.gpa.printSentinel("SELECT CAST(COLUMNS(*) AS VARCHAR) FROM (\n{s}\n)", .{std.mem.trimEnd(u8, sql, " \t\r\n;")}, 0);
+    }
+
     pub fn stream(self: *Db, sql: [:0]const u8, params: []const []const u8, opts: QueryOpts) Error!Rows {
         if (self.conn == null) {
             self.setError("no database connected");
@@ -642,7 +675,7 @@ pub const Db = struct {
             // !T: DuckDB itself casts every column to VARCHAR (any type, same text as the CLI), so the
             // reader only needs VARCHAR vectors. The row API (duckdb_value_varchar) is deprecated
             // and crashed in libduckdb 2.0.0 on the real NMR5 database.
-            const wrapped = try self.gpa.printSentinel("SELECT CAST(COLUMNS(*) AS VARCHAR) FROM (\n{s}\n)", .{std.mem.trimEnd(u8, sql, " \t\r\n;")}, 0);
+            const wrapped = try self.asText(sql);
             defer self.gpa.free(wrapped);
             wrapped_ok = c.duckdb_prepare(self.conn, wrapped, &stmt) == c.DuckDBSuccess;
             // Nao e um SELECT (PRAGMA, SET, CREATE...) ou o SQL esta errado: roda como veio
@@ -760,7 +793,8 @@ pub const Db = struct {
         if (n != 1) return error.SqlReadOnly;
         const z = try self.gpa.dupeSentinel(u8, inner, 0);
         defer self.gpa.free(z);
-        const ty = try self.statementType(z);
+        // o de dentro que nao e um comando (EXPLAIN ANALYZE (FORMAT JSON) COPY ...) e recusado, como no Go e no Python
+        const ty = self.statementType(z) catch return error.SqlReadOnly;
         if (!readsOnly(ty)) return error.SqlReadOnly;
         if (ty == c.DUCKDB_STATEMENT_TYPE_EXPLAIN) try self.explainReads(z, z);
     }
@@ -776,15 +810,16 @@ pub const Db = struct {
     fn runOne(self: *Db, sql: [:0]const u8) Error!Grid {
         const ty = try self.statementType(sql);
         if (!readsOnly(ty)) return error.SqlReadOnly;
-        if (ty == c.DUCKDB_STATEMENT_TYPE_SELECT) return self.run(sql, &.{});
-        // o PIVOT (MULTI) cria um tipo antes de ler: na transacao so de leitura desfeita, como nas outras 3 (um CREATE
-        // ... AS PIVOT nao fica); o resultado em texto, como o de um SELECT
-        const multi = ty == c.DUCKDB_STATEMENT_TYPE_MULTI;
-        try self.exec(if (multi) "BEGIN TRANSACTION READ ONLY" else "BEGIN TRANSACTION");
+        // os valores em texto so se o comando cabe dentro de um SELECT (o EXPLAIN nao): decidido antes da transacao,
+        // porque um preparo que falha dentro dela a deixa abortada
+        const wrapped = try self.asText(sql);
+        defer self.gpa.free(wrapped);
+        const wrap = if (self.statementType(wrapped)) |_| true else |_| false;
+        // tudo na transacao so de leitura desfeita, como nas outras 3: o SELECT (1.5.2: um nextval mudava a sequencia
+        // do banco em memoria), o EXPLAIN e o PIVOT (MULTI: cria um tipo antes de ler; um CREATE ... AS PIVOT nao fica)
+        try self.exec("BEGIN TRANSACTION READ ONLY");
         defer self.exec("ROLLBACK") catch {};
-        if (multi) return self.run(sql, &.{});
-        // como veio (o EXPLAIN ja devolve texto): uma tentativa que falha dentro da transacao a deixaria abortada
-        return self.collect(sql, &.{}, max_rows, .{ .wrap = false, .types = true });
+        return self.collect(sql, &.{}, max_rows, .{ .wrap = wrap, .types = true });
     }
 
     // Executa SQL com parametros '?' e devolve tudo como texto (no maximo max_rows linhas)
@@ -1189,6 +1224,15 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
         grid.deinit();
     } else |_| {}
     try t.expectError(error.DuckDb, db.exec("SELECT * FROM temp.main.pv"));
+    {
+        // 1.5.2: o SELECT tambem roda na transacao so de leitura, como nas outras 3 (sem ela o nextval mudava a
+        // sequencia do banco em memoria)
+        try db.exec("CREATE SEQUENCE memory.main.s");
+        try t.expectError(error.DuckDb, db.runReadOnly("SELECT nextval('memory.main.s')"));
+        var seq = try db.run("SELECT nextval('memory.main.s')", &.{});
+        defer seq.deinit();
+        try t.expectEqualStrings("1", seq.rows[0][0].?);
+    }
     // escrita na memoria (o arquivo esta anexado so para leitura), configuracao, arquivos, outros bancos: recusados
     const writes = [_][:0]const u8{
         "CREATE TABLE memory.main.x (a INTEGER)",           "CREATE TEMP TABLE x AS SELECT 1 AS a",
@@ -1215,6 +1259,7 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
         "EXPLAIN ANALYZE /* x */ COPY people TO 'explained.csv'",
         "EXPLAIN ANALYZE SELECT 1; SELECT 2",
         "EXPLAIN (FORMAT 'json') SELECT 1",
+        "EXPLAIN ANALYZE (FORMAT JSON) COPY people TO 'explained.csv'", // cubic 1.5.1: o de dentro nao e comando
     };
     for (writes ++ explains) |sql| {
         if (db.runReadOnly(sql)) |g| {
@@ -1499,6 +1544,32 @@ test "reopen closes the previous file" {
     var other = Db.init(t.allocator);
     defer other.close();
     try other.open(first, false);
+}
+
+test "a file the engine refuses keeps the open one (owner 1.5.2: the previous file stays)" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b1: [256]u8 = undefined;
+    const good = tmpPath(&b1, &tmp, "good.duckdb");
+    try makeSample(good);
+    const bad = [_][]const u8{ "bad.duckdb", "bad.sqlite", "bad.db" };
+    const junk: [6000]u8 = @splat('x'); // texto, nenhum cabecalho de banco
+    for (bad) |n| try tmp.dir.writeFile(t.io, .{ .sub_path = n, .data = &junk });
+    var db = testDb();
+    defer db.close();
+    try db.openReadOnly(good);
+    const names = db.table_names.len;
+    for (bad) |n| {
+        var b2: [256]u8 = undefined;
+        if (db.openReadOnly(tmpPath(&b2, &tmp, n))) |_| return error.TestUnexpectedResult else |_| {}
+        try t.expectEqual(.duckdb, db.source.?);
+        try t.expectEqual(names, db.table_names.len);
+        var g = try db.run("SELECT count(*) FROM people", &.{});
+        g.deinit();
+    }
+    // o mesmo arquivo de novo: sem anexo de prova (o DuckDB recusa um caminho com dois nomes), fecha e abre
+    try db.openReadOnly(good);
+    try t.expectEqual(.duckdb, db.source.?);
 }
 
 test "sqlite file through the embedded DuckDB sqlite extension" {

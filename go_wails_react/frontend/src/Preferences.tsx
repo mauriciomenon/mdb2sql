@@ -5,6 +5,7 @@ import type { WithStatus } from './App';
 import type { Match, Scope, TermPrefs, Theme } from './types';
 import { MATCHES, SCOPES, THEMES } from './logic';
 import { Sized } from './Sized';
+import { tabKeys } from './Menu';
 
 export function useSettings(app: WithStatus) {
   const { defaultScopeRef, ignore, match, setDefaultMatch, setDefaultScope, setIgnore, setLang, setMatch } = app;
@@ -137,7 +138,7 @@ export function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose, choo
           </button>
         </div>
         {g && (
-          <div className="view-tabs" role="tablist">
+          <div className="view-tabs" role="tablist" onKeyDown={tabKeys}>
             {(['general', 'terms'] as const).map((k) => (
               <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
                 {k === 'general' ? t('prefs.general') : t('tab.terms')}

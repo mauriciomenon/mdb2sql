@@ -58,7 +58,7 @@ async function openApp(lang, extra = {}) {
     get_row_count: ({ search }) => (search ? 1234567 : 2345678),
     'plugin:dialog|save': ({ options }) => `C:\\out\\${options.defaultPath.split('\\').pop()}`,
     export: () => new Promise(() => {}), // a exportacao fica em curso: o progresso e a pergunta ao sair
-    about: () => ({ version: '1.5.1', build: 'commit 0123456789abcdef0123456789abcdef01234567 - 2026-12-01', runtime: 'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0', tools: 'SQLite 3.50.4, DuckDB 1.4.3, mdbtools 1.0.1', author: 'Mauricio Menon', links: [['GitHub', 'https://github.com/'], ['GitLab', 'https://gitlab.com/']] }),
+    about: () => ({ version: '1.5.2', build: 'commit 0123456789abcdef0123456789abcdef01234567 - 2026-12-01', runtime: 'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0', tools: 'SQLite 3.50.4, DuckDB 1.4.3, mdbtools 1.0.1', author: 'Mauricio Menon', links: [['GitHub', 'https://github.com/'], ['GitLab', 'https://gitlab.com/']] }),
     ...extra,
   });
   const { default: App } = await import('./App.svelte');
@@ -157,7 +157,7 @@ test('every other dialog keeps 20 px from its borders and same-size buttons in a
   };
   // 67 colunas de 6 letras largas (como as do DB3): a lista rola e o contador e o mais longo
   const schema = () => Array.from({ length: 67 }, (_, i) => ({ name: `HWNM${String.fromCharCode(65 + (i % 26), 65 + Math.floor(i / 26))}`, type: 'VARCHAR', null: 'YES' }));
-  await openApp('en', { get_table_schema: schema, startup_path: () => 'C:\\db\\x.accdb', load_database: ({ dbPath }) => ({ tables: ['ALPHA'], path: dbPath, file: dbPath, source: 'ODBC → SQLite', converted: true, beside: null }) });
+  await openApp('en', { get_table_schema: schema, startup_path: () => 'C:\\db\\x.accdb', load_database: ({ dbPath }) => ({ tables: ['ALPHA'], path: dbPath, file: dbPath, source: 'Access ODBC', converted: true, beside: null }) });
   key('q', true);
   await check('exit', 'ask');
   press(t('common.back'), open('ask'));

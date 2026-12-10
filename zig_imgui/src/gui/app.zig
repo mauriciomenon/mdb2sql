@@ -27,7 +27,7 @@ const actions = @import("actions.zig");
 const state = @import("state.zig");
 const Msg = status.Msg;
 const PrefsWindow = dialogs.PrefsWindow;
-const button = widgets.button;
+const plainEnter = widgets.plainEnter;
 const px = widgets.px;
 const sameWidth = widgets.sameWidth;
 const sizedButton = widgets.sizedButton;
@@ -190,7 +190,7 @@ pub const App = struct {
     log_seen: usize = 0, // tamanho do log no ultimo quadro (linha nova: rola para o fim)
     want_tab: ?Tab = null, // aba a selecionar no proximo quadro (atalhos, --sql)
     focus_search: bool = false, // Ctrl+F: foco na busca da aba Dados
-    focus_tables: bool = false, // Ctrl+T: foco no filtro da lista de tabelas
+    focus_tables: bool = false, // Ctrl+T: foco na tabela escolhida da lista (ou na primeira)
     want_refresh: bool = false, // F5: abre de novo o arquivo aberto
     close_popups: bool = false, // --capture: cada passo comeca sem os menus do passo anterior
     reveal_selected: bool = false, // rola a lista de tabelas ate a selecionada (ex.: --table)
@@ -265,6 +265,7 @@ pub const App = struct {
     pub const saveTo = actions.saveTo;
     pub const saved = actions.saved;
     pub const closeFile = actions.closeFile;
+    pub const dropConverted = actions.dropConverted;
     pub const update = actions.update;
 
     // estado (gui/state.zig)
@@ -273,12 +274,22 @@ pub const App = struct {
     pub const clearFilters = state.clearFilters;
     pub const keepView = state.keepView;
     pub const Reopen = struct {
-        table: [256]u8 = undefined,
-        len: usize = 0,
+        table: []const u8 = "", // do gpa, o nome inteiro (cortado em 256 bytes o F5 abria a 1a tabela)
         filters: std.ArrayList(query.Criterion) = .empty,
-        hidden: @FieldType(GridSel, "hidden") = .empty,
-        sort_col: ?usize = null,
+        hidden: std.ArrayList([]const u8) = .empty, // do gpa: as colunas ocultas pelo nome, como a ordem (PR 32)
+        sort_name: []const u8 = "", // do gpa: a ordem pelo nome da coluna, que pode mudar de lugar no disco (PR 32)
         sort_desc: bool = false,
+
+        pub fn deinit(k: *Reopen, gpa: std.mem.Allocator) void {
+            dbm.gridtools.freeKept(gpa, &k.filters);
+            gpa.free(k.table);
+            gpa.free(k.sort_name);
+            for (k.hidden.items) |name| gpa.free(name);
+            k.hidden.deinit(gpa);
+            k.hidden = .empty;
+            k.sort_name = "";
+            k.table = "";
+        }
     };
     pub const editFilters = state.editFilters;
     pub const freeMarks = state.freeMarks;
@@ -294,6 +305,7 @@ pub const App = struct {
     pub const reloadFirstPage = state.reloadFirstPage;
     pub const runSearch = state.runSearch;
     pub const wantsGlobal = state.wantsGlobal;
+    pub const listsAll = state.listsAll;
     pub const setScope = state.setScope;
     pub const pickGlobal = state.pickGlobal;
     pub const clearResult = state.clearResult;
@@ -332,7 +344,7 @@ pub const App = struct {
         const buttons = 2 * bw + 2 * ig.igGetStyle().*.ItemSpacing.x;
         ig.igSetNextItemWidth(ig.igGetContentRegionAvail().x - buttons);
         // ElideLeft: caminho maior que a linha perde o comeco (com ...), nunca o nome do arquivo
-        if (ig.igInputTextWithHint("##path", tr("path_hint"), &app.path, app.path.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue | ig.ImGuiInputTextFlags_ElideLeft, null, null)) app.openTyped();
+        if (plainEnter(ig.igInputTextWithHint("##path", tr("path_hint"), &app.path, app.path.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue | ig.ImGuiInputTextFlags_ElideLeft, null, null))) app.openTyped();
         ig.igSameLine(0, -1);
         ig.igBeginDisabled(app.opening());
         if (sizedButton(tr("open"), bw, false)) app.want_browse = true;
@@ -347,6 +359,8 @@ pub const App = struct {
         ig.igSetNextWindowPos(.{ .x = below_x, .y = below_y }, ig.ImGuiCond_Appearing, .{ .x = 0, .y = 0 });
         if (ig.igBeginPopup("##export_menu", 0)) {
             defer ig.igEndPopup();
+            ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
+            defer ig.igPopStyleColor(1);
             app.exportItems();
         }
         // mockup v8: a linha 8 px abaixo do campo (barra de 46 px); as tabelas e o conteudo comecam na linha (a borda
@@ -438,7 +452,7 @@ pub const App = struct {
                 // um pouco mais de espaco entre as colunas (so o horizontal das celulas, +6 px de cada lado)
                 const pad = ig.igGetStyle().*.CellPadding;
                 ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_CellPadding, .{ .x = pad.x * 2, .y = pad.y });
-                _ = drawGrid("##schema", &shown, null, &app.schema_sel, null, .plain, &app.prefs, "", 0, null);
+                _ = drawGrid("##schema", &shown, null, &app.schema_sel, null, .plain, &app.prefs, "", 0, null, 1);
                 ig.igPopStyleVar(1);
             }
         }
@@ -482,17 +496,19 @@ pub const App = struct {
         ig.igSetNextWindowPos(.{ .x = ig.igGetItemRectMin().x, .y = ig.igGetItemRectMax().y }, ig.ImGuiCond_Appearing, .{ .x = 0, .y = 0 });
         if (ig.igBeginPopup("##sql_templates", 0)) {
             defer ig.igEndPopup();
+            ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
+            defer ig.igPopStyleColor(1);
             inline for (query.sql_templates) |tp| if (ig.igMenuItem_Bool(tr(tp[0]), null, false, true)) app.insertTemplate(tp[1]);
         }
         ig.igSameLine(0, -1);
         ig.igBeginDisabled(running or !app.hasSql()); // caixa vazia: desligado, como nas outras 3 (antes o erro do motor)
-        if ((button(tr("run")) or enter) and app.hasSql()) app.want_run = true;
+        if ((sizedButton(tr("run"), sameWidth(), false) or enter) and app.hasSql()) app.want_run = true;
         ig.igEndDisabled();
         ig.igSameLine(0, -1);
         if (running) ig.igTextDisabled("%s", tr("busy_running").ptr) else app.sql_msg.draw();
         // como o Python: SQL, Executar com a mensagem e o resultado (sem filtro nem Colunas... na aba)
         const g = if (app.result) |*x| x else return;
-        _ = drawGrid("##result", g, null, &app.result_sel, null, .hide, &app.prefs, tr("sql_result"), 0, null);
+        _ = drawGrid("##result", g, null, &app.result_sel, null, .hide, &app.prefs, tr("sql_result"), 0, null, 1);
     }
 
     // Altura do painel de Log: fracao da janela (~10%), entre 3 linhas (+ cabecalho) e 25%

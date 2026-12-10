@@ -4,6 +4,7 @@
 from PyQt6.QtWidgets import QApplication, QProxyStyle, QStyle, QStyleFactory
 
 from shared.i18n import tr
+from ui import theme
 from ui.table_model import TableModel
 
 # grade do Schema: 6 px a mais de cada lado do texto, nas celulas e no cabecalho (igual nas 4 versoes)
@@ -11,10 +12,10 @@ SCHEMA_PAD = 6
 
 
 class PaddedStyle(QProxyStyle):
-    """Estilo do app com `pad` px a mais de cada lado do texto das celulas e do cabecalho (grade do Schema).
+    """Estilo do app com `pad` px a mais de cada lado do texto das celulas (grade do Schema).
 
-    !T: Item views place the text PM_FocusFrameHMargin + 1 from each cell edge and headers PM_HeaderMargin from each
-    !T: section edge; raising both moves the text and widens the size hints (fit to contents) on both sides
+    !T: Item views place the text PM_FocusFrameHMargin + 1 from each cell edge. The title moves by the header's style
+    !T: sheet padding: PM_HeaderMargin (the header inherits this style) only widened the section (item 20, agy 07/12)
     """
 
     def __init__(self, pad: int) -> None:
@@ -23,9 +24,7 @@ class PaddedStyle(QProxyStyle):
 
     def pixelMetric(self, metric, option=None, widget=None) -> int:  # noqa: N802 (Qt)
         value = super().pixelMetric(metric, option, widget)
-        if metric in (QStyle.PixelMetric.PM_FocusFrameHMargin, QStyle.PixelMetric.PM_HeaderMargin):
-            return value + self.pad
-        return value
+        return value + self.pad if metric == QStyle.PixelMetric.PM_FocusFrameHMargin else value
 
 
 class SchemaTab:
@@ -37,7 +36,8 @@ class SchemaTab:
         self.schema_style = PaddedStyle(SCHEMA_PAD)  # !T: setStyle does not take ownership: kept on the window
         self.schema_style.setParent(self)
         self.schema_table.setStyle(self.schema_style)
-        self.schema_table.horizontalHeader().setStyle(self.schema_style)
+        self.schema_table.horizontalHeader().setStyleSheet(  # titulo: o espaco das outras grades + 6 px de cada lado
+            "QHeaderView::section {{ padding-left: {0}px; padding-right: {0}px; }}".format(theme.HEADER_X + SCHEMA_PAD))
 
     def _show_schema(self) -> None:
         # titulos e nulidade traduzidos (Coluna / Tipo / Aceita nulo; Sim / Nao): as chaves e o YES/NO do backend nao

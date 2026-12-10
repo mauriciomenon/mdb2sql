@@ -7,7 +7,7 @@
 
   let {
     t, fmt, termsText = $bindable(), termsKeydown, inputLines, match, termsScope, sameWidth, clearTerms, termsResult, runTerms, canRunTerms,
-    termsKey, termsValues, termsTable, openTermsTable, termsPage, grid = $bindable(), cell = $bindable(), nullText,
+    termsKey, termsValues, termsTable, openTermsTable, termsPage, termsWaiting, grid = $bindable(), cell = $bindable(), nullText,
     showStatus, showError, termsExtra, openPrefs, openMenu, toggleMenu, canExport, commands, run, subPath = $bindable(),
     copyTermHits, startExport, copyNotFound,
   } = $props();
@@ -59,7 +59,7 @@
                         bind:selected={cell}
                         columns={termsPage.columns}
                         rows={termsPage.rows}
-                        label={t('data.rows', { table: termsTable })}
+                        label={t('data.rows', { table: termsPage.table })}
                         emptyText={t('data.noMatch')}
                         {t}
                         {nullText}
@@ -70,9 +70,9 @@
                   </div>
                 {/if}
               </div>
-              {#if termsPage}
+              {#if termsPage || termsWaiting}
                 <p class="table-info">
-                  {t('data.showingMatches', { table: termsTable, shown: fmt(termsPage.rows.length), matching: fmt(termsResult.tables.find((f) => f.table === termsTable)?.count ?? 0) })}
+                  {termsWaiting ? t('data.loading', { table: termsWaiting }) : t('data.showingMatches', { table: termsPage.table, shown: fmt(termsPage.rows.length), matching: fmt(termsResult.tables.find((f) => f.table === termsPage.table)?.count ?? 0) })}
                 </p>
               {/if}
             {/if}

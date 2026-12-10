@@ -5,6 +5,50 @@
    class, so no pair of rules swaps winner. The element rules skip the grid (Grid.svelte styles its own buttons and
    boxes) with a zero-specificity :where(), as the scoped rules never reached it */
 
+/* Barra de rolagem (dono 05/12, item 19: a do Python, medida na foto dele): trilho de 12 px sem setas nem fundo,
+   pegador de 2 px a 1 px da borda, 6 px com o mouse em cima. A cor fica aqui, junto das regras que a usam */
+:root {
+  --scroll: #8d8d8d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --scroll: #97999b;
+  }
+}
+
+/* dono 09/12: a barra horizontal ocupa 5 px embaixo da grade, aparecendo ou nao */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scroll);
+  background-clip: padding-box;
+  border: 1px solid transparent;
+}
+
+::-webkit-scrollbar-thumb:vertical {
+  border-left-width: 9px;
+}
+
+::-webkit-scrollbar-thumb:horizontal {
+  border-top-width: 2px;
+}
+
+::-webkit-scrollbar-thumb:vertical:hover {
+  border-left-width: 5px;
+}
+
+::-webkit-scrollbar-thumb:horizontal:hover {
+  border-top-width: 0;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 .menu-root {
   position: relative;
 }
@@ -49,7 +93,7 @@ button.secondary {
 }
 
 :is(input, select, button, textarea):focus-visible:where(:not(.grid *, .menu *)) {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--mark);
   outline-offset: 1px;
 }
 
@@ -76,7 +120,7 @@ button.secondary {
 
 .tabs button.active {
   color: var(--text);
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--mark);
 }
 
 /* janela estreita (720 px): a barra quebra a linha como a do Go; nada cortado, nada de rolagem horizontal */
@@ -128,24 +172,30 @@ h2 {
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  padding: 4px;
   overflow: hidden auto;
-  background: var(--surface);
+  background: var(--list);
   border: 1px solid var(--border);
   border-radius: 4px;
 }
 
+/* linhas como as da lista de tabelas e das grades: base e listra, linha tenue embaixo */
 .found button {
   flex-shrink: 0;
-  padding: 4px 6px;
+  padding: 3px 10px;
+  line-height: 20px;
   border: none;
-  border-radius: 4px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
   background: none;
   color: var(--text);
   font-weight: 400;
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.found button:nth-child(even) {
+  background: var(--row-alt);
 }
 
 .found button:hover {

@@ -168,21 +168,26 @@ export const logLine = (text: string, at = new Date()) => `${at.toTimeString().s
 // First line of a message (the status bar shows one line; the log keeps the whole text)
 export const firstLine = (s: string) => s.split(/\r?\n/).find((l) => l.trim() !== '')?.trim() ?? '';
 
+// The typed path without the spaces and the quotes of a path pasted from Explorer ("Copy as path"), as Python (GO-A13)
+export const typedPath = (text: string) => text.trim().replace(/^"+|"+$/g, '');
+
 // Engine error of the SQL tab in one line: 'Parser Error: syntax error at or near "selec"\n\nLINE 1...' becomes
 // 'syntax error at or near "selec"'
 export const sqlErrorSummary = (s: string) => firstLine(s).replace(/^[A-Za-z ]*Error:\s*/, '');
 // Status bar line of an error without the engine's error kind, as the Python ('...: Invalid Error: x' -> '...: x')
-export const statusSummary = (s: string) => firstLine(s).replace(/: (?:[A-Z][a-z]+ )+Error: /, ': ');
+export const statusSummary = (s: string) => firstLine(s).replace(/: (?:[A-Za-z]+ )+Error: /, ': ');
 
 // Log panel height: about 10% of the window, at least 3 lines of the 13 px log font, at most 25% of the window
 export const LOG_MIN = 68;
 export const clampLogHeight = (h: number, windowHeight: number) => Math.round(Math.max(LOG_MIN, Math.min(h, windowHeight * 0.25)));
 
-// Status bar with the log collapsed: the last unread error, else the last unread warning, else the status
+// Status bar: the last unread error, else the last unread warning, else the error or the status; with the log open
+// everything is read (readMark = entries.length). An error already read keeps its whole text as the tip (1.5.2)
 export function statusLine(entries: LogEntry[], readMark: number, status: string, error: string) {
   const unread = entries.slice(readMark).filter((e) => e.level !== 'info' && !e.cleared);
   const pick = unread.findLast((e) => e.level === 'error') ?? unread.findLast((e) => e.level === 'warn');
-  return { text: pick?.text ?? (error || status), tip: pick?.tip, level: pick?.level ?? (error ? 'error' : 'info'), unread: unread.length };
+  const tip = pick ? pick.tip : error ? entries.findLast((e) => e.level === 'error' && e.text === error)?.tip : undefined;
+  return { text: pick?.text ?? (error || status), tip, level: pick?.level ?? (error ? 'error' : 'info'), unread: unread.length };
 }
 
 export function getWailsBridge(t: T) {

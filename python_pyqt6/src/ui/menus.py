@@ -1,5 +1,4 @@
-# Barra de menu da janela principal: o estilo (altura dos itens), Arquivo, Editar, Exibir, Configuracoes, Ajuda e o
-# Sobre
+# Barra de menu da janela principal: o estilo (altura dos itens), Arquivo, Editar, Exibir, Configuracoes, Ajuda, Sobre
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
 from PyQt6.QtCore import QSize, Qt

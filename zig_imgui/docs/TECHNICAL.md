@@ -60,6 +60,7 @@ the public mdbtools test data, and the small `testdata/mdb2sql_test.mdb` kept in
   cells and dates, with column widths fitted to the content; the Advanced Search grid, copy and report carry only the
   table's columns (no Term column, no summary sheet), each row once; an Access file saved by an older converter is
   converted again.
+- Starts in Portuguese (Brazil) when no language was chosen yet (1.5.2; before: English).
 
 ### Changes in 1.3.0
 

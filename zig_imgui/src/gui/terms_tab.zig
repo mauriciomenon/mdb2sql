@@ -13,6 +13,9 @@ const termsReportFormats = @import("exporting.zig").termsReportFormats;
 const rawWidth = widgets.rawWidth;
 const fitLine = widgets.fitLine;
 const textSlice = widgets.textSlice;
+const selectable = widgets.selectable;
+const list_rows = widgets.list_rows;
+const selectedText = widgets.selectedText;
 const textT = widgets.textT;
 const px = widgets.px;
 const sameWidth = widgets.sameWidth;
@@ -27,7 +30,7 @@ const drawGrid = grid.drawGrid;
 // (Enter pesquisa, Ctrl+Enter quebra a linha); "N linhas de entrada" | Limpar Pesquisar; linha tenue; o resultado
 // (resumo, tabelas e grade, a contagem); Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; os nao
 // encontrados com Copiar embaixo a direita. Botoes da mesma largura; em destaque so Pesquisar, Salvar e esse Copiar.
-// A aba rola quando nao cabe (o resultado tem no minimo 200 px); nada rola sozinho
+// A aba rola quando nao cabe (o resultado tem no minimo 80 px); nada rola sozinho
 pub fn drawTerms(app: *App) void {
     const st = ig.igGetStyle();
     const gap = st.*.ItemSpacing.x;
@@ -75,14 +78,14 @@ pub fn drawTerms(app: *App) void {
     ig.igEndDisabled();
     faintLine();
 
-    // o resultado: o que sobra menos as acoes e os nao encontrados, nunca menos de 200 px (menos que isso, a aba rola)
+    // o resultado: o que sobra menos as acoes e os nao encontrados, nunca menos de 80 px (menos que isso, a aba rola)
     const frame = ig.igGetFrameHeight();
     const sp = st.*.ItemSpacing.y;
     const nf_box_h = px(110); // mockup v8: 110 px com a borda, nas 4
     // janela estreita: os 4 botoes das acoes nao cabem numa linha e os 3 da direita descem (nenhum cortado)
     const two_rows = ig.igGetContentRegionAvail().x < 4 * bw + 3 * gap;
     const below = (frame + sp) * @as(f32, if (two_rows) 2 else 1) + (2 * faint_pad + 1 + sp) + (ig.igGetTextLineHeight() + sp) + (nf_box_h + sp) + frame;
-    const area_h = @max(px(200), ig.igGetContentRegionAvail().y - below - sp); // no minimo 200 px, como nas outras 3
+    const area_h = @max(px(80), ig.igGetContentRegionAvail().y - below - sp); // cabe inteiro em 1280x800, como nas outras 3
     _ = ig.igBeginChild_Str("##terms_result", .{ .x = 0, .y = area_h }, 0, ig.ImGuiWindowFlags_NoScrollbar);
     app.drawTermsResult();
     ig.igEndChild();
@@ -101,6 +104,8 @@ pub fn drawTerms(app: *App) void {
     ig.igEndDisabled();
     if (ig.igBeginPopup("##terms_save", 0)) {
         defer ig.igEndPopup();
+        ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
+        defer ig.igPopStyleColor(1);
         if (termsReportFormats()) |k| app.want_export = k;
     }
     faintLine();
@@ -141,14 +146,20 @@ pub fn drawTermsResult(app: *App) void {
     var longest: f32 = 0;
     var nb: [600]u8 = undefined;
     for (res.tables) |hit| longest = @max(longest, rawWidth(std.fmt.bufPrint(&nb, "{s} ({d})", .{ app.db.table_names[hit.table], hit.rows }) catch ""));
-    const list_w = std.math.clamp(longest + 2 * st.*.WindowPadding.x + st.*.ScrollbarSize, 160, @max(160, ig.igGetContentRegionAvail().x * 0.35));
-    if (ig.igBeginChild_Str("##terms_tables", .{ .x = list_w, .y = mid_h }, ig.ImGuiChildFlags_Borders, 0)) {
+    // a celula da tabela das listras (list_rows) soma CellPadding.x de cada lado
+    const list_w = std.math.clamp(longest + 2 * (st.*.WindowPadding.x + st.*.CellPadding.x) + st.*.ScrollbarSize, 160, @max(160, ig.igGetContentRegionAvail().x * 0.35));
+    if (ig.igBeginChild_Str("##terms_tables", .{ .x = list_w, .y = mid_h }, ig.ImGuiChildFlags_Borders, 0) and
+        ig.igBeginTable("##terms_rows", 1, list_rows, .{ .x = 0, .y = 0 }, 0))
+    {
+        defer ig.igEndTable();
         for (res.tables, 0..) |hit, i| {
+            ig.igTableNextRow(0, 0);
+            _ = ig.igTableNextColumn();
             ig.igPushID_Int(@intCast(i));
-            if (ig.igSelectable_Bool("##h", app.terms_hit == i, 0, .{ .x = 0, .y = 0 }) and i != app.terms_hit) app.want_terms_page = i;
+            if (selectable("##h", app.terms_hit == i, 0) and i != app.terms_hit) app.want_terms_page = i;
             ig.igPopID();
             ig.igSameLine(0, 0);
-            textSlice(std.fmt.bufPrint(&nb, "{s} ({d})", .{ app.db.table_names[hit.table], hit.rows }) catch app.db.table_names[hit.table]);
+            selectedText(app.terms_hit == i, std.fmt.bufPrint(&nb, "{s} ({d})", .{ app.db.table_names[hit.table], hit.rows }) catch app.db.table_names[hit.table]);
         }
     }
     ig.igEndChild();
@@ -156,7 +167,7 @@ pub fn drawTermsResult(app: *App) void {
     const hit = if (app.terms_hit < res.tables.len) res.tables[app.terms_hit] else res.tables[0];
     const name = app.db.table_names[hit.table];
     if (ig.igBeginChild_Str("##terms_grid", .{ .x = 0, .y = mid_h }, 0, 0)) {
-        if (app.terms_grid) |*g| _ = drawGrid("##termsgrid", g, null, &app.terms_sel, null, .terms, &app.prefs, name, 0, null);
+        if (app.terms_grid) |*g| _ = drawGrid("##termsgrid", g, null, &app.terms_sel, null, .terms, &app.prefs, name, 0, null, 1);
     }
     ig.igEndChild();
     // pedidos do menu da grade

@@ -16,7 +16,7 @@ import { TermsTab, useTerms } from './TermsTab';
 import { AppDialogs, useDialogs } from './dialogs';
 import { useDatabase } from './database';
 import { useActions } from './actions';
-import { ContextMenus } from './Menu';
+import { ContextMenus, tabKeys } from './Menu';
 import { TopBar } from './TopBar';
 import { Sidebar } from './Sidebar';
 
@@ -51,7 +51,7 @@ function App() {
   const { latest, limit, loadedFind, markReq, menu, navWidth, openMenu, question, search, searchReq } = app;
   const { selectedTable, setAbout, setColsOpen, setDefaultScope, setDisplayWarn, setHits, setLang } = app;
   const { setJob, setMarkedRows, setMenu, setNavWidth, setOnlyMarked, setOpenMenu, setProgress, setScope } = app;
-  const { setSearching, setSel, setShowNull, setStatusText, setTableFilter, setTableSearch, setTermGrid } = app;
+  const { setSearching, setSel, setShowNull, setStatusText, setTableFilter, setTableSearch, setTermGrid, setTermsWaiting } = app;
   const { setThemeState, setView, shownTable, started, t, tables, tableSearch, termGridReq, termsRes } = app;
   const { termsTable, theme, toggleFavorite, view, viewName, addLog, fail, failAs, toggleLog, applyTermPrefs } = app;
   const { loadTable, markCount, markList, searchAll, save, anyModal, dialogOpen, closeDatabase, loadDatabase } = app;
@@ -87,7 +87,7 @@ function App() {
   useEffect(() => window.runtime?.EventsOn?.('log', (text: string) => addLog(text)), []);
 
   // shortcuts of the menus (standard items 20, 28 and 34): Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+W, Ctrl+Q, F5, Ctrl+F,
-  // Ctrl+T, Ctrl+D, Ctrl+1/2/3/4, Ctrl+L here; Ctrl+Enter in the SQL field, Enter in the Advanced Search box (Ctrl+Enter
+  // Ctrl+T, Ctrl+D, Ctrl+1/2/3/4, Ctrl+L, Ctrl+Enter (View > Run SQL) here; Enter in the Advanced Search box (Ctrl+Enter
   // there: a new line), Ctrl+C, Ctrl+Shift+C and Space in the grid. The
   // keys are always taken from the webview (F5 would reload the page); with a dialog open they do nothing, and while a
   // job runs only Ctrl+Q works (it asks before leaving)
@@ -108,6 +108,7 @@ function App() {
         : k === 'd' ? () => L.toggleFavorite()
         : k === 'q' ? () => L.quit()
         : k === 'l' ? () => toggleLog()
+        : k === 'enter' ? (e.defaultPrevented ? null : () => L.runSqlKey()) // the SQL field and the terms box took theirs
         : ['1', '2', '3', '4'].includes(e.key) ? () => L.showView(VIEWS[Number(e.key) - 1])
         : null;
       if (!action) return;
@@ -226,14 +227,18 @@ function App() {
     if (markCount === 0) setOnlyMarked(false); // with no mark left the box goes away; the next mark shows every row
   }, [markCount]);
 
-  // the rows of the table chosen in the Terms list (its own columns, each row once), limited as in the Data tab (Rows)
+  // the rows of the table chosen in the Terms list (its own columns, each row once), limited as in the Data tab (Rows);
+  // the grid on screen stays until they arrive and the wait shows only after 1 s, as the Data tab, Python and Zig
   useEffect(() => {
     const req = ++termGridReq.current;
-    setTermGrid(null);
-    if (!termsRes || !termsTable) return;
+    setTermsWaiting((w) => (w && termsRes ? termsTable : '')); // a wait on screen takes the new name; no search, none
+    if (!termsRes || !termsTable) return setTermGrid(null);
+    const wait = setTimeout(() => setTermsWaiting(termsTable), 1000);
     Promise.resolve(window.go?.main?.App?.TermRows?.(termsTable, termsRes.res.terms, termsRes.contains, limit))
-      .then((r) => req === termGridReq.current && r && setTermGrid({ ...r, columns: r.columns ?? [], rows: r.rows ?? [] }))
-      .catch((err) => req === termGridReq.current && fail(err));
+      .then((r) => req === termGridReq.current && r && setTermGrid({ ...r, table: termsTable, columns: r.columns ?? [], rows: r.rows ?? [] }))
+      .catch((err) => req === termGridReq.current && fail(err))
+      .finally(() => req === termGridReq.current && (clearTimeout(wait), setTermsWaiting('')));
+    return () => clearTimeout(wait);
   }, [termsRes, termsTable, limit]);
 
   const appRef = useRef<HTMLDivElement>(null);
@@ -251,6 +256,8 @@ function App() {
     closeDatabase: () => dbName && closeDatabase(),
     focusTables: goTables,
     toggleFavorite: () => selectedTable && toggleFavorite(selectedTable),
+    // Ctrl+Enter: in the Advanced Search tab it searches the terms (as the other three), elsewhere it runs the SQL
+    runSqlKey: () => (app.view === 'terms' ? app.canSearchTerms && app.runTerms() : app.canRunSql && app.runSqlTab()),
     modal: () => dialogOpen,
     busy: () => busy,
   };
@@ -267,7 +274,7 @@ function App() {
         ) : (
           <>
             {/* the tabs in their own line, the chosen one underlined (v8 mockup, as the other three) */}
-            <div className="view-tabs" role="tablist" aria-label={t('tab.label')}>
+            <div className="view-tabs" role="tablist" aria-label={t('tab.label')} onKeyDown={tabKeys}>
               {VIEWS.map((v) => (
                 <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>
                   {viewName(v)}

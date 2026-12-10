@@ -122,8 +122,7 @@ test('one font: Segoe UI 14 px everywhere, the grid included', () => {
 // dono: colunas do Schema apertadas; a grade usa --cell-x de cada lado (10 px; o Schema passa 16 px, app.spec.js)
 test('grid cell spacing comes from --cell-x, 10 px by default', () => {
   const grid = css('./Grid.svelte');
-  assert.match(grid, /\n {2}th \{[^}]*padding: 6px var\(--cell-x, 10px\);/);
-  assert.match(grid, /\n {2}td \{[^}]*padding: 4px var\(--cell-x, 10px\);/);
+  assert.match(grid, /\n {2}th,\n {2}td \{[^}]*padding: 3px var\(--cell-x, 10px\);[^}]*line-height: 20px;/), assert.match(source('./Grid.svelte'), /Math\.round\(left\)/); // sobra em px inteiro: fracionaria oscilava (09/12)
 });
 
 // regra do dono: ~65% da janela entre 420 e 900 px, ate 70% da altura, grade de 1 a 6 colunas, so rola na vertical,
@@ -203,10 +202,55 @@ test('log panel height', () => {
 test('dark palette of the mockup v8 and 4 px corners', () => {
   const app = source('./App.svelte');
   const dark = app.slice(app.indexOf('@media (prefers-color-scheme: dark)'));
-  for (const [v, c] of [['--bg', '#1b1f24'], ['--surface', '#22272e'], ['--border', '#3a414b'], ['--accent', '#5aa0f0'], ['--accent-text', '#0b1a2b'], ['--row-alt', '#262b32']]) {
+  // 1.5.2 (dono 05/12): um tom de destaque so. --accent = area cheia (azul escuro, letra clara); --mark = traco fino
+  for (const [v, c] of [['--bg', '#1b1f24'], ['--surface', '#22272e'], ['--border', '#3a414b'], ['--accent', '#2f5d8f'], ['--accent-text', '#e6e9ed'], ['--mark', '#5aa0f0'], ['--row-alt', '#262b32'], ['--line', '#2c323a'], ['--list', '#1b1f24']]) {
     assert.ok(dark.includes(`${v}: ${c};`), v);
   }
+  const light = app.slice(0, app.indexOf('@media (prefers-color-scheme: dark)'));
+  for (const [v, c] of [['--accent', '#1a5fb4'], ['--accent-text', '#ffffff'], ['--mark', '#1a5fb4'], ['--line', '#d8dce2'], ['--list', '#ffffff']]) assert.ok(light.includes(`${v}: ${c};`), v);
   assert.doesNotMatch(app, /border-radius: 6px/);
+});
+
+// 1.5.2 (dono 05/12): a lista de tabelas e as grades tem o mesmo padrao: base e listra, linha tenue nas duas direcoes,
+// selecao cheia no tom unico; anel de foco, sublinhado, marca e links (tracos finos) usam --mark, nunca o tom cheio
+// item 19 (dono 05/12: a barra de rolagem do Python, medida na foto dele): trilho de 12 px sem setas nem fundo,
+// pegador de 2 px a 1 px da borda (#97999b escuro, #8d8d8d claro), 6 px com o mouse em cima
+test('scroll bars are thin, without arrows, in the measured colors of the Python version', () => {
+  const style = `\n${source('./app.css')}`;
+  assert.ok(style.includes('\n:root {\n  --scroll: #8d8d8d;\n}\n\n@media (prefers-color-scheme: dark) {\n  :root {\n    --scroll: #97999b;\n  }\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar {\n  width: 12px;\n  height: 5px;\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar-thumb {\n  background: var(--scroll);\n  background-clip: padding-box;\n  border: 1px solid transparent;\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar-thumb:vertical {\n  border-left-width: 9px;\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar-thumb:horizontal {\n  border-top-width: 2px;\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar-thumb:vertical:hover {\n  border-left-width: 5px;\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar-thumb:horizontal:hover {\n  border-top-width: 0;\n}'));
+  assert.ok(style.includes('\n::-webkit-scrollbar-corner {\n  background: transparent;\n}'));
+  assert.doesNotMatch(style, /::-webkit-scrollbar-button/), assert.match(source('./Grid.svelte'), /overflow-x: scroll;/); // sem setas (PR 32); barra horizontal sempre (dono 09/12)
+  // o trilho ocupa 12 px dentro da lista de tabelas: a largura padrao dela soma esses 12 px (250 + 12), senao a
+  // coluna Rows ficava cortada e aparecia a barra horizontal
+  assert.ok(source('./state.svelte.js').includes('Number(this.loadSetting(this.NAV_WIDTH_KEY)) || 262));'));
+  // as propriedades padrao desligariam as regras acima
+  for (const file of readdirSync(new URL('.', import.meta.url)).filter((f) => /\.(svelte|css)$/.test(f))) assert.doesNotMatch(source(`./${file}`), /scrollbar-(width|color):/, file);
+});
+
+test('table list and grids share one pattern; thin marks never use the fill tone', () => {
+  const grid = css('./Grid.svelte'), list = css('./Sidebar.svelte');
+  for (const [text, row, cell, picked] of [[grid, 'tbody tr:nth-child(even)', 'td', 'td.selected'], [list, ".table-list [role='option']:nth-child(odd)", ".table-list [role='option'] span", ".table-list [role='option'].selected"]]) {
+    assert.match(rule(text, row), /background: var\(--row-alt\);/);
+    assert.match(rule(text, cell), /padding: 3px var\(--cell-x, 10px\);/, cell), assert.match(text, new RegExp(`\\n {2}${cell.replace(/[.[\]()']/g, '\\$&')} \\{[^}]*border-bottom: 1px solid var\\(--line\\);`), cell);
+    assert.match(rule(text, picked), /background: var\(--accent\);\s*color: var\(--accent-text\);/);
+    assert.doesNotMatch(rule(text, picked), /outline/);
+  }
+  assert.match(rule(grid, '.grid'), /background: var\(--list\);[^}]*border-radius: 4px;/);
+  assert.match(rule(list, '.table-list'), /background: var\(--list\);[^}]*border-radius: 4px;\s*line-height: 20px;/);
+  assert.ok(grid.includes('\n  td + td,\n  th + th {\n    border-left: 1px solid var(--line);'), 'grid column lines');
+  assert.match(rule(list, ".table-list .rows,\n  .table-head span:last-child"), /border-left: 1px solid var\(--line\);/);
+  assert.match(rule(css('./app.css'), '.found button.selected'), /background: var\(--accent\);/);
+  // item 17 (Rust e Go): a caixa de marcar no meio da coluna, como no Go (encostava na linha da direita)
+  assert.match(rule(grid, '.mark'), /width: 1px;\s*padding: 0 6px;\s*text-align: center;/);
+  const all = `${appCss()}\n${grid}`;
+  assert.doesNotMatch(all, /(outline|border): [^;]*var\(--accent\)|\n\s*color: var\(--accent\);|border-bottom-color: var\(--accent\)/);
+  assert.match(rule(css('./app.css'), '.tabs button.active'), /border-bottom-color: var\(--mark\);/);
 });
 
 // revisao 30/11: botoes sem negrito e com a borda dentro da largura; o nome que ordena a coluna com o foco visivel

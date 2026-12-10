@@ -9,8 +9,25 @@
     t, fmt, search, onSearch, scope, setScope, limit, setLimit, openColumns, everywhere, showOnly, found, openFound,
     filters, setFilters, grid = $bindable(), cell = $bindable(), selectedTable, shownColumns, shownRows, nullText,
     showStatus, showError, gridActions, columns, hidden, markedRows, toggleMark, dataExtra, dataSort, sortBy, rowCount,
-    rows, range, matchCount, offset, busy, goPage, onlyMarked = $bindable(),
+    rows, range, matchCount, offset, shownOffset, busy, goPage, onlyMarked = $bindable(), waiting, columnsOf,
   } = $props();
+  // a linha de baixo (d): a espera, as marcadas, Todas as tabelas, a pagina; e ", N marcadas"
+  const info = $derived(
+    (waiting && !everywhere
+      ? t('data.loading', { table: waiting })
+      : showOnly
+        ? t('data.showing', { table: selectedTable, shown: fmt(markedRows.length), total: fmt(rowCount) })
+        : everywhere
+          ? !found ? t('found.searching') : found.tables ? t('found.summary', { count: fmt(found.tables.length) }) : ''
+          : search.trim() || filters.length
+            ? rows.length
+              ? t('data.rangeMatches', { ...range, matching: fmt(matchCount) })
+              : t('data.showingMatches', { table: columnsOf, shown: fmt(rows.length), matching: fmt(matchCount) })
+            : rows.length
+              ? t('data.range', { ...range, total: fmt(rowCount) })
+              : t('data.showing', { table: columnsOf, shown: fmt(rows.length), total: fmt(rowCount) })) +
+      (markedRows.length && (everywhere || !waiting) ? t('marks.count', { count: fmt(markedRows.length) }) : ''),
+  );
 </script>
 
       <!-- Linhas [100]: na linha da busca da aba Dados (a aba SQL, como no Python, usa o mesmo limite sem mostrar o seletor) -->
@@ -41,7 +58,7 @@
             type="search"
             value={search}
             oninput={onSearch}
-            onkeydown={(e) => e.key === 'Enter' && onSearch(e)}
+            onkeydown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && onSearch(e)}
             aria-label={t('search.label')}
             placeholder={t('search.placeholder')}
           />
@@ -80,8 +97,10 @@
           </div>
         {/if}
         <!-- table: larguras arrastadas a mao valem ate trocar de tabela (a grade e a mesma, so atualiza) -->
+        <!-- table: a tabela das linhas na tela (chega com elas): outra tabela mede as larguras nas linhas dela -->
         <Grid
-          table={selectedTable}
+          table={columnsOf}
+          first={showOnly ? 1 : shownOffset + 1}
           bind:this={grid}
           bind:selected={cell}
           columns={shownColumns}
@@ -100,32 +119,19 @@
         />
         {/if}
         <!-- (d) "{tabela}: linhas 1 a 100 de 36.804" (com busca ou filtro, "de N encontradas"; pagina vazia: "mostrando 0
-             de Y") e ", N marcadas", com as paginas ◀ ▶; em Todas as tabelas, o resumo. A direita, so com marcas, a caixa
-             "So as marcadas" (= Exibir > So as linhas marcadas) -->
+             de Y") e ", N marcadas"; em Todas as tabelas, o resumo. Dono 09/12: a linha tem sempre a altura dos botoes (a
+             grade nao muda de altura); o texto a esquerda, nunca cortado (longo, quebra); a direita, fixas, a caixa "So as
+             marcadas" (so com marcas; = Exibir > So as linhas marcadas) e as paginas ◀ ▶, desabilitadas sem pagina -->
         <p class="table-info">
-          <span>
-            {#if showOnly}
-              {t('data.showing', { table: selectedTable, shown: fmt(markedRows.length), total: fmt(rowCount) })}
-            {:else if everywhere}
-              {!found ? t('found.searching') : found.tables ? t('found.summary', { count: fmt(found.tables.length) }) : ''}
-            {:else if search.trim() || filters.length}
-              {rows.length
-                ? t('data.rangeMatches', { ...range, matching: fmt(matchCount) })
-                : t('data.showingMatches', { table: selectedTable, shown: fmt(rows.length), matching: fmt(matchCount) })}
-            {:else}
-              {rows.length ? t('data.range', { ...range, total: fmt(rowCount) }) : t('data.showing', { table: selectedTable, shown: fmt(rows.length), total: fmt(rowCount) })}
-            {/if}{markedRows.length ? t('marks.count', { count: fmt(markedRows.length) }) : ''}
-            {#if !showOnly && !everywhere}
-              <!-- paginas do tamanho de Linhas; desabilitadas na ponta -->
-              <span class="pages">
-                <button type="button" class="secondary" title={t('page.previous')} aria-label={t('page.previous')} disabled={busy || offset === 0} onclick={() => goPage(-1)}>◀</button>
-                <button type="button" class="secondary" title={t('page.next')} aria-label={t('page.next')} disabled={busy || offset + rows.length >= matchCount} onclick={() => goPage(1)}>▶</button>
-              </span>
-            {/if}
-          </span>
+          <span class="info-text">{info}</span>
           {#if markedRows.length}
             <label class="only-marked"><input type="checkbox" checked={showOnly} onchange={(e) => (onlyMarked = e.currentTarget.checked)} />{t('marks.only')}</label>
           {/if}
+          <!-- paginas do tamanho de Linhas; desabilitadas na ponta -->
+          <span class="pages">
+            <button type="button" class="secondary" title={t('page.previous')} aria-label={t('page.previous')} disabled={showOnly || everywhere || busy || offset === 0} onclick={() => goPage(-1)}>◀</button>
+            <button type="button" class="secondary" title={t('page.next')} aria-label={t('page.next')} disabled={showOnly || everywhere || busy || offset + rows.length >= matchCount} onclick={() => goPage(1)}>▶</button>
+          </span>
         </p>
 
 <style>
@@ -135,6 +141,12 @@
     flex-shrink: 0;
     align-items: center;
     gap: 6px;
+    color: var(--text); /* revisao 07/12: "Linhas" e o numero no texto normal, como nas outras 3 (era cinza e negrito) */
+  }
+
+  .limit label {
+    color: inherit;
+    font-weight: 400;
   }
 
   /* o select do Chromium ignora line-height (com 3 px ficava 1,4 px mais alto): 2,4 px em cima e embaixo da a altura
@@ -147,9 +159,19 @@
   /* paginas ◀ ▶ logo depois da contagem, do tamanho dos botoes das linhas das abas */
   .pages {
     display: inline-flex;
+    flex-shrink: 0;
     gap: 4px;
-    margin-left: 10px;
-    vertical-align: middle;
+  }
+
+  /* aba Dados: 6 px fixos entre a grade e a linha de baixo (main tem gap 8 px); a sobra fica embaixo dela */
+  .table-info {
+    margin-top: -2px;
+  }
+
+  .info-text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere; /* nome sem espaco quebra em qualquer letra, como no Python (omp 09/12) */
   }
 
   .pages button {
@@ -225,7 +247,7 @@
     align-items: center;
     gap: 6px;
     padding: 2px 4px 2px 10px;
-    border: 1px solid var(--accent);
+    border: 1px solid var(--mark);
     border-radius: 999px;
     background: var(--row-hover);
     color: var(--text);

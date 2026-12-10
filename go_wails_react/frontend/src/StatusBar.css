@@ -44,7 +44,7 @@
   min-width: 20px;
   padding: 0 6px;
   text-align: center;
-  color: var(--accent-text);
+  color: var(--bg); /* escuro sobre o vermelho claro do tema escuro, claro sobre o vermelho do tema claro */
   background: var(--error);
   border-radius: 999px;
 }

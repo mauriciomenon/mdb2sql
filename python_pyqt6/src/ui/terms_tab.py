@@ -80,6 +80,7 @@ class TermsTab:
         self._copy_menu_on(self.terms_summary)
         # tabelas com acerto "tabela (n)" (como a busca em todas as tabelas) e a grade da escolhida
         self.terms_found = QListWidget()
+        self.terms_found.setAlternatingRowColors(True)  # listras como as outras listas
         self._t(self.terms_found.setAccessibleName, "search.found_name")
         self.terms_found.currentItemChanged.connect(
             lambda item, _previous: self._show_term_table(item.data(Qt.ItemDataRole.UserRole) if item else "")
@@ -92,7 +93,7 @@ class TermsTab:
         self._copy_menu_on(self.terms_info)
         results = ResultArea(Qt.Orientation.Horizontal)
         results.addWidget(self.terms_found)
-        results.addWidget(self.terms_table)
+        results.addWidget(self.terms_table.box)
         results.setStretchFactor(1, 1)
         results.setSizes([260, 900])
         for label in (self.terms_summary, self.terms_info):
@@ -269,7 +270,7 @@ class TermsTab:
 
     def _clear_terms(self) -> None:
         # sem resultado: lista, grade, resumo e nao encontrados vazios (a caixa dos termos fica)
-        self.terms_result = None
+        self.terms_result, self.terms_loading = None, ""
         self._terms_request += 1
         self.terms_found.blockSignals(True)
         self.terms_found.clear()
@@ -297,12 +298,14 @@ class TermsTab:
         query, params = table_hits(self.terms_result, table)
         manager, limit = self.manager, self.limit_combo.currentData()
         self._terms_request += 1
+        self.terms_loading = table  # a grade fica; "Carregando" so depois de 1 s, como na aba Dados (_show_busy)
         self._run(self._terms_request, lambda _report: (table, manager.fetch_rows(query, params, limit)),
                   self._on_term_rows, self._on_term_rows_error)
 
     def _on_term_rows(self, request_id: int, result: object) -> None:
         if request_id != self._terms_request or self.terms_result is None:
             return
+        self.terms_loading = ""
         table, rows = result  # type: ignore[misc]
         # so as colunas da tabela, com os nomes dela (sem coluna Termo: BRIEF 19 d)
         self.terms_model.set_rows(rows, self.terms_result["columns"][table])
@@ -313,6 +316,8 @@ class TermsTab:
 
     def _on_term_rows_error(self, request_id: int, message: str) -> None:
         if request_id == self._terms_request:
+            self.terms_loading = ""
+            self.terms_info.clear()  # sai o "Carregando" da grade que nao veio
             self._set_message(self.status_label, tr("status.error", message=message), error=True)
 
     def copy_term_hits(self) -> None:

@@ -14,7 +14,7 @@
         aria-label={t('tables.filter', { count: fmt(tables.length) })}
         bind:value={tableText}
         oninput={onTableFilter}
-        onkeydown={(e) => e.key === 'Enter' && onTableFilter(e)}
+        onkeydown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && onTableFilter(e)}
         placeholder={t('tables.filter', { count: fmt(tables.length) })}
         disabled={tables.length === 0}
       />
@@ -26,11 +26,13 @@
         tabindex="0"
         aria-label={t('tables.list')}
         aria-activedescendant={visibleTables.includes(selectedTable) ? `table-${visibleTables.indexOf(selectedTable)}` : undefined}
+        aria-describedby={tables.length ? 'table-head' : undefined}
         onkeydown={tableKey}
       >
-        <!-- como a lista do Zig: colunas Tabela e Linhas (o titulo fica no alto enquanto a lista rola) -->
+        <!-- como a lista do Zig: colunas Tabela e Linhas (o titulo fica no alto enquanto a lista rola); o leitor de tela
+             ouve os titulos como descricao da lista (aria-describedby), nao como uma opcao -->
         {#if tables.length}
-          <div class="table-head" aria-hidden="true"><span>{t('tables.name')}</span><span>{t('tables.rows')}</span></div>
+          <div class="table-head" id="table-head" aria-hidden="true"><span>{t('tables.name')}</span><span>{t('tables.rows')}</span></div>
         {/if}
         {#each visibleTables as name, i (name)}
           <div
@@ -66,55 +68,66 @@
     cursor: col-resize;
   }
 
-  /* lista de tabelas: nome inteiro (quebra a linha, nada cortado) e as linhas a direita, rola so na vertical */
+  /* lista de tabelas com o mesmo padrao das grades (dono 05/12): moldura, base e listra, linha tenue nas duas
+     direcoes, mesma altura de linha e mesmo cabecalho. Duas colunas (nome | linhas) alinhadas em todas as linhas */
   .table-list {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) max-content;
+    align-content: start;
     flex: 1;
     min-height: 0;
-    padding: 0 4px 4px;
     overflow: auto;
-    background: var(--surface);
+    background: var(--list);
     border: 1px solid var(--border);
     border-radius: 4px;
+    line-height: 20px; /* 27 px a linha com a borda (28 o cabecalho), como a grade, Go e Zig */
+  }
+
+  .table-head,
+  .table-list [role='option'] {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    white-space: nowrap;
   }
 
   /* titulos Tabela | Linhas, presos no alto da lista */
   .table-head {
     position: sticky;
     top: 0;
-    display: flex;
-    gap: 12px;
-    margin-bottom: 4px;
-    padding: 6px 6px 4px;
     background: var(--surface);
-    border-bottom: 1px solid var(--border);
-    color: var(--muted);
-    font-size: inherit;
     font-weight: 600;
   }
 
-  .table-list .name {
-    min-width: 0;
+  .table-head span {
+    padding: 3px var(--cell-x, 10px);
+    border-bottom: 2px solid var(--border);
   }
 
-  .table-head span:last-child,
-  .table-list .rows {
-    margin-left: auto;
+  .table-list [role='option'] span {
+    padding: 3px var(--cell-x, 10px);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .table-list .rows,
+  .table-head span:last-child {
+    border-left: 1px solid var(--line);
+    text-align: right;
     font-variant-numeric: tabular-nums;
   }
 
   .table-list:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--mark);
     outline-offset: 1px;
   }
 
   .table-list [role='option'] {
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
-    padding: 4px 6px;
-    border-radius: 4px;
-    white-space: nowrap;
     cursor: pointer;
+  }
+
+  /* o titulo e o 1o filho: a 1a tabela fica na base e a 2a na listra, como as linhas da grade */
+  .table-list [role='option']:nth-child(odd) {
+    background: var(--row-alt);
   }
 
   .table-list [role='option']:hover {

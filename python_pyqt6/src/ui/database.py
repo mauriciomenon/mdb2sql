@@ -85,8 +85,8 @@ class DatabaseFile:
             self._cancel_box.reject()  # a abertura terminou com a pergunta na tela: nada mais a cancelar
 
     def _update_open_typed(self) -> None:
-        # Abrir o caminho digitado: so com algo no campo e fora de uma abertura (como no Tauri)
-        self.open_typed_action.setEnabled(self._opening is None and bool(self.path_edit.text().strip()))
+        # Abrir o caminho digitado: so com algo no campo (so aspas e vazio, como para o Enter) e fora de uma abertura
+        self.open_typed_action.setEnabled(self._opening is None and bool(self.path_edit.text().strip().strip('"')))
 
     def cancel_open_box(self, name: str) -> QMessageBox:
         """A pergunta do Esc durante a abertura (sem abrir): Sim cancela; Nao (padrao: Enter, Esc e o X) continua."""
@@ -175,6 +175,7 @@ class DatabaseFile:
             manager, tables = open_database(saved or db_path, step, work_dir)
             return db_path, saved, manager, tables, source_key  # as contagens vem depois (_count_rows)
 
+        self.loading_name = self.terms_loading = ""  # a abertura mostra a espera na hora; a carga anterior nao vale
         self._run(self._db_request, task, self._on_database_loaded, self._on_database_error, progress)
 
     # Access convertido e salvo: lembrado entre execucoes (igual nas 4 versoes)
@@ -292,8 +293,7 @@ class DatabaseFile:
         return self.manager is not None and self.manager.converted is not None and not self.converted_saved
 
     def _drop_manager(self) -> None:
-        # fechar, abrir outro e reabrir (F5) nao perguntam: o convertido que nao foi salvo e apagado, com a linha no
-        # Log
+        # fechar, abrir outro e reabrir (F5) nao perguntam: o convertido que nao foi salvo e apagado, com a linha no Log
         manager, source, discarded = self.manager, self.current_db_path, self.unsaved_conversion()
         self._counts_request += 1  # a contagem da coluna Linhas para antes de fechar (release espera por ela)
         if manager is None:
@@ -315,6 +315,7 @@ class DatabaseFile:
         self._found_request += 1
         self.found_list.clear()
         self.table_load_timer.stop()
+        self.loading_name = ""  # sem "Carregando <tabela>" do banco fechado (as larguras: _reset_view)
         self.manager = None
         self.current_db_path = None
         self.converted_saved = False
@@ -329,6 +330,7 @@ class DatabaseFile:
         self.table_list.blockSignals(True)
         self.table_list.clear()
         self.table_list.blockSignals(False)
+        self._show_filter_hint()
         self.stack.setCurrentWidget(self.empty_label)
         self.setWindowTitle(app_title())
         self.status_label.clear()

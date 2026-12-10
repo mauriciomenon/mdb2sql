@@ -3,16 +3,15 @@ import { useMemo } from 'react';
 import './DataTab.css';
 import type { AppCtx, WithSql } from './App';
 import type { Filter, Row } from './types';
-import { filterLabel, getWailsBridge, NO_ROWS, progressText, ROW_LIMITS, rowKey, SCOPES } from './logic';
+import { filterLabel, getWailsBridge, NO_ROWS, nullableText, progressText, ROW_LIMITS, rowKey, SCOPES } from './logic';
 import { Grid } from './Grid';
-import { SchemaTable } from './SchemaTab';
 
 export function useTable(app: WithSql) {
   const { filters, hidden, hits, limit, loadedFind, markedRows, marks, num, onlyMarked, page, result } = app;
   const { rowCount, rows, schema, scope, selectedTable, setFilters, setHidden, setLimit, setMarks, setPage } = app;
   const { setRowCount, setRows, setSchema, setScope, setSel, setSelectedTable, setShownFind, setShownTable } = app;
   const { setSort, setView, setWidths, shownFind, shownTable, sortRef, tableReq, tables, tableSearch } = app;
-  const { t, termGrid, tn, view, widths, failAs, setError, runSql } = app;
+  const { lang, t, termGrid, tn, view, widths, failAs, setError, runSql, setWaiting } = app;
   const searchAll = scope === 'all' && view === 'data' && tableSearch !== '' && tables.length > 0;
   // the list of the search typed now only (the effect above clears an older one after this render)
   const shownHits = hits?.search === tableSearch ? hits.tables : null;
@@ -38,14 +37,15 @@ export function useTable(app: WithSql) {
     const tableFilters = keep ?? [];
     const req = ++tableReq.current;
     loadedFind.current = find;
+    // the wait shows only after 1 s, as Python and Zig (owner 07/12: it only says the program did not freeze)
+    setWaiting((w) => (w ? tableName : w));
+    const wait = setTimeout(() => req === tableReq.current && setWaiting(tableName), 1000);
     try {
       setError('');
       setSelectedTable(tableName);
       setSel(null);
       setFilters(tableFilters);
       if (!keep) {
-        setHidden(new Set());
-        setWidths({});
         sortRef.current = null; // another table: its own order
         setSort(null);
       }
@@ -57,6 +57,12 @@ export function useTable(app: WithSql) {
         bridge.GetTableSchema ? bridge.GetTableSchema(tableName) : Promise.resolve([]),
       ]);
       if (req !== tableReq.current) return;
+      // another table (or file): measured again on its rows (Grid), not on the old ones; its columns all shown (the
+      // old grid keeps its hidden ones until now, as Python)
+      if (!keep || tableName !== shownTable) {
+        setWidths({});
+        setHidden(new Set());
+      }
       setRows(data ?? []); // Go sends null for an empty table
       setRowCount(count);
       setSchema(cols ?? []);
@@ -65,6 +71,9 @@ export function useTable(app: WithSql) {
       setPage(pageNo);
     } catch (err) {
       if (req === tableReq.current) failAs('status.tableError', err); // "Error loading table: ...", as Python
+    } finally {
+      clearTimeout(wait);
+      if (req === tableReq.current) setWaiting('');
     }
   }
 
@@ -109,11 +118,19 @@ export function useTable(app: WithSql) {
     const keys = new Set(shownMarked.map((r) => rowKey(r, tableColumns)));
     return [...shownMarked, ...rows.filter((r) => !keys.has(rowKey(r, tableColumns)))];
   }, [onlyShown, shownMarked, rows, tableColumns]);
+  // the Schema tab is a grid as the others (Python, Tauri): its cells are chosen, copied and have the cell menu
+  const schemaGrid = useMemo(() => {
+    const heads = [t('schema.column'), t('schema.type'), t('schema.nullable')];
+    return { heads, rows: schema.map((c) => ({ [heads[0]]: c.name, [heads[1]]: c.type, [heads[2]]: nullableText(c.null, t) })) };
+  }, [schema, lang]); // t is new at every render: the language is what changes the heads
   const gridColumns = useMemo(
-    () => (view === 'sql' ? (result?.columns ?? []) : view === 'terms' ? (termGrid?.columns ?? []) : tableColumns),
-    [view, result, termGrid, tableColumns],
+    () => (view === 'sql' ? (result?.columns ?? []) : view === 'terms' ? (termGrid?.columns ?? []) : view === 'schema' ? schemaGrid.heads : tableColumns),
+    [view, result, termGrid, tableColumns, schemaGrid],
   );
-  const gridRows = useMemo(() => (view === 'sql' ? (result?.rows ?? []) : view === 'terms' ? (termGrid?.rows ?? []) : dataRows), [view, result, termGrid, dataRows]);
+  const gridRows = useMemo(
+    () => (view === 'sql' ? (result?.rows ?? []) : view === 'terms' ? (termGrid?.rows ?? []) : view === 'schema' ? schemaGrid.rows : dataRows),
+    [view, result, termGrid, dataRows, schemaGrid],
+  );
   // hidden columns only leave the Data grid: search, copy row and exports still use every column
   const shownColumns = useMemo(() => (view === 'data' ? gridColumns.filter((c) => !hidden.has(c)) : gridColumns), [view, gridColumns, hidden]);
   // numeric columns are right-aligned, header included (cells: by their value type). A DECIMAL comes as text with its
@@ -124,7 +141,8 @@ export function useTable(app: WithSql) {
   );
   const numericCols = useMemo(() => new Set(gridColumns.filter((c) => decimalCols.has(c) || gridRows.some((r) => typeof r[c] === 'number'))), [gridColumns, gridRows, decimalCols]);
   const hiddenCount = gridColumns.length - shownColumns.length;
-  // a column resized by hand keeps its width and cuts its cells (no "..."); the others fit their content
+  // owner 07/12: another page or order changes no Data width (measured when the table opens, Grid); a column with a
+  // width keeps it and cuts its cells (no "..."), as one resized by hand
   const colStyle = (col: string): React.CSSProperties | undefined => {
     const w = view === 'data' ? widths[col] : undefined;
     return w ? { width: w, minWidth: w, maxWidth: w, overflow: 'hidden' } : undefined;
@@ -155,17 +173,16 @@ export function DataBar({ app }: { app: AppCtx }) {
           no search of the result there) */}
       {view === 'data' && selectedTable && (
       <div className="content-bar">
-        <h2>{selectedTable}</h2>
         <input
           ref={searchRef}
           type="search"
           className="search"
-          placeholder={t('search.label')}
+          placeholder={t('search.placeholder')}
           aria-label={t('search.label')}
           title={t('search.tip')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && setTableSearch(search.trim())}
+          onKeyDown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && setTableSearch(search.trim())}
         />
         <div className="tabs" role="radiogroup" aria-label={t('scope.label')}>
           {SCOPES.map((s) => (
@@ -214,15 +231,26 @@ export function DataBar({ app }: { app: AppCtx }) {
 // the grid area of the Data, Schema and SQL tabs (or the All tables list) and the line under it
 export function TableView({ app }: { app: AppCtx }) {
   const { filters, limit, num, page, progress, result, rowCount, searching, selectedTable, setOnlyMarked } = app;
-  const { shownFind, shownTable, t, tableSearch, tn, view, viewName, gridRows, loadTable, markCount, narrowed } = app;
+  const { shownFind, shownTable, t, tableSearch, tn, view, viewName, gridRows, loadTable, markCount, narrowed, waiting } = app;
+  const turnPage = (to: number) => loadTable(shownTable, limit, filters, shownFind, to);
   const { onlyShown, openHit, pageText, searchAll, shownColumns, shownHits, gridKeys } = app;
   if (view !== 'sql' && view !== 'terms' && !selectedTable) return <p className="empty center">{t('empty.noTable')}</p>;
+  const infoText =
+    view === 'sql'
+      ? result ? tn('info.sql', result.rows.length, result.rows.length) + (result.more ? t('info.sqlLimit', limit) : '') : ''
+      : searchAll
+        ? shownHits ? tn('info.searchAll', shownHits.length, shownHits.length, tableSearch) : searching ? progressText(t('job.searching'), progress, t) : ''
+        : waiting && view === 'data'
+          ? t('status.loadingTable', waiting)
+          : pageText() + (markCount > 0 ? tn('mark.count', markCount, markCount) : '');
+  const pages = view === 'data' && !searchAll && rowCount > 0;
   return (
     <>
       {/* tabIndex: the scroll area must be reachable and scrollable by keyboard */}
       {view !== 'terms' && (
       <div
         className="table-container"
+        style={searchAll ? { overflowX: 'auto' } : undefined} // the All tables list: no empty bar under it (omp 09/12)
         tabIndex={0}
         role="region"
         aria-label={t('grid.region', view === 'sql' ? t('sql.result') : selectedTable, viewName(view))}
@@ -244,8 +272,6 @@ export function TableView({ app }: { app: AppCtx }) {
           ) : (
             <p className="empty">{t('sidebar.noMatch')}</p>
           ))
-        ) : view === 'schema' ? (
-          <SchemaTable app={app} />
         ) : (
           <Grid app={app} />
         )}
@@ -254,29 +280,25 @@ export function TableView({ app }: { app: AppCtx }) {
       </div>
       )}
 
-      {view !== 'terms' && (
+      {(view === 'data' || view === 'sql') && (
+        // owner 09/12: the line keeps its height (the grid never changes height): the text on the left, never cut with
+        // "..."; "Only marked" and the pages fixed on the right, disabled when there is no page to turn (as Python, Zig)
         <footer className="info">
-          {/* with marked rows: their count, and on the right the discreet "Only marked" (View > Only marked rows) */}
+          <span className="info-text">{infoText}</span>
+          {/* with marked rows: their count, and the discreet "Only marked" (View > Only marked rows) */}
           {view === 'data' && !searchAll && markCount > 0 && (
             <label className="only-marked">
               <input type="checkbox" checked={onlyShown} onChange={(e) => setOnlyMarked(e.target.checked)} />
               {t('mark.only')}
             </label>
           )}
-          {view === 'sql'
-            ? result && tn('info.sql', result.rows.length, result.rows.length) + (result.more ? t('info.sqlLimit', limit) : '')
-            : searchAll
-              ? shownHits
-                ? tn('info.searchAll', shownHits.length, shownHits.length, tableSearch)
-                : searching && progressText(t('job.searching'), progress, t)
-              : pageText() + (markCount > 0 ? tn('mark.count', markCount, markCount) : '')}
           {/* pages of the Data tab (standard 13h): previous and next, disabled at the ends */}
-          {view === 'data' && !searchAll && rowCount > 0 && (
+          {view === 'data' && (
             <span className="pager">
-              <button aria-label={t('page.prev')} title={t('page.prev')} disabled={page === 0} onClick={() => loadTable(shownTable, limit, filters, shownFind, page - 1)}>
+              <button aria-label={t('page.prev')} title={t('page.prev')} disabled={!pages || page === 0} onClick={() => turnPage(page - 1)}>
                 ◀
               </button>
-              <button aria-label={t('page.next')} title={t('page.next')} disabled={(page + 1) * limit >= rowCount} onClick={() => loadTable(shownTable, limit, filters, shownFind, page + 1)}>
+              <button aria-label={t('page.next')} title={t('page.next')} disabled={!pages || (page + 1) * limit >= rowCount} onClick={() => turnPage(page + 1)}>
                 ▶
               </button>
             </span>

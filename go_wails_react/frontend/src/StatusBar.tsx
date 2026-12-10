@@ -1,5 +1,5 @@
 // Status bar and Log panel: every status and error goes to the log; the bar shows the last one
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import './StatusBar.css';
 import type { AppCtx, State } from './App';
 import type { LogLevel } from './types';
@@ -64,7 +64,7 @@ export function useStatus(app: State) {
   };
   const copyLog = () => copyText(logLines.map((e) => e.line).join('\r\n'), t('copied.log'));
   // log collapsed: the most important unread line (error, then warning) takes the status bar
-  const shownStatus = logOpen ? { text: error || status, tip: undefined, level: error ? 'error' : 'info', unread: 0 } : statusLine(logLines, readMark, status, error);
+  const shownStatus = statusLine(logLines, logOpen ? logLines.length : readMark, status, error);
   return { addLog, setStatus, setError, logCount, toggleLog, copyText, fail, failAs, warn, cancelJob, copyLog, shownStatus };
 }
 
@@ -115,6 +115,16 @@ export function LogPanel({ app }: { app: AppCtx }) {
 // the status bar: the status or the unread error, the hidden columns and the reader of the file
 export function StatusBar({ app }: { app: AppCtx }) {
   const { converted, job, logOpen, progress: p, setMenu, setOpenMenu, source, t, tn, toggleLog, hiddenCount, cancelJob } = app;
+  const waiting = app.waiting || app.termsWaiting; // a table of the Data or the Advanced Search tab past 1 s
+  // owner 09/12: the SQL and the All tables search show the bar after 1 s too, as the other three
+  const working = app.querying || app.searching;
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    setLate(false);
+    if (!working) return;
+    const timer = setTimeout(() => setLate(true), 1000);
+    return () => clearTimeout(timer);
+  }, [working]);
   // a file opening (decision 5): its text and progress here, the screen free, and a text-like Cancel that cancels at
   // once (Esc asks first). Go sends the index (from 0) of the table it converts: the text counts 1..N, as the others
   const load = job?.kind === 'load' && job.what ? job : null;
@@ -144,6 +154,7 @@ export function StatusBar({ app }: { app: AppCtx }) {
         {shownStatus.text}
       </p>
       {job?.kind === 'load' && <progress className="open-progress" aria-label={shownStatus.text} max={p?.total || undefined} value={p?.total ? p.done : undefined} />}
+      {!job && (waiting || late) && <progress className="open-progress" aria-label={waiting ? t('status.loadingTable', waiting) : t(app.searching ? 'job.searching' : 'job.loading')} />}
       {job?.kind === 'load' && !job.switched && (
         <button className="open-cancel" onClick={cancelJob}>
           {t('job.cancel')}

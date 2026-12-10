@@ -23,54 +23,35 @@ const ABOUT = {
   runtime: 'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0',
   tools: 'SQLite 3.50.4, DuckDB 1.4.2, mdbtools 1.0.1',
   author: 'Mauricio Menon',
-  links: [
-    ['GitHub', 'https://github.com/mauriciomenon/mdb2sql'],
-    ['GitLab', 'https://gitlab.com/mauricio.menon/mdb2sql'],
-  ],
+  links: [['GitHub', 'https://github.com/mauriciomenon/mdb2sql'],
+    ['GitLab', 'https://gitlab.com/mauricio.menon/mdb2sql']],
 };
 const opened = (path, tables, extra = {}) => ({ tables, path, file: path, source: 'DuckDB', converted: false, beside: null, ...extra });
 // pagina da aba Dados: as linhas de `all` a partir de offset e as marcadas (pelas identidades que a tela mandou)
 const page = (all, ids, { limit = 100, offset = 0, marked = [] } = {}) => ({
-  rows: all.slice(offset, offset + limit),
-  ids: ids.slice(offset, offset + limit),
-  marked: all.filter((_, i) => marked.includes(ids[i])),
-  marked_ids: ids.filter((id) => marked.includes(id)),
+  rows: all.slice(offset, offset + limit), ids: ids.slice(offset, offset + limit),
+  marked: all.filter((_, i) => marked.includes(ids[i])), marked_ids: ids.filter((id) => marked.includes(id)),
 });
 const TWO = () => [{ ID: 1, NAME: 'a' }, { ID: 2, NAME: 'b' }];
 
 function freshBackend() {
   return {
-    startup_path: () => 'C:\\db\\t.duckdb',
-    display_warning: () => null,
-    clean_stale: () => 0,
-    file_key: () => null,
-    save_setting: () => null,
-    load_database: ({ dbPath }) => opened(dbPath, ['ALPHA', 'BETA']),
-    table_rows: hold('table_rows'),
-    close_database: () => null,
+    startup_path: () => 'C:\\db\\t.duckdb', display_warning: () => null, clean_stale: () => 0, file_key: () => null,
+    save_setting: () => null, load_database: ({ dbPath }) => opened(dbPath, ['ALPHA', 'BETA']),
+    table_rows: hold('table_rows'), close_database: () => null,
     get_table_schema: () => [
-      { name: 'ID', type: 'INTEGER', null: 'NO' },
-      { name: 'NAME', type: 'VARCHAR', null: 'YES' },
+      { name: 'ID', type: 'INTEGER', null: 'NO' }, { name: 'NAME', type: 'VARCHAR', null: 'YES' },
     ],
-    get_table_data: (args) => page(TWO(), [1, 2], args),
-    get_row_count: () => 2,
-    search_all_tables: () => [],
+    get_table_data: (args) => page(TWO(), [1, 2], args), get_row_count: () => 2, search_all_tables: () => [],
     run_sql: () => ({ columns: [{ name: 'n', type: 'INTEGER' }], rows: [{ n: 1 }], truncated: false }),
     search_terms: hold('search_terms'),
     terms_rows: () => ({ columns: [{ name: 'ID', type: 'INTEGER' }, { name: 'NAME', type: 'VARCHAR' }], rows: [{ ID: 1, NAME: 'a' }], total: 1 }),
-    cancel_terms: () => null,
-    cancel_export: () => null,
-    open_dir: () => 'C:\\Users\\u\\Downloads',
+    cancel_terms: () => null, cancel_export: () => null, open_dir: () => 'C:\\Users\\u\\Downloads',
     'plugin:dialog|open': () => null,
     'plugin:dialog|save': ({ options }) => `C:\\out\\${options.defaultPath.split('\\').pop()}`,
-    'plugin:dialog|message': () => 'Yes',
-    'plugin:opener|open_url': () => null,
-    save_dialog: () => null,
-    export: () => ({ count: 1, sheets: 1 }),
-    export_existing: () => 0,
-    discard_converted: () => null,
-    exit_app: () => null,
-    about: () => ABOUT,
+    'plugin:dialog|message': () => 'Yes', 'plugin:opener|open_url': () => null, save_dialog: () => null,
+    export: () => ({ count: 1, sheets: 1 }), export_existing: () => 0, discard_converted: () => null,
+    exit_app: () => null, about: () => ABOUT,
   };
 }
 const backend = {};
@@ -82,10 +63,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   }),
 }));
 vi.mock('@tauri-apps/api/event', () => ({
-  listen: vi.fn(async (name, handler) => {
-    handlers[name] = handler;
-    return () => {};
-  }),
+  listen: vi.fn(async (name, handler) => ((handlers[name] = handler), () => {})),
 }));
 vi.mock('@tauri-apps/api/webview', () => ({
   getCurrentWebview: () => ({
@@ -155,6 +133,8 @@ async function openPath(path) {
   await fireEvent.submit(pathField().closest('form'));
 }
 const dataGrid = (table = 'ALPHA') => screen.getByRole('region', { name: `Rows of ${table}` });
+// os nomes dos cabecalhos da aba Dados como aparecem: a seta escondida (lugar reservado, dono 07/12) nao conta
+const heads = () => [...dataGrid().querySelectorAll('th[data-c]')].map((th) => th.textContent.replace(th.querySelector('.arrow-place.off')?.textContent ?? '', '').trim());
 const cell = (grid, text) => [...grid.querySelectorAll('td[data-c]')].find((td) => td.textContent === text);
 // a linha de baixo da aba Dados, sem os botoes de pagina e sem a caixa "So as marcadas"
 const tableInfo = () => {
@@ -185,8 +165,16 @@ beforeEach(() => {
   for (const k of Object.keys(handlers)) delete handlers[k];
   for (const k of Object.keys(backend)) delete backend[k];
   Object.assign(backend, freshBackend());
-  window.__MDB2SQL_SETTINGS__ = {};
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en' }; // os testes leem os textos em ingles
   localStorage.clear();
+  vi.useRealTimers(); // um teste que falhou no meio nao deixa relogio falso nem medida falsa para o proximo
+  vi.restoreAllMocks();
+});
+
+test('with no saved language the app opens in Portuguese (owner 07/12)', async () => {
+  window.__MDB2SQL_SETTINGS__ = {};
+  await openApp(null);
+  await waitFor(() => expect(screen.getAllByText('Nenhum banco aberto').length).toBeGreaterThan(0));
 });
 
 // ---------- topo, abrir e fechar ----------
@@ -211,8 +199,7 @@ test('top bar: path field, Open... and Export...; Open... and File > Open... sho
   expect(pathField().compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await fireEvent.click(open);
   const box = last('plugin:dialog|open').options;
-  expect(box.title).toBe('Open database');
-  expect(box.defaultPath).toBe('C:\\Users\\u\\Downloads');
+  expect([box.title, box.defaultPath]).toEqual(['Open database', 'C:\\Users\\u\\Downloads']);
   expect(box.filters.map((f) => f.name)).toEqual(['All databases', 'Access (.accdb, .mdb)', 'SQLite (.sqlite, .sqlite3, .db)', 'DuckDB (.duckdb)', 'All files']);
   expect(box.filters[1].extensions).toEqual(['accdb', 'mdb']);
   await pick('File', 'Open...');
@@ -224,11 +211,9 @@ test('top bar: path field, Open... and Export...; Open... and File > Open... sho
   // abrindo: Abrir..., Exportar... e Arquivo > Abrir... desabilitados
   backend.load_database = hold('load_database');
   await openPath('C:\\db\\v.duckdb');
-  expect(open.disabled).toBe(true);
-  expect(within(header).getByRole('button', { name: 'Export...' }).disabled).toBe(true);
+  expect([open.disabled, within(header).getByRole('button', { name: 'Export...' }).disabled]).toEqual([true, true]);
   await pick('File');
-  expect(menuItem('Open...').disabled).toBe(true);
-  expect(menuItem('Open the typed path').disabled).toBe(true);
+  expect([menuItem('Open...').disabled, menuItem('Open the typed path').disabled]).toEqual([true, true]);
   await closeMenus();
   held.load_database[0].resolve(opened('C:\\db\\v.duckdb', ['ALPHA']));
   await waitFor(() => expect(open.disabled).toBe(false));
@@ -248,6 +233,11 @@ test('Enter in the path field opens the typed path; File > Open the typed path t
   await pick('File');
   expect(menuItem('Open the typed path').disabled).toBe(true);
   await closeMenus();
+  await fireEvent.input(pathField(), { target: { value: ' "" ' } }); // so aspas: campo vazio, como para o Enter (1.5.2)
+  await pick('File');
+  expect(menuItem('Open the typed path').disabled).toBe(true);
+  await closeMenus();
+  await fireEvent.input(pathField(), { target: { value: '   ' } });
   const loads = count('load_database');
   await fireEvent.submit(pathField().closest('form'));
   await waitFor(() => expect(count('plugin:dialog|open')).toBe(1));
@@ -392,7 +382,7 @@ test('File > Close closes the file, Copy all = Edit > Copy the whole log, both o
 
 // padrao item 20 e BRIEF secao 4: os atalhos sao os dos itens de menu (passam pelo mesmo comando e valem quando ele vale)
 test('keyboard shortcuts run the menu commands', async () => {
-  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lastSaveDir': 'D:\\saved' };
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.lastSaveDir': 'D:\\saved' };
   await openApp();
   await key('o', { ctrlKey: true });
   expect(count('plugin:dialog|open')).toBe(1);
@@ -497,17 +487,22 @@ test('with a dialog open or Alt held the window shortcuts do nothing', async () 
   await key('w', { ctrlKey: true });
   await key('q', { ctrlKey: true });
   await key('F5');
-  expect(count('close_database') + count('exit_app')).toBe(0);
-  expect(count('load_database')).toBe(1);
+  expect([count('close_database') + count('exit_app'), count('load_database')]).toEqual([0, 1]);
 });
 
 // ---------- sair e a pergunta do banco convertido ----------
 
 const convertedApp = async () => {
   backend.startup_path = () => 'C:\\db\\x.accdb';
-  backend.load_database = ({ dbPath }) => opened(dbPath, ['ALPHA', 'BETA'], { converted: /\.accdb$/.test(dbPath), source: 'ODBC → SQLite' });
+  backend.load_database = ({ dbPath }) => opened(dbPath, ['ALPHA', 'BETA'], { converted: /\.accdb$/.test(dbPath), source: 'Access ODBC' });
   await openApp();
 };
+// 1.5.2 (dono, foto 05/12): o Access convertido diz ", converted to SQLite" na barra e no Log, como nas outras 3
+test('a converted Access file says "converted to SQLite" in the status bar and in the Log', async () => {
+  await convertedApp();
+  expect(document.querySelector('.statusbar .source[title]').textContent).toBe('Opened via Access ODBC, converted to SQLite');
+  expect(await logText()).toMatch(/Opened via Access ODBC, converted to SQLite/);
+});
 const askButtons = () => [...dialog('ask').querySelectorAll('.actions > button')];
 // largura comum dos botoes de uma caixa: o maior texto nos 3 idiomas (sameSize, com o padding do botao)
 // padrao dos dialogos (decisao 2, 01/12): o maior texto nos 3 idiomas + 32 (no jsdom PAD + 6), nunca menos que os botoes
@@ -520,15 +515,13 @@ const widest = (keys, pad = PAD + 6) =>
 test('exit with an unsaved conversion asks Save / Back / Exit; Back, Esc and the X keep the app open', async () => {
   await convertedApp();
   await key('q', { ctrlKey: true });
-  await waitFor(() => expect(document.activeElement).toBe(askButtons()[0]));
+  await waitFor(() => expect(document.activeElement).toBe(askButtons()[2])); // dono 09/12: Enter = Sair sem salvar
   const ask = dialog('ask');
   expect(ask.open).toBe(true);
   expect(ask.querySelector('h2').textContent).toBe('Converted SQLite file');
   expect(ask.querySelector('p').textContent).toBe('The database converted from x was not saved. Save before exiting?');
   expect(askButtons().map((b) => [b.textContent, b.classList.contains('default'), b.classList.contains('close')])).toEqual([
-    ['Save', true, false],
-    ['Back', false, true],
-    ['Exit', false, false],
+    ['Save', false, false], ['Back', false, true], ['Exit', true, false],
   ]);
   expect(askButtons().map((b) => b.style.width)).toEqual(Array(3).fill(widest(['file.save', 'common.back', 'file.exit'])));
   expect(ask.querySelector('input[type="checkbox"]')).toBeNull();
@@ -572,7 +565,7 @@ test('exit during an opening waits for it: the exit question is about the databa
   await waitFor(() => expect(held.load_database).toHaveLength(1));
   await key('q', { ctrlKey: true });
   await waitFor(() => expect(count('cancel_open')).toBe(1));
-  held.load_database[0].resolve(opened('C:\\db\\n.accdb', ['ALPHA'], { converted: true, source: 'mdbtools → SQLite' }));
+  held.load_database[0].resolve(opened('C:\\db\\n.accdb', ['ALPHA'], { converted: true, source: 'mdbtools' }));
   await waitFor(() => expect(ask.open).toBe(true));
   expect([ask.querySelector('p').textContent, names()]).toEqual([question('n'), ['ALPHA']]);
   await fireEvent.click(askButtons()[1]);
@@ -866,7 +859,7 @@ test('File > Open starts in the default folder of the Preferences, never in the 
   backend.save_setting = ({ key, value }) => void (saved[key] = value);
   backend.open_dir = () => saved['mdb2sql.defaultDir'] || 'C:\\Users\\u\\Downloads';
   backend.startup_path = () => '';
-  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lastDir': 'C:\\tmp\\last' };
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.lastDir': 'C:\\tmp\\last' };
   await openApp(null);
   await pick('File', 'Open...');
   await waitFor(() => expect(count('plugin:dialog|open')).toBe(1));
@@ -905,9 +898,7 @@ test('exporting a searched table asks whole table or only the rows found; Cancel
   // padrao dos dialogos 01/12 (TA-A1..A4, decisoes 2 e 3): titulo Exportar e a pergunta; os 3 a direita (o 1o abre o
   // grupo da direita), nenhum em destaque (todos neutros), Tabela inteira e o padrao; o X = Cancelar
   expect(askButtons().map((b) => [b.textContent, b.classList.contains('default'), b.classList.contains('close'), b.classList.contains('secondary')])).toEqual([
-    ['Whole table', true, true, true],
-    ['Only the 1 row found', false, false, true],
-    ['Cancel', false, false, true],
+    ['Whole table', true, true, true], ['Only the 1 row found', false, false, true], ['Cancel', false, false, true],
   ]);
   expect(dialog('ask').querySelector('h2').textContent).toBe('Export');
   expect(dialog('ask').querySelector('p').textContent).toBe('Export the whole table or only the 1 row found?');
@@ -991,6 +982,25 @@ test('each export suggests its name and sends its request', async () => {
   expect(await run('All-tables search result (Excel)...')).toEqual(['C:\\db\\t_busca.xlsx', { scope: 'found', search: 'x', format: 'xlsx', path: 'C:\\out\\t_busca.xlsx' }]);
 });
 
+// PR 32 (bots): Ctrl+Enter na pesquisa da tabela e no filtro da lista roda so o SQL (como o Python); antes tambem
+// pesquisava a tabela ou filtrava a lista com a mesma tecla
+test('Ctrl+Enter in the table search or the table filter runs only the SQL', async () => {
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'SQL' }), { target: { value: 'SELECT 1 AS n' } });
+  await fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+  const search = screen.getByRole('searchbox', { name: 'Search the table' });
+  await fireEvent.input(search, { target: { value: 'x' } });
+  const before = count('get_table_data') + count('search_all_tables');
+  await fireEvent.keyDown(search, { key: 'Enter', ctrlKey: true });
+  const filter = screen.getByRole('searchbox', { name: /^Filter \d+ tables$/ });
+  await fireEvent.input(filter, { target: { value: 'AL' } });
+  await fireEvent.keyDown(filter, { key: 'Enter', ctrlKey: true });
+  await waitFor(() => expect(count('run_sql')).toBe(2));
+  await settle();
+  expect(count('get_table_data') + count('search_all_tables')).toBe(before);
+});
+
 // exportacoes de pasta (um CSV por tabela): o seletor de pasta, e uma pergunta so se algum arquivo ja existe ali
 test('folder exports pick a folder and ask once when files already exist', async () => {
   await openApp();
@@ -1063,6 +1073,8 @@ test('open: the list and the first table show before the row counts, which fill 
   await waitFor(() => expect(held.table_rows).toHaveLength(1));
   // padrao item 6 (= Zig): as colunas Tabela e Linhas
   expect([...document.querySelectorAll('.table-head span')].map((s) => s.textContent)).toEqual(['Table', 'Rows']);
+  const list = screen.getByRole('listbox', { name: 'Table list' }); // os titulos descrevem a lista (leitor de tela)
+  expect(document.getElementById(list.getAttribute('aria-describedby')).textContent).toBe('TableRows');
   expect([rowsCell('ALPHA'), rowsCell('BETA')]).toEqual(['', '']);
   const order = calls.map(([c]) => c);
   expect(order.indexOf('table_rows')).toBeGreaterThan(order.indexOf('get_table_data'));
@@ -1155,15 +1167,12 @@ test('About: the same lines in the 4 versions, then the two links', async () => 
   expect(last('about')).toEqual({ svelteVersion: expect.stringMatching(/^5\.\d+\.\d+/) });
   expect(about.querySelector('h2').textContent).toBe('About mdb2sql'); // TA-D2: o titulo do Python, Go e Zig
   expect([...about.querySelectorAll('p:not(.links)')].map((p) => p.textContent)).toEqual([
-    'MDB2SQL (Rust)',
-    'Version 1.3.0 - commit 0123456789abcdef0123456789abcdef01234567 - 2026-11-26',
-    'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0',
-    'Tools: SQLite 3.50.4, DuckDB 1.4.2, mdbtools 1.0.1',
-    'ODBC driver support, if installed.',
-    'Author: Mauricio Menon',
-    'License: GPLv2',
+    'MDB2SQL (Rust)', 'Version 1.3.0 - commit 0123456789abcdef0123456789abcdef01234567 - 2026-11-26',
+    'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0', 'Tools: SQLite 3.50.4, DuckDB 1.4.2, mdbtools 1.0.1',
+    'ODBC driver support, if installed.', 'Author: Mauricio Menon', 'License: GPLv2',
   ]);
-  expect(about.querySelector('.links').textContent.replace(/\s+/g, '')).toBe('GitHub/GitLab');
+  // 06/12 (foto): sem espaco antes da barra saia "GitHub/ GitLab"; o Go mostra "GitHub / GitLab"
+  expect(about.querySelector('.links').textContent.replace(/\s+/g, ' ').trim()).toBe('GitHub / GitLab');
   expect([...about.querySelectorAll('.links a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual(ABOUT.links);
   expect(about.querySelector('dl, .tagline, .version')).toBeNull();
   await fireEvent.click(within(about).getByRole('link', { name: 'GitLab' }));
@@ -1179,11 +1188,13 @@ test('another table updates the same grid, and the widths dragged by hand go bac
   await fireEvent.pointerDown(grip, { clientX: 200, pointerId: 1 });
   grip.onpointermove({ clientX: 260 });
   await settle();
-  expect(grid.querySelector('th[data-c="1"]').style.width).toMatch(/px$/);
+  const dragged = grid.querySelector('th[data-c="1"]').style.width;
+  expect(dragged).toMatch(/px$/);
   await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
   await waitFor(() => expect(dataGrid('BETA')).toBeTruthy());
   expect(dataGrid('BETA')).toBe(grid);
-  expect(grid.querySelector('th[data-c="1"]').style.width).toBe('');
+  const head = grid.querySelector('th[data-c="1"]'); // dono 07/12: medida de novo nas linhas da outra tabela
+  expect([head.style.width, head.style.width === dragged]).toEqual([`${head.getBoundingClientRect().width}px`, false]);
 });
 
 // dono 01/12: o Sobre tem o icone do app como o Python (72 x 72 a esquerda, no alto, antes do titulo e das linhas); o
@@ -1281,7 +1292,7 @@ test('Data search scope: a two-option selector by the field; its default in Sett
 });
 
 test('a saved default scope This table is where the search starts', async () => {
-  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.searchScope': 'table' };
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.searchScope': 'table' };
   await openApp();
   expect(screen.getByRole('radio', { name: 'This table' }).getAttribute('aria-checked')).toBe('true');
 });
@@ -1331,7 +1342,7 @@ test('All tables: a stale answer never shows and a failure ends the searching st
   };
   await type('a');
   await waitFor(() => expect(held.search_all_tables).toHaveLength(1));
-  expect(tableInfo()).toBe('Searching all tables');
+  expect(tableInfo()).toBe('Searching all tables'), expect([...document.querySelectorAll('.pages button')].map((b) => b.disabled)).toEqual([true, true]); // dono 09/12: no lugar, desabilitadas
   await type('b');
   await type('c');
   await waitFor(() => expect(held.search_all_tables).toHaveLength(3));
@@ -1418,47 +1429,66 @@ test('the Columns dialog never hides the last visible column and acts on the lis
   const actions = [...box.querySelectorAll('.actions > button')];
   expect(actions.map((b) => b.style.width)).toEqual(Array(3).fill(widest(['columns.showAll', 'columns.hideAll', 'common.close'])));
   const boxes = () => within(list).queryAllByRole('checkbox').map((c) => [c.closest('label').querySelector('span').textContent, c.checked, c.disabled]);
-  const headers = () => [...dataGrid().querySelectorAll('th[data-c]')].map((th) => th.textContent.trim());
   await fireEvent.click(within(box).getByRole('button', { name: 'Hide all' }));
   expect(boxes()).toEqual([['ID', true, true], ['NAME', false, false]]);
-  expect(headers()).toEqual(['ID']);
+  expect(heads()).toEqual(['ID']);
   await fireEvent.input(searchBox, { target: { value: 'na' } });
   expect(boxes()).toEqual([['NAME', false, false]]);
   await fireEvent.click(within(box).getByRole('button', { name: 'Show all' }));
-  expect(headers()).toEqual(['ID', 'NAME']);
+  expect(heads()).toEqual(['ID', 'NAME']);
   await fireEvent.input(searchBox, { target: { value: 'id' } });
   await fireEvent.click(within(box).getByRole('button', { name: 'Hide all' }));
-  expect(headers()).toEqual(['NAME']);
+  expect(heads()).toEqual(['NAME']);
   await fireEvent.input(searchBox, { target: { value: '' } });
   expect(boxes()).toEqual([['ID', false, false], ['NAME', true, true]]); // a ultima visivel: caixa desabilitada
   await fireEvent.click(within(list).getAllByRole('checkbox')[0]);
   expect(boxes()).toEqual([['ID', true, false], ['NAME', true, false]]);
-  expect(box.querySelector('.actions span').textContent).toBe('2 of 2 visible');
+  expect(box.querySelector('.col-top span').textContent).toBe('2 of 2 visible');
   await fireEvent.click(within(list).getAllByRole('checkbox')[1]);
   expect(boxes()).toEqual([['ID', true, true], ['NAME', false, false]]);
-  expect(headers()).toEqual(['ID']);
-  expect(box.querySelector('.actions span').textContent).toBe('1 of 2 visible');
+  expect(heads()).toEqual(['ID']);
+  expect(box.querySelector('.col-top span').textContent).toBe('1 of 2 visible');
 });
 
-// item 11: menu do cabecalho em toda grade: Ajustar coluna / todas; na aba Dados a lista das colunas (o clique alterna e
-// o menu fica aberto), sem ocultar a ultima; a borda do cabecalho arrasta a largura
+// item 11: menu do cabecalho: Ajustar coluna / todas; na aba Dados as colunas (sem ocultar a ultima); a borda arrasta
+// item 6 (teclado): setas na grade, nas abas, na barra de menus e num menu, como nas outras 3
+test('moves by the arrows in the grid, the tabs, the menu bar and a menu', async () => {
+  await openApp();
+  const key = (k, el = document.activeElement) => fireEvent.keyDown(el, { key: k });
+  const chosen = () => dataGrid().querySelector('td.selected')?.textContent;
+  await key('ArrowDown', dataGrid()); // sem celula escolhida: entra na primeira
+  expect(chosen()).toBe('1');
+  for (const k of ['ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowRight']) await key(k, dataGrid()); // nas bordas fica
+  expect(chosen()).toBe('b');
+  await key('ArrowRight', screen.getByRole('tab', { name: 'Data' }));
+  expect([document.activeElement.textContent, screen.getByRole('tab', { name: 'Schema' }).getAttribute('aria-selected')]).toEqual(['Schema', 'true']);
+  await key('ArrowDown', within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'File' })); // abre Arquivo e entra nele
+  expect(document.activeElement.textContent).toMatch(/^Open\.\.\./);
+  await key('ArrowUp'); // do primeiro ao ultimo
+  expect(document.activeElement.textContent).toMatch(/^Exit/);
+  await key('ArrowRight'); // o menu seguinte da barra, aberto, no primeiro item ligado
+  expect([screen.queryByRole('menu', { name: 'File' }), document.activeElement.closest('[role="menu"]').getAttribute('aria-label')]).toEqual([null, 'Edit']);
+});
+
 test('header menu: size columns in every grid; in Data it lists the columns to show or hide, never the last', async () => {
   await openApp();
   const th = (name) => [...dataGrid().querySelectorAll('th[data-c]')].find((h) => h.textContent.trim().startsWith(name));
   await fireEvent.contextMenu(th('NAME'));
-  const menu = screen.getByRole('menu', { name: 'Column NAME' });
+  let menu = screen.getByRole('menu', { name: 'Column NAME' });
   expect(labels(menu)).toEqual(['Size column to fit', 'Size all columns to fit', 'Hide this column', 'Columns...', 'Show all columns', 'ID', 'NAME']);
   const check = (name) => within(menu).getByRole('menuitemcheckbox', { name: new RegExp(`${name}$`) });
   expect([check('ID'), check('NAME')].map((c) => c.getAttribute('aria-checked'))).toEqual(['true', 'true']);
   expect(within(menu).getByRole('menuitem', { name: 'Show all columns' }).disabled).toBe(true);
   await fireEvent.click(check('NAME'));
-  expect(menu.isConnected).toBe(true); // o menu fica aberto
+  expect(menu.isConnected).toBe(false); // marcar fecha o menu, como no Python e no Go (item 6; ficava aberto)
+  await fireEvent.contextMenu(th('ID'));
+  menu = screen.getByRole('menu', { name: 'Column ID' });
   expect(check('NAME').getAttribute('aria-checked')).toBe('false');
   expect(check('ID').disabled).toBe(true);
   expect(within(menu).getByRole('menuitem', { name: 'Hide this column' }).disabled).toBe(true);
   expect(document.querySelector('footer').textContent).toMatch(/1 hidden column/);
   await fireEvent.click(within(menu).getByRole('menuitem', { name: 'Show all columns' }));
-  expect([...dataGrid().querySelectorAll('th[data-c]')].map((h) => h.textContent.trim())).toEqual(['ID', 'NAME']);
+  expect(heads()).toEqual(['ID', 'NAME']);
   // arrastar a borda: largura fixa no cabecalho e nas celulas da coluna; Ajustar coluna volta a caber tudo
   const grip = th('NAME').querySelector('.grip');
   await fireEvent.pointerDown(grip, { clientX: 100, pointerId: 1 });
@@ -1468,7 +1498,7 @@ test('header menu: size columns in every grid; in Data it lists the columns to s
   expect(cell(dataGrid(), 'b').style.width).toBe(width);
   await fireEvent.contextMenu(th('NAME'));
   await fireEvent.click(screen.getByRole('menuitem', { name: 'Size column to fit' }));
-  expect(th('NAME').style.width).toBe('');
+  expect([th('NAME').style.width === width, th('NAME').style.width]).toEqual([false, `${th('NAME').getBoundingClientRect().width}px`]);
   await fireEvent.contextMenu(th('NAME'));
   await fireEvent.click(screen.getByRole('menuitem', { name: 'Columns...' })); // a acao era lida antes de existir (revisao)
   expect(dialog('columns').open).toBe(true);
@@ -1478,6 +1508,10 @@ test('header menu: size columns in every grid; in Data it lists the columns to s
   const schema = screen.getByRole('region', { name: 'Schema of ALPHA' });
   await fireEvent.contextMenu(schema.querySelector('th[data-c]'));
   expect(labels(screen.getByRole('menu', { name: 'Column Column' }))).toEqual(['Size column to fit', 'Size all columns to fit']);
+  await fireEvent.click(screen.getByRole('tab', { name: 'Data' })); // outra tabela chegando: a grade fica com as ocultas
+  await fireEvent.contextMenu(th('NAME')), await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+  backend.get_table_data = hold('get_table_data');
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ })), expect(dataGrid('BETA').querySelectorAll('th[data-c]')).toHaveLength(1);
 });
 
 // padrao item 14 (= Go): menu da celula com cada acao uma vez: filtros por valor so na aba Dados, depois copiar (foco em
@@ -1534,7 +1568,8 @@ test('the Advanced Search cell menu copies the rows found and exports the report
 test('Data grid: mark column, marked rows on top, the count and the only-marked box', async () => {
   await openApp();
   const grid = dataGrid();
-  const mark = grid.querySelector('th');
+  const [number, mark] = grid.querySelectorAll('th'); // 1.5.2: o numero da linha vem antes da caixa de marcar
+  expect([number.classList.contains('n'), number.textContent]).toEqual([true, '']);
   expect([mark.classList.contains('mark'), mark.textContent, mark.title]).toEqual([true, '', 'Mark rows']);
   const rowsShown = () => [...dataGrid().querySelectorAll('tbody tr')].map((tr) => tr.querySelector('td[data-c="1"]')?.textContent);
   const boxes = () => within(dataGrid()).getAllByRole('checkbox', { name: 'Mark rows' });
@@ -1591,6 +1626,43 @@ test('marking a row without a numeric id reloads the table so the marked rows co
 
 // BRIEF secao 13 h: paginas do tamanho de Linhas; ◀ ▶ desabilitadas na ponta; outra pesquisa, filtro, escopo, Linhas,
 // tabela ou arquivo voltam a pagina 1; resposta de uma pagina anterior nao entra
+// dono 07/12: a largura da aba Dados nao muda com pagina ou ordem. Sessao (D3, nao fala dele): medida quando a tabela
+// abre; outra aba e F5 ficam com ela;
+// outra tabela e Ajustar coluna medem de novo. A espera de tabela ou pagina so aparece depois de 1 s
+test('Data widths fixed when the table opens; the table wait only after 1 s', async () => {
+  const [ids, all] = [Array.from({ length: 250 }, (_, i) => i + 1), []];
+  for (const id of ids) all.push({ ID: id, NAME: `n${id}` });
+  [backend.get_row_count, backend.get_table_data] = [() => 250, (args) => page(all, ids, args)];
+  let width = 80; // o que o navegador desenha para as linhas da tela
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () { const w = parseFloat(this.style.width) || width; return { width: w, height: 0, top: 0, left: 0, right: w, bottom: 0 }; }); // a width in the style is what the browser lays out
+  const head = () => document.querySelector('.grid th[data-c="1"]');
+  const shows = async (line, w = '80px') => (await waitFor(() => expect(tableInfo()).toBe(`ALPHA: ${line} of 250`)), await settle(), expect(head().style.width).toBe(w));
+  const act = async (w, action, line, wide) => ((width = w), await action(), await shows(line, wide));
+  const next = () => fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await openApp(/rows 1 to 100 of 250/);
+  await act(60, next, 'rows 101 to 200'); // valores mais curtos ou mais longos: a largura fica
+  await act(120, next, 'rows 201 to 250');
+  await act(120, () => fireEvent.click(within(head()).getByRole('button')), 'rows 1 to 100'); // ordena: a seta tem lugar
+  expect([...document.querySelectorAll('.grid th .arrow-place')].map((s) => s.classList.contains('off'))).toEqual([true, false]);
+  await act(120, async () => { for (const tab of ['Schema', 'Data']) await fireEvent.click(screen.getByRole('tab', { name: tab })); }, 'rows 1 to 100');
+  await act(120, async () => (await fireEvent.contextMenu(head()), fireEvent.click(screen.getByRole('menuitem', { name: 'Size column to fit' }))), 'rows 1 to 100', '120px');
+  await act(70, () => key('F5'), 'rows 1 to 100', '120px'); // o mesmo arquivo de novo (D3)
+  backend.get_table_data = (args) => (args.offset === 100 || args.tableName === 'BETA' ? hold('get_table_data')() : page(all, ids, args));
+  vi.useFakeTimers(); // a espera: nada antes de 1 s; depois o texto e a barra, ate a pagina chegar
+  await next();
+  await vi.advanceTimersByTimeAsync(900);
+  expect(screen.queryByRole('progressbar')).toBeNull();
+  await vi.advanceTimersByTimeAsync(200);
+  expect([tableInfo(), screen.getByRole('progressbar', { name: 'Loading ALPHA' }).tagName]).toEqual(['Loading ALPHA', 'PROGRESS']);
+  vi.useRealTimers();
+  held.get_table_data[0].resolve(page(all, ids, { offset: 100 }));
+  await shows('rows 101 to 200', '120px');
+  expect(screen.queryByRole('progressbar')).toBeNull(), (width = 50);
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
+  expect(tableInfo()).toMatch(/^ALPHA: rows 101 to 200/), held.get_table_data[1].resolve(page(all, ids)); // 09/12: ate BETA chegar, a linha e a de ALPHA (Go, Python)
+  await waitFor(() => expect(head().style.width).toBe('50px'));
+});
+
 test('Data pages: range line, previous and next, back to page 1 on every change', async () => {
   const ids = Array.from({ length: 250 }, (_, i) => i + 1);
   const all = ids.map((id) => ({ ID: id, NAME: `n${id}` }));
@@ -1600,8 +1672,18 @@ test('Data pages: range line, previous and next, back to page 1 on every change'
   const prev = () => screen.getByRole('button', { name: 'Previous' });
   const next = () => screen.getByRole('button', { name: 'Next' });
   expect([prev().disabled, next().disabled]).toEqual([true, false]);
+  // 1.5.2 (dono 05/12): coluna do numero da linha, como o Python, que continua na pagina seguinte (101, 102...)
+  const numbers = () => [...document.querySelectorAll('.grid td.n')].map((e) => e.textContent);
+  expect([numbers()[0], numbers()[99], document.querySelector('.grid th.n').textContent]).toEqual(['1', '100', '']);
+  let release; // item 8: ate a pagina chegar, a linha e os numeros sao os da pagina na tela (diziam 101 a 200 antes)
+  backend.get_table_data = (args) => new Promise((done) => (release = () => done(page(all, ids, args))));
   await fireEvent.click(next());
+  await settle();
+  expect([tableInfo(), numbers()[0]]).toEqual(['ALPHA: rows 1 to 100 of 250', '1']);
+  backend.get_table_data = (args) => page(all, ids, args);
+  release();
   await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 101 to 200 of 250'));
+  expect([numbers()[0], numbers()[1], numbers()[99]]).toEqual(['101', '102', '200']);
   expect(last('get_table_data')).toMatchObject({ limit: 100, offset: 100 });
   await fireEvent.click(next());
   await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 201 to 250 of 250'));
@@ -1713,7 +1795,7 @@ test('the Data header sorts the whole table in the backend: ascending, descendin
 // largas (--cell-x 16 px)
 test('grid headers show only the name; only the Schema grid gets the wider cell spacing', async () => {
   await openApp();
-  expect([...dataGrid().querySelectorAll('th[data-c]')].map((th) => th.textContent.trim())).toEqual(['ID', 'NAME']);
+  expect(heads()).toEqual(['ID', 'NAME']);
   expect(dataGrid().closest('[style*="--cell-x"]')).toBeNull();
   await fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
   const schema = screen.getByRole('region', { name: 'Schema of ALPHA' });
@@ -1721,8 +1803,8 @@ test('grid headers show only the name; only the Schema grid gets the wider cell 
   // padrao item 15: Coluna, Tipo, Aceita nulo (sem "#"), a nulidade traduzida (o backend manda YES/NO)
   expect([...schema.querySelectorAll('th[data-c]')].map((th) => th.textContent.trim())).toEqual(['Column', 'Type', 'Nullable']);
   expect([...schema.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent))).toEqual([
-    ['ID', 'INTEGER', 'No'],
-    ['NAME', 'VARCHAR', 'Yes'],
+    ['1', 'ID', 'INTEGER', 'No'], // 1.5.2: o numero da linha na frente, em todas as grades
+    ['2', 'NAME', 'VARCHAR', 'Yes'],
   ]);
   await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
   await fireEvent.input(screen.getByRole('textbox', { name: 'SQL' }), { target: { value: 'SELECT 1' } });
@@ -1789,6 +1871,18 @@ test('SQL tab: the error goes on the Run line and the status bar, the old grid l
   await runSql('SELECT 1');
   await screen.findByRole('region', { name: 'SQL result' });
   expect(statusText()).toBe('SQL result: 1 row');
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  await pick('View');
+  expect(menuItem('Run SQL').disabled).toBe(true); // desligado na Pesquisa Avancada, como no Python
+  await closeMenus();
+  // 1.5.2: Ctrl+Enter e o atalho desse item tambem nas outras abas, como no Python e no Zig (so valia na aba SQL)
+  const ran = count('run_sql');
+  await fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+  await key('Enter', { ctrlKey: true });
+  await waitFor(() => expect(count('run_sql')).toBe(ran + 1));
+  expect(screen.getByRole('tab', { name: 'SQL' }).getAttribute('aria-selected')).toBe('true');
+  await waitFor(() => expect(statusText()).toBe('SQL result: 1 row'));
+  await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
   backend.run_sql = () => {
     throw 'Parser Error: syntax error at or near "SELEC"\nLINE 1: SELEC 1';
   };
@@ -1980,7 +2074,7 @@ test('the terms box: Enter searches once, Ctrl+Enter breaks the line at the curs
 // "so em {tabela}" no resumo quando a busca foi so na tabela aberta
 test('Advanced Search preferences: saved defaults, this-search changes, and only-in-table summary', async () => {
   backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 2 }];
-  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.termScope': 'table', 'mdb2sql.termKeep': 'blank' };
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.termScope': 'table', 'mdb2sql.termKeep': 'blank' };
   await openApp();
   const box = await termsTab();
   await fireEvent.input(box, { target: { value: 'a\n\n-' } });
@@ -2041,8 +2135,8 @@ test('Preferences: Enter on Cancel does not save, one radio group per question, 
 // antes nao entram por cima da escolhida depois; abrir outro arquivo tira o resultado
 test('Advanced Search: the first table comes chosen, Rows reloads it, a late page is dropped, another file clears it', async () => {
   const late = hold('terms_rows');
-  let first = true;
-  backend.terms_rows = ({ table }) => (table === 'BETA' && first ? ((first = false), late()) : { columns: [{ name: 'ID', type: 'INTEGER' }], rows: [{ ID: table === 'ALPHA' ? 1 : 2 }], total: 1 });
+  let holds = 2;
+  backend.terms_rows = ({ table }) => (table === 'BETA' && holds-- > 0 ? late() : { columns: [{ name: 'ID', type: 'INTEGER' }], rows: [{ ID: table === 'ALPHA' ? 1 : 2 }], total: 1 });
   await openApp();
   const box = await termsTab();
   await fireEvent.input(box, { target: { value: 'b' } });
@@ -2056,8 +2150,12 @@ test('Advanced Search: the first table comes chosen, Rows reloads it, a late pag
   const grid = await screen.findByRole('region', { name: 'Rows of ALPHA' });
   held.terms_rows[0].resolve({ columns: [{ name: 'ID', type: 'INTEGER' }], rows: [{ ID: 99 }], total: 1 });
   await settle();
-  expect([...grid.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['1']);
+  expect([...grid.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['1', '1']); // numero da linha e o ID
+  vi.useFakeTimers(); // BETA presa de novo: a grade de ALPHA fica; "Loading BETA" e a barra so depois de 1 s
   await fireEvent.click(within(found()).getByRole('button', { name: 'BETA (1)' }));
+  const info = async (ms) => (await vi.advanceTimersByTimeAsync(ms), [grid.isConnected, screen.queryByRole('progressbar')?.getAttribute('aria-label'), document.querySelector('.terms-result .table-info').textContent.trim()]);
+  expect([await info(900), await info(200)]).toEqual([[true, undefined, 'ALPHA: showing 1 of 3 rows found'], [true, 'Loading BETA', 'Loading BETA']]);
+  vi.useRealTimers(), held.terms_rows[1].resolve({ columns: [{ name: 'ID', type: 'INTEGER' }], rows: [{ ID: 2 }], total: 1 });
   await waitFor(() => expect(last('terms_rows')).toEqual({ table: 'BETA', limit: 100 }));
   await fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
   await fireEvent.change(screen.getByRole('combobox', { name: 'Rows' }), { target: { value: '500' } });
@@ -2204,6 +2302,7 @@ test('settings go to the backend file (save_setting), not to the WebView storage
 });
 
 test('a value an old version left in the WebView storage moves to the settings file once', async () => {
+  window.__MDB2SQL_SETTINGS__ = {};
   localStorage.setItem('mdb2sql.lang', 'es');
   const setItem = vi.spyOn(Storage.prototype, 'setItem');
   try {
@@ -2219,10 +2318,10 @@ test('a value an old version left in the WebView storage moves to the settings f
   }
 });
 
-// a lateral: largura do arquivo de configuracoes (160 px no minimo, 250 sem valor), arrastada pela borda e gravada; sem o
+// a lateral: largura do arquivo de configuracoes (160 px no minimo, 262 sem valor), arrastada pela borda e gravada; sem o
 // rotulo "Tabelas (x/y)" sobre o filtro
 test('sidebar: width from the settings file, dragged by its border and saved', async () => {
-  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.navWidth': '90' };
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.navWidth': '90' };
   await openApp();
   const nav = screen.getByRole('navigation', { name: 'Table list' });
   expect(nav.style.width).toBe('160px');
@@ -2245,7 +2344,7 @@ test('start: no leftover folders stored, nothing is cleared', async () => {
 });
 
 test('start: the stored leftover folders are cleaned and the list is cleared', async () => {
-  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.tempDirs': JSON.stringify(['C:\\db\\mdb2sql']) };
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.tempDirs': JSON.stringify(['C:\\db\\mdb2sql']) };
   backend.clean_stale = () => 2;
   await openApp();
   expect(last('clean_stale')).toEqual({ beside: ['C:\\db\\mdb2sql'] });
@@ -2285,7 +2384,7 @@ test('NULL shows empty by default and "NULL" with Settings > Show NULL in every 
 });
 
 test('Show NULL saved on: the grid starts showing NULL', async () => {
-  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.showNull': 'on' };
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.showNull': 'on' };
   backend.get_table_data = (args) => page([{ ID: 1, NAME: null }], [1], args);
   await openApp(/rows 1 to 1 of 2/);
   expect([...dataGrid().querySelectorAll('td[data-c]')].map((td) => td.textContent)).toEqual(['1', 'NULL']);
@@ -2357,7 +2456,7 @@ test('a saved Access conversion is remembered and reopened while neither file ch
   await key('q', { ctrlKey: true });
   await waitFor(() => expect(count('exit_app')).toBe(1)); // salvo: sair nao pergunta
   // abrir de novo o mesmo Access: abre o salvo (o backend diz o formato que leu)
-  backend.load_database = ({ dbPath, saved: file }) => opened(dbPath, ['ALPHA'], { source: file ? 'DuckDB' : 'ODBC → SQLite', file: file ?? dbPath, converted: !file });
+  backend.load_database = ({ dbPath, saved: file }) => opened(dbPath, ['ALPHA'], { source: file ? 'DuckDB' : 'Access ODBC', file: file ?? dbPath, converted: !file });
   await key('F5');
   await waitFor(() => expect(last('load_database')).toEqual({ dbPath: 'C:\\db\\x.accdb', saved: 'C:\\out\\x.sqlite', id: expect.any(Number) }));
   expect(await logText()).toMatch(/x\.accdb: opened the DuckDB saved from it \(C:\\out\\x\.sqlite\)/);
@@ -2378,6 +2477,8 @@ test('a saved Access conversion is remembered and reopened while neither file ch
   const saves = calls.filter(([c, a]) => c === 'save_setting' && a.key === 'mdb2sql.savedSqlite').length;
   await pick('File', 'Save');
   await waitFor(() => expect(count('discard_converted')).toBe(2));
+  // PR 32 (bots): salvar nao muda como o arquivo aberto foi lido; a barra continua dizendo que foi convertido
+  expect([...document.querySelectorAll('footer .source')].at(-1).textContent).toBe('Opened via Access ODBC, converted to SQLite');
   expect(last('export').request).toEqual({ scope: 'database', format: 'xlsx', path: 'C:\\out\\x.xlsx' });
   expect(calls.filter(([c, a]) => c === 'save_setting' && a.key === 'mdb2sql.savedSqlite')).toHaveLength(saves);
 });

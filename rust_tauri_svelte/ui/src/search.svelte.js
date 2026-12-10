@@ -6,6 +6,7 @@ import { tick } from 'svelte';
 import { resolveContext, rowsToTsv, sqlTemplate, termsOutcome, withTemplate } from './grid.js';
 
 export function attachSearch(s) {
+  let termsReq = 0; // numero da carga da grade da aba Termos que vale para a espera
   // menu da celula da aba Termos, depois de copiar: todas as linhas achadas da tabela e o relatorio
   let termsExtra = $derived([
     { label: s.t('terms.copyHits'), run: s.copyTermHits },
@@ -54,6 +55,7 @@ export function attachSearch(s) {
     s.termsResult = null;
     s.termsTable = '';
     s.termsPage = null;
+    s.termsWaiting = ''; // a espera da tabela que estava carregando sai junto (omp 09/12)
   }
 
   // Limpar (barra de saida da Pesquisa Avancada, secao 21): apaga os termos e o resultado
@@ -118,14 +120,20 @@ export function attachSearch(s) {
   const termsKey = (r) => (r.only ? 'terms.summaryIn' : 'terms.summary');
 
   // linhas achadas da tabela escolhida: a coluna Termo e as colunas da tabela, ate o limite de linhas
+  // a grade na tela fica ate as linhas chegarem; a espera so depois de 1 s, como na aba Dados, no Python e no Zig
   async function openTermsTable(table) {
     s.termsTable = table;
-    const run = s.termsRun;
+    const [run, req] = [s.termsRun, ++termsReq];
+    if (s.termsWaiting) s.termsWaiting = table;
+    const wait = setTimeout(() => req === termsReq && run === s.termsRun && (s.termsWaiting = table), 1000);
     try {
       const page = await invoke('terms_rows', { table, limit: s.limit });
-      if (run === s.termsRun && table === s.termsTable) s.termsPage = page;
+      if (run === s.termsRun && table === s.termsTable) s.termsPage = { ...page, table };
     } catch (err) {
       if (run === s.termsRun) s.showError(err, 'status.error');
+    } finally {
+      clearTimeout(wait);
+      if (req === termsReq) s.termsWaiting = '';
     }
   }
 

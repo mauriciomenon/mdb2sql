@@ -2,7 +2,7 @@
 // attach(s) poe as funcoes no estado s (AppState); o corpo de cada uma e o de antes, com "s." no que e do estado
 import { invoke } from '@tauri-apps/api/core';
 import { resolveContext } from './grid.js';
-import { SAVE_FORMATS, baseName, dirOf, joinPath, savedEntry, savedFormat, stem, suggestedName, withSaved } from './paths.js';
+import { SAVE_FORMATS, baseName, dirOf, joinPath, savedEntry, savedFormat, stem, suggestedName, typedPath, withSaved } from './paths.js';
 
 export function attachDatabase(s) {
   // NIVEL BASICO: Sair do programa (Arquivo > Sair, Ctrl+Q, X da janela, Alt+F4). Exportacao em andamento: pergunta
@@ -44,9 +44,9 @@ export function attachDatabase(s) {
           text: s.t('exit.text', { name: stem(s.openedPath) }),
           x: 'common.back',
           buttons: [
-            { id: 'save', key: 'file.save', primary: true },
+            { id: 'save', key: 'file.save' },
             { id: 'back', key: 'common.back', right: true },
-            { id: 'exit', key: 'file.exit', right: true },
+            { id: 'exit', key: 'file.exit', right: true, primary: true }, // dono 09/12: o padrao (Enter) e Sair sem salvar
           ],
         });
         if (choice === 'exit') break; // o backend apaga o temporario ao sair
@@ -126,10 +126,11 @@ export function attachDatabase(s) {
     s.scope = s.defaultScope;
     s.dropFound();
     s.columns = [];
+    s.columnsOf = s.waiting = ''; // a tabela de mesmo nome do outro arquivo mede as larguras de novo
     s.rows = [];
     s.rowCount = 0;
     s.matchCount = 0;
-    s.offset = 0;
+    s.offset = s.shownOffset = 0;
     s.marks = new Map();
     s.onlyMarked = false;
     s.dropTerms();
@@ -145,8 +146,7 @@ export function attachDatabase(s) {
     event?.preventDefault();
     s.openMenu = null;
     if (event && s.busy) return; // ocupado: Enter no caminho espera, como o Abrir... (uma abertura so, um so Cancelar)
-    // "Copiar como caminho" do Windows cola o caminho entre aspas
-    const path = (chosen ?? s.dbPath).trim().replace(/^"(.*)"$/, '$1');
+    const path = typedPath(chosen ?? s.dbPath);
     if (!path) return s.browse();
     s.dbPath = path;
     s.busy = true;
@@ -176,7 +176,7 @@ export function attachDatabase(s) {
       s.openedPath = opened.path;
       s.readFile = opened.file;
       s.source = opened.source;
-      s.converted = opened.converted;
+      s.converted = s.readConverted = opened.converted;
       s.accessKey = key;
       if (opened.beside) s.saveSetting(s.TEMP_KEY, JSON.stringify([...new Set([...s.loadJson(s.TEMP_KEY, []), opened.beside])]));
       s.dbPath = opened.path;
@@ -193,11 +193,12 @@ export function attachDatabase(s) {
       s.showStatus('status.opened', { name: baseName(opened.path), count: s.fmt(s.tables.length) });
       // o formato vem do arquivo salvo como o backend o abriu (extensao e cabecalho): SQLite ou DuckDB, nunca fixo
       if (saved) s.note('info', { key: 'status.reused', values: { name: baseName(opened.path), format: s.source, path: saved } });
-      s.note('info', { key: 'status.via', values: { source: s.source } });
+      s.note('info', { key: s.converted ? 'status.viaConverted' : 'status.via', values: { source: s.source } });
       s.resetTable();
       const kept = same && s.tables.includes(before.table);
       if (same) Object.assign(s, { scope: before.scope, search: before.search });
-      if (kept) Object.assign(s, { selectedTable: before.table, filters: before.filters, hidden: before.hidden, dataSort: before.sort });
+      // columnsOf de volta antes de a grade ver '': as larguras ficam no F5, como no Go (decisao D3 da sessao)
+      if (kept) Object.assign(s, { selectedTable: before.table, columnsOf: before.table, filters: before.filters, hidden: before.hidden, dataSort: before.sort });
       // a lista e a 1a tabela (ou a que estava aberta, no F5) primeiro; a coluna Linhas se preenche depois
       if (s.tables.length > 0) {
         await s.openTable(kept ? before.table : s.tables[0], same ? before.search : '');
@@ -272,7 +273,7 @@ export function attachDatabase(s) {
     s.openedPath = '';
     s.readFile = '';
     s.source = '';
-    s.converted = false;
+    s.converted = s.readConverted = false;
     s.accessKey = null;
     s.sqlResult = null;
     s.sqlError = '';

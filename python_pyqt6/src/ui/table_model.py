@@ -80,6 +80,7 @@ class TableModel(QAbstractTableModel):
         self.null_text = ""  # texto da celula NULL na grade: "NULL" ou vazio (Configuracoes > Exibir NULL)
         self.marks: set[Any] | None = set() if markable else None
         self.mark_tip = ""
+        self.first_row = 1  # numero da 1a linha mostrada (aba Dados: a pagina carregada comeca em offset + 1)
 
     def mark_column(self) -> int:
         """Coluna da caixa de marcar (-1: sem ela)."""
@@ -166,7 +167,8 @@ class TableModel(QAbstractTableModel):
         role: int = Qt.ItemDataRole.DisplayRole,
     ) -> Any:
         if orientation == Qt.Orientation.Vertical:
-            return str(section + 1) if role == Qt.ItemDataRole.DisplayRole else None
+            # o numero continua entre as paginas da aba Dados (101, 102...), como a linha de baixo diz
+            return str(self.first_row + section) if role == Qt.ItemDataRole.DisplayRole else None
         if section == self.mark_column():  # caixa de marcar: sem titulo, so a dica
             return self.mark_tip if role == Qt.ItemDataRole.ToolTipRole else None
         if not 0 <= section < len(self.columns):

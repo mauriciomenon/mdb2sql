@@ -410,7 +410,7 @@ func (a *App) dropConverted() {
 	}
 }
 
-// titleFor: "{file} - mdb2sql 1.5.1 - Go" with a file open, "mdb2sql 1.5.1 - Go" without (as Python)
+// titleFor: "{file} - mdb2sql 1.5.2 - Go" with a file open, "mdb2sql 1.5.2 - Go" without (as Python)
 func titleFor(name string) string {
 	if name == "" {
 		return windowTitle()

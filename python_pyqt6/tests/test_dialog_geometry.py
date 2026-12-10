@@ -15,12 +15,19 @@ from PyQt6.QtWidgets import (QAbstractButton, QAbstractScrollArea, QApplication,
 
 from shared import i18n
 from shared.display import decide
+from ui import theme
 from ui.dialogs import AboutDialog, ColumnsDialog, DisplayWarning, Preferences, TermsPreferences
 from ui.main_window import MainWindow
 from ui.top_bar import CONTROL_HEIGHT
 
 CHECKED = (QAbstractButton, QLabel, QLineEdit, QComboBox)
 MARGIN, GAP = 20, 8  # decisao 15: distancia das bordas e entre botoes vizinhos
+
+
+@pytest.fixture(autouse=True)
+def themed(qapp):
+    # 1.5.2: as regras de geometria valem com as cores e formas do app (theme.py), como no exe
+    theme.apply(dark=False)
 
 
 def problems(dialog: QDialog) -> list[str]:
@@ -202,6 +209,29 @@ def test_advanced_search_fits_the_1280_window_and_wraps_at_720(qtbot, real_font)
             assert (page.horizontalScrollBar().maximum(), down, outside) == (0, 0, []), width
             boxes = [page.widget().layout().itemAt(i).geometry() for i in range(page.widget().layout().count())]
             assert all(a.bottom() < b.top() for a, b in zip(boxes, boxes[1:])), (width, boxes)  # nada sobreposto
+    finally:
+        QApplication.setStyle(style)
+
+
+def test_rows_box_is_as_high_as_its_neighbours_and_grids_do_not_stretch_the_last_column(qtbot, real_font) -> None:
+    # dono 05/12: caixa "Rows" (item 9) e largura das colunas (item 16) como Rust e Go: a caixa tinha 26 px entre
+    # vizinhos de 28 e a ultima coluna da grade esticava ate a borda
+    font, style = QApplication.font(), QApplication.style().name()
+    font.setPointSizeF(10.5)
+    QApplication.setFont(font)
+    QApplication.setStyle("windows11")
+    try:
+        win = MainWindow()
+        qtbot.addWidget(win)
+        win.show()
+        win.stack.setCurrentWidget(win.tabs)
+        win.tabs.setCurrentWidget(win.data_page)
+        QApplication.processEvents()
+        line = {w.accessibleName() or w.text(): w.height()
+                for w in (win.search_edit, win.limit_combo, win.columns_button, *win.scope_buttons)}
+        assert len(set(line.values())) == 1, line
+        for view in (win.data_table, win.sql_table, win.terms_table, win.schema_table):
+            assert not view.horizontalHeader().stretchLastSection(), view.accessibleName()
     finally:
         QApplication.setStyle(style)
 

@@ -1112,7 +1112,7 @@ mod tests {
         assert_eq!(early.err(), Some("[[err.openCancelled]]".to_string()));
         next();
         let opened = manager.connect_with(mdb.to_str().unwrap(), Some("mdbtools"), &mut no_progress());
-        assert_eq!(opened.map(|o| o.source), Ok("mdbtools → SQLite".to_string()));
+        assert_eq!(opened.map(|o| o.source), Ok("mdbtools".to_string())); // 1.5.2: so o leitor; a tela diz "convertido"
     }
 
     // .mdb pequeno versionado (tests/data/sample.mdb, scripts/make_test_mdb.ps1): pelo mdbtools vira um SQLite
@@ -1124,7 +1124,7 @@ mod tests {
         // caminho completo: relativo nao abre (BRIEF secao 14)
         let mdb = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("data").join("sample.mdb");
         let opened = manager.connect_with(mdb.to_str().unwrap(), Some("mdbtools"), &mut no_progress()).unwrap();
-        assert_eq!(opened.source, "mdbtools → SQLite");
+        assert_eq!(opened.source, "mdbtools");
         assert_eq!(manager.list_tables().unwrap(), ["Empty", "Sample Types"]);
         assert_eq!(manager.get_row_count("Empty", &[], "").unwrap(), 0);
 
@@ -1986,6 +1986,7 @@ mod tests {
                 format!("EXPLAIN ANALYZE /* /* */ SELECT 1 -- */ COPY {table} TO '{copy_sql}'"),
                 format!("EXPLAIN (ANALYZE /* ) SELECT 1 -- */) COPY {table} TO '{copy_sql}'"),
                 format!("EXPLAIN (ANALYZE /* ) -- */) COPY {table} TO '{copy_sql}'"),
+                format!("EXPLAIN ANALYZE (FORMAT JSON) COPY {table} TO '{copy_sql}'"), // cubic 1.5.1
                 format!("-- c\n explain /* c */ analyze FROM {table};"),
             ];
             for sql in &writes {

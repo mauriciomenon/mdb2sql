@@ -123,6 +123,7 @@ func TestSQLTabIsReadOnly(t *testing.T) {
 			`EXPLAIN ANALYZE COPY pontos TO ` + quoteLiteral(target), `explain analyse copy (select 1) to ` + quoteLiteral(target),
 			`EXPLAIN (ANALYZE) COPY pontos TO ` + quoteLiteral(target), `EXPLAIN ANALYZE /* x */ COPY pontos TO ` + quoteLiteral(target),
 			`EXPLAIN ANALYZE SELECT 1; SELECT 2`, `EXPLAIN (FORMAT 'json') SELECT 1`,
+			`EXPLAIN ANALYZE (FORMAT JSON) COPY pontos TO ` + quoteLiteral(target), // cubic 1.5.1: the inner text is no statement
 		} {
 			if _, err := m.RunQuery(ctx, q, 10); err == nil || err.Error() != refused {
 				t.Errorf("write not refused: %s: %v", q, err)

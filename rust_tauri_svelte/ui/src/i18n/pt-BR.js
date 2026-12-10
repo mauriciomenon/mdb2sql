@@ -170,6 +170,7 @@ export default {
 
   'data.noTable': 'Nenhuma tabela aberta',
   'data.showing': '{table}: mostrando {shown} de {total} {total|linha|linhas}',
+  'data.loading': 'Carregando {table}',
   'data.showingMatches': '{table}: mostrando {shown} de {matching} {matching|linha encontrada|linhas encontradas}',
   'data.range': '{table}: linhas {from} a {to} de {total}',
   'data.rangeMatches': '{table}: linhas {from} a {to} de {matching} {matching|encontrada|encontradas}',
@@ -235,6 +236,7 @@ export default {
   'status.openFailed': 'Não foi possível abrir o arquivo',
   'status.converting': 'Convertendo {name}: tabela {done} de {total} ({item})',
   'status.via': 'Aberto via {source}',
+  'status.viaConverted': 'Aberto via {source}, convertido para SQLite',
   'status.viaTip': 'Leitor usado para abrir o arquivo',
   'status.query': 'Resultado SQL: {rows} {rows|linha|linhas}',
   'status.executed': 'Comando executado',

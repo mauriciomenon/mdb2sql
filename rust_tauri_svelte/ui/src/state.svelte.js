@@ -117,9 +117,9 @@ export class AppState {
   // armazenamento do WebView passa para o arquivo na primeira leitura
   SETTINGS = window.__MDB2SQL_SETTINGS__ ?? {};
 
-  // idioma: ingles por padrao; a troca vale na hora (todo texto passa por t)
+  // idioma: portugues por padrao (dono 07/12); a troca vale na hora (todo texto passa por t)
   storedLang = this.loadSetting(this.LANG_KEY);
-  lang = $state(LANGS.some(([code]) => code === this.storedLang) ? this.storedLang : LANGS[0][0]);
+  lang = $state(LANGS.some(([code]) => code === this.storedLang) ? this.storedLang : 'pt-BR');
   t = $derived(translator(this.lang));
   fmt = (n) => groupDigits(n, this.lang);
   // Settings > Exibir NULL (so a tela, a gosto do usuario): desligado por padrao, a celula NULL fica vazia; ligado,
@@ -141,9 +141,9 @@ export class AppState {
   askDialog;
   prefsDialog; // Preferencias (da aba ou de Configuracoes), secao 22
   sameWidth = $state('');
-  // largura da lateral (arrastada na borda, gravada): 160 px a metade da janela
+  // largura da lateral (arrastada na borda, gravada): 160 px a metade da janela; sem valor, 250 + os 12 px do trilho
   NAV_WIDTH_KEY = 'mdb2sql.navWidth';
-  navWidth = $state(Math.max(160, Number(this.loadSetting(this.NAV_WIDTH_KEY)) || 250));
+  navWidth = $state(Math.max(160, Number(this.loadSetting(this.NAV_WIDTH_KEY)) || 262));
   pairWidth = $state('');
   question = $state.raw(null); // pergunta aberta: { title, text, x, buttons: [{ id, label, primary, right }], resolve }
   quitting = false; // a pergunta de sair (ou o Salvar dela) esta em andamento
@@ -154,6 +154,7 @@ export class AppState {
   openedPath = $state('');
   source = $state('');
   converted = $state(false); // ha SQLite convertido do Access ainda nao salvo (so entao sair pergunta)
+  readConverted = $state(false); // o arquivo aberto foi lido convertido para SQLite (barra de status; salvar nao muda)
   tables = $state([]);
   tableRows = $state.raw(new Map()); // linhas de cada tabela (coluna Linhas da lista), contadas depois de abrir
   rowsRun = 0; // numero do arquivo aberto: a contagem de um arquivo anterior que ainda chegar e descartada
@@ -162,7 +163,7 @@ export class AppState {
   tableTimer;
   selectedTable = $state('');
   columns = $state([]); // [{ name, type, null }] na ordem real da tabela
-  columnsOf = ''; // a tabela dessas colunas: outra ainda chegando nao empresta a 1a coluna a um modelo do SQL
+  columnsOf = $state(''); // a tabela dessas colunas e das linhas na tela (a grade mede as larguras quando muda): outra ainda chegando nao empresta a 1a coluna a um modelo do SQL
   // raw: linhas so sao trocadas inteiras, sem proxy por celula
   rows = $state.raw([]);
   rowCount = $state(0); // linhas da tabela inteira
@@ -180,10 +181,12 @@ export class AppState {
   searchRun = 0; // numero da pesquisa em todas as tabelas que vale; a resposta de uma anterior e descartada
   everywhere = $derived(this.scope === 'all' && this.search.trim() !== '');
   limit = $state(LIMITS[0]);
-  offset = $state(0); // primeira linha da pagina da aba Dados (paginas ◀ ▶ do tamanho de Linhas)
-  // "linhas 1 a 100": a primeira e a ultima linha da pagina na tela
-  range = $derived({ table: this.selectedTable, from: this.fmt(this.offset + 1), to: this.fmt(this.offset + this.rows.length) });
+  offset = $state(0); // primeira linha da pagina da aba Dados (paginas ◀ ▶ do tamanho de Linhas), a pedida
+  shownOffset = $state(0); // a primeira linha da pagina NA TELA: muda quando ela chega, como no Go (item 8)
+  // "linhas 1 a 100": a tabela, a primeira e a ultima linha da pagina na tela (ate a outra chegar, como Go e Python)
+  range = $derived({ table: this.columnsOf, from: this.fmt(this.shownOffset + 1), to: this.fmt(this.shownOffset + this.rows.length) });
   busy = $state(false);
+  waiting = $state(''); // tabela cuja carga passou de 1 s: "Carregando {tabela}" e a barra (dono 07/12)
   opening = $state(''); // nome do arquivo que esta abrindo: a barra de baixo mostra o progresso e o Cancelar (decisao 5)
   openWork = $state.raw(null); // { done, total } das tabelas do Access na abertura; null: sem progresso para mostrar
 
@@ -213,7 +216,8 @@ export class AppState {
   termsWork = $state.raw(null); // { done, total, item } da pesquisa em andamento
   termsResult = $state.raw(null); // { terms, tables: [{ table, count }], notFound, found, rows }
   termsTable = $state(''); // tabela escolhida na lista das que tem acerto
-  termsPage = $state.raw(null); // { columns, rows } dela (ate o limite de linhas)
+  termsPage = $state.raw(null); // { columns, rows, table } dela (ate o limite de linhas)
+  termsWaiting = $state(''); // a tabela escolhida cujas linhas passaram de 1 s: "Carregando {tabela}" e a barra
   canRunTerms = $derived(!this.busy && !!this.openedPath && this.termList.terms.length > 0 && (this.termsScope === 'all' || !!this.selectedTable));
 
   // status = [chave, valores] da ultima acao; error = { err, context } do ultimo erro (null depois de uma acao ok).

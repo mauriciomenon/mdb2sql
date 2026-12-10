@@ -389,7 +389,8 @@ impl Probe {
             return Ok(false);
         }
         match explained(sql) {
-            Some(inner) if self.statement_types(inner)?.len() == 1 => self.reads_only(inner),
+            // o de dentro que nao e um comando (EXPLAIN ANALYZE (FORMAT JSON) COPY ...) e recusado, como no Go e no Python
+            Some(inner) if matches!(self.statement_types(inner), Ok(kinds) if kinds.len() == 1) => self.reads_only(inner),
             _ => Ok(false),
         }
     }
@@ -744,8 +745,8 @@ impl DBManager {
             Format::Access => {
                 let (lite, used, engine) = convert_access(&path, reader, progress, &cancelled)?;
                 converted = Some(lite);
-                // seta Unicode na tela (regra do dono), nunca ">" nem "->"
-                (engine, format!("{used} → SQLite"), "memory", None)
+                // so o leitor: a tela diz "Aberto via {leitor}, convertido para SQLite", como nas outras 3 (dono 05/12)
+                (engine, used.to_string(), "memory", None)
             }
         };
         // Cancelar que chegou depois da ultima tabela, ou abrindo SQLite/DuckDB: nada troca, o banco de antes fica (o

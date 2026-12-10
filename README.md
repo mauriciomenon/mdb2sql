@@ -25,14 +25,14 @@ Setup guides: docs\SetupWindows11.md, docs\SetupDebian.md. Details: README-BUILD
 
 | Folder | Language | Technology | Version | Products | Build (Windows 11 amd64 / Debian amd64 from WSL) |
 | --- | --- | --- | --- | --- | --- |
-| [python_pyqt6](python_pyqt6/README.md) | Python 3.12 | PyQt6 6.12, DuckDB 2.0, pyodbc + mdbtools 1.0.1, XlsxWriter, PyInstaller, NSIS | 1.5.1 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `python_pyqt6\build_w11_amd64.ps1` / `python_pyqt6\build_debian_amd64_wsl.ps1` |
-| [go_wails_react](go_wails_react/README.md) | Go 1.26 + TypeScript | Wails 2.13, React 18, duckdb-go (DuckDB 2.0), excelize, ODBC + mdbtools 1.0.1 | 1.5.1 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `go_wails_react\build_w11_amd64.ps1` / `go_wails_react\build_debian_amd64_wsl.ps1` |
-| [rust_tauri_svelte](rust_tauri_svelte/README.md) | Rust 1.99 + JavaScript | Tauri 2.12, Svelte 5, duckdb crate (DuckDB 2.0), rusqlite, odbc-api, rust_xlsxwriter, mdbtools 1.0.1 | 1.5.1 | Windows: single exe, zip, NSIS and MSI installers; Debian: .deb, .zip | `rust_tauri_svelte\build_w11_amd64.ps1` / `rust_tauri_svelte\build_debian_amd64_wsl.ps1` |
-| [zig_imgui](zig_imgui/README.md) | Zig 0.17 | Dear ImGui 1.93, GLFW 3.4, libduckdb 2.0, ODBC (Windows) + mdbtools 1.0.1 | 1.5.1 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `zig_imgui\build_w11_amd64.ps1` / `zig_imgui\build_debian_amd64_wsl.ps1` |
+| [python_pyqt6](python_pyqt6/README.md) | Python 3.12 | PyQt6 6.12, DuckDB 2.0, pyodbc + mdbtools 1.0.1, XlsxWriter, PyInstaller, NSIS | 1.5.2 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `python_pyqt6\build_w11_amd64.ps1` / `python_pyqt6\build_debian_amd64_wsl.ps1` |
+| [go_wails_react](go_wails_react/README.md) | Go 1.26 + TypeScript | Wails 2.13, React 18, duckdb-go (DuckDB 2.0), excelize, ODBC + mdbtools 1.0.1 | 1.5.2 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `go_wails_react\build_w11_amd64.ps1` / `go_wails_react\build_debian_amd64_wsl.ps1` |
+| [rust_tauri_svelte](rust_tauri_svelte/README.md) | Rust 1.99 + JavaScript | Tauri 2.12, Svelte 5, duckdb crate (DuckDB 2.0), rusqlite, odbc-api, rust_xlsxwriter, mdbtools 1.0.1 | 1.5.2 | Windows: single exe, zip, NSIS and MSI installers; Debian: .deb, .zip | `rust_tauri_svelte\build_w11_amd64.ps1` / `rust_tauri_svelte\build_debian_amd64_wsl.ps1` |
+| [zig_imgui](zig_imgui/README.md) | Zig 0.17 | Dear ImGui 1.93, GLFW 3.4, libduckdb 2.0, ODBC (Windows) + mdbtools 1.0.1 | 1.5.2 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `zig_imgui\build_w11_amd64.ps1` / `zig_imgui\build_debian_amd64_wsl.ps1` |
 
-Current release 1.5.1 (same version across all four stacks; full history in each stack's `CHANGELOG.md`, earlier notes
-in [RELEASE-NOTES-v1.3.0.md](RELEASE-NOTES-v1.3.0.md)). The 1.5.1 releases carry the Windows files only; the Debian
-`.deb` and `.zip` are in the `<stack>-v1.4.2` releases, or come from the WSL build above.
+Version 1.5.2 (same version across all four stacks; full history in each stack's `CHANGELOG.md`, earlier notes in
+[RELEASE-NOTES-v1.3.0.md](RELEASE-NOTES-v1.3.0.md)). The latest release, 1.5.2, carries the Windows files only; the
+Debian `.deb` and `.zip` are in the `<stack>-v1.4.2` releases, or come from the WSL build above.
 
 Run each build with `pwsh -NoProfile -File <script>`. Every build cleans, downloads its pinned tools into
 `<subproject>\.tools\` (sha256 checked), builds, runs the tests and puts the products in

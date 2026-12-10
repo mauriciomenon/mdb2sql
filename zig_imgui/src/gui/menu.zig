@@ -34,6 +34,10 @@ pub fn drawMenu(app: *App) void {
     // mockup v8: barra de 30 px (a fonte + 2 x FramePadding.y), linha e barra de cima a partir de y 31; so a barra,
     // os menus abertos ficam com o FramePadding de sempre
     ig.igPushStyleVarY(ig.ImGuiStyleVar_FramePadding, (px(30) - ig.igGetFontSize()) / 2);
+    // sem o anel de foco nos itens (cruzava os vizinhos) e aba aberta no tom neutro, como nas outras 3
+    ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0);
+    ig.igPushStyleColor_U32(ig.ImGuiCol_Header, ig.igGetColorU32_Col(ig.ImGuiCol_HeaderHovered, 1));
+    defer ig.igPopStyleColor(2);
     const bar = ig.igBeginMainMenuBar();
     ig.igPopStyleVar(1);
     if (!bar) return;
@@ -59,7 +63,7 @@ pub fn drawMenu(app: *App) void {
         defer ig.igEndMenu();
         if (ig.igMenuItem_Bool(tr("menu_open"), "Ctrl+O", false, !app.opening())) app.want_browse = true;
         // so com um caminho no campo, como no Python e no Tauri (vazio: o Enter no campo abre a caixa de escolher)
-        const typed = std.mem.trim(u8, zstr(&app.path), &std.ascii.whitespace).len > 0;
+        const typed = query.cleanPath(zstr(&app.path)).len > 0;
         if (ig.igMenuItem_Bool(tr("menu_open_typed"), null, false, !app.opening() and typed)) app.openTyped();
         if (ig.igMenuItem_Bool(tr("menu_reopen"), "F5", false, !app.opening())) app.want_refresh = true;
         ig.igSeparator();
@@ -143,7 +147,8 @@ pub fn drawMenu(app: *App) void {
         if (ig.igMenuItem_Bool(tr("menu_goto_tables"), "Ctrl+T", false, has_db)) app.focus_tables = true;
         if (ig.igMenuItem_Bool(tr("fav_toggle"), "Ctrl+D", false, has_db and app.selected != null)) app.want_fav = app.selected;
         ig.igSeparator();
-        if (ig.igMenuItem_Bool(tr("menu_run_sql"), "Ctrl+Enter", false, has_db and app.hasSql())) {
+        // desligado na Pesquisa Avancada, como no Python (la o Ctrl+Enter e dos termos)
+        if (ig.igMenuItem_Bool(tr("menu_run_sql"), "Ctrl+Enter", false, has_db and app.hasSql() and app.tab != .terms)) {
             app.want_tab = .sql;
             app.want_run = true;
         }
@@ -218,6 +223,8 @@ pub fn drawMenu(app: *App) void {
     }
     // atalhos do Python (os mesmos nas 4): Ctrl+O, Ctrl+F (busca), F5 (abrir de novo), Ctrl+Q, Ctrl+1/2/3 (abas),
     // Ctrl+L (Log), Ctrl+Enter (rodar o SQL); Ctrl+C fica na grade
+    // com dialogo ou menu aberto nenhum dispara atras dele, como nas outras 3 (item 5)
+    if (ig.igIsPopupOpen_Str("", ig.ImGuiPopupFlags_AnyPopup)) return;
     const chord = ig.igIsKeyChordPressed_Nil;
     const ctrl = ig.ImGuiMod_Ctrl;
     if (chord(ctrl | ig.ImGuiKey_O) and !app.opening()) app.want_browse = true;

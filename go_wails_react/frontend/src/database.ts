@@ -2,14 +2,14 @@
 import { useEffect } from 'react';
 import type { WithDialogs } from './App';
 import type { Question } from './types';
-import { getWailsBridge } from './logic';
+import { getWailsBridge, typedPath } from './logic';
 
 export function useDatabase(app: WithDialogs) {
   const { countReq, dbName, defaultScopeRef, job, limit, openedPath, pathText, question, quitting, searchReq } = app;
   const { setConverted, setCounts, setDbName, setFilter, setFilters, setJob, setMarks, setOnlyMarked } = app;
   const { setOpenedPath, setOpenMenu, setPathText, setProgress, setQuerying, setQuestion, setResult } = app;
   const { setResultSql, setRows, setSchema, setScope, setSearch, setSel, setSelectedTable, setShownTable, setSource, setSqlError } = app;
-  const { setStatusText, setTableFilter, setTables, setTableSearch, setTermsRes, setTermsTable, sqlReq, t } = app;
+  const { setStatusText, setTableFilter, setTables, setTableSearch, setTermsRes, setTermsTable, setWaiting, sqlReq, t } = app;
   const { tableReq, termsReq, tn, fail, setError, setStatus, loadTable, save, jobCancelled, warn, cancelJob } = app;
   const { selectedTable, filters, tableSearch } = app;
   // nothing of the previous file may survive: pending answers, rows, SQL result and what Export would write
@@ -18,6 +18,7 @@ export function useDatabase(app: WithDialogs) {
     sqlReq.current++;
     searchReq.current++;
     countReq.current++;
+    setWaiting(''); // the load cut above never clears its "Loading" line
     setQuerying(false);
     setTables([]);
     setCounts({});
@@ -78,7 +79,7 @@ export function useDatabase(app: WithDialogs) {
           buttons: [
             { key: 'menu.save', value: 'save' },
             { key: 'btn.back', value: 'back', cls: 'end' },
-            { key: 'menu.exit', value: 'exit' },
+            { key: 'menu.exit', value: 'exit', focus: true }, // owner 09/12: the default (Enter) is Exit without saving
           ],
         });
         if (answer === 'exit') break;
@@ -119,10 +120,9 @@ export function useDatabase(app: WithDialogs) {
     }
   }
 
-  // the path of the top bar field (Enter, File > Open the typed path); an empty field opens the file dialog (standard 14).
-  // The quotes of a path pasted from Explorer ("Copy as path") go away, as Python (GO-A13)
+  // the path of the top bar field (Enter, File > Open the typed path); an empty field opens the file dialog (standard 14)
   function openTyped() {
-    const typed = pathText.trim().replace(/^"+|"+$/g, '');
+    const typed = typedPath(pathText);
     return typed ? openPath(typed) : loadDatabase();
   }
 

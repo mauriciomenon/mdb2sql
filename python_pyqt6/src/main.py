@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 # Entry point da aplicacao PyQt6 - cria janela e inicia event loop
 # !T: sys.argv allows CLI args, QApplication manages event loop and system resources
@@ -36,7 +35,7 @@ def main():
     QCoreApplication.setApplicationName("MDB2SQL")
     QCoreApplication.setOrganizationName("MDB2SQL")
     QCoreApplication.setOrganizationDomain("mdb2sql.local")
-    # Configuracoes > Idioma (padrao ingles)
+    # Configuracoes > Idioma (padrao portugues, dono 07/12)
     language = i18n.set_language(str(app_settings().value("language", i18n.DEFAULT)))
 
     # Linux: X11 primeiro, Wayland so como reserva (com aviso); sem nenhum dos dois, erro no stderr
@@ -61,6 +60,8 @@ def main():
         app.setStyle("Fusion")
     # Configuracoes > Tema gravado na execucao anterior (sistema, claro ou escuro)
     apply_theme(str(app_settings().value("theme", "system")))
+    # Tema "sistema": o Windows trocou entre claro e escuro com o programa aberto, as cores do app trocam junto
+    app.styleHints().colorSchemeChanged.connect(lambda _: apply_theme(str(app_settings().value("theme", "system"))))
     # os textos do proprio Qt (menu de contexto dos campos) no idioma escolhido; trocam junto com Configuracoes > Idioma
     load_qt_texts(language)
 

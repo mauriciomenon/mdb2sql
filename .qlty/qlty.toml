@@ -1,0 +1,6 @@
+# qlty (PR checks). Asserts are the normal way to check in pytest: bandit B101 (use of assert) only outside the tests.
+config_version = "0"
+
+[[ignore]]
+rules = ["bandit:B101"]
+file_patterns = ["python_pyqt6/tests/**"]

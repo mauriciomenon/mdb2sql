@@ -72,7 +72,7 @@ pub const converter_version = 2;
 
 pub const Settings = struct {
     theme: Theme = .system,
-    lang: Lang = .en,
+    lang: Lang = .pt_br, // portugues por padrao (dono 07/12)
     log_open: bool = false, // painel de Log aberto (padrao: recolhido)
     log_frac: f32 = default_log_frac, // altura do painel de Log, fracao da janela
     search_scope: SearchScope = .all, // escopo padrao da busca da aba Dados: Todas as tabelas (item 18 a)
@@ -151,7 +151,7 @@ pub const Settings = struct {
             const key = line[0..eq];
             const value = line[eq + 1 ..];
             if (std.mem.eql(u8, key, "theme")) s.theme = std.meta.stringToEnum(Theme, value) orelse .system;
-            if (std.mem.eql(u8, key, "lang")) s.lang = std.meta.stringToEnum(Lang, value) orelse .en;
+            if (std.mem.eql(u8, key, "lang")) s.lang = std.meta.stringToEnum(Lang, value) orelse .pt_br;
             if (std.mem.eql(u8, key, "last_dir")) s.setLastDir(value);
             if (std.mem.eql(u8, key, "default_dir")) s.setDefaultDir(value);
             if (std.mem.eql(u8, key, "log_open")) s.log_open = std.mem.eql(u8, value, "1");
@@ -504,7 +504,7 @@ test "1.5.1: File > Open skips a preference or a Downloads that is a file, as a 
 }
 
 test "settings round trip through the file" {
-    var s: Settings = .{ .theme = .dark, .lang = .pt_br, .log_open = true, .log_frac = 0.22, .search_scope = .all, .term_match = .contains, .show_null = true, .terms_scope = .table, .terms_keep_dash = true };
+    var s: Settings = .{ .theme = .dark, .lang = .es, .log_open = true, .log_frac = 0.22, .search_scope = .all, .term_match = .contains, .show_null = true, .terms_scope = .table, .terms_keep_dash = true };
     s.setLastDir("C:\\pasta com espaço");
     s.setDefaultDir("D:\\bancos padrão");
     var tmp = t.tmpDir(.{});
@@ -514,7 +514,7 @@ test "settings round trip through the file" {
     try s.save(t.io, path);
     const back = Settings.load(t.io, path);
     try t.expectEqual(.dark, back.theme);
-    try t.expectEqual(.pt_br, back.lang);
+    try t.expectEqual(.es, back.lang); // nao o padrao: prova que gravou
     try t.expect(back.log_open);
     try t.expectApproxEqAbs(@as(f32, 0.22), back.log_frac, 0.001);
     try t.expectEqual(.all, back.search_scope);
@@ -551,9 +551,9 @@ test "settings round trip through the file" {
     // arquivo ausente ou estranho: padroes
     try t.expectEqual(.system, Settings.load(t.io, "nao/existe.ini").theme);
     try t.expectEqual(.system, Settings.parse("theme=roxo\nlixo\n").theme);
-    try t.expectEqual(.en, Settings.load(t.io, "nao/existe.ini").lang); // ingles e o padrao
+    try t.expectEqual(.pt_br, Settings.load(t.io, "nao/existe.ini").lang); // portugues e o padrao (dono 07/12)
     try t.expectEqual(.es, Settings.parse("lang=es\n").lang);
-    try t.expectEqual(.en, Settings.parse("lang=klingon\n").lang);
+    try t.expectEqual(.pt_br, Settings.parse("lang=klingon\n").lang);
     _ = isLight(.system, ""); // le o registro sem quebrar
     if (builtin.os.tag != .windows) try t.expect(!systemPrefersLight("Adwaita:dark") and systemPrefersLight("Adwaita"));
 }

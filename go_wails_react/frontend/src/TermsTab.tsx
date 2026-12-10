@@ -41,7 +41,8 @@ export function useTerms(app: WithExporting) {
       setJob(null);
     }
   }
-  const termsHits = termsRes?.res.tables?.find((h) => h.table === termsTable)?.rows ?? 0;
+  // the rows found in the table of the grid on screen (another one chosen keeps it until its rows arrive)
+  const termsHits = termsRes?.res.tables?.find((h) => h.table === (app.termGrid?.table ?? termsTable))?.rows ?? 0;
   // "Copy the rows found in this table": every row found, not only the ones on screen, with the header (the columns of
   // the table, standard 19d), so a paste in Excel gives exactly those rows
   async function copyHits() {
@@ -151,7 +152,9 @@ export function TermsTab({ app }: { app: AppCtx }) {
                     {termGrid && <Grid app={app} />}
                   </div>
                 </div>
-                <footer className="info">{termGrid && tn('info.showing', termsHits, termsTable, num(termGrid.rows.length), num(termsHits))}</footer>
+                <footer className="info">
+                  {app.termsWaiting ? t('status.loadingTable', app.termsWaiting) : termGrid && tn('info.showing', termsHits, termGrid.table, num(termGrid.rows.length), num(termsHits))}
+                </footer>
               </>
             )}
           </section>

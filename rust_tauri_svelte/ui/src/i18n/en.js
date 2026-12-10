@@ -169,6 +169,7 @@ export default {
 
   'data.noTable': 'No table open',
   'data.showing': '{table}: showing {shown} of {total} {total|row|rows}',
+  'data.loading': 'Loading {table}',
   'data.showingMatches': '{table}: showing {shown} of {matching} {matching|row found|rows found}',
   'data.range': '{table}: rows {from} to {to} of {total}',
   'data.rangeMatches': '{table}: rows {from} to {to} of {matching} found',
@@ -234,6 +235,7 @@ export default {
   'status.openFailed': 'Could not open the file',
   'status.converting': 'Converting {name}: table {done} of {total} ({item})',
   'status.via': 'Opened via {source}',
+  'status.viaConverted': 'Opened via {source}, converted to SQLite',
   'status.viaTip': 'Reader used to open the file',
   'status.query': 'SQL result: {rows} {rows|row|rows}',
   'status.executed': 'Statement executed',

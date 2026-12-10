@@ -7,25 +7,39 @@
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  padding: 8px 8px 12px; /* the filter at the height of the tabs (y 86), as the mockup v8 */
-  background: var(--surface);
-  border-right: 1px solid var(--border);
+  /* the filter at the height of the tabs (y 86); the left edge under the path box (16 px), the content 16 px to the right */
+  padding: 8px 0 12px 16px;
 }
 
+/* the table list in the pattern of the grids (owner 05/12): a frame, base and stripe, faint lines both ways, the same
+   row height and header. Two columns (name | rows) lined up in every row */
 .sidebar ul {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) max-content;
+  align-content: start;
   flex: 1;
   min-height: 0;
   margin: 0;
   padding: 0;
   list-style: none;
   overflow: auto; /* a long name scrolls sideways, as Python and Zig */
+  background: var(--list);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.sidebar li,
+.sidebar .table-item {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
 }
 
 .table-item {
   display: flex;
   gap: 8px;
   width: 100%;
-  padding: 4px 8px; /* 27 px a line, as Zig */
+  padding: 4px 8px;
   border: 0;
   background: none;
   text-align: left;
@@ -33,12 +47,42 @@
   white-space: nowrap;
 }
 
-/* table list as Zig: name on the left, its row count on the right */
-.table-head {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 8px;
-  color: var(--muted);
+.sidebar .table-item {
+  gap: 0; /* the two cells touch: the column line is continuous */
+  padding: 0;
+  border-radius: 0;
+}
+
+.sidebar .table-item > span {
+  padding: 3px 10px;
+  line-height: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* titles Table | Rows, kept at the top while the list scrolls */
+.sidebar .table-head {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.sidebar .table-head span {
+  padding: 3px 10px;
+  line-height: 20px;
+  border-bottom: 2px solid var(--border);
+}
+
+.sidebar .rows,
+.sidebar .table-head span:last-child {
+  border-left: 1px solid var(--line);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the titles are the 1st item: the 1st table on the base and the 2nd on the stripe, as the rows of a grid */
+.sidebar li:nth-child(odd) .table-item {
+  background: var(--row-alt);
 }
 
 .table-item .name {
@@ -51,10 +95,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-.table-item:hover {
+.table-item:hover,
+.hits li:nth-child(even) .table-item:hover,
+.sidebar li:nth-child(odd) .table-item:hover {
   background: var(--row-hover);
 }
 
+/* the chosen table over the stripe and the pointer colour too */
+.hits li:nth-child(even) .table-item[aria-current='true'],
+.sidebar li:nth-child(odd) .table-item[aria-current='true'],
 .table-item[aria-current='true'] {
   background: var(--accent);
   color: var(--accent-text);

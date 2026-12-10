@@ -105,7 +105,11 @@ def reads_only(query: str) -> bool:
         inner = _explained(query)
         if len(statements) != 1 or "--" in query or "/*" in query or inner is None:
             return False
-        return len(duckdb.extract_statements(inner)) == 1 and reads_only(inner)
+        try:
+            explained = duckdb.extract_statements(inner)
+        except duckdb.Error:
+            return False  # o de dentro nao e comando: EXPLAIN ANALYZE (FORMAT JSON) COPY ... TO roda (cubic 1.5.1)
+        return len(explained) == 1 and reads_only(inner)
     except duckdb.ParserException:
         return True  # erro de sintaxe: a consulta roda e mostra o erro do motor
     except ValueError:

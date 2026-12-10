@@ -167,7 +167,8 @@ fn dropOpened(db: *dbm.Db, io: std.Io, out: *Out) void {
 }
 
 // A abertura falhou antes de fechar o arquivo anterior (caminho que nao existe, tipo nao suportado, sem leitor de
-// Access): ele segue aberto e inteiro, e a tela fica como estava (so o erro aparece), como nas outras 3
+// Access, arquivo que o motor recusa, conversao do Access que falhou ou foi cancelada: db.attachAs so fecha o anterior
+// quando o novo abre): ele segue aberto e inteiro, e a tela fica como estava (so o erro aparece), como nas outras 3
 pub fn keptPrevious(out: *const Out, db: *const dbm.Db) bool {
     return out.kind == .open and out.err != null and out.source == null and db.isOpen();
 }
@@ -187,8 +188,8 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
                 try db.openReadOnly(path);
                 out.source = db.source;
             }
-            // o Cancelar durante o ATTACH ou no fim da conversao do Access: o interrupt do DuckDB so para uma consulta que
-            // esta rodando. Nada fica aberto (o arquivo anterior ja foi fechado: fechar antes de abrir)
+            // o Cancelar durante o ATTACH ou no fim da conversao do Access: o interrupt do DuckDB so para uma consulta
+            // que esta rodando. Nada fica aberto (o anterior saiu quando este abriu, db.attachAs; antes disso ele fica)
             progress.check() catch |e| {
                 dropOpened(db, env.io, out);
                 return e;
