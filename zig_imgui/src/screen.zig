@@ -142,6 +142,53 @@ pub fn missingTerms(res: ?*const terms.Result) usize {
     return r.terms.len - r.found;
 }
 
+// Dono 13/12: pesquisa, achou e nao achou dividem a altura livre da aba pelos pesos (partes iguais no comeco), cada uma
+// com `min` px no minimo (abaixo disso a aba rola)
+pub fn shareHeights(free: f32, weights: [3]f32, min: f32) [3]f32 {
+    var h: [3]f32 = .{ min, min, min };
+    var at_min = [3]bool{ false, false, false };
+    for (0..3) |_| { // uma caixa que caiu abaixo do minimo fica nele e a sobra volta a ser dividida entre as outras
+        var rest = free;
+        var sum: f32 = 0;
+        for (at_min, weights) |m, w| if (m) {
+            rest -= min;
+        } else {
+            sum += w;
+        };
+        var changed = false;
+        for (&h, weights, &at_min) |*x, w, *m| if (!m.*) {
+            x.* = if (sum > 0) rest * w / sum else min;
+            if (x.* < min) {
+                x.* = min;
+                m.* = true;
+                changed = true;
+            }
+        };
+        if (!changed) break;
+    }
+    return h;
+}
+
+// A divisoria `a` (0 ou 1) andou `dy`: passa altura de uma caixa para a vizinha, cada uma com `min` no minimo; as
+// alturas novas sao os pesos (a janela as faz crescer e encolher juntas)
+pub fn dragShare(h: [3]f32, a: usize, dy: f32, min: f32) [3]f32 {
+    const d = @max(min - h[a], @min(dy, h[a + 1] - min));
+    var out = h;
+    out[a] += d;
+    out[a + 1] -= d;
+    return out;
+}
+
+test "Advanced Search (owner 13/12): search, found and not found in equal parts, 80 px each at least; a divider moves height between two" {
+    try std.testing.expectEqual([3]f32{ 100, 100, 100 }, shareHeights(300, .{ 1, 1, 1 }, 80));
+    try std.testing.expectEqual([3]f32{ 80, 80, 80 }, shareHeights(150, .{ 1, 1, 1 }, 80));
+    try std.testing.expectEqual([3]f32{ 120, 80, 100 }, dragShare(.{ 100, 100, 100 }, 0, 50, 80));
+    try std.testing.expectEqual([3]f32{ 100, 130, 70 }, dragShare(.{ 100, 100, 100 }, 1, 30, 70));
+    try std.testing.expectEqual([3]f32{ 120, 80, 100 }, shareHeights(300, dragShare(.{ 100, 100, 100 }, 0, 50, 80), 0)); // os pesos novos
+    const shrunk = shareHeights(400, .{ 320, 80, 200 }, 80); // arrastada e a janela encolhe: a soma cabe, nada rola
+    try std.testing.expect(shrunk[1] == 80 and @abs(shrunk[0] + shrunk[1] + shrunk[2] - 400) < 0.01);
+}
+
 // O estado da aba Pesquisa Avancada que decide os botoes. A tela le de novo a cada botao: um clique no mesmo quadro
 // (Limpar) ja vale para os botoes seguintes.
 pub const TermsState = struct {

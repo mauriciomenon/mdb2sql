@@ -194,7 +194,7 @@ pub fn drawReplace(app: *App) void {
     ig.igPushTextWrapPos(ig.igGetFontSize() * 30);
     textSlice(i18n.fmtCount(&qb, "overwrite_many", q.count, .{q.count}));
     ig.igPopTextWrapPos();
-    ig.igSpacing();
+    ig.igDummy(.{ .x = 0, .y = @max(0, px(14) - 2 * ig.igGetStyle().*.ItemSpacing.y) }); // 14 px ate os botoes, como Go e Rust
     const bw = dialogButtonWidth(&.{ "yes", "no" });
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - 2 * bw - ig.igGetStyle().*.ItemSpacing.x));
     const yes = ig.igButton(tr("yes"), .{ .x = bw, .y = 0 });
@@ -271,7 +271,7 @@ pub fn drawExportScope(app: *App) void {
     ig.igPushTextWrapPos(ig.igGetCursorPosX() + @min(ig.igGetFontSize() * 30, max_w));
     textSlice(i18n.fmtCount(&mb, "export_ask", app.total, .{app.total}));
     ig.igPopTextWrapPos();
-    ig.igSpacing();
+    ig.igDummy(.{ .x = 0, .y = @max(0, px(14) - 2 * ig.igGetStyle().*.ItemSpacing.y) }); // 14 px ate os botoes, como Go e Rust
     var fb: [160]u8 = undefined;
     const labels = [_][*:0]const u8{ tr("export_whole"), i18n.fmtCountZ(&fb, "export_found", app.total, .{app.total}), tr("cancel") };
     const names = [_][]const u8{ "whole", "found", "cancel" };

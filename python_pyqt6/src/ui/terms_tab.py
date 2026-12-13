@@ -18,17 +18,51 @@ from ui.dialogs import TermsPreferences, emphasize
 from ui.table_model import TableModel
 from ui.widgets import FaintLine, FlowLayout
 
-# Pesquisa Avancada, mockup v8 (os mesmos px nas 4): caixa dos termos e dos nao encontrados, com a borda
-TERMS_BOX_HEIGHT = 170
-NOT_FOUND_BOX_HEIGHT = 110
+# dono 13/12: pesquisa (termos), achou (resultado) e nao achou dividem a altura da aba em partes iguais, crescem e
+# encolhem juntas com a janela e cada uma para em 80 px (abaixo disso a aba rola), as 4
+BOX_MIN = 80
+
+
+class ShareEdit(QPlainTextEdit):
+    """Caixa de texto que pede so os 80 px: o layout reparte a altura pelo peso (stretch), nao pela altura propria."""
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt)
+        return QSize(super().sizeHint().width(), BOX_MIN)
 
 
 class ResultArea(QSplitter):
-    """A lista e a grade do resultado: a parte que encolhe para a aba caber em 1280x800 (como o Go e o Tauri). Pede so
-    a altura minima do Qt (com os 192 px que as listas pedem, ou um minimo de 200, a aba rolava) e estica com a sobra."""
+    """A lista e a grade do resultado (achou): uma das 3 caixas, com os mesmos 80 px de minimo e de pedido."""
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt)
+        return QSize(super().minimumSizeHint().width(), BOX_MIN)
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt)
-        return QSize(super().sizeHint().width(), self.minimumSizeHint().height())
+        return QSize(super().sizeHint().width(), BOX_MIN)
+
+
+class Divider(FaintLine):
+    """Linha tenue entre duas das 3 caixas: arrastar passa altura de uma para a outra (cada uma com 80 px no minimo);
+    o peso de cada caixa vira a altura dela, e a janela as faz crescer e encolher juntas."""
+
+    def __init__(self, layout: QVBoxLayout, boxes: list[QWidget], above: int) -> None:
+        super().__init__(4)
+        self.setCursor(Qt.CursorShape.SplitVCursor)
+        self.layout_, self.boxes, self.above, self.start = layout, boxes, above, None
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt)
+        self.start = event.globalPosition().y() if event.button() == Qt.MouseButton.LeftButton else None
+
+    def mouseReleaseEvent(self, _event) -> None:  # noqa: N802 (Qt)
+        self.start = None
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802 (Qt)
+        if self.start is None:
+            return
+        heights, a = [box.height() for box in self.boxes], self.above
+        dy = max(BOX_MIN - heights[a], min(round(event.globalPosition().y() - self.start), heights[a + 1] - BOX_MIN))
+        heights[a], heights[a + 1], self.start = heights[a] + dy, heights[a + 1] - dy, self.start + dy
+        for box, height in zip(self.boxes, heights):
+            self.layout_.setStretchFactor(box, height)
 
 
 class TermsTab:
@@ -43,12 +77,9 @@ class TermsTab:
         self._t(self.terms_label.setText, "terms.label")
         self.terms_label.setMinimumHeight(20)  # mockup v8: rotulo de 20 px, a caixa 6 px abaixo
         self.terms_label.setWordWrap(True)  # 1.5.0: uma linha a 1280; na janela estreita quebra, nada cortado
-        self.terms_edit = QPlainTextEdit()
+        self.terms_edit = ShareEdit()
         self._t(self.terms_edit.setPlaceholderText, "terms.hint")
         self._t(self.terms_edit.setAccessibleName, "tab.terms")
-        # mockup v8, os mesmos px nas 4 (revisao 1.4.1): 170 px com a borda, com rolagem (8 linhas da fonte davam outra
-        # altura em cada versao)
-        self.terms_edit.setFixedHeight(TERMS_BOX_HEIGHT)
         self.terms_edit.textChanged.connect(self._count_terms)
         # BRIEF 21: na caixa, Enter pesquisa e Ctrl+Enter quebra a linha (eventFilter)
         self.terms_edit.installEventFilter(self)
@@ -80,7 +111,7 @@ class TermsTab:
         self.terms_proxy, self.terms_table = self._create_table_view(self.terms_model, "a11y.terms")
         self.terms_info = QLabel()
         self._copy_menu_on(self.terms_info)
-        results = ResultArea(Qt.Orientation.Horizontal)
+        results = self.terms_results = ResultArea(Qt.Orientation.Horizontal)
         results.addWidget(self.terms_found)
         results.addWidget(self.terms_table)
         results.setStretchFactor(1, 1)
@@ -110,9 +141,8 @@ class TermsTab:
 
         # nao encontrados: texto so leitura, copiavel, um termo por linha, na ordem colada; Copiar embaixo a direita
         self.not_found_title = QLabel()
-        self.not_found_edit = QPlainTextEdit()
+        self.not_found_edit = ShareEdit()
         self.not_found_edit.setReadOnly(True)
-        self.not_found_edit.setFixedHeight(NOT_FOUND_BOX_HEIGHT)
         self.not_found_copy = self._button("action.copy", lambda: QGuiApplication.clipboard().setText(
             self.not_found_edit.toPlainText()), main=True)
         copy_row = QHBoxLayout()
@@ -124,13 +154,18 @@ class TermsTab:
         # mockup v8: 15 px entre as abas e o rotulo (a linha de 1 px embaixo das abas + 14)
         layout.setContentsMargins(8, 15, 8, 8)
         layout.setSpacing(6)
-        # a linha tenue com 4 px vazios de cada lado: 10 px ate o vizinho, com o espacamento de 6
-        for item in (self.terms_label, self.terms_edit, bar, FaintLine(4), self.terms_summary, results, self.terms_info,
-                     actions, FaintLine(4), self.not_found_title, self.not_found_edit, copy_row):
+        # a linha tenue (a divisoria) com 4 px vazios de cada lado: 10 px ate o vizinho, com o espacamento de 6
+        boxes = [self.terms_edit, results, self.not_found_edit]
+        self.terms_dividers = [Divider(layout, boxes, 0), Divider(layout, boxes, 1)]
+        for item in (self.terms_label, self.terms_edit, bar, self.terms_dividers[0], self.terms_summary, results,
+                     self.terms_info, actions, self.terms_dividers[1], self.not_found_title, self.not_found_edit, copy_row):
             if isinstance(item, QLayout):
                 layout.addLayout(item)
+            elif item in boxes:
+                item.setMinimumHeight(BOX_MIN)
+                layout.addWidget(item, 1)
             else:
-                layout.addWidget(item, 1 if item is results else 0)
+                layout.addWidget(item)
         self.terms_page = QScrollArea()
         self.terms_page.setWidgetResizable(True)
         self.terms_page.setFrameShape(QFrame.Shape.NoFrame)

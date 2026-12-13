@@ -202,6 +202,7 @@ def same_size(buttons: list, texts: list[str]) -> None:
 def message_margins(box: QMessageBox) -> None:
     """A pergunta do Qt (exportar, substituir) com a margem dos outros dialogos: o estilo dava 11 px e 6 entre botoes."""
     box.layout().setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
+    box.layout().setVerticalSpacing(7)  # texto, linha vazia, botoes: 2 x 7 = 14 px ate os botoes, como Go, Rust e Zig
     box.findChild(QDialogButtonBox).layout().setSpacing(GAP)
 
 
@@ -291,7 +292,7 @@ class AboutDialog(QDialog):
         layout.addWidget(buttons)
 
 
-QUESTION_WIDTH = 502  # caixa das perguntas ao sair, fixa como o Go (502; o texto quebra em 502 - 2 * MARGIN = 462)
+QUESTION_WIDTH, QUESTION_TEXT = 580, 538  # perguntas ao sair: a caixa e onde o texto quebra (dono 13/12: 1 linha em en/es), as 4
 
 
 class ChoiceBox(QDialog):
@@ -305,11 +306,11 @@ class ChoiceBox(QDialog):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.choice = escape
-        # a caixa tem sempre QUESTION_WIDTH (502, como o Go); o texto que cabe fica numa linha, o resto quebra
+        # a caixa tem sempre QUESTION_WIDTH (580, as 4); o texto que cabe fica numa linha, o resto quebra
         self.setFixedWidth(QUESTION_WIDTH)
-        self.text = QLabel(breakable(text, self.fontMetrics(), QUESTION_WIDTH - 2 * MARGIN))
+        self.text = QLabel(breakable(text, self.fontMetrics(), QUESTION_TEXT))
         self.text.setWordWrap(True)
-        self.text.setFixedWidth(QUESTION_WIDTH - 2 * MARGIN)
+        self.text.setFixedWidth(QUESTION_TEXT)
         self.buttons: dict[str, QPushButton] = {}
         row = QHBoxLayout()
         row.setSpacing(GAP)
@@ -324,7 +325,7 @@ class ChoiceBox(QDialog):
         same_size(list(self.buttons.values()), sizes or [*left.values(), *right.values()])
         layout = QVBoxLayout(self)
         layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
-        layout.setSpacing(18)
+        layout.setSpacing(14)  # do texto aos botoes: 14 px, como Go, Rust e Zig
         layout.addWidget(self.text)
         layout.addLayout(row)
         self.buttons[default].setFocus()

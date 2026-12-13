@@ -12,7 +12,7 @@ from ui import theme
 from ui.dialogs import ColumnsDialog, Preferences
 from ui.main_window import MainWindow
 from ui.widgets import SortHeader
-from test_main_window import _select_table, window  # noqa: F401 (fixture)
+from test_main_window import _select_table
 
 K = Qt.Key
 
@@ -85,10 +85,11 @@ def test_keyboard_reaches_the_titles_and_the_menus_and_nothing_fires_behind_them
     asked = []
     monkeypatch.setattr(window, "_popup_header_menu", lambda v, pos: asked.append(v.horizontalHeader().logicalIndexAt(pos)))
     for target in (header, view):
-        if target is view:  # a celula: o menu do clique direito abre na hora (exec) e e fechado aqui
-            QTimer.singleShot(200, lambda: QApplication.activePopupWidget().close())
+        if target is view:  # a celula: o menu abre na hora (exec); o Esc o fecha e devolve o foco a grade (as 4)
+            view.setFocus()
+            QTimer.singleShot(200, lambda: QTest.keyClick(QApplication.activePopupWidget(), K.Key_Escape))
         QApplication.sendEvent(target, QContextMenuEvent(QContextMenuEvent.Reason.Keyboard, QPoint(5, 5), target.mapToGlobal(QPoint(5, 5))))  # Menu / Shift+F10
-    assert asked == [1]  # o titulo com o foco (name); o menu da celula abriu e fechou sem travar
+    assert (asked, QApplication.focusWidget()) == ([1], view)  # o titulo com o foco (name); a celula: o foco de volta
     menus = [window.menuBar().actions()[0].menu(), window.menuBar().actions()[1].menu()]
     QTest.keyClick(window, K.Key_F, Qt.KeyboardModifier.AltModifier)  # a barra de menus abre o Arquivo
     assert QApplication.activePopupWidget() is menus[0]
@@ -143,10 +144,15 @@ def test_reopening_a_changed_file_keeps_filter_sort_and_hidden_columns_by_name(q
     assert (win.data_sort, header.sortIndicatorSection(), header.sortIndicatorOrder()) == (("b", True), 2, Qt.SortOrder.DescendingOrder)
     assert (win.hidden_columns, win.filters, [win.data_table.isColumnHidden(c) for c in range(4)]) == ({"c"}, [("b", "b1")], [False, False, False, True])
     assert [win.data_proxy.index(r, 1).data() for r in range(win.data_proxy.rowCount())] == ["1", "4", "7"]
+    conn.executescript("drop table t; create table t (z integer, a integer); insert into t values (1, 2);")
+    conn.commit()
+    win.reload_action.trigger()  # a coluna da ordem, do filtro e oculta sumiu: a tabela abre sem elas, sem erro (as 4)
+    qtbot.waitUntil(lambda: win.table_model.columns == ["z", "a"] and win._busy == 0, timeout=10000)
+    assert (win.data_sort, header.sortIndicatorSection(), win.filters, win.hidden_columns) == (None, -1, [], set())
     conn.close()
 
 
-def test_other_screens_keep_their_colors_without_focus_and_have_no_extra_scroll_bar(qtbot, window: MainWindow) -> None:
+def test_other_screens_keep_their_colors_without_focus_and_have_no_extra_scroll_bar(qtbot, real_font, window: MainWindow) -> None:
     # F62 (abas e a linha embaixo iguais com a janela sem foco), F64 (Schema, SQL e Pesquisa Avancada: so a barra da grade)
     window.activateWindow()
     qtbot.waitUntil(window.isActiveWindow, timeout=5000)

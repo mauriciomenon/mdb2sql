@@ -193,6 +193,11 @@
   width: min(502px, 100%);
 }
 
+/* the two questions on exit: 580 px, one line in en and es with a name as mdb2sql_test (owner 13/12), the 4 */
+.conversion.exit {
+  width: min(580px, 100%);
+}
+
 /* whole table or only the rows found: as wide as its three buttons (each the longest of their texts in the 3
    languages, the count included, as Python), at least the 480 px of the other questions; the window is the only limit,
    and in a narrower one the buttons wrap instead of leaving the box (fit-content: max-content made the grid of the

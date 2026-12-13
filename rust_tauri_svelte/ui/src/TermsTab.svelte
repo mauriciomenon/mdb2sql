@@ -2,6 +2,7 @@
   // NIVEL BASICO: Aba Pesquisa Avancada (secao 22): a caixa dos termos, o resultado (tabelas achadas e a grade), as acoes
   // e os nao encontrados. A pesquisa e o resultado sao estado do App (termsText ligado a caixa)
   import Grid from './Grid.svelte';
+  import { termsShare as share } from './state.svelte.js';
   import Menu from './Menu.svelte';
   import { EXPORT_MENU } from './menus.js';
 
@@ -14,6 +15,22 @@
 
   // Salvar/Exportar... da barra de saida: os 4 formatos de Exportar > Relatorio da Pesquisa Avancada
   const TERMS_EXPORT = EXPORT_MENU.find(([id]) => id === 'export.terms')[2];
+
+  // divisoria entre duas das 3 caixas (dono 13/12): o arraste passa altura de uma para a outra, 80 px no minimo cada;
+  // o peso de cada caixa e a altura dela, e a janela as faz crescer e encolher juntas
+  let boxes = $state([]);
+  function drag(event, a) {
+    const line = event.currentTarget;
+    let y = event.clientY;
+    line.setPointerCapture(event.pointerId);
+    line.onpointermove = (m) => {
+      const h = boxes.map((el) => el?.getBoundingClientRect().height ?? 0);
+      const dy = Math.max(80 - h[a], Math.min(m.clientY - y, h[a + 1] - 80));
+      [h[a], h[a + 1], y] = [h[a] + dy, h[a + 1] - dy, y + dy];
+      h.forEach((v, i) => (share[i] = v - 10)); // o peso e a altura acima da base de 10 px (CSS abaixo)
+    };
+    line.onlostpointercapture = () => (line.onpointermove = null);
+  }
 </script>
 
         <!-- secao 22 (mockup v8 aprovado pelo dono), de cima para baixo: o rotulo e a caixa dos termos (Enter pesquisa,
@@ -25,6 +42,8 @@
           <label class="terms-label" for="terms-text">{t('terms.label')}</label>
           <textarea
             id="terms-text"
+            bind:this={boxes[0]}
+            style:flex-grow={share[0]}
             bind:value={termsText}
             rows="8"
             aria-label={t('tabs.terms')}
@@ -37,13 +56,14 @@
             <button type="button" class="secondary" style:width={sameWidth} onclick={clearTerms} disabled={!termsText && !termsResult}>{t('terms.clear')}</button>
             <button type="button" style:width={sameWidth} onclick={runTerms} disabled={!canRunTerms}>{t('terms.search')}</button>
           </div>
-          <hr class="faint" />
+          <hr class="faint divider" onpointerdown={(e) => drag(e, 0)} />
           <section class="terms-result" aria-labelledby="terms-summary">
             {#if termsResult}
               <h2 id="terms-summary">{t(termsKey(termsResult), termsValues(termsResult))}</h2>
             {/if}
-            {#if termsResult}
-              <div class="terms-found">
+            <!-- o achou e sempre desenhado: uma das 3 caixas de mesmo peso (dono 13/12) -->
+            <div class="terms-found" bind:this={boxes[1]} style:flex-grow={share[1]}>
+              {#if termsResult}
                 <div class="found" role="group" aria-label={t('found.list')}>
                   {#each termsResult.tables as f (f.table)}
                     <button type="button" class:selected={f.table === termsTable} onclick={() => openTermsTable(f.table)}>{t('found.item', { table: f.table, count: fmt(f.count) })}</button>
@@ -69,12 +89,12 @@
                       />
                   </div>
                 {/if}
-              </div>
-              {#if termsPage || termsWaiting}
+              {/if}
+            </div>
+            {#if termsResult && (termsPage || termsWaiting)}
                 <p class="table-info">
                   {termsWaiting ? t('data.loading', { table: termsWaiting }) : t('data.showingMatches', { table: termsPage.table, shown: fmt(termsPage.rows.length), matching: fmt(termsResult.tables.find((f) => f.table === termsPage.table)?.count ?? 0) })}
                 </p>
-              {/if}
             {/if}
           </section>
           <div class="terms-actions">
@@ -96,10 +116,10 @@
             <button type="button" class="secondary" style:width={sameWidth} onclick={copyTermHits} disabled={!termsTable}>{t('terms.copyRows')}</button>
             <button type="button" style:width={sameWidth} onclick={() => startExport('terms', 'xlsx')} disabled={!canExport('terms')}>{t('file.save')}</button>
           </div>
-          <hr class="faint" />
+          <hr class="faint divider" onpointerdown={(e) => drag(e, 1)} />
           <section class="not-found" aria-labelledby="not-found-title">
             <h2 id="not-found-title">{t('terms.notFound', { count: fmt(termsResult?.notFound.length ?? 0) })}</h2>
-            <textarea readonly rows="5" value={termsResult?.notFound.join('\n') ?? ''} aria-labelledby="not-found-title" spellcheck="false"></textarea>
+            <textarea readonly rows="5" bind:this={boxes[2]} style:flex-grow={share[2]} value={termsResult?.notFound.join('\n') ?? ''} aria-labelledby="not-found-title" spellcheck="false"></textarea>
             <button type="button" style:width={sameWidth} onclick={copyNotFound} disabled={!termsResult?.notFound.length}>{t('status.copy')}</button>
           </section>
         </div>
@@ -122,21 +142,38 @@
   }
 
   .terms-tab textarea {
-    resize: vertical;
+    resize: none; /* as divisorias mudam a altura (dono 13/12) */
     font-family: inherit;
     font-size: inherit;
   }
 
-  /* mockup v8, os mesmos px nas 4 (revisao 1.4.1): termos 170 px, nao encontrados 110 px, com a borda (rows=8 e rows=5
-     davam alturas diferentes em cada versao) */
-  .terms-tab > textarea {
-    box-sizing: border-box;
-    height: 170px;
-  }
-
+  /* dono 13/12: pesquisa, achou e nao achou dividem a altura da aba em partes iguais e crescem e encolhem juntas com a
+     janela (flex-grow = o peso que as divisorias mudam), 80 px no minimo cada; abaixo disso a aba rola. O resultado e
+     os nao encontrados nao tem caixa propria: as partes deles sao linhas da coluna da aba */
+  .terms-tab > textarea,
+  .terms-found,
   .not-found textarea {
     box-sizing: border-box;
-    height: 110px;
+    flex: 1 1 10px; /* a base: o respiro e a borda da caixa de texto (4 + 1 de cada lado), as 3 iguais */
+    min-height: 80px;
+  }
+
+  .terms-tab > .terms-result,
+  .terms-tab > .not-found {
+    display: contents;
+  }
+
+  .terms-result > :not(.terms-found),
+  .not-found > :not(textarea) {
+    flex: none;
+  }
+
+  .terms-tab > hr.divider {
+    cursor: row-resize;
+    box-sizing: content-box; /* 9 px para pegar, a linha de 1 px no meio (como Python e Zig) */
+    padding: 4px 0;
+    margin: 0;
+    background-clip: content-box;
   }
 
   /* "N linhas de entrada" a esquerda; Limpar e Pesquisar a direita. Preferencias... a esquerda; Exportar..., Copiar
@@ -168,20 +205,8 @@
     line-height: 20px; /* 20 px de altura, como no mockup v8: a caixa fica 6 px abaixo, em y=160 */
   }
 
-  /* o resultado e a parte que cresce e encolhe (como no Python); a grade e a lista rolam por dentro. Sem o minimo de
-     200 px: a 1280 x 800 a aba inteira cabe, com a caixa e o Copiar dos nao encontrados a vista */
-  .terms-tab > .terms-result {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 0;
-    min-height: 0;
-    gap: 8px;
-  }
-
   .terms-found {
     display: flex;
-    flex: 1;
-    min-height: 0;
     gap: 8px;
   }
 
@@ -197,12 +222,6 @@
   }
 
   /* termos nao encontrados: o titulo, a caixa so de leitura e o Copiar embaixo dela, a direita */
-  .not-found {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
   .not-found button {
     align-self: flex-end;
   }

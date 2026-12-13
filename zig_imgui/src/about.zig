@@ -334,10 +334,10 @@ test "section 22: Advanced Search layout v8: label, box; input lines | Clear Sea
         "\"##terms_page\"",                                  "tr(\"terms_label\")",                           "\"##terms\"",
         "tr(\"terms_hint\")",                                "ImGuiInputTextFlags_CtrlEnterForNewLine",       "\"terms_lines\"",
         "sizedButton(tr(\"terms_clear\"), bw, false)",       "app.clearTerms();",                             "sizedButton(tr(\"terms_search\"), bw, true)",
-        "faintLine();",                                      "\"##terms_result\"",                            "app.drawTermsResult()",
+        "widgets.dividerLine(\"##terms_div0\")",              "\"##terms_result\"",                            "app.drawTermsResult()",
         "sizedButton(tr(\"terms_preferences\"), bw, false)", "sizedButton(tr(\"export_button\"), bw, false)", "sizedButton(tr(\"copy_rows\"), bw, false)",
         "app.want_terms_copy = true",                        "sizedButton(tr(\"btn_save\"), bw, true)",       "app.want_export = .terms_xlsx",
-        "termsReportFormats()",                              "faintLine();",                                  "\"not_found_title\"",
+        "termsReportFormats()",                              "widgets.dividerLine(\"##terms_div1\")",      "\"not_found_title\"",
         "\"##notfound\"",                                    "sizedButton(tr(\"copy\"), bw, true)",
     });
     try expectOrder("fn drawTermsResult(", &.{ "\"terms_summary\"", "\"terms_only_in\"", "\"##terms_tables\"", "drawGrid(\"##termsgrid\"", "\"rows_showing\"" });
@@ -517,13 +517,13 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
 // a espera parada (review 30/11) e o +32 px dos botoes rodam em screen.zig ("idle: ...", "same button width: ...")
 test "review 30/11: 200 px measured against the 18.6 font (14 px letter), not 14" {
     const ui = ui_src;
-    try std.testing.expect(std.mem.indexOf(u8, ui, "@max(px(80),") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, "app.terms_share, px(80))") != null); // dono 13/12: 80 px nas 3 caixas
     try std.testing.expect(std.mem.indexOf(u8, ui, "igGetFontSize() / 14") == null);
     try std.testing.expectEqual(2, std.mem.count(u8, ui, "font_size_100 * scale")); // interface e simbolos
 }
 
-test "review 1.4.1: the Advanced Search boxes with the mockup v8 px, the same in the 4 (terms 170, not found 110)" {
-    try expectOrder("fn drawTerms(", &.{ "const box_h = px(170);", "\"##terms\"", "const nf_box_h = px(110);", "@max(px(80),", "\"##notfound\"" });
+test "owner 13/12: search, found and not found share the height (dividers, 80 px each at least), the same in the 4" {
+    try expectOrder("fn drawTerms(", &.{ "dbm.screen.shareHeights(", "app.terms_share, px(80));", "const box_h = h[0];", "\"##terms\"", "dragShare(h, 0, dy0, px(80))", "const nf_box_h = h[2];", "const area_h = h[1] +", "dragShare(h, 1, dy1, px(80))", "\"##notfound\"" });
 }
 
 // qual exportacao tem o titulo roda em screen.zig ("review 1.4.1: the save box ..."); aqui a caixa do sistema (Win32,
@@ -544,7 +544,7 @@ test "review 1.4.1: the report state covers Export..., Copy Data and Save; SQL t
     try expectOrder("fn drawTerms(", &.{ "const has_res = app.termsButtons().report;", "ig.igBeginDisabled(!has_res);", "sizedButton(tr(\"export_button\"), bw, false)", "sizedButton(tr(\"copy_rows\"), bw, false)", "sizedButton(tr(\"btn_save\"), bw, true)", "ig.igEndDisabled();" });
     // 1.4.1 b: a aba SQL como a do Python: SQL, Executar com a mensagem, o resultado; sem o filtro do resultado
     // (##rfilter, rows_match) e sem Colunas na aba (antes: o filtro descontava Colunas e a contagem)
-    try expectOrder("fn drawSql(", &.{ "\"##sql\"", "sizedButton(tr(\"run\"), sameWidth(), false)", "app.sql_msg.draw()", "drawGrid(\"##result\", g, null, &app.result_sel, null," });
+    try expectOrder("fn drawSql(", &.{ "\"##sql\"", ".{ .x = -1, .y = px(app.sql_box_h) }", "sizedButton(tr(\"run\"), sameWidth(), false)", "app.sql_msg.draw()", "widgets.dividerLine(\"##sql_div\")", "drawGrid(\"##result\", g, null, &app.result_sel, null," });
     const sql_at = std.mem.indexOf(u8, ui, "fn drawSql(").?;
     const sql_fn = ui[sql_at .. std.mem.indexOfPos(u8, ui, sql_at + 1, "\n    fn ") orelse ui.len];
     for ([_][]const u8{ "##rfilter", "rows_match", "search_rows", "columnsButton(", "columns_button" }) |gone| try std.testing.expect(std.mem.indexOf(u8, sql_fn, gone) == null);
@@ -707,9 +707,9 @@ test "Z F39 F41: filter hint and Access converted status, as the Go catalog" {
     try lacks(try between("pub fn drawTables(", "\n}\n"), &.{"TextDisabled"});
 }
 
-// pergunta de sair com o Access convertido nao salvo: a caixa de 502 px com o texto em 460 (1 linha), como o Go
-test "Z exit question: 502 px box, text breaks at 460, height by content" {
-    try std.testing.expect(std.mem.indexOf(u8, ui_src, "pub const exit_box_w: f32 = 502;") != null and std.mem.indexOf(u8, ui_src, "pub const exit_text_w: f32 = 460;") != null);
-    try expectOrder("pub fn drawExit(", &.{ "ig.igSetNextWindowSize(.{ .x = px(exit_box_w), .y = 0 }, ig.ImGuiCond_Always);", "widgets.beginDialog(title, &open, 0)", "ig.igPushTextWrapPos(px(20 + exit_text_w));" });
+// pergunta de sair com o Access convertido nao salvo: a caixa de 580 px com o texto em 538 (1 linha em en/es, dono 13/12)
+test "Z exit question: 580 px box, text breaks at 538, height by content" {
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "pub const exit_box_w: f32 = 580;") != null and std.mem.indexOf(u8, ui_src, "pub const exit_text_w: f32 = 538;") != null);
+    try expectOrder("pub fn drawExit(", &.{ "ig.igSetNextWindowSize(.{ .x = px(exit_box_w), .y = 0 }, ig.ImGuiCond_Always);", "widgets.beginDialog(title, &open, 0)", "ig.igPushTextWrapPos(px(20 + exit_text_w));", "ig.igPopTextWrapPos();", "ig.igDummy(.{ .x = 0, .y = @max(0, px(14) - 2 * ig.igGetStyle().*.ItemSpacing.y) });", "sizedButton(back_l, bw, false)" });
     try lacks(try between("pub fn drawExit(", "\n}\n"), &.{ "AlwaysAutoResize", "igGetFontSize() * 30" });
 }

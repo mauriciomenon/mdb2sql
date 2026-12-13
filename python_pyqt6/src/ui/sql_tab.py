@@ -62,7 +62,12 @@ class SqlTab:
         self.sql_page = QSplitter(Qt.Orientation.Vertical)
         self.sql_page.addWidget(editor)
         self.sql_page.addWidget(self.sql_table)
-        self.sql_page.setSizes([160, 480])
+        # a caixa do SQL abre com 100 px nas 4 (19 x 1): em cima ela, as margens 4 + 4, o vao 6 e os botoes; a sobra da
+        # janela vai para o resultado (o divisor continua mexendo)
+        self.sql_edit.setMinimumHeight(100)  # o divisor estica a caixa; menos de 100 px, nao (como Go, Rust e Zig)
+        self.sql_page.setStretchFactor(0, 0)
+        self.sql_page.setStretchFactor(1, 1)
+        self.sql_page.setSizes([100 + 4 + 4 + 6 + CONTROL_HEIGHT, 480])
 
     def _focus_sql(self) -> None:
         self.tabs.setCurrentWidget(self.sql_page)

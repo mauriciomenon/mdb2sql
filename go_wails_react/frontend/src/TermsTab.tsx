@@ -1,5 +1,5 @@
 // Advanced Search: the pasted terms searched in every column of the tables, the result and its copies
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import './TermsTab.css';
 import type { AppCtx, WithExporting } from './App';
 import { parseTerms, REPORT_FORMATS, rowToTsv, SAME_BUTTONS, sumRows, termLines, tsvField } from './logic';
@@ -92,7 +92,23 @@ export function TermsTab({ app }: { app: AppCtx }) {
   const { num, openMenu, setPrefsOpen, setTermsTable, setTermsText, t, termGrid, termsRef, termsRes } = app;
   const { termsTable, termsText, tn, view, viewName, copyText, exportTerms, formats, canSearchTerms } = app;
   const { clearTerms, copyHits, inputLines, notFound, runTerms, termsFound, termsHits, termsKeys, gridKeys } = app;
-  const { toggleMenu, match, termsScope, busy } = app;
+  const { toggleMenu, match, termsScope, busy, termsShare, setTermsShare } = app;
+  const hitsRef = useRef<HTMLDivElement>(null);
+  const missingRef = useRef<HTMLTextAreaElement>(null);
+  // a divider between two of the 3 boxes (owner 13/12): the drag moves height from one to the other, 80 px each at
+  // least; the weight of a box is its height, so the window then grows and shrinks the 3 together
+  const drag = (e: React.PointerEvent<HTMLHRElement>, a: number) => {
+    const line = e.currentTarget;
+    let y = e.clientY;
+    line.setPointerCapture(e.pointerId);
+    line.onpointermove = (m) => {
+      const h = [termsRef.current, hitsRef.current, missingRef.current].map((el) => el?.getBoundingClientRect().height ?? 0);
+      const dy = Math.max(80 - h[a], Math.min(m.clientY - y, h[a + 1] - 80));
+      [h[a], h[a + 1], y] = [h[a] + dy, h[a + 1] - dy, y + dy];
+      setTermsShare(h.map((v) => v - 14)); // the weight is the height above the 14 px base (TermsTab.css)
+    };
+    line.onlostpointercapture = () => (line.onpointermove = null);
+  };
   return (
     <>
       {/* Advanced Search (standard 22, mockup v8), top to bottom: the label and the terms (Enter searches, Ctrl+Enter
@@ -109,6 +125,7 @@ export function TermsTab({ app }: { app: AppCtx }) {
             id="terms-text"
             ref={termsRef}
             className="terms-text"
+            style={{ flexGrow: termsShare[0] }}
             rows={8}
             aria-label={t('tab.terms')}
             placeholder={t('terms.hint')}
@@ -126,10 +143,9 @@ export function TermsTab({ app }: { app: AppCtx }) {
               <Sized text={t('terms.search')} all={SAME_BUTTONS} />
             </button>
           </div>
-          <hr className="faint" />
+          <hr className="faint divider" onPointerDown={(e) => drag(e, 0)} />
           <section className="terms-result" aria-label={t('terms.result')}>
             {termsRes && (
-              <>
                 <p className="terms-summary">
                   {t(
                     'terms.summary',
@@ -138,7 +154,11 @@ export function TermsTab({ app }: { app: AppCtx }) {
                     tn('terms.tables', termsRes.res.tables.length, num(termsRes.res.tables.length)),
                   ) + (termsRes.only ? ` ${t('terms.onlyIn', termsRes.only)}` : '')}
                 </p>
-                <div className="terms-hits">
+            )}
+            {/* the found box is always drawn: one of the 3 boxes of equal weight (owner 13/12) */}
+            <div className="terms-hits" ref={hitsRef} style={{ flexGrow: termsShare[1] }}>
+              {termsRes && (
+              <>
                   <ul className="hits">
                     {termsRes.res.tables.map((h) => (
                       <li key={h.table}>
@@ -151,11 +171,13 @@ export function TermsTab({ app }: { app: AppCtx }) {
                   <div className="table-container" tabIndex={0} role="region" aria-label={t('grid.region', termsTable, viewName(view))} onKeyDown={gridKeys}>
                     {termGrid && <Grid app={app} />}
                   </div>
-                </div>
+              </>
+              )}
+            </div>
+            {termsRes && (
                 <footer className="info">
                   {app.termsWaiting ? t('status.loadingTable', app.termsWaiting) : termGrid && tn('info.showing', termsHits, termGrid.table, num(termGrid.rows.length), num(termsHits))}
                 </footer>
-              </>
             )}
           </section>
           <div className="terms-actions">
@@ -175,10 +197,10 @@ export function TermsTab({ app }: { app: AppCtx }) {
               <Sized text={t('terms.save')} all={SAME_BUTTONS} />
             </button>
           </div>
-          <hr className="faint" />
+          <hr className="faint divider" onPointerDown={(e) => drag(e, 1)} />
           <div className="terms-missing">
             <h3>{t('terms.notFound', num(notFound.length))}</h3>
-            <textarea readOnly rows={5} aria-label={t('terms.notFound', num(notFound.length))} value={notFound.join('\n')} />
+            <textarea readOnly rows={5} ref={missingRef} style={{ flexGrow: termsShare[2] }} aria-label={t('terms.notFound', num(notFound.length))} value={notFound.join('\n')} />
             <button
               className="primary"
               disabled={notFound.length === 0}

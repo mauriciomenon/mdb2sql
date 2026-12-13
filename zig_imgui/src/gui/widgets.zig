@@ -130,15 +130,33 @@ pub fn selectedText(chosen: bool, s: []const u8) void {
 // Linha tenue de 1 px entre as areas (secao 22): 10% da cor do texto sobre o fundo, 4 px vazios de cada lado
 pub const faint_pad: f32 = 4;
 
-pub fn faintLine() void {
+fn faintColor() u32 {
     const c = &ig.igGetStyle().*.Colors;
     const text = c[@intCast(ig.ImGuiCol_Text)];
     const bg = c[@intCast(ig.ImGuiCol_WindowBg)];
     const mix: ig.ImVec4 = .{ .x = bg.x + (text.x - bg.x) * 0.1, .y = bg.y + (text.y - bg.y) * 0.1, .z = bg.z + (text.z - bg.z) * 0.1, .w = 1 };
+    return ig.igGetColorU32_Vec4(mix);
+}
+
+pub fn faintLine() void {
     const p = ig.igGetCursorScreenPos();
     const w = ig.igGetContentRegionAvail().x;
-    ig.ImDrawList_AddLine(ig.igGetWindowDrawList(), .{ .x = p.x, .y = p.y + faint_pad }, .{ .x = p.x + w, .y = p.y + faint_pad }, ig.igGetColorU32_Vec4(mix), 1, 0);
+    ig.ImDrawList_AddLine(ig.igGetWindowDrawList(), .{ .x = p.x, .y = p.y + faint_pad }, .{ .x = p.x + w, .y = p.y + faint_pad }, faintColor(), 1, 0);
     ig.igDummy(.{ .x = w, .y = 2 * faint_pad + 1 });
+}
+
+// Dono 13/12: a linha tenue que arrasta a altura (as divisorias da Pesquisa Avancada, a de baixo da caixa do SQL):
+// devolve os px que o mouse andou desde o quadro anterior (0 sem arraste), como a borda do Log
+pub fn dividerLine(id: [*:0]const u8) f32 {
+    const p = ig.igGetCursorScreenPos();
+    const w = @max(1, ig.igGetContentRegionAvail().x);
+    _ = ig.igInvisibleButton(id, .{ .x = w, .y = 2 * faint_pad + 1 }, 0);
+    ig.ImDrawList_AddLine(ig.igGetWindowDrawList(), .{ .x = p.x, .y = p.y + faint_pad }, .{ .x = p.x + w, .y = p.y + faint_pad }, faintColor(), 1, 0);
+    if (ig.igIsItemHovered(0) or ig.igIsItemActive()) ig.igSetMouseCursor(ig.ImGuiMouseCursor_ResizeNS);
+    if (!ig.igIsItemActive()) return 0;
+    const dy = ig.igGetMouseDragDelta(0, 0).y;
+    ig.igResetMouseDragDelta(0);
+    return dy;
 }
 
 pub fn textWidth(s: []const u8) f32 {

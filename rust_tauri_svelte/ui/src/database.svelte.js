@@ -19,7 +19,7 @@ export function attachDatabase(s) {
       const choice = await s.ask({
         title: s.t('exportRun.title'),
         text: s.t('exportRun.text', { name: baseName(s.progress.path) }),
-        x: 'common.back',
+        x: 'common.back', exit: true,
         buttons: [
           { id: 'back', key: 'common.back', right: true, primary: true },
           { id: 'exit', key: 'file.exit', right: true },
@@ -42,7 +42,7 @@ export function attachDatabase(s) {
         const choice = await s.ask({
           title: s.t('convert.title'),
           text: s.t('exit.text', { name: stem(s.openedPath) }),
-          x: 'common.back',
+          x: 'common.back', exit: true,
           buttons: [
             { id: 'save', key: 'file.save' },
             { id: 'back', key: 'common.back', right: true },
@@ -194,11 +194,14 @@ export function attachDatabase(s) {
       // o formato vem do arquivo salvo como o backend o abriu (extensao e cabecalho): SQLite ou DuckDB, nunca fixo
       if (saved) s.note('info', { key: 'status.reused', values: { name: baseName(opened.path), format: s.source, path: saved } });
       s.note('info', { key: s.converted ? 'status.viaConverted' : 'status.via', values: { source: s.source } });
-      s.resetTable();
       const kept = same && s.tables.includes(before.table);
+      // F5: a ordem, os filtros e as ocultas de uma coluna que sumiu do arquivo saem, sem erro (as 4); lidas antes do
+      // resetTable: um await entre ele e o columnsOf deixava a grade ver '' e zerar as larguras
+      const names = kept ? await invoke('get_table_schema', { tableName: before.table }).then((c) => c.map((x) => x.name), () => null) : [], has = (n) => !names || names.includes(n); // colunas que nao leem: nada sai
+      s.resetTable();
       if (same) Object.assign(s, { scope: before.scope, search: before.search });
       // columnsOf de volta antes de a grade ver '': as larguras ficam no F5, como no Go (decisao D3 da sessao)
-      if (kept) Object.assign(s, { selectedTable: before.table, columnsOf: before.table, filters: before.filters, hidden: before.hidden, dataSort: before.sort });
+      if (kept) Object.assign(s, { selectedTable: before.table, columnsOf: before.table, filters: before.filters.filter((f) => has(f.column)), hidden: new Set([...before.hidden].filter(has)), dataSort: before.sort && has(before.sort.column) ? before.sort : null });
       // a lista e a 1a tabela (ou a que estava aberta, no F5) primeiro; a coluna Linhas se preenche depois
       if (s.tables.length > 0) {
         await s.openTable(kept ? before.table : s.tables[0], same ? before.search : '');

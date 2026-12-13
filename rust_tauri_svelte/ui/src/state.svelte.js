@@ -6,6 +6,9 @@ import { favoritesFirst, importantEntry, fold, gridRows, hasAllWords, parseTerms
 import { LANGS, describe, translator } from './i18n.js';
 import { LIMITS } from './menus.js';
 
+// dono 13/12: os pesos de pesquisa, achou e nao achou (as divisorias da Pesquisa Avancada) ficam ate fechar o programa
+export const termsShare = $state([1, 1, 1]);
+
 export class AppState {
   loadSetting = (key) => {
     if (key in this.SETTINGS) return this.SETTINGS[key];

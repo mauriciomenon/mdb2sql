@@ -139,6 +139,8 @@ pub const App = struct {
     // Aba Termos (item 32)
     terms_text: []u8 = &.{}, // a caixa (terms_box_size + 1 bytes do gpa, terminada em 0)
     terms_counted: [2]usize = .{ 0, 0 }, // termos sem os repetidos e os repetidos da caixa (refeito ao editar)
+    terms_share: [3]f32 = .{ 1, 1, 1 }, // dono 13/12: os pesos de pesquisa, achou e nao achou (as divisorias)
+    sql_box_h: f32 = 100, // dono 13/12: a caixa do SQL (px a 100%), a divisoria embaixo dela a estica
     terms_lines: usize = 0, // as linhas da caixa: "N linhas de entrada" (secao 22)
     terms_match: settings.TermMatch = .whole, // Valor inteiro | Contem (padrao em Configuracoes)
     // Tabela atual | Todas as tabelas: o padrao da Pesquisa Avancada (Configuracoes > Preferencias..., inicial Todas as
@@ -522,7 +524,7 @@ pub const App = struct {
         if (app.focus_sql) ig.igSetKeyboardFocusHere(0);
         app.focus_sql = false;
         // campo vazio com a dica "SELECT * FROM ..." (o do Python); InputTextMultiline nao aceita dica, InputTextEx sim
-        const enter = ig.igInputTextEx("##sql", tr("sql_hint"), &app.sql, app.sql.len + 1, .{ .x = -1, .y = ig.igGetTextLineHeight() * 7 }, ig.ImGuiInputTextFlags_Multiline | ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null);
+        const enter = ig.igInputTextEx("##sql", tr("sql_hint"), &app.sql, app.sql.len + 1, .{ .x = -1, .y = px(app.sql_box_h) }, ig.ImGuiInputTextFlags_Multiline | ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null);
         const running = app.slot.busyWith(.sql);
         // Modelos... a esquerda do Executar, na largura comum dos botoes; o menu abre logo abaixo do botao
         if (sizedButton(tr("templates"), sameWidth(), false) or app.open_templates) _ = ig.igOpenPopup_Str("##sql_templates", 0);
@@ -547,6 +549,10 @@ pub const App = struct {
         ig.igEndDisabled();
         ig.igSameLine(0, -1);
         if (running) ig.igTextDisabled("%s", tr("busy_running").ptr) else app.sql_msg.draw();
+        // dono 13/12: a divisoria entre a caixa do SQL e o resultado estica a caixa (100 px no minimo, como Go e Rust)
+        ig.igDummy(.{ .x = 0, .y = 0 }); // fecha a linha dos botoes: a divisoria fica embaixo dela, nunca ao lado da mensagem
+        const dsql = widgets.dividerLine("##sql_div");
+        if (dsql != 0) app.sql_box_h = @max(100, app.sql_box_h + dsql / px(1));
         // como o Python: SQL, Executar com a mensagem e o resultado (sem filtro nem Colunas na aba)
         const g = if (app.result) |*x| x else return;
         _ = drawGrid("##result", g, null, &app.result_sel, null, .hide, &app.prefs, tr("sql_result"), 0, null, 1);

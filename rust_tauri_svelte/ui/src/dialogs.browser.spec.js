@@ -148,6 +148,16 @@ test('the keyboard focus ring of a glued group item stays whole inside it, also 
 });
 
 // as outras caixas: sair com o convertido, exportacao em curso e o progresso, as duas Preferencias, Sobre e Colunas
+// dono 13/12: pesquisa, achou e nao achou dividem a aba em partes iguais, 80 px no minimo cada
+test('the 3 boxes of the Advanced Search have the same height, 80 px at least', async () => {
+  await page.viewport(1280, 800);
+  await openApp('en');
+  press(t('tabs.terms'), document.querySelector('[role="tablist"]'));
+  await frame();
+  const h = ['.terms-tab > textarea', '.terms-found', '.not-found textarea'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().height));
+  expect([Math.max(...h) - Math.min(...h) <= 1, Math.min(...h) >= 80]).toEqual([true, true]);
+});
+
 test('every other dialog keeps 20 px from its borders and same-size buttons in a row', async () => {
   await page.viewport(1280, 800);
   const seen = {};
@@ -160,7 +170,7 @@ test('every other dialog keeps 20 px from its borders and same-size buttons in a
   await openApp('en', { get_table_schema: schema, startup_path: () => 'C:\\db\\x.accdb', load_database: ({ dbPath }) => ({ tables: ['ALPHA'], path: dbPath, file: dbPath, source: 'Access ODBC', converted: true, beside: null }) });
   key('q', true);
   await check('exit', 'ask');
-  expect(getComputedStyle(document.activeElement).outlineOffset).toBe('3px'), press(t('common.back'), open('ask')); // dono 10/12: o anel do padrao a 3 px da borda (a 2, colado)
+  expect([getComputedStyle(document.activeElement).outlineOffset, ...['width', 'height'].map((k) => Math.round(open('ask').getBoundingClientRect()[k]))]).toEqual(['3px', 580, 130]), press(t('common.back'), open('ask')); // dono 10/12: anel a 3 px da borda; a caixa de sair 580 px (13/12)
   pick('menu.settings', 'settings.preferences');
   await check('preferences, General', 'prefs');
   press(t('tabs.terms'), open('prefs'));

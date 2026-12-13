@@ -287,7 +287,7 @@ pub fn drawCancelOpen(app: *App) void {
     ig.igPushTextWrapPos(ig.igGetFontSize() * 30);
     textSlice(i18n.fmt(&qb, "cancel_open_ask", .{std.fs.path.basename(zstr(&app.slot.req.path))}));
     ig.igPopTextWrapPos();
-    ig.igSpacing();
+    ig.igDummy(.{ .x = 0, .y = @max(0, px(14) - 2 * ig.igGetStyle().*.ItemSpacing.y) }); // 14 px ate os botoes, como Go e Rust
     const bw = dialogButtonWidth(&.{ "yes", "no" });
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - 2 * bw - ig.igGetStyle().*.ItemSpacing.x));
     const yes = ig.igButton(tr("yes"), .{ .x = bw, .y = 0 });
@@ -451,8 +451,8 @@ pub fn drawDisplayWarning(app: *App) void {
 // Perguntas ao sair do programa. Access convertido e nao salvo: "Salvar" a esquerda; "Voltar" e "Sair" a direita,
 // lado a lado. Exportacao em andamento: "Voltar" e "Sair" (Sair cancela a exportacao; o arquivo pela metade e
 // apagado). Esc e o X da caixa = Voltar.
-pub const exit_box_w: f32 = 502; // largura da caixa da pergunta de sair (px a 100%): 460 de texto + 2 x 20 + as bordas, como no Go
-pub const exit_text_w: f32 = 460;
+pub const exit_box_w: f32 = 580; // largura da caixa da pergunta de sair (px a 100%): 538 de texto + 2 x 20 + as bordas (dono 13/12), as 4
+pub const exit_text_w: f32 = 538;
 
 pub fn drawExit(app: *App) void {
     var tb: [2][96]u8 = undefined;
@@ -461,7 +461,7 @@ pub fn drawExit(app: *App) void {
         const want = app.exit_ask == kind;
         if (want and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
         var open = true;
-        // dono 10/12: a caixa das perguntas com 502 px (o texto quebra em 460) nas 4, a altura pelo conteudo (0)
+        // dono 13/12: a caixa das perguntas com 580 px (o texto quebra em 538) nas 4, a altura pelo conteudo (0)
         ig.igSetNextWindowSize(.{ .x = px(exit_box_w), .y = 0 }, ig.ImGuiCond_Always);
         if (!widgets.beginDialog(title, &open, 0)) {
             if (!open and want) app.exit_ask = null; // o X fecha o popup antes de chegar aqui
@@ -483,7 +483,7 @@ pub fn drawExit(app: *App) void {
         else
             i18n.fmt(&mb, "export_run_text", .{std.fs.path.basename(app.slot.req.destPath())}));
         ig.igPopTextWrapPos();
-        ig.igSpacing();
+        ig.igDummy(.{ .x = 0, .y = @max(0, px(14) - 2 * ig.igGetStyle().*.ItemSpacing.y) }); // 14 px ate os botoes, como Go, Rust e Python
         const save_l = tr("btn_save");
         const back_l = tr("btn_back");
         const exit_l = tr("btn_exit");

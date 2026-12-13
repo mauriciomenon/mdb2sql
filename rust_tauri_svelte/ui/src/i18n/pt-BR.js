@@ -179,7 +179,7 @@ export default {
   'data.rows': 'Linhas de {table}',
   'data.allHidden': 'Nenhuma coluna visível',
   'data.noMatch': 'Nenhuma linha corresponde.',
-  'data.empty': 'Tabela atual não tem linhas.',
+  'data.empty': 'Esta tabela não tem linhas.',
   'search.placeholder': 'Pesquisar na tabela inteira',
   'search.label': 'Pesquisar na tabela',
   'scope.label': 'Pesquisar em',

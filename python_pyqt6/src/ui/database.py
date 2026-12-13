@@ -230,6 +230,15 @@ class DatabaseFile:
             self.loaded_schema = []
             self.table_model.set_rows([])
             self.schema_model.set_rows([])
+        try:  # F5: a ordem, os filtros e as ocultas de uma coluna que sumiu do arquivo saem, sem erro (as 4)
+            names = set(manager.table_columns().get(previous, ())) if previous else None
+        except Exception:  # noqa: BLE001 colunas que nao leem: nada sai (a excecao num slot fecharia o programa)
+            names = None
+        if names is not None:
+            self.filters[:] = [kept for kept in self.filters if kept[0] in names]
+            self.hidden_columns &= names
+            self.data_sort = self.data_sort if self.data_sort and self.data_sort[0] in names else None
+            self._refresh_filter_bar()
         # consultas de tabela e SQL ainda pendentes sao do banco anterior: descartar o que elas devolverem
         self._table_request += 1
         self._sql_request += 1

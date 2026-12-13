@@ -181,7 +181,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
 
 // A question on exit (standard item 27): title, text and the buttons in screen order, the first one focused (Enter);
 // Esc and the x answer null, as Back
-function QuestionDialog({ title, text, buttons, resolve, t }: Question & { resolve: (answer: string | null) => void; t: T }) {
+function QuestionDialog({ title, text, exit, buttons, resolve, t }: Question & { resolve: (answer: string | null) => void; t: T }) {
   const all = LANGS.flatMap((l) => buttons.map((b) => translate(l, b.key)));
   const first = Math.max(0, buttons.findIndex((b) => b.focus)); // the default button (Enter)
   useEffect(() => {
@@ -191,7 +191,7 @@ function QuestionDialog({ title, text, buttons, resolve, t }: Question & { resol
   }, [resolve]); // Esc answers the question on screen, also when another took its place (external review 01/12)
   return (
     <div className="backdrop">
-      <div className="about conversion" role="dialog" aria-modal="true" aria-labelledby="question-title">
+      <div className={exit ? "about conversion exit" : "about conversion"} role="dialog" aria-modal="true" aria-labelledby="question-title">
         <div className="dialog-head">
           <h2 id="question-title">{title}</h2>
           <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={() => resolve(null)}>

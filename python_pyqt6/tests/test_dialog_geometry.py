@@ -260,8 +260,8 @@ def test_the_x_does_what_esc_does(qtbot, name: str) -> None:
 
 
 def test_exit_questions_wrap_a_long_name_inside_the_maximum_width(qtbot, real_font) -> None:
-    # PY-D1 (auditoria 01/12): o texto das perguntas ao sair quebra a linha e a caixa para em 500 px (texto ate 460,
-    # como o Tauri; as outras 3 usam 460-570); nada sai dela nem e cortado, nem um nome de arquivo sem espaco
+    # PY-D1 (auditoria 01/12) e 19 x (10/12): o texto das perguntas ao sair quebra a linha numa caixa de 580 px fixos
+    # (como Go, Rust e Zig); nada sai dela nem e cortado, nem um nome de arquivo sem espaco
     win = MainWindow()
     qtbot.addWidget(win)
     boxes = [win.exit_box(Path("2026-11-13 DB3 com um nome de arquivo bem longo para passar da largura maxima.accdb")),
@@ -271,7 +271,7 @@ def test_exit_questions_wrap_a_long_name_inside_the_maximum_width(qtbot, real_fo
         QApplication.processEvents()
         label = box.text
         drawn = label.fontMetrics().boundingRect(QRect(0, 0, label.width(), 10**5), Qt.TextFlag.TextWordWrap.value, label.text())
-        assert box.width() <= 500, box.width()
+        assert (box.width(), min(b.y() for b in box.buttons.values()) - label.geometry().bottom() - 1) == (580, 14)  # 14 px ate os botoes, como Go
         assert problems(box) == []
         assert drawn.width() <= label.width() and drawn.height() <= label.height(), (drawn, label.size())
         box.close()
@@ -345,7 +345,7 @@ def test_overwrite_question_has_the_apps_yes_no_with_no_as_default(qtbot, langua
         box = win.overwrite_box(2)
         yes, no = box.button(QMessageBox.StandardButton.Yes), box.button(QMessageBox.StandardButton.No)
         assert (box.windowTitle(), yes.text(), no.text()) == (i18n.tr("export.title"), *texts)
-        assert box.defaultButton() is no and box.escapeButton() is no
+        assert (box.defaultButton(), box.escapeButton(), box.layout().verticalSpacing()) == (no, no, 7)  # 2 x 7 = 14 px ate os botoes
         probe = QPushButton()
         for text in ("Yes", "No", "Sí", "Sim", "Não"):
             probe.setText(text)

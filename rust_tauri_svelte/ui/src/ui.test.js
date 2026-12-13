@@ -72,10 +72,10 @@ test('dialog buttons never shrink and the question box grows to fit them', () =>
   // o texto quebra em 460 px (como o Python, PY-D1): so a linha de botoes alarga a caixa; 460 px de conteudo no minimo
   // (content-box: + 48 de margem + 2 de borda = 32 px de folga ate a janela)
   // decisao 15 do padrao (01/12): 20 px de margem nas 4 bordas, os botoes a 20 px do canto de baixo a direita
-  assert.match(rule(css('./Dialogs.svelte'), 'dialog'), /padding: 20px;/);
+  assert.match(rule(css('./Dialogs.svelte'), 'dialog') + rule(css('./SqlTab.svelte'), '.sql textarea'), /padding: 20px;[^]*min-height: 90px;/); // e a caixa do SQL: 90 + 2 x 4 + 2 = 100 px nas 4 (19 x 1)
   assert.match(app, /\n {2}dialog\.ask \{\s*position: relative;\s*width: max-content;\s*min-width: 460px;\s*max-width: calc\(100vw - 74px\);\s*\}/);
-  assert.match(app, /\n {2}dialog\.ask p \{\s*max-width: 460px;\s*\}/);
-  assert.match(app, /\n {2}dialog\.ask \.actions \{\s*flex-wrap: wrap;\s*justify-content: flex-end;/);
+  assert.match(app, /\n {2}dialog\.ask p \{\s*max-width: 460px;\s*margin-top: 6px;\s*\}/);
+  assert.match(app, /\n {2}dialog\.ask \.actions \{\s*flex-wrap: wrap;\s*justify-content: flex-end;\s*margin-top: 14px;/);
   // em toda caixa (padrao dos dialogos, decisao 3: o botao padrao aparece pelo foco, sem cor de destaque)
   assert.match(app, /\n {2}dialog button\.default:focus \{\s*outline: 2px solid/);
 });
@@ -184,12 +184,13 @@ test('the table name above the grid is never squeezed', () => {
 // cabe; linha tenue; o resultado sem moldura; o Copiar dos nao encontrados a direita; o menu do Exportar... abre para cima
 test('Advanced Search tab: the sizes of the mockup v8', () => {
   const app = appCss();
-  assert.match(app, /\n {2}\.terms-tab > textarea \{\n {4}box-sizing: border-box;\n {4}height: 170px;\n {2}\}/);
-  assert.match(app, /\n {2}\.not-found textarea \{\n {4}box-sizing: border-box;\n {4}height: 110px;\n {2}\}/);
+  // dono 13/12: pesquisa, achou e nao achou em partes iguais, 80 px no minimo, as divisorias arrastam a altura
+  assert.match(app, /\n {2}\.terms-tab > textarea,\n {2}\.terms-found,\n {2}\.not-found textarea \{\n {4}box-sizing: border-box;\n {4}flex: 1 1 10px;[^\n]*\n {4}min-height: 80px;\n {2}\}/);
+  assert.match(app, /\n {2}\.terms-tab > hr\.divider \{\n {4}cursor: row-resize;\n {4}box-sizing: content-box;[^\n]*\n {4}padding: 4px 0;\n {4}margin: 0;\n {4}background-clip: content-box;\n {2}\}/); // 9 px para pegar
   const style = appCss();
   assert.match(style, /\n {2}\.terms-tab \{[^}]*overflow-y: auto;/);
   assert.match(style, /\n {2}hr\.faint \{[^}]*height: 1px;[^}]*background: color-mix\(in srgb, var\(--text\) 10%, var\(--bg\)\);/);
-  assert.doesNotMatch(style.match(/\n {2}\.terms-tab > \.terms-result \{[^}]*\}/)[0], /border/);
+  assert.match(style, /\n {2}\.terms-tab > \.terms-result,\n {2}\.terms-tab > \.not-found \{\n {4}display: contents;\n {2}\}/); // sem caixa (nem borda) propria
   assert.match(style, /\n {2}\.not-found button \{\s*align-self: flex-end;/);
   assert.match(style, /\n {2}\.dropdown\.up \{\s*top: auto;\s*bottom: 100%;/);
 });
@@ -350,7 +351,7 @@ test('main.rs: no command runs blocking work on the async runtime threads', () =
 // 1.5.1: a base e a contagem do fecho da 1.5.1 e o teto e ela mais 3% (o teto exato quebrava a cada conserto de uma
 // linha); duplicar um modulo ou voltar codigo para o main (centenas de linhas) ainda quebra. A base so muda no fecho.
 test('structure caps: source total, test total and the two main files', () => {
-  const BASE = { source: 9693, tests: 6404, 'src/main.rs': 875, 'ui/src/App.svelte': 288 };
+  const BASE = { source: 10001, tests: 6614, 'src/main.rs': 875, 'ui/src/App.svelte': 296 }; // 1.5.2: a contagem do fecho (dono 13/12)
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

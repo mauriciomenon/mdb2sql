@@ -11,7 +11,7 @@ export function useDatabase(app: WithDialogs) {
   const { setResultSql, setRows, setSchema, setScope, setSearch, setSel, setSelectedTable, setShownTable, setSource, setSqlError } = app;
   const { setStatusText, setTableFilter, setTables, setTableSearch, setTermsRes, setTermsTable, setWaiting, sqlReq, t } = app;
   const { tableReq, termsReq, tn, fail, setError, setStatus, loadTable, save, jobCancelled, warn, cancelJob } = app;
-  const { selectedTable, filters, tableSearch } = app;
+  const { selectedTable, filters, tableSearch, sortRef, setSort, setHidden } = app;
   // nothing of the previous file may survive: pending answers, rows, SQL result and what Export would write
   function clearDatabase() {
     tableReq.current++;
@@ -67,7 +67,7 @@ export function useDatabase(app: WithDialogs) {
       const b = window.go?.main?.App;
       if (job?.kind === 'export') {
         const back = { key: 'btn.back', value: 'back', cls: 'end' };
-        if ((await ask({ title: t('exportRun.title'), text: t('exportRun.text', job.what), buttons: [back, { key: 'menu.exit', value: 'exit' }] })) !== 'exit') return;
+        if ((await ask({ title: t('exportRun.title'), text: t('exportRun.text', job.what), exit: true, buttons: [back, { key: 'menu.exit', value: 'exit' }] })) !== 'exit') return;
       }
       if (job) await cancelJob(); // told as a warning if the user then goes Back (external review 01/12)
       for (;;) {
@@ -75,6 +75,7 @@ export function useDatabase(app: WithDialogs) {
         if (!name) break;
         const answer = await ask({
           title: t('exit.title'),
+          exit: true,
           text: t('exit.text', name.replace(/\.[^.]+$/, '')), // no .accdb/.mdb: what is saved is the converted one
           buttons: [
             { key: 'menu.save', value: 'save' },
@@ -174,7 +175,11 @@ export function useDatabase(app: WithDialogs) {
       // was forced to "All tables" on every open, losing a saved "Current table" (review 1.4.1)
       setStatus(tn('status.loaded', tableList.length, name, tableList.length));
       const kept = same && tableList.includes(before.table);
-      if (tableList.length > 0) await loadTable(kept ? before.table : tableList[0], limit, kept ? before.filters : undefined, same ? before.find : '');
+      // F5: the order, filters and hidden columns of a column gone from the file are dropped (the 4); unread columns: none
+      const names = kept ? await Promise.resolve(bridge.GetTableSchema?.(before.table)).then((c) => c?.map((x) => x.name) ?? null, () => null) : [], has = (n: string) => !names || names.includes(n);
+      if (sortRef.current && !has(sortRef.current.column)) { sortRef.current = null; setSort(null); }
+      if (kept) setHidden((old) => new Set([...old].filter(has)));
+      if (tableList.length > 0) await loadTable(kept ? before.table : tableList[0], limit, kept ? before.filters.filter((f) => has(f.column)) : undefined, same ? before.find : '');
     } catch (err) {
       if (jobCancelled.current) warn(t('status.openCancelled', path.split(/[\\/]/).pop())); // cancelled: a warning (GO-A12)
       else fail(err, t('status.loadError'));

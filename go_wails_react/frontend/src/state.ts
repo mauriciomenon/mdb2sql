@@ -105,6 +105,7 @@ export function useAppState() {
   const [termsRes, setTermsRes] = useState<{ res: TermsResult; contains: boolean; only: string } | null>(null);
   const [termsTable, setTermsTable] = useState('');
   const [termGrid, setTermGrid] = useState<(QueryResult & { table: string }) | null>(null);
+  const [termsShare, setTermsShare] = useState([1, 1, 1]); // Advanced Search: the weights of search, found, not found (owner 13/12)
   const [termsWaiting, setTermsWaiting] = useState(''); // table of that grid whose rows passed 1 s: "Loading {table}"
   const termsReq = useRef(0);
   const termGridReq = useRef(0);
@@ -144,7 +145,7 @@ export function useAppState() {
     ...{ setOnlyMarked, markReq, termsText, setTermsText, match, setMatch, defaultMatch, setDefaultMatch },
     ...{ termsScope, setTermsScope, ignore, setIgnore, savedPrefs, setSavedPrefs, prefsOpen, setPrefsOpen, sort },
     ...{ setSort, sortRef, navWidth, setNavWidth, termsRes, setTermsRes, termsTable, setTermsTable, termGrid },
-    ...{ setTermGrid, termsWaiting, setTermsWaiting, termsReq, termGridReq, exportAsk, setExportAsk, started, latest, tableReq, sqlReq, searchReq },
+    ...{ setTermGrid, termsShare, setTermsShare, termsWaiting, setTermsWaiting, termsReq, termGridReq, exportAsk, setExportAsk, started, latest, tableReq, sqlReq, searchReq },
     ...{ countReq, loadedFind, shownFind, setShownFind, shownTable, setShownTable, page, setPage, querying },
     ...{ setQuerying, sqlError, setSqlError, jobCancelled, num, busy, viewName, openDir, setOpenDir, waiting, setWaiting },
   };

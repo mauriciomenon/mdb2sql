@@ -12,16 +12,6 @@ from ui.dialogs import ColumnsDialog, grid_columns
 from ui.main_window import MainWindow
 
 
-@pytest.fixture
-def window(qtbot, people_db: Path) -> MainWindow:
-    win = MainWindow()
-    qtbot.addWidget(win)
-    win.show()
-    win.open_database(people_db)
-    qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
-    return win
-
-
 def _select_table(qtbot, win: MainWindow, name: str) -> None:
     win.table_list.setCurrentItem(win.table_list.findItems(name, Qt.MatchFlag.MatchExactly)[0])
     qtbot.waitUntil(lambda: win.loaded_table is not None and win.loaded_table[0] == name, timeout=30000)
@@ -633,9 +623,23 @@ def test_terms_label_and_background_text(window: MainWindow) -> None:
         "1045,50"]
     window.set_language("en")
     assert window.terms_edit.placeholderText().split("\n")[1:] == ["ABC-123", "Jane Smith", "1045.50"]
-    assert window.terms_edit.height() >= 5 * window.terms_edit.fontMetrics().lineSpacing()
-    # revisao 1.4.1: os px do mockup v8, os mesmos nas 4 versoes (termos 170, nao encontrados 110, com a borda)
-    assert (window.terms_edit.height(), window.not_found_edit.height()) == (170, 110)
+    # dono 13/12: pesquisa, achou e nao achou em partes iguais, crescem juntas com a janela, 80 px no minimo; a
+    # divisoria passa altura de uma para a vizinha e para nos 80 px
+    from PyQt6.QtCore import QPoint
+    from PyQt6.QtTest import QTest
+    window.tabs.setCurrentWidget(window.terms_page)
+    boxes = [window.terms_edit, window.terms_results, window.not_found_edit]
+    QApplication.processEvents()
+    before = [b.height() for b in boxes]
+    window.resize(window.width(), window.height() + 90)
+    QApplication.processEvents()
+    grown = [b.height() - h for b, h in zip(boxes, before)]
+    line = window.terms_dividers[0]
+    QTest.mousePress(line, Qt.MouseButton.LeftButton)
+    QTest.mouseMove(line, QPoint(5, 500))  # muito para baixo: o achou para em 80 px
+    QTest.mouseRelease(line, Qt.MouseButton.LeftButton, pos=QPoint(5, 500))
+    QApplication.processEvents()
+    assert (max(before) - min(before) <= 1, min(before) >= 80, max(grown) - min(grown) <= 1, sum(grown) >= 85, window.terms_results.height()) == (True, True, True, True, 80)
 
 
 def test_advanced_search_layout(qtbot, window: MainWindow) -> None:
@@ -699,7 +703,7 @@ def test_top_strip_has_the_mockup_v8_positions(window: MainWindow) -> None:
     tabs = window.tabs.tabBar()
     assert box(tabs)[0] == 82 and {tabs.tabRect(i).height() for i in range(tabs.count())} == {33}  # dono 10/12: 4 px (eram 8)
     assert box(window.terms_label) == (130, 20)
-    assert box(window.terms_edit) == (156, 170)
+    assert (box(window.terms_edit)[0], window.terms_edit.height()) == (156, window.not_found_edit.height())  # dono 13/12: partes iguais
 
 
 def test_terms_box_keys_zero_lines_and_clear(qtbot, window: MainWindow, monkeypatch) -> None:
@@ -914,7 +918,7 @@ def test_buttons_of_a_row_have_one_height_and_do_not_touch_the_boxes(qtbot, wind
     QApplication.processEvents()
     run = next(b for b in window.sql_page.findChildren(QToolButton) if b.isVisible())
     edit_bottom = window.sql_edit.mapTo(window.sql_page, window.sql_edit.rect().bottomLeft()).y()
-    assert run.mapTo(window.sql_page, run.rect().topLeft()).y() > edit_bottom
+    assert (run.mapTo(window.sql_page, run.rect().topLeft()).y() > edit_bottom, window.sql_edit.height()) == (True, 100)  # 19 x 1: 100 px nas 4
 
 
 def test_copy_the_whole_log_in_spanish_says_log(window: MainWindow) -> None:

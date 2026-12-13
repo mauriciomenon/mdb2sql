@@ -179,7 +179,7 @@ export default {
   'data.rows': 'Filas de {table}',
   'data.allHidden': 'Ninguna columna visible',
   'data.noMatch': 'Ninguna fila coincide.',
-  'data.empty': 'Tabla actual no tiene filas.',
+  'data.empty': 'Esta tabla no tiene filas.',
   'search.placeholder': 'Buscar en toda la tabla',
   'search.label': 'Buscar en la tabla',
   'scope.label': 'Buscar en',

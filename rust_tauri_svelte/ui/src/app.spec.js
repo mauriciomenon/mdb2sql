@@ -471,6 +471,11 @@ test('F5 keeps the open table, its search and the scope, as Python', async () =>
   await waitFor(() => expect(count('search_all_tables')).toBe(searches + 1));
   await openPath('C:\\db\\other.duckdb');
   await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'ALPHA', search: '' }));
+  await fireEvent.click(screen.getByRole('button', { name: /^NAME/ })), await fireEvent.contextMenu(cell(dataGrid(), 'a')), await fireEvent.click(screen.getByRole('menuitem', { name: 'Filter by this value' }));
+  await fireEvent.contextMenu(screen.getByRole('button', { name: /^NAME/ })), await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' })); // e oculta
+  backend.get_table_schema = () => [{ name: 'ID', type: 'INTEGER', null: 'NO' }], await key('F5'); // a coluna da ordem e do filtro saiu do arquivo: F5 sem elas, sem erro (as 4)
+  await waitFor(() => expect([count('load_database'), last('get_table_data')]).toMatchObject([5, { tableName: 'ALPHA', filters: [], sort: null }])), (backend.get_table_schema = freshBackend().get_table_schema), await key('F5');
+  await waitFor(() => expect(screen.getByRole('button', { name: /^NAME/ })).toBeTruthy()); // NAME de volta no arquivo: aparece (a oculta saiu no F5 de antes)
 });
 
 // com dialogo aberto (ou Alt) os atalhos da janela nao valem, menos o Ctrl+Q com a barra de progresso (pergunta antes)
@@ -1512,6 +1517,8 @@ test('header menu: size columns in every grid; in Data it lists the columns to s
 // Copiar valor), depois os itens de quem usa a grade (Dados: marcar, exportar marcadas, desmarcar todas)
 test('the cell menu lists each action once: value filters only in Data, then copy, then the tab items', async () => {
   await openApp();
+  dataGrid().focus(), await fireEvent.contextMenu(cell(dataGrid(), 'b')), await key('F5'), await key('w', { ctrlKey: true }), await key('Escape'); // F51: nada age atras do menu; o Esc devolve o foco (as 4)
+  expect([count('load_database'), count('close_database'), screen.queryByRole('menu', { name: 'Cell' }), document.activeElement]).toEqual([1, 0, null, dataGrid()]);
   await fireEvent.contextMenu(cell(dataGrid(), 'b'));
   const menu = screen.getByRole('menu', { name: 'Cell' });
   expect(labels(menu)).toEqual(['Filter by this value', 'Clear filters', 'Copy value', 'Copy row', 'Copy row with header', 'Mark or unmark row', 'Export marked rows', 'Unmark all rows']);

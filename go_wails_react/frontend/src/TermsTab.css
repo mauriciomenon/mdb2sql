@@ -3,7 +3,7 @@
 /* Advanced Search: the pasted terms (about 8 lines, then a scroll bar) and the box of the terms not found */
 .terms-text,
 .terms-missing textarea {
-  resize: vertical;
+  resize: none; /* the dividers change their height (owner 13/12) */
   font: inherit; /* the app font (Segoe UI 14 px), as in the Python and Zig versions; a textarea would use monospace */
   color: var(--text);
   background: var(--surface);
@@ -12,14 +12,33 @@
   padding: 6px 8px;
 }
 
-/* mockup v8, the same px in the 4 versions (review 1.4.1): terms 170 px, not found 110 px, border included (rows=8 and
-   rows=5 gave other heights in each version) */
-.terms-text {
-  height: 170px;
+/* owner 13/12: search, found and not found share the height of the tab in equal parts and grow and shrink together
+   with the window (flex-grow = the weight the dividers change), 80 px each at least; below that the tab scrolls. The
+   result and the not-found groups add no box of their own: their parts are lines of the tab column */
+.terms > .terms-text,
+.terms .terms-hits,
+.terms .terms-missing textarea {
+  flex: 1 1 14px; /* the base: the padding and border of the text boxes (6 + 1 on each side), the 3 equal */
+  min-height: 80px;
 }
 
-.terms-missing textarea {
-  height: 110px;
+.terms > .terms-result,
+.terms > .terms-missing {
+  display: contents;
+}
+
+.terms .terms-summary,
+.terms .terms-result > .info,
+.terms .terms-missing > :not(textarea) {
+  flex: none;
+}
+
+.terms > hr.divider {
+  cursor: row-resize;
+  box-sizing: content-box; /* 9 px to grab, the 1 px line in the middle (as Python and Zig) */
+  padding: 4px 0;
+  margin: 0;
+  background-clip: content-box;
 }
 
 /* standard 22 (mockup v8): the label and the terms, the line under them, a faint line, the result (it takes the height
@@ -66,29 +85,13 @@
   margin-right: auto;
 }
 
-/* the result is the part that grows and shrinks, as in Python; its list and grid scroll inside. No 200 px minimum: at
-   1280 x 800 the whole tab fits, the not-found box and its Copy in view (as Tauri db48ca4) */
-.terms > .terms-result {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: 1 1 0;
-  min-height: 0;
-}
-
-.terms > .terms-result .terms-hits {
-  min-height: 0;
-}
-
 .terms-summary {
   margin: 0;
 }
 
 .terms-hits {
   display: flex;
-  flex: 1;
   gap: 10px;
-  min-height: 0;
 }
 
 .terms-hits .hits {

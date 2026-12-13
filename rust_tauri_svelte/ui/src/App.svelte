@@ -169,7 +169,7 @@
   {/if}
 </div>
 
-<svelte:window onclick={() => ((s.openMenu = null), (s.contextMenu = null))} onkeydown={s.shortcut} />
+<svelte:window onclick={() => ((s.openMenu = null), (s.contextMenu = null))} onkeydown={s.shortcut} onfocusin={s.keepFocus} />
 
 <style>
   /* NIVEL BASICO: Cores em variaveis; o tema (Settings > Theme) troca o esquema da janela. --accent: destaque cheio

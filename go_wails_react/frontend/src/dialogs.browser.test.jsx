@@ -116,8 +116,8 @@ describe('dialog layout in Edge', () => {
     expect(problems(await dialog(t('exportAsk.title')))).toEqual([]); // the progress window
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
     expect(problems(await dialog(t('exportRun.title')))).toEqual([]);
-    fireEvent.click(screen.getByRole('button', { name: t('menu.exit') })); // owner 10/12: exit text in 460 px as the other 3; the default's ring 3 px off it
-    const exit = await dialog(t('exit.title')); expect([problems(exit), exit.getBoundingClientRect().width, getComputedStyle(document.activeElement).outlineOffset]).toEqual([[], 502, '3px']);
+    fireEvent.click(screen.getByRole('button', { name: t('menu.exit') })); // owner 13/12: exit box 580 px in the 4; the default's ring 3 px off it
+    const exit = await dialog(t('exit.title')); expect([problems(exit), exit.getBoundingClientRect().width, getComputedStyle(document.activeElement).outlineOffset]).toEqual([[], 580, '3px']);
   });
 
   // owner 01/12: in a joined group (the scope segments, the table lists) the focus ring was cut at the seam by the
@@ -182,18 +182,29 @@ describe('dialog layout in Edge', () => {
     expect([below.filter((d) => d > 0.5), sideways, labelBad]).toEqual([[], false, false]);
   });
 
-  // safeguards 1.5.3 (F17): the boxes and options of Columns and of both Preferences are 13 px; the exit question (pt-BR, a short
-  // name) is 502 px wide with its text in ONE line (the same box in en and es takes 2 lines at 460 px of text)
-  it('draws the boxes of the dialogs at 13 px and the exit question at 502 px with one line of text', async () => {
-    const t = (key, ...args) => translate('pt-BR', key, ...args);
-    mount('pt-BR', { PendingConversion: async () => 'mdb2sql_test.accdb' });
+  // safeguards 1.5.3 (F17): the boxes and options of Columns and of both Preferences are 13 px; the exit question (es, the longest
+  // text, with mdb2sql_test) is 580 px wide with its text in ONE line (owner 13/12)
+  // owner 13/12: search, found and not found share the Advanced Search tab in equal parts, 80 px each at least
+  it('gives the 3 boxes of the Advanced Search the same height, 80 px at least', async () => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    await page.viewport(1280, 1100); // tall enough for the 3 to pass the 80 px minimum
+    mount('en');
+    await open(t);
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+    const h = ['.terms-text', '.terms-hits', '.terms-missing textarea'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().height));
+    expect([Math.max(...h) - Math.min(...h) <= 1, Math.min(...h) >= 80]).toEqual([true, true]); // shortcut: this mount does not grow with the viewport (all 3 at 80), the share is checked on the exe photo
+  });
+
+  it('draws the boxes of the dialogs at 13 px and the exit question at 580 px with one line of text', async () => {
+    const t = (key, ...args) => translate('es', key, ...args);
+    mount('es', { PendingConversion: async () => 'mdb2sql_test.accdb' });
     await open(t);
     const boxes = (d) => [...new Set([...d.querySelectorAll('input[type=checkbox], input[type=radio]')].map((i) => `${i.offsetWidth}x${i.offsetHeight}`))];
     fireEvent.click(screen.getByRole('button', { name: t('cols.button') })); const cols = boxes(await dialog(t('cols.title', 'RANGER_SOACCU'))); fireEvent.keyDown(window, { key: 'Escape' });
     pick(t('menu.settings'), t('menu.preferences')); const prefs = boxes(await dialog(t('prefs.title'))); fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
     const exit = await dialog(t('exit.title'));
-    expect([cols, prefs, Math.round(exit.getBoundingClientRect().width), Math.round(exit.querySelector('p').getBoundingClientRect().height), Math.round(exit.getBoundingClientRect().height)]).toEqual([['13x13'], ['13x13'], 502, 20, 130]);
+    expect([cols, prefs, Math.round(exit.getBoundingClientRect().width), Math.round(exit.querySelector('p').getBoundingClientRect().height), Math.round(exit.getBoundingClientRect().height)]).toEqual([['13x13'], ['13x13'], 580, 20, 130]);
   });
 
   // safeguards 1.5.3 (F50): Tab reaches the scope pair, Rows, Columns, the page arrows and the Log arrow, one focus ring at a time

@@ -73,3 +73,15 @@ def people_db(tmp_path: Path) -> Path:
     conn.execute("CREATE TABLE empty_table (code INTEGER, label VARCHAR)")
     conn.close()
     return db_file
+
+
+@pytest.fixture
+def window(qtbot, people_db: Path):
+    from ui.main_window import MainWindow
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    win.open_database(people_db)
+    qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
+    return win

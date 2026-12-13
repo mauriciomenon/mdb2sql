@@ -58,13 +58,19 @@ function App() {
   const { openPath, quit, reload, focusSearch, askReplace, escJob } = app;
   useEffect(() => setSel(null), [view]); // Edit > Copy... never copies a cell of another tab
 
+  const opener = useRef<HTMLElement | null>(null); // the focus before a menu took it: Esc gives it back (the 4)
+  useEffect(() => {
+    const keep = (e: FocusEvent) => e.target instanceof HTMLElement && !e.target.closest('[role="menu"]') && (opener.current = e.target);
+    window.addEventListener('focusin', keep);
+    return () => window.removeEventListener('focusin', keep);
+  }, []);
   useEffect(() => {
     if (!menu && !openMenu) return;
     const close = () => {
       setMenu(null);
       setOpenMenu(null);
     };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (close(), opener.current?.focus());
     window.addEventListener('click', close);
     window.addEventListener('keydown', onKey);
     return () => {

@@ -43,8 +43,16 @@ pub fn drawTerms(app: *App) void {
     textSlice(tr("terms_label"));
     ig.igPopTextWrapPos();
     ig.igSetCursorPosY(ig.igGetCursorPosY() + px(20) - ig.igGetTextLineHeight());
-    // mockup v8, os mesmos px nas 4 (revisao 1.4.1): 170 px com a borda (8 linhas da fonte davam outra altura)
-    const box_h = px(170);
+    // dono 13/12: pesquisa, achou e nao achou dividem a altura livre da aba pelos pesos das divisorias (partes iguais no
+    // comeco), 80 px no minimo cada; o resto sao as linhas fixas e os 8 espacos entre os 9 itens daqui para baixo
+    const frame = ig.igGetFrameHeight();
+    const sp = st.*.ItemSpacing.y;
+    const line_h = ig.igGetTextLineHeight();
+    const two_rows = ig.igGetContentRegionAvail().x < 4 * bw + 3 * gap; // janela estreita: as acoes em 2 linhas
+    const rows: f32 = if (two_rows) 2 else 1;
+    const fixed = frame + 2 * (2 * faint_pad + 1) + (line_h + sp + frame + sp) + (frame * rows + sp * (rows - 1)) + line_h + frame + 8 * sp;
+    const h = dbm.screen.shareHeights(ig.igGetContentRegionAvail().y - fixed, app.terms_share, px(80));
+    const box_h = h[0];
     // dono 26/11: Enter pesquisa; Ctrl+Enter quebra a linha (colar uma coluna do Excel ja traz as linhas)
     // WordWrap (1.5.0): a linha longa quebra na tela, como nas outras 3 (o texto de fundo nao e cortado na janela estreita)
     if (ig.igInputTextEx("##terms", tr("terms_hint"), app.terms_text.ptr, @intCast(app.terms_text.len), .{ .x = -1, .y = box_h }, ig.ImGuiInputTextFlags_Multiline | ig.ImGuiInputTextFlags_EnterReturnsTrue | ig.ImGuiInputTextFlags_CtrlEnterForNewLine | ig.ImGuiInputTextFlags_WordWrap, null, null)) app.want_terms = true;
@@ -76,16 +84,12 @@ pub fn drawTerms(app: *App) void {
     ig.igBeginDisabled(!app.termsButtons().search);
     if (sizedButton(tr("terms_search"), bw, true)) app.want_terms = true;
     ig.igEndDisabled();
-    faintLine();
+    const dy0 = widgets.dividerLine("##terms_div0");
+    if (dy0 != 0) app.terms_share = dbm.screen.dragShare(h, 0, dy0, px(80));
 
-    // o resultado: o que sobra menos as acoes e os nao encontrados, nunca menos de 80 px (menos que isso, a aba rola)
-    const frame = ig.igGetFrameHeight();
-    const sp = st.*.ItemSpacing.y;
-    const nf_box_h = px(110); // mockup v8: 110 px com a borda, nas 4
-    // janela estreita: os 4 botoes das acoes nao cabem numa linha e os 3 da direita descem (nenhum cortado)
-    const two_rows = ig.igGetContentRegionAvail().x < 4 * bw + 3 * gap;
-    const below = (frame + sp) * @as(f32, if (two_rows) 2 else 1) + (2 * faint_pad + 1 + sp) + (ig.igGetTextLineHeight() + sp) + (nf_box_h + sp) + frame;
-    const area_h = @max(px(80), ig.igGetContentRegionAvail().y - below - sp); // cabe inteiro em 1280x800, como nas outras 3
+    // o resultado (achou): a caixa (lista e grade) mais as linhas do resumo e do "mostrando", que ficam dentro dele
+    const nf_box_h = h[2];
+    const area_h = h[1] + (line_h + sp) + (frame + sp);
     _ = ig.igBeginChild_Str("##terms_result", .{ .x = 0, .y = area_h }, 0, ig.ImGuiWindowFlags_NoScrollbar);
     app.drawTermsResult();
     ig.igEndChild();
@@ -110,7 +114,8 @@ pub fn drawTerms(app: *App) void {
         if (termsReportFormats()) |k| app.want_export = k;
     }
     ig.igPopStyleColor(1);
-    faintLine();
+    const dy1 = widgets.dividerLine("##terms_div1");
+    if (dy1 != 0) app.terms_share = dbm.screen.dragShare(h, 1, dy1, px(80));
 
     // "Nao encontrados (2)"; a caixa deles (um termo por linha, na ordem colada) e Copiar embaixo, a direita
     const res: ?*const dbm.terms.Result = if (app.terms_res) |*x| x else null;

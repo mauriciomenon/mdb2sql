@@ -83,7 +83,7 @@
        escolhem nada (Voltar, Cancelar) -->
   <dialog
     bind:this={askDialog}
-    class="ask"
+    class={['ask', question?.exit && 'exit']}
     aria-labelledby="ask-title"
     oncancel={(e) => {
       e.preventDefault();
@@ -497,15 +497,26 @@
     max-width: calc(100vw - 74px);
   }
 
-  /* a frase quebra em 460 px, como no Python: so a linha de botoes alarga a caixa */
+  /* a frase quebra em 460 px, como no Python: so a linha de botoes alarga a caixa; 6 px abaixo do titulo e 14 acima
+     dos botoes, como o Go (a caixa de sair com 130 px nos dois; eram 134) */
   dialog.ask p {
     max-width: 460px;
+    margin-top: 6px;
+  }
+
+  /* as duas perguntas ao sair: 580 px (538 de texto + 40 + 2), 1 linha em en/es com mdb2sql_test (dono 13/12), as 4 */
+  dialog.ask.exit {
+    min-width: 538px;
+  }
+
+  dialog.ask.exit p {
+    max-width: 538px;
   }
 
   dialog.ask .actions {
     flex-wrap: wrap;
     justify-content: flex-end;
-    margin-top: 16px;
+    margin-top: 14px;
   }
 
   /* X do dialogo: fecha sem escolher, como o Esc (decisao 11: toda caixa tem) */

@@ -130,15 +130,20 @@ export function attachCommands(s) {
   // reabrir, Ctrl+S salvar, Ctrl+Shift+S salvar como, Ctrl+W fechar, Ctrl+Q sair, Ctrl+F pesquisar, Ctrl+D favoritar;
   // Ctrl+Enter so na caixa do SQL (SqlTab.svelte); na grade, Ctrl+C copia a celula e Espaco marca a linha (Grid.svelte).
   // Com um dialogo aberto so valem as teclas dele; F5 nunca recarrega a pagina do webview (a tela voltaria do zero)
+  // o foco antes de um menu (focusin da janela): o Esc que fecha o menu o devolve, como um menu nativo (as 4)
+  let opener = null;
+  const keepFocus = (e) => e.target instanceof HTMLElement && !e.target.closest('[role="menu"]') && (opener = e.target);
   function shortcut(e) {
     // Esc fecha o menu aberto; sem menu nem dialogo, durante a abertura de um arquivo, pergunta se cancela (decisao 5)
     if (e.key === 'Escape') {
+      if (document.activeElement?.closest('[role="menu"]')) opener?.focus();
       if (!s.openMenu && !s.contextMenu && s.opening && !document.querySelector('dialog[open]')) s.askCancelOpen();
       (s.openMenu = null), (s.contextMenu = null);
     }
     if (e.key === 'F5') e.preventDefault();
     const key = e.key.toLowerCase();
-    if (document.querySelector('dialog[open]') || e.altKey) {
+    // F51: com um dialogo ou um menu aberto nenhum atalho age atras dele, como Go, Python e Zig
+    if (document.querySelector('dialog[open], [role="menu"]') || e.altKey) {
       // exportacao em andamento (a barra de progresso e um dialogo): Ctrl+Q pergunta antes de sair
       if (e.ctrlKey && key === 'q' && s.progress) s.quit();
       return;
@@ -183,6 +188,6 @@ export function attachCommands(s) {
   // Exibir > Ir para a lista de tabelas: a lista em foco (setas, Home e End trocam a tabela)
   const focusTables = () => document.querySelector('.table-list')?.focus();
 
-  Object.assign(s, { run, toggleMenu, copyText, openStatusMenu, setFavorite, copyStatus, copyLog, shortcut, focusSearch, focusSql, focusTerms, focusTables });
+  Object.assign(s, { run, toggleMenu, copyText, openStatusMenu, setFavorite, copyStatus, copyLog, shortcut, keepFocus, focusSearch, focusSql, focusTerms, focusTables });
   Object.defineProperty(s, 'commands', { get: () => commands });
 }

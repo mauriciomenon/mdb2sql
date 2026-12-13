@@ -123,6 +123,8 @@ describe('App IPC flow', () => {
     expect([...schemaTable.querySelectorAll('tbody tr')].map((tr) => tr.lastChild.textContent)).toEqual(['No', 'Yes']);
     expect(schemaTable.className).toBe('schema'); // 6 px more on each side than the data grid (App.css)
     // item 6: the Schema grid as the others (Python, Tauri): a cell is chosen, its row copied, and it has the cell menu
+    screen.getByText('INTEGER').focus(); fireEvent.contextMenu(screen.getByText('INTEGER')); fireEvent.keyDown(window, { key: 'Escape' }); // Esc gives the focus back (the 4)
+    expect([screen.queryByRole('menu', { name: 'Cell' }), document.activeElement]).toEqual([null, screen.getByText('INTEGER')]);
     fireEvent.focus(screen.getByText('INTEGER')); fireEvent.contextMenu(screen.getByText('INTEGER')); expect(menuTree(screen.getByRole('menu', { name: 'Cell' }))).toEqual(['Copy value Ctrl+C', 'Copy row', 'Copy row with header']);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Copy row' })); await waitFor(() => expect(ClipboardSetText).toHaveBeenLastCalledWith('ID\tINTEGER\tNo'));
     const pt = (key, ...args) => translate('pt-BR', key, ...args);
@@ -2266,15 +2268,16 @@ describe('App IPC flow', () => {
     expect(await screen.findByText('2 of 3 terms found: 3 rows in 2 tables')).toBeInTheDocument();
     // standard 22: label, box, line, faint line, result (the summary first), actions, faint line, not found
     expect([...document.querySelector('.terms').children].map((el) => el.className)).toEqual(
-      ['terms-label', 'terms-text', 'terms-bar', 'faint', 'terms-result', 'terms-actions', 'faint', 'terms-missing'],
+      ['terms-label', 'terms-text', 'terms-bar', 'faint divider', 'terms-result', 'terms-actions', 'faint divider', 'terms-missing'],
     );
     expect(document.querySelector('.terms-result').firstElementChild.textContent).toBe('2 of 3 terms found: 3 rows in 2 tables');
     // review 1.4.1: no table name bar over the tab (as Python, Tauri, Zig); the mockup v8 px, the same in the 4
     expect(document.querySelector('.content-bar')).toBeNull();
     const css = readCss().replace(/\r\n/g, '\n');
-    expect(css).toMatch(/\n\.terms-text \{\n  height: 170px;\n\}/);
-    expect(css).toMatch(/\n\.terms-missing textarea \{\n  height: 110px;\n\}/);
-    expect(css).toMatch(/\n\* \{\n  box-sizing: border-box;\n\}/); // the 170 and 110 px include the border
+    // owner 13/12: search, found and not found in equal parts, 80 px each at least, the dividers drag the height
+    expect(css).toMatch(/\n\.terms > \.terms-text,\n\.terms \.terms-hits,\n\.terms \.terms-missing textarea \{\n  flex: 1 1 14px;[^\n]*\n  min-height: 80px;\n\}/);
+    expect(css).toMatch(/\n\.terms > hr\.divider \{\n  cursor: row-resize;\n  box-sizing: content-box;[^\n]*\n  padding: 4px 0;\n  margin: 0;\n  background-clip: content-box;\n\}/); // 9 px to grab
+    expect(css).toMatch(/\n\* \{\n  box-sizing: border-box;\n\}/); // every box border-box: the 14 px base is the padding and border of the text boxes
     expect(out().map((b) => b.disabled)).toEqual([false, false, false]);
 
     // the first table found is chosen; its rows, its own columns, limited as in Data (Rows)
@@ -2609,7 +2612,7 @@ describe('App IPC flow', () => {
   it('makes no button larger than the others', async () => {
     const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
-    expect(rule('.sql-bar')).toMatch(/align-items: flex-start/);
+    expect(rule('.sql-bar') + rule('.sql-bar textarea')).toMatch(/align-items: flex-start[^]*min-height: 100px/); // 19 x 1: the SQL box 100 px in the 4
     expect(rule('button.primary') + rule('.sized > .ghost')).not.toMatch(/font-weight|padding|font-size/);
     render(<App />);
     openDefault();
@@ -3324,9 +3327,9 @@ describe('language catalogs', () => {
 
   // safeguards 1.5.3 (F43, F44): F5 keeps the value filters, the order and the hidden columns BY NAME in a file that gained a column
   it('F5 keeps the value filters, the order and the hidden columns by name in a file that changed', async () => {
-    let head = [];
+    let head = [], cols = ['ID', 'NAME'];
     const GetTableData = vi.fn(async () => rows.map((r) => ({ ...(head.length && { NEW: 'z' }), ...r })));
-    const GetTableSchema = vi.fn(async () => [...head, 'ID', 'NAME'].map((name) => ({ name, type: 'TEXT', null: 'YES' })));
+    const GetTableSchema = vi.fn(async () => [...head, ...cols].map((name) => ({ name, type: 'TEXT', null: 'YES' })));
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, GetTableSchema } } } });
     render(<App />); openDefault(); fireEvent.contextMenu(await screen.findByText('Beta'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Filter by this value' })); await screen.findByText("Filter: NAME = 'Beta'");
@@ -3334,6 +3337,9 @@ describe('language catalogs', () => {
     head = ['NEW']; fireEvent.keyDown(window, { key: 'F5' });
     await waitFor(() => expect(GetTableData.mock.lastCall.slice(0, 7)).toEqual(['RANGER_SOACCU', 100, [{ column: 'NAME', value: 'Beta' }], '', 0, 'NAME', false]));
     await waitFor(() => expect([...document.querySelectorAll('th[scope=col]')].map((th) => th.title)).toEqual(['NEW', 'NAME']));
+    cols = []; fireEvent.keyDown(window, { key: 'F5' }); // the order, filter and hidden column left the file: dropped, no error (the 4)
+    await waitFor(() => expect(GetTableData.mock.lastCall.slice(0, 7)).toEqual(['RANGER_SOACCU', 100, [], '', 0, '', false])); cols = ['ID']; fireEvent.keyDown(window, { key: 'F5' }); // the hidden ID left too: back in the file, it shows
+    await waitFor(() => expect(document.querySelector('th[title="ID"]')).not.toBeNull());
   });
 
   // safeguards 1.5.3 (F49): Enter on a box of Preferences is OK; on Choose... it is that button's own (no OK)

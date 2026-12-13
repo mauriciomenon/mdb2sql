@@ -29,7 +29,7 @@ export type Job = { kind: 'load' | 'export' | 'terms'; text: string; what?: stri
 // the focus: Enter); cls
 // "end" starts the right group
 // forLoad: the Esc question of a file opening (it goes away when the opening ends)
-export type Question = { title: string; text: string; forLoad?: boolean; buttons: { key: string; value: string; cls?: string; focus?: boolean }[] };
+export type Question = { title: string; text: string; forLoad?: boolean; exit?: boolean; buttons: { key: string; value: string; cls?: string; focus?: boolean }[] };
 // One line of a menu: a separator, a command (run), a submenu (items) or a check/radio item (checked)
 export type MenuItem =
   | { sep: true }
