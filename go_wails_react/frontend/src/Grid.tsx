@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import './Grid.css';
 import type { AppCtx } from './App';
-import { gridText } from './logic';
+import { dragFrom, gridText } from './logic';
 
 // the grid of the Data, Schema, SQL and Advanced Search tabs
 export function Grid({ app }: { app: AppCtx }) {
@@ -12,17 +12,9 @@ export function Grid({ app }: { app: AppCtx }) {
   const first = view === 'data' && !onlyMarked ? page * limit + 1 : 1;
   // dragging the right edge of a Data header sets the column width (header menu > Size column to fit undoes it)
   function startColResize(e: React.MouseEvent<HTMLElement>, col: string) {
-    e.preventDefault();
     e.stopPropagation();
-    const startX = e.clientX;
     const startW = e.currentTarget.parentElement!.getBoundingClientRect().width;
-    const move = (ev: MouseEvent) => setWidths((old) => ({ ...old, [col]: Math.max(24, Math.round(startW + ev.clientX - startX)) }));
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
+    dragFrom(e, (dx) => setWidths((old) => ({ ...old, [col]: Math.max(24, Math.round(startW + dx)) })));
   }
   const nullText = showNull ? t('cell.null') : '';
   const tableRef = useRef<HTMLTableElement>(null);

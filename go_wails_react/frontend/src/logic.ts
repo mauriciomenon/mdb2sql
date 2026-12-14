@@ -144,6 +144,21 @@ export const searchWords = (query: string) => normalizeText(query).split(/\s+/).
 // Casa quando TODAS as palavras aparecem no texto (uma celula ou um nome de tabela), em qualquer ordem
 export const hasAllWords = (text: string, words: string[]) => words.every((w) => text.includes(w));
 
+// A drag started by a mousedown (1.5.3: one for the column edge, the table list edge and the Log border): move gets the
+// distance from the start on every mouse move, end runs once when the button is released
+export function dragFrom(e: { clientX: number; clientY: number; preventDefault(): void }, move: (dx: number, dy: number) => void, end?: () => void) {
+  e.preventDefault();
+  const [x0, y0] = [e.clientX, e.clientY];
+  const onMove = (ev: MouseEvent) => move(ev.clientX - x0, ev.clientY - y0);
+  const up = () => {
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', up);
+    end?.();
+  };
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', up);
+}
+
 // Os nomes que tem todas as palavras da busca, sem acento nem caixa (lista de tabelas e caixa Colunas; 1.5.3: um so)
 export function filterNames(names: string[], query: string): string[] {
   const words = searchWords(query);

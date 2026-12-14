@@ -7,7 +7,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import { vi, beforeEach } from 'vitest';
 import App from './App.tsx';
 import { columnCellWidth } from './dialogs';
-import { aboutLines, clampLogHeight, clipText, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, termLines, groupDigits, rowKey, rowToTsv, searchRows, sqlTemplates, statusLine, statusSummary, tsvField, withFilter, withTemplate } from './logic';
+import { aboutLines, clampLogHeight, clipText, dragFrom, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, termLines, groupDigits, rowKey, rowToTsv, searchRows, sqlTemplates, statusLine, statusSummary, tsvField, withFilter, withTemplate } from './logic';
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
 const tables = ['RANGER_SOACCU', 'RANGER_SOGEN'];
@@ -1574,6 +1574,14 @@ describe('App IPC flow', () => {
     expect(clampLogHeight(10, 800)).toBe(LOG_MIN); // at least 3 lines
     expect(clampLogHeight(500, 800)).toBe(200); // at most 25% of the window
     expect(clampLogHeight(80, 800)).toBe(80);
+    // 1.5.3: the column, table list and Log borders share dragFrom: the distance on each move, the end once on release
+    const moves = [];
+    let ends = 0;
+    dragFrom({ clientX: 10, clientY: 50, preventDefault() {} }, (dx, dy) => moves.push([dx, dy]), () => (ends += 1));
+    fireEvent.mouseMove(window, { clientX: 14, clientY: 40 });
+    fireEvent.mouseUp(window);
+    fireEvent.mouseMove(window, { clientX: 30, clientY: 0 }); // after the release: nothing
+    expect([moves, ends]).toEqual([[[4, -10]], 1]);
     const entries = [
       { line: '', text: 'w', level: 'warn' }, { line: '', text: 'e', level: 'error' },
       { line: '', text: 'ok', level: 'info' },

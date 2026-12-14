@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import './StatusBar.css';
 import type { AppCtx, State } from './App';
 import type { LogLevel } from './types';
-import { clampLogHeight, clipText, firstLine, logLine, statusLine, statusSummary } from './logic';
+import { clampLogHeight, clipText, dragFrom, firstLine, logLine, statusLine, statusSummary } from './logic';
 
 export function useStatus(app: State) {
   const { error, logLines, logOpen, readMark, setErrorText, setLogLines, setLogOpen, setReadMark } = app;
@@ -76,16 +76,8 @@ export function LogPanel({ app }: { app: AppCtx }) {
   const { logHeight, logLines, logOpen, setLogHeight, t, copyLog, toggleLog } = app;
   // dragging the top border of the Log panel resizes it (10% of the window by default, 3 lines to 25%)
   function startLogResize(e: React.MouseEvent) {
-    e.preventDefault();
-    const startY = e.clientY;
     const startH = logHeight;
-    const move = (ev: MouseEvent) => setLogHeight(clampLogHeight(startH + startY - ev.clientY, window.innerHeight));
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
+    dragFrom(e, (_dx, dy) => setLogHeight(clampLogHeight(startH - dy, window.innerHeight)));
   }
   return (
     <>

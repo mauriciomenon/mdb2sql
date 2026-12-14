@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import './Sidebar.css';
 import type { AppCtx } from './App';
-import { clampNavWidth, favoritesFirst, filterNames } from './logic';
+import { clampNavWidth, dragFrom, favoritesFirst, filterNames } from './logic';
 import { arrowKeys } from './Menu';
 
 // the table list by keyboard, as Tauri: Up/Down (Home/End) open the next table, the focus goes with it
@@ -13,18 +13,9 @@ export function Sidebar({ app }: { app: AppCtx }) {
   const { counts, favorites, filter, limit, navWidth, num, selectedTable, setFilter, setMenu, setNavWidth } = app;
   const { setOpenMenu, setTableFilter, t, tableFilter, tables, tn, fail, loadTable } = app;
   function startNavResize(e: React.MouseEvent) {
-    e.preventDefault();
-    const x0 = e.clientX;
     const w0 = navWidth;
     let w = w0;
-    const move = (ev: MouseEvent) => setNavWidth((w = clampNavWidth(w0 + ev.clientX - x0)));
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-      window.go?.main?.App?.SetNavWidth?.(w).catch(fail);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
+    dragFrom(e, (dx) => setNavWidth((w = clampNavWidth(w0 + dx))), () => window.go?.main?.App?.SetNavWidth?.(w).catch(fail));
   }
   const visibleTables = useMemo(() => {
     return favoritesFirst(filterNames(tables, tableFilter), favorites);
