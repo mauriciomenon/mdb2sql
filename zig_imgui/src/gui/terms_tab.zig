@@ -201,7 +201,8 @@ pub fn drawTermsResult(app: *App) void {
     const shown: u64 = if (app.terms_grid) |g| g.rows.len else 0;
     var rlb: [700]u8 = undefined;
     var fb: [760]u8 = undefined;
-    const line = i18n.fmtCount(&rlb, "rows_showing", hit.rows, .{ name, shown, hit.rows });
+    // 1.5.3, como as outras 3: a tabela escolhida que carrega ha mais de 1 s fica no lugar da contagem
+    const line = if (app.loadingTable(true)) |table| i18n.fmt(&rlb, "busy_loading", .{table}) else i18n.fmtCount(&rlb, "rows_showing", hit.rows, .{ name, shown, hit.rows });
     ig.igAlignTextToFramePadding();
     const fitted = fitLine(&fb, line, ig.igGetContentRegionAvail().x);
     textSlice(fitted);

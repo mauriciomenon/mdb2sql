@@ -215,12 +215,11 @@ pub const log_unread_one = "{d} erro ou aviso não lido";
 // trabalho em andamento
 pub const busy_converting = "Convertendo {s}";
 pub const busy_opening = "Abrindo: {s}";
-pub const busy_loading = "Carregando a tabela";
+pub const busy_loading = "Carregando {s}";
 pub const busy_running = "Executando a consulta";
 pub const busy_searching = "Pesquisando todas as tabelas";
 pub const export_running = "Exportando para {s}";
 pub const save_running = "Salvando em {s}";
-pub const busy_elapsed = "{s} {d:.1} s";
 pub const progress_overlay = "{d} / {d} {s}";
 pub const unit_tables = "tabelas";
 pub const unit_tables_one = "tabela";

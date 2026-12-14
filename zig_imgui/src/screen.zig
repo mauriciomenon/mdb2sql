@@ -72,14 +72,16 @@ pub fn userWaits(app: anytype) bool {
 
 // !T: The jobs with a progress window (title, text, bar and Cancel), as Python: the Advanced Search, an export and File >
 // Save, which says Save / "Saving to <file>" (decision 10; ZI-A3: the export had only the status bar). The status bar
-// then shows only the text: no second Cancel behind the window (ZI-D1). `none`: the status bar has the progress.
+// then keeps its message: no second bar nor Cancel behind the window (ZI-D1). `none`: the status bar has the wait.
 pub const ProgressWindow = enum { none, terms, export_, save };
 
-// Segundos de trabalho antes da espera aparecer na barra de baixo. Dono 09/12 (padrao das 4): toda espera so depois de
-// 1 s (07/12: nao piscar a cada pagina); abrir, exportar e a pesquisa de termos (com progresso) aos 0,15 s
+// Segundos de trabalho antes da espera aparecer. Dono 09/12 (padrao das 4): toda espera so depois de 1 s (07/12: nao
+// piscar a cada pagina); abrir na hora, como as outras 3 (1.5.3: era aos 0,15 s); a janela de progresso de exportar e
+// da pesquisa de termos aos 0,15 s
 pub fn busyShowsAfter(job: worker.Kind) f64 {
     return switch (job) {
-        .open, .export_, .terms => 0.15,
+        .open => 0,
+        .export_, .terms => 0.15,
         else => 1,
     };
 }
@@ -539,9 +541,10 @@ test "progress window: Advanced Search, export and File > Save (titled Save); th
     for ([_]worker.Kind{ .open, .counts, .select, .sql, .search_all }) |k| try t.expectEqual(ProgressWindow.none, progressWindow(k, false));
 }
 
-test "owner 09/12: every wait shows in the status bar only after 1 s; opening, exporting and the terms search at 0.15 s" {
+test "owner 09/12: every wait shows only after 1 s; opening at once, as the other 3; the progress windows at 0.15 s" {
     for ([_]worker.Kind{ .select, .reload, .terms_page, .counts, .sql, .search_all, .terms_copy }) |k| try t.expectEqual(@as(f64, 1), busyShowsAfter(k));
-    for ([_]worker.Kind{ .open, .export_, .terms }) |k| try t.expectEqual(@as(f64, 0.15), busyShowsAfter(k));
+    for ([_]worker.Kind{ .export_, .terms }) |k| try t.expectEqual(@as(f64, 0.15), busyShowsAfter(k));
+    try t.expectEqual(@as(f64, 0), busyShowsAfter(.open)); // 1.5.3: era aos 0,15 s
 }
 
 test "Preferences: Enter applies OK unless Cancel had the focus; a click on OK always applies" {

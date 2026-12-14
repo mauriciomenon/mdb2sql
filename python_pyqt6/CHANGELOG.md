@@ -15,8 +15,8 @@ The four versions look the same:
 - The table list opens at least 262 px wide (wider for long table names, see below), 16 px from the window edge, and the tabs
   start 16 px after it; the tabs end 16 px from the right edge. In the list the Rows column is as wide as the counts
   and the name takes the rest.
-- Every grid draws its title, row stripes and row lines up to the right edge, and the lines between the columns stop
-  at the last row. The line under the titles is 2 px.
+- Every grid ends at its last column: after it only the plain list background, with no title, row stripes or row
+  lines (the grid keeps its size). The lines between the columns stop at the last row. The line under the titles is 2 px.
 - A faint line runs under the tabs; the chosen tab is underlined.
 - The line under the grid (Data rows, Advanced Search "showing" line) is in the text color.
 - Menus: the shortcut sits at the right end of the item in the muted color, the boxes have the same minimum width
@@ -24,6 +24,8 @@ The four versions look the same:
   a column on the left). The status line menu opens above the click in the four versions (Python opened it below,
   out of the window; Go kept a fixed margin from the right edge).
 - Preferences: the two term-matching options show a tip that says what each one does.
+- Dialogs: the default button (Enter), and a button that Tab reaches, has a slightly stronger border of its own
+  instead of a ring around it.
 - Check boxes and option circles are 13 px with the control border and the mark in the accent line color, in both
   themes (Go and Rust showed gray filled boxes in the dark theme); in a Windows contrast theme Go and Rust show the
   native box. Rust: the check box of a grid row shows the keyboard focus ring.
@@ -34,6 +36,18 @@ The four versions look the same:
   goes from 160 px to half the window and lasts until another file opens. Go and Rust no longer save the width.
 - Favorite tables sort by name without case in the four versions (Go put upper case first; Rust used the language
   order). Go: the Log arrow stays in the status bar while the Log is open, and the Log opens at the newest line.
+- Columns dialog: the search lists the names that have every word, without case or accents (the rule of the table
+  list), and Enter in it closes the dialog (Python kept the accents; Zig matched the whole text and Enter only filtered).
+- Go: the right edge of a column title resizes the column in every grid (Schema, SQL, Advanced Search), not only in Data.
+- Go: a long SQL error beside Run breaks into more lines instead of ending with "…".
+- Python: the Yes/No questions (files that already exist, cancel the opening) have no "?" icon.
+- Python: the Log arrow is at the left of the Log title.
+- Zig: a table chosen again in the list measures its column widths again (it kept the widths dragged before).
+- Zig: a value filter shows its whole value (it was cut at 40 bytes with "...").
+- Zig: a Log entry has two spaces after the time and keeps the line breaks of the message.
+- Zig waits as the other three: opening a file shows "Opening: {file}", the bar and Cancel at once (it was after
+  0.15 s); the other jobs show only the bar after 1 s, beside the usual message, without the seconds and without Cancel;
+  "Loading {table}" shows in the line under the grid and "Searching all tables" in the line of the All tables list.
 
 SQL tab:
 - Before a query runs, the result area shows the empty grid frame, as wide as the SQL box.

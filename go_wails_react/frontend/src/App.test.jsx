@@ -557,6 +557,21 @@ describe('App IPC flow', () => {
     // the widths belong to the open table: another table starts fitted
     drag('ID', 60);
     fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' })); await waitFor(() => expect(header('ID').style.width).toBe(''));
+
+    // 1.5.3: every grid, as Python, Rust and Zig (it was only Data): the Schema widths are its own and the next table
+    // starts fitted
+    fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
+    drag('Type', 50);
+    expect(header('Type').style.maxWidth).toBe('50px');
+    fireEvent.click(screen.getByRole('tab', { name: 'SQL' })); // no result yet: the grid leaves the page
+    fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
+    expect(header('Type').style.maxWidth).toBe('50px'); // its own width came back with it
+    fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+    expect(header('ID').style.width).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOACCU' }));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], '', 0, '', false));
+    fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
+    await waitFor(() => expect(header('Type').style.width).toBe(''));
   });
 
   it('Show all / Hide all act only on the columns the dialog search lists', async () => {
@@ -1419,7 +1434,7 @@ describe('App IPC flow', () => {
     const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*()[\]]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
     expect(rule('button:has(> .sized)')).toMatch(/padding-left: 15px;\s+padding-right: 15px;/);
-    expect(rule(".backdrop button:not([role='tab'], .dialog-x):focus")).toMatch(/outline: 2px solid var\(--text\);/);
+    expect(rule(".backdrop button:not([role='tab'], .dialog-x):focus")).toMatch(/outline: none;\s+border-color: var\(--muted\);/); // owner 14/12: no ring, its own border stronger
     expect(rule('.about')).toMatch(/padding: 20px;/); // decision 15: 20 px from each edge, the buttons in the corner at 20 and 20
   });
 
@@ -2585,10 +2600,11 @@ describe('App IPC flow', () => {
     const cells = rule('th,\ntd');
     expect(cells).toMatch(/white-space: nowrap/);
     expect(cells + rule('th')).not.toMatch(/max-width|text-overflow|overflow: hidden/);
-    // the error lines (status bar, SQL error beside Run) are the only lines that end with "…", their tip holds the whole
-    // text (dialog standard 1.4.1, decision 7; REGRA_VISUAL: errors in ONE line); names are never cut
-    const errorLines = ['.status', '.sql-error'].map((s) => `\n${s} {${rule(s)}}`);
+    // the status bar is the only line that ends with "…", its tip holds the whole text (dialog standard 1.4.1, decision
+    // 7); 1.5.3: the SQL error beside Run breaks into lines, as Python, Rust and Zig; names are never cut
+    const errorLines = ['.status'].map((s) => `\n${s} {${rule(s)}}`);
     expect(errorLines.reduce((rest, r) => rest.replace(r, ''), css)).not.toMatch(/text-overflow/);
+    expect(rule('.sql-error')).toMatch(/flex: 1 1 0;[^]*overflow-wrap: anywhere;/);
     // review 30/11: the table list keeps the whole name on one line and scrolls sideways (as Python and Zig)
     expect(rule('.table-item')).toMatch(/white-space: nowrap/);
     expect(rule('.table-item')).not.toMatch(/overflow: hidden/);

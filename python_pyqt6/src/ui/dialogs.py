@@ -19,6 +19,7 @@ from shared.about import LINKS, about_lines, link_html
 from shared.bundle import resource
 from shared.display import HELP, Notice
 from shared.i18n import every_language, num, tr
+from ui.table_model import has_words, search_words
 from ui.top_bar import CONTROL_HEIGHT, bar_width, button_width
 from ui.widgets import BreakableLabel, FaintLine, breakable, selectable
 
@@ -104,7 +105,7 @@ class SearchOptions(QWidget):
 
 def _ok_cancel(dialog: QDialog) -> QHBoxLayout:
     ok = QPushButton(tr("button.ok"))
-    ok.setDefault(True)  # Enter; sem cor de destaque nos dialogos (decisao 3, igual nas 4): o padrao aparece pelo foco
+    ok.setDefault(True)  # Enter; sem cor de destaque nos dialogos (decisao 3, igual nas 4): o padrao so tem a borda mais forte
     ok.clicked.connect(dialog.accept)
     cancel = QPushButton(tr("button.cancel"))
     cancel.clicked.connect(dialog.reject)
@@ -490,10 +491,10 @@ class ColumnsDialog(QDialog):
         self.count.setText(tr("columns.count", shown=num(total - len(hidden)), total=num(total)))
 
     def _filter(self, text: str) -> None:
-        words = text.casefold().split()
+        words = search_words(text)  # a regra da lista de tabelas (1.5.3: aqui nao tirava os acentos)
         for row in range(self.list.count()):
             item = self.list.item(row)
-            item.setHidden(not all(word in item.text().casefold() for word in words))
+            item.setHidden(not has_words(item.text(), words))
 
     def _item_changed(self, changed: QListWidgetItem) -> None:
         # varias selecionadas (Shift/Ctrl + clique): marcar uma aplica o mesmo estado a todas

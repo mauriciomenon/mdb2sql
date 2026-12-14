@@ -24,22 +24,20 @@
    (GO-D6); the buttons 8 px apart as in the other bars, the error 12 px after Run as before */
 .sql-run {
   display: flex;
-  flex-wrap: wrap; /* 1.5.3: a narrow window puts the count under the buttons, not past the edge (the error shrinks with "…") */
+  flex-wrap: wrap; /* 1.5.3: a narrow window puts the count under the buttons, not past the edge (the error breaks into lines) */
   align-items: center;
   gap: 8px;
   max-width: 100%;
 }
 
-/* the error stays on the button line and shrinks with "…" (zero basis: the wrap never moves it down); only error
-   lines end with "…" (decision 7) */
+/* the error stays beside the buttons (zero basis: the wrap never moves it down) and a long one breaks into more lines,
+   as Python, Rust and Zig (1.5.3: it was cut with "…") */
 .sql-error {
   flex: 1 1 0;
   min-width: 0;
   margin: 0 0 0 4px;
   color: var(--error);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 /* the result beside Run (1.5.3), in the text color, as the other three: in a narrow window it goes under the buttons */

@@ -380,8 +380,8 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* cada coluna da largura do conteudo; a sobra fica numa celula vazia depois da ultima, com a listra, a linha e o
-     cabecalho ate a borda da grade (como no Python e no Zig; antes a sobra esticava as colunas) */
+  /* cada coluna da largura do conteudo; a sobra fica numa celula vazia depois da ultima (tr::after; antes a sobra
+     esticava as colunas) */
   th,
   td {
     width: 1px;
@@ -406,19 +406,13 @@
     visibility: hidden;
   }
 
+  /* a tabela termina na ultima coluna (dono 14/12: nada de coluna sem nome): a celula vazia depois dela tem o fundo da
+     lista, sem listra, linha nem titulo; fica so a linha que fecha a ultima coluna */
   tr::after {
     content: '';
     display: table-cell;
-    border-bottom: 1px solid var(--line);
     border-left: 1px solid var(--line);
-  }
-
-  thead tr::after {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--surface);
-    border-bottom: 2px solid var(--border);
+    background: var(--list);
   }
 
   td + td,

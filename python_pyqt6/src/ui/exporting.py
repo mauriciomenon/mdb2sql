@@ -263,8 +263,8 @@ class Exporting:
         return self.yes_no_box(tr("export.title"), counted("export.overwrite_many", count))
 
     def yes_no_box(self, title: str, text: str) -> QMessageBox:
-        """Uma pergunta Sim / Nao (sem abrir), igual nas 4: Sim / Nao do catalogo do mesmo tamanho nos 3 idiomas."""
-        box = QMessageBox(QMessageBox.Icon.Question, title, text,
+        """Uma pergunta Sim / Nao (sem abrir), igual nas 4: sem icone, Sim / Nao do catalogo do mesmo tamanho (3 idiomas)."""
+        box = QMessageBox(QMessageBox.Icon.NoIcon, title, text,
                           QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
         yes, no = box.button(QMessageBox.StandardButton.Yes), box.button(QMessageBox.StandardButton.No)
         yes.setText(tr("button.yes"))

@@ -34,19 +34,13 @@ th + th {
   border-left: 1px solid var(--line);
 }
 
-/* the empty cell after the last column: the row (stripe, line, header) goes on to the right edge of the grid */
+/* the empty cell after the last column: the table ends at the last column (owner 14/12: no column without a name), so
+   it has the plain list background with no stripe, row line or title; only the line that closes the last column */
 tr::after {
   content: "";
   display: table-cell;
-  border-bottom: 1px solid var(--line);
   border-left: 1px solid var(--line);
-}
-
-thead tr::after {
-  position: sticky;
-  top: 0;
-  background: var(--surface);
-  border-bottom: 2px solid var(--border);
+  background: var(--list);
 }
 
 th {

@@ -96,9 +96,21 @@ static void table_bg_rect(ImGuiTable *table, ImVec2 min, ImVec2 max, ImU32 col) 
     ImDrawList_PopClipRect(dl);
     ImDrawListSplitter_SetCurrentChannel(table->DrawSplitter, dl, prev);
 }
-void shim_table_header_bottom(void) {
+// Dono 14/12, como Go, Rust e Python: a tabela termina na ultima coluna. Depois dela o fundo `bg`, por cima do titulo
+// (fundo e linha de baixo), da listra e da linha de cada linha que o ImGui leva ate a borda; a linha que fecha a ultima
+// coluna (o ImGui a poe em MaxX) fica. O x em que a tabela termina (a borda, se a ultima coluna passa dela)
+static float table_end_x(const ImGuiTable *table) {
+    if (table->RightMostEnabledColumn < 0) return table->BorderX2;
+    const float x = table->Columns.Data[table->RightMostEnabledColumn].MaxX + 1;
+    return x < table->BorderX2 ? x : table->BorderX2;
+}
+void shim_table_header_bottom(ImU32 bg) {
     ImGuiTable *table = igGetCurrentTable();
-    if (table) table_bg_rect(table, (ImVec2){table->BorderX1, table->RowPosY2 - 1}, (ImVec2){table->BorderX2, table->RowPosY2}, table->BorderColorStrong);
+    if (!table) return;
+    const float end = table_end_x(table);
+    table_bg_rect(table, (ImVec2){table->BorderX1, table->RowPosY2 - 1}, (ImVec2){end, table->RowPosY2}, table->BorderColorStrong);
+    // + 1 embaixo: a linha de 1 px do ImGui sob o titulo; em cima a borda de fora fica
+    table_bg_rect(table, (ImVec2){end, table->RowPosY1 + 1}, (ImVec2){table->BorderX2, table->RowPosY2 + 1}, bg);
 }
 void shim_table_end_rows(ImU32 bg) {
     ImGuiTable *table = igGetCurrentTable();
@@ -108,6 +120,8 @@ void shim_table_end_rows(ImU32 bg) {
         y = igGetCurrentWindow()->DC.CursorMaxPos.y + table->RowCellPaddingY;
     const ImRect clip = table->InnerClipRect;
     if (y + 1 < clip.Max.y) table_bg_rect(table, (ImVec2){clip.Min.x, y + 1}, clip.Max, bg);
+    // as linhas, depois da ultima coluna (o recorte do canal tira o titulo, que o shim_table_header_bottom ja cobriu)
+    if (y > clip.Min.y) table_bg_rect(table, (ImVec2){table_end_x(table), clip.Min.y + 1}, (ImVec2){table->BorderX2, y + 1}, bg);
 }
 
 // A tabela `id` ainda ajusta a largura de alguma coluna (1a vez, outra tabela, Ajustar coluna): o ImGui mede so as
@@ -118,4 +132,11 @@ bool shim_table_fitting(ImGuiID id) {
     for (const ImGuiTableColumn *c = table->Columns.Data; c < table->Columns.DataEnd; c++)
         if (c->AutoFitQueue) return true;
     return false;
+}
+
+// A tabela `id` volta ao estado inicial no proximo BeginTable: as colunas medem de novo (a largura arrastada sai). A
+// tabela escolhida de novo na lista, como nas outras 3 (1.5.3: o ImGui guardava as larguras pelo ID)
+void shim_table_reset(ImGuiID id) {
+    ImGuiTable *table = igTableFindByID(id);
+    if (table) igTableResetSettings(table);
 }

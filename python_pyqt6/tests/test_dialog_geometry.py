@@ -66,9 +66,10 @@ def button_problems(dialog: QDialog, common: int) -> list[str]:
         if button.height() != CONTROL_HEIGHT or button.width() < max(common, text):
             found.append(f"{type(dialog).__name__}: '{button.text()}' {button.width()}x{button.height()}"
                          f" (comum {common}x{CONTROL_HEIGHT}, texto {text})")
-        # decisao 3: nenhum em cor de destaque (o padrao aparece pelo foco)
-        if button.property("main") or button.styleSheet():
-            found.append(f"{type(dialog).__name__}: '{button.text()}' em destaque")
+        # decisao 3: nenhum em cor de destaque; dono 14/12: o padrao (Enter) com a propria borda mais forte (a apagada)
+        edge = button.grab().toImage().pixelColor(0, button.height() // 2).name()
+        if button.property("main") or button.styleSheet() or edge != theme.COLORS[False]["muted" if button.isDefault() else "control_border"]:
+            found.append(f"{type(dialog).__name__}: '{button.text()}' em destaque ou com a borda {edge}")
     return found
 
 
@@ -343,7 +344,7 @@ def test_overwrite_question_has_the_apps_yes_no_with_no_as_default(qtbot, langua
         qtbot.addWidget(win)
         box = win.overwrite_box(2)
         yes, no = box.button(QMessageBox.StandardButton.Yes), box.button(QMessageBox.StandardButton.No)
-        assert (box.windowTitle(), yes.text(), no.text()) == (i18n.tr("export.title"), *texts)
+        assert (box.windowTitle(), box.icon(), yes.text(), no.text()) == (i18n.tr("export.title"), QMessageBox.Icon.NoIcon, *texts)  # 1.5.3: sem o "?"
         assert (box.defaultButton(), box.escapeButton(), box.layout().verticalSpacing()) == (no, no, 7)  # 2 x 7 = 14 px ate os botoes
         probe = QPushButton()
         for text in ("Yes", "No", "Sí", "Sim", "Não"):

@@ -239,11 +239,11 @@
 }
 
 /* no accent color in a dialog (dialog standard 1.4.1, decision 3): the default button (Enter) shows its focus from
-   the start, as every button of a dialog with the focus (the tabs and the x keep the focus ring of the app); 3 px off
-   the border, as the other 3 (owner 10/12: at 2 it looked glued) */
+   the start, as every button of a dialog with the focus (the tabs and the x keep the focus ring of the app); owner
+   14/12: only its own border a little stronger (the muted text color), no ring around it, as the other 3 */
 .backdrop button:not([role='tab'], .dialog-x):focus {
-  outline: 2px solid var(--text);
-  outline-offset: 3px;
+  outline: none;
+  border-color: var(--muted);
 }
 
 /* "Display mode" warning (Linux without X11): the command is selectable and has its own Copy button */

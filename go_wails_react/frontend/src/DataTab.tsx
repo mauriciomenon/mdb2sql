@@ -11,7 +11,7 @@ export function useTable(app: WithSql) {
   const { rowCount, rows, schema, scope, selectedTable, setFilters, setHidden, setLimit, setMarks, setPage } = app;
   const { setRowCount, setRows, setSchema, setScope, setSel, setSelectedTable, setShownFind, setShownTable } = app;
   const { setSort, setView, setWidths, shownFind, shownTable, sortRef, tableReq, tables, tableSearch } = app;
-  const { lang, t, termGrid, tn, view, widths, failAs, setError, runSql, setWaiting } = app;
+  const { lang, t, termGrid, tn, view, failAs, setError, runSql, setWaiting } = app;
   const searchAll = scope === 'all' && view === 'data' && tableSearch !== '' && tables.length > 0;
   // the list of the search typed now only (the effect above clears an older one after this render)
   const shownHits = hits?.search === tableSearch ? hits.tables : null;
@@ -142,11 +142,8 @@ export function useTable(app: WithSql) {
   const numericCols = useMemo(() => new Set(gridColumns.filter((c) => decimalCols.has(c) || gridRows.some((r) => typeof r[c] === 'number'))), [gridColumns, gridRows, decimalCols]);
   const hiddenCount = gridColumns.length - shownColumns.length;
   // owner 07/12: another page or order changes no Data width (measured when the table opens, Grid); a column with a
-  // width keeps it and cuts its cells (no "..."), as one resized by hand
-  const colStyle = (col: string): React.CSSProperties | undefined => {
-    const w = view === 'data' ? widths[col] : undefined;
-    return w ? { width: w, minWidth: w, maxWidth: w, overflow: 'hidden' } : undefined;
-  };
+  // width keeps it and cuts its cells (no "..."), as one resized by hand (Grid: the width of the column in its grid)
+  const colStyle = (w?: number): React.CSSProperties | undefined => (w ? { width: w, minWidth: w, maxWidth: w, overflow: 'hidden' } : undefined);
   // the search of the rows on screen, not of the one being typed: the counts below belong to those rows
   const narrowed = filters.length > 0 || shownFind !== '';
   // line under the Data grid (standard 13h): "{table}: rows 1 to 100 of 36,804" (with a search or filter "... found"),

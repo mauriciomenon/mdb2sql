@@ -28,6 +28,8 @@ const GridSel = grid.GridSel;
 const Marking = grid.Marking;
 const drawGrid = grid.drawGrid;
 
+extern fn shim_table_reset(id: ig.ImGuiID) void;
+
 pub fn drawData(app: *App) void {
     const index = app.selected orelse return ig.igTextDisabled("%s", tr("select_table").ptr);
     const name = app.db.table_names[index];
@@ -37,6 +39,12 @@ pub fn drawData(app: *App) void {
     defer ig.igPopID();
     ig.igPushID_StrStr(name.ptr, name.ptr + name.len);
     defer ig.igPopID();
+    // 1.5.3, como as outras 3: a tabela escolhida de novo na lista mede de novo (o ImGui guardava a largura arrastada da
+    // ultima vez pelo ID); a pagina, a ordem e o filtro mantem as larguras
+    if (app.data_fresh) {
+        app.data_fresh = false;
+        shim_table_reset(ig.igGetID_Str("##data"));
+    }
 
     // a busca ocupa o que sobra da linha depois do seletor e (em "Tabela atual") de Linhas e Colunas; minimo de
     // 8 letras. Janela estreita (720 px): Linhas e Colunas descem, depois o seletor (nada cortado)
@@ -109,7 +117,7 @@ pub fn drawData(app: *App) void {
     // Filtros ativos: um botao por filtro (clicar remove) e Limpar filtros; o que nao cabe desce de linha
     const filters_l = tr("filters_label");
     for (app.filters.items, 0..) |f, i| {
-        var label: [200]u8 = undefined;
+        var label: [1024]u8 = undefined; // o valor inteiro (gridtools.filterLabel)
         const chip = dbm.gridtools.filterLabel(&label, f);
         if (i == 0) {
             ig.igAlignTextToFramePadding();
@@ -141,13 +149,17 @@ pub fn drawData(app: *App) void {
     const first_row = if (on_page == 0) 0 else app.shown_offset + 1;
     const last_row = app.shown_offset + on_page;
     var cb: [700]u8 = undefined;
-    const rows_line = if (app.applied_search[0] != 0 or app.filters.items.len > 0)
+    // 1.5.3, como as outras 3: a tabela (ou pagina) que carrega ha mais de 1 s fica no lugar da contagem
+    const loading = app.loadingTable(false);
+    const rows_line = if (loading) |table|
+        i18n.fmt(&cb, "busy_loading", .{table})
+    else if (app.applied_search[0] != 0 or app.filters.items.len > 0)
         i18n.fmtCount(&cb, "rows_page_found", listed, .{ name, first_row, last_row, listed })
     else
         i18n.fmtCount(&cb, "rows_page", listed, .{ name, first_row, last_row, listed });
     var mb: [64]u8 = undefined;
     var clb: [780]u8 = undefined;
-    const count_line = if (n_marked > 0) std.fmt.bufPrint(&clb, "{s}{s}", .{ rows_line, i18n.fmtCount(&mb, "marked_count", n_marked, .{n_marked}) }) catch rows_line else rows_line;
+    const count_line = if (n_marked > 0 and loading == null) std.fmt.bufPrint(&clb, "{s}{s}", .{ rows_line, i18n.fmtCount(&mb, "marked_count", n_marked, .{n_marked}) }) catch rows_line else rows_line;
     const only_l = tr("only_marked");
     const box_w = if (n_marked > 0) widgets.px(13) + st.*.ItemInnerSpacing.x + textWidth(only_l) + 2 * gap else 0;
     const prev_l = "\u{25C0}##page_prev";
@@ -235,8 +247,12 @@ pub fn scopeSelector(app: *App) void {
 // Busca em todas as tabelas: "<n> tabelas com linhas que contem ..." e a lista "tabela (linhas)" (Python e Rust);
 // clicar abre a tabela com a mesma busca
 pub fn drawGlobal(app: *App) void {
-    const g = if (app.global) |*x| x else return;
     ig.igAlignTextToFramePadding();
+    // 1.5.3, como as outras 3: "Pesquisando todas as tabelas" nesta linha ate o resultado chegar (era na barra de baixo)
+    const g = if (app.global) |*x| x else {
+        if (app.slot.busyWith(.search_all)) textSlice(tr("busy_searching"));
+        return;
+    };
     var hb: [400]u8 = undefined;
     textSlice(i18n.fmtCount(&hb, "global_found", g.hits.len, .{ g.hits.len, zstr(&g.term) }));
     if (g.hits.len == 0) return;

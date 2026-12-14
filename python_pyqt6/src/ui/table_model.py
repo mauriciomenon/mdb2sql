@@ -63,6 +63,12 @@ def search_words(query: str) -> list[str]:
     return fold(query).split()
 
 
+def has_words(name: str, words: list[str]) -> bool:
+    """O nome tem todas as `search_words`, sem caixa nem acento: a lista de tabelas e a caixa Colunas (como as 4)."""
+    name = fold(name)
+    return all(word in name for word in words)
+
+
 class TableModel(QAbstractTableModel):
     """Linhas (dicts por coluna) e, na grade de Dados, a caixa de marcar de cada linha: uma coluna a mais, a ultima
     (a janela a mostra primeiro), ligada as identidades marcadas da tabela (`marks`, a chave MARK_KEY da linha)."""

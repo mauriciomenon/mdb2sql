@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import QDockWidget, QHeaderView, QLineEdit, QMenu, QStyle, 
 from backend.db_manager import DBManager
 from shared.i18n import counted, num, tr
 from ui import theme
-from ui.table_model import fold, search_words
+from ui.table_model import has_words, search_words
 from ui.widgets import COPY_MENU_WIDTH, Menu, SelectionTextDelegate
 
 # lista de tabelas: linha selecionada com o destaque da paleta (claro e escuro)
@@ -128,8 +128,7 @@ class Sidebar:
         words = search_words(text)
         for row in range(self.table_list.topLevelItemCount()):
             item = self.table_list.topLevelItem(row)
-            name = fold(self._table_of(item))  # o nome, sem a estrela da favorita
-            item.setHidden(not all(word in name for word in words))
+            item.setHidden(not has_words(self._table_of(item), words))  # o nome, sem a estrela da favorita
 
     @staticmethod
     def _table_of(item: QTreeWidgetItem) -> str:

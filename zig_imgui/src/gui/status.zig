@@ -13,7 +13,6 @@ const style = @import("style.zig");
 const rawWidth = widgets.rawWidth;
 const fitLine = widgets.fitLine;
 const textSlice = widgets.textSlice;
-const textT = widgets.textT;
 const button = widgets.button;
 const tooltip = widgets.tooltip;
 const itemTooltip = widgets.itemTooltip;
@@ -152,10 +151,11 @@ fn pushMuted() void {
     ig.igPushStyleColor_U32(ig.ImGuiCol_Text, ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1));
 }
 
-// Barra de baixo (dentro da caixa que app.zig desenha): a esquerda a seta que abre/recolhe o Log e a mensagem (ou o
-// trabalho em andamento, com progresso e Cancelar); a direita, fixos, os erros/avisos nao lidos do Log, as colunas
-// ocultas da grade atual e o modo de leitura do arquivo aberto. Com o Log recolhido a mensagem e o erro ou aviso ainda
-// nao visto (destacado), senao o status; clicar nela abre o Log. Mensagem longa termina em "…" (inteira no tooltip e no Log).
+// Barra de baixo (dentro da caixa que app.zig desenha): a esquerda a seta que abre/recolhe o Log e a mensagem (ou a
+// abertura em andamento), depois a barra de espera (e o Cancelar da abertura); a direita, fixos, os erros/avisos nao
+// lidos do Log, as colunas ocultas da grade atual e o modo de leitura do arquivo aberto. Com o Log recolhido a mensagem
+// e o erro ou aviso ainda nao visto (destacado), senao o status; clicar nela abre o Log. Mensagem longa termina em "…"
+// (inteira no tooltip e no Log).
 pub fn drawStatus(app: *App) void {
     const open = app.prefs.log_open;
     // dono 10/12: a seta do Log e a do Python ("^" de traco fino), apagada e sem caixa; clara sob o mouse
@@ -184,58 +184,33 @@ pub fn drawStatus(app: *App) void {
     const right_x = ig.igGetCursorPosX() + ig.igGetContentRegionAvail().x - right_w; // x local do bloco
     defer drawStatusRight(&right, right_x, gap, unread);
 
-    const elapsed = ig.igGetTime() - app.busy_since;
-    if (app.slot.busy() and elapsed > dbm.screen.busyShowsAfter(app.slot.req.kind)) {
-        const r = &app.slot.req;
-        const done = app.slot.progress.done.load(.monotonic);
-        const total = app.slot.progress.total.load(.monotonic);
-        pushMuted();
-        defer ig.igPopStyleColor(1);
-        ig.igAlignTextToFramePadding();
-        var wb: [600]u8 = undefined;
-        const window = dbm.screen.progressWindow(r.kind, app.saving);
-        // "Abrindo: {arquivo}", a frase das outras 3 (dono 03/12); a contagem de linhas e do arquivo ja aberto
-        const name = std.fs.path.basename(zstr(if (r.kind == .open) &r.path else &app.loaded_path));
-        const what = switch (r.kind) {
-            .open => if (query.sourceKind(zstr(&r.path)) catch .duckdb == .access) i18n.fmt(&wb, "busy_converting", .{name}) else i18n.fmt(&wb, "busy_opening", .{name}),
-            .counts => i18n.fmt(&wb, "busy_opening", .{name}), // a ultima parte da abertura: a coluna Linhas (so aparece se passar de 0.15 s)
-            .select, .reload, .terms_page => tr("busy_loading"),
-            .sql, .terms_copy => tr("busy_running"),
-            .search_all => tr("busy_searching"),
-            // o texto da janela de progresso: "Pesquisando termos: tabela 3 de 287 (RANGER_SOSTAT)", "Exportando para X"
-            .export_, .terms => app.progressText(&wb, window),
-        };
-        textT("busy_elapsed", .{ what, elapsed });
-        // a barra e o Cancelar ficam na janela de progresso: nada duplicado atras dela (ZI-D1)
-        if (window != .none) return;
-        if (total > 0 and (r.kind == .open or r.kind == .counts or r.kind == .search_all)) {
-            ig.igSameLine(0, -1);
-            var buf: [64]u8 = undefined;
-            const overlay = i18n.fmtZ(&buf, "progress_overlay", .{ done, total, i18n.trCount("unit_tables", total) });
-            const frac: f32 = @floatCast(@as(f64, @floatFromInt(@min(done, total))) / @as(f64, @floatFromInt(total)));
-            ig.igProgressBar(frac, .{ .x = widgets.px(240), .y = 0 }, overlay);
-        }
-        ig.igSameLine(0, -1);
-        // Cancelar discreto (decisao 5): com cara de texto, na fonte da barra, sem fundo nem borda; o clique cancela na
-        // hora (o Esc da abertura pergunta antes: drawCancelOpen)
-        ig.igPushStyleColor_U32(ig.ImGuiCol_Button, 0);
-        ig.igPushStyleColor_U32(ig.ImGuiCol_Border, 0);
-        defer ig.igPopStyleColor(2);
-        if (button(tr("cancel"))) app.slot.cancel();
-        return;
-    }
+    // 1.5.3, como as outras 3: abrir mostra na hora "Abrindo: {arquivo}" (ou "Convertendo"), a barra e o Cancelar; os
+    // outros trabalhos sem janela de progresso, passado 1 s, so a barra, ao lado da mensagem de sempre (sem os segundos
+    // e sem Cancelar; a tabela que carrega fica na linha embaixo da grade: loadingTable). Era "<acao> <s> s" e Cancelar
+    // em todo trabalho, e abrir aos 0,15 s.
+    const r = &app.slot.req;
+    const opening = app.slot.busyWith(.open);
+    const waiting = opening or (app.slot.busy() and dbm.screen.progressWindow(r.kind, app.saving) == .none and
+        ig.igGetTime() - app.busy_since > dbm.screen.busyShowsAfter(r.kind));
+    const cancel_w: f32 = if (opening) buttonWidth(tr("cancel")) + gap else 0;
+    const wait_w: f32 = if (waiting) widgets.px(wait_bar_w) + gap + cancel_w else 0;
     ig.igAlignTextToFramePadding();
-    // erro em vermelho, aviso em ambar; o resto apagado
+    // erro em vermelho, aviso em ambar; o resto (e a abertura) apagado
+    var wb: [600]u8 = undefined;
     var shown: []const u8 = app.status.text();
     var color: ?[3]f32 = if (app.status.is_err) errorColor() else null;
-    if (unread > 0 and alert.len > 0) {
+    if (opening) {
+        const name = std.fs.path.basename(zstr(&r.path));
+        shown = if (query.sourceKind(zstr(&r.path)) catch .duckdb == .access) i18n.fmt(&wb, "busy_converting", .{name}) else i18n.fmt(&wb, "busy_opening", .{name});
+        color = null;
+    } else if (unread > 0 and alert.len > 0) {
         shown = alert.text();
         color = if (alert.level == .err) errorColor() else warnColor();
     }
     const empty = shown.len == 0;
     if (empty) shown = tr("no_db");
     var fb: [1100]u8 = undefined;
-    const line = fitLine(&fb, shown, right_x - ig.igGetCursorPosX() - gap);
+    const line = fitLine(&fb, shown, right_x - ig.igGetCursorPosX() - gap - wait_w);
     if (color) |c| pushTextColor(c) else pushMuted();
     textSlice(line);
     ig.igPopStyleColor(1);
@@ -257,6 +232,47 @@ pub fn drawStatus(app: *App) void {
     }
     ig.igPopStyleColor(1);
     if (!open and line_clicked) app.setLogOpen(true);
+    if (waiting) drawWait(app, right_x - wait_w, gap, opening);
+}
+
+const wait_bar_w: f32 = 240; // a barra de espera da barra de baixo (com "3 / 10 tabelas" dentro quando ha total)
+
+// A barra de espera a partir de `x` (o fim fica a `gap` do bloco da direita) e, abrindo um arquivo, o Cancelar discreto
+// (decisao 5: com cara de texto, na fonte da barra, sem fundo nem borda; o clique cancela na hora, o Esc da abertura
+// pergunta antes: drawCancelOpen). Com o total (tabelas convertidas, contadas ou pesquisadas) a fracao; sem ele a barra
+// que corre, como as outras 3.
+fn drawWait(app: *App, x: f32, gap: f32, opening: bool) void {
+    const done = app.slot.progress.done.load(.monotonic);
+    const total = app.slot.progress.total.load(.monotonic);
+    ig.igSameLine(0, 0);
+    ig.igSetCursorPosX(x);
+    var buf: [64]u8 = undefined;
+    const overlay: [:0]const u8 = if (total > 0) i18n.fmtZ(&buf, "progress_overlay", .{ done, total, i18n.trCount("unit_tables", total) }) else "";
+    const frac: f32 = if (total > 0) @floatCast(@as(f64, @floatFromInt(@min(done, total))) / @as(f64, @floatFromInt(total))) else @floatCast(-ig.igGetTime());
+    ig.igProgressBar(frac, .{ .x = widgets.px(wait_bar_w), .y = 0 }, overlay);
+    if (!opening) return;
+    ig.igSameLine(0, gap);
+    ig.igPushStyleColor_U32(ig.ImGuiCol_Button, 0);
+    ig.igPushStyleColor_U32(ig.ImGuiCol_Border, 0);
+    defer ig.igPopStyleColor(2);
+    if (button(tr("cancel"))) app.slot.cancel();
+}
+
+// 1.5.3, como as outras 3: a tabela que carrega ha mais de 1 s, para "Carregando {tabela}" na linha embaixo da grade:
+// a escolhida ou a pagina da aba Dados (`terms` false) ou a tabela da Pesquisa Avancada (`terms` true)
+pub fn loadingTable(app: *const App, terms: bool) ?[]const u8 {
+    const r = &app.slot.req;
+    if (!app.slot.busy() or ig.igGetTime() - app.busy_since <= dbm.screen.busyShowsAfter(r.kind)) return null;
+    const table = switch (r.kind) {
+        .select, .reload => if (terms) return null else r.table,
+        .terms_page => blk: {
+            const res = r.terms_res orelse return null;
+            if (!terms or r.terms_hit >= res.tables.len) return null;
+            break :blk res.tables[r.terms_hit].table;
+        },
+        else => return null,
+    };
+    return if (table < app.db.table_names.len) app.db.table_names[table] else null;
 }
 
 // Direita da barra de baixo: nao lidos (com a frase no tooltip), colunas ocultas e o modo de leitura. Durante um

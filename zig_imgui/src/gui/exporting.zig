@@ -271,7 +271,7 @@ pub fn drawExportScope(app: *App) void {
             const n: f32 = @floatFromInt(@min(per_line, labels.len - i));
             ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (n * bw + (n - 1) * sp)));
         } else ig.igSameLine(0, -1);
-        if (ig.igButton(label, .{ .x = bw, .y = 0 })) clicked = i;
+        if (widgets.sizedButton(label, bw, false)) clicked = i;
         if (capture_on) geo.geoButton(name);
         if (i == 0) focusOnAppear(); // Tabela inteira: o padrao, com o foco visivel
     }

@@ -293,16 +293,19 @@ fn cutUtf8(s: []const u8, max: usize) []const u8 {
     return s[0..end];
 }
 
-// Rotulo do botao de um filtro ativo: "SIGLA = 'U9A'  x" / "SIGLA IS NULL  x"; valor longo e cortado (so na
-// tela). "###f" fixa o ID do botao do ImGui.
+// Rotulo do botao de um filtro ativo: "SIGLA = 'U9A'  x" / "SIGLA IS NULL  x", inteiro como nas outras 3 (1.5.3: o
+// valor era cortado em 40 bytes com "..."). "###f" fixa o ID do botao do ImGui.
+// shortcut: a value past `buf` is cut to fit it on a whole UTF-8 character, no "..." (the Data tab gives 1 KiB: a chip
+// wider than any screen); a bigger buffer if a screen ever shows the end
 // shortcut: a value holding "##" shows cut at that point (ImGui label rule), escape it if that ever matters
 pub fn filterLabel(buf: []u8, f: query.Criterion) [:0]const u8 {
-    const column = cutUtf8(f.column, 64);
-    const value = cutUtf8(f.value, 40);
+    const fixed = " IS NULL  x###f".len + 1; // o texto fixo mais longo e o 0 do fim
+    const column = cutUtf8(f.column, buf.len / 2);
+    const value = cutUtf8(f.value, buf.len -| (column.len + fixed));
     return (if (f.op == .is_null)
         std.fmt.bufPrintSentinel(buf, "{s} IS NULL  x###f", .{column}, 0)
     else
-        std.fmt.bufPrintSentinel(buf, "{s} = '{s}{s}'  x###f", .{ column, value, if (value.len < f.value.len) "..." else "" }, 0)) catch "filter  x###f";
+        std.fmt.bufPrintSentinel(buf, "{s} = '{s}'  x###f", .{ column, value }, 0)) catch "filter  x###f";
 }
 
 // Texto na tela de um DOUBLE/FLOAT inteiro sem a parte decimal ("2316.0" -> "2316"), igual a stack Go; o resto
@@ -317,21 +320,26 @@ pub fn wholeFloatText(s: []const u8) []const u8 {
 }
 
 // !T: Single-button dialogs (Columns, About, display warning): Esc always closes; Enter closes only when no item has
-// the focus (with focus the item keeps the Enter: the search box only filters, a focused button runs itself).
+// the focus (with focus the item keeps the Enter: a focused button runs itself). The search box of Columns closes by
+// its own Enter (grid.zig, 1.5.3, as the other 3).
 pub fn dialogCloses(esc: bool, enter: bool, item_has_focus: bool) bool {
     return esc or (enter and !item_has_focus);
 }
 
-test "Columns dialog keys: Enter in the search box does not close, Esc always does" {
-    try t.expect(!dialogCloses(false, true, true)); // Enter com o foco na caixa de busca: so filtra
+test "Single-button dialog keys: Enter with a focused item is the item's, Esc always closes" {
+    try t.expect(!dialogCloses(false, true, true)); // Enter com o foco num botao: o botao age
     try t.expect(dialogCloses(false, true, false)); // Enter sem item com foco: botao padrao (Fechar)
-    try t.expect(dialogCloses(true, false, true)); // Esc fecha mesmo com a caixa em foco
+    try t.expect(dialogCloses(true, false, true)); // Esc fecha mesmo com um item em foco
     try t.expect(!dialogCloses(false, false, false));
 }
 
-// Dialogo Colunas: a coluna aparece na lista se o nome contem o texto da busca (sem diferenciar caixa)
+// Dialogo Colunas: a coluna aparece se o nome tem todas as palavras da busca, sem caixa nem acento: a regra da lista
+// de tabelas (1.5.3, como as outras 3; era o texto inteiro, so sem caixa)
+// shortcut: a name or search past 256 bytes is matched on its first 256 bytes; fold into a scratch list if one ever is
 pub fn columnListed(name: []const u8, needle: []const u8) bool {
-    return needle.len == 0 or std.ascii.findIgnoreCase(name, needle) != null;
+    var nb: [256]u8 = undefined;
+    var wb: [256]u8 = undefined;
+    return hasAll(fold(&nb, name[0..@min(name.len, nb.len)]), fold(&wb, needle[0..@min(needle.len, wb.len)]));
 }
 
 // Mostrar todas / Ocultar todas: so as colunas listadas pela busca do dialogo mudam. A ultima coluna visivel nunca
@@ -423,6 +431,8 @@ test "Columns dialog: Show all / Hide all act only on the columns the search lis
     setListed(&hidden, &names, "sub", true);
     setListed(&hidden, &names, "rtu", true); // so RTUNO e rtu_alias sobravam: RTUNO volta
     try t.expect(hidden.count() == 4 and !hidden.isSet(0));
+    // 1.5.3: a regra da lista de tabelas (todas as palavras, qualquer ordem, sem caixa nem acento), como as outras 3
+    try t.expect(columnListed("TENSÃO_FASE", "fase tensao") and !columnListed("TENSÃO_FASE", "fase x") and columnListed("PNTNAM", ""));
 }
 
 test "Columns dialog: width follows the main window within 420..900, grid of 1 to 6 columns" {
@@ -465,14 +475,15 @@ test "filter button label: value quoted, NULL, long value cut on a whole UTF-8 c
     try t.expectEqualStrings("SIGLA = 'U9A'  x###f", filterLabel(&buf, .{ .column = "SIGLA", .op = .exact, .value = "U9A" }));
     try t.expectEqualStrings("SIGLA IS NULL  x###f", filterLabel(&buf, .{ .column = "SIGLA", .op = .is_null }));
     try t.expectEqualStrings("S = ''  x###f", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = "" }));
-    // 39 letras + "Ç" (2 bytes) passa de 40: corta antes do Ç, nunca no meio dele
+    // 1.5.3: o valor inteiro, como nas outras 3 (era cortado em 40 bytes com "...")
     const a39 = "abcdefghijklmnopqrstuvwxyzabcdefghijklm";
     try t.expectEqual(39, a39.len);
-    try t.expectEqualStrings("S = '" ++ a39 ++ "...'  x###f", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = a39 ++ "Çb" }));
-    const e30 = "éééééééééééééééééééééééééééééé"; // 30 x 2 bytes: o corte em 40 cai entre dois "é"
-    try t.expectEqualStrings("S = '" ++ e30[0..40] ++ "...'  x###f", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = e30 }));
-    // corte impar: em 40 bytes ficaria "a" + 19 "é" + meio "é"; sai "a" + 19 "é"
-    try t.expectEqualStrings("S = 'a" ++ e30[0..38] ++ "...'  x###f", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = "a" ++ e30 }));
+    try t.expectEqualStrings("S = '" ++ a39 ++ "Çb'  x###f", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = a39 ++ "Çb" }));
+    const e30 = "éééééééééééééééééééééééééééééé"; // 30 x 2 bytes
+    try t.expectEqualStrings("S = '" ++ e30 ++ "'  x###f", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = e30 }));
+    // maior que o buffer: cabe nele (200 - 1 - 16 = 183 bytes), cortado entre dois "é", nunca no meio de um
+    const e120 = e30 ++ e30 ++ e30 ++ e30;
+    try t.expectEqualStrings("S = '" ++ e120[0..182] ++ "'  x###f", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = e120 }));
 }
 
 const t = std.testing;

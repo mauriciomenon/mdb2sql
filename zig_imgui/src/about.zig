@@ -263,7 +263,8 @@ test "item 13 f: every button has the height of its line (none taller to show hi
         const line = rest[0 .. std.mem.indexOfScalar(u8, rest, '\n') orelse rest.len];
         try std.testing.expect(std.mem.indexOf(u8, line, ".y = 0 }") != null);
     }
-    try std.testing.expect(n > 5);
+    // dono 14/12: os botoes dos dialogos passam pelo sizedButton (o foco deles e a borda mais forte), o ig.igButton so la
+    try std.testing.expect(n == 2 and std.mem.count(u8, ui, "sizedButton(") > 5);
     // os segmentos tem a altura do quadro; o preenchimento so muda (1.4.1 c, mockup v8) no vertical da barra de menu
     // (30 px) e das abas (33 px), tirado logo depois de cada Begin: nunca chega a um botao (a caixa de marcar da grade,
     // que tirava o preenchimento, e desenhada desde a 1.5.2: smallCheckbox). Dono 10/12: e na linha de baixo da aba
@@ -314,7 +315,7 @@ test "File menu (item 28: Open..., Open the typed path, Reopen, Save, Save as...
 }
 
 test "exit question (item 27): Save on the left, Back and Exit on the right; no Remember for this session" {
-    try expectOrder("fn drawExit(", &.{ "\"exit_text\", .{std.fs.path.stem(source)}", "tr(\"btn_save\")", "tr(\"btn_back\")", "tr(\"btn_exit\")", "sizedButton(save_l, bw, false)", "sizedButton(back_l, bw, false)", "igButton(exit_l", "if (kind == .unsaved) focusOnAppear();" }); // dono 09/12: Enter = Sair
+    try expectOrder("fn drawExit(", &.{ "\"exit_text\", .{std.fs.path.stem(source)}", "tr(\"btn_save\")", "tr(\"btn_back\")", "tr(\"btn_exit\")", "sizedButton(save_l, bw, false)", "sizedButton(back_l, bw, false)", "sizedButton(exit_l, bw, false)", "if (kind == .unsaved) focusOnAppear();" }); // dono 09/12: Enter = Sair
     const ui = ui_src;
     for ([_][]const u8{ "converted_remember", "session_choice", "requestLeave" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
 }
@@ -417,12 +418,14 @@ test "Z grids and table list: 2 px under the title, column lines end at the last
     try expectOrder("pub fn drawGrid(", &.{ "ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers", "widgets.headerBottom();", "ImGuiListClipper_Step(clipper)", "widgets.endRows();", "\"##copy\"" });
     try expectOrder("ig.igBeginTable(\"##tbl\"", &.{ "tr(\"col_rows\"), false, null);", "widgets.headerBottom();", "for (app.table_order.items) |i|", "widgets.endRows();" });
     const shim = @embedFile("shim.c");
-    for ([_][]const u8{ "void shim_table_header_bottom(void)", "table->RowPosY2 - 1", "void shim_table_end_rows(ImU32 bg)", "ImDrawListSplitter_SetCurrentChannel(table->DrawSplitter, dl, table->Bg2DrawChannelCurrent);" }) |k|
+    // dono 14/12: a tabela termina na ultima coluna (depois dela a base cobre o titulo, a listra e a linha de cada linha;
+    // a linha em MaxX que fecha a coluna fica), no cabecalho e nas linhas
+    for ([_][]const u8{ "void shim_table_header_bottom(ImU32 bg)", "table->RowPosY2 - 1", "void shim_table_end_rows(ImU32 bg)", "ImDrawListSplitter_SetCurrentChannel(table->DrawSplitter, dl, table->Bg2DrawChannelCurrent);", "Columns.Data[table->RightMostEnabledColumn].MaxX + 1", "(ImVec2){end, table->RowPosY1 + 1}, (ImVec2){table->BorderX2, table->RowPosY2 + 1}, bg);", "(ImVec2){table_end_x(table), clip.Min.y + 1}, (ImVec2){table->BorderX2, y + 1}, bg);" }) |k|
         try std.testing.expect(std.mem.indexOf(u8, shim, k) != null);
     // o TablePopBackgroundChannel pede uma coluna atual: depois do clipper (grade curta) dava o assert do ImSpan (14/12)
     try lacks(shim, &.{ "igTablePushBackgroundChannel", "igTablePopBackgroundChannel" });
     // no escuro a TableRowBg e transparente: o fundo cobre com o da janela (14/12: as linhas seguiam la embaixo)
-    try expectOrder("pub fn endRows()", &.{ "Colors[ig.ImGuiCol_TableRowBg].w > 0", "ig.ImGuiCol_WindowBg" });
+    try expectOrder("fn tableBase()", &.{ "Colors[ig.ImGuiCol_TableRowBg].w > 0", "ig.ImGuiCol_WindowBg", "pub fn headerBottom()", "shim_table_header_bottom(tableBase());", "pub fn endRows()", "shim_table_end_rows(tableBase());" });
 }
 
 test "license: GPLv2 in About (three languages, item 18 b), LICENSE file is the GPL v2 text" {
@@ -503,7 +506,8 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // do dono, nao tem caixa nenhuma: botao invisivel com a seta apagada; dono 10/12: a seta e a do Python nas 4, o "^"
     // de traco fino de widgets.chevron, para cima com o Log fechado; e o texto da barra apagado, como o do Go)
     try std.testing.expectEqual(1, std.mem.count(u8, ui, "igPushStyleColor_U32(ig.ImGuiCol_Button,"));
-    try expectOrder("fn drawStatus(", &.{ "ig.igInvisibleButton(\"##logtoggle\"", "ig.ImGuiCol_TextDisabled, 1);", "widgets.chevron(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(), !open, toggle_col);", "itemTooltip(if (open) tr(\"log_hide\")", "igPushStyleColor_U32(ig.ImGuiCol_Button, 0);", "if (button(tr(\"cancel\"))) app.slot.cancel();", "if (color) |c| pushTextColor(c) else pushMuted();" });
+    // 1.5.3: o Cancelar da abertura depois da mensagem e da barra (drawWait), como as outras 3
+    try expectOrder("fn drawStatus(", &.{ "ig.igInvisibleButton(\"##logtoggle\"", "ig.ImGuiCol_TextDisabled, 1);", "widgets.chevron(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(), !open, toggle_col);", "itemTooltip(if (open) tr(\"log_hide\")", "if (color) |c| pushTextColor(c) else pushMuted();", "igPushStyleColor_U32(ig.ImGuiCol_Button, 0);", "if (button(tr(\"cancel\"))) app.slot.cancel();" });
     try expectOrder("pub fn chevron(", &.{ "ig.ImDrawList_PathLineTo(dl, .{ .x = cx - px(4.4), .y = cy - tip });", "ig.ImDrawList_PathStroke(dl, col, px(1.25), 0);" });
     // item 9: a caixa Linhas sem a seta grande do ImGui (caixa propria), com a seta pequena por cima, a direita
     try expectOrder("fn drawData(", &.{ "ig.igBeginCombo(\"##limit\",", "ig.ImGuiComboFlags_NoArrowButton);", "widgets.smallArrow(dl, .{ .x = at.x + combo_w - fh, .y = at.y },", "if (rows_open) {", "defer ig.igEndCombo();" });
@@ -549,7 +553,9 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try expectOrder("fn dialogHead(", &.{ "if (!title_in_body) ig.igTextUnformatted(title", "ig.igGetWindowWidth() - px(dialog_x_right) - size.x, .y = win.y + px(dialog_x_top)", "const pad = px(dialog_x_pad);", "ig.igIsMouseHoveringRect(.{ .x = min.x - pad, .y = min.y }, .{ .x = max.x + pad, .y = max.y }, true)", "o.* = false;", "ig.igCloseCurrentPopup();" }); // 1.5.3: o alvo com os 8 px dos lados do botao do Rust
     // o x sem SetCursorPos: com ele, a caixa que fecha no mesmo quadro (aviso de tela no --capture) dava o assert do ImGui
     try lacks(try between("fn dialogHead(", "pub const ring_gap"), &.{ "igSetCursorPos", "igInvisibleButton" });
-    try expectOrder("pub fn endDialog(", &.{ "ig.igPopStyleColor(1);", "if (shim_nav_rect(&min, &max, &clip_min, &clip_max)) {", "const d = px(ring_gap + 2);", "ig.ImDrawList_AddRect(", "ig.igEndPopup();" });
+    // dono 14/12: o botao com o foco (o padrao, Enter) sem anel, so a propria borda na TextDisabled; os outros itens, o anel
+    try expectOrder("pub fn endDialog(", &.{ "ig.igPopStyleColor(1);", "if (shim_nav_rect(&min, &max, &clip_min, &clip_max)) {", "if (dialog_button_focused) {", "ig.ImDrawList_AddRect(dl, min, max, ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);", "const d = px(ring_gap + 2);", "ig.ImDrawList_AddRect(", "ig.igEndPopup();" });
+    try expectOrder("pub fn sizedButton(", &.{ "const pressed = ig.igButton(label, .{ .x = w, .y = 0 });", "if (ig.igIsItemFocused()) dialog_button_focused = true;", "pub fn beginDialog(", "dialog_button_focused = false;" });
     try expectOrder("pub fn tabItem(", &.{ "ig.ImGuiCol_TabSelected, ig.ImGuiCol_Tab, ig.ImGuiCol_TabDimmed, ig.ImGuiCol_TabDimmedSelected })", "ig.igPushStyleColor_U32(col, 0);", "ig.igBeginTabItem(", "ig.igPopStyleColor(4);" });
     // revisao 07/12 e dono 10/12: o Ctrl+Enter so vale na caixa do SQL; nos 3 campos de uma linha so o Enter sem Ctrl
     // age, como no Go e no Rust (abria o caminho, buscava ou filtrava e ainda rodava o SQL)
@@ -561,8 +567,16 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try expectOrder("pub fn drawTables(", &.{ "if (focus == i) {", "ig.igSetKeyboardFocusHere(0);", "if (selectable(\"##t\", chosen," });
     // o ImGuiIO e tipo opaco no cimgui: igGetIO_Nil().* nao compila no exe (o teste nao compila a interface)
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "igGetIO_Nil().*") == null);
-    // dono 07/12: a espera da barra de baixo pela regra testada em screen.zig (tabela e pagina so depois de 1 s)
-    try expectOrder("pub fn drawStatus(", &.{"if (app.slot.busy() and elapsed > dbm.screen.busyShowsAfter(app.slot.req.kind)) {"});
+    // dono 07/12: a espera da barra de baixo pela regra testada em screen.zig (tabela e pagina so depois de 1 s); 1.5.3,
+    // como as outras 3: abrir na hora com a frase e o Cancelar, os outros so a barra (sem os segundos), a tabela que
+    // carrega na linha embaixo da grade e o Enter na busca da caixa Colunas fecha
+    try expectOrder("pub fn drawStatus(", &.{ "const opening = app.slot.busyWith(.open);", "ig.igGetTime() - app.busy_since > dbm.screen.busyShowsAfter(r.kind));", "if (waiting) drawWait(app, right_x - wait_w, gap, opening);" });
+    try expectOrder("fn drawWait(", &.{ "ig.igProgressBar(frac,", "if (!opening) return;", "if (button(tr(\"cancel\"))) app.slot.cancel();" });
+    try expectOrder("fn drawData(", &.{ "if (app.data_fresh) {", "shim_table_reset(ig.igGetID_Str(\"##data\"));", "const loading = app.loadingTable(false);", "i18n.fmt(&cb, \"busy_loading\", .{table})", "drawGrid(\"##data\"," });
+    try expectOrder(".select => if (out.err == null) {", &.{ "app.takeTable(&out,", "app.data_fresh = true;" });
+    try expectOrder("fn drawTermsResult(", &.{"if (app.loadingTable(true)) |table| i18n.fmt(&rlb, \"busy_loading\", .{table})"});
+    try expectOrder("\"##colfilter\"", &.{ "ig.ImGuiInputTextFlags_EnterReturnsTrue", "or dialogKeyClose() or search_enter) ig.igCloseCurrentPopup();" });
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "busy_elapsed") == null);
     // item 11: Colunas encostado na borda da grade
     try expectOrder("fn drawData(", &.{ "const slack = @max(0, ig.igGetCursorScreenPos().x + ig.igGetContentRegionAvail().x - edge) + 1;", "widgets.rightAlign(buttonWidth(tr(\"columns_button\")), 0);", "columnsButton(&app.data_sel);" });
     try expectOrder("fn drawCancelOpen(", &.{ "dbm.screen.escAsksOpen(", "igOpenPopup_Str(title, 0)", "\"cancel_open_ask\"", "yesNoButtons();", "dbm.screen.openAskStep(asking, answer.yes, answer.no or esc)", "if (step.cancel) app.slot.cancel();" });

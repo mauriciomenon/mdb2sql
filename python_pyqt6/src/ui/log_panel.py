@@ -47,7 +47,7 @@ class LogPanel:
         layout.setContentsMargins(theme.SIDE, 0, theme.SIDE, 4)
         layout.addWidget(self.log_view)
 
-        # cabecalho do painel: titulo, "Copiar tudo" e a seta que recolhe (sem botoes de flutuar/fechar)
+        # cabecalho do painel: a seta que recolhe (a esquerda, como as outras 3), o titulo e "Copiar tudo" (sem flutuar)
         self.log_copy_button = copy_all = QToolButton()
         self._t(copy_all.setText, "log.copy_all")
         copy_all.setAutoRaise(True)
@@ -63,10 +63,10 @@ class LogPanel:
         header_layout.setContentsMargins(8, 2, 4, 2)
         title = QLabel()
         self._t(title.setText, "log.title")
+        header_layout.addWidget(self.log_collapse)
         header_layout.addWidget(title)
         header_layout.addStretch(1)
         header_layout.addWidget(copy_all)
-        header_layout.addWidget(self.log_collapse)
 
         self.log_dock = QDockWidget(self)
         self._t(self.log_dock.setWindowTitle, "log.title")

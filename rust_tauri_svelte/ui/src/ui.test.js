@@ -76,8 +76,9 @@ test('dialog buttons never shrink and the question box grows to fit them', () =>
   assert.match(app, /\n {2}dialog\.ask \{\s*position: relative;\s*width: max-content;\s*min-width: 460px;\s*max-width: calc\(100vw - 74px\);\s*\}/);
   assert.match(app, /\n {2}dialog\.ask p \{\s*max-width: 460px;\s*margin-top: 6px;\s*\}/);
   assert.match(app, /\n {2}dialog\.ask \.actions \{\s*flex-wrap: wrap;\s*justify-content: flex-end;\s*margin-top: 14px;/);
-  // em toda caixa (padrao dos dialogos, decisao 3: o botao padrao aparece pelo foco, sem cor de destaque)
-  assert.match(app, /\n {2}dialog button\.default:focus \{\s*outline: 2px solid/);
+  // em toda caixa (padrao dos dialogos, decisao 3: o botao padrao aparece pelo foco, sem cor de destaque); dono 14/12:
+  // sem anel, so a propria borda mais forte, no botao com o foco (o Tab a leva, como no Go e no Zig; o x e as abas nao)
+  assert.match(app, /\n {2}dialog button:not\(\.dialog-x\):not\(\[role='tab'\]\):focus \{\s*outline: none;\s*border-color: var\(--muted\);/);
 });
 
 // padrao item 1: caminho longo mostra o fim (o comeco sai com "..."); o campo fica transparente sob a vista
@@ -264,6 +265,9 @@ test('table list and grids share one pattern; thin marks never use the fill tone
   assert.match(rule(grid, '.grid'), /background: var\(--list\);[^}]*border-radius: 4px;/);
   assert.match(rule(list, '.table-list'), /background: var\(--list\);[^}]*border-radius: 4px;\s*line-height: 20px;/);
   assert.ok(grid.includes('\n  td + td,\n  th + th {\n    border-left: 1px solid var(--line);'), 'grid column lines');
+  // dono 14/12: a tabela termina na ultima coluna: depois dela o fundo da lista, sem titulo, listra nem linha
+  assert.match(rule(grid, 'tr::after'), /^\s*content: '';\s*display: table-cell;\s*border-left: 1px solid var\(--line\);\s*background: var\(--list\);\s*$/);
+  assert.doesNotMatch(grid, /thead tr::after/);
   assert.match(rule(list, ".table-list .rows,\n  .table-head span:last-child"), /border-left: 1px solid var\(--line\);/);
   assert.match(rule(css('./app.css'), '.found button.selected'), /background: var\(--accent\);/);
   // item 17 (Rust e Go): a caixa de marcar no meio da coluna, como no Go (encostava na linha da direita)

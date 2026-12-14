@@ -270,10 +270,10 @@ pub fn yesNoButtons() struct { yes: bool, no: bool } {
     widgets.buttonGap();
     const bw = dialogButtonWidth(&.{ "yes", "no" });
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - 2 * bw - ig.igGetStyle().*.ItemSpacing.x));
-    const yes = ig.igButton(tr("yes"), .{ .x = bw, .y = 0 });
+    const yes = sizedButton(tr("yes"), bw, false);
     if (capture_on) geo.geoButton("yes");
     ig.igSameLine(0, -1);
-    const no = ig.igButton(tr("no"), .{ .x = bw, .y = 0 });
+    const no = sizedButton(tr("no"), bw, false);
     if (capture_on) geo.geoButton("no");
     focusOnAppear(); // Nao: o padrao (o seguro)
     return .{ .yes = yes, .no = no };
@@ -444,7 +444,7 @@ pub fn drawDisplayWarning(app: *App) void {
         ig.igSetNextItemWidth(@min(@max(textWidth(cmd) + 2 * ig.igGetStyle().*.FramePadding.x + 4, ig.igGetFontSize() * 12), room));
         _ = ig.igInputText("##displaycmd", &app.display_cmd, app.display_cmd.len + 1, ig.ImGuiInputTextFlags_ReadOnly, null, null);
         ig.igSameLine(0, -1);
-        if (ig.igButton(copy_l, .{ .x = bw, .y = 0 })) setClipboard(cmd);
+        if (sizedButton(copy_l, bw, false)) setClipboard(cmd);
         if (capture_on) geo.geoButton("copy");
     }
     ig.igSpacing();
@@ -452,7 +452,7 @@ pub fn drawDisplayWarning(app: *App) void {
     if (ig.igTextLink(tr("display_help"))) if (main.main_io) |io| platform.openUrl(io, dbm.display.help_url);
     ig.igSameLine(0, -1);
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
-    if (ig.igButton(ok_l, .{ .x = bw, .y = 0 }) or dialogKeyClose()) {
+    if (sizedButton(ok_l, bw, false) or dialogKeyClose()) {
         app.display_warning = null;
         ig.igCloseCurrentPopup();
     }
@@ -521,7 +521,7 @@ pub fn drawExit(app: *App) void {
         if (capture_on) geo.geoButton("back");
         if (kind == .export_running) focusOnAppear(); // exportacao em andamento: foco em Voltar
         ig.igSameLine(0, -1);
-        if (ig.igButton(exit_l, .{ .x = bw, .y = 0 })) {
+        if (sizedButton(exit_l, bw, false)) {
             app.exit_ask = null;
             ig.igCloseCurrentPopup();
             if (kind == .export_running) {

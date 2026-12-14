@@ -103,6 +103,7 @@ pub const App = struct {
     display_dismiss: bool = false, // --capture: fecha o aviso no passo seguinte
 
     selected: ?usize = null,
+    data_fresh: bool = false, // a tabela escolhida na lista chegou: a grade da aba Dados mede de novo (data_tab.zig)
     schema: ?dbm.Grid = null,
     col_names: []const []const u8 = &.{}, // vive na arena de schema
     data: ?dbm.Grid = null,
@@ -218,6 +219,7 @@ pub const App = struct {
     pub const setLogOpen = status.setLogOpen;
     pub const drawLogPanel = status.drawLogPanel;
     pub const drawStatus = status.drawStatus;
+    pub const loadingTable = status.loadingTable;
 
     // menus e atalhos (gui/menu.zig)
     pub const currentGrid = menu.currentGrid;

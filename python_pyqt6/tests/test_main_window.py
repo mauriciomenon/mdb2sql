@@ -2256,21 +2256,20 @@ def test_tables_panel_fits_the_name_and_the_rows_column(qtbot, tmp_path: Path, r
     qtbot.waitUntil(lambda: win.tables_dock.width() == fit(needed - theme.SIDE - 2, win.width()) + theme.SIDE + 2, timeout=3000)
 
 
-def test_the_grid_title_stripes_and_lines_go_to_the_edge(qtbot, window: MainWindow) -> None:
-    # 1.5.3: Go, Rust e Zig: depois da ultima coluna o titulo (fundo e linha de baixo), as listras e as linhas continuam
-    # ate a borda; o Python parava na ultima coluna
+def test_the_grid_ends_at_its_last_column(qtbot, window: MainWindow) -> None:
+    # dono 14/12, como Go, Rust e Zig: depois da ultima coluna so o fundo da lista (sem fundo nem linha de baixo do titulo,
+    # listra ou linha), a area da grade igual; a linha que fecha a ultima coluna fica. Escuro: titulo e lista diferem
     _select_table(qtbot, window, "people")
     qtbot.waitUntil(lambda: window.data_proxy.rowCount() >= 2, timeout=10000)
-    theme.apply(False)
+    theme.apply(True)
     QApplication.processEvents()
-    view, colors = window.data_table, theme.COLORS[False]
-    header, rows = view.horizontalHeader(), view.verticalHeader()
+    view, colors, header, rows = window.data_table, theme.COLORS[True], window.data_table.horizontalHeader(), window.data_table.verticalHeader()
     x = header.length() + 20
     assert x < view.viewport().width()
     title, body = header.grab().toImage(), view.viewport().grab().toImage()
-    assert [title.pixelColor(x, y).name() for y in (header.height() // 2, header.height() - 1)] == [colors["surface"], colors["border"]]
+    assert [title.pixelColor(x, y).name() for y in (header.height() // 2, header.height() - 1)] == [colors["list"]] * 2
     tops = [rows.sectionViewportPosition(row) for row in (0, 1)]
-    assert [body.pixelColor(x, y).name() for y in (tops[0] + 2, tops[1] + 2, tops[1] + rows.sectionSize(1) - 1)] == [colors[k] for k in ("list", "row_alt", "line")]
+    assert [body.pixelColor(*at).name() for at in ((header.length() - 1, tops[0] + 2), (x, tops[0] + 2), (x, tops[1] + 2), (x, tops[1] + rows.sectionSize(1) - 1))] == [colors[k] for k in ("line", "list", "list", "list")]
 
 
 def test_the_table_list_gives_the_rest_to_the_name_as_go_rust_and_zig(qtbot, window: MainWindow) -> None:
@@ -2427,6 +2426,8 @@ def test_columns_dialog_checks_all_selected_rows(qtbot) -> None:
     assert [dialog.list.item(r).isHidden() for r in range(4)] == [True, False, True, True]
     dialog.set_all(True)
     assert dialog.hidden() == {"a"}
+    (accents := ColumnsDialog("t", ["TENSÃO_FASE", "CORRENTE"], set(), dialog)).search.setText("fase tensao")  # 1.5.3: a regra da lista de tabelas (palavras, sem acento), como as outras 3
+    assert [accents.list.item(r).isHidden() for r in range(2)] == [False, True]
 
 
 def test_columns_dialog_keeps_one_column_visible(qtbot) -> None:

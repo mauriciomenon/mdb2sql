@@ -430,7 +430,8 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         var cb: [96]u8 = undefined;
         const count_txt = i18n.fmt(&cb, "columns_shown", .{ n_cols - sel.hiddenCount(n_cols), n_cols });
         ig.igSetNextItemWidth(@max(px(120), ig.igGetContentRegionAvail().x - textWidth(count_txt) - st.*.ItemSpacing.x));
-        _ = ig.igInputTextWithHint("##colfilter", tr("find_column"), &sel.col_filter, sel.col_filter.len + 1, 0, null, null);
+        // 1.5.3: Enter na busca fecha, como Fechar (e como nas outras 3); antes so filtrava
+        const search_enter = widgets.plainEnter(ig.igInputTextWithHint("##colfilter", tr("find_column"), &sel.col_filter, sel.col_filter.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null));
         ig.igSameLine(0, -1);
         ig.igAlignTextToFramePadding();
         ig.igPushStyleColor_U32(ig.ImGuiCol_Text, ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1));
@@ -468,13 +469,13 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         const x0 = ig.igGetCursorPosX();
         const full = ig.igGetContentRegionAvail().x;
         // com o campo de busca preenchido, Mostrar/Ocultar todas agem so nas colunas listadas
-        if (ig.igButton(show_l, .{ .x = bw, .y = 0 })) dbm.gridtools.setListed(&sel.hidden, g.columns[0..n_cols], needle, false);
+        if (widgets.sizedButton(show_l, bw, false)) dbm.gridtools.setListed(&sel.hidden, g.columns[0..n_cols], needle, false);
         if (capture_on) geo.geoButton("show_all");
         ig.igSameLine(0, -1);
-        if (ig.igButton(hide_l, .{ .x = bw, .y = 0 })) dbm.gridtools.setListed(&sel.hidden, g.columns[0..n_cols], needle, true);
+        if (widgets.sizedButton(hide_l, bw, false)) dbm.gridtools.setListed(&sel.hidden, g.columns[0..n_cols], needle, true);
         if (capture_on) geo.geoButton("hide_all");
         ig.igSameLine(@max(x0 + 2 * bw + 2 * st.*.ItemSpacing.x, x0 + full - bw), -1);
-        if (ig.igButton(close_l, .{ .x = bw, .y = 0 }) or dialogKeyClose()) ig.igCloseCurrentPopup();
+        if (widgets.sizedButton(close_l, bw, false) or dialogKeyClose() or search_enter) ig.igCloseCurrentPopup();
         focusOnAppear(); // Fechar: o padrao, com o foco visivel (ZI-A7)
         if (capture_on) geo.geoButton("close");
     }

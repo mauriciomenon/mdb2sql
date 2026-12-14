@@ -117,8 +117,8 @@ describe('dialog layout in Edge', () => {
     expect(problems(await dialog(t('exportAsk.title')))).toEqual([]); // the progress window
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
     expect(problems(await dialog(t('exportRun.title')))).toEqual([]);
-    fireEvent.click(screen.getByRole('button', { name: t('menu.exit') })); // owner 13/12: exit box 580 px in the 4; the default's ring 3 px off it
-    const exit = await dialog(t('exit.title')); expect([problems(exit), exit.getBoundingClientRect().width, getComputedStyle(document.activeElement).outlineOffset]).toEqual([[], 580, '3px']);
+    fireEvent.click(screen.getByRole('button', { name: t('menu.exit') })); // owner 13/12: exit box 580 px in the 4; owner 14/12: the default has no ring, only its own border in the muted #5d6778
+    const exit = await dialog(t('exit.title')); expect([problems(exit), exit.getBoundingClientRect().width, ...['outlineStyle', 'borderTopColor', 'borderTopWidth'].map((k) => getComputedStyle(document.activeElement)[k])]).toEqual([[], 580, 'none', 'rgb(93, 103, 120)', '1px']);
   });
 
   // owner 01/12: in a joined group (the scope segments, the table lists) the focus ring was cut at the seam by the

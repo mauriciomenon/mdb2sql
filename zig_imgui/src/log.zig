@@ -1,11 +1,16 @@
 // Mensagens da sessao (hora + texto), mostradas na janela Log e copiaveis
-// !T: Session log: "HH:MM:SS text" lines kept in one buffer (the Log window shows and copies it)
+// !T: Session log: "HH:MM:SS  text" entries kept in one buffer (the Log window shows and copies it)
 
 const std = @import("std");
 const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 
 pub const max_bytes = 256 * 1024; // passou disso, as linhas mais antigas saem
+
+// a linha que comeca uma mensagem, "HH:MM:SS  " (as outras linhas sao do texto dela)
+fn entryStart(s: []const u8) bool {
+    return s.len >= 10 and s[2] == ':' and s[5] == ':' and std.mem.eql(u8, s[8..10], "  ");
+}
 
 pub const Log = struct {
     text: std.ArrayList(u8) = .empty, // linhas terminadas em \n, mais um 0 no fim (o ImGui le como texto C)
@@ -19,20 +24,27 @@ pub const Log = struct {
         return if (l.text.items.len == 0) "" else l.text.items[0 .. l.text.items.len - 1];
     }
 
-    // Uma linha "HH:MM:SS texto"; quebras de linha do texto viram espacos (uma mensagem = uma linha)
+    // "HH:MM:SS  texto": 2 espacos depois da hora e o texto com as quebras de linha dele (o erro do motor com LINE 1 e
+    // ^^^), como Python, Go e Rust (1.5.3: 1 espaco e uma linha so); o \r sai (\r\n vira \n)
     pub fn add(l: *Log, gpa: Allocator, hms: []const u8, msg: []const u8) void {
         if (l.text.items.len > 0) l.text.items.len -= 1; // tira o 0
         defer l.text.append(gpa, 0) catch {};
-        const need = hms.len + 1 + msg.len + 1;
+        const start = l.text.items.len; // onde esta mensagem comeca
+        const need = hms.len + 2 + msg.len + 1;
         l.text.ensureUnusedCapacity(gpa, need + 1) catch return;
         l.text.appendSliceAssumeCapacity(hms);
-        l.text.appendAssumeCapacity(' ');
-        for (msg) |ch| l.text.appendAssumeCapacity(if (ch == '\n' or ch == '\r') ' ' else ch);
+        l.text.appendSliceAssumeCapacity("  ");
+        for (msg) |ch| if (ch != '\r') l.text.appendAssumeCapacity(ch);
         l.text.appendAssumeCapacity('\n');
         if (l.text.items.len > max_bytes) {
-            // corta na quebra de linha mais perto da metade
-            const half = l.text.items.len / 2;
-            const cut = (std.mem.indexOfScalarPos(u8, l.text.items, half, '\n') orelse half) + 1;
+            // corta no comeco da mensagem mais perto da metade (uma mensagem pode ter varias linhas: a que comeca com a
+            // hora); esta fica sempre
+            var cut = l.text.items.len / 2;
+            while (cut < start) {
+                cut = @min(start, (std.mem.indexOfScalarPos(u8, l.text.items, cut, '\n') orelse start) + 1);
+                if (entryStart(l.text.items[cut..])) break;
+            }
+            cut = @min(cut, start);
             std.mem.copyForwards(u8, l.text.items, l.text.items[cut..]);
             l.text.items.len -= cut;
         }
@@ -181,18 +193,19 @@ test "an error repeated every frame is logged once, again only after a success o
     try t.expect(o.first(error.AccessDenied));
 }
 
-test "log lines carry the time, stay one line each and drop the oldest past the limit" {
+test "log entries carry the time and 2 spaces, keep their line breaks and drop the oldest past the limit" {
     var l: Log = .{};
     defer l.deinit(t.allocator);
     try t.expectEqualStrings("", l.slice());
     l.add(t.allocator, "10:00:00", "Loaded: DB4.accdb");
     l.add(t.allocator, "10:00:01", "two\r\nlines");
-    try t.expectEqualStrings("10:00:00 Loaded: DB4.accdb\n10:00:01 two  lines\n", l.slice());
+    try t.expectEqualStrings("10:00:00  Loaded: DB4.accdb\n10:00:01  two\nlines\n", l.slice());
     try t.expectEqual(0, l.text.items[l.text.items.len - 1]); // texto C para o ImGui
-    const long: [1000]u8 = @splat('x');
+    var long: [1000]u8 = @splat('\n'); // uma mensagem de muitas linhas: o corte nunca fica no meio dela
+    long[0] = 'x';
     for (0..400) |_| l.add(t.allocator, "10:00:02", &long);
     try t.expect(l.text.items.len <= max_bytes + 1100);
-    try t.expect(std.mem.startsWith(u8, l.slice(), "10:00:02 x")); // as primeiras sairam, inteiras
+    try t.expect(std.mem.startsWith(u8, l.slice(), "10:00:02  x")); // as primeiras sairam, inteiras
     l.clear();
     try t.expectEqualStrings("", l.slice());
     var b: [8]u8 = undefined;

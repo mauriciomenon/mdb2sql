@@ -291,6 +291,8 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         .{ "match_contains", "Contains", "Contém", "Contiene" },
         .{ "not_found_title", "Not found ({d})", "Não encontrados ({d})", "No encontrados ({d})" },
         .{ "terms_lines", "{d} input lines", "{d} linhas de entrada", "{d} líneas de entrada" },
+        // 1.5.3: a tabela que carrega, na linha embaixo da grade, como Python, Go e Rust (era "Carregando a tabela 1,2 s")
+        .{ "busy_loading", "Loading {s}", "Carregando {s}", "Cargando {s}" },
     };
     inline for (want) |w| {
         inline for (0..3) |l| try t.expectEqualStrings(w[l + 1], @field(catalogs[l], w[0]));

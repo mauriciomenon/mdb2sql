@@ -539,10 +539,11 @@
   }
 
   /* foco inicial sempre visivel no botao padrao (o showModal veio de clique, nao de teclado); sem cor de destaque, o
-     padrao aparece pelo foco (decisao 3) */
-  dialog button.default:focus {
-    outline: 2px solid var(--text);
-    outline-offset: 3px; /* dono 10/12: a 2 px parecia colado na borda */
+     padrao aparece pelo foco (decisao 3): dono 14/12, so a propria borda um pouco mais forte (a cor apagada do texto),
+     sem anel em volta, como as outras 3; o Tab leva essa borda ao botao com o foco (o x e as abas ficam com o anel) */
+  dialog button:not(.dialog-x):not([role='tab']):focus {
+    outline: none;
+    border-color: var(--muted);
   }
 
   /* Preferencias: um item por linha embaixo do titulo do grupo; a caixa inteira com no minimo 340 px (as da aba) ou 460

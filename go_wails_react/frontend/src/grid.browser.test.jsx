@@ -126,3 +126,18 @@ it('keeps 6 px more in the Schema grid and no extra scroll bar beside the grid o
   }
   expect([extra, document.documentElement.scrollWidth <= innerWidth, document.documentElement.scrollHeight <= innerHeight]).toEqual([[], true, true]);
 });
+
+// owner 14/12: the table ends at its last column, in the place of the grid as before: the empty cell after it has the
+// plain list background with no title, stripe or row line (the stripe stays on the row up to the last column); only
+// the line that closes the last column, in both themes
+it('ends the grid at its last column: after it only the list background and the closing line', async () => {
+  await page.viewport(1280, 800);
+  await openAlpha(() => [{ ID: 1, NAME: 'n', NOTE: 'x' }, { ID: 2, NAME: 'n', NOTE: 'x' }], 2);
+  await screen.findByText('ALPHA: rows 1 to 2 of 2'); await frames();
+  const [last, grid] = [document.querySelector('th[scope=col]:last-of-type'), document.querySelector('.table-container')];
+  expect(last.getBoundingClientRect().right < grid.getBoundingClientRect().right - 20).toBe(true);
+  const after = () => ['thead tr', 'tbody tr:nth-child(1)', 'tbody tr:nth-child(2)'].map((s) => ['backgroundColor', 'borderBottomWidth', 'borderLeftColor'].map((k) => getComputedStyle(document.querySelector(s), '::after')[k]).join());
+  const look = () => [after(), getComputedStyle(document.querySelector('tbody tr:nth-child(2)')).backgroundColor];
+  const light = look(); document.documentElement.dataset.theme = 'dark'; const dark = look(); document.documentElement.dataset.theme = 'light';
+  expect([light, dark]).toEqual([[Array(3).fill('rgb(255, 255, 255),0px,rgb(216, 220, 226)'), 'rgb(242, 244, 247)'], [Array(3).fill('rgb(27, 31, 36),0px,rgb(44, 50, 58)'), 'rgb(38, 43, 50)']]);
+});

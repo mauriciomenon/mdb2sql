@@ -79,7 +79,8 @@ pub fn sameWidth() f32 {
 }
 
 // Botao da largura `w` (0: a do texto). primary = a acao principal da area, no azul do tema com o texto escuro do
-// mockup; o botao comum ja e neutro no tema (como nas outras 3)
+// mockup; o botao comum ja e neutro no tema (como nas outras 3). Os botoes dos dialogos passam todos por aqui: o que
+// tem o foco do teclado fica marcado para o endDialog
 pub fn sizedButton(label: [*:0]const u8, w: f32, primary: bool) bool {
     if (primary) {
         ig.igPushStyleColor_Vec4(ig.ImGuiCol_Button, accent[0]);
@@ -88,7 +89,9 @@ pub fn sizedButton(label: [*:0]const u8, w: f32, primary: bool) bool {
         ig.igPushStyleColor_Vec4(ig.ImGuiCol_Text, accent[3]);
     }
     defer if (primary) ig.igPopStyleColor(4);
-    return ig.igButton(label, .{ .x = w, .y = 0 });
+    const pressed = ig.igButton(label, .{ .x = w, .y = 0 });
+    if (ig.igIsItemFocused()) dialog_button_focused = true;
+    return pressed;
 }
 
 // Aba no estilo do mockup v8 (como as outras 3): sem fundo, a escolhida sublinhada no azul; todas na cor do texto
@@ -469,8 +472,9 @@ pub fn beginDialog(title: [*:0]const u8, open: ?*bool, flags: c_int) bool {
     ig.igPopStyleVar(1);
     if (shown) dialogHead(title, open);
     // dono 10/12: o anel do foco do ImGui fica a 2 px da borda do botao (colado); no dialogo o dele some e o endDialog
-    // desenha o nosso a ring_gap px
+    // desenha o nosso a ring_gap px (num botao, a borda mais forte dele)
     if (shown) ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0);
+    dialog_button_focused = false;
     return shown;
 }
 
@@ -511,10 +515,15 @@ pub fn emptyFrame(id: [*:0]const u8, size: ig.ImVec2) void {
     ig.igPopStyleColor(2);
 }
 
-pub const ring_gap: f32 = 3; // o anel do foco a 3 px da borda do item, como o do botao padrao nas outras 3 (dono 10/12)
+pub const ring_gap: f32 = 3; // o anel do foco dos outros itens do dialogo a 3 px da borda deles (dono 10/12)
 
-// Fim de um dialogo aberto por beginDialog (defer widgets.endDialog()): o anel do foco do teclado no item com o foco
-// (no dialogo ou num filho dele), traco de 2 px na cor do foco a ring_gap px da borda, por cima de tudo, e o EndPopup
+// o item do dialogo com o foco do teclado e um botao (sizedButton marca no quadro; beginDialog zera)
+var dialog_button_focused = false;
+
+// Fim de um dialogo aberto por beginDialog (defer widgets.endDialog()): o foco do teclado no item com o foco (no
+// dialogo ou num filho dele), por cima de tudo, e o EndPopup. Dono 14/12, como as outras 3: o botao com o foco (o padrao
+// ao abrir; Enter o aciona) sem anel, so a propria borda um pouco mais forte (a cor apagada do texto, a TextDisabled);
+// os outros itens, o anel de 2 px na cor do foco a ring_gap px da borda
 pub fn endDialog() void {
     ig.igPopStyleColor(1);
     var min: ig.ImVec2 = undefined;
@@ -522,27 +531,38 @@ pub fn endDialog() void {
     var clip_min: ig.ImVec2 = undefined;
     var clip_max: ig.ImVec2 = undefined;
     if (shim_nav_rect(&min, &max, &clip_min, &clip_max)) {
-        const d = px(ring_gap + 2);
+        const st = ig.igGetStyle();
         const dl = ig.igGetForegroundDrawList_Nil();
         ig.ImDrawList_PushClipRect(dl, clip_min, clip_max, false);
-        ig.ImDrawList_AddRect(dl, .{ .x = min.x - d, .y = min.y - d }, .{ .x = max.x + d, .y = max.y + d }, ig.igGetColorU32_Col(ig.ImGuiCol_NavCursor, 1), ig.igGetStyle().*.FrameRounding, px(2), 0);
+        if (dialog_button_focused) {
+            ig.ImDrawList_AddRect(dl, min, max, ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);
+        } else {
+            const d = px(ring_gap + 2);
+            ig.ImDrawList_AddRect(dl, .{ .x = min.x - d, .y = min.y - d }, .{ .x = max.x + d, .y = max.y + d }, ig.igGetColorU32_Col(ig.ImGuiCol_NavCursor, 1), st.*.FrameRounding, px(2), 0);
+        }
         ig.ImDrawList_PopClipRect(dl);
     }
     ig.igEndPopup();
 }
 extern fn shim_nav_rect(min: *ig.ImVec2, max: *ig.ImVec2, clip_min: *ig.ImVec2, clip_max: *ig.ImVec2) bool;
 extern fn shim_table_cell_padding_x() f32;
-extern fn shim_table_header_bottom() void;
+extern fn shim_table_header_bottom(bg: ig.ImU32) void;
 extern fn shim_table_end_rows(bg: ig.ImU32) void;
 
-// 1.5.3, como Go, Rust e Python: a linha de baixo do cabecalho com 2 px (chamar logo depois das celulas dele)
-pub const headerBottom = shim_table_header_bottom;
-// 1.5.3: as linhas entre as colunas param na ultima linha, como nas outras 3: o fundo da tabela cobre o resto da area
-// (chamar depois da ultima linha, antes do EndTable)
-pub fn endRows() void {
-    // a base da tabela: a TableRowBg no claro (branca); no escuro ela e transparente e a base e o fundo da janela
+// a base da tabela: a TableRowBg no claro (branca); no escuro ela e transparente e a base e o fundo da janela
+fn tableBase() ig.ImU32 {
     const row_bg = ig.igGetStyle().*.Colors[ig.ImGuiCol_TableRowBg].w > 0;
-    shim_table_end_rows(ig.igGetColorU32_Col(if (row_bg) ig.ImGuiCol_TableRowBg else ig.ImGuiCol_WindowBg, 1));
+    return ig.igGetColorU32_Col(if (row_bg) ig.ImGuiCol_TableRowBg else ig.ImGuiCol_WindowBg, 1);
+}
+// 1.5.3, como Go, Rust e Python: a linha de baixo do cabecalho com 2 px; dono 14/12: depois da ultima coluna o titulo
+// some (a base da tabela por cima). Chamar logo depois das celulas dele
+pub fn headerBottom() void {
+    shim_table_header_bottom(tableBase());
+}
+// 1.5.3: as linhas entre as colunas param na ultima linha, como nas outras 3: o fundo da tabela cobre o resto da area;
+// dono 14/12: e depois da ultima coluna, a listra e a linha de cada linha (chamar depois da ultima linha, antes do EndTable)
+pub fn endRows() void {
+    shim_table_end_rows(tableBase());
 }
 
 // Dialogo com um botao so (Fechar/OK): Esc fecha sempre; Enter fecha so sem item em foco (na caixa de busca o Enter

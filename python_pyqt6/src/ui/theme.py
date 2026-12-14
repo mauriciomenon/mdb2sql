@@ -36,6 +36,7 @@ QMenuBar, QMenu, QAbstractItemView, QHeaderView, QStatusBar {{ font-size: {font}
 QPushButton, QToolButton {{ background: {surface}; color: {text}; border: 1px solid {control_border}; border-radius: 4px;
   padding: 2px 10px; }}
 QPushButton:hover, QToolButton:hover {{ border-color: {mark}; }}
+QPushButton:default {{ border-color: {muted}; }} /* dono 14/12: o botao padrao (Enter) so com a propria borda mais forte */
 QPushButton:pressed, QToolButton:pressed {{ background: {row_hover}; }}
 QPushButton:checked, QToolButton:checked {{ background: {accent}; color: {accent_text}; border-color: {accent}; }}
 QPushButton:disabled, QToolButton:disabled {{ color: {off}; }}
