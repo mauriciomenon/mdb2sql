@@ -526,12 +526,10 @@ test "jobs run on a worker thread: open, select, reload, sql, export, errors" {
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
     var buf: [256]u8 = undefined;
-    const path = dbm.tmpPath(&buf, &tmp, "sample.duckdb");
-    try dbm.makeSample(path);
-
-    var db = dbm.testDb();
+    const sample = try dbm.startedSample(&tmp, &buf);
+    var db = sample.db;
     defer db.close();
-    try db.start();
+    const path = sample.path;
     var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
     try t.expect(slot.poll() == null and slot.wait() == null);
 
@@ -758,11 +756,10 @@ test "1.5.1: Cancel while a SQLite or DuckDB file opens stops the opening before
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
     var buf: [256]u8 = undefined;
-    const path = dbm.tmpPath(&buf, &tmp, "sample.duckdb");
-    try dbm.makeSample(path);
-    var db = dbm.testDb();
+    const sample = try dbm.startedSample(&tmp, &buf);
+    var db = sample.db;
     defer db.close();
-    try db.start();
+    const path = sample.path;
     var req: Req = .{ .kind = .open };
     setZ(&req.path, path);
     // o Cancelar chegou durante o ATTACH (o interrupt do DuckDB so para uma consulta que esta rodando)

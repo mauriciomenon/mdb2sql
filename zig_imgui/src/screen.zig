@@ -583,11 +583,10 @@ test "Advanced Search: the report and its buttons only with a table found, never
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
     var buf: [256]u8 = undefined;
-    const path = dbm.tmpPath(&buf, &tmp, "sample.duckdb");
-    try dbm.makeSample(path);
-    var db = dbm.testDb();
+    const sample = try dbm.startedSample(&tmp, &buf);
+    var db = sample.db;
     defer db.close();
-    try db.start();
+    const path = sample.path;
     var slot: worker.Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
     try openSample(&slot, path);
 
@@ -770,11 +769,10 @@ test "a refused SQL command shows only the catalog sentence (no SQL query error:
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
     var buf: [256]u8 = undefined;
-    const path = dbm.tmpPath(&buf, &tmp, "sample.duckdb");
-    try dbm.makeSample(path);
-    var db = dbm.testDb();
+    const sample = try dbm.startedSample(&tmp, &buf);
+    var db = sample.db;
     defer db.close();
-    try db.start();
+    const path = sample.path;
     var slot: worker.Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
     try openSample(&slot, path);
 

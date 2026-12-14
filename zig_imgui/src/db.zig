@@ -1162,6 +1162,17 @@ pub fn testDb() Db {
     return db;
 }
 
+// O banco de exemplo (makeSample) num arquivo da pasta do teste e um Db de teste ja iniciado, sem nada aberto; quem chama
+// fecha o db (1.5.3: um so para os testes de screen e worker, eram 4 copias)
+pub fn startedSample(tmp: *const std.testing.TmpDir, buf: []u8) !struct { db: Db, path: [:0]const u8 } {
+    const path = tmpPath(buf, tmp, "sample.duckdb");
+    try makeSample(path);
+    var db = testDb();
+    errdefer db.close();
+    try db.start();
+    return .{ .db = db, .path = path };
+}
+
 // Um arquivo SQLite de teste feito pelo DuckDB (db de testDb, sem banco aberto): `sqls` rodam no SQLite pelo sqlite_query
 // (o tipo declarado e o texto exato; aspas ja dobradas), `rows` no DuckDB com o arquivo anexado como w (os REAL entram
 // como DOUBLE exato: o SQLite da extensao le literais de float de um jeito diferente a cada vez, REVISAO4 R2). 1.5.3: um
