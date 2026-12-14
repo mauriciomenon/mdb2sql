@@ -4,8 +4,8 @@
   // Cabecalho: arrastar a borda direita muda a largura; botao direito > Ajustar coluna / todas.
   // Aba Dados: primeira coluna com a caixa de marcar a linha (Espaco marca a linha da celula escolhida)
   import { tick, untrack } from 'svelte';
-  import { beside, cellText, clipText, focusNow, kept, rowToTsv } from './grid.js';
-  import { menuKeys, onKeys } from './keys.js';
+  import { cellText, clipText, kept, rowToTsv } from './grid.js';
+  import { beside, focusNow, keepInside, menuKeys, onKeys } from './keys.js';
 
   // actions (so a grade da aba Data): { hide(nome), columns(), showAll(), filter(nome, valor), clearFilters(),
   // all (todas as colunas da tabela), hidden (Set das ocultas), filtered }; sem ele o menu so copia e ajusta colunas
@@ -81,12 +81,6 @@
   });
 
   const isNumeric = (type) => /INT|DOUBLE|FLOAT|DECIMAL|REAL|NUMERIC/i.test(type);
-  // menu aberto perto da borda: puxa para dentro da janela (senao os ultimos itens ficam cortados)
-  const keepInside = (node) => {
-    const box = node.getBoundingClientRect();
-    node.style.left = `${Math.max(4, Math.min(box.left, innerWidth - box.width - 4))}px`;
-    node.style.top = `${Math.max(4, Math.min(box.top, innerHeight - box.height - 4))}px`;
-  };
 
   // coluna com largura: fixa e o que passa fica escondido (sem "..."); Ajustar coluna mede de novo
   const sized = (name) => {

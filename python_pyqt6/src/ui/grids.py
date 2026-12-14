@@ -10,8 +10,7 @@ from shared.i18n import tr
 from shared.tsv import rows_to_tsv
 from ui import theme
 from ui.table_model import COPY_ROLE, SORT_ROLE, TableModel
-from ui.widgets import GRID_MENU_WIDTH, Menu
-from ui.widgets import GridView, SelectionTextDelegate, SortHeader
+from ui.widgets import GRID_MENU_WIDTH, GridView, Menu, SelectionTextDelegate, SortHeader
 
 
 MAX_COLUMN_WIDTH = 1200  # trava de seguranca: abaixo disso nenhum valor nem nome de coluna e cortado

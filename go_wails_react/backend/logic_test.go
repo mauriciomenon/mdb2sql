@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -186,7 +187,7 @@ func TestRunQueryResultsAreJSON(t *testing.T) {
 func TestXlsxValueKeepsFiniteFloatsAndWritesNaNAsText(t *testing.T) {
 	got := []any{xlsxValue(1.5), xlsxValue(float32(2)), xlsxValue(math.NaN()), xlsxValue(float32(math.Inf(1))), xlsxValue(big.NewInt(7))}
 	want := []any{1.5, float32(2), "NaN", "+Inf", "7"}
-	if fmt.Sprint(got) != fmt.Sprint(want) || fmt.Sprintf("%T", got[0]) != "float64" {
+	if !reflect.DeepEqual(got, want) { // the types too: "NaN" must be text, not a float printed as NaN
 		t.Errorf("got %v, want %v", got, want)
 	}
 }

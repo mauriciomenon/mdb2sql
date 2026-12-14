@@ -4,6 +4,19 @@ import { flushSync } from 'svelte';
 
 export const onKeys = (node, keys) => node.addEventListener('keydown', keys);
 
+// as outras acoes dos menus (1.5.3: uma de cada, eram copias no App, no Menu e na Grid): o submenu abre para a esquerda
+// quando nao cabe a direita; o item recebe o foco ao aparecer; a caixa aberta perto da borda volta para dentro da janela
+// (4 px de folga). keepInside: above abre acima do ponto (Copiar da barra de status), shift desce do ponto (lista)
+export const beside = (node) => {
+  if (node.getBoundingClientRect().right > innerWidth - 4) node.classList.add('left');
+};
+export const focusNow = (node) => node.focus();
+export const keepInside = (node, { above = false, shift = 0 } = {}) => {
+  const box = node.getBoundingClientRect();
+  node.style.left = `${Math.max(4, Math.min(box.left, innerWidth - box.width - 4))}px`;
+  node.style.top = `${Math.max(4, Math.min(above ? box.top - box.height : box.top + shift, innerHeight - box.height - 4))}px`;
+};
+
 // abre o menu de `button` agora (desenhado antes de voltar) e devolve o primeiro item ligado dele
 function openFirst(button, menu) {
   if (button.getAttribute('aria-expanded') !== 'true') flushSync(() => button.click());

@@ -183,6 +183,13 @@ input[type='radio']:checked {
   background: radial-gradient(circle, var(--mark) 3.5px, var(--surface) 4px);
 }
 
+/* Windows contrast theme (forced colors): the browser drops the drawn tick and dot, so the native box comes back */
+@media (forced-colors: active) {
+  input[type='checkbox'], input[type='radio'] {
+    appearance: auto;
+  }
+}
+
 input[type='checkbox']:checked::after {
   content: '';
   display: block;

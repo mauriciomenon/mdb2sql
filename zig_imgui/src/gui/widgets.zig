@@ -388,17 +388,30 @@ pub fn smallCheckbox(id: [*:0]const u8, on: *bool) bool {
     const box = px(13);
     const min = ig.igGetItemRectMin();
     const max = ig.igGetItemRectMax();
-    const a: ig.ImVec2 = .{ .x = @round((min.x + max.x - box) / 2), .y = @round((min.y + max.y - box) / 2) };
-    const b: ig.ImVec2 = .{ .x = a.x + box, .y = a.y + box };
-    const dl = ig.igGetWindowDrawList();
-    const bg = if (ig.igIsItemActive()) ig.ImGuiCol_FrameBgActive else if (ig.igIsItemHovered(0)) ig.ImGuiCol_FrameBgHovered else ig.ImGuiCol_FrameBg;
-    ig.ImDrawList_AddRectFilled(dl, a, b, ig.igGetColorU32_Col(bg, 1), px(2), 0);
-    // 1.5.3: a borda de controle do ImGuiCol_Border (dono 10/12: a caixa do Rust e do Go, como o Python), nao o cinza do
-    // texto apagado
-    ig.ImDrawList_AddRect(dl, a, b, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), px(2), 1, 0);
-    const pad = @max(1, @trunc(box / 6)); // a margem da marca no Checkbox do ImGui
-    if (on.*) ig.igRenderCheckMark(dl, .{ .x = a.x + pad, .y = a.y + pad }, ig.igGetColorU32_Col(ig.ImGuiCol_CheckMark, 1), box - 2 * pad);
+    choiceMark(ig.igGetWindowDrawList(), .{ .x = @round((min.x + max.x - box) / 2), .y = @round((min.y + max.y - box) / 2) }, on.*, false);
     return pressed;
+}
+
+// A caixa de marcar (ou o circulo de opcao) de 13 px a partir do canto `a`: o fundo no estado do item que acabou de ser
+// feito, a borda de controle (ImGuiCol_Border; dono 10/12: a caixa do Rust e do Go, como o Python) e a marca no traco
+// fino. 1.5.3: uma so para a grade e os dialogos (eram duas copias; a dos dialogos ficou com a borda apagada)
+fn choiceMark(dl: *ig.ImDrawList, a: ig.ImVec2, on: bool, round: bool) void {
+    const box = px(13);
+    const b: ig.ImVec2 = .{ .x = a.x + box, .y = a.y + box };
+    const bg = ig.igGetColorU32_Col(if (ig.igIsItemActive()) ig.ImGuiCol_FrameBgActive else if (ig.igIsItemHovered(0)) ig.ImGuiCol_FrameBgHovered else ig.ImGuiCol_FrameBg, 1);
+    const edge = ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1);
+    const tick = ig.igGetColorU32_Col(ig.ImGuiCol_CheckMark, 1);
+    const pad = @max(1, @trunc(box / 6)); // a margem da marca no Checkbox do ImGui
+    if (round) {
+        const c: ig.ImVec2 = .{ .x = a.x + box / 2, .y = a.y + box / 2 };
+        ig.ImDrawList_AddCircleFilled(dl, c, box / 2, bg, 0);
+        ig.ImDrawList_AddCircle(dl, c, box / 2, edge, 0, 1, 0);
+        if (on) ig.ImDrawList_AddCircleFilled(dl, c, box / 2 - pad - 1, tick, 0);
+    } else {
+        ig.ImDrawList_AddRectFilled(dl, a, b, bg, px(2), 0);
+        ig.ImDrawList_AddRect(dl, a, b, edge, px(2), 1, 0);
+        if (on) ig.igRenderCheckMark(dl, .{ .x = a.x + pad, .y = a.y + pad }, tick, box - 2 * pad);
+    }
 }
 
 // Enter de um campo de uma linha sem o Ctrl: o Ctrl+Enter so vale na caixa do SQL (dono 10/12), nos campos nao faz nada
@@ -429,22 +442,9 @@ fn choiceItem(label: [*:0]const u8, on: bool, round: bool) bool {
     const min = ig.igGetItemRectMin();
     const dl = ig.igGetWindowDrawList();
     const a: ig.ImVec2 = .{ .x = @round(min.x), .y = @round(min.y + (fh - box) / 2) };
-    const b: ig.ImVec2 = .{ .x = a.x + box, .y = a.y + box };
-    const bg = ig.igGetColorU32_Col(if (ig.igIsItemActive()) ig.ImGuiCol_FrameBgActive else if (ig.igIsItemHovered(0)) ig.ImGuiCol_FrameBgHovered else ig.ImGuiCol_FrameBg, 1);
-    const edge = ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1); // 1.5.3: a borda de controle, como smallCheckbox e as outras 3
-    const pad = @max(1, @trunc(box / 6));
-    if (round) {
-        const c: ig.ImVec2 = .{ .x = a.x + box / 2, .y = a.y + box / 2 };
-        ig.ImDrawList_AddCircleFilled(dl, c, box / 2, bg, 0);
-        ig.ImDrawList_AddCircle(dl, c, box / 2, edge, 0, 1, 0);
-        if (on) ig.ImDrawList_AddCircleFilled(dl, c, box / 2 - pad - 1, ig.igGetColorU32_Col(ig.ImGuiCol_CheckMark, 1), 0);
-    } else {
-        ig.ImDrawList_AddRectFilled(dl, a, b, bg, px(2), 0);
-        ig.ImDrawList_AddRect(dl, a, b, edge, px(2), 1, 0);
-        if (on) ig.igRenderCheckMark(dl, .{ .x = a.x + pad, .y = a.y + pad }, ig.igGetColorU32_Col(ig.ImGuiCol_CheckMark, 1), box - 2 * pad);
-    }
+    choiceMark(dl, a, on, round);
     const ty = min.y + (fh - ig.igGetFontSize()) / 2;
-    ig.ImDrawList_AddText_Vec2(dl, .{ .x = b.x + gap, .y = ty }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), shown.ptr, shown.ptr + shown.len);
+    ig.ImDrawList_AddText_Vec2(dl, .{ .x = a.x + box + gap, .y = ty }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), shown.ptr, shown.ptr + shown.len);
     return pressed;
 }
 

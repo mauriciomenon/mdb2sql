@@ -121,6 +121,11 @@ class Menus:
         super().childEvent(event)
         self.style_new_menu(event)
 
+    def createPopupMenu(self) -> None:  # noqa: N802 (Qt)
+        """Sem o menu do Qt de mostrar e esconder Tabelas e Log (clique direito na barra de menus, na barra de cima e
+        no titulo do Log): Go, Rust e Zig nao tem (1.5.3)."""
+        return None
+
     @staticmethod
     def _add_item(menu: QMenu, item: QAction | QMenu | None) -> None:
         if item is None:

@@ -369,6 +369,9 @@ class Menu(QMenu):
     def __init__(self, parent: QWidget, width: int = MENU_WIDTH) -> None:
         super().__init__(parent)
         self.setMinimumWidth(width)
+        # o canto de 4 px de toda caixa de menu, como Go, Rust e Zig (theme.py: QMenu[rounded]); fora dele, transparente
+        self.setProperty("rounded", True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
     def initStyleOption(self, option, action) -> None:  # noqa: N802 (Qt)
         super().initStyleOption(option, action)

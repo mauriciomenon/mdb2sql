@@ -17,8 +17,7 @@
   import Sidebar from './Sidebar.svelte';
   import Dialogs from './Dialogs.svelte';
   import { THEMES } from './menus.js';
-  import { focusNow } from './grid.js';
-  import { onKeys, tabKeys } from './keys.js';
+  import { focusNow, keepInside, onKeys, tabKeys } from './keys.js';
   import { AppState } from './state.svelte.js';
   import { attachSettings } from './settings.svelte.js';
   import { attachDatabase } from './database.svelte.js';
@@ -90,17 +89,6 @@
     });
     return () => stops.forEach((stop) => stop.then((unlisten) => unlisten()));
   });
-
-  // menu perto da borda: puxa para dentro da janela. above: abre acima do ponto (barra de status, embaixo); senao abaixo
-  // dele (lista de tabelas: o menu nao cobre a tabela clicada)
-  const keepInside = (node, above = true) => {
-    const box = node.getBoundingClientRect();
-    node.style.left = `${Math.max(4, Math.min(box.left, innerWidth - box.width - 4))}px`;
-    node.style.top = `${Math.max(4, Math.min(above ? box.top - box.height : box.top + 4, innerHeight - box.height - 4))}px`;
-  };
-
-  // as funcoes que ficam aqui tambem vao para s: os modulos e o estado chamam s.<nome>
-  Object.assign(s, { keepInside, focusNow });
 </script>
 
 <div class="app">
@@ -159,11 +147,11 @@
 
   {#if s.contextMenu?.table}
     {@const text = s.t(s.favorites.has(s.contextMenu.table) ? 'fav.remove' : 'fav.add')}
-    <div class="context" role="menu" aria-label={text} style="left: {s.contextMenu.x}px; top: {s.contextMenu.y}px" use:keepInside={false}>
+    <div class="context" role="menu" aria-label={text} style="left: {s.contextMenu.x}px; top: {s.contextMenu.y}px" use:keepInside={{ shift: 4 }}>
       <button type="button" role="menuitem" use:focusNow onclick={() => s.setFavorite(s.contextMenu.table)}>{text}</button>
     </div>
   {:else if s.contextMenu}
-    <div class="context" role="menu" aria-label={s.t('status.copy')} style="left: {s.contextMenu.x}px; top: {s.contextMenu.y}px" use:keepInside>
+    <div class="context" role="menu" aria-label={s.t('status.copy')} style="left: {s.contextMenu.x}px; top: {s.contextMenu.y}px" use:keepInside={{ above: true }}>
       <button type="button" role="menuitem" use:focusNow onclick={s.copyStatus}>{s.t('status.copy')}</button>
     </div>
   {/if}

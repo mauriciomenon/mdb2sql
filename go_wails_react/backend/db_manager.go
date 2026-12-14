@@ -1007,7 +1007,7 @@ func (m *DBManager) markedTail(table string, marks []map[string]any) (sel, from 
 		strings.Join(rowsCond, " OR ") + " ORDER BY mdb2sql_rn", args, rowID, nil
 }
 
-// MarkedRows returns the marked rows of table (see markedTail) as QueryTable returns rows, in table order
+// MarkedRows returns the marked rows of table (see markedTail) as QueryTableSorted returns rows, in table order
 func (m *DBManager) MarkedRows(table string, marks []map[string]any) ([]map[string]any, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

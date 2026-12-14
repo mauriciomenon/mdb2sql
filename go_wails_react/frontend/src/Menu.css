@@ -10,19 +10,24 @@
   right: 0;
 }
 
-.dropdown {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 10;
+/* the box of every menu, the bar ones and the context ones (1.5.3: one rule) */
+.dropdown,
+.menu {
   display: flex;
   flex-direction: column;
-  min-width: 250px; /* 1.5.3: the Tauri box (240 inside the margin and border), as Python and Zig */
   padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 4px; /* 1.5.3: the 4 px corner of every menu box (parity review 30/11), as the other three */
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  min-width: 250px; /* 1.5.3: the Tauri box (240 inside the margin and border), as Python and Zig */
 }
 
 /* an item of an open menu: the size of a button (29 px, border included), as Tauri (owner 10/12: its row spacing) */
@@ -94,16 +99,9 @@
 
 .menu {
   position: fixed;
-  display: flex;
-  flex-direction: column;
   min-width: 200px;
   max-height: calc(100vh - 8px);
   overflow-y: auto;
-  padding: 4px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 4px; /* 1.5.3: the 4 px corner of every menu box (parity review 30/11), as the other three */
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
 /* 1.5.3: the Copy menu of the status bar and the menu of the table list, as the Tauri .context (140 inside) */

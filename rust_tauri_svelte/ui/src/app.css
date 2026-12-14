@@ -119,6 +119,13 @@ input[type='radio']:checked {
   background: radial-gradient(circle, var(--mark) 3.5px, var(--surface) 4px);
 }
 
+/* tema de contraste do Windows (cores forcadas): o navegador tira o visto e o ponto desenhados; volta a caixa nativa */
+@media (forced-colors: active) {
+  input[type='checkbox'], input[type='radio'] {
+    appearance: auto;
+  }
+}
+
 input[type='checkbox']:checked::after {
   content: '';
   display: block;

@@ -523,7 +523,9 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     inline for (.{ "pub fn drawGrid(", "pub fn drawTables(" }) |f| try expectOrder(f, &.{ "ig.igPushStyleColor_U32(ig.ImGuiCol_ChildBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1));", "ig.igBeginTable(", "ig.igPopStyleColor(1);" });
     // item 17: a caixa de marcar da grade pequena (13 px), como a do Rust e do Go (a do ImGui tem a altura da letra)
     try expectOrder("pub fn drawGrid(", &.{"if (widgets.smallCheckbox(\"##m\", &on)) sel.want_mark = r;"});
-    try expectOrder("pub fn smallCheckbox(", &.{ "ig.igInvisibleButton(id,", "const box = px(13);", "ig.ImGuiCol_Border, 1), px(2), 1, 0);", "if (on.*) ig.igRenderCheckMark(" }); // 1.5.3: a borda de controle, como as outras 3
+    try expectOrder("pub fn smallCheckbox(", &.{ "ig.igInvisibleButton(id,", "const box = px(13);", "choiceMark(ig.igGetWindowDrawList(),", "on.*, false);" });
+    // 1.5.3: uma caixa so para a grade e os dialogos, com a borda de controle, como as outras 3
+    try expectOrder("fn choiceMark(", &.{ "const box = px(13);", "ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1);", "ig.ImDrawList_AddCircle(dl, c, box / 2, edge, 0, 1, 0);", "ig.ImDrawList_AddRect(dl, a, b, edge, px(2), 1, 0);", "if (on) ig.igRenderCheckMark(" });
     // relatorio 07/12, secao 4: caixas e opcoes com rotulo de 13 px (Preferencias, Colunas, "so as marcadas"), nenhuma
     // do ImGui (28 px); seta do Log aberto sem caixa, como a da barra; menu sem o anel de foco (no Rust e no Go so o
     // fundo muda); abas das Preferencias sem fundo (o fundo da aba e o da janela, nao o do dialogo): so o sublinhado
@@ -531,7 +533,7 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try std.testing.expectEqual(0, std.mem.count(u8, ui, "ig.igRadioButton_Bool("));
     try std.testing.expectEqual(0, std.mem.count(u8, ui, "igArrowButton("));
     // item 5: caixas, selecao de escopo e setas do Log no Tab (EnableNav); o InvisibleButton desenha o anel (um so)
-    try expectOrder("fn choiceItem(", &.{ "const box = px(13);", "ig.igInvisibleButton(label,", "ig.ImGuiButtonFlags_EnableNav);", "ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1);" }); // 1.5.3: a borda de controle
+    try expectOrder("fn choiceItem(", &.{ "const box = px(13);", "ig.igInvisibleButton(label,", "ig.ImGuiButtonFlags_EnableNav);", "choiceMark(dl, a, on, round);" });
     try std.testing.expect(std.mem.indexOf(u8, ui, "igRenderNavCursor(") == null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "\"##seg\", .{ .x = textWidth(label) + 2 * st.*.FramePadding.x, .y = ig.igGetFrameHeight() }, ig.ImGuiButtonFlags_EnableNav)") != null);
     for ([_][]const u8{ "\"##logtoggle\", .{ .x = fh, .y = fh }, ig.ImGuiButtonFlags_EnableNav)", "\"##logclose\", .{ .x = fh, .y = fh }, ig.ImGuiButtonFlags_EnableNav)" }) |k|

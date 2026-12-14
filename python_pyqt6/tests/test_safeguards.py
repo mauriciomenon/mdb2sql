@@ -162,21 +162,29 @@ def test_menus_have_the_tauri_marks_also_after_a_theme_switch(qtbot, people_db: 
     assert (drawn, styled) == ([True, True], [True, True])
 
 
-def test_menu_shortcuts_sit_at_the_right_in_the_muted_color_in_a_box_as_wide_as_tauri(qtbot, window: MainWindow) -> None:
+def test_menu_shortcuts_sit_at_the_right_in_the_muted_color_in_a_box_as_wide_as_tauri(qtbot) -> None:
     # 1.5.3 (dono 14/12): o Qt punha os atalhos numa coluna alinhada a esquerda e na cor do texto; Go, Rust e Zig os
     # poem na ponta direita do item, na cor apagada. A caixa tem ao menos a largura da do Tauri (a da barra: 250 px)
-    theme.apply(False)
+    theme.apply(False)  # como o main.py: a folha antes da janela (o menu tem estilo proprio e so a pega ao nascer)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
     file_menu = window.menuBar().actions()[0].menu()
     file_menu.popup(QPoint(10, 10))
     qtbot.waitUntil(file_menu.isVisible, timeout=2000)
-    image, rect = file_menu.grab().toImage(), file_menu.actionGeometry(window.open_action)
+    image = file_menu.grab().toImage()
+    rows = [file_menu.actionGeometry(action) for action in (window.open_action, window.reload_action)]  # Ctrl+O, F5
     file_menu.close()
-    ink = [(x, image.pixelColor(x, y)) for x in range(rect.center().x(), rect.right())
-           for y in range(rect.top(), rect.bottom()) if image.pixelColor(x, y).lightness() < 200]
-    darkest = min((color for _x, color in ink), key=lambda color: color.lightness())
-    assert rect.right() - max(x for x, _color in ink) <= Menu.SHORTCUT_RIGHT + 2
-    assert darkest.name() == theme.COLORS[False]["muted"]
+    # o canto de 4 px de toda caixa de menu, como Go, Rust e Zig: o pixel do canto fica de fora (transparente)
+    assert (image.pixelColor(0, 0).alpha(), image.pixelColor(image.width() // 2, 0).alpha()) == (0, 255)
+    inks = [[(x, image.pixelColor(x, y)) for x in range(rect.center().x(), rect.right())
+             for y in range(rect.top(), rect.bottom()) if image.pixelColor(x, y).lightness() < 200] for rect in rows]
+    ends = [max(x for x, _color in ink) for ink in inks]
+    # os dois atalhos terminam juntos na ponta do item (numa coluna a esquerda o F5 terminaria bem antes do Ctrl+O)
+    assert abs(ends[0] - ends[1]) <= 2 and rows[0].right() - ends[0] <= Menu.SHORTCUT_RIGHT + 6
+    assert min((color for _x, color in inks[0]), key=lambda color: color.lightness()).name() == theme.COLORS[False]["muted"]
     assert file_menu.width() >= MENU_WIDTH
+    assert window.createPopupMenu() is None  # sem o menu do Qt de Tabelas e Log no clique direito das barras
 
 
 def test_reopening_a_changed_file_keeps_filter_sort_and_hidden_columns_by_name(qtbot, tmp_path: Path) -> None:

@@ -68,7 +68,7 @@ QStatusBar QLabel {{ color: {muted}; }} QStatusBar::item {{ border: none; }}
 QMenuBar {{ background: {surface}; border-bottom: 1px solid {border}; padding: 0 8px; spacing: 2px; }}
 QMenuBar::item {{ background: transparent; padding: 4px 11px; border-radius: 4px; }}
 QMenuBar::item:selected, QMenuBar::item:pressed {{ background: {row_hover}; }}
-QMenu {{ background: {surface}; color: {text}; border: 1px solid {border}; padding: 4px; }}
+QMenu {{ background: {surface}; color: {text}; border: 1px solid {border}; padding: 4px; }} QMenu[rounded="true"] {{ border-radius: 4px; }}
 QMenu::item {{ padding: 4px 12px; border: 1px solid transparent; border-radius: 4px; }} QMenu[arrows="true"]::item {{ padding-right: 40px; }}
 QMenu::indicator {{ width: 20px; height: 19px; left: 12px; }} QMenu::right-arrow {{ width: 12px; height: 19px; right: 12px; }}
 QMenu::item:selected {{ background: {row_hover}; }} QMenu::item:disabled {{ color: {off}; }}
