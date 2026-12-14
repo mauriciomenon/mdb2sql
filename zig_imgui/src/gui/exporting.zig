@@ -49,7 +49,7 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
     // o nome sugerido (item 19 e: "<banco> - Pesquisa Avançada.xlsx"); sem tabela escolhida, a da tabela nao roda
     var file_buf: [600]u8 = undefined;
     const file = dbm.screen.exportFileName(&file_buf, kind, loaded, zstr(&app.opened_file), if (app.selected) |i| (if (i < app.db.table_names.len) app.db.table_names[i] else null) else null) orelse return;
-    var sugg_buf: [4096]u8 = undefined;
+    var sugg_buf: [settings.path_max]u8 = undefined;
     var dir = settings.defaultDir(loaded, app.prefs.lastDir());
     // pasta que nao existe mais (apagada, pendrive removido): o dialogo recusaria abrir
     if (dir.len > 0) std.Io.Dir.cwd().access(app.io, dir, .{}) catch {
@@ -152,7 +152,7 @@ pub fn pickExportFolder(app: *App, kind: ExportKind, initial: []const u8, buf: *
     const names = dbm.exporter.csvNames(arena.allocator(), app.folderFiles(arena.allocator(), kind) catch return null) catch return null;
     var existing: usize = 0;
     for (names) |n| {
-        var pb: [4096]u8 = undefined;
+        var pb: [settings.path_max]u8 = undefined;
         const p = dbm.exporter.csvPath(&pb, dir, n) catch continue;
         if (std.Io.Dir.cwd().access(app.io, p, .{})) |_| existing += 1 else |_| {}
     }

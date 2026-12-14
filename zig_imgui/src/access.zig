@@ -16,6 +16,7 @@ const Progress = @import("exporter.zig").Progress;
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const Db = dbm.Db;
+const path_max = @import("settings.zig").path_max;
 
 const is_windows = builtin.os.tag == .windows;
 const exe_ext = if (is_windows) ".exe" else "";
@@ -77,7 +78,7 @@ pub fn deleteTemp(io: Io, tmp_path: []const u8, source_path: []const u8) void {
 
 // Caminho do SQLite convertido: temporario ate a UI salvar ou apagar
 pub const TempPath = struct {
-    buf: [4096]u8 = undefined,
+    buf: [path_max]u8 = undefined,
     len: usize = 0,
 
     pub fn slice(p: *const TempPath) []const u8 {
@@ -105,7 +106,7 @@ pub fn open(db: *Db, io: Io, path: []const u8, opts: Options, progress: *Progres
     try db.start();
     // o arquivo anterior fica aberto durante a conversao: so sai quando o convertido abre (db.attachAs, dono 1.5.2)
     try db.loadSqlite();
-    var dir_buf: [4096]u8 = undefined;
+    var dir_buf: [path_max]u8 = undefined;
     const temp_dir = pickTempDir(io, &dir_buf, opts.temp_dirs, path) catch |e| return failFmt(db, "err_temp_dir", .{ std.fs.path.dirname(path) orelse ".", i18n.errText(e) });
     const name = std.fmt.bufPrint(&tmp.buf, "{s}{s}{d}-{x}.sqlite", .{ temp_dir, std.fs.path.sep_str, pid(), randomU64(io) }) catch return error.NameTooLong;
     tmp.len = name.len;
@@ -155,7 +156,7 @@ fn attachConv(db: *Db, path: []const u8) !void {
 
 pub fn mdbtoolsPresent(io: Io, dir: []const u8) bool {
     for (mdbtools_tools) |exe| {
-        var buf: [4096]u8 = undefined;
+        var buf: [path_max]u8 = undefined;
         Io.Dir.cwd().access(io, toolPath(&buf, dir, exe), .{}) catch return false;
     }
     return true;
@@ -299,7 +300,7 @@ fn mdbtoolsImport(db: *Db, io: Io, path: []const u8, opts: Options, temp_dir: []
     defer arena_state.deinit();
     const arena = arena_state.allocator();
 
-    var pb: [4096]u8 = undefined;
+    var pb: [path_max]u8 = undefined;
     // um processo para o esquema de todas as tabelas (sem indices nem relacoes)
     const schema = std.process.run(arena, io, .{
         .argv = &.{ toolPath(&pb, opts.tools_dir, mdbtools_tools[1]), "--no-relations", "--no-indexes", "--no-not-null", "--no-default-values", path, "access" },
@@ -315,7 +316,7 @@ fn mdbtoolsImport(db: *Db, io: Io, path: []const u8, opts: Options, temp_dir: []
     // e o processo que terminou ja recebe a proxima tabela (antes: lotes de 8 que esperavam o mais lento).
     const parallel = std.math.clamp((std.Thread.getCpuCount() catch 4) -| 1, 2, max_parallel);
     const tag = randomU64(io);
-    var csv_bufs: [max_parallel][4096]u8 = undefined;
+    var csv_bufs: [max_parallel][path_max]u8 = undefined;
     var csv_paths: [max_parallel][]const u8 = undefined;
     for (&csv_paths, &csv_bufs, 0..) |*p, *b, i|
         p.* = std.fmt.bufPrint(b, "{s}{s}{d}-{x}-{d}.csv", .{ temp_dir, std.fs.path.sep_str, pid(), tag, i }) catch return error.NameTooLong;
@@ -356,7 +357,7 @@ const max_parallel = 6;
 fn spawnExport(db: *Db, io: Io, opts: Options, path: []const u8, table: []const u8, csv_path: []const u8) !std.process.Child {
     const out = try Io.Dir.cwd().createFile(io, csv_path, .{});
     defer out.close(io);
-    var pb: [4096]u8 = undefined;
+    var pb: [path_max]u8 = undefined;
     return std.process.spawn(io, .{
         .argv = &.{ toolPath(&pb, opts.tools_dir, mdbtools_tools[2]), "-D", "%Y-%m-%d %H:%M:%S", "-T", "%Y-%m-%d %H:%M:%S", "-b", "hex", path, table },
         .stdin = .ignore,

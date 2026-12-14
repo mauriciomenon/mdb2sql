@@ -7,6 +7,9 @@ const builtin = @import("builtin");
 const Io = std.Io;
 const Lang = @import("i18n.zig").Lang;
 
+// bytes de um caminho de arquivo nos buffers (o PATH_MAX do Linux; 1.5.3: um numero so, era o 4096 em 11 arquivos)
+pub const path_max = 4096;
+
 pub const Theme = enum { system, light, dark };
 
 // Busca da aba Data: so na tabela aberta ou em todas as tabelas
@@ -203,7 +206,7 @@ pub const Settings = struct {
     // Grava num arquivo temporario e troca: um erro no meio nao deixa o arquivo pela metade
     pub fn save(s: *const Settings, io: Io, path: []const u8) !void {
         if (std.fs.path.dirname(path)) |dir| try Io.Dir.cwd().createDirPath(io, dir);
-        var tmp_buf: [4096]u8 = undefined;
+        var tmp_buf: [path_max]u8 = undefined;
         const tmp = try std.fmt.bufPrint(&tmp_buf, "{s}.tmp", .{path});
         {
             const file = try Io.Dir.cwd().createFile(io, tmp, .{});

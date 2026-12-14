@@ -79,7 +79,7 @@ fn extract(io: Io, dir: []const u8) !void {
     const cwd = Io.Dir.cwd();
     try cwd.createDirPath(io, dir);
     var window: [flate.max_window_len]u8 = undefined;
-    var path_buf: [4096]u8 = undefined;
+    var path_buf: [@import("settings.zig").path_max]u8 = undefined;
     for (payload.files) |f| {
         const path = try std.fmt.bufPrint(&path_buf, "{s}\\{s}", .{ dir, f.name });
         if (std.fs.path.dirname(path)) |sub| try cwd.createDirPath(io, sub);

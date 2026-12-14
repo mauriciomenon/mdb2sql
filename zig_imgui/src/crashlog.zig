@@ -12,7 +12,7 @@ const options = @import("build_options");
 const about = @import("about.zig");
 const log = @import("log.zig");
 
-var dir_buf: [4096]u8 = undefined;
+var dir_buf: [@import("settings.zig").path_max]u8 = undefined;
 var dir_len: usize = 0;
 var recorded: std.atomic.Value(bool) = .init(false);
 

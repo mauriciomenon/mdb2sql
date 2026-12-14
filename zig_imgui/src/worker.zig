@@ -88,7 +88,7 @@ pub const Req = struct {
     offset: u64 = 0, // reload: primeira linha da pagina, sem contar as marcadas (que vem no topo de toda pagina)
     sql: [8192:0]u8 = @splat(0), // sql, export do resultado
     export_kind: ExportKind = .db_duckdb,
-    dest: [4096]u8 = undefined, // export: arquivo de destino (UTF-8)
+    dest: [@import("settings.zig").path_max]u8 = undefined, // export: arquivo de destino (UTF-8)
     dest_len: usize = 0,
     total_hint: u64 = 0, // export de tabela/resultado: linhas esperadas (progresso)
     // Pesquisa de termos (item 32)

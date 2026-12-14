@@ -76,7 +76,7 @@ pub fn startSave(app: *App, mode: SaveMode) void {
     };
     const stem = std.fs.path.stem(loaded);
     var name_buf: [600]u8 = undefined;
-    var sugg_buf: [4096]u8 = undefined;
+    var sugg_buf: [settings.path_max]u8 = undefined;
     var initial = settings.suggest(&sugg_buf, dir, settings.fileName(&name_buf, stem, first.ext()));
     // o nome sugerido e o do proprio arquivo aberto: "<nome> (copia)"
     if (app.isOpenFile(initial)) {

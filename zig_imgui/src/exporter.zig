@@ -21,7 +21,7 @@ pub const Progress = struct {
     cut_cells: u64 = 0, // textos cortados em 32.767 caracteres
     cut_cols: u64 = 0, // colunas alem da 16.384a (somadas por tabela)
     // exportacao em pasta: a pasta temporaria que o desfazer guardou (nela ficaram arquivos antigos que nao voltaram)
-    kept_buf: [4096]u8 = undefined,
+    kept_buf: [path_max]u8 = undefined,
     kept_len: usize = 0,
 
     pub fn begin(p: *Progress, total: u64) void {
@@ -64,6 +64,7 @@ fn oldPath(buf: []u8, dest: []const u8) error{NameTooLong}![]const u8 {
 }
 
 const deleteQuiet = access.deleteQuiet; // 1.5.3: uma funcao so (era uma copia da do access.zig)
+const path_max = @import("settings.zig").path_max;
 const out_alias = "mdb2sql_out"; // o arquivo de banco de saida, anexado (ATTACH) durante a exportacao
 
 // Troca o destino pelo arquivo pronto (substitui o que existia, ja confirmado no dialogo)
@@ -178,7 +179,7 @@ pub fn workbookAll(db: *Db, io: Io, dest: []const u8, progress: *Progress, rows_
     for (counts) |n| total += n;
     progress.begin(total);
 
-    var part_buf: [4096]u8 = undefined;
+    var part_buf: [path_max]u8 = undefined;
     const part = try partPath(&part_buf, dest);
     var wb = try xlsx.Workbook.create(db.gpa, io, part);
     {
@@ -200,7 +201,7 @@ pub fn workbookAll(db: *Db, io: Io, dest: []const u8, progress: *Progress, rows_
 // Uma consulta (tabela atual ou resultado) para .csv ou .xlsx; devolve as linhas gravadas
 pub fn selection(db: *Db, io: Io, format: FileFormat, sel: Select, dest: []const u8, progress: *Progress, total_hint: u64) !u64 {
     progress.begin(total_hint);
-    var part_buf: [4096]u8 = undefined;
+    var part_buf: [path_max]u8 = undefined;
     const part = try partPath(&part_buf, dest);
     errdefer deleteQuiet(io, part);
     const before = progress.done.load(.monotonic);
@@ -224,7 +225,7 @@ pub const BundleFormat = enum { xlsx, csv_dir, sqlite, duckdb };
 // `dest` (<name>.csv; each file is written in a temporary folder inside `dest` and renamed, so a cancel leaves no half
 // file), or the tables of a new SQLite/DuckDB file. Returns the rows written (workbook, CSV) or the tables created (database).
 pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest: []const u8, progress: *Progress, total_hint: u64) !u64 {
-    var part_buf: [4096]u8 = undefined;
+    var part_buf: [path_max]u8 = undefined;
     switch (format) {
         .xlsx => {
             progress.begin(total_hint);
@@ -253,12 +254,12 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
             try Io.Dir.cwd().createDir(io, work, .default_dir);
             var keep = false; // o desfazer nao devolveu um arquivo antigo: a pasta fica com ele
             defer if (!keep) Io.Dir.cwd().deleteTree(io, work) catch {};
-            var file_buf: [4096]u8 = undefined;
+            var file_buf: [path_max]u8 = undefined;
             for (items, files) |item, f| {
                 try progress.check();
                 try writeCsv(db, io, item, try csvPath(&part_buf, work, f), progress);
             }
-            var old_buf: [4100]u8 = undefined;
+            var old_buf: [path_max + 4]u8 = undefined; // + ".old"
             const had = try arena.allocator().alloc(bool, files.len);
             @memset(had, false);
             var placed: usize = 0;
@@ -297,7 +298,7 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
             const gpa = db.gpa;
             if (format == .sqlite) try db.loadSqlite();
             const part = try partPath(&part_buf, dest);
-            var wal_buf: [4100]u8 = undefined;
+            var wal_buf: [path_max + 4]u8 = undefined; // + ".wal"
             const wal = std.fmt.bufPrint(&wal_buf, "{s}.wal", .{part}) catch unreachable;
             deleteQuiet(io, part);
             deleteQuiet(io, wal);
