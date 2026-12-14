@@ -161,6 +161,27 @@ input:disabled {
   cursor: default;
 }
 
+/* 1.5.3: the check box of the owner's 10/12 spec in both themes, as Python and Zig: 13 px, control border, 2 px
+   corner, surface fill and the tick in the thin mark color (the native WebView2 box is filled gray in the dark theme) */
+input[type='checkbox'] {
+  appearance: none;
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 2px;
+  background: var(--surface);
+}
+
+input[type='checkbox']:checked::after {
+  content: '';
+  display: block;
+  height: 100%;
+  background: var(--mark);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 11'%3E%3Cpolyline points='1.5,5 4,7.5 8.5,2.5' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") center / 100% no-repeat;
+}
+
 button.primary {
   background: var(--accent);
   border-color: var(--accent);

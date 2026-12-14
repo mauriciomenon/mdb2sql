@@ -393,8 +393,9 @@ pub fn smallCheckbox(id: [*:0]const u8, on: *bool) bool {
     const dl = ig.igGetWindowDrawList();
     const bg = if (ig.igIsItemActive()) ig.ImGuiCol_FrameBgActive else if (ig.igIsItemHovered(0)) ig.ImGuiCol_FrameBgHovered else ig.ImGuiCol_FrameBg;
     ig.ImDrawList_AddRectFilled(dl, a, b, ig.igGetColorU32_Col(bg, 1), px(2), 0);
-    // borda no cinza do texto apagado: a do painel quase some na listra (a do Rust e do Go e cinza medio)
-    ig.ImDrawList_AddRect(dl, a, b, ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1), px(2), 1, 0);
+    // 1.5.3: a borda de controle do ImGuiCol_Border (dono 10/12: a caixa do Rust e do Go, como o Python), nao o cinza do
+    // texto apagado
+    ig.ImDrawList_AddRect(dl, a, b, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), px(2), 1, 0);
     const pad = @max(1, @trunc(box / 6)); // a margem da marca no Checkbox do ImGui
     if (on.*) ig.igRenderCheckMark(dl, .{ .x = a.x + pad, .y = a.y + pad }, ig.igGetColorU32_Col(ig.ImGuiCol_CheckMark, 1), box - 2 * pad);
     return pressed;

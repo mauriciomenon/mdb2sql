@@ -269,10 +269,15 @@ describe('dialog layout in Edge', () => {
     await open(t);
     const boxes = (d) => [...new Set([...d.querySelectorAll('input[type=checkbox], input[type=radio]')].map((i) => `${i.offsetWidth}x${i.offsetHeight}`))];
     fireEvent.click(screen.getByRole('button', { name: t('cols.button') })); const cols = boxes(await dialog(t('cols.title', 'RANGER_SOACCU'))); fireEvent.keyDown(window, { key: 'Escape' });
-    pick(t('menu.settings'), t('menu.preferences')); const prefs = boxes(await dialog(t('prefs.title'))); fireEvent.keyDown(window, { key: 'Escape' });
+    pick(t('menu.settings'), t('menu.preferences')); const pd = await dialog(t('prefs.title')); const prefs = boxes(pd);
+    // 1.5.3: the owner's 10/12 box (surface fill, control border, 2 px corner), not the native one (gray filled in dark)
+    const check = getComputedStyle(pd.querySelector('input[type=checkbox]'));
+    const look = [check.appearance, check.backgroundColor, check.borderTopColor, check.borderTopLeftRadius];
+    fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
     const exit = await dialog(t('exit.title'));
     expect([cols, prefs, Math.round(exit.getBoundingClientRect().width), Math.round(exit.querySelector('p').getBoundingClientRect().height), Math.round(exit.getBoundingClientRect().height)]).toEqual([['13x13'], ['13x13'], 580, 20, 130]);
+    expect(look).toEqual(['none', 'rgb(255, 255, 255)', 'rgb(134, 144, 160)', '2px']);
   });
 
   // safeguards 1.5.3 (F50): Tab reaches the scope pair, Rows, Columns, the page arrows and the Log arrow, one focus ring at a time

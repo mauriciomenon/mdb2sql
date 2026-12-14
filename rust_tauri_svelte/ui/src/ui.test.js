@@ -214,6 +214,13 @@ test('dark palette of the mockup v8 and 4 px corners', () => {
   assert.doesNotMatch(source('./Grid.svelte'), /border-radius: 6px/); // 1.5.3: os menus da grade tambem com 4 px
 });
 
+// 1.5.3 (dono 14/12): a caixa de marcar nativa do WebView2 sai cinza cheia no tema escuro; a do dono 10/12 nos dois
+test('a caixa de marcar e a do dono 10/12 nos dois temas, como Python e Zig', () => {
+  const box = rule(appCss(), "input[type='checkbox']");
+  for (const decl of ['appearance: none;', 'width: 13px;', 'height: 13px;', 'border: 1px solid var(--control-border);', 'border-radius: 2px;', 'background: var(--surface);']) assert.ok(box.includes(decl), decl);
+  assert.ok(rule(appCss(), "input[type='checkbox']:checked::after").includes('background: var(--mark);'));
+});
+
 // 1.5.2 (dono 05/12): a lista de tabelas e as grades tem o mesmo padrao: base e listra, linha tenue nas duas direcoes,
 // selecao cheia no tom unico; anel de foco, sublinhado, marca e links (tracos finos) usam --mark, nunca o tom cheio
 // item 19 (dono 05/12: a barra de rolagem do Python, medida na foto dele): trilho de 12 px sem setas nem fundo,

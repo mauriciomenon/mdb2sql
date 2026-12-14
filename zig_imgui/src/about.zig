@@ -523,7 +523,7 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     inline for (.{ "pub fn drawGrid(", "pub fn drawTables(" }) |f| try expectOrder(f, &.{ "ig.igPushStyleColor_U32(ig.ImGuiCol_ChildBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1));", "ig.igBeginTable(", "ig.igPopStyleColor(1);" });
     // item 17: a caixa de marcar da grade pequena (13 px), como a do Rust e do Go (a do ImGui tem a altura da letra)
     try expectOrder("pub fn drawGrid(", &.{"if (widgets.smallCheckbox(\"##m\", &on)) sel.want_mark = r;"});
-    try expectOrder("pub fn smallCheckbox(", &.{ "ig.igInvisibleButton(id,", "const box = px(13);", "ig.ImGuiCol_TextDisabled, 1), px(2), 1, 0);", "if (on.*) ig.igRenderCheckMark(" });
+    try expectOrder("pub fn smallCheckbox(", &.{ "ig.igInvisibleButton(id,", "const box = px(13);", "ig.ImGuiCol_Border, 1), px(2), 1, 0);", "if (on.*) ig.igRenderCheckMark(" }); // 1.5.3: a borda de controle, como as outras 3
     // relatorio 07/12, secao 4: caixas e opcoes com rotulo de 13 px (Preferencias, Colunas, "so as marcadas"), nenhuma
     // do ImGui (28 px); seta do Log aberto sem caixa, como a da barra; menu sem o anel de foco (no Rust e no Go so o
     // fundo muda); abas das Preferencias sem fundo (o fundo da aba e o da janela, nao o do dialogo): so o sublinhado
