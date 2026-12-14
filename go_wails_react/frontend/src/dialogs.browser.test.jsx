@@ -198,6 +198,9 @@ describe('dialog layout in Edge', () => {
     expect(frames.map((f) => f && [getComputedStyle(f).borderTopWidth, Math.round(f.getBoundingClientRect().height) === h[1]])).toEqual([['1px', true], ['1px', true]]);
     const [list, grid] = frames.map((f) => f.getBoundingClientRect()); // the list 220 px and 8 px to the grid, the 4 (1.5.3)
     expect([Math.round(list.width), Math.round(grid.left - list.right)]).toEqual([220, 8]);
+    // the table list 262 px wide, 16 px from the edge, the content 16 px after it, the 4 (1.5.3)
+    const [nav, text] = ['.sidebar ul', '.terms-text'].map((s) => document.querySelector(s).getBoundingClientRect());
+    expect([nav.left, nav.width, text.left - nav.right].map(Math.round)).toEqual([16, 262, 16]);
     // the summary and showing lines already take their line (the found box does not move with the result), as Python and Zig
     expect(['.terms-summary', '.terms-result footer.info'].map((s) => Math.round(document.querySelector(s)?.getBoundingClientRect().height ?? 0) > 10)).toEqual([true, true]);
   });

@@ -161,6 +161,9 @@ test('the 3 boxes of the Advanced Search have the same height, 80 px at least', 
   expect(frames.map((f) => f && [getComputedStyle(f).borderTopWidth, Math.round(f.getBoundingClientRect().height) === h[1]])).toEqual([['1px', true], ['1px', true]]);
   const [list, grid] = frames.map((f) => f.getBoundingClientRect()); // a lista com 220 px e 8 ate a grade, as 4 (1.5.3)
   expect([Math.round(list.width), Math.round(grid.left - list.right)]).toEqual([220, 8]);
+  // a lista de tabelas com 262 px a 16 px da borda e o conteudo 16 px depois, as 4 (1.5.3; aqui eram 24)
+  const [nav, terms] = ['nav .table-list', '.terms-tab > textarea'].map((s) => document.querySelector(s).getBoundingClientRect());
+  expect([nav.left, nav.width, terms.left - nav.right].map(Math.round)).toEqual([16, 262, 16]);
   // o resumo e o "mostrando" ja ocupam a linha (a caixa nao anda com o resultado); titulos em texto normal, como as outras 3
   const lines = ['#terms-summary', '.terms-result p.table-info'].map((s) => Math.round(document.querySelector(s)?.getBoundingClientRect().height ?? 0) > 10);
   expect([lines, ['terms-summary', 'not-found-title'].map((id) => getComputedStyle(document.getElementById(id)).fontWeight)]).toEqual([[true, true], ['400', '400']]);

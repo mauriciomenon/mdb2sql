@@ -405,16 +405,16 @@ pub const App = struct {
             if (app.tables_w == 0) {
                 var longest: f32 = 0;
                 for (app.db.table_names) |n| longest = @max(longest, textWidth(n));
-                app.tables_w = dbm.gridtools.tablesPanelWidth(longest, textWidth("0000000"), st.*.CellPadding.x, st.*.WindowPadding.x, st.*.ScrollbarSize, vp.*.WorkSize.x);
+                app.tables_w = dbm.gridtools.tablesPanelWidth(longest, textWidth("0000000"), st.*.CellPadding.x, 0, st.*.ScrollbarSize, vp.*.WorkSize.x); // 0: o painel sem moldura nem recuo (1.5.3)
             }
             ig.igPushID_Int(@intCast(app.opened % 1_000_000));
             widgets.pushPanelBorder();
-            const tables = ig.igBeginChild_Str("##tables", .{ .x = app.tables_w, .y = content_h }, ig.ImGuiChildFlags_ResizeX | ig.ImGuiChildFlags_Borders, 0);
+            const tables = ig.igBeginChild_Str("##tables", .{ .x = app.tables_w, .y = content_h }, ig.ImGuiChildFlags_ResizeX, 0); // 1.5.3: sem a moldura externa (a lista tem a dela), como as outras 3
             ig.igPopStyleColor(1);
             if (tables) app.drawTables();
             ig.igEndChild();
             ig.igPopID();
-            ig.igSameLine(0, -1);
+            ig.igSameLine(0, px(16)); // 16 px da lista ao conteudo, como as outras 3 (1.5.3)
             if (ig.igBeginChild_Str("##content", .{ .x = 0, .y = content_h }, 0, 0)) app.drawContent();
             ig.igEndChild();
         } else {

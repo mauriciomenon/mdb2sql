@@ -64,7 +64,9 @@ class Sidebar:
 
         panel = QWidget()
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(theme.SIDE, 6, 6, 0)  # embaixo: a lista termina na linha de baixo da aba, a TIGHT da caixa da barra
+        # 1.5.3: 2 px a direita: a lista fica a 16 px do conteudo, como Go, Rust e Zig; embaixo: a lista termina na linha
+        # de baixo da aba, a TIGHT da caixa da barra
+        layout.setContentsMargins(theme.SIDE, 6, 2, 0)  # + o separador do dock (6) + a margem da pagina (8) = 16
         layout.addWidget(self.table_filter)
         layout.addWidget(self.table_list)
 
@@ -169,7 +171,7 @@ class Sidebar:
         return menu
 
     def tables_panel_width(self, tables: list[str]) -> int:
-        """Largura do painel para o nome mais longo e a contagem caberem inteiros: 260..35% da janela (acima disso,
+        """Largura do painel para o nome mais longo e a contagem caberem inteiros: 280 (a lista de 262)..35% da janela (acima disso,
         rolagem)."""
         tree = self.table_list
         metrics = tree.fontMetrics()
@@ -181,9 +183,10 @@ class Sidebar:
         padding = tree.sizeHintForColumn(0) - shown if listed else 16
         rows = max(tree.sizeHintForColumn(1), tree.header().sectionSizeHint(1))  # contagem ou o titulo Linhas
         scrollbar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent)
-        # colunas + barra de rolagem + moldura da lista + margens do painel (SIDE + 6, linha 67) + folga
-        needed = longest + padding + rows + scrollbar + 2 * tree.frameWidth() + theme.SIDE + 6 + 4
-        return max(260, min(needed, round(self.width() * 0.35)))
+        # colunas + barra de rolagem + moldura da lista + margens do painel (SIDE + 2) + folga; 280 = a lista de 262 px das
+        # outras 3 (1.5.3)
+        needed = longest + padding + rows + scrollbar + 2 * tree.frameWidth() + theme.SIDE + 2 + 4
+        return max(theme.SIDE + 262 + 2, min(needed, round(self.width() * 0.35)))
 
     def _fit_tables_panel(self, tables: list[str]) -> None:
         # o separador do painel continua arrastavel; so ajusta na abertura do arquivo

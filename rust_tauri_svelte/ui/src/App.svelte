@@ -244,7 +244,7 @@
     display: flex;
     flex: 1;
     min-height: 0;
-    gap: 12px;
+    gap: 8px; /* 1.5.3: 16 px da lista ao conteudo (2 x 8, com o pegador de 6 px e margem -3), como Go, Python e Zig */
     padding-top: 8px;
   }
 

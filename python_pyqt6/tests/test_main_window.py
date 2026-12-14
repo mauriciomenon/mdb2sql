@@ -704,6 +704,9 @@ def test_top_strip_has_the_mockup_v8_positions(window: MainWindow) -> None:
     assert box(window.top_bar) == (30, 48)
     assert {box(w) for w in (window.path_edit, window.open_button, window.export_button)} == {(40, 29)}
     assert box(window.tables_dock)[0] == box(window.stack)[0] == 78
+    # 1.5.3: a lista de tabelas com 262 px a 16 px da borda, como Go, Rust e Zig (nomes curtos: o minimo)
+    x = lambda w: w.mapTo(window, w.rect().topLeft()).x()  # noqa: E731
+    assert (x(window.table_list), window.table_list.width(), x(window.not_found_edit) - x(window.table_list) - window.table_list.width()) == (16, 262, 16)
     tabs = window.tabs.tabBar()
     assert box(tabs)[0] == 82 and {tabs.tabRect(i).height() for i in range(tabs.count())} == {33}  # dono 10/12: 4 px (eram 8)
     assert box(window.terms_label) == (130, 20)
@@ -2186,7 +2189,7 @@ def test_tables_panel_fits_the_name_and_the_rows_column(qtbot, tmp_path: Path, r
     db_file = tmp_path / "many.duckdb"
     with duckdb.connect(str(db_file)) as conn:  # 60 tabelas: a lista tem barra de rolagem vertical
         for i in range(60):
-            conn.execute(f"CREATE TABLE {'RANGER_SOM_AIN_DAY_HISTORY_' if i == 0 else 'T'}{i:02} (x INTEGER)")
+            conn.execute(f"CREATE TABLE {'RANGER_SOM_AIN_DAY_HISTORY_OF_PLANT_' if i == 0 else 'T'}{i:02} (x INTEGER)")
     win = MainWindow()
     qtbot.addWidget(win)
     win.show()
@@ -2195,7 +2198,7 @@ def test_tables_panel_fits_the_name_and_the_rows_column(qtbot, tmp_path: Path, r
     tree = win.table_list
     qtbot.waitUntil(lambda: tree.topLevelItem(0).text(1) != "", timeout=10000)  # contagens chegaram
     needed = win.tables_panel_width(win.table_order)
-    assert 260 < needed < round(win.width() * 0.35)  # nem o minimo nem o teto: vale a soma
+    assert theme.SIDE + 262 + 2 < needed < round(win.width() * 0.35)  # nem o minimo nem o teto: vale a soma
     qtbot.waitUntil(lambda: abs(win.tables_dock.width() - needed) <= 1, timeout=3000)
     assert tree.verticalScrollBar().isVisible() and tree.horizontalScrollBar().maximum() == 0
     rows = max(tree.sizeHintForColumn(1), tree.header().sectionSizeHint(1))
