@@ -9,13 +9,11 @@ from typing import Any
 
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt, pyqtSignal
 
-from backend.db_manager import MARK_KEY
+from backend.db_manager import INT64_MAX, MARK_KEY
 
 # !T: Role read by QSortFilterProxyModel so numbers sort as numbers, not as text
 SORT_ROLE = Qt.ItemDataRole.UserRole
 COPY_ROLE = Qt.ItemDataRole.UserRole + 1  # texto copiado: o valor real (2316.0), nao o da grade (2316)
-
-_INT64_MAX = 2**63 - 1
 
 
 def is_missing(value: Any) -> bool:
@@ -47,7 +45,7 @@ def sort_key(value: Any) -> int | float | str | None:
         return None  # !T: NaN has no order (every comparison is false): it sorts with the NULLs
     if is_number(value):
         # !T: Qt variants hold 64-bit ints and doubles only
-        if isinstance(value, Decimal) or (isinstance(value, int) and abs(value) > _INT64_MAX):
+        if isinstance(value, Decimal) or (isinstance(value, int) and abs(value) > INT64_MAX):
             return float(value)
         return value
     return str(value)

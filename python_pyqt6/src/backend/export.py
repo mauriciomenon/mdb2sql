@@ -21,7 +21,7 @@ from typing import Any, Callable, Iterable, Iterator, Sequence
 import xlsxwriter
 
 from backend.access import quote
-from backend.db_manager import DBManager, sql_string
+from backend.db_manager import INT64_MAX, INT64_MIN, DBManager, sql_string
 from shared.i18n import num, tr
 
 Progress = Callable[[int, int, str], None]
@@ -173,10 +173,6 @@ def csv_names(names: Sequence[str]) -> list[str]:
     return [f"{stem}.csv" for stem in unique_fold(stems)]
 
 
-def csv_name(name: str) -> str:
-    """Nome do arquivo .csv de uma tabela ou aba sozinha."""
-    return csv_names([name])[0]
-
 
 def export_csv_folder(
     manager: DBManager, sheets: Sequence[Sheet], folder: Path, progress: Progress,
@@ -289,7 +285,7 @@ def _sqlite_value(value: object) -> object:
         return f"{text}.{value.microsecond:06d}".rstrip("0") if value.microsecond else text
     if isinstance(value, (date, time)):
         return value.isoformat()
-    if isinstance(value, int) and not -(2**63) <= value < 2**63:
+    if isinstance(value, int) and not INT64_MIN <= value <= INT64_MAX:
         return str(value)  # HUGEINT alem do inteiro do SQLite: texto exato
     if value is None or isinstance(value, (str, int, float, bytes)):
         return value

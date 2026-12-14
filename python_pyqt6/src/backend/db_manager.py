@@ -28,6 +28,7 @@ SQLITE_EXT = {".sqlite", ".sqlite3", ".db"}
 DUCKDB_EXT = {".duckdb"}
 SUPPORTED_EXT = ACCESS_EXT | SQLITE_EXT | DUCKDB_EXT
 SQLITE_EXTENSION = "duckdb_ext/sqlite_scanner.duckdb_extension"
+INT64_MIN, INT64_MAX = -(2**63), 2**63 - 1  # o inteiro que o SQLite guarda e a grade mostra como numero (1.5.3: um lugar)
 # tipo declarado no SQLite que o DuckDB le como DOUBLE/BIGINT e volta ao tipo certo pela view
 _DECIMAL = re.compile(r"\s*(?:DECIMAL|NUMERIC)\s*\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?\)\s*", re.IGNORECASE)
 _BOOLEAN = re.compile(r"\s*BOOL(?:EAN)?\s*", re.IGNORECASE)

@@ -7,7 +7,7 @@ import openpyxl
 import pytest
 
 from backend.db_manager import MARK_KEY, DBManager
-from backend.export import Cancelled, csv_name, export_csv_folder, export_sheets
+from backend.export import Cancelled, csv_names, export_csv_folder, export_sheets
 from backend.terms import (_hits_cte, hits_query, not_found, number_readings, parse_terms, report_sheets,
                            search_terms, table_hits, term_lines)
 
@@ -190,7 +190,7 @@ def test_report_in_every_format(points: DBManager, tmp_path: Path) -> None:
         "RTUNO,PNTNO,SUBNAM,PNTNAM", "50,238,U9A, GENERADOR CGS "]
     # 1.5.1: cancelada na 2a tabela, a exportacao da pasta nao deixa a 1a nem troca o arquivo que ja estava la (como
     # no Go); nada temporario fica
-    first, second = (folder / csv_name(sheet[0]) for sheet in sheets)
+    first, second = (folder / name for name in csv_names([sheet[0] for sheet in sheets]))
     first.unlink()
     second.write_text("old")
     stop = threading.Event()
@@ -200,8 +200,7 @@ def test_report_in_every_format(points: DBManager, tmp_path: Path) -> None:
 
 
 def test_csv_name_replaces_what_windows_refuses() -> None:
-    assert csv_name('a/b:c*d?"e<f>|g') == "a_b_c_d__e_f__g.csv"
-    assert csv_name("Não encontrados") == "Não encontrados.csv"
+    assert csv_names(['a/b:c*d?"e<f>|g', "Não encontrados"]) == ["a_b_c_d__e_f__g.csv", "Não encontrados.csv"]
 
 
 def test_row_identity_is_the_rowid_or_the_whole_row(tmp_path: Path) -> None:
