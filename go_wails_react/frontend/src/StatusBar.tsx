@@ -98,6 +98,7 @@ export function LogPanel({ app }: { app: AppCtx }) {
             aria-label={t('log.title')}
             style={{ height: logHeight }}
             value={logLines.map((e) => e.line).join('\n')}
+            ref={(el) => { if (el) el.scrollTop = el.scrollHeight; }} // opens and stays at the newest line, as the other 3
           />
         </section>
       )}
@@ -132,9 +133,10 @@ export function StatusBar({ app }: { app: AppCtx }) {
         setMenu({ x: e.clientX, y: e.clientY, status: true });
       }}
     >
-      {!logOpen && (
-        <button className="log-toggle" aria-label={t('log.expand')} title={t('log.expand')} onClick={() => toggleLog(true)}><Chevron up /></button>
-      )}
+      {/* 1.5.3: the arrow stays in the bar with the Log open too, turned down, as Python, Rust and Zig */}
+      <button className="log-toggle" aria-label={t(logOpen ? 'log.collapse' : 'log.expand')} title={t(logOpen ? 'log.collapse' : 'log.expand')} onClick={() => toggleLog(!logOpen)}>
+        <Chevron up={!logOpen} />
+      </button>
       <p
         className={shownStatus.level === 'error' ? 'status error' : shownStatus.level === 'warn' ? 'status warn' : 'status'}
         role="status"

@@ -52,6 +52,8 @@ test('favorite tables come first, in alphabetical order', () => {
   assert.deepEqual(favoritesFirst(tables, fewer), ['RANGER_SOEQID', 'RANGER_SOTEXT', 'A_ONE', 'B_TWO', 'RANGER_SOSTAT', 'Z_LAST']);
   assert.ok(favorites.has('RANGER_SOSTAT'));
   assert.deepEqual(favoritesFirst(tables, new Set()), tables);
+  // 1.5.3: a ordem das 4 (sem maiusculas, codigo a codigo): "_" (95) depois das letras maiusculas e antes das minusculas
+  assert.deepEqual(favoritesFirst(['b', 'A_x', 'Ab', 'a'], new Set(['b', 'A_x', 'Ab', 'a'])), ['a', 'A_x', 'Ab', 'b']);
   // na tela (lista, estrela, clique direito, Ctrl+D, nada gravado): app.spec.js "favorite tables go on top..."
 });
 

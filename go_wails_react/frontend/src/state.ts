@@ -97,10 +97,9 @@ export function useAppState() {
   const [prefsOpen, setPrefsOpen] = useState<'terms' | 'settings' | null>(null); // the two Preferences windows
   const [sort, setSort] = useState<{ column: string; desc: boolean } | null>(null); // the Data header order
   const sortRef = useRef<{ column: string; desc: boolean } | null>(null); // the same, read by loadTable
-  // the sidebar width, dragged at its right edge and saved (as Python and Zig): 160 px to half the window
-  // 278 = the 16 px to the window edge + a 262 px list, the list width of the Tauri version (250 for the names and
-  // the rows + the 12 px lane of the scroll bar)
-  const [navWidth, setNavWidth] = useState(TABLES_LIST_MIN); // the table list itself (the panel adds TABLES_SIDE)
+  // the table list width (logic.ts, one rule in the 4): fitted on opening a file, dragged at its right edge until the
+  // next file, nothing saved; the panel adds the 16 px TABLES_SIDE
+  const [navWidth, setNavWidth] = useState(TABLES_LIST_MIN);
   // only: the table searched with Current table ('' = all of them), told in the summary
   const [termsRes, setTermsRes] = useState<{ res: TermsResult; contains: boolean; only: string } | null>(null);
   const [termsTable, setTermsTable] = useState('');

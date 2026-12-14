@@ -157,8 +157,14 @@ export function termsOutcome(terms, hits) {
 
 // NIVEL BASICO: Tabelas favoritas (so na memoria, pelo nome): a lista mostra as favoritas primeiro, em ordem alfabetica,
 // e depois as outras na ordem de sempre. `names` ja vem filtrada; favorita que nao esta nela nao aparece
+// as favoritas na ordem do nome sem maiusculas, comparado codigo a codigo (1.5.3: o localeCompare punha "_" e acentos
+// na ordem do idioma; Python ordena por casefold e Zig por ASCII sem maiusculas, o Go igual a este)
+const byFoldedName = (a, b) => {
+  const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+  return x < y ? -1 : x > y ? 1 : 0;
+};
 export function favoritesFirst(names, favorites) {
-  const favorite = names.filter((name) => favorites.has(name)).sort((a, b) => a.localeCompare(b));
+  const favorite = names.filter((name) => favorites.has(name)).sort(byFoldedName);
   return [...favorite, ...names.filter((name) => !favorites.has(name))];
 }
 

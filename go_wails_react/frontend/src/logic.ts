@@ -65,8 +65,14 @@ export const tablesDragWidth = (w: number, win: number) =>
 
 // Table list with favorites (standard item 34): the favorite tables of the list first, in alphabetical order, then the
 // others as they were; a favorite name the open file does not have is simply not in the list
+// favorites in name order without case, compared code by code (1.5.3: the plain sort put upper case first; Python
+// sorts by casefold and Zig by ASCII without case, Rust the same as this)
+const byFoldedName = (a: string, b: string) => {
+  const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+  return x < y ? -1 : x > y ? 1 : 0;
+};
 export const favoritesFirst = (tables: string[], favorites: Set<string>) => [
-  ...tables.filter((tb) => favorites.has(tb)).sort(),
+  ...tables.filter((tb) => favorites.has(tb)).sort(byFoldedName),
   ...tables.filter((tb) => !favorites.has(tb)),
 ];
 

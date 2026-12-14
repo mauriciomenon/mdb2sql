@@ -191,7 +191,6 @@ export namespace main {
 	    theme: string;
 	    language: string;
 	    showNull: boolean;
-	    navWidth: number;
 	    searchScope: string;
 	    termPrefs: TermPrefs;
 	    log: string[];
@@ -207,7 +206,6 @@ export namespace main {
 	        this.theme = source["theme"];
 	        this.language = source["language"];
 	        this.showNull = source["showNull"];
-	        this.navWidth = source["navWidth"];
 	        this.searchScope = source["searchScope"];
 	        this.termPrefs = this.convertValues(source["termPrefs"], TermPrefs);
 	        this.log = source["log"];

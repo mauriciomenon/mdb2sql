@@ -1534,7 +1534,9 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Copy' }));
     await waitFor(() => expect(ClipboardSetText).toHaveBeenLastCalledWith(screen.getByRole('status').textContent));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse the log' }));
+    // 1.5.3: the arrow is in the Log title and in the status bar (open: both collapse), as Rust
+    expect(screen.getAllByRole('button', { name: 'Collapse the log' })).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Collapse the log' })[0]);
     expect(screen.queryByRole('textbox', { name: 'Log' })).not.toBeInTheDocument();
     expect(logLine('x', new Date(2026, 0, 2, 3, 4, 5))).toBe('03:04:05  x');
   });
@@ -2010,6 +2012,8 @@ describe('App IPC flow', () => {
     pick('View', 'Favorite or unfavorite table'); // the open table, RANGER_SOGEN
     expect(names()).toEqual(['★ RANGER_SOGEN', 'RANGER_SOSTAT']);
     expect(favoritesFirst(['B', 'A', 'C', 'D'], new Set(['D', 'B', 'X']))).toEqual(['B', 'D', 'A', 'C']);
+    // 1.5.3: the order of the 4 (without case, code by code); the plain sort put upper case first
+    expect(favoritesFirst(['b', 'A_x', 'Ab', 'a'], new Set(['b', 'A_x', 'Ab', 'a']))).toEqual(['a', 'A_x', 'Ab', 'b']);
     expect(translate('pt-BR', 'fav.add')).toBe('Favoritar');
   });
 
