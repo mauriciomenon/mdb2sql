@@ -106,7 +106,6 @@ export default {
   'progress.saveTo': 'Guardando en {name}',
   'progress.saveToItem': 'Guardando en {name}: {item}',
 
-  'tables.label': 'Tablas ({shown}/{total})',
   'tables.filter': 'Filtrar {count} {count|tabla|tablas}',
   'tables.list': 'Lista de tablas',
   'tables.name': 'Tabla',
@@ -239,7 +238,6 @@ export default {
   'status.viaConverted': 'Abierto con {source}, convertido a SQLite',
   'status.viaTip': 'Lector usado para abrir el archivo',
   'status.query': 'Resultado SQL: {rows} {rows|fila|filas}',
-  'status.executed': 'Instrucción ejecutada',
   'status.exportedTables': '{count} {count|tabla exportada|tablas exportadas} a {path}',
   'status.exportedRows': '{count} {count|fila exportada|filas exportadas} a {path}',
   'status.exportedTablesSheets': '{count} {count|tabla exportada|tablas exportadas} en {sheets} {sheets|hoja|hojas} a {path}',

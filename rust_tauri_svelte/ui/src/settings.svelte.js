@@ -4,14 +4,14 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { tick } from 'svelte';
-import { enterIsOk } from './grid.js';
+import { enterIsOk, NAV_MIN_WIDTH } from './grid.js';
 import { THEMES } from './menus.js';
 
 export function attachSettings(s) {
   function startNavResize(e) {
     const x0 = e.clientX;
     const w0 = s.navWidth;
-    const move = (ev) => (s.navWidth = Math.round(Math.min(Math.max(160, w0 + ev.clientX - x0), window.innerWidth / 2)));
+    const move = (ev) => (s.navWidth = Math.round(Math.min(Math.max(NAV_MIN_WIDTH, w0 + ev.clientX - x0), window.innerWidth / 2)));
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);

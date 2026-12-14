@@ -17,6 +17,7 @@
   import Sidebar from './Sidebar.svelte';
   import Dialogs from './Dialogs.svelte';
   import { THEMES } from './menus.js';
+  import { focusNow } from './grid.js';
   import { onKeys, tabKeys } from './keys.js';
   import { AppState } from './state.svelte.js';
   import { attachSettings } from './settings.svelte.js';
@@ -97,7 +98,6 @@
     node.style.left = `${Math.max(4, Math.min(box.left, innerWidth - box.width - 4))}px`;
     node.style.top = `${Math.max(4, Math.min(above ? box.top - box.height : box.top + 4, innerHeight - box.height - 4))}px`;
   };
-  const focusNow = (node) => node.focus();
 
   // as funcoes que ficam aqui tambem vao para s: os modulos e o estado chamam s.<nome>
   Object.assign(s, { keepInside, focusNow });

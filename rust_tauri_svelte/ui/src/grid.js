@@ -78,6 +78,15 @@ export const groupDigits = (n, lang) => Number(n).toLocaleString(lang, { useGrou
 // largura comum dos botoes (secao 22): o maior texto nos 3 idiomas + 32 px com a borda, como Python, Go e o mockup v8
 export const sameButtonWidth = (textWidths) => Math.ceil(Math.max(0, ...textWidths)) + 32;
 
+export const NAV_MIN_WIDTH = 160; // a lateral mais estreita, arrastada ou gravada (px; 1.5.3: um lugar so)
+
+// acoes dos menus (1.5.3: uma de cada, eram copias no App, no Menu e na Grid): o submenu abre para a esquerda quando
+// nao cabe a direita; o item ou a caixa recebe o foco ao aparecer
+export const beside = (node) => {
+  if (node.getBoundingClientRect().right > innerWidth - 4) node.classList.add('left');
+};
+export const focusNow = (node) => node.focus();
+
 // NIVEL BASICO: Modelos da aba SQL (1.5.0), o mesmo SQL nas 4 versoes: 7 consultas so de leitura com a tabela aberta
 // {t} e a 1a coluna dela {c}; a chave e a do rotulo no catalogo. CAST(... AS VARCHAR): ILIKE numa coluna numerica da
 // Binder Error no DuckDB. Sem JOIN e so SELECT

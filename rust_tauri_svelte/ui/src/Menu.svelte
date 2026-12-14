@@ -1,13 +1,9 @@
 <script>
   // NIVEL BASICO: Um menu aberto (barra de menus, Exportar... do topo e da Pesquisa Avancada) com os submenus. cls: as
   // classes a mais da caixa (end: abre para a esquerda; up: abre para cima); subPath: os submenus abertos (App.svelte)
+  import { beside } from './grid.js'; // submenu ao lado do item; sem lugar a direita, abre para a esquerda
   import { menuKeys, onKeys } from './keys.js';
   let { items, cls = '', label, commands, run, t, subPath = $bindable() } = $props();
-
-  // submenu ao lado do item; sem lugar a direita, abre para a esquerda
-  const beside = (node) => {
-    if (node.getBoundingClientRect().right > innerWidth - 4) node.classList.add('left');
-  };
 </script>
 
 <!-- itens de um menu (e, dentro deles, os submenus): a arvore vem de menus.js e o que cada id faz, de `commands`. A
