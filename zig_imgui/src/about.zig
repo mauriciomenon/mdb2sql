@@ -563,7 +563,10 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try expectOrder("pub fn drawStatus(", &.{"if (app.slot.busy() and elapsed > dbm.screen.busyShowsAfter(app.slot.req.kind)) {"});
     // item 11: Colunas encostado na borda da grade
     try expectOrder("fn drawData(", &.{ "const slack = @max(0, ig.igGetCursorScreenPos().x + ig.igGetContentRegionAvail().x - edge) + 1;", "widgets.rightAlign(buttonWidth(tr(\"columns_button\")), 0);", "columnsButton(&app.data_sel);" });
-    try expectOrder("fn drawCancelOpen(", &.{ "dbm.screen.escAsksOpen(", "igOpenPopup_Str(title, 0)", "\"cancel_open_ask\"", "tr(\"yes\")", "tr(\"no\")", "focusOnAppear();", "dbm.screen.openAskStep(asking, yes, no or esc)", "if (step.cancel) app.slot.cancel();" });
+    try expectOrder("fn drawCancelOpen(", &.{ "dbm.screen.escAsksOpen(", "igOpenPopup_Str(title, 0)", "\"cancel_open_ask\"", "yesNoButtons();", "dbm.screen.openAskStep(asking, answer.yes, answer.no or esc)", "if (step.cancel) app.slot.cancel();" });
+    // 1.5.3: Sim e Nao num lugar so (cancelar a abertura e substituir arquivos), Nao com o foco
+    try expectOrder("pub fn yesNoButtons(", &.{ "widgets.buttonGap();", "tr(\"yes\")", "tr(\"no\")", "focusOnAppear();" });
+    try expectOrder("pub fn drawReplace(", &.{ "\"overwrite_many\"", "yesNoButtons();" });
     try std.testing.expect(std.mem.indexOf(u8, ui, "app.drawCancelOpen();") != null);
     // Preferencias aberta a partir da aba Pesquisa Avancada: no quadro em que a janela aparece a aba que o ImGui ainda
     // mostra nao troca a pedida (abria na Geral; o x_dialogs do --capture confere executando: prefs_terms)
@@ -775,6 +778,6 @@ test "Z F39 F41: filter hint and Access converted status, as the Go catalog" {
 test "Z exit question: 580 px box, text breaks at 538, height by content" {
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "pub const exit_box_w: f32 = 580;") != null and std.mem.indexOf(u8, ui_src, "pub const exit_text_w: f32 = 538;") != null);
     // janela estreita: a caixa a 16 px das bordas e o texto quebra antes (cubic 4906793605)
-    try expectOrder("pub fn drawExit(", &.{ "const box_w = @min(px(exit_box_w), ig.igGetMainViewport().*.Size.x - 2 * px(16));", "ig.igSetNextWindowSize(.{ .x = box_w, .y = 0 }, ig.ImGuiCond_Always);", "widgets.beginDialog(title, &open, 0)", "ig.igPushTextWrapPos(@min(px(20 + exit_text_w), box_w - px(22)));", "ig.igPopTextWrapPos();", "ig.igDummy(.{ .x = 0, .y = @max(0, px(14) - 2 * ig.igGetStyle().*.ItemSpacing.y) });", "sizedButton(back_l, bw, false)" });
+    try expectOrder("pub fn drawExit(", &.{ "const box_w = @min(px(exit_box_w), ig.igGetMainViewport().*.Size.x - 2 * px(16));", "ig.igSetNextWindowSize(.{ .x = box_w, .y = 0 }, ig.ImGuiCond_Always);", "widgets.beginDialog(title, &open, 0)", "ig.igPushTextWrapPos(@min(px(20 + exit_text_w), box_w - px(22)));", "ig.igPopTextWrapPos();", "widgets.buttonGap();", "sizedButton(back_l, bw, false)" });
     try lacks(try between("pub fn drawExit(", "\n}\n"), &.{ "AlwaysAutoResize", "igGetFontSize() * 30" });
 }

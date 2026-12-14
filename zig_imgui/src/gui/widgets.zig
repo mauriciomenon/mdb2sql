@@ -562,6 +562,12 @@ pub fn dialogButtonWidth(comptime keys: []const []const u8) f32 {
     return dbm.screen.dialogWidth(keys, textWidth, px(32));
 }
 
+// O vao de 14 px entre o texto de um dialogo e os botoes, como Go, Rust e Python (o ImGui ja poe o ItemSpacing em cima e
+// embaixo do item; 1.5.3: um lugar so para as 4 caixas)
+pub fn buttonGap() void {
+    ig.igDummy(.{ .x = 0, .y = @max(0, px(14) - 2 * ig.igGetStyle().*.ItemSpacing.y) });
+}
+
 pub fn zstr(buf: anytype) [:0]const u8 {
     return std.mem.sliceTo(buf, 0);
 }

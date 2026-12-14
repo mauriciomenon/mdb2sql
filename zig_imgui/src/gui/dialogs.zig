@@ -261,6 +261,21 @@ pub fn drawProgress(app: *App) void {
 // titulo Abrir banco de dados; Nao e o padrao (foco visivel) e Enter, Esc e o X = Nao: a abertura continua. Sim cancela,
 // como o Cancelar da barra de baixo. A pergunta some quando a abertura termina. Esc com um menu, um dialogo ou um campo
 // em edicao e deles; a pergunta abre no quadro seguinte ao Esc (nele o Esc ja nao conta como o Nao dela)
+// O vao de 14 px e os botoes Sim e Nao a direita, da mesma largura, com o foco no Nao (o seguro): as perguntas de
+// cancelar a abertura e de substituir arquivos (1.5.3: um lugar so; eram duas copias)
+pub fn yesNoButtons() struct { yes: bool, no: bool } {
+    widgets.buttonGap();
+    const bw = dialogButtonWidth(&.{ "yes", "no" });
+    ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - 2 * bw - ig.igGetStyle().*.ItemSpacing.x));
+    const yes = ig.igButton(tr("yes"), .{ .x = bw, .y = 0 });
+    if (capture_on) geo.geoButton("yes");
+    ig.igSameLine(0, -1);
+    const no = ig.igButton(tr("no"), .{ .x = bw, .y = 0 });
+    if (capture_on) geo.geoButton("no");
+    focusOnAppear(); // Nao: o padrao (o seguro)
+    return .{ .yes = yes, .no = no };
+}
+
 pub fn drawCancelOpen(app: *App) void {
     var tb: [96]u8 = undefined;
     const title = idLabel(&tb, "open_title", "cancel_open");
@@ -285,16 +300,8 @@ pub fn drawCancelOpen(app: *App) void {
     ig.igPushTextWrapPos(ig.igGetFontSize() * 30);
     textSlice(i18n.fmt(&qb, "cancel_open_ask", .{std.fs.path.basename(zstr(&app.slot.req.path))}));
     ig.igPopTextWrapPos();
-    ig.igDummy(.{ .x = 0, .y = @max(0, px(14) - 2 * ig.igGetStyle().*.ItemSpacing.y) }); // 14 px ate os botoes, como Go e Rust
-    const bw = dialogButtonWidth(&.{ "yes", "no" });
-    ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - 2 * bw - ig.igGetStyle().*.ItemSpacing.x));
-    const yes = ig.igButton(tr("yes"), .{ .x = bw, .y = 0 });
-    if (capture_on) geo.geoButton("yes");
-    ig.igSameLine(0, -1);
-    const no = ig.igButton(tr("no"), .{ .x = bw, .y = 0 });
-    if (capture_on) geo.geoButton("no");
-    focusOnAppear(); // Nao: o padrao (o seguro)
-    const step = dbm.screen.openAskStep(asking, yes, no or esc);
+    const answer = yesNoButtons();
+    const step = dbm.screen.openAskStep(asking, answer.yes, answer.no or esc);
     if (step.cancel) app.slot.cancel();
     if (step.asking) return;
     app.ask_cancel_open = false;
@@ -487,7 +494,7 @@ pub fn drawExit(app: *App) void {
         else
             i18n.fmt(&mb, "export_run_text", .{std.fs.path.basename(app.slot.req.destPath())}));
         ig.igPopTextWrapPos();
-        ig.igDummy(.{ .x = 0, .y = @max(0, px(14) - 2 * ig.igGetStyle().*.ItemSpacing.y) }); // 14 px ate os botoes, como Go, Rust e Python
+        widgets.buttonGap(); // 14 px ate os botoes, como Go, Rust e Python
         const save_l = tr("btn_save");
         const back_l = tr("btn_back");
         const exit_l = tr("btn_exit");
