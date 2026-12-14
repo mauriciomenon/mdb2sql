@@ -1,10 +1,10 @@
 # Testes e asserts removidos com ordem do dono
 
-`scripts/checks/test_guard.py` falha quando some um teste ou cai a contagem de asserts de um arquivo de teste. Cada
+`scripts/checks/trava_remocao_testes.py` falha quando some um teste ou cai a contagem de asserts de um arquivo de teste. Cada
 item abaixo cita o teste (com o nome antigo, numa linha so: a ferramenta procura o texto inteiro) ou o arquivo, a
 data, a versao e o motivo. Desde 14/12 so vale a linha que a propria mudanca acrescenta: uma aprovacao antiga nao
 libera uma remocao nova. O CI roda a ferramenta em todo pull request e em todo push no master e no dev
-(`.github/workflows/test_guard.yml`).
+(`.github/workflows/trava_remocao_testes.yml`).
 
 - 2026-12-14, 1.5.3, ordem do dono ("arrume ja", 14/12 13h20, sobre "searchRows/rowSearchText do Go sao codigo
   morto; recomendo apagar com os testes deles"): as duas funcoes sairam de go_wails_react/frontend/src/logic.ts (so os

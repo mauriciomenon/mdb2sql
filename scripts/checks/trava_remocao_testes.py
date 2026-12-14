@@ -4,7 +4,7 @@
 # ///
 """Fails when a test, or an assert in a test file, disappears between two git trees.
 
-Global original: %USERPROFILE%\\git\\.clawness\\tools\\test_guard (owner 2026-12-14). Each repository keeps a copy
+Global original: %USERPROFILE%\\git\\.clawness\\tools\\trava_remocao_testes (owner 2026-12-14). Each repository keeps a copy
 (CI only runs what is inside the repository) and runs it in CI and as a pre-commit hook.
 
 Owner rule: a fix never deletes an earlier fix or test, and a tool checks it, not an agent's memory. A removal the
@@ -20,19 +20,28 @@ name the file gives it. A test name gone from one file counts as moved only when
 test file of the same language. Only the approval lines the change itself adds count.
 
 Usage:
-  test_guard.py --base <rev> [--head <rev>]   compare two commits (CI)
-  test_guard.py --staged [--base HEAD]        compare the staged files with HEAD (pre-commit)
-  test_guard.py --self-test
+  trava_remocao_testes.py --base <rev> [--head <rev>]   compare two commits (CI)
+  trava_remocao_testes.py --staged [--base HEAD]        compare the staged files with HEAD (pre-commit)
+  trava_remocao_testes.py --hook                        agent PreToolUse hook (owner 2026-12-14): reads the hook JSON on stdin,
+                                              works out the test file as the Edit/Write/MultiEdit would leave it,
+                                              compares it and the other changed files on disk with HEAD, and blocks
+                                              the edit (exit 2, reason on stderr) when it drops a test or an assert
+  trava_remocao_testes.py --self-test
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 DEFAULT_APPROVALS = "docs/development/approved-test-removals.md"
+HOOK_TOOLS = ("Edit", "Write", "MultiEdit")
+HOOK_BLOCK_EXIT = 2  # Claude Code and Codex: exit 2 blocks the tool call and hands stderr to the agent
 
 CPP_SUFFIXES = (".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".hh")
 JS_SUFFIXES = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts")
@@ -69,7 +78,7 @@ ASSERTS = {
 
 
 def language(path: str) -> str | None:
-    name = path.rsplit("/", 1)[-1]
+    name = path.rsplit("/", 1)[-1].lower()  # Windows: Tests/A.CPP is a C++ test file too
     if name.endswith(CPP_SUFFIXES):
         return "cpp"
     if name.endswith(".qml"):
@@ -88,13 +97,14 @@ def language(path: str) -> str | None:
 
 
 def in_test_dir(path: str) -> bool:
+    path = path.lower()
     return path.startswith(TEST_DIRS) or any(f"/{d}" in path for d in TEST_DIRS)
 
 
 def is_test_file(path: str) -> bool:
-    """A file whose tests and asserts the guard follows."""
+    """A file whose tests and asserts the guard follows. Letter case does not matter (Windows paths)."""
     lang = language(path)
-    name = path.rsplit("/", 1)[-1]
+    name = path.rsplit("/", 1)[-1].lower()
     if lang is None:
         return False
     if lang == "qml":
@@ -207,6 +217,12 @@ def file_at(rev: str | None, path: str) -> str:
     return result.stdout if result.returncode == 0 else ""
 
 
+def file_on_disk(path: str) -> str:
+    # The working tree copy (hook mode, run from the repository root); a missing file reads as empty.
+    file = Path(path)
+    return file.read_text(encoding="utf-8", errors="replace") if file.is_file() else ""
+
+
 def diff_pair(line: str) -> tuple[str, str]:
     """(old, new) of one `git diff --name-status -M` line; a side that is no test file is "" (a test file renamed to a
     non-test name counts as deleted, and the reverse as added)."""
@@ -216,20 +232,30 @@ def diff_pair(line: str) -> tuple[str, str]:
     return (first if status != "A" and is_test_file(first) else "", later if is_test_file(later) else "")
 
 
-def changed_test_files(base: str, head: str | None) -> list[tuple[str, str]]:
-    """(old path, new path) of the test files added, modified, renamed or deleted between base and head ("" = none)."""
-    target = ["--cached", base] if head is None else [base, head]
+def changed_test_files(base: str, head: str | None, worktree: bool = False) -> list[tuple[str, str]]:
+    """(old path, new path) of the test files added, modified, renamed or deleted between base and head ("" = none).
+    head None = the staged files; worktree = the files on disk, untracked test files included."""
+    target = [base] if worktree else ["--cached", base] if head is None else [base, head]
     pairs = []
     for line in git("diff", "--name-status", "-M", "--diff-filter=ADMR", *target).splitlines():
         old, new = diff_pair(line)
         if old or new:
             pairs.append((old, new))
+    if worktree:
+        pairs += [
+            ("", path) for path in git("ls-files", "--others", "--exclude-standard").splitlines() if is_test_file(path)
+        ]
     return pairs
 
 
 def find_removals(
-    base_files: dict[str, str], head_files: dict[str, str], pairs: list[tuple[str, str]], approvals: str
+    base_files: dict[str, str],
+    head_files: dict[str, str],
+    pairs: list[tuple[str, str]],
+    approvals: str,
+    only: str | None = None,
 ) -> list[str]:
+    # only: report just the pair that holds this path (hook mode); the other pairs still count as move targets
     # a name gone from one file is moved only if this change adds it to another test file: the same name already in
     # an unchanged file does not hide the removal
     names = {
@@ -243,6 +269,8 @@ def find_removals(
     moved_in = {(language(new), name) for (_old, new), (before, after) in names.items() for name in after - before}
     problems = []
     for old, new in pairs:
+        if only is not None and only not in (old, new):
+            continue
         before, after = names[(old, new)]
         for name in sorted(before - after):
             if (language(old), name) not in moved_in and name not in approvals:
@@ -253,6 +281,61 @@ def find_removals(
         if lost > 0 and old not in approvals and (new or old) not in approvals:
             problems.append(f"{lost} assert(s) a menos em {new or old}")
     return problems
+
+
+def proposed_text(tool: str, tool_input: dict, current: str) -> str | None:
+    """The file text after the edit the agent asks for; None when the edit cannot apply (the tool itself fails)."""
+    if tool == "Write":
+        return tool_input.get("content", "")
+    text = current
+    for edit in tool_input.get("edits", []) if tool == "MultiEdit" else [tool_input]:
+        # the file is read with universal newlines, so a CRLF in the edit must match its LF
+        old = edit.get("old_string", "").replace("\r\n", "\n")
+        new = edit.get("new_string", "").replace("\r\n", "\n")
+        if not old or old not in text:
+            return None
+        text = text.replace(old, new) if edit.get("replace_all") else text.replace(old, new, 1)
+    return text
+
+
+def hook() -> int:
+    payload = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    tool, tool_input = payload.get("tool_name", ""), payload.get("tool_input") or {}
+    if tool not in HOOK_TOOLS or not tool_input.get("file_path"):
+        return 0
+    file = Path(tool_input["file_path"])
+    top = subprocess.run(
+        ["git", "-C", str(file.parent), "rev-parse", "--show-toplevel"], check=False, capture_output=True, text=True
+    )
+    if top.returncode != 0:
+        return 0  # outside a git repository there is no HEAD to compare with
+    root = Path(top.stdout.strip()).resolve()
+    try:
+        rel = file.resolve().relative_to(root).as_posix()
+    except ValueError:
+        return 0
+    if not is_test_file(rel):
+        return 0
+    after = proposed_text(tool, tool_input, file_on_disk(str(file)))
+    if after is None:
+        return 0
+    os.chdir(root)
+    pairs = changed_test_files("HEAD", None, worktree=True)
+    if not any(rel in pair for pair in pairs):
+        pairs.append((rel if file_at("HEAD", rel) else "", rel))
+    base_files = {old: file_at("HEAD", old) for old, _ in pairs if old}
+    head_files = {new: file_on_disk(new) for _, new in pairs if new} | {rel: after}
+    approvals = added_lines(file_at("HEAD", DEFAULT_APPROVALS), file_on_disk(DEFAULT_APPROVALS))
+    problems = find_removals(base_files, head_files, pairs, approvals, only=rel)
+    if not problems:
+        return 0
+    lines = [f"trava_remocao_testes: esta edicao de {rel} tira teste ou assert sem ordem do dono em {DEFAULT_APPROVALS}:"]
+    lines += ["  - " + problem for problem in problems]
+    lines.append(
+        "Se o dono mandou tirar, registre antes a ordem dele (data e frase) nesse arquivo; senao, mantenha o teste."
+    )
+    sys.stderr.buffer.write(("\n".join(lines) + "\n").encode("utf-8"))
+    return HOOK_BLOCK_EXIT
 
 
 def self_test() -> None:
@@ -309,6 +392,7 @@ def self_test() -> None:
         assert test_names(path, text) == names, (path, test_names(path, text))
         assert assert_count(path, text) == asserts, (path, assert_count(path, text))
     assert not is_test_file("src/main.cpp") and not is_test_file("pkg/a.go") and not is_test_file("web/a.ts")
+    assert is_test_file("Tests/A.CPP") and language("Tests/A.CPP") == "cpp"
 
     before = samples["tests/a.cpp"][0]
     after = before.replace("TEST(Suite, Case) { EXPECT_EQ(1, 1); }\n", "")
@@ -348,7 +432,23 @@ def self_test() -> None:
         {"tests/a.cpp": before}, {"tests/a.cpp": after}, [("tests/a.cpp", "tests/a.cpp")], "Suite.Case tests/a.cpp"
     )
     assert approved == [], approved
-    print("test_guard self-test: ok")
+    # hook mode: the text after the edit, and only the edited file reported
+    edit = {"file_path": "tests/a.cpp", "old_string": "TEST(Suite, Case) { EXPECT_EQ(1, 1); }\n", "new_string": ""}
+    assert proposed_text("Edit", edit, before) == after
+    assert proposed_text("MultiEdit", {"edits": [edit]}, before) == after
+    assert proposed_text("Edit", {**edit, "old_string": "missing"}, before) is None
+    assert proposed_text("Write", {"content": "x"}, before) == "x"
+    crlf_edit = {**edit, "old_string": edit["old_string"].replace("\n", "\r\n")}
+    assert proposed_text("Edit", crlf_edit, before) == after
+    other_file = find_removals(
+        {"tests/a.cpp": before, "tests/d.cpp": before},
+        {"tests/a.cpp": before, "tests/d.cpp": after},
+        [("tests/a.cpp", "tests/a.cpp"), ("tests/d.cpp", "tests/d.cpp")],
+        "",
+        only="tests/a.cpp",
+    )
+    assert other_file == [], other_file
+    print("trava_remocao_testes self-test: ok")
 
 
 def main() -> int:
@@ -358,25 +458,32 @@ def main() -> int:
     parser.add_argument("--staged", action="store_true")
     parser.add_argument("--approvals", default=DEFAULT_APPROVALS)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--hook", action="store_true")
     options = parser.parse_args()
     if options.self_test:
         self_test()
         return 0
+    if options.hook:
+        try:
+            return hook()
+        except Exception as exc:  # noqa: BLE001 - a broken guard must fail open, not block or nag every edit
+            sys.stderr.write(f"trava_remocao_testes --hook did not run: {type(exc).__name__}: {exc}\n")
+            return 0
     head = None if options.staged else (options.head or "HEAD")
     pairs = changed_test_files(options.base, head)
     if not pairs:
-        print("test_guard: nenhum arquivo de teste alterado, renomeado ou apagado")
+        print("trava_remocao_testes: nenhum arquivo de teste alterado, renomeado ou apagado")
         return 0
     base_files = {old: file_at(options.base, old) for old, _ in pairs if old}
     head_files = {new: file_at(head, new) for _, new in pairs if new}
     approvals = added_lines(file_at(options.base, options.approvals), file_at(head, options.approvals))
     problems = find_removals(base_files, head_files, pairs, approvals)
     if problems:
-        print("test_guard: teste ou assert sumiu sem ordem do dono registrada em " + options.approvals)
+        print("trava_remocao_testes: teste ou assert sumiu sem ordem do dono registrada em " + options.approvals)
         for problem in problems:
             print("  - " + problem)
         return 1
-    print(f"test_guard: {len(pairs)} arquivo(s) de teste conferido(s), nenhum teste ou assert removido")
+    print(f"trava_remocao_testes: {len(pairs)} arquivo(s) de teste conferido(s), nenhum teste ou assert removido")
     return 0
 
 

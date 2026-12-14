@@ -18,9 +18,9 @@ repos:
   - id: trailing-whitespace
 - repo: local
   hooks:
-  - id: test-guard
-    name: test-guard (no test or assert removed)
-    entry: uv run --script scripts/checks/test_guard.py --staged
+  - id: trava-remocao-testes
+    name: trava-remocao-testes (no test or assert removed)
+    entry: uv run --script scripts/checks/trava_remocao_testes.py --staged
     language: system
     pass_filenames: false
     always_run: true
