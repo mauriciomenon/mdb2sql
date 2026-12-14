@@ -462,8 +462,8 @@ def test_log_panel_keeps_the_messages_and_copies(qtbot, people_db: Path, monkeyp
     assert QApplication.clipboard().text() == "Loaded: people.duckdb (2 tables)"
     shown = []  # 1.5.3: o menu abre acima do clique, como Rust e Zig (a linha de status e a ultima da janela)
     monkeypatch.setattr(type(menu), "popup", lambda m, at: shown.append(at + QPoint(0, m.sizeHint().height())))
-    win.status_label.customContextMenuRequested.emit(QPoint(5, 5))
-    assert shown == [win.status_label.mapToGlobal(QPoint(5, 5))]
+    win.status_label.customContextMenuRequested.emit(p := QPoint(win.width(), 5))  # na borda direita: fica 4 px dentro
+    assert shown == [QPoint(win.mapToGlobal(QPoint(win.width() - 4, 0)).x() - menu.sizeHint().width(), win.status_label.mapToGlobal(p).y())]
     # PR 32: palavra longa sem espaco na linha de baixo da aba Dados quebra em qualquer letra; Copiar sai sem U+200B
     win.info_label.setText(text := "a_" * 80 + ": rows 1 to 3 of 3")
     assert win.info_label.heightForWidth(100) > 6 * win.info_label.fontMetrics().height()  # sem quebra: 3 ou 4 linhas

@@ -143,9 +143,11 @@ class LogPanel:
         label.customContextMenuRequested.connect(lambda pos, lbl=label: self._status_popup(lbl, pos))
 
     def _status_popup(self, label: QLabel, pos: QPoint) -> None:
-        # 1.5.3: acima do clique, como Rust e Zig (a linha de status e a ultima da janela; abaixo, saia da janela)
-        menu = self.status_menu(label)
-        menu.popup(label.mapToGlobal(pos) - QPoint(0, menu.sizeHint().height()))
+        # 1.5.3: acima do clique e dentro da janela (4 px da borda direita), como Go, Rust e Zig (a linha de status e a
+        # ultima da janela; abaixo, saia da janela; o Qt so segura o menu dentro da tela)
+        menu, at = self.status_menu(label), label.mapToGlobal(pos)
+        right = self.mapToGlobal(QPoint(self.width() - 4, 0)).x() - menu.sizeHint().width()
+        menu.popup(QPoint(min(at.x(), right), at.y() - menu.sizeHint().height()))
 
     def _create_status_bar(self) -> None:
         # barra de baixo igual nas 4 versoes (Go): a esquerda a seta do Log e a mensagem; a direita o contador de nao
