@@ -321,25 +321,25 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         defer ig.igEndPopup();
         ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
         defer ig.igPopStyleColor(1);
-        widgets.pushMenuItems(false);
+        widgets.pushMenuItems(false, widgets.grid_menu);
         defer ig.igPopStyleVar(2);
         if (mode == .filter) {
             if (widgets.menuItem(tr("filter_by_value"), null, false, true)) sel.want_filter = true;
             if (widgets.menuItem(tr("clear_filters"), null, false, sel.has_filters)) sel.want_clear = true;
-            ig.igSeparator();
+            widgets.menuSeparator();
         }
         if (widgets.menuItem(tr("copy_value"), "Ctrl+C", false, true)) copySelection(g, sel, false, false, 0);
         if (widgets.menuItem(tr("copy_row"), null, false, true)) copySelection(g, sel, true, false, skip);
         if (widgets.menuItem(tr("copy_row_header"), null, false, true)) copySelection(g, sel, true, true, skip);
         // aba Termos: todas as linhas achadas da tabela (sem a coluna Termo) e o relatorio
         if (mode == .terms) {
-            ig.igSeparator();
+            widgets.menuSeparator();
             if (widgets.menuItem(tr("copy_hits"), null, false, true)) sel.want_copy_hits = true;
             if (termsReportMenu(true)) |k| sel.want_export = k;
         }
         // aba Dados: marcar a linha, exportar as marcadas, desmarcar todas (item 31)
         if (mark) |m| {
-            ig.igSeparator();
+            widgets.menuSeparator();
             if (widgets.menuItem(tr("menu_mark"), tr("key_space"), false, sel.row != null)) sel.want_mark = sel.row;
             if (widgets.beginMenu(tr("ctx_export_marked"), m.count > 0)) {
                 defer widgets.endMenu();
@@ -365,16 +365,16 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         defer ig.igEndPopup();
         ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
         defer ig.igPopStyleColor(1);
-        widgets.pushMenuItems(false);
+        widgets.pushMenuItems(false, widgets.grid_menu);
         defer ig.igPopStyleVar(2);
         const visible = n_cols - sel.hiddenCount(n_cols);
         if (widgets.menuItem(tr("fit_column"), null, false, true)) ig.igTableSetColumnWidthAutoSingle(table, @intCast(sel.header_col + off));
         if (widgets.menuItem(tr("fit_all_columns"), null, false, true)) ig.igTableSetColumnWidthAutoAll(table);
-        ig.igSeparator();
+        widgets.menuSeparator();
         if (widgets.menuItem(tr("hide_column"), null, false, visible > 1)) sel.hidden.set(sel.header_col);
         if (widgets.menuItem(tr("columns_button"), null, false, true)) sel.open_columns = true;
         if (widgets.menuItem(tr("show_all_columns"), null, false, visible < n_cols)) sel.hidden = .empty;
-        ig.igSeparator();
+        widgets.menuSeparator();
         // uma linha por coluna, marcada se visivel: clicar alterna e fecha o menu, como nas outras 3
         // (varias de uma vez: Colunas); o ✓ na coluna da marca so nesta lista, como no Rust (Grid.svelte)
         widgets.menu_marks = true;

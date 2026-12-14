@@ -250,7 +250,7 @@ pub fn drawStatus(app: *App) void {
         defer ig.igEndPopup();
         ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
         defer ig.igPopStyleColor(1);
-        widgets.pushMenuItems(false);
+        widgets.pushMenuItems(false, widgets.copy_menu);
         defer ig.igPopStyleVar(2);
         if (widgets.menuItem(tr("copy"), null, false, !empty)) setClipboard(shown);
         if (widgets.menuItem(tr("log_show"), null, false, !open)) app.setLogOpen(true);

@@ -378,7 +378,7 @@ pub const App = struct {
             defer ig.igEndPopup();
             ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
             defer ig.igPopStyleColor(1);
-            widgets.pushMenuItems(false);
+            widgets.pushMenuItems(false, widgets.bar_menu);
             defer ig.igPopStyleVar(2);
             app.exportItems();
         }
@@ -538,7 +538,7 @@ pub const App = struct {
             defer ig.igEndPopup();
             ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
             defer ig.igPopStyleColor(1);
-            widgets.pushMenuItems(false);
+            widgets.pushMenuItems(false, widgets.bar_menu);
             defer ig.igPopStyleVar(2);
             inline for (query.sql_templates) |tp| if (widgets.menuItem(tr(tp[0]), null, false, true)) app.insertTemplate(tp[1]);
         }

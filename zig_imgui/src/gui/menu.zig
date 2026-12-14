@@ -68,13 +68,13 @@ pub fn drawMenu(app: *App) void {
     const has_db = !app.opening() and app.db.isOpen();
     if (ig.igBeginMenu(file_l, true)) {
         defer widgets.endMenu();
-        widgets.pushMenuItems(false);
+        widgets.pushMenuItems(false, widgets.bar_menu);
         if (menuItem(tr("menu_open"), "Ctrl+O", false, !app.opening())) app.want_browse = true;
         // so com um caminho no campo, como no Python e no Tauri (vazio: o Enter no campo abre a caixa de escolher)
         const typed = query.cleanPath(zstr(&app.path)).len > 0;
         if (menuItem(tr("menu_open_typed"), null, false, !app.opening() and typed)) app.openTyped();
         if (menuItem(tr("menu_reopen"), "F5", false, !app.opening())) app.want_refresh = true;
-        ig.igSeparator();
+        widgets.menuSeparator();
         if (menuItem(tr("menu_save"), "Ctrl+S", false, has_db)) app.want_save = .save;
         if (menuItem(tr("menu_save_as"), "Ctrl+Shift+S", false, has_db)) app.want_save = .save_as;
         if (open_file) _ = ig.igOpenPopup_Str(export_l, 0);
@@ -82,22 +82,22 @@ pub fn drawMenu(app: *App) void {
             defer widgets.endMenu();
             app.exportItems();
         }
-        ig.igSeparator();
+        widgets.menuSeparator();
         if (menuItem(tr("menu_close"), "Ctrl+W", false, has_db)) app.want_close = true;
-        ig.igSeparator();
+        widgets.menuSeparator();
         if (menuItem(tr("menu_exit"), "Ctrl+Q", false, true)) app.requestExit();
     }
     // Editar: o que os menus das grades fazem, na grade da aba atual
     if (ig.igBeginMenu(edit_l, true)) {
         defer widgets.endMenu();
-        widgets.pushMenuItems(false);
+        widgets.pushMenuItems(false, widgets.bar_menu);
         const cur = app.currentGrid();
         const cell = if (cur) |c| c.sel.row != null else false;
         if (menuItem(tr("copy_value"), "Ctrl+C", false, cell)) copySelection(cur.?.g, cur.?.sel, false, false, 0);
         if (menuItem(tr("copy_row"), null, false, cell)) copySelection(cur.?.g, cur.?.sel, true, false, cur.?.skip);
         if (menuItem(tr("copy_row_header"), null, false, cell)) copySelection(cur.?.g, cur.?.sel, true, true, cur.?.skip);
         if (menuItem(tr("menu_copy_log"), null, false, session_log.text.items.len > 0)) setClipboard(session_log.slice());
-        ig.igSeparator();
+        widgets.menuSeparator();
         if (menuItem(tr("menu_search"), "Ctrl+F", false, has_db)) {
             app.want_tab = .data;
             app.focus_search = true;
@@ -105,19 +105,19 @@ pub fn drawMenu(app: *App) void {
         const data_cell = has_db and app.tab == .data and app.data_sel.row != null;
         if (menuItem(tr("filter_by_value"), null, false, data_cell)) app.data_sel.want_filter = true;
         if (menuItem(tr("clear_filters"), null, false, has_db and app.filters.items.len > 0)) app.want_clear_filters = true;
-        ig.igSeparator();
+        widgets.menuSeparator();
         const keyed = if (app.data) |g| g.keys.len == g.rows.len else false;
         if (menuItem(tr("menu_mark"), tr("key_space"), false, data_cell and keyed)) app.want_mark = app.data_sel.row;
         if (menuItem(tr("menu_unmark_all"), null, false, has_db and app.marksOf(app.selected).len > 0)) app.want_unmark_all = true;
     }
     if (ig.igBeginMenu(view_l, true)) {
         defer widgets.endMenu();
-        widgets.pushMenuItems(true); // Linhas, Pesquisar em, So as marcadas e Log tem marca
+        widgets.pushMenuItems(true, widgets.bar_menu); // Linhas, Pesquisar em, So as marcadas e Log tem marca
         if (menuItem(tr("tab_data"), null, false, has_db)) app.want_tab = .data;
         if (menuItem(tr("tab_schema"), null, false, has_db)) app.want_tab = .schema;
         if (menuItem(tr("tab_sql"), null, false, has_db)) app.want_tab = .sql;
         if (menuItem(tr("tab_terms"), null, false, has_db)) app.want_tab = .terms;
-        ig.igSeparator();
+        widgets.menuSeparator();
         // Linhas > 100 / 500 / 1000 (a lista da aba Dados)
         var rb: [96]u8 = undefined;
         if (beginMenu(idLabel(&rb, "rows_label", "rows"), has_db)) {
@@ -156,7 +156,7 @@ pub fn drawMenu(app: *App) void {
         }
         if (menuItem(tr("menu_goto_tables"), null, false, has_db)) app.focus_tables = true;
         if (menuItem(tr("fav_toggle"), "Ctrl+D", false, has_db and app.selected != null)) app.want_fav = app.selected;
-        ig.igSeparator();
+        widgets.menuSeparator();
         // desligado na Pesquisa Avancada, como no Python; o Ctrl+Enter e o da caixa do SQL (dono 10/12)
         if (menuItem(tr("menu_run_sql"), "Ctrl+Enter", false, has_db and app.hasSql() and app.tab != .terms)) {
             app.want_tab = .sql;
@@ -170,12 +170,12 @@ pub fn drawMenu(app: *App) void {
             app.want_tab = .terms;
             app.want_terms = true;
         }
-        ig.igSeparator();
+        widgets.menuSeparator();
         if (menuItem(tr("menu_log"), null, app.prefs.log_open, true)) app.setLogOpen(!app.prefs.log_open);
     }
     if (ig.igBeginMenu(settings_l, true)) {
         defer widgets.endMenu();
-        widgets.pushMenuItems(true); // as escolhas e Exibir NULL tem marca
+        widgets.pushMenuItems(true, widgets.bar_menu); // as escolhas e Exibir NULL tem marca
         var tb: [96]u8 = undefined;
         const theme_l = idLabel(&tb, "menu_theme", "theme");
         if (beginMenu(theme_l, true)) {
@@ -225,12 +225,12 @@ pub fn drawMenu(app: *App) void {
             app.prefs.show_null = !app.prefs.show_null;
             app.savePrefs();
         }
-        ig.igSeparator();
+        widgets.menuSeparator();
         if (menuItem(tr("menu_preferences"), null, false, true)) app.want_prefs = .settings;
     }
     if (ig.igBeginMenu(help_l, true)) {
         defer widgets.endMenu();
-        widgets.pushMenuItems(false);
+        widgets.pushMenuItems(false, widgets.bar_menu);
         if (menuItem(tr("menu_about"), null, false, true)) app.want_about = true;
     }
     // atalhos (os mesmos nas 4, dono 10/12): Ctrl+O, Ctrl+F (busca), F5 (abrir de novo), Ctrl+Q, Ctrl+S, Ctrl+Shift+S,

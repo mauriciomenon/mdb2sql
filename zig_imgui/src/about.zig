@@ -305,7 +305,7 @@ test "item 14: top bar path | Open... | Export...; the typed path rule's 3 answe
 }
 
 test "File menu (item 28: Open..., Open the typed path, Reopen, Save, Save as..., Export, Close, Exit) and the shortcuts" {
-    try expectOrder("if (ig.igBeginMenu(file_l", &.{ "tr(\"menu_open\"), \"Ctrl+O\"", "tr(\"menu_open_typed\")", "tr(\"menu_reopen\"), \"F5\"", "igSeparator", "tr(\"menu_save\"), \"Ctrl+S\"", "tr(\"menu_save_as\"), \"Ctrl+Shift+S\"", "beginMenu(export_l", "igSeparator", "tr(\"menu_close\"), \"Ctrl+W\"", "igSeparator", "tr(\"menu_exit\"), \"Ctrl+Q\"" });
+    try expectOrder("if (ig.igBeginMenu(file_l", &.{ "tr(\"menu_open\"), \"Ctrl+O\"", "tr(\"menu_open_typed\")", "tr(\"menu_reopen\"), \"F5\"", "widgets.menuSeparator()", "tr(\"menu_save\"), \"Ctrl+S\"", "tr(\"menu_save_as\"), \"Ctrl+Shift+S\"", "beginMenu(export_l", "widgets.menuSeparator()", "tr(\"menu_close\"), \"Ctrl+W\"", "widgets.menuSeparator()", "tr(\"menu_exit\"), \"Ctrl+Q\"" });
     try expectOrder("const chord = ig.igIsKeyChordPressed_Nil;", &.{ "ImGuiKey_O)", "ImGuiKey_Q)", "ImGuiKey_S)", "ImGuiMod_Shift | ig.ImGuiKey_S)", "ImGuiKey_W)", "ImGuiKey_D)", "ImGuiKey_F)", "ImGuiKey_F5," });
     // dono 10/12: sem Ctrl+1 a 4, Ctrl+T, Ctrl+L e Ctrl+Shift+C; o Ctrl+Enter so na caixa do SQL (o InputText dela)
     for ([_][]const u8{ "chord(ctrl | ig.ImGuiKey_1)", "chord(ctrl | ig.ImGuiKey_2)", "chord(ctrl | ig.ImGuiKey_3)", "chord(ctrl | ig.ImGuiKey_4)", "chord(ctrl | ig.ImGuiKey_T)", "chord(ctrl | ig.ImGuiKey_L)", "chord(ctrl | ig.ImGuiKey_Enter)", "ig.ImGuiMod_Shift | ig.ImGuiKey_C)" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui_src, gone) == null);
@@ -334,10 +334,10 @@ test "section 22: Advanced Search layout v8: label, box; input lines | Clear Sea
         "\"##terms_page\"",                                  "tr(\"terms_label\")",                           "\"##terms\"",
         "tr(\"terms_hint\")",                                "ImGuiInputTextFlags_CtrlEnterForNewLine",       "textSlice(mode);",
         "sizedButton(tr(\"terms_clear\"), bw, false)",       "app.clearTerms();",                             "sizedButton(tr(\"terms_search\"), bw, true)",
-        "widgets.dividerLine(\"##terms_div0\")",              "\"##terms_result\"",                            "app.drawTermsResult()",
+        "widgets.dividerLine(\"##terms_div0\")",             "\"##terms_result\"",                            "app.drawTermsResult()",
         "sizedButton(tr(\"terms_preferences\"), bw, false)", "sizedButton(tr(\"export_button\"), bw, false)", "sizedButton(tr(\"copy_rows\"), bw, false)",
         "app.want_terms_copy = true",                        "sizedButton(tr(\"btn_save\"), bw, true)",       "app.want_export = .terms_xlsx",
-        "termsReportFormats()",                              "widgets.dividerLine(\"##terms_div1\")",      "\"not_found_title\"",
+        "termsReportFormats()",                              "widgets.dividerLine(\"##terms_div1\")",         "\"not_found_title\"",
         "\"##notfound\"",                                    "sizedButton(tr(\"copy\"), bw, true)",
     });
     try expectOrder("fn drawTermsResult(", &.{ "\"terms_summary\"", "\"terms_only_in\"", "\"##terms_tables\"", "drawGrid(\"##termsgrid\"", "\"rows_showing\"" });
@@ -355,25 +355,38 @@ test "menus of item 28: the fixed Export list, Edit, View and Settings in the br
     try expectOrder("fn exportItems(", &.{ "tr(\"export_table\")", "tr(\"export_marked\")", "tr(\"export_schema\")", "tr(\"export_dbschema\")", "tr(\"export_all_csv\")", "tr(\"export_result\")", "tr(\"export_global\")", "termsReportMenu(" });
     try expectOrder("fn formatMenu(", &.{ "tr(\"fmt_csv\")", "tr(\"fmt_xlsx\")" });
     try expectOrder("fn termsReportMenu(", &.{ "tr(\"fmt_xlsx\")", "tr(\"fmt_csv\")", "tr(\"fmt_sqlite\")", "tr(\"fmt_duckdb\")" });
-    try expectOrder("if (ig.igBeginMenu(edit_l", &.{ "tr(\"copy_value\"), \"Ctrl+C\"", "tr(\"copy_row\"), null", "tr(\"copy_row_header\")", "tr(\"menu_copy_log\")", "igSeparator", "tr(\"menu_search\"), \"Ctrl+F\"", "tr(\"filter_by_value\")", "tr(\"clear_filters\")", "igSeparator", "tr(\"menu_mark\"), tr(\"key_space\")", "tr(\"menu_unmark_all\")" });
-    try expectOrder("if (ig.igBeginMenu(view_l", &.{ "tr(\"tab_data\"), null", "tr(\"tab_schema\"), null", "tr(\"tab_sql\"), null", "tr(\"tab_terms\"), null", "igSeparator", "\"rows_label\"", "tr(\"columns_button\")", "\"menu_search_in\"", "tr(\"menu_only_marked\")", "tr(\"menu_goto_tables\"), null", "tr(\"fav_toggle\"), \"Ctrl+D\"", "igSeparator", "tr(\"menu_run_sql\"), \"Ctrl+Enter\"", "tr(\"terms_run\"), \"Enter\"", "igSeparator", "tr(\"menu_log\"), null" });
+    try expectOrder("if (ig.igBeginMenu(edit_l", &.{ "tr(\"copy_value\"), \"Ctrl+C\"", "tr(\"copy_row\"), null", "tr(\"copy_row_header\")", "tr(\"menu_copy_log\")", "widgets.menuSeparator()", "tr(\"menu_search\"), \"Ctrl+F\"", "tr(\"filter_by_value\")", "tr(\"clear_filters\")", "widgets.menuSeparator()", "tr(\"menu_mark\"), tr(\"key_space\")", "tr(\"menu_unmark_all\")" });
+    try expectOrder("if (ig.igBeginMenu(view_l", &.{ "tr(\"tab_data\"), null", "tr(\"tab_schema\"), null", "tr(\"tab_sql\"), null", "tr(\"tab_terms\"), null", "widgets.menuSeparator()", "\"rows_label\"", "tr(\"columns_button\")", "\"menu_search_in\"", "tr(\"menu_only_marked\")", "tr(\"menu_goto_tables\"), null", "tr(\"fav_toggle\"), \"Ctrl+D\"", "widgets.menuSeparator()", "tr(\"menu_run_sql\"), \"Ctrl+Enter\"", "tr(\"terms_run\"), \"Enter\"", "widgets.menuSeparator()", "tr(\"menu_log\"), null" });
     try expectOrder("if (ig.igBeginMenu(settings_l", &.{ "\"menu_theme\"", "beginMenu(lang_l", "\"menu_search_scope\"", "\"menu_term_match\"", "tr(\"menu_show_null\")" });
     try expectOrder("fn drawMenu(", &.{ "igBeginMenu(file_l", "igBeginMenu(edit_l", "igBeginMenu(view_l", "igBeginMenu(settings_l", "igBeginMenu(help_l" });
     // dono 10/12, os menus do Tauri: caixa e itens (29 px), a coluna da marca so em Exibir e Configuracoes, a bolinha nas
     // escolhas; o item do ImGui com o texto transparente e o texto, a seta (▸) e as marcas desenhados por cima
-    try expectOrder("pub fn drawMenu(", &.{ "widgets.pushMenuBox();", "widgets.pushMenuItems(false);", "widgets.pushMenuItems(false);", "widgets.pushMenuItems(true);", "menuChoice(item, app.limit == n)", "menuChoice(tr(\"scope_table\"), app.scope == .table)", "widgets.pushMenuItems(true);", "menuChoice(tr(\"theme_system\"), cur == .system)", "widgets.pushMenuItems(false);" });
-    try expectOrder("pub fn pushMenuItems(", &.{ "ig.ImGuiStyleVar_ItemSpacing, .{ .x = px(2 * menu_inset), .y = px(10) }", "ig.ImGuiStyleVar_MenuItemRounding, px(4)" });
-    // a caixa cresce para o item antes do BeginMenu (com o submenu aberto ele e a janela atual; cubic 4906793657)
-    try expectOrder("fn menuEntry(", &.{ "shim_grow_window_x(", "ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0);", "ig.igBeginMenu(label, enabled) else ig.igMenuItem_Bool(label, shortcut, false, enabled)", "ig.ImDrawList_AddTriangleFilled(", "ig.ImDrawList_AddCircleFilled(", "ig.igRenderCheckMark(" });
+    try expectOrder("pub fn drawMenu(", &.{ "widgets.pushMenuBox();", "widgets.pushMenuItems(false, widgets.bar_menu);", "widgets.pushMenuItems(false, widgets.bar_menu);", "widgets.pushMenuItems(true, widgets.bar_menu);", "menuChoice(item, app.limit == n)", "menuChoice(tr(\"scope_table\"), app.scope == .table)", "widgets.pushMenuItems(true, widgets.bar_menu);", "menuChoice(tr(\"theme_system\"), cur == .system)", "widgets.pushMenuItems(false, widgets.bar_menu);" });
+    // 1.5.3: a caixa com a largura minima da do Tauri (240 + margem e borda na barra, 120 + 10 nos submenus)
+    try expectOrder("pub fn pushMenuItems(", &.{ "menu_sub_w = width.sub;", "ig.ImGuiStyleVar_ItemSpacing, .{ .x = px(2 * menu_inset), .y = px(10) }", "ig.ImGuiStyleVar_MenuItemRounding, px(4)", "x + px(width.box) - 2 * (x - ig.igGetWindowPos().x)" });
+    try expectOrder("pub const MenuWidth", &.{ "bar_menu: MenuWidth = .{ .box = 240 + 10, .sub = 120 + 10 }", "grid_menu: MenuWidth = .{ .box = 200, .sub = 160 }", "copy_menu: MenuWidth = .{ .box = 140 + 10," });
+    // a largura e a da linha, nao as colunas do ImGui (1.5.3: a caixa do Arquivo tinha 310 px e a do Tauri 250); a janela
+    // e pega antes do BeginMenu (com o submenu aberto ele e a janela atual; cubic 4906793657)
+    try expectOrder("fn menuEntry(", &.{ "const win = shim_current_window();", "const max_x = shim_window_max_x(win);", "ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0);", "ig.igBeginMenu(label, enabled) else ig.igMenuItem_Bool(label, null, false, enabled)", "shim_set_window_max_x(win, @max(max_x, row_end));", "ig.ImDrawList_AddTriangleFilled(", "ig.ImDrawList_AddCircleFilled(", "ig.igRenderCheckMark(" });
+    // 1.5.3: a divisoria do Tauri (margin: 4px 0, na largura do realce), nao o igSeparator (5 + 5 px, a 18 px da borda)
+    try expectOrder("pub fn menuSeparator(", &.{ "p.y - half + px(menu_sep_gap)", "p.x - px(menu_inset)", "y + 1 + px(menu_sep_gap) + half" });
+    try std.testing.expect(std.mem.indexOf(u8, @embedFile("gui/menu.zig") ++ @embedFile("gui/grid.zig"), "igSeparator") == null);
 }
 
 // 1.5.3: os menus de clique direito e o Exportar da Pesquisa Avancada com a caixa e os itens de 29 px dos da barra, como
 // os do Rust (cubic 4906793669); o ✓ da lista de colunas na coluna da marca
 test "Z context menus: the box and the 29 px items of the menu bar" {
-    inline for (.{ "igBeginPopup(\"##terms_save\"", "igBeginPopup(\"##copy\"", "igBeginPopup(\"##header\"", "igBeginPopupContextItem(\"##tablemenu\"", "igBeginPopupContextItem(\"##status_menu\"" }) |open| {
-        const at = std.mem.indexOf(u8, ui_src, open) orelse return error.MenuNotFound;
+    // 1.5.3: a largura minima da caixa do Tauri de cada um (Menu.svelte .dropdown, Grid.svelte .menu, App.svelte .context)
+    inline for (.{
+        .{ "igBeginPopup(\"##terms_save\"", "widgets.pushMenuItems(false, widgets.bar_menu);" },
+        .{ "igBeginPopup(\"##copy\"", "widgets.pushMenuItems(false, widgets.grid_menu);" },
+        .{ "igBeginPopup(\"##header\"", "widgets.pushMenuItems(false, widgets.grid_menu);" },
+        .{ "igBeginPopupContextItem(\"##tablemenu\"", "widgets.pushMenuItems(false, widgets.copy_menu);" },
+        .{ "igBeginPopupContextItem(\"##status_menu\"", "widgets.pushMenuItems(false, widgets.copy_menu);" },
+    }) |menu| {
+        const at = std.mem.indexOf(u8, ui_src, menu[0]) orelse return error.MenuNotFound;
         try std.testing.expect(std.mem.indexOf(u8, ui_src[at - 200 .. at], "widgets.pushMenuBox();") != null);
-        try std.testing.expect(std.mem.indexOf(u8, ui_src[at .. at + 400], "widgets.pushMenuItems(false);") != null);
+        try std.testing.expect(std.mem.indexOf(u8, ui_src[at .. at + 400], menu[1]) != null);
     }
     try expectOrder("igBeginPopup(\"##header\"", &.{ "widgets.menu_marks = true;", "widgets.menuItem(name.ptr, null, on," });
     // a linha do modo quebrada na janela estreita entra na altura fixa (cubic 4906793654): a aba nao rola
@@ -457,9 +470,9 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     inline for (.{ "@floor(room / line_h)", "const left: f32" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui_src, gone) == null);
     // item 19: barra de rolagem fina como a do Python (medida na foto): trilho de 12 px sem fundo, pegador de 2 px
     for ([_][]const u8{
-        "st.*.ScrollbarSize = 12;",                   "st.*.ScrollbarPadding = 5;",
-        ".{ ig.ImGuiCol_ScrollbarBg, 0x1B1F24, 0 },", ".{ ig.ImGuiCol_ScrollbarGrab, 0x97999B, 1 }",
-        ".{ ig.ImGuiCol_ScrollbarBg, 0xFFFFFF, 0 },", ".{ ig.ImGuiCol_ScrollbarGrab, 0x8D8D8D, 1 }",
+        "st.*.ScrollbarSize = 12;",                           "st.*.ScrollbarPadding = 5;",
+        ".{ ig.ImGuiCol_ScrollbarBg, 0x1B1F24, 0 },",         ".{ ig.ImGuiCol_ScrollbarGrab, 0x97999B, 1 }",
+        ".{ ig.ImGuiCol_ScrollbarBg, 0xFFFFFF, 0 },",         ".{ ig.ImGuiCol_ScrollbarGrab, 0x8D8D8D, 1 }",
         ".{ ig.ImGuiCol_ScrollbarGrabHovered, 0x97999B, 1 }", ".{ ig.ImGuiCol_ScrollbarGrabActive, 0x97999B, 1 }",
         ".{ ig.ImGuiCol_ScrollbarGrabHovered, 0x8D8D8D, 1 }", ".{ ig.ImGuiCol_ScrollbarGrabActive, 0x8D8D8D, 1 }",
     }) |need| try std.testing.expect(std.mem.indexOf(u8, ui, need) != null);
@@ -696,7 +709,7 @@ test "owner 10/12: control border on buttons and text boxes, panel border on fra
 // O texto de ui_src de `start` ate `end` (null: o fim de ui_src)
 fn between(start: []const u8, end: ?[]const u8) ![]const u8 {
     const from = std.mem.indexOf(u8, ui_src, start) orelse return error.NotFound;
-    return ui_src[from .. if (end) |e| std.mem.indexOfPos(u8, ui_src, from, e) orelse return error.NotFound else ui_src.len];
+    return ui_src[from..if (end) |e| std.mem.indexOfPos(u8, ui_src, from, e) orelse return error.NotFound else ui_src.len];
 }
 
 fn lacks(text: []const u8, gone: []const []const u8) !void {

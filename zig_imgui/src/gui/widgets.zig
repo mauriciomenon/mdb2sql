@@ -4,7 +4,10 @@
 
 const std = @import("std");
 const ig = @import("cimgui");
-extern fn shim_grow_window_x(x: f32) void; // shim.c: campo de ImGuiWindow que o translate-c deixa opaco
+// shim.c: a ponta direita do conteudo da janela do menu (campo de ImGuiWindow que o translate-c deixa opaco)
+extern fn shim_current_window() *anyopaque;
+extern fn shim_window_max_x(w: *anyopaque) f32;
+extern fn shim_set_window_max_x(w: *anyopaque, x: f32) void;
 const dbm = @import("db");
 const i18n = dbm.i18n;
 const tr = i18n.tr;
@@ -274,17 +277,42 @@ pub var menu_marks = false;
 const menu_inset: f32 = 13; // texto, atalho e seta a 13 px das pontas do realce (o realce: metade do ItemSpacing.x)
 const menu_col: f32 = 19.6; // coluna da marca
 const menu_gap: f32 = 16; // menor vao entre o texto e o atalho ou a seta
+const menu_sep_gap: f32 = 4; // a divisoria a 4 px do realce de cima e do de baixo (a do Tauri: margin 4px 0)
+
+// Largura minima da caixa inteira, a do Tauri (min-width + 2 x 4 de margem + 2 x 1 de borda onde a borda fica fora):
+// os menus da barra e os dos botoes Exportar e Modelos (.dropdown, 240) e os submenus deles (120); os da grade (.menu,
+// 200 com a borda) e os submenus dela (160); o Copiar da barra de status e da lista de tabelas (.context, 140)
+pub const MenuWidth = struct { box: f32, sub: f32 };
+pub const bar_menu: MenuWidth = .{ .box = 240 + 10, .sub = 120 + 10 };
+pub const grid_menu: MenuWidth = .{ .box = 200, .sub = 160 };
+pub const copy_menu: MenuWidth = .{ .box = 140 + 10, .sub = 140 + 10 };
+var menu_sub_w: f32 = bar_menu.sub; // a dos submenus do menu aberto (beginMenu)
 
 // a caixa de um menu que vai abrir (antes do Begin dele: o da barra ou o BeginPopup): o texto a 5 + 13 px da borda
 pub fn pushMenuBox() void {
     ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_WindowPadding, .{ .x = px(5 + menu_inset), .y = px(10) });
 }
 
-// os itens de um menu aberto: a linha + 10 e o realce de canto arredondado; endMenu (ou PopStyleVar(2)) desfaz
-pub fn pushMenuItems(marks: bool) void {
+// os itens de um menu aberto, antes do 1o item: a linha + 10, o realce de canto arredondado e a largura minima da caixa
+// (a margem da janela e a mesma dos dois lados); endMenu (ou PopStyleVar(2)) desfaz
+pub fn pushMenuItems(marks: bool, width: MenuWidth) void {
     menu_marks = marks;
+    menu_sub_w = width.sub;
     ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_ItemSpacing, .{ .x = px(2 * menu_inset), .y = px(10) });
     ig.igPushStyleVar_Float(ig.ImGuiStyleVar_MenuItemRounding, px(4));
+    const win = shim_current_window();
+    const x = ig.igGetCursorScreenPos().x;
+    shim_set_window_max_x(win, @max(shim_window_max_x(win), x + px(width.box) - 2 * (x - ig.igGetWindowPos().x)));
+}
+
+// a divisoria de um menu, na largura do realce dos itens; o realce passa metade do vao acima e abaixo da linha do texto
+pub fn menuSeparator() void {
+    const p = ig.igGetCursorScreenPos();
+    const half = ig.igGetStyle().*.ItemSpacing.y / 2;
+    const y = @round(p.y - half + px(menu_sep_gap));
+    const right = p.x + ig.igGetContentRegionAvail().x + px(menu_inset);
+    ig.ImDrawList_AddRectFilled(ig.igGetWindowDrawList(), .{ .x = p.x - px(menu_inset), .y = y }, .{ .x = right, .y = y + 1 }, ig.igGetColorU32_Col(ig.ImGuiCol_Separator, 1), 0, 0);
+    ig.igSetCursorScreenPos(.{ .x = p.x, .y = y + 1 + px(menu_sep_gap) + half }); // o item seguinte fecha a posicao
 }
 
 pub fn endMenu() void {
@@ -304,7 +332,7 @@ pub fn menuChoice(label: [*:0]const u8, chosen: bool) bool {
 
 pub fn beginMenu(label: [*:0]const u8, enabled: bool) bool {
     const open = menuEntry(label, null, 0, enabled, true);
-    if (open) pushMenuItems(menu_marks);
+    if (open) pushMenuItems(menu_marks, .{ .box = menu_sub_w, .sub = menu_sub_w });
     return open;
 }
 
@@ -316,16 +344,20 @@ fn menuEntry(label: [*:0]const u8, shortcut: ?[*:0]const u8, kind: u2, enabled: 
     const right = p.x + ig.igGetContentRegionAvail().x;
     const x = p.x + if (menu_marks) px(menu_col) else 0;
     const end = ig.igFindRenderedTextEnd(label, null);
-    // largura do atalho ou da seta: a caixa cresce ate caber, como o menu do Tauri. Antes do BeginMenu: com o submenu
-    // aberto ele ja e a janela atual e o menu deste item nao cresceria (cubic 4906793657)
+    // a largura da linha (texto, vao e atalho ou seta) e a do menu do Tauri: a caixa e a da maior linha. O item do
+    // ImGui pede a soma das colunas dele, que sai. A janela e pega antes do BeginMenu: com o submenu aberto ele ja e a
+    // janela atual (cubic 4906793657)
     const tail: f32 = if (shortcut) |s| ig.igCalcTextSize(s, null, false, -1).x else if (sub) px(12.05) else 0;
-    shim_grow_window_x(x + ig.igCalcTextSize(label, end, false, -1).x + if (tail > 0) px(menu_gap) + tail else 0);
+    const row_end = x + ig.igCalcTextSize(label, end, false, -1).x + if (tail > 0) px(menu_gap) + tail else 0;
+    const win = shim_current_window();
+    const max_x = shim_window_max_x(win);
     ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0);
     ig.igPushStyleColor_U32(ig.ImGuiCol_TextDisabled, 0);
     if (sub) pushMenuBox(); // a caixa do submenu, que o BeginMenu abre (tambem nos menus de clique direito)
-    const hit = if (sub) ig.igBeginMenu(label, enabled) else ig.igMenuItem_Bool(label, shortcut, false, enabled);
+    const hit = if (sub) ig.igBeginMenu(label, enabled) else ig.igMenuItem_Bool(label, null, false, enabled);
     if (sub) ig.igPopStyleVar(1);
     ig.igPopStyleColor(2);
+    shim_set_window_max_x(win, @max(max_x, row_end));
     const alpha: f32 = if (enabled) 1 else ig.igGetStyle().*.DisabledAlpha;
     ig.ImDrawList_AddText_Vec2(dl, .{ .x = x, .y = p.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, alpha), label, end);
     const muted = ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, alpha);

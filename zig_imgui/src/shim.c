@@ -3,11 +3,12 @@
 #define CIMGUI_DEFINE_ENUMS_AND_STRUCTS
 #include "cimgui.h"
 
-// Menu (widgets.menuEntry desenha o texto por cima do item): a janela do menu cresce ate a largura que o item pede
-void shim_grow_window_x(float x) {
-    ImGuiWindow *w = igGetCurrentWindow();
-    if (w && w->DC.CursorMaxPos.x < x) w->DC.CursorMaxPos.x = x;
-}
+// Menu (widgets.menuEntry desenha o texto por cima do item): a ponta direita do conteudo da janela `w` do menu, que
+// da a largura da caixa. O item do ImGui soma as colunas dele (o maior texto, o maior atalho e a marca, com os vaos);
+// menuEntry volta a ponta de antes e poe a da linha dele, como a caixa do Tauri (a maior linha)
+ImGuiWindow *shim_current_window(void) { return igGetCurrentWindow(); }
+float shim_window_max_x(const ImGuiWindow *w) { return w->DC.CursorMaxPos.x; }
+void shim_set_window_max_x(ImGuiWindow *w, float x) { w->DC.CursorMaxPos.x = x; }
 // A margem dos lados das celulas da tabela em desenho (a do estilo no BeginTable: dono 10/12, 5 px nas grades)
 float shim_table_cell_padding_x(void) {
     const ImGuiTable *table = igGetCurrentTable();
