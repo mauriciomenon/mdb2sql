@@ -65,10 +65,9 @@
             <div class="terms-found" bind:this={boxes[1]} style:flex-grow={share[1]}>
               {#if termsResult}
                 <div class="found" role="group" aria-label={t('found.list')}>
+                  <!-- sem tabela achada: a lista vazia, como Python, Go e Zig (1.5.3; aqui havia a frase data.noMatch) -->
                   {#each termsResult.tables as f (f.table)}
                     <button type="button" class:selected={f.table === termsTable} onclick={() => openTermsTable(f.table)}>{t('found.item', { table: f.table, count: fmt(f.count) })}</button>
-                  {:else}
-                    <p>{t('data.noMatch')}</p>
                   {/each}
                 </div>
               {:else}

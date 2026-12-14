@@ -2,7 +2,7 @@
 // the dialog check of the release tools (dialog_check.py) does on the exe. jsdom has no layout (App.test.jsx); this runs on
 // Windows only (vite.config.js). Rules (REGRA_VISUAL; dialog standard 1.4.1, decisions 2 and 15): nothing outside the
 // box, the buttons of a row of one size, everything 20 px from the 4 edges (the x of the title 8 px)
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import App from './App.tsx';
@@ -206,6 +206,31 @@ describe('dialog layout in Edge', () => {
     expect(getComputedStyle(document.querySelector('.terms-bar .info')).color).toBe(getComputedStyle(document.body).color); // mode line: text color, as the other 3
     // the summary and showing lines already take their line (the found box does not move with the result), as Python and Zig
     expect(['.terms-summary', '.terms-result footer.info'].map((s) => Math.round(document.querySelector(s)?.getBoundingClientRect().height ?? 0) > 10)).toEqual([true, true]);
+  });
+
+  // 1.5.3: the found list keeps 220 px with tables found, with none and in a 720 px window, as Python, Rust and Zig (it was
+  // the width of the names up to 35%: 144 px at 720, collapsed with no table found; cubic 4907307733)
+  it('keeps the found list of the Advanced Search 220 px wide with and without tables found', async () => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    const found = { terms: ['A'], repeated: 0, hits: [{ term: 'A', table: 'RANGER_SOACCU', rows: 1 }], tables: [{ table: 'RANGER_SOACCU', rows: 1 }], notFound: [] };
+    let res = found;
+    mount('en', { SearchTerms: async () => res, TermRows: async () => ({ columns: ['ID', 'NAME'], rows: [[1, 'Alpha']], more: false }) });
+    await open(t);
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+    fireEvent.change(document.querySelector('.terms-text'), { target: { value: 'A' } });
+    const width = async (text) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+      await waitFor(() => expect(document.querySelector('.terms-summary').textContent).toMatch(text));
+      return Math.round(document.querySelector('.terms-hits .hits').getBoundingClientRect().width);
+    };
+    await page.viewport(1280, 800);
+    const seen = [await width(/1 table/)];
+    res = { ...found, hits: [], tables: [], notFound: ['A'] };
+    seen.push(await width(/0 tables/));
+    await page.viewport(720, 800);
+    res = found;
+    seen.push(await width(/1 table/));
+    expect(seen).toEqual([220, 220, 220]);
   });
 
   // 1.5.3: before a run the SQL result is the empty frame, as wide as the SQL box, as Python and Rust (it had an empty

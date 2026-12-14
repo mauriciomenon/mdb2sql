@@ -161,15 +161,12 @@ pub fn drawTermsResult(app: *App) void {
         var ob: [600]u8 = undefined;
         textSlice(i18n.fmt(&ob, "terms_only_in", .{app.db.table_names[ti]}));
     };
-    if (res.tables.len == 0) return;
+    if (res.tables.len == 0) return emptyFrames(); // nenhuma tabela achada: as molduras vazias ficam, como nas outras 3
     const count_h = ig.igGetFrameHeight() + st.*.ItemSpacing.y;
     const mid_h = @max(ig.igGetFrameHeight() * 3, ig.igGetContentRegionAvail().y - count_h);
-    // lista "tabela (n)", na largura do nome mais longo (ate 35% da aba)
-    var longest: f32 = 0;
+    // lista "tabela (n)" com 220 px antes e depois de pesquisar, como as outras 3 (1.5.3; era o nome mais longo, 160 px a 35%)
     var nb: [600]u8 = undefined;
-    for (res.tables) |hit| longest = @max(longest, rawWidth(std.fmt.bufPrint(&nb, "{s} ({d})", .{ app.db.table_names[hit.table], hit.rows }) catch ""));
-    // a celula da tabela das listras (list_rows) soma CellPadding.x de cada lado
-    const list_w = std.math.clamp(longest + 2 * (st.*.WindowPadding.x + st.*.CellPadding.x) + st.*.ScrollbarSize, 160, @max(160, ig.igGetContentRegionAvail().x * 0.35));
+    const list_w = px(220);
     widgets.pushPanelBorder();
     const tables = ig.igBeginChild_Str("##terms_tables", .{ .x = list_w, .y = mid_h }, ig.ImGuiChildFlags_Borders, 0);
     ig.igPopStyleColor(1);
@@ -180,9 +177,12 @@ pub fn drawTermsResult(app: *App) void {
             _ = ig.igTableNextColumn();
             ig.igPushID_Int(@intCast(i));
             if (selectable("##h", app.terms_hit == i, 0) and i != app.terms_hit) app.want_terms_page = i;
+            const hovered = ig.igIsItemHovered(0);
             ig.igPopID();
             ig.igSameLine(0, 0);
-            selectedText(app.terms_hit == i, std.fmt.bufPrint(&nb, "{s} ({d})", .{ app.db.table_names[hit.table], hit.rows }) catch app.db.table_names[hit.table]);
+            const label = std.fmt.bufPrint(&nb, "{s} ({d})", .{ app.db.table_names[hit.table], hit.rows }) catch app.db.table_names[hit.table];
+            if (hovered and rawWidth(label) > ig.igGetContentRegionAvail().x) tooltip(label); // nome mais largo que a lista: na dica
+            selectedText(app.terms_hit == i, label);
         }
     }
     ig.igEndChild();
@@ -212,8 +212,13 @@ pub fn drawTermsResult(app: *App) void {
 // Antes de pesquisar: a lista e a grade vazias, desenhadas como a pesquisa e os nao encontrados (e o Python), no lugar
 // delas com um resultado (abaixo da linha do resumo, acima da do "mostrando")
 fn emptyResult() void {
-    const st = ig.igGetStyle();
     ig.igDummy(.{ .x = 0, .y = ig.igGetTextLineHeight() }); // o lugar da linha do resumo
+    emptyFrames();
+}
+
+// A lista e a grade vazias com a moldura: antes de pesquisar e numa pesquisa que nao achou tabela (Copilot 4910034584)
+fn emptyFrames() void {
+    const st = ig.igGetStyle();
     const h = @max(ig.igGetFrameHeight() * 3, ig.igGetContentRegionAvail().y - (ig.igGetFrameHeight() + st.*.ItemSpacing.y));
     ig.igPushStyleColor_U32(ig.ImGuiCol_ChildBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1)); // a base da lista e da grade
     defer ig.igPopStyleColor(1);

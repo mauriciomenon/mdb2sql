@@ -459,7 +459,9 @@ pub const headerBottom = shim_table_header_bottom;
 // 1.5.3: as linhas entre as colunas param na ultima linha, como nas outras 3: o fundo da tabela cobre o resto da area
 // (chamar depois da ultima linha, antes do EndTable)
 pub fn endRows() void {
-    shim_table_end_rows(ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1));
+    // a base da tabela: a TableRowBg no claro (branca); no escuro ela e transparente e a base e o fundo da janela
+    const row_bg = ig.igGetStyle().*.Colors[ig.ImGuiCol_TableRowBg].w > 0;
+    shim_table_end_rows(ig.igGetColorU32_Col(if (row_bg) ig.ImGuiCol_TableRowBg else ig.ImGuiCol_WindowBg, 1));
 }
 
 // Dialogo com um botao so (Fechar/OK): Esc fecha sempre; Enter fecha so sem item em foco (na caixa de busca o Enter

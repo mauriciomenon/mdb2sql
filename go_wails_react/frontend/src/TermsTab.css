@@ -97,7 +97,7 @@
 
 .terms-hits .hits {
   flex: none;
-  max-width: 35%;
+  width: 220px; /* 1.5.3: 220 px before, with and without tables found and in a narrow window, as Python, Rust and Zig */
   overflow: auto;
   background: var(--list); /* the list in its frame, as the grid and as Rust, Python and Zig */
   border: 1px solid var(--border);
@@ -109,11 +109,7 @@
   margin-left: 0;
 }
 
-/* before a search: the empty list as wide as Rust's (220 px) and the empty grid frame with no scroll bar */
-.terms-hits .hits.empty {
-  width: 220px;
-}
-
+/* before a search: the empty grid frame with no scroll bar */
 .terms-hits .table-container.empty {
   overflow: hidden;
 }

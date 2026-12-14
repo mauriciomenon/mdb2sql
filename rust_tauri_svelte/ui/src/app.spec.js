@@ -1063,6 +1063,7 @@ test('Advanced Search report: name of the database and the tab, a folder for CSV
   await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'zz' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await waitFor(() => expect(document.querySelector('.terms-result h2')?.textContent).toMatch(/^0 of 1 term found/));
+  expect(document.querySelector('.found').textContent.trim()).toBe(''); // 1.5.3: a lista vazia, sem frase, como as outras 3
   await pick('File', 'Export');
   expect(menuItem('Advanced Search report').disabled).toBe(true);
   await closeMenus();

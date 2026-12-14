@@ -387,6 +387,8 @@ test "Z context menus: the box and the 29 px items of the menu bar" {
     // dono 13/12: os nao encontrados vazios nao sao entrada (sem cursor de texto nem clique), com termos selecionaveis
     try expectOrder("fn drawTerms(", &.{ "ig.igPushStyleVar_Float(ig.ImGuiStyleVar_DisabledAlpha, 1);", "ig.igBeginDisabled(nf.len == 0);", "\"##notfound\"", "ig.igEndDisabled();" });
     try expectOrder("fn emptyResult(", &.{ "\"##terms_tables\", .{ .x = px(220)", "ig.ImGuiChildFlags_Borders", "ig.igSameLine(0, px(8));", "\"##terms_grid\"", "ig.ImGuiChildFlags_Borders" }); // 220 px e 8 ate a grade, as 4
+    // 1.5.3: a lista com 220 px tambem com tabelas achadas e as molduras vazias numa pesquisa sem tabela, como as outras 3
+    try expectOrder("pub fn drawTermsResult(", &.{ "if (res.tables.len == 0) return emptyFrames();", "const list_w = px(220);", "\"##terms_tables\", .{ .x = list_w" });
 }
 
 // 1.5.3, como Go, Rust e Python: a linha de baixo do cabecalho com 2 px (o ImGui desenha 1) e as linhas entre as colunas
@@ -399,6 +401,8 @@ test "Z grids and table list: 2 px under the title, column lines end at the last
         try std.testing.expect(std.mem.indexOf(u8, shim, k) != null);
     // o TablePopBackgroundChannel pede uma coluna atual: depois do clipper (grade curta) dava o assert do ImSpan (14/12)
     try lacks(shim, &.{ "igTablePushBackgroundChannel", "igTablePopBackgroundChannel" });
+    // no escuro a TableRowBg e transparente: o fundo cobre com o da janela (14/12: as linhas seguiam la embaixo)
+    try expectOrder("pub fn endRows()", &.{ "Colors[ig.ImGuiCol_TableRowBg].w > 0", "ig.ImGuiCol_WindowBg" });
 }
 
 test "license: GPLv2 in About (three languages, item 18 b), LICENSE file is the GPL v2 text" {
