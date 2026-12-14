@@ -228,6 +228,8 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         ig.igPopStyleColor(1);
     }
 
+    widgets.headerBottom(); // a linha de baixo do cabecalho com 2 px (1.5.3)
+
     var changed: ?Sort = null;
     if (sort) |cur| if (ig.igTableGetSortSpecs()) |specs| if (specs.*.SpecsDirty) {
         specs.*.SpecsDirty = false;
@@ -304,6 +306,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
             }
         }
     }
+    widgets.endRows(); // as linhas entre as colunas param na ultima linha (1.5.3)
 
     // a grade da Pesquisa Avançada so tem as colunas da tabela (item 19 d): nada a pular ao copiar
     const skip: usize = 0;

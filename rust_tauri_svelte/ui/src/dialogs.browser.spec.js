@@ -171,6 +171,17 @@ test('the 3 boxes of the Advanced Search have the same height, 80 px at least', 
   expect([lines, ['terms-summary', 'not-found-title'].map((id) => getComputedStyle(document.getElementById(id)).fontWeight)]).toEqual([[true, true], ['400', '400']]);
 });
 
+// 1.5.3: antes de executar, a area do resultado e a moldura vazia da grade, da largura da caixa do SQL, como Python e Go
+// (aqui nao havia nada; o Zig so uma linha)
+test('the SQL tab shows the empty result frame before a run, as wide as the SQL box', async () => {
+  await page.viewport(1280, 800);
+  await openApp('en');
+  press(t('tabs.sql'), document.querySelector('[role="tablist"]'));
+  await frame();
+  const [box, result] = ['.sql textarea', '.grid-frame'].map((s) => document.querySelector(s)?.getBoundingClientRect());
+  expect(result && [result.left, result.right, result.top > box.bottom, result.height > 200].map((v) => (typeof v === 'number' ? Math.round(v) : v))).toEqual([Math.round(box.left), Math.round(box.right), true, true]);
+});
+
 test('every other dialog keeps 20 px from its borders and same-size buttons in a row', async () => {
   await page.viewport(1280, 800);
   const seen = {};

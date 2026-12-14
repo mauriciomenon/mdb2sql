@@ -208,6 +208,19 @@ describe('dialog layout in Edge', () => {
     expect(['.terms-summary', '.terms-result footer.info'].map((s) => Math.round(document.querySelector(s)?.getBoundingClientRect().height ?? 0) > 10)).toEqual([true, true]);
   });
 
+  // 1.5.3: before a run the SQL result is the empty frame, as wide as the SQL box, as Python and Rust (it had an empty
+  // title strip; Zig only a line)
+  it('shows the SQL result as an empty frame before a run, as wide as the SQL box', async () => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    await page.viewport(1280, 800);
+    mount('en');
+    await open(t);
+    fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+    const [box, frame] = ['.sql-bar textarea', '.table-container'].map((s) => document.querySelector(s));
+    const [b, f] = [box, frame].map((e) => e.getBoundingClientRect());
+    expect([frame.querySelector('table'), Math.round(f.left), Math.round(f.right), f.top > b.bottom, getComputedStyle(frame).borderTopWidth]).toEqual([null, Math.round(b.left), Math.round(b.right), true, '1px']);
+  });
+
   it('draws the boxes of the dialogs at 13 px and the exit question at 580 px with one line of text', async () => {
     const t = (key, ...args) => translate('es', key, ...args);
     mount('es', { PendingConversion: async () => 'mdb2sql_test.accdb' });

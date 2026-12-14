@@ -554,7 +554,15 @@ pub const App = struct {
         const dsql = widgets.dividerLine("##sql_div");
         if (dsql != 0) app.sql_box_h = @max(100, app.sql_box_h + dsql / px(1));
         // como o Python: SQL, Executar com a mensagem e o resultado (sem filtro nem Colunas na aba)
-        const g = if (app.result) |*x| x else return;
+        const g = if (app.result) |*x| x else {
+            // 1.5.3: antes de executar (e depois de um erro), a moldura vazia da grade, como as outras 3 (era so a divisoria)
+            ig.igPushStyleColor_U32(ig.ImGuiCol_ChildBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1));
+            widgets.pushPanelBorder();
+            _ = ig.igBeginChild_Str("##result_empty", .{ .x = 0, .y = -ig.igGetStyle().*.ItemSpacing.y }, ig.ImGuiChildFlags_Borders, 0);
+            ig.igEndChild();
+            ig.igPopStyleColor(2);
+            return;
+        };
         _ = drawGrid("##result", g, null, &app.result_sel, null, .hide, &app.prefs, tr("sql_result"), 0, null, 1);
     }
 

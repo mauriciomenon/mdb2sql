@@ -451,6 +451,16 @@ pub fn endDialog() void {
 }
 extern fn shim_nav_rect(min: *ig.ImVec2, max: *ig.ImVec2, clip_min: *ig.ImVec2, clip_max: *ig.ImVec2) bool;
 extern fn shim_table_cell_padding_x() f32;
+extern fn shim_table_header_bottom() void;
+extern fn shim_table_end_rows(bg: ig.ImU32) void;
+
+// 1.5.3, como Go, Rust e Python: a linha de baixo do cabecalho com 2 px (chamar logo depois das celulas dele)
+pub const headerBottom = shim_table_header_bottom;
+// 1.5.3: as linhas entre as colunas param na ultima linha, como nas outras 3: o fundo da tabela cobre o resto da area
+// (chamar depois da ultima linha, antes do EndTable)
+pub fn endRows() void {
+    shim_table_end_rows(ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1));
+}
 
 // Dialogo com um botao so (Fechar/OK): Esc fecha sempre; Enter fecha so sem item em foco (na caixa de busca o Enter
 // so filtra; um botao com foco e acionado pela navegacao do Dear ImGui)

@@ -78,6 +78,30 @@ bool shim_table_scrolls_x(ImGuiID id) {
     return table && table->InnerWindow && table->InnerWindow->ScrollbarX;
 }
 
+// 1.5.3, como Go, Rust e Python: chamada logo depois das celulas do cabecalho, a linha de baixo dele com 2 px (o ImGui
+// desenha 1); chamada depois da ultima linha (antes do EndTable), o fundo `bg` da tabela da ultima linha ate o fim da
+// area, por cima das linhas entre as colunas que o ImGui desce ate la (as outras 3 param na ultima linha)
+void shim_table_header_bottom(void) {
+    ImGuiTable *table = igGetCurrentTable();
+    if (!table) return;
+    igTablePushBackgroundChannel();
+    ImDrawList_AddRectFilled(igGetWindowDrawList(), (ImVec2){table->BorderX1, table->RowPosY2 - 1},
+                             (ImVec2){table->BorderX2, table->RowPosY2}, table->BorderColorStrong, 0, 0);
+    igTablePopBackgroundChannel();
+}
+void shim_table_end_rows(ImU32 bg) {
+    ImGuiTable *table = igGetCurrentTable();
+    if (!table) return;
+    float y = table->RowPosY2; // a linha aberta (sem clipper) termina aqui ou embaixo do conteudo dela, como no TableEndRow
+    if (table->IsInsideRow && igGetCurrentWindow()->DC.CursorMaxPos.y + table->RowCellPaddingY > y)
+        y = igGetCurrentWindow()->DC.CursorMaxPos.y + table->RowCellPaddingY;
+    const ImRect clip = table->InnerClipRect;
+    if (y + 1 >= clip.Max.y) return;
+    igTablePushBackgroundChannel();
+    ImDrawList_AddRectFilled(igGetWindowDrawList(), (ImVec2){clip.Min.x, y + 1}, clip.Max, bg, 0, 0);
+    igTablePopBackgroundChannel();
+}
+
 // A tabela `id` ainda ajusta a largura de alguma coluna (1a vez, outra tabela, Ajustar coluna): o ImGui mede so as
 // celulas desenhadas, entao nesses quadros quem chama desenha todas as linhas (o clipper desenhava so as da tela)
 bool shim_table_fitting(ImGuiID id) {

@@ -39,6 +39,9 @@
         </div>
         {#if sqlResult?.columns.length}
           <Grid bind:this={grid} bind:selected={cell} table={sqlResult} columns={sqlResult.columns} rows={sqlResult.rows} label={t('sql.result')} emptyText={t('sql.noRows')} {t} {nullText} onstatus={showStatus} onerror={showError} />
+        {:else}
+          <!-- 1.5.3: antes de executar, a moldura vazia da grade, como Python e Go (e a Pesquisa Avancada) -->
+          <div class="grid-frame" aria-hidden="true"></div>
         {/if}
 
 <style>
@@ -58,6 +61,14 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+
+  /* a grade vazia (sem resultado): a moldura da grade (Grid.svelte .grid), como na Pesquisa Avancada */
+  .grid-frame {
+    flex: 1;
+    background: var(--list);
+    border: 1px solid var(--border);
+    border-radius: 4px;
   }
 
   .sql textarea {

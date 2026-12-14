@@ -380,11 +380,23 @@ test "Z context menus: the box and the 29 px items of the menu bar" {
     try expectOrder("fn drawTerms(", &.{ "\"terms_lines\"", "const mode_h = @max(frame,", "+ (mode_h - frame);", "\"##terms\"", "textSlice(mode);" });
     // dono 13/12: antes de pesquisar a lista e a grade aparecem vazias, com a moldura, como as outras duas caixas (as 4)
     try expectOrder("pub fn drawTermsResult(", &.{"if (app.terms_res) |*x| x else return emptyResult();"});
+    // 1.5.3: o SQL antes de executar mostra a moldura vazia da grade, como as outras 3 (era so a divisoria)
+    try expectOrder("fn drawSql(", &.{ "const g = if (app.result) |*x| x else {", "\"##result_empty\", .{ .x = 0, .y = -ig.igGetStyle().*.ItemSpacing.y }, ig.ImGuiChildFlags_Borders", "\"##result\"" });
     // 1.5.3: o painel de tabelas sem a moldura externa (a lista a x=16, como as outras 3) e 16 px ate o conteudo
     try expectOrder("const tables = ig.igBeginChild_Str(\"##tables\"", &.{ "ig.ImGuiChildFlags_ResizeX, 0);", "ig.igSameLine(0, px(16));", "\"##content\"" });
     // dono 13/12: os nao encontrados vazios nao sao entrada (sem cursor de texto nem clique), com termos selecionaveis
     try expectOrder("fn drawTerms(", &.{ "ig.igPushStyleVar_Float(ig.ImGuiStyleVar_DisabledAlpha, 1);", "ig.igBeginDisabled(nf.len == 0);", "\"##notfound\"", "ig.igEndDisabled();" });
     try expectOrder("fn emptyResult(", &.{ "\"##terms_tables\", .{ .x = px(220)", "ig.ImGuiChildFlags_Borders", "ig.igSameLine(0, px(8));", "\"##terms_grid\"", "ig.ImGuiChildFlags_Borders" }); // 220 px e 8 ate a grade, as 4
+}
+
+// 1.5.3, como Go, Rust e Python: a linha de baixo do cabecalho com 2 px (o ImGui desenha 1) e as linhas entre as colunas
+// so ate a ultima linha (o ImGui desce ate o fim da area), na grade e na lista de tabelas
+test "Z grids and table list: 2 px under the title, column lines end at the last row" {
+    try expectOrder("pub fn drawGrid(", &.{ "ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers", "widgets.headerBottom();", "ImGuiListClipper_Step(clipper)", "widgets.endRows();", "\"##copy\"" });
+    try expectOrder("ig.igBeginTable(\"##tbl\"", &.{ "tr(\"col_rows\"), false, null);", "widgets.headerBottom();", "for (app.table_order.items) |i|", "widgets.endRows();" });
+    const shim = @embedFile("shim.c");
+    for ([_][]const u8{ "void shim_table_header_bottom(void)", "table->RowPosY2 - 1", "void shim_table_end_rows(ImU32 bg)", "igTablePushBackgroundChannel();" }) |k|
+        try std.testing.expect(std.mem.indexOf(u8, shim, k) != null);
 }
 
 test "license: GPLv2 in About (three languages, item 18 b), LICENSE file is the GPL v2 text" {
@@ -657,7 +669,7 @@ test "owner 10/12: control border on buttons and text boxes, panel border on fra
         if (!pushed) std.debug.print("no panel border before: {s}\n", .{line});
         try std.testing.expect(pushed);
     }
-    try std.testing.expectEqual(21, sites); // 1.5.3: + a lista e a grade vazias da Pesquisa (emptyResult), - a moldura externa do painel de tabelas
+    try std.testing.expectEqual(22, sites); // 1.5.3: + a lista e a grade vazias da Pesquisa (emptyResult), - a moldura externa do painel de tabelas, + o resultado vazio do SQL
     // a caixa do Linhas e um controle: sem a borda do ImGui (a de painel, posta para a lista), com a de controle por cima
     try expectOrder("fn drawData(", &.{ "ig.igPushStyleVar_Float(ig.ImGuiStyleVar_FrameBorderSize, 0);", "ig.igBeginCombo(\"##limit\",", "ig.ImDrawList_AddRect(dl, at, .{ .x = at.x + combo_w, .y = at.y + fh }, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1)," });
     // dono 10/12: 16 px dos lados nas 4 (painel das tabelas, grade, barra de cima, caixa da barra de status): a margem da

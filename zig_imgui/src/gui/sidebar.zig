@@ -80,6 +80,7 @@ pub fn drawTables(app: *App) void {
     if (ig.igTableSetColumnIndex(1)) {
         _ = columnHeader(tr("col_rows"), false, null);
     }
+    widgets.headerBottom(); // a linha de baixo do cabecalho com 2 px, como a grade (1.5.3)
     // Exibir > Ir para a lista de tabelas: foco na tabela escolhida (ou na primeira), como nas outras 3; nao no filtro
     const shown = app.table_order.items;
     const in_list = if (app.selected) |s| std.mem.indexOfScalar(usize, shown, s) != null else false;
@@ -143,4 +144,5 @@ pub fn drawTables(app: *App) void {
             selectedText(chosen, n);
         }
     }
+    widgets.endRows(); // a linha entre Tabela e Linhas para na ultima tabela (1.5.3)
 }

@@ -272,7 +272,8 @@ export function TableView({ app }: { app: AppCtx }) {
           ) : (
             <p className="empty">{t('sidebar.noMatch')}</p>
           ))
-        ) : (
+        ) : view === 'sql' && !result ? null : (
+          // 1.5.3: before a run the SQL result is the empty frame, as Python and Rust (it had an empty title strip)
           <Grid app={app} />
         )}
         {view === 'data' && !searchAll && gridRows.length === 0 && <p className="empty">{narrowed ? t('empty.noFilterMatch') : t('empty.noRows')}</p>}
