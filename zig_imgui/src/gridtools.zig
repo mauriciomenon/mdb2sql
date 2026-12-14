@@ -293,19 +293,19 @@ fn cutUtf8(s: []const u8, max: usize) []const u8 {
     return s[0..end];
 }
 
-// Rotulo do botao de um filtro ativo: "SIGLA = 'U9A'  x" / "SIGLA IS NULL  x", inteiro como nas outras 3 (1.5.3: o
-// valor era cortado em 40 bytes com "..."). "###f" fixa o ID do botao do ImGui.
+// Texto do botao de um filtro ativo: "SIGLA = 'U9A'  x" / "SIGLA IS NULL  x", inteiro como nas outras 3 (1.5.3: o
+// valor era cortado em 40 bytes com "..."). E texto, nao rotulo do ImGui: a aba Dados o desenha por cima de um botao
+// sem rotulo, e um "##" do valor aparece (num rotulo ele cortava o resto).
 // shortcut: a value past `buf` is cut to fit it on a whole UTF-8 character, no "..." (the Data tab gives 1 KiB: a chip
 // wider than any screen); a bigger buffer if a screen ever shows the end
-// shortcut: a value holding "##" shows cut at that point (ImGui label rule), escape it if that ever matters
 pub fn filterLabel(buf: []u8, f: query.Criterion) [:0]const u8 {
-    const fixed = " IS NULL  x###f".len + 1; // o texto fixo mais longo e o 0 do fim
+    const fixed = " IS NULL  x".len + 1; // o texto fixo mais longo e o 0 do fim
     const column = cutUtf8(f.column, buf.len / 2);
     const value = cutUtf8(f.value, buf.len -| (column.len + fixed));
     return (if (f.op == .is_null)
-        std.fmt.bufPrintSentinel(buf, "{s} IS NULL  x###f", .{column}, 0)
+        std.fmt.bufPrintSentinel(buf, "{s} IS NULL  x", .{column}, 0)
     else
-        std.fmt.bufPrintSentinel(buf, "{s} = '{s}'  x###f", .{ column, value }, 0)) catch "filter  x###f";
+        std.fmt.bufPrintSentinel(buf, "{s} = '{s}'  x", .{ column, value }, 0)) catch "filter  x";
 }
 
 // Texto na tela de um DOUBLE/FLOAT inteiro sem a parte decimal ("2316.0" -> "2316"), igual a stack Go; o resto
@@ -472,18 +472,19 @@ test "right-click filters: exact value or NULL, no repeats, the list owns the va
 
 test "filter button label: value quoted, NULL, long value cut on a whole UTF-8 character" {
     var buf: [200]u8 = undefined;
-    try t.expectEqualStrings("SIGLA = 'U9A'  x###f", filterLabel(&buf, .{ .column = "SIGLA", .op = .exact, .value = "U9A" }));
-    try t.expectEqualStrings("SIGLA IS NULL  x###f", filterLabel(&buf, .{ .column = "SIGLA", .op = .is_null }));
-    try t.expectEqualStrings("S = ''  x###f", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = "" }));
-    // 1.5.3: o valor inteiro, como nas outras 3 (era cortado em 40 bytes com "...")
+    try t.expectEqualStrings("SIGLA = 'U9A'  x", filterLabel(&buf, .{ .column = "SIGLA", .op = .exact, .value = "U9A" }));
+    try t.expectEqualStrings("SIGLA IS NULL  x", filterLabel(&buf, .{ .column = "SIGLA", .op = .is_null }));
+    try t.expectEqualStrings("S = ''  x", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = "" }));
+    // 1.5.3: o valor inteiro, como nas outras 3 (era cortado em 40 bytes com "..."), tambem com "##" (era o fim do rotulo)
     const a39 = "abcdefghijklmnopqrstuvwxyzabcdefghijklm";
     try t.expectEqual(39, a39.len);
-    try t.expectEqualStrings("S = '" ++ a39 ++ "Çb'  x###f", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = a39 ++ "Çb" }));
+    try t.expectEqualStrings("S = '" ++ a39 ++ "Çb'  x", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = a39 ++ "Çb" }));
+    try t.expectEqualStrings("S = 'A##B###C'  x", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = "A##B###C" }));
     const e30 = "éééééééééééééééééééééééééééééé"; // 30 x 2 bytes
-    try t.expectEqualStrings("S = '" ++ e30 ++ "'  x###f", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = e30 }));
-    // maior que o buffer: cabe nele (200 - 1 - 16 = 183 bytes), cortado entre dois "é", nunca no meio de um
+    try t.expectEqualStrings("S = '" ++ e30 ++ "'  x", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = e30 }));
+    // maior que o buffer: cabe nele (200 - 1 - 12 = 187 bytes), cortado entre dois "é", nunca no meio de um
     const e120 = e30 ++ e30 ++ e30 ++ e30;
-    try t.expectEqualStrings("S = '" ++ e120[0..182] ++ "'  x###f", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = e120 }));
+    try t.expectEqualStrings("S = '" ++ e120[0..186] ++ "'  x", filterLabel(&buf, .{ .column = "S", .op = .exact, .value = e120 }));
 }
 
 const t = std.testing;

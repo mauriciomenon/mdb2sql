@@ -263,8 +263,9 @@ test "item 13 f: every button has the height of its line (none taller to show hi
         const line = rest[0 .. std.mem.indexOfScalar(u8, rest, '\n') orelse rest.len];
         try std.testing.expect(std.mem.indexOf(u8, line, ".y = 0 }") != null);
     }
-    // dono 14/12: os botoes dos dialogos passam pelo sizedButton (o foco deles e a borda mais forte), o ig.igButton so la
-    try std.testing.expect(n == 2 and std.mem.count(u8, ui, "sizedButton(") > 5);
+    // dono 14/12: os botoes dos dialogos passam pelo sizedButton (o foco deles e a borda mais forte); o ig.igButton so
+    // la, no widgets.button e no chip de filtro da aba Dados (texto por cima, fora de dialogo)
+    try std.testing.expect(n == 3 and std.mem.count(u8, ui, "sizedButton(") > 5);
     // os segmentos tem a altura do quadro; o preenchimento so muda (1.4.1 c, mockup v8) no vertical da barra de menu
     // (30 px) e das abas (33 px), tirado logo depois de cada Begin: nunca chega a um botao (a caixa de marcar da grade,
     // que tirava o preenchimento, e desenhada desde a 1.5.2: smallCheckbox). Dono 10/12: e na linha de baixo da aba
@@ -643,7 +644,8 @@ test "review 1.4.1: the report state covers Export..., Copy Data and Save; SQL t
     try expectOrder("fn insertTemplate(", &.{ "query.withTemplate(", "app.focus_sql = true;" });
     try expectOrder("fn drawTerms(", &.{ "\"terms_mode\"", "\"terms_lines\"", "tr(\"match_whole\")", "tr(\"scope_all\")", "sizedButton(tr(\"terms_clear\"), bw, false)" });
     // setas de pagina na largura delas, neutras (false = sem o azul do primary; dono 10/12: altura da linha de baixo)
-    for ([_][]const u8{ "if (button(chip))", "widgets.sizedButton(prev_l, arrow_w, false)", "widgets.sizedButton(next_l, arrow_w, false)", "if (button(tr(\"columns_button\")))" }) |s|
+    // o chip de filtro: botao comum sem rotulo e o texto por cima (um "##" do valor nao corta o texto, 1.5.3)
+    for ([_][]const u8{ "if (ig.igButton(\"##filter\", .{ .x = chip_w, .y = 0 }))", "chip.ptr, chip.ptr + chip.len);", "widgets.sizedButton(prev_l, arrow_w, false)", "widgets.sizedButton(next_l, arrow_w, false)", "if (button(tr(\"columns_button\")))" }) |s|
         try std.testing.expect(std.mem.indexOf(u8, ui, s) != null);
 }
 

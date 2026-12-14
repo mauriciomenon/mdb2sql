@@ -116,16 +116,21 @@ pub fn drawData(app: *App) void {
     // contagem com as paginas ◀ ▶ (item 13 h). Nada acima da grade.
     // Filtros ativos: um botao por filtro (clicar remove) e Limpar filtros; o que nao cabe desce de linha
     const filters_l = tr("filters_label");
+    const pad = ig.igGetStyle().*.FramePadding;
     for (app.filters.items, 0..) |f, i| {
         var label: [1024]u8 = undefined; // o valor inteiro (gridtools.filterLabel)
         const chip = dbm.gridtools.filterLabel(&label, f);
+        const chip_w = widgets.rawWidth(chip) + 2 * pad.x;
         if (i == 0) {
             ig.igAlignTextToFramePadding();
             ig.igTextDisabled("%s", filters_l.ptr);
         }
-        _ = sameLineIfFits(buttonWidth(chip), -1);
+        _ = sameLineIfFits(chip_w, -1);
         ig.igPushID_Int(@intCast(i));
-        if (button(chip)) app.want_unfilter = i;
+        // o texto por cima de um botao sem rotulo: num rotulo do ImGui um "##" do valor cortaria o resto
+        if (ig.igButton("##filter", .{ .x = chip_w, .y = 0 })) app.want_unfilter = i;
+        const chip_at = ig.igGetItemRectMin();
+        ig.ImDrawList_AddText_Vec2(ig.igGetWindowDrawList(), .{ .x = chip_at.x + pad.x, .y = chip_at.y + pad.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), chip.ptr, chip.ptr + chip.len);
         itemTooltip(tr("remove_filter"));
         ig.igPopID();
     }
