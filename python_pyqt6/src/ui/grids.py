@@ -10,7 +10,7 @@ from shared.i18n import tr
 from shared.tsv import rows_to_tsv
 from ui import theme
 from ui.table_model import COPY_ROLE, SORT_ROLE, TableModel
-from ui.widgets import SelectionTextDelegate, SortHeader
+from ui.widgets import GridView, SelectionTextDelegate, SortHeader
 
 
 MAX_COLUMN_WIDTH = 1200  # trava de seguranca: abaixo disso nenhum valor nem nome de coluna e cortado
@@ -26,7 +26,7 @@ class Grids:
         proxy.setSortRole(SORT_ROLE)
         proxy.setSortCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
 
-        view = QTableView()
+        view = GridView()  # 1.5.3: listras e linhas ate a borda depois da ultima coluna
         self._t(view.setAccessibleName, name)
         view.setModel(proxy)
         view.setAlternatingRowColors(True)

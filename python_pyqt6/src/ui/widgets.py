@@ -6,7 +6,7 @@
 
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QContextMenuEvent, QFontMetrics, QKeySequence, QMouseEvent, QPainter, QPalette, QPen
-from PyQt6.QtWidgets import QApplication, QHeaderView, QLabel, QLayout, QLayoutItem, QLineEdit, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionFrame, QStyleOptionViewItem, QTabBar, QWidget
+from PyQt6.QtWidgets import QApplication, QHeaderView, QLabel, QLayout, QLayoutItem, QLineEdit, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionFrame, QStyleOptionViewItem, QTableView, QTabBar, QWidget
 
 from ui import theme
 
@@ -312,7 +312,38 @@ class SortHeader(QHeaderView):
 
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt)
         super().paintEvent(event)
+        painter, end = QPainter(self.viewport()), self.length() - self.offset()
+        if self.count() > self.hiddenSectionCount() and end < self.width():
+            # 1.5.3: depois da ultima coluna o titulo continua ate a borda (fundo e linha de baixo), como Go, Rust e Zig
+            palette, bottom = self.palette(), self.height() - 2
+            painter.fillRect(end, 0, self.width() - end, bottom, palette.color(QPalette.ColorRole.Button))
+            painter.fillRect(end, bottom, self.width() - end, 2, palette.color(QPalette.ColorRole.Mid))
         if self.hasFocus() and self.count():
-            painter = QPainter(self.viewport())
             painter.setPen(self.palette().color(QPalette.ColorRole.Accent))
             painter.drawRect(self.sectionViewportPosition(self.focus_section) + 1, 1, self.sectionSize(self.focus_section) - 3, self.height() - 4)
+
+
+class GridView(QTableView):
+    """Grade das abas (1.5.3): depois da ultima coluna as listras e a linha de cada linha continuam ate a borda, como Go,
+    Rust e Zig (o Qt so pinta as celulas)."""
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt)
+        super().paintEvent(event)
+        columns, rows, area = self.horizontalHeader(), self.verticalHeader(), self.viewport().rect()
+        end, first = columns.length() - columns.offset(), rows.visualIndexAt(0)
+        if end >= area.width() or first < 0:
+            return
+        option = QStyleOptionViewItem()
+        self.initViewItemOption(option)
+        line = QColor.fromRgba(self.style().styleHint(QStyle.StyleHint.SH_Table_GridLineColor, option, self) & 0xFFFFFFFF)
+        painter, stripe = QPainter(self.viewport()), self.palette().color(QPalette.ColorRole.AlternateBase)
+        for visual in range(first, rows.count()):  # a listra pelo indice visual, como o QTableView
+            row = rows.logicalIndex(visual)
+            top, height = rows.sectionViewportPosition(row), rows.sectionSize(row)
+            if top >= area.height():
+                break
+            if rows.isSectionHidden(row):
+                continue
+            if visual & 1 and self.alternatingRowColors():
+                painter.fillRect(end, top, area.width() - end, height - 1, stripe)
+            painter.fillRect(end, top + height - 1, area.width() - end, 1, line)

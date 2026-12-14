@@ -2236,6 +2236,23 @@ def test_tables_panel_fits_the_name_and_the_rows_column(qtbot, tmp_path: Path, r
     assert tree.header().sectionSize(1) >= rows  # coluna Linhas inteira
 
 
+def test_the_grid_title_stripes_and_lines_go_to_the_edge(qtbot, window: MainWindow) -> None:
+    # 1.5.3: Go, Rust e Zig: depois da ultima coluna o titulo (fundo e linha de baixo), as listras e as linhas continuam
+    # ate a borda; o Python parava na ultima coluna
+    _select_table(qtbot, window, "people")
+    qtbot.waitUntil(lambda: window.data_proxy.rowCount() >= 2, timeout=10000)
+    theme.apply(False)
+    QApplication.processEvents()
+    view, colors = window.data_table, theme.COLORS[False]
+    header, rows = view.horizontalHeader(), view.verticalHeader()
+    x = header.length() + 20
+    assert x < view.viewport().width()
+    title, body = header.grab().toImage(), view.viewport().grab().toImage()
+    assert [title.pixelColor(x, y).name() for y in (header.height() // 2, header.height() - 1)] == [colors["surface"], colors["border"]]
+    tops = [rows.sectionViewportPosition(row) for row in (0, 1)]
+    assert [body.pixelColor(x, y).name() for y in (tops[0] + 2, tops[1] + 2, tops[1] + rows.sectionSize(1) - 1)] == [colors[k] for k in ("list", "row_alt", "line")]
+
+
 def test_the_table_list_gives_the_rest_to_the_name_as_go_rust_and_zig(qtbot, window: MainWindow) -> None:
     # 1.5.3: Linhas na largura da contagem e o nome com o resto ate a borda (o Python tinha o nome justo e Linhas larga);
     # nome mais longo que o painel: a coluna na largura dele e rolagem horizontal, nunca cortado
