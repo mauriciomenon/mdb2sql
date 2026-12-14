@@ -107,15 +107,30 @@ def is_test_file(path: str) -> bool:
     return in_test_dir(path)
 
 
+def rust_test_items(text: str) -> str:
+    """The #[cfg(test)] items of a Rust source, each cut where its braces close (an item ended by ";" has none)."""
+    # shortcut: a lone "{" or "}" inside a string of the test module moves its end; a lexer if that ever happens
+    parts = []
+    start = text.find("#[cfg(test)]")
+    while start >= 0:
+        brace, semi = text.find("{", start), text.find(";", start)
+        end = start + 1  # an item ended by ";" (use, const, mod x;) holds no assert
+        if brace >= 0 and not 0 <= semi < brace:
+            depth, end = 0, len(text)
+            for i in range(brace, len(text)):
+                depth += {"{": 1, "}": -1}.get(text[i], 0)
+                if depth == 0:
+                    end = i + 1
+                    break
+            parts.append(text[start:end])
+        start = text.find("#[cfg(test)]", end)
+    return "\n".join(parts)
+
+
 def assert_text(path: str, text: str) -> str:
     """The part of a test file whose asserts count. Rust sources hold production asserts too: outside the test folders
-    only the test module counts (Zig counts std.testing.expect, which only tests call)."""
-    # shortcut: a #[cfg(test)] module that is not the last item also counts the production asserts after it; match
-    # its braces if that ever gives a false alarm
-    if language(path) == "rust" and not in_test_dir(path):
-        start = text.find("#[cfg(test)]")
-        return text[start:] if start >= 0 else ""
-    return text
+    only the #[cfg(test)] items count (Zig counts std.testing.expect, which only tests call)."""
+    return rust_test_items(text) if language(path) == "rust" and not in_test_dir(path) else text
 
 
 def test_names(path: str, text: str) -> set[str]:
@@ -238,8 +253,9 @@ def self_test() -> None:
         ),
         "src/lib.rs": (
             (
-                "fn f(x: bool) {\n    assert!(x);\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn adds() {\n"
-                "        assert_eq!(1, 1);\n    }\n}\n"
+                "fn f(x: bool) {\n    assert!(x);\n}\n#[cfg(test)]\nuse std::fmt;\n#[cfg(test)]\nmod tests {\n"
+                '    #[test]\n    fn adds() {\n        assert_eq!(format!("{}", 1), "1");\n    }\n}\n'
+                "fn g(y: bool) {\n    assert!(y);\n}\n"
             ),
             {"adds"},
             1,
