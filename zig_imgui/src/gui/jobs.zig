@@ -239,10 +239,7 @@ pub fn apply(app: *App, result: worker.Out) void {
                 app.result = g;
                 out.result = null;
                 app.result_sql = app.slot.req.sql;
-                if (g.truncated)
-                    app.sql_msg.set(false, "sql_more_rows", .{ g.rows.len, g.rows.len })
-                else
-                    app.sql_msg.setText(false, sqlRowsCols(&app.sql_msg.buf, g.rows.len, g.columns.len));
+                app.sql_msg.setText(false, sqlRowsCols(&app.sql_msg.buf, g.rows.len, g.columns.len, g.truncated));
             }
         },
         .terms => {
@@ -371,8 +368,10 @@ pub fn takeTable(app: *App, out: *worker.Out, search: []const u8) void {
 }
 
 // Resultado do SQL: "3 linhas, 1 coluna" (cada contagem com o seu plural)
-fn sqlRowsCols(buf: []u8, rows: usize, cols: usize) []const u8 {
+fn sqlRowsCols(buf: []u8, rows: usize, cols: usize, more: bool) []const u8 {
     var rb: [48]u8 = undefined;
     var cb: [48]u8 = undefined;
-    return std.fmt.bufPrint(buf, "{s}, {s}", .{ i18n.fmtCount(&rb, "sql_rows", rows, .{rows}), i18n.fmtCount(&cb, "sql_cols", cols, .{cols}) }) catch "";
+    // no limite de linhas: "100+ linhas, 3 colunas", como nas outras 3 (1.5.3)
+    const rows_text = if (more) i18n.fmt(&rb, "sql_more_rows", .{rows}) else i18n.fmtCount(&rb, "sql_rows", rows, .{rows});
+    return std.fmt.bufPrint(buf, "{s}, {s}", .{ rows_text, i18n.fmtCount(&cb, "sql_cols", cols, .{cols}) }) catch "";
 }

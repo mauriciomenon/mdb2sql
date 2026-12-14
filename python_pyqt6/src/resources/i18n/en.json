@@ -193,6 +193,7 @@
   "status.sql_done": "Statement executed (no result rows)",
   "sql.rows": "{count} rows",
   "sql.rows_one": "{count} row",
+  "sql.rows_more": "{count}+ rows",
   "sql.columns": "{count} columns",
   "sql.columns_one": "{count} column",
   "status.sql_error": "SQL query error: {message}",

@@ -193,6 +193,7 @@
   "status.sql_done": "Comando executado (sem linhas de resultado)",
   "sql.rows": "{count} linhas",
   "sql.rows_one": "{count} linha",
+  "sql.rows_more": "{count}+ linhas",
   "sql.columns": "{count} colunas",
   "sql.columns_one": "{count} coluna",
   "status.sql_error": "Erro na consulta SQL: {message}",

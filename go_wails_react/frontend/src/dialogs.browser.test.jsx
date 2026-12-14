@@ -247,6 +247,21 @@ describe('dialog layout in Edge', () => {
     expect([frame.querySelector('table'), Math.round(f.left), Math.round(f.right), f.top > b.bottom, getComputedStyle(frame).borderTopWidth]).toEqual([null, Math.round(b.left), Math.round(b.right), true, '1px']);
   });
 
+  // 1.5.3 (Opus and OpenCode reviews 14/12): the count beside Run is the same in the 4 ("100+ rows, 3 columns" at the
+  // limit, it was "(limit 100)"), in the text color and inside a 720 px window (the row did not wrap)
+  it('keeps the SQL count beside Run inside a 720 px window, in the text color', async () => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    await page.viewport(704, 761);
+    const columns = ['ALPHA_LONG_NAME', 'BETA_LONG_NAME', 'GAMMA_LONG_NAME'];
+    mount('en', { RunQuery: async () => ({ columns, rows: Array.from({ length: 100 }, (_, i) => [i, i, i]), more: true }) });
+    await open(t);
+    fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+    fireEvent.change(screen.getByLabelText('SQL'), { target: { value: 'select 1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const count = await waitFor(() => document.querySelector('.sql-info') ?? Promise.reject(new Error('no count')));
+    expect([count.textContent, getComputedStyle(count).color === getComputedStyle(document.body).color, count.getBoundingClientRect().right <= innerWidth - 16]).toEqual(['100+ rows, 3 columns', true, true]);
+  });
+
   it('draws the boxes of the dialogs at 13 px and the exit question at 580 px with one line of text', async () => {
     const t = (key, ...args) => translate('es', key, ...args);
     mount('es', { PendingConversion: async () => 'mdb2sql_test.accdb' });

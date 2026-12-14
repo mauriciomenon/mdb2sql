@@ -63,6 +63,11 @@
     gap: 8px;
   }
 
+  /* o resultado do lado do Executar na cor do texto, como as outras 3 (a .table-bar e apagada) */
+  .table-bar > span:not(.sql-error) {
+    color: var(--text);
+  }
+
   /* a grade vazia (sem resultado): a moldura da grade (Grid.svelte .grid), como na Pesquisa Avancada */
   .grid-frame {
     flex: 1;

@@ -7,7 +7,7 @@ from PyQt6.QtGui import QTextCursor
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPlainTextEdit, QSplitter, QToolButton, QVBoxLayout, QWidget
 
 from backend.sql_templates import sql_templates
-from shared.i18n import counted, tr
+from shared.i18n import counted, num, tr
 from ui.table_model import TableModel
 from ui.top_bar import CONTROL_HEIGHT, bar_width
 
@@ -124,21 +124,19 @@ class SqlTab:
         self.sql_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)  # volta para a ordem do backend
         self._fit_columns(self.sql_table)
         self.sql_query = query if columns else None
-        if not columns:
-            message = tr("status.sql_done")
-        elif more:
-            message = counted("status.sql_first", len(rows))
-        else:  # 1.5.3: "3 linhas, 3 colunas", como Rust e Zig (era "Resultado SQL: 3 linhas")
-            message = f"{counted('sql.rows', len(rows))}, {counted('sql.columns', len(columns))}"
+        # 1.5.3, igual nas 4: "3 linhas, 3 colunas"; no limite "100+ linhas, 3 colunas"; sem colunas "0 linhas, 0 colunas"
+        found = tr("sql.rows_more", count=num(len(rows))) if more else counted("sql.rows", len(rows))
+        message = f"{found}, {counted('sql.columns', len(columns))}"
         # deu certo: o erro da consulta anterior sai da linha do botao e da barra de baixo (igual nas 4 versoes)
         if self._sql_error:
             if self._latest["error"] == self._sql_error:
                 self._latest["error"] = ""
             if self._sql_error_unread:
                 self._unread["error"] = max(0, self._unread["error"] - 1)
-            if self.status_label.toolTip() == self._sql_error:  # a barra volta para a linha de antes do erro
-                self._set_message(self.status_label, self._status_info, log=False)
             self._sql_error = ""
+        # um erro na barra (do SQL ou ja visto no Log) da lugar a linha normal, como Go e Rust; o nao lido volta pelo log
+        if self.status_label.property("alert") == "error":
+            self._set_message(self.status_label, self._status_info, log=False)
         # dono 14/12: a barra de status fica no arquivo aberto, como Go e Zig; o resultado ao lado do Executar e no Log
         self._set_message(self.sql_info, message, log=False)
         self.log(message)

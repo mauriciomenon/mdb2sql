@@ -30,11 +30,8 @@ export function attachSearch(s) {
       // dono 14/12: a barra de status fica no arquivo aberto, como Go e Zig (o erro anterior sai dela); o resultado fica
       // ao lado do Executar e no Log
       s.error = null;
-      if (s.sqlResult.columns.length) {
-        s.note('info', { key: 'status.query', values: { rows: s.fmt(s.sqlResult.rows.length) + (s.sqlResult.truncated ? '+' : '') } });
-      } else {
-        s.note('info', { key: 'status.executed', values: {} });
-      }
+      // no Log o mesmo texto do lado do Executar, como Python, Go e Zig: "3 rows, 3 columns" ("100+ rows" no limite)
+      s.note('info', { key: 'sql.summary', values: { rows: s.fmt(s.sqlResult.rows.length) + (s.sqlResult.truncated ? '+' : ''), columns: s.sqlResult.columns.length } });
     } catch (err) {
       s.sqlResult = null;
       s.lastSql = '';

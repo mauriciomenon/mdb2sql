@@ -193,6 +193,7 @@
   "status.sql_done": "Instrucción ejecutada (sin filas de resultado)",
   "sql.rows": "{count} filas",
   "sql.rows_one": "{count} fila",
+  "sql.rows_more": "{count}+ filas",
   "sql.columns": "{count} columnas",
   "sql.columns_one": "{count} columna",
   "status.sql_error": "Error en la consulta SQL: {message}",

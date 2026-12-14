@@ -381,6 +381,9 @@ test "Z context menus: the box and the 29 px items of the menu bar" {
     // dono 13/12: antes de pesquisar a lista e a grade aparecem vazias, com a moldura, como as outras duas caixas (as 4)
     try expectOrder("pub fn drawTermsResult(", &.{"if (app.terms_res) |*x| x else return emptyResult();"});
     // 1.5.3: o SQL antes de executar mostra a moldura vazia da grade, como as outras 3 (era so a divisoria)
+    // revisao 14/12: no limite "100+ linhas, 3 colunas", o mesmo texto das outras 3 (era a frase "Mais de 100 linhas...")
+    try expectOrder("fn sqlRowsCols(", &.{ "more: bool", "if (more) i18n.fmt(&rb, \"sql_more_rows\"", "\"sql_cols\"" });
+    try std.testing.expectEqualStrings("{d}+ linhas", i18n.catalogs[1].sql_more_rows);
     try expectOrder("fn drawSql(", &.{ "const g = if (app.result) |*x| x else {", "\"##result_empty\", .{ .x = 0, .y = -ig.igGetStyle().*.ItemSpacing.y }, ig.ImGuiChildFlags_Borders", "\"##result\"" });
     // 1.5.3: o painel de tabelas sem a moldura externa (a lista a x=16, como as outras 3) e 16 px ate o conteudo
     try expectOrder("const tables = ig.igBeginChild_Str(\"##tables\"", &.{ "ig.ImGuiChildFlags_ResizeX, 0);", "ig.igSameLine(0, px(16));", "\"##content\"" });

@@ -24,6 +24,7 @@
    (GO-D6); the buttons 8 px apart as in the other bars, the error 12 px after Run as before */
 .sql-run {
   display: flex;
+  flex-wrap: wrap; /* 1.5.3: a narrow window puts the count under the buttons, not past the edge (the error shrinks with "…") */
   align-items: center;
   gap: 8px;
   max-width: 100%;

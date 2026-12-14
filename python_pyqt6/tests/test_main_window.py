@@ -1325,6 +1325,12 @@ def test_sql_tab_runs_query_and_copies(qtbot, window: MainWindow) -> None:
 
     assert window.sql_model.columns == ["id", "n", "n_2"]
     assert window.sql_info.text() == "3 rows, 3 columns" and window.status_label.text() == opened  # 1.5.3: como Rust e Zig
+    window.sql_edit.setPlainText("SELECT * FROM range(150)")  # no limite (100): "100+ rows", como nas outras 3 (revisao 14/12)
+    window.run_sql()
+    qtbot.waitUntil(lambda: window._busy == 0 and window.sql_info.text() == "100+ rows, 1 column", timeout=30000)
+    window.sql_edit.setPlainText("SELECT id, name AS n, name AS n FROM people ORDER BY id DESC")
+    window.run_sql()
+    qtbot.waitUntil(lambda: window._busy == 0 and window.sql_info.text() == "3 rows, 3 columns", timeout=30000)
     window.sql_table.setCurrentIndex(window.sql_proxy.index(0, 1))
     window.copy_action.trigger()
     assert QApplication.clipboard().text() == "carla"
@@ -1427,6 +1433,13 @@ def test_sql_error_clears_the_grid_and_success_clears_the_error(qtbot, window: M
     window.run_sql()
     qtbot.waitUntil(lambda: window._busy == 0 and window.sql_info.text() == "1 row, 1 column", timeout=30000)
     assert window.log_unread.text() == "(1)" and window.status_label.text() == "Error: other"
+    # Opus 14/12: um erro de outra acao ja visto no Log tambem sai da barra com o SQL que da certo, como Go e Rust
+    window.set_log_visible(True)
+    window.set_log_visible(False)
+    window.sql_edit.setPlainText("SELECT 3")
+    window.run_sql()
+    qtbot.waitUntil(lambda: window._busy == 0 and window.log_view.toPlainText().count("1 row, 1 column") == 3, timeout=30000)
+    assert window.status_label.text() == opened and window.status_label.styleSheet() == ""
 
 
 def test_sql_tab_refuses_a_command_that_is_not_a_read(qtbot, window: MainWindow) -> None:

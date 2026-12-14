@@ -150,7 +150,6 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['status.sqliteSaved', { path: 'P' }, 'log.convertedSaved', ['P']],
     ['status.staleRemoved', { count: 3 }, 'log.staleRemoved', [3]],
     ['tables.filter', { count: 3 }, 'sidebar.filter', [3]],
-    ['status.query', { rows: 5 }, 'info.sql', [5]],
     ['log.unread', { count: 2 }, 'log.unread', [2]],
     // 1.5.0, decisao 5: a pergunta do Esc e o aviso da abertura cancelada
     ['open.cancelAsk', { name: 'x.mdb' }, 'dlg.openCancel', ['x.mdb']],
@@ -162,6 +161,8 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
   for (const [code] of LANGS) {
     const tr = translator(code);
     for (const [key, goKey] of same) if (inGo(code, goKey)) assert.equal(tr(key), goText(code, goKey), `${code} ${key} = Go ${goKey}`);
+    // 1.5.3: a contagem do SQL (era status.query = Go info.sql, que saiu: o par nao comparava mais nada)
+    assert.equal(tr('sql.summary', { rows: 5, columns: 3 }), `${goText(code, 'sql.rows', 5)}, ${goText(code, 'sql.columns', 3)}`, `${code} sql.summary = Go sql.rows, sql.columns`);
     for (const [key, values, goKey, args] of filled) {
       if (inGo(code, goKey)) assert.equal(tr(key, values), goText(code, goKey, ...args), `${code} ${key}`);
     }

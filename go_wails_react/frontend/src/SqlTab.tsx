@@ -5,8 +5,14 @@ import { getWailsBridge, SAME_BUTTONS, sqlErrorSummary, sqlTemplates, withTempla
 import { MenuList } from './Menu';
 import { Sized } from './Sized';
 
+// 1.5.3, the same in the 4: "3 rows, 3 columns"; at the row limit "100+ rows, 3 columns"; no columns "0 rows, 0 columns"
+function sqlCount(r: { rows: unknown[]; columns: unknown[]; more?: boolean }, t: WithSettings['t'], tn: WithSettings['tn']) {
+  const rows = r.more ? t('sql.rowsMore', r.rows.length) : tn('sql.rows', r.rows.length, r.rows.length);
+  return `${rows}, ${tn('sql.columns', r.columns.length, r.columns.length)}`;
+}
+
 export function useSql(app: WithSettings) {
-  const { limit, setErrorText, setLogLines, setQuerying, setResult, setResultSql, setSel, sql, sqlReq, t } = app;
+  const { limit, setErrorText, setLogLines, setQuerying, setResult, setResultSql, setSel, sql, sqlReq, t, tn } = app;
   const { addLog, setError, setSqlError } = app;
   async function runSql(rowLimit = limit) {
     if (!sql.trim()) return;
@@ -22,6 +28,8 @@ export function useSql(app: WithSettings) {
       if (req !== sqlReq.current) return;
       setResult({ ...res, columns: res.columns ?? [], rows: res.rows ?? [] });
       setResultSql(sql);
+      // 1.5.3: the count also in the Log, as Python, Rust and Zig
+      addLog(sqlCount({ ...res, columns: res.columns ?? [], rows: res.rows ?? [] }, t, tn));
       // a query that ran fine takes the earlier SQL error off the status bar and beside Run (the log keeps it)
       setSqlError('');
       setLogLines((old) => (old.some((e) => e.sql && !e.cleared) ? old.map((e) => (e.sql ? { ...e, cleared: true } : e)) : old));
@@ -46,7 +54,7 @@ export function useSql(app: WithSettings) {
 // the SQL box, Templates... (a menu: the template goes to the box, never runs) and Run (Ctrl+Enter) or Cancel
 export function SqlBar({ app }: { app: AppCtx }) {
   const { querying, setSql, sql, sqlError, sqlRef, t, view, runSql, bridge } = app;
-  const { openMenu, schema, shownTable, toggleMenu, busy, dbName, result, tn, limit } = app;
+  const { openMenu, schema, shownTable, toggleMenu, busy, dbName, result, tn } = app;
   const insert = (tpl: string) => {
     setSql(withTemplate(sql, tpl));
     sqlRef.current?.focus();
@@ -94,8 +102,7 @@ export function SqlBar({ app }: { app: AppCtx }) {
             {/* 1.5.3: "3 rows, 3 columns" beside Run, as Python, Rust and Zig (it was under the grid) */}
             {!sqlError && result && (
               <p className="sql-info">
-                {tn('sql.rows', result.rows.length, result.rows.length)}, {tn('sql.columns', result.columns.length, result.columns.length)}
-                {result.more ? t('info.sqlLimit', limit) : ''}
+                {sqlCount(result, t, tn)}
               </p>
             )}
           </div>

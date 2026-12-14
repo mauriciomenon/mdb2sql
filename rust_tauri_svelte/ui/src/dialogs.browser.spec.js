@@ -184,6 +184,23 @@ test('the SQL tab shows the empty result frame before a run, as wide as the SQL 
   expect(result && [result.left, result.right, result.top > box.bottom, result.height > 200].map((v) => (typeof v === 'number' ? Math.round(v) : v))).toEqual([Math.round(box.left), Math.round(box.right), true, true]);
 });
 
+// 1.5.3 (revisao Opus e OpenCode 14/12): a contagem ao lado do Executar e a mesma nas 4 ("100+ rows, 3 columns" no
+// limite), na cor do texto (aqui era a apagada) e dentro da janela de 720 px
+test('the SQL count beside Run is the text color and stays inside a 720 px window', async () => {
+  await page.viewport(704, 761);
+  const cols = ['ALPHA_LONG_NAME', 'BETA_LONG_NAME', 'GAMMA_LONG_NAME'].map((name) => ({ name, type: 'INTEGER' }));
+  await openApp('en', { run_sql: () => ({ columns: cols, rows: Array.from({ length: 100 }, (_, i) => ({ ALPHA_LONG_NAME: i, BETA_LONG_NAME: i, GAMMA_LONG_NAME: i })), truncated: true }) });
+  press(t('tabs.sql'), document.querySelector('[role="tablist"]'));
+  const sql = document.querySelector('.sql textarea');
+  sql.value = 'select 1';
+  sql.dispatchEvent(new Event('input', { bubbles: true }));
+  await frame();
+  press(t('sql.run'), document.querySelector('.sql'));
+  await until(() => document.querySelector('.sql .table-bar span:last-child'));
+  const count = document.querySelector('.sql .table-bar span:last-child');
+  expect([count.textContent, getComputedStyle(count).color === getComputedStyle(document.body).color, count.getBoundingClientRect().right <= innerWidth - 16]).toEqual(['100+ rows, 3 columns', true, true]);
+});
+
 test('every other dialog keeps 20 px from its borders and same-size buttons in a row', async () => {
   await page.viewport(1280, 800);
   const seen = {};
