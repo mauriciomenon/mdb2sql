@@ -1037,6 +1037,24 @@ test('folder exports pick a folder and ask once when files already exist', async
   expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.lastSaveDir', value: 'D:\\csv' }]);
 });
 
+// cubic 4910036326 (PR 34): a linha de status fica no arquivo aberto (1.5.3); a pesquisa que deu certo tira dela o erro
+// antigo ja visto no Log, como o Go
+test('a successful Advanced Search takes an old seen error off the status line', async () => {
+  backend.search_terms = () => Promise.reject('disk on fire');
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'zz' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(statusText()).toBe('Error: disk on fire'));
+  await fireEvent.click(screen.getByRole('button', { name: 'Show the log' }));
+  await fireEvent.click(screen.getAllByRole('button', { name: 'Collapse the log' })[0]);
+  expect(statusText()).toBe('Error: disk on fire'); // visto: continua ate a proxima acao que da certo
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(document.getElementById('terms-summary')?.textContent).toMatch(/^1 of 1 term found/));
+  expect(statusText()).toBe('Loaded: t.duckdb (2 tables)');
+});
+
 // secao 19: relatorio da Pesquisa Avancada: "<banco> - Advanced Search.<ext>" (CSV numa pasta), so com tabela achada
 test('Advanced Search report: name of the database and the tab, a folder for CSV, off with no table found', async () => {
   backend.search_terms = () => [];
