@@ -98,7 +98,7 @@
             </div>
                 <p class="table-info">
                   {#if termsResult && (termsPage || termsWaiting)}
-                  {termsWaiting ? t('data.loading', { table: termsWaiting }) : t('data.showingMatches', { table: termsPage.table, shown: fmt(termsPage.rows.length), matching: fmt(termsResult.tables.find((f) => f.table === termsPage.table)?.count ?? 0) })}
+                  {termsWaiting ? t('data.loading', { table: termsWaiting }) : t('data.showing', { table: termsPage.table, shown: fmt(termsPage.rows.length), total: fmt(termsResult.tables.find((f) => f.table === termsPage.table)?.count ?? 0) })}
                   {:else}{'\u00a0'}{/if}
                 </p>
           </section>

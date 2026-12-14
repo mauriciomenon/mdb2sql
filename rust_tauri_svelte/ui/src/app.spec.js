@@ -2019,7 +2019,7 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
   expect(tab.querySelector('.not-found textarea').value).toBe('zz');
   expect([tab.querySelector('.not-found textarea').className.includes('empty'), tab.querySelector('.not-found textarea').tabIndex]).toEqual([false, 0]); // com termos: selecionavel (dono 13/12)
   expect(tab.querySelector('.not-found textarea').readOnly).toBe(true);
-  expect(tab.querySelector('.terms-result .table-info').textContent.trim()).toBe('ALPHA: showing 1 of 1 row found');
+  expect(tab.querySelector('.terms-result .table-info').textContent.trim()).toBe('ALPHA: showing 1 of 1 row'); // the text of Python, Go and Zig (1.5.3)
   // Limpar, Pesquisar, Preferencias..., Exportar..., Copiar Dados, Salvar, Copiar e Abrir.../Exportar... do topo: a mesma
   // largura (o maior texto deles nos 3 idiomas + 32 px), so Pesquisar, Salvar e o Copiar em destaque
   const same = ['Clear', 'Search', 'Preferences...', 'Export...', 'Copy Data', 'Save', 'Copy'].map((name) => within(tab).getByRole('button', { name }));
@@ -2156,7 +2156,7 @@ test('Advanced Search: the first table comes chosen, Rows reloads it, a late pag
   vi.useFakeTimers(); // BETA presa de novo: a grade de ALPHA fica; "Loading BETA" e a barra so depois de 1 s
   await fireEvent.click(within(found()).getByRole('button', { name: 'BETA (1)' }));
   const info = async (ms) => (await vi.advanceTimersByTimeAsync(ms), [grid.isConnected, screen.queryByRole('progressbar')?.getAttribute('aria-label'), document.querySelector('.terms-result .table-info').textContent.trim()]);
-  expect([await info(900), await info(200)]).toEqual([[true, undefined, 'ALPHA: showing 1 of 3 rows found'], [true, 'Loading BETA', 'Loading BETA']]);
+  expect([await info(900), await info(200)]).toEqual([[true, undefined, 'ALPHA: showing 1 of 3 rows'], [true, 'Loading BETA', 'Loading BETA']]);
   vi.useRealTimers(), held.terms_rows[1].resolve({ columns: [{ name: 'ID', type: 'INTEGER' }], rows: [{ ID: 2 }], total: 1 });
   await waitFor(() => expect(last('terms_rows')).toEqual({ table: 'BETA', limit: 100 }));
   await fireEvent.click(screen.getByRole('tab', { name: 'Data' }));

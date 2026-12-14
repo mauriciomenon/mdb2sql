@@ -203,6 +203,7 @@ describe('dialog layout in Edge', () => {
     expect([nav.left, nav.width, text.left - nav.right].map(Math.round)).toEqual([16, 262, 16]);
     const nf = document.querySelector('.terms-missing textarea'); // empty: not an input, as the found box (owner 13/12)
     expect([getComputedStyle(nf).pointerEvents, nf.tabIndex]).toEqual(['none', -1]);
+    expect(getComputedStyle(document.querySelector('.terms-bar .info')).color).toBe(getComputedStyle(document.body).color); // mode line: text color, as the other 3
     // the summary and showing lines already take their line (the found box does not move with the result), as Python and Zig
     expect(['.terms-summary', '.terms-result footer.info'].map((s) => Math.round(document.querySelector(s)?.getBoundingClientRect().height ?? 0) > 10)).toEqual([true, true]);
   });
