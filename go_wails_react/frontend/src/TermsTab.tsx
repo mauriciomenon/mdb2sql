@@ -173,6 +173,12 @@ export function TermsTab({ app }: { app: AppCtx }) {
                   </div>
               </>
               )}
+              {!termsRes && ( // before a search: the list and the grid drawn empty, as the search and not-found boxes (and Python)
+              <>
+                  <ul className="hits empty" aria-hidden="true" />
+                  <div className="table-container empty" aria-hidden="true" />
+              </>
+              )}
             </div>
             {termsRes && (
                 <footer className="info">

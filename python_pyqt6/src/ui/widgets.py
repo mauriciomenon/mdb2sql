@@ -82,7 +82,16 @@ class ElideLabel(QLabel):
                                   self.isEnabled(), self.shown_text(), self.foregroundRole())
 
 
-class FitLabel(QLabel):
+class BreakableLabel(QLabel):
+    """Rotulo com os pontos de quebra de breakable() (ZWSP): o Ctrl+C da selecao sai sem eles."""
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt)
+        if not (event.matches(QKeySequence.StandardKey.Copy) and self.hasSelectedText()):
+            return super().keyPressEvent(event)
+        QApplication.clipboard().setText(self.selectedText().replace(ZWSP, ""))
+
+
+class FitLabel(BreakableLabel):
     """Quebra na janela estreita (palavra longa: em qualquer letra) e tem a largura do texto; setas logo ao lado."""
 
     def __init__(self) -> None:
@@ -97,11 +106,6 @@ class FitLabel(QLabel):
 
     def clear(self) -> None:
         self.setText("")
-
-    def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt); Ctrl+C da selecao sem os pontos de quebra (ZWSP)
-        if not (event.matches(QKeySequence.StandardKey.Copy) and self.hasSelectedText()):
-            return super().keyPressEvent(event)
-        QApplication.clipboard().setText(self.selectedText().replace(ZWSP, ""))
 
 
 class PathEdit(QLineEdit):
@@ -275,7 +279,11 @@ class SortHeader(QHeaderView):
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
 
     def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt)
-        key, shown = event.key(), [s for s in range(self.count()) if not self.isSectionHidden(s)]
+        # so os titulos visiveis: a caixa de marcar (sem titulo) nao ordena; coluna oculta com o foco: a 1a visivel
+        model = self.model()
+        key, shown = event.key(), [s for s in range(self.count()) if not self.isSectionHidden(s) and model.headerData(s, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole) is not None]
+        if shown and self.focus_section not in shown:
+            self.focus_section = shown[0]
         if key in (Qt.Key.Key_Left, Qt.Key.Key_Right) and shown:
             later = [s for s in shown if (s > self.focus_section) == (key == Qt.Key.Key_Right) and s != self.focus_section]
             self.focus_section = (later[0] if key == Qt.Key.Key_Right else later[-1]) if later else self.focus_section

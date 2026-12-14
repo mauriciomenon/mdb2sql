@@ -186,6 +186,8 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         for view in (self.data_table, self.schema_table, self.sql_table):
             view.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
             view.addActions(copy_actions)
+        for view in (self.data_table, self.schema_table, self.sql_table, self.terms_table):
+            view.installEventFilter(self)  # o menu da celula (filho da grade) com as marcas do Tauri: style_new_menu
         self.marked_menu = QMenu(self)  # "Exportar linhas marcadas >" (as acoes de Exportar > Linhas marcadas)
         self._t(self.marked_menu.setTitle, "mark.export")
         self.marked_menu.addActions(self.export_marked_actions)
@@ -258,6 +260,7 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         # clique na mensagem da barra de status reexibe o log
         # caixa dos termos (BRIEF 21): Enter pesquisa; Ctrl+Enter quebra a linha. No caminho, na busca e no filtro (os
         # QLineEdit daqui) o Ctrl+Enter nao faz o Enter: ele so vale na caixa do SQL (dono 10/12)
+        self.style_new_menu(event)
         if event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             ctrl = bool(event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier))
             if watched is getattr(self, "terms_edit", None):

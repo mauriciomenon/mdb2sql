@@ -112,24 +112,24 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   with `★ ` before the name, then the other tables; the filter applies to them too. They are kept by table name
   while the program is open (Close, another file and Reopen keep them; a name the file does not have is not shown)
   and are not saved.
-- **Data** tab, top to bottom: one line with the search box, **This table** | **All tables**, **Rows** (pages of 100,
-  500 or 1000 rows) and **Columns...** (a narrow window wraps it, nothing cut); the value filters line, only when
+- **Data** tab, top to bottom: one line with the search box, **Current table** | **All tables**, **Rows** (pages of 100,
+  500 or 1000 rows) and **Columns** (a narrow window wraps it, nothing cut); the value filters line, only when
   there are filters; the grid (click a column header to sort); under the grid `<table>: rows <first> to <last> of <total>`
   (with a search or filter: `... found`) and the pages ◀ ▶ (disabled at the ends; the marked rows stay on top of every
   page; a new search, filter, sort, Rows or table goes back to page 1). The search
   runs 300 ms after the last key (Enter: at once), in the database over the **whole table** (every column), for
   Access, SQLite and DuckDB alike, before the row limit: the row count follows it.
-- Next to the search box, **This table** | **All tables**: with **All tables** the text is searched in every table
+- Next to the search box, **Current table** | **All tables**: with **All tables** the text is searched in every table
   (same rule and same query as the table search) and the Data tab shows `<n> tables with rows matching "<text>"` and
   the list `<table> (<rows found>)`; clicking one opens that table with the same search and without value filters, showing that same number of rows.
   Changing the term, the scope, the table or the file stops the running search and its result is dropped. The default
   is in **Settings > Default search scope** (All tables unless changed there); opening a file clears the search and the table filter and goes back to
   it.
-- **Columns...** (Data tab and SQL result; dialog "Columns of <table>"): one check box per column, a box to find a
+- **Columns** (Data tab and SQL result; dialog "Columns of <table>"): one check box per column, a box to find a
   column by name, `<n> of <m> visible`, **Show all**, **Hide all** (with text in the find box they act only on the
   columns listed) and **Close** (the default, with the keyboard focus; 420 to 900 px at the screen scale).
   Right-click a column header: **Size column to fit**, **Size all columns to fit**, **Hide this column**,
-  **Columns...**, **Show all columns** (disabled with no hidden column) and the list of columns with a check mark (a click shows or hides it; the menu stays open). The last visible column
+  **Columns**, **Show all columns** (disabled with no hidden column) and the list of columns with a check mark (a click shows or hides it; the menu stays open). The last visible column
   cannot be hidden. Hidden columns last while the table is open, are not saved, and are still searched and exported.
 - **Filter by this value** (right-click a cell of the Data tab): exact `column = value` filter in the database
   query; several add up (AND) and combine with the search; each is a button above the grid (click to remove).
@@ -152,12 +152,12 @@ While a file opens, the status line shows the time, a progress bar (tables conve
 - **Advanced Search** tab, top to bottom: "Search terms: each line is one term." above the box (type or paste
   the terms, for example an Excel column; a line with spaces is one term; Enter searches, Ctrl+Enter adds a line);
   under it `<n> input lines` at the left and **Clear** (the terms and the result) and **Search** at the right; the
-  result (the summary, with This table ending in `(only in <table>)`, the tables and the grid, then `showing X of Y
+  result (the summary, with Current table ending in `(only in <table>)`, the tables and the grid, then `showing X of Y
   rows`); **Preferences...** at the left and **Export...** (Excel, CSV, SQLite, DuckDB, as Export > Advanced Search
   report), **Copy Data** (the rows found in the chosen table) and **Save** (the report in Excel) at the right, the
   last three need a result; **Not found (<n>)** with its box and **Copy** under it at the right. **Preferences...**
   sets, for the next searches while the program is open: **Term matching** (Whole value / Contains), **Search in**
-  (This table / All tables) and **Input lines** (**Ignore blank lines**, **Ignore lines with only "-"**: " - " is
+  (Current table / All tables) and **Input lines** (**Ignore blank lines**, **Ignore lines with only "-"**: " - " is
   skipped, "CGS-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any other);
   a repeated term is searched once. The defaults (Whole value, All tables, both boxes checked) are in **Settings >
   Preferences... > Advanced Search**. Whole value: the cell as text, without the spaces at the ends, equals the term
@@ -204,7 +204,7 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   tab), **Copy the whole log**; **Search** (Ctrl+F), **Filter by this value**, **Clear filters**; **Mark or unmark
   row** (Space), **Unmark all rows**.
 - **View**: **Data**, **Schema**, **SQL**, **Advanced Search**; **Rows** > 100 / 500 /
-  1000, **Columns...**, **Search in** > This table / All tables, **Only marked rows**, **Go to the table list**,
+  1000, **Columns**, **Search in** > Current table / All tables, **Only marked rows**, **Go to the table list**,
   **Favorite or unfavorite table** (Ctrl+D); **Run SQL** (Ctrl+Enter in the SQL box), **Templates...**, **Search terms**
   (Enter in the terms box); **Log**.
 - **Log** panel at the bottom (**View > Log**, or the arrow at the left of the status bar and in the panel
@@ -229,7 +229,7 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   the bottom, 8 px apart; every dialog has the X, which does what Esc does.
 - Numbers are right-aligned in the grids and in the row counts of the table list (headers too); arrows are `←` `→`.
 - **Settings > Theme**: System, Light, Dark. **Settings > Language**: English, Português (Brasil), Español.
-  **Settings > Default search scope**: This table, All tables. **Settings > Term matching**: Whole value, Contains.
+  **Settings > Default search scope**: Current table, All tables. **Settings > Term matching**: Whole value, Contains.
   **Settings > Show NULL** (off by default). **Settings > Preferences...**: a window (at least 460 px wide, the same
   size on both tabs; the Preferences... of the Advanced Search tab at least 340 px; Esc and the X are Cancel) with the
   tabs General (the same

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QLabel, QPushButton
+from PyQt6.QtWidgets import QApplication, QLabel, QPushButton
 
 from shared import about, i18n
 from shared.bundle import bundled
@@ -136,6 +136,17 @@ def test_every_dialog_has_an_explicit_default_button_and_esc_closes(qtbot) -> No
         assert defaults == [label], type(dialog).__name__  # visivel, e o que o Enter aciona
         QTest.keyClick(dialog, Qt.Key.Key_Escape)
         assert not dialog.isVisible(), type(dialog).__name__
+
+
+def test_the_exit_question_copies_a_long_name_without_break_points(qtbot) -> None:
+    # cubic 4906793608 (PR 32): o nome longo leva U+200B (breakable) e o texto e selecionavel: o Ctrl+C sai sem eles
+    text = "Save " + "mdb2sql_" * 12 + "?"
+    box = ChoiceBox("t", text, {"s": "Save"}, {"b": "Back"}, "s", "b")
+    qtbot.addWidget(box)
+    assert "​" in box.text.text()
+    box.text.setSelection(0, len(box.text.text()))
+    QTest.keyClick(box.text, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
+    assert QApplication.clipboard().text() == text
 
 
 def test_help_menu_opens_about_with_clickable_links(qtbot) -> None:

@@ -506,7 +506,7 @@
 
   /* as duas perguntas ao sair: 580 px (538 de texto + 40 + 2), 1 linha em en/es com mdb2sql_test (dono 13/12), as 4 */
   dialog.ask.exit {
-    min-width: 538px;
+    min-width: min(538px, calc(100vw - 74px)); /* janela estreita: o limite da janela, como o Go (min com 100%) */
   }
 
   dialog.ask.exit p {

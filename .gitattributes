@@ -4,4 +4,7 @@ go_wails_react/go.mod text eol=lf
 go_wails_react/go.sum text eol=lf
 go_wails_react/frontend/wailsjs/** text eol=lf
 rust_tauri_svelte/gen/** text eol=lf
+# the Zig source checks (zig_imgui/src/about.zig) read the .zig files as text and look for "\n": a CRLF checkout broke them
+*.zig text eol=lf
+*.zon text eol=lf
 /LICENSE -text

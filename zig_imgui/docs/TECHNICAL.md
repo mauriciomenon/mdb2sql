@@ -92,7 +92,7 @@ the public mdbtools test data, and the small `testdata/mdb2sql_test.mdb` kept in
 
 - Short window title: `mdb2sql 1.2.0 - Zig`; the details moved to Help > About, now laid out as a table with
   the stack versions and clickable GitHub and GitLab links.
-- **Columns...** and the column header right-click menu hide or show several columns at once (about 65% of the window
+- **Columns** and the column header right-click menu hide or show several columns at once (about 65% of the window
   width, 420 to 900 px, up to 70% of its height, 1 to 6 check box columns, vertical scrolling only).
 - Right-click a cell > **Filter by this value**: exact-value filter in the database query, shown as removable
   buttons, with **Clear filters**.

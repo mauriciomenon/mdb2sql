@@ -631,6 +631,8 @@ def test_terms_label_and_background_text(window: MainWindow) -> None:
     boxes = [window.terms_edit, window.terms_results, window.not_found_edit]
     QApplication.processEvents()
     before = [b.height() for b in boxes]
+    # dono 13/12: antes de pesquisar a lista e a grade aparecem vazias, com a moldura, como as outras duas caixas (as 4)
+    assert [(w.isVisible(), w.frameShape() != w.Shape.NoFrame) for w in (window.terms_found, window.terms_table)] == [(True, True)] * 2
     window.resize(window.width(), window.height() + 90)
     QApplication.processEvents()
     grown = [b.height() - h for b, h in zip(boxes, before)]
@@ -2173,6 +2175,29 @@ def test_column_headers_and_table_names_are_not_cut(qtbot, tmp_path: Path) -> No
     assert list_metrics.horizontalAdvance(table) > win.tables_dock.width()  # nome maior que o limite
     qtbot.waitUntil(lambda: win.table_list.horizontalScrollBar().maximum() > 0, timeout=3000)
     assert win.info_label.toolTip() == win.info_label.text().replace("\u200b", "")  # sem os pontos de quebra
+
+
+def test_tables_panel_fits_the_name_and_the_rows_column(qtbot, tmp_path: Path, real_font) -> None:
+    # cubic 4906793615 (PR 32): o painel somava 12 px de margens, mas tem SIDE + 6 (sidebar.py:67): faltavam 6 px
+    import duckdb
+
+    db_file = tmp_path / "many.duckdb"
+    with duckdb.connect(str(db_file)) as conn:  # 60 tabelas: a lista tem barra de rolagem vertical
+        for i in range(60):
+            conn.execute(f"CREATE TABLE {'RANGER_SOM_AIN_DAY_HISTORY_' if i == 0 else 'T'}{i:02} (x INTEGER)")
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    win.open_database(db_file)
+    qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
+    tree = win.table_list
+    qtbot.waitUntil(lambda: tree.topLevelItem(0).text(1) != "", timeout=10000)  # contagens chegaram
+    needed = win.tables_panel_width(win.table_order)
+    assert 260 < needed < round(win.width() * 0.35)  # nem o minimo nem o teto: vale a soma
+    qtbot.waitUntil(lambda: abs(win.tables_dock.width() - needed) <= 1, timeout=3000)
+    assert tree.verticalScrollBar().isVisible() and tree.horizontalScrollBar().maximum() == 0
+    rows = max(tree.sizeHintForColumn(1), tree.header().sectionSizeHint(1))
+    assert tree.header().sectionSize(1) >= rows  # coluna Linhas inteira
 
 
 def test_results_of_the_previous_database_are_dropped(qtbot, window: MainWindow, people_db: Path, monkeypatch) -> None:

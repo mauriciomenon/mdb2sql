@@ -467,6 +467,7 @@ def test_log_panel_keeps_the_messages_and_copies(qtbot, people_db: Path) -> None
     win.status_menu(win.info_label).actions()[0].trigger()
     assert QApplication.clipboard().text() == text
     win.info_label.setSelection(0, len(win.info_label.text()))  # tudo copiavel (10/12): so seleciona se o rotulo deixa
+    QApplication.clipboard().clear()  # cubic 4906793750: o Copiar do menu ja tinha posto o texto
     QTest.keyClick(win.info_label, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
     assert QApplication.clipboard().text() == text  # Ctrl+C da selecao, sem U+200B
 

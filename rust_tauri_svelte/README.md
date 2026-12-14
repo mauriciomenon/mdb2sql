@@ -87,8 +87,8 @@ the export read the tables still missing first.
   to change its width (saved). **Favorites**: right-click a table > **Add to favorites** (or **View > Favorite or
   unfavorite table**, `Ctrl+D`, on the open table): it goes to the top of the list, in alphabetical order, with "★ "
   before the name; it holds by name while the program is open.
-- **Data** tab, top to bottom (the same in the 4 versions): one line with the search, **This table | All tables**,
-  **Rows** (100/500/1000) and **Columns...**; the value filters, when there are any; the grid; under it
+- **Data** tab, top to bottom (the same in the 4 versions): one line with the search, **Current table | All tables**,
+  **Rows** (100/500/1000) and **Columns**; the value filters, when there are any; the grid; under it
   "<table>: rows 1 to 100 of Y" with the pages **◀ ▶** (the size of **Rows**; search and filters hold on all of them;
   another search, filter or table goes back to page 1). A click on a column title sorts the **whole table** by it in
   the database (ascending, descending, then the table order again; empty values last) and goes back to page 1. The
@@ -97,7 +97,7 @@ the export read the tables still missing first.
   (`tension de campo` finds `EXCITACION TENSION DE CAMPO`; `tensao` finds `TENSÃO` but not `TENSION`: there is no
   approximate search). The count becomes "<table>: rows 1 to 100 of Y found". The search runs 300 ms after the last key
   (Enter: at once).
-- Next to the search, **This table | All tables**: in **All tables** the term is searched in every table (same rule, in
+- Next to the search, **Current table | All tables**: in **All tables** the term is searched in every table (same rule, in
   every column: numbers and dates as text, as in the other 3 versions) and the list of tables with the number of rows
   found appears; choosing one opens that table with the same search. The default scope (at first: **All tables**) is in
   **Settings > Default search scope**.
@@ -113,22 +113,22 @@ the export read the tables still missing first.
   progress window and **Cancel**. **Whole value**: the whole cell, without spaces at the ends, equals the term (a
   numeric term, written the US or the Brazilian way, matches the numeric columns by value: 216 finds 216.0, 1.234,5
   finds 1234.5, 216 does not find 2160; a text column compares as text); **Contains**: the cell contains the term;
-  case does not count. The result starts with the summary ("(only in <table>)" with This table) and shows the tables
+  case does not count. The result starts with the summary ("(only in <table>)" with Current table) and shows the tables
   with hits and the grid of the chosen one (only the table's columns, with its titles and types; each row found once,
   in the order of the pasted list). Then: **Preferences...** at the left and, at the right, **Export...** (the report,
   the same as Export > Advanced Search report: Excel, CSV (folder), SQLite or DuckDB with one sheet, table or file per
   table with hits, the same columns and types as the table), **Copy Data** (every row found in the chosen table, with
   the header) and **Save** (the report in Excel). Last, the terms not found, with **Copy** under the box, at the right.
   **Preferences...** applies to the next searches while the app is open: **Term matching** (Whole value / Contains),
-  **Search in** (This table / All tables) and **Input lines** (**Ignore blank lines**, **Ignore lines with only "-"**:
+  **Search in** (Current table / All tables) and **Input lines** (**Ignore blank lines**, **Ignore lines with only "-"**:
   " - " is skipped, "CGS-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any
   other). The defaults (Whole value, All tables, both checked) are in **Settings > Preferences... > Advanced Search**.
-- **Columns...**: check and uncheck columns (search by name at the top, boxes in a grid that follows the window).
+- **Columns**: check and uncheck columns (search by name at the top, boxes in a grid that follows the window).
   **Show all** and **Hide all** act on the listed columns (with a search, only on them). The status bar shows "N hidden
   columns". The search looks at every column and the export carries all of them.
 - **Right-click on a column title** (as the Dear ImGui menu of the Zig version): **Size column to fit** / **Size all
   columns to fit** in every grid (dragging the right edge of the title changes the width; fitting brings back room for
-  the name and the values). In the Data tab also **Hide this column**, **Columns...**, **Show all columns** and the
+  the name and the values). In the Data tab also **Hide this column**, **Columns**, **Show all columns** and the
   list of columns with a check: a click toggles (the menu stays open to change several) and the last visible one does
   not leave. Hidden columns and widths hold for the open table while it is open.
 - **Filter by this value** (right-click a cell of the Data tab): column = exact value in the database query
@@ -149,7 +149,7 @@ the export read the tables still missing first.
 **File menu**: **Open...** (`Ctrl+O`), **Open the typed path**, **Reopen** (`F5`), **Save** (`Ctrl+S`), **Save
 as...** (`Ctrl+Shift+S`), **Export** (submenu, below; the same list as the **Export...** button), **Close** (`Ctrl+W`)
 and **Exit** (`Ctrl+Q`). The other menus: **Edit** (copy, Log, search, filters, mark), **View** (the tabs,
-Rows, Columns..., scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQL, Templates..., Search terms, Log),
+Rows, Columns, scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQL, Templates..., Search terms, Log),
 **Settings** and **Help**: every button of the screen has its item.
   - Export (a fixed list; what does not apply is disabled): **Current table**, **Marked rows**, **Current table
     schema**, **Database schema** (CSV or Excel), **All tables to CSV (one file per table)** (a folder; one question
@@ -176,7 +176,7 @@ Rows, Columns..., scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQ
 The text of the status bar can be copied too: right-click > **Copy**.
 
 **Settings menu**: **Theme** (System, Light, Dark), **Language** (English, Português (Brasil), Español), **Default
-search scope** (This table, All tables), **Term matching** (Whole value, Contains: the default of the Advanced Search),
+search scope** (Current table, All tables), **Term matching** (Whole value, Contains: the default of the Advanced Search),
 **Show NULL** (off by default: a NULL cell stays empty; on, it shows `NULL`) and **Preferences...** (a window with the
 tabs General, the same as this menu, and Advanced Search, the defaults of the search); the choices are saved and apply
 at once. General also has "Default folder to open databases" with Choose...: File > Open starts there (Downloads when

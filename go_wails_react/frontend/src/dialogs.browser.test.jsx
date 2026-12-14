@@ -193,6 +193,9 @@ describe('dialog layout in Edge', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
     const h = ['.terms-text', '.terms-hits', '.terms-missing textarea'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().height));
     expect([Math.max(...h) - Math.min(...h) <= 1, Math.min(...h) >= 80]).toEqual([true, true]); // shortcut: this mount does not grow with the viewport (all 3 at 80), the share is checked on the exe photo
+    // owner 13/12: before a search the list and the grid show empty, in their frames, as the other two boxes
+    const frames = ['.terms-hits .hits', '.terms-hits .table-container'].map((s) => document.querySelector(s));
+    expect(frames.map((f) => f && [getComputedStyle(f).borderTopWidth, Math.round(f.getBoundingClientRect().height) === h[1]])).toEqual([['1px', true], ['1px', true]]);
   });
 
   it('draws the boxes of the dialogs at 13 px and the exit question at 580 px with one line of text', async () => {
@@ -214,5 +217,15 @@ describe('dialog layout in Edge', () => {
     const [seen, rings] = [[], new Set()];
     for (let i = 0; i < 40; i++) { await userEvent.keyboard('{Tab}'); const a = document.activeElement; seen.push(a.getAttribute('aria-label') ?? (a.tagName === 'SELECT' ? 'Rows' : a.textContent.trim())); if (a !== document.body) rings.add(document.querySelectorAll(":focus-visible").length); }
     expect([['Current table', 'All tables', 'Rows', 'Columns', 'Next page', 'Show the log'].filter((n) => !seen.includes(n)), rings]).toEqual([[], new Set([1])]);
+  });
+
+  // cubic 4906793605 (PR 32, Tauri): the window has no minimum size; the 580 px exit question stays inside a 560 px one
+  it('keeps the exit question inside a narrow window', async () => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    await page.viewport(560, 800);
+    mount('en', { PendingConversion: async () => 'mdb2sql_test.accdb' });
+    await open(t);
+    fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
+    expect(problems(await dialog(t('exit.title')))).toEqual([]);
   });
 });

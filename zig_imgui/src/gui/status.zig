@@ -242,13 +242,18 @@ pub fn drawStatus(app: *App) void {
     if (line.len != shown.len and ig.igIsItemHovered(0)) tooltip(shown);
     const line_clicked = ig.igIsItemClicked(0);
     // clique direito na linha de status: Copiar (o texto inteiro, como aparece) e Log
+    widgets.pushMenuBox(); // caixa e itens de 29 px, como os menus da barra (e os do Rust)
     widgets.pushPanelBorder();
-    if (ig.igBeginPopupContextItem("##status_menu", ig.ImGuiPopupFlags_MouseButtonRight)) {
+    const status_menu = ig.igBeginPopupContextItem("##status_menu", ig.ImGuiPopupFlags_MouseButtonRight);
+    ig.igPopStyleVar(1);
+    if (status_menu) {
         defer ig.igEndPopup();
         ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
         defer ig.igPopStyleColor(1);
-        if (ig.igMenuItem_Bool(tr("copy"), null, false, !empty)) setClipboard(shown);
-        if (ig.igMenuItem_Bool(tr("log_show"), null, false, !open)) app.setLogOpen(true);
+        widgets.pushMenuItems(false);
+        defer ig.igPopStyleVar(2);
+        if (widgets.menuItem(tr("copy"), null, false, !empty)) setClipboard(shown);
+        if (widgets.menuItem(tr("log_show"), null, false, !open)) app.setLogOpen(true);
     }
     ig.igPopStyleColor(1);
     if (!open and line_clicked) app.setLogOpen(true);

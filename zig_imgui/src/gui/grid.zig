@@ -310,35 +310,40 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     if (ig.igIsWindowFocused(0) and ig.igIsKeyChordPressed_Nil(ig.ImGuiMod_Ctrl | ig.ImGuiKey_C)) copySelection(g, sel, false, false, 0);
     if (open_menu) _ = ig.igOpenPopup_Str("##copy", 0);
     // menu da celula do Go: filtros por valor (aba Dados), depois copiar valor, linha e linha com o cabecalho
+    widgets.pushMenuBox(); // os menus de clique direito com a caixa e os itens de 29 px dos da barra, como o Rust
     widgets.pushPanelBorder();
-    if (ig.igBeginPopup("##copy", 0)) {
+    const copy_open = ig.igBeginPopup("##copy", 0);
+    ig.igPopStyleVar(1);
+    if (copy_open) {
         defer ig.igEndPopup();
         ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
         defer ig.igPopStyleColor(1);
+        widgets.pushMenuItems(false);
+        defer ig.igPopStyleVar(2);
         if (mode == .filter) {
-            if (ig.igMenuItem_Bool(tr("filter_by_value"), null, false, true)) sel.want_filter = true;
-            if (ig.igMenuItem_Bool(tr("clear_filters"), null, false, sel.has_filters)) sel.want_clear = true;
+            if (widgets.menuItem(tr("filter_by_value"), null, false, true)) sel.want_filter = true;
+            if (widgets.menuItem(tr("clear_filters"), null, false, sel.has_filters)) sel.want_clear = true;
             ig.igSeparator();
         }
-        if (ig.igMenuItem_Bool(tr("copy_value"), "Ctrl+C", false, true)) copySelection(g, sel, false, false, 0);
-        if (ig.igMenuItem_Bool(tr("copy_row"), null, false, true)) copySelection(g, sel, true, false, skip);
-        if (ig.igMenuItem_Bool(tr("copy_row_header"), null, false, true)) copySelection(g, sel, true, true, skip);
+        if (widgets.menuItem(tr("copy_value"), "Ctrl+C", false, true)) copySelection(g, sel, false, false, 0);
+        if (widgets.menuItem(tr("copy_row"), null, false, true)) copySelection(g, sel, true, false, skip);
+        if (widgets.menuItem(tr("copy_row_header"), null, false, true)) copySelection(g, sel, true, true, skip);
         // aba Termos: todas as linhas achadas da tabela (sem a coluna Termo) e o relatorio
         if (mode == .terms) {
             ig.igSeparator();
-            if (ig.igMenuItem_Bool(tr("copy_hits"), null, false, true)) sel.want_copy_hits = true;
+            if (widgets.menuItem(tr("copy_hits"), null, false, true)) sel.want_copy_hits = true;
             if (termsReportMenu(true)) |k| sel.want_export = k;
         }
         // aba Dados: marcar a linha, exportar as marcadas, desmarcar todas (item 31)
         if (mark) |m| {
             ig.igSeparator();
-            if (ig.igMenuItem_Bool(tr("menu_mark"), tr("key_space"), false, sel.row != null)) sel.want_mark = sel.row;
-            if (ig.igBeginMenu(tr("ctx_export_marked"), m.count > 0)) {
-                defer ig.igEndMenu();
-                if (ig.igMenuItem_Bool(tr("fmt_csv"), null, false, true)) sel.want_export = .marked_csv;
-                if (ig.igMenuItem_Bool(tr("fmt_xlsx"), null, false, true)) sel.want_export = .marked_xlsx;
+            if (widgets.menuItem(tr("menu_mark"), tr("key_space"), false, sel.row != null)) sel.want_mark = sel.row;
+            if (widgets.beginMenu(tr("ctx_export_marked"), m.count > 0)) {
+                defer widgets.endMenu();
+                if (widgets.menuItem(tr("fmt_csv"), null, false, true)) sel.want_export = .marked_csv;
+                if (widgets.menuItem(tr("fmt_xlsx"), null, false, true)) sel.want_export = .marked_xlsx;
             }
-            if (ig.igMenuItem_Bool(tr("menu_unmark_all"), null, false, m.count > 0)) sel.want_unmark_all = true;
+            if (widgets.menuItem(tr("menu_unmark_all"), null, false, m.count > 0)) sel.want_unmark_all = true;
         }
     }
     ig.igPopStyleColor(1);
@@ -349,25 +354,32 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     // desabilitado) e a lista das colunas; a ultima coluna visivel nao pode ser ocultada.
     if (open_header) _ = ig.igOpenPopup_Str("##header", 0);
     if (header_at) |p| ig.igSetNextWindowPos(.{ .x = p[0], .y = p[1] }, ig.ImGuiCond_Always, .{ .x = 0, .y = 0 });
+    widgets.pushMenuBox();
     widgets.pushPanelBorder();
-    if (ig.igBeginPopup("##header", 0)) {
+    const header_open = ig.igBeginPopup("##header", 0);
+    ig.igPopStyleVar(1);
+    if (header_open) {
         defer ig.igEndPopup();
         ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
         defer ig.igPopStyleColor(1);
+        widgets.pushMenuItems(false);
+        defer ig.igPopStyleVar(2);
         const visible = n_cols - sel.hiddenCount(n_cols);
-        if (ig.igMenuItem_Bool(tr("fit_column"), null, false, true)) ig.igTableSetColumnWidthAutoSingle(table, @intCast(sel.header_col + off));
-        if (ig.igMenuItem_Bool(tr("fit_all_columns"), null, false, true)) ig.igTableSetColumnWidthAutoAll(table);
+        if (widgets.menuItem(tr("fit_column"), null, false, true)) ig.igTableSetColumnWidthAutoSingle(table, @intCast(sel.header_col + off));
+        if (widgets.menuItem(tr("fit_all_columns"), null, false, true)) ig.igTableSetColumnWidthAutoAll(table);
         ig.igSeparator();
-        if (ig.igMenuItem_Bool(tr("hide_column"), null, false, visible > 1)) sel.hidden.set(sel.header_col);
-        if (ig.igMenuItem_Bool(tr("columns_button"), null, false, true)) sel.open_columns = true;
-        if (ig.igMenuItem_Bool(tr("show_all_columns"), null, false, visible < n_cols)) sel.hidden = .empty;
+        if (widgets.menuItem(tr("hide_column"), null, false, visible > 1)) sel.hidden.set(sel.header_col);
+        if (widgets.menuItem(tr("columns_button"), null, false, true)) sel.open_columns = true;
+        if (widgets.menuItem(tr("show_all_columns"), null, false, visible < n_cols)) sel.hidden = .empty;
         ig.igSeparator();
         // uma linha por coluna, marcada se visivel: clicar alterna e fecha o menu, como nas outras 3
-        // (varias de uma vez: Colunas)
+        // (varias de uma vez: Colunas); o ✓ na coluna da marca so nesta lista, como no Rust (Grid.svelte)
+        widgets.menu_marks = true;
+        defer widgets.menu_marks = false;
         for (g.columns[0..n_cols], 0..) |name, c| {
             const on = !sel.hidden.isSet(c);
             ig.igPushID_Int(@intCast(c));
-            if (ig.igMenuItem_Bool(name.ptr, null, on, !on or visible > 1)) sel.hidden.setValue(c, on);
+            if (widgets.menuItem(name.ptr, null, on, !on or visible > 1)) sel.hidden.setValue(c, on);
             ig.igPopID();
         }
     }

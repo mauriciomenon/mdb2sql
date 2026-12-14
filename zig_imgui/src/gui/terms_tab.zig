@@ -50,7 +50,18 @@ pub fn drawTerms(app: *App) void {
     const line_h = ig.igGetTextLineHeight();
     const two_rows = ig.igGetContentRegionAvail().x < 4 * bw + 3 * gap; // janela estreita: as acoes em 2 linhas
     const rows: f32 = if (two_rows) 2 else 1;
-    const fixed = frame + 2 * (2 * faint_pad + 1) + (line_h + sp + frame + sp) + (frame * rows + sp * (rows - 1)) + line_h + frame + 8 * sp;
+    // "N linhas de entrada · Valor inteiro · Todas as tabelas" (1.5.0: o modo em uso): na janela estreita quebra e a
+    // linha cresce (cubic 4906793654: contada como 1, a aba rolava)
+    var lb: [64]u8 = undefined;
+    var mb: [200]u8 = undefined;
+    const mode = i18n.fmt(&mb, "terms_mode", .{
+        i18n.fmtCount(&lb, "terms_lines", app.terms_lines, .{app.terms_lines}),
+        if (app.terms_match == .contains) tr("match_contains") else tr("match_whole"),
+        if (app.terms_scope == .table) tr("scope_table") else tr("scope_all"),
+    });
+    const mode_w = @max(px(120), ig.igGetContentRegionAvail().x - (2 * bw + 2 * gap));
+    const mode_h = @max(frame, ig.igCalcTextSize(mode.ptr, mode.ptr + mode.len, false, mode_w).y + st.*.FramePadding.y);
+    const fixed = frame + 2 * (2 * faint_pad + 1) + (line_h + sp + frame + sp) + (frame * rows + sp * (rows - 1)) + line_h + frame + 8 * sp + (mode_h - frame);
     const h = dbm.screen.shareHeights(ig.igGetContentRegionAvail().y - fixed, app.terms_share, px(80));
     const box_h = h[0];
     // dono 26/11: Enter pesquisa; Ctrl+Enter quebra a linha (colar uma coluna do Excel ja traz as linhas)
@@ -58,17 +69,10 @@ pub fn drawTerms(app: *App) void {
     if (ig.igInputTextEx("##terms", tr("terms_hint"), app.terms_text.ptr, @intCast(app.terms_text.len), .{ .x = -1, .y = box_h }, ig.ImGuiInputTextFlags_Multiline | ig.ImGuiInputTextFlags_EnterReturnsTrue | ig.ImGuiInputTextFlags_CtrlEnterForNewLine | ig.ImGuiInputTextFlags_WordWrap, null, null)) app.want_terms = true;
     if (ig.igIsItemEdited()) app.countTerms();
 
-    // "N linhas de entrada · Valor inteiro · Todas as tabelas" (1.5.0: o modo em uso) | a direita Limpar e Pesquisar;
-    // na janela estreita o texto quebra antes dos botoes
-    var lb: [64]u8 = undefined;
-    var mb: [200]u8 = undefined;
+    // o modo (mode, acima) | a direita Limpar e Pesquisar; na janela estreita o texto quebra antes dos botoes
     ig.igAlignTextToFramePadding();
-    ig.igPushTextWrapPos(ig.igGetCursorPosX() + @max(px(120), ig.igGetContentRegionAvail().x - (2 * bw + 2 * gap)));
-    textSlice(i18n.fmt(&mb, "terms_mode", .{
-        i18n.fmtCount(&lb, "terms_lines", app.terms_lines, .{app.terms_lines}),
-        if (app.terms_match == .contains) tr("match_contains") else tr("match_whole"),
-        if (app.terms_scope == .table) tr("scope_table") else tr("scope_all"),
-    }));
+    ig.igPushTextWrapPos(ig.igGetCursorPosX() + mode_w);
+    textSlice(mode);
     ig.igPopTextWrapPos();
     ig.igSameLine(0, -1);
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (2 * bw + gap)));
@@ -106,11 +110,16 @@ pub fn drawTerms(app: *App) void {
     ig.igSameLine(0, -1);
     if (sizedButton(tr("btn_save"), bw, true)) app.want_export = .terms_xlsx;
     ig.igEndDisabled();
+    widgets.pushMenuBox(); // o menu do Tauri, como o Exportar da barra (app.zig; cubic 4906793669)
     widgets.pushPanelBorder();
-    if (ig.igBeginPopup("##terms_save", 0)) {
+    const save_open = ig.igBeginPopup("##terms_save", 0);
+    ig.igPopStyleVar(1);
+    if (save_open) {
         defer ig.igEndPopup();
         ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
         defer ig.igPopStyleColor(1);
+        widgets.pushMenuItems(false);
+        defer ig.igPopStyleVar(2);
         if (termsReportFormats()) |k| app.want_export = k;
     }
     ig.igPopStyleColor(1);
@@ -132,7 +141,7 @@ pub fn drawTerms(app: *App) void {
 // O resultado da Pesquisa Avançada: o resumo, as tabelas e a grade e, embaixo, "tabela: mostrando X de Y linhas"
 pub fn drawTermsResult(app: *App) void {
     const st = ig.igGetStyle();
-    const res: *const dbm.terms.Result = if (app.terms_res) |*x| x else return; // antes de pesquisar: vazia
+    const res: *const dbm.terms.Result = if (app.terms_res) |*x| x else return emptyResult();
     // "8 de 8 termos encontrados: 16 linhas em 2 tabelas" e, com Tabela atual, "(so em X)" (item 17)
     var sb: [3][96]u8 = undefined;
     var summary: [400]u8 = undefined;
@@ -192,4 +201,20 @@ pub fn drawTermsResult(app: *App) void {
     const fitted = fitLine(&fb, line, ig.igGetContentRegionAvail().x);
     textSlice(fitted);
     if (fitted.len != line.len and ig.igIsItemHovered(0)) tooltip(line);
+}
+
+// Antes de pesquisar: a lista e a grade vazias, desenhadas como a pesquisa e os nao encontrados (e o Python), no lugar
+// delas com um resultado (abaixo da linha do resumo, acima da do "mostrando")
+fn emptyResult() void {
+    const st = ig.igGetStyle();
+    ig.igDummy(.{ .x = 0, .y = ig.igGetTextLineHeight() }); // o lugar da linha do resumo
+    const h = @max(ig.igGetFrameHeight() * 3, ig.igGetContentRegionAvail().y - (ig.igGetFrameHeight() + st.*.ItemSpacing.y));
+    widgets.pushPanelBorder();
+    ig.igPushStyleColor_U32(ig.ImGuiCol_ChildBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1)); // a base da lista e da grade
+    _ = ig.igBeginChild_Str("##terms_tables", .{ .x = 160, .y = h }, ig.ImGuiChildFlags_Borders, 0);
+    ig.igEndChild();
+    ig.igSameLine(0, -1);
+    _ = ig.igBeginChild_Str("##terms_grid", .{ .x = 0, .y = h }, ig.ImGuiChildFlags_Borders, 0);
+    ig.igEndChild();
+    ig.igPopStyleColor(2);
 }

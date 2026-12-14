@@ -71,8 +71,12 @@
                     <p>{t('data.noMatch')}</p>
                   {/each}
                 </div>
-                {#if termsPage}
-                  <div class="terms-grid">
+              {:else}
+                <!-- antes de pesquisar: a lista e a grade vazias, desenhadas como a pesquisa e os nao encontrados (e o Python) -->
+                <div class="found" aria-hidden="true"></div>
+              {/if}
+              <div class="terms-grid">
+                {#if termsResult && termsPage}
                       <Grid
                         table={termsPage}
                         bind:this={grid}
@@ -87,9 +91,10 @@
                         onerror={showError}
                         extra={termsExtra}
                       />
-                  </div>
+                {:else}
+                  <div class="grid-frame" aria-hidden="true"></div>
                 {/if}
-              {/if}
+              </div>
             </div>
             {#if termsResult && (termsPage || termsWaiting)}
                 <p class="table-info">
@@ -219,6 +224,14 @@
     flex-direction: column;
     flex: 1;
     min-width: 0;
+  }
+
+  /* a grade vazia (sem tabela escolhida): a moldura da grade (Grid.svelte .grid) */
+  .grid-frame {
+    flex: 1;
+    background: var(--list);
+    border: 1px solid var(--border);
+    border-radius: 4px;
   }
 
   /* termos nao encontrados: o titulo, a caixa so de leitura e o Copiar embaixo dela, a direita */

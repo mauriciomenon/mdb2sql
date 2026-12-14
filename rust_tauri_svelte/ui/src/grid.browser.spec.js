@@ -35,8 +35,9 @@ test('the grid fills its place at any height, with and without the horizontal sc
       expect([width, height, host.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom]).toEqual([width, height, 0]); // nada sobra
       expect([width, box.scrollWidth > box.clientWidth]).toEqual([width, width === 240]); // a barra so com 240 px
     });
-    const settled = box.getBoundingClientRect().height; for (let i = 0; i < 8; i++) await new Promise(requestAnimationFrame);
-    expect([width, height, box.getBoundingClientRect().height, box.style.marginBottom]).toEqual([width, height, settled, '']); // dono 09/12: oscilava
+    // todo quadro, nao o 1o e o 9o: uma oscilacao de 2 quadros volta ao mesmo valor (cubic 4906793638)
+    const seen = [box.getBoundingClientRect().height]; for (let i = 0; i < 8; i++) { await new Promise(requestAnimationFrame); seen.push(box.getBoundingClientRect().height); }
+    expect([width, height, [...new Set(seen)], box.style.marginBottom]).toEqual([width, height, [seen[0]], '']); // dono 09/12: oscilava
   }
   window.removeEventListener('error', note);
   expect(errors).toEqual([]);

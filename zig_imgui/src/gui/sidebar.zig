@@ -108,12 +108,17 @@ pub fn drawTables(app: *App) void {
             _ = ig.igOpenPopup_Str("##tablemenu", 0);
             ig.igSetNextWindowPos(.{ .x = ig.igGetItemRectMin().x + 24, .y = ig.igGetItemRectMax().y }, ig.ImGuiCond_Always, .{ .x = 0, .y = 0 });
         }
+        widgets.pushMenuBox(); // caixa e itens de 29 px, como os menus da barra (e os do Rust)
         widgets.pushPanelBorder();
-        if (ig.igBeginPopupContextItem("##tablemenu", ig.ImGuiPopupFlags_MouseButtonRight)) {
+        const table_menu = ig.igBeginPopupContextItem("##tablemenu", ig.ImGuiPopupFlags_MouseButtonRight);
+        ig.igPopStyleVar(1);
+        if (table_menu) {
             defer ig.igEndPopup();
             ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
             defer ig.igPopStyleColor(1);
-            if (ig.igMenuItem_Bool(if (fav) tr("fav_remove") else tr("fav_add"), null, false, true)) app.want_fav = i;
+            widgets.pushMenuItems(false);
+            defer ig.igPopStyleVar(2);
+            if (widgets.menuItem(if (fav) tr("fav_remove") else tr("fav_add"), null, false, true)) app.want_fav = i;
         }
         ig.igPopStyleColor(1);
         ig.igPopID();

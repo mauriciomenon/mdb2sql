@@ -1,9 +1,10 @@
 # Barra de menu da janela principal: o estilo (altura dos itens), Arquivo, Editar, Exibir, Configuracoes, Ajuda, Sobre
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
-from PyQt6.QtCore import QSize, Qt
+from PyQt6 import sip
+from PyQt6.QtCore import QEvent, QSize, Qt
 from PyQt6.QtGui import QAction, QActionGroup, QPalette
-from PyQt6.QtWidgets import QApplication, QMenu, QProxyStyle, QStyle, QStyleFactory, QStyleOptionMenuItem
+from PyQt6.QtWidgets import QApplication, QMenu, QProxyStyle, QStyle, QStyleFactory, QStyleOption, QStyleOptionMenuItem
 
 from ui.data_tab import ROW_LIMITS
 from ui.dialogs import AboutDialog
@@ -23,7 +24,10 @@ class MenuBarStyle(QProxyStyle):
         if not isinstance(widget, QMenu) or not (arrow or element == QStyle.PrimitiveElement.PE_IndicatorMenuCheckMark):
             return super().drawPrimitive(element, option, painter, widget)
         painter.setPen(option.palette.color(QPalette.ColorRole.PlaceholderText if arrow else QPalette.ColorRole.Accent))
-        radio = option.checkType == QStyleOptionMenuItem.CheckType.Exclusive
+        # !T: PyQt may hand over a live wrapper of another option class at this address (after a theme switch: a
+        # !T: QStyleOptionViewItem with type SO_MenuItem): checkType raised and PyQt closed the app. Cast from the base
+        item = sip.cast(sip.cast(option, QStyleOption), QStyleOptionMenuItem) if option.type == QStyleOption.OptionType.SO_MenuItem.value else None
+        radio = item is not None and item.checkType == QStyleOptionMenuItem.CheckType.Exclusive
         side = Qt.AlignmentFlag.AlignRight if arrow else Qt.AlignmentFlag.AlignLeft
         painter.drawText(option.rect, side | Qt.AlignmentFlag.AlignVCenter, "▸" if arrow else "●" if radio else "✓")
 
@@ -105,6 +109,17 @@ class Menus:
             menu.setProperty("arrows", True)
         for menu in self.findChildren(QMenu):  # todos os menus da janela com as marcas do Tauri
             menu.setStyle(self.menu_style)
+
+    def style_new_menu(self, event) -> None:
+        """Os menus criados depois (titulo, linha de status, lista de tabelas e os de celula, que o Qt cria no clique)
+        com as mesmas marcas: o estilo entra no polish deles, antes de medir os itens (cubic 4906793698)."""
+        if event.type() == QEvent.Type.ChildPolished and isinstance(menu := event.child(), QMenu) and hasattr(self, "menu_style") \
+                and not menu.testAttribute(Qt.WidgetAttribute.WA_SetStyle):
+            menu.setStyle(self.menu_style)
+
+    def childEvent(self, event) -> None:  # noqa: N802 (Qt)
+        super().childEvent(event)
+        self.style_new_menu(event)
 
     @staticmethod
     def _add_item(menu: QMenu, item: QAction | QMenu | None) -> None:

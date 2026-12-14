@@ -79,8 +79,8 @@ Tabs:
 
 - **Data**: first rows of the selected table. Click a header to sort the loaded rows (numbers sort as
   numbers; third click returns to the original order). One line above the grid holds the search field (Ctrl+F),
-  "This table | All tables" (All tables by default), "Rows" (rows loaded from the table and from the SQL result: 100 by default, 500,
-  1000) and Columns...; in a narrow window it wraps to a second line. The
+  "Current table | All tables" (All tables by default), "Rows" (rows loaded from the table and from the SQL result: 100 by default, 500,
+  1000) and Columns; in a narrow window it wraps to a second line. The
   search runs 300 ms after the last key, or at once with Enter, over the **whole table in the database**, not only
   the loaded rows: a row stays when one of its cells has all the words typed, in any order, ignoring case and
   accents (`tension de campo` finds `EXCITACIÓN TENSIÓN DE CAMPO`; words that are only in different cells do not
@@ -91,11 +91,11 @@ Tabs:
   search, filter, Rows value or table goes back to page 1.
   Columns fit the header name and the longest loaded value, so nothing is cut with "..." (only above 1,200 px; the
   tooltip shows the full text; header tooltip: name and type).
-  - **Columns...**: check boxes in a grid that follows the dialog width (1 to 6 per row,
+  - **Columns**: check boxes in a grid that follows the dialog width (1 to 6 per row,
     4 at the default window size), a filter field on top with "N of M visible" at its right, "Show all" / "Hide all" (only the columns the filter
     shows) and "Close"; each change applies at once; one column always stays visible. With several boxes selected,
     checking one checks them all. Right-click on a column header: "Size column to fit", "Size all columns to fit",
-    "Hide this column", "Columns...", "Show all columns" (only with a hidden column) and the list of the columns
+    "Hide this column", "Columns", "Show all columns" (only with a hidden column) and the list of the columns
     with a check mark. The right end of the status bar shows "N hidden columns". Hidden columns last until another
     table or file is selected. Search still looks at every column and exports still write every column.
   - **Filter by this value** (right-click on a cell, or Edit menu): only the rows where that column has exactly that
@@ -125,7 +125,7 @@ Tabs:
   of every table is compared as text: whole value = the cell without spaces at the ends is the term; contains = the
   cell contains it; case does not count. A repeated term is searched once; a header pasted from Excel is a term like
   any other. Preferences... (left of the result actions) sets, for the next searches of this run: Term matching (Whole
-  value / Contains), Search in (This table / All tables; with This table the summary ends with `(only in <table>)`)
+  value / Contains), Search in (Current table / All tables; with Current table the summary ends with `(only in <table>)`)
   and Input lines (Ignore blank lines, Ignore lines with only "-": " - " is skipped, "CGS-1" stays). Unchecked, a
   blank line is a term that finds empty cells and "-" is a term like any other. The defaults (Whole value, All tables,
   both boxes checked) are in Settings > Preferences... > Advanced Search. The search runs in the database engine with
@@ -163,8 +163,8 @@ Menus:
   Filter by this value, Clear filters, Mark or unmark row (Space), Unmark all rows. Right-click on a cell of the
   Data grid: Filter by this value and Clear filters first, then the three copy items, then the mark items and
   Export marked rows (the other grids: copy only). Copied rows are TAB-separated: they paste as columns in Excel.
-- **View**: Data / Schema / SQL / Advanced Search tabs, Rows (100 / 500 / 1000), Columns..., Search in
-  (This table / All tables), Only marked rows, Go to the table list, Run SQL (Ctrl+Enter in the SQL box), Templates..., Search terms
+- **View**: Data / Schema / SQL / Advanced Search tabs, Rows (100 / 500 / 1000), Columns, Search in
+  (Current table / All tables), Only marked rows, Go to the table list, Run SQL (Ctrl+Enter in the SQL box), Templates..., Search terms
   (Enter in the terms box), Log. The tables panel cannot be closed.
   The **Log** panel, at the bottom (about 10% of the height, drag the edge to resize), lists the messages of the
   session with the time, in the app font like the rest of the window (selectable, Ctrl+C, "Copy all"). It always starts collapsed; the arrow in its header and the arrow at the left of the status bar collapse and expand it. While
@@ -174,7 +174,7 @@ Menus:
   Right-click on the status bar: Copy (the whole message) and Log. Numeric columns and their headers
   are right-aligned.
 - **Settings**: Theme (System, Light or Dark; switching changes the whole window), Language (Português (Brasil) by
-  default, English, Español; applies at once), Default search scope (All tables by default, or This table;
+  default, English, Español; applies at once), Default search scope (All tables by default, or Current table;
   the Data tab only), Term matching (Whole value or Contains), Show NULL
   (off by default: a NULL cell is empty) and Preferences...: a window with the tabs General (the same settings as
   this menu, plus "Default folder to open databases" with Choose...: File > Open starts there, Downloads when

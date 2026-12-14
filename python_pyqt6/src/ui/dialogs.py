@@ -20,7 +20,7 @@ from shared.bundle import resource
 from shared.display import HELP, Notice
 from shared.i18n import every_language, num, tr
 from ui.top_bar import CONTROL_HEIGHT, bar_width, button_width
-from ui.widgets import FaintLine, breakable, selectable
+from ui.widgets import BreakableLabel, FaintLine, breakable, selectable
 
 # decisao 15 (01/12, igual nas 4): texto, campo e botao a pelo menos 20 px das bordas de todo dialogo; os botoes no
 # canto de baixo a direita a exatamente 20 px, com 8 px entre eles
@@ -308,7 +308,7 @@ class ChoiceBox(QDialog):
         self.choice = escape
         # a caixa tem sempre QUESTION_WIDTH (580, as 4); o texto que cabe fica numa linha, o resto quebra
         self.setFixedWidth(QUESTION_WIDTH)
-        self.text = QLabel(breakable(text, self.fontMetrics(), QUESTION_TEXT))
+        self.text = BreakableLabel(breakable(text, self.fontMetrics(), QUESTION_TEXT))  # Ctrl+C sem os ZWSP (cubic 4906793608)
         self.text.setWordWrap(True)
         self.text.setFixedWidth(QUESTION_TEXT)
         self.buttons: dict[str, QPushButton] = {}

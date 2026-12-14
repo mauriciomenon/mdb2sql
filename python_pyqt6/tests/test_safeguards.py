@@ -119,6 +119,49 @@ def test_keyboard_reaches_the_titles_and_the_menus_and_nothing_fires_behind_them
     assert len(fired) == 1  # a prova de que o teste entrega atalhos: Ctrl+D (favorita) age na janela livre
 
 
+def test_the_title_arrows_skip_the_mark_box_and_a_hidden_column(qtbot, window: MainWindow) -> None:
+    # cubic 4906793703 e 4906793573 (PR 32): a caixa de marcar e a ultima coluna do modelo; Direita la e Enter limpavam
+    # a ordem. Coluna oculta com o foco: Enter nao fazia nada
+    _select_table(qtbot, window, "people")
+    header = window.data_table.horizontalHeader()
+    for _ in range(4):  # id, name, score e para
+        QTest.keyClick(header, K.Key_Right)
+    QTest.keyClick(header, K.Key_Return)
+    qtbot.waitUntil(lambda: window._busy == 0 and window.data_sort == ("score", False), timeout=5000)
+    header.focus_section = 0
+    window.data_table.setColumnHidden(0, True)
+    QTest.keyClick(header, K.Key_Return)  # a 1a visivel: name
+    qtbot.waitUntil(lambda: window._busy == 0 and window.data_sort == ("name", False), timeout=5000)
+
+
+def test_menus_have_the_tauri_marks_also_after_a_theme_switch(qtbot, people_db: Path) -> None:
+    # cubic 4906793698 (PR 32): o menu do titulo, o da linha de status e o da celula (o Qt o cria no clique) nasciam
+    # sem o estilo dos menus. 13/12: trocado o tema, Configuracoes > Tema fechava o programa (o PyQt entregava a opcao
+    # do item como QStyleOptionViewItem e o checkType dava erro em menus.py)
+    theme.apply(False)  # como o main.py: a folha antes da janela
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    window.open_database(people_db)
+    qtbot.waitUntil(lambda: window.loaded_table is not None and window._busy == 0, timeout=30000)
+    styled, drawn = [], []  # o menu da celula some ao fechar (exec): le antes
+    popup = QApplication.activePopupWidget
+    QTimer.singleShot(200, lambda: (styled.append(popup().testAttribute(Qt.WidgetAttribute.WA_SetStyle)), popup().close()))
+    QApplication.sendEvent(window.data_table.viewport(), QContextMenuEvent(QContextMenuEvent.Reason.Mouse, QPoint(5, 40)))
+    theme.apply(True)  # o usuario troca o tema com a janela aberta
+    theme.apply(False)
+    for menu in (window.header_menu(0), next(a.menu() for a in window.settings_menu.actions() if a.menu())):  # ✓ e ●
+        menu.popup(QPoint(10, 10))
+        qtbot.waitUntil(menu.isVisible, timeout=2000)
+        image = menu.grab().toImage()
+        drawn.append(any(image.pixelColor(x, y).name() == theme.COLORS[False]["mark"] for y in range(image.height()) for x in range(40)))
+        menu.close()
+    status = window.status_menu(window.status_label)
+    status.popup(QPoint(10, 10))  # o estilo entra no polish, ao abrir
+    styled.append(status.testAttribute(Qt.WidgetAttribute.WA_SetStyle))
+    assert (drawn, styled) == ([True, True], [True, True])
+
+
 def test_reopening_a_changed_file_keeps_filter_sort_and_hidden_columns_by_name(qtbot, tmp_path: Path) -> None:
     # F43, F44: no F5 de um arquivo que ganhou uma coluna na frente, a seta de ordenar, as ocultas e o filtro seguem o NOME
     path, conn = tmp_path / "f5.sqlite", None

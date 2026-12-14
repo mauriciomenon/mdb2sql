@@ -308,7 +308,7 @@ test "File menu (item 28: Open..., Open the typed path, Reopen, Save, Save as...
     try expectOrder("if (ig.igBeginMenu(file_l", &.{ "tr(\"menu_open\"), \"Ctrl+O\"", "tr(\"menu_open_typed\")", "tr(\"menu_reopen\"), \"F5\"", "igSeparator", "tr(\"menu_save\"), \"Ctrl+S\"", "tr(\"menu_save_as\"), \"Ctrl+Shift+S\"", "beginMenu(export_l", "igSeparator", "tr(\"menu_close\"), \"Ctrl+W\"", "igSeparator", "tr(\"menu_exit\"), \"Ctrl+Q\"" });
     try expectOrder("const chord = ig.igIsKeyChordPressed_Nil;", &.{ "ImGuiKey_O)", "ImGuiKey_Q)", "ImGuiKey_S)", "ImGuiMod_Shift | ig.ImGuiKey_S)", "ImGuiKey_W)", "ImGuiKey_D)", "ImGuiKey_F)", "ImGuiKey_F5," });
     // dono 10/12: sem Ctrl+1 a 4, Ctrl+T, Ctrl+L e Ctrl+Shift+C; o Ctrl+Enter so na caixa do SQL (o InputText dela)
-    for ([_][]const u8{ "chord(ctrl | ig.ImGuiKey_1)", "chord(ctrl | ig.ImGuiKey_4)", "chord(ctrl | ig.ImGuiKey_T)", "chord(ctrl | ig.ImGuiKey_L)", "chord(ctrl | ig.ImGuiKey_Enter)", "ig.ImGuiMod_Shift | ig.ImGuiKey_C)" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui_src, gone) == null);
+    for ([_][]const u8{ "chord(ctrl | ig.ImGuiKey_1)", "chord(ctrl | ig.ImGuiKey_2)", "chord(ctrl | ig.ImGuiKey_3)", "chord(ctrl | ig.ImGuiKey_4)", "chord(ctrl | ig.ImGuiKey_T)", "chord(ctrl | ig.ImGuiKey_L)", "chord(ctrl | ig.ImGuiKey_Enter)", "ig.ImGuiMod_Shift | ig.ImGuiKey_C)" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui_src, gone) == null);
     // item 5: com dialogo ou menu aberto nenhum atalho dispara atras dele
     try expectOrder("pub fn drawMenu(", &.{ "if (ig.igIsPopupOpen_Str(\"\", ig.ImGuiPopupFlags_AnyPopup)) return;", "const chord = ig.igIsKeyChordPressed_Nil;" });
 }
@@ -332,7 +332,7 @@ test "item 18 b: About, the same in the 4: title, version, runtime, tools, ODBC,
 test "section 22: Advanced Search layout v8: label, box; input lines | Clear Search; faint line; result; Preferences... | Export... Copy Data Save; faint line; not found with Copy under it" {
     try expectOrder("fn drawTerms(", &.{
         "\"##terms_page\"",                                  "tr(\"terms_label\")",                           "\"##terms\"",
-        "tr(\"terms_hint\")",                                "ImGuiInputTextFlags_CtrlEnterForNewLine",       "\"terms_lines\"",
+        "tr(\"terms_hint\")",                                "ImGuiInputTextFlags_CtrlEnterForNewLine",       "textSlice(mode);",
         "sizedButton(tr(\"terms_clear\"), bw, false)",       "app.clearTerms();",                             "sizedButton(tr(\"terms_search\"), bw, true)",
         "widgets.dividerLine(\"##terms_div0\")",              "\"##terms_result\"",                            "app.drawTermsResult()",
         "sizedButton(tr(\"terms_preferences\"), bw, false)", "sizedButton(tr(\"export_button\"), bw, false)", "sizedButton(tr(\"copy_rows\"), bw, false)",
@@ -363,7 +363,24 @@ test "menus of item 28: the fixed Export list, Edit, View and Settings in the br
     // escolhas; o item do ImGui com o texto transparente e o texto, a seta (▸) e as marcas desenhados por cima
     try expectOrder("pub fn drawMenu(", &.{ "widgets.pushMenuBox();", "widgets.pushMenuItems(false);", "widgets.pushMenuItems(false);", "widgets.pushMenuItems(true);", "menuChoice(item, app.limit == n)", "menuChoice(tr(\"scope_table\"), app.scope == .table)", "widgets.pushMenuItems(true);", "menuChoice(tr(\"theme_system\"), cur == .system)", "widgets.pushMenuItems(false);" });
     try expectOrder("pub fn pushMenuItems(", &.{ "ig.ImGuiStyleVar_ItemSpacing, .{ .x = px(2 * menu_inset), .y = px(10) }", "ig.ImGuiStyleVar_MenuItemRounding, px(4)" });
-    try expectOrder("fn menuEntry(", &.{ "ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0);", "ig.igBeginMenu(label, enabled) else ig.igMenuItem_Bool(label, shortcut, false, enabled)", "ig.ImDrawList_AddTriangleFilled(", "ig.ImDrawList_AddCircleFilled(", "ig.igRenderCheckMark(" });
+    // a caixa cresce para o item antes do BeginMenu (com o submenu aberto ele e a janela atual; cubic 4906793657)
+    try expectOrder("fn menuEntry(", &.{ "shim_grow_window_x(", "ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0);", "ig.igBeginMenu(label, enabled) else ig.igMenuItem_Bool(label, shortcut, false, enabled)", "ig.ImDrawList_AddTriangleFilled(", "ig.ImDrawList_AddCircleFilled(", "ig.igRenderCheckMark(" });
+}
+
+// 1.5.3: os menus de clique direito e o Exportar da Pesquisa Avancada com a caixa e os itens de 29 px dos da barra, como
+// os do Rust (cubic 4906793669); o ✓ da lista de colunas na coluna da marca
+test "Z context menus: the box and the 29 px items of the menu bar" {
+    inline for (.{ "igBeginPopup(\"##terms_save\"", "igBeginPopup(\"##copy\"", "igBeginPopup(\"##header\"", "igBeginPopupContextItem(\"##tablemenu\"", "igBeginPopupContextItem(\"##status_menu\"" }) |open| {
+        const at = std.mem.indexOf(u8, ui_src, open) orelse return error.MenuNotFound;
+        try std.testing.expect(std.mem.indexOf(u8, ui_src[at - 200 .. at], "widgets.pushMenuBox();") != null);
+        try std.testing.expect(std.mem.indexOf(u8, ui_src[at .. at + 400], "widgets.pushMenuItems(false);") != null);
+    }
+    try expectOrder("igBeginPopup(\"##header\"", &.{ "widgets.menu_marks = true;", "widgets.menuItem(name.ptr, null, on," });
+    // a linha do modo quebrada na janela estreita entra na altura fixa (cubic 4906793654): a aba nao rola
+    try expectOrder("fn drawTerms(", &.{ "\"terms_lines\"", "const mode_h = @max(frame,", "+ (mode_h - frame);", "\"##terms\"", "textSlice(mode);" });
+    // dono 13/12: antes de pesquisar a lista e a grade aparecem vazias, com a moldura, como as outras duas caixas (as 4)
+    try expectOrder("pub fn drawTermsResult(", &.{"if (app.terms_res) |*x| x else return emptyResult();"});
+    try expectOrder("fn emptyResult(", &.{ "\"##terms_tables\"", "ig.ImGuiChildFlags_Borders", "\"##terms_grid\"", "ig.ImGuiChildFlags_Borders" });
 }
 
 test "license: GPLv2 in About (three languages, item 18 b), LICENSE file is the GPL v2 text" {
@@ -710,6 +727,7 @@ test "Z F39 F41: filter hint and Access converted status, as the Go catalog" {
 // pergunta de sair com o Access convertido nao salvo: a caixa de 580 px com o texto em 538 (1 linha em en/es, dono 13/12)
 test "Z exit question: 580 px box, text breaks at 538, height by content" {
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "pub const exit_box_w: f32 = 580;") != null and std.mem.indexOf(u8, ui_src, "pub const exit_text_w: f32 = 538;") != null);
-    try expectOrder("pub fn drawExit(", &.{ "ig.igSetNextWindowSize(.{ .x = px(exit_box_w), .y = 0 }, ig.ImGuiCond_Always);", "widgets.beginDialog(title, &open, 0)", "ig.igPushTextWrapPos(px(20 + exit_text_w));", "ig.igPopTextWrapPos();", "ig.igDummy(.{ .x = 0, .y = @max(0, px(14) - 2 * ig.igGetStyle().*.ItemSpacing.y) });", "sizedButton(back_l, bw, false)" });
+    // janela estreita: a caixa a 16 px das bordas e o texto quebra antes (cubic 4906793605)
+    try expectOrder("pub fn drawExit(", &.{ "const box_w = @min(px(exit_box_w), ig.igGetMainViewport().*.Size.x - 2 * px(16));", "ig.igSetNextWindowSize(.{ .x = box_w, .y = 0 }, ig.ImGuiCond_Always);", "widgets.beginDialog(title, &open, 0)", "ig.igPushTextWrapPos(@min(px(20 + exit_text_w), box_w - px(22)));", "ig.igPopTextWrapPos();", "ig.igDummy(.{ .x = 0, .y = @max(0, px(14) - 2 * ig.igGetStyle().*.ItemSpacing.y) });", "sizedButton(back_l, bw, false)" });
     try lacks(try between("pub fn drawExit(", "\n}\n"), &.{ "AlwaysAutoResize", "igGetFontSize() * 30" });
 }

@@ -461,8 +461,10 @@ pub fn drawExit(app: *App) void {
         const want = app.exit_ask == kind;
         if (want and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
         var open = true;
-        // dono 13/12: a caixa das perguntas com 580 px (o texto quebra em 538) nas 4, a altura pelo conteudo (0)
-        ig.igSetNextWindowSize(.{ .x = px(exit_box_w), .y = 0 }, ig.ImGuiCond_Always);
+        // dono 13/12: a caixa das perguntas com 580 px (o texto quebra em 538) nas 4, a altura pelo conteudo (0); numa
+        // janela estreita, 16 px de folga de cada lado (como a pergunta de exportar; cubic 4906793605 no Tauri)
+        const box_w = @min(px(exit_box_w), ig.igGetMainViewport().*.Size.x - 2 * px(16));
+        ig.igSetNextWindowSize(.{ .x = box_w, .y = 0 }, ig.ImGuiCond_Always);
         if (!widgets.beginDialog(title, &open, 0)) {
             if (!open and want) app.exit_ask = null; // o X fecha o popup antes de chegar aqui
             continue;
@@ -477,7 +479,7 @@ pub fn drawExit(app: *App) void {
         }
         var mb: [1300]u8 = undefined;
         const source = if (app.converted) |*cv| zstr(&cv.source) else "";
-        ig.igPushTextWrapPos(px(20 + exit_text_w)); // local a janela: a margem de 20 px do dialogo e depois o texto
+        ig.igPushTextWrapPos(@min(px(20 + exit_text_w), box_w - px(22))); // local a janela: a margem de 20 px do dialogo e depois o texto
         textSlice(if (kind == .unsaved)
             i18n.fmt(&mb, "exit_text", .{std.fs.path.stem(source)})
         else

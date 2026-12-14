@@ -181,8 +181,8 @@ class Sidebar:
         padding = tree.sizeHintForColumn(0) - shown if listed else 16
         rows = max(tree.sizeHintForColumn(1), tree.header().sectionSizeHint(1))  # contagem ou o titulo Linhas
         scrollbar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent)
-        # colunas + barra de rolagem + moldura da lista + margens do painel (6 + 6) + folga
-        needed = longest + padding + rows + scrollbar + 2 * tree.frameWidth() + 12 + 4
+        # colunas + barra de rolagem + moldura da lista + margens do painel (SIDE + 6, linha 67) + folga
+        needed = longest + padding + rows + scrollbar + 2 * tree.frameWidth() + theme.SIDE + 6 + 4
         return max(260, min(needed, round(self.width() * 0.35)))
 
     def _fit_tables_panel(self, tables: list[str]) -> None:

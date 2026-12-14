@@ -59,7 +59,7 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
     one cell containing every word typed, in any order, ignoring case and accents, over the whole table in the
     database: `tension de campo` finds "EXCITACION TENSION DE CAMPO" even beyond the first rows; there is no
     fuzzy match (`tensao` does not find "TENSION"). It runs after a 300 ms pause in typing (Enter: at once).
-    Beside it, This table | All tables: All tables lists the tables with matching rows (same rule) as
+    Beside it, Current table | All tables: All tables lists the tables with matching rows (same rule) as
     `table (n)`; a click opens that table with the same search and no value filters. The default is All tables
     (Settings > Default search scope changes it). Opening another file empties the search and the table list filter
     and returns to that default. The Advanced Search has its own default (Settings > Preferences...), All tables at first.
@@ -74,9 +74,9 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
 - Filter by a value: a `WHERE column = value` (`IS NULL` for a NULL cell) in the database query; filters on
   several columns add up (AND) and show as removable chips. With the search or a filter on, exporting the current
   table asks: the whole table or only the rows found.
-- Columns...: one checkbox per column, a field to filter the list; "Show all" and "Hide all" act on the
+- Columns: one checkbox per column, a field to filter the list; "Show all" and "Hide all" act on the
   listed columns only, and one column always stays visible. Right-click a Data column header: Size column to fit,
-  Size all columns to fit, Hide this column, Columns..., Show all columns, then the columns with a check mark (a
+  Size all columns to fit, Hide this column, Columns, Show all columns, then the columns with a check mark (a
   click shows or hides one; the last visible one stays). Dragging the right edge of a header resizes the column;
   fit returns it to its content.
   Hidden columns and widths last while the table is open.
@@ -96,7 +96,7 @@ Menus (every button has a menu item):
   CSV, SQLite or DuckDB). All with progress and Cancel; a failed export leaves no half file.
 - Edit: Copy value Ctrl+C, Copy row, Copy row with header, Copy the whole log, Search Ctrl+F, Filter
   by this value, Clear filters, Mark or unmark row (Space), Unmark all rows.
-- View: Data, Schema, SQL, Advanced Search, Rows (100/500/1000), Columns..., Search in (This
+- View: Data, Schema, SQL, Advanced Search, Rows (100/500/1000), Columns, Search in (This
   table, All tables), Only marked rows, Go to the table list, Favorite or unfavorite table Ctrl+D, Run SQL
   (Ctrl+Enter in the SQL box), Templates..., Search terms (Enter in the terms box), Log.
 
@@ -134,7 +134,7 @@ input lines at the left, Clear and Search at the right); the result: the summary
 columns of the table as they are, each row once, in the order of the first term that finds it); then Preferences... at
 the left and Export... (the report: one sheet, table or CSV file per table found, with those rows), Copy Data and Save
 (the report in Excel) at the right; the terms not found with Copy under them at the right. Preferences... sets, for
-the next searches while the program is open: Term matching (Whole value / Contains), Search in (This table / All
+the next searches while the program is open: Term matching (Whole value / Contains), Search in (Current table / All
 tables) and Input lines (Ignore blank lines, Ignore lines with only "-": " - " is skipped, "CGS-1" stays; unchecked, a
 blank line is a term that finds empty cells and "-" is a term like any other). The defaults (Whole value, All tables,
 both boxes checked) are in Settings > Preferences... > Advanced Search.

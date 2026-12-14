@@ -314,6 +314,12 @@ fn menuEntry(label: [*:0]const u8, shortcut: ?[*:0]const u8, kind: u2, enabled: 
     const dl = ig.igGetWindowDrawList();
     const p = ig.igGetCursorScreenPos();
     const right = p.x + ig.igGetContentRegionAvail().x;
+    const x = p.x + if (menu_marks) px(menu_col) else 0;
+    const end = ig.igFindRenderedTextEnd(label, null);
+    // largura do atalho ou da seta: a caixa cresce ate caber, como o menu do Tauri. Antes do BeginMenu: com o submenu
+    // aberto ele ja e a janela atual e o menu deste item nao cresceria (cubic 4906793657)
+    const tail: f32 = if (shortcut) |s| ig.igCalcTextSize(s, null, false, -1).x else if (sub) px(12.05) else 0;
+    shim_grow_window_x(x + ig.igCalcTextSize(label, end, false, -1).x + if (tail > 0) px(menu_gap) + tail else 0);
     ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0);
     ig.igPushStyleColor_U32(ig.ImGuiCol_TextDisabled, 0);
     if (sub) pushMenuBox(); // a caixa do submenu, que o BeginMenu abre (tambem nos menus de clique direito)
@@ -321,20 +327,13 @@ fn menuEntry(label: [*:0]const u8, shortcut: ?[*:0]const u8, kind: u2, enabled: 
     if (sub) ig.igPopStyleVar(1);
     ig.igPopStyleColor(2);
     const alpha: f32 = if (enabled) 1 else ig.igGetStyle().*.DisabledAlpha;
-    const x = p.x + if (menu_marks) px(menu_col) else 0;
-    const end = ig.igFindRenderedTextEnd(label, null);
     ig.ImDrawList_AddText_Vec2(dl, .{ .x = x, .y = p.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, alpha), label, end);
     const muted = ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, alpha);
-    var tail: f32 = 0; // largura do atalho ou da seta: a caixa cresce ate caber, como o menu do Tauri
     if (shortcut) |s| {
-        tail = ig.igCalcTextSize(s, null, false, -1).x;
         ig.ImDrawList_AddText_Vec2(dl, .{ .x = right - tail, .y = p.y }, muted, s, null);
     } else if (sub) {
-        tail = px(12.05);
         ig.ImDrawList_AddTriangleFilled(dl, .{ .x = right - px(8.27), .y = p.y + px(7.7) }, .{ .x = right - px(3.78), .y = p.y + px(10.18) }, .{ .x = right - px(8.27), .y = p.y + px(12.68) }, muted);
     }
-    const need = x + ig.igCalcTextSize(label, end, false, -1).x + if (tail > 0) px(menu_gap) + tail else 0;
-    shim_grow_window_x(need); // a janela do item (o submenu aberto vira a atual so depois do BeginMenu)
     const col = ig.igGetColorU32_Vec4(mark.*);
     if (kind == 1) ig.ImDrawList_AddCircleFilled(dl, .{ .x = p.x + px(4.23), .y = p.y + px(11.14) }, px(3), col, 0);
     if (kind == 2) ig.igRenderCheckMark(dl, .{ .x = p.x, .y = p.y + px(5) }, col, px(10));
