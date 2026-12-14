@@ -633,6 +633,8 @@ def test_terms_label_and_background_text(window: MainWindow) -> None:
     before = [b.height() for b in boxes]
     # dono 13/12: antes de pesquisar a lista e a grade aparecem vazias, com a moldura, como as outras duas caixas (as 4)
     assert [(w.isVisible(), w.frameShape() != w.Shape.NoFrame) for w in (window.terms_found, window.terms_table)] == [(True, True)] * 2
+    # 1.5.3: a lista com 220 px e 8 px ate a grade, como Go, Rust e Zig
+    assert (window.terms_found.width(), window.terms_table.x() - window.terms_found.geometry().right() - 1) == (220, 8)
     window.resize(window.width(), window.height() + 90)
     QApplication.processEvents()
     grown = [b.height() - h for b, h in zip(boxes, before)]

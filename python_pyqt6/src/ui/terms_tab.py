@@ -115,7 +115,8 @@ class TermsTab:
         results.addWidget(self.terms_found)
         results.addWidget(self.terms_table)
         results.setStretchFactor(1, 1)
-        results.setSizes([260, 900])
+        results.setSizes([220, 900])  # 1.5.3: a lista dos encontrados com 220 px e 8 px ate a grade, como Go, Rust e Zig
+        results.setHandleWidth(8)
         for label in (self.terms_summary, self.terms_info):
             label.setWordWrap(True)  # janela estreita: quebra a linha, nada cortado (como a aba Dados)
         self.limit_combo.currentIndexChanged.connect(lambda _index: self._show_term_table(self._term_table()))

@@ -380,7 +380,7 @@ test "Z context menus: the box and the 29 px items of the menu bar" {
     try expectOrder("fn drawTerms(", &.{ "\"terms_lines\"", "const mode_h = @max(frame,", "+ (mode_h - frame);", "\"##terms\"", "textSlice(mode);" });
     // dono 13/12: antes de pesquisar a lista e a grade aparecem vazias, com a moldura, como as outras duas caixas (as 4)
     try expectOrder("pub fn drawTermsResult(", &.{"if (app.terms_res) |*x| x else return emptyResult();"});
-    try expectOrder("fn emptyResult(", &.{ "\"##terms_tables\"", "ig.ImGuiChildFlags_Borders", "\"##terms_grid\"", "ig.ImGuiChildFlags_Borders" });
+    try expectOrder("fn emptyResult(", &.{ "\"##terms_tables\", .{ .x = px(220)", "ig.ImGuiChildFlags_Borders", "ig.igSameLine(0, px(8));", "\"##terms_grid\"", "ig.ImGuiChildFlags_Borders" }); // 220 px e 8 ate a grade, as 4
 }
 
 test "license: GPLv2 in About (three languages, item 18 b), LICENSE file is the GPL v2 text" {

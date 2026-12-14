@@ -196,6 +196,8 @@ describe('dialog layout in Edge', () => {
     // owner 13/12: before a search the list and the grid show empty, in their frames, as the other two boxes
     const frames = ['.terms-hits .hits', '.terms-hits .table-container'].map((s) => document.querySelector(s));
     expect(frames.map((f) => f && [getComputedStyle(f).borderTopWidth, Math.round(f.getBoundingClientRect().height) === h[1]])).toEqual([['1px', true], ['1px', true]]);
+    const [list, grid] = frames.map((f) => f.getBoundingClientRect()); // the list 220 px and 8 px to the grid, the 4 (1.5.3)
+    expect([Math.round(list.width), Math.round(grid.left - list.right)]).toEqual([220, 8]);
     // the summary and showing lines already take their line (the found box does not move with the result), as Python and Zig
     expect(['.terms-summary', '.terms-result footer.info'].map((s) => Math.round(document.querySelector(s)?.getBoundingClientRect().height ?? 0) > 10)).toEqual([true, true]);
   });

@@ -222,6 +222,7 @@
 
   .terms-found .found {
     flex: 0 0 220px;
+    box-sizing: border-box; /* 220 px with the border, as Go, Python and Zig (1.5.3) */
   }
 
   .terms-grid {

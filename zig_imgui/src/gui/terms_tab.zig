@@ -180,7 +180,7 @@ pub fn drawTermsResult(app: *App) void {
         }
     }
     ig.igEndChild();
-    ig.igSameLine(0, -1);
+    ig.igSameLine(0, px(8)); // 8 px da lista a grade, como sem resultado e nas outras 3
     const hit = if (app.terms_hit < res.tables.len) res.tables[app.terms_hit] else res.tables[0];
     const name = app.db.table_names[hit.table];
     if (ig.igBeginChild_Str("##terms_grid", .{ .x = 0, .y = mid_h }, 0, 0)) {
@@ -212,10 +212,10 @@ fn emptyResult() void {
     ig.igPushStyleColor_U32(ig.ImGuiCol_ChildBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1)); // a base da lista e da grade
     defer ig.igPopStyleColor(1);
     widgets.pushPanelBorder();
-    _ = ig.igBeginChild_Str("##terms_tables", .{ .x = 160, .y = h }, ig.ImGuiChildFlags_Borders, 0);
+    _ = ig.igBeginChild_Str("##terms_tables", .{ .x = px(220), .y = h }, ig.ImGuiChildFlags_Borders, 0); // 220 px e 8 ate a grade, as 4
     ig.igEndChild();
     ig.igPopStyleColor(1);
-    ig.igSameLine(0, -1);
+    ig.igSameLine(0, px(8));
     widgets.pushPanelBorder();
     _ = ig.igBeginChild_Str("##terms_grid", .{ .x = 0, .y = h }, ig.ImGuiChildFlags_Borders, 0);
     ig.igEndChild();

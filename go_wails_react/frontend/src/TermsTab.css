@@ -91,7 +91,7 @@
 
 .terms-hits {
   display: flex;
-  gap: 10px;
+  gap: 8px; /* 8 px from the list to the grid, as Rust, Python and Zig (1.5.3) */
 }
 
 .terms-hits .hits {
