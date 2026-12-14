@@ -83,10 +83,12 @@ the export read the tables still missing first.
 - **Tables** (left): the list of tables with the whole name on one line (a long one scrolls sideways) and the rows of
   each (columns **Table** and **Rows**; the rows are counted after the list and the first table show); **Filter N
   tables** filters by name (300 ms after the last key, as the search of
-  the Data tab; Enter filters at once). A click or the arrows (Home/End) open the table. Drag the right edge of the list
-  to change its width (saved). **Favorites**: right-click a table > **Add to favorites** (or **View > Favorite or
-  unfavorite table**, `Ctrl+D`, on the open table): it goes to the top of the list, in alphabetical order, with "★ "
-  before the name; it holds by name while the program is open.
+  the Data tab; Enter filters at once). A click or the arrows (Home/End) open the table. On opening a file the list
+  takes the width of the longest name and the **Rows** column, from 262 px up to 35% of the window; a resized window
+  brings it back inside those limits. Drag the right edge of the list to change its width, from 160 px to half the
+  window; it lasts until another file opens and is not saved. **Favorites**: right-click a table > **Add to
+  favorites** (or **View > Favorite or unfavorite table**, `Ctrl+D`, on the open table): it goes to the top of the
+  list, in alphabetical order ignoring case, with "★ " before the name; it holds by name while the program is open.
 - **Data** tab, top to bottom (the same in the 4 versions): one line with the search, **Current table | All tables**,
   **Rows** (100/500/1000) and **Columns**; the value filters, when there are any; the grid; under it
   "<table>: rows 1 to 100 of Y" with the pages **◀ ▶** (the size of **Rows**; search and filters hold on all of them;
@@ -119,10 +121,11 @@ the export read the tables still missing first.
   the same as Export > Advanced Search report: Excel, CSV (folder), SQLite or DuckDB with one sheet, table or file per
   table with hits, the same columns and types as the table), **Copy Data** (every row found in the chosen table, with
   the header) and **Save** (the report in Excel). Last, the terms not found, with **Copy** under the box, at the right.
-  **Preferences...** applies to the next searches while the app is open: **Term matching** (Whole value / Contains),
-  **Search in** (Current table / All tables) and **Input lines** (**Ignore blank lines**, **Ignore lines with only "-"**:
-  " - " is skipped, "CGS-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any
-  other). The defaults (Whole value, All tables, both checked) are in **Settings > Preferences... > Advanced Search**.
+  **Preferences...** applies to the next searches while the app is open: **Term matching** (Whole value / Contains;
+  the tip of each option says what it compares), **Search in** (Current table / All tables) and **Input lines**
+  (**Ignore blank lines**, **Ignore lines with only "-"**: " - " is skipped, "CGS-1" stays; unchecked, a blank line is
+  a term that finds empty cells and "-" is a term like any other). The defaults (Whole value, All tables, both
+  checked) are in **Settings > Preferences... > Advanced Search**.
 - **Columns**: check and uncheck columns (search by name at the top, boxes in a grid that follows the window).
   **Show all** and **Hide all** act on the listed columns (with a search, only on them). The status bar shows "N hidden
   columns". The search looks at every column and the export carries all of them.
@@ -173,7 +176,8 @@ Rows, Columns, scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQL, 
   - **Writing .mdb/.accdb: no.** There is no reliable library to write Access.
 
 **View > Log menu**: a panel with the messages of the session (time and text), selectable (`Ctrl+C`) and **Copy all**.
-The text of the status bar can be copied too: right-click > **Copy**.
+The text of the status bar can be copied too: right-click > **Copy** (the menu opens above the click, inside the
+window).
 
 **Settings menu**: **Theme** (System, Light, Dark), **Language** (English, Português (Brasil), Español), **Default
 search scope** (Current table, All tables), **Term matching** (Whole value, Contains: the default of the Advanced Search),
@@ -205,10 +209,11 @@ cell, `Space` mark the row.
   Access while it is open (deleted on close, on opening another or on exit; what a crash leaves is deleted at the next
   start) and the mdbtools work CSV during the reading. Without permission there, the system temporary folder
   (`%SystemRoot%\Temp`, `/tmp`) and, last, the Access folder, always in the subfolder `mdb2sql-rust-tauri-svelte`.
-- The settings (theme, language, last folder, default folder of Open, the sidebar width, the defaults of the Advanced
-  Search, the SQLite saved from each Access: path, size and date): Windows `%APPDATA%\mdb2sql\rust-tauri-svelte.json`, Linux
-  `~/.config/mdb2sql/rust-tauri-svelte.json`, as the other versions. The webview data: Windows
-  `%LOCALAPPDATA%\com.mdb2sql.app\`, Linux `~/.local/share/com.mdb2sql.app/`.
+- The settings (theme, language, last folder, default folder of Open, Show NULL, the default search scope, the
+  defaults of the Advanced Search, the SQLite saved from each Access: path, size and date): Windows
+  `%APPDATA%\mdb2sql\rust-tauri-svelte.json`, Linux `~/.config/mdb2sql/rust-tauri-svelte.json`, as the other
+  versions. The width of the table list is not saved. The webview data: Windows `%LOCALAPPDATA%\com.mdb2sql.app\`,
+  Linux `~/.local/share/com.mdb2sql.app/`.
 - Only the files you export or save. The open database is never changed.
 
 ## Linux: X11 and Wayland

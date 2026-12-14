@@ -71,10 +71,13 @@ Left panel: list of tables with the row count of each one (Table | Rows), and a 
 list); all words, any order, no case or accents, applied 300 ms after the last key or at once with Enter.
 Opening does not wait for the counts: the list and the first table show first, the Rows column fills in after
 (counted in the background, stopped when the file is closed or another one is opened).
-Names are never cut: the panel opens as wide as the longest name (up to 35% of the window, then it scrolls).
+Names are never cut: on opening a file the list takes the width of the longest name and the Rows column, from 262 px
+up to 35% of the window (a longer name scrolls sideways); a resized window brings it back inside those limits. Drag
+the right edge of the panel to change the width, from 160 px to half the window; it lasts until another file opens
+and is not saved.
 Favorite tables (right-click on a table > Add to favorites / Remove from favorites, or View > Favorite or unfavorite
-table, Ctrl+D, for the current one) stay at the top in alphabetical order, marked `★ `; they are kept by name while
-the program is open (closing, opening another file and F5 keep them; nothing is saved).
+table, Ctrl+D, for the current one) stay at the top in alphabetical order, ignoring case, marked `★ `; they are kept
+by name while the program is open (closing, opening another file and F5 keep them; nothing is saved).
 Tabs:
 
 - **Data**: first rows of the selected table. Click a header to sort the loaded rows (numbers sort as
@@ -125,7 +128,8 @@ Tabs:
   of every table is compared as text: whole value = the cell without spaces at the ends is the term; contains = the
   cell contains it; case does not count. A repeated term is searched once; a header pasted from Excel is a term like
   any other. Preferences... (left of the result actions) sets, for the next searches of this run: Term matching (Whole
-  value / Contains), Search in (Current table / All tables; with Current table the summary ends with `(only in <table>)`)
+  value / Contains; the tip of each option says what it compares), Search in (Current table / All tables; with Current
+  table the summary ends with `(only in <table>)`)
   and Input lines (Ignore blank lines, Ignore lines with only "-": " - " is skipped, "CGS-1" stays). Unchecked, a
   blank line is a term that finds empty cells and "-" is a term like any other. The defaults (Whole value, All tables,
   both boxes checked) are in Settings > Preferences... > Advanced Search. The search runs in the database engine with
@@ -171,7 +175,8 @@ Menus:
   it is collapsed, the status bar shows the most important message (last error in red, then last warning, then
   the last action) and, at its right end, the number of errors and warnings not seen yet; a click on the message
   opens the log. The status bar is one line: a long message ends with "…" and its tooltip has the whole text.
-  Right-click on the status bar: Copy (the whole message) and Log. Numeric columns and their headers
+  Right-click on the status bar: Copy (the whole message) and Log, in a menu that opens above the click, inside the
+  window. Numeric columns and their headers
   are right-aligned.
 - **Settings**: Theme (System, Light or Dark; switching changes the whole window), Language (Português (Brasil) by
   default, English, Español; applies at once), Default search scope (All tables by default, or Current table;

@@ -53,7 +53,10 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
 "Loaded: DB4.accdb (287 tables)" (pt-BR "Aberto: ...") and the window title starts with the file name.
 
 - Left: the tables with their row count; "Filter N tables" narrows the list (same word rule as the search) after
-  a 300 ms pause in typing; Enter applies it at once.
+  a 300 ms pause in typing; Enter applies it at once. On opening a file the list takes the width of the longest name
+  and the Rows column, from 262 px up to 35% of the window (a longer name scrolls sideways); a resized window brings
+  it back inside those limits. Dragging its right edge changes the width, from 160 px to half the window, until
+  another file opens; the width is not saved.
 - Right, three tabs:
   - Data: the first rows of the table (Rows: 100, 500 or 1000). "Search the whole table" keeps the rows with
     one cell containing every word typed, in any order, ignoring case and accents, over the whole table in the
@@ -77,12 +80,13 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
 - Columns: one checkbox per column, a field to filter the list; "Show all" and "Hide all" act on the
   listed columns only, and one column always stays visible. Right-click a Data column header: Size column to fit,
   Size all columns to fit, Hide this column, Columns, Show all columns, then the columns with a check mark (a
-  click shows or hides one; the last visible one stays). Dragging the right edge of a header resizes the column;
-  fit returns it to its content.
+  click shows or hides one; the last visible one stays). Dragging the right edge of a header resizes the column in
+  every grid; in Data, fit returns it to its content.
   Hidden columns and widths last while the table is open.
 - Status bar: the last message, or the last unread error or warning while the log is collapsed (click: opens
-  the log; right-click > Copy), and the reader used ("Opened via mdbtools,
-  converted to SQLite", "Opened via SQLite"...).
+  the log; right-click > Copy, in a menu that opens above the click, inside the window), and the reader used
+  ("Opened via mdbtools, converted to SQLite", "Opened via SQLite"...). The arrow at its left opens and closes the
+  Log and stays there, pointing down, while the Log is open; the Log opens at its newest line.
 
 Menus (every button has a menu item):
 
@@ -101,8 +105,8 @@ Menus (every button has a menu item):
   (Ctrl+Enter in the SQL box), Templates..., Search terms (Enter in the terms box), Log.
 
 Favorite tables: right-click a table of the list (Add to favorites / Remove from favorites) or Ctrl+D on the open
-table. Favorites come first in the list, in alphabetical order, with "★ " before the name; they are kept by name while
-the program is open (also for another file), never saved.
+table. Favorites come first in the list, in alphabetical order ignoring case, with "★ " before the name; they are
+kept by name while the program is open (also for another file), never saved.
 - Settings: Theme, Language, Default search scope, Term matching (Whole value, Contains), Show NULL, Preferences...
   (a window with the tabs General, the same settings as this menu, and Advanced Search, the saved defaults). General
   also has "Default folder to open databases" with Choose...: File > Open starts there (Downloads when empty).
@@ -134,10 +138,10 @@ input lines at the left, Clear and Search at the right); the result: the summary
 columns of the table as they are, each row once, in the order of the first term that finds it); then Preferences... at
 the left and Export... (the report: one sheet, table or CSV file per table found, with those rows), Copy Data and Save
 (the report in Excel) at the right; the terms not found with Copy under them at the right. Preferences... sets, for
-the next searches while the program is open: Term matching (Whole value / Contains), Search in (Current table / All
-tables) and Input lines (Ignore blank lines, Ignore lines with only "-": " - " is skipped, "CGS-1" stays; unchecked, a
-blank line is a term that finds empty cells and "-" is a term like any other). The defaults (Whole value, All tables,
-both boxes checked) are in Settings > Preferences... > Advanced Search.
+the next searches while the program is open: Term matching (Whole value / Contains; the tip of each option says what
+it compares), Search in (Current table / All tables) and Input lines (Ignore blank lines, Ignore lines with only "-":
+" - " is skipped, "CGS-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any
+other). The defaults (Whole value, All tables, both boxes checked) are in Settings > Preferences... > Advanced Search.
 
 Opening Access: the progress window counts the tables; Cancel (or Esc) stops it. The table list and the first table appear when the
 conversion ends.
@@ -151,7 +155,9 @@ Files the program creates (nothing else):
   exits; left-overs of a crash are deleted at the next start.
 - `%LOCALAPPDATA%\mdb2sql\go-wails-react-webview\`: WebView2 data (Windows).
 - `%APPDATA%\mdb2sql\go-wails-react.json` (Linux: `~/.config/mdb2sql/`): theme, language, last folder,
-  default folder of Open, Log panel state, Show NULL, default search scope, term matching and the files saved from Access files.
+  default folder of Open, Show NULL, default search scope, the Advanced Search defaults (term matching, search in,
+  input lines) and the files saved from Access files. The Log always starts collapsed; the width of the table list
+  is not saved.
 
 ## Linux: X11 and Wayland
 

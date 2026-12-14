@@ -101,17 +101,21 @@ next start (in the temporary folders; next to the source when that Access file i
   database format: .txt`; an engine error: its first line, the whole text in the Log). Drag the file onto the window.
 - Command line: `mdb2sql-zig "C:\data\file.accdb"`; environment variable `MDB2SQL_DB_PATH` when no file is given.
 
-While a file opens, the status line shows the time, a progress bar (tables converted or counted) and **Cancel**.
+While a file opens, the status line shows `Opening: <file>`, a progress bar (tables converted) and **Cancel** at once.
+Any other job without a progress window shows only a bar beside the message after 1 s; the table being loaded shows
+as `Loading <table>` in the line under the grid.
 
 ### Window
 
-- **Table list** (left): every table with its row count, the whole name shown (the panel starts as wide as the
-  longest name, up to 40% of the window, and scrolls sideways beyond that); the box on top filters by name 300 ms
+- **Table list** (left): every table with its row count, the whole name shown (on opening a file the list takes the
+  width of the longest name and the Rows column, from 262 px up to 35% of the window, and scrolls sideways beyond
+  that; a resized window brings it back inside those limits; dragging its right edge changes the width, from 160 px
+  to half the window, until another file opens; the width is not saved); the box on top filters by name 300 ms
   after the last key (Enter: at once). Right-click a table: **Add to favorites** / **Remove from favorites** (also
-  **View > Favorite or unfavorite table**, Ctrl+D, for the open table): favorites come first, in alphabetical order,
-  with `★ ` before the name, then the other tables; the filter applies to them too. They are kept by table name
-  while the program is open (Close, another file and Reopen keep them; a name the file does not have is not shown)
-  and are not saved.
+  **View > Favorite or unfavorite table**, Ctrl+D, for the open table): favorites come first, in alphabetical order
+  ignoring case, with `★ ` before the name, then the other tables; the filter applies to them too. They are kept by
+  table name while the program is open (Close, another file and Reopen keep them; a name the file does not have is
+  not shown) and are not saved.
 - **Data** tab, top to bottom: one line with the search box, **Current table** | **All tables**, **Rows** (pages of 100,
   500 or 1000 rows) and **Columns** (a narrow window wraps it, nothing cut); the value filters line, only when
   there are filters; the grid (click a column header to sort); under the grid `<table>: rows <first> to <last> of <total>`
@@ -126,8 +130,9 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   is in **Settings > Default search scope** (All tables unless changed there); opening a file clears the search and the table filter and goes back to
   it.
 - **Columns** (Data tab and SQL result; dialog "Columns of <table>"): one check box per column, a box to find a
-  column by name, `<n> of <m> visible`, **Show all**, **Hide all** (with text in the find box they act only on the
-  columns listed) and **Close** (the default, with the keyboard focus; 420 to 900 px at the screen scale).
+  column by name (every word, any order, no case or accents; Enter closes), `<n> of <m> visible`, **Show all**,
+  **Hide all** (with text in the find box they act only on the columns listed) and **Close** (the default, with the
+  keyboard focus; 420 to 900 px at the screen scale).
   Right-click a column header: **Size column to fit**, **Size all columns to fit**, **Hide this column**,
   **Columns**, **Show all columns** (disabled with no hidden column) and the list of columns with a check mark (a click shows or hides it; the menu stays open). The last visible column
   cannot be hidden. Hidden columns last while the table is open, are not saved, and are still searched and exported.
@@ -156,7 +161,8 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   rows`); **Preferences...** at the left and **Export...** (Excel, CSV, SQLite, DuckDB, as Export > Advanced Search
   report), **Copy Data** (the rows found in the chosen table) and **Save** (the report in Excel) at the right, the
   last three need a result; **Not found (<n>)** with its box and **Copy** under it at the right. **Preferences...**
-  sets, for the next searches while the program is open: **Term matching** (Whole value / Contains), **Search in**
+  sets, for the next searches while the program is open: **Term matching** (Whole value / Contains; the tip of each
+  option says what it compares), **Search in**
   (Current table / All tables) and **Input lines** (**Ignore blank lines**, **Ignore lines with only "-"**: " - " is
   skipped, "CGS-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any other);
   a repeated term is searched once. The defaults (Whole value, All tables, both boxes checked) are in **Settings >
@@ -183,7 +189,7 @@ While a file opens, the status line shows the time, a progress bar (tables conve
   value, search and export do not change).
 - Every grid: click a cell, **Ctrl+C** copies it, right-click: (Data tab) **Filter by this value** / **Clear
   filters**, then **Copy value**, **Copy row** (TAB separated) and **Copy row with header**.
-- Long work runs in the background with **Cancel**.
+- Long work runs in the background; opening a file, an export and the Advanced Search have **Cancel**.
 
 ### Menus
 
@@ -210,15 +216,16 @@ While a file opens, the status line shows the time, a progress bar (tables conve
 - **Log** panel at the bottom (**View > Log**, or the arrow at the left of the status bar and in the panel
   header): every message of the session with its time, in the font and size of the whole window; select and Ctrl+C, or
   **Copy all**, **Clear**. About 10% of the window high (at least 3 lines, at most 25%), resized by dragging its top
-  edge; open/closed state and height are saved; closed by default. While it is closed, the status bar shows the most
+  edge; its height is saved; it always starts closed. While it is closed, the status bar shows the most
   important message not yet seen in the log (last error in red, else last warning, else the last action; one line,
   a longer one ends with `…` and shows whole in the tooltip; a file that cannot be written says `Cannot write the
   file: it is open in another program or the folder is read-only`, the system's error name only in the Log; a canceled
   Advanced Search is the warning `Search cancelled`) and, on the
   right, how many errors and warnings are unread; clicking the message opens the log. Right-click the status bar:
-  **Copy** (the whole text). Also on the right, always: the hidden columns of the grid on screen and how the open file
-  was read (`Opened via Access ODBC, converted to SQLite`, `Opened via mdbtools, ...`, `Opened via SQLite`,
-  `Opened via DuckDB`). Opening a file says `Loaded: <file> (<n> tables)`.
+  **Copy** (the whole text) and **Log**, in a menu that opens above the click, inside the window. Also on the right,
+  always: the hidden columns of the grid on screen and how the open file was read (`Opened via Access ODBC, converted
+  to SQLite`, `Opened via mdbtools, ...`, `Opened via SQLite`, `Opened via DuckDB`). Opening a file says
+  `Loaded: <file> (<n> tables)`.
 - Shortcuts (the same in the 4 versions): Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+W close, Ctrl+Q exit,
   F5 open the file again, Ctrl+F Data search, Ctrl+Enter run the SQL (in the SQL box; in the terms box Enter searches and
   Ctrl+Enter adds a line), Ctrl+C copy the cell, Space mark the row, Ctrl+D favorite the open table.

@@ -51,6 +51,14 @@ widgets and table model; `src/backend/` database access
 `src/resources/i18n/` the three catalogs; `tests/`; `mdb2sql.spec` PyInstaller spec; `scripts/` build steps and
 `installer.nsi`.
 
+Table list width (1.5.3, one rule in the four versions, same constant names, snake_case in Zig): `TABLES_LIST_MIN`
+262 px and `TABLES_LIST_MAX` 0.35 of the window when a file opens (`Sidebar.tables_panel_width`) and when the
+window is resized (`MainWindow.resizeEvent` -> `Sidebar.fit_tables_to_window`); `TABLES_DRAG_MIN` 160 px and
+`TABLES_DRAG_MAX` 0.5 for the dock separator, in `src/ui/sidebar.py`. The Rows column is measured with
+`TABLES_ROWS_SAMPLE` (`0.000.000`), so the counts that arrive later do not change the width. Nothing is saved. The
+status line menu opens above the click, 4 px inside the right edge of the window (`LogPanel._status_popup` in
+`src/ui/log_panel.py`).
+
 ## Timings and internals (moved from How to use)
 - A 115 MB `.accdb` with 287 tables takes 20-35 s by mdbtools and 8-18 s by ODBC (Intel Core Ultra 7 258V, 8 cores; the time is mostly one big table, 36,754 rows x 123 columns, in mdb-export).
 - DB3 (287 tables), a list of 9 terms, whole value, all tables: 6.8 s on the SQLite file, 3.6 s on the DuckDB file.

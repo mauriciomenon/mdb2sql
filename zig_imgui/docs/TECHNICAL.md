@@ -28,7 +28,8 @@ the public mdbtools test data, and the small `testdata/mdb2sql_test.mdb` kept in
   Currency column, ISO date, 0/1, binary, accents, quotes, NULLs, the whole-table search
   without accents through the SQLite path); a file that is not Access fails with a message and leaves no
   temporary; crash cleanup of old temporaries; the three language catalogs have the same keys and arguments; no
-  screen text outside the catalogs (`main.zig`, `dialog.zig`, `platform.zig` are scanned); **Show all / Hide all**
+  screen text outside the catalogs (`main.zig`, `src/gui/*.zig`, `dialog.zig`, `platform.zig` are scanned); **Show
+  all / Hide all**
   only on the listed columns; the session log; settings with the language.
 - Screenshots taken by the test aid `--capture` (README-BUILD.txt; only in an exe built with `-Dcapture=true`, never
   in the release exe) on copies of
@@ -187,7 +188,12 @@ gzip payload of the single executable use only Zig's standard library.
 - `src/query.zig` - extension check, SQL builder with bound parameters and whitelisted identifiers, row limits.
 - `src/db.zig` - DuckDB C API: the in-memory instance, read-only `ATTACH` of the file, streaming results, counts.
 - `src/access.zig` - Access reader (mdbtools, ODBC on Windows), conversion to SQLite, temporary files and cleanup.
-- `src/exporter.zig`, `src/xlsx.zig`, `src/csv.zig` - exports. `src/gridtools.zig` - row copy, word search, filters.
+- `src/exporter.zig`, `src/xlsx.zig`, `src/csv.zig` - exports. `src/gridtools.zig` - row copy, word search, filters,
+  and the table list width (1.5.3, one rule in the four versions): `tables_list_min` 262 px and `tables_list_max`
+  0.35 of the window (`tablesListWidth`, from `tablesListNeeded`: the longest name, with the favorite star, and
+  `tables_rows_sample`) when a file opens and when the window width changes; `tables_drag_min` 160 px and
+  `tables_drag_max` 0.5 (`tablesDragWidth`) for the border drag. `src/gui/app.zig` applies them; the resize sets the
+  width of the `ImGuiChildFlags_ResizeX` child through `shim_set_window_width` (`src/shim.c`). Nothing is saved.
 - `src/worker.zig` - background jobs. `src/settings.zig` - saved settings. `src/log.zig` - session log.
 - `src/crashlog.zig` - a Zig panic or a crash (also inside DuckDB, the sqlite extension or the OpenGL driver) writes
   `zig-imgui-crash-<date>_<time>.log` next to `zig-imgui.ini`: reason, thread and the stack (address and module of
@@ -198,11 +204,16 @@ gzip payload of the single executable use only Zig's standard library.
   violation the Intel OpenGL driver handles into exit 3. On Linux Zig's signal handler records it (exit 3).
 - `src/i18n.zig` and `src/lang/` - the language catalogs (one file per language, same keys).
 - `src/about.zig` - window title and About data. `src/dialog.zig` - open/save dialogs. `src/platform.zig` - the
-  Windows/Linux differences of the GUI. `src/main.zig` - the GUI. `src/capture.zig` - the screenshot test aid.
+  Windows/Linux differences of the GUI. `src/main.zig` - start of the GUI (window, OpenGL, the frame loop).
+  `src/gui/` - the GUI, one part per file: `app.zig` (the App and the frame), `widgets.zig`, `style.zig`,
+  `menu.zig`, `sidebar.zig`, `data_tab.zig`, `grid.zig`, `terms_tab.zig`, `dialogs.zig`, `exporting.zig`,
+  `status.zig` (Log and status bar), `state.zig`, `jobs.zig`, `actions.zig` and the `capture_*.zig` steps.
+  `src/shim.c` - the fields of Dear ImGui structs that Zig's translate-c cannot reach. `src/capture.zig` - the
+  screenshot test aid.
 - `src/screen.zig` - the GUI's decisions without Dear ImGui (what a state enables, what a click or a key does: button
   states, Enter in the Preferences, the start state, the Data tab search steps, export names, job error lines, the
-  idle wait). `main.zig` calls them; `zig build test` runs them. The tests that read `main.zig` (`src/about.zig`) keep
-  only the static part: declaration order, style values and texts that must not exist.
+  idle wait). The GUI calls them; `zig build test` runs them. The tests that read `main.zig` and `src/gui/*.zig`
+  (`src/about.zig`) keep only the static part: declaration order, style values and texts that must not exist.
 - `src/launcher.zig`, `src/pack.zig` - the Windows single executable.
 - `testdata/mdb2sql_test.mdb` (made by `scripts/make_test_mdb.ps1`) - the small Access file of the unit tests.
 - `scripts/` - setup, build, test and packaging scripts. `assets/` - icon, Windows resource, Linux menu entry.

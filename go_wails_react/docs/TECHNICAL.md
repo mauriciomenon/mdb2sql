@@ -97,6 +97,15 @@ themes; under `@media (forced-colors: active)` (a Windows contrast theme) the na
 (`dragFrom` in `frontend/src/logic.ts`) ends at the first mouse move with no button pressed, for a release outside
 the window that never reaches the page.
 
+Table list width (1.5.3, one rule in the four versions, same constant names, snake_case in Zig), in
+`frontend/src/logic.ts`: `TABLES_LIST_MIN` 262 px and `TABLES_LIST_MAX` 0.35 of the window (`tablesListWidth`) when a
+file opens (`Sidebar.tsx`, the longest name and `TABLES_ROWS_SAMPLE` measured in the list font) and when the
+window is resized (`App.tsx`); `TABLES_DRAG_MIN` 160 px and `TABLES_DRAG_MAX` 0.5 (`tablesDragWidth`) for the border
+drag. The width is not saved (a `navWidth` left in an old settings file is ignored). The status line menu opens
+above the click (`keepAbove` in `frontend/src/Menu.tsx`). The Log arrow stays in the status bar with the Log open,
+and the Log text area opens and stays at its last line (`frontend/src/StatusBar.tsx`). Favorites sort by the
+lower-case name, code by code (`favoritesFirst` in `logic.ts`), as in the other 3.
+
 ## Timings and internals (moved from How to use)
 - The 287-table test file (DB4): mdbtools 72 s → 33 s, ODBC 37 s → 10 s; Export → SQLite 31-72 s → 3 s (median of 3, same machine, see "Tested").
 - The 287-table NMR5 test file (115 MB) takes about 10 s with the ODBC driver and about 33 s with mdbtools on Windows (Intel Core Ultra 7 258V, 8 cores, 32 GB, SSD; `go test ./backend -run Perf` with `MDB2SQL_PERF=1`), more on a busy machine; most of the mdbtools time is mdb-export itself (RANGER_SOSTAT alone needs about 25-40 s).
