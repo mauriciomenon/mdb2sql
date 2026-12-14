@@ -46,7 +46,7 @@ export function useSql(app: WithSettings) {
 // the SQL box, Templates... (a menu: the template goes to the box, never runs) and Run (Ctrl+Enter) or Cancel
 export function SqlBar({ app }: { app: AppCtx }) {
   const { querying, setSql, sql, sqlError, sqlRef, t, view, runSql, bridge } = app;
-  const { openMenu, schema, shownTable, toggleMenu, busy, dbName } = app;
+  const { openMenu, schema, shownTable, toggleMenu, busy, dbName, result, tn, limit } = app;
   const insert = (tpl: string) => {
     setSql(withTemplate(sql, tpl));
     sqlRef.current?.focus();
@@ -89,6 +89,13 @@ export function SqlBar({ app }: { app: AppCtx }) {
             {sqlError && (
               <p className="sql-error" title={sqlError}>
                 {sqlError}
+              </p>
+            )}
+            {/* 1.5.3: "3 rows, 3 columns" beside Run, as Python, Rust and Zig (it was under the grid) */}
+            {!sqlError && result && (
+              <p className="sql-info">
+                {tn('sql.rows', result.rows.length, result.rows.length)}, {tn('sql.columns', result.columns.length, result.columns.length)}
+                {result.more ? t('info.sqlLimit', limit) : ''}
               </p>
             )}
           </div>

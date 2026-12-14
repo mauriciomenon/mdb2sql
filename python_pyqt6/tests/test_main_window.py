@@ -1318,12 +1318,13 @@ def test_show_null_setting(qtbot, window: MainWindow) -> None:
 
 
 def test_sql_tab_runs_query_and_copies(qtbot, window: MainWindow) -> None:
+    opened = window.status_label.text()  # dono 14/12: a barra fica no arquivo aberto depois do SQL, como Go e Zig
     window.sql_edit.setPlainText("SELECT id, name AS n, name AS n FROM people ORDER BY id DESC")
     window.run_sql()
     qtbot.waitUntil(lambda: window.sql_model.rowCount() == 3, timeout=30000)
 
     assert window.sql_model.columns == ["id", "n", "n_2"]
-    assert window.sql_info.text() == "SQL result: 3 rows"
+    assert window.sql_info.text() == "3 rows, 3 columns" and window.status_label.text() == opened  # 1.5.3: como Rust e Zig
     window.sql_table.setCurrentIndex(window.sql_proxy.index(0, 1))
     window.copy_action.trigger()
     assert QApplication.clipboard().text() == "carla"
@@ -1390,6 +1391,7 @@ def test_sql_templates_menu_inserts_without_erasing_and_never_runs(qtbot, window
 
 
 def test_sql_error_clears_the_grid_and_success_clears_the_error(qtbot, window: MainWindow) -> None:
+    opened = window.status_label.text()  # dono 14/12: a barra fica no arquivo aberto depois do SQL, como Go e Zig
     # igual nas 4 versoes: o erro limpa a grade velha; a consulta seguinte que da certo tira o erro da linha do botao
     # e da barra de baixo (com o Log recolhido o erro nao lido ficava na barra)
     window.sql_edit.setPlainText("SELECT name FROM people")
@@ -1408,11 +1410,11 @@ def test_sql_error_clears_the_grid_and_success_clears_the_error(qtbot, window: M
     window.sql_edit.setPlainText("SELECT 1 AS um")
     window.run_sql()
     qtbot.waitUntil(lambda: window._busy == 0 and window.sql_model.rowCount() == 1, timeout=30000)
-    assert window.sql_info.text() == window.status_label.text() == "SQL result: 1 row"
+    assert (window.sql_info.text(), window.status_label.text()) == ("1 row, 1 column", opened)  # o erro saiu da barra
     assert window.sql_info.styleSheet() == window.status_label.styleSheet() == ""
-    assert window.log_unread.isHidden()
+    assert window.log_unread.isHidden() and window.log_view.toPlainText().endswith("1 row, 1 column")
     window.log("next action")  # o erro resolvido nao volta para a barra
-    assert window.status_label.text() == "SQL result: 1 row"
+    assert window.status_label.text() == opened
 
     # erro SQL ja visto no Log: a consulta que da certo depois nao desconta outro erro ainda nao lido
     window.sql_edit.setPlainText("SELEC 2")
@@ -1423,7 +1425,7 @@ def test_sql_error_clears_the_grid_and_success_clears_the_error(qtbot, window: M
     window._set_message(window.status_label, "Error: other", error=True)
     window.sql_edit.setPlainText("SELECT 2")
     window.run_sql()
-    qtbot.waitUntil(lambda: window._busy == 0 and window.sql_info.text() == "SQL result: 1 row", timeout=30000)
+    qtbot.waitUntil(lambda: window._busy == 0 and window.sql_info.text() == "1 row, 1 column", timeout=30000)
     assert window.log_unread.text() == "(1)" and window.status_label.text() == "Error: other"
 
 
@@ -1448,6 +1450,7 @@ def test_refused_command_leaves_the_bar_after_a_good_query_as_any_sql_error(qtbo
     # revisao 1.4.1 (achado no Tauri; padrao item 16): o comando recusado so com a frase do catalogo e, como qualquer
     # erro de SQL, nao lido na barra de baixo ate uma consulta dar certo; ai sai e nao volta
     refused = "The SQL tab only reads the database: this command is not allowed"
+    opened = window.status_label.text()
     window.sql_edit.setPlainText("DELETE FROM people")
     window.run_sql()
     qtbot.waitUntil(lambda: window._busy == 0 and window.sql_info.text() == refused, timeout=30000)
@@ -1456,10 +1459,10 @@ def test_refused_command_leaves_the_bar_after_a_good_query_as_any_sql_error(qtbo
     window.sql_edit.setPlainText("SELECT 1 AS um")
     window.run_sql()
     qtbot.waitUntil(lambda: window._busy == 0 and window.sql_model.rowCount() == 1, timeout=30000)
-    assert window.sql_info.text() == window.status_label.text() == "SQL result: 1 row"
+    assert (window.sql_info.text(), window.status_label.text()) == ("1 row, 1 column", opened)  # dono 14/12: o arquivo
     assert window.status_label.styleSheet() == "" and window.log_unread.isHidden()
     window.log("next action")  # a recusa resolvida nao volta para a barra
-    assert window.status_label.text() == "SQL result: 1 row" and window.status_label.styleSheet() == ""
+    assert window.status_label.text() == opened and window.status_label.styleSheet() == ""
 
 
 def test_save_and_export_actions_write_files_next_to_source(qtbot, window: MainWindow, people_db: Path, monkeypatch) -> None:

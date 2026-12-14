@@ -78,7 +78,7 @@ it('gives the line under the Data grid and the status box the least room and dra
   await waitFor(() => expect([box(line).top - box(grid).bottom, box(line).height, box(arrow).height, box(arrow).width, box(bar).top - box(line).bottom].map(Math.round)).toEqual([4, 24, 24, 34, 4]));
   expect([box(bar).left - box(all).left, box(all).right - box(bar).right, box(all).bottom - box(bar).bottom, box(bar).height, box(tabs).top - box(top).bottom].map(Math.round)).toEqual([16, 16, 6, 30, 4]);
   const drawn = box(toggle.querySelector('svg') ?? toggle);
-  expect([toggle.textContent.trim(), drawn.width, drawn.height, getComputedStyle(bar).color, getComputedStyle(arrow).color]).toEqual(['', 10, 6, getComputedStyle(line).color, getComputedStyle(document.body).color]);
+  expect([toggle.textContent.trim(), drawn.width, drawn.height, getComputedStyle(bar).color, getComputedStyle(arrow).color]).toEqual(['', 10, 6, 'rgb(93, 103, 120)', getComputedStyle(document.body).color]); // the status text muted #5d6778 (the line under the grid is the text color since 14/12)
 });
 
 // safeguards 1.5.3, the measures the other three also take, at 1280 and 720 px (a long table name at 720): F02 the page arrows at the

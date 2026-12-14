@@ -37,3 +37,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* the result beside Run (1.5.3), in the text color, as the other three */
+.sql-info {
+  margin: 0 0 0 4px;
+  white-space: nowrap;
+}

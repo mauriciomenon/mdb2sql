@@ -235,14 +235,11 @@ export function TableView({ app }: { app: AppCtx }) {
   const turnPage = (to: number) => loadTable(shownTable, limit, filters, shownFind, to);
   const { onlyShown, openHit, pageText, searchAll, shownColumns, shownHits, gridKeys } = app;
   if (view !== 'sql' && view !== 'terms' && !selectedTable) return <p className="empty center">{t('empty.noTable')}</p>;
-  const infoText =
-    view === 'sql'
-      ? result ? tn('info.sql', result.rows.length, result.rows.length) + (result.more ? t('info.sqlLimit', limit) : '') : ''
-      : searchAll
-        ? shownHits ? tn('info.searchAll', shownHits.length, shownHits.length, tableSearch) : searching ? progressText(t('job.searching'), progress, t) : ''
-        : waiting && view === 'data'
-          ? t('status.loadingTable', waiting)
-          : pageText() + (markCount > 0 ? tn('mark.count', markCount, markCount) : '');
+  const infoText = searchAll
+    ? shownHits ? tn('info.searchAll', shownHits.length, shownHits.length, tableSearch) : searching ? progressText(t('job.searching'), progress, t) : ''
+    : waiting && view === 'data'
+      ? t('status.loadingTable', waiting)
+      : pageText() + (markCount > 0 ? tn('mark.count', markCount, markCount) : '');
   const pages = view === 'data' && !searchAll && rowCount > 0;
   return (
     <>
@@ -281,7 +278,7 @@ export function TableView({ app }: { app: AppCtx }) {
       </div>
       )}
 
-      {(view === 'data' || view === 'sql') && (
+      {view === 'data' && ( // 1.5.3: the SQL result count is beside Run, as Python, Rust and Zig (no line under its grid)
         // owner 09/12: the line keeps its height (the grid never changes height): the text on the left, never cut with
         // "..."; "Only marked" and the pages fixed on the right, disabled when there is no page to turn (as Python, Zig)
         <footer className="info">

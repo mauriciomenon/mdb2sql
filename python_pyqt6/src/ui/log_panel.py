@@ -82,6 +82,7 @@ class LogPanel:
         self._latest = {"error": "", "warning": ""}  # ultimo erro e ultimo aviso da sessao
         self._unread = {"error": 0, "warning": 0}  # chegaram com o painel recolhido
         self._sql_error, self._sql_error_unread = "", False  # erro da ultima consulta SQL (sai quando outra da certo)
+        self._status_info = ""  # a ultima linha normal da barra de status (o arquivo aberto; volta depois de um erro de SQL)
         self._found_summary: tuple[int, str] | None = None  # pesquisa em todas as tabelas: (tabelas, termo)
 
     def log(self, text: str, level: str = "info") -> None:
@@ -208,6 +209,8 @@ class LogPanel:
         label.setToolTip(text)  # texto inteiro (erro do motor com LINE 1 e ^^^) na dica e no Log
         label.setStyleSheet("" if level == "info" else f"color: {self._alert_color(level)};")
         label.setProperty("alert", level)  # a cor volta a ser calculada quando o tema muda
+        if level == "info" and label is getattr(self, "status_label", None):
+            self._status_info = text
         if log and text:
             self.log(text, level)  # depois do texto: com o Log recolhido, um erro nao lido continua na barra
 

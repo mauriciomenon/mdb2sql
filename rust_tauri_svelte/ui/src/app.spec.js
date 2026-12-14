@@ -1890,7 +1890,8 @@ test('SQL tab: the error goes on the Run line and the status bar, the old grid l
   };
   await runSql('SELECT 1');
   await screen.findByRole('region', { name: 'SQL result' });
-  expect(statusText()).toBe('SQL result: 1 row');
+  expect(statusText()).toBe('Loaded: t.duckdb (2 tables)'); // dono 14/12: a barra fica no arquivo, como Go e Zig
+  expect(document.querySelector('.sql .table-bar span:last-child').textContent).toBe('1 row, 1 column'); // o resultado ao lado do Executar
   await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
   await pick('View');
   expect(menuItem('Run SQL').disabled).toBe(true); // desligado na Pesquisa Avancada, como no Python
@@ -1901,7 +1902,7 @@ test('SQL tab: the error goes on the Run line and the status bar, the old grid l
   await pick('View', 'Run SQL');
   await waitFor(() => expect(count('run_sql')).toBe(ran + 1));
   expect(screen.getByRole('tab', { name: 'SQL' }).getAttribute('aria-selected')).toBe('true');
-  await waitFor(() => expect(statusText()).toBe('SQL result: 1 row'));
+  await waitFor(() => expect(document.querySelector('.sql .table-bar span:last-child')?.textContent).toBe('1 row, 1 column'));
   await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
   backend.run_sql = () => {
     throw 'Parser Error: syntax error at or near "SELEC"\nLINE 1: SELEC 1';
@@ -1913,7 +1914,7 @@ test('SQL tab: the error goes on the Run line and the status bar, the old grid l
   backend.run_sql = () => ({ columns: [], rows: [], truncated: false });
   await runSql('PRAGMA x');
   await waitFor(() => expect(document.querySelector('.sql-error')).toBeNull());
-  expect(statusText()).toBe('Statement executed');
+  expect(statusText()).toBe('Loaded: t.duckdb (2 tables)'); // o erro saiu da barra: volta o arquivo aberto
   expect(document.querySelector('footer .badge')).toBeNull();
   backend.run_sql = () => {
     throw '[[err.sqlReadOnly]]';
@@ -1924,7 +1925,7 @@ test('SQL tab: the error goes on the Run line and the status bar, the old grid l
   await runSql('PRAGMA x');
   await waitFor(() => expect(document.querySelector('.sql-error')).toBeNull());
   // padrao item 16: o comando recusado tambem sai da barra de baixo depois de um SQL certo (revisao 1.4.1)
-  expect(statusText()).toBe('Statement executed');
+  expect(statusText()).toBe('Loaded: t.duckdb (2 tables)');
   expect(document.querySelector('footer .badge')).toBeNull();
   await pick('View', 'Log'); // Log visto: nada nao lido
   await pick('View', 'Log');

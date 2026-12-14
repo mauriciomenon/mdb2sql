@@ -126,17 +126,22 @@ class SqlTab:
         self.sql_query = query if columns else None
         if not columns:
             message = tr("status.sql_done")
-        else:
-            message = counted("status.sql_first" if more else "status.sql_rows", len(rows))
+        elif more:
+            message = counted("status.sql_first", len(rows))
+        else:  # 1.5.3: "3 linhas, 3 colunas", como Rust e Zig (era "Resultado SQL: 3 linhas")
+            message = f"{counted('sql.rows', len(rows))}, {counted('sql.columns', len(columns))}"
         # deu certo: o erro da consulta anterior sai da linha do botao e da barra de baixo (igual nas 4 versoes)
         if self._sql_error:
             if self._latest["error"] == self._sql_error:
                 self._latest["error"] = ""
             if self._sql_error_unread:
                 self._unread["error"] = max(0, self._unread["error"] - 1)
+            if self.status_label.toolTip() == self._sql_error:  # a barra volta para a linha de antes do erro
+                self._set_message(self.status_label, self._status_info, log=False)
             self._sql_error = ""
+        # dono 14/12: a barra de status fica no arquivo aberto, como Go e Zig; o resultado ao lado do Executar e no Log
         self._set_message(self.sql_info, message, log=False)
-        self._set_message(self.status_label, message)
+        self.log(message)
         self._update_export_actions()
 
     def _on_sql_error(self, request_id: int, message: str) -> None:

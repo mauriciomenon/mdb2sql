@@ -27,10 +27,13 @@ export function attachSearch(s) {
       s.log = resolveContext(s.log, 'err.sql');
       // o comando recusado (sem prefixo, logo sem contexto) tambem sai da barra de baixo (padrao item 16, revisao 1.4.1)
       s.log = s.log.map((e) => (!e.resolved && String(e.err ?? '').includes('[[err.sqlReadOnly]]') ? { ...e, resolved: true } : e));
+      // dono 14/12: a barra de status fica no arquivo aberto, como Go e Zig (o erro anterior sai dela); o resultado fica
+      // ao lado do Executar e no Log
+      s.error = null;
       if (s.sqlResult.columns.length) {
-        s.showStatus('status.query', { rows: s.fmt(s.sqlResult.rows.length) + (s.sqlResult.truncated ? '+' : '') });
+        s.note('info', { key: 'status.query', values: { rows: s.fmt(s.sqlResult.rows.length) + (s.sqlResult.truncated ? '+' : '') } });
       } else {
-        s.showStatus('status.executed');
+        s.note('info', { key: 'status.executed', values: {} });
       }
     } catch (err) {
       s.sqlResult = null;

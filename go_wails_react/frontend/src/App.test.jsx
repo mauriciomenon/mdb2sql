@@ -2051,13 +2051,13 @@ describe('App IPC flow', () => {
     pick('View', 'Run SQL');
     await waitFor(() => expect(RunQuery).toHaveBeenCalledWith('select 1', 100));
     expect(screen.getByRole('tab', { name: 'SQL' })).toHaveAttribute('aria-selected', 'true');
-    await screen.findByText(/SQL result: 1 row/);
+    await screen.findByText(/^1 row, 1 column$/); // 1.5.3: beside Run, as Python, Rust and Zig
     // owner 10/12: Ctrl+Enter only in the SQL field (it runs once there); in the other tabs, the path field and the
     // table search it does nothing (PR 32: it never opened the typed path nor searched the table)
     const ran = RunQuery.mock.calls.length;
     fireEvent.keyDown(screen.getByLabelText('SQL'), { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(RunQuery).toHaveBeenCalledTimes(ran + 1));
-    await screen.findByText(/SQL result: 1 row/);
+    await screen.findByText(/^1 row, 1 column$/); // 1.5.3: beside Run, as Python, Rust and Zig
     const { LoadDatabase, GetTableData } = window.go.main.App;
     const opened = LoadDatabase.mock.calls.length, fetched = GetTableData.mock.calls.length;
     fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
@@ -2721,11 +2721,11 @@ describe('App IPC flow', () => {
   it('puts the thousands mark in every count of a text, as Python and Tauri (review 1.4.1)', () => {
     expect([
       translateN('en', 'status.loaded', 5381, 'DB3', 5381),
-      translateN('pt-BR', 'info.sql', 5381, 5381),
+      translateN('pt-BR', 'sql.rows', 5381, 5381),
       translateN('es', 'mark.count', 1200, 1200),
       translate('en', 'terms.progress', 1, 1500, 'T'),
-      translateN('en', 'info.sql', 1, 1),
-    ]).toEqual(['Loaded: DB3 (5,381 tables)', translate('pt-BR', 'info.sql', '5.381'), translate('es', 'mark.count', '1.200'), 'Searching terms: table 1 of 1,500 (T)', 'SQL result: 1 row']);
+      translateN('en', 'sql.rows', 1, 1),
+    ]).toEqual(['Loaded: DB3 (5,381 tables)', '5.381 linhas', translate('es', 'mark.count', '1.200'), 'Searching terms: table 1 of 1,500 (T)', '1 row']); // 1.5.3: the SQL count beside Run
   });
 
   // every copy of the screen reaches the clipboard through clipText: in the Windows webview (its user agent) a line
@@ -2946,7 +2946,7 @@ describe('App IPC flow', () => {
     expect(parts()).toEqual(['view-tabs', 'content-bar', 'table-container', 'info']);
     for (const [tab, shown] of [
       ['Schema', ['view-tabs', 'table-container']],
-      ['SQL', ['view-tabs', 'sql-bar', 'table-container', 'info']],
+      ['SQL', ['view-tabs', 'sql-bar', 'table-container']], // 1.5.3: no line under the SQL grid, as Python, Rust and Zig
     ]) {
       fireEvent.click(screen.getByRole('tab', { name: tab }));
       expect(parts()).toEqual(shown);
@@ -3035,7 +3035,7 @@ describe('language catalogs', () => {
     expect(pt('info.found', 1, 'T', 1, 1)).toBe('T: mostrando 1 de 1 linha encontrada');
     expect(pt('info.found', 3, 'T', 3, 3)).toBe('T: mostrando 3 de 3 linhas encontradas');
     expect(pt('info.showing', 2, 'T', 2, 2)).toBe('T: mostrando 2 de 2 linhas');
-    expect(pt('info.sql', 1, 1)).toBe('Resultado SQL: 1 linha');
+    expect([pt('sql.rows', 1, 1), pt('sql.columns', 1, 1)]).toEqual(['1 linha', '1 coluna']); // 1.5.3: the count beside Run (was info.sql)
     expect(pt('info.searchAll', 1, 1, 'x')).toBe('1 tabela com linhas que contêm "x"');
     expect(pt('log.unread', 1, 1)).toBe('1 erro ou aviso não lido');
     // a .one text always has its plural key
