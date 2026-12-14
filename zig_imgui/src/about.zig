@@ -395,8 +395,10 @@ test "Z grids and table list: 2 px under the title, column lines end at the last
     try expectOrder("pub fn drawGrid(", &.{ "ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers", "widgets.headerBottom();", "ImGuiListClipper_Step(clipper)", "widgets.endRows();", "\"##copy\"" });
     try expectOrder("ig.igBeginTable(\"##tbl\"", &.{ "tr(\"col_rows\"), false, null);", "widgets.headerBottom();", "for (app.table_order.items) |i|", "widgets.endRows();" });
     const shim = @embedFile("shim.c");
-    for ([_][]const u8{ "void shim_table_header_bottom(void)", "table->RowPosY2 - 1", "void shim_table_end_rows(ImU32 bg)", "igTablePushBackgroundChannel();" }) |k|
+    for ([_][]const u8{ "void shim_table_header_bottom(void)", "table->RowPosY2 - 1", "void shim_table_end_rows(ImU32 bg)", "ImDrawListSplitter_SetCurrentChannel(table->DrawSplitter, dl, table->Bg2DrawChannelCurrent);" }) |k|
         try std.testing.expect(std.mem.indexOf(u8, shim, k) != null);
+    // o TablePopBackgroundChannel pede uma coluna atual: depois do clipper (grade curta) dava o assert do ImSpan (14/12)
+    try lacks(shim, &.{ "igTablePushBackgroundChannel", "igTablePopBackgroundChannel" });
 }
 
 test "license: GPLv2 in About (three languages, item 18 b), LICENSE file is the GPL v2 text" {

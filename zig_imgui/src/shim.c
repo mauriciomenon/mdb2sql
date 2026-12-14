@@ -81,13 +81,20 @@ bool shim_table_scrolls_x(ImGuiID id) {
 // 1.5.3, como Go, Rust e Python: chamada logo depois das celulas do cabecalho, a linha de baixo dele com 2 px (o ImGui
 // desenha 1); chamada depois da ultima linha (antes do EndTable), o fundo `bg` da tabela da ultima linha ate o fim da
 // area, por cima das linhas entre as colunas que o ImGui desce ate la (as outras 3 param na ultima linha)
+// O retangulo no canal de fundo da tabela (por cima das linhas e bordas que o ImGui poe no BG0) pelo divisor de canais:
+// o TablePushBackgroundChannel/Pop pede uma coluna atual, e depois do clipper nao ha (assert do ImSpan, 14/12)
+static void table_bg_rect(ImGuiTable *table, ImVec2 min, ImVec2 max, ImU32 col) {
+    ImDrawList *dl = igGetCurrentWindow()->DrawList;
+    const int prev = table->DrawSplitter->_Current;
+    ImDrawListSplitter_SetCurrentChannel(table->DrawSplitter, dl, table->Bg2DrawChannelCurrent);
+    ImDrawList_PushClipRect(dl, table->Bg2ClipRectForDrawCmd.Min, table->Bg2ClipRectForDrawCmd.Max, false);
+    ImDrawList_AddRectFilled(dl, min, max, col, 0, 0);
+    ImDrawList_PopClipRect(dl);
+    ImDrawListSplitter_SetCurrentChannel(table->DrawSplitter, dl, prev);
+}
 void shim_table_header_bottom(void) {
     ImGuiTable *table = igGetCurrentTable();
-    if (!table) return;
-    igTablePushBackgroundChannel();
-    ImDrawList_AddRectFilled(igGetWindowDrawList(), (ImVec2){table->BorderX1, table->RowPosY2 - 1},
-                             (ImVec2){table->BorderX2, table->RowPosY2}, table->BorderColorStrong, 0, 0);
-    igTablePopBackgroundChannel();
+    if (table) table_bg_rect(table, (ImVec2){table->BorderX1, table->RowPosY2 - 1}, (ImVec2){table->BorderX2, table->RowPosY2}, table->BorderColorStrong);
 }
 void shim_table_end_rows(ImU32 bg) {
     ImGuiTable *table = igGetCurrentTable();
@@ -96,10 +103,7 @@ void shim_table_end_rows(ImU32 bg) {
     if (table->IsInsideRow && igGetCurrentWindow()->DC.CursorMaxPos.y + table->RowCellPaddingY > y)
         y = igGetCurrentWindow()->DC.CursorMaxPos.y + table->RowCellPaddingY;
     const ImRect clip = table->InnerClipRect;
-    if (y + 1 >= clip.Max.y) return;
-    igTablePushBackgroundChannel();
-    ImDrawList_AddRectFilled(igGetWindowDrawList(), (ImVec2){clip.Min.x, y + 1}, clip.Max, bg, 0, 0);
-    igTablePopBackgroundChannel();
+    if (y + 1 < clip.Max.y) table_bg_rect(table, (ImVec2){clip.Min.x, y + 1}, clip.Max, bg);
 }
 
 // A tabela `id` ainda ajusta a largura de alguma coluna (1a vez, outra tabela, Ajustar coluna): o ImGui mede so as

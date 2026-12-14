@@ -224,6 +224,7 @@ pub const Capture = struct {
         if (action != .export_ask) app.ask_export = null;
         app.close_popups = true;
         switch (action) {
+            .schema_tab => app.want_tab = .schema,
             .sql_tab, .sql_templates, .sql_template, .sql_error, .sql_write, .key_ctrl_enter => app.want_tab = .sql,
             .terms, .terms_show, .terms_empty, .prefs_terms, .terms_keep, .terms_save => app.want_tab = .terms,
             .key_ctrl_f => {},
@@ -376,7 +377,7 @@ pub const Capture = struct {
                 c.skip(app.gpa, "no display warning (X11 in use)");
                 return false;
             },
-            .show => {},
+            .show, .schema_tab => {},
             .filter => {
                 const col = indexOf(app.col_names, cap.filter_column) orelse {
                     c.skip(app.gpa, "column " ++ cap.filter_column ++ " not found");
