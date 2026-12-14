@@ -421,13 +421,39 @@ pub fn beginDialog(title: [*:0]const u8, open: ?*bool, flags: c_int) bool {
     centerNext();
     ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_WindowPadding, .{ .x = px(20), .y = px(20) });
     pushPanelBorder();
-    const shown = ig.igBeginPopupModal(title, open, flags | ig.ImGuiWindowFlags_NoSavedSettings);
+    // 1.5.3: sem a faixa de titulo do ImGui; o titulo vai dentro da caixa, em cima, e o x no canto, como Go e Rust
+    const shown = ig.igBeginPopupModal(title, open, flags | ig.ImGuiWindowFlags_NoSavedSettings | ig.ImGuiWindowFlags_NoTitleBar);
     ig.igPopStyleColor(1);
     ig.igPopStyleVar(1);
+    if (shown) dialogHead(title, open);
     // dono 10/12: o anel do foco do ImGui fica a 2 px da borda do botao (colado); no dialogo o dele some e o endDialog
     // desenha o nosso a ring_gap px
     if (shown) ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0);
     return shown;
+}
+
+// O titulo (sem o ##id) na 1a linha da caixa e, com `open`, o x apagado a 8 px do alto e 10 da direita (o .dialog-x do
+// Rust): clicar fecha como o X da faixa fechava
+pub var title_in_body = false; // o Sobre poe o titulo ao lado do icone, em cima das linhas (como Go e Rust)
+const dialog_x_top: f32 = 8; // o x dos dialogos: 8 px do alto e 10 + 8 (o padding dele) da direita, o .dialog-x do Rust
+const dialog_x_right: f32 = 10 + 8;
+fn dialogHead(title: [*:0]const u8, open: ?*bool) void {
+    if (!title_in_body) ig.igTextUnformatted(title, ig.igFindRenderedTextEnd(title, null));
+    const o = open orelse return;
+    // desenhado e testado pelo mouse, sem item nem SetCursorPos: um SetCursorPos sem item depois (a caixa que fecha no
+    // mesmo quadro) dava o assert do ImGui, e o x nao alarga a caixa que se ajusta ao conteudo
+    const x = "\u{00D7}";
+    const size = ig.igCalcTextSize(x, null, false, -1);
+    const win = ig.igGetWindowPos();
+    const min: ig.ImVec2 = .{ .x = win.x + ig.igGetWindowWidth() - px(dialog_x_right) - size.x, .y = win.y + px(dialog_x_top) };
+    const max: ig.ImVec2 = .{ .x = min.x + size.x, .y = min.y + size.y };
+    const hovered = ig.igIsMouseHoveringRect(min, max, true);
+    // apagado; sob o mouse na cor do texto, como o do Rust
+    ig.ImDrawList_AddText_Vec2(ig.igGetWindowDrawList(), min, ig.igGetColorU32_Col(if (hovered) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled, 1), x, null);
+    if (hovered and ig.igIsMouseClicked_Bool(0, false)) {
+        o.* = false;
+        ig.igCloseCurrentPopup();
+    }
 }
 
 pub const ring_gap: f32 = 3; // o anel do foco a 3 px da borda do item, como o do botao padrao nas outras 3 (dono 10/12)

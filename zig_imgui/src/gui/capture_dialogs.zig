@@ -50,8 +50,8 @@ pub fn geoEnd(dialog: []const u8) void {
     const name = std.fmt.bufPrint(&nb, "{s} ({t})", .{ dialog, i18n.lang }) catch dialog;
     const vp = ig.igGetMainViewport();
     const window: dbm.screen.Rect = .{ .x0 = vp.*.Pos.x, .y0 = vp.*.Pos.y, .x1 = vp.*.Pos.x + vp.*.Size.x, .y1 = vp.*.Pos.y + vp.*.Size.y };
-    // decisao 15: a 20 px das bordas abaixo da barra de titulo (fonte + 2 x FramePadding.y), 8 px entre os botoes
-    const m: dbm.screen.Margins = .{ .title_h = ig.igGetFrameHeight(), .edge = widgets.px(20), .gap = widgets.px(8) };
+    // decisao 15: a 20 px das bordas, 8 px entre os botoes; 1.5.3: sem a faixa de titulo (o titulo vai dentro da caixa)
+    const m: dbm.screen.Margins = .{ .title_h = 0, .edge = widgets.px(20), .gap = widgets.px(8) };
     dbm.screen.dialogProblems(page, &geo_problems, name, window, box, drawn, geo_buttons[0..geo_n], m) catch {};
     // Configuracoes > Preferencias: a aba Pesquisa Avancada do mesmo tamanho da Geral (decisao 14)
     if (std.mem.eql(u8, dialog, "prefs_general")) prefs_size[0] = size;

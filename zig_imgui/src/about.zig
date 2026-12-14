@@ -525,6 +525,11 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // dialogos (dono 10/12): o anel do ImGui fica a 2 px da borda (colado), o endDialog desenha um a 3 px
     try std.testing.expectEqual(9, std.mem.count(u8, ui, "ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0);"));
     try std.testing.expectEqual(std.mem.count(u8, ui, "widgets.beginDialog("), std.mem.count(u8, ui, "defer widgets.endDialog();"));
+    // 1.5.3: sem a faixa de titulo do ImGui; o titulo dentro da caixa e o x a 8 px do alto e 10 da direita, como Go e Rust
+    try expectOrder("pub fn beginDialog(", &.{ "ig.ImGuiWindowFlags_NoTitleBar", "if (shown) dialogHead(title, open);" });
+    try expectOrder("fn dialogHead(", &.{ "if (!title_in_body) ig.igTextUnformatted(title", "ig.igGetWindowWidth() - px(dialog_x_right) - size.x, .y = win.y + px(dialog_x_top)", "ig.igIsMouseHoveringRect(min, max, true)", "o.* = false;", "ig.igCloseCurrentPopup();" });
+    // o x sem SetCursorPos: com ele, a caixa que fecha no mesmo quadro (aviso de tela no --capture) dava o assert do ImGui
+    try lacks(try between("fn dialogHead(", "pub const ring_gap"), &.{ "igSetCursorPos", "igInvisibleButton" });
     try expectOrder("pub fn endDialog(", &.{ "ig.igPopStyleColor(1);", "if (shim_nav_rect(&min, &max, &clip_min, &clip_max)) {", "const d = px(ring_gap + 2);", "ig.ImDrawList_AddRect(", "ig.igEndPopup();" });
     try expectOrder("pub fn tabItem(", &.{ "ig.ImGuiCol_TabSelected, ig.ImGuiCol_Tab, ig.ImGuiCol_TabDimmed, ig.ImGuiCol_TabDimmedSelected })", "ig.igPushStyleColor_U32(col, 0);", "ig.igBeginTabItem(", "ig.igPopStyleColor(4);" });
     // revisao 07/12 e dono 10/12: o Ctrl+Enter so vale na caixa do SQL; nos 3 campos de uma linha so o Enter sem Ctrl

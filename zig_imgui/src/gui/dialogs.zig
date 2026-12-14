@@ -353,7 +353,10 @@ pub fn drawAbout(app: *App) void {
     }
     app.want_about = false;
     // a margem de todo dialogo (20 px, decisao 15): a linha do commit nao encosta na borda; a caixa cresce com ela
-    if (!widgets.beginDialog(title, &app.about_open, ig.ImGuiWindowFlags_AlwaysAutoResize)) return;
+    widgets.title_in_body = true;
+    const shown = widgets.beginDialog(title, &app.about_open, ig.ImGuiWindowFlags_AlwaysAutoResize);
+    widgets.title_in_body = false;
+    if (!shown) return;
     defer widgets.endDialog();
     if (capture_on) geo.geoBegin();
     defer if (capture_on) geo.geoEnd("about");
@@ -366,6 +369,7 @@ pub fn drawAbout(app: *App) void {
         ig.igSameLine(0, icon.gap);
     }
     ig.igBeginGroup();
+    ig.igTextUnformatted(title, ig.igFindRenderedTextEnd(title, null)); // "Sobre o mdb2sql" em cima das linhas (1.5.3)
     // item 18 b: so estas linhas, nesta ordem, igual nas 4 (texto tecnico, a fonte de toda a tela; about.linesFor)
     var glfw_ver: [3]c_int = undefined;
     glfwGetVersion(&glfw_ver[0], &glfw_ver[1], &glfw_ver[2]);
