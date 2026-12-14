@@ -216,9 +216,11 @@ test('dark palette of the mockup v8 and 4 px corners', () => {
 
 // 1.5.3 (dono 14/12): a caixa de marcar nativa do WebView2 sai cinza cheia no tema escuro; a do dono 10/12 nos dois
 test('a caixa de marcar e a do dono 10/12 nos dois temas, como Python e Zig', () => {
-  const box = rule(appCss(), "input[type='checkbox']");
+  const box = rule(appCss(), "input[type='checkbox'], input[type='radio']");
   for (const decl of ['appearance: none;', 'width: 13px;', 'height: 13px;', 'border: 1px solid var(--control-border);', 'border-radius: 2px;', 'background: var(--surface);']) assert.ok(box.includes(decl), decl);
   assert.ok(rule(appCss(), "input[type='checkbox']:checked::after").includes('background: var(--mark);'));
+  // o circulo de opcao: redondo, com o ponto no traco fino (como o do Zig)
+  assert.ok(rule(appCss(), "input[type='radio']:checked").includes('var(--mark) 3.5px'));
 });
 
 // 1.5.2 (dono 05/12): a lista de tabelas e as grades tem o mesmo padrao: base e listra, linha tenue nas duas direcoes,

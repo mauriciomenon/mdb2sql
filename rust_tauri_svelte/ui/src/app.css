@@ -98,8 +98,9 @@ button.secondary {
 }
 
 /* 1.5.3: a caixa de marcar do dono 10/12 nos dois temas, como Python e Zig: 13 px, borda de controle, canto de 2 px,
-   fundo da superficie e o visto no traco fino (a caixa nativa do WebView2 sai cinza cheia no tema escuro) */
-input[type='checkbox'] {
+   fundo da superficie e o visto no traco fino (a caixa nativa do WebView2 sai cinza cheia no tema escuro); o circulo
+   de opcao igual, com o ponto do Zig */
+input[type='checkbox'], input[type='radio'] {
   appearance: none;
   box-sizing: border-box;
   width: 13px;
@@ -108,6 +109,14 @@ input[type='checkbox'] {
   border: 1px solid var(--control-border);
   border-radius: 2px;
   background: var(--surface);
+}
+
+input[type='radio'] {
+  border-radius: 50%;
+}
+
+input[type='radio']:checked {
+  background: radial-gradient(circle, var(--mark) 3.5px, var(--surface) 4px);
 }
 
 input[type='checkbox']:checked::after {

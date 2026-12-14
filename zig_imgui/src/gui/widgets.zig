@@ -431,7 +431,7 @@ fn choiceItem(label: [*:0]const u8, on: bool, round: bool) bool {
     const a: ig.ImVec2 = .{ .x = @round(min.x), .y = @round(min.y + (fh - box) / 2) };
     const b: ig.ImVec2 = .{ .x = a.x + box, .y = a.y + box };
     const bg = ig.igGetColorU32_Col(if (ig.igIsItemActive()) ig.ImGuiCol_FrameBgActive else if (ig.igIsItemHovered(0)) ig.ImGuiCol_FrameBgHovered else ig.ImGuiCol_FrameBg, 1);
-    const edge = ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1);
+    const edge = ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1); // 1.5.3: a borda de controle, como smallCheckbox e as outras 3
     const pad = @max(1, @trunc(box / 6));
     if (round) {
         const c: ig.ImVec2 = .{ .x = a.x + box / 2, .y = a.y + box / 2 };

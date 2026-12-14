@@ -351,8 +351,9 @@ class GridView(QTableView):
 
 # Largura minima da caixa inteira dos menus, a do Tauri (1.5.3, como o Zig): os da barra e os dos botoes Exportar e
 # Modelos (Menu.svelte .dropdown: 240 + 2 x 4 de margem + 2 x 1 de borda), os submenus deles (120 + 10), os de clique
-# direito da grade (Grid.svelte .menu: 200 com a borda) e o Copiar da barra de status e da lista (App.svelte .context)
-MENU_WIDTH, SUBMENU_WIDTH, GRID_MENU_WIDTH, COPY_MENU_WIDTH = 250, 130, 200, 150
+# direito da grade (Grid.svelte .menu: 200 com a borda) e os submenus deles (.menu.sub, 160) e o Copiar da barra de
+# status e da lista (App.svelte .context)
+MENU_WIDTH, SUBMENU_WIDTH, GRID_MENU_WIDTH, GRID_SUBMENU_WIDTH, COPY_MENU_WIDTH = 250, 130, 200, 160, 150
 
 
 class Menu(QMenu):

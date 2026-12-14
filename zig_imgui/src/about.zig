@@ -531,7 +531,7 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try std.testing.expectEqual(0, std.mem.count(u8, ui, "ig.igRadioButton_Bool("));
     try std.testing.expectEqual(0, std.mem.count(u8, ui, "igArrowButton("));
     // item 5: caixas, selecao de escopo e setas do Log no Tab (EnableNav); o InvisibleButton desenha o anel (um so)
-    try expectOrder("fn choiceItem(", &.{ "const box = px(13);", "ig.igInvisibleButton(label,", "ig.ImGuiButtonFlags_EnableNav);" });
+    try expectOrder("fn choiceItem(", &.{ "const box = px(13);", "ig.igInvisibleButton(label,", "ig.ImGuiButtonFlags_EnableNav);", "ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1);" }); // 1.5.3: a borda de controle
     try std.testing.expect(std.mem.indexOf(u8, ui, "igRenderNavCursor(") == null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "\"##seg\", .{ .x = textWidth(label) + 2 * st.*.FramePadding.x, .y = ig.igGetFrameHeight() }, ig.ImGuiButtonFlags_EnableNav)") != null);
     for ([_][]const u8{ "\"##logtoggle\", .{ .x = fh, .y = fh }, ig.ImGuiButtonFlags_EnableNav)", "\"##logclose\", .{ .x = fh, .y = fh }, ig.ImGuiButtonFlags_EnableNav)" }) |k|

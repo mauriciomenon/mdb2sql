@@ -35,7 +35,7 @@ from ui.sidebar import TABLES_STYLE, Sidebar
 from ui.sql_tab import SqlTab
 from ui.terms_tab import TermsTab
 from ui.top_bar import CONTROL_HEIGHT, TAB_HEIGHT, TopBar, bar_width
-from ui.widgets import SUBMENU_WIDTH, Menu, TabBar, selectable
+from ui.widgets import GRID_SUBMENU_WIDTH, MENU_WIDTH, SUBMENU_WIDTH, Menu, TabBar, selectable
 from ui.worker import DatabaseWorker
 
 SEARCH_DELAY_MS = 300
@@ -171,14 +171,14 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         copy_actions = [self.copy_action, self.copy_row_action, self.copy_row_header_action]
         self.tabs.addActions(copy_actions)
         # grade da aba Termos: os 3 copiar (sem a coluna Termo nas linhas), copiar os acertos e o relatorio
-        # o submenu (Exportar > e o menu da celula) e o do Exportar... da aba (BRIEF 22), com a largura do Tauri de cada
-        self.terms_report_menu, self.terms_button_menu = Menu(self, SUBMENU_WIDTH), Menu(self)
-        self._t(self.terms_report_menu.setTitle, "export.terms")
-        for menu in (self.terms_report_menu, self.terms_button_menu):
+        # o submenu de Exportar >, o do Exportar... da aba (BRIEF 22) e o do menu da celula, com a largura do Tauri de cada
+        self.terms_report_menu, self.terms_button_menu, self.terms_cell_menu = (Menu(self, w) for w in (SUBMENU_WIDTH, MENU_WIDTH, GRID_SUBMENU_WIDTH))
+        for menu in (self.terms_report_menu, self.terms_button_menu, self.terms_cell_menu):
+            self._t(menu.setTitle, "export.terms")
             menu.addActions(self.export_terms_actions)
         separator = QAction(self)
         separator.setSeparator(True)
-        self.terms_table.addActions([*copy_actions, self.copy_hits_action, separator, self.terms_report_menu.menuAction()])
+        self.terms_table.addActions([*copy_actions, self.copy_hits_action, separator, self.terms_cell_menu.menuAction()])
         # menu da celula igual nas 4 versoes (Go): na aba Data primeiro os filtros por valor, depois copiar e as linhas
         # marcadas
         separators = [QAction(self) for _ in range(2)]
@@ -191,7 +191,7 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
             view.installEventFilter(self)
             view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)  # o menu da celula: _popup_cell_menu
             view.customContextMenuRequested.connect(self._popup_cell_menu)
-        self.marked_menu = Menu(self, SUBMENU_WIDTH)  # "Exportar linhas marcadas >" (as de Exportar > Linhas marcadas)
+        self.marked_menu = Menu(self, GRID_SUBMENU_WIDTH)  # "Exportar linhas marcadas >" (de Exportar > Linhas marcadas)
         self._t(self.marked_menu.setTitle, "mark.export")
         self.marked_menu.addActions(self.export_marked_actions)
         # Marcar, Exportar marcadas, Desmarcar todas: a ordem das outras 3 (revisao 30/11)

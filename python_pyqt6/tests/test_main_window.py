@@ -1984,7 +1984,9 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
     win.copy_row_action.trigger()
     assert clipboard.text() == "50\t242\tU9A\tturbina cgi"
     assert win.copy_hits_action in win.terms_table.actions()
-    assert win.terms_table.actions()[-1].menu() is win.terms_report_menu
+    # 1.5.3: o relatorio no menu da celula e a copia com a largura dos submenus da grade (160 px, como as outras 3)
+    assert win.terms_table.actions()[-1].menu() is win.terms_cell_menu
+    assert win.terms_cell_menu.actions() == win.terms_report_menu.actions() and win.terms_cell_menu.minimumWidth() == 160
 
     # relatorio: Excel ("<banco> - Advanced Search", BRIEF 19 e) e CSV (pasta; os que ja existem: uma pergunta so)
     asked = []

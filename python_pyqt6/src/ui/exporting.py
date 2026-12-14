@@ -56,7 +56,7 @@ class Exporting:
         for name in ("terms_export_button", "terms_copy_rows_button", "terms_save_button"):
             if hasattr(self, name):  # acoes do resultado da Pesquisa Avancada: so com resultado
                 getattr(self, name).setEnabled(report)
-        for submenu in self.export_submenus:  # submenu sem nenhum item valendo: desabilitado
+        for submenu in (*self.export_submenus, self.terms_cell_menu):  # submenu sem nenhum item valendo: desabilitado
             submenu.setEnabled(any(action.isEnabled() for action in submenu.actions()))
         self._update_run_actions()
         # sem banco nada a exportar, fechar, copiar, procurar, filtrar, nem colunas e lista de tabelas (como no Tauri)

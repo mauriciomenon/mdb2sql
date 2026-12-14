@@ -162,8 +162,9 @@ input:disabled {
 }
 
 /* 1.5.3: the check box of the owner's 10/12 spec in both themes, as Python and Zig: 13 px, control border, 2 px
-   corner, surface fill and the tick in the thin mark color (the native WebView2 box is filled gray in the dark theme) */
-input[type='checkbox'] {
+   corner, surface fill and the tick in the thin mark color (the native WebView2 box is filled gray in the dark theme);
+   the option circle the same, with the dot of the Zig one */
+input[type='checkbox'], input[type='radio'] {
   appearance: none;
   box-sizing: border-box;
   width: 13px;
@@ -172,6 +173,14 @@ input[type='checkbox'] {
   border: 1px solid var(--control-border);
   border-radius: 2px;
   background: var(--surface);
+}
+
+input[type='radio'] {
+  border-radius: 50%;
+}
+
+input[type='radio']:checked {
+  background: radial-gradient(circle, var(--mark) 3.5px, var(--surface) 4px);
 }
 
 input[type='checkbox']:checked::after {
