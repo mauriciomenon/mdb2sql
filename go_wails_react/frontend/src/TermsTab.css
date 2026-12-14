@@ -117,6 +117,12 @@
   overflow: hidden;
 }
 
+/* owner 13/12: only the terms box takes input; the empty not-found box has no text pointer and takes no click, as the
+   found box; with terms in it, it can be selected and copied (the 4) */
+.terms-missing textarea.empty {
+  pointer-events: none;
+}
+
 /* the terms not found: the title, the box and Copy under it at the right */
 .terms-missing {
   display: flex;

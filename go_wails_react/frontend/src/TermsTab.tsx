@@ -204,7 +204,7 @@ export function TermsTab({ app }: { app: AppCtx }) {
           <hr className="faint divider" onPointerDown={(e) => drag(e, 1)} />
           <div className="terms-missing">
             <h3>{t('terms.notFound', num(notFound.length))}</h3>
-            <textarea readOnly rows={5} ref={missingRef} style={{ flexGrow: termsShare[2] }} aria-label={t('terms.notFound', num(notFound.length))} value={notFound.join('\n')} />
+            <textarea readOnly rows={5} ref={missingRef} className={notFound.length ? undefined : 'empty'} tabIndex={notFound.length ? undefined : -1} style={{ flexGrow: termsShare[2] }} aria-label={t('terms.notFound', num(notFound.length))} value={notFound.join('\n')} />
             <button
               className="primary"
               disabled={notFound.length === 0}

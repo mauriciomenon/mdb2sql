@@ -131,7 +131,13 @@ pub fn drawTerms(app: *App) void {
     const none: [:0]const u8 = "";
     const nf: [:0]const u8 = if (res) |r| r.not_found else none;
     textT("not_found_title", .{dbm.screen.missingTerms(res)});
+    // dono 13/12: so a caixa dos termos e de entrada; vazia, os nao encontrados sem cursor de texto nem clique (como os
+    // encontrados); com termos, selecionaveis e copiaveis (as 4). DisabledAlpha 1: o mesmo desenho, sem esmaecer
+    ig.igPushStyleVar_Float(ig.ImGuiStyleVar_DisabledAlpha, 1);
+    ig.igBeginDisabled(nf.len == 0);
     _ = ig.igInputTextMultiline("##notfound", @constCast(nf.ptr), nf.len + 1, .{ .x = -1, .y = nf_box_h }, ig.ImGuiInputTextFlags_ReadOnly, null, null);
+    ig.igEndDisabled();
+    ig.igPopStyleVar(1);
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
     ig.igBeginDisabled(!app.termsButtons().copy_missing);
     if (sizedButton(tr("copy"), bw, true)) setClipboard(nf);

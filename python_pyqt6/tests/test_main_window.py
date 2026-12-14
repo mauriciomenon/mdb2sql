@@ -635,6 +635,9 @@ def test_terms_label_and_background_text(window: MainWindow) -> None:
     assert [(w.isVisible(), w.frameShape() != w.Shape.NoFrame) for w in (window.terms_found, window.terms_table)] == [(True, True)] * 2
     # 1.5.3: a lista com 220 px e 8 px ate a grade, como Go, Rust e Zig
     assert (window.terms_found.width(), window.terms_table.x() - window.terms_found.geometry().right() - 1) == (220, 8)
+    # dono 13/12: so a caixa dos termos e de entrada; os nao encontrados vazios sem cursor de texto nem clique, como os encontrados
+    nf = window.not_found_edit
+    assert (nf.focusPolicy(), nf.textInteractionFlags(), nf.viewport().cursor().shape()) == (Qt.FocusPolicy.NoFocus, Qt.TextInteractionFlag.NoTextInteraction, Qt.CursorShape.ArrowCursor)
     window.resize(window.width(), window.height() + 90)
     QApplication.processEvents()
     grown = [b.height() - h for b, h in zip(boxes, before)]
@@ -1910,6 +1913,7 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
     assert [win.terms_found.item(i).text() for i in range(win.terms_found.count())] == ["other (1)", "pts (3)"]
     assert win.terms_summary.text() == "2 of 3 terms found: 4 rows in 2 tables"
     assert win.not_found_title.text() == "Not found (1)" and win.not_found_edit.toPlainText() == "PNTNAM"
+    assert win.not_found_edit.focusPolicy() == Qt.FocusPolicy.StrongFocus  # com dados: selecionavel e copiavel (dono 13/12)
     assert win.terms_found.currentRow() == 0 and win.terms_model.columns == ["txt"]  # a primeira escolhida
     # UI Automation seleciona o item sem torna-lo o atual: a grade segue a selecao
     from PyQt6.QtCore import QItemSelectionModel

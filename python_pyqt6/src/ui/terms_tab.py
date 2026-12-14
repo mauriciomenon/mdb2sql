@@ -144,6 +144,7 @@ class TermsTab:
         self.not_found_title = QLabel()
         self.not_found_edit = ShareEdit()
         self.not_found_edit.setReadOnly(True)
+        self._not_found_selectable(False)
         self.not_found_copy = self._button("action.copy", lambda: QGuiApplication.clipboard().setText(
             self.not_found_edit.toPlainText()), main=True)
         copy_row = QHBoxLayout()
@@ -292,6 +293,15 @@ class TermsTab:
         self.not_found_title.setText(tr("terms.not_found", count=num(len(missing))))
         self.not_found_edit.setPlainText("\n".join(missing))
         self.not_found_copy.setEnabled(bool(missing))
+        self._not_found_selectable(bool(missing))
+
+    def _not_found_selectable(self, on: bool) -> None:
+        # dono 13/12: so a caixa dos termos e de entrada; os nao encontrados, vazios, sem cursor de texto nem clique
+        # (como os encontrados); com dados, selecionaveis e copiaveis (as 4)
+        edit, flag = self.not_found_edit, Qt.TextInteractionFlag
+        edit.setTextInteractionFlags(flag.TextSelectableByMouse | flag.TextSelectableByKeyboard if on else flag.NoTextInteraction)
+        edit.setFocusPolicy(Qt.FocusPolicy.StrongFocus if on else Qt.FocusPolicy.NoFocus)
+        edit.viewport().setCursor(Qt.CursorShape.IBeamCursor if on else Qt.CursorShape.ArrowCursor)
 
     def _clear_terms(self) -> None:
         # sem resultado: lista, grade, resumo e nao encontrados vazios (a caixa dos termos fica)
@@ -303,6 +313,7 @@ class TermsTab:
         self.terms_model.set_rows([])
         self.terms_info.clear()
         self.not_found_edit.clear()
+        self._not_found_selectable(False)
         self._show_terms_summary()
         self._update_export_actions()  # sem resultado, nada a exportar, copiar nem salvar (Limpar, busca nova, banco)
 

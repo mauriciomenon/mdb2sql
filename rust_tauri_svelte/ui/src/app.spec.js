@@ -2017,6 +2017,7 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
   expect(tab.querySelector('label.terms-label').textContent).toBe('Search terms (one per line; Enter searches, Ctrl+Enter new line):');
   expect(document.getElementById('not-found-title').textContent).toBe('Not found (1)');
   expect(tab.querySelector('.not-found textarea').value).toBe('zz');
+  expect([tab.querySelector('.not-found textarea').className.includes('empty'), tab.querySelector('.not-found textarea').tabIndex]).toEqual([false, 0]); // com termos: selecionavel (dono 13/12)
   expect(tab.querySelector('.not-found textarea').readOnly).toBe(true);
   expect(tab.querySelector('.terms-result .table-info').textContent.trim()).toBe('ALPHA: showing 1 of 1 row found');
   // Limpar, Pesquisar, Preferencias..., Exportar..., Copiar Dados, Salvar, Copiar e Abrir.../Exportar... do topo: a mesma

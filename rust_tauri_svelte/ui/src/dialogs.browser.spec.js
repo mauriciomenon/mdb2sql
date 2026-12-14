@@ -164,6 +164,8 @@ test('the 3 boxes of the Advanced Search have the same height, 80 px at least', 
   // a lista de tabelas com 262 px a 16 px da borda e o conteudo 16 px depois, as 4 (1.5.3; aqui eram 24)
   const [nav, terms] = ['nav .table-list', '.terms-tab > textarea'].map((s) => document.querySelector(s).getBoundingClientRect());
   expect([nav.left, nav.width, terms.left - nav.right].map(Math.round)).toEqual([16, 262, 16]);
+  const nf = document.querySelector('.not-found textarea'); // vazia: nao e entrada, como os encontrados (dono 13/12)
+  expect([getComputedStyle(nf).pointerEvents, nf.tabIndex]).toEqual(['none', -1]);
   // o resumo e o "mostrando" ja ocupam a linha (a caixa nao anda com o resultado); titulos em texto normal, como as outras 3
   const lines = ['#terms-summary', '.terms-result p.table-info'].map((s) => Math.round(document.querySelector(s)?.getBoundingClientRect().height ?? 0) > 10);
   expect([lines, ['terms-summary', 'not-found-title'].map((id) => getComputedStyle(document.getElementById(id)).fontWeight)]).toEqual([[true, true], ['400', '400']]);

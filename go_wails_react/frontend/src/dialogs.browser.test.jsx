@@ -201,6 +201,8 @@ describe('dialog layout in Edge', () => {
     // the table list 262 px wide, 16 px from the edge, the content 16 px after it, the 4 (1.5.3)
     const [nav, text] = ['.sidebar ul', '.terms-text'].map((s) => document.querySelector(s).getBoundingClientRect());
     expect([nav.left, nav.width, text.left - nav.right].map(Math.round)).toEqual([16, 262, 16]);
+    const nf = document.querySelector('.terms-missing textarea'); // empty: not an input, as the found box (owner 13/12)
+    expect([getComputedStyle(nf).pointerEvents, nf.tabIndex]).toEqual(['none', -1]);
     // the summary and showing lines already take their line (the found box does not move with the result), as Python and Zig
     expect(['.terms-summary', '.terms-result footer.info'].map((s) => Math.round(document.querySelector(s)?.getBoundingClientRect().height ?? 0) > 10)).toEqual([true, true]);
   });

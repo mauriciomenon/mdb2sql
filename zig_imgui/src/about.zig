@@ -382,6 +382,8 @@ test "Z context menus: the box and the 29 px items of the menu bar" {
     try expectOrder("pub fn drawTermsResult(", &.{"if (app.terms_res) |*x| x else return emptyResult();"});
     // 1.5.3: o painel de tabelas sem a moldura externa (a lista a x=16, como as outras 3) e 16 px ate o conteudo
     try expectOrder("const tables = ig.igBeginChild_Str(\"##tables\"", &.{ "ig.ImGuiChildFlags_ResizeX, 0);", "ig.igSameLine(0, px(16));", "\"##content\"" });
+    // dono 13/12: os nao encontrados vazios nao sao entrada (sem cursor de texto nem clique), com termos selecionaveis
+    try expectOrder("fn drawTerms(", &.{ "ig.igPushStyleVar_Float(ig.ImGuiStyleVar_DisabledAlpha, 1);", "ig.igBeginDisabled(nf.len == 0);", "\"##notfound\"", "ig.igEndDisabled();" });
     try expectOrder("fn emptyResult(", &.{ "\"##terms_tables\", .{ .x = px(220)", "ig.ImGuiChildFlags_Borders", "ig.igSameLine(0, px(8));", "\"##terms_grid\"", "ig.ImGuiChildFlags_Borders" }); // 220 px e 8 ate a grade, as 4
 }
 

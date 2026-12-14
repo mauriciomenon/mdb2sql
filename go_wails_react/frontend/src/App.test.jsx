@@ -2298,7 +2298,8 @@ describe('App IPC flow', () => {
     expect([document.querySelectorAll('.terms-hits tbody tr').length, !!screen.getByText('RANGER_SOSTAT: showing 2 of 2 rows')]).toEqual([2, true]);
 
     // not found: one per line, in pasted order, with Copy
-    expect([!!screen.getByRole('heading', { name: 'Not found (1)' }), screen.getByRole('textbox', { name: 'Not found (1)' }).value]).toEqual([true, 'PNTNAM']);
+    const missing = screen.getByRole('textbox', { name: 'Not found (1)' }); // with terms: selectable and copyable, no 'empty' (owner 13/12)
+    expect([!!screen.getByRole('heading', { name: 'Not found (1)' }), missing.value, missing.className, missing.tabIndex]).toEqual([true, 'PNTNAM', '', 0]);
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     await waitFor(() => expect(ClipboardSetText).toHaveBeenLastCalledWith('PNTNAM'));
 

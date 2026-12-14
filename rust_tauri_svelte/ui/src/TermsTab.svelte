@@ -124,7 +124,7 @@
           <hr class="faint divider" onpointerdown={(e) => drag(e, 1)} />
           <section class="not-found" aria-labelledby="not-found-title">
             <h2 id="not-found-title">{t('terms.notFound', { count: fmt(termsResult?.notFound.length ?? 0) })}</h2>
-            <textarea readonly rows="5" bind:this={boxes[2]} style:flex-grow={share[2]} value={termsResult?.notFound.join('\n') ?? ''} aria-labelledby="not-found-title" spellcheck="false"></textarea>
+            <textarea readonly rows="5" class:empty={!termsResult?.notFound.length} tabindex={termsResult?.notFound.length ? undefined : -1} bind:this={boxes[2]} style:flex-grow={share[2]} value={termsResult?.notFound.join('\n') ?? ''} aria-labelledby="not-found-title" spellcheck="false"></textarea>
             <button type="button" style:width={sameWidth} onclick={copyNotFound} disabled={!termsResult?.notFound.length}>{t('status.copy')}</button>
           </section>
         </div>
@@ -230,6 +230,12 @@
     flex-direction: column;
     flex: 1;
     min-width: 0;
+  }
+
+  /* dono 13/12: so a caixa dos termos e de entrada; os nao encontrados vazios sem ponteiro de texto nem clique, como
+     os encontrados; com termos, selecionaveis e copiaveis (as 4) */
+  .not-found textarea.empty {
+    pointer-events: none;
   }
 
   /* a grade vazia (sem tabela escolhida): a moldura da grade (Grid.svelte .grid) */
