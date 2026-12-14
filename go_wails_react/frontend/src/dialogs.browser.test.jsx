@@ -97,6 +97,7 @@ describe('dialog layout in Edge', () => {
     await open(t);
     pick(t('menu.help'), t('about.title'));
     expect(problems(await dialog(t('about.title')))).toEqual([]);
+    expect(getComputedStyle((await dialog(t('about.title'))).querySelector('h2')).fontWeight).toBe('400'); // title in normal weight, as Python and Zig (owner 10/12)
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: t('cols.button') }));
     expect(problems(await dialog(t('cols.title', 'RANGER_SOACCU')))).toEqual([]);

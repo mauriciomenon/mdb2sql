@@ -221,6 +221,7 @@ test('every other dialog keeps 20 px from its borders and same-size buttons in a
   press(t('common.cancel'), open('prefs').querySelector('.actions'));
   pick('menu.help', 'help.about');
   await check('about', 'about');
+  expect(getComputedStyle(open('about').querySelector('h2')).fontWeight).toBe('400'); // titulo no peso normal, como Python e Zig (dono 10/12)
   open('about').close();
   press(t('columns.button'));
   await check('columns', 'columns');

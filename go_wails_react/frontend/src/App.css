@@ -126,10 +126,11 @@ body {
   height: 100%;
 }
 
+/* dialog titles in normal weight, as Python and Zig (owner 10/12: one font; only the tabs and row numbers differ) */
 h2 {
   margin: 0;
   font-size: inherit;
-  font-weight: 600;
+  font-weight: 400;
   overflow-wrap: anywhere;
 }
 

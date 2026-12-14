@@ -161,11 +161,12 @@ hr.faint {
   background: color-mix(in srgb, var(--text) 10%, var(--bg));
 }
 
+/* titulo das caixas no peso normal, como Python e Zig (dono 10/12: uma letra so, so as abas e o numero da linha mudam) */
 h2 {
   margin: 0;
   color: var(--text);
   font-size: inherit;
-  font-weight: 600;
+  font-weight: 400;
 }
 
 /* Todas as tabelas: lista das tabelas achadas, como a lista de tabelas (nome inteiro, rola so na vertical) */
