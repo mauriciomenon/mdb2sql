@@ -9,15 +9,21 @@ Fixes:
   (right-click menus of the grids, the table list and the status line) now have the same look as the menu bar.
 - The exit question stays inside a narrow window.
 - Zig: a grid with few rows (Schema, a short SQL result) no longer stops the program.
-- After a successful Advanced Search an old error no longer stays on the status line.
+- Rust: after a successful Advanced Search an error already read in the Log no longer stays on the status line.
 
 The four versions look the same:
-- The table list is 262 px wide, 16 px from the window edge, and the tabs start 16 px after it; the tabs end 16 px
-  from the right edge. In the list the Rows column is as wide as the counts and the name takes the rest.
+- The table list opens 262 px wide (Python widens it for long table names), 16 px from the window edge, and the tabs
+  start 16 px after it; the tabs end 16 px from the right edge. In the list the Rows column is as wide as the counts
+  and the name takes the rest.
 - Every grid draws its title, row stripes and row lines up to the right edge, and the lines between the columns stop
   at the last row. The line under the titles is 2 px.
 - A faint line runs under the tabs; the chosen tab is underlined.
 - The line under the grid (Data rows, Advanced Search "showing" line) is in the text color.
+- Menus: the shortcut sits at the right end of the item in the muted color, the boxes have the same minimum width and
+  a 4 px corner, and the separator spans the item highlight (the Zig menus were wider; Python showed the shortcuts in
+  a column on the left).
+- Check boxes and option circles are 13 px with the control border and the mark in the accent line color, in both
+  themes (Go and Rust showed gray filled boxes in the dark theme).
 
 SQL tab:
 - Before a query runs, the result area shows the empty grid frame, as wide as the SQL box.

@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.10"
+# ///
+"""Fails when a test, or an assert in a test file, disappears between two git trees.
+
+Global original: %USERPROFILE%\\git\\.clawness\\tools\\test_guard (owner 2026-12-14). Each repository keeps a copy
+(CI only runs what is inside the repository) and runs it in CI and as a pre-commit hook.
+
+Owner rule: a fix never deletes an earlier fix or test, and a tool checks it, not an agent's memory. A removal the
+owner ordered is accepted when the approvals file (--approvals, default docs/development/approved-test-removals.md)
+names the test or the file.
+
+Test names: C/C++ (Catch2/doctest TEST_CASE and SCENARIO, GoogleTest TEST/TEST_F/TEST_P, QtTest slots), QML
+(function test_), Python (def test_), Go (func TestX/BenchmarkX/FuzzX), Rust (fn after #[test]), Zig (test "name"),
+JS/TS (it/test with a string). Asserts per test file: REQUIRE/CHECK/EXPECT_/ASSERT_/QCOMPARE/QVERIFY, compare/verify,
+assert/self.assert*/pytest.raises, t.Error/t.Fatal/require./assert., assert!/assert_eq!, testing.expect, expect(.
+
+Usage:
+  test_guard.py --base <rev> [--head <rev>]   compare two commits (CI)
+  test_guard.py --staged [--base HEAD]        compare the staged files with HEAD (pre-commit)
+  test_guard.py --self-test
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+
+DEFAULT_APPROVALS = "docs/development/approved-test-removals.md"
+
+CPP_SUFFIXES = (".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".hh")
+JS_SUFFIXES = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts")
+TEST_DIRS = ("tests/", "test/", "__tests__/", "spec/")
+
+CPP_CASE = re.compile(r'\b(?:TEST_CASE|SCENARIO|TEST_CASE_METHOD\s*\(\s*\w+\s*,)\s*\(?\s*"((?:[^"\\]|\\.)*)"')
+GTEST_CASE = re.compile(r"\b(?:TEST|TEST_F|TEST_P|TYPED_TEST)\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
+QT_SLOTS_START = re.compile(r"^\s*(?:private|public|protected)\s+(?:slots|Q_SLOTS)\s*:")
+QT_SECTION_END = re.compile(r"^\s*(?:(?:private|public|protected)\s*:|signals\s*:|Q_SIGNALS\s*:|};)")
+QT_SLOT = re.compile(r"^\s*void\s+(\w+)\s*\(\s*\)")
+QML_TEST = re.compile(r"\bfunction\s+(test_\w+)\s*\(")
+PY_TEST = re.compile(r"^\s*(?:async\s+)?def\s+(test_\w+)\s*\(", re.MULTILINE)
+GO_TEST = re.compile(r"^func\s+((?:Test|Benchmark|Fuzz)\w*)\s*\(", re.MULTILINE)
+RUST_TEST_ATTR = re.compile(r"^\s*#\[(?:[\w:]+::)?test\b")
+RUST_FN = re.compile(r"^\s*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)")
+ZIG_TEST = re.compile(r'^\s*test\s+"((?:[^"\\]|\\.)*)"', re.MULTILINE)
+JS_TEST = re.compile(r"""\b(?:it|test)(?:\.(?:only|skip|concurrent|each\([^)]*\)))?\s*\(\s*(['"`])((?:(?!\1).)*)\1""")
+
+ASSERTS = {
+    "cpp": re.compile(
+        r"\b(?:REQUIRE|CHECK|REQUIRE_FALSE|CHECK_FALSE|REQUIRE_THAT|CHECK_THAT|REQUIRE_THROWS\w*|CHECK_THROWS\w*"
+        r"|REQUIRE_NOTHROW|CHECK_NOTHROW|STATIC_REQUIRE|EXPECT_\w+|ASSERT_\w+|QCOMPARE|QVERIFY\w*|QTRY_COMPARE\w*"
+        r"|QTRY_VERIFY\w*)\s*\("
+    ),
+    "qml": re.compile(r"\b(?:compare|verify|tryCompare|tryVerify|fuzzyCompare)\s*\("),
+    "py": re.compile(r"(?:^|\s)assert\b|\bself\.assert\w+\s*\(|\bpytest\.raises\s*\(", re.MULTILINE),
+    "go": re.compile(r"\bt\.(?:Error|Errorf|Fatal|Fatalf|Fail|FailNow)\s*\(|\b(?:require|assert)\.\w+\s*\("),
+    "rust": re.compile(r"\b(?:assert|assert_eq|assert_ne|debug_assert\w*)!\s*\("),
+    "zig": re.compile(r"\b(?:std\.)?testing\.expect\w*\s*\("),
+    "js": re.compile(r"\bexpect\s*\(|\bassert(?:\.\w+)?\s*\("),
+}
+
+
+def language(path: str) -> str | None:
+    name = path.rsplit("/", 1)[-1]
+    if name.endswith(CPP_SUFFIXES):
+        return "cpp"
+    if name.endswith(".qml"):
+        return "qml"
+    if name.endswith(".py"):
+        return "py"
+    if name.endswith(".go"):
+        return "go"
+    if name.endswith(".rs"):
+        return "rust"
+    if name.endswith(".zig"):
+        return "zig"
+    if name.endswith(JS_SUFFIXES):
+        return "js"
+    return None
+
+
+def in_test_dir(path: str) -> bool:
+    return path.startswith(TEST_DIRS) or any(f"/{d}" in path for d in TEST_DIRS)
+
+
+def is_test_file(path: str) -> bool:
+    """A file whose tests and asserts the guard follows."""
+    lang = language(path)
+    name = path.rsplit("/", 1)[-1]
+    if lang is None:
+        return False
+    if lang == "qml":
+        return name.startswith("tst_") or in_test_dir(path)
+    if lang == "py":
+        return name.startswith("test_") or name.endswith("_test.py") or in_test_dir(path)
+    if lang == "go":
+        return name.endswith("_test.go")
+    if lang in ("rust", "zig"):
+        return True  # tests live inside source files too (#[test], test "name")
+    if lang == "js":
+        return ".test." in name or ".spec." in name or in_test_dir(path)
+    return in_test_dir(path)
+
+
+def counts_asserts(path: str) -> bool:
+    # Rust and Zig sources hold production asserts too: count them only in test folders.
+    return language(path) not in ("rust", "zig") or in_test_dir(path)
+
+
+def test_names(path: str, text: str) -> set[str]:
+    lang = language(path)
+    if lang == "qml":
+        return set(QML_TEST.findall(text))
+    if lang == "py":
+        return set(PY_TEST.findall(text))
+    if lang == "go":
+        return set(GO_TEST.findall(text))
+    if lang == "zig":
+        return set(ZIG_TEST.findall(text))
+    if lang == "js":
+        return {match[1] for match in JS_TEST.findall(text)}
+    names: set[str] = set()
+    if lang == "rust":
+        pending = False
+        for line in text.splitlines():
+            if RUST_TEST_ATTR.match(line):
+                pending = True
+            elif pending and (fn := RUST_FN.match(line)):
+                names.add(fn.group(1))
+                pending = False
+        return names
+    names |= set(CPP_CASE.findall(text))
+    names |= {f"{suite}.{case}" for suite, case in GTEST_CASE.findall(text)}
+    in_slots = False
+    for line in text.splitlines():
+        if QT_SLOTS_START.match(line):
+            in_slots = True
+        elif QT_SECTION_END.match(line):
+            in_slots = False
+        elif in_slots and (slot := QT_SLOT.match(line)):
+            names.add(slot.group(1))
+    return names
+
+
+def assert_count(path: str, text: str) -> int:
+    lang = language(path)
+    if lang is None or not counts_asserts(path):
+        return 0
+    return len(ASSERTS[lang].findall(text))
+
+
+def git(*args: str) -> str:
+    return subprocess.run(
+        ["git", *args], check=True, capture_output=True, text=True, encoding="utf-8", errors="replace"
+    ).stdout
+
+
+def file_at(rev: str | None, path: str) -> str:
+    # rev None = the staged copy (index). A file missing at that revision (added or deleted) reads as empty.
+    spec = f":{path}" if rev is None else f"{rev}:{path}"
+    result = subprocess.run(
+        ["git", "show", spec], check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
+    )
+    return result.stdout if result.returncode == 0 else ""
+
+
+def changed_test_files(base: str, head: str | None) -> list[tuple[str, str]]:
+    """(old path, new path) of the test files modified, renamed or deleted between base and head."""
+    target = ["--cached", base] if head is None else [base, head]
+    pairs = []
+    for line in git("diff", "--name-status", "-M", "--diff-filter=DMR", *target).splitlines():
+        fields = line.split("\t")
+        status, old = fields[0], fields[1]
+        new = fields[2] if status.startswith("R") else ("" if status == "D" else old)
+        if is_test_file(old):
+            pairs.append((old, new))
+    return pairs
+
+
+def head_test_files(head: str | None) -> list[str]:
+    listing = git("ls-files") if head is None else git("ls-tree", "-r", "--name-only", head)
+    return [path for path in listing.splitlines() if is_test_file(path)]
+
+
+def find_removals(
+    base_files: dict[str, str], head_files: dict[str, str], pairs: list[tuple[str, str]], approvals: str
+) -> list[str]:
+    head_names: set[str] = set()
+    for path, text in head_files.items():
+        head_names |= test_names(path, text)
+    problems = []
+    for old, new in pairs:
+        before = base_files.get(old, "")
+        after = head_files.get(new, "") if new else ""
+        for name in sorted(test_names(old, before) - head_names):
+            if name not in approvals:
+                problems.append(f"teste removido ou renomeado: {name} ({old})")
+        lost = assert_count(old, before) - (assert_count(new, after) if new else 0)
+        if lost > 0 and old not in approvals and (new or old) not in approvals:
+            problems.append(f"{lost} assert(s) a menos em {new or old}")
+    return problems
+
+
+def self_test() -> None:
+    samples = {
+        "tests/a.cpp": (
+            (
+                'TEST_CASE("keeps a") { REQUIRE(a == 1); CHECK(b); }\nTEST(Suite, Case) { EXPECT_EQ(1, 1); }\n'
+                "class T : public QObject {\n  private slots:\n    void slot_one() { QCOMPARE(x, 1); }\n"
+                "  private:\n    void helper() {}\n};\n"
+            ),
+            {"keeps a", "Suite.Case", "slot_one"},
+            4,
+        ),
+        "x/tst_a.qml": ("function test_one() { compare(a, 1); verify(b) }\n", {"test_one"}, 2),
+        "tests/test_a.py": (
+            "def test_one():\n    assert x == 1\n    with pytest.raises(E):\n        f()\n",
+            {"test_one"},
+            2,
+        ),
+        "pkg/a_test.go": (
+            'func TestOne(t *testing.T) {\n\tt.Fatalf("x")\n\trequire.Equal(t, 1, 1)\n}\n',
+            {"TestOne"},
+            2,
+        ),
+        "src/lib.rs": ("#[test]\nfn adds() {\n    assert_eq!(1, 1);\n}\n", {"adds"}, 0),
+        "tests/it.rs": ("#[tokio::test]\nasync fn runs() {\n    assert!(true);\n}\n", {"runs"}, 1),
+        "src/m.zig": ('test "adds" {\n    try std.testing.expect(true);\n}\n', {"adds"}, 0),
+        "web/a.test.ts": (
+            "it('renders', () => { expect(x).toBe(1) })\ntest(\"loads\", () => {})\n",
+            {"renders", "loads"},
+            1,
+        ),
+    }
+    for path, (text, names, asserts) in samples.items():
+        assert is_test_file(path), path
+        assert test_names(path, text) == names, (path, test_names(path, text))
+        assert assert_count(path, text) == asserts, (path, assert_count(path, text))
+    assert not is_test_file("src/main.cpp") and not is_test_file("pkg/a.go") and not is_test_file("web/a.ts")
+
+    before = samples["tests/a.cpp"][0]
+    after = before.replace("TEST(Suite, Case) { EXPECT_EQ(1, 1); }\n", "")
+    problems = find_removals({"tests/a.cpp": before}, {"tests/a.cpp": after}, [("tests/a.cpp", "tests/a.cpp")], "")
+    assert any("Suite.Case" in p for p in problems), problems
+    assert any("1 assert(s) a menos em tests/a.cpp" in p for p in problems), problems
+    assert not any("helper" in p for p in problems), problems
+    moved = find_removals(
+        {"tests/a.cpp": before},
+        {"tests/a.cpp": after, "tests/b.cpp": before},
+        [("tests/a.cpp", "tests/a.cpp")],
+        "tests/a.cpp",
+    )
+    assert moved == [], moved
+    approved = find_removals(
+        {"tests/a.cpp": before}, {"tests/a.cpp": after}, [("tests/a.cpp", "tests/a.cpp")], "Suite.Case tests/a.cpp"
+    )
+    assert approved == [], approved
+    print("test_guard self-test: ok")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--base", default="HEAD")
+    parser.add_argument("--head")
+    parser.add_argument("--staged", action="store_true")
+    parser.add_argument("--approvals", default=DEFAULT_APPROVALS)
+    parser.add_argument("--self-test", action="store_true")
+    options = parser.parse_args()
+    if options.self_test:
+        self_test()
+        return 0
+    head = None if options.staged else (options.head or "HEAD")
+    pairs = changed_test_files(options.base, head)
+    if not pairs:
+        print("test_guard: nenhum arquivo de teste alterado, renomeado ou apagado")
+        return 0
+    base_files = {old: file_at(options.base, old) for old, _ in pairs}
+    head_files = {path: file_at(head, path) for path in head_test_files(head)}
+    problems = find_removals(base_files, head_files, pairs, file_at(head, options.approvals))
+    if problems:
+        print("test_guard: teste ou assert sumiu sem ordem do dono registrada em " + options.approvals)
+        for problem in problems:
+            print("  - " + problem)
+        return 1
+    print(f"test_guard: {len(pairs)} arquivo(s) de teste conferido(s), nenhum teste ou assert removido")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

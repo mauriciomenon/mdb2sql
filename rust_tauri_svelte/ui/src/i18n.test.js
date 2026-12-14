@@ -162,7 +162,11 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     const tr = translator(code);
     for (const [key, goKey] of same) if (inGo(code, goKey)) assert.equal(tr(key), goText(code, goKey), `${code} ${key} = Go ${goKey}`);
     // 1.5.3: a contagem do SQL (era status.query = Go info.sql, que saiu: o par nao comparava mais nada)
-    assert.equal(tr('sql.summary', { rows: 5, columns: 3 }), `${goText(code, 'sql.rows', 5)}, ${goText(code, 'sql.columns', 3)}`, `${code} sql.summary = Go sql.rows, sql.columns`);
+    // o singular e o misto tambem (robo do PR 34): "1 linha, 1 coluna", "1 linha, 3 colunas", "5 linhas, 1 coluna"
+    for (const [rows, columns] of [[5, 3], [1, 1], [1, 3], [5, 1]]) {
+      const want = `${goText(code, rows === 1 ? 'sql.rows.one' : 'sql.rows', rows)}, ${goText(code, columns === 1 ? 'sql.columns.one' : 'sql.columns', columns)}`;
+      assert.equal(tr('sql.summary', { rows, columns }), want, `${code} sql.summary ${rows}/${columns} = Go sql.rows, sql.columns`);
+    }
     for (const [key, values, goKey, args] of filled) {
       if (inGo(code, goKey)) assert.equal(tr(key, values), goText(code, goKey, ...args), `${code} ${key}`);
     }

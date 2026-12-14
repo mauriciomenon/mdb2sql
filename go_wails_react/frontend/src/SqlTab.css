@@ -30,7 +30,10 @@
   max-width: 100%;
 }
 
+/* the error stays on the button line and shrinks with "…" (zero basis: the wrap never moves it down); only error
+   lines end with "…" (decision 7) */
 .sql-error {
+  flex: 1 1 0;
   min-width: 0;
   margin: 0 0 0 4px;
   color: var(--error);
@@ -39,7 +42,7 @@
   text-overflow: ellipsis;
 }
 
-/* the result beside Run (1.5.3), in the text color, as the other three */
+/* the result beside Run (1.5.3), in the text color, as the other three: in a narrow window it goes under the buttons */
 .sql-info {
   margin: 0 0 0 4px;
   white-space: nowrap;

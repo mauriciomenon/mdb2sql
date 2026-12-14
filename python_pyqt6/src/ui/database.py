@@ -264,7 +264,9 @@ class DatabaseFile:
         self._filter_tables(self.table_filter.text())
 
         # "Aberto: <arquivo> (N tabelas)"; como foi lido (Access ODBC, mdbtools, SQLite, DuckDB) fica fixo a direita
-        self._set_message(self.status_label, counted("status.loaded", len(tables), name=db_path.name))
+        # so o arquivo aberto volta depois de um erro de SQL (nao o "Carregando..." de uma abertura cancelada; cubic PR 34)
+        self._status_info = counted("status.loaded", len(tables), name=db_path.name)
+        self._set_message(self.status_label, self._status_info)
         self._show_reader()
         self._set_opening(False)
         self._update_export_actions()

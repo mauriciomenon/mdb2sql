@@ -2060,6 +2060,9 @@ describe('App IPC flow', () => {
     await waitFor(() => expect(RunQuery).toHaveBeenCalledWith('select 1', 100));
     expect(screen.getByRole('tab', { name: 'SQL' })).toHaveAttribute('aria-selected', 'true');
     await screen.findByText(/^1 row, 1 column$/); // 1.5.3: beside Run, as Python, Rust and Zig
+    fireEvent.click(screen.getByRole('button', { name: 'Show the log' })); // and in the Log (PR 34 bot)
+    expect(screen.getByRole('textbox', { name: 'Log' }).value).toMatch(/^\d\d:\d\d:\d\d {2}1 row, 1 column$/m);
+    pick('View', 'Log'); // collapsed again, as before
     // owner 10/12: Ctrl+Enter only in the SQL field (it runs once there); in the other tabs, the path field and the
     // table search it does nothing (PR 32: it never opened the typed path nor searched the table)
     const ran = RunQuery.mock.calls.length;

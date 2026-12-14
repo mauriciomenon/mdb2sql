@@ -1,0 +1,38 @@
+name: Test Guard
+
+# Regra do dono (2026-12-14): teste ou assert removido sem ordem registrada em
+# docs/development/approved-test-removals.md falha aqui, nao depende da memoria de quem mudou o codigo.
+on:
+  push:
+    branches: [master, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-guard:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository (full history)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: No test or assert removed
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          python3 scripts/checks/test_guard.py --self-test
+          base="${PR_BASE_SHA:-$(git merge-base origin/master HEAD)}"
+          python3 scripts/checks/test_guard.py --base "$base" --head HEAD

@@ -476,7 +476,8 @@ pub fn beginDialog(title: [*:0]const u8, open: ?*bool, flags: c_int) bool {
 // Rust): clicar fecha como o X da faixa fechava
 pub var title_in_body = false; // o Sobre poe o titulo ao lado do icone, em cima das linhas (como Go e Rust)
 const dialog_x_top: f32 = 8; // o x dos dialogos: 8 px do alto e 10 + 8 (o padding dele) da direita, o .dialog-x do Rust
-const dialog_x_right: f32 = 10 + 8;
+const dialog_x_pad: f32 = 8;
+const dialog_x_right: f32 = 10 + dialog_x_pad;
 fn dialogHead(title: [*:0]const u8, open: ?*bool) void {
     if (!title_in_body) ig.igTextUnformatted(title, ig.igFindRenderedTextEnd(title, null));
     const o = open orelse return;
@@ -487,7 +488,9 @@ fn dialogHead(title: [*:0]const u8, open: ?*bool) void {
     const win = ig.igGetWindowPos();
     const min: ig.ImVec2 = .{ .x = win.x + ig.igGetWindowWidth() - px(dialog_x_right) - size.x, .y = win.y + px(dialog_x_top) };
     const max: ig.ImVec2 = .{ .x = min.x + size.x, .y = min.y + size.y };
-    const hovered = ig.igIsMouseHoveringRect(min, max, true);
+    // o alvo do clique tem os 8 px de padding dos lados do botao do Rust (robo do PR 34); o x fica no mesmo lugar
+    const pad = px(dialog_x_pad);
+    const hovered = ig.igIsMouseHoveringRect(.{ .x = min.x - pad, .y = min.y }, .{ .x = max.x + pad, .y = max.y }, true);
     // apagado; sob o mouse na cor do texto, como o do Rust
     ig.ImDrawList_AddText_Vec2(ig.igGetWindowDrawList(), min, ig.igGetColorU32_Col(if (hovered) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled, 1), x, null);
     if (hovered and ig.igIsMouseClicked_Bool(0, false)) {

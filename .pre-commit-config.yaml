@@ -16,3 +16,11 @@ repos:
   hooks:
   - id: end-of-file-fixer
   - id: trailing-whitespace
+- repo: local
+  hooks:
+  - id: test-guard
+    name: test-guard (no test or assert removed)
+    entry: uv run --script scripts/checks/test_guard.py --staged
+    language: system
+    pass_filenames: false
+    always_run: true

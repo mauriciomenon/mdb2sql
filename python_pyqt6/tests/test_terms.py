@@ -200,7 +200,8 @@ def test_report_in_every_format(points: DBManager, tmp_path: Path) -> None:
 
 
 def test_csv_name_replaces_what_windows_refuses() -> None:
-    assert csv_names(['a/b:c*d?"e<f>|g', "Não encontrados"]) == ["a_b_c_d__e_f__g.csv", "Não encontrados.csv"]
+    assert csv_names(['a/b:c*d?"e<f>|g']) == ["a_b_c_d__e_f__g.csv"]
+    assert csv_names(["Não encontrados"]) == ["Não encontrados.csv"]
 
 
 def test_row_identity_is_the_rowid_or_the_whole_row(tmp_path: Path) -> None:
