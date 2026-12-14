@@ -2236,6 +2236,19 @@ def test_tables_panel_fits_the_name_and_the_rows_column(qtbot, tmp_path: Path, r
     assert tree.header().sectionSize(1) >= rows  # coluna Linhas inteira
 
 
+def test_the_table_list_gives_the_rest_to_the_name_as_go_rust_and_zig(qtbot, window: MainWindow) -> None:
+    # 1.5.3: Linhas na largura da contagem e o nome com o resto ate a borda (o Python tinha o nome justo e Linhas larga);
+    # nome mais longo que o painel: a coluna na largura dele e rolagem horizontal, nunca cortado
+    tree, header = window.table_list, window.table_list.header()
+    QApplication.processEvents()
+    rows = max(tree.sizeHintForColumn(1), header.sectionSizeHint(1))
+    assert (header.sectionSize(1), header.sectionSize(0) + header.sectionSize(1), tree.horizontalScrollBar().maximum()) == (rows, tree.viewport().width(), 0)
+    window._fill_tables(["RANGER_" * 12, *window.table_order], window.table_counts)  # o painel nao cresce: so na abertura
+    QApplication.processEvents()
+    qtbot.waitUntil(lambda: tree.horizontalScrollBar().maximum() > 0, timeout=2000)
+    assert header.sectionSize(0) == tree.sizeHintForColumn(0) > tree.viewport().width()
+
+
 def test_results_of_the_previous_database_are_dropped(qtbot, window: MainWindow, people_db: Path, monkeypatch) -> None:
     # auditoria externa item 3: consulta pendente do banco A nao pode aparecer depois de abrir o banco B
     import duckdb

@@ -15,6 +15,18 @@ from ui.widgets import SelectionTextDelegate
 TABLES_STYLE ="QTreeView::item:selected { background: palette(highlight); color: palette(highlighted-text); }"
 
 
+class TableList(QTreeWidget):
+    """Tabela | Linhas como Go, Rust e Zig (1.5.3): Linhas na largura da contagem e o nome com o resto ate a borda; nome
+    mais longo que o painel: a coluna na largura dele e rolagem horizontal (o nome nunca e cortado)."""
+
+    def updateGeometries(self) -> None:  # noqa: N802 (Qt)
+        super().updateGeometries()
+        header = self.header()
+        width = max(self.sizeHintForColumn(0), self.viewport().width() - header.sectionSize(1))
+        if header.sectionSize(0) != width:
+            header.resizeSection(0, width)
+
+
 class Sidebar:
     """Painel de tabelas (lateral esquerda)."""
 
@@ -26,7 +38,7 @@ class Sidebar:
         self.table_filter.returnPressed.connect(self._filter_tables_now)  # Enter: na hora, sem os 300 ms
 
         # lista de tabelas com a contagem de linhas ao lado (igual nas 4 versoes, como o Zig): Tabela | Linhas
-        self.table_list = QTreeWidget()
+        self.table_list = TableList()
         self._t(self.table_list.setAccessibleName, "tables.title")
         self.table_list.setColumnCount(2)
         self._t(lambda text: self.table_list.headerItem().setText(0, text), "tables.column_table")
@@ -44,13 +56,13 @@ class Sidebar:
         self.table_list.setStyleSheet(TABLES_STYLE)
         header = self.table_list.header()
         header.setSectionsMovable(False)
-        # nome na largura dele; Linhas ocupa o resto ate a borda (a faixa da selecao vai na linha inteira)
+        # Linhas na largura da contagem; o nome com o resto ate a borda (TableList; a faixa da selecao na linha inteira)
         # !T: Not stretchLastSection: that last section never went below 100 px, wider than the counts, which made
         # !T: a horizontal scroll and cut the Rows column with the DB4 names
         header.setStretchLastSection(False)
         header.setMinimumSectionSize(16)
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         # nome de tabela nunca vira "...": o painel cresce ate o nome mais longo (limite: rolagem horizontal)
         self.table_list.setTextElideMode(Qt.TextElideMode.ElideNone)
         self.table_list.setHorizontalScrollMode(QTreeWidget.ScrollMode.ScrollPerPixel)
