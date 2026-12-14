@@ -100,7 +100,7 @@ export function attachSearch(s) {
       const hits = await invoke('search_terms', { terms, ignore: s.ignore, whole: s.match === 'whole', table });
       if (run !== s.termsRun) return;
       s.termsResult = { terms, only: table, ...termsOutcome(terms, hits) };
-      s.showStatus(s.termsKey(s.termsResult), s.termsValues(s.termsResult));
+      // 1.5.3: o resumo fica so na aba (a linha de status continua com o arquivo aberto), como Python, Go e Zig
       if (s.termsResult.tables.length) await s.openTermsTable(s.termsResult.tables[0].table);
     } catch (err) {
       // o Cancelar da janela de progresso: aviso "Pesquisa cancelada", nao erro (decisao 9)

@@ -1968,7 +1968,7 @@ test('Advanced Search: lines of the box, Enter on an option is OK, progress wind
   expect(calls).toContainEqual(['cancel_terms', undefined]); // cancel_terms vai sem argumentos
   held.search_terms[0].resolve([{ ord: 0, table: 'ALPHA', count: 1 }]);
   await waitFor(() => expect(document.getElementById('terms-summary')?.textContent).toMatch(/1 of 2 terms found/));
-  expect(statusText()).toBe('1 of 2 terms found: 1 row in 1 table'); // tambem na barra de status
+  expect(statusText()).toBe('Loaded: t.duckdb (2 tables)'); // 1.5.3: a linha de status fica com o arquivo aberto, como Python, Go e Zig (o resumo so na aba)
   expect(progress.open).toBe(false);
 
   // Salvar: a caixa de salvar e a exportacao do relatorio em Excel
