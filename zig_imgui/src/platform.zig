@@ -128,4 +128,3 @@ pub const star_fonts = if (is_windows)
     [_][:0]const u8{"C:\\Windows\\Fonts\\seguisym.ttf"}
 else
     [_][:0]const u8{ "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf" };
-

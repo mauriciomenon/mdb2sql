@@ -10,7 +10,6 @@ const access = dbm.access;
 const i18n = dbm.i18n;
 const capture_on = @import("build_options").capture;
 const App = @import("app.zig").App;
-const state = @import("state.zig");
 const widgets = @import("widgets.zig");
 const status = @import("status.zig");
 const grid = @import("grid.zig");

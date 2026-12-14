@@ -122,7 +122,7 @@ pub const copy_hits = "Copiar las filas encontradas en esta tabla";
 pub const export_terms = "Informe de la Búsqueda Avanzada";
 pub const overwrite_many = "{d} archivos ya existen en esta carpeta. ¿Reemplazarlos?";
 pub const overwrite_many_one = "{d} archivo ya existe en esta carpeta. ¿Reemplazarlo?";
-pub const sql_result ="Resultado SQL";
+pub const sql_result = "Resultado SQL";
 pub const find_column = "Filtrar columnas";
 pub const columns_shown = "{d} de {d} visibles";
 

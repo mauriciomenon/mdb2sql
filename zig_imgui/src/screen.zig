@@ -506,9 +506,21 @@ test "only the X of an open progress window cancels the job; a window that is no
 
 test "the row count gives way to every user request that waits for the worker, not only another table" {
     const Wants = struct {
-        want_select: ?u8 = null, want_reload: bool = false, want_run: bool = false, want_export: ?u8 = null, want_terms: bool = false,
-        want_save: ?u8 = null, want_global: bool = false, want_filter: ?u8 = null, want_unfilter: ?u8 = null, want_clear_filters: bool = false,
-        want_mark: ?u8 = null, want_unmark_all: bool = false, want_fav: ?u8 = null, want_terms_page: ?u8 = null, want_terms_copy: bool = false,
+        want_select: ?u8 = null,
+        want_reload: bool = false,
+        want_run: bool = false,
+        want_export: ?u8 = null,
+        want_terms: bool = false,
+        want_save: ?u8 = null,
+        want_global: bool = false,
+        want_filter: ?u8 = null,
+        want_unfilter: ?u8 = null,
+        want_clear_filters: bool = false,
+        want_mark: ?u8 = null,
+        want_unmark_all: bool = false,
+        want_fav: ?u8 = null,
+        want_terms_page: ?u8 = null,
+        want_terms_copy: bool = false,
     };
     try t.expect(!userWaits(Wants{}));
     const info = @typeInfo(Wants).@"struct";

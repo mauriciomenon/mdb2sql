@@ -63,63 +63,30 @@ fn oldPath(buf: []u8, dest: []const u8) error{NameTooLong}![]const u8 {
     return std.fmt.bufPrint(buf, "{s}.old", .{dest}) catch error.NameTooLong;
 }
 
-fn deleteQuiet(io: Io, path: []const u8) void {
-    Io.Dir.cwd().deleteFile(io, path) catch {};
-}
+const deleteQuiet = access.deleteQuiet; // 1.5.3: uma funcao so (era uma copia da do access.zig)
+const out_alias = "mdb2sql_out"; // o arquivo de banco de saida, anexado (ATTACH) durante a exportacao
 
 // Troca o destino pelo arquivo pronto (substitui o que existia, ja confirmado no dialogo)
 fn commit(io: Io, part: []const u8, dest: []const u8) !void {
     try Io.Dir.cwd().rename(part, Io.Dir.cwd(), dest, io);
 }
 
-// Banco inteiro para um arquivo novo .duckdb ou .sqlite (todas as tabelas, com os tipos do DuckDB)
+// Banco inteiro para um arquivo novo .duckdb ou .sqlite (todas as tabelas, com os tipos do DuckDB): um SELECT * por
+// tabela no bundle, que grava tudo numa transacao so (1.5.3: era uma copia do ramo .sqlite/.duckdb do bundle)
 pub fn database(db: *Db, io: Io, format: DbFormat, dest: []const u8, progress: *Progress) !void {
-    const gpa = db.gpa;
-    if (format == .sqlite) try db.loadSqlite();
-    var part_buf: [4096]u8 = undefined;
-    const part = try partPath(&part_buf, dest);
-    var wal_buf: [4100]u8 = undefined;
-    const wal = std.fmt.bufPrint(&wal_buf, "{s}.wal", .{part}) catch unreachable;
-    deleteQuiet(io, part);
-    deleteQuiet(io, wal);
-
-    var sql: std.ArrayList(u8) = .empty;
-    defer sql.deinit(gpa);
-    try sql.appendSlice(gpa, "ATTACH ");
-    try query.writeLiteral(&sql, gpa, part);
-    try sql.appendSlice(gpa, if (format == .sqlite) " AS mdb2sql_out (TYPE sqlite)" else " AS mdb2sql_out");
-    try db.exec(try zsql(&sql, gpa));
-    errdefer {
-        db.exec("ROLLBACK") catch {};
-        db.exec("DETACH DATABASE IF EXISTS mdb2sql_out") catch {};
-        deleteQuiet(io, part);
-        deleteQuiet(io, wal);
-    }
-    // todas as tabelas numa transacao so: o arquivo e gravado uma vez no fim (SQLite: sem um commit por tabela)
-    try db.exec("BEGIN TRANSACTION");
-
-    progress.begin(db.table_names.len);
-    for (db.table_names) |name| {
-        try progress.check();
+    var arena: std.heap.ArenaAllocator = .init(db.gpa);
+    defer arena.deinit();
+    const items = try arena.allocator().alloc(Select, db.table_names.len);
+    for (db.table_names, items) |name, *item| {
         var src: std.ArrayList(u8) = .empty;
-        defer src.deinit(gpa);
-        try src.appendSlice(gpa, "SELECT * FROM ");
-        try query.writeIdent(&src, gpa, name);
-        if (format == .sqlite) {
-            try copyToSqlite(db, gpa, name, name, src.items);
-        } else {
-            sql.clearRetainingCapacity();
-            try sql.appendSlice(gpa, "CREATE TABLE mdb2sql_out.main.");
-            try query.writeIdent(&sql, gpa, name);
-            try sql.appendSlice(gpa, " AS ");
-            try duckSelect(db, gpa, &sql, name, src.items);
-            try db.exec(try zsql(&sql, gpa));
-        }
-        progress.add(1);
+        try src.appendSlice(arena.allocator(), "SELECT * FROM ");
+        try query.writeIdent(&src, arena.allocator(), name);
+        item.* = .{ .sql = try src.toOwnedSliceSentinel(arena.allocator(), 0), .sheet = name };
     }
-    try db.exec("COMMIT");
-    try db.exec("DETACH DATABASE mdb2sql_out");
-    try commit(io, part, dest);
+    _ = try bundle(db, io, switch (format) {
+        .sqlite => .sqlite,
+        .duckdb => .duckdb,
+    }, items, dest, progress, 0);
 }
 
 // Fonte SQLite (o Access convertido tambem): o schema esta no tipo declarado de cada coluna, que o leitor do DuckDB
@@ -163,10 +130,10 @@ fn copyToSqlite(db: *Db, gpa: std.mem.Allocator, out_table: []const u8, schema_t
         const raw = r[1] orelse "";
         ty.* = if (declared) raw else query.sqliteType(raw);
     }
-    try db.createSqliteTable("mdb2sql_out", out_table, names, types);
+    try db.createSqliteTable(out_alias, out_table, names, types);
     var sql: std.ArrayList(u8) = .empty;
     defer sql.deinit(gpa);
-    try sql.appendSlice(gpa, "INSERT INTO mdb2sql_out.main.");
+    try sql.appendSlice(gpa, "INSERT INTO " ++ out_alias ++ ".main.");
     try query.writeIdent(&sql, gpa, out_table);
     try sql.print(gpa, " {s}", .{source});
     try db.exec(try zsql(&sql, gpa));
@@ -338,14 +305,15 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
             defer sql.deinit(gpa);
             try sql.appendSlice(gpa, "ATTACH ");
             try query.writeLiteral(&sql, gpa, part);
-            try sql.appendSlice(gpa, if (format == .sqlite) " AS mdb2sql_out (TYPE sqlite)" else " AS mdb2sql_out");
+            try sql.appendSlice(gpa, if (format == .sqlite) " AS " ++ out_alias ++ " (TYPE sqlite)" else " AS " ++ out_alias);
             try db.exec(try zsql(&sql, gpa));
             errdefer {
                 db.exec("ROLLBACK") catch {};
-                db.exec("DETACH DATABASE IF EXISTS mdb2sql_out") catch {};
+                db.exec("DETACH DATABASE IF EXISTS " ++ out_alias) catch {};
                 deleteQuiet(io, part);
                 deleteQuiet(io, wal);
             }
+            // todas as tabelas numa transacao so: o arquivo e gravado uma vez no fim (SQLite: sem um commit por tabela)
             try db.exec("BEGIN TRANSACTION");
             progress.begin(items.len);
             for (items) |item| {
@@ -357,7 +325,7 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
                     try copyToSqlite(db, gpa, item.sheet, schema_table, item.sql);
                 } else {
                     sql.clearRetainingCapacity();
-                    try sql.appendSlice(gpa, "CREATE TABLE mdb2sql_out.main.");
+                    try sql.appendSlice(gpa, "CREATE TABLE " ++ out_alias ++ ".main.");
                     try query.writeIdent(&sql, gpa, item.sheet);
                     try sql.appendSlice(gpa, " AS ");
                     try duckSelect(db, gpa, &sql, schema_table, item.sql);
@@ -366,7 +334,7 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
                 progress.add(1);
             }
             try db.exec("COMMIT");
-            try db.exec("DETACH DATABASE mdb2sql_out");
+            try db.exec("DETACH DATABASE " ++ out_alias);
             try commit(io, part, dest);
             return items.len;
         },
@@ -863,13 +831,7 @@ test "1.5.1: SQLite columns declared DECIMAL(p,s) and BOOLEAN read with that typ
     const lite = dbm.tmpPath(&b[0], &tmp, "typed.sqlite");
     var db = dbm.testDb();
     defer db.close();
-    try db.start();
-    try db.loadSqlite();
-    var sb: [400]u8 = undefined;
-    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
-    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE t (id INTEGER, price DECIMAL(10,2), ok BOOLEAN)')");
-    try db.exec("SELECT * FROM sqlite_query('w', 'INSERT INTO t VALUES (1, 1.5, 1), (2, -1, 0), (3, NULL, NULL)')");
-    try db.exec("DETACH w");
+    try sqliteFile(&db, lite, &.{ "CREATE TABLE t (id INTEGER, price DECIMAL(10,2), ok BOOLEAN)", "INSERT INTO t VALUES (1, 1.5, 1), (2, -1, 0), (3, NULL, NULL)" }, &.{});
     try db.openReadOnly(lite);
     var got: std.ArrayList(u8) = .empty;
     defer got.deinit(t.allocator);
@@ -910,14 +872,9 @@ test "1.5.1: a declared DECIMAL or BOOLEAN column keeps its type only when every
     const lite = dbm.tmpPath(&b[0], &tmp, "fit.sqlite");
     var db = dbm.testDb();
     defer db.close();
-    try db.start();
-    try db.loadSqlite();
-    var sb: [400]u8 = undefined;
-    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
-    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE t (id INTEGER, a DECIMAL(10,2), b DECIMAL(10,2), c DECIMAL(5,2), f BOOLEAN, g BOOLEAN)')");
-    // os REAL pelo DuckDB, exatos (REVISAO4 R2)
-    try db.exec("INSERT INTO w.t VALUES (1, 1.5::DOUBLE, 1.239::DOUBLE, 1e6::DOUBLE, 1, 2), (2, NULL, 2, 3, 0, -1)");
-    try db.exec("DETACH w");
+    try sqliteFile(&db, lite, &.{"CREATE TABLE t (id INTEGER, a DECIMAL(10,2), b DECIMAL(10,2), c DECIMAL(5,2), f BOOLEAN, g BOOLEAN)"}, &.{
+        "INSERT INTO w.t VALUES (1, 1.5::DOUBLE, 1.239::DOUBLE, 1e6::DOUBLE, 1, 2), (2, NULL, 2, 3, 0, -1)",
+    });
     try db.openReadOnly(lite);
     var got: std.ArrayList(u8) = .empty;
     defer got.deinit(t.allocator);
@@ -965,13 +922,7 @@ test "1.5.1: a DECIMAL column holding the smallest 64-bit integer opens and read
     const lite = dbm.tmpPath(&b, &tmp, "min.sqlite");
     var db = dbm.testDb();
     defer db.close();
-    try db.start();
-    try db.loadSqlite();
-    var sb: [400]u8 = undefined;
-    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
-    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE n (id INTEGER, d DECIMAL(10,2))')");
-    try db.exec("SELECT * FROM sqlite_query('w', 'INSERT INTO n VALUES (1, -9223372036854775808)')");
-    try db.exec("DETACH w");
+    try sqliteFile(&db, lite, &.{ "CREATE TABLE n (id INTEGER, d DECIMAL(10,2))", "INSERT INTO n VALUES (1, -9223372036854775808)" }, &.{});
     db.openReadOnly(lite) catch |e| {
         std.debug.print("{s}\n", .{db.lastError()});
         return e;
@@ -991,14 +942,7 @@ test "1.5.1: a REAL column of a plain SQLite file is saved with its exact 64-bit
     const lite = dbm.tmpPath(&b[0], &tmp, "real.sqlite");
     var db = dbm.testDb();
     defer db.close();
-    try db.start();
-    try db.loadSqlite();
-    var sb: [400]u8 = undefined;
-    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
-    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE r (id INTEGER, x REAL)')");
-    // os REAL pelo DuckDB, exatos (REVISAO4 R2)
-    try db.exec("INSERT INTO w.r VALUES (1, 0.1::DOUBLE), (2, 1e300::DOUBLE)");
-    try db.exec("DETACH w");
+    try sqliteFile(&db, lite, &.{"CREATE TABLE r (id INTEGER, x REAL)"}, &.{"INSERT INTO w.r VALUES (1, 0.1::DOUBLE), (2, 1e300::DOUBLE)"});
     try db.openReadOnly(lite);
     var p: Progress = .{};
     const lite_out = dbm.tmpPath(&b[1], &tmp, "out.sqlite");
@@ -1031,16 +975,7 @@ test "1.5.1: a REAL column of a plain SQLite file is saved with its exact 64-bit
     for (d.rows, want) |row, w| try t.expectEqual(w, try std.fmt.parseFloat(f64, row[0].?));
 }
 
-// Um arquivo SQLite de teste feito pelo DuckDB: `sqls` rodam no SQLite pelo sqlite_query (o tipo declarado e o texto
-// exato; aspas ja dobradas), `rows` no DuckDB com o arquivo anexado como w (os REAL entram como DOUBLE exato: o SQLite
-// da extensao le literais de float de um jeito diferente a cada vez, REVISAO4 R2)
-fn sqliteFile(db: *Db, path: []const u8, comptime sqls: []const []const u8, comptime rows: []const [:0]const u8) !void {
-    var sb: [400]u8 = undefined;
-    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{path}, 0));
-    inline for (sqls) |s| try db.exec("SELECT * FROM sqlite_query('w', '" ++ s ++ "')");
-    inline for (rows) |s| try db.exec(s);
-    try db.exec("DETACH w");
-}
+const sqliteFile = dbm.sqliteFile;
 
 test "1.5.1: a DECIMAL value with too many digits to convert exactly does not fit: the column reads DOUBLE with its exact values" {
     var tmp = t.tmpDir(.{});
@@ -1049,15 +984,11 @@ test "1.5.1: a DECIMAL value with too many digits to convert exactly does not fi
     const lite = dbm.tmpPath(&b[0], &tmp, "m.sqlite");
     var db = dbm.testDb();
     defer db.close();
-    try db.start();
-    try db.loadSqlite();
-    var sb: [400]u8 = undefined;
-    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
-    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE m (id INTEGER, a DECIMAL(18,2), b DECIMAL(16,1), c DECIMAL(18,2))')");
     // os doubles exatos pelo DuckDB: o SQLite do leitor le o literal 90782541791057.33 como ...3125 e
     // 999999999999999.9 como 1e15 (nao arredonda certo)
-    try db.exec("INSERT INTO w.m VALUES (1, 90782541791057.33::DOUBLE, 999999999999999.9::DOUBLE, 1.25::DOUBLE), (2, NULL, NULL, 2.5::DOUBLE)");
-    try db.exec("DETACH w");
+    try sqliteFile(&db, lite, &.{"CREATE TABLE m (id INTEGER, a DECIMAL(18,2), b DECIMAL(16,1), c DECIMAL(18,2))"}, &.{
+        "INSERT INTO w.m VALUES (1, 90782541791057.33::DOUBLE, 999999999999999.9::DOUBLE, 1.25::DOUBLE), (2, NULL, NULL, 2.5::DOUBLE)",
+    });
     try db.openReadOnly(lite);
     var got: std.ArrayList(u8) = .empty;
     defer got.deinit(t.allocator);
@@ -1083,8 +1014,6 @@ test "1.5.1: a fit query that fails (a SQLite view that breaks when it runs) doe
     const lite = dbm.tmpPath(&b[0], &tmp, "v.sqlite");
     var db = dbm.testDb();
     defer db.close();
-    try db.start();
-    try db.loadSqlite();
     try sqliteFile(&db, lite, &.{
         "CREATE TABLE t (id INTEGER, d DECIMAL(10,2), n INTEGER)",
         // DISTINCT: o SQLite nao pula o abs, que estoura nesse n
@@ -1112,9 +1041,7 @@ test "1.5.1: the decimal places of the fit check are decided in DuckDB: 30 opens
     const lite = dbm.tmpPath(&b[0], &tmp, "q.sqlite");
     var db = dbm.testDb();
     defer db.close();
-    try db.start();
-    try db.loadSqlite();
-    try sqliteFile(&db, lite, &.{"CREATE TABLE q (id INTEGER, x DECIMAL(15,2), y DECIMAL(10,2))"}, &.{
+    try sqliteFile(&db, lite, &.{"CREATE TABLE q(id INTEGER, x DECIMAL(15,2), y DECIMAL(10,2))"}, &.{
         "INSERT INTO w.q VALUES (1, 1234567890123.45::DOUBLE, 1.239::DOUBLE), (2, 0.07::DOUBLE, 1.5::DOUBLE), (3, 98765432109.87::DOUBLE, NULL)",
     });
     const csv_out = dbm.tmpPath(&b[1], &tmp, "q.csv");
@@ -1141,9 +1068,7 @@ test "1.5.1: a value that rounds past its DECIMAL makes only its own column unty
     const lite = dbm.tmpPath(&b[0], &tmp, "w.sqlite");
     var db = dbm.testDb();
     defer db.close();
-    try db.start();
-    try db.loadSqlite();
-    try sqliteFile(&db, lite, &.{"CREATE TABLE w (id INTEGER, x DECIMAL(10,2), y DECIMAL(10,2))"}, &.{
+    try sqliteFile(&db, lite, &.{"CREATE TABLE w(id INTEGER, x DECIMAL(10,2), y DECIMAL(10,2))"}, &.{
         "INSERT INTO w.main.w VALUES (1, 99999999.999::DOUBLE, 1.5::DOUBLE), (2, 1.25::DOUBLE, 3::DOUBLE)",
     });
     db.openReadOnly(lite) catch |e| {
@@ -1169,9 +1094,7 @@ test "1.5.1: an INTEGER whose cast to the DECIMAL is exact keeps the type, even 
     const lite = dbm.tmpPath(&b[0], &tmp, "i.sqlite");
     var db = dbm.testDb();
     defer db.close();
-    try db.start();
-    try db.loadSqlite();
-    try sqliteFile(&db, lite, &.{"CREATE TABLE i (id INTEGER, a DECIMAL(38,10), b DECIMAL(18,0), c DECIMAL(38,10))"}, &.{
+    try sqliteFile(&db, lite, &.{"CREATE TABLE i(id INTEGER, a DECIMAL(38,10), b DECIMAL(18,0), c DECIMAL(38,10))"}, &.{
         "INSERT INTO w.main.i VALUES (1, 200000, 1125899906842625, 200000), (2, 7, 3, 1000000000)",
     });
     db.openReadOnly(lite) catch |e| {
@@ -1200,9 +1123,7 @@ test "1.5.1: DECIMAL(p) and NUMERIC(p) with one number read as DECIMAL(p,0)" {
     const lite = dbm.tmpPath(&b[0], &tmp, "d1.sqlite");
     var db = dbm.testDb();
     defer db.close();
-    try db.start();
-    try db.loadSqlite();
-    try sqliteFile(&db, lite, &.{ "CREATE TABLE d1 (id INTEGER, a DECIMAL(10), b NUMERIC(5))", "INSERT INTO d1 VALUES (1, 3, 7), (2, 12, NULL)" }, &.{});
+    try sqliteFile(&db, lite, &.{ "CREATE TABLE d1(id INTEGER, a DECIMAL(10), b NUMERIC(5))", "INSERT INTO d1 VALUES (1, 3, 7), (2, 12, NULL)" }, &.{});
     db.openReadOnly(lite) catch |e| {
         std.debug.print("{s}\n", .{db.lastError()});
         return e;
@@ -1225,9 +1146,7 @@ test "1.5.1: DECIMAL(0,0) is not a candidate: the file opens and the column is n
     const lite = dbm.tmpPath(&b, &tmp, "z.sqlite");
     var db = dbm.testDb();
     defer db.close();
-    try db.start();
-    try db.loadSqlite();
-    try sqliteFile(&db, lite, &.{ "CREATE TABLE z (id INTEGER, d DECIMAL(0,0))", "INSERT INTO z VALUES (1, 0)" }, &.{});
+    try sqliteFile(&db, lite, &.{ "CREATE TABLE z(id INTEGER, d DECIMAL(0,0))", "INSERT INTO z VALUES (1, 0)" }, &.{});
     db.openReadOnly(lite) catch |e| {
         std.debug.print("{s}\n", .{db.lastError()});
         return e;
@@ -1245,13 +1164,7 @@ test "1.5.1: a SQLite file with a view (and no DECIMAL or BOOLEAN column) is rea
     const lite = dbm.tmpPath(&b, &tmp, "view.sqlite");
     var db = dbm.testDb();
     defer db.close();
-    try db.start();
-    try db.loadSqlite();
-    var sb: [400]u8 = undefined;
-    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
-    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE p (x INTEGER)')");
-    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE VIEW pv AS SELECT x FROM p')");
-    try db.exec("DETACH w");
+    try sqliteFile(&db, lite, &.{ "CREATE TABLE p (x INTEGER)", "CREATE VIEW pv AS SELECT x FROM p" }, &.{});
     try db.openReadOnly(lite);
     var got: std.ArrayList(u8) = .empty;
     defer got.deinit(t.allocator);

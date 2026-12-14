@@ -21,7 +21,6 @@ const px = widgets.px;
 const sameWidth = widgets.sameWidth;
 const sizedButton = widgets.sizedButton;
 const faint_pad = widgets.faint_pad;
-const faintLine = widgets.faintLine;
 const tooltip = widgets.tooltip;
 const setClipboard = widgets.setClipboard;
 const drawGrid = grid.drawGrid;

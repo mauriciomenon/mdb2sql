@@ -30,10 +30,10 @@ pub fn sourceKind(path: []const u8) PathError!SourceKind {
 pub fn sqliteType(duck: []const u8) []const u8 {
     if (std.mem.startsWith(u8, duck, "DECIMAL(")) return duck;
     const map = [_]struct { []const u8, []const u8 }{
-        .{ "BOOLEAN", "BOOLEAN" },    .{ "TINYINT", "INTEGER" },   .{ "SMALLINT", "INTEGER" }, .{ "INTEGER", "INTEGER" },
-        .{ "BIGINT", "INTEGER" },     .{ "UTINYINT", "INTEGER" },  .{ "USMALLINT", "INTEGER" }, .{ "UINTEGER", "INTEGER" },
-        .{ "UBIGINT", "INTEGER" },    .{ "HUGEINT", "DECIMAL(38,0)" }, .{ "UHUGEINT", "DECIMAL(38,0)" }, .{ "FLOAT", "REAL" },
-        .{ "DOUBLE", "DOUBLE" },      .{ "DATE", "DATE" },         .{ "TIMESTAMP", "TIMESTAMP" }, .{ "TIMESTAMP_S", "TIMESTAMP" },
+        .{ "BOOLEAN", "BOOLEAN" },        .{ "TINYINT", "INTEGER" },        .{ "SMALLINT", "INTEGER" },       .{ "INTEGER", "INTEGER" },
+        .{ "BIGINT", "INTEGER" },         .{ "UTINYINT", "INTEGER" },       .{ "USMALLINT", "INTEGER" },      .{ "UINTEGER", "INTEGER" },
+        .{ "UBIGINT", "INTEGER" },        .{ "HUGEINT", "DECIMAL(38,0)" },  .{ "UHUGEINT", "DECIMAL(38,0)" }, .{ "FLOAT", "REAL" },
+        .{ "DOUBLE", "DOUBLE" },          .{ "DATE", "DATE" },              .{ "TIMESTAMP", "TIMESTAMP" },    .{ "TIMESTAMP_S", "TIMESTAMP" },
         .{ "TIMESTAMP_MS", "TIMESTAMP" }, .{ "TIMESTAMP_NS", "TIMESTAMP" }, .{ "BLOB", "BLOB" },
     };
     for (map) |m| if (std.mem.eql(u8, duck, m[0])) return m[1];

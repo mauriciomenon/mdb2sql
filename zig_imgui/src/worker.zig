@@ -1147,13 +1147,7 @@ test "1.5.1: a SQLite table with a column named mdb2sql_id gets no keyed SELECT:
     const lite = dbm.tmpPath(&b, &tmp, "u.sqlite");
     var db = dbm.testDb();
     defer db.close();
-    try db.start();
-    try db.loadSqlite();
-    var sb: [400]u8 = undefined;
-    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
-    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE u (mdb2sql_id INTEGER, price DECIMAL(10,2))')");
-    try db.exec("INSERT INTO w.main.u VALUES (5, 1.5::DOUBLE), (6, 2.25::DOUBLE)");
-    try db.exec("DETACH w");
+    try dbm.sqliteFile(&db, lite, &.{"CREATE TABLE u (mdb2sql_id INTEGER, price DECIMAL(10,2))"}, &.{"INSERT INTO w.main.u VALUES (5, 1.5::DOUBLE), (6, 2.25::DOUBLE)"});
     try db.openReadOnly(lite);
     var sel: Out = .{ .kind = .select };
     defer sel.deinit(t.allocator);
@@ -1172,13 +1166,7 @@ test "1.5.1: a SQLite table read with its declared types keeps the rowid: grid, 
     const lite = dbm.tmpPath(&b[0], &tmp, "keyed.sqlite");
     var db = dbm.testDb();
     defer db.close();
-    try db.start();
-    try db.loadSqlite();
-    var sb: [400]u8 = undefined;
-    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{lite}, 0));
-    try db.exec("SELECT * FROM sqlite_query('w', 'CREATE TABLE t (id INTEGER, price DECIMAL(10,2))')");
-    try db.exec("SELECT * FROM sqlite_query('w', 'INSERT INTO t VALUES (1, 1.5), (1, 1.5), (2, 2.5)')");
-    try db.exec("DETACH w");
+    try dbm.sqliteFile(&db, lite, &.{ "CREATE TABLE t (id INTEGER, price DECIMAL(10,2))", "INSERT INTO t VALUES (1, 1.5), (1, 1.5), (2, 2.5)" }, &.{});
     try db.openReadOnly(lite);
     try t.expectEqual(query.RowKey.rowid, try db.rowKey("t", &.{ "id", "price" }));
     // a grade: 3 linhas, cada uma com a sua identidade, so com as colunas da tabela

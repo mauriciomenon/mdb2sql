@@ -19,7 +19,6 @@ const textWidth = widgets.textWidth;
 const tooltip = widgets.tooltip;
 const rightAlign = widgets.rightAlign;
 const columnHeader = widgets.columnHeader;
-const centerNext = widgets.centerNext;
 const dialogKeyClose = widgets.dialogKeyClose;
 const focusOnAppear = widgets.focusOnAppear;
 const dialogButtonWidth = widgets.dialogButtonWidth;

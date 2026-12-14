@@ -1162,6 +1162,20 @@ pub fn testDb() Db {
     return db;
 }
 
+// Um arquivo SQLite de teste feito pelo DuckDB (db de testDb, sem banco aberto): `sqls` rodam no SQLite pelo sqlite_query
+// (o tipo declarado e o texto exato; aspas ja dobradas), `rows` no DuckDB com o arquivo anexado como w (os REAL entram
+// como DOUBLE exato: o SQLite da extensao le literais de float de um jeito diferente a cada vez, REVISAO4 R2). 1.5.3: um
+// so para os testes de db, exporter e worker (eram 9 copias das mesmas linhas)
+pub fn sqliteFile(db: *Db, path: []const u8, comptime sqls: []const []const u8, comptime rows: []const [:0]const u8) !void {
+    try db.start();
+    try db.loadSqlite();
+    var sb: [400]u8 = undefined;
+    try db.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{path}, 0));
+    inline for (sqls) |s| try db.exec("SELECT * FROM sqlite_query('w', '" ++ s ++ "')");
+    inline for (rows) |s| try db.exec(s);
+    try db.exec("DETACH w");
+}
+
 test "Schema export: the tab titles and the nullable values in the screen language" {
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
@@ -1192,13 +1206,13 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
     defer db.close();
     try db.openReadOnly(path);
     const reads = [_][:0]const u8{
-        "SELECT * FROM people",                             "WITH x AS (SELECT 1 AS a) SELECT a FROM x",
-        "FROM people",                                      "VALUES (1), (2)",
-        "TABLE people",                                     "SHOW TABLES",
-        "DESCRIBE people",                                  "SUMMARIZE people",
-        "EXPLAIN SELECT * FROM people",                     "PRAGMA version",
-        "PRAGMA table_info('people')",                      "PRAGMA database_list",
-        "select count(*) from big ;",                       "/* c */ SELECT 1 -- fim",
+        "SELECT * FROM people",         "WITH x AS (SELECT 1 AS a) SELECT a FROM x",
+        "FROM people",                  "VALUES (1), (2)",
+        "TABLE people",                 "SHOW TABLES",
+        "DESCRIBE people",              "SUMMARIZE people",
+        "EXPLAIN SELECT * FROM people", "PRAGMA version",
+        "PRAGMA table_info('people')",  "PRAGMA database_list",
+        "select count(*) from big ;",   "/* c */ SELECT 1 -- fim",
     };
     for (reads) |sql| {
         var g = db.runReadOnly(sql) catch |e| {
@@ -1235,19 +1249,19 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
     }
     // escrita na memoria (o arquivo esta anexado so para leitura), configuracao, arquivos, outros bancos: recusados
     const writes = [_][:0]const u8{
-        "CREATE TABLE memory.main.x (a INTEGER)",           "CREATE TEMP TABLE x AS SELECT 1 AS a",
-        "CREATE VIEW memory.main.v AS SELECT 1",            "CREATE MACRO memory.main.f(a) AS a + 1",
-        "INSERT INTO people VALUES (9, 'x', 1.0)",          "UPDATE people SET name = 'x'",
-        "DELETE FROM people",                               "DROP TABLE people",
-        "ALTER TABLE people ADD COLUMN z INTEGER",          "WITH x AS (SELECT 1) INSERT INTO big SELECT * FROM x",
-        "ATTACH ':memory:' AS other",                       "DETACH src",
-        "USE memory",                                       "SET threads = 2",
-        "RESET threads",                                    "PRAGMA threads = 2",
-        "PRAGMA enable_profiling",                          "COPY people TO 'people_copy.csv'",
-        "COPY (SELECT 1) TO 'one.csv'",                     "EXPORT DATABASE 'exported'",
-        "CALL pragma_version()",                            "CHECKPOINT",
-        "VACUUM",                                           "BEGIN TRANSACTION",
-        "PREPARE p AS SELECT 1",                            "LOAD sqlite",
+        "CREATE TABLE memory.main.x (a INTEGER)",                         "CREATE TEMP TABLE x AS SELECT 1 AS a",
+        "CREATE VIEW memory.main.v AS SELECT 1",                          "CREATE MACRO memory.main.f(a) AS a + 1",
+        "INSERT INTO people VALUES (9, 'x', 1.0)",                        "UPDATE people SET name = 'x'",
+        "DELETE FROM people",                                             "DROP TABLE people",
+        "ALTER TABLE people ADD COLUMN z INTEGER",                        "WITH x AS (SELECT 1) INSERT INTO big SELECT * FROM x",
+        "ATTACH ':memory:' AS other",                                     "DETACH src",
+        "USE memory",                                                     "SET threads = 2",
+        "RESET threads",                                                  "PRAGMA threads = 2",
+        "PRAGMA enable_profiling",                                        "COPY people TO 'people_copy.csv'",
+        "COPY (SELECT 1) TO 'one.csv'",                                   "EXPORT DATABASE 'exported'",
+        "CALL pragma_version()",                                          "CHECKPOINT",
+        "VACUUM",                                                         "BEGIN TRANSACTION",
+        "PREPARE p AS SELECT 1",                                          "LOAD sqlite",
         "SELECT * FROM sqlite_attach('ro_other.sqlite', overwrite=true)",
     };
     // auditoria 1.5.1: EXPLAIN ANALYZE roda o comando e um COPY ... TO gravava o arquivo (o ROLLBACK nao o desfaz):
@@ -1579,12 +1593,7 @@ test "sqlite file through the embedded DuckDB sqlite extension" {
     const path = tmpPath(&buf, &tmp, "sample.sqlite");
     var db = testDb();
     defer db.close();
-    try db.start();
-    try db.loadSqlite();
-    var sql_buf: [400]u8 = undefined;
-    try db.exec(try std.fmt.bufPrintSentinel(&sql_buf, "ATTACH '{s}' AS w (TYPE sqlite)", .{path}, 0));
-    try db.exec("CREATE TABLE w.people AS SELECT * FROM (VALUES (1, 'Ação', 10.5), (2, NULL, NULL)) v(id, name, score)");
-    try db.exec("DETACH w");
+    try sqliteFile(&db, path, &.{}, &.{"CREATE TABLE w.people AS SELECT * FROM (VALUES (1, 'Ação', 10.5), (2, NULL, NULL)) v(id, name, score)"});
 
     try db.openReadOnly(path);
     try t.expectEqual(.sqlite, db.source.?);
