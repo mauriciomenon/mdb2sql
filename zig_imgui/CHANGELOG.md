@@ -25,6 +25,8 @@ The four versions look the same:
 - Check boxes and option circles are 13 px with the control border and the mark in the accent line color, in both
   themes (Go and Rust showed gray filled boxes in the dark theme). Rust: the check box of a grid row shows the
   keyboard focus ring.
+- A border drag released outside the window stops when the mouse comes back (Go: column, table list and Log borders;
+  Rust: table list border).
 
 SQL tab:
 - Before a query runs, the result area shows the empty grid frame, as wide as the SQL box.

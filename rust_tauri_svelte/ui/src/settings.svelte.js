@@ -11,7 +11,8 @@ export function attachSettings(s) {
   function startNavResize(e) {
     const x0 = e.clientX;
     const w0 = s.navWidth;
-    const move = (ev) => (s.navWidth = Math.round(Math.min(Math.max(NAV_MIN_WIDTH, w0 + ev.clientX - x0), window.innerWidth / 2)));
+    // um soltar fora da janela pode nao chegar a pagina: o primeiro movimento sem o botao acaba o arraste (como o Go)
+    const move = (ev) => (ev.buttons ? (s.navWidth = Math.round(Math.min(Math.max(NAV_MIN_WIDTH, w0 + ev.clientX - x0), window.innerWidth / 2))) : up());
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);

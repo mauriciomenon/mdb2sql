@@ -374,7 +374,7 @@ describe('App IPC flow', () => {
     window.go.main.App.SetNavWidth = SetNavWidth;
     // 1.5.2: the list starts 262 px wide as the Tauri version: 250 for the names and the rows plus the 12 px lane of
     // the thin scroll bar, which cut the Rows column (278 with its 16 px to the window edge; it was 260)
-    expect(document.querySelector('.app').style.gridTemplateColumns).toBe('278px minmax(0, 1fr)'); fireEvent.mouseDown(document.querySelector('.nav-resize'), { clientX: 278 }); fireEvent.mouseMove(window, { clientX: 320 });
+    expect(document.querySelector('.app').style.gridTemplateColumns).toBe('278px minmax(0, 1fr)'); fireEvent.mouseDown(document.querySelector('.nav-resize'), { clientX: 278 }); fireEvent.mouseMove(window, { clientX: 320, buttons: 1 });
     fireEvent.mouseUp(window); expect(SetNavWidth).toHaveBeenCalledWith(320); expect(document.querySelector('.app').style.gridTemplateColumns).toBe('320px minmax(0, 1fr)');
     // review 30/11: the tabs in their own line above the bar, as the other three
     expect(parts()).toEqual(['view-tabs', 'content-bar', 'table-container', 'info']);
@@ -539,7 +539,7 @@ describe('App IPC flow', () => {
     await screen.findByText('Alpha');
     const header = (name) => screen.getByRole('columnheader', { name });
     const drag = (name, dx) => {
-      fireEvent.mouseDown(header(name).querySelector('.col-resize'), { clientX: 100 }); fireEvent.mouseMove(window, { clientX: 100 + dx }); fireEvent.mouseUp(window);
+      fireEvent.mouseDown(header(name).querySelector('.col-resize'), { clientX: 100 }); fireEvent.mouseMove(window, { clientX: 100 + dx, buttons: 1 }); fireEvent.mouseUp(window);
     };
     drag('NAME', 40); // jsdom has no layout: the header starts at 0 px
     expect(header('NAME').style.maxWidth).toBe('40px');
@@ -1578,10 +1578,15 @@ describe('App IPC flow', () => {
     const moves = [];
     let ends = 0;
     dragFrom({ clientX: 10, clientY: 50, preventDefault() {} }, (dx, dy) => moves.push([dx, dy]), () => (ends += 1));
-    fireEvent.mouseMove(window, { clientX: 14, clientY: 40 });
+    fireEvent.mouseMove(window, { clientX: 14, clientY: 40, buttons: 1 });
     fireEvent.mouseUp(window);
-    fireEvent.mouseMove(window, { clientX: 30, clientY: 0 }); // after the release: nothing
+    fireEvent.mouseMove(window, { clientX: 30, clientY: 0, buttons: 1 }); // after the release: nothing
     expect([moves, ends]).toEqual([[[4, -10]], 1]);
+    // released outside the window (no mouseup): the first move without the button ends it
+    dragFrom({ clientX: 0, clientY: 0, preventDefault() {} }, (dx, dy) => moves.push([dx, dy]), () => (ends += 1));
+    fireEvent.mouseMove(window, { clientX: 5, clientY: 5 });
+    fireEvent.mouseMove(window, { clientX: 9, clientY: 9, buttons: 1 });
+    expect([moves.length, ends]).toEqual([1, 2]);
     const entries = [
       { line: '', text: 'w', level: 'warn' }, { line: '', text: 'e', level: 'error' },
       { line: '', text: 'ok', level: 'info' },

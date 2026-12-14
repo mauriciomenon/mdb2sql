@@ -2353,12 +2353,17 @@ test('sidebar: width from the settings file, dragged by its border and saved', a
   expect(nav.querySelector('label')).toBeNull();
   const border = screen.getByRole('separator', { name: 'Table list' });
   await fireEvent.pointerDown(border, { clientX: 160 });
-  await fireEvent.pointerMove(window, { clientX: 260 });
+  await fireEvent.pointerMove(window, { clientX: 260, buttons: 1 });
   expect(nav.style.width).toBe('260px');
   await fireEvent.pointerUp(window, { clientX: 260 });
   expect(last('save_setting')).toEqual({ key: 'mdb2sql.navWidth', value: '260' });
-  await fireEvent.pointerMove(window, { clientX: 400 });
+  await fireEvent.pointerMove(window, { clientX: 400, buttons: 1 });
   expect(nav.style.width).toBe('260px'); // soltou: a borda nao segue mais
+  // soltou fora da janela (sem pointerup): o primeiro movimento sem o botao acaba o arraste, como no Go
+  await fireEvent.pointerDown(border, { clientX: 260 });
+  await fireEvent.pointerMove(window, { clientX: 300 });
+  await fireEvent.pointerMove(window, { clientX: 350, buttons: 1 });
+  expect(nav.style.width).toBe('260px');
 });
 
 // a lista das pastas de sobras (mdb2sql.tempDirs) so e apagada quando existe

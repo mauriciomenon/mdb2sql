@@ -39,6 +39,8 @@ jobs:
           # a new branch (all zeros) or a force push (old commit not fetched) falls back to the merge base
           base="${PR_BASE_SHA:-${PUSH_BEFORE:-}}"
           if [ -z "$base" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
-            base="$(git merge-base origin/master HEAD)"
+            base="$(git merge-base origin/master HEAD)" || { echo "test_guard: no merge base with origin/master"; exit 1; }
           fi
+          # a run on master itself (dispatch, force push): the merge base is HEAD; compare with the commit before it
+          if [ "$(git rev-parse "$base")" = "$(git rev-parse HEAD)" ]; then base="HEAD~1"; fi
           python3 scripts/checks/test_guard.py --base "$base" --head HEAD

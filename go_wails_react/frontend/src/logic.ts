@@ -145,11 +145,12 @@ export const searchWords = (query: string) => normalizeText(query).split(/\s+/).
 export const hasAllWords = (text: string, words: string[]) => words.every((w) => text.includes(w));
 
 // A drag started by a mousedown (1.5.3: one for the column edge, the table list edge and the Log border): move gets the
-// distance from the start on every mouse move, end runs once when the button is released
+// distance from the start on every mouse move, end runs once when the button is released (a release outside the window
+// may never reach the page: the first move without the button ends the drag)
 export function dragFrom(e: { clientX: number; clientY: number; preventDefault(): void }, move: (dx: number, dy: number) => void, end?: () => void) {
   e.preventDefault();
   const [x0, y0] = [e.clientX, e.clientY];
-  const onMove = (ev: MouseEvent) => move(ev.clientX - x0, ev.clientY - y0);
+  const onMove = (ev: MouseEvent) => (ev.buttons ? move(ev.clientX - x0, ev.clientY - y0) : up());
   const up = () => {
     window.removeEventListener('mousemove', onMove);
     window.removeEventListener('mouseup', up);
