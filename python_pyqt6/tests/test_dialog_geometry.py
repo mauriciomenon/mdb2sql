@@ -10,8 +10,7 @@ from pathlib import Path
 import pytest
 from PyQt6.QtCore import QPoint, QRect, Qt, QTimer
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import (QAbstractButton, QAbstractScrollArea, QApplication, QComboBox, QDialog, QLabel,
-                             QLineEdit, QMessageBox, QProgressBar, QProgressDialog, QPushButton, QTabWidget, QWidget)
+from PyQt6.QtWidgets import QAbstractButton, QAbstractScrollArea, QApplication, QComboBox, QDialog, QLabel, QLineEdit, QMessageBox, QProgressBar, QProgressDialog, QPushButton, QTabWidget, QWidget
 
 from shared import i18n
 from shared.display import decide

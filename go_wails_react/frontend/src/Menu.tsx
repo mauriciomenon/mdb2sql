@@ -12,7 +12,7 @@ export function ContextMenus({ app }: { app: AppCtx }) {
   return (
     <>
       {menu?.status && (
-        <div key={`${menu.x},${menu.y}`} ref={keepInWindow} className="menu context" role="menu" aria-label={t('status.copy')} onKeyDown={menuKeys} style={{ left: menu.x, top: menu.y }}>
+        <div key={`${menu.x},${menu.y}`} ref={keepAbove} className="menu context" role="menu" aria-label={t('status.copy')} onKeyDown={menuKeys} style={{ left: menu.x, top: menu.y }}>
           <button role="menuitem" autoFocus onClick={() => copyText(shownStatus.text, t('copied.status'))}>
             {t('status.copy')}
           </button>
@@ -103,6 +103,12 @@ function keepInWindow(el: HTMLElement | null) {
   const r = el.getBoundingClientRect();
   el.style.top = `${Math.max(4, Math.min(r.top, window.innerHeight - el.offsetHeight - 4))}px`;
   el.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - el.offsetWidth - 4))}px`;
+}
+
+// the status line menu opens above the click, as in Rust (keepInside above) and Zig: the status line is the last line
+function keepAbove(el: HTMLElement | null) {
+  if (el) el.style.top = `${el.getBoundingClientRect().top - el.offsetHeight}px`;
+  keepInWindow(el);
 }
 
 // opens the menu of `button` now (drawn before this returns) and gives its first enabled item

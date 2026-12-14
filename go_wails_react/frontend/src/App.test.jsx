@@ -7,7 +7,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import { vi, beforeEach } from 'vitest';
 import App from './App.tsx';
 import { columnCellWidth } from './dialogs';
-import { aboutLines, clampLogHeight, clipText, dragFrom, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, termLines, groupDigits, rowKey, rowToTsv, searchRows, sqlTemplates, statusLine, statusSummary, tsvField, withFilter, withTemplate } from './logic';
+import { aboutLines, clampLogHeight, clipText, dragFrom, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, termLines, groupDigits, rowKey, rowToTsv, sqlTemplates, statusLine, statusSummary, tsvField, withFilter, withTemplate } from './logic';
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
 const tables = ['RANGER_SOACCU', 'RANGER_SOGEN'];
@@ -1305,6 +1305,8 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
     let dialog = screen.getByRole('dialog', { name: 'Preferences for this search' });
     expect(dialog.className).toBe('about prefs');
+    // owner 14/12: what each matching does, as the tip of both options (as in Python, Rust and Zig)
+    expect(within(dialog).getByRole('radio', { name: 'Contains' }).closest('label').title).toBe(translate('en', 'terms.matchTip'));
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Contains' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' })); // the x = Cancel: nothing changes
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -2874,29 +2876,6 @@ describe('App IPC flow', () => {
     expect(rowToTsv(cols, row, false)).toBe('7\t"a\tb"\t"line1\nline2"\t"say ""hi"""\t');
     expect(rowToTsv(['ID', 'N'], row, true)).toBe('ID\tN\r\n7\t');
     expect(rowToTsv(['A\tB'], { 'A\tB': 1 }, true)).toBe('"A\tB"\r\n1');
-  });
-
-  it('searches every column, ignoring case', () => {
-    expect(searchRows(rows, ['ID', 'NAME'], ' BET ')).toEqual([rows[1]]);
-    expect(searchRows(rows, ['ID', 'NAME'], '1')).toEqual([rows[0]]);
-    expect(searchRows(rows, ['ID', 'NAME'], '')).toBe(rows);
-  });
-
-  it('finds rows with one cell holding every word, in any order, ignoring accents', () => {
-    const pts = [
-      { ID: 1, PNTNAM: 'EXCITAÇÃO TENSÃO DE CAMPO', SUB: 'U9A' }, { ID: 2, PNTNAM: 'TENSÃO BARRA', SUB: 'CAMPO NOVO' },
-      { ID: 3, PNTNAM: 'Excitação', SUB: 'Peña' }, { ID: 4, PNTNAM: 'TENSÃO DE LINHA', SUB: 'U18A' },
-    ];
-    const cols = ['ID', 'PNTNAM', 'SUB'];
-    const ids = (q) => searchRows(pts, cols, q).map((r) => r.ID);
-    expect(ids('tensao de campo')).toEqual([1]);
-    expect(ids('campo tensao')).toEqual([1]); // row 2 has the words only in two different cells: no match
-    expect(ids('barra tensao')).toEqual([2]);
-    expect(ids('EXCITAÇÃO TENSÃO DE CAMPO')).toEqual([1]); // the exact phrase still matches
-    expect(ids('tensao de campo u18a')).toEqual([]); // one missing word excludes the row
-    expect(ids('EXCITACAO')).toEqual([1, 3]);
-    expect(ids('pena')).toEqual([3]);
-    expect(searchRows(pts, cols, '   ')).toBe(pts);
   });
 
   it('filters the table list with the same word rule', async () => {

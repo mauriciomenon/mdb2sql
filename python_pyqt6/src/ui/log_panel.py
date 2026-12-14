@@ -5,7 +5,7 @@
 import re
 from datetime import datetime
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import QPoint, Qt, QTimer
 from PyQt6.QtGui import QAction, QGuiApplication, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QDockWidget, QHBoxLayout, QLabel, QMenu, QPlainTextEdit, QProgressBar, QSizePolicy, QToolButton, QVBoxLayout,
@@ -140,7 +140,12 @@ class LogPanel:
         label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         # clique direito > Copiar (o texto inteiro), e o painel Log com o historico
         label.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        label.customContextMenuRequested.connect(lambda pos, lbl=label: self.status_menu(lbl).popup(lbl.mapToGlobal(pos)))
+        label.customContextMenuRequested.connect(lambda pos, lbl=label: self._status_popup(lbl, pos))
+
+    def _status_popup(self, label: QLabel, pos: QPoint) -> None:
+        # 1.5.3: acima do clique, como Rust e Zig (a linha de status e a ultima da janela; abaixo, saia da janela)
+        menu = self.status_menu(label)
+        menu.popup(label.mapToGlobal(pos) - QPoint(0, menu.sizeHint().height()))
 
     def _create_status_bar(self) -> None:
         # barra de baixo igual nas 4 versoes (Go): a esquerda a seta do Log e a mensagem; a direita o contador de nao

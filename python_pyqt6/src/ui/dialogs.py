@@ -82,6 +82,8 @@ class SearchOptions(QWidget):
         layout.setSpacing(6)
         self.match = _radios(layout, "menu.terms_match", [("whole", plain("terms.whole")),
                                                          ("contains", plain("terms.contains"))], values["match"], self)
+        for radio in self.match.values():  # 1.5.3: o que cada comparacao faz, como Go, Rust e Zig
+            radio.setToolTip(tr("terms.match_tip"))
         layout.addWidget(FaintLine())
         self.scope = _radios(layout, "scope.name", [("table", plain("scope.table")), ("all", plain("scope.all"))],
                              values["scope"], self)

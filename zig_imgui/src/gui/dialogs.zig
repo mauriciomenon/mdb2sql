@@ -202,8 +202,11 @@ fn prefsGeneral(app: *App, w: *PrefsWindow) void {
 // A Pesquisa Avancada: comparacao, escopo e as linhas da entrada que nao viram termo
 fn prefsTerms(w: *PrefsWindow) void {
     ig.igTextDisabled("%s", tr("menu_term_match").ptr);
+    // 1.5.3: o que cada comparacao faz, na dica das duas opcoes (como Python, Go e Rust)
     if (radioItem(tr("match_whole"), w.match == .whole)) w.match = .whole;
+    itemTooltip(tr("match_tip"));
     if (radioItem(tr("match_contains"), w.match == .contains)) w.match = .contains;
+    itemTooltip(tr("match_tip"));
     faintLine();
     ig.igTextDisabled("%s", tr("scope_label").ptr);
     if (radioItem(tr("scope_table"), w.scope == .table)) w.scope = .table;

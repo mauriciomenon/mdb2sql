@@ -671,6 +671,8 @@ test "static: the drawing calls the decisions that screen.zig tests by running t
     try expectOrder("fn drawPrefs(", &.{ "dbm.screen.prefsOk(sizedButton(tr(\"ok\"), bw, false), enter, w.button_focus)", "const cancel = sizedButton(tr(\"cancel\"), bw, false);", "w.button_focus = ig.igIsItemFocused() or w.choose_focus;", "w.choose_focus = false;" });
     // item 5: Enter com o foco no Escolher... e do botao (abria a pasta e fechava as Preferencias)
     try expectOrder("fn prefsGeneral(", &.{ "if (sizedButton(tr(\"prefs_choose\"), bw, false)) app.want_pick_default_dir = true;", "w.choose_focus = ig.igIsItemFocused();" });
+    // 1.5.3 (dono 14/12): o que cada comparacao faz, na dica das duas opcoes, como Python, Go e Rust
+    try expectOrder("fn prefsTerms(", &.{ "tr(\"match_whole\")", "itemTooltip(tr(\"match_tip\"));", "tr(\"match_contains\")", "itemTooltip(tr(\"match_tip\"));" });
 }
 
 test "no database open: only the no_db text, disabled, in the middle of the area; not while a file opens" {

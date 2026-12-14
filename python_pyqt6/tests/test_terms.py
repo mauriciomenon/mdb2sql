@@ -8,8 +8,7 @@ import pytest
 
 from backend.db_manager import MARK_KEY, DBManager
 from backend.export import Cancelled, csv_names, export_csv_folder, export_sheets
-from backend.terms import (_hits_cte, hits_query, not_found, number_readings, parse_terms, report_sheets,
-                           search_terms, table_hits, term_lines)
+from backend.terms import _hits_cte, hits_query, not_found, number_readings, parse_terms, report_sheets, search_terms, table_hits, term_lines
 
 
 def _noop(*_args) -> None:

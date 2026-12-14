@@ -12,7 +12,8 @@ Especificacao aprovada: BRIEF secao 22 e mockup v8 (fora do repo, na pasta de tr
   Desligado, a linha vira termo: o termo vazio acha a celula vazia (texto vazio depois de tirar os espacos), nos dois
   modos, nunca toda linha; "-" e termo comum.
 - Valor inteiro: celula como texto, sem espacos nas pontas, igual ao termo (sem maiusculas); termo que se le como numero
-  casa tambem as colunas numericas do schema pelo valor. Contem: a celula contem o termo.
+  casa tambem as colunas numericas do schema pelo valor. Contem: a celula contem o termo. Nas Preferencias as duas
+  opcoes mostram essa explicacao na dica (1.5.3, as 4).
 - Enter nas Preferencias = OK (como o botao padrao do Qt); so um botao de acao com o foco (OK, Cancelar) faz a sua
   acao. Esc = Cancelar. Com uma janela aberta, o resto da tela nao recebe foco nem atalhos.
 - Preferencias desta pesquisa (botao da aba): so ate fechar o app. Configuracoes > Preferencias...: abas Geral (= menu
@@ -31,7 +32,7 @@ Especificacao aprovada: BRIEF secao 22 e mockup v8 (fora do repo, na pasta de tr
 | Ler os termos | backend/terms.py parse_terms | frontend/src/App.tsx parseTerms, termLines; backend/terms.go CleanTerms | ui/src/grid.js parseTerms | src/terms.zig parse |
 | Termo vazio no SQL | terms.py _hits_cte (CASE ... list_contains) | backend/terms.go termsWith | src/backend/terms.rs search | src/terms.zig writeMatches |
 | Aba | ui/main_window.py _create_terms_page | App.tsx (bloco view === 'terms') e App.css .terms | App.svelte (tab === 'terms') | main.zig drawTerms, drawTermsResult |
-| Preferencias | ui/dialogs.py SearchOptions, TermsPreferences, Preferences | App.tsx PrefsDialog, Radios | App.svelte dialog.prefs, openPrefs, savePrefs | main.zig drawPrefs, applyPrefs, PrefsWindow |
+| Preferencias | ui/dialogs.py SearchOptions (dica terms.match_tip), TermsPreferences, Preferences | frontend/src/Preferences.tsx Radios (dica terms.matchTip) | ui/src/Dialogs.svelte snippet radios (dica match.help) | src/gui/dialogs.zig drawPrefs, prefsTerms (dica match_tip), PrefsWindow |
 | Gravado | QSettings terms_match, terms_scope, terms_ignore_blank, terms_ignore_dash | settings.go termMatch, termScope, termKeepBlank, termKeepDash | localStorage mdb2sql.termMatch, .termScope, .termKeep | settings.zig term_match, terms_scope, terms_keep_blank, terms_keep_dash |
 | Largura unica | main_window.py _size_buttons | App.tsx SAME_BUTTONS + Sized | App.svelte measureSame, sameWidth | main.zig sameWidth, sizedButton |
 | Destaque | dialogs.py MAIN_BUTTON_STYLE (QSS) | classe primary | botao sem classe secondary | sizedButton(..., true) |

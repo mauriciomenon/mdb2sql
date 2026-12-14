@@ -19,12 +19,14 @@ The four versions look the same:
   at the last row. The line under the titles is 2 px.
 - A faint line runs under the tabs; the chosen tab is underlined.
 - The line under the grid (Data rows, Advanced Search "showing" line) is in the text color.
-- Menus: the shortcut sits at the right end of the item in the muted color, the boxes have the same minimum width and
-  a 4 px corner, and the separator spans the item highlight (the Zig menus were wider; Python showed the shortcuts in
-  a column on the left). Go: the status line menu opens at the click, also near the right edge of the window.
+- Menus: the shortcut sits at the right end of the item in the muted color, the boxes have the same minimum width
+  (250 px for the menu bar) and a 4 px corner, and the separator spans the item highlight (the Zig menus were wider; Python showed the shortcuts in
+  a column on the left). The status line menu opens above the click in the four versions (Python opened it below,
+  out of the window; Go kept a fixed margin from the right edge).
+- Preferences: the two term-matching options show a tip that says what each one does.
 - Check boxes and option circles are 13 px with the control border and the mark in the accent line color, in both
-  themes (Go and Rust showed gray filled boxes in the dark theme). Rust: the check box of a grid row shows the
-  keyboard focus ring.
+  themes (Go and Rust showed gray filled boxes in the dark theme); in a Windows contrast theme Go and Rust show the
+  native box. Rust: the check box of a grid row shows the keyboard focus ring.
 - A border drag released outside the window stops when the mouse comes back (Go: column, table list and Log borders;
   Rust: table list border).
 

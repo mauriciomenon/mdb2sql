@@ -67,12 +67,12 @@ export function useSettings(app: WithStatus) {
 type General = { theme: Theme; lang: Lang; scope: Scope; showNull: boolean; defaultDir: string };
 
 // The radios of one group of a Preferences window, one per line under the title of the group
-function Radios<V extends string>({ title, values, current, text, set }: { title: string; values: V[]; current: V; text: (v: V) => string; set: (v: V) => void }) {
+function Radios<V extends string>({ title, values, current, text, set, tip }: { title: string; values: V[]; current: V; text: (v: V) => string; tip?: string; set: (v: V) => void }) {
   return (
     <fieldset className="pref-group">
       <legend>{title}</legend>
       {values.map((v) => (
-        <label key={v}>
+        <label key={v} title={tip}>
           <input type="radio" name={title} checked={current === v} onChange={() => set(v)} />
           {text(v)}
         </label>
@@ -96,7 +96,7 @@ export function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose, choo
   }, []);
   const termsPage = (
     <>
-      <Radios title={t('menu.termMatch')} values={MATCHES} current={p.match} text={(m) => t(`terms.${m}`)} set={(match) => setP({ ...p, match })} />
+      <Radios title={t('menu.termMatch')} values={MATCHES} current={p.match} text={(m) => t(`terms.${m}`)} tip={t('terms.matchTip')} set={(match) => setP({ ...p, match })} />
       <hr className="faint" />
       <Radios title={t('scope.label')} values={SCOPES} current={p.scope} text={(s) => t(`scope.${s}`)} set={(scope) => setP({ ...p, scope })} />
       <hr className="faint" />

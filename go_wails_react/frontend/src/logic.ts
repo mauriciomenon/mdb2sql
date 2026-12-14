@@ -166,18 +166,6 @@ export function filterNames(names: string[], query: string): string[] {
   return words.length ? names.filter((n) => hasAllWords(normalizeText(n), words)) : names;
 }
 
-// Celulas normalizadas de cada linha; montado uma vez por carga, nao a cada tecla
-export const rowSearchText = (rows: Row[], columns: string[]) =>
-  rows.map((r) => columns.map((c) => normalizeText(cellText(r[c]))));
-
-// Linha casa quando UMA celula contem todas as palavras (aba SQL; a aba Data pesquisa no banco, em Go)
-export function searchRows(rows: Row[], columns: string[], query: string, index?: string[][]): Row[] {
-  const words = searchWords(query);
-  if (words.length === 0) return rows;
-  const cells = index ?? rowSearchText(rows, columns);
-  return rows.filter((_, i) => cells[i].some((cell) => hasAllWords(cell, words)));
-}
-
 // Go counts tables when it loads or exports a database and rows when it exports one table or result
 export function progressText(verb: string, p: Progress | null, t: T): string {
   if (!p?.label) return verb;

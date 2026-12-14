@@ -223,6 +223,8 @@ test('a caixa de marcar e a do dono 10/12 nos dois temas, como Python e Zig', ()
   // o circulo de opcao: redondo, com o ponto no traco fino (como o do Zig)
   assert.ok(rule(appCss(), "input[type='radio']:checked").includes('var(--mark) 3.5px'));
   assert.ok(rule(appCss(), "input[type='radio']").includes('border-radius: 50%;'));
+  // 1.5.3 (dono 14/12): o que cada comparacao faz, na dica das opcoes das Preferencias, como Python, Go e Zig
+  assert.match(source('./Dialogs.svelte'), /<label title=\{tip\}>[\s\S]*p\.match, \(match\) => setP\(\{ match \}\), t\('match\.help'\)\)/);
   // 1.5.3: titulos (caixas, Log, resumo e "Nao encontrados" da Pesquisa Avancada) no peso normal so por esta regra
   assert.ok(rule(appCss(), 'h2').includes('font-weight: 400;'));
   // a caixa da linha da grade fica de fora do anel do app (.grid *): o Grid poe o mesmo anel nela

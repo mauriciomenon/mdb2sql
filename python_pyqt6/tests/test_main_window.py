@@ -8,7 +8,7 @@ from PyQt6.QtGui import QColor, QGuiApplication, QStandardItemModel, QTextCursor
 from PyQt6.QtWidgets import QAbstractButton, QApplication, QFileDialog, QLabel, QProgressDialog, QStyle, QStyleOptionMenuItem, QTableView, QTreeWidgetItem, QWidget
 
 from ui import theme
-from ui.dialogs import ColumnsDialog, grid_columns
+from ui.dialogs import ColumnsDialog, grid_columns, tr
 from ui.main_window import MainWindow
 
 
@@ -854,6 +854,7 @@ def test_terms_preferences_enter_is_ok_except_on_cancel(qtbot, window: MainWindo
         before = set(window.findChildren(TermsPreferences))
         window.show_terms_preferences()
         (box,) = set(window.findChildren(TermsPreferences)) - before
+        assert {r.toolTip() for r in box.options.match.values()} == {tr("terms.match_tip")}  # dono 14/12, como G, R e Z
         box.options.match["contains"].setChecked(True)
         return box
 

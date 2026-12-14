@@ -90,6 +90,14 @@ A fonte unica e `version` em `Cargo.toml`; `ui/package.json` repete o numero e o
 (`git rev-parse HEAD`) e a data dele entram no About pelo build oficial; fora dele, "dev".
 Historico: [CHANGELOG.md](CHANGELOG.md).
 
+## Interface
+
+Desde 1.5.3 `ui/src/app.css` desenha a caixa de marcar e o circulo de opcao (`appearance: none`, 13 px) nos dois
+temas; com `@media (forced-colors: active)` (tema de contraste do Windows) volta a caixa nativa. A borda da lista de
+tabelas (`startNavResize` em `ui/src/settings.svelte.js`) acaba o arraste no primeiro movimento sem botao, para um
+soltar fora da janela que nao chega a pagina; a coluna da grade e a linha da Pesquisa Avancada seguram o ponteiro
+(`setPointerCapture`).
+
 ## Seguranca
 
 O banco e aberto so para leitura (DuckDB por ATTACH READ_ONLY, SQLite com SQLITE_OPEN_READ_ONLY, Access com

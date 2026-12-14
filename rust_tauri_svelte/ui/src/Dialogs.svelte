@@ -112,11 +112,11 @@
   <!-- secao 22: Preferencias da Pesquisa Avancada (botao da aba: so esta execucao) ou Configuracoes > Preferencias...
        (Geral = o que o menu Configuracoes tem; Pesquisa Avancada = os padroes, gravados). Um item por linha, linha
        tenue entre os grupos; OK grava/aplica, Cancelar e Esc nao mudam nada -->
-  {#snippet radios(title, options, value, pick)}
+  {#snippet radios(title, options, value, pick, tip = undefined)}
     <fieldset class="pref-group">
       <legend>{title}</legend>
       {#each options as [id, label]}
-        <label><input type="radio" name={title} checked={value === id} onchange={() => pick(id)} />{label}</label>
+        <label title={tip}><input type="radio" name={title} checked={value === id} onchange={() => pick(id)} />{label}</label>
       {/each}
     </fieldset>
   {/snippet}
@@ -162,7 +162,7 @@
           {@const setP = (change) => (prefs = { ...prefs, terms: { ...p, ...change } })}
           {@const off = !!prefs.general && prefs.tab !== 'terms'}
           <div class="pref-page" class:inactive={off} role={prefs.general ? 'tabpanel' : undefined} aria-label={prefs.general ? t('tabs.terms') : undefined} aria-hidden={off ? 'true' : undefined} inert={off}>
-            {@render radios(t('settings.match'), MATCHES.map(([id, key]) => [id, t(key)]), p.match, (match) => setP({ match }))}
+            {@render radios(t('settings.match'), MATCHES.map(([id, key]) => [id, t(key)]), p.match, (match) => setP({ match }), t('match.help'))}
             <hr class="faint" />
             {@render radios(t('scope.label'), SCOPES.map(([id, key]) => [id, t(key)]), p.scope, (scope) => setP({ scope }))}
             <hr class="faint" />

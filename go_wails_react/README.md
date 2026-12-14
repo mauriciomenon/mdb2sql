@@ -40,7 +40,7 @@ Windows SmartScreen may warn because the files are not code-signed: "More info" 
   https://www.microsoft.com/download/details.aspx?id=54920), the Windows program uses it because it is faster;
   otherwise the embedded mdbtools 1.0.1; a file the driver refuses (Access 97 `.mdb`) is read by mdbtools too.
   `MDB2SQL_ACCESS_READER=mdbtools` (or `=odbc`) forces one reader.
-- No internet connection: everything the program needs is inside it.
+- No internet connection: DuckDB, its SQLite extension and mdbtools are inside the program.
 
 ## How to use
 

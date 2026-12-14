@@ -8,11 +8,10 @@ import threading
 from pathlib import Path
 
 import pytest
-from PyQt6.QtCore import QSettings, Qt, QTimer
+from PyQt6.QtCore import QPoint, QSettings, Qt, QTimer
 from PyQt6.QtTest import QTest
 from PyQt6.QtGui import QAction
-from PyQt6.QtWidgets import (QAbstractButton, QApplication, QDockWidget, QFileDialog, QLabel, QLineEdit, QMenu,
-                             QMessageBox, QTabWidget)
+from PyQt6.QtWidgets import QAbstractButton, QApplication, QDockWidget, QFileDialog, QLabel, QLineEdit, QMenu, QMessageBox, QTabWidget
 
 from backend import access
 from shared import i18n
@@ -437,7 +436,7 @@ def test_open_wait_has_progress_a_discreet_cancel_and_esc_asks_with_no_as_defaul
     qtbot.waitUntil(lambda: win._busy == 0, timeout=30000)
 
 
-def test_log_panel_keeps_the_messages_and_copies(qtbot, people_db: Path) -> None:
+def test_log_panel_keeps_the_messages_and_copies(qtbot, people_db: Path, monkeypatch) -> None:
     win = MainWindow()
     qtbot.addWidget(win)
     win.show()
@@ -461,6 +460,10 @@ def test_log_panel_keeps_the_messages_and_copies(qtbot, people_db: Path) -> None
     assert [a.text() for a in menu.actions()] == ["&Copy", "&Log"]
     menu.actions()[0].trigger()
     assert QApplication.clipboard().text() == "Loaded: people.duckdb (2 tables)"
+    shown = []  # 1.5.3: o menu abre acima do clique, como Rust e Zig (a linha de status e a ultima da janela)
+    monkeypatch.setattr(type(menu), "popup", lambda m, at: shown.append(at + QPoint(0, m.sizeHint().height())))
+    win.status_label.customContextMenuRequested.emit(QPoint(5, 5))
+    assert shown == [win.status_label.mapToGlobal(QPoint(5, 5))]
     # PR 32: palavra longa sem espaco na linha de baixo da aba Dados quebra em qualquer letra; Copiar sai sem U+200B
     win.info_label.setText(text := "a_" * 80 + ": rows 1 to 3 of 3")
     assert win.info_label.heightForWidth(100) > 6 * win.info_label.fontMetrics().height()  # sem quebra: 3 ou 4 linhas
