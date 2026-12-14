@@ -9,7 +9,7 @@ from backend.db_manager import DBManager
 from shared.i18n import counted, num, tr
 from ui import theme
 from ui.table_model import fold, search_words
-from ui.widgets import SelectionTextDelegate
+from ui.widgets import COPY_MENU_WIDTH, Menu, SelectionTextDelegate
 
 # lista de tabelas: linha selecionada com o destaque da paleta (claro e escuro)
 TABLES_STYLE ="QTreeView::item:selected { background: palette(highlight); color: palette(highlighted-text); }"
@@ -176,7 +176,7 @@ class Sidebar:
         self.tables_menu(self._table_of(item)).popup(self.table_list.viewport().mapToGlobal(pos))
 
     def tables_menu(self, name: str) -> QMenu:
-        menu = QMenu(self)
+        menu = Menu(self, COPY_MENU_WIDTH)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         key = "fav.remove" if name in self.favorites else "fav.add"
         menu.addAction(tr(key), lambda: self.toggle_favorite(name))

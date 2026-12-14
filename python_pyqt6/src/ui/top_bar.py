@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QMenu, QPushButton, QSizePolicy, QToolB
 
 from shared.i18n import every_language
 from ui import theme
-from ui.widgets import PathEdit
+from ui.widgets import SUBMENU_WIDTH, Menu, PathEdit
 
 # faixa de cima do mockup v8 (y a partir do topo da area interna): menu 0-30 com a linha (do estilo, no topo da barra
 # de cima); barra de cima 30-78, com o campo do caminho e os botoes de 29 px em y=40; abas de 33 px em y=86
@@ -57,7 +57,7 @@ class TopBar:
 
         # Exportar... abre o mesmo menu de Arquivo > Exportar, logo abaixo do botao. Lista fixa, igual nas 4 versoes;
         # o que nao se aplica fica desabilitado
-        self.export_menu = QMenu(self)
+        self.export_menu = Menu(self)
         self._t(self.export_menu.setTitle, "menu.export")
         self.export_submenus: list[QMenu] = []
         for key, actions in (("export.table", self.export_table_actions), ("export.marked", self.export_marked_actions),
@@ -67,7 +67,8 @@ class TopBar:
             if not key:
                 self.export_menu.addActions(actions)
                 continue
-            submenu = self.export_menu.addMenu("")
+            submenu = Menu(self, SUBMENU_WIDTH)
+            self.export_menu.addMenu(submenu)
             self._t(submenu.setTitle, key)
             submenu.addActions(actions)
             self.export_submenus.append(submenu)

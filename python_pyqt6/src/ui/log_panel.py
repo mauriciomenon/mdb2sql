@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (
 
 from shared.i18n import counted, tr
 from ui import theme
-from ui.widgets import ElideLabel
+from ui.widgets import COPY_MENU_WIDTH, ElideLabel, Menu
 
 
 LOG_LINES = 5000
@@ -195,7 +195,7 @@ class LogPanel:
         self.set_log_visible(False)  # sempre recolhido ao abrir, nas 4 versoes (BRIEF 18 d)
 
     def status_menu(self, label: QLabel) -> QMenu:
-        menu = QMenu(self)
+        menu = Menu(self, COPY_MENU_WIDTH)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         text = label.text().replace("\u200b", "")  # sem os pontos de quebra do FitLabel
         copy = menu.addAction(tr("action.copy"), lambda: QGuiApplication.clipboard().setText(text))

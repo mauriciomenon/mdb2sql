@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import QApplication, QMenu, QProxyStyle, QStyle, QStyleFact
 from ui.data_tab import ROW_LIMITS
 from ui.dialogs import AboutDialog
 from ui.top_bar import MENU_HEIGHT
+from ui.widgets import SUBMENU_WIDTH, Menu
 
 
 class MenuBarStyle(QProxyStyle):
@@ -52,7 +53,9 @@ class Menus:
         self.menu_style.setParent(self)
         menu_bar.setStyle(self.menu_style)
         menu_bar.setFixedHeight(MENU_HEIGHT)
-        file_menu = menu_bar.addMenu("")
+        file_menu, edit_menu, view_menu, self.settings_menu, help_menu = (Menu(self) for _ in range(5))
+        for menu in (file_menu, edit_menu, view_menu, self.settings_menu, help_menu):
+            menu_bar.addMenu(menu)
         self._t(file_menu.setTitle, "menu.file")
         for item in (self.open_action, self.open_typed_action, self.reload_action, None, self.save_action,
                      self.save_as_action, self.export_menu, None, self.close_db_action, None, self.quit_action):
@@ -60,7 +63,6 @@ class Menus:
         # !T: Also on the window: Ctrl+Q still works while a job disables the menu bar (closeEvent asks first)
         self.addAction(self.quit_action)
 
-        edit_menu = menu_bar.addMenu("")
         self._t(edit_menu.setTitle, "menu.edit")
         for item in (self.copy_action, self.copy_row_action, self.copy_row_header_action, self.copy_log_action, None,
                      self.find_action, self.filter_value_action, self.clear_filters_action, None, self.mark_action,
@@ -77,9 +79,8 @@ class Menus:
             self.rows_actions.append(action)
         self.rows_actions[self.limit_combo.currentIndex()].setChecked(True)
         self.limit_combo.currentIndexChanged.connect(lambda index: self.rows_actions[index].setChecked(True))
-        view_menu = menu_bar.addMenu("")
         self._t(view_menu.setTitle, "menu.view")
-        rows_menu, scope_menu = QMenu(self), QMenu(self)
+        rows_menu, scope_menu = Menu(self, SUBMENU_WIDTH), Menu(self, SUBMENU_WIDTH)
         self._t(rows_menu.setTitle, "rows.label")
         rows_menu.addActions(self.rows_actions)
         self._t(scope_menu.setTitle, "scope.name")
@@ -90,19 +91,18 @@ class Menus:
                      self.run_sql_action, self.templates_action, self.run_terms_action, None, self.log_action):
             self._add_item(view_menu, item)
 
-        self.settings_menu = menu_bar.addMenu("")
         self._t(self.settings_menu.setTitle, "menu.settings")
         for key, actions in (("menu.theme", self.theme_actions), ("menu.language", self.language_actions),
                              ("menu.search_scope", self.default_scope_actions),
                              ("menu.terms_match", self.default_match_actions)):
-            submenu = self.settings_menu.addMenu("")
+            submenu = Menu(self, SUBMENU_WIDTH)
+            self.settings_menu.addMenu(submenu)
             self._t(submenu.setTitle, key)
             submenu.addActions(list(actions.values()))
         self.settings_menu.addAction(self.show_null_action)
         self.settings_menu.addSeparator()
         self._t(self.settings_menu.addAction("", self.show_preferences).setText, "menu.preferences")
 
-        help_menu = menu_bar.addMenu("")
         self._t(help_menu.setTitle, "menu.help")
         self._t(help_menu.addAction("", self.show_about).setText, "menu.about")
         for menu in (self.settings_menu, self.export_menu):  # submenus sem coluna de atalho: a folha reserva a seta

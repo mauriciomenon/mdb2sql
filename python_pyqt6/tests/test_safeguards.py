@@ -11,7 +11,7 @@ from shared import i18n
 from ui import theme
 from ui.dialogs import ColumnsDialog, Preferences
 from ui.main_window import MainWindow
-from ui.widgets import SortHeader
+from ui.widgets import MENU_WIDTH, Menu, SortHeader
 from test_main_window import _select_table
 
 K = Qt.Key
@@ -160,6 +160,23 @@ def test_menus_have_the_tauri_marks_also_after_a_theme_switch(qtbot, people_db: 
     status.popup(QPoint(10, 10))  # o estilo entra no polish, ao abrir
     styled.append(status.testAttribute(Qt.WidgetAttribute.WA_SetStyle))
     assert (drawn, styled) == ([True, True], [True, True])
+
+
+def test_menu_shortcuts_sit_at_the_right_in_the_muted_color_in_a_box_as_wide_as_tauri(qtbot, window: MainWindow) -> None:
+    # 1.5.3 (dono 14/12): o Qt punha os atalhos numa coluna alinhada a esquerda e na cor do texto; Go, Rust e Zig os
+    # poem na ponta direita do item, na cor apagada. A caixa tem ao menos a largura da do Tauri (a da barra: 250 px)
+    theme.apply(False)
+    file_menu = window.menuBar().actions()[0].menu()
+    file_menu.popup(QPoint(10, 10))
+    qtbot.waitUntil(file_menu.isVisible, timeout=2000)
+    image, rect = file_menu.grab().toImage(), file_menu.actionGeometry(window.open_action)
+    file_menu.close()
+    ink = [(x, image.pixelColor(x, y)) for x in range(rect.center().x(), rect.right())
+           for y in range(rect.top(), rect.bottom()) if image.pixelColor(x, y).lightness() < 200]
+    darkest = min((color for _x, color in ink), key=lambda color: color.lightness())
+    assert rect.right() - max(x for x, _color in ink) <= Menu.SHORTCUT_RIGHT + 2
+    assert darkest.name() == theme.COLORS[False]["muted"]
+    assert file_menu.width() >= MENU_WIDTH
 
 
 def test_reopening_a_changed_file_keeps_filter_sort_and_hidden_columns_by_name(qtbot, tmp_path: Path) -> None:

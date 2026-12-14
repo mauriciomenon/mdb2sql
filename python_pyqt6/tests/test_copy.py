@@ -44,7 +44,8 @@ def test_copy_value_and_row(qtbot, tmp_path: Path) -> None:
 
     # menu de contexto (clique direito) da grade igual nas 4 versoes (Go): na aba Data primeiro os filtros por valor,
     # depois copiar valor / linha / linha com cabecalho; nas outras grades so copiar
-    assert win.data_table.contextMenuPolicy() == Qt.ContextMenuPolicy.ActionsContextMenu
+    # 1.5.3: o menu do app (ui.widgets.Menu, atalhos a direita) com as acoes da grade, nao o QMenu que o Qt cria
+    assert win.data_table.contextMenuPolicy() == Qt.ContextMenuPolicy.CustomContextMenu
     copy_texts = ["&Copy value", "Copy &row", "Copy row with &header"]
     assert [action.text() for action in win.data_table.actions()] == [
         "&Filter by this value",

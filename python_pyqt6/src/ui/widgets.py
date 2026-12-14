@@ -6,7 +6,7 @@
 
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QContextMenuEvent, QFontMetrics, QKeySequence, QMouseEvent, QPainter, QPalette, QPen
-from PyQt6.QtWidgets import QApplication, QHeaderView, QLabel, QLayout, QLayoutItem, QLineEdit, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionFrame, QStyleOptionViewItem, QTableView, QTabBar, QWidget
+from PyQt6.QtWidgets import QApplication, QHeaderView, QLabel, QLayout, QLayoutItem, QLineEdit, QMenu, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionFrame, QStyleOptionMenuItem, QStyleOptionViewItem, QTableView, QTabBar, QWidget
 
 from ui import theme
 
@@ -347,3 +347,47 @@ class GridView(QTableView):
             if visual & 1 and self.alternatingRowColors():
                 painter.fillRect(end, top, area.width() - end, height - 1, stripe)
             painter.fillRect(end, top + height - 1, area.width() - end, 1, line)
+
+
+# Largura minima da caixa inteira dos menus, a do Tauri (1.5.3, como o Zig): os da barra e os dos botoes Exportar e
+# Modelos (Menu.svelte .dropdown: 240 + 2 x 4 de margem + 2 x 1 de borda), os submenus deles (120 + 10), os de clique
+# direito da grade (Grid.svelte .menu: 200 com a borda) e o Copiar da barra de status e da lista (App.svelte .context)
+MENU_WIDTH, SUBMENU_WIDTH, GRID_MENU_WIDTH, COPY_MENU_WIDTH = 250, 130, 200, 150
+
+
+class Menu(QMenu):
+    """Menu do app como o do Tauri (1.5.3): o atalho na ponta direita do item e na cor apagada, como Go, Rust e Zig (o
+    Qt poe os atalhos numa coluna alinhada a esquerda, na cor do texto), e a caixa com a largura minima do Tauri.
+
+    !T: The style sheet draws the item without the shortcut (the tab stays in the text, so the sheet keeps its gap) and
+    !T: paintEvent draws the shortcut afterwards, right-aligned like the arrow of a submenu
+    """
+
+    SHORTCUT_RIGHT = 13  # px da ponta do item ao atalho: a margem do item na folha (12) e a borda dele (1)
+
+    def __init__(self, parent: QWidget, width: int = MENU_WIDTH) -> None:
+        super().__init__(parent)
+        self.setMinimumWidth(width)
+
+    def initStyleOption(self, option, action) -> None:  # noqa: N802 (Qt)
+        super().initStyleOption(option, action)
+        label, tab, _shortcut = option.text.partition("\t")
+        option.text = label + tab
+
+    def shortcut_text(self, action) -> str:
+        """O atalho que o Qt mostraria no item (o do texto depois da tabulacao ou o da acao)."""
+        option = QStyleOptionMenuItem()
+        QMenu.initStyleOption(self, option, action)
+        return option.text.partition("\t")[2]
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt)
+        super().paintEvent(event)
+        painter, colors = QPainter(self), QApplication.palette()  # a do tema: a folha troca a paleta do menu
+        for action in self.actions():
+            if not action.isVisible() or not (text := self.shortcut_text(action)):
+                continue
+            enabled = action.isEnabled()
+            painter.setPen(colors.color(QPalette.ColorGroup.Active if enabled else QPalette.ColorGroup.Disabled,
+                                        QPalette.ColorRole.PlaceholderText if enabled else QPalette.ColorRole.Text))
+            painter.drawText(self.actionGeometry(action).adjusted(0, 0, -self.SHORTCUT_RIGHT, 0),
+                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, text)

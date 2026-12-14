@@ -4,12 +4,13 @@
 
 from PyQt6.QtCore import QPoint, QSize, Qt
 from PyQt6.QtGui import QTextCursor
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPlainTextEdit, QSplitter, QToolButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QSplitter, QToolButton, QVBoxLayout, QWidget
 
 from backend.sql_templates import sql_templates
 from shared.i18n import counted, num, tr
 from ui.table_model import TableModel
 from ui.top_bar import CONTROL_HEIGHT, bar_width
+from ui.widgets import Menu
 
 
 class BarButton(QToolButton):
@@ -38,7 +39,7 @@ class SqlTab:
         self.sql_edit.textChanged.connect(self._update_run_actions)  # caixa vazia: Executar desligado
         # Modelos... (1.5.0): botao-menu a esquerda do Executar, o menu logo abaixo dele, como o Exportar...; os 7
         # modelos saem do estado em memoria (tabela aberta e 1a coluna), montados quando o menu abre
-        self.templates_menu = QMenu(self)
+        self.templates_menu = Menu(self)
         self.templates_menu.aboutToShow.connect(self._fill_templates)
         self.templates_button = BarButton()
         self._t(self.templates_button.setText, "button.templates")

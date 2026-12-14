@@ -10,6 +10,7 @@ from shared.i18n import tr
 from shared.tsv import rows_to_tsv
 from ui import theme
 from ui.table_model import COPY_ROLE, SORT_ROLE, TableModel
+from ui.widgets import GRID_MENU_WIDTH, Menu
 from ui.widgets import GridView, SelectionTextDelegate, SortHeader
 
 
@@ -112,6 +113,15 @@ class Grids:
         header = view.horizontalHeader()
         self.header_menu(header.logicalIndexAt(pos), view).popup(header.mapToGlobal(pos))
 
+    def _popup_cell_menu(self, pos) -> None:
+        """Clique direito numa celula: as acoes da grade (copiar, filtros, marcas, relatorio) no menu do app, com os
+        atalhos a direita (1.5.3; o menu que o Qt cria sozinho os poe numa coluna a esquerda)."""
+        view = self.sender()
+        menu = Menu(self, GRID_MENU_WIDTH)
+        menu.addActions(view.actions())
+        menu.exec(view.viewport().mapToGlobal(pos))  # como o do Qt: espera o clique ou o Esc (o foco volta a grade)
+        menu.deleteLater()
+
     def header_menu(self, column: int, view: QTableView | None = None) -> QMenu:
         """Clique direito no cabecalho das grades Data e SQL (column = -1 fora de uma coluna): ajustar a largura e
         ocultar/mostrar colunas; a lista marca as visiveis (clique alterna) e a ultima visivel nao sai."""
@@ -120,7 +130,7 @@ class Grids:
         hidden = {name for c, name in enumerate(names) if view.isColumnHidden(c)}
         last = len(names) - len(hidden) <= 1
         on_column = 0 <= column < len(names)
-        menu = QMenu(self)
+        menu = Menu(self, GRID_MENU_WIDTH)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         menu.addAction(tr("columns.fit"), lambda: self._fit_columns(view, [column])).setEnabled(on_column)
         menu.addAction(tr("columns.fit_all"), lambda: self._fit_columns(view))

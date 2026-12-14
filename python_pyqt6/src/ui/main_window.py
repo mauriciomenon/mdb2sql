@@ -10,7 +10,7 @@ from typing import Any, Callable
 
 from PyQt6.QtCore import QEvent, Qt, QThreadPool, QTimer
 from PyQt6.QtGui import QAction, QGuiApplication, QIcon
-from PyQt6.QtWidgets import QLabel, QLineEdit, QMainWindow, QMenu, QPushButton, QStackedWidget, QStyle, QTabWidget, QWidget
+from PyQt6.QtWidgets import QLabel, QLineEdit, QMainWindow, QPushButton, QStackedWidget, QStyle, QTabWidget, QWidget
 
 from backend import temp_store
 from backend.db_manager import DBManager
@@ -35,7 +35,7 @@ from ui.sidebar import TABLES_STYLE, Sidebar
 from ui.sql_tab import SqlTab
 from ui.terms_tab import TermsTab
 from ui.top_bar import CONTROL_HEIGHT, TAB_HEIGHT, TopBar, bar_width
-from ui.widgets import TabBar, selectable
+from ui.widgets import SUBMENU_WIDTH, Menu, TabBar, selectable
 from ui.worker import DatabaseWorker
 
 SEARCH_DELAY_MS = 300
@@ -171,12 +171,13 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         copy_actions = [self.copy_action, self.copy_row_action, self.copy_row_header_action]
         self.tabs.addActions(copy_actions)
         # grade da aba Termos: os 3 copiar (sem a coluna Termo nas linhas), copiar os acertos e o relatorio
-        self.terms_report_menu = QMenu(self)
+        # o submenu (Exportar > e o menu da celula) e o do Exportar... da aba (BRIEF 22), com a largura do Tauri de cada
+        self.terms_report_menu, self.terms_button_menu = Menu(self, SUBMENU_WIDTH), Menu(self)
         self._t(self.terms_report_menu.setTitle, "export.terms")
-        self.terms_report_menu.addActions(self.export_terms_actions)  # tambem o Exportar... da aba (BRIEF 22)
+        for menu in (self.terms_report_menu, self.terms_button_menu):
+            menu.addActions(self.export_terms_actions)
         separator = QAction(self)
         separator.setSeparator(True)
-        self.terms_table.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
         self.terms_table.addActions([*copy_actions, self.copy_hits_action, separator, self.terms_report_menu.menuAction()])
         # menu da celula igual nas 4 versoes (Go): na aba Data primeiro os filtros por valor, depois copiar e as linhas
         # marcadas
@@ -185,11 +186,12 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
             separator.setSeparator(True)
         self.data_table.addActions([self.filter_value_action, self.clear_filters_action, separators[0]])
         for view in (self.data_table, self.schema_table, self.sql_table):
-            view.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
             view.addActions(copy_actions)
         for view in (self.data_table, self.schema_table, self.sql_table, self.terms_table):
-            view.installEventFilter(self)  # o menu da celula (filho da grade) com as marcas do Tauri: style_new_menu
-        self.marked_menu = QMenu(self)  # "Exportar linhas marcadas >" (as acoes de Exportar > Linhas marcadas)
+            view.installEventFilter(self)
+            view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)  # o menu da celula: _popup_cell_menu
+            view.customContextMenuRequested.connect(self._popup_cell_menu)
+        self.marked_menu = Menu(self, SUBMENU_WIDTH)  # "Exportar linhas marcadas >" (as de Exportar > Linhas marcadas)
         self._t(self.marked_menu.setTitle, "mark.export")
         self.marked_menu.addActions(self.export_marked_actions)
         # Marcar, Exportar marcadas, Desmarcar todas: a ordem das outras 3 (revisao 30/11)

@@ -125,7 +125,7 @@ class TermsTab:
         # Relatorio da Pesquisa Avancada), Copiar Dados e Salvar (Excel direto) a direita, num grupo que estica: na
         # janela estreita (720 px) o grupo desce para a linha de baixo em vez de cortar botoes ou rolar para o lado
         self.terms_prefs_button = self._button("terms.preferences", self.show_terms_preferences)
-        self.terms_export_button = self._button("button.export", lambda: self.terms_report_menu.popup(
+        self.terms_export_button = self._button("button.export", lambda: self.terms_button_menu.popup(
             self.terms_export_button.mapToGlobal(QPoint(0, self.terms_export_button.height()))))
         self.terms_copy_rows_button = self._button("terms.copy_rows", self.copy_term_hits)
         self.terms_save_button = self._button("button.save", lambda: self.export_terms_as(".xlsx"), main=True)
