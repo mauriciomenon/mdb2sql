@@ -12,7 +12,7 @@ Fixes:
 - Rust: after a successful Advanced Search an error already read in the Log no longer stays on the status line.
 
 The four versions look the same:
-- The table list opens 262 px wide (Python widens it for long table names), 16 px from the window edge, and the tabs
+- The table list opens at least 262 px wide (wider for long table names, see below), 16 px from the window edge, and the tabs
   start 16 px after it; the tabs end 16 px from the right edge. In the list the Rows column is as wide as the counts
   and the name takes the rest.
 - Every grid draws its title, row stripes and row lines up to the right edge, and the lines between the columns stop
@@ -29,6 +29,11 @@ The four versions look the same:
   native box. Rust: the check box of a grid row shows the keyboard focus ring.
 - A border drag released outside the window stops when the mouse comes back (Go: column, table list and Log borders;
   Rust: table list border).
+- Table list: one rule in the four versions. On opening a file it takes the width of the longest name and the Rows
+  column, from 262 px up to 35% of the window; a resized window brings it back inside those limits; the border drag
+  goes from 160 px to half the window and lasts until another file opens. Go and Rust no longer save the width.
+- Favorite tables sort by name without case in the four versions (Go put upper case first; Rust used the language
+  order). Go: the Log arrow stays in the status bar while the Log is open, and the Log opens at the newest line.
 
 SQL tab:
 - Before a query runs, the result area shows the empty grid frame, as wide as the SQL box.
