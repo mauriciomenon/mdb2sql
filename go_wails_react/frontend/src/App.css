@@ -281,7 +281,13 @@ button:has(> .sized) {
   padding-right: 15px;
 }
 
-.info,
+/* 1.5.3 (owner 14/12): the line under the grid in the text color, as the mode line of the Advanced Search and Python and
+   Zig (it was muted, as Rust) */
+.info {
+  margin: 0;
+  color: var(--text);
+}
+
 .empty {
   margin: 0;
   color: var(--muted);

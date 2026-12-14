@@ -140,14 +140,15 @@ button.secondary {
   padding: 4px 10px;
 }
 
-/* contagem embaixo da grade: uma linha, no texto apagado das outras contagens; a direita, "So as marcadas" */
+/* contagem embaixo da grade: uma linha na cor do texto, como a linha do modo da Pesquisa Avancada, Python e Zig (dono
+   14/12; era a apagada, como o Go); a direita, "So as marcadas" */
 .table-info {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin: 0;
-  color: var(--muted);
+  color: var(--text);
   font-size: inherit;
 }
 

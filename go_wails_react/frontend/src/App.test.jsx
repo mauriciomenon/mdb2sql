@@ -2558,7 +2558,8 @@ describe('App IPC flow', () => {
     // 1.5.2: the bar lost its table title (it was 'flex: none' and 'white-space: normal' so the name was never cut);
     // the name is now only in the line under the grid, which has no "..." rule
     expect(rule('.content-bar h2')).toBe('');
-    expect(rule('.info,\n.empty')).toBe('\n  margin: 0;\n  color: var(--muted);\n'); // PR 32: '.info' alone never matched
+    // PR 32: '.info' alone never matched; owner 14/12: the line under the grid in the text color, the empty notes muted
+    expect([rule('.info'), rule('.empty')]).toEqual(['\n  margin: 0;\n  color: var(--text);\n', '\n  margin: 0;\n  color: var(--muted);\n']);
     expect(rule('.content-bar')).toMatch(/flex-wrap: wrap/), expect([rule('.table-container'), rule('footer.info')]).toEqual([expect.stringMatching(/overflow-x: scroll/), expect.stringMatching(/display: flex/)]); // owner 09/12
     const cells = rule('th,\ntd');
     expect(cells).toMatch(/white-space: nowrap/);

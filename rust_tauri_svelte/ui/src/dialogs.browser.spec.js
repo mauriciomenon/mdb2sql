@@ -169,6 +169,8 @@ test('the 3 boxes of the Advanced Search have the same height, 80 px at least', 
   // o resumo e o "mostrando" ja ocupam a linha (a caixa nao anda com o resultado); titulos em texto normal, como as outras 3
   const lines = ['#terms-summary', '.terms-result p.table-info'].map((s) => Math.round(document.querySelector(s)?.getBoundingClientRect().height ?? 0) > 10);
   expect([lines, ['terms-summary', 'not-found-title'].map((id) => getComputedStyle(document.getElementById(id)).fontWeight)]).toEqual([[true, true], ['400', '400']]);
+  // dono 14/12: a linha embaixo da grade na cor do texto, como a linha do modo, Python e Zig (era a apagada)
+  expect(getComputedStyle(document.querySelector('.terms-result p.table-info')).color).toBe(getComputedStyle(document.body).color);
 });
 
 // 1.5.3: antes de executar, a area do resultado e a moldura vazia da grade, da largura da caixa do SQL, como Python e Go
