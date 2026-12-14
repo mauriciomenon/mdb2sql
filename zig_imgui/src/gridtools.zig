@@ -67,20 +67,36 @@ pub fn searchWidth(avail: f32, min: f32, scope_w: f32, tail_w: f32) f32 {
     return avail;
 }
 
-// !T: Starting width of the table list: the longest name, the Rows column (digits as wide as `rows_w`) and both cells'
-// padding, plus the scrollbar lane, so Table and Rows show whole with the thin bar; at least 262 and at most 40% of the
-// window (a longer name scrolls sideways, nothing is cut).
-pub fn tablesPanelWidth(longest: f32, rows_w: f32, cell_pad_x: f32, win_pad_x: f32, scrollbar: f32, win_w: f32) f32 {
-    const w = longest + rows_w + 4 * cell_pad_x + 2 * win_pad_x + scrollbar + 8;
-    return std.math.clamp(w, 262, @max(262, win_w * 0.4)); // 1.5.3: a lista de 262 px das outras 3
+// Lista de tabelas da esquerda, a mesma regra nas 4 (dono 14/12): ao abrir o arquivo, a largura do nome mais longo e da
+// coluna Linhas, entre tables_list_min px e tables_list_max da janela; a janela redimensionada volta a lista para dentro
+// desses limites; o arraste da borda vai de tables_drag_min px a tables_drag_max da janela e vale ate abrir outro
+// arquivo (nada gravado). Nome maior rola de lado, inteiro.
+pub const tables_list_min: f32 = 262;
+pub const tables_list_max: f32 = 0.35;
+pub const tables_drag_min: f32 = 160;
+pub const tables_drag_max: f32 = 0.5;
+pub const tables_rows_sample = "0.000.000"; // a coluna Linhas guarda uma contagem de 7 digitos antes das contagens (as 4)
+
+pub fn tablesListWidth(needed: f32, win_w: f32) f32 {
+    return @round(std.math.clamp(needed, tables_list_min, @max(tables_list_min, win_w * tables_list_max)));
 }
 
-test "table list width: Table and Rows whole with the thin bar (no sideways bar), never under 262 nor over 40% of the window" {
+pub fn tablesDragWidth(w: f32, win_w: f32) f32 {
+    return @round(std.math.clamp(w, tables_drag_min, @max(tables_drag_min, win_w * tables_drag_max)));
+}
+
+// !T: What the list needs: the longest name, the Rows column (`rows_w`), both cells' padding, the 3 px of lines and the
+// scrollbar lane, always kept, so Table and Rows show whole with the thin bar.
+pub fn tablesListNeeded(longest: f32, rows_w: f32, cell_pad_x: f32, scrollbar: f32) f32 {
+    return longest + rows_w + 4 * cell_pad_x + 3 + scrollbar;
+}
+
+test "table list width: Table and Rows whole with the thin bar (no sideways bar), never under 262 nor over 35% of the window" {
     // nomes do DB4 (~150 px) e "4,460": cabe com a folga da barra fina (12 px) e das 2 colunas
     const need = 150 + 40 + 4 * 6 + 3 + 12; // nome + Linhas + respiros das celulas + bordas + faixa da barra
-    try std.testing.expect(tablesPanelWidth(150, 56, 6, 8, 12, 944) >= need);
-    try std.testing.expectEqual(@as(f32, 262), tablesPanelWidth(40, 56, 6, 0, 12, 944)); // nomes curtos: o minimo (a lista das outras 3)
-    try std.testing.expectApproxEqAbs(@as(f32, 377.6), tablesPanelWidth(600, 56, 6, 8, 12, 944), 0.01); // nome enorme: 40% (rola de lado)
+    try std.testing.expect(tablesListWidth(tablesListNeeded(150, 56, 6, 12), 944) >= need);
+    try std.testing.expectEqual(@as(f32, 262), tablesListWidth(tablesListNeeded(40, 56, 6, 12), 944)); // nomes curtos: o minimo
+    try std.testing.expectEqual(@as(f32, 330), tablesListWidth(tablesListNeeded(600, 56, 6, 12), 944)); // nome enorme: 35% (rola de lado)
 }
 
 test "Data search box: fills the line; the tail, then the scope selector go down instead of being cut" {

@@ -52,7 +52,6 @@ type Bootstrap = {
   theme: Theme;
   language: Lang;
   showNull: boolean;
-  navWidth: number;
   searchScope: Scope;
   termPrefs: TermPrefs;
   log: string[] | null;
@@ -105,7 +104,6 @@ declare global {
           ReplaceAnswer?: (yes: boolean) => Promise<void>;
           SetTheme?: (theme: Theme) => Promise<void>;
           SetLanguage?: (lang: Lang) => Promise<void>;
-          SetNavWidth?: (width: number) => Promise<void>;
           SetShowNull?: (show: boolean) => Promise<void>;
           OpenDir?: () => Promise<string>;
           SetDefaultDir?: (dir: string) => Promise<string>;

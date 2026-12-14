@@ -259,6 +259,7 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt)
         super().resizeEvent(event)
         self.log_dock.setMaximumHeight(max(self.log_view.minimumHeight() + 32, round(self.height() * 0.25)))
+        self.fit_tables_to_window()  # a lista de tabelas volta para dentro dos limites dela (sidebar.py, as 4)
 
     def eventFilter(self, watched, event) -> bool:  # noqa: N802 (Qt)
         # !T: Checks the event type first: an exception here aborts the process, and the filter already runs while
@@ -314,14 +315,9 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
 
     # ------------------------------------------------------------- helpers
 
-    def _run(
-        self,
-        request_id: int,
-        task: Callable[[Callable[[int, int, str], None]], object],
-        on_success: Callable[[int, object], None],
-        on_error: Callable[[int, str], None],
-        on_progress: Callable[[int, int, str], None] | None = None,
-    ) -> None:
+    def _run(self, request_id: int, task: Callable[[Callable[[int, int, str], None]], object],
+             on_success: Callable[[int, object], None], on_error: Callable[[int, str], None],
+             on_progress: Callable[[int, int, str], None] | None = None) -> None:
         worker = DatabaseWorker(request_id, task)
         worker.signals.success.connect(on_success)
         worker.signals.error.connect(on_error)

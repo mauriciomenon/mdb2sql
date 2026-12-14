@@ -14,6 +14,21 @@ from ui.widgets import COPY_MENU_WIDTH, Menu, SelectionTextDelegate
 # lista de tabelas: linha selecionada com o destaque da paleta (claro e escuro)
 TABLES_STYLE ="QTreeView::item:selected { background: palette(highlight); color: palette(highlighted-text); }"
 
+# Lista de tabelas da esquerda, a mesma regra nas 4 (dono 14/12): ao abrir o arquivo, a largura do nome mais longo e da
+# coluna Linhas, entre TABLES_LIST_MIN px e TABLES_LIST_MAX da janela; a janela redimensionada volta a lista para dentro
+# desses limites; o arraste da borda vai de TABLES_DRAG_MIN px a TABLES_DRAG_MAX da janela e vale ate abrir outro
+# arquivo (nada gravado). Nome maior rola de lado, inteiro. A lista e a caixa Tabela | Linhas, sem as margens do painel.
+TABLES_LIST_MIN, TABLES_LIST_MAX, TABLES_DRAG_MIN, TABLES_DRAG_MAX = 262, 0.35, 160, 0.5
+TABLES_ROWS_SAMPLE = "0.000.000"  # a coluna Linhas guarda uma contagem de 7 digitos antes das contagens (as 4)
+
+
+def tables_list_width(needed: float, win: int) -> int:
+    return round(min(max(TABLES_LIST_MIN, needed), max(TABLES_LIST_MIN, win * TABLES_LIST_MAX)))
+
+
+def tables_drag_width(width: float, win: int) -> int:
+    return round(min(max(TABLES_DRAG_MIN, width), max(TABLES_DRAG_MIN, win * TABLES_DRAG_MAX)))
+
 
 class TableList(QTreeWidget):
     """Tabela | Linhas como Go, Rust e Zig (1.5.3): Linhas na largura da contagem e o nome com o resto ate a borda; nome
@@ -183,26 +198,31 @@ class Sidebar:
         return menu
 
     def tables_panel_width(self, tables: list[str]) -> int:
-        """Largura do painel para o nome mais longo e a contagem caberem inteiros: 280 (a lista de 262)..35% da janela (acima disso,
-        rolagem)."""
+        """Largura do painel ao abrir o arquivo: a lista (tables_list_width) mais as margens do painel (SIDE + 2)."""
         tree = self.table_list
         metrics = tree.fontMetrics()
         # o nome com a estrela de favorita, se for uma
         longest = max((metrics.horizontalAdvance(f"★ {name}" if name in self.favorites else name) for name in tables), default=0)
-        # margens do item no estilo atual, medidas na propria lista (o windows11 poe mais que o Fusion)
+        # margens do item no estilo atual, medidas na propria lista (o windows11 poe mais que o Fusion), em cada coluna
         listed = [tree.topLevelItem(i).text(0) for i in range(tree.topLevelItemCount())]
         shown = max((metrics.horizontalAdvance(name) for name in listed), default=0)
         padding = tree.sizeHintForColumn(0) - shown if listed else 16
-        rows = max(tree.sizeHintForColumn(1), tree.header().sectionSizeHint(1))  # contagem ou o titulo Linhas
-        scrollbar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent)
-        # colunas + barra de rolagem + moldura da lista + margens do painel (SIDE + 2) + folga; 280 = a lista de 262 px das
-        # outras 3 (1.5.3)
-        needed = longest + padding + rows + scrollbar + 2 * tree.frameWidth() + theme.SIDE + 2 + 4
-        return max(theme.SIDE + 262 + 2, min(needed, round(self.width() * 0.35)))
+        rows = max(metrics.horizontalAdvance(TABLES_ROWS_SAMPLE), metrics.horizontalAdvance(tr("tables.column_rows")))
+        scrollbar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent)  # o trilho, sempre reservado
+        needed = longest + rows + 2 * padding + scrollbar + 2 * tree.frameWidth()
+        return tables_list_width(needed, self.width()) + theme.SIDE + 2
 
     def _fit_tables_panel(self, tables: list[str]) -> None:
-        # o separador do painel continua arrastavel; so ajusta na abertura do arquivo
+        # so na abertura do arquivo; o separador continua arrastavel (TABLES_DRAG_MIN..TABLES_DRAG_MAX, fit_tables_drag)
         self.resizeDocks([self.tables_dock], [self.tables_panel_width(tables)], Qt.Orientation.Horizontal)
+
+    def fit_tables_to_window(self) -> None:  # janela redimensionada: lista em LIST_MIN..LIST_MAX, arraste DRAG_MIN..MAX
+        margins = theme.SIDE + 2
+        self.tables_dock.setMinimumWidth(TABLES_DRAG_MIN + margins)
+        self.tables_dock.setMaximumWidth(tables_drag_width(self.width(), self.width()) + margins)
+        listed = tables_list_width(self.tables_dock.width() - margins, self.width()) + margins
+        if listed != self.tables_dock.width():
+            self.resizeDocks([self.tables_dock], [listed], Qt.Orientation.Horizontal)
 
     def _count_rows(self, manager: DBManager) -> None:
         # a lista e a 1a tabela nao esperam as contagens: a coluna Linhas se preenche depois, em segundo plano;
@@ -215,8 +235,7 @@ class Sidebar:
         if request_id != self._counts_request:
             return  # contagem de um arquivo ja fechado
         self.table_counts = counts  # type: ignore[assignment]
-        self._show_counts()
-        self._fit_tables_panel(self.table_order)  # o numero mais largo cabe sem rolagem
+        self._show_counts()  # a largura nao muda: a coluna Linhas ja guardava TABLES_ROWS_SAMPLE (como as outras 3)
 
     def _on_counts_error(self, request_id: int, message: str) -> None:
         if request_id == self._counts_request:  # a lista fica sem a coluna Linhas; o motivo fica no Log

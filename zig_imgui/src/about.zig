@@ -759,7 +759,9 @@ test "Z F28 F31 F10 F22 F57 F64: headers on the left, joined pair with one borde
 // matriz F12 F45 F46 F47 F48 F61 (Z): a lista abre larga o bastante, o teclado do ImGui ligado (setas, Tab ate o titulo,
 // Enter ou Espaco), a celula do Schema escolhida/copiada/menu pelo mesmo drawGrid, a largura arrastada vale ate trocar de tabela
 test "Z F12 F45 F46 F47 F48 F61: panel width by gridtools, keyboard navigation on, Schema grid shares the cell code" {
-    try std.testing.expect(std.mem.indexOf(u8, ui_src, "app.tables_w = dbm.gridtools.tablesPanelWidth(") != null);
+    // 1.5.3 (dono 14/12): a regra unica das 4 (gridtools.tablesListWidth), refeita quando a janela muda de largura
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "app.tables_w = gt.tablesListWidth(gt.tablesListNeeded(") != null);
+    try expectOrder("if (vp.*.WorkSize.x != app.tables_win_w) {", &.{ "const fit = gt.tablesListWidth(ig.igGetWindowWidth(), vp.*.WorkSize.x);", "widgets.shim_set_window_width(widgets.currentWindow(), fit);" });
     try std.testing.expect(std.mem.indexOf(u8, @embedFile("shim.c"), "ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;") != null);
     try expectOrder("pub fn columnHeader(", &.{ "ig.igTableHeader(label.ptr);", "ig.igIsItemFocused() and menuKey()" }); // titulo: item com foco, Enter ou Espaco o aciona
     try expectOrder("pub fn drawGrid(", &.{ "ImGuiTableFlags_Sortable", "selectable(\"##cell\", selected, 0)", "igIsKeyChordPressed_Nil(ig.ImGuiMod_Ctrl | ig.ImGuiKey_C)", "igBeginPopup(\"##copy\"" });

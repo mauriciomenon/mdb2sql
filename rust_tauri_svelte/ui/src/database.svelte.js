@@ -171,6 +171,7 @@ export function attachDatabase(s) {
       endOpening(); // abriu: nada mais a cancelar
       if (discarded) s.note('info', { key: 'status.discarded', values: { name: discarded } });
       s.tables = opened.tables;
+      s.fitTables(); // a lista de tabelas na largura do nome mais longo (regra unica nas 4, grid.js)
       s.tableRows = new Map();
       s.rowsRun++;
       s.openedPath = opened.path;

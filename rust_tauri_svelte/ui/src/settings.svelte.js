@@ -4,22 +4,32 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { tick } from 'svelte';
-import { enterIsOk, NAV_MIN_WIDTH } from './grid.js';
+import { enterIsOk, TABLES_LIST_PAD, TABLES_ROWS_SAMPLE, tablesDragWidth, tablesListWidth } from './grid.js';
 import { THEMES } from './menus.js';
 
 export function attachSettings(s) {
+  // a borda da lista de tabelas: TABLES_DRAG_MIN a TABLES_DRAG_MAX da janela, ate abrir outro arquivo (nada gravado)
   function startNavResize(e) {
     const x0 = e.clientX;
     const w0 = s.navWidth;
     // um soltar fora da janela pode nao chegar a pagina: o primeiro movimento sem o botao acaba o arraste (como o Go)
-    const move = (ev) => (ev.buttons ? (s.navWidth = Math.round(Math.min(Math.max(NAV_MIN_WIDTH, w0 + ev.clientX - x0), window.innerWidth / 2))) : up());
+    const move = (ev) => (ev.buttons ? (s.navWidth = tablesDragWidth(w0 + ev.clientX - x0, window.innerWidth)) : up());
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      s.saveSetting(s.NAV_WIDTH_KEY, String(s.navWidth));
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+  }
+
+  // ao abrir um arquivo: a largura do nome mais longo (com a estrela da favorita) e da coluna Linhas, na letra do app
+  function fitTables() {
+    const ctx = document.createElement('canvas').getContext?.('2d');
+    if (ctx) ctx.font = getComputedStyle(document.body).font;
+    const text = (t) => ctx?.measureText(t).width ?? 0;
+    const longest = Math.max(0, ...s.tables.map((n) => text(s.favorites.has(n) ? `★ ${n}` : n)));
+    const rows = Math.max(text(TABLES_ROWS_SAMPLE), text(s.t('tables.rows')));
+    s.navWidth = tablesListWidth(Math.ceil(longest + rows) + TABLES_LIST_PAD, window.innerWidth);
   }
 
   async function setTheme(index) {
@@ -106,5 +116,5 @@ export function attachSettings(s) {
     s.saveSetting(s.NULL_KEY, show ? 'on' : 'off');
   }
 
-  Object.assign(s, { setTheme, setLang, setDefaultScope, setDefaultMatch, applyTermPrefs, openPrefs, prefsKey, savePrefs, setShowNull, startNavResize });
+  Object.assign(s, { setTheme, setLang, setDefaultScope, setDefaultMatch, applyTermPrefs, openPrefs, prefsKey, savePrefs, setShowNull, startNavResize, fitTables });
 }

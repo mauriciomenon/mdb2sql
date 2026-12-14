@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import { groupDigits, LANGS, translate, translateN, type Lang, type T, type TN } from './i18n';
 import type { AppInfo, Column, DisplayWarning, Filter, Ignore, Job, LogEntry, Match, MenuName, Progress, QueryResult, Question, Row, Scope, TableHits, TermPrefs, TermsResult, Theme, View } from './types';
-import { clampLogHeight, ROW_LIMITS } from './logic';
+import { clampLogHeight, ROW_LIMITS, TABLES_LIST_MIN } from './logic';
 
 export function useAppState() {
   // the first paint speaks the default language (index.html, pt-BR), not English, until the saved one arrives
@@ -100,7 +100,7 @@ export function useAppState() {
   // the sidebar width, dragged at its right edge and saved (as Python and Zig): 160 px to half the window
   // 278 = the 16 px to the window edge + a 262 px list, the list width of the Tauri version (250 for the names and
   // the rows + the 12 px lane of the scroll bar)
-  const [navWidth, setNavWidth] = useState(278);
+  const [navWidth, setNavWidth] = useState(TABLES_LIST_MIN); // the table list itself (the panel adds TABLES_SIDE)
   // only: the table searched with Current table ('' = all of them), told in the summary
   const [termsRes, setTermsRes] = useState<{ res: TermsResult; contains: boolean; only: string } | null>(null);
   const [termsTable, setTermsTable] = useState('');

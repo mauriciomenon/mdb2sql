@@ -80,6 +80,7 @@ pub const App = struct {
     table_filter_wait: dbm.gridtools.Debounce = .{},
     filter_scratch: std.ArrayList(u8) = .empty, // nome de tabela em forma de busca (reaproveitado a cada quadro)
     tables_w: f32 = 0, // largura inicial do painel das tabelas (0 = calcular)
+    tables_win_w: f32 = 0, // largura da janela no quadro anterior: mudou, a lista volta para dentro dos limites
     opened: u32 = 0, // arquivos abertos na sessao (ID do painel das tabelas)
 
     // Access aberto = SQLite temporario. Fechar, abrir outro e Reabrir o apagam sem perguntar; so ao sair do programa,
@@ -400,16 +401,27 @@ pub const App = struct {
         const content_h = @max(ig.igGetFrameHeight() * 3, avail_h - log_h - (if (app.prefs.log_open) split_h + 2 * st.*.ItemSpacing.y else 0));
 
         if (!app.opening() and app.db.isOpen()) {
-            // painel das tabelas na largura do nome mais longo (ate 40% da janela; alem disso rola na horizontal,
-            // nada e cortado); um ID por arquivo aberto para a largura inicial valer de novo a cada arquivo
+            // lista de tabelas, regra unica nas 4 (gridtools.tablesListWidth): ao abrir o arquivo, o nome mais longo (com a
+            // estrela da favorita) e a coluna Linhas, de 262 px a 35% da janela; um ID por arquivo aberto para a largura
+            // inicial valer de novo a cada arquivo
+            const gt = dbm.gridtools;
             if (app.tables_w == 0) {
                 var longest: f32 = 0;
-                for (app.db.table_names) |n| longest = @max(longest, textWidth(n));
-                app.tables_w = dbm.gridtools.tablesPanelWidth(longest, textWidth("0000000"), st.*.CellPadding.x, 0, st.*.ScrollbarSize, vp.*.WorkSize.x); // 0: o painel sem moldura nem recuo (1.5.3)
+                for (app.db.table_names) |n| longest = @max(longest, textWidth(n) + (if (gt.isFavorite(app.favorites.items, n)) textWidth("\u{2605} ") else 0));
+                const rows_w = @max(textWidth(gt.tables_rows_sample), textWidth(tr("col_rows")));
+                app.tables_w = gt.tablesListWidth(gt.tablesListNeeded(longest, rows_w, st.*.CellPadding.x, st.*.ScrollbarSize), vp.*.WorkSize.x);
             }
             ig.igPushID_Int(@intCast(app.opened % 1_000_000));
             widgets.pushPanelBorder();
+            // o arraste da borda: tables_drag_min px a tables_drag_max da janela
+            ig.igSetNextWindowSizeConstraints(.{ .x = gt.tables_drag_min, .y = 0 }, .{ .x = gt.tablesDragWidth(vp.*.WorkSize.x, vp.*.WorkSize.x), .y = std.math.floatMax(f32) }, null, null);
             const tables = ig.igBeginChild_Str("##tables", .{ .x = app.tables_w, .y = content_h }, ig.ImGuiChildFlags_ResizeX, 0); // 1.5.3: sem a moldura externa (a lista tem a dela), como as outras 3
+            // janela redimensionada: a lista volta para dentro de 262 px..35% (o ResizeX guarda a largura do arraste)
+            if (vp.*.WorkSize.x != app.tables_win_w) {
+                const fit = gt.tablesListWidth(ig.igGetWindowWidth(), vp.*.WorkSize.x);
+                if (app.tables_win_w != 0 and fit != ig.igGetWindowWidth()) widgets.shim_set_window_width(widgets.currentWindow(), fit);
+                app.tables_win_w = vp.*.WorkSize.x;
+            }
             ig.igPopStyleColor(1);
             if (tables) app.drawTables();
             ig.igEndChild();

@@ -184,6 +184,22 @@ test('the SQL tab shows the empty result frame before a run, as wide as the SQL 
   expect(result && [result.left, result.right, result.top > box.bottom, result.height > 200].map((v) => (typeof v === 'number' ? Math.round(v) : v))).toEqual([Math.round(box.left), Math.round(box.right), true, true]);
 });
 
+// 1.5.3 (dono 14/12): a regra unica da lista de tabelas nas 4: o nome mais longo e a coluna Linhas, de 262 px ate 35% da
+// janela; a janela redimensionada volta a lista para dentro desses limites
+test('the table list fits the longest name, 262 px to 35% of the window, also after a resize', async () => {
+  await page.viewport(1200, 800);
+  const long = (dbPath) => ({ tables: ['ALPHA', `RANGER_${'X'.repeat(90)}`], path: dbPath, file: dbPath, source: 'DuckDB', converted: false, beside: null });
+  await openApp('en', { load_database: ({ dbPath }) => long(dbPath) });
+  const list = () => Math.round(document.querySelector('nav[aria-label]').getBoundingClientRect().width);
+  expect(list()).toBe(420);
+  await page.viewport(900, 800);
+  await until(() => list() === 315);
+  close();
+  await page.viewport(1280, 800);
+  await openApp('en'); // um nome curto: o minimo
+  expect(list()).toBe(262);
+});
+
 // 1.5.3 (revisao Opus e OpenCode 14/12): a contagem ao lado do Executar e a mesma nas 4 ("100+ rows, 3 columns" no
 // limite), na cor do texto (aqui era a apagada) e dentro da janela de 720 px
 test('the SQL count beside Run is the text color and stays inside a 720 px window', async () => {

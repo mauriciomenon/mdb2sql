@@ -31,8 +31,6 @@ type Settings struct {
 	TermScope     string `json:"termScope"`
 	TermKeepBlank bool   `json:"termKeepBlank"`
 	TermKeepDash  bool   `json:"termKeepDash"`
-	// the sidebar width in px, dragged at its edge (0: the default 260)
-	NavWidth int `json:"navWidth,omitempty"`
 	// SQLite or DuckDB saved from each Access file (lowercase path), so the same unchanged file opens it without converting
 	Converted map[string]SavedConversion `json:"converted,omitempty"`
 	// folders created beside Access files to hold their converted SQLite (no temporary folder could): the startup
@@ -93,12 +91,6 @@ func (a *App) SetTermPrefs(p TermPrefs) error {
 	}
 	a.settings.TermMatch, a.settings.TermScope = p.Match, p.Scope
 	a.settings.TermKeepBlank, a.settings.TermKeepDash = !p.IgnoreBlank, !p.IgnoreDash
-	return a.saveSettings()
-}
-
-// SetNavWidth: the sidebar width dragged at its edge (parity review 30/11)
-func (a *App) SetNavWidth(width int) error {
-	a.settings.NavWidth = max(width, 0)
 	return a.saveSettings()
 }
 

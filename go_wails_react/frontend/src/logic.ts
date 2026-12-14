@@ -48,7 +48,20 @@ export const sumRows = (hits: TableHits[]) => hits.reduce((n, h) => n + h.rows, 
 export const clipText = (text: string, windows = /Windows/.test(globalThis.navigator?.userAgent ?? '')) =>
   windows ? text.replace(/\r?\n/g, '\r\n') : text;
 export { groupDigits }; // the thousands mark (i18n.ts): every count passed to a text gets it
-export const clampNavWidth = (w: number) => Math.round(Math.min(Math.max(160, w), Math.max(160, window.innerWidth / 2)));
+// Table list on the left, one rule in the 4 versions (owner 14/12): on opening a file the list takes the width of the
+// longest name plus the Rows column, between TABLES_LIST_MIN px and TABLES_LIST_MAX of the window; a resized window
+// brings it back inside those limits; the border drag goes from TABLES_DRAG_MIN px to TABLES_DRAG_MAX of the window
+// and lasts until another file opens (nothing saved). A longer name scrolls sideways, whole.
+export const TABLES_LIST_MIN = 262;
+export const TABLES_LIST_MAX = 0.35;
+export const TABLES_DRAG_MIN = 160;
+export const TABLES_DRAG_MAX = 0.5;
+export const TABLES_ROWS_SAMPLE = '0.000.000'; // the Rows column holds a 7-digit count before the counts arrive (the 4)
+export const TABLES_SIDE = 16; // the .sidebar padding-left (Sidebar.css): the list is this far from the window edge
+export const tablesListWidth = (needed: number, win: number) =>
+  Math.round(Math.min(Math.max(TABLES_LIST_MIN, needed), Math.max(TABLES_LIST_MIN, win * TABLES_LIST_MAX)));
+export const tablesDragWidth = (w: number, win: number) =>
+  Math.round(Math.min(Math.max(TABLES_DRAG_MIN, w), Math.max(TABLES_DRAG_MIN, win * TABLES_DRAG_MAX)));
 
 // Table list with favorites (standard item 34): the favorite tables of the list first, in alphabetical order, then the
 // others as they were; a favorite name the open file does not have is simply not in the list

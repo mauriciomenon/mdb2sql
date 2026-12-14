@@ -195,7 +195,6 @@ type Bootstrap struct {
 	Theme       string    `json:"theme"`
 	Language    string    `json:"language"`
 	ShowNull    bool      `json:"showNull"`
-	NavWidth    int       `json:"navWidth"`
 	SearchScope string    `json:"searchScope"`
 	TermPrefs   TermPrefs `json:"termPrefs"`
 	// the Log lines of the startup, only in the first call: the events of Go sent before the UI listens would be lost
@@ -213,7 +212,6 @@ func (a *App) GetBootstrap() Bootstrap {
 		Theme:       s.Theme,
 		Language:    s.Language,
 		ShowNull:    s.ShowNull,
-		NavWidth:    s.NavWidth,
 		SearchScope: s.SearchScope,
 		TermPrefs:   a.termPrefs(),
 		Log:         lines,

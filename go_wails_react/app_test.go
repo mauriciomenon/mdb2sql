@@ -786,7 +786,7 @@ func TestGetBootstrap(t *testing.T) {
 	t.Setenv("APPDATA", t.TempDir())         // Windows
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // Linux
 	defer i18n.SetLang("en")
-	saved := Settings{Theme: "dark", Language: "pt-BR", ShowNull: true, NavWidth: 333, SearchScope: "table", TermMatch: "contains", TermScope: "table", TermKeepDash: true}
+	saved := Settings{Theme: "dark", Language: "pt-BR", ShowNull: true, SearchScope: "table", TermMatch: "contains", TermScope: "table", TermKeepDash: true}
 	data, _ := json.Marshal(saved)
 	if err := os.MkdirAll(filepath.Dir(settingsPath()), 0o755); err != nil {
 		t.Fatal(err)
@@ -802,7 +802,7 @@ func TestGetBootstrap(t *testing.T) {
 	app.startLog = []string{"3 converted files from an earlier session removed"}
 	app.displayWarn = &DisplayWarning{Text: "X11 unavailable; using Wayland.", Distro: "Debian", Command: "sudo apt install xwayland"}
 	want := Bootstrap{
-		Theme: "dark", Language: "pt-BR", ShowNull: true, NavWidth: 333, SearchScope: "table",
+		Theme: "dark", Language: "pt-BR", ShowNull: true, SearchScope: "table",
 		TermPrefs:   TermPrefs{Match: "contains", Scope: "table", IgnoreBlank: true, IgnoreDash: false},
 		Log:         app.startLog,
 		Display:     app.displayWarn,
@@ -818,7 +818,8 @@ func TestGetBootstrap(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := slices.Sorted(maps.Keys(fields))
-	if want := []string{"display", "language", "log", "navWidth", "searchScope", "showNull", "startupPath", "termPrefs", "theme"}; !slices.Equal(names, want) {
+	// 1.5.3 (owner 14/12): the table list width is no longer saved (it fits each opened file)
+	if want := []string{"display", "language", "log", "searchScope", "showNull", "startupPath", "termPrefs", "theme"}; !slices.Equal(names, want) {
 		t.Fatalf("JSON fields %q, App.tsx reads %q", names, want)
 	}
 	// a second call (StrictMode in development): the same settings, the startup Log lines already given

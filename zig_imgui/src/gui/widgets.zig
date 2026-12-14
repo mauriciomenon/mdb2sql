@@ -8,6 +8,8 @@ const ig = @import("cimgui");
 extern fn shim_current_window() *anyopaque;
 extern fn shim_window_max_x(w: *anyopaque) f32;
 extern fn shim_set_window_max_x(w: *anyopaque, x: f32) void;
+pub extern fn shim_set_window_width(w: *anyopaque, x: f32) void;
+pub const currentWindow = shim_current_window;
 const dbm = @import("db");
 const i18n = dbm.i18n;
 const tr = i18n.tr;

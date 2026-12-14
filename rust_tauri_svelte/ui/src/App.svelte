@@ -26,6 +26,7 @@
   import { attachExporting } from './exporting.svelte.js';
   import { attachCommands } from './commands.svelte.js';
   import { attachDialogs } from './dialogs.svelte.js';
+  import { tablesListWidth } from './grid.js';
 
   // o estado da tela (state.svelte.js) e os fluxos de cada modulo, que entram nele: s.<nome>
   const s = new AppState();
@@ -157,7 +158,8 @@
   {/if}
 </div>
 
-<svelte:window onclick={() => ((s.openMenu = null), (s.contextMenu = null))} onkeydown={s.shortcut} onfocusin={s.keepFocus} />
+<!-- janela redimensionada: a lista de tabelas volta para dentro de TABLES_LIST_MIN..TABLES_LIST_MAX (grid.js) -->
+<svelte:window onclick={() => ((s.openMenu = null), (s.contextMenu = null))} onkeydown={s.shortcut} onfocusin={s.keepFocus} onresize={() => (s.navWidth = tablesListWidth(s.navWidth, innerWidth))} />
 
 <style>
   /* NIVEL BASICO: Cores em variaveis; o tema (Settings > Theme) troca o esquema da janela. --accent: destaque cheio

@@ -2343,27 +2343,28 @@ test('a value an old version left in the WebView storage moves to the settings f
   }
 });
 
-// a lateral: largura do arquivo de configuracoes (160 px no minimo, 262 sem valor), arrastada pela borda e gravada; sem o
-// rotulo "Tabelas (x/y)" sobre o filtro
-test('sidebar: width from the settings file, dragged by its border and saved', async () => {
+// a lateral (1.5.3, dono 14/12: regra unica nas 4, grid.js): a largura do arquivo aberto (262 px no minimo), nunca a
+// gravada; arrastada pela borda (160 px a metade da janela) ate abrir outro arquivo, sem gravar; sem o rotulo
+// "Tabelas (x/y)" sobre o filtro
+test('sidebar: width of the opened file, never a saved one, dragged by its border without saving', async () => {
   window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.navWidth': '90' };
   await openApp();
   const nav = screen.getByRole('navigation', { name: 'Table list' });
-  expect(nav.style.width).toBe('160px');
+  expect(nav.style.width).toBe('262px');
   expect(nav.querySelector('label')).toBeNull();
   const border = screen.getByRole('separator', { name: 'Table list' });
-  await fireEvent.pointerDown(border, { clientX: 160 });
-  await fireEvent.pointerMove(window, { clientX: 260, buttons: 1 });
-  expect(nav.style.width).toBe('260px');
-  await fireEvent.pointerUp(window, { clientX: 260 });
-  expect(last('save_setting')).toEqual({ key: 'mdb2sql.navWidth', value: '260' });
+  await fireEvent.pointerDown(border, { clientX: 262 });
+  await fireEvent.pointerMove(window, { clientX: 362, buttons: 1 });
+  expect(nav.style.width).toBe('362px');
+  await fireEvent.pointerUp(window, { clientX: 362 });
+  expect(last('save_setting')?.key).not.toBe('mdb2sql.navWidth');
   await fireEvent.pointerMove(window, { clientX: 400, buttons: 1 });
-  expect(nav.style.width).toBe('260px'); // soltou: a borda nao segue mais
+  expect(nav.style.width).toBe('362px'); // soltou: a borda nao segue mais
   // soltou fora da janela (sem pointerup): o primeiro movimento sem o botao acaba o arraste, como no Go
-  await fireEvent.pointerDown(border, { clientX: 260 });
+  await fireEvent.pointerDown(border, { clientX: 362 });
   await fireEvent.pointerMove(window, { clientX: 300 });
   await fireEvent.pointerMove(window, { clientX: 350, buttons: 1 });
-  expect(nav.style.width).toBe('260px');
+  expect(nav.style.width).toBe('362px');
 });
 
 // a lista das pastas de sobras (mdb2sql.tempDirs) so e apagada quando existe

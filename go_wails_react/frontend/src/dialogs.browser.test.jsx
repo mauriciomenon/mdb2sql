@@ -281,6 +281,24 @@ describe('dialog layout in Edge', () => {
     expect(look).toEqual(['none', 'rgb(255, 255, 255)', 'rgb(134, 144, 160)', '2px', 'none', 'rgb(134, 144, 160)', '50%']);
   });
 
+  // 1.5.3 (owner 14/12): one table list rule in the 4 versions: the longest name and the Rows column, from 262 px up to
+  // 35% of the window; a resized window brings the list back inside those limits
+  it('fits the table list to the longest name, 262 px to 35% of the window, also after a resize', async () => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    await page.viewport(1200, 800);
+    mount('en', { LoadDatabase: async () => ['RANGER_SOACCU', `RANGER_${'X'.repeat(90)}`] });
+    await open(t);
+    const list = () => Math.round(document.querySelector('.sidebar ul').getBoundingClientRect().width);
+    await waitFor(() => expect(list()).toBe(420));
+    await page.viewport(900, 800);
+    await waitFor(() => expect(list()).toBe(315));
+    cleanup();
+    mount('en'); // one short name: the minimum
+    await open(t);
+    await waitFor(() => expect(list()).toBe(262));
+    await page.viewport(1280, 800);
+  });
+
   // 1.5.3 (cubic, PR 34): the status bar menu measured inside the window like the other context menus (it kept a fixed
   // 220 px margin, wider than its 150 px box, and opened far from a click near the right edge)
   it('opens the status bar menu above a click near the right edge, 4 px from that edge', async () => {

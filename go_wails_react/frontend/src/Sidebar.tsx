@@ -1,8 +1,12 @@
 // Table list
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import './Sidebar.css';
 import type { AppCtx } from './App';
-import { clampNavWidth, dragFrom, favoritesFirst, filterNames } from './logic';
+import { dragFrom, favoritesFirst, filterNames, TABLES_ROWS_SAMPLE, tablesDragWidth, tablesListWidth } from './logic';
+
+// the list around its two columns: 10 px on each side of each cell (Sidebar.css), the 1 px line between them, the 2 px
+// frame and the 12 px lane of the thin scroll bar (App.css), always kept, as Python and Zig
+const TABLES_LIST_PAD = 4 * 10 + 1 + 2 + 12;
 import { arrowKeys } from './Menu';
 
 // the table list by keyboard, as Tauri: Up/Down (Home/End) open the next table, the focus goes with it
@@ -11,18 +15,29 @@ const listKeys = arrowKeys('.table-item', 'ArrowUp', 'ArrowDown');
 // the table list: filter, favorites first, row counts, width dragged at the right edge
 export function Sidebar({ app }: { app: AppCtx }) {
   const { counts, favorites, filter, limit, navWidth, num, selectedTable, setFilter, setMenu, setNavWidth } = app;
-  const { setOpenMenu, setTableFilter, t, tableFilter, tables, tn, fail, loadTable } = app;
+  const { setOpenMenu, setTableFilter, t, tableFilter, tables, tn, loadTable } = app;
   function startNavResize(e: React.MouseEvent) {
     const w0 = navWidth;
-    let w = w0;
-    dragFrom(e, (dx) => setNavWidth((w = clampNavWidth(w0 + dx))), () => window.go?.main?.App?.SetNavWidth?.(w).catch(fail));
+    dragFrom(e, (dx) => setNavWidth(tablesDragWidth(w0 + dx, window.innerWidth)));
   }
+  // on opening a file: the width of the longest name (with the favorite star) and of the Rows column, measured in the
+  // font of the list
+  const listRef = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (!listRef.current || tables.length === 0) return;
+    const ctx = document.createElement('canvas').getContext?.('2d');
+    if (ctx) ctx.font = getComputedStyle(listRef.current).font;
+    const text = (s: string) => ctx?.measureText(s).width ?? 0;
+    const longest = Math.max(...tables.map((n) => text(favorites.has(n) ? `★ ${n}` : n)));
+    const rows = Math.max(text(TABLES_ROWS_SAMPLE), text(t('sidebar.rows')));
+    setNavWidth(tablesListWidth(Math.ceil(longest + rows) + TABLES_LIST_PAD, window.innerWidth));
+  }, [tables]); // eslint-disable-line react-hooks/exhaustive-deps -- only a newly opened file sets the width
   const visibleTables = useMemo(() => {
     return favoritesFirst(filterNames(tables, tableFilter), favorites);
   }, [tables, tableFilter, favorites]);
   return (
     <nav className="sidebar" aria-label={t('sidebar.label')}>
-      {/* the right edge drags the width (as Python and Zig), saved */}
+      {/* the right edge drags the width until another file opens (as the other 3; nothing saved) */}
       <div className="nav-resize" role="separator" aria-orientation="vertical" aria-label={t('sidebar.label')} onMouseDown={startNavResize} />
       <input
         type="search"
@@ -34,7 +49,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         onKeyDown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && setTableFilter(filter)}
         disabled={tables.length === 0}
       />
-      <ul onKeyDown={listKeys} aria-describedby={tables.length > 0 ? 'table-head' : undefined}>
+      <ul ref={listRef} onKeyDown={listKeys} aria-describedby={tables.length > 0 ? 'table-head' : undefined}>
         {/* as Zig: the table name and its row count; the titles inside the list, lined up with its two columns (a screen
             reader hears them as the description of the list, as Tauri, not as an item) */}
         {tables.length > 0 && (

@@ -246,9 +246,9 @@ test('scroll bars are thin, without arrows, in the measured colors of the Python
   assert.ok(style.includes('\n::-webkit-scrollbar-thumb:horizontal:hover {\n  border-top-width: 0;\n}'));
   assert.ok(style.includes('\n::-webkit-scrollbar-corner {\n  background: transparent;\n}'));
   assert.doesNotMatch(style, /::-webkit-scrollbar-button/), assert.match(source('./Grid.svelte'), /overflow-x: scroll;/); // sem setas (PR 32); barra horizontal sempre (dono 09/12)
-  // o trilho ocupa 12 px dentro da lista de tabelas: a largura padrao dela soma esses 12 px (250 + 12), senao a
-  // coluna Rows ficava cortada e aparecia a barra horizontal
-  assert.ok(source('./state.svelte.js').includes('Number(this.loadSetting(this.NAV_WIDTH_KEY)) || 262));'));
+  // o trilho ocupa 12 px dentro da lista de tabelas: a largura dela soma esses 12 px (o minimo e 250 + 12), senao a
+  // coluna Rows ficava cortada e aparecia a barra horizontal (1.5.3: regra unica nas 4, sem largura gravada)
+  assert.ok(source('./grid.js').includes('export const TABLES_LIST_MIN = 262;') && source('./grid.js').includes('+ 12;'));
   // as propriedades padrao desligariam as regras acima
   for (const file of readdirSync(new URL('.', import.meta.url)).filter((f) => /\.(svelte|css)$/.test(f))) assert.doesNotMatch(source(`./${file}`), /scrollbar-(width|color):/, file);
 });

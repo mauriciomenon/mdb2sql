@@ -2235,7 +2235,7 @@ def test_column_headers_and_table_names_are_not_cut(qtbot, tmp_path: Path) -> No
 def test_tables_panel_fits_the_name_and_the_rows_column(qtbot, tmp_path: Path, real_font) -> None:
     # cubic 4906793615 (PR 32): o painel somava 12 px de margens, mas tem SIDE + 6 (sidebar.py:67): faltavam 6 px
     import duckdb
-
+    from ui.sidebar import tables_list_width as fit
     db_file = tmp_path / "many.duckdb"
     with duckdb.connect(str(db_file)) as conn:  # 60 tabelas: a lista tem barra de rolagem vertical
         for i in range(60):
@@ -2251,8 +2251,9 @@ def test_tables_panel_fits_the_name_and_the_rows_column(qtbot, tmp_path: Path, r
     assert theme.SIDE + 262 + 2 < needed < round(win.width() * 0.35)  # nem o minimo nem o teto: vale a soma
     qtbot.waitUntil(lambda: abs(win.tables_dock.width() - needed) <= 1, timeout=3000)
     assert tree.verticalScrollBar().isVisible() and tree.horizontalScrollBar().maximum() == 0
-    rows = max(tree.sizeHintForColumn(1), tree.header().sectionSizeHint(1))
-    assert tree.header().sectionSize(1) >= rows  # coluna Linhas inteira
+    assert tree.header().sectionSize(1) >= max(tree.sizeHintForColumn(1), tree.header().sectionSizeHint(1))  # Linhas inteira
+    win.resize(640, win.height())  # 1.5.3 (dono 14/12): janela menor, a lista volta para 262 px..35% (regra das 4)
+    qtbot.waitUntil(lambda: win.tables_dock.width() == fit(needed - theme.SIDE - 2, win.width()) + theme.SIDE + 2, timeout=3000)
 
 
 def test_the_grid_title_stripes_and_lines_go_to_the_edge(qtbot, window: MainWindow) -> None:

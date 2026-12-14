@@ -369,13 +369,11 @@ describe('App IPC flow', () => {
     // review 30/11: Rows and Columns only in the Data tab (as Python and Zig)
     expect(screen.getByRole('button', { name: 'Columns' })).toBeInTheDocument(); fireEvent.click(screen.getByRole('tab', { name: 'Schema' })); expect(screen.queryByRole('button', { name: 'Columns' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: /Rows/ })).toBeNull(); fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
-    // the sidebar edge drags its width, saved when the mouse is released
-    const SetNavWidth = vi.fn(async () => {});
-    window.go.main.App.SetNavWidth = SetNavWidth;
+    // the sidebar edge drags its width until another file opens (1.5.3, owner 14/12: nothing saved, as the other 3)
     // 1.5.2: the list starts 262 px wide as the Tauri version: 250 for the names and the rows plus the 12 px lane of
     // the thin scroll bar, which cut the Rows column (278 with its 16 px to the window edge; it was 260)
     expect(document.querySelector('.app').style.gridTemplateColumns).toBe('278px minmax(0, 1fr)'); fireEvent.mouseDown(document.querySelector('.nav-resize'), { clientX: 278 }); fireEvent.mouseMove(window, { clientX: 320, buttons: 1 });
-    fireEvent.mouseUp(window); expect(SetNavWidth).toHaveBeenCalledWith(320); expect(document.querySelector('.app').style.gridTemplateColumns).toBe('320px minmax(0, 1fr)');
+    fireEvent.mouseUp(window); expect(window.go.main.App.SetNavWidth).toBeUndefined(); expect(document.querySelector('.app').style.gridTemplateColumns).toBe('320px minmax(0, 1fr)');
     // review 30/11: the tabs in their own line above the bar, as the other three
     expect(parts()).toEqual(['view-tabs', 'content-bar', 'table-container', 'info']);
     const bar = content.querySelector('.content-bar');
@@ -809,7 +807,8 @@ describe('App IPC flow', () => {
     expect(GetBootstrap).toHaveBeenCalledTimes(1);
     for (const name of before) expect(old[name], name).not.toHaveBeenCalled();
     expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(document.querySelector('.app').style.gridTemplateColumns).toBe('333px minmax(0, 1fr)');
+    // 1.5.3 (owner 14/12): a navWidth left in an old settings file is ignored; the list fits the opened file
+    expect(document.querySelector('.app').style.gridTemplateColumns).toBe('278px minmax(0, 1fr)');
     expect(await screen.findByText('NULL')).toBeInTheDocument(); // Show NULL
     expect(screen.getByRole('radio', { name: pt('scope.table') })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByRole('button', { name: pt('log.expand') }));

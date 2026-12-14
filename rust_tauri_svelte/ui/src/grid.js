@@ -78,7 +78,22 @@ export const groupDigits = (n, lang) => Number(n).toLocaleString(lang, { useGrou
 // largura comum dos botoes (secao 22): o maior texto nos 3 idiomas + 32 px com a borda, como Python, Go e o mockup v8
 export const sameButtonWidth = (textWidths) => Math.ceil(Math.max(0, ...textWidths)) + 32;
 
-export const NAV_MIN_WIDTH = 160; // a lateral mais estreita, arrastada ou gravada (px; 1.5.3: um lugar so)
+// Lista de tabelas da esquerda, a mesma regra nas 4 (dono 14/12): ao abrir o arquivo, a largura do nome mais longo e
+// da coluna Linhas, entre TABLES_LIST_MIN px e TABLES_LIST_MAX da janela; a janela redimensionada volta a lista para
+// dentro desses limites; o arraste da borda vai de TABLES_DRAG_MIN px a TABLES_DRAG_MAX da janela e vale ate abrir
+// outro arquivo (nada gravado). Nome maior rola de lado, inteiro.
+export const TABLES_LIST_MIN = 262;
+export const TABLES_LIST_MAX = 0.35;
+export const TABLES_DRAG_MIN = 160;
+export const TABLES_DRAG_MAX = 0.5;
+export const TABLES_ROWS_SAMPLE = '0.000.000'; // a coluna Linhas guarda uma contagem de 7 digitos antes das contagens (as 4)
+// em volta das duas colunas: 10 px de cada lado de cada celula (Sidebar.svelte), a linha de 1 px entre elas, a moldura
+// de 2 px e o trilho de 12 px da barra fina (app.css), sempre reservado, como Python e Zig
+export const TABLES_LIST_PAD = 4 * 10 + 1 + 2 + 12;
+export const tablesListWidth = (needed, win) =>
+  Math.round(Math.min(Math.max(TABLES_LIST_MIN, needed), Math.max(TABLES_LIST_MIN, win * TABLES_LIST_MAX)));
+export const tablesDragWidth = (w, win) =>
+  Math.round(Math.min(Math.max(TABLES_DRAG_MIN, w), Math.max(TABLES_DRAG_MIN, win * TABLES_DRAG_MAX)));
 
 // NIVEL BASICO: Modelos da aba SQL (1.5.0), o mesmo SQL nas 4 versoes: 7 consultas so de leitura com a tabela aberta
 // {t} e a 1a coluna dela {c}; a chave e a do rotulo no catalogo. CAST(... AS VARCHAR): ILIKE numa coluna numerica da

@@ -9,6 +9,9 @@
 ImGuiWindow *shim_current_window(void) { return igGetCurrentWindow(); }
 float shim_window_max_x(const ImGuiWindow *w) { return w->DC.CursorMaxPos.x; }
 void shim_set_window_max_x(ImGuiWindow *w, float x) { w->DC.CursorMaxPos.x = x; }
+// A largura de um filho com ImGuiChildFlags_ResizeX: o BeginChild so aplica o tamanho na primeira vez (depois vale o
+// arraste); a lista de tabelas volta para dentro dos limites dela quando a janela muda (regra das 4, 1.5.3)
+void shim_set_window_width(ImGuiWindow *w, float x) { w->Size.x = x; w->SizeFull.x = x; }
 // A margem dos lados das celulas da tabela em desenho (a do estilo no BeginTable: dono 10/12, 5 px nas grades)
 float shim_table_cell_padding_x(void) {
     const ImGuiTable *table = igGetCurrentTable();

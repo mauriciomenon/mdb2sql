@@ -5,7 +5,7 @@
 import { useEffect, useRef } from 'react';
 import './App.css';
 import { LANGS, translate } from './i18n';
-import { clampNavWidth, SCOPES, TYPING_PAUSE, VIEWS } from './logic';
+import { SCOPES, TABLES_SIDE, tablesListWidth, TYPING_PAUSE, VIEWS } from './logic';
 import { useAppState } from './state';
 import { LogPanel, StatusBar, useStatus } from './StatusBar';
 import { useSettings } from './Preferences';
@@ -129,6 +129,13 @@ function App() {
     return () => window.runtime?.OnFileDropOff?.();
   }, []);
 
+  // a resized window brings the table list back inside its limits (TABLES_LIST_MIN..TABLES_LIST_MAX), as the other 3
+  useEffect(() => {
+    const fit = () => setNavWidth((w) => tablesListWidth(w, window.innerWidth));
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [setNavWidth]);
+
   // startup, one call to Go (GetBootstrap): saved settings, theme and language, then the file from the command line or
   // MDB2SQL_DB_PATH
   useEffect(() => {
@@ -139,7 +146,6 @@ function App() {
         if (!b) return;
         if (b.theme) setThemeState(b.theme);
         setShowNull(b.showNull === true);
-        if (b.navWidth > 0) setNavWidth(clampNavWidth(b.navWidth));
         if (SCOPES.includes(b.searchScope)) {
           defaultScopeRef.current = b.searchScope;
           setDefaultScope(b.searchScope);
@@ -262,7 +268,7 @@ function App() {
   };
 
   return (
-    <div className="app" ref={appRef} style={{ gridTemplateColumns: `${navWidth}px minmax(0, 1fr)` }}>
+    <div className="app" ref={appRef} style={{ gridTemplateColumns: `${navWidth + TABLES_SIDE}px minmax(0, 1fr)` }}>
       <TopBar app={app} />
 
       <Sidebar app={app} />

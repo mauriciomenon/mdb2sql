@@ -2,7 +2,7 @@
 // marcas, termos, SQL, log e barra de status, cada uma um campo com o mesmo $state/$derived de antes, e as
 // configuracoes gravadas e o log (metodos). Um AppState por App: os testes montam o App muitas vezes
 import { invoke } from '@tauri-apps/api/core';
-import { favoritesFirst, importantEntry, fold, gridRows, hasAllWords, NAV_MIN_WIDTH, parseTerms, searchWords, statusLine, groupDigits, termLines, unreadEntries, visibleColumns } from './grid.js';
+import { favoritesFirst, importantEntry, fold, gridRows, hasAllWords, parseTerms, TABLES_LIST_MIN, searchWords, statusLine, groupDigits, termLines, unreadEntries, visibleColumns } from './grid.js';
 import { LANGS, describe, translator } from './i18n.js';
 import { LIMITS } from './menus.js';
 
@@ -144,9 +144,8 @@ export class AppState {
   askDialog;
   prefsDialog; // Preferencias (da aba ou de Configuracoes), secao 22
   sameWidth = $state('');
-  // largura da lateral (arrastada na borda, gravada): 160 px a metade da janela; sem valor, 250 + os 12 px do trilho
-  NAV_WIDTH_KEY = 'mdb2sql.navWidth';
-  navWidth = $state(Math.max(NAV_MIN_WIDTH, Number(this.loadSetting(this.NAV_WIDTH_KEY)) || 262));
+  // largura da lista de tabelas (grid.js, regra unica nas 4): a do arquivo aberto (fitTables), nada gravado
+  navWidth = $state(TABLES_LIST_MIN);
   pairWidth = $state('');
   question = $state.raw(null); // pergunta aberta: { title, text, x, buttons: [{ id, label, primary, right }], resolve }
   quitting = false; // a pergunta de sair (ou o Salvar dela) esta em andamento

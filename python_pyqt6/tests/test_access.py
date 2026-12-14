@@ -145,15 +145,12 @@ def test_odbc_reader_uses_one_cursor_and_closes_it(monkeypatch, tmp_path: Path, 
     assert (fake.opened, fake.closed, fake.connection_closed) == (1, 1, True)
 
 
-@pytest.mark.parametrize(
-    ("forced", "odbc", "mdbtools", "expected"),
-    [
+@pytest.mark.parametrize(("forced", "odbc", "mdbtools", "expected"), [
         ("", True, True, "odbc"),
         ("", False, True, "mdbtools"),
         ("mdbtools", True, True, "mdbtools"),
         ("ODBC", False, True, "odbc"),  # forcado: o erro de driver ausente aparece ao abrir
-    ],
-)
+    ])
 def test_access_reader_order(monkeypatch, tmp_path, forced, odbc, mdbtools, expected) -> None:
     monkeypatch.setenv("MDB2SQL_ACCESS_READER", forced)
     monkeypatch.setattr(access, "odbc_available", lambda: odbc)
