@@ -371,7 +371,7 @@ pub fn csvNames(a: std.mem.Allocator, names: []const []const u8) ![][]const u8 {
     const out = try a.alloc([]const u8, names.len);
     for (names, 0..) |n, i| {
         const clean = try a.dupe(u8, n);
-        for (clean) |*ch| if (ch.* < 0x20 or std.mem.indexOfScalar(u8, "<>:\"/\\|?*", ch.*) != null) {
+        for (clean) |*ch| if (@import("settings.zig").badFileChar(ch.*)) {
             ch.* = '_';
         };
         var base = std.mem.trimEnd(u8, clean, " .");

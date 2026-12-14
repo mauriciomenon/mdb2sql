@@ -313,9 +313,15 @@ pub fn suggest(buf: []u8, dir: []const u8, name: []const u8) []const u8 {
 }
 
 // Nome de arquivo seguro a partir de um nome de tabela (sem \ / : * ? " < > |)
+// Um caractere que o Windows recusa num nome de arquivo: \ / : * ? " < > | e os de controle (U+0000-U+001F); o nome
+// sugerido ao salvar e os .csv da exportacao em pasta o trocam por "_" (1.5.3: uma regra so)
+pub fn badFileChar(ch: u8) bool {
+    return ch < 0x20 or std.mem.indexOfScalar(u8, "\\/:*?\"<>|", ch) != null;
+}
+
 pub fn fileName(buf: []u8, base: []const u8, ext: []const u8) []const u8 {
     var w: Io.Writer = .fixed(buf);
-    for (base[0..@min(base.len, 150)]) |ch| w.writeByte(if (std.mem.indexOfScalar(u8, "\\/:*?\"<>|", ch) != null or ch < 0x20) '_' else ch) catch break;
+    for (base[0..@min(base.len, 150)]) |ch| w.writeByte(if (badFileChar(ch)) '_' else ch) catch break;
     w.writeAll(ext) catch {};
     return w.buffered();
 }
@@ -347,14 +353,16 @@ pub fn isLight(theme: Theme, gtk_theme: []const u8) bool {
 
 const t = std.testing;
 
+// As variaveis de ambiente de um teste (nome, valor); 1.5.3: uma para os testes de pastas
+const Env = struct {
+    kv: []const [2][]const u8,
+    pub fn get(e: @This(), k: []const u8) ?[]const u8 {
+        for (e.kv) |p| if (std.mem.eql(u8, p[0], k)) return p[1];
+        return null;
+    }
+};
+
 test "settings folder: APPDATA on Windows, Application Support on macOS (as Go), XDG or ~/.config on Linux" {
-    const Env = struct {
-        kv: []const [2][]const u8,
-        pub fn get(e: @This(), k: []const u8) ?[]const u8 {
-            for (e.kv) |p| if (std.mem.eql(u8, p[0], k)) return p[1];
-            return null;
-        }
-    };
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -434,13 +442,6 @@ test "default folder of the save dialog" {
 }
 
 test "1.5.1: File > Open starts in the folder of the preferences; without it (or gone), in Downloads; else in home" {
-    const Env = struct {
-        kv: []const [2][]const u8,
-        pub fn get(e: @This(), k: []const u8) ?[]const u8 {
-            for (e.kv) |p| if (std.mem.eql(u8, p[0], k)) return p[1];
-            return null;
-        }
-    };
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -479,12 +480,7 @@ test "1.5.1: Downloads from the system: the known folder on Windows, XDG_DOWNLOA
     try t.expect(try xdgDownloads(a, "", "/home/u") == null);
     // no Windows a pasta conhecida Downloads existe
     if (builtin.os.tag == .windows) {
-        const Env = struct {
-            pub fn get(_: @This(), _: []const u8) ?[]const u8 {
-                return null;
-            }
-        };
-        const sys = systemDownloads(a, t.io, Env{}) orelse return error.TestUnexpectedResult;
+        const sys = systemDownloads(a, t.io, Env{ .kv = &.{} }) orelse return error.TestUnexpectedResult;
         var d = try Io.Dir.cwd().openDir(t.io, sys, .{});
         d.close(t.io);
     }
