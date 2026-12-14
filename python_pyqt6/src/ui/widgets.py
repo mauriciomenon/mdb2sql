@@ -268,6 +268,12 @@ class TabBar(QTabBar):
         size.setHeight(self.tab_height)
         return size
 
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt)
+        # a linha tenue embaixo das abas ate a borda, como Go e Rust (a da folha, QTabWidget::pane, nao vale no
+        # documentMode); o traco da escolhida fica por cima
+        QPainter(self).fillRect(0, self.height() - 1, self.width(), 1, self.palette().color(QPalette.ColorRole.Mid))
+        super().paintEvent(event)
+
 
 class SortHeader(QHeaderView):
     """Titulos das colunas que o Tab alcanca (igual nas 4): Esquerda/Direita escolhem a coluna, Enter ou Espaco

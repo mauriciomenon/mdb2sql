@@ -10,7 +10,7 @@ from typing import Any, Callable
 
 from PyQt6.QtCore import QEvent, Qt, QThreadPool, QTimer
 from PyQt6.QtGui import QAction, QGuiApplication, QIcon
-from PyQt6.QtWidgets import QLabel, QLineEdit, QMainWindow, QMenu, QPushButton, QStackedWidget, QTabWidget, QWidget
+from PyQt6.QtWidgets import QLabel, QLineEdit, QMainWindow, QMenu, QPushButton, QStackedWidget, QStyle, QTabWidget, QWidget
 
 from backend import temp_store
 from backend.db_manager import DBManager
@@ -157,6 +157,7 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         self.tabs = QTabWidget()
         self.tabs.setTabBar(TabBar(TAB_HEIGHT))
         self.tabs.setDocumentMode(True)
+        self.tabs.tabBar().setDrawBase(False)  # 1.5.3: a caixa fraca do windows11 em volta das abas (TabBar faz a linha)
         self.tabs.addTab(self._create_data_page(), "")
         self.tabs.addTab(self.schema_table, "")
         self._t(lambda text: self.tabs.setTabText(0, text), "tab.data")
@@ -205,7 +206,10 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         self.empty_label.setEnabled(False)  # texto esmaecido pela paleta do sistema
 
         self.stack = QStackedWidget()
-        self.stack.setContentsMargins(0, theme.TIGHT, theme.SIDE, 0)  # dono 10/12: 4 px entre a barra de cima e as abas (eram 8)
+        # dono 10/12: 4 px entre a barra de cima e as abas; 1.5.3: as 4 abas a 16 px da lista (os 2 dela + o separador do
+        # dock: 6 px no Fusion, 4 no windows11) e a SIDE da borda, como Go, Rust e Zig; as paginas sem margem dos lados
+        separator = self.style().pixelMetric(QStyle.PixelMetric.PM_DockWidgetSeparatorExtent, None, self)
+        self.stack.setContentsMargins(theme.SIDE - 2 - separator, theme.TIGHT, theme.SIDE, 0)
         self.stack.addWidget(self.empty_label)
         self.stack.addWidget(self.tabs)
         self.setCentralWidget(self.stack)

@@ -154,7 +154,7 @@ class TermsTab:
         content = QWidget()
         layout = QVBoxLayout(content)
         # mockup v8: 15 px entre as abas e o rotulo (a linha de 1 px embaixo das abas + 14)
-        layout.setContentsMargins(8, 15, 8, 8)
+        layout.setContentsMargins(0, 15, 0, 8)
         layout.setSpacing(6)
         # a linha tenue (a divisoria) com 4 px vazios de cada lado: 10 px ate o vizinho, com o espacamento de 6
         boxes = [self.terms_edit, results, self.not_found_edit]

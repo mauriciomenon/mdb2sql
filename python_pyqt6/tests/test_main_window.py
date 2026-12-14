@@ -410,7 +410,7 @@ def test_data_tab_has_one_line_then_filters_grid_and_table_line(qtbot, window: M
     # o texto ocupa so a largura dele (e ainda quebra a linha na janela estreita)
     window.info_label.setText("people: rows 1 to 3 of 3")
     assert window.info_label.wordWrap() and window.info_label.maximumWidth() == (
-        window.info_label.fontMetrics().horizontalAdvance("people: rows 1 to 3 of 3") + 6 + 6 + 4)
+        window.info_label.fontMetrics().horizontalAdvance("people: rows 1 to 3 of 3") + 0 + 6 + 4)  # 1.5.3: 0 a esquerda (na borda da grade)
     # botoes com aparencia de texto (seta do Log, Copiar tudo, Cancelar da abertura): sem caixa no tema do app
     assert "QToolButton[autoRaise=\"true\"] { background: transparent; border: none;" in theme.SHEET.replace("{{", "{")
     assert all(getattr(window, n).autoRaise() for n in ("log_toggle", "log_collapse", "log_copy_button", "open_cancel"))
@@ -714,6 +714,33 @@ def test_top_strip_has_the_mockup_v8_positions(window: MainWindow) -> None:
     assert box(tabs)[0] == 82 and {tabs.tabRect(i).height() for i in range(tabs.count())} == {33}  # dono 10/12: 4 px (eram 8)
     assert box(window.terms_label) == (130, 20)
     assert (box(window.terms_edit)[0], window.terms_edit.height()) == (156, window.not_found_edit.height())  # dono 13/12: partes iguais
+
+
+def test_the_four_tabs_start_16_px_after_the_list_and_end_at_the_side(qtbot, people_db: Path, real_font) -> None:
+    # 1.5.3: Dados, Schema e SQL comecavam 7 px depois da lista (a pesquisa e o SQL 13) e a Pesquisa Avancada 14 no exe;
+    # Go, Rust e Zig: 16, e o fim a SIDE da borda. No Fusion e no windows11 (o do exe: o separador do dock tem 4 px)
+    theme.apply(False)  # a folha do exe (o theme_untouched devolve)
+    for style in ("Fusion", "windows11") if sys.platform == "win32" else ("Fusion",):
+        QApplication.setStyle(style)
+        win = MainWindow()
+        qtbot.addWidget(win)
+        win.resize(1280, 800)
+        win.show()
+        win.open_database(people_db)
+        qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
+        x = lambda w: w.mapTo(win, w.rect().topLeft()).x()  # noqa: E731
+        edges = (x(win.table_list) + win.table_list.width() + 16, win.width() - theme.SIDE)
+        # (a caixa da esquerda, a da direita) de cada linha da aba
+        for page, rows in ((win.data_page, ((win.search_edit, win.columns_button), (win.data_table,) * 2)), (win.schema_table, ((win.schema_table,) * 2,)),
+                           (win.sql_page, ((win.sql_edit,) * 2, (win.sql_table,) * 2)), (win.terms_page, ((win.terms_edit,) * 2, (win.not_found_edit,) * 2))):
+            win.tabs.setCurrentWidget(page)
+            QApplication.processEvents()
+            assert {(x(left), x(right) + right.width()) for left, right in rows} == {edges}, (style, page)
+        # abas so texto e a linha tenue embaixo delas ate a borda, como Go e Rust; com o documentMode
+        # o windows11 desenhava uma caixa fraca em volta da faixa e nenhuma linha
+        bar, image = win.tabs.tabBar(), win.grab().toImage()
+        top, right = bar.mapTo(win, bar.rect().topLeft()).y(), edges[1] - 20
+        assert [image.pixelColor(right, y).name() for y in (top, top + bar.height() - 1)] == [theme.COLORS[False][k] for k in ("bg", "border")], style
 
 
 def test_terms_box_keys_zero_lines_and_clear(qtbot, window: MainWindow, monkeypatch) -> None:

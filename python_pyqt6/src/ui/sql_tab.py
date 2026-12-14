@@ -55,7 +55,7 @@ class SqlTab:
         sql_bar.addWidget(self.sql_info, 1)
         editor = QWidget()
         editor_layout = QVBoxLayout(editor)
-        editor_layout.setContentsMargins(6, 4, 6, 4)
+        editor_layout.setContentsMargins(0, 4, 0, 4)
         editor_layout.setSpacing(6)  # o botao Executar nao encosta na caixa do SQL
         editor_layout.addWidget(self.sql_edit)
         editor_layout.addLayout(sql_bar)

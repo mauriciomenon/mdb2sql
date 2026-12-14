@@ -84,7 +84,7 @@ class DataTab:
         # janela estreita (720 px) igual ao Go: a barra quebra a linha, nada cortado nem escondido; o campo de busca
         # estica (sem maximo) e nunca fica menor que 160 px
         bar = FlowLayout()
-        bar.setContentsMargins(6, 4, 6, 0)
+        bar.setContentsMargins(0, 4, 0, 0)
         bar.addWidget(self.search_edit)
         bar.addWidget(scope)
         bar.addWidget(rows)
@@ -96,7 +96,7 @@ class DataTab:
         self.clear_filters_button.setDefaultAction(self.clear_filters_action)
         self.filters_bar = QWidget()
         self.filter_chips = FlowLayout(self.filters_bar)
-        self.filter_chips.setContentsMargins(6, 0, 6, 0)
+        self.filter_chips.setContentsMargins(0, 0, 0, 0)
         self.filter_chips.addWidget(self.clear_filters_button)
         self.filters_bar.hide()
 
@@ -116,7 +116,7 @@ class DataTab:
         layout.setContentsMargins(0, 0, 0, 0)
         # barra da tabela embaixo da grade: linhas mostradas / encontradas / na tabela ou busca global
         self.info_label = FitLabel()  # janela estreita: quebra a linha, nada cortado
-        self.info_label.setContentsMargins(6, 0, 6, 0)
+        self.info_label.setContentsMargins(0, 0, 6, 0)
         self.info_label.setText("")
         self._copy_menu_on(self.info_label)
         # a direita, so com linhas marcadas: "So as marcadas" (= Exibir > So as linhas marcadas)
@@ -139,7 +139,7 @@ class DataTab:
             button.setEnabled(False)
             self.page_buttons.append(button)
         self.info_row = QHBoxLayout()
-        self.info_row.setContentsMargins(0, 0, 6, 0)  # o spacing (TIGHT) e o vao fixo ate a grade; nada embaixo da linha
+        self.info_row.setContentsMargins(0, 0, 0, 0)  # o spacing (TIGHT) e o vao fixo ate a grade; nada embaixo da linha
         self.info_row.addWidget(self.info_label, 1000)  # ate a largura do texto (nunca cortado; estreita: quebra)
         self.info_row.addStretch(1)
         self.info_row.addWidget(self.only_marked_box)
