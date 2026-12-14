@@ -159,6 +159,9 @@ test('the 3 boxes of the Advanced Search have the same height, 80 px at least', 
   // dono 13/12: antes de pesquisar a lista e a grade aparecem vazias, com a moldura, como as outras duas caixas
   const frames = ['.terms-found .found', '.terms-found .grid-frame'].map((s) => document.querySelector(s));
   expect(frames.map((f) => f && [getComputedStyle(f).borderTopWidth, Math.round(f.getBoundingClientRect().height) === h[1]])).toEqual([['1px', true], ['1px', true]]);
+  // o resumo e o "mostrando" ja ocupam a linha (a caixa nao anda com o resultado); titulos em texto normal, como as outras 3
+  const lines = ['#terms-summary', '.terms-result p.table-info'].map((s) => Math.round(document.querySelector(s)?.getBoundingClientRect().height ?? 0) > 10);
+  expect([lines, ['terms-summary', 'not-found-title'].map((id) => getComputedStyle(document.getElementById(id)).fontWeight)]).toEqual([[true, true], ['400', '400']]);
 });
 
 test('every other dialog keeps 20 px from its borders and same-size buttons in a row', async () => {

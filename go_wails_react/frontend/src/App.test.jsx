@@ -2253,7 +2253,7 @@ describe('App IPC flow', () => {
     const out = () => [...document.querySelectorAll('.terms-actions button')].slice(1);
     expect(buttons('.terms-actions button')).toEqual([['Preferences...', false], ['Export...', true], ['Copy Data', true], ['Save', true]]);
     expect([...document.querySelectorAll('.terms button.primary')].map(shown)).toEqual(['Search', 'Save', 'Copy']);
-    expect(document.querySelector('.terms-result').textContent).toBe(''); // empty before a search
+    expect(document.querySelector('.terms-result').textContent.trim()).toBe(''); // no text before a search (the 2 lines keep their place, empty)
     // Ctrl+Enter starts a new line where the cursor is, Enter searches
     box.setSelectionRange(box.value.length, box.value.length);
     fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
@@ -2356,7 +2356,7 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(box).toHaveValue('');
     await act(async () => answer(res));
-    expect([document.querySelector('.terms-result').textContent, out().map((b) => b.disabled)]).toEqual(['', [true, true, true]]);
+    expect([document.querySelector('.terms-result').textContent.trim(), out().map((b) => b.disabled)]).toEqual(['', [true, true, true]]);
 
     // review 30/11: "N input lines" counts the lines of the box, the blank one, " - " and the repeat too (BRIEF 22)
     fireEvent.change(box, { target: { value: 'a\n - \n\nb\na\n' } });

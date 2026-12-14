@@ -1991,7 +1991,7 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
   expect(document.querySelector('.terms-tab [role="radiogroup"]')).toBeNull();
   await fireEvent.input(box, { target: { value: 'zz\na' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-  await waitFor(() => expect(document.getElementById('terms-summary')).toBeTruthy());
+  await waitFor(() => expect(document.getElementById('terms-summary').textContent.trim()).not.toBe('')); // the result is shown (the line is always there, 1.5.3)
   const tab = document.querySelector('.terms-tab');
   const order = [
     tab.querySelector('label.terms-label'),
@@ -2054,10 +2054,10 @@ test('the terms box: Enter searches once, Ctrl+Enter breaks the line at the curs
   expect(count('search_terms')).toBe(1);
   expect(last('search_terms').terms).toEqual(['a', 'b']);
   held.search_terms[0].resolve([{ ord: 0, table: 'ALPHA', count: 1 }]);
-  await waitFor(() => expect(document.getElementById('terms-summary')).toBeTruthy());
+  await waitFor(() => expect(document.getElementById('terms-summary').textContent.trim()).not.toBe('')); // the result is shown (the line is always there, 1.5.3)
   await fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
   expect(box.value).toBe('');
-  expect(document.getElementById('terms-summary')).toBeNull();
+  expect(document.getElementById('terms-summary').textContent.trim()).toBe(''); // the line stays, empty (1.5.3)
   expect(screen.getByRole('button', { name: 'Clear' }).disabled).toBe(true);
   expect(count('cancel_terms')).toBe(0);
   await fireEvent.input(box, { target: { value: 'c' } });
@@ -2067,7 +2067,7 @@ test('the terms box: Enter searches once, Ctrl+Enter breaks the line at the curs
   expect(count('cancel_terms')).toBe(1);
   held.search_terms[1].resolve([{ ord: 0, table: 'ALPHA', count: 1 }]);
   await settle();
-  expect(document.getElementById('terms-summary')).toBeNull();
+  expect(document.getElementById('terms-summary').textContent.trim()).toBe(''); // the line stays, empty (1.5.3)
 });
 
 // Preferencias (secao 22): as desta pesquisa comecam nos padroes gravados (Todas as tabelas; ignorar as duas); a do botao
@@ -2164,7 +2164,7 @@ test('Advanced Search: the first table comes chosen, Rows reloads it, a late pag
   await openPath('C:\\db\\u.duckdb');
   await waitFor(() => expect(screen.getByText(/rows 1 to 2 of 2/)).toBeTruthy());
   await termsTab();
-  expect(document.getElementById('terms-summary')).toBeNull();
+  expect(document.getElementById('terms-summary').textContent.trim()).toBe(''); // the line stays, empty (1.5.3)
 });
 
 // revisao 1.4.1: Sair (Ctrl+Q) com a janela de progresso da Pesquisa Avancada cancela a pesquisa e sai sem perguntar

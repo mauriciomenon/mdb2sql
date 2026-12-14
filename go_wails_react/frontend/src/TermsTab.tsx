@@ -145,16 +145,16 @@ export function TermsTab({ app }: { app: AppCtx }) {
           </div>
           <hr className="faint divider" onPointerDown={(e) => drag(e, 0)} />
           <section className="terms-result" aria-label={t('terms.result')}>
-            {termsRes && (
+            {/* the summary and the showing lines keep their place before a search too (empty), as Python and Zig: the
+                found box does not move when the result comes */}
                 <p className="terms-summary">
-                  {t(
+                  {termsRes ? t(
                     'terms.summary',
                     tn('terms.found', termsRes.res.terms.length, num(termsRes.res.terms.length - termsRes.res.notFound.length), num(termsRes.res.terms.length)),
                     tn('terms.rows', sumRows(termsRes.res.tables), num(sumRows(termsRes.res.tables))),
                     tn('terms.tables', termsRes.res.tables.length, num(termsRes.res.tables.length)),
-                  ) + (termsRes.only ? ` ${t('terms.onlyIn', termsRes.only)}` : '')}
+                  ) + (termsRes.only ? ` ${t('terms.onlyIn', termsRes.only)}` : '') : '\u00a0'}
                 </p>
-            )}
             {/* the found box is always drawn: one of the 3 boxes of equal weight (owner 13/12) */}
             <div className="terms-hits" ref={hitsRef} style={{ flexGrow: termsShare[1] }}>
               {termsRes && (
@@ -180,11 +180,9 @@ export function TermsTab({ app }: { app: AppCtx }) {
               </>
               )}
             </div>
-            {termsRes && (
                 <footer className="info">
-                  {app.termsWaiting ? t('status.loadingTable', app.termsWaiting) : termGrid && tn('info.showing', termsHits, termGrid.table, num(termGrid.rows.length), num(termsHits))}
+                  {(termsRes && (app.termsWaiting ? t('status.loadingTable', app.termsWaiting) : termGrid && tn('info.showing', termsHits, termGrid.table, num(termGrid.rows.length), num(termsHits)))) || '\u00a0'}
                 </footer>
-            )}
           </section>
           <div className="terms-actions">
             <button onClick={() => setPrefsOpen('terms')}>

@@ -58,9 +58,9 @@
           </div>
           <hr class="faint divider" onpointerdown={(e) => drag(e, 0)} />
           <section class="terms-result" aria-labelledby="terms-summary">
-            {#if termsResult}
-              <h2 id="terms-summary">{t(termsKey(termsResult), termsValues(termsResult))}</h2>
-            {/if}
+            <!-- o resumo e o "mostrando" ficam no lugar tambem antes de pesquisar (vazios), como Python e Zig: a caixa dos
+                 encontrados nao anda quando chega o resultado -->
+            <h2 id="terms-summary">{termsResult ? t(termsKey(termsResult), termsValues(termsResult)) : '\u00a0'}</h2>
             <!-- o achou e sempre desenhado: uma das 3 caixas de mesmo peso (dono 13/12) -->
             <div class="terms-found" bind:this={boxes[1]} style:flex-grow={share[1]}>
               {#if termsResult}
@@ -96,11 +96,11 @@
                 {/if}
               </div>
             </div>
-            {#if termsResult && (termsPage || termsWaiting)}
                 <p class="table-info">
+                  {#if termsResult && (termsPage || termsWaiting)}
                   {termsWaiting ? t('data.loading', { table: termsWaiting }) : t('data.showingMatches', { table: termsPage.table, shown: fmt(termsPage.rows.length), matching: fmt(termsResult.tables.find((f) => f.table === termsPage.table)?.count ?? 0) })}
+                  {:else}{'\u00a0'}{/if}
                 </p>
-            {/if}
           </section>
           <div class="terms-actions">
             <button type="button" class="secondary prefs-button" style:width={sameWidth} onclick={() => openPrefs(false)}>{t('terms.preferences')}</button>
@@ -213,6 +213,11 @@
   .terms-found {
     display: flex;
     gap: 8px;
+  }
+
+  /* o resumo e "Nao encontrados (n)" em texto normal, como Python, Go e Zig (o h2 do app e 600) */
+  .terms-tab h2 {
+    font-weight: 400;
   }
 
   .terms-found .found {
