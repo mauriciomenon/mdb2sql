@@ -1,5 +1,37 @@
 # Changelog - mdb2sql (Rust + Tauri + Svelte)
 
+## 1.5.3 (2026-12-14)
+
+Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
+
+Fixes:
+- Python: switching the theme and then opening a menu could close the program. Menus that open after the window
+  (right-click menus of the grids, the table list and the status line) now have the same look as the menu bar.
+- The exit question stays inside a narrow window.
+- Zig: a grid with few rows (Schema, a short SQL result) no longer stops the program.
+- After a successful Advanced Search an old error no longer stays on the status line.
+
+The four versions look the same:
+- The table list is 262 px wide, 16 px from the window edge, and the tabs start 16 px after it; the tabs end 16 px
+  from the right edge. In the list the Rows column is as wide as the counts and the name takes the rest.
+- Every grid draws its title, row stripes and row lines up to the right edge, and the lines between the columns stop
+  at the last row. The line under the titles is 2 px.
+- A faint line runs under the tabs; the chosen tab is underlined.
+- The line under the grid (Data rows, Advanced Search "showing" line) is in the text color.
+
+SQL tab:
+- Before a query runs, the result area shows the empty grid frame, as wide as the SQL box.
+- The count of the result is beside Run: "3 rows, 3 columns". The status bar keeps the open file.
+
+Advanced Search:
+- Before a search, the found list and the grid show their empty frames, as the terms and not-found boxes; the summary
+  and "showing" lines keep their place, so nothing moves when the result arrives.
+- The found list is 220 px wide, 8 px from the grid, before and after a search and in a narrow window. With no table
+  found it stays empty in its frame.
+- Only the terms box takes typing. The not-found box takes no click while empty; with terms in it, they can be
+  selected and copied.
+- The status bar keeps the open file; the summary stays in the tab.
+
 ## 1.5.2 (2026-12-10)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
