@@ -224,3 +224,11 @@ h2 {
 .table-bar .columns-button {
   flex-shrink: 0;
 }
+
+/* a grade vazia (aba SQL sem resultado, Pesquisa Avancada antes de pesquisar): a moldura da grade (Grid.svelte .grid) */
+.grid-frame {
+  flex: 1;
+  background: var(--list);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}

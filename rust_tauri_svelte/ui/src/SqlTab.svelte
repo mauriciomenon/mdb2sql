@@ -68,13 +68,6 @@
     color: var(--text);
   }
 
-  /* a grade vazia (sem resultado): a moldura da grade (Grid.svelte .grid), como na Pesquisa Avancada */
-  .grid-frame {
-    flex: 1;
-    background: var(--list);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-  }
 
   .sql textarea {
     min-height: 90px;

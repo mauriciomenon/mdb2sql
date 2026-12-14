@@ -237,13 +237,6 @@
     pointer-events: none;
   }
 
-  /* a grade vazia (sem tabela escolhida): a moldura da grade (Grid.svelte .grid) */
-  .grid-frame {
-    flex: 1;
-    background: var(--list);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-  }
 
   /* termos nao encontrados: o titulo, a caixa so de leitura e o Copiar embaixo dela, a direita */
   .not-found button {
