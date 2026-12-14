@@ -2559,7 +2559,7 @@ describe('App IPC flow', () => {
     // the name is now only in the line under the grid, which has no "..." rule
     expect(rule('.content-bar h2')).toBe('');
     // PR 32: '.info' alone never matched; owner 14/12: the line under the grid in the text color, the empty notes muted
-    expect([rule('.info'), rule('.empty')]).toEqual(['\n  margin: 0;\n  color: var(--text);\n', '\n  margin: 0;\n  color: var(--muted);\n']);
+    expect([rule('.info'), rule('.empty')]).toEqual(['\n  margin: 0;\n  color: var(--text);\n', '\n  margin: 0;\n  color: var(--muted);\n  padding: 16px;\n']); // 1.5.3: one .empty block
     expect(rule('.content-bar')).toMatch(/flex-wrap: wrap/), expect([rule('.table-container'), rule('footer.info')]).toEqual([expect.stringMatching(/overflow-x: scroll/), expect.stringMatching(/display: flex/)]); // owner 09/12
     const cells = rule('th,\ntd');
     expect(cells).toMatch(/white-space: nowrap/);

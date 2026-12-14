@@ -313,9 +313,6 @@ button:has(> .sized) {
 .empty {
   margin: 0;
   color: var(--muted);
-}
-
-.empty {
   padding: 16px;
 }
 

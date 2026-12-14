@@ -5,7 +5,7 @@ import appIcon from '../../build/appicon.png'; // the icon of the exe, as Python
 import { LANGS, translate, translateN, type T, type TN } from './i18n';
 import type { AppCtx, WithTerms } from './App';
 import type { Job, Question } from './types';
-import { aboutLines, getWailsBridge, hasAllWords, normalizeText, REPOS, searchWords } from './logic';
+import { aboutLines, filterNames, getWailsBridge, REPOS } from './logic';
 import { PrefsDialog } from './Preferences';
 import { Sized } from './Sized';
 
@@ -265,8 +265,7 @@ function ColumnsDialog({ table, columns, hidden, setHidden, onClose, t }: Column
   const sizes = LANGS.flatMap((l) => ['cols.showAll', 'cols.hideAll', 'cols.close'].map((k) => translate(l, k)));
   const [query, setQuery] = useState('');
   const listed = useMemo(() => {
-    const words = searchWords(query);
-    return words.length ? columns.filter((c) => hasAllWords(normalizeText(c), words)) : columns;
+    return filterNames(columns, query);
   }, [columns, query]);
   const visible = columns.filter((c) => !hidden.has(c)).length;
   // Show/Hide all act on the listed columns only (all of them when the search is empty); one column always stays

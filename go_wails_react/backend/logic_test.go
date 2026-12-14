@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math"
+	"math/big"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +17,16 @@ import (
 
 	"github.com/xuri/excelize/v2"
 )
+
+// QueryTable and QueryTablePage: the first page and a page in the table order, for the tests (1.5.3: moved here, the
+// app calls only QueryTableSorted)
+func (m *DBManager) QueryTable(tableName string, limit int, search string, filters ...Filter) ([]map[string]interface{}, error) {
+	return m.QueryTablePage(tableName, limit, 0, search, filters...)
+}
+
+func (m *DBManager) QueryTablePage(tableName string, limit, offset int, search string, filters ...Filter) ([]map[string]interface{}, error) {
+	return m.QueryTableSorted(tableName, limit, offset, search, nil, filters...)
+}
 
 func TestSheetName(t *testing.T) {
 	used := map[string]bool{}
@@ -167,6 +179,15 @@ func TestRunQueryResultsAreJSON(t *testing.T) {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("%s missing in %s", want, data)
 		}
+	}
+}
+
+// 1.5.3: jsonValue and xlsxValue share nonFiniteText; Excel keeps finite floats as numbers and the rest as text
+func TestXlsxValueKeepsFiniteFloatsAndWritesNaNAsText(t *testing.T) {
+	got := []any{xlsxValue(1.5), xlsxValue(float32(2)), xlsxValue(math.NaN()), xlsxValue(float32(math.Inf(1))), xlsxValue(big.NewInt(7))}
+	want := []any{1.5, float32(2), "NaN", "+Inf", "7"}
+	if fmt.Sprint(got) != fmt.Sprint(want) || fmt.Sprintf("%T", got[0]) != "float64" {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 

@@ -71,8 +71,7 @@
 }
 
 .terms-bar .info {
-  flex: 1;
-  color: var(--text); /* the mode line in the text color, as Python, Rust and Zig (1.5.3; the .info of the line under the grid is muted) */
+  flex: 1; /* the text color of .info (App.css), as Python, Rust and Zig */
 }
 
 /* Preferences... at the left; Export..., Copy Data and Save at the right; in a narrow window (720 px) the buttons go

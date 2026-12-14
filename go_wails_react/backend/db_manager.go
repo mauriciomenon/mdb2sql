@@ -395,6 +395,9 @@ func quoteLiteral(s string) string { return "'" + strings.ReplaceAll(s, "'", "''
 // Integers beyond 2^53 and decimals a float64 cannot hold go as text: a JS Number would change their digits.
 func jsonValue(v any) any {
 	const maxSafe = 1<<53 - 1 // Number.MAX_SAFE_INTEGER
+	if s, ok := nonFiniteText(v); ok {
+		return s
+	}
 	switch x := v.(type) {
 	case int64:
 		if x > maxSafe || x < -maxSafe {
@@ -406,20 +409,28 @@ func jsonValue(v any) any {
 		}
 	case duckdb.Decimal:
 		return decimalText(x)
-	case *big.Int:
-		return x.String()
-	case float64:
-		if math.IsNaN(x) || math.IsInf(x, 0) {
-			return fmt.Sprint(x)
-		}
-	case float32:
-		if math.IsNaN(float64(x)) || math.IsInf(float64(x), 0) {
-			return fmt.Sprint(x)
-		}
 	case []byte, time.Time, duckdb.UUID, duckdb.Map: // Map has non-string keys, which JSON cannot encode
 		return cellString(v)
 	}
 	return v
+}
+
+// nonFiniteText is the text of a value that neither JSON nor Excel holds as a number: a HUGEINT (*big.Int) and a
+// NaN or Infinity float (one place for jsonValue and xlsxValue, 1.5.3); ok is false for any other value
+func nonFiniteText(v any) (string, bool) {
+	switch x := v.(type) {
+	case *big.Int:
+		return x.String(), true
+	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return fmt.Sprint(x), true
+		}
+	case float32:
+		if math.IsNaN(float64(x)) || math.IsInf(float64(x), 0) {
+			return fmt.Sprint(x), true
+		}
+	}
+	return "", false
 }
 
 // cellString is the text form of a value for CSV, the UI and copy (dates without a zero time part)
@@ -755,24 +766,15 @@ func (m *DBManager) tableWhere(tableName string, filters []Filter, search string
 	return filterWhere(filters, types, search)
 }
 
-// Executa SELECT na tabela e retorna resultados como slice de maps
-// !T: Returns []map[string]interface{} for dynamic column handling in frontend
-func (m *DBManager) QueryTable(tableName string, limit int, search string, filters ...Filter) ([]map[string]interface{}, error) {
-	return m.QueryTablePage(tableName, limit, 0, search, filters...)
-}
-
 // Sort: the Data tab order chosen on the header (parity review 30/11, as Zig and Python): the whole table in the engine
 type Sort struct {
 	Column string `json:"column"`
 	Desc   bool   `json:"desc"`
 }
 
-func (m *DBManager) QueryTablePage(tableName string, limit, offset int, search string, filters ...Filter) ([]map[string]interface{}, error) {
-	return m.QueryTableSorted(tableName, limit, offset, search, nil, filters...)
-}
-
-// QueryTableSorted is QueryTable from row offset on (pages of the Data tab, standard 13h): in rowid order when the
-// table has one, so every page follows the last; search and filters hold on every page. sort (nil: the table order)
+// QueryTableSorted runs SELECT on the table from row offset on and returns the rows as maps, for the frontend's
+// dynamic columns (pages of the Data tab, standard 13h): in rowid order when the table has one, so every page follows
+// the last; search and filters hold on every page. sort (nil: the table order)
 // orders the whole table by a column, NULLs last, ties in rowid order (no page repeats or skips a row)
 func (m *DBManager) QueryTableSorted(tableName string, limit, offset int, search string, by *Sort, filters ...Filter) ([]map[string]interface{}, error) {
 	m.mu.RLock()

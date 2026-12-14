@@ -348,7 +348,7 @@ func importODBCTable(ctx context.Context, src *sql.DB, conn *sql.Conn, table str
 		return err
 	}
 	// the rows go in their Access types and each batch is written as Save as SQLite writes those types (sqliteColumn)
-	insert := fmt.Sprintf("INSERT INTO mdb2sql_out.%s SELECT %s FROM appended_data", quoteIdent(table), strings.Join(exprs, ", "))
+	insert := fmt.Sprintf("INSERT INTO "+outDB+".%s SELECT %s FROM appended_data", quoteIdent(table), strings.Join(exprs, ", "))
 	return conn.Raw(func(dc any) error {
 		app, err := duckdb.NewQueryAppender(dc.(driver.Conn), insert, "", types, cols)
 		if err != nil {

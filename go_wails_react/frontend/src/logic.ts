@@ -144,6 +144,12 @@ export const searchWords = (query: string) => normalizeText(query).split(/\s+/).
 // Casa quando TODAS as palavras aparecem no texto (uma celula ou um nome de tabela), em qualquer ordem
 export const hasAllWords = (text: string, words: string[]) => words.every((w) => text.includes(w));
 
+// Os nomes que tem todas as palavras da busca, sem acento nem caixa (lista de tabelas e caixa Colunas; 1.5.3: um so)
+export function filterNames(names: string[], query: string): string[] {
+  const words = searchWords(query);
+  return words.length ? names.filter((n) => hasAllWords(normalizeText(n), words)) : names;
+}
+
 // Celulas normalizadas de cada linha; montado uma vez por carga, nao a cada tecla
 export const rowSearchText = (rows: Row[], columns: string[]) =>
   rows.map((r) => columns.map((c) => normalizeText(cellText(r[c]))));

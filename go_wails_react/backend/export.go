@@ -11,8 +11,6 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
-	"math"
-	"math/big"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -548,7 +546,7 @@ func copySQLiteTable(ctx context.Context, conn *sql.Conn, it exportItem) error {
 	if err := createSQLiteTable(ctx, conn, it.name, defs); err != nil {
 		return err
 	}
-	_, err = conn.ExecContext(ctx, fmt.Sprintf("INSERT INTO mdb2sql_out.%s SELECT %s FROM (%s)",
+	_, err = conn.ExecContext(ctx, fmt.Sprintf("INSERT INTO "+outDB+".%s SELECT %s FROM (%s)",
 		quoteIdent(it.name), strings.Join(exprs, ", "), it.query))
 	return err
 }
@@ -556,7 +554,7 @@ func copySQLiteTable(ctx context.Context, conn *sql.Conn, it exportItem) error {
 // createSQLiteTable creates table in the attached SQLite file mdb2sql_out with defs ("name TYPE") as SQLite declares them
 func createSQLiteTable(ctx context.Context, conn *sql.Conn, table string, defs []string) error {
 	ddl := fmt.Sprintf("CREATE TABLE %s (%s)", quoteIdent(table), strings.Join(defs, ", "))
-	_, err := conn.ExecContext(ctx, "CALL sqlite_query('mdb2sql_out', "+quoteLiteral(ddl)+")")
+	_, err := conn.ExecContext(ctx, "CALL sqlite_query('"+outDB+"', "+quoteLiteral(ddl)+")")
 	return err
 }
 
@@ -574,7 +572,7 @@ func copyDatabase(ctx context.Context, db *sql.DB, format, path string, items []
 			if format == "sqlite" {
 				err = copySQLiteTable(ctx, conn, it)
 			} else {
-				_, err = conn.ExecContext(ctx, fmt.Sprintf("CREATE TABLE mdb2sql_out.%s AS %s", quoteIdent(it.name), it.query))
+				_, err = conn.ExecContext(ctx, fmt.Sprintf("CREATE TABLE "+outDB+".%s AS %s", quoteIdent(it.name), it.query))
 			}
 			if err != nil {
 				return fmt.Errorf("%s: %w", it.name, err)
@@ -585,9 +583,12 @@ func copyDatabase(ctx context.Context, db *sql.DB, format, path string, items []
 	})
 }
 
-// intoFile attaches the file path to conn as mdb2sql_out, runs fill (which writes into it on conn) and detaches it
+// outDB is the name the output file is attached under while an export writes into it (intoFile)
+const outDB = "mdb2sql_out"
+
+// intoFile attaches the file path to conn as outDB, runs fill (which writes into it on conn) and detaches it
 func intoFile(ctx context.Context, conn *sql.Conn, format, path string, fill func() error) error {
-	attach := "ATTACH " + quoteLiteral(path) + " AS mdb2sql_out"
+	attach := "ATTACH " + quoteLiteral(path) + " AS " + outDB
 	if format == "sqlite" {
 		ext, err := sqliteExtension()
 		if err != nil {
@@ -602,7 +603,7 @@ func intoFile(ctx context.Context, conn *sql.Conn, format, path string, fill fun
 		return err
 	}
 	// on error the file must still be closed before it is deleted
-	defer conn.ExecContext(context.Background(), "DETACH DATABASE IF EXISTS mdb2sql_out")
+	defer conn.ExecContext(context.Background(), "DETACH DATABASE IF EXISTS "+outDB)
 	if format == "sqlite" {
 		// every table in one transaction: one commit for the file, not one per table (the sqlite extension runs
 		// sqlite_query inside a transaction, so PRAGMA synchronous/journal_mode cannot be changed from here)
@@ -619,7 +620,7 @@ func intoFile(ctx context.Context, conn *sql.Conn, format, path string, fill fun
 			return err
 		}
 	}
-	_, err := conn.ExecContext(ctx, "DETACH DATABASE mdb2sql_out")
+	_, err := conn.ExecContext(ctx, "DETACH DATABASE "+outDB)
 	return err
 }
 
@@ -853,26 +854,19 @@ func xlsxWidths(cols []string, longest []int64) []float64 {
 
 // xlsxValue keeps numbers, booleans and dates as Excel values; the rest becomes text
 func xlsxValue(v any) any {
+	if s, ok := nonFiniteText(v); ok {
+		return s
+	}
 	switch x := v.(type) {
 	case duckdb.Decimal:
 		return x.Float64()
-	case *big.Int:
-		return x.String()
-	case float64:
-		if math.IsNaN(x) || math.IsInf(x, 0) {
-			return fmt.Sprint(x)
-		}
-	case float32:
-		if math.IsNaN(float64(x)) || math.IsInf(float64(x), 0) {
-			return fmt.Sprint(x)
-		}
 	case []byte:
 		return cellString(x)
 	case time.Time:
 		if x.Year() < 1900 { // before Excel's first date
 			return cellString(x)
 		}
-	case nil, bool, string, int8, int16, int32, int64, uint8, uint16, uint32, uint64, int, uint:
+	case nil, bool, string, int8, int16, int32, int64, uint8, uint16, uint32, uint64, int, uint, float64, float32:
 	default:
 		return cellString(v)
 	}

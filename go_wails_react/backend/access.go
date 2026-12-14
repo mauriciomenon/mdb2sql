@@ -292,7 +292,7 @@ func importMdbtools(ctx context.Context, conn *sql.Conn, path string, progress P
 		// text columns, each cast to its Access type, then written as Save as SQLite writes that type (sqliteColumn).
 		// mdb-export writes NULL as \N (-0), so an empty field is an empty string and a quoted "\N" is text
 		// (allow_quoted_nulls=false)
-		load := fmt.Sprintf(`INSERT INTO mdb2sql_out.%s SELECT %s FROM (SELECT %s FROM read_csv(%s, header=true, columns={%s}, delim=',', quote='"', escape='"', nullstr='\N', allow_quoted_nulls=false))`,
+		load := fmt.Sprintf(`INSERT INTO `+outDB+`.%s SELECT %s FROM (SELECT %s FROM read_csv(%s, header=true, columns={%s}, delim=',', quote='"', escape='"', nullstr='\N', allow_quoted_nulls=false))`,
 			quoteIdent(t), strings.Join(exprs, ", "), strings.Join(casts, ", "), quoteLiteral(csvPath), strings.Join(names, ", "))
 		if _, err := conn.ExecContext(ctx, load); err != nil {
 			return fmt.Errorf("load %s: %w", t, err)

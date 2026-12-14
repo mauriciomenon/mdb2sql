@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import './Sidebar.css';
 import type { AppCtx } from './App';
-import { clampNavWidth, favoritesFirst, hasAllWords, normalizeText, searchWords } from './logic';
+import { clampNavWidth, favoritesFirst, filterNames } from './logic';
 import { arrowKeys } from './Menu';
 
 // the table list by keyboard, as Tauri: Up/Down (Home/End) open the next table, the focus goes with it
@@ -27,8 +27,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
     window.addEventListener('mouseup', up);
   }
   const visibleTables = useMemo(() => {
-    const words = searchWords(tableFilter);
-    return favoritesFirst(words.length ? tables.filter((tb) => hasAllWords(normalizeText(tb), words)) : tables, favorites);
+    return favoritesFirst(filterNames(tables, tableFilter), favorites);
   }, [tables, tableFilter, favorites]);
   return (
     <nav className="sidebar" aria-label={t('sidebar.label')}>
