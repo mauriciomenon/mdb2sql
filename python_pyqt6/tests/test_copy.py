@@ -1,11 +1,12 @@
 from pathlib import Path
 
 import duckdb
-from PyQt6.QtCore import QItemSelectionModel, Qt
+from PyQt6.QtCore import QItemSelectionModel, QPoint, Qt
 from PyQt6.QtWidgets import QApplication
 
 from shared.tsv import rows_to_tsv, tsv_field
 from ui.main_window import MainWindow
+from ui.widgets import Menu
 
 
 def test_tsv_field_escapes_tab_newline_and_quote() -> None:
@@ -33,7 +34,7 @@ def _open(qtbot, db_file: Path) -> MainWindow:
     return win
 
 
-def test_copy_value_and_row(qtbot, tmp_path: Path) -> None:
+def test_copy_value_and_row(qtbot, tmp_path: Path, monkeypatch) -> None:
     db_file = tmp_path / "notes.duckdb"
     conn = duckdb.connect(str(db_file))
     conn.execute("CREATE TABLE notes (id INTEGER, note VARCHAR)")
@@ -47,19 +48,15 @@ def test_copy_value_and_row(qtbot, tmp_path: Path) -> None:
     # 1.5.3: o menu do app (ui.widgets.Menu, atalhos a direita) com as acoes da grade, nao o QMenu que o Qt cria
     assert win.data_table.contextMenuPolicy() == Qt.ContextMenuPolicy.CustomContextMenu
     copy_texts = ["&Copy value", "Copy &row", "Copy row with &header"]
-    assert [action.text() for action in win.data_table.actions()] == [
-        "&Filter by this value",
-        "C&lear filters",
-        "",  # separador
-        *copy_texts,
-        "",
-        "&Mark or unmark row",  # linhas marcadas (item 31), na ordem das outras 3 (revisao 30/11)
-        "Export marked rows",
-        "&Unmark all rows",
-    ]
+    assert [action.text() for action in win.data_table.actions()] == [  # "" = separador; marcadas (item 31) como as outras 3
+        "&Filter by this value", "C&lear filters", "", *copy_texts, "", "&Mark or unmark row", "Export marked rows", "&Unmark all rows"]
     assert win.data_table.actions()[-2].menu() is win.marked_menu
     assert [action.text() for action in win.sql_table.actions()] == copy_texts
     assert [action.text() for action in win.schema_table.actions()] == copy_texts
+    opened = []  # o clique direito abre o Menu do app com essas acoes (exec trocado: o de verdade espera o clique)
+    monkeypatch.setattr(Menu, "exec", lambda menu, _pos: opened.append((type(menu), [a.text() for a in menu.actions()])))
+    win.sql_table.customContextMenuRequested.emit(QPoint(4, 4))
+    assert opened == [(Menu, copy_texts)]
 
     win.data_table.setCurrentIndex(win.data_proxy.index(0, 1))
     win.copy_action.trigger()

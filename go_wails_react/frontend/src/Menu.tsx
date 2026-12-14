@@ -12,7 +12,7 @@ export function ContextMenus({ app }: { app: AppCtx }) {
   return (
     <>
       {menu?.status && (
-        <div className="menu context" role="menu" aria-label={t('status.copy')} onKeyDown={menuKeys} style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 50) }}>
+        <div key={`${menu.x},${menu.y}`} ref={keepInWindow} className="menu context" role="menu" aria-label={t('status.copy')} onKeyDown={menuKeys} style={{ left: menu.x, top: menu.y }}>
           <button role="menuitem" autoFocus onClick={() => copyText(shownStatus.text, t('copied.status'))}>
             {t('status.copy')}
           </button>
@@ -29,7 +29,7 @@ export function ContextMenus({ app }: { app: AppCtx }) {
           role="menu"
           aria-label={t('colmenu.label')}
           onKeyDown={menuKeys}
-          style={{ left: Math.min(menu.x, window.innerWidth - 220), top: menu.y }}
+          style={{ left: menu.x, top: menu.y }}
         >
           <button
             role="menuitem"

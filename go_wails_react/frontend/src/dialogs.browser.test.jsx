@@ -281,6 +281,18 @@ describe('dialog layout in Edge', () => {
     expect(look).toEqual(['none', 'rgb(255, 255, 255)', 'rgb(134, 144, 160)', '2px', 'none', 'rgb(134, 144, 160)', '50%']);
   });
 
+  // 1.5.3 (cubic, PR 34): the status bar menu measured inside the window like the other context menus (it kept a fixed
+  // 220 px margin, wider than its 150 px box, and opened far from a click near the right edge)
+  it('opens the status bar menu at a click near the right edge, 4 px from it', async () => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    mount('en');
+    await open(t);
+    fireEvent.contextMenu(document.querySelector('.statusbar'), { clientX: innerWidth - 10, clientY: 40 });
+    const menu = await waitFor(() => document.querySelector('.menu.context') ?? Promise.reject(new Error('no menu')));
+    const box = menu.getBoundingClientRect();
+    expect([Math.round(innerWidth - box.right), box.width >= 150, Math.round(box.top)]).toEqual([4, true, 40]);
+  });
+
   // safeguards 1.5.3 (F50): Tab reaches the scope pair, Rows, Columns, the page arrows and the Log arrow, one focus ring at a time
   it('reaches the scope, Rows, Columns, the page arrows and the Log arrow with Tab, with one focus ring at a time', async () => {
     const t = (key, ...args) => translate('en', key, ...args);

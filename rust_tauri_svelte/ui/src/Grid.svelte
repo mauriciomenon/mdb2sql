@@ -349,6 +349,8 @@
     cursor: pointer;
   }
 
+  /* a caixa de marcar da linha tambem (1.5.3: sem a aparencia nativa; o anel de foco e o do Go) */
+  .mark input:focus-visible,
   .sort-head:focus-visible {
     outline: 2px solid var(--mark);
     outline-offset: 1px;

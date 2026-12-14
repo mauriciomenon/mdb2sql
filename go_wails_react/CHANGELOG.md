@@ -21,9 +21,10 @@ The four versions look the same:
 - The line under the grid (Data rows, Advanced Search "showing" line) is in the text color.
 - Menus: the shortcut sits at the right end of the item in the muted color, the boxes have the same minimum width and
   a 4 px corner, and the separator spans the item highlight (the Zig menus were wider; Python showed the shortcuts in
-  a column on the left).
+  a column on the left). Go: the status line menu opens at the click, also near the right edge of the window.
 - Check boxes and option circles are 13 px with the control border and the mark in the accent line color, in both
-  themes (Go and Rust showed gray filled boxes in the dark theme).
+  themes (Go and Rust showed gray filled boxes in the dark theme). Rust: the check box of a grid row shows the
+  keyboard focus ring.
 
 SQL tab:
 - Before a query runs, the result area shows the empty grid frame, as wide as the SQL box.

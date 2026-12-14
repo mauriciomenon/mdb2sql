@@ -31,8 +31,14 @@ jobs:
         shell: bash
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           python3 scripts/checks/test_guard.py --self-test
-          base="${PR_BASE_SHA:-$(git merge-base origin/master HEAD)}"
+          # push: the commit before it (after a push to master, origin/master is HEAD itself and shows no change);
+          # a new branch (all zeros) or a force push (old commit not fetched) falls back to the merge base
+          base="${PR_BASE_SHA:-${PUSH_BEFORE:-}}"
+          if [ -z "$base" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            base="$(git merge-base origin/master HEAD)"
+          fi
           python3 scripts/checks/test_guard.py --base "$base" --head HEAD

@@ -214,11 +214,6 @@
     gap: 8px;
   }
 
-  /* o resumo e "Nao encontrados (n)" em texto normal, como Python, Go e Zig (o h2 do app e 600) */
-  .terms-tab h2 {
-    font-weight: 400;
-  }
-
   .terms-found .found {
     flex: 0 0 220px;
     box-sizing: border-box; /* 220 px with the border, as Go, Python and Zig (1.5.3) */

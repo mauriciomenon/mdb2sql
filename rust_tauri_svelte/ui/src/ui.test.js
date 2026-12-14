@@ -212,6 +212,7 @@ test('dark palette of the mockup v8 and 4 px corners', () => {
   for (const [v, c] of [['--accent', '#1a5fb4'], ['--accent-text', '#ffffff'], ['--mark', '#1a5fb4'], ['--line', '#d8dce2'], ['--list', '#ffffff']]) assert.ok(light.includes(`${v}: ${c};`), v);
   assert.doesNotMatch(app, /border-radius: 6px/);
   assert.doesNotMatch(source('./Grid.svelte'), /border-radius: 6px/); // 1.5.3: os menus da grade tambem com 4 px
+  assert.ok(rule(source('./Grid.svelte'), '.menu').includes('border-radius: 4px;'));
 });
 
 // 1.5.3 (dono 14/12): a caixa de marcar nativa do WebView2 sai cinza cheia no tema escuro; a do dono 10/12 nos dois
@@ -221,6 +222,9 @@ test('a caixa de marcar e a do dono 10/12 nos dois temas, como Python e Zig', ()
   assert.ok(rule(appCss(), "input[type='checkbox']:checked::after").includes('background: var(--mark);'));
   // o circulo de opcao: redondo, com o ponto no traco fino (como o do Zig)
   assert.ok(rule(appCss(), "input[type='radio']:checked").includes('var(--mark) 3.5px'));
+  assert.ok(rule(appCss(), "input[type='radio']").includes('border-radius: 50%;'));
+  // a caixa da linha da grade fica de fora do anel do app (.grid *): o Grid poe o mesmo anel nela
+  assert.match(source('./Grid.svelte'), /\.mark input:focus-visible,\s*\.sort-head:focus-visible \{\s*outline: 2px solid var\(--mark\);/);
 });
 
 // 1.5.2 (dono 05/12): a lista de tabelas e as grades tem o mesmo padrao: base e listra, linha tenue nas duas direcoes,

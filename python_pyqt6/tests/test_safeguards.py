@@ -183,7 +183,7 @@ def test_menu_shortcuts_sit_at_the_right_in_the_muted_color_in_a_box_as_wide_as_
     # os dois atalhos terminam juntos na ponta do item (numa coluna a esquerda o F5 terminaria bem antes do Ctrl+O)
     assert abs(ends[0] - ends[1]) <= 2 and rows[0].right() - ends[0] <= Menu.SHORTCUT_RIGHT + 6
     assert min((color for _x, color in inks[0]), key=lambda color: color.lightness()).name() == theme.COLORS[False]["muted"]
-    assert file_menu.width() >= MENU_WIDTH
+    assert file_menu.width() >= max(MENU_WIDTH, 250)  # 250 = o Tauri, fora da constante do app (que poderia mudar junto)
     assert window.createPopupMenu() is None  # sem o menu do Qt de Tabelas e Log no clique direito das barras
 
 

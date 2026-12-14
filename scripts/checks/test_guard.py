@@ -15,6 +15,8 @@ Test names: C/C++ (Catch2/doctest TEST_CASE and SCENARIO, GoogleTest TEST/TEST_F
 (function test_), Python (def test_), Go (func TestX/BenchmarkX/FuzzX), Rust (fn after #[test]), Zig (test "name"),
 JS/TS (it/test with a string). Asserts per test file: REQUIRE/CHECK/EXPECT_/ASSERT_/QCOMPARE/QVERIFY, compare/verify,
 assert/self.assert*/pytest.raises, t.Error/t.Fatal/require./assert., assert!/assert_eq!, testing.expect, expect(.
+A Rust source outside the test folders counts only its test module (from #[cfg(test)] on). A test name gone from one
+file counts as moved only when the same change adds it to another test file.
 
 Usage:
   test_guard.py --base <rev> [--head <rev>]   compare two commits (CI)
@@ -105,9 +107,15 @@ def is_test_file(path: str) -> bool:
     return in_test_dir(path)
 
 
-def counts_asserts(path: str) -> bool:
-    # Rust and Zig sources hold production asserts too: count them only in test folders.
-    return language(path) not in ("rust", "zig") or in_test_dir(path)
+def assert_text(path: str, text: str) -> str:
+    """The part of a test file whose asserts count. Rust sources hold production asserts too: outside the test folders
+    only the test module counts (Zig counts std.testing.expect, which only tests call)."""
+    # shortcut: a #[cfg(test)] module that is not the last item also counts the production asserts after it; match
+    # its braces if that ever gives a false alarm
+    if language(path) == "rust" and not in_test_dir(path):
+        start = text.find("#[cfg(test)]")
+        return text[start:] if start >= 0 else ""
+    return text
 
 
 def test_names(path: str, text: str) -> set[str]:
@@ -147,9 +155,7 @@ def test_names(path: str, text: str) -> set[str]:
 
 def assert_count(path: str, text: str) -> int:
     lang = language(path)
-    if lang is None or not counts_asserts(path):
-        return 0
-    return len(ASSERTS[lang].findall(text))
+    return 0 if lang is None else len(ASSERTS[lang].findall(assert_text(path, text)))
 
 
 def git(*args: str) -> str:
@@ -168,37 +174,41 @@ def file_at(rev: str | None, path: str) -> str:
 
 
 def changed_test_files(base: str, head: str | None) -> list[tuple[str, str]]:
-    """(old path, new path) of the test files modified, renamed or deleted between base and head."""
+    """(old path, new path) of the test files added, modified, renamed or deleted between base and head ("" = none)."""
     target = ["--cached", base] if head is None else [base, head]
     pairs = []
-    for line in git("diff", "--name-status", "-M", "--diff-filter=DMR", *target).splitlines():
+    for line in git("diff", "--name-status", "-M", "--diff-filter=ADMR", *target).splitlines():
         fields = line.split("\t")
-        status, old = fields[0], fields[1]
-        new = fields[2] if status.startswith("R") else ("" if status == "D" else old)
-        if is_test_file(old):
+        status, first = fields[0], fields[1]
+        old = "" if status == "A" else first
+        new = fields[2] if status.startswith("R") else ("" if status == "D" else first)
+        if is_test_file(old or new):
             pairs.append((old, new))
     return pairs
-
-
-def head_test_files(head: str | None) -> list[str]:
-    listing = git("ls-files") if head is None else git("ls-tree", "-r", "--name-only", head)
-    return [path for path in listing.splitlines() if is_test_file(path)]
 
 
 def find_removals(
     base_files: dict[str, str], head_files: dict[str, str], pairs: list[tuple[str, str]], approvals: str
 ) -> list[str]:
-    head_names: set[str] = set()
-    for path, text in head_files.items():
-        head_names |= test_names(path, text)
+    # a name gone from one file is moved only if this change adds it to another test file: the same name already in
+    # an unchanged file does not hide the removal
+    names = {
+        (old, new): (
+            test_names(old, base_files.get(old, "")) if old else set(),
+            test_names(new, head_files.get(new, "")) if new else set(),
+        )
+        for old, new in pairs
+    }
+    moved_in = set().union(*(after - before for before, after in names.values()))
     problems = []
     for old, new in pairs:
-        before = base_files.get(old, "")
-        after = head_files.get(new, "") if new else ""
-        for name in sorted(test_names(old, before) - head_names):
+        before, after = names[(old, new)]
+        for name in sorted(before - after - moved_in):
             if name not in approvals:
                 problems.append(f"teste removido ou renomeado: {name} ({old})")
-        lost = assert_count(old, before) - (assert_count(new, after) if new else 0)
+        if not old:
+            continue
+        lost = assert_count(old, base_files.get(old, "")) - (assert_count(new, head_files.get(new, "")) if new else 0)
         if lost > 0 and old not in approvals and (new or old) not in approvals:
             problems.append(f"{lost} assert(s) a menos em {new or old}")
     return problems
@@ -226,9 +236,16 @@ def self_test() -> None:
             {"TestOne"},
             2,
         ),
-        "src/lib.rs": ("#[test]\nfn adds() {\n    assert_eq!(1, 1);\n}\n", {"adds"}, 0),
+        "src/lib.rs": (
+            (
+                "fn f(x: bool) {\n    assert!(x);\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn adds() {\n"
+                "        assert_eq!(1, 1);\n    }\n}\n"
+            ),
+            {"adds"},
+            1,
+        ),
         "tests/it.rs": ("#[tokio::test]\nasync fn runs() {\n    assert!(true);\n}\n", {"runs"}, 1),
-        "src/m.zig": ('test "adds" {\n    try std.testing.expect(true);\n}\n', {"adds"}, 0),
+        "src/m.zig": ('test "adds" {\n    try std.testing.expect(true);\n}\n', {"adds"}, 1),
         "web/a.test.ts": (
             "it('renders', () => { expect(x).toBe(1) })\ntest(\"loads\", () => {})\n",
             {"renders", "loads"},
@@ -250,10 +267,15 @@ def self_test() -> None:
     moved = find_removals(
         {"tests/a.cpp": before},
         {"tests/a.cpp": after, "tests/b.cpp": before},
-        [("tests/a.cpp", "tests/a.cpp")],
+        [("tests/a.cpp", "tests/a.cpp"), ("", "tests/b.cpp")],
         "tests/a.cpp",
     )
     assert moved == [], moved
+    # the same name in a file this change does not touch is not a move
+    same_name = find_removals(
+        {"tests/a.cpp": before}, {"tests/a.cpp": after, "tests/c.cpp": before}, [("tests/a.cpp", "tests/a.cpp")], ""
+    )
+    assert any("Suite.Case" in p for p in same_name), same_name
     approved = find_removals(
         {"tests/a.cpp": before}, {"tests/a.cpp": after}, [("tests/a.cpp", "tests/a.cpp")], "Suite.Case tests/a.cpp"
     )
@@ -277,8 +299,8 @@ def main() -> int:
     if not pairs:
         print("test_guard: nenhum arquivo de teste alterado, renomeado ou apagado")
         return 0
-    base_files = {old: file_at(options.base, old) for old, _ in pairs}
-    head_files = {path: file_at(head, path) for path in head_test_files(head)}
+    base_files = {old: file_at(options.base, old) for old, _ in pairs if old}
+    head_files = {new: file_at(head, new) for _, new in pairs if new}
     problems = find_removals(base_files, head_files, pairs, file_at(head, options.approvals))
     if problems:
         print("test_guard: teste ou assert sumiu sem ordem do dono registrada em " + options.approvals)
