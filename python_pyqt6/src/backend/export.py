@@ -57,24 +57,34 @@ def sheet_name(table: str, part: int, used: set[str]) -> str:
         tag = f"~{n}"
 
 
+def _first_dir(*folders: Path | str | None) -> Path:
+    """A primeira pasta que existe; nenhuma: a pasta do usuario (1.5.3: uma regra para salvar e abrir)."""
+    return next((Path(folder) for folder in folders if folder and Path(folder).is_dir()), Path.home())
+
+
 def default_save_dir(source: Path | None, last_dir: str | None) -> Path:
     """Pasta padrao do dialogo de salvar: a do arquivo aberto; sem ele, a ultima usada; senao a pasta do usuario."""
-    if source is not None and source.parent.is_dir():
-        return source.parent
-    if last_dir and Path(last_dir).is_dir():
-        return Path(last_dir)
-    return Path.home()
+    return _first_dir(source.parent if source is not None else None, last_dir)
 
 
 def default_open_dir(chosen: str | None, downloads: str) -> Path:
     """Pasta em que Arquivo > Abrir comeca (1.5.1): a das Preferencias; sem ela (ou sumida), Downloads; senao a do
     usuario. Nao e mais a ultima pasta usada: uma exportacao a mudava."""
-    return next((Path(folder) for folder in (chosen, downloads) if folder and Path(folder).is_dir()), Path.home())
+    return _first_dir(chosen, downloads)
 
 
 def _check(cancel: threading.Event | None) -> None:
     if cancel is not None and cancel.is_set():
         raise Cancelled()
+
+
+def _each_sheet(sheets: Sequence[Sheet], progress: Progress, cancel: threading.Event | None) -> Iterator[Sheet]:
+    """Cada aba (nome, consulta, parametros) depois de conferir o cancelamento e avisar o progresso (1.5.3: um lugar
+    para as 4 exportacoes de varias abas)."""
+    for done, sheet in enumerate(sheets):
+        _check(cancel)
+        progress(done, len(sheets), sheet[0])
+        yield sheet
 
 
 def _remove(path: Path) -> None:
@@ -186,9 +196,7 @@ def export_csv_folder(
         tmp = Path(tempfile.mkdtemp(prefix=".mdb2sql-export-", dir=folder))
     kept = False  # um passo do desfazer falhou: a pasta temporaria guarda os arquivos antigos e fica
     try:
-        for done, ((name, query, params), file) in enumerate(zip(sheets, files)):
-            _check(cancel)
-            progress(done, len(sheets), name)
+        for (name, query, params), file in zip(_each_sheet(sheets, progress, cancel), files):
             export_result(manager, query, name, tmp / file, lambda *_args: None, cancel, params)
         backups, moved = [], []
         with _cannot_write():
@@ -252,9 +260,7 @@ def _sheets_to_db(
     with manager.cursor() as cursor:
         cursor.execute(f"ATTACH {sql_string(str(out))} AS export_db (READ_WRITE)")
         try:
-            for done, (name, query, params) in enumerate(sheets):
-                _check(cancel)
-                progress(done, len(sheets), name)
+            for name, query, params in _each_sheet(sheets, progress, cancel):
                 cursor.execute(f"CREATE TABLE export_db.{quote(name)} AS SELECT * FROM ({query})", list(params))
         finally:
             # o ATTACH vale para todos os cursores do banco: soltar o arquivo mesmo em erro/cancelamento
@@ -302,11 +308,9 @@ def _sheets_to_sqlite(
         lite.execute("PRAGMA journal_mode = OFF")
         lite.execute("PRAGMA synchronous = OFF")
         with manager.cursor() as cursor:
-            for done, (name, query, params) in enumerate(sheets):
-                _check(cancel)
-                progress(done, len(sheets), name)
+            for name, query, params in _each_sheet(sheets, progress, cancel):
                 cursor.execute(query, list(params))
-                columns = ", ".join(f"{quote(c[0])} {_sqlite_type(str(c[1]))}" for c in cursor.description)
+                columns =", ".join(f"{quote(c[0])} {_sqlite_type(str(c[1]))}" for c in cursor.description)
                 lite.execute(f"CREATE TABLE {quote(name)} ({columns})")
                 insert = f"INSERT INTO {quote(name)} VALUES ({', '.join('?' * len(cursor.description))})"
                 for rows in _chunks(cursor):
@@ -405,9 +409,7 @@ def _sheets_to_xlsx(
     used: set[str] = {"history"}  # nome reservado pelo Excel
     try:
         with manager.cursor() as cursor:
-            for done, (name, query, params) in enumerate(sheets):
-                _check(cancel)
-                progress(done, len(sheets), name)
+            for name, query, params in _each_sheet(sheets, progress, cancel):
                 cursor.execute(query, list(params))
                 _write_sheets(book, name, [c[0] for c in cursor.description], _chunks(cursor), used, cancel)
     finally:
