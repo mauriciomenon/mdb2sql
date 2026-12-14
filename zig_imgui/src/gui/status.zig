@@ -245,7 +245,7 @@ pub fn drawStatus(app: *App) void {
     widgets.pushMenuBox(); // caixa e itens de 29 px, como os menus da barra (e os do Rust)
     widgets.pushPanelBorder();
     const status_menu = ig.igBeginPopupContextItem("##status_menu", ig.ImGuiPopupFlags_MouseButtonRight);
-    ig.igPopStyleVar(1);
+    widgets.popMenuBox();
     if (status_menu) {
         defer ig.igEndPopup();
         ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)

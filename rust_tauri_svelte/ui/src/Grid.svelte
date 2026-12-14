@@ -498,7 +498,7 @@
     padding: 4px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 4px; /* 1.5.3: o canto de 4 px de toda caixa de menu (revisao 30/11), como as outras 3 */
     box-shadow: 0 6px 18px rgb(0 0 0 / 0.3);
   }
 
@@ -508,7 +508,7 @@
     gap: 16px;
     font: inherit;
     padding: 6px 10px;
-    border-radius: 6px;
+    border-radius: 4px;
     background: none;
     border: 1px solid transparent;
     color: var(--text);

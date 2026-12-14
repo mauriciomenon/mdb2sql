@@ -136,7 +136,7 @@ pub fn drawPrefs(app: *App) void {
                 ig.igPushStyleVar_Float(ig.ImGuiStyleVar_Alpha, 0);
                 ig.igBeginDisabled(true);
             }
-            ig.igPushID_Int(@intFromEnum(tab));
+            ig.igPushID_Int(@backingInt(tab));
             ig.igBeginGroup();
             if (tab == .general) prefsGeneral(app, w) else prefsTerms(w);
             ig.igEndGroup();

@@ -286,18 +286,25 @@ pub const MenuWidth = struct { box: f32, sub: f32 };
 pub const bar_menu: MenuWidth = .{ .box = 240 + 10, .sub = 120 + 10 };
 pub const grid_menu: MenuWidth = .{ .box = 200, .sub = 160 };
 pub const copy_menu: MenuWidth = .{ .box = 140 + 10, .sub = 140 + 10 };
-var menu_sub_w: f32 = bar_menu.sub; // a dos submenus do menu aberto (beginMenu)
+var menu_kind: MenuWidth = bar_menu; // o do menu aberto: dele saem os submenus (beginMenu)
+const menu_round: f32 = 4; // 1.5.3: o canto de toda caixa de menu nas 4 (revisao 30/11: cantos de 4 px)
 
-// a caixa de um menu que vai abrir (antes do Begin dele: o da barra ou o BeginPopup): o texto a 5 + 13 px da borda
+// a caixa de um menu que vai abrir (antes do Begin dele: o da barra ou o BeginPopup): o texto a 5 + 13 px da borda e o
+// canto de 4 px (o das dicas continua o do estilo); popMenuBox desfaz, logo depois do Begin
 pub fn pushMenuBox() void {
     ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_WindowPadding, .{ .x = px(5 + menu_inset), .y = px(10) });
+    ig.igPushStyleVar_Float(ig.ImGuiStyleVar_PopupRounding, px(menu_round));
+}
+
+pub fn popMenuBox() void {
+    ig.igPopStyleVar(2);
 }
 
 // os itens de um menu aberto, antes do 1o item: a linha + 10, o realce de canto arredondado e a largura minima da caixa
 // (a margem da janela e a mesma dos dois lados); endMenu (ou PopStyleVar(2)) desfaz
 pub fn pushMenuItems(marks: bool, width: MenuWidth) void {
     menu_marks = marks;
-    menu_sub_w = width.sub;
+    menu_kind = width;
     ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_ItemSpacing, .{ .x = px(2 * menu_inset), .y = px(10) });
     ig.igPushStyleVar_Float(ig.ImGuiStyleVar_MenuItemRounding, px(4));
     const win = shim_current_window();
@@ -332,7 +339,7 @@ pub fn menuChoice(label: [*:0]const u8, chosen: bool) bool {
 
 pub fn beginMenu(label: [*:0]const u8, enabled: bool) bool {
     const open = menuEntry(label, null, 0, enabled, true);
-    if (open) pushMenuItems(menu_marks, .{ .box = menu_sub_w, .sub = menu_sub_w });
+    if (open) pushMenuItems(menu_marks, .{ .box = menu_kind.sub, .sub = menu_kind.sub });
     return open;
 }
 
@@ -355,7 +362,7 @@ fn menuEntry(label: [*:0]const u8, shortcut: ?[*:0]const u8, kind: u2, enabled: 
     ig.igPushStyleColor_U32(ig.ImGuiCol_TextDisabled, 0);
     if (sub) pushMenuBox(); // a caixa do submenu, que o BeginMenu abre (tambem nos menus de clique direito)
     const hit = if (sub) ig.igBeginMenu(label, enabled) else ig.igMenuItem_Bool(label, null, false, enabled);
-    if (sub) ig.igPopStyleVar(1);
+    if (sub) popMenuBox();
     ig.igPopStyleColor(2);
     shim_set_window_max_x(win, @max(max_x, row_end));
     const alpha: f32 = if (enabled) 1 else ig.igGetStyle().*.DisabledAlpha;

@@ -17,11 +17,11 @@
   z-index: 10;
   display: flex;
   flex-direction: column;
-  min-width: 240px;
+  min-width: 250px; /* 1.5.3: the Tauri box (240 inside the margin and border), as Python and Zig */
   padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 4px; /* 1.5.3: the 4 px corner of every menu box (parity review 30/11), as the other three */
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
@@ -49,7 +49,12 @@
 .dropdown.sub {
   top: -5px;
   left: 100%;
-  min-width: 120px;
+  min-width: 130px; /* 1.5.3: the Tauri submenu (120 inside the margin and border) */
+}
+
+/* 1.5.3: the submenus of the cell menu as wide as the Tauri ones (Grid.svelte .menu.sub) */
+.cell-menu .dropdown.sub {
+  min-width: 160px;
 }
 
 .right .dropdown.sub {
@@ -97,8 +102,13 @@
   padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 4px; /* 1.5.3: the 4 px corner of every menu box (parity review 30/11), as the other three */
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* 1.5.3: the Copy menu of the status bar and the menu of the table list, as the Tauri .context (140 inside) */
+.menu.context {
+  min-width: 150px;
 }
 
 .menu button {

@@ -363,8 +363,11 @@ test "menus of item 28: the fixed Export list, Edit, View and Settings in the br
     // escolhas; o item do ImGui com o texto transparente e o texto, a seta (▸) e as marcas desenhados por cima
     try expectOrder("pub fn drawMenu(", &.{ "widgets.pushMenuBox();", "widgets.pushMenuItems(false, widgets.bar_menu);", "widgets.pushMenuItems(false, widgets.bar_menu);", "widgets.pushMenuItems(true, widgets.bar_menu);", "menuChoice(item, app.limit == n)", "menuChoice(tr(\"scope_table\"), app.scope == .table)", "widgets.pushMenuItems(true, widgets.bar_menu);", "menuChoice(tr(\"theme_system\"), cur == .system)", "widgets.pushMenuItems(false, widgets.bar_menu);" });
     // 1.5.3: a caixa com a largura minima da do Tauri (240 + margem e borda na barra, 120 + 10 nos submenus)
-    try expectOrder("pub fn pushMenuItems(", &.{ "menu_sub_w = width.sub;", "ig.ImGuiStyleVar_ItemSpacing, .{ .x = px(2 * menu_inset), .y = px(10) }", "ig.ImGuiStyleVar_MenuItemRounding, px(4)", "x + px(width.box) - 2 * (x - ig.igGetWindowPos().x)" });
-    try expectOrder("pub const MenuWidth", &.{ "bar_menu: MenuWidth = .{ .box = 240 + 10, .sub = 120 + 10 }", "grid_menu: MenuWidth = .{ .box = 200, .sub = 160 }", "copy_menu: MenuWidth = .{ .box = 140 + 10," });
+    try expectOrder("pub fn pushMenuItems(", &.{ "menu_kind = width;", "ig.ImGuiStyleVar_ItemSpacing, .{ .x = px(2 * menu_inset), .y = px(10) }", "ig.ImGuiStyleVar_MenuItemRounding, px(4)", "x + px(width.box) - 2 * (x - ig.igGetWindowPos().x)" });
+    try expectOrder("pub const MenuWidth", &.{ "bar_menu: MenuWidth = .{ .box = 240 + 10, .sub = 120 + 10 }", "grid_menu: MenuWidth = .{ .box = 200, .sub = 160 }", "copy_menu: MenuWidth = .{ .box = 140 + 10, .sub = 140 + 10 }", "const menu_round: f32 = 4;" });
+    try expectOrder("pub fn pushMenuBox(", &.{ "ig.ImGuiStyleVar_WindowPadding", "ig.ImGuiStyleVar_PopupRounding, px(menu_round)", "pub fn popMenuBox(", "ig.igPopStyleVar(2);" });
+    // cada pushMenuBox (2 variaveis) desfeito pelo popMenuBox: uma conta errada e assert do ImGui
+    try std.testing.expectEqual(std.mem.count(u8, ui_src, "widgets.pushMenuBox();") + 1, std.mem.count(u8, ui_src, "popMenuBox();"));
     // a largura e a da linha, nao as colunas do ImGui (1.5.3: a caixa do Arquivo tinha 310 px e a do Tauri 250); a janela
     // e pega antes do BeginMenu (com o submenu aberto ele e a janela atual; cubic 4906793657)
     try expectOrder("fn menuEntry(", &.{ "const win = shim_current_window();", "const max_x = shim_window_max_x(win);", "ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0);", "ig.igBeginMenu(label, enabled) else ig.igMenuItem_Bool(label, null, false, enabled)", "shim_set_window_max_x(win, @max(max_x, row_end));", "ig.ImDrawList_AddTriangleFilled(", "ig.ImDrawList_AddCircleFilled(", "ig.igRenderCheckMark(" });
@@ -378,15 +381,15 @@ test "menus of item 28: the fixed Export list, Edit, View and Settings in the br
 test "Z context menus: the box and the 29 px items of the menu bar" {
     // 1.5.3: a largura minima da caixa do Tauri de cada um (Menu.svelte .dropdown, Grid.svelte .menu, App.svelte .context)
     inline for (.{
-        .{ "igBeginPopup(\"##terms_save\"", "widgets.pushMenuItems(false, widgets.bar_menu);" },
-        .{ "igBeginPopup(\"##copy\"", "widgets.pushMenuItems(false, widgets.grid_menu);" },
-        .{ "igBeginPopup(\"##header\"", "widgets.pushMenuItems(false, widgets.grid_menu);" },
-        .{ "igBeginPopupContextItem(\"##tablemenu\"", "widgets.pushMenuItems(false, widgets.copy_menu);" },
-        .{ "igBeginPopupContextItem(\"##status_menu\"", "widgets.pushMenuItems(false, widgets.copy_menu);" },
+        .{ "igBeginPopup(\"##terms_save\"", "bar_menu" },
+        .{ "igBeginPopup(\"##copy\"", "grid_menu" },
+        .{ "igBeginPopup(\"##header\"", "grid_menu" },
+        .{ "igBeginPopupContextItem(\"##tablemenu\"", "copy_menu" },
+        .{ "igBeginPopupContextItem(\"##status_menu\"", "copy_menu" },
     }) |menu| {
         const at = std.mem.indexOf(u8, ui_src, menu[0]) orelse return error.MenuNotFound;
         try std.testing.expect(std.mem.indexOf(u8, ui_src[at - 200 .. at], "widgets.pushMenuBox();") != null);
-        try std.testing.expect(std.mem.indexOf(u8, ui_src[at .. at + 400], menu[1]) != null);
+        try std.testing.expect(std.mem.indexOf(u8, ui_src[at .. at + 400], "widgets.pushMenuItems(false, widgets." ++ menu[1] ++ ");") != null);
     }
     try expectOrder("igBeginPopup(\"##header\"", &.{ "widgets.menu_marks = true;", "widgets.menuItem(name.ptr, null, on," });
     // a linha do modo quebrada na janela estreita entra na altura fixa (cubic 4906793654): a aba nao rola

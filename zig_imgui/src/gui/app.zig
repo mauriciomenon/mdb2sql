@@ -373,7 +373,7 @@ pub const App = struct {
         widgets.pushMenuBox(); // o menu do Tauri, como o Arquivo > Exportar (dono 10/12)
         widgets.pushPanelBorder();
         const export_open = ig.igBeginPopup("##export_menu", 0);
-        ig.igPopStyleVar(1);
+        widgets.popMenuBox();
         if (export_open) {
             defer ig.igEndPopup();
             ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
@@ -533,7 +533,7 @@ pub const App = struct {
         widgets.pushMenuBox(); // o menu do Tauri, como os da barra (dono 10/12)
         widgets.pushPanelBorder();
         const templates_open = ig.igBeginPopup("##sql_templates", 0);
-        ig.igPopStyleVar(1);
+        widgets.popMenuBox();
         if (templates_open) {
             defer ig.igEndPopup();
             ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)

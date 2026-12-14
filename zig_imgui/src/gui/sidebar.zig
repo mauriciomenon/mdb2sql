@@ -112,7 +112,7 @@ pub fn drawTables(app: *App) void {
         widgets.pushMenuBox(); // caixa e itens de 29 px, como os menus da barra (e os do Rust)
         widgets.pushPanelBorder();
         const table_menu = ig.igBeginPopupContextItem("##tablemenu", ig.ImGuiPopupFlags_MouseButtonRight);
-        ig.igPopStyleVar(1);
+        widgets.popMenuBox();
         if (table_menu) {
             defer ig.igEndPopup();
             ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)

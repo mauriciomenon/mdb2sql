@@ -211,8 +211,7 @@ pub fn update(app: *App) void {
     if (app.want_pick_default_dir) if (app.prefs_open) |*w| {
         var buf: dialog.PathBuf = undefined;
         const start = std.mem.trim(u8, zstr(&w.default_dir), &std.ascii.whitespace);
-        if (dialog.pickFolder(app.io, app.hwnd, tr("prefs_default_dir"), start, &buf)) |d| copyZ(&w.default_dir, d)
-        else if (dialog.unavailable) app.status.set(true, "err_no_dialog", .{});
+        if (dialog.pickFolder(app.io, app.hwnd, tr("prefs_default_dir"), start, &buf)) |d| copyZ(&w.default_dir, d) else if (dialog.unavailable) app.status.set(true, "err_no_dialog", .{});
     };
     app.want_pick_default_dir = false;
 

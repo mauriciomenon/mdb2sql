@@ -113,7 +113,7 @@ pub fn drawTerms(app: *App) void {
     widgets.pushMenuBox(); // o menu do Tauri, como o Exportar da barra (app.zig; cubic 4906793669)
     widgets.pushPanelBorder();
     const save_open = ig.igBeginPopup("##terms_save", 0);
-    ig.igPopStyleVar(1);
+    widgets.popMenuBox();
     if (save_open) {
         defer ig.igEndPopup();
         ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)

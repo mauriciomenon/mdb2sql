@@ -316,7 +316,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     widgets.pushMenuBox(); // os menus de clique direito com a caixa e os itens de 29 px dos da barra, como o Rust
     widgets.pushPanelBorder();
     const copy_open = ig.igBeginPopup("##copy", 0);
-    ig.igPopStyleVar(1);
+    widgets.popMenuBox();
     if (copy_open) {
         defer ig.igEndPopup();
         ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)
@@ -360,7 +360,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     widgets.pushMenuBox();
     widgets.pushPanelBorder();
     const header_open = ig.igBeginPopup("##header", 0);
-    ig.igPopStyleVar(1);
+    widgets.popMenuBox();
     if (header_open) {
         defer ig.igEndPopup();
         ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0); // sem o anel do foco, como a barra de menus (item 5)

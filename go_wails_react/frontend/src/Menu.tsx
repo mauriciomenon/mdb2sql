@@ -12,7 +12,7 @@ export function ContextMenus({ app }: { app: AppCtx }) {
   return (
     <>
       {menu?.status && (
-        <div className="menu" role="menu" aria-label={t('status.copy')} onKeyDown={menuKeys} style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 50) }}>
+        <div className="menu context" role="menu" aria-label={t('status.copy')} onKeyDown={menuKeys} style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 50) }}>
           <button role="menuitem" autoFocus onClick={() => copyText(shownStatus.text, t('copied.status'))}>
             {t('status.copy')}
           </button>
@@ -76,7 +76,7 @@ export function ContextMenus({ app }: { app: AppCtx }) {
           place={keepInWindow}
           items={[{ label: favorites.has(menu.table) ? t('fav.remove') : t('fav.add'), focus: true, run: () => toggleFavorite(menu.table!) }]}
           label={t('sidebar.label')}
-          className="menu"
+          className="menu context"
           style={{ left: menu.x, top: menu.y }}
         />
       )}

@@ -47,7 +47,7 @@ pub fn drawMenu(app: *App) void {
     if (!bar) return;
     defer ig.igEndMainMenuBar();
     widgets.pushMenuBox(); // as caixas dos menus que abrem daqui
-    defer ig.igPopStyleVar(1);
+    defer widgets.popMenuBox();
     defer widgets.menu_marks = false; // os outros menus do quadro (grade, Exportar...) sem a coluna da marca
     var lb: [7][96]u8 = undefined;
     const file_l = idLabel(&lb[0], "menu_file", "file");

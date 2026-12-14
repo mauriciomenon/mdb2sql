@@ -211,6 +211,7 @@ test('dark palette of the mockup v8 and 4 px corners', () => {
   const light = app.slice(0, app.indexOf('@media (prefers-color-scheme: dark)'));
   for (const [v, c] of [['--accent', '#1a5fb4'], ['--accent-text', '#ffffff'], ['--mark', '#1a5fb4'], ['--line', '#d8dce2'], ['--list', '#ffffff']]) assert.ok(light.includes(`${v}: ${c};`), v);
   assert.doesNotMatch(app, /border-radius: 6px/);
+  assert.doesNotMatch(source('./Grid.svelte'), /border-radius: 6px/); // 1.5.3: os menus da grade tambem com 4 px
 });
 
 // 1.5.2 (dono 05/12): a lista de tabelas e as grades tem o mesmo padrao: base e listra, linha tenue nas duas direcoes,
