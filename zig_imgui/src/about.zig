@@ -653,7 +653,7 @@ test "owner 10/12: control border on buttons and text boxes, panel border on fra
         if (!pushed) std.debug.print("no panel border before: {s}\n", .{line});
         try std.testing.expect(pushed);
     }
-    try std.testing.expectEqual(20, sites);
+    try std.testing.expectEqual(22, sites); // 1.5.3: a lista e a grade vazias da Pesquisa Avancada (emptyResult)
     // a caixa do Linhas e um controle: sem a borda do ImGui (a de painel, posta para a lista), com a de controle por cima
     try expectOrder("fn drawData(", &.{ "ig.igPushStyleVar_Float(ig.ImGuiStyleVar_FrameBorderSize, 0);", "ig.igBeginCombo(\"##limit\",", "ig.ImDrawList_AddRect(dl, at, .{ .x = at.x + combo_w, .y = at.y + fh }, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1)," });
     // dono 10/12: 16 px dos lados nas 4 (painel das tabelas, grade, barra de cima, caixa da barra de status): a margem da

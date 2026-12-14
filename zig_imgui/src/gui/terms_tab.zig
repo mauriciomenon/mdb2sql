@@ -209,12 +209,15 @@ fn emptyResult() void {
     const st = ig.igGetStyle();
     ig.igDummy(.{ .x = 0, .y = ig.igGetTextLineHeight() }); // o lugar da linha do resumo
     const h = @max(ig.igGetFrameHeight() * 3, ig.igGetContentRegionAvail().y - (ig.igGetFrameHeight() + st.*.ItemSpacing.y));
-    widgets.pushPanelBorder();
     ig.igPushStyleColor_U32(ig.ImGuiCol_ChildBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1)); // a base da lista e da grade
+    defer ig.igPopStyleColor(1);
+    widgets.pushPanelBorder();
     _ = ig.igBeginChild_Str("##terms_tables", .{ .x = 160, .y = h }, ig.ImGuiChildFlags_Borders, 0);
     ig.igEndChild();
+    ig.igPopStyleColor(1);
     ig.igSameLine(0, -1);
+    widgets.pushPanelBorder();
     _ = ig.igBeginChild_Str("##terms_grid", .{ .x = 0, .y = h }, ig.ImGuiChildFlags_Borders, 0);
     ig.igEndChild();
-    ig.igPopStyleColor(2);
+    ig.igPopStyleColor(1);
 }
