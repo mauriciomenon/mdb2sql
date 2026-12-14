@@ -384,12 +384,13 @@ test "Z context menus: the box and the 29 px items of the menu bar" {
     // revisao 14/12: no limite "100+ linhas, 3 colunas", o mesmo texto das outras 3 (era a frase "Mais de 100 linhas...")
     try expectOrder("fn sqlRowsCols(", &.{ "more: bool", "if (more) i18n.fmt(&rb, \"sql_more_rows\"", "\"sql_cols\"" });
     try std.testing.expectEqualStrings("{d}+ linhas", i18n.catalogs[1].sql_more_rows);
-    try expectOrder("fn drawSql(", &.{ "const g = if (app.result) |*x| x else {", "\"##result_empty\", .{ .x = 0, .y = -ig.igGetStyle().*.ItemSpacing.y }, ig.ImGuiChildFlags_Borders", "\"##result\"" });
+    try expectOrder("fn drawSql(", &.{ "const g = if (app.result) |*x| x else {", "widgets.emptyFrame(\"##result_empty\", .{ .x = 0, .y = -ig.igGetStyle().*.ItemSpacing.y });", "\"##result\"" });
     // 1.5.3: o painel de tabelas sem a moldura externa (a lista a x=16, como as outras 3) e 16 px ate o conteudo
     try expectOrder("const tables = ig.igBeginChild_Str(\"##tables\"", &.{ "ig.ImGuiChildFlags_ResizeX, 0);", "ig.igSameLine(0, px(16));", "\"##content\"" });
     // dono 13/12: os nao encontrados vazios nao sao entrada (sem cursor de texto nem clique), com termos selecionaveis
     try expectOrder("fn drawTerms(", &.{ "ig.igPushStyleVar_Float(ig.ImGuiStyleVar_DisabledAlpha, 1);", "ig.igBeginDisabled(nf.len == 0);", "\"##notfound\"", "ig.igEndDisabled();" });
-    try expectOrder("fn emptyResult(", &.{ "\"##terms_tables\", .{ .x = px(220)", "ig.ImGuiChildFlags_Borders", "ig.igSameLine(0, px(8));", "\"##terms_grid\"", "ig.ImGuiChildFlags_Borders" }); // 220 px e 8 ate a grade, as 4
+    try expectOrder("fn emptyFrames(", &.{ "widgets.emptyFrame(\"##terms_tables\", .{ .x = px(220)", "ig.igSameLine(0, px(8));", "widgets.emptyFrame(\"##terms_grid\"" });
+    try expectOrder("pub fn emptyFrame(", &.{ "ig.ImGuiCol_ChildBg", "pushPanelBorder();", "ig.ImGuiChildFlags_Borders", "ig.igPopStyleColor(2);" }); // uma so, para as 3 caixas vazias // 220 px e 8 ate a grade, as 4
     // 1.5.3: a lista com 220 px tambem com tabelas achadas e as molduras vazias numa pesquisa sem tabela, como as outras 3
     try expectOrder("pub fn drawTermsResult(", &.{ "if (res.tables.len == 0) return emptyFrames();", "const list_w = px(220);", "\"##terms_tables\", .{ .x = list_w" });
 }
@@ -683,7 +684,7 @@ test "owner 10/12: control border on buttons and text boxes, panel border on fra
         if (!pushed) std.debug.print("no panel border before: {s}\n", .{line});
         try std.testing.expect(pushed);
     }
-    try std.testing.expectEqual(22, sites); // 1.5.3: + a lista e a grade vazias da Pesquisa (emptyResult), - a moldura externa do painel de tabelas, + o resultado vazio do SQL
+    try std.testing.expectEqual(20, sites); // 1.5.3: - a moldura externa do painel de tabelas, + widgets.emptyFrame (as caixas vazias da Pesquisa e do SQL)
     // a caixa do Linhas e um controle: sem a borda do ImGui (a de painel, posta para a lista), com a de controle por cima
     try expectOrder("fn drawData(", &.{ "ig.igPushStyleVar_Float(ig.ImGuiStyleVar_FrameBorderSize, 0);", "ig.igBeginCombo(\"##limit\",", "ig.ImDrawList_AddRect(dl, at, .{ .x = at.x + combo_w, .y = at.y + fh }, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1)," });
     // dono 10/12: 16 px dos lados nas 4 (painel das tabelas, grade, barra de cima, caixa da barra de status): a margem da

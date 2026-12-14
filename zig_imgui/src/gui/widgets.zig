@@ -456,6 +456,16 @@ fn dialogHead(title: [*:0]const u8, open: ?*bool) void {
     }
 }
 
+// Uma caixa vazia com a moldura e a base da lista ou da grade: o lugar delas antes de um resultado (aba SQL, Pesquisa
+// Avancada), como nas outras 3
+pub fn emptyFrame(id: [*:0]const u8, size: ig.ImVec2) void {
+    ig.igPushStyleColor_U32(ig.ImGuiCol_ChildBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1));
+    pushPanelBorder();
+    _ = ig.igBeginChild_Str(id, size, ig.ImGuiChildFlags_Borders, 0);
+    ig.igEndChild();
+    ig.igPopStyleColor(2);
+}
+
 pub const ring_gap: f32 = 3; // o anel do foco a 3 px da borda do item, como o do botao padrao nas outras 3 (dono 10/12)
 
 // Fim de um dialogo aberto por beginDialog (defer widgets.endDialog()): o anel do foco do teclado no item com o foco

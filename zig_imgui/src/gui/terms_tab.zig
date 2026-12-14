@@ -220,15 +220,7 @@ fn emptyResult() void {
 fn emptyFrames() void {
     const st = ig.igGetStyle();
     const h = @max(ig.igGetFrameHeight() * 3, ig.igGetContentRegionAvail().y - (ig.igGetFrameHeight() + st.*.ItemSpacing.y));
-    ig.igPushStyleColor_U32(ig.ImGuiCol_ChildBg, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1)); // a base da lista e da grade
-    defer ig.igPopStyleColor(1);
-    widgets.pushPanelBorder();
-    _ = ig.igBeginChild_Str("##terms_tables", .{ .x = px(220), .y = h }, ig.ImGuiChildFlags_Borders, 0); // 220 px e 8 ate a grade, as 4
-    ig.igEndChild();
-    ig.igPopStyleColor(1);
+    widgets.emptyFrame("##terms_tables", .{ .x = px(220), .y = h }); // 220 px e 8 ate a grade, as 4
     ig.igSameLine(0, px(8));
-    widgets.pushPanelBorder();
-    _ = ig.igBeginChild_Str("##terms_grid", .{ .x = 0, .y = h }, ig.ImGuiChildFlags_Borders, 0);
-    ig.igEndChild();
-    ig.igPopStyleColor(1);
+    widgets.emptyFrame("##terms_grid", .{ .x = 0, .y = h });
 }
