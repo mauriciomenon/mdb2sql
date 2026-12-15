@@ -38,7 +38,7 @@
           </div>
         </div>
         {#if sqlResult?.columns.length}
-          <Grid bind:this={grid} bind:selected={cell} table={sqlResult} columns={sqlResult.columns} rows={sqlResult.rows} label={t('sql.result')} emptyText={t('sql.noRows')} {t} {nullText} onstatus={showStatus} onerror={showError} />
+          <Grid bind:this={grid} bind:selected={cell} table={sqlResult} keep="sql" columns={sqlResult.columns} rows={sqlResult.rows} label={t('sql.result')} emptyText={t('sql.noRows')} {t} {nullText} onstatus={showStatus} onerror={showError} />
         {:else}
           <!-- 1.5.3: antes de executar, a moldura vazia da grade, como Python e Go (e a Pesquisa Avancada) -->
           <div class="grid-frame" aria-hidden="true"></div>

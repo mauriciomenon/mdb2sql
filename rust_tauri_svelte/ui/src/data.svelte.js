@@ -29,7 +29,9 @@ export function attachData(s) {
       s.offset = 0;
       s.dataSort = null; // outra tabela: a ordem dela
       s.dropFound();
-      kept.table = null; // a grade da aba Dados fora da tela mede de novo (mesmo nome de outro arquivo, ida e volta)
+      // as grades de Dados e Schema fora da tela medem de novo (mesmo nome de outro arquivo, ida e volta)
+      delete kept.data;
+      delete kept.schema;
     }
     s.selectedTable = tableName;
     s.busy = true;

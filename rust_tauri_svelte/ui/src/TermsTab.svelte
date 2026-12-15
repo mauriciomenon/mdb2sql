@@ -78,6 +78,7 @@
                 {#if termsResult && termsPage}
                       <Grid
                         table={termsPage}
+                        keep="terms"
                         bind:this={grid}
                         bind:selected={cell}
                         columns={termsPage.columns}

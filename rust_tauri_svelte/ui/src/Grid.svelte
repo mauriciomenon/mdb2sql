@@ -30,15 +30,17 @@
     onsort = null, // aba Dados: o cabecalho ordena (no banco, pelo App)
     table = null, // o que a grade mostra (tabela, resultado): outro volta as larguras arrastadas e a rolagem
     first = 1, // numero da 1a linha (aba Dados: a pagina comeca em offset + 1)
+    keep = null, // a aba da grade (data, schema, sql, terms): as larguras dela ficam guardadas em kept
   } = $props();
   let box = $state(); // a area que rola
 
-  // largura (px, com a margem) de cada coluna: a medida quando a tabela abre ou a arrastada pela borda do cabecalho. A
-  // grade da aba Dados guarda as suas enquanto outra aba esta na tela (kept): voltar nao mede de novo
-  let widthsOf = untrack(() => (onsort && kept.table === table ? table : null));
-  let widths = $state(widthsOf === null ? {} : kept.widths);
+  // largura (px, com a margem) de cada coluna: a medida quando a tabela abre ou a arrastada pela borda do cabecalho. Cada
+  // grade guarda as suas enquanto outra aba esta na tela (kept[keep], a aba sai da pagina): voltar nao mede de novo, como
+  // nas outras 3 (1.5.3: so a aba Dados guardava)
+  let widthsOf = untrack(() => (keep && kept[keep]?.table === table ? table : null));
+  let widths = $state(widthsOf === null ? {} : kept[keep].widths);
   $effect(() => {
-    if (onsort) Object.assign(kept, { table, widths });
+    if (keep) kept[keep] = { table, widths };
   });
 
   // onda 4: a grade e atualizada, nao recriada ({#key}); outra tabela (outro resultado do SQL, outra tabela achada) comeca

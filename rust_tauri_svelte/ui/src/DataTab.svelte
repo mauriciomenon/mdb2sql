@@ -100,6 +100,7 @@
         <!-- table: a tabela das linhas na tela (chega com elas): outra tabela mede as larguras nas linhas dela -->
         <Grid
           table={columnsOf}
+          keep="data"
           first={showOnly ? 1 : shownOffset + 1}
           bind:this={grid}
           bind:selected={cell}

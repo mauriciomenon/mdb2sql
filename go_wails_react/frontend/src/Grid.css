@@ -92,7 +92,7 @@ th:has(> .sort-mark) {
   visibility: hidden;
 }
 
-/* right edge of a Data header: drag to resize the column (header menu > Size column to fit undoes it) */
+/* right edge of a header, in every grid: drag to resize the column (header menu > Size column to fit undoes it) */
 .col-resize {
   position: absolute;
   top: 0;

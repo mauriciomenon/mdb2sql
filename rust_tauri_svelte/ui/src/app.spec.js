@@ -1215,6 +1215,21 @@ test('another table updates the same grid, and the widths dragged by hand go bac
   expect([head.style.width, head.style.width === dragged]).toEqual([`${head.getBoundingClientRect().width}px`, false]);
 });
 
+// 1.5.3, como Go, Python e Zig: a largura arrastada no Schema volta com a aba (a grade sai da pagina); outra tabela mede
+test('the Schema grid keeps its dragged width across tabs and another table measures again', async () => {
+  await openApp();
+  const head = async () => (await fireEvent.click(screen.getByRole('tab', { name: 'Schema' })), await settle(), document.querySelector('main th[data-c="1"]'));
+  const grip = (await head()).querySelector('.grip');
+  await fireEvent.pointerDown(grip, { clientX: 200, pointerId: 1 });
+  grip.onpointermove({ clientX: 230 });
+  await settle();
+  const dragged = grip.parentElement.style.width;
+  await fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+  expect([dragged, (await head()).style.width]).toEqual([expect.stringMatching(/^\d+px$/), dragged]);
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
+  await waitFor(async () => expect((await head()).style.width).toBe(''));
+});
+
 // dono 01/12: o Sobre tem o icone do app como o Python (72 x 72 a esquerda, no alto, antes do titulo e das linhas); o
 // mesmo desenho da janela (icons\icon.png)
 test('About shows the app icon at the left of the text, as Python', async () => {

@@ -8,6 +8,7 @@
         <!-- Schema: 6 px a mais de cada lado da celula (as colunas ficavam apertadas) -->
         <Grid
           table={selectedTable}
+          keep="schema"
           bind:this={grid}
           bind:selected={cell}
           --cell-x="11px"
