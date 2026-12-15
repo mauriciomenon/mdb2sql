@@ -173,6 +173,7 @@ pub fn apply(app: *App, result: worker.Out) void {
                         app.want_global = app.listsAll(); // a lista de Todas as tabelas de novo
                         // sem diferenciar maiusculas, como o worker escolhe a tabela (PR 32)
                         if (app.selected) |i| if (std.ascii.eqlIgnoreCase(app.db.table_names[i], k.table)) {
+                            app.data_sel.fresh = false; // a mesma tabela no F5: as larguras ficam (decisao D3), como no Go e no Rust
                             app.data_sel.hidden = .empty; // pelo nome, como a ordem: a coluna pode ter mudado de lugar
                             for (k.hidden.items) |kept| for (app.col_names, 0..) |name, c| {
                                 if (c < @TypeOf(app.data_sel.hidden).bit_length and std.mem.eql(u8, name, kept)) app.data_sel.hidden.set(c);

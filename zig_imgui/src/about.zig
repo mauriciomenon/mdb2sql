@@ -581,6 +581,8 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try expectOrder("pub fn clearTable(", &.{ "app.data_sel = .{};", "app.schema_sel = .{};" });
     try expectOrder("pub fn clearTerms(", &.{"app.terms_sel = .{};"});
     try expectOrder("pub fn clearResult(", &.{"app.result_sel = .{};"});
+    // o F5 da mesma tabela mantem as larguras da aba Dados (decisao D3), como no Go e no Rust (revisao 15/12)
+    try expectOrder("app.takeTable(&out, if (keep != null)", &.{ "std.ascii.eqlIgnoreCase(app.db.table_names[i], k.table)) {", "app.data_sel.fresh = false;" });
     try expectOrder(".terms_page => if (out.err == null) {", &.{"app.terms_sel = .{};"});
     try expectOrder("fn drawTermsResult(", &.{"if (app.loadingTable(true)) |table| i18n.fmt(&rlb, \"busy_loading\", .{table})"});
     try expectOrder("\"##colfilter\"", &.{ "ig.ImGuiInputTextFlags_EnterReturnsTrue", "or dialogKeyClose() or search_enter) ig.igCloseCurrentPopup();" });
