@@ -61,8 +61,7 @@ class Exporting:
         self._update_run_actions()
         # sem banco nada a exportar, fechar, copiar, procurar, filtrar, nem colunas e lista de tabelas (como no Tauri)
         for item in (self.export_button, self.export_menu, self.close_db_action, self.copy_action, self.copy_row_action,
-                     self.copy_row_header_action, self.find_action, self.filter_value_action, self.columns_action,
-                     self.tables_action):
+                     self.copy_row_header_action, self.find_action, self.filter_value_action, self.tables_action):
             item.setEnabled(self.manager is not None)
 
     def _ask_save_path(self, title: str, name: str, suffixes: tuple[str, ...], chosen: str = "",

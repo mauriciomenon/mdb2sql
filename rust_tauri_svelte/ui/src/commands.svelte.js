@@ -37,7 +37,8 @@ export function attachCommands(s) {
       'tab.sql': { run: s.focusSql },
       'tab.terms': { run: s.focusTerms },
       limit: {},
-      columns: { run: () => s.openColumns('data'), off: !s.selectedTable },
+      // so na aba Dados com uma tabela (dono 15/12, como o Go); as outras grades: clique direito no titulo
+      columns: { run: () => s.openColumns('data'), off: s.tab !== 'data' || !s.columns.length },
       scope: {},
       onlyMarked: { run: () => (s.onlyMarked = !s.showOnly), on: s.showOnly, off: !s.markedRows.length },
       goTables: { run: s.focusTables, off: !s.tables.length },

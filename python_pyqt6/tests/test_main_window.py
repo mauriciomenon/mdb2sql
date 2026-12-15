@@ -2580,6 +2580,16 @@ def test_sql_header_menu_hides_until_the_next_query(qtbot, window: MainWindow) -
     assert window.schema_table.isColumnHidden(1)
 
 
+def test_view_columns_only_on_the_data_tab(window: MainWindow) -> None:
+    # dono 15/12: Exibir > Colunas... so na aba Dados, como o Go (as outras grades: clique direito no titulo)
+    assert window.columns_action.isEnabled()
+    for page in (window.schema_table, window.sql_page, window.terms_page):
+        window.tabs.setCurrentWidget(page)
+        assert not window.columns_action.isEnabled(), page
+    window.tabs.setCurrentWidget(window.data_page)
+    assert window.columns_action.isEnabled()
+
+
 def test_f5_with_changed_columns_keeps_the_width_of_a_hidden_schema_column(window: MainWindow) -> None:
     # 1.5.3 (05f5fb9): a coluna oculta mede 0; o F5 com outras colunas no arquivo gravava 0 e, mostrada de novo, ela
     # ficava com 0 px (auditoria 15/12)

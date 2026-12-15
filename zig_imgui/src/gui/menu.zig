@@ -131,14 +131,8 @@ pub fn drawMenu(app: *App) void {
                 }
             }
         }
-        // Colunas da grade da aba atual (o Esquema nao tem)
-        const cols_sel: ?*GridSel = switch (app.tab) {
-            .data => if (app.data != null) &app.data_sel else null,
-            .sql => if (app.result != null) &app.result_sel else null,
-            .terms => if (app.terms_grid != null) &app.terms_sel else null,
-            .schema => null,
-        };
-        if (menuItem(tr("columns_button"), null, false, has_db and cols_sel != null)) cols_sel.?.open_columns = true;
+        // Colunas... so na aba Dados com uma tabela (dono 15/12, como o Go); as outras grades: clique direito no titulo
+        if (menuItem(tr("columns_button"), null, false, has_db and app.tab == .data and app.data != null)) app.data_sel.open_columns = true;
         var sb: [96]u8 = undefined;
         if (beginMenu(idLabel(&sb, "menu_search_in", "search_in"), has_db)) {
             defer widgets.endMenu();

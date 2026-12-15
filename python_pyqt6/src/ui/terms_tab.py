@@ -235,6 +235,8 @@ class TermsTab:
         self.run_terms_action.setEnabled(terms_tab and ready)
         self.terms_run_button.setEnabled(ready)
         self.terms_clear_button.setEnabled(bool(self.terms_edit.toPlainText()) or self.terms_result is not None)
+        # Exibir > Colunas... so na aba Dados com uma tabela (dono 15/12, como o Go); as outras grades: clique direito
+        self.columns_action.setEnabled(self.tabs.currentWidget() is self.data_page and self.loaded_table is not None)
 
     def run_terms(self) -> None:
         """Pesquisar termos: cada termo da caixa em todas as colunas das tabelas do escopo, no motor, com progresso e
