@@ -81,8 +81,9 @@ pub fn tablesListWidth(needed: f32, win_w: f32) f32 {
     return @round(std.math.clamp(needed, tables_list_min, @max(tables_list_min, win_w * tables_list_max)));
 }
 
+// numa janela estreita a metade nunca fica abaixo de tables_list_min (a largura com que o arquivo abre; cubic 14/12, as 4)
 pub fn tablesDragWidth(w: f32, win_w: f32) f32 {
-    return @round(std.math.clamp(w, tables_drag_min, @max(tables_drag_min, win_w * tables_drag_max)));
+    return @round(std.math.clamp(w, tables_drag_min, @max(tables_list_min, win_w * tables_drag_max)));
 }
 
 // !T: What the list needs: the longest name, the Rows column (`rows_w`), both cells' padding, the 3 px of lines and the
@@ -97,6 +98,12 @@ test "table list width: Table and Rows whole with the thin bar (no sideways bar)
     try std.testing.expect(tablesListWidth(tablesListNeeded(150, 56, 6, 12), 944) >= need);
     try std.testing.expectEqual(@as(f32, 262), tablesListWidth(tablesListNeeded(40, 56, 6, 12), 944)); // nomes curtos: o minimo
     try std.testing.expectEqual(@as(f32, 330), tablesListWidth(tablesListNeeded(600, 56, 6, 12), 944)); // nome enorme: 35% (rola de lado)
+}
+
+test "table list drag: 160 px to half the window, never capped under the 262 px of the list (cubic 14/12, the 4)" {
+    try std.testing.expectEqual(@as(f32, 160), tablesDragWidth(100, 944));
+    try std.testing.expectEqual(@as(f32, 472), tablesDragWidth(600, 944));
+    try std.testing.expectEqual(@as(f32, 262), tablesDragWidth(300, 400)); // janela estreita: a metade seria 200
 }
 
 test "Data search box: fills the line; the tail, then the scope selector go down instead of being cut" {
@@ -187,13 +194,28 @@ pub fn tableOrder(gpa: Allocator, out: *std.ArrayList(usize), scratch: *std.Arra
     };
     std.mem.sort(usize, out.items, names, struct {
         fn less(ns: []const []const u8, a: usize, b: usize) bool {
-            return std.ascii.lessThanIgnoreCase(ns[a], ns[b]);
+            return lessFolded(ns[a], ns[b]);
         }
     }.less);
     for (names, 0..) |n, i| {
         if (isFavorite(favorites, n) or !try rowMatches(gpa, scratch, &.{n}, words)) continue;
         try out.append(gpa, i);
     }
+}
+
+// A ordem das favoritas nas 4 (cubic 14/12): o nome em minusculas, comparado codigo a codigo, como o toLowerCase do Go
+// e do Rust e o lower do Python. Aqui: o ASCII e as maiusculas Latin-1 (UTF-8 C3 80..C3 9E, menos o C3 97 do sinal de
+// vezes); o C3 so comeca um caractere, nunca vem no meio de outro.
+// shortcut: maiusculas fora do ASCII e do Latin-1 (grego, cirilico) nao viram minusculas; tabelas usam ASCII e Latin-1
+fn lessFolded(a: []const u8, b: []const u8) bool {
+    const lower = struct {
+        fn at(s: []const u8, i: usize) u8 {
+            const c = s[i];
+            return if (i > 0 and s[i - 1] == 0xC3 and c >= 0x80 and c <= 0x9E and c != 0x97) c + 0x20 else std.ascii.toLower(c);
+        }
+    }.at;
+    for (0..@min(a.len, b.len)) |i| if (lower(a, i) != lower(b, i)) return lower(a, i) < lower(b, i);
+    return a.len < b.len;
 }
 
 pub fn isFavorite(favorites: []const []const u8, name: []const u8) bool {
@@ -216,6 +238,10 @@ test "table list order (item 34): favorites first and alphabetical, the filter a
     // sem favoritas: a ordem do arquivo
     try tableOrder(std.testing.allocator, &order, &scratch, &names, &.{}, "");
     try std.testing.expectEqualSlices(usize, &.{ 0, 1, 2, 3, 4 }, order.items);
+    // a maiuscula com acento vira minuscula, como nas outras 3: "ác" depois de "áb" (era antes: so o ASCII; cubic 14/12)
+    const accented = [_][]const u8{ "Ác", "áb", "b" };
+    try tableOrder(std.testing.allocator, &order, &scratch, &accented, &accented, "");
+    try std.testing.expectEqualSlices(usize, &.{ 2, 1, 0 }, order.items);
 }
 
 fn hasAll(text: []const u8, words: []const u8) bool {

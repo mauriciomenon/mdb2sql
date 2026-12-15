@@ -192,6 +192,8 @@ pub fn update(app: *App) void {
     }
     app.want_theme = null;
     if (app.want_lang) |l| {
+        // os titulos traduzidos do Schema sao outra grade: todas a mostra e medidas de novo, como nas outras 3
+        if (l != i18n.lang) app.schema_sel = .{};
         i18n.lang = l;
         localizeImGui();
         app.prefs.lang = l;

@@ -62,7 +62,7 @@ pub fn deinit(app: *App) void {
 // F5: guarda a tabela aberta, os filtros de valor, as colunas ocultas e a ordem dela (closeFile os limparia)
 pub fn keepView(app: *App) void {
     if (app.reopen) |*k| k.deinit(app.gpa);
-    var keep: App.Reopen = .{ .filters = app.filters, .sort_desc = app.sort_desc };
+    var keep: App.Reopen = .{ .filters = app.filters, .sort_desc = app.sort_desc, .schema_hidden = app.schema_sel.hidden, .data_fresh = app.data_sel.fresh, .schema_fresh = app.schema_sel.fresh };
     for (app.col_names, 0..) |name, c| if (c < @TypeOf(app.data_sel.hidden).bit_length and app.data_sel.hidden.isSet(c)) {
         const own = app.gpa.dupe(u8, name) catch continue;
         keep.hidden.append(app.gpa, own) catch app.gpa.free(own);

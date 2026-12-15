@@ -192,7 +192,7 @@ gzip payload of the single executable use only Zig's standard library.
   and the table list width (1.5.3, one rule in the four versions): `tables_list_min` 262 px and `tables_list_max`
   0.35 of the window (`tablesListWidth`, from `tablesListNeeded`: the longest name, with the favorite star, and
   `tables_rows_sample`) when a file opens and when the window width changes; `tables_drag_min` 160 px and
-  `tables_drag_max` 0.5 (`tablesDragWidth`) for the border drag. `src/gui/app.zig` applies them; the resize sets the
+  `tables_drag_max` 0.5, never under `tables_list_min` (`tablesDragWidth`), for the border drag. `src/gui/app.zig` applies them; the resize sets the
   width of the `ImGuiChildFlags_ResizeX` child through `shim_set_window_width` (`src/shim.c`). Nothing is saved.
 - `src/worker.zig` - background jobs. `src/settings.zig` - saved settings. `src/log.zig` - session log.
 - `src/crashlog.zig` - a Zig panic or a crash (also inside DuckDB, the sqlite extension or the OpenGL driver) writes

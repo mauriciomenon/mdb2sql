@@ -101,7 +101,8 @@ next start (in the temporary folders; next to the source when that Access file i
   database format: .txt`; an engine error: its first line, the whole text in the Log). Drag the file onto the window.
 - Command line: `mdb2sql-zig "C:\data\file.accdb"`; environment variable `MDB2SQL_DB_PATH` when no file is given.
 
-While a file opens, the status line shows `Opening: <file>`, a progress bar (tables converted) and **Cancel** at once.
+While a file opens, the status line shows `Opening: <file>` (an Access file: `Converting <file>`), a progress bar
+(tables converted) and **Cancel** at once.
 Any other job without a progress window shows only a bar beside the message after 1 s; the table being loaded shows
 as `Loading <table>` in the line under the grid.
 
@@ -110,7 +111,7 @@ as `Loading <table>` in the line under the grid.
 - **Table list** (left): every table with its row count, the whole name shown (on opening a file the list takes the
   width of the longest name and the Rows column, from 262 px up to 35% of the window, and scrolls sideways beyond
   that; a resized window brings it back inside those limits; dragging its right edge changes the width, from 160 px
-  to half the window, until another file opens; the width is not saved); the box on top filters by name 300 ms
+  to half the window (at least 262 px), until another file opens; the width is not saved); the box on top filters by name 300 ms
   after the last key (Enter: at once). Right-click a table: **Add to favorites** / **Remove from favorites** (also
   **View > Favorite or unfavorite table**, Ctrl+D, for the open table): favorites come first, in alphabetical order
   ignoring case, with `★ ` before the name, then the other tables; the filter applies to them too. They are kept by
@@ -129,15 +130,17 @@ as `Loading <table>` in the line under the grid.
   Changing the term, the scope, the table or the file stops the running search and its result is dropped. The default
   is in **Settings > Default search scope** (All tables unless changed there); opening a file clears the search and the table filter and goes back to
   it.
-- **Columns** (Data tab and SQL result; dialog "Columns of <table>"): one check box per column, a box to find a
-  column by name (every word, any order, no case or accents; Enter closes), `<n> of <m> visible`, **Show all**,
+- **Columns** (the button of the Data tab or the column title menu of any grid; dialog "Columns of <table>"): one
+  check box per column, a box to find a column by name (every word, any order, no case, no accents of the Latin-1
+  letters such as á, ç, ñ; Enter closes), `<n> of <m> visible`, **Show all**,
   **Hide all** (with text in the find box they act only on the columns listed) and **Close** (the default, with the
   keyboard focus; 420 to 900 px at the screen scale).
   Right-click a column header, in every grid (Data, Schema, SQL, Advanced Search; the same menu in the 4 versions):
   **Size column to fit**, **Size all columns to fit**, **Hide this column**, **Columns**, **Show all columns**
   (disabled with no hidden column) and the list of columns with a check mark (a click shows or hides it). The last
   visible column cannot be hidden. Each grid keeps its hidden columns and widths until it shows another table or
-  result; they are not saved, and are still searched and exported; the status bar counts those of the grid on screen.
+  result (F5 keeps them; another language starts the Schema over); they are not saved, and are still searched and
+  exported; the status bar counts those of the grid on screen.
 - **Filter by this value** (right-click a cell of the Data tab): exact `column = value` filter in the database
   query; several add up (AND) and combine with the search; each is a button above the grid (click to remove).
 - **Marked rows** (Data tab): the first grid column is a narrow box per row (tip `Mark rows`); its click, Space on the

@@ -7,16 +7,14 @@ const Allocator = std.mem.Allocator;
 
 pub const max_bytes = 256 * 1024; // passou disso, as linhas mais antigas saem
 
-// a linha que comeca uma mensagem, "HH:MM:SS  " (as outras linhas sao do texto dela)
-fn entryStart(s: []const u8) bool {
-    return s.len >= 10 and s[2] == ':' and s[5] == ':' and std.mem.eql(u8, s[8..10], "  ");
-}
-
 pub const Log = struct {
     text: std.ArrayList(u8) = .empty, // linhas terminadas em \n, mais um 0 no fim (o ImGui le como texto C)
+    // onde cada mensagem comeca em text: o corte cai so ai (o texto de uma mensagem pode ter uma linha "HH:MM:SS  ")
+    starts: std.ArrayList(usize) = .empty,
 
     pub fn deinit(l: *Log, gpa: Allocator) void {
         l.text.deinit(gpa);
+        l.starts.deinit(gpa);
     }
 
     // Texto sem o 0 final
@@ -32,26 +30,29 @@ pub const Log = struct {
         const start = l.text.items.len; // onde esta mensagem comeca
         const need = hms.len + 2 + msg.len + 1;
         l.text.ensureUnusedCapacity(gpa, need + 1) catch return;
+        l.starts.append(gpa, start) catch return;
         l.text.appendSliceAssumeCapacity(hms);
         l.text.appendSliceAssumeCapacity("  ");
         for (msg) |ch| if (ch != '\r') l.text.appendAssumeCapacity(ch);
         l.text.appendAssumeCapacity('\n');
         if (l.text.items.len > max_bytes) {
-            // corta no comeco da mensagem mais perto da metade (uma mensagem pode ter varias linhas: a que comeca com a
-            // hora); esta fica sempre
-            var cut = l.text.items.len / 2;
-            while (cut < start) {
-                cut = @min(start, (std.mem.indexOfScalarPos(u8, l.text.items, cut, '\n') orelse start) + 1);
-                if (entryStart(l.text.items[cut..])) break;
-            }
-            cut = @min(cut, start);
+            // corta no comeco da 1a mensagem depois da metade (uma mensagem pode ter varias linhas); esta fica sempre
+            const half = l.text.items.len / 2;
+            const first = for (l.starts.items, 0..) |s, i| {
+                if (s >= half) break i;
+            } else l.starts.items.len - 1;
+            const cut = l.starts.items[first];
             std.mem.copyForwards(u8, l.text.items, l.text.items[cut..]);
             l.text.items.len -= cut;
+            std.mem.copyForwards(usize, l.starts.items, l.starts.items[first..]);
+            l.starts.items.len -= first;
+            for (l.starts.items) |*s| s.* -= cut;
         }
     }
 
     pub fn clear(l: *Log) void {
         l.text.clearRetainingCapacity();
+        l.starts.clearRetainingCapacity();
     }
 };
 
@@ -201,8 +202,9 @@ test "log entries carry the time and 2 spaces, keep their line breaks and drop t
     l.add(t.allocator, "10:00:01", "two\r\nlines");
     try t.expectEqualStrings("10:00:00  Loaded: DB4.accdb\n10:00:01  two\nlines\n", l.slice());
     try t.expectEqual(0, l.text.items[l.text.items.len - 1]); // texto C para o ImGui
-    var long: [1000]u8 = @splat('\n'); // uma mensagem de muitas linhas: o corte nunca fica no meio dela
-    long[0] = 'x';
+    var long: [1000]u8 = @splat('\n'); // uma mensagem de muitas linhas: o corte nunca fica no meio dela, nem numa linha
+    long[0] = 'x'; // do texto que parece a hora (cubic 15/12)
+    @memcpy(long[2..13], "10:00:09  y");
     for (0..400) |_| l.add(t.allocator, "10:00:02", &long);
     try t.expect(l.text.items.len <= max_bytes + 1100);
     try t.expect(std.mem.startsWith(u8, l.slice(), "10:00:02  x")); // as primeiras sairam, inteiras

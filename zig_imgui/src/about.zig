@@ -582,7 +582,10 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try expectOrder("pub fn clearTerms(", &.{"app.terms_sel = .{};"});
     try expectOrder("pub fn clearResult(", &.{"app.result_sel = .{};"});
     // o F5 da mesma tabela mantem as larguras da aba Dados (decisao D3), como no Go e no Rust (revisao 15/12)
-    try expectOrder("app.takeTable(&out, if (keep != null)", &.{ "std.ascii.eqlIgnoreCase(app.db.table_names[i], k.table)) {", "app.data_sel.fresh = false;" });
+    // e as do Schema com as ocultas dele; uma medida pendente continua; outro idioma as zera, como nas outras 3 (cubic 15/12)
+    try expectOrder("app.takeTable(&out, if (keep != null)", &.{ "std.ascii.eqlIgnoreCase(app.db.table_names[i], k.table)) {", "app.data_sel.fresh = k.data_fresh;", "app.schema_sel.fresh = k.schema_fresh;", "app.schema_sel.hidden = k.schema_hidden;" });
+    try expectOrder("pub fn keepView(", &.{ ".schema_hidden = app.schema_sel.hidden", ".data_fresh = app.data_sel.fresh", ".schema_fresh = app.schema_sel.fresh" });
+    try expectOrder("if (app.want_lang) |l| {", &.{ "if (l != i18n.lang) app.schema_sel = .{};", "i18n.lang = l;" });
     try expectOrder(".terms_page => if (out.err == null) {", &.{"app.terms_sel = .{};"});
     try expectOrder("fn drawTermsResult(", &.{"if (app.loadingTable(true)) |table| i18n.fmt(&rlb, \"busy_loading\", .{table})"});
     try expectOrder("\"##colfilter\"", &.{ "ig.ImGuiInputTextFlags_EnterReturnsTrue", "or dialogKeyClose() or search_enter) ig.igCloseCurrentPopup();" });
