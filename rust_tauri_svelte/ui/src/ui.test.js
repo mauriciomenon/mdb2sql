@@ -373,7 +373,7 @@ test('main.rs: no command runs blocking work on the async runtime threads', () =
 // 1.5.1: a base e a contagem do fecho da 1.5.1 e o teto e ela mais 3% (o teto exato quebrava a cada conserto de uma
 // linha); duplicar um modulo ou voltar codigo para o main (centenas de linhas) ainda quebra. A base so muda no fecho.
 test('structure caps: source total, test total and the two main files', () => {
-  const BASE = { source: 10001, tests: 6614, 'src/main.rs': 875, 'ui/src/App.svelte': 296 }; // 1.5.2: a contagem do fecho (dono 13/12)
+  const BASE = { source: 10149, tests: 6806, 'src/main.rs': 875, 'ui/src/App.svelte': 286 }; // 1.5.4: a contagem do fecho da 1.5.3 (f656dfd)
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

@@ -7,6 +7,8 @@ import { kept, ROW_ID, toggleMarked, toggleShown, withFilter, withIds } from './
 
 export function attachData(s) {
   let loadReq = 0; // numero da carga de tabela que vale para a espera
+  let leftFor = ''; // a tabela escolhida depois de sair de outra: chega sem as ocultas e larguras de antes
+  // (A, B e A de novo antes de B chegar zera como Python, Go e Zig; auditoria 15/12)
   // Linhas (100, 500, 1000): vale para a aba Dados, o resultado do SQL e a grade da aba Termos
   function setLimit(next) {
     s.limit = next;
@@ -29,6 +31,7 @@ export function attachData(s) {
       s.offset = 0;
       s.dataSort = null; // outra tabela: a ordem dela
       s.dropFound();
+      leftFor = tableName;
     }
     s.selectedTable = tableName;
     s.busy = true;
@@ -53,14 +56,19 @@ export function attachData(s) {
       // Ignora resposta atrasada se o usuario ja trocou de tabela, filtro ou pesquisa
       if (tableName !== s.selectedTable || asked !== s.filters || words !== s.search.trim() || at !== s.offset) return;
       // outra tabela (ou a mesma de outro arquivo: columnsOf passou por ''), quando ela chega: a grade velha ficou com as
-      // ocultas dela ate aqui; as grades de Dados e Schema fora da tela medem de novo e o Schema mostra todas. Ida e volta
-      // antes de a outra chegar nao zera as ocultas nem as larguras (revisao 15/12)
-      if (s.columnsOf !== tableName) {
+      // ocultas dela ate aqui; as grades de Dados e Schema fora da tela medem de novo e o Schema mostra todas
+      if (s.columnsOf !== tableName || leftFor === tableName) {
+        leftFor = '';
         s.hidden = new Set();
         delete kept.data;
         delete kept.schema;
         const { schema: _, ...others } = s.hiddenOf;
         s.hiddenOf = others;
+        if (s.columnsOf === tableName) {
+          s.columnsOf = ''; // a mesma tabela de volta antes da outra chegar: as grades medem de novo, como outra tabela
+          await tick();
+          if (tableName !== s.selectedTable) return;
+        }
       }
       s.columns = schema;
       s.columnsOf = tableName;

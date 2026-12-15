@@ -10,7 +10,6 @@ const calls = [];
 const handlers = {}; // listen(evento, funcao) do App: 'close-requested', 'export-progress'...
 let dropHandler = null; // arquivo arrastado para a janela
 let clipboard = [];
-const themes = [];
 
 // resposta que espera o teste: held[comando][i].resolve(valor) / .reject(erro)
 const held = {};
@@ -74,7 +73,7 @@ vi.mock('@tauri-apps/api/webview', () => ({
   }),
 }));
 vi.mock('@tauri-apps/api/window', () => ({
-  getCurrentWindow: () => ({ setTitle: async () => {}, close: async () => {}, setTheme: async (theme) => themes.push(theme) }),
+  getCurrentWindow: () => ({ setTitle: async () => {}, close: async () => {}, setTheme: async () => {} }),
 }));
 
 // o jsdom nao abre <dialog> modal: o bastante para a tela (open, close e o evento close)
@@ -159,7 +158,6 @@ async function openApp(ready = /rows 1 to 2 of 2/) {
 beforeEach(() => {
   calls.length = 0;
   clipboard = [];
-  themes.length = 0;
   dropHandler = null;
   for (const k of Object.keys(held)) delete held[k];
   for (const k of Object.keys(handlers)) delete handlers[k];
@@ -376,6 +374,36 @@ test('File > Close closes the file, Copy all = Edit > Copy the whole log, both o
   await waitFor(() => expect(count('close_database')).toBe(1));
   expect(statusText()).toBe('Closed t.duckdb');
   expect(screen.queryAllByRole('option')).toEqual([]);
+});
+
+test('View > Columns only on the Data tab with a table, as Go (owner 15/12)', async () => {
+  await openApp();
+  for (const tab of ['Data', 'Schema', 'SQL', 'Advanced Search', 'Data']) {
+    await fireEvent.click(screen.getByRole('tab', { name: tab }));
+    await pick('View');
+    expect(menuItem('Columns').disabled, tab).toBe(tab !== 'Data');
+    await closeMenus();
+  }
+});
+
+// auditoria 15/12: A, B e A de novo antes de B chegar comeca A sem as ocultas e larguras de antes, como Python, Go e Zig
+test('another table clicked and the first one again before it arrives: the first starts over', async () => {
+  backend.get_table_data = (args) => (args.tableName === 'BETA' ? hold('beta')() : page(TWO(), [1, 2], args));
+  await openApp();
+  const th = (name) => [...dataGrid().querySelectorAll('th[data-c]')].find((h) => h.textContent.trim().startsWith(name));
+  const measured = th('ID').style.width;
+  const grip = th('ID').querySelector('.grip');
+  await fireEvent.pointerDown(grip, { clientX: 100, pointerId: 1 });
+  await fireEvent.pointerMove(grip, { clientX: 160, pointerId: 1 });
+  expect([measured, th('ID').style.width === measured]).toEqual([expect.stringMatching(/^\d+px$/), false]);
+  await fireEvent.contextMenu(th('NAME')), await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+  expect(heads()).toEqual(['ID']);
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
+  await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ }));
+  await waitFor(() => expect(heads()).toEqual(['ID', 'NAME']));
+  expect(th('ID').style.width).toBe(measured); // medida de novo, nao a arrastada
+  held.beta[0].resolve(page(TWO(), [1, 2])), await settle(); // a resposta atrasada de BETA nao conta
+  expect([heads(), dataGrid().isConnected]).toEqual([['ID', 'NAME'], true]);
 });
 
 // ---------- atalhos ----------
