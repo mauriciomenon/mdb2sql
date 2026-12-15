@@ -386,6 +386,17 @@ test('View > Columns only on the Data tab with a table, as Go (owner 15/12)', as
   }
 });
 
+// dono 15/12 ("programacao basica"): clicar na tabela que ja esta aberta nao faz nada, nas 4 (o Rust recarregava)
+test('a click on the open table does nothing', async () => {
+  await openApp();
+  const th = (name) => [...dataGrid().querySelectorAll('th[data-c]')].find((h) => h.textContent.trim().startsWith(name));
+  await fireEvent.contextMenu(th('NAME')), await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+  const loads = count('get_table_data');
+  await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ }));
+  await settle();
+  expect([count('get_table_data') - loads, heads()]).toEqual([0, ['ID']]);
+});
+
 // auditoria 15/12: A, B e A de novo antes de B chegar comeca A sem as ocultas e larguras de antes, como Python, Go e Zig
 test('another table clicked and the first one again before it arrives: the first starts over', async () => {
   backend.get_table_data = (args) => (args.tableName === 'BETA' ? hold('beta')() : page(TWO(), [1, 2], args));

@@ -41,7 +41,7 @@
             tabindex="-1"
             aria-selected={name === selectedTable}
             class:selected={name === selectedTable}
-            onclick={() => openTable(name)}
+            onclick={() => name !== selectedTable && openTable(name)}
             oncontextmenu={(e) => openStatusMenu(e, name)}
           >
             <!-- favorita: "★ " antes do nome, na cor do texto -->

@@ -2596,6 +2596,17 @@ def test_rows_limit_keeps_the_hidden_columns_and_widths_of_the_advanced_search_g
     assert (view.isColumnHidden(1), view.columnWidth(0)) == (True, 91)
 
 
+def test_click_on_the_open_table_does_nothing(window: MainWindow) -> None:
+    # dono 15/12 ("programacao basica"): clicar na tabela que ja esta aberta nao faz nada, nas 4
+    from PyQt6.QtTest import QTest
+
+    window.set_hidden_columns({"label"})
+    before = window._table_request
+    rect = window.table_list.visualItemRect(window.table_list.currentItem())
+    QTest.mouseClick(window.table_list.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
+    assert (window._table_request, window.table_load_timer.isActive(), window.hidden_columns) == (before, False, {"label"})
+
+
 def test_view_columns_only_on_the_data_tab(window: MainWindow) -> None:
     # dono 15/12: Exibir > Colunas... so na aba Dados, como o Go (as outras grades: clique direito no titulo)
     assert window.columns_action.isEnabled()

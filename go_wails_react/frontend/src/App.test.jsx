@@ -221,6 +221,20 @@ describe('App IPC flow', () => {
     expect(translate('es', 'terms.onlyIn', 'X')).toBe('(solo en X)');
   });
 
+  // owner 15/12 ("basic programming"): a click on the table already open does nothing, in the 4 (Go reloaded it and
+  // dropped its hidden columns and widths)
+  it('a click on the open table does nothing', async () => {
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    const header = (name) => screen.queryByRole('columnheader', { name });
+    fireEvent.contextMenu(header('NAME')); fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+    const loads = bridge.GetTableData.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOACCU' }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect([bridge.GetTableData.mock.calls.length - loads, header('NAME')]).toEqual([0, null]);
+  });
+
   // audit 15/12 (CHANGELOG 1.5.3: each grid keeps its hidden columns until it shows another table or result): another
   // Rows reloaded the Advanced Search grid with every column
   it('another Rows keeps the hidden columns of the Advanced Search grid', async () => {

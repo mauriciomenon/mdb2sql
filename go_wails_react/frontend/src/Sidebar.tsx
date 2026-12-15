@@ -65,7 +65,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
               title={table}
               aria-label={table}
               aria-current={table === selectedTable ? 'true' : undefined}
-              onClick={() => loadTable(table, limit)}
+              onClick={() => table !== selectedTable && loadTable(table, limit)} // the open table: nothing (owner 15/12)
               onContextMenu={(e) => {
                 e.preventDefault();
                 setOpenMenu(null);
