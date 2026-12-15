@@ -13,10 +13,10 @@
 name: Bandit
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "master", "dev" ]
   pull_request:
     # The branches below must be a subset of the branches above
-    branches: [ "master" ]
+    branches: [ "master", "dev" ]
   schedule:
     - cron: '41 23 * * 2'
 
@@ -33,6 +33,8 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       # Bandit is run directly: shundor/python-bandit-scan calls unpinned actions internally,
       # which the repository's SHA-pinning policy rejects.
       - name: Bandit Scan

@@ -35,13 +35,14 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/checks/trava_remocao_testes.py --self-test
-          # push: the commit before it (after a push to master, origin/master is HEAD itself and shows no change);
-          # a new branch (all zeros) or a force push (old commit not fetched) falls back to the merge base
+          # push: the commit before it (after a push to dev, origin/dev is HEAD itself and shows no change);
+          # a new branch (all zeros) or a force push (old commit not fetched) falls back to the merge base with dev,
+          # where the work lands (master is hundreds of commits behind: its merge base listed old approved removals)
           base="${PR_BASE_SHA:-${PUSH_BEFORE:-}}"
           if [ -z "$base" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
-            base="$(git merge-base origin/master HEAD)" || { echo "trava_remocao_testes: no merge base with origin/master"; exit 1; }
+            base="$(git merge-base origin/dev HEAD)" || { echo "trava_remocao_testes: no merge base with origin/dev"; exit 1; }
           fi
-          # a run on master itself (dispatch, force push): the merge base is HEAD; compare with the commit before it
+          # a run on dev itself (dispatch, force push): the merge base is HEAD; compare with the commit before it
           if [ "$(git rev-parse "$base")" = "$(git rev-parse HEAD)" ]; then base="HEAD~1"; fi
           # the guard as the base commit has it: a change cannot weaken the check that judges it (cubic 14/12); a base
           # without it (the change that adds it) runs the copy of this change

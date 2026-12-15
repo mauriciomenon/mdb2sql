@@ -216,7 +216,10 @@ BACKTICK_SPAN = re.compile(r"`([^`\n]+)`")
 def is_approved(item: str, approvals: str) -> bool:
     """An approval names the test or the file whole: approving TestCase_data does not approve TestCase, nor does
     tests/a.cpp.bak approve tests/a.cpp (2026-12-15, SSA PR #19 review: the check was a substring). A name between
-    backticks must match whole: `loads data` does not approve the test "loads" (2026-12-15, mdb2sql review)."""
+    backticks must match whole: `loads data` does not approve the test "loads" (2026-12-15, mdb2sql review). An empty
+    name (TEST_CASE("")) is never approved: the pattern would match without reading any text (2026-12-15, cubic)."""
+    if not item:
+        return False
     if item in BACKTICK_SPAN.findall(approvals):
         return True
     # shortcut: outside backticks a name ends at a space, so plain "loads data" still approves "loads"; the approvals
@@ -307,20 +310,24 @@ def find_removals(
     # a move stays in one language: a twin test of another stack with the same name is no move
     moved_in = {(language(new), name) for (_old, new), (before, after) in names.items() for name in after - before}
     # Asserts that leave with a moved test are paid by what the files receiving moved tests gained (2026-12-15, SSA
-    # PR #19 review: moving a test to another file counted as a loss in the file it left). Per language. Only a file
-    # that received a name another file lost pays: a brand-new test elsewhere does not (2026-12-15, mdb2sql review).
+    # PR #19 review: moving a test to another file counted as a loss in the file it left). Only the files that received
+    # the names THIS file lost pay: a brand-new test elsewhere does not (2026-12-15, mdb2sql review), nor what another
+    # move into another file gained (2026-12-15, agy/codex audit: one bucket per language mixed two moves).
     # shortcut: the count is per file, so a new test added to the same receiving file still pays; per-test asserts
     # if that ever hides a removal
     moved_out = {
         (language(old), name) for (old, _new), (before, after) in names.items() if old for name in before - after
     }
-    gained: dict[str | None, int] = {}
-    for (old, new), (before, after) in names.items():
-        if new and {(language(new), name) for name in after - before} & moved_out:
+    received = {
+        new: {(language(new), name) for name in after - before} for (_old, new), (before, after) in names.items() if new
+    }
+    gained: dict[str, int] = {}
+    for (old, new), _names in names.items():
+        if new and received[new] & moved_out:
             delta = assert_count(new, head_files.get(new, "")) - (
                 assert_count(old, base_files.get(old, "")) if old else 0
             )
-            gained[language(new)] = gained.get(language(new), 0) + max(0, delta)
+            gained[new] = max(0, delta)
     problems = []
     for old, new in pairs:
         if only is not None and only not in (old, new):
@@ -334,9 +341,11 @@ def find_removals(
             continue
         lost = assert_count(old, base_files.get(old, "")) - (assert_count(new, head_files.get(new, "")) if new else 0)
         if lost > 0 and removed and all((language(old), name) in moved_in for name in removed):
-            paid = min(lost, gained.get(language(old), 0))
-            gained[language(old)] = gained.get(language(old), 0) - paid
-            lost -= paid
+            gone = {(language(old), name) for name in removed}
+            for receiver in (path for path, got in received.items() if got & gone):
+                paid = min(lost, gained.get(receiver, 0))
+                gained[receiver] = gained.get(receiver, 0) - paid
+                lost -= paid
         if lost > 0 and not is_approved(old, approvals) and not is_approved(new or old, approvals):
             problems.append(f"{lost} assert(s) a menos em {new or old}")
     return problems
@@ -524,6 +533,20 @@ def self_test() -> None:
         "",
     )
     assert any("1 assert(s) a menos em tests/a.cpp" in p for p in paid_by_new), paid_by_new
+    # two moves in one language: what one receiving file gained beyond its moved test does not pay the other move
+    case_v = 'TEST_CASE("v") {\n    REQUIRE(1);\n    REQUIRE(2);\n}\n'
+    two_moves = find_removals(
+        {"tests/a.cpp": case_t, "tests/e.cpp": case_v},
+        {
+            "tests/a.cpp": "",
+            "tests/b.cpp": 'TEST_CASE("t") {\n    REQUIRE(1);\n    REQUIRE(3);\n}\n',
+            "tests/e.cpp": "",
+            "tests/f.cpp": 'TEST_CASE("v") {\n    REQUIRE(1);\n}\n',
+        },
+        [("tests/a.cpp", "tests/a.cpp"), ("", "tests/b.cpp"), ("tests/e.cpp", "tests/e.cpp"), ("", "tests/f.cpp")],
+        "",
+    )
+    assert two_moves == ["1 assert(s) a menos em tests/e.cpp"], two_moves
     # a lambda "};" inside a slot body does not end the slots section
     lambda_slots = (
         "class T : public QObject {\n  private slots:\n    void a() {\n        auto f = [] {\n"
@@ -536,6 +559,7 @@ def self_test() -> None:
     assert is_approved("tests/a.cpp", "arquivo tests/a.cpp.")
     assert not is_approved("tests/a.cpp", "tests/a.cpp.bak")
     assert not is_approved("loads", "- `loads data`") and is_approved("loads data", "- `loads data`")
+    assert not is_approved("", "- `loads data`")
     assert CPP_CASE.findall('TEST_CASE( "x" )') == ["x"] and CPP_CASE.findall("TEST_CASE" + " " * 20000) == []
     print("trava_remocao_testes self-test: ok")
 
