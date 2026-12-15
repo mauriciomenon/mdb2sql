@@ -25,7 +25,7 @@ MARK_TERMS = (
 )
 LATE_TERM = "ELSUL"
 SUBNAMS = ("U01", "U02", "U9A", "U18A")
-ROWS = 250  # mais de 200: a pagina 2 (linhas 101 a 200) existe com Linhas 100
+ROWS = 1000  # a pagina 2 (linhas 101 a 200) existe com Linhas 100 mesmo com o filtro SUBNAM = U02 (1 linha em 4)
 WIDE_TABLES, WIDE_COLUMNS = 6, 1800  # 10.800 colunas antes de LATE no catalogo (o SQLite aceita 2.000 por tabela)
 
 
@@ -67,7 +67,7 @@ def self_check(path: Path) -> None:
     assert con.execute(f'SELECT COUNT(*) FROM "{FIRST}"').fetchone()[0] > 200
     for term in MARK_TERMS:
         assert con.execute(f'SELECT COUNT(*) FROM "{FIRST}" WHERE PNTNAM = ?', (term,)).fetchone()[0] == 1, term
-    assert con.execute(f"SELECT COUNT(*) FROM \"{FIRST}\" WHERE SUBNAM = 'U02'").fetchone()[0] > 0
+    assert con.execute(f"SELECT COUNT(*) FROM \"{FIRST}\" WHERE SUBNAM = 'U02'").fetchone()[0] > 200
     con.close()
 
 

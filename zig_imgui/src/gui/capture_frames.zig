@@ -176,13 +176,13 @@ pub fn check(c: *Capture, app: *const App) void {
             for (want, 0..) |name, k| if (k >= order.len or !std.mem.eql(u8, app.db.table_names[order[k]], name))
                 return c.note(app.gpa, "the favorite tables are not at the top in alphabetical order");
         },
-        // o que a tela mostra, para conferir de fora (capture_error.txt): linhas de entrada, termos e linhas achadas
+        // o que a tela mostra, para conferir de fora: linhas de entrada, termos e linhas achadas. Vai para
+        // capture_terms.txt: em capture_error.txt essa linha de informacao contava como erro (auditoria 15/12: exit 2 sempre)
         .terms_keep => {
-            var nb: [200]u8 = undefined;
             const res = app.terms_res orelse return c.note(app.gpa, "keep: no result");
-            c.note(app.gpa, std.fmt.bufPrint(&nb, "info: {d} input lines, {d} of {d} terms found, {d} rows in {d} tables, {d} not found", .{
+            c.terms_report.print(app.gpa, "[keep] {d} input lines, {d} of {d} terms found, {d} rows in {d} tables, {d} not found\r\n", .{
                 app.terms_lines, res.found, res.terms.len, res.rows, res.tables.len, res.terms.len - res.found,
-            }) catch "keep");
+            }) catch {};
         },
         .terms => {
             c.recordTerms(app, cap.plan[c.step].arg);
