@@ -210,10 +210,19 @@ def added_lines(before: str, after: str) -> str:
     return "\n".join(line for line in after.splitlines() if line not in old)
 
 
+BACKTICK_SPAN = re.compile(r"`([^`\n]+)`")
+
+
 def is_approved(item: str, approvals: str) -> bool:
     """An approval names the test or the file whole: approving TestCase_data does not approve TestCase, nor does
-    tests/a.cpp.bak approve tests/a.cpp (2026-12-15, SSA PR #19 review: the check was a substring)."""
-    return re.search(rf"(?<![\w./\\-]){re.escape(item)}(?![\w/\\-]|\.\w)", approvals) is not None
+    tests/a.cpp.bak approve tests/a.cpp (2026-12-15, SSA PR #19 review: the check was a substring). A name between
+    backticks must match whole: `loads data` does not approve the test "loads" (2026-12-15, mdb2sql review)."""
+    if item in BACKTICK_SPAN.findall(approvals):
+        return True
+    # shortcut: outside backticks a name ends at a space, so plain "loads data" still approves "loads"; the approvals
+    # file asks for names between backticks, a stricter rule if plain names show up there
+    bare = BACKTICK_SPAN.sub(" ", approvals)
+    return re.search(rf"(?<![\w./\\-]){re.escape(item)}(?![\w/\\-]|\.\w)", bare) is not None
 
 
 # core.quotePath=false: a test path with letters outside ASCII comes whole, not quoted with octal escapes that
@@ -298,10 +307,16 @@ def find_removals(
     # a move stays in one language: a twin test of another stack with the same name is no move
     moved_in = {(language(new), name) for (_old, new), (before, after) in names.items() for name in after - before}
     # Asserts that leave with a moved test are paid by what the files receiving moved tests gained (2026-12-15, SSA
-    # PR #19 review: moving a test to another file counted as a loss in the file it left). Per language.
+    # PR #19 review: moving a test to another file counted as a loss in the file it left). Per language. Only a file
+    # that received a name another file lost pays: a brand-new test elsewhere does not (2026-12-15, mdb2sql review).
+    # shortcut: the count is per file, so a new test added to the same receiving file still pays; per-test asserts
+    # if that ever hides a removal
+    moved_out = {
+        (language(old), name) for (old, _new), (before, after) in names.items() if old for name in before - after
+    }
     gained: dict[str | None, int] = {}
     for (old, new), (before, after) in names.items():
-        if new and after - before:
+        if new and {(language(new), name) for name in after - before} & moved_out:
             delta = assert_count(new, head_files.get(new, "")) - (
                 assert_count(old, base_files.get(old, "")) if old else 0
             )
@@ -500,6 +515,15 @@ def self_test() -> None:
         "",
     )
     assert moved_free == [], moved_free
+    # a brand-new test in a third file does not pay for the asserts a moved test left behind
+    case_t = 'TEST_CASE("t") {\n    REQUIRE(1);\n}\n'
+    paid_by_new = find_removals(
+        {"tests/a.cpp": case_t},
+        {"tests/a.cpp": "", "tests/b.cpp": 'TEST_CASE("t") {}\n', "tests/c.cpp": 'TEST_CASE("u") {\n    REQUIRE(1);\n}\n'},
+        [("tests/a.cpp", "tests/a.cpp"), ("", "tests/b.cpp"), ("", "tests/c.cpp")],
+        "",
+    )
+    assert any("1 assert(s) a menos em tests/a.cpp" in p for p in paid_by_new), paid_by_new
     # a lambda "};" inside a slot body does not end the slots section
     lambda_slots = (
         "class T : public QObject {\n  private slots:\n    void a() {\n        auto f = [] {\n"
@@ -511,6 +535,7 @@ def self_test() -> None:
     assert is_approved("TestCase_data", "- removido `TestCase_data`.")
     assert is_approved("tests/a.cpp", "arquivo tests/a.cpp.")
     assert not is_approved("tests/a.cpp", "tests/a.cpp.bak")
+    assert not is_approved("loads", "- `loads data`") and is_approved("loads data", "- `loads data`")
     assert CPP_CASE.findall('TEST_CASE( "x" )') == ["x"] and CPP_CASE.findall("TEST_CASE" + " " * 20000) == []
     print("trava_remocao_testes self-test: ok")
 
