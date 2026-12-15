@@ -26,8 +26,8 @@ def tables_list_width(needed: float, win: int) -> int:
     return round(min(max(TABLES_LIST_MIN, needed), max(TABLES_LIST_MIN, win * TABLES_LIST_MAX)))
 
 
-def tables_drag_width(width: float, win: int) -> int:
-    return round(min(max(TABLES_DRAG_MIN, width), max(TABLES_DRAG_MIN, win * TABLES_DRAG_MAX)))
+def tables_drag_width(width: float, win: int) -> int:  # numa janela estreita a metade nunca fica abaixo de LIST_MIN
+    return round(min(max(TABLES_DRAG_MIN, width), max(TABLES_LIST_MIN, win * TABLES_DRAG_MAX)))
 
 
 class TableList(QTreeWidget):
@@ -148,9 +148,10 @@ class Sidebar:
 
     def _fill_tables(self, tables: list[str], counts: dict[str, int | None]) -> None:
         # Tabela | Linhas (numero a direita, com o separador de milhar do idioma; vazio se nao deu para contar);
-        # favoritas primeiro, em ordem alfabetica, com "★ " antes do nome; as demais na ordem do arquivo
+        # favoritas primeiro, em ordem alfabetica (minusculas, codigo a codigo, como o toLowerCase do Go e do Rust; o
+        # casefold trocava o ß por ss), com "★ " antes do nome; as demais na ordem do arquivo
         self.table_order, self.table_counts = list(tables), counts
-        favorites = sorted((name for name in tables if name in self.favorites), key=str.casefold)
+        favorites = sorted((name for name in tables if name in self.favorites), key=str.lower)
         items = []
         for name in favorites + [name for name in tables if name not in self.favorites]:
             count = counts.get(name)

@@ -315,12 +315,16 @@ class DataTab:
             [column["column_name"] for column in schema],
             [f"{column['column_name']}: {column['column_type']}" for column in schema],
         )
-        # o Schema so se refaz com outra tabela: outra pagina, ordem ou filtro mantem as ocultas e larguras dele (dono 14/12)
-        new_schema = (payload["table_name"], schema) != ((self.loaded_table or ("",))[0], self.loaded_schema)
+        # o Schema so se refaz com outra tabela: outra pagina, ordem ou filtro mantem as ocultas e larguras dele (dono 14/12);
+        # a mesma tabela com outras colunas no arquivo (F5) refaz as linhas e fica com as ocultas e larguras, como nas outras 3
+        same_table = payload["table_name"] == (self.loaded_table or ("",))[0]
+        new_schema = not same_table or schema != self.loaded_schema
+        hidden = self._hidden_of(self.schema_table) if same_table else set()
         self.loaded_schema = schema
         self._show_sort()
         if new_schema:
             self._show_schema()
+            self._set_hidden(self.schema_table, hidden)
         self.loaded_table = (payload["table_name"], payload["total_rows"])
         self.loaded_shown = payload["shown"]
         self.loaded_offset = payload["offset"]
@@ -332,7 +336,7 @@ class DataTab:
         self.schema_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
         self.loading_name = ""
         # dono 07/12: outra pagina nao muda a largura: a aba Dados mede so quando a tabela abre (fit_widths)
-        for view in [self.data_table] * self.fit_widths + [self.schema_table] * new_schema:
+        for view in [self.data_table] * self.fit_widths + [self.schema_table] * (not same_table):
             self._fit_columns(view)
         self.fit_widths = False
         self._place_mark_column()

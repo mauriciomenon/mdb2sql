@@ -73,7 +73,7 @@ Opening does not wait for the counts: the list and the first table show first, t
 (counted in the background, stopped when the file is closed or another one is opened).
 Names are never cut: on opening a file the list takes the width of the longest name and the Rows column, from 262 px
 up to 35% of the window (a longer name scrolls sideways); a resized window brings it back inside those limits. Drag
-the right edge of the panel to change the width, from 160 px to half the window; it lasts until another file opens
+the right edge of the panel to change the width, from 160 px to half the window (at least 262 px); it lasts until another file opens
 and is not saved.
 Favorite tables (right-click on a table > Add to favorites / Remove from favorites, or View > Favorite or unfavorite
 table, Ctrl+D, for the current one) stay at the top in alphabetical order, ignoring case, marked `★ `; they are kept
@@ -100,8 +100,9 @@ Tabs:
     checking one checks them all. Right-click on a column header, in every grid (Data, Schema, SQL, Advanced Search;
     the same menu in the 4 versions): "Size column to fit", "Size all columns to fit", "Hide this column",
     "Columns", "Show all columns" (only with a hidden column) and the list of the columns with a check mark. The
-    right end of the status bar shows "N hidden columns" of the grid on screen. Each grid keeps its hidden columns
-    until it shows another table or result. Search still looks at every column and exports still write every column.
+    right side of the status bar shows "N hidden columns" of the grid on screen. Each grid keeps its hidden columns
+    and widths until it shows another table or result (F5 keeps them; another language starts the Schema over).
+    Search still looks at every column and exports still write every column.
   - **Filter by this value** (right-click on a cell, or Edit menu): only the rows where that column has exactly that
     value (an empty NULL cell filters `IS NULL`), in the database query. Several filters add up (AND) and combine
     with the search. Each active filter is a button in a line above the grid (`SUBNAM = 'U02' ×`, click to remove

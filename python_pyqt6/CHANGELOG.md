@@ -1,6 +1,6 @@
 # Changelog - MDB2SQL (Python + PyQt6)
 
-## 1.5.3 (2026-12-14)
+## 1.5.3 (2026-12-15)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
@@ -24,7 +24,7 @@ The four versions look the same:
   a column on the left). The status line menu opens above the click in the four versions (Python opened it below,
   out of the window; Go kept a fixed margin from the right edge).
 - Preferences: the two term-matching options show a tip that says what each one does.
-- Dialogs: the default button (Enter), and a button that Tab reaches, has a slightly stronger border of its own
+- Dialogs: the default button (Enter) and a button that Tab reaches have a slightly stronger border of their own
   instead of a ring around it.
 - Check boxes and option circles are 13 px with the control border and the mark in the accent line color, in both
   themes (Go and Rust showed gray filled boxes in the dark theme); in a Windows contrast theme Go and Rust show the
@@ -33,7 +33,8 @@ The four versions look the same:
   Rust: table list border).
 - Table list: one rule in the four versions. On opening a file it takes the width of the longest name and the Rows
   column, from 262 px up to 35% of the window; a resized window brings it back inside those limits; the border drag
-  goes from 160 px to half the window and lasts until another file opens. Go and Rust no longer save the width.
+  goes from 160 px to half the window (at least 262 px) and lasts until another file opens. Go and Rust no longer
+  save the width.
 - Favorite tables sort by name without case in the four versions (Go put upper case first; Rust used the language
   order). Go: the Log arrow stays in the status bar while the Log is open, and the Log opens at the newest line.
 - Columns dialog: the search lists the names that have every word, without case or accents (the rule of the table
@@ -50,9 +51,9 @@ The four versions look the same:
   "Loading {table}" shows in the line under the grid and "Searching all tables" in the line of the All tables list.
 - Every grid (Data, Schema, SQL, Advanced Search) has the same column title menu in the four versions: Size column to
   fit, Size all columns to fit, Hide this column, Columns, Show all columns and the list of columns. Each grid keeps its
-  hidden columns and dragged widths until it shows another table or result, and the status bar counts the hidden
-  columns of the grid on screen (Go had the menu only in Data; Rust hid columns only in Data, Python in Data and SQL;
-  the Zig Schema had the Dear ImGui menu, in English).
+  hidden columns and dragged widths until it shows another table or result (F5 keeps them; another language starts
+  the Schema over), and the status bar counts the hidden columns of the grid on screen (Go had the menu only in Data;
+  Rust hid columns only in Data, Python in Data and SQL; the Zig Schema had the Dear ImGui menu, in English).
 - Python: a dialog opens with the focus on its default button, and the stronger border follows the focus.
 - Zig: Schema, SQL and Advanced Search measure their columns again for another table or result (they kept the widths
   of the first one); the focused dialog button keeps its border after a mouse click.

@@ -132,7 +132,8 @@ class Actions:
         for code in i18n.LANGUAGES:
             action = QAction(tr(f"language.{code}"), self, checkable=True)
             action.setChecked(code == i18n.language())
-            action.triggered.connect(lambda _checked=False, c=code: self.set_language(c))
+            # o idioma que ja esta nao refaz a tela (o Schema perderia as ocultas e larguras, como nas outras 3)
+            action.triggered.connect(lambda _checked=False, c=code: c != i18n.language() and self.set_language(c))
             self.language_group.addAction(action)
             self.language_actions[code] = action
 

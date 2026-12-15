@@ -2235,7 +2235,8 @@ def test_column_headers_and_table_names_are_not_cut(qtbot, tmp_path: Path) -> No
 def test_tables_panel_fits_the_name_and_the_rows_column(qtbot, tmp_path: Path, real_font) -> None:
     # cubic 4906793615 (PR 32): o painel somava 12 px de margens, mas tem SIDE + 6 (sidebar.py:67): faltavam 6 px
     import duckdb
-    from ui.sidebar import tables_list_width as fit
+    from ui.sidebar import tables_drag_width, tables_list_width as fit
+    assert [tables_drag_width(w, win) for w, win in ((100, 944), (600, 944), (300, 400))] == [160, 472, 262]  # cubic 14/12
     db_file = tmp_path / "many.duckdb"
     with duckdb.connect(str(db_file)) as conn:  # 60 tabelas: a lista tem barra de rolagem vertical
         for i in range(60):
@@ -2572,6 +2573,11 @@ def test_sql_header_menu_hides_until_the_next_query(qtbot, window: MainWindow) -
     assert window.hidden_label.text() == "1 hidden column"
     window.run_sql()
     qtbot.waitUntil(lambda: not window.sql_table.isColumnHidden(0) and window.hidden_label.text() == "", timeout=30000)
+    with qtbot.waitSignal(window.data_proxy.modelReset, timeout=30000):
+        window.reload_action.trigger()  # F5 (o mesmo arquivo): o Schema fica com as ocultas, como a aba Dados (as 4)
+    assert window.schema_table.isColumnHidden(1)
+    window.language_actions["en"].trigger()  # o idioma que ja esta: nada se refaz
+    assert window.schema_table.isColumnHidden(1)
 
 
 @pytest.fixture
