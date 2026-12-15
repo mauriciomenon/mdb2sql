@@ -4,12 +4,10 @@
 
 from typing import Any
 
-from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QLabel, QToolButton
 
 from backend.db_manager import sql_string
 from shared.i18n import tr
-from ui.dialogs import ColumnsDialog
 
 
 def filter_text(column: str, value: Any) -> str:
@@ -80,12 +78,4 @@ class DataFilters:
         self._apply_search()  # atualiza "N colunas ocultas" na barra de status
 
     def choose_columns(self) -> None:
-        for open_dialog in self.findChildren(ColumnsDialog):
-            if open_dialog.isVisible():  # um dialogo so, mesmo com pedido repetido
-                open_dialog.raise_()
-                return
-        table = self.loaded_table[0] if self.loaded_table else ""
-        dialog = ColumnsDialog(table, self.table_model.columns, self.hidden_columns, self)
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.hiddenChanged.connect(self.set_hidden_columns)  # vale na hora; Fechar so fecha
-        dialog.open()
+        self.columns_dialog(self.data_table)  # Exibir > Colunas... e o botao: a grade da aba Data (Grids)

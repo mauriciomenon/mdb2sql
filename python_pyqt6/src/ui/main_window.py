@@ -165,7 +165,7 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         self.tabs.addTab(self.sql_page, "SQL")
         self.tabs.addTab(self._create_terms_page(), "")
         self._t(lambda text: self.tabs.setTabText(3, text), "tab.terms")
-        self.tabs.currentChanged.connect(lambda _index: self._update_run_actions())
+        self.tabs.currentChanged.connect(lambda _index: (self._update_run_actions(), self.show_hidden_count()))
         self._count_terms()  # "0 linhas de entrada" desde o inicio (revisao 29/11)
         # !T: On the tabs for the shortcut scope, on each view for its right-click menu
         copy_actions = [self.copy_action, self.copy_row_action, self.copy_row_header_action]
@@ -196,11 +196,14 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         self.marked_menu.addActions(self.export_marked_actions)
         # Marcar, Exportar marcadas, Desmarcar todas: a ordem das outras 3 (revisao 30/11)
         self.data_table.addActions([separators[1], self.mark_action, self.marked_menu.menuAction(), self.unmark_all_action])
-        for view in (self.data_table, self.sql_table):
+        # dono 14/12: o menu do cabecalho em toda grade, nas 4; a barra de baixo conta as ocultas da grade na tela (a
+        # grade nova de outra tabela ou resultado mostra todas)
+        for view in (self.data_table, self.schema_table, self.sql_table, self.terms_table):
             view.horizontalHeader().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             # !T: The slot must not hold the header itself: header wrapper <-> slot is a cycle only the GC sees, and
             # !T: after a gc.collect() the slot was gone (no menu) or freed (crash on right-click, 1.3.0)
             view.horizontalHeader().customContextMenuRequested.connect(lambda pos, v=view: self._popup_header_menu(v, pos))
+            view.model().modelReset.connect(lambda v=view: self._grid_reset(v))
 
         self.empty_label = QLabel()
         self._t(self.empty_label.setText, "status.empty")

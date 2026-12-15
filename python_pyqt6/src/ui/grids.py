@@ -6,9 +6,10 @@ from PyQt6.QtCore import QSortFilterProxyModel, Qt
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QMenu, QStyle, QTableView
 
-from shared.i18n import tr
+from shared.i18n import counted, tr
 from shared.tsv import rows_to_tsv
 from ui import theme
+from ui.dialogs import ColumnsDialog
 from ui.table_model import COPY_ROLE, SORT_ROLE, TableModel
 from ui.widgets import GRID_MENU_WIDTH, Menu, SelectionTextDelegate, SortHeader
 
@@ -122,11 +123,12 @@ class Grids:
         menu.deleteLater()
 
     def header_menu(self, column: int, view: QTableView | None = None) -> QMenu:
-        """Clique direito no cabecalho das grades Data e SQL (column = -1 fora de uma coluna): ajustar a largura e
-        ocultar/mostrar colunas; a lista marca as visiveis (clique alterna) e a ultima visivel nao sai."""
+        """Clique direito no cabecalho de toda grade (column = -1 fora de uma coluna; dono 14/12, o menu inteiro em toda
+        grade, nas 4): ajustar a largura e ocultar/mostrar colunas; a lista marca as visiveis (clique alterna) e a
+        ultima visivel nao sai."""
         view = view or self.data_table
         names = view.model().sourceModel().columns
-        hidden = {name for c, name in enumerate(names) if view.isColumnHidden(c)}
+        hidden = self._hidden_of(view)
         last = len(names) - len(hidden) <= 1
         on_column = 0 <= column < len(names)
         menu = Menu(self, GRID_MENU_WIDTH)
@@ -137,7 +139,9 @@ class Grids:
         hide = menu.addAction(tr("columns.hide_this"), lambda: self._set_hidden(view, hidden | {names[column]}))
         hide.setEnabled(on_column and not last)
         if view is self.data_table:
-            menu.addAction(self.columns_action)
+            menu.addAction(self.columns_action)  # o mesmo do menu Exibir e do botao Colunas...
+        else:
+            menu.addAction(self.columns_action.text(), lambda: self.columns_dialog(view))
         # sem coluna oculta nao ha o que mostrar (igual nas 4 versoes)
         menu.addAction(tr("columns.show_all_columns"), lambda: self._set_hidden(view, set())).setEnabled(bool(hidden))
         menu.addSeparator()
@@ -151,7 +155,40 @@ class Grids:
 
     def _set_hidden(self, view: QTableView, names: set[str]) -> None:
         if view is self.data_table:
-            self.set_hidden_columns(names)  # aba Data: vale ate trocar de tabela, contada na barra de status
+            self.set_hidden_columns(names)  # aba Data: vale ate trocar de tabela
             return
-        for column, name in enumerate(view.model().sourceModel().columns):  # resultado SQL: ate a proxima consulta
+        # Schema, resultado SQL e Pesquisa Avancada: ate a proxima tabela ou resultado (o modelo novo mostra todas)
+        for column, name in enumerate(view.model().sourceModel().columns):
             view.setColumnHidden(column, name in names)
+        self.show_hidden_count()
+
+    def _grid_reset(self, view: QTableView) -> None:
+        """Outra tabela ou resultado: as ocultas de Schema, SQL e Pesquisa Avancada voltam (o cabecalho as guarda por
+        posicao; a aba Data as refaz pelo nome) e a barra de baixo conta de novo."""
+        for column in range(view.model().columnCount()) if view is not self.data_table else ():
+            view.setColumnHidden(column, False)
+        self.show_hidden_count()
+
+    @staticmethod
+    def _hidden_of(view: QTableView) -> set[str]:
+        return {name for c, name in enumerate(view.model().sourceModel().columns) if view.isColumnHidden(c)}
+
+    def show_hidden_count(self) -> None:
+        """'2 colunas ocultas' a direita da barra de baixo: as da grade da aba na tela, como no Zig (dono 14/12)."""
+        view = self._current_view()
+        hidden = len(self._hidden_of(view)) if view is not None else 0
+        self.hidden_label.setText(counted("status.hidden", hidden) if hidden else "")
+        self.hidden_label.setVisible(bool(hidden))
+
+    def columns_dialog(self, view: QTableView) -> None:
+        """'Colunas de <tabela>' de uma grade: uma caixa por coluna, cada mudanca vale na hora."""
+        for open_dialog in self.findChildren(ColumnsDialog):
+            if open_dialog.isVisible():  # um dialogo so, mesmo com pedido repetido
+                open_dialog.raise_()
+                return
+        owner = (tr("a11y.sql_result") if view is self.sql_table else self._term_table() if view is self.terms_table
+                 else self.loaded_table[0] if self.loaded_table else "")
+        dialog = ColumnsDialog(owner, view.model().sourceModel().columns, self._hidden_of(view), self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.hiddenChanged.connect(lambda names: self._set_hidden(view, names))  # vale na hora; Fechar so fecha
+        dialog.open()

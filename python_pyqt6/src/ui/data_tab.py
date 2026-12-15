@@ -346,9 +346,7 @@ class DataTab:
     def _apply_search(self) -> None:
         # barra da tabela (aba Data) e colunas ocultas (barra de baixo); pesquisa e filtros ja vieram aplicados da
         # consulta ao banco
-        hidden = sum(name in self.hidden_columns for name in self.table_model.columns)
-        self.hidden_label.setText(counted("status.hidden", hidden) if hidden else "")
-        self.hidden_label.setVisible(bool(hidden))
+        self.show_hidden_count()
         if self.loaded_table is None:
             self.info_label.clear()
             self.only_marked_box.hide()

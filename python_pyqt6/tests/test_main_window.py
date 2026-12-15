@@ -2545,11 +2545,11 @@ def test_header_right_click_still_works_after_gc(window: MainWindow) -> None:
     from PyQt6.QtWidgets import QMenu
 
     gc.collect()
-    for view in (window.data_table, window.sql_table):
+    for view in (window.data_table, window.schema_table, window.sql_table, window.terms_table):  # dono 14/12: toda grade
         view.horizontalHeader().customContextMenuRequested.emit(QPoint(5, 5))
         menus = [m for m in window.findChildren(QMenu) if m.isVisible()]
         assert len(menus) == 1
-        assert (window.columns_action in menus[0].actions()) == (view is window.data_table)
+        assert window.columns_action.text() in [a.text() for a in menus[0].actions()]  # Colunas... em toda grade
         menus[0].close()
 
 
@@ -2558,13 +2558,15 @@ def test_sql_header_menu_hides_until_the_next_query(qtbot, window: MainWindow) -
     window.run_sql()
     qtbot.waitUntil(lambda: window.sql_model.rowCount() == 3, timeout=30000)
     texts = [a.text() for a in window.header_menu(0, window.sql_table).actions() if not a.isSeparator()]
-    assert texts == ["Size column to fit", "Size all columns to fit", "Hide this column", "Show all columns",
-                     "id", "name"]  # sem "Colunas": o dialogo e da aba Data
+    assert texts == ["Size column to fit", "Size all columns to fit", "Hide this column", "Columns", "Show all columns",
+                     "id", "name"]  # dono 14/12: o menu inteiro em toda grade (era sem "Colunas")
 
+    window.tabs.setCurrentWidget(window.sql_page)  # a barra de baixo conta as ocultas da grade na tela
     _header_action(window, 0, "id", window.sql_table).trigger()
     assert window.sql_table.isColumnHidden(0) and not window.sql_table.isColumnHidden(1)
+    assert window.hidden_label.text() == "1 hidden column"
     window.run_sql()
-    qtbot.waitUntil(lambda: not window.sql_table.isColumnHidden(0), timeout=30000)
+    qtbot.waitUntil(lambda: not window.sql_table.isColumnHidden(0) and window.hidden_label.text() == "", timeout=30000)
 
 
 @pytest.fixture

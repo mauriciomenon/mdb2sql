@@ -119,9 +119,7 @@ class SqlTab:
         if request_id != self._sql_request:
             return
         query, columns, rows, more = result  # type: ignore[misc]
-        self.sql_model.set_rows(rows, columns)
-        for column in range(len(columns)):
-            self.sql_table.setColumnHidden(column, False)  # o cabecalho guarda as ocultas por posicao: outro resultado
+        self.sql_model.set_rows(rows, columns)  # as ocultas voltam (Grids._grid_reset)
         self.sql_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)  # volta para a ordem do backend
         self._fit_columns(self.sql_table)
         self.sql_query = query if columns else None
