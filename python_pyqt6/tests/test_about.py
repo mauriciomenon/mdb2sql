@@ -65,8 +65,12 @@ def test_version_from_frozen_bundle(tmp_path, monkeypatch) -> None:
     assert about.app_title() == "mdb2sql 9.9.9 - Python"
     assert about.about_lines()[1] == "Version 9.9.9 - dev"  # exe sem BUILD
     commit = "0123456789abcdef0123456789abcdef01234567"
-    (tmp_path / "BUILD").write_text(f"{commit} 2026-11-26\n", encoding="utf-8")
+    (tmp_path / "BUILD").write_text(f"{commit} 2026-11-26\n", encoding="utf-8")  # BUILD de antes da 1.5.4: sem hora
     assert about.about_lines()[1] == f"Version 9.9.9 - commit {commit} - 2026-11-26"  # o hash completo
+    assert about.about_lines()[0] == "MDB2SQL (Python)"
+    # 1.5.4 (dono 15/12): a hora do build ate o minuto ao lado do nome, para saber qual exe abriu
+    (tmp_path / "BUILD").write_text(f"{commit} 2026-12-15 2026-12-15T14:33\n", encoding="utf-8")
+    assert about.about_lines()[:2] == ["MDB2SQL (Python) - 2026-12-15T14:33", f"Version 9.9.9 - commit {commit} - 2026-12-15"]
     (tmp_path / "BUILD").write_text("123 2026-11-15\n", encoding="utf-8")  # formato antigo: dev, nunca "Build 123"
     assert about.about_lines()[1] == "Version 9.9.9 - dev"
 
@@ -94,10 +98,12 @@ def test_spec_writes_the_full_commit_that_the_about_shows(tmp_path, monkeypatch)
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
     assert re.fullmatch(r"[0-9a-f]{40}", commit)
     today = date.today().isoformat()
-    assert (tmp_path / "build" / "BUILD").read_text(encoding="utf-8") == f"{commit} {today}"
+    stamp = (tmp_path / "build" / "BUILD").read_text(encoding="utf-8")
+    assert re.fullmatch(rf"{commit} {today} {today}T\d\d:\d\d", stamp), stamp  # 1.5.4: e a hora ate o minuto
     assert {("build/VERSION", "."), ("build/BUILD", ".")} <= set(analysis["datas"])
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "build"), raising=False)
     assert about.about_lines()[1] == f"Version 1.5.3 - commit {commit} - {today}"
+    assert about.about_lines()[0] == f"MDB2SQL (Python) - {stamp.split()[2]}"
 
 
 def test_boxes_with_several_buttons_have_one_button_size_in_every_language(qtbot) -> None:

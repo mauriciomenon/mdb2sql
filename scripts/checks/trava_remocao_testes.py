@@ -370,7 +370,8 @@ def hook_edits_test_file(raw: bytes) -> bool:
     """Whether a hook payload asks to edit a test file; False when the payload cannot be read."""
     try:
         tool_input = json.loads(raw.decode("utf-8")).get("tool_input") or {}
-        return is_test_file(Path(tool_input.get("file_path") or "").as_posix())
+        # a Windows path read on Linux (CI, WSL) keeps its backslashes in Path.as_posix(): turn them by hand
+        return is_test_file(str(tool_input.get("file_path") or "").replace("\\", "/"))
     except (ValueError, AttributeError):
         return False
 

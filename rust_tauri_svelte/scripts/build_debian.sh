@@ -41,7 +41,8 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
 source_id=$(git describe --tags --always --long 2>/dev/null || git rev-parse --short HEAD)
 MDB2SQL_COMMIT=$(git rev-parse HEAD)
 MDB2SQL_COMMIT_DATE=$(git log -1 --format=%cs)
-export MDB2SQL_COMMIT MDB2SQL_COMMIT_DATE
+MDB2SQL_BUILD_TIME=$(date +%Y-%m-%dT%H:%M)  # ao lado do nome no Sobre (dono 15/12)
+export MDB2SQL_COMMIT MDB2SQL_COMMIT_DATE MDB2SQL_BUILD_TIME
 echo "Source: $source_id  versao $version  commit $MDB2SQL_COMMIT ($MDB2SQL_COMMIT_DATE)"
 
 # no maximo 4 nucleos em todo build e teste (cargo e o C++ do DuckDB pelo jobserver do cargo), como no Windows

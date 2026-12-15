@@ -99,10 +99,11 @@ version=$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' wails.json)
 build_number=$(git rev-list --count HEAD)
 build_commit=$(git rev-parse HEAD)
 build_date=$(date -u +%F)
+build_time=$(date +%Y-%m-%dT%H:%M)  # ao lado do nome no Sobre (dono 15/12)
 echo "Source: $source_id  versao $version  build $build_number ($build_date)  $(go version)"
 
 # webkit2_41: Debian 13 has only WebKitGTK 4.1
-wails build -clean -trimpath -tags webkit2_41 -ldflags "-X main.buildNumber=$build_number -X main.buildCommit=$build_commit -X main.buildDate=$build_date" ||
+wails build -clean -trimpath -tags webkit2_41 -ldflags "-X main.buildNumber=$build_number -X main.buildCommit=$build_commit -X main.buildDate=$build_date -X main.buildTime=$build_time" ||
     fail 1 "wails build falhou"
 built=$root/build/bin/mdb2sql
 go test -tags webkit2_41 ./... || fail 1 "go test falhou"

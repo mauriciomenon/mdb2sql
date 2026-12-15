@@ -21,6 +21,8 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "console", console);
     options.addOption([]const u8, "build_number", b.option([]const u8, "build_number", "Build number (git rev-list --count HEAD)") orelse "");
     options.addOption([]const u8, "build_date", b.option([]const u8, "build_date", "Build date (YYYY-MM-DD)") orelse "");
+    // 1.5.4 (dono 15/12): a hora do build ao lado do nome no Sobre; vazio fora do build oficial
+    options.addOption([]const u8, "build_time", b.option([]const u8, "build_time", "Build time (YYYY-MM-DDTHH:MM)") orelse "");
     // commit completo do build (git rev-parse HEAD), na linha de versao do Sobre; vazio = "dev"
     options.addOption([]const u8, "commit", b.option([]const u8, "commit", "Full commit hash (git rev-parse HEAD)") orelse "");
     // auxiliar de teste --capture (src/capture.zig e o roteiro em main.zig): so no exe de captura, nunca no de producao

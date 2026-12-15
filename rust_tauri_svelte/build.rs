@@ -23,6 +23,9 @@ fn main() {
         _ => "dev".to_string(),
     };
     println!("cargo:rustc-env=BUILD_LABEL={label}");
+    // 1.5.4 (dono 15/12): AAAA-MM-DDTHH:MM do build, ao lado do nome no Sobre; so o build oficial a grava (scripts)
+    println!("cargo:rerun-if-env-changed=MDB2SQL_BUILD_TIME");
+    println!("cargo:rustc-env=BUILD_TIME={}", std::env::var("MDB2SQL_BUILD_TIME").unwrap_or_default());
 
     embedded_mdbtools();
     tauri_build::build()

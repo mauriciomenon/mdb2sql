@@ -111,7 +111,7 @@ export function aboutLines(info: AppInfo, t: T): string[] {
   const v = (s = '') => s.replace(/^v/, '');
   const tools = [info.sqlite && `SQLite ${v(info.sqlite)}`, `DuckDB ${v(info.duckdb)}`, info.mdbtools].filter(Boolean).join(', ');
   return [
-    'MDB2SQL (Go)',
+    info.buildTime ? `MDB2SQL (Go) - ${info.buildTime}` : 'MDB2SQL (Go)', // owner 15/12: which exe is open
     info.commit ? t('about.version', info.version, info.commit, info.buildDate ?? '') : t('about.versionDev', info.version),
     [`Go ${info.go}`, `Wails ${v(info.wails)}`, info.webview].filter(Boolean).join(', '),
     t('about.tools', tools),

@@ -496,7 +496,7 @@ describe('App IPC flow', () => {
   it('shows Help > About with the lines of the 4 versions and the two links opened in the browser', async () => {
     const commit = '0123456789abcdef0123456789abcdef01234567';
     const GetAppInfo = vi.fn(async () => ({
-      version: '1.3.0', commit, buildDate: '2026-11-26', go: '1.26.11', wails: 'v2.13.0', webview: 'WebView2 158.0.4370.33', duckdb: 'v2.0.0', sqlite: '3.38.1', mdbtools: 'mdbtools 1.0.1',
+      version: '1.3.0', commit, buildDate: '2026-11-26', buildTime: '2026-11-26T14:33', go: '1.26.11', wails: 'v2.13.0', webview: 'WebView2 158.0.4370.33', duckdb: 'v2.0.0', sqlite: '3.38.1', mdbtools: 'mdbtools 1.0.1',
     }));
     const BrowserOpenURL = vi.fn();
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetAppInfo } } }, runtime: { BrowserOpenURL } });
@@ -506,7 +506,7 @@ describe('App IPC flow', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'About mdb2sql' });
     expect([...dialog.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
-      'MDB2SQL (Go)', `Version 1.3.0 - commit ${commit} - 2026-11-26`,
+      'MDB2SQL (Go) - 2026-11-26T14:33', `Version 1.3.0 - commit ${commit} - 2026-11-26`,
       'Go 1.26.11, Wails 2.13.0, WebView2 158.0.4370.33', 'Tools: SQLite 3.38.1, DuckDB 2.0.0, mdbtools 1.0.1',
       'ODBC driver support, if installed.', 'Author: Mauricio Menon', 'License: GPLv2', 'GitHub / GitLab',
     ]);

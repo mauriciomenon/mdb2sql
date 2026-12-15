@@ -34,6 +34,7 @@ var (
 	buildNumber string
 	buildCommit string
 	buildDate   string
+	buildTime   string // AAAA-MM-DDTHH:MM do build, ao lado do nome no Sobre (dono 15/12)
 )
 
 // App struct principal do Wails - contem contexto e DB manager
@@ -78,6 +79,7 @@ type AppInfo struct {
 	Version   string `json:"version"`
 	Commit    string `json:"commit"` // full commit hash of the build; "" = not an official build ("dev")
 	BuildDate string `json:"buildDate"`
+	BuildTime string `json:"buildTime"` // "2026-12-15T14:33" beside the name in the About; "" outside the official build
 	Go        string `json:"go"`
 	Wails     string `json:"wails"`
 	Webview   string `json:"webview"` // what draws the window: "WebView2 158.0.4370.33", "WebKitGTK"
@@ -122,6 +124,7 @@ func (a *App) GetAppInfo() AppInfo {
 		Version:   productVersion(),
 		Commit:    buildCommit,
 		BuildDate: buildDate,
+		BuildTime: buildTime,
 		Go:        strings.TrimPrefix(goruntime.Version(), "go"),
 		Wails:     wailsVersion(),
 		Webview:   webviewVersion(),

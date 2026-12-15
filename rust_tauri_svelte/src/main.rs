@@ -619,6 +619,8 @@ struct About {
     version: &'static str,
     // "commit <hash de 40 digitos> - <AAAA-MM-DD>" no build oficial, "dev" fora dele
     build: &'static str,
+    // "AAAA-MM-DDTHH:MM" do build oficial, ao lado do nome no Sobre (dono 15/12); "" fora dele
+    built: &'static str,
     runtime: String,
     tools: String,
     author: &'static str,
@@ -638,6 +640,7 @@ fn about(svelte_version: String) -> About {
     About {
         version: env!("CARGO_PKG_VERSION"),
         build: env!("BUILD_LABEL"),
+        built: env!("BUILD_TIME"),
         runtime: format!("Rust {}, Tauri {}, Svelte {svelte_version}, {WEBVIEW} {webview}", env!("RUSTC_VERSION"), tauri::VERSION),
         // ordem do app: SQLite antes de DuckDB
         tools: format!("SQLite {}, DuckDB {duckdb}, mdbtools {}", rusqlite::version(), backend::access::MDBTOOLS_VERSION),
@@ -765,6 +768,9 @@ mod tests {
             hash.len() == 40 && hash.chars().all(|c| c.is_ascii_hexdigit()) && date.len() == 10 && date.as_bytes()[4] == b'-'
         });
         assert!(about.build == "dev" || official, "{}", about.build);
+        // 1.5.4: a hora do build ("AAAA-MM-DDTHH:MM") so no build oficial
+        let built = about.built.as_bytes();
+        assert!(built.is_empty() || (built.len() == 16 && built[10] == b'T' && built[13] == b':'), "{}", about.built);
         // uma linha de runtime so; ferramentas com as versoes reais, sem o "v" do DuckDB
         let runtime = format!("Rust {}, Tauri {}, Svelte 5.0.0, {WEBVIEW} ", env!("RUSTC_VERSION"), tauri::VERSION);
         assert!(about.runtime.starts_with(&runtime) && !about.runtime.contains("unknown"), "{}", about.runtime);

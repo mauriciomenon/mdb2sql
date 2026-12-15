@@ -23,9 +23,10 @@ if ($LASTEXITCODE) { throw 'git rev-list falhou' }
 $buildCommit = git rev-parse HEAD
 if ($LASTEXITCODE) { throw 'git rev-parse falhou' }
 $buildDate = Get-Date -Format 'yyyy-MM-dd'
+$buildTime = Get-Date -Format 'yyyy-MM-ddTHH:mm'  # ao lado do nome no Sobre (dono 15/12)
 "build $buildNumber, commit $buildCommit ($buildDate)"
 
 # -trimpath tira do exe os caminhos da maquina de build (pasta do usuario, cache de modulos); -nsis gera o instalador
-wails build -clean -trimpath -nsis -ldflags "-X main.buildNumber=$buildNumber -X main.buildCommit=$buildCommit -X main.buildDate=$buildDate"
+wails build -clean -trimpath -nsis -ldflags "-X main.buildNumber=$buildNumber -X main.buildCommit=$buildCommit -X main.buildDate=$buildDate -X main.buildTime=$buildTime"
 if ($LASTEXITCODE) { throw "wails build falhou ($LASTEXITCODE)" }
 Get-Item build\bin\mdb2sql.exe, build\bin\mdb2sql-amd64-installer.exe | Select-Object Name, Length, LastWriteTime

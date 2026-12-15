@@ -19,6 +19,7 @@ const hold = (cmd) => () =>
 const ABOUT = {
   version: '1.3.0',
   build: 'commit 0123456789abcdef0123456789abcdef01234567 - 2026-11-26',
+  built: '2026-11-26T14:33', // 1.5.4: a hora do build ao lado do nome (dono 15/12)
   runtime: 'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0',
   tools: 'SQLite 3.50.4, DuckDB 1.4.2, mdbtools 1.0.1',
   author: 'Mauricio Menon',
@@ -1243,7 +1244,7 @@ test('About: the same lines in the 4 versions, then the two links', async () => 
   expect(last('about')).toEqual({ svelteVersion: expect.stringMatching(/^5\.\d+\.\d+/) });
   expect(about.querySelector('h2').textContent).toBe('About mdb2sql'); // TA-D2: o titulo do Python, Go e Zig
   expect([...about.querySelectorAll('p:not(.links)')].map((p) => p.textContent)).toEqual([
-    'MDB2SQL (Rust)', 'Version 1.3.0 - commit 0123456789abcdef0123456789abcdef01234567 - 2026-11-26',
+    'MDB2SQL (Rust) - 2026-11-26T14:33', 'Version 1.3.0 - commit 0123456789abcdef0123456789abcdef01234567 - 2026-11-26',
     'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0', 'Tools: SQLite 3.50.4, DuckDB 1.4.2, mdbtools 1.0.1',
     'ODBC driver support, if installed.', 'Author: Mauricio Menon', 'License: GPLv2',
   ]);
@@ -1353,7 +1354,7 @@ test('About, display warning and Columns: titles, same-size buttons without acce
   const about = dialog('about');
   await waitFor(() => expect(about.open).toBe(true));
   expect(about.querySelector('h2').textContent).toBe('About mdb2sql');
-  expect(about.querySelector('h2 + p').textContent).toBe('MDB2SQL (Rust)');
+  expect(about.querySelector('h2 + p').textContent).toBe('MDB2SQL (Rust) - 2026-11-26T14:33');
   const close = about.querySelector('.actions button');
   expect([close.classList.contains('secondary'), close.style.width]).toEqual([true, widest(['common.close'])]);
   await fireEvent.click(about.querySelector('.dialog-x'));

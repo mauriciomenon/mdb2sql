@@ -39,7 +39,8 @@
         <div>
           <!-- "Sobre o mdb2sql" no titulo e "MDB2SQL (Rust)" na 1a linha, como Python, Go e Zig (TA-D2) -->
           <h2 id="about-title">{t('help.about')}</h2>
-          <p>{t('about.title')}</p>
+          <!-- 1.5.4 (dono 15/12): a hora do build ao lado do nome, para saber qual exe abriu -->
+          <p>{t('about.title')}{aboutInfo.built ? ` - ${aboutInfo.built}` : ''}</p>
           {#each aboutLines as line}
             <p>{line}</p>
           {/each}

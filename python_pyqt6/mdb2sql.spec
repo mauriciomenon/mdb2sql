@@ -5,7 +5,7 @@
 import subprocess
 import sys
 import tomllib
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 
 root = Path(SPECPATH)
@@ -15,7 +15,9 @@ version = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["
 commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 (root / "build").mkdir(exist_ok=True)
 (root / "build" / "VERSION").write_text(version, encoding="utf-8")
-(root / "build" / "BUILD").write_text(f"{commit} {date.today().isoformat()}", encoding="utf-8")
+# 1.5.4: e a hora do build ate o minuto, ao lado do nome no Sobre ("MDB2SQL (Python) - 2026-12-15T14:33", dono 15/12)
+built = datetime.now()
+(root / "build" / "BUILD").write_text(f"{commit} {built:%Y-%m-%d} {built:%Y-%m-%dT%H:%M}", encoding="utf-8")
 
 # extensao sqlite do DuckDB e mdbtools (programas, bibliotecas no Linux, licencas e versao) baixados com sha256
 # conferido: scripts/setup_tools.ps1 (Windows) ou scripts/setup_tools_linux.sh (Debian)

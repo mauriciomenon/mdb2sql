@@ -38,7 +38,18 @@ pub const sqlite_version = options.sqlite_version;
 
 // Sobre igual nas 4 (item 18 b), uma linha cada: "MDB2SQL (Zig)", versao, runtime, ferramentas, ODBC, autor,
 // licenca, links. "Versão 1.5.3 - commit <40 digitos> - 2026-11-26"; fora do build oficial: "Versão 1.5.3 - dev"
-pub const title_line = "MDB2SQL (Zig)";
+pub const title_line = titleFor(options.build_time);
+
+// 1.5.4 (dono 15/12): a hora do build ao lado do nome, para saber qual exe abriu ("MDB2SQL (Zig) - 2026-12-15T14:33");
+// fora do build oficial, so o nome
+pub fn titleFor(comptime built: []const u8) []const u8 {
+    return if (built.len == 0) "MDB2SQL (Zig)" else "MDB2SQL (Zig) - " ++ built;
+}
+
+test "About: the build time beside the name, only in the official build" {
+    try std.testing.expectEqualStrings("MDB2SQL (Zig) - 2026-12-15T14:33", titleFor("2026-12-15T14:33"));
+    try std.testing.expectEqualStrings("MDB2SQL (Zig)", titleFor(""));
+}
 
 pub fn versionText(buf: []u8, commit: []const u8, date: []const u8) []const u8 {
     if (commit.len == 0) return i18n.fmt(buf, "about_version_dev", .{version});
