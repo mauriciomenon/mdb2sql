@@ -35,9 +35,12 @@ jobs:
         with:
           persist-credentials: false
 
-      # rustup comes with the runner image; actions-rs/toolchain is archived (2026-12-15 audit)
+      # rustup comes with the runner image; actions-rs/toolchain is archived (2026-12-15 audit). The toolchain is the
+      # pinned one of rust_tauri_svelte/rust-toolchain.toml plus clippy: a `rustup default` loses to that file, and the
+      # step stayed green without running clippy (review 2026-12-15)
       - name: Install Rust toolchain
-        run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+        working-directory: rust_tauri_svelte
+        run: rustup toolchain install && rustup component add clippy && cargo clippy --version
 
       - name: Install Tauri system libraries
         run: |

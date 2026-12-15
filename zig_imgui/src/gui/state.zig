@@ -209,7 +209,22 @@ pub fn reloadFirstPage(app: *App) void {
 pub fn setLimit(app: *App, n: u32) void {
     app.limit = n;
     app.reloadFirstPage();
-    if (app.terms_grid != null) app.want_terms_page = app.terms_hit;
+    if (app.terms_grid != null) app.want_terms_page = app.termsHitWanted();
+}
+
+// A tabela que a tela vai mostrar: a pedida (na fila ou carregando) ou a da tela. O clique na lista compara com ela:
+// A, B e A de novo antes de B chegar pede A (revisao 15/12: comparar com `selected` perdia o ultimo clique)
+pub fn tableWanted(app: *const App) ?usize {
+    if (app.want_select) |t| return t;
+    if (app.slot.busyWith(.select)) return app.slot.req.table;
+    return app.selected;
+}
+
+// O mesmo para a tabela da grade da Pesquisa Avancada (lista dos encontrados e Linhas)
+pub fn termsHitWanted(app: *const App) usize {
+    if (app.want_terms_page) |h| return h;
+    if (app.slot.busyWith(.terms_page)) return app.slot.req.terms_hit;
+    return app.terms_hit;
 }
 
 // Busca da caixa da aba Data no escopo atual (Enter ou 300 ms depois da ultima tecla). Todas as tabelas: a lista
