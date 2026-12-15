@@ -2548,9 +2548,10 @@ def test_header_right_click_still_works_after_gc(window: MainWindow) -> None:
     for view in (window.data_table, window.schema_table, window.sql_table, window.terms_table):  # dono 14/12: toda grade
         view.horizontalHeader().customContextMenuRequested.emit(QPoint(5, 5))
         menus = [m for m in window.findChildren(QMenu) if m.isVisible()]
-        assert len(menus) == 1
-        assert window.columns_action.text() in [a.text() for a in menus[0].actions()]  # Colunas... em toda grade
-        menus[0].close()
+        assert len(menus) == (1 if view.model().sourceModel().columns else 0)  # grade sem colunas (SQL vazio): sem menu
+        for menu in menus:
+            assert window.columns_action.text() in [a.text() for a in menu.actions()]  # Colunas... em toda grade
+            menu.close()
 
 
 def test_sql_header_menu_hides_until_the_next_query(qtbot, window: MainWindow) -> None:
@@ -2561,6 +2562,10 @@ def test_sql_header_menu_hides_until_the_next_query(qtbot, window: MainWindow) -
     assert texts == ["Size column to fit", "Size all columns to fit", "Hide this column", "Columns", "Show all columns",
                      "id", "name"]  # dono 14/12: o menu inteiro em toda grade (era sem "Colunas")
 
+    window.schema_table.setColumnHidden(1, True)  # Schema: outra pagina, ordem ou filtro da mesma tabela o mantem (14/12)
+    with qtbot.waitSignal(window.data_proxy.modelReset, timeout=30000):
+        window.reload_table()
+    assert window.schema_table.isColumnHidden(1)
     window.tabs.setCurrentWidget(window.sql_page)  # a barra de baixo conta as ocultas da grade na tela
     _header_action(window, 0, "id", window.sql_table).trigger()
     assert window.sql_table.isColumnHidden(0) and not window.sql_table.isColumnHidden(1)

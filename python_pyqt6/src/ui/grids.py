@@ -110,6 +110,8 @@ class Grids:
         )
 
     def _popup_header_menu(self, view: QTableView, pos) -> None:
+        if not view.model().sourceModel().columns:
+            return  # grade sem colunas (o SQL antes de executar): sem menu, como nas outras 3
         header = view.horizontalHeader()
         self.header_menu(header.logicalIndexAt(pos), view).popup(header.mapToGlobal(pos))
 

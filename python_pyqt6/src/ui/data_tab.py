@@ -315,9 +315,12 @@ class DataTab:
             [column["column_name"] for column in schema],
             [f"{column['column_name']}: {column['column_type']}" for column in schema],
         )
+        # o Schema so se refaz com outra tabela: outra pagina, ordem ou filtro mantem as ocultas e larguras dele (dono 14/12)
+        new_schema = (payload["table_name"], schema) != ((self.loaded_table or ("",))[0], self.loaded_schema)
         self.loaded_schema = schema
         self._show_sort()
-        self._show_schema()
+        if new_schema:
+            self._show_schema()
         self.loaded_table = (payload["table_name"], payload["total_rows"])
         self.loaded_shown = payload["shown"]
         self.loaded_offset = payload["offset"]
@@ -329,7 +332,7 @@ class DataTab:
         self.schema_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
         self.loading_name = ""
         # dono 07/12: outra pagina nao muda a largura: a aba Dados mede so quando a tabela abre (fit_widths)
-        for view in (self.data_table, self.schema_table) if self.fit_widths else (self.schema_table,):
+        for view in [self.data_table] * self.fit_widths + [self.schema_table] * new_schema:
             self._fit_columns(view)
         self.fit_widths = False
         self._place_mark_column()
