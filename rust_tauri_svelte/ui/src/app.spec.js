@@ -1114,6 +1114,24 @@ test('another Rows keeps the hidden columns of the Advanced Search grid', async 
   expect(termHeads()).toEqual(['ID']);
 });
 
+// revisao 15/12 (Codex): Linhas trocado duas vezes; a resposta antiga chegando por ultimo nao troca a grade da nova
+test('Advanced Search grid: an older Rows answer that arrives last does not replace the newer one', async () => {
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  const shown = () => document.querySelectorAll('.terms-grid tr[data-r]').length;
+  await waitFor(() => expect(shown()).toBe(1));
+  backend.terms_rows = hold('terms_rows');
+  await pick('View', 'Rows', '500');
+  await pick('View', 'Rows', '1000');
+  const rows = (n) => ({ columns: [{ name: 'ID', type: 'INTEGER' }], rows: Array.from({ length: n }, (_, i) => ({ ID: i })), total: n });
+  held.terms_rows[1].resolve(rows(3)), await settle();
+  held.terms_rows[0].resolve(rows(2)), await settle();
+  expect(shown()).toBe(3);
+});
+
 // secao 19: relatorio da Pesquisa Avancada: "<banco> - Advanced Search.<ext>" (CSV numa pasta), so com tabela achada
 test('Advanced Search report: name of the database and the tab, a folder for CSV, off with no table found', async () => {
   backend.search_terms = () => [];

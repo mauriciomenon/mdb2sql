@@ -131,10 +131,12 @@ export function attachSearch(s) {
     try {
       const page = await invoke('terms_rows', { table, limit: s.limit });
       // key: a mesma pesquisa e tabela de novo (outro Linhas) e a mesma grade: ficam as ocultas e as larguras (auditoria 15/12)
+      // so a ultima carga vale: com Linhas trocado duas vezes, a resposta antiga chegando depois nao volta a grade
+      // (revisao 15/12; Python, Go e Zig ja descartavam)
       const old = s.termsPage;
-      if (run === s.termsRun && table === s.termsTable) s.termsPage = { ...page, table, run, key: old?.run === run && old.table === table ? old.key : {} };
+      if (req === termsReq && run === s.termsRun && table === s.termsTable) s.termsPage = { ...page, table, run, key: old?.run === run && old.table === table ? old.key : {} };
     } catch (err) {
-      if (run === s.termsRun) s.showError(err, 'status.error');
+      if (req === termsReq && run === s.termsRun) s.showError(err, 'status.error');
     } finally {
       clearTimeout(wait);
       if (req === termsReq) s.termsWaiting = '';

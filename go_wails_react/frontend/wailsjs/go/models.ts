@@ -125,6 +125,7 @@ export namespace main {
 	    version: string;
 	    commit: string;
 	    buildDate: string;
+	    buildTime: string;
 	    go: string;
 	    wails: string;
 	    webview: string;
@@ -141,6 +142,7 @@ export namespace main {
 	        this.version = source["version"];
 	        this.commit = source["commit"];
 	        this.buildDate = source["buildDate"];
+	        this.buildTime = source["buildTime"];
 	        this.go = source["go"];
 	        this.wails = source["wails"];
 	        this.webview = source["webview"];
