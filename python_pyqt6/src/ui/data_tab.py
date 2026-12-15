@@ -320,6 +320,8 @@ class DataTab:
         same_table = payload["table_name"] == (self.loaded_table or ("",))[0]
         new_schema = not same_table or schema != self.loaded_schema
         hidden = self._hidden_of(self.schema_table) if same_table else set()
+        if same_table and new_schema:
+            self._set_hidden(self.schema_table, set())  # a oculta mede 0 (auditoria 15/12): mostrar antes de ler
         widths = [self.schema_table.columnWidth(c) for c in range(self.schema_model.columnCount())] if same_table else []
         self.loaded_schema = schema
         self._show_sort()

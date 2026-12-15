@@ -2580,6 +2580,23 @@ def test_sql_header_menu_hides_until_the_next_query(qtbot, window: MainWindow) -
     assert window.schema_table.isColumnHidden(1)
 
 
+def test_f5_with_changed_columns_keeps_the_width_of_a_hidden_schema_column(window: MainWindow) -> None:
+    # 1.5.3 (05f5fb9): a coluna oculta mede 0; o F5 com outras colunas no arquivo gravava 0 e, mostrada de novo, ela
+    # ficava com 0 px (auditoria 15/12)
+    from backend.database_tasks import load_table_payload
+
+    view = window.schema_table
+    view.setColumnWidth(1, 123)
+    view.setColumnWidth(2, 77)
+    view.setColumnHidden(2, True)
+    payload = load_table_payload(window.manager, window.loaded_table[0])
+    payload["schema"] = [*payload["schema"], {**payload["schema"][0], "column_name": "added"}]  # a tabela mudou
+    window._on_table_loaded(window._table_request, (False, payload))
+    assert view.isColumnHidden(2) and view.columnWidth(1) == 123 and view.model().rowCount() == len(payload["schema"])
+    window._set_hidden(view, set())  # Mostrar todas
+    assert view.columnWidth(2) == 77
+
+
 @pytest.fixture
 def points_window(qtbot, tmp_path: Path) -> MainWindow:
     # 300 linhas, 100 carregadas: as 50 de sigla U18A ficam alem do limite "Rows"
