@@ -43,4 +43,9 @@ jobs:
           fi
           # a run on master itself (dispatch, force push): the merge base is HEAD; compare with the commit before it
           if [ "$(git rev-parse "$base")" = "$(git rev-parse HEAD)" ]; then base="HEAD~1"; fi
-          python3 scripts/checks/trava_remocao_testes.py --base "$base" --head HEAD
+          # the guard as the base commit has it: a change cannot weaken the check that judges it (cubic 14/12); a base
+          # without it (the change that adds it) runs the copy of this change
+          guard="$RUNNER_TEMP/trava_remocao_testes.py"
+          git show "$base:scripts/checks/trava_remocao_testes.py" > "$guard" 2>/dev/null || cp scripts/checks/trava_remocao_testes.py "$guard"
+          python3 "$guard" --self-test
+          python3 "$guard" --base "$base" --head HEAD

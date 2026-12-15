@@ -2,8 +2,9 @@
 
 `scripts/checks/trava_remocao_testes.py` falha quando some um teste ou cai a contagem de asserts de um arquivo de
 teste. Um teste que sai de um arquivo e entra, na mesma mudanca, em outro arquivo de teste da mesma linguagem conta
-como movido, nao como removido. Cada item abaixo cita o teste (com o nome antigo, numa linha so: a ferramenta procura
-o texto inteiro) ou o arquivo, a data, a versao e o motivo. Desde 14/12 so vale a linha que a propria mudanca
+como movido, nao como removido, e os asserts dele vao junto (a queda no arquivo de origem e paga pelo que o arquivo de
+destino ganhou; desde 15/12). Cada item abaixo cita o teste (com o nome antigo, numa linha so: a ferramenta procura o
+nome inteiro, nao um pedaco dele) ou o arquivo, a data, a versao e o motivo. Desde 14/12 so vale a linha que a propria mudanca
 acrescenta: uma aprovacao antiga nao libera uma remocao nova. O CI roda a ferramenta em todo pull request e em todo
 push no master e no dev (`.github/workflows/trava_remocao_testes.yml`); o pre-commit a roda nos arquivos preparados
 para o commit (id `trava-remocao-testes` em `.pre-commit-config.yaml`).

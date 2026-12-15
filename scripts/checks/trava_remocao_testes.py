@@ -47,10 +47,15 @@ CPP_SUFFIXES = (".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".hh")
 JS_SUFFIXES = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts")
 TEST_DIRS = ("tests/", "test/", "__tests__/", "spec/")
 
-CPP_CASE = re.compile(r'\b(?:TEST_CASE|SCENARIO|TEST_CASE_METHOD\s*\(\s*\w+\s*,)\s*\(?\s*"((?:[^"\\]|\\.)*)"')
+# 2026-12-15 (SonarCloud python:S8786 on the mdb2sql copy): "\s*(?:\(\s*)?" instead of "\s*\(?\s*", which could
+# backtrack in O(n^2) over a run of spaces.
+CPP_CASE = re.compile(r'\b(?:TEST_CASE|SCENARIO|TEST_CASE_METHOD\s*\(\s*\w+\s*,)\s*(?:\(\s*)?"((?:[^"\\]|\\.)*)"')
 GTEST_CASE = re.compile(r"\b(?:TEST|TEST_F|TEST_P|TYPED_TEST)\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
-QT_SLOTS_START = re.compile(r"^\s*(?:private|public|protected)\s+(?:slots|Q_SLOTS)\s*:")
-QT_SECTION_END = re.compile(r"^\s*(?:(?:private|public|protected)\s*:|signals\s*:|Q_SIGNALS\s*:|};)")
+QT_SLOTS_START = re.compile(r"^(\s*)(?:private|public|protected)\s+(?:slots|Q_SLOTS)\s*:")
+QT_SECTION_END = re.compile(r"^\s*(?:(?:private|public|protected)\s*:|signals\s*:|Q_SIGNALS\s*:)")
+# The "};" that closes the class: no deeper than the slots line (a lambda or a local struct inside a slot body is
+# deeper and must not end the section; 2026-12-15, SSA PR #19: a lambda "};" made every later slot look removed).
+QT_CLASS_END = re.compile(r"^(\s*)};")
 QT_SLOT = re.compile(r"^\s*void\s+(\w+)\s*\(\s*\)")
 QML_TEST = re.compile(r"\bfunction\s+(test_\w+)\s*\(")
 PY_TEST = re.compile(r"^\s*(?:async\s+)?def\s+(test_\w+)\s*\(", re.MULTILINE)
@@ -174,10 +179,13 @@ def test_names(path: str, text: str) -> set[str]:
     names |= set(CPP_CASE.findall(text))
     names |= {f"{suite}.{case}" for suite, case in GTEST_CASE.findall(text)}
     in_slots = False
+    slots_indent = 0
     for line in text.splitlines():
-        if QT_SLOTS_START.match(line):
-            in_slots = True
-        elif QT_SECTION_END.match(line):
+        if start := QT_SLOTS_START.match(line):
+            in_slots, slots_indent = True, len(start.group(1))
+        elif QT_SECTION_END.match(line) or (
+            (end := QT_CLASS_END.match(line)) and len(end.group(1)) <= slots_indent
+        ):
             in_slots = False
         elif in_slots and (slot := QT_SLOT.match(line)):
             names.add(slot.group(1))
@@ -202,17 +210,35 @@ def added_lines(before: str, after: str) -> str:
     return "\n".join(line for line in after.splitlines() if line not in old)
 
 
+def is_approved(item: str, approvals: str) -> bool:
+    """An approval names the test or the file whole: approving TestCase_data does not approve TestCase, nor does
+    tests/a.cpp.bak approve tests/a.cpp (2026-12-15, SSA PR #19 review: the check was a substring)."""
+    return re.search(rf"(?<![\w./\\-]){re.escape(item)}(?![\w/\\-]|\.\w)", approvals) is not None
+
+
+# core.quotePath=false: a test path with letters outside ASCII comes whole, not quoted with octal escapes that
+# is_test_file would not recognize (2026-12-15, SSA PR #19 review).
+GIT = ("git", "-c", "core.quotePath=false")
+
+
 def git(*args: str) -> str:
     return subprocess.run(
-        ["git", *args], check=True, capture_output=True, text=True, encoding="utf-8", errors="replace"
+        [*GIT, *args], check=True, capture_output=True, text=True, encoding="utf-8", errors="replace"
     ).stdout
 
 
 def file_at(rev: str | None, path: str) -> str:
     # rev None = the staged copy (index). A file missing at that revision (added or deleted) reads as empty.
+    # --end-of-options: a revision from the command line that starts with "-" is never read as a git option
+    # (2026-12-15, SonarCloud python:S8705 on the mdb2sql copy).
     spec = f":{path}" if rev is None else f"{rev}:{path}"
     result = subprocess.run(
-        ["git", "show", spec], check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
+        [*GIT, "show", "--end-of-options", spec],
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     return result.stdout if result.returncode == 0 else ""
 
@@ -236,6 +262,10 @@ def changed_test_files(base: str, head: str | None, worktree: bool = False) -> l
     """(old path, new path) of the test files added, modified, renamed or deleted between base and head ("" = none).
     head None = the staged files; worktree = the files on disk, untracked test files included."""
     target = [base] if worktree else ["--cached", base] if head is None else [base, head]
+    if target[0] == "--cached":
+        target = ["--cached", "--end-of-options", *target[1:]]
+    else:
+        target = ["--end-of-options", *target]
     pairs = []
     for line in git("diff", "--name-status", "-M", "--diff-filter=ADMR", *target).splitlines():
         old, new = diff_pair(line)
@@ -267,18 +297,32 @@ def find_removals(
     }
     # a move stays in one language: a twin test of another stack with the same name is no move
     moved_in = {(language(new), name) for (_old, new), (before, after) in names.items() for name in after - before}
+    # Asserts that leave with a moved test are paid by what the files receiving moved tests gained (2026-12-15, SSA
+    # PR #19 review: moving a test to another file counted as a loss in the file it left). Per language.
+    gained: dict[str | None, int] = {}
+    for (old, new), (before, after) in names.items():
+        if new and after - before:
+            delta = assert_count(new, head_files.get(new, "")) - (
+                assert_count(old, base_files.get(old, "")) if old else 0
+            )
+            gained[language(new)] = gained.get(language(new), 0) + max(0, delta)
     problems = []
     for old, new in pairs:
         if only is not None and only not in (old, new):
             continue
         before, after = names[(old, new)]
-        for name in sorted(before - after):
-            if (language(old), name) not in moved_in and name not in approvals:
+        removed = before - after
+        for name in sorted(removed):
+            if (language(old), name) not in moved_in and not is_approved(name, approvals):
                 problems.append(f"teste removido ou renomeado: {name} ({old})")
         if not old:
             continue
         lost = assert_count(old, base_files.get(old, "")) - (assert_count(new, head_files.get(new, "")) if new else 0)
-        if lost > 0 and old not in approvals and (new or old) not in approvals:
+        if lost > 0 and removed and all((language(old), name) in moved_in for name in removed):
+            paid = min(lost, gained.get(language(old), 0))
+            gained[language(old)] = gained.get(language(old), 0) - paid
+            lost -= paid
+        if lost > 0 and not is_approved(old, approvals) and not is_approved(new or old, approvals):
             problems.append(f"{lost} assert(s) a menos em {new or old}")
     return problems
 
@@ -448,6 +492,26 @@ def self_test() -> None:
         only="tests/a.cpp",
     )
     assert other_file == [], other_file
+    # 2026-12-15: a moved test takes its asserts along, no approval needed
+    moved_free = find_removals(
+        {"tests/a.cpp": before},
+        {"tests/a.cpp": after, "tests/b.cpp": before},
+        [("tests/a.cpp", "tests/a.cpp"), ("", "tests/b.cpp")],
+        "",
+    )
+    assert moved_free == [], moved_free
+    # a lambda "};" inside a slot body does not end the slots section
+    lambda_slots = (
+        "class T : public QObject {\n  private slots:\n    void a() {\n        auto f = [] {\n"
+        "            return 1;\n        };\n    }\n    void b() {}\n};\n"
+    )
+    assert test_names("tests/t.cpp", lambda_slots) == {"a", "b"}, test_names("tests/t.cpp", lambda_slots)
+    # an approval names the test or the file whole
+    assert not is_approved("TestCase", "- `TestCase_data`")
+    assert is_approved("TestCase_data", "- removido `TestCase_data`.")
+    assert is_approved("tests/a.cpp", "arquivo tests/a.cpp.")
+    assert not is_approved("tests/a.cpp", "tests/a.cpp.bak")
+    assert CPP_CASE.findall('TEST_CASE( "x" )') == ["x"] and CPP_CASE.findall("TEST_CASE" + " " * 20000) == []
     print("trava_remocao_testes self-test: ok")
 
 
@@ -460,6 +524,8 @@ def main() -> int:
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--hook", action="store_true")
     options = parser.parse_args()
+    if options.staged and options.head:
+        parser.error("--staged compares the staged files with --base; --head does not apply")
     if options.self_test:
         self_test()
         return 0
