@@ -65,6 +65,8 @@ export function useTable(app: WithSql) {
       if (!keep || tableName !== shownTable) {
         setWidths({});
         setHidden(new Set());
+        setHiddenOf(({ schema: _, ...o }) => o); // the Schema of the other table: all shown, measured again
+        setWidthsOf(({ schema: _, ...o }) => o);
       }
       setRows(data ?? []); // Go sends null for an empty table
       setRowCount(count);
@@ -137,7 +139,8 @@ export function useTable(app: WithSql) {
   // owner 14/12 (the header menu in every grid, the 4 versions): Schema, SQL and Advanced Search hide columns too, each
   // grid while it shows the same table or result (gridOf; Data keeps `hidden`, by name). Hidden columns only leave the
   // grid: search, copy row and exports still use every column
-  const gridOf = view === 'sql' ? result : view === 'terms' ? termGrid : shownTable;
+  // (the Schema titles are translated: another language is another grid, as Python)
+  const gridOf = view === 'sql' ? result : view === 'terms' ? termGrid : view === 'schema' ? `${shownTable}\n${lang}` : shownTable;
   const [hiddenOf, setHiddenOf] = useState<Record<string, { of: unknown; set: Set<string> }>>({});
   const viewHidden = view === 'data' ? hidden : (hiddenOf[view]?.of ?? NONE) === gridOf ? hiddenOf[view].set : NONE;
   const setViewHidden = (update: (old: Set<string>) => Set<string>) =>
@@ -171,7 +174,7 @@ export function useTable(app: WithSql) {
     ...{ searchAll, shownHits, openHit, sortBy, loadTable, applyFilters, setColumnHidden, changeLimit, tableMarks },
     ...{ markList, shownMarked, markCount, onlyShown, isMarked, toggleMark, unmarkAll, tableColumns, dataRows },
     ...{ gridColumns, gridRows, shownColumns, numericCols, decimalCols, hiddenCount, colStyle, narrowed, pageText },
-    ...{ viewHidden, setViewHidden, viewWidths, setViewWidths },
+    ...{ viewHidden, setViewHidden, viewWidths, setViewWidths, clearGrids: () => (setHiddenOf({}), setWidthsOf({})) },
   };
 }
 

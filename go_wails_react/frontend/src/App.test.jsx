@@ -580,6 +580,10 @@ describe('App IPC flow', () => {
     await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], '', 0, '', false));
     fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
     await waitFor(() => expect(header('Type').style.width).toBe(''));
+    // review 15/12: back to the table where Type was hidden, its Schema shows every column again (as the other 3)
+    fireEvent.click(screen.getByRole('tab', { name: 'Data' })); fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 100, [], '', 0, '', false));
+    fireEvent.click(screen.getByRole('tab', { name: 'Schema' })); expect(await screen.findByRole('columnheader', { name: 'Type' })).toBeInTheDocument();
   });
 
   it('Show all / Hide all act only on the columns the dialog search lists', async () => {
