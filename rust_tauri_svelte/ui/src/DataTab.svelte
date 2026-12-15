@@ -65,7 +65,7 @@
           <!-- escopo da pesquisa: controle segmentado de duas opcoes (o padrao vem de Settings) -->
           {@render choice(SCOPES, scope, setScope, t('scope.label'))}
           <span class="limit">{@render rowLimit()}</span>
-          <button type="button" class="secondary columns-button" title={t('columns.tip')} onclick={openColumns}>{t('columns.button')}</button>
+          <button type="button" class="secondary columns-button" title={t('columns.tip')} onclick={() => openColumns('data')}>{t('columns.button')}</button>
         </div>
         {#if everywhere && !showOnly}
           <!-- Todas as tabelas: as tabelas com linhas achadas; escolher uma abre ela com a mesma pesquisa -->

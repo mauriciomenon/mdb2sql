@@ -2,7 +2,9 @@
 // marcas, termos, SQL, log e barra de status, cada uma um campo com o mesmo $state/$derived de antes, e as
 // configuracoes gravadas e o log (metodos). Um AppState por App: os testes montam o App muitas vezes
 import { invoke } from '@tauri-apps/api/core';
-import { favoritesFirst, importantEntry, fold, gridRows, hasAllWords, parseTerms, TABLES_LIST_MIN, searchWords, statusLine, groupDigits, termLines, unreadEntries, visibleColumns } from './grid.js';
+import { favoritesFirst, importantEntry, fold, gridRows, hasAllWords, parseTerms, TABLES_LIST_MIN, searchWords, statusLine, groupDigits, termLines, toggleShown, unreadEntries, visibleColumns } from './grid.js';
+
+const NONE = new Set(); // nenhuma coluna oculta (os Sets de ocultas nunca mudam: cada mudanca e um Set novo)
 import { LANGS, describe, translator } from './i18n.js';
 import { LIMITS } from './menus.js';
 
@@ -172,6 +174,10 @@ export class AppState {
   matchCount = $state(0); // linhas que passam pelos filtros e pela pesquisa
   // valem para a tabela aberta; trocar de tabela ou de arquivo zera
   hidden = $state.raw(new Set()); // nomes das colunas ocultas
+  // dono 14/12, o menu do cabecalho em toda grade: as ocultas do Schema, do SQL e da Pesquisa Avancada, por grade, enquanto
+  // ela mostra a mesma tabela ou o mesmo resultado (of)
+  hiddenOf = $state.raw({});
+  colsGrid = $state('data'); // a grade da caixa Colunas: a do menu do cabecalho (Exibir > Colunas: a aba Dados)
   filters = $state.raw([]); // [{ column, value }] aplicados na consulta ao banco (AND)
   search = $state(''); // pesquisa na tabela inteira, no banco
   searchTimer;
@@ -269,10 +275,27 @@ export class AppState {
     return favoritesFirst(this.tables.filter((name) => hasAllWords(fold(name), words)), this.favorites);
   });
   shownColumns = $derived(visibleColumns(this.columns, this.hidden));
+  // a grade (data, schema, sql, terms): o que mostra, as colunas, as ocultas e o menu do cabecalho dela
+  gridOf = (grid) => ({ data: this.selectedTable, schema: this.selectedTable, sql: this.sqlResult, terms: this.termsPage })[grid];
+  gridColumnsOf = (grid) => ({ data: this.columns, schema: this.schemaColumns, sql: this.sqlResult?.columns, terms: this.termsPage?.columns })[grid] ?? [];
+  hiddenIn = (grid) => (grid === 'data' ? this.hidden : (this.hiddenOf[grid]?.of ?? NONE) === this.gridOf(grid) ? this.hiddenOf[grid].set : NONE);
+  setHiddenIn = (grid, set) => (grid === 'data' ? (this.hidden = set) : (this.hiddenOf = { ...this.hiddenOf, [grid]: { of: this.gridOf(grid), set } }));
+  hiding = (grid) => ({
+    all: this.gridColumnsOf(grid),
+    hidden: this.hiddenIn(grid),
+    hide: (name) => this.setHiddenIn(grid, toggleShown(this.hiddenIn(grid), name, this.gridColumnsOf(grid).length)),
+    showAll: () => this.setHiddenIn(grid, NONE),
+    columns: () => this.openColumns(grid), // na hora do clique: openColumns entra depois (attachDialogs)
+  });
+  // a caixa Colunas da grade colsGrid
+  dlgColumns = $derived(this.gridColumnsOf(this.colsGrid));
+  dlgHidden = $derived(this.hiddenIn(this.colsGrid));
+  dlgShown = $derived(visibleColumns(this.dlgColumns, this.dlgHidden));
+  dlgTable = $derived(this.colsGrid === 'sql' ? this.t('sql.result') : this.colsGrid === 'terms' ? (this.termsPage?.table ?? '') : this.selectedTable);
   columnSearch = $state(''); // busca do dialogo Colunas
   listedColumns = $derived.by(() => {
     const words = searchWords(this.columnSearch);
-    return this.columns.filter((col) => hasAllWords(fold(col.name), words));
+    return this.dlgColumns.filter((col) => hasAllWords(fold(col.name), words));
   });
   // Schema: Coluna, Tipo, Aceita nulo (sem a coluna "#"); a nulidade traduzida (Sim/Nao, Yes/No, Si/No)
   schemaColumns = $derived(['schema.column', 'schema.type', 'schema.nullable'].map((key) => ({ name: this.t(key), type: '' })));

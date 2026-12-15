@@ -3,11 +3,12 @@
   // resultado e o erro sao estado do App (sql ligado ao editor; grid e cell: a grade na tela, para o menu Editar)
   import Grid from './Grid.svelte';
   import Menu from './Menu.svelte';
-  import { SQL_TEMPLATES, statusLine } from './grid.js';
+  import { SQL_TEMPLATES, statusLine, visibleColumns } from './grid.js';
 
+  // hiding: as ocultas e o menu do cabecalho da grade do resultado (dono 14/12: o menu inteiro em toda grade)
   let {
     t, fmt, sql = $bindable(), runSql, busy, openedPath, sqlError, errorLine, sqlContext, sqlResult, grid = $bindable(),
-    cell = $bindable(), nullText, showStatus, showError, sameWidth, openMenu, toggleMenu, commands, run, subPath = $bindable(),
+    cell = $bindable(), nullText, showStatus, showError, sameWidth, openMenu, toggleMenu, commands, run, subPath = $bindable(), hiding,
   } = $props();
   const TEMPLATES = SQL_TEMPLATES.map(([key]) => [key, key]); // itens do menu do Modelos...: o id e o rotulo sao a chave
   const SQL_HINT = 'SELECT * FROM ...'; // dica do editor vazio (a mesma nas 4 versoes, SQL nao se traduz)
@@ -38,7 +39,7 @@
           </div>
         </div>
         {#if sqlResult?.columns.length}
-          <Grid bind:this={grid} bind:selected={cell} table={sqlResult} keep="sql" columns={sqlResult.columns} rows={sqlResult.rows} label={t('sql.result')} emptyText={t('sql.noRows')} {t} {nullText} onstatus={showStatus} onerror={showError} />
+          <Grid bind:this={grid} bind:selected={cell} table={sqlResult} keep="sql" columns={visibleColumns(sqlResult.columns, hiding.hidden)} actions={hiding} rows={sqlResult.rows} label={t('sql.result')} emptyText={t('sql.noRows')} {t} {nullText} onstatus={showStatus} onerror={showError} />
         {:else}
           <!-- 1.5.3: antes de executar, a moldura vazia da grade, como Python e Go (e a Pesquisa Avancada) -->
           <div class="grid-frame" aria-hidden="true"></div>

@@ -5,12 +5,14 @@
   import { termsShare as share } from './state.svelte.js';
   import Menu from './Menu.svelte';
   import { EXPORT_MENU } from './menus.js';
+  import { visibleColumns } from './grid.js';
 
+  // hiding: as ocultas e o menu do cabecalho da grade (dono 14/12: o menu inteiro em toda grade)
   let {
     t, fmt, termsText = $bindable(), termsKeydown, inputLines, match, termsScope, sameWidth, clearTerms, termsResult, runTerms, canRunTerms,
     termsKey, termsValues, termsTable, openTermsTable, termsPage, termsWaiting, grid = $bindable(), cell = $bindable(), nullText,
     showStatus, showError, termsExtra, openPrefs, openMenu, toggleMenu, canExport, commands, run, subPath = $bindable(),
-    copyTermHits, startExport, copyNotFound,
+    copyTermHits, startExport, copyNotFound, hiding,
   } = $props();
 
   // Salvar/Exportar... da barra de saida: os 4 formatos de Exportar > Relatorio da Pesquisa Avancada
@@ -81,7 +83,8 @@
                         keep="terms"
                         bind:this={grid}
                         bind:selected={cell}
-                        columns={termsPage.columns}
+                        columns={visibleColumns(termsPage.columns, hiding.hidden)}
+                        actions={hiding}
                         rows={termsPage.rows}
                         label={t('data.rows', { table: termsPage.table })}
                         emptyText={t('data.noMatch')}

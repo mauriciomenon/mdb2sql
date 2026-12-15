@@ -7,8 +7,8 @@
   import { cellText, clipText, kept, rowToTsv } from './grid.js';
   import { beside, focusNow, keepInside, menuKeys, onKeys } from './keys.js';
 
-  // actions (so a grade da aba Data): { hide(nome), columns(), showAll(), filter(nome, valor), clearFilters(),
-  // all (todas as colunas da tabela), hidden (Set das ocultas), filtered }; sem ele o menu so copia e ajusta colunas
+  // actions (dono 14/12: em toda grade, o menu inteiro do cabecalho): { hide(nome), columns(), showAll(), all (todas as
+  // colunas), hidden (Set das ocultas) } e, so na aba Data, filter(nome, valor), clearFilters() e filtered (o menu da celula)
   // t: traducao do idioma escolhido (i18n.js); nullText: texto da celula NULL na grade (Settings > Exibir NULL)
   // selected ({ row, col }, celula escolhida): quem usa a grade le para os itens do menu Editar
   // marks (so a aba Dados): { has(linha), toggle(linha) } das linhas marcadas
@@ -118,7 +118,7 @@
     // a tecla de menu do teclado nao tem posicao de mouse: abre no canto da grade
     const box = event.currentTarget.getBoundingClientRect();
     const at = { x: event.clientX || box.left + 40, y: event.clientY || box.top + 40 };
-    // clique direito no cabecalho: menu de colunas (ajustar; na aba Data tambem ocultar e mostrar)
+    // clique direito no cabecalho: menu de colunas (ajustar, ocultar e mostrar)
     const th = event.target.closest('th[data-c]');
     if (th) {
       menu = { ...at, header: columns[th.dataset.c].name };
@@ -129,7 +129,7 @@
     if (selected) menu = { ...at, header: null };
   }
 
-  // fecha o menu e chama a acao da aba Data
+  // fecha o menu e chama a acao da grade (actions)
   function act(name, ...args) {
     menu = null;
     actions[name](...args);
@@ -248,7 +248,7 @@
 </div>
 
 {#if menu?.header}
-  <!-- como o menu do cabecalho do Dear ImGui (versao Zig): ajustar largura; na aba Data tambem ocultar/mostrar. A lista
+  <!-- como o menu do cabecalho do Dear ImGui (versao Zig): ajustar largura, ocultar/mostrar, em toda grade. A lista
        marca as colunas visiveis, o clique alterna e fecha o menu, como nas outras 3; a ultima visivel nao sai -->
   <div class="menu" role="menu" aria-label={t('grid.columnMenu', { name: menu.header })} style="left: {menu.x}px; top: {menu.y}px" use:keepInside use:onKeys={menuKeys}>
     <button type="button" role="menuitem" use:focusNow onclick={() => fit(menu.header)}>{t('grid.fitColumn')}</button>
@@ -276,7 +276,7 @@
 {:else if menu}
   <!-- como o menu da celula do Go: na aba Data primeiro os filtros por valor, depois copiar (foco em Copiar valor) -->
   <div class="menu" role="menu" aria-label={t('grid.cell')} style="left: {menu.x}px; top: {menu.y}px" use:keepInside use:onKeys={menuKeys}>
-    {#if actions}
+    {#if actions?.filter}
       <button type="button" role="menuitem" onclick={() => act('filter', selected.col, selected.row[selected.col])}>
         {t('grid.filterValue')}
       </button>

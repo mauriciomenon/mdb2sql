@@ -1536,11 +1536,14 @@ test('header menu: size columns in every grid; in Data it lists the columns to s
   await fireEvent.click(screen.getByRole('menuitem', { name: 'Columns' })); // a acao era lida antes de existir (revisao)
   expect(dialog('columns').open).toBe(true);
   dialog('columns').close();
-  // aba Schema: so ajustar
+  // aba Schema (dono 14/12, o menu inteiro em toda grade): ajustar, ocultar, Colunas, mostrar e a lista; a barra de baixo
+  // conta as ocultas da grade na tela
   await fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
   const schema = screen.getByRole('region', { name: 'Schema of ALPHA' });
   await fireEvent.contextMenu(schema.querySelector('th[data-c]'));
-  expect(labels(screen.getByRole('menu', { name: 'Column Column' }))).toEqual(['Size column to fit', 'Size all columns to fit']);
+  expect(labels(screen.getByRole('menu', { name: 'Column Column' }))).toEqual(['Size column to fit', 'Size all columns to fit', 'Hide this column', 'Columns', 'Show all columns', 'Column', 'Type', 'Nullable']);
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+  expect([[...schema.querySelectorAll('th[data-c]')].map((h) => h.textContent.trim()), document.querySelector('footer').textContent]).toEqual([['Type', 'Nullable'], expect.stringMatching(/1 hidden column/)]);
   await fireEvent.click(screen.getByRole('tab', { name: 'Data' })); // outra tabela chegando: a grade fica com as ocultas
   await fireEvent.contextMenu(th('NAME')), await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
   backend.get_table_data = hold('get_table_data');

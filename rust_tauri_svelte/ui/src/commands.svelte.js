@@ -37,7 +37,7 @@ export function attachCommands(s) {
       'tab.sql': { run: s.focusSql },
       'tab.terms': { run: s.focusTerms },
       limit: {},
-      columns: { run: s.openColumns, off: !s.selectedTable },
+      columns: { run: () => s.openColumns('data'), off: !s.selectedTable },
       scope: {},
       onlyMarked: { run: () => (s.onlyMarked = !s.showOnly), on: s.showOnly, off: !s.markedRows.length },
       goTables: { run: s.focusTables, off: !s.tables.length },

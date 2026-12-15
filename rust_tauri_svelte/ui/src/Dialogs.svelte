@@ -14,7 +14,7 @@
   let {
     t, aboutDialog = $bindable(), aboutInfo, aboutLines, openLink, x11Dialog = $bindable(), x11, x11Missing, copyText,
     askDialog = $bindable(), question, reply, prefsDialog = $bindable(), prefs = $bindable(), prefsKey, savePrefs, pairWidth,
-    columnsDialog = $bindable(), columnSearch = $bindable(), columns, selectedTable, listedColumns, hidden = $bindable(), shownColumns,
+    columnsDialog = $bindable(), columnSearch = $bindable(), columns, selectedTable, listedColumns, hidden, setHidden, shownColumns,
     progressDialog = $bindable(), progress, fmt,
   } = $props();
 
@@ -216,7 +216,7 @@
             type="checkbox"
             checked={!hidden.has(col.name)}
             disabled={!hidden.has(col.name) && shownColumns.length === 1}
-            onchange={() => (hidden = toggleShown(hidden, col.name, columns.length))}
+            onchange={() => setHidden(toggleShown(hidden, col.name, columns.length))}
           />
           <span>{col.name}</span>
         </label>
@@ -225,8 +225,8 @@
       {/each}
     </div>
     <div class="actions">
-      <button type="button" class="secondary" onclick={() => (hidden = setListed(hidden, listedColumns.map((c) => c.name), false))}>{t('columns.showAll')}</button>
-      <button type="button" class="secondary" onclick={() => (hidden = setListed(hidden, listedColumns.map((c) => c.name), true, columns.length))}>{t('columns.hideAll')}</button>
+      <button type="button" class="secondary" onclick={() => setHidden(setListed(hidden, listedColumns.map((c) => c.name), false))}>{t('columns.showAll')}</button>
+      <button type="button" class="secondary" onclick={() => setHidden(setListed(hidden, listedColumns.map((c) => c.name), true, columns.length))}>{t('columns.hideAll')}</button>
       <button type="button" class="secondary default close" onclick={() => columnsDialog.close()}>{t('common.close')}</button>
     </div>
   </dialog>

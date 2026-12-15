@@ -41,8 +41,10 @@ export function attachDialogs(s) {
     return answer;
   }
 
-  // dialogo Colunas: os 3 botoes com a mesma largura (sameSize)
-  function openColumns() {
+  // dialogo Colunas de uma grade (data, schema, sql, terms; dono 14/12: o menu do cabecalho em toda grade): os 3 botoes
+  // com a mesma largura (sameSize)
+  function openColumns(grid = 'data') {
+    s.colsGrid = grid;
     s.columnsDialog.showModal();
     s.sameSize(s.columnsDialog.querySelector('.actions'), [['columns.showAll'], ['columns.hideAll'], ['common.close']]);
   }
