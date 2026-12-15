@@ -66,10 +66,10 @@ def button_problems(dialog: QDialog, common: int) -> list[str]:
         if button.height() != CONTROL_HEIGHT or button.width() < max(common, text):
             found.append(f"{type(dialog).__name__}: '{button.text()}' {button.width()}x{button.height()}"
                          f" (comum {common}x{CONTROL_HEIGHT}, texto {text})")
-        # decisao 3: nenhum em cor de destaque; dono 14/12: o padrao (Enter) com a propria borda mais forte (a apagada)
+        # decisao 3: nenhum em cor de destaque; dono 14/12: o botao com o foco (o padrao ao abrir, como nas outras 3) com a propria borda mais forte
         edge = button.grab().toImage().pixelColor(0, button.height() // 2).name()
-        if button.property("main") or button.styleSheet() or edge != theme.COLORS[False]["muted" if button.isDefault() else "control_border"]:
-            found.append(f"{type(dialog).__name__}: '{button.text()}' em destaque ou com a borda {edge}")
+        if button.property("main") or button.styleSheet() or edge != theme.COLORS[False]["muted" if button.hasFocus() else "control_border"] or button.isDefault() != (dialog.focusWidget() is button):
+            found.append(f"{type(dialog).__name__}: '{button.text()}' em destaque, com a borda {edge} ou com o foco em {type(dialog.focusWidget()).__name__} (tem o foco: {button.hasFocus()})")
     return found
 
 

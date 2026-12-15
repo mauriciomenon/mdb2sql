@@ -118,6 +118,12 @@ def _ok_cancel(dialog: QDialog) -> QHBoxLayout:
     return row
 
 
+def _focus_default(dialog: QDialog) -> None:
+    """Dono 14/12, como nas outras 3: o foco ao abrir no botao padrao (Enter); a borda mais forte segue o foco (theme.py).
+    Chamar com os botoes ja na caixa (antes disso o Qt perde o foco ao mudar o pai)."""
+    next(button for button in dialog.findChildren(QPushButton) if button.isDefault()).setFocus()
+
+
 class TermsPreferences(QDialog):
     """Botao Preferencias... da Pesquisa Avancada: vale para as proximas pesquisas desta execucao (nao grava)."""
 
@@ -132,6 +138,7 @@ class TermsPreferences(QDialog):
         layout.addWidget(self.options)
         layout.addLayout(_ok_cancel(self))
         selectable(*self.findChildren(QLabel))  # texto copiavel em toda caixa (dono 10/12, so o Python e o Go/Rust)
+        _focus_default(self)
 
 
 class Preferences(QDialog):
@@ -181,6 +188,7 @@ class Preferences(QDialog):
         outer.addWidget(self.tabs)
         outer.addLayout(_ok_cancel(self))
         selectable(*self.findChildren(QLabel))
+        _focus_default(self)
 
     def general(self) -> dict:
         return {"theme": _checked(self.theme), "language": _checked(self.language), "scope": _checked(self.scope),
@@ -293,6 +301,7 @@ class AboutDialog(QDialog):
         layout.setSpacing(14)
         layout.addLayout(top)
         layout.addWidget(buttons)
+        _focus_default(self)
 
 
 QUESTION_WIDTH, QUESTION_TEXT = 580, 538  # perguntas ao sair: a caixa e onde o texto quebra (dono 13/12: 1 linha em en/es), as 4
@@ -386,6 +395,7 @@ class DisplayWarning(QDialog):
         layout.setSpacing(14)
         layout.addLayout(top)
         layout.addLayout(bottom)
+        _focus_default(self)
 
 
 def grid_columns(available: int, cell: int) -> int:
@@ -461,6 +471,7 @@ class ColumnsDialog(QDialog):
         layout.addWidget(self.list, 1)
         layout.addLayout(buttons)
         selectable(self.count)
+        _focus_default(self)  # a busca so depois de um clique ou do Tab, como nas outras 3
 
         # ~65% da janela principal (420..900 px) e altura ate 70% dela; sem janela, o tamanho padrao do app
         base = parent.window().size() if parent else QSize(1200, 800)
