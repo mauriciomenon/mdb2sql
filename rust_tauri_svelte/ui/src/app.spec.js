@@ -1544,6 +1544,8 @@ test('header menu: size columns in every grid; in Data it lists the columns to s
   expect(labels(screen.getByRole('menu', { name: 'Column Column' }))).toEqual(['Size column to fit', 'Size all columns to fit', 'Hide this column', 'Columns', 'Show all columns', 'Column', 'Type', 'Nullable']);
   await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
   expect([[...schema.querySelectorAll('th[data-c]')].map((h) => h.textContent.trim()), document.querySelector('footer').textContent]).toEqual([['Type', 'Nullable'], expect.stringMatching(/1 hidden column/)]);
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ })), await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ })); // revisao 15/12
+  await waitFor(() => expect(screen.getByRole('region', { name: 'Schema of ALPHA' }).querySelectorAll('th[data-c]')).toHaveLength(3)); // ida e volta: todas
   await fireEvent.click(screen.getByRole('tab', { name: 'Data' })); // outra tabela chegando: a grade fica com as ocultas
   await fireEvent.contextMenu(th('NAME')), await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
   backend.get_table_data = hold('get_table_data');

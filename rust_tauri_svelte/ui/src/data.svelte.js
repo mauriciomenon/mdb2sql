@@ -32,6 +32,8 @@ export function attachData(s) {
       // as grades de Dados e Schema fora da tela medem de novo (mesmo nome de outro arquivo, ida e volta)
       delete kept.data;
       delete kept.schema;
+      const { schema: _, ...others } = s.hiddenOf; // e o Schema mostra todas (ida e volta a mesma tabela)
+      s.hiddenOf = others;
     }
     s.selectedTable = tableName;
     s.busy = true;

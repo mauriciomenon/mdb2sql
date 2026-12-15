@@ -1,7 +1,7 @@
 // NIVEL BASICO: O arquivo: abrir, contar linhas, fechar, escolher, reabrir, Salvar e Sair (antes no App.svelte).
 // attach(s) poe as funcoes no estado s (AppState); o corpo de cada uma e o de antes, com "s." no que e do estado
 import { invoke } from '@tauri-apps/api/core';
-import { resolveContext } from './grid.js';
+import { kept, resolveContext } from './grid.js';
 import { SAVE_FORMATS, baseName, dirOf, joinPath, savedEntry, savedFormat, stem, suggestedName, typedPath, withSaved } from './paths.js';
 
 export function attachDatabase(s) {
@@ -121,6 +121,8 @@ export function attachDatabase(s) {
   function resetTable() {
     s.selectedTable = '';
     s.hidden = new Set();
+    s.hiddenOf = {}; // as ocultas das outras grades (elas guardavam o resultado velho)
+    for (const grid of ['schema', 'sql', 'terms']) delete kept[grid]; // as larguras delas (as da aba Dados ficam no F5)
     s.filters = [];
     s.search = '';
     s.scope = s.defaultScope;
