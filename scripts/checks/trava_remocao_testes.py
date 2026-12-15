@@ -366,8 +366,17 @@ def proposed_text(tool: str, tool_input: dict, current: str) -> str | None:
     return text
 
 
-def hook() -> int:
-    payload = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+def hook_edits_test_file(raw: bytes) -> bool:
+    """Whether a hook payload asks to edit a test file; False when the payload cannot be read."""
+    try:
+        tool_input = json.loads(raw.decode("utf-8")).get("tool_input") or {}
+        return is_test_file(Path(tool_input.get("file_path") or "").as_posix())
+    except (ValueError, AttributeError):
+        return False
+
+
+def hook(raw: bytes) -> int:
+    payload = json.loads(raw.decode("utf-8"))
     tool, tool_input = payload.get("tool_name", ""), payload.get("tool_input") or {}
     if tool not in HOOK_TOOLS or not tool_input.get("file_path"):
         return 0
@@ -506,6 +515,10 @@ def self_test() -> None:
     assert proposed_text("MultiEdit", {"edits": [edit]}, before) == after
     assert proposed_text("Edit", {**edit, "old_string": "missing"}, before) is None
     assert proposed_text("Write", {"content": "x"}, before) == "x"
+    # 2026-12-15: a broken guard blocks only the edit of a test file (absolute Windows paths too)
+    assert hook_edits_test_file(json.dumps({"tool_input": {"file_path": "C:\\r\\tests\\a.cpp"}}).encode())
+    assert not hook_edits_test_file(json.dumps({"tool_input": {"file_path": "C:\\r\\src\\a.cpp"}}).encode())
+    assert not hook_edits_test_file(b"not json") and not hook_edits_test_file(b"[]")
     crlf_edit = {**edit, "old_string": edit["old_string"].replace("\n", "\r\n")}
     assert proposed_text("Edit", crlf_edit, before) == after
     other_file = find_removals(
@@ -579,11 +592,16 @@ def main() -> int:
         self_test()
         return 0
     if options.hook:
+        raw = sys.stdin.buffer.read()
         try:
-            return hook()
-        except Exception as exc:  # noqa: BLE001 - a broken guard must fail open, not block or nag every edit
-            sys.stderr.write(f"trava_remocao_testes --hook did not run: {type(exc).__name__}: {exc}\n")
-            return 0
+            return hook(raw)
+        except Exception as exc:  # noqa: BLE001 - reported below; it blocks only the edit of a test file
+            # Owner 2026-12-15 ("de acordo"): a guard that breaks blocks the edit of a test file, since it cannot
+            # tell whether a test goes away; any other edit goes on (was: every edit went on).
+            blocked = hook_edits_test_file(raw)
+            note = " - edicao de arquivo de teste bloqueada" if blocked else ""
+            sys.stderr.write(f"trava_remocao_testes --hook did not run: {type(exc).__name__}: {exc}{note}\n")
+            return HOOK_BLOCK_EXIT if blocked else 0
     head = None if options.staged else (options.head or "HEAD")
     pairs = changed_test_files(options.base, head)
     if not pairs:
