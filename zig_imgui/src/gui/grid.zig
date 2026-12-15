@@ -91,8 +91,9 @@ pub const GridSel = struct {
 // shortcut: ImGui tables hold at most 512 columns, wider results are cut at 512
 const max_grid_cols = 512;
 
-// plain: so copia; hide: tambem ocultar colunas; filter: tambem "Filtrar por este valor" (aba Dados); terms: grade da
-// aba Termos (copiar linha sem a coluna Termo, copiar as linhas achadas, relatorio)
+// O menu da celula. plain: so copia (o Schema, que fica com a margem das celulas dele); hide: so copia (resultado do
+// SQL); filter: tambem "Filtrar por este valor" (aba Dados); terms: grade da aba Termos (copiar linha sem a coluna
+// Termo, copiar as linhas achadas, relatorio). O menu do cabecalho e o mesmo em toda grade (dono 14/12)
 const GridMode = enum { plain, hide, filter, terms };
 
 // Coluna das caixas de marcar da aba Dados: as `top` primeiras linhas sao as marcadas; `count` marcadas na tabela
@@ -136,8 +137,8 @@ pub fn copySelection(g: *const dbm.Grid, sel: *const GridSel, whole_row: bool, h
 // Desenha um Grid; com `sort` os cabecalhos ordenam e a nova ordenacao pedida e devolvida.
 // `rows` limita e ordena as linhas mostradas (filtro); null = todas.
 // Clique seleciona a celula; Ctrl+C copia o valor; o clique direito abre o menu da celula (copiar, filtrar).
-// Com `mode` != .plain o clique direito no cabecalho abre o menu do cabecalho: ajustar a largura, ocultar e mostrar
-// colunas. NULL aparece como "NULL" ou como celula vazia (Configuracoes > Exibir NULL). `bottom`: altura livre embaixo
+// O clique direito no cabecalho abre o menu do cabecalho em toda grade, como nas outras 3 (dono 14/12, "menu inteiro
+// em toda grade"): ajustar a largura, ocultar e mostrar colunas. NULL aparece como "NULL" ou como celula vazia (Configuracoes > Exibir NULL). `bottom`: altura livre embaixo
 // da grade (a linha da contagem na aba Dados). `owner`: tabela ou resultado,
 // no titulo do dialogo Colunas. `mark` (aba Dados): a 1a coluna e a das caixas de marcar a linha.
 pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSel, rows: ?[]const usize, mode: GridMode, prefs: *settings.Settings, owner: []const u8, bottom: f32, mark: ?Marking, first: usize) ?Sort {
@@ -145,11 +146,9 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     const off = @as(usize, 1) + @intFromBool(mark != null); // usize antes da soma: `1 + u1` estoura (1 bit)
     const n_cols: usize = @min(g.columns.len, max_grid_cols - off);
     if (n_cols == 0) return null;
-    const can_hide = mode != .plain;
     var flags: c_int = ig.ImGuiTableFlags_Borders | ig.ImGuiTableFlags_RowBg | ig.ImGuiTableFlags_Resizable |
-        ig.ImGuiTableFlags_ScrollX | ig.ImGuiTableFlags_ScrollY | ig.ImGuiTableFlags_SizingFixedFit;
+        ig.ImGuiTableFlags_ScrollX | ig.ImGuiTableFlags_ScrollY | ig.ImGuiTableFlags_SizingFixedFit | ig.ImGuiTableFlags_Hideable;
     if (sort != null) flags |= ig.ImGuiTableFlags_Sortable | ig.ImGuiTableFlags_SortTristate;
-    if (can_hide) flags |= ig.ImGuiTableFlags_Hideable;
     // dono 10/12: a regra da linha inteira (C7 de 05/12) saiu: a grade ocupa a altura toda ate `bottom` (a ultima linha
     // pode ficar cortada) e nada sobra embaixo. Dono 09/12: o lugar da barra horizontal fica sempre reservado (sem
     // barra, a faixa dela fica vazia em `under`)
@@ -187,51 +186,38 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     for (g.columns[0..n_cols]) |name| ig.igTableSetupColumn(name.ptr, 0, 0, 0);
     var open_header = false;
     var header_at: ?[2]f32 = null; // --capture: onde o menu do cabecalho abre
-    if (can_hide) {
-        // a lista de ocultas e nossa (GridSel.hidden); o ImGui so executa
-        for (0..n_cols) |c| ig.igTableSetColumnEnabled(@intCast(c + off), !sel.hidden.isSet(c));
-        // cabecalho como o TableHeadersRow, mais o clique direito com o nosso menu
-        ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers, widgets.headerHeight());
-        if (ig.igTableSetColumnIndex(0)) ig.igTableHeader("##n");
-        if (mark != null and ig.igTableSetColumnIndex(1)) {
-            ig.igTableHeader("##mark");
-            if (ig.igIsItemHovered(0)) tooltip(tr("mark_tip"));
+    // a lista de ocultas e nossa (GridSel.hidden); o ImGui so executa
+    for (0..n_cols) |c| ig.igTableSetColumnEnabled(@intCast(c + off), !sel.hidden.isSet(c));
+    // cabecalho como o TableHeadersRow, mais o clique direito com o nosso menu (em toda grade; o Schema tinha o menu
+    // padrao do ImGui, em ingles)
+    ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers, widgets.headerHeight());
+    if (ig.igTableSetColumnIndex(0)) ig.igTableHeader("##n");
+    if (mark != null and ig.igTableSetColumnIndex(1)) {
+        ig.igTableHeader("##mark");
+        if (ig.igIsItemHovered(0)) tooltip(tr("mark_tip"));
+    }
+    for (g.columns[0..n_cols], 0..) |name, c| {
+        if (!ig.igTableSetColumnIndex(@intCast(c + off))) continue;
+        const avail = ig.igGetContentRegionAvail().x;
+        ig.igPushID_Int(@intCast(c));
+        // o nome a esquerda em toda coluna, a numerica tambem (dono 10/12); o lugar da seta de ordenar em todas (dono 07/12)
+        const arrow: ?ig.ImGuiDir = if (sort) |s| (if (s.col == c) (if (s.desc) ig.ImGuiDir_Down else ig.ImGuiDir_Up) else null) else null;
+        const head = columnHeader(name, sort != null, arrow);
+        ig.igPopID();
+        // a largura inicial ja inclui o cabecalho (auto-fit do ImGui); estreitada a mao, o nome vai no tooltip
+        if (head.hovered and textWidth(name) > avail) tooltip(name);
+        if (head.menu) {
+            sel.header_col = c;
+            open_header = true;
+            // pelo teclado o menu abre embaixo do titulo (pelo mouse, onde o ponteiro esta)
+            if (!head.hovered) header_at = .{ ig.igGetItemRectMin().x, ig.igGetItemRectMax().y };
         }
-        for (g.columns[0..n_cols], 0..) |name, c| {
-            if (!ig.igTableSetColumnIndex(@intCast(c + off))) continue;
-            const avail = ig.igGetContentRegionAvail().x;
-            ig.igPushID_Int(@intCast(c));
-            // o nome a esquerda em toda coluna, a numerica tambem (dono 10/12); o lugar da seta de ordenar em todas (dono 07/12)
-            const arrow: ?ig.ImGuiDir = if (sort) |s| (if (s.col == c) (if (s.desc) ig.ImGuiDir_Down else ig.ImGuiDir_Up) else null) else null;
-            const head = columnHeader(name, sort != null, arrow);
-            ig.igPopID();
-            // a largura inicial ja inclui o cabecalho (auto-fit do ImGui); estreitada a mao, o nome vai no tooltip
-            if (head.hovered and textWidth(name) > avail) tooltip(name);
-            if (head.menu) {
-                sel.header_col = c;
-                open_header = true;
-                // pelo teclado o menu abre embaixo do titulo (pelo mouse, onde o ponteiro esta)
-                if (!head.hovered) header_at = .{ ig.igGetItemRectMin().x, ig.igGetItemRectMax().y };
-            }
-            // --capture: o menu desta coluna abre logo abaixo do cabecalho (sem mouse)
-            if (capture_on and sel.popup_header and c == sel.header_col) {
-                sel.popup_header = false;
-                open_header = true;
-                header_at = .{ ig.igGetItemRectMin().x, ig.igGetItemRectMax().y };
-            }
+        // --capture: o menu desta coluna abre logo abaixo do cabecalho (sem mouse)
+        if (capture_on and sel.popup_header and c == sel.header_col) {
+            sel.popup_header = false;
+            open_header = true;
+            header_at = .{ ig.igGetItemRectMin().x, ig.igGetItemRectMax().y };
         }
-    } else {
-        // o TableHeadersRow do ImGui, com a altura de 28 px dos titulos (ele mesmo usa a do texto); o menu padrao do
-        // ImGui no cabecalho (grade do Esquema) abre dentro desta chamada
-        widgets.pushPanelBorder();
-        ig.igTableNextRow(ig.ImGuiTableRowFlags_Headers, widgets.headerHeight());
-        for (0..@intCast(ig.igTableGetColumnCount())) |c| {
-            if (!ig.igTableSetColumnIndex(@intCast(c))) continue;
-            ig.igPushID_Int(@intCast(c));
-            ig.igTableHeader(ig.igTableGetColumnName_Int(@intCast(c)));
-            ig.igPopID();
-        }
-        ig.igPopStyleColor(1);
     }
 
     widgets.headerBottom(); // a linha de baixo do cabecalho com 2 px (1.5.3)
@@ -356,7 +342,6 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         }
     }
     ig.igPopStyleColor(1);
-    if (!can_hide) return changed;
 
     // Cabecalho: este menu abre depois do menu padrao do ImGui (TableHeader) no mesmo quadro e toma o lugar dele.
     // Ordem do Rust: Ajustar coluna, Ajustar todas, Ocultar esta coluna, Colunas, Mostrar todas (sem coluna oculta,

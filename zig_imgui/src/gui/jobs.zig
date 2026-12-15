@@ -339,7 +339,7 @@ pub fn hiddenNow(app: *const App, buf: []u8) []const u8 {
         .data => hiddenText(buf, &app.data_sel, if (app.data) |g| g.columns.len else 0),
         .sql => hiddenText(buf, &app.result_sel, if (app.result) |g| g.columns.len else 0),
         .terms => hiddenText(buf, &app.terms_sel, if (app.terms_grid) |g| g.columns.len else 0),
-        .schema => "",
+        .schema => hiddenText(buf, &app.schema_sel, if (app.schema) |g| g.columns.len else 0),
     };
 }
 

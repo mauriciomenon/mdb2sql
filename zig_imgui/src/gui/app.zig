@@ -501,7 +501,9 @@ pub const App = struct {
                 // outras grades: dono 10/12)
                 const pad = ig.igGetStyle().*.CellPadding;
                 ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_CellPadding, .{ .x = px(5 + 6), .y = pad.y });
-                _ = drawGrid("##schema", &shown, null, &app.schema_sel, null, .plain, &app.prefs, "", 0, null, 1);
+                // a tabela no titulo da caixa Colunas, como na aba Dados (dono 14/12: o menu do cabecalho em toda grade)
+                const table = if (app.selected) |i| (if (i < app.db.table_names.len) app.db.table_names[i] else "") else "";
+                _ = drawGrid("##schema", &shown, null, &app.schema_sel, null, .plain, &app.prefs, table, 0, null, 1);
                 ig.igPopStyleVar(1);
             }
         }

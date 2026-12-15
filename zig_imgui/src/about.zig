@@ -730,7 +730,7 @@ test "owner 10/12: control border on buttons and text boxes, panel border on fra
         if (!pushed) std.debug.print("no panel border before: {s}\n", .{line});
         try std.testing.expect(pushed);
     }
-    try std.testing.expectEqual(20, sites); // 1.5.3: - a moldura externa do painel de tabelas, + widgets.emptyFrame (as caixas vazias da Pesquisa e do SQL)
+    try std.testing.expectEqual(19, sites); // 1.5.3: - a moldura externa do painel de tabelas, + widgets.emptyFrame (as caixas vazias da Pesquisa e do SQL), - o menu padrao do ImGui no Schema (dono 14/12: o nosso menu em toda grade)
     // a caixa do Linhas e um controle: sem a borda do ImGui (a de painel, posta para a lista), com a de controle por cima
     try expectOrder("fn drawData(", &.{ "ig.igPushStyleVar_Float(ig.ImGuiStyleVar_FrameBorderSize, 0);", "ig.igBeginCombo(\"##limit\",", "ig.ImDrawList_AddRect(dl, at, .{ .x = at.x + combo_w, .y = at.y + fh }, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1)," });
     // dono 10/12: 16 px dos lados nas 4 (painel das tabelas, grade, barra de cima, caixa da barra de status): a margem da
@@ -773,7 +773,7 @@ test "Z F28 F31 F10 F22 F57 F64: headers on the left, joined pair with one borde
     try expectOrder("pub fn drawGrid(", &.{ "ImGuiTableFlags_Resizable", "ImGuiTableFlags_SizingFixedFit", "NoResize" });
     try lacks(try between("ig.igAlignTextToFramePadding();\n    textSlice(rows_l);", "ig.igBeginCombo(\"##limit\""), &.{ "StyleColor", "TextDisabled" });
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "return @max(ig.igTableGetHeaderRowHeight(), px(28));") != null); // F27: titulo de 28 px
-    try std.testing.expectEqual(3, std.mem.count(u8, ui_src, "widgets.headerHeight()")); // grade, Schema e lista de tabelas
+    try std.testing.expectEqual(2, std.mem.count(u8, ui_src, "widgets.headerHeight()")); // grade (o Schema tambem, dono 14/12) e lista de tabelas
     try std.testing.expectEqual(1, std.mem.count(u8, ui_src, "px(5 + 6)"));
     try std.testing.expectEqual(3, std.mem.count(u8, ui_src, ", 0, null, 1);")); // Schema, SQL, Pesquisa Avancada: bottom 0
     try expectOrder("pub fn drawGrid(", &.{ "const below = @max(bottom, ig.igGetStyle().*.ItemSpacing.y);", "const height = -(below + strip);" });
@@ -788,7 +788,10 @@ test "Z F12 F45 F46 F47 F48 F61: panel width by gridtools, keyboard navigation o
     try std.testing.expect(std.mem.indexOf(u8, @embedFile("shim.c"), "ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;") != null);
     try expectOrder("pub fn columnHeader(", &.{ "ig.igTableHeader(label.ptr);", "ig.igIsItemFocused() and menuKey()" }); // titulo: item com foco, Enter ou Espaco o aciona
     try expectOrder("pub fn drawGrid(", &.{ "ImGuiTableFlags_Sortable", "selectable(\"##cell\", selected, 0)", "igIsKeyChordPressed_Nil(ig.ImGuiMod_Ctrl | ig.ImGuiKey_C)", "igBeginPopup(\"##copy\"" });
-    try expectOrder("fn drawContent(", &.{ "\"tab_schema\"", "drawGrid(\"##schema\", &shown, null, &app.schema_sel, null, .plain," });
+    try expectOrder("fn drawContent(", &.{ "\"tab_schema\"", "drawGrid(\"##schema\", &shown, null, &app.schema_sel, null, .plain, &app.prefs, table," });
+    // dono 14/12: o menu do cabecalho (Ajustar, Ocultar, Colunas..., Mostrar todas, a lista) em toda grade, o Schema tambem
+    try lacks(try between("pub fn drawGrid(", "\"Colunas de <tabela>\""), &.{ "can_hide", "igTableHeadersRow", "igTableGetColumnName_Int" });
+    try expectOrder("pub fn hiddenNow(", &.{".schema => hiddenText(buf, &app.schema_sel,"});
     try expectOrder("pub fn drawData(", &.{ "ig.igPushID_Str(&app.loaded_path);", "ig.igPushID_StrStr(name.ptr, name.ptr + name.len);" }); // o ID da tabela guarda a largura arrastada
 }
 
