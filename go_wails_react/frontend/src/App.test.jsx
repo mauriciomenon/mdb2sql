@@ -221,6 +221,27 @@ describe('App IPC flow', () => {
     expect(translate('es', 'terms.onlyIn', 'X')).toBe('(solo en X)');
   });
 
+  // audit 15/12 (CHANGELOG 1.5.3: each grid keeps its hidden columns until it shows another table or result): another
+  // Rows reloaded the Advanced Search grid with every column
+  it('another Rows keeps the hidden columns of the Advanced Search grid', async () => {
+    const res = { terms: ['a'], repeated: 0, notFound: [], hits: [{ term: 'a', table: 'RANGER_SOSTAT', rows: 1 }], tables: [{ table: 'RANGER_SOSTAT', rows: 1 }] };
+    const TermRows = vi.fn(async () => ({ columns: ['ID', 'NAME'], rows: [{ ID: 1, NAME: 'a' }], more: false }));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchTerms: vi.fn(async () => res), TermRows } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+    fireEvent.change(screen.getByLabelText('Advanced Search'), { target: { value: 'a' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    const header = (name) => screen.queryByRole('columnheader', { name });
+    await waitFor(() => expect(header('NAME')).toBeInTheDocument());
+    fireEvent.contextMenu(header('NAME')); fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+    pick('View', 'Rows', '500');
+    await waitFor(() => expect(TermRows.mock.lastCall[3]).toBe(500));
+    await waitFor(() => expect(screen.queryByText(/^Loading/)).not.toBeInTheDocument());
+    expect([header('ID')?.textContent, header('NAME')]).toEqual([expect.stringContaining('ID'), null]);
+  });
+
   // standard items 20 and 28: the shortcuts of the menus
   // audit 1.5.1: F5 (the same file again) keeps the open table and its Data search, as Python (it went back to the first
   // table with nothing searched); another file starts clean

@@ -141,7 +141,7 @@ export function useTable(app: WithSql) {
   // grid while it shows the same table or result (gridOf; Data keeps `hidden`, by name). Hidden columns only leave the
   // grid: search, copy row and exports still use every column
   // (the Schema titles are translated: another language is another grid, as Python)
-  const gridOf = view === 'sql' ? result : view === 'terms' ? termGrid : view === 'schema' ? `${shownTable}\n${lang}` : shownTable;
+  const gridOf = view === 'sql' ? result : view === 'terms' ? termGrid?.key : view === 'schema' ? `${shownTable}\n${lang}` : shownTable;
   const [hiddenOf, setHiddenOf] = useState<Record<string, { of: unknown; set: Set<string> }>>({});
   const viewHidden = view === 'data' ? hidden : (hiddenOf[view]?.of ?? NONE) === gridOf ? hiddenOf[view].set : NONE;
   const setViewHidden = (update: (old: Set<string>) => Set<string>) =>

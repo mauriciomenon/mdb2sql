@@ -90,6 +90,7 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         self._copy_request = 0  # Copiar Dados da Pesquisa Avancada (na thread de trabalho)
         self._terms_cache: tuple[object, tuple[list[str], int]] = (None, ([], 0))  # (texto e Preferencias, termos)
         self.terms_result: dict[str, Any] | None = None  # ultima pesquisa de termos (backend.terms.search_terms)
+        self.terms_shown = ""  # a tabela dela na grade (Linhas refaz a mesma com as ocultas e larguras)
         self._busy = 0
         self.thread_pool: QThreadPool = QThreadPool.globalInstance() or QThreadPool(self)
         # pasta temporaria da sessao (SQLite convertidos): a do usuario, senao a do sistema; sem nenhuma das duas, a

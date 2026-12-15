@@ -2580,6 +2580,22 @@ def test_sql_header_menu_hides_until_the_next_query(qtbot, window: MainWindow) -
     assert window.schema_table.isColumnHidden(1)
 
 
+def test_rows_limit_keeps_the_hidden_columns_and_widths_of_the_advanced_search_grid(qtbot, window: MainWindow) -> None:
+    # CHANGELOG 1.5.3: cada grade fica com as ocultas e as larguras ate mostrar outra tabela; Linhas refazia a grade da
+    # Pesquisa Avancada do zero (auditoria 15/12)
+    window.terms_scope_actions["all"].setChecked(True)
+    window.terms_edit.setPlainText("Ana")
+    window.run_terms()
+    qtbot.waitUntil(lambda: window.terms_model.rowCount() == 1 and not window.terms_loading, timeout=30000)
+    view = window.terms_table
+    view.setColumnWidth(0, 91)
+    view.setColumnHidden(1, True)
+    window.limit_combo.setCurrentIndex(window.limit_combo.currentIndex() + 1)
+    assert window.terms_loading == "people"
+    qtbot.waitUntil(lambda: not window.terms_loading, timeout=30000)
+    assert (view.isColumnHidden(1), view.columnWidth(0)) == (True, 91)
+
+
 def test_view_columns_only_on_the_data_tab(window: MainWindow) -> None:
     # dono 15/12: Exibir > Colunas... so na aba Dados, como o Go (as outras grades: clique direito no titulo)
     assert window.columns_action.isEnabled()

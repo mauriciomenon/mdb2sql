@@ -171,6 +171,19 @@ class Grids:
             view.setColumnHidden(column, False)
         self.show_hidden_count()
 
+    def _layout_of(self, view: QTableView) -> tuple[set[str], list[int]]:
+        """As ocultas e as larguras de uma grade antes de o modelo se refazer com a mesma tabela (F5 no Schema, Linhas na
+        Pesquisa Avancada). A oculta mede 0 (auditoria 15/12): todas aparecem antes da leitura; _set_layout oculta de novo."""
+        hidden = self._hidden_of(view)
+        self._set_hidden(view, set())
+        return hidden, [view.columnWidth(c) for c in range(view.model().columnCount())]
+
+    def _set_layout(self, view: QTableView, layout: tuple[set[str], list[int]]) -> None:
+        hidden, widths = layout
+        self._set_hidden(view, hidden)
+        for column, width in enumerate(widths):
+            view.setColumnWidth(column, width)
+
     @staticmethod
     def _hidden_of(view: QTableView) -> set[str]:
         return {name for c, name in enumerate(view.model().sourceModel().columns) if view.isColumnHidden(c)}

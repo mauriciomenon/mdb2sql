@@ -307,7 +307,7 @@ class TermsTab:
 
     def _clear_terms(self) -> None:
         # sem resultado: lista, grade, resumo e nao encontrados vazios (a caixa dos termos fica)
-        self.terms_result, self.terms_loading = None, ""
+        self.terms_result, self.terms_loading, self.terms_shown = None, "", ""
         self._terms_request += 1
         self.terms_found.blockSignals(True)
         self.terms_found.clear()
@@ -345,10 +345,16 @@ class TermsTab:
             return
         self.terms_loading = ""
         table, rows = result  # type: ignore[misc]
+        # a mesma tabela de novo (outro Linhas): ficam as ocultas e as larguras, como nas outras grades (auditoria 15/12)
+        layout = self._layout_of(self.terms_table) if table == self.terms_shown else None
         # so as colunas da tabela, com os nomes dela (sem coluna Termo: BRIEF 19 d)
         self.terms_model.set_rows(rows, self.terms_result["columns"][table])
         self.terms_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
-        self._fit_columns(self.terms_table)
+        if layout is None:
+            self._fit_columns(self.terms_table)
+        else:
+            self._set_layout(self.terms_table, layout)
+        self.terms_shown = table
         self._set_message(self.terms_info, counted("status.showing", self.terms_result["rows"][table], table=table,
                                                    loaded=num(len(rows))), log=False)
 

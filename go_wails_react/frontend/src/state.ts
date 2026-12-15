@@ -103,7 +103,8 @@ export function useAppState() {
   // only: the table searched with Current table ('' = all of them), told in the summary
   const [termsRes, setTermsRes] = useState<{ res: TermsResult; contains: boolean; only: string } | null>(null);
   const [termsTable, setTermsTable] = useState('');
-  const [termGrid, setTermGrid] = useState<(QueryResult & { table: string }) | null>(null);
+  // res and key: the search it came from and the grid identity (hidden columns and widths) while search and table stay
+  const [termGrid, setTermGrid] = useState<(QueryResult & { table: string; res: unknown; key: object }) | null>(null);
   const [termsShare, setTermsShare] = useState([1, 1, 1]); // Advanced Search: the weights of search, found, not found (owner 13/12)
   const [termsWaiting, setTermsWaiting] = useState(''); // table of that grid whose rows passed 1 s: "Loading {table}"
   const termsReq = useRef(0);

@@ -224,7 +224,7 @@ export class AppState {
   termsWork = $state.raw(null); // { done, total, item } da pesquisa em andamento
   termsResult = $state.raw(null); // { terms, tables: [{ table, count }], notFound, found, rows }
   termsTable = $state(''); // tabela escolhida na lista das que tem acerto
-  termsPage = $state.raw(null); // { columns, rows, table } dela (ate o limite de linhas)
+  termsPage = $state.raw(null); // { columns, rows, table, run, key } dela (ate o limite de linhas; key: a grade)
   termsWaiting = $state(''); // a tabela escolhida cujas linhas passaram de 1 s: "Carregando {tabela}" e a barra
   canRunTerms = $derived(!this.busy && !!this.openedPath && this.termList.terms.length > 0 && (this.termsScope === 'all' || !!this.selectedTable));
 
@@ -278,7 +278,7 @@ export class AppState {
   // a grade (data, schema, sql, terms): o que mostra, as colunas, as ocultas e o menu do cabecalho dela
   // (os titulos do Schema sao traduzidos: outro idioma e outra grade, como no Python; a tabela e a das colunas na tela,
   // columnsOf: outro arquivo passa por '' ate a tabela chegar, e a grade montada mede de novo; o F5 nao, como na Dados)
-  gridOf = (grid) => ({ data: this.selectedTable, schema: `${this.columnsOf}\n${this.lang}`, sql: this.sqlResult, terms: this.termsPage })[grid];
+  gridOf = (grid) => ({ data: this.selectedTable, schema: `${this.columnsOf}\n${this.lang}`, sql: this.sqlResult, terms: this.termsPage?.key })[grid];
   gridColumnsOf = (grid) => ({ data: this.columns, schema: this.schemaColumns, sql: this.sqlResult?.columns, terms: this.termsPage?.columns })[grid] ?? [];
   hiddenIn = (grid) => (grid === 'data' ? this.hidden : (this.hiddenOf[grid]?.of ?? NONE) === this.gridOf(grid) ? this.hiddenOf[grid].set : NONE);
   setHiddenIn = (grid, set) => (grid === 'data' ? (this.hidden = set) : (this.hiddenOf = { ...this.hiddenOf, [grid]: { of: this.gridOf(grid), set } }));

@@ -130,7 +130,9 @@ export function attachSearch(s) {
     const wait = setTimeout(() => req === termsReq && run === s.termsRun && (s.termsWaiting = table), 1000);
     try {
       const page = await invoke('terms_rows', { table, limit: s.limit });
-      if (run === s.termsRun && table === s.termsTable) s.termsPage = { ...page, table };
+      // key: a mesma pesquisa e tabela de novo (outro Linhas) e a mesma grade: ficam as ocultas e as larguras (auditoria 15/12)
+      const old = s.termsPage;
+      if (run === s.termsRun && table === s.termsTable) s.termsPage = { ...page, table, run, key: old?.run === run && old.table === table ? old.key : {} };
     } catch (err) {
       if (run === s.termsRun) s.showError(err, 'status.error');
     } finally {

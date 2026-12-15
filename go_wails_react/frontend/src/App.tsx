@@ -243,7 +243,9 @@ function App() {
     if (!termsRes || !termsTable) return setTermGrid(null);
     const wait = setTimeout(() => setTermsWaiting(termsTable), 1000);
     Promise.resolve(window.go?.main?.App?.TermRows?.(termsTable, termsRes.res.terms, termsRes.contains, limit))
-      .then((r) => req === termGridReq.current && r && setTermGrid({ ...r, table: termsTable, columns: r.columns ?? [], rows: r.rows ?? [] }))
+      // key: the same search and table again (another Rows) is the same grid: its hidden columns and widths stay (audit 15/12)
+      .then((r) => req === termGridReq.current && r && setTermGrid((old) => ({ ...r, table: termsTable, columns: r.columns ?? [], rows: r.rows ?? [],
+        res: termsRes, key: old && old.res === termsRes && old.table === termsTable ? old.key : {} })))
       .catch((err) => req === termGridReq.current && fail(err))
       .finally(() => req === termGridReq.current && (clearTimeout(wait), setTermsWaiting('')));
     return () => clearTimeout(wait);

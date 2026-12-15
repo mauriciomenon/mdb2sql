@@ -79,7 +79,7 @@
               <div class="terms-grid">
                 {#if termsResult && termsPage}
                       <Grid
-                        table={termsPage}
+                        table={termsPage.key}
                         keep="terms"
                         bind:this={grid}
                         bind:selected={cell}

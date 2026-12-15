@@ -1083,6 +1083,25 @@ test('a successful Advanced Search takes an old seen error off the status line',
   expect(statusText()).toBe('Loaded: t.duckdb (2 tables)');
 });
 
+// auditoria 15/12 (CHANGELOG 1.5.3: cada grade fica com as ocultas ate mostrar outra tabela ou resultado): outro Linhas
+// refazia a grade da Pesquisa Avancada com todas as colunas
+test('another Rows keeps the hidden columns of the Advanced Search grid', async () => {
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  const ths = () => [...document.querySelectorAll('.terms-grid th[data-c]')];
+  const termHeads = () => ths().map((th) => th.textContent.replace(th.querySelector('.arrow-place.off')?.textContent ?? '', '').trim());
+  await waitFor(() => expect(termHeads()).toEqual(['ID', 'NAME']));
+  await fireEvent.contextMenu(ths()[1]), await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+  expect(termHeads()).toEqual(['ID']);
+  await pick('View', 'Rows', '500');
+  await waitFor(() => expect(last('terms_rows').limit).toBe(500));
+  await settle();
+  expect(termHeads()).toEqual(['ID']);
+});
+
 // secao 19: relatorio da Pesquisa Avancada: "<banco> - Advanced Search.<ext>" (CSV numa pasta), so com tabela achada
 test('Advanced Search report: name of the database and the tab, a folder for CSV, off with no table found', async () => {
   backend.search_terms = () => [];

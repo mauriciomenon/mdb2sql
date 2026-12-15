@@ -319,17 +319,13 @@ class DataTab:
         # a mesma tabela com outras colunas no arquivo (F5) refaz as linhas e fica com as ocultas e larguras, como nas outras 3
         same_table = payload["table_name"] == (self.loaded_table or ("",))[0]
         new_schema = not same_table or schema != self.loaded_schema
-        hidden = self._hidden_of(self.schema_table) if same_table else set()
-        if same_table and new_schema:
-            self._set_hidden(self.schema_table, set())  # a oculta mede 0 (auditoria 15/12): mostrar antes de ler
-        widths = [self.schema_table.columnWidth(c) for c in range(self.schema_model.columnCount())] if same_table else []
+        layout = self._layout_of(self.schema_table) if same_table and new_schema else None
         self.loaded_schema = schema
         self._show_sort()
         if new_schema:
             self._show_schema()  # o reset do modelo volta as larguras ao padrao: as da mesma tabela voltam abaixo
-            self._set_hidden(self.schema_table, hidden)
-            for column, width in enumerate(widths):
-                self.schema_table.setColumnWidth(column, width)
+            if layout is not None:
+                self._set_layout(self.schema_table, layout)
         self.loaded_table = (payload["table_name"], payload["total_rows"])
         self.loaded_shown = payload["shown"]
         self.loaded_offset = payload["offset"]
