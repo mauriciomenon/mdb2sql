@@ -198,6 +198,10 @@ test('the table list fits the longest name, 262 px to 35% of the window, also af
   await page.viewport(1280, 800);
   await openApp('en'); // um nome curto: o minimo
   expect(list()).toBe(262);
+  close();
+  // cubic 14/12: um nome entre os dois: a largura dele, nem o minimo nem os 35%
+  await openApp('en', { load_database: ({ dbPath }) => ({ ...long(dbPath), tables: ['ALPHA', `RANGER_${'X'.repeat(30)}`] }) });
+  expect(list() > 262 && list() < 448).toBe(true);
 });
 
 // 1.5.3 (revisao Opus e OpenCode 14/12): a contagem ao lado do Executar e a mesma nas 4 ("100+ rows, 3 columns" no

@@ -93,8 +93,9 @@ export const TABLES_ROWS_SAMPLE = '0.000.000'; // a coluna Linhas guarda uma con
 export const TABLES_LIST_PAD = 4 * 10 + 1 + 2 + 12;
 export const tablesListWidth = (needed, win) =>
   Math.round(Math.min(Math.max(TABLES_LIST_MIN, needed), Math.max(TABLES_LIST_MIN, win * TABLES_LIST_MAX)));
+// numa janela estreita a metade nunca fica abaixo de TABLES_LIST_MIN (a largura com que o arquivo abre; cubic 14/12, as 4)
 export const tablesDragWidth = (w, win) =>
-  Math.round(Math.min(Math.max(TABLES_DRAG_MIN, w), Math.max(TABLES_DRAG_MIN, win * TABLES_DRAG_MAX)));
+  Math.round(Math.min(Math.max(TABLES_DRAG_MIN, w), Math.max(TABLES_LIST_MIN, win * TABLES_DRAG_MAX)));
 
 // NIVEL BASICO: Modelos da aba SQL (1.5.0), o mesmo SQL nas 4 versoes: 7 consultas so de leitura com a tabela aberta
 // {t} e a 1a coluna dela {c}; a chave e a do rotulo no catalogo. CAST(... AS VARCHAR): ILIKE numa coluna numerica da
@@ -159,7 +160,7 @@ export function termsOutcome(terms, hits) {
 // NIVEL BASICO: Tabelas favoritas (so na memoria, pelo nome): a lista mostra as favoritas primeiro, em ordem alfabetica,
 // e depois as outras na ordem de sempre. `names` ja vem filtrada; favorita que nao esta nela nao aparece
 // as favoritas na ordem do nome sem maiusculas, comparado codigo a codigo (1.5.3: o localeCompare punha "_" e acentos
-// na ordem do idioma; Python ordena por casefold e Zig por ASCII sem maiusculas, o Go igual a este)
+// na ordem do idioma); o Go igual a este, o Python com lower e o Zig com as maiusculas ASCII e Latin-1 (cubic 14/12)
 const byFoldedName = (a, b) => {
   const [x, y] = [a.toLowerCase(), b.toLowerCase()];
   return x < y ? -1 : x > y ? 1 : 0;

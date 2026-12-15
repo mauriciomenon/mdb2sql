@@ -86,7 +86,7 @@ the export read the tables still missing first.
   the Data tab; Enter filters at once). A click or the arrows (Home/End) open the table. On opening a file the list
   takes the width of the longest name and the **Rows** column, from 262 px up to 35% of the window; a resized window
   brings it back inside those limits. Drag the right edge of the list to change its width, from 160 px to half the
-  window; it lasts until another file opens and is not saved. **Favorites**: right-click a table > **Add to
+  window (at least 262 px); it lasts until another file opens and is not saved. **Favorites**: right-click a table > **Add to
   favorites** (or **View > Favorite or unfavorite table**, `Ctrl+D`, on the open table): it goes to the top of the
   list, in alphabetical order ignoring case, with "★ " before the name; it holds by name while the program is open.
 - **Data** tab, top to bottom (the same in the 4 versions): one line with the search, **Current table | All tables**,
@@ -133,8 +133,8 @@ the export read the tables still missing first.
   versions): **Size column to fit** / **Size all columns to fit** (dragging the right edge of the title changes the
   width; fitting brings back room for the name and the values), **Hide this column**, **Columns**, **Show all
   columns** and the list of columns with a check: a click toggles and the last visible one does not leave. Each grid
-  keeps its hidden columns and widths until it shows another table or result; the status bar counts the hidden
-  columns of the grid on screen.
+  keeps its hidden columns and widths until it shows another table or result (F5 keeps them; another language starts
+  the Schema over); the status bar counts the hidden columns of the grid on screen.
 - **Filter by this value** (right-click a cell of the Data tab): column = exact value in the database query
   (`WHERE "column" = ?`; an empty NULL cell becomes `IS NULL`). Several filters add up (AND); the active ones show above
   the grid (`Filter: SIGLA = 'U9A' x`) with **Clear filters**. Filters and search hold together.

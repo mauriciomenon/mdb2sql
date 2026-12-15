@@ -1228,6 +1228,17 @@ test('the Schema grid keeps its dragged width across tabs and another table meas
   expect([dragged, (await head()).style.width]).toEqual([expect.stringMatching(/^\d+px$/), dragged]);
   await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
   await waitFor(async () => expect((await head()).style.width).toBe(''));
+  // cubic 15/12: o F5 com a grade fora da tela mantem a largura, como na aba Dados; outro arquivo com a mesma tabela mede
+  // de novo com a grade na tela (a 1a tabela do outro arquivo tambem e ALPHA)
+  await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ })), await settle(); // a tabela chega (o backend falso responde na hora)
+  const grip2 = (await head()).querySelector('.grip');
+  await fireEvent.pointerDown(grip2, { clientX: 200, pointerId: 1 }), grip2.onpointermove({ clientX: 230 }), await settle();
+  const width2 = grip2.parentElement.style.width, pages = count('get_table_data');
+  await fireEvent.click(screen.getByRole('tab', { name: 'Data' })), await key('F5');
+  await waitFor(() => expect(count('get_table_data')).toBe(pages + 1));
+  expect((await head()).style.width).toBe(width2);
+  await openPath('C:\\db\\other.duckdb');
+  await waitFor(async () => expect([count('load_database'), (await head()).style.width]).toEqual([3, '']));
 });
 
 // dono 01/12: o Sobre tem o icone do app como o Python (72 x 72 a esquerda, no alto, antes do titulo e das linhas); o
@@ -1546,6 +1557,16 @@ test('header menu: size columns in every grid; in Data it lists the columns to s
   expect([[...schema.querySelectorAll('th[data-c]')].map((h) => h.textContent.trim()), document.querySelector('footer').textContent]).toEqual([['Type', 'Nullable'], expect.stringMatching(/1 hidden column/)]);
   await fireEvent.click(screen.getByRole('option', { name: /^BETA/ })), await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ })); // revisao 15/12
   await waitFor(() => expect(screen.getByRole('region', { name: 'Schema of ALPHA' }).querySelectorAll('th[data-c]')).toHaveLength(3)); // ida e volta: todas
+  // cubic 15/12: Colunas... do menu do Schema mostra e muda as colunas do Schema; o F5 as mantem, como as da aba Dados
+  const schemaHeads = () => [...screen.getByRole('region', { name: 'Schema of ALPHA' }).querySelectorAll('th[data-c]')].map((h) => h.textContent.trim());
+  await fireEvent.contextMenu(screen.getByRole('region', { name: 'Schema of ALPHA' }).querySelector('th[data-c]')), await fireEvent.click(screen.getByRole('menuitem', { name: 'Columns' }));
+  const cols = within(dialog('columns')).getByRole('group', { name: 'Visible columns' });
+  expect(within(cols).getAllByRole('checkbox').map((c) => c.closest('label').querySelector('span').textContent)).toEqual(['Column', 'Type', 'Nullable']);
+  await fireEvent.click(within(cols).getAllByRole('checkbox')[1]), dialog('columns').close(), await key('F5');
+  await waitFor(() => expect(count('load_database')).toBe(2)), await settle();
+  expect(schemaHeads()).toEqual(['Column', 'Nullable']);
+  await pick('Settings', 'Language', 'Português (Brasil)'), await pick('Configurações', 'Idioma', 'English'); // outro idioma
+  expect(schemaHeads()).toEqual(['Column', 'Type', 'Nullable']); // comeca o Schema de novo, tambem de volta ao 1o (revisao)
   await fireEvent.click(screen.getByRole('tab', { name: 'Data' })); // outra tabela chegando: a grade fica com as ocultas
   await fireEvent.contextMenu(th('NAME')), await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
   backend.get_table_data = hold('get_table_data');
@@ -1589,6 +1610,11 @@ test('the Advanced Search cell menu copies the rows found and exports the report
   await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   const grid = await screen.findByRole('region', { name: 'Rows of ALPHA' });
+  // cubic 15/12: o menu do cabecalho tambem aqui; a oculta so sai da grade (copiar os achados leva todas)
+  const termHeads = () => [...grid.querySelectorAll('th[data-c]')].map((h) => h.textContent.trim());
+  const [first, ...rest] = termHeads();
+  await fireEvent.contextMenu(grid.querySelector('th[data-c]')), await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+  expect([first, termHeads()]).toEqual(['ID', rest]);
   await fireEvent.contextMenu(cell(grid, 'a'));
   expect(labels(screen.getByRole('menu', { name: 'Cell' }))).toEqual(['Copy value', 'Copy row', 'Copy row with header', 'Copy the rows found in this table', 'Advanced Search report']);
   await fireEvent.click(screen.getByRole('menuitem', { name: /^Advanced Search report/ }));

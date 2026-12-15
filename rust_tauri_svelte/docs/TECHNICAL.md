@@ -101,9 +101,10 @@ soltar fora da janela que nao chega a pagina; a coluna da grade e a linha da Pes
 Largura da lista de tabelas (1.5.3, a mesma regra e os mesmos nomes de constante nas 4, em minusculas no Zig, em
 `ui/src/grid.js`): `TABLES_LIST_MIN`
 262 px e `TABLES_LIST_MAX` 0,35 da janela (`tablesListWidth`) ao abrir o arquivo (`fitTables` em
-`ui/src/settings.svelte.js`, chamado por `ui/src/database.svelte.js`: o nome mais longo e `TABLES_ROWS_SAMPLE` medidos
-na letra do app, mais `TABLES_LIST_PAD`) e ao redimensionar a janela (`onresize` em `ui/src/App.svelte`);
-`TABLES_DRAG_MIN` 160 px e `TABLES_DRAG_MAX` 0,5 (`tablesDragWidth`) no arraste da borda. Nada e gravado: a chave
+`ui/src/settings.svelte.js`, chamado por `ui/src/database.svelte.js`: o nome mais longo, com a estrela se for
+favorita, e o maior entre `TABLES_ROWS_SAMPLE` e o titulo `tables.rows`, medidos na letra do app, mais `TABLES_LIST_PAD`) e ao redimensionar a janela (`onresize` em `ui/src/App.svelte`);
+`TABLES_DRAG_MIN` 160 px e `TABLES_DRAG_MAX` 0,5, nunca abaixo de `TABLES_LIST_MIN` (`tablesDragWidth`), no arraste
+da borda. Nada e gravado: a chave
 `mdb2sql.navWidth` de um arquivo de configuracao antigo nao e lida. O menu da linha de status abre acima do clique
 (`keepInside` com `above` em `ui/src/keys.js`). As favoritas sao ordenadas pelo nome em minusculas, codigo a codigo
 (`favoritesFirst` em `ui/src/grid.js`), como nas outras 3.

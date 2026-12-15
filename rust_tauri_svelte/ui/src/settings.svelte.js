@@ -4,7 +4,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { tick } from 'svelte';
-import { enterIsOk, TABLES_LIST_PAD, TABLES_ROWS_SAMPLE, tablesDragWidth, tablesListWidth } from './grid.js';
+import { enterIsOk, kept, TABLES_LIST_PAD, TABLES_ROWS_SAMPLE, tablesDragWidth, tablesListWidth } from './grid.js';
 import { THEMES } from './menus.js';
 
 export function attachSettings(s) {
@@ -45,6 +45,12 @@ export function attachSettings(s) {
 
   function setLang(code) {
     s.openMenu = null;
+    // outro idioma comeca o Schema de novo, como no Python e no Zig: de volta ao primeiro, ele as mostrava de novo (revisao)
+    if (code !== s.lang) {
+      const { schema: _, ...others } = s.hiddenOf;
+      s.hiddenOf = others;
+      delete kept.schema;
+    }
     s.lang = code;
     s.saveSetting(s.LANG_KEY, code);
   }

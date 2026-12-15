@@ -6,8 +6,13 @@ import {
   ROW_ID, cellText, columnCellWidth, filterLabel, fold, gridRows, hasAllWords, importantEntry, favoritesFirst, clipText,
   enterIsOk, groupDigits, parseTerms, sameButtonWidth, SQL_TEMPLATES, sqlTemplate, withTemplate, termLines,
   resolveContext, rowToTsv, rowsToTsv, searchWords, setListed, statusLine, termsOutcome, toggleFavorite, toggleHidden,
-  toggleMarked, toggleShown, tsvField, unreadEntries, visibleColumns, withFilter, withIds,
+  toggleMarked, toggleShown, tsvField, unreadEntries, visibleColumns, withFilter, withIds, tablesDragWidth,
 } from './grid.js';
+
+// lista de tabelas: o arraste de 160 px a metade da janela, nunca abaixo dos 262 px da lista (cubic 14/12, as 4)
+test('table list drag: 160 px to half the window, never capped under 262 px', () => {
+  assert.deepEqual([tablesDragWidth(100, 944), tablesDragWidth(600, 944), tablesDragWidth(300, 400)], [160, 472, 262]);
+});
 
 // item 31: as marcadas ficam sempre no topo, na ordem da tabela, qualquer que seja a pesquisa; abaixo, as linhas da
 // pesquisa de agora sem repetir as marcadas. Exemplo do dono: busca kkk, marca 1 de 3; busca jjj, a de kkk continua no

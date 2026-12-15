@@ -276,8 +276,9 @@ export class AppState {
   });
   shownColumns = $derived(visibleColumns(this.columns, this.hidden));
   // a grade (data, schema, sql, terms): o que mostra, as colunas, as ocultas e o menu do cabecalho dela
-  // (os titulos do Schema sao traduzidos: outro idioma e outra grade, como no Python)
-  gridOf = (grid) => ({ data: this.selectedTable, schema: `${this.selectedTable}\n${this.lang}`, sql: this.sqlResult, terms: this.termsPage })[grid];
+  // (os titulos do Schema sao traduzidos: outro idioma e outra grade, como no Python; a tabela e a das colunas na tela,
+  // columnsOf: outro arquivo passa por '' ate a tabela chegar, e a grade montada mede de novo; o F5 nao, como na Dados)
+  gridOf = (grid) => ({ data: this.selectedTable, schema: `${this.columnsOf}\n${this.lang}`, sql: this.sqlResult, terms: this.termsPage })[grid];
   gridColumnsOf = (grid) => ({ data: this.columns, schema: this.schemaColumns, sql: this.sqlResult?.columns, terms: this.termsPage?.columns })[grid] ?? [];
   hiddenIn = (grid) => (grid === 'data' ? this.hidden : (this.hiddenOf[grid]?.of ?? NONE) === this.gridOf(grid) ? this.hiddenOf[grid].set : NONE);
   setHiddenIn = (grid, set) => (grid === 'data' ? (this.hidden = set) : (this.hiddenOf = { ...this.hiddenOf, [grid]: { of: this.gridOf(grid), set } }));

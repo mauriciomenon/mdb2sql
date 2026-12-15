@@ -29,11 +29,6 @@ export function attachData(s) {
       s.offset = 0;
       s.dataSort = null; // outra tabela: a ordem dela
       s.dropFound();
-      // as grades de Dados e Schema fora da tela medem de novo (mesmo nome de outro arquivo, ida e volta)
-      delete kept.data;
-      delete kept.schema;
-      const { schema: _, ...others } = s.hiddenOf; // e o Schema mostra todas (ida e volta a mesma tabela)
-      s.hiddenOf = others;
     }
     s.selectedTable = tableName;
     s.busy = true;
@@ -57,7 +52,16 @@ export function attachData(s) {
       ]);
       // Ignora resposta atrasada se o usuario ja trocou de tabela, filtro ou pesquisa
       if (tableName !== s.selectedTable || asked !== s.filters || words !== s.search.trim() || at !== s.offset) return;
-      if (s.columnsOf !== tableName) s.hidden = new Set(); // outra tabela: a grade velha ficou com as ocultas dela ate aqui
+      // outra tabela (ou a mesma de outro arquivo: columnsOf passou por ''), quando ela chega: a grade velha ficou com as
+      // ocultas dela ate aqui; as grades de Dados e Schema fora da tela medem de novo e o Schema mostra todas. Ida e volta
+      // antes de a outra chegar nao zera as ocultas nem as larguras (revisao 15/12)
+      if (s.columnsOf !== tableName) {
+        s.hidden = new Set();
+        delete kept.data;
+        delete kept.schema;
+        const { schema: _, ...others } = s.hiddenOf;
+        s.hiddenOf = others;
+      }
       s.columns = schema;
       s.columnsOf = tableName;
       s.rows = withIds(page.rows, page.ids);

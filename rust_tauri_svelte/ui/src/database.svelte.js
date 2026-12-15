@@ -121,8 +121,10 @@ export function attachDatabase(s) {
   function resetTable() {
     s.selectedTable = '';
     s.hidden = new Set();
-    s.hiddenOf = {}; // as ocultas das outras grades (elas guardavam o resultado velho)
-    for (const grid of ['schema', 'sql', 'terms']) delete kept[grid]; // as larguras delas (as da aba Dados ficam no F5)
+    // as ocultas e as larguras do SQL e da Pesquisa Avancada (o resultado velho sai); as do Schema saem com outra tabela
+    // (openTable: outro arquivo comeca sem tabela) e ficam no F5, como as da aba Dados
+    s.hiddenOf = s.hiddenOf.schema ? { schema: s.hiddenOf.schema } : {};
+    for (const grid of ['sql', 'terms']) delete kept[grid];
     s.filters = [];
     s.search = '';
     s.scope = s.defaultScope;
@@ -161,7 +163,8 @@ export function attachDatabase(s) {
     const discarded = s.converted ? baseName(s.openedPath) : '';
     // F5 (o mesmo arquivo de novo): a tabela aberta, a pesquisa, os filtros de valor, as colunas ocultas, a ordem e o
     // escopo ficam, como no Python; outro arquivo comeca limpo
-    const before = { path: s.openedPath, table: s.selectedTable, search: s.search, filters: s.filters, hidden: s.hidden, sort: s.dataSort, scope: s.scope };
+    // (as ocultas sao da grade na tela: com outra tabela ainda chegando, elas sao da anterior e nao passam a ela; revisao)
+    const before = { path: s.openedPath, table: s.selectedTable, search: s.search, filters: s.filters, hidden: s.columnsOf === s.selectedTable ? s.hidden : new Set(), sort: s.dataSort, scope: s.scope };
     s.showStatus('status.opening', { name: s.opening });
     try {
       // Access ja convertido e salvo, sem mudanca: abre o arquivo salvo (nada de converter de novo)

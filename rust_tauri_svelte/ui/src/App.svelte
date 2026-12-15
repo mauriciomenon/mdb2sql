@@ -131,7 +131,7 @@
       {:else if !s.selectedTable}
         <p class="empty">{s.t('data.noTable')}</p>
       {:else if s.tab === 'schema'}
-        <SchemaTab t={s.t} selectedTable={s.selectedTable} schemaColumns={s.schemaColumns} schemaRows={s.schemaRows} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} hiding={s.hiding('schema')} />
+        <SchemaTab t={s.t} selectedTable={s.selectedTable} shown={s.gridOf('schema')} schemaColumns={s.schemaColumns} schemaRows={s.schemaRows} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} hiding={s.hiding('schema')} />
       {:else}
         <DataTab
           t={s.t} fmt={s.fmt} search={s.search} onSearch={s.onSearch} scope={s.scope} setScope={s.setScope} limit={s.limit} setLimit={s.setLimit} openColumns={s.openColumns} everywhere={s.everywhere} showOnly={s.showOnly} found={s.found} openFound={s.openFound}
