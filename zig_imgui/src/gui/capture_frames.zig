@@ -180,7 +180,8 @@ pub fn check(c: *Capture, app: *const App) void {
         // capture_terms.txt: em capture_error.txt essa linha de informacao contava como erro (auditoria 15/12: exit 2 sempre)
         .terms_keep => {
             const res = app.terms_res orelse return c.note(app.gpa, "keep: no result");
-            c.terms_report.print(app.gpa, "[keep] {d} input lines, {d} of {d} terms found, {d} rows in {d} tables, {d} not found\r\n", .{
+            const rep = &c.terms_report; // texto do --capture (auxiliar de teste), como recordTerms
+            rep.print(app.gpa, "[keep] {d} input lines, {d} of {d} terms found, {d} rows in {d} tables, {d} not found\r\n", .{
                 app.terms_lines, res.found, res.terms.len, res.rows, res.tables.len, res.terms.len - res.found,
             }) catch {};
         },
