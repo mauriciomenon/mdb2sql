@@ -100,7 +100,7 @@ the window that never reaches the page.
 Table list width (1.5.3, one rule in the four versions, same constant names, snake_case in Zig), in
 `frontend/src/logic.ts`: `TABLES_LIST_MIN` 262 px and `TABLES_LIST_MAX` 0.35 of the window (`tablesListWidth`) when a
 file opens (`Sidebar.tsx`, the longest name and `TABLES_ROWS_SAMPLE` measured in the list font) and when the
-window is resized (`App.tsx`); `TABLES_DRAG_MIN` 160 px and `TABLES_DRAG_MAX` 0.5 (`tablesDragWidth`) for the border
+window is resized (`App.tsx`); `TABLES_DRAG_MIN` 160 px and `TABLES_DRAG_MAX` 0.5, never under `TABLES_LIST_MIN` (`tablesDragWidth`), for the border
 drag. The width is not saved (a `navWidth` left in an old settings file is ignored). The status line menu opens
 above the click (`keepAbove` in `frontend/src/Menu.tsx`). The Log arrow stays in the status bar with the Log open,
 and the Log text area opens and stays at its last line (`frontend/src/StatusBar.tsx`). Favorites sort by the

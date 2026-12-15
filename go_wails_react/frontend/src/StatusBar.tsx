@@ -1,5 +1,5 @@
 // Status bar and Log panel: every status and error goes to the log; the bar shows the last one
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './StatusBar.css';
 import type { AppCtx, State } from './App';
 import type { LogLevel } from './types';
@@ -74,6 +74,12 @@ const Chevron = ({ up }: { up?: boolean }) => <svg width="10" height="6" viewBox
 // the Log panel (View > Log): the full lines, selectable; its top border drags the height
 export function LogPanel({ app }: { app: AppCtx }) {
   const { logHeight, logLines, logOpen, setLogHeight, t, copyLog, toggleLog } = app;
+  // opens and stays at the newest line, as the other 3; a render without a new line leaves the scroll where the user
+  // put it (an inline ref ran on every render and pulled the log down while reading; cubic 14/12)
+  const logArea = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    if (logArea.current) logArea.current.scrollTop = logArea.current.scrollHeight;
+  }, [logLines, logOpen]);
   // dragging the top border of the Log panel resizes it (10% of the window by default, 3 lines to 25%)
   function startLogResize(e: React.MouseEvent) {
     const startH = logHeight;
@@ -85,7 +91,7 @@ export function LogPanel({ app }: { app: AppCtx }) {
         <section className="log" aria-label={t('log.title')}>
           <div className="log-resize" role="separator" aria-orientation="horizontal" title={t('log.resize')} onMouseDown={startLogResize} />
           <div className="log-bar">
-            <button className="log-toggle" aria-label={t('log.collapse')} title={t('log.collapse')} onClick={() => toggleLog(false)}><Chevron /></button>
+            <button className="log-toggle" aria-expanded aria-label={t('log.collapse')} title={t('log.collapse')} onClick={() => toggleLog(false)}><Chevron /></button>
             <h2>{t('log.title')}</h2>
             <button onClick={copyLog} disabled={logLines.length === 0}>
               {t('log.copyAll')}
@@ -98,7 +104,7 @@ export function LogPanel({ app }: { app: AppCtx }) {
             aria-label={t('log.title')}
             style={{ height: logHeight }}
             value={logLines.map((e) => e.line).join('\n')}
-            ref={(el) => { if (el) el.scrollTop = el.scrollHeight; }} // opens and stays at the newest line, as the other 3
+            ref={logArea}
           />
         </section>
       )}
@@ -134,7 +140,7 @@ export function StatusBar({ app }: { app: AppCtx }) {
       }}
     >
       {/* 1.5.3: the arrow stays in the bar with the Log open too, turned down, as Python, Rust and Zig */}
-      <button className="log-toggle" aria-label={t(logOpen ? 'log.collapse' : 'log.expand')} title={t(logOpen ? 'log.collapse' : 'log.expand')} onClick={() => toggleLog(!logOpen)}>
+      <button className="log-toggle" aria-expanded={logOpen} aria-label={t(logOpen ? 'log.collapse' : 'log.expand')} title={t(logOpen ? 'log.collapse' : 'log.expand')} onClick={() => toggleLog(!logOpen)}>
         <Chevron up={!logOpen} />
       </button>
       <p

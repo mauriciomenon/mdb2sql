@@ -21,14 +21,14 @@ export function Sidebar({ app }: { app: AppCtx }) {
     dragFrom(e, (dx) => setNavWidth(tablesDragWidth(w0 + dx, window.innerWidth)));
   }
   // on opening a file: the width of the longest name (with the favorite star) and of the Rows column, measured in the
-  // font of the list
+  // font of the list; a file without tables too (it kept the dragged width, cubic 14/12), not File > Close (as Rust)
   const listRef = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
-    if (!listRef.current || tables.length === 0) return;
+    if (!listRef.current || !app.openedPath) return;
     const ctx = document.createElement('canvas').getContext?.('2d');
     if (ctx) ctx.font = getComputedStyle(listRef.current).font;
     const text = (s: string) => ctx?.measureText(s).width ?? 0;
-    const longest = Math.max(...tables.map((n) => text(favorites.has(n) ? `★ ${n}` : n)));
+    const longest = Math.max(0, ...tables.map((n) => text(favorites.has(n) ? `★ ${n}` : n)));
     const rows = Math.max(text(TABLES_ROWS_SAMPLE), text(t('sidebar.rows')));
     setNavWidth(tablesListWidth(Math.ceil(longest + rows) + TABLES_LIST_PAD, window.innerWidth));
   }, [tables]); // eslint-disable-line react-hooks/exhaustive-deps -- only a newly opened file sets the width

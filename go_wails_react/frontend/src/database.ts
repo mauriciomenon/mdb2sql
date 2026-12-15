@@ -41,7 +41,7 @@ export function useDatabase(app: WithDialogs) {
     termsReq.current++;
     setTermsRes(null);
     setTermsTable('');
-    clearGrids(); // the hidden columns and widths of Schema, SQL and Advanced Search (they hold the old result)
+    clearGrids(); // the hidden columns and widths of SQL and Advanced Search (the old result); the Schema: loadTable
   }
 
   // a question over another (the window closed while Go asks whether to replace a file): the one below is answered as

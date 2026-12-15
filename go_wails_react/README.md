@@ -55,7 +55,7 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
 - Left: the tables with their row count; "Filter N tables" narrows the list (same word rule as the search) after
   a 300 ms pause in typing; Enter applies it at once. On opening a file the list takes the width of the longest name
   and the Rows column, from 262 px up to 35% of the window (a longer name scrolls sideways); a resized window brings
-  it back inside those limits. Dragging its right edge changes the width, from 160 px to half the window, until
+  it back inside those limits. Dragging its right edge changes the width, from 160 px to half the window (at least 262 px), until
   another file opens; the width is not saved.
 - Right, three tabs:
   - Data: the first rows of the table (Rows: 100, 500 or 1000). "Search the whole table" keeps the rows with
@@ -82,8 +82,8 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
   SQL, Advanced Search; the same menu in the 4 versions): Size column to fit, Size all columns to fit, Hide this
   column, Columns, Show all columns, then the columns with a check mark (a click shows or hides one; the last visible
   one stays). Dragging the right edge of a header resizes the column; fit returns it to its content. Each grid keeps
-  its hidden columns and widths until it shows another table or result; the status bar counts those of the grid on
-  screen.
+  its hidden columns and widths until it shows another table or result (F5 keeps them; another language starts the
+  Schema over); the status bar counts those of the grid on screen.
   Hidden columns and widths last while the table is open.
 - Status bar: the last message, or the last unread error or warning while the log is collapsed (click: opens
   the log; right-click > Copy, in a menu that opens above the click, inside the window), and the reader used

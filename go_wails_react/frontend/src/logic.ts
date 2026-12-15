@@ -60,13 +60,14 @@ export const TABLES_ROWS_SAMPLE = '0.000.000'; // the Rows column holds a 7-digi
 export const TABLES_SIDE = 16; // the .sidebar padding-left (Sidebar.css): the list is this far from the window edge
 export const tablesListWidth = (needed: number, win: number) =>
   Math.round(Math.min(Math.max(TABLES_LIST_MIN, needed), Math.max(TABLES_LIST_MIN, win * TABLES_LIST_MAX)));
+// in a narrow window half of it is never under TABLES_LIST_MIN (the width a file opens with; cubic 14/12, the 4)
 export const tablesDragWidth = (w: number, win: number) =>
-  Math.round(Math.min(Math.max(TABLES_DRAG_MIN, w), Math.max(TABLES_DRAG_MIN, win * TABLES_DRAG_MAX)));
+  Math.round(Math.min(Math.max(TABLES_DRAG_MIN, w), Math.max(TABLES_LIST_MIN, win * TABLES_DRAG_MAX)));
 
 // Table list with favorites (standard item 34): the favorite tables of the list first, in alphabetical order, then the
 // others as they were; a favorite name the open file does not have is simply not in the list
-// favorites in name order without case, compared code by code (1.5.3: the plain sort put upper case first; Python
-// sorts by casefold and Zig by ASCII without case, Rust the same as this)
+// favorites in name order without case, compared code by code (1.5.3: the plain sort put upper case first); Rust the
+// same as this, Python with str.lower, Zig with the ASCII and Latin-1 capitals (cubic 14/12)
 const byFoldedName = (a: string, b: string) => {
   const [x, y] = [a.toLowerCase(), b.toLowerCase()];
   return x < y ? -1 : x > y ? 1 : 0;

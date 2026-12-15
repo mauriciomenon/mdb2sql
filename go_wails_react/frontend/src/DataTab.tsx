@@ -1,5 +1,5 @@
 // Data tab: the table loaded page by page, its order, value filters, search, marked rows and hidden columns
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import './DataTab.css';
 import type { AppCtx, WithSql } from './App';
 import type { Filter, Row } from './types';
@@ -61,7 +61,8 @@ export function useTable(app: WithSql) {
       ]);
       if (req !== tableReq.current) return;
       // another table (or file): measured again on its rows (Grid), not on the old ones; its columns all shown (the
-      // old grid keeps its hidden ones until now, as Python)
+      // old grid keeps its hidden ones until now, as Python). F5 passes `keep` and runs the loadTable of the render
+      // before clearDatabase, so `shownTable` here is still the open table and Data and Schema keep their state
       if (!keep || tableName !== shownTable) {
         setWidths({});
         setHidden(new Set());
@@ -151,6 +152,11 @@ export function useTable(app: WithSql) {
   const viewWidths = view === 'data' ? widths : (widthsOf[view]?.of ?? NONE) === gridOf ? widthsOf[view].w : NO_WIDTHS;
   const setViewWidths = (update: (old: Record<string, number>) => Record<string, number>) =>
     view === 'data' ? setWidths(update) : setWidthsOf((o) => ({ ...o, [view]: { of: gridOf, w: update(viewWidths) } }));
+  // another language starts the Schema over, as Python and Zig: back to the first language it showed them again (review)
+  useEffect(() => {
+    setHiddenOf(({ schema: _, ...o }) => o);
+    setWidthsOf(({ schema: _, ...o }) => o);
+  }, [lang]);
   // numeric columns are right-aligned, header included (cells: by their value type). A DECIMAL comes as text with its
   // scale ("1.50"): its columns by the type (Data) or as Go names them (SQL result, rows found)
   const decimalCols = useMemo(
@@ -170,11 +176,17 @@ export function useTable(app: WithSql) {
     rowCount === 0
       ? tn(narrowed ? 'info.found' : 'info.showing', 0, shownTable, 0, 0)
       : tn(narrowed ? 'info.pageFound' : 'info.page', rowCount, shownTable, num(page * limit + 1), num(page * limit + rows.length), num(rowCount));
+  // the SQL and Advanced Search grids leave with their result; the Schema leaves with another table (loadTable) and
+  // stays on F5, as the Data hidden columns and widths (cubic 15/12, the 4)
+  function clearGrids() {
+    setHiddenOf(({ schema }) => (schema ? { schema } : {}));
+    setWidthsOf(({ schema }) => (schema ? { schema } : {}));
+  }
   return {
     ...{ searchAll, shownHits, openHit, sortBy, loadTable, applyFilters, setColumnHidden, changeLimit, tableMarks },
     ...{ markList, shownMarked, markCount, onlyShown, isMarked, toggleMark, unmarkAll, tableColumns, dataRows },
     ...{ gridColumns, gridRows, shownColumns, numericCols, decimalCols, hiddenCount, colStyle, narrowed, pageText },
-    ...{ viewHidden, setViewHidden, viewWidths, setViewWidths, clearGrids: () => (setHiddenOf({}), setWidthsOf({})) },
+    ...{ viewHidden, setViewHidden, viewWidths, setViewWidths, clearGrids },
   };
 }
 
