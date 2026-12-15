@@ -98,7 +98,8 @@ pub fn drawTables(app: *App) void {
             ig.igSetScrollHereY(0.5);
             ig.igSetKeyboardFocusHere(0);
         }
-        if (selectable("##t", chosen, ig.ImGuiSelectableFlags_SpanAllColumns)) {
+        // a tabela que ja esta aberta: o clique nao faz nada, como nas outras 3 (dono 15/12)
+        if (selectable("##t", chosen, ig.ImGuiSelectableFlags_SpanAllColumns) and !chosen) {
             app.want_select = i;
             app.scope = .table; // a aba Data mostra a tabela escolhida
         }

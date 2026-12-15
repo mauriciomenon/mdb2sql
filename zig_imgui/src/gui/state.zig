@@ -204,6 +204,14 @@ pub fn reloadFirstPage(app: *App) void {
     app.want_reload = true;
 }
 
+// Linhas (lista da aba Dados e Exibir > Linhas): a aba Dados da pagina 1 e a grade da Pesquisa Avancada com o novo
+// limite, como nas outras 3 (README; auditoria 15/12: so a aba Dados mudava)
+pub fn setLimit(app: *App, n: u32) void {
+    app.limit = n;
+    app.reloadFirstPage();
+    if (app.terms_grid != null) app.want_terms_page = app.terms_hit;
+}
+
 // Busca da caixa da aba Data no escopo atual (Enter ou 300 ms depois da ultima tecla). Todas as tabelas: a lista
 // anterior some ate o resultado do termo novo chegar
 pub fn runSearch(app: *App) void {

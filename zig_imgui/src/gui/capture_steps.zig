@@ -449,7 +449,8 @@ pub const Capture = struct {
                 app.pickGlobal(hit.table, &g.term);
             },
             .reopen => {
-                // (abrir de novo nao pergunta mais, nem com o Access convertido) filtro da lista de tabelas, busca e escopo diferentes do padrao; depois abre de novo o mesmo arquivo
+                // (abrir de novo nao pergunta, nem com o Access convertido) filtro da lista de tabelas, busca e escopo
+                // diferentes do padrao; depois abre de novo o mesmo arquivo: ficam os tres, como no F5 (dono 15/12)
                 copyZ(&app.table_filter, "SOX");
                 app.table_filter_applied = app.table_filter;
                 copyZ(&app.search, cap.filter_value);

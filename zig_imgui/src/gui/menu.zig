@@ -125,10 +125,7 @@ pub fn drawMenu(app: *App) void {
             for (query.row_limits) |n| {
                 var nb: [16]u8 = undefined;
                 const item = std.fmt.bufPrintSentinel(&nb, "{d}", .{n}, 0) catch continue;
-                if (menuChoice(item, app.limit == n) and n != app.limit) {
-                    app.limit = n;
-                    app.reloadFirstPage();
-                }
+                if (menuChoice(item, app.limit == n) and n != app.limit) app.setLimit(n);
             }
         }
         // Colunas... so na aba Dados com uma tabela (dono 15/12, como o Go); as outras grades: clique direito no titulo

@@ -145,8 +145,9 @@ pub fn check(c: *Capture, app: *const App) void {
         },
         .global_clear => if (!c.cleared) c.note(app.gpa, "the search ended before the term could be cleared") else if (app.global != null) c.note(app.gpa, "the old result came back after the term was cleared"),
         .open_hit => if (app.filters.items.len > 0 or app.total != c.hit_rows) c.note(app.gpa, "the opened table does not show the row count listed"),
-        .reopen => if (app.table_filter[0] != 0 or app.table_filter_applied[0] != 0 or app.search[0] != 0 or app.scope != app.prefs.search_scope)
-            c.note(app.gpa, "the reopened file kept the table filter, the search or the scope"),
+        // dono 15/12: o mesmo arquivo aberto de novo e o F5, como Go, Rust e Python (a de 24/11 pedia comecar limpo)
+        .reopen => if (!std.mem.eql(u8, zstr(&app.table_filter), "SOX") or !std.mem.eql(u8, zstr(&app.search), cap.filter_value) or app.scope != .all)
+            c.note(app.gpa, "the same file opened again did not keep the table filter, the search and the scope, as F5"),
         .export_ask => if (app.ask_export == null) c.note(app.gpa, "the whole table / rows found question did not open"),
         .open_ask => if (!app.ask_cancel_open or !app.slot.busyWith(.open)) c.note(app.gpa, "Esc during the opening did not ask before canceling"),
         .key_ctrl_f => if (app.tab != .data or app.focus_search) c.note(app.gpa, "Ctrl+F did not focus the Data search"),

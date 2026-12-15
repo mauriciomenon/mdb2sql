@@ -56,6 +56,19 @@ pub fn exitUnlessUnsaved(app: *App) void {
     if (unsaved) app.exit_ask = .unsaved else app.quit = true;
 }
 
+// F5 e o mesmo arquivo aberto de novo: guarda a tela (keepView), fecha e abre o arquivo outra vez. O arquivo sumiu
+// (apagado, movido): so o erro e o aberto fica na tela, como nas outras 3 (dono 1.5.2: o anterior fica; antes o F5
+// fechava e a tela ficava vazia)
+fn reopenLoaded(app: *App) void {
+    const gone = if (std.Io.Dir.cwd().statFile(app.io, zstr(&app.loaded_path), .{})) |st| st.kind != .file else |_| true;
+    if (gone) return app.status.set(true, "err_file_not_found", .{zstr(&app.loaded_path)});
+    var again: [1024:0]u8 = app.loaded_path;
+    app.keepView();
+    app.closeFile();
+    app.setPath(zstr(&again));
+    app.want_open = true;
+}
+
 // O arquivo aberto e `path`: o original, o SQLite salvo que o substitui ou o SQLite temporario do Access
 pub fn isOpenFile(app: *const App, path: []const u8) bool {
     if (std.ascii.eqlIgnoreCase(path, zstr(&app.loaded_path)) or std.ascii.eqlIgnoreCase(path, zstr(&app.opened_file))) return true;
@@ -250,18 +263,7 @@ pub fn update(app: *App) void {
     if (app.want_refresh) {
         app.want_refresh = false;
         switch (dbm.screen.refresh(zstr(&app.loaded_path))) {
-            .reopen => {
-                // o arquivo sumiu (apagado, movido): so o erro e o aberto fica na tela, como nas outras 3 (dono 1.5.2:
-                // o anterior fica; antes o F5 fechava e a tela ficava vazia)
-                const gone = if (std.Io.Dir.cwd().statFile(app.io, zstr(&app.loaded_path), .{})) |st| st.kind != .file else |_| true;
-                if (gone) app.status.set(true, "err_file_not_found", .{zstr(&app.loaded_path)}) else {
-                    var again: [1024:0]u8 = app.loaded_path;
-                    app.keepView();
-                    app.closeFile();
-                    app.setPath(zstr(&again));
-                    app.want_open = true;
-                }
-            },
+            .reopen => reopenLoaded(app),
             .browse => app.want_browse = true,
         }
     }
@@ -289,9 +291,11 @@ pub fn update(app: *App) void {
         app.startExport(kind);
     } else if (app.want_open) {
         app.want_open = false;
-        // abrir outro arquivo nao pergunta: o convertido do anterior, se nao foi salvo, e descartado quando o novo abre
-        // (jobs.zig, dropConverted); se a abertura falha, ele fica (dono 1.5.2: o anterior fica)
-        app.start(.open);
+        // o mesmo arquivo de novo (Abrir, arrastar ou caminho digitado) e o F5: mantem tabela, busca, filtros, ocultas,
+        // ordem e escopo, como Go, Rust e Python (dono 15/12). Outro arquivo nao pergunta: o convertido do anterior,
+        // se nao foi salvo, e descartado quando o novo abre (jobs.zig, dropConverted); se a abertura falha, ele fica
+        // (dono 1.5.2: o anterior fica)
+        if (app.db.isOpen() and std.ascii.eqlIgnoreCase(zstr(&app.path), zstr(&app.loaded_path))) reopenLoaded(app) else app.start(.open);
     } else if (app.want_select != null) {
         app.start(.select);
         app.want_select = null;

@@ -228,10 +228,11 @@ test "Data tab: the grid in All tables scope until a term is searched, as the ot
 // auditoria 1.5.1: o F5 voltava a 1a tabela sem pesquisa; como no Python, o mesmo arquivo de novo mantem a tabela, a
 // pesquisa, o escopo, os filtros de valor e as colunas ocultas (outro arquivo comeca limpo)
 test "F5 keeps the open table, its search, value filters, hidden columns and the scope, as Python" {
-    try expectOrder(".reopen => {", &.{ "app.keepView();", "app.closeFile();" });
+    // 1.5.4 (dono 15/12): o F5 e o mesmo arquivo aberto de novo passam por reopenLoaded (actions.zig)
+    try expectOrder("fn reopenLoaded(app: *App) void {", &.{ "app.keepView();", "app.closeFile();" });
     // dono 1.5.2 (o anterior fica): F5 de arquivo que sumiu so da o erro; abrir outro so descarta o convertido do Access
     // anterior quando o novo abre (db.attachAs fecha o anterior so depois do anexo de prova, teste em db.zig)
-    try expectOrder(".reopen => {", &.{ "statFile(app.io, zstr(&app.loaded_path), .{})", "if (gone) app.status.set(true, \"err_file_not_found\"", "app.closeFile();" });
+    try expectOrder("fn reopenLoaded(app: *App) void {", &.{ "statFile(app.io, zstr(&app.loaded_path), .{})", "if (gone) return app.status.set(true, \"err_file_not_found\"", "app.closeFile();" });
     try expectOrder("if (keep) |*k| {", &.{"if (app.selected) |i| if (std.ascii.eqlIgnoreCase(app.db.table_names[i], k.table)) {"});
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "if (app.converted != null) app.closeFile();") == null);
     try expectOrder("if (worker.keptPrevious(&out, &app.db)) {", &.{ "} else {", "app.dropConverted();", "app.converted = .{ .tmp = out.converted" });
@@ -489,7 +490,7 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // mantem o azul sob o mouse e poe a letra do destaque; a lista de tabelas com moldura e linhas, como a grade
     try std.testing.expectEqual(1, std.mem.count(u8, ui, "ig.igSelectable_Bool("));
     try std.testing.expectEqual(4, std.mem.count(u8, ui, "selectable(\"##"));
-    try std.testing.expect(std.mem.indexOf(u8, ui, "if (selectable(item, n == app.limit, 0) and n != app.limit) {") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ui, "if (selectable(item, n == app.limit, 0) and n != app.limit) app.setLimit(n);") != null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "const flags = ig.ImGuiTableFlags_RowBg | ig.ImGuiTableFlags_ScrollY | ig.ImGuiTableFlags_ScrollX | ig.ImGuiTableFlags_Borders;") != null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "dbm.screen.prefsOk(sizedButton(tr(\"ok\"), bw, false),") != null); // o OK sem destaque (decisao 3)
     // as 6 abas (4 da tela, 2 das Preferencias) pelo tabItem: sem fundo, a escolhida sublinhada

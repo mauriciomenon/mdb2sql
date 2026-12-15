@@ -318,6 +318,7 @@ pub const App = struct {
     pub const clearTable = state.clearTable;
     pub const clearGlobal = state.clearGlobal;
     pub const reloadFirstPage = state.reloadFirstPage;
+    pub const setLimit = state.setLimit;
     pub const runSearch = state.runSearch;
     pub const wantsGlobal = state.wantsGlobal;
     pub const listsAll = state.listsAll;

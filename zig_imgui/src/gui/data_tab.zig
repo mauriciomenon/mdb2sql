@@ -93,10 +93,7 @@ pub fn drawData(app: *App) void {
         for (query.row_limits) |n| {
             var nb: [16]u8 = undefined;
             const item = std.fmt.bufPrintSentinel(&nb, "{d}", .{n}, 0) catch continue;
-            if (selectable(item, n == app.limit, 0) and n != app.limit) {
-                app.limit = n;
-                app.reloadFirstPage();
-            }
+            if (selectable(item, n == app.limit, 0) and n != app.limit) app.setLimit(n);
         }
     }
     // exportar a tabela fica so no Exportar... da barra de cima (um botao por acao)

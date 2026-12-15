@@ -261,8 +261,9 @@ pub fn apply(app: *App, result: worker.Out) void {
             if (app.terms_grid) |*g| g.deinit();
             app.terms_grid = out.data;
             out.data = null;
+            // a mesma tabela de novo (outro Linhas): ficam as ocultas e as larguras, como nas outras 3 (auditoria 15/12)
+            if (app.slot.req.terms_hit == app.terms_hit) app.terms_sel.row = null else app.terms_sel = .{};
             app.terms_hit = app.slot.req.terms_hit;
-            app.terms_sel = .{};
         },
         .terms_copy => if (out.copied) |text| setClipboard(text),
         .export_ => if (out.err == null) {
