@@ -28,8 +28,8 @@ export function useDialogs(app: WithTerms) {
 
 // the dialogs of the screen: progress, questions, display warning, About, Columns, Preferences
 export function AppDialogs({ app }: { app: AppCtx }) {
-  const { about, colsOpen, defaultScope, displayWarn, exportAsk, hidden, job, lang, prefsOpen, progress } = app;
-  const { question, savedPrefs, selectedTable, setAbout, setColsOpen, setDisplayWarn, setHidden, setPrefsOpen } = app;
+  const { about, colsOpen, defaultScope, displayWarn, exportAsk, viewHidden, job, lang, prefsOpen, progress, termGrid } = app;
+  const { question, savedPrefs, selectedTable, setAbout, setColsOpen, setDisplayWarn, setViewHidden, setPrefsOpen } = app;
   const { showNull, t, theme, tn, view, copyText, fail, applyTermPrefs, chooseDefaultScope, chooseLang } = app;
   const { chooseShowNull, chooseTheme, termPrefs, gridColumns, cancelJob, openDir, chooseDefaultDir, chooseFolder } = app;
   const displaySizes = LANGS.flatMap((l) => [translate(l, 'display.copy'), translate(l, 'display.ok')]); // Copy = OK
@@ -151,7 +151,8 @@ export function AppDialogs({ app }: { app: AppCtx }) {
       )}
 
       {colsOpen && (
-        <ColumnsDialog table={selectedTable} columns={gridColumns} hidden={hidden} setHidden={setHidden} onClose={() => setColsOpen(false)} t={t} />
+        // the grid on screen (owner 14/12: the header menu in every grid opens it): "Columns of" its table or "SQL result"
+        <ColumnsDialog table={view === 'sql' ? t('sql.result') : view === 'terms' ? (termGrid?.table ?? '') : selectedTable} columns={gridColumns} hidden={viewHidden} setHidden={setViewHidden} onClose={() => setColsOpen(false)} t={t} />
       )}
 
       {prefsOpen && (

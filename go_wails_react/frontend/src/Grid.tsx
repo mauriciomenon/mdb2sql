@@ -1,36 +1,22 @@
 // The grid
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import './Grid.css';
 import type { AppCtx } from './App';
 import { dragFrom, gridText } from './logic';
 
-// the widths dragged in each grid but Data (by tab) while its columns stay the same, as Python, Rust and Zig keep one per
-// grid; outside the component, which the SQL tab with no result unmounts
-const dragged = new Map<string, { of: string[]; w: Record<string, number> }>();
-
 // the grid of the Data, Schema, SQL and Advanced Search tabs
 export function Grid({ app }: { app: AppCtx }) {
   const { sel, setMenu, setOpenMenu, setSel, setWidths, showNull, sort, t, view, colStyle, gridRows, isMarked, widths } = app;
-  const { numericCols, decimalCols, shownColumns, sortBy, toggleMark, limit, onlyMarked, page } = app;
+  const { numericCols, decimalCols, shownColumns, sortBy, toggleMark, limit, onlyMarked, page, viewWidths, setViewWidths } = app;
   // the number of the first row: the Data page starts at page * limit + 1 (101, 102... on page 2); the others at 1
   const first = view === 'data' && !onlyMarked ? page * limit + 1 : 1;
   // dragging the right edge of a header sets the column width in every grid, as Python, Rust and Zig (1.5.3: only in
-  // Data). The Data widths live in the app (header menu > Size column to fit undoes them); the other grids keep theirs
-  // until their columns change (another table, SQL result or found table)
-  const [, redraw] = useState(0);
-  const kept = dragged.get(view);
-  const own = view === 'data' ? widths : kept?.of === shownColumns ? kept.w : {};
+  // Data); each grid keeps its widths (viewWidths, in the app: the SQL tab with no result unmounts this) until it shows
+  // another table or result; header menu > Size column to fit undoes them
   function startColResize(e: React.MouseEvent<HTMLElement>, col: string) {
     e.stopPropagation();
     const startW = e.currentTarget.parentElement!.getBoundingClientRect().width;
-    const [of, grid] = [shownColumns, view];
-    const set = (w: number) => {
-      if (grid === 'data') return setWidths((old) => ({ ...old, [col]: w }));
-      const k = dragged.get(grid);
-      dragged.set(grid, { of, w: { ...(k?.of === of ? k.w : {}), [col]: w } });
-      redraw((n) => n + 1);
-    };
-    dragFrom(e, (dx) => set(Math.max(24, Math.round(startW + dx))));
+    dragFrom(e, (dx) => setViewWidths((old) => ({ ...old, [col]: Math.max(24, Math.round(startW + dx)) })));
   }
   const nullText = showNull ? t('cell.null') : '';
   const tableRef = useRef<HTMLTableElement>(null);
@@ -59,22 +45,19 @@ export function Grid({ app }: { app: AppCtx }) {
               key={col}
               scope="col"
               className={numericCols.has(col) ? 'num' : undefined}
-              style={colStyle(own[col])}
+              style={colStyle(viewWidths[col])}
               title={col}
               aria-sort={view === 'data' && sort?.column === col ? (sort.desc ? 'descending' : 'ascending') : undefined}
               onClick={view === 'data' ? (e) => !(e.target as HTMLElement).classList.contains('col-resize') && sortBy(col) : undefined}
               // the keyboard sorts too, as the title button of Tauri: Tab reaches the title, Enter or Space sorts
               tabIndex={view === 'data' ? 0 : undefined}
               onKeyDown={view === 'data' ? (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.stopPropagation(), sortBy(col)) : undefined}
-              onContextMenu={
-                view === 'data'
-                  ? (e) => {
-                      e.preventDefault();
-                      setOpenMenu(null);
-                      setMenu({ x: e.clientX, y: e.clientY, header: col });
-                    }
-                  : undefined
-              }
+              // owner 14/12: the header menu in every grid (fit, hide, Columns, show all, the list), as the other 3
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setOpenMenu(null);
+                setMenu({ x: e.clientX, y: e.clientY, header: col });
+              }}
             >
               {col}
               {/* the place of the arrow in every column, shown only on the sorted one: sorting changes no width (owner 07/12) */}
@@ -101,7 +84,7 @@ export function Grid({ app }: { app: AppCtx }) {
               <td
                 key={col}
                 className={typeof row[col] === 'number' || (decimalCols.has(col) && row[col] != null) ? 'num' : undefined}
-                style={colStyle(own[col])}
+                style={colStyle(viewWidths[col])}
                 aria-selected={sel?.row === row && sel.col === col ? 'true' : undefined}
                 tabIndex={-1} // focusable: keyboard and UI Automation can select a cell and open its menu (menu key)
                 onFocus={() => setSel({ row, col })}

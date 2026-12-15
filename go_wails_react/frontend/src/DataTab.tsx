@@ -1,17 +1,20 @@
 // Data tab: the table loaded page by page, its order, value filters, search, marked rows and hidden columns
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import './DataTab.css';
 import type { AppCtx, WithSql } from './App';
 import type { Filter, Row } from './types';
 import { filterLabel, getWailsBridge, NO_ROWS, nullableText, progressText, ROW_LIMITS, rowKey, SCOPES } from './logic';
 import { Grid } from './Grid';
 
+const NONE = new Set<string>(); // no hidden column (a change always makes a new Set)
+const NO_WIDTHS: Record<string, number> = {}; // no width dragged (a change always makes a new object)
+
 export function useTable(app: WithSql) {
   const { filters, hidden, hits, limit, loadedFind, markedRows, marks, num, onlyMarked, page, result } = app;
   const { rowCount, rows, schema, scope, selectedTable, setFilters, setHidden, setLimit, setMarks, setPage } = app;
   const { setRowCount, setRows, setSchema, setScope, setSel, setSelectedTable, setShownFind, setShownTable } = app;
   const { setSort, setView, setWidths, shownFind, shownTable, sortRef, tableReq, tables, tableSearch } = app;
-  const { lang, t, termGrid, tn, view, failAs, setError, runSql, setWaiting } = app;
+  const { lang, t, termGrid, tn, view, widths, failAs, setError, runSql, setWaiting } = app;
   const searchAll = scope === 'all' && view === 'data' && tableSearch !== '' && tables.length > 0;
   // the list of the search typed now only (the effect above clears an older one after this render)
   const shownHits = hits?.search === tableSearch ? hits.tables : null;
@@ -80,7 +83,7 @@ export function useTable(app: WithSql) {
   const applyFilters = (next: Filter[]) => loadTable(selectedTable, limit, next);
 
   const setColumnHidden = (col: string, hide: boolean) =>
-    setHidden((old) => {
+    setViewHidden((old) => {
       const next = new Set(old);
       if (hide) next.add(col);
       else next.delete(col);
@@ -131,8 +134,20 @@ export function useTable(app: WithSql) {
     () => (view === 'sql' ? (result?.rows ?? []) : view === 'terms' ? (termGrid?.rows ?? []) : view === 'schema' ? schemaGrid.rows : dataRows),
     [view, result, termGrid, dataRows, schemaGrid],
   );
-  // hidden columns only leave the Data grid: search, copy row and exports still use every column
-  const shownColumns = useMemo(() => (view === 'data' ? gridColumns.filter((c) => !hidden.has(c)) : gridColumns), [view, gridColumns, hidden]);
+  // owner 14/12 (the header menu in every grid, the 4 versions): Schema, SQL and Advanced Search hide columns too, each
+  // grid while it shows the same table or result (gridOf; Data keeps `hidden`, by name). Hidden columns only leave the
+  // grid: search, copy row and exports still use every column
+  const gridOf = view === 'sql' ? result : view === 'terms' ? termGrid : shownTable;
+  const [hiddenOf, setHiddenOf] = useState<Record<string, { of: unknown; set: Set<string> }>>({});
+  const viewHidden = view === 'data' ? hidden : (hiddenOf[view]?.of ?? NONE) === gridOf ? hiddenOf[view].set : NONE;
+  const setViewHidden = (update: (old: Set<string>) => Set<string>) =>
+    view === 'data' ? setHidden(update) : setHiddenOf((o) => ({ ...o, [view]: { of: gridOf, set: update(viewHidden) } }));
+  const shownColumns = useMemo(() => gridColumns.filter((c) => !viewHidden.has(c)), [gridColumns, viewHidden]);
+  // the widths dragged by hand, the same way (Data: `widths`, measured when the table opens, Grid)
+  const [widthsOf, setWidthsOf] = useState<Record<string, { of: unknown; w: Record<string, number> }>>({});
+  const viewWidths = view === 'data' ? widths : (widthsOf[view]?.of ?? NONE) === gridOf ? widthsOf[view].w : NO_WIDTHS;
+  const setViewWidths = (update: (old: Record<string, number>) => Record<string, number>) =>
+    view === 'data' ? setWidths(update) : setWidthsOf((o) => ({ ...o, [view]: { of: gridOf, w: update(viewWidths) } }));
   // numeric columns are right-aligned, header included (cells: by their value type). A DECIMAL comes as text with its
   // scale ("1.50"): its columns by the type (Data) or as Go names them (SQL result, rows found)
   const decimalCols = useMemo(
@@ -156,6 +171,7 @@ export function useTable(app: WithSql) {
     ...{ searchAll, shownHits, openHit, sortBy, loadTable, applyFilters, setColumnHidden, changeLimit, tableMarks },
     ...{ markList, shownMarked, markCount, onlyShown, isMarked, toggleMark, unmarkAll, tableColumns, dataRows },
     ...{ gridColumns, gridRows, shownColumns, numericCols, decimalCols, hiddenCount, colStyle, narrowed, pageText },
+    ...{ viewHidden, setViewHidden, viewWidths, setViewWidths },
   };
 }
 

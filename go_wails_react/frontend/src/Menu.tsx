@@ -7,7 +7,7 @@ import type { MenuItem } from './types';
 
 // the context menus: status bar, column header, table list and grid cell
 export function ContextMenus({ app }: { app: AppCtx }) {
-  const { favorites, hidden, menu, setColsOpen, setHidden, setWidths, t, toggleFavorite, copyText } = app;
+  const { favorites, menu, setColsOpen, t, toggleFavorite, copyText, viewHidden, setViewHidden, setViewWidths } = app;
   const { shownStatus, gridColumns, hiddenCount, setColumnHidden, shownColumns, cellItems } = app;
   return (
     <>
@@ -35,15 +35,15 @@ export function ContextMenus({ app }: { app: AppCtx }) {
             role="menuitem"
             autoFocus
             onClick={() =>
-              setWidths((old) => {
-                const { [menu.header!]: _, ...rest } = old; // measured again on the rows on screen (Grid)
+              setViewWidths((old) => {
+                const { [menu.header!]: _, ...rest } = old; // Data: measured again on the rows on screen (Grid)
                 return rest;
               })
             }
           >
             {t('colmenu.fit')}
           </button>
-          <button role="menuitem" onClick={() => setWidths({})}>
+          <button role="menuitem" onClick={() => setViewWidths(() => ({}))}>
             {t('colmenu.fitAll')}
           </button>
           <hr />
@@ -53,12 +53,12 @@ export function ContextMenus({ app }: { app: AppCtx }) {
           <button role="menuitem" onClick={() => setColsOpen(true)}>
             {t('colmenu.columns')}
           </button>
-          <button role="menuitem" disabled={hiddenCount === 0} onClick={() => setHidden(new Set())}>
+          <button role="menuitem" disabled={hiddenCount === 0} onClick={() => setViewHidden(() => new Set())}>
             {t('colmenu.showAll')}
           </button>
           <hr />
           {gridColumns.map((col) => {
-            const shown = !hidden.has(col);
+            const shown = !viewHidden.has(col);
             return (
               <button key={col} role="menuitemcheckbox" aria-checked={shown} disabled={shown && shownColumns.length < 2} onClick={() => setColumnHidden(col, shown)}>
                 <span className="check">{shown ? '✓' : ''}</span>

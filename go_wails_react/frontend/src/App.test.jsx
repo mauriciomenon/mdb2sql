@@ -566,7 +566,15 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'SQL' })); // no result yet: the grid leaves the page
     fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
     expect(header('Type').style.maxWidth).toBe('50px'); // its own width came back with it
+    // owner 14/12: the whole header menu in every grid; Size column to fit undoes the drag there too; the status bar
+    // counts the hidden columns of the grid on screen
+    fireEvent.contextMenu(header('Type'));
+    expect([...screen.getByRole('menu', { name: 'Column' }).querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Size column to fit', 'Size all columns to fit', 'Hide this column', 'Columns', 'Show all columns', '✓Column', '✓Type', '✓Nullable']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Size column to fit' })); expect(header('Type').style.width).toBe('');
+    fireEvent.contextMenu(header('Type')); fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+    expect([screen.queryByRole('columnheader', { name: 'Type' }), document.querySelector('.statusbar').textContent]).toEqual([null, expect.stringMatching(/1 hidden column/)]);
     fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+    expect(document.querySelector('.statusbar').textContent).not.toMatch(/hidden column/); // Data has none
     expect(header('ID').style.width).toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOACCU' }));
     await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], '', 0, '', false));
