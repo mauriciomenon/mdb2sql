@@ -79,8 +79,9 @@ pub fn sameWidth() f32 {
 }
 
 // Botao da largura `w` (0: a do texto). primary = a acao principal da area, no azul do tema com o texto escuro do
-// mockup; o botao comum ja e neutro no tema (como nas outras 3). Os botoes dos dialogos passam todos por aqui: o que
-// tem o foco do teclado fica marcado para o endDialog
+// mockup; o botao comum ja e neutro no tema (como nas outras 3). Os botoes dos dialogos passam todos por aqui: dono
+// 14/12, o que tem o foco (o padrao ao abrir, o do Tab ou o clicado) so com a propria borda na cor apagada do texto (a
+// TextDisabled), tambem depois de um clique, como o :focus de Go e Rust (o anel do ImGui so aparece pelo teclado)
 pub fn sizedButton(label: [*:0]const u8, w: f32, primary: bool) bool {
     if (primary) {
         ig.igPushStyleColor_Vec4(ig.ImGuiCol_Button, accent[0]);
@@ -90,7 +91,11 @@ pub fn sizedButton(label: [*:0]const u8, w: f32, primary: bool) bool {
     }
     defer if (primary) ig.igPopStyleColor(4);
     const pressed = ig.igButton(label, .{ .x = w, .y = 0 });
-    if (ig.igIsItemFocused()) dialog_button_focused = true;
+    if (dialog_depth > 0 and ig.igIsItemFocused()) {
+        const st = ig.igGetStyle();
+        ig.ImDrawList_AddRect(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(), ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);
+        dialog_button_focused = true;
+    }
     return pressed;
 }
 
@@ -472,8 +477,9 @@ pub fn beginDialog(title: [*:0]const u8, open: ?*bool, flags: c_int) bool {
     ig.igPopStyleVar(1);
     if (shown) dialogHead(title, open);
     // dono 10/12: o anel do foco do ImGui fica a 2 px da borda do botao (colado); no dialogo o dele some e o endDialog
-    // desenha o nosso a ring_gap px (num botao, a borda mais forte dele)
+    // desenha o nosso a ring_gap px (num botao, o sizedButton marca a borda dele)
     if (shown) ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0);
+    if (shown) dialog_depth += 1;
     dialog_button_focused = false;
     return shown;
 }
@@ -517,29 +523,26 @@ pub fn emptyFrame(id: [*:0]const u8, size: ig.ImVec2) void {
 
 pub const ring_gap: f32 = 3; // o anel do foco dos outros itens do dialogo a 3 px da borda deles (dono 10/12)
 
-// o item do dialogo com o foco do teclado e um botao (sizedButton marca no quadro; beginDialog zera)
+// os dialogos abertos agora (de beginDialog ao endDialog): dentro deles o sizedButton com o foco marca a propria borda
+var dialog_depth: u32 = 0;
+// o item do dialogo com o foco e um botao, ja marcado pelo sizedButton (beginDialog zera)
 var dialog_button_focused = false;
 
-// Fim de um dialogo aberto por beginDialog (defer widgets.endDialog()): o foco do teclado no item com o foco (no
-// dialogo ou num filho dele), por cima de tudo, e o EndPopup. Dono 14/12, como as outras 3: o botao com o foco (o padrao
-// ao abrir; Enter o aciona) sem anel, so a propria borda um pouco mais forte (a cor apagada do texto, a TextDisabled);
-// os outros itens, o anel de 2 px na cor do foco a ring_gap px da borda
+// Fim de um dialogo aberto por beginDialog (defer widgets.endDialog()): o anel do foco do teclado num item que nao e
+// botao (no dialogo ou num filho dele), traco de 2 px na cor do foco a ring_gap px da borda, por cima de tudo, e o
+// EndPopup. O botao com o foco ja tem a borda dele (sizedButton, dono 14/12)
 pub fn endDialog() void {
     ig.igPopStyleColor(1);
+    dialog_depth -|= 1;
     var min: ig.ImVec2 = undefined;
     var max: ig.ImVec2 = undefined;
     var clip_min: ig.ImVec2 = undefined;
     var clip_max: ig.ImVec2 = undefined;
-    if (shim_nav_rect(&min, &max, &clip_min, &clip_max)) {
-        const st = ig.igGetStyle();
+    if (!dialog_button_focused and shim_nav_rect(&min, &max, &clip_min, &clip_max)) {
+        const d = px(ring_gap + 2);
         const dl = ig.igGetForegroundDrawList_Nil();
         ig.ImDrawList_PushClipRect(dl, clip_min, clip_max, false);
-        if (dialog_button_focused) {
-            ig.ImDrawList_AddRect(dl, min, max, ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);
-        } else {
-            const d = px(ring_gap + 2);
-            ig.ImDrawList_AddRect(dl, .{ .x = min.x - d, .y = min.y - d }, .{ .x = max.x + d, .y = max.y + d }, ig.igGetColorU32_Col(ig.ImGuiCol_NavCursor, 1), st.*.FrameRounding, px(2), 0);
-        }
+        ig.ImDrawList_AddRect(dl, .{ .x = min.x - d, .y = min.y - d }, .{ .x = max.x + d, .y = max.y + d }, ig.igGetColorU32_Col(ig.ImGuiCol_NavCursor, 1), ig.igGetStyle().*.FrameRounding, px(2), 0);
         ig.ImDrawList_PopClipRect(dl);
     }
     ig.igEndPopup();

@@ -134,8 +134,8 @@ bool shim_table_fitting(ImGuiID id) {
     return false;
 }
 
-// A tabela `id` volta ao estado inicial no proximo BeginTable: as colunas medem de novo (a largura arrastada sai). A
-// tabela escolhida de novo na lista, como nas outras 3 (1.5.3: o ImGui guardava as larguras pelo ID)
+// A tabela `id` volta ao estado inicial no proximo BeginTable: as colunas medem de novo (a largura arrastada sai). Outra
+// tabela ou outro resultado na mesma grade, como nas outras 3 (1.5.3: o ImGui guardava as larguras pelo ID)
 void shim_table_reset(ImGuiID id) {
     ImGuiTable *table = igTableFindByID(id);
     if (table) igTableResetSettings(table);

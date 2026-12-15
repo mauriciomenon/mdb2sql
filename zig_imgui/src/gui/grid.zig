@@ -28,6 +28,7 @@ const termsReportMenu = @import("exporting.zig").termsReportMenu;
 extern fn shim_clipper_range(clipper: *const ig.ImGuiListClipper, start: *c_int, end: *c_int) void;
 extern fn shim_table_scrolls_x(id: ig.ImGuiID) bool;
 extern fn shim_table_fitting(id: ig.ImGuiID) bool;
+extern fn shim_table_reset(id: ig.ImGuiID) void;
 
 var schema_titles: [3][:0]const u8 = .{ "", "", "" }; // titulos da grade do Esquema no idioma da tela
 
@@ -71,6 +72,8 @@ pub const GridSel = struct {
     want_unmark_all: bool = false, // menu da celula: desmarcar todas
     want_export: ?ExportKind = null, // menu da celula: exportar as linhas marcadas (Dados) ou o relatorio (Termos)
     want_copy_hits: bool = false, // menu da grade de Termos: copiar as linhas achadas da tabela
+    // Grade nova (o GridSel volta a .{} com outra tabela ou outro resultado): o drawGrid mede as colunas de novo
+    fresh: bool = true,
 
     // Clique (esquerdo ou direito) na celula: so a selecao muda (refazer o GridSel inteiro mostrava as ocultas de novo)
     pub fn pick(sel: *GridSel, row: usize, col: usize) void {
@@ -151,6 +154,10 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     // pode ficar cortada) e nada sobra embaixo. Dono 09/12: o lugar da barra horizontal fica sempre reservado (sem
     // barra, a faixa dela fica vazia em `under`)
     const table_id = ig.igGetID_Str(id); // antes do BeginTable: dentro dela o id sairia com a semente da tabela
+    // 1.5.3, como as outras 3: outra tabela ou outro resultado mede as colunas de novo (o ImGui guardava pelo ID a
+    // largura arrastada e a 1a medida: o Schema ficava com as da 1a tabela); a pagina, a ordem e o filtro mantem
+    if (sel.fresh) shim_table_reset(table_id);
+    sel.fresh = false;
     const bar_h: f32 = 5; // dono 09/12: a barra horizontal da grade ocupa 5 px (aparecendo ou nao), como nas outras 3
     const strip: f32 = if (shim_table_scrolls_x(table_id)) 0 else bar_h; // sem barra no quadro anterior
     // embaixo fica ao menos o ItemSpacing.y que o EndTable soma: sem ele, com bottom 0 (Schema, SQL, Pesquisa Avancada)

@@ -555,8 +555,9 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // o x sem SetCursorPos: com ele, a caixa que fecha no mesmo quadro (aviso de tela no --capture) dava o assert do ImGui
     try lacks(try between("fn dialogHead(", "pub const ring_gap"), &.{ "igSetCursorPos", "igInvisibleButton" });
     // dono 14/12: o botao com o foco (o padrao, Enter) sem anel, so a propria borda na TextDisabled; os outros itens, o anel
-    try expectOrder("pub fn endDialog(", &.{ "ig.igPopStyleColor(1);", "if (shim_nav_rect(&min, &max, &clip_min, &clip_max)) {", "if (dialog_button_focused) {", "ig.ImDrawList_AddRect(dl, min, max, ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);", "const d = px(ring_gap + 2);", "ig.ImDrawList_AddRect(", "ig.igEndPopup();" });
-    try expectOrder("pub fn sizedButton(", &.{ "const pressed = ig.igButton(label, .{ .x = w, .y = 0 });", "if (ig.igIsItemFocused()) dialog_button_focused = true;", "pub fn beginDialog(", "dialog_button_focused = false;" });
+    // o botao com o foco tambem depois de um clique (o anel do ImGui so aparece pelo teclado), como o :focus de Go e Rust
+    try expectOrder("pub fn endDialog(", &.{ "ig.igPopStyleColor(1);", "dialog_depth -|= 1;", "if (!dialog_button_focused and shim_nav_rect(&min, &max, &clip_min, &clip_max)) {", "const d = px(ring_gap + 2);", "ig.ImDrawList_AddRect(", "ig.igEndPopup();" });
+    try expectOrder("pub fn sizedButton(", &.{ "const pressed = ig.igButton(label, .{ .x = w, .y = 0 });", "if (dialog_depth > 0 and ig.igIsItemFocused()) {", "ig.ImDrawList_AddRect(ig.igGetWindowDrawList(), ig.igGetItemRectMin(), ig.igGetItemRectMax(), ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);", "dialog_button_focused = true;", "pub fn beginDialog(", "if (shown) dialog_depth += 1;", "dialog_button_focused = false;" });
     try expectOrder("pub fn tabItem(", &.{ "ig.ImGuiCol_TabSelected, ig.ImGuiCol_Tab, ig.ImGuiCol_TabDimmed, ig.ImGuiCol_TabDimmedSelected })", "ig.igPushStyleColor_U32(col, 0);", "ig.igBeginTabItem(", "ig.igPopStyleColor(4);" });
     // revisao 07/12 e dono 10/12: o Ctrl+Enter so vale na caixa do SQL; nos 3 campos de uma linha so o Enter sem Ctrl
     // age, como no Go e no Rust (abria o caminho, buscava ou filtrava e ainda rodava o SQL)
@@ -573,8 +574,14 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // carrega na linha embaixo da grade e o Enter na busca da caixa Colunas fecha
     try expectOrder("pub fn drawStatus(", &.{ "const opening = app.slot.busyWith(.open);", "ig.igGetTime() - app.busy_since > dbm.screen.busyShowsAfter(r.kind));", "if (waiting) drawWait(app, right_x - wait_w, gap, opening);" });
     try expectOrder("fn drawWait(", &.{ "ig.igProgressBar(frac,", "if (!opening) return;", "if (button(tr(\"cancel\"))) app.slot.cancel();" });
-    try expectOrder("fn drawData(", &.{ "if (app.data_fresh) {", "shim_table_reset(ig.igGetID_Str(\"##data\"));", "const loading = app.loadingTable(false);", "i18n.fmt(&cb, \"busy_loading\", .{table})", "drawGrid(\"##data\"," });
-    try expectOrder(".select => if (out.err == null) {", &.{ "app.takeTable(&out,", "app.data_fresh = true;" });
+    try expectOrder("fn drawData(", &.{ "const loading = app.loadingTable(false);", "i18n.fmt(&cb, \"busy_loading\", .{table})", "drawGrid(\"##data\"," });
+    // toda grade (Dados, Schema, SQL, Pesquisa Avancada) mede de novo com outra tabela ou resultado: o GridSel volta a .{}
+    try expectOrder("pub fn drawGrid(", &.{ "const table_id = ig.igGetID_Str(id);", "if (sel.fresh) shim_table_reset(table_id);", "sel.fresh = false;", "ig.igBeginTable(id," });
+    try expectOrder(".select => if (out.err == null) {", &.{ "app.clearTable();", "app.takeTable(&out," });
+    try expectOrder("pub fn clearTable(", &.{ "app.data_sel = .{};", "app.schema_sel = .{};" });
+    try expectOrder("pub fn clearTerms(", &.{"app.terms_sel = .{};"});
+    try expectOrder("pub fn clearResult(", &.{"app.result_sel = .{};"});
+    try expectOrder(".terms_page => if (out.err == null) {", &.{"app.terms_sel = .{};"});
     try expectOrder("fn drawTermsResult(", &.{"if (app.loadingTable(true)) |table| i18n.fmt(&rlb, \"busy_loading\", .{table})"});
     try expectOrder("\"##colfilter\"", &.{ "ig.ImGuiInputTextFlags_EnterReturnsTrue", "or dialogKeyClose() or search_enter) ig.igCloseCurrentPopup();" });
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "busy_elapsed") == null);

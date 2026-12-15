@@ -28,8 +28,6 @@ const GridSel = grid.GridSel;
 const Marking = grid.Marking;
 const drawGrid = grid.drawGrid;
 
-extern fn shim_table_reset(id: ig.ImGuiID) void;
-
 pub fn drawData(app: *App) void {
     const index = app.selected orelse return ig.igTextDisabled("%s", tr("select_table").ptr);
     const name = app.db.table_names[index];
@@ -39,12 +37,6 @@ pub fn drawData(app: *App) void {
     defer ig.igPopID();
     ig.igPushID_StrStr(name.ptr, name.ptr + name.len);
     defer ig.igPopID();
-    // 1.5.3, como as outras 3: a tabela escolhida de novo na lista mede de novo (o ImGui guardava a largura arrastada da
-    // ultima vez pelo ID); a pagina, a ordem e o filtro mantem as larguras
-    if (app.data_fresh) {
-        app.data_fresh = false;
-        shim_table_reset(ig.igGetID_Str("##data"));
-    }
 
     // a busca ocupa o que sobra da linha depois do seletor e (em "Tabela atual") de Linhas e Colunas; minimo de
     // 8 letras. Janela estreita (720 px): Linhas e Colunas descem, depois o seletor (nada cortado)

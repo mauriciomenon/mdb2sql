@@ -203,7 +203,6 @@ pub fn apply(app: *App, result: worker.Out) void {
         .select => if (out.err == null) {
             app.clearTable();
             app.takeTable(&out, zstr(&app.slot.req.search));
-            app.data_fresh = true;
         },
         .search_all => {
             // termo apagado ou trocado, outro escopo, tabela ou arquivo: resultado velho (ou o Cancelar dele) some
