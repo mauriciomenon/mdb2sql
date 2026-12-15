@@ -78,10 +78,12 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
   several columns add up (AND) and show as removable chips. With the search or a filter on, exporting the current
   table asks: the whole table or only the rows found.
 - Columns: one checkbox per column, a field to filter the list; "Show all" and "Hide all" act on the
-  listed columns only, and one column always stays visible. Right-click a Data column header: Size column to fit,
-  Size all columns to fit, Hide this column, Columns, Show all columns, then the columns with a check mark (a
-  click shows or hides one; the last visible one stays). Dragging the right edge of a header resizes the column in
-  every grid; in Data, fit returns it to its content.
+  listed columns only, and one column always stays visible. Right-click a column header in any grid (Data, Schema,
+  SQL, Advanced Search; the same menu in the 4 versions): Size column to fit, Size all columns to fit, Hide this
+  column, Columns, Show all columns, then the columns with a check mark (a click shows or hides one; the last visible
+  one stays). Dragging the right edge of a header resizes the column; fit returns it to its content. Each grid keeps
+  its hidden columns and widths until it shows another table or result; the status bar counts those of the grid on
+  screen.
   Hidden columns and widths last while the table is open.
 - Status bar: the last message, or the last unread error or warning while the log is collapsed (click: opens
   the log; right-click > Copy, in a menu that opens above the click, inside the window), and the reader used

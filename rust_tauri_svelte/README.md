@@ -129,11 +129,12 @@ the export read the tables still missing first.
 - **Columns**: check and uncheck columns (search by name at the top, boxes in a grid that follows the window).
   **Show all** and **Hide all** act on the listed columns (with a search, only on them). The status bar shows "N hidden
   columns". The search looks at every column and the export carries all of them.
-- **Right-click on a column title** (as the Dear ImGui menu of the Zig version): **Size column to fit** / **Size all
-  columns to fit** in every grid (dragging the right edge of the title changes the width; fitting brings back room for
-  the name and the values). In the Data tab also **Hide this column**, **Columns**, **Show all columns** and the
-  list of columns with a check: a click toggles (the menu stays open to change several) and the last visible one does
-  not leave. Hidden columns and widths hold for the open table while it is open.
+- **Right-click on a column title**, in every grid (Data, Schema, SQL, Advanced Search; the same menu in the 4
+  versions): **Size column to fit** / **Size all columns to fit** (dragging the right edge of the title changes the
+  width; fitting brings back room for the name and the values), **Hide this column**, **Columns**, **Show all
+  columns** and the list of columns with a check: a click toggles and the last visible one does not leave. Each grid
+  keeps its hidden columns and widths until it shows another table or result; the status bar counts the hidden
+  columns of the grid on screen.
 - **Filter by this value** (right-click a cell of the Data tab): column = exact value in the database query
   (`WHERE "column" = ?`; an empty NULL cell becomes `IS NULL`). Several filters add up (AND); the active ones show above
   the grid (`Filter: SIGLA = 'U9A' x`) with **Clear filters**. Filters and search hold together.

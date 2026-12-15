@@ -48,6 +48,14 @@ The four versions look the same:
 - Zig waits as the other three: opening a file shows "Opening: {file}", the bar and Cancel at once (it was after
   0.15 s); the other jobs show only the bar after 1 s, beside the usual message, without the seconds and without Cancel;
   "Loading {table}" shows in the line under the grid and "Searching all tables" in the line of the All tables list.
+- Every grid (Data, Schema, SQL, Advanced Search) has the same column title menu in the four versions: Size column to
+  fit, Size all columns to fit, Hide this column, Columns, Show all columns and the list of columns. Each grid keeps its
+  hidden columns and dragged widths until it shows another table or result, and the status bar counts the hidden
+  columns of the grid on screen (Go had the menu only in Data; Rust hid columns only in Data, Python in Data and SQL;
+  the Zig Schema had the Dear ImGui menu, in English).
+- Python: a dialog opens with the focus on its default button, and the stronger border follows the focus.
+- Zig: Schema, SQL and Advanced Search measure their columns again for another table or result (they kept the widths
+  of the first one); the focused dialog button keeps its border after a mouse click.
 
 SQL tab:
 - Before a query runs, the result area shows the empty grid frame, as wide as the SQL box.

@@ -133,9 +133,11 @@ as `Loading <table>` in the line under the grid.
   column by name (every word, any order, no case or accents; Enter closes), `<n> of <m> visible`, **Show all**,
   **Hide all** (with text in the find box they act only on the columns listed) and **Close** (the default, with the
   keyboard focus; 420 to 900 px at the screen scale).
-  Right-click a column header: **Size column to fit**, **Size all columns to fit**, **Hide this column**,
-  **Columns**, **Show all columns** (disabled with no hidden column) and the list of columns with a check mark (a click shows or hides it; the menu stays open). The last visible column
-  cannot be hidden. Hidden columns last while the table is open, are not saved, and are still searched and exported.
+  Right-click a column header, in every grid (Data, Schema, SQL, Advanced Search; the same menu in the 4 versions):
+  **Size column to fit**, **Size all columns to fit**, **Hide this column**, **Columns**, **Show all columns**
+  (disabled with no hidden column) and the list of columns with a check mark (a click shows or hides it). The last
+  visible column cannot be hidden. Each grid keeps its hidden columns and widths until it shows another table or
+  result; they are not saved, and are still searched and exported; the status bar counts those of the grid on screen.
 - **Filter by this value** (right-click a cell of the Data tab): exact `column = value` filter in the database
   query; several add up (AND) and combine with the search; each is a button above the grid (click to remove).
 - **Marked rows** (Data tab): the first grid column is a narrow box per row (tip `Mark rows`); its click, Space on the

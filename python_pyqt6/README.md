@@ -97,10 +97,11 @@ Tabs:
   - **Columns**: check boxes in a grid that follows the dialog width (1 to 6 per row,
     4 at the default window size), a filter field on top with "N of M visible" at its right, "Show all" / "Hide all" (only the columns the filter
     shows) and "Close"; each change applies at once; one column always stays visible. With several boxes selected,
-    checking one checks them all. Right-click on a column header: "Size column to fit", "Size all columns to fit",
-    "Hide this column", "Columns", "Show all columns" (only with a hidden column) and the list of the columns
-    with a check mark. The right end of the status bar shows "N hidden columns". Hidden columns last until another
-    table or file is selected. Search still looks at every column and exports still write every column.
+    checking one checks them all. Right-click on a column header, in every grid (Data, Schema, SQL, Advanced Search;
+    the same menu in the 4 versions): "Size column to fit", "Size all columns to fit", "Hide this column",
+    "Columns", "Show all columns" (only with a hidden column) and the list of the columns with a check mark. The
+    right end of the status bar shows "N hidden columns" of the grid on screen. Each grid keeps its hidden columns
+    until it shows another table or result. Search still looks at every column and exports still write every column.
   - **Filter by this value** (right-click on a cell, or Edit menu): only the rows where that column has exactly that
     value (an empty NULL cell filters `IS NULL`), in the database query. Several filters add up (AND) and combine
     with the search. Each active filter is a button in a line above the grid (`SUBNAM = 'U02' ×`, click to remove
