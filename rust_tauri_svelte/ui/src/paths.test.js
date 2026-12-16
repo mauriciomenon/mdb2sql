@@ -50,11 +50,13 @@ test('save dialog starts in the folder of the open file, else in the last folder
 });
 
 // revisao 16/12: o mesmo arquivo (F5) pelo texto do caminho, como Python, Go e Zig
+// PR 35: vale o sistema (Windows: sem caixa e / igual a \), nao o formato do caminho
 test('the same file: a Windows path without case and with / as \\, any other path exact', () => {
   assert.deepEqual(
-    [samePath('C:\\Dados\\A.db', 'c:/dados/a.db'), samePath('\\\\srv\\x\\a.db', '//SRV/x/a.db'), samePath('/d/A.db', '/d/a.db'), samePath('C:\\d\\a.db', 'C:\\d\\b.db')],
-    [true, true, false, false],
+    [samePath('C:\\Dados\\A.db', 'c:/dados/a.db', true), samePath('\\\\srv\\x\\a.db', '//SRV/x/a.db', true), samePath('/d/A.db', '/d/a.db', true), samePath('C:\\d\\a.db', 'C:\\d\\b.db', true)],
+    [true, true, true, false],
   );
+  assert.deepEqual([samePath('C:\\Dados\\A.db', 'c:/dados/a.db', false), samePath('//SRV/x/a.db', '//srv/x/a.db', false), samePath('/d/a.db', '/d/a.db', false)], [false, false, true]);
 });
 
 test('paths split and join on Windows and Unix separators', () => {

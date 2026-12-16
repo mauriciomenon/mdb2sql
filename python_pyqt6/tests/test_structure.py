@@ -9,7 +9,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # 1.5.2 (dono 13/12, "deixe as linhas pouco acima disso"): a base e a contagem do fecho da 1.5.2; 1.5.3: src +27, testes +13
 # 1.5.4: a base e a contagem do fecho da 1.5.3 (f656dfd, publicada 15/12)
 BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
-CAPS = {key: n * 103 // 100 for key, n in BASE.items()}
+# e o que os consertos da revisao do PR 35 somaram aos testes (falha da tabela da tela, menus depois dela, A, B e A)
+MORE = {"tests": 19}
+CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 
 def lines(paths) -> int:

@@ -3114,8 +3114,10 @@ describe('App IPC flow', () => {
   });
 
   // review 16/12: the same file (F5) by its path text, as Python, Zig and Go SamePath
+  // PR 35: the system decides (Windows: without case and / as \), not the shape of the path
   it('the same file: a Windows path without case and with / as \\, any other path exact', () => {
-    expect([samePath('C:\\Dados\\A.db', 'c:/dados/a.db'), samePath('\\\\srv\\x\\a.db', '//SRV/x/a.db'), samePath('/d/A.db', '/d/a.db'), samePath('C:\\d\\a.db', 'C:\\d\\b.db')]).toEqual([true, true, false, false]);
+    expect([samePath('C:\\Dados\\A.db', 'c:/dados/a.db', true), samePath('\\\\srv\\x\\a.db', '//SRV/x/a.db', true), samePath('/d/A.db', '/d/a.db', true), samePath('C:\\d\\a.db', 'C:\\d\\b.db', true)]).toEqual([true, true, true, false]);
+    expect([samePath('C:\\Dados\\A.db', 'c:/dados/a.db', false), samePath('//SRV/x/a.db', '//srv/x/a.db', false), samePath('/d/a.db', '/d/a.db', false)]).toEqual([false, false, true]);
   });
 
   it('formats a row as TAB-separated text that pastes right in Excel', () => {

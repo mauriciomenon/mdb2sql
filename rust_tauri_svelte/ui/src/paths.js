@@ -8,11 +8,12 @@ function lastSeparator(path) {
 // o caminho digitado sem os espacos e sem as aspas do "Copiar como caminho" do Windows, como no Python
 export const typedPath = (text) => text.trim().replace(/^"+|"+$/g, '');
 
-// o mesmo arquivo pelo texto do caminho (o arquivo aberto de novo e o F5), como Python, Go e Zig: caminho do Windows
-// (C:\ ou \\servidor) sem caixa e com / igual a \, qualquer outro exato (revisao 16/12: c:/d/a.db e C:\D\A.db comecavam limpos)
-const windowsPath = /^([a-z]:[\\/]|[\\/]{2}[^\\/])/i;
+// o mesmo arquivo pelo texto do caminho (o arquivo aberto de novo e o F5), como Python, Go e Zig: no Windows sem caixa
+// e com / igual a \, nos outros sistemas exato (revisao 16/12: c:/d/a.db e C:\D\A.db comecavam limpos; PR 35: vale o
+// sistema, nao o formato do caminho, como nas outras 3)
 const windowsForm = (p) => p.replace(/\//g, '\\').toLowerCase();
-export const samePath = (a, b) => (windowsPath.test(a) && windowsPath.test(b) ? windowsForm(a) === windowsForm(b) : a === b);
+export const samePath = (a, b, windows = /Windows/.test(globalThis.navigator?.userAgent ?? '')) =>
+  windows ? windowsForm(a) === windowsForm(b) : a === b;
 
 // pasta de um caminho de arquivo ('' se nao tem pasta)
 export function dirOf(path) {
