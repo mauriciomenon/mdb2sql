@@ -176,9 +176,9 @@ describe('dialog layout in Edge', () => {
     // the varredura of 01/12: at 720 the Save of the result actions went past the right edge and the tab scrolled sideways
     const right = Math.max(...[...document.querySelectorAll('.terms-actions button')].map((b) => b.getBoundingClientRect().right));
     const sideways = terms.scrollWidth > terms.clientWidth || right > terms.getBoundingClientRect().right + 0.5;
-    // 1.5.0: the long label is one line at 1264 and, when it wraps in a narrow window, stays above the box
+    // 1.5.0: the label is one line at 1264 (owner 16/12 14h: in its 29 px box) and, when it wraps in a narrow window, stays above the box
     const label = document.querySelector('.terms-label').getBoundingClientRect();
-    const labelBad = label.bottom > document.querySelector('.terms-text').getBoundingClientRect().top + 0.5 || (width === 1264 && label.height > 20.5);
+    const labelBad = label.bottom > document.querySelector('.terms-text').getBoundingClientRect().top + 0.5 || (width === 1264 && label.height > 29.5);
     await page.viewport(1280, 800);
     expect([below.filter((d) => d > 0.5), sideways, labelBad]).toEqual([[], false, false]);
   });
@@ -196,10 +196,21 @@ describe('dialog layout in Edge', () => {
     const muted = ['.terms-help', '.terms-rules'].map((s) => getComputedStyle(document.querySelector(s)).color);
     const hit = document.elementFromPoint(rules.left + 10, rules.top + 10) === document.querySelector('.terms-text');
     const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), help.right <= head.right, box.top >= head.bottom, rules.left > box.left && rules.top > box.top, hit, muted];
+    // owner 16/12 14h: the label in a field box as high as the pair (its border, the 14 px text in normal weight); the ?
+    // a 19 px circle (1lh), muted, in the thin mark color under the mouse; 14h10: the two blocks side by side, one width
+    const [label, circle, first, second] = ['.terms-label', '.terms-how svg', '.terms-rule', '.terms-rule + .terms-rule'].map((s) => document.querySelector(s).getBoundingClientRect());
+    const ls = getComputedStyle(document.querySelector('.terms-label'));
+    const look = [Math.round(label.height), Math.round(pair.height), ls.borderTopColor, ls.fontSize, getComputedStyle(document.querySelector('.terms-rules')).fontWeight, Math.round(circle.width), Math.round(circle.height)];
+    // nothing cut at 1264 in the 3 languages (inside the border and the 4 px padding of the frame); the 720 window cuts
+    const cut = [...document.querySelectorAll('.terms-rule > *')].some((e) => e.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right - 5 + 0.5);
+    const sides = [Math.round(first.top) === Math.round(second.top), Math.abs(first.width - second.width) < 1, second.left > first.right, cut === (width === 720)];
+    await userEvent.hover(document.querySelector('.terms-how'));
+    const hovered = getComputedStyle(document.querySelector('.terms-how')).color;
+    await userEvent.unhover(document.querySelector('.terms-how'));
     fireEvent.click(screen.getByRole('button', { name: t('terms.how') }));
     const found = problems(await dialog(t('terms.how')));
     await page.viewport(1280, 800);
-    expect([shape, found]).toEqual([[width > 720, 0, true, true, true, true, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)']], []]);
+    expect([shape, found, look, sides, hovered]).toEqual([[width > 720, 0, true, true, true, true, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)']], [], [29, 29, 'rgb(134, 144, 160)', '14px', '400', 19, 19], [true, true, true, true], 'rgb(26, 95, 180)']);
   });
 
   // owner 16/12 (request 100): the way back to the All tables list sits inside the search box at the right, left of its

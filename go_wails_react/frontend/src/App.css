@@ -135,10 +135,12 @@ h2 {
   overflow-wrap: anywhere;
 }
 
-/* the sizes of the Zig version (owner 26/11; the font stays): buttons and fields 29 px high with the border */
+/* the sizes of the Zig version (owner 26/11; the font stays): buttons and fields 29 px high with the border; .read-field: a
+   text in the box of a field that takes no input (owner 16/12 14h: the label of the Advanced Search) */
 button,
 select,
-input {
+input,
+.read-field {
   font: inherit;
   line-height: 19px;
   color: inherit;

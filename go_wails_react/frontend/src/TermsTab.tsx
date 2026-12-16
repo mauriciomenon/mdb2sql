@@ -167,9 +167,11 @@ export function TermsTab({ app }: { app: AppCtx }) {
       {view === 'terms' && (
         <div className="terms">
           {/* owner 16/12 (request 102): the label, Exact | Contains (the scope pair of the Data tab; the mode of this
-              search, the state Preferences... shows), and at the right the help and the ? of "How the search compares" */}
+              search, the state Preferences... shows), and at the right the help and the ? of "How the search compares";
+              14h: the label in the box of a field that takes no input (.read-field), the ? the classic help circle (the
+              SVG of Rust) */}
           <div className="terms-head">
-            <label className="terms-label" htmlFor="terms-text">
+            <label className="terms-label read-field" htmlFor="terms-text">
               {t('terms.label')}
             </label>
             <div className="tabs" role="radiogroup" aria-label={t('menu.termMatch')} title={t('terms.matchTip')}>
@@ -182,12 +184,15 @@ export function TermsTab({ app }: { app: AppCtx }) {
             <span className="terms-help">
               {t('terms.help')}
               <button className="terms-how" aria-label={t('terms.how')} title={t('terms.how')} onClick={() => setHowOpen(true)}>
-                <span aria-hidden="true">?</span>
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <circle cx="8" cy="8" r="7" />
+                  <path d="M6 6.2a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.3v.6M8 11.8v.01" />
+                </svg>
               </button>
             </span>
           </div>
-          {/* the empty box shows the rule and 3 examples of each mode, the chosen one on top, as a placeholder: in the
-              hint tone, gone with text, no click (the box takes it) */}
+          {/* the empty box shows the rule and 3 examples of each mode, side by side (owner 16/12 14h10), the chosen one at
+              the left, as a placeholder: in the hint tone, gone with text, no click (the box takes it) */}
           <div className="terms-box" style={{ flexGrow: termsShare[0] }}>
             <textarea
               id="terms-text"

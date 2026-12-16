@@ -2551,9 +2551,9 @@ describe('App IPC flow', () => {
     // the empty box shows the rule and examples of each mode, the saved one (Contains here) on top; Search has no lone
     // "Enter" tip
     expect(screen.getByText('Search terms')).toBeInTheDocument();
-    expect(document.querySelector('.terms-rule').firstElementChild.textContent).toBe('Contains: one term per line; finds the cell that contains the term');
+    expect(document.querySelector('.terms-rule').firstElementChild.textContent).toBe('Contains: the cell contains the term');
     expect(translate('pt-BR', 'terms.label')).toBe('Termos para pesquisa');
-    expect(translate('pt-BR', 'terms.ruleWhole')).toBe('Exato: um termo por linha; acha a célula inteira igual ao termo');
+    expect(translate('pt-BR', 'terms.ruleWhole')).toBe('Exato: a célula inteira é igual ao termo');
     expect(screen.getByRole('button', { name: 'Search' })).not.toHaveAttribute('title');
     expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Exact', 'Contains']); // the mode beside the label; no Current table | All tables in the tab
     fireEvent.change(box, { target: { value: 'TENSAO\n  pntnam \n\nU9A\ntensao\n - ' } });
@@ -2765,6 +2765,12 @@ describe('App IPC flow', () => {
     const mode = within(head).getByRole('radiogroup', { name: 'Term matching' });
     expect([head.firstElementChild.textContent, mode.className, mode.title, ...within(mode).getAllByRole('radio').map((r) => `${r.textContent} ${r.getAttribute('aria-checked')}`)]).toEqual(['Search terms', 'tabs', en('terms.matchTip'), 'Exact true', 'Contains false']);
     expect([head.querySelector('.terms-help').firstChild.textContent, within(head).getByRole('button', { name: 'How the search compares' }).title]).toEqual(['One term per line; Ctrl+Enter new line', 'How the search compares']);
+    // owner 16/12 14h: the label in the box of a field that takes no input (the rule of the app's fields), the ? the
+    // classic help circle with the question mark (the SVG of Rust), line high, the thin mark color under the mouse and focus
+    const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    const how = within(head).getByRole('button', { name: 'How the search compares' });
+    expect([head.firstElementChild.className, !!how.querySelector('svg circle[r="7"]'), how.querySelector('svg path').getAttribute('d')]).toEqual(['terms-label read-field', true, 'M6 6.2a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.3v.6M8 11.8v.01']);
+    expect([css.includes('\nbutton,\nselect,\ninput,\n.read-field {\n  font: inherit;\n  line-height: 19px;'), /\n\.terms-how svg \{\n {2}width: 1lh;\n {2}height: 1lh;/.test(css), css.includes('\n.terms-how:is(:hover, :focus-visible) {\n  color: var(--mark);\n}')]).toEqual([true, true, true]);
     fireEvent.click(within(mode).getByRole('radio', { name: 'Contains' }));
     fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
     const prefs = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
@@ -2778,7 +2784,8 @@ describe('App IPC flow', () => {
   });
 
   // owner 16/12 (request 102): the empty box shows, in the hint tone, the rule and 3 examples of each mode in 3 columns,
-  // the chosen mode on top; they go when the box has text, as a placeholder, and take no click
+  // the chosen mode first; they go when the box has text, as a placeholder, and take no click. 14h: only the mode and its
+  // short rule, two or more cells found and not found; 14h10: the two side by side, of one width, in normal weight
   it('shows the rules of both modes in the empty terms box, the chosen one on top, and hides them with text', async () => {
     render(<App />);
     openDefault();
@@ -2787,8 +2794,8 @@ describe('App IPC flow', () => {
     const box = screen.getByLabelText('Advanced Search');
     const rules = () => [...document.querySelectorAll('.terms-rule')].map((b) => [...b.children].map((c) => c.textContent));
     expect(rules()).toEqual([
-      ['Exact: one term per line; finds the cell equal to the whole term', 'ABC-123', 'finds: ABC-123, abc-123', 'does not find: ABC-1234', 'ação', 'finds: Ação, ACAO', 'does not find: reação', '1045,50', 'finds: 1045,50, 1045.5', 'does not find: 1045,5 (text)'],
-      ['Contains: one term per line; finds the cell that contains the term', 'ABC', 'finds: ABC-123, xabcx', 'does not find: AB-C', 'ação', 'finds: Reação, ACAO 1', 'does not find: aça', '45,5', 'finds: 1045,50', 'does not find: 4,55'],
+      ['Exact: the whole cell equals the term', 'ABC-123', 'finds: ABC-123, abc-123', 'does not find: ABC-1234, ABC 123', 'ação', 'finds: Ação, ACAO', 'does not find: reação, ações', '1.234,5', 'finds: 1234.5, 1234.50', 'does not find: 1234, 1234.5 (text)'],
+      ['Contains: the cell contains the term', 'ABC', 'finds: ABC-123, xabcx', 'does not find: AB-C, A BC', 'ação', 'finds: Reação, ACAO 1', 'does not find: aça, ações', '45.5', 'finds: 1045.50, 45.55', 'does not find: 4.55, 455'],
     ]);
     expect([box.getAttribute('placeholder'), box.getAttribute('aria-describedby'), document.querySelector('.terms-rules').getAttribute('aria-hidden')]).toEqual([null, 'terms-rules', 'true']);
     fireEvent.click(within(document.querySelector('.terms-head')).getByRole('radio', { name: 'Contains' }));
@@ -2799,7 +2806,7 @@ describe('App IPC flow', () => {
     expect(rules()).toHaveLength(2);
     const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = css.match(/\n\.terms-rules \{([^}]*)\}/)?.[1] ?? '';
-    expect(['pointer-events: none;', 'color: var(--muted);'].map((d) => rule.includes(d))).toEqual([true, true]);
+    expect(['pointer-events: none;', 'color: var(--muted);', 'grid-template-columns: repeat(2, minmax(0, 1fr));', 'font-weight: normal;'].map((d) => rule.includes(d))).toEqual([true, true, true, true]);
   });
 
   // owner 16/12 (request 102): the ? of the label line opens "How the search compares": the tip of the modes, the 6
@@ -2813,7 +2820,7 @@ describe('App IPC flow', () => {
     const dialog = screen.getByRole('dialog', { name: 'How the search compares' });
     const texts = (sel) => [...dialog.querySelectorAll(sel)].map((c) => c.textContent);
     expect([texts('p'), texts('th'), texts('tbody tr').length, texts('tbody tr:nth-child(3) td'), texts('tbody tr:nth-child(4) td'), texts('li')]).toEqual([
-      [en('terms.matchTip')], ['Mode', 'Term', 'Finds', 'Does not find'], 6, ['Exact', '1045,50', '1045,50, 1045.5', '1045,5 (text)'], ['Contains', 'ABC', 'ABC-123, xabcx', 'AB-C'],
+      [en('terms.matchTip')], ['Mode', 'Term', 'Finds', 'Does not find'], 6, ['Exact', '1.234,5', '1234.5, 1234.50', '1234, 1234.5 (text)'], ['Contains', 'ABC', 'ABC-123, xabcx', 'AB-C, A BC'],
       [en('terms.howLines'), en('terms.howIgnored'), en('terms.howNumbers'), en('terms.howWhere')],
     ]);
     expect([closeButton(dialog), document.querySelector('main.content').hasAttribute('inert')]).toEqual([document.activeElement, true]);
@@ -3392,15 +3399,22 @@ describe('language catalogs', () => {
     expect(['terms.whole', 'terms.contains', 'terms.label', 'terms.help', 'terms.how', 'terms.finds', 'terms.misses', 'search.back'].map(all)).toEqual([
       ['Exact', 'Exato', 'Exacto'], ['Contains', 'Contém', 'Contiene'], ['Search terms', 'Termos para pesquisa', 'Términos de búsqueda'],
       ['One term per line; Ctrl+Enter new line', 'Um termo por linha; Ctrl+Enter nova linha', 'Un término por línea; Ctrl+Enter nueva línea'],
-      ['How the search compares', 'Como a pesquisa compara', 'Cómo compara la búsqueda'], ['finds:', 'acha:', 'encuentra:'], ['does not find:', 'não acha:', 'no encuentra:'],
+      ['How the search compares', 'Como a pesquisa compara', 'Cómo compara la búsqueda'], ['finds:', 'encontra:', 'encuentra:'], ['does not find:', 'não encontra:', 'no encuentra:'],
       ['Back to the list of all tables', 'Voltar à lista de todas as tabelas', 'Volver a la lista de todas las tablas'],
     ]);
-    expect(['terms.matchTip', 'terms.ruleWhole', 'terms.ruleContains'].map(all)).toEqual([
+    // owner 16/12 14h (the texts of Rust, 4d68aa4): the mode and its short rule (one term per line stays in the help),
+    // encontra / não encontra, never acha
+    expect(['terms.matchTip', 'terms.ruleWhole', 'terms.ruleContains', 'terms.colFinds', 'terms.colMisses', 'terms.howLines', 'terms.howNumbers'].map(all)).toEqual([
       ['Exact: the whole cell equals the term. Contains: the cell contains the term. Case, accents and spaces at the ends do not count.', 'Exato: a célula inteira é igual ao termo. Contém: a célula contém o termo. Maiúsculas, acentos e espaços nas pontas não contam.', 'Exacto: la celda entera es igual al término. Contiene: la celda contiene el término. Mayúsculas, acentos y espacios en los extremos no cuentan.'],
-      ['Exact: one term per line; finds the cell equal to the whole term', 'Exato: um termo por linha; acha a célula inteira igual ao termo', 'Exacto: un término por línea; encuentra la celda igual al término entero'],
-      ['Contains: one term per line; finds the cell that contains the term', 'Contém: um termo por linha; acha a célula que contém o termo', 'Contiene: un término por línea; encuentra la celda que contiene el término'],
+      ['Exact: the whole cell equals the term', 'Exato: a célula inteira é igual ao termo', 'Exacto: la celda entera es igual al término'],
+      ['Contains: the cell contains the term', 'Contém: a célula contém o termo', 'Contiene: la celda contiene el término'],
+      ['Finds', 'Encontra', 'Encuentra'], ['Does not find', 'Não encontra', 'No encuentra'],
+      ['Each line of the box is a term; case, accents and spaces at the ends do not count.', 'Cada linha da caixa é um termo; maiúsculas, acentos e espaços nas pontas não contam.', 'Cada línea del cuadro es un término; mayúsculas, acentos y espacios en los extremos no cuentan.'],
+      ['Exact with a number: the term counts as a number in numeric columns (1.234,5 and 1,234.5 = 1234.5); text columns compare the text.', 'Exato com número: o termo vale como número nas colunas numéricas (1.234,5 e 1,234.5 = 1234,5); nas colunas de texto, compara o texto.', 'Exacto con número: el término vale como número en las columnas numéricas (1.234,5 y 1,234.5 = 1234,5); en las columnas de texto, compara el texto.'],
     ]);
-    expect(Object.values(CATALOGS.en).join('\n')).not.toMatch(/Whole value/);
+    expect([Object.values(CATALOGS.en).join('\n'), Object.values(CATALOGS['pt-BR']).join('\n')].join('\n')).not.toMatch(/Whole value|\bacha\b/);
+    // two or more cells found and not found in each example (owner 14h)
+    expect(Object.values(TERM_EXAMPLES).flat().map(([, finds, miss]) => Math.min(finds.split(', ').length, miss.split(', ').length) >= 2)).toEqual(Array(6).fill(true));
   });
 
   // static lints of App.tsx (the 2 tests below): every branch, also the error texts no test reaches; the screen itself is

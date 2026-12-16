@@ -28,12 +28,14 @@ export const TYPING_PAUSE = 300; // ms without typing before the table list filt
 export const THEMES: Theme[] = ['system', 'light', 'dark'];
 export const SCOPES: Scope[] = ['table', 'all'];
 export const MATCHES: Match[] = ['whole', 'contains'];
-// the examples of the empty terms box and of "How the search compares" (owner 16/12, request 102): data, the same in the
-// 3 languages, true in the engine (backend/terms.go): [term, cells it finds, cell it does not find, that cell is text].
-// Exact reads a number-like TERM as a number for the numeric columns (1045.5 is such a cell); a text column is text
+// the examples of the empty terms box and of "How the search compares" (owner 16/12, request 102; 14h: two or more
+// found and not found): data, the same in the 3 languages and the 4 versions (Rust grid.js), true in the engine
+// (backend/terms.go): [term, cells it finds, cells it does not find, the last of those is a text cell (its mark closes
+// the list)]. Exact reads a number-like TERM as a number for the numeric columns (1234.5, 1234.50 and 1234 are such
+// cells); a text column is text
 export const TERM_EXAMPLES: Record<Match, [string, string, string, boolean?][]> = {
-  whole: [['ABC-123', 'ABC-123, abc-123', 'ABC-1234'], ['ação', 'Ação, ACAO', 'reação'], ['1045,50', '1045,50, 1045.5', '1045,5', true]],
-  contains: [['ABC', 'ABC-123, xabcx', 'AB-C'], ['ação', 'Reação, ACAO 1', 'aça'], ['45,5', '1045,50', '4,55']],
+  whole: [['ABC-123', 'ABC-123, abc-123', 'ABC-1234, ABC 123'], ['ação', 'Ação, ACAO', 'reação, ações'], ['1.234,5', '1234.5, 1234.50', '1234, 1234.5', true]],
+  contains: [['ABC', 'ABC-123, xabcx', 'AB-C, A BC'], ['ação', 'Reação, ACAO 1', 'aça, ações'], ['45.5', '1045.50, 45.55', '4.55, 455']],
 };
 export const missText = (miss: string, text: boolean | undefined, t: T) => (text ? t('terms.textCell', miss) : miss);
 export const VIEWS: View[] = ['data', 'schema', 'sql', 'terms']; // tab order
