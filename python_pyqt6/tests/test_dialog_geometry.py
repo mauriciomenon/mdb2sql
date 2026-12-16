@@ -210,6 +210,8 @@ def test_advanced_search_fits_the_1280_window_and_wraps_at_720(qtbot, real_font)
             assert all(a.bottom() < b.top() for a, b in zip(boxes, boxes[1:])), (width, boxes)  # nada sobreposto
             # pedido 102: a ajuda e o ? da linha do rotulo descem de linha na estreita, nada cortado
             assert all(w.mapTo(view, QPoint(w.width(), 0)).x() <= view.width() for w in (win.terms_help, win.terms_help_button)), width
+            # dono 16/12 14h, na letra do exe: o ? de 19 px (o 1lh do Go e do Rust) e o rotulo na caixa de 29 px do par
+            assert sys.platform != "win32" or (win.terms_help_button.width(), win.terms_help_button.height(), win.terms_label.height()) == (19, 19, 29)
     finally:
         QApplication.setStyle(style)
 

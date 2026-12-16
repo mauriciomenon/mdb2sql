@@ -31,12 +31,13 @@ from ui.widgets import BreakableLabel, FaintLine, breakable, selectable
 MARGIN, GAP = 20, 8
 # preferencias da Pesquisa Avancada (BRIEF 22): comparacao, onde pesquisar e as linhas que nao viram termo
 TERMS_DEFAULTS = {"match": "whole", "scope": "all", "ignore_blank": True, "ignore_dash": True}
-# pedido 102 (dono 16/12): os exemplos da dica da caixa vazia e do dialogo do ?, dados iguais nos 3 idiomas: (modo,
-# termo, acha, nao acha), {text} = o "(texto)" do idioma. test_terms confere cada um no motor (o 1045.5 achado e o de
-# uma coluna numerica; os outros valores, de colunas de texto)
-EXAMPLES = (("whole", "ABC-123", "ABC-123, abc-123", "ABC-1234"), ("whole", "ação", "Ação, ACAO", "reação"),
-            ("whole", "1045,50", "1045,50, 1045.5", "1045,5 {text}"), ("contains", "ABC", "ABC-123, xabcx", "AB-C"),
-            ("contains", "ação", "Reação, ACAO 1", "aça"), ("contains", "45,5", "1045,50", "4,55"))
+# pedido 102 (dono 16/12; as 14h: dois ou mais em encontra e em nao encontra): os exemplos da dica da caixa vazia e do
+# dialogo do ?, dados iguais nos 3 idiomas e nas 4 versoes (os do Rust, grid.js): (modo, termo, encontra, nao
+# encontra), {text} = o "(texto)" do idioma. test_terms confere cada um no motor (no do numero, 1234.5, 1234.50 e 1234
+# sao celulas de coluna numerica; a de {text} e os outros valores, de coluna de texto)
+EXAMPLES = (("whole", "ABC-123", "ABC-123, abc-123", "ABC-1234, ABC 123"), ("whole", "ação", "Ação, ACAO", "reação, ações"),
+            ("whole", "1.234,5", "1234.5, 1234.50", "1234, 1234.5 {text}"), ("contains", "ABC", "ABC-123, xabcx", "AB-C, A BC"),
+            ("contains", "ação", "Reação, ACAO 1", "aça, ações"), ("contains", "45.5", "1045.50, 45.55", "4.55, 455"))
 # botao em destaque (a acao principal da area: Pesquisar, Salvar, Copiar dos nao encontrados), na cor de destaque;
 # nunca num dialogo
 # !T: The windows11 style draws a default QPushButton almost like the others, so the emphasis is a style sheet
@@ -368,11 +369,12 @@ class ChoiceBox(QDialog):
 
 
 class SearchHelp(ChoiceBox):
-    """O ? da Pesquisa Avancada (pedido 102): como a pesquisa compara, com os exemplos da dica da caixa numa tabela
-    (Modo | Termo | Acha | Nao acha) e as regras; a caixa, as margens e o Fechar (Enter e Esc) das outras perguntas."""
+    """O ? da Pesquisa Avancada (pedido 102): como a pesquisa compara (a dica dos modos, como Go e Rust), com os exemplos
+    da dica da caixa numa tabela (Modo | Termo | Encontra | Nao encontra) e as regras; a caixa, as margens e o Fechar
+    (Enter e Esc) das outras perguntas."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(tr("terms.help_title"), tr("terms.help_text"), {}, {"close": tr("button.close")}, "close", "close",
+        super().__init__(tr("terms.help_title"), tr("terms.match_tip"), {}, {"close": tr("button.close")}, "close", "close",
                          parent, every_language("button.close"))
         table = QGridLayout()
         table.setHorizontalSpacing(theme.HINT_COLUMN)

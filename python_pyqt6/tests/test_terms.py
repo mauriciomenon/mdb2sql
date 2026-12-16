@@ -178,16 +178,19 @@ def test_whole_value_numbers_match_with_the_loose_rule(tmp_path: Path, kind: str
 
 
 def test_the_examples_of_the_hint_and_of_the_question_dialog_hold_in_the_engine(tmp_path: Path) -> None:
-    # pedido 102 (dono 16/12): cada exemplo da caixa vazia e do ? acha exatamente o que diz (o 1045.5 numa coluna
-    # numerica, os outros valores numa de texto) e nao acha o resto
+    # pedido 102 (dono 16/12): cada exemplo da caixa vazia e do ? acha exatamente o que diz e nao acha o resto; dono 16/12
+    # 14h: dois ou mais em encontra e em nao encontra. No exemplo de numero do Exato as celulas sem {text} ficam numa
+    # coluna numerica; as outras, numa de texto
     from ui.dialogs import EXAMPLES
 
     path, cells = tmp_path / "examples.duckdb", []
     with duckdb.connect(str(path)) as conn:
-        for n, (_mode, _term, finds, misses) in enumerate(EXAMPLES):
-            cells.append(finds.split(", ") + misses.format(text="").strip().split(", "))
+        for n, (mode, term, finds, misses) in enumerate(EXAMPLES):
+            assert min(len(finds.split(", ")), len(misses.split(", "))) >= 2, (mode, term)
+            cells.append(finds.split(", ") + misses.split(", "))
+            number = mode == "whole" and number_readings(term)
             conn.execute(f"CREATE TABLE e{n} (id INTEGER, txt VARCHAR, num DOUBLE)")
-            conn.executemany(f"INSERT INTO e{n} VALUES (?, ?, ?)", [(i, None, float(v)) if v == "1045.5" else (i, v, None) for i, v in enumerate(cells[n])])
+            conn.executemany(f"INSERT INTO e{n} VALUES (?, ?, ?)", [(i, None, float(v)) if number and "{text}" not in v else (i, v.replace(" {text}", ""), None) for i, v in enumerate(cells[n])])
     with DBManager(str(path)) as manager:
         for n, (mode, term, finds, _misses) in enumerate(EXAMPLES):
             result = search_terms(manager, parse_terms(term)[0], mode == "contains", [f"e{n}"], _noop)

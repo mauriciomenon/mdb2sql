@@ -294,13 +294,20 @@ def back_arrow(painter: QPainter) -> None:
     painter.drawPath(path)
 
 
+HELP_PEN = 1.2  # o traco do ? de ajuda na caixa de ICON_BOX, como o SVG do Go e do Rust (escala com o tamanho dele)
+
+
 def help_mark(painter: QPainter) -> None:
-    """O ? de ajuda num circulo."""
-    painter.drawEllipse(QRectF(1.5, 1.5, ICON_BOX - 3, ICON_BOX - 3))
-    font = painter.font()
-    font.setPixelSize(ICON_BOX - 5)
-    painter.setFont(font)
-    painter.drawText(QRectF(0, 0, ICON_BOX, ICON_BOX), Qt.AlignmentFlag.AlignCenter, "?")
+    """O ? de ajuda classico na caixa de ICON_BOX: o circulo e o ? dentro, o SVG do Go e do Rust (circle r=7 e
+    path "M6 6.2a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.3v.6M8 11.8v.01"; o arco dele: centro (8, 6.17), raio 2)."""
+    painter.drawEllipse(QPointF(8, 8), 7, 7)
+    path = QPainterPath(QPointF(6, 6.2))
+    path.arcTo(QRectF(6, 4.17, 4, 4), 181, -247.4)
+    path.cubicTo(8.3, 8.3, 8, 8.7, 8, 9.3)
+    path.lineTo(8, 9.9)
+    path.moveTo(8, 11.8)  # o ponto do ?: um traco quase nulo com a ponta redonda
+    path.lineTo(8, 11.81)
+    painter.drawPath(path)
 
 
 class IconButton(QToolButton):
@@ -323,16 +330,52 @@ class IconButton(QToolButton):
         super().paintEvent(event)
         self.paint_figure()
 
-    def paint_figure(self) -> None:
-        role = QPalette.ColorRole.Accent if self.hasFocus() else QPalette.ColorRole.PlaceholderText
-        pen = QPen(self.palette().color(role), ICON_PEN)
+    def ink(self) -> QColor:
+        """A cor da figura: a apagada da dica; com o foco, a do traco fino (Accent)."""
+        return self.palette().color(QPalette.ColorRole.Accent if self.hasFocus() else QPalette.ColorRole.PlaceholderText)
+
+    def paint_figure(self, side: float = ICON_BOX, width: float = ICON_PEN) -> None:
+        # a figura de ICON_BOX levada a `side` px no meio do botao; `width`: o traco na caixa de ICON_BOX
+        pen = QPen(self.ink(), width)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.translate((self.width() - side) / 2, (self.height() - side) / 2)
+        painter.scale(side / ICON_BOX, side / ICON_BOX)
         painter.setPen(pen)
-        painter.translate((self.width() - ICON_BOX) / 2, (self.height() - ICON_BOX) / 2)
         self.draw(painter)
+
+
+class HelpButton(IconButton):
+    """O ? de ajuda (dono 16/12 14h): o icone classico, help_mark, do tamanho da altura da linha do texto (19 px na letra
+    de 14 px, o 1lh do Go e do Rust), sem fundo nem moldura; a cor apagada da dica e, com o mouse em cima ou o foco, a
+    do traco fino (Accent)."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(help_mark, parent)
+        self.hover = False
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt)
+        line = self.fontMetrics().height()
+        side = line - 1 + line % 2  # impar: a haste do ? cai no meio de uma coluna de pixels (nitida)
+        return QSize(side, side)
+
+    def ink(self) -> QColor:
+        return self.palette().color(QPalette.ColorRole.Accent) if self.hover else super().ink()
+
+    def enterEvent(self, event) -> None:  # noqa: N802 (Qt)
+        self.hover = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802 (Qt)
+        self.hover = False
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 (Qt): o traco com 1 px de tela no minimo (letra pequena)
+        self.paint_figure(self.height(), max(HELP_PEN, ICON_BOX / max(1, self.height())))
 
 
 class EditButton(IconButton):

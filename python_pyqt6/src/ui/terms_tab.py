@@ -5,7 +5,7 @@
 
 from typing import Callable
 
-from PyQt6.QtCore import QEvent, QPoint, QSize, Qt
+from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt
 from PyQt6.QtGui import QGuiApplication, QPainter, QPalette
 from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QLayout, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea,
@@ -20,7 +20,7 @@ from ui.dialogs import SearchHelp, TermsPreferences, emphasize, examples
 from ui.preferences import MATCHES
 from ui.table_model import TableModel
 from ui.top_bar import CONTROL_HEIGHT
-from ui.widgets import FaintLine, FlowLayout, IconButton, faint, help_mark, segmented
+from ui.widgets import FaintLine, FlowLayout, HelpButton, faint, segmented
 
 # dono 13/12: pesquisa (termos), achou (resultado) e nao achou dividem a altura da aba em partes iguais, crescem e
 # encolhem juntas com a janela e cada uma para em 80 px (abaixo disso a aba rola), as 4
@@ -41,8 +41,9 @@ def at_right(*widgets: QWidget) -> QWidget:
 
 class TermsHint(QWidget):
     """Pedido 102 (dono 16/12): a dica da caixa vazia, no lugar do placeholder (o do Qt e so texto corrido): um bloco por
-    modo, com a regra e 3 exemplos em 3 colunas alinhadas nos dois blocos (termo | acha | nao acha), na cor da dica e com
-    a moldura da linha tenue; o do modo `first()` em cima. Nao recebe o mouse: o clique vai para a caixa."""
+    modo, com a regra e 3 exemplos em 3 colunas alinhadas (termo | encontra | nao encontra), na cor da dica (letra normal)
+    e com a moldura da linha tenue; dono 14h10: os 2 lado a lado, da mesma largura, o do modo `first()` a esquerda. Nao
+    recebe o mouse: o clique vai para a caixa."""
 
     def __init__(self, edit: QPlainTextEdit, first: Callable[[], str]) -> None:
         super().__init__(edit.viewport())
@@ -56,28 +57,39 @@ class TermsHint(QWidget):
         return False
 
     def blocks(self) -> list[tuple[str, list[tuple[str, str, str]]]]:
-        """(regra, [(termo, acha, nao acha)]) de cada modo, o escolhido primeiro."""
+        """(regra, [(termo, encontra, nao encontra)]) de cada modo, o escolhido primeiro."""
         modes = sorted(MATCHES, key=lambda mode: mode != self.first())
         return [(tr(f"terms.hint_{mode}"), [(term, tr("terms.finds", cells=finds), tr("terms.misses", cells=misses))
                                              for _mode, term, finds, misses in examples(mode)]) for mode in modes]
 
+    def columns(self, rows: list[tuple[str, str, str]]) -> list[int]:
+        """A largura das 3 colunas dos exemplos de um bloco."""
+        return [max(self.fontMetrics().horizontalAdvance(row[n]) for row in rows) for n in range(3)]
+
+    def frames(self) -> list[QRect]:
+        """A moldura de cada bloco, lado a lado a HINT_COLUMN um do outro, todas da largura do bloco mais largo; na caixa
+        estreita, metade dela cada uma (o resto do texto e cortado, como um placeholder)."""
+        metrics, blocks, pad = self.fontMetrics(), self.blocks(), theme.HINT_PAD
+        widest = max(2 * pad + max(theme.HINT_INDENT + sum(self.columns(rows)) + 2 * theme.HINT_COLUMN,
+                                   metrics.horizontalAdvance(rule)) for rule, rows in blocks)
+        width = max(0, min(widest, (self.width() - 2 * self.edge - theme.HINT_COLUMN) // 2))
+        height = 2 * pad + metrics.height() * (1 + max(len(rows) for _rule, rows in blocks))
+        return [QRect(self.edge + n * (width + theme.HINT_COLUMN), self.edge, width, height) for n in range(len(blocks))]
+
     def paintEvent(self, _event) -> None:  # noqa: N802 (Qt)
-        painter, metrics, blocks, pad = QPainter(self), self.fontMetrics(), self.blocks(), theme.HINT_PAD
-        columns = [max(metrics.horizontalAdvance(row[n]) for _rule, rows in blocks for row in rows) for n in range(3)]
-        width = 2 * pad + max(theme.HINT_INDENT + sum(columns) + 2 * theme.HINT_COLUMN,
-                              *(metrics.horizontalAdvance(rule) for rule, _rows in blocks))
-        line, top = metrics.height(), self.edge
-        for rule, rows in blocks:
-            height = 2 * pad + line * (1 + len(rows))
+        painter, metrics, pad, line = QPainter(self), self.fontMetrics(), theme.HINT_PAD, self.fontMetrics().height()
+        for (rule, rows), frame in zip(self.blocks(), self.frames()):
+            painter.setClipping(False)
             painter.setPen(faint(self.palette()))
-            painter.drawRect(self.edge, top, width - 1, height - 1)
+            painter.drawRect(frame.adjusted(0, 0, -1, -1))
+            painter.setClipRect(frame.adjusted(pad, 0, -pad, 0))  # o texto que nao cabe e cortado dentro da moldura
             painter.setPen(self.palette().color(QPalette.ColorRole.PlaceholderText))
+            columns = self.columns(rows)
             for n, texts in enumerate([(rule,), *rows]):  # a regra; os exemplos para dentro, nas colunas
-                left, base = self.edge + pad + (theme.HINT_INDENT if n else 0), top + pad + n * line + metrics.ascent()
+                left, base = frame.left() + pad + (theme.HINT_INDENT if n else 0), frame.top() + pad + n * line + metrics.ascent()
                 for text, column in zip(texts, columns):
                     painter.drawText(left, base, text)
                     left += column + theme.HINT_COLUMN
-            top += height + pad
 
 
 class ShareEdit(QPlainTextEdit):
@@ -132,17 +144,20 @@ class TermsTab:
         # A aba rola quando nao cabe; nada rola sozinho
         # pedido 102 (dono 16/12), numa linha so: o rotulo, o Exato | Contem colado da aba Dados (o modo desta pesquisa,
         # o mesmo das Preferencias...) e, a direita, a ajuda no tom da dica e o ? ("Como a pesquisa compara"); a caixa 6
-        # px abaixo. Na janela estreita a ajuda e o ? descem de linha, como as acoes do resultado
+        # px abaixo. Na janela estreita a ajuda e o ? descem de linha, como as acoes do resultado. Dono 16/12 14h: o rotulo
+        # numa caixa que nao recebe texto (a moldura, o fundo e o respiro dos campos: theme.SHEET, QLabel[field]) da altura
+        # do par, e o ? classico (HelpButton)
         self.terms_label = QLabel()
+        self.terms_label.setProperty("field", True)
         self._t(self.terms_label.setText, "terms.label")
         match, self.match_buttons = segmented(self.match_actions.values())
         self._t(match.setAccessibleName, "menu.terms_match", plain=True)
-        for button in self.match_buttons:
-            button.setFixedHeight(CONTROL_HEIGHT)  # a altura dos outros controles da aba e do par da aba Dados
+        for widget in (self.terms_label, *self.match_buttons):
+            widget.setFixedHeight(CONTROL_HEIGHT)  # a altura dos outros controles da aba e do par da aba Dados
         self.terms_help = QLabel()
         self._t(self.terms_help.setText, "terms.line_help")
         self.terms_help.setForegroundRole(QPalette.ColorRole.PlaceholderText)
-        self.terms_help_button = IconButton(help_mark)
+        self.terms_help_button = HelpButton()
         for apply in (self.terms_help_button.setToolTip, self.terms_help_button.setAccessibleName):
             self._t(apply, "terms.help_title")
         self.terms_help_button.clicked.connect(self.show_terms_help)

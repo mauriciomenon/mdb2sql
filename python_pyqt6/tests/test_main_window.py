@@ -616,13 +616,14 @@ def test_terms_tab_is_called_advanced_search_in_every_language(window: MainWindo
 
 def test_terms_label_and_background_text(window: MainWindow) -> None:
     # BRIEF 22: rotulo acima da caixa; pedido 102 (dono 16/12): "Termos para pesquisa" e, na caixa vazia, a regra de cada
-    # modo com os exemplos (dados iguais nos 3 idiomas) no lugar do placeholder
+    # modo com os exemplos (dados iguais nos 3 idiomas) no lugar do placeholder; dono 16/12 14h: so o modo e a regra curta
+    # (o "um termo por linha" fica na ajuda), encontra / nao encontra, nunca acha (os textos do Rust)
     window.set_language("pt_BR")
     assert window.terms_label.text() == "Termos para pesquisa"
-    assert [rule for rule, _rows in window.terms_hint.blocks()] == [
-        "Exato: um termo por linha; acha a célula inteira igual ao termo", "Contém: um termo por linha; acha a célula que contém o termo"]
+    assert [rule for rule, _rows in window.terms_hint.blocks()] == ["Exato: a célula inteira é igual ao termo", "Contém: a célula contém o termo"]
+    assert window.terms_hint.blocks()[0][1][2] == ("1.234,5", "encontra: 1234.5, 1234.50", "não encontra: 1234, 1234.5 (texto)")
     window.set_language("en")
-    assert [row[0] for _rule, rows in window.terms_hint.blocks() for row in rows] == ["ABC-123", "ação", "1045,50", "ABC", "ação", "45,5"]
+    assert [row[0] for _rule, rows in window.terms_hint.blocks() for row in rows] == ["ABC-123", "ação", "1.234,5", "ABC", "ação", "45.5"]
     # dono 13/12: pesquisa, achou e nao achou em partes iguais, crescem juntas com a janela, 80 px no minimo; a
     # divisoria passa altura de uma para a vizinha e para nos 80 px
     from PyQt6.QtCore import QPoint
@@ -693,7 +694,7 @@ def test_advanced_search_layout(qtbot, window: MainWindow) -> None:
 def test_top_strip_has_the_mockup_v8_positions(window: MainWindow) -> None:
     # revisao 1.4.1 c, mockup v8 (y a partir do topo da area interna): menu 0-30 e a linha; barra de cima ate 78 com o
     # campo e os botoes de 29 px em y=40; lateral e abas abaixo dela, abas de 33 px em y=82 (dono 10/12; eram 86);
-    # rotulo de 20 px em 130; caixa dos termos em 156. Em qualquer estilo e fonte (aqui o Fusion do offscreen; o exe usa o windows11)
+    # rotulo (caixa de 29 px) em 130; caixa dos termos em 165. Em qualquer estilo e fonte (aqui o Fusion do offscreen; o exe usa o windows11)
     window.resize(1280, 800)
     window.tabs.setCurrentWidget(window.terms_page)
     QApplication.processEvents()
@@ -712,8 +713,9 @@ def test_top_strip_has_the_mockup_v8_positions(window: MainWindow) -> None:
     assert (x(window.table_list), window.table_list.width(), x(window.not_found_edit) - x(window.table_list) - window.table_list.width()) == (16, 262, 16)
     tabs = window.tabs.tabBar()
     assert box(tabs)[0] == 82 and {tabs.tabRect(i).height() for i in range(tabs.count())} == {33}  # dono 10/12: 4 px (eram 8)
-    # pedido 102: a linha do rotulo tem o Exato | Contem de 29 px, com o rotulo no meio dela; a caixa 6 px abaixo
-    assert (box(window.match_buttons[0]), box(window.terms_label)[0] + window.terms_label.height() // 2) == ((130, 29), 130 + 29 // 2)
+    # pedido 102: a linha do rotulo tem o Exato | Contem de 29 px; dono 16/12 14h: o rotulo numa caixa da mesma altura,
+    # no mesmo y; a caixa dos termos 6 px abaixo
+    assert (box(window.match_buttons[0]), box(window.terms_label)) == ((130, 29), (130, 29))
     assert (box(window.terms_edit)[0], window.terms_edit.height()) == (165, window.not_found_edit.height())  # dono 13/12: partes iguais
 
 
@@ -926,9 +928,46 @@ def test_advanced_search_label_line_has_the_mode_selector_the_help_and_the_quest
     theme.apply(False)  # o ? na cor da dica, sobre o fundo da aba (a 1a versao vinha num quadrado preto)
     window.match_buttons[0].setFocus()
     QApplication.processEvents()
-    page, at, colors = window.terms_page.grab().toImage(), window.terms_help_button.parentWidget().mapTo(window.terms_page, window.terms_help_button.pos()), theme.COLORS[False]
-    inks = [page.pixelColor(at + QPoint(x, y)) for x in range(window.terms_help_button.width()) for y in range(window.terms_help_button.height())]
-    assert (inks[0].name(), QColor(colors["muted"]).lightness() <= min(c.lightness() for c in inks) < QColor(colors["bg"]).lightness()) == (colors["bg"], True)
+    help_button, colors = window.terms_help_button, theme.COLORS[False]
+
+    def inks() -> list[QColor]:
+        page, at = window.terms_page.grab().toImage(), help_button.parentWidget().mapTo(window.terms_page, help_button.pos())
+        return [page.pixelColor(at + QPoint(x, y)) for x in range(help_button.width()) for y in range(help_button.height())]
+
+    rest = inks()
+    assert (rest[0].name(), QColor(colors["muted"]).lightness() <= min(c.lightness() for c in rest) < QColor(colors["bg"]).lightness()) == (colors["bg"], True)
+    # dono 16/12 14h: o ? classico, um circulo com o ? dentro, da altura da linha do texto; apagado, e no traco fino
+    # (Accent) com o mouse em cima ou o foco
+    from PyQt6.QtCore import QEvent, QPointF
+    from PyQt6.QtGui import QEnterEvent
+
+    line = help_button.fontMetrics().height()
+    side = line - 1 + line % 2  # a altura da linha, impar (a haste do ? nitida); 19 px na letra de 14 px do exe
+
+    def ink() -> str:  # a cor do traco: o pixel mais escuro e a mistura do fundo com ela (a borda suavizada)
+        bg, dark = QColor(colors["bg"]), min(inks(), key=QColor.lightness)
+        for name in ("muted", "mark"):
+            share = (bg.lightness() - dark.lightness()) / (bg.lightness() - QColor(colors[name]).lightness())
+            if share > 0.3 and all(abs(d - (b + share * (c - b))) <= 12 for d, b, c in zip(dark.getRgb()[:3], bg.getRgb()[:3], QColor(colors[name]).getRgb()[:3])):
+                return name
+        return dark.name()
+
+    ring = [rest[x * side + y].name() != colors["bg"] for x, y in ((0, side // 2), (side - 1, side // 2), (side // 2, 0), (side // 2, side - 1))]
+    assert (help_button.size(), ink(), ring) == (QSize(side, side), "muted", [True] * 4)  # o circulo encosta nos 4 lados
+    QApplication.sendEvent(help_button, QEnterEvent(QPointF(2, 2), QPointF(2, 2), QPointF(2, 2)))
+    hovered = ink()
+    QApplication.sendEvent(help_button, QEvent(QEvent.Type.Leave))
+    left = ink()
+    window.activateWindow()  # a janela volta a ser a ativa depois do dialogo (o foco so vale nela)
+    qtbot.waitUntil(window.isActiveWindow, timeout=3000)
+    help_button.setFocus()
+    assert (hovered, left, ink()) == ("mark", "muted", "mark")
+    # dono 16/12 14h: "Termos para pesquisa" numa caixa so leitura (a moldura, o fundo e o respiro dos campos do tema), da
+    # altura do par Exato | Contem e na letra do resto da aba
+    label = window.terms_label
+    image = label.grab().toImage()
+    edges = [image.pixelColor(x, y).name() for x, y in ((0, label.height() // 2), (label.width() // 2, 0), (2, label.height() // 2))]
+    assert (label.height(), label.font(), edges) == (window.match_buttons[0].height(), window.terms_help.font(), [colors["control_border"]] * 2 + [colors["surface"]])
 
 
 def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot, window: MainWindow) -> None:
@@ -942,14 +981,17 @@ def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot,
     QApplication.processEvents()
     hint, viewport = window.terms_hint, window.terms_edit.viewport()
     assert hint.isVisible() and hint.size() == viewport.size() and viewport.childAt(20, 20) is None
-    assert hint.blocks()[0] == ("Exact: one term per line; finds the cell equal to the whole term", [
-        ("ABC-123", "finds: ABC-123, abc-123", "does not find: ABC-1234"), ("ação", "finds: Ação, ACAO", "does not find: reação"),
-        ("1045,50", "finds: 1045,50, 1045.5", "does not find: 1045,5 (text)")])
+    assert hint.blocks()[0] == ("Exact: the whole cell equals the term", [
+        ("ABC-123", "finds: ABC-123, abc-123", "does not find: ABC-1234, ABC 123"), ("ação", "finds: Ação, ACAO", "does not find: reação, ações"),
+        ("1.234,5", "finds: 1234.5, 1234.50", "does not find: 1234, 1234.5 (text)")])
     edge = round(window.terms_edit.document().documentMargin())
     image = viewport.grab().toImage()
     assert image.pixelColor(edge, edge + 10).name() == faint(hint.palette()).name()  # a moldura, na linha tenue
     texts = {image.pixelColor(x, y).name() for x in range(edge, edge + 300) for y in range(edge, edge + 30)}
     assert theme.COLORS[False]["muted"] in texts  # o texto, na cor da dica (PlaceholderText)
+    # dono 16/12 14h10: os 2 blocos lado a lado, da mesma largura (o escolhido a esquerda), nunca um embaixo do outro
+    first, second = hint.frames()
+    assert (first.top(), first.size(), second.left() - first.right() - 1) == (second.top(), second.size(), theme.HINT_COLUMN)
     window.match_buttons[1].click()
     assert hint.blocks()[0][0].startswith("Contains:") and hint.blocks()[1][0].startswith("Exact:")
     window.terms_edit.setPlainText("x")

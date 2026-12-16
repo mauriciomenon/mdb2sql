@@ -13,7 +13,8 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # e os pedidos 98 (Pesquisa Avancada sem acentos: 13) e 101 (dica da busca: 2, e 2 do teste dela corrigido) do dono
 # A46 (pedidos 98 b, 100 e 102: modo no resumo, seta de voltar, linha do rotulo, dica da caixa vazia e o ?): src e testes
 # +15: a caixa da lista em Todas as tabelas (revisao 16/12); +25: teste do Linhas que falha (OC-2), com esta linha
-MORE = {"src": 239, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25}
+# A46 v2 (dono 16/12 14h: rotulo numa caixa, o ? classico, encontra, blocos lado a lado): src +61, testes +48 com esta
+MORE = {"src": 239 + 61, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 48}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 
