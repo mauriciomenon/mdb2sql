@@ -247,6 +247,32 @@ describe('dialog layout in Edge', () => {
     expect(seen).toEqual(want);
   });
 
+  // owner 16/12 16h55 (asked many times): the shade behind a dialog the same in Go, Rust and Zig, black at 0.45 in both
+  // themes, and no shadow around the box (Rust has none): next to the box and far from it each pixel is the window under
+  // it times 0.55 (±1), measured on the pixels before and after About opens
+  it.each(['light', 'dark'])('shades the window behind a dialog with black at 0.45 and no shadow (%s)', async (theme) => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    await page.viewport(1280, 800);
+    mount('en', { GetBootstrap: async () => ({ language: 'en', searchScope: 'table', theme }) });
+    await open(t);
+    const shot = async () => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${await page.screenshot({ save: false })}`;
+      await img.decode();
+      const ctx = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      return (px, py) => [...ctx.getImageData(px, py, 1, 1).data.slice(0, 3)];
+    };
+    const before = await shot();
+    pick(t('menu.help'), t('about.title'));
+    const box = (await dialog(t('about.title'))).getBoundingClientRect();
+    const after = await shot();
+    const [middle, under] = [Math.round(box.left + box.width / 2), Math.ceil(box.bottom)];
+    const points = [[middle, under + 2], [middle, under + 12], [Math.floor(box.left) - 3, Math.round(box.top + box.height / 2)], [10, innerHeight - 10]];
+    const shaded = points.map(([px, py]) => after(px, py).every((c, i) => Math.abs(c - Math.round(before(px, py)[i] * 0.55)) <= 1));
+    expect([getComputedStyle(document.querySelector('.about')).boxShadow, shaded]).toEqual(['none', [true, true, true, true]]);
+  });
+
   // owner 01/12: in a joined group (the scope segments, the table lists) the focus ring was cut at the seam by the
   // neighbour and lost on the chosen item: now it is inside the item with a line of the surface color inside it (the
   // form of Tauri); a menu item shows its focus by its background, without a ring (as Tauri)

@@ -26,6 +26,7 @@
   --scroll: #8d8d8d;
   --error: #b3261e;
   --warn: #8a5300;
+  --backdrop: rgb(0 0 0 / 0.45); /* the shade behind a dialog, in both themes, as Rust and Zig (owner 16/12) */
 }
 
 :root[data-theme='dark'] {

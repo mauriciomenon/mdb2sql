@@ -73,14 +73,14 @@
   min-width: 0;
 }
 
-/* About dialog */
+/* the window behind every dialog: the shade of the theme (--backdrop, App.css), the same in Go, Rust and Zig (owner 16/12) */
 .backdrop {
   position: fixed;
   inset: 0;
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--backdrop);
 }
 
 .about {
@@ -104,8 +104,7 @@
   padding: var(--dialog-edge);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--dialog-radius);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  border-radius: var(--dialog-radius); /* no shadow around the box: the shade behind it is the same everywhere (owner 16/12, as Rust) */
   user-select: text;
 }
 
