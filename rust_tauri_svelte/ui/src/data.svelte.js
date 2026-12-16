@@ -289,7 +289,8 @@ export function attachData(s) {
   });
   $effect(() => {
     // o texto dos filtros, nao so quantos: outro valor no chip da mesma coluna pode quebrar a linha de outro jeito (cubic PR 35)
-    void [s.tab, s.logOpen, JSON.stringify(s.filters), termsShare.join()];
+    // columnsOf: a tabela que chega depois de um resize durante a carga dela e medida entao (pi, revisao das correcoes)
+    void [s.tab, s.logOpen, JSON.stringify(s.filters), termsShare.join(), s.columnsOf];
     if (s.limit === FIT_ROWS) fitLater();
   });
 

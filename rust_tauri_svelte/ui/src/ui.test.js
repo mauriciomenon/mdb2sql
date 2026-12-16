@@ -391,7 +391,8 @@ test('structure caps: source total, test total and the two main files', () => {
   // e a faixa de volta nas perguntas ao sair, "Banco nao salvo" e a pergunta curta (dono 16/12 16h30: 6 a menos no fonte;
   // 21 nos testes, a frase numa linha nos 3 idiomas com um nome longo, e estas 2 linhas)
   // e o cubic no PR 35 (16/12 20h: a seta de voltar com 18 x 18 px de clique, 1 no teste e esta linha)
-  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 };
+  // e a revisao dessas correcoes (pi, 16/12 21h: o resize durante a carga de outra tabela, 20 no teste e esta linha)
+  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 21 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

@@ -2189,6 +2189,26 @@ test('Fit to window loads the rows that fit and follows the grid height; the def
   expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.rows', value: '500' }]);
 });
 
+// revisao das correcoes do cubic (16/12): um resize durante a carga de outra tabela mede essa tabela quando ela chega
+// (o Ajustar pula a tabela da tela enquanto outra carrega), como o Go
+test('Fit to window measures a table that arrives after a resize during its load', async () => {
+  const ids = Array.from({ length: 250 }, (_, i) => i + 1);
+  const all = ids.map((id) => ({ ID: id, NAME: `n${id}` }));
+  [backend.get_row_count, backend.get_table_data] = [() => 250, (args) => (args.tableName === 'BETA' && !held.beta ? hold('beta')() : page(all, ids, args))];
+  let height = 20 + 20 * 7;
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function () { return this.dataset?.rowsArea === 'data' ? height : 0; });
+  await openApp(/rows 1 to 100 of 250/);
+  await pick('View', 'Rows', 'Fit to window');
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 1 to 7 of 250'));
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
+  await waitFor(() => expect(held.beta).toHaveLength(1));
+  height = 20 + 20 * 12;
+  window.dispatchEvent(new Event('resize'));
+  await new Promise((r) => setTimeout(r, 250));
+  held.beta[0].resolve(page(all, ids, { limit: 7 })), await settle();
+  await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'BETA', limit: 12 }));
+});
+
 // dono 15/12 (1.5.4): em Ajustar a janela o SQL mede a grade dele no Executar (antes do 1o, a moldura vazia, sem a barra
 // de baixo) e a grade da Pesquisa Avancada segue a altura da area dela
 test('Fit to window: the SQL result measures its grid at Run and the Advanced Search grid follows its height', async () => {
