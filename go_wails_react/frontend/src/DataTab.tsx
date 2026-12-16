@@ -19,9 +19,10 @@ export function useTable(app: WithSql) {
   // the list of the search typed now only (the effect above clears an older one after this render)
   const shownHits = hits?.search === tableSearch ? hits.tables : null;
   // a table of the "All tables" list opens in the Data tab with the same search
+  // without value filters; the open table keeps its hidden columns and widths, as Python, Rust and Zig (review 15/12)
   function openHit(table: string) {
     setScope('table');
-    loadTable(table, limit, undefined, tableSearch);
+    loadTable(table, limit, table === shownTable && table === selectedTable ? [] : undefined, tableSearch);
   }
   // keep = filtros a manter (mesma tabela: novo limite ou filtro); sem keep e outra tabela: filtros e colunas ocultas
   // zeram. find = pesquisa da aba Data, feita no banco sobre a tabela inteira. pageNo = pagina de rowLimit linhas

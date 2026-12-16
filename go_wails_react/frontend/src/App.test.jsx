@@ -774,6 +774,23 @@ describe('App IPC flow', () => {
     expect(screen.queryByRole('group', { name: 'Active filters' })).not.toBeInTheDocument();
   });
 
+  // review 15/12 (A32): the open table from the list keeps its hidden columns, as Python, Rust and Zig
+  it('opens the open table from the All tables list with its hidden columns', async () => {
+    const SearchAllTables = vi.fn(async () => [{ table: 'RANGER_SOACCU', rows: 2 }]);
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchAllTables } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.contextMenu(screen.getByRole('columnheader', { name: 'NAME' })); fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'All tables' })); fireEvent.change(screen.getByLabelText('Search the table'), { target: { value: 'a' } });
+    fireEvent.keyDown(screen.getByLabelText('Search the table'), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('button', { name: 'RANGER_SOACCU (2)' }));
+    await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOACCU', 100, [], 'a', 0, '', false));
+    await screen.findByRole('columnheader', { name: 'ID' });
+    await new Promise((resolve) => setTimeout(resolve, 0)); // the answer arrives (NAME hidden: no "Alpha" to wait for)
+    expect(screen.queryByRole('columnheader', { name: 'NAME' })).toBeNull();
+  });
+
   // Go stops a running search when the file closes, and its "cancelled" answer arrives before Close returns
   it('closes the file during an All tables search without showing the cancelled search as an error', async () => {
     let cancelSearch;
