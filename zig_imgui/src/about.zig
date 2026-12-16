@@ -533,6 +533,9 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
         try std.testing.expect(std.mem.indexOf(u8, ui, c) != null);
     // item 7: as listas "tabela (n)" com listras e linha tenue entre as linhas, como a lista de tabelas
     try std.testing.expect(std.mem.indexOf(u8, ui, "pub const list_rows = ig.ImGuiTableFlags_RowBg | ig.ImGuiTableFlags_BordersInnerH;") != null);
+    // dono 16/12 16h55: o fundo escurecido atras das caixas preto a 0,45 nos 2 temas, como Rust e Go (eram 0,55 e 0,35)
+    try std.testing.expect(std.mem.indexOf(u8, ui, "const modal_dim: f32 = 0.45;") != null);
+    try std.testing.expectEqual(2, std.mem.count(u8, ui, ".{ ig.ImGuiCol_ModalWindowDimBg, 0x000000, modal_dim }"));
     // item 7: sem foco a linha embaixo das abas era o azul do ImGui (TabDimmedSelected nao vinha do tema)
     for ([_][]const u8{ "ImGuiCol_TabDimmedSelected, 0x1B1F24, 1", "ImGuiCol_TabDimmedSelected, 0xF6F7F9, 1" }) |k| try std.testing.expect(std.mem.indexOf(u8, ui, k) != null);
     try expectOrder("pub fn drawGlobal(", &.{ "ig.igBeginTable(\"##global_rows\", 1, list_rows,", "ig.igTableNextRow(0, 0);", "selectable(\"##g\"" });
