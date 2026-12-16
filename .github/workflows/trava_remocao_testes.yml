@@ -36,9 +36,14 @@ jobs:
           set -euo pipefail
           python3 scripts/checks/trava_remocao_testes.py --self-test
           # push: the commit before it (after a push to dev, origin/dev is HEAD itself and shows no change);
-          # a new branch (all zeros) or a force push (old commit not fetched) falls back to the merge base with dev,
+          # a new branch (all zeros) or a dispatch falls back to the merge base with dev,
           # where the work lands (master is hundreds of commits behind: its merge base listed old approved removals)
           base="${PR_BASE_SHA:-${PUSH_BEFORE:-}}"
+          # a force push: the commit before it is in no branch now; fetch it by its id, and fail when it is gone (the
+          # fallback below compares only HEAD~1 and would pass a removal in an earlier commit of the push, review 15/12)
+          if [ -z "${PR_BASE_SHA:-}" ] && [ -n "${PUSH_BEFORE//0/}" ] && ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$PUSH_BEFORE" || { echo "trava_remocao_testes: commit $PUSH_BEFORE before this push is gone; check the pushed commits by hand"; exit 1; }
+          fi
           if [ -z "$base" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
             base="$(git merge-base origin/dev HEAD)" || { echo "trava_remocao_testes: no merge base with origin/dev"; exit 1; }
           fi
