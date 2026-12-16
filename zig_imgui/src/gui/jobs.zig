@@ -384,6 +384,7 @@ pub fn takeTable(app: *App, out: *worker.Out, search: []const u8) void {
     app.data = out.data;
     app.shown_offset = 0; // a 1a pagina da tabela que chegou
     app.shown_only = false;
+    app.only_marked = false; // a caixa "So as marcadas" desliga com a tabela nova, como Python e Rust (revisao final 16/12)
     app.shown_rows = app.slot.req.limit;
     app.shown_limit = app.asked_limit;
     out.schema = null;
