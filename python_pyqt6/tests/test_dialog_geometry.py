@@ -212,13 +212,16 @@ def test_advanced_search_fits_the_1280_window_and_wraps_at_720(qtbot, real_font)
             assert all(w.mapTo(view, QPoint(w.width(), 0)).x() <= view.width() for w in (win.terms_help, win.terms_help_button)), width
             # dono 16/12 14h, na letra do exe: o ? de 19 px (o 1lh do Go e do Rust) e o rotulo na caixa de 29 px do par
             assert sys.platform != "win32" or (win.terms_help_button.width(), win.terms_help_button.height(), win.terms_label.height()) == (19, 19, 29)
-            # dono 16/12 14h10: na de 1264 os dois modos lado a lado cabem inteiros nos 3 idiomas (o Exato do es e o mais largo)
+            # dono 16/12 14h10: na de 1264 os dois modos lado a lado cabem inteiros nos 3 idiomas (o Exato do es e o mais
+            # largo); ~14h58: com o respiro do tema (FIELD_PAD, HINT_COLUMN), nunca menor; na estreita so a do modo
+            # escolhido, inteira dentro da caixa
             fits, hint = [], win.terms_hint
             for code in ("en", "pt_BR", "es") if width == 1264 and exe_look else ():
                 i18n.set_language(code)
-                fits += [2 * theme.HINT_PAD + sum(hint.columns(rows)) + 2 * theme.HINT_COLUMN <= frame.width() for (_rule, rows), frame in zip(hint.blocks(), hint.frames())]
+                fits += [len(hint.frames()) == 2] + [hint.width_of(rule, rows) <= frame.width() for (rule, rows), frame in zip(hint.blocks(), hint.frames())]
             i18n.set_language("en")
-            assert fits == [True] * len(fits), (width, fits)
+            assert fits == [True] * len(fits), (width, fits, [hint.width_of(*block) for block in hint.blocks()], [f.width() for f in hint.frames()])
+            assert width == 1264 or [(f.left(), f.right()) for f in hint.frames()] == [(0, hint.width() - 1)], (width, hint.frames())
     finally:
         QApplication.setStyle(style)
 

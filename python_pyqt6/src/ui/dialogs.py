@@ -34,8 +34,10 @@ TERMS_DEFAULTS = {"match": "whole", "scope": "all", "ignore_blank": True, "ignor
 # pedido 102 (dono 16/12; as 14h: dois ou mais em encontra e em nao encontra): os exemplos da dica da caixa vazia e do
 # dialogo do ?, dados iguais nos 3 idiomas e nas 4 versoes (os do Rust, grid.js): (modo, termo, encontra, nao
 # encontra), {text} = o "(texto)" do idioma. test_terms confere cada um no motor (no do numero, 1234.5, 1234.50 e 1234
-# sao celulas de coluna numerica; a de {text} e os outros valores, de coluna de texto)
-EXAMPLES = (("whole", "ABC-123", "ABC-123, abc-123", "ABC-1234, ABC 123"), ("whole", "ação", "Ação, ACAO", "reação, ações"),
+# sao celulas de coluna numerica; a de {text} e os outros valores, de coluna de texto). Dono ~14h58: a caixa mostra os 2
+# primeiros de cada modo (theme.HINT_EXAMPLES; o do numero fica so no ?) e o Exato nao acha "ABC" (era "ABC 123": mais
+# curto e mostra que um pedaco nao basta)
+EXAMPLES = (("whole", "ABC-123", "ABC-123, abc-123", "ABC-1234, ABC"), ("whole", "ação", "Ação, ACAO", "reação, ações"),
             ("whole", "1.234,5", "1234.5, 1234.50", "1234, 1234.5 {text}"), ("contains", "ABC", "ABC-123, xabcx", "AB-C, A BC"),
             ("contains", "ação", "Reação, ACAO 1", "aça, ações"), ("contains", "45.5", "1045.50, 45.55", "4.55, 455"))
 # botao em destaque (a acao principal da area: Pesquisar, Salvar, Copiar dos nao encontrados), na cor de destaque;

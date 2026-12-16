@@ -41,9 +41,10 @@ def at_right(*widgets: QWidget) -> QWidget:
 
 class TermsHint(QWidget):
     """Pedido 102 (dono 16/12): a dica da caixa vazia, no lugar do placeholder (o do Qt e so texto corrido): um bloco por
-    modo, com a regra e 3 exemplos em 3 colunas alinhadas (termo | encontra | nao encontra), na cor da dica (letra normal)
-    e com a moldura da linha tenue; dono 14h10: os 2 lado a lado, cada um numa metade da caixa, o do modo `first()` a
-    esquerda (como o Rust). Nao recebe o mouse: o clique vai para a caixa."""
+    modo, com a regra e HINT_EXAMPLES exemplos em 3 colunas alinhadas (termo | encontra | nao encontra), na cor da dica
+    (letra normal) e com a moldura da linha tenue; dono 14h10: os 2 lado a lado, cada um numa metade da caixa, o do modo
+    `first()` a esquerda (como o Rust); ~14h58: no respiro do tema e, quando os 2 nao cabem inteiros, so o do modo escolhido.
+    Nao recebe o mouse: o clique vai para a caixa."""
 
     def __init__(self, edit: QPlainTextEdit, first: Callable[[], str]) -> None:
         super().__init__(edit.viewport())
@@ -60,31 +61,38 @@ class TermsHint(QWidget):
         """(regra, [(termo, encontra, nao encontra)]) de cada modo, o escolhido primeiro."""
         modes = sorted(MATCHES, key=lambda mode: mode != self.first())
         return [(tr(f"terms.hint_{mode}"), [(term, tr("terms.finds", cells=finds), tr("terms.misses", cells=misses))
-                                             for _mode, term, finds, misses in examples(mode)]) for mode in modes]
+                                             for _mode, term, finds, misses in examples(mode)[:theme.HINT_EXAMPLES]]) for mode in modes]
 
     def columns(self, rows: list[tuple[str, str, str]]) -> list[int]:
         """A largura das 3 colunas dos exemplos de um bloco."""
         return [max(self.fontMetrics().horizontalAdvance(row[n]) for row in rows) for n in range(3)]
 
+    def width_of(self, rule: str, rows: list[tuple[str, str, str]]) -> int:
+        """A largura de um bloco inteiro: a regra ou as 3 colunas com os vaos, e o respiro dos campos dos dois lados."""
+        return 2 * theme.FIELD_PAD[1] + max(self.fontMetrics().horizontalAdvance(rule), sum(self.columns(rows)) + 2 * theme.HINT_COLUMN)
+
     def frames(self) -> list[QRect]:
-        """A moldura de cada bloco: cada um numa metade da area do texto, HINT_GAP entre eles (o que nao cabe e cortado,
-        como um placeholder)."""
+        """A moldura de cada bloco: lado a lado, cada um numa metade da area do texto e HINT_GAP entre eles, quando os
+        dois cabem inteiros; senao so a do modo escolhido, da largura da area (o texto que nao cabe e cortado dentro do
+        respiro). Nunca uma moldura cortada."""
         blocks = self.blocks()
-        width = max(0, (self.width() - theme.HINT_GAP) // 2)
-        height = 2 * theme.HINT_PAD + self.fontMetrics().height() * (1 + max(len(rows) for _rule, rows in blocks))
-        return [QRect(n * (width + theme.HINT_GAP), 0, width, height) for n in range(len(blocks))]
+        half = max(0, (self.width() - theme.HINT_GAP) // 2)
+        height = 2 * theme.FIELD_PAD[0] + self.fontMetrics().height() * (1 + max(len(rows) for _rule, rows in blocks))
+        if all(self.width_of(*block) <= half for block in blocks):
+            return [QRect(n * (half + theme.HINT_GAP), 0, half, height) for n in range(len(blocks))]
+        return [QRect(0, 0, self.width(), height)]
 
     def paintEvent(self, _event) -> None:  # noqa: N802 (Qt)
-        painter, metrics, pad, line = QPainter(self), self.fontMetrics(), theme.HINT_PAD, self.fontMetrics().height()
-        for (rule, rows), frame in zip(self.blocks(), self.frames()):
+        painter, metrics, (pad_y, pad_x), line = QPainter(self), self.fontMetrics(), theme.FIELD_PAD, self.fontMetrics().height()
+        for (rule, rows), frame in zip(self.blocks(), self.frames()):  # uma moldura so: o bloco do modo escolhido
             painter.setClipping(False)
             painter.setPen(faint(self.palette()))
             painter.drawRect(frame.adjusted(0, 0, -1, -1))
-            painter.setClipRect(frame.adjusted(pad, 0, -pad, 0))  # o texto que nao cabe e cortado dentro da moldura
+            painter.setClipRect(frame.adjusted(pad_x, 0, -pad_x, 0))  # o texto que nao cabe e cortado dentro do respiro
             painter.setPen(self.palette().color(QPalette.ColorRole.PlaceholderText))
             columns = self.columns(rows)
             for n, texts in enumerate([(rule,), *rows]):  # a regra; os exemplos embaixo, nas colunas
-                left, base = frame.left() + pad, frame.top() + pad + n * line + metrics.ascent()
+                left, base = frame.left() + pad_x, frame.top() + pad_y + n * line + metrics.ascent()
                 for text, column in zip(texts, columns):
                     painter.drawText(left, base, text)
                     left += column + theme.HINT_COLUMN

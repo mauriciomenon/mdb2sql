@@ -31,12 +31,13 @@ HEADER_X, CELL_X, ARROW_X, HEADER_H = 5, 2, 14, 28  # dono 10/12 (px): titulo de
 # caixa da barra, a STATUS_EDGE do fundo); STATUS_INSIDE: os itens dentro dela (borda 1 + 4 em cima e embaixo e 10 dos
 TIGHT, TEXT_LINE, STATUS_EDGE, SIDE, ARROW_FONT = 4, 20, 6, 16, "Segoe UI Symbol"  # lados, menos os 3/2/2 px da QStatusBar)
 PAGE_BUTTON, STATUS_INSIDE = (34, TEXT_LINE + TIGHT), (SIDE + 5, TIGHT + 2, SIDE + 11, STATUS_EDGE + 3)
-# pedido 102 (px): os blocos da dica da caixa dos termos, dono 14h10 lado a lado com HINT_GAP entre as molduras (como a
-# lista e a grade dos encontrados), o texto a HINT_PAD da moldura e HINT_COLUMN entre as colunas dos exemplos: os maiores
-# com que os dois modos cabem inteiros na janela de 1280 nos 3 idiomas (o Rust tem 4 e 6; o Qt mede a Segoe UI uns 2% mais
-# larga que o Edge e o Exato do es passava 5 px); HELP_COLUMN entre as colunas da tabela do ?.
-# QLabel[field] (dono 16/12 14h): um texto numa caixa que nao recebe texto, com o jeito dos campos (o rotulo dos termos)
-HINT_PAD, HINT_COLUMN, HINT_GAP, HELP_COLUMN = 3, 4, 8, 16
+# FIELD_PAD (px, em cima e embaixo, nos lados): o respiro dos campos de texto (QSS abaixo). Pedido 102: os blocos da dica da
+# caixa dos termos, dono 14h10 lado a lado com HINT_GAP entre as molduras (como a lista e a grade dos encontrados), HINT_EXAMPLES
+# exemplos por modo; dono 16/12 ~14h58: o texto a FIELD_PAD da moldura e HINT_COLUMN entre as colunas dos exemplos, o padrao
+# do tema, nunca menos para caber (eram 3 e 4: "deformando regras... para exibir a porcaria de uma ajuda"); HELP_COLUMN
+# entre as colunas da tabela do ?. QLabel[field] (dono 16/12 14h): um texto numa caixa que nao recebe texto, com o jeito
+# dos campos (o rotulo dos termos)
+FIELD_PAD, HINT_COLUMN, HINT_GAP, HINT_EXAMPLES, HELP_COLUMN = (3, 6), 12, 8, 2, 16
 SHEET = """
 QMenuBar, QMenu, QAbstractItemView, QHeaderView, QStatusBar {{ font-size: {font}pt; }} QTabBar::tab {{ font-size: {font_tab}pt; }}
 QPushButton, QToolButton {{ background: {surface}; color: {text}; border: 1px solid {control_border}; border-radius: 4px;
@@ -51,7 +52,7 @@ QToolButton[segment="last"] {{ border-top-left-radius: 0; border-bottom-left-rad
 QToolButton[autoRaise="true"] {{ background: transparent; border: none; color: {muted}; padding: 1px 6px; }}
 QToolButton[autoRaise="true"]:hover {{ background: {row_hover}; color: {text}; }}
 QLineEdit, QPlainTextEdit, QTextEdit, QLabel[field="true"] {{ background: {surface}; color: {text}; border: 1px solid {control_border};
-  border-radius: 4px; padding: 3px 6px; selection-background-color: {accent}; selection-color: {accent_text}; }}
+  border-radius: 4px; padding: {field_y}px {field_x}px; selection-background-color: {accent}; selection-color: {accent_text}; }}
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {{ border-color: {mark}; }}
 QTabWidget::pane {{ border: none; border-top: 1px solid {border}; position: absolute; top: -1px; }}
 QTabBar::tab {{ background: transparent; color: {text}; border: none; border-bottom: 2px solid transparent;
@@ -102,4 +103,5 @@ def apply(dark: bool) -> None:
     if isinstance(app, QApplication):
         app.setPalette(palette(dark))
         # o Qt corta o titulo arrow_pad antes da linha; a seta do estilo (~7 px) fica a 3 px da linha (o lugar: ARROW_X)
-        app.setStyleSheet(SHEET.format(**COLORS[dark], **FONTS, header_x=HEADER_X, cell_x=CELL_X, arrow_pad=ARROW_X - 8, tight=TIGHT, edge=STATUS_EDGE, side=SIDE))
+        app.setStyleSheet(SHEET.format(**COLORS[dark], **FONTS, header_x=HEADER_X, cell_x=CELL_X, arrow_pad=ARROW_X - 8, tight=TIGHT, edge=STATUS_EDGE, side=SIDE,
+                                       field_y=FIELD_PAD[0], field_x=FIELD_PAD[1]))

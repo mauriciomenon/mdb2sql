@@ -621,9 +621,10 @@ def test_terms_label_and_background_text(window: MainWindow) -> None:
     window.set_language("pt_BR")
     assert window.terms_label.text() == "Termos para pesquisa"
     assert [rule for rule, _rows in window.terms_hint.blocks()] == ["Exato: a célula inteira é igual ao termo", "Contém: a célula contém o termo"]
-    assert window.terms_hint.blocks()[0][1][2] == ("1.234,5", "encontra: 1234.5, 1234.50", "não encontra: 1234, 1234.5 (texto)")
+    # dono 16/12 ~14h58: 2 exemplos por modo (o do numero fica no ?) e o Exato nao acha "ABC"
+    assert window.terms_hint.blocks()[0][1][0] == ("ABC-123", "encontra: ABC-123, abc-123", "não encontra: ABC-1234, ABC")
     window.set_language("en")
-    assert [row[0] for _rule, rows in window.terms_hint.blocks() for row in rows] == ["ABC-123", "ação", "1.234,5", "ABC", "ação", "45.5"]
+    assert [row[0] for _rule, rows in window.terms_hint.blocks() for row in rows] == ["ABC-123", "ação", "ABC", "ação"]
     # dono 13/12: pesquisa, achou e nao achou em partes iguais, crescem juntas com a janela, 80 px no minimo; a
     # divisoria passa altura de uma para a vizinha e para nos 80 px
     from PyQt6.QtCore import QPoint
@@ -970,7 +971,7 @@ def test_advanced_search_label_line_has_the_mode_selector_the_help_and_the_quest
     assert (label.height(), label.font(), edges) == (window.match_buttons[0].height(), window.terms_help.font(), [colors["control_border"]] * 2 + [colors["surface"]])
 
 
-def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot, window: MainWindow) -> None:
+def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot, window: MainWindow, real_font) -> None:
     # pedido 102: na caixa vazia, um bloco por modo (a regra e 3 exemplos), o do modo escolhido em cima, na cor da dica e
     # com a moldura da linha tenue; some com texto e nao recebe o mouse (o clique vai para a caixa)
     from ui.widgets import faint
@@ -982,11 +983,16 @@ def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot,
     hint, viewport = window.terms_hint, window.terms_edit.viewport()
     assert hint.isVisible() and hint.size() == viewport.size() and viewport.childAt(20, 20) is None
     assert hint.blocks()[0] == ("Exact: the whole cell equals the term", [
-        ("ABC-123", "finds: ABC-123, abc-123", "does not find: ABC-1234, ABC 123"), ("ação", "finds: Ação, ACAO", "does not find: reação, ações"),
-        ("1.234,5", "finds: 1234.5, 1234.50", "does not find: 1234, 1234.5 (text)")])
+        ("ABC-123", "finds: ABC-123, abc-123", "does not find: ABC-1234, ABC"), ("ação", "finds: Ação, ACAO", "does not find: reação, ações")])
     first, second = hint.frames()
     image = viewport.grab().toImage()
     assert image.pixelColor(first.left(), first.top() + 10).name() == faint(hint.palette()).name()  # a moldura, na linha tenue
+    # dono 16/12 ~14h58: o texto a FIELD_PAD da moldura (o respiro dos campos do tema; era 3 px), a moldura com a regra e
+    # as 2 linhas dos exemplos nesse respiro
+    surface = theme.COLORS[False]["surface"]
+    ink = next(x for x in range(first.left() + 1, first.right()) if any(image.pixelColor(x, y).name() != surface for y in range(first.top() + 1, first.bottom())))
+    line = hint.fontMetrics().height()
+    assert (ink - first.left() - theme.FIELD_PAD[1] in (0, 1, 2), first.height()) == (True, 2 * theme.FIELD_PAD[0] + 3 * line), (ink - first.left(), first.height())
     texts = {image.pixelColor(x, y).name() for x in range(first.left(), first.left() + 300) for y in range(first.top(), first.top() + 30)}
     assert theme.COLORS[False]["muted"] in texts  # o texto, na cor da dica (PlaceholderText)
     # dono 16/12 14h10: os 2 blocos lado a lado, cada um numa metade da caixa (o escolhido a esquerda, como o Rust), nunca
