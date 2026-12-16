@@ -398,6 +398,33 @@ test('a click on the open table does nothing', async () => {
   expect([count('get_table_data') - loads, heads()]).toEqual([0, ['ID']]);
 });
 
+// revisao 15/12: a tabela que falhou ao carregar tenta de novo no clique, como o Zig (a escolha volta para a da tela)
+test('a click on a table that failed to load tries it again', async () => {
+  let fail = true;
+  backend.get_table_data = (args) => {
+    if (args.tableName === 'BETA' && fail) throw new Error('locked');
+    return page(TWO(), [1, 2], args);
+  };
+  await openApp();
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
+  await settle();
+  fail = false;
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
+  await waitFor(() => expect(calls.filter(([c, a]) => c === 'get_table_data' && a.tableName === 'BETA')).toHaveLength(2));
+});
+
+// revisao 15/12 (subagente): Linhas trocado duas vezes; a resposta antiga chegando por ultimo nao troca a grade Dados
+test('Data grid: an older Rows answer that arrives last does not replace the newer one', async () => {
+  await openApp();
+  backend.get_table_data = hold('data');
+  await pick('View', 'Rows', '500');
+  await pick('View', 'Rows', '1000');
+  const rows = (n) => page(Array.from({ length: n }, (_, i) => ({ ID: i, NAME: `r${i}` })), Array.from({ length: n }, (_, i) => i), { limit: n });
+  held.data[1].resolve(rows(3)), await settle();
+  held.data[0].resolve(rows(2)), await settle();
+  expect(dataGrid().querySelectorAll('tr[data-r]').length).toBe(3);
+});
+
 // auditoria 15/12: A, B e A de novo antes de B chegar comeca A sem as ocultas e larguras de antes, como Python, Go e Zig
 test('another table clicked and the first one again before it arrives: the first starts over', async () => {
   backend.get_table_data = (args) => (args.tableName === 'BETA' ? hold('beta')() : page(TWO(), [1, 2], args));
@@ -1112,6 +1139,9 @@ test('another Rows keeps the hidden columns of the Advanced Search grid', async 
   await waitFor(() => expect(last('terms_rows').limit).toBe(500));
   await settle();
   expect(termHeads()).toEqual(['ID']);
+  const loads = count('terms_rows');
+  await fireEvent.click(screen.getByRole('button', { name: /^ALPHA/ })); // a da grade: nada, como P, G e Z (revisao 15/12)
+  expect(count('terms_rows')).toBe(loads);
 });
 
 // revisao 15/12 (Codex): Linhas trocado duas vezes; a resposta antiga chegando por ultimo nao troca a grade da nova

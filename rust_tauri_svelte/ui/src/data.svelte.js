@@ -53,8 +53,8 @@ export function attachData(s) {
         invoke('get_row_count', { tableName, filters: [], search: '' }),
         narrowed ? invoke('get_row_count', { tableName, filters: asked, search: words }) : null,
       ]);
-      // Ignora resposta atrasada se o usuario ja trocou de tabela, filtro ou pesquisa
-      if (tableName !== s.selectedTable || asked !== s.filters || words !== s.search.trim() || at !== s.offset) return;
+      // Ignora resposta atrasada: outra carga depois desta (Linhas, ordem; revisao 15/12), outra tabela, filtro ou pesquisa
+      if (req !== loadReq || tableName !== s.selectedTable || asked !== s.filters || words !== s.search.trim() || at !== s.offset) return;
       // outra tabela (ou a mesma de outro arquivo: columnsOf passou por ''), quando ela chega: a grade velha ficou com as
       // ocultas dela ate aqui; as grades de Dados e Schema fora da tela medem de novo e o Schema mostra todas
       if (s.columnsOf !== tableName || leftFor === tableName) {
@@ -79,7 +79,10 @@ export function attachData(s) {
       s.rowCount = total;
       s.matchCount = matching ?? total;
     } catch (err) {
-      if (req === loadReq) s.showError(err, 'status.tableError'); // "Erro ao carregar a tabela: <motor>", como o Python
+      if (req === loadReq) {
+        s.showError(err, 'status.tableError'); // "Erro ao carregar a tabela: <motor>", como o Python
+        s.selectedTable = s.columnsOf; // a lista volta para a tabela da tela: o clique tenta de novo, como o Zig (revisao 15/12)
+      }
     } finally {
       clearTimeout(wait);
       // so a ultima carga solta: uma antiga que termina depois nao reabilita ◀ ▶ nem tira a espera da nova

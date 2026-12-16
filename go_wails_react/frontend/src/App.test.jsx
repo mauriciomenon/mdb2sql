@@ -235,6 +235,24 @@ describe('App IPC flow', () => {
     expect([bridge.GetTableData.mock.calls.length - loads, header('NAME')]).toEqual([0, null]);
   });
 
+  // review 15/12: a table that failed to load is tried again by a click, as Zig (the choice goes back to the open table)
+  it('a click on a table that failed to load tries it again', async () => {
+    let fail = true;
+    const GetTableData = vi.fn(async (table) => {
+      if (table === 'RANGER_SOGEN' && fail) throw new Error('locked');
+      return rows;
+    });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/locked/));
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
+    await waitFor(() => expect(GetTableData.mock.calls.filter(([t]) => t === 'RANGER_SOGEN')).toHaveLength(2));
+  });
+
   // audit 15/12 (CHANGELOG 1.5.3: each grid keeps its hidden columns until it shows another table or result): another
   // Rows reloaded the Advanced Search grid with every column
   it('another Rows keeps the hidden columns of the Advanced Search grid', async () => {

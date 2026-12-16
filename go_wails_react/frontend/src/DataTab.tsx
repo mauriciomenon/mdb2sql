@@ -77,7 +77,10 @@ export function useTable(app: WithSql) {
       setShownTable(tableName);
       setPage(pageNo);
     } catch (err) {
-      if (req === tableReq.current) failAs('status.tableError', err); // "Error loading table: ...", as Python
+      if (req === tableReq.current) {
+        failAs('status.tableError', err); // "Error loading table: ...", as Python
+        setSelectedTable(shownTable); // the list goes back to the table on screen: a click retries, as Zig (review 15/12)
+      }
     } finally {
       clearTimeout(wait);
       if (req === tableReq.current) setWaiting('');
