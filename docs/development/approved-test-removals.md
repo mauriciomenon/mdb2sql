@@ -46,3 +46,8 @@ para o commit (id `trava-remocao-testes` em `.pre-commit-config.yaml`).
   escolhido a esquerda ... nada um embaixo do outro"): o teste da caixa vazia do Rust em rust_tauri_svelte/ui/src/app.spec.js
   mudou de nome (o escolhido fica a esquerda, nao em cima) com os mesmos asserts. Nome antigo:
   `the empty terms box shows the rules of both modes, the chosen one on top, and hides them with text`
+- 2026-12-16, 1.5.4, ordem do dono (16h30, a pergunta de sair: "e evidente que tem que ser com a barra ou emular ela"):
+  as 2 perguntas de sair do Go voltam a ter a faixa de titulo; o teste das faixas em
+  go_wails_react/frontend/src/dialogs.browser.test.jsx mudou de nome (as perguntas de sair tambem com a faixa) e mede as
+  duas com a regra da faixa (STRIP) e o mesmo assert. Nome antigo:
+  `draws every dialog with the title strip of a window, the exit questions without it (%s)`

@@ -55,15 +55,6 @@ function strip(dialog) {
     x.top >= h.top && x.bottom <= h.bottom - 1 && x.right <= h.right, Math.round(next.top - h.bottom),
   ];
 }
-// the two questions on exit (owner: "so avisar que o arquivo nao foi salvo e oferecer as opcoes aplicaveis"): no strip and
-// no title, the text in one line 20 px inside the border, the click area of the x in the top right corner where the strip
-// would have it (owner 16/12: at the inner top, 2 px from the inner right), clear of the text
-const BARE = [false, 20, [21, 21], 1, 3, true];
-function bare(dialog) {
-  const [box, p, x] = [dialog, dialog.querySelector('p'), dialog.querySelector('.dialog-x')].map((e) => e.getBoundingClientRect());
-  return [!!dialog.querySelector('.dialog-head, h2'), Math.round(p.height), [p.left - box.left, p.top - box.top].map(Math.round), Math.round(x.top - box.top), Math.round(box.right - x.right), textBox(dialog.querySelector('p')).right <= x.left];
-}
-
 // the box of the text of an element (a Range: no padding)
 function textBox(e) {
   const range = document.createRange();
@@ -73,7 +64,7 @@ function textBox(e) {
 
 // owner 16/12 (request 108, the X of the sample chosen, questionario_108 .x): the ✕ in the size of the text, muted (the
 // text color under the mouse), its ink 11 x 10 px as in the sample, its right edge 10 px from the inner border, its middle
-// 16 px under the outer top edge (the middle of the 32 px strip; the exit questions the same), the click area at least
+// 16 px under the outer top edge (the middle of the 32 px strip), the click area at least
 // 24 x 24. Measured on the pixels of the page (Edge screenshot) from the border as it is drawn: a box centered at a
 // fraction of a pixel (lines of 19.6 px) draws its border and its text each rounded on its own, so the middle may be 1 px
 // lower (17: Display mode at 1280 x 800), as its title
@@ -192,9 +183,9 @@ describe('dialog layout in Edge', () => {
     const exit = await dialog(t('exit.title')); expect([problems(exit), exit.getBoundingClientRect().width, ...['outlineStyle', 'borderTopColor', 'borderTopWidth'].map((k) => getComputedStyle(document.activeElement)[k])]).toEqual([[], 580, 'none', 'rgb(93, 103, 120)', '1px']);
   });
 
-  // owner 16/12 (request 108, option 1, the same in Go, Rust and Zig): every own dialog as a window in both themes (STRIP),
-  // the two questions on exit without the strip and the title (BARE); the dialog rules of problems() still hold
-  it.each(['light', 'dark'])('draws every dialog with the title strip of a window, the exit questions without it (%s)', async (theme) => {
+  // owner 16/12 (request 108, option 1, the same in Go, Rust and Zig): every own dialog as a window in both themes (STRIP);
+  // 16h30 the two questions on exit too (they were without the strip and the title); the dialog rules of problems() hold
+  it.each(['light', 'dark'])('draws every dialog with the title strip of a window, the exit questions too (%s)', async (theme) => {
     const t = (key, ...args) => translate('en', key, ...args);
     let finish, replace;
     window.runtime = { EventsOn: (name, cb) => (name === 'replace-ask' && (replace = cb), () => {}) };
@@ -207,7 +198,7 @@ describe('dialog layout in Edge', () => {
       PendingConversion: async () => 'DB3.accdb',
     });
     const [seen, want] = [[], []];
-    const check = async (d, name, exit = false) => (seen.push([name, exit ? bare(d) : strip(d), problems(d), await glyph(d)]), want.push([name, exit ? BARE : STRIP, [], GLYPH]));
+    const check = async (d, name) => (seen.push([name, strip(d), problems(d), await glyph(d)]), want.push([name, STRIP, [], GLYPH]));
     await check(await screen.findByRole('alertdialog', { name: t('display.title') }), 'display');
     fireEvent.keyDown(window, { key: 'Escape' });
     await open(t);
@@ -249,9 +240,9 @@ describe('dialog layout in Edge', () => {
     fireEvent.click(screen.getByRole('button', { name: t('exportAsk.all') }));
     await check(await waitFor(() => document.querySelector('.about.progress') ?? Promise.reject(new Error('no progress'))), 'progress');
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
-    await check(await dialog(t('exportRun.title')), 'exit during an export', true);
+    await check(await dialog(t('exportRun.title')), 'exit during an export');
     fireEvent.click(screen.getByRole('button', { name: t('menu.exit') }));
-    await check(await dialog(t('exit.title')), 'exit with the converted file not saved', true);
+    await check(await dialog(t('exit.title')), 'exit with the converted file not saved');
     fireEvent.click(screen.getByRole('button', { name: t('btn.back') }));
     delete window.runtime;
     expect(seen).toEqual(want);
@@ -501,9 +492,22 @@ describe('dialog layout in Edge', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
     const exit = await dialog(t('exit.title'));
-    // owner 16/12 (request 108): the exit question has no title line now, 105 px high (was 130)
-    expect([cols, prefs, Math.round(exit.getBoundingClientRect().width), Math.round(exit.querySelector('p').getBoundingClientRect().height), Math.round(exit.getBoundingClientRect().height)]).toEqual([['13x13'], ['13x13'], 580, 20, 105]);
+    // owner 16/12 (request 108): the exit question had no title line, 105 px high (was 130); 16h30: in the 32 px strip again
+    expect([cols, prefs, Math.round(exit.getBoundingClientRect().width), Math.round(exit.querySelector('p').getBoundingClientRect().height), Math.round(exit.getBoundingClientRect().height)]).toEqual([['13x13'], ['13x13'], 580, 20, 133]);
     expect(look).toEqual(['none', 'rgb(255, 255, 255)', 'rgb(134, 144, 160)', '2px', 'none', 'rgb(134, 144, 160)', '50%']);
+  });
+
+  // owner 16/12 16h30 (option 3): leaving with the converted Access file not saved asks in the strip "Database not saved",
+  // "Save the converted SQLite of {name} before exiting?" (the name without .accdb), one line in its 580 px box with a long
+  // name in the 3 languages; Save | Back, Exit as before
+  it.each(LANGS)('asks Database not saved in the strip and one line with a long name (%s)', async (lang) => {
+    const t = (key, ...args) => translate(lang, key, ...args);
+    mount(lang, { PendingConversion: async () => '2026-11-13 DB3 com nome longo.accdb' });
+    await open(t);
+    fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
+    const exit = await dialog(t('exit.title'));
+    const p = exit.querySelector('p');
+    expect([exit.querySelector('.dialog-head h2')?.textContent, p.textContent, Math.round(p.getBoundingClientRect().height), Math.round(exit.getBoundingClientRect().width), problems(exit)]).toEqual([t('exit.title'), t('exit.text', '2026-11-13 DB3 com nome longo'), 20, 580, []]);
   });
 
   // 1.5.3 (owner 14/12): one table list rule in the 4 versions: the longest name and the Rows column, from 262 px up to

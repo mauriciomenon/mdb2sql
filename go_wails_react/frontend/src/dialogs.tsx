@@ -238,8 +238,8 @@ function HowDialog({ t, onClose }: { t: T; onClose: () => void }) {
 }
 
 // A question (on exit, standard item 27; replace a file; cancel an opening): title, text and the buttons in screen
-// order, the first one focused (Enter); Esc and the x answer null, as Back. The two on exit (owner 16/12, request 108):
-// no strip and no title, only the text and the buttons; the title still names the dialog
+// order, the first one focused (Enter); Esc and the x answer null, as Back. The two on exit 580 px wide; owner 16/12 16h30:
+// in the title strip as every dialog ("e evidente que tem que ser com a barra"; it had none since 46d9941)
 function QuestionDialog({ title, text, exit, buttons, resolve, t }: Question & { resolve: (answer: string | null) => void; t: T }) {
   const all = LANGS.flatMap((l) => buttons.map((b) => translate(l, b.key)));
   const first = Math.max(0, buttons.findIndex((b) => b.focus)); // the default button (Enter)
@@ -248,18 +248,13 @@ function QuestionDialog({ title, text, exit, buttons, resolve, t }: Question & {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [resolve]); // Esc answers the question on screen, also when another took its place (external review 01/12)
-  const x = <DialogX t={t} onClick={() => resolve(null)} />;
   return (
     <div className="backdrop">
-      <div className={exit ? 'about conversion exit' : 'about conversion'} role="dialog" aria-modal="true" {...(exit ? { 'aria-label': title } : { 'aria-labelledby': 'question-title' })}>
-        {exit ? (
-          x
-        ) : (
-          <div className="dialog-head">
-            <h2 id="question-title">{title}</h2>
-            {x}
-          </div>
-        )}
+      <div className={exit ? 'about conversion exit' : 'about conversion'} role="dialog" aria-modal="true" aria-labelledby="question-title">
+        <div className="dialog-head">
+          <h2 id="question-title">{title}</h2>
+          <DialogX t={t} onClick={() => resolve(null)} />
+        </div>
         <p>{text}</p>
         <div className="col-actions">
           {buttons.map((b, i) => (

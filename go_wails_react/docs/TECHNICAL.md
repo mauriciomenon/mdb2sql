@@ -186,8 +186,9 @@ owner chose (16/12), in the text size, `--muted` and `--text` under the mouse; t
 the strip without its line (27 x 31 px), the focus ring inside it. The Edge test measures the glyph on the pixels
 (`glyph()` in `dialogs.browser.test.jsx`: 11 x 10 px of ink, 10 px from the right, its middle 16 px under the outer top
 edge; a box centered at a fraction of a pixel draws it 1 px lower, as its title). The two questions on exit
-(`QuestionDialog` with `exit`) have no strip and no title: the dialog is named by `aria-label` with the title, the x
-in the place the strip would give it (top 0, right `--dialog-x-edge` minus `--dialog-x-pad`).
+(`QuestionDialog` with `exit`, 580 px wide) have the strip too (owner 16/12 16h30; they had none since 46d9941); the one
+with the converted Access file not saved is titled `exit.title` ("Database not saved") and asks `exit.text` ("Save the
+converted SQLite of {0} before exiting?", the name without its extension).
 
 Preferences > General > Default rows is `RowsField` (`DataTab.tsx`), the Rows control of the Data tab (label and list
 in one line, `.field`): owner 16/12, the 5 choices as a list made the General tab 758 px, past the 1280 x 800 window.

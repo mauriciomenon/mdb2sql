@@ -218,23 +218,10 @@
   width: min(502px, 100%);
 }
 
-/* the two questions on exit: 580 px, one line in en and es with a name as mdb2sql_test (owner 13/12), the 4. Owner 16/12
-   (request 108): no strip and no title, only the text and its buttons ("so avisar que o arquivo nao foi salvo e oferecer
-   as opcoes aplicaveis"); the x stays in the top right corner, where the strip would have it */
+/* the two questions on exit: 580 px, one line in en and es with a name as mdb2sql_test (owner 13/12), the 4; owner 16/12
+   16h30: in the title strip as every dialog (they had none since request 108, 46d9941) */
 .conversion.exit {
-  position: relative;
   width: min(580px, 100%);
-}
-
-.conversion.exit > .dialog-x {
-  position: absolute;
-  top: 0;
-  right: calc(var(--dialog-x-edge) - var(--dialog-x-pad));
-  margin: 0; /* not the margin of the Close button of .about */
-}
-
-.conversion.exit p {
-  margin-top: 0;
 }
 
 /* whole table or only the rows found: as wide as its three buttons (each the longest of their texts in the 3
@@ -279,8 +266,8 @@
 }
 
 /* the x (owner 16/12, the sample of request 108): the ✕ in the size of the text, muted (the text color under the mouse),
-   in the middle of the strip without its line, also in the exit questions; the click area that high and the glyph plus
-   --dialog-x-pad at each side (27 x 31 px), its focus ring inside it */
+   in the middle of the strip without its line; the click area that high and the glyph plus --dialog-x-pad at each side
+   (27 x 31 px), its focus ring inside it */
 .dialog-x {
   height: calc(var(--dialog-head) - 1px);
   padding: 0 var(--dialog-x-pad);
