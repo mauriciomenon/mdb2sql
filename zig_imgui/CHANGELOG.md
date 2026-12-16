@@ -43,11 +43,7 @@ Fixes:
   the other 3.
 - The same file is recognized by the rule of the system: on Windows case and / or \ do not matter, accented letters
   included.
-- Fit to window: a load that fails is tried again at the same height; another value in a filter measures the grid
-  again; resizing while another table loads opens that table (Go reloaded the old one; Python opened it on the old page).
-- Go: Rows changed on the SQL tab after File > Close no longer shows an SQL error. Go and Rust: the back arrow in the
-  search box has an 18 x 18 px click area (it was 10 px). Python: the search hint names the clicked table at once, and
-  the SQL result can no longer be dragged to nothing. Zig: a table name too long for the search hint keeps the hint.
+- Go: Rows changed on the SQL tab after File > Close no longer shows an SQL error.
 
 ## 1.5.3 (2026-12-15)
 
