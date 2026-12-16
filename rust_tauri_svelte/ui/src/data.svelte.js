@@ -102,9 +102,12 @@ export function attachData(s) {
         // A mesma tabela que falha (ordem, pagina, filtro, pesquisa) tambem volta ao que as linhas da tela tem (PR 35)
         // Linhas tambem volta ao das linhas da tela: a pagina seguinte anda esse tanto, sem pular linhas (OC-2)
         const back = s.columns.length > 0 ? shown : { table: '', search: s.search, filters: [], offset: 0, dataSort: null, limit: s.limit, rows: dataRows };
+        const otherRows = back.limit !== s.limit;
         s.selectedTable = back.table;
         Object.assign(s, { filters: back.filters, offset: back.offset, dataSort: back.dataSort, limit: back.limit });
         dataRows = back.rows;
+        // a grade da Pesquisa Avancada que o outro Linhas recarregou volta para este (a carga dela fica velha; cubic 4950205979)
+        if (otherRows && s.termsTable) s.openTermsTable(s.termsTable);
         // com a lista de Todas as tabelas na tela a caixa e da lista e fica (R4-2, como o Zig); em Tabela atual volta para a
         // pesquisa das linhas da tela, sem a digitacao agendada antes da falha (OC-6)
         if (!s.everywhere) {

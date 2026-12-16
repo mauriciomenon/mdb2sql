@@ -469,6 +469,25 @@ test('a failed reload: Rows goes back to the rows on screen, Only marked stays, 
   expect([count('get_table_data') - loads, search.value, screen.getByRole('checkbox', { name: 'Only marked' }).checked]).toEqual([1, '', true]);
 });
 
+// cubic 4950205979 (PR 35): Linhas trocado recarrega a aba Dados e a grade da Pesquisa Avancada; a da aba Dados falha e
+// Linhas volta: a da Pesquisa Avancada volta tambem (ficava com as linhas do Linhas que falhou)
+test('a failed Data reload after another Rows reloads the Advanced Search grid with the Rows that came back', async () => {
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(last('terms_rows')).toMatchObject({ table: 'ALPHA', limit: 100 }));
+  backend.get_table_data = () => {
+    throw new Error('locked');
+  };
+  await pick('View', 'Rows', '500');
+  await waitFor(() => expect(statusText()).toMatch(/locked/));
+  await settle();
+  await fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+  expect([screen.getByRole('combobox', { name: 'Rows' }).value, last('terms_rows').limit]).toEqual(['100', 100]);
+});
+
 // revisao 16/12 (Opus, MiniMax): F5 com a tabela aberta que agora falha: nenhuma fica escolhida e o clique nela tenta de
 // novo, como Python, Go e Zig (ficava escolhida sem linhas e o clique nao fazia nada)
 test('F5 when the open table fails: a click on it tries it again', async () => {
