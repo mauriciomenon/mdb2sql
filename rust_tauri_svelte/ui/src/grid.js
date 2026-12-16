@@ -176,13 +176,13 @@ export function termsOutcome(terms, hits) {
 }
 
 // NIVEL BASICO: Os exemplos da caixa vazia da Pesquisa Avancada e de "Como a pesquisa compara" (dono 16/12, pedido 102 e
-// as correcoes das 14h: dois ou mais em encontra e em nao encontra): dados, iguais nos 3 idiomas, conferidos no motor
-// (src/backend/terms.rs): [termo, celulas que encontra, celulas que nao encontra]. O Exato le o TERMO com cara de numero
-// pelo valor nas colunas numericas (1234.5 e 1234.50 sao celulas numericas); a coluna de texto compara o texto
-// ({ text }: a celula de uma coluna de texto)
+// as correcoes das 14h: dois ou mais em encontra e em nao encontra): dados, iguais nos 3 idiomas e nas 4, conferidos no
+// motor (src/backend/terms.rs): [termo, celulas que encontra, celulas que nao encontra]. Dono 16/12 ~14h58: 2 por modo,
+// para caberem no espacamento padrao; a linha do numero saiu (a regra dele fica no "Como a pesquisa compara"). Uma
+// celula { text } seria a de uma coluna de texto
 export const TERM_EXAMPLES = {
-  whole: [['ABC-123', ['ABC-123', 'abc-123'], ['ABC-1234', 'ABC 123']], ['ação', ['Ação', 'ACAO'], ['reação', 'ações']], ['1.234,5', ['1234.5', '1234.50'], ['1234', { text: '1234.5' }]]],
-  contains: [['ABC', ['ABC-123', 'xabcx'], ['AB-C', 'A BC']], ['ação', ['Reação', 'ACAO 1'], ['aça', 'ações']], ['45.5', ['1045.50', '45.55'], ['4.55', '455']]],
+  whole: [['ABC-123', ['ABC-123', 'abc-123'], ['ABC-1234', 'ABC']], ['ação', ['Ação', 'ACAO'], ['reação', 'ações']]],
+  contains: [['ABC', ['ABC-123', 'xabcx'], ['AB-C', 'A BC']], ['ação', ['Reação', 'ACAO 1'], ['aça', 'ações']]],
 };
 export const cellsText = (t, cells) => cells.map((c) => (typeof c === 'string' ? c : t('terms.textCell', { cell: c.text }))).join(', ');
 

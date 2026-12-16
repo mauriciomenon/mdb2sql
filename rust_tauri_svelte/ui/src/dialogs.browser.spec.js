@@ -234,12 +234,24 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       // dono 16/12 14h: o rotulo numa caixa com moldura da altura do par; o ? num circulo da altura da linha do texto
       const boxed = [Math.round(label.height) === Math.round(pair.height), Math.round(label.top) === Math.round(pair.top), getComputedStyle(document.querySelector('.terms-label')).borderTopStyle, Math.round(circle.width), Math.round(circle.height)];
       // dono 16/12 14h10: os dois modos lado a lado, da mesma largura, o escolhido (Exato) a esquerda, as colunas dos
-      // exemplos alinhadas em cada um, tudo no peso normal; na janela de 1280 os exemplos cabem inteiros
-      const blocks = [...document.querySelectorAll('.terms-rule')];
-      const [left, right] = blocks.map((el) => el.getBoundingClientRect());
+      // exemplos alinhadas em cada um, tudo no peso normal. Dono 16/12 ~14h58: no espacamento padrao (o respiro das caixas
+      // de texto, 4px 12px, dentro das molduras e da caixa ate elas; 12 px entre as colunas; 8 px entre as molduras), 2
+      // exemplos por modo; na janela de 1280 os dois inteiros, na de 720 so o escolhido, inteiro
+      const blocks = [...document.querySelectorAll('.terms-rule')].filter((el) => el.checkVisibility());
+      const [left, right = left] = blocks.map((el) => el.getBoundingClientRect());
       const aligned = blocks.every((el) => [0, 1, 2].every((c) => new Set([...el.querySelectorAll('span')].filter((_, i) => i % 3 === c).map((s) => Math.round(s.getBoundingClientRect().left))).size === 1));
       const weights = [...new Set([...document.querySelectorAll('.terms-rules, .terms-rules *')].map((el) => getComputedStyle(el).fontWeight))];
-      const side = [Math.round(left.top) === Math.round(right.top), left.right < right.left, Math.round(left.width) === Math.round(right.width), blocks[0].firstElementChild.textContent === t('terms.ruleWhole'), aligned, weights, right.right <= box.right, blocks.every((el) => el.scrollWidth <= el.clientWidth)];
+      const pads = [getComputedStyle(document.querySelector('.terms-rules')), getComputedStyle(blocks[0])].map((s) => [s.padding, s.gap]).flat();
+      // inteira: a copia da moldura na largura do conteudo (o texto, o respiro e a borda) cabe nela
+      const whole = (el) => {
+        const copy = el.cloneNode(true);
+        copy.style.cssText = 'position: absolute; width: max-content; visibility: hidden';
+        el.parentElement.append(copy);
+        const need = copy.getBoundingClientRect().width;
+        copy.remove();
+        return need <= el.getBoundingClientRect().width + 0.5;
+      };
+      const side = [blocks.length, blocks.length < 2 || (Math.round(left.top) === Math.round(right.top) && left.right < right.left && Math.round(left.width) === Math.round(right.width)), blocks[0].firstElementChild.textContent === t('terms.ruleWhole'), aligned, weights, right.right <= box.right, blocks.every(whole), pads, blocks[0].querySelectorAll('span').length];
       // o ? com o mouse em cima no traco fino (--mark), como o Python e o Go (era a cor do texto)
       await userEvent.hover(document.querySelector('.terms-how'));
       const hovered = getComputedStyle(document.querySelector('.terms-how')).color;
@@ -256,8 +268,11 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       close();
     }
   }
-  const want = (one) => [[one, 0, true, true, true, 0, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)'], [true, true, 'solid', 19, 19], [true, true, true, true, true, ['400'], true, one], 'rgb(26, 95, 180)'], [], false];
-  expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, want(k.endsWith('1264'))])));
+  // os dois modos inteiros lado a lado a 1280 em en e pt-BR; o Exato do es pede 465,9 px e a metade da caixa tem 460
+  // (relatado ao dono, sem encolher o espacamento): so o escolhido, como na de 720
+  const frames = (k) => (k.endsWith('1264') && k !== 'es 1264' ? 2 : 1);
+  const want = (one, k) => [[one, 0, true, true, true, 0, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)'], [true, true, 'solid', 19, 19], [frames(k), true, true, true, ['400'], true, true, ['4px 12px', '8px', '4px 12px', 'normal 12px'], 6], 'rgb(26, 95, 180)'], [], false];
+  expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, want(k.endsWith('1264'), k)])));
 });
 
 // dono 16/12 (pedido 100): a seta de voltar a lista de Todas as tabelas fica dentro da busca a direita, a esquerda do X de

@@ -228,3 +228,26 @@ pub fn report(conn: &Connection, tables: &[String]) -> Result<Vec<String>, Strin
     conn.execute_batch(&sql).map_err(|e| e.to_string())?;
     Ok(tables.to_vec())
 }
+
+// dono 16/12 ~14h58 (a caixa vazia no espacamento padrao): os 4 exemplos da caixa vazia e do "Como a pesquisa compara"
+// (ui/src/grid.js TERM_EXAMPLES, os mesmos nas 4) no motor: cada termo acha as 2 celulas de "encontra" e nenhuma das
+// 2 de "nao encontra"
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_hint_examples_hold_in_the_engine() {
+        let examples = [
+            (true, "ABC-123", ["ABC-123", "abc-123"], ["ABC-1234", "ABC"]),
+            (true, "ação", ["Ação", "ACAO"], ["reação", "ações"]),
+            (false, "ABC", ["ABC-123", "xabcx"], ["AB-C", "A BC"]),
+            (false, "ação", ["Reação", "ACAO 1"], ["aça", "ações"]),
+        ];
+        for (whole, term, finds, misses) in examples {
+            let conn = duckdb::Connection::open_in_memory().unwrap(); // uma pesquisa por conexao, como a tela
+            let cells: Vec<String> = finds.iter().chain(&misses).map(|c| format!("('{c}')")).collect();
+            conn.execute_batch(&format!("CREATE TABLE e (txt VARCHAR); INSERT INTO e VALUES {}", cells.join(", "))).unwrap();
+            let hits = super::search(&conn, &[term.to_string()], super::Ignore { blank: true, dash: true }, whole, &["e".to_string()], &mut |_, _, _| Ok(())).unwrap();
+            assert_eq!(hits, [super::TermHit { ord: 0, table: "e".to_string(), count: 2 }], "{term} whole {whole}");
+        }
+    }
+}

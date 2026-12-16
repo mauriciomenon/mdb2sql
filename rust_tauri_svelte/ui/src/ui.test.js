@@ -384,7 +384,9 @@ test('structure caps: source total, test total and the two main files', () => {
   // e o 4950205964 (a tabela da lista que falha ao abrir volta a lista, sem a seta: 5 no fonte, 32 no teste e esta linha)
   // e o pedido 108 do dono 16/12 (a faixa de titulo das caixas, sem ela nas perguntas ao sair; o X do Sobre por cima da
   // faixa: 55 no fonte, 105 nos testes e estas 2 linhas)
-  const MORE = { source: 330 + 3 + 5 + 55, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 };
+  // e a caixa vazia da Pesquisa Avancada no espacamento padrao (dono 16/12 ~14h58: 57 no fonte, com o teste dos exemplos no
+  // motor em terms.rs; 16 nos testes e estas 2 linhas)
+  const MORE = { source: 330 + 3 + 5 + 55 + 57, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

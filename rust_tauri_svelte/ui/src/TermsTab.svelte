@@ -20,6 +20,28 @@
   const TERMS_EXPORT = EXPORT_MENU.find(([id]) => id === 'export.terms')[2];
   // as regras da caixa vazia, o modo escolhido a esquerda (dono 16/12, pedido 102 e 14h10)
   const modes = $derived(match === 'whole' ? MATCHES : [...MATCHES].reverse());
+  // dono 16/12 ~14h58: os dois modos lado a lado so quando os dois cabem inteiros no espacamento padrao; senao so o
+  // escolhido (o outro esta no "Como a pesquisa compara"), sempre com a moldura inteira. Confere de novo quando a caixa
+  // muda de tamanho e quando o idioma ou o modo trocam o texto (`texts`); o jsdom nao tem ResizeObserver nem medida
+  function fitRules(node, texts) {
+    // a largura que a moldura pede inteira (o texto, o respiro e a borda): uma copia dela na largura do conteudo
+    const need = (frame) => {
+      const copy = frame.cloneNode(true);
+      copy.style.cssText = 'position: absolute; width: max-content; visibility: hidden';
+      node.append(copy);
+      const width = copy.getBoundingClientRect().width;
+      copy.remove();
+      return width;
+    };
+    const fit = () => {
+      node.classList.remove('one');
+      node.classList.toggle('one', [...node.children].some((frame) => need(frame) > frame.getBoundingClientRect().width + 0.5));
+    };
+    const watch = globalThis.ResizeObserver && new ResizeObserver(fit);
+    watch?.observe(node);
+    fit();
+    return { update: fit, destroy: () => watch?.disconnect() };
+  }
 
   // divisoria entre duas das 3 caixas (dono 13/12): o arraste passa altura de uma para a outra, 80 px no minimo cada;
   // o peso de cada caixa e a altura dela, e a janela as faz crescer e encolher juntas
@@ -54,7 +76,7 @@
                 <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" /><path d="M6 6.2a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.3v.6M8 11.8v.01" /></svg>
               </button></span>
           </div>
-          <!-- a caixa vazia mostra a regra e 3 exemplos de cada modo, lado a lado, o escolhido a esquerda, como um
+          <!-- a caixa vazia mostra a regra e 2 exemplos de cada modo, lado a lado, o escolhido a esquerda, como um
                placeholder: no tom apagado, some com texto e nao pega o clique (vai para a caixa) -->
           <div class="terms-box" bind:this={boxes[0]} style:flex-grow={share[0]}>
             <textarea
@@ -67,7 +89,7 @@
               onkeydown={termsKeydown}
             ></textarea>
             {#if !termsText}
-              <div id="terms-rules" class="terms-rules" aria-hidden="true">
+              <div id="terms-rules" class="terms-rules" aria-hidden="true" use:fitRules={[t, match]}>
                 {#each modes as [id]}
                   <div class="terms-rule">
                     <p>{t(id === 'whole' ? 'terms.ruleWhole' : 'terms.ruleContains')}</p>
@@ -162,9 +184,11 @@
   /* Pesquisa Avancada (secao 22, mockup v8): rotulo, caixa, linha de baixo; linha tenue; o resultado (ocupa o resto);
      as acoes; linha tenue; os nao encontrados. A aba so rola numa janela menor que a de 1280 x 800 */
   .terms-tab {
-    /* entre as 3 colunas dos exemplos da caixa vazia (dono 16/12, pedido 102): o vao da aba, o maior com que os dois modos
-       cabem inteiros lado a lado na janela de 1280 nos 3 idiomas (o Exato do es e o mais largo) */
-    --rule-gap: 6px;
+    /* dono 16/12 ~14h58: as regras da caixa vazia no espacamento padrao do tema, nunca menor para caber: o respiro das
+       caixas de texto do app (app.css: 4px 12px) dentro de cada moldura e da borda da caixa ate elas; o horizontal dele
+       entre as 3 colunas dos exemplos */
+    --box-pad-y: 4px;
+    --box-pad-x: 12px;
     display: flex;
     flex-direction: column;
     flex: 1;
@@ -291,28 +315,38 @@
   }
 
   /* dono 16/12 14h10: os dois modos lado a lado, cada um numa metade da caixa (o escolhido a esquerda), nunca um embaixo
-     do outro; 8 px entre as molduras, como a lista e a grade dos encontrados */
+     do outro; 8 px entre as molduras, como a lista e a grade dos encontrados. Os dois nao cabem inteiros (fitRules): so o
+     escolhido, na largura da caixa */
   .terms-rules {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
     gap: 8px;
     overflow: hidden;
-    padding: var(--tight);
+    padding: var(--box-pad-y) var(--box-pad-x);
     border: 1px solid transparent;
     pointer-events: none;
     color: var(--muted);
   }
 
-  /* cada modo numa moldura da linha tenue da grade: a regra numa linha, depois os 3 exemplos (termo | encontra | nao
+  /* a classe one vem do fitRules (o Svelte nao a ve no modelo: :global) */
+  .terms-rules:global(.one) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .terms-rules:global(.one) > .terms-rule + .terms-rule {
+    display: none;
+  }
+
+  /* cada modo numa moldura da linha tenue da grade: a regra numa linha, depois os 2 exemplos (termo | encontra | nao
      encontra) em 3 colunas alinhadas */
   .terms-rule {
     display: grid;
     grid-template-columns: repeat(3, max-content);
-    column-gap: var(--rule-gap);
+    column-gap: var(--box-pad-x);
     overflow: clip;
     overflow-clip-margin: content-box; /* a janela estreita corta o exemplo antes do respiro, nunca colado na moldura */
-    padding: var(--tight);
+    padding: var(--box-pad-y) var(--box-pad-x);
     border: 1px solid var(--line);
     border-radius: 4px;
   }

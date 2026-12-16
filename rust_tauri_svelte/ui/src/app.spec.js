@@ -2543,8 +2543,9 @@ test('the empty terms box shows the rules of both modes, the chosen one first, a
   const rules = () => [...document.querySelectorAll('.terms-rule')].map((b) => [...b.children].map((c) => c.textContent));
   // dono 16/12 14h: so o modo e a regra curta (o "um termo por linha" fica na ajuda), dois ou mais em cada coluna
   expect(rules()).toEqual([
-    ['Exact: the whole cell equals the term', 'ABC-123', 'finds: ABC-123, abc-123', 'does not find: ABC-1234, ABC 123', 'ação', 'finds: Ação, ACAO', 'does not find: reação, ações', '1.234,5', 'finds: 1234.5, 1234.50', 'does not find: 1234, 1234.5 (text)'],
-    ['Contains: the cell contains the term', 'ABC', 'finds: ABC-123, xabcx', 'does not find: AB-C, A BC', 'ação', 'finds: Reação, ACAO 1', 'does not find: aça, ações', '45.5', 'finds: 1045.50, 45.55', 'does not find: 4.55, 455'],
+    // dono 16/12 ~14h58: 2 exemplos por modo (a linha do numero saiu; a regra dele fica no "Como a pesquisa compara")
+    ['Exact: the whole cell equals the term', 'ABC-123', 'finds: ABC-123, abc-123', 'does not find: ABC-1234, ABC', 'ação', 'finds: Ação, ACAO', 'does not find: reação, ações'],
+    ['Contains: the cell contains the term', 'ABC', 'finds: ABC-123, xabcx', 'does not find: AB-C, A BC', 'ação', 'finds: Reação, ACAO 1', 'does not find: aça, ações'],
   ]);
   expect([box.placeholder, box.getAttribute('aria-describedby'), document.querySelector('.terms-rules').getAttribute('aria-hidden')]).toEqual(['', 'terms-rules', 'true']);
   await fireEvent.click(within(document.querySelector('.terms-head')).getByRole('radio', { name: 'Contains' }));
@@ -2565,7 +2566,7 @@ test('the ? of the label line opens How the search compares with Close focused',
   const texts = (sel) => [...how.querySelectorAll(sel)].map((c) => c.textContent);
   const en = translator('en');
   expect([texts('p'), texts('th'), texts('tbody tr').length, texts('tbody tr:nth-child(3) td'), texts('tbody tr:nth-child(4) td'), texts('li')]).toEqual([
-    [en('match.help')], ['Mode', 'Term', 'Finds', 'Does not find'], 6, ['Exact', '1.234,5', '1234.5, 1234.50', '1234, 1234.5 (text)'], ['Contains', 'ABC', 'ABC-123, xabcx', 'AB-C, A BC'],
+    [en('match.help')], ['Mode', 'Term', 'Finds', 'Does not find'], 4, ['Contains', 'ABC', 'ABC-123, xabcx', 'AB-C, A BC'], ['Contains', 'ação', 'Reação, ACAO 1', 'aça, ações'], // os 4 exemplos da caixa (16/12 ~14h58)
     ['terms.howLines', 'terms.howIgnored', 'terms.howNumbers', 'terms.howWhere'].map((k) => en(k)),
   ]);
   await waitFor(() => expect(document.activeElement).toBe(how.querySelector('.actions button.default')));
