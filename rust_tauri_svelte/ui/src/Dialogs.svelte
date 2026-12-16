@@ -5,8 +5,9 @@
   import { invoke } from '@tauri-apps/api/core';
   import { cellsText, columnCellWidth, setListed, TERM_EXAMPLES, toggleShown } from './grid.js';
   import { LANGS, describe } from './i18n.js';
-  import { FIT_ROWS, MATCHES, ROW_CHOICES, SCOPES, THEMES } from './menus.js';
+  import { MATCHES, SCOPES, THEMES } from './menus.js';
   import { onKeys, tabKeys } from './keys.js';
+  import RowLimit from './RowLimit.svelte';
   // o icone do app (o mesmo desenho da janela e do exe), no Sobre como no Python
   import appIcon from '../../icons/icon.png';
 
@@ -30,7 +31,7 @@
 </script>
 
   <dialog bind:this={aboutDialog} class="about" aria-labelledby="about-title">
-    <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => aboutDialog.close()}>×</button>
+    <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => aboutDialog.close()}>✕</button>
     {#if aboutInfo}
       <!-- secao 18 b: igual nas 4, "MDB2SQL (Rust)" e as linhas de aboutLines, nada mais; os links por ultimo. A esquerda o
            icone do app, 72 x 72, no alto e a 16 px do texto, como o Python (dono 01/12) -->
@@ -61,7 +62,7 @@
 
   <!-- Linux: X11 indisponivel, janela no Wayland (reserva); texto selecionavel -->
   <dialog bind:this={x11Dialog} class="x11" aria-labelledby="x11-title">
-    <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => x11Dialog.close()}>×</button>
+    <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => x11Dialog.close()}>✕</button>
     <h2 id="x11-title">{t('x11.title')}</h2>
     {#if x11}
       <p>{t('x11.wayland')}</p>
@@ -94,7 +95,7 @@
   >
     {#if question}
       {#if question.x}
-        <button type="button" class="dialog-x" aria-label={t(question.x)} title={t(question.x)} onclick={() => reply(null)}>×</button>
+        <button type="button" class="dialog-x" aria-label={t(question.x)} title={t(question.x)} onclick={() => reply(null)}>✕</button>
       {/if}
       <h2 id="ask-title">{question.title}</h2>
       {#if question.text}<p>{question.text}</p>{/if}
@@ -127,7 +128,7 @@
        Cancelar (decisao 11) -->
   <dialog bind:this={prefsDialog} class="prefs" class:settings={prefs?.general} aria-labelledby="prefs-title" onclose={() => (prefs = null)} onkeydown={prefsKey}>
     {#if prefs}
-      <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => prefsDialog.close()}>×</button>
+      <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => prefsDialog.close()}>✕</button>
       <h2 id="prefs-title">{prefs.general ? t('prefs.title') : t('terms.prefsTitle')}</h2>
       {#if prefs.general}
         <div class="tabs" role="tablist" use:onKeys={tabKeys}>
@@ -148,8 +149,9 @@
             <hr class="faint" />
             {@render radios(t('settings.searchScope'), SCOPES.map(([id, key]) => [id, t(key)]), g.scope, (scope) => setG({ scope }))}
             <hr class="faint" />
-            <!-- 1.5.4 (dono 15/12): as Linhas com que o programa abre, a ultima Ajustar a janela (como Python e Go) -->
-            {@render radios(t('prefs.rows'), ROW_CHOICES.map((n) => [n, n === FIT_ROWS ? t('limit.fit') : String(n)]), g.rows, (rows) => setG({ rows }))}
+            <!-- 1.5.4 (dono 15/12): as Linhas com que o programa abre, a ultima Ajustar a janela (como Python e Go); dono
+                 16/12: o controle da aba Dados numa linha (as 5 opcoes em lista passavam da janela de 1280 x 800) -->
+            <RowLimit id="pref-rows" label={t('prefs.rows')} value={g.rows} pick={(rows) => setG({ rows })} {t} />
             <hr class="faint" />
             <label><input type="checkbox" checked={g.showNull} onchange={(e) => setG({ showNull: e.currentTarget.checked })} />{t('settings.showNull')}</label>
             <hr class="faint" />
@@ -201,7 +203,7 @@
     }}
     style="--cell: {columnCellWidth(columns)}"
   >
-    <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => columnsDialog.close()}>×</button>
+    <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => columnsDialog.close()}>✕</button>
     <h2 id="columns-title">{t('columns.title', { table: selectedTable })}</h2>
     <div class="col-top">
       <input
@@ -249,7 +251,7 @@
     {#if progress}
       <!-- como o Python (padrao dos dialogos): Exportar, Salvar ou Pesquisar termos; o arquivo e o item; numeros com
            milhar; o X (Fechar, como o do Go) = Cancelar -->
-      <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={cancelProgress}>×</button>
+      <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={cancelProgress}>✕</button>
       <h2 id="progress-title">{t(progress.title)}</h2>
       <progress max={progress.total || 1} value={progress.total ? progress.done : 0}></progress>
       <p>
@@ -271,7 +273,7 @@
        os 6 exemplos da caixa vazia numa tabela (Modo | Termo | Acha | Nao acha) e as regras; Fechar (o foco: Enter), o X e
        o Esc fecham -->
   <dialog bind:this={howDialog} class="how" aria-labelledby="how-title">
-    <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => howDialog.close()}>×</button>
+    <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => howDialog.close()}>✕</button>
     <h2 id="how-title">{t('terms.how')}</h2>
     <p>{t('match.help')}</p>
     <table>
@@ -298,12 +300,20 @@
   /* decisao 15 do padrao (dono 01/12): texto, campos e botoes a 20 px das 4 bordas; os botoes no canto de baixo a
      direita a 20 px das duas bordas, 8 px entre eles (.actions); o X a 10 px da direita (TA-A14: eram 20 x 24).
      Dono 16/12 (pedido 108, opcao 1 do questionario): a faixa de titulo de uma janela, com a linha de baixo
-     (--dialog-head), e o corpo --dialog-gap abaixo da linha */
+     (--dialog-head), e o corpo --dialog-gap abaixo da linha. Dono 16/12 (spec_x_prefs, a amostra aprovada): o ✕ com a
+     ponta direita a --x-right da borda de dentro, o padding --x-pad dos lados e o clique com --x-hit de altura; no meio
+     da faixa a linha de base dele (Segoe UI 14 px) caia --x-baseline abaixo de um px inteiro da caixa: com a caixa numa
+     fracao de px (centrada na janela) a tinta descia 1 px. Subida desse tanto, ela fica nas linhas 11 a 20 da caixa,
+     como na amostra, em qualquer posicao */
   dialog {
     --dialog-edge: 20px;
     --dialog-head: 32px;
     --dialog-gap: 16px;
     --dialog-radius: 8px;
+    --x-right: 10px;
+    --x-pad: 8px;
+    --x-hit: 24px;
+    --x-baseline: 0.703125px;
     max-width: 640px;
     padding: var(--dialog-edge);
     background: var(--surface);
@@ -619,14 +629,9 @@
 
   /* dono 16/12 (pedido 108): as duas perguntas ao sair sem faixa e sem titulo, so a frase e os botoes ("so avisar que o
      arquivo nao foi salvo e oferecer as opcoes aplicaveis"); o titulo escondido continua o nome da caixa
-     (aria-labelledby) e o X fica no canto, como antes */
+     (aria-labelledby); o X no lugar que teria na faixa (spec_x_prefs) */
   dialog.ask.exit h2 {
     display: none;
-  }
-
-  dialog.ask.exit .dialog-x {
-    top: 8px;
-    translate: none;
   }
 
   dialog.ask .actions {
@@ -635,16 +640,19 @@
     margin-top: 14px;
   }
 
-  /* X do dialogo: fecha sem escolher, como o Esc (decisao 11: toda caixa tem); no meio da faixa, sem a linha (pedido 108) */
+  /* X do dialogo: fecha sem escolher, como o Esc (decisao 11: toda caixa tem); no meio da faixa, sem a linha (pedido 108).
+     Dono 16/12 (spec_x_prefs, a amostra aprovada): o ✕ na letra do texto, sem borda, a ponta direita a --x-right da borda
+     de dentro; o clique com --x-hit de altura no meio da faixa (tambem nas perguntas ao sair, sem faixa) */
   dialog .dialog-x {
     position: absolute;
     z-index: 1; /* por cima do titulo do Sobre, que vai para a faixa por cima da caixa */
-    top: calc((var(--dialog-head) - 1px) / 2);
-    right: 10px;
+    top: calc((var(--dialog-head) - 1px) / 2 - var(--x-baseline));
+    right: calc(var(--x-right) - var(--x-pad));
     translate: 0 -50%;
+    height: var(--x-hit);
     margin: 0;
-    padding: 0 8px;
-    border-color: transparent;
+    padding: 0 var(--x-pad);
+    border: 0;
     background: none;
     color: var(--muted);
     font-size: inherit;
@@ -654,6 +662,11 @@
 
   dialog .dialog-x:hover {
     color: var(--text);
+  }
+
+  /* o anel do foco pelo teclado dentro do clique: a 2 px da borda da caixa ele saia cortado */
+  dialog .dialog-x:focus-visible {
+    outline-offset: -2px;
   }
 
   /* foco inicial sempre visivel no botao padrao (o showModal veio de clique, nao de teclado); sem cor de destaque, o

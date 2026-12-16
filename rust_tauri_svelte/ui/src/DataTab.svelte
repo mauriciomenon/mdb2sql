@@ -3,8 +3,9 @@
   // achadas em Todas as tabelas) e a linha de baixo com as paginas e "So as marcadas". Tudo estado e acao do App
   import Choice from './Choice.svelte';
   import Grid from './Grid.svelte';
+  import RowLimit from './RowLimit.svelte';
   import { filterLabel } from './grid.js';
-  import { FIT_ROWS, ROW_CHOICES, SCOPES } from './menus.js';
+  import { SCOPES } from './menus.js';
 
   let {
     t, fmt, search, onSearch, scope, setScope, limit, setLimit, openColumns, everywhere, showOnly, found, openFound,
@@ -31,16 +32,6 @@
   );
 </script>
 
-      <!-- Linhas [100]: na linha da busca da aba Dados (a aba SQL, como no Python, usa o mesmo limite sem mostrar o seletor) -->
-      {#snippet rowLimit()}
-        <label for="row-limit">{t('limit.label')}</label>
-        <select id="row-limit" value={limit} onchange={(e) => setLimit(Number(e.currentTarget.value))}>
-          {#each ROW_CHOICES as option}
-            <option value={option}>{option === FIT_ROWS ? t('limit.fit') : option}</option>
-          {/each}
-        </select>
-      {/snippet}
-
         <!-- aba Dados igual nas 4 versoes (padrao item 24): (a) busca | Tabela atual | Todas as tabelas | Linhas | Colunas
              numa linha (estreita, quebra como o Go); (b) filtros por valor, so quando houver; (c) a grade (ou as tabelas
              achadas), com as linhas marcadas sempre no topo; (d) a contagem embaixo e, com marcas, "So as marcadas" -->
@@ -66,7 +57,8 @@
           </span>
           <!-- escopo da pesquisa: controle segmentado de duas opcoes (o padrao vem de Settings) -->
           <Choice options={SCOPES} value={scope} pick={setScope} label={t('scope.label')} {t} />
-          <span class="limit">{@render rowLimit()}</span>
+          <!-- Linhas [100] (a aba SQL, como no Python, usa o mesmo limite sem mostrar o seletor) -->
+          <RowLimit id="row-limit" label={t('limit.label')} value={limit} pick={setLimit} {t} />
           <button type="button" class="secondary columns-button" title={t('columns.tip')} onclick={() => openColumns('data')}>{t('columns.button')}</button>
         </div>
         {#if everywhere && !showOnly}
@@ -138,27 +130,6 @@
         </p>
 
 <style>
-  /* Linhas [100]: rotulo e lista juntos */
-  .limit {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 6px;
-    color: var(--text); /* revisao 07/12: "Linhas" e o numero no texto normal, como nas outras 3 (era cinza e negrito) */
-  }
-
-  .limit label {
-    color: inherit;
-    font-weight: 400;
-  }
-
-  /* o select do Chromium ignora line-height (com 3 px ficava 1,4 px mais alto): 2,4 px em cima e embaixo da a altura
-     dos botoes e campos da linha (27,6 px com a letra de 14 px; medido no exe) */
-  .limit select {
-    height: 29px;
-    padding: 0 6px;
-  }
-
   /* paginas ◀ ▶ fixas na direita; dono 10/12: botoes da altura da linha de baixo, a do texto (20 px) + 2 em cima e embaixo */
   .pages {
     display: inline-flex;

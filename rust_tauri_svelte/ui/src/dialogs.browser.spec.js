@@ -71,17 +71,74 @@ async function openApp(lang, extra = {}) {
 // 20 px da esquerda e o X (8 a 11 px da direita) no meio da faixa; a 1a linha do corpo 16 px abaixo da linha. As duas
 // perguntas ao sair nao tem faixa nem titulo (dono): a frase a 20 px do alto, numa linha so, e o X no canto (8 a 11 px)
 const STRIP = { height: 32, title: 20, body: 16 };
-function strip(box) {
+// dono 16/12 (spec_x_prefs, a amostra aprovada: questionario 108, opcao 1): o X de toda caixa propria e o ✕ (U+2715) na
+// letra do texto, no tom apagado; a tinta 10 px antes da borda de dentro da direita e com o meio 16 px abaixo da borda de
+// cima (o meio da faixa; nas perguntas ao sair, sem faixa, a mesma altura); o clique com 24 x 24 px no minimo, sem cobrir
+// texto. A tinta medida nos pixels, como o medir_caixa.py mede as capturas (a da amostra: 11 x 10 px)
+const X = { glyph: '✕', ink: '11x10', right: 10, middle: 16, hit: 24 };
+const INK = 24; // o que difere mais que isto do fundo e tinta (o medir_caixa.py); a borda, ate 2
+const X_AREA = [45, 9]; // o X fica entre 45 e 9 px da borda da direita (fora do canto de 8 px) e nos 32 px de cima
+
+// a tinta do X numa foto da caixa: a coluna da borda da direita e a linha da borda de cima (a cor da borda da caixa) e o
+// que difere do fundo perto do X; rect na pagina, para as regras de margem
+async function xInk(box) {
+  const shot = new Image();
+  shot.src = `data:image/png;base64,${await page.screenshot({ element: box, save: false })}`;
+  await shot.decode();
+  const ctx = new OffscreenCanvas(shot.width, shot.height).getContext('2d');
+  ctx.drawImage(shot, 0, 0);
+  const { data, width, height } = ctx.getImageData(0, 0, shot.width, shot.height);
+  const at = (x, y) => [...data.subarray(4 * (y * width + x), 4 * (y * width + x) + 3)];
+  const near = (c, ref, tol) => c.every((v, i) => Math.abs(v - ref[i]) <= tol);
+  const edge = getComputedStyle(box).borderTopColor.match(/\d+/g).map(Number);
+  const right = [...Array(width).keys()].findLast((x) => near(at(x, X.middle), edge, 2));
+  const [from, to] = X_AREA.map((d) => right - d);
+  const top = [...Array(height).keys()].find((y) => near(at(from - 15, y), edge, 2));
+  const bg = at(from, top + X.middle);
+  const ink = [];
+  for (let y = top + 1; y < top + STRIP.height; y++) for (let x = from; x < to; x++) if (!near(at(x, y), bg, INK)) ink.push([x, y]);
+  const [x0, x1, y0, y1] = [Math.min(...ink.map(([x]) => x)), Math.max(...ink.map(([x]) => x)), Math.min(...ink.map(([, y]) => y)), Math.max(...ink.map(([, y]) => y))];
+  const b = box.getBoundingClientRect();
+  return {
+    // a caixa centrada fica numa fracao de px na horizontal: o texto vai a fracao (o Edge posiciona a letra em subpixel)
+    // e a borda nao, entao a tinta passa 1 px a mais da borda; numa posicao inteira, a medida exata
+    whole: b.left % 1 === 0,
+    size: `${x1 - x0 + 1}x${y1 - y0 + 1}`, right: right - x1 - 1, middle: (y0 + y1 + 1) / 2 - top,
+    rect: { left: b.right - (right + 1 - x0), right: b.right - (right - x1), top: b.top + y0 - top, bottom: b.top + y1 + 1 - top },
+  };
+}
+
+// o X: o glifo da amostra, na letra do texto e no tom apagado (o de .actions), no lugar dela; o clique com 24 x 24 px
+// no minimo e sem cobrir o texto ao lado (o titulo na faixa, a frase das perguntas ao sair)
+function xLook(box, xEl, ink) {
+  if (!xEl) return {};
+  const look = getComputedStyle(xEl);
+  const hit = xEl.getBoundingClientRect();
+  const range = document.createRange();
+  range.selectNodeContents(box.matches('.exit') ? box.querySelector('p') : box.querySelector('h2'));
+  const covers = [...range.getClientRects()].some((r) => r.left < hit.right && r.right > hit.left && r.top < hit.bottom && r.bottom > hit.top);
+  return {
+    'X SEM O ✕ DA LETRA DO TEXTO NO TOM APAGADO': xEl.textContent === X.glyph && look.fontSize === getComputedStyle(document.body).fontSize && look.color === getComputedStyle(box.querySelector('.actions')).color,
+    [`X ${ink.size}, ${ink.right} PX DA DIREITA, MEIO A ${ink.middle} PX DO ALTO`]: ink.size === X.ink && ink.right - X.right <= (ink.whole ? 0 : 1) && ink.right >= X.right && ink.middle === X.middle,
+    'X COM CLIQUE MENOR QUE 24 X 24': hit.width >= X.hit && hit.height >= X.hit,
+    'X COBRE O TEXTO': !covers,
+  };
+}
+
+async function strip(box, ink = undefined) {
   const b = box.getBoundingClientRect();
   const title = box.querySelector('h2');
   const xEl = box.querySelector('.dialog-x');
-  const x = xEl?.getBoundingClientRect();
+  const hit = xEl?.getBoundingClientRect();
+  ink ??= xEl && (await xInk(box));
+  const x = ink?.rect; // o X desenhado (a tinta), nao a area de clique; 1 px a mais com a caixa numa fracao (xInk)
+  const nearRight = (gap) => gap >= 8 && gap <= 11 + (ink.whole ? 0 : 1);
   // o X por cima de tudo: o clique no meio dele chega nele (o titulo do Sobre, na faixa por cima, o cobria)
-  const onTop = !x || document.elementFromPoint((x.left + x.right) / 2, (x.top + x.bottom) / 2)?.closest('.dialog-x') === xEl;
-  const fails = (checks) => Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
+  const onTop = !hit || document.elementFromPoint((hit.left + hit.right) / 2, (hit.top + hit.bottom) / 2)?.closest('.dialog-x') === xEl;
+  const fails = (checks) => Object.entries({ ...checks, ...xLook(box, xEl, ink) }).filter(([, ok]) => !ok).map(([name]) => name);
   if (box.matches('.exit')) {
     const p = box.querySelector('p').getBoundingClientRect();
-    const corner = !x || [x.top - b.top, b.right - x.right].every((gap) => gap >= 8 && gap <= 11);
+    const corner = !x || (x.top - b.top >= 8 && x.top - b.top <= 11 && nearRight(b.right - x.right));
     return fails({ 'SAIR COM TITULO': !title.checkVisibility(), 'SAIR: FRASE FORA DOS 20 PX DO ALTO OU EM 2 LINHAS': Math.round(p.top - b.top - 1) === 20 && p.height < 25, 'SAIR: X FORA DO CANTO': corner, 'X COBERTO': onTop });
   }
   const s = title.getBoundingClientRect();
@@ -99,20 +156,22 @@ function strip(box) {
     'FAIXA SEM A LINHA DE BAIXO': look.borderBottom === `1px solid ${getComputedStyle(box).borderTopColor}`,
     'TITULO FORA DOS 20 PX DA ESQUERDA': Math.round(text.left - s.left) === STRIP.title,
     'TITULO FORA DO MEIO DA FAIXA': middle(text),
-    'X FORA DA FAIXA': !x || (middle(x) && b.right - x.right >= 8 && b.right - x.right <= 11),
+    'X FORA DA FAIXA': !x || (middle(x) && nearRight(b.right - x.right)),
     'X COBERTO': onTop,
     [`CORPO A ${Math.round(body - s.bottom)} PX DA LINHA`]: Math.round(body - s.bottom) === STRIP.body,
   });
 }
 
-// o que o dialog_check.py acusa numa caixa aberta (vazio = tudo certo); a faixa de titulo (pedido 108) por strip
-function problems(box) {
+// o que o dialog_check.py acusa numa caixa aberta (vazio = tudo certo); a faixa de titulo (pedido 108) por strip; o X
+// pela tinta dele (spec_x_prefs: o clique passa da tinta ate 2 px da borda, sem nada desenhado)
+async function problems(box) {
   const b = box.getBoundingClientRect();
   const found = [];
   const title = box.querySelector('h2');
   const bar = title?.checkVisibility(); // o titulo e o X na faixa: a margem deles e a da faixa (strip)
+  const ink = box.querySelector('.dialog-x') && (await xInk(box));
   for (const el of box.querySelectorAll('h2, p, label, legend, input, button, a, progress, .column-list')) {
-    const r = el.getBoundingClientRect();
+    const r = el.classList.contains('dialog-x') ? ink.rect : el.getBoundingClientRect();
     if (!r.width || !r.height || !el.checkVisibility({ visibilityProperty: true }) || el.closest('.column-list') !== el && el.closest('.column-list')) continue;
     if (bar && (el === title || el.classList.contains('dialog-x'))) continue;
     const name = `${el.tagName} "${text(el).slice(0, 30)}"`;
@@ -128,7 +187,7 @@ function problems(box) {
     const tall = row.map((el) => el.getBoundingClientRect().height).find((h) => Math.abs(h - 29) > 0.5);
     if (tall) found.push(`ALTURA ${tall} px (29)`);
   }
-  return [...found, ...strip(box)];
+  return [...found, ...(await strip(box, ink))];
 }
 
 // a pergunta de exportar com 1.234.567 linhas encontradas (o caso do dono): na janela de 1280 e na de 720 px
@@ -142,7 +201,7 @@ test('the export question fits in the 3 languages with 1,234,567 rows found, als
       search.dispatchEvent(new Event('input', { bubbles: true }));
       pick('menu.file', 'file.export', 'export.table', 'format.csv');
       await until(() => open('ask'));
-      expect(problems(open('ask')), `${lang} ${width}`).toEqual([]);
+      expect(await problems(open('ask')), `${lang} ${width}`).toEqual([]);
       close();
     }
   }
@@ -261,7 +320,7 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       await until(() => open('how'));
       const dlg = open('how').getBoundingClientRect();
       const out = [...open('how').querySelectorAll('table, li')].filter((el) => el.getBoundingClientRect().right > dlg.right - 20 || el.getBoundingClientRect().left < dlg.left + 20);
-      const found = [...problems(open('how')), ...out.map((el) => el.tagName)];
+      const found = [...(await problems(open('how'))), ...out.map((el) => el.tagName)];
       await userEvent.keyboard('{Escape}');
       await frame();
       seen[`${lang} ${width}`] = [shape, found, !!open('how')];
@@ -348,7 +407,7 @@ test('every other dialog keeps 20 px from its borders and same-size buttons in a
   const seen = {};
   const check = async (name, cls) => {
     await until(() => open(cls));
-    seen[name] = problems(open(cls));
+    seen[name] = await problems(open(cls));
   };
   // 67 colunas de 6 letras largas (como as do DB3): a lista rola e o contador e o mais longo
   const schema = () => Array.from({ length: 67 }, (_, i) => ({ name: `HWNM${String.fromCharCode(65 + (i % 26), 65 + Math.floor(i / 26))}`, type: 'VARCHAR', null: 'YES' }));
@@ -390,7 +449,7 @@ test('the exit question stays inside a narrow window', async () => {
   key('q', true);
   await until(() => open('ask'));
   const box = open('ask').getBoundingClientRect();
-  expect([box.left >= 0, box.right <= innerWidth, problems(open('ask'))]).toEqual([true, true, []]);
+  expect([box.left >= 0, box.right <= innerWidth, await problems(open('ask'))]).toEqual([true, true, []]);
 });
 
 // dono 16/12 (pedido 108, opcao 1 do questionario): a faixa de titulo em toda caixa propria, nos 2 temas (strip): o aviso
@@ -408,7 +467,7 @@ test('request 108: every own dialog has the title strip of a window in both them
       await openApp('en', { display_warning: x11, startup_path: () => 'C:\\db\\x.accdb', load_database: ({ dbPath }) => ({ tables: ['ALPHA'], path: dbPath, file: dbPath, source: 'Access ODBC', converted: true, beside: null }) });
       const check = async (name, cls) => {
         await until(() => open(cls));
-        seen[`${theme} ${name}`] = strip(open(cls));
+        seen[`${theme} ${name}`] = await strip(open(cls));
       };
       await check('display', 'x11');
       open('x11').close();
@@ -423,6 +482,11 @@ test('request 108: every own dialog has the title strip of a window in both them
       press(t('common.cancel'), open('prefs').querySelector('.actions'));
       pick('menu.help', 'help.about');
       await check('about', 'about');
+      // spec_x_prefs: com o mouse em cima o X fica na cor do texto, como a amostra (a da caixa)
+      const xEl = open('about').querySelector('.dialog-x');
+      await userEvent.hover(xEl);
+      seen[`${theme} x hovered`] = getComputedStyle(xEl).color === getComputedStyle(open('about')).color ? [] : ['X SEM A COR DO TEXTO COM O MOUSE'];
+      await userEvent.unhover(xEl);
       open('about').close();
       press(t('columns.button'));
       await check('columns', 'columns');
@@ -454,6 +518,32 @@ test('request 108: every own dialog has the title strip of a window in both them
     delete backend.display_warning;
   }
   expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, k.endsWith(' name') || []])));
+});
+
+// dono 16/12 (spec_x_prefs): as Preferencias cabem na janela padrao (a pagina da de 1280 x 800: 1264 x 761) com os 20 px
+// de margem e sem rolar, nas 2 abas e nos 3 idiomas (a Geral, com as 5 Linhas da 1.5.4 em lista, tinha 754 px e rolava);
+// Linhas e o controle da aba Dados: o rotulo e a lista numa linha, a lista da mesma largura e altura; o resto como estava
+test('Preferences fit the 1280 x 800 window with 20 px around and no scroll bar; Rows is the Data tab control', async () => {
+  await page.viewport(1264, 761);
+  const seen = {};
+  for (const lang of ['en', 'pt-BR', 'es']) {
+    await openApp(lang);
+    const data = document.getElementById('row-limit').getBoundingClientRect();
+    pick('menu.settings', 'settings.preferences');
+    await until(() => open('prefs'));
+    const rows = open('prefs').querySelector('.pref-page .limit');
+    const [label, list] = [rows?.querySelector('label'), rows?.querySelector('select')].map((el) => el?.getBoundingClientRect());
+    seen[`${lang} rows`] = rows && [Math.round(list.width) === Math.round(data.width), Math.round(list.height) === Math.round(data.height), Math.abs(label.top + label.bottom - list.top - list.bottom) <= 1, [...rows.querySelectorAll('option')].map((o) => o.textContent).join()];
+    for (const tab of ['prefs.general', 'tabs.terms']) {
+      press(t(tab), open('prefs').querySelector('[role="tablist"]'));
+      await frame();
+      const box = open('prefs');
+      const b = box.getBoundingClientRect();
+      seen[`${lang} ${tab}`] = [Math.min(b.left, b.top, innerWidth - b.right, innerHeight - b.bottom) >= 20, box.scrollHeight <= box.clientHeight];
+    }
+    close();
+  }
+  expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, k.endsWith(' rows') ? [true, true, true, `50,100,500,1000,${translator(k.split(' ')[0])('limit.fit')}`] : [true, true]])));
 });
 
 // dono 10/12: a linha de baixo da aba Dados no minimo (texto + 2 px em cima e embaixo; setas da altura dela, 34 px de

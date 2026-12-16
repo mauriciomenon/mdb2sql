@@ -42,11 +42,12 @@ export function attachDialogs(s) {
   }
 
   // dialogo Colunas de uma grade (data, schema, sql, terms; dono 14/12: o menu do cabecalho em toda grade): os 3 botoes
-  // com a mesma largura (sameSize)
+  // com a mesma largura (sameSize); o foco no Fechar, o padrao, como o Zig (o showModal o punha no X, com o anel)
   function openColumns(grid = 'data') {
     s.colsGrid = grid;
     s.columnsDialog.showModal();
     s.sameSize(s.columnsDialog.querySelector('.actions'), [['columns.showAll'], ['columns.hideAll'], ['common.close']]);
+    s.columnsDialog.querySelector('button.default').focus();
   }
 
   function reply(id) {

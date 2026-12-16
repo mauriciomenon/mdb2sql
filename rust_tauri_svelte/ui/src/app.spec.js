@@ -702,7 +702,7 @@ test('exit with an unsaved conversion asks Save / Back / Exit; Back, Esc and the
   await waitFor(() => expect(ask.open).toBe(true));
   expect([count('cancel_open'), ask.querySelector('p').textContent]).toEqual([1, 'The database converted from x was not saved. Save before exiting?']);
   const x = ask.querySelector('.dialog-x');
-  expect([x.textContent, x.getAttribute('aria-label')]).toEqual(['×', 'Back']);
+  expect([x.textContent, x.getAttribute('aria-label')]).toEqual(['✕', 'Back']); // o ✕ da amostra aprovada (spec_x_prefs, 16/12)
   await fireEvent.click(x);
   expect(ask.open).toBe(false);
   expect(count('exit_app')).toBe(0);
@@ -2183,7 +2183,7 @@ test('Fit to window loads the rows that fit and follows the grid height; the def
   window.dispatchEvent(new Event('resize'));
   await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 13 to 24 of 250')); // a pagina com a linha 15
   await pick('Settings', 'Preferences...');
-  await fireEvent.click(within(dialog('prefs')).getByRole('radio', { name: '500' }));
+  await fireEvent.change(within(dialog('prefs')).getByRole('combobox', { name: 'Default rows' }), { target: { value: '500' } }); // a lista da aba Dados (16/12)
   await fireEvent.click(within(dialog('prefs')).getByRole('button', { name: 'OK' }));
   await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 1 to 250 of 250'));
   expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.rows', value: '500' }]);

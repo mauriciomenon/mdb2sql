@@ -14,7 +14,7 @@ const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8').re
 // o app.css volta com os 2 espacos do <style> de onde saiu (as regras abaixo conferem as linhas com eles)
 const css = (file) => (file.endsWith('.css') ? `\n${source(file).replace(/^(?=.)/gm, '  ')}` : source(file).match(/<style>([\s\S]*)<\/style>/)[1]);
 // o CSS que era do App.svelte: hoje no App, nos componentes que sairam dele e no app.css (onda 4)
-const APP_CSS = ['./App.svelte', './Menu.svelte', './TopBar.svelte', './Dialogs.svelte', './Sidebar.svelte', './StatusBar.svelte', './SqlTab.svelte', './TermsTab.svelte', './DataTab.svelte', './app.css'];
+const APP_CSS = ['./App.svelte', './Menu.svelte', './TopBar.svelte', './Dialogs.svelte', './Sidebar.svelte', './StatusBar.svelte', './SqlTab.svelte', './TermsTab.svelte', './DataTab.svelte', './RowLimit.svelte', './app.css'];
 const appCss = () => APP_CSS.map(css).join('\n');
 const rule = (text, sel) => text.match(new RegExp(`\\n {2}${sel.replace(/[.[\]()']/g, '\\$&')} \\{([^}]*)\\}`))[1];
 
@@ -386,7 +386,9 @@ test('structure caps: source total, test total and the two main files', () => {
   // faixa: 55 no fonte, 105 nos testes e estas 2 linhas)
   // e a caixa vazia da Pesquisa Avancada no espacamento padrao (dono 16/12 ~14h58: 57 no fonte, com o teste dos exemplos no
   // motor em terms.rs; 16 nos testes e estas 2 linhas)
-  const MORE = { source: 330 + 3 + 5 + 55 + 57, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 };
+  // e o X da amostra aprovada e as Linhas das Preferencias no controle da aba Dados (spec_x_prefs, dono 16/12: 24 no fonte,
+  // com o RowLimit.svelte que saiu do DataTab; 90 nos testes, a tinta do X medida nos pixels, e estas 2 linhas)
+  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;
