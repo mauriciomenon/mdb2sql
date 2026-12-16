@@ -59,11 +59,24 @@ pub fn geoEnd(dialog: []const u8) void {
     dbm.screen.dialogProblems(page, &geo_problems, name, window, box, drawn, geo_buttons[0..geo_n], m) catch {
         geo_lost = true;
     };
-    // Configuracoes > Preferencias: a aba Pesquisa Avancada do mesmo tamanho da Geral (decisao 14)
+    // spec_x_prefs (dono 16/12): o x da amostra aprovada no lugar dela, com o clique de 24 px
+    const xs: dbm.screen.XSizes = .{ .right = widgets.px(widgets.dialog_x_right), .middle = widgets.px(widgets.dialog_x_middle), .hit = widgets.px(widgets.dialog_x_hit), .border = ig.igGetStyle().*.WindowBorderSize };
+    if (widgets.dialog_x) |x| dbm.screen.xProblems(page, &geo_problems, name, box, x[0], x[1], xs) catch {
+        geo_lost = true;
+    };
+    // Configuracoes > Preferencias: a aba Pesquisa Avancada do mesmo tamanho da Geral (decisao 14); spec_x_prefs: as duas
+    // dentro da area da janela de 1280 x 800 das outras 3 (page), com a margem de 20 px, sem rolar
     if (std.mem.eql(u8, dialog, "prefs_general")) prefs_size[0] = size;
     if (std.mem.eql(u8, dialog, "prefs_terms")) prefs_size[1] = size;
+    if (std.mem.startsWith(u8, dialog, "prefs_")) dbm.screen.fitsPage(page, &geo_problems, name, .{ .x = size.x, .y = size.y }, .{ .x = widgets.px(page_w), .y = widgets.px(page_h) }, edge) catch {
+        geo_lost = true;
+    };
     geo_seen = dialog;
 }
+
+// A area da janela de 1280 x 800 no Windows, onde as outras 3 medem (spec_x_prefs: Preferencias cabem nela)
+const page_w: f32 = 1264;
+const page_h: f32 = 761;
 
 var prefs_size: [2]ig.ImVec2 = @splat(.{ .x = 0, .y = 0 }); // Configuracoes > Preferencias: Geral e Pesquisa Avancada
 

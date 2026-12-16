@@ -16,6 +16,7 @@ const openLink = main.openLink;
 const widgets = @import("widgets.zig");
 const style = @import("style.zig");
 const geo = @import("capture_dialogs.zig"); // --capture: a geometria (x_dialogs)
+const data_tab = @import("data_tab.zig"); // a caixa Linhas, a mesma em Preferencias > Geral
 const textSlice = widgets.textSlice;
 const px = widgets.px;
 const sizedButton = widgets.sizedButton;
@@ -51,6 +52,7 @@ pub const PrefsWindow = struct {
     default_dir_start: [2048:0]u8 = @splat(0), // o texto com que a janela abriu: so grava se mudou
     button_focus: bool = false, // um botao (Cancelar, Escolher...) tinha o foco no quadro anterior: o Enter e dele
     choose_focus: bool = false, // o Escolher... com o foco neste quadro (prefsGeneral); entra no button_focus
+    rows_open: bool = false, // a lista Linhas aberta no quadro anterior: o Enter e dela (escolhe), nao do OK
 };
 
 fn prefsTitle(buf: []u8, from_settings: bool) [:0]const u8 {
@@ -94,7 +96,7 @@ pub fn drawPrefs(app: *App) void {
     defer if (capture_on) geo.geoEnd(if (!w.settings) "prefs_search" else if (w.tab == .general) "prefs_general" else "prefs_terms");
     // Enter = OK antes das caixas serem desenhadas: o Enter do ImGui tambem marcava a caixa com o foco (marcava e
     // fechava); nas outras 3 o Enter so aceita. Com o foco num botao (Cancelar, Escolher...) o Enter e dele (prefsOk)
-    const enter = ig.igIsKeyPressed_Bool(ig.ImGuiKey_Enter, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_KeypadEnter, false);
+    const enter = (ig.igIsKeyPressed_Bool(ig.ImGuiKey_Enter, false) or ig.igIsKeyPressed_Bool(ig.ImGuiKey_KeypadEnter, false)) and !w.rows_open;
     if (dbm.screen.prefsOk(false, enter, w.button_focus)) {
         app.applyPrefs(w.*);
         app.prefs_open = null;
@@ -191,12 +193,9 @@ fn prefsGeneral(app: *App, w: *PrefsWindow) void {
     if (radioItem(tr("scope_table"), w.data_scope == .table)) w.data_scope = .table;
     if (radioItem(tr("scope_all"), w.data_scope == .all)) w.data_scope = .all;
     faintLine();
-    // 1.5.4 (dono 15/12): as Linhas com que o programa abre, a ultima Ajustar a janela (como Python e Go)
-    ig.igTextDisabled("%s", tr("prefs_rows").ptr);
-    for (dbm.query.row_choices) |n| {
-        var nb: [16]u8 = undefined;
-        if (radioItem(widgets.rowsLabel(&nb, n), w.rows == n)) w.rows = n;
-    }
+    // 1.5.4 (dono 15/12): as Linhas com que o programa abre, a ultima Ajustar a janela (como Python e Go); dono 16/12: o
+    // controle da aba Dados numa linha (as 5 opcoes em lista passavam da janela de 1280 x 800)
+    if (data_tab.rowsCombo(tr("prefs_rows"), w.rows, &w.rows_open)) |n| w.rows = n;
     faintLine();
     _ = checkItem(tr("menu_show_null"), &w.show_null, ig.igGetTextLineHeight());
     faintLine();

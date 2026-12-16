@@ -54,8 +54,9 @@ extern fn ImGui_ImplOpenGL3_Shutdown() void;
 extern fn shim_io_setup() void;
 extern fn shim_add_font(path: [*:0]const u8, size_pixels: f32) ?*ig.ImFont;
 extern fn shim_merge_glyphs(path: [*:0]const u8, size_pixels: f32, ranges: [*]const ig.ImWchar) ?*ig.ImFont;
-// juntados da fonte de simbolos: setas das paginas da aba Dados e a estrela das favoritas (pares inicio-fim, 0 no fim)
-const symbol_glyphs = [_]ig.ImWchar{ 0x25B6, 0x25B6, 0x25C0, 0x25C0, 0x2605, 0x2605, 0 };
+// juntados da fonte de simbolos: setas das paginas da aba Dados, a estrela das favoritas e o ✕ dos dialogos
+// (spec_x_prefs, 16/12) (pares inicio-fim, 0 no fim)
+const symbol_glyphs = [_]ig.ImWchar{ 0x25B6, 0x25B6, 0x25C0, 0x25C0, 0x2605, 0x2605, 0x2715, 0x2715, 0 };
 extern fn shim_capture_setup() void;
 extern fn shim_capture_frame(w: f32, h: f32) void;
 

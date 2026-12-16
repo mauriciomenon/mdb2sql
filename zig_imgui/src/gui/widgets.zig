@@ -561,21 +561,34 @@ pub fn beginDialog(title: [*:0]const u8, open: ?*bool, flags: c_int) bool {
 
 // A faixa de titulo (screen.dialogHead): o fundo da janela (WindowBg), a linha na borda de painel, o titulo (sem o ##id)
 // na cor do texto e o corpo `dialog_gap` abaixo da linha (um Dummy com a largura do titulo leva o cursor); com `open`, o
-// x apagado a 10 px da direita (o .dialog-x do Rust), no meio da faixa: clicar fecha como o X da faixa do ImGui fechava
-pub var headless = false; // as duas perguntas ao sair (dono 16/12): sem faixa e sem titulo, o x no canto
+// x: clicar fecha como o X da faixa do ImGui fechava
+pub var headless = false; // as duas perguntas ao sair (dono 16/12): sem faixa e sem titulo
 pub var dialog_top: f32 = 0; // do alto da caixa ao corpo, no dialogo desenhado agora (a geometria do --capture)
-const dialog_x_top: f32 = 8; // o x das perguntas ao sair: 8 px do alto e 10 + 8 (o padding dele) da direita, o .dialog-x do Rust
+pub var dialog_x: ?[2]dbm.screen.Rect = null; // a tinta do x e a area de clique dele, no dialogo desenhado agora (idem)
+// spec_x_prefs (dono 16/12, a amostra aprovada do questionario 108): o ✕ (U+2715, da fonte de simbolos juntada a da
+// interface: main.symbol_glyphs) na letra do texto, a tinta a 10 px da borda de dentro da direita e o meio dela 16 px
+// abaixo da borda de cima (o meio da faixa); o clique com 24 px de altura e 8 px dos lados da tinta, como o padding do
+// botao do Rust (robo do PR 34)
+const x_glyph = "\u{2715}";
 const dialog_x_pad: f32 = 8;
-const dialog_x_right: f32 = 10 + dialog_x_pad;
+pub const dialog_x_right: f32 = 10;
+pub const dialog_x_middle: f32 = 16;
+pub const dialog_x_hit: f32 = 24;
+// a caixa do caractere no atlas passa 1 px da tinta a direita (a sobreamostragem horizontal do rasterizador, medido a
+// 100% nas fotos do x_dialogs, 16/12): a tinta e a caixa menos ele
+const x_quad_right: f32 = 1;
+// a caixa de um caractere da fonte em uso a partir da caneta (X0, Y0, X1, Y1) e o avanco (shim.c)
+extern fn shim_glyph_box(c: ig.ImWchar, out: *[5]f32) void;
 fn dialogHead(title: [*:0]const u8, open: ?*bool) void {
     const st = ig.igGetStyle();
     const win = ig.igGetWindowPos();
     const box: dbm.screen.Rect = .{ .x0 = win.x, .y0 = win.y, .x1 = win.x + ig.igGetWindowWidth(), .y1 = win.y + ig.igGetWindowHeight() };
-    const x = "\u{00D7}";
-    const size = ig.igCalcTextSize(x, null, false, -1);
+    var glyph: [5]f32 = undefined;
+    shim_glyph_box(0x2715, &glyph);
+    glyph[2] -= x_quad_right;
     const border = st.*.WindowBorderSize; // a do modal (o PopupBorderSize e o dos menus e dicas)
-    const sizes: dbm.screen.HeadSizes = .{ .head = px(dialog_head), .edge = px(dialog_edge), .gap = px(dialog_gap), .border = border, .x_right = px(dialog_x_right), .x_top = px(dialog_x_top) };
-    const h = dbm.screen.dialogHead(box, sizes, ig.igGetFontSize(), .{ .x = size.x, .y = size.y }, headless);
+    const sizes: dbm.screen.HeadSizes = .{ .head = px(dialog_head), .edge = px(dialog_edge), .gap = px(dialog_gap), .border = border, .x_right = px(dialog_x_right), .x_middle = px(dialog_x_middle), .x_pad = px(dialog_x_pad), .x_hit = px(dialog_x_hit) };
+    const h = dbm.screen.dialogHead(box, sizes, ig.igGetFontSize(), .{ .x = glyph[2] - glyph[0], .y = glyph[3] - glyph[1] }, headless);
     dialog_top = h.body_top - box.y0;
     if (h.strip) |s| {
         const dl = ig.igGetWindowDrawList();
@@ -585,16 +598,15 @@ fn dialogHead(title: [*:0]const u8, open: ?*bool) void {
         ig.ImDrawList_AddText_Vec2(dl, .{ .x = h.title.x, .y = h.title.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), title, end);
         ig.igDummy(.{ .x = ig.igCalcTextSize(title, end, false, -1).x, .y = h.body_top - box.y0 - px(dialog_edge) - st.*.ItemSpacing.y });
     }
+    dialog_x = null;
     const o = open orelse return;
     // desenhado e testado pelo mouse, sem item nem SetCursorPos: um SetCursorPos sem item depois (a caixa que fecha no
     // mesmo quadro) dava o assert do ImGui, e o x nao alarga a caixa que se ajusta ao conteudo
-    const min: ig.ImVec2 = .{ .x = h.x.x0, .y = h.x.y0 };
-    const max: ig.ImVec2 = .{ .x = h.x.x1, .y = h.x.y1 };
-    // o alvo do clique tem os 8 px de padding dos lados do botao do Rust (robo do PR 34); o x fica no mesmo lugar
-    const pad = px(dialog_x_pad);
-    const hovered = ig.igIsMouseHoveringRect(.{ .x = min.x - pad, .y = min.y }, .{ .x = max.x + pad, .y = max.y }, true);
-    // apagado; sob o mouse na cor do texto, como o do Rust
-    ig.ImDrawList_AddText_Vec2(ig.igGetWindowDrawList(), min, ig.igGetColorU32_Col(if (hovered) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled, 1), x, null);
+    dialog_x = .{ h.x, h.x_hit };
+    const hovered = ig.igIsMouseHoveringRect(.{ .x = h.x_hit.x0, .y = h.x_hit.y0 }, .{ .x = h.x_hit.x1, .y = h.x_hit.y1 }, true);
+    // apagado; sob o mouse na cor do texto, como o do Rust. A caneta e a tinta menos o deslocamento dela no caractere
+    const pen: ig.ImVec2 = .{ .x = h.x.x0 - glyph[0], .y = h.x.y0 - glyph[1] };
+    ig.ImDrawList_AddText_Vec2(ig.igGetWindowDrawList(), pen, ig.igGetColorU32_Col(if (hovered) ig.ImGuiCol_Text else ig.ImGuiCol_TextDisabled, 1), x_glyph, null);
     if (hovered and ig.igIsMouseClicked_Bool(0, false)) {
         o.* = false;
         ig.igCloseCurrentPopup();

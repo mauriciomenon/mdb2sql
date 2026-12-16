@@ -469,25 +469,55 @@ pub fn dialogProblems(a: std.mem.Allocator, out: *std.ArrayList(u8), dialog: []c
     }
 }
 
+// !T: The X of a dialog (owner 16/12, spec_x_prefs, the approved sample of questionnaire 108): the ink `ink` of the ✕ has
+// its right edge `s.right` px inside the inner right edge of `box` (inside its `border`) and its middle `s.middle` px
+// under the outer top edge; the click area `hit` holds the ink and is at least `s.hit` px each way. The problems go to
+// `out`, one line each; none = right.
+pub const XSizes = struct { right: f32, middle: f32, hit: f32, border: f32 };
+
+pub fn xProblems(a: std.mem.Allocator, out: *std.ArrayList(u8), dialog: []const u8, box: Rect, ink: Rect, hit: Rect, s: XSizes) std.mem.Allocator.Error!void {
+    const gap = box.x1 - s.border - ink.x1;
+    const middle = (ink.y0 + ink.y1) / 2 - box.y0;
+    if (@abs(gap - s.right) > 0.25 or @abs(middle - s.middle) > 0.25)
+        try out.print(a, "{s}: x {d:.0}x{d:.0}, {d:.1} px from the inner right edge, middle {d:.1} px under the top, not {d:.0} and {d:.0}\n", .{ dialog, ink.x1 - ink.x0, ink.y1 - ink.y0, gap, middle, s.right, s.middle });
+    const holds = hit.x0 <= ink.x0 and hit.x1 >= ink.x1 and hit.y0 <= ink.y0 and hit.y1 >= ink.y1;
+    if (!holds or hit.x1 - hit.x0 < s.hit - 0.25 or hit.y1 - hit.y0 < s.hit - 0.25)
+        try out.print(a, "{s}: x click area {d:.0}x{d:.0}, under {d:.0} or off the ink\n", .{ dialog, hit.x1 - hit.x0, hit.y1 - hit.y0, s.hit });
+}
+
+// !T: A dialog of `size` fits the `page` (the area of the 1280 x 800 window, where the other 3 measure) with `edge` px
+// around it (spec_x_prefs, owner 16/12: the Preferences passed it with the 5 Rows choices in a list).
+pub fn fitsPage(a: std.mem.Allocator, out: *std.ArrayList(u8), dialog: []const u8, size: Point, page: Point, edge: f32) std.mem.Allocator.Error!void {
+    if (size.x > page.x - 2 * edge or size.y > page.y - 2 * edge)
+        try out.print(a, "{s}: box {d:.0}x{d:.0}, over the {d:.0}x{d:.0} page with {d:.0} px around\n", .{ dialog, size.x, size.y, page.x, page.y, edge });
+}
+
 // !T: Request 108 (owner 16/12, option 1 of the questionnaire): the dialog box `box` looks like a window. A title strip
 // `head` px high from border to border inside its `border`, its last px the bottom line; the title `edge` px from the
-// left (where the body starts) and the x (`x_size`) `x_right` px from the right, both in the middle of the strip above
-// the line; the body `gap` px under the line. `headless` (the two exit questions, owner 16/12): no strip and no title,
-// the x `x_top` px from the top and the body at the `edge` margin. Screen px (the caller scales); `text_h`: the font.
+// left (where the body starts), in the middle of the strip above the line; the body `gap` px under the line. The x
+// (spec_x_prefs, owner 16/12: the ✕ of the approved sample): its ink (`x_ink`, the size) `x_right` px inside the inner
+// right edge and its middle `x_middle` px under the outer top edge, on whole pixels; the click area `x_hit` px high and
+// `x_pad` px each side of the ink. `headless` (the two exit questions, owner 16/12): no strip and no title, the body at
+// the `edge` margin, the x where the strip has it. Screen px (the caller scales); `text_h`: the font.
 pub const Point = struct { x: f32, y: f32 };
-pub const HeadSizes = struct { head: f32, edge: f32, gap: f32, border: f32, x_right: f32, x_top: f32 };
-pub const DialogHead = struct { strip: ?Rect, title: Point, x: Rect, body_top: f32 }; // strip: the fill, the line under it
+pub const HeadSizes = struct { head: f32, edge: f32, gap: f32, border: f32, x_right: f32, x_middle: f32, x_pad: f32, x_hit: f32 };
+pub const DialogHead = struct { strip: ?Rect, title: Point, x: Rect, x_hit: Rect, body_top: f32 }; // strip: the fill, the line under it
 
-pub fn dialogHead(box: Rect, s: HeadSizes, text_h: f32, x_size: Point, headless: bool) DialogHead {
-    const x_left = box.x1 - s.x_right - x_size.x;
-    if (headless) return .{ .strip = null, .title = .{ .x = box.x0 + s.edge, .y = box.y0 + s.edge }, .x = .{ .x0 = x_left, .y0 = box.y0 + s.x_top, .x1 = x_left + x_size.x, .y1 = box.y0 + s.x_top + x_size.y }, .body_top = box.y0 + s.edge };
+pub fn dialogHead(box: Rect, s: HeadSizes, text_h: f32, x_ink: Point, headless: bool) DialogHead {
+    const x_right = @round(box.x1 - s.border - s.x_right);
+    const x_top = @round(box.y0 + s.x_middle - x_ink.y / 2);
+    const x: Rect = .{ .x0 = x_right - x_ink.x, .y0 = x_top, .x1 = x_right, .y1 = x_top + x_ink.y };
+    const x_mid = (x.y0 + x.y1) / 2;
+    const hit: Rect = .{ .x0 = x.x0 - s.x_pad, .y0 = x_mid - s.x_hit / 2, .x1 = x.x1 + s.x_pad, .y1 = x_mid + s.x_hit / 2 };
+    if (headless) return .{ .strip = null, .title = .{ .x = box.x0 + s.edge, .y = box.y0 + s.edge }, .x = x, .x_hit = hit, .body_top = box.y0 + s.edge };
     const top = box.y0 + s.border;
     const line = top + s.head - 1;
     const mid = (top + line) / 2;
     return .{
         .strip = .{ .x0 = box.x0 + s.border, .y0 = top, .x1 = box.x1 - s.border, .y1 = line },
         .title = .{ .x = box.x0 + s.edge, .y = mid - text_h / 2 },
-        .x = .{ .x0 = x_left, .y0 = mid - x_size.y / 2, .x1 = x_left + x_size.x, .y1 = mid + x_size.y / 2 },
+        .x = x,
+        .x_hit = hit,
         .body_top = line + 1 + s.gap,
     };
 }
@@ -1082,8 +1112,8 @@ test "dialog geometry: nothing out of the box and same-size buttons per row; the
 
 test "request 108 (owner 16/12, option 1): the title strip of a window; the two exit questions without it" {
     const box: Rect = .{ .x0 = 100, .y0 = 100, .x1 = 680, .y1 = 300 };
-    const sizes: HeadSizes = .{ .head = 32, .edge = 20, .gap = 16, .border = 1, .x_right = 18, .x_top = 8 };
-    const x_size: Point = .{ .x = 8, .y = 19 };
+    const sizes: HeadSizes = .{ .head = 32, .edge = 20, .gap = 16, .border = 1, .x_right = 10, .x_middle = 16, .x_pad = 8, .x_hit = 24 };
+    const x_size: Point = .{ .x = 11, .y = 10 }; // a tinta do ✕ da amostra (spec_x_prefs)
     const h = dialogHead(box, sizes, 19, x_size, false);
     // a faixa de borda a borda, dentro do contorno de 1 px, 32 px contando a linha de baixo (a linha e o ultimo px)
     const s = h.strip.?;
@@ -1092,13 +1122,30 @@ test "request 108 (owner 16/12, option 1): the title strip of a window; the two 
     // o titulo a 20 px da esquerda (onde o corpo comeca), dentro da faixa e no meio da altura dela (sem a linha)
     try t.expectEqual(Point{ .x = 120, .y = 107 }, h.title);
     try t.expect(h.title.y >= s.y0 and h.title.y + 19 <= s.y1 and @abs(h.title.y + 9.5 - (s.y0 + s.y1) / 2) < 0.01);
-    // o x dentro da faixa, no meio, a 10 px + o padding dele (8) da direita; o corpo 16 px abaixo da linha
-    try t.expectEqual(Rect{ .x0 = 654, .y0 = 107, .x1 = 662, .y1 = 126 }, h.x);
+    // o x dentro da faixa, no meio; o corpo 16 px abaixo da linha
     try t.expect(h.x.y0 >= s.y0 and h.x.y1 <= s.y1);
     try t.expectEqual(@as(f32, s.y1 + 1 + 16), h.body_top);
-    // dono 16/12: as perguntas ao sair sem faixa e sem titulo: o corpo na margem de 20 px e o x no canto, como antes
+    // spec_x_prefs (dono 16/12): a tinta 11 x 10 a 10 px da borda de dentro (a caixa 680 com a borda de 1: 669) e o meio
+    // 16 px abaixo da borda de cima (as linhas 111 a 120); o clique 27 x 24 em volta dela, sem passar da borda
+    try t.expectEqual(Rect{ .x0 = 658, .y0 = 111, .x1 = 669, .y1 = 121 }, h.x);
+    try t.expectEqual(Rect{ .x0 = 650, .y0 = 104, .x1 = 677, .y1 = 128 }, h.x_hit);
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(t.allocator);
+    const xs: XSizes = .{ .right = 10, .middle = 16, .hit = 24, .border = 1 };
+    try xProblems(t.allocator, &out, "x", box, h.x, h.x_hit, xs);
+    try t.expectEqualStrings("", out.items);
+    // o x de antes (o "×" de 1.5.3: a caixa do texto 10 x 19, a 18 px da borda, o clique 26 x 19) e acusado
+    try xProblems(t.allocator, &out, "old", box, .{ .x0 = 651, .y0 = 107, .x1 = 661, .y1 = 126 }, .{ .x0 = 643, .y0 = 107, .x1 = 669, .y1 = 126 }, xs);
+    try t.expectEqualStrings("old: x 10x19, 18.0 px from the inner right edge, middle 16.5 px under the top, not 10 and 16\nold: x click area 26x19, under 24 or off the ink\n", out.items);
+    // spec_x_prefs: as Preferencias de 746 px (as 5 Linhas em lista) passavam da pagina de 1264 x 761 com 20 px em volta
+    out.clearRetainingCapacity();
+    try fitsPage(t.allocator, &out, "prefs", .{ .x = 460, .y = 721 }, .{ .x = 1264, .y = 761 }, 20);
+    try t.expectEqualStrings("", out.items);
+    try fitsPage(t.allocator, &out, "prefs", .{ .x = 460, .y = 746 }, .{ .x = 1264, .y = 761 }, 20);
+    try t.expectEqualStrings("prefs: box 460x746, over the 1264x761 page with 20 px around\n", out.items);
+    // dono 16/12: as perguntas ao sair sem faixa e sem titulo: o corpo na margem de 20 px e o x onde a faixa o tem
     const bare = dialogHead(box, sizes, 19, x_size, true);
     try t.expect(bare.strip == null);
-    try t.expectEqual(Rect{ .x0 = 654, .y0 = 108, .x1 = 662, .y1 = 127 }, bare.x);
+    try t.expectEqual(h.x, bare.x);
     try t.expectEqual(@as(f32, 120), bare.body_top);
 }

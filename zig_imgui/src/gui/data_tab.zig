@@ -44,9 +44,7 @@ pub fn drawData(app: *App) void {
     const gap = st.*.ItemSpacing.x;
     const selector_w = buttonWidth(tr("scope_table")) + buttonWidth(tr("scope_all"));
     const rows_l = tr("rows_label");
-    // a caixa da largura da escolha mais longa: 1000 ou Ajustar a janela (1.5.4), como a lista das outras 3
-    const combo_w = @max(textWidth("0000"), textWidth(tr("rows_fit"))) + ig.igGetFrameHeight() + 2 * st.*.FramePadding.x;
-    const limit_w = textWidth(rows_l) + gap + combo_w;
+    const limit_w = textWidth(rows_l) + gap + rowsComboWidth();
     // +2 gaps de folga em cada parte: sameLineIfFits mede pela borda da janela, um pouco antes da borda do painel
     // Todas as tabelas: a lista delas so toma o lugar da grade com um termo na busca, como nas outras 3 (1.5.1: a aba
     // ficava vazia ao abrir um arquivo nesse escopo, o padrao)
@@ -83,31 +81,7 @@ pub fn drawData(app: *App) void {
     // Linhas: 50 / 100 / 500 / 1000 primeiras linhas (da busca e dos filtros, na ordem da grade) ou Ajustar a janela (as
     // que cabem inteiras na grade, dono 15/12); o rotulo e a lista descem juntos se nao couberem
     _ = sameLineIfFits(limit_w, -1);
-    ig.igAlignTextToFramePadding();
-    textSlice(rows_l);
-    ig.igSameLine(0, -1);
-    ig.igSetNextItemWidth(combo_w);
-    var lb: [16]u8 = undefined;
-    // dono 05/12 (item 9): a caixa como a do Rust e do Go, com a seta pequena (a do ImGui e grande, numa caixa propria)
-    const dl = ig.igGetWindowDrawList();
-    const at = ig.igGetCursorScreenPos();
-    // a lista que abre com a borda de painel; a caixa e um controle: sem a borda do ImGui, com a de controle por cima
-    widgets.pushPanelBorder();
-    ig.igPushStyleVar_Float(ig.ImGuiStyleVar_FrameBorderSize, 0);
-    const rows_open = ig.igBeginCombo("##limit", widgets.rowsLabel(&lb, app.limit), ig.ImGuiComboFlags_NoArrowButton);
-    ig.igPopStyleVar(1);
-    ig.igPopStyleColor(1);
-    const fh = ig.igGetFrameHeight();
-    ig.ImDrawList_AddRect(dl, at, .{ .x = at.x + combo_w, .y = at.y + fh }, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);
-    widgets.smallArrow(dl, .{ .x = at.x + combo_w - fh, .y = at.y }, .{ .x = at.x + combo_w, .y = at.y + fh }, ig.ImGuiDir_Down, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1));
-    if (rows_open) {
-        defer ig.igEndCombo();
-        for (query.row_choices) |n| {
-            var nb: [16]u8 = undefined;
-            const item = widgets.rowsLabel(&nb, n);
-            if (selectable(item, n == app.limit, 0) and n != app.limit) app.setLimit(n);
-        }
-    }
+    if (rowsCombo(rows_l, app.limit, null)) |n| app.setLimit(n);
     // exportar a tabela fica so no Exportar... da barra de cima (um botao por acao)
     // so na mesma linha: quebrado, fica a esquerda, como nas outras 3 (item 7, agy 07/12)
     if (sameLineIfFits(buttonWidth(tr("columns_button")), -1)) widgets.rightAlign(buttonWidth(tr("columns_button")), 0);
@@ -245,6 +219,47 @@ pub fn drawData(app: *App) void {
     };
     sel.want_filter = false;
     sel.want_clear = false;
+}
+
+// Linhas: o rotulo `rows_l` e a caixa da escolha `value`, da largura da escolha mais longa (1000 ou Ajustar a janela,
+// 1.5.4), como a lista das outras 3. O mesmo controle na aba Dados e em Preferencias > Geral (dono 16/12: as 5 opcoes
+// em lista passavam da janela de 800). Devolve a escolha nova (null: nenhuma); `open` recebe se a lista esta aberta (nas
+// Preferencias o Enter dela escolhe, nao e o OK)
+pub fn rowsComboWidth() f32 {
+    return @max(textWidth("0000"), textWidth(tr("rows_fit"))) + ig.igGetFrameHeight() + 2 * ig.igGetStyle().*.FramePadding.x;
+}
+
+pub fn rowsCombo(rows_l: [:0]const u8, value: u32, open: ?*bool) ?u32 {
+    const st = ig.igGetStyle();
+    ig.igAlignTextToFramePadding();
+    textSlice(rows_l);
+    ig.igSameLine(0, -1);
+    const combo_w = rowsComboWidth();
+    ig.igSetNextItemWidth(combo_w);
+    var lb: [16]u8 = undefined;
+    // dono 05/12 (item 9): a caixa como a do Rust e do Go, com a seta pequena (a do ImGui e grande, numa caixa propria)
+    const dl = ig.igGetWindowDrawList();
+    const at = ig.igGetCursorScreenPos();
+    // a lista que abre com a borda de painel; a caixa e um controle: sem a borda do ImGui, com a de controle por cima
+    widgets.pushPanelBorder();
+    ig.igPushStyleVar_Float(ig.ImGuiStyleVar_FrameBorderSize, 0);
+    const rows_open = ig.igBeginCombo("##limit", widgets.rowsLabel(&lb, value), ig.ImGuiComboFlags_NoArrowButton);
+    if (open) |o| o.* = rows_open;
+    ig.igPopStyleVar(1);
+    ig.igPopStyleColor(1);
+    const fh = ig.igGetFrameHeight();
+    ig.ImDrawList_AddRect(dl, at, .{ .x = at.x + combo_w, .y = at.y + fh }, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);
+    widgets.smallArrow(dl, .{ .x = at.x + combo_w - fh, .y = at.y }, .{ .x = at.x + combo_w, .y = at.y + fh }, ig.ImGuiDir_Down, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1));
+    var picked: ?u32 = null;
+    if (rows_open) {
+        defer ig.igEndCombo();
+        for (query.row_choices) |n| {
+            var nb: [16]u8 = undefined;
+            const item = widgets.rowsLabel(&nb, n);
+            if (selectable(item, n == value, 0) and n != value) picked = n;
+        }
+    }
+    return picked;
 }
 
 // A seta de voltar a lista de Todas as tabelas (pedido 100) no canto direito da caixa de busca (o item anterior), com o

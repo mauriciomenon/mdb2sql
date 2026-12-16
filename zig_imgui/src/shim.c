@@ -60,8 +60,9 @@ ImFont *shim_add_font(const char *path, float size_pixels) {
 }
 
 // Caracteres que a fonte da interface nao tem vem de outra fonte, juntada a ela (MergeMode): a Segoe UI nao tem a
-// estrela U+2605 das favoritas nem as setas U+25B6/U+25C0 das paginas, a Segoe UI Symbol tem. So os caracteres de
-// `ranges` (pares inicio-fim terminados em 0, memoria de quem chama, que dura o programa todo) vem da outra fonte.
+// estrela U+2605 das favoritas, as setas U+25B6/U+25C0 das paginas nem o ✕ U+2715 dos dialogos, a Segoe UI Symbol tem.
+// So os caracteres de `ranges` (pares inicio-fim terminados em 0, memoria de quem chama, que dura o programa todo) vem
+// da outra fonte.
 ImFont *shim_merge_glyphs(const char *path, float size_pixels, const ImWchar *ranges) {
     ImFontConfig *cfg = ImFontConfig_ImFontConfig();
     cfg->MergeMode = true;
@@ -69,6 +70,13 @@ ImFont *shim_merge_glyphs(const char *path, float size_pixels, const ImWchar *ra
     ImFont *font = ImFontAtlas_AddFontFromFileTTF(igGetIO_Nil()->Fonts, path, size_pixels, cfg, NULL);
     ImFontConfig_destroy(cfg);
     return font;
+}
+
+// A tinta do caractere `c` na fonte em uso: X0, Y0, X1, Y1 a partir da caneta (o alto da linha) e o avanco. O
+// ImFontGlyph tem bitfields e fica opaco no Zig (o ✕ dos dialogos, spec_x_prefs 16/12: posto pela tinta, como a amostra)
+void shim_glyph_box(ImWchar c, float out[5]) {
+    const ImFontGlyph *g = ImFontBaked_FindGlyph(igGetFontBaked(), c);
+    out[0] = g->X0, out[1] = g->Y0, out[2] = g->X1, out[3] = g->Y1, out[4] = g->AdvanceX;
 }
 
 void shim_clipper_range(const ImGuiListClipper *clipper, int *start, int *end) {
