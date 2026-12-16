@@ -388,7 +388,9 @@ test('structure caps: source total, test total and the two main files', () => {
   // motor em terms.rs; 16 nos testes e estas 2 linhas)
   // e o X da amostra aprovada e as Linhas das Preferencias no controle da aba Dados (spec_x_prefs, dono 16/12: 24 no fonte,
   // com o RowLimit.svelte que saiu do DataTab; 90 nos testes, a tinta do X medida nos pixels, e estas 2 linhas)
-  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 };
+  // e a faixa de volta nas perguntas ao sair, "Banco nao salvo" e a pergunta curta (dono 16/12 16h30: 6 a menos no fonte;
+  // 21 nos testes, a frase numa linha nos 3 idiomas com um nome longo, e estas 2 linhas)
+  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

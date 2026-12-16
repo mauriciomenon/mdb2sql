@@ -68,13 +68,14 @@ async function openApp(lang, extra = {}) {
 
 // dono 16/12 (pedido 108, opcao 1 do questionario): a faixa de titulo de uma janela; o que ela acusa (vazio = certo):
 // 32 px com a linha de baixo, de borda a borda, no fundo da janela, a linha de 1 px na cor da borda da caixa; o titulo a
-// 20 px da esquerda e o X (8 a 11 px da direita) no meio da faixa; a 1a linha do corpo 16 px abaixo da linha. As duas
-// perguntas ao sair nao tem faixa nem titulo (dono): a frase a 20 px do alto, numa linha so, e o X no canto (8 a 11 px)
+// 20 px da esquerda e o X (8 a 11 px da direita) no meio da faixa; a 1a linha do corpo 16 px abaixo da linha. Dono 16/12
+// 16h30: as duas perguntas ao sair tambem com a faixa ("e evidente que tem que ser com a barra"; sem ela foi engano), a
+// frase numa linha so
 const STRIP = { height: 32, title: 20, body: 16 };
 // dono 16/12 (spec_x_prefs, a amostra aprovada: questionario 108, opcao 1): o X de toda caixa propria e o ✕ (U+2715) na
 // letra do texto, no tom apagado; a tinta 10 px antes da borda de dentro da direita e com o meio 16 px abaixo da borda de
-// cima (o meio da faixa; nas perguntas ao sair, sem faixa, a mesma altura); o clique com 24 x 24 px no minimo, sem cobrir
-// texto. A tinta medida nos pixels, como o medir_caixa.py mede as capturas (a da amostra: 11 x 10 px)
+// cima (o meio da faixa); o clique com 24 x 24 px no minimo, sem cobrir o titulo. A tinta medida nos pixels, como o
+// medir_caixa.py mede as capturas (a da amostra: 11 x 10 px)
 const X = { glyph: '✕', ink: '11x10', right: 10, middle: 16, hit: 24 };
 const INK = 24; // o que difere mais que isto do fundo e tinta (o medir_caixa.py); a borda, ate 2
 const X_AREA = [45, 9]; // o X fica entre 45 e 9 px da borda da direita (fora do canto de 8 px) e nos 32 px de cima
@@ -109,13 +110,13 @@ async function xInk(box) {
 }
 
 // o X: o glifo da amostra, na letra do texto e no tom apagado (o de .actions), no lugar dela; o clique com 24 x 24 px
-// no minimo e sem cobrir o texto ao lado (o titulo na faixa, a frase das perguntas ao sair)
+// no minimo e sem cobrir o titulo ao lado
 function xLook(box, xEl, ink) {
   if (!xEl) return {};
   const look = getComputedStyle(xEl);
   const hit = xEl.getBoundingClientRect();
   const range = document.createRange();
-  range.selectNodeContents(box.matches('.exit') ? box.querySelector('p') : box.querySelector('h2'));
+  range.selectNodeContents(box.querySelector('h2'));
   const covers = [...range.getClientRects()].some((r) => r.left < hit.right && r.right > hit.left && r.top < hit.bottom && r.bottom > hit.top);
   return {
     'X SEM O ✕ DA LETRA DO TEXTO NO TOM APAGADO': xEl.textContent === X.glyph && look.fontSize === getComputedStyle(document.body).fontSize && look.color === getComputedStyle(box.querySelector('.actions')).color,
@@ -135,12 +136,9 @@ async function strip(box, ink = undefined) {
   const nearRight = (gap) => gap >= 8 && gap <= 11 + (ink.whole ? 0 : 1);
   // o X por cima de tudo: o clique no meio dele chega nele (o titulo do Sobre, na faixa por cima, o cobria)
   const onTop = !hit || document.elementFromPoint((hit.left + hit.right) / 2, (hit.top + hit.bottom) / 2)?.closest('.dialog-x') === xEl;
-  const fails = (checks) => Object.entries({ ...checks, ...xLook(box, xEl, ink) }).filter(([, ok]) => !ok).map(([name]) => name);
-  if (box.matches('.exit')) {
-    const p = box.querySelector('p').getBoundingClientRect();
-    const corner = !x || (x.top - b.top >= 8 && x.top - b.top <= 11 && nearRight(b.right - x.right));
-    return fails({ 'SAIR COM TITULO': !title.checkVisibility(), 'SAIR: FRASE FORA DOS 20 PX DO ALTO OU EM 2 LINHAS': Math.round(p.top - b.top - 1) === 20 && p.height < 25, 'SAIR: X FORA DO CANTO': corner, 'X COBERTO': onTop });
-  }
+  // as perguntas ao sair: a frase numa linha so (a caixa de 580 px, dono 13/12)
+  const exit = box.matches('.exit') ? { 'SAIR: FRASE EM 2 LINHAS': box.querySelector('p').getBoundingClientRect().height < 25 } : {};
+  const fails = (checks) => Object.entries({ ...checks, ...exit, ...xLook(box, xEl, ink) }).filter(([, ok]) => !ok).map(([name]) => name);
   const s = title.getBoundingClientRect();
   const look = getComputedStyle(title);
   const range = document.createRange();
@@ -414,7 +412,7 @@ test('every other dialog keeps 20 px from its borders and same-size buttons in a
   await openApp('en', { get_table_schema: schema, startup_path: () => 'C:\\db\\x.accdb', load_database: ({ dbPath }) => ({ tables: ['ALPHA'], path: dbPath, file: dbPath, source: 'Access ODBC', converted: true, beside: null }) });
   key('q', true);
   await check('exit', 'ask');
-  expect([...['outlineStyle', 'borderTopColor', 'borderTopWidth'].map((k) => getComputedStyle(document.activeElement)[k]), ...['width', 'height'].map((k) => Math.round(open('ask').getBoundingClientRect()[k]))]).toEqual(['none', 'rgb(93, 103, 120)', '1px', 580, 105]), press(t('common.back'), open('ask')); // dono 14/12: o padrao sem anel, so a propria borda no apagado #5d6778; a caixa de sair 580 px (13/12); 105 de altura sem o titulo (dono 16/12, pedido 108; eram 130)
+  expect([...['outlineStyle', 'borderTopColor', 'borderTopWidth'].map((k) => getComputedStyle(document.activeElement)[k]), ...['width', 'height'].map((k) => Math.round(open('ask').getBoundingClientRect()[k]))]).toEqual(['none', 'rgb(93, 103, 120)', '1px', 580, 133]), press(t('common.back'), open('ask')); // dono 14/12: o padrao sem anel, so a propria borda no apagado #5d6778; a caixa de sair 580 px (13/12); 133 de altura com a faixa (dono 16/12 16h30; 105 sem ela)
   pick('menu.settings', 'settings.preferences');
   await check('preferences, General', 'prefs');
   press(t('tabs.terms'), open('prefs'));
@@ -452,10 +450,31 @@ test('the exit question stays inside a narrow window', async () => {
   expect([box.left >= 0, box.right <= innerWidth, await problems(open('ask'))]).toEqual([true, true, []]);
 });
 
+// dono 16/12 16h30 (opcao 3): a pergunta de sair do convertido nao salvo diz "Banco nao salvo" na faixa e so pergunta,
+// numa linha da caixa de 580 px nos 3 idiomas, tambem com o nome longo de um arquivo do dono; Sair e o padrao
+test('the exit question of an unsaved conversion: its title in the strip and the short question on one line, 3 languages', async () => {
+  await page.viewport(1280, 800);
+  const seen = {};
+  for (const lang of ['en', 'pt-BR', 'es']) {
+    await openApp(lang, { startup_path: () => 'C:\\db\\2026-06-25 DB3 1.accdb', load_database: ({ dbPath }) => ({ tables: ['ALPHA'], path: dbPath, file: dbPath, source: 'Access ODBC', converted: true, beside: null }) });
+    key('q', true);
+    await until(() => open('ask'));
+    const box = open('ask');
+    seen[lang] = [box.querySelector('h2').textContent, box.querySelector('p').textContent, Math.round(box.getBoundingClientRect().width), document.activeElement.textContent, await problems(box)];
+    close();
+  }
+  const name = '2026-06-25 DB3 1';
+  expect(seen).toEqual({
+    en: ['Database not saved', `Save the converted SQLite of ${name} before exiting?`, 580, 'Exit', []],
+    'pt-BR': ['Banco não salvo', `Salvar o SQLite convertido de ${name} antes de sair?`, 580, 'Sair', []],
+    es: ['Base de datos no guardada', `¿Guardar el SQLite convertido de ${name} antes de salir?`, 580, 'Salir', []],
+  });
+});
+
 // dono 16/12 (pedido 108, opcao 1 do questionario): a faixa de titulo em toda caixa propria, nos 2 temas (strip): o aviso
 // de modo de tela, as duas Preferencias, Sobre, Colunas, Como a pesquisa compara, a pergunta de exportar e o progresso;
-// as duas perguntas ao sair sem faixa e sem titulo, so a frase e os botoes, com o titulo de antes como o nome da caixa
-// (o leitor de tela o le)
+// as duas perguntas ao sair tambem (dono 16/12 16h30, que desfez o "sem faixa" das 15h; o nome do teste e o de antes, a
+// trava de remocao de testes nao deixa renomear), com o titulo como o nome da caixa (o leitor de tela o le)
 test('request 108: every own dialog has the title strip of a window in both themes; the exit questions have none', async () => {
   await page.viewport(1280, 800);
   const seen = {};

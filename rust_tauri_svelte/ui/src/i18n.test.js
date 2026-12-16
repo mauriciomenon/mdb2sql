@@ -116,7 +116,7 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['theme.light', 'theme.light'], ['theme.dark', 'theme.dark'], ['open.title', 'dlg.open'], ['open.all', 'filter.all'],
     // Autor e Licenca: os textos da secao 18 b, iguais nas 4 (o Go passa a ter os mesmos)
     ['about.linkTip', 'about.openLink'], ['common.close', 'about.close'], ['common.cancel', 'job.cancel'],
-    ['convert.title', 'exit.title'], ['columns.search', 'cols.filter'],
+    ['columns.search', 'cols.filter'],
     ['columns.none', 'cols.none'], ['columns.showAll', 'cols.showAll'], ['columns.hideAll', 'cols.hideAll'],
     ['columns.button', 'cols.button'], ['columns.tip', 'cols.tip'], ['tabs.view', 'tab.label'], ['tabs.data', 'tab.data'],
     ['tabs.sql', 'tab.sql'], ['limit.label', 'rows.label'], ['sql.label', 'sql.label'], ['sql.run', 'sql.run'],
@@ -165,10 +165,10 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['status.openCancelled', { name: 'x.mdb' }, 'status.openCancelled', ['x.mdb']],
     ['data.showing', { table: 'T', shown: 1, total: 2 }, 'info.showing', ['T', 1, 2]],
   ];
-  // texto que o dono trocou aqui antes do Go: a chave fica nesta lista ate o Go seguir; ai este assert falha e a chave vai
-  // para `same` (hoje nenhuma difere: o Go seguiu os textos de 16/12 14h em 9c15f02)
-  for (const key of [].map((k) => `terms.${k}`)) {
-    assert.notDeepEqual(LANGS.map(([code]) => translator(code)(key)), LANGS.map(([code]) => goText(code, key)), `${key}: o Go ja segue, volta para same`);
+  // texto que o dono trocou aqui antes do Go: o par fica nesta lista ate o Go seguir; ai este assert falha e o par vai
+  // para `same` (o Go seguiu os textos de 16/12 14h em 9c15f02; dono 16/12 16h30: o titulo da pergunta de sair)
+  for (const [key, goKey] of [['convert.title', 'exit.title']]) {
+    assert.notDeepEqual(LANGS.map(([code]) => translator(code)(key)), LANGS.map(([code]) => goText(code, goKey)), `${key}: o Go ja segue, volta para same`);
   }
   for (const [code] of LANGS) {
     const tr = translator(code);
@@ -186,7 +186,9 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
 // BRIEF de 25/11, secao 8: os textos novos, identicos nas 4 versoes, nas 3 linguas (valores de exemplo nos {campos})
 test('new texts of Save, exit, marked rows and Terms are the agreed ones', () => {
   const texts = [
-    ['exit.text', { name: 'DB3.accdb' }, 'O banco convertido de DB3.accdb não foi salvo. Salvar antes de sair?', 'The database converted from DB3.accdb was not saved. Save before exiting?', 'La base de datos convertida de DB3.accdb no se guardó. ¿Guardar antes de salir?'],
+    // dono 16/12 16h30 (opcao 3): o titulo diz o que houve e a frase so pergunta
+    ['exit.text', { name: 'DB3.accdb' }, 'Salvar o SQLite convertido de DB3.accdb antes de sair?', 'Save the converted SQLite of DB3.accdb before exiting?', '¿Guardar el SQLite convertido de DB3.accdb antes de salir?'],
+    ['convert.title', {}, 'Banco não salvo', 'Database not saved', 'Base de datos no guardada'],
     ['file.save', {}, 'Salvar', 'Save', 'Guardar'],
     ['common.back', {}, 'Voltar', 'Back', 'Volver'],
     ['file.exit', {}, 'Sair', 'Exit', 'Salir'],

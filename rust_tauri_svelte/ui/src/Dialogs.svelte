@@ -622,16 +622,10 @@
     min-width: min(538px, calc(100vw - 74px)); /* janela estreita: o limite da janela, como o Go (min com 100%) */
   }
 
+  /* dono 16/12 16h30: as duas com a faixa e o titulo, como toda caixa (o "sem faixa" das 15h saiu), a frase 16 px abaixo
+     da linha */
   dialog.ask.exit p {
     max-width: 538px;
-    margin-top: 0;
-  }
-
-  /* dono 16/12 (pedido 108): as duas perguntas ao sair sem faixa e sem titulo, so a frase e os botoes ("so avisar que o
-     arquivo nao foi salvo e oferecer as opcoes aplicaveis"); o titulo escondido continua o nome da caixa
-     (aria-labelledby); o X no lugar que teria na faixa (spec_x_prefs) */
-  dialog.ask.exit h2 {
-    display: none;
   }
 
   dialog.ask .actions {
@@ -642,7 +636,7 @@
 
   /* X do dialogo: fecha sem escolher, como o Esc (decisao 11: toda caixa tem); no meio da faixa, sem a linha (pedido 108).
      Dono 16/12 (spec_x_prefs, a amostra aprovada): o ✕ na letra do texto, sem borda, a ponta direita a --x-right da borda
-     de dentro; o clique com --x-hit de altura no meio da faixa (tambem nas perguntas ao sair, sem faixa) */
+     de dentro; o clique com --x-hit de altura no meio da faixa */
   dialog .dialog-x {
     position: absolute;
     z-index: 1; /* por cima do titulo do Sobre, que vai para a faixa por cima da caixa */
