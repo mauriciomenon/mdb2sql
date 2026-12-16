@@ -67,7 +67,9 @@ other grids keep Columns in the header menu. A click on the table already open d
 `on_table_selected` only from `currentItemChanged` (`src/ui/sidebar.py`).
 
 Rows: `ROW_LIMITS` (50, 100, 500, 1000) and `FIT_ROWS` (0, Fit to window) make `ROW_CHOICES` in `src/ui/data_tab.py`,
-the order of the Rows list, View > Rows and Preferences > General. The default is the setting `rows` (`default_rows`:
+the order of the Rows list, View > Rows and Preferences > General. `rows_field` builds the label and the list in one line
+(the list 29 px high, `CONTROL_HEIGHT`) for the Data tab and for Preferences > General (owner 16/12: the same control, so
+the General tab fits the 1280 x 800 window). The default is the setting `rows` (`default_rows`:
 100 when it is missing or unknown). `_page_rows` turns `FIT_ROWS` into the rows that fit whole: the viewport height
 divided by `defaultSectionSize`, at least 1. `_ResizeWatch` watches the viewport of the four grids
 (`main_window.py`); in Fit to window a new height starts `fit_timer` (150 ms, single shot), and `_fit_to_window`

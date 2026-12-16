@@ -24,6 +24,27 @@ ROW_CHOICES = (*ROW_LIMITS, FIT_ROWS)  # a lista Linhas, Exibir > Linhas e Prefe
 DEFAULT_ROWS = 100  # o padrao sem nada gravado em Preferencias > Geral
 
 
+def rows_field(rows: int) -> tuple[QWidget, QLabel, QComboBox]:
+    """Linhas: o rotulo e a lista 50 / 100 / 500 / 1000 / Ajustar a janela juntos numa linha (nunca quebra entre os dois),
+    a lista na altura da barra de cima e em `rows`; o da aba Dados e o de Preferencias > Geral (dono 16/12: o mesmo
+    controle, para a aba Geral caber na janela de 1280x800, nas 4)."""
+    combo = QComboBox()
+    for limit in ROW_CHOICES:
+        combo.addItem(str(limit), limit)  # sem separador (igual nas 4 versoes)
+    combo.setItemText(len(ROW_LIMITS), tr("rows.fit"))
+    combo.setCurrentIndex(ROW_CHOICES.index(rows))
+    combo.setFixedHeight(CONTROL_HEIGHT)
+    label = QLabel()
+    label.setBuddy(combo)
+    field = QWidget()
+    row = QHBoxLayout(field)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.addWidget(label)
+    row.addWidget(combo)
+    row.addStretch(1)  # numa linha mais larga (Preferencias) a lista fica na largura dela, como na aba Dados
+    return field, label, combo
+
+
 class _ResizeWatch(QObject):
     """Chama `changed` quando a area de uma grade muda de altura (Ajustar a janela)."""
 
@@ -79,30 +100,21 @@ class DataTab:
         self._t(scope.setAccessibleName, "scope.name")
         # Linhas carregadas da tabela (e do resultado SQL): 50 / 100 / 500 / 1000 / Ajustar a janela; comeca no padrao
         # de Preferencias > Geral
-        self.limit_combo = QComboBox()
+        rows, self.limit_label, self.limit_combo = rows_field(self.default_rows())
         self._t(self.limit_combo.setAccessibleName, "rows.name")
         self._t(self.limit_combo.setToolTip, "tip.rows")
-        for limit in ROW_CHOICES:
-            self.limit_combo.addItem(str(limit), limit)  # sem separador (igual nas 4 versoes)
         self._t(lambda text: self.limit_combo.setItemText(len(ROW_LIMITS), text), "rows.fit")
-        self.limit_combo.setCurrentIndex(ROW_CHOICES.index(self.default_rows()))
         self.limit_combo.currentIndexChanged.connect(self.reload_table)
         # Ajustar a janela: outra altura da grade (janela, Log, divisoria) refaz a pagina com as linhas que cabem
         self.fit_timer = QTimer(self, singleShot=True, interval=150, timeout=self._fit_to_window)
         self.data_rows = self.terms_rows = 0  # as linhas pedidas na ultima carga da tabela e da Pesquisa Avancada
         self.fit_watch = _ResizeWatch(self, lambda: self.limit_combo.currentData() == FIT_ROWS and self.fit_timer.start())
-        self.limit_label = QLabel()
         self._t(self.limit_label.setText, "rows.label")
-        self.limit_label.setBuddy(self.limit_combo)
-        rows = QWidget()  # rotulo e lista juntos: a linha nunca quebra entre os dois
-        rows_row = QHBoxLayout(rows)
-        rows_row.setContentsMargins(0, 0, 0, 0)
-        rows_row.addWidget(self.limit_label)
-        rows_row.addWidget(self.limit_combo)
         self.columns_button = QToolButton()
         self.columns_button.setDefaultAction(self.columns_action)
         # dono 05/12 (item 9): a caixa Linhas tinha 26 px entre vizinhos de 28; a linha toda na altura da barra de cima
-        for widget in (self.search_edit, *self.scope_buttons, self.limit_combo, self.columns_button):
+        # (a lista Linhas ja vem nela de rows_field)
+        for widget in (self.search_edit, *self.scope_buttons, self.columns_button):
             widget.setFixedHeight(CONTROL_HEIGHT)
         # janela estreita (720 px) igual ao Go: a barra quebra a linha, nada cortado nem escondido; o campo de busca
         # estica (sem maximo) e nunca fica menor que 160 px

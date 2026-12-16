@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from PyQt6.QtCore import QPoint, QRect, Qt, QTimer
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QAbstractButton, QAbstractScrollArea, QApplication, QComboBox, QDialog, QLabel, QLineEdit, QMessageBox, QProgressBar, QProgressDialog, QPushButton, QTabWidget, QWidget
+from PyQt6.QtWidgets import QAbstractButton, QAbstractScrollArea, QApplication, QComboBox, QDialog, QLabel, QLineEdit, QMessageBox, QProgressBar, QProgressDialog, QPushButton, QScrollBar, QTabWidget, QWidget
 
 from shared import i18n
 from shared.display import decide
@@ -319,6 +319,42 @@ def test_preferences_grow_with_the_content_and_keep_their_size_across_tabs(qtbot
                 assert problems(box) == []
             box.close()
         assert len(set(sizes)) == 1, sizes
+    finally:
+        i18n.set_language("en")
+
+
+@pytest.mark.parametrize("language", ["en", "es", "pt_BR"])
+def test_preferences_fit_the_1280_window_with_rows_as_the_data_tab_control(qtbot, real_font, language: str) -> None:
+    # dono 16/12 (as 4): com as 5 Linhas da 1.5.4 em lista a aba Geral passava da janela de 1280x800 (Go 758 px); Linhas
+    # vira o controle da aba Dados (rotulo e lista numa linha, a mesma lista, largura e altura) e as duas abas cabem na
+    # area de 1264x761 com 20 px em volta, sem barra de rolagem; o espacamento nao diminui. Na fonte e no estilo do exe
+    font = QApplication.font()
+    font.setPointSizeF(10.5)
+    QApplication.setFont(font)
+    QApplication.setStyle("windows11")
+    i18n.set_language(language)
+    try:
+        win = MainWindow()
+        qtbot.addWidget(win)
+        win.show()
+        win.stack.setCurrentWidget(win.tabs)
+        win.tabs.setCurrentWidget(win.data_page)
+        general = {"theme": "system", "language": language, "scope": "all", "rows": 500, "show_null": False, "default_dir": ""}
+        box = Preferences(general, win.terms_defaults(), False, win)
+        qtbot.addWidget(box)
+        box.show()
+        bars = []
+        for tab in (1, 0):
+            box.tabs.setCurrentIndex(tab)
+            QApplication.processEvents()
+            bars += [bar for bar in box.findChildren(QScrollBar) if bar.isVisible()]
+        assert (box.width() <= 1264 - 2 * MARGIN, box.height() <= 761 - 2 * MARGIN, bars) == (True, True, []), box.size()
+        rows, data = box.rows, win.limit_combo
+        pair = [(combo.parentWidget().findChild(QLabel), combo) for combo in (rows, data)]
+        line = [(combo.x() - label.geometry().right(), abs(label.geometry().center().y() - combo.geometry().center().y()) <= 1) for label, combo in pair]
+        items = [[(combo.itemText(i), combo.itemData(i)) for i in range(combo.count())] for combo in (rows, data)]
+        assert (type(rows), rows.size(), line[0], items[0], rows.currentData()) == (QComboBox, data.size(), line[1], items[1], 500)
+        assert box.general()["rows"] == 500
     finally:
         i18n.set_language("en")
 
