@@ -82,6 +82,7 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         self.matched_rows = 0  # linhas da tabela que passam nos filtros e na pesquisa
         self.loaded_search = ""  # pesquisa usada na consulta da tabela carregada
         self.loaded_filters: list[tuple[str, Any]] = []  # filtros usados na consulta da tabela carregada
+        self.loaded_sort: tuple[str, bool] | None = None  # ordem usada na consulta da tabela carregada
         self.converted_saved = False  # o banco aberto ja foi gravado por Salvar: nada a perguntar ao sair
         # trabalho longo em andamento (_start_job): o que o cancela e, numa exportacao, o nome do arquivo
         self._job: tuple[threading.Event, str] | None = None

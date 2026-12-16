@@ -2658,6 +2658,23 @@ def test_click_on_a_table_that_failed_to_load_tries_it_again(qtbot, window: Main
     qtbot.waitUntil(lambda: window.loaded_table[0] == "people", timeout=5000)
 
 
+def test_failed_reload_of_the_table_on_screen_goes_back_to_its_rows(qtbot, window: MainWindow, monkeypatch) -> None:
+    # PR 35: a ordem e a pesquisa da mesma tabela que falham voltam para as das linhas da tela (a caixa tambem), as 4
+    import ui.data_tab as data_tab
+
+    def locked(*_args, **_kwargs):
+        raise RuntimeError("locked")
+
+    window.scope_actions["table"].setChecked(True)
+    monkeypatch.setattr(data_tab, "load_table_payload", locked)
+    before = window._table_request
+    window.data_sort = ("label", True)
+    window.search_edit.setText("zz")
+    window._search_now()
+    qtbot.waitUntil(lambda: window._table_request == before + 1 and window._busy == 0, timeout=30000)
+    assert (window.data_sort, window.search_edit.text(), window.filters) == (None, "", [])
+
+
 def test_f5_when_the_open_table_fails_a_click_on_it_tries_it_again(qtbot, window: MainWindow, monkeypatch) -> None:
     # revisao 16/12 (Opus, MiniMax): F5 com a tabela aberta que agora falha: as linhas do banco anterior saem e nenhuma
     # fica escolhida, entao o clique nela tenta de novo, como G, R e Z (ficava escolhida com as linhas velhas)
@@ -2672,6 +2689,7 @@ def test_f5_when_the_open_table_fails_a_click_on_it_tries_it_again(qtbot, window
     window.open_database(window.current_db_path)
     qtbot.waitUntil(lambda: window._table_request > before + 1 and window._busy == 0 and window.loaded_table is None, timeout=30000)
     assert (window.table_list.currentItem(), window.table_model.rowCount()) == (None, 0)
+    assert not window.columns_action.isEnabled() and not window.mark_action.isEnabled()  # PR 35: sem tabela na grade
     monkeypatch.setattr(data_tab, "load_table_payload", real)
     rect = window.table_list.visualItemRect(window._table_item(shown))
     QTest.mouseClick(window.table_list.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
@@ -2752,16 +2770,17 @@ def test_f5_with_changed_columns_keeps_the_width_of_a_hidden_schema_column(windo
     assert view.columnWidth(2) == 77
 
 
-def test_another_table_and_back_before_it_arrives_starts_the_schema_over(window: MainWindow) -> None:
-    # revisao 15/12 (A31): A, B e A de novo antes de B chegar: o Schema de A volta com todas as colunas, como G, R e Z
-    from backend.database_tasks import load_table_payload
-
+def test_another_table_and_back_before_it_arrives_starts_the_schema_over(qtbot, window: MainWindow) -> None:
+    # revisao 15/12 (A31): A, B e A de novo antes de B chegar: o Schema de A volta com todas as colunas, como G, R e Z.
+    # PR 35: os dois pedidos saem de verdade (sem os 150 ms da lista), e a resposta de B, velha, nao troca A
     first = window.loaded_table[0]
     window._set_hidden(window.schema_table, {window.schema_table.model().sourceModel().columns[1]})
     window.on_table_selected("people" if first != "people" else "empty_table")
+    window._start_table_worker()
     window.on_table_selected(first)
-    window._on_table_loaded(window._table_request, (False, load_table_payload(window.manager, first)))
-    assert window._hidden_of(window.schema_table) == set()
+    window._start_table_worker()
+    qtbot.waitUntil(lambda: window._busy == 0, timeout=30000)
+    assert window.loaded_table[0] == first and window._hidden_of(window.schema_table) == set()
 
 
 @pytest.fixture

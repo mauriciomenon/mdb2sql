@@ -392,6 +392,7 @@ class DataTab:
         self.matched_rows = payload["matched_rows"]
         self.loaded_filters = list(payload["filters"])  # os da consulta que deu esta contagem
         self.loaded_search = payload["search"]
+        self.loaded_sort = self.data_sort  # a de outra ordem pedida no meio veio com outro pedido (esta seria descartada)
 
         # o Schema volta para a ordem do backend; a aba Dados guarda a ordem pedida (feita no banco, data_sort)
         self.schema_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
@@ -430,10 +431,22 @@ class DataTab:
                 self._check_only_marked(only_marked)
                 self._refresh_filter_bar()
                 self._apply_hidden_columns()
+            else:  # a mesma tabela da tela falhou (ordem, pagina, filtro, pesquisa): volta o que as linhas dela tem (PR 35)
+                self.filters[:] = self.loaded_filters
+                self.data_sort, self.page_offset = self.loaded_sort, self.loaded_offset
+                self._show_sort()
+                self._check_only_marked(self.loaded_only_marked)
+                self._refresh_filter_bar()
+            if shown is not None and self.search_edit.text() != self.loaded_search:  # a caixa com a pesquisa da tela
+                self.search_timer.stop()
+                self.search_edit.blockSignals(True)
+                self.search_edit.setText(self.loaded_search)
+                self.search_edit.blockSignals(False)
             self.table_list.blockSignals(True)
             self.table_list.setCurrentItem(self._table_item(shown) if shown else None)
             self.table_list.blockSignals(False)
             self._apply_search()  # sai o "Carregando": a barra da tabela volta para a tabela que esta na grade
+            self._update_export_actions()  # sem tabela na grade (F5): Colunas, marcar e exportar desligam (PR 35)
 
     def _apply_search(self) -> None:
         # barra da tabela (aba Data) e colunas ocultas (barra de baixo); pesquisa e filtros ja vieram aplicados da
