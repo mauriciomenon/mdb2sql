@@ -78,6 +78,8 @@ Ferramentas fixas (scripts\setup_tools.ps1 baixa para .tools\, sha256 conferido;
 4. ONDE FICA CADA PRODUTO
 -------------------------
 Windows - dist\w11\amd64\
+  (<commit>: os 12 primeiros caracteres do commit; com alteracao na arvore ganha -dirty, por isso o release sai de
+  arvore commitada)
   mdb2sql-<versao>-<commit>-w11-amd64-python-pyqt6.exe
       EXECUTAVEL unico (PyInstaller onefile): Python, Qt, DuckDB, extensao sqlite e mdbtools dentro;
       duplo clique, sem instalar. A cada execucao extrai para uma pasta temporaria (_MEI...) e apaga ao sair.

@@ -265,6 +265,9 @@ def test_preferences_enter_and_choose_and_the_texts_of_the_search_and_the_line(q
         window.retranslate()
         assert window.search_edit.placeholderText() == text
     i18n.set_language("en")
+    # cubic PR 35: a dica segue a tabela no clique, antes de ela chegar, como G, R e Z (ficava a anterior ate a carga)
+    window.table_list.setCurrentItem(window.table_list.findItems("people", Qt.MatchFlag.MatchExactly)[0])
+    assert window.search_edit.placeholderText() == "Search the current table people"
     _select_table(qtbot, window, "people")
     previous, following = window.page_buttons
     place, line = (previous.x(), following.geometry().right()), window.info_label.text()

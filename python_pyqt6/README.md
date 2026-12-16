@@ -64,7 +64,7 @@ opens the saved file at once, also in later runs; if either file changed, the Ac
 Closing the file (File > Close, Ctrl+W), opening another one or F5 never asks: a converted SQLite that was not saved
 is deleted and the Log says `SQLite converted from <file> discarded`. Only exiting the program (X, File > Exit,
 Ctrl+Q, Alt+F4) with an unsaved conversion asks, in a window titled "Database not saved", "Save the converted SQLite
-of <file> before exiting?": "Save" (the save dialog; cancelled, the question comes back),
+of <name> before exiting?" (<name>: the file name without its extension): "Save" (the save dialog; cancelled, the question comes back),
 "Back" or "Exit" (Esc and the X of the question = Back). Exiting during an export asks first: Back, or Exit, which
 cancels the export (no half-written file). Temporary files are never left behind: the folder of the session is
 removed on exit, and the leftovers of a session that crashed are removed at the next start, with a Log line.

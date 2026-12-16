@@ -19,9 +19,9 @@ fi
 case "$(stat -f -c %T "$root_dir")" in
     v9fs | 9p | drvfs) echo "$root_dir esta num disco do Windows: use um clone no disco Linux (build_debian_amd64_wsl.ps1)" >&2; exit 2 ;;
 esac
-if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+if [[ -n "$(git status --porcelain)" ]]; then
     echo "arvore com alteracoes nao commitadas; commite antes:" >&2
-    git status --short --untracked-files=no >&2
+    git status --short >&2
     exit 2
 fi
 for tool in dpkg-deb dpkg-query curl tar; do

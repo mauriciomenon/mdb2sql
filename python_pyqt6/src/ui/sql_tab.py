@@ -66,6 +66,9 @@ class SqlTab:
         # a caixa do SQL abre com 100 px nas 4 (19 x 1): em cima ela, as margens 4 + 4, o vao 6 e os botoes; a sobra da
         # janela vai para o resultado (o divisor continua mexendo)
         self.sql_edit.setMinimumHeight(100)  # o divisor estica a caixa; menos de 100 px, nao (como Go, Rust e Zig)
+        # o divisor nao some com a caixa nem com o resultado, como nas outras 3: o resultado recolhido media 0 px e o
+        # Ajustar a janela trazia 1 linha (cubic, PR 35)
+        self.sql_page.setChildrenCollapsible(False)
         self.sql_page.setStretchFactor(0, 0)
         self.sql_page.setStretchFactor(1, 1)
         self.sql_page.setSizes([100 + 4 + 4 + 6 + CONTROL_HEIGHT, 480])

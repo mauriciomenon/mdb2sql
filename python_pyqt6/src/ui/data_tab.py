@@ -256,7 +256,9 @@ class DataTab:
         # linha da tela (a tabela e a grade da Pesquisa Avancada; o SQL mede no Executar)
         item, rows = self.table_list.currentItem(), self._page_rows(self.data_table)
         if item is not None and self.loaded_table is not None and rows != self.data_rows:
-            self.page_offset = self.loaded_offset // rows * rows
+            # a pagina da tela so vale para a tabela da tela: outra ainda carregando abre na pagina 1 (cubic, PR 35; R e Z)
+            same = self._table_of(item) == self.loaded_table[0]
+            self.page_offset = self.loaded_offset // rows * rows if same else 0
             self.on_table_selected(self._table_of(item))
             self._start_table_worker()
         if self.terms_shown and self._page_rows(self.terms_table) != self.terms_rows:
@@ -459,6 +461,7 @@ class DataTab:
         if request_id == self._table_request:
             picked = self.found_pick  # a tabela clicada na lista de Todas as tabelas nao abriu (R4-3, abaixo)
             self.loading_name = ""
+            self.data_rows = 0  # as linhas pedidas nao vieram: o proximo Ajustar a janela tenta de novo, mesmo na mesma altura (cubic, PR 35)
             self._set_message(self.status_label, tr("status.table_error", message=message), error=True)
             # a lista volta para a tabela da grade (sem carregar): o clique na que falhou tenta de novo, como o Zig
             # (revisao 15/12). As linhas do banco anterior (F5 em que a tabela aberta agora falha) saem e nenhuma fica
@@ -558,3 +561,4 @@ class DataTab:
         self._check_only_marked(False)  # "So as marcadas" vale para a tabela em que foi ligado (marcas por tabela)
         self.page_offset = 0  # outra tabela (ou outro arquivo): pagina 1
         self._refresh_filter_bar()
+        self._show_search_hint()  # a dica segue a tabela no clique, antes de ela chegar, como G, R e Z (cubic, PR 35)

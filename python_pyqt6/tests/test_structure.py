@@ -18,7 +18,9 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # dica da caixa vazia no respiro do tema (dono 16/12 ~14h58): testes +10, o respiro medido e a estreita, com esta linha
 # Preferencias na janela de 1280x800 com Linhas = o controle da aba Dados (dono 16/12): src +4 (rows_field), testes +36;
 # pergunta ao sair "Banco nao salvo" numa linha com nome longo nos 3 idiomas (dono 16/12 16h30): testes +29, com esta linha
-MORE = {"src": 239 + 61 + 4, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29}
+# cubic no PR 35 (16/12 20h): src +8 (dica da busca no clique, Ajustar a janela depois de uma carga que falha, a pagina
+# da tela so para a tabela dela, o divisor do SQL que nao some), testes +5 (a dica no clique, 3, e estas 2 linhas)
+MORE = {"src": 239 + 61 + 4 + 8, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 
