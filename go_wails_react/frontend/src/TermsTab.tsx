@@ -1,8 +1,8 @@
 // Advanced Search: the pasted terms searched in every column of the tables, the result and its copies
-import { useEffect, useMemo, useRef } from 'react';
+import { Fragment, useEffect, useMemo, useRef } from 'react';
 import './TermsTab.css';
 import type { AppCtx, WithExporting } from './App';
-import { FIT_ROWS, pageRows, parseTerms, REPORT_FORMATS, rowsArea, rowToTsv, SAME_BUTTONS, sumRows, termLines, tsvField } from './logic';
+import { FIT_ROWS, MATCHES, missText, pageRows, parseTerms, REPORT_FORMATS, rowsArea, rowToTsv, SAME_BUTTONS, sumRows, TERM_EXAMPLES, termLines, tsvField } from './logic';
 import { Grid } from './Grid';
 import { MenuList } from './Menu';
 import { Sized } from './Sized';
@@ -139,7 +139,8 @@ export function TermsTab({ app }: { app: AppCtx }) {
   const { num, openMenu, setPrefsOpen, setTermsTable, setTermsText, t, termGrid, termsRef, termsRes } = app;
   const { termsTable, termsText, tn, view, viewName, copyText, exportTerms, formats, canSearchTerms } = app;
   const { clearTerms, copyHits, inputLines, notFound, runTerms, termsFound, termsHits, termsKeys, gridKeys } = app;
-  const { toggleMenu, match, termsScope, busy, termsShare, setTermsShare } = app;
+  const { toggleMenu, match, setMatch, setHowOpen, termsScope, busy, termsShare, setTermsShare } = app;
+  const modes = match === 'whole' ? MATCHES : [...MATCHES].reverse(); // the rules of the empty box, the chosen mode first
   const hitsRef = useRef<HTMLDivElement>(null);
   const missingRef = useRef<HTMLTextAreaElement>(null);
   // a divider between two of the 3 boxes (owner 13/12): the drag moves height from one to the other, 80 px each at
@@ -158,29 +159,65 @@ export function TermsTab({ app }: { app: AppCtx }) {
   };
   return (
     <>
-      {/* Advanced Search (standard 22, mockup v8), top to bottom: the label and the terms (Enter searches, Ctrl+Enter
-          a new line), then "N input lines" | Clear Search; a faint line; the result (summary, tables and grid,
+      {/* Advanced Search (standard 22, mockup v8), top to bottom: the label line and the terms (Enter searches,
+          Ctrl+Enter a new line), then "N input lines" | Clear Search; a faint line; the result (summary, tables and grid,
           "showing"), then Preferences... | Export... Copy Data Save; a faint line; the terms not found with Copy
           under them at the right. Every button the same size; Search, Save and that Copy highlighted. The tab
           scrolls when it does not fit; nothing scrolls by itself */}
       {view === 'terms' && (
         <div className="terms">
-          <label className="terms-label" htmlFor="terms-text">
-            {t('terms.label')}
-          </label>
-          <textarea
-            id="terms-text"
-            ref={termsRef}
-            className="terms-text"
-            style={{ flexGrow: termsShare[0] }}
-            rows={8}
-            aria-label={t('tab.terms')}
-            placeholder={t('terms.hint')}
-            spellCheck={false}
-            value={termsText}
-            onChange={(e) => setTermsText(e.target.value)}
-            onKeyDown={termsKeys}
-          />
+          {/* owner 16/12 (request 102): the label, Exact | Contains (the scope pair of the Data tab; the mode of this
+              search, the state Preferences... shows), and at the right the help and the ? of "How the search compares" */}
+          <div className="terms-head">
+            <label className="terms-label" htmlFor="terms-text">
+              {t('terms.label')}
+            </label>
+            <div className="tabs" role="radiogroup" aria-label={t('menu.termMatch')} title={t('terms.matchTip')}>
+              {MATCHES.map((m) => (
+                <button key={m} role="radio" aria-checked={match === m} onClick={() => setMatch(m)}>
+                  {t(`terms.${m}`)}
+                </button>
+              ))}
+            </div>
+            <span className="terms-help">
+              {t('terms.help')}
+              <button className="terms-how" aria-label={t('terms.how')} title={t('terms.how')} onClick={() => setHowOpen(true)}>
+                <span aria-hidden="true">?</span>
+              </button>
+            </span>
+          </div>
+          {/* the empty box shows the rule and 3 examples of each mode, the chosen one on top, as a placeholder: in the
+              hint tone, gone with text, no click (the box takes it) */}
+          <div className="terms-box" style={{ flexGrow: termsShare[0] }}>
+            <textarea
+              id="terms-text"
+              ref={termsRef}
+              className="terms-text"
+              rows={8}
+              aria-label={t('tab.terms')}
+              aria-describedby={termsText ? undefined : 'terms-rules'}
+              spellCheck={false}
+              value={termsText}
+              onChange={(e) => setTermsText(e.target.value)}
+              onKeyDown={termsKeys}
+            />
+            {!termsText && (
+              <div id="terms-rules" className="terms-rules" aria-hidden="true">
+                {modes.map((m) => (
+                  <div key={m} className="terms-rule">
+                    <p>{t(m === 'whole' ? 'terms.ruleWhole' : 'terms.ruleContains')}</p>
+                    {TERM_EXAMPLES[m].map(([term, finds, miss, text]) => (
+                      <Fragment key={term}>
+                        <span>{term}</span>
+                        <span>{`${t('terms.finds')} ${finds}`}</span>
+                        <span>{`${t('terms.misses')} ${missText(miss, text, t)}`}</span>
+                      </Fragment>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
           <div className="terms-bar">
             <span className="info">{t('terms.mode', tn('terms.lines', inputLines, num(inputLines)), t(`terms.${match}`), t(`scope.${termsScope}`))}</span>
             <button disabled={!termsText && !termsRes} onClick={clearTerms}>
@@ -193,14 +230,15 @@ export function TermsTab({ app }: { app: AppCtx }) {
           <hr className="faint divider" onPointerDown={(e) => drag(e, 0)} />
           <section className="terms-result" aria-label={t('terms.result')}>
             {/* the summary and the showing lines keep their place before a search too (empty), as Python and Zig: the
-                found box does not move when the result comes */}
+                found box does not move when the result comes; it ends with the mode of the search that gave it, not the
+                one chosen now (owner 16/12, request 98b) */}
                 <p className="terms-summary">
                   {termsRes ? t(
                     'terms.summary',
                     tn('terms.found', termsRes.res.terms.length, num(termsRes.res.terms.length - termsRes.res.notFound.length), num(termsRes.res.terms.length)),
                     tn('terms.rows', sumRows(termsRes.res.tables), num(sumRows(termsRes.res.tables))),
                     tn('terms.tables', termsRes.res.tables.length, num(termsRes.res.tables.length)),
-                  ) + (termsRes.only ? ` ${t('terms.onlyIn', termsRes.only)}` : '') : '\u00a0'}
+                  ) + (termsRes.only ? ` ${t('terms.onlyIn', termsRes.only)}` : '') + ` (${t(termsRes.contains ? 'terms.contains' : 'terms.whole')})` : '\u00a0'}
                 </p>
             {/* the found box is always drawn: one of the 3 boxes of equal weight (owner 13/12) */}
             <div className="terms-hits" ref={hitsRef} style={{ flexGrow: termsShare[1] }}>

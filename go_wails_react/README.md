@@ -109,7 +109,7 @@ Menus (every button has a menu item):
 Favorite tables: right-click a table of the list (Add to favorites / Remove from favorites) or Ctrl+D on the open
 table. Favorites come first in the list, in alphabetical order ignoring case, with "★ " before the name; they are
 kept by name while the program is open (also for another file), never saved.
-- Settings: Theme, Language, Default search scope, Term matching (Whole value, Contains), Show NULL, Preferences...
+- Settings: Theme, Language, Default search scope, Term matching (Exact, Contains), Show NULL, Preferences...
   (a window with the tabs General, the same settings as this menu, and Advanced Search, the saved defaults). General
   also has "Default folder to open databases" with Choose...: File > Open starts there (Downloads when empty).
 - Help: About mdb2sql.
@@ -128,22 +128,26 @@ on top of the grid, in table order, on every page, whatever the search or filter
 only them. A row is told apart by the engine's rowid (DuckDB and SQLite tables, Access converted to SQLite); a view
 has none: there all the values of the row count, so equal rows are marked together.
 
-Advanced Search tab: "Search terms: each line is one term." above the box; type or paste the terms (for example an
-Excel column); a line with spaces is one term. Each term is searched in every column of this table or of all tables,
-the whole cell (Whole value) or inside it (Contains), ignoring case and the spaces at the ends. In Whole value a term
+Advanced Search tab: one line above the box: "Search terms", Exact | Contains (the mode of this search, the same as
+in Preferences...) and, at the right, "One term per line; Ctrl+Enter new line" and a ? that opens "How the search
+compares" (the examples and the rules); the empty box shows the rule and 3 examples of each mode, the chosen one on
+top. Type or paste the terms (for example an Excel column); a line with spaces is one term. Each term is searched in
+every column of this table or of all tables, the whole cell (Exact) or inside it (Contains), ignoring case, accents
+and the spaces at the ends. In Exact a term
 that reads as a number also finds the numeric columns (by the schema) with that value; a text column compares as text.
 The term reads as a number with a decimal point and commas of thousands, or with a decimal comma and points of
 thousands; a thousands mark only stands between groups of 3 digits. So "216" and "216,0" find 216 and 216.0 (never
 2160), "0,1" and "0.1" find 0.1, "1234.5" and "1.234,5" find 1234.5; the text "1,234" is found only by "1,234". The
 tab, top to bottom: the box of the terms (Enter searches, Ctrl+Enter starts a new line) and the line under it (the
-input lines at the left, Clear and Search at the right); the result: the summary, the tables found and their rows (the
+input lines at the left, Clear and Search at the right); the result: the summary (it ends with the mode it was
+searched in, "(Exact)" or "(Contains)"), the tables found and their rows (the
 columns of the table as they are, each row once, in the order of the first term that finds it); then Preferences... at
 the left and Export... (the report: one sheet, table or CSV file per table found, with those rows), Copy Data and Save
 (the report in Excel) at the right; the terms not found with Copy under them at the right. Preferences... sets, for
-the next searches while the program is open: Term matching (Whole value / Contains; the tip of each option says what
+the next searches while the program is open: Term matching (Exact / Contains; the tip of each option says what
 it compares), Search in (Current table / All tables) and Input lines (Ignore blank lines, Ignore lines with only "-":
 " - " is skipped, "CGS-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any
-other). The defaults (Whole value, All tables, both boxes checked) are in Settings > Preferences... > Advanced Search.
+other). The defaults (Exact, All tables, both boxes checked) are in Settings > Preferences... > Advanced Search.
 
 Opening Access: the progress window counts the tables; Cancel (or Esc) stops it. The table list and the first table appear when the
 conversion ends.

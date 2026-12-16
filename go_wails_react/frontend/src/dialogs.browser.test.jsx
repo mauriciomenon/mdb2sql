@@ -183,6 +183,25 @@ describe('dialog layout in Edge', () => {
     expect([below.filter((d) => d > 0.5), sideways, labelBad]).toEqual([[], false, false]);
   });
 
+  // owner 16/12 (request 102): the label line of the Advanced Search is one line at 1264 px, the help and the ? at its right
+  // end, in the hint tone; at 720 px they go whole to the next line; the rules of the empty box sit inside it and a click
+  // there reaches the box; "How the search compares" keeps the dialog rules, in the 3 languages
+  it.each(LANGS.flatMap((l) => [[l, 1264], [l, 720]]))('lays out the label line, the empty box and How the search compares (%s, %i px)', async (lang, width) => {
+    const t = (key, ...args) => translate(lang, key, ...args);
+    await page.viewport(width, 761);
+    mount(lang);
+    await open(t);
+    fireEvent.click(screen.getByRole('tab', { name: t('tab.terms') }));
+    const [head, pair, help, how, box, rules] = ['.terms-head', '.terms-head .tabs', '.terms-help', '.terms-how', '.terms-box', '.terms-rule'].map((s) => document.querySelector(s).getBoundingClientRect());
+    const muted = ['.terms-help', '.terms-rules'].map((s) => getComputedStyle(document.querySelector(s)).color);
+    const hit = document.elementFromPoint(rules.left + 10, rules.top + 10) === document.querySelector('.terms-text');
+    const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), help.right <= head.right, box.top >= head.bottom, rules.left > box.left && rules.top > box.top, hit, muted];
+    fireEvent.click(screen.getByRole('button', { name: t('terms.how') }));
+    const found = problems(await dialog(t('terms.how')));
+    await page.viewport(1280, 800);
+    expect([shape, found]).toEqual([[width > 720, 0, true, true, true, true, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)']], []]);
+  });
+
   // safeguards 1.5.3 (F17): the boxes and options of Columns and of both Preferences are 13 px; the exit question (es, the longest
   // text, with mdb2sql_test) is 580 px wide with its text in ONE line (owner 13/12)
   // owner 13/12: search, found and not found share the Advanced Search tab in equal parts, 80 px each at least

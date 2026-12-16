@@ -1,5 +1,10 @@
 /* Advanced Search tab */
 
+.terms {
+  --box-pad: 6px 8px; /* the padding of the text boxes (the 14 px base below counts it) and of the rules of the empty box */
+  --rule-gap: 16px; /* between the 3 columns of the examples of the empty box (owner 16/12, request 102) */
+}
+
 /* Advanced Search: the pasted terms (about 8 lines, then a scroll bar) and the box of the terms not found */
 .terms-text,
 .terms-missing textarea {
@@ -9,13 +14,83 @@
   background: var(--surface);
   border: 1px solid var(--control-border);
   border-radius: 4px;
-  padding: 6px 8px;
+  padding: var(--box-pad);
+}
+
+/* owner 16/12 (request 102): the empty terms box shows the rules of both modes in the hint tone, in its own grid cell
+   over the box, the same border (transparent) and padding, so they start where the typing starts; a click goes to the
+   box; what does not fit is cut, as a placeholder */
+.terms-box {
+  display: grid;
+}
+
+.terms-box > * {
+  grid-area: 1 / 1;
+  min-height: 0;
+}
+
+.terms-rules {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  align-content: start;
+  justify-content: start; /* as wide as the examples, not the whole box */
+  gap: var(--tight) var(--rule-gap);
+  overflow: hidden;
+  padding: var(--box-pad);
+  border: 1px solid transparent;
+  pointer-events: none;
+  color: var(--muted);
+}
+
+/* each mode in a frame of the faint grid line: its rule on one line, then the 3 examples (term | finds | does not
+   find), the columns of both frames aligned */
+.terms-rule {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  padding: var(--box-pad);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.terms-rule p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.terms-rule span {
+  white-space: nowrap; /* a value never breaks at its hyphen (abc-123); a narrow box cuts the line, as a placeholder */
+}
+
+/* the label line: the label, Exact | Contains, and at the right the help and the ? (in a narrow window they go to the
+   next line, whole) */
+.terms-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px; /* as the bar of the Data tab */
+}
+
+.terms-help {
+  display: flex;
+  align-items: center;
+  gap: var(--tight);
+  margin-left: auto;
+  color: var(--muted);
+}
+
+/* the ? of "How the search compares": no frame, the hint tone, as the x of a dialog */
+.terms-how {
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: inherit;
 }
 
 /* owner 13/12: search, found and not found share the height of the tab in equal parts and grow and shrink together
    with the window (flex-grow = the weight the dividers change), 80 px each at least; below that the tab scrolls. The
    result and the not-found groups add no box of their own: their parts are lines of the tab column */
-.terms > .terms-text,
+.terms > .terms-box,
 .terms .terms-hits,
 .terms .terms-missing textarea {
   flex: 1 1 14px; /* the base: the padding and border of the text boxes (6 + 1 on each side), the 3 equal */
@@ -57,9 +132,9 @@
   flex: none;
 }
 
-/* mockup v8: the label 20 px high, the terms box 6 px under it (y 160) */
+/* mockup v8: the label 20 px high, the terms box 6 px under its line */
 .terms-label {
-  min-height: 20px; /* one line at 1280 px; in a narrow window the long label wraps instead of going past the edge */
+  min-height: 20px;
 }
 
 /* "N input lines" at the left; Clear and Search at the right */

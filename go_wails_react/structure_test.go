@@ -21,9 +21,12 @@ func TestStructureCaps(t *testing.T) {
 	// 1.5.2 (owner 13/12): the base is the count at the close of 1.5.2; 1.5.3 (closed 15/12, f656dfd): its count, set
 	// on 16/12 as the rule above says (it stayed on 1.5.2 and App.tsx passed its cap in 1.5.4)
 	base := map[string]int{"source": 10143, "tests": 8762, "app.go": 996, "frontend/src/App.tsx": 311}
+	// 1.5.4, the lines a request added past the 3% (as MORE in rust_tauri_svelte/ui/src/ui.test.js): spec A46 (owner 16/12,
+	// requests 98b and 102: the Advanced Search label line, the rules of the empty box, How the search compares)
+	more := map[string]int{"source": 199, "tests": 116}
 	caps := map[string]int{}
 	for key, n := range base {
-		caps[key] = n * 103 / 100
+		caps[key] = n*103/100 + more[key]
 	}
 	lines := func(path string) int {
 		b, err := os.ReadFile(path)

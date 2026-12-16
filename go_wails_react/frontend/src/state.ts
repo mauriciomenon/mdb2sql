@@ -87,7 +87,7 @@ export function useAppState() {
   const [markedRows, setMarkedRows] = useState<{ table: string; rows: Row[] }>({ table: '', rows: [] }); // in table order
   const [onlyMarked, setOnlyMarked] = useState(false); // View > Only marked rows
   const markReq = useRef(0);
-  // Terms tab: the pasted text, Whole value | Contains (default in Settings), Current table | All tables, the answer and
+  // Terms tab: the pasted text, Exact | Contains (default in Settings), Current table | All tables, the answer and
   // the rows of the table chosen in its list
   const [termsText, setTermsText] = useState('');
   const [match, setMatch] = useState<Match>('whole');
@@ -99,6 +99,7 @@ export function useAppState() {
   // the saved defaults of Settings > Preferences... (the Advanced Search tab of that window shows them)
   const [savedPrefs, setSavedPrefs] = useState<TermPrefs>({ match: 'whole', scope: 'all', ignoreBlank: true, ignoreDash: true });
   const [prefsOpen, setPrefsOpen] = useState<'terms' | 'settings' | null>(null); // the two Preferences windows
+  const [howOpen, setHowOpen] = useState(false); // "How the search compares", the ? of the Advanced Search label line
   const [sort, setSort] = useState<{ column: string; desc: boolean } | null>(null); // the Data header order
   const sortRef = useRef<{ column: string; desc: boolean } | null>(null); // the same, read by loadTable
   // the table list width (logic.ts, one rule in the 4): fitted on opening a file, dragged at its right edge until the
@@ -151,7 +152,7 @@ export function useAppState() {
     ...{ setLogLines, logOpen, setLogOpen, readMark, setReadMark, logHeight, setLogHeight, displayWarn },
     ...{ setDisplayWarn, question, setQuestion, quitting, marks, setMarks, markedRows, setMarkedRows, onlyMarked },
     ...{ setOnlyMarked, markReq, termsText, setTermsText, match, setMatch, defaultMatch, setDefaultMatch },
-    ...{ termsScope, setTermsScope, ignore, setIgnore, savedPrefs, setSavedPrefs, prefsOpen, setPrefsOpen, sort },
+    ...{ termsScope, setTermsScope, ignore, setIgnore, savedPrefs, setSavedPrefs, prefsOpen, setPrefsOpen, howOpen, setHowOpen, sort },
     ...{ setSort, sortRef, navWidth, setNavWidth, termsRes, setTermsRes, termsTable, setTermsTable, termGrid },
     ...{ setTermGrid, termsShare, setTermsShare, termsWaiting, setTermsWaiting, termsReq, termGridReq, exportAsk, setExportAsk, started, latest, tableReq, sqlReq, searchReq },
     ...{ countReq, loadedFind, shownFind, setShownFind, shownTable, setShownTable, shownRef, page, setPage, querying },

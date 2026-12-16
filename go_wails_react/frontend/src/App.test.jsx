@@ -7,7 +7,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import { vi, beforeEach } from 'vitest';
 import App from './App.tsx';
 import { columnCellWidth } from './dialogs';
-import { aboutLines, clampLogHeight, clipText, dragFrom, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, tablesDragWidth, termLines, groupDigits, rowKey, rowToTsv, samePath, sqlTemplates, statusLine, statusSummary, tsvField, withFilter, withTemplate } from './logic';
+import { aboutLines, clampLogHeight, clipText, dragFrom, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, tablesDragWidth, TERM_EXAMPLES, termLines, groupDigits, rowKey, rowToTsv, samePath, sqlTemplates, statusLine, statusSummary, tsvField, withFilter, withTemplate } from './logic';
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
 const tables = ['RANGER_SOACCU', 'RANGER_SOGEN'];
@@ -210,14 +210,14 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' })); fireEvent.change(screen.getByLabelText('Advanced Search'), { target: { value: terms.join('\r\n') + '\r\n' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search' })); await waitFor(() => expect(SearchTerms).toHaveBeenCalledTimes(1));
     const [lines, contains, table] = SearchTerms.mock.calls[0];
-    expect([lines.map((l) => l.trim()).filter(Boolean), contains, table]).toEqual([terms, false, '']); expect(await screen.findByText('8 of 8 terms found: 16 rows in 2 tables')).toBeInTheDocument();
+    expect([lines.map((l) => l.trim()).filter(Boolean), contains, table]).toEqual([terms, false, '']); expect(await screen.findByText('8 of 8 terms found: 16 rows in 2 tables (Exact)')).toBeInTheDocument();
 
     // Current table: in Preferences... of the tab (standard 22)
     fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
     const prefs = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
     fireEvent.click(prefs.getByRole('radio', { name: 'Current table' })); fireEvent.click(prefs.getByRole('button', { name: 'OK' })); fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(expect.any(Array), false, 'RANGER_SOACCU', true, true));
-    expect(await screen.findByText('0 of 8 terms found: 0 rows in 0 tables (only in RANGER_SOACCU)')).toBeInTheDocument(); expect(translate('pt-BR', 'terms.onlyIn', 'X')).toBe('(só em X)');
+    expect(await screen.findByText('0 of 8 terms found: 0 rows in 0 tables (only in RANGER_SOACCU) (Exact)')).toBeInTheDocument(); expect(translate('pt-BR', 'terms.onlyIn', 'X')).toBe('(só em X)');
     expect(translate('es', 'terms.onlyIn', 'X')).toBe('(solo en X)');
   });
 
@@ -1546,7 +1546,7 @@ describe('App IPC flow', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' })); // the x = Cancel: nothing changes
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
-    expect(within(screen.getByRole('dialog')).getByRole('radio', { name: 'Whole value' })).toBeChecked();
+    expect(within(screen.getByRole('dialog')).getByRole('radio', { name: 'Exact' })).toBeChecked();
     fireEvent.keyDown(window, { key: 'Escape' });
     pick('Settings', 'Preferences...');
     dialog = screen.getByRole('dialog', { name: 'Preferences' });
@@ -2043,7 +2043,7 @@ describe('App IPC flow', () => {
     expect(menuTree(screen.getByRole('menu', { name: 'Search in' }))).toEqual(['Current table', '●All tables']); // standard 18a
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.mouseEnter(item('Term matching'));
-    expect(menuTree(screen.getByRole('menu', { name: 'Term matching' }))).toEqual(['●Whole value', 'Contains']);
+    expect(menuTree(screen.getByRole('menu', { name: 'Term matching' }))).toEqual(['●Exact', 'Contains']);
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     // labels and data only: no how-to sentences, no copyright line
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
@@ -2454,7 +2454,7 @@ describe('App IPC flow', () => {
     expect(css).not.toMatch(/scrollbar-(width|color):/); // the standard properties would turn the rules above off
   });
 
-  // standard item 32: the pasted terms (count, repeats), Whole value | Contains and Current table | All tables (defaults of
+  // standard item 32: the pasted terms (count, repeats), Exact | Contains and Current table | All tables (defaults of
   // Settings), progress, the summary, the tables found, the rows of the chosen one (its own columns, each row once:
   // standard 19d), the terms not found with Copy, the copies and the report
   it('searches the pasted terms and shows the tables found, their rows and the terms not found', async () => {
@@ -2496,14 +2496,15 @@ describe('App IPC flow', () => {
     await screen.findByText('Alpha');
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
     const box = screen.getByLabelText('Advanced Search');
-    // 1.5.0 (SPEC_142 item 2): the label says one term per line and the keys; the hint says where the terms come from
-    // and shows a code, a name with a space and a number; Search has no lone "Enter" tip (the label says it)
-    expect(screen.getByText('Search terms (one per line; Enter searches, Ctrl+Enter new line):')).toBeInTheDocument();
-    expect(box.getAttribute('placeholder').split('\n')).toEqual(['Paste from Excel or type one per line (matches any term across all columns):', 'ABC-123', 'Jane Smith', '1045.50']);
-    expect(translate('pt-BR', 'terms.label')).toBe('Termos de pesquisa (um por linha; Enter pesquisa, Ctrl+Enter quebra linha):');
-    expect(translate('pt-BR', 'terms.hint').split('\n')).toEqual(['Cole do Excel ou digite um por linha (busca qualquer termo em todas as colunas):', 'ABC-123', 'Maria Silva', '1045,50']);
+    // owner 16/12 (request 102, was SPEC_142 item 2): the short label (the help and the keys at the right of its line);
+    // the empty box shows the rule and examples of each mode, the saved one (Contains here) on top; Search has no lone
+    // "Enter" tip
+    expect(screen.getByText('Search terms')).toBeInTheDocument();
+    expect(document.querySelector('.terms-rule').firstElementChild.textContent).toBe('Contains: one term per line; finds the cell that contains the term');
+    expect(translate('pt-BR', 'terms.label')).toBe('Termos para pesquisa');
+    expect(translate('pt-BR', 'terms.ruleWhole')).toBe('Exato: um termo por linha; acha a célula inteira igual ao termo');
     expect(screen.getByRole('button', { name: 'Search' })).not.toHaveAttribute('title');
-    expect(screen.queryByRole('radio')).toBeNull(); // no Whole value | Contains, Current table | All tables in the tab
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Exact', 'Contains']); // the mode beside the label; no Current table | All tables in the tab
     fireEvent.change(box, { target: { value: 'TENSAO\n  pntnam \n\nU9A\ntensao\n - ' } });
     // standard 22: under the box only the input lines (the 6 lines of the box: the blank one, " - " and the repeat
     // count too, though they are no terms) with the mode in use beside them (1.5.0), Clear and Search; the result
@@ -2527,17 +2528,17 @@ describe('App IPC flow', () => {
     act(() => goProgress({ done: 1, total: 2, label: 'RANGER_SOGEN' }));
     expect(screen.getByText('Searching terms: table 1 of 2 (RANGER_SOGEN)')).toBeInTheDocument();
     await act(async () => answer(res));
-    expect(await screen.findByText('2 of 3 terms found: 3 rows in 2 tables')).toBeInTheDocument();
-    // standard 22: label, box, line, faint line, result (the summary first), actions, faint line, not found
+    expect(await screen.findByText('2 of 3 terms found: 3 rows in 2 tables (Contains)')).toBeInTheDocument();
+    // standard 22: label line, box, line, faint line, result (the summary first), actions, faint line, not found
     expect([...document.querySelector('.terms').children].map((el) => el.className)).toEqual(
-      ['terms-label', 'terms-text', 'terms-bar', 'faint divider', 'terms-result', 'terms-actions', 'faint divider', 'terms-missing'],
+      ['terms-head', 'terms-box', 'terms-bar', 'faint divider', 'terms-result', 'terms-actions', 'faint divider', 'terms-missing'],
     );
-    expect(document.querySelector('.terms-result').firstElementChild.textContent).toBe('2 of 3 terms found: 3 rows in 2 tables');
+    expect(document.querySelector('.terms-result').firstElementChild.textContent).toBe('2 of 3 terms found: 3 rows in 2 tables (Contains)');
     // review 1.4.1: no table name bar over the tab (as Python, Tauri, Zig); the mockup v8 px, the same in the 4
     expect(document.querySelector('.content-bar')).toBeNull();
     const css = readCss().replace(/\r\n/g, '\n');
     // owner 13/12: search, found and not found in equal parts, 80 px each at least, the dividers drag the height
-    expect(css).toMatch(/\n\.terms > \.terms-text,\n\.terms \.terms-hits,\n\.terms \.terms-missing textarea \{\n  flex: 1 1 14px;[^\n]*\n  min-height: 80px;\n\}/);
+    expect(css).toMatch(/\n\.terms > \.terms-box,\n\.terms \.terms-hits,\n\.terms \.terms-missing textarea \{\n  flex: 1 1 14px;[^\n]*\n  min-height: 80px;\n\}/);
     expect(css).toMatch(/\n\.terms > hr\.divider \{\n  cursor: row-resize;\n  box-sizing: content-box;[^\n]*\n  padding: 4px 0;\n  margin: 0;\n  background-clip: content-box;\n\}/); // 9 px to grab
     expect(css).toMatch(/\n\* \{\n  box-sizing: border-box;\n\}/); // every box border-box: the 14 px base is the padding and border of the text boxes
     expect(out().map((b) => b.disabled)).toEqual([false, false, false]);
@@ -2602,7 +2603,7 @@ describe('App IPC flow', () => {
     await waitFor(() => (expect(ExportTerms).toHaveBeenLastCalledWith(res, true, 'xlsx'), expect(screen.queryByRole('dialog')).toBeNull()));
 
     // Settings > Term matching also applies now
-    pick('Settings', 'Term matching', 'Whole value');
+    pick('Settings', 'Term matching', 'Exact');
     expect(SetTermMatch).toHaveBeenCalledWith('whole');
     // owner 10/12: Ctrl+Enter outside the terms box does nothing (review 07/12 had made it search); Enter in the box does
     const searches = SearchTerms.mock.calls.length;
@@ -2610,10 +2611,10 @@ describe('App IPC flow', () => {
     fireEvent.keyDown(box, { key: 'Enter' });
     await waitFor(() => expect(SearchTerms).toHaveBeenCalledTimes(searches + 1));
     await act(async () => answer(res));
-    expect(await screen.findByText('2 of 3 terms found: 3 rows in 2 tables')).toBeInTheDocument();
+    expect(await screen.findByText('2 of 3 terms found: 3 rows in 2 tables (Exact)')).toBeInTheDocument();
     // a new search: the old answer leaves at once
     fireEvent.keyDown(box, { key: 'Enter' });
-    expect(screen.queryByText('2 of 3 terms found: 3 rows in 2 tables')).not.toBeInTheDocument();
+    expect(screen.queryByText('2 of 3 terms found: 3 rows in 2 tables (Exact)')).not.toBeInTheDocument();
     await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(expect.any(Array), false, '', true, true));
     // Clear: the terms and the result go; the answer of the search still running shows nothing
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
@@ -2623,12 +2624,12 @@ describe('App IPC flow', () => {
 
     // review 30/11: "N input lines" counts the lines of the box, the blank one, " - " and the repeat too (BRIEF 22)
     fireEvent.change(box, { target: { value: 'a\n - \n\nb\na\n' } });
-    expect(document.querySelector('.terms-bar .info').textContent).toBe('5 input lines · Whole value · All tables');
+    expect(document.querySelector('.terms-bar .info').textContent).toBe('5 input lines · Exact · All tables');
     // the numbers of the result with the thousands mark, as in the other three
     fireEvent.keyDown(box, { key: 'Enter' });
     await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(['a', ' - ', '', 'b', 'a'], false, '', true, true)); // the lines; Go drops what is ignored
     await act(async () => answer({ ...res, tables: [{ table: 'RANGER_SOSTAT', rows: 5381 }] }));
-    expect(await screen.findByText('2 of 3 terms found: 5,381 rows in 1 table')).toBeInTheDocument();
+    expect(await screen.findByText('2 of 3 terms found: 5,381 rows in 1 table (Exact)')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'RANGER_SOSTAT (5,381)' })).toBeInTheDocument();
     // review 30/11: Preferences: one group name per question (the arrows move inside it); the window behind is inert
     // and its shortcuts do nothing; Enter on an option is OK, as the default button of the other three
@@ -2645,13 +2646,13 @@ describe('App IPC flow', () => {
     fireEvent.click(actions.getByRole('button', { name: 'Preferences...' }));
     pd = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
     expect(pd.getByRole('radio', { name: 'Contains' })).toBeChecked(); // Enter kept the choice (OK, not Cancel)
-    fireEvent.click(pd.getByRole('radio', { name: 'Whole value' }));
+    fireEvent.click(pd.getByRole('radio', { name: 'Exact' }));
     fireEvent.keyDown(pd.getByRole('button', { name: 'Cancel' }), { key: 'Enter' }); // on Cancel, Enter is not OK
     fireEvent.click(pd.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(actions.getByRole('button', { name: 'Preferences...' }));
     pd = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
     expect(pd.getByRole('radio', { name: 'Contains' })).toBeChecked();
-    fireEvent.click(pd.getByRole('radio', { name: 'Whole value' }));
+    fireEvent.click(pd.getByRole('radio', { name: 'Exact' }));
     fireEvent.click(pd.getByRole('button', { name: 'OK' }));
 
     // Preferences... of the tab (standard 22): this run only, nothing saved; the blank line becomes a term
@@ -2661,7 +2662,7 @@ describe('App IPC flow', () => {
     fireEvent.click(dialog.getByRole('checkbox', { name: 'Ignore blank lines' }));
     fireEvent.click(dialog.getByRole('button', { name: 'OK' }));
     fireEvent.change(box, { target: { value: 'a\n\nb' } });
-    expect(document.querySelector('.terms-bar .info').textContent).toBe('3 input lines · Whole value · All tables');
+    expect(document.querySelector('.terms-bar .info').textContent).toBe('3 input lines · Exact · All tables');
     fireEvent.keyDown(box, { key: 'Enter' });
     await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(['a', '', 'b'], false, '', false, true));
     await act(async () => answer(res));
@@ -2697,6 +2698,76 @@ describe('App IPC flow', () => {
     expect(pt('terms.lines', 1, 1) + ' / ' + pt('terms.lines', 8, 8)).toBe('1 linha de entrada / 8 linhas de entrada');
     expect(translate('pt-BR', 'terms.summary', pt('terms.found', 1, 1, 1), pt('terms.rows', 1, 1), pt('terms.tables', 1, 1))).toBe('1 de 1 termo encontrado: 1 linha em 1 tabela');
     expect(translate('pt-BR', 'terms.summary', pt('terms.found', 3, 2, 3), pt('terms.rows', 8, 8), pt('terms.tables', 2, 2))).toBe('2 de 3 termos encontrados: 8 linhas em 2 tabelas');
+  });
+
+  // owner 16/12 (requests 98b and 102, spec A46): one line over the box: the label, Exact | Contains (the scope pair of the
+  // Data tab; the mode of this search, as Preferences...), the help and the ?; the summary ends with the mode it was searched in
+  it('changes the mode by the pair over the box and by Preferences..., and the summary tells the mode of its search', async () => {
+    const res = { terms: ['a'], repeated: 0, notFound: [], hits: [{ term: 'a', table: 'RANGER_SOGEN', rows: 1 }], tables: [{ table: 'RANGER_SOGEN', rows: 1 }] };
+    const SearchTerms = vi.fn(async () => res);
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchTerms, TermRows: vi.fn(async () => ({ columns: [], rows: [], more: false })) } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+    const head = document.querySelector('.terms-head');
+    const mode = within(head).getByRole('radiogroup', { name: 'Term matching' });
+    expect([head.firstElementChild.textContent, mode.className, mode.title, ...within(mode).getAllByRole('radio').map((r) => `${r.textContent} ${r.getAttribute('aria-checked')}`)]).toEqual(['Search terms', 'tabs', en('terms.matchTip'), 'Exact true', 'Contains false']);
+    expect([head.querySelector('.terms-help').firstChild.textContent, within(head).getByRole('button', { name: 'How the search compares' }).title]).toEqual(['One term per line; Ctrl+Enter new line', 'How the search compares']);
+    fireEvent.click(within(mode).getByRole('radio', { name: 'Contains' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
+    const prefs = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
+    expect(prefs.getByRole('radio', { name: 'Contains' })).toBeChecked();
+    fireEvent.click(prefs.getByRole('radio', { name: 'Exact' })); fireEvent.click(prefs.getByRole('button', { name: 'OK' }));
+    expect(within(mode).getByRole('radio', { name: 'Exact' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.change(screen.getByLabelText('Advanced Search'), { target: { value: 'a' } }); fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(await screen.findByText('1 of 1 term found: 1 row in 1 table (Exact)')).toBeInTheDocument();
+    fireEvent.click(within(mode).getByRole('radio', { name: 'Contains' })); // the result keeps the mode of its search
+    expect([SearchTerms.mock.lastCall[1], document.querySelector('.terms-summary').textContent, document.querySelector('.terms-bar .info').textContent]).toEqual([false, '1 of 1 term found: 1 row in 1 table (Exact)', '1 input line · Contains · All tables']);
+  });
+
+  // owner 16/12 (request 102): the empty box shows, in the hint tone, the rule and 3 examples of each mode in 3 columns,
+  // the chosen mode on top; they go when the box has text, as a placeholder, and take no click
+  it('shows the rules of both modes in the empty terms box, the chosen one on top, and hides them with text', async () => {
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+    const box = screen.getByLabelText('Advanced Search');
+    const rules = () => [...document.querySelectorAll('.terms-rule')].map((b) => [...b.children].map((c) => c.textContent));
+    expect(rules()).toEqual([
+      ['Exact: one term per line; finds the cell equal to the whole term', 'ABC-123', 'finds: ABC-123, abc-123', 'does not find: ABC-1234', 'ação', 'finds: Ação, ACAO', 'does not find: reação', '1045,50', 'finds: 1045,50, 1045.5', 'does not find: 1045,5 (text)'],
+      ['Contains: one term per line; finds the cell that contains the term', 'ABC', 'finds: ABC-123, xabcx', 'does not find: AB-C', 'ação', 'finds: Reação, ACAO 1', 'does not find: aça', '45,5', 'finds: 1045,50', 'does not find: 4,55'],
+    ]);
+    expect([box.getAttribute('placeholder'), box.getAttribute('aria-describedby'), document.querySelector('.terms-rules').getAttribute('aria-hidden')]).toEqual([null, 'terms-rules', 'true']);
+    fireEvent.click(within(document.querySelector('.terms-head')).getByRole('radio', { name: 'Contains' }));
+    expect(rules().map((b) => b[0].split(':')[0])).toEqual(['Contains', 'Exact']);
+    fireEvent.change(box, { target: { value: 'x' } });
+    expect([document.querySelector('.terms-rules'), box.getAttribute('aria-describedby')]).toEqual([null, null]);
+    fireEvent.change(box, { target: { value: '' } });
+    expect(rules()).toHaveLength(2);
+    const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = css.match(/\n\.terms-rules \{([^}]*)\}/)?.[1] ?? '';
+    expect(['pointer-events: none;', 'color: var(--muted);'].map((d) => rule.includes(d))).toEqual([true, true]);
+  });
+
+  // owner 16/12 (request 102): the ? of the label line opens "How the search compares": the tip of the modes, the 6
+  // examples of the box in a table and the rules; the Close of the app has the focus (Enter), Esc closes it
+  it('opens How the search compares from the ? and closes it with Esc', async () => {
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+    fireEvent.click(screen.getByRole('button', { name: 'How the search compares' }));
+    const dialog = screen.getByRole('dialog', { name: 'How the search compares' });
+    const texts = (sel) => [...dialog.querySelectorAll(sel)].map((c) => c.textContent);
+    expect([texts('p'), texts('th'), texts('tbody tr').length, texts('tbody tr:nth-child(3) td'), texts('tbody tr:nth-child(4) td'), texts('li')]).toEqual([
+      [en('terms.matchTip')], ['Mode', 'Term', 'Finds', 'Does not find'], 6, ['Exact', '1045,50', '1045,50, 1045.5', '1045,5 (text)'], ['Contains', 'ABC', 'ABC-123, xabcx', 'AB-C'],
+      [en('terms.howLines'), en('terms.howIgnored'), en('terms.howNumbers'), en('terms.howWhere')],
+    ]);
+    expect([closeButton(dialog), document.querySelector('main.content').hasAttribute('inert')]).toEqual([document.activeElement, true]);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   // standard item 17: texts of Rust/Zig; with the search active a table export asks: whole table or only the rows found
@@ -3263,6 +3334,24 @@ describe('language catalogs', () => {
     expect(translate('es', 'menu.copyLog')).toBe('Copiar todo el log');
   });
 
+  // owner 16/12 (spec A46): Exact in every place (was Whole value), the label line, the rules of the empty box and the way
+  // back to the All tables list, in the 3 languages
+  it('say Exact and the new texts of the Advanced Search in the 3 languages', () => {
+    const all = (key) => LANGS.map((l) => translate(l, key));
+    expect(['terms.whole', 'terms.contains', 'terms.label', 'terms.help', 'terms.how', 'terms.finds', 'terms.misses', 'search.back'].map(all)).toEqual([
+      ['Exact', 'Exato', 'Exacto'], ['Contains', 'Contém', 'Contiene'], ['Search terms', 'Termos para pesquisa', 'Términos de búsqueda'],
+      ['One term per line; Ctrl+Enter new line', 'Um termo por linha; Ctrl+Enter nova linha', 'Un término por línea; Ctrl+Enter nueva línea'],
+      ['How the search compares', 'Como a pesquisa compara', 'Cómo compara la búsqueda'], ['finds:', 'acha:', 'encuentra:'], ['does not find:', 'não acha:', 'no encuentra:'],
+      ['Back to the list of all tables', 'Voltar à lista de todas as tabelas', 'Volver a la lista de todas las tablas'],
+    ]);
+    expect(['terms.matchTip', 'terms.ruleWhole', 'terms.ruleContains'].map(all)).toEqual([
+      ['Exact: the whole cell equals the term. Contains: the cell contains the term. Case, accents and spaces at the ends do not count.', 'Exato: a célula inteira é igual ao termo. Contém: a célula contém o termo. Maiúsculas, acentos e espaços nas pontas não contam.', 'Exacto: la celda entera es igual al término. Contiene: la celda contiene el término. Mayúsculas, acentos y espacios en los extremos no cuentan.'],
+      ['Exact: one term per line; finds the cell equal to the whole term', 'Exato: um termo por linha; acha a célula inteira igual ao termo', 'Exacto: un término por línea; encuentra la celda igual al término entero'],
+      ['Contains: one term per line; finds the cell that contains the term', 'Contém: um termo por linha; acha a célula que contém o termo', 'Contiene: un término por línea; encuentra la celda que contiene el término'],
+    ]);
+    expect(Object.values(CATALOGS.en).join('\n')).not.toMatch(/Whole value/);
+  });
+
   // static lints of App.tsx (the 2 tests below): every branch, also the error texts no test reaches; the screen itself is
   // checked by running the App in 'show no text outside the catalogs on any screen, menu or dialog'
   const source = readSources();
@@ -3515,6 +3604,9 @@ describe('language catalogs', () => {
       fireEvent.click(button('terms.preferences'));
       look('Advanced Search Preferences...');
       fireEvent.click(button('job.cancel'));
+      fireEvent.click(button('terms.how')); // owner 16/12 (request 102): the ? of the label line
+      look('How the search compares');
+      fireEvent.click(button('about.close'));
 
       // Settings > Preferences... (both pages), Help > About
       pick(m('menu.settings'), m('menu.preferences'));
@@ -3552,10 +3644,12 @@ describe('language catalogs', () => {
 
       // data of the test (column types: the engine's), key names, product names (About), symbols, digits, punctuation
       const NOT_TEXT = /https?:\/\/\S+|C:\\data\\sample\.duckdb|sample\.duckdb|RANGER_\w+|\b(?:ID|NAME|Alpha|Beta|TERM\d|INTEGER|TEXT)\b|\b(?:Ctrl|Shift)\+\S+|\b(?:F5|Enter)\b|MDB2SQL \(Go\)|\b(?:Go|Wails|WebView2|DuckDB|SQLite|GPLv2|GitHub|GitLab|Mauricio Menon)\b|[\s\d.,:;()'"=/+✓●▸▾▴◀▶×★▲▼-]/g;
+      // the examples of the Advanced Search help are data, the same in the 3 languages (spec A46), the longest first
+      const examples = Object.values(TERM_EXAMPLES).flat().flatMap(([term, finds, miss]) => [term, ...finds.split(', '), miss]).sort((a, b) => b.length - a.length);
       const outside = shown.filter(([, text]) => {
         let bare = text;
         for (let inner; (inner = bare.replace(/\[\[[^[\]]*\]\]/g, '')) !== bare; ) bare = inner; // nested: [[a [[b]]]]
-        return bare.replace(NOT_TEXT, '') !== '';
+        return examples.reduce((rest, x) => rest.replaceAll(x, ''), bare).replace(NOT_TEXT, '') !== '';
       });
       expect(outside).toEqual([]);
       expect(new Set(shown.map(([, text]) => text)).size).toBeGreaterThan(200); // the walk did see the screens

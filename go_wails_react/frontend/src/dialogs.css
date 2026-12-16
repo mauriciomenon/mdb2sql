@@ -139,6 +139,25 @@
   margin-left: auto;
 }
 
+/* "How the search compares" (owner 16/12, request 102): the examples in a grid of the app (frame, titles, stripes), the
+   rules as a list, with the spaces of the About lines */
+.how-table {
+  margin-top: 14px;
+  overflow-x: auto;
+  background: var(--list);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.how ul {
+  margin: 14px 0 0;
+  padding-left: 20px;
+}
+
+.how li + li {
+  margin-top: 6px;
+}
+
 /* "Colunas" dialog: about 65% of the window wide (420-900 px), up to 70% high; the list scrolls vertically */
 .columns {
   display: flex;

@@ -5,12 +5,12 @@ import appIcon from '../../build/appicon.png'; // the icon of the exe, as Python
 import { LANGS, translate, translateN, type T, type TN } from './i18n';
 import type { AppCtx, WithTerms } from './App';
 import type { Job, Question } from './types';
-import { aboutLines, filterNames, getWailsBridge, REPOS } from './logic';
+import { aboutLines, filterNames, getWailsBridge, MATCHES, missText, REPOS, TERM_EXAMPLES } from './logic';
 import { PrefsDialog } from './Preferences';
 import { Sized } from './Sized';
 
 export function useDialogs(app: WithTerms) {
-  const { about, colsOpen, displayWarn, exportAsk, job, prefsOpen, question, setAbout, t, fail } = app;
+  const { about, colsOpen, displayWarn, exportAsk, howOpen, job, prefsOpen, question, setAbout, t, fail } = app;
   async function openAbout() {
     try {
       const bridge = getWailsBridge(t);
@@ -21,7 +21,7 @@ export function useDialogs(app: WithTerms) {
     }
   }
   // a modal window holds the focus: the rest of the screen is inert, so Tab never leaves it (review 30/11)
-  const dialogOpen = !!(about || colsOpen || question || exportAsk || displayWarn || prefsOpen); // shortcuts stop
+  const dialogOpen = !!(about || colsOpen || question || exportAsk || displayWarn || prefsOpen || howOpen); // shortcuts stop
   const anyModal = dialogOpen || (!!job && job.kind !== 'load'); // a file opening leaves the screen free (decision 5)
   return { openAbout, dialogOpen, anyModal };
 }
@@ -32,7 +32,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
   const { question, savedPrefs, selectedTable, setAbout, setColsOpen, setDisplayWarn, setViewHidden, setPrefsOpen } = app;
   const { showNull, t, theme, tn, view, copyText, fail, applyTermPrefs, chooseDefaultScope, chooseLang } = app;
   const { chooseShowNull, chooseTheme, termPrefs, gridColumns, cancelJob, openDir, chooseDefaultDir, chooseFolder } = app;
-  const { defaultRows, chooseDefaultRows, changeLimit } = app;
+  const { defaultRows, chooseDefaultRows, changeLimit, howOpen, setHowOpen } = app;
   const displaySizes = LANGS.flatMap((l) => [translate(l, 'display.copy'), translate(l, 'display.ok')]); // Copy = OK
   // the progress window as Python's (dialog standard 1.4.1, GO-A4, GO-A5, decision 10): its title, then what it does,
   // with the file Go writes (job-file) and the item of the last progress event. A file opening has no window: its
@@ -181,7 +181,65 @@ export function AppDialogs({ app }: { app: AppCtx }) {
           }}
         />
       )}
+
+      {howOpen && <HowDialog t={t} onClose={() => setHowOpen(false)} />}
     </>
+  );
+}
+
+// "How the search compares" (owner 16/12, request 102), the ? of the Advanced Search label line: the tip of the modes,
+// the 6 examples of the empty box in a table and the rules; Close (the focus: Enter), the x and Esc close it
+function HowDialog({ t, onClose }: { t: T; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  return (
+    <div className="backdrop">
+      <div className="about how" role="dialog" aria-modal="true" aria-labelledby="how-title">
+        <div className="dialog-head">
+          <h2 id="how-title">{t('terms.how')}</h2>
+          <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={onClose}>
+            ×
+          </button>
+        </div>
+        <p>{t('terms.matchTip')}</p>
+        <div className="how-table">
+          <table>
+            <thead>
+              <tr>
+                <th>{t('terms.colMode')}</th>
+                <th>{t('terms.colTerm')}</th>
+                <th>{t('terms.colFinds')}</th>
+                <th>{t('terms.colMisses')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {MATCHES.flatMap((m) =>
+                TERM_EXAMPLES[m].map(([term, finds, miss, text]) => (
+                  <tr key={m + term}>
+                    <td>{t(`terms.${m}`)}</td>
+                    <td>{term}</td>
+                    <td>{finds}</td>
+                    <td>{missText(miss, text, t)}</td>
+                  </tr>
+                )),
+              )}
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li>{t('terms.howLines')}</li>
+          <li>{t('terms.howIgnored')}</li>
+          <li>{t('terms.howNumbers')}</li>
+          <li>{t('terms.howWhere')}</li>
+        </ul>
+        <button autoFocus onClick={onClose}>
+          <Sized text={t('about.close')} all={LANGS.map((l) => translate(l, 'about.close'))} />
+        </button>
+      </div>
+    </div>
   );
 }
 

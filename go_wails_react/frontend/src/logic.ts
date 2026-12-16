@@ -28,6 +28,14 @@ export const TYPING_PAUSE = 300; // ms without typing before the table list filt
 export const THEMES: Theme[] = ['system', 'light', 'dark'];
 export const SCOPES: Scope[] = ['table', 'all'];
 export const MATCHES: Match[] = ['whole', 'contains'];
+// the examples of the empty terms box and of "How the search compares" (owner 16/12, request 102): data, the same in the
+// 3 languages, true in the engine (backend/terms.go): [term, cells it finds, cell it does not find, that cell is text].
+// Exact reads a number-like TERM as a number for the numeric columns (1045.5 is such a cell); a text column is text
+export const TERM_EXAMPLES: Record<Match, [string, string, string, boolean?][]> = {
+  whole: [['ABC-123', 'ABC-123, abc-123', 'ABC-1234'], ['ação', 'Ação, ACAO', 'reação'], ['1045,50', '1045,50, 1045.5', '1045,5', true]],
+  contains: [['ABC', 'ABC-123, xabcx', 'AB-C'], ['ação', 'Reação, ACAO 1', 'aça'], ['45,5', '1045,50', '4,55']],
+};
+export const missText = (miss: string, text: boolean | undefined, t: T) => (text ? t('terms.textCell', miss) : miss);
 export const VIEWS: View[] = ['data', 'schema', 'sql', 'terms']; // tab order
 export const TABLE_FORMATS = ['csv', 'xlsx']; // Export > ... > CSV... / Excel (.xlsx)...
 export const REPORT_FORMATS = ['xlsx', 'csv', 'sqlite', 'duckdb']; // Export > Term search report
