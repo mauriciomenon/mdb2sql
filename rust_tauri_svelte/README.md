@@ -56,8 +56,8 @@ The **Export...** button next to **Open...** opens the same export list as the F
 **temporary SQLite** with the same data and types (integer, exact decimal, text, date, boolean and binary, and the
 NULLs); nothing is converted twice. The status bar shows the step (reading Access, writing SQLite) and then "Opened via
 mdbtools, converted to SQLite" (or "Opened via Access ODBC, converted to SQLite"). The app only asks on **exit** (X,
-File > Exit, `Ctrl+Q`, `Alt+F4`) with the converted Access not saved (**Exit**: "The database converted from `<name>` was not saved.
-Save before exiting?"): **Save** opens the save box (cancelled, the question comes back); **Back** returns to the app
+File > Exit, `Ctrl+Q`, `Alt+F4`) with the converted Access not saved (**Database not saved**: "Save the converted
+SQLite of `<name>` before exiting?"): **Save** opens the save box (cancelled, the question comes back); **Back** returns to the app
 (Esc and the X of the box too); **Exit** deletes the temporary file and exits. **Close** (File > Close), **opening
 another** and **Reopen** (F5) do not ask: the unsaved conversion is deleted and the Log says so. With an export
 running, exiting asks first (**Back** / **Exit**; Exit cancels the export, no half-written file). If the app crashes,

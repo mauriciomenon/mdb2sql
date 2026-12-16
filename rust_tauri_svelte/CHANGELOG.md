@@ -19,7 +19,11 @@ New:
 - About: the build time beside the name. The package names carry the commit.
 
 Changes:
-- The question on exit with an unsaved converted Access file is titled "Exit".
+- The question on exit with an unsaved converted Access file is titled "Database not saved" and asks "Save the converted
+  SQLite of <name> before exiting?" (Save | Back, Exit).
+- Go, Rust and Zig: every dialog of the app has a title strip like a window, with the X at its right; the window behind
+  a dialog is shaded the same in the three.
+- Settings > Preferences > General: Rows is the same drop-down list as in the Data tab, so the window fits 1280 x 800.
 - Data tab: another table chosen in the table list keeps the term of the search box in the four versions (Rust and
   Zig cleared it).
 - View > Columns only on the Data tab with a table open.

@@ -81,8 +81,8 @@ with no conversion; if the Access file (or the saved file) changed, it is conver
 
 Closing the file (**File > Close**, Ctrl+W), opening another one and **Reopen** (F5) never ask: a conversion that was
 not saved is deleted and the Log says `SQLite converted from <file> discarded`. Only exiting the program (the window's
-X, **File > Exit**, Ctrl+Q, Alt+F4) with a converted Access file not saved asks, in a box titled Exit, `The database converted from <file>
-was not saved. Save before exiting?`: **Save** (the save box; canceling it brings the question back), **Back** (also
+X, **File > Exit**, Ctrl+Q, Alt+F4) with a converted Access file not saved asks, in a box titled Database not saved,
+`Save the converted SQLite of <file> before exiting?`: **Save** (the save box; canceling it brings the question back), **Back** (also
 Esc and the X of the box) and **Exit** (deletes the temporary file). An export still running asks first: **Back** or
 **Exit** (which cancels it, leaving no half file). Temporary files left by a program that crashed are deleted at the
 next start (in the temporary folders; next to the source when that Access file is opened), with a line in the Log.

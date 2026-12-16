@@ -121,7 +121,7 @@ kept by name while the program is open (also for another file), never saved.
 - Help: About mdb2sql.
 
 An Access file is converted to a SQLite file in the temporary folder. Close, another file and Reopen leave it
-without a question (the Log says it was discarded); exiting with it not saved asks (title "Exit"): Save | Back, Exit. Exiting
+without a question (the Log says it was discarded); exiting with it not saved asks "Save the converted SQLite of <file> before exiting?" (title "Database not saved"): Save | Back, Exit. Exiting
 during an export asks Back or Exit (Exit cancels the export). The SQL tab only reads: a command that would write
 is refused before it runs.
 
