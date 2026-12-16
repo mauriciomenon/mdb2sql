@@ -18,7 +18,7 @@ detalhes; aqui fica so o mapa. Nao ha build na raiz.
   (.deb e .zip; arvore commitada; docs\SetupDebian.md tem a preparacao da maquina).
 
 
-2. PRODUTOS (nome: mdb2sql-<versao>-<commit>-w11-amd64-<stack>...)
+2. PRODUTOS (nome: mdb2sql-<versao>-<commit>-w11-amd64-<stack>...; <commit> ganha -dirty com alteracao na arvore)
 ---------------------------------------------------------
   Padrao em Windows: executavel unico, .zip da pasta do app e instalador. Hoje:
 

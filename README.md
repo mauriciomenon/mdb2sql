@@ -36,7 +36,7 @@ Debian `.deb` and `.zip` are in the `<stack>-v1.4.2` releases, or come from the 
 
 Run each build with `pwsh -NoProfile -File <script>`. Every build cleans, downloads its pinned tools into
 `<subproject>\.tools\` (sha256 checked), builds, runs the tests and puts the products in
-`<subproject>\dist\w11\amd64\` or `<subproject>\dist\debian\amd64\`, named `mdb2sql-<version>-<commit>-<platform>-<stack>...` (`<commit>`: the first 12 characters of the commit).
+`<subproject>\dist\w11\amd64\` or `<subproject>\dist\debian\amd64\`, named `mdb2sql-<version>-<commit>-<platform>-<stack>...` (`<commit>`: the first 12 characters of the commit, plus `-dirty` when the tree has uncommitted changes; releases come from a clean tree).
 Details: [README-BUILD.txt](README-BUILD.txt) and the README-BUILD.txt of each folder.
 
 ## Other folders
