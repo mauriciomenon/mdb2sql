@@ -1247,6 +1247,9 @@ test('arrows, Home and End in the table list open the next table', async () => {
   await waitFor(() => expect(last('get_table_data').tableName).toBe('GAMMA'));
   await fireEvent.keyDown(list, { key: 'Home' });
   await waitFor(() => expect(last('get_table_data').tableName).toBe('ALPHA'));
+  const loads = count('get_table_data');
+  for (const k of ['ArrowUp', 'Home']) await fireEvent.keyDown(list, { key: k }); // na ponta: como o clique na aberta
+  expect(count('get_table_data')).toBe(loads);
   expect(list.getAttribute('aria-activedescendant')).toBe('table-0');
   expect(list.tagName).toBe('DIV'); // a lista nativa (<select size>) cortava nomes longos
 });

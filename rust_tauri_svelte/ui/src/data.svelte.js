@@ -114,7 +114,8 @@ export function attachData(s) {
     event.preventDefault();
     const at = s.visibleTables.indexOf(s.selectedTable);
     const next = Math.max(0, Math.min(s.visibleTables.length - 1, (at < 0 ? -1 : at) + moves[event.key]));
-    await s.openTable(s.visibleTables[next]);
+    // na ponta da lista a tabela e a aberta: nao recarrega, como o clique nela (Sidebar.svelte)
+    if (next !== at) await s.openTable(s.visibleTables[next]);
     await tick();
     document.getElementById(`table-${next}`)?.scrollIntoView({ block: 'nearest' });
   }
