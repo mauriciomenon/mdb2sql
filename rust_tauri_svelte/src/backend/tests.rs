@@ -2381,6 +2381,9 @@ mod tests {
             let hits = terms::search(&conn, &lines, Ignore { blank: true, dash: true }, whole, &["t".to_string()], &mut ok_progress()).unwrap();
             assert_eq!(hits, [TermHit { ord: 0, table: "t".to_string(), count: rows }], "whole {whole}");
         }
+        // PR 35: um acento solto fica vazio sem acentos: o Contem nao acha nada, nunca toda linha
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
+        assert_eq!(terms::search(&conn, &["\u{301}".to_string()], Ignore { blank: true, dash: true }, false, &["t".to_string()], &mut ok_progress()).unwrap(), []);
     }
 
     // revisao do Python (P1): as marcadas voltam na ordem da tabela (ORDER BY rowid) tambem numa tabela grande, lida em

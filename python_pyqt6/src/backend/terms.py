@@ -90,7 +90,8 @@ def _hits_cte(table: str, columns: Sequence[str], contains: bool, numeric: Seque
         # !T: A term is one line, so it can never match across the line breaks that join the cells. The empty term
         # !T: (a blank line kept by the preferences) finds empty cells, as in Whole value, never every row
         text = "strip_accents(lower(concat_ws(chr(10), " + ", ".join(cells) + ")))"
-        found = f"contains({text}, strip_accents(lower(terms.{_TERM})))"
+        # um termo so de marcas (acentos soltos) fica vazio sem acentos: nao acha nada, nunca toda linha (PR 35)
+        found = f"(strip_accents(lower(terms.{_TERM})) <> '' AND contains({text}, strip_accents(lower(terms.{_TERM}))))"
         if empty:
             found = f"CASE WHEN terms.{_TERM} = '' THEN list_contains([{keys}], '') ELSE {found} END"
         hit = f"hit AS (SELECT terms.{_IDX}, src.{_ROW} FROM src, terms WHERE {found})"

@@ -56,6 +56,8 @@ def test_terms_ignore_accents_as_the_data_tab(tmp_path: Path, contains: bool) ->
         ids = {r["id"] for r in manager.fetch_rows(*table_hits(search_terms(manager, ["acao"], contains, ["t"], _noop), "t"))}
     assert ids == ({1, 2, 3} if contains else {1, 2})
     assert parse_terms("acao\nAÇÃO\n") == (["acao"], 1)
+    with DBManager(str(path)) as manager:  # PR 35: so um acento solto nao acha toda linha
+        assert search_terms(manager, ["\u0301"], contains, ["t"], _noop)["hits"] == []
 
 
 def test_preferences_ignore_blank_and_dash_only_lines() -> None:

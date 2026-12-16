@@ -13,7 +13,7 @@ $name = "mdb2sql-$version-$commit-w11-amd64-python-pyqt6"
 
 $stage = Join-Path $Root 'dist\.stage'
 $out = Join-Path $Root 'dist\w11\amd64'
-Remove-Item -Recurse -Force $stage -ErrorAction Ignore
+Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Ignore
 New-Item -ItemType Directory -Force $stage, (Split-Path $out) | Out-Null
 
 Copy-Item build\dist\mdb2sql-pyqt.exe (Join-Path $stage "$name.exe")
@@ -30,9 +30,9 @@ $makensis = Join-Path $Root '.tools\nsis\makensis.exe'
     "/DAPP_DIR=$appDir" "/DOUT_FILE=$(Join-Path $stage "$name-installer.exe")" (Join-Path $PSScriptRoot 'installer.nsi')
 if ($LASTEXITCODE) { throw "makensis falhou ($LASTEXITCODE)" }
 
-Remove-Item -Recurse -Force $out -ErrorAction Ignore
+Remove-Item -LiteralPath $out -Recurse -Force -ErrorAction Ignore
 # um exe aberto em dist\w11\amd64 impede a troca: Move-Item poria o novo dentro do velho, sem erro (PR 35)
-if (Test-Path $out) { throw "nao consegui apagar $out (um exe dele aberto?); os produtos novos estao em $stage" }
-Move-Item $stage $out
+if (Test-Path -LiteralPath $out) { throw "nao consegui apagar $out (um exe dele aberto?); os produtos novos estao em $stage" }
+Move-Item -LiteralPath $stage -Destination $out
 "Source: $(git describe --tags --always --dirty)"
 Get-ChildItem $out | Select-Object FullName, Length

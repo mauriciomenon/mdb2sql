@@ -122,10 +122,10 @@ fn hit_cte(conn: &Connection, mode: &Mode, table: &str, cols: &[(String, String)
             (
                 format!("{joined}, [{}] AS cells", trimmed.join(", ")),
                 format!("SELECT k.ord, c.rid FROM cell c JOIN {TERMS} k ON CASE WHEN trim(k.term) = '' THEN list_contains(c.cells, '') \
-                         ELSE contains(c.cell, strip_accents(lower(trim(k.term)))) END"),
+                         ELSE strip_accents(lower(trim(k.term))) <> '' AND contains(c.cell, strip_accents(lower(trim(k.term)))) END"),
             )
         } else {
-            (joined, format!("SELECT k.ord, c.rid FROM cell c JOIN {TERMS} k ON contains(c.cell, strip_accents(lower(trim(k.term))))"))
+            (joined, format!("SELECT k.ord, c.rid FROM cell c JOIN {TERMS} k ON strip_accents(lower(trim(k.term))) <> '' AND contains(c.cell, strip_accents(lower(trim(k.term))))"))
         }
     };
     format!("WITH base AS {kept}(SELECT {rid} AS {RID}, * FROM {source}), cell AS (SELECT {RID} AS rid, {cell} FROM base), hit AS ({hit})")

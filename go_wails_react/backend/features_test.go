@@ -757,6 +757,10 @@ func TestTermsIgnoreAccents(t *testing.T) {
 			t.Errorf("contains %v: %+v (%v)", contains, res, err)
 		}
 	}
+	// PR 35: a term that is only an accent mark folds to nothing: Contains finds no row, never every row
+	if res, err := m.SearchTerms(context.Background(), []string{"́"}, true, "", IgnoreBoth, func(int, int, string) {}); err != nil || len(res.Tables) != 0 {
+		t.Errorf("accent mark alone: %+v (%v)", res, err)
+	}
 }
 
 // review 30/11 (parity with Zig and Python): the Data header sorts the whole table in the engine, NULLs last, ties in

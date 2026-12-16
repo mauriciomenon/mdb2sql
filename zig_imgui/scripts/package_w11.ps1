@@ -17,7 +17,7 @@ if (-not $makensis) { throw 'NSIS nao encontrado: rode scripts\setup_tools.ps1' 
 
 $stage = Join-Path $Root 'dist\.stage'
 $out = Join-Path $Root 'dist\w11\amd64'
-Remove-Item -Recurse -Force $stage -ErrorAction Ignore
+Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Ignore
 $app = Join-Path $stage 'mdb2sql-zig-imgui'
 New-Item -ItemType Directory -Force (Join-Path $app 'mdbtools'), (Split-Path $out) | Out-Null
 
@@ -34,9 +34,9 @@ Compress-Archive -Path $app -DestinationPath (Join-Path $stage "$name.zip")
 if ($LASTEXITCODE) { throw "makensis falhou ($LASTEXITCODE)" }
 Remove-Item -Recurse -Force $app # o zip e o instalador ja levam a pasta
 
-Remove-Item -Recurse -Force $out -ErrorAction Ignore
+Remove-Item -LiteralPath $out -Recurse -Force -ErrorAction Ignore
 # um exe aberto em dist\w11\amd64 impede a troca: Move-Item poria o novo dentro do velho, sem erro (PR 35)
-if (Test-Path $out) { throw "nao consegui apagar $out (um exe dele aberto?); os produtos novos estao em $stage" }
-Move-Item $stage $out
+if (Test-Path -LiteralPath $out) { throw "nao consegui apagar $out (um exe dele aberto?); os produtos novos estao em $stage" }
+Move-Item -LiteralPath $stage -Destination $out
 "Source: $(git describe --tags --always --dirty)"
 Get-ChildItem $out -File | Select-Object Name, Length

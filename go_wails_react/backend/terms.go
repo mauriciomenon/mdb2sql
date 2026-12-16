@@ -153,7 +153,7 @@ func (m *DBManager) termsWith(table string, schema []ColumnSchema, rowID bool, t
 	if contains {
 		if !slices.Contains(terms, "") {
 			return with + "keys AS (SELECT mdb2sql_rn AS rn, strip_accents(lower(concat_ws(chr(31), " + strings.Join(texts, ", ") + "))) AS key FROM base), " +
-				"hits AS (SELECT DISTINCT k.rn, t.ord, t.term FROM keys k JOIN v t ON contains(k.key, strip_accents(lower(t.term))))"
+				"hits AS (SELECT DISTINCT k.rn, t.ord, t.term FROM keys k JOIN v t ON strip_accents(lower(t.term)) <> '' AND contains(k.key, strip_accents(lower(t.term))))"
 		}
 		// the empty term (a blank line kept by the preferences) finds the empty cells, as in Whole value, never every row
 		trimmed := make([]string, len(texts))
@@ -162,7 +162,7 @@ func (m *DBManager) termsWith(table string, schema []ColumnSchema, rowID bool, t
 		}
 		return with + "keys AS (SELECT mdb2sql_rn AS rn, strip_accents(lower(concat_ws(chr(31), " + strings.Join(texts, ", ") + "))) AS key, [" +
 			strings.Join(trimmed, ", ") + "] AS cells FROM base), hits AS (SELECT DISTINCT k.rn, t.ord, t.term FROM keys k JOIN v t ON " +
-			"CASE WHEN t.term = '' THEN list_contains(k.cells, '') ELSE contains(k.key, strip_accents(lower(t.term))) END)"
+			"CASE WHEN t.term = '' THEN list_contains(k.cells, '') ELSE strip_accents(lower(t.term)) <> '' AND contains(k.key, strip_accents(lower(t.term))) END)"
 	}
 	for i := range texts {
 		texts[i] = "trim(" + texts[i] + ")"
