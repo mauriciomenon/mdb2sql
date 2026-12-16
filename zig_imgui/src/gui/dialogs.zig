@@ -247,7 +247,8 @@ pub fn drawProgress(app: *App) void {
     }
     defer widgets.endDialog();
     if (capture_on) geo.geoBegin();
-    defer if (capture_on) geo.geoEnd("progress");
+    // a foto e "<passo>_<este nome>_<idioma>": o Salvar com outro nome, senao sobrescreve a da pesquisa (cubic, PR 35)
+    defer if (capture_on) geo.geoEnd(if (kind == .terms) "progress" else "save_progress");
     if (!running) return ig.igCloseCurrentPopup();
     const done = app.slot.progress.done.load(.monotonic);
     const total = app.slot.progress.total.load(.monotonic);
