@@ -244,10 +244,13 @@ mod tests {
         ];
         for (whole, term, finds, misses) in examples {
             let conn = duckdb::Connection::open_in_memory().unwrap(); // uma pesquisa por conexao, como a tela
-            let cells: Vec<String> = finds.iter().chain(&misses).map(|c| format!("('{c}')")).collect();
-            conn.execute_batch(&format!("CREATE TABLE e (txt VARCHAR); INSERT INTO e VALUES {}", cells.join(", "))).unwrap();
-            let hits = super::search(&conn, &[term.to_string()], super::Ignore { blank: true, dash: true }, whole, &["e".to_string()], &mut |_, _, _| Ok(())).unwrap();
-            assert_eq!(hits, [super::TermHit { ord: 0, table: "e".to_string(), count: 2 }], "{term} whole {whole}");
+            // f: as celulas de "encontra", m: as de "nao encontra" (como o TestHintExamplesInTheEngine do Go): so f acha
+            for (table, cells) in [("f", finds), ("m", misses)] {
+                let rows: Vec<String> = cells.iter().map(|c| format!("('{c}')")).collect();
+                conn.execute_batch(&format!("CREATE TABLE {table} (txt VARCHAR); INSERT INTO {table} VALUES {}", rows.join(", "))).unwrap();
+            }
+            let hits = super::search(&conn, &[term.to_string()], super::Ignore { blank: true, dash: true }, whole, &["f".to_string(), "m".to_string()], &mut |_, _, _| Ok(())).unwrap();
+            assert_eq!(hits, [super::TermHit { ord: 0, table: "f".to_string(), count: 2 }], "{term} whole {whole}");
         }
     }
 }
