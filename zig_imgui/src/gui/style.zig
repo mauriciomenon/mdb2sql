@@ -123,13 +123,13 @@ pub const arrow_w: f32 = 34;
 pub const status_box: f32 = 30;
 pub const status_edge: f32 = 6;
 // Dono 16/12 (pedidos 100 e 102), px a 100%, os do Python: a caixa da figura da seta de voltar e o traco das figuras
-// (a seta e o circulo do ?); nos blocos da caixa vazia da Pesquisa Avancada, no maximo (encolhem para caber), os
-// exemplos `hint_indent` para dentro da regra e `hint_column` entre as colunas (e entre as da tabela do "Como a pesquisa
-// compara")
+// (a seta e o circulo do ?); `hint_column` entre as colunas da tabela do "Como a pesquisa compara". Dono 16/12 ~14h58: na
+// caixa vazia, o espacamento padrao, que nunca encolhe para caber: `rule_column` entre as 3 colunas dos exemplos (os 12
+// px do respiro horizontal das caixas de texto das outras 3); o recuo dos exemplos saiu (nao e do padrao)
 pub const icon_box: f32 = 16;
 pub const icon_pen: f32 = 1.5;
-pub const hint_indent: f32 = 12;
 pub const hint_column: f32 = 16;
+pub const rule_column: f32 = 12;
 
 // Erro em vermelho, aviso em ambar (mensagens e barra de baixo)
 pub fn errorColor() [3]f32 {

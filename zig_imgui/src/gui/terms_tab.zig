@@ -182,35 +182,41 @@ fn drawRules(app: *const App, min: ig.ImVec2, max: ig.ImVec2) void {
     var cells: [examples.len][3][]const u8 = undefined;
     for (examples, &cells, &bufs) |e, *row, *b|
         row.* = .{ e.term, i18n.fmt(&b[0], "terms_finds", .{e.finds}), i18n.fmt(&b[1], "terms_misses", .{dbm.screen.missText(&b[2], e)}) };
-    const pad = px(style.tight); // o texto a `tight` da moldura do bloco e a moldura a `tight` da borda da caixa
+    // dono 16/12 ~14h58: o espacamento padrao, nunca menor para caber: o respiro das caixas de texto (FramePadding) dentro
+    // de cada moldura e da borda da caixa ate elas, `rule_column` entre as 3 colunas, 8 px (ItemSpacing.x) entre as molduras
+    const pad = st.*.FramePadding;
+    const gap = px(style.rule_column);
+    const between = st.*.ItemSpacing.x;
     const line = ig.igGetTextLineHeight();
     const muted = ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1);
     ig.ImDrawList_PushClipRect(dl, min, max, true);
     defer ig.ImDrawList_PopClipRect(dl);
-    // dono 16/12 ~14h10: os dois blocos lado a lado, da mesma largura, dividindo a caixa (o escolhido a esquerda)
-    const between = st.*.ItemSpacing.x;
-    const width = (max.x - min.x - 2 * pad - between) / 2;
-    var x = min.x + pad;
-    const y = min.y + pad;
-    // as 3 colunas de cada bloco; o vao entre elas e o recuo dos exemplos, os mesmos nos dois, encolhem (ate `tight` e 0)
-    // para o bloco mais largo caber; o que ainda nao cabe e cortado dentro do bloco (na janela estreita nao passa para o
-    // vizinho)
+    // as 3 colunas de cada bloco e a largura que ele pede inteiro (a regra ou as colunas com os vaos, mais o respiro)
     var col_w: [2][3]f32 = @splat(@splat(0));
     for (examples, cells) |e, row| for (row, &col_w[@backingInt(e.match)]) |cell, *w| {
         w.* = @max(w.*, rawWidth(cell));
     };
-    var widest: f32 = 0;
-    for (col_w) |c| widest = @max(widest, c[0] + c[1] + c[2]);
-    const free = width - 2 * pad - widest;
-    const gap = std.math.clamp(free / 2, px(style.tight), px(style.hint_column));
-    const indent = std.math.clamp(free - 2 * gap, 0, px(style.hint_indent));
-    for (dbm.screen.ruleOrder(app.terms_match)) |m| {
-        ig.ImDrawList_PushClipRect(dl, .{ .x = x, .y = y }, .{ .x = x + width - pad, .y = max.y }, true);
-        const rule = if (m == .contains) tr("terms_rule_contains") else tr("terms_rule_whole");
-        ig.ImDrawList_AddText_Vec2(dl, .{ .x = x + pad, .y = y + pad }, muted, rule.ptr, rule.ptr + rule.len);
-        var ty = y + pad + line;
+    const order = dbm.screen.ruleOrder(app.terms_match);
+    var need: f32 = 0;
+    for (order) |m| {
+        const c = col_w[@backingInt(m)];
+        need = @max(need, @max(rawWidth(ruleText(m)), c[0] + c[1] + c[2] + 2 * gap) + 2 * pad.x);
+    }
+    // dono 16/12 14h10: os dois blocos lado a lado, da mesma largura (o escolhido a esquerda), quando os dois cabem
+    // inteiros; senao so o escolhido, na largura da caixa, sempre com a moldura inteira (o texto e cortado antes do
+    // respiro da direita na janela ainda mais estreita)
+    const room = max.x - min.x - 2 * pad.x;
+    const shown: usize = if (need <= (room - between) / 2) 2 else 1;
+    const width = if (shown == 2) (room - between) / 2 else room;
+    var x = min.x + pad.x;
+    const y = min.y + pad.y;
+    for (order[0..shown]) |m| {
+        ig.ImDrawList_PushClipRect(dl, .{ .x = x, .y = y }, .{ .x = x + width - pad.x, .y = max.y }, true);
+        const rule = ruleText(m);
+        ig.ImDrawList_AddText_Vec2(dl, .{ .x = x + pad.x, .y = y + pad.y }, muted, rule.ptr, rule.ptr + rule.len);
+        var ty = y + pad.y + line;
         for (examples, cells) |e, row| if (e.match == m) {
-            var tx = x + pad + indent;
+            var tx = x + pad.x;
             for (row, col_w[@backingInt(m)]) |cell, w| {
                 ig.ImDrawList_AddText_Vec2(dl, .{ .x = tx, .y = ty }, muted, cell.ptr, cell.ptr + cell.len);
                 tx += w + gap;
@@ -218,9 +224,13 @@ fn drawRules(app: *const App, min: ig.ImVec2, max: ig.ImVec2) void {
             ty += line;
         };
         ig.ImDrawList_PopClipRect(dl);
-        ig.ImDrawList_AddRect(dl, .{ .x = x, .y = y }, .{ .x = x + width, .y = ty + pad }, widgets.faintColor(), st.*.FrameRounding, 1, 0);
+        ig.ImDrawList_AddRect(dl, .{ .x = x, .y = y }, .{ .x = x + width, .y = ty + pad.y }, widgets.faintColor(), st.*.FrameRounding, 1, 0);
         x += width + between;
     }
+}
+
+fn ruleText(m: dbm.settings.TermMatch) [:0]const u8 {
+    return if (m == .contains) tr("terms_rule_contains") else tr("terms_rule_whole");
 }
 
 // O resultado da Pesquisa Avançada: o resumo, as tabelas e a grade e, embaixo, "tabela: mostrando X de Y linhas"

@@ -33,16 +33,16 @@ pub const Ignore = struct { blank: bool = true, dash: bool = true };
 // Pedido 102 (dono 16/12; ~14h: pelo menos 2 encontradas e 2 nao): os exemplos da caixa vazia da Pesquisa Avancada e do
 // "Como a pesquisa compara", os mesmos das outras 3 (os do Rust, 4d68aa4, TERM_EXAMPLES), iguais nos 3 idiomas e
 // conferidos no motor (teste "request 102: ..."): o termo, as celulas que ele encontra e as que nao encontra (", " entre
-// elas); `text`: a ultima que nao encontra e de uma coluna de texto (os numeros sem ela sao de colunas numericas)
+// elas); `text`: a ultima que nao encontra e de uma coluna de texto (os numeros sem ela sao de colunas numericas).
+// Dono 16/12 ~14h58: 2 por modo, para caberem no espacamento padrao; a linha do numero saiu (a regra dele fica no "Como
+// a pesquisa compara"); Exato ABC-123 nao encontra "ABC-1234, ABC"
 pub const Example = struct { match: Match, term: []const u8, finds: []const u8, misses: []const u8, text: bool = false };
 
 pub const examples = [_]Example{
-    .{ .match = .whole, .term = "ABC-123", .finds = "ABC-123, abc-123", .misses = "ABC-1234, ABC 123" },
+    .{ .match = .whole, .term = "ABC-123", .finds = "ABC-123, abc-123", .misses = "ABC-1234, ABC" },
     .{ .match = .whole, .term = "ação", .finds = "Ação, ACAO", .misses = "reação, ações" },
-    .{ .match = .whole, .term = "1.234,5", .finds = "1234.5, 1234.50", .misses = "1234, 1234.5", .text = true },
     .{ .match = .contains, .term = "ABC", .finds = "ABC-123, xabcx", .misses = "AB-C, A BC" },
     .{ .match = .contains, .term = "ação", .finds = "Reação, ACAO 1", .misses = "aça, ações" },
-    .{ .match = .contains, .term = "45.5", .finds = "1045.50, 45.55", .misses = "4.55, 455" },
 };
 
 // As linhas da caixa (\r\n, \n ou \r, como nas outras 3): a quebra no fim da colagem do Excel nao abre linha e a caixa

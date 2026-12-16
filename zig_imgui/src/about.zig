@@ -404,6 +404,11 @@ test "A46: label line Exact | Contains with help and ?; rules in the empty box; 
     // a caixa vazia: sem fundo e as regras por baixo dela; somem com o texto
     try expectOrder("fn drawTerms(", &.{ "const empty = app.terms_text[0] == 0;", "if (empty) ig.igPushStyleColor_U32(ig.ImGuiCol_FrameBg, 0);", "\"##terms\", null,", "if (empty) ig.igPopStyleColor(1);", "if (empty) drawRules(app, ig.igGetItemRectMin(), ig.igGetItemRectMax());" });
     try expectOrder("fn drawRules(", &.{ "if (app.terms_text[0] != 0) return;", "dbm.terms.examples", "ImDrawList_PushClipRect(dl, min, max, true)", "dbm.screen.ruleOrder(app.terms_match)", "widgets.faintColor()" });
+    // dono 16/12 ~14h58: o espacamento padrao (o respiro das caixas de texto, 12 px entre as colunas, 8 entre as molduras),
+    // nunca encolhido para caber; os dois blocos so quando os dois cabem inteiros, senao so o escolhido
+    try expectOrder("fn drawRules(", &.{ "const pad = st.*.FramePadding;", "const gap = px(style.rule_column);", "const between = st.*.ItemSpacing.x;", "const shown: usize = if (need <= (room - between) / 2) 2 else 1;", "for (order[0..shown]) |m| {" });
+    try lacks(try between("fn drawRules(", "fn ruleText("), &.{ "clamp", "indent" });
+    try std.testing.expectEqual(4, @import("terms.zig").examples.len); // 2 por modo
     // o resumo termina com o modo da pesquisa que deu o resultado
     try expectOrder("pub fn drawTermsResult(", &.{ "\"terms_only_in\"", "\"terms_in_mode\", .{dbm.screen.matchName(res.match)}" });
     // o ? abre o dialogo (desenhado com os outros, a geometria no x_dialogs); Fechar, Enter e Esc fecham
