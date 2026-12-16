@@ -21,11 +21,14 @@ export function useTable(app: WithSql) {
   const shownHits = hits?.search === tableSearch ? hits.tables : null;
   const askedRows = useRef(0); // the rows asked for by the last Data load (Fit to window: measured then)
   // a table of the "All tables" list opens in the Data tab with the same search
-  // without value filters; the open table keeps its hidden columns and widths, as Python, Rust and Zig (review 15/12)
-  function openHit(table: string) {
+  // without value filters; the open table keeps its hidden columns and widths, as Python, Rust and Zig (review 15/12).
+  // It fails to open: the scope comes back (the box kept the term), so the list comes again, without the arrow, and a
+  // click tries again (spec A46 R4-3, as Rust 22a5718 and Zig); a failed reload after it opened keeps the arrow
+  async function openHit(table: string) {
     setScope('table');
     setBackTo({ table, find: tableSearch });
-    void loadTable(table, limit, table === shownTable && table === selectedTable ? [] : undefined, tableSearch); // errors handled inside
+    const keep = table === shownTable && table === selectedTable ? [] : undefined;
+    if ((await loadTable(table, limit, keep, tableSearch)) === false) (setScope(scope), setBackTo(null)); // errors handled inside
   }
   // owner 16/12 (request 100): the way back to that list lasts while its table is open in Current table with its term in
   // the box; another term, scope or table takes it away (another file, F5 and Close: clearDatabase). Back: All tables
@@ -117,6 +120,7 @@ export function useTable(app: WithSql) {
           setSearch(back.find);
           setTableSearch(back.find);
         }
+        return false; // this load failed (openHit brings the list back)
       }
     } finally {
       clearTimeout(wait);

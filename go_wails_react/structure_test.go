@@ -24,8 +24,9 @@ func TestStructureCaps(t *testing.T) {
 	// 1.5.4, the lines a request added past the 3% (as MORE in rust_tauri_svelte/ui/src/ui.test.js): spec A46 (owner 16/12,
 	// requests 98b and 102: the Advanced Search label line, the rules of the empty box, How the search compares; then
 	// request 100: the way back to the All tables list); tests +20: the test of a failed reload after another Rows (OC-2);
-	// A46 v2 (owner 16/12 14h: the label box, the classic ?, encontra, the blocks side by side): source +25, tests +26
-	more := map[string]int{"source": 199 + 65 + 25, "tests": 116 + 50 + 20 + 26}
+	// A46 v2 (owner 16/12 14h: the label box, the classic ?, encontra, the blocks side by side): source +25, tests +26;
+	// spec A46 R4-3 (as Rust 22a5718 and Zig): tests +40, the test of a table of the list that fails to open, this line in
+	more := map[string]int{"source": 199 + 65 + 25, "tests": 116 + 50 + 20 + 26 + 40}
 	caps := map[string]int{}
 	for key, n := range base {
 		caps[key] = n*103/100 + more[key]

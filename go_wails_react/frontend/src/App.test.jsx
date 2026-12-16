@@ -986,6 +986,45 @@ describe('App IPC flow', () => {
     }
   });
 
+  // spec A46 R4-3, as Rust 22a5718 and Zig: a table of the All tables list that fails to open (the one on screen with the
+  // term of the list, or another) brings All tables, the box and the list back without the arrow (it stayed in Current
+  // table without the list, and with the arrow for the one on screen), and a click tries again; one that opened and then
+  // fails a reload (the order) keeps the arrow, the 4
+  it('a table of the All tables list that fails to open brings the list back, without the back arrow', async () => {
+    let fail = () => false;
+    const GetTableData = vi.fn(async (...args) => {
+      if (fail(args)) throw new Error('locked');
+      return rows;
+    });
+    const SearchAllTables = vi.fn(async () => [{ table: 'RANGER_SOACCU', rows: 1 }, { table: 'RANGER_SOGEN', rows: 1 }]);
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, SearchAllTables } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    const search = screen.getByLabelText('Search the table');
+    const back = () => screen.queryByRole('button', { name: 'Back to the list of all tables' });
+    const state = () => [screen.getByRole('radio', { name: 'All tables' }).getAttribute('aria-checked'), search.value, !!screen.queryByRole('button', { name: 'RANGER_SOGEN (1)' }), !!back()];
+    fireEvent.click(screen.getByRole('radio', { name: 'Current table' }));
+    fireEvent.change(search, { target: { value: 'x' } }); fireEvent.keyDown(search, { key: 'Enter' });
+    await waitFor(() => expect(GetTableData.mock.lastCall.slice(0, 4)).toEqual(['RANGER_SOACCU', 100, [], 'x']));
+    fireEvent.click(screen.getByRole('radio', { name: 'All tables' }));
+    fail = () => true;
+    for (const name of ['RANGER_SOACCU (1)', 'RANGER_SOGEN (1)']) {
+      const calls = GetTableData.mock.calls.length;
+      fireEvent.click(await screen.findByRole('button', { name }));
+      await waitFor(() => expect(GetTableData.mock.calls.length).toBe(calls + 1));
+      await waitFor(() => expect(state(), name).toEqual(['true', 'x', true, false]));
+    }
+    fail = (args) => !!args[5]; // the order asked
+    fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN (1)' }));
+    await waitFor(() => expect(back()).not.toBeNull());
+    fireEvent.click(screen.getByRole('columnheader', { name: 'NAME' }));
+    await waitFor(() => expect(GetTableData.mock.lastCall[5]).toBe('NAME'));
+    await waitFor(() => expect(screen.getByRole('columnheader', { name: /NAME/ })).not.toHaveAttribute('aria-sort')); // the failed order went back
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(state()).toEqual(['false', 'x', false, true]);
+  });
+
   // Go stops a running search when the file closes, and its "cancelled" answer arrives before Close returns
   it('closes the file during an All tables search without showing the cancelled search as an error', async () => {
     let cancelSearch;
