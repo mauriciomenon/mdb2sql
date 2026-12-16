@@ -108,7 +108,8 @@ export function useTable(app: WithSql) {
         setFilters(back.filters);
         sortRef.current = back.sort;
         setSort(back.sort);
-        if (back.table) {
+        // under the All tables list the box holds the term of the list: it stays (review 16/12, as Zig)
+        if (back.table && !(scope === 'all' && tableSearch !== '')) {
           loadedFind.current = back.find; // the search effect (App.tsx) does not load it again
           setSearch(back.find);
           setTableSearch(back.find);

@@ -125,9 +125,10 @@ export function parseTerms(text: string, ignore: Ignore = { blank: true, dash: t
   for (const line of termLines(text)) {
     const term = line.trim();
     if ((ignore.blank && !term) || (ignore.dash && term === '-')) continue;
-    if (seen.has(normalizeText(term))) repeated++;
+    const key = normalizeText(term); // once per line (cubic, PR 35)
+    if (seen.has(key)) repeated++;
     else {
-      seen.add(normalizeText(term));
+      seen.add(key);
       terms.push(term);
     }
   }
