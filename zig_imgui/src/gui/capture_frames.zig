@@ -146,9 +146,13 @@ pub fn check(c: *Capture, app: *const App) void {
         .global_clear => if (!c.cleared) c.note(app.gpa, "the search ended before the term could be cleared") else if (app.global != null) c.note(app.gpa, "the old result came back after the term was cleared"),
         .open_hit => if (app.filters.items.len > 0 or app.total != c.hit_rows) c.note(app.gpa, "the opened table does not show the row count listed"),
         // dono 15/12: o mesmo arquivo aberto de novo e o F5, como Go, Rust e Python (a de 24/11 pedia comecar limpo)
-        .reopen => if (!std.mem.eql(u8, zstr(&app.table_filter), "SOX") or !std.mem.eql(u8, zstr(&app.search), cap.filter_value) or app.scope != .all)
-            c.note(app.gpa, "the same file opened again did not keep the table filter, the search and the scope, as F5")
-        else if (c.reopen_closed) c.note(app.gpa, "the same file opened again was closed before it opened (an unsaved converted Access file was lost)"),
+        // as duas conferencias valem sozinhas, e o filtro da lista conta digitado e aplicado (PR 35)
+        .reopen => {
+            const filter_kept = std.mem.eql(u8, zstr(&app.table_filter), "SOX") and std.mem.eql(u8, zstr(&app.table_filter_applied), "SOX");
+            if (!filter_kept or !std.mem.eql(u8, zstr(&app.search), cap.filter_value) or app.scope != .all)
+                c.note(app.gpa, "the same file opened again did not keep the table filter, the search and the scope, as F5");
+            if (c.reopen_closed) c.note(app.gpa, "the same file opened again was closed before it opened (an unsaved converted Access file was lost)");
+        },
         .export_ask => if (app.ask_export == null) c.note(app.gpa, "the whole table / rows found question did not open"),
         .open_ask => if (!app.ask_cancel_open or !app.slot.busyWith(.open)) c.note(app.gpa, "Esc during the opening did not ask before canceling"),
         .key_ctrl_f => if (app.tab != .data or app.focus_search) c.note(app.gpa, "Ctrl+F did not focus the Data search"),
@@ -184,7 +188,9 @@ pub fn check(c: *Capture, app: *const App) void {
             const rep = &c.terms_report; // texto do --capture (auxiliar de teste), como recordTerms
             rep.print(app.gpa, "[keep] {d} input lines, {d} of {d} terms found, {d} rows in {d} tables, {d} not found\r\n", .{
                 app.terms_lines, res.found, res.terms.len, res.rows, res.tables.len, res.terms.len - res.found,
-            }) catch {};
+            }) catch {
+                c.failed = "out of memory"; // sem a linha a captura nao pode dar certo (PR 35)
+            };
         },
         .terms => {
             c.recordTerms(app, cap.plan[c.step].arg);
@@ -212,6 +218,7 @@ pub fn check(c: *Capture, app: *const App) void {
             var it = std.mem.tokenizeScalar(u8, dlgs.geo_problems.items, '\n');
             while (it.next()) |line| c.note(app.gpa, line);
             dlgs.geo_problems.clearAndFree(std.heap.page_allocator);
+            if (dlgs.geo_lost) c.failed = "out of memory";
         },
         else => {},
     }

@@ -234,13 +234,14 @@ pub fn apply(app: *App, result: worker.Out) void {
             app.marked_top = out.marked;
             app.total = out.total;
             app.applied_search = app.slot.req.search;
+            app.keepApplied(app.slot.req.sort_col, app.slot.req.sort_desc);
             // a pagina passou do fim (linhas que sairam dela foram marcadas): a ultima que existe
             const listed = app.total -| app.marked_top;
             if (app.page > 0 and !app.only_marked and app.page * app.limit >= listed) {
                 app.page = if (listed == 0) 0 else (listed - 1) / app.limit;
                 app.want_reload = true;
             }
-        },
+        } else app.restoreApplied(), // falhou ou foi cancelada: os controles voltam as linhas da tela (PR 35)
         .sql => {
             // erro: a grade velha some; certo: o erro anterior sai da linha do botao e da barra de baixo
             app.clearResult();
@@ -383,6 +384,7 @@ pub fn takeTable(app: *App, out: *worker.Out, search: []const u8) void {
     app.search_wait.due = null; // tecla pendente da tabela anterior nao busca nesta
     app.sort_col = null;
     app.sort_desc = false;
+    app.keepApplied(null, false); // a tabela nova chega sem filtros nem ordem
 }
 
 // Resultado do SQL: "3 linhas, 1 coluna" (cada contagem com o seu plural)

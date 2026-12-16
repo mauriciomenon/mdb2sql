@@ -134,6 +134,10 @@ pub const App = struct {
     // linhas leem estes, nao `page` e `only_marked`, que ja valem o pedido em andamento
     shown_offset: u64 = 0,
     shown_only: bool = false,
+    // os filtros (valores do gpa) e a ordem das linhas da tela: a recarga dela que falha volta a eles (PR 35)
+    applied_filters: std.ArrayList(query.Criterion) = .empty,
+    applied_sort_col: ?usize = null,
+    applied_sort_desc: bool = false,
     want_mark: ?usize = null, // marcar ou desmarcar esta linha da grade de Dados
     want_unmark_all: bool = false,
 
@@ -282,6 +286,8 @@ pub const App = struct {
     pub const toggleFavorite = state.toggleFavorite;
     pub const deinit = state.deinit;
     pub const clearFilters = state.clearFilters;
+    pub const keepApplied = state.keepApplied;
+    pub const restoreApplied = state.restoreApplied;
     pub const keepView = state.keepView;
     pub const Reopen = struct {
         table: []const u8 = "", // do gpa, o nome inteiro (cortado em 256 bytes o F5 abria a 1a tabela)

@@ -53,6 +53,7 @@ pub fn deinit(app: *App) void {
     app.table_order.deinit(app.gpa);
     app.filter_scratch.deinit(app.gpa);
     app.filters.deinit(app.gpa);
+    app.applied_filters.deinit(app.gpa); // os valores sairam no clearTable acima
     app.db.close();
     // saida sem resposta (conversao terminada no Cancelar, erro ao iniciar): nada de temporario orfao
     if (late.len > 0) access.deleteTemp(app.io, late.slice(), zstr(&app.slot.req.path));
@@ -83,6 +84,38 @@ pub fn clearFilters(app: *App) void {
     app.want_filter = null;
     app.want_unfilter = null;
     app.want_clear_filters = false;
+}
+
+// A pagina da tela chegou: guarda os filtros e a ordem dela (a recarga que falhar volta a eles; PR 35)
+pub fn keepApplied(app: *App, sort_col: ?usize, sort_desc: bool) void {
+    copyFilters(app.gpa, &app.applied_filters, app.filters.items);
+    app.applied_sort_col = sort_col;
+    app.applied_sort_desc = sort_desc;
+}
+
+// A recarga da tabela da tela falhou: filtros, ordem, pagina, "So as marcadas" e a busca voltam ao que as linhas da
+// tela tem, como Python, Go e Rust (PR 35). Com outro pedido na fila vale o mais novo
+pub fn restoreApplied(app: *App) void {
+    if (app.want_reload or app.want_filter != null or app.want_unfilter != null or app.want_clear_filters) return;
+    copyFilters(app.gpa, &app.filters, app.applied_filters.items);
+    app.sort_col = app.applied_sort_col;
+    app.sort_desc = app.applied_sort_desc;
+    if (app.limit > 0) app.page = app.shown_offset / app.limit;
+    app.only_marked = app.shown_only;
+    if (!app.listsAll()) { // em Todas as tabelas a caixa e da lista: fica
+        app.search = app.applied_search;
+        app.search_wait.due = null;
+    }
+}
+
+// `to` passa a ter os filtros de `from` (valores copiados; as colunas apontam para col_names)
+fn copyFilters(gpa: std.mem.Allocator, to: *std.ArrayList(query.Criterion), from: []const query.Criterion) void {
+    for (to.items) |f| gpa.free(f.value);
+    to.clearRetainingCapacity();
+    for (from) |f| {
+        const v = gpa.dupe(u8, f.value) catch continue;
+        to.append(gpa, .{ .column = f.column, .op = f.op, .value = v }) catch gpa.free(v);
+    }
 }
 
 // Aplica os pedidos de filtro da UI (so chamado sem trabalho rodando)
@@ -185,6 +218,7 @@ pub fn termsButtons(app: *const App) dbm.screen.TermsButtons {
 
 pub fn clearTable(app: *App) void {
     app.clearFilters();
+    copyFilters(app.gpa, &app.applied_filters, &.{});
     if (app.data) |*g| g.deinit();
     if (app.schema) |*g| g.deinit();
     app.data = null;

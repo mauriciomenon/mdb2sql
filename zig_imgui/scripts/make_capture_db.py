@@ -56,7 +56,9 @@ def make(path: Path) -> None:
     con.commit()
     con.close()
     # a lista da aba Pesquisa Avancada (MDB2SQL_CAPTURE_TERMS): os termos marcados e um que nao existe
-    path.with_suffix(".terms.txt").write_text("\r\n".join([*MARK_TERMS, LATE_TERM, "TERMO QUE NAO EXISTE"]) + "\r\n", encoding="utf-8")
+    # newline="": o \r\n vai como esta (no Windows o modo texto fazia \r\r\n, uma linha vazia a mais por termo; PR 35)
+    terms = "\r\n".join([*MARK_TERMS, LATE_TERM, "TERMO QUE NAO EXISTE"]) + "\r\n"
+    path.with_suffix(".terms.txt").write_text(terms, encoding="utf-8", newline="")
 
 
 def self_check(path: Path) -> None:
@@ -69,6 +71,7 @@ def self_check(path: Path) -> None:
         assert con.execute(f'SELECT COUNT(*) FROM "{FIRST}" WHERE PNTNAM = ?', (term,)).fetchone()[0] == 1, term
     assert con.execute(f"SELECT COUNT(*) FROM \"{FIRST}\" WHERE SUBNAM = 'U02'").fetchone()[0] > 200
     con.close()
+    assert b"\r\r" not in path.with_suffix(".terms.txt").read_bytes()
 
 
 if __name__ == "__main__":

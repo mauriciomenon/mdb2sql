@@ -44,6 +44,8 @@ pub fn samePath(a: []const u8, b: []const u8) bool {
 
 fn samePathOn(windows: bool, a: []const u8, b: []const u8) bool {
     if (!windows) return std.mem.eql(u8, a, b);
+    if (builtin.os.tag == .windows) if (sameWindowsName(a, b)) |same| return same;
+    // so ASCII: a regra do Windows testada em outro sistema, ou um texto que nao e UTF-8
     if (a.len != b.len) return false;
     for (a, b) |x, y| {
         const nx = if (x == '/') '\\' else std.ascii.toLower(x);
@@ -53,11 +55,33 @@ fn samePathOn(windows: bool, a: []const u8, b: []const u8) bool {
     return true;
 }
 
+// O Windows compara nomes com a tabela de maiusculas dele (como o NTFS): Ä.db e ä.db sao o mesmo arquivo, como no
+// Python, Go e Rust (PR 35: so ASCII antes); null = texto que nao e UTF-8 ou maior que path_max
+fn sameWindowsName(a: []const u8, b: []const u8) ?bool {
+    if (a.len > path_max or b.len > path_max) return null; // UTF-16 nunca tem mais unidades que bytes do UTF-8
+    var wa: [path_max]u16 = undefined;
+    var wb: [path_max]u16 = undefined;
+    const na = std.unicode.utf8ToUtf16Le(&wa, a) catch return null;
+    const nb = std.unicode.utf8ToUtf16Le(&wb, b) catch return null;
+    for (wa[0..na]) |*c| if (c.* == '/') {
+        c.* = '\\';
+    };
+    for (wb[0..nb]) |*c| if (c.* == '/') {
+        c.* = '\\';
+    };
+    return CompareStringOrdinal(&wa, @intCast(na), &wb, @intCast(nb), 1) == 2; // ignorar caixa; CSTR_EQUAL
+}
+
+extern "kernel32" fn CompareStringOrdinal(a: [*]const u16, na: c_int, b: [*]const u16, nb: c_int, ignore_case: c_int) callconv(.winapi) c_int;
+
 test "the same file by its path: Windows ignores case and / against \\, Linux is exact" {
     try std.testing.expect(samePathOn(true, "C:/Dados/A.db", "c:\\dados\\a.DB"));
     try std.testing.expect(!samePathOn(true, "C:\\dados\\a.db", "C:\\dados\\b.db"));
     try std.testing.expect(!samePathOn(false, "/dados/A.db", "/dados/a.db"));
     try std.testing.expect(samePathOn(false, "/dados/a.db", "/dados/a.db"));
+    // letras fora do ASCII sem caixa, so no Windows (o teste do Windows roda no Windows)
+    if (builtin.os.tag == .windows) try std.testing.expect(samePathOn(true, "C:\\Ação\\Ä.db", "c:/AÇÃO/ä.DB"));
+    try std.testing.expect(!samePathOn(false, "/dados/Ä.db", "/dados/ä.db"));
 }
 
 // !T: An Access file converted and saved as SQLite: the source and the saved file, each with its key when saved.
