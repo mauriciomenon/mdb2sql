@@ -42,3 +42,7 @@ para o commit (id `trava-remocao-testes` em `.pre-commit-config.yaml`).
   `log lines carry the time, stay one line each and drop the oldest past the limit`
   zig_imgui/src/screen.zig (abrir aparece na hora na barra de baixo, como nas outras 3), nome antigo:
   `owner 09/12: every wait shows in the status bar only after 1 s; opening, exporting and the terms search at 0.15 s`
+- 2026-12-16, 1.5.4, ordem do dono (spec A46, secao 0, 14h10: "Os DOIS blocos da caixa vazia ficam LADO A LADO ... o
+  escolhido a esquerda ... nada um embaixo do outro"): o teste da caixa vazia do Rust em rust_tauri_svelte/ui/src/app.spec.js
+  mudou de nome (o escolhido fica a esquerda, nao em cima) com os mesmos asserts. Nome antigo:
+  `the empty terms box shows the rules of both modes, the chosen one on top, and hides them with text`

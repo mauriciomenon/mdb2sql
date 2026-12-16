@@ -191,7 +191,14 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       const hit = document.elementFromPoint(rule.left + 10, rule.top + 10) === document.getElementById('terms-text');
       // dono 16/12 14h: o rotulo numa caixa com moldura da altura do par; o ? num circulo da altura da linha do texto
       const boxed = [Math.round(label.height) === Math.round(pair.height), Math.round(label.top) === Math.round(pair.top), getComputedStyle(document.querySelector('.terms-label')).borderTopStyle, Math.round(circle.width), Math.round(circle.height)];
-      const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), box.top >= head.bottom, rule.left > box.left && rule.top > box.top, hit, tab.scrollWidth - tab.clientWidth, muted, boxed];
+      // dono 16/12 14h10: os dois modos lado a lado, da mesma largura, o escolhido (Exato) a esquerda, as colunas dos
+      // exemplos alinhadas em cada um, tudo no peso normal; na janela de 1280 os exemplos cabem inteiros
+      const blocks = [...document.querySelectorAll('.terms-rule')];
+      const [left, right] = blocks.map((el) => el.getBoundingClientRect());
+      const aligned = blocks.every((el) => [0, 1, 2].every((c) => new Set([...el.querySelectorAll('span')].filter((_, i) => i % 3 === c).map((s) => Math.round(s.getBoundingClientRect().left))).size === 1));
+      const weights = [...new Set([...document.querySelectorAll('.terms-rules, .terms-rules *')].map((el) => getComputedStyle(el).fontWeight))];
+      const side = [Math.round(left.top) === Math.round(right.top), left.right < right.left, Math.round(left.width) === Math.round(right.width), blocks[0].firstElementChild.textContent === t('terms.ruleWhole'), aligned, weights, right.right <= box.right, blocks.every((el) => el.scrollWidth <= el.clientWidth)];
+      const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), box.top >= head.bottom, rule.left > box.left && rule.top > box.top, hit, tab.scrollWidth - tab.clientWidth, muted, boxed, side];
       document.querySelector('.terms-how').click();
       await until(() => open('how'));
       const dlg = open('how').getBoundingClientRect();
@@ -203,7 +210,7 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       close();
     }
   }
-  const want = (one) => [[one, 0, true, true, true, 0, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)'], [true, true, 'solid', 19, 19]], [], false];
+  const want = (one) => [[one, 0, true, true, true, 0, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)'], [true, true, 'solid', 19, 19], [true, true, true, true, true, ['400'], true, one]], [], false];
   expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, want(k.endsWith('1264'))])));
 });
 

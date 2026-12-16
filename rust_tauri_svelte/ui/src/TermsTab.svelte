@@ -18,7 +18,7 @@
 
   // Salvar/Exportar... da barra de saida: os 4 formatos de Exportar > Relatorio da Pesquisa Avancada
   const TERMS_EXPORT = EXPORT_MENU.find(([id]) => id === 'export.terms')[2];
-  // as regras da caixa vazia, o modo escolhido em cima (dono 16/12, pedido 102)
+  // as regras da caixa vazia, o modo escolhido a esquerda (dono 16/12, pedido 102 e 14h10)
   const modes = $derived(match === 'whole' ? MATCHES : [...MATCHES].reverse());
 
   // divisoria entre duas das 3 caixas (dono 13/12): o arraste passa altura de uma para a outra, 80 px no minimo cada;
@@ -54,8 +54,8 @@
                 <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" /><path d="M6 6.2a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.3v.6M8 11.8v.01" /></svg>
               </button></span>
           </div>
-          <!-- a caixa vazia mostra a regra e 3 exemplos de cada modo, o escolhido em cima, como um placeholder: no tom
-               apagado, some com texto e nao pega o clique (vai para a caixa) -->
+          <!-- a caixa vazia mostra a regra e 3 exemplos de cada modo, lado a lado, o escolhido a esquerda, como um
+               placeholder: no tom apagado, some com texto e nao pega o clique (vai para a caixa) -->
           <div class="terms-box" bind:this={boxes[0]} style:flex-grow={share[0]}>
             <textarea
               id="terms-text"
@@ -162,8 +162,9 @@
   /* Pesquisa Avancada (secao 22, mockup v8): rotulo, caixa, linha de baixo; linha tenue; o resultado (ocupa o resto);
      as acoes; linha tenue; os nao encontrados. A aba so rola numa janela menor que a de 1280 x 800 */
   .terms-tab {
-    --box-pad: 4px 12px; /* o respiro das caixas de texto do app (app.css), que as regras da caixa vazia repetem */
-    --rule-gap: 16px; /* entre as 3 colunas dos exemplos da caixa vazia (dono 16/12, pedido 102) */
+    /* entre as 3 colunas dos exemplos da caixa vazia (dono 16/12, pedido 102): o vao da aba, o maior com que os dois modos
+       cabem inteiros lado a lado na janela de 1280 nos 3 idiomas (o Exato do es e o mais largo) */
+    --rule-gap: 6px;
     display: flex;
     flex-direction: column;
     flex: 1;
@@ -278,8 +279,8 @@
     stroke-linecap: round;
   }
 
-  /* dono 16/12 (pedido 102): as regras da caixa vazia na mesma celula da grade da caixa, com a mesma borda (transparente) e
-     o mesmo respiro: comecam onde o texto comeca; o clique vai para a caixa; o que nao cabe e cortado, como um placeholder */
+  /* dono 16/12 (pedido 102): as regras da caixa vazia na mesma celula da grade da caixa, com a mesma borda (transparente);
+     o clique vai para a caixa; o que nao cabe e cortado, como um placeholder */
   .terms-box {
     display: grid;
   }
@@ -289,26 +290,29 @@
     min-height: 0;
   }
 
+  /* dono 16/12 14h10: os dois modos lado a lado, cada um numa metade da caixa (o escolhido a esquerda), nunca um embaixo
+     do outro; 8 px entre as molduras, como a lista e a grade dos encontrados */
   .terms-rules {
     display: grid;
-    grid-template-columns: repeat(3, auto);
-    align-content: start;
-    justify-content: start; /* da largura dos exemplos, nao da caixa inteira */
-    gap: var(--tight) var(--rule-gap);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 8px;
     overflow: hidden;
-    padding: var(--box-pad);
+    padding: var(--tight);
     border: 1px solid transparent;
     pointer-events: none;
     color: var(--muted);
   }
 
-  /* cada modo numa moldura da linha tenue da grade: a regra numa linha, depois os 3 exemplos (termo | acha | nao acha),
-     as colunas das duas molduras alinhadas */
+  /* cada modo numa moldura da linha tenue da grade: a regra numa linha, depois os 3 exemplos (termo | encontra | nao
+     encontra) em 3 colunas alinhadas */
   .terms-rule {
-    grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: subgrid;
-    padding: var(--box-pad);
+    grid-template-columns: repeat(3, max-content);
+    column-gap: var(--rule-gap);
+    overflow: clip;
+    overflow-clip-margin: content-box; /* a janela estreita corta o exemplo antes do respiro, nunca colado na moldura */
+    padding: var(--tight);
     border: 1px solid var(--line);
     border-radius: 4px;
   }

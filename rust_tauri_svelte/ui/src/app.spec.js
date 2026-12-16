@@ -2484,9 +2484,9 @@ test('Advanced Search: the pair by the label and Preferences... change one mode;
   expect([last('search_terms').whole, document.getElementById('terms-summary').textContent, document.querySelector('.terms-lines').textContent]).toEqual([true, '1 of 1 term found: 1 row in 1 table (Exact)', '1 input line · Contains · All tables']);
 });
 
-// dono 16/12 (pedido 102): a caixa vazia mostra a regra e 3 exemplos de cada modo em 3 colunas, o modo escolhido em cima;
-// somem com texto na caixa, como um placeholder (o tom apagado e o clique que passa: dialogs.browser.spec.js)
-test('the empty terms box shows the rules of both modes, the chosen one on top, and hides them with text', async () => {
+// dono 16/12 (pedido 102): a caixa vazia mostra a regra e 3 exemplos de cada modo em 3 colunas, o modo escolhido primeiro
+// (a esquerda, 14h10); somem com texto na caixa, como um placeholder (o tom, o lado a lado e o clique: dialogs.browser.spec.js)
+test('the empty terms box shows the rules of both modes, the chosen one first, and hides them with text', async () => {
   await openApp();
   const box = await termsTab();
   const rules = () => [...document.querySelectorAll('.terms-rule')].map((b) => [...b.children].map((c) => c.textContent));
