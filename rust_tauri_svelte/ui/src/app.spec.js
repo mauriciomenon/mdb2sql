@@ -1648,6 +1648,38 @@ test('a table opened from the All tables list goes back to that list by the arro
   }
 });
 
+// cubic 4950205964 (PR 35) e spec A46 R4-3: a tabela da lista que falha ao abrir (a da tela, com o termo da lista, ou
+// outra): o escopo e a caixa voltam ao que eram, a lista volta e a seta sai (ficava com a da tela), como o Zig; a que
+// abriu e depois falha numa recarga (a ordem) fica com a seta, como Python, Go e Zig
+test('a table of the All tables list that fails to open brings the list back, without the back arrow', async () => {
+  backend.search_all_tables = () => [{ table: 'ALPHA', count: 1 }, { table: 'BETA', count: 1 }];
+  let fail = () => false;
+  backend.get_table_data = (args) => {
+    if (fail(args)) throw new Error('locked');
+    return page(TWO(), [1, 2], args);
+  };
+  await openApp();
+  const search = screen.getByRole('searchbox', { name: 'Search the table' });
+  const back = () => screen.queryByRole('button', { name: 'Back to the list of all tables' });
+  const state = () => [screen.getByRole('radio', { name: 'All tables' }).getAttribute('aria-checked'), search.value, !!screen.queryByRole('button', { name: 'BETA (1)' }), !!back()];
+  await fireEvent.click(screen.getByRole('radio', { name: 'Current table' }));
+  await fireEvent.input(search, { target: { value: 'x' } }), await fireEvent.keyDown(search, { key: 'Enter' });
+  await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'ALPHA', search: 'x' }));
+  await fireEvent.click(screen.getByRole('radio', { name: 'All tables' }));
+  fail = () => true;
+  for (const name of ['ALPHA (1)', 'BETA (1)']) {
+    await fireEvent.click(await screen.findByRole('button', { name }));
+    await settle();
+    expect(state(), name).toEqual(['true', 'x', true, false]);
+  }
+  fail = (args) => !!args.sort;
+  await fireEvent.click(screen.getByRole('button', { name: 'BETA (1)' }));
+  await waitFor(() => expect(back()).not.toBeNull());
+  await fireEvent.click(screen.getByRole('button', { name: /^NAME/ }));
+  await waitFor(() => expect(statusText()).toMatch(/locked/));
+  expect(state()).toEqual(['false', 'x', false, true]);
+});
+
 // spec A46 secao 8 (dono confirma): outra tabela clicada fica com o termo da caixa e ja vem filtrada, como Python e Go (o
 // Rust limpava a caixa); em Todas as tabelas a lista do termo fica
 test('another table clicked keeps the term of the search box', async () => {

@@ -381,7 +381,8 @@ test('structure caps: source total, test total and the two main files', () => {
   // R4-6): 330 no fonte e 240 nos testes, os deles e estas 2 linhas; mais o Go seguindo os textos das 14h (i18n.test.js: 2)
   // e o ? no traco fino com o mouse em cima, como Python e Go (dialogs.browser.spec.js: 4, e esta linha)
   // e o cubic 4950205979 (Linhas que volta recarrega a grade da Pesquisa Avancada: 3 no fonte, 19 no teste e esta linha)
-  const MORE = { source: 330 + 3, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 };
+  // e o 4950205964 (a tabela da lista que falha ao abrir volta a lista, sem a seta: 5 no fonte, 32 no teste e esta linha)
+  const MORE = { source: 330 + 3 + 5, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

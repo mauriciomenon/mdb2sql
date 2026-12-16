@@ -118,6 +118,7 @@ export function attachData(s) {
         // que o clique tirou (OC-3)
         if (back.table !== tableName) s.onlyMarked = back.table ? leftOnly : false;
         if (leftFor === tableName) leftFor = ''; // a tabela da tela nao saiu: o proximo Linhas fica com a grade dela
+        return false; // esta carga falhou (openFound volta a lista)
       }
     } finally {
       clearTimeout(wait);
@@ -222,12 +223,16 @@ export function attachData(s) {
   }
 
   // escolher uma tabela achada abre ela na aba Data com a mesma pesquisa (o escopo volta para Tabela atual) e sem os
-  // filtros por valor: a grade mostra o numero da lista; a busca ganha a seta de voltar a esta lista (dono 16/12, pedido 100)
-  function openFound(name) {
+  // filtros por valor: a grade mostra o numero da lista; a busca ganha a seta de voltar a esta lista (dono 16/12, pedido 100).
+  // Ela falhou: o escopo e a caixa voltam ao que eram, a lista de novo, sem a seta (spec A46 R4-3, como o Zig; cubic
+  // 4950205964); a falha de uma recarga depois dela fica com a seta
+  async function openFound(name) {
+    const before = { scope: s.scope, search: s.search };
     s.scope = 'table';
     s.filters = [];
-    s.openTable(name);
+    const loaded = s.openTable(name);
     s.backTo = { table: name, find: s.search.trim() };
+    if ((await loaded) === false) Object.assign(s, before, { backTo: null });
   }
 
   // a volta a lista vale enquanto a tabela dela fica aberta em Tabela atual com o termo dela na caixa; outro termo, escopo
