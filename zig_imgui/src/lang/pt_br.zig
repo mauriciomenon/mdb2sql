@@ -190,7 +190,7 @@ pub const copy_all = "Copiar tudo";
 pub const clear = "Limpar";
 
 // SQLite convertido, Salvar e Sair
-pub const converted_title = "SQLite convertido";
+pub const converted_title = "Sair";
 pub const exit_text = "O banco convertido de {s} não foi salvo. Salvar antes de sair?";
 pub const btn_save = "Salvar";
 pub const btn_back = "Voltar";

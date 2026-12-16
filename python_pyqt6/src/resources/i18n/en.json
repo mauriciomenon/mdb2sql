@@ -250,7 +250,7 @@
   "terms.cancelled": "Search cancelled",
   "terms.not_found": "Not found ({count})",
   "terms.copy_hits": "Copy the rows found in this table",
-  "converted.title": "Converted SQLite file",
+  "converted.title": "Exit",
   "exit.text": "The database converted from {name} was not saved. Save before exiting?",
   "about.title": "About mdb2sql",
   "about.version": "Version {version} - commit {commit} - {date}",

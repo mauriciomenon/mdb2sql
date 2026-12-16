@@ -624,7 +624,7 @@ test('exit with an unsaved conversion asks Save / Back / Exit; Back, Esc and the
   await waitFor(() => expect(document.activeElement).toBe(askButtons()[2])); // dono 09/12: Enter = Sair sem salvar
   const ask = dialog('ask');
   expect(ask.open).toBe(true);
-  expect(ask.querySelector('h2').textContent).toBe('Converted SQLite file');
+  expect(ask.querySelector('h2').textContent).toBe('Exit');
   expect(ask.querySelector('p').textContent).toBe('The database converted from x was not saved. Save before exiting?');
   expect(askButtons().map((b) => [b.textContent, b.classList.contains('default'), b.classList.contains('close')])).toEqual([
     ['Save', false, false], ['Back', false, true], ['Exit', true, false],
@@ -750,7 +750,7 @@ test('exit while the Save of the exit question copies: the copy stops and the on
   await waitFor(() => expect(dialog('ask').querySelector('h2')?.textContent).toBe('Export in progress'));
   await fireEvent.click(askButtons()[1]);
   held.export[0].reject('[[err.exportCancelled]]');
-  await waitFor(() => expect(dialog('ask').querySelector('h2')?.textContent).toBe('Converted SQLite file'));
+  await waitFor(() => expect(dialog('ask').querySelector('h2')?.textContent).toBe('Exit'));
   expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
   expect(count('exit_app')).toBe(0);
 });

@@ -81,7 +81,7 @@
   "err.sqlReadOnly": "La pestaña SQL solo lee la base de datos: este comando no está permitido",
   "err.unsupported": "Formato de base de datos no compatible: {0}",
   "exit.text": "La base de datos convertida de {0} no se guardó. ¿Guardar antes de salir?",
-  "exit.title": "SQLite convertido",
+  "exit.title": "Salir",
   "export.allCsv": "Todas las tablas a CSV (un archivo por tabla)...",
   "export.cancelled": "Exportación cancelada: {0} no se escribió",
   "export.csv": "CSV...",

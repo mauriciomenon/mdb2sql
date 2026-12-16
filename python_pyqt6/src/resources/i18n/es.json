@@ -250,7 +250,7 @@
   "terms.cancelled": "Búsqueda cancelada",
   "terms.not_found": "No encontrados ({count})",
   "terms.copy_hits": "Copiar las filas encontradas en esta tabla",
-  "converted.title": "SQLite convertido",
+  "converted.title": "Salir",
   "exit.text": "La base de datos convertida de {name} no se guardó. ¿Guardar antes de salir?",
   "about.title": "Acerca de mdb2sql",
   "about.version": "Versión {version} - commit {commit} - {date}",

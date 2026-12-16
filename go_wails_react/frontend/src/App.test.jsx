@@ -1083,7 +1083,7 @@ describe('App IPC flow', () => {
 
     const exitQuestion = async () => {
       menu('File', /^Exit/);
-      return screen.findByRole('dialog', { name: 'Converted SQLite file' });
+      return screen.findByRole('dialog', { name: 'Exit' });
     };
     let dialog = await exitQuestion();
     expect(dialog.textContent).toContain('The database converted from DB3 was not saved. Save before exiting?');
@@ -1111,7 +1111,7 @@ describe('App IPC flow', () => {
     dialog = await exitQuestion();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(SaveDatabase).toHaveBeenCalledWith(false));
-    dialog = await screen.findByRole('dialog', { name: 'Converted SQLite file' });
+    dialog = await screen.findByRole('dialog', { name: 'Exit' });
     SaveDatabase.mockImplementationOnce(async () => {
       pending = '';
       return 'C:\\data\\DB3.sqlite';
@@ -1167,7 +1167,7 @@ describe('App IPC flow', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Exit' }));
     // Exit cancelled the export, then Back on the converted SQLite question: the cancel is a warning, not a red
     // "Export failed" (external review 01/12)
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Converted SQLite file' })).getByRole('button', { name: 'Back' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Exit' })).getByRole('button', { name: 'Back' }));
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Export cancelled: RANGER_SOACCU not written'));
     expect(CancelJob).toHaveBeenCalled();
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
@@ -1215,13 +1215,13 @@ describe('App IPC flow', () => {
     act(() => {
       exitAsked();
     });
-    await screen.findByRole('dialog', { name: 'Converted SQLite file' });
+    await screen.findByRole('dialog', { name: 'Exit' });
     await waitFor(() => expect(ReplaceAnswer).toHaveBeenCalledTimes(4));
     expect(ReplaceAnswer).toHaveBeenLastCalledWith(false);
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
-    await screen.findByRole('dialog', { name: 'Converted SQLite file' });
+    await screen.findByRole('dialog', { name: 'Exit' });
     expect(LANGS.map((l) => [translate(l, 'btn.yes'), translate(l, 'btn.no')])).toEqual([['Yes', 'No'], ['Sim', 'Não'], ['Sí', 'No']]);
   });
 

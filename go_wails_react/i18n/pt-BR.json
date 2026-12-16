@@ -81,7 +81,7 @@
   "err.sqlReadOnly": "A aba SQL só lê o banco: este comando não é permitido",
   "err.unsupported": "Formato de banco não suportado: {0}",
   "exit.text": "O banco convertido de {0} não foi salvo. Salvar antes de sair?",
-  "exit.title": "SQLite convertido",
+  "exit.title": "Sair",
   "export.allCsv": "Todas as tabelas em CSV (um arquivo por tabela)...",
   "export.cancelled": "Exportação cancelada: {0} não foi gravado",
   "export.csv": "CSV...",

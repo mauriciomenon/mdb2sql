@@ -190,7 +190,7 @@ pub const copy_all = "Copy all";
 pub const clear = "Clear";
 
 // converted SQLite, Save and Exit
-pub const converted_title = "Converted SQLite file";
+pub const converted_title = "Exit";
 pub const exit_text = "The database converted from {s} was not saved. Save before exiting?";
 pub const btn_save = "Save";
 pub const btn_back = "Back";

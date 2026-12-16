@@ -81,7 +81,7 @@
   "err.sqlReadOnly": "The SQL tab only reads the database: this command is not allowed",
   "err.unsupported": "Unsupported database format: {0}",
   "exit.text": "The database converted from {0} was not saved. Save before exiting?",
-  "exit.title": "Converted SQLite file",
+  "exit.title": "Exit",
   "export.allCsv": "All tables to CSV (one file per table)...",
   "export.cancelled": "Export cancelled: {0} not written",
   "export.csv": "CSV...",

@@ -85,7 +85,7 @@ export default {
   'common.cancel': 'Cancelar',
   'common.back': 'Volver',
 
-  'convert.title': 'SQLite convertido',
+  'convert.title': 'Salir',
   'exit.text': 'La base de datos convertida de {name} no se guardó. ¿Guardar antes de salir?',
   'exportRun.title': 'Exportación en curso',
   'exportRun.text': 'Salir cancela la exportación de {name}.',
