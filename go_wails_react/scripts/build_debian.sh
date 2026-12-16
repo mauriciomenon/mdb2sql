@@ -98,7 +98,7 @@ source_id=$(git describe --tags --always --long 2>/dev/null || git rev-parse --s
 version=$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' wails.json)
 build_number=$(git rev-list --count HEAD)
 build_commit=$(git rev-parse HEAD)
-build_date=$(date -u +%F)
+build_date=$(date +%F)  # local, como a hora ao lado do nome e o build do Windows (revisao 15/12: UTC trocava o dia a noite)
 build_time=$(date +%Y-%m-%dT%H:%M)  # ao lado do nome no Sobre (dono 15/12)
 echo "Source: $source_id  versao $version  build $build_number ($build_date)  $(go version)"
 

@@ -31,7 +31,7 @@ zig=$(ls -d "$root"/.tools/zig-x86_64-linux-*/zig | head -n1)
 version=$(sed -n 's/^ *\.version = "\(.*\)",/\1/p' build.zig.zon | head -n1)
 number=$(git rev-list --count HEAD)
 commit=$(git rev-parse HEAD)
-date=$(date -u +%F)
+date=$(date +%F)  # local, como a hora ao lado do nome e o build do Windows (revisao 15/12: UTC trocava o dia a noite)
 time=$(date +%Y-%m-%dT%H:%M)  # ao lado do nome no Sobre (dono 15/12)
 source_id=$(git describe --tags --always --dirty 2>/dev/null || git rev-parse --short HEAD)
 echo "Build $number ($date)  versao $version  Zig $("$zig" version)"

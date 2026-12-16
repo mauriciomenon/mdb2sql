@@ -156,10 +156,11 @@ test "item 18 b: the About shows these 7 lines in this order in the 3 languages,
     const c40 = "40be0d326ee2987ca673a65e0117331dcbe19fec";
     const runtime = "Zig " ++ zig_version ++ ", Dear ImGui 1.93.0, GLFW 3.4.0, OpenGL 3.3";
     const tools = "SQLite " ++ sqlite_version ++ ", DuckDB 2.0.0, mdbtools " ++ mdbtools_version;
+    // a 1a linha e a do build (titleFor, testada acima): zig build test -Dbuild_time=... tambem passa (revisao 15/12)
     const cases = [_]struct { lang: i18n.Lang, want: [7][]const u8 }{
-        .{ .lang = .en, .want = .{ "MDB2SQL (Zig)", "Version " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Tools: " ++ tools, "ODBC driver support, if installed.", "Author: Mauricio Menon", "License: GPLv2" } },
-        .{ .lang = .pt_br, .want = .{ "MDB2SQL (Zig)", "Versão " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Ferramentas: " ++ tools, "Suporte ao driver ODBC, caso instalado.", "Autor: Mauricio Menon", "Licença: GPLv2" } },
-        .{ .lang = .es, .want = .{ "MDB2SQL (Zig)", "Versión " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Herramientas: " ++ tools, "Soporte del controlador ODBC, si está instalado.", "Autor: Mauricio Menon", "Licencia: GPLv2" } },
+        .{ .lang = .en, .want = .{ title_line, "Version " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Tools: " ++ tools, "ODBC driver support, if installed.", "Author: Mauricio Menon", "License: GPLv2" } },
+        .{ .lang = .pt_br, .want = .{ title_line, "Versão " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Ferramentas: " ++ tools, "Suporte ao driver ODBC, caso instalado.", "Autor: Mauricio Menon", "Licença: GPLv2" } },
+        .{ .lang = .es, .want = .{ title_line, "Versión " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Herramientas: " ++ tools, "Soporte del controlador ODBC, si está instalado.", "Autor: Mauricio Menon", "Licencia: GPLv2" } },
     };
     for (cases) |c| {
         i18n.lang = c.lang;
