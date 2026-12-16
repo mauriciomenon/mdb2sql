@@ -561,8 +561,8 @@ pub fn beginDialog(title: [*:0]const u8, open: ?*bool, flags: c_int) bool {
 
 // A faixa de titulo (screen.dialogHead): o fundo da janela (WindowBg), a linha na borda de painel, o titulo (sem o ##id)
 // na cor do texto e o corpo `dialog_gap` abaixo da linha (um Dummy com a largura do titulo leva o cursor); com `open`, o
-// x: clicar fecha como o X da faixa do ImGui fechava
-pub var headless = false; // as duas perguntas ao sair (dono 16/12): sem faixa e sem titulo
+// x: clicar fecha como o X da faixa do ImGui fechava. Toda caixa propria tem a faixa (dono 16/12 16h30: as duas
+// perguntas ao sair tambem)
 pub var dialog_top: f32 = 0; // do alto da caixa ao corpo, no dialogo desenhado agora (a geometria do --capture)
 pub var dialog_x: ?[2]dbm.screen.Rect = null; // a tinta do x e a area de clique dele, no dialogo desenhado agora (idem)
 // spec_x_prefs (dono 16/12, a amostra aprovada do questionario 108): o ✕ (U+2715, da fonte de simbolos juntada a da
@@ -588,16 +588,15 @@ fn dialogHead(title: [*:0]const u8, open: ?*bool) void {
     glyph[2] -= x_quad_right;
     const border = st.*.WindowBorderSize; // a do modal (o PopupBorderSize e o dos menus e dicas)
     const sizes: dbm.screen.HeadSizes = .{ .head = px(dialog_head), .edge = px(dialog_edge), .gap = px(dialog_gap), .border = border, .x_right = px(dialog_x_right), .x_middle = px(dialog_x_middle), .x_pad = px(dialog_x_pad), .x_hit = px(dialog_x_hit) };
-    const h = dbm.screen.dialogHead(box, sizes, ig.igGetFontSize(), .{ .x = glyph[2] - glyph[0], .y = glyph[3] - glyph[1] }, headless);
+    const h = dbm.screen.dialogHead(box, sizes, ig.igGetFontSize(), .{ .x = glyph[2] - glyph[0], .y = glyph[3] - glyph[1] });
     dialog_top = h.body_top - box.y0;
-    if (h.strip) |s| {
-        const dl = ig.igGetWindowDrawList();
-        const end = ig.igFindRenderedTextEnd(title, null);
-        ig.ImDrawList_AddRectFilled(dl, .{ .x = s.x0, .y = s.y0 }, .{ .x = s.x1, .y = s.y1 }, ig.igGetColorU32_Col(ig.ImGuiCol_WindowBg, 1), px(dialog_radius) - border, ig.ImDrawFlags_RoundTop);
-        ig.ImDrawList_AddRectFilled(dl, .{ .x = s.x0, .y = s.y1 }, .{ .x = s.x1, .y = s.y1 + 1 }, ig.igGetColorU32_Vec4(panel.*), 0, 0);
-        ig.ImDrawList_AddText_Vec2(dl, .{ .x = h.title.x, .y = h.title.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), title, end);
-        ig.igDummy(.{ .x = ig.igCalcTextSize(title, end, false, -1).x, .y = h.body_top - box.y0 - px(dialog_edge) - st.*.ItemSpacing.y });
-    }
+    const s = h.strip;
+    const dl = ig.igGetWindowDrawList();
+    const end = ig.igFindRenderedTextEnd(title, null);
+    ig.ImDrawList_AddRectFilled(dl, .{ .x = s.x0, .y = s.y0 }, .{ .x = s.x1, .y = s.y1 }, ig.igGetColorU32_Col(ig.ImGuiCol_WindowBg, 1), px(dialog_radius) - border, ig.ImDrawFlags_RoundTop);
+    ig.ImDrawList_AddRectFilled(dl, .{ .x = s.x0, .y = s.y1 }, .{ .x = s.x1, .y = s.y1 + 1 }, ig.igGetColorU32_Vec4(panel.*), 0, 0);
+    ig.ImDrawList_AddText_Vec2(dl, .{ .x = h.title.x, .y = h.title.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), title, end);
+    ig.igDummy(.{ .x = ig.igCalcTextSize(title, end, false, -1).x, .y = h.body_top - box.y0 - px(dialog_edge) - st.*.ItemSpacing.y });
     dialog_x = null;
     const o = open orelse return;
     // desenhado e testado pelo mouse, sem item nem SetCursorPos: um SetCursorPos sem item depois (a caixa que fecha no

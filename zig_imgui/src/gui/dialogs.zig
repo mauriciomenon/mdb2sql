@@ -547,12 +547,9 @@ pub fn drawExit(app: *App) void {
         // janela estreita, 16 px de folga de cada lado (como a pergunta de exportar; cubic 4906793605 no Tauri)
         const box_w = @min(px(exit_box_w), ig.igGetMainViewport().*.Size.x - 2 * px(16));
         ig.igSetNextWindowSize(.{ .x = box_w, .y = 0 }, ig.ImGuiCond_Always);
-        // dono 16/12 (pedido 108): sem faixa e sem titulo, so a frase e os botoes ("so avisar que o arquivo nao foi salvo
-        // e oferecer as opcoes aplicaveis"); o x no canto, como antes
-        widgets.headless = true;
-        const shown = widgets.beginDialog(title, &open, 0);
-        widgets.headless = false;
-        if (!shown) {
+        // dono 16/12 16h30: com a faixa de titulo, como toda caixa (o "sem faixa" das 15h saiu); a do Access nao salvo
+        // diz "Banco nao salvo" na faixa e so pergunta
+        if (!widgets.beginDialog(title, &open, 0)) {
             if (!open and want) app.exit_ask = null; // o X fecha o popup antes de chegar aqui
             continue;
         }
@@ -565,7 +562,8 @@ pub fn drawExit(app: *App) void {
             continue;
         }
         var mb: [1300]u8 = undefined;
-        const source = if (app.converted) |*cv| zstr(&cv.source) else "";
+        // --capture (o banco da captura nao e Access): um nome longo de arquivo do dono, para a foto e a conferencia da frase
+        const source = if (app.converted) |*cv| zstr(&cv.source) else if (capture_on) dbm.capture.exit_source else "";
         ig.igPushTextWrapPos(@min(px(20 + exit_text_w), box_w - px(22))); // local a janela: a margem de 20 px do dialogo e depois o texto
         textSlice(if (kind == .unsaved)
             i18n.fmt(&mb, "exit_text", .{std.fs.path.stem(source)})

@@ -221,7 +221,9 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         .{ "menu_search_scope", "Default search scope", "Escopo padrão da busca", "Alcance predeterminado de la búsqueda" },
         .{ "menu_log", "Log", "Log", "Log" },
         // itens 27 e 28 (BRIEF de 25/11, secao 8)
-        .{ "exit_text", "The database converted from {s} was not saved. Save before exiting?", "O banco convertido de {s} não foi salvo. Salvar antes de sair?", "La base de datos convertida de {s} no se guardó. ¿Guardar antes de salir?" },
+        // dono 16/12 16h30 (opcao 3): o titulo diz o que houve e a frase so pergunta, como as outras 3
+        .{ "exit_text", "Save the converted SQLite of {s} before exiting?", "Salvar o SQLite convertido de {s} antes de sair?", "¿Guardar el SQLite convertido de {s} antes de salir?" },
+        .{ "converted_title", "Database not saved", "Banco não salvo", "Base de datos no guardada" },
         .{ "btn_back", "Back", "Voltar", "Volver" },
         .{ "log_discarded", "SQLite converted from {s} discarded", "SQLite convertido de {s} descartado", "SQLite convertido de {s} descartado" },
         .{ "export_run_text", "Exiting cancels the export of {s}.", "Sair cancela a exportação de {s}.", "Salir cancela la exportación de {s}." },

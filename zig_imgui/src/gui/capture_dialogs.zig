@@ -52,7 +52,7 @@ pub fn geoEnd(dialog: []const u8) void {
     const vp = ig.igGetMainViewport();
     const window: dbm.screen.Rect = .{ .x0 = vp.*.Pos.x, .y0 = vp.*.Pos.y, .x1 = vp.*.Pos.x + vp.*.Size.x, .y1 = vp.*.Pos.y + vp.*.Size.y };
     // decisao 15: a 20 px das bordas, 8 px entre os botoes; dono 16/12 (pedido 108): o corpo abaixo da faixa de titulo,
-    // `dialog_gap` depois da linha (title_h: o que fica acima da margem); nas perguntas ao sair, sem faixa, a margem
+    // `dialog_gap` depois da linha (title_h: o que fica acima da margem), em toda caixa (dono 16/12 16h30: as de sair tambem)
     const edge = widgets.px(widgets.dialog_edge);
     const m: dbm.screen.Margins = .{ .title_h = widgets.dialog_top - edge, .edge = edge, .gap = widgets.px(8) };
     // sem memoria para as notas: a captura falha (capture_frames.check), nunca sai certa sem elas (PR 35)
@@ -71,6 +71,14 @@ pub fn geoEnd(dialog: []const u8) void {
     if (std.mem.startsWith(u8, dialog, "prefs_")) dbm.screen.fitsPage(page, &geo_problems, name, .{ .x = size.x, .y = size.y }, .{ .x = widgets.px(page_w), .y = widgets.px(page_h) }, edge) catch {
         geo_lost = true;
     };
+    // dono 16/12 16h30: a pergunta do Access nao salvo numa linha da caixa de 580 px, com o nome longo da captura
+    if (std.mem.eql(u8, dialog, "exit_unsaved")) {
+        var qb: [600]u8 = undefined;
+        const q = i18n.fmt(&qb, "exit_text", .{std.fs.path.stem(dbm.capture.exit_source)});
+        dbm.screen.oneLine(page, &geo_problems, name, widgets.textWidth(q), widgets.px(@import("dialogs.zig").exit_text_w)) catch {
+            geo_lost = true;
+        };
+    }
     geo_seen = dialog;
 }
 

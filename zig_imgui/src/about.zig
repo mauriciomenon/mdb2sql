@@ -646,7 +646,7 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // da amostra, posto pela tinta (shim_glyph_box) a 10 px da borda de dentro e com o meio 16 px abaixo do alto, o
     // clique de 24 px e 8 dos lados da tinta (o padding do botao do Rust); o x_dialogs confere na tela (xProblems)
     try expectOrder("pub fn beginDialog(", &.{ "ig.ImGuiStyleVar_WindowRounding, px(dialog_radius));", "ig.ImGuiWindowFlags_NoTitleBar", "ig.igPopStyleVar(2);", "if (shown) dialogHead(title, open);" }); // a caixa com o raio de 8 px das outras 3
-    try expectOrder("fn dialogHead(", &.{ "shim_glyph_box(0x2715, &glyph);", ".x_right = px(dialog_x_right), .x_middle = px(dialog_x_middle), .x_pad = px(dialog_x_pad), .x_hit = px(dialog_x_hit) };", "dbm.screen.dialogHead(box, sizes, ig.igGetFontSize(), .{ .x = glyph[2] - glyph[0], .y = glyph[3] - glyph[1] }, headless);", "ig.ImGuiCol_WindowBg, 1), px(dialog_radius) - border, ig.ImDrawFlags_RoundTop);", "ig.igGetColorU32_Vec4(panel.*), 0, 0);", "ig.ImGuiCol_Text, 1), title, end);", "ig.igDummy(", "ig.igIsMouseHoveringRect(.{ .x = h.x_hit.x0, .y = h.x_hit.y0 }, .{ .x = h.x_hit.x1, .y = h.x_hit.y1 }, true)", "x_glyph, null);", "o.* = false;", "ig.igCloseCurrentPopup();" });
+    try expectOrder("fn dialogHead(", &.{ "shim_glyph_box(0x2715, &glyph);", ".x_right = px(dialog_x_right), .x_middle = px(dialog_x_middle), .x_pad = px(dialog_x_pad), .x_hit = px(dialog_x_hit) };", "dbm.screen.dialogHead(box, sizes, ig.igGetFontSize(), .{ .x = glyph[2] - glyph[0], .y = glyph[3] - glyph[1] });", "ig.ImGuiCol_WindowBg, 1), px(dialog_radius) - border, ig.ImDrawFlags_RoundTop);", "ig.igGetColorU32_Vec4(panel.*), 0, 0);", "ig.ImGuiCol_Text, 1), title, end);", "ig.igDummy(", "ig.igIsMouseHoveringRect(.{ .x = h.x_hit.x0, .y = h.x_hit.y0 }, .{ .x = h.x_hit.x1, .y = h.x_hit.y1 }, true)", "x_glyph, null);", "o.* = false;", "ig.igCloseCurrentPopup();" });
     try expectOrder("const x_glyph = ", &.{ "\"\\u{2715}\";", "const dialog_x_pad: f32 = 8;", "pub const dialog_x_right: f32 = 10;", "pub const dialog_x_middle: f32 = 16;", "pub const dialog_x_hit: f32 = 24;" });
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "0x2605, 0x2605, 0x2715, 0x2715, 0 };") != null); // o ✕ vem da fonte de simbolos
     try expectOrder("fn dialogHead(", &.{"dialog_x = .{ h.x, h.x_hit };"}); // o que o x_dialogs confere
@@ -917,6 +917,9 @@ test "Z exit question: 580 px box, text breaks at 538, height by content" {
     // janela estreita: a caixa a 16 px das bordas e o texto quebra antes (cubic 4906793605)
     try expectOrder("pub fn drawExit(", &.{ "const box_w = @min(px(exit_box_w), ig.igGetMainViewport().*.Size.x - 2 * px(16));", "ig.igSetNextWindowSize(.{ .x = box_w, .y = 0 }, ig.ImGuiCond_Always);", "widgets.beginDialog(title, &open, 0)", "ig.igPushTextWrapPos(@min(px(20 + exit_text_w), box_w - px(22)));", "ig.igPopTextWrapPos();", "widgets.buttonGap();", "sizedButton(back_l, bw, false)" });
     try lacks(try between("pub fn drawExit(", "\n}\n"), &.{ "AlwaysAutoResize", "igGetFontSize() * 30" });
-    // dono 16/12 (pedido 108): as duas perguntas ao sair sem a faixa de titulo e sem o titulo, so a frase e os botoes
-    try expectOrder("pub fn drawExit(", &.{ "widgets.headless = true;", "widgets.beginDialog(title, &open, 0);", "widgets.headless = false;" });
+    // dono 16/12 16h30: as duas perguntas ao sair com a faixa de titulo, como toda caixa (o "sem faixa" das 15h saiu); a
+    // do Access nao salvo: "Banco nao salvo" e a pergunta curta (i18n.zig), com o nome longo na captura (x_dialogs confere
+    // a frase numa linha: screen.oneLine)
+    try lacks(ui_src, &.{"headless"});
+    try expectOrder("pub fn drawExit(", &.{ "if (!widgets.beginDialog(title, &open, 0)) {", "else if (capture_on) dbm.capture.exit_source", "\"exit_text\", .{std.fs.path.stem(source)}" });
 }
