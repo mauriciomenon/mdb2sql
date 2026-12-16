@@ -162,7 +162,8 @@ export function useTable(app: WithSql) {
   }, [limit]);
   useEffect(() => {
     if (limit === FIT_ROWS) setFitTick((n) => n + 1);
-  }, [view, logOpen, logHeight, filterKey, termsShare]);
+    // shownTable: a table that arrives after a resize during its load is measured then (pi, review of the cubic fixes)
+  }, [view, logOpen, logHeight, filterKey, termsShare, shownTable]);
   useEffect(() => {
     // another table still loading: its request measured at its start; reloading the table on screen would drop it and
     // its click (cubic, PR 35; Rust and Zig check the same)

@@ -895,6 +895,29 @@ describe('App IPC flow', () => {
     } finally { spy.mockRestore(); }
   });
 
+  // review of the cubic fixes (16/12): a resize while another table loads is measured when that table arrives (the check
+  // skips the table on screen while another one loads)
+  it('Fit to window measures a table that arrives after a resize during its load', async () => {
+    let height = 28 + 27 * 7, release;
+    const spy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function () { return this.dataset?.rowsArea === 'table' ? height : 0; });
+    try {
+    const GetTableData = vi.fn((table) => (table === 'RANGER_SOGEN' && !release ? new Promise((r) => (release = () => r(rows))) : Promise.resolve(rows)));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    pick('View', 'Rows', 'Fit to window');
+    await waitFor(() => expect(GetTableData.mock.lastCall[1]).toBe(7));
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Tables' })).getByRole('button', { name: 'RANGER_SOGEN' }));
+    await waitFor(() => expect(release).toBeTypeOf('function'));
+    height = 28 + 27 * 12;
+    fireEvent(window, new Event('resize'));
+    await new Promise((r) => setTimeout(r, 250));
+    await act(async () => release());
+    await waitFor(() => expect(GetTableData.mock.lastCall.slice(0, 2)).toEqual(['RANGER_SOGEN', 12]));
+    } finally { spy.mockRestore(); }
+  });
+
   // audit 2026-11-24: an older "All tables" answer never shows; a failed search shows its error and ends "Searching"
   it('drops the answer of an older All tables search and ends Searching when the search fails', async () => {
     const answers = [];
