@@ -87,7 +87,10 @@ Stack: Rust 1.99.1, tauri 2.12 (tauri-cli 2.12.4, tauri-plugin-dialog 2.8, tauri
 ## Versao
 
 A fonte unica e `version` em `Cargo.toml`; `ui/package.json` repete o numero e o `cargo test` confere. O commit
-(`git rev-parse HEAD`) e a data dele entram no About pelo build oficial; fora dele, "dev".
+(`git rev-parse HEAD`, `MDB2SQL_COMMIT`) e a data local do build (`MDB2SQL_BUILD_DATE`) entram no About pelo build
+oficial ("Versao 1.5.4 - commit <40 digitos> - <AAAA-MM-DD>", `BUILD_LABEL` em `build.rs`); fora dele, "dev". Desde
+1.5.4 a hora do build ate o minuto (`MDB2SQL_BUILD_TIME`, `BUILD_TIME`) vai ao lado do nome ("MDB2SQL (Rust) -
+AAAA-MM-DDTHH:MM"); a data e a hora saem de uma leitura do relogio (`scripts/build_w11.ps1`, `scripts/build_debian.sh`).
 Historico: [CHANGELOG.md](CHANGELOG.md).
 
 ## Interface
@@ -108,6 +111,71 @@ da borda. Nada e gravado: a chave
 `mdb2sql.navWidth` de um arquivo de configuracao antigo nao e lida. O menu da linha de status abre acima do clique
 (`keepInside` com `above` em `ui/src/keys.js`). As favoritas sao ordenadas pelo nome em minusculas, codigo a codigo
 (`favoritesFirst` em `ui/src/grid.js`), como nas outras 3.
+
+## 1.5.4
+
+Exibir > Colunas so vale na aba Dados com colunas (`ui/src/commands.svelte.js`: `off: s.tab !== 'data' ||
+!s.columns.length`). O clique na tabela ja aberta nao faz nada (`Sidebar.svelte`: `name !== selectedTable &&
+openTable(name)`); o clique na tabela ja escolhida da lista da Pesquisa Avancada (`TermsTab.svelte`) e a seta, Home
+ou End na ponta da lista de tabelas (`tableKey` em `ui/src/data.svelte.js`) tambem nao.
+
+Linhas: `LIMITS` (50, 100, 500, 1000), `FIT_ROWS` (0, Ajustar a janela) e `ROW_CHOICES` em `ui/src/menus.js`. O padrao
+vai em `mdb2sql.rows` (`ROWS_KEY` em `state.svelte.js`): '50' a '1000' ou 'fit'; sem valor ou com outro, 100
+(`rowsChoice`). `pageRows` (`grid.js`) troca `FIT_ROWS` pelas linhas que cabem inteiras na area `data-rows-area`:
+(clientHeight - `GRID_BAR` - altura do `thead`) / altura de uma `tbody tr`, ao menos 1; antes da 1a medida 28 e 27 px
+(`GRID_HEAD`, `GRID_ROW`); `GRID_BAR` (5 px) so na moldura vazia; area fora da tela: as linhas pedidas antes. Em
+Ajustar a janela `fitLater` (`data.svelte.js`) chama `fitNow` `FIT_DELAY_MS` (150 ms) depois do ultimo resize da
+janela ou pointerup (a borda do Log) e da troca de aba, Log, numero de filtros ou altura das caixas da Pesquisa
+Avancada. `fitNow` so recarrega quando a conta muda, a partir da pagina que tem a 1a linha da tela
+(`floor(shownOffset / rows) * rows`), e `fitTerms` (`search.svelte.js`) faz o mesmo na grade da Pesquisa Avancada. O
+resultado do SQL mede no Executar.
+
+Carga que falha deixa a tabela da tela como estava. `openTable` (`data.svelte.js`) so aplica a resposta da ultima carga
+(`loadReq`, conferido de novo depois do `tick`), da mesma tabela, filtros, pesquisa e pagina: resposta antiga nunca
+troca a nova. `shown` guarda a tabela da tela com a pesquisa, os filtros, a pagina, a ordem, a escolha de Linhas e as
+linhas medidas. No erro da ultima carga `shown` volta: tabela escolhida, filtros, pagina, ordem, `limit` e `dataRows`
+(Ajustar a janela tambem; nada gravado), e a grade da Pesquisa Avancada que o outro Linhas recarregou e pedida de novo
+com esse Linhas. Em Tabela atual a caixa volta para `shown.search` e a digitacao agendada para (`searchTimer`); com a
+lista de Todas as tabelas a caixa fica com o termo da lista. So as marcadas: a falha da mesma tabela nao muda; a de
+outra devolve o que o clique tirou (`leftOnly`). Sem grade na tela (F5 ou outro arquivo) nenhuma tabela fica
+escolhida, e o clique tenta de novo. `openTable` devolve `false` e `openFound` volta o escopo e a caixa, sem a seta. Na
+Pesquisa Avancada `openTermsTable` (`search.svelte.js`) descarta resposta velha por `termsReq` e, no erro, volta a
+lista para a tabela da grade (`termsPage`) sem recarregar.
+
+Acentos na Pesquisa Avancada: o motor compara `strip_accents(lower(trim(...)))` nos dois modos (`term_keys`,
+`cell_keys` e `hit_cte` em `src/backend/terms.rs`). `clean` tira so o repetido por maiusculas (`to_lowercase`); o
+repetido so por acento sai no motor, por um `DELETE` em `"mdb2sql terms"` do termo com o mesmo
+`strip_accents(lower(term))` de um anterior (sem crate de Unicode a mais). A tela conta os repetidos com `fold`
+(`parseTerms` em `grid.js`: NFD e `\p{M}`). Contem tambem exige `strip_accents(lower(trim(term))) <> ''`: um termo so
+de acento nao acha nada (`contains(cell, '')` achava toda linha).
+
+Caixa vazia da Pesquisa Avancada: `.terms-rules` fica sobre a textarea, na mesma celula da grade (`.terms-box`), so com
+a caixa vazia; `modes` poe o modo escolhido a esquerda. Em `TermsTab.svelte` `.terms-rules` e
+`grid-template-columns: repeat(2, minmax(0, 1fr))` com `gap: 8px` (como a lista e a grade dos encontrados) e
+`padding: var(--tight)` (4 px); cada `.terms-rule` tem 3 colunas `max-content` com `column-gap: var(--rule-gap)`
+(6 px) e 4 px dentro da moldura, cortadas por `overflow: clip` e `overflow-clip-margin: content-box` (a janela estreita
+corta o exemplo antes do respiro). 6 e 4 px sao os maiores com que os dois modos cabem inteiros na janela de 1280 nos 3
+idiomas (o Exato do es e o mais largo). Os exemplos sao `TERM_EXAMPLES` em `grid.js`.
+
+Busca da aba Dados: o placeholder segue o escopo (`search.placeholderAll`, ou `search.placeholderTable` com a tabela
+escolhida, em `DataTab.svelte`). `backTo` (`state.svelte.js`, `{ table, find }`) e gravado por `openFound`; com ele a
+caixa ganha a classe `back` e o botao `search-back` (a seta curva) fica dentro dela, a esquerda do x. Um `$effect` em
+`data.svelte.js` o tira com outro escopo, termo ou tabela; `resetTable` (`database.svelte.js`) com outro arquivo, F5 e
+Fechar. `backToList` volta a Todas as tabelas com `backTo.find` e pesquisa de novo. Outra tabela fica com o termo da
+caixa: `openTable` nao limpa `s.search`.
+
+O mesmo arquivo: `samePath` (`ui/src/paths.js`) diz a `database.svelte.js` se o arquivo aberto e o mesmo (F5: o
+filtro da lista fica). No Windows (pelo user agent do WebView) / vira \ e os dois textos vao para minusculas
+(`toLowerCase`, letras acentuadas tambem); nos outros sistemas o texto tem de ser igual.
+
+Nome dos pacotes: `scripts/package_w11.ps1` da `mdb2sql-<versao>-<commit>-w11-amd64-rust-tauri-svelte`, com
+`<commit>` = `git rev-parse --short=12 HEAD` e `-dirty` quando `git status --porcelain` mostra alteracao.
+`scripts/build_debian.sh` usa os mesmos 12 digitos e para com alteracao nao commitada: o nome do Debian nunca leva
+`-dirty`.
+
+Limite conhecido: no Exato, um termo so de acento (U+0301 sozinho, por exemplo) fica vazio sem o acento e acha as
+celulas vazias (`''`, nao NULL), como uma linha em branco mantida pelas Preferencias. Entrada patologica; fica como
+esta.
 
 ## Seguranca
 

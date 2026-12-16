@@ -25,8 +25,11 @@ machine, so the Debian package is kept.
 ## For developers
 
 Version: `wails.json` -> `info.productVersion` is the single source (About, exe resource, `.deb`). The full commit
-(`git rev-parse HEAD`) and the date are set by the build scripts (`-ldflags -X`) and shown in About as
-"Version 1.5.3 - commit <40 digits> - <YYYY-MM-DD>"; outside them About shows "Version 1.5.3 - dev". About has the
+(`git rev-parse HEAD`), the build date and, since 1.5.4, the build time to the minute come from one clock read in
+`scripts/build_w11.ps1` and `scripts/build_debian.sh`, are set with `-ldflags -X` (`buildCommit`, `buildDate`,
+`buildTime` in `app.go`) and shown in About as "MDB2SQL (Go) - <YYYY-MM-DDTHH:MM>" and
+"Version 1.5.4 - commit <40 digits> - <YYYY-MM-DD>" (`aboutLines` in `frontend/src/logic.ts`); outside them About
+shows "Version 1.5.4 - dev" and no time. About has the
 same lines in the four versions: name and stack, version, runtime, Tools (SQLite, DuckDB, mdbtools, real versions),
 ODBC driver support, Author, License (GPLv2), GitHub / GitLab.
 
@@ -105,6 +108,67 @@ drag. The width is not saved (a `navWidth` left in an old settings file is ignor
 above the click (`keepAbove` in `frontend/src/Menu.tsx`). The Log arrow stays in the status bar with the Log open,
 and the Log text area opens and stays at its last line (`frontend/src/StatusBar.tsx`). Favorites sort by the
 lower-case name, code by code (`favoritesFirst` in `logic.ts`), as in the other 3.
+
+### 1.5.4
+
+View > Columns is on only on the Data tab with columns (`actions.ts`: `view === 'data' && gridColumns.length > 0`). A
+click on the table already open does nothing (`Sidebar.tsx`: `table !== selectedTable && loadTable(...)`).
+
+Rows: `ROW_LIMITS` (50, 100, 500, 1000), `FIT_ROWS` (0, Fit to window) and `ROW_CHOICES` in `frontend/src/logic.ts`.
+Go saves the default as `rows` in the settings file: "50" to "1000" or "fit"; a missing or unknown value is "100"
+(`SetDefaultRows` and `rowChoices` in `settings.go`; `rowsChoice` and `rowsSaved` convert). `pageRows` turns
+`FIT_ROWS` into the rows that fit whole in the element with `data-rows-area`: (clientHeight - height of `thead`) /
+height of one `tbody tr`, at least 1 (`GRID_HEAD` 28 and `GRID_ROW` 27 px before the first render); an area not laid
+out gives 100. In Fit to window `useTable` (`DataTab.tsx`) raises `fitTick` 150 ms after the last window resize and
+when the tab, the Log, its height, the number of filters or the Advanced Search box heights change. The Data page
+reloads only when the count differs from `askedRows`, from the page that holds the first row on screen
+(`floor(page * shownRows / fit)`); `useTermGrid` (`TermsTab.tsx`) follows `fitTick` on the Advanced Search tab; the
+SQL tab measures at Run (`SqlTab.tsx`).
+
+A failed load leaves the table on screen as it was. `loadTable` (`DataTab.tsx`) sets rows, page, hidden columns and
+`shownRef` only when the answer belongs to the last request (`tableReq`), so an older answer never replaces a newer
+one. On an error of the last request it puts back what `shownRef` holds for the table on screen: the selected table,
+its filters, its order (`sortRef`) and its Rows choice (`setLimit`, Fit to window too, nothing saved), so the next
+page walks the size of the rows on screen. The search box gets `shownRef.find` back, except under the All tables
+list with a term: then the box keeps the term of the list. The list selects the table on screen, so a click on the
+failed table tries again. Advanced Search grid: `useTermGrid` drops older answers by `termGridReq`; on an error it
+sets the list back on the table of the grid on screen (`shown`) without reloading it (`putBack`).
+
+Advanced Search accents: `fold` (`backend/terms.go`) lowercases, decomposes with `golang.org/x/text/unicode/norm`
+(NFD; the module was already in the module graph) and drops `unicode.Mn`. `CleanTerms` keeps a term once per `fold`
+key, folded once per line, so a term that differs from an earlier one only by accents is searched once; the screen
+counts the same repeats with `normalizeText` in `parseTerms` (`logic.ts`). `termsWith` compares
+`strip_accents(lower(...))` of cells and terms in both modes. Contains also needs `strip_accents(lower(t.term)) <> ''`:
+a term made only of an accent mark finds nothing (`contains(key, '')` found every row).
+
+Empty Advanced Search box: `TermsTab` draws `.terms-rules` over the textarea, in the same grid cell (`.terms-box`),
+only while the box is empty; `modes` puts the chosen mode first, on the left. In `TermsTab.css` `.terms-rules` is
+`grid-template-columns: repeat(2, minmax(0, 1fr))` with `gap: 8px` (as the found list and grid) and
+`padding: var(--tight)` (4 px); each `.terms-rule` has 3 `max-content` columns with `column-gap: var(--rule-gap)`
+(6 px) and 4 px inside the frame, cut by `overflow: clip` and `overflow-clip-margin: content-box` (a narrow window
+cuts an example before the padding). 6 and 4 px are the values of Rust, the largest with which both modes fit whole at
+1280 px in the 3 languages (the Spanish Exact is the widest). The examples are `TERM_EXAMPLES` (`logic.ts`), the data
+of Rust `grid.js`.
+
+Data search: `DataBar` sets the placeholder by scope (`search.placeholderAll`, or `search.placeholderTable` with the
+selected table). `backTo` (`state.ts`, `{ table, find }`) is set by `openHit`; while it is set the input has the class
+`back` and the curved arrow button `search-back` sits inside the box, left of its clear x. An effect in `useTable`
+clears it on another scope, term or table; `clearDatabase` (`database.ts`) clears it on another file, F5 and Close.
+`backToList` sets All tables with `backTo.find`, so the list is searched again. Another table keeps the term of the
+box: `loadTable` takes `find = tableSearch` by default.
+
+The same file: `samePath` (`logic.ts`) tells `database.ts` whether the opened file is the open one (F5). On Windows
+(the WebView user agent) / becomes \ and both texts are lowercased (`toLowerCase`, accented letters too); elsewhere
+the texts must be equal. The backend `SamePath` (`backend/export.go`) applies the same rule with `filepath.Clean` and
+`strings.EqualFold` on Windows; it keeps Save and Export off the open file and its converted copy
+(`writeAtomically`, `app.go`) and gives File > Save its "(copy)" name (`saveName`).
+
+Package names: `scripts/package_w11.ps1` names the products `mdb2sql-<version>-<commit>-w11-amd64-go-wails-react`,
+with `<commit>` = `git rev-parse --short=12 HEAD` plus `-dirty` when `git status --porcelain` lists a change.
+`scripts/build_debian.sh` uses the same 12 digits and stops on uncommitted changes, so a Debian name has no `-dirty`.
+
+Known limit: in Exact a term made only of an accent mark (U+0301 alone, for example) folds to the empty text and finds
+the empty cells (`''`, not NULL), as a blank line kept by the Preferences does. Pathological input, left as is.
 
 ## Timings and internals (moved from How to use)
 - The 287-table test file (DB4): mdbtools 72 s → 33 s, ODBC 37 s → 10 s; Export → SQLite 31-72 s → 3 s (median of 3, same machine, see "Tested").

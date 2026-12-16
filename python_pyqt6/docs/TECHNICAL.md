@@ -60,6 +60,73 @@ window is resized (`MainWindow.resizeEvent` -> `Sidebar.fit_tables_to_window`); 
 status line menu opens above the click, 4 px inside the right edge of the window (`LogPanel._status_popup` in
 `src/ui/log_panel.py`).
 
+## 1.5.4
+
+View > Columns is on only on the Data tab with a table loaded (`_update_run_actions` in `src/ui/terms_tab.py`); the
+other grids keep Columns in the header menu. A click on the table already open does nothing: the table list calls
+`on_table_selected` only from `currentItemChanged` (`src/ui/sidebar.py`).
+
+Rows: `ROW_LIMITS` (50, 100, 500, 1000) and `FIT_ROWS` (0, Fit to window) make `ROW_CHOICES` in `src/ui/data_tab.py`,
+the order of the Rows list, View > Rows and Preferences > General. The default is the setting `rows` (`default_rows`:
+100 when it is missing or unknown). `_page_rows` turns `FIT_ROWS` into the rows that fit whole: the viewport height
+divided by `defaultSectionSize`, at least 1. `_ResizeWatch` watches the viewport of the four grids
+(`main_window.py`); in Fit to window a new height starts `fit_timer` (150 ms, single shot), and `_fit_to_window`
+reloads the Data page and the Advanced Search grid only when the count changed. The Data page starts at the page that
+holds the first row on screen (`loaded_offset // rows * rows`). The SQL tab measures at Run (`sql_tab.py`).
+
+A failed load leaves the table on screen as it was. `_on_table_loaded` and `_on_table_error` act only for the last
+request (`_table_request`), so an older answer never replaces a newer one. Another table that failed: the table on
+screen gets back `left_view` (filters, hidden columns, order, Only marked, page), saved by `on_table_selected` before
+`_reset_view` cleared them. The same table that failed (order, page, filter, search): filters, order, page and Only
+marked come back from `loaded_filters`, `loaded_sort`, `loaded_offset` and `loaded_only_marked`. The rows change only
+in `_on_table_loaded`; F5 with the open table now failing drops the rows of the closed file (`loaded_manager`). Rows
+goes back to `loaded_rows`, the Rows choice of the rows on screen (`FIT_ROWS` too), with `reload_table` disconnected:
+nothing reloads or is saved, and View > Rows and the Advanced Search grid follow the list. In Current table the search
+box gets `loaded_search` back; with the All tables list on screen the box keeps the term of the list. The table list
+selects the table on screen again with its signals blocked, so a click on the failed table tries again. Advanced
+Search grid: `_terms_request` drops older answers, and `_on_term_rows_error` puts the found list back on
+`terms_shown` without reloading.
+
+Advanced Search accents: `fold` (`src/backend/db_manager.py`: lowercase, NFD, combining marks dropped) is the Python
+side of the engine's `strip_accents(lower())`. `parse_terms` (`src/backend/terms.py`) counts a term whose `fold` was
+already seen as repeated, so a term that differs from an earlier one only by accents is searched once. `_hits_cte`
+compares `strip_accents(lower(trim(cell)))` in Exact and `strip_accents(lower(concat_ws(...)))` in Contains. Contains
+also needs `strip_accents(lower(term)) <> ''`: a term made only of an accent mark finds nothing (`contains(text, '')`
+found every row).
+
+Empty Advanced Search box: `TermsHint` (`terms_tab.py`) paints both modes side by side, each in one half of the text
+area, the mode of `terms_options()["match"]` on the left. Each block is the rule and the 3 examples of `examples()`
+(`dialogs.py`) in 3 aligned columns (term, finds, does not find), in the placeholder color, in a faint frame; text that
+does not fit is cut inside the frame (`setClipRect`). Constants in `src/ui/theme.py`: `HINT_GAP` 8 px between the
+frames (as the found list and grid), `HINT_PAD` 3 px from the frame to the text, `HINT_COLUMN` 4 px between the
+example columns. 3 and 4 px are the largest values with which both modes fit whole at 1280 px in the 3 languages: Qt
+measures Segoe UI about 2% wider than Edge, and with the 4 and 6 px of Rust the Spanish Exact passed by 5 px.
+
+Data search: `_show_search_hint` sets the placeholder by scope (`search.placeholder_table` with the open table, or
+`search.placeholder_all`); `_fit_search_minimum` keeps the box wide enough for both hints without the table name (plus
+40 px), and at least 160 px. `open_found_table` stores the term of the All tables list in `found_back` (`_set_back`), which shows
+`back_button`, the curved arrow inside the search box, left of the clear button. Another term (`_search_edited`),
+another scope (`_scope_changed`), another table (`on_table_selected`), a failed table and another file, F5 or Close
+(`_drop_manager` in `database.py`) remove it. `back_to_found` sets All tables with that term and searches again.
+Another table keeps the term of the box: `on_table_selected` and `_reset_view` never touch `search_edit`; only another
+file clears it (`_on_database_loaded`).
+
+About: `mdb2sql.spec` writes `build/BUILD` with the full commit (`git rev-parse HEAD`), the build date and the build
+time to the minute, from one `datetime.now()`. `build_stamp` (`src/shared/about.py`) reads it in the exe (a BUILD of
+two fields, from before 1.5.4, has no time). `about_lines` shows "MDB2SQL (Python) - YYYY-MM-DDTHH:MM", then "Version
+<version> - commit <40 digits> - <build date>"; from source, "Version <version> - dev" and no time.
+
+The same file: `_on_database_loaded` treats the file as the open one (F5: the table, filters, order and hidden columns
+stay) when `db_path == self.current_db_path`. That is the pathlib rule: a `WindowsPath` compares lowercased
+(`str.lower`, accented letters too) with / as \; a `PosixPath` compares exactly.
+
+Package names: `scripts/package_w11.ps1` names the products `mdb2sql-<version>-<commit>-w11-amd64-python-pyqt6`, with
+`<commit>` = `git rev-parse --short=12 HEAD` plus `-dirty` when `git status --porcelain` lists a change.
+`build_debian_amd64.sh` uses the same 12 digits and stops on uncommitted changes, so a Debian name has no `-dirty`.
+
+Known limit: in Exact a term made only of an accent mark (U+0301 alone, for example) folds to the empty text and finds
+the empty cells (`''`, not NULL), as a blank line kept by the Preferences does. Pathological input, left as is.
+
 ## Timings and internals (moved from How to use)
 - A 115 MB `.accdb` with 287 tables takes 20-35 s by mdbtools and 8-18 s by ODBC (Intel Core Ultra 7 258V, 8 cores; the time is mostly one big table, 36,754 rows x 123 columns, in mdb-export).
 - DB3 (287 tables), a list of 9 terms, whole value, all tables: 6.8 s on the SQLite file, 3.6 s on the DuckDB file.
