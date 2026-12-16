@@ -66,10 +66,9 @@ function textBox(e) {
 // text color under the mouse), its ink 11 x 10 px as in the sample, its right edge 10 px from the inner border, its middle
 // 16 px under the outer top edge (the middle of the 32 px strip), the click area at least
 // 24 x 24. Measured on the pixels of the page (Edge screenshot) from the border as it is drawn: a box centered at a
-// fraction of a pixel (lines of 19.6 px) draws its border and its text each rounded on its own, so the middle may be 1 px
-// lower (17: Display mode at 1280 x 800), as its title
-const MIDDLE = { asymmetricMatch: (y) => Math.abs(y - 16) <= 1, toAsymmetricMatcher: () => '16 ± 1' };
-const GLYPH = ['✕', '14px', 11, 10, 10, MIDDLE, true, true];
+// fraction of a pixel (lines of 19.6 px) drew the ✕ 1 px lower (17: Display mode at 1280 x 800) until it was raised by
+// --dialog-x-baseline, as in Rust
+const GLYPH = ['✕', '14px', 11, 10, 10, 16, true, true];
 async function glyph(dialog) {
   const x = dialog.querySelector('.dialog-x');
   const [box, area, text] = [dialog.getBoundingClientRect(), x.getBoundingClientRect(), textBox(x)];

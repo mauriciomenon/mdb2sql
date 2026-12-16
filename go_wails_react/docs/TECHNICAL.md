@@ -182,10 +182,12 @@ top corners in `--dialog-radius` (8 px) minus the border, the title `--dialog-ed
 `--dialog-gap` (16 px) under the line (`.about > .dialog-head + *` has no top margin, also in the flex box of Columns).
 The variables are on `.about`. The x is `DialogX` (`Sized.tsx`), one for every dialog: the ✕ (U+2715) of the sample the
 owner chose (16/12), in the text size, `--muted` and `--text` under the mouse; the right edge of the glyph
-`--dialog-x-edge` (10 px) from the inner border, its click area `--dialog-x-pad` (8 px) more at each side and as high as
-the strip without its line (27 x 31 px), the focus ring inside it. The Edge test measures the glyph on the pixels
+`--dialog-x-edge` (10 px) from the inner border, its click area `--dialog-x-pad` (8 px) more at each side and
+`--dialog-x-hit` (24 px) high in the middle of the strip (27 x 24 px), the focus ring inside it; raised by
+`--dialog-x-baseline` (0.703125 px, the numbers of Rust): its baseline fell that much under a whole pixel of the box,
+and a box centered at a fraction of a pixel drew the ink 1 px lower. The Edge test measures the glyph on the pixels
 (`glyph()` in `dialogs.browser.test.jsx`: 11 x 10 px of ink, 10 px from the right, its middle 16 px under the outer top
-edge; a box centered at a fraction of a pixel draws it 1 px lower, as its title). The two questions on exit
+edge, in every dialog and both themes). The two questions on exit
 (`QuestionDialog` with `exit`, 580 px wide) have the strip too (owner 16/12 16h30; they had none since 46d9941); the one
 with the converted Access file not saved is titled `exit.title` ("Database not saved") and asks `exit.text` ("Save the
 converted SQLite of {0} before exiting?", the name without its extension).

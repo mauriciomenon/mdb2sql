@@ -88,13 +88,18 @@
      20 px from the right and the bottom, 8 px between them (.col-actions). Owner 16/12 (request 108, option 1 of the
      questionnaire, as Rust and Zig): the title strip of a window (.dialog-head), its line included, the body under it,
      the corner of the box; the ✕ of the sample with its right edge --dialog-x-edge from the inner border, its click
-     area --dialog-x-pad more at each side */
+     area --dialog-x-pad more at each side and --dialog-x-hit high. In the middle of the strip its baseline (Segoe UI
+     14 px, lines of 1.4) fell --dialog-x-baseline under a whole pixel of the box: with the box at a fraction of a pixel
+     (centered in the window) the ink went 1 px down; raised by that, it sits on rows 11 to 20 of the box anywhere, as in
+     the sample (the numbers of Rust, Dialogs.svelte) */
   --dialog-edge: 20px;
   --dialog-head: 32px;
   --dialog-gap: 16px;
   --dialog-radius: 8px;
   --dialog-x-edge: 10px;
   --dialog-x-pad: 8px;
+  --dialog-x-hit: 24px;
+  --dialog-x-baseline: 0.703125px;
   max-width: 640px; /* the version line with the full commit fits on one line at 14 px */
   padding: var(--dialog-edge);
   background: var(--surface);
@@ -266,15 +271,17 @@
 }
 
 /* the x (owner 16/12, the sample of request 108): the ✕ in the size of the text, muted (the text color under the mouse),
-   in the middle of the strip without its line; the click area that high and the glyph plus --dialog-x-pad at each side
-   (27 x 31 px), its focus ring inside it */
+   in the middle of the strip without its line, raised by --dialog-x-baseline; the click area --dialog-x-hit high and the
+   glyph plus --dialog-x-pad at each side (27 x 24 px, as Rust), its focus ring inside it */
 .dialog-x {
-  height: calc(var(--dialog-head) - 1px);
+  position: relative;
+  top: calc(-1 * var(--dialog-x-baseline));
+  height: var(--dialog-x-hit);
   padding: 0 var(--dialog-x-pad);
   border: 0;
   background: none;
   font-size: inherit;
-  line-height: 1.2;
+  line-height: 1.4;
   color: var(--muted);
 }
 
