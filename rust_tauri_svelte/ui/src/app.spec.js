@@ -1135,10 +1135,17 @@ test('another Rows keeps the hidden columns of the Advanced Search grid', async 
   await waitFor(() => expect(termHeads()).toEqual(['ID', 'NAME']));
   await fireEvent.contextMenu(ths()[1]), await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
   expect(termHeads()).toEqual(['ID']);
+  // e a largura arrastada a mao (A33)
+  const grip = ths()[0].querySelector('.grip');
+  await fireEvent.pointerDown(grip, { clientX: 200, pointerId: 1 });
+  grip.onpointermove({ clientX: 260 });
+  await settle();
+  const dragged = ths()[0].style.width;
+  expect([dragged, dragged === `${ths()[0].getBoundingClientRect().width}px`]).toEqual([expect.stringMatching(/^\d+px$/), false]);
   await pick('View', 'Rows', '500');
   await waitFor(() => expect(last('terms_rows').limit).toBe(500));
   await settle();
-  expect(termHeads()).toEqual(['ID']);
+  expect([termHeads(), ths()[0].style.width]).toEqual([['ID'], dragged]);
   const loads = count('terms_rows');
   await fireEvent.click(screen.getByRole('button', { name: /^ALPHA/ })); // a da grade: nada, como P, G e Z (revisao 15/12)
   expect(count('terms_rows')).toBe(loads);

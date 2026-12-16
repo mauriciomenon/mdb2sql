@@ -268,10 +268,13 @@ describe('App IPC flow', () => {
     const header = (name) => screen.queryByRole('columnheader', { name });
     await waitFor(() => expect(header('NAME')).toBeInTheDocument());
     fireEvent.contextMenu(header('NAME')); fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+    // and the width dragged by hand (jsdom has no layout: the header starts at 0 px)
+    fireEvent.mouseDown(header('ID').querySelector('.col-resize'), { clientX: 100 }); fireEvent.mouseMove(window, { clientX: 160, buttons: 1 }); fireEvent.mouseUp(window);
+    expect(header('ID').style.width).toBe('60px');
     pick('View', 'Rows', '500');
     await waitFor(() => expect(TermRows.mock.lastCall[3]).toBe(500));
     await waitFor(() => expect(screen.queryByText(/^Loading/)).not.toBeInTheDocument());
-    expect([header('ID')?.textContent, header('NAME')]).toEqual([expect.stringContaining('ID'), null]);
+    expect([header('ID')?.textContent, header('NAME'), header('ID')?.style.width]).toEqual([expect.stringContaining('ID'), null, '60px']);
   });
 
   // review 15/12 (A35): table A, B and A again before B arrives: the Advanced Search grid of A starts over, as Zig
