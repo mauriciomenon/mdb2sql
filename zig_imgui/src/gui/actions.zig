@@ -56,23 +56,21 @@ pub fn exitUnlessUnsaved(app: *App) void {
     if (unsaved) app.exit_ask = .unsaved else app.quit = true;
 }
 
-// F5 e o mesmo arquivo aberto de novo: guarda a tela (keepView), fecha e abre o arquivo outra vez. O arquivo sumiu
-// (apagado, movido): so o erro e o aberto fica na tela, como nas outras 3 (dono 1.5.2: o anterior fica; antes o F5
-// fechava e a tela ficava vazia)
+// F5 e o mesmo arquivo aberto de novo: guarda a tela (keepView) e abre o arquivo outra vez sem fechar antes; a
+// abertura que falha ou e cancelada deixa o aberto e o convertido do Access na tela, como nas outras 3 (revisao
+// 15/12; antes o closeFile daqui apagava o convertido nao salvo). O arquivo sumiu (apagado, movido): so o erro
 fn reopenLoaded(app: *App) void {
     const gone = if (std.Io.Dir.cwd().statFile(app.io, zstr(&app.loaded_path), .{})) |st| st.kind != .file else |_| true;
     if (gone) return app.status.set(true, "err_file_not_found", .{zstr(&app.loaded_path)});
-    var again: [1024:0]u8 = app.loaded_path;
     app.keepView();
-    app.closeFile();
-    app.setPath(zstr(&again));
-    app.want_open = true;
+    app.setPath(zstr(&app.loaded_path));
+    app.want_open = true; // com app.reopen guardado, o want_open abre (update) em vez de voltar aqui
 }
 
 // O arquivo aberto e `path`: o original, o SQLite salvo que o substitui ou o SQLite temporario do Access
 pub fn isOpenFile(app: *const App, path: []const u8) bool {
-    if (std.ascii.eqlIgnoreCase(path, zstr(&app.loaded_path)) or std.ascii.eqlIgnoreCase(path, zstr(&app.opened_file))) return true;
-    return if (app.converted) |cv| std.ascii.eqlIgnoreCase(path, cv.tmp.slice()) else false;
+    if (dbm.screen.samePath(path, zstr(&app.loaded_path)) or dbm.screen.samePath(path, zstr(&app.opened_file))) return true;
+    return if (app.converted) |cv| dbm.screen.samePath(path, cv.tmp.slice()) else false;
 }
 
 // Caixa de salvar de Arquivo > Salvar e Salvar como...: nome do original, tipos SQLite, DuckDB e Excel, ja marcado
@@ -178,6 +176,9 @@ pub fn closeFile(app: *App) void {
     app.clearResult();
     app.clearGlobal();
     app.clearTerms();
+    // a tabela pedida antes do Fechar nao abre depois dele (revisao 15/12: dava erro sem arquivo aberto)
+    app.want_select = null;
+    app.want_reload = false;
     app.sql_msg.len = 0;
     app.db.closeSource();
     app.gpa.free(app.counts);
@@ -295,7 +296,7 @@ pub fn update(app: *App) void {
         // ordem e escopo, como Go, Rust e Python (dono 15/12). Outro arquivo nao pergunta: o convertido do anterior,
         // se nao foi salvo, e descartado quando o novo abre (jobs.zig, dropConverted); se a abertura falha, ele fica
         // (dono 1.5.2: o anterior fica)
-        if (app.db.isOpen() and std.ascii.eqlIgnoreCase(zstr(&app.path), zstr(&app.loaded_path))) reopenLoaded(app) else app.start(.open);
+        if (app.reopen == null and app.db.isOpen() and dbm.screen.samePath(zstr(&app.path), zstr(&app.loaded_path))) reopenLoaded(app) else app.start(.open);
     } else if (app.want_select != null) {
         app.start(.select);
         app.want_select = null;

@@ -41,6 +41,7 @@ pub const Capture = struct {
     hidden_before: usize = 0, // click_cell: colunas ocultas antes do clique
     cleared: bool = false, // global_clear: o termo foi apagado com a busca rodando
     hit_rows: u64 = 0, // open_hit: linhas que a busca global listou para a tabela
+    reopen_closed: bool = false, // reopen: o arquivo ficou fechado enquanto abria de novo (A30)
     release_key: ?c_int = null, // passos key_*: tecla apertada, solta no quadro seguinte
     source_path: [1024:0]u8 = @splat(0), // prompt_delete: o Access de origem (reopen_saved abre de novo)
     pending_mark: bool = false, // search_mark: a busca rodou, falta marcar a 1a linha nao marcada
@@ -171,6 +172,8 @@ pub const Capture = struct {
         }
         c.secondPhase(app);
         if (c.applied and c.step < dbm.capture.plan.len and dbm.capture.plan[c.step].action == .dialogs and !c.dlg_done) c.dialogsStep(app);
+        // reopen: o arquivo aberto fica aberto ate o mesmo abrir de novo (closeFile limpa loaded_path; o worker nao)
+        if (c.applied and c.step < dbm.capture.plan.len and dbm.capture.plan[c.step].action == .reopen and app.loaded_path[0] == 0) c.reopen_closed = true;
         // global_clear: o termo e apagado com a busca rodando, como o usuario apagando a caixa
         if (c.applied and c.step < dbm.capture.plan.len and dbm.capture.plan[c.step].action == .global_clear and
             !c.cleared and app.slot.busyWith(.search_all))

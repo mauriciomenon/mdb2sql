@@ -234,16 +234,20 @@ test "All tables result: the count line and the list \"table (n)\" (Python and R
 // Python, a lista de Todas as tabelas so toma o lugar da grade com um termo na busca
 test "Data tab: the grid in All tables scope until a term is searched, as the other three" {
     try expectOrder("pub fn drawData(", &.{ "const global = app.listsAll();", "const tail_w = if (!global)", "if (global) return app.drawGlobal();", "drawGrid(\"##data\"" });
+    // revisao 15/12: Exibir > Colunas com a lista na tela abre o dialogo na hora, como P, G e R (abria sozinho depois)
+    try expectOrder("pub fn drawData(", &.{ "if (global) if (app.data) |*g| grid.columnsDialog(", "if (global) return app.drawGlobal();" });
 }
 
 // auditoria 1.5.1: o F5 voltava a 1a tabela sem pesquisa; como no Python, o mesmo arquivo de novo mantem a tabela, a
 // pesquisa, o escopo, os filtros de valor e as colunas ocultas (outro arquivo comeca limpo)
 test "F5 keeps the open table, its search, value filters, hidden columns and the scope, as Python" {
     // 1.5.4 (dono 15/12): o F5 e o mesmo arquivo aberto de novo passam por reopenLoaded (actions.zig)
-    try expectOrder("fn reopenLoaded(app: *App) void {", &.{ "app.keepView();", "app.closeFile();" });
+    try expectOrder("fn reopenLoaded(app: *App) void {", &.{ "app.keepView();", "app.setPath(zstr(&app.loaded_path));", "app.want_open = true;" });
+    // revisao 15/12 (A30): abre sem fechar antes; o want_open com app.reopen guardado abre em vez de voltar ao reopenLoaded
+    try expectOrder("} else if (app.want_open) {", &.{"if (app.reopen == null and app.db.isOpen() and dbm.screen.samePath(zstr(&app.path), zstr(&app.loaded_path))) reopenLoaded(app)"});
     // dono 1.5.2 (o anterior fica): F5 de arquivo que sumiu so da o erro; abrir outro so descarta o convertido do Access
     // anterior quando o novo abre (db.attachAs fecha o anterior so depois do anexo de prova, teste em db.zig)
-    try expectOrder("fn reopenLoaded(app: *App) void {", &.{ "statFile(app.io, zstr(&app.loaded_path), .{})", "if (gone) return app.status.set(true, \"err_file_not_found\"", "app.closeFile();" });
+    try expectOrder("fn reopenLoaded(app: *App) void {", &.{ "statFile(app.io, zstr(&app.loaded_path), .{})", "if (gone) return app.status.set(true, \"err_file_not_found\"", "app.keepView();" });
     try expectOrder("if (keep) |*k| {", &.{"if (app.selected) |i| if (std.ascii.eqlIgnoreCase(app.db.table_names[i], k.table)) {"});
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "if (app.converted != null) app.closeFile();") == null);
     try expectOrder("if (worker.keptPrevious(&out, &app.db)) {", &.{ "} else {", "app.dropConverted();", "app.converted = .{ .tmp = out.converted" });
@@ -255,6 +259,16 @@ test "F5 keeps the open table, its search, value filters, hidden columns and the
     try expectOrder(".reload => {", &.{"r.search = if (app.listsAll()) app.applied_search else app.search;"});
     try expectOrder("pub fn wantsGlobal(", &.{"!app.want_open and !app.want_refresh and !app.want_close"});
     try expectOrder(".open => {", &.{ "var keep = app.reopen;", "if (keep == null) {", "app.scope = app.prefs.search_scope;", "app.search = box;", "app.want_global = app.listsAll();", "for (k.hidden.items) |kept| for (app.col_names, 0..) |name, c| {", "if (std.mem.eql(u8, name, k.sort_name)) break c;", "app.want_reload = app.filters.items.len > 0 or app.sort_col != null;" });
+    // revisao 15/12 (A30): o F5 que falha devolve os filtros guardados e a contagem de linhas parada pela abertura
+    try expectOrder("if (worker.keptPrevious(&out, &app.db)) {", &.{ "dbm.gridtools.takeKept(app.gpa, &k.filters, app.col_names, &app.filters);", "app.counts_due = app.db.isOpen() and app.counts.len != app.db.table_names.len;", "} else {" });
+}
+
+// revisao 15/12: Linhas trocado com a pesquisa de termos rodando vale para a grade; a pesquisa nova e o Fechar nao abrem
+// a tabela pedida antes deles (abria a de mesmo numero na lista nova, ou dava erro sem arquivo aberto)
+test "Rows during the terms search; a new search or Close drops the table asked for before it" {
+    try expectOrder(".terms => {", &.{ "app.terms_grid = out.data;", "if (app.terms_grid != null and app.slot.req.limit != app.limit) app.want_terms_page = app.terms_hit;" });
+    try expectOrder("pub fn clearTerms(", &.{"app.want_terms_page = null;"});
+    try expectOrder("pub fn closeFile(", &.{ "app.want_select = null;", "app.want_reload = false;", "app.db.closeSource();" });
 }
 
 test "Data tab below the search (standard 24): filters line, grid, then the count line with the pages (item 13 h)" {

@@ -91,6 +91,12 @@ pub const GridSel = struct {
 // shortcut: ImGui tables hold at most 512 columns, wider results are cut at 512
 const max_grid_cols = 512;
 
+// Colunas do banco que a grade desenha: as do ImGui sao a do numero da linha, a das caixas de marcar (marked) e estas
+pub fn gridColumns(g: *const dbm.Grid, marked: bool) usize {
+    const off = @as(usize, 1) + @intFromBool(marked); // usize antes da soma: `1 + u1` estoura (1 bit)
+    return @min(g.columns.len, max_grid_cols - off);
+}
+
 // O menu da celula. plain: so copia (o Schema, que fica com a margem das celulas dele); hide: so copia (resultado do
 // SQL); filter: tambem "Filtrar por este valor" (aba Dados); terms: grade da aba Termos (copiar linha sem a coluna
 // Termo, copiar as linhas achadas, relatorio). O menu do cabecalho e o mesmo em toda grade (dono 14/12)
@@ -144,7 +150,7 @@ pub fn copySelection(g: *const dbm.Grid, sel: *const GridSel, whole_row: bool, h
 pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSel, rows: ?[]const usize, mode: GridMode, prefs: *settings.Settings, owner: []const u8, bottom: f32, mark: ?Marking, first: usize) ?Sort {
     // colunas do ImGui = a do numero da linha (`first`: o da 1a linha) + a das caixas + as do banco
     const off = @as(usize, 1) + @intFromBool(mark != null); // usize antes da soma: `1 + u1` estoura (1 bit)
-    const n_cols: usize = @min(g.columns.len, max_grid_cols - off);
+    const n_cols = gridColumns(g, mark != null);
     if (n_cols == 0) return null;
     var flags: c_int = ig.ImGuiTableFlags_Borders | ig.ImGuiTableFlags_RowBg | ig.ImGuiTableFlags_Resizable |
         ig.ImGuiTableFlags_ScrollX | ig.ImGuiTableFlags_ScrollY | ig.ImGuiTableFlags_SizingFixedFit | ig.ImGuiTableFlags_Hideable;
@@ -378,8 +384,14 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         }
     }
     ig.igPopStyleColor(1);
+    columnsDialog(g, n_cols, sel, owner);
+    return changed;
+}
 
-    // "Colunas de <tabela>": dialogo no centro da janela, uma caixa por coluna; marcar e desmarcar varias e fechar
+// "Colunas de <tabela>": dialogo no centro da janela, uma caixa por coluna; marcar e desmarcar varias e fechar. A aba
+// Dados o chama tambem com a lista de Todas as tabelas no lugar da grade: Exibir > Colunas abre na hora, como nas
+// outras 3 (revisao 15/12: o pedido ficava guardado e o dialogo abria sozinho depois)
+pub fn columnsDialog(g: *const dbm.Grid, n_cols: usize, sel: *GridSel, owner: []const u8) void {
     var nb: [400]u8 = undefined;
     var tb: [420]u8 = undefined;
     const dialog_title = std.fmt.bufPrintSentinel(&tb, "{s}###columns", .{i18n.fmt(&nb, "columns_title", .{owner})}, 0) catch "###columns";
@@ -390,7 +402,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     }
     if (!ig.igIsPopupOpen_Str(dialog_title, 0)) {
         sel.close_columns = false;
-        return changed;
+        return;
     }
     // Tamanho proporcional a janela (REGRA_VISUAL): largura ~65% (420..900 px), altura ate 70%; redimensionavel,
     // a grade de caixas se refaz pela largura disponivel; a fonte e sempre a base do app
@@ -471,5 +483,4 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         focusOnAppear(); // Fechar: o padrao, com o foco visivel (ZI-A7)
         if (capture_on) geo.geoButton("close");
     }
-    return changed;
 }

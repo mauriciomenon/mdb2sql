@@ -119,6 +119,10 @@ pub fn apply(app: *App, result: worker.Out) void {
             defer if (keep) |*k| k.deinit(app.gpa);
             if (worker.keptPrevious(&out, &app.db)) {
                 app.start_sql = false;
+                // o F5 que falhou: a tabela ficou na tela e os filtros de valor dela voltam (keepView os guardou)
+                if (keep) |*k| dbm.gridtools.takeKept(app.gpa, &k.filters, app.col_names, &app.filters);
+                // a contagem de linhas que a abertura parou (leaving) volta (revisao 15/12)
+                app.counts_due = app.db.isOpen() and app.counts.len != app.db.table_names.len;
             } else {
                 app.page = 0; // so quando a abertura troca o arquivo (antes no pedido: o anterior mantido voltava a pagina)
                 app.dropConverted(); // o convertido do anterior (o ATTACH dele saiu na troca, db.attachAs)
@@ -255,6 +259,9 @@ pub fn apply(app: *App, result: worker.Out) void {
                 app.terms_grid = out.data;
                 out.terms = null;
                 out.data = null;
+                // Linhas trocado com a pesquisa rodando: a grade vem de novo com o limite novo (revisao 15/12)
+                // (sem tabela achada nao ha grade: o pedido daria "tabela nao encontrada")
+                if (app.terms_grid != null and app.slot.req.limit != app.limit) app.want_terms_page = app.terms_hit;
             }
         },
         .terms_page => if (out.err == null) {
