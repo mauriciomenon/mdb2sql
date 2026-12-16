@@ -33,6 +33,8 @@ Fixes:
 - Zig: a reopen that fails or is canceled keeps the open file, its filters and the unsaved converted copy.
 - Python: F5 with changed table columns keeps the width of a hidden Schema column.
 - Rust: an arrow, Home or End at the end of the table list does not reload the open table.
+- Zig: in Exact, a number written only with a decimal comma ("1.234,5") also finds the numeric columns by value, as
+  the other 3.
 - The same file is recognized by the rule of the system: on Windows case and / or \ do not matter, accented letters
   included.
 
