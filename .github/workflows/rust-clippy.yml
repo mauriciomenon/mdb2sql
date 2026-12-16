@@ -47,7 +47,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev
 
+      # the pinned toolchain of rust_tauri_svelte builds the tools too (review 2026-12-16)
       - name: Install required cargo
+        working-directory: rust_tauri_svelte
         run: cargo install --locked clippy-sarif sarif-fmt
 
       # shell: bash runs with pipefail, and no continue-on-error: a clippy that does not compile fails the job (it
@@ -60,8 +62,9 @@ jobs:
           --all-features
           --message-format=json | clippy-sarif | tee rust-clippy-results.sarif | sarif-fmt
 
+      # not on a cancelled run, nor when no SARIF was written (an earlier step failed: an upload error hid the cause)
       - name: Upload analysis results to GitHub
-        if: always()
+        if: ${{ !cancelled() && hashFiles('rust_tauri_svelte/rust-clippy-results.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: rust_tauri_svelte/rust-clippy-results.sarif
