@@ -346,10 +346,11 @@ test('the way back to the All tables list sits inside the search box, left of it
   await until(() => document.querySelector('.search-back'));
   const back = document.querySelector('.search-back');
   const [b, s, icon] = [back, search, back.querySelector('svg')].map((el) => el.getBoundingClientRect());
-  const shape = [Math.round(s.right - b.right), Math.round(b.top + b.height / 2 - (s.top + s.height / 2)), Math.round(icon.width), getComputedStyle(back).color];
+  // a seta (o svg) no mesmo pixel; a area do clique 18 x 18 px (cubic PR 35: era a seta de 10 px)
+  const shape = [Math.round(s.right - icon.right), Math.round(b.top + b.height / 2 - (s.top + s.height / 2)), Math.round(icon.width), [Math.round(b.width), Math.round(b.height)], getComputedStyle(back).color];
   back.click();
   await until(() => document.querySelector('.found button'));
-  expect(shape).toEqual([22, 0, 10, 'rgb(93, 103, 120)']);
+  expect(shape).toEqual([22, 0, 10, [18, 18], 'rgb(93, 103, 120)']);
 });
 
 // 1.5.3: antes de executar, a area do resultado e a moldura vazia da grade, da largura da caixa do SQL, como Python e Go

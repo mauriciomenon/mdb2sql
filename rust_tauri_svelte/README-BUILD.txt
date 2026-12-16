@@ -83,6 +83,8 @@ Requisitos (Windows):
 4. ONDE FICA CADA PRODUTO
 -------------------------
 Windows - dist\w11\amd64\
+  (<commit>: os 12 primeiros caracteres do commit; com alteracao na arvore ganha -dirty, por isso o release sai de
+  arvore commitada)
   mdb2sql-<versao>-<commit>-w11-amd64-rust-tauri-svelte.exe
       EXECUTAVEL unico: UI, DuckDB, SQLite e mdbtools dentro, janela no WebView2 do Windows; duplo clique,
       sem instalar. Unica pasta que ele cria: %LOCALAPPDATA%\mdb2sql\rust-tauri-svelte-<versao>\mdbtools

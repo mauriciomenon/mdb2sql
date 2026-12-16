@@ -201,7 +201,10 @@
     top: 50%;
     right: calc(var(--search-pad) + var(--search-x) + var(--tight));
     display: flex;
-    padding: 0;
+    /* a area do clique vai a 18 x 18 px (era a seta de 10 px, cubic PR 35); a margem dos lados devolve o respiro, a seta
+       fica no mesmo pixel e a area para no X de limpar */
+    padding: var(--tight);
+    margin: 0 calc(-1 * var(--tight));
     border: 0;
     background: none;
     color: var(--muted);

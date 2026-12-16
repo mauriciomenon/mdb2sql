@@ -288,7 +288,8 @@ export function attachData(s) {
     return () => (clearTimeout(fitTimer), removeEventListener('resize', fitLater), removeEventListener('pointerup', fitLater));
   });
   $effect(() => {
-    void [s.tab, s.logOpen, s.filters.length, termsShare.join()];
+    // o texto dos filtros, nao so quantos: outro valor no chip da mesma coluna pode quebrar a linha de outro jeito (cubic PR 35)
+    void [s.tab, s.logOpen, JSON.stringify(s.filters), termsShare.join()];
     if (s.limit === FIT_ROWS) fitLater();
   });
 

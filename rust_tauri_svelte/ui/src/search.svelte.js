@@ -137,6 +137,7 @@ export function attachSearch(s) {
     const [run, req] = [s.termsRun, ++termsReq];
     if (s.termsWaiting) s.termsWaiting = table;
     const wait = setTimeout(() => req === termsReq && run === s.termsRun && (s.termsWaiting = table), 1000);
+    const before = termsRows; // as linhas da grade na tela: a carga que falha volta a elas (cubic PR 35)
     try {
       const page = await invoke('terms_rows', { table, limit: (termsRows = pageRows(s.limit, rowsArea('terms'), termsRows)) });
       // key: a mesma pesquisa e tabela de novo (outro Linhas) e a mesma grade: ficam as ocultas e as larguras (auditoria 15/12)
@@ -146,6 +147,7 @@ export function attachSearch(s) {
     } catch (err) {
       if (req === termsReq && run === s.termsRun) {
         s.showError(err, 'status.error');
+        termsRows = before; // Ajustar a janela compara com a grade na tela: na mesma altura tenta de novo
         // a lista volta para a tabela da grade (sem recarregar; outro Linhas fica com a grade dela) e o clique na que falhou
         // tenta de novo, como a aba Dados e o Zig (revisao 16/12)
         const shownPage = s.termsPage?.run === run ? s.termsPage : null;
