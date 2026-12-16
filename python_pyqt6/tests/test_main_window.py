@@ -2814,6 +2814,30 @@ def test_failed_reload_under_the_all_tables_list_keeps_the_term(qtbot, window: M
     assert window.search_edit.text() == "zz"
 
 
+def test_failed_reload_after_another_rows_brings_rows_back_to_the_rows_on_screen(qtbot, tmp_path: Path, monkeypatch) -> None:
+    # revisao 16/12 (OC-2, as 4): outro Linhas cuja recarga falha volta Linhas (e Exibir > Linhas) ao das linhas da
+    # tela; a proxima pagina anda o tamanho delas e nao pula linhas
+    import duckdb
+    import ui.data_tab as data_tab
+
+    db_file = tmp_path / "big.duckdb"
+    with duckdb.connect(str(db_file)) as conn:
+        conn.execute("CREATE TABLE big AS SELECT i AS id FROM range(250) r(i) ORDER BY i")
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    win.open_database(db_file)
+    qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
+    _reloaded(qtbot, win, win.page_buttons[1].click)
+    real = data_tab.load_table_payload
+    monkeypatch.setattr(data_tab, "load_table_payload", lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("locked")))
+    _reloaded(qtbot, win, win.rows_actions[win.limit_combo.findData(500)].trigger)  # Exibir > Linhas > 500
+    assert (win.limit_combo.currentData(), win.rows_actions[win.limit_combo.findData(100)].isChecked(), win.page_offset) == (100, True, 100)
+    monkeypatch.setattr(data_tab, "load_table_payload", real)
+    _reloaded(qtbot, win, win.page_buttons[1].click)
+    assert win.info_label.text() == "big: rows 201 to 250 of 250"
+
+
 def test_f5_when_the_open_table_fails_a_click_on_it_tries_it_again(qtbot, window: MainWindow, monkeypatch) -> None:
     # revisao 16/12 (Opus, MiniMax): F5 com a tabela aberta que agora falha: as linhas do banco anterior saem e nenhuma
     # fica escolhida, entao o clique nela tenta de novo, como G, R e Z (ficava escolhida com as linhas velhas)

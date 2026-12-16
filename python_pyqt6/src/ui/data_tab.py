@@ -41,6 +41,7 @@ class DataTab:
     """Aba Dados."""
 
     _sort_asked: tuple[str, bool] | None = None  # a ordem do ultimo pedido de tabela (_start_table_worker)
+    _rows_asked = loaded_rows = DEFAULT_ROWS  # a escolha de Linhas do ultimo pedido de tabela e a das linhas da grade
 
     def _create_data_grid(self) -> None:
         self.table_model = TableModel(self, markable=True)
@@ -372,6 +373,7 @@ class DataTab:
         manager = self.manager
         table_name = self.pending_table_name
         limit = self.data_rows = self._page_rows(self.data_table)
+        self._rows_asked = self.limit_combo.currentData()  # Ajustar a janela fica FIT_ROWS, nao as linhas medidas
         filters = list(self.filters)
         search = self.search_edit.text()
         marked = list(self.marks.get(table_name, ()))
@@ -423,6 +425,7 @@ class DataTab:
         self.loaded_filters = list(payload["filters"])  # os da consulta que deu esta contagem
         self.loaded_search = payload["search"]
         self.loaded_sort = self._sort_asked  # a do pedido que chegou: o _reset_view de outra tabela zera data_sort antes (revisao 16/12)
+        self.loaded_rows = self._rows_asked
 
         # o Schema volta para a ordem do backend; a aba Dados guarda a ordem pedida (feita no banco, data_sort)
         self.schema_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
@@ -468,6 +471,12 @@ class DataTab:
                 self._show_sort()
                 self._check_only_marked(self.loaded_only_marked)
                 self._refresh_filter_bar()
+            if shown is not None and self.limit_combo.currentData() != self.loaded_rows:
+                # Linhas volta a escolha das linhas da tela sem recarregar nem gravar (Exibir > Linhas e a Pesquisa
+                # Avancada seguem): a proxima pagina anda o tamanho delas e nao pula linhas (OC-2, revisao 16/12)
+                self.limit_combo.currentIndexChanged.disconnect(self.reload_table)
+                self.limit_combo.setCurrentIndex(ROW_CHOICES.index(self.loaded_rows))
+                self.limit_combo.currentIndexChanged.connect(self.reload_table)
             # a caixa volta para a pesquisa da tela so em Tabela atual: em Todas as tabelas com termo ela e da lista
             # (revisao 16/12, como o Zig)
             listed = self.scope_actions["all"].isChecked() and bool(self.search_edit.text().split())
