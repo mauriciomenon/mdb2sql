@@ -7,9 +7,11 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 New:
 - Rows: 50 and "Fit to window" (the rows that fit whole in the grid, following its height) in the Rows list, in
   View > Rows and as the default in Settings > Preferences > General (100 when nothing is saved).
-- Advanced Search: the line above the box has the Exact | Contains choice, the help "One term per line; Ctrl+Enter
-  new line" and a ? that explains how the search compares, with examples. The empty box shows both rules with examples,
-  the chosen one on top. "Whole value" is now called "Exact" everywhere. The summary ends with the mode of the search.
+- Advanced Search: the line above the box has "Search terms" in a frame, the Exact | Contains choice, the help "One
+  term per line; Ctrl+Enter new line" and a ? in a circle that explains how the search compares, with examples. The
+  empty box shows both modes side by side, the chosen one on the left, each with its rule and three example terms, with
+  two cells each one finds and two it does not find. "Whole value" is now called "Exact" everywhere. The summary ends
+  with the mode of the search.
 - Advanced Search ignores accents, as the Data tab: "acao" finds "Ação". A term that differs from another only by
   accents counts as repeated.
 - Data tab: the search box says where it looks: "Search the current table NAME" or "Search all tables". After a table
@@ -18,6 +20,8 @@ New:
 
 Changes:
 - The question on exit with an unsaved converted Access file is titled "Exit".
+- Data tab: another table chosen in the table list keeps the term of the search box in the four versions (Rust and
+  Zig cleared it).
 - View > Columns only on the Data tab with a table open.
 - A click on the table already open does nothing. Zig: opening the same file again is the same as F5.
 

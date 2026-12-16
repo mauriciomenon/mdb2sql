@@ -3,22 +3,23 @@
 Desktop program that opens Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`, `.sqlite3`, `.db`) and DuckDB
 (`.duckdb`) databases read-only, shows tables, schema and data, runs SQL, and exports the whole database to
 SQLite, DuckDB or Excel (one sheet per table), or the current table / SQL result to CSV or Excel.
-Access files open without Microsoft Access, drivers or anything else installed. Version 1.5.3.
+Access files open without Microsoft Access, drivers or anything else installed. Version 1.5.4.
 
 Technical notes (tests, performance, changes, build, code layout): [docs/TECHNICAL.md](docs/TECHNICAL.md).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `python_pyqt6-v1.5.3`. Windows: the three files are the same program, pick one.
+Release `python_pyqt6-v1.5.4`. Windows: the three files are the same program, pick one (`<commit>` in the names is
+the first 12 characters of the commit of the build).
 
 | File | What it is | When to use |
 | --- | --- | --- |
-| `mdb2sql-1.5.3-w11-amd64-python-pyqt6.exe` | Single exe. Double-click, nothing to install. At every start it unpacks the whole program into a temporary folder (a few seconds) and removes it on exit. | Try it, run from a USB stick or a shared folder. |
-| `mdb2sql-1.5.3-w11-amd64-python-pyqt6.zip` | The app folder (`mdb2sql.exe` + `_internal\`). Unzip anywhere, run `mdb2sql.exe`. Starts faster than the single exe: nothing to unpack. | Daily use without installing. |
-| `mdb2sql-1.5.3-w11-amd64-python-pyqt6-installer.exe` | Installer for the current user (no administrator): `%LOCALAPPDATA%\Programs\MDB2SQL (Python + PyQt6)`, Start menu shortcut, uninstaller in Settings > Apps. Starts as fast as the zip (nothing to unpack). | Daily use, installed like any program. |
+| `mdb2sql-1.5.4-<commit>-w11-amd64-python-pyqt6.exe` | Single exe. Double-click, nothing to install. At every start it unpacks the whole program into a temporary folder (a few seconds) and removes it on exit. | Try it, run from a USB stick or a shared folder. |
+| `mdb2sql-1.5.4-<commit>-w11-amd64-python-pyqt6.zip` | The app folder (`mdb2sql.exe` + `_internal\`). Unzip anywhere, run `mdb2sql.exe`. Starts faster than the single exe: nothing to unpack. | Daily use without installing. |
+| `mdb2sql-1.5.4-<commit>-w11-amd64-python-pyqt6-installer.exe` | Installer for the current user (no administrator): `%LOCALAPPDATA%\Programs\MDB2SQL (Python + PyQt6)`, Start menu shortcut, uninstaller in Settings > Apps. Starts as fast as the zip (nothing to unpack). | Daily use, installed like any program. |
 
-Debian: 1.5.3 has Windows files only. The Debian 13 / Ubuntu amd64 files (`.deb` package with the command
+Debian: 1.5.4 has Windows files only. The Debian 13 / Ubuntu amd64 files (`.deb` package with the command
 `mdb2sql-python-pyqt6` and a menu entry, and a `.zip` with the app folder) are in release `python_pyqt6-v1.4.2`, or
 build them with `python_pyqt6\build_debian_amd64_wsl.ps1`.
 
@@ -82,13 +83,16 @@ Tabs:
 
 - **Data**: first rows of the selected table. Click a header to sort the loaded rows (numbers sort as
   numbers; third click returns to the original order). One line above the grid holds the search field (Ctrl+F),
-  "Current table | All tables" (All tables by default), "Rows" (rows loaded from the table and from the SQL result: 100 by default, 500,
-  1000) and Columns; in a narrow window it wraps to a second line. The
-  search runs 300 ms after the last key, or at once with Enter, over the **whole table in the database**, not only
+  "Current table | All tables" (All tables by default), "Rows" (rows loaded from the table and from the SQL result: 50, 100 by default, 500,
+  1000, or Fit to window: the rows that fit whole in the grid, following its height) and Columns; in a narrow window it
+  wraps to a second line. The empty search field says where it looks: "Search the current table <table>" or "Search
+  all tables". The search runs 300 ms after the last key, or at once with Enter, over the **whole table in the database**, not only
   the loaded rows: a row stays when one of its cells has all the words typed, in any order, ignoring case and
   accents (`tension de campo` finds `EXCITACIÓN TENSIÓN DE CAMPO`; words that are only in different cells do not
   match; `tensao` does not find `TENSIÓN`, there is no fuzzy match). "All tables" lists the tables with matching
-  rows as `table (n)`; choosing one opens it with the same search and no value filter. The table is shown in
+  rows as `table (n)`; choosing one opens it with the same search and no value filter, and a curved arrow inside the
+  search field (left of its x) goes back to that list (another term, scope or file, F5 or Close take the arrow away).
+  Another table chosen in the table list keeps the term of the field. The table is shown in
   pages of "Rows" lines: the line under the grid says `RANGER_SOSTAT: rows 1 to 100 of 36,804` (with a search
   or value filter: `... of 25 found`) and has the previous / next page buttons, disabled at the ends. A new
   search, filter, Rows value or table goes back to page 1.
@@ -124,18 +128,23 @@ Tabs:
   the "Rows" limit. Table names with spaces or symbols go in double quotes: `SELECT * FROM "My Table"`. The line of
   the Run button shows the result (`SQL result: 3 rows`) or the error; an error clears the previous result, and the
   next query that works clears the error there and in the status bar.
-- **Advanced Search**: "Search terms: each line is one term." above the box; type or paste the terms (for
-  example an Excel column); a line with spaces is one term. Enter searches, Ctrl+Enter starts a new line. The line
-  under the box: `N input lines` at the left, Clear (the terms and the result) and Search at the right. Every column
-  of every table is compared as text: whole value = the cell without spaces at the ends is the term; contains = the
-  cell contains it; case does not count. A repeated term is searched once; a header pasted from Excel is a term like
-  any other. Preferences... (left of the result actions) sets, for the next searches of this run: Term matching (Whole
-  value / Contains; the tip of each option says what it compares), Search in (Current table / All tables; with Current
+- **Advanced Search**: one line above the box: "Search terms" in a frame as high as Exact | Contains (the mode of
+  this search, the same as in Preferences...) and, at the right, "One term per line; Ctrl+Enter new line" and a ? in a
+  circle that opens "How the search compares" (the rules and the examples). The empty box shows the two modes side by
+  side, the chosen one on the left, each with its rule and 3 example terms, with two cells each one finds and two it
+  does not find. Type or paste the terms (for example an Excel column); a line with spaces is one term. Enter
+  searches, Ctrl+Enter starts a new line. The line under the box: `N input lines` at the left, Clear (the terms and
+  the result) and Search at the right. Every column of every table is compared as text: Exact = the cell without
+  spaces at the ends is the term; Contains = the cell contains it; case and accents do not count. A repeated term
+  (also one that differs only by accents) is searched once; a header pasted from Excel is a term like any other.
+  Preferences... (left of the result actions) sets, for the next searches of this run: Term matching (Exact /
+  Contains; the tip of each option says what it compares), Search in (Current table / All tables; with Current
   table the summary ends with `(only in <table>)`)
   and Input lines (Ignore blank lines, Ignore lines with only "-": " - " is skipped, "CGS-1" stays). Unchecked, a
-  blank line is a term that finds empty cells and "-" is a term like any other. The defaults (Whole value, All tables,
+  blank line is a term that finds empty cells and "-" is a term like any other. The defaults (Exact, All tables,
   both boxes checked) are in Settings > Preferences... > Advanced Search. The search runs in the database engine with
-  progress and Cancel. The result: the summary, `X of Y terms found: N rows in M tables`; the tables with hits as
+  progress and Cancel. The result: the summary, `X of Y terms found: N rows in M tables`, ending with the mode it was searched in,
+  `(Exact)` or `(Contains)`; the tables with hits as
   `table (n)` and the grid of the chosen one: the columns of the table (names, order and types as in the table,
   nothing added), each row found once, in the order of the first term that found it and then of the table, limited by
   "Rows"; then `table: showing X of Y rows`. Then Preferences... at the left and, at the right, Export... (the report:
@@ -143,7 +152,7 @@ Tabs:
   name `<database> - Advanced Search.xlsx`, in Portuguese `<banco> - Pesquisa Avançada.xlsx`), Copy Data (the rows
   found in this table, with header, TAB separated, pastes into Excel as exactly the found rows) and Save (the report
   in Excel). Last, the terms not found, one per line, with Copy under the box at the right. Right-click on the grid:
-  the three copy items, Copy the rows found in this table and the report. In Whole value, a term that reads as a
+  the three copy items, Copy the rows found in this table and the report. In Exact, a term that reads as a
   number (dot or comma decimal: 216, 216,0, 1.234,5, 1,234.5) matches the numeric columns of the table by value (216
   finds 216 and 216.0, never 2160 or 216.5); text columns are compared as text.
 
@@ -169,7 +178,7 @@ Menus:
   Filter by this value, Clear filters, Mark or unmark row (Space), Unmark all rows. Right-click on a cell of the
   Data grid: Filter by this value and Clear filters first, then the three copy items, then the mark items and
   Export marked rows (the other grids: copy only). Copied rows are TAB-separated: they paste as columns in Excel.
-- **View**: Data / Schema / SQL / Advanced Search tabs, Rows (100 / 500 / 1000), Columns, Search in
+- **View**: Data / Schema / SQL / Advanced Search tabs, Rows (50 / 100 / 500 / 1000 / Fit to window), Columns, Search in
   (Current table / All tables), Only marked rows, Go to the table list, Run SQL (Ctrl+Enter in the SQL box), Templates..., Search terms
   (Enter in the terms box), Log. The tables panel cannot be closed.
   The **Log** panel, at the bottom (about 10% of the height, drag the edge to resize), lists the messages of the
@@ -182,18 +191,18 @@ Menus:
   are right-aligned.
 - **Settings**: Theme (System, Light or Dark; switching changes the whole window), Language (Português (Brasil) by
   default, English, Español; applies at once), Default search scope (All tables by default, or Current table;
-  the Data tab only), Term matching (Whole value or Contains), Show NULL
+  the Data tab only), Term matching (Exact or Contains), Show NULL
   (off by default: a NULL cell is empty) and Preferences...: a window with the tabs General (the same settings as
-  this menu, plus "Default folder to open databases" with Choose...: File > Open starts there, Downloads when
+  this menu, plus the default Rows, 100 when nothing is saved, and "Default folder to open databases" with Choose...: File > Open starts there, Downloads when
   empty) and Advanced Search (the defaults of Term matching, Search in and Input lines).
   All are saved (Windows registry `HKCU\Software\MDB2SQL`,
   Linux `~/.config/MDB2SQL/MDB2SQL.conf`; with the environment variable `MDB2SQL_SETTINGS=<file.ini>`, in that file).
-- **Help > About mdb2sql**: the same lines in the four versions: `MDB2SQL (Python)`, `Version 1.5.3 - commit
+- **Help > About mdb2sql**: the same lines in the four versions: `MDB2SQL (Python)`, `Version 1.5.4 - commit
   <full hash> - <build date>` (`dev` when run from the source), `Python x, PyQt6 x (Qt x)`, `Tools: SQLite x,
   DuckDB x, mdbtools x`, `ODBC driver support, if installed.`, `Author: Mauricio Menon`, `License: GPLv2`, and
   the GitHub / GitLab links.
 
-The window title is short, `mdb2sql 1.5.3 - Python` (with a file open, `<file> - mdb2sql 1.5.3 - Python`).
+The window title is short, `mdb2sql 1.5.4 - Python` (with a file open, `<file> - mdb2sql 1.5.4 - Python`).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Linux: X11 and Wayland

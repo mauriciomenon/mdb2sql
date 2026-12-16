@@ -17,7 +17,7 @@ detalhes; aqui fica so o mapa. Nao ha build na raiz.
   Debian/Linux: ainda sem comando de pacote (docs\SetupDebian.md tem os comandos de desenvolvimento).
 
 
-2. PRODUTOS (nome: mdb2sql-<versao>-w11-amd64-<stack>...)
+2. PRODUTOS (nome: mdb2sql-<versao>-<commit>-w11-amd64-<stack>...)
 ---------------------------------------------------------
   Padrao em Windows: executavel unico, .zip da pasta do app e instalador. Hoje:
 

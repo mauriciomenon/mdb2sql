@@ -1,4 +1,4 @@
-# MDB2SQL (Rust + Tauri + Svelte) 1.5.3
+# MDB2SQL (Rust + Tauri + Svelte) 1.5.4
 
 A program to open Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`, `.sqlite3`, `.db`) and DuckDB (`.duckdb`)
 databases, see tables, schema and data, search, run SQL and export the whole database to SQLite, DuckDB or Excel (one
@@ -13,16 +13,17 @@ Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `rust_tauri_svelte-v1.5.3` (folder `dist\w11\amd64\` of the build):
+Release `rust_tauri_svelte-v1.5.4` (folder `dist\w11\amd64\` of the build; `<commit>` in the names is the first 12
+characters of the commit of the build):
 
 | File | For whom |
 | --- | --- |
-| `mdb2sql-1.5.3-w11-amd64-rust-tauri-svelte.exe` | **Windows, single executable**: download and double-click. Installs nothing. |
-| `mdb2sql-1.5.3-w11-amd64-rust-tauri-svelte.zip` | The same exe, this README and the LICENSE in a folder; extract and run `mdb2sql.exe`. |
-| `mdb2sql-1.5.3-w11-amd64-rust-tauri-svelte-installer.exe` | NSIS installer: Start menu shortcut and uninstaller. Does not ask for administrator. |
-| `mdb2sql-1.5.3-w11-amd64-rust-tauri-svelte-installer.msi` | MSI installer (WiX), for distribution by policy/GPO. |
+| `mdb2sql-1.5.4-<commit>-w11-amd64-rust-tauri-svelte.exe` | **Windows, single executable**: download and double-click. Installs nothing. |
+| `mdb2sql-1.5.4-<commit>-w11-amd64-rust-tauri-svelte.zip` | The same exe, this README and the LICENSE in a folder; extract and run `mdb2sql.exe`. |
+| `mdb2sql-1.5.4-<commit>-w11-amd64-rust-tauri-svelte-installer.exe` | NSIS installer: Start menu shortcut and uninstaller. Does not ask for administrator. |
+| `mdb2sql-1.5.4-<commit>-w11-amd64-rust-tauri-svelte-installer.msi` | MSI installer (WiX), for distribution by policy/GPO. |
 
-Debian/Ubuntu amd64: 1.5.3 has Windows files only. The `.deb` and `.zip` are in release `rust_tauri_svelte-v1.4.2`,
+Debian/Ubuntu amd64: 1.5.4 has Windows files only. The `.deb` and `.zip` are in release `rust_tauri_svelte-v1.4.2`,
 or build them with `rust_tauri_svelte\build_debian_amd64_wsl.ps1` (folder `dist/debian/amd64/`).
 
 The Windows exe is not digitally signed: on the first run SmartScreen may warn ("More info" > "Run anyway").
@@ -55,7 +56,7 @@ The **Export...** button next to **Open...** opens the same export list as the F
 **temporary SQLite** with the same data and types (integer, exact decimal, text, date, boolean and binary, and the
 NULLs); nothing is converted twice. The status bar shows the step (reading Access, writing SQLite) and then "Opened via
 mdbtools, converted to SQLite" (or "Opened via Access ODBC, converted to SQLite"). The app only asks on **exit** (X,
-File > Exit, `Ctrl+Q`, `Alt+F4`) with the converted Access not saved (**Converted SQLite file**: "The database converted from `<name>` was not saved.
+File > Exit, `Ctrl+Q`, `Alt+F4`) with the converted Access not saved (**Exit**: "The database converted from `<name>` was not saved.
 Save before exiting?"): **Save** opens the save box (cancelled, the question comes back); **Back** returns to the app
 (Esc and the X of the box too); **Exit** deletes the temporary file and exits. **Close** (File > Close), **opening
 another** and **Reopen** (F5) do not ask: the unsaved conversion is deleted and the Log says so. With an export
@@ -90,11 +91,12 @@ the export read the tables still missing first.
   favorites** (or **View > Favorite or unfavorite table**, `Ctrl+D`, on the open table): it goes to the top of the
   list, in alphabetical order ignoring case, with "★ " before the name; it holds by name while the program is open.
 - **Data** tab, top to bottom (the same in the 4 versions): one line with the search, **Current table | All tables**,
-  **Rows** (100/500/1000) and **Columns**; the value filters, when there are any; the grid; under it
+  **Rows** (50/100/500/1000 or **Fit to window**: the rows that fit whole in the grid, following its height) and
+  **Columns**; the value filters, when there are any; the grid; under it
   "<table>: rows 1 to 100 of Y" with the pages **◀ ▶** (the size of **Rows**; search and filters hold on all of them;
   another search, filter or table goes back to page 1). A click on a column title sorts the **whole table** by it in
   the database (ascending, descending, then the table order again; empty values last) and goes back to page 1. The
-  **search** (**Search the whole table**) runs in the database over the **whole table** (every row and column, not only
+  **search** (the empty box says where it looks: "Search the current table <table>" or "Search all tables") runs in the database over the **whole table** (every row and column, not only
   the loaded ones): a row shows when one cell has all the words, in any order, ignoring case and accents
   (`tension de campo` finds `EXCITACION TENSION DE CAMPO`; `tensao` finds `TENSÃO` but not `TENSION`: there is no
   approximate search). The count becomes "<table>: rows 1 to 100 of Y found". The search runs 300 ms after the last key
@@ -110,10 +112,11 @@ the export read the tables still missing first.
   the search or filter; under the grid ", N marked" and the **Only marked** box. They hold per table while the file is
   open (closing, opening another and F5 clear them). A row is told apart by DuckDB's `rowid` (tables of the .duckdb and
   those copied from SQLite and Access); in a view, by all its values (identical rows mark together).
-- **Advanced Search** tab: one line above the box: "Search terms", **Exact | Contains** (the mode of this search, the
-  same as in **Preferences...**) and, at the right, "One term per line; Ctrl+Enter new line" and a **?** that opens "How
-  the search compares" (the examples and the rules); the empty box shows the rule and 3 examples of each mode, the
-  chosen one on top. Type or paste the terms
+- **Advanced Search** tab: one line above the box: "Search terms" in a frame as high as **Exact | Contains** (the mode
+  of this search, the same as in **Preferences...**) and, at the right, "One term per line; Ctrl+Enter new line" and a
+  **?** in a circle that opens "How the search compares" (the rules and the examples); the empty box shows the two modes
+  side by side, the chosen one on the left, each with its rule and 3 example terms, with two cells each one finds and
+  two it does not find. Type or paste the terms
   (for example an Excel column); a line with spaces is one term. Under the box: "N input lines" (the lines of the box)
   at the left, and **Clear** (the terms and the result) and **Search** at the right (`Enter` in the box also searches;
   `Ctrl+Enter` breaks the line; View > Search terms too); the search runs in the engine, in every column, with a
@@ -190,10 +193,10 @@ window).
 search scope** (Current table, All tables), **Term matching** (Exact, Contains: the default of the Advanced Search),
 **Show NULL** (off by default: a NULL cell stays empty; on, it shows `NULL`) and **Preferences...** (a window with the
 tabs General, the same as this menu, and Advanced Search, the defaults of the search); the choices are saved and apply
-at once. General also has "Default folder to open databases" with Choose...: File > Open starts there (Downloads when
-empty).
+at once. General also has the default **Rows** (100 when nothing is saved) and "Default folder to open databases" with
+Choose...: File > Open starts there (Downloads when empty).
 
-**Help > About mdb2sql menu**, the same in the 4 versions: "MDB2SQL (Rust)", "Version 1.5.3 - commit <hash> - <date>",
+**Help > About mdb2sql menu**, the same in the 4 versions: "MDB2SQL (Rust)", "Version 1.5.4 - commit <hash> - <date>",
 the runtime line (Rust, Tauri, Svelte, WebView2/WebKitGTK), "Tools: SQLite, DuckDB, mdbtools" with the versions, "ODBC
 driver support, if installed.", author, "License: GPLv2" and the GitHub / GitLab links (the app can only open these two
 addresses).
@@ -208,8 +211,8 @@ cell, `Space` mark the row.
 
 ## What the program saves on the computer
 
-- Windows `%LOCALAPPDATA%\mdb2sql\rust-tauri-svelte-1.5.3\mdbtools\`, Linux
-  `~/.local/share/mdb2sql/rust-tauri-svelte-1.5.3/mdbtools/`: the embedded mdbtools, extracted the first time an Access
+- Windows `%LOCALAPPDATA%\mdb2sql\rust-tauri-svelte-1.5.4\mdbtools\`, Linux
+  `~/.local/share/mdb2sql/rust-tauri-svelte-1.5.4/mdbtools/`: the embedded mdbtools, extracted the first time an Access
   file is read with it (not when the Access ODBC driver reads the file; 3 programs + the GPL and LGPL licenses, less
   than 1 MB). Old versions are deleted by themselves.
 - Windows `%TEMP%\mdb2sql-rust-tauri-svelte\`, Linux `/tmp/mdb2sql-rust-tauri-svelte/` (or `$TMPDIR`): the SQLite converted from

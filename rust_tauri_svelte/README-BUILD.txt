@@ -83,25 +83,25 @@ Requisitos (Windows):
 4. ONDE FICA CADA PRODUTO
 -------------------------
 Windows - dist\w11\amd64\
-  mdb2sql-<versao>-w11-amd64-rust-tauri-svelte.exe
+  mdb2sql-<versao>-<commit>-w11-amd64-rust-tauri-svelte.exe
       EXECUTAVEL unico: UI, DuckDB, SQLite e mdbtools dentro, janela no WebView2 do Windows; duplo clique,
       sem instalar. Unica pasta que ele cria: %LOCALAPPDATA%\mdb2sql\rust-tauri-svelte-<versao>\mdbtools
       (ao abrir Access; versoes antigas sao apagadas) e %TEMP%\mdb2sql-rust-tauri-svelte (SQLite convertido),
       alem dos dados do WebView2.
-  mdb2sql-<versao>-w11-amd64-rust-tauri-svelte.zip
-      ZIP da pasta do app: mdb2sql-<versao>-w11-amd64-rust-tauri-svelte\mdb2sql.exe, README.md e LICENSE.
-  mdb2sql-<versao>-w11-amd64-rust-tauri-svelte-installer.exe
+  mdb2sql-<versao>-<commit>-w11-amd64-rust-tauri-svelte.zip
+      ZIP da pasta do app: mdb2sql-<versao>-<commit>-w11-amd64-rust-tauri-svelte\mdb2sql.exe, README.md e LICENSE.
+  mdb2sql-<versao>-<commit>-w11-amd64-rust-tauri-svelte-installer.exe
       INSTALADOR NSIS (gerado pelo Tauri; por usuario, sem administrador; instala o WebView2 se faltar;
       o LICENSE vai junto na pasta do app, como no MSI).
-  mdb2sql-<versao>-w11-amd64-rust-tauri-svelte-installer.msi
+  mdb2sql-<versao>-<commit>-w11-amd64-rust-tauri-svelte-installer.msi
       INSTALADOR MSI (WiX, gerado pelo Tauri; por maquina).
 
 Debian - dist/debian/amd64/ (dist\debianmd64\ no Windows, pelo WSL)
-  mdb2sql-<versao>-debian-amd64-rust-tauri-svelte.deb
+  mdb2sql-<versao>-<commit>-debian-amd64-rust-tauri-svelte.deb
       PACOTE .deb (gerado pelo Tauri): /usr/bin/mdb2sql, atalho no menu, LICENSE em /usr/lib/MDB2SQL/ e
       /usr/share/doc/mdb2sql/copyright. Depends: libwebkit2gtk-4.1-0, libgtk-3-0. mdbtools dentro do binario.
-  mdb2sql-<versao>-debian-amd64-rust-tauri-svelte.zip
-      ZIP: mdb2sql-<versao>-debian-amd64-rust-tauri-svelte/mdb2sql, README.md e LICENSE (precisa do WebKitGTK 4.1).
+  mdb2sql-<versao>-<commit>-debian-amd64-rust-tauri-svelte.zip
+      ZIP: mdb2sql-<versao>-<commit>-debian-amd64-rust-tauri-svelte/mdb2sql, README.md e LICENSE (precisa do WebKitGTK 4.1).
   SHA256SUMS.txt
 
 

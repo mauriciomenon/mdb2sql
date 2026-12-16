@@ -47,9 +47,9 @@ Requisitos (Debian 13 amd64, ou o Debian do WSL):
   O build roda os testes, gera a pasta do app (PyInstaller), confere que ela abre tests/data/sample.mdb pelo
   mdbtools do pacote (mdb-tables e o app em modo offscreen), varre a pasta e o .deb extraido (scripts/scan_exe.py)
   e so entao troca dist/debian/amd64/:
-    mdb2sql-<versao>-debian-amd64-python-pyqt6.deb   /opt/mdb2sql-python-pyqt6/, /usr/bin/mdb2sql-python-pyqt6,
+    mdb2sql-<versao>-<commit>-debian-amd64-python-pyqt6.deb  /opt/mdb2sql-python-pyqt6/, /usr/bin/mdb2sql-python-pyqt6,
                                                      menu, icone, /usr/share/doc/<pacote>/copyright
-    mdb2sql-<versao>-debian-amd64-python-pyqt6.zip   a pasta do app (executavel mdb2sql)
+    mdb2sql-<versao>-<commit>-debian-amd64-python-pyqt6.zip  a pasta do app (executavel mdb2sql)
 
 Ferramentas fixas (scripts\setup_tools.ps1 baixa para .tools\, sha256 conferido; versoes com >= 2 semanas):
   .tools\python\       Python 3.12.16 (.python-version), via "uv python install" (o uv confere o sha256)
@@ -78,12 +78,12 @@ Ferramentas fixas (scripts\setup_tools.ps1 baixa para .tools\, sha256 conferido;
 4. ONDE FICA CADA PRODUTO
 -------------------------
 Windows - dist\w11\amd64\
-  mdb2sql-<versao>-w11-amd64-python-pyqt6.exe
+  mdb2sql-<versao>-<commit>-w11-amd64-python-pyqt6.exe
       EXECUTAVEL unico (PyInstaller onefile): Python, Qt, DuckDB, extensao sqlite e mdbtools dentro;
       duplo clique, sem instalar. A cada execucao extrai para uma pasta temporaria (_MEI...) e apaga ao sair.
-  mdb2sql-<versao>-w11-amd64-python-pyqt6.zip
+  mdb2sql-<versao>-<commit>-w11-amd64-python-pyqt6.zip
       PASTA DO APP (PyInstaller onedir) dentro de uma pasta com o mesmo nome: mdb2sql.exe + _internal\.
-  mdb2sql-<versao>-w11-amd64-python-pyqt6-installer.exe
+  mdb2sql-<versao>-<commit>-w11-amd64-python-pyqt6-installer.exe
       INSTALADOR NSIS por usuario, sem admin: %LOCALAPPDATA%\Programs\MDB2SQL (Python + PyQt6)\, atalho no
       menu Iniciar, desinstalador (Configuracoes > Aplicativos; chave HKCU\...\Uninstall\mdb2sql-python-pyqt6).
       Silencioso: <instalador> /S [/D=<pasta>]; desinstalar: <pasta>\uninstall.exe /S.

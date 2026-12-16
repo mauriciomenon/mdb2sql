@@ -90,18 +90,18 @@ Dependencias de execucao do .deb (Depends gerado pelo dpkg-shlibdeps do binario 
 4. ONDE FICA CADA PRODUTO
 -------------------------
 Windows - dist\w11\amd64\
-  mdb2sql-<versao>-w11-amd64-go-wails-react.exe
+  mdb2sql-<versao>-<commit>-w11-amd64-go-wails-react.exe
       EXECUTAVEL unico: DuckDB linkado estaticamente, UI no WebView2 do Windows, mdbtools e extensao sqlite
       embutidos; duplo clique, sem instalar.
-  mdb2sql-<versao>-w11-amd64-go-wails-react.zip
-      ZIP da pasta do app: mdb2sql-<versao>-w11-amd64-go-wails-react\mdb2sql.exe + LEIAME.txt + LICENSE.
-  mdb2sql-<versao>-w11-amd64-go-wails-react-installer.exe
+  mdb2sql-<versao>-<commit>-w11-amd64-go-wails-react.zip
+      ZIP da pasta do app: mdb2sql-<versao>-<commit>-w11-amd64-go-wails-react\mdb2sql.exe + LEIAME.txt + LICENSE.
+  mdb2sql-<versao>-<commit>-w11-amd64-go-wails-react-installer.exe
       INSTALADOR NSIS (Program Files, atalhos, desinstalador, instala o WebView2 se faltar; instala o LICENSE).
 Debian - dist\debian\amd64\
-  mdb2sql-<versao>-debian-amd64-go-wails-react.deb
+  mdb2sql-<versao>-<commit>-debian-amd64-go-wails-react.deb
       PACOTE: /usr/bin/mdb2sql-go-wails-react, entrada de menu, icone, README.md, LICENSE e copyright em
       /usr/share/doc/mdb2sql-go-wails-react/. sudo apt install ./<arquivo>.deb
-  mdb2sql-<versao>-debian-amd64-go-wails-react.zip
+  mdb2sql-<versao>-<commit>-debian-amd64-go-wails-react.zip
       ZIP da pasta do app: mdb2sql + README.md + LICENSE.
   SHA256SUMS.txt
 

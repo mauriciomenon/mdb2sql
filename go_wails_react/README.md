@@ -1,4 +1,4 @@
-# MDB2SQL (Go + Wails + React) 1.5.3
+# MDB2SQL (Go + Wails + React) 1.5.4
 
 Program to open, browse and convert databases: Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`,
 `.sqlite3`, `.db`) and DuckDB (`.duckdb`). Access files open without Microsoft Access or any driver installed
@@ -12,15 +12,16 @@ Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `go_wails_react-v1.5.3`. Windows 11, 64-bit, three files with the same program:
+Release `go_wails_react-v1.5.4`. Windows 11, 64-bit, three files with the same program (`<commit>` in the names is the
+first 12 characters of the commit of the build):
 
 | File | What it is | When to use |
 | --- | --- | --- |
-| `mdb2sql-1.5.3-w11-amd64-go-wails-react.exe` | single executable, nothing to install | copy anywhere and double-click |
-| `mdb2sql-1.5.3-w11-amd64-go-wails-react.zip` | folder with `mdb2sql.exe`, `LEIAME.txt` and `LICENSE` | unzip to a folder (USB stick, shared drive) |
-| `mdb2sql-1.5.3-w11-amd64-go-wails-react-installer.exe` | NSIS installer: `Program Files\Mauricio Menon\MDB2SQL`, Start menu and desktop shortcuts, uninstaller | permanent install; asks for administrator rights |
+| `mdb2sql-1.5.4-<commit>-w11-amd64-go-wails-react.exe` | single executable, nothing to install | copy anywhere and double-click |
+| `mdb2sql-1.5.4-<commit>-w11-amd64-go-wails-react.zip` | folder with `mdb2sql.exe`, `LEIAME.txt` and `LICENSE` | unzip to a folder (USB stick, shared drive) |
+| `mdb2sql-1.5.4-<commit>-w11-amd64-go-wails-react-installer.exe` | NSIS installer: `Program Files\Mauricio Menon\MDB2SQL`, Start menu and desktop shortcuts, uninstaller | permanent install; asks for administrator rights |
 
-Debian 13 (trixie), amd64: 1.5.3 has Windows files only. The `.deb` package (command `mdb2sql-go-wails-react`, menu
+Debian 13 (trixie), amd64: 1.5.4 has Windows files only. The `.deb` package (command `mdb2sql-go-wails-react`, menu
 entry) and the `.zip` folder are in release `go_wails_react-v1.4.2`, or build them with
 `go_wails_react\build_debian_amd64_wsl.ps1`.
 
@@ -58,14 +59,17 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
   it back inside those limits. Dragging its right edge changes the width, from 160 px to half the window (at least 262 px), until
   another file opens; the width is not saved.
 - Right, three tabs:
-  - Data: the first rows of the table (Rows: 100, 500 or 1000). "Search the whole table" keeps the rows with
+  - Data: the first rows of the table (Rows: 50, 100, 500, 1000, or Fit to window: the rows that fit whole in the
+    grid, following its height). The empty search box says where it looks ("Search the current table <table>" or
+    "Search all tables"). The search keeps the rows with
     one cell containing every word typed, in any order, ignoring case and accents, over the whole table in the
     database: `tension de campo` finds "EXCITACION TENSION DE CAMPO" even beyond the first rows; there is no
     fuzzy match (`tensao` does not find "TENSION"). It runs after a 300 ms pause in typing (Enter: at once).
     Beside it, Current table | All tables: All tables lists the tables with matching rows (same rule) as
     `table (n)`; a click opens that table with the same search and no value filters, and a curved arrow inside the
     search box (left of its x) goes back to that list while the table stays in Current table with that term (another
-    term, scope or file, F5 or Close take the arrow away). The default is All tables
+    term, scope or file, F5 or Close take the arrow away). Another table chosen in the table list keeps the term of the
+    box. The default is All tables
     (Settings > Default search scope changes it). Opening another file empties the search and the table list filter
     and returns to that default. The Advanced Search has its own default (Settings > Preferences...), All tables at first.
   - Schema: column names, types and nullability (Yes/No).
@@ -104,7 +108,7 @@ Menus (every button has a menu item):
   CSV, SQLite or DuckDB). All with progress and Cancel; a failed export leaves no half file.
 - Edit: Copy value Ctrl+C, Copy row, Copy row with header, Copy the whole log, Search Ctrl+F, Filter
   by this value, Clear filters, Mark or unmark row (Space), Unmark all rows.
-- View: Data, Schema, SQL, Advanced Search, Rows (100/500/1000), Columns, Search in (This
+- View: Data, Schema, SQL, Advanced Search, Rows (50/100/500/1000/Fit to window), Columns, Search in (This
   table, All tables), Only marked rows, Go to the table list, Favorite or unfavorite table Ctrl+D, Run SQL
   (Ctrl+Enter in the SQL box), Templates..., Search terms (Enter in the terms box), Log.
 
@@ -113,11 +117,11 @@ table. Favorites come first in the list, in alphabetical order ignoring case, wi
 kept by name while the program is open (also for another file), never saved.
 - Settings: Theme, Language, Default search scope, Term matching (Exact, Contains), Show NULL, Preferences...
   (a window with the tabs General, the same settings as this menu, and Advanced Search, the saved defaults). General
-  also has "Default folder to open databases" with Choose...: File > Open starts there (Downloads when empty).
+  also has the default Rows (100 when nothing is saved) and "Default folder to open databases" with Choose...: File > Open starts there (Downloads when empty).
 - Help: About mdb2sql.
 
 An Access file is converted to a SQLite file in the temporary folder. Close, another file and Reopen leave it
-without a question (the Log says it was discarded); exiting with it not saved asks: Save | Back, Exit. Exiting
+without a question (the Log says it was discarded); exiting with it not saved asks (title "Exit"): Save | Back, Exit. Exiting
 during an export asks Back or Exit (Exit cancels the export). The SQL tab only reads: a command that would write
 is refused before it runs.
 
@@ -130,10 +134,11 @@ on top of the grid, in table order, on every page, whatever the search or filter
 only them. A row is told apart by the engine's rowid (DuckDB and SQLite tables, Access converted to SQLite); a view
 has none: there all the values of the row count, so equal rows are marked together.
 
-Advanced Search tab: one line above the box: "Search terms", Exact | Contains (the mode of this search, the same as
-in Preferences...) and, at the right, "One term per line; Ctrl+Enter new line" and a ? that opens "How the search
-compares" (the examples and the rules); the empty box shows the rule and 3 examples of each mode, the chosen one on
-top. Type or paste the terms (for example an Excel column); a line with spaces is one term. Each term is searched in
+Advanced Search tab: one line above the box: "Search terms" in a frame as high as Exact | Contains (the mode of this
+search, the same as in Preferences...) and, at the right, "One term per line; Ctrl+Enter new line" and a ? in a circle
+that opens "How the search compares" (the rules and the examples); the empty box shows the two modes side by side, the
+chosen one on the left, each with its rule and 3 example terms, with two cells each one finds and two it does not
+find. Type or paste the terms (for example an Excel column); a line with spaces is one term. Each term is searched in
 every column of this table or of all tables, the whole cell (Exact) or inside it (Contains), ignoring case, accents
 and the spaces at the ends. In Exact a term
 that reads as a number also finds the numeric columns (by the schema) with that value; a text column compares as text.
@@ -197,7 +202,7 @@ come with GTK, so the X server is the only part that can be missing.
   above 15 significant digits lose precision in Excel.
 - Messages that come from the database engines themselves (an error in a SQL typed in the SQL tab) stay in
   English.
-- Arch, macOS and BSD builds are not offered in 1.5.3.
+- Arch, macOS and BSD builds are not offered in 1.5.4.
 
 ---
 

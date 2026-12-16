@@ -57,17 +57,17 @@ O 1o build demora (translate-c de duckdb.h e cimgui.h, C++ do Dear ImGui, compre
 4. ONDE FICA CADA PRODUTO
 -------------------------
 Windows - dist\w11\amd64\
-  mdb2sql-<versao>-w11-amd64-zig-imgui.exe             executavel unico (extrai para %LOCALAPPDATA%\mdb2sql\)
-  mdb2sql-<versao>-w11-amd64-zig-imgui.zip             pasta do app: mdb2sql-zig.exe, duckdb.dll,
+  mdb2sql-<versao>-<commit>-w11-amd64-zig-imgui.exe    executavel unico (extrai para %LOCALAPPDATA%\mdb2sql\)
+  mdb2sql-<versao>-<commit>-w11-amd64-zig-imgui.zip    pasta do app: mdb2sql-zig.exe, duckdb.dll,
                                                        sqlite_scanner.duckdb_extension, mdbtools\, README.md, LICENSE
-  mdb2sql-<versao>-w11-amd64-zig-imgui-installer.exe   instalador NSIS por usuario (sem administrador), /S [/D=pasta]
+  mdb2sql-<versao>-<commit>-w11-amd64-zig-imgui-installer.exe  instalador NSIS por usuario (sem administrador), /S [/D=pasta]
 Debian - dist/debian/amd64/
-  mdb2sql-<versao>-debian-amd64-zig-imgui.deb          /usr/lib/mdb2sql-zig-imgui/ (programa, libduckdb.so, extensao,
+  mdb2sql-<versao>-<commit>-debian-amd64-zig-imgui.deb  /usr/lib/mdb2sql-zig-imgui/ (programa, libduckdb.so, extensao,
                                                        mdbtools/), comando /usr/bin/mdb2sql-zig, menu e icone;
                                                        Depends: as bibliotecas ligadas (dpkg-shlibdeps) e as que o
                                                        programa carrega: libgl1, libx11-6, libxrandr2, libxinerama1,
                                                        libxcursor1, libxi6, zenity, xdg-utils, fonts-dejavu-core
-  mdb2sql-<versao>-debian-amd64-zig-imgui.zip          pasta do app (mdb2sql-zig-imgui/), mesmos arquivos
+  mdb2sql-<versao>-<commit>-debian-amd64-zig-imgui.zip  pasta do app (mdb2sql-zig-imgui/), mesmos arquivos
   SHA256SUMS.txt
 
 
