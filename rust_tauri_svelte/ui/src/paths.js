@@ -11,7 +11,7 @@ export const typedPath = (text) => text.trim().replace(/^"+|"+$/g, '');
 // o mesmo arquivo pelo texto do caminho (o arquivo aberto de novo e o F5), como Python, Go e Zig: no Windows sem caixa
 // e com / igual a \, nos outros sistemas exato (revisao 16/12: c:/d/a.db e C:\D\A.db comecavam limpos; PR 35: vale o
 // sistema, nao o formato do caminho, como nas outras 3)
-const windowsForm = (p) => p.replace(/\//g, '\\').toLowerCase();
+const windowsForm = (p) => p.replaceAll('/', '\\').toLowerCase();
 export const samePath = (a, b, windows = /Windows/.test(globalThis.navigator?.userAgent ?? '')) =>
   windows ? windowsForm(a) === windowsForm(b) : a === b;
 

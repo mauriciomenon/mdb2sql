@@ -24,7 +24,7 @@ export function useTable(app: WithSql) {
   // without value filters; the open table keeps its hidden columns and widths, as Python, Rust and Zig (review 15/12)
   function openHit(table: string) {
     setScope('table');
-    loadTable(table, limit, table === shownTable && table === selectedTable ? [] : undefined, tableSearch);
+    void loadTable(table, limit, table === shownTable && table === selectedTable ? [] : undefined, tableSearch); // errors handled inside
   }
   // keep = filtros a manter (mesma tabela: novo limite ou filtro); sem keep e outra tabela: filtros e colunas ocultas
   // zeram. find = pesquisa da aba Data, feita no banco sobre a tabela inteira. pageNo = pagina de rowLimit linhas
@@ -137,7 +137,7 @@ export function useTable(app: WithSql) {
   useEffect(() => {
     if (limit !== FIT_ROWS || view !== 'data' || searchAll || !shownTable) return;
     const fit = pageRows(FIT_ROWS, rowsArea('table'));
-    if (fit !== askedRows.current) loadTable(shownTable, FIT_ROWS, filters, shownFind, Math.floor((page * shownRows) / fit));
+    if (fit !== askedRows.current) void loadTable(shownTable, FIT_ROWS, filters, shownFind, Math.floor((page * shownRows) / fit));
   }, [fitTick]);
   // marked rows (standard item 31): the marks of the table on screen; Go returns those rows in table order
   const tableMarks = marks[shownTable];

@@ -225,7 +225,7 @@ export const typedPath = (text: string) => text.trim().replace(/^"+|"+$/g, '');
 // The same file by its path text (the file already open is F5), as Python, Zig and Go SamePath: on Windows without case
 // and with / as \, elsewhere exact (review 16/12: c:/d/a.db against C:\D\A.db started clean; PR 35: the system decides,
 // not the shape of the path, as the other 3)
-const windowsForm = (p: string) => p.replace(/\//g, '\\').toLowerCase();
+const windowsForm = (p: string) => p.replaceAll('/', '\\').toLowerCase();
 export const samePath = (a: string, b: string, windows = /Windows/.test(globalThis.navigator?.userAgent ?? '')) =>
   windows ? windowsForm(a) === windowsForm(b) : a === b;
 
