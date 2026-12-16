@@ -237,15 +237,18 @@ function App() {
 
   // the rows of the table chosen in the Terms list (its own columns, each row once), limited as in the Data tab (Rows);
   // the grid on screen stays until they arrive and the wait shows only after 1 s, as the Data tab, Python and Zig
+  // key: the grid of this search and table. Another Rows keeps it (its hidden columns and widths stay, audit 15/12);
+  // another table asked for, even A again before B arrives, gets a new one, as Zig (review 15/12)
+  const termKey = useRef<{ res: unknown; table: string; key: object }>({ res: null, table: '', key: {} });
   useEffect(() => {
     const req = ++termGridReq.current;
     setTermsWaiting((w) => (w && termsRes ? termsTable : '')); // a wait on screen takes the new name; no search, none
     if (!termsRes || !termsTable) return setTermGrid(null);
+    if (termKey.current.res !== termsRes || termKey.current.table !== termsTable) termKey.current = { res: termsRes, table: termsTable, key: {} };
+    const { key } = termKey.current;
     const wait = setTimeout(() => setTermsWaiting(termsTable), 1000);
     Promise.resolve(window.go?.main?.App?.TermRows?.(termsTable, termsRes.res.terms, termsRes.contains, limit))
-      // key: the same search and table again (another Rows) is the same grid: its hidden columns and widths stay (audit 15/12)
-      .then((r) => req === termGridReq.current && r && setTermGrid((old) => ({ ...r, table: termsTable, columns: r.columns ?? [], rows: r.rows ?? [],
-        res: termsRes, key: old && old.res === termsRes && old.table === termsTable ? old.key : {} })))
+      .then((r) => req === termGridReq.current && r && setTermGrid({ ...r, table: termsTable, columns: r.columns ?? [], rows: r.rows ?? [], res: termsRes, key }))
       .catch((err) => req === termGridReq.current && fail(err))
       .finally(() => req === termGridReq.current && (clearTimeout(wait), setTermsWaiting('')));
     return () => clearTimeout(wait);

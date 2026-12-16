@@ -1144,6 +1144,25 @@ test('another Rows keeps the hidden columns of the Advanced Search grid', async 
   expect(count('terms_rows')).toBe(loads);
 });
 
+// revisao 15/12 (A35): A, B e A de novo antes de B chegar: a grade da Pesquisa Avancada de A comeca de novo, como o Zig
+test('Advanced Search: another table and the first again before it arrives: the first starts over', async () => {
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }, { ord: 1, table: 'BETA', count: 1 }];
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  const ths = () => [...document.querySelectorAll('.terms-grid th[data-c]')];
+  const termHeads = () => ths().map((th) => th.textContent.replace(th.querySelector('.arrow-place.off')?.textContent ?? '', '').trim());
+  await waitFor(() => expect(termHeads()).toEqual(['ID', 'NAME']));
+  await fireEvent.contextMenu(ths()[1]), await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+  const rowsOf = backend.terms_rows;
+  backend.terms_rows = (args) => (args.table === 'BETA' ? hold('beta')() : rowsOf(args));
+  await fireEvent.click(screen.getByRole('button', { name: /^BETA/ }));
+  await fireEvent.click(screen.getByRole('button', { name: /^ALPHA/ }));
+  await settle();
+  expect(termHeads()).toEqual(['ID', 'NAME']);
+});
+
 // revisao 15/12 (Codex): Linhas trocado duas vezes; a resposta antiga chegando por ultimo nao troca a grade da nova
 test('Advanced Search grid: an older Rows answer that arrives last does not replace the newer one', async () => {
   backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];

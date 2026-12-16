@@ -7,6 +7,8 @@ import { resolveContext, rowsToTsv, sqlTemplate, termsOutcome, withTemplate } fr
 
 export function attachSearch(s) {
   let termsReq = 0; // numero da carga da grade da aba Termos que vale para a espera
+  // a grade da tabela pedida: outro Linhas fica com ela; outra tabela, ate A de novo antes de B chegar, ganha outra (Zig)
+  let termsGridKey = {};
   // menu da celula da aba Termos, depois de copiar: todas as linhas achadas da tabela e o relatorio
   let termsExtra = $derived([
     { label: s.t('terms.copyHits'), run: s.copyTermHits },
@@ -124,7 +126,9 @@ export function attachSearch(s) {
   // linhas achadas da tabela escolhida: a coluna Termo e as colunas da tabela, ate o limite de linhas
   // a grade na tela fica ate as linhas chegarem; a espera so depois de 1 s, como na aba Dados, no Python e no Zig
   async function openTermsTable(table) {
+    if (table !== s.termsTable) termsGridKey = {}; // revisao 15/12 (A35)
     s.termsTable = table;
+    const key = termsGridKey;
     const [run, req] = [s.termsRun, ++termsReq];
     if (s.termsWaiting) s.termsWaiting = table;
     const wait = setTimeout(() => req === termsReq && run === s.termsRun && (s.termsWaiting = table), 1000);
@@ -133,8 +137,7 @@ export function attachSearch(s) {
       // key: a mesma pesquisa e tabela de novo (outro Linhas) e a mesma grade: ficam as ocultas e as larguras (auditoria 15/12)
       // so a ultima carga vale: com Linhas trocado duas vezes, a resposta antiga chegando depois nao volta a grade
       // (revisao 15/12; Python, Go e Zig ja descartavam)
-      const old = s.termsPage;
-      if (req === termsReq && run === s.termsRun && table === s.termsTable) s.termsPage = { ...page, table, run, key: old?.run === run && old.table === table ? old.key : {} };
+      if (req === termsReq && run === s.termsRun && table === s.termsTable) s.termsPage = { ...page, table, run, key };
     } catch (err) {
       if (req === termsReq && run === s.termsRun) s.showError(err, 'status.error');
     } finally {

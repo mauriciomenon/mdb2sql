@@ -274,6 +274,28 @@ describe('App IPC flow', () => {
     expect([header('ID')?.textContent, header('NAME')]).toEqual([expect.stringContaining('ID'), null]);
   });
 
+  // review 15/12 (A35): table A, B and A again before B arrives: the Advanced Search grid of A starts over, as Zig
+  it('the Advanced Search table, another one and the first again before it arrives: the first starts over', async () => {
+    const tables2 = [{ table: 'RANGER_SOSTAT', rows: 1 }, { table: 'RANGER_SOGEN', rows: 1 }];
+    const res = { terms: ['a'], repeated: 0, notFound: [], hits: tables2.map((h) => ({ term: 'a', ...h })), tables: tables2 };
+    const TermRows = vi.fn((table) => (table === 'RANGER_SOGEN' ? new Promise(() => {}) : Promise.resolve({ columns: ['ID', 'NAME'], rows: [{ ID: 1, NAME: 'a' }], more: false })));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchTerms: vi.fn(async () => res), TermRows } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+    fireEvent.change(screen.getByLabelText('Advanced Search'), { target: { value: 'a' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    const header = (name) => screen.queryByRole('columnheader', { name });
+    await waitFor(() => expect(header('NAME')).toBeInTheDocument());
+    fireEvent.contextMenu(header('NAME')); fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+    const hit = (name) => within(document.querySelector('.hits')).getByRole('button', { name });
+    fireEvent.click(hit(/^RANGER_SOGEN/));
+    fireEvent.click(hit(/^RANGER_SOSTAT/));
+    await waitFor(() => expect(TermRows).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(header('NAME')).toBeInTheDocument());
+  });
+
   // standard items 20 and 28: the shortcuts of the menus
   // audit 1.5.1: F5 (the same file again) keeps the open table and its Data search, as Python (it went back to the first
   // table with nothing searched); another file starts clean
