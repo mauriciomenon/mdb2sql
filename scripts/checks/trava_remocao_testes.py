@@ -37,6 +37,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 DEFAULT_APPROVALS = "docs/development/approved-test-removals.md"
@@ -321,13 +322,30 @@ def find_removals(
     received = {
         new: {(language(new), name) for name in after - before} for (_old, new), (before, after) in names.items() if new
     }
+    # 2026-12-16 (mdb2sql PR 35): files joined by moves share one pool. In a chain A -> B -> C the net gain of B hid
+    # what it received from A (it also sent tests to C), and A's moved asserts counted as lost
+    group: dict[str, str] = {}
+
+    def root(path: str) -> str:
+        while group.get(path, path) != path:
+            path = group[path]
+        return path
+
+    for (old, new), (before, after) in names.items():
+        if old and new:
+            group[root(new)] = root(old)  # a renamed file is one file
+        if old:
+            gone = {(language(old), name) for name in before - after}
+            for receiver, got in received.items():
+                if got & gone:
+                    group[root(receiver)] = root(old)
     gained: dict[str, int] = {}
-    for (old, new), _names in names.items():
+    for old, new in names:
         if new and received[new] & moved_out:
             delta = assert_count(new, head_files.get(new, "")) - (
                 assert_count(old, base_files.get(old, "")) if old else 0
             )
-            gained[new] = max(0, delta)
+            gained[root(new)] = gained.get(root(new), 0) + max(0, delta)
     problems = []
     for old, new in pairs:
         if only is not None and only not in (old, new):
@@ -341,11 +359,9 @@ def find_removals(
             continue
         lost = assert_count(old, base_files.get(old, "")) - (assert_count(new, head_files.get(new, "")) if new else 0)
         if lost > 0 and removed and all((language(old), name) in moved_in for name in removed):
-            gone = {(language(old), name) for name in removed}
-            for receiver in (path for path, got in received.items() if got & gone):
-                paid = min(lost, gained.get(receiver, 0))
-                gained[receiver] = gained.get(receiver, 0) - paid
-                lost -= paid
+            paid = min(lost, gained.get(root(old), 0))
+            gained[root(old)] = gained.get(root(old), 0) - paid
+            lost -= paid
         if lost > 0 and not is_approved(old, approvals) and not is_approved(new or old, approvals):
             problems.append(f"{lost} assert(s) a menos em {new or old}")
     return problems
@@ -366,14 +382,35 @@ def proposed_text(tool: str, tool_input: dict, current: str) -> str | None:
     return text
 
 
+def repo_path(file: Path) -> tuple[Path, str] | None:
+    """The git top level of a file and the file path inside it; None outside a git repository."""
+    top = subprocess.run(
+        ["git", "-C", str(file.parent), "rev-parse", "--show-toplevel"], check=False, capture_output=True, text=True
+    )
+    if top.returncode != 0:
+        return None
+    root = Path(top.stdout.strip()).resolve()
+    try:
+        return root, file.resolve().relative_to(root).as_posix()
+    except ValueError:
+        return None
+
+
 def hook_edits_test_file(raw: bytes) -> bool:
-    """Whether a hook payload asks to edit a test file; False when the payload cannot be read."""
+    """Whether a hook payload asks to edit a test file; False when the payload cannot be read. Never raises."""
     try:
         tool_input = json.loads(raw.decode("utf-8")).get("tool_input") or {}
         # a Windows path read on Linux (CI, WSL) keeps its backslashes in Path.as_posix(): turn them by hand
-        return is_test_file(str(tool_input.get("file_path") or "").replace("\\", "/"))
+        path = str(tool_input.get("file_path") or "").replace("\\", "/")
     except (ValueError, AttributeError):
         return False
+    # 2026-12-16 (review of 2026-12-15): the path counts from the repository root, as in hook(), so a repository
+    # inside a folder named tests/ is not all test files; when git cannot say, the whole path counts.
+    try:
+        located = repo_path(Path(path)) if path else None
+    except (OSError, RuntimeError, ValueError):
+        located = None
+    return is_test_file(located[1] if located else path)
 
 
 def hook(raw: bytes) -> int:
@@ -382,16 +419,10 @@ def hook(raw: bytes) -> int:
     if tool not in HOOK_TOOLS or not tool_input.get("file_path"):
         return 0
     file = Path(tool_input["file_path"])
-    top = subprocess.run(
-        ["git", "-C", str(file.parent), "rev-parse", "--show-toplevel"], check=False, capture_output=True, text=True
-    )
-    if top.returncode != 0:
+    located = repo_path(file)
+    if located is None:
         return 0  # outside a git repository there is no HEAD to compare with
-    root = Path(top.stdout.strip()).resolve()
-    try:
-        rel = file.resolve().relative_to(root).as_posix()
-    except ValueError:
-        return 0
+    root, rel = located
     if not is_test_file(rel):
         return 0
     after = proposed_text(tool, tool_input, file_on_disk(str(file)))
@@ -520,6 +551,17 @@ def self_test() -> None:
     assert hook_edits_test_file(json.dumps({"tool_input": {"file_path": "C:\\r\\tests\\a.cpp"}}).encode())
     assert not hook_edits_test_file(json.dumps({"tool_input": {"file_path": "C:\\r\\src\\a.cpp"}}).encode())
     assert not hook_edits_test_file(b"not json") and not hook_edits_test_file(b"[]")
+    # 2026-12-16: inside a repository the path counts from its root, so a repository under a tests/ folder is not all tests
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        repo = Path(tmp, "tests", "repo")
+        for folder in ("src", "tests"):
+            (repo / folder).mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+
+        def payload(name: str) -> bytes:
+            return json.dumps({"tool_input": {"file_path": str(repo / name)}}).encode()
+
+        assert not hook_edits_test_file(payload("src/a.cpp")) and hook_edits_test_file(payload("tests/b.cpp"))
     crlf_edit = {**edit, "old_string": edit["old_string"].replace("\n", "\r\n")}
     assert proposed_text("Edit", crlf_edit, before) == after
     other_file = find_removals(
@@ -561,6 +603,14 @@ def self_test() -> None:
         "",
     )
     assert two_moves == ["1 assert(s) a menos em tests/e.cpp"], two_moves
+    # 2026-12-16: a chain A -> B -> C moves every assert; B received t and sent v, so its net change is negative
+    chain = find_removals(
+        {"tests/a.cpp": case_t, "tests/b.cpp": case_v},
+        {"tests/a.cpp": "", "tests/b.cpp": case_t, "tests/c.cpp": case_v},
+        [("tests/a.cpp", "tests/a.cpp"), ("tests/b.cpp", "tests/b.cpp"), ("", "tests/c.cpp")],
+        "",
+    )
+    assert chain == [], chain
     # a lambda "};" inside a slot body does not end the slots section
     lambda_slots = (
         "class T : public QObject {\n  private slots:\n    void a() {\n        auto f = [] {\n"

@@ -40,8 +40,9 @@ fi
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
 source_id=$(git describe --tags --always --long 2>/dev/null || git rev-parse --short HEAD)
 MDB2SQL_COMMIT=$(git rev-parse HEAD)
-MDB2SQL_BUILD_DATE=$(date +%F)  # local, como Go, Python e Zig (revisao 16/12: era a data do commit)
 MDB2SQL_BUILD_TIME=$(date +%Y-%m-%dT%H:%M)  # ao lado do nome no Sobre (dono 15/12)
+# local, como Go, Python e Zig (revisao 16/12: era a data do commit); a mesma leitura do relogio que a hora (PR 35)
+MDB2SQL_BUILD_DATE=${MDB2SQL_BUILD_TIME%%T*}
 export MDB2SQL_COMMIT MDB2SQL_BUILD_DATE MDB2SQL_BUILD_TIME
 echo "Source: $source_id  versao $version  commit $MDB2SQL_COMMIT ($MDB2SQL_BUILD_DATE)"
 

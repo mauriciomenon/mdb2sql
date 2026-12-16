@@ -98,8 +98,8 @@ source_id=$(git describe --tags --always --long 2>/dev/null || git rev-parse --s
 version=$(sed -n 's/.*"productVersion": "\(.*\)".*/\1/p' wails.json)
 build_number=$(git rev-list --count HEAD)
 build_commit=$(git rev-parse HEAD)
-build_date=$(date +%F)  # local, como a hora ao lado do nome e o build do Windows (revisao 15/12: UTC trocava o dia a noite)
-build_time=$(date +%Y-%m-%dT%H:%M)  # ao lado do nome no Sobre (dono 15/12)
+build_time=$(date +%Y-%m-%dT%H:%M)  # ao lado do nome no Sobre (dono 15/12); local (revisao 15/12: UTC trocava o dia a noite)
+build_date=${build_time%%T*}  # a mesma leitura do relogio: perto da meia-noite, data e hora do mesmo dia (PR 35)
 echo "Source: $source_id  versao $version  build $build_number ($build_date)  $(go version)"
 
 # webkit2_41: Debian 13 has only WebKitGTK 4.1

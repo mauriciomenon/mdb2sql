@@ -10,6 +10,7 @@ $version = (Select-String -Path build.zig.zon -Pattern '\.version = "(.+)"').Mat
 # o commit (12 digitos) no nome, como o SSA C++: cada build tem o seu nome e um exe aberto nao trava o novo (dono 16/12)
 $commit = "$(git rev-parse --short=12 HEAD)".Trim()
 if ($LASTEXITCODE -or -not $commit) { throw 'commit do git nao encontrado' }
+if (git status --porcelain) { $commit += '-dirty' }  # arvore com alteracao: o nome nao e so o commit (PR 35)
 $name = "mdb2sql-$version-$commit-w11-amd64-zig-imgui"
 $makensis = Get-ChildItem .tools\nsis-*\makensis.exe -ErrorAction Ignore | Select-Object -First 1 -ExpandProperty FullName
 if (-not $makensis) { throw 'NSIS nao encontrado: rode scripts\setup_tools.ps1' }
@@ -34,6 +35,8 @@ if ($LASTEXITCODE) { throw "makensis falhou ($LASTEXITCODE)" }
 Remove-Item -Recurse -Force $app # o zip e o instalador ja levam a pasta
 
 Remove-Item -Recurse -Force $out -ErrorAction Ignore
+# um exe aberto em dist\w11\amd64 impede a troca: Move-Item poria o novo dentro do velho, sem erro (PR 35)
+if (Test-Path $out) { throw "nao consegui apagar $out (um exe dele aberto?); os produtos novos estao em $stage" }
 Move-Item $stage $out
 "Source: $(git describe --tags --always --dirty)"
 Get-ChildItem $out -File | Select-Object Name, Length

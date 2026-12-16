@@ -8,6 +8,7 @@ $version = (Get-Content wails.json -Raw | ConvertFrom-Json).info.productVersion
 # o commit (12 digitos) no nome, como o SSA C++: cada build tem o seu nome e um exe aberto nao trava o novo (dono 16/12)
 $commit = "$(git rev-parse --short=12 HEAD)".Trim()
 if ($LASTEXITCODE -or -not $commit) { throw 'commit do git nao encontrado' }
+if (git status --porcelain) { $commit += '-dirty' }  # arvore com alteracao: o nome nao e so o commit (PR 35)
 $name = "mdb2sql-$version-$commit-w11-amd64-go-wails-react"
 
 $stage = Join-Path $Root 'dist\.stage'
@@ -41,6 +42,8 @@ Remove-Item -Recurse -Force (Join-Path $stage 'zip')
 Copy-Item build\bin\mdb2sql-amd64-installer.exe (Join-Path $stage "$name-installer.exe")
 
 Remove-Item -Recurse -Force $out -ErrorAction Ignore
+# um exe aberto em dist\w11\amd64 impede a troca: Move-Item poria o novo dentro do velho, sem erro (PR 35)
+if (Test-Path $out) { throw "nao consegui apagar $out (um exe dele aberto?); os produtos novos estao em $stage" }
 Move-Item $stage $out
 "Source: $(git describe --tags --always --dirty)"
 Get-ChildItem $out | Select-Object FullName, Length

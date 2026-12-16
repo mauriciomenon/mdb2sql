@@ -7,8 +7,9 @@ $number = (git rev-list --count HEAD 2>$null)
 if ($LASTEXITCODE -or -not $number) { $number = '' }
 $commit = (git rev-parse HEAD 2>$null)
 if ($LASTEXITCODE -or -not $commit) { $commit = '' } # fora de um clone git: "dev" no Sobre
-$date = Get-Date -Format 'yyyy-MM-dd'
-$time = Get-Date -Format 'yyyy-MM-ddTHH:mm'  # ao lado do nome no Sobre (dono 15/12)
+$now = Get-Date  # uma leitura do relogio: perto da meia-noite, data e hora do mesmo dia (PR 35)
+$date = $now.ToString('yyyy-MM-dd')
+$time = $now.ToString('yyyy-MM-ddTHH:mm')  # ao lado do nome no Sobre (dono 15/12)
 "Build $number ($date) commit $commit"
 
 & $zig build install onefile -Doptimize=ReleaseSafe "-Dbuild_number=$number" "-Dbuild_date=$date" "-Dbuild_time=$time" "-Dcommit=$commit"

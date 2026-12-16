@@ -22,8 +22,9 @@ $buildNumber = git rev-list --count HEAD
 if ($LASTEXITCODE) { throw 'git rev-list falhou' }
 $buildCommit = git rev-parse HEAD
 if ($LASTEXITCODE) { throw 'git rev-parse falhou' }
-$buildDate = Get-Date -Format 'yyyy-MM-dd'
-$buildTime = Get-Date -Format 'yyyy-MM-ddTHH:mm'  # ao lado do nome no Sobre (dono 15/12)
+$now = Get-Date  # uma leitura do relogio: perto da meia-noite, data e hora do mesmo dia (PR 35)
+$buildDate = $now.ToString('yyyy-MM-dd')
+$buildTime = $now.ToString('yyyy-MM-ddTHH:mm')  # ao lado do nome no Sobre (dono 15/12)
 "build $buildNumber, commit $buildCommit ($buildDate)"
 
 # -trimpath tira do exe os caminhos da maquina de build (pasta do usuario, cache de modulos); -nsis gera o instalador
