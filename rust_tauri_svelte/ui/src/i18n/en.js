@@ -116,6 +116,7 @@ export default {
   'tabs.sql': 'SQL',
   'tabs.terms': 'Advanced Search',
   'limit.label': 'Rows',
+  'limit.fit': 'Fit to window',
 
   'terms.hint': 'Paste from Excel or type one per line (matches any term across all columns):\nABC-123\nJane Smith\n1045.50',
   'terms.mode': '{lines} · {match} · {scope}',
@@ -132,6 +133,7 @@ export default {
   'terms.ignoreDash': 'Ignore lines with only "-"',
   'prefs.title': 'Preferences',
   'prefs.general': 'General',
+  'prefs.rows': 'Default rows',
   'prefs.defaultDir': 'Default folder to open databases',
   'prefs.choose': 'Choose...',
   'terms.summary': '{found} of {total} {total|term|terms} found: {rows} {rows|row|rows} in {tables} {tables|table|tables}',

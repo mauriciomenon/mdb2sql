@@ -137,6 +137,7 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     // 1.5.0: Modelos... da aba SQL e os textos da Pesquisa Avancada (SPEC_142 itens 1 e 2)
     ['terms.label', 'terms.label'], ['terms.hint', 'terms.hint'],
     ...['templates', 'tpl.preview', 'tpl.filter', 'tpl.sort', 'tpl.count', 'tpl.duplicates', 'tpl.distinct', 'tpl.empty', 'tpl.wordTable', 'tpl.wordColumn', 'tpl.wordText', 'tpl.wordEmpty'].map((k) => [`sql.${k}`, `sql.${k}`]),
+    ['limit.fit', 'rows.fit'], ['prefs.rows', 'prefs.rows'], // 1.5.4 (dono 15/12): Ajustar a janela e Linhas padrao
   ];
   // [chave daqui, valores, chave do Go, argumentos do Go]
   const filled = [

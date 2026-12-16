@@ -376,7 +376,8 @@ test('structure caps: source total, test total and the two main files', () => {
   const BASE = { source: 10149, tests: 6806, 'src/main.rs': 875, 'ui/src/App.svelte': 286 }; // 1.5.4: a contagem do fecho da 1.5.3 (f656dfd)
   // e o que os consertos da revisao do PR 35 somaram aos testes (falha da tabela da tela; samePath pelo sistema: 15) e
   // a Pesquisa Avancada sem acentos (pedido 98 do dono: 23)
-  const MORE = { tests: 15 + 23 };
+  // e Linhas 50 e Ajustar a janela (A9 do dono 15/12: 85, os testes dele e esta linha)
+  const MORE = { tests: 15 + 23 + 85 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

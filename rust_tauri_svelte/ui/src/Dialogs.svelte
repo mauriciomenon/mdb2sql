@@ -5,7 +5,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { columnCellWidth, setListed, toggleShown } from './grid.js';
   import { LANGS, describe } from './i18n.js';
-  import { MATCHES, SCOPES, THEMES } from './menus.js';
+  import { FIT_ROWS, MATCHES, ROW_CHOICES, SCOPES, THEMES } from './menus.js';
   import { onKeys, tabKeys } from './keys.js';
   // o icone do app (o mesmo desenho da janela e do exe), no Sobre como no Python
   import appIcon from '../../icons/icon.png';
@@ -146,6 +146,9 @@
             {@render radios(t('settings.language'), LANGS.map(([code, name]) => [code, name]), g.lang, (lang) => setG({ lang }))}
             <hr class="faint" />
             {@render radios(t('settings.searchScope'), SCOPES.map(([id, key]) => [id, t(key)]), g.scope, (scope) => setG({ scope }))}
+            <hr class="faint" />
+            <!-- 1.5.4 (dono 15/12): as Linhas com que o programa abre, a ultima Ajustar a janela (como Python e Go) -->
+            {@render radios(t('prefs.rows'), ROW_CHOICES.map((n) => [n, n === FIT_ROWS ? t('limit.fit') : String(n)]), g.rows, (rows) => setG({ rows }))}
             <hr class="faint" />
             <label><input type="checkbox" checked={g.showNull} onchange={(e) => setG({ showNull: e.currentTarget.checked })} />{t('settings.showNull')}</label>
             <hr class="faint" />

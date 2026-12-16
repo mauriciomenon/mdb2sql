@@ -42,7 +42,7 @@
           <Grid bind:this={grid} bind:selected={cell} table={sqlResult} keep="sql" columns={visibleColumns(sqlResult.columns, hiding.hidden)} actions={hiding} rows={sqlResult.rows} label={t('sql.result')} emptyText={t('sql.noRows')} {t} {nullText} onstatus={showStatus} onerror={showError} />
         {:else}
           <!-- 1.5.3: antes de executar, a moldura vazia da grade, como Python e Go (e a Pesquisa Avancada) -->
-          <div class="grid-frame" aria-hidden="true"></div>
+          <div class="grid-frame" data-rows-area="sql" aria-hidden="true"></div>
         {/if}
 
 <style>

@@ -1,5 +1,6 @@
 // NIVEL BASICO: Logica da grade sem interface: texto para copiar, colunas ocultas, filtros e busca por palavras
 // NIVEL TECNICO: plain module so `node --test` can run it without a browser
+import { FIT_ROWS } from './menus.js';
 
 // por aba (data, schema, sql, terms): { table, widths } da grade dela, guardadas enquanto outra aba esta na tela (a
 // grade sai da pagina)
@@ -96,6 +97,23 @@ export const tablesListWidth = (needed, win) =>
 // numa janela estreita a metade nunca fica abaixo de TABLES_LIST_MIN (a largura com que o arquivo abre; cubic 14/12, as 4)
 export const tablesDragWidth = (w, win) =>
   Math.round(Math.min(Math.max(TABLES_DRAG_MIN, w), Math.max(TABLES_LIST_MIN, win * TABLES_DRAG_MAX)));
+
+// NIVEL BASICO: Linhas de uma pagina (dono 15/12, 1.5.4): as de Linhas ou, em Ajustar a janela, as que cabem inteiras
+// sob os titulos da area da grade `el` (ao menos 1; a ultima pode sair cortada quando a barra de rolagem de baixo
+// aparece). Area fora da tela ou sem medida (o jsdom): `before`, as pedidas antes
+const GRID_HEAD = 28; // px do titulo e de uma linha (Grid.svelte) antes da primeira medida
+const GRID_ROW = 27;
+const GRID_BAR = 5; // px da barra de baixo da grade (app.css ::-webkit-scrollbar), que a moldura vazia ainda nao tem
+// a area da grade da aba Dados, do SQL ou da Pesquisa Avancada ('data', 'sql', 'terms'): a grade ou a moldura vazia
+export const rowsArea = (area) => document.querySelector(`[data-rows-area="${area}"]`);
+export function pageRows(limit, el, before) {
+  if (limit !== FIT_ROWS) return limit;
+  if (!el?.clientHeight) return before;
+  const head = el.querySelector('thead')?.getBoundingClientRect().height || GRID_HEAD;
+  const row = el.querySelector('tbody tr')?.getBoundingClientRect().height || GRID_ROW;
+  const bar = el.classList.contains('grid-frame') ? GRID_BAR : 0;
+  return Math.max(1, Math.floor((el.clientHeight - bar - head) / row));
+}
 
 // NIVEL BASICO: Modelos da aba SQL (1.5.0), o mesmo SQL nas 4 versoes: 7 consultas so de leitura com a tabela aberta
 // {t} e a 1a coluna dela {c}; a chave e a do rotulo no catalogo. CAST(... AS VARCHAR): ILIKE numa coluna numerica da

@@ -64,9 +64,11 @@ const TREE = [
   '  Pesquisa Avançada',
   '  --',
   '  Linhas >',
+  '    50', // 1.5.4 (dono 15/12)
   '    100',
   '    500',
   '    1000',
+  '    Ajustar à janela', // 1.5.4 (dono 15/12)
   '  Colunas',
   '  Pesquisar em >',
   '    Tabela atual',

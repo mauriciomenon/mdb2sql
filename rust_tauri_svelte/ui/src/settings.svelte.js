@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { tick } from 'svelte';
 import { enterIsOk, kept, TABLES_LIST_PAD, TABLES_ROWS_SAMPLE, tablesDragWidth, tablesListWidth } from './grid.js';
-import { THEMES } from './menus.js';
+import { FIT_ROWS, THEMES } from './menus.js';
 
 export function attachSettings(s) {
   // a borda da lista de tabelas: TABLES_DRAG_MIN a TABLES_DRAG_MAX da janela, ate abrir outro arquivo (nada gravado)
@@ -63,6 +63,13 @@ export function attachSettings(s) {
     s.setScope(next);
   }
 
+  // Preferencias > Geral > Linhas padrao (1.5.4): gravada, e as Linhas de agora mudam junto (como Python e Go)
+  function setDefaultRows(rows) {
+    s.defaultRows = rows;
+    s.saveSetting(s.ROWS_KEY, rows === FIT_ROWS ? 'fit' : String(rows));
+    s.setLimit(rows);
+  }
+
   // Settings > Comparacao dos termos: gravada, e passa a valer tambem na pesquisa da aba
   function setDefaultMatch(next) {
     s.openMenu = null;
@@ -82,7 +89,7 @@ export function attachSettings(s) {
     s.openMenu = null;
     const terms = settings ? s.savedPrefs : { match: s.match, scope: s.termsScope, ignoreBlank: s.ignore.blank, ignoreDash: s.ignore.dash };
     if (settings) shownDir = (await invoke('open_dir')) || ''; // a pasta em uso: a escolhida, senao Downloads
-    const general = settings ? { theme: s.themeIndex, lang: s.lang, scope: s.defaultScope, showNull: s.showNull, defaultDir: shownDir } : null;
+    const general = settings ? { theme: s.themeIndex, lang: s.lang, scope: s.defaultScope, rows: s.defaultRows, showNull: s.showNull, defaultDir: shownDir } : null;
     s.prefs = { general, terms, tab: settings && s.tab !== 'terms' ? 'general' : 'terms' };
     tick().then(() => {
       s.prefsDialog.showModal();
@@ -110,6 +117,7 @@ export function attachSettings(s) {
     s.saveSetting(s.TERMS_KEEP_KEY, [!terms.ignoreBlank && 'blank', !terms.ignoreDash && 'dash'].filter(Boolean).join(','));
     if (general.theme !== s.themeIndex) s.setTheme(general.theme);
     if (general.scope !== s.defaultScope) s.setDefaultScope(general.scope);
+    if (general.rows !== s.defaultRows) s.setDefaultRows(general.rows);
     if (general.showNull !== s.showNull) s.setShowNull(general.showNull);
     // so a troca grava (vazio volta a Downloads): sem ela a pasta padrao segue a do sistema
     if (general.defaultDir.trim() !== shownDir) s.saveSetting(s.DEFAULT_DIR_KEY, general.defaultDir.trim());
@@ -122,5 +130,5 @@ export function attachSettings(s) {
     s.saveSetting(s.NULL_KEY, show ? 'on' : 'off');
   }
 
-  Object.assign(s, { setTheme, setLang, setDefaultScope, setDefaultMatch, applyTermPrefs, openPrefs, prefsKey, savePrefs, setShowNull, startNavResize, fitTables });
+  Object.assign(s, { setTheme, setLang, setDefaultScope, setDefaultRows, setDefaultMatch, applyTermPrefs, openPrefs, prefsKey, savePrefs, setShowNull, startNavResize, fitTables });
 }

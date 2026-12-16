@@ -2,6 +2,8 @@
 import { mount, unmount } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 import Grid from './Grid.svelte';
+import { pageRows } from './grid.js';
+import { FIT_ROWS } from './menus.js';
 import './app.css';
 
 let grid = null;
@@ -41,6 +43,27 @@ test('the grid fills its place at any height, with and without the horizontal sc
   }
   window.removeEventListener('error', note);
   expect(errors).toEqual([]);
+});
+
+// dono 15/12 (1.5.4): Ajustar a janela medido de verdade: as linhas pedidas cabem inteiras sob o titulo e uma a mais nao
+// cabe; a moldura vazia da mesma altura (antes do 1o resultado do SQL e da Pesquisa Avancada) da o mesmo numero
+test('Fit to window: the rows asked for fit whole under the title, and the empty frame gives the same count', () => {
+  // as bordas do tema (App.svelte :root): o titulo com 28 px e a linha com 27, como no exe
+  host = Object.assign(document.createElement('div'), { style: "display:flex;flex-direction:column;width:600px;height:403px;font:14px/1.4 'Segoe UI';--border:#d5d9e0;--line:#d8dce2" });
+  document.body.append(host);
+  grid = mount(Grid, { target: host, props: { columns: [{ name: 'ID', type: 'INTEGER' }], rows: Array.from({ length: 40 }, (_, i) => ({ ID: i })), label: 'rows', emptyText: '', t: (key) => key, onstatus() {}, onerror() {}, keep: 'data' } });
+  const box = host.querySelector('[data-rows-area="data"]');
+  const rowBottom = (n) => box.querySelector(`tr[data-r="${n - 1}"]`).getBoundingClientRect().bottom;
+  for (const height of [403, 290, 150]) {
+    host.style.height = `${height}px`;
+    const rows = pageRows(FIT_ROWS, box);
+    const bottom = box.getBoundingClientRect().top + box.clientTop + box.clientHeight;
+    expect([height, rowBottom(rows) <= bottom + 0.5, rowBottom(rows + 1) > bottom]).toEqual([height, true, true]);
+    box.style.display = 'none';
+    const frame = host.appendChild(Object.assign(document.createElement('div'), { className: 'grid-frame' }));
+    expect([height, pageRows(FIT_ROWS, frame)]).toEqual([height, rows]);
+    frame.remove(), (box.style.display = '');
+  }
 });
 
 // dono 10/12: 5 px de cada lado; a seta no respiro da direita do titulo (14 px), a 3 px da linha, sem cobrir o nome

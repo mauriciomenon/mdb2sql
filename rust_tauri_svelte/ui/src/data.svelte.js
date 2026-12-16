@@ -3,16 +3,21 @@
 // e o de antes, com "s." no que e do estado
 import { invoke } from '@tauri-apps/api/core';
 import { tick } from 'svelte';
-import { kept, ROW_ID, toggleMarked, toggleShown, withFilter, withIds } from './grid.js';
+import { kept, pageRows, ROW_ID, rowsArea, toggleMarked, toggleShown, withFilter, withIds } from './grid.js';
+import { DEFAULT_ROWS, FIT_ROWS } from './menus.js';
+import { termsShare } from './state.svelte.js';
+
+const FIT_DELAY_MS = 150; // a altura parada por este tempo: Ajustar a janela mede a grade de novo (como o Go)
 
 export function attachData(s) {
   let loadReq = 0; // numero da carga de tabela que vale para a espera
+  let dataRows = DEFAULT_ROWS; // as linhas pedidas na ultima carga da tabela (Ajustar a janela: medidas entao)
   let leftFor = ''; // a tabela escolhida depois de sair de outra: chega sem as ocultas e larguras de antes
   // (A, B e A de novo antes de B chegar zera como Python, Go e Zig; auditoria 15/12)
   // a tabela da tela com a pesquisa, os filtros, as marcadas, a pagina e a ordem das linhas dela: outra tabela que falha
   // devolve o que o clique nela tirou, como o Zig, que nada muda ate a tabela chegar (revisao 16/12)
   let shown = { table: '', search: '', filters: [], onlyMarked: false, offset: 0, dataSort: null };
-  // Linhas (100, 500, 1000): vale para a aba Dados, o resultado do SQL e a grade da aba Termos
+  // Linhas (50, 100, 500, 1000, Ajustar a janela): vale para a aba Dados, o resultado do SQL e a grade da aba Termos
   function setLimit(next) {
     s.limit = next;
     s.offset = 0;
@@ -45,6 +50,9 @@ export function attachData(s) {
     // outro arquivo ou Fechar no meio (resetTable tira a tabela escolhida): a espera nao aparece sem tabela
     const wait = setTimeout(() => req === loadReq && s.selectedTable === tableName && (s.waiting = tableName), 1000);
     try {
+      // Ajustar a janela: a 1a tabela mede a grade depois de desenhada; fora da aba Dados valem as linhas de antes
+      if (s.limit === FIT_ROWS && !rowsArea('data')) await tick();
+      const rows = (dataRows = pageRows(s.limit, rowsArea('data'), dataRows));
       const asked = s.filters;
       const at = s.offset;
       const words = s.search.trim();
@@ -52,7 +60,7 @@ export function attachData(s) {
       const marked = s.marks.get(tableName);
       const [schema, page, total, matching] = await Promise.all([
         invoke('get_table_schema', { tableName }),
-        invoke('get_table_data', { tableName, limit: s.limit, offset: at, filters: asked, search: words, marked: (marked ?? []).map((row) => row[ROW_ID]), sort: s.dataSort }),
+        invoke('get_table_data', { tableName, limit: rows, offset: at, filters: asked, search: words, marked: (marked ?? []).map((row) => row[ROW_ID]), sort: s.dataSort }),
         invoke('get_row_count', { tableName, filters: [], search: '' }),
         narrowed ? invoke('get_row_count', { tableName, filters: asked, search: words }) : null,
       ]);
@@ -213,11 +221,38 @@ export function attachData(s) {
     await s.openTable(s.selectedTable);
   }
 
-  // paginas da aba Dados (◀ ▶): a pagina anterior ou a seguinte, do tamanho de Linhas, com a mesma pesquisa e filtros
+  // paginas da aba Dados (◀ ▶): a pagina anterior ou a seguinte, do tamanho de Linhas (Ajustar a janela: as linhas que
+  // cabem agora, como o Python), com a mesma pesquisa e filtros
   function goPage(step) {
-    s.offset = Math.max(0, s.offset + step * s.limit);
+    s.offset = Math.max(0, s.offset + step * pageRows(s.limit, rowsArea('data'), dataRows));
     s.openTable(s.selectedTable);
   }
+
+  // Ajustar a janela (dono 15/12, 1.5.4): outra altura da area da grade (janela, Log, linha dos filtros, aba, as caixas
+  // da Pesquisa Avancada) pede a pagina com as linhas que cabem agora, a partir da que tem a 1a linha da tela; a grade da
+  // Pesquisa Avancada tambem (fitTerms); o resultado do SQL mede no Executar. Sem ResizeObserver (Grid.svelte, revisao
+  // 10/12): a janela, o soltar do mouse (a borda do Log) e o estado que muda a altura, como o fitTick do Go
+  let fitTimer;
+  function fitNow() {
+    if (s.limit !== FIT_ROWS) return;
+    const rows = pageRows(FIT_ROWS, rowsArea('data'), dataRows);
+    if (rows !== dataRows && s.columnsOf && s.columnsOf === s.selectedTable) {
+      s.offset = Math.floor(s.shownOffset / rows) * rows;
+      s.openTable(s.selectedTable);
+    }
+    s.fitTerms();
+  }
+  const fitLater = () => (clearTimeout(fitTimer), (fitTimer = setTimeout(fitNow, FIT_DELAY_MS)));
+  $effect(() => {
+    if (s.limit !== FIT_ROWS) return;
+    addEventListener('resize', fitLater);
+    addEventListener('pointerup', fitLater);
+    return () => (clearTimeout(fitTimer), removeEventListener('resize', fitLater), removeEventListener('pointerup', fitLater));
+  });
+  $effect(() => {
+    void [s.tab, s.logOpen, s.filters.length, termsShare.join()];
+    if (s.limit === FIT_ROWS) fitLater();
+  });
 
   // acoes do menu de clique direito da grade da aba Data (cabecalho e celula); o menu nao oculta a ultima visivel
   const gridActions = {

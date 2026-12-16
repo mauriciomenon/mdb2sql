@@ -116,6 +116,7 @@ export default {
   'tabs.sql': 'SQL',
   'tabs.terms': 'Pesquisa Avançada',
   'limit.label': 'Linhas',
+  'limit.fit': 'Ajustar à janela',
 
   'terms.hint': 'Cole do Excel ou digite um por linha (busca qualquer termo em todas as colunas):\nABC-123\nMaria Silva\n1045,50',
   'terms.mode': '{lines} · {match} · {scope}',
@@ -132,6 +133,7 @@ export default {
   'terms.ignoreDash': 'Ignorar linhas só com "-"',
   'prefs.title': 'Preferências',
   'prefs.general': 'Geral',
+  'prefs.rows': 'Linhas padrão',
   'prefs.defaultDir': 'Pasta padrão para abrir bancos',
   'prefs.choose': 'Escolher...',
   'terms.summary':

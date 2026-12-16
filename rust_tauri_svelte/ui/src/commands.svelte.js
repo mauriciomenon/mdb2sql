@@ -4,7 +4,7 @@
 import { tick } from 'svelte';
 import { clipText, SQL_TEMPLATES, toggleFavorite } from './grid.js';
 import { LANGS } from './i18n.js';
-import { EXPORT_MENU, LIMITS, MATCHES, SCOPES, THEMES } from './menus.js';
+import { EXPORT_MENU, MATCHES, ROW_CHOICES, SCOPES, THEMES } from './menus.js';
 import { typedPath } from './paths.js';
 
 export function attachCommands(s) {
@@ -58,7 +58,7 @@ export function attachCommands(s) {
       about: { run: s.showAbout },
     };
     const radio = (id, run, on) => (list[id] = { run, on, radio: true });
-    for (const n of LIMITS) radio(`limit.${n}`, () => s.setLimit(n), s.limit === n);
+    for (const n of ROW_CHOICES) radio(`limit.${n}`, () => s.setLimit(n), s.limit === n);
     // Exibir > Pesquisar em: o escopo da aba na tela (Termos tem o seu)
     for (const [id] of SCOPES) {
       radio(`scope.${id}`, () => (s.tab === 'terms' ? (s.termsScope = id) : s.setScope(id)), (s.tab === 'terms' ? s.termsScope : s.scope) === id);

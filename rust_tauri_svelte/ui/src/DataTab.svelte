@@ -3,7 +3,7 @@
   // achadas em Todas as tabelas) e a linha de baixo com as paginas e "So as marcadas". Tudo estado e acao do App
   import Grid from './Grid.svelte';
   import { filterLabel } from './grid.js';
-  import { LIMITS, SCOPES } from './menus.js';
+  import { FIT_ROWS, ROW_CHOICES, SCOPES } from './menus.js';
 
   let {
     t, fmt, search, onSearch, scope, setScope, limit, setLimit, openColumns, everywhere, showOnly, found, openFound,
@@ -34,8 +34,8 @@
       {#snippet rowLimit()}
         <label for="row-limit">{t('limit.label')}</label>
         <select id="row-limit" value={limit} onchange={(e) => setLimit(Number(e.currentTarget.value))}>
-          {#each LIMITS as option}
-            <option value={option}>{option}</option>
+          {#each ROW_CHOICES as option}
+            <option value={option}>{option === FIT_ROWS ? t('limit.fit') : option}</option>
           {/each}
         </select>
       {/snippet}

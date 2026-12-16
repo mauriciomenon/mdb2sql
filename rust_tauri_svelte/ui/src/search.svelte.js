@@ -3,10 +3,12 @@
 // do estado
 import { invoke } from '@tauri-apps/api/core';
 import { tick } from 'svelte';
-import { resolveContext, rowsToTsv, sqlTemplate, termsOutcome, withTemplate } from './grid.js';
+import { pageRows, resolveContext, rowsArea, rowsToTsv, sqlTemplate, termsOutcome, withTemplate } from './grid.js';
+import { DEFAULT_ROWS, FIT_ROWS } from './menus.js';
 
 export function attachSearch(s) {
   let termsReq = 0; // numero da carga da grade da aba Termos que vale para a espera
+  let termsRows = DEFAULT_ROWS; // as linhas pedidas na ultima carga da grade (Ajustar a janela: fora da tela ficam)
   // a grade da tabela pedida: outro Linhas fica com ela; outra tabela, ate A de novo antes de B chegar, ganha outra (Zig)
   let termsGridKey = {};
   // menu da celula da aba Termos, depois de copiar: todas as linhas achadas da tabela e o relatorio
@@ -22,8 +24,10 @@ export function attachSearch(s) {
     if (!s.sql.trim()) return;
     s.busy = true;
     try {
+      // Ajustar a janela: as linhas que cabem na grade do SQL agora (Exibir > Executar SQL de outra aba: depois de desenhada)
+      if (s.limit === FIT_ROWS && !rowsArea('sql')) await tick();
       const query = s.sql;
-      s.sqlResult = await invoke('run_sql', { sql: query, limit: s.limit });
+      s.sqlResult = await invoke('run_sql', { sql: query, limit: pageRows(s.limit, rowsArea('sql'), DEFAULT_ROWS) });
       s.lastSql = query;
       s.sqlError = '';
       s.log = resolveContext(s.log, 'err.sql');
@@ -133,7 +137,7 @@ export function attachSearch(s) {
     if (s.termsWaiting) s.termsWaiting = table;
     const wait = setTimeout(() => req === termsReq && run === s.termsRun && (s.termsWaiting = table), 1000);
     try {
-      const page = await invoke('terms_rows', { table, limit: s.limit });
+      const page = await invoke('terms_rows', { table, limit: (termsRows = pageRows(s.limit, rowsArea('terms'), termsRows)) });
       // key: a mesma pesquisa e tabela de novo (outro Linhas) e a mesma grade: ficam as ocultas e as larguras (auditoria 15/12)
       // so a ultima carga vale: com Linhas trocado duas vezes, a resposta antiga chegando depois nao volta a grade
       // (revisao 15/12; Python, Go e Zig ja descartavam)
@@ -153,6 +157,12 @@ export function attachSearch(s) {
     }
   }
 
+  // Ajustar a janela (data.svelte.js fitNow): a grade de outra altura pede as linhas que cabem agora; a mesma tabela e a
+  // mesma grade, com as ocultas e as larguras
+  function fitTerms() {
+    if (s.termsTable && s.termsPage && pageRows(s.limit, rowsArea('terms'), termsRows) !== termsRows) s.openTermsTable(s.termsTable);
+  }
+
   // NIVEL BASICO: Copiar as linhas encontradas desta tabela: todas (nao so as da tela), com o cabecalho, separadas por TAB
   // e sem a coluna Termo; colar no Excel da exatamente as linhas achadas
   async function copyTermHits() {
@@ -170,6 +180,6 @@ export function attachSearch(s) {
     if (await s.copyText(list.join('\r\n'))) s.showStatus('terms.copied', { count: s.fmt(list.length) });
   }
 
-  Object.assign(s, { runSql, insertTemplate, dropTerms, clearTerms, termsKeydown, runTerms, termsValues, termsKey, openTermsTable, copyTermHits, copyNotFound });
+  Object.assign(s, { runSql, insertTemplate, dropTerms, clearTerms, termsKeydown, runTerms, termsValues, termsKey, openTermsTable, fitTerms, copyTermHits, copyNotFound });
   Object.defineProperty(s, 'termsExtra', { get: () => termsExtra });
 }

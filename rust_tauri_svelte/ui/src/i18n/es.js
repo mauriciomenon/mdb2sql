@@ -116,6 +116,7 @@ export default {
   'tabs.sql': 'SQL',
   'tabs.terms': 'Búsqueda Avanzada',
   'limit.label': 'Filas',
+  'limit.fit': 'Ajustar a la ventana',
 
   'terms.hint': 'Pegue desde Excel o escriba uno por línea (busca cualquier término en todas las columnas):\nABC-123\nMaría López\n1045,50',
   'terms.mode': '{lines} · {match} · {scope}',
@@ -132,6 +133,7 @@ export default {
   'terms.ignoreDash': 'Ignorar líneas solo con "-"',
   'prefs.title': 'Preferencias',
   'prefs.general': 'General',
+  'prefs.rows': 'Filas predeterminadas',
   'prefs.defaultDir': 'Carpeta predeterminada para abrir bases',
   'prefs.choose': 'Elegir...',
   'terms.summary':

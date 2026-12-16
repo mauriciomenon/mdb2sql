@@ -5,7 +5,15 @@
 // key (100, the name of a language, Ctrl+O) is shown as it is.
 import { LANGS } from './i18n.js';
 
-export const LIMITS = [100, 500, 1000];
+// Linhas (dono 15/12, 1.5.4): 50 / 100 / 500 / 1000 / Ajustar a janela, nesta ordem na lista Linhas, em Exibir > Linhas
+// e em Preferencias > Geral; 100 sem nada gravado. FIT_ROWS (as linhas que cabem inteiras na grade) nunca vai ao
+// backend (grid.js pageRows)
+export const LIMITS = [50, 100, 500, 1000];
+export const FIT_ROWS = 0;
+export const ROW_CHOICES = [...LIMITS, FIT_ROWS];
+export const DEFAULT_ROWS = 100;
+// gravadas como o Go: '50' ... '1000' ou 'fit'; outro valor (ou nada) e o padrao
+export const rowsChoice = (saved) => (saved === 'fit' ? FIT_ROWS : LIMITS.includes(Number(saved)) ? Number(saved) : DEFAULT_ROWS);
 // null devolve a janela (barra de titulo e webview) ao tema do sistema
 export const THEMES = [
   ['theme.system', null],
@@ -82,7 +90,7 @@ export const MENUS = [
       ['tab.sql', 'tabs.sql'],
       ['tab.terms', 'tabs.terms'],
       '-',
-      ['limit', 'limit.label', LIMITS.map((n) => [`limit.${n}`, String(n)])],
+      ['limit', 'limit.label', ROW_CHOICES.map((n) => [`limit.${n}`, n === FIT_ROWS ? 'limit.fit' : String(n)])],
       ['columns', 'columns.button'],
       ['scope', 'scope.label', SCOPES.map(([id, key]) => [`scope.${id}`, key])],
       ['onlyMarked', 'view.onlyMarked'],

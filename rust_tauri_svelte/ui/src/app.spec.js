@@ -2011,6 +2011,54 @@ test('Data pages: range line, previous and next, back to page 1 on every change'
   expect(cell(dataGrid('BETA'), 'stale')).toBeUndefined();
 });
 
+// dono 15/12 (1.5.4): Linhas 50 e Ajustar a janela (as linhas que cabem inteiras na area da grade, seguindo a altura
+// dela, a partir da pagina que tem a 1a linha da tela); o padrao vem de Preferencias > Geral (gravado; 100 sem nada)
+test('Fit to window loads the rows that fit and follows the grid height; the default rows come from Preferences', async () => {
+  const ids = Array.from({ length: 250 }, (_, i) => i + 1);
+  const all = ids.map((id) => ({ ID: id, NAME: `n${id}` }));
+  [backend.get_row_count, backend.get_table_data] = [() => 250, (args) => page(all, ids, args)];
+  let height = 20 + 20 * 7; // o jsdom daqui mede 20 px o titulo e cada linha (getBoundingClientRect acima)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function () { return this.dataset?.rowsArea === 'data' ? height : 0; });
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.rows': '50' };
+  await openApp(/rows 1 to 50 of 250/);
+  await pick('View', 'Rows', 'Fit to window');
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 1 to 7 of 250'));
+  for (const line of ['rows 8 to 14', 'rows 15 to 21']) {
+    await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(tableInfo()).toBe(`ALPHA: ${line} of 250`));
+  }
+  height = 20 + 20 * 12;
+  window.dispatchEvent(new Event('resize'));
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 13 to 24 of 250')); // a pagina com a linha 15
+  await pick('Settings', 'Preferences...');
+  await fireEvent.click(within(dialog('prefs')).getByRole('radio', { name: '500' }));
+  await fireEvent.click(within(dialog('prefs')).getByRole('button', { name: 'OK' }));
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 1 to 250 of 250'));
+  expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.rows', value: '500' }]);
+});
+
+// dono 15/12 (1.5.4): em Ajustar a janela o SQL mede a grade dele no Executar (antes do 1o, a moldura vazia, sem a barra
+// de baixo) e a grade da Pesquisa Avancada segue a altura da area dela
+test('Fit to window: the SQL result measures its grid at Run and the Advanced Search grid follows its height', async () => {
+  const heights = { sql: 5 + 28 + 27 * 9, terms: 5 + 28 + 27 * 4 };
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function () { return heights[this.dataset?.rowsArea] ?? 0; });
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
+  window.__MDB2SQL_SETTINGS__ = { 'mdb2sql.lang': 'en', 'mdb2sql.rows': 'fit' };
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'SQL' }), { target: { value: 'SELECT 1' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+  await waitFor(() => expect(last('run_sql')).toEqual({ sql: 'SELECT 1', limit: 9 }));
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(document.querySelector('.terms-grid .grid')).toBeTruthy());
+  expect(last('terms_rows')).toEqual({ table: 'ALPHA', limit: 4 });
+  heights.terms = 20 + 20 * 6;
+  window.dispatchEvent(new Event('resize'));
+  await waitFor(() => expect(last('terms_rows')).toEqual({ table: 'ALPHA', limit: 6 }));
+});
+
 // padrao item 24: aba Dados de cima para baixo: (a) busca | escopo | Linhas | Colunas numa linha; (b) filtros so com
 // filtro; (c) a grade; (d) "{tabela}: ..." embaixo. Linhas nao fica na linha das abas, nem na aba SQL
 test('Data tab layout: search line, filters only with a filter, grid, count line', async () => {

@@ -6,7 +6,7 @@ import { favoritesFirst, importantEntry, fold, gridRows, hasAllWords, parseTerms
 
 const NONE = new Set(); // nenhuma coluna oculta (os Sets de ocultas nunca mudam: cada mudanca e um Set novo)
 import { LANGS, describe, translator } from './i18n.js';
-import { LIMITS } from './menus.js';
+import { rowsChoice } from './menus.js';
 
 // dono 13/12: os pesos de pesquisa, achou e nao achou (as divisorias da Pesquisa Avancada) ficam ate fechar o programa
 export const termsShare = $state([1, 1, 1]);
@@ -106,6 +106,7 @@ export class AppState {
   MATCH_KEY = 'mdb2sql.termMatch'; // 'contains' = a pesquisa de termos comeca em Contem (padrao: Valor inteiro)
   TERMS_SCOPE_KEY = 'mdb2sql.termScope'; // 'table' = a Pesquisa Avancada comeca em Tabela atual (padrao: Todas)
   TERMS_KEEP_KEY = 'mdb2sql.termKeep'; // 'blank', 'dash' ou 'blank,dash': linhas que viram termo (padrao: nenhuma)
+  ROWS_KEY = 'mdb2sql.rows'; // Preferencias > Geral > Linhas padrao (1.5.4): '50' ... '1000' ou 'fit' (padrao: 100)
   // Access ja convertido e salvo (SQLite ou DuckDB): { [chave do Access]: { dest, destKey } } com as chaves de file_key
   // (caminho, tamanho, data). Fica entre execucoes; as 50 mais recentes
   SAVED_KEY = 'mdb2sql.savedSqlite';
@@ -188,7 +189,8 @@ export class AppState {
   found = $state.raw(null);
   searchRun = 0; // numero da pesquisa em todas as tabelas que vale; a resposta de uma anterior e descartada
   everywhere = $derived(this.scope === 'all' && this.search.trim() !== '');
-  limit = $state(LIMITS[0]);
+  defaultRows = $state(rowsChoice(this.loadSetting(this.ROWS_KEY)));
+  limit = $state(this.defaultRows); // Linhas: 50, 100, 500, 1000 ou FIT_ROWS (Ajustar a janela); comeca no padrao
   offset = $state(0); // primeira linha da pagina da aba Dados (paginas ◀ ▶ do tamanho de Linhas), a pedida
   shownOffset = $state(0); // a primeira linha da pagina NA TELA: muda quando ela chega, como no Go (item 8)
   // "linhas 1 a 100": a tabela, a primeira e a ultima linha da pagina na tela (ate a outra chegar, como Go e Python)

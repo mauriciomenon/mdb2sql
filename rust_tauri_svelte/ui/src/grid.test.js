@@ -6,8 +6,18 @@ import {
   ROW_ID, cellText, columnCellWidth, filterLabel, fold, gridRows, hasAllWords, importantEntry, favoritesFirst, clipText,
   enterIsOk, groupDigits, parseTerms, sameButtonWidth, SQL_TEMPLATES, sqlTemplate, withTemplate, termLines,
   resolveContext, rowToTsv, rowsToTsv, searchWords, setListed, statusLine, termsOutcome, toggleFavorite, toggleHidden,
-  toggleMarked, toggleShown, tsvField, unreadEntries, visibleColumns, withFilter, withIds, tablesDragWidth,
+  toggleMarked, toggleShown, tsvField, unreadEntries, visibleColumns, withFilter, withIds, tablesDragWidth, pageRows,
 } from './grid.js';
+import { FIT_ROWS, rowsChoice } from './menus.js';
+
+// dono 15/12 (1.5.4): Ajustar a janela pede as linhas que cabem inteiras sob os titulos (a moldura vazia ainda sem a
+// barra de baixo da grade); fora da tela, as pedidas antes; as Linhas gravadas como o Go, 100 sem nada ou outro valor
+test('Fit to window: the rows that fit whole in the grid area; the saved Rows read as Go saves them', () => {
+  const area = (clientHeight, frame = false) => ({ clientHeight, classList: { contains: () => frame }, querySelector: () => null });
+  const fit = (el, before) => pageRows(FIT_ROWS, el, before);
+  assert.deepEqual([fit(area(28 + 27 * 7 + 4)), fit(area(28 + 27 * 7 + 4, true)), fit(area(10)), fit(area(0), 40), fit(null, 40), pageRows(500, area(300), 40)], [7, 6, 1, 40, 40, 500]);
+  assert.deepEqual(['50', 'fit', '1000', '0', 'x', undefined].map(rowsChoice), [50, FIT_ROWS, 1000, 100, 100, 100]);
+});
 
 // lista de tabelas: o arraste de 160 px a metade da janela, nunca abaixo dos 262 px da lista (cubic 14/12, as 4)
 test('table list drag: 160 px to half the window, never capped under 262 px', () => {

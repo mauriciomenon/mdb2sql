@@ -95,7 +95,7 @@
                         extra={termsExtra}
                       />
                 {:else}
-                  <div class="grid-frame" aria-hidden="true"></div>
+                  <div class="grid-frame" data-rows-area="terms" aria-hidden="true"></div>
                 {/if}
               </div>
             </div>

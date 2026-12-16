@@ -184,6 +184,7 @@
 <div
   bind:this={box}
   class="grid"
+  data-rows-area={keep}
   tabindex="0"
   role="region"
   aria-label={label}
