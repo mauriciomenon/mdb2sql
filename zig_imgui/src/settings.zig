@@ -6,6 +6,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const Io = std.Io;
 const Lang = @import("i18n.zig").Lang;
+const query = @import("query.zig");
 
 // bytes de um caminho de arquivo nos buffers (o PATH_MAX do Linux; 1.5.3: um numero so, era o 4096 em 11 arquivos)
 pub const path_max = 4096;
@@ -131,6 +132,9 @@ pub const Settings = struct {
     terms_keep_blank: bool = false,
     terms_keep_dash: bool = false,
     show_null: bool = false, // ligado, NULL aparece como "NULL"; desligado (padrao), celula vazia
+    // Preferencias > Geral > Linhas padrao (1.5.4): as Linhas com que o programa abre (query.row_choices; fit_rows =
+    // Ajustar a janela), gravadas como o Go ("50" ... "1000" ou "fit"); arquivo antigo, sem a linha: 100
+    rows: u32 = query.default_limit,
     last_dir_buf: [2048]u8 = undefined,
     last_dir_len: usize = 0,
     default_dir_buf: [2048]u8 = undefined, // a pasta do Arquivo > Abrir (Preferencias); vazia = Downloads
@@ -210,6 +214,7 @@ pub const Settings = struct {
             if (std.mem.eql(u8, key, "terms_scope")) s.terms_scope = std.meta.stringToEnum(SearchScope, value) orelse .all;
             if (std.mem.eql(u8, key, "terms_keep_blank")) s.terms_keep_blank = std.mem.eql(u8, value, "1");
             if (std.mem.eql(u8, key, "terms_keep_dash")) s.terms_keep_dash = std.mem.eql(u8, value, "1");
+            if (std.mem.eql(u8, key, "rows")) s.rows = query.rowsChoice(value);
             // saved=<conversor>|<tamanho>|<data>|<tamanho do sqlite>|<data do sqlite>|<access>TAB<sqlite> (na ordem: mais
             // recente primeiro)
             if (std.mem.eql(u8, key, "saved") and s.saved_len < max_saved) if (parseSaved(value)) |e| {
@@ -238,6 +243,7 @@ pub const Settings = struct {
             s.search_scope, s.term_match, @intFromBool(s.show_null), s.lastDir(),
         });
         try w.print("terms_scope={t}\r\nterms_keep_blank={d}\r\nterms_keep_dash={d}\r\ndefault_dir={s}\r\n", .{ s.terms_scope, @intFromBool(s.terms_keep_blank), @intFromBool(s.terms_keep_dash), s.defaultDir() });
+        if (s.rows == query.fit_rows) try w.writeAll("rows=fit\r\n") else try w.print("rows={d}\r\n", .{s.rows});
         for (s.saved[0..s.saved_len]) |*e|
             try w.print("saved={d}|{d}|{d}|{d}|{d}|{s}\t{s}\r\n", .{ converter_version, e.src_key.size, e.src_key.mtime, e.dest_key.size, e.dest_key.mtime, e.src(), e.dest() });
     }
@@ -600,4 +606,17 @@ test "settings round trip through the file" {
     try t.expectEqual(.pt_br, Settings.parse("lang=klingon\n").lang);
     _ = isLight(.system, ""); // le o registro sem quebrar
     if (builtin.os.tag != .windows) try t.expect(!systemPrefersLight("Adwaita:dark") and systemPrefersLight("Adwaita"));
+}
+
+// 1.5.4 (dono 15/12): Preferencias > Geral > Linhas padrao: 100 num arquivo antigo, depois a escolhida (Ajustar a janela
+// e "fit", como o Go); outro valor volta ao padrao
+test "Default rows of Preferences > General: 100 in an older file, then the chosen one, Fit to window included" {
+    try t.expectEqual(query.default_limit, Settings.parse("theme=dark\n").rows);
+    for ([_]u32{ 50, query.fit_rows, 1000 }) |rows| {
+        var wb: [512]u8 = undefined;
+        var w: Io.Writer = .fixed(&wb);
+        try (Settings{ .rows = rows }).write(&w);
+        try t.expectEqual(rows, Settings.parse(w.buffered()).rows);
+    }
+    try t.expectEqual(query.default_limit, Settings.parse("rows=7\n").rows);
 }

@@ -45,6 +45,9 @@ const Tab = enum { data, schema, sql, terms };
 // shortcut: a fixed box, text beyond 1 MiB is not accepted; grow it with ImGuiInputTextFlags_CallbackResize if needed
 pub const terms_box_size = 1 << 20;
 
+// s com a grade da mesma altura antes de Ajustar a janela medir de novo (como Python e Go)
+const fit_delay = 0.15;
+
 // Busca em todas as tabelas: o termo buscado e as tabelas com linhas (hits do gpa)
 const Global = struct { term: [256:0]u8, hits: []worker.Hit };
 
@@ -113,7 +116,16 @@ pub const App = struct {
     select_search: bool = false, // o proximo select abre a tabela com a busca da caixa (escolha na busca global)
     sort_col: ?usize = null,
     sort_desc: bool = false,
-    limit: u32 = query.default_limit, // linhas por pagina na aba Dados (lista 100 / 500 / 1000)
+    // Linhas: 50 / 100 / 500 / 1000 ou query.fit_rows (Ajustar a janela); comeca em Preferencias > Geral (main.zig)
+    limit: u32 = query.default_limit,
+    // Ajustar a janela (dono 15/12, 1.5.4): as linhas que cabem na grade da aba Dados, do SQL e da Pesquisa Avancada,
+    // medidas no ultimo quadro em que ela apareceu (0: nunca); outra medida pede de novo quando a altura para (fit_wait)
+    fit_data: u32 = 0,
+    fit_sql: u32 = 0,
+    fit_terms: u32 = 0,
+    fit_wait: dbm.gridtools.Debounce = .{ .delay = fit_delay },
+    shown_rows: u32 = query.default_limit, // as linhas pedidas pela pagina da aba Dados na tela (as paginas contam com elas)
+    terms_rows: u32 = query.default_limit, // as pedidas pela grade da Pesquisa Avancada na tela
     page: u64 = 0, // pagina da aba Dados (0 = a primeira); as marcadas ficam fora dela, no topo
     total: u64 = 0,
     // busca que vale para as linhas na tela (a caixa de busca pode ter texto ainda nao aplicado)
@@ -326,6 +338,9 @@ pub const App = struct {
     pub const clearGlobal = state.clearGlobal;
     pub const reloadFirstPage = state.reloadFirstPage;
     pub const setLimit = state.setLimit;
+    pub const pageRows = state.pageRows;
+    pub const fitSeen = state.fitSeen;
+    pub const fitToWindow = state.fitToWindow;
     pub const tableWanted = state.tableWanted;
     pub const termsHitWanted = state.termsHitWanted;
     pub const runSearch = state.runSearch;
@@ -584,6 +599,8 @@ pub const App = struct {
         ig.igDummy(.{ .x = 0, .y = 0 }); // fecha a linha dos botoes: a divisoria fica embaixo dela, nunca ao lado da mensagem
         const dsql = widgets.dividerLine("##sql_div");
         if (dsql != 0) app.sql_box_h = @max(100, app.sql_box_h + dsql / px(1));
+        // Ajustar a janela (1.5.4): as linhas que cabem na grade do resultado (ou na moldura vazia), pedidas no Executar
+        app.fit_sql = grid.fitRows(ig.igGetContentRegionAvail().y - ig.igGetStyle().*.ItemSpacing.y);
         // como o Python: SQL, Executar com a mensagem e o resultado (sem filtro nem Colunas na aba)
         const g = if (app.result) |*x| x else {
             // 1.5.3: antes de executar (e depois de um erro), a moldura vazia da grade, como as outras 3 (era so a divisoria)

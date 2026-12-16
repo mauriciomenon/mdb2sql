@@ -215,8 +215,15 @@ pub fn rightAlign(width: f32, reserve: f32) void {
 }
 
 // Altura da linha dos titulos das grades e da lista: 28 px (dono 10/12; a das linhas, 27, e a do texto + o respiro)
+pub const header_px: f32 = 28;
 pub fn headerHeight() f32 {
-    return @max(ig.igTableGetHeaderRowHeight(), px(28));
+    return @max(ig.igTableGetHeaderRowHeight(), px(header_px));
+}
+
+// O texto de uma escolha de Linhas (a lista da aba Dados, Exibir > Linhas, Preferencias > Geral): o numero ou Ajustar a
+// janela (dono 15/12, 1.5.4)
+pub fn rowsLabel(buf: []u8, n: u32) [:0]const u8 {
+    return if (n == dbm.query.fit_rows) tr("rows_fit") else std.fmt.bufPrintSentinel(buf, "{d}", .{n}, 0) catch "";
 }
 
 // tecla Menu ou Shift+F10: o menu de clique direito do item com o foco, como nas outras 3

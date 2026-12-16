@@ -4,9 +4,36 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
-// Linhas da aba Dados: lista 100 / 500 / 1000 (as 4 versoes); mais desenharia celulas demais (tabelas de 130 colunas)
-pub const row_limits = [_]u32{ 100, 500, 1000 };
-pub const default_limit: u32 = row_limits[0];
+// Linhas da aba Dados: lista 50 / 100 / 500 / 1000 / Ajustar a janela (as 4 versoes, nesta ordem tambem em Exibir >
+// Linhas e Preferencias > Geral); mais desenharia celulas demais (tabelas de 130 colunas). fit_rows (dono 15/12, 1.5.4):
+// as linhas que cabem inteiras na grade, medidas pela tela; nunca vai ao banco (o LIMIT 0 seria todas as linhas)
+pub const row_limits = [_]u32{ 50, 100, 500, 1000 };
+pub const fit_rows: u32 = 0;
+pub const row_choices = row_limits ++ [_]u32{fit_rows};
+pub const default_limit: u32 = 100; // sem nada gravado em Preferencias > Geral
+
+// !T: Rows as saved (Preferences > General), as Go saves them: "50" ... "1000" or "fit"; anything else is the default
+pub fn rowsChoice(saved: []const u8) u32 {
+    if (std.mem.eql(u8, saved, "fit")) return fit_rows;
+    const n = std.fmt.parseInt(u32, saved, 10) catch return default_limit;
+    return if (std.mem.indexOfScalar(u32, &row_limits, n) != null) n else default_limit;
+}
+
+// !T: Fit to window: the rows of `row` px that fit whole in `body` px (at least 1)
+pub fn fitRows(body: f32, row: f32) u32 {
+    if (!(row > 0) or !(body >= row)) return 1;
+    return @intFromFloat(@min(@floor(body / row), @as(f32, @floatFromInt(std.math.maxInt(u32)))));
+}
+
+test "Rows: 50, 100, 500, 1000 and Fit to window; the saved choice read as Go saves it; the rows that fit whole" {
+    try std.testing.expectEqualSlices(u32, &.{ 50, 100, 500, 1000, fit_rows }, &row_choices);
+    try std.testing.expectEqual(100, default_limit);
+    for ([_][]const u8{ "50", "fit", "1000", "0", "x", "" }, [_]u32{ 50, fit_rows, 1000, 100, 100, 100 }) |saved, want|
+        try std.testing.expectEqual(want, rowsChoice(saved));
+    try std.testing.expectEqual(7, fitRows(27 * 7 + 26, 27));
+    try std.testing.expectEqual(1, fitRows(10, 27)); // menos de uma linha: ao menos 1
+    try std.testing.expectEqual(1, fitRows(-5, 27));
+}
 
 pub const PathError = error{UnsupportedExtension};
 

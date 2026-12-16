@@ -209,6 +209,7 @@ pub fn update(app: *App) void {
     const now = ig.igGetTime();
     if (app.search_wait.fire(now)) app.runSearch();
     if (app.table_filter_wait.fire(now)) app.table_filter_applied = app.table_filter;
+    if (app.fit_wait.fire(now)) app.fitToWindow(); // Ajustar a janela: a grade parou numa altura nova (1.5.4)
 
     if (app.want_theme) |theme| {
         app.prefs.theme = theme;

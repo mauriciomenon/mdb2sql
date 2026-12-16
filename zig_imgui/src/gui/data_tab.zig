@@ -44,7 +44,8 @@ pub fn drawData(app: *App) void {
     const gap = st.*.ItemSpacing.x;
     const selector_w = buttonWidth(tr("scope_table")) + buttonWidth(tr("scope_all"));
     const rows_l = tr("rows_label");
-    const combo_w = textWidth("0000") + ig.igGetFrameHeight() + 2 * st.*.FramePadding.x;
+    // a caixa da largura da escolha mais longa: 1000 ou Ajustar a janela (1.5.4), como a lista das outras 3
+    const combo_w = @max(textWidth("0000"), textWidth(tr("rows_fit"))) + ig.igGetFrameHeight() + 2 * st.*.FramePadding.x;
     const limit_w = textWidth(rows_l) + gap + combo_w;
     // +2 gaps de folga em cada parte: sameLineIfFits mede pela borda da janela, um pouco antes da borda do painel
     // Todas as tabelas: a lista delas so toma o lugar da grade com um termo na busca, como nas outras 3 (1.5.1: a aba
@@ -72,8 +73,8 @@ pub fn drawData(app: *App) void {
     // Exibir > Colunas com a lista de Todas as tabelas no lugar da grade: o dialogo da tabela aberta, na hora (revisao 15/12)
     if (global) if (app.data) |*g| grid.columnsDialog(g, grid.gridColumns(g, g.keys.len == g.rows.len), &app.data_sel, name);
     if (global) return app.drawGlobal();
-    // Linhas: 100 / 500 / 1000 primeiras linhas (da busca e dos filtros, na ordem da grade); o rotulo e a lista
-    // descem juntos se nao couberem
+    // Linhas: 50 / 100 / 500 / 1000 primeiras linhas (da busca e dos filtros, na ordem da grade) ou Ajustar a janela (as
+    // que cabem inteiras na grade, dono 15/12); o rotulo e a lista descem juntos se nao couberem
     _ = sameLineIfFits(limit_w, -1);
     ig.igAlignTextToFramePadding();
     textSlice(rows_l);
@@ -86,7 +87,7 @@ pub fn drawData(app: *App) void {
     // a lista que abre com a borda de painel; a caixa e um controle: sem a borda do ImGui, com a de controle por cima
     widgets.pushPanelBorder();
     ig.igPushStyleVar_Float(ig.ImGuiStyleVar_FrameBorderSize, 0);
-    const rows_open = ig.igBeginCombo("##limit", std.fmt.bufPrintSentinel(&lb, "{d}", .{app.limit}, 0) catch "", ig.ImGuiComboFlags_NoArrowButton);
+    const rows_open = ig.igBeginCombo("##limit", widgets.rowsLabel(&lb, app.limit), ig.ImGuiComboFlags_NoArrowButton);
     ig.igPopStyleVar(1);
     ig.igPopStyleColor(1);
     const fh = ig.igGetFrameHeight();
@@ -94,9 +95,9 @@ pub fn drawData(app: *App) void {
     widgets.smallArrow(dl, .{ .x = at.x + combo_w - fh, .y = at.y }, .{ .x = at.x + combo_w, .y = at.y + fh }, ig.ImGuiDir_Down, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1));
     if (rows_open) {
         defer ig.igEndCombo();
-        for (query.row_limits) |n| {
+        for (query.row_choices) |n| {
             var nb: [16]u8 = undefined;
-            const item = std.fmt.bufPrintSentinel(&nb, "{d}", .{n}, 0) catch continue;
+            const item = widgets.rowsLabel(&nb, n);
             if (selectable(item, n == app.limit, 0) and n != app.limit) app.setLimit(n);
         }
     }
@@ -169,7 +170,11 @@ pub fn drawData(app: *App) void {
     // a grade deixa embaixo a linha da contagem; dono 10/12: a linha no minimo (a do texto, `text_line`, mais `tight`:
     // metade em cima e embaixo dele), a `tight` da grade; mais as linhas que o nome longo quebrou
     const line_pad = (px(style.text_line + style.tight) - ig.igGetFontSize()) / 2;
-    const count_h = ig.igGetFontSize() + 2 * line_pad + px(style.tight) + @max(0, wrapped_h - ig.igGetTextLineHeight());
+    const one_line_h = ig.igGetFontSize() + 2 * line_pad + px(style.tight);
+    const count_h = one_line_h + @max(0, wrapped_h - ig.igGetTextLineHeight());
+    // Ajustar a janela (1.5.4): as linhas que cabem na grade, medidas com a contagem numa linha so (o nome longo que
+    // quebra corta a ultima, em vez de pedir outra pagina a cada quebra, ida e volta)
+    app.fitSeen(&app.fit_data, grid.fitRows(ig.igGetContentRegionAvail().y - one_line_h), ig.igGetTime());
     // a coluna das caixas de marcar so com a identidade das linhas (a grade carregada com ela)
     const marking: ?Marking = if (app.data) |g| (if (g.keys.len == g.rows.len) Marking{ .top = app.marked_top, .count = n_marked } else null) else null;
     if (app.data) |*g| if (drawGrid("##data", g, .{ .col = app.sort_col, .desc = app.sort_desc }, &app.data_sel, null, .filter, &app.prefs, name, count_h, marking, if (app.shown_only) 1 else app.shown_offset + 1)) |s| {
@@ -186,7 +191,7 @@ pub fn drawData(app: *App) void {
     ig.igPushTextWrapPos(ig.igGetCursorPosX() + wrap_w);
     textSlice(count_line);
     ig.igPopTextWrapPos();
-    const last_page = if (listed == 0) 0 else (listed - 1) / app.limit;
+    const last_page = if (listed == 0) 0 else (listed - 1) / app.shown_rows;
     // dono 09/12: "So as marcadas" e as paginas fixas na direita (nao andam com o texto), como nas outras 3
     if (n_marked > 0) {
         ig.igSameLine(0, -1);

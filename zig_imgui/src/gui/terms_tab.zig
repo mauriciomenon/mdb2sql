@@ -146,7 +146,7 @@ pub fn drawTerms(app: *App) void {
 // O resultado da Pesquisa Avançada: o resumo, as tabelas e a grade e, embaixo, "tabela: mostrando X de Y linhas"
 pub fn drawTermsResult(app: *App) void {
     const st = ig.igGetStyle();
-    const res: *const dbm.terms.Result = if (app.terms_res) |*x| x else return emptyResult();
+    const res: *const dbm.terms.Result = if (app.terms_res) |*x| x else return emptyResult(app);
     // "8 de 8 termos encontrados: 16 linhas em 2 tabelas" e, com Tabela atual, "(so em X)" (item 17)
     var sb: [3][96]u8 = undefined;
     var summary: [400]u8 = undefined;
@@ -160,9 +160,10 @@ pub fn drawTermsResult(app: *App) void {
         var ob: [600]u8 = undefined;
         textSlice(i18n.fmt(&ob, "terms_only_in", .{app.db.table_names[ti]}));
     };
-    if (res.tables.len == 0) return emptyFrames(); // nenhuma tabela achada: as molduras vazias ficam, como nas outras 3
+    if (res.tables.len == 0) return emptyFrames(app); // nenhuma tabela achada: as molduras vazias ficam, como nas outras 3
     const count_h = ig.igGetFrameHeight() + st.*.ItemSpacing.y;
     const mid_h = @max(ig.igGetFrameHeight() * 3, ig.igGetContentRegionAvail().y - count_h);
+    fitTerms(app, mid_h);
     // lista "tabela (n)" com 220 px antes e depois de pesquisar, como as outras 3 (1.5.3; era o nome mais longo, 160 px a 35%)
     var nb: [600]u8 = undefined;
     const list_w = px(220);
@@ -212,17 +213,24 @@ pub fn drawTermsResult(app: *App) void {
     if (fitted.len != line.len and ig.igIsItemHovered(0)) tooltip(line);
 }
 
+// Ajustar a janela (1.5.4): as linhas que cabem na grade da tabela achada (ou na moldura vazia), `h` px de altura com a
+// grade dentro (o drawGrid deixa embaixo o ItemSpacing.y)
+fn fitTerms(app: *App, h: f32) void {
+    app.fitSeen(&app.fit_terms, grid.fitRows(h - ig.igGetStyle().*.ItemSpacing.y), ig.igGetTime());
+}
+
 // Antes de pesquisar: a lista e a grade vazias, desenhadas como a pesquisa e os nao encontrados (e o Python), no lugar
 // delas com um resultado (abaixo da linha do resumo, acima da do "mostrando")
-fn emptyResult() void {
+fn emptyResult(app: *App) void {
     ig.igDummy(.{ .x = 0, .y = ig.igGetTextLineHeight() }); // o lugar da linha do resumo
-    emptyFrames();
+    emptyFrames(app);
 }
 
 // A lista e a grade vazias com a moldura: antes de pesquisar e numa pesquisa que nao achou tabela (Copilot 4910034584)
-fn emptyFrames() void {
+fn emptyFrames(app: *App) void {
     const st = ig.igGetStyle();
     const h = @max(ig.igGetFrameHeight() * 3, ig.igGetContentRegionAvail().y - (ig.igGetFrameHeight() + st.*.ItemSpacing.y));
+    fitTerms(app, h);
     widgets.emptyFrame("##terms_tables", .{ .x = px(220), .y = h }); // 220 px e 8 ate a grade, as 4
     ig.igSameLine(0, px(8));
     widgets.emptyFrame("##terms_grid", .{ .x = 0, .y = h });

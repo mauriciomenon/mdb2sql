@@ -257,6 +257,7 @@ fn run(init: std.process.Init) !void {
     app.terms_match = at_start.terms_match;
     app.terms_scope = at_start.terms_scope;
     app.terms_ignore = at_start.terms_ignore;
+    app.limit = at_start.rows; // Linhas de Preferencias > Geral (1.5.4)
     app.terms_text = try init.gpa.alloc(u8, terms_box_size + 1);
     @memset(app.terms_text, 0);
     var theme = app.prefs.theme;

@@ -294,6 +294,9 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         .{ "terms_lines", "{d} input lines", "{d} linhas de entrada", "{d} líneas de entrada" },
         // 1.5.3: a tabela que carrega, na linha embaixo da grade, como Python, Go e Rust (era "Carregando a tabela 1,2 s")
         .{ "busy_loading", "Loading {s}", "Carregando {s}", "Cargando {s}" },
+        // 1.5.4 (dono 15/12): Linhas > Ajustar a janela e Preferencias > Geral > Linhas padrao, os textos do Go
+        .{ "rows_fit", "Fit to window", "Ajustar à janela", "Ajustar a la ventana" },
+        .{ "prefs_rows", "Default rows", "Linhas padrão", "Filas predeterminadas" },
     };
     inline for (want) |w| {
         inline for (0..3) |l| try t.expectEqualStrings(w[l + 1], @field(catalogs[l], w[0]));

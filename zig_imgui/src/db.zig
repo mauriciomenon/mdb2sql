@@ -755,8 +755,9 @@ pub const Db = struct {
 
     // !T: SQL of the SQL tab: refused with error.SqlReadOnly unless the statement only reads (readsOnly). EXPLAIN
     // ANALYZE runs the statement it explains, so an EXPLAIN goes inside a transaction that is rolled back: the
-    // open file, the converted copy and the memory database never change.
-    pub fn runReadOnly(self: *Db, sql: [:0]const u8) Error!Grid {
+    // open file, the converted copy and the memory database never change. At most `limit` rows: the Rows of the screen,
+    // as the other 3 (owner 15/12, 1.5.4; it was max_rows)
+    pub fn runReadOnly(self: *Db, sql: [:0]const u8, limit: usize) Error!Grid {
         // um SELECT pode chamar uma funcao de tabela que anexa outro banco (sqlite_attach cria views e abre o arquivo):
         // recusado antes de preparar
         if (callsAttach(sql)) return error.SqlReadOnly;
@@ -765,7 +766,7 @@ pub const Db = struct {
         var total: usize = 0;
         var it: query.Statements = .{ .rest = sql };
         while (it.next()) |_| total += 1;
-        if (total == 0) return self.runOne(sql); // vazio ou so comentario: o erro do motor
+        if (total == 0) return self.runOne(sql, limit); // vazio ou so comentario: o erro do motor
         if (total == 1) {
             // o comando sem o ";" e o que vem depois (um comentario): assim ele vai dentro do SELECT que converte cada
             // valor em texto (antes "SELECT d; -- nota" mostrava "(not text)" nas datas e decimais)
@@ -773,7 +774,7 @@ pub const Db = struct {
             const one = try self.gpa.dupeSentinel(u8, it.next().?, 0);
             defer self.gpa.free(one);
             if (try self.statementType(one) == c.DUCKDB_STATEMENT_TYPE_EXPLAIN) try self.explainReads(sql, one);
-            return self.runOne(one);
+            return self.runOne(one, limit);
         }
         for ([_]bool{ false, true }) |running| {
             it = .{ .rest = sql };
@@ -787,7 +788,7 @@ pub const Db = struct {
                     if (!readsOnly(ty) or ty == c.DUCKDB_STATEMENT_TYPE_EXPLAIN) return error.SqlReadOnly;
                     continue;
                 }
-                var grid = try self.runOne(one);
+                var grid = try self.runOne(one, limit);
                 if (left == 1) return grid;
                 grid.deinit();
             }
@@ -820,7 +821,7 @@ pub const Db = struct {
         return multi;
     }
 
-    fn runOne(self: *Db, sql: [:0]const u8) Error!Grid {
+    fn runOne(self: *Db, sql: [:0]const u8, limit: usize) Error!Grid {
         const ty = try self.statementType(sql);
         if (!readsOnly(ty)) return error.SqlReadOnly;
         // os valores em texto so se o comando cabe dentro de um SELECT (o EXPLAIN nao): decidido antes da transacao,
@@ -832,7 +833,7 @@ pub const Db = struct {
         // do banco em memoria), o EXPLAIN e o PIVOT (MULTI: cria um tipo antes de ler; um CREATE ... AS PIVOT nao fica)
         try self.exec("BEGIN TRANSACTION READ ONLY");
         defer self.exec("ROLLBACK") catch {};
-        return self.collect(sql, &.{}, max_rows, .{ .wrap = wrap, .types = true });
+        return self.collect(sql, &.{}, limit, .{ .wrap = wrap, .types = true });
     }
 
     // Executa SQL com parametros '?' e devolve tudo como texto (no maximo max_rows linhas)
@@ -1239,7 +1240,7 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
         "select count(*) from big ;",   "/* c */ SELECT 1 -- fim",
     };
     for (reads) |sql| {
-        var g = db.runReadOnly(sql) catch |e| {
+        var g = db.runReadOnly(sql, max_rows) catch |e| {
             std.debug.print("refused or failed: {s} ({t}: {s})\n", .{ sql, e, db.lastError() });
             return e;
         };
@@ -1248,7 +1249,7 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
     {
         // auditoria 1.5.1: o PIVOT sem a lista de valores (tipo MULTI) roda, como nas outras 3, com os valores em texto;
         // um CREATE TEMP ... AS PIVOT nao fica (transacao so de leitura, desfeita)
-        var pv = try db.runReadOnly("PIVOT (SELECT name, id FROM people) ON name USING sum(id)");
+        var pv = try db.runReadOnly("PIVOT (SELECT name, id FROM people) ON name USING sum(id)", max_rows);
         defer pv.deinit();
         try t.expectEqual(1, pv.rows.len);
         try t.expectEqual(4, pv.columns.len);
@@ -1257,7 +1258,7 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
         } else return error.TestUnexpectedResult;
         try t.expectEqualStrings("2", pv.rows[0][bruno].?);
     }
-    if (db.runReadOnly("CREATE TEMP TABLE pv AS PIVOT people ON name USING count(*)")) |g| {
+    if (db.runReadOnly("CREATE TEMP TABLE pv AS PIVOT people ON name USING count(*)", max_rows)) |g| {
         var grid = g;
         grid.deinit();
     } else |_| {}
@@ -1266,7 +1267,7 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
         // 1.5.2: o SELECT tambem roda na transacao so de leitura, como nas outras 3 (sem ela o nextval mudava a
         // sequencia do banco em memoria)
         try db.exec("CREATE SEQUENCE memory.main.s");
-        try t.expectError(error.DuckDb, db.runReadOnly("SELECT nextval('memory.main.s')"));
+        try t.expectError(error.DuckDb, db.runReadOnly("SELECT nextval('memory.main.s')", max_rows));
         var seq = try db.run("SELECT nextval('memory.main.s')", &.{});
         defer seq.deinit();
         try t.expectEqualStrings("1", seq.rows[0][0].?);
@@ -1300,7 +1301,7 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
         "EXPLAIN ANALYZE (FORMAT JSON) COPY people TO 'explained.csv'", // cubic 1.5.1: o de dentro nao e comando
     };
     for (writes ++ explains) |sql| {
-        if (db.runReadOnly(sql)) |g| {
+        if (db.runReadOnly(sql, max_rows)) |g| {
             var grid = g;
             grid.deinit();
             std.debug.print("ran, should be refused: {s}\n", .{sql});
@@ -1311,30 +1312,30 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
         }
     }
     // EXPLAIN ANALYZE roda o comando explicado: a transacao desfeita nao deixa a tabela na memoria
-    if (db.runReadOnly("EXPLAIN ANALYZE CREATE TABLE memory.main.sneaky AS SELECT 1 AS a")) |g| {
+    if (db.runReadOnly("EXPLAIN ANALYZE CREATE TABLE memory.main.sneaky AS SELECT 1 AS a", max_rows)) |g| {
         var grid = g;
         grid.deinit();
     } else |_| {}
     try t.expectError(error.DuckDb, db.exec("SELECT * FROM memory.main.sneaky"));
     // varios comandos (um modelo inserido depois do SQL que ja estava na caixa, 1.5.1): cada um passa pelo filtro antes
     // de qualquer um rodar; so de leitura, rodam e o resultado e o do ultimo, como nas outras 3
-    try t.expectError(error.SqlReadOnly, db.runReadOnly("SELECT 1; DROP TABLE people"));
-    try t.expectError(error.SqlReadOnly, db.runReadOnly("EXPLAIN ANALYZE CREATE TABLE memory.main.sneaky AS SELECT 1 AS a; DROP TABLE people"));
+    try t.expectError(error.SqlReadOnly, db.runReadOnly("SELECT 1; DROP TABLE people", max_rows));
+    try t.expectError(error.SqlReadOnly, db.runReadOnly("EXPLAIN ANALYZE CREATE TABLE memory.main.sneaky AS SELECT 1 AS a; DROP TABLE people", max_rows));
     try t.expectError(error.DuckDb, db.exec("SELECT * FROM memory.main.sneaky")); // nenhum rodou
     {
-        var last = try db.runReadOnly("SELECT ';' AS one; -- nota; com ponto e virgula\n\nSELECT count(*) AS n FROM people;\n");
+        var last = try db.runReadOnly("SELECT ';' AS one; -- nota; com ponto e virgula\n\nSELECT count(*) AS n FROM people;\n", max_rows);
         defer last.deinit();
         try t.expectEqualStrings("n", last.columns[0]);
         try t.expectEqualStrings("4", last.rows[0][0].?);
     }
     {
         // um comando so com texto depois do ";": a data aparece como texto, nao "(not text)" (auditoria 1.5.1)
-        var one = try db.runReadOnly("SELECT DATE '2024-01-02' AS d; -- nota");
+        var one = try db.runReadOnly("SELECT DATE '2024-01-02' AS d; -- nota", max_rows);
         defer one.deinit();
         try t.expectEqualStrings("2024-01-02", one.rows[0][0].?);
     }
     // SQL errado: o erro do DuckDB, como antes
-    try t.expectError(error.DuckDb, db.runReadOnly("SELEC 1"));
+    try t.expectError(error.DuckDb, db.runReadOnly("SELEC 1", max_rows));
     try t.expect(std.mem.indexOf(u8, db.lastError(), "syntax error") != null);
     // nada mudou, e o que foi recusado nao criou arquivo
     try t.expectEqual(3, db.table_names.len);

@@ -44,6 +44,7 @@ pub const PrefsWindow = struct {
     theme: settings.Theme = .system,
     lang: i18n.Lang = .en,
     data_scope: settings.SearchScope = .all,
+    rows: u32 = dbm.query.default_limit, // Linhas padrao (1.5.4)
     show_null: bool = false,
     default_dir: [2048:0]u8 = @splat(0), // a pasta do Arquivo > Abrir, o texto do campo
     default_dir_start: [2048:0]u8 = @splat(0), // o texto com que a janela abriu: so grava se mudou
@@ -71,6 +72,7 @@ pub fn drawPrefs(app: *App) void {
             .theme = p.theme,
             .lang = i18n.lang,
             .data_scope = p.search_scope,
+            .rows = p.rows,
             .show_null = p.show_null,
         } else .{ .settings = false, .match = app.terms_match, .scope = app.terms_scope, .ignore = app.terms_ignore };
         if (k == .settings) {
@@ -187,6 +189,13 @@ fn prefsGeneral(app: *App, w: *PrefsWindow) void {
     ig.igTextDisabled("%s", tr("menu_search_scope").ptr);
     if (radioItem(tr("scope_table"), w.data_scope == .table)) w.data_scope = .table;
     if (radioItem(tr("scope_all"), w.data_scope == .all)) w.data_scope = .all;
+    faintLine();
+    // 1.5.4 (dono 15/12): as Linhas com que o programa abre, a ultima Ajustar a janela (como Python e Go)
+    ig.igTextDisabled("%s", tr("prefs_rows").ptr);
+    for (dbm.query.row_choices) |n| {
+        var nb: [16]u8 = undefined;
+        if (radioItem(widgets.rowsLabel(&nb, n), w.rows == n)) w.rows = n;
+    }
     faintLine();
     _ = checkItem(tr("menu_show_null"), &w.show_null);
     faintLine();
@@ -344,6 +353,10 @@ pub fn applyPrefs(app: *App, w: PrefsWindow) void {
     if (w.data_scope != p.search_scope) {
         p.search_scope = w.data_scope;
         app.setScope(w.data_scope);
+    }
+    if (w.rows != p.rows) { // gravada, e as Linhas de agora mudam junto (como Python e Go)
+        p.rows = w.rows;
+        app.setLimit(w.rows);
     }
     const dir = std.mem.trim(u8, zstr(&w.default_dir), &std.ascii.whitespace);
     if (!std.mem.eql(u8, dir, zstr(&w.default_dir_start))) p.setDefaultDir(dir);

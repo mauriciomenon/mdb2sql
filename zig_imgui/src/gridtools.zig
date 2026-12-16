@@ -381,11 +381,10 @@ pub fn setListed(hidden: anytype, names: []const [:0]const u8, needle: []const u
 // !T: Search debounce: the search runs `delay` seconds after the last edit (Enter runs it at once, in the caller)
 pub const Debounce = struct {
     due: ?f64 = null,
-
-    pub const delay = 0.3;
+    delay: f64 = 0.3, // s; Ajustar a janela espera menos (App.fit_wait, como Python e Go)
 
     pub fn edited(d: *Debounce, now: f64) void {
-        d.due = now + delay;
+        d.due = now + d.delay;
     }
 
     // true uma vez, quando o prazo passou

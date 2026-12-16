@@ -272,7 +272,7 @@ test "F5 keeps the open table, its search, value filters, hidden columns and the
 // revisao 15/12: Linhas trocado com a pesquisa de termos rodando vale para a grade; a pesquisa nova e o Fechar nao abrem
 // a tabela pedida antes deles (abria a de mesmo numero na lista nova, ou dava erro sem arquivo aberto)
 test "Rows during the terms search; a new search or Close drops the table asked for before it" {
-    try expectOrder(".terms => {", &.{ "app.terms_grid = out.data;", "if (app.terms_grid != null and app.slot.req.limit != app.limit) app.want_terms_page = app.terms_hit;" });
+    try expectOrder(".terms => {", &.{ "app.terms_grid = out.data;", "if (app.terms_grid != null and app.slot.req.limit != app.pageRows(.terms)) app.want_terms_page = app.terms_hit;" });
     try expectOrder("pub fn clearTerms(", &.{"app.want_terms_page = null;"});
     // revisao 16/12: A, B e A de novo antes de B chegar (B na fila ou que falhou) comeca A de novo, como P, G e R
     try expectOrder("if (selectable(\"##h\", app.terms_hit == i, 0) and i != app.termsHitWanted()) {", &.{ "app.want_terms_page = i;", "if (i != app.terms_hit) app.terms_left = true;" });
@@ -433,7 +433,7 @@ test "Z context menus: the box and the 29 px items of the menu bar" {
     // a linha do modo quebrada na janela estreita entra na altura fixa (cubic 4906793654): a aba nao rola
     try expectOrder("fn drawTerms(", &.{ "\"terms_lines\"", "const mode_h = @max(frame,", "+ (mode_h - frame);", "\"##terms\"", "textSlice(mode);" });
     // dono 13/12: antes de pesquisar a lista e a grade aparecem vazias, com a moldura, como as outras duas caixas (as 4)
-    try expectOrder("pub fn drawTermsResult(", &.{"if (app.terms_res) |*x| x else return emptyResult();"});
+    try expectOrder("pub fn drawTermsResult(", &.{"if (app.terms_res) |*x| x else return emptyResult(app);"}); // 1.5.4: app mede Ajustar a janela
     // 1.5.3: o SQL antes de executar mostra a moldura vazia da grade, como as outras 3 (era so a divisoria)
     // revisao 14/12: no limite "100+ linhas, 3 colunas", o mesmo texto das outras 3 (era a frase "Mais de 100 linhas...")
     try expectOrder("fn sqlRowsCols(", &.{ "more: bool", "if (more) i18n.fmt(&rb, \"sql_more_rows\"", "\"sql_cols\"" });
@@ -446,7 +446,7 @@ test "Z context menus: the box and the 29 px items of the menu bar" {
     try expectOrder("fn emptyFrames(", &.{ "widgets.emptyFrame(\"##terms_tables\", .{ .x = px(220)", "ig.igSameLine(0, px(8));", "widgets.emptyFrame(\"##terms_grid\"" });
     try expectOrder("pub fn emptyFrame(", &.{ "ig.ImGuiCol_ChildBg", "pushPanelBorder();", "ig.ImGuiChildFlags_Borders", "ig.igPopStyleColor(2);" }); // uma so, para as 3 caixas vazias // 220 px e 8 ate a grade, as 4
     // 1.5.3: a lista com 220 px tambem com tabelas achadas e as molduras vazias numa pesquisa sem tabela, como as outras 3
-    try expectOrder("pub fn drawTermsResult(", &.{ "if (res.tables.len == 0) return emptyFrames();", "const list_w = px(220);", "\"##terms_tables\", .{ .x = list_w" });
+    try expectOrder("pub fn drawTermsResult(", &.{ "if (res.tables.len == 0) return emptyFrames(app);", "const list_w = px(220);", "\"##terms_tables\", .{ .x = list_w" });
 }
 
 // 1.5.3, como Go, Rust e Python: a linha de baixo do cabecalho com 2 px (o ImGui desenha 1) e as linhas entre as colunas
@@ -501,8 +501,10 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // dono 10/12: a regra da linha inteira (C7 de 05/12) saiu: a grade ocupa a altura toda ate `bottom` (altura negativa:
     // o que resta da area menos isso), sem conta de linhas nem sobra embaixo da linha da contagem.
     // Dono 09/12: o lugar da barra sempre reservado; sem barra, a faixa vazia (`under`): a mesma altura em qualquer tabela
+    // 1.5.4: os 5 px num nome so, que Ajustar a janela (fitRows) tambem desconta
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "const grid_bar_h: f32 = 5;") != null);
     try expectOrder("pub fn drawGrid(", &.{
-        "const bar_h: f32 = 5;",
+        "const bar_h: f32 = grid_bar_h;",
         "const below = @max(bottom, ig.igGetStyle().*.ItemSpacing.y);",
         "const height = -(below + strip);",
         "ig.igPushStyleVar_Float(ig.ImGuiStyleVar_ScrollbarSize, bar_h);", // dono 09/12: barra de 5 px
@@ -813,7 +815,8 @@ test "Z F28 F31 F10 F22 F57 F64: headers on the left, joined pair with one borde
     try lacks(try between("pub fn drawGrid(", "const clipper ="), &.{ "WidthStretch", "SizingStretch" });
     try expectOrder("pub fn drawGrid(", &.{ "ImGuiTableFlags_Resizable", "ImGuiTableFlags_SizingFixedFit", "NoResize" });
     try lacks(try between("ig.igAlignTextToFramePadding();\n    textSlice(rows_l);", "ig.igBeginCombo(\"##limit\""), &.{ "StyleColor", "TextDisabled" });
-    try std.testing.expect(std.mem.indexOf(u8, ui_src, "return @max(ig.igTableGetHeaderRowHeight(), px(28));") != null); // F27: titulo de 28 px
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "return @max(ig.igTableGetHeaderRowHeight(), px(header_px));") != null); // F27: titulo de 28 px
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "pub const header_px: f32 = 28;") != null); // 1.5.4: num nome so (fitRows)
     try std.testing.expectEqual(2, std.mem.count(u8, ui_src, "widgets.headerHeight()")); // grade (o Schema tambem, dono 14/12) e lista de tabelas
     try std.testing.expectEqual(1, std.mem.count(u8, ui_src, "px(5 + 6)"));
     try std.testing.expectEqual(3, std.mem.count(u8, ui_src, ", 0, null, 1);")); // Schema, SQL, Pesquisa Avancada: bottom 0

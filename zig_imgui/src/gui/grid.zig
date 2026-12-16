@@ -97,6 +97,20 @@ pub fn gridColumns(g: *const dbm.Grid, marked: bool) usize {
     return @min(g.columns.len, max_grid_cols - off);
 }
 
+// dono 09/12: a barra horizontal da grade ocupa 5 px (aparecendo ou nao), como nas outras 3
+const grid_bar_h: f32 = 5;
+// sem a barra, a linha de baixo da moldura (TABLE_BORDER_SIZE do ImGui) corta 1 px da area das linhas
+const grid_border: f32 = 1;
+
+// Ajustar a janela (dono 15/12, 1.5.4): as linhas que cabem inteiras numa grade de `area` px de altura (a do drawGrid,
+// ja sem o `below`): menos a barra de baixo, sempre reservada, a moldura e o titulo. A linha do ImGui e o texto mais o
+// respiro de cima e de baixo (TableNextRow); o titulo, essa linha e no minimo header_px (widgets.headerHeight, que so
+// mede dentro de uma tabela)
+pub fn fitRows(area: f32) u32 {
+    const row = ig.igGetFontSize() + 2 * ig.igGetStyle().*.CellPadding.y;
+    return dbm.query.fitRows(area - grid_bar_h - grid_border - @max(row, px(widgets.header_px)), row);
+}
+
 // O menu da celula. plain: so copia (o Schema, que fica com a margem das celulas dele); hide: so copia (resultado do
 // SQL); filter: tambem "Filtrar por este valor" (aba Dados); terms: grade da aba Termos (copiar linha sem a coluna
 // Termo, copiar as linhas achadas, relatorio). O menu do cabecalho e o mesmo em toda grade (dono 14/12)
@@ -163,7 +177,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     // largura arrastada e a 1a medida: o Schema ficava com as da 1a tabela); a pagina, a ordem e o filtro mantem
     if (sel.fresh) shim_table_reset(table_id);
     sel.fresh = false;
-    const bar_h: f32 = 5; // dono 09/12: a barra horizontal da grade ocupa 5 px (aparecendo ou nao), como nas outras 3
+    const bar_h: f32 = grid_bar_h;
     const strip: f32 = if (shim_table_scrolls_x(table_id)) 0 else bar_h; // sem barra no quadro anterior
     // embaixo fica ao menos o ItemSpacing.y que o EndTable soma: sem ele, com bottom 0 (Schema, SQL, Pesquisa Avancada)
     // a grade passava 6 px da area e abria uma barra de rolagem por fora (item 7, agy 07/12)

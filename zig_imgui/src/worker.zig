@@ -84,7 +84,7 @@ pub const Req = struct {
     only_marked: bool = false, // reload: so as linhas marcadas
     sort_col: ?usize = null,
     sort_desc: bool = false,
-    limit: u32 = query.default_limit, // open, select, reload: linhas carregadas (lista 100 / 500 / 1000) = tamanho da pagina
+    limit: u32 = query.default_limit, // open, select, reload, sql, terms: linhas carregadas (Linhas, ou as que cabem na grade) = tamanho da pagina
     offset: u64 = 0, // reload: primeira linha da pagina, sem contar as marcadas (que vem no topo de toda pagina)
     sql: [8192:0]u8 = @splat(0), // sql, export do resultado
     export_kind: ExportKind = .db_duckdb,
@@ -241,7 +241,7 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
             spec.with_key = spec.key != null;
             try loadRows(db, spec, req.only_marked, out);
         },
-        .sql => out.result = try db.runReadOnly(std.mem.sliceTo(&req.sql, 0)), // a aba SQL so le
+        .sql => out.result = try db.runReadOnly(std.mem.sliceTo(&req.sql, 0), req.limit), // a aba SQL so le, ate Linhas
         .export_ => out.exported = try exportJob(db, gpa, env, req, progress),
         .search_all => out.hits = try searchAll(db, gpa, std.mem.sliceTo(&req.search, 0), progress),
         .terms => {
@@ -669,7 +669,7 @@ test "jobs run on a worker thread: open, select, reload, sql, export, errors" {
         try t.expectEqual(@min(limit, 250), out.data.?.rows.len);
         out.deinit(t.allocator);
     }
-    try t.expectEqualSlices(u32, &.{ 100, 500, 1000 }, &query.row_limits);
+    try t.expectEqualSlices(u32, &.{ 50, 100, 500, 1000 }, &query.row_limits); // 1.5.4 (dono 15/12): 50 e Ajustar a janela
 
     // sql livre e erro de sql (a mensagem fica no Db)
     slot.req = .{ .kind = .sql };
@@ -677,6 +677,13 @@ test "jobs run on a worker thread: open, select, reload, sql, export, errors" {
     try slot.start();
     out = slot.wait().?;
     try t.expectEqualStrings("250", out.result.?.rows[0][0].?);
+    out.deinit(t.allocator);
+    // 1.5.4 (dono 15/12): o resultado obedece Linhas, como nas outras 3 (eram ate 10.000 linhas): "50+ linhas"
+    slot.req.limit = 50;
+    setZ(&slot.req.sql, "SELECT * FROM big");
+    try slot.start();
+    out = slot.wait().?;
+    try t.expect(out.result.?.rows.len == 50 and out.result.?.truncated);
     out.deinit(t.allocator);
 
     setZ(&slot.req.sql, "SELEC nonsense");

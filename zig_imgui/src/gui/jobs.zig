@@ -27,7 +27,7 @@ const logStale = status.logStale;
 pub fn start(app: *App, kind: worker.Kind) void {
     const r = &app.slot.req;
     r.kind = kind;
-    r.limit = app.limit;
+    r.limit = app.pageRows(kind); // Ajustar a janela: as linhas que cabem na grade deste pedido (1.5.4)
     switch (kind) {
         .open => {
             r.path = app.path;
@@ -85,7 +85,7 @@ pub fn start(app: *App, kind: worker.Kind) void {
             r.key = app.data_key;
             r.marks = app.marksOf(r.table);
             r.only_marked = app.only_marked and r.marks.len > 0;
-            r.offset = app.page * app.limit;
+            r.offset = app.page * r.limit;
         },
         .sql => r.sql = app.sql,
         .export_ => {}, // preenchido em startExport
@@ -230,6 +230,7 @@ pub fn apply(app: *App, result: worker.Out) void {
             out.data = null;
             app.shown_offset = app.slot.req.offset; // a pagina que chegou (a linha de baixo so muda agora)
             app.shown_only = app.slot.req.only_marked;
+            app.shown_rows = app.slot.req.limit;
             app.data_sel.row = null; // as colunas ocultas continuam valendo na mesma tabela
             app.marked_top = out.marked;
             app.total = out.total;
@@ -237,8 +238,8 @@ pub fn apply(app: *App, result: worker.Out) void {
             app.keepApplied(app.slot.req.sort_col, app.slot.req.sort_desc);
             // a pagina passou do fim (linhas que sairam dela foram marcadas): a ultima que existe
             const listed = app.total -| app.marked_top;
-            if (app.page > 0 and !app.only_marked and app.page * app.limit >= listed) {
-                app.page = if (listed == 0) 0 else (listed - 1) / app.limit;
+            if (app.page > 0 and !app.only_marked and app.page * app.shown_rows >= listed) {
+                app.page = if (listed == 0) 0 else (listed - 1) / app.shown_rows;
                 app.want_reload = true;
             }
         } else app.restoreApplied(), // falhou ou foi cancelada: os controles voltam as linhas da tela (PR 35)
@@ -260,16 +261,19 @@ pub fn apply(app: *App, result: worker.Out) void {
             if (out.err == null) {
                 app.terms_res = out.terms;
                 app.terms_grid = out.data;
+                app.terms_rows = app.slot.req.limit;
                 out.terms = null;
                 out.data = null;
-                // Linhas trocado com a pesquisa rodando: a grade vem de novo com o limite novo (revisao 15/12)
-                // (sem tabela achada nao ha grade: o pedido daria "tabela nao encontrada")
-                if (app.terms_grid != null and app.slot.req.limit != app.limit) app.want_terms_page = app.terms_hit;
+                // Linhas trocado com a pesquisa rodando: a grade vem de novo com as linhas de agora (revisao 15/12; 1.5.4:
+                // em Ajustar a janela, as que cabem nela) (sem tabela achada nao ha grade: o pedido daria "tabela nao
+                // encontrada")
+                if (app.terms_grid != null and app.slot.req.limit != app.pageRows(.terms)) app.want_terms_page = app.terms_hit;
             }
         },
         .terms_page => if (out.err == null) {
             if (app.terms_grid) |*g| g.deinit();
             app.terms_grid = out.data;
+            app.terms_rows = app.slot.req.limit;
             out.data = null;
             // a mesma tabela de novo (outro Linhas): ficam as ocultas e as larguras, como nas outras 3 (auditoria 15/12);
             // A, B e A de novo antes de B chegar (ou com B que falhou) comeca de novo, como nas outras 3 (revisao 16/12)
@@ -374,6 +378,7 @@ pub fn takeTable(app: *App, out: *worker.Out, search: []const u8) void {
     app.data = out.data;
     app.shown_offset = 0; // a 1a pagina da tabela que chegou
     app.shown_only = false;
+    app.shown_rows = app.slot.req.limit;
     out.schema = null;
     out.data = null;
     app.data_key = out.key;

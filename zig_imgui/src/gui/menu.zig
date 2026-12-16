@@ -118,13 +118,13 @@ pub fn drawMenu(app: *App) void {
         if (menuItem(tr("tab_sql"), null, false, has_db)) app.want_tab = .sql;
         if (menuItem(tr("tab_terms"), null, false, has_db)) app.want_tab = .terms;
         widgets.menuSeparator();
-        // Linhas > 100 / 500 / 1000 (a lista da aba Dados)
+        // Linhas > 50 / 100 / 500 / 1000 / Ajustar a janela (a lista da aba Dados)
         var rb: [96]u8 = undefined;
         if (beginMenu(idLabel(&rb, "rows_label", "rows"), has_db)) {
             defer widgets.endMenu();
-            for (query.row_limits) |n| {
+            for (query.row_choices) |n| {
                 var nb: [16]u8 = undefined;
-                const item = std.fmt.bufPrintSentinel(&nb, "{d}", .{n}, 0) catch continue;
+                const item = widgets.rowsLabel(&nb, n);
                 if (menuChoice(item, app.limit == n) and n != app.limit) app.setLimit(n);
             }
         }

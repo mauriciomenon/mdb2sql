@@ -100,7 +100,7 @@ pub fn restoreApplied(app: *App) void {
     copyFilters(app.gpa, &app.filters, app.applied_filters.items);
     app.sort_col = app.applied_sort_col;
     app.sort_desc = app.applied_sort_desc;
-    if (app.limit > 0) app.page = app.shown_offset / app.limit;
+    app.page = app.shown_offset / app.shown_rows;
     app.only_marked = app.shown_only;
     if (!app.listsAll()) { // em Todas as tabelas a caixa e da lista: fica
         app.search = app.applied_search;
@@ -246,6 +246,37 @@ pub fn setLimit(app: *App, n: u32) void {
     app.limit = n;
     app.reloadFirstPage();
     if (app.terms_grid != null) app.want_terms_page = app.termsHitWanted();
+}
+
+// As linhas de um pedido: as de Linhas ou, em Ajustar a janela, as que cabem na grade dele, medidas no ultimo quadro em
+// que ela apareceu (fora da tela ficam as de antes; nunca medida: 100)
+pub fn pageRows(app: *const App, kind: dbm.worker.Kind) u32 {
+    if (app.limit != query.fit_rows) return app.limit;
+    const fit = switch (kind) {
+        .sql => app.fit_sql,
+        .terms, .terms_page => app.fit_terms,
+        else => app.fit_data,
+    };
+    return if (fit > 0) fit else query.default_limit;
+}
+
+// Ajustar a janela: a medida de uma grade neste quadro; outra que a anterior pede de novo quando a altura parar
+pub fn fitSeen(app: *App, fit: *u32, rows: u32, now: f64) void {
+    if (rows == fit.*) return;
+    fit.* = rows;
+    app.fit_wait.edited(now);
+}
+
+// Ajustar a janela (dono 15/12, 1.5.4): a grade de outra altura (janela, Log, linha dos filtros, aba, as divisorias da
+// Pesquisa Avancada) pede as linhas que cabem agora: a aba Dados a partir da pagina que tem a 1a linha da tela, a grade
+// da Pesquisa Avancada a mesma tabela (ficam as ocultas e as larguras); o resultado do SQL mede no Executar
+pub fn fitToWindow(app: *App) void {
+    if (app.limit != query.fit_rows) return;
+    if (app.data != null and app.fit_data > 0 and app.fit_data != app.shown_rows and app.tableWanted() == app.selected) {
+        app.page = app.shown_offset / app.fit_data;
+        app.want_reload = true;
+    }
+    if (app.terms_grid != null and app.fit_terms > 0 and app.fit_terms != app.terms_rows) app.want_terms_page = app.termsHitWanted();
 }
 
 // A tabela que a tela vai mostrar: a pedida (na fila ou carregando) ou a da tela. O clique na lista compara com ela:

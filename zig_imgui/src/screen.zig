@@ -219,12 +219,13 @@ pub fn termsButtons(s: TermsState) TermsButtons {
 
 // !T: The screen at start, from the saved settings: the Log always starts closed (item 18 d), even if it was open at
 // the end of the last run; the Data tab search in its saved scope; the Advanced Search with its own saved defaults
-// (match, scope, ignored lines: items 17 and 22), never the Data tab scope.
-pub const Start = struct { scope: settings.SearchScope, terms_match: settings.TermMatch, terms_scope: settings.SearchScope, terms_ignore: terms.Ignore };
+// (match, scope, ignored lines: items 17 and 22), never the Data tab scope; Rows from Preferences > General (1.5.4).
+pub const Start = struct { scope: settings.SearchScope, terms_match: settings.TermMatch, terms_scope: settings.SearchScope, terms_ignore: terms.Ignore, rows: u32 };
 
 pub fn start(p: *settings.Settings) Start {
     p.log_open = false;
     return .{
+        .rows = p.rows,
         .scope = p.search_scope,
         .terms_match = p.term_match,
         .terms_scope = p.terms_scope,
@@ -670,7 +671,7 @@ test "start: the Log always closed, whatever was saved (item 18 d); Data tab and
     var buf: [256]u8 = undefined;
     const path = dbm.tmpPath(&buf, &tmp, "zig-imgui.ini");
     // a execucao anterior terminou com o Log aberto, a aba Dados em Tabela atual e a Pesquisa Avancada em Todas
-    const before: settings.Settings = .{ .log_open = true, .search_scope = .table, .terms_scope = .all, .term_match = .contains, .terms_keep_blank = true };
+    const before: settings.Settings = .{ .log_open = true, .search_scope = .table, .terms_scope = .all, .term_match = .contains, .terms_keep_blank = true, .rows = dbm.query.fit_rows };
     try before.save(t.io, path);
     var p = settings.Settings.load(t.io, path);
     try t.expect(p.log_open);
@@ -680,6 +681,7 @@ test "start: the Log always closed, whatever was saved (item 18 d); Data tab and
     try t.expectEqual(settings.SearchScope.all, st.terms_scope); // nunca o escopo da aba Dados
     try t.expectEqual(settings.TermMatch.contains, st.terms_match);
     try t.expect(!st.terms_ignore.blank and st.terms_ignore.dash);
+    try t.expectEqual(dbm.query.fit_rows, st.rows); // 1.5.4: as Linhas de Preferencias > Geral (Ajustar a janela)
     // o contrario: a Pesquisa Avancada gravada em Tabela atual fica, mesmo com a aba Dados em Todas
     p.search_scope = .all;
     p.terms_scope = .table;
@@ -691,6 +693,7 @@ test "start: the Log always closed, whatever was saved (item 18 d); Data tab and
     try t.expectEqual(settings.SearchScope.all, f.terms_scope);
     try t.expectEqual(settings.TermMatch.whole, f.terms_match);
     try t.expect(f.terms_ignore.blank and f.terms_ignore.dash);
+    try t.expectEqual(100, f.rows); // 1.5.4: sem nada gravado, 100 linhas
 }
 
 test "Data tab scope switch on page 2: with an empty box nothing reloads and the page stays; a text not applied there searches from page 1" {
