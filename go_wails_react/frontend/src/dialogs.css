@@ -83,13 +83,21 @@
 }
 
 .about {
-  max-width: 640px; /* the version line with the full commit fits on one line at 14 px */
   /* dialog standard 1.4.1, decision 15 (owner 01/12): everything 20 px from the 4 edges, the buttons in the corner at
-     20 px from the right and the bottom, 8 px between them (.col-actions), the x 20 px from the corner */
-  padding: 20px;
+     20 px from the right and the bottom, 8 px between them (.col-actions). Owner 16/12 (request 108, option 1 of the
+     questionnaire, as Rust and Zig): the title strip of a window (.dialog-head), its line included, the body under it,
+     the corner of the box, the x from the right edge (and from the top in the exit questions) */
+  --dialog-edge: 20px;
+  --dialog-head: 32px;
+  --dialog-gap: 16px;
+  --dialog-radius: 8px;
+  --dialog-x-edge: 10px;
+  --dialog-x-top: 8px;
+  max-width: 640px; /* the version line with the full commit fits on one line at 14 px */
+  padding: var(--dialog-edge);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--dialog-radius);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
   user-select: text;
 }
@@ -103,10 +111,6 @@
 .about p {
   margin: 6px 0 0;
   overflow-wrap: break-word;
-}
-
-.about h2 + p {
-  margin-top: 14px;
 }
 
 .about a {
@@ -134,9 +138,9 @@
   flex: none;
 }
 
-/* the x of About at the top right, beside the text (dialog standard 1.4.1, decision 11) */
-.about-top .dialog-x {
-  margin-left: auto;
+/* the first line at the top of the icon, where the title was before the strip (request 108) */
+.about-top p:first-child {
+  margin-top: 0;
 }
 
 /* "How the search compares" (owner 16/12, request 102): the examples in a grid of the app (frame, titles, stripes), the
@@ -212,9 +216,23 @@
   width: min(502px, 100%);
 }
 
-/* the two questions on exit: 580 px, one line in en and es with a name as mdb2sql_test (owner 13/12), the 4 */
+/* the two questions on exit: 580 px, one line in en and es with a name as mdb2sql_test (owner 13/12), the 4. Owner 16/12
+   (request 108): no strip and no title, only the text and its buttons ("so avisar que o arquivo nao foi salvo e oferecer
+   as opcoes aplicaveis"); the x stays in the top right corner */
 .conversion.exit {
+  position: relative;
   width: min(580px, 100%);
+}
+
+.conversion.exit > .dialog-x {
+  position: absolute;
+  top: var(--dialog-x-top);
+  right: var(--dialog-x-edge);
+  margin: 0; /* not the margin of the Close button of .about */
+}
+
+.conversion.exit p {
+  margin-top: 0;
 }
 
 /* whole table or only the rows found: as wide as its three buttons (each the longest of their texts in the 3
@@ -233,15 +251,29 @@
   justify-content: flex-end;
 }
 
-/* dialog title with its x (closes like Esc and Cancel) */
+/* the title strip of a window with its x (closes like Esc and Cancel), one rule for every dialog (owner 16/12, request
+   108, option 1): edge to edge on the window background, its line in the border color, the top corners in the inner
+   radius of the box; the title 20 px from the left in the middle of the strip (normal weight: h2 of App.css), the x at
+   the right inside it; the body --dialog-gap under the line */
 .dialog-head {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: var(--dialog-head);
+  margin: calc(-1 * var(--dialog-edge)) calc(-1 * var(--dialog-edge)) var(--dialog-gap);
+  padding: 0 var(--dialog-x-edge) 0 var(--dialog-edge);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  border-radius: calc(var(--dialog-radius) - 1px) calc(var(--dialog-radius) - 1px) 0 0;
 }
 
 .dialog-head h2 {
   margin-right: auto;
+}
+
+/* the first part of the body: only the gap of the strip, also in a flex box (Columns), where the margins do not join */
+.about > .dialog-head + * {
+  margin-top: 0;
 }
 
 .dialog-x {
@@ -251,10 +283,6 @@
   font-size: inherit;
   line-height: 1.2;
   color: var(--muted);
-  /* in the top right corner, 9 px from both edges (decision 15: the x at least 8 px from the corner); its place in the
-     row still keeps the title from running under it */
-  align-self: flex-start;
-  margin: -12px -12px 0 0;
 }
 
 /* no accent color in a dialog (dialog standard 1.4.1, decision 3): the default button (Enter) shows its focus from

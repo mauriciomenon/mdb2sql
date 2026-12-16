@@ -626,9 +626,10 @@ describe('App IPC flow', () => {
     expect(icon.getAttribute('src')).toMatch(/appicon\.png$/); // the icon of the exe (build\appicon.png)
     expect([icon.getAttribute('width'), icon.getAttribute('height')]).toEqual(['72', '72']);
     expect(icon.getAttribute('alt')).toBe(''); // decorative: the dialog is named by its title
-    // the icon first, then the title, the lines and the links in one column beside it; Close under both
+    // the icon first, then the lines and the links in one column beside it; Close under both; the title in the strip of
+    // the window above them, with its x (owner 16/12, request 108)
     const top = icon.parentElement;
-    expect(top.children[0]).toBe(icon); expect(top.children[1].querySelector('h2')).toHaveTextContent('About mdb2sql'); expect(top.children[1].querySelectorAll('p')).toHaveLength(8);
+    expect(top.children[0]).toBe(icon); expect(top.previousElementSibling.querySelector('h2')).toHaveTextContent('About mdb2sql'); expect(top.children[1].querySelectorAll('p')).toHaveLength(8);
     expect(top.nextElementSibling).toBe(closeButton(dialog));
     const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
@@ -1746,7 +1747,7 @@ describe('App IPC flow', () => {
     const rule = (sel) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*()[\]]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
     expect(rule('button:has(> .sized)')).toMatch(/padding-left: 15px;\s+padding-right: 15px;/);
     expect(rule(".backdrop button:not([role='tab'], .dialog-x):focus")).toMatch(/outline: none;\s+border-color: var\(--muted\);/); // owner 14/12: no ring, its own border stronger
-    expect(rule('.about')).toMatch(/padding: 20px;/); // decision 15: 20 px from each edge, the buttons in the corner at 20 and 20
+    expect(rule('.about')).toMatch(/--dialog-edge: 20px;[^]*padding: var\(--dialog-edge\);/); // decision 15: 20 px from each edge, the buttons in the corner at 20 and 20
   });
 
   // owner: every dialog has a visible OK/Close button; Enter = default, Esc = close

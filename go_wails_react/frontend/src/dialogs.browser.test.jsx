@@ -2,7 +2,7 @@
 // the dialog check of the release tools (dialog_check.py) does on the exe. jsdom has no layout (App.test.jsx); this runs on
 // Windows only (vite.config.js). Rules (REGRA_VISUAL; dialog standard 1.4.1, decisions 2 and 15): nothing outside the
 // box, the buttons of a row of one size, everything 20 px from the 4 edges (the x of the title 8 px)
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import App from './App.tsx';
@@ -20,7 +20,8 @@ function problems(dialog) {
     const r = e.getBoundingClientRect();
     const text = e.getAttribute('aria-label') ?? (e.querySelector('.sized > span') ?? e).textContent; // not the hidden sizers
     const name = `${e.tagName.toLowerCase()} '${text.trim().slice(0, 40)}'`;
-    const gap = Math.min(r.left - box.left, r.top - box.top, box.right - r.right, box.bottom - r.bottom);
+    // the title in the strip of a window (owner 16/12, request 108): 20 px from the left; the strip itself: strip()
+    const gap = e.tagName === 'H2' && e.closest('.dialog-head') ? r.left - box.left : Math.min(r.left - box.left, r.top - box.top, box.right - r.right, box.bottom - r.bottom);
     if (gap < -1) found.push(`outside the box: ${name}`);
     else if (gap < (e.classList.contains('dialog-x') ? 8 : 20) - 1) found.push(`${Math.round(gap)} px from the edge: ${name}`);
     // the x in the top right corner, within 20 px (how dialog_check.py tells it from the buttons)
@@ -32,6 +33,33 @@ function problems(dialog) {
     }
   }
   return [...found, ...rows.filter((x) => x.sizes.size > 1).map((x) => `buttons of one row in sizes ${[...x.sizes].join(', ')}`)];
+}
+
+// owner 16/12 (request 108, option 1 of the questionnaire): the title strip of a window, measured from the outer edge of
+// the box (its 1 px border included): 32 px with its line, edge to edge, on the window background, the line in the border
+// color, the title 20 px from the left in the middle of the strip in normal weight, the x inside it, the body 16 px under
+// the line
+const STRIP = [32, [1, 1, 1], true, '1px true', 20, true, '400', true, 16];
+function strip(dialog) {
+  const head = dialog.querySelector('.dialog-head');
+  if (!head) return 'no strip';
+  const [box, h, title, x, next] = [dialog, head, head.querySelector('h2'), head.querySelector('.dialog-x'), head.nextElementSibling].map((e) => e.getBoundingClientRect());
+  const s = getComputedStyle(head);
+  return [
+    Math.round(h.height), [h.left - box.left, box.right - h.right, h.top - box.top].map(Math.round), s.backgroundColor === getComputedStyle(document.body).backgroundColor,
+    `${s.borderBottomWidth} ${s.borderBottomColor === getComputedStyle(dialog).borderTopColor}`, Math.round(title.left - h.left),
+    Math.abs(title.top + title.height / 2 - (h.top + (h.height - 1) / 2)) < 1, getComputedStyle(head.querySelector('h2')).fontWeight,
+    x.top >= h.top && x.bottom <= h.bottom - 1 && x.right <= h.right, Math.round(next.top - h.bottom),
+  ];
+}
+// the two questions on exit (owner: "so avisar que o arquivo nao foi salvo e oferecer as opcoes aplicaveis"): no strip and
+// no title, the text in one line 20 px inside the border, the x in the top right corner (8 and 10 px inside), clear of the text
+const BARE = [false, 20, [21, 21], 9, 11, true];
+function bare(dialog) {
+  const [box, p, x] = [dialog, dialog.querySelector('p'), dialog.querySelector('.dialog-x')].map((e) => e.getBoundingClientRect());
+  const text = document.createRange();
+  text.selectNodeContents(dialog.querySelector('p'));
+  return [!!dialog.querySelector('.dialog-head, h2'), Math.round(p.height), [p.left - box.left, p.top - box.top].map(Math.round), Math.round(x.top - box.top), Math.round(box.right - x.right), text.getBoundingClientRect().right <= x.left];
 }
 
 // the App with a fake Go: one table, 1,234,567 rows found by any search
@@ -119,6 +147,65 @@ describe('dialog layout in Edge', () => {
     expect(problems(await dialog(t('exportRun.title')))).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: t('menu.exit') })); // owner 13/12: exit box 580 px in the 4; owner 14/12: the default has no ring, only its own border in the muted #5d6778
     const exit = await dialog(t('exit.title')); expect([problems(exit), exit.getBoundingClientRect().width, ...['outlineStyle', 'borderTopColor', 'borderTopWidth'].map((k) => getComputedStyle(document.activeElement)[k])]).toEqual([[], 580, 'none', 'rgb(93, 103, 120)', '1px']);
+  });
+
+  // owner 16/12 (request 108, option 1, the same in Go, Rust and Zig): every own dialog as a window in both themes (STRIP),
+  // the two questions on exit without the strip and the title (BARE); the dialog rules of problems() still hold
+  it.each(['light', 'dark'])('draws every dialog with the title strip of a window, the exit questions without it (%s)', async (theme) => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    let finish, replace;
+    window.runtime = { EventsOn: (name, cb) => (name === 'replace-ask' && (replace = cb), () => {}) };
+    const display = { text: 'X11 unavailable; using Wayland.', missing: 'X server not set (DISPLAY)', distro: 'Debian', command: 'sudo apt install xwayland', help: 'https://x' };
+    mount('en', {
+      GetBootstrap: async () => ({ language: 'en', searchScope: 'table', theme, display }),
+      ExportTable: () => new Promise((resolve) => (finish = resolve)),
+      CancelJob: async () => finish(''),
+      ReplaceAnswer: async () => {},
+      PendingConversion: async () => 'DB3.accdb',
+    });
+    const [seen, want] = [[], []];
+    const check = (d, name, exit = false) => (seen.push([name, exit ? bare(d) : strip(d), problems(d)]), want.push([name, exit ? BARE : STRIP, []]));
+    check(await screen.findByRole('alertdialog', { name: t('display.title') }), 'display');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await open(t);
+    expect(document.documentElement.dataset.theme).toBe(theme);
+    pick(t('menu.help'), t('about.title'));
+    check(await dialog(t('about.title')), 'about');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: t('cols.button') }));
+    check(await dialog(t('cols.title', 'RANGER_SOACCU')), 'columns');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('tab', { name: t('tab.terms') }));
+    fireEvent.click(screen.getByRole('button', { name: t('terms.preferences') }));
+    check(await dialog(t('terms.prefsTitle')), 'terms preferences');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: t('terms.how') }));
+    check(await dialog(t('terms.how')), 'how');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    pick(t('menu.settings'), t('menu.preferences'));
+    check(await dialog(t('prefs.title')), 'preferences');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('tab', { name: t('tab.data') }));
+    act(() => {
+      replace(t('exportAsk.title'), 'query.csv already exists. Replace it?'); // Go waits for the answer: no promise to act
+    });
+    check(await dialog(t('exportAsk.title')), 'replace question');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.change(screen.getByLabelText(t('search.label')), { target: { value: '1' } });
+    fireEvent.keyDown(screen.getByLabelText(t('search.label')), { key: 'Enter' });
+    await screen.findByText(/1,234,567/);
+    pick(t('top.export'), t('export.table'), t('export.csv'));
+    check(await dialog(t('exportAsk.title')), 'whole table or rows found');
+    fireEvent.click(screen.getByRole('button', { name: t('exportAsk.all') }));
+    check(await waitFor(() => document.querySelector('.about.progress') ?? Promise.reject(new Error('no progress'))), 'progress');
+    fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
+    check(await dialog(t('exportRun.title')), 'exit during an export', true);
+    fireEvent.click(screen.getByRole('button', { name: t('menu.exit') }));
+    check(await dialog(t('exit.title')), 'exit with the converted file not saved', true);
+    fireEvent.click(screen.getByRole('button', { name: t('btn.back') }));
+    delete window.runtime;
+    expect(seen).toEqual(want);
   });
 
   // owner 01/12: in a joined group (the scope segments, the table lists) the focus ring was cut at the seam by the
@@ -325,7 +412,8 @@ describe('dialog layout in Edge', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
     const exit = await dialog(t('exit.title'));
-    expect([cols, prefs, Math.round(exit.getBoundingClientRect().width), Math.round(exit.querySelector('p').getBoundingClientRect().height), Math.round(exit.getBoundingClientRect().height)]).toEqual([['13x13'], ['13x13'], 580, 20, 130]);
+    // owner 16/12 (request 108): the exit question has no title line now, 105 px high (was 130)
+    expect([cols, prefs, Math.round(exit.getBoundingClientRect().width), Math.round(exit.querySelector('p').getBoundingClientRect().height), Math.round(exit.getBoundingClientRect().height)]).toEqual([['13x13'], ['13x13'], 580, 20, 105]);
     expect(look).toEqual(['none', 'rgb(255, 255, 255)', 'rgb(134, 144, 160)', '2px', 'none', 'rgb(134, 144, 160)', '50%']);
   });
 

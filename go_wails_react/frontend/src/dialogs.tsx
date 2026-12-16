@@ -114,11 +114,16 @@ export function AppDialogs({ app }: { app: AppCtx }) {
       {about && (
         <div className="backdrop">
           <div className="about info" role="dialog" aria-modal="true" aria-labelledby="about-title">
+            <div className="dialog-head">
+              <h2 id="about-title">{t('about.title')}</h2>
+              <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={() => setAbout(null)}>
+                ×
+              </button>
+            </div>
             {/* as Python: the app icon at the left of the text, aligned to the top */}
             <div className="about-top">
               <img src={appIcon} alt="" width={72} height={72} />
               <div>
-                <h2 id="about-title">{t('about.title')}</h2>
                 {aboutLines(about, t).map((line) => (
                   <p key={line}>{line}</p>
                 ))}
@@ -140,9 +145,6 @@ export function AppDialogs({ app }: { app: AppCtx }) {
                   ))}
                 </p>
               </div>
-              <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={() => setAbout(null)}>
-                ×
-              </button>
             </div>
             <button autoFocus onClick={() => setAbout(null)}>
               <Sized text={t('about.close')} all={LANGS.map((l) => translate(l, 'about.close'))} />
@@ -243,8 +245,9 @@ function HowDialog({ t, onClose }: { t: T; onClose: () => void }) {
   );
 }
 
-// A question on exit (standard item 27): title, text and the buttons in screen order, the first one focused (Enter);
-// Esc and the x answer null, as Back
+// A question (on exit, standard item 27; replace a file; cancel an opening): title, text and the buttons in screen
+// order, the first one focused (Enter); Esc and the x answer null, as Back. The two on exit (owner 16/12, request 108):
+// no strip and no title, only the text and the buttons; the title still names the dialog
 function QuestionDialog({ title, text, exit, buttons, resolve, t }: Question & { resolve: (answer: string | null) => void; t: T }) {
   const all = LANGS.flatMap((l) => buttons.map((b) => translate(l, b.key)));
   const first = Math.max(0, buttons.findIndex((b) => b.focus)); // the default button (Enter)
@@ -253,15 +256,22 @@ function QuestionDialog({ title, text, exit, buttons, resolve, t }: Question & {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [resolve]); // Esc answers the question on screen, also when another took its place (external review 01/12)
+  const x = (
+    <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={() => resolve(null)}>
+      ×
+    </button>
+  );
   return (
     <div className="backdrop">
-      <div className={exit ? "about conversion exit" : "about conversion"} role="dialog" aria-modal="true" aria-labelledby="question-title">
-        <div className="dialog-head">
-          <h2 id="question-title">{title}</h2>
-          <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={() => resolve(null)}>
-            ×
-          </button>
-        </div>
+      <div className={exit ? 'about conversion exit' : 'about conversion'} role="dialog" aria-modal="true" {...(exit ? { 'aria-label': title } : { 'aria-labelledby': 'question-title' })}>
+        {exit ? (
+          x
+        ) : (
+          <div className="dialog-head">
+            <h2 id="question-title">{title}</h2>
+            {x}
+          </div>
+        )}
         <p>{text}</p>
         <div className="col-actions">
           {buttons.map((b, i) => (
