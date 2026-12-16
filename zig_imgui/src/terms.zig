@@ -441,10 +441,10 @@ fn writeMatches(out: *std.ArrayList(u8), a: Allocator, table: []const u8, from: 
         try out.append(a, ')');
     } else try query.writeIdent(out, a, table);
     // Contem com o termo vazio (linha em branco mantida pelas Preferencias): a celula vazia, como no valor inteiro,
-    // nunca toda celula
+    // nunca toda celula; um termo so de acento (a chave fica vazia) nao acha nada, como Python, Go e Rust (9f918f8)
     try out.print(a, " AS " ++ row ++ ") c JOIN {s} t ON {s})", .{
         if (numeric != null) number_keys else terms_table,
-        if (match == .whole) "c.v = t.k" else "CASE WHEN t.k = '' THEN trim(c.v) = '' ELSE contains(c.v, t.k) END",
+        if (match == .whole) "c.v = t.k" else "CASE WHEN t.term = '' THEN trim(c.v) = '' ELSE t.k <> '' AND contains(c.v, t.k) END",
     });
 }
 
@@ -611,6 +611,12 @@ test "preferences: blank lines and lines with only a dash" {
         try t.expectEqual(2, res.found);
         try t.expectEqual(rows, res.rows);
     }
+    // um termo so de acento no Contem nao acha nada, nem as celulas vazias (revisao 5 do Codex; P/G/R em 9f918f8)
+    var p: Progress = .{};
+    var accent = try search(&db, t.allocator, "\u{301}", .contains, null, .{ .blank = false, .dash = false }, &p);
+    defer accent.deinit();
+    try t.expectEqual(0, accent.found);
+    try t.expectEqual(0, accent.rows);
 }
 
 const sample_ddl = [_][:0]const u8{
