@@ -365,6 +365,11 @@ pub fn applyPrefs(app: *App, w: PrefsWindow) void {
     if (w.lang != i18n.lang) app.want_lang = w.lang;
 }
 
+// O passo entre as linhas do Sobre das outras 3 (a linha de 14 px x 1,4 e 4 px entre elas: Dialogs.svelte dialog.about p)
+// e a margem antes da primeira e depois da ultima, px a 100% (dono 16/12 16h55; o ImGui dava 25 px)
+const about_line_step: f32 = 19.6 + 4;
+const about_line_margin: f32 = 4;
+
 pub fn drawAbout(app: *App) void {
     var tb: [96]u8 = undefined;
     const title = idLabel(&tb, "about_title", "about");
@@ -388,12 +393,21 @@ pub fn drawAbout(app: *App) void {
         ig.igSameLine(0, icon.gap);
     }
     ig.igBeginGroup();
+    // dono 16/12 16h55 (o Sobre do tamanho das outras 3): cada linha no passo das linhas do Rust (about_line_step; o
+    // ItemSpacing dava 22,9 px na foto), a primeira depois da margem dela; a largura e a do conteudo, como la (a linha
+    // mais longa ao lado do icone)
+    const top = ig.igGetCursorPosY() + px(about_line_margin);
     // item 18 b: so estas linhas, nesta ordem, igual nas 4 (texto tecnico, a fonte de toda a tela; about.linesFor)
     var glfw_ver: [3]c_int = undefined;
     glfwGetVersion(&glfw_ver[0], &glfw_ver[1], &glfw_ver[2]);
     var bufs: [4][200]u8 = undefined;
-    for (about.linesNow(&bufs, std.mem.span(ig.igGetVersion()), glfw_ver, dbm.libraryVersion())) |line| textSlice(line);
-    // GitHub / GitLab: links (abrem no navegador)
+    const lines = about.linesNow(&bufs, std.mem.span(ig.igGetVersion()), glfw_ver, dbm.libraryVersion());
+    for (lines, 0..) |line, i| {
+        ig.igSetCursorPosY(top + @as(f32, @floatFromInt(i)) * px(about_line_step));
+        textSlice(line);
+    }
+    // GitHub / GitLab: links (abrem no navegador), na linha seguinte
+    ig.igSetCursorPosY(top + @as(f32, @floatFromInt(lines.len)) * px(about_line_step));
     for (about.links, 0..) |link, i| {
         if (i > 0) {
             ig.igSameLine(0, -1);
@@ -404,8 +418,9 @@ pub fn drawAbout(app: *App) void {
         itemTooltip(tr("about_open_browser"));
     }
     ig.igEndGroup();
-    // Fechar a direita, 16 px abaixo dos links (sem linha, como as outras 3), na largura dos botoes de dialogo
-    ig.igDummy(.{ .x = 0, .y = @max(0, px(16) - 2 * ig.igGetStyle().*.ItemSpacing.y) });
+    // Fechar a direita, 16 px abaixo dos links mais a margem da ultima linha (sem linha, como as outras 3), na largura dos
+    // botoes de dialogo
+    ig.igDummy(.{ .x = 0, .y = @max(0, px(16 + about_line_margin) - 2 * ig.igGetStyle().*.ItemSpacing.y) });
     const bw = dialogButtonWidth(&.{"close"});
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
     if (sizedButton(tr("close"), bw, false) or dialogKeyClose()) ig.igCloseCurrentPopup();

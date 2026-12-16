@@ -361,7 +361,10 @@ test "item 18 b: About, the same in the 4: title, version, runtime, tools, ODBC,
     try std.testing.expectEqualStrings("Sobre o mdb2sql", i18n.catalogs[1].about_title);
     // as linhas e a ordem rodam acima ("item 18 b: the About shows these 7 lines ..."); aqui o desenho: as linhas, os
     // links, Fechar
-    try expectOrder("fn drawAbout(", &.{ "for (about.linesNow(", "textSlice(line);", "about.links", "tr(\"close\")" });
+    try expectOrder("fn drawAbout(", &.{ "about.linesNow(", "textSlice(line);", "about.links", "tr(\"close\")" });
+    // dono 16/12 16h55: o passo das linhas e as margens do Sobre das outras 3 (Rust: 19,6 + 4 px; o ImGui dava 25)
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "const about_line_step: f32 = 19.6 + 4;") != null and std.mem.indexOf(u8, ui_src, "const about_line_margin: f32 = 4;") != null);
+    try expectOrder("pub fn drawAbout(", &.{ "const top = ig.igGetCursorPosY() + px(about_line_margin);", "const lines = about.linesNow(", "ig.igSetCursorPosY(top + @as(f32, @floatFromInt(i)) * px(about_line_step));", "ig.igSetCursorPosY(top + @as(f32, @floatFromInt(lines.len)) * px(about_line_step));", "ig.igEndGroup();", "px(16 + about_line_margin) - 2 * ig.igGetStyle().*.ItemSpacing.y" });
     const ui = ui_src;
     for ([_][]const u8{ "about_tagline", "about_build", "about_stack", "about_window", "about_database", "about_access", "about_write" }) |gone|
         try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
