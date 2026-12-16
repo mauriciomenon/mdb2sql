@@ -8,7 +8,7 @@ import threading
 from pathlib import Path
 
 import pytest
-from PyQt6.QtCore import QPoint, QSettings, Qt, QTimer
+from PyQt6.QtCore import QPoint, QRect, QSettings, Qt, QTimer
 from PyQt6.QtTest import QTest
 from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QAbstractButton, QApplication, QDockWidget, QFileDialog, QLabel, QLineEdit, QMenu, QMessageBox, QTabWidget
@@ -54,8 +54,36 @@ def test_exit_prompt_has_save_on_the_left_and_esc_or_x_go_back(qtbot, real_font,
 
     QTimer.singleShot(0, answer)
     assert win.ask_exit(Path("db.accdb")) == expected
-    assert seen == [("Exit", "The database converted from db was not saved. Save before exiting?",
+    assert seen == [("Database not saved", "Save the converted SQLite of db before exiting?",  # dono 16/12 16h30 (era "Exit")
                      ["Save", "Back", "Exit"], True, 3)]
+
+
+LONG_NAME = "2026-11-13 DB3 com nome longo"
+
+
+@pytest.mark.parametrize(("language", "title", "text"), [
+    ("en", "Database not saved", f"Save the converted SQLite of {LONG_NAME} before exiting?"),
+    ("pt_BR", "Banco não salvo", f"Salvar o SQLite convertido de {LONG_NAME} antes de sair?"),
+    ("es", "Base de datos no guardada", f"¿Guardar el SQLite convertido de {LONG_NAME} antes de salir?")])
+def test_exit_prompt_says_database_not_saved_in_one_line_with_a_long_name(qtbot, real_font, language, title, text) -> None:
+    # dono 16/12 16h30 (opcao 3, as 4): o titulo da janela e o texto da pergunta ao sair com o Access convertido nao salvo
+    # (o nome sem a extensao), numa linha so na caixa de 580 px nos 3 idiomas com um nome longo, na letra do exe
+    font = QApplication.font()
+    font.setPointSizeF(10.5)
+    QApplication.setFont(font)
+    i18n.set_language(language)
+    try:
+        win = MainWindow()
+        qtbot.addWidget(win)
+        box = win.exit_box(Path(f"{LONG_NAME}.accdb"))
+        qtbot.addWidget(box)
+        box.show()
+        QApplication.processEvents()
+        label = box.text
+        drawn = label.fontMetrics().boundingRect(QRect(0, 0, label.width(), 10**5), Qt.TextFlag.TextWordWrap.value, label.text())
+        assert (box.windowTitle(), label.text(), drawn.height() == label.fontMetrics().height(), box.width()) == (title, text, True, 580)
+    finally:
+        i18n.set_language("en")
 
 
 def test_exit_during_an_export_asks_first_and_exit_cancels_it(qtbot, people_db: Path, monkeypatch) -> None:
