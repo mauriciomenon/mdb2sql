@@ -199,6 +199,7 @@ type Bootstrap struct {
 	Language    string    `json:"language"`
 	ShowNull    bool      `json:"showNull"`
 	SearchScope string    `json:"searchScope"`
+	Rows        string    `json:"rows"` // Preferences > General > Default rows: "50" ... "1000" or "fit"
 	TermPrefs   TermPrefs `json:"termPrefs"`
 	// the Log lines of the startup, only in the first call: the events of Go sent before the UI listens would be lost
 	Log         []string        `json:"log"`
@@ -216,6 +217,7 @@ func (a *App) GetBootstrap() Bootstrap {
 		Language:    s.Language,
 		ShowNull:    s.ShowNull,
 		SearchScope: s.SearchScope,
+		Rows:        s.Rows,
 		TermPrefs:   a.termPrefs(),
 		Log:         lines,
 		Display:     a.displayWarn,

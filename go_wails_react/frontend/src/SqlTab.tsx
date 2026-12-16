@@ -1,7 +1,7 @@
 // SQL tab: one read-only query at a time, the result in the grid
 import './SqlTab.css';
 import type { AppCtx, WithSettings } from './App';
-import { getWailsBridge, SAME_BUTTONS, sqlErrorSummary, sqlTemplates, withTemplate } from './logic';
+import { getWailsBridge, pageRows, rowsArea, SAME_BUTTONS, sqlErrorSummary, sqlTemplates, withTemplate } from './logic';
 import { MenuList } from './Menu';
 import { Sized } from './Sized';
 
@@ -24,7 +24,7 @@ export function useSql(app: WithSettings) {
     try {
       const bridge = getWailsBridge(t);
       if (!bridge.RunQuery) throw new Error(t('err.bridge'));
-      const res = await bridge.RunQuery(sql, rowLimit);
+      const res = await bridge.RunQuery(sql, pageRows(rowLimit, rowsArea('table'))); // Fit to window: the rows that fit in the SQL grid now
       if (req !== sqlReq.current) return;
       setResult({ ...res, columns: res.columns ?? [], rows: res.rows ?? [] });
       setResultSql(sql);

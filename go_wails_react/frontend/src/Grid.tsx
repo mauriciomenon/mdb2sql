@@ -7,9 +7,9 @@ import { dragFrom, gridText } from './logic';
 // the grid of the Data, Schema, SQL and Advanced Search tabs
 export function Grid({ app }: { app: AppCtx }) {
   const { sel, setMenu, setOpenMenu, setSel, setWidths, showNull, sort, t, view, colStyle, gridRows, isMarked, widths } = app;
-  const { numericCols, decimalCols, shownColumns, sortBy, toggleMark, limit, onlyMarked, page, viewWidths, setViewWidths } = app;
-  // the number of the first row: the Data page starts at page * limit + 1 (101, 102... on page 2); the others at 1
-  const first = view === 'data' && !onlyMarked ? page * limit + 1 : 1;
+  const { numericCols, decimalCols, shownColumns, sortBy, toggleMark, shownRows, onlyMarked, page, viewWidths, setViewWidths } = app;
+  // the number of the first row: the Data page starts at page * rows + 1 (101, 102... on page 2); the others at 1
+  const first = view === 'data' && !onlyMarked ? page * shownRows + 1 : 1;
   // dragging the right edge of a header sets the column width in every grid, as Python, Rust and Zig (1.5.3: only in
   // Data); each grid keeps its widths (viewWidths, in the app: the SQL tab with no result unmounts this) until it shows
   // another table or result; header menu > Size column to fit undoes them

@@ -32,6 +32,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
   const { question, savedPrefs, selectedTable, setAbout, setColsOpen, setDisplayWarn, setViewHidden, setPrefsOpen } = app;
   const { showNull, t, theme, tn, view, copyText, fail, applyTermPrefs, chooseDefaultScope, chooseLang } = app;
   const { chooseShowNull, chooseTheme, termPrefs, gridColumns, cancelJob, openDir, chooseDefaultDir, chooseFolder } = app;
+  const { defaultRows, chooseDefaultRows, changeLimit } = app;
   const displaySizes = LANGS.flatMap((l) => [translate(l, 'display.copy'), translate(l, 'display.ok')]); // Copy = OK
   // the progress window as Python's (dialog standard 1.4.1, GO-A4, GO-A5, decision 10): its title, then what it does,
   // with the file Go writes (job-file) and the item of the last progress event. A file opening has no window: its
@@ -158,7 +159,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
       {prefsOpen && (
         <PrefsDialog
           terms={prefsOpen === 'settings' ? savedPrefs : termPrefs()}
-          general={prefsOpen === 'settings' ? { theme, lang, scope: defaultScope, showNull, defaultDir: openDir } : null}
+          general={prefsOpen === 'settings' ? { theme, lang, scope: defaultScope, rows: defaultRows, showNull, defaultDir: openDir } : null}
           termsFirst={view === 'terms'}
           t={t}
           chooseFolder={chooseFolder}
@@ -170,6 +171,10 @@ export function AppDialogs({ app }: { app: AppCtx }) {
             window.go?.main?.App?.SetTermPrefs?.(p)?.catch(fail);
             if (g.theme !== theme) chooseTheme(g.theme);
             if (g.scope !== defaultScope) chooseDefaultScope(g.scope);
+            if (g.rows !== defaultRows) {
+              chooseDefaultRows(g.rows); // saved, and the Rows of now change with it
+              changeLimit(g.rows);
+            }
             if (g.showNull !== showNull) chooseShowNull(g.showNull);
             if (g.defaultDir.trim() !== openDir) chooseDefaultDir(g.defaultDir);
             if (g.lang !== lang) chooseLang(g.lang);

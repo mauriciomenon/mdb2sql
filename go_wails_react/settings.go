@@ -24,6 +24,9 @@ type Settings struct {
 	// Data tab search when the app starts: "all" (all tables, default, standard 18a) or "table" (the open table). A new
 	// key: older versions wrote "searchScope": "table" for everyone, chosen or not, so that one is no longer read
 	SearchScope string `json:"dataScope"`
+	// Rows of the Data tab, the SQL result and the Advanced Search grid when the app starts (Preferences > General,
+	// 1.5.4): "50", "100" (default, also for an older file without it), "500", "1000" or "fit" (Fit to window)
+	Rows string `json:"rows"`
 	// Terms tab comparison when the app starts: "whole" (the whole cell equals the term, default) or "contains"
 	TermMatch string `json:"termMatch"`
 	// Advanced Search defaults of Settings > Preferences... (standard 22): where to search ("all" by default) and the
@@ -47,6 +50,17 @@ type SavedConversion struct {
 }
 
 var searchScopes = map[string]bool{"table": true, "all": true}
+
+var rowChoices = map[string]bool{"50": true, "100": true, "500": true, "1000": true, "fit": true}
+
+// SetDefaultRows: Preferences > General > Default rows (read at startup in GetBootstrap, as the other settings)
+func (a *App) SetDefaultRows(rows string) error {
+	if !rowChoices[rows] {
+		return fmt.Errorf("unknown rows %q", rows)
+	}
+	a.settings.Rows = rows
+	return a.saveSettings()
+}
 
 // SetSearchScope: Settings > Default search scope (read at startup in GetBootstrap, as the other settings)
 func (a *App) SetSearchScope(scope string) error {
@@ -160,6 +174,9 @@ func loadSettings() Settings {
 	}
 	if !themes[s.Theme] {
 		s.Theme = "system"
+	}
+	if !rowChoices[s.Rows] {
+		s.Rows = "100"
 	}
 	if !searchScopes[s.SearchScope] {
 		s.SearchScope = "all"

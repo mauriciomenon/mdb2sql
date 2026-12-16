@@ -5,7 +5,7 @@ import type { Question } from './types';
 import { getWailsBridge, samePath, typedPath } from './logic';
 
 export function useDatabase(app: WithDialogs) {
-  const { countReq, dbName, defaultScopeRef, job, limit, openedPath, pathText, question, quitting, searchReq } = app;
+  const { countReq, dbName, defaultScopeRef, job, limitRef, openedPath, pathText, question, quitting, searchReq } = app;
   const { setConverted, setCounts, setDbName, setFilter, setFilters, setJob, setMarks, setOnlyMarked } = app;
   const { setOpenedPath, setOpenMenu, setPathText, setProgress, setQuerying, setQuestion, setResult } = app;
   const { setResultSql, setRows, setSchema, setScope, setSearch, setSel, setSelectedTable, setShownTable, setSource, setSqlError } = app;
@@ -181,7 +181,7 @@ export function useDatabase(app: WithDialogs) {
       const names = kept ? await Promise.resolve(bridge.GetTableSchema?.(before.table)).then((c) => c?.map((x) => x.name) ?? null, () => null) : [], has = (n: string) => !names || names.includes(n);
       if (sortRef.current && !has(sortRef.current.column)) { sortRef.current = null; setSort(null); }
       if (kept) setHidden((old) => new Set([...old].filter(has)));
-      if (tableList.length > 0) await loadTable(kept ? before.table : tableList[0], limit, kept ? before.filters.filter((f) => has(f.column)) : undefined, same ? before.find : '');
+      if (tableList.length > 0) await loadTable(kept ? before.table : tableList[0], limitRef.current, kept ? before.filters.filter((f) => has(f.column)) : undefined, same ? before.find : '');
     } catch (err) {
       if (jobCancelled.current) warn(t('status.openCancelled', path.split(/[\\/]/).pop())); // cancelled: a warning (GO-A12)
       else fail(err, t('status.loadError'));

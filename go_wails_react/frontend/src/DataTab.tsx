@@ -1,9 +1,9 @@
 // Data tab: the table loaded page by page, its order, value filters, search, marked rows and hidden columns
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import './DataTab.css';
 import type { AppCtx, WithSql } from './App';
 import type { Filter, Row } from './types';
-import { filterLabel, getWailsBridge, NO_ROWS, nullableText, progressText, ROW_LIMITS, rowKey, SCOPES } from './logic';
+import { filterLabel, FIT_ROWS, getWailsBridge, NO_ROWS, nullableText, pageRows, progressText, ROW_CHOICES, rowKey, rowsArea, SCOPES } from './logic';
 import { Grid } from './Grid';
 
 const NONE = new Set<string>(); // no hidden column (a change always makes a new Set)
@@ -14,10 +14,12 @@ export function useTable(app: WithSql) {
   const { rowCount, rows, schema, scope, selectedTable, setFilters, setHidden, setLimit, setMarks, setPage } = app;
   const { setRowCount, setRows, setSchema, setScope, setSel, setSelectedTable, setShownFind, setShownTable } = app;
   const { setSort, setView, setWidths, shownFind, shownRef, shownTable, sortRef, tableReq, tables, tableSearch } = app;
-  const { lang, t, termGrid, tn, view, widths, failAs, setError, runSql, setWaiting } = app;
+  const { lang, t, termGrid, tn, view, widths, failAs, setError, runSql, setWaiting, shownRows, setShownRows } = app;
+  const { logOpen, logHeight, termsShare } = app;
   const searchAll = scope === 'all' && view === 'data' && tableSearch !== '' && tables.length > 0;
   // the list of the search typed now only (the effect above clears an older one after this render)
   const shownHits = hits?.search === tableSearch ? hits.tables : null;
+  const askedRows = useRef(0); // the rows asked for by the last Data load (Fit to window: measured then)
   // a table of the "All tables" list opens in the Data tab with the same search
   // without value filters; the open table keeps its hidden columns and widths, as Python, Rust and Zig (review 15/12)
   function openHit(table: string) {
@@ -39,6 +41,7 @@ export function useTable(app: WithSql) {
 
   async function loadTable(tableName: string, rowLimit: number, keep?: Filter[], find = tableSearch, pageNo = 0) {
     const tableFilters = keep ?? [];
+    const rows = (askedRows.current = pageRows(rowLimit, rowsArea('table'))); // Fit to window: the rows that fit now
     const req = ++tableReq.current;
     loadedFind.current = find;
     // the wait shows only after 1 s, as Python and Zig (owner 07/12: it only says the program did not freeze)
@@ -56,7 +59,7 @@ export function useTable(app: WithSql) {
       if (view === 'sql') setView('data');
       const bridge = getWailsBridge(t);
       const [data, count, cols] = await Promise.all([
-        bridge.GetTableData(tableName, rowLimit, tableFilters, find, pageNo * rowLimit, sortRef.current?.column ?? '', sortRef.current?.desc ?? false),
+        bridge.GetTableData(tableName, rows, tableFilters, find, pageNo * rows, sortRef.current?.column ?? '', sortRef.current?.desc ?? false),
         bridge.GetRowCount(tableName, tableFilters, find),
         bridge.GetTableSchema ? bridge.GetTableSchema(tableName) : Promise.resolve([]),
       ]);
@@ -77,6 +80,7 @@ export function useTable(app: WithSql) {
       setShownTable(tableName);
       shownRef.current = { table: tableName, filters: tableFilters, sort: sortRef.current };
       setPage(pageNo);
+      setShownRows(rows);
     } catch (err) {
       if (req === tableReq.current) {
         failAs('status.tableError', err); // "Error loading table: ...", as Python
@@ -112,6 +116,25 @@ export function useTable(app: WithSql) {
     if (view === 'sql') runSql(rowLimit);
     else if (selectedTable) loadTable(selectedTable, rowLimit, filters);
   }
+  // Fit to window (owner 15/12, 1.5.4): another height of the grid area (window, Log, filter line, tab, the Advanced
+  // Search boxes) gives the page the rows that fit now, from the page that has the first row on screen; the Advanced
+  // Search grid follows fitTick too (TermsTab.tsx); the SQL result measures at Run
+  const [fitTick, setFitTick] = useState(0);
+  useEffect(() => {
+    if (limit !== FIT_ROWS) return;
+    let timer = 0;
+    const later = () => (clearTimeout(timer), (timer = window.setTimeout(() => setFitTick((n) => n + 1), 150)));
+    window.addEventListener('resize', later);
+    return () => (clearTimeout(timer), window.removeEventListener('resize', later));
+  }, [limit]);
+  useEffect(() => {
+    if (limit === FIT_ROWS) setFitTick((n) => n + 1);
+  }, [view, logOpen, logHeight, filters.length, termsShare]);
+  useEffect(() => {
+    if (limit !== FIT_ROWS || view !== 'data' || searchAll || !shownTable) return;
+    const fit = pageRows(FIT_ROWS, rowsArea('table'));
+    if (fit !== askedRows.current) loadTable(shownTable, FIT_ROWS, filters, shownFind, Math.floor((page * shownRows) / fit));
+  }, [fitTick]);
   // marked rows (standard item 31): the marks of the table on screen; Go returns those rows in table order
   const tableMarks = marks[shownTable];
   const markList = useMemo(() => [...(tableMarks?.values() ?? [])], [tableMarks]);
@@ -189,7 +212,7 @@ export function useTable(app: WithSql) {
   const pageText = () =>
     rowCount === 0
       ? tn(narrowed ? 'info.found' : 'info.showing', 0, shownTable, 0, 0)
-      : tn(narrowed ? 'info.pageFound' : 'info.page', rowCount, shownTable, num(page * limit + 1), num(page * limit + rows.length), num(rowCount));
+      : tn(narrowed ? 'info.pageFound' : 'info.page', rowCount, shownTable, num(page * shownRows + 1), num(page * shownRows + rows.length), num(rowCount));
   // the SQL and Advanced Search grids leave with their result; the Schema leaves with another table (loadTable) and
   // stays on F5, as the Data hidden columns and widths (cubic 15/12, the 4)
   function clearGrids() {
@@ -197,7 +220,7 @@ export function useTable(app: WithSql) {
     setWidthsOf(({ schema }) => (schema ? { schema } : {}));
   }
   return {
-    ...{ searchAll, shownHits, openHit, sortBy, loadTable, applyFilters, setColumnHidden, changeLimit, tableMarks },
+    ...{ searchAll, shownHits, openHit, sortBy, loadTable, applyFilters, setColumnHidden, changeLimit, tableMarks, fitTick },
     ...{ markList, shownMarked, markCount, onlyShown, isMarked, toggleMark, unmarkAll, tableColumns, dataRows },
     ...{ gridColumns, gridRows, shownColumns, numericCols, decimalCols, hiddenCount, colStyle, narrowed, pageText },
     ...{ viewHidden, setViewHidden, viewWidths, setViewWidths, clearGrids },
@@ -236,9 +259,9 @@ export function DataBar({ app }: { app: AppCtx }) {
         <label className="field">
           {t('rows.label')}
           <select value={limit} onChange={(e) => changeLimit(Number(e.target.value))}>
-            {ROW_LIMITS.map((n) => (
+            {ROW_CHOICES.map((n) => (
               <option key={n} value={n}>
-                {n}
+                {n === FIT_ROWS ? t('rows.fit') : n}
               </option>
             ))}
           </select>
@@ -272,7 +295,7 @@ export function DataBar({ app }: { app: AppCtx }) {
 
 // the grid area of the Data, Schema and SQL tabs (or the All tables list) and the line under it
 export function TableView({ app }: { app: AppCtx }) {
-  const { filters, limit, num, page, progress, result, rowCount, searching, selectedTable, setOnlyMarked } = app;
+  const { filters, limit, num, page, progress, result, rowCount, searching, selectedTable, setOnlyMarked, shownRows } = app;
   const { shownFind, shownTable, t, tableSearch, tn, view, viewName, gridRows, loadTable, markCount, narrowed, waiting } = app;
   const turnPage = (to: number) => loadTable(shownTable, limit, filters, shownFind, to);
   const { onlyShown, openHit, pageText, searchAll, shownColumns, shownHits, gridKeys } = app;
@@ -289,6 +312,7 @@ export function TableView({ app }: { app: AppCtx }) {
       {view !== 'terms' && (
       <div
         className="table-container"
+        data-rows-area="table" // Fit to window measures it (logic.ts pageRows)
         style={searchAll ? { overflowX: 'auto' } : undefined} // the All tables list: no empty bar under it (omp 09/12)
         tabIndex={0}
         role="region"
@@ -338,7 +362,7 @@ export function TableView({ app }: { app: AppCtx }) {
               <button aria-label={t('page.prev')} title={t('page.prev')} disabled={!pages || page === 0} onClick={() => turnPage(page - 1)}>
                 ◀
               </button>
-              <button aria-label={t('page.next')} title={t('page.next')} disabled={!pages || (page + 1) * limit >= rowCount} onClick={() => turnPage(page + 1)}>
+              <button aria-label={t('page.next')} title={t('page.next')} disabled={!pages || (page + 1) * shownRows >= rowCount} onClick={() => turnPage(page + 1)}>
                 ▶
               </button>
             </span>

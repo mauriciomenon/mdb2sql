@@ -831,6 +831,26 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'All tables' })); expect(SetSearchScope).toHaveBeenCalledTimes(1);
   });
 
+  // owner 15/12 (1.5.4): Rows 50 and Fit to window (the rows that fit whole in the grid area, following its height);
+  // the default comes from Preferences > General (Go saves it; 100 when nothing is saved)
+  it('Fit to window loads the rows that fit and follows the grid height; the default rows come from Preferences', async () => {
+    let height = 28 + 27 * 7;
+    const spy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function () { return this.dataset?.rowsArea === 'table' ? height : 0; });
+    const SetDefaultRows = vi.fn(async () => {});
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SetDefaultRows, GetBootstrap: vi.fn(async () => ({ rows: '50' })) } } } });
+    render(<App />);
+    openDefault();
+    await waitFor(() => expect(bridge.GetTableData.mock.lastCall[1]).toBe(50));
+    pick('View', 'Rows', 'Fit to window');
+    await waitFor(() => expect(bridge.GetTableData.mock.lastCall[1]).toBe(7));
+    height = 28 + 27 * 12;
+    fireEvent(window, new Event('resize'));
+    await waitFor(() => expect(bridge.GetTableData.mock.lastCall[1]).toBe(12));
+    pick('Settings', 'Preferences...'); fireEvent.click(screen.getByRole('radio', { name: '500' })); fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect([SetDefaultRows.mock.lastCall?.[0], bridge.GetTableData.mock.lastCall[1]]).toEqual(['500', 500]));
+    spy.mockRestore();
+  });
+
   // audit 2026-11-24: an older "All tables" answer never shows; a failed search shows its error and ends "Searching"
   it('drops the answer of an older All tables search and ends Searching when the search fails', async () => {
     const answers = [];
@@ -1998,7 +2018,7 @@ describe('App IPC flow', () => {
     expect(menuTree(screen.getByRole('menu', { name: 'Current table' }))).toEqual(['CSV...', 'Excel (.xlsx)...']);
     fireEvent.click(screen.getByRole('button', { name: 'View' }));
     fireEvent.mouseEnter(item('Rows'));
-    expect(menuTree(screen.getByRole('menu', { name: 'Rows' }))).toEqual(['●100', '500', '1000']);
+    expect(menuTree(screen.getByRole('menu', { name: 'Rows' }))).toEqual(['50', '●100', '500', '1000', 'Fit to window']); // 1.5.4 (owner 15/12)
     fireEvent.mouseEnter(item('Search in'));
     expect(menuTree(screen.getByRole('menu', { name: 'Search in' }))).toEqual(['Current table', '●All tables']); // standard 18a
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));

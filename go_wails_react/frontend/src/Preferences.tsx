@@ -3,12 +3,12 @@ import { useEffect, useState } from 'react';
 import { LANGS, translate, type Lang, type T } from './i18n';
 import type { WithStatus } from './App';
 import type { Match, Scope, TermPrefs, Theme } from './types';
-import { MATCHES, SCOPES, THEMES } from './logic';
+import { FIT_ROWS, MATCHES, ROW_CHOICES, rowsSaved, SCOPES, THEMES } from './logic';
 import { Sized } from './Sized';
 import { tabKeys } from './Menu';
 
 export function useSettings(app: WithStatus) {
-  const { defaultScopeRef, ignore, match, setDefaultMatch, setDefaultScope, setIgnore, setLang, setMatch } = app;
+  const { defaultScopeRef, ignore, match, setDefaultMatch, setDefaultRows, setDefaultScope, setIgnore, setLang, setMatch } = app;
   const { setOpenDir, setSavedPrefs, setScope, setShowNull, setTermsScope, setThemeState, termsScope, fail } = app;
   useEffect(() => {
     window.go?.main?.App?.OpenDir?.()?.then(setOpenDir).catch(fail);
@@ -41,6 +41,12 @@ export function useSettings(app: WithStatus) {
     window.go?.main?.App?.SetSearchScope?.(s)?.catch(fail);
   }
 
+  // Preferences > General > Default rows (1.5.4): saved; the Rows of now change with it (dialogs.tsx, changeLimit)
+  function chooseDefaultRows(rows: number) {
+    setDefaultRows(rows);
+    window.go?.main?.App?.SetDefaultRows?.(rowsSaved(rows))?.catch(fail);
+  }
+
   // Settings > Term matching: also applies now; Preferences... of the tab changes only the current session
   function chooseDefaultMatch(m: Match) {
     setDefaultMatch(m);
@@ -61,10 +67,10 @@ export function useSettings(app: WithStatus) {
     setIgnore({ blank: p.ignoreBlank, dash: p.ignoreDash });
   }
   const termPrefs = (): TermPrefs => ({ match, scope: termsScope, ignoreBlank: ignore.blank, ignoreDash: ignore.dash });
-  return { chooseTheme, chooseLang, chooseShowNull, chooseDefaultScope, chooseDefaultMatch, applyTermPrefs, termPrefs, chooseDefaultDir, chooseFolder };
+  return { chooseTheme, chooseLang, chooseShowNull, chooseDefaultScope, chooseDefaultRows, chooseDefaultMatch, applyTermPrefs, termPrefs, chooseDefaultDir, chooseFolder };
 }
 
-type General = { theme: Theme; lang: Lang; scope: Scope; showNull: boolean; defaultDir: string };
+type General = { theme: Theme; lang: Lang; scope: Scope; rows: number; showNull: boolean; defaultDir: string };
 
 // The radios of one group of a Preferences window, one per line under the title of the group
 function Radios<V extends string>({ title, values, current, text, set, tip }: { title: string; values: V[]; current: V; text: (v: V) => string; tip?: string; set: (v: V) => void }) {
@@ -156,6 +162,8 @@ export function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose, choo
                 <Radios title={t('menu.language')} values={LANGS} current={g.lang} text={(l) => t(`lang.${l}`)} set={(lang) => setG({ ...g, lang })} />
                 <hr className="faint" />
                 <Radios title={t('menu.searchScope')} values={SCOPES} current={g.scope} text={(s) => t(`scope.${s}`)} set={(scope) => setG({ ...g, scope })} />
+                <hr className="faint" />
+                <Radios title={t('prefs.rows')} values={ROW_CHOICES.map(String)} current={String(g.rows)} text={(v) => (Number(v) === FIT_ROWS ? t('rows.fit') : v)} set={(v) => setG({ ...g, rows: Number(v) })} />
                 <hr className="faint" />
                 <label>
                   <input type="checkbox" checked={g.showNull} onChange={(e) => setG({ ...g, showNull: e.target.checked })} />

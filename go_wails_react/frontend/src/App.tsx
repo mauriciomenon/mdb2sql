@@ -5,7 +5,7 @@
 import { useEffect, useRef } from 'react';
 import './App.css';
 import { LANGS, translate } from './i18n';
-import { SCOPES, TABLES_SIDE, tablesListWidth, TYPING_PAUSE, VIEWS } from './logic';
+import { rowsChoice, SCOPES, TABLES_SIDE, tablesListWidth, TYPING_PAUSE, VIEWS } from './logic';
 import { useAppState } from './state';
 import { LogPanel, StatusBar, useStatus } from './StatusBar';
 import { useSettings } from './Preferences';
@@ -49,7 +49,7 @@ function App() {
   const app = useApp();
   const { about, busy, colsOpen, dbName, defaultScopeRef, displayWarn, filter, filters, job, lang, langRef } = app;
   const { latest, limit, loadedFind, markReq, menu, navWidth, openMenu, question, search, searchReq } = app;
-  const { selectedTable, setAbout, setColsOpen, setDefaultScope, setDisplayWarn, setHits, setLang } = app;
+  const { selectedTable, setAbout, setColsOpen, setDefaultRows, setDefaultScope, setDisplayWarn, setHits, setLang, setLimit, limitRef } = app;
   const { setJob, setMarkedRows, setMenu, setNavWidth, setOnlyMarked, setOpenMenu, setProgress, setScope } = app;
   const { setSearching, setSel, setShowNull, setStatusText, setTableFilter, setTableSearch } = app;
   const { setThemeState, setView, shownTable, started, t, tables, tableSearch } = app;
@@ -151,6 +151,10 @@ function App() {
           setDefaultScope(b.searchScope);
           setScope(b.searchScope);
         }
+        const rows = rowsChoice(b.rows); // Preferences > General > Default rows (1.5.4)
+        limitRef.current = rows; // before the re-render: the startup file below already loads with it
+        setDefaultRows(rows);
+        setLimit(rows);
         if (b.termPrefs) applyTermPrefs(b.termPrefs, true);
         // what Go did before the UI listened (converted files of a crash removed)
         b.log?.forEach((line) => addLog(line));

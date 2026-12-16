@@ -778,6 +778,14 @@ func TestSettingsPersist(t *testing.T) {
 	if err := app.SetSearchScope("table"); err != nil || app.SetSearchScope("everything") == nil || NewApp().GetBootstrap().SearchScope != "table" {
 		t.Fatalf("search scope after restart: %v", err)
 	}
+	// 1.5.4 (owner 15/12): Preferences > General > Default rows: 100 in an older file without it, then what was chosen
+	// (Fit to window is "fit"); an unknown one is refused
+	if b := NewApp().GetBootstrap(); b.Rows != "100" {
+		t.Fatalf("default rows %q", b.Rows)
+	}
+	if err := app.SetDefaultRows("fit"); err != nil || app.SetDefaultRows("0") == nil || NewApp().GetBootstrap().Rows != "fit" {
+		t.Fatalf("rows after restart: %v", err)
+	}
 }
 
 // 141d: the UI reads all it needs at startup in one call. Every saved setting comes back as saved, with the JSON names
@@ -802,7 +810,7 @@ func TestGetBootstrap(t *testing.T) {
 	app.startLog = []string{"3 converted files from an earlier session removed"}
 	app.displayWarn = &DisplayWarning{Text: "X11 unavailable; using Wayland.", Distro: "Debian", Command: "sudo apt install xwayland"}
 	want := Bootstrap{
-		Theme: "dark", Language: "pt-BR", ShowNull: true, SearchScope: "table",
+		Theme: "dark", Language: "pt-BR", ShowNull: true, SearchScope: "table", Rows: "100", // an older file: 100 (1.5.4)
 		TermPrefs:   TermPrefs{Match: "contains", Scope: "table", IgnoreBlank: true, IgnoreDash: false},
 		Log:         app.startLog,
 		Display:     app.displayWarn,
@@ -819,7 +827,7 @@ func TestGetBootstrap(t *testing.T) {
 	}
 	names := slices.Sorted(maps.Keys(fields))
 	// 1.5.3 (owner 14/12): the table list width is no longer saved (it fits each opened file)
-	if want := []string{"display", "language", "log", "searchScope", "showNull", "startupPath", "termPrefs", "theme"}; !slices.Equal(names, want) {
+	if want := []string{"display", "language", "log", "rows", "searchScope", "showNull", "startupPath", "termPrefs", "theme"}; !slices.Equal(names, want) {
 		t.Fatalf("JSON fields %q, App.tsx reads %q", names, want)
 	}
 	// a second call (StrictMode in development): the same settings, the startup Log lines already given

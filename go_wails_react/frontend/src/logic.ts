@@ -2,7 +2,28 @@
 import { groupDigits, LANGS, translate, type T } from './i18n';
 import type { AppInfo, Filter, Ignore, LogEntry, Match, Progress, Row, Scope, TableHits, Theme, View } from './types';
 
-export const ROW_LIMITS = [100, 500, 1000]; // more would render too many cells (130-column tables)
+export const ROW_LIMITS = [50, 100, 500, 1000]; // more would render too many cells (130-column tables)
+// "Fit to window" (owner 15/12, 1.5.4): the rows that fit whole in the grid; never sent to Go (pageRows). The Rows
+// list, View > Rows and Preferences > General offer them in this order; 100 when nothing is saved
+export const FIT_ROWS = 0;
+export const ROW_CHOICES = [...ROW_LIMITS, FIT_ROWS];
+export const DEFAULT_ROWS = 100;
+// Rows as Go saves them (Preferences > General): "50" ... "1000" or "fit"; anything else is the default
+export const rowsChoice = (saved?: string) => (saved === 'fit' ? FIT_ROWS : ROW_LIMITS.includes(Number(saved)) ? Number(saved) : DEFAULT_ROWS);
+export const rowsSaved = (rows: number) => (rows === FIT_ROWS ? 'fit' : String(rows));
+const GRID_HEAD = 28; // px of the title row and of a row (Grid.css), before the first render measures them
+const GRID_ROW = 27;
+// the grid area of the Data, Schema and SQL tabs ('table') or of the Advanced Search ('terms')
+export const rowsArea = (area: 'table' | 'terms') => document.querySelector<HTMLElement>(`[data-rows-area="${area}"]`);
+// the rows of a page: the Rows choice or, in Fit to window, the rows that fit whole under the titles of `el` (at
+// least 1; the last one may show cut when the bottom scroll bar appears). An area not on screen (or not laid out): 100
+export function pageRows(limit: number, el: HTMLElement | null): number {
+  if (limit !== FIT_ROWS) return limit;
+  if (!el?.clientHeight) return DEFAULT_ROWS;
+  const head = el?.querySelector('thead')?.getBoundingClientRect().height || GRID_HEAD;
+  const row = el?.querySelector('tbody tr')?.getBoundingClientRect().height || GRID_ROW;
+  return Math.max(1, Math.floor((el.clientHeight - head) / row));
+}
 export const TYPING_PAUSE = 300; // ms without typing before the table list filter and the Data search apply (Enter: at once)
 export const THEMES: Theme[] = ['system', 'light', 'dark'];
 export const SCOPES: Scope[] = ['table', 'all'];

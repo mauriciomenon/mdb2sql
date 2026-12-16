@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import { groupDigits, LANGS, translate, translateN, type Lang, type T, type TN } from './i18n';
 import type { AppInfo, Column, DisplayWarning, Filter, Ignore, Job, LogEntry, Match, MenuName, Progress, QueryResult, Question, Row, Scope, TableHits, TermPrefs, TermsResult, Theme, View } from './types';
-import { clampLogHeight, ROW_LIMITS, TABLES_LIST_MIN } from './logic';
+import { clampLogHeight, DEFAULT_ROWS, TABLES_LIST_MIN } from './logic';
 
 export function useAppState() {
   // the first paint speaks the default language (index.html, pt-BR), not English, until the saved one arrives
@@ -30,7 +30,11 @@ export function useAppState() {
   const [rowCount, setRowCount] = useState(0);
   const [schema, setSchema] = useState<Column[]>([]);
   const [view, setView] = useState<View>('data');
-  const [limit, setLimit] = useState(ROW_LIMITS[0]);
+  const [limit, setLimit] = useState(DEFAULT_ROWS); // Rows: 50, 100, 500, 1000 or FIT_ROWS (Preferences > General at startup)
+  const [shownRows, setShownRows] = useState(DEFAULT_ROWS); // the rows asked for the Data page on screen (Fit to window: measured)
+  const [defaultRows, setDefaultRows] = useState(DEFAULT_ROWS); // Preferences > General > Default rows
+  const limitRef = useRef(limit); // the same Rows, for openPath started by an older render (startup file)
+  limitRef.current = limit;
   const [status, setStatusText] = useState(() => translate('en', 'status.none'));
   const [error, setErrorText] = useState('');
   const [job, setJob] = useState<Job | null>(null); // the running load, export or term search
@@ -137,7 +141,8 @@ export function useAppState() {
     ...{ lang, setLang, langRef, t, tn, tables, setTables, counts, setCounts, dbName, setDbName, pathText },
     ...{ setPathText, openedPath, setOpenedPath, searchRef, sqlRef, termsRef, source, setSource, converted },
     ...{ setConverted, filter, setFilter, tableFilter, setTableFilter, selectedTable, setSelectedTable, rows },
-    ...{ setRows, rowCount, setRowCount, schema, setSchema, view, setView, limit, setLimit, status, setStatusText },
+    ...{ setRows, rowCount, setRowCount, schema, setSchema, view, setView, limit, setLimit, limitRef, shownRows, setShownRows },
+    ...{ defaultRows, setDefaultRows, status, setStatusText },
     ...{ error, setErrorText, job, setJob, progress, setProgress, theme, setThemeState, showNull, setShowNull },
     ...{ openMenu, setOpenMenu, about, setAbout, search, setSearch, tableSearch, setTableSearch, scope, setScope },
     ...{ defaultScope, setDefaultScope, defaultScopeRef, hits, setHits, searching, setSearching, sel, setSel, menu },

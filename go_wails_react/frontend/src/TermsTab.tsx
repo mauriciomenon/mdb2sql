@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import './TermsTab.css';
 import type { AppCtx, WithExporting } from './App';
-import { parseTerms, REPORT_FORMATS, rowToTsv, SAME_BUTTONS, sumRows, termLines, tsvField } from './logic';
+import { FIT_ROWS, pageRows, parseTerms, REPORT_FORMATS, rowsArea, rowToTsv, SAME_BUTTONS, sumRows, termLines, tsvField } from './logic';
 import { Grid } from './Grid';
 import { MenuList } from './Menu';
 import { Sized } from './Sized';
@@ -95,11 +95,19 @@ export function useTerms(app: WithExporting) {
 // the grid on screen with its key; a table that fails puts the list back on it (no reload) and a click on the failed
 // one tries it again, as the Data tab and Zig (review 16/12; moved out of App.tsx)
 export function useTermGrid(app: AppCtx) {
-  const { fail, limit, setTermGrid, setTermsTable, setTermsWaiting, termGridReq, termsRes, termsTable } = app;
+  const { fail, fitTick, limit, setTermGrid, setTermsTable, setTermsWaiting, termGridReq, termsRes, termsTable, view } = app;
   const termKey = useRef<{ res: unknown; table: string; key: object }>({ res: null, table: '', key: {} });
   const shown = useRef<{ res: unknown; table: string; key: object }>({ res: null, table: '', key: {} });
   const putBack = useRef(false);
+  // Rows asked for with this search and table: Fit to window reloads only when the grid fits other rows (1.5.4); off
+  // screen the area has no height, and the rows asked for before stay
+  const asked = useRef({ res: null as unknown, table: '', limit: -1, rows: 0 });
   useEffect(() => {
+    const area = rowsArea('terms');
+    const rows = limit === FIT_ROWS && !area?.clientHeight && asked.current.rows ? asked.current.rows : pageRows(limit, area);
+    const a = asked.current;
+    if (a.res === termsRes && a.table === termsTable && a.limit === limit && a.rows === rows) return; // the same grid fits
+    asked.current = { res: termsRes, table: termsTable, limit, rows };
     const req = ++termGridReq.current;
     if (putBack.current) return void (putBack.current = false);
     setTermsWaiting((w) => (w && termsRes ? termsTable : '')); // a wait on screen takes the new name; no search, none
@@ -107,7 +115,7 @@ export function useTermGrid(app: AppCtx) {
     if (termKey.current.res !== termsRes || termKey.current.table !== termsTable) termKey.current = { res: termsRes, table: termsTable, key: {} };
     const { key } = termKey.current;
     const wait = setTimeout(() => setTermsWaiting(termsTable), 1000);
-    Promise.resolve(window.go?.main?.App?.TermRows?.(termsTable, termsRes.res.terms, termsRes.contains, limit))
+    Promise.resolve(window.go?.main?.App?.TermRows?.(termsTable, termsRes.res.terms, termsRes.contains, rows))
       .then((r) => {
         if (req !== termGridReq.current || !r) return;
         shown.current = { res: termsRes, table: termsTable, key };
@@ -124,7 +132,7 @@ export function useTermGrid(app: AppCtx) {
       })
       .finally(() => req === termGridReq.current && (clearTimeout(wait), setTermsWaiting('')));
     return () => clearTimeout(wait);
-  }, [termsRes, termsTable, limit]);
+  }, [termsRes, termsTable, limit, view === 'terms' && limit === FIT_ROWS ? fitTick : 0]);
 }
 
 export function TermsTab({ app }: { app: AppCtx }) {
@@ -207,7 +215,7 @@ export function TermsTab({ app }: { app: AppCtx }) {
                       </li>
                     ))}
                   </ul>
-                  <div className="table-container" tabIndex={0} role="region" aria-label={t('grid.region', termsTable, viewName(view))} onKeyDown={gridKeys}>
+                  <div className="table-container" data-rows-area="terms" tabIndex={0} role="region" aria-label={t('grid.region', termsTable, viewName(view))} onKeyDown={gridKeys}>
                     {termGrid && <Grid app={app} />}
                   </div>
               </>

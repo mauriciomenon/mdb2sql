@@ -53,6 +53,7 @@ type Bootstrap = {
   language: Lang;
   showNull: boolean;
   searchScope: Scope;
+  rows?: string; // Preferences > General > Default rows: "50" ... "1000" or "fit"
   termPrefs: TermPrefs;
   log: string[] | null;
   display: DisplayWarning | null;
@@ -110,6 +111,7 @@ declare global {
           SetDefaultDir?: (dir: string) => Promise<string>;
           ChooseFolder?: (start: string) => Promise<string>;
           SetSearchScope?: (scope: Scope) => Promise<void>;
+          SetDefaultRows?: (rows: string) => Promise<void>;
           SetTermMatch?: (match: Match) => Promise<void>;
           SetTermPrefs?: (prefs: TermPrefs) => Promise<void>;
           SearchAllTables?: (search: string) => Promise<TableHits[]>;

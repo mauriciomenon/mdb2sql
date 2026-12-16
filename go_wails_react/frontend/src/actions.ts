@@ -2,7 +2,7 @@
 import { LANGS } from './i18n';
 import type { WithDatabase } from './App';
 import type { MenuItem, MenuName, View } from './types';
-import { cellText, MATCHES, REPORT_FORMATS, ROW_LIMITS, rowToTsv, SCOPES, TABLE_FORMATS, THEMES, typedPath, VIEWS, withFilter } from './logic';
+import { cellText, FIT_ROWS, MATCHES, REPORT_FORMATS, ROW_CHOICES, rowToTsv, SCOPES, TABLE_FORMATS, THEMES, typedPath, VIEWS, withFilter } from './logic';
 
 export function useActions(app: WithDatabase) {
   const { busy, dbName, defaultMatch, defaultScope, filters, lang, limit, logLines, logOpen, openMenu, querying } = app;
@@ -73,7 +73,7 @@ export function useActions(app: WithDatabase) {
   const viewItems: MenuItem[] = [
     ...VIEWS.map((v): MenuItem => ({ label: viewName(v), on: !!dbName, run: () => showView(v) })), // no mark on the open tab (owner 10/12)
     { sep: true },
-    { label: t('rows.label'), items: radios(ROW_LIMITS, limit, String, changeLimit) },
+    { label: t('rows.label'), items: radios(ROW_CHOICES, limit, (n) => (n === FIT_ROWS ? t('rows.fit') : String(n)), changeLimit) },
     { label: t('cols.button'), on: view === 'data' && gridColumns.length > 0, run: () => setColsOpen(true) },
     { label: t('scope.label'), on: view === 'data' && tables.length > 0, items: radios(SCOPES, scope, (s) => t(`scope.${s}`), setScope) },
     { label: t('menu.onlyMarked'), on: markCount > 0, checked: onlyShown, run: () => setOnlyMarked(!onlyShown) },
