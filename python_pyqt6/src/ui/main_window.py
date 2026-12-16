@@ -58,6 +58,10 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         self.current_db_key = ""  # tamanho|data do arquivo aberto, lidos ao abrir (Access salvo como SQLite)
         self.pending_table_name: str | None = None
         self.loaded_table: tuple[str, int] | None = None  # (name, total rows in the table)
+        self.loaded_manager: DBManager | None = None  # o banco das linhas da grade (o anterior durante um F5)
+        # a tabela da grade com os filtros, ocultas, ordem, "So as marcadas" e pagina que o clique em outra tirou: a
+        # outra que falha devolve tudo, como o Zig, que nada muda ate a tabela chegar (revisao 16/12)
+        self.left_view: tuple[str, list[tuple[str, Any]], set[str], tuple[str, bool] | None, bool, int] | None = None
         self.loaded_schema: list[dict[str, Any]] = []  # schema da tabela carregada, como o backend devolve
         self.table_counts: dict[str, int | None] = {}  # linhas de cada tabela (lista de tabelas)
         self.table_order: list[str] = []  # tabelas na ordem do arquivo
@@ -91,6 +95,8 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         self._terms_cache: tuple[object, tuple[list[str], int]] = (None, ([], 0))  # (texto e Preferencias, termos)
         self.terms_result: dict[str, Any] | None = None  # ultima pesquisa de termos (backend.terms.search_terms)
         self.terms_shown = ""  # a tabela dela na grade (Linhas refaz a mesma com as ocultas e larguras)
+        # a lista pediu outra tabela que a da grade: a que vier comeca de novo (A, B e A antes de B chegar), como o Zig
+        self.terms_left = False
         self._busy = 0
         self.thread_pool: QThreadPool = QThreadPool.globalInstance() or QThreadPool(self)
         # pasta temporaria da sessao (SQLite convertidos): a do usuario, senao a do sistema; sem nenhuma das duas, a

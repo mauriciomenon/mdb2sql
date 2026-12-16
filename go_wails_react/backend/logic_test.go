@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,6 +28,21 @@ func (m *DBManager) QueryTable(tableName string, limit int, search string, filte
 
 func (m *DBManager) QueryTablePage(tableName string, limit, offset int, search string, filters ...Filter) ([]map[string]interface{}, error) {
 	return m.QueryTableSorted(tableName, limit, offset, search, nil, filters...)
+}
+
+// review 16/12: one rule for "the same file" (Save, Export over the open file): Windows without case and with / as \,
+// elsewhere exact (Linux /d/A.db is another file than /d/a.db), as Python, Rust and Zig
+func TestSamePath(t *testing.T) {
+	windows := runtime.GOOS == "windows"
+	if got := SamePath(`C:\dados\A.db`, "c:/dados/a.db"); got != windows {
+		t.Fatalf("C:\\dados\\A.db against c:/dados/a.db = %v, want %v", got, windows)
+	}
+	if got := SamePath("/dados/A.db", "/dados/a.db"); got != windows {
+		t.Fatalf("/dados/A.db against /dados/a.db = %v, want %v", got, windows)
+	}
+	if !SamePath("/dados/./a.db", "/dados/a.db") || SamePath("/dados/a.db", "/dados/b.db") {
+		t.Fatal("the same path written two ways is one file; another name is another file")
+	}
 }
 
 func TestSheetName(t *testing.T) {

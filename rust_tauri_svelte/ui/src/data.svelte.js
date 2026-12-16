@@ -9,6 +9,9 @@ export function attachData(s) {
   let loadReq = 0; // numero da carga de tabela que vale para a espera
   let leftFor = ''; // a tabela escolhida depois de sair de outra: chega sem as ocultas e larguras de antes
   // (A, B e A de novo antes de B chegar zera como Python, Go e Zig; auditoria 15/12)
+  // a tabela da tela com a pesquisa, os filtros, as marcadas, a pagina e a ordem das linhas dela: outra tabela que falha
+  // devolve o que o clique nela tirou, como o Zig, que nada muda ate a tabela chegar (revisao 16/12)
+  let shown = { table: '', search: '', filters: [], onlyMarked: false, offset: 0, dataSort: null };
   // Linhas (100, 500, 1000): vale para a aba Dados, o resultado do SQL e a grade da aba Termos
   function setLimit(next) {
     s.limit = next;
@@ -72,6 +75,7 @@ export function attachData(s) {
       }
       s.columns = schema;
       s.columnsOf = tableName;
+      shown = { table: tableName, search: s.search, filters: asked, onlyMarked: s.onlyMarked, offset: at, dataSort: s.dataSort };
       s.rows = withIds(page.rows, page.ids);
       s.shownOffset = at;
       // as marcadas, relidas na ordem da tabela (se o usuario nao marcou outra enquanto a consulta rodava)
@@ -81,7 +85,12 @@ export function attachData(s) {
     } catch (err) {
       if (req === loadReq) {
         s.showError(err, 'status.tableError'); // "Erro ao carregar a tabela: <motor>", como o Python
-        s.selectedTable = s.columnsOf; // a lista volta para a tabela da tela: o clique tenta de novo, como o Zig (revisao 15/12)
+        // a lista volta para a tabela da tela: o clique tenta de novo, como o Zig (revisao 15/12). Sem grade na tela (F5
+        // ou outro arquivo: o resetTable limpou as colunas) nenhuma fica escolhida, e o clique tenta de novo (revisao 16/12)
+        const back = s.columns.length > 0 ? shown : { table: '', search: s.search, filters: [], onlyMarked: false, offset: 0, dataSort: null };
+        s.selectedTable = back.table;
+        if (tableName !== back.table) Object.assign(s, { search: back.search, filters: back.filters, onlyMarked: back.onlyMarked, offset: back.offset, dataSort: back.dataSort });
+        if (leftFor === tableName) leftFor = ''; // a tabela da tela nao saiu: o proximo Linhas fica com a grade dela
       }
     } finally {
       clearTimeout(wait);

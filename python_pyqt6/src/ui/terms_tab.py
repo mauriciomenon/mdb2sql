@@ -307,7 +307,7 @@ class TermsTab:
 
     def _clear_terms(self) -> None:
         # sem resultado: lista, grade, resumo e nao encontrados vazios (a caixa dos termos fica)
-        self.terms_result, self.terms_loading, self.terms_shown = None, "", ""
+        self.terms_result, self.terms_loading, self.terms_shown, self.terms_left = None, "", "", False
         self._terms_request += 1
         self.terms_found.blockSignals(True)
         self.terms_found.clear()
@@ -334,7 +334,7 @@ class TermsTab:
         if self.manager is None or self.terms_result is None or not table:
             return
         if table != self.terms_shown:
-            self.terms_shown = ""  # outra tabela pedida: A, B e A antes de B chegar comeca A de novo, como o Zig (revisao 15/12)
+            self.terms_left = True  # outra tabela pedida: A, B e A antes de B chegar comeca A de novo, como o Zig (revisao 15/12)
         query, params = table_hits(self.terms_result, table)
         manager, limit = self.manager, self.limit_combo.currentData()
         self._terms_request += 1
@@ -348,7 +348,7 @@ class TermsTab:
         self.terms_loading = ""
         table, rows = result  # type: ignore[misc]
         # a mesma tabela de novo (outro Linhas): ficam as ocultas e as larguras, como nas outras grades (auditoria 15/12)
-        layout = self._layout_of(self.terms_table) if table == self.terms_shown else None
+        layout = self._layout_of(self.terms_table) if table == self.terms_shown and not self.terms_left else None
         # so as colunas da tabela, com os nomes dela (sem coluna Termo: BRIEF 19 d)
         self.terms_model.set_rows(rows, self.terms_result["columns"][table])
         self.terms_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
@@ -356,7 +356,7 @@ class TermsTab:
             self._fit_columns(self.terms_table)
         else:
             self._set_layout(self.terms_table, layout)
-        self.terms_shown = table
+        self.terms_shown, self.terms_left = table, False
         self._set_message(self.terms_info, counted("status.showing", self.terms_result["rows"][table], table=table,
                                                    loaded=num(len(rows))), log=False)
 
@@ -365,6 +365,14 @@ class TermsTab:
             self.terms_loading = ""
             self.terms_info.clear()  # sai o "Carregando" da grade que nao veio
             self._set_message(self.status_label, tr("status.error", message=message), error=True)
+            # a lista volta para a tabela da grade (sem carregar; outro Linhas fica com a grade dela) e o clique na que
+            # falhou tenta de novo, como a aba Dados e o Zig (revisao 16/12)
+            self.terms_left = False
+            found = [self.terms_found.item(i) for i in range(self.terms_found.count())]
+            shown = next((item for item in found if item.data(Qt.ItemDataRole.UserRole) == self.terms_shown), None)
+            self.terms_found.blockSignals(True)
+            self.terms_found.setCurrentItem(shown)
+            self.terms_found.blockSignals(False)
 
     def copy_term_hits(self) -> None:
         """Todas as linhas achadas da tabela escolhida, com cabecalho, separadas por TAB: colar no Excel da exatamente

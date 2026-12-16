@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -463,9 +464,19 @@ func (m *DBManager) SaveConverted(out string) error {
 	return m.writeAtomically(out, func(tmp string) error { return copyFile(m.converted, tmp) })
 }
 
+// SamePath tells whether two paths name the same file by their text: on Windows without case and with / as \
+// (filepath.Clean), elsewhere exact, as Python, Rust and Zig (review 16/12: on Linux /d/A.db was the open /d/a.db)
+func SamePath(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}
+
 func (m *DBManager) writeAtomically(out string, write func(tmp string) error) error {
 	// never over the open file, nor over the temporary SQLite an Access file is read from
-	if same, _ := filepath.Abs(out); m.currentDB != "" && (strings.EqualFold(same, m.currentDB) || strings.EqualFold(same, m.converted)) {
+	if same, _ := filepath.Abs(out); m.currentDB != "" && (SamePath(same, m.currentDB) || (m.converted != "" && SamePath(same, m.converted))) {
 		return errors.New(i18n.T("err.exportOverOpen"))
 	}
 	// a folder of our own (unique name, same disk as the target): a user file named "x.partial.csv" is never

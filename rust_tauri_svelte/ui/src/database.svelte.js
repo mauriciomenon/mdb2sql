@@ -2,7 +2,7 @@
 // attach(s) poe as funcoes no estado s (AppState); o corpo de cada uma e o de antes, com "s." no que e do estado
 import { invoke } from '@tauri-apps/api/core';
 import { kept, resolveContext } from './grid.js';
-import { SAVE_FORMATS, baseName, dirOf, joinPath, savedEntry, savedFormat, stem, suggestedName, typedPath, withSaved } from './paths.js';
+import { SAVE_FORMATS, baseName, dirOf, joinPath, samePath, savedEntry, savedFormat, stem, suggestedName, typedPath, withSaved } from './paths.js';
 
 export function attachDatabase(s) {
   // NIVEL BASICO: Sair do programa (Arquivo > Sair, Ctrl+Q, X da janela, Alt+F4). Exportacao em andamento: pergunta
@@ -186,7 +186,7 @@ export function attachDatabase(s) {
       s.accessKey = key;
       if (opened.beside) s.saveSetting(s.TEMP_KEY, JSON.stringify([...new Set([...s.loadJson(s.TEMP_KEY, []), opened.beside])]));
       s.dbPath = opened.path;
-      const same = !!before.path && opened.path === before.path;
+      const same = !!before.path && samePath(opened.path, before.path);
       if (!same) {
         clearTimeout(s.tableTimer);
         s.tableText = s.tableFilter = '';

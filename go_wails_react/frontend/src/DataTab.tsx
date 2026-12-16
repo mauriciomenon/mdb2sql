@@ -13,7 +13,7 @@ export function useTable(app: WithSql) {
   const { filters, hidden, hits, limit, loadedFind, markedRows, marks, num, onlyMarked, page, result } = app;
   const { rowCount, rows, schema, scope, selectedTable, setFilters, setHidden, setLimit, setMarks, setPage } = app;
   const { setRowCount, setRows, setSchema, setScope, setSel, setSelectedTable, setShownFind, setShownTable } = app;
-  const { setSort, setView, setWidths, shownFind, shownTable, sortRef, tableReq, tables, tableSearch } = app;
+  const { setSort, setView, setWidths, shownFind, shownRef, shownTable, sortRef, tableReq, tables, tableSearch } = app;
   const { lang, t, termGrid, tn, view, widths, failAs, setError, runSql, setWaiting } = app;
   const searchAll = scope === 'all' && view === 'data' && tableSearch !== '' && tables.length > 0;
   // the list of the search typed now only (the effect above clears an older one after this render)
@@ -75,11 +75,21 @@ export function useTable(app: WithSql) {
       setSchema(cols ?? []);
       setShownFind(find);
       setShownTable(tableName);
+      shownRef.current = { table: tableName, filters: tableFilters, sort: sortRef.current };
       setPage(pageNo);
     } catch (err) {
       if (req === tableReq.current) {
         failAs('status.tableError', err); // "Error loading table: ...", as Python
-        setSelectedTable(shownTable); // the list goes back to the table on screen: a click retries, as Zig (review 15/12)
+        // the list goes back to the table on screen: a click retries, as Zig (review 15/12). The table on screen now
+        // (shownRef: this function may come from the render before another file opened) keeps the filters and order
+        // that another table cleared (review 16/12)
+        const back = shownRef.current;
+        setSelectedTable(back.table);
+        if (!keep || back.table !== tableName) {
+          setFilters(back.filters);
+          sortRef.current = back.sort;
+          setSort(back.sort);
+        }
       }
     } finally {
       clearTimeout(wait);

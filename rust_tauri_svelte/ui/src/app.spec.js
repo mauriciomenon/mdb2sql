@@ -406,11 +406,37 @@ test('a click on a table that failed to load tries it again', async () => {
     return page(TWO(), [1, 2], args);
   };
   await openApp();
+  // revisao 16/12: a tabela da tela fica com o filtro e a ordem que o clique na outra tirou (o proximo Linhas usa os
+  // dois), como o Zig
+  await fireEvent.click(screen.getByRole('button', { name: /^NAME/ })), await fireEvent.contextMenu(cell(dataGrid(), 'a')), await fireEvent.click(screen.getByRole('menuitem', { name: 'Filter by this value' }));
+  await waitFor(() => expect(last('get_table_data').filters).toHaveLength(1));
   await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
   await settle();
+  await pick('View', 'Rows', '500');
+  await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'ALPHA', limit: 500, sort: { column: 'NAME', desc: false } }));
+  expect(last('get_table_data').filters).toHaveLength(1);
   fail = false;
   await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
   await waitFor(() => expect(calls.filter(([c, a]) => c === 'get_table_data' && a.tableName === 'BETA')).toHaveLength(2));
+});
+
+// revisao 16/12 (Opus, MiniMax): F5 com a tabela aberta que agora falha: nenhuma fica escolhida e o clique nela tenta de
+// novo, como Python, Go e Zig (ficava escolhida sem linhas e o clique nao fazia nada)
+test('F5 when the open table fails: a click on it tries it again', async () => {
+  let fail = false;
+  backend.get_table_data = (args) => {
+    if (fail) throw new Error('locked');
+    return page(TWO(), [1, 2], args);
+  };
+  await openApp();
+  fail = true;
+  await key('F5');
+  await waitFor(() => expect(count('load_database')).toBe(2));
+  await settle();
+  const loads = count('get_table_data');
+  fail = false;
+  await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ }));
+  await waitFor(() => expect(count('get_table_data')).toBe(loads + 1));
 });
 
 // revisao 15/12 (subagente): Linhas trocado duas vezes; a resposta antiga chegando por ultimo nao troca a grade Dados
@@ -1168,6 +1194,36 @@ test('Advanced Search: another table and the first again before it arrives: the 
   await fireEvent.click(screen.getByRole('button', { name: /^ALPHA/ }));
   await settle();
   expect(termHeads()).toEqual(['ID', 'NAME']);
+});
+
+// revisao 16/12: a tabela da Pesquisa Avancada que falha: a lista volta para a da grade (sem recarregar; outro Linhas
+// fica com a grade dela) e o clique na que falhou tenta de novo, como a aba Dados e o Zig
+test('Advanced Search: a table that fails to load goes back to the one on screen and a click tries it again', async () => {
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }, { ord: 1, table: 'BETA', count: 1 }];
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  const ths = () => [...document.querySelectorAll('.terms-grid th[data-c]')];
+  const termHeads = () => ths().map((th) => th.textContent.replace(th.querySelector('.arrow-place.off')?.textContent ?? '', '').trim());
+  await waitFor(() => expect(termHeads()).toEqual(['ID', 'NAME']));
+  await fireEvent.contextMenu(ths()[1]), await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+  let fail = true;
+  const rowsOf = backend.terms_rows;
+  backend.terms_rows = (args) => {
+    if (args.table === 'BETA' && fail) throw new Error('locked');
+    return rowsOf(args);
+  };
+  const loads = count('terms_rows');
+  await fireEvent.click(screen.getByRole('button', { name: /^BETA/ })), await settle();
+  expect([count('terms_rows') - loads, screen.getByRole('button', { name: /^ALPHA/ }).classList.contains('selected')]).toEqual([1, true]);
+  await pick('View', 'Rows', '500');
+  await waitFor(() => expect(last('terms_rows')).toMatchObject({ table: 'ALPHA', limit: 500 }));
+  await settle();
+  expect(termHeads()).toEqual(['ID']);
+  fail = false;
+  await fireEvent.click(screen.getByRole('button', { name: /^BETA/ }));
+  await waitFor(() => expect(last('terms_rows').table).toBe('BETA'));
 });
 
 // revisao 15/12 (Codex): Linhas trocado duas vezes; a resposta antiga chegando por ultimo nao troca a grade da nova

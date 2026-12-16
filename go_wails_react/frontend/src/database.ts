@@ -2,7 +2,7 @@
 import { useEffect } from 'react';
 import type { WithDialogs } from './App';
 import type { Question } from './types';
-import { getWailsBridge, typedPath } from './logic';
+import { getWailsBridge, samePath, typedPath } from './logic';
 
 export function useDatabase(app: WithDialogs) {
   const { countReq, dbName, defaultScopeRef, job, limit, openedPath, pathText, question, quitting, searchReq } = app;
@@ -11,7 +11,7 @@ export function useDatabase(app: WithDialogs) {
   const { setResultSql, setRows, setSchema, setScope, setSearch, setSel, setSelectedTable, setShownTable, setSource, setSqlError } = app;
   const { setStatusText, setTableFilter, setTables, setTableSearch, setTermsRes, setTermsTable, setWaiting, sqlReq, t } = app;
   const { tableReq, termsReq, tn, fail, setError, setStatus, loadTable, save, jobCancelled, warn, cancelJob } = app;
-  const { selectedTable, filters, tableSearch, sortRef, setSort, setHidden, clearGrids } = app;
+  const { selectedTable, filters, tableSearch, sortRef, setSort, setHidden, clearGrids, shownRef } = app;
   // nothing of the previous file may survive: pending answers, rows, SQL result and what Export would write
   function clearDatabase() {
     tableReq.current++;
@@ -24,6 +24,7 @@ export function useDatabase(app: WithDialogs) {
     setCounts({});
     setSelectedTable('');
     setShownTable(''); // Templates... writes its SQL with it
+    shownRef.current = { table: '', filters: [], sort: null };
     setRows([]);
     setSchema([]);
     setFilters([]);
@@ -164,7 +165,7 @@ export function useDatabase(app: WithDialogs) {
         .then((c) => req === countReq.current && c && setCounts(Object.fromEntries(tableList.map((tb, i) => [tb, c[i]]))))
         .catch((err) => req === countReq.current && fail(err));
       // another file starts clean: no table list filter, no Data search, the search scope of Settings
-      const same = !!before.path && opened === before.path;
+      const same = !!before.path && samePath(opened, before.path);
       if (!same) {
         setFilter('');
         setTableFilter('');

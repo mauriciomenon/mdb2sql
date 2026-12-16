@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CATALOGS, translator } from './i18n.js';
-import { SAVE_FORMATS, baseName, defaultSaveDir, dirOf, extOf, joinPath, savedEntry, savedFormat, stem, suggestedName, withSaved } from './paths.js';
+import { SAVE_FORMATS, baseName, defaultSaveDir, dirOf, extOf, joinPath, samePath, savedEntry, savedFormat, stem, suggestedName, withSaved } from './paths.js';
 
 // padrao item 22: Access ja convertido e salvo, lembrado entre execucoes pela chave caminho|tamanho|data (a do backend);
 // o mesmo arquivo sem mudanca acha o arquivo salvo (SQLite ou DuckDB); mudou (outra chave), converte de novo; a versao
@@ -47,6 +47,14 @@ test('save dialog starts in the folder of the open file, else in the last folder
   assert.equal(defaultSaveDir('/srv/db/x.sqlite', '/tmp'), '/srv/db');
   assert.equal(defaultSaveDir('', 'E:\\outra'), 'E:\\outra');
   assert.equal(defaultSaveDir(null, null), '');
+});
+
+// revisao 16/12: o mesmo arquivo (F5) pelo texto do caminho, como Python, Go e Zig
+test('the same file: a Windows path without case and with / as \\, any other path exact', () => {
+  assert.deepEqual(
+    [samePath('C:\\Dados\\A.db', 'c:/dados/a.db'), samePath('\\\\srv\\x\\a.db', '//SRV/x/a.db'), samePath('/d/A.db', '/d/a.db'), samePath('C:\\d\\a.db', 'C:\\d\\b.db')],
+    [true, true, false, false],
+  );
 });
 
 test('paths split and join on Windows and Unix separators', () => {

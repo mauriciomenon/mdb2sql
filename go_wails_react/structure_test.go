@@ -18,8 +18,9 @@ import (
 // mais 3% (o teto exato quebrava a cada conserto de uma linha); duplicar um modulo ou voltar codigo para o main
 // (centenas de linhas) ainda quebra. A base so muda no fecho de cada versao.
 func TestStructureCaps(t *testing.T) {
-	// 1.5.2 (owner 13/12): the base is the count at the close of 1.5.2
-	base := map[string]int{"source": 10007, "tests": 8559, "app.go": 998, "frontend/src/App.tsx": 305}
+	// 1.5.2 (owner 13/12): the base is the count at the close of 1.5.2; 1.5.3 (closed 15/12, f656dfd): its count, set
+	// on 16/12 as the rule above says (it stayed on 1.5.2 and App.tsx passed its cap in 1.5.4)
+	base := map[string]int{"source": 10143, "tests": 8762, "app.go": 996, "frontend/src/App.tsx": 311}
 	caps := map[string]int{}
 	for key, n := range base {
 		caps[key] = n * 103 / 100

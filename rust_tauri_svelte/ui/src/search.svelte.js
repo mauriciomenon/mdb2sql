@@ -139,7 +139,14 @@ export function attachSearch(s) {
       // (revisao 15/12; Python, Go e Zig ja descartavam)
       if (req === termsReq && run === s.termsRun && table === s.termsTable) s.termsPage = { ...page, table, run, key };
     } catch (err) {
-      if (req === termsReq && run === s.termsRun) s.showError(err, 'status.error');
+      if (req === termsReq && run === s.termsRun) {
+        s.showError(err, 'status.error');
+        // a lista volta para a tabela da grade (sem recarregar; outro Linhas fica com a grade dela) e o clique na que falhou
+        // tenta de novo, como a aba Dados e o Zig (revisao 16/12)
+        const shownPage = s.termsPage?.run === run ? s.termsPage : null;
+        s.termsTable = shownPage?.table ?? '';
+        if (shownPage) termsGridKey = shownPage.key;
+      }
     } finally {
       clearTimeout(wait);
       if (req === termsReq) s.termsWaiting = '';

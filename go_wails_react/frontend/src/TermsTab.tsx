@@ -1,5 +1,5 @@
 // Advanced Search: the pasted terms searched in every column of the tables, the result and its copies
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import './TermsTab.css';
 import type { AppCtx, WithExporting } from './App';
 import { parseTerms, REPORT_FORMATS, rowToTsv, SAME_BUTTONS, sumRows, termLines, tsvField } from './logic';
@@ -88,6 +88,45 @@ export function useTerms(app: WithExporting) {
 }
 
 // the Advanced Search tab
+// the rows of the table chosen in the Terms list (its own columns, each row once), limited as in the Data tab (Rows);
+// the grid on screen stays until they arrive and the wait shows only after 1 s, as the Data tab, Python and Zig
+// key: the grid of this search and table. Another Rows keeps it (its hidden columns and widths stay, audit 15/12);
+// another table asked for, even A again before B arrives, gets a new one, as Zig (review 15/12). shown: the table of
+// the grid on screen with its key; a table that fails puts the list back on it (no reload) and a click on the failed
+// one tries it again, as the Data tab and Zig (review 16/12; moved out of App.tsx)
+export function useTermGrid(app: AppCtx) {
+  const { fail, limit, setTermGrid, setTermsTable, setTermsWaiting, termGridReq, termsRes, termsTable } = app;
+  const termKey = useRef<{ res: unknown; table: string; key: object }>({ res: null, table: '', key: {} });
+  const shown = useRef<{ res: unknown; table: string; key: object }>({ res: null, table: '', key: {} });
+  const putBack = useRef(false);
+  useEffect(() => {
+    const req = ++termGridReq.current;
+    if (putBack.current) return void (putBack.current = false);
+    setTermsWaiting((w) => (w && termsRes ? termsTable : '')); // a wait on screen takes the new name; no search, none
+    if (!termsRes || !termsTable) return setTermGrid(null);
+    if (termKey.current.res !== termsRes || termKey.current.table !== termsTable) termKey.current = { res: termsRes, table: termsTable, key: {} };
+    const { key } = termKey.current;
+    const wait = setTimeout(() => setTermsWaiting(termsTable), 1000);
+    Promise.resolve(window.go?.main?.App?.TermRows?.(termsTable, termsRes.res.terms, termsRes.contains, limit))
+      .then((r) => {
+        if (req !== termGridReq.current || !r) return;
+        shown.current = { res: termsRes, table: termsTable, key };
+        setTermGrid({ ...r, table: termsTable, columns: r.columns ?? [], rows: r.rows ?? [], res: termsRes, key });
+      })
+      .catch((err) => {
+        if (req !== termGridReq.current) return;
+        fail(err);
+        const back = shown.current.res === termsRes ? shown.current : { res: termsRes, table: '', key: {} };
+        if (back.table === termsTable) return;
+        termKey.current = back; // another Rows on the table put back keeps its grid
+        putBack.current = back.table !== ''; // none on screen yet: the effect empties the grid, as before
+        setTermsTable(back.table);
+      })
+      .finally(() => req === termGridReq.current && (clearTimeout(wait), setTermsWaiting('')));
+    return () => clearTimeout(wait);
+  }, [termsRes, termsTable, limit]);
+}
+
 export function TermsTab({ app }: { app: AppCtx }) {
   const { num, openMenu, setPrefsOpen, setTermsTable, setTermsText, t, termGrid, termsRef, termsRes } = app;
   const { termsTable, termsText, tn, view, viewName, copyText, exportTerms, formats, canSearchTerms } = app;

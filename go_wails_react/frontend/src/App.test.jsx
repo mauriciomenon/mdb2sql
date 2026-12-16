@@ -7,7 +7,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import { vi, beforeEach } from 'vitest';
 import App from './App.tsx';
 import { columnCellWidth } from './dialogs';
-import { aboutLines, clampLogHeight, clipText, dragFrom, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, tablesDragWidth, termLines, groupDigits, rowKey, rowToTsv, sqlTemplates, statusLine, statusSummary, tsvField, withFilter, withTemplate } from './logic';
+import { aboutLines, clampLogHeight, clipText, dragFrom, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, tablesDragWidth, termLines, groupDigits, rowKey, rowToTsv, samePath, sqlTemplates, statusLine, statusSummary, tsvField, withFilter, withTemplate } from './logic';
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
 const tables = ['RANGER_SOACCU', 'RANGER_SOGEN'];
@@ -246,11 +246,37 @@ describe('App IPC flow', () => {
     render(<App />);
     openDefault();
     await screen.findByText('Alpha');
+    // review 16/12: the table on screen keeps the filter and the order that the click on the other one cleared, as Zig
+    fireEvent.click(screen.getByRole('columnheader', { name: 'NAME' })); await waitFor(() => expect(GetTableData.mock.lastCall[5]).toBe('NAME'));
+    fireEvent.contextMenu(screen.getByText('Beta')); fireEvent.click(screen.getByRole('menuitem', { name: 'Filter by this value' })); await screen.findByText("Filter: NAME = 'Beta'");
     fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
     await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/locked/));
+    expect([screen.queryByText("Filter: NAME = 'Beta'") !== null, screen.getByRole('columnheader', { name: /NAME/ }).getAttribute('aria-sort')]).toEqual([true, 'ascending']);
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
     await waitFor(() => expect(GetTableData.mock.calls.filter(([t]) => t === 'RANGER_SOGEN')).toHaveLength(2));
+  });
+
+  // review 16/12 (Opus, MiniMax): F5 when the open table now fails to load leaves nothing selected, so a click tries it
+  // again, as Python, Rust and Zig (the failed load selected the table of the render before the file opened)
+  it('F5 when the open table fails: a click on it tries it again', async () => {
+    let fail = false;
+    const GetTableData = vi.fn(async () => {
+      if (fail) throw new Error('locked');
+      return rows;
+    });
+    const DatabasePath = vi.fn(async () => 'C:\\data\\db.duckdb');
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, DatabasePath } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fail = true;
+    fireEvent.keyDown(window, { key: 'F5' });
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/locked/));
+    const loads = GetTableData.mock.calls.length;
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOACCU' }));
+    await waitFor(() => expect(GetTableData.mock.calls.length).toBe(loads + 1));
   });
 
   // audit 15/12 (CHANGELOG 1.5.3: each grid keeps its hidden columns until it shows another table or result): another
@@ -297,6 +323,41 @@ describe('App IPC flow', () => {
     fireEvent.click(hit(/^RANGER_SOSTAT/));
     await waitFor(() => expect(TermRows).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(header('NAME')).toBeInTheDocument());
+  });
+
+  // review 16/12: an Advanced Search table that fails to load: the list goes back to the table on screen (not loaded
+  // again, its grid kept) and a click on the failed one tries it again, as the Data tab and Zig
+  it('Advanced Search: a table that fails to load goes back to the one on screen and a click tries it again', async () => {
+    const tables2 = [{ table: 'RANGER_SOSTAT', rows: 1 }, { table: 'RANGER_SOGEN', rows: 1 }];
+    const res = { terms: ['a'], repeated: 0, notFound: [], hits: tables2.map((h) => ({ term: 'a', ...h })), tables: tables2 };
+    let fail = true;
+    const TermRows = vi.fn(async (table) => {
+      if (table === 'RANGER_SOGEN' && fail) throw new Error('locked');
+      return { columns: ['ID', 'NAME'], rows: [{ ID: 1, NAME: 'a' }], more: false };
+    });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchTerms: vi.fn(async () => res), TermRows } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+    fireEvent.change(screen.getByLabelText('Advanced Search'), { target: { value: 'a' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    const header = (name) => screen.queryByRole('columnheader', { name });
+    await waitFor(() => expect(header('NAME')).toBeInTheDocument());
+    fireEvent.contextMenu(header('NAME')); fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
+    const hit = (name) => within(document.querySelector('.hits')).getByRole('button', { name });
+    const calls = (table) => TermRows.mock.calls.filter(([t]) => t === table).length;
+    fireEvent.click(hit(/^RANGER_SOGEN/));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/locked/));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect([hit(/^RANGER_SOSTAT/).getAttribute('aria-current'), hit(/^RANGER_SOGEN/).getAttribute('aria-current'), calls('RANGER_SOSTAT'), header('NAME')]).toEqual(['true', null, 1, null]);
+    pick('View', 'Rows', '500'); // the table put back keeps its grid: another Rows keeps its hidden column
+    await waitFor(() => expect(TermRows.mock.lastCall[3]).toBe(500));
+    await waitFor(() => expect(screen.queryByText(/^Loading/)).not.toBeInTheDocument());
+    expect([TermRows.mock.lastCall[0], header('NAME')]).toEqual(['RANGER_SOSTAT', null]);
+    fail = false;
+    fireEvent.click(hit(/^RANGER_SOGEN/));
+    await waitFor(() => expect(calls('RANGER_SOGEN')).toBe(2));
   });
 
   // standard items 20 and 28: the shortcuts of the menus
@@ -3011,6 +3072,11 @@ describe('App IPC flow', () => {
     } finally {
       delete navigator.clipboard;
     }
+  });
+
+  // review 16/12: the same file (F5) by its path text, as Python, Zig and Go SamePath
+  it('the same file: a Windows path without case and with / as \\, any other path exact', () => {
+    expect([samePath('C:\\Dados\\A.db', 'c:/dados/a.db'), samePath('\\\\srv\\x\\a.db', '//SRV/x/a.db'), samePath('/d/A.db', '/d/a.db'), samePath('C:\\d\\a.db', 'C:\\d\\b.db')]).toEqual([true, true, false, false]);
   });
 
   it('formats a row as TAB-separated text that pastes right in Excel', () => {

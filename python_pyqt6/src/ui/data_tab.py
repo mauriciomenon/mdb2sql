@@ -265,6 +265,10 @@ class DataTab:
             return
 
         if table_name != self.view_table:
+            shown = self.loaded_table[0] if self.loaded_table else None
+            if self.view_table is not None and self.view_table == shown:  # saindo da tabela da grade: guardada
+                self.left_view = (shown, list(self.filters), set(self.hidden_columns), self.data_sort,
+                                  self.only_marked_action.isChecked(), self.page_offset)
             self._reset_view(table_name)  # trocar de tabela limpa os filtros e mostra todas as colunas
         self.pending_table_name = table_name
         self.loading_name = table_name  # "Carregando" so depois de 1 s (_show_busy)
@@ -329,6 +333,7 @@ class DataTab:
             if layout is not None:
                 self._set_layout(self.schema_table, layout)
         self.loaded_table = (payload["table_name"], payload["total_rows"])
+        self.loaded_manager = self.manager
         self.loaded_shown = payload["shown"]
         self.loaded_offset = payload["offset"]
         self.matched_rows = payload["matched_rows"]
@@ -352,9 +357,26 @@ class DataTab:
             self.loading_name = ""
             self._set_message(self.status_label, tr("status.table_error", message=message), error=True)
             # a lista volta para a tabela da grade (sem carregar): o clique na que falhou tenta de novo, como o Zig
-            # (revisao 15/12)
+            # (revisao 15/12). As linhas do banco anterior (F5 em que a tabela aberta agora falha) saem e nenhuma fica
+            # escolhida, como G, R e Z; a tabela da grade fica com o que o clique na outra tirou (revisao 16/12)
+            failed = self.view_table
+            if self.loaded_table and self.loaded_manager is not self.manager:
+                self.loaded_table, self.loaded_schema = None, []
+                self.table_model.set_rows([])
+                self.schema_model.set_rows([])
             shown = self.loaded_table[0] if self.loaded_table else None
             self.view_table = shown
+            if shown is None or failed != shown:
+                back = self.left_view if self.left_view and self.left_view[0] == shown else (None, [], set(), None, False, 0)
+                _, filters, hidden, self.data_sort, only_marked, self.page_offset = back
+                self.filters[:] = filters
+                self.hidden_columns.clear()
+                self.hidden_columns |= hidden
+                self.fit_widths = shown is None  # a grade nao saiu desta tabela: o proximo Linhas fica com ela
+                self._show_sort()
+                self._check_only_marked(only_marked)
+                self._refresh_filter_bar()
+                self._apply_hidden_columns()
             self.table_list.blockSignals(True)
             self.table_list.setCurrentItem(self._table_item(shown) if shown else None)
             self.table_list.blockSignals(False)

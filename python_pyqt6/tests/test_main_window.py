@@ -2642,13 +2642,73 @@ def test_click_on_a_table_that_failed_to_load_tries_it_again(qtbot, window: Main
     def locked(*_args, **_kwargs):
         raise RuntimeError("locked")
 
+    # revisao 16/12: a tabela da grade fica com o filtro, as ocultas e a ordem que o clique na outra tirou, como o Zig
+    shown = window.loaded_table[0]
+    window.set_hidden_columns({"label"})
+    window.filters.append(("label", "x"))
+    window.data_sort = ("label", True)
     real, before = data_tab.load_table_payload, window._table_request
     monkeypatch.setattr(data_tab, "load_table_payload", locked)
     click("people")
     qtbot.waitUntil(lambda: window._table_request == before + 1 and window._busy == 0, timeout=30000)
+    kept = (window.filters, window.hidden_columns, window.data_sort, window._table_of(window.table_list.currentItem()), window.fit_widths)
+    assert kept == ([("label", "x")], {"label"}, ("label", True), shown, False)
     monkeypatch.setattr(data_tab, "load_table_payload", real)
     click("people")
     qtbot.waitUntil(lambda: window.loaded_table[0] == "people", timeout=5000)
+
+
+def test_f5_when_the_open_table_fails_a_click_on_it_tries_it_again(qtbot, window: MainWindow, monkeypatch) -> None:
+    # revisao 16/12 (Opus, MiniMax): F5 com a tabela aberta que agora falha: as linhas do banco anterior saem e nenhuma
+    # fica escolhida, entao o clique nela tenta de novo, como G, R e Z (ficava escolhida com as linhas velhas)
+    import ui.data_tab as data_tab
+    from PyQt6.QtTest import QTest
+
+    def locked(*_args, **_kwargs):
+        raise RuntimeError("locked")
+
+    shown, real, before = window.loaded_table[0], data_tab.load_table_payload, window._table_request
+    monkeypatch.setattr(data_tab, "load_table_payload", locked)
+    window.open_database(window.current_db_path)
+    qtbot.waitUntil(lambda: window._table_request > before + 1 and window._busy == 0 and window.loaded_table is None, timeout=30000)
+    assert (window.table_list.currentItem(), window.table_model.rowCount()) == (None, 0)
+    monkeypatch.setattr(data_tab, "load_table_payload", real)
+    rect = window.table_list.visualItemRect(window._table_item(shown))
+    QTest.mouseClick(window.table_list.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
+    qtbot.waitUntil(lambda: window.loaded_table is not None and window.loaded_table[0] == shown, timeout=5000)
+
+
+def test_advanced_search_table_that_fails_goes_back_to_the_one_on_screen(qtbot, people_db: Path, monkeypatch) -> None:
+    # revisao 16/12: a tabela da Pesquisa Avancada que falha: a lista volta para a da grade (outro Linhas fica com a
+    # grade dela) e o clique na que falhou tenta de novo, como a aba Dados e o Zig
+    import duckdb
+    from ui.main_window import MainWindow
+
+    with duckdb.connect(str(people_db)) as conn:
+        conn.execute("INSERT INTO empty_table VALUES (1, 'Ana')")  # o termo nas duas tabelas
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_database(people_db)
+    qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
+    win.terms_scope_actions["all"].setChecked(True)
+    win.terms_edit.setPlainText("Ana")
+    win.run_terms()
+    qtbot.waitUntil(lambda: bool(win.terms_shown) and not win.terms_loading, timeout=30000)
+    first = win.terms_shown
+    other = "people" if first == "empty_table" else "empty_table"
+    item = {win.terms_found.item(i).data(Qt.ItemDataRole.UserRole): win.terms_found.item(i) for i in range(win.terms_found.count())}
+    win.terms_table.setColumnHidden(1, True)
+    real = win.manager.fetch_rows
+    monkeypatch.setattr(win.manager, "fetch_rows", lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("locked")))
+    win.terms_found.setCurrentItem(item[other])
+    qtbot.waitUntil(lambda: not win.terms_loading and win._busy == 0, timeout=30000)
+    assert win._term_table() == first
+    monkeypatch.setattr(win.manager, "fetch_rows", real)
+    win._show_term_table(first)  # outro Linhas: a mesma grade
+    qtbot.waitUntil(lambda: not win.terms_loading and win._busy == 0, timeout=30000)
+    assert win.terms_table.isColumnHidden(1)
+    win.terms_found.setCurrentItem(item[other])
+    qtbot.waitUntil(lambda: win.terms_shown == other, timeout=30000)
 
 
 def test_view_columns_only_on_the_data_tab(window: MainWindow) -> None:

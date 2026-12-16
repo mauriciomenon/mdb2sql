@@ -12,7 +12,7 @@ import { useSettings } from './Preferences';
 import { SqlBar, useSql } from './SqlTab';
 import { DataBar, TableView, useTable } from './DataTab';
 import { useExporting } from './exporting';
-import { TermsTab, useTerms } from './TermsTab';
+import { TermsTab, useTermGrid, useTerms } from './TermsTab';
 import { AppDialogs, useDialogs } from './dialogs';
 import { useDatabase } from './database';
 import { useActions } from './actions';
@@ -51,9 +51,9 @@ function App() {
   const { latest, limit, loadedFind, markReq, menu, navWidth, openMenu, question, search, searchReq } = app;
   const { selectedTable, setAbout, setColsOpen, setDefaultScope, setDisplayWarn, setHits, setLang } = app;
   const { setJob, setMarkedRows, setMenu, setNavWidth, setOnlyMarked, setOpenMenu, setProgress, setScope } = app;
-  const { setSearching, setSel, setShowNull, setStatusText, setTableFilter, setTableSearch, setTermGrid, setTermsWaiting } = app;
-  const { setThemeState, setView, shownTable, started, t, tables, tableSearch, termGridReq, termsRes } = app;
-  const { termsTable, theme, toggleFavorite, view, viewName, addLog, fail, failAs, applyTermPrefs } = app;
+  const { setSearching, setSel, setShowNull, setStatusText, setTableFilter, setTableSearch } = app;
+  const { setThemeState, setView, shownTable, started, t, tables, tableSearch } = app;
+  const { theme, toggleFavorite, view, viewName, addLog, fail, failAs, applyTermPrefs } = app;
   const { loadTable, markCount, markList, searchAll, save, anyModal, dialogOpen, closeDatabase, loadDatabase } = app;
   const { openPath, quit, reload, focusSearch, askReplace, escJob } = app;
   useEffect(() => setSel(null), [view]); // Edit > Copy... never copies a cell of another tab
@@ -235,24 +235,7 @@ function App() {
     if (markCount === 0) setOnlyMarked(false); // with no mark left the box goes away; the next mark shows every row
   }, [markCount]);
 
-  // the rows of the table chosen in the Terms list (its own columns, each row once), limited as in the Data tab (Rows);
-  // the grid on screen stays until they arrive and the wait shows only after 1 s, as the Data tab, Python and Zig
-  // key: the grid of this search and table. Another Rows keeps it (its hidden columns and widths stay, audit 15/12);
-  // another table asked for, even A again before B arrives, gets a new one, as Zig (review 15/12)
-  const termKey = useRef<{ res: unknown; table: string; key: object }>({ res: null, table: '', key: {} });
-  useEffect(() => {
-    const req = ++termGridReq.current;
-    setTermsWaiting((w) => (w && termsRes ? termsTable : '')); // a wait on screen takes the new name; no search, none
-    if (!termsRes || !termsTable) return setTermGrid(null);
-    if (termKey.current.res !== termsRes || termKey.current.table !== termsTable) termKey.current = { res: termsRes, table: termsTable, key: {} };
-    const { key } = termKey.current;
-    const wait = setTimeout(() => setTermsWaiting(termsTable), 1000);
-    Promise.resolve(window.go?.main?.App?.TermRows?.(termsTable, termsRes.res.terms, termsRes.contains, limit))
-      .then((r) => req === termGridReq.current && r && setTermGrid({ ...r, table: termsTable, columns: r.columns ?? [], rows: r.rows ?? [], res: termsRes, key }))
-      .catch((err) => req === termGridReq.current && fail(err))
-      .finally(() => req === termGridReq.current && (clearTimeout(wait), setTermsWaiting('')));
-    return () => clearTimeout(wait);
-  }, [termsRes, termsTable, limit]);
+  useTermGrid(app); // the grid of the table chosen in the Advanced Search list (TermsTab.tsx)
 
   const appRef = useRef<HTMLDivElement>(null);
   // only the dialog on top takes focus: a question over the progress window leaves that one inert too (external review

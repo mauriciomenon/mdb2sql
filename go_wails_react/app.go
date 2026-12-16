@@ -805,7 +805,7 @@ var saveFilters = map[string][2]string{
 func saveName(dir, stem, format string, open ...string) string {
 	name := stem + "." + format
 	for _, o := range open {
-		if strings.EqualFold(filepath.Join(dir, name), o) {
+		if backend.SamePath(filepath.Join(dir, name), o) {
 			return i18n.T("dlg.copyName", stem) + "." + format
 		}
 	}
@@ -853,7 +853,7 @@ func (a *App) SaveDatabase(saveAs bool) (string, error) {
 		added = true
 	}
 	for _, open := range []string{a.dbManager.Path(), a.converted} {
-		if open != "" && strings.EqualFold(path, open) {
+		if open != "" && backend.SamePath(path, open) {
 			return "", errors.New(i18n.T("err.exportOverOpen")) // refused before "replace it?" is asked
 		}
 	}

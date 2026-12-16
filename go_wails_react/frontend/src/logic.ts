@@ -201,6 +201,12 @@ export const firstLine = (s: string) => s.split(/\r?\n/).find((l) => l.trim() !=
 // The typed path without the spaces and the quotes of a path pasted from Explorer ("Copy as path"), as Python (GO-A13)
 export const typedPath = (text: string) => text.trim().replace(/^"+|"+$/g, '');
 
+// The same file by its path text (the file already open is F5), as Python, Zig and Go SamePath: a Windows path (C:\ or
+// \\server) without case and with / as \, any other exact (review 16/12: c:/d/a.db against C:\D\A.db started clean)
+const windowsPath = /^([a-z]:[\\/]|[\\/]{2}[^\\/])/i;
+const windowsForm = (p: string) => p.replace(/\//g, '\\').toLowerCase();
+export const samePath = (a: string, b: string) => (windowsPath.test(a) && windowsPath.test(b) ? windowsForm(a) === windowsForm(b) : a === b);
+
 // Engine error of the SQL tab in one line: 'Parser Error: syntax error at or near "selec"\n\nLINE 1...' becomes
 // 'syntax error at or near "selec"'
 export const sqlErrorSummary = (s: string) => firstLine(s).replace(/^[A-Za-z ]*Error:\s*/, '');
