@@ -61,7 +61,9 @@ pub fn drawData(app: *App) void {
     ig.igSetNextItemWidth(dbm.gridtools.searchWidth(ig.igGetContentRegionAvail().x, ig.igGetFontSize() * 8, selector_w + 3 * gap, tail_w));
     // busca 300 ms depois da ultima tecla; Enter busca na hora. A dica diz onde a busca vale (dono 16/12, pedido 101)
     var hint_buf: [400]u8 = undefined;
-    const hint = if (app.scope == .all) tr("search_all") else i18n.fmtZ(&hint_buf, "search_table", .{name});
+    const named = if (app.scope == .all) "" else i18n.fmtZ(&hint_buf, "search_table", .{name});
+    // um nome que nao cabe no buffer dava dica vazia: fica a dica sem o nome (cubic, PR 35)
+    const hint = if (app.scope == .all) tr("search_all") else if (named.len > 0) named else i18n.fmtZ(&hint_buf, "search_table", .{""});
     // pedido 100 (dono 16/12): a tabela aberta pela lista de Todas as tabelas tem a seta curva de voltar a ela, dentro da
     // caixa, no canto direito (por cima dela: AllowOverlap); a caixa e a seta num grupo, o seletor vem depois da caixa
     const back = app.list_pick != null;

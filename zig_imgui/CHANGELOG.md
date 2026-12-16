@@ -9,8 +9,8 @@ New:
   View > Rows and as the default in Settings > Preferences > General (100 when nothing is saved).
 - Advanced Search: the line above the box has "Search terms" in a frame, the Exact | Contains choice, the help "One
   term per line; Ctrl+Enter new line" and a ? in a circle that explains how the search compares, with examples. The
-  empty box shows both modes side by side, the chosen one on the left, each with its rule and two example terms, with
-  two cells each one finds and two it does not find. "Whole value" is now called "Exact" everywhere. The summary ends
+  empty box shows both modes side by side, the chosen one on the left, each with its rule and two example terms; each
+  example shows two cells it finds and two it does not. "Whole value" is now called "Exact" everywhere. The summary ends
   with the mode of the search.
 - Advanced Search ignores accents, as the Data tab: "acao" finds "Ação". A term that differs from another only by
   accents counts as repeated.
@@ -43,6 +43,11 @@ Fixes:
   the other 3.
 - The same file is recognized by the rule of the system: on Windows case and / or \ do not matter, accented letters
   included.
+- Fit to window: a load that fails is tried again at the same height; another value in a filter measures the grid
+  again; resizing while another table loads opens that table (Go reloaded the old one; Python opened it on the old page).
+- Go: Rows changed on the SQL tab after File > Close no longer shows an SQL error. Go and Rust: the back arrow in the
+  search box has an 18 x 18 px click area (it was 10 px). Python: the search hint names the clicked table at once, and
+  the SQL result can no longer be dragged to nothing. Zig: a table name too long for the search hint keeps the hint.
 
 ## 1.5.3 (2026-12-15)
 

@@ -74,7 +74,7 @@ pub const mark_terms = [_][]const u8{ "TURBINA CGI VIBRACION ANORMAL 1 CANAL 1",
 pub const display_os_release = "ID=debian\nPRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\n";
 // x_dialogs: o Access da pergunta de sair (o banco da captura nao e Access), o nome longo de um arquivo do dono: a frase
 // numa linha da caixa de 580 px nos 3 idiomas (dono 16/12 16h30)
-pub const exit_source = "C:\\db\\2026-06-25 DB3 1.accdb";
+pub const exit_source = "2026-06-25 DB3 1.accdb"; // so o nome: std.fs.path.stem nao separa a barra invertida no Linux (cubic PR 35)
 
 pub const plan = [_]Step{
     .{ .name = "0_display_warning", .action = .display_warning, .w = default_size[0], .h = default_size[1] },

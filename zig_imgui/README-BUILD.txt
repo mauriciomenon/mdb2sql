@@ -57,6 +57,8 @@ O 1o build demora (translate-c de duckdb.h e cimgui.h, C++ do Dear ImGui, compre
 4. ONDE FICA CADA PRODUTO
 -------------------------
 Windows - dist\w11\amd64\
+  (<commit>: os 12 primeiros caracteres do commit; com alteracao na arvore ganha -dirty, por isso o release sai de
+  arvore commitada)
   mdb2sql-<versao>-<commit>-w11-amd64-zig-imgui.exe    executavel unico (extrai para %LOCALAPPDATA%\mdb2sql\)
   mdb2sql-<versao>-<commit>-w11-amd64-zig-imgui.zip    pasta do app: mdb2sql-zig.exe, duckdb.dll,
                                                        sqlite_scanner.duckdb_extension, mdbtools\, README.md, LICENSE

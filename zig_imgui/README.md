@@ -82,7 +82,7 @@ with no conversion; if the Access file (or the saved file) changed, it is conver
 Closing the file (**File > Close**, Ctrl+W), opening another one and **Reopen** (F5) never ask: a conversion that was
 not saved is deleted and the Log says `SQLite converted from <file> discarded`. Only exiting the program (the window's
 X, **File > Exit**, Ctrl+Q, Alt+F4) with a converted Access file not saved asks, in a box titled Database not saved,
-`Save the converted SQLite of <file> before exiting?`: **Save** (the save box; canceling it brings the question back), **Back** (also
+`Save the converted SQLite of <name> before exiting?` (`<name>`: the file name without its extension): **Save** (the save box; canceling it brings the question back), **Back** (also
 Esc and the X of the box) and **Exit** (deletes the temporary file). An export still running asks first: **Back** or
 **Exit** (which cancels it, leaving no half file). Temporary files left by a program that crashed are deleted at the
 next start (in the temporary folders; next to the source when that Access file is opened), with a line in the Log.
@@ -265,7 +265,7 @@ as `Loading <table>` in the line under the grid.
 ### Saved settings
 
 Windows: `%APPDATA%\mdb2sql\zig-imgui.ini`; Linux: `~/.config/mdb2sql/zig-imgui.ini` (`$XDG_CONFIG_HOME` if set).
-Theme, language, Log panel height, default search scope, term matching, Show NULL, the last folder used, the default
+Theme, language, Log panel height, default search scope, default Rows, term matching, Show NULL, the last folder used, the default
 folder of Open and the last 8 Access files saved as SQLite or DuckDB (converter version, path, size and date of both files: a file saved by an
 older converter is converted again). The Log panel always starts closed. If the program crashes, the reason and the
 stack go to `zig-imgui-crash-<date>_<time>.log` in the same folder.
