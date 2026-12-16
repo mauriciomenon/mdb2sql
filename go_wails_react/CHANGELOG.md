@@ -9,7 +9,7 @@ New:
   View > Rows and as the default in Settings > Preferences > General (100 when nothing is saved).
 - Advanced Search: the line above the box has "Search terms" in a frame, the Exact | Contains choice, the help "One
   term per line; Ctrl+Enter new line" and a ? in a circle that explains how the search compares, with examples. The
-  empty box shows both modes side by side, the chosen one on the left, each with its rule and three example terms, with
+  empty box shows both modes side by side, the chosen one on the left, each with its rule and two example terms, with
   two cells each one finds and two it does not find. "Whole value" is now called "Exact" everywhere. The summary ends
   with the mode of the search.
 - Advanced Search ignores accents, as the Data tab: "acao" finds "Ação". A term that differs from another only by
@@ -37,6 +37,8 @@ Fixes:
 - Zig: a reopen that fails or is canceled keeps the open file, its filters and the unsaved converted copy.
 - Python: F5 with changed table columns keeps the width of a hidden Schema column.
 - Rust: an arrow, Home or End at the end of the table list does not reload the open table.
+- Another table turns Only marked off in the four (Zig kept the box checked with every row shown; Go kept it on); with
+  Only marked on, the pages are off in the four (Go left them on). Columns opens with the focus on Close in the four.
 - The same file is recognized by the rule of the system: on Windows case and / or \ do not matter, accented letters
   included.
 

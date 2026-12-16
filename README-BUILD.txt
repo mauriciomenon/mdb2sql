@@ -14,7 +14,8 @@ detalhes; aqui fica so o mapa. Nao ha build na raiz.
   Cada comando limpa, baixa as ferramentas fixas para <subprojeto>\.tools\ (sha256 conferido), compila,
   roda os testes e so no fim troca dist\w11\amd64\. Imprime "Source: <tag>-<n>-g<commit>[-dirty]".
   Rode cada um num pwsh novo. Codigos de saida: 0 ok, 1 falha, 2 maquina errada.
-  Debian/Linux: ainda sem comando de pacote (docs\SetupDebian.md tem os comandos de desenvolvimento).
+  Debian amd64 pelo WSL: pwsh -NoProfile -File <subprojeto>\build_debian_amd64_wsl.ps1 -> <subprojeto>\dist\debian\amd64\
+  (.deb e .zip; arvore commitada; docs\SetupDebian.md tem a preparacao da maquina).
 
 
 2. PRODUTOS (nome: mdb2sql-<versao>-<commit>-w11-amd64-<stack>...)
