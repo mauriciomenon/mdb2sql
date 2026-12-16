@@ -30,6 +30,21 @@ pub const List = struct {
 // desligadas, viram: o termo vazio acha celula vazia, "-" e um termo comum
 pub const Ignore = struct { blank: bool = true, dash: bool = true };
 
+// Pedido 102 (dono 16/12; ~14h: pelo menos 2 encontradas e 2 nao): os exemplos da caixa vazia da Pesquisa Avancada e do
+// "Como a pesquisa compara", os mesmos das outras 3 (os do Rust, 4d68aa4, TERM_EXAMPLES), iguais nos 3 idiomas e
+// conferidos no motor (teste "request 102: ..."): o termo, as celulas que ele encontra e as que nao encontra (", " entre
+// elas); `text`: a ultima que nao encontra e de uma coluna de texto (os numeros sem ela sao de colunas numericas)
+pub const Example = struct { match: Match, term: []const u8, finds: []const u8, misses: []const u8, text: bool = false };
+
+pub const examples = [_]Example{
+    .{ .match = .whole, .term = "ABC-123", .finds = "ABC-123, abc-123", .misses = "ABC-1234, ABC 123" },
+    .{ .match = .whole, .term = "ação", .finds = "Ação, ACAO", .misses = "reação, ações" },
+    .{ .match = .whole, .term = "1.234,5", .finds = "1234.5, 1234.50", .misses = "1234, 1234.5", .text = true },
+    .{ .match = .contains, .term = "ABC", .finds = "ABC-123, xabcx", .misses = "AB-C, A BC" },
+    .{ .match = .contains, .term = "ação", .finds = "Reação, ACAO 1", .misses = "aça, ações" },
+    .{ .match = .contains, .term = "45.5", .finds = "1045.50, 45.55", .misses = "4.55, 455" },
+};
+
 // As linhas da caixa (\r\n, \n ou \r, como nas outras 3): a quebra no fim da colagem do Excel nao abre linha e a caixa
 // vazia nao tem linha. "N linhas de entrada" e quantas sao (secao 22: nao muda com as Preferencias)
 pub const Lines = struct {
@@ -153,7 +168,7 @@ pub const Pair = struct { term: usize, table: usize, rows: u64 };
 
 // Tabela com acerto: indice em db.table_names, linhas achadas (cada linha uma vez, item 19 d), identidade de linha e
 // as colunas (do arena do resultado). numeric: quais colunas sao numericas, quando os numeros casam pelo valor
-// (Valor inteiro com algum termo que e numero); null = so texto
+// (Exato com algum termo que e numero); null = so texto
 pub const Table = struct {
     table: usize,
     rows: u64,
@@ -260,7 +275,7 @@ pub fn search(db: *Db, gpa: Allocator, text: []const u8, match: Match, only: ?us
 const columns_sql = "SELECT table_name, column_name, data_type FROM duckdb_columns() WHERE database_name = current_database() " ++
     "AND schema_name = current_schema() ORDER BY table_name, column_index";
 
-// Coluna numerica (inteiro, decimal, double): em Valor inteiro com numeros vale o valor dela
+// Coluna numerica (inteiro, decimal, double): em Exato com numeros vale o valor dela
 fn isNumericType(ty: []const u8) bool {
     if (std.mem.startsWith(u8, ty, "DECIMAL")) return true;
     for ([_][]const u8{ "TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "UHUGEINT", "FLOAT", "DOUBLE" }) |n|
@@ -284,13 +299,15 @@ const number_macros = [_][:0]const u8{
         "CAST(TRY_CAST(replace(replace(s, '.', ''), ',', '.') AS DOUBLE) + 0 AS VARCHAR) END END",
 };
 
-// Chaves de Valor inteiro com numeros: o termo em minusculas sem acentos e as leituras dele como numero
+// Chaves de Exato com numeros: o termo em minusculas sem acentos e as leituras dele como numero
 const number_keys = "(SELECT ord, term, k FROM " ++ terms_table ++ " UNION ALL SELECT ord, term, n FROM (SELECT ord, term, " ++
     "unnest([mdb2sql_n1(trim(term)), mdb2sql_n2(trim(term))]) AS n FROM " ++ terms_table ++ ") WHERE n IS NOT NULL)";
 
-// Algum termo se le como numero (so entao as celulas ganham as leituras: sem numero, a pesquisa e a de texto)
+// Algum termo se le como numero (so entao as celulas ganham as leituras: sem numero, a pesquisa e a de texto). As duas
+// leituras: "1045,50" so tem a da virgula decimal (dono 16/12, pedido 102: sozinho ele nao achava o 1045.5 numerico,
+// como acha no Python e no Go)
 fn hasNumbers(db: *Db) !bool {
-    var g = try db.runMax("SELECT 1 FROM " ++ terms_table ++ " WHERE mdb2sql_n1(trim(term)) IS NOT NULL LIMIT 1", &.{}, 1);
+    var g = try db.runMax("SELECT 1 FROM " ++ terms_table ++ " WHERE coalesce(mdb2sql_n1(trim(term)), mdb2sql_n2(trim(term))) IS NOT NULL LIMIT 1", &.{}, 1);
     defer g.deinit();
     return g.rows.len > 0;
 }
@@ -382,7 +399,7 @@ fn tableCounts(db: *Db, gpa: Allocator, table: []const u8, keyed: ?[]const u8, c
 // terms table in a join; DISTINCT ON: a term in two columns of the same row counts once. With `whole_row` the row
 // itself goes along as the struct mdb2sql_r, so the grid, the copy and the report come from this one scan: joining
 // the table again by rowid gave no rows at random on SQLite files (DB3/DB5 through the sqlite extension).
-// `numeric` (Valor inteiro com numeros): a coluna numerica do schema entra pelo valor; a de texto, so pelo texto.
+// `numeric` (Exato com numeros): a coluna numerica do schema entra pelo valor; a de texto, so pelo texto.
 // `from`: the keyed SELECT of the table (Db.keyed), read in its place; its row has no mdb2sql_id.
 fn writeMatches(out: *std.ArrayList(u8), a: Allocator, table: []const u8, from: ?[]const u8, columns: []const []const u8, numeric: ?[]const bool, match: Match, key_sql: []const u8, whole_row: bool) Allocator.Error!void {
     try out.print(a, "(SELECT DISTINCT ON (c.k, t.ord) c.k, t.ord, t.term{s} FROM (SELECT {s} AS k, ", .{ if (whole_row) ", c.mdb2sql_r" else "", key_sql });
@@ -786,7 +803,7 @@ test "term search on a real database: every table's grid has the rows counted (o
     };
 }
 
-// Valor inteiro com numeros (itens 13 a e 20): o termo e lido como numero e comparado pelo valor com as colunas
+// Exato com numeros (itens 13 a e 20): o termo e lido como numero e comparado pelo valor com as colunas
 // numericas do schema; coluna de texto compara como texto. 216 acha 216.0 (DOUBLE) e 216 (INTEGER), nao o texto
 // "216,0" nem 2160 nem 216.5; 0,1 acha 0.1 (DECIMAL); 1234.5 acha 1234.5 (DECIMAL), nao o texto "1.234,5"; 2160 acha
 // 2160.0 e o texto "2160" (texto igual); texto segue como texto
@@ -843,6 +860,69 @@ test "items 13 a and 20: whole value with numbers: the term by value against num
         try db.open(":memory:", false);
         try db.openReadOnly(path);
         try expectNumbers(&db);
+    }
+}
+
+// Pedido 102 (dono 16/12): cada exemplo da caixa vazia e do "Como a pesquisa compara" encontra exatamente o que diz e
+// nao encontra o resto, no motor (como o teste do Python). Uma tabela por exemplo: as celulas encontradas (na ordem, id
+// 0, 1...) e depois as nao encontradas; o que se le como numero numa coluna numerica (a ultima nao encontrada de um
+// exemplo `text` na de texto), o resto na de texto
+test "request 102: the examples of the empty box and of How the search compares hold in the engine" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b1: [256]u8 = undefined;
+    const duck = dbm.tmpPath(&b1, &tmp, "examples.duckdb");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.open(duck, false);
+    var sql: std.ArrayList(u8) = .empty;
+    defer sql.deinit(t.allocator);
+    for (examples, 0..) |e, n| {
+        var cb: [64]u8 = undefined;
+        try db.exec(try std.fmt.bufPrintSentinel(&cb, "CREATE TABLE e{d} (id INTEGER, txt VARCHAR, num DOUBLE)", .{n}, 0));
+        sql.clearRetainingCapacity();
+        try sql.print(t.allocator, "INSERT INTO e{d} VALUES ", .{n});
+        var id: usize = 0;
+        for ([_][]const u8{ e.finds, e.misses }, 0..) |list, k| {
+            var cells = std.mem.splitSequence(u8, list, ", ");
+            while (cells.next()) |cell| : (id += 1) {
+                if (id > 0) try sql.appendSlice(t.allocator, ", ");
+                try sql.print(t.allocator, "({d}, ", .{id});
+                const text_miss = e.text and k == 1 and cells.peek() == null;
+                const numeric = !text_miss and if (std.fmt.parseFloat(f64, cell)) |_| true else |_| false;
+                if (numeric) {
+                    try sql.print(t.allocator, "NULL, {s})", .{cell});
+                } else {
+                    try query.writeLiteral(&sql, t.allocator, cell);
+                    try sql.appendSlice(t.allocator, ", NULL)");
+                }
+            }
+        }
+        // pelo menos 2 encontradas e 2 nao encontradas (dono 16/12 ~14h)
+        try t.expect(std.mem.count(u8, e.finds, ", ") >= 1 and std.mem.count(u8, e.misses, ", ") >= 1);
+        try sql.append(t.allocator, 0);
+        try db.exec(sql.items[0 .. sql.items.len - 1 :0]);
+    }
+    try db.open(":memory:", false);
+    try db.openReadOnly(duck);
+    for (examples, 0..) |e, n| {
+        errdefer std.debug.print("example {t} \"{s}\"\n", .{ e.match, e.term });
+        var nb: [8]u8 = undefined;
+        const name = try std.fmt.bufPrint(&nb, "e{d}", .{n});
+        const only = for (db.table_names, 0..) |tn, i| {
+            if (std.mem.eql(u8, tn, name)) break i;
+        } else return error.TableMissing;
+        var p: Progress = .{};
+        var res = try search(&db, t.allocator, e.term, e.match, only, .{}, &p);
+        defer res.deinit();
+        const want = std.mem.count(u8, e.finds, ", ") + 1;
+        try t.expectEqual(1, res.tables.len);
+        try t.expectEqual(want, res.tables[0].rows);
+        // as encontradas sao as primeiras linhas (id 0, 1...): nunca as nao encontradas, as ultimas
+        var g = try page(&db, t.allocator, &res, res.tables[0], 0);
+        defer g.deinit();
+        try t.expectEqual(want, g.rows.len);
+        for (g.rows, 0..) |r, i| try t.expectEqual(i, try std.fmt.parseInt(usize, r[0].?, 10));
     }
 }
 
