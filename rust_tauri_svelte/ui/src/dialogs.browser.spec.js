@@ -198,7 +198,11 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       const aligned = blocks.every((el) => [0, 1, 2].every((c) => new Set([...el.querySelectorAll('span')].filter((_, i) => i % 3 === c).map((s) => Math.round(s.getBoundingClientRect().left))).size === 1));
       const weights = [...new Set([...document.querySelectorAll('.terms-rules, .terms-rules *')].map((el) => getComputedStyle(el).fontWeight))];
       const side = [Math.round(left.top) === Math.round(right.top), left.right < right.left, Math.round(left.width) === Math.round(right.width), blocks[0].firstElementChild.textContent === t('terms.ruleWhole'), aligned, weights, right.right <= box.right, blocks.every((el) => el.scrollWidth <= el.clientWidth)];
-      const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), box.top >= head.bottom, rule.left > box.left && rule.top > box.top, hit, tab.scrollWidth - tab.clientWidth, muted, boxed, side];
+      // o ? com o mouse em cima no traco fino (--mark), como o Python e o Go (era a cor do texto)
+      await userEvent.hover(document.querySelector('.terms-how'));
+      const hovered = getComputedStyle(document.querySelector('.terms-how')).color;
+      await userEvent.unhover(document.querySelector('.terms-how'));
+      const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), box.top >= head.bottom, rule.left > box.left && rule.top > box.top, hit, tab.scrollWidth - tab.clientWidth, muted, boxed, side, hovered];
       document.querySelector('.terms-how').click();
       await until(() => open('how'));
       const dlg = open('how').getBoundingClientRect();
@@ -210,7 +214,7 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       close();
     }
   }
-  const want = (one) => [[one, 0, true, true, true, 0, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)'], [true, true, 'solid', 19, 19], [true, true, true, true, true, ['400'], true, one]], [], false];
+  const want = (one) => [[one, 0, true, true, true, 0, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)'], [true, true, 'solid', 19, 19], [true, true, true, true, true, ['400'], true, one], 'rgb(26, 95, 180)'], [], false];
   expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, want(k.endsWith('1264'))])));
 });
 

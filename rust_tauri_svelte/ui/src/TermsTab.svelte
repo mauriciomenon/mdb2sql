@@ -256,7 +256,7 @@
   }
 
   /* o ? de "Como a pesquisa compara" (dono 16/12 14h): o icone classico de ajuda, um circulo com o ? dentro, da altura da
-     linha do texto, no tom apagado; na cor do texto com o mouse em cima e no foco, como o X de um dialogo */
+     linha do texto, no tom apagado; no traco fino (--mark) com o mouse em cima e no foco, como o Python e o Go */
   .terms-head .terms-how {
     display: flex;
     padding: 0;
@@ -267,7 +267,7 @@
   }
 
   .terms-head .terms-how:is(:hover, :focus-visible) {
-    color: var(--text);
+    color: var(--mark);
   }
 
   .terms-how svg {
