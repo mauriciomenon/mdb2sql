@@ -53,7 +53,7 @@ for f in "$bin"/mdb2sql-zig "$bin"/mdbtools/mdb-*; do
 done
 echo "Varredura: 0 caminhos de usuario nos binarios"
 
-name=mdb2sql-$version-debian-amd64-zig-imgui
+name="mdb2sql-$version-$(git rev-parse --short=12 HEAD)-debian-amd64-zig-imgui"  # o commit no nome, como o SSA C++ (dono 16/12)
 stage=$root/dist/.stage
 mkdir -p "$stage/$slug/mdbtools"
 # pasta do app: os arquivos precisam ficar juntos (a libduckdb.so e achada ao lado do executavel)

@@ -39,7 +39,7 @@ uv run --no-sync pyinstaller --noconfirm --clean --distpath build/dist --workpat
 app="build/dist/mdb2sql"
 install -m 644 LICENSE "$app/LICENSE"  # GPL v2 ou posterior: vai no zip e no .deb
 version="$(cat build/VERSION)"
-name="mdb2sql-$version-debian-amd64-python-pyqt6"
+name="mdb2sql-$version-$(git rev-parse --short=12 HEAD)-debian-amd64-python-pyqt6"  # o commit no nome, como o SSA C++ (dono 16/12)
 
 # o pacote tem de abrir Access sem nada instalado: mdbtools do proprio pacote num .mdb (copia do teste)
 LD_LIBRARY_PATH="$app/_internal/mdbtools" "$app/_internal/mdbtools/mdb-tables" -1 tests/data/sample.mdb
