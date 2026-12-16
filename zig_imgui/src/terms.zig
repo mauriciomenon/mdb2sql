@@ -210,6 +210,7 @@ pub fn search(db: *Db, gpa: Allocator, text: []const u8, match: Match, only: ?us
     progress.begin(last - first);
 
     try storeTerms(db, gpa, res.terms);
+    try dropRepeated(db, a, &res);
     const numbers = match == .whole and try hasNumbers(db);
     var cols = try db.runMax(columns_sql, &.{}, std.math.maxInt(usize));
     defer cols.deinit();
@@ -517,6 +518,22 @@ fn exec(db: *Db, gpa: Allocator, sql: *std.ArrayList(u8)) !void {
     try db.exec(sql.items[0 .. sql.items.len - 1 :0]);
 }
 
+// O repetido pela regra da comparacao, em todo o Unicode (strip_accents do motor), como Python, Go e Rust: o parse
+// (e a contagem ao vivo da caixa) so tira os acentos do Latin. Sobra o primeiro de cada chave, na ordem colada, e a
+// tabela dos termos e refeita com os indices novos (os acertos voltam pelo indice em res.terms).
+fn dropRepeated(db: *Db, a: Allocator, res: *Result) !void {
+    if (res.terms.len < 2) return;
+    var kept = try db.runMax("SELECT ord FROM " ++ terms_table ++ " t WHERE NOT EXISTS (SELECT 1 FROM " ++ terms_table ++
+        " o WHERE o.ord < t.ord AND o.k = t.k) ORDER BY ord", &.{}, std.math.maxInt(usize));
+    defer kept.deinit();
+    if (kept.rows.len == res.terms.len) return;
+    const terms = try a.alloc([]const u8, kept.rows.len);
+    for (kept.rows, terms) |r, *term| term.* = res.terms[try std.fmt.parseInt(usize, r[0] orelse return error.DuckDb, 10)];
+    res.repeated += res.terms.len - terms.len;
+    res.terms = terms;
+    try storeTerms(db, res.arena.child_allocator, res.terms);
+}
+
 // A lista de termos vira uma tabela temporaria do motor (em lotes: o SQL nao cresce sem limite)
 fn storeTerms(db: *Db, gpa: Allocator, terms: []const []const u8) !void {
     try db.exec("CREATE OR REPLACE TEMP TABLE mdb2sql_terms (ord INTEGER, term VARCHAR, k VARCHAR)");
@@ -617,6 +634,15 @@ test "preferences: blank lines and lines with only a dash" {
     defer accent.deinit();
     try t.expectEqual(0, accent.found);
     try t.expectEqual(0, accent.rows);
+    // repetido pelo motor, em todo o Unicode, como P/G/R: "ά" e "α" sao o mesmo termo (o parse so conhece o Latin)
+    var greek = try search(&db, t.allocator, "ά\nα\nx", .contains, null, .{}, &p);
+    defer greek.deinit();
+    try t.expectEqual(2, greek.terms.len);
+    try t.expectEqualStrings("ά", greek.terms[0]);
+    try t.expectEqualStrings("x", greek.terms[1]);
+    try t.expectEqual(1, greek.repeated);
+    try t.expectEqual(1, greek.found);
+    try t.expectEqual(1, greek.rows);
 }
 
 const sample_ddl = [_][:0]const u8{
