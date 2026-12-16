@@ -74,12 +74,15 @@ const STRIP = { height: 32, title: 20, body: 16 };
 function strip(box) {
   const b = box.getBoundingClientRect();
   const title = box.querySelector('h2');
-  const x = box.querySelector('.dialog-x')?.getBoundingClientRect();
+  const xEl = box.querySelector('.dialog-x');
+  const x = xEl?.getBoundingClientRect();
+  // o X por cima de tudo: o clique no meio dele chega nele (o titulo do Sobre, na faixa por cima, o cobria)
+  const onTop = !x || document.elementFromPoint((x.left + x.right) / 2, (x.top + x.bottom) / 2)?.closest('.dialog-x') === xEl;
   const fails = (checks) => Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
   if (box.matches('.exit')) {
     const p = box.querySelector('p').getBoundingClientRect();
     const corner = !x || [x.top - b.top, b.right - x.right].every((gap) => gap >= 8 && gap <= 11);
-    return fails({ 'SAIR COM TITULO': !title.checkVisibility(), 'SAIR: FRASE FORA DOS 20 PX DO ALTO OU EM 2 LINHAS': Math.round(p.top - b.top - 1) === 20 && p.height < 25, 'SAIR: X FORA DO CANTO': corner });
+    return fails({ 'SAIR COM TITULO': !title.checkVisibility(), 'SAIR: FRASE FORA DOS 20 PX DO ALTO OU EM 2 LINHAS': Math.round(p.top - b.top - 1) === 20 && p.height < 25, 'SAIR: X FORA DO CANTO': corner, 'X COBERTO': onTop });
   }
   const s = title.getBoundingClientRect();
   const look = getComputedStyle(title);
@@ -97,6 +100,7 @@ function strip(box) {
     'TITULO FORA DOS 20 PX DA ESQUERDA': Math.round(text.left - s.left) === STRIP.title,
     'TITULO FORA DO MEIO DA FAIXA': middle(text),
     'X FORA DA FAIXA': !x || (middle(x) && b.right - x.right >= 8 && b.right - x.right <= 11),
+    'X COBERTO': onTop,
     [`CORPO A ${Math.round(body - s.bottom)} PX DA LINHA`]: Math.round(body - s.bottom) === STRIP.body,
   });
 }

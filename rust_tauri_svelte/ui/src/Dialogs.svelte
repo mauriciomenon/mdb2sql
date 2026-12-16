@@ -638,6 +638,7 @@
   /* X do dialogo: fecha sem escolher, como o Esc (decisao 11: toda caixa tem); no meio da faixa, sem a linha (pedido 108) */
   dialog .dialog-x {
     position: absolute;
+    z-index: 1; /* por cima do titulo do Sobre, que vai para a faixa por cima da caixa */
     top: calc((var(--dialog-head) - 1px) / 2);
     right: 10px;
     translate: 0 -50%;
