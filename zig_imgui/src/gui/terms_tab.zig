@@ -8,6 +8,7 @@ const i18n = dbm.i18n;
 const tr = i18n.tr;
 const App = @import("app.zig").App;
 const widgets = @import("widgets.zig");
+const style = @import("style.zig");
 const grid = @import("grid.zig");
 const termsReportFormats = @import("exporting.zig").termsReportFormats;
 const rawWidth = widgets.rawWidth;
@@ -22,6 +23,9 @@ const sameWidth = widgets.sameWidth;
 const sizedButton = widgets.sizedButton;
 const faint_pad = widgets.faint_pad;
 const tooltip = widgets.tooltip;
+const itemTooltip = widgets.itemTooltip;
+const textWidth = widgets.textWidth;
+const segmented = widgets.segmented;
 const setClipboard = widgets.setClipboard;
 const drawGrid = grid.drawGrid;
 
@@ -36,12 +40,28 @@ pub fn drawTerms(app: *App) void {
     const bw = sameWidth();
     _ = ig.igBeginChild_Str("##terms_page", .{ .x = 0, .y = 0 }, 0, 0);
     defer ig.igEndChild();
-    // mockup v8: o rotulo 15 px abaixo da barra das abas (a linha de 1 px + 14), com 20 px; a caixa 6 px abaixo
+    // mockup v8: a linha do rotulo 15 px abaixo da barra das abas (a linha de 1 px + 14); a caixa 6 px abaixo dela
     ig.igDummy(.{ .x = 0, .y = px(3) }); // + o espacamento depois das abas e o deste item: 15 px
-    ig.igPushTextWrapPos(0); // 1.5.0: o rotulo longo cabe em 1 linha a 1280; na janela estreita quebra
-    textSlice(tr("terms_label"));
-    ig.igPopTextWrapPos();
-    ig.igSetCursorPosY(ig.igGetCursorPosY() + px(20) - ig.igGetTextLineHeight());
+    // pedido 102 (dono 16/12), numa linha: o rotulo numa caixa so de leitura da altura do par (~14h), Exato | Contem (o
+    // par colado do escopo da aba Dados; o modo desta pesquisa, o mesmo das Preferencias...) e, encostados a direita, a
+    // ajuda no tom da dica e o ? do "Como a pesquisa compara". Na janela estreita a ajuda e o ? descem inteiros para a
+    // linha de baixo (nada cortado)
+    widgets.labelBox(tr("terms_label"));
+    ig.igSameLine(0, -1);
+    const match_l = [_][:0]const u8{ tr("match_whole"), tr("match_contains") };
+    ig.igBeginGroup(); // a dica vale para o par inteiro
+    if (segmented(1, &match_l, @intFromBool(app.terms_match == .contains), null)) |i| app.terms_match = if (i == 0) .whole else .contains;
+    ig.igEndGroup();
+    itemTooltip(tr("match_tip"));
+    const help = tr("terms_help");
+    const mark_w = ig.igGetTextLineHeight(); // o ? da altura da linha do texto
+    const help_w = textWidth(help) + px(style.tight) + mark_w;
+    _ = widgets.sameLineIfFits(help_w, -1);
+    widgets.rightAlign(help_w, 0);
+    ig.igAlignTextToFramePadding();
+    ig.igTextDisabled("%s", help.ptr);
+    ig.igSameLine(0, px(style.tight));
+    if (widgets.iconButton("##terms_how", tr("terms_how"), widgets.helpMark, mark_w)) app.want_how = true;
     // dono 13/12: pesquisa, achou e nao achou dividem a altura livre da aba pelos pesos das divisorias (partes iguais no
     // comeco), 80 px no minimo cada; o resto sao as linhas fixas e os 8 espacos entre os 9 itens daqui para baixo
     const frame = ig.igGetFrameHeight();
@@ -49,13 +69,13 @@ pub fn drawTerms(app: *App) void {
     const line_h = ig.igGetTextLineHeight();
     const two_rows = ig.igGetContentRegionAvail().x < 4 * bw + 3 * gap; // janela estreita: as acoes em 2 linhas
     const rows: f32 = if (two_rows) 2 else 1;
-    // "N linhas de entrada · Valor inteiro · Todas as tabelas" (1.5.0: o modo em uso): na janela estreita quebra e a
+    // "N linhas de entrada · Exato · Todas as tabelas" (1.5.0: o modo em uso): na janela estreita quebra e a
     // linha cresce (cubic 4906793654: contada como 1, a aba rolava)
     var lb: [64]u8 = undefined;
     var mb: [200]u8 = undefined;
     const mode = i18n.fmt(&mb, "terms_mode", .{
         i18n.fmtCount(&lb, "terms_lines", app.terms_lines, .{app.terms_lines}),
-        if (app.terms_match == .contains) tr("match_contains") else tr("match_whole"),
+        dbm.screen.matchName(app.terms_match),
         if (app.terms_scope == .table) tr("scope_table") else tr("scope_all"),
     });
     const mode_w = @max(px(120), ig.igGetContentRegionAvail().x - (2 * bw + 2 * gap));
@@ -64,9 +84,14 @@ pub fn drawTerms(app: *App) void {
     const h = dbm.screen.shareHeights(ig.igGetContentRegionAvail().y - fixed, app.terms_share, px(80));
     const box_h = h[0];
     // dono 26/11: Enter pesquisa; Ctrl+Enter quebra a linha (colar uma coluna do Excel ja traz as linhas)
-    // WordWrap (1.5.0): a linha longa quebra na tela, como nas outras 3 (o texto de fundo nao e cortado na janela estreita)
-    if (ig.igInputTextEx("##terms", tr("terms_hint"), app.terms_text.ptr, @intCast(app.terms_text.len), .{ .x = -1, .y = box_h }, ig.ImGuiInputTextFlags_Multiline | ig.ImGuiInputTextFlags_EnterReturnsTrue | ig.ImGuiInputTextFlags_CtrlEnterForNewLine | ig.ImGuiInputTextFlags_WordWrap, null, null)) app.want_terms = true;
+    // WordWrap (1.5.0): a linha longa quebra na tela, como nas outras 3
+    // pedido 102: vazia, a caixa fica sem fundo e o fundo e as regras dos dois modos vao por baixo dela (drawRules)
+    const empty = app.terms_text[0] == 0;
+    if (empty) ig.igPushStyleColor_U32(ig.ImGuiCol_FrameBg, 0);
+    if (ig.igInputTextEx("##terms", null, app.terms_text.ptr, @intCast(app.terms_text.len), .{ .x = -1, .y = box_h }, ig.ImGuiInputTextFlags_Multiline | ig.ImGuiInputTextFlags_EnterReturnsTrue | ig.ImGuiInputTextFlags_CtrlEnterForNewLine | ig.ImGuiInputTextFlags_WordWrap, null, null)) app.want_terms = true;
+    if (empty) ig.igPopStyleColor(1);
     if (ig.igIsItemEdited()) app.countTerms();
+    if (empty) drawRules(app, ig.igGetItemRectMin(), ig.igGetItemRectMax());
 
     // o modo (mode, acima) | a direita Limpar e Pesquisar; na janela estreita o texto quebra antes dos botoes
     ig.igAlignTextToFramePadding();
@@ -143,6 +168,61 @@ pub fn drawTerms(app: *App) void {
     ig.igEndDisabled();
 }
 
+// Pedido 102 (dono 16/12): a caixa vazia mostra, no tom da dica (o peso normal da letra), um bloco por modo (o escolhido a
+// esquerda) com a moldura da linha tenue: o modo e a regra curta numa linha e embaixo os exemplos (terms.examples) em 3
+// colunas alinhadas nos dois blocos (termo | encontra | nao encontra). Vai na janela de tras da caixa, que fica sem fundo:
+// a caixa recebe o clique e o cursor fica por cima; o que nao cabe e cortado, como um texto de fundo. `min`-`max`: a caixa
+fn drawRules(app: *const App, min: ig.ImVec2, max: ig.ImVec2) void {
+    const st = ig.igGetStyle();
+    const dl = ig.igGetWindowDrawList();
+    ig.ImDrawList_AddRectFilled(dl, min, max, ig.igGetColorU32_Col(ig.ImGuiCol_FrameBg, 1), st.*.FrameRounding, 0);
+    if (app.terms_text[0] != 0) return; // o texto chegou neste quadro: so o fundo
+    const examples = dbm.terms.examples;
+    var bufs: [examples.len][3][160]u8 = undefined;
+    var cells: [examples.len][3][]const u8 = undefined;
+    for (examples, &cells, &bufs) |e, *row, *b|
+        row.* = .{ e.term, i18n.fmt(&b[0], "terms_finds", .{e.finds}), i18n.fmt(&b[1], "terms_misses", .{dbm.screen.missText(&b[2], e)}) };
+    const pad = px(style.tight); // o texto a `tight` da moldura do bloco e a moldura a `tight` da borda da caixa
+    const line = ig.igGetTextLineHeight();
+    const muted = ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1);
+    ig.ImDrawList_PushClipRect(dl, min, max, true);
+    defer ig.ImDrawList_PopClipRect(dl);
+    // dono 16/12 ~14h10: os dois blocos lado a lado, da mesma largura, dividindo a caixa (o escolhido a esquerda)
+    const between = st.*.ItemSpacing.x;
+    const width = (max.x - min.x - 2 * pad - between) / 2;
+    var x = min.x + pad;
+    const y = min.y + pad;
+    // as 3 colunas de cada bloco; o vao entre elas e o recuo dos exemplos, os mesmos nos dois, encolhem (ate `tight` e 0)
+    // para o bloco mais largo caber; o que ainda nao cabe e cortado dentro do bloco (na janela estreita nao passa para o
+    // vizinho)
+    var col_w: [2][3]f32 = @splat(@splat(0));
+    for (examples, cells) |e, row| for (row, &col_w[@backingInt(e.match)]) |cell, *w| {
+        w.* = @max(w.*, rawWidth(cell));
+    };
+    var widest: f32 = 0;
+    for (col_w) |c| widest = @max(widest, c[0] + c[1] + c[2]);
+    const free = width - 2 * pad - widest;
+    const gap = std.math.clamp(free / 2, px(style.tight), px(style.hint_column));
+    const indent = std.math.clamp(free - 2 * gap, 0, px(style.hint_indent));
+    for (dbm.screen.ruleOrder(app.terms_match)) |m| {
+        ig.ImDrawList_PushClipRect(dl, .{ .x = x, .y = y }, .{ .x = x + width - pad, .y = max.y }, true);
+        const rule = if (m == .contains) tr("terms_rule_contains") else tr("terms_rule_whole");
+        ig.ImDrawList_AddText_Vec2(dl, .{ .x = x + pad, .y = y + pad }, muted, rule.ptr, rule.ptr + rule.len);
+        var ty = y + pad + line;
+        for (examples, cells) |e, row| if (e.match == m) {
+            var tx = x + pad + indent;
+            for (row, col_w[@backingInt(m)]) |cell, w| {
+                ig.ImDrawList_AddText_Vec2(dl, .{ .x = tx, .y = ty }, muted, cell.ptr, cell.ptr + cell.len);
+                tx += w + gap;
+            }
+            ty += line;
+        };
+        ig.ImDrawList_PopClipRect(dl);
+        ig.ImDrawList_AddRect(dl, .{ .x = x, .y = y }, .{ .x = x + width, .y = ty + pad }, widgets.faintColor(), st.*.FrameRounding, 1, 0);
+        x += width + between;
+    }
+}
+
 // O resultado da Pesquisa Avançada: o resumo, as tabelas e a grade e, embaixo, "tabela: mostrando X de Y linhas"
 pub fn drawTermsResult(app: *App) void {
     const st = ig.igGetStyle();
@@ -160,6 +240,10 @@ pub fn drawTermsResult(app: *App) void {
         var ob: [600]u8 = undefined;
         textSlice(i18n.fmt(&ob, "terms_only_in", .{app.db.table_names[ti]}));
     };
+    // pedido 98 b (dono 16/12): o fim diz o modo da pesquisa que deu o resultado, nao o marcado agora
+    ig.igSameLine(0, 0);
+    var mb: [96]u8 = undefined;
+    textSlice(i18n.fmt(&mb, "terms_in_mode", .{dbm.screen.matchName(res.match)}));
     if (res.tables.len == 0) return emptyFrames(app); // nenhuma tabela achada: as molduras vazias ficam, como nas outras 3
     const count_h = ig.igGetFrameHeight() + st.*.ItemSpacing.y;
     const mid_h = @max(ig.igGetFrameHeight() * 3, ig.igGetContentRegionAvail().y - count_h);

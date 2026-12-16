@@ -45,11 +45,16 @@ const Tab = enum { data, schema, sql, terms };
 // shortcut: a fixed box, text beyond 1 MiB is not accepted; grow it with ImGuiInputTextFlags_CallbackResize if needed
 pub const terms_box_size = 1 << 20;
 
-// s com a grade da mesma altura antes de Ajustar a janela medir de novo (como Python e Go)
+// 0,15 s com a grade da mesma altura antes de Ajustar a janela medir de novo (como Python e Go)
 const fit_delay = 0.15;
 
 // Busca em todas as tabelas: o termo buscado e as tabelas com linhas (hits do gpa)
 const Global = struct { term: [256:0]u8, hits: []worker.Hit };
+
+// A tabela aberta pela lista de Todas as tabelas (pickGlobal): o termo daquela lista (a seta de voltar, dono 16/12, pedido
+// 100), o escopo e a caixa de antes do clique e se o pedido dele (o .select ou o .reload da mesma tabela) ainda nao chegou:
+// se ele falha, escopo e caixa voltam (revisao 16/12, R4-3)
+const ListPick = struct { table: usize, term: [256:0]u8, scope: settings.SearchScope, box: [256:0]u8, pending: bool = true };
 
 // Pergunta aberta ao sair do programa: exportacao em andamento (Voltar / Sair) ou Access convertido e nao salvo
 // (Salvar / Voltar / Sair)
@@ -113,7 +118,7 @@ pub const App = struct {
     search_wait: dbm.gridtools.Debounce = .{}, // a busca roda 300 ms depois da ultima tecla (Enter: na hora)
     scope: settings.SearchScope = .table, // escopo atual da busca (o padrao vem das configuracoes)
     global: ?Global = null, // resultado da busca em todas as tabelas
-    select_search: bool = false, // o proximo select abre a tabela com a busca da caixa (escolha na busca global)
+    list_pick: ?ListPick = null, // a tabela aberta pela lista de Todas as tabelas (a seta de voltar a ela)
     sort_col: ?usize = null,
     sort_desc: bool = false,
     // Linhas: 50 / 100 / 500 / 1000 ou query.fit_rows (Ajustar a janela); comeca em Preferencias > Geral (main.zig)
@@ -125,6 +130,10 @@ pub const App = struct {
     fit_terms: u32 = 0,
     fit_wait: dbm.gridtools.Debounce = .{ .delay = fit_delay },
     shown_rows: u32 = query.default_limit, // as linhas pedidas pela pagina da aba Dados na tela (as paginas contam com elas)
+    // a escolha de Linhas (numero ou fit_rows) dessa pagina e a do pedido em andamento: a recarga que falha volta a ela
+    // (revisao 16/12, OC-2: o limite novo com a pagina das linhas antigas pulava linhas)
+    shown_limit: u32 = query.default_limit,
+    asked_limit: u32 = query.default_limit,
     terms_rows: u32 = query.default_limit, // as pedidas pela grade da Pesquisa Avancada na tela
     page: u64 = 0, // pagina da aba Dados (0 = a primeira); as marcadas ficam fora dela, no topo
     total: u64 = 0,
@@ -159,7 +168,7 @@ pub const App = struct {
     terms_share: [3]f32 = .{ 1, 1, 1 }, // dono 13/12: os pesos de pesquisa, achou e nao achou (as divisorias)
     sql_box_h: f32 = 100, // dono 13/12: a caixa do SQL (px a 100%), a divisoria embaixo dela a estica
     terms_lines: usize = 0, // as linhas da caixa: "N linhas de entrada" (secao 22)
-    terms_match: settings.TermMatch = .whole, // Valor inteiro | Contem (padrao em Configuracoes)
+    terms_match: settings.TermMatch = .whole, // Exato | Contem (padrao em Configuracoes)
     // Tabela atual | Todas as tabelas: o padrao da Pesquisa Avancada (Configuracoes > Preferencias..., inicial Todas as
     // tabelas: itens 17 e 22), nunca o escopo padrao da aba Dados; e as linhas que nao viram termo
     terms_scope: settings.SearchScope = .all,
@@ -211,6 +220,8 @@ pub const App = struct {
     want_about: bool = false,
     want_prefs: ?enum { terms, settings } = null, // abrir as Preferencias (da aba ou de Configuracoes, secao 22)
     about_open: bool = false,
+    want_how: bool = false, // o ? da Pesquisa Avancada: abrir o "Como a pesquisa compara" (pedido 102)
+    how_open: bool = false,
     about_icon: ig.ImTextureID = 0, // o icone do app no Sobre (textura; 0 = sem icone)
     log_seen: usize = 0, // tamanho do log no ultimo quadro (linha nova: rola para o fim)
     want_tab: ?Tab = null, // aba a selecionar no proximo quadro (atalhos, --sql)
@@ -249,6 +260,7 @@ pub const App = struct {
     pub const progressText = dialogs.progressText;
     pub const applyPrefs = dialogs.applyPrefs;
     pub const drawAbout = dialogs.drawAbout;
+    pub const drawHow = dialogs.drawHow;
     pub const drawDisplayWarning = dialogs.drawDisplayWarning;
     pub const drawExit = dialogs.drawExit;
 
@@ -348,6 +360,9 @@ pub const App = struct {
     pub const listsAll = state.listsAll;
     pub const setScope = state.setScope;
     pub const pickGlobal = state.pickGlobal;
+    pub const pickDone = state.pickDone;
+    pub const keepBack = state.keepBack;
+    pub const backToList = state.backToList;
     pub const clearResult = state.clearResult;
     pub const fail = state.fail;
     pub const setPath = state.setPath;
@@ -375,6 +390,7 @@ pub const App = struct {
         ig.igPopStyleColor(1);
         defer ig.igEnd();
         app.drawAbout();
+        app.drawHow();
         app.drawPrefs();
         app.drawProgress();
         app.drawExit();

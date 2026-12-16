@@ -64,10 +64,17 @@ pub fn drawData(app: *App) void {
     // busca 300 ms depois da ultima tecla; Enter busca na hora. A dica diz onde a busca vale (dono 16/12, pedido 101)
     var hint_buf: [400]u8 = undefined;
     const hint = if (app.scope == .all) tr("search_all") else i18n.fmtZ(&hint_buf, "search_table", .{name});
+    // pedido 100 (dono 16/12): a tabela aberta pela lista de Todas as tabelas tem a seta curva de voltar a ela, dentro da
+    // caixa, no canto direito (por cima dela: AllowOverlap); a caixa e a seta num grupo, o seletor vem depois da caixa
+    const back = app.list_pick != null;
+    ig.igBeginGroup();
+    if (back) ig.igSetNextItemAllowOverlap();
     if (plainEnter(ig.igInputTextWithHint("##search", hint, &app.search, app.search.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null))) {
         app.runSearch();
     } else if (ig.igIsItemEdited()) app.search_wait.edited(ig.igGetTime());
     itemTooltip(tr("search_rule"));
+    if (back) backButton(app);
+    ig.igEndGroup();
     _ = sameLineIfFits(selector_w, -1);
     app.scopeSelector();
     // Exibir > Colunas com a lista de Todas as tabelas no lugar da grade: o dialogo da tabela aberta, na hora (revisao 15/12)
@@ -238,6 +245,19 @@ pub fn drawData(app: *App) void {
     };
     sel.want_filter = false;
     sel.want_clear = false;
+}
+
+// A seta de voltar a lista de Todas as tabelas (pedido 100) no canto direito da caixa de busca (o item anterior), com o
+// fundo da caixa atras dela: o texto que chega ao fim da caixa some por baixo da seta
+fn backButton(app: *App) void {
+    const st = ig.igGetStyle();
+    const min = ig.igGetItemRectMin();
+    const max = ig.igGetItemRectMax();
+    const x = max.x - st.*.FramePadding.x - px(style.icon_box);
+    const edge = st.*.FrameBorderSize;
+    ig.ImDrawList_AddRectFilled(ig.igGetWindowDrawList(), .{ .x = x - px(style.tight), .y = min.y + edge }, .{ .x = max.x - edge, .y = max.y - edge }, ig.igGetColorU32_Col(ig.ImGuiCol_FrameBg, 1), st.*.FrameRounding, ig.ImDrawFlags_RoundRight);
+    ig.igSetCursorScreenPos(.{ .x = x, .y = min.y });
+    if (widgets.iconButton("##search_back", tr("search_back"), widgets.backArrow, px(style.icon_box))) app.backToList();
 }
 
 // Escopo da busca ao lado da caixa: "Tabela atual" | "Todas as tabelas", dois segmentos colados; o escolhido com

@@ -122,6 +122,14 @@ pub const text_line: f32 = 20;
 pub const arrow_w: f32 = 34;
 pub const status_box: f32 = 30;
 pub const status_edge: f32 = 6;
+// Dono 16/12 (pedidos 100 e 102), px a 100%, os do Python: a caixa da figura da seta de voltar e o traco das figuras
+// (a seta e o circulo do ?); nos blocos da caixa vazia da Pesquisa Avancada, no maximo (encolhem para caber), os
+// exemplos `hint_indent` para dentro da regra e `hint_column` entre as colunas (e entre as da tabela do "Como a pesquisa
+// compara")
+pub const icon_box: f32 = 16;
+pub const icon_pen: f32 = 1.5;
+pub const hint_indent: f32 = 12;
+pub const hint_column: f32 = 16;
 
 // Erro em vermelho, aviso em ambar (mensagens e barra de baixo)
 pub fn errorColor() [3]f32 {

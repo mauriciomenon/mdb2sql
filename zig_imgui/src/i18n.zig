@@ -249,11 +249,31 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         // item 13 d: a aba Termos vira Pesquisa Avançada (Exibir e Exportar)
         .{ "tab_terms", "Advanced Search", "Pesquisa Avançada", "Búsqueda Avanzada" },
         .{ "export_terms", "Advanced Search report", "Relatório da Pesquisa Avançada", "Informe de la Búsqueda Avanzada" },
-        // 1.5.0 (SPEC_142 item 2): o rotulo diz um termo por linha e as teclas; o texto de fundo, de onde vem os termos,
-        // com um codigo, um nome com espaco e um numero; a linha de baixo junta as linhas e o modo em uso
-        .{ "terms_label", "Search terms (one per line; Enter searches, Ctrl+Enter new line):", "Termos de pesquisa (um por linha; Enter pesquisa, Ctrl+Enter quebra linha):", "Términos de búsqueda (uno por línea; Enter busca, Ctrl+Enter nueva línea):" },
-        .{ "terms_hint", "Paste from Excel or type one per line (matches any term across all columns):\nABC-123\nJane Smith\n1045.50", "Cole do Excel ou digite um por linha (busca qualquer termo em todas as colunas):\nABC-123\nMaria Silva\n1045,50", "Pegue desde Excel o escriba uno por línea (busca cualquier término en todas las columnas):\nABC-123\nMaría López\n1045,50" },
+        // 1.5.4 (dono 16/12, pedido 102; era o rotulo longo da SPEC_142 item 2): o rotulo curto, e a ajuda e o ? na linha
+        // dele; a caixa vazia mostra a regra curta de cada modo (era o texto de fundo com os exemplos de termo; dono
+        // 16/12 ~14h: "encontra", nunca "acha", e sem repetir "um termo por linha"); a linha de baixo junta as linhas e o
+        // modo em uso
+        .{ "terms_label", "Search terms", "Termos para pesquisa", "Términos de búsqueda" },
+        .{ "terms_rule_whole", "Exact: the whole cell equals the term", "Exato: a célula inteira é igual ao termo", "Exacto: la celda entera es igual al término" },
         .{ "terms_mode", "{s} · {s} · {s}", "{s} · {s} · {s}", "{s} · {s} · {s}" },
+        .{ "terms_rule_contains", "Contains: the cell contains the term", "Contém: a célula contém o termo", "Contiene: la celda contiene el término" },
+        .{ "terms_help", "One term per line; Ctrl+Enter new line", "Um termo por linha; Ctrl+Enter nova linha", "Un término por línea; Ctrl+Enter nueva línea" },
+        .{ "terms_how", "How the search compares", "Como a pesquisa compara", "Cómo compara la búsqueda" },
+        .{ "terms_finds", "finds: {s}", "encontra: {s}", "encuentra: {s}" },
+        .{ "terms_misses", "does not find: {s}", "não encontra: {s}", "no encuentra: {s}" },
+        .{ "terms_text_cell", "{s} (text)", "{s} (texto)", "{s} (texto)" },
+        .{ "terms_col_mode", "Mode", "Modo", "Modo" },
+        .{ "terms_col_term", "Term", "Termo", "Término" },
+        .{ "terms_col_finds", "Finds", "Encontra", "Encuentra" },
+        .{ "terms_col_misses", "Does not find", "Não encontra", "No encuentra" },
+        // os textos do "Como a pesquisa compara" iguais aos do Rust (4d68aa4, revisados pelo Codex), as 4 iguais
+        .{ "terms_how_lines", "Each line of the box is a term; case, accents and spaces at the ends do not count.", "Cada linha da caixa é um termo; maiúsculas, acentos e espaços nas pontas não contam.", "Cada línea del cuadro es un término; mayúsculas, acentos y espacios en los extremos no cuentan." },
+        .{ "terms_how_ignored", "Blank lines and lines with only \"-\" are left out (Preferences...).", "Linhas em branco e linhas só com \"-\" ficam de fora (Preferências...).", "Las líneas en blanco y las líneas solo con \"-\" quedan fuera (Preferencias...)." },
+        .{ "terms_how_numbers", "Exact with a number: the term counts as a number in numeric columns (1.234,5 and 1,234.5 = 1234.5); text columns compare the text.", "Exato com número: o termo vale como número nas colunas numéricas (1.234,5 e 1,234.5 = 1234,5); nas colunas de texto, compara o texto.", "Exacto con número: el término vale como número en las columnas numéricas (1.234,5 y 1,234.5 = 1234,5); en las columnas de texto, compara el texto." },
+        .{ "terms_how_where", "Every column of every table (or only of the current table, in Preferences...).", "Todas as colunas de todas as tabelas (ou só da tabela atual, nas Preferências...).", "Todas las columnas de todas las tablas (o solo de la tabla actual, en Preferencias...)." },
+        .{ "terms_in_mode", " ({s})", " ({s})", " ({s})" },
+        // pedido 100: a seta de voltar a lista de Todas as tabelas, dentro da busca da aba Dados
+        .{ "search_back", "Back to the list of all tables", "Voltar à lista de todas as tabelas", "Volver a la lista de todas las tablas" },
         // 1.5.0 (SPEC_142 item 1): Modelos... da aba SQL e os 7 modelos, os textos das outras 3
         .{ "templates", "Templates...", "Modelos...", "Plantillas..." },
         .{ "tpl_preview", "Preview rows", "Ver primeiras linhas", "Ver primeras filas" },
@@ -279,7 +299,9 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         .{ "terms_ignore_blank", "Ignore blank lines", "Ignorar linhas em branco", "Ignorar líneas en blanco" },
         .{ "btn_save", "Save", "Salvar", "Guardar" },
         .{ "terms_ignore_dash", "Ignore lines with only \"-\"", "Ignorar linhas só com \"-\"", "Ignorar líneas solo con \"-\"" },
-        .{ "match_whole", "Whole value", "Valor inteiro", "Valor completo" },
+        // 1.5.4 (dono 16/12, pedido 98 b e secao 1 da A46): "Valor inteiro" vira "Exato" em todo lugar
+        .{ "match_whole", "Exact", "Exato", "Exacto" },
+        .{ "match_tip", "Exact: the whole cell equals the term. Contains: the cell contains the term. Case, accents and spaces at the ends do not count.", "Exato: a célula inteira é igual ao termo. Contém: a célula contém o termo. Maiúsculas, acentos e espaços nas pontas não contam.", "Exacto: la celda entera es igual al término. Contiene: la celda contiene el término. Mayúsculas, acentos y espacios en los extremos no cuentan." },
         .{ "terms_progress", "Searching terms: table {d} of {d} ({s})", "Pesquisando termos: tabela {d} de {d} ({s})", "Buscando términos: tabla {d} de {d} ({s})" },
         .{ "copy_hits", "Copy the rows found in this table", "Copiar as linhas encontradas desta tabela", "Copiar las filas encontradas en esta tabla" },
         .{ "overwrite_many_one", "{d} file already exists in this folder. Replace it?", "{d} arquivo já existe nesta pasta. Substituir?", "{d} archivo ya existe en esta carpeta. ¿Reemplazarlo?" },

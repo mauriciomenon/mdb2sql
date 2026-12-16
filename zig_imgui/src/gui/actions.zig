@@ -180,6 +180,7 @@ pub fn closeFile(app: *App) void {
     app.clearResult();
     app.clearGlobal();
     app.clearTerms();
+    app.list_pick = null; // a seta de voltar a lista de Todas as tabelas sai com o arquivo (pedido 100)
     // a tabela pedida antes do Fechar nao abre depois dele (revisao 15/12: dava erro sem arquivo aberto)
     app.want_select = null;
     app.want_reload = false;
@@ -206,6 +207,7 @@ pub fn closeFile(app: *App) void {
 
 pub fn update(app: *App) void {
     if (app.slot.poll()) |out| app.apply(out);
+    app.keepBack(); // outro termo, escopo ou tabela tira a seta de voltar a lista de Todas as tabelas (pedido 100)
     const now = ig.igGetTime();
     if (app.search_wait.fire(now)) app.runSearch();
     if (app.table_filter_wait.fire(now)) app.table_filter_applied = app.table_filter;

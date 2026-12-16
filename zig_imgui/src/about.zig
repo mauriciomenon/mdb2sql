@@ -369,8 +369,9 @@ test "item 18 b: About, the same in the 4: title, version, runtime, tools, ODBC,
 
 test "section 22: Advanced Search layout v8: label, box; input lines | Clear Search; faint line; result; Preferences... | Export... Copy Data Save; faint line; not found with Copy under it" {
     try expectOrder("fn drawTerms(", &.{
+        // dono 16/12 (pedido 102): a caixa sem texto de fundo (null); as regras dos dois modos vao por baixo dela
         "\"##terms_page\"",                                  "tr(\"terms_label\")",                           "\"##terms\"",
-        "tr(\"terms_hint\")",                                "ImGuiInputTextFlags_CtrlEnterForNewLine",       "textSlice(mode);",
+        "\"##terms\", null, app.terms_text.ptr",             "ImGuiInputTextFlags_CtrlEnterForNewLine",       "textSlice(mode);",
         "sizedButton(tr(\"terms_clear\"), bw, false)",       "app.clearTerms();",                             "sizedButton(tr(\"terms_search\"), bw, true)",
         "widgets.dividerLine(\"##terms_div0\")",             "\"##terms_result\"",                            "app.drawTermsResult()",
         "sizedButton(tr(\"terms_preferences\"), bw, false)", "sizedButton(tr(\"export_button\"), bw, false)", "sizedButton(tr(\"copy_rows\"), bw, false)",
@@ -381,12 +382,49 @@ test "section 22: Advanced Search layout v8: label, box; input lines | Clear Sea
     try expectOrder("fn drawTermsResult(", &.{ "\"terms_summary\"", "\"terms_only_in\"", "\"##terms_tables\"", "drawGrid(\"##termsgrid\"", "\"rows_showing\"" });
     const ui = ui_src;
     // sai "N termos", a caixa do resumo na linha dos controles e o botao "Pesquisar termos" da aba (fica no menu)
-    // e saem da aba os seletores em caixa (vao para as Preferencias) e a moldura do resultado (secao 22)
-    for ([_][]const u8{ "\"terms_count\"", "\"terms_repeated\"", "frameText(", "button(run_l)", "segmented(1, &match_l", "segmented(2, &scope_l" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
+    // e saem da aba o seletor de escopo em caixa (vai para as Preferencias) e a moldura do resultado (secao 22); o de
+    // Exato | Contem volta a linha do rotulo (dono 16/12, pedido 102: teste "A46 ...")
+    for ([_][]const u8{ "\"terms_count\"", "\"terms_repeated\"", "frameText(", "button(run_l)", "segmented(2, &scope_l" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
     try expectOrder("if (ig.igBeginMenu(view_l", &.{"tr(\"terms_run\"), \"Enter\""}); // na caixa o Enter pesquisa e o Ctrl+Enter quebra a linha (1.5.1)
     // a aba nova vem depois da SQL; Exibir > Pesquisa Avancada a abre (sem Ctrl+4, dono 10/12)
     try expectOrder("fn drawContent(", &.{ "\"tab_data\"", "\"tab_schema\"", "\"tab_sql\"", "\"tab_terms\"" });
     try expectOrder("if (ig.igBeginMenu(view_l", &.{"tr(\"tab_terms\"), null, false, has_db)) app.want_tab = .terms;"});
+}
+
+// dono 16/12, A46 (pedidos 98 b, 100 e 102): o que so a janela mostra. O que decide (a ordem dos blocos, o nome do modo,
+// o "(texto)", a seta que fica) roda em screen.zig; os exemplos, no motor (terms.zig)
+test "A46: label line Exact | Contains with help and ?; rules in the empty box; summary mode; How dialog; back arrow; Rows back on a failed reload" {
+    // a linha do rotulo: o rotulo, o par do modo (o mesmo estado das Preferencias desta pesquisa), a ajuda e o ?
+    // dono 16/12 ~14h: o rotulo numa caixa so de leitura da altura do par; o ? e o circulo com o "?", da altura da linha
+    try expectOrder("fn drawTerms(", &.{ "widgets.labelBox(tr(\"terms_label\"));", "segmented(1, &match_l, @intFromBool(app.terms_match == .contains), null)", "app.terms_match = if (i == 0) .whole else .contains;", "itemTooltip(tr(\"match_tip\"));", "tr(\"terms_help\")", "const mark_w = ig.igGetTextLineHeight();", "_ = widgets.sameLineIfFits(help_w, -1);", "ig.igTextDisabled(\"%s\", help.ptr);", "widgets.iconButton(\"##terms_how\", tr(\"terms_how\"), widgets.helpMark, mark_w)) app.want_how = true;", "\"##terms\"" });
+    try expectOrder("pub fn labelBox(", &.{ ".y = at.y + ig.igGetFrameHeight() }", "ig.ImGuiCol_FrameBg", "ig.ImGuiCol_Border" });
+    try expectOrder("pub fn helpMark(", &.{ "ig.ImDrawList_AddCircle(dl, c, ig.igGetTextLineHeight() / 2", "const q = \"?\";" });
+    try expectOrder("pub fn drawPrefs(", &.{".match = app.terms_match"});
+    try expectOrder("pub fn applyPrefs(", &.{"app.terms_match = w.match;"});
+    // a caixa vazia: sem fundo e as regras por baixo dela; somem com o texto
+    try expectOrder("fn drawTerms(", &.{ "const empty = app.terms_text[0] == 0;", "if (empty) ig.igPushStyleColor_U32(ig.ImGuiCol_FrameBg, 0);", "\"##terms\", null,", "if (empty) ig.igPopStyleColor(1);", "if (empty) drawRules(app, ig.igGetItemRectMin(), ig.igGetItemRectMax());" });
+    try expectOrder("fn drawRules(", &.{ "if (app.terms_text[0] != 0) return;", "dbm.terms.examples", "ImDrawList_PushClipRect(dl, min, max, true)", "dbm.screen.ruleOrder(app.terms_match)", "widgets.faintColor()" });
+    // o resumo termina com o modo da pesquisa que deu o resultado
+    try expectOrder("pub fn drawTermsResult(", &.{ "\"terms_only_in\"", "\"terms_in_mode\", .{dbm.screen.matchName(res.match)}" });
+    // o ? abre o dialogo (desenhado com os outros, a geometria no x_dialogs); Fechar, Enter e Esc fecham
+    try expectOrder("app.drawAbout();", &.{"app.drawHow();"});
+    try expectOrder("pub fn drawHow(", &.{ "if (app.want_how) {", "widgets.beginDialog(title, &app.how_open,", "geo.geoEnd(\"how\")", "tr(\"match_tip\")", "dbm.terms.examples", "tr(\"terms_how_lines\")", "tr(\"terms_how_where\")", "sizedButton(tr(\"close\"), bw, false) or dialogKeyClose()", "geo.geoButton(\"close\")", "focusOnAppear();" });
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "const State = enum { lang, about, how,") != null);
+    // a seta de voltar: na caixa da busca, por cima dela (AllowOverlap), so com a tabela aberta pela lista
+    try expectOrder("pub fn drawData(", &.{ "const back = app.list_pick != null;", "ig.igBeginGroup();", "if (back) ig.igSetNextItemAllowOverlap();", "\"##search\"", "if (back) backButton(app);", "ig.igEndGroup();", "app.scopeSelector();" });
+    try expectOrder("fn backButton(", &.{"widgets.iconButton(\"##search_back\", tr(\"search_back\"), widgets.backArrow, px(style.icon_box))) app.backToList();"});
+    try expectOrder("pub fn pickGlobal(", &.{ "app.list_pick = .{ .table = table, .term = term.*, .scope = app.scope, .box = app.search };", "app.scope = .table;" });
+    try expectOrder("pub fn update(", &.{ "app.apply(out);", "app.keepBack();" });
+    try expectOrder("pub fn closeFile(", &.{"app.list_pick = null;"});
+    // secao 8: o termo da caixa vale para a tabela nova (da lista de tabelas tambem); R4-3 (a falha do pedido da lista
+    // volta escopo e caixa; a recarga que falha com outra tabela na fila nao troca a caixa) e OC-2 (Linhas volta)
+    try expectOrder(".select => {", &.{"r.search = app.search;"});
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "select_search") == null);
+    try expectOrder("if (out.kind == .export_) {", &.{"if (out.kind == .select or out.kind == .reload) app.pickDone(out.err == null);"});
+    try expectOrder("pub fn restoreApplied(", &.{ "if (reloadQueued(app)) return;", "dbm.screen.reloadFailed(app.shown_limit, app.shown_offset, app.fit_data);", "app.limit = back.limit;", "app.page = back.page;", "if (!app.listsAll() and app.want_select == null) {" });
+    try expectOrder("pub fn pageRows(", &.{"return dbm.screen.rowsFor(app.limit, switch (kind) {"});
+    try expectOrder("pub fn takeTable(", &.{ "app.shown_rows = app.slot.req.limit;", "app.shown_limit = app.asked_limit;" });
+    try expectOrder(".reload => if (out.err == null) {", &.{ "app.shown_rows = app.slot.req.limit;", "app.shown_limit = app.asked_limit;" });
 }
 
 test "menus of item 28: the fixed Export list, Edit, View and Settings in the brief's order; menu bar File, Edit, View, Settings, Help" {
@@ -692,7 +730,7 @@ test "review 1.4.1: the report state covers Export..., Copy Data and Save; SQL t
     // 1.5.0: Modelos... a esquerda do Executar, na largura comum; o menu so poe o modelo na caixa (nunca executa)
     try expectOrder("fn drawSql(", &.{ "\"##sql\"", "sizedButton(tr(\"templates\"), sameWidth(), false)", "\"##sql_templates\"", "app.insertTemplate(tp[1])", "sizedButton(tr(\"run\"), sameWidth(), false)" });
     try expectOrder("fn insertTemplate(", &.{ "query.withTemplate(", "app.focus_sql = true;" });
-    try expectOrder("fn drawTerms(", &.{ "\"terms_mode\"", "\"terms_lines\"", "tr(\"match_whole\")", "tr(\"scope_all\")", "sizedButton(tr(\"terms_clear\"), bw, false)" });
+    try expectOrder("fn drawTerms(", &.{ "\"terms_mode\"", "\"terms_lines\"", "dbm.screen.matchName(app.terms_match)", "tr(\"scope_all\")", "sizedButton(tr(\"terms_clear\"), bw, false)" }); // o nome do modo num lugar so (A46)
     // setas de pagina na largura delas, neutras (false = sem o azul do primary; dono 10/12: altura da linha de baixo)
     // o chip de filtro: botao comum sem rotulo e o texto por cima (um "##" do valor nao corta o texto, 1.5.3)
     for ([_][]const u8{ "if (ig.igButton(\"##filter\", .{ .x = chip_w, .y = 0 }))", "chip.ptr, chip.ptr + chip.len);", "widgets.sizedButton(prev_l, arrow_w, false)", "widgets.sizedButton(next_l, arrow_w, false)", "if (button(tr(\"columns_button\")))" }) |s|

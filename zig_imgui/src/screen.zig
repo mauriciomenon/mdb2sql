@@ -252,6 +252,46 @@ pub fn scopeApplied(to: settings.SearchScope, search: []const u8, applied: []con
     return std.mem.eql(u8, g, search);
 }
 
+// !T: The rows a request asks for: the Rows choice, or with Fit to window (query.fit_rows) the rows that fit its grid,
+// `fit`, measured in the last frame it was drawn (never measured: 100).
+pub fn rowsFor(limit: u32, fit: u32) u32 {
+    if (limit != dbm.query.fit_rows) return limit;
+    return if (fit > 0) fit else dbm.query.default_limit;
+}
+
+// !T: A failed reload of the table on screen (review 16/12, OC-2; cubic 4950205935): Rows goes back to the choice of the
+// rows on screen (`shown_limit`, kept when they arrived) and the page is the one of their first row with the rows the
+// next request asks for; the new limit with the page of the old rows skipped rows (or repeated them).
+pub const Restored = struct { limit: u32, page: u64 };
+
+pub fn reloadFailed(shown_limit: u32, shown_offset: u64, fit: u32) Restored {
+    return .{ .limit = shown_limit, .page = shown_offset / rowsFor(shown_limit, fit) };
+}
+
+// !T: The way back to the All tables list (request 100, owner 16/12): it lasts while the table opened from that list is
+// the one the Data tab shows or asks for, in Current table, with the term of the list in the box; another term, scope or
+// table takes it away for good (another file, F5 and Close too, in the drawing code).
+pub fn backStays(scope: settings.SearchScope, table_wanted: ?usize, search: []const u8, table: usize, term: []const u8) bool {
+    return scope == .table and table_wanted == table and std.mem.eql(u8, search, term);
+}
+
+// !T: A comparison mode as the screen names it (owner 16/12, section 1 of A46: Whole value is Exact everywhere): the
+// selector, the mode line, the end of the summary (request 98 b) and How the search compares.
+pub fn matchName(m: settings.TermMatch) [:0]const u8 {
+    return if (m == .contains) tr("match_contains") else tr("match_whole");
+}
+
+// !T: The empty terms box shows the rule and examples of both modes side by side, the chosen one first, at the left
+// (request 102; owner 16/12 ~14h10: never one under the other).
+pub fn ruleOrder(chosen: settings.TermMatch) [2]settings.TermMatch {
+    return if (chosen == .contains) .{ .contains, .whole } else .{ .whole, .contains };
+}
+
+// !T: The cell an example does not find, with "(text)" of the language when it is a text column cell (request 102).
+pub fn missText(buf: []u8, e: terms.Example) []const u8 {
+    return if (e.text) i18n.fmt(buf, "terms_text_cell", .{e.misses}) else e.misses;
+}
+
 // !T: F5 and File > Reopen (item 14): open the open file again; with no file open, the file box (never a default
 // relative database).
 pub const Refresh = enum { reopen, browse };
@@ -713,6 +753,61 @@ test "Data tab scope switch on page 2: with an empty box nothing reloads and the
     try t.expect(scopeApplied(.all, "bomba", "", "bomba"));
     // a caixa apagada com a grade ainda filtrada pelo termo anterior: Tabela atual recarrega da pagina 1 (sem o termo)
     try t.expect(!scopeApplied(.table, "", "bomba", null));
+}
+
+test "OC-2 (review 16/12, cubic 4950205935): a failed reload after another Rows brings Rows back to the rows on screen; the next page follows them" {
+    // 100 linhas na tela a partir da linha 201 (pagina 3); Linhas 500 pedido e a recarga falha
+    const r = reloadFailed(100, 200, 0);
+    try t.expectEqual(Restored{ .limit = 100, .page = 2 }, r);
+    // a proxima pagina comeca logo depois das linhas da tela (com o limite novo, 3 x 500, pulava as linhas 301 a 1500)
+    try t.expectEqual(@as(u64, 300), (r.page + 1) * rowsFor(r.limit, 0));
+    // Ajustar a janela na tela: volta a ela, a pagina da 1a linha com as linhas que cabem agora
+    try t.expectEqual(Restored{ .limit = dbm.query.fit_rows, .page = 1 }, reloadFailed(dbm.query.fit_rows, 46, 30));
+    try t.expectEqual(@as(u32, 30), rowsFor(dbm.query.fit_rows, 30));
+    try t.expectEqual(@as(u32, 100), rowsFor(dbm.query.fit_rows, 0)); // nunca medida
+    try t.expectEqual(@as(u32, 500), rowsFor(500, 30)); // a escolha fixa nao olha a medida
+}
+
+test "request 100: the way back to the All tables list lasts only with that table, in Current table, with the term of the list" {
+    try t.expect(backStays(.table, 3, "ELSUL", 3, "ELSUL"));
+    try t.expect(!backStays(.all, 3, "ELSUL", 3, "ELSUL")); // outro escopo
+    try t.expect(!backStays(.table, 4, "ELSUL", 3, "ELSUL")); // outra tabela (na tela ou pedida)
+    try t.expect(!backStays(.table, null, "ELSUL", 3, "ELSUL")); // nenhuma tabela (Fechar)
+    try t.expect(!backStays(.table, 3, "ELSU", 3, "ELSUL")); // outro termo na caixa
+    try t.expect(!backStays(.table, 3, "", 3, "ELSUL"));
+}
+
+test "request 102 and 98 b: Exact | Contains by name; the chosen mode on top of the empty box; the summary ends with the mode of its search" {
+    defer i18n.lang = .en;
+    try t.expectEqual([2]settings.TermMatch{ .whole, .contains }, ruleOrder(.whole));
+    try t.expectEqual([2]settings.TermMatch{ .contains, .whole }, ruleOrder(.contains));
+    var b: [5][160]u8 = undefined;
+    for ([_]i18n.Lang{ .en, .pt_br, .es }, [_][]const u8{ "Exact", "Exato", "Exacto" }, [_][]const u8{ "1234, 1234.5 (text)", "1234, 1234.5 (texto)", "1234, 1234.5 (texto)" }) |l, exact, text_cell| {
+        i18n.lang = l;
+        try t.expectEqualStrings(exact, matchName(.whole));
+        try t.expectEqualStrings(tr("match_contains"), matchName(.contains));
+        // o "nao encontra" com a ultima celula de coluna de texto leva o (texto) do idioma; os outros sao o dado como esta
+        for (terms.examples) |e| {
+            const miss = missText(&b[0], e);
+            try t.expectEqualStrings(if (e.text) text_cell else e.misses, miss);
+        }
+    }
+    // dono 16/12 ~14h: "encontra", nunca "acha"; a regra da caixa nao repete o "um termo por linha" da ajuda
+    inline for (.{ "terms_rule_whole", "terms_rule_contains", "terms_finds", "terms_misses", "terms_col_finds", "terms_col_misses", "terms_how_numbers" }) |k|
+        try t.expect(std.ascii.findIgnoreCase(@field(i18n.catalogs[1], k), "acha") == null);
+    inline for (i18n.catalogs) |C| {
+        const per_line = C.terms_help[0 .. std.mem.indexOfScalar(u8, C.terms_help, ';') orelse C.terms_help.len];
+        inline for (.{ "terms_rule_whole", "terms_rule_contains" }) |k| try t.expect(std.ascii.findIgnoreCase(@field(C, k), per_line) == null);
+    }
+    // o resumo como a tela o monta (drawTermsResult): "... (so em X) (Exato)", o modo da pesquisa que deu o resultado
+    i18n.lang = .pt_br;
+    const summary = i18n.fmt(&b[0], "terms_summary", .{ i18n.fmtCount(&b[1], "terms_found", 8, .{ 8, 8 }), i18n.fmtCount(&b[2], "terms_rows", 16, .{16}), i18n.fmtCount(&b[3], "terms_tables", 2, .{2}) });
+    var line: [400]u8 = undefined;
+    var ob: [96]u8 = undefined;
+    var mb: [96]u8 = undefined;
+    try t.expectEqualStrings("8 de 8 termos encontrados: 16 linhas em 2 tabelas (só em X) (Exato)", try std.fmt.bufPrint(&line, "{s}{s}{s}", .{ summary, i18n.fmt(&ob, "terms_only_in", .{"X"}), i18n.fmt(&mb, "terms_in_mode", .{matchName(.whole)}) }));
+    i18n.lang = .en;
+    try t.expectEqualStrings(" (Contains)", i18n.fmt(&mb, "terms_in_mode", .{matchName(.contains)}));
 }
 
 test "F5 and File > Reopen: the open file again; with no file open, the file box" {

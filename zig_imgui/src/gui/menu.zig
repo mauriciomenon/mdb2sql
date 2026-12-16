@@ -198,7 +198,7 @@ pub fn drawMenu(app: *App) void {
                 app.setScope(s);
             }
         }
-        // padrao da aba Termos: Valor inteiro ou Contem
+        // padrao da aba Termos: Exato ou Contem
         var mb: [96]u8 = undefined;
         if (beginMenu(idLabel(&mb, "menu_term_match", "term_match"), true)) {
             defer widgets.endMenu();

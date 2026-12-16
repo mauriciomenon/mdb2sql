@@ -93,19 +93,29 @@ pub fn keepApplied(app: *App, sort_col: ?usize, sort_desc: bool) void {
     app.applied_sort_desc = sort_desc;
 }
 
-// A recarga da tabela da tela falhou: filtros, ordem, pagina, "So as marcadas" e a busca voltam ao que as linhas da
-// tela tem, como Python, Go e Rust (PR 35). Com outro pedido na fila vale o mais novo
+// A recarga da tabela da tela falhou: filtros, ordem, Linhas, pagina, "So as marcadas" e a busca voltam ao que as linhas
+// da tela tem, como Python, Go e Rust (PR 35). Com outro pedido na fila vale o mais novo
 pub fn restoreApplied(app: *App) void {
-    if (app.want_reload or app.want_filter != null or app.want_unfilter != null or app.want_clear_filters) return;
+    if (reloadQueued(app)) return;
     copyFilters(app.gpa, &app.filters, app.applied_filters.items);
     app.sort_col = app.applied_sort_col;
     app.sort_desc = app.applied_sort_desc;
-    app.page = app.shown_offset / app.shown_rows;
+    // revisao 16/12 (OC-2, cubic 4950205935): Linhas volta a escolha das linhas da tela e a pagina e a da 1a linha delas
+    // com as linhas que o proximo pedido usa (o limite novo com a pagina das linhas antigas pulava linhas)
+    const back = dbm.screen.reloadFailed(app.shown_limit, app.shown_offset, app.fit_data);
+    app.limit = back.limit;
+    app.page = back.page;
     app.only_marked = app.shown_only;
-    if (!app.listsAll()) { // em Todas as tabelas a caixa e da lista: fica
+    // em Todas as tabelas a caixa e da lista; com outra tabela na fila (revisao 16/12, R4-3), a caixa e do pedido dela
+    if (!app.listsAll() and app.want_select == null) {
         app.search = app.applied_search;
         app.search_wait.due = null;
     }
+}
+
+// Outra recarga da tabela da tela (ou um filtro que a pede) na fila: o resultado que chega agora nao e o mais novo
+fn reloadQueued(app: *const App) bool {
+    return app.want_reload or app.want_filter != null or app.want_unfilter != null or app.want_clear_filters;
 }
 
 // `to` passa a ter os filtros de `from` (valores copiados; as colunas apontam para col_names)
@@ -251,13 +261,11 @@ pub fn setLimit(app: *App, n: u32) void {
 // As linhas de um pedido: as de Linhas ou, em Ajustar a janela, as que cabem na grade dele, medidas no ultimo quadro em
 // que ela apareceu (fora da tela ficam as de antes; nunca medida: 100)
 pub fn pageRows(app: *const App, kind: dbm.worker.Kind) u32 {
-    if (app.limit != query.fit_rows) return app.limit;
-    const fit = switch (kind) {
+    return dbm.screen.rowsFor(app.limit, switch (kind) {
         .sql => app.fit_sql,
         .terms, .terms_page => app.fit_terms,
         else => app.fit_data,
-    };
-    return if (fit > 0) fit else query.default_limit;
+    });
 }
 
 // Ajustar a janela: a medida de uma grade neste quadro; outra que a anterior pede de novo quando a altura parar
@@ -327,17 +335,52 @@ pub fn setScope(app: *App, s: settings.SearchScope) void {
 }
 
 // Tabela escolhida no resultado da busca global: abre na aba Data com a mesma busca e sem filtros por valor, para
-// mostrar o numero listado (outra tabela ja abre sem eles)
+// mostrar o numero listado (outra tabela ja abre sem eles); guarda o caminho de volta a lista (pedido 100) e o escopo e a
+// caixa de antes, para o pedido que falhar (R4-3)
 pub fn pickGlobal(app: *App, table: usize, term: *const [256:0]u8) void {
+    app.list_pick = .{ .table = table, .term = term.*, .scope = app.scope, .box = app.search };
     app.scope = .table;
     app.search = term.*;
     app.search_wait.due = null;
     if (app.selected == table) {
         app.want_clear_filters = true; // update() limpa e recarrega da pagina 1
     } else {
-        app.want_select = table;
-        app.select_search = true;
+        app.want_select = table; // o .select leva a caixa (jobs.start)
     }
+}
+
+// O pedido do clique na lista de Todas as tabelas chegou (o .select de outra tabela, o .reload da mesma). Falhou: o escopo e
+// a caixa voltam ao que eram antes do clique e a seta de voltar sai, como Python, Go e Rust (revisao 16/12, R4-3). Com
+// outro pedido na fila o que chegou nao era o dele: espera
+pub fn pickDone(app: *App, ok: bool) void {
+    const pick = if (app.list_pick) |*p| p else return;
+    if (!pick.pending or app.want_select != null or reloadQueued(app)) return;
+    if (ok) {
+        pick.pending = false;
+        return;
+    }
+    app.scope = pick.scope;
+    app.search = pick.box;
+    app.search_wait.due = null;
+    app.list_pick = null;
+}
+
+// A seta de voltar (pedido 100) so vale enquanto a tabela aberta veio da lista, em Tabela atual e com o termo da lista na
+// caixa (dbm.screen.backStays); outro termo, escopo ou tabela a tira de vez (chamado a cada quadro)
+pub fn keepBack(app: *App) void {
+    const pick = app.list_pick orelse return;
+    if (!dbm.screen.backStays(app.scope, app.tableWanted(), zstr(&app.search), pick.table, zstr(&pick.term))) app.list_pick = null;
+}
+
+// A seta de voltar: Todas as tabelas com o termo daquela lista, e a lista de antes (ou pesquisada de novo: o mesmo
+// resultado); o foco fica na busca (a seta some)
+pub fn backToList(app: *App) void {
+    const pick = app.list_pick orelse return;
+    app.list_pick = null;
+    app.search = pick.term;
+    app.search_wait.due = null;
+    app.focus_search = true;
+    app.setScope(.all);
 }
 
 pub fn clearResult(app: *App) void {

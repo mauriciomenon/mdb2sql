@@ -1,5 +1,5 @@
 // Dialogos: Preferencias (as da aba e Configuracoes > Preferencias...), o progresso da Pesquisa Avancada, o Sobre, o
-// aviso do Linux sem X11 e as perguntas ao sair
+// "Como a pesquisa compara", o aviso do Linux sem X11 e as perguntas ao sair
 
 const std = @import("std");
 const ig = @import("cimgui");
@@ -14,6 +14,7 @@ const App = @import("app.zig").App;
 const ExitAsk = @import("app.zig").ExitAsk;
 const openLink = main.openLink;
 const widgets = @import("widgets.zig");
+const style = @import("style.zig");
 const geo = @import("capture_dialogs.zig"); // --capture: a geometria (x_dialogs)
 const textSlice = widgets.textSlice;
 const px = widgets.px;
@@ -414,6 +415,66 @@ pub fn drawAbout(app: *App) void {
     if (sizedButton(tr("close"), bw, false) or dialogKeyClose()) ig.igCloseCurrentPopup();
     if (capture_on) geo.geoButton("close");
     focusOnAppear(); // Fechar: o padrao, com o foco visivel (ZI-A7)
+}
+
+// "Como a pesquisa compara" (dono 16/12, pedido 102), o ? da linha do rotulo da Pesquisa Avancada: a dica dos modos, os
+// exemplos da caixa vazia numa tabela (Modo | Termo | Acha | Nao acha, os titulos no tom da dica) e as regras, com a
+// caixa, as margens e o Fechar do padrao (o foco nele: Enter; Esc e o x tambem fecham). O texto quebra na largura da
+// pergunta de sair (exit_text_w), como o do Python
+pub fn drawHow(app: *App) void {
+    var tb: [96]u8 = undefined;
+    const title = idLabel(&tb, "terms_how", "how");
+    if (app.want_how) {
+        _ = ig.igOpenPopup_Str(title, 0);
+        app.how_open = true;
+    }
+    app.want_how = false;
+    if (!widgets.beginDialog(title, &app.how_open, ig.ImGuiWindowFlags_AlwaysAutoResize)) return;
+    defer widgets.endDialog();
+    if (capture_on) geo.geoBegin();
+    defer if (capture_on) geo.geoEnd("how");
+    if (!app.how_open) ig.igCloseCurrentPopup(); // --capture fecha pelo estado
+    const text_w = px(exit_text_w);
+    ig.igPushTextWrapPos(ig.igGetCursorPosX() + text_w);
+    textSlice(tr("match_tip"));
+    ig.igPopTextWrapPos();
+    widgets.buttonGap();
+    const gap = px(style.hint_column);
+    ig.igPushStyleVarX(ig.ImGuiStyleVar_CellPadding, gap / 2); // hint_column entre as colunas, como a caixa vazia
+    if (ig.igBeginTable("##how_examples", 4, ig.ImGuiTableFlags_SizingFixedFit | widgets.list_rows, .{ .x = 0, .y = 0 }, 0)) {
+        defer ig.igEndTable();
+        ig.igTableNextRow(0, 0);
+        for ([_][:0]const u8{ tr("terms_col_mode"), tr("terms_col_term"), tr("terms_col_finds"), tr("terms_col_misses") }) |head| {
+            _ = ig.igTableNextColumn();
+            ig.igTextDisabled("%s", head.ptr);
+        }
+        for (dbm.terms.examples) |e| {
+            var mb: [96]u8 = undefined;
+            ig.igTableNextRow(0, 0);
+            for ([_][]const u8{ dbm.screen.matchName(e.match), e.term, e.finds, dbm.screen.missText(&mb, e) }) |cell| {
+                _ = ig.igTableNextColumn();
+                textSlice(cell);
+            }
+        }
+    }
+    ig.igPopStyleVar(1);
+    widgets.buttonGap();
+    ig.igPushTextWrapPos(ig.igGetCursorPosX() + text_w);
+    for ([_][:0]const u8{ tr("terms_how_lines"), tr("terms_how_ignored"), tr("terms_how_numbers"), tr("terms_how_where") }) |rule| {
+        ig.igBullet(); // ja deixa o texto na mesma linha
+        textSlice(rule);
+    }
+    ig.igPopTextWrapPos();
+    // Fechar a direita, 16 px abaixo das regras, como o Sobre
+    ig.igDummy(.{ .x = 0, .y = @max(0, px(16) - 2 * ig.igGetStyle().*.ItemSpacing.y) });
+    const bw = dialogButtonWidth(&.{"close"});
+    ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
+    if (sizedButton(tr("close"), bw, false) or dialogKeyClose()) {
+        app.how_open = false;
+        ig.igCloseCurrentPopup();
+    }
+    if (capture_on) geo.geoButton("close");
+    focusOnAppear(); // Fechar: o padrao, com o foco visivel
 }
 
 // Linux sem X11: aviso curto da abertura (Wayland por reserva): 2 linhas de texto, a distro com o comando

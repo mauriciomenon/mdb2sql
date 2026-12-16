@@ -126,7 +126,10 @@ as `Loading <table>` in the line under the grid.
   Access, SQLite and DuckDB alike, before the row limit: the row count follows it.
 - Next to the search box, **Current table** | **All tables**: with **All tables** the text is searched in every table
   (same rule and same query as the table search) and the Data tab shows `<n> tables with rows matching "<text>"` and
-  the list `<table> (<rows found>)`; clicking one opens that table with the same search and without value filters, showing that same number of rows.
+  the list `<table> (<rows found>)`; clicking one opens that table with the same search and without value filters, showing that same number of rows,
+  and a curved arrow at the right inside the search box goes back to that list while the table stays in Current table
+  with that term (another term, scope, table or file, F5 or Close take the arrow away). Clicking another table in the
+  table list keeps the term of the box: the new table opens with it.
   Changing the term, the scope, the table or the file stops the running search and its result is dropped. The default
   is in **Settings > Default search scope** (All tables unless changed there); opening a file clears the search and the table filter and goes back to
   it.
@@ -159,24 +162,28 @@ as `Loading <table>` in the line under the grid.
   is not allowed` (the file, the converted copy and the memory database never change). The empty box shows
   `SELECT * FROM ...`; **Run** (Ctrl+Enter in the box), first 10,000 rows shown; a run that works clears the previous error next
   to the button and in the status bar, an error clears the old grid.
-- **Advanced Search** tab, top to bottom: "Search terms: each line is one term." above the box (type or paste
-  the terms, for example an Excel column; a line with spaces is one term; Enter searches, Ctrl+Enter adds a line);
-  under it `<n> input lines` at the left and **Clear** (the terms and the result) and **Search** at the right; the
-  result (the summary, with Current table ending in `(only in <table>)`, the tables and the grid, then `showing X of Y
-  rows`); **Preferences...** at the left and **Export...** (Excel, CSV, SQLite, DuckDB, as Export > Advanced Search
+- **Advanced Search** tab, top to bottom: one line above the box with "Search terms" in a read-only box as high as
+  **Exact** | **Contains** (the mode of this search, the same as in **Preferences...**) and, at the right, "One term
+  per line; Ctrl+Enter new line" and a circled **?** that opens "How the search compares" (the examples in a table and
+  the rules; Close, Enter, Esc and the X close it); the box (type or paste the terms, for example an Excel column; a
+  line with spaces is one term; Enter searches, Ctrl+Enter adds a line), which shows while empty the rule of each mode
+  and 3 examples (`term   finds: X, Y   does not find: Z, W`), side by side, the chosen mode at the left; under it
+  `<n> input lines` at the left and **Clear** (the terms and the result) and **Search** at the right; the
+  result (the summary, with Current table ending in `(only in <table>)` and always in the mode it was searched in,
+  `(Exact)` or `(Contains)`, the tables and the grid, then `showing X of Y rows`); **Preferences...** at the left and **Export...** (Excel, CSV, SQLite, DuckDB, as Export > Advanced Search
   report), **Copy Data** (the rows found in the chosen table) and **Save** (the report in Excel) at the right, the
   last three need a result; **Not found (<n>)** with its box and **Copy** under it at the right. **Preferences...**
-  sets, for the next searches while the program is open: **Term matching** (Whole value / Contains; the tip of each
+  sets, for the next searches while the program is open: **Term matching** (Exact / Contains; the tip of each
   option says what it compares), **Search in**
   (Current table / All tables) and **Input lines** (**Ignore blank lines**, **Ignore lines with only "-"**: " - " is
   skipped, "CGS-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any other);
-  a repeated term is searched once. The defaults (Whole value, All tables, both boxes checked) are in **Settings >
-  Preferences... > Advanced Search**. Whole value: the cell as text, without the spaces at the ends, equals the term
-  ignoring case; when a term reads as a number it also matches the columns that are numeric in the schema by value,
+  a repeated term is searched once. The defaults (Exact, All tables, both boxes checked) are in **Settings >
+  Preferences... > Advanced Search**. Exact: the cell as text, without the spaces at the ends, equals the term
+  ignoring case and accents; when a term reads as a number (either reading, as "1.234,5" alone) it also matches the columns that are numeric in the schema by value,
   with a loose reading of the term for US and BR/European formats: up to two readings, "." decimal with "," thousands
   and "," decimal with "." thousands, a thousands mark only before groups of 3 digits (1,234 = 1.234 or 1234; 216,0 =
   216, never 2160; 0,1 = 0.1; 216 finds 216.0 and 216 in numeric columns, not 2160 or 216.5); a text column compares
-  as text (no number is read inside a text cell); contains: the cell holds the term ignoring case; every column of
+  as text (no number is read inside a text cell); contains: the cell holds the term ignoring case and accents; every column of
   every table in the scope, numbers and dates as text. The search runs in the database, in a window titled Search terms with `Searching terms: table i of n (name)`, a bar and **Cancel** (also Enter, Esc and the X). Then the summary
   `<found> of <n> terms found: <rows> rows in <tables> tables` on the first line of the result area, the tables with
   rows found as `<table> (<rows>)` and the grid of the chosen one: only the table's columns, with their names, order
@@ -241,7 +248,7 @@ as `Loading <table>` in the line under the grid.
   the bottom, 8 px apart; every dialog has the X, which does what Esc does.
 - Numbers are right-aligned in the grids and in the row counts of the table list (headers too); arrows are `←` `→`.
 - **Settings > Theme**: System, Light, Dark. **Settings > Language**: English, Português (Brasil), Español.
-  **Settings > Default search scope**: Current table, All tables. **Settings > Term matching**: Whole value, Contains.
+  **Settings > Default search scope**: Current table, All tables. **Settings > Term matching**: Exact, Contains.
   **Settings > Show NULL** (off by default). **Settings > Preferences...**: a window (at least 460 px wide, the same
   size on both tabs; the Preferences... of the Advanced Search tab at least 340 px; Esc and the X are Cancel) with the
   tabs General (the same

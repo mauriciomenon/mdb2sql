@@ -28,6 +28,7 @@ pub fn start(app: *App, kind: worker.Kind) void {
     const r = &app.slot.req;
     r.kind = kind;
     r.limit = app.pageRows(kind); // Ajustar a janela: as linhas que cabem na grade deste pedido (1.5.4)
+    app.asked_limit = app.limit; // a escolha de Linhas do pedido: a das linhas que ele trouxer (OC-2)
     switch (kind) {
         .open => {
             r.path = app.path;
@@ -68,9 +69,10 @@ pub fn start(app: *App, kind: worker.Kind) void {
         .select => {
             r.table = app.want_select orelse return;
             app.page = 0; // outra tabela: pagina 1
-            r.search = if (app.select_search) app.search else @splat(0);
+            // dono 16/12 (A46 secao 8): o termo da caixa vale para a tabela nova, da lista de tabelas ou da de Todas as
+            // tabelas, como Python e Go (antes so a escolha na lista de Todas as tabelas o levava)
+            r.search = app.search;
             r.marks = app.marksOf(r.table); // as marcadas desta tabela vem no topo
-            app.select_search = false;
         },
         .search_all => r.search = app.search,
         .reload => {
@@ -132,6 +134,7 @@ pub fn apply(app: *App, result: worker.Out) void {
                 app.clearResult();
                 app.clearGlobal();
                 app.clearTerms();
+                app.list_pick = null; // a lista de Todas as tabelas era do arquivo de antes: a seta de voltar sai (pedido 100)
                 // arquivo novo comeca sem o filtro da lista de tabelas e sem a busca da aba Data, no escopo de Settings
                 // (o F5 mantem os tres, como no Python)
                 if (keep == null) {
@@ -231,6 +234,7 @@ pub fn apply(app: *App, result: worker.Out) void {
             app.shown_offset = app.slot.req.offset; // a pagina que chegou (a linha de baixo so muda agora)
             app.shown_only = app.slot.req.only_marked;
             app.shown_rows = app.slot.req.limit;
+            app.shown_limit = app.asked_limit;
             app.data_sel.row = null; // as colunas ocultas continuam valendo na mesma tabela
             app.marked_top = out.marked;
             app.total = out.total;
@@ -308,6 +312,8 @@ pub fn apply(app: *App, result: worker.Out) void {
         app.saving = false;
         if (out.err != null) app.exit_save = false; // nao salvou: o programa fica aberto
     }
+    // a tabela pedida pela lista de Todas as tabelas chegou ou falhou (R4-3; depois do restoreApplied da recarga)
+    if (out.kind == .select or out.kind == .reload) app.pickDone(out.err == null);
     if (out.err) |e| return app.fail(if (out.kind == .sql) &app.sql_msg else &app.status, e);
 
     // Estado inicial pedido na linha de comando (--search, --cell), quando os dados dele chegam
@@ -367,8 +373,8 @@ pub fn hiddenNow(app: *const App, buf: []u8) []const u8 {
     };
 }
 
-// Tabela recem-carregada (schema + primeira pagina): comeca sem ordenacao, com a busca do pedido (vazia ou a
-// da busca global)
+// Tabela recem-carregada (schema + primeira pagina): comeca sem ordenacao, com a busca do pedido (a da caixa; no F5, a
+// que a tabela tinha)
 pub fn takeTable(app: *App, out: *worker.Out, search: []const u8) void {
     app.selected = out.table orelse return;
     app.reveal_selected = true;
@@ -379,6 +385,7 @@ pub fn takeTable(app: *App, out: *worker.Out, search: []const u8) void {
     app.shown_offset = 0; // a 1a pagina da tabela que chegou
     app.shown_only = false;
     app.shown_rows = app.slot.req.limit;
+    app.shown_limit = app.asked_limit;
     out.schema = null;
     out.data = null;
     app.data_key = out.key;

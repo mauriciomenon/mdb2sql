@@ -65,7 +65,7 @@ pub fn geoEnd(dialog: []const u8) void {
 
 var prefs_size: [2]ig.ImVec2 = @splat(.{ .x = 0, .y = 0 }); // Configuracoes > Preferencias: Geral e Pesquisa Avancada
 
-const State = enum { lang, about, prefs_general, prefs_terms, prefs_search, columns, export_scope, replace, exit_unsaved, exit_export, display, progress, save_progress, cancel_open };
+const State = enum { lang, about, how, prefs_general, prefs_terms, prefs_search, columns, export_scope, replace, exit_unsaved, exit_export, display, progress, save_progress, cancel_open };
 const langs = [_]i18n.Lang{ .en, .pt_br, .es };
 const states = std.enums.values(State);
 
@@ -151,7 +151,10 @@ pub fn step(c: *Capture, app: *App) void {
         8 => if (st == .exit_export) app.slot.cancel(), // o Esc foi o Voltar; a exportacao para
         else => if (f >= 10) {
             if (app.slot.busy()) return;
+            // pedido 102: o Esc do quadro 7 fecha o "Como a pesquisa compara"
+            if (st == .how and app.how_open) c.note(app.gpa, std.fmt.bufPrint(&nb, "how ({t}): Esc did not close it", .{i18n.lang}) catch "how");
             app.about_open = false;
+            app.how_open = false;
             app.prefs_open = null;
             app.ask_export = null;
             app.ask_replace = null;
@@ -174,6 +177,7 @@ fn open(c: *Capture, app: *App, st: State) void {
     switch (st) {
         .lang, .cancel_open => {},
         .about => app.want_about = true,
+        .how => app.want_how = true, // o ? da Pesquisa Avancada (pedido 102)
         .prefs_general => app.want_tab = .data,
         // Colunas e da grade de "Tabela atual" (em "Todas as tabelas", o padrao, a aba mostra a lista dos acertos)
         .columns => {

@@ -144,7 +144,11 @@ pub fn check(c: *Capture, app: *const App) void {
             c.note(app.gpa, "the table after the 10,000th catalog column is missing from the result");
         },
         .global_clear => if (!c.cleared) c.note(app.gpa, "the search ended before the term could be cleared") else if (app.global != null) c.note(app.gpa, "the old result came back after the term was cleared"),
-        .open_hit => if (app.filters.items.len > 0 or app.total != c.hit_rows) c.note(app.gpa, "the opened table does not show the row count listed"),
+        .open_hit => {
+            if (app.filters.items.len > 0 or app.total != c.hit_rows) c.note(app.gpa, "the opened table does not show the row count listed");
+            // pedido 100: a tabela aberta pela lista tem a seta de voltar a ela
+            if (app.list_pick == null) c.note(app.gpa, "the table opened from the All tables list has no way back to it");
+        },
         // dono 15/12: o mesmo arquivo aberto de novo e o F5, como Go, Rust e Python (a de 24/11 pedia comecar limpo)
         // as duas conferencias valem sozinhas, e o filtro da lista conta digitado e aplicado (PR 35)
         .reopen => {

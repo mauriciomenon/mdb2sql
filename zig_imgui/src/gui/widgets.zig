@@ -13,9 +13,10 @@ pub const currentWindow = shim_current_window;
 const dbm = @import("db");
 const i18n = dbm.i18n;
 const tr = i18n.tr;
-const accent = &@import("style.zig").accent;
-const mark = &@import("style.zig").mark;
-const panel = &@import("style.zig").panel;
+const style = @import("style.zig");
+const accent = &style.accent;
+const mark = &style.mark;
+const panel = &style.panel;
 
 // A borda de painel (dono 10/12): o ImGuiCol_Border do tema e a de controle (botoes, caixas) e o ImGui desenha a borda
 // de uma janela dentro do Begin dela, entao vai antes do Begin de toda janela com borda (filho com moldura, popup, menu,
@@ -143,7 +144,7 @@ pub fn selectedText(chosen: bool, s: []const u8) void {
 // Linha tenue de 1 px entre as areas (secao 22): 10% da cor do texto sobre o fundo, 4 px vazios de cada lado
 pub const faint_pad: f32 = 4;
 
-fn faintColor() u32 {
+pub fn faintColor() u32 {
     const c = &ig.igGetStyle().*.Colors;
     const text = c[@intCast(ig.ImGuiCol_Text)];
     const bg = c[@intCast(ig.ImGuiCol_WindowBg)];
@@ -275,6 +276,63 @@ pub fn chevron(dl: *ig.ImDrawList, min: ig.ImVec2, max: ig.ImVec2, up: bool, col
     ig.ImDrawList_PathLineTo(dl, .{ .x = cx, .y = cy + tip });
     ig.ImDrawList_PathLineTo(dl, .{ .x = cx + px(4.4), .y = cy - tip });
     ig.ImDrawList_PathStroke(dl, col, px(1.25), 0);
+}
+
+// Texto numa caixa so de leitura, da altura dos controles (dono 16/12 ~14h: o rotulo "Termos para pesquisa", da altura
+// do par Exato | Contem ao lado): o fundo e a borda de controle das caixas de texto e o texto onde o de uma caixa fica
+pub fn labelBox(s: [:0]const u8) void {
+    const st = ig.igGetStyle();
+    const at = ig.igGetCursorScreenPos();
+    const max: ig.ImVec2 = .{ .x = at.x + textWidth(s) + 2 * st.*.FramePadding.x, .y = at.y + ig.igGetFrameHeight() };
+    ig.igDummy(.{ .x = max.x - at.x, .y = max.y - at.y });
+    const dl = ig.igGetWindowDrawList();
+    ig.ImDrawList_AddRectFilled(dl, at, max, ig.igGetColorU32_Col(ig.ImGuiCol_FrameBg, 1), st.*.FrameRounding, 0);
+    ig.ImDrawList_AddRect(dl, at, max, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);
+    ig.ImDrawList_AddText_Vec2(dl, .{ .x = at.x + st.*.FramePadding.x, .y = at.y + st.*.FramePadding.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), s.ptr, s.ptr + s.len);
+}
+
+// Icone desenhado, sem moldura (dono 16/12: o ? da Pesquisa Avancada e a seta de voltar da busca): `figure` o faz no meio
+// do botao de `w` px de largura, na cor apagada da dica (sob o mouse ou com o foco no traco fino `mark`, como as outras 3).
+// O Tab chega nele (EnableNav) e Enter ou Espaco o aciona; a dica e `tip`. Devolve o clique
+pub fn iconButton(id: [*:0]const u8, tip: [:0]const u8, figure: *const fn (*ig.ImDrawList, ig.ImVec2, ig.ImU32) void, w: f32) bool {
+    const pressed = ig.igInvisibleButton(id, .{ .x = w, .y = ig.igGetFrameHeight() }, ig.ImGuiButtonFlags_EnableNav);
+    const lit = ig.igIsItemHovered(0) or ig.igIsItemFocused();
+    const min = ig.igGetItemRectMin();
+    const max = ig.igGetItemRectMax();
+    figure(ig.igGetWindowDrawList(), .{ .x = (min.x + max.x) / 2, .y = (min.y + max.y) / 2 }, if (lit) ig.igGetColorU32_Vec4(mark.*) else ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1));
+    itemTooltip(tip);
+    return pressed;
+}
+
+// As figuras dos icones, as do Python, em coordenadas de 0 a figure_box da caixa de icon_box px com o meio em `c`
+const figure_box: f32 = 16;
+
+fn figurePoint(c: ig.ImVec2, x: f32, y: f32) ig.ImVec2 {
+    const k = px(style.icon_box) / figure_box;
+    return .{ .x = c.x + (x - figure_box / 2) * k, .y = c.y + (y - figure_box / 2) * k };
+}
+
+// O ? de ajuda classico (dono 16/12 ~14h): um circulo da altura da linha do texto com o "?" da letra do texto no meio
+pub fn helpMark(dl: *ig.ImDrawList, c: ig.ImVec2, col: ig.ImU32) void {
+    const pen = px(style.icon_pen);
+    ig.ImDrawList_AddCircle(dl, c, ig.igGetTextLineHeight() / 2 - pen / 2, col, 0, pen, 0);
+    const q = "?";
+    const q_size = ig.igCalcTextSize(q, null, false, -1);
+    ig.ImDrawList_AddText_Vec2(dl, .{ .x = c.x - q_size.x / 2, .y = c.y - q_size.y / 2 }, col, q, null);
+}
+
+// A seta curva de voltar (o "desfazer"): a ponta para a esquerda e o corpo para a direita, que desce num arco e volta
+pub fn backArrow(dl: *ig.ImDrawList, c: ig.ImVec2, col: ig.ImU32) void {
+    const pen = px(style.icon_pen);
+    ig.ImDrawList_PathLineTo(dl, figurePoint(c, 6.5, 3));
+    ig.ImDrawList_PathLineTo(dl, figurePoint(c, 3.5, 6));
+    ig.ImDrawList_PathLineTo(dl, figurePoint(c, 6.5, 9));
+    ig.ImDrawList_PathStroke(dl, col, pen, 0);
+    ig.ImDrawList_PathLineTo(dl, figurePoint(c, 3.5, 6));
+    ig.ImDrawList_PathLineTo(dl, figurePoint(c, 10, 6));
+    ig.ImDrawList_PathArcTo(dl, figurePoint(c, 10, 10), 4 * px(style.icon_box) / figure_box, -std.math.pi / 2.0, std.math.pi / 2.0, 0);
+    ig.ImDrawList_PathLineTo(dl, figurePoint(c, 5, 14));
+    ig.ImDrawList_PathStroke(dl, col, pen, 0);
 }
 
 // Seta pequena (a da ordenacao do cabecalho, 0,65 da letra) no meio da caixa `min`-`max`: a caixa Linhas (dono 05/12,
@@ -621,7 +679,7 @@ pub fn setClipboard(s: []const u8) void {
     ig.igSetClipboardText(out.written().ptr);
 }
 
-// Segmentos colados ("Tabela atual | Todas as tabelas", "Valor inteiro | Contem"): o escolhido com a cor de botao do
+// Segmentos colados ("Tabela atual | Todas as tabelas", "Exato | Contem"): o escolhido com a cor de botao do
 // tema, os outros com a cor das caixas de texto. Devolve o segmento clicado; `hovered`: o mouse esta sobre ele.
 pub fn segmented(id: c_int, labels: []const [:0]const u8, current: usize, hovered: ?*bool) ?usize {
     const st = ig.igGetStyle();
