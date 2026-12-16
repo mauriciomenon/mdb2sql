@@ -1,13 +1,16 @@
 # Monta os tres produtos Windows em dist\.stage e so no fim troca dist\w11\amd64 (se algo falhar, os anteriores ficam):
-#   mdb2sql-<versao>-w11-amd64-zig-imgui.exe             executavel unico (zig-out\onefile)
-#   mdb2sql-<versao>-w11-amd64-zig-imgui.zip             pasta do app
-#   mdb2sql-<versao>-w11-amd64-zig-imgui-installer.exe   instalador NSIS (por usuario, sem administrador)
+#   mdb2sql-<versao>-<commit>-w11-amd64-zig-imgui.exe             executavel unico (zig-out\onefile)
+#   mdb2sql-<versao>-<commit>-w11-amd64-zig-imgui.zip             pasta do app
+#   mdb2sql-<versao>-<commit>-w11-amd64-zig-imgui-installer.exe   instalador NSIS (por usuario, sem administrador)
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot
 Set-Location $Root
 
 $version = (Select-String -Path build.zig.zon -Pattern '\.version = "(.+)"').Matches[0].Groups[1].Value
-$name = "mdb2sql-$version-w11-amd64-zig-imgui"
+# o commit (12 digitos) no nome, como o SSA C++: cada build tem o seu nome e um exe aberto nao trava o novo (dono 16/12)
+$commit = "$(git rev-parse --short=12 HEAD)".Trim()
+if ($LASTEXITCODE -or -not $commit) { throw 'commit do git nao encontrado' }
+$name = "mdb2sql-$version-$commit-w11-amd64-zig-imgui"
 $makensis = Get-ChildItem .tools\nsis-*\makensis.exe -ErrorAction Ignore | Select-Object -First 1 -ExpandProperty FullName
 if (-not $makensis) { throw 'NSIS nao encontrado: rode scripts\setup_tools.ps1' }
 

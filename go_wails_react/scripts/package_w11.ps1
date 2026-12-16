@@ -5,7 +5,10 @@ $Root = Split-Path $PSScriptRoot
 Set-Location $Root
 
 $version = (Get-Content wails.json -Raw | ConvertFrom-Json).info.productVersion
-$name = "mdb2sql-$version-w11-amd64-go-wails-react"
+# o commit (12 digitos) no nome, como o SSA C++: cada build tem o seu nome e um exe aberto nao trava o novo (dono 16/12)
+$commit = "$(git rev-parse --short=12 HEAD)".Trim()
+if ($LASTEXITCODE -or -not $commit) { throw 'commit do git nao encontrado' }
+$name = "mdb2sql-$version-$commit-w11-amd64-go-wails-react"
 
 $stage = Join-Path $Root 'dist\.stage'
 $out = Join-Path $Root 'dist\w11\amd64'

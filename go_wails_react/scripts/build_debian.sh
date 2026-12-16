@@ -115,7 +115,7 @@ if grep -a -q -F -e "$HOME" -e "/$(id -un)/" -e "$(hostname)" "$built"; then
 fi
 echo "Varredura: 0 caminhos de usuario ou nome de maquina no binario"
 
-name="mdb2sql-$version-debian-amd64-go-wails-react"
+name="mdb2sql-$version-$(git rev-parse --short=12 HEAD)-debian-amd64-go-wails-react"  # o commit no nome, como o SSA C++ (dono 16/12)
 stage=$root/dist/.stage
 rm -rf "${stage:?}"
 mkdir -p "$stage/$name"

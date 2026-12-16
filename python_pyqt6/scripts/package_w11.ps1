@@ -5,7 +5,10 @@
 . (Join-Path $PSScriptRoot 'env_w11.ps1')
 
 $version = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
-$name = "mdb2sql-$version-w11-amd64-python-pyqt6"
+# o commit (12 digitos) no nome, como o SSA C++: cada build tem o seu nome e um exe aberto nao trava o novo (dono 16/12)
+$commit = "$(git rev-parse --short=12 HEAD)".Trim()
+if ($LASTEXITCODE -or -not $commit) { throw 'commit do git nao encontrado' }
+$name = "mdb2sql-$version-$commit-w11-amd64-python-pyqt6"
 
 $stage = Join-Path $Root 'dist\.stage'
 $out = Join-Path $Root 'dist\w11\amd64'

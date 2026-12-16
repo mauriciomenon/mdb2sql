@@ -40,10 +40,10 @@ fi
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
 source_id=$(git describe --tags --always --long 2>/dev/null || git rev-parse --short HEAD)
 MDB2SQL_COMMIT=$(git rev-parse HEAD)
-MDB2SQL_COMMIT_DATE=$(git log -1 --format=%cs)
+MDB2SQL_BUILD_DATE=$(date +%F)  # local, como Go, Python e Zig (revisao 16/12: era a data do commit)
 MDB2SQL_BUILD_TIME=$(date +%Y-%m-%dT%H:%M)  # ao lado do nome no Sobre (dono 15/12)
-export MDB2SQL_COMMIT MDB2SQL_COMMIT_DATE MDB2SQL_BUILD_TIME
-echo "Source: $source_id  versao $version  commit $MDB2SQL_COMMIT ($MDB2SQL_COMMIT_DATE)"
+export MDB2SQL_COMMIT MDB2SQL_BUILD_DATE MDB2SQL_BUILD_TIME
+echo "Source: $source_id  versao $version  commit $MDB2SQL_COMMIT ($MDB2SQL_BUILD_DATE)"
 
 # no maximo 4 nucleos em todo build e teste (cargo e o C++ do DuckDB pelo jobserver do cargo), como no Windows
 export CARGO_BUILD_JOBS=4
@@ -131,7 +131,7 @@ rm -rf "${check:?}"
 echo "Varredura: nenhum $HOME, /$user/ ou $(hostname) no binario nem no .deb"
 
 # --- produtos ---------------------------------------------------------------------------------------------------
-name="mdb2sql-$version-debian-amd64-$slug"
+name="mdb2sql-$version-$(git rev-parse --short=12 HEAD)-debian-amd64-$slug"  # o commit no nome, como o SSA C++ (dono 16/12)
 stage="$root/dist/.stage"
 rm -rf "${stage:?}"
 mkdir -p "$stage/$name"
