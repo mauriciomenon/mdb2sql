@@ -45,6 +45,19 @@ def test_parse_terms_trims_skips_empty_and_counts_repeated() -> None:
     assert parse_terms(" \n\n") == ([], 0)
 
 
+@pytest.mark.parametrize("contains", [False, True])
+def test_terms_ignore_accents_as_the_data_tab(tmp_path: Path, contains: bool) -> None:
+    # dono 16/12 (pedido 98): "acao" acha "Ação" nos 2 modos, e "ação" depois de "acao" e repetido
+    path = tmp_path / "acentos.duckdb"
+    with duckdb.connect(str(path)) as conn:
+        conn.execute("CREATE TABLE t (id INTEGER, txt VARCHAR)")
+        conn.execute("INSERT INTO t VALUES (1, 'Ação'), (2, ' AÇÃO '), (3, 'reação x'), (4, 'outra')")
+    with DBManager(str(path)) as manager:
+        ids = {r["id"] for r in manager.fetch_rows(*table_hits(search_terms(manager, ["acao"], contains, ["t"], _noop), "t"))}
+    assert ids == ({1, 2, 3} if contains else {1, 2})
+    assert parse_terms("acao\nAÇÃO\n") == (["acao"], 1)
+
+
 def test_preferences_ignore_blank_and_dash_only_lines() -> None:
     # BRIEF 22: " - " e a linha em branco saem por padrao; "CGS-1" fica; desligadas, viram termo (o vazio uma vez so)
     text = "a\n - \n\nCGS-1\n  \n-\n"

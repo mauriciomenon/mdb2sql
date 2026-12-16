@@ -13,6 +13,7 @@ import shutil
 import sqlite3
 import tempfile
 import threading
+import unicodedata
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequence
@@ -144,6 +145,14 @@ def filter_where(filters: Filters) -> tuple[str, list[Any]]:
         return "", []
     parts = [f"{quote(column)} IS NULL" if value is None else f"{quote(column)} = ?" for column, value in filters]
     return " WHERE " + " AND ".join(parts), [value for _, value in filters if value is not None]
+
+
+def fold(text: str) -> str:
+    """Minusculas e sem acentos: 'TENSÃO' -> 'tensao', 'ç' -> 'c', 'ñ' -> 'n' (o lower(strip_accents()) do motor)."""
+    text = text.lower()
+    if text.isascii():
+        return text  # caminho rapido: a maioria das celulas
+    return "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
 
 
 def search_where(columns: Sequence[str], query: str) -> tuple[str, list[Any]]:

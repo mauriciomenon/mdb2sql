@@ -109,7 +109,7 @@ export const termLines = (text: string) => (text === '' ? [] : text.replace(/(\r
 
 // Terms of the text pasted in the Terms tab: one per line, without the spaces at the ends (the line is one term, its
 // inner spaces kept); blank lines and lines with only "-" dropped unless the preferences keep them (standard 22); a
-// term already in the list (ignoring case, as the search does) counts as repeated and is searched once (Go: CleanTerms)
+// term already in the list (ignoring case and accents, as the search does) counts as repeated and is searched once (Go: CleanTerms)
 export function parseTerms(text: string, ignore: Ignore = { blank: true, dash: true }) {
   const seen = new Set<string>();
   const terms: string[] = [];
@@ -117,9 +117,9 @@ export function parseTerms(text: string, ignore: Ignore = { blank: true, dash: t
   for (const line of termLines(text)) {
     const term = line.trim();
     if ((ignore.blank && !term) || (ignore.dash && term === '-')) continue;
-    if (seen.has(term.toLowerCase())) repeated++;
+    if (seen.has(normalizeText(term))) repeated++;
     else {
-      seen.add(term.toLowerCase());
+      seen.add(normalizeText(term));
       terms.push(term);
     }
   }

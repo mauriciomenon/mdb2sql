@@ -1,6 +1,7 @@
 // Pesquisa de termos (aba Termos): uma lista colada, um termo por linha, procurada em todas as colunas das tabelas
 // !T: Runs in the engine, never row by row in the UI: the terms are a relation (VALUES, in pasted order) joined to
-// each table. "Whole value" compares each cell, as trimmed lowercase text, with the term (a hash join); "contains"
+// each table. "Whole value" compares each cell, as trimmed lowercase text without accents, with the term (a hash join;
+// "acao" finds "ação", as the Data tab, owner 16/12); "contains"
 // looks for the term inside the lowercase text of the cells. No table is created, so the open file, its copy and the
 // in-memory catalog stay as they are, and every query works on any connection of the pool and in the exporters.
 
@@ -13,6 +14,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 
 	"mdb2sql/i18n"
 )
@@ -44,7 +48,7 @@ type Ignore struct {
 var IgnoreBoth = Ignore{Blank: true, Dash: true}
 
 // CleanTerms turns the pasted lines into terms: spaces at the ends removed (the line is one term, spaces inside kept),
-// the lines of ignore dropped, and a term already in the list (ignoring case, as the search does) kept once;
+// the lines of ignore dropped, and a term already in the list (ignoring case and accents, as the search does) kept once;
 // repeated = how many lines were such repeats
 func CleanTerms(lines []string, ignore Ignore) (terms []string, repeated int) {
 	seen := map[string]bool{}
@@ -53,7 +57,7 @@ func CleanTerms(lines []string, ignore Ignore) (terms []string, repeated int) {
 		if (ignore.Blank && term == "") || (ignore.Dash && term == "-") {
 			continue
 		}
-		if key := strings.ToLower(term); seen[key] {
+		if key := fold(term); seen[key] {
 			repeated++
 		} else {
 			seen[key] = true
@@ -61,6 +65,17 @@ func CleanTerms(lines []string, ignore Ignore) (terms []string, repeated int) {
 		}
 	}
 	return terms, repeated
+}
+
+// fold is the term as the search compares it: lowercase without accents ("AÇÃO" -> "acao"), as strip_accents(lower())
+func fold(s string) string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(strings.ToLower(s)) {
+		if !unicode.Is(unicode.Mn, r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 // numericTypes are the column types whose cells are numbers: "Whole value" compares their value (standard 13a)
@@ -137,17 +152,17 @@ func (m *DBManager) termsWith(table string, schema []ColumnSchema, rowID bool, t
 		strings.Join(values, ", ") + "), "
 	if contains {
 		if !slices.Contains(terms, "") {
-			return with + "keys AS (SELECT mdb2sql_rn AS rn, lower(concat_ws(chr(31), " + strings.Join(texts, ", ") + ")) AS key FROM base), " +
-				"hits AS (SELECT DISTINCT k.rn, t.ord, t.term FROM keys k JOIN v t ON contains(k.key, lower(t.term)))"
+			return with + "keys AS (SELECT mdb2sql_rn AS rn, strip_accents(lower(concat_ws(chr(31), " + strings.Join(texts, ", ") + "))) AS key FROM base), " +
+				"hits AS (SELECT DISTINCT k.rn, t.ord, t.term FROM keys k JOIN v t ON contains(k.key, strip_accents(lower(t.term))))"
 		}
 		// the empty term (a blank line kept by the preferences) finds the empty cells, as in Whole value, never every row
 		trimmed := make([]string, len(texts))
 		for i, x := range texts {
 			trimmed[i] = "trim(" + x + ")"
 		}
-		return with + "keys AS (SELECT mdb2sql_rn AS rn, lower(concat_ws(chr(31), " + strings.Join(texts, ", ") + ")) AS key, [" +
+		return with + "keys AS (SELECT mdb2sql_rn AS rn, strip_accents(lower(concat_ws(chr(31), " + strings.Join(texts, ", ") + "))) AS key, [" +
 			strings.Join(trimmed, ", ") + "] AS cells FROM base), hits AS (SELECT DISTINCT k.rn, t.ord, t.term FROM keys k JOIN v t ON " +
-			"CASE WHEN t.term = '' THEN list_contains(k.cells, '') ELSE contains(k.key, lower(t.term)) END)"
+			"CASE WHEN t.term = '' THEN list_contains(k.cells, '') ELSE contains(k.key, strip_accents(lower(t.term))) END)"
 	}
 	for i := range texts {
 		texts[i] = "trim(" + texts[i] + ")"
@@ -155,9 +170,9 @@ func (m *DBManager) termsWith(table string, schema []ColumnSchema, rowID bool, t
 	keys := []string{}
 	if len(texts) > 0 {
 		with += "cells AS (SELECT mdb2sql_rn AS rn, unnest(list_distinct([" + strings.Join(texts, ", ") + "])) AS x FROM base), "
-		keys = append(keys, "SELECT rn, lower(x) AS key FROM cells")
+		keys = append(keys, "SELECT rn, strip_accents(lower(x)) AS key FROM cells")
 	}
-	termKeys := "SELECT ord, term, lower(term) AS key FROM v"
+	termKeys := "SELECT ord, term, strip_accents(lower(term)) AS key FROM v"
 	// the readings of a number-like term meet the numeric columns of the schema by value; a text column is text
 	// (standard 20: no number read inside a text cell)
 	if numeric && len(numbers) > 0 {

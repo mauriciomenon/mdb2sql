@@ -3,13 +3,12 @@
 # !T: font (Segoe UI 14 px like the other stacks; its digits have one width, so right-aligned numbers line up)
 
 import heapq
-import unicodedata
 from decimal import Decimal
 from typing import Any
 
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt, pyqtSignal
 
-from backend.db_manager import INT64_MAX, MARK_KEY
+from backend.db_manager import INT64_MAX, MARK_KEY, fold  # fold: tambem a Pesquisa Avancada (backend.terms)
 
 # !T: Role read by QSortFilterProxyModel so numbers sort as numbers, not as text
 SORT_ROLE = Qt.ItemDataRole.UserRole
@@ -49,14 +48,6 @@ def sort_key(value: Any) -> int | float | str | None:
             return float(value)
         return value
     return str(value)
-
-
-def fold(text: str) -> str:
-    """Minusculas e sem acentos: 'TENSÃO' -> 'tensao', 'ç' -> 'c', 'ñ' -> 'n'."""
-    text = text.lower()
-    if text.isascii():
-        return text  # caminho rapido: a maioria das celulas
-    return "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
 
 
 def search_words(query: str) -> list[str]:

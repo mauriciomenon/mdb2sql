@@ -733,6 +733,32 @@ func TestTermColumnNameOfTheTable(t *testing.T) {
 	}
 }
 
+// owner 16/12 (request 98): the Advanced Search ignores accents as the Data tab: "acao" finds "Ação" in both modes, and
+// "AÇÃO" after "acao" is a repeated term
+func TestTermsIgnoreAccents(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.duckdb")
+	db, err := sql.Open("duckdb", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE t (id INTEGER, txt VARCHAR); INSERT INTO t VALUES (1, 'Ação'), (2, ' AÇÃO '), (3, 'reação x'), (4, 'outra')`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewDBManager()
+	if err := m.Connect(path); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	for contains, want := range map[bool]int{false: 2, true: 3} {
+		res, err := m.SearchTerms(context.Background(), []string{"acao", "AÇÃO"}, contains, "", IgnoreBoth, func(int, int, string) {})
+		if err != nil || res.Repeated != 1 || len(res.Tables) != 1 || res.Tables[0].Rows != want {
+			t.Errorf("contains %v: %+v (%v)", contains, res, err)
+		}
+	}
+}
+
 // review 30/11 (parity with Zig and Python): the Data header sorts the whole table in the engine, NULLs last, ties in
 // table order, page by page; an unknown column is an error, not a query
 func TestQueryTableSorted(t *testing.T) {

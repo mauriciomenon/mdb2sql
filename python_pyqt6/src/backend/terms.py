@@ -1,6 +1,7 @@
 # Pesquisa de termos (aba Termos): uma lista colada (ex.: coluna do Excel) procurada em todas as colunas das tabelas,
 # como texto. Valor inteiro: a celula sem espacos nas pontas e igual ao termo; Contem: a celula contem o termo; os dois
-# sem diferenciar maiusculas. Tudo no motor (DuckDB), uma consulta por tabela.
+# sem diferenciar maiusculas nem acentos ("acao" acha "ação", como a aba Dados; dono 16/12). Tudo no motor (DuckDB), uma
+# consulta por tabela.
 # !T: The terms travel as a list parameter (no temporary table), so every query is self-contained: the grid, the
 # !T: copy and the report re-run it. Hits keep the order of the pasted list, then the order of the table
 
@@ -9,7 +10,7 @@ import threading
 from typing import Any, Callable, Sequence
 
 from backend.access import quote
-from backend.db_manager import DBManager
+from backend.db_manager import DBManager, fold
 from backend.export import Cancelled, Sheet
 
 Progress = Callable[[int, int, str], None]
@@ -60,7 +61,7 @@ def term_lines(text: str) -> list[str]:
 
 def parse_terms(text: str, ignore_blank: bool = True, ignore_dash: bool = True) -> tuple[list[str], int]:
     """Termos da caixa: cada linha, sem espacos nas pontas, na ordem (a linha inteira e um termo, com os espacos de
-    dentro); repetidos (sem diferenciar maiusculas, como a comparacao) entram uma vez. Preferencias (BRIEF 22): linha em
+    dentro); repetidos (sem diferenciar maiusculas nem acentos, como a comparacao) entram uma vez. Preferencias (BRIEF 22): linha em
     branco e linha so com "-" ficam de fora; desligadas, viram termo. Devolve (termos, quantos repetidos sairam)."""
     terms: list[str] = []
     seen: set[str] = set()
@@ -69,10 +70,10 @@ def parse_terms(text: str, ignore_blank: bool = True, ignore_dash: bool = True) 
         term = line.strip()
         if (ignore_blank and not term) or (ignore_dash and term == "-"):
             continue
-        if term.lower() in seen:
+        if fold(term) in seen:
             repeated += 1
             continue
-        seen.add(term.lower())
+        seen.add(fold(term))
         terms.append(term)
     return terms, repeated
 
@@ -84,18 +85,18 @@ def _hits_cte(table: str, columns: Sequence[str], contains: bool, numeric: Seque
     # empty: ha o termo vazio (linha em branco mantida), so entao Contem monta a lista das celulas, como Go e Tauri
     cells = [f"CAST(src.{quote(column)} AS VARCHAR)" for column in columns]
     source = f"src AS (SELECT row_number() OVER () AS {_ROW}, * FROM {quote(table)})"
-    keys = ", ".join(f"lower(trim({cell}))" for cell in cells)
+    keys = ", ".join(f"strip_accents(lower(trim({cell})))" for cell in cells)
     if contains:
         # !T: A term is one line, so it can never match across the line breaks that join the cells. The empty term
         # !T: (a blank line kept by the preferences) finds empty cells, as in Whole value, never every row
-        text = "lower(concat_ws(chr(10), " + ", ".join(cells) + "))"
-        found = f"contains({text}, lower(terms.{_TERM}))"
+        text = "strip_accents(lower(concat_ws(chr(10), " + ", ".join(cells) + ")))"
+        found = f"contains({text}, strip_accents(lower(terms.{_TERM})))"
         if empty:
             found = f"CASE WHEN terms.{_TERM} = '' THEN list_contains([{keys}], '') ELSE {found} END"
         hit = f"hit AS (SELECT terms.{_IDX}, src.{_ROW} FROM src, terms WHERE {found})"
         return f"WITH {_TERMS}, {source}, {hit}"
     hit = (f"SELECT terms.{_IDX}, cells.{_ROW} FROM (SELECT src.{_ROW}, unnest([{keys}]) AS"
-           f" mdb2sql_cell FROM src) cells JOIN terms ON cells.mdb2sql_cell = lower(terms.{_TERM})")
+           f" mdb2sql_cell FROM src) cells JOIN terms ON cells.mdb2sql_cell = strip_accents(lower(terms.{_TERM}))")
     values = [f"CAST(src.{quote(column)} AS DOUBLE)" for column in columns if column in (numeric or ())]
     if values:
         # so as colunas numericas do schema, pelo valor, contra as leituras do termo (texto continua texto)

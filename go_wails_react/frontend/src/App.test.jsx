@@ -2676,6 +2676,7 @@ describe('App IPC flow', () => {
 
     // terms: one per line, trimmed, empty lines dropped, a repeat (ignoring case) searched once; the right plural
     expect(parseTerms(' a \nA\n\nb\r\nB ')).toEqual({ terms: ['a', 'b'], repeated: 2 });
+    expect(parseTerms('acao\nAÇÃO')).toEqual({ terms: ['acao'], repeated: 1 }); // owner 16/12: no accents, as the search
     // the preferences: " - " and blank lines skipped by default, "CGS-1" stays; kept, they are terms (the empty one once)
     const lines = 'a\n - \n\nCGS-1\n  \n-\n';
     expect(parseTerms(lines)).toEqual({ terms: ['a', 'CGS-1'], repeated: 0 });
