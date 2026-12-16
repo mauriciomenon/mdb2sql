@@ -420,6 +420,19 @@ test('a click on a table that failed to load tries it again', async () => {
   await waitFor(() => expect(calls.filter(([c, a]) => c === 'get_table_data' && a.tableName === 'BETA')).toHaveLength(2));
 });
 
+// PR 35: a ordem da tabela da tela que falha volta para a das linhas da tela (o proximo Linhas nao ordena), como as 4
+test('a failed sort of the table on screen goes back to the order of its rows', async () => {
+  backend.get_table_data = (args) => {
+    if (args.sort) throw new Error('locked');
+    return page(TWO(), [1, 2], args);
+  };
+  await openApp();
+  await fireEvent.click(screen.getByRole('button', { name: /^NAME/ }));
+  await waitFor(() => expect(statusText()).toMatch(/locked/));
+  await pick('View', 'Rows', '500');
+  await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'ALPHA', limit: 500, sort: null }));
+});
+
 // revisao 16/12 (Opus, MiniMax): F5 com a tabela aberta que agora falha: nenhuma fica escolhida e o clique nela tenta de
 // novo, como Python, Go e Zig (ficava escolhida sem linhas e o clique nao fazia nada)
 test('F5 when the open table fails: a click on it tries it again', async () => {

@@ -24,7 +24,7 @@ export function useDatabase(app: WithDialogs) {
     setCounts({});
     setSelectedTable('');
     setShownTable(''); // Templates... writes its SQL with it
-    shownRef.current = { table: '', filters: [], sort: null };
+    shownRef.current = { table: '', filters: [], sort: null, find: '' };
     setRows([]);
     setSchema([]);
     setFilters([]);

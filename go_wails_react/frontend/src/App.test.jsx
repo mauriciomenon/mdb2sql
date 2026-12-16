@@ -257,6 +257,25 @@ describe('App IPC flow', () => {
     await waitFor(() => expect(GetTableData.mock.calls.filter(([t]) => t === 'RANGER_SOGEN')).toHaveLength(2));
   });
 
+  // PR 35: a failed reload of the table on screen goes back to what its rows have: the order and the search box, the 4
+  it('a failed order or search of the table on screen goes back to its rows', async () => {
+    const GetTableData = vi.fn(async (_table, _limit, _filters, find, _offset, sortCol) => {
+      if (sortCol || find) throw new Error('locked');
+      return rows;
+    });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByRole('columnheader', { name: 'NAME' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/locked/));
+    expect(screen.getByRole('columnheader', { name: /NAME/ }).getAttribute('aria-sort')).not.toBe('ascending');
+    fireEvent.click(screen.getByRole('radio', { name: 'Current table' }));
+    fireEvent.change(screen.getByLabelText('Search the table'), { target: { value: 'zz' } });
+    await waitFor(() => expect(GetTableData.mock.calls.some((call) => call[3] === 'zz')).toBe(true));
+    await waitFor(() => expect(screen.getByLabelText('Search the table')).toHaveValue(''));
+  });
+
   // review 16/12 (Opus, MiniMax): F5 when the open table now fails to load leaves nothing selected, so a click tries it
   // again, as Python, Rust and Zig (the failed load selected the table of the render before the file opened)
   it('F5 when the open table fails: a click on it tries it again', async () => {

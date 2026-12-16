@@ -70,7 +70,8 @@ export function attachData(s) {
         if (s.columnsOf === tableName) {
           s.columnsOf = ''; // a mesma tabela de volta antes da outra chegar: as grades medem de novo, como outra tabela
           await tick();
-          if (tableName !== s.selectedTable) return;
+          // outra carga pode ter comecado durante o tick (Linhas, pagina, ordem): vale a mais nova (PR 35)
+          if (req !== loadReq || tableName !== s.selectedTable) return;
         }
       }
       s.columns = schema;
@@ -86,10 +87,11 @@ export function attachData(s) {
       if (req === loadReq) {
         s.showError(err, 'status.tableError'); // "Erro ao carregar a tabela: <motor>", como o Python
         // a lista volta para a tabela da tela: o clique tenta de novo, como o Zig (revisao 15/12). Sem grade na tela (F5
-        // ou outro arquivo: o resetTable limpou as colunas) nenhuma fica escolhida, e o clique tenta de novo (revisao 16/12)
+        // ou outro arquivo: o resetTable limpou as colunas) nenhuma fica escolhida, e o clique tenta de novo (revisao 16/12).
+        // A mesma tabela que falha (ordem, pagina, filtro, pesquisa) tambem volta ao que as linhas da tela tem (PR 35)
         const back = s.columns.length > 0 ? shown : { table: '', search: s.search, filters: [], onlyMarked: false, offset: 0, dataSort: null };
         s.selectedTable = back.table;
-        if (tableName !== back.table) Object.assign(s, { search: back.search, filters: back.filters, onlyMarked: back.onlyMarked, offset: back.offset, dataSort: back.dataSort });
+        Object.assign(s, { search: back.search, filters: back.filters, onlyMarked: back.onlyMarked, offset: back.offset, dataSort: back.dataSort });
         if (leftFor === tableName) leftFor = ''; // a tabela da tela nao saiu: o proximo Linhas fica com a grade dela
       }
     } finally {
@@ -203,14 +205,12 @@ export function attachData(s) {
   }
 
   // NIVEL BASICO: Troca os filtros e refaz a consulta da tabela aberta (as linhas vem do banco ja filtradas)
-  // Se a consulta falhar (ex.: valor que o tipo da coluna nao aceita), voltam os filtros de antes,
+  // Se a consulta falhar (ex.: valor que o tipo da coluna nao aceita), o openTable devolve os filtros de antes,
   // que sao os das linhas que continuam na tela
   async function setFilters(next) {
-    const before = s.filters;
     s.filters = next;
     s.offset = 0;
     await s.openTable(s.selectedTable);
-    if (s.error && s.filters === next) s.filters = before;
   }
 
   // paginas da aba Dados (◀ ▶): a pagina anterior ou a seguinte, do tamanho de Linhas, com a mesma pesquisa e filtros

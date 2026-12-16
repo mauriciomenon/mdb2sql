@@ -128,7 +128,7 @@ export function useAppState() {
   const [shownTable, setShownTable] = useState(''); // table of the rows shown (the counts below belong to it)
   // the same table with the filters and order of its rows ('' after clearDatabase): a load that fails puts them back,
   // as Zig, which changes nothing until the table arrives (review 16/12)
-  const shownRef = useRef<{ table: string; filters: Filter[]; sort: { column: string; desc: boolean } | null }>({ table: '', filters: [], sort: null });
+  const shownRef = useRef<{ table: string; filters: Filter[]; sort: { column: string; desc: boolean } | null; find: string }>({ table: '', filters: [], sort: null, find: '' });
   const [page, setPage] = useState(0); // page of the rows shown (Data tab, standard 13h), 0 = the first
   const [waiting, setWaiting] = useState(''); // table whose load passed 1 s: "Loading {table}" and the bar (owner 07/12)
   const [querying, setQuerying] = useState(false);

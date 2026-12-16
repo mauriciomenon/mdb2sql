@@ -15,7 +15,7 @@ export function useTable(app: WithSql) {
   const { setRowCount, setRows, setSchema, setScope, setSel, setSelectedTable, setShownFind, setShownTable } = app;
   const { setSort, setView, setWidths, shownFind, shownRef, shownTable, sortRef, tableReq, tables, tableSearch } = app;
   const { lang, t, termGrid, tn, view, widths, failAs, setError, runSql, setWaiting, shownRows, setShownRows } = app;
-  const { logOpen, logHeight, termsShare } = app;
+  const { logOpen, logHeight, termsShare, setSearch, setTableSearch } = app;
   const searchAll = scope === 'all' && view === 'data' && tableSearch !== '' && tables.length > 0;
   // the list of the search typed now only (the effect above clears an older one after this render)
   const shownHits = hits?.search === tableSearch ? hits.tables : null;
@@ -78,7 +78,7 @@ export function useTable(app: WithSql) {
       setSchema(cols ?? []);
       setShownFind(find);
       setShownTable(tableName);
-      shownRef.current = { table: tableName, filters: tableFilters, sort: sortRef.current };
+      shownRef.current = { table: tableName, filters: tableFilters, sort: sortRef.current, find };
       setPage(pageNo);
       setShownRows(rows);
     } catch (err) {
@@ -86,13 +86,17 @@ export function useTable(app: WithSql) {
         failAs('status.tableError', err); // "Error loading table: ...", as Python
         // the list goes back to the table on screen: a click retries, as Zig (review 15/12). The table on screen now
         // (shownRef: this function may come from the render before another file opened) keeps the filters and order
-        // that another table cleared (review 16/12)
+        // that another table cleared (review 16/12); a failed reload of that same table (order, filter, search) also
+        // goes back to what its rows have, the search box too (PR 35, the 4)
         const back = shownRef.current;
         setSelectedTable(back.table);
-        if (!keep || back.table !== tableName) {
-          setFilters(back.filters);
-          sortRef.current = back.sort;
-          setSort(back.sort);
+        setFilters(back.filters);
+        sortRef.current = back.sort;
+        setSort(back.sort);
+        if (back.table) {
+          loadedFind.current = back.find; // the search effect (App.tsx) does not load it again
+          setSearch(back.find);
+          setTableSearch(back.find);
         }
       }
     } finally {
