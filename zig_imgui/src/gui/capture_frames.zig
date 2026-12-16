@@ -83,6 +83,17 @@ pub const Fbo = struct {
 pub fn after(c: *Capture, app: *App, io: std.Io) bool {
     if (c.failed == null and ig.igGetTime() > 900) c.failed = "timeout: the state did not settle in 15 minutes";
     if (c.failed != null or c.step == dbm.capture.plan.len) return true;
+    // x_dialogs: a foto de cada dialogo no quadro conferido, "<passo>_<dialogo>_<idioma>.png" (pedido 108, dono 16/12:
+    // a faixa de titulo de toda caixa nos 2 temas)
+    const dlgs = @import("capture_dialogs.zig");
+    if (dlgs.geo_on) if (dlgs.geo_seen) |d| {
+        var nb: [96]u8 = undefined;
+        const name = std.fmt.bufPrint(&nb, "{s}_{s}_{t}", .{ dbm.capture.plan[c.step].name, d, i18n.lang }) catch d;
+        savePng(c, app.gpa, io, name) catch |e| {
+            c.failed = @errorName(e);
+            return true;
+        };
+    };
     if (c.applied and dbm.capture.plan[c.step].action == .exit_esc) {
         c.esc_frames += 1;
         if (c.esc_frames == 12) {
@@ -236,6 +247,11 @@ pub fn note(c: *Capture, gpa: std.mem.Allocator, why: []const u8) void {
 }
 
 pub fn save(c: *Capture, gpa: std.mem.Allocator, io: std.Io) !void {
+    return savePng(c, gpa, io, dbm.capture.plan[c.step].name);
+}
+
+// O quadro do framebuffer em <pasta>/<name>.png
+pub fn savePng(c: *Capture, gpa: std.mem.Allocator, io: std.Io, name_base: []const u8) !void {
     const w = c.fbo.w;
     const h = c.fbo.h;
     const pixels = try gpa.alloc(u8, @as(usize, w) * h * 4);
@@ -243,8 +259,8 @@ pub fn save(c: *Capture, gpa: std.mem.Allocator, io: std.Io) !void {
     gl.readPixels(0, 0, @intCast(w), @intCast(h), 0x1908, 0x1401, pixels.ptr); // GL_RGBA, GL_UNSIGNED_BYTE
     const png = try dbm.capture.encodePng(gpa, w, h, pixels);
     defer gpa.free(png);
-    var name_buf: [64]u8 = undefined;
-    const name = try std.fmt.bufPrint(&name_buf, "{s}.png", .{dbm.capture.plan[c.step].name});
+    var name_buf: [128]u8 = undefined;
+    const name = try std.fmt.bufPrint(&name_buf, "{s}.png", .{name_base});
     const path = try std.fs.path.join(gpa, &.{ c.out_dir, name });
     defer gpa.free(path);
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = png });

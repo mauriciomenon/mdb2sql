@@ -374,11 +374,9 @@ pub fn drawAbout(app: *App) void {
         app.about_open = true;
     }
     app.want_about = false;
-    // a margem de todo dialogo (20 px, decisao 15): a linha do commit nao encosta na borda; a caixa cresce com ela
-    widgets.title_in_body = true;
-    const shown = widgets.beginDialog(title, &app.about_open, ig.ImGuiWindowFlags_AlwaysAutoResize);
-    widgets.title_in_body = false;
-    if (!shown) return;
+    // a margem de todo dialogo (20 px, decisao 15): a linha do commit nao encosta na borda; a caixa cresce com ela. O
+    // titulo vai na faixa de cima, como nas outras caixas (dono 16/12, pedido 108; era ao lado do icone)
+    if (!widgets.beginDialog(title, &app.about_open, ig.ImGuiWindowFlags_AlwaysAutoResize)) return;
     defer widgets.endDialog();
     if (capture_on) geo.geoBegin();
     defer if (capture_on) geo.geoEnd("about");
@@ -391,7 +389,6 @@ pub fn drawAbout(app: *App) void {
         ig.igSameLine(0, icon.gap);
     }
     ig.igBeginGroup();
-    ig.igTextUnformatted(title, ig.igFindRenderedTextEnd(title, null)); // "Sobre o mdb2sql" em cima das linhas (1.5.3)
     // item 18 b: so estas linhas, nesta ordem, igual nas 4 (texto tecnico, a fonte de toda a tela; about.linesFor)
     var glfw_ver: [3]c_int = undefined;
     glfwGetVersion(&glfw_ver[0], &glfw_ver[1], &glfw_ver[2]);
@@ -551,7 +548,12 @@ pub fn drawExit(app: *App) void {
         // janela estreita, 16 px de folga de cada lado (como a pergunta de exportar; cubic 4906793605 no Tauri)
         const box_w = @min(px(exit_box_w), ig.igGetMainViewport().*.Size.x - 2 * px(16));
         ig.igSetNextWindowSize(.{ .x = box_w, .y = 0 }, ig.ImGuiCond_Always);
-        if (!widgets.beginDialog(title, &open, 0)) {
+        // dono 16/12 (pedido 108): sem faixa e sem titulo, so a frase e os botoes ("so avisar que o arquivo nao foi salvo
+        // e oferecer as opcoes aplicaveis"); o x no canto, como antes
+        widgets.headless = true;
+        const shown = widgets.beginDialog(title, &open, 0);
+        widgets.headless = false;
+        if (!shown) {
             if (!open and want) app.exit_ask = null; // o X fecha o popup antes de chegar aqui
             continue;
         }

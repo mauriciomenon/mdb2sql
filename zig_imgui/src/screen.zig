@@ -469,6 +469,29 @@ pub fn dialogProblems(a: std.mem.Allocator, out: *std.ArrayList(u8), dialog: []c
     }
 }
 
+// !T: Request 108 (owner 16/12, option 1 of the questionnaire): the dialog box `box` looks like a window. A title strip
+// `head` px high from border to border inside its `border`, its last px the bottom line; the title `edge` px from the
+// left (where the body starts) and the x (`x_size`) `x_right` px from the right, both in the middle of the strip above
+// the line; the body `gap` px under the line. `headless` (the two exit questions, owner 16/12): no strip and no title,
+// the x `x_top` px from the top and the body at the `edge` margin. Screen px (the caller scales); `text_h`: the font.
+pub const Point = struct { x: f32, y: f32 };
+pub const HeadSizes = struct { head: f32, edge: f32, gap: f32, border: f32, x_right: f32, x_top: f32 };
+pub const DialogHead = struct { strip: ?Rect, title: Point, x: Rect, body_top: f32 }; // strip: the fill, the line under it
+
+pub fn dialogHead(box: Rect, s: HeadSizes, text_h: f32, x_size: Point, headless: bool) DialogHead {
+    const x_left = box.x1 - s.x_right - x_size.x;
+    if (headless) return .{ .strip = null, .title = .{ .x = box.x0 + s.edge, .y = box.y0 + s.edge }, .x = .{ .x0 = x_left, .y0 = box.y0 + s.x_top, .x1 = x_left + x_size.x, .y1 = box.y0 + s.x_top + x_size.y }, .body_top = box.y0 + s.edge };
+    const top = box.y0 + s.border;
+    const line = top + s.head - 1;
+    const mid = (top + line) / 2;
+    return .{
+        .strip = .{ .x0 = box.x0 + s.border, .y0 = top, .x1 = box.x1 - s.border, .y1 = line },
+        .title = .{ .x = box.x0 + s.edge, .y = mid - text_h / 2 },
+        .x = .{ .x0 = x_left, .y0 = mid - x_size.y / 2, .x1 = x_left + x_size.x, .y1 = mid + x_size.y / 2 },
+        .body_top = line + 1 + s.gap,
+    };
+}
+
 // -------------------------------------------------------------------- tests
 
 const t = std.testing;
@@ -1055,4 +1078,27 @@ test "dialog geometry: nothing out of the box and same-size buttons per row; the
     // e found x cancel; o Cancelar mais alto desce do canto (16 px do fundo)
     try t.expect(std.mem.indexOf(u8, out.items, "exit: bottom right button 20 px from the right and 16 from the bottom, not 20") != null);
     try t.expectEqual(4, std.mem.count(u8, out.items, "\n"));
+}
+
+test "request 108 (owner 16/12, option 1): the title strip of a window; the two exit questions without it" {
+    const box: Rect = .{ .x0 = 100, .y0 = 100, .x1 = 680, .y1 = 300 };
+    const sizes: HeadSizes = .{ .head = 32, .edge = 20, .gap = 16, .border = 1, .x_right = 18, .x_top = 8 };
+    const x_size: Point = .{ .x = 8, .y = 19 };
+    const h = dialogHead(box, sizes, 19, x_size, false);
+    // a faixa de borda a borda, dentro do contorno de 1 px, 32 px contando a linha de baixo (a linha e o ultimo px)
+    const s = h.strip.?;
+    try t.expectEqual(Rect{ .x0 = 101, .y0 = 101, .x1 = 679, .y1 = 132 }, s);
+    try t.expectEqual(@as(f32, 32), s.y1 + 1 - s.y0);
+    // o titulo a 20 px da esquerda (onde o corpo comeca), dentro da faixa e no meio da altura dela (sem a linha)
+    try t.expectEqual(Point{ .x = 120, .y = 107 }, h.title);
+    try t.expect(h.title.y >= s.y0 and h.title.y + 19 <= s.y1 and @abs(h.title.y + 9.5 - (s.y0 + s.y1) / 2) < 0.01);
+    // o x dentro da faixa, no meio, a 10 px + o padding dele (8) da direita; o corpo 16 px abaixo da linha
+    try t.expectEqual(Rect{ .x0 = 654, .y0 = 107, .x1 = 662, .y1 = 126 }, h.x);
+    try t.expect(h.x.y0 >= s.y0 and h.x.y1 <= s.y1);
+    try t.expectEqual(@as(f32, s.y1 + 1 + 16), h.body_top);
+    // dono 16/12: as perguntas ao sair sem faixa e sem titulo: o corpo na margem de 20 px e o x no canto, como antes
+    const bare = dialogHead(box, sizes, 19, x_size, true);
+    try t.expect(bare.strip == null);
+    try t.expectEqual(Rect{ .x0 = 654, .y0 = 108, .x1 = 662, .y1 = 127 }, bare.x);
+    try t.expectEqual(@as(f32, 120), bare.body_top);
 }

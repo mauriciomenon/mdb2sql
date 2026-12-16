@@ -625,9 +625,11 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // dialogos (dono 10/12): o anel do ImGui fica a 2 px da borda (colado), o endDialog desenha um a 3 px
     try std.testing.expectEqual(9, std.mem.count(u8, ui, "ig.igPushStyleColor_U32(ig.ImGuiCol_NavCursor, 0);"));
     try std.testing.expectEqual(std.mem.count(u8, ui, "widgets.beginDialog("), std.mem.count(u8, ui, "defer widgets.endDialog();"));
-    // 1.5.3: sem a faixa de titulo do ImGui; o titulo dentro da caixa e o x a 8 px do alto e 10 da direita, como Go e Rust
-    try expectOrder("pub fn beginDialog(", &.{ "ig.ImGuiWindowFlags_NoTitleBar", "if (shown) dialogHead(title, open);" });
-    try expectOrder("fn dialogHead(", &.{ "if (!title_in_body) ig.igTextUnformatted(title", "ig.igGetWindowWidth() - px(dialog_x_right) - size.x, .y = win.y + px(dialog_x_top)", "const pad = px(dialog_x_pad);", "ig.igIsMouseHoveringRect(.{ .x = min.x - pad, .y = min.y }, .{ .x = max.x + pad, .y = max.y }, true)", "o.* = false;", "ig.igCloseCurrentPopup();" }); // 1.5.3: o alvo com os 8 px dos lados do botao do Rust
+    // 1.5.3: sem a faixa de titulo do ImGui; dono 16/12 (pedido 108, opcao 1): a nossa faixa (screen.dialogHead, que roda
+    // em teste) no fundo da janela com a linha na borda de painel, o titulo nela e o x no meio dela a 10 da direita; as
+    // perguntas ao sair sem ela (headless), o x a 8 px do alto como antes
+    try expectOrder("pub fn beginDialog(", &.{ "ig.ImGuiStyleVar_WindowRounding, px(dialog_radius));", "ig.ImGuiWindowFlags_NoTitleBar", "ig.igPopStyleVar(2);", "if (shown) dialogHead(title, open);" }); // a caixa com o raio de 8 px das outras 3
+    try expectOrder("fn dialogHead(", &.{ ".x_right = px(dialog_x_right), .x_top = px(dialog_x_top) };", "dbm.screen.dialogHead(box, sizes, ig.igGetFontSize(), .{ .x = size.x, .y = size.y }, headless);", "ig.ImGuiCol_WindowBg, 1), px(dialog_radius) - border, ig.ImDrawFlags_RoundTop);", "ig.igGetColorU32_Vec4(panel.*), 0, 0);", "ig.ImGuiCol_Text, 1), title, end);", "ig.igDummy(", "const pad = px(dialog_x_pad);", "ig.igIsMouseHoveringRect(.{ .x = min.x - pad, .y = min.y }, .{ .x = max.x + pad, .y = max.y }, true)", "o.* = false;", "ig.igCloseCurrentPopup();" }); // 1.5.3: o alvo com os 8 px dos lados do botao do Rust
     // o x sem SetCursorPos: com ele, a caixa que fecha no mesmo quadro (aviso de tela no --capture) dava o assert do ImGui
     try lacks(try between("fn dialogHead(", "pub const ring_gap"), &.{ "igSetCursorPos", "igInvisibleButton" });
     // dono 14/12: o botao com o foco (o padrao, Enter) sem anel, so a propria borda na TextDisabled; os outros itens, o anel
@@ -765,6 +767,7 @@ test "static: the drawing calls the decisions that screen.zig tests by running t
         "idle.frame(waited);",
         "const icon = about.icon(app.about_icon != 0, widgets.ui_scale);",
         "app.about_icon = aboutIcon(init.gpa, @intFromFloat(dbm.about.icon(true, scale).size));",
+        "const h = dbm.screen.dialogHead(box, sizes,", // pedido 108: a faixa de titulo dos dialogos
     }) |call| if (std.mem.indexOf(u8, ui, call) == null) {
         std.debug.print("main.zig does not call: {s}\n", .{call});
         return error.NotCalled;
@@ -894,4 +897,6 @@ test "Z exit question: 580 px box, text breaks at 538, height by content" {
     // janela estreita: a caixa a 16 px das bordas e o texto quebra antes (cubic 4906793605)
     try expectOrder("pub fn drawExit(", &.{ "const box_w = @min(px(exit_box_w), ig.igGetMainViewport().*.Size.x - 2 * px(16));", "ig.igSetNextWindowSize(.{ .x = box_w, .y = 0 }, ig.ImGuiCond_Always);", "widgets.beginDialog(title, &open, 0)", "ig.igPushTextWrapPos(@min(px(20 + exit_text_w), box_w - px(22)));", "ig.igPopTextWrapPos();", "widgets.buttonGap();", "sizedButton(back_l, bw, false)" });
     try lacks(try between("pub fn drawExit(", "\n}\n"), &.{ "AlwaysAutoResize", "igGetFontSize() * 30" });
+    // dono 16/12 (pedido 108): as duas perguntas ao sair sem a faixa de titulo e sem o titulo, so a frase e os botoes
+    try expectOrder("pub fn drawExit(", &.{ "widgets.headless = true;", "widgets.beginDialog(title, &open, 0);", "widgets.headless = false;" });
 }

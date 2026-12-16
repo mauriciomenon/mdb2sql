@@ -531,15 +531,22 @@ pub fn centerNext() void {
 
 // Dialogo modal no centro da janela, com a margem do padrao dos dialogos (decisao 15): o conteudo a 20 px das bordas e
 // os botoes no canto de baixo a direita a exatamente 20 px, 8 px entre eles (ItemSpacing). So a caixa: o que abre
-// dentro dela fica com a margem de sempre
+// dentro dela fica com a margem de sempre. Dono 16/12 (pedido 108, opcao 1 do questionario): a faixa de titulo de uma
+// janela, px a 100%: `dialog_head` de altura com a linha de baixo, o corpo `dialog_gap` abaixo da linha; os cantos com o
+// raio da caixa das outras 3 (`dialog_radius`; o modal do ImGui usa o WindowRounding, 0 no tema: a caixa era quadrada)
+pub const dialog_edge: f32 = 20;
+pub const dialog_head: f32 = 32;
+pub const dialog_gap: f32 = 16;
+pub const dialog_radius: f32 = 8;
 pub fn beginDialog(title: [*:0]const u8, open: ?*bool, flags: c_int) bool {
     centerNext();
-    ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_WindowPadding, .{ .x = px(20), .y = px(20) });
+    ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_WindowPadding, .{ .x = px(dialog_edge), .y = px(dialog_edge) });
+    ig.igPushStyleVar_Float(ig.ImGuiStyleVar_WindowRounding, px(dialog_radius));
     pushPanelBorder();
-    // 1.5.3: sem a faixa de titulo do ImGui; o titulo vai dentro da caixa, em cima, e o x no canto, como Go e Rust
+    // 1.5.3: sem a faixa de titulo do ImGui; a nossa faixa (dialogHead) e a das outras 3, com o x no meio dela
     const shown = ig.igBeginPopupModal(title, open, flags | ig.ImGuiWindowFlags_NoSavedSettings | ig.ImGuiWindowFlags_NoTitleBar);
     ig.igPopStyleColor(1);
-    ig.igPopStyleVar(1);
+    ig.igPopStyleVar(2);
     if (shown) dialogHead(title, open);
     // dono 10/12: o anel do foco do ImGui fica a 2 px da borda do botao (colado); no dialogo o dele some e o endDialog
     // desenha o nosso a ring_gap px (num botao, o sizedButton marca a borda dele)
@@ -549,22 +556,37 @@ pub fn beginDialog(title: [*:0]const u8, open: ?*bool, flags: c_int) bool {
     return shown;
 }
 
-// O titulo (sem o ##id) na 1a linha da caixa e, com `open`, o x apagado a 8 px do alto e 10 da direita (o .dialog-x do
-// Rust): clicar fecha como o X da faixa fechava
-pub var title_in_body = false; // o Sobre poe o titulo ao lado do icone, em cima das linhas (como Go e Rust)
-const dialog_x_top: f32 = 8; // o x dos dialogos: 8 px do alto e 10 + 8 (o padding dele) da direita, o .dialog-x do Rust
+// A faixa de titulo (screen.dialogHead): o fundo da janela (WindowBg), a linha na borda de painel, o titulo (sem o ##id)
+// na cor do texto e o corpo `dialog_gap` abaixo da linha (um Dummy com a largura do titulo leva o cursor); com `open`, o
+// x apagado a 10 px da direita (o .dialog-x do Rust), no meio da faixa: clicar fecha como o X da faixa do ImGui fechava
+pub var headless = false; // as duas perguntas ao sair (dono 16/12): sem faixa e sem titulo, o x no canto
+pub var dialog_top: f32 = 0; // do alto da caixa ao corpo, no dialogo desenhado agora (a geometria do --capture)
+const dialog_x_top: f32 = 8; // o x das perguntas ao sair: 8 px do alto e 10 + 8 (o padding dele) da direita, o .dialog-x do Rust
 const dialog_x_pad: f32 = 8;
 const dialog_x_right: f32 = 10 + dialog_x_pad;
 fn dialogHead(title: [*:0]const u8, open: ?*bool) void {
-    if (!title_in_body) ig.igTextUnformatted(title, ig.igFindRenderedTextEnd(title, null));
+    const st = ig.igGetStyle();
+    const win = ig.igGetWindowPos();
+    const box: dbm.screen.Rect = .{ .x0 = win.x, .y0 = win.y, .x1 = win.x + ig.igGetWindowWidth(), .y1 = win.y + ig.igGetWindowHeight() };
+    const x = "\u{00D7}";
+    const size = ig.igCalcTextSize(x, null, false, -1);
+    const border = st.*.WindowBorderSize; // a do modal (o PopupBorderSize e o dos menus e dicas)
+    const sizes: dbm.screen.HeadSizes = .{ .head = px(dialog_head), .edge = px(dialog_edge), .gap = px(dialog_gap), .border = border, .x_right = px(dialog_x_right), .x_top = px(dialog_x_top) };
+    const h = dbm.screen.dialogHead(box, sizes, ig.igGetFontSize(), .{ .x = size.x, .y = size.y }, headless);
+    dialog_top = h.body_top - box.y0;
+    if (h.strip) |s| {
+        const dl = ig.igGetWindowDrawList();
+        const end = ig.igFindRenderedTextEnd(title, null);
+        ig.ImDrawList_AddRectFilled(dl, .{ .x = s.x0, .y = s.y0 }, .{ .x = s.x1, .y = s.y1 }, ig.igGetColorU32_Col(ig.ImGuiCol_WindowBg, 1), px(dialog_radius) - border, ig.ImDrawFlags_RoundTop);
+        ig.ImDrawList_AddRectFilled(dl, .{ .x = s.x0, .y = s.y1 }, .{ .x = s.x1, .y = s.y1 + 1 }, ig.igGetColorU32_Vec4(panel.*), 0, 0);
+        ig.ImDrawList_AddText_Vec2(dl, .{ .x = h.title.x, .y = h.title.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), title, end);
+        ig.igDummy(.{ .x = ig.igCalcTextSize(title, end, false, -1).x, .y = h.body_top - box.y0 - px(dialog_edge) - st.*.ItemSpacing.y });
+    }
     const o = open orelse return;
     // desenhado e testado pelo mouse, sem item nem SetCursorPos: um SetCursorPos sem item depois (a caixa que fecha no
     // mesmo quadro) dava o assert do ImGui, e o x nao alarga a caixa que se ajusta ao conteudo
-    const x = "\u{00D7}";
-    const size = ig.igCalcTextSize(x, null, false, -1);
-    const win = ig.igGetWindowPos();
-    const min: ig.ImVec2 = .{ .x = win.x + ig.igGetWindowWidth() - px(dialog_x_right) - size.x, .y = win.y + px(dialog_x_top) };
-    const max: ig.ImVec2 = .{ .x = min.x + size.x, .y = min.y + size.y };
+    const min: ig.ImVec2 = .{ .x = h.x.x0, .y = h.x.y0 };
+    const max: ig.ImVec2 = .{ .x = h.x.x1, .y = h.x.y1 };
     // o alvo do clique tem os 8 px de padding dos lados do botao do Rust (robo do PR 34); o x fica no mesmo lugar
     const pad = px(dialog_x_pad);
     const hovered = ig.igIsMouseHoveringRect(.{ .x = min.x - pad, .y = min.y }, .{ .x = max.x + pad, .y = max.y }, true);

@@ -16,7 +16,7 @@ const page = std.heap.page_allocator;
 pub var geo_on = false; // o desenho deste quadro confere
 pub var geo_problems: std.ArrayList(u8) = .empty; // do page_allocator; capture_frames.check passa para as notas
 pub var geo_lost = false; // alguma nota nao coube na memoria
-var geo_seen: ?[]const u8 = null; // o dialogo conferido no quadro
+pub var geo_seen: ?[]const u8 = null; // o dialogo conferido no quadro (capture_frames.after grava a foto dele)
 var geo_vtx: c_int = 0;
 var geo_buttons: [8]dbm.screen.Named = undefined;
 var geo_n: usize = 0;
@@ -51,8 +51,10 @@ pub fn geoEnd(dialog: []const u8) void {
     const name = std.fmt.bufPrint(&nb, "{s} ({t})", .{ dialog, i18n.lang }) catch dialog;
     const vp = ig.igGetMainViewport();
     const window: dbm.screen.Rect = .{ .x0 = vp.*.Pos.x, .y0 = vp.*.Pos.y, .x1 = vp.*.Pos.x + vp.*.Size.x, .y1 = vp.*.Pos.y + vp.*.Size.y };
-    // decisao 15: a 20 px das bordas, 8 px entre os botoes; 1.5.3: sem a faixa de titulo (o titulo vai dentro da caixa)
-    const m: dbm.screen.Margins = .{ .title_h = 0, .edge = widgets.px(20), .gap = widgets.px(8) };
+    // decisao 15: a 20 px das bordas, 8 px entre os botoes; dono 16/12 (pedido 108): o corpo abaixo da faixa de titulo,
+    // `dialog_gap` depois da linha (title_h: o que fica acima da margem); nas perguntas ao sair, sem faixa, a margem
+    const edge = widgets.px(widgets.dialog_edge);
+    const m: dbm.screen.Margins = .{ .title_h = widgets.dialog_top - edge, .edge = edge, .gap = widgets.px(8) };
     // sem memoria para as notas: a captura falha (capture_frames.check), nunca sai certa sem elas (PR 35)
     dbm.screen.dialogProblems(page, &geo_problems, name, window, box, drawn, geo_buttons[0..geo_n], m) catch {
         geo_lost = true;
