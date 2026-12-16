@@ -27,8 +27,10 @@ func TestStructureCaps(t *testing.T) {
 	// A46 v2 (owner 16/12 14h: the label box, the classic ?, encontra, the blocks side by side): source +25, tests +26;
 	// spec A46 R4-3 (as Rust 22a5718 and Zig): tests +40, the test of a table of the list that fails to open, this line in;
 	// request 108 (owner 16/12, the title strip of the dialogs): tests +90, the Edge test of every dialog, this line in;
-	// the empty Advanced Search box in the spacing of the theme (owner 16/12 ~14h58): tests +15, the measured spacing, this line in
-	more := map[string]int{"source": 199 + 65 + 25, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15}
+	// the empty Advanced Search box in the spacing of the theme (owner 16/12 ~14h58): tests +15, the measured spacing, this line in;
+	// the X of the sample and Preferences in the 1280 x 800 window (owner 16/12): tests +78, the ✕ measured on the pixels of
+	// every dialog in both themes, the Preferences of the 3 languages in 1264 x 761, these 2 lines in
+	more := map[string]int{"source": 199 + 65 + 25, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78}
 	caps := map[string]int{}
 	for key, n := range base {
 		caps[key] = n*103/100 + more[key]

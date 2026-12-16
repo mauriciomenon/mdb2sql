@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import './DataTab.css';
 import type { AppCtx, WithSql } from './App';
+import type { T } from './i18n';
 import type { Filter, Row } from './types';
 import { filterLabel, FIT_ROWS, getWailsBridge, NO_ROWS, nullableText, pageRows, progressText, ROW_CHOICES, rowKey, rowsArea, SCOPES } from './logic';
 import { Grid } from './Grid';
@@ -254,6 +255,23 @@ export function useTable(app: WithSql) {
   };
 }
 
+// Rows: its label and the list 50 / 100 / 500 / 1000 / Fit to window in one line; the Data tab and Preferences > General
+// (owner 16/12: the same control, so the General tab fits the 1280 x 800 window, the 4)
+export function RowsField({ label, rows, t, onChange }: { label: string; rows: number; t: T; onChange: (rows: number) => void }) {
+  return (
+    <label className="field">
+      {label}
+      <select value={rows} onChange={(e) => onChange(Number(e.target.value))}>
+        {ROW_CHOICES.map((n) => (
+          <option key={n} value={n}>
+            {n === FIT_ROWS ? t('rows.fit') : n}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 // the bar over the Data grid (table name, search, scope, Rows, Columns) and the value filters
 export function DataBar({ app }: { app: AppCtx }) {
   const { filters, limit, scope, search, searchRef, selectedTable, setColsOpen, setScope, setSearch } = app;
@@ -293,16 +311,7 @@ export function DataBar({ app }: { app: AppCtx }) {
             </button>
           ))}
         </div>
-        <label className="field">
-          {t('rows.label')}
-          <select value={limit} onChange={(e) => changeLimit(Number(e.target.value))}>
-            {ROW_CHOICES.map((n) => (
-              <option key={n} value={n}>
-                {n === FIT_ROWS ? t('rows.fit') : n}
-              </option>
-            ))}
-          </select>
-        </label>
+        <RowsField label={t('rows.label')} rows={limit} t={t} onChange={changeLimit} />
         <button onClick={() => setColsOpen(true)} disabled={gridColumns.length === 0} title={t('cols.tip')}>
           {t('cols.button')}
         </button>

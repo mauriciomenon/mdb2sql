@@ -887,7 +887,8 @@ describe('App IPC flow', () => {
     height = 28 + 27 * 12;
     fireEvent(window, new Event('resize'));
     await waitFor(() => expect(bridge.GetTableData.mock.lastCall[1]).toBe(12));
-    pick('Settings', 'Preferences...'); fireEvent.click(screen.getByRole('radio', { name: '500' })); fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    pick('Settings', 'Preferences...'); // owner 16/12: Rows there is the list of the Data tab (it was 5 options)
+    fireEvent.change(within(screen.getByRole('dialog', { name: 'Preferences' })).getByRole('combobox', { name: /Default rows/ }), { target: { value: '500' } }); fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     await waitFor(() => expect([SetDefaultRows.mock.lastCall?.[0], bridge.GetTableData.mock.lastCall[1]]).toEqual(['500', 500]));
     spy.mockRestore();
   });
@@ -1179,7 +1180,7 @@ describe('App IPC flow', () => {
     };
     let dialog = await exitQuestion();
     expect(dialog.textContent).toContain('The database converted from DB3 was not saved. Save before exiting?');
-    expect(buttonTexts(dialog)).toEqual(['×', 'Save', 'Back', 'Exit']);
+    expect(buttonTexts(dialog)).toEqual(['✕', 'Save', 'Back', 'Exit']); // the x: the ✕ of the sample (owner 16/12, request 108)
     // Save, Back and Exit of one size: each one sized by the same texts, the three of them in the three languages
     const sized = within(dialog).getAllByRole('button').slice(1).map(sizers);
     // (dialog standard 1.4.1, decision 2: and the texts of the top bar, so none is narrower than its buttons)
@@ -1246,7 +1247,7 @@ describe('App IPC flow', () => {
     act(() => { exitAsked(); }); // the window close button: Go asks the UI
     let dialog = await screen.findByRole('dialog', { name: 'Export in progress' });
     expect(dialog.textContent).toContain('Exiting cancels the export of RANGER_SOACCU.');
-    expect(buttonTexts(dialog)).toEqual(['×', 'Back', 'Exit']);
+    expect(buttonTexts(dialog)).toEqual(['✕', 'Back', 'Exit']);
     const progress = () => screen.getByRole('dialog', { name: 'Export' }).closest('.backdrop'); // titled (GO-A4)
     expect(progress()).toHaveAttribute('inert'); // only the question on top takes Tab (external review 01/12)
     fireEvent.keyDown(window, { key: 'Escape' }); // Back: the export goes on
@@ -1288,7 +1289,7 @@ describe('App IPC flow', () => {
     };
     let dialog = await asked('Export');
     expect(dialog.textContent).toContain('query.csv already exists. Replace it?');
-    expect(buttonTexts(dialog)).toEqual(['×', 'Yes', 'No']);
+    expect(buttonTexts(dialog)).toEqual(['✕', 'Yes', 'No']);
     expect(within(dialog).getByRole('button', { name: 'Yes' }).className).toBe('end'); // both on the right
     expect(within(dialog).getByRole('button', { name: 'No' })).toHaveFocus(); // Enter = No
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -1526,7 +1527,7 @@ describe('App IPC flow', () => {
       esc();
       const box = await screen.findByRole('dialog', { name: 'Open database' });
       expect(box.querySelector('p').textContent).toBe('Cancel opening DB3.accdb?');
-      expect(within(box).getAllByRole('button').map((b) => b.querySelector('.sized > span')?.textContent ?? b.textContent)).toEqual(['×', 'Yes', 'No']);
+      expect(within(box).getAllByRole('button').map((b) => b.querySelector('.sized > span')?.textContent ?? b.textContent)).toEqual(['✕', 'Yes', 'No']);
       expect(document.activeElement).toBe(within(box).getByRole('button', { name: 'No' }));
       if (how === 'enter') fireEvent.click(document.activeElement);
       else if (how === 'esc') esc();
@@ -2891,7 +2892,7 @@ describe('App IPC flow', () => {
     // right (the first starts the right group), Whole table focused (Enter)
     const dialog = await screen.findByRole('dialog', { name: 'Export' });
     expect(within(dialog).getByText('Export the whole table or only the 1 row found?')).toBeInTheDocument();
-    expect(buttonTexts(dialog)).toEqual(['×', 'Whole table', 'Only the 1 row found', 'Cancel']);
+    expect(buttonTexts(dialog)).toEqual(['✕', 'Whole table', 'Only the 1 row found', 'Cancel']);
     expect(within(dialog).getByRole('button', { name: 'Whole table' })).toHaveFocus();
     expect(within(dialog).getByRole('button', { name: 'Whole table' }).className).toBe('end');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' })); // the x = Cancel: nothing exported
@@ -3751,7 +3752,7 @@ describe('language catalogs', () => {
       look('closed');
 
       // data of the test (column types: the engine's), key names, product names (About), symbols, digits, punctuation
-      const NOT_TEXT = /https?:\/\/\S+|C:\\data\\sample\.duckdb|sample\.duckdb|RANGER_\w+|\b(?:ID|NAME|Alpha|Beta|TERM\d|INTEGER|TEXT)\b|\b(?:Ctrl|Shift)\+\S+|\b(?:F5|Enter)\b|MDB2SQL \(Go\)|\b(?:Go|Wails|WebView2|DuckDB|SQLite|GPLv2|GitHub|GitLab|Mauricio Menon)\b|[\s\d.,:;()'"=/+✓●▸▾▴◀▶×★▲▼-]/g;
+      const NOT_TEXT = /https?:\/\/\S+|C:\\data\\sample\.duckdb|sample\.duckdb|RANGER_\w+|\b(?:ID|NAME|Alpha|Beta|TERM\d|INTEGER|TEXT)\b|\b(?:Ctrl|Shift)\+\S+|\b(?:F5|Enter)\b|MDB2SQL \(Go\)|\b(?:Go|Wails|WebView2|DuckDB|SQLite|GPLv2|GitHub|GitLab|Mauricio Menon)\b|[\s\d.,:;()'"=/+✓●▸▾▴◀▶×✕★▲▼-]/g;
       // the examples of the Advanced Search help are data, the same in the 3 languages (spec A46), the longest first
       const examples = Object.values(TERM_EXAMPLES).flat().flatMap(([term, finds, miss]) => [term, ...finds.split(', '), miss]).sort((a, b) => b.length - a.length);
       const outside = shown.filter(([, text]) => {

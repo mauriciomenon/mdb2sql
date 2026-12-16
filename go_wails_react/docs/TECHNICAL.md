@@ -178,11 +178,19 @@ with `<commit>` = `git rev-parse --short=12 HEAD` plus `-dirty` when `git status
 Dialogs (request 108, 16/12, option 1 chosen by the owner): every own dialog starts with `.dialog-head` (title `h2`
 and the x), drawn as the title strip of a window by one rule in `dialogs.css`: edge to edge (negative margins of
 `--dialog-edge`, 20 px), `min-height: var(--dialog-head)` (32 px with its 1 px line in `--border`), on `--bg`, the
-top corners in `--dialog-radius` (8 px) minus the border, the title `--dialog-edge` from the left, the x
-`--dialog-x-edge` (10 px) from the right, the body `--dialog-gap` (16 px) under the line (`.about > .dialog-head + *`
-has no top margin, also in the flex box of Columns). The variables are on `.about`. The two questions on exit
+top corners in `--dialog-radius` (8 px) minus the border, the title `--dialog-edge` from the left, the body
+`--dialog-gap` (16 px) under the line (`.about > .dialog-head + *` has no top margin, also in the flex box of Columns).
+The variables are on `.about`. The x is `DialogX` (`Sized.tsx`), one for every dialog: the ✕ (U+2715) of the sample the
+owner chose (16/12), in the text size, `--muted` and `--text` under the mouse; the right edge of the glyph
+`--dialog-x-edge` (10 px) from the inner border, its click area `--dialog-x-pad` (8 px) more at each side and as high as
+the strip without its line (27 x 31 px), the focus ring inside it. The Edge test measures the glyph on the pixels
+(`glyph()` in `dialogs.browser.test.jsx`: 11 x 10 px of ink, 10 px from the right, its middle 16 px under the outer top
+edge; a box centered at a fraction of a pixel draws it 1 px lower, as its title). The two questions on exit
 (`QuestionDialog` with `exit`) have no strip and no title: the dialog is named by `aria-label` with the title, the x
-sits at `--dialog-x-top` (8 px) and `--dialog-x-edge` from the corner.
+in the place the strip would give it (top 0, right `--dialog-x-edge` minus `--dialog-x-pad`).
+
+Preferences > General > Default rows is `RowsField` (`DataTab.tsx`), the Rows control of the Data tab (label and list
+in one line, `.field`): owner 16/12, the 5 choices as a list made the General tab 758 px, past the 1280 x 800 window.
 
 Known limit: in Exact a term made only of an accent mark (U+0301 alone, for example) folds to the empty text and finds
 the empty cells (`''`, not NULL), as a blank line kept by the Preferences does. Pathological input, left as is.

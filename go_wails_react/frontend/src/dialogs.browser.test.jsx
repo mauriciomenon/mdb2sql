@@ -2,7 +2,7 @@
 // the dialog check of the release tools (dialog_check.py) does on the exe. jsdom has no layout (App.test.jsx); this runs on
 // Windows only (vite.config.js). Rules (REGRA_VISUAL; dialog standard 1.4.1, decisions 2 and 15): nothing outside the
 // box, the buttons of a row of one size, everything 20 px from the 4 edges (the x of the title 8 px)
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import App from './App.tsx';
@@ -17,11 +17,14 @@ function problems(dialog) {
   const found = box.left < -0.5 || box.top < -0.5 || box.right > innerWidth + 0.5 || box.bottom > innerHeight + 0.5 ? ['the box past the window'] : [];
   const rows = [];
   for (const e of shown) {
-    const r = e.getBoundingClientRect();
+    // the x: its ✕, not its click area (owner 16/12: the area reaches the strip edges), from the right edge here; its ink
+    // also from the top, on the pixels: glyph()
+    const x = e.classList.contains('dialog-x');
+    const r = x ? textBox(e) : e.getBoundingClientRect();
     const text = e.getAttribute('aria-label') ?? (e.querySelector('.sized > span') ?? e).textContent; // not the hidden sizers
     const name = `${e.tagName.toLowerCase()} '${text.trim().slice(0, 40)}'`;
     // the title in the strip of a window (owner 16/12, request 108): 20 px from the left; the strip itself: strip()
-    const gap = e.tagName === 'H2' && e.closest('.dialog-head') ? r.left - box.left : Math.min(r.left - box.left, r.top - box.top, box.right - r.right, box.bottom - r.bottom);
+    const gap = e.tagName === 'H2' && e.closest('.dialog-head') ? r.left - box.left : x ? box.right - r.right : Math.min(r.left - box.left, r.top - box.top, box.right - r.right, box.bottom - r.bottom);
     if (gap < -1) found.push(`outside the box: ${name}`);
     else if (gap < (e.classList.contains('dialog-x') ? 8 : 20) - 1) found.push(`${Math.round(gap)} px from the edge: ${name}`);
     // the x in the top right corner, within 20 px (how dialog_check.py tells it from the buttons)
@@ -53,13 +56,53 @@ function strip(dialog) {
   ];
 }
 // the two questions on exit (owner: "so avisar que o arquivo nao foi salvo e oferecer as opcoes aplicaveis"): no strip and
-// no title, the text in one line 20 px inside the border, the x in the top right corner (8 and 10 px inside), clear of the text
-const BARE = [false, 20, [21, 21], 9, 11, true];
+// no title, the text in one line 20 px inside the border, the click area of the x in the top right corner where the strip
+// would have it (owner 16/12: at the inner top, 2 px from the inner right), clear of the text
+const BARE = [false, 20, [21, 21], 1, 3, true];
 function bare(dialog) {
   const [box, p, x] = [dialog, dialog.querySelector('p'), dialog.querySelector('.dialog-x')].map((e) => e.getBoundingClientRect());
-  const text = document.createRange();
-  text.selectNodeContents(dialog.querySelector('p'));
-  return [!!dialog.querySelector('.dialog-head, h2'), Math.round(p.height), [p.left - box.left, p.top - box.top].map(Math.round), Math.round(x.top - box.top), Math.round(box.right - x.right), text.getBoundingClientRect().right <= x.left];
+  return [!!dialog.querySelector('.dialog-head, h2'), Math.round(p.height), [p.left - box.left, p.top - box.top].map(Math.round), Math.round(x.top - box.top), Math.round(box.right - x.right), textBox(dialog.querySelector('p')).right <= x.left];
+}
+
+// the box of the text of an element (a Range: no padding)
+function textBox(e) {
+  const range = document.createRange();
+  range.selectNodeContents(e);
+  return range.getBoundingClientRect();
+}
+
+// owner 16/12 (request 108, the X of the sample chosen, questionario_108 .x): the ✕ in the size of the text, muted (the
+// text color under the mouse), its ink 11 x 10 px as in the sample, its right edge 10 px from the inner border, its middle
+// 16 px under the outer top edge (the middle of the 32 px strip; the exit questions the same), the click area at least
+// 24 x 24. Measured on the pixels of the page (Edge screenshot) from the border as it is drawn: a box centered at a
+// fraction of a pixel (lines of 19.6 px) draws its border and its text each rounded on its own, so the middle may be 1 px
+// lower (17: Display mode at 1280 x 800), as its title
+const MIDDLE = { asymmetricMatch: (y) => Math.abs(y - 16) <= 1, toAsymmetricMatcher: () => '16 ± 1' };
+const GLYPH = ['✕', '14px', 11, 10, 10, MIDDLE, true, true];
+async function glyph(dialog) {
+  const x = dialog.querySelector('.dialog-x');
+  const [box, area, text] = [dialog.getBoundingClientRect(), x.getBoundingClientRect(), textBox(x)];
+  const img = new Image();
+  img.src = `data:image/png;base64,${await page.screenshot({ save: false })}`;
+  await img.decode();
+  const ctx = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const { data, width } = ctx.getImageData(0, 0, img.width, img.height);
+  const at = (px, py) => data.slice(4 * (py * width + px), 4 * (py * width + px) + 3);
+  const differ = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) > 40;
+  // the ink: the pixels around the ✕ that are not its background (the one left of it)
+  const [left, top, bg] = [Math.floor(text.left) - 2, Math.floor(text.top), at(Math.floor(text.left) - 2, Math.floor(text.top))];
+  const ink = [];
+  for (let py = top; py < top + Math.ceil(text.height); py++) for (let px = left; px < left + Math.ceil(text.width) + 5; px++) if (differ(at(px, py), bg)) ink.push([px, py]);
+  const [xs, ys] = [ink.map((p) => p[0]), ink.map((p) => p[1])];
+  const [inkLeft, inkRight, inkTop, inkBottom] = [Math.min(...xs), Math.max(...xs) + 1, Math.min(...ys), Math.max(...ys) + 1];
+  // the drawn border: from the background of the ✕ outwards, the first pixel of another color (above it; at its right)
+  const border = (px, py, dx, dy) => {
+    while (!differ(at(px, py), bg)) [px, py] = [px + dx, py + dy];
+    return dx ? px : py;
+  };
+  const [outerTop, innerRight] = [border(inkLeft, inkTop - 2, 0, -1), border(inkRight + 1, inkTop + 4, 1, 0)];
+  return [x.textContent, getComputedStyle(x).fontSize, inkRight - inkLeft, inkBottom - inkTop, innerRight - inkRight, (inkTop + inkBottom) / 2 - outerTop, area.width >= 24 && area.height >= 24, img.width === innerWidth];
 }
 
 // the App with a fake Go: one table, 1,234,567 rows found by any search
@@ -164,45 +207,51 @@ describe('dialog layout in Edge', () => {
       PendingConversion: async () => 'DB3.accdb',
     });
     const [seen, want] = [[], []];
-    const check = (d, name, exit = false) => (seen.push([name, exit ? bare(d) : strip(d), problems(d)]), want.push([name, exit ? BARE : STRIP, []]));
-    check(await screen.findByRole('alertdialog', { name: t('display.title') }), 'display');
+    const check = async (d, name, exit = false) => (seen.push([name, exit ? bare(d) : strip(d), problems(d), await glyph(d)]), want.push([name, exit ? BARE : STRIP, [], GLYPH]));
+    await check(await screen.findByRole('alertdialog', { name: t('display.title') }), 'display');
     fireEvent.keyDown(window, { key: 'Escape' });
     await open(t);
     expect(document.documentElement.dataset.theme).toBe(theme);
     pick(t('menu.help'), t('about.title'));
-    check(await dialog(t('about.title')), 'about');
+    await check(await dialog(t('about.title')), 'about');
+    const x = (await dialog(t('about.title'))).querySelector('.dialog-x');
+    const muted = getComputedStyle(x).color; // the x muted, in the text color under the mouse (owner 16/12, as Rust)
+    await userEvent.hover(x);
+    seen.push(['x muted, under the mouse', [muted, getComputedStyle(x).color]]);
+    want.push(['x muted, under the mouse', theme === 'dark' ? ['rgb(154, 163, 173)', 'rgb(230, 233, 237)'] : ['rgb(93, 103, 120)', 'rgb(28, 35, 48)']]);
+    await userEvent.unhover(x);
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: t('cols.button') }));
-    check(await dialog(t('cols.title', 'RANGER_SOACCU')), 'columns');
+    await check(await dialog(t('cols.title', 'RANGER_SOACCU')), 'columns');
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.click(screen.getByRole('tab', { name: t('tab.terms') }));
     fireEvent.click(screen.getByRole('button', { name: t('terms.preferences') }));
-    check(await dialog(t('terms.prefsTitle')), 'terms preferences');
+    await check(await dialog(t('terms.prefsTitle')), 'terms preferences');
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: t('terms.how') }));
-    check(await dialog(t('terms.how')), 'how');
+    await check(await dialog(t('terms.how')), 'how');
     fireEvent.keyDown(window, { key: 'Escape' });
     pick(t('menu.settings'), t('menu.preferences'));
-    check(await dialog(t('prefs.title')), 'preferences');
+    await check(await dialog(t('prefs.title')), 'preferences');
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.click(screen.getByRole('tab', { name: t('tab.data') }));
     act(() => {
       replace(t('exportAsk.title'), 'query.csv already exists. Replace it?'); // Go waits for the answer: no promise to act
     });
-    check(await dialog(t('exportAsk.title')), 'replace question');
+    await check(await dialog(t('exportAsk.title')), 'replace question');
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     fireEvent.change(screen.getByLabelText(t('search.label')), { target: { value: '1' } });
     fireEvent.keyDown(screen.getByLabelText(t('search.label')), { key: 'Enter' });
     await screen.findByText(/1,234,567/);
     pick(t('top.export'), t('export.table'), t('export.csv'));
-    check(await dialog(t('exportAsk.title')), 'whole table or rows found');
+    await check(await dialog(t('exportAsk.title')), 'whole table or rows found');
     fireEvent.click(screen.getByRole('button', { name: t('exportAsk.all') }));
-    check(await waitFor(() => document.querySelector('.about.progress') ?? Promise.reject(new Error('no progress'))), 'progress');
+    await check(await waitFor(() => document.querySelector('.about.progress') ?? Promise.reject(new Error('no progress'))), 'progress');
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
-    check(await dialog(t('exportRun.title')), 'exit during an export', true);
+    await check(await dialog(t('exportRun.title')), 'exit during an export', true);
     fireEvent.click(screen.getByRole('button', { name: t('menu.exit') }));
-    check(await dialog(t('exit.title')), 'exit with the converted file not saved', true);
+    await check(await dialog(t('exit.title')), 'exit with the converted file not saved', true);
     fireEvent.click(screen.getByRole('button', { name: t('btn.back') }));
     delete window.runtime;
     expect(seen).toEqual(want);
@@ -268,6 +317,34 @@ describe('dialog layout in Edge', () => {
     const labelBad = label.bottom > document.querySelector('.terms-text').getBoundingClientRect().top + 0.5 || (width === 1264 && label.height > 29.5);
     await page.viewport(1280, 800);
     expect([below.filter((d) => d > 0.5), sideways, labelBad]).toEqual([[], false, false]);
+  });
+
+  // owner 16/12 (the 4): with the 5 Rows choices of 1.5.4 as a list the General tab passed the 1280 x 800 window (758 px);
+  // Rows is the control of the Data tab (label and list in one line, the same list, width, height and gap) and Settings >
+  // Preferences fits the 1264 x 761 page 20 px inside, on both tabs, the page not scrolling; the spacing never shrinks
+  it.each(LANGS)('fits Settings > Preferences in the 1280 x 800 window, Rows as the Data tab control (%s)', async (lang) => {
+    const t = (key, ...args) => translate(lang, key, ...args);
+    await page.viewport(1264, 761);
+    mount(lang);
+    await open(t);
+    const rows = (root) => {
+      const select = root.querySelector('.field select');
+      if (!select) return 'no Rows list';
+      const [label, list] = [textBox(select.parentElement.firstChild), select.getBoundingClientRect()];
+      return [Math.round(list.width), Math.round(list.height), Math.round(list.left - label.right), Math.abs(label.top + label.height / 2 - (list.top + list.height / 2)) < 1, [...select.options].map((o) => o.text)];
+    };
+    const data = rows(document.querySelector('.content-bar'));
+    pick(t('menu.settings'), t('menu.preferences'));
+    const prefs = await dialog(t('prefs.title'));
+    const fit = [];
+    for (const tab of ['tab.terms', 'prefs.general']) {
+      fireEvent.click(within(prefs).getByRole('tab', { name: t(tab) }));
+      const box = prefs.getBoundingClientRect();
+      fit.push([box.left, box.top, innerWidth - box.right, innerHeight - box.bottom].map((d) => d >= 19.5).concat(document.documentElement.scrollHeight <= innerHeight));
+    }
+    const shown = rows(prefs);
+    await page.viewport(1280, 800);
+    expect([fit, shown]).toEqual([[Array(5).fill(true), Array(5).fill(true)], data]);
   });
 
   // owner 16/12 (request 102): the label line of the Advanced Search is one line at 1264 px, the help and the ? at its right

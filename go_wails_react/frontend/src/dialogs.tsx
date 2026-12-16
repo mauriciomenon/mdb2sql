@@ -7,7 +7,7 @@ import type { AppCtx, WithTerms } from './App';
 import type { Job, Question } from './types';
 import { aboutLines, filterNames, getWailsBridge, MATCHES, missText, REPOS, TERM_EXAMPLES } from './logic';
 import { PrefsDialog } from './Preferences';
-import { Sized } from './Sized';
+import { DialogX, Sized } from './Sized';
 
 export function useDialogs(app: WithTerms) {
   const { about, colsOpen, displayWarn, exportAsk, howOpen, job, prefsOpen, question, setAbout, t, fail } = app;
@@ -52,9 +52,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
           <div className="about progress" role="dialog" aria-modal="true" aria-labelledby="progress-title">
             <div className="dialog-head">
               <h2 id="progress-title">{jobTitle(job)}</h2>
-              <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={cancelJob}>
-                ×
-              </button>
+              <DialogX t={t} onClick={cancelJob} />
             </div>
             <p>{jobText(job)}</p>
             <progress max={progress?.total || undefined} value={progress?.total ? progress.done : undefined} />
@@ -74,9 +72,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
           <div className="about conversion" role="alertdialog" aria-modal="true" aria-labelledby="display-title">
             <div className="dialog-head">
               <h2 id="display-title">{t('display.title')}</h2>
-              <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={() => setDisplayWarn(null)}>
-                ×
-              </button>
+              <DialogX t={t} onClick={() => setDisplayWarn(null)} />
             </div>
             <p>
               {displayWarn.text}
@@ -116,9 +112,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
           <div className="about info" role="dialog" aria-modal="true" aria-labelledby="about-title">
             <div className="dialog-head">
               <h2 id="about-title">{t('about.title')}</h2>
-              <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={() => setAbout(null)}>
-                ×
-              </button>
+              <DialogX t={t} onClick={() => setAbout(null)} />
             </div>
             {/* as Python: the app icon at the left of the text, aligned to the top */}
             <div className="about-top">
@@ -202,9 +196,7 @@ function HowDialog({ t, onClose }: { t: T; onClose: () => void }) {
       <div className="about how" role="dialog" aria-modal="true" aria-labelledby="how-title">
         <div className="dialog-head">
           <h2 id="how-title">{t('terms.how')}</h2>
-          <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={onClose}>
-            ×
-          </button>
+          <DialogX t={t} onClick={onClose} />
         </div>
         <p>{t('terms.matchTip')}</p>
         <div className="how-table">
@@ -256,11 +248,7 @@ function QuestionDialog({ title, text, exit, buttons, resolve, t }: Question & {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [resolve]); // Esc answers the question on screen, also when another took its place (external review 01/12)
-  const x = (
-    <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={() => resolve(null)}>
-      ×
-    </button>
-  );
+  const x = <DialogX t={t} onClick={() => resolve(null)} />;
   return (
     <div className="backdrop">
       <div className={exit ? 'about conversion exit' : 'about conversion'} role="dialog" aria-modal="true" {...(exit ? { 'aria-label': title } : { 'aria-labelledby': 'question-title' })}>
@@ -300,9 +288,7 @@ function ExportAskDialog({ found, t, tn, onAnswer }: ExportAskProps) {
       <div className="about conversion ask" role="dialog" aria-modal="true" aria-labelledby="export-ask-title">
         <div className="dialog-head">
           <h2 id="export-ask-title">{t('exportAsk.title')}</h2>
-          <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={() => onAnswer(null)}>
-            ×
-          </button>
+          <DialogX t={t} onClick={() => onAnswer(null)} />
         </div>
         <p>{tn('exportAsk.text', found, found)}</p>
         <div className="col-actions">
@@ -367,9 +353,7 @@ function ColumnsDialog({ table, columns, hidden, setHidden, onClose, t }: Column
       <div className="about columns" role="dialog" aria-modal="true" aria-labelledby="cols-title" onKeyDown={onEnter}>
         <div className="dialog-head">
           <h2 id="cols-title">{t('cols.title', table)}</h2>
-          <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={onClose}>
-            ×
-          </button>
+          <DialogX t={t} onClick={onClose} />
         </div>
         <div className="col-top">
           <input

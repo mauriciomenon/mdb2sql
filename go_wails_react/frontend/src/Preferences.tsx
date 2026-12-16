@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react';
 import { LANGS, translate, type Lang, type T } from './i18n';
 import type { WithStatus } from './App';
 import type { Match, Scope, TermPrefs, Theme } from './types';
-import { FIT_ROWS, MATCHES, ROW_CHOICES, rowsSaved, SCOPES, THEMES } from './logic';
-import { Sized } from './Sized';
+import { MATCHES, rowsSaved, SCOPES, THEMES } from './logic';
+import { DialogX, Sized } from './Sized';
 import { tabKeys } from './Menu';
+import { RowsField } from './DataTab';
 
 export function useSettings(app: WithStatus) {
   const { defaultScopeRef, ignore, match, setDefaultMatch, setDefaultRows, setDefaultScope, setIgnore, setLang, setMatch } = app;
@@ -139,9 +140,7 @@ export function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose, choo
       <div className={g ? 'about prefs settings' : 'about prefs'} role="dialog" aria-modal="true" aria-labelledby="prefs-title" onKeyDown={onEnter}>
         <div className="dialog-head">
           <h2 id="prefs-title">{g ? t('prefs.title') : t('terms.prefsTitle')}</h2>
-          <button className="dialog-x" aria-label={t('about.close')} title={t('about.close')} onClick={onClose}>
-            ×
-          </button>
+          <DialogX t={t} onClick={onClose} />
         </div>
         {g && (
           <div className="view-tabs" role="tablist" onKeyDown={tabKeys}>
@@ -163,7 +162,8 @@ export function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose, choo
                 <hr className="faint" />
                 <Radios title={t('menu.searchScope')} values={SCOPES} current={g.scope} text={(s) => t(`scope.${s}`)} set={(scope) => setG({ ...g, scope })} />
                 <hr className="faint" />
-                <Radios title={t('prefs.rows')} values={ROW_CHOICES.map(String)} current={String(g.rows)} text={(v) => (Number(v) === FIT_ROWS ? t('rows.fit') : v)} set={(v) => setG({ ...g, rows: Number(v) })} />
+                {/* owner 16/12: the Rows control of the Data tab in one line (the 5 choices as a list passed the 1280 x 800 window) */}
+                <RowsField label={t('prefs.rows')} rows={g.rows} t={t} onChange={(rows) => setG({ ...g, rows })} />
                 <hr className="faint" />
                 <label>
                   <input type="checkbox" checked={g.showNull} onChange={(e) => setG({ ...g, showNull: e.target.checked })} />
