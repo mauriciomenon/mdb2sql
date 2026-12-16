@@ -2799,6 +2799,21 @@ def test_failed_reload_of_the_table_on_screen_goes_back_to_its_rows(qtbot, windo
     assert (window.data_sort, window.search_edit.text(), window.filters) == (None, "", [])
 
 
+def test_failed_reload_under_the_all_tables_list_keeps_the_term(qtbot, window: MainWindow, monkeypatch) -> None:
+    # revisao 16/12: em Todas as tabelas com termo a caixa e da lista; a recarga da tabela que falha nao a troca
+    import ui.data_tab as data_tab
+
+    monkeypatch.setattr(data_tab, "load_table_payload", lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("locked")))
+    window.scope_actions["all"].setChecked(True)
+    window.search_edit.blockSignals(True)
+    window.search_edit.setText("zz")
+    window.search_edit.blockSignals(False)
+    before = window._table_request
+    window.reload_table()
+    qtbot.waitUntil(lambda: window._table_request == before + 1 and window._busy == 0, timeout=30000)
+    assert window.search_edit.text() == "zz"
+
+
 def test_f5_when_the_open_table_fails_a_click_on_it_tries_it_again(qtbot, window: MainWindow, monkeypatch) -> None:
     # revisao 16/12 (Opus, MiniMax): F5 com a tabela aberta que agora falha: as linhas do banco anterior saem e nenhuma
     # fica escolhida, entao o clique nela tenta de novo, como G, R e Z (ficava escolhida com as linhas velhas)

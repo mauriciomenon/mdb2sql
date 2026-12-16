@@ -40,6 +40,8 @@ class _ResizeWatch(QObject):
 class DataTab:
     """Aba Dados."""
 
+    _sort_asked: tuple[str, bool] | None = None  # a ordem do ultimo pedido de tabela (_start_table_worker)
+
     def _create_data_grid(self) -> None:
         self.table_model = TableModel(self, markable=True)
         self._t(lambda text: setattr(self.table_model, "mark_tip", text), "mark.tip")
@@ -375,7 +377,7 @@ class DataTab:
         marked = list(self.marks.get(table_name, ()))
         only_marked = self.only_marked_action.isChecked() and bool(marked)
         offset = self.page_offset
-        sort = self.data_sort
+        sort = self._sort_asked = self.data_sort  # a ordem deste pedido (o ultimo; a resposta de outro e descartada)
         self.pending_table_name = None
         self._table_request += 1
         self._run(
@@ -420,7 +422,7 @@ class DataTab:
         self.matched_rows = payload["matched_rows"]
         self.loaded_filters = list(payload["filters"])  # os da consulta que deu esta contagem
         self.loaded_search = payload["search"]
-        self.loaded_sort = self.data_sort  # a de outra ordem pedida no meio veio com outro pedido (esta seria descartada)
+        self.loaded_sort = self._sort_asked  # a do pedido que chegou: o _reset_view de outra tabela zera data_sort antes (revisao 16/12)
 
         # o Schema volta para a ordem do backend; a aba Dados guarda a ordem pedida (feita no banco, data_sort)
         self.schema_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
@@ -466,7 +468,10 @@ class DataTab:
                 self._show_sort()
                 self._check_only_marked(self.loaded_only_marked)
                 self._refresh_filter_bar()
-            if shown is not None and self.search_edit.text() != self.loaded_search:  # a caixa com a pesquisa da tela
+            # a caixa volta para a pesquisa da tela so em Tabela atual: em Todas as tabelas com termo ela e da lista
+            # (revisao 16/12, como o Zig)
+            listed = self.scope_actions["all"].isChecked() and bool(self.search_edit.text().split())
+            if shown is not None and not listed and self.search_edit.text() != self.loaded_search:
                 self.search_timer.stop()
                 self.search_edit.blockSignals(True)
                 self.search_edit.setText(self.loaded_search)
