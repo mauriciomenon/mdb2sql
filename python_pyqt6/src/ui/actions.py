@@ -99,7 +99,7 @@ class Actions:
         for suffix, key in ((".xlsx", "export.xlsx"), (".csv", "export.csv"), (".sqlite", "export.sqlite"),
                             (".duckdb", "export.duckdb")):
             self.export_terms_actions.append(self._action(key, lambda _c=False, s=suffix: self.export_terms_as(s)))
-        # Valor inteiro | Contem na aba Termos; o padrao em Configuracoes > Comparacao dos termos (gravado)
+        # Exato | Contem na aba Termos; o padrao em Configuracoes > Comparacao dos termos (gravado)
         match = self.default_match()
         self.match_group = QActionGroup(self)
         self.match_actions: dict[str, QAction] = {}

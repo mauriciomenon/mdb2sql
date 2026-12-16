@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import QAbstractButton, QAbstractScrollArea, QApplication, 
 from shared import i18n
 from shared.display import decide
 from ui import theme
-from ui.dialogs import AboutDialog, ColumnsDialog, DisplayWarning, Preferences, TermsPreferences
+from ui.dialogs import AboutDialog, ColumnsDialog, DisplayWarning, Preferences, SearchHelp, TermsPreferences
 from ui.main_window import MainWindow
 from ui.top_bar import CONTROL_HEIGHT
 
@@ -122,7 +122,7 @@ def every_dialog(win: MainWindow) -> list[QDialog]:
             Preferences(general, win.terms_defaults(), False, win), Preferences(general, win.terms_defaults(), True, win),
             TermsPreferences(win.terms_options(), win), win.exit_box(Path("2026-11-13 DB3 com nome longo.accdb")),
             win.export_running_box("RANGER_SOACCU_com_nome_longo.xlsx"), found_box, win.found_rows_box(1)[0],
-            win.overwrite_box(1_234)]
+            win.overwrite_box(1_234), SearchHelp(win)]
 
 
 @pytest.mark.parametrize("language", ["en", "es", "pt_BR"])
@@ -208,6 +208,8 @@ def test_advanced_search_fits_the_1280_window_and_wraps_at_720(qtbot, real_font)
             assert (page.horizontalScrollBar().maximum(), down, outside) == (0, 0, []), width
             boxes = [page.widget().layout().itemAt(i).geometry() for i in range(page.widget().layout().count())]
             assert all(a.bottom() < b.top() for a, b in zip(boxes, boxes[1:])), (width, boxes)  # nada sobreposto
+            # pedido 102: a ajuda e o ? da linha do rotulo descem de linha na estreita, nada cortado
+            assert all(w.mapTo(view, QPoint(w.width(), 0)).x() <= view.width() for w in (win.terms_help, win.terms_help_button)), width
     finally:
         QApplication.setStyle(style)
 
@@ -239,7 +241,7 @@ BOXES = {"exit": lambda w: w.exit_box(Path("db.accdb")), "running": lambda w: w.
          "found": lambda w: w.found_rows_box(3)[0], "overwrite": lambda w: w.overwrite_box(2),
          "preferences": lambda w: Preferences({"theme": "system", "language": "en", "scope": "all", "show_null": False,
                                                "default_dir": ""}, w.terms_defaults(), False, w),
-         "terms": lambda w: TermsPreferences(w.terms_options(), w), "about": AboutDialog,
+         "terms": lambda w: TermsPreferences(w.terms_options(), w), "about": AboutDialog, "help": SearchHelp,
          "columns": lambda w: ColumnsDialog("t", ["a"], set(), w),
          "warning": lambda w: DisplayWarning(decide({"WAYLAND_DISPLAY": "w"}, "ID=debian\n", [])[1], w)}
 

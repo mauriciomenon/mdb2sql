@@ -1,6 +1,7 @@
 # Dialogos da janela principal: Sobre (Ajuda > Sobre), Colunas (ocultar/mostrar varias colunas de uma vez), as
-# Preferencias (da Pesquisa Avancada e Configuracoes > Preferencias...) e a
-# pergunta com botoes proprios (sair com o SQLite convertido nao salvo, sair com exportacao em andamento)
+# Preferencias (da Pesquisa Avancada e Configuracoes > Preferencias...), a
+# pergunta com botoes proprios (sair com o SQLite convertido nao salvo, sair com exportacao em andamento) e o "Como a
+# pesquisa compara" do ? da Pesquisa Avancada
 # !T: About and Columns are opened with open() by the caller: no nested event loop, so tests and UI Automation do
 # !T: not block
 
@@ -9,7 +10,7 @@ from pathlib import Path
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QGuiApplication, QPalette, QPixmap
 from PyQt6.QtWidgets import (
-    QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMessageBox, QProgressBar, QProgressDialog, QPushButton, QRadioButton, QStyle, QTabWidget,
     QVBoxLayout, QWidget,
 )
@@ -19,6 +20,7 @@ from shared.about import LINKS, about_lines, link_html
 from shared.bundle import resource
 from shared.display import HELP, Notice
 from shared.i18n import every_language, num, tr
+from ui import theme
 from ui.data_tab import DEFAULT_ROWS, FIT_ROWS, ROW_LIMITS
 from ui.table_model import has_words, search_words
 from ui.top_bar import CONTROL_HEIGHT, bar_width, button_width
@@ -29,6 +31,12 @@ from ui.widgets import BreakableLabel, FaintLine, breakable, selectable
 MARGIN, GAP = 20, 8
 # preferencias da Pesquisa Avancada (BRIEF 22): comparacao, onde pesquisar e as linhas que nao viram termo
 TERMS_DEFAULTS = {"match": "whole", "scope": "all", "ignore_blank": True, "ignore_dash": True}
+# pedido 102 (dono 16/12): os exemplos da dica da caixa vazia e do dialogo do ?, dados iguais nos 3 idiomas: (modo,
+# termo, acha, nao acha), {text} = o "(texto)" do idioma. test_terms confere cada um no motor (o 1045.5 achado e o de
+# uma coluna numerica; os outros valores, de colunas de texto)
+EXAMPLES = (("whole", "ABC-123", "ABC-123, abc-123", "ABC-1234"), ("whole", "ação", "Ação, ACAO", "reação"),
+            ("whole", "1045,50", "1045,50, 1045.5", "1045,5 {text}"), ("contains", "ABC", "ABC-123, xabcx", "AB-C"),
+            ("contains", "ação", "Reação, ACAO 1", "aça"), ("contains", "45,5", "1045,50", "4,55"))
 # botao em destaque (a acao principal da area: Pesquisar, Salvar, Copiar dos nao encontrados), na cor de destaque;
 # nunca num dialogo
 # !T: The windows11 style draws a default QPushButton almost like the others, so the emphasis is a style sheet
@@ -48,6 +56,11 @@ def emphasize(button: QPushButton) -> None:
 
 def plain(key: str) -> str:
     return tr(key).replace("&", "")
+
+
+def examples(mode: str | None = None) -> list[tuple[str, str, str, str]]:
+    """Os exemplos de um modo (sem modo, todos): (modo, termo, acha, nao acha), com o "(texto)" do idioma."""
+    return [(m, term, finds, misses.format(text=tr("terms.as_text"))) for m, term, finds, misses in EXAMPLES if mode in (None, m)]
 
 
 def _title(layout: QVBoxLayout, key: str) -> None:
@@ -352,6 +365,30 @@ class ChoiceBox(QDialog):
     def _pick(self, key: str) -> None:
         self.choice = key
         self.accept()
+
+
+class SearchHelp(ChoiceBox):
+    """O ? da Pesquisa Avancada (pedido 102): como a pesquisa compara, com os exemplos da dica da caixa numa tabela
+    (Modo | Termo | Acha | Nao acha) e as regras; a caixa, as margens e o Fechar (Enter e Esc) das outras perguntas."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(tr("terms.help_title"), tr("terms.help_text"), {}, {"close": tr("button.close")}, "close", "close",
+                         parent, every_language("button.close"))
+        table = QGridLayout()
+        table.setHorizontalSpacing(theme.HINT_COLUMN)
+        titles = [tr(f"terms.help_{key}") for key in ("mode", "term", "finds", "misses")]
+        for row, texts in enumerate([titles, *([tr(f"terms.{mode}"), *rest] for mode, *rest in examples())]):
+            for column, text in enumerate(texts):
+                label = QLabel(text)
+                if not row:  # os titulos em cinza, como os dos grupos das Preferencias (_title)
+                    label.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+                table.addWidget(label, row, column)
+        rules = QLabel("\n".join(f"• {tr(f'terms.help_rule{n}')}" for n in range(1, 5)))
+        rules.setWordWrap(True)
+        rules.setFixedWidth(QUESTION_TEXT)
+        self.layout().insertLayout(1, table)
+        self.layout().insertWidget(2, rules)
+        selectable(*self.findChildren(QLabel))
 
 
 class DisplayWarning(QDialog):

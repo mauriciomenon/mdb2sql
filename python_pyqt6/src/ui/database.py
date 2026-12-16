@@ -307,6 +307,7 @@ class DatabaseFile:
         # fechar, abrir outro e reabrir (F5) nao perguntam: o convertido que nao foi salvo e apagado, com a linha no Log
         manager, source, discarded = self.manager, self.current_db_path, self.unsaved_conversion()
         self._counts_request += 1  # a contagem da coluna Linhas para antes de fechar (release espera por ela)
+        self._set_back(None)  # a lista de Todas as tabelas era deste banco: a seta de voltar a ela sai (pedido 100)
         if manager is None:
             return
         manager.release()

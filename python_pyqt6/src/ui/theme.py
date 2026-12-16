@@ -31,6 +31,9 @@ HEADER_X, CELL_X, ARROW_X, HEADER_H = 5, 2, 14, 28  # dono 10/12 (px): titulo de
 # caixa da barra, a STATUS_EDGE do fundo); STATUS_INSIDE: os itens dentro dela (borda 1 + 4 em cima e embaixo e 10 dos
 TIGHT, TEXT_LINE, STATUS_EDGE, SIDE, ARROW_FONT = 4, 20, 6, 16, "Segoe UI Symbol"  # lados, menos os 3/2/2 px da QStatusBar)
 PAGE_BUTTON, STATUS_INSIDE = (34, TEXT_LINE + TIGHT), (SIDE + 5, TIGHT + 2, SIDE + 11, STATUS_EDGE + 3)
+# pedido 102 (px): blocos da dica da caixa dos termos com o texto a HINT_PAD da moldura (e HINT_PAD entre os dois), os
+# exemplos HINT_INDENT para dentro da regra e HINT_COLUMN entre as colunas deles (e entre as da tabela do ?)
+HINT_PAD, HINT_INDENT, HINT_COLUMN = 6, 12, 16
 SHEET = """
 QMenuBar, QMenu, QAbstractItemView, QHeaderView, QStatusBar {{ font-size: {font}pt; }} QTabBar::tab {{ font-size: {font_tab}pt; }}
 QPushButton, QToolButton {{ background: {surface}; color: {text}; border: 1px solid {control_border}; border-radius: 4px;

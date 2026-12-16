@@ -1,11 +1,12 @@
-# Aba Pesquisa Avancada da janela principal (BRIEF 22, mockup v8): a caixa dos termos, Limpar e Pesquisar, o resumo,
+# Aba Pesquisa Avancada da janela principal (BRIEF 22, mockup v8): a linha do rotulo com o modo e o ?, a caixa dos
+# termos com a dica de quando esta vazia, Limpar e Pesquisar, o resumo,
 # as tabelas com acerto e a grade da escolhida, Preferencias... da pesquisa, Copiar Dados e os nao encontrados
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
 from typing import Callable
 
-from PyQt6.QtCore import QPoint, QSize, Qt
-from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtCore import QEvent, QPoint, QSize, Qt
+from PyQt6.QtGui import QGuiApplication, QPainter, QPalette
 from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QLayout, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea,
     QSizePolicy, QSplitter, QVBoxLayout, QWidget,
@@ -14,13 +15,69 @@ from PyQt6.QtWidgets import (
 from backend.terms import not_found, parse_terms, search_terms, table_hits, term_lines
 from shared.i18n import counted, num, tr
 from shared.tsv import rows_to_tsv
-from ui.dialogs import TermsPreferences, emphasize
+from ui import theme
+from ui.dialogs import SearchHelp, TermsPreferences, emphasize, examples
+from ui.preferences import MATCHES
 from ui.table_model import TableModel
-from ui.widgets import FaintLine, FlowLayout
+from ui.top_bar import CONTROL_HEIGHT
+from ui.widgets import FaintLine, FlowLayout, IconButton, faint, help_mark, segmented
 
 # dono 13/12: pesquisa (termos), achou (resultado) e nao achou dividem a altura da aba em partes iguais, crescem e
 # encolhem juntas com a janela e cada uma para em 80 px (abaixo disso a aba rola), as 4
 BOX_MIN = 80
+
+
+def at_right(*widgets: QWidget) -> QWidget:
+    """Grupo que estica e encosta `widgets` a direita: numa FlowLayout, na janela estreita ele desce inteiro de linha."""
+    group = QWidget()
+    group.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+    row = QHBoxLayout(group)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.addStretch(1)
+    for widget in widgets:
+        row.addWidget(widget)
+    return group
+
+
+class TermsHint(QWidget):
+    """Pedido 102 (dono 16/12): a dica da caixa vazia, no lugar do placeholder (o do Qt e so texto corrido): um bloco por
+    modo, com a regra e 3 exemplos em 3 colunas alinhadas nos dois blocos (termo | acha | nao acha), na cor da dica e com
+    a moldura da linha tenue; o do modo `first()` em cima. Nao recebe o mouse: o clique vai para a caixa."""
+
+    def __init__(self, edit: QPlainTextEdit, first: Callable[[], str]) -> None:
+        super().__init__(edit.viewport())
+        self.edge, self.first = round(edit.document().documentMargin()), first  # onde o texto digitado comeca
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        edit.viewport().installEventFilter(self)
+
+    def eventFilter(self, _watched, event) -> bool:  # noqa: N802 (Qt): do tamanho da area do texto
+        if event.type() == QEvent.Type.Resize:
+            self.resize(event.size())
+        return False
+
+    def blocks(self) -> list[tuple[str, list[tuple[str, str, str]]]]:
+        """(regra, [(termo, acha, nao acha)]) de cada modo, o escolhido primeiro."""
+        modes = sorted(MATCHES, key=lambda mode: mode != self.first())
+        return [(tr(f"terms.hint_{mode}"), [(term, tr("terms.finds", cells=finds), tr("terms.misses", cells=misses))
+                                             for _mode, term, finds, misses in examples(mode)]) for mode in modes]
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 (Qt)
+        painter, metrics, blocks, pad = QPainter(self), self.fontMetrics(), self.blocks(), theme.HINT_PAD
+        columns = [max(metrics.horizontalAdvance(row[n]) for _rule, rows in blocks for row in rows) for n in range(3)]
+        width = 2 * pad + max(theme.HINT_INDENT + sum(columns) + 2 * theme.HINT_COLUMN,
+                              *(metrics.horizontalAdvance(rule) for rule, _rows in blocks))
+        line, top = metrics.height(), self.edge
+        for rule, rows in blocks:
+            height = 2 * pad + line * (1 + len(rows))
+            painter.setPen(faint(self.palette()))
+            painter.drawRect(self.edge, top, width - 1, height - 1)
+            painter.setPen(self.palette().color(QPalette.ColorRole.PlaceholderText))
+            for n, texts in enumerate([(rule,), *rows]):  # a regra; os exemplos para dentro, nas colunas
+                left, base = self.edge + pad + (theme.HINT_INDENT if n else 0), top + pad + n * line + metrics.ascent()
+                for text, column in zip(texts, columns):
+                    painter.drawText(left, base, text)
+                    left += column + theme.HINT_COLUMN
+            top += height + pad
 
 
 class ShareEdit(QPlainTextEdit):
@@ -69,16 +126,31 @@ class TermsTab:
     """Aba Pesquisa Avancada."""
 
     def _create_terms_page(self) -> QWidget:
-        # Pesquisa Avancada (BRIEF 22, mockup v8), de cima para baixo: o rotulo e a caixa dos termos; "N linhas de
-        # entrada" | Limpar Pesquisar; linha tenue; o resumo, as tabelas com acerto e a grade da escolhida, "mostrando";
+        # Pesquisa Avancada (BRIEF 22, mockup v8), de cima para baixo: a linha do rotulo e a caixa dos termos; "N linhas
+        # de entrada" | Limpar Pesquisar; linha tenue; o resumo, as tabelas com acerto e a grade da escolhida, "mostrando";
         # Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; os nao encontrados e Copiar embaixo a direita.
         # A aba rola quando nao cabe; nada rola sozinho
+        # pedido 102 (dono 16/12), numa linha so: o rotulo, o Exato | Contem colado da aba Dados (o modo desta pesquisa,
+        # o mesmo das Preferencias...) e, a direita, a ajuda no tom da dica e o ? ("Como a pesquisa compara"); a caixa 6
+        # px abaixo. Na janela estreita a ajuda e o ? descem de linha, como as acoes do resultado
         self.terms_label = QLabel()
         self._t(self.terms_label.setText, "terms.label")
-        self.terms_label.setMinimumHeight(20)  # mockup v8: rotulo de 20 px, a caixa 6 px abaixo
-        self.terms_label.setWordWrap(True)  # 1.5.0: uma linha a 1280; na janela estreita quebra, nada cortado
+        match, self.match_buttons = segmented(self.match_actions.values())
+        self._t(match.setAccessibleName, "menu.terms_match", plain=True)
+        for button in self.match_buttons:
+            button.setFixedHeight(CONTROL_HEIGHT)  # a altura dos outros controles da aba e do par da aba Dados
+        self.terms_help = QLabel()
+        self._t(self.terms_help.setText, "terms.line_help")
+        self.terms_help.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+        self.terms_help_button = IconButton(help_mark)
+        for apply in (self.terms_help_button.setToolTip, self.terms_help_button.setAccessibleName):
+            self._t(apply, "terms.help_title")
+        self.terms_help_button.clicked.connect(self.show_terms_help)
+        label_row = FlowLayout()
+        for widget in (self.terms_label, match, at_right(self.terms_help, self.terms_help_button)):
+            label_row.addWidget(widget)
         self.terms_edit = ShareEdit()
-        self._t(self.terms_edit.setPlaceholderText, "terms.hint")
+        self.terms_hint = TermsHint(self.terms_edit, lambda: self.terms_options()["match"])
         self._t(self.terms_edit.setAccessibleName, "tab.terms")
         self.terms_edit.textChanged.connect(self._count_terms)
         # BRIEF 21: na caixa, Enter pesquisa e Ctrl+Enter quebra a linha (eventFilter)
@@ -129,16 +201,9 @@ class TermsTab:
             self.terms_export_button.mapToGlobal(QPoint(0, self.terms_export_button.height()))))
         self.terms_copy_rows_button = self._button("terms.copy_rows", self.copy_term_hits)
         self.terms_save_button = self._button("button.save", lambda: self.export_terms_as(".xlsx"), main=True)
-        right = QWidget()
-        right.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        row = QHBoxLayout(right)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.addStretch(1)
-        for button in (self.terms_export_button, self.terms_copy_rows_button, self.terms_save_button):
-            row.addWidget(button)
         actions = FlowLayout()
         actions.addWidget(self.terms_prefs_button)
-        actions.addWidget(right)
+        actions.addWidget(at_right(self.terms_export_button, self.terms_copy_rows_button, self.terms_save_button))
 
         # nao encontrados: texto so leitura, copiavel, um termo por linha, na ordem colada; Copiar embaixo a direita
         self.not_found_title = QLabel()
@@ -159,7 +224,7 @@ class TermsTab:
         # a linha tenue (a divisoria) com 4 px vazios de cada lado: 10 px ate o vizinho, com o espacamento de 6
         boxes = [self.terms_edit, results, self.not_found_edit]
         self.terms_dividers = [Divider(layout, boxes, 0), Divider(layout, boxes, 1)]
-        for item in (self.terms_label, self.terms_edit, bar, self.terms_dividers[0], self.terms_summary, results,
+        for item in (label_row, self.terms_edit, bar, self.terms_dividers[0], self.terms_summary, results,
                      self.terms_info, actions, self.terms_dividers[1], self.not_found_title, self.not_found_edit, copy_row):
             if isinstance(item, QLayout):
                 layout.addLayout(item)
@@ -202,6 +267,12 @@ class TermsTab:
         box.accepted.connect(lambda: self.set_terms_options(box.options.values()))
         box.open()
 
+    def show_terms_help(self) -> None:
+        """O ? da linha do rotulo (pedido 102): "Como a pesquisa compara"."""
+        box = SearchHelp(self)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        box.open()
+
     def _focus_terms(self) -> None:
         self.tabs.setCurrentWidget(self.terms_page)
         self.terms_edit.setFocus()
@@ -217,10 +288,13 @@ class TermsTab:
 
     def _count_terms(self) -> None:
         # "10 linhas de entrada": as linhas da caixa, enquanto o texto muda; nao muda com as Preferencias (BRIEF 22).
-        # Depois, o modo ativo (1.5.0): "· Valor inteiro · Todas as tabelas", na hora com as Preferencias e o idioma
+        # Depois, o modo ativo (1.5.0): "· Exato · Todas as tabelas", na hora com as Preferencias e o idioma; a dica da
+        # caixa vazia (pedido 102) com o bloco desse modo em cima, no idioma de agora
         options = self.terms_options()
         self.terms_count.setText(tr("terms.mode", lines=counted("terms.lines", len(term_lines(self.terms_edit.toPlainText()))),
                                     match=tr(f"terms.{options['match']}"), scope=tr(f"scope.{options['scope']}")))
+        self.terms_hint.setVisible(not self.terms_edit.toPlainText())
+        self.terms_hint.update()
         self._update_run_actions()
 
     def _update_run_actions(self) -> None:
@@ -291,7 +365,9 @@ class TermsTab:
                      tables=counted("terms.tables", len(result["hits"])))
         if result.get("only"):  # Tabela atual: diz onde pesquisou, para o termo nunca parecer ausente do banco
             summary = tr("terms.summary_only", summary=summary, table=result["only"])
-        self.terms_summary.setText(summary)
+        # pedido 98 b (dono 16/12): o fim diz o modo da pesquisa que deu o resultado, nao o marcado agora
+        mode = tr("terms.contains" if result["contains"] else "terms.whole")
+        self.terms_summary.setText(tr("terms.summary_mode", summary=summary, mode=mode))
         self.not_found_title.setText(tr("terms.not_found", count=num(len(missing))))
         self.not_found_edit.setPlainText("\n".join(missing))
         self.not_found_copy.setEnabled(bool(missing))

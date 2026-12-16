@@ -177,6 +177,23 @@ def test_whole_value_numbers_match_with_the_loose_rule(tmp_path: Path, kind: str
         assert not_found(result) == ["1234.5", "1234", "nothing"]
 
 
+def test_the_examples_of_the_hint_and_of_the_question_dialog_hold_in_the_engine(tmp_path: Path) -> None:
+    # pedido 102 (dono 16/12): cada exemplo da caixa vazia e do ? acha exatamente o que diz (o 1045.5 numa coluna
+    # numerica, os outros valores numa de texto) e nao acha o resto
+    from ui.dialogs import EXAMPLES
+
+    path, cells = tmp_path / "examples.duckdb", []
+    with duckdb.connect(str(path)) as conn:
+        for n, (_mode, _term, finds, misses) in enumerate(EXAMPLES):
+            cells.append(finds.split(", ") + misses.format(text="").strip().split(", "))
+            conn.execute(f"CREATE TABLE e{n} (id INTEGER, txt VARCHAR, num DOUBLE)")
+            conn.executemany(f"INSERT INTO e{n} VALUES (?, ?, ?)", [(i, None, float(v)) if v == "1045.5" else (i, v, None) for i, v in enumerate(cells[n])])
+    with DBManager(str(path)) as manager:
+        for n, (mode, term, finds, _misses) in enumerate(EXAMPLES):
+            result = search_terms(manager, parse_terms(term)[0], mode == "contains", [f"e{n}"], _noop)
+            assert [cells[n][r["id"]] for r in manager.fetch_rows(*table_hits(result, f"e{n}"))] == finds.split(", "), (mode, term)
+
+
 def test_report_in_every_format(points: DBManager, tmp_path: Path) -> None:
     result = search_terms(points, ["U9A", "zzz", "turbina cgi"], False, points.list_tables(), _noop)
     sheets = report_sheets(result)

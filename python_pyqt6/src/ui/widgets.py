@@ -1,12 +1,14 @@
 # Pecas da janela principal: campo do caminho que mostra o fim do caminho longo, a mensagem da barra de baixo numa
-# linha e a barra que quebra a linha
+# linha, a barra que quebra a linha, o par de botoes colados e os botoes de icone desenhado
 # !T: PathEdit elides on the left when it has no focus (the file name stays visible, like Zig's ElideLeft);
 # !T: FlowLayout wraps its items to the next line when the width is short, and gives the spare width of each line to
 # !T: its horizontally expanding items (the search field), like the Go/Wails flex bar
 
+from typing import Callable
+
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt
-from PyQt6.QtGui import QColor, QContextMenuEvent, QFontMetrics, QKeySequence, QMouseEvent, QPainter, QPalette, QPen
-from PyQt6.QtWidgets import QApplication, QHeaderView, QLabel, QLayout, QLayoutItem, QLineEdit, QMenu, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionFrame, QStyleOptionMenuItem, QStyleOptionViewItem, QTabBar, QWidget
+from PyQt6.QtGui import QColor, QContextMenuEvent, QFontMetrics, QKeySequence, QMouseEvent, QPainter, QPainterPath, QPalette, QPen
+from PyQt6.QtWidgets import QApplication, QHBoxLayout, QHeaderView, QLabel, QLayout, QLayoutItem, QLineEdit, QMenu, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionFrame, QStyleOptionMenuItem, QStyleOptionViewItem, QTabBar, QToolButton, QWidget
 
 from ui import theme
 
@@ -242,9 +244,14 @@ class FlowLayout(QLayout):
         return y - spacing - rect.y() + margins.bottom() if y > area.y() else margins.top() + margins.bottom()
 
 
+def faint(palette: QPalette) -> QColor:
+    """A cor da linha tenue (BRIEF 22): 10% da cor do texto sobre o fundo, nos dois temas."""
+    back, text = palette.color(QPalette.ColorRole.Window), palette.color(QPalette.ColorRole.WindowText)
+    return QColor.fromRgbF(*(b + (t - b) * 0.10 for b, t in zip(back.getRgbF()[:3], text.getRgbF()[:3])))
+
+
 class FaintLine(QWidget):
-    """Linha tenue de 1 px entre as areas (BRIEF 22): 10% da cor do texto sobre o fundo, nos dois temas; `pad` px
-    vazios em cima e embaixo (alem do espacamento do layout)."""
+    """Linha tenue de 1 px entre as areas (BRIEF 22); `pad` px vazios em cima e embaixo (alem do espacamento do layout)."""
 
     def __init__(self, pad: int = 0, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -252,13 +259,109 @@ class FaintLine(QWidget):
         self.setFixedHeight(1 + 2 * pad)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
-    def color(self) -> QColor:
-        back = self.palette().color(QPalette.ColorRole.Window)
-        text = self.palette().color(QPalette.ColorRole.WindowText)
-        return QColor.fromRgbF(*(b + (t - b) * 0.10 for b, t in zip(back.getRgbF()[:3], text.getRgbF()[:3])))
-
     def paintEvent(self, _event) -> None:  # noqa: N802 (Qt)
-        QPainter(self).fillRect(0, self.pad, self.width(), 1, self.color())
+        QPainter(self).fillRect(0, self.pad, self.width(), 1, faint(self.palette()))
+
+
+def segmented(actions) -> tuple[QWidget, list[QToolButton]]:
+    """Dois botoes de alternar colados, um marcado, como as outras 3: Tabela atual | Todas as tabelas (aba Dados) e
+    Exato | Contem (Pesquisa Avancada). A altura fica com quem chama (a da linha dele)."""
+    pair, buttons = QWidget(), []
+    row = QHBoxLayout(pair)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(0)
+    for action in actions:
+        button = QToolButton()
+        button.setDefaultAction(action)
+        button.setProperty("segment", "last" if buttons else "first")  # theme.SHEET cola os cantos de dentro
+        row.addWidget(button)
+        buttons.append(button)
+    return pair, buttons
+
+
+ICON_BOX, ICON_PEN = 16, 1.5  # px: a caixa das figuras dos icones desenhados (a do X de limpar do Qt) e o traco delas
+
+
+def back_arrow(painter: QPainter) -> None:
+    """A seta curva de voltar (o "desfazer"): a ponta para a esquerda e o arco para a direita e para baixo."""
+    path = QPainterPath(QPointF(6.5, 3))
+    path.lineTo(3.5, 6)
+    path.lineTo(6.5, 9)
+    path.moveTo(3.5, 6)
+    path.lineTo(10, 6)
+    path.arcTo(QRectF(6, 6, 8, 8), 90, -180)
+    path.lineTo(5, 14)
+    painter.drawPath(path)
+
+
+def help_mark(painter: QPainter) -> None:
+    """O ? de ajuda num circulo."""
+    painter.drawEllipse(QRectF(1.5, 1.5, ICON_BOX - 3, ICON_BOX - 3))
+    font = painter.font()
+    font.setPixelSize(ICON_BOX - 5)
+    painter.setFont(font)
+    painter.drawText(QRectF(0, 0, ICON_BOX, ICON_BOX), Qt.AlignmentFlag.AlignCenter, "?")
+
+
+class IconButton(QToolButton):
+    """Botao so com uma figura desenhada, sem moldura (autoRaise): `draw` a faz numa caixa de ICON_BOX px (o tamanho do
+    icone do botao), na cor apagada da dica lida ao pintar (o tema trocado ja vale) e, com o foco, no traco fino
+    (Accent), como o foco do resto da janela. O Tab chega nele; Enter e Espaco clicam."""
+
+    def __init__(self, draw: Callable[[QPainter], None], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.draw = draw
+        self.setAutoRaise(True)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt)
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.click()
+        else:
+            super().keyPressEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt): o fundo da folha (passar o mouse) e a figura no meio
+        super().paintEvent(event)
+        self.paint_figure()
+
+    def paint_figure(self) -> None:
+        role = QPalette.ColorRole.Accent if self.hasFocus() else QPalette.ColorRole.PlaceholderText
+        pen = QPen(self.palette().color(role), ICON_PEN)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(pen)
+        painter.translate((self.width() - ICON_BOX) / 2, (self.height() - ICON_BOX) / 2)
+        self.draw(painter)
+
+
+class EditButton(IconButton):
+    """IconButton dentro de um campo de texto com o X de limpar do Qt: a esquerda do X e do tamanho dele (o addAction do
+    Qt o poria a direita do X: QTBUG-59957); enquanto ele aparece, o texto do campo para antes dele."""
+
+    def __init__(self, draw: Callable[[QPainter], None], edit: QLineEdit) -> None:
+        clear = edit.findChild(QToolButton)  # o X (setClearButtonEnabled antes), o Qt o poe no lugar
+        super().__init__(draw, edit)
+        self.edit, self.clear = edit, clear
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+        clear.installEventFilter(self)
+        self.hide()
+
+    def eventFilter(self, _watched, event) -> bool:  # noqa: N802 (Qt): o X mudou de lugar, este vai junto
+        if event.type() in (QEvent.Type.Move, QEvent.Type.Resize):
+            self._place()
+        return False
+
+    def _place(self) -> None:
+        self.setGeometry(self.clear.geometry().translated(-self.clear.width(), 0))
+
+    def setVisible(self, visible: bool) -> None:  # noqa: N802 (Qt)
+        super().setVisible(visible)
+        self._place()
+        self.edit.setTextMargins(0, 0, self.width() if visible else 0, 0)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 (Qt): so a figura, sem o fundo da folha, como o X
+        self.paint_figure()
 
 
 class TabBar(QTabBar):

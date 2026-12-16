@@ -14,7 +14,7 @@ from shared.i18n import counted, num, tr
 from ui import theme
 from ui.table_model import TableModel
 from ui.top_bar import CONTROL_HEIGHT
-from ui.widgets import FitLabel, FlowLayout
+from ui.widgets import EditButton, FitLabel, FlowLayout, back_arrow, segmented
 
 # linhas carregadas da tabela e do resultado SQL: 50 / 100 / 500 / 1000 / Ajustar a janela nas 4 versoes (a pesquisa
 # e os filtros vao no banco, alem delas; ordenar e medir as colunas rodam na thread da tela sobre as carregadas)
@@ -65,18 +65,14 @@ class DataTab:
         self.search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.search_edit.textChanged.connect(self._search_edited)
         self.search_edit.returnPressed.connect(self._search_now)  # Enter: na hora, sem os 300 ms
-        scope = QWidget()  # dois botoes de alternar juntos, um marcado
+        # pedido 100 (dono 16/12): a seta curva de voltar a lista de Todas as tabelas, dentro da busca a esquerda do X
+        self.found_back: str | None = None  # o termo da lista de onde a tabela aberta veio (_set_back)
+        self.back_button = EditButton(back_arrow, self.search_edit)
+        for apply in (self.back_button.setToolTip, self.back_button.setAccessibleName):
+            self._t(apply, "search.back")
+        self.back_button.clicked.connect(self.back_to_found)
+        scope, self.scope_buttons = segmented(self.scope_actions.values())  # Tabela atual | Todas as tabelas
         self._t(scope.setAccessibleName, "scope.name")
-        scope_row = QHBoxLayout(scope)
-        scope_row.setContentsMargins(0, 0, 0, 0)
-        scope_row.setSpacing(0)
-        self.scope_buttons = []
-        for action in self.scope_actions.values():
-            button = QToolButton()
-            button.setDefaultAction(action)
-            button.setProperty("segment", "last" if self.scope_buttons else "first")  # par colado, como as outras 3
-            scope_row.addWidget(button)
-            self.scope_buttons.append(button)
         # Linhas carregadas da tabela (e do resultado SQL): 50 / 100 / 500 / 1000 / Ajustar a janela; comeca no padrao
         # de Preferencias > Geral
         self.limit_combo = QComboBox()
@@ -252,9 +248,27 @@ class DataTab:
 
     def _search_edited(self) -> None:
         # o termo mudou: a busca em todas as tabelas ainda rodando para na proxima tabela e o resultado dela nao
-        # aparece (chegaria antes dos 300 ms); a nova sai 300 ms depois da ultima tecla
+        # aparece (chegaria antes dos 300 ms); a nova sai 300 ms depois da ultima tecla. Outro termo tira a seta de voltar
         self._found_request += 1
         self.search_timer.start()
+        if self.search_edit.text() != self.found_back:
+            self._set_back(None)
+
+    def _set_back(self, term: str | None) -> None:
+        # pedido 100: a seta de voltar a lista de Todas as tabelas so aparece enquanto a tabela aberta veio dela, em Tabela
+        # atual e com o mesmo termo na caixa; outro termo, outro escopo, outra tabela, outro arquivo, F5 ou Fechar a tiram
+        self.found_back = term
+        self.back_button.setVisible(term is not None)
+
+    def back_to_found(self) -> None:
+        """A seta de voltar (pedido 100): Todas as tabelas, a caixa com o termo da lista e a lista de novo (pesquisada
+        outra vez no banco: o mesmo resultado)."""
+        term = self.found_back or ""
+        if self.back_button.hasFocus():
+            self.search_edit.setFocus()  # a seta some: o foco fica na busca, nao pula para longe
+        self.scope_actions["all"].setChecked(True)
+        self.search_edit.setText(term)
+        self._scope_changed()
 
     def _search_now(self) -> None:
         """Pesquisa da aba Data (300 ms depois da ultima tecla, ou ao trocar o escopo): na tabela aberta, no banco
@@ -277,6 +291,7 @@ class DataTab:
     def _scope_changed(self) -> None:
         # Tabela atual | Todas as tabelas (e o escopo padrao): com a busca vazia a grade e a mesma nos dois, a pagina
         # fica e nada recarrega (a digitacao agendada continua); com termo, outra pesquisa (pagina 1), igual nas 4
+        self._set_back(None)
         self._show_search_hint()
         if self.search_edit.text().split():
             self._search_now()
@@ -313,7 +328,7 @@ class DataTab:
 
     def open_found_table(self, item: QListWidgetItem) -> None:
         # a tabela escolhida abre na aba Data com a mesma pesquisa e sem filtros por valor (a grade mostra o numero
-        # listado, igual nas 4 versoes); o escopo volta para esta tabela
+        # listado, igual nas 4 versoes); o escopo volta para esta tabela, com a seta de voltar a lista (pedido 100)
         self.scope_actions["table"].setChecked(True)
         self.filters.clear()
         self._refresh_filter_bar()
@@ -321,6 +336,7 @@ class DataTab:
         if found is not None:
             self.table_list.setCurrentItem(found)
         self._search_now()
+        self._set_back(self.search_edit.text())
 
     def on_table_selected(self, table_name: str):
         # Chamado quando usuario seleciona tabela na lista
@@ -329,6 +345,7 @@ class DataTab:
             return
 
         if table_name != self.view_table:
+            self._set_back(None)  # outra tabela: a aberta nao veio mais da lista de Todas as tabelas (pedido 100)
             shown = self.loaded_table[0] if self.loaded_table else None
             if self.view_table is not None and self.view_table == shown:  # saindo da tabela da grade: guardada
                 self.left_view = (shown, list(self.filters), set(self.hidden_columns), self.data_sort,
@@ -432,6 +449,7 @@ class DataTab:
             shown = self.loaded_table[0] if self.loaded_table else None
             self.view_table = shown
             if shown is None or failed != shown:
+                self._set_back(None)  # a tabela da lista nao abriu: a da grade nao veio dela (pedido 100)
                 back = self.left_view if self.left_view and self.left_view[0] == shown else (None, [], set(), None, False, 0)
                 _, filters, hidden, self.data_sort, only_marked, self.page_offset = back
                 self.filters[:] = filters

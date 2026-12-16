@@ -147,7 +147,8 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         # Ordem do Tab: filtro de tabelas, lista, busca, dados
         QWidget.setTabOrder(self.table_filter, self.table_list)
         QWidget.setTabOrder(self.table_list, self.search_edit)
-        QWidget.setTabOrder(self.search_edit, self.data_table.horizontalHeader())  # o titulo (Enter ordena), depois as celulas
+        QWidget.setTabOrder(self.search_edit, self.back_button)  # a seta de voltar a lista (pedido 100), quando aparece
+        QWidget.setTabOrder(self.back_button, self.data_table.horizontalHeader())  # o titulo (Enter ordena), depois as celulas
         QWidget.setTabOrder(self.data_table.horizontalHeader(), self.data_table)
 
     def _t(self, apply: Callable[[str], object], key: str, plain: bool = False) -> None:

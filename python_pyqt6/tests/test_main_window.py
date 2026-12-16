@@ -55,7 +55,7 @@ def test_with_no_database_the_enabled_items_are_those_of_tauri(qtbot) -> None:
         "Settings > Theme > Dark", "Settings > Language", "Settings > Language > English",
         "Settings > Language > Português (Brasil)", "Settings > Language > Español", "Settings > Default search scope",
         "Settings > Default search scope > Current table", "Settings > Default search scope > All tables",
-        "Settings > Term matching", "Settings > Term matching > Whole value", "Settings > Term matching > Contains",
+        "Settings > Term matching", "Settings > Term matching > Exact", "Settings > Term matching > Contains",
         "Settings > Show NULL", "Settings > Preferences...", "Help", "Help > About mdb2sql"]
     assert win.open_button.isEnabled() and not win.export_button.isEnabled()
 
@@ -571,7 +571,7 @@ def test_menu_tree_is_the_same_in_the_four_versions(window: MainWindow) -> None:
         "Favorite or unfavorite table Ctrl+D", "-", "Run SQL Ctrl+Enter", "Templates...", "Search terms Enter", "-", "Log"]
     assert _tree(_menu(window, "&Settings")) == [
         ("Theme", ["System", "Light", "Dark"]), ("Language", ["English", "Português (Brasil)", "Español"]),
-        ("Default search scope", ["Current table", "All tables"]), ("Term matching", ["Whole value", "Contains"]),
+        ("Default search scope", ["Current table", "All tables"]), ("Term matching", ["Exact", "Contains"]),
         "Show NULL", "-", "Preferences..."]
     assert _tree(_menu(window, "&Help")) == ["About mdb2sql"]
     # sai o "Painel de tabelas" (Ctrl+B) e o X do painel: ele nao fecha
@@ -615,14 +615,14 @@ def test_terms_tab_is_called_advanced_search_in_every_language(window: MainWindo
 
 
 def test_terms_label_and_background_text(window: MainWindow) -> None:
-    # BRIEF 22: rotulo acima da caixa (a linha inteira e o termo) e o exemplo com um termo com espacos
+    # BRIEF 22: rotulo acima da caixa; pedido 102 (dono 16/12): "Termos para pesquisa" e, na caixa vazia, a regra de cada
+    # modo com os exemplos (dados iguais nos 3 idiomas) no lugar do placeholder
     window.set_language("pt_BR")
-    assert window.terms_label.text() == "Termos de pesquisa (um por linha; Enter pesquisa, Ctrl+Enter quebra linha):"
-    assert window.terms_edit.placeholderText().split("\n") == [
-        "Cole do Excel ou digite um por linha (busca qualquer termo em todas as colunas):", "ABC-123", "Maria Silva",
-        "1045,50"]
+    assert window.terms_label.text() == "Termos para pesquisa"
+    assert [rule for rule, _rows in window.terms_hint.blocks()] == [
+        "Exato: um termo por linha; acha a célula inteira igual ao termo", "Contém: um termo por linha; acha a célula que contém o termo"]
     window.set_language("en")
-    assert window.terms_edit.placeholderText().split("\n")[1:] == ["ABC-123", "Jane Smith", "1045.50"]
+    assert [row[0] for _rule, rows in window.terms_hint.blocks() for row in rows] == ["ABC-123", "ação", "1045,50", "ABC", "ação", "45,5"]
     # dono 13/12: pesquisa, achou e nao achou em partes iguais, crescem juntas com a janela, 80 px no minimo; a
     # divisoria passa altura de uma para a vizinha e para nos 80 px
     from PyQt6.QtCore import QPoint
@@ -667,7 +667,7 @@ def test_advanced_search_layout(qtbot, window: MainWindow) -> None:
     def pos(widget):
         return widget.mapTo(page, widget.rect().topLeft())
 
-    assert window.terms_count.text() == "3 input lines · Whole value · All tables"
+    assert window.terms_count.text() == "3 input lines · Exact · All tables"
     top = [window.terms_count, window.terms_clear_button, window.terms_run_button]
     assert [w.text() for w in top[1:]] == ["Clear", "Search"]
     assert [pos(w).x() for w in top] == sorted(pos(w).x() for w in top)
@@ -680,7 +680,7 @@ def test_advanced_search_layout(qtbot, window: MainWindow) -> None:
              window.not_found_edit, window.not_found_copy]
     assert [pos(w).y() for w in order] == sorted(pos(w).y() for w in order)
     assert pos(window.not_found_copy).x() > pos(window.not_found_edit).x() + window.not_found_edit.width() // 2
-    assert not [b for b in page.findChildren(QToolButton) if b.isVisible()]  # sai Valor inteiro | Contem etc.
+    assert [b for b in page.findChildren(QToolButton) if b.isVisible()] == [*window.match_buttons, window.terms_help_button]  # pedido 102: so Exato | Contem e o ?
     assert type(window.terms_summary.parentWidget()) is QWidget  # sem moldura em volta do resultado
     assert len([line for line in page.findChildren(FaintLine) if line.isVisible()]) == 2
     buttons = [b for b in page.findChildren(QPushButton) if b.isVisible()] + [window.open_button, window.export_button]
@@ -712,8 +712,9 @@ def test_top_strip_has_the_mockup_v8_positions(window: MainWindow) -> None:
     assert (x(window.table_list), window.table_list.width(), x(window.not_found_edit) - x(window.table_list) - window.table_list.width()) == (16, 262, 16)
     tabs = window.tabs.tabBar()
     assert box(tabs)[0] == 82 and {tabs.tabRect(i).height() for i in range(tabs.count())} == {33}  # dono 10/12: 4 px (eram 8)
-    assert box(window.terms_label) == (130, 20)
-    assert (box(window.terms_edit)[0], window.terms_edit.height()) == (156, window.not_found_edit.height())  # dono 13/12: partes iguais
+    # pedido 102: a linha do rotulo tem o Exato | Contem de 29 px, com o rotulo no meio dela; a caixa 6 px abaixo
+    assert (box(window.match_buttons[0]), box(window.terms_label)[0] + window.terms_label.height() // 2) == ((130, 29), 130 + 29 // 2)
+    assert (box(window.terms_edit)[0], window.terms_edit.height()) == (165, window.not_found_edit.height())  # dono 13/12: partes iguais
 
 
 def test_the_four_tabs_start_16_px_after_the_list_and_end_at_the_side(qtbot, people_db: Path, real_font) -> None:
@@ -752,7 +753,7 @@ def test_terms_box_keys_zero_lines_and_clear(qtbot, window: MainWindow, monkeypa
     runs = []
     monkeypatch.setattr(window, "run_terms", lambda: runs.append(1))
     window.tabs.setCurrentWidget(window.terms_page)
-    assert window.terms_count.text() == "0 input lines · Whole value · All tables" and not window.terms_clear_button.isEnabled()
+    assert window.terms_count.text() == "0 input lines · Exact · All tables" and not window.terms_clear_button.isEnabled()
     window.terms_edit.setFocus()
     for done, modifier in enumerate((Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier)):
         window.terms_edit.setPlainText("a")
@@ -763,7 +764,7 @@ def test_terms_box_keys_zero_lines_and_clear(qtbot, window: MainWindow, monkeypa
         QTest.keyClick(window.terms_edit, Qt.Key.Key_Return)
         assert len(runs) == done + 1 and window.terms_edit.toPlainText() == "a\n"
     assert QApplication.keyboardModifiers() == Qt.KeyboardModifier.NoModifier
-    assert window.terms_count.text() == "1 input line · Whole value · All tables"  # a quebra no fim nao abre linha (como a colagem do Excel)
+    assert window.terms_count.text() == "1 input line · Exact · All tables"  # a quebra no fim nao abre linha (como a colagem do Excel)
     window.terms_result = {"hits": [("people", {0: 1})], "terms": ["a"], "rows": {"people": 1}}
     window._update_export_actions()
     assert all(b.isEnabled() for b in (window.terms_export_button, window.terms_copy_rows_button, window.terms_save_button))
@@ -873,7 +874,7 @@ def test_terms_preferences_apply_to_this_run_only(qtbot, window: MainWindow) -> 
 
     window.terms_edit.setPlainText("a\n - \n\nb")
     # as linhas da caixa (BRIEF 22), com as Preferencias padrao; ao lado, o modo ativo (1.5.0)
-    assert window.terms_count.text() == "4 input lines · Whole value · All tables"
+    assert window.terms_count.text() == "4 input lines · Exact · All tables"
     window.show_terms_preferences()
     box = window.findChild(TermsPreferences)
     assert box.options.values() == {"match": "whole", "scope": "all", "ignore_blank": True, "ignore_dash": True}
@@ -887,6 +888,91 @@ def test_terms_preferences_apply_to_this_run_only(qtbot, window: MainWindow) -> 
     assert window.terms_count.text() == "4 input lines · Contains · Current table"
     assert window._terms() == (["a", "-", "", "b"], 0)
     assert QSettings().value("terms_match", "whole") == "whole" and QSettings().value("terms_ignore_dash") is None
+
+
+def test_advanced_search_label_line_has_the_mode_selector_the_help_and_the_question_dialog(qtbot, window: MainWindow) -> None:
+    # pedido 102 (dono 16/12): "Termos para pesquisa" [Exato | Contem] ... "Um termo por linha; Ctrl+Enter nova linha" [?],
+    # nos 3 idiomas; o seletor e as Preferencias desta pesquisa mudam o mesmo modo; o ? (clique, ou Tab e Enter) abre o
+    # dialogo "Como a pesquisa compara" e o Esc fecha
+    from PyQt6.QtCore import QPoint
+    from PyQt6.QtTest import QTest
+    from ui.dialogs import SearchHelp, TermsPreferences
+
+    for code, texts in (("pt_BR", ["Termos para pesquisa", "Exato", "Contém", "Um termo por linha; Ctrl+Enter nova linha", "Como a pesquisa compara"]),
+                        ("es", ["Términos de búsqueda", "Exacto", "Contiene", "Un término por línea; Ctrl+Enter nueva línea", "Cómo compara la búsqueda"]),
+                        ("en", ["Search terms", "Exact", "Contains", "One term per line; Ctrl+Enter new line", "How the search compares"])):
+        window.set_language(code)
+        assert [window.terms_label.text(), *(b.text() for b in window.match_buttons), window.terms_help.text(), window.terms_help_button.toolTip()] == texts
+    assert {b.toolTip() for b in window.match_buttons} == {tr("terms.match_tip")} and tr("terms.match_tip").startswith("Exact: the whole cell")
+    window.match_buttons[1].click()
+    assert window.terms_options()["match"] == "contains" and window.terms_count.text() == "0 input lines · Contains · All tables"
+    window.show_terms_preferences()
+    box = window.findChild(TermsPreferences)
+    assert box.options.match["contains"].isChecked()
+    box.options.match["whole"].setChecked(True)
+    box.accept()
+    assert window.match_buttons[0].isChecked() and not window.match_buttons[1].isChecked()
+    window.tabs.setCurrentWidget(window.terms_page)
+    for open_it in (window.terms_help_button.click, lambda: QTest.keyClick(window.terms_help_button, Qt.Key.Key_Return)):
+        window.match_buttons[1].setFocus()
+        QTest.keyClick(window.match_buttons[1], Qt.Key.Key_Tab)
+        assert QApplication.focusWidget() is window.terms_help_button
+        before = set(window.findChildren(SearchHelp))
+        open_it()
+        (shown,) = set(window.findChildren(SearchHelp)) - before
+        assert shown.isVisible() and shown.windowTitle() == "How the search compares"
+        QTest.keyClick(shown, Qt.Key.Key_Escape)
+        assert not shown.isVisible()
+    theme.apply(False)  # o ? na cor da dica, sobre o fundo da aba (a 1a versao vinha num quadrado preto)
+    window.match_buttons[0].setFocus()
+    QApplication.processEvents()
+    page, at, colors = window.terms_page.grab().toImage(), window.terms_help_button.parentWidget().mapTo(window.terms_page, window.terms_help_button.pos()), theme.COLORS[False]
+    inks = [page.pixelColor(at + QPoint(x, y)) for x in range(window.terms_help_button.width()) for y in range(window.terms_help_button.height())]
+    assert (inks[0].name(), QColor(colors["muted"]).lightness() <= min(c.lightness() for c in inks) < QColor(colors["bg"]).lightness()) == (colors["bg"], True)
+
+
+def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot, window: MainWindow) -> None:
+    # pedido 102: na caixa vazia, um bloco por modo (a regra e 3 exemplos), o do modo escolhido em cima, na cor da dica e
+    # com a moldura da linha tenue; some com texto e nao recebe o mouse (o clique vai para a caixa)
+    from ui.widgets import faint
+
+    theme.apply(False)  # as cores do app (o theme_untouched devolve as de antes)
+    window.resize(1280, 800)
+    window.tabs.setCurrentWidget(window.terms_page)
+    QApplication.processEvents()
+    hint, viewport = window.terms_hint, window.terms_edit.viewport()
+    assert hint.isVisible() and hint.size() == viewport.size() and viewport.childAt(20, 20) is None
+    assert hint.blocks()[0] == ("Exact: one term per line; finds the cell equal to the whole term", [
+        ("ABC-123", "finds: ABC-123, abc-123", "does not find: ABC-1234"), ("ação", "finds: Ação, ACAO", "does not find: reação"),
+        ("1045,50", "finds: 1045,50, 1045.5", "does not find: 1045,5 (text)")])
+    edge = round(window.terms_edit.document().documentMargin())
+    image = viewport.grab().toImage()
+    assert image.pixelColor(edge, edge + 10).name() == faint(hint.palette()).name()  # a moldura, na linha tenue
+    texts = {image.pixelColor(x, y).name() for x in range(edge, edge + 300) for y in range(edge, edge + 30)}
+    assert theme.COLORS[False]["muted"] in texts  # o texto, na cor da dica (PlaceholderText)
+    window.match_buttons[1].click()
+    assert hint.blocks()[0][0].startswith("Contains:") and hint.blocks()[1][0].startswith("Exact:")
+    window.terms_edit.setPlainText("x")
+    assert not hint.isVisible()
+    window.terms_edit.clear()
+    assert hint.isVisible()
+
+
+def test_terms_summary_ends_with_the_mode_of_its_search(qtbot, window: MainWindow) -> None:
+    # pedido 98 b (dono 16/12): "... (Exato)" ou "... (Contem)", o modo da pesquisa que deu o resultado (nao o marcado
+    # agora); com Tabela atual, depois do "(so em TABELA)"
+    def run() -> str:
+        window.run_terms()
+        qtbot.waitUntil(lambda: window._job is None and window._busy == 0 and window.terms_result is not None, timeout=30000)
+        return window.terms_summary.text()
+
+    window.terms_edit.setPlainText("Ana\nbru")
+    assert run() == "1 of 2 terms found: 1 row in 1 table (Exact)"
+    window.match_buttons[1].click()
+    assert window.terms_summary.text().endswith("(Exact)")
+    assert run() == "2 of 2 terms found: 2 rows in 1 table (Contains)"
+    window.terms_scope_actions["table"].setChecked(True)
+    assert run() == "0 of 2 terms found: 0 rows in 0 tables (only in empty_table) (Contains)"
 
 
 def test_settings_preferences_save_the_defaults_and_apply_them(qtbot, window: MainWindow) -> None:
@@ -1295,6 +1381,44 @@ def test_opening_a_found_table_clears_its_value_filters(qtbot, window: MainWindo
 
     assert window.filters == [] and _chips(window) == [] and window.filters_bar.isHidden()
     assert window.matched_rows == 1 and _column(window, 1) == ["Ana"]
+
+
+def test_back_arrow_in_the_search_returns_to_the_all_tables_list(qtbot, window: MainWindow) -> None:
+    # pedido 100 (dono 16/12): a tabela aberta da lista de Todas as tabelas ganha a seta curva de voltar dentro da busca, a
+    # esquerda do X e do tamanho dele; clique (ou Tab e Enter): Todas as tabelas, o mesmo termo e a lista de antes. Outro
+    # termo, outro escopo, F5 ou Fechar a tiram
+    from PyQt6.QtTest import QTest
+    from PyQt6.QtWidgets import QToolButton
+
+    back = window.back_button
+
+    def open_from_list() -> None:
+        window.scope_actions["all"].trigger()
+        window.search_edit.setText("ANA")
+        qtbot.waitUntil(lambda: window.found_list.count() == 1 and window._busy == 0, timeout=30000)
+        assert not back.isVisible()
+        window.found_list.itemClicked.emit(window.found_list.item(0))
+        qtbot.waitUntil(lambda: window.loaded_table[0] == "people" and window._busy == 0, timeout=30000)
+        assert back.isVisible() and window.scope_actions["table"].isChecked() and window.search_edit.text() == "ANA"
+
+    open_from_list()
+    clear = next(b for b in window.search_edit.findChildren(QToolButton) if b is not back)
+    assert (back.geometry().right() < clear.x(), back.size(), back.toolTip()) == (True, clear.size(), "Back to the list of all tables")
+    window.search_edit.setFocus()
+    QTest.keyClick(window.search_edit, Qt.Key.Key_Tab)
+    assert QApplication.focusWidget() is back
+    QTest.keyClick(back, Qt.Key.Key_Return)
+    qtbot.waitUntil(lambda: window.found_list.count() == 1 and window._busy == 0, timeout=30000)
+    assert (window.scope_actions["all"].isChecked(), window.data_stack.currentWidget(), window.search_edit.text(), back.isVisible()) == (True, window.found_list, "ANA", False)
+    window.found_list.itemClicked.emit(window.found_list.item(0))
+    qtbot.waitUntil(lambda: window.loaded_table[0] == "people" and window._busy == 0 and back.isVisible(), timeout=30000)
+    back.click()
+    qtbot.waitUntil(lambda: window.data_stack.currentWidget() is window.found_list and window.found_list.count() == 1, timeout=30000)
+    for leave in (lambda: window.search_edit.setText("ANAX"), window.scope_actions["all"].trigger, window.reload_action.trigger,
+                  window.close_db_action.trigger):
+        open_from_list()
+        leave()
+        qtbot.waitUntil(lambda: not back.isVisible() and window._busy == 0 and window._opening is None, timeout=30000)
 
 
 def test_show_null_setting(qtbot, window: MainWindow) -> None:
@@ -1946,16 +2070,16 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
         qtbot.keyClick(win.path_edit, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
     assert not win.run_sql_action.isEnabled() and not win.run_terms_action.isEnabled()  # caixa vazia
     win.terms_edit.setPlainText("PNTNAM\nu9a\n\n turbina cgi \nU9A\n")
-    assert win.terms_count.text() == "5 input lines · Whole value · All tables"  # as linhas da caixa, a em branco e a repetida incluidas (BRIEF 22)
+    assert win.terms_count.text() == "5 input lines · Exact · All tables"  # as linhas da caixa, a em branco e a repetida incluidas (BRIEF 22)
     assert win.run_terms_action.isEnabled() and win.terms_run_button.isEnabled()
-    assert win.match_actions["whole"].isChecked() and win.match_actions["whole"].toolTip().startswith("Whole value:")
+    assert win.match_actions["whole"].isChecked() and win.match_actions["whole"].toolTip().startswith("Exact:")
     win.terms_scope_actions["all"].trigger()
     win.run_terms_action.trigger()
     qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and win.terms_model.rowCount() > 0, timeout=30000)
 
     # cada linha achada conta uma vez (a 242 achada por u9a e por turbina cgi: uma linha so)
     assert [win.terms_found.item(i).text() for i in range(win.terms_found.count())] == ["other (1)", "pts (3)"]
-    assert win.terms_summary.text() == "2 of 3 terms found: 4 rows in 2 tables"
+    assert win.terms_summary.text() == "2 of 3 terms found: 4 rows in 2 tables (Exact)"
     assert win.not_found_title.text() == "Not found (1)" and win.not_found_edit.toPlainText() == "PNTNAM"
     assert win.not_found_edit.focusPolicy() == Qt.FocusPolicy.StrongFocus  # com dados: selecionavel e copiavel (dono 13/12)
     assert win.terms_found.currentRow() == 0 and win.terms_model.columns == ["txt"]  # a primeira escolhida
@@ -2032,7 +2156,7 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
     win.terms_edit.setPlainText("cgs")
     win.run_terms_action.trigger()
     qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and win.terms_result is not None, timeout=30000)
-    assert win.terms_summary.text() == "1 of 1 term found: 2 rows in 1 table"
+    assert win.terms_summary.text() == "1 of 1 term found: 2 rows in 1 table (Contains)"
     assert win.not_found_title.text() == "Not found (0)" and win.not_found_edit.toPlainText() == ""
     # outro arquivo: o resultado sai, a lista colada fica
     win.open_database(db_file)
@@ -2089,12 +2213,12 @@ def test_advanced_search_starts_in_all_tables_whatever_the_data_tab_scope(qtbot,
     win.terms_run_button.click()
     qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and win.terms_result is not None, timeout=30000)
     assert [(t, sum(c.values())) for t, c in win.terms_result["hits"]] == [("soeqid", 2), ("sostat", 2)]
-    assert win.terms_summary.text() == "2 of 2 terms found: 4 rows in 2 tables"
+    assert win.terms_summary.text() == "2 of 2 terms found: 4 rows in 2 tables (Exact)"
     # Tabela atual: o resumo diz onde pesquisou
     win.terms_scope_actions["table"].trigger()
     win.terms_run_button.click()
     qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and win.terms_result is not None, timeout=30000)
-    assert win.terms_summary.text() == "0 of 2 terms found: 0 rows in 0 tables (only in accu)"
+    assert win.terms_summary.text() == "0 of 2 terms found: 0 rows in 0 tables (only in accu) (Exact)"
 
 
 def test_export_of_a_subset_asks_whole_table_or_found_rows(qtbot, window: MainWindow, people_db: Path, monkeypatch) -> None:
