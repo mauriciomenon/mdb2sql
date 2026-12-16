@@ -72,7 +72,7 @@ test('dialog buttons never shrink and the question box grows to fit them', () =>
   // o texto quebra em 460 px (como o Python, PY-D1): so a linha de botoes alarga a caixa; 460 px de conteudo no minimo
   // (content-box: + 48 de margem + 2 de borda = 32 px de folga ate a janela)
   // decisao 15 do padrao (01/12): 20 px de margem nas 4 bordas, os botoes a 20 px do canto de baixo a direita
-  assert.match(rule(css('./Dialogs.svelte'), 'dialog') + rule(css('./SqlTab.svelte'), '.sql textarea'), /padding: 20px;[^]*min-height: 90px;/); // e a caixa do SQL: 90 + 2 x 4 + 2 = 100 px nas 4 (19 x 1)
+  assert.match(rule(css('./Dialogs.svelte'), 'dialog') + rule(css('./SqlTab.svelte'), '.sql textarea'), /--dialog-edge: 20px;[^]*padding: var\(--dialog-edge\);[^]*min-height: 90px;/); // e a caixa do SQL: 90 + 2 x 4 + 2 = 100 px nas 4 (19 x 1); a margem com nome (pedido 108: a faixa a usa)
   assert.match(app, /\n {2}dialog\.ask \{\s*position: relative;\s*width: max-content;\s*min-width: 460px;\s*max-width: calc\(100vw - 74px\);\s*\}/);
   assert.match(app, /\n {2}dialog\.ask p \{\s*max-width: 460px;\s*margin-top: 6px;\s*\}/);
   assert.match(app, /\n {2}dialog\.ask \.actions \{\s*flex-wrap: wrap;\s*justify-content: flex-end;\s*margin-top: 14px;/);
@@ -382,7 +382,8 @@ test('structure caps: source total, test total and the two main files', () => {
   // e o ? no traco fino com o mouse em cima, como Python e Go (dialogs.browser.spec.js: 4, e esta linha)
   // e o cubic 4950205979 (Linhas que volta recarrega a grade da Pesquisa Avancada: 3 no fonte, 19 no teste e esta linha)
   // e o 4950205964 (a tabela da lista que falha ao abrir volta a lista, sem a seta: 5 no fonte, 32 no teste e esta linha)
-  const MORE = { source: 330 + 3 + 5, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 };
+  // e o pedido 108 do dono 16/12 (a faixa de titulo das caixas, sem ela nas perguntas ao sair: 54 no fonte, 101 nos testes e esta linha)
+  const MORE = { source: 330 + 3 + 5 + 54, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 102 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

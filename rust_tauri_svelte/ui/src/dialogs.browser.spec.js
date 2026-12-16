@@ -3,7 +3,7 @@
 // app: 8; decisao 15 do PADRAO_DIALOGOS_141.md) e os botoes de uma linha do mesmo tamanho. O jsdom nao mede; o
 // comportamento das caixas esta no app.spec.js
 import { flushSync, mount, unmount } from 'svelte';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { afterEach, expect, test, vi } from 'vitest';
 import { translator } from './i18n.js';
 import './app.css'; // o estilo comum, como no main.js (sem ele os botoes tinham a fonte e a altura do navegador)
@@ -66,13 +66,51 @@ async function openApp(lang, extra = {}) {
   await until(() => document.querySelector('td[data-c]'));
 }
 
-// o que o dialog_check.py acusa numa caixa aberta (vazio = tudo certo)
+// dono 16/12 (pedido 108, opcao 1 do questionario): a faixa de titulo de uma janela; o que ela acusa (vazio = certo):
+// 32 px com a linha de baixo, de borda a borda, no fundo da janela, a linha de 1 px na cor da borda da caixa; o titulo a
+// 20 px da esquerda e o X (8 a 11 px da direita) no meio da faixa; a 1a linha do corpo 16 px abaixo da linha. As duas
+// perguntas ao sair nao tem faixa nem titulo (dono): a frase a 20 px do alto, numa linha so, e o X no canto (8 a 11 px)
+const STRIP = { height: 32, title: 20, body: 16 };
+function strip(box) {
+  const b = box.getBoundingClientRect();
+  const title = box.querySelector('h2');
+  const x = box.querySelector('.dialog-x')?.getBoundingClientRect();
+  const fails = (checks) => Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
+  if (box.matches('.exit')) {
+    const p = box.querySelector('p').getBoundingClientRect();
+    const corner = !x || [x.top - b.top, b.right - x.right].every((gap) => gap >= 8 && gap <= 11);
+    return fails({ 'SAIR COM TITULO': !title.checkVisibility(), 'SAIR: FRASE FORA DOS 20 PX DO ALTO OU EM 2 LINHAS': Math.round(p.top - b.top - 1) === 20 && p.height < 25, 'SAIR: X FORA DO CANTO': corner });
+  }
+  const s = title.getBoundingClientRect();
+  const look = getComputedStyle(title);
+  const range = document.createRange();
+  range.selectNodeContents(title);
+  const text = range.getBoundingClientRect();
+  const line = s.bottom - 1;
+  const middle = (r) => r.top >= s.top && r.bottom <= line && Math.abs(r.top + r.bottom - s.top - line) <= 2;
+  const shown = [...box.querySelectorAll('p, label, legend, input, button, progress, img, table, a')].filter((el) => el !== title && !el.classList.contains('dialog-x') && el.getBoundingClientRect().height && el.checkVisibility({ visibilityProperty: true }));
+  const body = Math.min(...shown.map((el) => el.getBoundingClientRect().top));
+  return fails({
+    'FAIXA SEM 32 PX DE BORDA A BORDA': Math.round(s.height) === STRIP.height && Math.round(s.top - b.top) === 1 && Math.round(b.width - s.width) === 2,
+    'FAIXA SEM O FUNDO DA JANELA': look.backgroundColor === getComputedStyle(document.body).backgroundColor,
+    'FAIXA SEM A LINHA DE BAIXO': look.borderBottom === `1px solid ${getComputedStyle(box).borderTopColor}`,
+    'TITULO FORA DOS 20 PX DA ESQUERDA': Math.round(text.left - s.left) === STRIP.title,
+    'TITULO FORA DO MEIO DA FAIXA': middle(text),
+    'X FORA DA FAIXA': !x || (middle(x) && b.right - x.right >= 8 && b.right - x.right <= 11),
+    [`CORPO A ${Math.round(body - s.bottom)} PX DA LINHA`]: Math.round(body - s.bottom) === STRIP.body,
+  });
+}
+
+// o que o dialog_check.py acusa numa caixa aberta (vazio = tudo certo); a faixa de titulo (pedido 108) por strip
 function problems(box) {
   const b = box.getBoundingClientRect();
   const found = [];
+  const title = box.querySelector('h2');
+  const bar = title?.checkVisibility(); // o titulo e o X na faixa: a margem deles e a da faixa (strip)
   for (const el of box.querySelectorAll('h2, p, label, legend, input, button, a, progress, .column-list')) {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height || !el.checkVisibility({ visibilityProperty: true }) || el.closest('.column-list') !== el && el.closest('.column-list')) continue;
+    if (bar && (el === title || el.classList.contains('dialog-x'))) continue;
     const name = `${el.tagName} "${text(el).slice(0, 30)}"`;
     if (r.left < b.left - 1 || r.top < b.top - 1 || r.right > b.right + 1 || r.bottom > b.bottom + 1) found.push(`FORA DA CAIXA: ${name}`);
     const gap = Math.min(r.left - b.left, r.top - b.top, b.right - r.right, b.bottom - r.bottom);
@@ -86,7 +124,7 @@ function problems(box) {
     const tall = row.map((el) => el.getBoundingClientRect().height).find((h) => Math.abs(h - 29) > 0.5);
     if (tall) found.push(`ALTURA ${tall} px (29)`);
   }
-  return found;
+  return [...found, ...strip(box)];
 }
 
 // a pergunta de exportar com 1.234.567 linhas encontradas (o caso do dono): na janela de 1280 e na de 720 px
@@ -298,7 +336,7 @@ test('every other dialog keeps 20 px from its borders and same-size buttons in a
   await openApp('en', { get_table_schema: schema, startup_path: () => 'C:\\db\\x.accdb', load_database: ({ dbPath }) => ({ tables: ['ALPHA'], path: dbPath, file: dbPath, source: 'Access ODBC', converted: true, beside: null }) });
   key('q', true);
   await check('exit', 'ask');
-  expect([...['outlineStyle', 'borderTopColor', 'borderTopWidth'].map((k) => getComputedStyle(document.activeElement)[k]), ...['width', 'height'].map((k) => Math.round(open('ask').getBoundingClientRect()[k]))]).toEqual(['none', 'rgb(93, 103, 120)', '1px', 580, 130]), press(t('common.back'), open('ask')); // dono 14/12: o padrao sem anel, so a propria borda no apagado #5d6778; a caixa de sair 580 px (13/12)
+  expect([...['outlineStyle', 'borderTopColor', 'borderTopWidth'].map((k) => getComputedStyle(document.activeElement)[k]), ...['width', 'height'].map((k) => Math.round(open('ask').getBoundingClientRect()[k]))]).toEqual(['none', 'rgb(93, 103, 120)', '1px', 580, 105]), press(t('common.back'), open('ask')); // dono 14/12: o padrao sem anel, so a propria borda no apagado #5d6778; a caixa de sair 580 px (13/12); 105 de altura sem o titulo (dono 16/12, pedido 108; eram 130)
   pick('menu.settings', 'settings.preferences');
   await check('preferences, General', 'prefs');
   press(t('tabs.terms'), open('prefs'));
@@ -334,6 +372,69 @@ test('the exit question stays inside a narrow window', async () => {
   await until(() => open('ask'));
   const box = open('ask').getBoundingClientRect();
   expect([box.left >= 0, box.right <= innerWidth, problems(open('ask'))]).toEqual([true, true, []]);
+});
+
+// dono 16/12 (pedido 108, opcao 1 do questionario): a faixa de titulo em toda caixa propria, nos 2 temas (strip): o aviso
+// de modo de tela, as duas Preferencias, Sobre, Colunas, Como a pesquisa compara, a pergunta de exportar e o progresso;
+// as duas perguntas ao sair sem faixa e sem titulo, so a frase e os botoes, com o titulo de antes como o nome da caixa
+// (o leitor de tela o le)
+test('request 108: every own dialog has the title strip of a window in both themes; the exit questions have none', async () => {
+  await page.viewport(1280, 800);
+  const seen = {};
+  const named = (key) => page.getByRole('dialog', { name: t(key), exact: true }).query() === open('ask');
+  const x11 = () => ({ missing: 'no_server', display: ':0', distro: 'Debian', command: 'sudo apt install xwayland', link: 'https://example.org/x11' });
+  try {
+    for (const theme of ['light', 'dark']) {
+      await cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      await openApp('en', { display_warning: x11, startup_path: () => 'C:\\db\\x.accdb', load_database: ({ dbPath }) => ({ tables: ['ALPHA'], path: dbPath, file: dbPath, source: 'Access ODBC', converted: true, beside: null }) });
+      const check = async (name, cls) => {
+        await until(() => open(cls));
+        seen[`${theme} ${name}`] = strip(open(cls));
+      };
+      await check('display', 'x11');
+      open('x11').close();
+      key('q', true);
+      await check('exit', 'ask');
+      seen[`${theme} exit name`] = named('convert.title');
+      press(t('common.back'), open('ask'));
+      pick('menu.settings', 'settings.preferences');
+      await check('preferences, General', 'prefs');
+      press(t('tabs.terms'), open('prefs'));
+      await check('preferences, Advanced Search', 'prefs');
+      press(t('common.cancel'), open('prefs').querySelector('.actions'));
+      pick('menu.help', 'help.about');
+      await check('about', 'about');
+      open('about').close();
+      press(t('columns.button'));
+      await check('columns', 'columns');
+      open('columns').close();
+      press(t('tabs.terms'), document.querySelector('[role="tablist"]'));
+      press(t('terms.preferences'));
+      await check('preferences of this search', 'prefs');
+      open('prefs').close();
+      document.querySelector('.terms-how').click();
+      await check('how', 'how');
+      open('how').close();
+      press(t('tabs.data'), document.querySelector('[role="tablist"]'));
+      await frame();
+      const search = document.querySelector(`input[aria-label="${t('search.label')}"]`);
+      search.value = '7';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      pick('menu.file', 'file.export', 'export.table', 'format.csv');
+      await check('export question', 'ask');
+      press(t('export.wholeTable'), open('ask'));
+      await check('progress', 'progress');
+      key('q', true);
+      await check('export running', 'ask');
+      seen[`${theme} export running name`] = named('exportRun.title');
+      close();
+    }
+  } finally {
+    // os outros testes como antes: o tema claro que o Playwright emula por padrao e sem o aviso de modo de tela
+    await cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+    delete backend.display_warning;
+  }
+  expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, k.endsWith(' name') || []])));
 });
 
 // dono 10/12: a linha de baixo da aba Dados no minimo (texto + 2 px em cima e embaixo; setas da altura dela, 34 px de

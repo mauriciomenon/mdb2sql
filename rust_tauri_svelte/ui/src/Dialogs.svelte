@@ -37,7 +37,8 @@
       <div class="about-body">
         <img class="about-icon" src={appIcon} alt="" width="72" height="72" />
         <div>
-          <!-- "Sobre o mdb2sql" no titulo e "MDB2SQL (Rust)" na 1a linha, como Python, Go e Zig (TA-D2) -->
+          <!-- "Sobre o mdb2sql" no titulo e "MDB2SQL (Rust)" na 1a linha, como Python, Go e Zig (TA-D2); o titulo vai para
+               a faixa de cima da caixa (dono 16/12, pedido 108) -->
           <h2 id="about-title">{t('help.about')}</h2>
           <!-- 1.5.4 (dono 15/12): a hora do build ao lado do nome, para saber qual exe abriu -->
           <p>{t('about.title')}{aboutInfo.built ? ` - ${aboutInfo.built}` : ''}</p>
@@ -295,14 +296,20 @@
 
 <style>
   /* decisao 15 do padrao (dono 01/12): texto, campos e botoes a 20 px das 4 bordas; os botoes no canto de baixo a
-     direita a 20 px das duas bordas, 8 px entre eles (.actions); o X a 8 px do canto (TA-A14: eram 20 x 24) */
+     direita a 20 px das duas bordas, 8 px entre eles (.actions); o X a 10 px da direita (TA-A14: eram 20 x 24).
+     Dono 16/12 (pedido 108, opcao 1 do questionario): a faixa de titulo de uma janela, com a linha de baixo
+     (--dialog-head), e o corpo --dialog-gap abaixo da linha */
   dialog {
+    --dialog-edge: 20px;
+    --dialog-head: 32px;
+    --dialog-gap: 16px;
+    --dialog-radius: 8px;
     max-width: 640px;
-    padding: 20px;
+    padding: var(--dialog-edge);
     background: var(--surface);
     color: var(--text);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--dialog-radius);
     user-select: text;
   }
 
@@ -310,8 +317,19 @@
     background: rgb(0 0 0 / 0.45);
   }
 
+  /* a faixa: de borda a borda, no fundo da janela (--bg), a linha de 1 px na cor da borda, os cantos de cima no raio de
+     dentro da caixa; o titulo a 20 px da esquerda, no meio da altura (o peso normal vem do h2 do app.css). O 1o elemento
+     do corpo junta a margem dele com a de baixo da faixa: o corpo fica a 16 px da linha */
   dialog h2 {
-    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: var(--dialog-head);
+    margin: calc(-1 * var(--dialog-edge)) calc(-1 * var(--dialog-edge)) var(--dialog-gap);
+    padding: 0 var(--dialog-edge);
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    border-radius: calc(var(--dialog-radius) - 1px) calc(var(--dialog-radius) - 1px) 0 0;
   }
 
   dialog p {
@@ -338,11 +356,20 @@
     margin-top: 16px;
   }
 
-  /* Sobre: do tamanho do conteudo (a linha mais longa ao lado do icone), como o Python, ate a janela (TA-A10) */
+  /* Sobre: do tamanho do conteudo (a linha mais longa ao lado do icone), como o Python, ate a janela (TA-A10). O titulo
+     fica no bloco das linhas (o leitor de tela le os dois juntos) e vai para a faixa por cima (pedido 108): o corpo
+     comeca embaixo dela */
   dialog.about {
     position: relative;
     width: max-content;
     max-width: calc(100vw - 74px);
+    padding-top: calc(var(--dialog-head) + var(--dialog-gap));
+  }
+
+  dialog.about h2 {
+    position: absolute;
+    inset: 0 0 auto;
+    margin: 0;
   }
 
   dialog.about .actions,
@@ -415,6 +442,7 @@
 
   /* Colunas: ~65% da janela (420 a 900 px), ate 70% da altura; titulo, busca e botoes fixos, so a lista rola */
   dialog.columns {
+    --columns-gap: 10px;
     position: relative;
     box-sizing: border-box;
     width: clamp(420px, 65vw, 900px);
@@ -425,7 +453,12 @@
   dialog.columns[open] {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--columns-gap);
+  }
+
+  /* na coluna as margens nao se juntam: o vao dela ja conta nos 16 px da faixa ate a busca (pedido 108) */
+  dialog.columns h2 {
+    margin-bottom: calc(var(--dialog-gap) - var(--columns-gap));
   }
 
   /* janela de 720: o Fechar que nao cabe desce, a direita; o contador numa linha so */
@@ -508,9 +541,11 @@
     color: var(--muted);
   }
 
+  /* a barra a 16 px da faixa (pedido 108: a margem da faixa; eram 4 + 12 abaixo do titulo), em bloco: na linha de texto
+     ela descia 4 px */
   dialog.progress progress {
+    display: block;
     width: 100%;
-    margin-top: 12px;
   }
 
   dialog.x11 {
@@ -579,6 +614,19 @@
 
   dialog.ask.exit p {
     max-width: 538px;
+    margin-top: 0;
+  }
+
+  /* dono 16/12 (pedido 108): as duas perguntas ao sair sem faixa e sem titulo, so a frase e os botoes ("so avisar que o
+     arquivo nao foi salvo e oferecer as opcoes aplicaveis"); o titulo escondido continua o nome da caixa
+     (aria-labelledby) e o X fica no canto, como antes */
+  dialog.ask.exit h2 {
+    display: none;
+  }
+
+  dialog.ask.exit .dialog-x {
+    top: 8px;
+    translate: none;
   }
 
   dialog.ask .actions {
@@ -587,11 +635,12 @@
     margin-top: 14px;
   }
 
-  /* X do dialogo: fecha sem escolher, como o Esc (decisao 11: toda caixa tem) */
+  /* X do dialogo: fecha sem escolher, como o Esc (decisao 11: toda caixa tem); no meio da faixa, sem a linha (pedido 108) */
   dialog .dialog-x {
     position: absolute;
-    top: 8px;
+    top: calc((var(--dialog-head) - 1px) / 2);
     right: 10px;
+    translate: 0 -50%;
     margin: 0;
     padding: 0 8px;
     border-color: transparent;
@@ -649,6 +698,11 @@
     flex-direction: column;
     gap: 6px;
     margin: 12px 0 28px; /* 28 px ate o OK, como no Go e no Python */
+  }
+
+  /* as da aba nao tem as abas: a 1a linha a 16 px da faixa, como nas outras caixas (os 12 px sao o vao abaixo das abas) */
+  dialog.prefs:not(.settings) .pref-page {
+    margin-top: 0;
   }
 
   /* os itens no texto normal (o label do app e cinza e em negrito), como no Python e no Go */
