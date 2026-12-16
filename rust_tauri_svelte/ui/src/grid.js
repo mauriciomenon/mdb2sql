@@ -130,7 +130,7 @@ export function parseTerms(text, ignore = { blank: true, dash: true }) {
   for (const line of termLines(text)) {
     const term = line.trim();
     if ((ignore.blank && !term) || (ignore.dash && term === '-')) continue;
-    const key = term.toLowerCase();
+    const key = fold(term); // sem caixa nem acentos, como a pesquisa (dono 16/12)
     if (seen.has(key)) repeated++;
     else terms.push(term);
     seen.add(key);

@@ -1,6 +1,7 @@
 // NIVEL BASICO: Pesquisa de termos (aba Termos): acha, em todas as colunas das tabelas do escopo, as linhas com uma
 // celula igual a um termo (valor inteiro) ou que contem um termo. A celula entra como texto (CAST para VARCHAR);
-// maiusculas e espacos nas pontas nao contam. Serve para qualquer banco e qualquer tabela.
+// maiusculas, acentos e espacos nas pontas nao contam ("acao" acha "ação", como a aba Dados; dono 16/12). Serve para
+// qualquer banco e qualquer tabela.
 //
 // NIVEL TECNICO: runs in the engine, on a connection of its own (a clone of the session one). The terms and the mode
 // of the search go to temporary tables once; each table of the scope gets one query that counts its hits, with no
@@ -32,7 +33,7 @@ const NUMBER_READINGS: &str = "CREATE OR REPLACE TEMP MACRO mdb2sql_n1(s) AS CAS
 // chaves dos termos: o texto e as leituras de numero (NULL, de termo que nao e numero, fica de fora)
 fn term_keys() -> String {
     let reading = |n: &str| format!("SELECT ord, mdb2sql_key({n}(trim(term))) AS key FROM {TERMS} WHERE key IS NOT NULL");
-    format!("SELECT ord, 't:' || lower(trim(term)) AS key FROM {TERMS} UNION ALL {} UNION ALL {}", reading("mdb2sql_n1"), reading("mdb2sql_n2"))
+    format!("SELECT ord, 't:' || strip_accents(lower(trim(term))) AS key FROM {TERMS} UNION ALL {} UNION ALL {}", reading("mdb2sql_n1"), reading("mdb2sql_n2"))
 }
 
 // NIVEL BASICO: Chaves de uma celula no valor inteiro: 't:' + o texto; com termo numerico, a coluna NUMERICA do schema
@@ -41,7 +42,7 @@ fn term_keys() -> String {
 // shortcut: the value goes through DOUBLE, so integers above 2^53 that differ only past that precision match the same
 // term; compare them as text if such ids ever need it
 fn cell_keys(column: &str, kind: &str, numbers: bool) -> String {
-    let key = format!("'t:' || lower(trim(CAST({column} AS VARCHAR)))");
+    let key = format!("'t:' || strip_accents(lower(trim(CAST({column} AS VARCHAR))))");
     if numbers && is_number(kind) {
         format!("[{key}, 'n:' || CAST(CAST({column} AS DOUBLE) AS VARCHAR)]")
     } else {
@@ -114,17 +115,17 @@ fn hit_cte(conn: &Connection, mode: &Mode, table: &str, cols: &[(String, String)
         let cells: Vec<String> = cols.iter().map(|(c, kind)| cell_keys(&ident(c), kind, mode.numbers)).collect();
         (format!("unnest(flatten([{}])) AS cell", cells.join(", ")), format!("SELECT DISTINCT k.ord, c.rid FROM cell c JOIN {KEYS} k ON c.cell = k.key"))
     } else {
-        let joined = format!("lower(concat_ws(chr(10), {})) AS cell", text.join(", "));
+        let joined = format!("strip_accents(lower(concat_ws(chr(10), {}))) AS cell", text.join(", "));
         if mode.empty {
             // o termo vazio acha as celulas vazias (como no valor inteiro), nunca todas as linhas
             let trimmed: Vec<String> = text.iter().map(|c| format!("trim({c})")).collect();
             (
                 format!("{joined}, [{}] AS cells", trimmed.join(", ")),
                 format!("SELECT k.ord, c.rid FROM cell c JOIN {TERMS} k ON CASE WHEN trim(k.term) = '' THEN list_contains(c.cells, '') \
-                         ELSE contains(c.cell, lower(trim(k.term))) END"),
+                         ELSE contains(c.cell, strip_accents(lower(trim(k.term)))) END"),
             )
         } else {
-            (joined, format!("SELECT k.ord, c.rid FROM cell c JOIN {TERMS} k ON contains(c.cell, lower(trim(k.term)))"))
+            (joined, format!("SELECT k.ord, c.rid FROM cell c JOIN {TERMS} k ON contains(c.cell, strip_accents(lower(trim(k.term))))"))
         }
     };
     format!("WITH base AS {kept}(SELECT {rid} AS {RID}, * FROM {source}), cell AS (SELECT {RID} AS rid, {cell} FROM base), hit AS ({hit})")
@@ -154,6 +155,12 @@ pub fn search(
         }
     }
     run("COMMIT")?;
+    // termo que so difere de um anterior pelos acentos e repetido ("AÇÃO" depois de "acao", como a tela conta): o motor
+    // dobra os acentos com a mesma regra da comparacao (sem biblioteca de Unicode a mais no Rust)
+    run(&format!(
+        "DELETE FROM {TERMS} t WHERE EXISTS (SELECT 1 FROM {TERMS} o WHERE o.ord < t.ord \
+         AND strip_accents(lower(o.term)) = strip_accents(lower(t.term)))"
+    ))?;
     // valor inteiro: chaves 't:' + o texto e, de termo ou celula que se le como numero, 'n:' + cada leitura dele
     let empty = terms.iter().any(|(_, term)| term.is_empty());
     run(&format!(

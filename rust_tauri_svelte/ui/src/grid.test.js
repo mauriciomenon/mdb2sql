@@ -69,6 +69,7 @@ test('pasted terms: one per non-empty line, trimmed, repeated ones counted once'
   assert.deepEqual(parseTerms(pasted), { terms: ['PNTNAM', 'GERADOR A', 'TURBINA B', 'C'], repeated: 2 });
   assert.deepEqual(parseTerms('  \n\n'), { terms: [], repeated: 0 });
   assert.deepEqual(parseTerms('um termo com espacos dentro'), { terms: ['um termo com espacos dentro'], repeated: 0 });
+  assert.deepEqual(parseTerms('acao\nAÇÃO'), { terms: ['acao'], repeated: 1 }); // sem acentos, como a pesquisa (dono 16/12)
   // secao 22: " - " e a linha em branco saem por padrao, "CGS-1" fica; desligadas, viram termo (o vazio uma vez so)
   const lines = 'a\n - \n\nCGS-1\n  \n-\n';
   assert.deepEqual(parseTerms(lines), { terms: ['a', 'CGS-1'], repeated: 0 });

@@ -2363,6 +2363,26 @@ mod tests {
         assert_eq!(terms::search(&conn, &lines, Ignore::default(), true, &["c".to_string()], &mut ok_progress()).unwrap(), [hit(0, 1), hit(2, 1), hit(5, 1)]);
     }
 
+    // dono 16/12 (pedido 98): a Pesquisa Avancada ignora acentos como a aba Dados; "AÇÃO" depois de "acao" e repetido
+    #[test]
+    fn terms_ignore_accents_as_the_data_tab() {
+        use crate::backend::terms::{self, Ignore, TermHit};
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("acentos.duckdb");
+        duckdb::Connection::open(&path)
+            .unwrap()
+            .execute_batch("CREATE TABLE t (id INTEGER, txt VARCHAR); INSERT INTO t VALUES (1, 'Ação'), (2, ' AÇÃO '), (3, 'reação x'), (4, 'outra');")
+            .unwrap();
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let lines: Vec<String> = ["acao", "AÇÃO"].map(String::from).to_vec();
+        for (whole, rows) in [(true, 2), (false, 3)] {
+            let conn = manager.export_connection(&mut ok_progress()).unwrap();
+            let hits = terms::search(&conn, &lines, Ignore { blank: true, dash: true }, whole, &["t".to_string()], &mut ok_progress()).unwrap();
+            assert_eq!(hits, [TermHit { ord: 0, table: "t".to_string(), count: rows }], "whole {whole}");
+        }
+    }
+
     // revisao do Python (P1): as marcadas voltam na ordem da tabela (ORDER BY rowid) tambem numa tabela grande, lida em
     // paralelo
     #[test]
