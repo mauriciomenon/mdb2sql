@@ -1279,7 +1279,7 @@ test "term search jobs (item 32): result with the first table's grid, another ta
     var res = out.terms.?; // a UI fica com o resultado
     out.terms = null;
     defer res.deinit();
-    // 149 em big.n; Zé e acao em people (valor inteiro, sem diferenciar maiusculas; acento conta)
+    // 149 em big.n; Zé e acao em people (valor inteiro, sem diferenciar maiusculas nem acentos: acao acha Ação; dono 16/12)
     try t.expectEqual(2, res.tables.len);
     try t.expectEqualStrings("nada", res.not_found);
     // so as colunas da tabela (item 19 d): big tem uma, n
@@ -1299,7 +1299,7 @@ test "term search jobs (item 32): result with the first table's grid, another ta
     slot.req.kind = .terms_copy;
     try slot.start();
     out = slot.wait().?;
-    try t.expectEqualStrings("id\tname\tscore\r\n4\tZé\t20.0\r\n3\tacao\t3.0", out.copied.?);
+    try t.expectEqualStrings("id\tname\tscore\r\n4\tZé\t20.0\r\n1\tAção\t10.5\r\n3\tacao\t3.0", out.copied.?);
     out.deinit(t.allocator);
 
     // relatorio em CSV: uma pasta, um arquivo por aba

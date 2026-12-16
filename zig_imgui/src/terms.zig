@@ -73,7 +73,36 @@ fn lowerRune(c: u21) u21 {
     };
 }
 
-// A chave do repetido: o termo em minusculas (UTF-8 invalido: so as letras ASCII)
+// A minuscula sem acento, como o strip_accents do motor (NFD sem as marcas); as letras sem decomposicao (ø, æ, ł, đ, ß)
+// ficam como estao (dono 16/12: "acao" e "ação" sao o mesmo termo)
+// shortcut: only Latin-1 and Latin Extended-A letters lose the accent here (the engine strips every script); widen this
+// table if a database needs another one
+fn baseRune(c: u21) u21 {
+    return switch (c) {
+        0xE0...0xE5, 0x101, 0x103, 0x105 => 'a',
+        0xE7, 0x107, 0x109, 0x10B, 0x10D => 'c',
+        0x10F => 'd',
+        0xE8...0xEB, 0x113, 0x115, 0x117, 0x119, 0x11B => 'e',
+        0x11D, 0x11F, 0x121, 0x123 => 'g',
+        0x125 => 'h',
+        0xEC...0xEF, 0x129, 0x12B, 0x12D, 0x12F => 'i',
+        0x135 => 'j',
+        0x137 => 'k',
+        0x13A, 0x13C, 0x13E => 'l',
+        0xF1, 0x144, 0x146, 0x148 => 'n',
+        0xF2...0xF6, 0x14D, 0x14F, 0x151 => 'o',
+        0x155, 0x157, 0x159 => 'r',
+        0x15B, 0x15D, 0x15F, 0x161 => 's',
+        0x163, 0x165 => 't',
+        0xF9...0xFC, 0x169, 0x16B, 0x16D, 0x16F, 0x171, 0x173 => 'u',
+        0x175 => 'w',
+        0xFD, 0xFF, 0x177 => 'y',
+        0x17A, 0x17C, 0x17E => 'z',
+        else => c,
+    };
+}
+
+// A chave do repetido: o termo em minusculas e sem acentos, como a comparacao (UTF-8 invalido: so as letras ASCII)
 fn foldKey(a: Allocator, term: []const u8) Allocator.Error![]u8 {
     const view = std.unicode.Utf8View.init(term) catch return std.ascii.allocLowerString(a, term);
     var out: std.ArrayList(u8) = .empty;
@@ -81,7 +110,7 @@ fn foldKey(a: Allocator, term: []const u8) Allocator.Error![]u8 {
     var it = view.iterator();
     while (it.nextCodepoint()) |c| {
         var buf: [4]u8 = undefined;
-        const n = std.unicode.utf8Encode(lowerRune(c), &buf) catch unreachable; // lowerRune so devolve letras validas
+        const n = std.unicode.utf8Encode(baseRune(lowerRune(c)), &buf) catch unreachable; // so letras validas
         try out.appendSlice(a, buf[0..n]);
     }
     return out.toOwnedSlice(a);
@@ -255,7 +284,7 @@ const number_macros = [_][:0]const u8{
         "CAST(TRY_CAST(replace(replace(s, '.', ''), ',', '.') AS DOUBLE) + 0 AS VARCHAR) END END",
 };
 
-// Chaves de Valor inteiro com numeros: o termo em minusculas e as leituras dele como numero
+// Chaves de Valor inteiro com numeros: o termo em minusculas sem acentos e as leituras dele como numero
 const number_keys = "(SELECT ord, term, k FROM " ++ terms_table ++ " UNION ALL SELECT ord, term, n FROM (SELECT ord, term, " ++
     "unnest([mdb2sql_n1(trim(term)), mdb2sql_n2(trim(term))]) AS n FROM " ++ terms_table ++ ") WHERE n IS NOT NULL)";
 
@@ -372,9 +401,9 @@ fn writeMatches(out: *std.ArrayList(u8), a: Allocator, table: []const u8, from: 
     for (columns, 0..) |col, i| {
         if (i > 0) try out.appendSlice(a, ", ");
         const nums = numeric orelse {
-            try out.appendSlice(a, if (match == .whole) "lower(trim(CAST(" ++ row ++ "." else "lower(CAST(" ++ row ++ ".");
+            try out.appendSlice(a, if (match == .whole) "strip_accents(lower(trim(CAST(" ++ row ++ "." else "strip_accents(lower(CAST(" ++ row ++ ".");
             try query.writeIdent(out, a, col);
-            try out.appendSlice(a, if (match == .whole) " AS VARCHAR)))" else " AS VARCHAR))");
+            try out.appendSlice(a, if (match == .whole) " AS VARCHAR))))" else " AS VARCHAR)))");
             continue;
         };
         if (i < nums.len and nums[i]) {
@@ -384,9 +413,9 @@ fn writeMatches(out: *std.ArrayList(u8), a: Allocator, table: []const u8, from: 
             continue;
         }
         // coluna de texto e texto (item 20): compara como texto, sem ler numero dentro da celula
-        try out.appendSlice(a, "lower(trim(CAST(" ++ row ++ ".");
+        try out.appendSlice(a, "strip_accents(lower(trim(CAST(" ++ row ++ ".");
         try query.writeIdent(out, a, col);
-        try out.appendSlice(a, " AS VARCHAR)))");
+        try out.appendSlice(a, " AS VARCHAR))))");
     }
     try out.appendSlice(a, "]) AS v FROM ");
     if (from) |f| {
@@ -479,7 +508,7 @@ fn storeTerms(db: *Db, gpa: Allocator, terms: []const []const u8) !void {
     defer sql.deinit(gpa);
     var first: usize = 0;
     while (first < terms.len) : (first += 500) {
-        try sql.appendSlice(gpa, "INSERT INTO " ++ terms_table ++ " SELECT ord, term, lower(term) FROM (VALUES ");
+        try sql.appendSlice(gpa, "INSERT INTO " ++ terms_table ++ " SELECT ord, term, strip_accents(lower(term)) FROM (VALUES ");
         for (terms[first..@min(first + 500, terms.len)], first..) |term, ord| {
             try sql.print(gpa, "{s}({d}, ", .{ if (ord > first) ", " else "", ord });
             try query.writeLiteral(&sql, gpa, term);
@@ -512,6 +541,11 @@ test "terms of the box: one per non-empty line, trimmed, a repeated one counts o
     defer t.allocator.free(accents.terms);
     try t.expectEqual(@as(usize, 5), accents.terms.len);
     try t.expectEqual(@as(usize, 5), accents.repeated);
+    // dono 16/12 (pedido 98): sem acentos tambem, como a comparacao do motor; ø e ł nao tem acento a tirar
+    const bare = try parse(t.allocator, "acao\nAÇÃO\nreacao\nreação\nø\no\nlodz\nŁÓDŹ", .{});
+    defer t.allocator.free(bare.terms);
+    try t.expectEqual(@as(usize, 6), bare.terms.len);
+    try t.expectEqual(@as(usize, 2), bare.repeated);
     // \r\n, \n ou \r quebram a linha; a quebra no fim nao abre linha; um \r no fim sai uma vez so (era trimEnd)
     try t.expectEqual(@as(usize, 0), lineCount(""));
     try t.expectEqual(@as(usize, 1), lineCount("\n"));
@@ -576,11 +610,12 @@ fn expectSample(db: *Db) !void {
     const text = "PNTNAM\nbomba 1\nU9A\n238\nVALVULA\nbomba 1\n2026-07-14\n";
     var res = try search(db, t.allocator, text, .whole, null, .{}, &p);
     defer res.deinit();
-    // repetido uma vez; acento conta (VALVULA nao e Válvula); a 1a linha colada (cabecalho) cai em nao encontrados
+    // repetido uma vez; acento nao conta (dono 16/12: VALVULA acha Válvula); a 1a linha colada (cabecalho) cai em nao
+    // encontrados
     try t.expectEqual(6, res.terms.len);
     try t.expectEqual(1, res.repeated);
-    try t.expectEqual(4, res.found);
-    try t.expectEqualStrings("PNTNAM\nVALVULA", res.not_found);
+    try t.expectEqual(5, res.found);
+    try t.expectEqualStrings("PNTNAM", res.not_found);
     try t.expectEqual(db.table_names.len, p.done.load(.monotonic));
     // tabelas na ordem da lista: other, points, seen (a view; a tabela vazia nao aparece)
     try t.expectEqual(3, res.tables.len);
@@ -589,11 +624,11 @@ fn expectSample(db: *Db) !void {
     try t.expectEqualStrings("points", names[res.tables[1].table]);
     try t.expectEqualStrings("seen", names[res.tables[2].table]);
     try t.expectEqual(2, res.tables[0].rows); // 238 (numero) e bomba 1
-    // points, cada linha uma vez (item 19 d): 1 (bomba 1, U9A e a data), 2 (bomba 1, U9A), 5 (U9A em duas colunas)
-    // e 6 (238); "BOMBA 10" nao e o valor inteiro
-    try t.expectEqual(4, res.tables[1].rows);
+    // points, cada linha uma vez (item 19 d): 1 (bomba 1, U9A e a data), 2 (bomba 1, U9A), 5 (U9A em duas colunas),
+    // 6 (238) e 4 (Válvula); "BOMBA 10" nao e o valor inteiro
+    try t.expectEqual(5, res.tables[1].rows);
     try t.expectEqual(2, res.tables[2].rows); // a view: as duas linhas com bomba 1 (em duas colunas cada)
-    try t.expectEqual(8, res.rows);
+    try t.expectEqual(9, res.rows);
     // por termo: U9A em 3 linhas da points (1, 2 e 5)
     for (res.pairs) |pair| if (pair.term == 2 and pair.table == res.tables[1].table) try t.expectEqual(3, pair.rows);
     try t.expectEqual(query.RowKey.rowid, res.tables[1].key);
@@ -606,8 +641,8 @@ fn expectSample(db: *Db) !void {
     try t.expectEqual(4, g.columns.len);
     try t.expectEqualStrings("id", g.columns[0]);
     try t.expectEqualStrings("d", g.columns[3]);
-    try t.expectEqual(4, g.rows.len);
-    for (g.rows, [_][]const u8{ "1", "2", "5", "6" }) |r, id| try t.expectEqualStrings(id, r[0].?);
+    try t.expectEqual(5, g.rows.len);
+    for (g.rows, [_][]const u8{ "1", "2", "5", "6", "4" }) |r, id| try t.expectEqualStrings(id, r[0].?);
     try t.expectEqualStrings("  bomba 1  ", g.rows[1][1].?); // a celula como esta no banco
     var cut = try page(db, t.allocator, &res, res.tables[1], 3); // limite de linhas da grade
     defer cut.deinit();
