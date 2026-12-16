@@ -621,7 +621,7 @@ def test_terms_label_and_background_text(window: MainWindow) -> None:
     window.set_language("pt_BR")
     assert window.terms_label.text() == "Termos para pesquisa"
     assert [rule for rule, _rows in window.terms_hint.blocks()] == ["Exato: a célula inteira é igual ao termo", "Contém: a célula contém o termo"]
-    # dono 16/12 ~14h58: 2 exemplos por modo (o do numero fica no ?) e o Exato nao acha "ABC"
+    # dono 16/12 ~14h58: 2 exemplos por modo (a linha do numero saiu; a regra dele fica no ?) e o Exato nao acha "ABC"
     assert window.terms_hint.blocks()[0][1][0] == ("ABC-123", "encontra: ABC-123, abc-123", "não encontra: ABC-1234, ABC")
     window.set_language("en")
     assert [row[0] for _rule, rows in window.terms_hint.blocks() for row in rows] == ["ABC-123", "ação", "ABC", "ação"]

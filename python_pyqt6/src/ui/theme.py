@@ -32,12 +32,12 @@ HEADER_X, CELL_X, ARROW_X, HEADER_H = 5, 2, 14, 28  # dono 10/12 (px): titulo de
 TIGHT, TEXT_LINE, STATUS_EDGE, SIDE, ARROW_FONT = 4, 20, 6, 16, "Segoe UI Symbol"  # lados, menos os 3/2/2 px da QStatusBar)
 PAGE_BUTTON, STATUS_INSIDE = (34, TEXT_LINE + TIGHT), (SIDE + 5, TIGHT + 2, SIDE + 11, STATUS_EDGE + 3)
 # FIELD_PAD (px, em cima e embaixo, nos lados): o respiro dos campos de texto (QSS abaixo). Pedido 102: os blocos da dica da
-# caixa dos termos, dono 14h10 lado a lado com HINT_GAP entre as molduras (como a lista e a grade dos encontrados), HINT_EXAMPLES
-# exemplos por modo; dono 16/12 ~14h58: o texto a FIELD_PAD da moldura e HINT_COLUMN entre as colunas dos exemplos, o padrao
-# do tema, nunca menos para caber (eram 3 e 4: "deformando regras... para exibir a porcaria de uma ajuda"); HELP_COLUMN
-# entre as colunas da tabela do ?. QLabel[field] (dono 16/12 14h): um texto numa caixa que nao recebe texto, com o jeito
-# dos campos (o rotulo dos termos)
-FIELD_PAD, HINT_COLUMN, HINT_GAP, HINT_EXAMPLES, HELP_COLUMN = (3, 6), 12, 8, 2, 16
+# caixa dos termos, dono 14h10 lado a lado com HINT_GAP entre as molduras (como a lista e a grade dos encontrados); dono
+# 16/12 ~14h58: o texto a FIELD_PAD da moldura e HINT_COLUMN entre as colunas dos exemplos, o padrao do tema, nunca menos
+# para caber (eram 3 e 4: "deformando regras... para exibir a porcaria de uma ajuda"); HELP_COLUMN entre as colunas da
+# tabela do ?. QLabel[field] (dono 16/12 14h): um texto numa caixa que nao recebe texto, com o jeito dos campos (o rotulo
+# dos termos)
+FIELD_PAD, HINT_COLUMN, HINT_GAP, HELP_COLUMN = (3, 6), 12, 8, 16
 SHEET = """
 QMenuBar, QMenu, QAbstractItemView, QHeaderView, QStatusBar {{ font-size: {font}pt; }} QTabBar::tab {{ font-size: {font_tab}pt; }}
 QPushButton, QToolButton {{ background: {surface}; color: {text}; border: 1px solid {control_border}; border-radius: 4px;
