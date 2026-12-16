@@ -83,6 +83,7 @@ export function useTable(app: WithSql) {
         bridge.GetTableSchema ? bridge.GetTableSchema(tableName) : Promise.resolve([]),
       ]);
       if (req !== tableReq.current) return;
+      if (tableName !== shownTable) app.setOnlyMarked(false); // another table: Only marked goes off, as Python, Rust and Zig (final review 16/12)
       // another table (or file): measured again on its rows (Grid), not on the old ones; its columns all shown (the
       // old grid keeps its hidden ones until now, as Python). F5 passes `keep` and runs the loadTable of the render
       // before clearDatabase, so `shownTable` here is still the open table and Data and Schema keep their state
@@ -405,10 +406,10 @@ export function TableView({ app }: { app: AppCtx }) {
           {/* pages of the Data tab (standard 13h): previous and next, disabled at the ends */}
           {view === 'data' && (
             <span className="pager">
-              <button aria-label={t('page.prev')} title={t('page.prev')} disabled={!pages || page === 0} onClick={() => turnPage(page - 1)}>
+              <button aria-label={t('page.prev')} title={t('page.prev')} disabled={!pages || onlyShown || page === 0} onClick={() => turnPage(page - 1)}>
                 ◀
               </button>
-              <button aria-label={t('page.next')} title={t('page.next')} disabled={!pages || (page + 1) * shownRows >= rowCount} onClick={() => turnPage(page + 1)}>
+              <button aria-label={t('page.next')} title={t('page.next')} disabled={!pages || onlyShown || (page + 1) * shownRows >= rowCount} onClick={() => turnPage(page + 1)}>
                 ▶
               </button>
             </span>

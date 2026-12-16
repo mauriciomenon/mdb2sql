@@ -783,7 +783,8 @@ describe('App IPC flow', () => {
     render(<App />);
     openDefault();
     await screen.findByText('Alpha');
-    fireEvent.click(screen.getByRole('button', { name: 'Columns' })); expect(screen.getByLabelText('Filter columns')).toHaveFocus(); fireEvent.change(screen.getByLabelText('Filter columns'), { target: { value: 'na' } });
+    // the focus starts on Close, the default, as Python, Rust and Zig (final review 16/12; it was the filter field)
+    fireEvent.click(screen.getByRole('button', { name: 'Columns' })); expect(closeButton()).toHaveFocus(); fireEvent.change(screen.getByLabelText('Filter columns'), { target: { value: 'na' } });
     expect(screen.queryByRole('checkbox', { name: 'ID' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Hide all' })); // only the listed ones
     expect(screen.getByText('1 of 2 visible')).toBeInTheDocument();
@@ -2440,6 +2441,28 @@ describe('App IPC flow', () => {
 
   // standard item 31: a box per row; the marked rows stay on top of the grid, in table order, during other searches;
   // Only marked, the count under the grid, the cell menu and the export of the marked rows
+  // final review 16/12: with Only marked the pages are off (the marked rows show all at once) and another table turns
+  // Only marked off, as Python, Rust and Zig
+  it('turns the pages off with Only marked, and Only marked off on another table', async () => {
+    const many = Array.from({ length: 250 }, (_, i) => ({ [ROWID]: i + 1, ID: i + 1, NAME: `n${i + 1}` }));
+    const GetTableData = vi.fn(async (_t, limit, _f, _s, offset = 0) => many.slice(offset, offset + limit));
+    const GetRowCount = vi.fn(async () => many.length);
+    const MarkedRows = vi.fn(async (_t, marks) => many.filter((r) => marks.some((m) => m[ROWID] === r[ROWID])));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, GetRowCount, MarkedRows, GetBootstrap: vi.fn(async () => ({ searchScope: 'table' })) } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('n100');
+    const pages = () => ['Previous page', 'Next page'].map((name) => screen.getByRole('button', { name }).disabled);
+    expect(pages()).toEqual([true, false]);
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Mark rows' })[0]);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Only marked' }));
+    expect(pages()).toEqual([true, true]);
+    fireEvent.click(screen.getByText(tables[1]));
+    await waitFor(() => expect(GetTableData).toHaveBeenLastCalledWith(tables[1], 100, [], '', 0, '', false));
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Mark rows' })[0]);
+    expect((await screen.findByRole('checkbox', { name: 'Only marked' })).checked).toBe(false);
+  });
+
   it('keeps the marked rows on top during other searches, with Only marked, the count and their export', async () => {
     const all = ['kkk', 'jjj', 'hhh', 'ggg'].map((NAME, i) => ({ [ROWID]: i + 1, ID: i + 1, NAME }));
     const GetTableData = vi.fn(async (_t, _l, _f, search) => all.filter((r) => !search || r.NAME === search));

@@ -763,6 +763,48 @@ func TestTermsIgnoreAccents(t *testing.T) {
 	}
 }
 
+// final review 16/12 (Python, Rust and Zig had it): the examples of the empty Advanced Search box (TERM_EXAMPLES of
+// frontend/src/logic.ts) run in the engine: each term finds its two cells and none of the two it does not find
+func TestHintExamplesInTheEngine(t *testing.T) {
+	examples := []struct {
+		contains      bool
+		term          string
+		finds, misses [2]string
+	}{
+		{false, "ABC-123", [2]string{"ABC-123", "abc-123"}, [2]string{"ABC-1234", "AB"}},
+		{false, "ação", [2]string{"Ação", "ACAO"}, [2]string{"reação", "ações"}},
+		{true, "ABC", [2]string{"ABC-123", "xabcx"}, [2]string{"AB-C", "A BC"}},
+		{true, "ação", [2]string{"Reação", "ACAO 1"}, [2]string{"aça", "ações"}},
+	}
+	for i, ex := range examples {
+		path := filepath.Join(t.TempDir(), "ex.duckdb")
+		db, err := sql.Open("duckdb", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = db.Exec(`CREATE TABLE f (txt VARCHAR); CREATE TABLE m (txt VARCHAR)`)
+		if err == nil {
+			_, err = db.Exec(`INSERT INTO f VALUES (?), (?)`, ex.finds[0], ex.finds[1])
+		}
+		if err == nil {
+			_, err = db.Exec(`INSERT INTO m VALUES (?), (?)`, ex.misses[0], ex.misses[1])
+		}
+		db.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := NewDBManager()
+		if err := m.Connect(path); err != nil {
+			t.Fatal(err)
+		}
+		res, err := m.SearchTerms(context.Background(), []string{ex.term}, ex.contains, "", IgnoreBoth, func(int, int, string) {})
+		m.Close()
+		if err != nil || len(res.Tables) != 1 || res.Tables[0].Table != "f" || res.Tables[0].Rows != 2 {
+			t.Errorf("example %d (%s): %+v (%v)", i, ex.term, res, err)
+		}
+	}
+}
+
 // review 30/11 (parity with Zig and Python): the Data header sorts the whole table in the engine, NULLs last, ties in
 // table order, page by page; an unknown column is an error, not a query
 func TestQueryTableSorted(t *testing.T) {

@@ -357,7 +357,6 @@ function ColumnsDialog({ table, columns, hidden, setHidden, onClose, t }: Column
             aria-label={t('cols.filter')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            autoFocus
           />
           <span className="col-count">{t('cols.count', visible, columns.length)}</span>
         </div>
@@ -377,7 +376,8 @@ function ColumnsDialog({ table, columns, hidden, setHidden, onClose, t }: Column
           <button onClick={() => showListed(false)}>
             <Sized text={t('cols.hideAll')} all={sizes} />
           </button>
-          <button className="end" onClick={onClose}>
+          {/* the focus starts on Close, the default, as Python, Rust and Zig (final review 16/12) */}
+          <button className="end" autoFocus onClick={onClose}>
             <Sized text={t('cols.close')} all={sizes} />
           </button>
         </div>
