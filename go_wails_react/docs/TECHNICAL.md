@@ -153,8 +153,9 @@ keeps out of view, so only the chosen mode shows, never wider than the box (`max
 inline-size container), its text cut by `overflow: clip` and `overflow-clip-margin: content-box`. `TERM_EXAMPLES`
 (`logic.ts`, the data of Rust `grid.js`) has 2 examples a mode, shown in the box and in How the search compares (the
 number row left; its rule stays in How the search compares). Measured at 1264 px in
-Edge: half of the box 460 px; the Exact frame needs 434.8 px in en, 459.0 in pt-BR and 465.9 in es, so in es only the
-chosen mode shows (the text is the owner's call).
+Edge: half of the box 460 px; with the Exact example "does not find ABC-1234, ABC" the Spanish frame needed 465.9 px,
+so since 16/12 the example is "ABC-1234, AB" (the text adapts, the spacing stays) and both modes fit side by side in
+the 3 languages (the Edge layout test in `dialogs.browser.test.jsx` checks it).
 
 Data search: `DataBar` sets the placeholder by scope (`search.placeholderAll`, or `search.placeholderTable` with the
 selected table). `backTo` (`state.ts`, `{ table, find }`) is set by `openHit`; while it is set the input has the class

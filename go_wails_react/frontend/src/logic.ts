@@ -33,8 +33,8 @@ export const MATCHES: Match[] = ['whole', 'contains'];
 // (backend/terms.go): [term, cells it finds, cells it does not find, the last of those is a text cell (its mark closes
 // the list)]. Exact reads a number-like TERM as a number for the numeric columns (1234.5, 1234.50 and 1234 are such
 // cells); a text column is text. Owner 16/12 ~14h58: 2 examples a mode, to fit the spacing of the theme (the number
-// row left: its rule stays in How the search compares, as Rust grid.js) and Exact does not find "ABC" (was "ABC 123":
-// shorter, a part is not enough)
+// row left: its rule stays in How the search compares, as Rust grid.js) and Exact does not find "ABC-1234, AB" (was
+// "ABC-1234, ABC": the Spanish frame needed 465.9 of 460 px; shorter, a part is still not enough)
 export const TERM_EXAMPLES: Record<Match, [string, string, string, boolean?][]> = {
   whole: [['ABC-123', 'ABC-123, abc-123', 'ABC-1234, AB'], ['ação', 'Ação, ACAO', 'reação, ações']],
   contains: [['ABC', 'ABC-123, xabcx', 'AB-C, A BC'], ['ação', 'Reação, ACAO 1', 'aça, ações']],

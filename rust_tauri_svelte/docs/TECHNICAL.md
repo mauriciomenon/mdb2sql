@@ -151,11 +151,13 @@ de acento nao acha nada (`contains(cell, '')` achava toda linha).
 
 Caixa vazia da Pesquisa Avancada: `.terms-rules` fica sobre a textarea, na mesma celula da grade (`.terms-box`), so com
 a caixa vazia; `modes` poe o modo escolhido a esquerda. Em `TermsTab.svelte` `.terms-rules` e
-`grid-template-columns: repeat(2, minmax(0, 1fr))` com `gap: 8px` (como a lista e a grade dos encontrados) e
-`padding: var(--tight)` (4 px); cada `.terms-rule` tem 3 colunas `max-content` com `column-gap: var(--rule-gap)`
-(6 px) e 4 px dentro da moldura, cortadas por `overflow: clip` e `overflow-clip-margin: content-box` (a janela estreita
-corta o exemplo antes do respiro). 6 e 4 px sao os maiores com que os dois modos cabem inteiros na janela de 1280 nos 3
-idiomas (o Exato do es e o mais largo). Os exemplos sao `TERM_EXAMPLES` em `grid.js`.
+`grid-template-columns: repeat(2, minmax(0, 1fr))` com `gap: 8px` (como a lista e a grade dos encontrados) e o
+respiro dos campos, `padding: var(--box-pad-y) var(--box-pad-x)` (4 e 12 px); cada `.terms-rule` tem o mesmo respiro
+e 3 colunas `max-content` com `column-gap: var(--box-pad-x)` (12 px), cortadas por `overflow: clip` e
+`overflow-clip-margin: content-box` (a janela estreita corta o exemplo antes do respiro). O espacamento e o do tema e
+nao diminui para caber (dono 16/12): `fitRules` mede cada moldura inteira e, se uma nao cabe na metade, poe a classe
+`one` e so o modo escolhido aparece. Na janela de 1280 os dois cabem nos 3 idiomas desde que o Exato "nao encontra
+ABC-1234, AB" (com "ABC" o es pedia 465,9 px de 460). Os exemplos, 2 por modo, sao `TERM_EXAMPLES` em `grid.js`.
 
 Busca da aba Dados: o placeholder segue o escopo (`search.placeholderAll`, ou `search.placeholderTable` com a tabela
 escolhida, em `DataTab.svelte`). `backTo` (`state.svelte.js`, `{ table, find }`) e gravado por `openFound`; com ele a

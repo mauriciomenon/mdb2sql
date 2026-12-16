@@ -92,7 +92,8 @@ Search grid: `_terms_request` drops older answers, and `_on_term_rows_error` put
 Advanced Search accents: `fold` (`src/backend/db_manager.py`: lowercase, NFD, combining marks dropped) is the Python
 side of the engine's `strip_accents(lower())`. `parse_terms` (`src/backend/terms.py`) counts a term whose `fold` was
 already seen as repeated, so a term that differs from an earlier one only by accents is searched once. `_hits_cte`
-compares `strip_accents(lower(trim(cell)))` in Exact and `strip_accents(lower(concat_ws(...)))` in Contains. Contains
+compares `strip_accents(lower(trim(cell)))` in Exact (also, a column numeric by the schema type, `_NUMERIC`, compares
+its value with the readings of a term that reads as a number, `_sql_readings`: 1.234,5 and 1,234.5 are 1234.5) and `strip_accents(lower(concat_ws(...)))` in Contains. Contains
 also needs `strip_accents(lower(term)) <> ''`: a term made only of an accent mark finds nothing (`contains(text, '')`
 found every row).
 

@@ -2535,7 +2535,7 @@ test('Advanced Search: the pair by the label and Preferences... change one mode;
   expect([last('search_terms').whole, document.getElementById('terms-summary').textContent, document.querySelector('.terms-lines').textContent]).toEqual([true, '1 of 1 term found: 1 row in 1 table (Exact)', '1 input line · Contains · All tables']);
 });
 
-// dono 16/12 (pedido 102): a caixa vazia mostra a regra e 3 exemplos de cada modo em 3 colunas, o modo escolhido primeiro
+// dono 16/12 (pedido 102): a caixa vazia mostra a regra e 2 exemplos de cada modo em 3 colunas, o modo escolhido primeiro
 // (a esquerda, 14h10); somem com texto na caixa, como um placeholder (o tom, o lado a lado e o clique: dialogs.browser.spec.js)
 test('the empty terms box shows the rules of both modes, the chosen one first, and hides them with text', async () => {
   await openApp();
@@ -2556,7 +2556,7 @@ test('the empty terms box shows the rules of both modes, the chosen one first, a
   expect(rules()).toHaveLength(2);
 });
 
-// dono 16/12 (pedido 102): o ? da linha do rotulo abre "Como a pesquisa compara": a dica dos modos, os 6 exemplos da caixa
+// dono 16/12 (pedido 102): o ? da linha do rotulo abre "Como a pesquisa compara": a dica dos modos, os 4 exemplos da caixa
 // numa tabela e as regras; o Fechar do app com o foco (Enter); o Esc do <dialog> esta no dialogs.browser.spec.js
 test('the ? of the label line opens How the search compares with Close focused', async () => {
   await openApp();
