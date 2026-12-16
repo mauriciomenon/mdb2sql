@@ -273,6 +273,21 @@ describe('dialog layout in Edge', () => {
     expect([getComputedStyle(document.querySelector('.about')).boxShadow, shaded]).toEqual(['none', [true, true, true, true]]);
   });
 
+  // owner 16/12 16h55: About the size of the Rust one after the strip (648 x 307 px ± 2 at 1280 x 800 in pt-BR), its lines
+  // 23.6 px apart (19.6 px lines 4 px apart, as Rust; Go had 25.6 and 18 px to Close)
+  it('draws About the size of the Rust one, its lines 4 px apart', async () => {
+    const t = (key, ...args) => translate('pt-BR', key, ...args);
+    await page.viewport(1280, 800);
+    mount('pt-BR');
+    await open(t);
+    pick(t('menu.help'), t('about.title'));
+    const about = await dialog(t('about.title'));
+    const box = about.getBoundingClientRect();
+    const tops = [...about.querySelectorAll('.about-top p')].map((p) => p.getBoundingClientRect().top);
+    const steps = tops.slice(1).map((top, i) => Math.round((top - tops[i]) * 10) / 10);
+    expect([Math.abs(box.width - 648) <= 2, Math.abs(box.height - 307) <= 2, [...new Set(steps)], tops.length]).toEqual([true, true, [23.6], 8]);
+  });
+
   // owner 01/12: in a joined group (the scope segments, the table lists) the focus ring was cut at the seam by the
   // neighbour and lost on the chosen item: now it is inside the item with a line of the surface color inside it (the
   // form of Tauri); a menu item shows its focus by its background, without a ring (as Tauri)

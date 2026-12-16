@@ -31,8 +31,9 @@ func TestStructureCaps(t *testing.T) {
 	// the X of the sample and Preferences in the 1280 x 800 window (owner 16/12): tests +78, the ✕ measured on the pixels of
 	// every dialog in both themes, the Preferences of the 3 languages in 1264 x 761, these 2 lines in; the exit questions in
 	// the strip with the new texts (owner 16/12 16h30): tests +9, the 3 languages with a long name, this line in; the shade
-	// behind the dialogs as Rust (owner 16/12 16h55): tests +26, measured on the pixels in both themes, this line in
-	more := map[string]int{"source": 199 + 65 + 25, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26}
+	// behind the dialogs as Rust (owner 16/12 16h55): tests +26, measured on the pixels in both themes, this line in;
+	// About the size of the Rust one (owner 16/12 16h55): tests +16, its size and the step of its lines, this line in
+	more := map[string]int{"source": 199 + 65 + 25, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16}
 	caps := map[string]int{}
 	for key, n := range base {
 		caps[key] = n*103/100 + more[key]

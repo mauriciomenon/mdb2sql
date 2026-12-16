@@ -144,9 +144,15 @@
   flex: none;
 }
 
-/* the first line at the top of the icon, where the title was before the strip (request 108) */
-.about-top p:first-child {
-  margin-top: 0;
+/* owner 16/12 16h55: About the size of the Rust one after the strip, with its rule (Dialogs.svelte, dialog.about p and
+   .actions): the lines 4 px apart, 4 px over the first and under the last, Close --dialog-gap under them (Go had 6 px
+   between the lines and 18 px to Close: 315.75 px high, Rust 307) */
+.about.info .about-top p {
+  margin: 4px 0;
+}
+
+.about.info > button {
+  margin-top: var(--dialog-gap);
 }
 
 /* "How the search compares" (owner 16/12, request 102): the examples in a grid of the app (frame, titles, stripes), the

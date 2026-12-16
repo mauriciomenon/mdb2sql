@@ -192,6 +192,11 @@ edge, in every dialog and both themes). The two questions on exit
 with the converted Access file not saved is titled `exit.title` ("Database not saved") and asks `exit.text` ("Save the
 converted SQLite of {0} before exiting?", the name without its extension).
 
+Behind every dialog `.backdrop` shades the window with `--backdrop` (App.css, black at 0.45 in both themes) and the box
+has no shadow, as Rust and Zig (owner 16/12 16h55). About keeps the rule of the Rust one (`.about.info .about-top p`:
+lines 4 px apart, 4 px over the first and under the last; Close `--dialog-gap` under them): 647.5 x 307.75 px at
+1280 x 800 in pt-BR, its lines 23.6 px apart (it was 315.75 px high, 25.6 px apart).
+
 Preferences > General > Default rows is `RowsField` (`DataTab.tsx`), the Rows control of the Data tab (label and list
 in one line, `.field`): owner 16/12, the 5 choices as a list made the General tab 758 px, past the 1280 x 800 window.
 
