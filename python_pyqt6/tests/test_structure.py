@@ -14,7 +14,8 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # A46 (pedidos 98 b, 100 e 102: modo no resumo, seta de voltar, linha do rotulo, dica da caixa vazia e o ?): src e testes
 # +15: a caixa da lista em Todas as tabelas (revisao 16/12); +25: teste do Linhas que falha (OC-2), com esta linha
 # A46 v2 (dono 16/12 14h: rotulo numa caixa, ? classico, encontra, blocos lado a lado inteiros a 1280): src +61, testes +55
-MORE = {"src": 239 + 61, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55}
+# R4-3 (spec A46, como Rust 22a5718 e Zig): testes +45, o da tabela da lista que falha ao abrir, com esta linha
+MORE = {"src": 239 + 61, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 

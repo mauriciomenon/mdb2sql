@@ -2856,6 +2856,50 @@ def test_failed_reload_under_the_all_tables_list_keeps_the_term(qtbot, window: M
     assert window.search_edit.text() == "zz"
 
 
+def test_a_table_of_the_all_tables_list_that_fails_to_open_brings_the_list_back(qtbot, people_db: Path, monkeypatch) -> None:
+    # spec A46 R4-3, como Rust 22a5718 e Zig: a tabela da lista que falha ao abrir (a da tela, com o termo da lista, ou
+    # outra): Todas as tabelas, a caixa e a lista de novo, sem a seta (ficava em Tabela atual sem a lista, e com a seta na
+    # da tela), e o clique tenta de novo; a que abriu e depois falha numa recarga (a ordem) fica com a seta, as 4
+    import duckdb
+    import ui.data_tab as data_tab
+
+    with duckdb.connect(str(people_db)) as conn:
+        conn.execute("INSERT INTO empty_table VALUES (1, 'Ana')")  # o termo nas duas tabelas
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    win.open_database(people_db)
+    qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
+    real, fails = data_tab.load_table_payload, [lambda _sort: False]
+
+    def load(*args):  # o 9o argumento e a ordem pedida
+        if fails[0](args[8]):
+            raise RuntimeError("locked")
+        return real(*args)
+
+    monkeypatch.setattr(data_tab, "load_table_payload", load)
+    win.scope_actions["table"].trigger()
+    win.search_edit.setText("Ana")
+    _reloaded(qtbot, win, win._search_now)  # a tabela da tela com o termo da lista
+    win.scope_actions["all"].trigger()
+    qtbot.waitUntil(lambda: win.found_list.count() == 2 and win._busy == 0, timeout=30000)
+
+    def state() -> tuple:
+        shown = win.data_stack.currentWidget() is win.found_list
+        return win.scope_actions["all"].isChecked(), win.search_edit.text(), shown, win.found_list.count(), win.back_button.isVisible()
+
+    fails[0] = lambda _sort: True
+    for row in range(2):  # a da tela e a outra
+        _reloaded(qtbot, win, lambda r=row: win.found_list.itemClicked.emit(win.found_list.item(r)))
+        assert state() == (True, "Ana", True, 2, False), row
+    fails[0] = lambda sort: sort is not None
+    _reloaded(qtbot, win, lambda: win.found_list.itemClicked.emit(win.found_list.item(1)))
+    assert win.back_button.isVisible()
+    header = win.data_table.horizontalHeader()
+    _reloaded(qtbot, win, lambda: header.setSortIndicator(win.table_model.columns.index("name"), Qt.SortOrder.AscendingOrder))
+    assert state() == (False, "Ana", False, 0, True)
+
+
 def test_failed_reload_after_another_rows_brings_rows_back_to_the_rows_on_screen(qtbot, tmp_path: Path, monkeypatch) -> None:
     # revisao 16/12 (OC-2, as 4): outro Linhas cuja recarga falha volta Linhas (e Exibir > Linhas) ao das linhas da
     # tela; a proxima pagina anda o tamanho delas e nao pula linhas

@@ -70,6 +70,7 @@ class DataTab:
         self.search_edit.returnPressed.connect(self._search_now)  # Enter: na hora, sem os 300 ms
         # pedido 100 (dono 16/12): a seta curva de voltar a lista de Todas as tabelas, dentro da busca a esquerda do X
         self.found_back: str | None = None  # o termo da lista de onde a tabela aberta veio (_set_back)
+        self.found_pick = False
         self.back_button = EditButton(back_arrow, self.search_edit)
         for apply in (self.back_button.setToolTip, self.back_button.setAccessibleName):
             self._t(apply, "search.back")
@@ -259,8 +260,10 @@ class DataTab:
 
     def _set_back(self, term: str | None) -> None:
         # pedido 100: a seta de voltar a lista de Todas as tabelas so aparece enquanto a tabela aberta veio dela, em Tabela
-        # atual e com o mesmo termo na caixa; outro termo, outro escopo, outra tabela, outro arquivo, F5 ou Fechar a tiram
+        # atual e com o mesmo termo na caixa; outro termo, outro escopo, outra tabela, outro arquivo, F5 ou Fechar a tiram.
+        # found_pick: a tabela da lista ainda nao chegou; se falhar, a lista volta (_on_table_error, R4-3)
         self.found_back = term
+        self.found_pick = term is not None
         self.back_button.setVisible(term is not None)
 
     def back_to_found(self) -> None:
@@ -394,6 +397,7 @@ class DataTab:
         if request_id != self._table_request:
             return  # resposta de uma selecao antiga
 
+        self.found_pick = False  # a tabela da lista abriu: a falha de uma recarga dela fica com a seta (R4-3)
         payload: TablePayload
         self.loaded_only_marked, payload = result  # type: ignore[misc]
         schema = payload["schema"]
@@ -441,6 +445,7 @@ class DataTab:
 
     def _on_table_error(self, request_id: int, message: str) -> None:
         if request_id == self._table_request:
+            picked = self.found_pick  # a tabela clicada na lista de Todas as tabelas nao abriu (R4-3, abaixo)
             self.loading_name = ""
             self._set_message(self.status_label, tr("status.table_error", message=message), error=True)
             # a lista volta para a tabela da grade (sem carregar): o clique na que falhou tenta de novo, como o Zig
@@ -478,8 +483,8 @@ class DataTab:
                 self.limit_combo.setCurrentIndex(ROW_CHOICES.index(self.loaded_rows))
                 self.limit_combo.currentIndexChanged.connect(self.reload_table)
             # a caixa volta para a pesquisa da tela so em Tabela atual: em Todas as tabelas com termo ela e da lista
-            # (revisao 16/12, como o Zig)
-            listed = self.scope_actions["all"].isChecked() and bool(self.search_edit.text().split())
+            # (revisao 16/12, como o Zig), e com a tabela da lista que nao abriu tambem
+            listed = picked or (self.scope_actions["all"].isChecked() and bool(self.search_edit.text().split()))
             if shown is not None and not listed and self.search_edit.text() != self.loaded_search:
                 self.search_timer.stop()
                 self.search_edit.blockSignals(True)
@@ -490,6 +495,9 @@ class DataTab:
             self.table_list.blockSignals(False)
             self._apply_search()  # sai o "Carregando": a barra da tabela volta para a tabela que esta na grade
             self._update_export_actions()  # sem tabela na grade (F5): Colunas, marcar e exportar desligam (PR 35)
+            if picked:  # spec A46 R4-3, como Rust e Zig: Todas as tabelas e a lista de novo (pesquisada outra vez), sem a seta
+                self.scope_actions["all"].setChecked(True)
+                self._scope_changed()
 
     def _apply_search(self) -> None:
         # barra da tabela (aba Data) e colunas ocultas (barra de baixo); pesquisa e filtros ja vieram aplicados da
