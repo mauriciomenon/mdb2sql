@@ -2596,6 +2596,29 @@ def test_rows_limit_keeps_the_hidden_columns_and_widths_of_the_advanced_search_g
     assert (view.isColumnHidden(1), view.columnWidth(0)) == (True, 91)
 
 
+def test_advanced_search_table_and_back_before_it_arrives_starts_over(qtbot, people_db: Path) -> None:
+    # revisao 15/12 (A35): A, B e A de novo antes de B chegar: a grade de A volta com todas as colunas, como o Zig
+    import duckdb
+    from ui.main_window import MainWindow
+
+    with duckdb.connect(str(people_db)) as conn:
+        conn.execute("INSERT INTO empty_table VALUES (1, 'Ana')")  # o termo nas duas tabelas
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_database(people_db)
+    qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
+    win.terms_scope_actions["all"].setChecked(True)
+    win.terms_edit.setPlainText("Ana")
+    win.run_terms()
+    qtbot.waitUntil(lambda: bool(win.terms_shown) and not win.terms_loading, timeout=30000)
+    first = win.terms_shown
+    win.terms_table.setColumnHidden(1, True)
+    win._show_term_table("people" if first == "empty_table" else "empty_table")
+    win._show_term_table(first)
+    qtbot.waitUntil(lambda: not win.terms_loading, timeout=30000)
+    assert not win.terms_table.isColumnHidden(1)
+
+
 def test_click_on_the_open_table_does_nothing(window: MainWindow) -> None:
     # dono 15/12 ("programacao basica"): clicar na tabela que ja esta aberta nao faz nada, nas 4
     from PyQt6.QtTest import QTest
@@ -2605,6 +2628,27 @@ def test_click_on_the_open_table_does_nothing(window: MainWindow) -> None:
     rect = window.table_list.visualItemRect(window.table_list.currentItem())
     QTest.mouseClick(window.table_list.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
     assert (window._table_request, window.table_load_timer.isActive(), window.hidden_columns) == (before, False, {"label"})
+
+
+def test_click_on_a_table_that_failed_to_load_tries_it_again(qtbot, window: MainWindow, monkeypatch) -> None:
+    # revisao 15/12: a tabela que falhou ao carregar tenta de novo no clique, como o Zig (a lista volta para a da tela)
+    import ui.data_tab as data_tab
+    from PyQt6.QtTest import QTest
+
+    def click(name: str) -> None:
+        rect = window.table_list.visualItemRect(window._table_item(name))
+        QTest.mouseClick(window.table_list.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
+
+    def locked(*_args, **_kwargs):
+        raise RuntimeError("locked")
+
+    real, before = data_tab.load_table_payload, window._table_request
+    monkeypatch.setattr(data_tab, "load_table_payload", locked)
+    click("people")
+    qtbot.waitUntil(lambda: window._table_request == before + 1 and window._busy == 0, timeout=30000)
+    monkeypatch.setattr(data_tab, "load_table_payload", real)
+    click("people")
+    qtbot.waitUntil(lambda: window.loaded_table[0] == "people", timeout=5000)
 
 
 def test_view_columns_only_on_the_data_tab(window: MainWindow) -> None:
@@ -2632,6 +2676,18 @@ def test_f5_with_changed_columns_keeps_the_width_of_a_hidden_schema_column(windo
     assert view.isColumnHidden(2) and view.columnWidth(1) == 123 and view.model().rowCount() == len(payload["schema"])
     window._set_hidden(view, set())  # Mostrar todas
     assert view.columnWidth(2) == 77
+
+
+def test_another_table_and_back_before_it_arrives_starts_the_schema_over(window: MainWindow) -> None:
+    # revisao 15/12 (A31): A, B e A de novo antes de B chegar: o Schema de A volta com todas as colunas, como G, R e Z
+    from backend.database_tasks import load_table_payload
+
+    first = window.loaded_table[0]
+    window._set_hidden(window.schema_table, {window.schema_table.model().sourceModel().columns[1]})
+    window.on_table_selected("people" if first != "people" else "empty_table")
+    window.on_table_selected(first)
+    window._on_table_loaded(window._table_request, (False, load_table_payload(window.manager, first)))
+    assert window._hidden_of(window.schema_table) == set()
 
 
 @pytest.fixture

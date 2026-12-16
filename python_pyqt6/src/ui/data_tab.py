@@ -317,7 +317,9 @@ class DataTab:
         )
         # o Schema so se refaz com outra tabela: outra pagina, ordem ou filtro mantem as ocultas e larguras dele (dono 14/12);
         # a mesma tabela com outras colunas no arquivo (F5) refaz as linhas e fica com as ocultas e larguras, como nas outras 3
-        same_table = payload["table_name"] == (self.loaded_table or ("",))[0]
+        # fit_widths: a lista saiu desta tabela depois da ultima carga (A, B e A antes de B chegar): comeca de novo, como
+        # G, R e Z (revisao 15/12)
+        same_table = not self.fit_widths and payload["table_name"] == (self.loaded_table or ("",))[0]
         new_schema = not same_table or schema != self.loaded_schema
         layout = self._layout_of(self.schema_table) if same_table and new_schema else None
         self.loaded_schema = schema
@@ -349,6 +351,13 @@ class DataTab:
         if request_id == self._table_request:
             self.loading_name = ""
             self._set_message(self.status_label, tr("status.table_error", message=message), error=True)
+            # a lista volta para a tabela da grade (sem carregar): o clique na que falhou tenta de novo, como o Zig
+            # (revisao 15/12)
+            shown = self.loaded_table[0] if self.loaded_table else None
+            self.view_table = shown
+            self.table_list.blockSignals(True)
+            self.table_list.setCurrentItem(self._table_item(shown) if shown else None)
+            self.table_list.blockSignals(False)
             self._apply_search()  # sai o "Carregando": a barra da tabela volta para a tabela que esta na grade
 
     def _apply_search(self) -> None:

@@ -333,6 +333,8 @@ class TermsTab:
         # a grade da tabela escolhida, limitada como a aba Dados (Linhas 100/500/1000); copiar e o relatorio usam todas
         if self.manager is None or self.terms_result is None or not table:
             return
+        if table != self.terms_shown:
+            self.terms_shown = ""  # outra tabela pedida: A, B e A antes de B chegar comeca A de novo, como o Zig (revisao 15/12)
         query, params = table_hits(self.terms_result, table)
         manager, limit = self.manager, self.limit_combo.currentData()
         self._terms_request += 1
