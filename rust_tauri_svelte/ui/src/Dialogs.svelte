@@ -3,7 +3,7 @@
   // da exportacao ou da pesquisa e "Como a pesquisa compara". O App abre cada uma (showModal) pela referencia ligada aqui
   // (bind:this) e guarda o que elas mostram; as 7 dividem o CSS de caixa (dialog, .actions), por isso ficam num arquivo so
   import { invoke } from '@tauri-apps/api/core';
-  import { columnCellWidth, missText, setListed, TERM_EXAMPLES, toggleShown } from './grid.js';
+  import { cellsText, columnCellWidth, setListed, TERM_EXAMPLES, toggleShown } from './grid.js';
   import { LANGS, describe } from './i18n.js';
   import { FIT_ROWS, MATCHES, ROW_CHOICES, SCOPES, THEMES } from './menus.js';
   import { onKeys, tabKeys } from './keys.js';
@@ -279,8 +279,8 @@
       </thead>
       <tbody>
         {#each MATCHES as [id, key]}
-          {#each TERM_EXAMPLES[id] as example}
-            <tr><td>{t(key)}</td><td>{example[0]}</td><td>{example[1]}</td><td>{missText(t, example)}</td></tr>
+          {#each TERM_EXAMPLES[id] as [term, finds, misses]}
+            <tr><td>{t(key)}</td><td>{term}</td><td>{cellsText(t, finds)}</td><td>{cellsText(t, misses)}</td></tr>
           {/each}
         {/each}
       </tbody>

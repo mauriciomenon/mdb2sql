@@ -377,9 +377,9 @@ test('structure caps: source total, test total and the two main files', () => {
   // e o que os consertos da revisao do PR 35 somaram aos testes (falha da tabela da tela; samePath pelo sistema: 15) e
   // a Pesquisa Avancada sem acentos (pedido 98 do dono: 23)
   // e Linhas 50 e Ajustar a janela (A9 do dono 15/12: 85, os testes dele e esta linha)
-  // e a spec A46 do dono 16/12 (pedidos 98 b, 100 e 102; a revisao de 16/12: R4-2, OC-2, OC-3, OC-6, R4-6): 302 no fonte e
-  // 229 nos testes, os deles e estas 2 linhas
-  const MORE = { source: 302, tests: 15 + 23 + 85 + 229 };
+  // e a spec A46 do dono 16/12 (pedidos 98 b, 100 e 102, as correcoes das 14h; a revisao: R4-2, OC-2, OC-3, OC-6, R4-6):
+  // 326 no fonte e 233 nos testes, os deles e estas 2 linhas
+  const MORE = { source: 326, tests: 15 + 23 + 85 + 233 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

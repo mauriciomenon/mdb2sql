@@ -6,7 +6,7 @@
   import { termsShare as share } from './state.svelte.js';
   import Menu from './Menu.svelte';
   import { EXPORT_MENU, MATCHES } from './menus.js';
-  import { missText, TERM_EXAMPLES, visibleColumns } from './grid.js';
+  import { cellsText, TERM_EXAMPLES, visibleColumns } from './grid.js';
 
   // hiding: as ocultas e o menu do cabecalho da grade (dono 14/12: o menu inteiro em toda grade)
   let {
@@ -50,7 +50,9 @@
           <div class="table-bar terms-head">
             <label class="terms-label" for="terms-text">{t('terms.label')}</label>
             <Choice options={MATCHES} value={match} pick={(id) => (match = id)} label={t('settings.match')} tip={t('match.help')} {t} />
-            <span class="terms-help">{t('terms.help')}<button type="button" class="terms-how" aria-label={t('terms.how')} title={t('terms.how')} onclick={showHow}><span aria-hidden="true">?</span></button></span>
+            <span class="terms-help">{t('terms.help')}<button type="button" class="terms-how" aria-label={t('terms.how')} title={t('terms.how')} onclick={showHow}>
+                <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" /><path d="M6 6.2a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.3v.6M8 11.8v.01" /></svg>
+              </button></span>
           </div>
           <!-- a caixa vazia mostra a regra e 3 exemplos de cada modo, o escolhido em cima, como um placeholder: no tom
                apagado, some com texto e nao pega o clique (vai para a caixa) -->
@@ -69,8 +71,8 @@
                 {#each modes as [id]}
                   <div class="terms-rule">
                     <p>{t(id === 'whole' ? 'terms.ruleWhole' : 'terms.ruleContains')}</p>
-                    {#each TERM_EXAMPLES[id] as example}
-                      <span>{example[0]}</span><span>{t('terms.finds')} {example[1]}</span><span>{t('terms.misses')} {missText(t, example)}</span>
+                    {#each TERM_EXAMPLES[id] as [term, finds, misses]}
+                      <span>{term}</span><span>{t('terms.finds')} {cellsText(t, finds)}</span><span>{t('terms.misses')} {cellsText(t, misses)}</span>
                     {/each}
                   </div>
                 {/each}
@@ -232,11 +234,16 @@
     min-width: 0;
   }
 
-  /* o rotulo acima da caixa no texto normal (o label do app e cinza e em negrito) */
+  /* dono 16/12 14h: o rotulo numa caixa nao editavel (a moldura de um campo so leitura), da altura do par ao lado (a
+     linha e o respiro dos botoes da linha, app.css), no texto normal (o label do app e cinza e em negrito) */
   .terms-tab .terms-label {
+    padding: 4px 10px;
+    border: 1px solid var(--control-border);
+    border-radius: 4px;
+    background: var(--surface);
     color: var(--text);
     font-weight: 400;
-    line-height: 20px; /* 20 px de altura, como no mockup v8 */
+    line-height: 19px;
   }
 
   /* a ajuda e o ? a direita da linha do rotulo, no tom apagado de dica (o da .table-bar) */
@@ -247,12 +254,28 @@
     margin-left: auto;
   }
 
-  /* o ? de "Como a pesquisa compara": sem moldura, no tom apagado, como o X de um dialogo */
+  /* o ? de "Como a pesquisa compara" (dono 16/12 14h): o icone classico de ajuda, um circulo com o ? dentro, da altura da
+     linha do texto, no tom apagado; na cor do texto com o mouse em cima e no foco, como o X de um dialogo */
   .terms-head .terms-how {
-    padding: 0 8px;
+    display: flex;
+    padding: 0;
     border: 0;
+    border-radius: 50%;
     background: none;
     color: inherit;
+  }
+
+  .terms-head .terms-how:is(:hover, :focus-visible) {
+    color: var(--text);
+  }
+
+  .terms-how svg {
+    width: 1lh;
+    height: 1lh;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.2;
+    stroke-linecap: round;
   }
 
   /* dono 16/12 (pedido 102): as regras da caixa vazia na mesma celula da grade da caixa, com a mesma borda (transparente) e

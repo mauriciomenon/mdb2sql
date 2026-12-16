@@ -120,8 +120,8 @@ export default {
 
   'terms.help': 'Un término por línea; Ctrl+Enter nueva línea',
   'terms.how': 'Cómo compara la búsqueda',
-  'terms.ruleWhole': 'Exacto: un término por línea; encuentra la celda igual al término entero',
-  'terms.ruleContains': 'Contiene: un término por línea; encuentra la celda que contiene el término',
+  'terms.ruleWhole': 'Exacto: la celda entera es igual al término',
+  'terms.ruleContains': 'Contiene: la celda contiene el término',
   'terms.finds': 'encuentra:',
   'terms.misses': 'no encuentra:',
   'terms.textCell': '{cell} (texto)',
@@ -129,10 +129,10 @@ export default {
   'terms.colTerm': 'Término',
   'terms.colFinds': 'Encuentra',
   'terms.colMisses': 'No encuentra',
-  'terms.howLines': 'Cada línea del cuadro es un término; los espacios en los extremos no cuentan; las mayúsculas y los acentos no cuentan.',
+  'terms.howLines': 'Cada línea del cuadro es un término; mayúsculas, acentos y espacios en los extremos no cuentan.',
   'terms.howIgnored': 'Las líneas en blanco y las líneas solo con "-" quedan fuera (Preferencias...).',
   'terms.howNumbers':
-    'Exacto con número: el término leído como número encuentra el mismo valor en las columnas numéricas (1.234,5 y 1,234.5 = 1234,5); una columna de texto compara como texto.',
+    'Exacto con número: el término vale como número en las columnas numéricas (1.234,5 y 1,234.5 = 1234,5); en las columnas de texto, compara el texto.',
   'terms.howWhere': 'Todas las columnas de todas las tablas (o solo de la tabla actual, en Preferencias...).',
   'terms.mode': '{lines} · {match} · {scope}',
   'terms.run': 'Buscar términos',

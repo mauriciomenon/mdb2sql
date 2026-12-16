@@ -140,7 +140,7 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     // dono 16/12 (spec A46): Exato em todo lugar, a linha do rotulo, as regras da caixa vazia, "Como a pesquisa compara"
     // e a volta a lista de Todas as tabelas
     ['match.whole', 'terms.whole'], ['match.contains', 'terms.contains'], ['match.help', 'terms.matchTip'], ['search.back', 'search.back'],
-    ...['help', 'how', 'ruleWhole', 'ruleContains', 'finds', 'misses', 'colMode', 'colTerm', 'colFinds', 'colMisses', 'howLines', 'howIgnored', 'howNumbers', 'howWhere'].map((k) => [`terms.${k}`, `terms.${k}`]),
+    ...['help', 'how', 'colMode', 'colTerm', 'howIgnored', 'howWhere'].map((k) => [`terms.${k}`, `terms.${k}`]),
     ...['templates', 'tpl.preview', 'tpl.filter', 'tpl.sort', 'tpl.count', 'tpl.duplicates', 'tpl.distinct', 'tpl.empty', 'tpl.wordTable', 'tpl.wordColumn', 'tpl.wordText', 'tpl.wordEmpty'].map((k) => [`sql.${k}`, `sql.${k}`]),
     ['limit.fit', 'rows.fit'], ['prefs.rows', 'prefs.rows'], // 1.5.4 (dono 15/12): Ajustar a janela e Linhas padrao
   ];
@@ -163,6 +163,11 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['status.openCancelled', { name: 'x.mdb' }, 'status.openCancelled', ['x.mdb']],
     ['data.showing', { table: 'T', shown: 1, total: 2 }, 'info.showing', ['T', 1, 2]],
   ];
+  // dono 16/12 14h (spec A46 secao 0): os textos que ele trocou depois de ver o Go, que ainda tem os de antes; quando o Go
+  // seguir, este assert falha e a chave volta para a lista `same`
+  for (const key of ['ruleWhole', 'ruleContains', 'finds', 'misses', 'colFinds', 'colMisses', 'howLines', 'howNumbers'].map((k) => `terms.${k}`)) {
+    assert.notDeepEqual(LANGS.map(([code]) => translator(code)(key)), LANGS.map(([code]) => goText(code, key)), `${key}: o Go ja segue, volta para same`);
+  }
   for (const [code] of LANGS) {
     const tr = translator(code);
     for (const [key, goKey] of same) assert.equal(tr(key), goText(code, goKey), `${code} ${key} = Go ${goKey}`);
@@ -199,17 +204,12 @@ test('new texts of Save, exit, marked rows and Terms are the agreed ones', () =>
     // dono 16/12 (pedido 102, era SPEC_142 item 2): o rotulo curto (a ajuda e as teclas a direita da linha dele); a caixa
     // vazia mostra a regra e os exemplos de cada modo; a linha de baixo junta as linhas e o modo em uso
     ['terms.label', {}, 'Termos para pesquisa', 'Search terms', 'Términos de búsqueda'],
-    [
-      'terms.ruleWhole',
-      {},
-      'Exato: um termo por linha; acha a célula inteira igual ao termo',
-      'Exact: one term per line; finds the cell equal to the whole term',
-      'Exacto: un término por línea; encuentra la celda igual al término entero',
-    ],
-    ['terms.ruleContains', {}, 'Contém: um termo por linha; acha a célula que contém o termo', 'Contains: one term per line; finds the cell that contains the term', 'Contiene: un término por línea; encuentra la celda que contiene el término'],
+    // dono 16/12 14h: na caixa so o modo e a regra curta (o "um termo por linha" fica na ajuda); encontra, nunca acha
+    ['terms.ruleWhole', {}, 'Exato: a célula inteira é igual ao termo', 'Exact: the whole cell equals the term', 'Exacto: la celda entera es igual al término'],
+    ['terms.ruleContains', {}, 'Contém: a célula contém o termo', 'Contains: the cell contains the term', 'Contiene: la celda contiene el término'],
     ['terms.help', {}, 'Um termo por linha; Ctrl+Enter nova linha', 'One term per line; Ctrl+Enter new line', 'Un término por línea; Ctrl+Enter nueva línea'],
     ['terms.how', {}, 'Como a pesquisa compara', 'How the search compares', 'Cómo compara la búsqueda'],
-    ['terms.finds', {}, 'acha:', 'finds:', 'encuentra:'], ['terms.misses', {}, 'não acha:', 'does not find:', 'no encuentra:'],
+    ['terms.finds', {}, 'encontra:', 'finds:', 'encuentra:'], ['terms.misses', {}, 'não encontra:', 'does not find:', 'no encuentra:'],
     ['match.whole', {}, 'Exato', 'Exact', 'Exacto'], ['match.contains', {}, 'Contém', 'Contains', 'Contiene'],
     ['search.back', {}, 'Voltar à lista de todas as tabelas', 'Back to the list of all tables', 'Volver a la lista de todas las tablas'],
     ['terms.mode', { lines: 'L', match: 'M', scope: 'S' }, 'L · M · S', 'L · M · S', 'L · M · S'],
@@ -259,7 +259,7 @@ test('new texts of Save, exit, marked rows and Terms are the agreed ones', () =>
   // secao 13 c: nenhum texto da tela diz "esquema"
   for (const [code, catalog] of Object.entries(CATALOGS)) {
     assert.deepEqual(Object.entries(catalog).filter(([, text]) => /esquema/i.test(text)), [], code);
-    assert.deepEqual(Object.values(catalog).filter((text) => /Valor inteiro|Whole value|Valor completo/.test(text)), [], code); // dono 16/12: Exato
+    assert.deepEqual(Object.values(catalog).filter((text) => /Valor inteiro|Whole value|Valor completo|\bacha\b/i.test(text)), [], code); // dono 16/12: Exato; encontra, nunca acha
   }
   for (const gone of ['convert.remember', 'convert.text', 'convert.delete', 'export.dbSqlite', 'export.dbDuckdb', 'export.dbXlsx']) {
     assert.ok(!(gone in CATALOGS.en), gone);

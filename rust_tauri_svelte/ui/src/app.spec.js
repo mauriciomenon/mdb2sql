@@ -2409,7 +2409,7 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
   const box = await termsTab();
   // dono 16/12 (pedido 102): a caixa vazia mostra as regras dos modos (era o texto de fundo); o modo ao lado do rotulo,
   // nada de Tabela atual | Todas as tabelas na aba
-  expect(document.querySelector('.terms-rule p').textContent).toBe('Exact: one term per line; finds the cell equal to the whole term');
+  expect(document.querySelector('.terms-rule p').textContent).toBe('Exact: the whole cell equals the term');
   expect([...document.querySelectorAll('.terms-tab [role="radio"]')].map((r) => r.textContent)).toEqual(['Exact', 'Contains']);
   await fireEvent.input(box, { target: { value: 'zz\na' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
@@ -2468,8 +2468,9 @@ test('Advanced Search: the pair by the label and Preferences... change one mode;
   const head = document.querySelector('.terms-head');
   const mode = within(head).getByRole('radiogroup', { name: 'Term matching' });
   const radios = () => within(mode).getAllByRole('radio').map((r) => `${r.textContent} ${r.getAttribute('aria-checked')}`);
-  expect([head.querySelector('label').textContent, mode.className, mode.title, radios(), head.querySelector('.terms-help').firstChild.textContent, within(head).getByRole('button', { name: 'How the search compares' }).title])
-    .toEqual(['Search terms', 'scope', translator('en')('match.help'), ['Exact true', 'Contains false'], 'One term per line; Ctrl+Enter new line', 'How the search compares']);
+  const how = within(head).getByRole('button', { name: 'How the search compares' }); // dono 14h: o circulo com o ? dentro
+  expect([head.querySelector('label').textContent, mode.className, mode.title, radios(), head.querySelector('.terms-help').firstChild.textContent, how.title, how.textContent.trim(), !!how.querySelector('svg circle')])
+    .toEqual(['Search terms', 'scope', translator('en')('match.help'), ['Exact true', 'Contains false'], 'One term per line; Ctrl+Enter new line', 'How the search compares', '', true]);
   await fireEvent.click(within(mode).getByRole('radio', { name: 'Contains' }));
   await fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
   expect(within(dialog('prefs')).getByRole('radio', { name: 'Contains' }).checked).toBe(true);
@@ -2489,9 +2490,10 @@ test('the empty terms box shows the rules of both modes, the chosen one on top, 
   await openApp();
   const box = await termsTab();
   const rules = () => [...document.querySelectorAll('.terms-rule')].map((b) => [...b.children].map((c) => c.textContent));
+  // dono 16/12 14h: so o modo e a regra curta (o "um termo por linha" fica na ajuda), dois ou mais em cada coluna
   expect(rules()).toEqual([
-    ['Exact: one term per line; finds the cell equal to the whole term', 'ABC-123', 'finds: ABC-123, abc-123', 'does not find: ABC-1234', 'ação', 'finds: Ação, ACAO', 'does not find: reação', '1045,50', 'finds: 1045,50, 1045.5', 'does not find: 1045,5 (text)'],
-    ['Contains: one term per line; finds the cell that contains the term', 'ABC', 'finds: ABC-123, xabcx', 'does not find: AB-C', 'ação', 'finds: Reação, ACAO 1', 'does not find: aça', '45,5', 'finds: 1045,50', 'does not find: 4,55'],
+    ['Exact: the whole cell equals the term', 'ABC-123', 'finds: ABC-123, abc-123', 'does not find: ABC-1234, ABC 123', 'ação', 'finds: Ação, ACAO', 'does not find: reação, ações', '1.234,5', 'finds: 1234.5, 1234.50', 'does not find: 1234, 1234.5 (text)'],
+    ['Contains: the cell contains the term', 'ABC', 'finds: ABC-123, xabcx', 'does not find: AB-C, A BC', 'ação', 'finds: Reação, ACAO 1', 'does not find: aça, ações', '45.5', 'finds: 1045.50, 45.55', 'does not find: 4.55, 455'],
   ]);
   expect([box.placeholder, box.getAttribute('aria-describedby'), document.querySelector('.terms-rules').getAttribute('aria-hidden')]).toEqual(['', 'terms-rules', 'true']);
   await fireEvent.click(within(document.querySelector('.terms-head')).getByRole('radio', { name: 'Contains' }));
@@ -2512,7 +2514,7 @@ test('the ? of the label line opens How the search compares with Close focused',
   const texts = (sel) => [...how.querySelectorAll(sel)].map((c) => c.textContent);
   const en = translator('en');
   expect([texts('p'), texts('th'), texts('tbody tr').length, texts('tbody tr:nth-child(3) td'), texts('tbody tr:nth-child(4) td'), texts('li')]).toEqual([
-    [en('match.help')], ['Mode', 'Term', 'Finds', 'Does not find'], 6, ['Exact', '1045,50', '1045,50, 1045.5', '1045,5 (text)'], ['Contains', 'ABC', 'ABC-123, xabcx', 'AB-C'],
+    [en('match.help')], ['Mode', 'Term', 'Finds', 'Does not find'], 6, ['Exact', '1.234,5', '1234.5, 1234.50', '1234, 1234.5 (text)'], ['Contains', 'ABC', 'ABC-123, xabcx', 'AB-C, A BC'],
     ['terms.howLines', 'terms.howIgnored', 'terms.howNumbers', 'terms.howWhere'].map((k) => en(k)),
   ]);
   await waitFor(() => expect(document.activeElement).toBe(how.querySelector('.actions button.default')));

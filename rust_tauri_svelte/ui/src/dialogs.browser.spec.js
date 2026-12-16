@@ -185,11 +185,13 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       await openApp(lang);
       press(t('tabs.terms'), document.querySelector('[role="tablist"]'));
       await frame();
-      const [head, pair, help, how, box, rule] = ['.terms-head', '.terms-head .scope', '.terms-help', '.terms-how', '.terms-box', '.terms-rule'].map((s) => document.querySelector(s).getBoundingClientRect());
+      const [head, pair, help, how, box, rule, label, circle] = ['.terms-head', '.terms-head .scope', '.terms-help', '.terms-how', '.terms-box', '.terms-rule', '.terms-label', '.terms-how svg'].map((s) => document.querySelector(s).getBoundingClientRect());
       const tab = document.querySelector('.terms-tab');
       const muted = ['.terms-help', '.terms-rules'].map((s) => getComputedStyle(document.querySelector(s)).color);
       const hit = document.elementFromPoint(rule.left + 10, rule.top + 10) === document.getElementById('terms-text');
-      const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), box.top >= head.bottom, rule.left > box.left && rule.top > box.top, hit, tab.scrollWidth - tab.clientWidth, muted];
+      // dono 16/12 14h: o rotulo numa caixa com moldura da altura do par; o ? num circulo da altura da linha do texto
+      const boxed = [Math.round(label.height) === Math.round(pair.height), Math.round(label.top) === Math.round(pair.top), getComputedStyle(document.querySelector('.terms-label')).borderTopStyle, Math.round(circle.width), Math.round(circle.height)];
+      const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), box.top >= head.bottom, rule.left > box.left && rule.top > box.top, hit, tab.scrollWidth - tab.clientWidth, muted, boxed];
       document.querySelector('.terms-how').click();
       await until(() => open('how'));
       const dlg = open('how').getBoundingClientRect();
@@ -201,7 +203,7 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       close();
     }
   }
-  const want = (one) => [[one, 0, true, true, true, 0, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)']], [], false];
+  const want = (one) => [[one, 0, true, true, true, 0, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)'], [true, true, 'solid', 19, 19]], [], false];
   expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, want(k.endsWith('1264'))])));
 });
 

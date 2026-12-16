@@ -120,8 +120,8 @@ export default {
 
   'terms.help': 'One term per line; Ctrl+Enter new line',
   'terms.how': 'How the search compares',
-  'terms.ruleWhole': 'Exact: one term per line; finds the cell equal to the whole term',
-  'terms.ruleContains': 'Contains: one term per line; finds the cell that contains the term',
+  'terms.ruleWhole': 'Exact: the whole cell equals the term',
+  'terms.ruleContains': 'Contains: the cell contains the term',
   'terms.finds': 'finds:',
   'terms.misses': 'does not find:',
   'terms.textCell': '{cell} (text)',
@@ -129,10 +129,10 @@ export default {
   'terms.colTerm': 'Term',
   'terms.colFinds': 'Finds',
   'terms.colMisses': 'Does not find',
-  'terms.howLines': 'Each line of the box is a term; spaces at the ends do not count; case and accents do not count.',
+  'terms.howLines': 'Each line of the box is a term; case, accents and spaces at the ends do not count.',
   'terms.howIgnored': 'Blank lines and lines with only "-" are left out (Preferences...).',
   'terms.howNumbers':
-    'Exact with a number: the term read as a number finds the same value in the numeric columns (1.234,5 and 1,234.5 = 1234.5); a text column compares as text.',
+    'Exact with a number: the term counts as a number in numeric columns (1.234,5 and 1,234.5 = 1234.5); text columns compare the text.',
   'terms.howWhere': 'Every column of every table (or only of the current table, in Preferences...).',
   'terms.mode': '{lines} · {match} · {scope}',
   'terms.run': 'Search terms',
