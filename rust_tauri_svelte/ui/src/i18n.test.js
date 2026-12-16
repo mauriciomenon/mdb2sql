@@ -116,7 +116,7 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['theme.light', 'theme.light'], ['theme.dark', 'theme.dark'], ['open.title', 'dlg.open'], ['open.all', 'filter.all'],
     // Autor e Licenca: os textos da secao 18 b, iguais nas 4 (o Go passa a ter os mesmos)
     ['about.linkTip', 'about.openLink'], ['common.close', 'about.close'], ['common.cancel', 'job.cancel'],
-    ['columns.search', 'cols.filter'],
+    ['convert.title', 'exit.title'], ['columns.search', 'cols.filter'], // dono 16/12 16h30: "Banco nao salvo", o Go seguiu em 42a57b5
     ['columns.none', 'cols.none'], ['columns.showAll', 'cols.showAll'], ['columns.hideAll', 'cols.hideAll'],
     ['columns.button', 'cols.button'], ['columns.tip', 'cols.tip'], ['tabs.view', 'tab.label'], ['tabs.data', 'tab.data'],
     ['tabs.sql', 'tab.sql'], ['limit.label', 'rows.label'], ['sql.label', 'sql.label'], ['sql.run', 'sql.run'],
@@ -166,8 +166,8 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['data.showing', { table: 'T', shown: 1, total: 2 }, 'info.showing', ['T', 1, 2]],
   ];
   // texto que o dono trocou aqui antes do Go: o par fica nesta lista ate o Go seguir; ai este assert falha e o par vai
-  // para `same` (o Go seguiu os textos de 16/12 14h em 9c15f02; dono 16/12 16h30: o titulo da pergunta de sair)
-  for (const [key, goKey] of [['convert.title', 'exit.title']]) {
+  // para `same` (hoje nenhum difere: o Go seguiu os textos de 16/12 14h em 9c15f02 e o titulo da pergunta de sair em 42a57b5)
+  for (const [key, goKey] of []) {
     assert.notDeepEqual(LANGS.map(([code]) => translator(code)(key)), LANGS.map(([code]) => goText(code, goKey)), `${key}: o Go ja segue, volta para same`);
   }
   for (const [code] of LANGS) {
