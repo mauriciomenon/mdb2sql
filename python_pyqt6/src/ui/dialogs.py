@@ -377,7 +377,7 @@ class SearchHelp(ChoiceBox):
         super().__init__(tr("terms.help_title"), tr("terms.match_tip"), {}, {"close": tr("button.close")}, "close", "close",
                          parent, every_language("button.close"))
         table = QGridLayout()
-        table.setHorizontalSpacing(theme.HINT_COLUMN)
+        table.setHorizontalSpacing(theme.HELP_COLUMN)
         titles = [tr(f"terms.help_{key}") for key in ("mode", "term", "finds", "misses")]
         for row, texts in enumerate([titles, *([tr(f"terms.{mode}"), *rest] for mode, *rest in examples())]):
             for column, text in enumerate(texts):

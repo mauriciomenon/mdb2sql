@@ -984,14 +984,14 @@ def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot,
     assert hint.blocks()[0] == ("Exact: the whole cell equals the term", [
         ("ABC-123", "finds: ABC-123, abc-123", "does not find: ABC-1234, ABC 123"), ("ação", "finds: Ação, ACAO", "does not find: reação, ações"),
         ("1.234,5", "finds: 1234.5, 1234.50", "does not find: 1234, 1234.5 (text)")])
-    edge = round(window.terms_edit.document().documentMargin())
-    image = viewport.grab().toImage()
-    assert image.pixelColor(edge, edge + 10).name() == faint(hint.palette()).name()  # a moldura, na linha tenue
-    texts = {image.pixelColor(x, y).name() for x in range(edge, edge + 300) for y in range(edge, edge + 30)}
-    assert theme.COLORS[False]["muted"] in texts  # o texto, na cor da dica (PlaceholderText)
-    # dono 16/12 14h10: os 2 blocos lado a lado, da mesma largura (o escolhido a esquerda), nunca um embaixo do outro
     first, second = hint.frames()
-    assert (first.top(), first.size(), second.left() - first.right() - 1) == (second.top(), second.size(), theme.HINT_COLUMN)
+    image = viewport.grab().toImage()
+    assert image.pixelColor(first.left(), first.top() + 10).name() == faint(hint.palette()).name()  # a moldura, na linha tenue
+    texts = {image.pixelColor(x, y).name() for x in range(first.left(), first.left() + 300) for y in range(first.top(), first.top() + 30)}
+    assert theme.COLORS[False]["muted"] in texts  # o texto, na cor da dica (PlaceholderText)
+    # dono 16/12 14h10: os 2 blocos lado a lado, cada um numa metade da caixa (o escolhido a esquerda, como o Rust), nunca
+    # um embaixo do outro
+    assert (first.top(), first.size(), second.left() - first.right() - 1, first.width()) == (second.top(), second.size(), theme.HINT_GAP, (viewport.width() - theme.HINT_GAP) // 2)
     window.match_buttons[1].click()
     assert hint.blocks()[0][0].startswith("Contains:") and hint.blocks()[1][0].startswith("Exact:")
     window.terms_edit.setPlainText("x")

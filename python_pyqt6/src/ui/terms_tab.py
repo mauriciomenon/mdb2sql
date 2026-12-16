@@ -42,12 +42,12 @@ def at_right(*widgets: QWidget) -> QWidget:
 class TermsHint(QWidget):
     """Pedido 102 (dono 16/12): a dica da caixa vazia, no lugar do placeholder (o do Qt e so texto corrido): um bloco por
     modo, com a regra e 3 exemplos em 3 colunas alinhadas (termo | encontra | nao encontra), na cor da dica (letra normal)
-    e com a moldura da linha tenue; dono 14h10: os 2 lado a lado, da mesma largura, o do modo `first()` a esquerda. Nao
-    recebe o mouse: o clique vai para a caixa."""
+    e com a moldura da linha tenue; dono 14h10: os 2 lado a lado, cada um numa metade da caixa, o do modo `first()` a
+    esquerda (como o Rust). Nao recebe o mouse: o clique vai para a caixa."""
 
     def __init__(self, edit: QPlainTextEdit, first: Callable[[], str]) -> None:
         super().__init__(edit.viewport())
-        self.edge, self.first = round(edit.document().documentMargin()), first  # onde o texto digitado comeca
+        self.first = first
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         edit.viewport().installEventFilter(self)
 
@@ -67,14 +67,12 @@ class TermsHint(QWidget):
         return [max(self.fontMetrics().horizontalAdvance(row[n]) for row in rows) for n in range(3)]
 
     def frames(self) -> list[QRect]:
-        """A moldura de cada bloco, lado a lado a HINT_COLUMN um do outro, todas da largura do bloco mais largo; na caixa
-        estreita, metade dela cada uma (o resto do texto e cortado, como um placeholder)."""
-        metrics, blocks, pad = self.fontMetrics(), self.blocks(), theme.HINT_PAD
-        widest = max(2 * pad + max(theme.HINT_INDENT + sum(self.columns(rows)) + 2 * theme.HINT_COLUMN,
-                                   metrics.horizontalAdvance(rule)) for rule, rows in blocks)
-        width = max(0, min(widest, (self.width() - 2 * self.edge - theme.HINT_COLUMN) // 2))
-        height = 2 * pad + metrics.height() * (1 + max(len(rows) for _rule, rows in blocks))
-        return [QRect(self.edge + n * (width + theme.HINT_COLUMN), self.edge, width, height) for n in range(len(blocks))]
+        """A moldura de cada bloco: cada um numa metade da area do texto, HINT_GAP entre eles (o que nao cabe e cortado,
+        como um placeholder)."""
+        blocks = self.blocks()
+        width = max(0, (self.width() - theme.HINT_GAP) // 2)
+        height = 2 * theme.HINT_PAD + self.fontMetrics().height() * (1 + max(len(rows) for _rule, rows in blocks))
+        return [QRect(n * (width + theme.HINT_GAP), 0, width, height) for n in range(len(blocks))]
 
     def paintEvent(self, _event) -> None:  # noqa: N802 (Qt)
         painter, metrics, pad, line = QPainter(self), self.fontMetrics(), theme.HINT_PAD, self.fontMetrics().height()
@@ -85,8 +83,8 @@ class TermsHint(QWidget):
             painter.setClipRect(frame.adjusted(pad, 0, -pad, 0))  # o texto que nao cabe e cortado dentro da moldura
             painter.setPen(self.palette().color(QPalette.ColorRole.PlaceholderText))
             columns = self.columns(rows)
-            for n, texts in enumerate([(rule,), *rows]):  # a regra; os exemplos para dentro, nas colunas
-                left, base = frame.left() + pad + (theme.HINT_INDENT if n else 0), frame.top() + pad + n * line + metrics.ascent()
+            for n, texts in enumerate([(rule,), *rows]):  # a regra; os exemplos embaixo, nas colunas
+                left, base = frame.left() + pad, frame.top() + pad + n * line + metrics.ascent()
                 for text, column in zip(texts, columns):
                     painter.drawText(left, base, text)
                     left += column + theme.HINT_COLUMN
