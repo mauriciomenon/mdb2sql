@@ -36,8 +36,8 @@ def test_license_is_gpl2_or_later() -> None:
 
 
 def test_title_is_short_and_uses_the_single_version_source() -> None:
-    assert about.app_version() == "1.5.3"
-    assert about.app_title() == "mdb2sql 1.5.3 - Python"
+    assert about.app_version() == "1.5.4"
+    assert about.app_title() == "mdb2sql 1.5.4 - Python"
 
 
 def test_about_lines_are_the_same_in_the_four_versions() -> None:
@@ -46,7 +46,7 @@ def test_about_lines_are_the_same_in_the_four_versions() -> None:
     mdbtools = about.mdbtools_version()
     assert mdbtools == ("1.0.1" if (bundled("mdbtools") / "VERSION.txt").is_file() else "")
     tools = r"Tools: SQLite [\d.]+, DuckDB [\d.]+\S*" + (rf", mdbtools {re.escape(mdbtools)}" if mdbtools else "")
-    patterns = [r"MDB2SQL \(Python\)", r"Version 1\.5\.3 - dev", r"Python [\d.]+\S*, PyQt6 [\d.]+ \(Qt [\d.]+\)", tools,
+    patterns = [r"MDB2SQL \(Python\)", r"Version 1\.5\.4 - dev", r"Python [\d.]+\S*, PyQt6 [\d.]+ \(Qt [\d.]+\)", tools,
                 r"ODBC driver support, if installed\.", r"Author: Mauricio Menon", r"License: GPLv2"]
     assert len(lines) == len(patterns) and all(re.fullmatch(p, line) for p, line in zip(patterns, lines)), lines
     assert about.LINKS == (("GitHub", GITHUB), ("GitLab", GITLAB))
@@ -102,7 +102,7 @@ def test_spec_writes_the_full_commit_that_the_about_shows(tmp_path, monkeypatch)
     assert re.fullmatch(rf"{commit} {today} {today}T\d\d:\d\d", stamp), stamp  # 1.5.4: e a hora ate o minuto
     assert {("build/VERSION", "."), ("build/BUILD", ".")} <= set(analysis["datas"])
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "build"), raising=False)
-    assert about.about_lines()[1] == f"Version 1.5.3 - commit {commit} - {today}"
+    assert about.about_lines()[1] == f"Version 1.5.4 - commit {commit} - {today}"
     assert about.about_lines()[0] == f"MDB2SQL (Python) - {stamp.split()[2]}"
 
 

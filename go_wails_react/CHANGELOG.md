@@ -1,5 +1,37 @@
 # Changelog - MDB2SQL (Go + Wails + React)
 
+## 1.5.4 (2026-12-16)
+
+Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
+
+New:
+- Rows: 50 and "Fit to window" (the rows that fit whole in the grid, following its height) in the Rows list, in
+  View > Rows and as the default in Settings > Preferences > General (100 when nothing is saved).
+- Advanced Search: the line above the box has the Exact | Contains choice, the help "One term per line; Ctrl+Enter
+  new line" and a ? that explains how the search compares, with examples. The empty box shows both rules with examples,
+  the chosen one on top. "Whole value" is now called "Exact" everywhere. The summary ends with the mode of the search.
+- Advanced Search ignores accents, as the Data tab: "acao" finds "Ação". A term that differs from another only by
+  accents counts as repeated.
+- Data tab: the search box says where it looks: "Search the current table NAME" or "Search all tables". After a table
+  is opened from the All tables list, a back arrow inside the box returns to that list.
+- About: the build time beside the name. The package names carry the commit.
+
+Changes:
+- The question on exit with an unsaved converted Access file is titled "Exit".
+- View > Columns only on the Data tab with a table open.
+- A click on the table already open does nothing. Zig: opening the same file again is the same as F5.
+
+Fixes:
+- A table that fails to load, or a sort, page, filter or search that fails, leaves the table on screen as it was
+  (rows, order, filters, page and search box); a click on the failed table tries it again.
+- Table A, then B, then A again before B arrives: A starts over, and an older answer never replaces a newer one.
+- Another Rows keeps the hidden columns and widths of the Advanced Search grid.
+- Zig: a reopen that fails or is canceled keeps the open file, its filters and the unsaved converted copy.
+- Python: F5 with changed table columns keeps the width of a hidden Schema column.
+- Rust: an arrow, Home or End at the end of the table list does not reload the open table.
+- The same file is recognized by the rule of the system: on Windows case and / or \ do not matter, accented letters
+  included.
+
 ## 1.5.3 (2026-12-15)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
