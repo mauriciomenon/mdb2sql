@@ -129,6 +129,7 @@ export function attachDatabase(s) {
     s.search = '';
     s.scope = s.defaultScope;
     s.dropFound();
+    s.backTo = null; // a lista de Todas as tabelas era deste arquivo: a seta de voltar a ela sai (dono 16/12, pedido 100)
     s.columns = [];
     s.columnsOf = s.waiting = ''; // a tabela de mesmo nome do outro arquivo mede as larguras de novo
     s.rows = [];
@@ -210,7 +211,7 @@ export function attachDatabase(s) {
       if (kept) Object.assign(s, { selectedTable: before.table, columnsOf: before.table, filters: before.filters.filter((f) => has(f.column)), hidden: new Set([...before.hidden].filter(has)), dataSort: before.sort && has(before.sort.column) ? before.sort : null });
       // a lista e a 1a tabela (ou a que estava aberta, no F5) primeiro; a coluna Linhas se preenche depois
       if (s.tables.length > 0) {
-        await s.openTable(kept ? before.table : s.tables[0], same ? before.search : '');
+        await s.openTable(kept ? before.table : s.tables[0]); // com a pesquisa de antes no F5 (acima), vazia noutro arquivo
         if (same && s.scope === 'all' && s.search.trim()) s.searchAll(); // F5: a lista de Todas as tabelas de novo
         s.countRows();
       }

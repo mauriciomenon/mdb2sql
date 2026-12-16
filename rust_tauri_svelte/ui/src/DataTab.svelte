@@ -1,6 +1,7 @@
 <script>
   // NIVEL BASICO: Aba Dados: a linha da busca (escopo, Linhas, Colunas), os filtros por valor, a grade (ou as tabelas
   // achadas em Todas as tabelas) e a linha de baixo com as paginas e "So as marcadas". Tudo estado e acao do App
+  import Choice from './Choice.svelte';
   import Grid from './Grid.svelte';
   import { filterLabel } from './grid.js';
   import { FIT_ROWS, ROW_CHOICES, SCOPES } from './menus.js';
@@ -9,7 +10,7 @@
     t, fmt, search, onSearch, scope, setScope, limit, setLimit, openColumns, everywhere, showOnly, found, openFound,
     filters, setFilters, grid = $bindable(), cell = $bindable(), selectedTable, shownColumns, shownRows, nullText,
     showStatus, showError, gridActions, columns, hidden, markedRows, toggleMark, dataExtra, dataSort, sortBy, rowCount,
-    rows, range, matchCount, offset, shownOffset, busy, goPage, onlyMarked = $bindable(), waiting, columnsOf,
+    rows, range, matchCount, offset, shownOffset, busy, goPage, onlyMarked = $bindable(), waiting, columnsOf, backTo, backToList,
   } = $props();
   // a linha de baixo (d): a espera, as marcadas, Todas as tabelas, a pagina; e ", N marcadas"
   const info = $derived(
@@ -40,30 +41,31 @@
         </select>
       {/snippet}
 
-      <!-- seletor de duas opcoes colado numa caixa so (escopo da pesquisa, comparacao dos termos) -->
-      {#snippet choice(options, value, pick, label, tip)}
-        <div class="scope" role="radiogroup" aria-label={label} title={tip}>
-          {#each options as [id, key]}
-            <button type="button" role="radio" aria-checked={value === id} class:active={value === id} onclick={() => pick(id)}>{t(key)}</button>
-          {/each}
-        </div>
-      {/snippet}
-
         <!-- aba Dados igual nas 4 versoes (padrao item 24): (a) busca | Tabela atual | Todas as tabelas | Linhas | Colunas
              numa linha (estreita, quebra como o Go); (b) filtros por valor, so quando houver; (c) a grade (ou as tabelas
              achadas), com as linhas marcadas sempre no topo; (d) a contagem embaixo e, com marcas, "So as marcadas" -->
         <div class="table-bar data-bar">
-          <input
-            class="search"
-            type="search"
-            value={search}
-            oninput={onSearch}
-            onkeydown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && onSearch(e)}
-            aria-label={t('search.label')}
-            placeholder={scope === 'all' ? t('search.placeholderAll') : t('search.placeholderTable', { table: selectedTable }).trim()}
-          />
+          <span class="search-box">
+            <input
+              class="search"
+              class:back={!!backTo}
+              type="search"
+              value={search}
+              oninput={onSearch}
+              onkeydown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && onSearch(e)}
+              aria-label={t('search.label')}
+              placeholder={scope === 'all' ? t('search.placeholderAll') : t('search.placeholderTable', { table: selectedTable }).trim()}
+            />
+            <!-- dono 16/12 (pedido 100): a seta curva de voltar a lista de Todas as tabelas, dentro da caixa a direita, a
+                 esquerda do X de limpar -->
+            {#if backTo}
+              <button type="button" class="search-back" aria-label={t('search.back')} title={t('search.back')} onclick={backToList}>
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3 1.5 6.5 5 10M2 6.5h7.5a4 4 0 0 1 0 8H7" /></svg>
+              </button>
+            {/if}
+          </span>
           <!-- escopo da pesquisa: controle segmentado de duas opcoes (o padrao vem de Settings) -->
-          {@render choice(SCOPES, scope, setScope, t('scope.label'))}
+          <Choice options={SCOPES} value={scope} pick={setScope} label={t('scope.label')} {t} />
           <span class="limit">{@render rowLimit()}</span>
           <button type="button" class="secondary columns-button" title={t('columns.tip')} onclick={() => openColumns('data')}>{t('columns.button')}</button>
         </div>
@@ -200,38 +202,49 @@
     font-weight: 400;
   }
 
-  /* escopo da pesquisa: dois botoes colados numa caixa so; o escolhido como a tabela escolhida na lista */
-  .table-bar .scope {
-    display: inline-flex;
-    flex-shrink: 0;
-    border: 1px solid var(--control-border);
-    border-radius: 4px;
-    overflow: hidden;
-  }
-
-  .scope button {
-    padding: 4px 10px;
-    border: none;
-    border-radius: 0;
-    background: var(--surface);
-    color: var(--text);
-    font-weight: 400;
-  }
-
-  .scope button + button {
-    border-left: 1px solid var(--control-border);
-  }
-
-  .scope button.active {
-    background: var(--accent);
-    color: var(--accent-text);
-  }
-
-  /* a busca estica ate o fim da linha (sem largura maxima); com menos de 160 px vai para a linha de baixo (como o Go) */
-  .table-bar .search {
+  /* a busca estica ate o fim da linha (sem largura maxima); com menos de 160 px vai para a linha de baixo (como o Go). A
+     caixa leva dentro a seta de voltar a lista de Todas as tabelas (dono 16/12, pedido 100) */
+  .table-bar .search-box {
+    --search-pad: 8px; /* o respiro dos lados da busca */
+    --search-x: 10px; /* o X de limpar que o WebView2 desenha na busca (letra de 14 px), e a seta ao lado dele */
+    position: relative;
+    display: flex;
     flex: 1 1 160px;
     min-width: 160px;
-    padding: 3px 8px;
+  }
+
+  .table-bar .search {
+    flex: 1;
+    min-width: 0;
+    padding: 3px var(--search-pad);
+  }
+
+  /* com a seta, o X de limpar fica no lugar dele e o texto para antes da seta */
+  .search.back::-webkit-search-cancel-button {
+    margin-inline-start: calc(var(--search-x) + 2 * var(--tight));
+  }
+
+  /* a seta curva (o "desfazer"), no tom apagado de dica e do tamanho do X, a esquerda dele, sem moldura */
+  .search-box .search-back {
+    position: absolute;
+    top: 50%;
+    right: calc(var(--search-pad) + var(--search-x) + var(--tight));
+    display: flex;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    transform: translateY(-50%);
+  }
+
+  .search-back svg {
+    width: var(--search-x);
+    height: var(--search-x);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   /* filtros ativos (clique direito > Filtrar por este valor), um chip por filtro */

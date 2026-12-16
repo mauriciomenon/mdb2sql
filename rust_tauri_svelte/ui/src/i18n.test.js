@@ -107,15 +107,16 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     t.skip('catalogo do Go fora deste checkout');
     return;
   }
-  const goText = (code, key, ...args) => go[code][key].replace(/\{(\d)\}/g, (_, i) => String(args[i]));
+  // R4-6 (revisao 16/12): um par com chave que o Go nao tem falha (antes era pulado calado e nao comparava nada)
+  const goText = (code, key, ...args) => (assert.ok(key in go[code], `Go ${code} sem a chave ${key}`), go[code][key].replace(/\{(\d)\}/g, (_, i) => String(args[i])));
   const same = [
     ['menu.main', 'menu.main'], ['menu.file', 'menu.file'], ['menu.view', 'menu.view'], ['menu.settings', 'menu.settings'],
     ['menu.help', 'menu.help'], ['view.log', 'menu.log'], ['settings.theme', 'menu.theme'], ['settings.language', 'menu.language'],
     ['settings.showNull', 'menu.showNull'], ['settings.searchScope', 'menu.searchScope'], ['edit.find', 'menu.search'], ['theme.system', 'theme.system'],
     ['theme.light', 'theme.light'], ['theme.dark', 'theme.dark'], ['open.title', 'dlg.open'], ['open.all', 'filter.all'],
     // Autor e Licenca: os textos da secao 18 b, iguais nas 4 (o Go passa a ter os mesmos)
-    ['about.linkTip', 'about.openLink'], ['common.close', 'about.close'], ['common.cancel', 'conv.cancel'],
-    ['convert.title', 'conv.title'], ['columns.search', 'cols.filter'],
+    ['about.linkTip', 'about.openLink'], ['common.close', 'about.close'], ['common.cancel', 'job.cancel'],
+    ['convert.title', 'exit.title'], ['columns.search', 'cols.filter'],
     ['columns.none', 'cols.none'], ['columns.showAll', 'cols.showAll'], ['columns.hideAll', 'cols.hideAll'],
     ['columns.button', 'cols.button'], ['columns.tip', 'cols.tip'], ['tabs.view', 'tab.label'], ['tabs.data', 'tab.data'],
     ['tabs.sql', 'tab.sql'], ['limit.label', 'rows.label'], ['sql.label', 'sql.label'], ['sql.run', 'sql.run'],
@@ -135,7 +136,11 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['x11.noDisplay', 'display.missingServer'], ['x11.copy', 'display.copy'], ['x11.help', 'display.help'],
     ['common.ok', 'display.ok'], ['err.exportCancelled', 'err.exportCancelled'],
     // 1.5.0: Modelos... da aba SQL e os textos da Pesquisa Avancada (SPEC_142 itens 1 e 2)
-    ['terms.label', 'terms.label'], ['terms.hint', 'terms.hint'],
+    ['terms.label', 'terms.label'], ['settings.match', 'menu.termMatch'],
+    // dono 16/12 (spec A46): Exato em todo lugar, a linha do rotulo, as regras da caixa vazia, "Como a pesquisa compara"
+    // e a volta a lista de Todas as tabelas
+    ['match.whole', 'terms.whole'], ['match.contains', 'terms.contains'], ['match.help', 'terms.matchTip'], ['search.back', 'search.back'],
+    ...['help', 'how', 'ruleWhole', 'ruleContains', 'finds', 'misses', 'colMode', 'colTerm', 'colFinds', 'colMisses', 'howLines', 'howIgnored', 'howNumbers', 'howWhere'].map((k) => [`terms.${k}`, `terms.${k}`]),
     ...['templates', 'tpl.preview', 'tpl.filter', 'tpl.sort', 'tpl.count', 'tpl.duplicates', 'tpl.distinct', 'tpl.empty', 'tpl.wordTable', 'tpl.wordColumn', 'tpl.wordText', 'tpl.wordEmpty'].map((k) => [`sql.${k}`, `sql.${k}`]),
     ['limit.fit', 'rows.fit'], ['prefs.rows', 'prefs.rows'], // 1.5.4 (dono 15/12): Ajustar a janela e Linhas padrao
   ];
@@ -145,10 +150,11 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['columns.count', { shown: 2, total: 5 }, 'cols.count', [2, 5]],
     ['filters.remove', { filter: 'F' }, 'filters.remove', ['F']],
     ['status.via', { source: 'S' }, 'status.source', ['S']], ['status.viaConverted', { source: 'S' }, 'status.sourceConverted', ['S']],
-    ['status.hiddenMany', { count: 3 }, 'hidden.many', [3]],
+    ['status.hiddenMany', { count: 3 }, 'hidden', [3]],
     ['status.closed', { name: 'x.mdb' }, 'status.closed', ['x.mdb']],
     ['status.opening', { name: 'x.mdb' }, 'job.opening', ['x.mdb']], ['status.converting', { name: 'x.mdb', done: 2, total: 5, item: 'T' }, 'job.converting', ['x.mdb', 2, 5, 'T']],
-    ['status.sqliteSaved', { path: 'P' }, 'log.convertedSaved', ['P']],
+    // status.sqliteSaved fica sem par: o Go nao tem mais essa linha do Log (log.convertedSaved saiu do catalogo dele)
+    ['terms.textCell', { cell: '1045,5' }, 'terms.textCell', ['1045,5']],
     ['status.staleRemoved', { count: 3 }, 'log.staleRemoved', [3]],
     ['tables.filter', { count: 3 }, 'sidebar.filter', [3]],
     ['log.unread', { count: 2 }, 'log.unread', [2]],
@@ -157,20 +163,16 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['status.openCancelled', { name: 'x.mdb' }, 'status.openCancelled', ['x.mdb']],
     ['data.showing', { table: 'T', shown: 1, total: 2 }, 'info.showing', ['T', 1, 2]],
   ];
-  // um item que o Go deixou de ter (a chave saiu do catalogo dele) nao tem com o que comparar
-  const inGo = (code, goKey) => goKey in go[code];
   for (const [code] of LANGS) {
     const tr = translator(code);
-    for (const [key, goKey] of same) if (inGo(code, goKey)) assert.equal(tr(key), goText(code, goKey), `${code} ${key} = Go ${goKey}`);
+    for (const [key, goKey] of same) assert.equal(tr(key), goText(code, goKey), `${code} ${key} = Go ${goKey}`);
     // 1.5.3: a contagem do SQL (era status.query = Go info.sql, que saiu: o par nao comparava mais nada)
     // o singular e o misto tambem (robo do PR 34): "1 linha, 1 coluna", "1 linha, 3 colunas", "5 linhas, 1 coluna"
     for (const [rows, columns] of [[5, 3], [1, 1], [1, 3], [5, 1]]) {
       const want = `${goText(code, rows === 1 ? 'sql.rows.one' : 'sql.rows', rows)}, ${goText(code, columns === 1 ? 'sql.columns.one' : 'sql.columns', columns)}`;
       assert.equal(tr('sql.summary', { rows, columns }), want, `${code} sql.summary ${rows}/${columns} = Go sql.rows, sql.columns`);
     }
-    for (const [key, values, goKey, args] of filled) {
-      if (inGo(code, goKey)) assert.equal(tr(key, values), goText(code, goKey, ...args), `${code} ${key}`);
-    }
+    for (const [key, values, goKey, args] of filled) assert.equal(tr(key, values), goText(code, goKey, ...args), `${code} ${key}`);
   }
 });
 
@@ -194,21 +196,27 @@ test('new texts of Save, exit, marked rows and Terms are the agreed ones', () =>
     ['marks.count', { count: 1 }, ', 1 marcada', ', 1 marked', ', 1 marcada'],
     ['marks.only', {}, 'Só as marcadas', 'Only marked', 'Solo las marcadas'],
     ['marks.export', {}, 'Exportar linhas marcadas', 'Export marked rows', 'Exportar filas marcadas'],
-    // 1.5.0 (SPEC_142 item 2): o rotulo diz um termo por linha e as teclas; o texto de fundo, de onde vem os termos, com
-    // um codigo, um nome com espaco e um numero; a linha de baixo junta as linhas e o modo em uso
-    ['terms.label', {}, 'Termos de pesquisa (um por linha; Enter pesquisa, Ctrl+Enter quebra linha):', 'Search terms (one per line; Enter searches, Ctrl+Enter new line):', 'Términos de búsqueda (uno por línea; Enter busca, Ctrl+Enter nueva línea):'],
+    // dono 16/12 (pedido 102, era SPEC_142 item 2): o rotulo curto (a ajuda e as teclas a direita da linha dele); a caixa
+    // vazia mostra a regra e os exemplos de cada modo; a linha de baixo junta as linhas e o modo em uso
+    ['terms.label', {}, 'Termos para pesquisa', 'Search terms', 'Términos de búsqueda'],
     [
-      'terms.hint',
+      'terms.ruleWhole',
       {},
-      'Cole do Excel ou digite um por linha (busca qualquer termo em todas as colunas):\nABC-123\nMaria Silva\n1045,50',
-      'Paste from Excel or type one per line (matches any term across all columns):\nABC-123\nJane Smith\n1045.50',
-      'Pegue desde Excel o escriba uno por línea (busca cualquier término en todas las columnas):\nABC-123\nMaría López\n1045,50',
+      'Exato: um termo por linha; acha a célula inteira igual ao termo',
+      'Exact: one term per line; finds the cell equal to the whole term',
+      'Exacto: un término por línea; encuentra la celda igual al término entero',
     ],
+    ['terms.ruleContains', {}, 'Contém: um termo por linha; acha a célula que contém o termo', 'Contains: one term per line; finds the cell that contains the term', 'Contiene: un término por línea; encuentra la celda que contiene el término'],
+    ['terms.help', {}, 'Um termo por linha; Ctrl+Enter nova linha', 'One term per line; Ctrl+Enter new line', 'Un término por línea; Ctrl+Enter nueva línea'],
+    ['terms.how', {}, 'Como a pesquisa compara', 'How the search compares', 'Cómo compara la búsqueda'],
+    ['terms.finds', {}, 'acha:', 'finds:', 'encuentra:'], ['terms.misses', {}, 'não acha:', 'does not find:', 'no encuentra:'],
+    ['match.whole', {}, 'Exato', 'Exact', 'Exacto'], ['match.contains', {}, 'Contém', 'Contains', 'Contiene'],
+    ['search.back', {}, 'Voltar à lista de todas as tabelas', 'Back to the list of all tables', 'Volver a la lista de todas las tablas'],
     ['terms.mode', { lines: 'L', match: 'M', scope: 'S' }, 'L · M · S', 'L · M · S', 'L · M · S'],
     ['sql.templates', {}, 'Modelos...', 'Templates...', 'Plantillas...'],
     ['terms.preferences', {}, 'Preferências...', 'Preferences...', 'Preferencias...'],
     ['terms.ignoreDash', {}, 'Ignorar linhas só com "-"', 'Ignore lines with only "-"', 'Ignorar líneas solo con "-"'],
-    ['match.help', {}, 'Valor inteiro: a célula inteira é igual ao termo. Contém: a célula contém o termo. Maiúsculas e espaços nas pontas não contam.', 'Whole value: the whole cell equals the term. Contains: the cell contains the term. Case and spaces at the ends do not count.', 'Valor completo: la celda entera es igual al término. Contiene: la celda contiene el término. Mayúsculas y espacios en los extremos no cuentan.'],
+    ['match.help', {}, 'Exato: a célula inteira é igual ao termo. Contém: a célula contém o termo. Maiúsculas, acentos e espaços nas pontas não contam.', 'Exact: the whole cell equals the term. Contains: the cell contains the term. Case, accents and spaces at the ends do not count.', 'Exacto: la celda entera es igual al término. Contiene: la celda contiene el término. Mayúsculas, acentos y espacios en los extremos no cuentan.'],
     ['settings.match', {}, 'Comparação dos termos', 'Term matching', 'Comparación de términos'],
     // secao 21: a linha logo abaixo da caixa comeca com as linhas coladas; o botao, a barra de saida
     ['terms.lines', { count: 8 }, '8 linhas de entrada', '8 input lines', '8 líneas de entrada'],
@@ -216,10 +224,11 @@ test('new texts of Save, exit, marked rows and Terms are the agreed ones', () =>
     ['terms.copyRows', {}, 'Copiar Dados', 'Copy Data', 'Copiar Datos'],
     ['terms.clear', {}, 'Limpar', 'Clear', 'Limpiar'],
     ['terms.lines', { count: 1 }, '1 linha de entrada', '1 input line', '1 línea de entrada'],
-    ['terms.summary', { found: 8, total: 9, rows: 8, tables: 1 }, '8 de 9 termos encontrados: 8 linhas em 1 tabela', '8 of 9 terms found: 8 rows in 1 table', '8 de 9 términos encontrados: 8 filas en 1 tabla'],
-    ['terms.summary', { found: 1, total: 1, rows: 1, tables: 2 }, '1 de 1 termo encontrado: 1 linha em 2 tabelas', '1 of 1 term found: 1 row in 2 tables', '1 de 1 término encontrado: 1 fila en 2 tablas'],
+    // dono 16/12 (pedido 98 b): o resumo termina com o modo da pesquisa que o deu
+    ['terms.summary', { found: 8, total: 9, rows: 8, tables: 1, mode: 'M' }, '8 de 9 termos encontrados: 8 linhas em 1 tabela (M)', '8 of 9 terms found: 8 rows in 1 table (M)', '8 de 9 términos encontrados: 8 filas en 1 tabla (M)'],
+    ['terms.summary', { found: 1, total: 1, rows: 1, tables: 2, mode: 'M' }, '1 de 1 termo encontrado: 1 linha em 2 tabelas (M)', '1 of 1 term found: 1 row in 2 tables (M)', '1 de 1 término encontrado: 1 fila en 2 tablas (M)'],
     // secao 17: com Tabela atual o resumo diz onde pesquisou
-    ['terms.summaryIn', { found: 0, total: 8, rows: 0, tables: 0, table: 'T' }, '0 de 8 termos encontrados: 0 linhas em 0 tabelas (só em T)', '0 of 8 terms found: 0 rows in 0 tables (only in T)', '0 de 8 términos encontrados: 0 filas en 0 tablas (solo en T)'],
+    ['terms.summaryIn', { found: 0, total: 8, rows: 0, tables: 0, table: 'T', mode: 'M' }, '0 de 8 termos encontrados: 0 linhas em 0 tabelas (só em T) (M)', '0 of 8 terms found: 0 rows in 0 tables (only in T) (M)', '0 de 8 términos encontrados: 0 filas en 0 tablas (solo en T) (M)'],
     ['terms.progress', { done: 2, total: 287, item: 'T' }, 'Pesquisando termos: tabela 2 de 287 (T)', 'Searching terms: table 2 of 287 (T)', 'Buscando términos: tabla 2 de 287 (T)'],
     ['terms.notFound', { count: 1 }, 'Não encontrados (1)', 'Not found (1)', 'No encontrados (1)'],
     ['terms.copyHits', {}, 'Copiar as linhas encontradas desta tabela', 'Copy the rows found in this table', 'Copiar las filas encontradas en esta tabla'],
@@ -250,6 +259,7 @@ test('new texts of Save, exit, marked rows and Terms are the agreed ones', () =>
   // secao 13 c: nenhum texto da tela diz "esquema"
   for (const [code, catalog] of Object.entries(CATALOGS)) {
     assert.deepEqual(Object.entries(catalog).filter(([, text]) => /esquema/i.test(text)), [], code);
+    assert.deepEqual(Object.values(catalog).filter((text) => /Valor inteiro|Whole value|Valor completo/.test(text)), [], code); // dono 16/12: Exato
   }
   for (const gone of ['convert.remember', 'convert.text', 'convert.delete', 'export.dbSqlite', 'export.dbDuckdb', 'export.dbXlsx']) {
     assert.ok(!(gone in CATALOGS.en), gone);

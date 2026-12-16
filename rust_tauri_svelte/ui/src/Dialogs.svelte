@@ -1,9 +1,9 @@
 <script>
-  // NIVEL BASICO: As caixas de dialogo: Sobre, aviso de X11, pergunta com botoes, Preferencias, Colunas e o progresso
-  // da exportacao ou da pesquisa. O App abre cada uma (showModal) pela referencia ligada aqui (bind:this) e guarda o que
-  // elas mostram; os 6 dividem o CSS de caixa (dialog, .actions), por isso ficam num arquivo so
+  // NIVEL BASICO: As caixas de dialogo: Sobre, aviso de X11, pergunta com botoes, Preferencias, Colunas, o progresso
+  // da exportacao ou da pesquisa e "Como a pesquisa compara". O App abre cada uma (showModal) pela referencia ligada aqui
+  // (bind:this) e guarda o que elas mostram; as 7 dividem o CSS de caixa (dialog, .actions), por isso ficam num arquivo so
   import { invoke } from '@tauri-apps/api/core';
-  import { columnCellWidth, setListed, toggleShown } from './grid.js';
+  import { columnCellWidth, missText, setListed, TERM_EXAMPLES, toggleShown } from './grid.js';
   import { LANGS, describe } from './i18n.js';
   import { FIT_ROWS, MATCHES, ROW_CHOICES, SCOPES, THEMES } from './menus.js';
   import { onKeys, tabKeys } from './keys.js';
@@ -15,7 +15,7 @@
     t, aboutDialog = $bindable(), aboutInfo, aboutLines, openLink, x11Dialog = $bindable(), x11, x11Missing, copyText,
     askDialog = $bindable(), question, reply, prefsDialog = $bindable(), prefs = $bindable(), prefsKey, savePrefs, pairWidth,
     columnsDialog = $bindable(), columnSearch = $bindable(), columns, selectedTable, listedColumns, hidden, setHidden, shownColumns,
-    progressDialog = $bindable(), progress, fmt,
+    progressDialog = $bindable(), progress, fmt, howDialog = $bindable(),
   } = $props();
 
   // Cancelar, Esc e o X do progresso: a exportacao ou a pesquisa para; a caixa fecha quando ela parar
@@ -266,6 +266,33 @@
     {/if}
   </dialog>
 
+  <!-- dono 16/12 (pedido 102): "Como a pesquisa compara", o ? da linha do rotulo da Pesquisa Avancada: a dica dos modos,
+       os 6 exemplos da caixa vazia numa tabela (Modo | Termo | Acha | Nao acha) e as regras; Fechar (o foco: Enter), o X e
+       o Esc fecham -->
+  <dialog bind:this={howDialog} class="how" aria-labelledby="how-title">
+    <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={() => howDialog.close()}>×</button>
+    <h2 id="how-title">{t('terms.how')}</h2>
+    <p>{t('match.help')}</p>
+    <table>
+      <thead>
+        <tr>{#each ['terms.colMode', 'terms.colTerm', 'terms.colFinds', 'terms.colMisses'] as key}<th>{t(key)}</th>{/each}</tr>
+      </thead>
+      <tbody>
+        {#each MATCHES as [id, key]}
+          {#each TERM_EXAMPLES[id] as example}
+            <tr><td>{t(key)}</td><td>{example[0]}</td><td>{example[1]}</td><td>{missText(t, example)}</td></tr>
+          {/each}
+        {/each}
+      </tbody>
+    </table>
+    <ul>
+      {#each ['terms.howLines', 'terms.howIgnored', 'terms.howNumbers', 'terms.howWhere'] as key}<li>{t(key)}</li>{/each}
+    </ul>
+    <div class="actions">
+      <button type="button" class="secondary default close" onclick={() => howDialog.close()}>{t('common.close')}</button>
+    </div>
+  </dialog>
+
 <style>
   /* decisao 15 do padrao (dono 01/12): texto, campos e botoes a 20 px das 4 bordas; os botoes no canto de baixo a
      direita a 20 px das duas bordas, 8 px entre eles (.actions); o X a 8 px do canto (TA-A14: eram 20 x 24) */
@@ -318,7 +345,8 @@
     max-width: calc(100vw - 74px);
   }
 
-  dialog.about .actions {
+  dialog.about .actions,
+  dialog.how .actions {
     margin-top: 16px;
   }
 
@@ -347,6 +375,42 @@
   dialog.about .links a:focus-visible {
     outline: 2px solid var(--mark);
     outline-offset: 2px;
+  }
+
+  /* "Como a pesquisa compara" (dono 16/12, pedido 102): ate 640 px e nunca alem da janela (74 px: 32 de folga, 40 de
+     margem e 2 de borda, como a pergunta); os exemplos com a moldura, os titulos e a listra das grades; as regras numa
+     lista; o Fechar a direita, como o do Sobre */
+  dialog.how {
+    position: relative;
+    max-width: min(640px, calc(100vw - 74px));
+  }
+
+  dialog.how table {
+    margin: 8px 0;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    border-spacing: 0;
+    background: var(--list);
+  }
+
+  dialog.how :is(th, td) {
+    padding: 3px 10px;
+    border-bottom: 1px solid var(--line);
+    font-weight: 400;
+    text-align: left;
+  }
+
+  dialog.how tr:last-child td {
+    border-bottom: none;
+  }
+
+  dialog.how tbody tr:nth-child(even) {
+    background: var(--row-alt);
+  }
+
+  dialog.how ul {
+    margin: 8px 0;
+    padding-left: 20px;
   }
 
   /* Colunas: ~65% da janela (420 a 900 px), ate 70% da altura; titulo, busca e botoes fixos, so a lista rola */

@@ -154,7 +154,7 @@ test('the 3 boxes of the Advanced Search have the same height, 80 px at least', 
   await openApp('en');
   press(t('tabs.terms'), document.querySelector('[role="tablist"]'));
   await frame();
-  const h = ['.terms-tab > textarea', '.terms-found', '.not-found textarea'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().height));
+  const h = ['.terms-tab > .terms-box', '.terms-found', '.not-found textarea'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().height)); // a caixa dos termos com as regras dela (dono 16/12)
   expect([Math.max(...h) - Math.min(...h) <= 1, Math.min(...h) >= 80]).toEqual([true, true]);
   // dono 13/12: antes de pesquisar a lista e a grade aparecem vazias, com a moldura, como as outras duas caixas
   const frames = ['.terms-found .found', '.terms-found .grid-frame'].map((s) => document.querySelector(s));
@@ -162,7 +162,7 @@ test('the 3 boxes of the Advanced Search have the same height, 80 px at least', 
   const [list, grid] = frames.map((f) => f.getBoundingClientRect()); // a lista com 220 px e 8 ate a grade, as 4 (1.5.3)
   expect([Math.round(list.width), Math.round(grid.left - list.right)]).toEqual([220, 8]);
   // a lista de tabelas com 262 px a 16 px da borda e o conteudo 16 px depois, as 4 (1.5.3; aqui eram 24)
-  const [nav, terms] = ['nav .table-list', '.terms-tab > textarea'].map((s) => document.querySelector(s).getBoundingClientRect());
+  const [nav, terms] = ['nav .table-list', '#terms-text'].map((s) => document.querySelector(s).getBoundingClientRect());
   expect([nav.left, nav.width, terms.left - nav.right].map(Math.round)).toEqual([16, 262, 16]);
   const nf = document.querySelector('.not-found textarea'); // vazia: nao e entrada, como os encontrados (dono 13/12)
   expect([getComputedStyle(nf).pointerEvents, nf.tabIndex]).toEqual(['none', -1]);
@@ -171,6 +171,58 @@ test('the 3 boxes of the Advanced Search have the same height, 80 px at least', 
   expect([lines, ['terms-summary', 'not-found-title'].map((id) => getComputedStyle(document.getElementById(id)).fontWeight)]).toEqual([[true, true], ['400', '400']]);
   // dono 14/12: a linha embaixo da grade na cor do texto, como a linha do modo, Python e Zig (era a apagada)
   expect(getComputedStyle(document.querySelector('.terms-result p.table-info')).color).toBe(getComputedStyle(document.body).color);
+});
+
+// dono 16/12 (pedido 102): a linha do rotulo da Pesquisa Avancada numa linha so na janela de 1280, a ajuda e o ? na ponta
+// direita, no tom apagado; na de 720 a ajuda e o ? descem inteiros para a linha de baixo (nada cortado, nada rola de
+// lado); as regras da caixa vazia ficam dentro dela e o clique nelas chega a caixa; "Como a pesquisa compara" segue as
+// regras das caixas (20 px, o Fechar de 29 px) e o Esc fecha, nos 3 idiomas
+test('the Advanced Search label line, the rules of the empty box and How the search compares, at 1280 and 720 px', async () => {
+  const seen = {};
+  for (const lang of ['en', 'pt-BR', 'es']) {
+    for (const width of [1264, 704]) {
+      await page.viewport(width, 761);
+      await openApp(lang);
+      press(t('tabs.terms'), document.querySelector('[role="tablist"]'));
+      await frame();
+      const [head, pair, help, how, box, rule] = ['.terms-head', '.terms-head .scope', '.terms-help', '.terms-how', '.terms-box', '.terms-rule'].map((s) => document.querySelector(s).getBoundingClientRect());
+      const tab = document.querySelector('.terms-tab');
+      const muted = ['.terms-help', '.terms-rules'].map((s) => getComputedStyle(document.querySelector(s)).color);
+      const hit = document.elementFromPoint(rule.left + 10, rule.top + 10) === document.getElementById('terms-text');
+      const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), box.top >= head.bottom, rule.left > box.left && rule.top > box.top, hit, tab.scrollWidth - tab.clientWidth, muted];
+      document.querySelector('.terms-how').click();
+      await until(() => open('how'));
+      const dlg = open('how').getBoundingClientRect();
+      const out = [...open('how').querySelectorAll('table, li')].filter((el) => el.getBoundingClientRect().right > dlg.right - 20 || el.getBoundingClientRect().left < dlg.left + 20);
+      const found = [...problems(open('how')), ...out.map((el) => el.tagName)];
+      await userEvent.keyboard('{Escape}');
+      await frame();
+      seen[`${lang} ${width}`] = [shape, found, !!open('how')];
+      close();
+    }
+  }
+  const want = (one) => [[one, 0, true, true, true, 0, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)']], [], false];
+  expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, want(k.endsWith('1264'))])));
+});
+
+// dono 16/12 (pedido 100): a seta de voltar a lista de Todas as tabelas fica dentro da busca a direita, a esquerda do X de
+// limpar (8 px de respiro + o X de 10 px + 4 px), do tamanho do X, no meio da altura e no tom apagado; o clique traz a lista
+test('the way back to the All tables list sits inside the search box, left of its clear x', async () => {
+  await page.viewport(1280, 800);
+  await openApp('en', { search_all_tables: () => [{ table: 'ALPHA', count: 1 }] });
+  press(t('scope.all'), document.querySelector('.data-bar .scope'));
+  const search = document.querySelector('input.search');
+  search.value = 'a';
+  search.dispatchEvent(new Event('input', { bubbles: true }));
+  await until(() => document.querySelector('.found button'));
+  document.querySelector('.found button').click();
+  await until(() => document.querySelector('.search-back'));
+  const back = document.querySelector('.search-back');
+  const [b, s, icon] = [back, search, back.querySelector('svg')].map((el) => el.getBoundingClientRect());
+  const shape = [Math.round(s.right - b.right), Math.round(b.top + b.height / 2 - (s.top + s.height / 2)), Math.round(icon.width), getComputedStyle(back).color];
+  back.click();
+  await until(() => document.querySelector('.found button'));
+  expect(shape).toEqual([22, 0, 10, 'rgb(93, 103, 120)']);
 });
 
 // 1.5.3: antes de executar, a area do resultado e a moldura vazia da grade, da largura da caixa do SQL, como Python e Go

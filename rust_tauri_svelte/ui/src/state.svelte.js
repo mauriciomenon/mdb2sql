@@ -103,7 +103,7 @@ export class AppState {
   LANG_KEY = 'mdb2sql.lang';
   NULL_KEY = 'mdb2sql.showNull'; // 'on' = celula NULL mostra "NULL" (padrao, sem valor gravado: vazia)
   SCOPE_KEY = 'mdb2sql.searchScope'; // 'table' = a pesquisa comeca em Tabela atual (padrao: Todas as tabelas, secao 18 a)
-  MATCH_KEY = 'mdb2sql.termMatch'; // 'contains' = a pesquisa de termos comeca em Contem (padrao: Valor inteiro)
+  MATCH_KEY = 'mdb2sql.termMatch'; // 'contains' = a pesquisa de termos comeca em Contem (padrao: Exato)
   TERMS_SCOPE_KEY = 'mdb2sql.termScope'; // 'table' = a Pesquisa Avancada comeca em Tabela atual (padrao: Todas)
   TERMS_KEEP_KEY = 'mdb2sql.termKeep'; // 'blank', 'dash' ou 'blank,dash': linhas que viram termo (padrao: nenhuma)
   ROWS_KEY = 'mdb2sql.rows'; // Preferencias > Geral > Linhas padrao (1.5.4): '50' ... '1000' ou 'fit' (padrao: 100)
@@ -146,6 +146,7 @@ export class AppState {
   openEnd = Promise.resolve(); // termina quando a abertura em andamento para (sair espera por ela)
   askDialog;
   prefsDialog; // Preferencias (da aba ou de Configuracoes), secao 22
+  howDialog; // "Como a pesquisa compara", o ? da Pesquisa Avancada (dono 16/12, pedido 102)
   sameWidth = $state('');
   // largura da lista de tabelas (grid.js, regra unica nas 4): a do arquivo aberto (fitTables), nada gravado
   navWidth = $state(TABLES_LIST_MIN);
@@ -188,6 +189,8 @@ export class AppState {
   // pesquisando; tables null = falhou (erro na barra de status)
   found = $state.raw(null);
   searchRun = 0; // numero da pesquisa em todas as tabelas que vale; a resposta de uma anterior e descartada
+  // { table, find }: a tabela dessa lista aberta em Tabela atual e o termo da lista, a volta a ela (dono 16/12, pedido 100)
+  backTo = $state.raw(null);
   everywhere = $derived(this.scope === 'all' && this.search.trim() !== '');
   defaultRows = $state(rowsChoice(this.loadSetting(this.ROWS_KEY)));
   limit = $state(this.defaultRows); // Linhas: 50, 100, 500, 1000 ou FIT_ROWS (Ajustar a janela); comeca no padrao
@@ -213,7 +216,7 @@ export class AppState {
   // aba Termos
   termsText = $state('');
   defaultMatch = $state(this.loadSetting(this.MATCH_KEY) === 'contains' ? 'contains' : 'whole');
-  match = $state(this.defaultMatch); // 'whole' (valor inteiro) | 'contains'
+  match = $state(this.defaultMatch); // 'whole' (Exato) | 'contains'
   // padroes gravados de Configuracoes > Preferencias... (secao 22): onde pesquisar (Todas as tabelas, nunca o escopo
   // da aba Dados: secao 17) e as linhas que nao viram termo; o botao Preferencias... da aba muda so esta execucao
   savedPrefs = $state.raw(this.loadTermPrefs());
@@ -334,7 +337,7 @@ export class AppState {
 
   // NIVEL BASICO: Busca schema, linhas e contagens da tabela em paralelo; filtros e pesquisa vao na consulta. As
   // linhas marcadas da tabela vem a parte (todas, qualquer que seja a pesquisa).
-  // Outra tabela comeca sem filtros e com a pesquisa `keep` (a de Todas as tabelas, ao escolher uma achada)
+  // Outra tabela comeca sem filtros e com o termo da caixa (spec A46 secao 8, como Python e Go)
   // o cabecalho da aba Dados ordena a tabela inteira no motor e volta a pagina 1: crescente, decrescente e de novo a
   // ordem da tabela (como Zig, Python e Go; revisao 30/11)
   dataSort = $state.raw(null);

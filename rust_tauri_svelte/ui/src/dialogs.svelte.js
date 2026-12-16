@@ -68,6 +68,13 @@ export function attachDialogs(s) {
     }
   }
 
+  // dono 16/12 (pedido 102): "Como a pesquisa compara", o ? da linha do rotulo da Pesquisa Avancada; Enter = Fechar
+  function showHow() {
+    s.howDialog.showModal();
+    s.sameSize(s.howDialog.querySelector('.actions'), [['common.close']]);
+    s.howDialog.querySelector('button.default').focus();
+  }
+
   // NIVEL BASICO: Abre um link do Sobre no navegador padrao
   // NIVEL TECNICO: the opener plugin only accepts the two About URLs (capabilities/default.json);
   // preventDefault keeps the webview itself from leaving the app
@@ -76,5 +83,5 @@ export function attachDialogs(s) {
     invoke('plugin:opener|open_url', { url }).catch((err) => s.showError(err));
   }
 
-  Object.assign(s, { sameSize, ask, openColumns, reply, showAbout, openLink });
+  Object.assign(s, { sameSize, ask, openColumns, reply, showAbout, showHow, openLink });
 }

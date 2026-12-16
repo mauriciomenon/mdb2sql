@@ -177,6 +177,34 @@ input[type='checkbox']:checked::after {
   padding: 4px 10px;
 }
 
+/* seletor de duas opcoes (Choice.svelte: escopo da aba Dados, modo da Pesquisa Avancada): dois botoes colados numa caixa
+   so; o escolhido como a tabela escolhida na lista */
+.table-bar .scope {
+  display: inline-flex;
+  flex-shrink: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.scope button {
+  padding: 4px 10px;
+  border: none;
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 400;
+}
+
+.scope button + button {
+  border-left: 1px solid var(--control-border);
+}
+
+.scope button.active {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
 /* contagem embaixo da grade: uma linha na cor do texto, como a linha do modo da Pesquisa Avancada, Python e Zig (dono
    14/12; era a apagada, como o Go); a direita, "So as marcadas" */
 .table-info {

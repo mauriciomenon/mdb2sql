@@ -1,22 +1,25 @@
 <script>
   // NIVEL BASICO: Aba Pesquisa Avancada (secao 22): a caixa dos termos, o resultado (tabelas achadas e a grade), as acoes
   // e os nao encontrados. A pesquisa e o resultado sao estado do App (termsText ligado a caixa)
+  import Choice from './Choice.svelte';
   import Grid from './Grid.svelte';
   import { termsShare as share } from './state.svelte.js';
   import Menu from './Menu.svelte';
-  import { EXPORT_MENU } from './menus.js';
-  import { visibleColumns } from './grid.js';
+  import { EXPORT_MENU, MATCHES } from './menus.js';
+  import { missText, TERM_EXAMPLES, visibleColumns } from './grid.js';
 
   // hiding: as ocultas e o menu do cabecalho da grade (dono 14/12: o menu inteiro em toda grade)
   let {
-    t, fmt, termsText = $bindable(), termsKeydown, inputLines, match, termsScope, sameWidth, clearTerms, termsResult, runTerms, canRunTerms,
+    t, fmt, termsText = $bindable(), termsKeydown, inputLines, match = $bindable(), termsScope, sameWidth, clearTerms, termsResult, runTerms, canRunTerms,
     termsKey, termsValues, termsTable, openTermsTable, termsPage, termsWaiting, grid = $bindable(), cell = $bindable(), nullText,
     showStatus, showError, termsExtra, openPrefs, openMenu, toggleMenu, canExport, commands, run, subPath = $bindable(),
-    copyTermHits, startExport, copyNotFound, hiding,
+    copyTermHits, startExport, copyNotFound, hiding, showHow,
   } = $props();
 
   // Salvar/Exportar... da barra de saida: os 4 formatos de Exportar > Relatorio da Pesquisa Avancada
   const TERMS_EXPORT = EXPORT_MENU.find(([id]) => id === 'export.terms')[2];
+  // as regras da caixa vazia, o modo escolhido em cima (dono 16/12, pedido 102)
+  const modes = $derived(match === 'whole' ? MATCHES : [...MATCHES].reverse());
 
   // divisoria entre duas das 3 caixas (dono 13/12): o arraste passa altura de uma para a outra, 80 px no minimo cada;
   // o peso de cada caixa e a altura dela, e a janela as faz crescer e encolher juntas
@@ -35,24 +38,45 @@
   }
 </script>
 
-        <!-- secao 22 (mockup v8 aprovado pelo dono), de cima para baixo: o rotulo e a caixa dos termos (Enter pesquisa,
-             Ctrl+Enter quebra a linha); "N linhas de entrada" | Limpar Pesquisar; linha tenue; o resultado (resumo,
-             tabelas e grade, a contagem); Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; os nao
+        <!-- secao 22 (mockup v8 aprovado pelo dono), de cima para baixo: a linha do rotulo e a caixa dos termos (Enter
+             pesquisa, Ctrl+Enter quebra a linha); "N linhas de entrada" | Limpar Pesquisar; linha tenue; o resultado
+             (resumo, tabelas e grade, a contagem); Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; os nao
              encontrados com Copiar embaixo a direita. Botoes da mesma largura (sameWidth); em destaque so Pesquisar,
              Salvar e esse Copiar. A aba rola quando nao cabe; nada rola sozinho -->
         <div class="terms-tab">
-          <label class="terms-label" for="terms-text">{t('terms.label')}</label>
-          <textarea
-            id="terms-text"
-            bind:this={boxes[0]}
-            style:flex-grow={share[0]}
-            bind:value={termsText}
-            rows="8"
-            aria-label={t('tabs.terms')}
-            placeholder={t('terms.hint')}
-            spellcheck="false"
-            onkeydown={termsKeydown}
-          ></textarea>
+          <!-- dono 16/12 (pedido 102): o rotulo, Exato | Contem (o seletor do escopo da aba Dados; o modo desta pesquisa,
+               o mesmo das Preferencias...) e, a direita, a ajuda e o ? de "Como a pesquisa compara"; numa janela estreita
+               a ajuda e o ? descem inteiros para a linha de baixo, como a barra da aba Dados -->
+          <div class="table-bar terms-head">
+            <label class="terms-label" for="terms-text">{t('terms.label')}</label>
+            <Choice options={MATCHES} value={match} pick={(id) => (match = id)} label={t('settings.match')} tip={t('match.help')} {t} />
+            <span class="terms-help">{t('terms.help')}<button type="button" class="terms-how" aria-label={t('terms.how')} title={t('terms.how')} onclick={showHow}><span aria-hidden="true">?</span></button></span>
+          </div>
+          <!-- a caixa vazia mostra a regra e 3 exemplos de cada modo, o escolhido em cima, como um placeholder: no tom
+               apagado, some com texto e nao pega o clique (vai para a caixa) -->
+          <div class="terms-box" bind:this={boxes[0]} style:flex-grow={share[0]}>
+            <textarea
+              id="terms-text"
+              bind:value={termsText}
+              rows="8"
+              aria-label={t('tabs.terms')}
+              aria-describedby={termsText ? undefined : 'terms-rules'}
+              spellcheck="false"
+              onkeydown={termsKeydown}
+            ></textarea>
+            {#if !termsText}
+              <div id="terms-rules" class="terms-rules" aria-hidden="true">
+                {#each modes as [id]}
+                  <div class="terms-rule">
+                    <p>{t(id === 'whole' ? 'terms.ruleWhole' : 'terms.ruleContains')}</p>
+                    {#each TERM_EXAMPLES[id] as example}
+                      <span>{example[0]}</span><span>{t('terms.finds')} {example[1]}</span><span>{t('terms.misses')} {missText(t, example)}</span>
+                    {/each}
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          </div>
           <div class="terms-bar">
             <span class="terms-lines">{t('terms.mode', { lines: t('terms.lines', { count: fmt(inputLines) }), match: t(`match.${match}`), scope: t(`scope.${termsScope}`) })}</span>
             <button type="button" class="secondary" style:width={sameWidth} onclick={clearTerms} disabled={!termsText && !termsResult}>{t('terms.clear')}</button>
@@ -136,6 +160,8 @@
   /* Pesquisa Avancada (secao 22, mockup v8): rotulo, caixa, linha de baixo; linha tenue; o resultado (ocupa o resto);
      as acoes; linha tenue; os nao encontrados. A aba so rola numa janela menor que a de 1280 x 800 */
   .terms-tab {
+    --box-pad: 4px 12px; /* o respiro das caixas de texto do app (app.css), que as regras da caixa vazia repetem */
+    --rule-gap: 16px; /* entre as 3 colunas dos exemplos da caixa vazia (dono 16/12, pedido 102) */
     display: flex;
     flex-direction: column;
     flex: 1;
@@ -158,7 +184,7 @@
   /* dono 13/12: pesquisa, achou e nao achou dividem a altura da aba em partes iguais e crescem e encolhem juntas com a
      janela (flex-grow = o peso que as divisorias mudam), 80 px no minimo cada; abaixo disso a aba rola. O resultado e
      os nao encontrados nao tem caixa propria: as partes deles sao linhas da coluna da aba */
-  .terms-tab > textarea,
+  .terms-tab > .terms-box,
   .terms-found,
   .not-found textarea {
     box-sizing: border-box;
@@ -210,7 +236,67 @@
   .terms-tab .terms-label {
     color: var(--text);
     font-weight: 400;
-    line-height: 20px; /* 20 px de altura, como no mockup v8: a caixa fica 6 px abaixo, em y=160 */
+    line-height: 20px; /* 20 px de altura, como no mockup v8 */
+  }
+
+  /* a ajuda e o ? a direita da linha do rotulo, no tom apagado de dica (o da .table-bar) */
+  .terms-help {
+    display: flex;
+    align-items: center;
+    gap: var(--tight);
+    margin-left: auto;
+  }
+
+  /* o ? de "Como a pesquisa compara": sem moldura, no tom apagado, como o X de um dialogo */
+  .terms-head .terms-how {
+    padding: 0 8px;
+    border: 0;
+    background: none;
+    color: inherit;
+  }
+
+  /* dono 16/12 (pedido 102): as regras da caixa vazia na mesma celula da grade da caixa, com a mesma borda (transparente) e
+     o mesmo respiro: comecam onde o texto comeca; o clique vai para a caixa; o que nao cabe e cortado, como um placeholder */
+  .terms-box {
+    display: grid;
+  }
+
+  .terms-box > * {
+    grid-area: 1 / 1;
+    min-height: 0;
+  }
+
+  .terms-rules {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    align-content: start;
+    justify-content: start; /* da largura dos exemplos, nao da caixa inteira */
+    gap: var(--tight) var(--rule-gap);
+    overflow: hidden;
+    padding: var(--box-pad);
+    border: 1px solid transparent;
+    pointer-events: none;
+    color: var(--muted);
+  }
+
+  /* cada modo numa moldura da linha tenue da grade: a regra numa linha, depois os 3 exemplos (termo | acha | nao acha),
+     as colunas das duas molduras alinhadas */
+  .terms-rule {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    padding: var(--box-pad);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+  }
+
+  .terms-rule p {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  .terms-rule span {
+    white-space: nowrap; /* um valor nunca quebra no hifen (abc-123); a caixa estreita corta a linha, como um placeholder */
   }
 
   .terms-found {

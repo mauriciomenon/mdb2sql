@@ -175,6 +175,16 @@ export function termsOutcome(terms, hits) {
   };
 }
 
+// NIVEL BASICO: Os exemplos da caixa vazia da Pesquisa Avancada e de "Como a pesquisa compara" (dono 16/12, pedido 102):
+// dados, iguais nos 3 idiomas, conferidos no motor (src/backend/terms.rs): [termo, celulas que acha, celula que nao acha,
+// essa celula e texto]. O Exato le o TERMO com cara de numero pelo valor nas colunas numericas (1045.5 e uma delas); a
+// coluna de texto compara texto
+export const TERM_EXAMPLES = {
+  whole: [['ABC-123', 'ABC-123, abc-123', 'ABC-1234'], ['ação', 'Ação, ACAO', 'reação'], ['1045,50', '1045,50, 1045.5', '1045,5', true]],
+  contains: [['ABC', 'ABC-123, xabcx', 'AB-C'], ['ação', 'Reação, ACAO 1', 'aça'], ['45,5', '1045,50', '4,55']],
+};
+export const missText = (t, [, , miss, text]) => (text ? t('terms.textCell', { cell: miss }) : miss);
+
 // NIVEL BASICO: Tabelas favoritas (so na memoria, pelo nome): a lista mostra as favoritas primeiro, em ordem alfabetica,
 // e depois as outras na ordem de sempre. `names` ja vem filtrada; favorita que nao esta nela nao aparece
 // as favoritas na ordem do nome sem maiusculas, comparado codigo a codigo (1.5.3: o localeCompare punha "_" e acentos

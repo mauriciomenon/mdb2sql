@@ -95,7 +95,7 @@ const TREE = [
   '    Tabela atual',
   '    Todas as tabelas',
   '  Comparação dos termos >',
-  '    Valor inteiro',
+  '    Exato',
   '    Contém',
   '  Exibir NULL',
   '  --',
@@ -111,7 +111,7 @@ test('the menu tree is the agreed one, in this order', () => {
   assert.deepEqual(menuLines(EXPORT_MENU, pt), EXPORT);
   // ingles e espanhol: os itens novos com o texto combinado
   const en = menuLines(MENUS, translator('en'));
-  for (const line of ['  Open the typed path', '  Reopen  F5', '  Save  Ctrl+S', '  Save as...  Ctrl+Shift+S', '  Copy the whole log', '  Mark or unmark row  Space', '  Unmark all rows', '  Only marked rows', '  Go to the table list', '  Run SQL  Ctrl+Enter', '  Search terms  Enter', '  Advanced Search', '    Whole value', '    Contains', '    Advanced Search report >', '    All tables to CSV (one file per table)...', '    All-tables search result (Excel)...']) {
+  for (const line of ['  Open the typed path', '  Reopen  F5', '  Save  Ctrl+S', '  Save as...  Ctrl+Shift+S', '  Copy the whole log', '  Mark or unmark row  Space', '  Unmark all rows', '  Only marked rows', '  Go to the table list', '  Run SQL  Ctrl+Enter', '  Search terms  Enter', '  Advanced Search', '    Exact', '    Contains', '    Advanced Search report >', '    All tables to CSV (one file per table)...', '    All-tables search result (Excel)...']) {
     assert.ok(en.includes(line), `en: ${line}`);
   }
   const es = menuLines(MENUS, translator('es'));

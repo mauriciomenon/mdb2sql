@@ -98,7 +98,7 @@
   <Dialogs
     t={s.t} bind:aboutDialog={s.aboutDialog} aboutInfo={s.aboutInfo} aboutLines={s.aboutLines} openLink={s.openLink} bind:x11Dialog={s.x11Dialog} x11={s.x11} x11Missing={s.x11Missing} copyText={s.copyText} bind:askDialog={s.askDialog} question={s.question}
     reply={s.reply} bind:prefsDialog={s.prefsDialog} bind:prefs={s.prefs} prefsKey={s.prefsKey} savePrefs={s.savePrefs} pairWidth={s.pairWidth} bind:columnsDialog={s.columnsDialog} bind:columnSearch={s.columnSearch} columns={s.dlgColumns}
-    selectedTable={s.dlgTable} listedColumns={s.listedColumns} hidden={s.dlgHidden} setHidden={(v) => s.setHiddenIn(s.colsGrid, v)} shownColumns={s.dlgShown} bind:progressDialog={s.progressDialog} progress={s.progress} fmt={s.fmt}
+    selectedTable={s.dlgTable} listedColumns={s.listedColumns} hidden={s.dlgHidden} setHidden={(v) => s.setHiddenIn(s.colsGrid, v)} shownColumns={s.dlgShown} bind:progressDialog={s.progressDialog} progress={s.progress} fmt={s.fmt} bind:howDialog={s.howDialog}
   />
 
   <div class="workspace">
@@ -124,9 +124,9 @@
         />
       {:else if s.tab === 'terms'}
         <TermsTab
-          t={s.t} fmt={s.fmt} bind:termsText={s.termsText} termsKeydown={s.termsKeydown} inputLines={s.inputLines} match={s.match} termsScope={s.termsScope} sameWidth={s.sameWidth} clearTerms={s.clearTerms} termsResult={s.termsResult} runTerms={s.runTerms} canRunTerms={s.canRunTerms} termsKey={s.termsKey}
+          t={s.t} fmt={s.fmt} bind:termsText={s.termsText} termsKeydown={s.termsKeydown} inputLines={s.inputLines} bind:match={s.match} termsScope={s.termsScope} sameWidth={s.sameWidth} clearTerms={s.clearTerms} termsResult={s.termsResult} runTerms={s.runTerms} canRunTerms={s.canRunTerms} termsKey={s.termsKey}
           termsValues={s.termsValues} termsTable={s.termsTable} openTermsTable={s.openTermsTable} termsPage={s.termsPage} termsWaiting={s.termsWaiting} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} termsExtra={s.termsExtra} hiding={s.hiding('terms')}
-          openPrefs={s.openPrefs} openMenu={s.openMenu} toggleMenu={s.toggleMenu} canExport={s.canExport} commands={s.commands} run={s.run} bind:subPath={s.subPath} copyTermHits={s.copyTermHits} startExport={s.startExport} copyNotFound={s.copyNotFound}
+          openPrefs={s.openPrefs} openMenu={s.openMenu} toggleMenu={s.toggleMenu} canExport={s.canExport} commands={s.commands} run={s.run} bind:subPath={s.subPath} copyTermHits={s.copyTermHits} startExport={s.startExport} copyNotFound={s.copyNotFound} showHow={s.showHow}
         />
       {:else if !s.selectedTable}
         <p class="empty">{s.t('data.noTable')}</p>
@@ -137,7 +137,7 @@
           t={s.t} fmt={s.fmt} search={s.search} onSearch={s.onSearch} scope={s.scope} setScope={s.setScope} limit={s.limit} setLimit={s.setLimit} openColumns={s.openColumns} everywhere={s.everywhere} showOnly={s.showOnly} found={s.found} openFound={s.openFound}
           filters={s.filters} setFilters={s.setFilters} bind:grid={s.grid} bind:cell={s.cell} selectedTable={s.selectedTable} shownColumns={s.shownColumns} shownRows={s.shownRows} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError}
           gridActions={s.gridActions} columns={s.columns} hidden={s.hidden} markedRows={s.markedRows} toggleMark={s.toggleMark} dataExtra={s.dataExtra} dataSort={s.dataSort} sortBy={s.sortBy} rowCount={s.rowCount} rows={s.rows} range={s.range}
-          matchCount={s.matchCount} offset={s.offset} shownOffset={s.shownOffset} busy={s.busy} goPage={s.goPage} bind:onlyMarked={s.onlyMarked} waiting={s.waiting} columnsOf={s.columnsOf}
+          matchCount={s.matchCount} offset={s.offset} shownOffset={s.shownOffset} busy={s.busy} goPage={s.goPage} bind:onlyMarked={s.onlyMarked} waiting={s.waiting} columnsOf={s.columnsOf} backTo={s.backTo} backToList={s.backToList}
         />
       {/if}
       {/if}

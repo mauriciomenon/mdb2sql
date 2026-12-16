@@ -433,6 +433,42 @@ test('a failed sort of the table on screen goes back to the order of its rows', 
   await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'ALPHA', limit: 500, sort: null }));
 });
 
+// revisao 16/12 (OC-2, OC-3, OC-6): Linhas trocado e a recarga falha: Linhas volta ao das linhas da tela e a pagina seguinte
+// anda esse tanto (pulava linhas); "So as marcadas" fica como esta (so da tela, nao vai na consulta); a pesquisa digitada
+// antes da falha nao roda depois dela (a caixa voltou para a das linhas da tela)
+test('a failed reload: Rows goes back to the rows on screen, Only marked stays, the typed search stops', async () => {
+  const ids = Array.from({ length: 250 }, (_, i) => i + 1);
+  const all = ids.map((id) => ({ ID: id, NAME: `n${id}` }));
+  let fail = false;
+  backend.get_row_count = () => 250;
+  backend.get_table_data = (args) => {
+    if (fail) throw new Error('locked');
+    return page(all, ids, args);
+  };
+  await openApp(/rows 1 to 100 of 250/);
+  await fireEvent.click(screen.getByRole('radio', { name: 'Current table' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 101 to 200 of 250'));
+  fail = true;
+  await pick('View', 'Rows', '500');
+  await waitFor(() => expect(statusText()).toMatch(/locked/));
+  fail = false;
+  expect(screen.getByRole('combobox', { name: 'Rows' }).value).toBe('100');
+  await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 201 to 250 of 250'));
+  expect(last('get_table_data')).toMatchObject({ limit: 100, offset: 200 });
+  await fireEvent.click(within(dataGrid()).getAllByRole('checkbox', { name: 'Mark rows' })[0]);
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Only marked' }));
+  fail = true;
+  const search = screen.getByRole('searchbox', { name: 'Search the table' });
+  const loads = count('get_table_data');
+  await fireEvent.input(search, { target: { value: 'z' } }); // a pesquisa sairia 300 ms depois; a ordem falha antes
+  await fireEvent.click(screen.getByRole('button', { name: /^NAME/ }));
+  await waitFor(() => expect(count('get_table_data')).toBe(loads + 1));
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect([count('get_table_data') - loads, search.value, screen.getByRole('checkbox', { name: 'Only marked' }).checked]).toEqual([1, '', true]);
+});
+
 // revisao 16/12 (Opus, MiniMax): F5 com a tabela aberta que agora falha: nenhuma fica escolhida e o clique nela tenta de
 // novo, como Python, Go e Zig (ficava escolhida sem linhas e o clique nao fazia nada)
 test('F5 when the open table fails: a click on it tries it again', async () => {
@@ -784,7 +820,7 @@ test('closing, opening another file or reopening never asks: the unsaved convers
 // de progresso cancela o que ela mostra (exportacao ou pesquisa de termos)
 test('every dialog has a default button with the focus; Esc on the progress window cancels what it shows', async () => {
   await openApp();
-  expect(document.querySelectorAll('dialog')).toHaveLength(6);
+  expect(document.querySelectorAll('dialog')).toHaveLength(7); // dono 16/12: e "Como a pesquisa compara" (pedido 102)
   await pick('Help', 'About mdb2sql');
   await waitFor(() => expect(document.activeElement).toBe(dialog('about').querySelector('button.default')));
   expect(dialog('about').querySelector('button.default').textContent).toBe('Close');
@@ -1563,6 +1599,71 @@ test('All tables lists the tables found; choosing one opens it with the same sea
   expect(screen.getByRole('radio', { name: 'Current table' }).getAttribute('aria-checked')).toBe('true');
 });
 
+// dono 16/12 (pedido 100): a tabela aberta da lista de Todas as tabelas mostra, dentro da busca, a volta a essa lista (Todas
+// as tabelas, o mesmo termo, a lista pesquisada de novo) enquanto fica em Tabela atual com esse termo; outro termo, outro
+// escopo, o F5 ou outro arquivo a tiram
+test('a table opened from the All tables list goes back to that list by the arrow in the search box', async () => {
+  backend.search_all_tables = () => [{ table: 'BETA', count: 3 }];
+  await openApp();
+  const search = screen.getByRole('searchbox', { name: 'Search the table' });
+  const back = () => screen.queryByRole('button', { name: 'Back to the list of all tables' });
+  const fromList = async () => {
+    await fireEvent.click(screen.getByRole('radio', { name: 'All tables' }));
+    await fireEvent.input(search, { target: { value: 'tensao' } }), await fireEvent.keyDown(search, { key: 'Enter' });
+    await fireEvent.click(await screen.findByRole('button', { name: 'BETA (3)' }));
+    await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'BETA', search: 'tensao' }));
+  };
+  expect(back()).toBeNull();
+  await fromList();
+  expect([back().title, back().parentElement, !!back().querySelector('svg')]).toEqual(['Back to the list of all tables', search.parentElement, true]);
+  const searches = count('search_all_tables');
+  await fireEvent.click(back());
+  expect(await screen.findByRole('button', { name: 'BETA (3)' })).toBeTruthy();
+  expect([screen.getByRole('radio', { name: 'All tables' }).getAttribute('aria-checked'), search.value, count('search_all_tables'), back(), document.activeElement]).toEqual(['true', 'tensao', searches + 1, null, search]);
+  const loaded = (n) => waitFor(() => expect(count('load_database')).toBe(n));
+  for (const leave of [() => fireEvent.input(search, { target: { value: 'tensao x' } }), () => fireEvent.click(screen.getByRole('radio', { name: 'All tables' })), async () => (await key('F5'), await loaded(2)), async () => (await openPath('C:\\db\\other.duckdb'), await loaded(3))]) {
+    await fromList();
+    expect(back()).not.toBeNull();
+    await leave();
+    await waitFor(() => expect(back()).toBeNull());
+  }
+});
+
+// spec A46 secao 8 (dono confirma): outra tabela clicada fica com o termo da caixa e ja vem filtrada, como Python e Go (o
+// Rust limpava a caixa); em Todas as tabelas a lista do termo fica
+test('another table clicked keeps the term of the search box', async () => {
+  backend.search_all_tables = () => [{ table: 'ALPHA', count: 1 }];
+  await openApp();
+  const search = screen.getByRole('searchbox', { name: 'Search the table' });
+  await fireEvent.click(screen.getByRole('radio', { name: 'Current table' }));
+  await fireEvent.input(search, { target: { value: 'b' } }), await fireEvent.keyDown(search, { key: 'Enter' });
+  await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'ALPHA', search: 'b' }));
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
+  await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'BETA', search: 'b' }));
+  expect(search.value).toBe('b');
+  await fireEvent.click(screen.getByRole('radio', { name: 'All tables' }));
+  await screen.findByRole('button', { name: 'ALPHA (1)' });
+  await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ }));
+  await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'ALPHA', search: 'b' }));
+  expect([search.value, tableInfo()]).toEqual(['b', '1 table with matching rows']);
+});
+
+// revisao 16/12 (R4-2): a recarga que falha com a lista de Todas as tabelas na tela deixa na caixa o termo da lista; so em
+// Tabela atual a caixa volta para a pesquisa das linhas da tela (como o Zig)
+test('a failed reload under the All tables list keeps the term of the list in the box', async () => {
+  backend.search_all_tables = () => [{ table: 'ALPHA', count: 1 }];
+  await openApp();
+  backend.get_table_data = () => {
+    throw new Error('locked');
+  };
+  const search = screen.getByRole('searchbox', { name: 'Search the table' });
+  await fireEvent.input(search, { target: { value: 'x' } }), await fireEvent.keyDown(search, { key: 'Enter' });
+  await screen.findByRole('button', { name: 'ALPHA (1)' });
+  await pick('View', 'Rows', '500');
+  await waitFor(() => expect(statusText()).toMatch(/locked/));
+  expect([search.value, !!screen.queryByRole('button', { name: 'ALPHA (1)' })]).toEqual(['x', true]);
+});
+
 // apagar o termo e trocar o escopo antes de 300 ms: o recarregamento agendado continua (a grade ficava filtrada sob o
 // campo vazio)
 test('switching scope with the field just emptied keeps the pending table reload', async () => {
@@ -2254,7 +2355,7 @@ test('Advanced Search: lines of the box, Enter on an option is OK, progress wind
   const box = await termsTab();
   await fireEvent.input(box, { target: { value: 'a\n - \n\nb\na\n' } });
   // as linhas da caixa (BRIEF 22) e, ao lado, o modo em uso (1.5.0, SPEC_142 item 2c)
-  expect(document.querySelector('.terms-lines').textContent).toBe('5 input lines · Whole value · All tables');
+  expect(document.querySelector('.terms-lines').textContent).toBe('5 input lines · Exact · All tables');
 
   // Preferencias: Enter numa opcao e OK (a escolha vale na proxima pesquisa)
   await fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
@@ -2306,8 +2407,10 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
   backend.search_terms = () => [{ ord: 1, table: 'ALPHA', count: 1 }];
   await openApp();
   const box = await termsTab();
-  expect(box.placeholder).toBe('Paste from Excel or type one per line (matches any term across all columns):\nABC-123\nJane Smith\n1045.50');
-  expect(document.querySelector('.terms-tab [role="radiogroup"]')).toBeNull();
+  // dono 16/12 (pedido 102): a caixa vazia mostra as regras dos modos (era o texto de fundo); o modo ao lado do rotulo,
+  // nada de Tabela atual | Todas as tabelas na aba
+  expect(document.querySelector('.terms-rule p').textContent).toBe('Exact: one term per line; finds the cell equal to the whole term');
+  expect([...document.querySelectorAll('.terms-tab [role="radio"]')].map((r) => r.textContent)).toEqual(['Exact', 'Contains']);
   await fireEvent.input(box, { target: { value: 'zz\na' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await waitFor(() => expect(document.getElementById('terms-summary').textContent.trim()).not.toBe('')); // the result is shown (the line is always there, 1.5.3)
@@ -2333,7 +2436,7 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
     within(tab.querySelector('.not-found')).getByRole('button', { name: 'Copy' }),
   ];
   order.slice(1).forEach((node, i) => expect(order[i].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy());
-  expect(tab.querySelector('label.terms-label').textContent).toBe('Search terms (one per line; Enter searches, Ctrl+Enter new line):');
+  expect(tab.querySelector('label.terms-label').textContent).toBe('Search terms');
   expect(document.getElementById('not-found-title').textContent).toBe('Not found (1)');
   expect(tab.querySelector('.not-found textarea').value).toBe('zz');
   expect([tab.querySelector('.not-found textarea').className.includes('empty'), tab.querySelector('.not-found textarea').tabIndex]).toEqual([false, 0]); // com termos: selecionavel (dono 13/12)
@@ -2354,6 +2457,68 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
   await waitFor(() => expect(clipboard).toEqual(['zz']));
   // a aba depois de SQL
   expect(screen.getAllByRole('tab').slice(0, 4).map((t) => t.textContent)).toEqual(['Data', 'Schema', 'SQL', 'Advanced Search']);
+});
+
+// dono 16/12 (pedidos 98 b e 102, spec A46): uma linha sobre a caixa: o rotulo, Exato | Contem (o seletor do escopo da aba
+// Dados; o modo desta pesquisa, o mesmo das Preferencias...), a ajuda e o ?; o resumo termina com o modo da pesquisa dele
+test('Advanced Search: the pair by the label and Preferences... change one mode; the summary ends with the mode of its search', async () => {
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
+  await openApp();
+  const box = await termsTab();
+  const head = document.querySelector('.terms-head');
+  const mode = within(head).getByRole('radiogroup', { name: 'Term matching' });
+  const radios = () => within(mode).getAllByRole('radio').map((r) => `${r.textContent} ${r.getAttribute('aria-checked')}`);
+  expect([head.querySelector('label').textContent, mode.className, mode.title, radios(), head.querySelector('.terms-help').firstChild.textContent, within(head).getByRole('button', { name: 'How the search compares' }).title])
+    .toEqual(['Search terms', 'scope', translator('en')('match.help'), ['Exact true', 'Contains false'], 'One term per line; Ctrl+Enter new line', 'How the search compares']);
+  await fireEvent.click(within(mode).getByRole('radio', { name: 'Contains' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
+  expect(within(dialog('prefs')).getByRole('radio', { name: 'Contains' }).checked).toBe(true);
+  await fireEvent.click(within(dialog('prefs')).getByRole('radio', { name: 'Exact' }));
+  await fireEvent.click(within(dialog('prefs')).getByRole('button', { name: 'OK' }));
+  expect(radios()).toEqual(['Exact true', 'Contains false']);
+  await fireEvent.input(box, { target: { value: 'a' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(document.getElementById('terms-summary').textContent).toBe('1 of 1 term found: 1 row in 1 table (Exact)'));
+  await fireEvent.click(within(mode).getByRole('radio', { name: 'Contains' })); // o resultado fica com o modo da pesquisa dele
+  expect([last('search_terms').whole, document.getElementById('terms-summary').textContent, document.querySelector('.terms-lines').textContent]).toEqual([true, '1 of 1 term found: 1 row in 1 table (Exact)', '1 input line · Contains · All tables']);
+});
+
+// dono 16/12 (pedido 102): a caixa vazia mostra a regra e 3 exemplos de cada modo em 3 colunas, o modo escolhido em cima;
+// somem com texto na caixa, como um placeholder (o tom apagado e o clique que passa: dialogs.browser.spec.js)
+test('the empty terms box shows the rules of both modes, the chosen one on top, and hides them with text', async () => {
+  await openApp();
+  const box = await termsTab();
+  const rules = () => [...document.querySelectorAll('.terms-rule')].map((b) => [...b.children].map((c) => c.textContent));
+  expect(rules()).toEqual([
+    ['Exact: one term per line; finds the cell equal to the whole term', 'ABC-123', 'finds: ABC-123, abc-123', 'does not find: ABC-1234', 'ação', 'finds: Ação, ACAO', 'does not find: reação', '1045,50', 'finds: 1045,50, 1045.5', 'does not find: 1045,5 (text)'],
+    ['Contains: one term per line; finds the cell that contains the term', 'ABC', 'finds: ABC-123, xabcx', 'does not find: AB-C', 'ação', 'finds: Reação, ACAO 1', 'does not find: aça', '45,5', 'finds: 1045,50', 'does not find: 4,55'],
+  ]);
+  expect([box.placeholder, box.getAttribute('aria-describedby'), document.querySelector('.terms-rules').getAttribute('aria-hidden')]).toEqual(['', 'terms-rules', 'true']);
+  await fireEvent.click(within(document.querySelector('.terms-head')).getByRole('radio', { name: 'Contains' }));
+  expect(rules().map((b) => b[0].split(':')[0])).toEqual(['Contains', 'Exact']);
+  await fireEvent.input(box, { target: { value: 'x' } });
+  expect([document.querySelector('.terms-rules'), box.getAttribute('aria-describedby')]).toEqual([null, null]);
+  await fireEvent.input(box, { target: { value: '' } });
+  expect(rules()).toHaveLength(2);
+});
+
+// dono 16/12 (pedido 102): o ? da linha do rotulo abre "Como a pesquisa compara": a dica dos modos, os 6 exemplos da caixa
+// numa tabela e as regras; o Fechar do app com o foco (Enter); o Esc do <dialog> esta no dialogs.browser.spec.js
+test('the ? of the label line opens How the search compares with Close focused', async () => {
+  await openApp();
+  await termsTab();
+  await fireEvent.click(screen.getByRole('button', { name: 'How the search compares' }));
+  const how = screen.getByRole('dialog', { name: 'How the search compares' });
+  const texts = (sel) => [...how.querySelectorAll(sel)].map((c) => c.textContent);
+  const en = translator('en');
+  expect([texts('p'), texts('th'), texts('tbody tr').length, texts('tbody tr:nth-child(3) td'), texts('tbody tr:nth-child(4) td'), texts('li')]).toEqual([
+    [en('match.help')], ['Mode', 'Term', 'Finds', 'Does not find'], 6, ['Exact', '1045,50', '1045,50, 1045.5', '1045,5 (text)'], ['Contains', 'ABC', 'ABC-123, xabcx', 'AB-C'],
+    ['terms.howLines', 'terms.howIgnored', 'terms.howNumbers', 'terms.howWhere'].map((k) => en(k)),
+  ]);
+  await waitFor(() => expect(document.activeElement).toBe(how.querySelector('.actions button.default')));
+  expect([document.activeElement.textContent, document.activeElement.style.width]).toEqual(['Close', widest(['common.close'])]);
+  await fireEvent.click(document.activeElement);
+  expect(how.open).toBe(false);
 });
 
 // secao 21: Enter pesquisa (uma vez so: o atalho da janela nao roda de novo); Ctrl+Enter quebra a linha no cursor;
@@ -2401,7 +2566,7 @@ test('Advanced Search preferences: saved defaults, this-search changes, and only
   await fireEvent.input(box, { target: { value: 'a\n\n-' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await waitFor(() => expect(last('search_terms')).toEqual({ terms: ['a', ''], ignore: { blank: false, dash: true }, whole: true, table: 'ALPHA' }));
-  await waitFor(() => expect(document.getElementById('terms-summary').textContent).toBe('1 of 2 terms found: 2 rows in 1 table (only in ALPHA)'));
+  await waitFor(() => expect(document.getElementById('terms-summary').textContent).toBe('1 of 2 terms found: 2 rows in 1 table (only in ALPHA) (Exact)'));
   // o botao da aba: so esta execucao (nada gravado)
   const saves = count('save_setting');
   await fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
@@ -2410,7 +2575,7 @@ test('Advanced Search preferences: saved defaults, this-search changes, and only
   expect(count('save_setting')).toBe(saves);
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await waitFor(() => expect(last('search_terms').table).toBeNull());
-  await waitFor(() => expect(document.getElementById('terms-summary').textContent).toBe('1 of 2 terms found: 2 rows in 1 table'));
+  await waitFor(() => expect(document.getElementById('terms-summary').textContent).toBe('1 of 2 terms found: 2 rows in 1 table (Exact)'));
   // Settings > Default search scope (aba Dados) nao muda a Pesquisa Avancada
   await pick('Settings', 'Default search scope', 'Current table');
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));

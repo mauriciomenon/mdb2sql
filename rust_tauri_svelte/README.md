@@ -101,30 +101,36 @@ the export read the tables still missing first.
   (Enter: at once).
 - Next to the search, **Current table | All tables**: in **All tables** the term is searched in every table (same rule, in
   every column: numbers and dates as text, as in the other 3 versions) and the list of tables with the number of rows
-  found appears; choosing one opens that table with the same search. The default scope (at first: **All tables**) is in
-  **Settings > Default search scope**.
+  found appears; choosing one opens that table with the same search, and a curved arrow inside the search box (left of
+  its x) goes back to that list while the table stays in Current table with that term (another term, scope or file, F5
+  or Close take the arrow away). Another table chosen in the list at the left keeps the term of the box. The default
+  scope (at first: **All tables**) is in **Settings > Default search scope**.
 - **Marked rows** (Data tab): the first column of the grid has a box per row (click, `Space` on the row of the chosen
   cell, right-click or **Edit > Mark or unmark row**). The marked rows always stay at the top, in table order, whatever
   the search or filter; under the grid ", N marked" and the **Only marked** box. They hold per table while the file is
   open (closing, opening another and F5 clear them). A row is told apart by DuckDB's `rowid` (tables of the .duckdb and
   those copied from SQLite and Access); in a view, by all its values (identical rows mark together).
-- **Advanced Search** tab: above the box, "Search terms: each line is one term."; type or paste the terms
+- **Advanced Search** tab: one line above the box: "Search terms", **Exact | Contains** (the mode of this search, the
+  same as in **Preferences...**) and, at the right, "One term per line; Ctrl+Enter new line" and a **?** that opens "How
+  the search compares" (the examples and the rules); the empty box shows the rule and 3 examples of each mode, the
+  chosen one on top. Type or paste the terms
   (for example an Excel column); a line with spaces is one term. Under the box: "N input lines" (the lines of the box)
   at the left, and **Clear** (the terms and the result) and **Search** at the right (`Enter` in the box also searches;
   `Ctrl+Enter` breaks the line; View > Search terms too); the search runs in the engine, in every column, with a
-  progress window and **Cancel**. **Whole value**: the whole cell, without spaces at the ends, equals the term (a
+  progress window and **Cancel**. **Exact**: the whole cell, without spaces at the ends, equals the term (a
   numeric term, written the US or the Brazilian way, matches the numeric columns by value: 216 finds 216.0, 1.234,5
   finds 1234.5, 216 does not find 2160; a text column compares as text); **Contains**: the cell contains the term;
-  case does not count. The result starts with the summary ("(only in <table>)" with Current table) and shows the tables
+  case and accents do not count. The result starts with the summary ("(only in <table>)" with Current table; it ends
+  with the mode it was searched in, "(Exact)" or "(Contains)") and shows the tables
   with hits and the grid of the chosen one (only the table's columns, with its titles and types; each row found once,
   in the order of the pasted list). Then: **Preferences...** at the left and, at the right, **Export...** (the report,
   the same as Export > Advanced Search report: Excel, CSV (folder), SQLite or DuckDB with one sheet, table or file per
   table with hits, the same columns and types as the table), **Copy Data** (every row found in the chosen table, with
   the header) and **Save** (the report in Excel). Last, the terms not found, with **Copy** under the box, at the right.
-  **Preferences...** applies to the next searches while the app is open: **Term matching** (Whole value / Contains;
+  **Preferences...** applies to the next searches while the app is open: **Term matching** (Exact / Contains;
   the tip of each option says what it compares), **Search in** (Current table / All tables) and **Input lines**
   (**Ignore blank lines**, **Ignore lines with only "-"**: " - " is skipped, "CGS-1" stays; unchecked, a blank line is
-  a term that finds empty cells and "-" is a term like any other). The defaults (Whole value, All tables, both
+  a term that finds empty cells and "-" is a term like any other). The defaults (Exact, All tables, both
   checked) are in **Settings > Preferences... > Advanced Search**.
 - **Columns**: check and uncheck columns (search by name at the top, boxes in a grid that follows the window).
   **Show all** and **Hide all** act on the listed columns (with a search, only on them). The status bar shows "N hidden
@@ -181,7 +187,7 @@ The text of the status bar can be copied too: right-click > **Copy** (the menu o
 window).
 
 **Settings menu**: **Theme** (System, Light, Dark), **Language** (English, Português (Brasil), Español), **Default
-search scope** (Current table, All tables), **Term matching** (Whole value, Contains: the default of the Advanced Search),
+search scope** (Current table, All tables), **Term matching** (Exact, Contains: the default of the Advanced Search),
 **Show NULL** (off by default: a NULL cell stays empty; on, it shows `NULL`) and **Preferences...** (a window with the
 tabs General, the same as this menu, and Advanced Search, the defaults of the search); the choices are saved and apply
 at once. General also has "Default folder to open databases" with Choose...: File > Open starts there (Downloads when

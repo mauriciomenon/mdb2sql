@@ -154,7 +154,7 @@ test('Data bar: nothing pushed by an automatic margin, it wraps and the search s
   assert.doesNotMatch(app.match(/\n {2}\.table-bar \.scope \{[^}]*\}/)[0], /margin-left: auto/);
   assert.doesNotMatch(app.match(/\n {2}\.table-bar \.columns-button \{[^}]*\}/)[0], /margin-left: auto/);
   assert.match(app, /\n {2}\.table-bar \{[^}]*flex-wrap: wrap;/);
-  const search = rule(app, '.table-bar .search');
+  const search = rule(app, '.table-bar .search-box'); // dono 16/12 (pedido 100): a caixa da busca leva a seta de voltar
   assert.match(search, /flex: 1 1 160px;/);
   assert.match(search, /min-width: 160px;/);
   assert.doesNotMatch(search, /max-width|400px/);
@@ -186,7 +186,7 @@ test('the table name above the grid is never squeezed', () => {
 test('Advanced Search tab: the sizes of the mockup v8', () => {
   const app = appCss();
   // dono 13/12: pesquisa, achou e nao achou em partes iguais, 80 px no minimo, as divisorias arrastam a altura
-  assert.match(app, /\n {2}\.terms-tab > textarea,\n {2}\.terms-found,\n {2}\.not-found textarea \{\n {4}box-sizing: border-box;\n {4}flex: 1 1 10px;[^\n]*\n {4}min-height: 80px;\n {2}\}/);
+  assert.match(app, /\n {2}\.terms-tab > \.terms-box,\n {2}\.terms-found,\n {2}\.not-found textarea \{\n {4}box-sizing: border-box;\n {4}flex: 1 1 10px;[^\n]*\n {4}min-height: 80px;\n {2}\}/); // a caixa dos termos com as regras dela (dono 16/12)
   assert.match(app, /\n {2}\.terms-tab > hr\.divider \{\n {4}cursor: row-resize;\n {4}box-sizing: content-box;[^\n]*\n {4}padding: 4px 0;\n {4}margin: 0;\n {4}background-clip: content-box;\n {2}\}/); // 9 px para pegar
   const style = appCss();
   assert.match(style, /\n {2}\.terms-tab \{[^}]*overflow-y: auto;/);
@@ -377,7 +377,9 @@ test('structure caps: source total, test total and the two main files', () => {
   // e o que os consertos da revisao do PR 35 somaram aos testes (falha da tabela da tela; samePath pelo sistema: 15) e
   // a Pesquisa Avancada sem acentos (pedido 98 do dono: 23)
   // e Linhas 50 e Ajustar a janela (A9 do dono 15/12: 85, os testes dele e esta linha)
-  const MORE = { tests: 15 + 23 + 85 };
+  // e a spec A46 do dono 16/12 (pedidos 98 b, 100 e 102; a revisao de 16/12: R4-2, OC-2, OC-3, OC-6, R4-6): 302 no fonte e
+  // 229 nos testes, os deles e estas 2 linhas
+  const MORE = { source: 302, tests: 15 + 23 + 85 + 229 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

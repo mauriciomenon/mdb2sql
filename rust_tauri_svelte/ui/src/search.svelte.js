@@ -97,15 +97,16 @@ export function attachSearch(s) {
     // "tabela 1 de N (a primeira)" como o Python (as tabelas na ordem do backend), com o foco no Cancelar (TA-A6, TA-D6)
     const table = s.termsScope === 'table' ? s.selectedTable : null;
     const tables = table ? [table] : s.tables;
+    const match = s.match; // o resumo diz o modo desta pesquisa, nao o marcado depois (dono 16/12, pedido 98 b)
     s.progress = { title: 'terms.run', terms: true, path: '', done: 0, total: tables.length, item: tables[0] ?? '' };
     s.progressDialog.showModal();
     await tick();
     s.sameSize(s.progressDialog.querySelector('.actions'), [['common.cancel']]);
     s.progressDialog.querySelector('button.default')?.focus();
     try {
-      const hits = await invoke('search_terms', { terms, ignore: s.ignore, whole: s.match === 'whole', table });
+      const hits = await invoke('search_terms', { terms, ignore: s.ignore, whole: match === 'whole', table });
       if (run !== s.termsRun) return;
-      s.termsResult = { terms, only: table, ...termsOutcome(terms, hits) };
+      s.termsResult = { terms, only: table, match, ...termsOutcome(terms, hits) };
       // 1.5.3: o resumo fica so na aba (a linha de status continua com o arquivo aberto), como Python, Go e Zig; o erro
       // antigo ja visto no Log sai dela, como o setError do Go (cubic 4910036326)
       s.error = null;
@@ -123,7 +124,7 @@ export function attachSearch(s) {
     }
   }
 
-  const termsValues = (r) => ({ found: s.fmt(r.found), total: s.fmt(r.terms.length), rows: s.fmt(r.rows), tables: s.fmt(r.tables.length), table: r.only });
+  const termsValues = (r) => ({ found: s.fmt(r.found), total: s.fmt(r.terms.length), rows: s.fmt(r.rows), tables: s.fmt(r.tables.length), table: r.only, mode: s.t(`match.${r.match}`) });
   // pesquisa so na tabela escolhida: o resumo diz "(só em {tabela})", para nunca parecer que o termo nao existe no banco
   const termsKey = (r) => (r.only ? 'terms.summaryIn' : 'terms.summary');
 

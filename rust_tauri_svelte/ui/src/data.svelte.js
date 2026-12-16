@@ -14,9 +14,10 @@ export function attachData(s) {
   let dataRows = DEFAULT_ROWS; // as linhas pedidas na ultima carga da tabela (Ajustar a janela: medidas entao)
   let leftFor = ''; // a tabela escolhida depois de sair de outra: chega sem as ocultas e larguras de antes
   // (A, B e A de novo antes de B chegar zera como Python, Go e Zig; auditoria 15/12)
-  // a tabela da tela com a pesquisa, os filtros, as marcadas, a pagina e a ordem das linhas dela: outra tabela que falha
+  // a tabela da tela com a pesquisa, os filtros, a pagina, a ordem e as Linhas das linhas dela: outra tabela que falha
   // devolve o que o clique nela tirou, como o Zig, que nada muda ate a tabela chegar (revisao 16/12)
-  let shown = { table: '', search: '', filters: [], onlyMarked: false, offset: 0, dataSort: null };
+  let shown = { table: '', search: '', filters: [], offset: 0, dataSort: null, limit: DEFAULT_ROWS, rows: DEFAULT_ROWS };
+  let leftOnly = false; // "So as marcadas" da tabela da tela quando o clique em outra o tirou (a falha dela devolve; OC-3)
   // Linhas (50, 100, 500, 1000, Ajustar a janela): vale para a aba Dados, o resultado do SQL e a grade da aba Termos
   function setLimit(next) {
     s.limit = next;
@@ -30,15 +31,16 @@ export function attachData(s) {
     s.openTable(s.selectedTable);
   }
 
-  async function openTable(tableName, keep = '') {
+  async function openTable(tableName) {
     if (!tableName) return;
     if (tableName !== s.selectedTable) {
-      s.search = keep;
+      // spec A46 secao 8 (como Python e Go): o termo da caixa fica e vale para a outra tabela; a lista de Todas as tabelas
+      // e do termo, nao da tabela, e fica tambem
+      if (s.selectedTable === shown.table) leftOnly = s.onlyMarked;
       s.filters = [];
       s.onlyMarked = false;
       s.offset = 0;
       s.dataSort = null; // outra tabela: a ordem dela
-      s.dropFound();
       leftFor = tableName;
     }
     s.selectedTable = tableName;
@@ -53,6 +55,7 @@ export function attachData(s) {
       // Ajustar a janela: a 1a tabela mede a grade depois de desenhada; fora da aba Dados valem as linhas de antes
       if (s.limit === FIT_ROWS && !rowsArea('data')) await tick();
       const rows = (dataRows = pageRows(s.limit, rowsArea('data'), dataRows));
+      const limit = s.limit;
       const asked = s.filters;
       const at = s.offset;
       const words = s.search.trim();
@@ -84,7 +87,7 @@ export function attachData(s) {
       }
       s.columns = schema;
       s.columnsOf = tableName;
-      shown = { table: tableName, search: s.search, filters: asked, onlyMarked: s.onlyMarked, offset: at, dataSort: s.dataSort };
+      shown = { table: tableName, search: s.search, filters: asked, offset: at, dataSort: s.dataSort, limit, rows };
       s.rows = withIds(page.rows, page.ids);
       s.shownOffset = at;
       // as marcadas, relidas na ordem da tabela (se o usuario nao marcou outra enquanto a consulta rodava)
@@ -97,9 +100,20 @@ export function attachData(s) {
         // a lista volta para a tabela da tela: o clique tenta de novo, como o Zig (revisao 15/12). Sem grade na tela (F5
         // ou outro arquivo: o resetTable limpou as colunas) nenhuma fica escolhida, e o clique tenta de novo (revisao 16/12).
         // A mesma tabela que falha (ordem, pagina, filtro, pesquisa) tambem volta ao que as linhas da tela tem (PR 35)
-        const back = s.columns.length > 0 ? shown : { table: '', search: s.search, filters: [], onlyMarked: false, offset: 0, dataSort: null };
+        // Linhas tambem volta ao das linhas da tela: a pagina seguinte anda esse tanto, sem pular linhas (OC-2)
+        const back = s.columns.length > 0 ? shown : { table: '', search: s.search, filters: [], offset: 0, dataSort: null, limit: s.limit, rows: dataRows };
         s.selectedTable = back.table;
-        Object.assign(s, { search: back.search, filters: back.filters, onlyMarked: back.onlyMarked, offset: back.offset, dataSort: back.dataSort });
+        Object.assign(s, { filters: back.filters, offset: back.offset, dataSort: back.dataSort, limit: back.limit });
+        dataRows = back.rows;
+        // com a lista de Todas as tabelas na tela a caixa e da lista e fica (R4-2, como o Zig); em Tabela atual volta para a
+        // pesquisa das linhas da tela, sem a digitacao agendada antes da falha (OC-6)
+        if (!s.everywhere) {
+          s.search = back.search;
+          clearTimeout(s.searchTimer);
+        }
+        // "So as marcadas" e so da tela (nao vai na consulta): a falha da mesma tabela nao a muda; a de outra devolve a
+        // que o clique tirou (OC-3)
+        if (back.table !== tableName) s.onlyMarked = back.table ? leftOnly : false;
         if (leftFor === tableName) leftFor = ''; // a tabela da tela nao saiu: o proximo Linhas fica com a grade dela
       }
     } finally {
@@ -165,8 +179,8 @@ export function attachData(s) {
     else s.openTable(s.selectedTable);
   }
 
-  // esquece o resultado de Todas as tabelas (outro termo, escopo, tabela ou arquivo): a resposta da pesquisa que ainda
-  // estiver em andamento e descartada
+  // esquece o resultado de Todas as tabelas (outro termo, escopo ou arquivo; outra tabela fica com o termo e a lista
+  // dele, spec A46 secao 8): a resposta da pesquisa que ainda estiver em andamento e descartada
   function dropFound() {
     s.searchRun++;
     s.found = null;
@@ -205,11 +219,27 @@ export function attachData(s) {
   }
 
   // escolher uma tabela achada abre ela na aba Data com a mesma pesquisa (o escopo volta para Tabela atual) e sem os
-  // filtros por valor: a grade mostra o numero da lista
+  // filtros por valor: a grade mostra o numero da lista; a busca ganha a seta de voltar a esta lista (dono 16/12, pedido 100)
   function openFound(name) {
     s.scope = 'table';
     s.filters = [];
-    s.openTable(name, s.search);
+    s.openTable(name);
+    s.backTo = { table: name, find: s.search.trim() };
+  }
+
+  // a volta a lista vale enquanto a tabela dela fica aberta em Tabela atual com o termo dela na caixa; outro termo, escopo
+  // ou tabela a tiram (a tabela da lista que falha tambem; outro arquivo, F5 e Fechar: resetTable)
+  $effect(() => {
+    if (s.backTo && (s.scope !== 'table' || s.search.trim() !== s.backTo.find || s.selectedTable !== s.backTo.table)) s.backTo = null;
+  });
+  // a seta: Todas as tabelas com o termo da lista, que vem de novo (pesquisada outra vez no banco: o mesmo resultado); o
+  // foco fica na busca (a seta some)
+  function backToList() {
+    const { find } = s.backTo;
+    s.backTo = null;
+    s.search = find;
+    s.setScope('all');
+    document.querySelector('input.search')?.focus();
   }
 
   // NIVEL BASICO: Troca os filtros e refaz a consulta da tabela aberta (as linhas vem do banco ja filtradas)
@@ -272,6 +302,6 @@ export function attachData(s) {
     { label: s.t('edit.unmarkAll'), off: !s.markedRows.length, run: s.unmarkAll },
   ]);
 
-  Object.assign(s, { setLimit, sortBy, openTable, setMarks, toggleMark, unmarkAll, tableKey, delayOf, onTableFilter, onSearch, runSearch, dropFound, searchAll, setScope, openFound, setFilters, goPage, gridActions, exportItems });
+  Object.assign(s, { setLimit, sortBy, openTable, setMarks, toggleMark, unmarkAll, tableKey, delayOf, onTableFilter, onSearch, runSearch, dropFound, searchAll, setScope, openFound, backToList, setFilters, goPage, gridActions, exportItems });
   Object.defineProperty(s, 'dataExtra', { get: () => dataExtra });
 }
