@@ -198,7 +198,7 @@ fn prefsGeneral(app: *App, w: *PrefsWindow) void {
         if (radioItem(widgets.rowsLabel(&nb, n), w.rows == n)) w.rows = n;
     }
     faintLine();
-    _ = checkItem(tr("menu_show_null"), &w.show_null);
+    _ = checkItem(tr("menu_show_null"), &w.show_null, ig.igGetTextLineHeight());
     faintLine();
     ig.igTextDisabled("%s", tr("prefs_default_dir").ptr);
     const bw = dialogButtonWidth(&.{ "ok", "cancel", "prefs_choose" });
@@ -223,8 +223,8 @@ fn prefsTerms(w: *PrefsWindow) void {
     if (radioItem(tr("scope_all"), w.scope == .all)) w.scope = .all;
     faintLine();
     ig.igTextDisabled("%s", tr("terms_input_lines").ptr);
-    _ = checkItem(tr("terms_ignore_blank"), &w.ignore.blank);
-    _ = checkItem(tr("terms_ignore_dash"), &w.ignore.dash);
+    _ = checkItem(tr("terms_ignore_blank"), &w.ignore.blank, ig.igGetTextLineHeight());
+    _ = checkItem(tr("terms_ignore_dash"), &w.ignore.dash, ig.igGetTextLineHeight());
 }
 
 // A janela de progresso (Pesquisa Avancada, exportar e Arquivo > Salvar, como o Python): titulo, texto (quebra a linha),

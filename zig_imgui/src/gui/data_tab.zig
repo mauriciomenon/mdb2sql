@@ -204,7 +204,7 @@ pub fn drawData(app: *App) void {
         ig.igSameLine(0, -1);
         ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (box_w - 2 * gap) - pager_w));
         var only = app.only_marked;
-        if (checkItem(only_l, &only)) {
+        if (checkItem(only_l, &only, ig.igGetFrameHeight())) {
             app.only_marked = only;
             app.reloadFirstPage();
         }

@@ -494,24 +494,27 @@ pub fn plainEnter(submitted: bool) bool {
     return submitted and !ig.igIsKeyDown_Nil(ig.ImGuiMod_Ctrl);
 }
 
-// Caixa de marcar e opcao com rotulo, 13 px como a smallCheckbox (relatorio 07/12: as do ImGui tem 28 px); a linha
-// tem a altura do quadro, como antes, e o clique vale na caixa e no rotulo
-pub fn checkItem(label: [*:0]const u8, on: *bool) bool {
-    const pressed = choiceItem(label, on.*, false);
+// Caixa de marcar e opcao com rotulo, 13 px como a smallCheckbox (relatorio 07/12: as do ImGui tem 28 px); o clique
+// vale na caixa e no rotulo. `line`: a altura da linha, a do quadro ao lado de botoes e caixas (Colunas, So as
+// marcadas) ou a do texto numa lista de opcoes (as Preferencias, como as outras 3: dono 16/12, as 14 da aba Geral na
+// altura do quadro passavam dos 800 px da janela desde as Linhas da 1.5.4)
+pub fn checkItem(label: [*:0]const u8, on: *bool, line: f32) bool {
+    const pressed = choiceItem(label, on.*, false, line);
     if (pressed) on.* = !on.*;
     return pressed;
 }
 
+// a opcao so existe nas listas das Preferencias: na altura do texto
 pub fn radioItem(label: [*:0]const u8, active: bool) bool {
-    return choiceItem(label, active, true);
+    return choiceItem(label, active, true, ig.igGetTextLineHeight());
 }
 
-fn choiceItem(label: [*:0]const u8, on: bool, round: bool) bool {
+fn choiceItem(label: [*:0]const u8, on: bool, round: bool, line: f32) bool {
     const box = px(13);
     const s = std.mem.span(label);
     const shown = s[0 .. std.mem.indexOf(u8, s, "##") orelse s.len];
     const gap = ig.igGetStyle().*.ItemInnerSpacing.x;
-    const fh = ig.igGetFrameHeight();
+    const fh = line;
     // EnableNav: no Tab, como nas outras 3; o InvisibleButton desenha o anel do foco (um so) na caixa e no texto
     const pressed = ig.igInvisibleButton(label, .{ .x = box + gap + @max(1, rawWidth(shown)), .y = fh }, ig.ImGuiButtonFlags_EnableNav);
     const min = ig.igGetItemRectMin();

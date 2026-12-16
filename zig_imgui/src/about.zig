@@ -615,6 +615,11 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try std.testing.expectEqual(0, std.mem.count(u8, ui, "igArrowButton("));
     // item 5: caixas, selecao de escopo e setas do Log no Tab (EnableNav); o InvisibleButton desenha o anel (um so)
     try expectOrder("fn choiceItem(", &.{ "const box = px(13);", "ig.igInvisibleButton(label,", "ig.ImGuiButtonFlags_EnableNav);", "choiceMark(dl, a, on, round);" });
+    // dono 16/12: as opcoes das Preferencias na altura do texto, como as outras 3 (na do quadro a aba Geral passava dos
+    // 800 px da janela e ganhava barra de rolagem; o x_dialogs confere a caixa); ao lado de botoes, a do quadro
+    try expectOrder("pub fn radioItem(", &.{"return choiceItem(label, active, true, ig.igGetTextLineHeight());"});
+    try expectOrder("fn prefsGeneral(", &.{"checkItem(tr(\"menu_show_null\"), &w.show_null, ig.igGetTextLineHeight());"});
+    try expectOrder("fn prefsTerms(", &.{ "checkItem(tr(\"terms_ignore_blank\"), &w.ignore.blank, ig.igGetTextLineHeight());", "checkItem(tr(\"terms_ignore_dash\"), &w.ignore.dash, ig.igGetTextLineHeight());" });
     try std.testing.expect(std.mem.indexOf(u8, ui, "igRenderNavCursor(") == null);
     try std.testing.expect(std.mem.indexOf(u8, ui, "\"##seg\", .{ .x = textWidth(label) + 2 * st.*.FramePadding.x, .y = ig.igGetFrameHeight() }, ig.ImGuiButtonFlags_EnableNav)") != null);
     for ([_][]const u8{ "\"##logtoggle\", .{ .x = fh, .y = fh }, ig.ImGuiButtonFlags_EnableNav)", "\"##logclose\", .{ .x = fh, .y = fh }, ig.ImGuiButtonFlags_EnableNav)" }) |k|

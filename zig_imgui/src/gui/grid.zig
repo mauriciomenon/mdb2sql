@@ -471,7 +471,7 @@ pub fn columnsDialog(g: *const dbm.Grid, n_cols: usize, sel: *GridSel, owner: []
                     var shown = !sel.hidden.isSet(c);
                     ig.igPushID_Int(@intCast(c));
                     ig.igBeginDisabled(shown and last);
-                    if (widgets.checkItem(name.ptr, &shown)) sel.hidden.setValue(c, !shown);
+                    if (widgets.checkItem(name.ptr, &shown, ig.igGetFrameHeight())) sel.hidden.setValue(c, !shown);
                     ig.igEndDisabled();
                     ig.igPopID();
                 }
