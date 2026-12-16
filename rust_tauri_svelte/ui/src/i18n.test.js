@@ -120,7 +120,7 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['columns.button', 'cols.button'], ['columns.tip', 'cols.tip'], ['tabs.view', 'tab.label'], ['tabs.data', 'tab.data'],
     ['tabs.sql', 'tab.sql'], ['limit.label', 'rows.label'], ['sql.label', 'sql.label'], ['sql.run', 'sql.run'],
     ['sql.result', 'sql.result'], ['data.allHidden', 'empty.noColumns'], ['data.noMatch', 'empty.noFilterMatch'],
-    ['data.empty', 'empty.noRows'], ['search.placeholder', 'search.placeholder'], ['search.label', 'search.label'],
+    ['data.empty', 'empty.noRows'], ['search.placeholderAll', 'search.placeholderAll'], ['search.label', 'search.label'],
     ['scope.label', 'scope.label'], ['scope.table', 'scope.table'], ['scope.all', 'scope.all'], ['filters.label', 'filters.group'],
     ['filters.removeTip', 'filters.removeTip'], ['filters.clear', 'filters.clear'], ['schema.column', 'schema.column'],
     ['schema.type', 'schema.type'], ['schema.nullable', 'schema.nullable'], ['grid.cell', 'cellmenu.label'],

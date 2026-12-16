@@ -537,9 +537,10 @@ describe('App IPC flow', () => {
     expect(parts()).toEqual(['view-tabs', 'content-bar', 'table-container', 'info']);
     const bar = content.querySelector('.content-bar');
     const search = within(bar).getByLabelText('Search the table');
-    // 1.5.2 (owner, photo 05/12): the box says "Search the whole table" and the bar has no table name before it, as
-    // the other three (the name is in the line under the grid)
-    expect(search).toHaveAttribute('placeholder', 'Search the whole table'); expect(within(bar).queryByRole('heading')).toBeNull(); expect(bar.firstElementChild).toBe(search);
+    // 1.5.2 (owner, photo 05/12): the bar has no table name before the box, as the other three (the name is in the line
+    // under the grid); owner 16/12 (request 101): the box says where the search looks
+    const all = within(bar).getByRole('radio', { name: 'All tables' }).getAttribute('aria-checked') === 'true';
+    expect(search).toHaveAttribute('placeholder', all ? 'Search all tables' : expect.stringMatching(/^Search the current table \S+$/)); expect(within(bar).queryByRole('heading')).toBeNull(); expect(bar.firstElementChild).toBe(search);
     expect(within(bar).getByRole('radiogroup', { name: 'Search in' })).toBeInTheDocument(); expect(within(bar).getByRole('combobox')).toBeInTheDocument();
     expect(within(bar).getByRole('button', { name: 'Columns' })).toBeInTheDocument(); expect(content.querySelector('.info').textContent).toBe('RANGER_SOACCU: rows 1 to 2 of 2◀▶');
 

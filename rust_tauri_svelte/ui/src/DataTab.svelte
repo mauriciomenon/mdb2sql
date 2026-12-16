@@ -60,7 +60,7 @@
             oninput={onSearch}
             onkeydown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && onSearch(e)}
             aria-label={t('search.label')}
-            placeholder={t('search.placeholder')}
+            placeholder={scope === 'all' ? t('search.placeholderAll') : t('search.placeholderTable', { table: selectedTable }).trim()}
           />
           <!-- escopo da pesquisa: controle segmentado de duas opcoes (o padrao vem de Settings) -->
           {@render choice(SCOPES, scope, setScope, t('scope.label'))}

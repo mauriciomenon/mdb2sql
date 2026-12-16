@@ -60,8 +60,10 @@ pub fn drawData(app: *App) void {
         ig.igSetKeyboardFocusHere(0);
     }
     ig.igSetNextItemWidth(dbm.gridtools.searchWidth(ig.igGetContentRegionAvail().x, ig.igGetFontSize() * 8, selector_w + 3 * gap, tail_w));
-    // busca 300 ms depois da ultima tecla; Enter busca na hora
-    if (plainEnter(ig.igInputTextWithHint("##search", tr("search"), &app.search, app.search.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null))) {
+    // busca 300 ms depois da ultima tecla; Enter busca na hora. A dica diz onde a busca vale (dono 16/12, pedido 101)
+    var hint_buf: [400]u8 = undefined;
+    const hint = if (app.scope == .all) tr("search_all") else i18n.fmtZ(&hint_buf, "search_table", .{name});
+    if (plainEnter(ig.igInputTextWithHint("##search", hint, &app.search, app.search.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null))) {
         app.runSearch();
     } else if (ig.igIsItemEdited()) app.search_wait.edited(ig.igGetTime());
     itemTooltip(tr("search_rule"));

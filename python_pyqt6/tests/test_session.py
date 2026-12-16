@@ -534,7 +534,9 @@ def test_language_applies_at_once_and_is_saved(qtbot, people_db: Path) -> None:
         assert win.open_action.text() == "&Abrir..." and win.open_button.text() == "Abrir..."
         assert win.tabs.tabText(0) == "Dados" and win.tables_dock.windowTitle() == "Tabelas"
         assert win.table_list.headerItem().text(1) == "Linhas" and win.limit_label.text() == "&Linhas"
-        assert win.search_edit.placeholderText() == "Pesquisar na tabela inteira"
+        # dono 16/12 (pedido 101): a dica diz o escopo e a tabela aberta
+        hint = "Pesquisar em todas as tabelas" if win.scope_actions["all"].isChecked() else "Pesquisar na tabela atual empty_table"
+        assert win.search_edit.placeholderText() == hint
         assert win.info_label.text() == "empty_table: 0 linhas"  # a barra da tabela tambem
         assert win.reader_label.text() == "Aberto via DuckDB"
         assert [win.schema_model.headerData(c, Qt.Orientation.Horizontal) for c in range(3)] == [

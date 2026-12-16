@@ -215,7 +215,8 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         .{ "search_rule", "All words, any order, in one cell; ignores case and accents", "Todas as palavras, em qualquer ordem, na mesma célula; ignora maiúsculas e acentos", "Todas las palabras, en cualquier orden, en la misma celda; ignora mayúsculas y acentos" },
         .{ "columns_tip", "Search and export use every column", "Pesquisa e exportação usam todas as colunas", "La búsqueda y la exportación usan todas las columnas" },
         .{ "find_column", "Filter columns", "Filtrar colunas", "Filtrar columnas" },
-        .{ "search", "Search the whole table", "Pesquisar na tabela inteira", "Buscar en toda la tabla" },
+        .{ "search_all", "Search all tables", "Pesquisar em todas as tabelas", "Buscar en todas las tablas" },
+        .{ "search_table", "Search the current table {s}", "Pesquisar na tabela atual {s}", "Buscar en la tabla actual {s}" },
         .{ "clear_filters", "Clear filters", "Limpar filtros", "Quitar filtros" },
         .{ "menu_search_scope", "Default search scope", "Escopo padrão da busca", "Alcance predeterminado de la búsqueda" },
         .{ "menu_log", "Log", "Log", "Log" },
@@ -299,7 +300,7 @@ test "texts as in the Go catalog (the reference wording), in the three languages
     }
     // sem Title Case nas frases (so a primeira letra maiuscula)
     inline for (catalogs) |C| {
-        inline for (.{ "search", "find_column", "menu_search_scope", "copy_row_header", "show_all_columns" }) |k| {
+        inline for (.{ "search_all", "find_column", "menu_search_scope", "copy_row_header", "show_all_columns" }) |k| {
             const s: []const u8 = @field(C, k);
             var it = std.mem.tokenizeScalar(u8, s, ' ');
             _ = it.next();

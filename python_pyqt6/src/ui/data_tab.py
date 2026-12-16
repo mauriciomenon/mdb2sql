@@ -57,7 +57,7 @@ class DataTab:
         # tabela | Todas as tabelas, Linhas e Colunas; a linha dos filtros por valor (so com filtro); a grade; a
         # linha da tabela embaixo dela. Nada mais
         self.search_edit = QLineEdit()
-        self._t(self.search_edit.setPlaceholderText, "search.placeholder")
+        self._show_search_hint()
         self._t(self.search_edit.setToolTip, "tip.search")
         self.search_edit.setClearButtonEnabled(True)
         self._t(self.search_edit.setAccessibleName, "search.name")
@@ -176,10 +176,20 @@ class DataTab:
         layout.addLayout(self.info_row)
         return self.data_page
 
+    def _show_search_hint(self) -> None:
+        # dono 16/12 (pedido 101): a dica diz onde a busca vale: "Pesquisar na tabela atual NOME" ou "Pesquisar em
+        # todas as tabelas" (era "Pesquisar na tabela inteira" nos dois)
+        everywhere = self.scope_actions["all"].isChecked()
+        table = self.view_table or ""
+        self.search_edit.setPlaceholderText(tr("search.placeholder_all") if everywhere else tr("search.placeholder_table", table=table).strip())
+
     def _fit_search_minimum(self) -> None:
-        # nunca menor que a dica inteira (nada cortado) nem que 160 px; acima disso estica com a janela
+        # nunca menor que as dicas sem o nome da tabela (nada cortado) nem que 160 px; acima disso estica com a janela.
+        # shortcut: a table name longer than the free width is cut at the right in a narrow window; measure it too if
+        # the owner wants the box to grow
         metrics = self.search_edit.fontMetrics()
-        self.search_edit.setMinimumWidth(max(160, metrics.horizontalAdvance(self.search_edit.placeholderText()) + 40))
+        hints = (tr("search.placeholder_all"), tr("search.placeholder_table", table=""))
+        self.search_edit.setMinimumWidth(max(160, *(metrics.horizontalAdvance(h) + 40 for h in hints)))
 
     def _focus_search(self) -> None:
         self.search_edit.setFocus()
@@ -267,6 +277,7 @@ class DataTab:
     def _scope_changed(self) -> None:
         # Tabela atual | Todas as tabelas (e o escopo padrao): com a busca vazia a grade e a mesma nos dois, a pagina
         # fica e nada recarrega (a digitacao agendada continua); com termo, outra pesquisa (pagina 1), igual nas 4
+        self._show_search_hint()
         if self.search_edit.text().split():
             self._search_now()
 
@@ -452,6 +463,7 @@ class DataTab:
         # barra da tabela (aba Data) e colunas ocultas (barra de baixo); pesquisa e filtros ja vieram aplicados da
         # consulta ao banco
         self.show_hidden_count()
+        self._show_search_hint()
         if self.loaded_table is None:
             self.info_label.clear()
             self.only_marked_box.hide()

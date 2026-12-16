@@ -246,7 +246,7 @@ export function DataBar({ app }: { app: AppCtx }) {
           ref={searchRef}
           type="search"
           className="search"
-          placeholder={t('search.placeholder')}
+          placeholder={/* owner 16/12 (request 101): where the search looks */ scope === 'all' ? t('search.placeholderAll') : t('search.placeholderTable', selectedTable).trim()}
           aria-label={t('search.label')}
           title={t('search.tip')}
           value={search}
