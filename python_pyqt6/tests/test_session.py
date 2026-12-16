@@ -540,7 +540,7 @@ def test_language_applies_at_once_and_is_saved(qtbot, people_db: Path) -> None:
         assert [win.schema_model.headerData(c, Qt.Orientation.Horizontal) for c in range(3)] == [
             "Coluna", "Tipo", "Aceita nulo"]
         assert [a.text() for a in win.header_menu(0).actions()][:2] == ["Ajustar coluna", "Ajustar todas as colunas"]
-        assert [win.limit_combo.itemText(i) for i in range(3)] == ["100", "500", "1000"]  # o mesmo texto nas 4
+        assert [win.limit_combo.itemText(i) for i in range(5)] == ["50", "100", "500", "1000", "Ajustar à janela"]  # nas 4
 
         i18n.set_language(str(QSettings().value("language")))  # o que main() faz ao abrir: lembrado
         again = MainWindow()

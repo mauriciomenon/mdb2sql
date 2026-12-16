@@ -19,6 +19,7 @@ from shared.about import LINKS, about_lines, link_html
 from shared.bundle import resource
 from shared.display import HELP, Notice
 from shared.i18n import every_language, num, tr
+from ui.data_tab import DEFAULT_ROWS, FIT_ROWS, ROW_LIMITS
 from ui.table_model import has_words, search_words
 from ui.top_bar import CONTROL_HEIGHT, bar_width, button_width
 from ui.widgets import BreakableLabel, FaintLine, breakable, selectable
@@ -160,6 +161,10 @@ class Preferences(QDialog):
         self.scope = _radios(layout, "menu.search_scope", [("table", plain("scope.table")), ("all", plain("scope.all"))],
                              general["scope"], self)
         layout.addWidget(FaintLine())
+        # 1.5.4 (dono 15/12): as Linhas com que o programa abre (a ultima e Ajustar a janela)
+        rows = [(str(n), str(n)) for n in ROW_LIMITS] + [(str(FIT_ROWS), plain("rows.fit"))]
+        self.rows = _radios(layout, "prefs.rows", rows, str(general.get("rows", DEFAULT_ROWS)), self)
+        layout.addWidget(FaintLine())
         self.show_null = QCheckBox(plain("settings.show_null"))
         self.show_null.setChecked(general["show_null"])
         layout.addWidget(self.show_null)
@@ -192,7 +197,8 @@ class Preferences(QDialog):
 
     def general(self) -> dict:
         return {"theme": _checked(self.theme), "language": _checked(self.language), "scope": _checked(self.scope),
-                "show_null": self.show_null.isChecked(), "default_dir": self.default_dir.text().strip()}
+                "rows": int(_checked(self.rows)), "show_null": self.show_null.isChecked(),
+                "default_dir": self.default_dir.text().strip()}
 
     def _choose_dir(self) -> None:
         chosen = QFileDialog.getExistingDirectory(self, plain("prefs.default_dir"), self.default_dir.text().strip())

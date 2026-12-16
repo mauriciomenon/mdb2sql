@@ -6,7 +6,7 @@ from PyQt6.QtCore import QEvent, QSize, Qt
 from PyQt6.QtGui import QAction, QActionGroup, QPalette
 from PyQt6.QtWidgets import QApplication, QMenu, QProxyStyle, QStyle, QStyleFactory, QStyleOption, QStyleOptionMenuItem
 
-from ui.data_tab import ROW_LIMITS
+from ui.data_tab import ROW_CHOICES, ROW_LIMITS
 from ui.dialogs import AboutDialog
 from ui.top_bar import MENU_HEIGHT
 from ui.widgets import SUBMENU_WIDTH, Menu
@@ -69,11 +69,13 @@ class Menus:
                      self.unmark_all_action):
             self._add_item(edit_menu, item)
 
-        # Exibir > Linhas: as mesmas 100 / 500 / 1000 da aba Dados
+        # Exibir > Linhas: as mesmas 50 / 100 / 500 / 1000 / Ajustar a janela da aba Dados
         self.rows_group = QActionGroup(self)
         self.rows_actions: list[QAction] = []
-        for index, limit in enumerate(ROW_LIMITS):
+        for index, limit in enumerate(ROW_CHOICES):
             action = QAction(str(limit), self, checkable=True)
+            if index == len(ROW_LIMITS):
+                self._t(action.setText, "rows.fit")
             action.triggered.connect(lambda _checked=False, i=index: self.limit_combo.setCurrentIndex(i))
             self.rows_group.addAction(action)
             self.rows_actions.append(action)

@@ -2,7 +2,7 @@
 # tabela aberta (as linhas marcadas ficam em data_marks; os filtros por valor e as colunas ocultas, em data_filters)
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QEvent, QObject, Qt, QTimer
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
@@ -16,9 +16,25 @@ from ui.table_model import TableModel
 from ui.top_bar import CONTROL_HEIGHT
 from ui.widgets import FitLabel, FlowLayout
 
-# linhas carregadas da tabela e do resultado SQL: 100 / 500 / 1000 nas 4 versoes (a pesquisa e os filtros vao no
-# banco, alem delas; ordenar e medir as colunas rodam na thread da tela sobre as carregadas)
-ROW_LIMITS = (100, 500, 1000)
+# linhas carregadas da tabela e do resultado SQL: 50 / 100 / 500 / 1000 / Ajustar a janela nas 4 versoes (a pesquisa
+# e os filtros vao no banco, alem delas; ordenar e medir as colunas rodam na thread da tela sobre as carregadas)
+ROW_LIMITS = (50, 100, 500, 1000)
+FIT_ROWS = 0  # "Ajustar a janela" (dono 15/12, 1.5.4): as linhas que cabem na grade; nunca vai ao banco (_page_rows)
+ROW_CHOICES = (*ROW_LIMITS, FIT_ROWS)  # a lista Linhas, Exibir > Linhas e Preferencias > Geral, nesta ordem
+DEFAULT_ROWS = 100  # o padrao sem nada gravado em Preferencias > Geral
+
+
+class _ResizeWatch(QObject):
+    """Chama `changed` quando a area de uma grade muda de altura (Ajustar a janela)."""
+
+    def __init__(self, parent: QObject, changed) -> None:
+        super().__init__(parent)
+        self._changed = changed
+
+    def eventFilter(self, _watched, event) -> bool:  # noqa: N802 (Qt)
+        if event.type() == QEvent.Type.Resize and event.oldSize().height() != event.size().height():
+            self._changed()
+        return False
 
 
 class DataTab:
@@ -61,13 +77,20 @@ class DataTab:
             button.setProperty("segment", "last" if self.scope_buttons else "first")  # par colado, como as outras 3
             scope_row.addWidget(button)
             self.scope_buttons.append(button)
-        # Linhas carregadas da tabela (e do resultado SQL): 100 / 500 / 1000
+        # Linhas carregadas da tabela (e do resultado SQL): 50 / 100 / 500 / 1000 / Ajustar a janela; comeca no padrao
+        # de Preferencias > Geral
         self.limit_combo = QComboBox()
         self._t(self.limit_combo.setAccessibleName, "rows.name")
         self._t(self.limit_combo.setToolTip, "tip.rows")
-        for limit in ROW_LIMITS:
-            self.limit_combo.addItem(str(limit), limit)  # 100 / 500 / 1000, sem separador (igual nas 4 versoes)
+        for limit in ROW_CHOICES:
+            self.limit_combo.addItem(str(limit), limit)  # sem separador (igual nas 4 versoes)
+        self._t(lambda text: self.limit_combo.setItemText(len(ROW_LIMITS), text), "rows.fit")
+        self.limit_combo.setCurrentIndex(ROW_CHOICES.index(self.default_rows()))
         self.limit_combo.currentIndexChanged.connect(self.reload_table)
+        # Ajustar a janela: outra altura da grade (janela, Log, divisoria) refaz a pagina com as linhas que cabem
+        self.fit_timer = QTimer(self, singleShot=True, interval=150, timeout=self._fit_to_window)
+        self.data_rows = self.terms_rows = 0  # as linhas pedidas na ultima carga da tabela e da Pesquisa Avancada
+        self.fit_watch = _ResizeWatch(self, lambda: self.limit_combo.currentData() == FIT_ROWS and self.fit_timer.start())
         self.limit_label = QLabel()
         self._t(self.limit_label.setText, "rows.label")
         self.limit_label.setBuddy(self.limit_combo)
@@ -183,9 +206,39 @@ class DataTab:
         item = self.table_list.currentItem()
         if item is None or self.loaded_table is None:
             return
-        self.page_offset = max(0, self.loaded_offset + step * int(self.limit_combo.currentData()))
+        self.page_offset = max(0, self.loaded_offset + step * self._page_rows(self.data_table))
         self.on_table_selected(self._table_of(item))
         self._start_table_worker()
+
+    def default_rows(self) -> int:
+        """Linhas de Preferencias > Geral (50, 100, 500, 1000 ou FIT_ROWS); 100 sem nada gravado ou com outro valor."""
+        try:
+            rows = int(self.settings.value("rows", DEFAULT_ROWS))
+        except (TypeError, ValueError):
+            return DEFAULT_ROWS
+        return rows if rows in ROW_CHOICES else DEFAULT_ROWS
+
+    def set_default_rows(self, rows: int) -> None:
+        # Preferencias > Geral: grava e ja vale (a lista Linhas e Exibir > Linhas vao junto)
+        self.settings.setValue("rows", rows)
+        self.limit_combo.setCurrentIndex(ROW_CHOICES.index(rows))
+
+    def _page_rows(self, view) -> int:
+        """As linhas de uma pagina: as de Linhas ou, em Ajustar a janela, as que cabem inteiras na grade (ao menos 1;
+        a ultima pode sair cortada quando a barra de rolagem de baixo aparece)."""
+        limit = self.limit_combo.currentData()
+        return limit if limit != FIT_ROWS else max(1, view.viewport().height() // view.verticalHeader().defaultSectionSize())
+
+    def _fit_to_window(self) -> None:
+        # Ajustar a janela com a grade de outra altura: a pagina com as linhas que cabem agora, a partir da que tem a 1a
+        # linha da tela (a tabela e a grade da Pesquisa Avancada; o SQL mede no Executar)
+        item, rows = self.table_list.currentItem(), self._page_rows(self.data_table)
+        if item is not None and self.loaded_table is not None and rows != self.data_rows:
+            self.page_offset = self.loaded_offset // rows * rows
+            self.on_table_selected(self._table_of(item))
+            self._start_table_worker()
+        if self.terms_shown and self._page_rows(self.terms_table) != self.terms_rows:
+            self._show_term_table(self._term_table())
 
     def _search_edited(self) -> None:
         # o termo mudou: a busca em todas as tabelas ainda rodando para na proxima tabela e o resultado dela nao
@@ -288,7 +341,7 @@ class DataTab:
 
         manager = self.manager
         table_name = self.pending_table_name
-        limit = self.limit_combo.currentData()
+        limit = self.data_rows = self._page_rows(self.data_table)
         filters = list(self.filters)
         search = self.search_edit.text()
         marked = list(self.marks.get(table_name, ()))

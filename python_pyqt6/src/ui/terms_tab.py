@@ -336,7 +336,8 @@ class TermsTab:
         if table != self.terms_shown:
             self.terms_left = True  # outra tabela pedida: A, B e A antes de B chegar comeca A de novo, como o Zig (revisao 15/12)
         query, params = table_hits(self.terms_result, table)
-        manager, limit = self.manager, self.limit_combo.currentData()
+        manager, limit = self.manager, self._page_rows(self.terms_table)
+        self.terms_rows = limit
         self._terms_request += 1
         self.terms_loading = table  # a grade fica; "Carregando" so depois de 1 s, como na aba Dados (_show_busy)
         self._run(self._terms_request, lambda _report: (table, manager.fetch_rows(query, params, limit)),

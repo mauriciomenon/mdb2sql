@@ -196,6 +196,7 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
             view.addActions(copy_actions)
         for view in (self.data_table, self.schema_table, self.sql_table, self.terms_table):
             view.installEventFilter(self)
+            view.viewport().installEventFilter(self.fit_watch)  # Ajustar a janela (data_tab)
             view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)  # o menu da celula: _popup_cell_menu
             view.customContextMenuRequested.connect(self._popup_cell_menu)
         self.marked_menu = Menu(self, GRID_SUBMENU_WIDTH)  # "Exportar linhas marcadas >" (de Exportar > Linhas marcadas)

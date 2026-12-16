@@ -129,6 +129,8 @@
   "search.found_item": "{table} ({count})",
   "rows.label": "&Filas",
   "rows.name": "Filas a cargar",
+  "rows.fit": "Ajustar a la ventana",
+  "prefs.rows": "Filas predeterminadas",
   "a11y.data": "Datos de la tabla",
   "a11y.schema": "Schema de la tabla",
   "a11y.sql_result": "Resultado SQL",

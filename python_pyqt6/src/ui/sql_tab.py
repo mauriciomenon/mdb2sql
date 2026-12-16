@@ -104,7 +104,7 @@ class SqlTab:
         if self.manager is None or not query:
             return
         manager = self.manager
-        limit = self.limit_combo.currentData()
+        limit = self._page_rows(self.sql_table)  # Ajustar a janela: as linhas que cabem na grade do SQL agora
         self._sql_request += 1
         self.tabs.setCurrentWidget(self.sql_page)
         self._set_message(self.sql_info, tr("status.sql_running"), log=False)

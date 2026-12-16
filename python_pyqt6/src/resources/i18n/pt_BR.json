@@ -129,6 +129,8 @@
   "search.found_item": "{table} ({count})",
   "rows.label": "&Linhas",
   "rows.name": "Linhas a carregar",
+  "rows.fit": "Ajustar à janela",
+  "prefs.rows": "Linhas padrão",
   "a11y.data": "Dados da tabela",
   "a11y.schema": "Schema da tabela",
   "a11y.sql_result": "Resultado SQL",

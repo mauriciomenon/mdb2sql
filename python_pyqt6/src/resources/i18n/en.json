@@ -129,6 +129,8 @@
   "search.found_item": "{table} ({count})",
   "rows.label": "&Rows",
   "rows.name": "Rows to load",
+  "rows.fit": "Fit to window",
+  "prefs.rows": "Default rows",
   "a11y.data": "Table data",
   "a11y.schema": "Table schema",
   "a11y.sql_result": "SQL result",

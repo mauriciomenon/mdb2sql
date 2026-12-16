@@ -49,8 +49,8 @@ def test_with_no_database_the_enabled_items_are_those_of_tauri(qtbot) -> None:
 
     assert enabled(win.menuBar()) == [
         "File", "File > Open...", "File > Reopen", "File > Exit", "Edit", "View", "View > Data", "View > Schema",
-        "View > SQL", "View > Advanced Search", "View > Rows", "View > Rows > 100", "View > Rows > 500",
-        "View > Rows > 1000", "View > Search in", "View > Search in > Current table", "View > Search in > All tables",
+        "View > SQL", "View > Advanced Search", "View > Rows", "View > Rows > 50", "View > Rows > 100", "View > Rows > 500",
+        "View > Rows > 1000", "View > Rows > Fit to window", "View > Search in", "View > Search in > Current table", "View > Search in > All tables",
         "View > Log", "Settings", "Settings > Theme", "Settings > Theme > System", "Settings > Theme > Light",
         "Settings > Theme > Dark", "Settings > Language", "Settings > Language > English",
         "Settings > Language > Português (Brasil)", "Settings > Language > Español", "Settings > Default search scope",
@@ -508,7 +508,7 @@ def test_enter_applies_the_filter_and_the_search_at_once(qtbot, window: MainWind
 def test_row_limit_reloads_table(qtbot, window: MainWindow) -> None:
     _select_table(qtbot, window, "people")
     request = window._table_request
-    window.limit_combo.setCurrentIndex(1)
+    window.limit_combo.setCurrentIndex(window.limit_combo.findData(500))
     qtbot.waitUntil(lambda: window._table_request > request and window._busy == 0, timeout=30000)
 
     assert window.info_label.text() == "people: rows 1 to 3 of 3"
@@ -566,7 +566,7 @@ def test_menu_tree_is_the_same_in_the_four_versions(window: MainWindow) -> None:
         "Copy value Ctrl+C", "Copy row", "Copy row with header", "Copy the whole log", "-",
         "Search Ctrl+F", "Filter by this value", "Clear filters", "-", "Mark or unmark row Space", "Unmark all rows"]
     assert _tree(_menu(window, "&View")) == [
-        "Data", "Schema", "SQL", "Advanced Search", "-", ("Rows", ["100", "500", "1000"]),
+        "Data", "Schema", "SQL", "Advanced Search", "-", ("Rows", ["50", "100", "500", "1000", "Fit to window"]),
         "Columns", ("Search in", ["Current table", "All tables"]), "Only marked rows", "Go to the table list",
         "Favorite or unfavorite table Ctrl+D", "-", "Run SQL Ctrl+Enter", "Templates...", "Search terms Enter", "-", "Log"]
     assert _tree(_menu(window, "&Settings")) == [
@@ -968,10 +968,10 @@ def test_copy_the_whole_log_in_spanish_says_log(window: MainWindow) -> None:
 
 def test_menu_items_are_disabled_like_their_buttons(qtbot, window: MainWindow) -> None:
     # Linhas do menu = lista Linhas da aba Dados; Pesquisar em = Tabela atual | Todas as tabelas
-    window.rows_actions[2].trigger()
+    window.rows_actions[3].trigger()
     assert window.limit_combo.currentData() == 1000
-    window.limit_combo.setCurrentIndex(0)
-    assert window.rows_actions[0].isChecked()
+    window.limit_combo.setCurrentIndex(1)  # 100 (a 1a e 50: 1.5.4)
+    assert window.rows_actions[1].isChecked() and window.rows_actions[4].text() == "Fit to window"
     assert window.scope_actions["table"].isChecked()
     # sem consulta SQL, marcas, busca em todas as tabelas ou termos: os submenus e itens ficam desabilitados
     disabled = [a.text().replace("&", "") for a in window.export_menu.actions() if not a.isEnabled()]
@@ -1721,7 +1721,7 @@ def test_data_tab_pages_with_previous_and_next(qtbot, tmp_path: Path) -> None:
     qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
     previous, following = win.page_buttons
     assert [previous.text(), following.text()] == ["◀", "▶"] and previous.toolTip() == "Previous page"
-    _reloaded(qtbot, win, lambda: win.limit_combo.setCurrentIndex(2))  # 1000 linhas por pagina
+    _reloaded(qtbot, win, lambda: win.limit_combo.setCurrentIndex(win.limit_combo.findData(1000)))  # 1000 linhas por pagina
 
     def state() -> tuple[str, str, int, bool, bool]:
         return (win.info_label.text(), win.data_proxy.index(0, 0).data(), win.data_proxy.rowCount(),
@@ -1753,7 +1753,7 @@ def test_data_tab_pages_with_previous_and_next(qtbot, tmp_path: Path) -> None:
     assert state() == ("big: rows 1 to 1,000 of 1,275 found, 1 marked", "2549", 1001, False, True)
     _reloaded(qtbot, win, following.click)
     assert state() == ("big: rows 1,001 to 1,275 of 1,275 found, 1 marked", "2549", 275, True, False)
-    _reloaded(qtbot, win, lambda: win.limit_combo.setCurrentIndex(0))  # trocar Linhas tambem volta a pagina 1
+    _reloaded(qtbot, win, lambda: win.limit_combo.setCurrentIndex(win.limit_combo.findData(100)))  # trocar Linhas tambem volta a pagina 1
     assert state()[0] == "big: rows 1 to 100 of 1,275 found, 1 marked" and not previous.isEnabled()
     win.loading_name, win.fit_widths = "big", False  # fechar o banco no meio da carga: nada do banco fechado sobra
     win._clear_database()
@@ -2399,7 +2399,7 @@ def test_columns_dialog_hides_several_at_once(qtbot, window: MainWindow) -> None
     _reloaded(qtbot, window, window.search_edit.clear)
 
     # recarregar a mesma tabela (limite) mantem; o dialogo abre com o estado atual; "Mostrar todas" volta
-    _reloaded(qtbot, window, lambda: window.limit_combo.setCurrentIndex(1))
+    _reloaded(qtbot, window, lambda: window.limit_combo.setCurrentIndex(window.limit_combo.findData(500)))
     assert _hidden(window) == [True, False, True]
     window.choose_columns()
     dialog = [d for d in window.findChildren(ColumnsDialog) if d.isVisible()][-1]
@@ -2709,6 +2709,20 @@ def test_advanced_search_table_that_fails_goes_back_to_the_one_on_screen(qtbot, 
     assert win.terms_table.isColumnHidden(1)
     win.terms_found.setCurrentItem(item[other])
     qtbot.waitUntil(lambda: win.terms_shown == other, timeout=30000)
+
+
+def test_rows_fit_to_window_follows_the_grid_and_the_default_comes_from_preferences(qtbot, window: MainWindow) -> None:
+    # dono 15/12 (1.5.4): Linhas 50 e Ajustar a janela (as linhas que cabem inteiras na grade, que seguem a altura
+    # dela); o padrao vem de Preferencias > Geral, 100 sem nada gravado
+    view = window.data_table
+    assert window.default_rows() == 100 and window.limit_combo.currentData() == 100
+    _reloaded(qtbot, window, lambda: window.limit_combo.setCurrentIndex(window.limit_combo.findData(0)))
+    assert window.data_rows == max(1, view.viewport().height() // view.verticalHeader().defaultSectionSize())
+    before = window.data_rows
+    window.resize(window.width(), window.height() + 4 * view.verticalHeader().defaultSectionSize())
+    qtbot.waitUntil(lambda: window.data_rows > before and window._busy == 0, timeout=5000)
+    window.set_default_rows(50)
+    assert (window.default_rows(), window.limit_combo.currentData(), window.data_rows) == (50, 50, 50)
 
 
 def test_view_columns_only_on_the_data_tab(window: MainWindow) -> None:
