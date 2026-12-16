@@ -121,7 +121,7 @@ kept by name while the program is open (also for another file), never saved.
 - Help: About mdb2sql.
 
 An Access file is converted to a SQLite file in the temporary folder. Close, another file and Reopen leave it
-without a question (the Log says it was discarded); exiting with it not saved asks "Save the converted SQLite of <file> before exiting?" (title "Database not saved"): Save | Back, Exit. Exiting
+without a question (the Log says it was discarded); exiting with it not saved asks "Save the converted SQLite of <name> before exiting?" (<name>: the file name without its extension; title "Database not saved"): Save | Back, Exit. Exiting
 during an export asks Back or Exit (Exit cancels the export). The SQL tab only reads: a command that would write
 is refused before it runs.
 
@@ -168,7 +168,7 @@ Files the program creates (nothing else):
   exits; left-overs of a crash are deleted at the next start.
 - `%LOCALAPPDATA%\mdb2sql\go-wails-react-webview\`: WebView2 data (Windows).
 - `%APPDATA%\mdb2sql\go-wails-react.json` (Linux: `~/.config/mdb2sql/`): theme, language, last folder,
-  default folder of Open, Show NULL, default search scope, the Advanced Search defaults (term matching, search in,
+  default folder of Open, Show NULL, default search scope, default Rows, the Advanced Search defaults (term matching, search in,
   input lines) and the files saved from Access files. The Log always starts collapsed; the width of the table list
   is not saved.
 

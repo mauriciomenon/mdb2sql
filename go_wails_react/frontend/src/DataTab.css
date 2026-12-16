@@ -83,7 +83,10 @@ footer.info:has(.pager) { margin-top: calc(var(--tight) - 10px); } /* Data tab: 
   top: 50%;
   right: calc(var(--search-pad) + var(--search-x) + var(--tight));
   display: flex;
-  padding: 0;
+  /* the click area grows to 18 x 18 px (it was the 10 px arrow, cubic PR 35); the side margins take the padding back so
+     the arrow keeps its pixel, and the area stops at the clear x */
+  padding: var(--tight);
+  margin: 0 calc(-1 * var(--tight));
   border: 0;
   background: none;
   color: var(--muted);

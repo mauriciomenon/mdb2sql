@@ -878,6 +878,7 @@ describe('App IPC flow', () => {
   it('Fit to window loads the rows that fit and follows the grid height; the default rows come from Preferences', async () => {
     let height = 28 + 27 * 7;
     const spy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function () { return this.dataset?.rowsArea === 'table' ? height : 0; });
+    try { // a failed assert still restores the spy for the next tests (cubic, PR 35)
     const SetDefaultRows = vi.fn(async () => {});
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, SetDefaultRows, GetBootstrap: vi.fn(async () => ({ rows: '50' })) } } } });
     render(<App />);
@@ -891,7 +892,7 @@ describe('App IPC flow', () => {
     pick('Settings', 'Preferences...'); // owner 16/12: Rows there is the list of the Data tab (it was 5 options)
     fireEvent.change(within(screen.getByRole('dialog', { name: 'Preferences' })).getByRole('combobox', { name: /Default rows/ }), { target: { value: '500' } }); fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     await waitFor(() => expect([SetDefaultRows.mock.lastCall?.[0], bridge.GetTableData.mock.lastCall[1]]).toEqual(['500', 500]));
-    spy.mockRestore();
+    } finally { spy.mockRestore(); }
   });
 
   // audit 2026-11-24: an older "All tables" answer never shows; a failed search shows its error and ends "Searching"
@@ -2437,6 +2438,24 @@ describe('App IPC flow', () => {
     await screen.findByRole('button', { name: 'RANGER_SOGEN (3)' });
     pick('Export...', en('export.searchAll'));
     await waitFor(() => expect(ExportSearch).toHaveBeenCalledWith('gen', ['RANGER_SOGEN']));
+  });
+
+  // cubic PR 35: SQL tab open, File > Close, then another Rows runs nothing (Run is off with no file): no "no database"
+  // error; Python, Rust and Zig run the SQL box only at Run
+  it('does not run the SQL box when Rows changes after the file was closed', async () => {
+    const RunQuery = vi.fn(async () => ({ columns: ['n'], rows: [{ n: 1 }], more: false }));
+    const CloseDatabase = vi.fn(async () => {});
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, RunQuery, CloseDatabase } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+    fireEvent.change(screen.getByLabelText('SQL'), { target: { value: 'select 1' } });
+    menu('File', /^Close/);
+    await waitFor(() => expect(CloseDatabase).toHaveBeenCalled());
+    pick('View', 'Rows', '500');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(RunQuery).not.toHaveBeenCalled();
   });
 
   // standard item 31: a box per row; the marked rows stay on top of the grid, in table order, during other searches;

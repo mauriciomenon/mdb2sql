@@ -125,7 +125,9 @@ export function useTermGrid(app: AppCtx) {
         if (req !== termGridReq.current) return;
         fail(err);
         const back = shown.current.res === termsRes ? shown.current : { res: termsRes, table: '', key: {} };
-        if (back.table === termsTable) return;
+        // the same table failed: back to the rows of the grid on screen, so Fit to window at this height asks again
+        // (cubic, PR 35)
+        if (back.table === termsTable) return void (asked.current = a);
         termKey.current = back; // another Rows on the table put back keeps its grid
         putBack.current = back.table !== ''; // none on screen yet: the effect empties the grid, as before
         setTermsTable(back.table);

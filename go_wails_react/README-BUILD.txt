@@ -81,7 +81,7 @@ Dependencias de execucao do .deb (Depends gerado pelo dpkg-shlibdeps do binario 
                                                              o arquivo ou sair; sobra de queda e apagada na
                                                              proxima abertura
     %LOCALAPPDATA%\mdb2sql\go-wails-react-webview\           dados do WebView2
-    %APPDATA%\mdb2sql\go-wails-react.json                    tema, idioma, pasta padrao do Abrir, ultima pasta, Log, Exibir NULL,
+    %APPDATA%\mdb2sql\go-wails-react.json                    tema, idioma, pasta padrao do Abrir, ultima pasta, Log, Exibir NULL, Linhas padrao,
                                                              escopo padrao da busca, comparacao dos termos e
                                                              os salvos de cada Access
   Linux: ~/.cache/mdb2sql/ e ~/.config/mdb2sql/ no lugar de %LOCALAPPDATA% e %APPDATA%.
@@ -90,6 +90,8 @@ Dependencias de execucao do .deb (Depends gerado pelo dpkg-shlibdeps do binario 
 4. ONDE FICA CADA PRODUTO
 -------------------------
 Windows - dist\w11\amd64\
+  (<commit>: os 12 primeiros caracteres do commit; com alteracao na arvore ganha -dirty, por isso o release sai de
+  arvore commitada)
   mdb2sql-<versao>-<commit>-w11-amd64-go-wails-react.exe
       EXECUTAVEL unico: DuckDB linkado estaticamente, UI no WebView2 do Windows, mdbtools e extensao sqlite
       embutidos; duplo clique, sem instalar.

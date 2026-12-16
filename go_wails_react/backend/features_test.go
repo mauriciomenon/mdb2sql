@@ -758,7 +758,7 @@ func TestTermsIgnoreAccents(t *testing.T) {
 		}
 	}
 	// PR 35: a term that is only an accent mark folds to nothing: Contains finds no row, never every row
-	if res, err := m.SearchTerms(context.Background(), []string{"́"}, true, "", IgnoreBoth, func(int, int, string) {}); err != nil || len(res.Tables) != 0 {
+	if res, err := m.SearchTerms(context.Background(), []string{"\u0301"}, true, "", IgnoreBoth, func(int, int, string) {}); err != nil || len(res.Tables) != 0 {
 		t.Errorf("accent mark alone: %+v (%v)", res, err)
 	}
 }

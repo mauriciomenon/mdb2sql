@@ -433,7 +433,8 @@ describe('dialog layout in Edge', () => {
     fireEvent.click(await screen.findByRole('button', { name: t('hits.item', 'RANGER_SOACCU', 1) }));
     const back = await screen.findByRole('button', { name: t('search.back') });
     const [b, s, icon] = [back, search, back.querySelector('svg')].map((e) => e.getBoundingClientRect());
-    expect([Math.round(s.right - b.right), Math.round(b.top + b.height / 2 - (s.top + s.height / 2)), Math.round(icon.width), getComputedStyle(back).color]).toEqual([22, 0, 10, 'rgb(93, 103, 120)']);
+    // the arrow (the svg) on the same pixel; the click area 18 x 18 px (cubic PR 35: it was the 10 px arrow)
+    expect([Math.round(s.right - icon.right), Math.round(b.top + b.height / 2 - (s.top + s.height / 2)), Math.round(icon.width), [Math.round(b.width), Math.round(b.height)], getComputedStyle(back).color]).toEqual([22, 0, 10, [18, 18], 'rgb(93, 103, 120)']);
     fireEvent.click(back);
     expect(await screen.findByRole('button', { name: t('hits.item', 'RANGER_SOACCU', 1) })).toBeTruthy();
   });

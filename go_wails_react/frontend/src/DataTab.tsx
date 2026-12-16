@@ -109,6 +109,8 @@ export function useTable(app: WithSql) {
         // that another table cleared (review 16/12); a failed reload of that same table (order, filter, search) also
         // goes back to what its rows have, the search box too (PR 35, the 4)
         const back = shownRef.current;
+        // Fit to window compares with the rows on screen again: the next check at this height retries (cubic, PR 35)
+        askedRows.current = shownRows;
         setSelectedTable(back.table);
         setFilters(back.filters);
         sortRef.current = back.sort;
@@ -149,6 +151,8 @@ export function useTable(app: WithSql) {
   // Search boxes) gives the page the rows that fit now, from the page that has the first row on screen; the Advanced
   // Search grid follows fitTick too (TermsTab.tsx); the SQL result measures at Run
   const [fitTick, setFitTick] = useState(0);
+  // another value in a chip of the same column can wrap the filter line another way: the text, not only the count
+  const filterKey = JSON.stringify(filters);
   useEffect(() => {
     if (limit !== FIT_ROWS) return;
     let timer = 0;
@@ -158,9 +162,11 @@ export function useTable(app: WithSql) {
   }, [limit]);
   useEffect(() => {
     if (limit === FIT_ROWS) setFitTick((n) => n + 1);
-  }, [view, logOpen, logHeight, filters.length, termsShare]);
+  }, [view, logOpen, logHeight, filterKey, termsShare]);
   useEffect(() => {
-    if (limit !== FIT_ROWS || view !== 'data' || searchAll || !shownTable) return;
+    // another table still loading: its request measured at its start; reloading the table on screen would drop it and
+    // its click (cubic, PR 35; Rust and Zig check the same)
+    if (limit !== FIT_ROWS || view !== 'data' || searchAll || !shownTable || selectedTable !== shownTable) return;
     const fit = pageRows(FIT_ROWS, rowsArea('table'));
     if (fit !== askedRows.current) void loadTable(shownTable, FIT_ROWS, filters, shownFind, Math.floor((page * shownRows) / fit));
   }, [fitTick]);
