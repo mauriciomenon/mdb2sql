@@ -154,6 +154,7 @@ pub const App = struct {
     terms_hit: usize = 0, // tabela escolhida na lista (indice em terms_res.tables)
     terms_grid: ?dbm.Grid = null, // as linhas achadas da tabela escolhida (so as colunas dela, item 19 d)
     terms_sel: GridSel = .{},
+    terms_left: bool = false, // a lista pediu outra tabela que a da grade: a que vier comeca de novo (A, B e A de novo)
     terms_seconds: f64 = 0, // tempo da ultima pesquisa
     want_terms: bool = false, // Pesquisar termos (botao, Ctrl+Enter)
     want_terms_page: ?usize = null, // outra tabela escolhida na lista

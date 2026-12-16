@@ -35,8 +35,29 @@ pub fn fileKey(io: Io, path: []const u8) ?FileKey {
     return .{ .size = st.size, .mtime = st.mtime.nanoseconds };
 }
 
-fn samePath(a: []const u8, b: []const u8) bool {
-    return if (builtin.os.tag == .windows) std.ascii.eqlIgnoreCase(a, b) else std.mem.eql(u8, a, b);
+// !T: The same file by its path text (the file already open is F5; the saved SQLite of an Access file; an export over
+// the open file): on Windows without case and with / equal to \ (C:/x and C:\x were two files); on Linux exact, as
+// Python, Go and Rust (review 15/12; one rule for every caller since review 16/12)
+pub fn samePath(a: []const u8, b: []const u8) bool {
+    return samePathOn(builtin.os.tag == .windows, a, b);
+}
+
+fn samePathOn(windows: bool, a: []const u8, b: []const u8) bool {
+    if (!windows) return std.mem.eql(u8, a, b);
+    if (a.len != b.len) return false;
+    for (a, b) |x, y| {
+        const nx = if (x == '/') '\\' else std.ascii.toLower(x);
+        const ny = if (y == '/') '\\' else std.ascii.toLower(y);
+        if (nx != ny) return false;
+    }
+    return true;
+}
+
+test "the same file by its path: Windows ignores case and / against \\, Linux is exact" {
+    try std.testing.expect(samePathOn(true, "C:/Dados/A.db", "c:\\dados\\a.DB"));
+    try std.testing.expect(!samePathOn(true, "C:\\dados\\a.db", "C:\\dados\\b.db"));
+    try std.testing.expect(!samePathOn(false, "/dados/A.db", "/dados/a.db"));
+    try std.testing.expect(samePathOn(false, "/dados/a.db", "/dados/a.db"));
 }
 
 // !T: An Access file converted and saved as SQLite: the source and the saved file, each with its key when saved.

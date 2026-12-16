@@ -259,30 +259,6 @@ pub fn refresh(loaded: []const u8) Refresh {
     return if (loaded.len > 0) .reopen else .browse;
 }
 
-// !T: The same file by its path text (the file already open is F5): on Windows without case and with / equal to \
-// (C:/x and C:\x were two files); on Linux exact, as Python, Go and Rust (review 15/12).
-pub fn samePath(a: []const u8, b: []const u8) bool {
-    return samePathOn(@import("builtin").os.tag == .windows, a, b);
-}
-
-fn samePathOn(windows: bool, a: []const u8, b: []const u8) bool {
-    if (!windows) return std.mem.eql(u8, a, b);
-    if (a.len != b.len) return false;
-    for (a, b) |x, y| {
-        const nx = if (x == '/') '\\' else std.ascii.toLower(x);
-        const ny = if (y == '/') '\\' else std.ascii.toLower(y);
-        if (nx != ny) return false;
-    }
-    return true;
-}
-
-test "the same file by its path: Windows ignores case and / against \\, Linux is exact" {
-    try std.testing.expect(samePathOn(true, "C:/Dados/A.db", "c:\\dados\\a.DB"));
-    try std.testing.expect(!samePathOn(true, "C:\\dados\\a.db", "C:\\dados\\b.db"));
-    try std.testing.expect(!samePathOn(false, "/dados/A.db", "/dados/a.db"));
-    try std.testing.expect(samePathOn(false, "/dados/a.db", "/dados/a.db"));
-}
-
 // !T: Name suggested in the save box of an export (no folder). `loaded`: the open file; `opened`: the file the database
 // has open (the saved SQLite of a reused Access); `table`: the table of the Data tab (null: none chosen, the table
 // exports do not run). Item 19 e: the Advanced Search report is "<database> - <tab name>" in the screen language, with

@@ -123,6 +123,8 @@ pub fn apply(app: *App, result: worker.Out) void {
                 if (keep) |*k| dbm.gridtools.takeKept(app.gpa, &k.filters, app.col_names, &app.filters);
                 // a contagem de linhas que a abertura parou (leaving) volta (revisao 15/12)
                 app.counts_due = app.db.isOpen() and app.counts.len != app.db.table_names.len;
+                // o anterior anexado de novo (worker .open): a tabela dos termos da Pesquisa Avancada saiu com ele
+                if (out.reattached) app.clearTerms();
             } else {
                 app.page = 0; // so quando a abertura troca o arquivo (antes no pedido: o anterior mantido voltava a pagina)
                 app.dropConverted(); // o convertido do anterior (o ATTACH dele saiu na troca, db.attachAs)
@@ -268,9 +270,13 @@ pub fn apply(app: *App, result: worker.Out) void {
             if (app.terms_grid) |*g| g.deinit();
             app.terms_grid = out.data;
             out.data = null;
-            // a mesma tabela de novo (outro Linhas): ficam as ocultas e as larguras, como nas outras 3 (auditoria 15/12)
-            if (app.slot.req.terms_hit == app.terms_hit) app.terms_sel.row = null else app.terms_sel = .{};
+            // a mesma tabela de novo (outro Linhas): ficam as ocultas e as larguras, como nas outras 3 (auditoria 15/12);
+            // A, B e A de novo antes de B chegar (ou com B que falhou) comeca de novo, como nas outras 3 (revisao 16/12)
+            if (app.slot.req.terms_hit == app.terms_hit and !app.terms_left) app.terms_sel.row = null else app.terms_sel = .{};
             app.terms_hit = app.slot.req.terms_hit;
+            app.terms_left = false;
+        } else if (app.want_terms_page == null) {
+            app.terms_left = false; // a que falhou nao deixa a grade da tela comecar de novo no proximo Linhas
         },
         .terms_copy => if (out.copied) |text| setClipboard(text),
         .export_ => if (out.err == null) {

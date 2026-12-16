@@ -153,6 +153,7 @@ pub fn clearTerms(app: *App) void {
     app.terms_grid = null;
     app.terms_hit = 0;
     app.terms_sel = .{};
+    app.terms_left = false;
     app.want_terms_page = null; // a tabela pedida na lista velha nao abre na nova (revisao 15/12)
 }
 

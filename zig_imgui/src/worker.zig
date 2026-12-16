@@ -126,6 +126,7 @@ pub const Out = struct {
     result: ?dbm.Grid = null, // sql
     exported: u64 = 0, // export: tabelas ou linhas gravadas
     converted: access.TempPath = .{}, // open de Access: o SQLite temporario (len 0 = nenhum)
+    reattached: bool = false, // open que falhou depois de soltar o anterior: ele foi anexado de novo (sem a Pesquisa Avancada)
     hits: []Hit = &.{}, // search_all: tabelas com linhas encontradas
     terms: ?terms.Result = null, // terms: o resultado (a grade da 1a tabela vem em `data`)
     copied: ?[]u8 = null, // terms_copy: o texto para a area de transferencia (gpa)
@@ -182,6 +183,20 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
             const st = std.Io.Dir.cwd().statFile(env.io, path, .{}) catch return error.FileNotFound;
             if (st.kind != .file) return error.FileNotFound;
             const kind = try query.sourceKind(path);
+            // o arquivo aberto sai quando o novo se anexa (db.attachAs; o mesmo caminho sai antes de se anexar de novo):
+            // se a abertura falha ou e cancelada depois disso, ele volta e a tela fica com ele, como nas outras 3
+            // (revisao 16/12: antes a tela ficava sem arquivo e o convertido do Access nao salvo era apagado)
+            var prev_buf: [@import("settings.zig").path_max]u8 = undefined;
+            const prev_source = db.source;
+            const prev = db.sourcePath(&prev_buf);
+            errdefer if (prev) |p| if (!db.isOpen()) {
+                db.openReadOnly(p) catch {}; // sumiu ou estragou nesse meio tempo: nada aberto, como antes
+                if (db.isOpen()) {
+                    db.source = prev_source;
+                    out.source = null;
+                    out.reattached = true;
+                }
+            };
             if (kind == .access) {
                 out.source = try access.open(db, env.io, path, env.access, progress, &out.converted);
             } else {
@@ -814,6 +829,35 @@ test "1.5.1 (audit): a path that does not exist leaves the open file as it was (
         try t.expect(out.err != null);
         try t.expect(keptPrevious(&out, &db));
         try t.expectEqual(3, db.table_names.len); // o anterior, inteiro
+    }
+}
+
+test "review 16/12: an open canceled after the open file left attaches that file again (another file and F5)" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const path = dbm.tmpPath(&buf, &tmp, "open.duckdb");
+    try dbm.makeSample(path);
+    var other_buf: [256]u8 = undefined;
+    const other = dbm.tmpPath(&other_buf, &tmp, "other.duckdb");
+    try dbm.makeSample(other);
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.openReadOnly(path);
+    for ([_][]const u8{ other, path }) |next| {
+        var req: Req = .{ .kind = .open };
+        setZ(&req.path, next);
+        // o Cancelar no fim da abertura: o novo ja se anexou e o aberto ja tinha saido (db.attachAs)
+        var p: exporter.Progress = .{};
+        p.cancel.store(true, .monotonic);
+        var out = run(&db, t.allocator, .{ .io = t.io }, &req, &p);
+        defer out.deinit(t.allocator);
+        try t.expectEqual(@as(?anyerror, error.Canceled), out.err);
+        try t.expect(out.reattached and keptPrevious(&out, &db));
+        var got: [256]u8 = undefined;
+        try t.expect(std.mem.endsWith(u8, db.sourcePath(&got).?, "open.duckdb")); // o anterior (o DuckDB guarda o caminho dele)
+        try t.expectEqual(3, db.table_names.len);
     }
 }
 

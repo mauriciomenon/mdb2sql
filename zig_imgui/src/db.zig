@@ -380,6 +380,19 @@ pub const Db = struct {
         return self.source != null;
     }
 
+    // O caminho do arquivo aberto (src), copiado em buf; null sem arquivo (worker .open o anexa de novo se a abertura
+    // seguinte falhar depois de solta-lo)
+    pub fn sourcePath(self: *Db, buf: []u8) ?[]const u8 {
+        if (!self.isOpen()) return null;
+        var g = self.run("SELECT path FROM duckdb_databases() WHERE database_name = 'src'", &.{}) catch return null;
+        defer g.deinit();
+        if (g.rows.len == 0) return null;
+        const p = g.rows[0][0] orelse return null;
+        if (p.len > buf.len) return null;
+        @memcpy(buf[0..p.len], p);
+        return buf[0..p.len];
+    }
+
     // Mensagem do ultimo erro.DuckDb
     pub fn lastError(self: *const Db) []const u8 {
         return self.err_buf[0..self.err_len];

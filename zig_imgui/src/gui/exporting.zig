@@ -72,8 +72,8 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
         return;
     };
     // nem o arquivo aberto nem o SQLite salvo que o substitui (Access reaproveitado)
-    if (std.ascii.eqlIgnoreCase(dest, loaded) or std.ascii.eqlIgnoreCase(dest, zstr(&app.opened_file))) return app.status.set(true, "err_choose_other", .{});
-    if (app.converted) |cv| if (std.ascii.eqlIgnoreCase(dest, cv.tmp.slice())) return app.status.set(true, "err_choose_other", .{});
+    // (a regra de Salvar como: no Windows C:/x e C:\x sao o mesmo arquivo; no Linux o nome exato, revisao 16/12)
+    if (app.isOpenFile(dest)) return app.status.set(true, "err_choose_other", .{});
     if (!kind.toFolder()) app.rememberDir(dest);
     copyZ(&app.save_dir, if (kind.toFolder()) dest else std.fs.path.dirname(dest) orelse ""); // onde "Salvar como..." comeca
 

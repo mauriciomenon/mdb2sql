@@ -156,16 +156,17 @@ test "item 18 b: the About shows these 7 lines in this order in the 3 languages,
     const c40 = "40be0d326ee2987ca673a65e0117331dcbe19fec";
     const runtime = "Zig " ++ zig_version ++ ", Dear ImGui 1.93.0, GLFW 3.4.0, OpenGL 3.3";
     const tools = "SQLite " ++ sqlite_version ++ ", DuckDB 2.0.0, mdbtools " ++ mdbtools_version;
-    // a 1a linha e a do build (titleFor, testada acima): zig build test -Dbuild_time=... tambem passa (revisao 15/12)
+    // a 1a linha comeca pelo nome; a hora do build depois dele e testada acima (titleFor): zig build test
+    // -Dbuild_time=... tambem passa (revisao 15/12; a 1a linha comparada com ela mesma nao provava nada, revisao 16/12)
     const cases = [_]struct { lang: i18n.Lang, want: [7][]const u8 }{
-        .{ .lang = .en, .want = .{ title_line, "Version " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Tools: " ++ tools, "ODBC driver support, if installed.", "Author: Mauricio Menon", "License: GPLv2" } },
-        .{ .lang = .pt_br, .want = .{ title_line, "Versão " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Ferramentas: " ++ tools, "Suporte ao driver ODBC, caso instalado.", "Autor: Mauricio Menon", "Licença: GPLv2" } },
-        .{ .lang = .es, .want = .{ title_line, "Versión " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Herramientas: " ++ tools, "Soporte del controlador ODBC, si está instalado.", "Autor: Mauricio Menon", "Licencia: GPLv2" } },
+        .{ .lang = .en, .want = .{ "MDB2SQL (Zig)", "Version " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Tools: " ++ tools, "ODBC driver support, if installed.", "Author: Mauricio Menon", "License: GPLv2" } },
+        .{ .lang = .pt_br, .want = .{ "MDB2SQL (Zig)", "Versão " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Ferramentas: " ++ tools, "Suporte ao driver ODBC, caso instalado.", "Autor: Mauricio Menon", "Licença: GPLv2" } },
+        .{ .lang = .es, .want = .{ "MDB2SQL (Zig)", "Versión " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Herramientas: " ++ tools, "Soporte del controlador ODBC, si está instalado.", "Autor: Mauricio Menon", "Licencia: GPLv2" } },
     };
     for (cases) |c| {
         i18n.lang = c.lang;
         const got = linesFor(&bufs, c40, "2026-11-30", "1.93.0", .{ 3, 4, 0 }, "v2.0.0");
-        for (c.want, got) |w, g| try std.testing.expectEqualStrings(w, g);
+        for (c.want, got, 0..) |w, g, i| if (i == 0) try std.testing.expect(std.mem.startsWith(u8, g, w)) else try std.testing.expectEqualStrings(w, g);
     }
     // fora do build oficial: "dev" no lugar do commit e da data
     i18n.lang = .pt_br;
@@ -243,12 +244,16 @@ test "Data tab: the grid in All tables scope until a term is searched, as the ot
 // pesquisa, o escopo, os filtros de valor e as colunas ocultas (outro arquivo comeca limpo)
 test "F5 keeps the open table, its search, value filters, hidden columns and the scope, as Python" {
     // 1.5.4 (dono 15/12): o F5 e o mesmo arquivo aberto de novo passam por reopenLoaded (actions.zig)
-    try expectOrder("fn reopenLoaded(app: *App) void {", &.{ "app.keepView();", "app.setPath(zstr(&app.loaded_path));", "app.want_open = true;" });
-    // revisao 15/12 (A30): abre sem fechar antes; o want_open com app.reopen guardado abre em vez de voltar ao reopenLoaded
-    try expectOrder("} else if (app.want_open) {", &.{"if (app.reopen == null and app.db.isOpen() and dbm.screen.samePath(zstr(&app.path), zstr(&app.loaded_path))) reopenLoaded(app)"});
+    try expectOrder("fn reopenLoaded(app: *App) bool {", &.{ "app.keepView();", "app.setPath(zstr(&app.loaded_path));", "return true;" });
+    // revisao 15/12 (A30): abre sem fechar antes; revisao 16/12: no mesmo quadro (o F5 passa pelo want_open)
+    try expectOrder(".reopen => {", &.{ "app.setPath(zstr(&app.loaded_path));", "app.want_open = true;" });
+    try expectOrder("} else if (app.want_open) {", &.{ "const again = app.reopen == null and app.db.isOpen() and dbm.settings.samePath(zstr(&app.path), zstr(&app.loaded_path));", "if (!again or reopenLoaded(app)) app.start(.open);" });
+    // so no corpo de reopenLoaded (o expectOrder acha o texto em qualquer lugar depois): nunca fecha o arquivo antes
+    const reopen_at = std.mem.indexOf(u8, ui_src, "fn reopenLoaded(app: *App) bool {").?;
+    try std.testing.expect(std.mem.indexOf(u8, ui_src[reopen_at..std.mem.indexOfPos(u8, ui_src, reopen_at, "\n}\n").?], "closeFile") == null);
     // dono 1.5.2 (o anterior fica): F5 de arquivo que sumiu so da o erro; abrir outro so descarta o convertido do Access
     // anterior quando o novo abre (db.attachAs fecha o anterior so depois do anexo de prova, teste em db.zig)
-    try expectOrder("fn reopenLoaded(app: *App) void {", &.{ "statFile(app.io, zstr(&app.loaded_path), .{})", "if (gone) return app.status.set(true, \"err_file_not_found\"", "app.keepView();" });
+    try expectOrder("fn reopenLoaded(app: *App) bool {", &.{ "statFile(app.io, zstr(&app.loaded_path), .{})", "app.status.set(true, \"err_file_not_found\"", "return false;", "app.keepView();" });
     try expectOrder("if (keep) |*k| {", &.{"if (app.selected) |i| if (std.ascii.eqlIgnoreCase(app.db.table_names[i], k.table)) {"});
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "if (app.converted != null) app.closeFile();") == null);
     try expectOrder("if (worker.keptPrevious(&out, &app.db)) {", &.{ "} else {", "app.dropConverted();", "app.converted = .{ .tmp = out.converted" });
@@ -261,7 +266,7 @@ test "F5 keeps the open table, its search, value filters, hidden columns and the
     try expectOrder("pub fn wantsGlobal(", &.{"!app.want_open and !app.want_refresh and !app.want_close"});
     try expectOrder(".open => {", &.{ "var keep = app.reopen;", "if (keep == null) {", "app.scope = app.prefs.search_scope;", "app.search = box;", "app.want_global = app.listsAll();", "for (k.hidden.items) |kept| for (app.col_names, 0..) |name, c| {", "if (std.mem.eql(u8, name, k.sort_name)) break c;", "app.want_reload = app.filters.items.len > 0 or app.sort_col != null;" });
     // revisao 15/12 (A30): o F5 que falha devolve os filtros guardados e a contagem de linhas parada pela abertura
-    try expectOrder("if (worker.keptPrevious(&out, &app.db)) {", &.{ "dbm.gridtools.takeKept(app.gpa, &k.filters, app.col_names, &app.filters);", "app.counts_due = app.db.isOpen() and app.counts.len != app.db.table_names.len;", "} else {" });
+    try expectOrder("if (worker.keptPrevious(&out, &app.db)) {", &.{ "dbm.gridtools.takeKept(app.gpa, &k.filters, app.col_names, &app.filters);", "app.counts_due = app.db.isOpen() and app.counts.len != app.db.table_names.len;", "if (out.reattached) app.clearTerms();", "} else {" });
 }
 
 // revisao 15/12: Linhas trocado com a pesquisa de termos rodando vale para a grade; a pesquisa nova e o Fechar nao abrem
@@ -269,7 +274,11 @@ test "F5 keeps the open table, its search, value filters, hidden columns and the
 test "Rows during the terms search; a new search or Close drops the table asked for before it" {
     try expectOrder(".terms => {", &.{ "app.terms_grid = out.data;", "if (app.terms_grid != null and app.slot.req.limit != app.limit) app.want_terms_page = app.terms_hit;" });
     try expectOrder("pub fn clearTerms(", &.{"app.want_terms_page = null;"});
-    try expectOrder("pub fn closeFile(", &.{ "app.want_select = null;", "app.want_reload = false;", "app.db.closeSource();" });
+    // revisao 16/12: A, B e A de novo antes de B chegar (B na fila ou que falhou) comeca A de novo, como P, G e R
+    try expectOrder("if (selectable(\"##h\", app.terms_hit == i, 0) and i != app.termsHitWanted()) {", &.{ "app.want_terms_page = i;", "if (i != app.terms_hit) app.terms_left = true;" });
+    try expectOrder(".terms_page => if (out.err == null) {", &.{ "if (app.slot.req.terms_hit == app.terms_hit and !app.terms_left) app.terms_sel.row = null else app.terms_sel = .{};", "app.terms_left = false;", "} else if (app.want_terms_page == null) {", "app.terms_left = false;" });
+    try expectOrder("pub fn clearTerms(", &.{"app.terms_left = false;"});
+    try expectOrder("pub fn closeFile(", &.{ "app.want_select = null;", "app.want_reload = false;", "app.want_terms = false;", "app.want_terms_copy = false;", "app.want_run = false;", "app.want_global = false;", "app.want_export = null;", "app.start_export = null;", "app.db.closeSource();" });
 }
 
 test "Data tab below the search (standard 24): filters line, grid, then the count line with the pages (item 13 h)" {

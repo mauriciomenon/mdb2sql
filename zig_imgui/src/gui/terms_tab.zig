@@ -175,7 +175,10 @@ pub fn drawTermsResult(app: *App) void {
             ig.igTableNextRow(0, 0);
             _ = ig.igTableNextColumn();
             ig.igPushID_Int(@intCast(i));
-            if (selectable("##h", app.terms_hit == i, 0) and i != app.termsHitWanted()) app.want_terms_page = i;
+            if (selectable("##h", app.terms_hit == i, 0) and i != app.termsHitWanted()) {
+                app.want_terms_page = i;
+                if (i != app.terms_hit) app.terms_left = true; // revisao 16/12: A, B e A antes de B chegar (ou B falhou)
+            }
             const hovered = ig.igIsItemHovered(0);
             ig.igPopID();
             ig.igSameLine(0, 0);

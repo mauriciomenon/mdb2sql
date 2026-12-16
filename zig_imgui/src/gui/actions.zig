@@ -58,19 +58,23 @@ pub fn exitUnlessUnsaved(app: *App) void {
 
 // F5 e o mesmo arquivo aberto de novo: guarda a tela (keepView) e abre o arquivo outra vez sem fechar antes; a
 // abertura que falha ou e cancelada deixa o aberto e o convertido do Access na tela, como nas outras 3 (revisao
-// 15/12; antes o closeFile daqui apagava o convertido nao salvo). O arquivo sumiu (apagado, movido): so o erro
-fn reopenLoaded(app: *App) void {
+// 15/12; antes o closeFile daqui apagava o convertido nao salvo). O arquivo sumiu (apagado, movido): so o erro.
+// true: a abertura comeca no mesmo quadro (update), sem um quadro com os filtros fora da tela (revisao 16/12)
+fn reopenLoaded(app: *App) bool {
     const gone = if (std.Io.Dir.cwd().statFile(app.io, zstr(&app.loaded_path), .{})) |st| st.kind != .file else |_| true;
-    if (gone) return app.status.set(true, "err_file_not_found", .{zstr(&app.loaded_path)});
+    if (gone) {
+        app.status.set(true, "err_file_not_found", .{zstr(&app.loaded_path)});
+        return false;
+    }
     app.keepView();
     app.setPath(zstr(&app.loaded_path));
-    app.want_open = true; // com app.reopen guardado, o want_open abre (update) em vez de voltar aqui
+    return true;
 }
 
 // O arquivo aberto e `path`: o original, o SQLite salvo que o substitui ou o SQLite temporario do Access
 pub fn isOpenFile(app: *const App, path: []const u8) bool {
-    if (dbm.screen.samePath(path, zstr(&app.loaded_path)) or dbm.screen.samePath(path, zstr(&app.opened_file))) return true;
-    return if (app.converted) |cv| dbm.screen.samePath(path, cv.tmp.slice()) else false;
+    if (dbm.settings.samePath(path, zstr(&app.loaded_path)) or dbm.settings.samePath(path, zstr(&app.opened_file))) return true;
+    return if (app.converted) |cv| dbm.settings.samePath(path, cv.tmp.slice()) else false;
 }
 
 // Caixa de salvar de Arquivo > Salvar e Salvar como...: nome do original, tipos SQLite, DuckDB e Excel, ja marcado
@@ -179,6 +183,13 @@ pub fn closeFile(app: *App) void {
     // a tabela pedida antes do Fechar nao abre depois dele (revisao 15/12: dava erro sem arquivo aberto)
     app.want_select = null;
     app.want_reload = false;
+    // nem a pesquisa, o SQL, a exportacao ou a copia pedidos com outro trabalho rodando (revisao 16/12)
+    app.want_terms = false;
+    app.want_terms_copy = false;
+    app.want_run = false;
+    app.want_global = false;
+    app.want_export = null;
+    app.start_export = null;
     app.sql_msg.len = 0;
     app.db.closeSource();
     app.gpa.free(app.counts);
@@ -264,7 +275,10 @@ pub fn update(app: *App) void {
     if (app.want_refresh) {
         app.want_refresh = false;
         switch (dbm.screen.refresh(zstr(&app.loaded_path))) {
-            .reopen => reopenLoaded(app),
+            .reopen => { // o mesmo arquivo de novo: o want_open abaixo, neste quadro
+                app.setPath(zstr(&app.loaded_path));
+                app.want_open = true;
+            },
             .browse => app.want_browse = true,
         }
     }
@@ -296,7 +310,8 @@ pub fn update(app: *App) void {
         // ordem e escopo, como Go, Rust e Python (dono 15/12). Outro arquivo nao pergunta: o convertido do anterior,
         // se nao foi salvo, e descartado quando o novo abre (jobs.zig, dropConverted); se a abertura falha, ele fica
         // (dono 1.5.2: o anterior fica)
-        if (app.reopen == null and app.db.isOpen() and dbm.screen.samePath(zstr(&app.path), zstr(&app.loaded_path))) reopenLoaded(app) else app.start(.open);
+        const again = app.reopen == null and app.db.isOpen() and dbm.settings.samePath(zstr(&app.path), zstr(&app.loaded_path));
+        if (!again or reopenLoaded(app)) app.start(.open);
     } else if (app.want_select != null) {
         app.start(.select);
         app.want_select = null;
