@@ -63,6 +63,8 @@ export function SelectDatabase():Promise<string>;
 
 export function SetDefaultDir(arg1:string):Promise<string>;
 
+export function SetDefaultRows(arg1:string):Promise<void>;
+
 export function SetLanguage(arg1:string):Promise<void>;
 
 export function SetSearchScope(arg1:string):Promise<void>;

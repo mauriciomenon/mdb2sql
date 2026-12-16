@@ -122,6 +122,10 @@ export function SetDefaultDir(arg1) {
   return window['go']['main']['App']['SetDefaultDir'](arg1);
 }
 
+export function SetDefaultRows(arg1) {
+  return window['go']['main']['App']['SetDefaultRows'](arg1);
+}
+
 export function SetLanguage(arg1) {
   return window['go']['main']['App']['SetLanguage'](arg1);
 }

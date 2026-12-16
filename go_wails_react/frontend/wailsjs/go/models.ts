@@ -194,6 +194,7 @@ export namespace main {
 	    language: string;
 	    showNull: boolean;
 	    searchScope: string;
+	    rows: string;
 	    termPrefs: TermPrefs;
 	    log: string[];
 	    display?: DisplayWarning;
@@ -209,6 +210,7 @@ export namespace main {
 	        this.language = source["language"];
 	        this.showNull = source["showNull"];
 	        this.searchScope = source["searchScope"];
+	        this.rows = source["rows"];
 	        this.termPrefs = this.convertValues(source["termPrefs"], TermPrefs);
 	        this.log = source["log"];
 	        this.display = this.convertValues(source["display"], DisplayWarning);
