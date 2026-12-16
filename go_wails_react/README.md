@@ -63,7 +63,9 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
     database: `tension de campo` finds "EXCITACION TENSION DE CAMPO" even beyond the first rows; there is no
     fuzzy match (`tensao` does not find "TENSION"). It runs after a 300 ms pause in typing (Enter: at once).
     Beside it, Current table | All tables: All tables lists the tables with matching rows (same rule) as
-    `table (n)`; a click opens that table with the same search and no value filters. The default is All tables
+    `table (n)`; a click opens that table with the same search and no value filters, and a curved arrow inside the
+    search box (left of its x) goes back to that list while the table stays in Current table with that term (another
+    term, scope or file, F5 or Close take the arrow away). The default is All tables
     (Settings > Default search scope changes it). Opening another file empties the search and the table list filter
     and returns to that default. The Advanced Search has its own default (Settings > Preferences...), All tables at first.
   - Schema: column names, types and nullability (Yes/No).

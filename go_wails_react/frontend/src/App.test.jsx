@@ -540,7 +540,7 @@ describe('App IPC flow', () => {
     // 1.5.2 (owner, photo 05/12): the bar has no table name before the box, as the other three (the name is in the line
     // under the grid); owner 16/12 (request 101): the box says where the search looks
     const all = within(bar).getByRole('radio', { name: 'All tables' }).getAttribute('aria-checked') === 'true';
-    expect(search).toHaveAttribute('placeholder', all ? 'Search all tables' : expect.stringMatching(/^Search the current table \S+$/)); expect(within(bar).queryByRole('heading')).toBeNull(); expect(bar.firstElementChild).toBe(search);
+    expect(search).toHaveAttribute('placeholder', all ? 'Search all tables' : expect.stringMatching(/^Search the current table \S+$/)); expect(within(bar).queryByRole('heading')).toBeNull(); expect(bar.firstElementChild).toBe(search.parentElement); // the box and its way back to the list (owner 16/12)
     expect(within(bar).getByRole('radiogroup', { name: 'Search in' })).toBeInTheDocument(); expect(within(bar).getByRole('combobox')).toBeInTheDocument();
     expect(within(bar).getByRole('button', { name: 'Columns' })).toBeInTheDocument(); expect(content.querySelector('.info').textContent).toBe('RANGER_SOACCU: rows 1 to 2 of 2◀▶');
 
@@ -933,6 +933,37 @@ describe('App IPC flow', () => {
     await screen.findByRole('columnheader', { name: 'ID' });
     await new Promise((resolve) => setTimeout(resolve, 0)); // the answer arrives (NAME hidden: no "Alpha" to wait for)
     expect(screen.queryByRole('columnheader', { name: 'NAME' })).toBeNull();
+  });
+
+  // owner 16/12 (request 100): a table opened from the All tables list shows, inside the search box, the way back to that
+  // list (All tables, the same term, the list again) while it stays in Current table with that term; another term,
+  // another scope or another file (F5 and Close the same way) takes it away
+  it('goes back from a table of the All tables list to that list', async () => {
+    const SearchAllTables = vi.fn(async () => [{ table: 'RANGER_SOGEN', rows: 3 }]);
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchAllTables } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    const search = screen.getByLabelText('Search the table');
+    const back = () => screen.queryByRole('button', { name: 'Back to the list of all tables' });
+    const fromList = async () => {
+      fireEvent.click(screen.getByRole('radio', { name: 'All tables' }));
+      fireEvent.change(search, { target: { value: 'tensao' } }); fireEvent.keyDown(search, { key: 'Enter' });
+      expect(back()).toBeNull();
+      fireEvent.click(await screen.findByRole('button', { name: 'RANGER_SOGEN (3)' }));
+      await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 100, [], 'tensao', 0, '', false));
+    };
+    await fromList();
+    expect([back().title, back().parentElement, !!back().querySelector('svg')]).toEqual(['Back to the list of all tables', search.parentElement, true]);
+    fireEvent.click(back());
+    expect(await screen.findByRole('button', { name: 'RANGER_SOGEN (3)' })).toBeInTheDocument();
+    expect([screen.getByRole('radio', { name: 'All tables' }).getAttribute('aria-checked'), search.value, SearchAllTables.mock.calls.length, back(), document.activeElement]).toEqual(['true', 'tensao', 2, null, search]);
+    for (const leave of [() => fireEvent.change(search, { target: { value: 'tensao x' } }), () => fireEvent.click(screen.getByRole('radio', { name: 'All tables' })), () => openDefault('C:\\data\\other.duckdb')]) {
+      await fromList();
+      expect(back()).not.toBeNull();
+      leave();
+      await waitFor(() => expect(back()).toBeNull());
+    }
   });
 
   // Go stops a running search when the file closes, and its "cancelled" answer arrives before Close returns

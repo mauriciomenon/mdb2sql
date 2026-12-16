@@ -19,6 +19,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+  --search-pad: 8px; /* the padding at the sides of the search box */
+  --search-x: 10px; /* the clear x WebView2 draws at the right of the search box (14 px text), and the way back beside it */
 }
 
 /* the line under the grid (owner 09/12): the height of the buttons always, the pages fixed at the right (their place
@@ -57,10 +59,45 @@ footer.info:has(.pager) { margin-top: calc(var(--tight) - 10px); } /* Data tab: 
 .pager button { height: calc(20px + var(--tight)); padding: 0 10px; color: var(--text); }
 
 /* basis 160 px: with the scope selector beside it the bar still fits one line at the default 1280 px window */
-.search {
+.search-box {
+  position: relative;
+  display: flex;
   flex: 1 1 160px;
   min-width: 160px;
-  padding: 4px 8px;
+}
+
+.search {
+  flex: 1;
+  min-width: 0;
+  padding: 4px var(--search-pad);
+}
+
+/* owner 16/12 (request 100): the way back to the All tables list inside the box at the right, left of the clear x (which
+   keeps its place at the right end); the text stops before it */
+.search.back::-webkit-search-cancel-button {
+  margin-inline-start: calc(var(--search-x) + 2 * var(--tight));
+}
+
+.search-back {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--search-pad) + var(--search-x) + var(--tight));
+  display: flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  transform: translateY(-50%);
+}
+
+.search-back svg {
+  width: var(--search-x);
+  height: var(--search-x);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Active filters (right-click a cell > Filtrar por este valor) */

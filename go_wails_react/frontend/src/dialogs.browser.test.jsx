@@ -202,6 +202,24 @@ describe('dialog layout in Edge', () => {
     expect([shape, found]).toEqual([[width > 720, 0, true, true, true, true, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)']], []]);
   });
 
+  // owner 16/12 (request 100): the way back to the All tables list sits inside the search box at the right, left of its
+  // clear x (8 px padding + the 10 px x + 4 px), as large as the x, centered, in the hint tone; a click brings the list back
+  it('draws the way back to the All tables list inside the search box, left of its clear x', async () => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    await page.viewport(1280, 800);
+    mount('en', { SearchAllTables: async () => [{ table: 'RANGER_SOACCU', rows: 1 }] });
+    await open(t);
+    const search = screen.getByLabelText(t('search.label'));
+    fireEvent.click(screen.getByRole('radio', { name: t('scope.all') }));
+    fireEvent.change(search, { target: { value: 'alp' } }); fireEvent.keyDown(search, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('button', { name: t('hits.item', 'RANGER_SOACCU', 1) }));
+    const back = await screen.findByRole('button', { name: t('search.back') });
+    const [b, s, icon] = [back, search, back.querySelector('svg')].map((e) => e.getBoundingClientRect());
+    expect([Math.round(s.right - b.right), Math.round(b.top + b.height / 2 - (s.top + s.height / 2)), Math.round(icon.width), getComputedStyle(back).color]).toEqual([22, 0, 10, 'rgb(93, 103, 120)']);
+    fireEvent.click(back);
+    expect(await screen.findByRole('button', { name: t('hits.item', 'RANGER_SOACCU', 1) })).toBeTruthy();
+  });
+
   // safeguards 1.5.3 (F17): the boxes and options of Columns and of both Preferences are 13 px; the exit question (es, the longest
   // text, with mdb2sql_test) is 580 px wide with its text in ONE line (owner 13/12)
   // owner 13/12: search, found and not found share the Advanced Search tab in equal parts, 80 px each at least

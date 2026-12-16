@@ -22,8 +22,9 @@ func TestStructureCaps(t *testing.T) {
 	// on 16/12 as the rule above says (it stayed on 1.5.2 and App.tsx passed its cap in 1.5.4)
 	base := map[string]int{"source": 10143, "tests": 8762, "app.go": 996, "frontend/src/App.tsx": 311}
 	// 1.5.4, the lines a request added past the 3% (as MORE in rust_tauri_svelte/ui/src/ui.test.js): spec A46 (owner 16/12,
-	// requests 98b and 102: the Advanced Search label line, the rules of the empty box, How the search compares)
-	more := map[string]int{"source": 199, "tests": 116}
+	// requests 98b and 102: the Advanced Search label line, the rules of the empty box, How the search compares; then
+	// request 100: the way back to the All tables list)
+	more := map[string]int{"source": 199 + 65, "tests": 116 + 50}
 	caps := map[string]int{}
 	for key, n := range base {
 		caps[key] = n*103/100 + more[key]

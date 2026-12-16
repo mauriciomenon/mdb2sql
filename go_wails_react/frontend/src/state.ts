@@ -53,6 +53,8 @@ export function useAppState() {
   const defaultScopeRef = useRef<Scope>('all'); // the same, for openPath started by an older render (startup file)
   // "All tables" result and the search it answers (null = searching or failed)
   const [hits, setHits] = useState<{ search: string; tables: TableHits[] } | null>(null);
+  // the table of that list opened in Current table and the term of the list: the way back to it (owner 16/12, request 100)
+  const [backTo, setBackTo] = useState<{ table: string; find: string } | null>(null);
   const [searching, setSearching] = useState(false);
   const [sel, setSel] = useState<{ row: Row; col: string } | null>(null); // selected cell
   // open context menu: of the selected cell, of a column header (header = column name), of the status bar or of a table
@@ -146,7 +148,7 @@ export function useAppState() {
     ...{ defaultRows, setDefaultRows, status, setStatusText },
     ...{ error, setErrorText, job, setJob, progress, setProgress, theme, setThemeState, showNull, setShowNull },
     ...{ openMenu, setOpenMenu, about, setAbout, search, setSearch, tableSearch, setTableSearch, scope, setScope },
-    ...{ defaultScope, setDefaultScope, defaultScopeRef, hits, setHits, searching, setSearching, sel, setSel, menu },
+    ...{ defaultScope, setDefaultScope, defaultScopeRef, hits, setHits, backTo, setBackTo, searching, setSearching, sel, setSel, menu },
     ...{ setMenu, favorites, setFavorites, toggleFavorite, filters, setFilters, hidden, setHidden, widths },
     ...{ setWidths, colsOpen, setColsOpen, sql, setSql, result, setResult, resultSql, setResultSql, logLines },
     ...{ setLogLines, logOpen, setLogOpen, readMark, setReadMark, logHeight, setLogHeight, displayWarn },

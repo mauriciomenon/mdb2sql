@@ -11,7 +11,7 @@ export function useDatabase(app: WithDialogs) {
   const { setResultSql, setRows, setSchema, setScope, setSearch, setSel, setSelectedTable, setShownTable, setSource, setSqlError } = app;
   const { setStatusText, setTableFilter, setTables, setTableSearch, setTermsRes, setTermsTable, setWaiting, sqlReq, t } = app;
   const { tableReq, termsReq, tn, fail, setError, setStatus, loadTable, save, jobCancelled, warn, cancelJob } = app;
-  const { selectedTable, filters, tableSearch, sortRef, setSort, setHidden, clearGrids, shownRef } = app;
+  const { selectedTable, filters, tableSearch, sortRef, setSort, setHidden, clearGrids, shownRef, setBackTo } = app;
   // nothing of the previous file may survive: pending answers, rows, SQL result and what Export would write
   function clearDatabase() {
     tableReq.current++;
@@ -43,6 +43,7 @@ export function useDatabase(app: WithDialogs) {
     setTermsRes(null);
     setTermsTable('');
     clearGrids(); // the hidden columns and widths of SQL and Advanced Search (the old result); the Schema: loadTable
+    setBackTo(null); // the way back to an All tables list (another file, F5 and Close take it away, owner 16/12)
   }
 
   // a question over another (the window closed while Go asks whether to replace a file): the one below is answered as

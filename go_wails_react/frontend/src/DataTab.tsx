@@ -15,7 +15,7 @@ export function useTable(app: WithSql) {
   const { setRowCount, setRows, setSchema, setScope, setSel, setSelectedTable, setShownFind, setShownTable } = app;
   const { setSort, setView, setWidths, shownFind, shownRef, shownTable, sortRef, tableReq, tables, tableSearch } = app;
   const { lang, t, termGrid, tn, view, widths, failAs, setError, runSql, setWaiting, shownRows, setShownRows } = app;
-  const { logOpen, logHeight, termsShare, setSearch, setTableSearch } = app;
+  const { logOpen, logHeight, termsShare, setSearch, setTableSearch, backTo, setBackTo, search, searchRef } = app;
   const searchAll = scope === 'all' && view === 'data' && tableSearch !== '' && tables.length > 0;
   // the list of the search typed now only (the effect above clears an older one after this render)
   const shownHits = hits?.search === tableSearch ? hits.tables : null;
@@ -24,7 +24,22 @@ export function useTable(app: WithSql) {
   // without value filters; the open table keeps its hidden columns and widths, as Python, Rust and Zig (review 15/12)
   function openHit(table: string) {
     setScope('table');
+    setBackTo({ table, find: tableSearch });
     void loadTable(table, limit, table === shownTable && table === selectedTable ? [] : undefined, tableSearch); // errors handled inside
+  }
+  // owner 16/12 (request 100): the way back to that list lasts while its table is open in Current table with its term in
+  // the box; another term, scope or table takes it away (another file, F5 and Close: clearDatabase). Back: All tables
+  // with that term, so the list comes again (searched again in the database)
+  useEffect(() => {
+    if (backTo && (scope !== 'table' || search.trim() !== backTo.find || selectedTable !== backTo.table)) setBackTo(null);
+  }, [scope, search, selectedTable]);
+  function backToList() {
+    if (!backTo) return;
+    setScope('all');
+    setSearch(backTo.find);
+    setTableSearch(backTo.find);
+    setBackTo(null);
+    searchRef.current?.focus();
   }
   // keep = filtros a manter (mesma tabela: novo limite ou filtro); sem keep e outra tabela: filtros e colunas ocultas
   // zeram. find = pesquisa da aba Data, feita no banco sobre a tabela inteira. pageNo = pagina de rowLimit linhas
@@ -224,7 +239,7 @@ export function useTable(app: WithSql) {
     setWidthsOf(({ schema }) => (schema ? { schema } : {}));
   }
   return {
-    ...{ searchAll, shownHits, openHit, sortBy, loadTable, applyFilters, setColumnHidden, changeLimit, tableMarks, fitTick },
+    ...{ searchAll, shownHits, openHit, backToList, sortBy, loadTable, applyFilters, setColumnHidden, changeLimit, tableMarks, fitTick },
     ...{ markList, shownMarked, markCount, onlyShown, isMarked, toggleMark, unmarkAll, tableColumns, dataRows },
     ...{ gridColumns, gridRows, shownColumns, numericCols, decimalCols, hiddenCount, colStyle, narrowed, pageText },
     ...{ viewHidden, setViewHidden, viewWidths, setViewWidths, clearGrids },
@@ -234,7 +249,7 @@ export function useTable(app: WithSql) {
 // the bar over the Data grid (table name, search, scope, Rows, Columns) and the value filters
 export function DataBar({ app }: { app: AppCtx }) {
   const { filters, limit, scope, search, searchRef, selectedTable, setColsOpen, setScope, setSearch } = app;
-  const { setTableSearch, t, view, applyFilters, changeLimit, gridColumns, decimalCols } = app;
+  const { setTableSearch, t, view, applyFilters, changeLimit, gridColumns, decimalCols, backTo, backToList } = app;
   return (
     <>
       {/* only the Data tab has this bar (search, scope, Rows, Columns), as Python: the Terms tab starts its label
@@ -242,17 +257,27 @@ export function DataBar({ app }: { app: AppCtx }) {
           no search of the result there) */}
       {view === 'data' && selectedTable && (
       <div className="content-bar">
-        <input
-          ref={searchRef}
-          type="search"
-          className="search"
-          placeholder={/* owner 16/12 (request 101): where the search looks */ scope === 'all' ? t('search.placeholderAll') : t('search.placeholderTable', selectedTable).trim()}
-          aria-label={t('search.label')}
-          title={t('search.tip')}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && setTableSearch(search.trim())}
-        />
+        <span className="search-box">
+          <input
+            ref={searchRef}
+            type="search"
+            className={backTo ? 'search back' : 'search'}
+            placeholder={/* owner 16/12 (request 101): where the search looks */ scope === 'all' ? t('search.placeholderAll') : t('search.placeholderTable', selectedTable).trim()}
+            aria-label={t('search.label')}
+            title={t('search.tip')}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && setTableSearch(search.trim())}
+          />
+          {/* owner 16/12 (request 100): the curved undo arrow, at the right inside the box, left of its clear x */}
+          {backTo && (
+            <button className="search-back" aria-label={t('search.back')} title={t('search.back')} onClick={backToList}>
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M5 3 1.5 6.5 5 10M2 6.5h7.5a4 4 0 0 1 0 8H7" />
+              </svg>
+            </button>
+          )}
+        </span>
         <div className="tabs" role="radiogroup" aria-label={t('scope.label')}>
           {SCOPES.map((s) => (
             <button key={s} role="radio" aria-checked={scope === s} onClick={() => setScope(s)}>
