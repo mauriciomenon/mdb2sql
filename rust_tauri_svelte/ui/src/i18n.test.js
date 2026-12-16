@@ -141,6 +141,8 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     // e a volta a lista de Todas as tabelas
     ['match.whole', 'terms.whole'], ['match.contains', 'terms.contains'], ['match.help', 'terms.matchTip'], ['search.back', 'search.back'],
     ...['help', 'how', 'colMode', 'colTerm', 'howIgnored', 'howWhere'].map((k) => [`terms.${k}`, `terms.${k}`]),
+    // e os que o dono trocou as 14h (secao 0), que o Go seguiu em 9c15f02
+    ...['ruleWhole', 'ruleContains', 'finds', 'misses', 'colFinds', 'colMisses', 'howLines', 'howNumbers'].map((k) => [`terms.${k}`, `terms.${k}`]),
     ...['templates', 'tpl.preview', 'tpl.filter', 'tpl.sort', 'tpl.count', 'tpl.duplicates', 'tpl.distinct', 'tpl.empty', 'tpl.wordTable', 'tpl.wordColumn', 'tpl.wordText', 'tpl.wordEmpty'].map((k) => [`sql.${k}`, `sql.${k}`]),
     ['limit.fit', 'rows.fit'], ['prefs.rows', 'prefs.rows'], // 1.5.4 (dono 15/12): Ajustar a janela e Linhas padrao
   ];
@@ -163,9 +165,9 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['status.openCancelled', { name: 'x.mdb' }, 'status.openCancelled', ['x.mdb']],
     ['data.showing', { table: 'T', shown: 1, total: 2 }, 'info.showing', ['T', 1, 2]],
   ];
-  // dono 16/12 14h (spec A46 secao 0): os textos que ele trocou depois de ver o Go, que ainda tem os de antes; quando o Go
-  // seguir, este assert falha e a chave volta para a lista `same`
-  for (const key of ['ruleWhole', 'ruleContains', 'finds', 'misses', 'colFinds', 'colMisses', 'howLines', 'howNumbers'].map((k) => `terms.${k}`)) {
+  // texto que o dono trocou aqui antes do Go: a chave fica nesta lista ate o Go seguir; ai este assert falha e a chave vai
+  // para `same` (hoje nenhuma difere: o Go seguiu os textos de 16/12 14h em 9c15f02)
+  for (const key of [].map((k) => `terms.${k}`)) {
     assert.notDeepEqual(LANGS.map(([code]) => translator(code)(key)), LANGS.map(([code]) => goText(code, key)), `${key}: o Go ja segue, volta para same`);
   }
   for (const [code] of LANGS) {
