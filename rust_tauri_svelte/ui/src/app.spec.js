@@ -2544,7 +2544,7 @@ test('the empty terms box shows the rules of both modes, the chosen one first, a
   // dono 16/12 14h: so o modo e a regra curta (o "um termo por linha" fica na ajuda), dois ou mais em cada coluna
   expect(rules()).toEqual([
     // dono 16/12 ~14h58: 2 exemplos por modo (a linha do numero saiu; a regra dele fica no "Como a pesquisa compara")
-    ['Exact: the whole cell equals the term', 'ABC-123', 'finds: ABC-123, abc-123', 'does not find: ABC-1234, ABC', 'ação', 'finds: Ação, ACAO', 'does not find: reação, ações'],
+    ['Exact: the whole cell equals the term', 'ABC-123', 'finds: ABC-123, abc-123', 'does not find: ABC-1234, AB', 'ação', 'finds: Ação, ACAO', 'does not find: reação, ações'],
     ['Contains: the cell contains the term', 'ABC', 'finds: ABC-123, xabcx', 'does not find: AB-C, A BC', 'ação', 'finds: Reação, ACAO 1', 'does not find: aça, ações'],
   ]);
   expect([box.placeholder, box.getAttribute('aria-describedby'), document.querySelector('.terms-rules').getAttribute('aria-hidden')]).toEqual(['', 'terms-rules', 'true']);

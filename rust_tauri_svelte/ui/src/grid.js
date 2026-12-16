@@ -181,7 +181,7 @@ export function termsOutcome(terms, hits) {
 // para caberem no espacamento padrao; a linha do numero saiu (a regra dele fica no "Como a pesquisa compara"). Uma
 // celula { text } seria a de uma coluna de texto
 export const TERM_EXAMPLES = {
-  whole: [['ABC-123', ['ABC-123', 'abc-123'], ['ABC-1234', 'ABC']], ['ação', ['Ação', 'ACAO'], ['reação', 'ações']]],
+  whole: [['ABC-123', ['ABC-123', 'abc-123'], ['ABC-1234', 'AB']], ['ação', ['Ação', 'ACAO'], ['reação', 'ações']]],
   contains: [['ABC', ['ABC-123', 'xabcx'], ['AB-C', 'A BC']], ['ação', ['Reação', 'ACAO 1'], ['aça', 'ações']]],
 };
 export const cellsText = (t, cells) => cells.map((c) => (typeof c === 'string' ? c : t('terms.textCell', { cell: c.text }))).join(', ');

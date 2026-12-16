@@ -268,9 +268,9 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       close();
     }
   }
-  // os dois modos inteiros lado a lado a 1280 em en e pt-BR; o Exato do es pede 465,9 px e a metade da caixa tem 460
-  // (relatado ao dono, sem encolher o espacamento): so o escolhido, como na de 720
-  const frames = (k) => (k.endsWith('1264') && k !== 'es 1264' ? 2 : 1);
+  // os dois modos inteiros lado a lado a 1280 nos 3 idiomas (o Exato do es pedia 465,9 px com "ABC-1234, ABC" e a metade
+  // da caixa tem 460: mudou o texto para "ABC-1234, AB", nunca o espacamento); na de 720 so o escolhido
+  const frames = (k) => (k.endsWith('1264') ? 2 : 1);
   const want = (one, k) => [[one, 0, true, true, true, 0, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)'], [true, true, 'solid', 19, 19], [frames(k), true, true, true, ['400'], true, true, ['4px 12px', '8px', '4px 12px', 'normal 12px'], 6], 'rgb(26, 95, 180)'], [], false];
   expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, want(k.endsWith('1264'), k)])));
 });

@@ -237,7 +237,7 @@ mod tests {
     #[test]
     fn the_hint_examples_hold_in_the_engine() {
         let examples = [
-            (true, "ABC-123", ["ABC-123", "abc-123"], ["ABC-1234", "ABC"]),
+            (true, "ABC-123", ["ABC-123", "abc-123"], ["ABC-1234", "AB"]),
             (true, "ação", ["Ação", "ACAO"], ["reação", "ações"]),
             (false, "ABC", ["ABC-123", "xabcx"], ["AB-C", "A BC"]),
             (false, "ação", ["Reação", "ACAO 1"], ["aça", "ações"]),

@@ -35,11 +35,11 @@ pub const Ignore = struct { blank: bool = true, dash: bool = true };
 // conferidos no motor (teste "request 102: ..."): o termo, as celulas que ele encontra e as que nao encontra (", " entre
 // elas); `text`: a ultima que nao encontra e de uma coluna de texto (os numeros sem ela sao de colunas numericas).
 // Dono 16/12 ~14h58: 2 por modo, para caberem no espacamento padrao; a linha do numero saiu (a regra dele fica no "Como
-// a pesquisa compara"); Exato ABC-123 nao encontra "ABC-1234, ABC"
+// a pesquisa compara"); Exato ABC-123 nao encontra "ABC-1234, AB"
 pub const Example = struct { match: Match, term: []const u8, finds: []const u8, misses: []const u8, text: bool = false };
 
 pub const examples = [_]Example{
-    .{ .match = .whole, .term = "ABC-123", .finds = "ABC-123, abc-123", .misses = "ABC-1234, ABC" },
+    .{ .match = .whole, .term = "ABC-123", .finds = "ABC-123, abc-123", .misses = "ABC-1234, AB" },
     .{ .match = .whole, .term = "ação", .finds = "Ação, ACAO", .misses = "reação, ações" },
     .{ .match = .contains, .term = "ABC", .finds = "ABC-123, xabcx", .misses = "AB-C, A BC" },
     .{ .match = .contains, .term = "ação", .finds = "Reação, ACAO 1", .misses = "aça, ações" },

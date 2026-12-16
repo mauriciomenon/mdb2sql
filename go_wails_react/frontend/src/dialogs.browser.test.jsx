@@ -296,9 +296,9 @@ describe('dialog layout in Edge', () => {
     const spacing = [first.left - box.left, parts[0].top - first.top - 1, parts[1].left - first.left - 1, parts[2].left - Math.max(parts[1].right, parts[4].right)].map(Math.round);
     const cut = [...document.querySelectorAll('.terms-rule > *')].some((e) => e.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right - 13 + 0.5);
     const view = document.querySelector('.terms-rules').getBoundingClientRect();
-    // es at 1264: the Spanish Exact needs 466 px, half of the box is 460 with the spacing of the theme; the spacing never
-    // shrinks (spec 16/12 section 3): the owner decides the text, until then only the chosen mode shows, as at 720
-    const alone = width === 720 || lang === 'es';
+    // both modes side by side at 1264 in the 3 languages (the Spanish Exact needed 466 px with "ABC-1234, ABC" and half of
+    // the box is 460: the text became "ABC-1234, AB", the spacing never shrinks); at 720 only the chosen mode shows
+    const alone = width === 720;
     const sides = !alone ? [Math.round(first.top) === Math.round(second.top), Math.abs(first.width - second.width) < 1, Math.round(second.left - first.right), cut]
       : [second.top >= view.bottom, first.right <= box.right - 13 + 0.5, cut];
     sides.push(spacing, parts.length);

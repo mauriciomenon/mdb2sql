@@ -36,7 +36,7 @@ export const MATCHES: Match[] = ['whole', 'contains'];
 // row left: its rule stays in How the search compares, as Rust grid.js) and Exact does not find "ABC" (was "ABC 123":
 // shorter, a part is not enough)
 export const TERM_EXAMPLES: Record<Match, [string, string, string, boolean?][]> = {
-  whole: [['ABC-123', 'ABC-123, abc-123', 'ABC-1234, ABC'], ['ação', 'Ação, ACAO', 'reação, ações']],
+  whole: [['ABC-123', 'ABC-123, abc-123', 'ABC-1234, AB'], ['ação', 'Ação, ACAO', 'reação, ações']],
   contains: [['ABC', 'ABC-123, xabcx', 'AB-C, A BC'], ['ação', 'Reação, ACAO 1', 'aça, ações']],
 };
 export const missText = (miss: string, text: boolean | undefined, t: T) => (text ? t('terms.textCell', miss) : miss);

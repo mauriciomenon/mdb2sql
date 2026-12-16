@@ -622,7 +622,7 @@ def test_terms_label_and_background_text(window: MainWindow) -> None:
     assert window.terms_label.text() == "Termos para pesquisa"
     assert [rule for rule, _rows in window.terms_hint.blocks()] == ["Exato: a célula inteira é igual ao termo", "Contém: a célula contém o termo"]
     # dono 16/12 ~14h58: 2 exemplos por modo (a linha do numero saiu; a regra dele fica no ?) e o Exato nao acha "ABC"
-    assert window.terms_hint.blocks()[0][1][0] == ("ABC-123", "encontra: ABC-123, abc-123", "não encontra: ABC-1234, ABC")
+    assert window.terms_hint.blocks()[0][1][0] == ("ABC-123", "encontra: ABC-123, abc-123", "não encontra: ABC-1234, AB")
     window.set_language("en")
     assert [row[0] for _rule, rows in window.terms_hint.blocks() for row in rows] == ["ABC-123", "ação", "ABC", "ação"]
     # dono 13/12: pesquisa, achou e nao achou em partes iguais, crescem juntas com a janela, 80 px no minimo; a
@@ -983,7 +983,7 @@ def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot,
     hint, viewport = window.terms_hint, window.terms_edit.viewport()
     assert hint.isVisible() and hint.size() == viewport.size() and viewport.childAt(20, 20) is None
     assert hint.blocks()[0] == ("Exact: the whole cell equals the term", [
-        ("ABC-123", "finds: ABC-123, abc-123", "does not find: ABC-1234, ABC"), ("ação", "finds: Ação, ACAO", "does not find: reação, ações")])
+        ("ABC-123", "finds: ABC-123, abc-123", "does not find: ABC-1234, AB"), ("ação", "finds: Ação, ACAO", "does not find: reação, ações")])
     first, second = hint.frames()
     image = viewport.grab().toImage()
     assert image.pixelColor(first.left(), first.top() + 10).name() == faint(hint.palette()).name()  # a moldura, na linha tenue
