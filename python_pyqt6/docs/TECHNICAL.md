@@ -95,12 +95,16 @@ also needs `strip_accents(lower(term)) <> ''`: a term made only of an accent mar
 found every row).
 
 Empty Advanced Search box: `TermsHint` (`terms_tab.py`) paints both modes side by side, each in one half of the text
-area, the mode of `terms_options()["match"]` on the left. Each block is the rule and the 3 examples of `examples()`
-(`dialogs.py`) in 3 aligned columns (term, finds, does not find), in the placeholder color, in a faint frame; text that
-does not fit is cut inside the frame (`setClipRect`). Constants in `src/ui/theme.py`: `HINT_GAP` 8 px between the
-frames (as the found list and grid), `HINT_PAD` 3 px from the frame to the text, `HINT_COLUMN` 4 px between the
-example columns. 3 and 4 px are the largest values with which both modes fit whole at 1280 px in the 3 languages: Qt
-measures Segoe UI about 2% wider than Edge, and with the 4 and 6 px of Rust the Spanish Exact passed by 5 px.
+area, the mode of `terms_options()["match"]` on the left. Each block is the rule and the 2 examples of `examples()`
+(`dialogs.py`, the data of Rust `grid.js`, also the table of How the search compares; the number row left on 16/12, its
+rule stays there) in 3 aligned columns (term, finds, does not find), in the placeholder color, in a faint frame. Since
+16/12 (owner: the spacing of the theme, never less to
+fit) the constants of `src/ui/theme.py` are `FIELD_PAD` (3 and 6 px, the padding of the text fields in the QSS, also
+the text inside each frame), `HINT_COLUMN` 12 px between the example columns and `HINT_GAP` 8 px between the frames (as
+the found list and grid); the frames start at the viewport, inside the field padding of the box. `frames()` puts the
+two side by side only when `width_of` (the rule or the columns, plus `FIELD_PAD`) of both fits in half of the area;
+else only the chosen mode, as wide as the area, its text cut inside the padding (`setClipRect`). Measured at 1264 px
+(Segoe UI 10.5 pt, windows11): half 466 px; the Exact block needs 427 px in en, 452 in pt-BR and 459 in es.
 
 Data search: `_show_search_hint` sets the placeholder by scope (`search.placeholder_table` with the open table, or
 `search.placeholder_all`); `_fit_search_minimum` keeps the box wide enough for both hints without the table name (plus
@@ -108,6 +112,10 @@ Data search: `_show_search_hint` sets the placeholder by scope (`search.placehol
 `back_button`, the curved arrow inside the search box, left of the clear button. Another term (`_search_edited`),
 another scope (`_scope_changed`), another table (`on_table_selected`), a failed table and another file, F5 or Close
 (`_drop_manager` in `database.py`) remove it. `back_to_found` sets All tables with that term and searches again.
+`_set_back` with a term also sets `found_pick` (the table of the list has not arrived); `_on_table_loaded` clears it.
+A table of the list that fails to open (R4-3, 16/12): `_on_table_error` sees `found_pick`, keeps the box and sets All
+tables again (`_scope_changed`: the list searched again, no arrow), so a click tries again; a failed reload after the
+table opened keeps the arrow.
 Another table keeps the term of the box: `on_table_selected` and `_reset_view` never touch `search_edit`; only another
 file clears it (`_on_database_loaded`).
 

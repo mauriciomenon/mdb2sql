@@ -142,20 +142,28 @@ counts the same repeats with `normalizeText` in `parseTerms` (`logic.ts`). `term
 a term made only of an accent mark finds nothing (`contains(key, '')` found every row).
 
 Empty Advanced Search box: `TermsTab` draws `.terms-rules` over the textarea, in the same grid cell (`.terms-box`),
-only while the box is empty; `modes` puts the chosen mode first, on the left. In `TermsTab.css` `.terms-rules` is
-`grid-template-columns: repeat(2, minmax(0, 1fr))` with `gap: 8px` (as the found list and grid) and
-`padding: var(--tight)` (4 px); each `.terms-rule` has 3 `max-content` columns with `column-gap: var(--rule-gap)`
-(6 px) and 4 px inside the frame, cut by `overflow: clip` and `overflow-clip-margin: content-box` (a narrow window
-cuts an example before the padding). 6 and 4 px are the values of Rust, the largest with which both modes fit whole at
-1280 px in the 3 languages (the Spanish Exact is the widest). The examples are `TERM_EXAMPLES` (`logic.ts`), the data
-of Rust `grid.js`.
+only while the box is empty; `modes` puts the chosen mode first, on the left. Since 16/12 (owner: the spacing of the
+theme, never less to fit) `.terms-rules` (`TermsTab.css`) has the padding of the fields (`--field-pad-y` 4 px and
+`--field-pad-x` 12 px, `App.css`, the same variables as buttons and fields), and each frame (`.terms-rule`) has the same
+padding and `column-gap: var(--field-pad-x)` between its 3 `max-content` columns; `--rule-frames` (8 px) is the gap
+between the frames. Each frame sits in a `.terms-mode` flex item of `flex: 1 0 calc(50% - 4px)` and
+`min-width: max-content`, in a `flex-wrap: wrap` layer: a mode wider than half of the box wraps to a second line that
+`max-height` (`--hint-lines` lines, set by `TermsTab` to 1 + the examples of a mode, with 4 paddings and 4 borders)
+keeps out of view, so only the chosen mode shows, never wider than the box (`max-width: 100cqi`, the layer is an
+inline-size container), its text cut by `overflow: clip` and `overflow-clip-margin: content-box`. `TERM_EXAMPLES`
+(`logic.ts`, the data of Rust `grid.js`) has 2 examples a mode, shown in the box and in How the search compares (the
+number row left; its rule stays in How the search compares). Measured at 1264 px in
+Edge: half of the box 460 px; the Exact frame needs 434.8 px in en, 459.0 in pt-BR and 465.9 in es, so in es only the
+chosen mode shows (the text is the owner's call).
 
 Data search: `DataBar` sets the placeholder by scope (`search.placeholderAll`, or `search.placeholderTable` with the
 selected table). `backTo` (`state.ts`, `{ table, find }`) is set by `openHit`; while it is set the input has the class
 `back` and the curved arrow button `search-back` sits inside the box, left of its clear x. An effect in `useTable`
 clears it on another scope, term or table; `clearDatabase` (`database.ts`) clears it on another file, F5 and Close.
 `backToList` sets All tables with `backTo.find`, so the list is searched again. Another table keeps the term of the
-box: `loadTable` takes `find = tableSearch` by default.
+box: `loadTable` takes `find = tableSearch` by default. A table of the list that fails to open (R4-3, 16/12):
+`loadTable` returns `false` for a failed last request and `openHit` then sets the scope it had (All tables) and clears
+`backTo`, so the list is searched again and a click tries again; a failed reload later (order, page) keeps the arrow.
 
 The same file: `samePath` (`logic.ts`) tells `database.ts` whether the opened file is the open one (F5). On Windows
 (the WebView user agent) / becomes \ and both texts are lowercased (`toLowerCase`, accented letters too); elsewhere
@@ -166,6 +174,15 @@ the texts must be equal. The backend `SamePath` (`backend/export.go`) applies th
 Package names: `scripts/package_w11.ps1` names the products `mdb2sql-<version>-<commit>-w11-amd64-go-wails-react`,
 with `<commit>` = `git rev-parse --short=12 HEAD` plus `-dirty` when `git status --porcelain` lists a change.
 `scripts/build_debian.sh` uses the same 12 digits and stops on uncommitted changes, so a Debian name has no `-dirty`.
+
+Dialogs (request 108, 16/12, option 1 chosen by the owner): every own dialog starts with `.dialog-head` (title `h2`
+and the x), drawn as the title strip of a window by one rule in `dialogs.css`: edge to edge (negative margins of
+`--dialog-edge`, 20 px), `min-height: var(--dialog-head)` (32 px with its 1 px line in `--border`), on `--bg`, the
+top corners in `--dialog-radius` (8 px) minus the border, the title `--dialog-edge` from the left, the x
+`--dialog-x-edge` (10 px) from the right, the body `--dialog-gap` (16 px) under the line (`.about > .dialog-head + *`
+has no top margin, also in the flex box of Columns). The variables are on `.about`. The two questions on exit
+(`QuestionDialog` with `exit`) have no strip and no title: the dialog is named by `aria-label` with the title, the x
+sits at `--dialog-x-top` (8 px) and `--dialog-x-edge` from the corner.
 
 Known limit: in Exact a term made only of an accent mark (U+0301 alone, for example) folds to the empty text and finds
 the empty cells (`''`, not NULL), as a blank line kept by the Preferences does. Pathological input, left as is.
