@@ -2833,9 +2833,10 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
     const box = screen.getByLabelText('Advanced Search');
     const rules = () => [...document.querySelectorAll('.terms-rule')].map((b) => [...b.children].map((c) => c.textContent));
+    // owner 16/12 ~14h58: 2 examples a mode (the number row stays in How the search compares); Exact does not find "ABC"
     expect(rules()).toEqual([
-      ['Exact: the whole cell equals the term', 'ABC-123', 'finds: ABC-123, abc-123', 'does not find: ABC-1234, ABC 123', 'ação', 'finds: Ação, ACAO', 'does not find: reação, ações', '1.234,5', 'finds: 1234.5, 1234.50', 'does not find: 1234, 1234.5 (text)'],
-      ['Contains: the cell contains the term', 'ABC', 'finds: ABC-123, xabcx', 'does not find: AB-C, A BC', 'ação', 'finds: Reação, ACAO 1', 'does not find: aça, ações', '45.5', 'finds: 1045.50, 45.55', 'does not find: 4.55, 455'],
+      ['Exact: the whole cell equals the term', 'ABC-123', 'finds: ABC-123, abc-123', 'does not find: ABC-1234, ABC', 'ação', 'finds: Ação, ACAO', 'does not find: reação, ações'],
+      ['Contains: the cell contains the term', 'ABC', 'finds: ABC-123, xabcx', 'does not find: AB-C, A BC', 'ação', 'finds: Reação, ACAO 1', 'does not find: aça, ações'],
     ]);
     expect([box.getAttribute('placeholder'), box.getAttribute('aria-describedby'), document.querySelector('.terms-rules').getAttribute('aria-hidden')]).toEqual([null, 'terms-rules', 'true']);
     fireEvent.click(within(document.querySelector('.terms-head')).getByRole('radio', { name: 'Contains' }));
@@ -2846,11 +2847,13 @@ describe('App IPC flow', () => {
     expect(rules()).toHaveLength(2);
     const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = css.match(/\n\.terms-rules \{([^}]*)\}/)?.[1] ?? '';
-    expect(['pointer-events: none;', 'color: var(--muted);', 'grid-template-columns: repeat(2, minmax(0, 1fr));', 'font-weight: normal;'].map((d) => rule.includes(d))).toEqual([true, true, true, true]);
+    // ~14h58: the frames wrap (flex) when both do not fit whole, the chosen one stays alone on the line in view
+    expect(['pointer-events: none;', 'color: var(--muted);', 'flex-wrap: wrap;', 'font-weight: normal;'].map((d) => rule.includes(d))).toEqual([true, true, true, true]);
   });
 
-  // owner 16/12 (request 102): the ? of the label line opens "How the search compares": the tip of the modes, the 6
-  // examples of the box in a table and the rules; the Close of the app has the focus (Enter), Esc closes it
+  // owner 16/12 (request 102): the ? of the label line opens "How the search compares": the tip of the modes, the
+  // examples of the box in a table (4 since ~14h58: the number row left, its rule stays here) and the rules; the Close of
+  // the app has the focus (Enter), Esc closes it
   it('opens How the search compares from the ? and closes it with Esc', async () => {
     render(<App />);
     openDefault();
@@ -2860,7 +2863,7 @@ describe('App IPC flow', () => {
     const dialog = screen.getByRole('dialog', { name: 'How the search compares' });
     const texts = (sel) => [...dialog.querySelectorAll(sel)].map((c) => c.textContent);
     expect([texts('p'), texts('th'), texts('tbody tr').length, texts('tbody tr:nth-child(3) td'), texts('tbody tr:nth-child(4) td'), texts('li')]).toEqual([
-      [en('terms.matchTip')], ['Mode', 'Term', 'Finds', 'Does not find'], 6, ['Exact', '1.234,5', '1234.5, 1234.50', '1234, 1234.5 (text)'], ['Contains', 'ABC', 'ABC-123, xabcx', 'AB-C, A BC'],
+      [en('terms.matchTip')], ['Mode', 'Term', 'Finds', 'Does not find'], 4, ['Contains', 'ABC', 'ABC-123, xabcx', 'AB-C, A BC'], ['Contains', 'ação', 'Reação, ACAO 1', 'aça, ações'],
       [en('terms.howLines'), en('terms.howIgnored'), en('terms.howNumbers'), en('terms.howWhere')],
     ]);
     expect([closeButton(dialog), document.querySelector('main.content').hasAttribute('inert')]).toEqual([document.activeElement, true]);
@@ -3454,7 +3457,7 @@ describe('language catalogs', () => {
     ]);
     expect([Object.values(CATALOGS.en).join('\n'), Object.values(CATALOGS['pt-BR']).join('\n')].join('\n')).not.toMatch(/Whole value|\bacha\b/);
     // two or more cells found and not found in each example (owner 14h)
-    expect(Object.values(TERM_EXAMPLES).flat().map(([, finds, miss]) => Math.min(finds.split(', ').length, miss.split(', ').length) >= 2)).toEqual(Array(6).fill(true));
+    expect(Object.values(TERM_EXAMPLES).flat().map(([, finds, miss]) => Math.min(finds.split(', ').length, miss.split(', ').length) >= 2)).toEqual(Array(4).fill(true)); // 2 a mode since ~14h58
   });
 
   // static lints of App.tsx (the 2 tests below): every branch, also the error texts no test reaches; the screen itself is

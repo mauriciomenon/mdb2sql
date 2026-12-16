@@ -32,10 +32,12 @@ export const MATCHES: Match[] = ['whole', 'contains'];
 // found and not found): data, the same in the 3 languages and the 4 versions (Rust grid.js), true in the engine
 // (backend/terms.go): [term, cells it finds, cells it does not find, the last of those is a text cell (its mark closes
 // the list)]. Exact reads a number-like TERM as a number for the numeric columns (1234.5, 1234.50 and 1234 are such
-// cells); a text column is text
+// cells); a text column is text. Owner 16/12 ~14h58: 2 examples a mode, to fit the spacing of the theme (the number
+// row left: its rule stays in How the search compares, as Rust grid.js) and Exact does not find "ABC" (was "ABC 123":
+// shorter, a part is not enough)
 export const TERM_EXAMPLES: Record<Match, [string, string, string, boolean?][]> = {
-  whole: [['ABC-123', 'ABC-123, abc-123', 'ABC-1234, ABC 123'], ['ação', 'Ação, ACAO', 'reação, ações'], ['1.234,5', '1234.5, 1234.50', '1234, 1234.5', true]],
-  contains: [['ABC', 'ABC-123, xabcx', 'AB-C, A BC'], ['ação', 'Reação, ACAO 1', 'aça, ações'], ['45.5', '1045.50, 45.55', '4.55, 455']],
+  whole: [['ABC-123', 'ABC-123, abc-123', 'ABC-1234, ABC'], ['ação', 'Ação, ACAO', 'reação, ações']],
+  contains: [['ABC', 'ABC-123, xabcx', 'AB-C, A BC'], ['ação', 'Reação, ACAO 1', 'aça, ações']],
 };
 export const missText = (miss: string, text: boolean | undefined, t: T) => (text ? t('terms.textCell', miss) : miss);
 export const VIEWS: View[] = ['data', 'schema', 'sql', 'terms']; // tab order

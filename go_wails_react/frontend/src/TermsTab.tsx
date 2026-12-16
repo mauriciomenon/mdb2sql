@@ -191,8 +191,9 @@ export function TermsTab({ app }: { app: AppCtx }) {
               </button>
             </span>
           </div>
-          {/* the empty box shows the rule and 3 examples of each mode, side by side (owner 16/12 14h10), the chosen one at
-              the left, as a placeholder: in the hint tone, gone with text, no click (the box takes it) */}
+          {/* the empty box shows the rule and the 2 examples of each mode, side by side (owner 16/12 14h10), the
+              chosen one at the left, as a placeholder: in the hint tone, gone with text, no click (the box takes it); ~14h58:
+              the spacing of the theme, and only the chosen one when both do not fit whole (TermsTab.css) */}
           <div className="terms-box" style={{ flexGrow: termsShare[0] }}>
             <textarea
               id="terms-text"
@@ -207,17 +208,19 @@ export function TermsTab({ app }: { app: AppCtx }) {
               onKeyDown={termsKeys}
             />
             {!termsText && (
-              <div id="terms-rules" className="terms-rules" aria-hidden="true">
+              <div id="terms-rules" className="terms-rules" aria-hidden="true" style={{ '--hint-lines': 1 + Math.max(...modes.map((m) => TERM_EXAMPLES[m].length)) } as React.CSSProperties}>
                 {modes.map((m) => (
-                  <div key={m} className="terms-rule">
-                    <p>{t(m === 'whole' ? 'terms.ruleWhole' : 'terms.ruleContains')}</p>
-                    {TERM_EXAMPLES[m].map(([term, finds, miss, text]) => (
-                      <Fragment key={term}>
-                        <span>{term}</span>
-                        <span>{`${t('terms.finds')} ${finds}`}</span>
-                        <span>{`${t('terms.misses')} ${missText(miss, text, t)}`}</span>
-                      </Fragment>
-                    ))}
+                  <div key={m} className="terms-mode">
+                    <div className="terms-rule">
+                      <p>{t(m === 'whole' ? 'terms.ruleWhole' : 'terms.ruleContains')}</p>
+                      {TERM_EXAMPLES[m].map(([term, finds, miss, text]) => (
+                        <Fragment key={term}>
+                          <span>{term}</span>
+                          <span>{`${t('terms.finds')} ${finds}`}</span>
+                          <span>{`${t('terms.misses')} ${missText(miss, text, t)}`}</span>
+                        </Fragment>
+                      ))}
+                    </div>
                   </div>
                 ))}
               </div>

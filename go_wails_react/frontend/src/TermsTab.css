@@ -2,9 +2,7 @@
 
 .terms {
   --box-pad: 6px 8px; /* the padding of the text boxes (the 14 px base below counts it) */
-  /* between the 3 columns of the examples of the empty box (owner 16/12, request 102): the gap of Rust, the largest with
-     which both modes fit whole side by side at 1280 in the 3 languages (the Spanish Exact is the widest) */
-  --rule-gap: 6px;
+  --rule-frames: 8px; /* between the two frames of the empty box, as the found list and grid */
 }
 
 /* Advanced Search: the pasted terms (about 8 lines, then a scroll bar) and the box of the terms not found */
@@ -31,29 +29,41 @@
 }
 
 /* owner 16/12 14h10: the two modes side by side, each in one half of the box (the chosen one at the left), never one under
-   the other; 8 px between the frames, as the found list and grid; the hint tone in normal weight (as Rust) */
+   the other; the hint tone in normal weight (as Rust). ~14h58: the spacing of the theme, never less to fit: the padding of
+   the fields from the box to the frames and inside them, the same 12 px between the example columns. A mode wider than
+   half of the box goes to a second line, out of view (one line of frames: --hint-lines, the rule and its examples, with
+   4 paddings and 4 borders of 1 px): only the chosen one shows, as wide as the box at most (100cqi) */
 .terms-rules {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 8px;
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: var(--rule-frames);
+  max-height: calc(var(--hint-lines) * 1lh + 4 * var(--field-pad-y) + 4 * 1px);
   overflow: hidden;
-  padding: var(--tight);
+  padding: var(--field-pad-y) var(--field-pad-x);
   border: 1px solid transparent;
   pointer-events: none;
   color: var(--muted);
   font-weight: normal;
 }
 
-/* each mode in a frame of the faint grid line: its rule on one line, then the 3 examples (term | finds | does not
-   find) in aligned columns; a narrow window cuts an example before the padding of the frame */
+/* one mode: half of the box, or its whole frame when that is wider (then it wraps) */
+.terms-mode {
+  flex: 1 0 calc(50% - var(--rule-frames) / 2);
+  min-width: max-content;
+}
+
+/* each mode in a frame of the faint grid line: its rule on one line, then the examples (term | finds | does not find)
+   in aligned columns; a narrow window cuts an example before the padding of the frame, never the frame */
 .terms-rule {
   display: grid;
   grid-template-columns: repeat(3, max-content);
-  column-gap: var(--rule-gap);
+  column-gap: var(--field-pad-x);
+  max-width: 100cqi;
   overflow: clip;
   overflow-clip-margin: content-box;
-  padding: var(--tight);
+  padding: var(--field-pad-y) var(--field-pad-x);
   border: 1px solid var(--line);
   border-radius: 4px;
 }

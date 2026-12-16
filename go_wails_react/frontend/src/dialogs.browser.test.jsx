@@ -285,19 +285,31 @@ describe('dialog layout in Edge', () => {
     const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), help.right <= head.right, box.top >= head.bottom, rules.left > box.left && rules.top > box.top, hit, muted];
     // owner 16/12 14h: the label in a field box as high as the pair (its border, the 14 px text in normal weight); the ?
     // a 19 px circle (1lh), muted, in the thin mark color under the mouse; 14h10: the two blocks side by side, one width
-    const [label, circle, first, second] = ['.terms-label', '.terms-how svg', '.terms-rule', '.terms-rule + .terms-rule'].map((s) => document.querySelector(s).getBoundingClientRect());
+    const [label, circle, first, second] = ['.terms-label', '.terms-how svg', '.terms-rule', '.terms-mode + .terms-mode > .terms-rule'].map((s) => document.querySelector(s).getBoundingClientRect());
     const ls = getComputedStyle(document.querySelector('.terms-label'));
     const look = [Math.round(label.height), Math.round(pair.height), ls.borderTopColor, ls.fontSize, getComputedStyle(document.querySelector('.terms-rules')).fontWeight, Math.round(circle.width), Math.round(circle.height)];
-    // nothing cut at 1264 in the 3 languages (inside the border and the 4 px padding of the frame); the 720 window cuts
-    const cut = [...document.querySelectorAll('.terms-rule > *')].some((e) => e.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right - 5 + 0.5);
-    const sides = [Math.round(first.top) === Math.round(second.top), Math.abs(first.width - second.width) < 1, second.left > first.right, cut === (width === 720)];
+    // owner 16/12 ~14h58, the spacing of the theme: the padding of the fields (4 and 12 px) inside each frame and from the box
+    // to the frames, 12 px between the example columns, 8 px between the frames, 2 examples a mode (7 parts); nothing cut at
+    // 1264 in the 3 languages (inside the border and the 12 px padding); at 720 only the frame of the chosen mode, whole in
+    // the box (the other one out of view), its text cut inside the padding
+    const parts = [...document.querySelector('.terms-rule').children].map((e) => e.getBoundingClientRect());
+    const spacing = [first.left - box.left, parts[0].top - first.top - 1, parts[1].left - first.left - 1, parts[2].left - Math.max(parts[1].right, parts[4].right)].map(Math.round);
+    const cut = [...document.querySelectorAll('.terms-rule > *')].some((e) => e.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right - 13 + 0.5);
+    const view = document.querySelector('.terms-rules').getBoundingClientRect();
+    // es at 1264: the Spanish Exact needs 466 px, half of the box is 460 with the spacing of the theme; the spacing never
+    // shrinks (spec 16/12 section 3): the owner decides the text, until then only the chosen mode shows, as at 720
+    const alone = width === 720 || lang === 'es';
+    const sides = !alone ? [Math.round(first.top) === Math.round(second.top), Math.abs(first.width - second.width) < 1, Math.round(second.left - first.right), cut]
+      : [second.top >= view.bottom, first.right <= box.right - 13 + 0.5, cut];
+    sides.push(spacing, parts.length);
     await userEvent.hover(document.querySelector('.terms-how'));
     const hovered = getComputedStyle(document.querySelector('.terms-how')).color;
     await userEvent.unhover(document.querySelector('.terms-how'));
     fireEvent.click(screen.getByRole('button', { name: t('terms.how') }));
     const found = problems(await dialog(t('terms.how')));
     await page.viewport(1280, 800);
-    expect([shape, found, look, sides, hovered]).toEqual([[width > 720, 0, true, true, true, true, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)']], [], [29, 29, 'rgb(134, 144, 160)', '14px', '400', 19, 19], [true, true, true, true], 'rgb(26, 95, 180)']);
+    const fit = !alone ? [true, true, 8, false] : [true, true, width === 720];
+    expect([shape, found, look, sides, hovered]).toEqual([[width > 720, 0, true, true, true, true, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)']], [], [29, 29, 'rgb(134, 144, 160)', '14px', '400', 19, 19], [...fit, [13, 4, 12, 12], 7], 'rgb(26, 95, 180)']);
   });
 
   // owner 16/12 (request 100): the way back to the All tables list sits inside the search box at the right, left of its

@@ -8,6 +8,8 @@
   --font-size-tab: 15px;
   --font-size-small: 13px;
   --tight: 4px; /* the least gap (owner 10/12): grid -> line under it -> status box; half of it over and under the text of that line */
+  --field-pad-y: 4px; /* the padding of buttons and fields, over and under the text and at the sides (the 4 versions) */
+  --field-pad-x: 12px;
   --bg: #f6f7f9;
   --surface: #ffffff;
   --border: #d5d9e0;
@@ -147,7 +149,7 @@ input,
   background: var(--surface);
   border: 1px solid var(--control-border);
   border-radius: 4px;
-  padding: 4px 12px;
+  padding: var(--field-pad-y) var(--field-pad-x);
 }
 
 button {
