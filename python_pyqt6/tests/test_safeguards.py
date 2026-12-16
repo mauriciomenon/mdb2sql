@@ -258,7 +258,9 @@ def test_preferences_enter_and_choose_and_the_texts_of_the_search_and_the_line(q
     box.show()
     QTest.keyClick(box.choose_dir, K.Key_Return)
     assert len(chosen) == 1 and box.result() == 0
-    for language, text in (("en", "Search the whole table"), ("es", "Buscar en toda la tabla"), ("pt_BR", "Pesquisar na tabela inteira")):
+    # pedido 101 (dono 16/12): em Tabela atual a dica diz o nome da tabela aberta (era "Pesquisar na tabela inteira")
+    for language, text in (("en", "Search the current table empty_table"), ("es", "Buscar en la tabla actual empty_table"),
+                           ("pt_BR", "Pesquisar na tabela atual empty_table")):
         i18n.set_language(language)
         window.retranslate()
         assert window.search_edit.placeholderText() == text
