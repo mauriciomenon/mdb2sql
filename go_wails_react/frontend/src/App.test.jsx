@@ -276,6 +276,26 @@ describe('App IPC flow', () => {
     await waitFor(() => expect(screen.getByLabelText('Search the table')).toHaveValue(''));
   });
 
+  // review 16/12 (OC-2, the 4): another Rows whose reload fails goes back to the Rows of the rows on screen, so the next
+  // page walks their size and skips no row
+  it('a failed reload after another Rows brings Rows back to the rows on screen', async () => {
+    const GetTableData = vi.fn(async (_t, limit, _f, _s, offset) => {
+      if (limit === 500) throw new Error('locked');
+      return Array.from({ length: Math.min(limit, 250 - offset) }, (_, i) => ({ ID: offset + i + 1, NAME: 'n' }));
+    });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, GetRowCount: vi.fn(async () => 250) } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('RANGER_SOACCU: rows 1 to 100 of 250');
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await screen.findByText('RANGER_SOACCU: rows 101 to 200 of 250');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '500' } });
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/locked/));
+    expect(screen.getByRole('combobox')).toHaveValue('100');
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await screen.findByText('RANGER_SOACCU: rows 201 to 250 of 250');
+  });
+
   // review 16/12 (Opus, MiniMax): F5 when the open table now fails to load leaves nothing selected, so a click tries it
   // again, as Python, Rust and Zig (the failed load selected the table of the render before the file opened)
   it('F5 when the open table fails: a click on it tries it again', async () => {

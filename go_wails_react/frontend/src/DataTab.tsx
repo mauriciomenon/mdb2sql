@@ -93,7 +93,7 @@ export function useTable(app: WithSql) {
       setSchema(cols ?? []);
       setShownFind(find);
       setShownTable(tableName);
-      shownRef.current = { table: tableName, filters: tableFilters, sort: sortRef.current, find };
+      shownRef.current = { table: tableName, filters: tableFilters, sort: sortRef.current, find, limit: rowLimit };
       setPage(pageNo);
       setShownRows(rows);
     } catch (err) {
@@ -108,6 +108,9 @@ export function useTable(app: WithSql) {
         setFilters(back.filters);
         sortRef.current = back.sort;
         setSort(back.sort);
+        // Rows goes back to the choice of the rows on screen (Fit to window too; nothing saved): the next page walks their
+        // size and skips no row (OC-2, review 16/12)
+        if (back.limit !== undefined) setLimit(back.limit);
         // under the All tables list the box holds the term of the list: it stays (review 16/12, as Zig)
         if (back.table && !(scope === 'all' && tableSearch !== '')) {
           loadedFind.current = back.find; // the search effect (App.tsx) does not load it again
