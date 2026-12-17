@@ -199,7 +199,7 @@ Menus:
   All are saved (Windows registry `HKCU\Software\MDB2SQL`,
   Linux `~/.config/MDB2SQL/MDB2SQL.conf`; with the environment variable `MDB2SQL_SETTINGS=<file.ini>`, in that file).
 - **Help > About mdb2sql**: the same lines in the four versions: `MDB2SQL (Python)`, `Version 1.5.5 - commit
-  <full hash> - <build date>` (`dev` when run from the source), `Python x, PyQt6 x (Qt x)`, `Tools: SQLite x,
+  <full hash>` (`dev` when run from the source; the build time is beside the name), `Python x, PyQt6 x (Qt x)`, `Tools: SQLite x,
   DuckDB x, mdbtools x`, `ODBC driver support, if installed.`, `Author: Mauricio Menon`, `License: GPLv2`, and
   the GitHub / GitLab links.
 

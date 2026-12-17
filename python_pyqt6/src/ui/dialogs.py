@@ -342,6 +342,7 @@ class AboutDialog(QDialog):
 
 
 QUESTION_WIDTH, QUESTION_TEXT = 580, 538  # perguntas ao sair: a caixa e onde o texto quebra (dono 13/12: 1 linha em en/es), as 4
+HELP_WIDTH, HELP_TEXT = 682, 640  # o ? da Pesquisa Avancada: 640 px de texto dentro das bordas, como Go e Rust (revisao 17/12)
 
 
 class ChoiceBox(QDialog):
@@ -351,15 +352,15 @@ class ChoiceBox(QDialog):
     idiomas; sem `sizes`, os textos de agora)."""
 
     def __init__(self, title: str, text: str, left: dict[str, str], right: dict[str, str], default: str, escape: str,
-                 parent: QWidget | None = None, sizes: list[str] | None = None) -> None:
+                 parent: QWidget | None = None, sizes: list[str] | None = None, widths: tuple[int, int] = (QUESTION_WIDTH, QUESTION_TEXT)) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
         self.choice = escape
-        # a caixa tem sempre QUESTION_WIDTH (580, as 4); o texto que cabe fica numa linha, o resto quebra
-        self.setFixedWidth(QUESTION_WIDTH)
-        self.text = BreakableLabel(breakable(text, self.fontMetrics(), QUESTION_TEXT))  # Ctrl+C sem os ZWSP (cubic 4906793608)
+        # a caixa tem sempre a largura de `widths` (QUESTION_WIDTH, 580, as 4); o texto que cabe fica numa linha, o resto quebra
+        self.setFixedWidth(widths[0])
+        self.text = BreakableLabel(breakable(text, self.fontMetrics(), widths[1]))  # Ctrl+C sem os ZWSP (cubic 4906793608)
         self.text.setWordWrap(True)
-        self.text.setFixedWidth(QUESTION_TEXT)
+        self.text.setFixedWidth(widths[1])
         self.buttons: dict[str, QPushButton] = {}
         row = QHBoxLayout()
         row.setSpacing(GAP)
@@ -392,12 +393,12 @@ class SearchHelp(ChoiceBox):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(tr("terms.help_title"), tr("terms.match_tip"), {}, {"close": tr("button.close")}, "close", "close",
-                         parent, every_language("button.close"))
+                         parent, every_language("button.close"), (HELP_WIDTH, HELP_TEXT))
         titles = [tr(f"terms.help_{key}") for key in ("mode", "term", "finds", "misses")]
         self.table = ExamplesTable([titles, *([tr(f"terms.{mode}"), *rest] for mode, *rest in examples())])
         rules = QLabel("\n".join(f"• {tr(f'terms.help_rule{n}')}" for n in range(1, 5)))
         rules.setWordWrap(True)
-        rules.setFixedWidth(QUESTION_TEXT)
+        rules.setFixedWidth(HELP_TEXT)
         self.layout().setSpacing(HELP_GAPS[0])  # padronizar 16/12, como o Rust: 8 px entre a frase, a tabela e as regras
         self.layout().insertWidget(1, self.table, 0, Qt.AlignmentFlag.AlignLeft)
         self.layout().insertWidget(2, rules)

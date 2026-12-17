@@ -387,7 +387,7 @@ def test_narrow_window_wraps_the_data_bar_and_the_search_stretches(qtbot, window
         assert extension is None or not extension.isVisible()
 
 
-def test_data_tab_has_one_line_then_filters_grid_and_table_line(qtbot, window: MainWindow) -> None:
+def test_data_tab_has_one_line_then_filters_grid_and_table_line(qtbot, real_font, window: MainWindow) -> None:
     # aba Dados igual nas 4 (item 24): busca | Tabela atual | Todas as tabelas | Linhas | Colunas numa linha so
     # (1280 px), a linha dos filtros so com filtro, a grade e a linha da tabela embaixo; nada mais
     _select_table(qtbot, window, "people")
@@ -420,7 +420,7 @@ def test_data_tab_has_one_line_then_filters_grid_and_table_line(qtbot, window: M
     assert window.info_label.text() == "people: row 1 of 1 found"
 
 
-def test_long_bottom_bar_message_stays_on_one_line_cut_with_an_ellipsis(qtbot, window: MainWindow) -> None:
+def test_long_bottom_bar_message_stays_on_one_line_cut_with_an_ellipsis(qtbot, real_font, window: MainWindow) -> None:
     # decisao 7 (01/12, igual nas 4; REGRA_VISUAL:47): a barra fica em UMA linha; a mensagem longa (caminho sem
     # espacos, erro) e cortada no fim com "…" e o texto inteiro fica na dica e no Log; Copiar e os testes leem o texto
     # como ele e (ate 1.4.0 a mensagem quebrava a linha e a barra crescia)
@@ -692,7 +692,7 @@ def test_advanced_search_layout(qtbot, window: MainWindow) -> None:
     assert not any(b.isEnabled() for b in (*actions[1:], window.not_found_copy))  # sem resultado
 
 
-def test_top_strip_has_the_mockup_v8_positions(window: MainWindow) -> None:
+def test_top_strip_has_the_mockup_v8_positions(real_font, window: MainWindow) -> None:
     # revisao 1.4.1 c, mockup v8 (y a partir do topo da area interna): menu 0-30 e a linha; barra de cima ate 78 com o
     # campo e os botoes de 29 px em y=40; lateral e abas abaixo dela, abas de 33 px em y=82 (dono 10/12; eram 86);
     # rotulo (caixa de 29 px) em 130; caixa dos termos em 165. Em qualquer estilo e fonte (aqui o Fusion do offscreen; o exe usa o windows11)
@@ -924,6 +924,7 @@ def test_advanced_search_label_line_has_the_mode_selector_the_help_and_the_quest
         open_it()
         (shown,) = set(window.findChildren(SearchHelp)) - before
         assert shown.isVisible() and shown.windowTitle() == "How the search compares"
+        assert (shown.width(), shown.text.width()) == (682, 640)  # revisao 17/12: 640 px de texto, como Go e Rust (era 538)
         QTest.keyClick(shown, Qt.Key.Key_Escape)
         assert not shown.isVisible()
     theme.apply(False)  # o ? na cor da dica, sobre o fundo da aba (a 1a versao vinha num quadrado preto)
