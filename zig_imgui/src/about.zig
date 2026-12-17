@@ -37,7 +37,7 @@ pub fn allowedLink(url: []const u8) ?[:0]const u8 {
 pub const sqlite_version = options.sqlite_version;
 
 // Sobre igual nas 4 (item 18 b), uma linha cada: "MDB2SQL (Zig)", versao, runtime, ferramentas, ODBC, autor,
-/// licenca, links. "Versão 1.5.5 - commit <40 digitos>" (dono 16/12: a data e a hora ficam so na 1a linha, ao lado do
+// licenca, links. "Versão 1.5.5 - commit <40 digitos>" (dono 16/12: a data e a hora ficam so na 1a linha, ao lado do
 // nome); fora do build oficial: "Versão 1.5.5 - dev"
 pub const title_line = titleFor(options.build_time);
 
@@ -430,7 +430,7 @@ test "A46: label line Exact | Contains with help and ?; rules in the empty box; 
     try expectOrder(".select => {", &.{"r.search = app.search;"});
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "select_search") == null);
     try expectOrder("if (out.kind == .export_) {", &.{"if (out.kind == .select or out.kind == .reload) app.pickDone(out.err == null);"});
-    try expectOrder("pub fn restoreApplied(", &.{ "if (reloadQueued(app)) return;", "dbm.screen.reloadFailed(app.shown_limit, app.shown_offset, app.fit_data);", "app.limit = back.limit;", "app.page = back.page;", "if (!app.listsAll() and app.want_select == null) {" });
+    try expectOrder("pub fn restoreApplied(", &.{ "if (reloadQueued(app)) return;", "dbm.screen.reloadFailed(app.shown_limit, app.shown_offset, app.fit_data);", "app.limit = back.limit;", "app.page = back.page;", "app.page_at = app.shown_offset;", "if (!app.listsAll() and app.want_select == null) {" });
     try expectOrder("pub fn pageRows(", &.{"return dbm.screen.rowsFor(app.limit, switch (kind) {"});
     try expectOrder("pub fn takeTable(", &.{ "app.shown_rows = app.slot.req.limit;", "app.shown_limit = app.asked_limit;" });
     try expectOrder(".reload => if (out.err == null) {", &.{ "app.shown_rows = app.slot.req.limit;", "app.shown_limit = app.asked_limit;" });

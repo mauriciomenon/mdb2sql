@@ -105,7 +105,7 @@ pub fn restoreApplied(app: *App) void {
     const back = dbm.screen.reloadFailed(app.shown_limit, app.shown_offset, app.fit_data);
     app.limit = back.limit;
     app.page = back.page;
-    app.page_at = null;
+    app.page_at = app.shown_offset; // a 1a linha da tela exata: depois de ▶ ◀ ela pode nao ser um multiplo das linhas (PR 35)
     app.only_marked = app.shown_only;
     // em Todas as tabelas a caixa e da lista; com outra tabela na fila (revisao 16/12, R4-3), a caixa e do pedido dela
     if (!app.listsAll() and app.want_select == null) {
