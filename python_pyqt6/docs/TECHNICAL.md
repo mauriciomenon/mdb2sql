@@ -98,9 +98,10 @@ also needs `strip_accents(lower(term)) <> ''`: a term made only of an accent mar
 found every row).
 
 Empty Advanced Search box: `TermsHint` (`terms_tab.py`) paints both modes side by side, each in one half of the text
-area, the mode of `terms_options()["match"]` on the left. Each block is the rule and the 2 examples of `examples()`
+area, the mode of `terms_options()["match"]` on the left. Each block is the rule and the 3 examples of `examples()`
 (`dialogs.py`, the data of Rust `grid.js`, also the table of How the search compares; the number row left on 16/12, its
-rule stays there) in 3 aligned columns (term, finds, does not find), in the placeholder color, in a faint frame. Since
+rule stays there; 2 examples until 17/12) in 3 aligned columns; the third example shows only when it fits whole in the
+height of the box (`TermsHint.shown_rows()`, at least `HINT_ROWS_MIN` 2 rows), as the other three (term, finds, does not find), in the placeholder color, in a faint frame. Since
 16/12 (owner: the spacing of the theme, never less to
 fit) the constants of `src/ui/theme.py` are `FIELD_PAD` (3 and 6 px, the padding of the text fields in the QSS, also
 the text inside each frame), `HINT_COLUMN` 12 px between the example columns and `HINT_GAP` 8 px between the frames (as

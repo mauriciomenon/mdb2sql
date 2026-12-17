@@ -170,7 +170,8 @@ as `Loading <table>` in the line under the grid.
   per line; Ctrl+Enter new line" and a circled **?** that opens "How the search compares" (the examples in a table and
   the rules; Close, Enter, Esc and the X close it); the box (type or paste the terms, for example an Excel column; a
   line with spaces is one term; Enter searches, Ctrl+Enter adds a line), which shows while empty the rule of each mode
-  and 2 examples (`term   finds: X, Y   does not find: Z, W`), side by side, the chosen mode at the left; under it
+  and 3 examples (`term   finds: X, Y   does not find: Z, W`; the third only when it fits whole in the height of the
+  box), side by side, the chosen mode at the left; under it
   `<n> input lines` at the left and **Clear** (the terms and the result) and **Search** at the right; the
   result (the summary, with Current table ending in `(only in <table>)` and always in the mode it was searched in,
   `(Exact)` or `(Contains)`, the tables and the grid, then `showing X of Y rows`); **Preferences...** at the left and **Export...** (Excel, CSV, SQLite, DuckDB, as Export > Advanced Search
