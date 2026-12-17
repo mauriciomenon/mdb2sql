@@ -23,11 +23,15 @@ Changes:
 - Columns: each name box is at least 160 px wide and grows with the longest name, the same in the four versions.
 
 Fixes:
+- Python, Go and Zig: a SQLite file with a view over a deleted table opens, as in Rust: the view is listed without a row
+  count and only it shows the error (the whole file did not open).
 - With Rows "Fit to window", ▶ and ◀ right after a window resize no longer skip rows.
 - Advanced Search: a line with only an accent mark is no longer taken as a repeat of a blank line.
 - Go: the "Loading" line of the Advanced Search grid stays during a long load.
 - Python: a blank line before the last line break of the Advanced Search box counts as a line, as in the other versions.
-- Python: the check boxes of Columns are drawn like the ones of the Data grid (the unchecked ones did not show).
+- Python: the check boxes of Columns are drawn like the ones of the Data grid (the unchecked ones did not show), and
+  Columns is only as tall as its list of names (it opened 300 px tall).
+- Python: the Cancel beside the status bar wait sits where the other versions have it.
 - Python: the letters are drawn again by Qt's own engine on Windows (1.5.3 and 1.5.4 used FreeType, with taller,
   stretched letters).
 - Go: the default button of a dialog keeps its border when the window opens without the focus.
