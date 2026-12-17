@@ -181,10 +181,11 @@ export function termsOutcome(terms, hits) {
 // as correcoes das 14h: dois ou mais em encontra e em nao encontra): dados, iguais nos 3 idiomas e nas 4, conferidos no
 // motor (src/backend/terms.rs): [termo, celulas que encontra, celulas que nao encontra]. Dono 16/12 ~14h58: 2 por modo,
 // para caberem no espacamento padrao; a linha do numero saiu (a regra dele fica no "Como a pesquisa compara"). Uma
-// celula { text } seria a de uma coluna de texto
+// celula { text } seria a de uma coluna de texto. Dono 17/12 (mais exemplos, se couber): 3 por modo, o terceiro com um
+// codigo de UTR (U9A), mais estreito que os outros em cada coluna (a largura dos 2 modos lado a lado nao muda)
 export const TERM_EXAMPLES = {
-  whole: [['ABC-123', ['ABC-123', 'abc-123'], ['ABC-1234', 'AB']], ['ação', ['Ação', 'ACAO'], ['reação', 'ações']]],
-  contains: [['ABC', ['ABC-123', 'xabcx'], ['AB-C', 'A BC']], ['ação', ['Reação', 'ACAO 1'], ['aça', 'ações']]],
+  whole: [['ABC-123', ['ABC-123', 'abc-123'], ['ABC-1234', 'AB']], ['ação', ['Ação', 'ACAO'], ['reação', 'ações']], ['U9A', ['U9A', 'u9a'], ['U19A', 'U9A1']]],
+  contains: [['ABC', ['ABC-123', 'xabcx'], ['AB-C', 'A BC']], ['ação', ['Reação', 'ACAO 1'], ['aça', 'ações']], ['U9', ['U9A', 'XU9'], ['U19A', 'U 9']]],
 };
 export const cellsText = (t, cells) => cells.map((c) => (typeof c === 'string' ? c : t('terms.textCell', { cell: c.text }))).join(', ');
 

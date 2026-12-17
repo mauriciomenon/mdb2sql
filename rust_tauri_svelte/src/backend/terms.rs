@@ -240,6 +240,8 @@ mod tests {
             (true, "ação", ["Ação", "ACAO"], ["reação", "ações"]),
             (false, "ABC", ["ABC-123", "xabcx"], ["AB-C", "A BC"]),
             (false, "ação", ["Reação", "ACAO 1"], ["aça", "ações"]),
+            (true, "U9A", ["U9A", "u9a"], ["U19A", "U9A1"]), // dono 17/12: 3 por modo
+            (false, "U9", ["U9A", "XU9"], ["U19A", "U 9"]),
         ];
         for (whole, term, finds, misses) in examples {
             let conn = duckdb::Connection::open_in_memory().unwrap(); // uma pesquisa por conexao, como a tela

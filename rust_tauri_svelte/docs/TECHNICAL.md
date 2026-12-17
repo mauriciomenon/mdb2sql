@@ -157,7 +157,7 @@ e 3 colunas `max-content` com `column-gap: var(--box-pad-x)` (12 px), cortadas p
 `overflow-clip-margin: content-box` (a janela estreita corta o exemplo antes do respiro). O espacamento e o do tema e
 nao diminui para caber (dono 16/12): `fitRules` mede cada moldura inteira e, se uma nao cabe na metade, poe a classe
 `one` e so o modo escolhido aparece. Na janela de 1280 os dois cabem nos 3 idiomas desde que o Exato "nao encontra
-ABC-1234, AB" (com "ABC" o es pedia 465,9 px de 460). Os exemplos, 2 por modo, sao `TERM_EXAMPLES` em `grid.js`.
+ABC-1234, AB" (com "ABC" o es pedia 465,9 px de 460). Os exemplos, 3 por modo desde 17/12 (o terceiro, U9A, mais estreito que os outros em cada coluna), sao `TERM_EXAMPLES` em `grid.js`.
 
 Busca da aba Dados: o placeholder segue o escopo (`search.placeholderAll`, ou `search.placeholderTable` com a tabela
 escolhida, em `DataTab.svelte`). `backTo` (`state.svelte.js`, `{ table, find }`) e gravado por `openFound`; com ele a
