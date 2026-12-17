@@ -295,18 +295,20 @@ class Exporting:
             if done is not None:
                 done()
 
-        self._start_job(tr(title), tr(running, name=out.name), run, finished,
-                        tr("export.cancelled", name=out.name), "export.failed", exporting=out.name)
+        longest = max(self.table_names(), key=len, default="")  # o item mais largo: o nome de tabela mais longo
+        self._start_job(tr(title), tr(running, name=out.name), run, finished, tr("export.cancelled", name=out.name),
+                        "export.failed", exporting=out.name, widest=tr(f"{running}_item", name=out.name, item=longest))
 
     def _start_job(self, title: str, label: str, task: Callable, done: Callable[[object], None], cancelled: str,
-                   failed: str = "status.error", exporting: str = "") -> None:
+                   failed: str = "status.error", exporting: str = "", widest: str = "") -> None:
         """Trabalho longo em thread, com dialogo de progresso e Cancelar. task(report, cancel) devolve o resultado
         entregue a done(); Cancelled (o Cancelar do dialogo) mostra `cancelled`, erro mostra o texto de `failed`.
 
         Enquanto ele roda a janela nao aceita mais nada, menos sair (X, Alt+F4, Ctrl+Q): closeEvent pergunta antes
-        quando e uma exportacao (`exporting` = nome do arquivo)."""
+        quando e uma exportacao (`exporting` = nome do arquivo). `widest`: o texto mais largo do trabalho (a caixa nao muda de
+        tamanho, dono 17/12)."""
         cancel = threading.Event()
-        dialog = ProgressDialog(label, self)
+        dialog = ProgressDialog(label, self, widest)
         dialog.setWindowTitle(title)
         dialog.setMinimumDuration(0)
         dialog.setAutoClose(False)

@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import QAbstractButton, QAbstractScrollArea, QApplication, 
 from shared import i18n
 from shared.display import decide
 from ui import theme
-from ui.dialogs import AboutDialog, ColumnsDialog, DisplayWarning, Preferences, SearchHelp, TermsPreferences
+from ui.dialogs import PROGRESS_WIDTHS, AboutDialog, ColumnsDialog, DisplayWarning, Preferences, ProgressDialog, SearchHelp, TermsPreferences
 from ui.main_window import MainWindow
 from ui.top_bar import CONTROL_HEIGHT
 
@@ -226,6 +226,24 @@ def test_advanced_search_fits_the_1280_window_and_wraps_at_720(qtbot, real_font)
             assert width == 1264 or [(f.left(), f.right()) for f in hint.frames()] == [(0, hint.width() - 1)], (width, hint.frames())
     finally:
         QApplication.setStyle(style)
+
+
+def test_progress_box_keeps_its_size_through_the_job(qtbot, real_font) -> None:
+    # dono 17/12: a caixa de andamento nao muda de tamanho com o nome de cada tabela (nasce no do mais longo), entre o
+    # minimo e o maximo de PROGRESS_WIDTHS
+    win = MainWindow()
+    qtbot.addWidget(win)
+    longest = "TABELA_COM_UM_NOME_BEM_LONGO_PARA_QUEBRAR_A_LINHA_DA_CAIXA_DE_ANDAMENTO"
+    text = lambda name: i18n.tr("terms.progress", done="7", total="12", table=name)  # noqa: E731
+    box = ProgressDialog(text("A"), win, text(longest))
+    qtbot.addWidget(box)
+    box.show()
+    sizes = {(box.width(), box.height())}
+    for name in ("B", longest, "MEDIA_TABELA", "C"):
+        box.setLabelText(text(name))
+        QApplication.processEvents()
+        sizes.add((box.width(), box.height()))
+    assert len(sizes) == 1 and PROGRESS_WIDTHS[0] <= box.width() <= PROGRESS_WIDTHS[1], sizes
 
 
 def test_advanced_search_at_704_fits_without_a_scroll_bar(qtbot, real_font) -> None:

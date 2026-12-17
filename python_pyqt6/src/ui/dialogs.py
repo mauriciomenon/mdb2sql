@@ -254,17 +254,26 @@ def message_margins(box: QMessageBox) -> None:
     box.findChild(QDialogButtonBox).layout().setSpacing(GAP)
 
 
+# a caixa de andamento (dono 17/12: nao muda de tamanho durante o trabalho): no minimo e no maximo 460 e 640 px de texto
+# dentro das bordas, como o Rust (a mais larga quebra a linha)
+PROGRESS_WIDTHS = (502, 682)
+
+
 class ProgressDialog(QProgressDialog):
-    """Progresso com Cancelar (exportar, Salvar, Pesquisa Avancada) com a margem dos outros dialogos.
+    """Progresso com Cancelar (exportar, Salvar, Pesquisa Avancada) com a margem dos outros dialogos. `widest`: o texto
+    mais largo que o trabalho pode mostrar (o nome de tabela mais longo do arquivo); a caixa nasce no tamanho dele e nao
+    muda mais (dono 17/12: ela mudava com o nome de cada tabela).
 
     !T: QProgressDialog places its label, bar and button by hand (no QLayout), with the style margins (11 px) and the
     !T: label at y=0; they are placed again here after its own layout, and sizeHint counts the same parts
     """
 
-    def __init__(self, label: str, parent: QWidget) -> None:
+    def __init__(self, label: str, parent: QWidget, widest: str = "") -> None:
         super().__init__(label, tr("button.cancel"), 0, 0, parent)
+        self.widest = widest or label
         same_size([self.findChild(QPushButton)], every_language("button.cancel"))  # como os outros (decisao 2)
-        self.resize(self.sizeHint())  # ja no tamanho final: o Qt centra na janela ao mostrar e so depois aumentava
+        self.findChild(QLabel).setWordWrap(True)  # o texto mais largo que o maximo quebra a linha
+        self.setFixedSize(self.sizeHint())  # ja no tamanho final e fixo: o setLabelText do Qt so o aumentava
 
     def _parts(self) -> tuple[QLabel, QProgressBar, QPushButton]:
         return self.findChild(QLabel), self.findChild(QProgressBar), self.findChild(QPushButton)
@@ -273,8 +282,12 @@ class ProgressDialog(QProgressDialog):
         label, bar, button = self._parts()
         if label is None or bar is None or button is None:
             return super().sizeHint()
-        height = label.sizeHint().height() + bar.sizeHint().height() + button.height() + 2 * MARGIN + 2 * GAP
-        return QSize(max(300, label.sizeHint().width(), button.width()) + 2 * MARGIN, height)
+        metrics, texts = label.fontMetrics(), (label.text(), self.widest)
+        low, high = PROGRESS_WIDTHS
+        width = min(max(low, button.width() + 2 * MARGIN, *(metrics.horizontalAdvance(t) + 2 * MARGIN for t in texts)), high)
+        flags = Qt.AlignmentFlag.AlignLeft.value | Qt.TextFlag.TextWordWrap.value  # PyQt6: enums de tipos diferentes so somam em int
+        text_h = max(metrics.boundingRect(QRect(0, 0, width - 2 * MARGIN, high), flags, t).height() for t in texts)
+        return QSize(width, text_h + bar.sizeHint().height() + button.height() + 2 * MARGIN + 2 * GAP)
 
     def _place(self) -> None:
         label, bar, button = self._parts()

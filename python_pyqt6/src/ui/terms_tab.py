@@ -365,10 +365,11 @@ class TermsTab:
                 "terms.progress", done=num(done + 1), total=num(total), table=table) if table else "")
 
         # cancelada: o aviso "Pesquisa cancelada" na barra (decisao 9, igual nas 4)
+        widest = tr("terms.progress", done=num(len(tables)), total=num(len(tables)), table=max(tables, key=len))  # caixa fixa
         self._start_job(tr("terms.run"), tr("terms.progress", done=num(1), total=num(len(tables)), table=tables[0]),
                         lambda report, cancel: {**search_terms(manager, terms, contains, tables, progress(report), cancel),
                                                 "only": only},
-                        self._on_terms_done, tr("terms.cancelled"))
+                        self._on_terms_done, tr("terms.cancelled"), widest=widest)
 
     def _on_terms_done(self, result: object) -> None:
         self.terms_result = result  # type: ignore[assignment]
