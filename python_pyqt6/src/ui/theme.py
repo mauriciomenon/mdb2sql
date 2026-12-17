@@ -83,6 +83,9 @@ QTabBar::tab:selected {{ border-bottom-color: {mark}; }} QDialog QTabBar::tab {{
 QTreeView, QTableView, QListView {{ background: {list}; alternate-background-color: {row_alt};
   border: 1px solid {border}; border-radius: {radius}px; gridline-color: {line}; selection-background-color: {accent};
   selection-color: {accent_text}; }}
+/* dono 17/12: a lista e a grade da Pesquisa Avancada numa moldura so, a borda das caixas de texto, e a linha tenue entre elas */
+ResultArea {{ background: {list}; border: 1px solid {control_border}; border-radius: {radius}px; }} ResultArea::handle {{ background: {border}; }}
+ResultArea > QListView, ResultArea > QTableView {{ border: none; border-radius: 0; }}
 QTreeView::item {{ padding: 4px 4px; border-bottom: 1px solid {line}; border-right: 1px solid {line}; }}
 QTableView::item:selected {{ background: {accent}; color: {accent_text}; }}
 QCheckBox::indicator, QRadioButton::indicator, QTableView::indicator, QListView::indicator {{ width: 13px; height: 13px; }} QTableView::item {{ padding: 0 {cell_x}px; }}

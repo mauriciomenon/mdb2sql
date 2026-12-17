@@ -68,6 +68,11 @@ def test_controls_menu_focus_pair_and_text_of_the_standard(qtbot, window: MainWi
     assert first.width() + last.width() == sum(b.fontMetrics().horizontalAdvance(b.text()) for b in (first, last)) + 4 * theme.BUTTON_PAD + 3
     assert window.table_list.accessibleDescription() == "Table Rows"
     assert not {"Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+T", "Ctrl+L", "Ctrl+Shift+C"} & {a.shortcut().toString() for a in window.findChildren(QAction)}
+    # dono 17/12: a lista e a grade da Pesquisa Avancada numa moldura so (a borda das caixas de texto), a linha tenue entre elas
+    window.tabs.setCurrentWidget(window.terms_page)
+    QApplication.processEvents()
+    shot, mid, line = window.terms_results.grab().toImage(), window.terms_results.height() // 2, window.terms_found.geometry().right() + 1
+    assert [w.frameWidth() for w in (window.terms_found, window.terms_table)] + [shot.pixelColor(0, mid).name(), shot.pixelColor(line, mid).name()] == [0, 0, colors["control_border"], colors["border"]]
     _select_table(qtbot, window, "people")
     window.tabs.setCurrentWidget(window.schema_table)
     for view in (window.data_table, window.schema_table, window.sql_table, window.terms_table):

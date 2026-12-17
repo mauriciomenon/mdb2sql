@@ -633,10 +633,11 @@ def test_terms_label_and_background_text(window: MainWindow) -> None:
     boxes = [window.terms_edit, window.terms_results, window.not_found_edit]
     QApplication.processEvents()
     before = [b.height() for b in boxes]
-    # dono 13/12: antes de pesquisar a lista e a grade aparecem vazias, com a moldura, como as outras duas caixas (as 4)
-    assert [(w.isVisible(), w.frameShape() != w.Shape.NoFrame) for w in (window.terms_found, window.terms_table)] == [(True, True)] * 2
-    # 1.5.3: a lista com 220 px e 8 px ate a grade, como Go, Rust e Zig
-    assert (window.terms_found.width(), window.terms_table.x() - window.terms_found.geometry().right() - 1) == (220, 8)
+    # dono 13/12: antes de pesquisar a lista e a grade aparecem vazias; dono 17/12: numa moldura so, a borda das caixas de
+    # texto, e a linha tenue de 1 px entre elas (as cores, com a folha do tema: test_safeguards), as 4
+    assert [(w.isVisible(), w.parent() is window.terms_results) for w in (window.terms_found, window.terms_table)] + [window.terms_results.handleWidth()] == [(True, True)] * 2 + [1]
+    # 1.5.3: a lista com 220 px com a linha a direita, a grade colada na linha, como Go, Rust e Zig; o titulo antes de pesquisar
+    assert (window.terms_found.width() + 1, window.terms_table.x() - window.terms_found.geometry().right() - 1, window.terms_summary.text()) == (220, 1, "Found (0)")
     # dono 13/12: so a caixa dos termos e de entrada; os nao encontrados vazios sem cursor de texto nem clique, como os encontrados
     nf = window.not_found_edit
     assert (nf.focusPolicy(), nf.textInteractionFlags(), nf.viewport().cursor().shape()) == (Qt.FocusPolicy.NoFocus, Qt.TextInteractionFlag.NoTextInteraction, Qt.CursorShape.ArrowCursor)
@@ -1023,12 +1024,12 @@ def test_terms_summary_ends_with_the_mode_of_its_search(qtbot, window: MainWindo
         return window.terms_summary.text()
 
     window.terms_edit.setPlainText("Ana\nbru")
-    assert run() == "1 of 2 terms found: 1 row in 1 table (Exact)"
+    assert run() == "Found (1 of 2 terms): 1 row in 1 table (Exact)"
     window.match_buttons[1].click()
     assert window.terms_summary.text().endswith("(Exact)")
-    assert run() == "2 of 2 terms found: 2 rows in 1 table (Contains)"
+    assert run() == "Found (2 of 2 terms): 2 rows in 1 table (Contains)"
     window.terms_scope_actions["table"].setChecked(True)
-    assert run() == "0 of 2 terms found: 0 rows in 0 tables (only in empty_table) (Contains)"
+    assert run() == "Found (0 of 2 terms): 0 rows in 0 tables (only in empty_table) (Contains)"
 
 
 def test_settings_preferences_save_the_defaults_and_apply_them(qtbot, window: MainWindow) -> None:
@@ -1230,7 +1231,7 @@ def test_theme_uses_the_fixed_colors_of_the_four_versions(qapp, qtbot) -> None:
         assert f"border-bottom: 1px solid {line}; border-right: 1px solid {line};" in sheet
         assert f"QTableView::item:selected {{ background: {fill}; color: {fill_text}; }}" in sheet  # C5: celula cheia
         assert f"checked {{ background: {fill}; color: {fill_text}; border-color: {fill}; }}" in sheet
-        assert f"hover {{ border-color: {mark}; }}" in sheet and sheet.count(f"border: 1px solid {control};") == 3  # botao, caixa e a lista Linhas (17/12: a do Rust)
+        assert f"hover {{ border-color: {mark}; }}" in sheet and sheet.count(f"border: 1px solid {control};") == 4  # botao, caixa, a lista Linhas (17/12: a do Rust) e a moldura dos encontrados (17/12)
     qtbot.addWidget(win := MainWindow())  # dono 10/12: com a folha o menu, a lista, as grades e a barra iam a 9 pt
     win.show()
     assert {w.font().pointSizeF() for w in (win.menuBar(), win.table_list, win.data_table, win.statusBar())} == {theme.FONTS["font"]}
@@ -2131,7 +2132,7 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
 
     # cada linha achada conta uma vez (a 242 achada por u9a e por turbina cgi: uma linha so)
     assert [win.terms_found.item(i).text() for i in range(win.terms_found.count())] == ["other (1)", "pts (3)"]
-    assert win.terms_summary.text() == "2 of 3 terms found: 4 rows in 2 tables (Exact)"
+    assert win.terms_summary.text() == "Found (2 of 3 terms): 4 rows in 2 tables (Exact)"
     assert win.not_found_title.text() == "Not found (1)" and win.not_found_edit.toPlainText() == "PNTNAM"
     assert win.not_found_edit.focusPolicy() == Qt.FocusPolicy.StrongFocus  # com dados: selecionavel e copiavel (dono 13/12)
     assert win.terms_found.currentRow() == 0 and win.terms_model.columns == ["txt"]  # a primeira escolhida
@@ -2208,7 +2209,7 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
     win.terms_edit.setPlainText("cgs")
     win.run_terms_action.trigger()
     qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and win.terms_result is not None, timeout=30000)
-    assert win.terms_summary.text() == "1 of 1 term found: 2 rows in 1 table (Contains)"
+    assert win.terms_summary.text() == "Found (1 of 1 term): 2 rows in 1 table (Contains)"
     assert win.not_found_title.text() == "Not found (0)" and win.not_found_edit.toPlainText() == ""
     # outro arquivo: o resultado sai, a lista colada fica
     win.open_database(db_file)
@@ -2265,12 +2266,12 @@ def test_advanced_search_starts_in_all_tables_whatever_the_data_tab_scope(qtbot,
     win.terms_run_button.click()
     qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and win.terms_result is not None, timeout=30000)
     assert [(t, sum(c.values())) for t, c in win.terms_result["hits"]] == [("soeqid", 2), ("sostat", 2)]
-    assert win.terms_summary.text() == "2 of 2 terms found: 4 rows in 2 tables (Exact)"
+    assert win.terms_summary.text() == "Found (2 of 2 terms): 4 rows in 2 tables (Exact)"
     # Tabela atual: o resumo diz onde pesquisou
     win.terms_scope_actions["table"].trigger()
     win.terms_run_button.click()
     qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and win.terms_result is not None, timeout=30000)
-    assert win.terms_summary.text() == "0 of 2 terms found: 0 rows in 0 tables (only in accu) (Exact)"
+    assert win.terms_summary.text() == "Found (0 of 2 terms): 0 rows in 0 tables (only in accu) (Exact)"
 
 
 def test_export_of_a_subset_asks_whole_table_or_found_rows(qtbot, window: MainWindow, people_db: Path, monkeypatch) -> None:

@@ -28,6 +28,8 @@ BOX_MIN = 80
 # px: da linha embaixo das abas ao rotulo (o --terms-top do Go), embaixo da aba (o vao minimo ate a barra de baixo, como Go e
 # Rust: eram 8, e a aba rolava 4 px a 720 no Contem) e entre as partes dela (o gap do Go e Rust)
 TERMS_TOP, TERMS_BOTTOM, TERMS_GAP = 14, theme.TIGHT, 6
+# px: a lista dos encontrados com a linha a direita dela (1.5.3, as 4) e essa linha entre a lista e a grade (dono 17/12)
+FOUND_LIST, RESULT_LINE = 220, 1
 
 
 def at_right(*widgets: QWidget) -> QWidget:
@@ -216,8 +218,10 @@ class TermsTab:
         results.addWidget(self.terms_found)
         results.addWidget(self.terms_table)
         results.setStretchFactor(1, 1)
-        results.setSizes([220, 900])  # 1.5.3: a lista dos encontrados com 220 px e 8 px ate a grade, como Go, Rust e Zig
-        results.setHandleWidth(8)
+        # dono 17/12: a lista e a grade numa moldura so (theme.SHEET, ResultArea), a linha tenue entre elas e o divisor de
+        # 1 px (o Qt pega 5 px em volta); a lista com 220 px com a linha, como Go, Rust e Zig
+        results.setSizes([FOUND_LIST - RESULT_LINE, 900])
+        results.setHandleWidth(RESULT_LINE)
         for label in (self.terms_summary, self.terms_info):
             label.setWordWrap(True)  # janela estreita: quebra a linha, nada cortado (como a aba Dados)
         self.limit_combo.currentIndexChanged.connect(lambda _index: self._show_term_table(self._term_table()))
@@ -386,8 +390,8 @@ class TermsTab:
 
     def _show_terms_summary(self) -> None:
         result = self.terms_result
-        if result is None:
-            self.terms_summary.clear()
+        if result is None:  # dono 17/12: o titulo "Encontrados (0)" antes, como "Nao encontrados (0)"
+            self.terms_summary.setText(tr("terms.found_title", count=num(0)))
             self.not_found_title.setText(tr("terms.not_found", count=num(0)))
             self.not_found_copy.setEnabled(False)
             return
