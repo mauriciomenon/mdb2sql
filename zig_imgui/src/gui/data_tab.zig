@@ -174,7 +174,6 @@ pub fn drawData(app: *App) void {
     ig.igPushTextWrapPos(ig.igGetCursorPosX() + wrap_w);
     textSlice(count_line);
     ig.igPopTextWrapPos();
-    const last_page = if (listed == 0) 0 else (listed - 1) / app.shown_rows;
     // dono 09/12: "So as marcadas" e as paginas fixas na direita (nao andam com o texto), como nas outras 3
     if (n_marked > 0) {
         ig.igSameLine(0, -1);
@@ -187,19 +186,15 @@ pub fn drawData(app: *App) void {
     }
     ig.igSameLine(0, -1);
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (pager_w - gap)));
-    ig.igBeginDisabled(app.page == 0 or app.only_marked);
-    if (widgets.sizedButton(prev_l, arrow_w, false)) {
-        app.page -= 1;
-        app.want_reload = true;
-    }
+    // ◀ ▶ pela pagina da tela (a 1a linha e as linhas dela): a de ◀ ▶ logo depois de um resize em Ajustar a janela nao
+    // comeca num multiplo das linhas dela (PR 35)
+    ig.igBeginDisabled(app.shown_offset == 0 or app.only_marked);
+    if (widgets.sizedButton(prev_l, arrow_w, false)) app.turnPage(false);
     itemTooltip(tr("page_prev"));
     ig.igEndDisabled();
     ig.igSameLine(0, px(style.tight));
-    ig.igBeginDisabled(app.page >= last_page or app.only_marked);
-    if (widgets.sizedButton(next_l, arrow_w, false)) {
-        app.page += 1;
-        app.want_reload = true;
-    }
+    ig.igBeginDisabled(app.shown_offset + app.shown_rows >= listed or app.only_marked);
+    if (widgets.sizedButton(next_l, arrow_w, false)) app.turnPage(true);
     itemTooltip(tr("page_next"));
     ig.igEndDisabled();
     // pedidos da grade (caixas de marcar) e do menu da celula
@@ -223,14 +218,15 @@ pub fn drawData(app: *App) void {
     sel.want_clear = false;
 }
 
-// Linhas: o rotulo `rows_l` e a caixa da escolha `value`, da largura da escolha mais longa (1000 ou Ajustar a janela,
-// 1.5.4), como a lista das outras 3. O mesmo controle na aba Dados e em Preferencias > Geral (dono 16/12: as 5 opcoes
-// em lista passavam da janela de 800). Devolve a escolha nova (null: nenhuma); `open` recebe se a lista esta aberta (nas
-// Preferencias o Enter dela escolhe, nao e o OK)
+// A largura da caixa de Linhas: a da escolha mais longa (1000 ou Ajustar a janela, 1.5.4) com a seta, como a lista das
+// outras 3
 pub fn rowsComboWidth() f32 {
     return @max(textWidth("0000"), textWidth(tr("rows_fit"))) + ig.igGetFrameHeight() + 2 * ig.igGetStyle().*.FramePadding.x;
 }
 
+// Linhas: o rotulo `rows_l` e a caixa da escolha `value`, da largura rowsComboWidth. O mesmo controle na aba Dados e em
+// Preferencias > Geral (dono 16/12: as 5 opcoes em lista passavam da janela de 800). Devolve a escolha nova (null:
+// nenhuma); `open` recebe se a lista esta aberta (nas Preferencias o Enter dela escolhe, nao e o OK)
 pub fn rowsCombo(rows_l: [:0]const u8, value: u32, open: ?*bool) ?u32 {
     const st = ig.igGetStyle();
     ig.igAlignTextToFramePadding();

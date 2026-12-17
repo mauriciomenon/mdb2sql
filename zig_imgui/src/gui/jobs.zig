@@ -69,6 +69,7 @@ pub fn start(app: *App, kind: worker.Kind) void {
         .select => {
             r.table = app.want_select orelse return;
             app.page = 0; // outra tabela: pagina 1
+            app.page_at = null;
             // dono 16/12 (A46 secao 8): o termo da caixa vale para a tabela nova, da lista de tabelas ou da de Todas as
             // tabelas, como Python e Go (antes so a escolha na lista de Todas as tabelas o levava)
             r.search = app.search;
@@ -87,7 +88,7 @@ pub fn start(app: *App, kind: worker.Kind) void {
             r.key = app.data_key;
             r.marks = app.marksOf(r.table);
             r.only_marked = app.only_marked and r.marks.len > 0;
-            r.offset = app.page * r.limit;
+            r.offset = app.page_at orelse app.page * r.limit; // ◀ ▶: a linha que a seta pediu (turnPage)
         },
         .sql => r.sql = app.sql,
         .export_ => {}, // preenchido em startExport
@@ -129,6 +130,7 @@ pub fn apply(app: *App, result: worker.Out) void {
                 if (out.reattached) app.clearTerms();
             } else {
                 app.page = 0; // so quando a abertura troca o arquivo (antes no pedido: o anterior mantido voltava a pagina)
+                app.page_at = null;
                 app.dropConverted(); // o convertido do anterior (o ATTACH dele saiu na troca, db.attachAs)
                 app.clearTable();
                 app.clearResult();
@@ -240,10 +242,12 @@ pub fn apply(app: *App, result: worker.Out) void {
             app.total = out.total;
             app.applied_search = app.slot.req.search;
             app.keepApplied(app.slot.req.sort_col, app.slot.req.sort_desc);
-            // a pagina passou do fim (linhas que sairam dela foram marcadas): a ultima que existe
+            // a pagina passou do fim (linhas que sairam dela foram marcadas): a ultima que existe. Pela 1a linha da tela: a
+            // pagina de ◀ ▶ (page_at) pode nao comecar num multiplo das linhas dela (PR 35)
             const listed = app.total -| app.marked_top;
-            if (app.page > 0 and !app.only_marked and app.page * app.shown_rows >= listed) {
+            if (app.shown_offset > 0 and !app.only_marked and app.shown_offset >= listed) {
                 app.page = if (listed == 0) 0 else (listed - 1) / app.shown_rows;
+                app.page_at = null;
                 app.want_reload = true;
             }
         } else app.restoreApplied(), // falhou ou foi cancelada: os controles voltam as linhas da tela (PR 35)

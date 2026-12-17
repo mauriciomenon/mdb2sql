@@ -193,7 +193,7 @@ pub const export_found_one = "Só a {d} linha encontrada";
 
 // Sobre
 pub const about_title = "Sobre o mdb2sql";
-pub const about_version = "Versão {s} - commit {s} - {s}";
+pub const about_version = "Versão {s} - commit {s}";
 pub const about_version_dev = "Versão {s} - dev";
 pub const about_tools = "Ferramentas: SQLite {s}, DuckDB {s}, mdbtools {s}";
 pub const about_odbc = "Suporte ao driver ODBC, caso instalado.";

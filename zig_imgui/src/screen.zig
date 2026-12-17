@@ -268,6 +268,14 @@ pub fn reloadFailed(shown_limit: u32, shown_offset: u64, fit: u32) Restored {
     return .{ .limit = shown_limit, .page = shown_offset / rowsFor(shown_limit, fit) };
 }
 
+// !T: ◀ ▶ of the Data tab (PR 35, the 4 stacks): the first row of the page next to the one on screen (`first`, with
+// `first_rows` rows), the new page with the `rows` of its request: ▶ starts right after the last row on screen and ◀ ends
+// right before the first one, never before row 1. The page number times `rows` skipped rows right after a resize in Fit
+// to window, before its reload (the rows measured now against the rows on screen).
+pub fn turnPage(first: u64, first_rows: u32, rows: u32, forward: bool) u64 {
+    return if (forward) first + first_rows else first -| rows;
+}
+
 // !T: The way back to the All tables list (request 100, owner 16/12): it lasts while the table opened from that list is
 // the one the Data tab shows or asks for, in Current table, with the term of the list in the box; another term, scope or
 // table takes it away for good (another file, F5 and Close too, in the drawing code).
@@ -824,6 +832,17 @@ test "OC-2 (review 16/12, cubic 4950205935): a failed reload after another Rows 
     try t.expectEqual(@as(u32, 30), rowsFor(dbm.query.fit_rows, 30));
     try t.expectEqual(@as(u32, 100), rowsFor(dbm.query.fit_rows, 0)); // nunca medida
     try t.expectEqual(@as(u32, 500), rowsFor(500, 30)); // a escolha fixa nao olha a medida
+}
+
+test "PR 35: the pages turn from the page on screen, no row skipped right after a resize in Fit to window" {
+    // 7 linhas na tela a partir da 1a e a grade maior (12 agora): ▶ comeca na 8a (a pagina 1 x 12 comecava na 13a)
+    try t.expectEqual(@as(u64, 7), turnPage(0, 7, 12, true));
+    // 12 linhas a partir da 25a e a grade menor (5 agora): ◀ termina na 24a (a pagina 1 x 5 mostrava a 6a a 10a)
+    try t.expectEqual(@as(u64, 19), turnPage(24, 12, 5, false));
+    // nunca antes da 1a linha; sem resize, a pagina seguinte e a anterior de sempre
+    try t.expectEqual(@as(u64, 0), turnPage(5, 7, 12, false));
+    try t.expectEqual(@as(u64, 200), turnPage(100, 100, 100, true));
+    try t.expectEqual(@as(u64, 0), turnPage(100, 100, 100, false));
 }
 
 test "request 100: the way back to the All tables list lasts only with that table, in Current table, with the term of the list" {

@@ -520,11 +520,12 @@ fn exec(db: *Db, gpa: Allocator, sql: *std.ArrayList(u8)) !void {
 
 // O repetido pela regra da comparacao, em todo o Unicode (strip_accents do motor), como Python, Go e Rust: o parse
 // (e a contagem ao vivo da caixa) so tira os acentos do Latin. Sobra o primeiro de cada chave, na ordem colada, e a
-// tabela dos termos e refeita com os indices novos (os acertos voltam pelo indice em res.terms).
+// tabela dos termos e refeita com os indices novos (os acertos voltam pelo indice em res.terms). A chave vazia (so
+// marcas de acento) fica o proprio termo: nao e a linha em branco (PR 35, como o foldKey do parse)
 fn dropRepeated(db: *Db, a: Allocator, res: *Result) !void {
     if (res.terms.len < 2) return;
     var kept = try db.runMax("SELECT ord FROM " ++ terms_table ++ " t WHERE NOT EXISTS (SELECT 1 FROM " ++ terms_table ++
-        " o WHERE o.ord < t.ord AND o.k = t.k) ORDER BY ord", &.{}, std.math.maxInt(usize));
+        " o WHERE o.ord < t.ord AND coalesce(nullif(o.k, ''), o.term) = coalesce(nullif(t.k, ''), t.term)) ORDER BY ord", &.{}, std.math.maxInt(usize));
     defer kept.deinit();
     if (kept.rows.len == res.terms.len) return;
     const terms = try a.alloc([]const u8, kept.rows.len);
@@ -643,6 +644,29 @@ test "preferences: blank lines and lines with only a dash" {
     try t.expectEqual(1, greek.repeated);
     try t.expectEqual(1, greek.found);
     try t.expectEqual(1, greek.rows);
+}
+
+// PR 35 (item C de 16/12 22h3x): uma linha so com uma marca de acento solta (U+0301) e a linha em branco mantida davam a
+// mesma chave no motor ("": o strip_accents tira a marca) e a em branco saia como repetida: a chave vazia fica o proprio
+// termo. Os 2 termos, nenhum repetido; o vazio acha as 2 celulas vazias (Contem), o de acento nada
+test "a line with only a lone accent mark does not drop the kept blank line" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b1: [256]u8 = undefined;
+    const duck = dbm.tmpPath(&b1, &tmp, "accent.duckdb");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.open(duck, false);
+    try db.exec("CREATE TABLE b AS SELECT * FROM (VALUES (1, ''), (2, '  '), (3, 'x')) v(id, txt)");
+    try db.open(":memory:", false);
+    try db.openReadOnly(duck);
+    var p: Progress = .{};
+    var res = try search(&db, t.allocator, "\u{301}\n\n", .contains, null, .{ .blank = false, .dash = false }, &p);
+    defer res.deinit();
+    try t.expectEqual(2, res.terms.len);
+    try t.expectEqual(0, res.repeated);
+    try t.expectEqual(1, res.found);
+    try t.expectEqual(2, res.rows);
 }
 
 const sample_ddl = [_][:0]const u8{

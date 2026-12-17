@@ -136,6 +136,9 @@ pub const App = struct {
     asked_limit: u32 = query.default_limit,
     terms_rows: u32 = query.default_limit, // as pedidas pela grade da Pesquisa Avancada na tela
     page: u64 = 0, // pagina da aba Dados (0 = a primeira); as marcadas ficam fora dela, no topo
+    // ◀ ▶ (state.turnPage): a 1a linha da pagina pedida, ao lado da da tela; null: page x as linhas do pedido. Outra
+    // pagina pedida (pagina 1, Ajustar a janela, a recarga que falha, outra tabela ou arquivo, a ultima que existe) a tira
+    page_at: ?u64 = null,
     total: u64 = 0,
     // busca que vale para as linhas na tela (a caixa de busca pode ter texto ainda nao aplicado)
     applied_search: [256:0]u8 = @splat(0),
@@ -349,6 +352,7 @@ pub const App = struct {
     pub const clearTable = state.clearTable;
     pub const clearGlobal = state.clearGlobal;
     pub const reloadFirstPage = state.reloadFirstPage;
+    pub const turnPage = state.turnPage;
     pub const setLimit = state.setLimit;
     pub const pageRows = state.pageRows;
     pub const fitSeen = state.fitSeen;

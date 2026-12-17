@@ -105,6 +105,7 @@ pub fn restoreApplied(app: *App) void {
     const back = dbm.screen.reloadFailed(app.shown_limit, app.shown_offset, app.fit_data);
     app.limit = back.limit;
     app.page = back.page;
+    app.page_at = null;
     app.only_marked = app.shown_only;
     // em Todas as tabelas a caixa e da lista; com outra tabela na fila (revisao 16/12, R4-3), a caixa e do pedido dela
     if (!app.listsAll() and app.want_select == null) {
@@ -247,6 +248,15 @@ pub fn clearGlobal(app: *App) void {
 // A grade da aba Dados de novo, da pagina 1: a busca, os filtros, a ordenacao, Linhas ou So as marcadas mudou
 pub fn reloadFirstPage(app: *App) void {
     app.page = 0;
+    app.page_at = null;
+    app.want_reload = true;
+}
+
+// ◀ ▶ da aba Dados: a pagina ao lado da da tela, nenhuma linha pulada logo depois de um resize em Ajustar a janela
+// (dbm.screen.turnPage; PR 35, como as outras 3); a 1a linha dela fica em page_at ate outra pagina ser pedida
+pub fn turnPage(app: *App, forward: bool) void {
+    app.page_at = dbm.screen.turnPage(app.shown_offset, app.shown_rows, app.pageRows(.reload), forward);
+    app.page = if (forward) app.page + 1 else app.page -| 1;
     app.want_reload = true;
 }
 
@@ -282,6 +292,7 @@ pub fn fitToWindow(app: *App) void {
     if (app.limit != query.fit_rows) return;
     if (app.data != null and app.fit_data > 0 and app.fit_data != app.shown_rows and app.tableWanted() == app.selected) {
         app.page = app.shown_offset / app.fit_data;
+        app.page_at = null;
         app.want_reload = true;
     }
     if (app.terms_grid != null and app.fit_terms > 0 and app.fit_terms != app.terms_rows) app.want_terms_page = app.termsHitWanted();

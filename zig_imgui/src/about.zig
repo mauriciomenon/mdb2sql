@@ -37,7 +37,8 @@ pub fn allowedLink(url: []const u8) ?[:0]const u8 {
 pub const sqlite_version = options.sqlite_version;
 
 // Sobre igual nas 4 (item 18 b), uma linha cada: "MDB2SQL (Zig)", versao, runtime, ferramentas, ODBC, autor,
-// licenca, links. "Versão 1.5.4 - commit <40 digitos> - 2026-11-26"; fora do build oficial: "Versão 1.5.4 - dev"
+/// licenca, links. "Versão 1.5.4 - commit <40 digitos>" (dono 16/12: a data e a hora ficam so na 1a linha, ao lado do
+// nome); fora do build oficial: "Versão 1.5.4 - dev"
 pub const title_line = titleFor(options.build_time);
 
 // 1.5.4 (dono 15/12): a hora do build ao lado do nome, para saber qual exe abriu ("MDB2SQL (Zig) - 2026-12-15T14:33");
@@ -51,9 +52,9 @@ test "About: the build time beside the name, only in the official build" {
     try std.testing.expectEqualStrings("MDB2SQL (Zig)", titleFor(""));
 }
 
-pub fn versionText(buf: []u8, commit: []const u8, date: []const u8) []const u8 {
+pub fn versionText(buf: []u8, commit: []const u8) []const u8 {
     if (commit.len == 0) return i18n.fmt(buf, "about_version_dev", .{version});
-    return i18n.fmt(buf, "about_version", .{ version, commit, date });
+    return i18n.fmt(buf, "about_version", .{ version, commit });
 }
 
 // "Zig 0.17.1, Dear ImGui 1.93.0, GLFW 3.4.0, OpenGL 3.3": Dear ImGui e GLFW lidos pela UI em execucao
@@ -69,10 +70,10 @@ pub fn toolsText(buf: []u8, duckdb: []const u8) []const u8 {
 // !T: The About lines (item 18 b), the same in the 4 versions and in this order, technical text only: name, version
 // with the full commit (or dev), runtime, tools, ODBC (on every system, as the other 3), author, license. The GitHub /
 // GitLab links come after, on their own line. `imgui`, `glfw`: read from the running UI; `duckdb`: from the library.
-pub fn linesFor(bufs: *[4][200]u8, build_commit: []const u8, date: []const u8, imgui: []const u8, glfw: [3]c_int, duckdb: []const u8) [7][]const u8 {
+pub fn linesFor(bufs: *[4][200]u8, build_commit: []const u8, imgui: []const u8, glfw: [3]c_int, duckdb: []const u8) [7][]const u8 {
     return .{
         title_line,
-        versionText(&bufs[0], build_commit, date),
+        versionText(&bufs[0], build_commit),
         runtimeText(&bufs[1], imgui, glfw),
         toolsText(&bufs[2], duckdb),
         i18n.tr("about_odbc"),
@@ -81,9 +82,9 @@ pub fn linesFor(bufs: *[4][200]u8, build_commit: []const u8, date: []const u8, i
     };
 }
 
-// As linhas deste exe: o commit e a data do build oficial (build options; fora dele, "dev")
+// As linhas deste exe: o commit do build oficial (build options; fora dele, "dev")
 pub fn linesNow(bufs: *[4][200]u8, imgui: []const u8, glfw: [3]c_int, duckdb: []const u8) [7][]const u8 {
-    return linesFor(bufs, options.commit, options.build_date, imgui, glfw, duckdb);
+    return linesFor(bufs, options.commit, imgui, glfw, duckdb);
 }
 
 // !T: The app icon in the About, as Python (AboutDialog): 72 x 72 px at the left, top aligned, 16 px to the text, at
@@ -129,9 +130,9 @@ test "item 18 b: About lines: version with the full commit (or dev), runtime, to
     defer i18n.lang = .en;
     i18n.lang = .pt_br;
     var bb: [160]u8 = undefined;
-    try std.testing.expectEqualStrings("Versão " ++ version ++ " - dev", versionText(&bb, "", ""));
+    try std.testing.expectEqualStrings("Versão " ++ version ++ " - dev", versionText(&bb, ""));
     const c40 = "5faa7b68d93a7e8eef8215a694be2857e4b720c3"; // 40 digitos
-    try std.testing.expectEqualStrings("Versão " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-26", versionText(&bb, c40, "2026-11-26"));
+    try std.testing.expectEqualStrings("Versão " ++ version ++ " - commit " ++ c40, versionText(&bb, c40)); // sem a data: ela fica na 1a linha (dono 16/12)
     try std.testing.expectEqualStrings("Ferramentas: SQLite " ++ sqlite_version ++ ", DuckDB 2.0.0, mdbtools " ++ mdbtools_version, toolsText(&bb, "v2.0.0"));
     try std.testing.expectEqualStrings("Suporte ao driver ODBC, caso instalado.", i18n.tr("about_odbc"));
     try std.testing.expectEqualStrings("Licença: GPLv2", i18n.tr("about_license_line"));
@@ -159,18 +160,18 @@ test "item 18 b: the About shows these 7 lines in this order in the 3 languages,
     // a 1a linha comeca pelo nome; a hora do build depois dele e testada acima (titleFor): zig build test
     // -Dbuild_time=... tambem passa (revisao 15/12; a 1a linha comparada com ela mesma nao provava nada, revisao 16/12)
     const cases = [_]struct { lang: i18n.Lang, want: [7][]const u8 }{
-        .{ .lang = .en, .want = .{ "MDB2SQL (Zig)", "Version " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Tools: " ++ tools, "ODBC driver support, if installed.", "Author: Mauricio Menon", "License: GPLv2" } },
-        .{ .lang = .pt_br, .want = .{ "MDB2SQL (Zig)", "Versão " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Ferramentas: " ++ tools, "Suporte ao driver ODBC, caso instalado.", "Autor: Mauricio Menon", "Licença: GPLv2" } },
-        .{ .lang = .es, .want = .{ "MDB2SQL (Zig)", "Versión " ++ version ++ " - commit " ++ c40 ++ " - 2026-11-30", runtime, "Herramientas: " ++ tools, "Soporte del controlador ODBC, si está instalado.", "Autor: Mauricio Menon", "Licencia: GPLv2" } },
+        .{ .lang = .en, .want = .{ "MDB2SQL (Zig)", "Version " ++ version ++ " - commit " ++ c40, runtime, "Tools: " ++ tools, "ODBC driver support, if installed.", "Author: Mauricio Menon", "License: GPLv2" } },
+        .{ .lang = .pt_br, .want = .{ "MDB2SQL (Zig)", "Versão " ++ version ++ " - commit " ++ c40, runtime, "Ferramentas: " ++ tools, "Suporte ao driver ODBC, caso instalado.", "Autor: Mauricio Menon", "Licença: GPLv2" } },
+        .{ .lang = .es, .want = .{ "MDB2SQL (Zig)", "Versión " ++ version ++ " - commit " ++ c40, runtime, "Herramientas: " ++ tools, "Soporte del controlador ODBC, si está instalado.", "Autor: Mauricio Menon", "Licencia: GPLv2" } },
     };
     for (cases) |c| {
         i18n.lang = c.lang;
-        const got = linesFor(&bufs, c40, "2026-11-30", "1.93.0", .{ 3, 4, 0 }, "v2.0.0");
+        const got = linesFor(&bufs, c40, "1.93.0", .{ 3, 4, 0 }, "v2.0.0");
         for (c.want, got, 0..) |w, g, i| if (i == 0) try std.testing.expect(std.mem.startsWith(u8, g, w)) else try std.testing.expectEqualStrings(w, g);
     }
     // fora do build oficial: "dev" no lugar do commit e da data
     i18n.lang = .pt_br;
-    try std.testing.expectEqualStrings("Versão " ++ version ++ " - dev", linesFor(&bufs, "", "", "1.93.0", .{ 3, 4, 0 }, "2.0.0")[1]);
+    try std.testing.expectEqualStrings("Versão " ++ version ++ " - dev", linesFor(&bufs, "", "1.93.0", .{ 3, 4, 0 }, "2.0.0")[1]);
     // os links por ultimo, numa linha propria: GitHub e GitLab
     try std.testing.expectEqualStrings("GitHub", links[0].label);
     try std.testing.expectEqualStrings("GitLab", links[1].label);

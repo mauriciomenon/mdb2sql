@@ -290,10 +290,7 @@ pub const Capture = struct {
                 app.reloadFirstPage();
             },
             .unmark_all => app.want_unmark_all = true,
-            .page_next => {
-                app.page += 1;
-                app.want_reload = true;
-            },
+            .page_next => app.turnPage(true), // o ▶ da aba Dados
             .favorites => {
                 // as 3 favoritas (as que o arquivo tiver) e o menu do clique direito na tabela aberta
                 for (cap.fav_tables) |name| if (indexOf(app.db.table_names, name)) |i| {
