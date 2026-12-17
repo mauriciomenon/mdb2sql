@@ -613,8 +613,48 @@ describe('dialog layout in Edge', () => {
     await open(t);
     const [line, bar, search, select, grid] = ['.view-tabs', '.content-bar', '.search', '.content-bar .field select', '.table-container'].map((s) => document.querySelector(s).getBoundingClientRect());
     const seen = [line.bottom, bar.top, search.top, grid.top, select.width].map(Math.round);
+    // owner 17/12 ("tudo pelo Rust", measured on Rust in Edge, this page): the tabs 4 px apart (2 before), the search 27 px
+    // high in the middle of the bar (125), the pair 216 and Columns 71 px wide (the 10 px sides of the bar buttons; 224 and 75)
+    const tabs = [...document.querySelectorAll('.view-tabs > button')].map((b) => b.getBoundingClientRect());
+    const rust = [tabs[1].left - tabs[0].right, search.height, ...['.content-bar .tabs', '.content-bar > button'].map((s) => document.querySelector(s).getBoundingClientRect().width)].map(Math.round);
     await page.viewport(1280, 800);
-    expect(seen).toEqual([116, 124, 124, 161, 129]);
+    expect([seen, rust]).toEqual([[116, 124, 125, 161, 129], [4, 27, 216, 71]]);
+  });
+
+  // owner 17/12 ("tudo pelo Rust"; rows 5, 13, 15, 16 and 24 of the differences), the numbers of Rust in Edge on these pages
+  // (1280 x 800 and 720 x 800 windows): the label and Exact | Contains with the 10 px sides; the text boxes with the padding of
+  // the fields; the mode line breaks only between its items; at 704 px no scroll bar; How the search compares 640 px inside
+  // its edges, the table cells 3 x 10, 8 px around the table and the list, 16 to Close; the Preferences tabs 30 px
+  it.each([['pt-BR', 1264, [156, 126], 682], ['es', 704, [162, 139], 672]])('lays out the Advanced Search, How the search compares and the Preferences tabs as Rust (%s, %i px)', async (lang, width, head, howWidth) => {
+    const t = (key, ...args) => translate(lang, key, ...args);
+    await page.viewport(width, 761);
+    mount(lang);
+    document.querySelector('body > div').id = 'root'; // as the exe: the App 100% high (App.css), so the tab has its real height
+    await open(t);
+    fireEvent.click(screen.getByRole('tab', { name: t('tab.terms') }));
+    const [tab, box, label, pair] = ['.terms', '.terms-box', '.terms-label', '.terms-head .tabs'].map((s) => document.querySelector(s));
+    const items = [...document.querySelectorAll('.terms-bar .info > span')];
+    const terms = [
+      [label, pair].map((e) => Math.round(e.getBoundingClientRect().width)),
+      ['.terms-text', '.terms-missing textarea'].map((s) => getComputedStyle(document.querySelector(s)).padding),
+      items.map((s, i) => s.getClientRects().length === 1 && s.textContent.endsWith('·') === i < items.length - 1),
+      [tab.scrollHeight <= tab.clientHeight, tab.clientWidth === Math.round(box.getBoundingClientRect().width)],
+    ];
+    fireEvent.click(screen.getByRole('button', { name: t('terms.how') }));
+    const how = await dialog(t('terms.how'));
+    const [d, table, ul, close] = [how, how.querySelector('.how-table'), how.querySelector('ul'), how.querySelector(':scope > button')].map((e) => e.getBoundingClientRect());
+    const cell = getComputedStyle(how.querySelector('td'));
+    const howSeen = [Math.round(d.width), Math.round(d.height), cell.padding, cell.borderLeftWidth, Math.round(ul.top - table.bottom), Math.round(close.top - ul.bottom)];
+    fireEvent.keyDown(window, { key: 'Escape' });
+    pick(t('menu.settings'), t('menu.preferences'));
+    const prefs = await dialog(t('prefs.title'));
+    const prefsSeen = [prefs.querySelector('.view-tabs'), prefs.querySelector('[role=tab]'), prefs].map((e) => Math.round(e.getBoundingClientRect().height));
+    await page.viewport(1280, 800);
+    expect([terms, howSeen, prefsSeen]).toEqual([
+      [head, ['4px 12px', '4px 12px'], Array(3).fill(true), [true, true]],
+      [howWidth, 402, '3px 10px', '0px', 8, 16],
+      [30, 29, 637],
+    ]);
   });
 
   // ALVOS rows 12 and 11 (owner 16/12 22h3x, as Rust and Python): the Preferences of the tab 28 px from the last line to OK

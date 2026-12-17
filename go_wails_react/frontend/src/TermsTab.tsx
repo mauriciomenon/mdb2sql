@@ -7,6 +7,9 @@ import { Grid } from './Grid';
 import { MenuList } from './Menu';
 import { Sized } from './Sized';
 
+const MODE_SEP = ' · '; // the separator of the items of terms.mode, in the 3 languages
+const BOX_BASE = 10; // the flex base of the 3 boxes (TermsTab.css: their padding and border), as Rust
+
 export function useTerms(app: WithExporting) {
   const { busy, ignore, match, selectedTable, setJob, setProgress, setTermsRes, setTermsTable, setTermsText } = app;
   const { t, tables, termsReq, termsRes, termsScope, termsTable, termsText, tn, copyText, fail, failAs, setError } = app;
@@ -150,6 +153,12 @@ export function TermsTab({ app }: { app: AppCtx }) {
   const { clearTerms, copyHits, inputLines, notFound, runTerms, termsFound, termsHits, termsKeys, gridKeys } = app;
   const { toggleMenu, match, setMatch, setHowOpen, termsScope, busy, termsShare, setTermsShare } = app;
   const modes = match === 'whole' ? MATCHES : [...MATCHES].reverse(); // the rules of the empty box, the chosen mode first
+  // "N input lines · Exact · Current table" (terms.mode) in whole items, the "·" kept at the end of each: a narrow window
+  // breaks the line only between them, never with the "·" at the start of the line under (row 15 of the differences,
+  // as Rust modeParts)
+  const modeParts = t('terms.mode', tn('terms.lines', inputLines, num(inputLines)), t(`terms.${match}`), t(`scope.${termsScope}`))
+    .split(MODE_SEP)
+    .map((part, i, all) => (i < all.length - 1 ? `${part}${MODE_SEP.trimEnd()}` : part));
   const hitsRef = useRef<HTMLDivElement>(null);
   const missingRef = useRef<HTMLTextAreaElement>(null);
   // a divider between two of the 3 boxes (owner 13/12): the drag moves height from one to the other, 80 px each at
@@ -162,7 +171,7 @@ export function TermsTab({ app }: { app: AppCtx }) {
       const h = [termsRef.current, hitsRef.current, missingRef.current].map((el) => el?.getBoundingClientRect().height ?? 0);
       const dy = Math.max(80 - h[a], Math.min(m.clientY - y, h[a + 1] - 80));
       [h[a], h[a + 1], y] = [h[a] + dy, h[a + 1] - dy, y + dy];
-      setTermsShare(h.map((v) => v - 14)); // the weight is the height above the 14 px base (TermsTab.css)
+      setTermsShare(h.map((v) => v - BOX_BASE)); // the weight is the height above the base
     };
     line.onlostpointercapture = () => (line.onpointermove = null);
   };
@@ -236,7 +245,14 @@ export function TermsTab({ app }: { app: AppCtx }) {
             )}
           </div>
           <div className="terms-bar">
-            <span className="info">{t('terms.mode', tn('terms.lines', inputLines, num(inputLines)), t(`terms.${match}`), t(`scope.${termsScope}`))}</span>
+            <span className="info">
+              {modeParts.map((part, i) => (
+                <Fragment key={i}>
+                  {i > 0 && ' '}
+                  <span>{part}</span>
+                </Fragment>
+              ))}
+            </span>
             <button disabled={!termsText && !termsRes} onClick={clearTerms}>
               <Sized text={t('terms.clear')} all={SAME_BUTTONS} />
             </button>

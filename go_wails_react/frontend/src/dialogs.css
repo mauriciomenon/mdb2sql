@@ -24,6 +24,12 @@
   margin: 8px 0;
 }
 
+/* the tabs of the window 30 px high with their line, the padding of the fields, as Rust (owner 17/12, "tudo pelo
+   Rust": 34 px before, the tabs of the main window) */
+.prefs .view-tabs button {
+  padding-block: var(--field-pad-y);
+}
+
 /* the Preferences of the tab: the last line 28 px over OK, as Settings > Preferences (14 + 14 there, in .pref-pages),
    Python and Rust; here the 14 of the page joined the 14 of the buttons into 14 (ALVOS row 12) */
 .prefs:not(.settings) > .pref-page {
@@ -161,23 +167,66 @@
   margin-top: var(--dialog-gap);
 }
 
-/* "How the search compares" (owner 16/12, request 102): the examples in a grid of the app (frame, titles, stripes), the
-   rules as a list, with the spaces of the About lines */
+/* "How the search compares" (owner 16/12, request 102): the examples in a table as wide as its text (frame, row lines,
+   stripes), the rules as a list. Owner 17/12 ("tudo pelo Rust"): the measures of Rust (Dialogs.svelte, dialog.how):
+   640 px inside the 20 px edges, 8 px over and under the table and the list, cells of 3 x 10 px with the line of the
+   text, no column lines nor the stuck title of the grids */
+.about.how {
+  max-width: calc(640px + 2 * var(--dialog-edge) + 2px);
+}
+
+.how p {
+  margin-bottom: 8px;
+}
+
 .how-table {
-  margin-top: 14px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 8px 0;
   overflow-x: auto;
   background: var(--list);
   border: 1px solid var(--border);
   border-radius: 4px;
 }
 
+.how-table table {
+  min-width: 0;
+}
+
+.how-table :is(th, td) {
+  position: static;
+  width: auto;
+  padding: 3px 10px;
+  line-height: inherit;
+  white-space: normal;
+  background: none;
+  border-left: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.how-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.how-table tr::after {
+  content: none;
+}
+
+.how-table tbody tr:hover {
+  background: none;
+}
+
+.how-table tbody tr:nth-child(even) {
+  background: var(--row-alt);
+}
+
 .how ul {
-  margin: 14px 0 0;
+  margin: 8px 0;
   padding-left: 20px;
 }
 
-.how li + li {
-  margin-top: 6px;
+.how > button {
+  margin-top: var(--dialog-gap);
 }
 
 /* "Colunas" dialog: about 65% of the window wide (420-900 px), up to 70% high; the list scrolls vertically */

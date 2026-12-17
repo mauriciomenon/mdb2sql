@@ -1,7 +1,9 @@
 /* Advanced Search tab */
 
 .terms {
-  --box-pad: 6px 8px; /* the padding of the text boxes (the 14 px base below counts it) */
+  /* the padding of the text boxes, the one of the fields (owner 17/12, "tudo pelo Rust": 6 and 8 px before); the 10 px
+     base below counts it */
+  --box-pad: var(--field-pad-y) var(--field-pad-x);
   --rule-frames: 8px; /* between the two frames of the empty box, as the found list and grid */
   --terms-top: 14px; /* from the line under the tabs to the label (mockup v8, 407f552; y 130 at 1280 x 800, as Rust) */
 }
@@ -79,12 +81,16 @@
 }
 
 /* the label line: the label, Exact | Contains, and at the right the help and the ? (in a narrow window they go to the
-   next line, whole) */
+   next line, whole); the label with the sides of the buttons of the bar, as Rust */
+.terms-head .terms-label {
+  padding-inline: var(--bar-pad-x);
+}
+
 .terms-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px; /* as the bar of the Data tab */
+  gap: 6px 12px; /* as the bar of the Data tab (Rust .table-bar) */
 }
 
 .terms-help {
@@ -125,7 +131,7 @@
 .terms > .terms-box,
 .terms .terms-hits,
 .terms .terms-missing textarea {
-  flex: 1 1 14px; /* the base: the padding and border of the text boxes (6 + 1 on each side), the 3 equal */
+  flex: 1 1 10px; /* the base: the padding and border of the text boxes (4 + 1 on each side), the 3 equal */
   min-height: 80px;
 }
 
@@ -174,6 +180,10 @@
 
 .terms-bar .info {
   flex: 1; /* the text color of .info (App.css), as Python, Rust and Zig */
+}
+
+.terms-bar .info > span {
+  white-space: nowrap; /* an item of the mode line never breaks (modeParts), as Rust */
 }
 
 /* Preferences... at the left; Export..., Copy Data and Save at the right; in a narrow window (720 px) the buttons go

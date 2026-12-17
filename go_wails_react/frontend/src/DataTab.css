@@ -8,7 +8,7 @@
 }
 
 .field select {
-  height: 29px; /* as the search and the buttons beside it: the native box was 31 px (safeguards 1.5.3, F11) */
+  height: 29px; /* as the buttons beside it (the search is 27, as Rust): the native box was 31 px (safeguards 1.5.3, F11) */
   padding: 0 var(--select-pad-x);
   color: var(--text);
 }
@@ -18,7 +18,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 6px 12px; /* as Rust .table-bar (owner 17/12: "tudo pelo Rust"; 8 px between the lines before) */
   --search-pad: 8px; /* the padding at the sides of the search box */
   --search-x: 10px; /* the clear x WebView2 draws at the right of the search box (14 px text), and the way back beside it */
 }
@@ -69,7 +69,12 @@ footer.info:has(.pager) { margin-top: calc(var(--tight) - var(--block-gap)); } /
 .search {
   flex: 1;
   min-width: 0;
-  padding: 4px var(--search-pad);
+  padding: 3px var(--search-pad); /* 27 px high, as Rust (owner 17/12) */
+}
+
+/* Columns...: the sides of the buttons of the bar, as Rust */
+.content-bar > button {
+  padding-inline: var(--bar-pad-x);
 }
 
 /* owner 16/12 (request 100): the way back to the All tables list inside the box at the right, left of the clear x (which

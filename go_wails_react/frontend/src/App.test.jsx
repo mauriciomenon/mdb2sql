@@ -2768,9 +2768,9 @@ describe('App IPC flow', () => {
     expect(document.querySelector('.content-bar')).toBeNull();
     const css = readCss().replace(/\r\n/g, '\n');
     // owner 13/12: search, found and not found in equal parts, 80 px each at least, the dividers drag the height
-    expect(css).toMatch(/\n\.terms > \.terms-box,\n\.terms \.terms-hits,\n\.terms \.terms-missing textarea \{\n  flex: 1 1 14px;[^\n]*\n  min-height: 80px;\n\}/);
+    expect(css).toMatch(/\n\.terms > \.terms-box,\n\.terms \.terms-hits,\n\.terms \.terms-missing textarea \{\n  flex: 1 1 10px;[^\n]*\n  min-height: 80px;\n\}/);
     expect(css).toMatch(/\n\.terms > hr\.divider \{\n  cursor: row-resize;\n  box-sizing: content-box;[^\n]*\n  padding: 4px 0;\n  margin: 0;\n  background-clip: content-box;\n\}/); // 9 px to grab
-    expect(css).toMatch(/\n\* \{\n  box-sizing: border-box;\n\}/); // every box border-box: the 14 px base is the padding and border of the text boxes
+    expect(css).toMatch(/\n\* \{\n  box-sizing: border-box;\n\}/); // every box border-box: the 10 px base is the padding and border of the text boxes (4 + 1, as Rust: 6 + 1 before, owner 17/12)
     expect(out().map((b) => b.disabled)).toEqual([false, false, false]);
 
     // the first table found is chosen; its rows, its own columns, limited as in Data (Rows)
@@ -3702,6 +3702,8 @@ describe('language catalogs', () => {
           if (el.getAttribute('aria-hidden') === 'true') return;
           for (const a of ['title', 'placeholder', 'aria-label']) if (el.getAttribute(a)) shown.push([where, el.getAttribute(a)]);
           if (el.tagName === 'TEXTAREA') return;
+          // the mode line of the Advanced Search is one text cut into whole items (modeParts, owner 17/12, as Rust): read whole
+          if (el.matches('.terms-bar .info')) return void shown.push([where, el.textContent]);
           for (const n of el.childNodes) {
             if (n.nodeType === Node.TEXT_NODE && n.textContent.trim()) shown.push([where, n.textContent]);
             else if (n.nodeType === Node.ELEMENT_NODE) walk(n);

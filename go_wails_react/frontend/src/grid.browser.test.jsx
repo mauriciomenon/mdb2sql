@@ -92,14 +92,16 @@ it.each([[1280, 'ALPHA'], [720, 'LONG_'.repeat(14)]])('measures the Data bar, th
   const [$, box] = [(s) => document.querySelector(s), (el) => el.getBoundingClientRect()], css = (el, ...k) => k.map((p) => getComputedStyle(el)[p]);
   const [bar, search, rows, cols, grid, foot, text] = ['.content-bar', '.search', '.field select', '.content-bar > button', '.table-container', 'footer.info', '.info-text'].map($);
   const [scope, ths, tabs] = [[...document.querySelectorAll('.tabs[role=radiogroup] button')], [...document.querySelectorAll('th[scope=col]')], $('.view-tabs')];
-  expect([search, rows, cols, ...scope].map((e) => Math.round(box(e).height))).toEqual([29, 29, 29, 29, 29]); // F11
+  // F11; owner 17/12 ("tudo pelo Rust"): the search 27 px and the two of the pair 27 inside its 29 px box, as Rust
+  expect([search, rows, cols, ...scope, scope[0].parentElement].map((e) => Math.round(box(e).height))).toEqual([27, 29, 29, 27, 27, 29]);
   expect([box(cols).top > box(search).top + 5, Math.min(box(rows.parentElement).left, box(cols).left) === box(bar).left || width === 1280]).toEqual([width === 720, true]); // F63
   expect(['.pager button', '.pager button:last-child'].map((q, i) => Math.round(box(foot).right - box($(q))[i ? 'right' : 'left']))).toEqual([72, 0]); // F02
   expect([text.scrollWidth <= text.clientWidth, css(text, 'textOverflow', 'userSelect')[0] !== 'ellipsis', box(text).height > 30]).toEqual([true, true, width === 720]); // F53
   expect([ths.at(-1).getBoundingClientRect().width < 90, box(ths.at(-1)).right < box(grid).right - 20, ths.map((th) => css(th, 'fontWeight', 'textAlign').join())]).toEqual([true, true, Array(3).fill('400,left')]); // F10, F28
   expect([...document.querySelectorAll('.table-head span')].map((s) => css(s, 'fontWeight')[0] + ',' + css(s, 'textAlign')[0].replace('start', 'left'))).toEqual(['400,left', '400,left']);
   expect([Math.round(box(ths[0]).height), Math.round(box($('tbody tr')).height), Math.round(box($('.sidebar ul')).left), Math.round(innerWidth - box(grid).right)]).toEqual([28, 27, 16, 16]); // F27, F33
-  expect([Math.round(box(scope[1]).left - box(scope[0]).right), css(scope[0], 'borderTopLeftRadius', 'borderTopRightRadius'), css(scope[1], 'borderTopLeftRadius', 'borderTopRightRadius')]).toEqual([-1, ['4px', '0px'], ['0px', '4px']]); // F31
+  // F31; owner 17/12: the two in one box with the round corners, a line of its border between them, as Rust .scope
+  expect([Math.round(box(scope[1]).left - box(scope[0]).right), css(scope[0].parentElement, 'borderTopLeftRadius', 'overflow'), css(scope[0], 'borderTopLeftRadius', 'borderLeftWidth'), css(scope[1], 'borderTopRightRadius', 'borderLeftWidth')]).toEqual([0, ['4px', 'hidden'], ['0px', '0px'], ['0px', '1px']]);
   expect([rows.parentElement, rows].map((e) => css(e, 'color', 'fontWeight').join())).toEqual(Array(2).fill(`${css(document.body, 'color')[0]},400`)); // F22
   expect([foot, text, $('.field'), $('.statusbar'), $('.status')].map((e) => css(e, 'userSelect')[0])).not.toContain('none'); // F32
   const border = () => [cols, search, rows, $('.sidebar input')].map((e) => css(e, 'borderTopColor')[0]);

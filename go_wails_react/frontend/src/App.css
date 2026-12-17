@@ -13,6 +13,9 @@
   /* owner 16/12 22h3x (padronizar, ALVOS rows 20 and 21: the places of Rust): */
   --block-gap: 8px; /* between the parts of a tab (the tabs, the bar, the grid), as Rust (main gap 8) */
   --select-pad-x: 6px; /* the sides of the Rows list (the select of Chromium centers its text by itself), as Rust */
+  /* owner 17/12 ("tudo pelo Rust"): the sides of the buttons and the label in the bar of a tab (the scope pair, Exact |
+     Contains, Columns, the Advanced Search label), as Rust .table-bar button */
+  --bar-pad-x: 10px;
   --bg: #f6f7f9;
   --surface: #ffffff;
   --border: #d5d9e0;
@@ -238,7 +241,7 @@ button.primary {
    weight, the chosen one told only by the line (owner 10/12) */
 .view-tabs {
   display: flex;
-  gap: 2px;
+  gap: 4px; /* as Rust .tabs (owner 17/12: "tudo pelo Rust") */
   border-bottom: 1px solid var(--border);
 }
 
@@ -265,34 +268,31 @@ button.primary {
   padding: var(--tight) 16px; /* owner 10/12: the tabs --tight under the top bar (8 px in the v8 mockup) */
 }
 
+/* the two-option pairs (the scope of the Data tab, Exact | Contains): two buttons joined in one box with the control
+   border, a line of it between them; the chosen one filled in the accent inside that border, as Rust .scope (owner 17/12:
+   "tudo pelo Rust"; each button had its own border, the chosen one in the accent) */
 .tabs {
   display: flex;
+  flex-shrink: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  overflow: hidden;
 }
 
 .tabs button {
+  padding: var(--field-pad-y) var(--bar-pad-x);
+  border: 0;
   border-radius: 0;
-  margin-left: -1px;
 }
 
-/* the tabs Data, Schema, SQL, Terms: 27 px high, as Zig */
-.tabs[role='tablist'] button {
-  padding-top: 3px;
-  padding-bottom: 3px;
+/* (:hover too: the mark border of a button under the mouse is not for this line, as Rust) */
+.tabs button + button,
+.tabs button + button:hover {
+  border-left: 1px solid var(--control-border);
 }
 
-.tabs button:first-child {
-  border-radius: 4px 0 0 4px;
-  margin-left: 0;
-}
-
-.tabs button:last-child {
-  border-radius: 0 4px 4px 0;
-}
-
-.tabs button[aria-selected='true'],
 .tabs button[aria-checked='true'] {
   background: var(--accent);
-  border-color: var(--accent);
   color: var(--accent-text);
 }
 
