@@ -111,7 +111,9 @@ lower-case name, code by code (`favoritesFirst` in `logic.ts`), as in the other 
 
 ### 1.5.4
 
-View > Columns is on only on the Data tab with columns (`actions.ts`: `view === 'data' && gridColumns.length > 0`). A
+View > Columns is on only on the Data tab with columns (`actions.ts`: `view === 'data' && gridColumns.length > 0`). The
+Columns dialog (`dialogs.tsx`) sets `--col-w` to `columnCellWidth`: `Math.max(COLUMN_CELL_MIN, len * 8 + 44)` px,
+`COLUMN_CELL_MIN` 160 (owner 17/12), and `.col-list` puts 1 to 6 cells a row, 12 px apart. A
 click on the table already open does nothing (`Sidebar.tsx`: `table !== selectedTable && loadTable(...)`).
 
 Rows: `ROW_LIMITS` (50, 100, 500, 1000), `FIT_ROWS` (0, Fit to window) and `ROW_CHOICES` in `frontend/src/logic.ts`.

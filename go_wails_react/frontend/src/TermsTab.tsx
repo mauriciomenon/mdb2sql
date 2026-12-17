@@ -174,7 +174,7 @@ export function TermsTab({ app }: { app: AppCtx }) {
     const fit = () => {
       node.classList.remove('short');
       const frame = node.querySelector('.terms-rule'), box = getComputedStyle(node);
-      const bottom = node.getBoundingClientRect().bottom - parseFloat(box.paddingBottom) - parseFloat(box.borderBottomWidth);
+      const bottom = node.getBoundingClientRect().bottom - Number.parseFloat(box.paddingBottom) - Number.parseFloat(box.borderBottomWidth);
       node.classList.toggle('short', !!frame && frame.getBoundingClientRect().bottom > bottom + 0.5);
     };
     fit();
