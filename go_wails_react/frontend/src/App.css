@@ -159,6 +159,11 @@ input,
   padding: var(--field-pad-y) var(--field-pad-x);
 }
 
+/* owner 17/12: the read-only box only draws its border, on the background of the tab (it is no button) */
+.read-field {
+  background: none;
+}
+
 button {
   cursor: pointer;
 }

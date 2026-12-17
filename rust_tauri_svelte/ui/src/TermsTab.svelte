@@ -272,12 +272,13 @@
   }
 
   /* dono 16/12 14h: o rotulo numa caixa nao editavel (a moldura de um campo so leitura), da altura do par ao lado (a
-     linha e o respiro dos botoes da linha, app.css), no texto normal (o label do app e cinza e em negrito) */
+     linha e o respiro dos botoes da linha, app.css), no texto normal (o label do app e cinza e em negrito); dono 17/12: so a
+     borda, no fundo da aba (nao e botao) */
   .terms-tab .terms-label {
     padding: 4px 10px;
     border: 1px solid var(--control-border);
     border-radius: 4px;
-    background: var(--surface);
+    background: none;
     color: var(--text);
     font-weight: 400;
     line-height: 19px;

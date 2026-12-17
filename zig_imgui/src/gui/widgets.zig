@@ -279,14 +279,14 @@ pub fn chevron(dl: *ig.ImDrawList, min: ig.ImVec2, max: ig.ImVec2, up: bool, col
 }
 
 // Texto numa caixa so de leitura, da altura dos controles (dono 16/12 ~14h: o rotulo "Termos para pesquisa", da altura
-// do par Exato | Contem ao lado): o fundo e a borda de controle das caixas de texto e o texto onde o de uma caixa fica
+// do par Exato | Contem ao lado): a borda de controle das caixas de texto e o texto onde o de uma caixa fica; dono 17/12:
+// so a borda, no fundo da aba (sem o fundo das caixas: nao e botao)
 pub fn labelBox(s: [:0]const u8) void {
     const st = ig.igGetStyle();
     const at = ig.igGetCursorScreenPos();
     const max: ig.ImVec2 = .{ .x = at.x + textWidth(s) + 2 * st.*.FramePadding.x, .y = at.y + ig.igGetFrameHeight() };
     ig.igDummy(.{ .x = max.x - at.x, .y = max.y - at.y });
     const dl = ig.igGetWindowDrawList();
-    ig.ImDrawList_AddRectFilled(dl, at, max, ig.igGetColorU32_Col(ig.ImGuiCol_FrameBg, 1), st.*.FrameRounding, 0);
     ig.ImDrawList_AddRect(dl, at, max, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);
     ig.ImDrawList_AddText_Vec2(dl, .{ .x = at.x + st.*.FramePadding.x, .y = at.y + st.*.FramePadding.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), s.ptr, s.ptr + s.len);
 }

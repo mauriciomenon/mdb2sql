@@ -401,7 +401,9 @@ test "A46: label line Exact | Contains with help and ?; rules in the empty box; 
     // a linha do rotulo: o rotulo, o par do modo (o mesmo estado das Preferencias desta pesquisa), a ajuda e o ?
     // dono 16/12 ~14h: o rotulo numa caixa so de leitura da altura do par; o ? e o circulo com o "?", da altura da linha
     try expectOrder("fn drawTerms(", &.{ "widgets.labelBox(tr(\"terms_label\"));", "segmented(1, &match_l, @intFromBool(app.terms_match == .contains), null)", "app.terms_match = if (i == 0) .whole else .contains;", "itemTooltip(tr(\"match_tip\"));", "tr(\"terms_help\")", "const mark_w = ig.igGetTextLineHeight();", "_ = widgets.sameLineIfFits(help_w, -1);", "ig.igTextDisabled(\"%s\", help.ptr);", "widgets.iconButton(\"##terms_how\", tr(\"terms_how\"), widgets.helpMark, mark_w)) app.want_how = true;", "\"##terms\"" });
-    try expectOrder("pub fn labelBox(", &.{ ".y = at.y + ig.igGetFrameHeight() }", "ig.ImGuiCol_FrameBg", "ig.ImGuiCol_Border" });
+    try expectOrder("pub fn labelBox(", &.{ ".y = at.y + ig.igGetFrameHeight() }", "ig.ImGuiCol_Border" });
+    const label_box = ui_src[std.mem.indexOf(u8, ui_src, "pub fn labelBox(").?..];
+    try std.testing.expect(std.mem.indexOf(u8, label_box[0..std.mem.indexOf(u8, label_box, "\n}").?], "AddRectFilled") == null); // so a borda (dono 17/12)
     try expectOrder("pub fn helpMark(", &.{ "ig.ImDrawList_AddCircle(dl, c, ig.igGetTextLineHeight() / 2", "const q = \"?\";" });
     try expectOrder("pub fn drawPrefs(", &.{".match = app.terms_match"});
     try expectOrder("pub fn applyPrefs(", &.{"app.terms_match = w.match;"});
