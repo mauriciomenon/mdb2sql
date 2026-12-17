@@ -6,6 +6,7 @@ export const ROW_LIMITS = [50, 100, 500, 1000]; // more would render too many ce
 // "Fit to window" (owner 15/12, 1.5.4): the rows that fit whole in the grid; never sent to Go (pageRows). The Rows
 // list, View > Rows and Preferences > General offer them in this order; 100 when nothing is saved
 export const FIT_ROWS = 0;
+export const FIT_DELAY_MS = 150; // the height still this long: Fit to window measures the grid again (Rust FIT_DELAY_MS)
 export const ROW_CHOICES = [...ROW_LIMITS, FIT_ROWS];
 export const DEFAULT_ROWS = 100;
 // Rows as Go saves them (Preferences > General): "50" ... "1000" or "fit"; anything else is the default

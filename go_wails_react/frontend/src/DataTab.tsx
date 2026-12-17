@@ -4,7 +4,7 @@ import './DataTab.css';
 import type { AppCtx, WithSql } from './App';
 import type { T } from './i18n';
 import type { Filter, Row } from './types';
-import { filterLabel, FIT_ROWS, getWailsBridge, NO_ROWS, nullableText, pageRows, progressText, ROW_CHOICES, rowKey, rowsArea, SCOPES } from './logic';
+import { filterLabel, FIT_DELAY_MS, FIT_ROWS, getWailsBridge, NO_ROWS, nullableText, pageRows, progressText, ROW_CHOICES, rowKey, rowsArea, SCOPES } from './logic';
 import { Grid } from './Grid';
 
 const NONE = new Set<string>(); // no hidden column (a change always makes a new Set)
@@ -156,7 +156,7 @@ export function useTable(app: WithSql) {
   useEffect(() => {
     if (limit !== FIT_ROWS) return;
     let timer = 0;
-    const later = () => (clearTimeout(timer), (timer = window.setTimeout(() => setFitTick((n) => n + 1), 150)));
+    const later = () => (clearTimeout(timer), (timer = window.setTimeout(() => setFitTick((n) => n + 1), FIT_DELAY_MS)));
     window.addEventListener('resize', later);
     return () => (clearTimeout(timer), window.removeEventListener('resize', later));
   }, [limit]);

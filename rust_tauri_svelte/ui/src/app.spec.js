@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { beforeEach, expect, test, vi } from 'vitest';
 import { LANGS, translator } from './i18n.js';
 import { EXPORT_MENU, MENUS } from './menus.js';
+import { FIT_DELAY_MS } from './data.svelte.js';
 
 const calls = [];
 const handlers = {}; // listen(evento, funcao) do App: 'close-requested', 'export-progress'...
@@ -2204,7 +2205,7 @@ test('Fit to window measures a table that arrives after a resize during its load
   await waitFor(() => expect(held.beta).toHaveLength(1));
   height = 20 + 20 * 12;
   window.dispatchEvent(new Event('resize'));
-  await new Promise((r) => setTimeout(r, 250));
+  await new Promise((r) => setTimeout(r, FIT_DELAY_MS + 100)); // o Ajustar ja mediu (e pulou a tabela da tela) antes de BETA chegar
   held.beta[0].resolve(page(all, ids, { limit: 7 })), await settle();
   await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'BETA', limit: 12 }));
 });

@@ -7,7 +7,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import { vi, beforeEach } from 'vitest';
 import App from './App.tsx';
 import { columnCellWidth } from './dialogs';
-import { aboutLines, clampLogHeight, clipText, dragFrom, favoritesFirst, filterLabel, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, tablesDragWidth, TERM_EXAMPLES, termLines, groupDigits, rowKey, rowToTsv, samePath, sqlTemplates, statusLine, statusSummary, tsvField, withFilter, withTemplate } from './logic';
+import { aboutLines, clampLogHeight, clipText, dragFrom, favoritesFirst, filterLabel, FIT_DELAY_MS, gridText, LOG_MIN, logLine, nullableText, parseTerms, progressText, ROWID, SAME_BUTTONS, tablesDragWidth, TERM_EXAMPLES, termLines, groupDigits, rowKey, rowToTsv, samePath, sqlTemplates, statusLine, statusSummary, tsvField, withFilter, withTemplate } from './logic';
 import { CATALOGS, LANGS, translate, translateN } from './i18n';
 
 const tables = ['RANGER_SOACCU', 'RANGER_SOGEN'];
@@ -912,7 +912,7 @@ describe('App IPC flow', () => {
     await waitFor(() => expect(release).toBeTypeOf('function'));
     height = 28 + 27 * 12;
     fireEvent(window, new Event('resize'));
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, FIT_DELAY_MS + 100)); // the fit check ran (and skipped the table on screen) before B arrives
     await act(async () => release());
     await waitFor(() => expect(GetTableData.mock.lastCall.slice(0, 2)).toEqual(['RANGER_SOGEN', 12]));
     } finally { spy.mockRestore(); }

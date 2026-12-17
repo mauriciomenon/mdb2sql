@@ -7,7 +7,7 @@ import { kept, pageRows, ROW_ID, rowsArea, toggleMarked, toggleShown, withFilter
 import { DEFAULT_ROWS, FIT_ROWS } from './menus.js';
 import { termsShare } from './state.svelte.js';
 
-const FIT_DELAY_MS = 150; // a altura parada por este tempo: Ajustar a janela mede a grade de novo (como o Go)
+export const FIT_DELAY_MS = 150; // a altura parada por este tempo: Ajustar a janela mede a grade de novo (como o Go)
 
 export function attachData(s) {
   let loadReq = 0; // numero da carga de tabela que vale para a espera
