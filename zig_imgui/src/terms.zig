@@ -41,8 +41,10 @@ pub const Example = struct { match: Match, term: []const u8, finds: []const u8, 
 pub const examples = [_]Example{
     .{ .match = .whole, .term = "ABC-123", .finds = "ABC-123, abc-123", .misses = "ABC-1234, AB" },
     .{ .match = .whole, .term = "ação", .finds = "Ação, ACAO", .misses = "reação, ações" },
+    .{ .match = .whole, .term = "U9A", .finds = "U9A, u9a", .misses = "U19A, U9A1" }, // dono 17/12: 3 por modo
     .{ .match = .contains, .term = "ABC", .finds = "ABC-123, xabcx", .misses = "AB-C, A BC" },
     .{ .match = .contains, .term = "ação", .finds = "Reação, ACAO 1", .misses = "aça, ações" },
+    .{ .match = .contains, .term = "U9", .finds = "U9A, XU9", .misses = "U19A, U 9" },
 };
 
 // As linhas da caixa (\r\n, \n ou \r, como nas outras 3): a quebra no fim da colagem do Excel nao abre linha e a caixa

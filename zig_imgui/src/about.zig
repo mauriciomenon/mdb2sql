@@ -414,7 +414,7 @@ test "A46: label line Exact | Contains with help and ?; rules in the empty box; 
     // nunca encolhido para caber; os dois blocos so quando os dois cabem inteiros, senao so o escolhido
     try expectOrder("fn drawRules(", &.{ "const pad = st.*.FramePadding;", "const gap = px(style.rule_column);", "const between = st.*.ItemSpacing.x;", "const shown: usize = if (need <= (room - between) / 2) 2 else 1;", "for (order[0..shown]) |m| {" });
     try lacks(try between("fn drawRules(", "fn ruleText("), &.{ "clamp", "indent", "ImDrawList_AddRect(" }); // sem moldura (dono 17/12)
-    try std.testing.expectEqual(4, @import("terms.zig").examples.len); // 2 por modo
+    try std.testing.expectEqual(6, @import("terms.zig").examples.len); // 2 por modo; 3 desde 17/12 (U9A, U9)
     // o resumo termina com o modo da pesquisa que deu o resultado
     try expectOrder("pub fn drawTermsResult(", &.{ "\"terms_only_in\"", "\"terms_in_mode\", .{dbm.screen.matchName(res.match)}" });
     // o ? abre o dialogo (desenhado com os outros, a geometria no x_dialogs); Fechar, Enter e Esc fecham
