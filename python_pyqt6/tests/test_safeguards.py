@@ -56,6 +56,14 @@ def test_controls_menu_focus_pair_and_text_of_the_standard(qtbot, window: MainWi
     assert not window.limit_label.font().bold() and window.limit_label.palette().windowText().color().name() == colors["text"]
     # dono 17/12: a espera da barra de baixo e a linha fina das 4 (4 px, a folha QProgressBar[wait]), nao uma barra larga
     assert (window.progress.minimumHeight(), window.progress.maximumHeight(), window.progress.property("wait")) == (theme.WAIT_TRACK,) * 2 + (True,)
+    # e o desenho do <progress> do WebView2 de Go e Rust (fotos do build 20): borda em cima, miolo, e o indicador inteiro
+    bar, seen = window.progress, []
+    bar.setRange(0, 100)
+    for value in (0, 100):
+        bar.setValue(value)
+        shot = bar.grab().toImage()
+        seen += [shot.pixelColor(bar.width() // 2, y).name() for y in (0, 2)]
+    assert (bar.width(), seen) == (theme.WAIT_WIDTH, [colors["wait_edge"], colors["wait_track"], colors["mark"], colors["mark"]])
     # revisao 17/12: a folha da lista Linhas e so dela (RowsCombo), e pega: a borda de cima na cor dos controles
     assert window.limit_combo.grab().toImage().pixelColor(window.limit_combo.width() // 2, 0).name() == colors["control_border"]
     first, last = window.scope_buttons

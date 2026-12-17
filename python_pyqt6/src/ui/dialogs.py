@@ -31,6 +31,9 @@ from ui.widgets import BreakableLabel, CheckListDelegate, FaintLine, TabBar, bre
 MARGIN, GAP = 20, theme.BUTTON_GAP
 COLUMN_LIST_PAD = (10, 8, 10, 8)  # px: da moldura da lista da caixa Colunas aos nomes (esquerda, cima, direita, baixo), como Go
 COLUMN_LIST_MIN = 80  # px: a lista da caixa Colunas, com moldura e respiro, no minimo (o min-height do .col-list do Go)
+# px: cada caixa de Colunas no minimo (dono 17/12, como o Go: o meio termo, nome inteiro e sem branco demais) e o vao
+# entre elas, que no Python entra na celula da grade
+COLUMN_CELL_MIN, COLUMN_CELL_GAP = 160, 12
 # padronizar 16/12, como o Rust (px): PREFS_GAPS, nas Preferencias, da linha das abas a 1a linha e da ultima ao OK (os 4 + 12
 # e os 28 do .pref-page); ABOUT_GAPS, no Sobre, entre as linhas (a de 19 px + 5: o passo de 23-24 e a altura do Rust) e do
 # texto ao Fechar (os 4 + 16 dele); HELP_GAPS, no ?, entre a frase, a tabela e as regras e delas ao Fechar (os 8 e 16 dele)
@@ -556,11 +559,11 @@ class ColumnsDialog(QDialog):
         self.hiddenChanged.connect(self._show_count)
         self._show_count(self.hidden())
 
-        # celula da grade: nome mais longo + caixa + espaco, nunca menor que ~24 caracteres medios
+        # celula da grade: nome mais longo + caixa + espaco, nunca menor que a do Go (COLUMN_CELL_MIN e o vao)
         metrics = self.list.fontMetrics()
         indicator = self.style().pixelMetric(QStyle.PixelMetric.PM_IndicatorWidth)
         longest = max((metrics.horizontalAdvance(name) for name in columns), default=0)
-        self.cell = max(longest + indicator + 24, metrics.averageCharWidth() * 24)
+        self.cell = max(longest + indicator + 24, COLUMN_CELL_MIN + COLUMN_CELL_GAP)
         self.row_height = metrics.height() + 10
 
         show_all = QPushButton(tr("columns.show_all"))

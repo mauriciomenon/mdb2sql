@@ -159,7 +159,7 @@ class LogPanel:
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)  # indeterminado: o backend nao informa percentual
         self.progress.setTextVisible(False)
-        self.progress.setFixedWidth(120)
+        self.progress.setFixedWidth(theme.WAIT_WIDTH)
         self.progress.setFixedHeight(theme.WAIT_TRACK)  # dono 17/12: a linha fina das 4 (theme.SHEET, QProgressBar[wait])
         self.progress.setProperty("wait", True)
         self.progress.hide()

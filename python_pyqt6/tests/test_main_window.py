@@ -8,7 +8,7 @@ from PyQt6.QtGui import QColor, QGuiApplication, QStandardItemModel, QTextCursor
 from PyQt6.QtWidgets import QAbstractButton, QApplication, QFileDialog, QLabel, QProgressDialog, QStyle, QStyleOptionMenuItem, QTableView, QTreeWidgetItem, QWidget
 
 from ui import theme
-from ui.dialogs import ColumnsDialog, grid_columns, tr
+from ui.dialogs import COLUMN_CELL_GAP, COLUMN_CELL_MIN, ColumnsDialog, grid_columns, tr
 from ui.main_window import MainWindow
 
 
@@ -2621,6 +2621,8 @@ def test_columns_dialog_keeps_one_column_visible(qtbot) -> None:
     qtbot.addWidget(dialog)
     dialog.set_all(False)  # "Ocultar todas" numa tabela de uma coluna
     assert dialog.hidden() == set()
+    # dono 17/12, como o Go: nome curto, a caixa no minimo (160 + o vao); nome longo, a do nome
+    assert (dialog.cell, ColumnsDialog("t", ["X" * 60], set()).cell > COLUMN_CELL_MIN + COLUMN_CELL_GAP) == (COLUMN_CELL_MIN + COLUMN_CELL_GAP, True)
 
     dialog = ColumnsDialog("t", ["a", "b", "c"], set())
     qtbot.addWidget(dialog)
