@@ -343,6 +343,7 @@ class AboutDialog(QDialog):
 
 QUESTION_WIDTH, QUESTION_TEXT = 580, 538  # perguntas ao sair: a caixa e onde o texto quebra (dono 13/12: 1 linha em en/es), as 4
 HELP_WIDTH, HELP_TEXT = 682, 640  # o ? da Pesquisa Avancada: 640 px de texto dentro das bordas, como Go e Rust (revisao 17/12)
+HELP_SIDES = 32  # px: o ? nunca mais largo que a janela menos 16 de cada lado (o padding do fundo de Go e Rust)
 
 
 class ChoiceBox(QDialog):
@@ -392,13 +393,16 @@ class SearchHelp(ChoiceBox):
     (Enter e Esc) das outras perguntas."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
+        # numa janela estreita, como o max-width de Go e Rust: 672 px na de 720 (revisao 2, 17/12)
+        width = min(HELP_WIDTH, parent.window().width() - HELP_SIDES) if parent else HELP_WIDTH
+        text = width - (HELP_WIDTH - HELP_TEXT)
         super().__init__(tr("terms.help_title"), tr("terms.match_tip"), {}, {"close": tr("button.close")}, "close", "close",
-                         parent, every_language("button.close"), (HELP_WIDTH, HELP_TEXT))
+                         parent, every_language("button.close"), (width, text))
         titles = [tr(f"terms.help_{key}") for key in ("mode", "term", "finds", "misses")]
         self.table = ExamplesTable([titles, *([tr(f"terms.{mode}"), *rest] for mode, *rest in examples())])
         rules = QLabel("\n".join(f"• {tr(f'terms.help_rule{n}')}" for n in range(1, 5)))
         rules.setWordWrap(True)
-        rules.setFixedWidth(HELP_TEXT)
+        rules.setFixedWidth(text)
         self.layout().setSpacing(HELP_GAPS[0])  # padronizar 16/12, como o Rust: 8 px entre a frase, a tabela e as regras
         self.layout().insertWidget(1, self.table, 0, Qt.AlignmentFlag.AlignLeft)
         self.layout().insertWidget(2, rules)

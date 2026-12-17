@@ -927,6 +927,12 @@ def test_advanced_search_label_line_has_the_mode_selector_the_help_and_the_quest
         assert (shown.width(), shown.text.width()) == (682, 640)  # revisao 17/12: 640 px de texto, como Go e Rust (era 538)
         QTest.keyClick(shown, Qt.Key.Key_Escape)
         assert not shown.isVisible()
+    size = window.size()  # e na janela de 720 (704 de area): 672, como Go e Rust
+    window.resize(704, size.height())
+    narrow = SearchHelp(window)
+    assert (narrow.width(), narrow.text.width()) == (672, 630)
+    narrow.deleteLater()
+    window.resize(size)
     theme.apply(False)  # o ? na cor da dica, sobre o fundo da aba (a 1a versao vinha num quadrado preto)
     window.match_buttons[0].setFocus()
     QApplication.processEvents()
