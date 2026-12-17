@@ -313,8 +313,10 @@ function ExportAskDialog({ found, t, tn, onAnswer }: ExportAskProps) {
 }
 
 // Minimum width of one checkbox cell of "Columns": longest name (~8 px per character at the 14 px base font)
-// plus box and gaps, at least 150 px; the CSS grid fits as many as the dialog allows, 1 to 6 (about 4 at 1280x800)
-export const columnCellWidth = (columns: string[]) => Math.max(150, Math.max(0, ...columns.map((c) => c.length)) * 8 + 44);
+// plus box and gaps, at least COLUMN_CELL_MIN; the CSS grid fits as many as the dialog allows, 1 to 6 (about 4 at
+// 1280x800). Owner 17/12: the floor is a middle ground (no cut names, no wide blanks), the same in the four
+export const COLUMN_CELL_MIN = 160;
+export const columnCellWidth = (columns: string[]) => Math.max(COLUMN_CELL_MIN, Math.max(0, ...columns.map((c) => c.length)) * 8 + 44);
 
 type ColumnsDialogProps = {
   table: string;

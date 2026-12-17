@@ -46,16 +46,17 @@ export const missText = (miss: string, text: boolean | undefined, t: T) => (text
 // the widest text in pixels in the font of the page (cubic, PR 36: in letters a shorter name of wider letters could still
 // widen the progress box); jsdom measures every text as 0 px, so there the letters decide
 export function widestText(texts: string[]): string {
-  const probe = document.createElement('span');
-  probe.style.cssText = 'position: absolute; visibility: hidden; white-space: pre';
-  document.body.append(probe);
+  // one hidden span per text, appended at once and read after: one layout for the list, not one per table (cubic, PR 36)
+  const box = document.createElement('div');
+  box.style.cssText = 'position: absolute; visibility: hidden; white-space: pre';
+  box.append(...texts.map((s) => Object.assign(document.createElement('span'), { textContent: s })));
+  document.body.append(box);
   let [best, most] = ['', -1];
-  for (const s of texts) {
-    probe.textContent = s;
-    const w = probe.getBoundingClientRect().width;
-    if (w > most || (w === most && s.length > best.length)) [best, most] = [s, w];
-  }
-  probe.remove();
+  [...box.children].forEach((span, i) => {
+    const w = span.getBoundingClientRect().width;
+    if (w > most || (w === most && texts[i].length > best.length)) [best, most] = [texts[i], w];
+  });
+  box.remove();
   return best;
 }
 export const VIEWS: View[] = ['data', 'schema', 'sql', 'terms']; // tab order

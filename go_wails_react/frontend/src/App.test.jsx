@@ -793,10 +793,10 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide all' })); // ID is the last visible one: it stays
     expect(screen.getByText('1 of 2 visible')).toBeInTheDocument(); expect(screen.getByRole('columnheader', { name: 'ID' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Show all' })); // ID is visible already; NAME stays hidden
-    expect(screen.getByText('1 of 2 visible')).toBeInTheDocument(); expect(document.querySelector('.col-list').style.getPropertyValue('--col-w')).toBe('150px');
+    expect(screen.getByText('1 of 2 visible')).toBeInTheDocument(); expect(document.querySelector('.col-list').style.getPropertyValue('--col-w')).toBe('160px');
 
-    expect(columnCellWidth(['ID', 'NAME'])).toBe(150); // short names: the 150 px floor (about 4 per row at 1280x800)
-    expect(columnCellWidth(['X'.repeat(30)])).toBe(30 * 8 + 44); expect(columnCellWidth([])).toBe(150);
+    expect(columnCellWidth(['ID', 'NAME'])).toBe(160); // short names: the 160 px floor (owner 17/12; about 4 per row at 1280x800)
+    expect(columnCellWidth(['X'.repeat(30)])).toBe(30 * 8 + 44); expect(columnCellWidth([])).toBe(160);
   });
 
   it('searches the whole table in the database (Data tab), after a pause in typing', async () => {
