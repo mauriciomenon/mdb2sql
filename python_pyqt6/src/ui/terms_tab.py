@@ -5,7 +5,7 @@
 
 from typing import Callable
 
-from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt
+from PyQt6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt
 from PyQt6.QtGui import QGuiApplication, QPainter, QPalette
 from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QLayout, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea,
@@ -68,26 +68,28 @@ class TermsHint(QWidget):
         return [max(self.fontMetrics().horizontalAdvance(row[n]) for row in rows) for n in range(3)]
 
     def width_of(self, rule: str, rows: list[tuple[str, str, str]]) -> int:
-        """A largura de um bloco inteiro: a regra ou as 3 colunas com os vaos, e o respiro dos campos dos dois lados."""
-        return 2 * theme.FIELD_PAD[1] + max(self.fontMetrics().horizontalAdvance(rule), sum(self.columns(rows)) + 2 * theme.HINT_COLUMN)
+        """A largura de um bloco inteiro: a regra ou as 3 colunas com os vaos, o respiro dos campos e a borda dos dois lados."""
+        return 2 * (theme.FIELD_PAD[1] + 1) + max(self.fontMetrics().horizontalAdvance(rule), sum(self.columns(rows)) + 2 * theme.HINT_COLUMN)
 
     def frames(self) -> list[QRect]:
         """A moldura de cada bloco: lado a lado, cada um numa metade da area do texto e HINT_GAP entre eles, quando os
         dois cabem inteiros; senao so a do modo escolhido, da largura da area (o texto que nao cabe e cortado dentro do
-        respiro). Nunca uma moldura cortada."""
+        respiro). Nunca uma moldura cortada. Padronizar 16/12, como Go e Rust: o respiro dentro da borda de 1 px."""
         blocks = self.blocks()
         half = max(0, (self.width() - theme.HINT_GAP) // 2)
-        height = 2 * theme.FIELD_PAD[0] + self.fontMetrics().height() * (1 + max(len(rows) for _rule, rows in blocks))
+        height = 2 * (theme.FIELD_PAD[0] + 1) + self.fontMetrics().height() * (1 + max(len(rows) for _rule, rows in blocks))
         if all(self.width_of(*block) <= half for block in blocks):
             return [QRect(n * (half + theme.HINT_GAP), 0, half, height) for n in range(len(blocks))]
         return [QRect(0, 0, self.width(), height)]
 
     def paintEvent(self, _event) -> None:  # noqa: N802 (Qt)
-        painter, metrics, (pad_y, pad_x), line = QPainter(self), self.fontMetrics(), theme.FIELD_PAD, self.fontMetrics().height()
+        painter, metrics, line = QPainter(self), self.fontMetrics(), self.fontMetrics().height()
+        pad_y, pad_x = (pad + 1 for pad in theme.FIELD_PAD)  # o respiro e a borda
         for (rule, rows), frame in zip(self.blocks(), self.frames()):  # uma moldura so: o bloco do modo escolhido
             painter.setClipping(False)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)  # os cantos redondos dos campos (theme.RADIUS), como Go e Rust
             painter.setPen(faint(self.palette()))
-            painter.drawRect(frame.adjusted(0, 0, -1, -1))
+            painter.drawRoundedRect(QRectF(frame).adjusted(0.5, 0.5, -0.5, -0.5), theme.RADIUS, theme.RADIUS)
             painter.setClipRect(frame.adjusted(pad_x, 0, -pad_x, 0))  # o texto que nao cabe e cortado dentro do respiro
             painter.setPen(self.palette().color(QPalette.ColorRole.PlaceholderText))
             columns = self.columns(rows)
@@ -100,6 +102,10 @@ class TermsHint(QWidget):
 
 class ShareEdit(QPlainTextEdit):
     """Caixa de texto que pede so os 80 px: o layout reparte a altura pelo peso (stretch), nao pela altura propria."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.document().setDocumentMargin(0)  # o respiro e so o da folha (theme.FIELD_PAD), como o padding de Go e Rust
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt)
         return QSize(super().sizeHint().width(), BOX_MIN)
@@ -120,7 +126,7 @@ class Divider(FaintLine):
     o peso de cada caixa vira a altura dela, e a janela as faz crescer e encolher juntas."""
 
     def __init__(self, layout: QVBoxLayout, boxes: list[QWidget], above: int) -> None:
-        super().__init__(4)
+        super().__init__()
         self.setCursor(Qt.CursorShape.SplitVCursor)
         self.layout_, self.boxes, self.above, self.start = layout, boxes, above, None
 
@@ -167,7 +173,7 @@ class TermsTab:
         for apply in (self.terms_help_button.setToolTip, self.terms_help_button.setAccessibleName):
             self._t(apply, "terms.help_title")
         self.terms_help_button.clicked.connect(self.show_terms_help)
-        label_row = FlowLayout()
+        label_row = FlowLayout(spacing=theme.BAR_GAPS[0], line_spacing=theme.BAR_GAPS[1])  # o .table-bar de Go e Rust
         for widget in (self.terms_label, match, at_right(self.terms_help, self.terms_help_button)):
             label_row.addWidget(widget)
         self.terms_edit = ShareEdit()
@@ -180,11 +186,13 @@ class TermsTab:
         # botoes do mesmo tamanho (_size_buttons); em destaque so Pesquisar, Salvar e o Copiar dos nao encontrados
         self.terms_clear_button = self._button("terms.clear", lambda: (self.terms_edit.clear(), self._clear_terms()))
         self.terms_run_button = self._button("terms.search_button", self.run_terms, main=True)
-        self.terms_count = ItemsLabel()  # padronizar 16/12 (ALVOS 15): quebra so entre os itens, sem "·" no comeco da linha
-        self.terms_count.setWordWrap(True)  # com o modo ativo ao lado, na janela estreita quebra em vez de empurrar
+        # com o modo ativo ao lado, na janela estreita quebra em vez de empurrar, so entre os itens (ItemsLabel)
+        self.terms_count = ItemsLabel()
+        self.terms_count.setWordWrap(True)
         for action in (*self.match_actions.values(), *self.terms_scope_actions.values()):
             action.toggled.connect(lambda _on: self._count_terms())  # o modo ativo ao lado da contagem
         bar = QHBoxLayout()
+        bar.setSpacing(theme.BUTTON_GAP)
         bar.addWidget(self.terms_count, 1)
         bar.addWidget(self.terms_clear_button)
         bar.addWidget(self.terms_run_button)
@@ -215,16 +223,18 @@ class TermsTab:
         self.limit_combo.currentIndexChanged.connect(lambda _index: self._show_term_table(self._term_table()))
 
         # linha das acoes do resultado: Preferencias... a esquerda; Exportar... (os 4 formatos do relatorio = Exportar >
-        # Relatorio da Pesquisa Avancada), Copiar Dados e Salvar (Excel direto) a direita, num grupo que estica: na
-        # janela estreita (720 px) o grupo desce para a linha de baixo em vez de cortar botoes ou rolar para o lado
+        # Relatorio da Pesquisa Avancada), Copiar Dados e Salvar (Excel direto) a direita: na janela estreita (720 px) o
+        # botao que nao cabe desce, a direita, sem cortar nem rolar para o lado (padronizar 16/12: um a um, como Go e Rust;
+        # o espaco que estica fica entre Preferencias... e Exportar...)
         self.terms_prefs_button = self._button("terms.preferences", self.show_terms_preferences)
         self.terms_export_button = self._button("button.export", lambda: self.terms_button_menu.popup(
             self.terms_export_button.mapToGlobal(QPoint(0, self.terms_export_button.height()))))
         self.terms_copy_rows_button = self._button("terms.copy_rows", self.copy_term_hits)
         self.terms_save_button = self._button("button.save", lambda: self.export_terms_as(".xlsx"), main=True)
-        actions = FlowLayout()
-        actions.addWidget(self.terms_prefs_button)
-        actions.addWidget(at_right(self.terms_export_button, self.terms_copy_rows_button, self.terms_save_button))
+        actions, spring = FlowLayout(spacing=theme.BUTTON_GAP, right=True), QWidget()
+        spring.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        for widget in (self.terms_prefs_button, spring, self.terms_export_button, self.terms_copy_rows_button, self.terms_save_button):
+            actions.addWidget(widget)
 
         # nao encontrados: texto so leitura, copiavel, um termo por linha, na ordem colada; Copiar embaixo a direita
         self.not_found_title = QLabel()
@@ -239,8 +249,8 @@ class TermsTab:
 
         content = QWidget()
         layout = QVBoxLayout(content)
-        # mockup v8: 15 px entre as abas e o rotulo (a linha de 1 px embaixo das abas + 14)
-        layout.setContentsMargins(0, 15, 0, 8)
+        # mockup v8: 15 px entre as abas e o rotulo (a linha de 1 px embaixo das abas + 14; a linha fica na barra das abas)
+        layout.setContentsMargins(0, 14, 0, 8)
         layout.setSpacing(6)
         # a linha tenue (a divisoria) com 4 px vazios de cada lado: 10 px ate o vizinho, com o espacamento de 6
         boxes = [self.terms_edit, results, self.not_found_edit]

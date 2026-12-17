@@ -92,8 +92,8 @@ class Sidebar:
         panel = QWidget()
         layout = QVBoxLayout(panel)
         # 1.5.3: 2 px a direita: a lista fica a 16 px do conteudo, como Go, Rust e Zig; embaixo: a lista termina na linha
-        # de baixo da aba, a TIGHT da caixa da barra
-        layout.setContentsMargins(theme.SIDE, 6, 2, 0)  # + o separador do dock + a margem da esquerda das abas = 16
+        # de baixo da aba, a TIGHT da caixa da barra; em cima (padronizar 16/12) AREA_GAP da linha da barra de cima, como Rust
+        layout.setContentsMargins(theme.SIDE, theme.AREA_GAP, 2, 0)  # + o separador do dock + a margem da esquerda das abas = 16
         layout.addWidget(self.table_filter)
         layout.addWidget(self.table_list)
 

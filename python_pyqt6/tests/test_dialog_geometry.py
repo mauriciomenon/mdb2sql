@@ -218,7 +218,9 @@ def test_advanced_search_fits_the_1280_window_and_wraps_at_720(qtbot, real_font)
             fits, hint = [], win.terms_hint
             for code in ("en", "pt_BR", "es") if width == 1264 and exe_look else ():
                 i18n.set_language(code)
-                fits += [len(hint.frames()) == 2] + [hint.width_of(rule, rows) <= frame.width() for (rule, rows), frame in zip(hint.blocks(), hint.frames())]
+                # 17/12 (tudo pelo Rust: respiro 4/12): no es o Exato do Qt mede mais que a metade; so o modo escolhido, inteiro
+                # (a regra do texto que nao cabe: o espacamento nunca diminui)
+                fits += [len(hint.frames()) == (1 if code == "es" else 2)] + [hint.width_of(rule, rows) <= frame.width() for (rule, rows), frame in zip(hint.blocks(), hint.frames())]
             i18n.set_language("en")
             assert fits == [True] * len(fits), (width, fits, [hint.width_of(*block) for block in hint.blocks()], [f.width() for f in hint.frames()])
             assert width == 1264 or [(f.left(), f.right()) for f in hint.frames()] == [(0, hint.width() - 1)], (width, hint.frames())
@@ -265,7 +267,11 @@ def test_search_line_gaps_about_steps_and_mode_line_breaks_as_rust(qtbot, real_f
     assert [b[0] - a[1] - 1 for a, b in zip(edges, edges[1:])] == [12, 12, 12]
     win.resize(704, 761)
     QApplication.processEvents()
-    assert pair.y() - win.search_edit.geometry().bottom() - 1 == 6
+    # 6 px entre a 1a linha e a que quebrou (qual item desce depende das larguras: 17/12, tudo pelo Rust)
+    items = (win.search_edit, pair, rows, win.columns_button)
+    top = min(w.y() for w in items)
+    wrapped = [w.y() for w in items if w.y() > top]
+    assert wrapped and min(wrapped) - max(w.geometry().bottom() for w in items if w.y() == top) - 1 == 6
     about = AboutDialog(win)
     qtbot.addWidget(about)
     about.show()
@@ -380,7 +386,7 @@ def test_preferences_fit_the_1280_window_with_rows_as_the_data_tab_control(qtbot
         pair = [(combo.parentWidget().findChild(QLabel), combo) for combo in (rows, data)]
         line = [(combo.x() - label.geometry().right(), abs(label.geometry().center().y() - combo.geometry().center().y()) <= 1) for label, combo in pair]
         items = [[(combo.itemText(i), combo.itemData(i)) for i in range(combo.count())] for combo in (rows, data)]
-        assert (type(rows), rows.size(), line[0], items[0], rows.currentData()) == (QComboBox, data.size(), line[1], items[1], 500)
+        assert (type(rows), rows.size(), line[0], items[0], rows.currentData()) == (type(data), data.size(), line[1], items[1], 500)  # o mesmo controle da aba Dados (17/12: RowsCombo nos dois)
         assert box.general()["rows"] == 500
     finally:
         i18n.set_language("en")

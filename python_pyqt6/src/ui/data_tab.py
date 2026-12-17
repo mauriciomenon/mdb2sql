@@ -14,7 +14,7 @@ from shared.i18n import counted, num, tr
 from ui import theme
 from ui.table_model import TableModel
 from ui.top_bar import CONTROL_HEIGHT
-from ui.widgets import EditButton, FitLabel, FlowLayout, back_arrow, segmented
+from ui.widgets import EditButton, FitLabel, FlowLayout, RowsCombo, TextButton, back_arrow, segmented
 
 # linhas carregadas da tabela e do resultado SQL: 50 / 100 / 500 / 1000 / Ajustar a janela nas 4 versoes (a pesquisa
 # e os filtros vao no banco, alem delas; ordenar e medir as colunas rodam na thread da tela sobre as carregadas)
@@ -28,7 +28,7 @@ def rows_field(rows: int) -> tuple[QWidget, QLabel, QComboBox]:
     """Linhas: o rotulo e a lista 50 / 100 / 500 / 1000 / Ajustar a janela juntos numa linha (nunca quebra entre os dois),
     a lista na altura da barra de cima e em `rows`; o da aba Dados e o de Preferencias > Geral (dono 16/12: o mesmo
     controle, para a aba Geral caber na janela de 1280x800, nas 4)."""
-    combo = QComboBox()
+    combo = RowsCombo()
     for limit in ROW_CHOICES:
         combo.addItem(str(limit), limit)  # sem separador (igual nas 4 versoes)
     combo.setItemText(len(ROW_LIMITS), tr("rows.fit"))
@@ -85,6 +85,7 @@ class DataTab:
         self._show_search_hint()
         self._t(self.search_edit.setToolTip, "tip.search")
         self.search_edit.setClearButtonEnabled(True)
+        self.search_edit.setProperty("search", True)  # os lados da busca de Go e Rust (theme.SEARCH_PAD)
         self._t(self.search_edit.setAccessibleName, "search.name")
         self._fit_search_minimum()
         self.search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -111,16 +112,17 @@ class DataTab:
         self.data_rows = self.terms_rows = 0  # as linhas pedidas na ultima carga da tabela e da Pesquisa Avancada
         self.fit_watch = _ResizeWatch(self, lambda: self.limit_combo.currentData() == FIT_ROWS and self.fit_timer.start())
         self._t(self.limit_label.setText, "rows.label")
-        self.columns_button = QToolButton()
+        self.columns_button = TextButton()
         self.columns_button.setDefaultAction(self.columns_action)
         # dono 05/12 (item 9): a caixa Linhas tinha 26 px entre vizinhos de 28; a linha toda na altura da barra de cima
         # (a lista Linhas ja vem nela de rows_field)
         for widget in (self.search_edit, *self.scope_buttons, self.columns_button):
             widget.setFixedHeight(CONTROL_HEIGHT)
         # janela estreita (720 px) igual ao Go: a barra quebra a linha, nada cortado nem escondido; o campo de busca
-        # estica (sem maximo) e nunca fica menor que 160 px; padronizar 16/12 (Rust): os vaos do .table-bar (theme.BAR_GAPS)
+        # estica (sem maximo) e nunca fica menor que 160 px. Padronizar 16/12 (decisao 13, Rust): os vaos do .table-bar e
+        # AREA_GAP das abas ate ela e dela ate a grade (o layout soma TIGHT embaixo)
         bar = FlowLayout(spacing=theme.BAR_GAPS[0], line_spacing=theme.BAR_GAPS[1])
-        bar.setContentsMargins(0, 4, 0, 0)
+        bar.setContentsMargins(0, theme.AREA_GAP, 0, theme.AREA_GAP - theme.TIGHT)
         bar.addWidget(self.search_edit)
         bar.addWidget(scope)
         bar.addWidget(rows)
@@ -132,7 +134,7 @@ class DataTab:
         self.clear_filters_button.setDefaultAction(self.clear_filters_action)
         self.filters_bar = QWidget()
         self.filter_chips = FlowLayout(self.filters_bar)
-        self.filter_chips.setContentsMargins(0, 0, 0, 0)
+        self.filter_chips.setContentsMargins(0, 0, 0, theme.AREA_GAP - theme.TIGHT)  # AREA_GAP ate a grade, como a barra
         self.filter_chips.addWidget(self.clear_filters_button)
         self.filters_bar.hide()
 

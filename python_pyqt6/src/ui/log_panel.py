@@ -37,6 +37,7 @@ class LogPanel:
         # Painel Log embaixo: mensagens da sessao (hora + texto), selecionaveis, Ctrl+C e "Copiar tudo";
         # recolhido ao abrir; recolhido, a barra de status mostra erro > aviso > ultima acao; a fonte do app (BRIEF 18 e)
         self.log_view = QPlainTextEdit()
+        self.log_view.document().setDocumentMargin(0)  # o respiro e so o da folha (theme.FIELD_PAD), como Go e Rust
         self.log_view.setReadOnly(True)
         self._t(self.log_view.setAccessibleName, "log.title")
         self.log_view.setMaximumBlockCount(LOG_LINES)

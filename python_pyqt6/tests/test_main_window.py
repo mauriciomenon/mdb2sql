@@ -990,9 +990,12 @@ def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot,
     # dono 16/12 ~14h58: o texto a FIELD_PAD da moldura (o respiro dos campos do tema; era 3 px), a moldura com a regra e
     # as 2 linhas dos exemplos nesse respiro
     surface = theme.COLORS[False]["surface"]
-    ink = next(x for x in range(first.left() + 1, first.right()) if any(image.pixelColor(x, y).name() != surface for y in range(first.top() + 1, first.bottom())))
+    # 17/12 (tudo pelo Rust): a borda de 1 px com cantos redondos e o respiro dentro dela; a tinta procurada fora da borda
+    # e dos cantos
+    rows_y = range(first.top() + theme.RADIUS + 1, first.bottom() - theme.RADIUS)
+    ink = next(x for x in range(first.left() + 1, first.right()) if any(image.pixelColor(x, y).name() != surface for y in rows_y))
     line = hint.fontMetrics().height()
-    assert (ink - first.left() - theme.FIELD_PAD[1] in (0, 1, 2), first.height()) == (True, 2 * theme.FIELD_PAD[0] + 3 * line), (ink - first.left(), first.height())
+    assert (ink - first.left() - 1 - theme.FIELD_PAD[1] in (0, 1, 2), first.height()) == (True, 2 * (theme.FIELD_PAD[0] + 1) + 3 * line), (ink - first.left(), first.height())
     texts = {image.pixelColor(x, y).name() for x in range(first.left(), first.left() + 300) for y in range(first.top(), first.top() + 30)}
     assert theme.COLORS[False]["muted"] in texts  # o texto, na cor da dica (PlaceholderText)
     # dono 16/12 14h10: os 2 blocos lado a lado, cada um numa metade da caixa (o escolhido a esquerda, como o Rust), nunca
@@ -1226,7 +1229,7 @@ def test_theme_uses_the_fixed_colors_of_the_four_versions(qapp, qtbot) -> None:
         assert f"border-bottom: 1px solid {line}; border-right: 1px solid {line};" in sheet
         assert f"QTableView::item:selected {{ background: {fill}; color: {fill_text}; }}" in sheet  # C5: celula cheia
         assert f"checked {{ background: {fill}; color: {fill_text}; border-color: {fill}; }}" in sheet
-        assert f"hover {{ border-color: {mark}; }}" in sheet and sheet.count(f"border: 1px solid {control};") == 2  # botao/caixa
+        assert f"hover {{ border-color: {mark}; }}" in sheet and sheet.count(f"border: 1px solid {control};") == 3  # botao, caixa e a lista Linhas (17/12: a do Rust)
     qtbot.addWidget(win := MainWindow())  # dono 10/12: com a folha o menu, a lista, as grades e a barra iam a 9 pt
     win.show()
     assert {w.font().pointSizeF() for w in (win.menuBar(), win.table_list, win.data_table, win.statusBar())} == {theme.FONTS["font"]}

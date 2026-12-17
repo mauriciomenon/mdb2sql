@@ -63,7 +63,7 @@ def test_controls_menu_focus_pair_and_text_of_the_standard(qtbot, window: MainWi
         assert header.height() == theme.HEADER_H == 28 and not header.font().bold() and header.defaultAlignment() & Qt.AlignmentFlag.AlignLeft
     assert window.table_list.header().height() == 28 and window.data_table.verticalScrollBar().width() == 12 and "QScrollBar::add-line:vertical" in theme.SHEET
     bar = window.tabs.tabBar()  # a largura da aba = o texto na letra de 15 px + 12 de cada lado; o numero da linha, na de 13 px
-    assert [bar.tabRect(i).width() - 24 for i in range(2)] == [_width(bar.tabText(i), theme.FONTS["font_tab"]) for i in range(2)]
+    assert [bar.tabRect(i).width() - 24 - theme.TAB_GAP for i in range(2)] == [_width(bar.tabText(i), theme.FONTS["font_tab"]) for i in range(2)]
     assert f"padding: 0 6px; font-size: {theme.FONTS['font_small']}pt;" in QApplication.instance().styleSheet()  # o numero da linha: 13 px
 
 

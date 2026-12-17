@@ -7,8 +7,8 @@
 
 from pathlib import Path
 
-from PyQt6.QtCore import QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QGuiApplication, QPalette, QPixmap
+from PyQt6.QtCore import QRect, QRectF, QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QGuiApplication, QPainter, QPalette, QPixmap
 from PyQt6.QtWidgets import (
     QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMessageBox, QProgressBar, QProgressDialog, QPushButton, QRadioButton, QStyle, QTabWidget,
@@ -24,14 +24,15 @@ from ui import theme
 from ui.data_tab import DEFAULT_ROWS, rows_field
 from ui.table_model import has_words, search_words
 from ui.top_bar import CONTROL_HEIGHT, bar_width, button_width
-from ui.widgets import BreakableLabel, FaintLine, breakable, selectable
+from ui.widgets import BreakableLabel, FaintLine, TabBar, breakable, selectable
 
 # decisao 15 (01/12, igual nas 4): texto, campo e botao a pelo menos 20 px das bordas de todo dialogo; os botoes no
 # canto de baixo a direita a exatamente 20 px, com 8 px entre eles
-MARGIN, GAP = 20, 8
-# Sobre (padronizar 16/12, "do tamanho do Rust"): entre as linhas (a de 19 px + 5: o passo de 23-24 e a altura do Rust) e do
-# texto ao Fechar (os 4 + 16 do Rust)
-ABOUT_GAPS = (5, 20)
+MARGIN, GAP = 20, theme.BUTTON_GAP
+# padronizar 16/12, como o Rust (px): PREFS_GAPS, nas Preferencias, da linha das abas a 1a linha e da ultima ao OK (os 4 + 12
+# e os 28 do .pref-page); ABOUT_GAPS, no Sobre, entre as linhas (a de 19 px + 5: o passo de 23-24 e a altura do Rust) e do
+# texto ao Fechar (os 4 + 16 dele); HELP_GAPS, no ?, entre a frase, a tabela e as regras e delas ao Fechar (os 8 e 16 dele)
+PREFS_GAPS, ABOUT_GAPS, HELP_GAPS = (16, 28), (5, 20), (8, 16)
 # preferencias da Pesquisa Avancada (BRIEF 22): comparacao, onde pesquisar e as linhas que nao viram termo
 TERMS_DEFAULTS = {"match": "whole", "scope": "all", "ignore_blank": True, "ignore_dash": True}
 # pedido 102 (dono 16/12; as 14h: dois ou mais em encontra e em nao encontra): os exemplos da dica da caixa vazia e do
@@ -153,7 +154,7 @@ class TermsPreferences(QDialog):
         self.options = SearchOptions(values)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
-        layout.setSpacing(12)
+        layout.setSpacing(PREFS_GAPS[1])
         layout.addWidget(self.options)
         layout.addLayout(_ok_cancel(self))
         selectable(*self.findChildren(QLabel))  # texto copiavel em toda caixa (dono 10/12, so o Python e o Go/Rust)
@@ -169,6 +170,7 @@ class Preferences(QDialog):
         self.setMinimumWidth(460)
         page = QWidget()
         layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, PREFS_GAPS[0], 0, 0)
         layout.setSpacing(6)
         self.theme = _radios(layout, "menu.theme", [(name, plain(f"theme.{name}")) for name in ("system", "light", "dark")],
                              general["theme"], self)
@@ -202,16 +204,25 @@ class Preferences(QDialog):
         layout.addStretch(1)
         self.terms = SearchOptions(terms)
         terms_page = QWidget()
-        QVBoxLayout(terms_page).addWidget(self.terms)
-        self.tabs = QTabWidget()
+        terms_layout = QVBoxLayout(terms_page)
+        terms_layout.setContentsMargins(0, PREFS_GAPS[0], 0, 0)
+        terms_layout.addWidget(self.terms)
+        self.tabs = QTabWidget()  # padronizar 16/12: as abas de 29 px e a linha embaixo do Rust, sem a moldura do pane
+        self.tabs.setTabBar(TabBar(CONTROL_HEIGHT))
+        self.tabs.setDocumentMode(True)
+        self.tabs.tabBar().setDrawBase(False)
         self.tabs.addTab(page, tr("prefs.general"))
         self.tabs.addTab(terms_page, tr("tab.terms"))
         self.tabs.setCurrentIndex(1 if terms_first else 0)  # aberta da Pesquisa Avancada: ja na aba dela
         outer = QVBoxLayout(self)
         outer.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
-        outer.setSpacing(12)
         outer.addWidget(self.tabs)
         outer.addLayout(_ok_cancel(self))
+        # o QTabWidget pede uns px a mais que as abas e a maior pagina (CT_TabWidget do Qt), que ficam embaixo dela: tirados
+        # do vao, a ultima linha fica a PREFS_GAPS[1] do OK
+        self.ensurePolished()
+        pages = max(self.tabs.widget(n).sizeHint().height() for n in range(self.tabs.count()))
+        outer.setSpacing(PREFS_GAPS[1] - (self.tabs.sizeHint().height() - self.tabs.tabBar().sizeHint().height() - pages))
         selectable(*self.findChildren(QLabel))
         _focus_default(self)
 
@@ -382,21 +393,46 @@ class SearchHelp(ChoiceBox):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(tr("terms.help_title"), tr("terms.match_tip"), {}, {"close": tr("button.close")}, "close", "close",
                          parent, every_language("button.close"))
-        table = QGridLayout()
-        table.setHorizontalSpacing(theme.HELP_COLUMN)
         titles = [tr(f"terms.help_{key}") for key in ("mode", "term", "finds", "misses")]
-        for row, texts in enumerate([titles, *([tr(f"terms.{mode}"), *rest] for mode, *rest in examples())]):
-            for column, text in enumerate(texts):
-                label = QLabel(text)
-                if not row:  # os titulos em cinza, como os dos grupos das Preferencias (_title)
-                    label.setForegroundRole(QPalette.ColorRole.PlaceholderText)
-                table.addWidget(label, row, column)
+        self.table = ExamplesTable([titles, *([tr(f"terms.{mode}"), *rest] for mode, *rest in examples())])
         rules = QLabel("\n".join(f"• {tr(f'terms.help_rule{n}')}" for n in range(1, 5)))
         rules.setWordWrap(True)
         rules.setFixedWidth(QUESTION_TEXT)
-        self.layout().insertLayout(1, table)
+        self.layout().setSpacing(HELP_GAPS[0])  # padronizar 16/12, como o Rust: 8 px entre a frase, a tabela e as regras
+        self.layout().insertWidget(1, self.table, 0, Qt.AlignmentFlag.AlignLeft)
         self.layout().insertWidget(2, rules)
+        self.layout().insertSpacing(3, HELP_GAPS[1] - HELP_GAPS[0])  # e 16 ate o Fechar
         selectable(*self.findChildren(QLabel))
+
+
+class ExamplesTable(QWidget):
+    """A tabela dos exemplos do ? como a do Rust (padronizar 16/12, ALVOS 13): a moldura e o fundo das listas, os titulos
+    na cor do texto, a linha das grades entre as linhas e a listra nas pares do corpo; o respiro das celulas, HELP_CELL."""
+
+    def __init__(self, rows: list[list[str]]) -> None:
+        super().__init__()
+        grid, (pad_y, pad_x) = QGridLayout(self), theme.HELP_CELL
+        grid.setContentsMargins(1, 1, 1, 1)  # a borda
+        grid.setSpacing(0)
+        for row, texts in enumerate(rows):
+            for column, text in enumerate(texts):
+                label = QLabel(text)
+                label.setContentsMargins(pad_x, pad_y, pad_x, pad_y + 1)  # + a linha de baixo
+                grid.addWidget(label, row, column)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 (Qt)
+        painter, colors, grid = QPainter(self), theme.colors(), self.layout()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QColor(colors["border"]))
+        painter.setBrush(QColor(colors["list"]))
+        painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), theme.RADIUS, theme.RADIUS)
+        for row in range(grid.rowCount()):
+            cell = grid.cellRect(row, 0)
+            band = QRect(1, cell.top(), self.width() - 2, cell.height())
+            if row and not row % 2:
+                painter.fillRect(band.adjusted(0, 0, 0, -1), QColor(colors["row_alt"]))
+            if row < grid.rowCount() - 1:
+                painter.fillRect(band.left(), band.bottom(), band.width(), 1, QColor(colors["line"]))
 
 
 class DisplayWarning(QDialog):

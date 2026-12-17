@@ -27,6 +27,7 @@ class SqlTab:
         self.sql_model = TableModel(self)
         self.sql_proxy, self.sql_table = self._create_table_view(self.sql_model, "a11y.sql_result")
         self.sql_edit = QPlainTextEdit()
+        self.sql_edit.document().setDocumentMargin(0)  # o respiro e so o da folha (theme.FIELD_PAD), como Go e Rust
         self.sql_edit.setAccessibleName("SQL")
         self.sql_edit.setPlaceholderText("SELECT * FROM ...")  # a fonte do app, como todo o resto (BRIEF 18 e)
         self.sql_edit.addAction(self.run_sql_action)

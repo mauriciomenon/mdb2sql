@@ -8,7 +8,7 @@ from typing import Callable
 
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QContextMenuEvent, QFontMetrics, QKeySequence, QMouseEvent, QPainter, QPainterPath, QPalette, QPen
-from PyQt6.QtWidgets import QApplication, QHBoxLayout, QHeaderView, QLabel, QLayout, QLayoutItem, QLineEdit, QMenu, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionFrame, QStyleOptionMenuItem, QStyleOptionViewItem, QTabBar, QToolButton, QWidget
+from PyQt6.QtWidgets import QApplication, QComboBox, QHBoxLayout, QHeaderView, QLabel, QLayout, QLayoutItem, QLineEdit, QMenu, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionFrame, QStyleOptionMenuItem, QStyleOptionViewItem, QTabBar, QToolButton, QWidget
 
 from ui import theme
 
@@ -32,7 +32,7 @@ class SelectionTextDelegate(QStyledItemDelegate):
         if (state := index.data(Qt.ItemDataRole.CheckStateRole)) is None:
             return
         # dono 10/12: a caixa de marcar do Rust e do Go (13 px no meio, borda de controle, canto de 2 px, marca no traco fino)
-        colors, rect = theme.COLORS[option.palette.color(QPalette.ColorRole.Window).name() == theme.COLORS[True]["bg"]], option.rect
+        colors, rect = theme.colors(), option.rect
         box = QRectF(rect.x() + (rect.width() - 13) // 2 + 0.5, rect.y() + (rect.height() - 13) // 2 + 0.5, 12, 12)
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -168,11 +168,13 @@ class FlowLayout(QLayout):
     """Itens lado a lado; o que nao cabe vai para a linha de baixo. A sobra de cada linha vai para os itens que
     esticam na horizontal (campo de busca), que nunca ficam menores que a largura minima deles."""
 
-    def __init__(self, parent: QWidget | None = None, spacing: int = 6, line_spacing: int | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, spacing: int = 6, line_spacing: int | None = None, right: bool = False) -> None:
         super().__init__(parent)
         self._items: list[QLayoutItem] = []
         self.setSpacing(spacing)
-        self.line_spacing = spacing if line_spacing is None else line_spacing  # entre as linhas que quebram
+        # line_spacing: entre as linhas que quebram (sem ele, o spacing); right: a linha sem item que estica encosta a
+        # direita, como o justify-content: flex-end de Go e Rust
+        self.line_spacing, self.right = spacing if line_spacing is None else line_spacing, right
         self.setContentsMargins(0, 0, 0, 0)
 
     def addItem(self, item: QLayoutItem) -> None:  # noqa: N802 (Qt)
@@ -254,7 +256,7 @@ class FlowLayout(QLayout):
                 growing = [i for i, item in enumerate(line) if self._expands(item)]
                 for n, i in enumerate(growing):  # a sobra dividida entre os que esticam
                     widths[i] += max(0, spare) // len(growing) + (1 if n < max(0, spare) % len(growing) else 0)
-                x = area.x()
+                x = area.x() + (max(0, spare) if self.right and not growing else 0)
                 for item, width in zip(line, widths):
                     item_height = min(height, item.sizeHint().height())
                     item.setGeometry(QRect(QPoint(x, y + (height - item_height) // 2), QSize(width, item_height)))
@@ -269,10 +271,13 @@ def faint(palette: QPalette) -> QColor:
     return QColor.fromRgbF(*(b + (t - b) * 0.10 for b, t in zip(back.getRgbF()[:3], text.getRgbF()[:3])))
 
 
+LINE_PAD = 4  # px vazios em cima e embaixo da linha tenue: o margin 4px 0 do hr.faint de Go e Rust (padronizar 16/12)
+
+
 class FaintLine(QWidget):
     """Linha tenue de 1 px entre as areas (BRIEF 22); `pad` px vazios em cima e embaixo (alem do espacamento do layout)."""
 
-    def __init__(self, pad: int = 0, parent: QWidget | None = None) -> None:
+    def __init__(self, pad: int = LINE_PAD, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.pad = pad
         self.setFixedHeight(1 + 2 * pad)
@@ -280,6 +285,31 @@ class FaintLine(QWidget):
 
     def paintEvent(self, _event) -> None:  # noqa: N802 (Qt)
         QPainter(self).fillRect(0, self.pad, self.width(), 1, faint(self.palette()))
+
+
+class TextButton(QToolButton):
+    """Botao de texto da linha (Colunas, os pares colados) com a largura de um botao de Go e Rust: o texto, o padding da
+    folha (BUTTON_PAD) e a borda de cada lado (o QToolButton do Qt soma dois espacos e 3 px ao texto)."""
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt)
+        text = self.fontMetrics().horizontalAdvance(self.text().replace("&", ""))
+        return QSize(text + 2 * (theme.BUTTON_PAD + 1), super().sizeHint().height())
+
+
+CHEVRON = (4, 2.5, 2)  # px: meia largura, meia altura e traco do V da lista Linhas (o do select de Go e Rust)
+
+
+class RowsCombo(QComboBox):
+    """A lista Linhas com o jeito de Go e Rust (decisao 9 de 05/12): a moldura, o fundo e o texto da folha e o V na cor do
+    texto no meio do lugar da seta (LIST_ARROW); a folha tira a seta do estilo."""
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt)
+        super().paintEvent(event)
+        (half_w, half_h, pen), painter = CHEVRON, QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(self.palette().color(QPalette.ColorRole.Text), pen))
+        x, y = self.width() - theme.LIST_ARROW / 2, self.height() / 2
+        painter.drawPolyline([QPointF(x - half_w, y - half_h), QPointF(x, y + half_h), QPointF(x + half_w, y - half_h)])
 
 
 def segmented(actions) -> tuple[QWidget, list[QToolButton]]:
@@ -290,7 +320,7 @@ def segmented(actions) -> tuple[QWidget, list[QToolButton]]:
     row.setContentsMargins(0, 0, 0, 0)
     row.setSpacing(0)
     for action in actions:
-        button = QToolButton()
+        button = TextButton()
         button.setDefaultAction(action)
         button.setProperty("segment", "last" if buttons else "first")  # theme.SHEET cola os cantos de dentro
         row.addWidget(button)
@@ -350,8 +380,9 @@ class IconButton(QToolButton):
         self.paint_figure()
 
     def ink(self) -> QColor:
-        """A cor da figura: a apagada da dica; com o foco, a do traco fino (Accent)."""
-        return self.palette().color(QPalette.ColorRole.Accent if self.hasFocus() else QPalette.ColorRole.PlaceholderText)
+        """A cor da figura: a apagada da dica; com o foco, a do traco fino (Accent). Da paleta do tema: a da folha (o
+        QToolButton[autoRaise]) poe a da dica com metade da opacidade, e o ? saia mais claro que o de Go e Rust (ALVOS 4)."""
+        return QApplication.palette().color(QPalette.ColorRole.Accent if self.hasFocus() else QPalette.ColorRole.PlaceholderText)
 
     def paint_figure(self, side: float = ICON_BOX, width: float = ICON_PEN) -> None:
         # a figura de ICON_BOX levada a `side` px no meio do botao; `width`: o traco na caixa de ICON_BOX
@@ -381,7 +412,7 @@ class HelpButton(IconButton):
         return QSize(side, side)
 
     def ink(self) -> QColor:
-        return self.palette().color(QPalette.ColorRole.Accent) if self.hover else super().ink()
+        return QApplication.palette().color(QPalette.ColorRole.Accent) if self.hover else super().ink()
 
     def enterEvent(self, event) -> None:  # noqa: N802 (Qt)
         self.hover = True
@@ -438,9 +469,15 @@ class TabBar(QTabBar):
         size.setHeight(self.tab_height)
         return size
 
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt): a linha embaixo das abas, fora delas, como Go e Rust (padronizar 16/12)
+        return super().sizeHint() + QSize(0, 1)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt)
+        return super().minimumSizeHint() + QSize(0, 1)
+
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt)
         # a linha tenue embaixo das abas ate a borda, como Go e Rust (a da folha, QTabWidget::pane, nao vale no
-        # documentMode); o traco da escolhida fica por cima
+        # documentMode); o traco da escolhida fica logo acima dela
         QPainter(self).fillRect(0, self.height() - 1, self.width(), 1, self.palette().color(QPalette.ColorRole.Mid))
         super().paintEvent(event)
 
