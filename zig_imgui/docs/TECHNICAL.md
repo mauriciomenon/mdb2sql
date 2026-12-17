@@ -79,7 +79,9 @@ the public mdbtools test data, and the small `testdata/mdb2sql_test.mdb` kept in
   status bar moved to the bottom showing the last unseen error or warning; right-click the status bar to copy it.
 - Numbers right-aligned in the grids and in the table list; `← Prev` / `Next →` with Unicode arrows.
 - A NULL cell is shown empty (before: a grey `NULL`), as in the other stacks.
-- Columns dialog: **Show all** / **Hide all** act only on the columns listed by the find box.
+- Columns dialog: **Show all** / **Hide all** act only on the columns listed by the find box. Each cell is the longest
+  name with its check box, at least `column_cell_min` 160 px plus `column_cell_gap` 12 (`gui/grid.zig`, the Go rule,
+  owner 17/12).
 - Table list: the whole table name is shown (panel as wide as the longest name, sideways scrolling beyond 40% of the
   window).
 - **File > Close** closes the open file.

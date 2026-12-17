@@ -20,6 +20,7 @@ Changes:
   examples say "halla" and "no halla".
 - The wait shown in the status bar is a thin line in the four versions.
 - The progress box of a search or an export keeps one size from start to end (it grew with long table names).
+- Columns: each name box is at least 160 px wide and grows with the longest name, the same in the four versions.
 
 Fixes:
 - With Rows "Fit to window", ▶ and ◀ right after a window resize no longer skip rows.

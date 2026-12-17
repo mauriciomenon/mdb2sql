@@ -210,9 +210,13 @@ pub fn check(c: *Capture, app: *const App) void {
         .terms => {
             c.recordTerms(app, cap.plan[c.step].arg);
             const res = app.terms_res orelse return;
-            for (res.tables) |hit| {
-                if (std.mem.eql(u8, app.db.table_names[hit.table], cap.first_table)) break;
-            } else c.note(app.gpa, "the term search did not find " ++ cap.first_table);
+            // so no banco que tem a tabela (como o sql_write): o banco gerado das fotos extras nao tem RANGER_SOSTAT e a
+            // captura saia 2 com a foto certa (17/12)
+            if (indexOf(app.db.table_names, cap.first_table) != null) {
+                for (res.tables) |hit| {
+                    if (std.mem.eql(u8, app.db.table_names[hit.table], cap.first_table)) break;
+                } else c.note(app.gpa, "the term search did not find " ++ cap.first_table);
+            }
             // a grade da tabela escolhida mostra as linhas contadas (ate as linhas pedidas: Linhas ou as que cabem nela)
             const shown = if (app.terms_grid) |g| g.rows.len else 0;
             if (app.terms_hit < res.tables.len and shown != @min(res.tables[app.terms_hit].rows, app.terms_rows))
