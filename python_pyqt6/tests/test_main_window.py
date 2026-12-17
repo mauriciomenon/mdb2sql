@@ -2447,15 +2447,16 @@ def test_the_grid_ends_at_its_last_column(qtbot, window: MainWindow) -> None:
     # listra ou linha), a area da grade igual; a linha que fecha a ultima coluna fica. Escuro: titulo e lista diferem
     _select_table(qtbot, window, "people")
     qtbot.waitUntil(lambda: window.data_proxy.rowCount() >= 2, timeout=10000)
-    theme.apply(True)
-    QApplication.processEvents()
-    view, colors, header, rows = window.data_table, theme.COLORS[True], window.data_table.horizontalHeader(), window.data_table.verticalHeader()
-    x = header.length() + 20
-    assert x < view.viewport().width()
-    title, body = header.grab().toImage(), view.viewport().grab().toImage()
-    assert [title.pixelColor(x, y).name() for y in (header.height() // 2, header.height() - 1)] == [colors["list"]] * 2
-    tops = [rows.sectionViewportPosition(row) for row in (0, 1)]
-    assert [body.pixelColor(*at).name() for at in ((header.length() - 1, tops[0] + 2), (x, tops[0] + 2), (x, tops[1] + 2), (x, tops[1] + rows.sectionSize(1) - 1))] == [colors[k] for k in ("line", "list", "list", "list")]
+    for dark in (True, False):  # A15: era so o escuro
+        theme.apply(dark)
+        QApplication.processEvents()
+        view, colors, header, rows = window.data_table, theme.COLORS[dark], window.data_table.horizontalHeader(), window.data_table.verticalHeader()
+        x = header.length() + 20
+        assert x < view.viewport().width()
+        title, body = header.grab().toImage(), view.viewport().grab().toImage()
+        assert [title.pixelColor(x, y).name() for y in (header.height() // 2, header.height() - 1)] == [colors["list"]] * 2
+        tops = [rows.sectionViewportPosition(row) for row in (0, 1)]
+        assert [body.pixelColor(*at).name() for at in ((header.length() - 1, tops[0] + 2), (x, tops[0] + 2), (x, tops[1] + 2), (x, tops[1] + rows.sectionSize(1) - 1))] == [colors[k] for k in ("line", "list", "list", "list")]
 
 
 def test_the_table_list_gives_the_rest_to_the_name_as_go_rust_and_zig(qtbot, window: MainWindow) -> None:
