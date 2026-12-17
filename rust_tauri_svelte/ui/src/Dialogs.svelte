@@ -532,14 +532,15 @@
     margin-left: auto;
   }
 
-  /* grade responsiva: cada caixa tem a largura do nome mais longo (--cell, de columnCellWidth), de 1 a 6 por linha */
+  /* grade responsiva: cada caixa tem a largura do nome mais longo (--cell, de columnCellWidth), de 1 a 6 por linha; dono
+     17/12, como o Go (.col-list): 12 px entre as colunas e o respiro de 8 e 10 px dentro da moldura */
   .column-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--cell), calc((100% - 5 * 4px) / 6))), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--cell), calc((100% - 5 * 12px) / 6))), 1fr));
     align-content: start;
-    gap: 2px 4px;
+    gap: 2px 12px;
     min-height: 80px;
-    padding: 4px;
+    padding: 8px 10px;
     overflow: hidden auto;
     border: 1px solid var(--border);
     border-radius: 4px;

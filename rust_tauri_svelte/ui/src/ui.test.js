@@ -132,7 +132,7 @@ test('Columns dialog is proportional to the window', () => {
   const app = appCss();
   assert.match(rule(app, 'dialog.columns'), /width: clamp\(420px, 65vw, 900px\);[\s\S]*max-height: 70vh;/);
   const list = rule(app, '.column-list');
-  assert.match(list, /repeat\(auto-fill, minmax\(min\(100%, max\(var\(--cell\), calc\(\(100% - 5 \* 4px\) \/ 6\)\)\), 1fr\)\)/);
+  assert.match(list, /repeat\(auto-fill, minmax\(min\(100%, max\(var\(--cell\), calc\(\(100% - 5 \* 12px\) \/ 6\)\)\), 1fr\)\)/); // dono 17/12: o vao do Go
   assert.match(list, /overflow: hidden auto;/);
   assert.match(rule(app, '.column-list label'), /font-size: inherit;/);
 });
