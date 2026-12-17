@@ -451,11 +451,13 @@ describe('dialog layout in Edge', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
     const h = ['.terms-text', '.terms-hits', '.terms-missing textarea'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().height));
     expect([Math.max(...h) - Math.min(...h) <= 1, Math.min(...h) >= 80]).toEqual([true, true]); // shortcut: this mount does not grow with the viewport (all 3 at 80), the share is checked on the exe photo
-    // owner 13/12: before a search the list and the grid show empty, in their frames, as the other two boxes
+    // owner 13/12: before a search the list and the grid show empty; owner 17/12: both in one frame, the border of the
+    // terms box and the not-found box (#8690a0, 4 px corners), and the faint line (--border) between them, as Rust
     const frames = ['.terms-hits .hits', '.terms-hits .table-container'].map((s) => document.querySelector(s));
-    expect(frames.map((f) => f && [getComputedStyle(f).borderTopWidth, Math.round(f.getBoundingClientRect().height) === h[1]])).toEqual([['1px', true], ['1px', true]]);
-    const [list, grid] = frames.map((f) => f.getBoundingClientRect()); // the list 220 px and 8 px to the grid, the 4 (1.5.3)
-    expect([Math.round(list.width), Math.round(grid.left - list.right)]).toEqual([220, 8]);
+    const border = (s) => ((st) => [st.borderTopWidth, st.borderTopColor, st.borderTopLeftRadius])(getComputedStyle(document.querySelector(s)));
+    expect([['.terms-hits', '.terms-text', '.terms-missing textarea'].map(border), frames.map((f) => f && [getComputedStyle(f).borderTopWidth, Math.round(f.getBoundingClientRect().height) === h[1] - 2]), [getComputedStyle(frames[0]).borderRightWidth, getComputedStyle(frames[0]).borderRightColor]]).toEqual([Array(3).fill(['1px', 'rgb(134, 144, 160)', '4px']), [['0px', true], ['0px', true]], ['1px', 'rgb(213, 217, 224)']]);
+    const [list, grid] = frames.map((f) => f.getBoundingClientRect()); // the list 220 px (with the line), the grid right after it
+    expect([Math.round(list.width), Math.round(grid.left - list.right), document.querySelector('.terms-summary').textContent]).toEqual([220, 0, 'Found (0)']);
     // the table list 262 px wide, 16 px from the edge, the content 16 px after it, the 4 (1.5.3)
     const [nav, text] = ['.sidebar ul', '.terms-text'].map((s) => document.querySelector(s).getBoundingClientRect());
     expect([nav.left, nav.width, text.left - nav.right].map(Math.round)).toEqual([16, 262, 16]);

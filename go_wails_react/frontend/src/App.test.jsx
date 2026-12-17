@@ -210,14 +210,14 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' })); fireEvent.change(screen.getByLabelText('Advanced Search'), { target: { value: terms.join('\r\n') + '\r\n' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search' })); await waitFor(() => expect(SearchTerms).toHaveBeenCalledTimes(1));
     const [lines, contains, table] = SearchTerms.mock.calls[0];
-    expect([lines.map((l) => l.trim()).filter(Boolean), contains, table]).toEqual([terms, false, '']); expect(await screen.findByText('8 of 8 terms found: 16 rows in 2 tables (Exact)')).toBeInTheDocument();
+    expect([lines.map((l) => l.trim()).filter(Boolean), contains, table]).toEqual([terms, false, '']); expect(await screen.findByText('Found (8 of 8 terms): 16 rows in 2 tables (Exact)')).toBeInTheDocument();
 
     // Current table: in Preferences... of the tab (standard 22)
     fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
     const prefs = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
     fireEvent.click(prefs.getByRole('radio', { name: 'Current table' })); fireEvent.click(prefs.getByRole('button', { name: 'OK' })); fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(expect.any(Array), false, 'RANGER_SOACCU', true, true));
-    expect(await screen.findByText('0 of 8 terms found: 0 rows in 0 tables (only in RANGER_SOACCU) (Exact)')).toBeInTheDocument(); expect(translate('pt-BR', 'terms.onlyIn', 'X')).toBe('(só em X)');
+    expect(await screen.findByText('Found (0 of 8 terms): 0 rows in 0 tables (only in RANGER_SOACCU) (Exact)')).toBeInTheDocument(); expect(translate('pt-BR', 'terms.onlyIn', 'X')).toBe('(só em X)');
     expect(translate('es', 'terms.onlyIn', 'X')).toBe('(solo en X)');
   });
 
@@ -2746,7 +2746,7 @@ describe('App IPC flow', () => {
     const out = () => [...document.querySelectorAll('.terms-actions button')].slice(1);
     expect(buttons('.terms-actions button')).toEqual([['Preferences...', false], ['Export...', true], ['Copy Data', true], ['Save', true]]);
     expect([...document.querySelectorAll('.terms button.primary')].map(shown)).toEqual(['Search', 'Save', 'Copy']);
-    expect(document.querySelector('.terms-result').textContent.trim()).toBe(''); // no text before a search (the 2 lines keep their place, empty)
+    expect(document.querySelector('.terms-result').textContent.trim()).toBe('Found (0)'); // before a search only the title (owner 17/12), the 2 lines keep their place
     // Ctrl+Enter starts a new line where the cursor is, Enter searches
     box.setSelectionRange(box.value.length, box.value.length);
     fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
@@ -2758,12 +2758,12 @@ describe('App IPC flow', () => {
     act(() => goProgress({ done: 1, total: 2, label: 'RANGER_SOGEN' }));
     expect(screen.getByText('Searching terms: table 1 of 2 (RANGER_SOGEN)')).toBeInTheDocument();
     await act(async () => answer(res));
-    expect(await screen.findByText('2 of 3 terms found: 3 rows in 2 tables (Contains)')).toBeInTheDocument();
+    expect(await screen.findByText('Found (2 of 3 terms): 3 rows in 2 tables (Contains)')).toBeInTheDocument();
     // standard 22: label line, box, line, faint line, result (the summary first), actions, faint line, not found
     expect([...document.querySelector('.terms').children].map((el) => el.className)).toEqual(
       ['terms-head', 'terms-box', 'terms-bar', 'faint divider', 'terms-result', 'terms-actions', 'faint divider', 'terms-missing'],
     );
-    expect(document.querySelector('.terms-result').firstElementChild.textContent).toBe('2 of 3 terms found: 3 rows in 2 tables (Contains)');
+    expect(document.querySelector('.terms-result').firstElementChild.textContent).toBe('Found (2 of 3 terms): 3 rows in 2 tables (Contains)');
     // review 1.4.1: no table name bar over the tab (as Python, Tauri, Zig); the mockup v8 px, the same in the 4
     expect(document.querySelector('.content-bar')).toBeNull();
     const css = readCss().replace(/\r\n/g, '\n');
@@ -2841,16 +2841,16 @@ describe('App IPC flow', () => {
     fireEvent.keyDown(box, { key: 'Enter' });
     await waitFor(() => expect(SearchTerms).toHaveBeenCalledTimes(searches + 1));
     await act(async () => answer(res));
-    expect(await screen.findByText('2 of 3 terms found: 3 rows in 2 tables (Exact)')).toBeInTheDocument();
+    expect(await screen.findByText('Found (2 of 3 terms): 3 rows in 2 tables (Exact)')).toBeInTheDocument();
     // a new search: the old answer leaves at once
     fireEvent.keyDown(box, { key: 'Enter' });
-    expect(screen.queryByText('2 of 3 terms found: 3 rows in 2 tables (Exact)')).not.toBeInTheDocument();
+    expect(screen.queryByText('Found (2 of 3 terms): 3 rows in 2 tables (Exact)')).not.toBeInTheDocument();
     await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(expect.any(Array), false, '', true, true));
     // Clear: the terms and the result go; the answer of the search still running shows nothing
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(box).toHaveValue('');
     await act(async () => answer(res));
-    expect([document.querySelector('.terms-result').textContent.trim(), out().map((b) => b.disabled)]).toEqual(['', [true, true, true]]);
+    expect([document.querySelector('.terms-result').textContent.trim(), out().map((b) => b.disabled)]).toEqual(['Found (0)', [true, true, true]]); // only the title after Clear (owner 17/12)
 
     // review 30/11: "N input lines" counts the lines of the box, the blank one, " - " and the repeat too (BRIEF 22)
     fireEvent.change(box, { target: { value: 'a\n - \n\nb\na\n' } });
@@ -2859,7 +2859,7 @@ describe('App IPC flow', () => {
     fireEvent.keyDown(box, { key: 'Enter' });
     await waitFor(() => expect(SearchTerms).toHaveBeenLastCalledWith(['a', ' - ', '', 'b', 'a'], false, '', true, true)); // the lines; Go drops what is ignored
     await act(async () => answer({ ...res, tables: [{ table: 'RANGER_SOSTAT', rows: 5381 }] }));
-    expect(await screen.findByText('2 of 3 terms found: 5,381 rows in 1 table (Exact)')).toBeInTheDocument();
+    expect(await screen.findByText('Found (2 of 3 terms): 5,381 rows in 1 table (Exact)')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'RANGER_SOSTAT (5,381)' })).toBeInTheDocument();
     // review 30/11: Preferences: one group name per question (the arrows move inside it); the window behind is inert
     // and its shortcuts do nothing; Enter on an option is OK, as the default button of the other three
@@ -2926,8 +2926,8 @@ describe('App IPC flow', () => {
     expect(translate('es', 'export.terms')).toBe('Informe de la Búsqueda Avanzada');
     const pt = (key, n, ...args) => translateN('pt-BR', key, n, ...args);
     expect(pt('terms.lines', 1, 1) + ' / ' + pt('terms.lines', 8, 8)).toBe('1 linha de entrada / 8 linhas de entrada');
-    expect(translate('pt-BR', 'terms.summary', pt('terms.found', 1, 1, 1), pt('terms.rows', 1, 1), pt('terms.tables', 1, 1))).toBe('1 de 1 termo encontrado: 1 linha em 1 tabela');
-    expect(translate('pt-BR', 'terms.summary', pt('terms.found', 3, 2, 3), pt('terms.rows', 8, 8), pt('terms.tables', 2, 2))).toBe('2 de 3 termos encontrados: 8 linhas em 2 tabelas');
+    expect(translate('pt-BR', 'terms.summary', pt('terms.found', 1, 1, 1), pt('terms.rows', 1, 1), pt('terms.tables', 1, 1))).toBe('Encontrados (1 de 1 termo): 1 linha em 1 tabela');
+    expect(translate('pt-BR', 'terms.summary', pt('terms.found', 3, 2, 3), pt('terms.rows', 8, 8), pt('terms.tables', 2, 2))).toBe('Encontrados (2 de 3 termos): 8 linhas em 2 tabelas');
   });
 
   // owner 16/12 (requests 98b and 102, spec A46): one line over the box: the label, Exact | Contains (the scope pair of the
@@ -2957,9 +2957,9 @@ describe('App IPC flow', () => {
     fireEvent.click(prefs.getByRole('radio', { name: 'Exact' })); fireEvent.click(prefs.getByRole('button', { name: 'OK' }));
     expect(within(mode).getByRole('radio', { name: 'Exact' })).toHaveAttribute('aria-checked', 'true');
     fireEvent.change(screen.getByLabelText('Advanced Search'), { target: { value: 'a' } }); fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-    expect(await screen.findByText('1 of 1 term found: 1 row in 1 table (Exact)')).toBeInTheDocument();
+    expect(await screen.findByText('Found (1 of 1 term): 1 row in 1 table (Exact)')).toBeInTheDocument();
     fireEvent.click(within(mode).getByRole('radio', { name: 'Contains' })); // the result keeps the mode of its search
-    expect([SearchTerms.mock.lastCall[1], document.querySelector('.terms-summary').textContent, document.querySelector('.terms-bar .info').textContent]).toEqual([false, '1 of 1 term found: 1 row in 1 table (Exact)', '1 input line · Contains · All tables']);
+    expect([SearchTerms.mock.lastCall[1], document.querySelector('.terms-summary').textContent, document.querySelector('.terms-bar .info').textContent]).toEqual([false, 'Found (1 of 1 term): 1 row in 1 table (Exact)', '1 input line · Contains · All tables']);
   });
 
   // owner 16/12 (request 102): the empty box shows, in the hint tone, the rule and 3 examples of each mode in 3 columns,

@@ -271,9 +271,10 @@ export function TermsTab({ app }: { app: AppCtx }) {
                     tn('terms.found', termsRes.res.terms.length, num(termsRes.res.terms.length - termsRes.res.notFound.length), num(termsRes.res.terms.length)),
                     tn('terms.rows', sumRows(termsRes.res.tables), num(sumRows(termsRes.res.tables))),
                     tn('terms.tables', termsRes.res.tables.length, num(termsRes.res.tables.length)),
-                  ) + (termsRes.only ? ` ${t('terms.onlyIn', termsRes.only)}` : '') + ` (${t(termsRes.contains ? 'terms.contains' : 'terms.whole')})` : '\u00a0'}
+                  ) + (termsRes.only ? ` ${t('terms.onlyIn', termsRes.only)}` : '') + ` (${t(termsRes.contains ? 'terms.contains' : 'terms.whole')})` : t('terms.foundTitle', num(0))}
                 </p>
-            {/* the found box is always drawn: one of the 3 boxes of equal weight (owner 13/12) */}
+            {/* the found box is always drawn: one of the 3 boxes of equal weight (owner 13/12); owner 17/12: "Found (0)"
+                before a search, as "Not found (0)", then the summary on the same line; the list and the grid in one frame */}
             <div className="terms-hits" ref={hitsRef} style={{ flexGrow: termsShare[1] }}>
               {termsRes && (
               <>
