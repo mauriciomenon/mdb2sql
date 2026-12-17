@@ -22,6 +22,7 @@ ROW_LIMITS = (50, 100, 500, 1000)
 FIT_ROWS = 0  # "Ajustar a janela" (dono 15/12, 1.5.4): as linhas que cabem na grade; nunca vai ao banco (_page_rows)
 ROW_CHOICES = (*ROW_LIMITS, FIT_ROWS)  # a lista Linhas, Exibir > Linhas e Preferencias > Geral, nesta ordem
 DEFAULT_ROWS = 100  # o padrao sem nada gravado em Preferencias > Geral
+SEARCH_HEIGHT = CONTROL_HEIGHT - 2  # a busca da aba Dados: 27 px, 3 em cima e embaixo do texto, como Rust e Go (dono 17/12)
 
 
 def rows_field(rows: int) -> tuple[QWidget, QLabel, QComboBox]:
@@ -118,6 +119,7 @@ class DataTab:
         # (a lista Linhas ja vem nela de rows_field)
         for widget in (self.search_edit, *self.scope_buttons, self.columns_button):
             widget.setFixedHeight(CONTROL_HEIGHT)
+        self.search_edit.setFixedHeight(SEARCH_HEIGHT)  # dono 17/12, tudo pelo Rust: a busca 2 px mais baixa, no meio da linha
         # janela estreita (720 px) igual ao Go: a barra quebra a linha, nada cortado nem escondido; o campo de busca
         # estica (sem maximo) e nunca fica menor que 160 px. Padronizar 16/12 (decisao 13, Rust): os vaos do .table-bar e
         # AREA_GAP das abas ate ela e dela ate a grade (o layout soma TIGHT embaixo)

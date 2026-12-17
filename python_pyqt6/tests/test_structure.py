@@ -24,7 +24,8 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # fim, ItemsLabel, os vaos da linha da busca, o Sobre), testes +76 (o de A com o ◀, o de C, o das linhas e estas 2 linhas)
 # tudo pelo Rust (dono 17/12 0h): src +111 (RowsCombo, TextButton, cores do desabilitado, respiro 4/12, cantos, abas, a tabela do ?,
 # as Preferencias e a aba Dados nas medidas do Rust), testes +11 (as medidas novas nos testes e estas 2 linhas)
-MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11}
+# tudo pelo Rust, o resto (dono 17/12 7h): src +3 (a busca de 27 px, o par numa moldura so, os lados do rotulo), testes +7
+MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 

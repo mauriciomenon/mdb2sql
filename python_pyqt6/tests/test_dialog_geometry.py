@@ -244,7 +244,8 @@ def test_rows_box_is_as_high_as_its_neighbours_and_grids_do_not_stretch_the_last
         QApplication.processEvents()
         line = {w.accessibleName() or w.text(): w.height()
                 for w in (win.search_edit, win.limit_combo, win.columns_button, *win.scope_buttons)}
-        assert len(set(line.values())) == 1, line
+        search = line.pop(win.search_edit.accessibleName() or win.search_edit.text())
+        assert (search, set(line.values())) == (27, {29}), line  # dono 17/12, tudo pelo Rust: a busca 27, os vizinhos 29
         for view in (win.data_table, win.sql_table, win.terms_table, win.schema_table):
             assert not view.horizontalHeader().stretchLastSection(), view.accessibleName()
     finally:
@@ -270,8 +271,9 @@ def test_search_line_gaps_about_steps_and_mode_line_breaks_as_rust(qtbot, real_f
     # 6 px entre a 1a linha e a que quebrou (qual item desce depende das larguras: 17/12, tudo pelo Rust)
     items = (win.search_edit, pair, rows, win.columns_button)
     top = min(w.y() for w in items)
-    wrapped = [w.y() for w in items if w.y() > top]
-    assert wrapped and min(wrapped) - max(w.geometry().bottom() for w in items if w.y() == top) - 1 == 6
+    first = [w for w in items if w.y() < top + 10]  # a 1a linha (a busca de 27 px fica 1 px abaixo, no meio dela)
+    wrapped = [w.y() for w in items if w not in first]
+    assert wrapped and min(wrapped) - max(w.geometry().bottom() for w in first) - 1 == 6
     about = AboutDialog(win)
     qtbot.addWidget(about)
     about.show()
@@ -280,6 +282,9 @@ def test_search_line_gaps_about_steps_and_mode_line_breaks_as_rust(qtbot, real_f
     assert ({b - a for a, b in zip(ys, ys[1:])}, close.mapTo(about, QPoint(0, 0)).y() - about.links[0].geometry().bottom() - 1) == ({24}, 20)
     shown = QLabel.text(win.terms_count)  # o texto como o Qt o quebra: so o espaco depois do "·" quebra a linha
     assert win.terms_count.text() == "0 input lines · Exact · All tables" and {shown[n - 1] for n, c in enumerate(shown) if c == " "} == {"·"}
+    # dono 17/12, tudo pelo Rust: o rotulo dos termos com os lados dos botoes da linha (10 px e a borda), como o .terms-label
+    label = win.terms_label
+    assert label.sizeHint().width() - label.fontMetrics().horizontalAdvance(label.text()) == 2 * (theme.BUTTON_PAD + 1)
 
 
 BOXES = {"exit": lambda w: w.exit_box(Path("db.accdb")), "running": lambda w: w.export_running_box("x.csv"),

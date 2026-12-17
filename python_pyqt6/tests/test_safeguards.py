@@ -53,7 +53,8 @@ def test_controls_menu_focus_pair_and_text_of_the_standard(qtbot, window: MainWi
     page, row = window.data_page.grab().toImage(), first.mapTo(window.data_page, QPoint(0, first.height() // 2))
     top = [page.pixelColor(first.mapTo(window.data_page, c)).name() for c in corners]
     assert last.x() - first.geometry().right() == 1 and top[0] == top[3] == colors["bg"] and colors["bg"] not in (top[1], top[2])
-    assert colors["control_border"] not in {page.pixelColor(row.x() + first.width() + d, row.y()).name() for d in (-3, -2, -1, 0, 1, 2)}
+    # dono 17/12, tudo pelo Rust: entre os dois uma linha so, de 1 px, na cor da borda (o escolhido cheio dentro da moldura)
+    assert [page.pixelColor(row.x() + first.width() + d, row.y()).name() for d in (-3, -2, -1, 0, 1, 2)].count(colors["control_border"]) == 1
     assert window.table_list.accessibleDescription() == "Table Rows"
     assert not {"Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+T", "Ctrl+L", "Ctrl+Shift+C"} & {a.shortcut().toString() for a in window.findChildren(QAction)}
     _select_table(qtbot, window, "people")
