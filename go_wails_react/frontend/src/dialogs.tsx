@@ -5,7 +5,7 @@ import appIcon from '../../build/appicon.png'; // the icon of the exe, as Python
 import { LANGS, translate, translateN, type T, type TN } from './i18n';
 import type { AppCtx, WithTerms } from './App';
 import type { Job, Question } from './types';
-import { aboutLines, filterNames, getWailsBridge, MATCHES, missText, REPOS, TERM_EXAMPLES } from './logic';
+import { aboutLines, filterNames, getWailsBridge, MATCHES, missText, REPOS, TERM_EXAMPLES, widestText } from './logic';
 import { PrefsDialog } from './Preferences';
 import { DialogX, Sized } from './Sized';
 
@@ -40,8 +40,8 @@ export function AppDialogs({ app }: { app: AppCtx }) {
   const jobTitle = (j: Job) => t(j.kind === 'terms' ? 'terms.run' : j.save ? 'menu.save' : 'exportAsk.title');
   // owner 17/12: the box keeps one size for the whole job: the widest text it can show (the longest table name of the
   // file, the total in place of the count) sits invisible in the same cell (.progress-text)
-  // shortcut: the longest name in letters, not in pixels; a name of wider letters can still widen the box once
-  const longest = tables.reduce((a, b) => (b.length > a.length ? b : a), '');
+  // the widest name in pixels (widestText), measured once per file
+  const longest = useMemo(() => widestText(tables), [tables]);
   // the total of the file, never the one of the job: the box does not change when the first progress event arrives (omp, PR 36)
   const widest = (j: Job) => jobText(j, { done: tables.length, total: tables.length, label: longest });
   function jobText(j: Job, p = progress) {

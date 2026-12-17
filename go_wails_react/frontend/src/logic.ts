@@ -43,6 +43,21 @@ export const TERM_EXAMPLES: Record<Match, [string, string, string, boolean?][]> 
   contains: [['ABC', 'ABC-123, xabcx', 'AB-C, A BC'], ['ação', 'Reação, ACAO 1', 'aça, ações'], ['U9', 'U9A, XU9', 'U19A, U 9']],
 };
 export const missText = (miss: string, text: boolean | undefined, t: T) => (text ? t('terms.textCell', miss) : miss);
+// the widest text in pixels in the font of the page (cubic, PR 36: in letters a shorter name of wider letters could still
+// widen the progress box); jsdom measures every text as 0 px, so there the letters decide
+export function widestText(texts: string[]): string {
+  const probe = document.createElement('span');
+  probe.style.cssText = 'position: absolute; visibility: hidden; white-space: pre';
+  document.body.append(probe);
+  let [best, most] = ['', -1];
+  for (const s of texts) {
+    probe.textContent = s;
+    const w = probe.getBoundingClientRect().width;
+    if (w > most || (w === most && s.length > best.length)) [best, most] = [s, w];
+  }
+  probe.remove();
+  return best;
+}
 export const VIEWS: View[] = ['data', 'schema', 'sql', 'terms']; // tab order
 export const TABLE_FORMATS = ['csv', 'xlsx']; // Export > ... > CSV... / Excel (.xlsx)...
 export const REPORT_FORMATS = ['xlsx', 'csv', 'sqlite', 'duckdb']; // Export > Term search report

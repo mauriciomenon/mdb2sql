@@ -15,8 +15,7 @@
 }
 
 .progress-text > p {
-  grid-area: 1 / 1;
-  margin: 0;
+  grid-area: 1 / 1; /* the margins of .about p (6 px on top), the same on both, as before the ghost (cubic, PR 36) */
 }
 
 .progress-text > .ghost {

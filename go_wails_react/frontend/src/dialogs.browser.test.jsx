@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import App from './App.tsx';
 import { LANGS, translate } from './i18n';
+import { widestText } from './logic';
 
 function problems(dialog) {
   const box = dialog.getBoundingClientRect();
@@ -645,6 +646,7 @@ describe('dialog layout in Edge', () => {
     delete window.runtime;
     const width = Math.round(box.getBoundingClientRect().width);
     expect([sizes.size, width >= 502 && width <= 682]).toEqual([1, true]);
+    expect(widestText(['iiiiiiii', 'MMMM'])).toBe('MMMM'); // in pixels, not letters (cubic, PR 36)
   });
 
   // owner 17/12 ("tudo pelo Rust"; rows 5, 13, 15, 16 and 24 of the differences), the numbers of Rust in Edge on these pages
