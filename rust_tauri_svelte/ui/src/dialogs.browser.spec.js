@@ -318,12 +318,13 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       const hovered = getComputedStyle(document.querySelector('.terms-how')).color;
       await userEvent.unhover(document.querySelector('.terms-how'));
       const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), box.top >= head.bottom, rule.left > box.left && rule.top > box.top, hit, tab.scrollWidth - tab.clientWidth, muted, boxed, side, hovered];
-      // dono 17/12 ("se couber"): o terceiro exemplo escondido numa caixa de 80 px e mostrado numa de 140, nunca cortado
+      // dono 17/12 ("se couber"): o terceiro exemplo escondido numa caixa de 80 px e mostrado numa de 140, nunca cortado;
+      // a altura nao muda os modos lado a lado (cubic PR 36: o .short da medida anterior entrava na medida do .one)
       const tbox = document.querySelector('.terms-box'), fits = [];
       for (const h of [80, 140]) {
         tbox.style.cssText = `flex: none; height: ${h}px`;
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        fits.push(getComputedStyle(document.querySelector('.terms-rule > :nth-child(8)')).display === 'none');
+        fits.push(getComputedStyle(document.querySelector('.terms-rule > :nth-child(8)')).display === 'none', document.querySelector('.terms-rules').classList.contains('one'));
       }
       tbox.style.cssText = '';
       document.querySelector('.terms-how').click();
@@ -340,7 +341,7 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
   // os dois modos inteiros lado a lado a 1280 nos 3 idiomas (o Exato do es pedia 465,9 px com "ABC-1234, ABC" e a metade
   // da caixa tem 460: mudou o texto para "ABC-1234, AB", nunca o espacamento); na de 720 so o escolhido
   const frames = (k) => (k.endsWith('1264') ? 2 : 1);
-  const want = (one, k) => [[one, 0, true, true, true, 0, ['rgb(180, 185, 193)', 'rgb(180, 185, 193)'], [true, true, 'solid', 19, 19, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'], [frames(k), true, true, true, ['400'], true, true, ['4px 12px', '8px', '4px 12px', 'normal 12px'], 9], 'rgb(26, 95, 180)'], [], false, [true, false]];
+  const want = (one, k) => [[one, 0, true, true, true, 0, ['rgb(180, 185, 193)', 'rgb(180, 185, 193)'], [true, true, 'solid', 19, 19, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'], [frames(k), true, true, true, ['400'], true, true, ['4px 12px', '8px', '4px 12px', 'normal 12px'], 9], 'rgb(26, 95, 180)'], [], false, [true, !one, false, !one]];
   expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, want(k.endsWith('1264'), k)])));
 });
 
