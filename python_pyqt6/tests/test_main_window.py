@@ -27,7 +27,7 @@ def test_starts_empty(qtbot) -> None:
     qtbot.addWidget(win)
 
     assert win.stack.currentWidget() is win.empty_label
-    assert win.windowTitle() == "mdb2sql 1.5.4 - Python"
+    assert win.windowTitle() == "mdb2sql 1.5.5 - Python"
     assert win.empty_label.text() == "No database loaded" and win.status_label.text() == ""
     assert win.progress.isHidden()
     assert not win.templates_action.isEnabled()  # Exibir > Modelos... so com um banco aberto, como nas outras 3
@@ -116,7 +116,7 @@ def test_open_lists_tables_and_loads_first(window: MainWindow) -> None:
     assert all(w.alternatingRowColors() for w in (window.table_list, window.found_list, window.terms_found))
     assert window.status_label.text() == "Loaded: people.duckdb (2 tables)"
     assert window.reader_label.text() == "Opened via DuckDB"  # fixo a direita da barra de baixo
-    assert window.windowTitle() == "people.duckdb - mdb2sql 1.5.4 - Python"
+    assert window.windowTitle() == "people.duckdb - mdb2sql 1.5.5 - Python"
     assert window.stack.currentWidget() is window.tabs
     # tabela vazia ainda mostra as colunas do schema
     assert window.info_label.text() == "empty_table: 0 rows"

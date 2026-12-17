@@ -1,5 +1,23 @@
 # Changelog - MDB2SQL (Go + Wails + React)
 
+## 1.5.5 (2026-12-17)
+
+Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
+
+Changes:
+- Help > About: the version line ends with the commit; the build time stays only beside the name.
+- Python and Go have the sizes and spacing of the Rust version: the tabs, the Data tab bar (search box, Current table |
+  All tables, Rows, Columns), the Advanced Search label line, Exact | Contains, the text boxes, How the search compares,
+  About and Settings > Preferences.
+- Advanced Search: in a narrow window the line "N input lines · Exact · Current table" breaks only between its items.
+- Go: the Advanced Search tab in a 720 px window has no scroll bar when everything fits.
+
+Fixes:
+- With Rows "Fit to window", ▶ and ◀ right after a window resize no longer skip rows.
+- Advanced Search: a line with only an accent mark is no longer taken as a repeat of a blank line.
+- Go: the "Loading" line of the Advanced Search grid stays during a long load.
+- Python: a blank line before the last line break of the Advanced Search box counts as a line, as in the other versions.
+
 ## 1.5.4 (2026-12-16)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.

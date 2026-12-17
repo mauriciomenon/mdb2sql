@@ -36,8 +36,8 @@ def test_license_is_gpl2_or_later() -> None:
 
 
 def test_title_is_short_and_uses_the_single_version_source() -> None:
-    assert about.app_version() == "1.5.4"
-    assert about.app_title() == "mdb2sql 1.5.4 - Python"
+    assert about.app_version() == "1.5.5"
+    assert about.app_title() == "mdb2sql 1.5.5 - Python"
 
 
 def test_about_lines_are_the_same_in_the_four_versions() -> None:
@@ -102,7 +102,7 @@ def test_spec_writes_the_full_commit_that_the_about_shows(tmp_path, monkeypatch)
     assert re.fullmatch(rf"{commit} {today} {today}T\d\d:\d\d", stamp), stamp  # 1.5.4: e a hora ate o minuto
     assert {("build/VERSION", "."), ("build/BUILD", ".")} <= set(analysis["datas"])
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "build"), raising=False)
-    assert about.about_lines()[1] == f"Version 1.5.4 - commit {commit}"  # a data fica so ao lado do nome (dono 16/12)
+    assert about.about_lines()[1] == f"Version 1.5.5 - commit {commit}"  # a data fica so ao lado do nome (dono 16/12)
     assert about.about_lines()[0] == f"MDB2SQL (Python) - {stamp.split()[2]}"
 
 

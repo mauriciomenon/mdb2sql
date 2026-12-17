@@ -13,7 +13,7 @@ Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `rust_tauri_svelte-v1.5.4` (folder `dist\w11\amd64\` of the build; `<commit>` in the names is the first 12
+Release `rust_tauri_svelte-v1.5.5` (folder `dist\w11\amd64\` of the build; `<commit>` in the names is the first 12
 characters of the commit of the build):
 
 | File | For whom |
@@ -196,7 +196,7 @@ tabs General, the same as this menu, and Advanced Search, the defaults of the se
 at once. General also has the default **Rows** (100 when nothing is saved) and "Default folder to open databases" with
 Choose...: File > Open starts there (Downloads when empty).
 
-**Help > About mdb2sql menu**, the same in the 4 versions: "MDB2SQL (Rust)", "Version 1.5.4 - commit <hash>",
+**Help > About mdb2sql menu**, the same in the 4 versions: "MDB2SQL (Rust)", "Version 1.5.5 - commit <hash>",
 the runtime line (Rust, Tauri, Svelte, WebView2/WebKitGTK), "Tools: SQLite, DuckDB, mdbtools" with the versions, "ODBC
 driver support, if installed.", author, "License: GPLv2" and the GitHub / GitLab links (the app can only open these two
 addresses).

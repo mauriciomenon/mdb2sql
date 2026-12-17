@@ -3,14 +3,14 @@
 Desktop program that opens Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`, `.sqlite3`, `.db`) and DuckDB
 (`.duckdb`) databases read-only, shows tables, schema and data, runs SQL, and exports the whole database to
 SQLite, DuckDB or Excel (one sheet per table), or the current table / SQL result to CSV or Excel.
-Access files open without Microsoft Access, drivers or anything else installed. Version 1.5.4.
+Access files open without Microsoft Access, drivers or anything else installed. Version 1.5.5.
 
 Technical notes (tests, performance, changes, build, code layout): [docs/TECHNICAL.md](docs/TECHNICAL.md).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `python_pyqt6-v1.5.4`. Windows: the three files are the same program, pick one (`<commit>` in the names is
+Release `python_pyqt6-v1.5.5`. Windows: the three files are the same program, pick one (`<commit>` in the names is
 the first 12 characters of the commit of the build).
 
 | File | What it is | When to use |
@@ -198,12 +198,12 @@ Menus:
   empty) and Advanced Search (the defaults of Term matching, Search in and Input lines).
   All are saved (Windows registry `HKCU\Software\MDB2SQL`,
   Linux `~/.config/MDB2SQL/MDB2SQL.conf`; with the environment variable `MDB2SQL_SETTINGS=<file.ini>`, in that file).
-- **Help > About mdb2sql**: the same lines in the four versions: `MDB2SQL (Python)`, `Version 1.5.4 - commit
+- **Help > About mdb2sql**: the same lines in the four versions: `MDB2SQL (Python)`, `Version 1.5.5 - commit
   <full hash> - <build date>` (`dev` when run from the source), `Python x, PyQt6 x (Qt x)`, `Tools: SQLite x,
   DuckDB x, mdbtools x`, `ODBC driver support, if installed.`, `Author: Mauricio Menon`, `License: GPLv2`, and
   the GitHub / GitLab links.
 
-The window title is short, `mdb2sql 1.5.4 - Python` (with a file open, `<file> - mdb2sql 1.5.4 - Python`).
+The window title is short, `mdb2sql 1.5.5 - Python` (with a file open, `<file> - mdb2sql 1.5.5 - Python`).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Linux: X11 and Wayland

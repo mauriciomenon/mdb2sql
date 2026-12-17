@@ -12,7 +12,7 @@ Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `go_wails_react-v1.5.4`. Windows 11, 64-bit, three files with the same program (`<commit>` in the names is the
+Release `go_wails_react-v1.5.5`. Windows 11, 64-bit, three files with the same program (`<commit>` in the names is the
 first 12 characters of the commit of the build):
 
 | File | What it is | When to use |

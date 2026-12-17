@@ -11,7 +11,7 @@
   "app": {
     "windows": [
       {
-        "title": "mdb2sql 1.5.4 - Rust",
+        "title": "mdb2sql 1.5.5 - Rust",
         "width": 1264,
         "height": 761,
         "resizable": true,
