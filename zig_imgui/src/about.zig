@@ -400,7 +400,7 @@ test "section 22: Advanced Search layout v8: label, box; input lines | Clear Sea
 test "A46: label line Exact | Contains with help and ?; rules in the empty box; summary mode; How dialog; back arrow; Rows back on a failed reload" {
     // a linha do rotulo: o rotulo, o par do modo (o mesmo estado das Preferencias desta pesquisa), a ajuda e o ?
     // dono 16/12 ~14h: o rotulo numa caixa so de leitura da altura do par; o ? e o circulo com o "?", da altura da linha
-    try expectOrder("fn drawTerms(", &.{ "widgets.labelBox(tr(\"terms_label\"));", "segmented(1, &match_l, @intFromBool(app.terms_match == .contains), null)", "app.terms_match = if (i == 0) .whole else .contains;", "itemTooltip(tr(\"match_tip\"));", "tr(\"terms_help\")", "const mark_w = ig.igGetTextLineHeight();", "_ = widgets.sameLineIfFits(help_w, -1);", "ig.igTextDisabled(\"%s\", help.ptr);", "widgets.iconButton(\"##terms_how\", tr(\"terms_how\"), widgets.helpMark, mark_w)) app.want_how = true;", "\"##terms\"" });
+    try expectOrder("fn drawTerms(", &.{ "widgets.labelBox(tr(\"terms_label\"));", "segmented(1, &match_l, @intFromBool(app.terms_match == .contains), null)", "app.terms_match = if (i == 0) .whole else .contains;", "itemTooltip(tr(\"match_tip\"));", "tr(\"terms_help\")", "const mark_w = ig.igGetTextLineHeight();", "_ = widgets.sameLineIfFits(help_w, -1);", "ig.igTextColored(style.hint, \"%s\", help.ptr);", "widgets.iconButton(\"##terms_how\", tr(\"terms_how\"), widgets.helpMark, mark_w, style.hint)) app.want_how = true;", "\"##terms\"" });
     try expectOrder("pub fn labelBox(", &.{ ".y = at.y + ig.igGetFrameHeight() }", "ig.ImGuiCol_Border" });
     const label_box = ui_src[std.mem.indexOf(u8, ui_src, "pub fn labelBox(").?..];
     try std.testing.expect(std.mem.indexOf(u8, label_box[0..std.mem.indexOf(u8, label_box, "\n}").?], "AddRectFilled") == null); // so a borda (dono 17/12)
@@ -409,11 +409,11 @@ test "A46: label line Exact | Contains with help and ?; rules in the empty box; 
     try expectOrder("pub fn applyPrefs(", &.{"app.terms_match = w.match;"});
     // a caixa vazia: sem fundo e as regras por baixo dela; somem com o texto
     try expectOrder("fn drawTerms(", &.{ "const empty = app.terms_text[0] == 0;", "if (empty) ig.igPushStyleColor_U32(ig.ImGuiCol_FrameBg, 0);", "\"##terms\", null,", "if (empty) ig.igPopStyleColor(1);", "if (empty) drawRules(app, ig.igGetItemRectMin(), ig.igGetItemRectMax());" });
-    try expectOrder("fn drawRules(", &.{ "if (app.terms_text[0] != 0) return;", "dbm.terms.examples", "ImDrawList_PushClipRect(dl, min, max, true)", "dbm.screen.ruleOrder(app.terms_match)", "widgets.faintColor()" });
+    try expectOrder("fn drawRules(", &.{ "if (app.terms_text[0] != 0) return;", "dbm.terms.examples", "ig.igGetColorU32_Vec4(style.hint)", "ImDrawList_PushClipRect(dl, min, max, true)", "dbm.screen.ruleOrder(app.terms_match)" }); // dono 17/12: o cinza da dica
     // dono 16/12 ~14h58: o espacamento padrao (o respiro das caixas de texto, 12 px entre as colunas, 8 entre as molduras),
     // nunca encolhido para caber; os dois blocos so quando os dois cabem inteiros, senao so o escolhido
     try expectOrder("fn drawRules(", &.{ "const pad = st.*.FramePadding;", "const gap = px(style.rule_column);", "const between = st.*.ItemSpacing.x;", "const shown: usize = if (need <= (room - between) / 2) 2 else 1;", "for (order[0..shown]) |m| {" });
-    try lacks(try between("fn drawRules(", "fn ruleText("), &.{ "clamp", "indent" });
+    try lacks(try between("fn drawRules(", "fn ruleText("), &.{ "clamp", "indent", "ImDrawList_AddRect(" }); // sem moldura (dono 17/12)
     try std.testing.expectEqual(4, @import("terms.zig").examples.len); // 2 por modo
     // o resumo termina com o modo da pesquisa que deu o resultado
     try expectOrder("pub fn drawTermsResult(", &.{ "\"terms_only_in\"", "\"terms_in_mode\", .{dbm.screen.matchName(res.match)}" });
@@ -423,7 +423,7 @@ test "A46: label line Exact | Contains with help and ?; rules in the empty box; 
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "const State = enum { lang, about, how,") != null);
     // a seta de voltar: na caixa da busca, por cima dela (AllowOverlap), so com a tabela aberta pela lista
     try expectOrder("pub fn drawData(", &.{ "const back = app.list_pick != null;", "ig.igBeginGroup();", "if (back) ig.igSetNextItemAllowOverlap();", "\"##search\"", "if (back) backButton(app);", "ig.igEndGroup();", "app.scopeSelector();" });
-    try expectOrder("fn backButton(", &.{"widgets.iconButton(\"##search_back\", tr(\"search_back\"), widgets.backArrow, px(style.icon_box))) app.backToList();"});
+    try expectOrder("fn backButton(", &.{"widgets.iconButton(\"##search_back\", tr(\"search_back\"), widgets.backArrow, px(style.icon_box), null)) app.backToList();"});
     try expectOrder("pub fn pickGlobal(", &.{ "app.list_pick = .{ .table = table, .term = term.*, .scope = app.scope, .box = app.search };", "app.scope = .table;" });
     try expectOrder("pub fn update(", &.{ "app.apply(out);", "app.keepBack();" });
     try expectOrder("pub fn closeFile(", &.{"app.list_pick = null;"});

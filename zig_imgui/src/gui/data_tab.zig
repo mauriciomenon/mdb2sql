@@ -270,7 +270,7 @@ fn backButton(app: *App) void {
     const edge = st.*.FrameBorderSize;
     ig.ImDrawList_AddRectFilled(ig.igGetWindowDrawList(), .{ .x = x - px(style.tight), .y = min.y + edge }, .{ .x = max.x - edge, .y = max.y - edge }, ig.igGetColorU32_Col(ig.ImGuiCol_FrameBg, 1), st.*.FrameRounding, ig.ImDrawFlags_RoundRight);
     ig.igSetCursorScreenPos(.{ .x = x, .y = min.y });
-    if (widgets.iconButton("##search_back", tr("search_back"), widgets.backArrow, px(style.icon_box))) app.backToList();
+    if (widgets.iconButton("##search_back", tr("search_back"), widgets.backArrow, px(style.icon_box), null)) app.backToList();
 }
 
 // Escopo da busca ao lado da caixa: "Tabela atual" | "Todas as tabelas", dois segmentos colados; o escolhido com

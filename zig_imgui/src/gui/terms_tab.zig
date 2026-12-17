@@ -59,9 +59,9 @@ pub fn drawTerms(app: *App) void {
     _ = widgets.sameLineIfFits(help_w, -1);
     widgets.rightAlign(help_w, 0);
     ig.igAlignTextToFramePadding();
-    ig.igTextDisabled("%s", help.ptr);
+    ig.igTextColored(style.hint, "%s", help.ptr); // dono 17/12: a ajuda no cinza da dica
     ig.igSameLine(0, px(style.tight));
-    if (widgets.iconButton("##terms_how", tr("terms_how"), widgets.helpMark, mark_w)) app.want_how = true;
+    if (widgets.iconButton("##terms_how", tr("terms_how"), widgets.helpMark, mark_w, style.hint)) app.want_how = true; // o ? no cinza da ajuda (dono 17/12)
     // dono 13/12: pesquisa, achou e nao achou dividem a altura livre da aba pelos pesos das divisorias (partes iguais no
     // comeco), 80 px no minimo cada; o resto sao as linhas fixas e os 8 espacos entre os 9 itens daqui para baixo
     const frame = ig.igGetFrameHeight();
@@ -188,7 +188,7 @@ fn drawRules(app: *const App, min: ig.ImVec2, max: ig.ImVec2) void {
     const gap = px(style.rule_column);
     const between = st.*.ItemSpacing.x;
     const line = ig.igGetTextLineHeight();
-    const muted = ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1);
+    const muted = ig.igGetColorU32_Vec4(style.hint); // dono 17/12: bem mais apagada (era TextDisabled)
     ig.ImDrawList_PushClipRect(dl, min, max, true);
     defer ig.ImDrawList_PopClipRect(dl);
     // as 3 colunas de cada bloco e a largura que ele pede inteiro (a regra ou as colunas com os vaos, mais o respiro)
@@ -223,8 +223,7 @@ fn drawRules(app: *const App, min: ig.ImVec2, max: ig.ImVec2) void {
             }
             ty += line;
         };
-        ig.ImDrawList_PopClipRect(dl);
-        ig.ImDrawList_AddRect(dl, .{ .x = x, .y = y }, .{ .x = x + width, .y = ty + pad.y }, widgets.faintColor(), st.*.FrameRounding, 1, 0);
+        ig.ImDrawList_PopClipRect(dl); // dono 17/12: sem moldura em cada modo
         x += width + between;
     }
 }

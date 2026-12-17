@@ -15,6 +15,9 @@ const dark_control_border: u24 = 0x677080;
 const light_control_border: u24 = 0x8690A0;
 const dark_panel_border: u24 = 0x3A414B;
 const light_panel_border: u24 = 0xD5D9E0;
+// dono 17/12: a dica da caixa vazia, a ajuda e o ? da Pesquisa Avancada, bem mais apagados (o --hint de Go e Rust)
+const dark_hint: u24 = 0x646C76;
+const light_hint: u24 = 0xB4B9C1;
 // o fundo escurecido atras das caixas: preto a 0,45 nos 2 temas, como Rust (rgb(0 0 0 / 0.45)) e Go (dono 16/12 16h55;
 // eram 0,55 no escuro e 0,35 no claro)
 const modal_dim: f32 = 0.45;
@@ -80,6 +83,7 @@ fn channel(hex: u24, shift: u5) f32 {
 pub var accent: [4]ig.ImVec4 = undefined; // o destaque cheio do tema (applyTheme)
 pub var mark: ig.ImVec4 = undefined; // o traco fino do tema: sublinhado da aba (o azul do CheckMark e do foco)
 pub var panel: ig.ImVec4 = undefined; // a borda de painel do tema (applyTheme)
+pub var hint: ig.ImVec4 = undefined; // o cinza da dica da Pesquisa Avancada (applyTheme)
 
 fn rgb(hex: u24) ig.ImVec4 {
     return .{ .x = channel(hex, 16), .y = channel(hex, 8), .z = channel(hex, 0), .w = 1 };
@@ -94,6 +98,7 @@ pub fn applyTheme(light: bool, hwnd: ?*anyopaque) void {
     for (if (light) light_accent else dark_accent, 0..) |hex, i| accent[i] = rgb(hex);
     mark = st.*.Colors[@intCast(ig.ImGuiCol_CheckMark)];
     panel = rgb(if (light) light_panel_border else dark_panel_border);
+    hint = rgb(if (light) light_hint else dark_hint);
     platform.darkTitleBar(hwnd, !light);
 }
 
