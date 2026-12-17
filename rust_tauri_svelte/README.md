@@ -1,4 +1,4 @@
-# MDB2SQL (Rust + Tauri + Svelte) 1.5.4
+# MDB2SQL (Rust + Tauri + Svelte) 1.5.5
 
 A program to open Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`, `.sqlite3`, `.db`) and DuckDB (`.duckdb`)
 databases, see tables, schema and data, search, run SQL and export the whole database to SQLite, DuckDB or Excel (one
@@ -18,12 +18,12 @@ characters of the commit of the build):
 
 | File | For whom |
 | --- | --- |
-| `mdb2sql-1.5.4-<commit>-w11-amd64-rust-tauri-svelte.exe` | **Windows, single executable**: download and double-click. Installs nothing. |
-| `mdb2sql-1.5.4-<commit>-w11-amd64-rust-tauri-svelte.zip` | The same exe, this README and the LICENSE in a folder; extract and run `mdb2sql.exe`. |
-| `mdb2sql-1.5.4-<commit>-w11-amd64-rust-tauri-svelte-installer.exe` | NSIS installer: Start menu shortcut and uninstaller. Does not ask for administrator. |
-| `mdb2sql-1.5.4-<commit>-w11-amd64-rust-tauri-svelte-installer.msi` | MSI installer (WiX), for distribution by policy/GPO. |
+| `mdb2sql-1.5.5-<commit>-w11-amd64-rust-tauri-svelte.exe` | **Windows, single executable**: download and double-click. Installs nothing. |
+| `mdb2sql-1.5.5-<commit>-w11-amd64-rust-tauri-svelte.zip` | The same exe, this README and the LICENSE in a folder; extract and run `mdb2sql.exe`. |
+| `mdb2sql-1.5.5-<commit>-w11-amd64-rust-tauri-svelte-installer.exe` | NSIS installer: Start menu shortcut and uninstaller. Does not ask for administrator. |
+| `mdb2sql-1.5.5-<commit>-w11-amd64-rust-tauri-svelte-installer.msi` | MSI installer (WiX), for distribution by policy/GPO. |
 
-Debian/Ubuntu amd64: 1.5.4 has Windows files only. The `.deb` and `.zip` are in release `rust_tauri_svelte-v1.4.2`,
+Debian/Ubuntu amd64: 1.5.5 has Windows files only. The `.deb` and `.zip` are in release `rust_tauri_svelte-v1.4.2`,
 or build them with `rust_tauri_svelte\build_debian_amd64_wsl.ps1` (folder `dist/debian/amd64/`).
 
 The Windows exe is not digitally signed: on the first run SmartScreen may warn ("More info" > "Run anyway").
@@ -211,8 +211,8 @@ cell, `Space` mark the row.
 
 ## What the program saves on the computer
 
-- Windows `%LOCALAPPDATA%\mdb2sql\rust-tauri-svelte-1.5.4\mdbtools\`, Linux
-  `~/.local/share/mdb2sql/rust-tauri-svelte-1.5.4/mdbtools/`: the embedded mdbtools, extracted the first time an Access
+- Windows `%LOCALAPPDATA%\mdb2sql\rust-tauri-svelte-1.5.5\mdbtools\`, Linux
+  `~/.local/share/mdb2sql/rust-tauri-svelte-1.5.5/mdbtools/`: the embedded mdbtools, extracted the first time an Access
   file is read with it (not when the Access ODBC driver reads the file; 3 programs + the GPL and LGPL licenses, less
   than 1 MB). Old versions are deleted by themselves.
 - Windows `%TEMP%\mdb2sql-rust-tauri-svelte\`, Linux `/tmp/mdb2sql-rust-tauri-svelte/` (or `$TMPDIR`): the SQLite converted from

@@ -6,10 +6,11 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
 
 Changes:
 - Help > About: the version line ends with the commit; the build time stays only beside the name.
-- Python and Go have the sizes and spacing of the Rust version: the tabs, the Data tab bar (search box, Current table |
+- Python and Go have the sizes, spacing and drawing of the Rust version: the tabs, the Data tab bar (search box, Current table |
   All tables, Rows, Columns), the Advanced Search label line, Exact | Contains, the text boxes, How the search compares,
-  About and Settings > Preferences.
-- Advanced Search: in a narrow window the line "N input lines · Exact · Current table" breaks only between its items.
+  About and Settings > Preferences; in Python also the Rows list and the disabled buttons.
+- Python, Go and Rust, Advanced Search: in a narrow window the line "N input lines · Exact · Current table" breaks only
+  between its items.
 - Go: the Advanced Search tab in a 720 px window has no scroll bar when everything fits.
 
 Fixes:
