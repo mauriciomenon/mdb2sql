@@ -238,6 +238,26 @@ def test_sqlite_with_a_cast_or_a_view_gets_one_view_per_table(tmp_path: Path) ->
         manager.release()
 
 
+def test_a_sqlite_view_over_a_dropped_table_does_not_stop_the_file(tmp_path: Path) -> None:
+    # pendencia 412 (Python, Go e Zig nao abriam o arquivo; o Rust abre): a view que nao se le fica na lista, sem
+    # contagem, e so ela da o erro do SQLite ao abrir
+    import sqlite3
+
+    db_file = tmp_path / "view.sqlite"
+    lite = sqlite3.connect(db_file)
+    lite.executescript("CREATE TABLE boa (id INTEGER); INSERT INTO boa VALUES (1); CREATE TABLE apagada (id INTEGER);"
+                       "CREATE VIEW quebrada AS SELECT * FROM apagada; DROP TABLE apagada;")
+    lite.close()
+    manager = DBManager(str(db_file))
+    try:
+        assert (manager.list_tables(), manager.table_counts()) == (["boa", "quebrada"], {"boa": 1, "quebrada": None})
+        assert (manager.query_table("boa"), manager.table_columns()) == ([{"id": 1}], {"boa": ["id"]})
+        with pytest.raises(ValueError, match="no such table: main.apagada"):
+            manager.query_table("quebrada")
+    finally:
+        manager.release()
+
+
 READS = ("SELECT count(*) FROM people", "WITH p AS (SELECT * FROM people) SELECT name FROM p", "SHOW TABLES",
          "DESCRIBE people", "SUMMARIZE people", "EXPLAIN SELECT * FROM people", "EXPLAIN ANALYZE SELECT * FROM people",
          "PRAGMA table_info('people')", "VALUES (1)", "FROM people", "select 1; select 2",

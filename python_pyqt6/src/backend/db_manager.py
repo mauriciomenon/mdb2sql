@@ -211,12 +211,14 @@ def column_expr(name: str, declared: str) -> str:
     return f"CAST({quote(name)} AS {typed[0]}) AS {quote(name)}" if typed else quote(name)
 
 
-def sqlite_views(path: str) -> list[tuple[str, str, str | None, bool]]:
+def sqlite_views(path: str) -> tuple[list[tuple[str, str, str | None, bool]], dict[str, str]]:
     """(nome, SELECT ..., SELECT com o rowid na coluna MARK_KEY ou None, precisa de view) de cada tabela e view do
     SQLite, lidas por source_db, com os tipos declarados. Sem rowid: view e tabela WITHOUT ROWID. Precisa de view: uma
     coluna DECIMAL/BOOLEAN (o cast) ou uma view do SQLite (o DuckDB nao da as colunas dela no information_schema).
-    Uma coluna DECIMAL/BOOLEAN so ganha o tipo quando todo valor guardado cabe nele (uma consulta por tabela)."""
+    Uma coluna DECIMAL/BOOLEAN so ganha o tipo quando todo valor guardado cabe nele (uma consulta por tabela).
+    Devolve tambem as views que nao se leem (a tabela delas foi apagada) com o erro de cada uma (pendencia 412)."""
     lite = sqlite3.connect(Path(path).as_uri() + "?mode=ro", uri=True)
+    broken: dict[str, str] = {}
     try:
         found = lite.execute(
             "SELECT name, type = 'table' AND upper(sql) NOT LIKE '%WITHOUT ROWID%', type = 'view' FROM sqlite_master"
@@ -224,7 +226,11 @@ def sqlite_views(path: str) -> list[tuple[str, str, str | None, bool]]:
         ).fetchall()
         views = []
         for name, rowid, is_view in found:
-            columns = lite.execute(f"PRAGMA table_info({quote(name)})").fetchall()
+            try:
+                columns = lite.execute(f"PRAGMA table_info({quote(name)})").fetchall()
+            except sqlite3.Error as error:  # view sobre uma tabela apagada: so ela falha, o arquivo abre (como o Rust)
+                broken[name] = str(error)
+                continue
             typed = [declared_type(column[1], column[2]) for column in columns]
             flags = [kind[1] for kind in typed if kind]
             # 1 = um valor nao cabe: a coluna fica sem o CAST, como sem o tipo (tabela vazia da NULL: cabe)
@@ -238,7 +244,7 @@ def sqlite_views(path: str) -> list[tuple[str, str, str | None, bool]]:
             keyed = f"SELECT rowid AS {MARK_KEY}, {select} FROM source_db.{quote(name)}" if rowid else None
             cast = exprs != [quote(column[1]) for column in columns]
             views.append((name, f"SELECT {select} FROM source_db.{quote(name)}", keyed, bool(is_view) or cast))
-        return views
+        return views, broken
     finally:
         lite.close()
 
@@ -263,6 +269,7 @@ class DBManager:
         self.sqlite_file: Optional[str] = None  # o arquivo SQLite lido (o proprio .sqlite ou o convertido do Access)
         self._tables: Optional[List[str]] = None
         self._keyed: Dict[str, str] = {}  # tabela com rowid -> SELECT com ele na coluna MARK_KEY
+        self._broken: Dict[str, str] = {}  # view do SQLite que nao se le (a tabela dela foi apagada) -> o erro dela
         self._direct = False  # SQLite sem views: cada cursor le as tabelas do anexo (USE source_db)
         # em uso (outras threads): os cursores e a conexao sqlite3 da contagem; close() interrompe e espera
         self._cursors: set[duckdb.DuckDBPyConnection | sqlite3.Connection] = set()
@@ -328,9 +335,10 @@ class DBManager:
         try:
             load_sqlite_extension(conn)
             conn.execute(f"ATTACH {sql_string(path)} AS source_db (TYPE sqlite, READ_ONLY)")
-            views = sqlite_views(path)
+            views, self._broken = sqlite_views(path)
             self._keyed = {name: keyed for name, _select, keyed, _needed in views if keyed}
-            if any(needed for *_, needed in views):
+            # uma view que nao se le derrubava o SHOW TABLES do anexo: as outras ganham uma view cada, ela fica so na lista
+            if self._broken or any(needed for *_, needed in views):
                 # !T: A view only for the tables that need one would leave the same name in two catalogs (SHOW TABLES
                 # !T: and information_schema list it twice): every name gets one. One transaction: 287 single
                 # !T: CREATE VIEW took 1.5 s on DB3, one transaction 0.3 s
@@ -338,6 +346,9 @@ class DBManager:
                 for name, select, _keyed, _needed in views:
                     conn.execute(f"CREATE VIEW {quote(name)} AS {select}")
                 conn.execute("COMMIT")
+                if self._broken:  # o SHOW TABLES tambem le o anexo e cai na view quebrada: a lista vem dos nomes lidos,
+                    # com ela (sem contagem e com o erro ao abrir, como no Rust)
+                    self._tables = sorted([name for name, *_ in views] + list(self._broken))
             else:
                 # o caso comum (DB3 .sqlite e o Access convertido: nenhum DECIMAL/BOOLEAN): as tabelas do anexo direto,
                 # como Go e Zig (USE src), sem uma view por tabela
@@ -418,6 +429,8 @@ class DBManager:
         tables = self.list_tables()
         if table_name not in tables:
             raise ValueError(tr("error.table_not_found", name=table_name))
+        if table_name in self._broken:  # a view que nao se le: o erro do SQLite ao abrir (a tabela dela foi apagada)
+            raise ValueError(self._broken[table_name])
 
     def get_table_schema(self, table_name: str) -> List[Dict[str, Any]]:
         """
@@ -654,6 +667,7 @@ class DBManager:
         self.sqlite_file = None
         self._tables = None
         self._keyed = {}
+        self._broken = {}
         self._direct = False
 
     def release(self) -> None:
