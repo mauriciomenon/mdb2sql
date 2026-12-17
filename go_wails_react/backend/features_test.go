@@ -807,6 +807,8 @@ func TestHintExamplesInTheEngine(t *testing.T) {
 		{false, "ação", [2]string{"Ação", "ACAO"}, [2]string{"reação", "ações"}},
 		{true, "ABC", [2]string{"ABC-123", "xabcx"}, [2]string{"AB-C", "A BC"}},
 		{true, "ação", [2]string{"Reação", "ACAO 1"}, [2]string{"aça", "ações"}},
+		{false, "U9A", [2]string{"U9A", "u9a"}, [2]string{"U19A", "U9A1"}}, // owner 17/12: 3 a mode
+		{true, "U9", [2]string{"U9A", "XU9"}, [2]string{"U19A", "U 9"}},
 	}
 	for i, ex := range examples {
 		path := filepath.Join(t.TempDir(), "ex.duckdb")
