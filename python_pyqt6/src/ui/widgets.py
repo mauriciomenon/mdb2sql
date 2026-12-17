@@ -293,7 +293,8 @@ class TextButton(QToolButton):
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt)
         text = self.fontMetrics().horizontalAdvance(self.text().replace("&", ""))
-        return QSize(text + 2 * (theme.BUTTON_PAD + 1), super().sizeHint().height())
+        borders = 1 if self.property("segment") == "last" else 2  # o 2o do par nao tem a borda da esquerda (theme.SHEET)
+        return QSize(text + 2 * theme.BUTTON_PAD + borders, super().sizeHint().height())
 
 
 CHEVRON = (4, 2.5, 2)  # px: meia largura, meia altura e traco do V da lista Linhas (o do select de Go e Rust)

@@ -25,6 +25,8 @@ from ui.widgets import FaintLine, FlowLayout, HelpButton, ItemsLabel, faint, seg
 # dono 13/12: pesquisa (termos), achou (resultado) e nao achou dividem a altura da aba em partes iguais, crescem e
 # encolhem juntas com a janela e cada uma para em 80 px (abaixo disso a aba rola), as 4
 BOX_MIN = 80
+# px: da linha embaixo das abas ao rotulo (o --terms-top do Go), embaixo da aba e entre as partes dela (o gap do Go e Rust)
+TERMS_TOP, TERMS_BOTTOM, TERMS_GAP = 14, 8, 6
 
 
 def at_right(*widgets: QWidget) -> QWidget:
@@ -249,9 +251,9 @@ class TermsTab:
 
         content = QWidget()
         layout = QVBoxLayout(content)
-        # mockup v8: 15 px entre as abas e o rotulo (a linha de 1 px embaixo das abas + 14; a linha fica na barra das abas)
-        layout.setContentsMargins(0, 14, 0, 8)
-        layout.setSpacing(6)
+        # mockup v8: 15 px entre as abas e o rotulo (a linha de 1 px embaixo das abas + TERMS_TOP; a linha fica na barra das abas)
+        layout.setContentsMargins(0, TERMS_TOP, 0, TERMS_BOTTOM)
+        layout.setSpacing(TERMS_GAP)
         # a linha tenue (a divisoria) com 4 px vazios de cada lado: 10 px ate o vizinho, com o espacamento de 6
         boxes = [self.terms_edit, results, self.not_found_edit]
         self.terms_dividers = [Divider(layout, boxes, 0), Divider(layout, boxes, 1)]

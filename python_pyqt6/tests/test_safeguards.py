@@ -48,6 +48,8 @@ def test_controls_menu_focus_pair_and_text_of_the_standard(qtbot, window: MainWi
     assert {image.pixelColor(item.left() + d, item.center().y()).name() for d in (1, 2, 3)} | {image.pixelColor(item.center().x(), item.top() + d).name() for d in (1, 2, 3)} == {colors["row_hover"]}
     menu.close()
     assert not window.limit_label.font().bold() and window.limit_label.palette().windowText().color().name() == colors["text"]
+    # revisao 17/12: a folha da lista Linhas e so dela (RowsCombo), e pega: a borda de cima na cor dos controles
+    assert window.limit_combo.grab().toImage().pixelColor(window.limit_combo.width() // 2, 0).name() == colors["control_border"]
     first, last = window.scope_buttons
     corners = [QPoint(0, 0), QPoint(first.width() - 1, 0), QPoint(first.width(), 0), QPoint(first.width() + last.width() - 1, 0)]
     page, row = window.data_page.grab().toImage(), first.mapTo(window.data_page, QPoint(0, first.height() // 2))
@@ -55,6 +57,8 @@ def test_controls_menu_focus_pair_and_text_of_the_standard(qtbot, window: MainWi
     assert last.x() - first.geometry().right() == 1 and top[0] == top[3] == colors["bg"] and colors["bg"] not in (top[1], top[2])
     # dono 17/12, tudo pelo Rust: entre os dois uma linha so, de 1 px, na cor da borda (o escolhido cheio dentro da moldura)
     assert [page.pixelColor(row.x() + first.width() + d, row.y()).name() for d in (-3, -2, -1, 0, 1, 2)].count(colors["control_border"]) == 1
+    # e a largura do Rust: os 2 textos, 10 px de cada lado de cada um e 3 bordas de 1 px (revisao 17/12: eram 4)
+    assert first.width() + last.width() == sum(b.fontMetrics().horizontalAdvance(b.text()) for b in (first, last)) + 4 * theme.BUTTON_PAD + 3
     assert window.table_list.accessibleDescription() == "Table Rows"
     assert not {"Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+T", "Ctrl+L", "Ctrl+Shift+C"} & {a.shortcut().toString() for a in window.findChildren(QAction)}
     _select_table(qtbot, window, "people")

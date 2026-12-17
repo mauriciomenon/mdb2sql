@@ -73,7 +73,7 @@ QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {{ border-color: {mark}; 
 QTabWidget::pane {{ border: none; border-top: 1px solid {border}; position: absolute; top: -1px; }}
 QTabBar::tab {{ background: transparent; color: {text}; border: none; border-bottom: 2px solid transparent;
   padding: 4px 12px 6px; margin-right: {tab_gap}px; }}
-QTabBar::tab:selected {{ border-bottom-color: {mark}; }} QDialog QTabBar::tab {{ padding: {field_y}px 12px; }} /* as da caixa: as do Rust */
+QTabBar::tab:selected {{ border-bottom-color: {mark}; }} QDialog QTabBar::tab {{ padding: {field_y}px {field_x}px; }} /* as da caixa: as do Rust */
 QTreeView, QTableView, QListView {{ background: {list}; alternate-background-color: {row_alt};
   border: 1px solid {border}; border-radius: {radius}px; gridline-color: {line}; selection-background-color: {accent};
   selection-color: {accent_text}; }}
@@ -81,9 +81,11 @@ QTreeView::item {{ padding: 4px 4px; border-bottom: 1px solid {line}; border-rig
 QTableView::item:selected {{ background: {accent}; color: {accent_text}; }}
 QCheckBox::indicator, QRadioButton::indicator, QTableView::indicator {{ width: 13px; height: 13px; }} QTableView::item {{ padding: 0 {cell_x}px; }}
 QTabBar {{ background: {bg}; }} QToolBar {{ padding: 0; margin: 0; }}
-QComboBox {{ background: {surface}; color: {text}; border: 1px solid {control_border}; border-radius: {radius}px; padding: 0 {list_pad}px; }}
-QComboBox:hover {{ border-color: {mark}; }} QComboBox:disabled {{ background: {button_off}; color: {button_off_text}; border-color: {button_off_border}; }}
-QComboBox::drop-down {{ border: none; width: {list_arrow}px; }} QComboBox::down-arrow {{ image: none; }}
+/* so a lista Linhas (widgets.RowsCombo desenha a seta): a caixa de outro QComboBox (o QFileDialog do Qt) fica com a dele; sem
+   borda de destaque com o mouse, como o select de Go e Rust (revisao 17/12) */
+RowsCombo {{ background: {surface}; color: {text}; border: 1px solid {control_border}; border-radius: {radius}px; padding: 0 {list_pad}px; }}
+RowsCombo:disabled {{ background: {button_off}; color: {button_off_text}; border-color: {button_off_border}; }}
+RowsCombo::drop-down {{ border: none; width: {list_arrow}px; }} RowsCombo::down-arrow {{ image: none; }}
 QHeaderView::section {{ background: {surface}; color: {text}; border: none; border-right: 1px solid {line};
   border-bottom: 2px solid {border}; padding: 3px {arrow_pad}px 3px {header_x}px; }} QHeaderView::up-arrow, QHeaderView::down-arrow {{
   subcontrol-origin: padding; subcontrol-position: center right; right: 3px; width: 8px; height: 8px; }}
