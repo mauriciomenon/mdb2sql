@@ -622,7 +622,7 @@ describe('dialog layout in Edge', () => {
   });
 
   // owner 17/12 ("tudo pelo Rust"; rows 5, 13, 15, 16 and 24 of the differences), the numbers of Rust in Edge on these pages
-  // (1280 x 800 and 720 x 800 windows): the label and Exact | Contains with the 10 px sides; the text boxes with the padding of
+  // (1280 x 800 and 720 x 800 windows): the label and Exact | Contains with the 10 px sides; the text boxes (SQL too) with the padding of
   // the fields; the mode line breaks only between its items; at 704 px no scroll bar; How the search compares 640 px inside
   // its edges, the table cells 3 x 10, 8 px around the table and the list, 16 to Close; the Preferences tabs 30 px
   it.each([['pt-BR', 1264, [156, 126], 682], ['es', 704, [162, 139], 672]])('lays out the Advanced Search, How the search compares and the Preferences tabs as Rust (%s, %i px)', async (lang, width, head, howWidth) => {
@@ -631,12 +631,14 @@ describe('dialog layout in Edge', () => {
     mount(lang);
     document.querySelector('body > div').id = 'root'; // as the exe: the App 100% high (App.css), so the tab has its real height
     await open(t);
+    fireEvent.click(screen.getByRole('tab', { name: t('tab.sql') }));
+    const sqlPad = getComputedStyle(document.querySelector('.sql-bar textarea')).padding;
     fireEvent.click(screen.getByRole('tab', { name: t('tab.terms') }));
-    const [tab, box, label, pair] = ['.terms', '.terms-box', '.terms-label', '.terms-head .tabs'].map((s) => document.querySelector(s));
+    const [tab, box, label, pair] =['.terms', '.terms-box', '.terms-label', '.terms-head .tabs'].map((s) => document.querySelector(s));
     const items = [...document.querySelectorAll('.terms-bar .info > span')];
     const terms = [
       [label, pair].map((e) => Math.round(e.getBoundingClientRect().width)),
-      ['.terms-text', '.terms-missing textarea'].map((s) => getComputedStyle(document.querySelector(s)).padding),
+      [...['.terms-text', '.terms-missing textarea'].map((s) => getComputedStyle(document.querySelector(s)).padding), sqlPad],
       items.map((s, i) => s.getClientRects().length === 1 && s.textContent.endsWith('·') === i < items.length - 1),
       [tab.scrollHeight <= tab.clientHeight, tab.clientWidth === Math.round(box.getBoundingClientRect().width)],
     ];
@@ -651,7 +653,7 @@ describe('dialog layout in Edge', () => {
     const prefsSeen = [prefs.querySelector('.view-tabs'), prefs.querySelector('[role=tab]'), prefs].map((e) => Math.round(e.getBoundingClientRect().height));
     await page.viewport(1280, 800);
     expect([terms, howSeen, prefsSeen]).toEqual([
-      [head, ['4px 12px', '4px 12px'], Array(3).fill(true), [true, true]],
+      [head, Array(3).fill('4px 12px'), Array(3).fill(true), [true, true]],
       [howWidth, 402, '3px 10px', '0px', 8, 16],
       [30, 29, 637],
     ]);

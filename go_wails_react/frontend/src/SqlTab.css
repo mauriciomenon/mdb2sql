@@ -17,7 +17,7 @@
   background: var(--surface);
   border: 1px solid var(--control-border);
   border-radius: 4px;
-  padding: 6px 8px;
+  padding: var(--field-pad-y) var(--field-pad-x); /* the padding of the fields, as Rust (owner 17/12; 6 and 8 px before) */
 }
 
 /* Templates..., Run (or Cancel) and, after an error, the error of the SQL in one line beside it, as the other three

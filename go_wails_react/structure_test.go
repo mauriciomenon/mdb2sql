@@ -40,8 +40,8 @@ func TestStructureCaps(t *testing.T) {
 	// padronizar (owner 16/12 22h3x, ALVOS rows 11, 12, 20, 21 and PR 35 A, B, C): source +3 past the 3% (the pages from the
 	// first row on screen, the wait timer, the default border); tests +144, their red tests and Edge measures, the About without the date, these 2 lines in
 	// "tudo pelo Rust" (owner 17/12, rows 5, 13, 15, 16, 21, 22, 24): source +80 (the pair in one box, How the search compares
-	// over the grid rules, the mode line in whole items); tests +46, the numbers of Rust in Edge, these 2 lines in
-	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 46}
+	// over the grid rules, the mode line in whole items); tests +48, the numbers of Rust in Edge, these 2 lines in
+	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48}
 	caps := map[string]int{}
 	for key, n := range base {
 		caps[key] = n*103/100 + more[key]
