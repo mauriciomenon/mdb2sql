@@ -596,11 +596,25 @@ test('the line under the Data grid and the status box take the least room; the L
 // lista, sem titulo, listra nem linha (a listra fica na linha ate a ultima coluna); so a linha que fecha a ultima coluna
 test('the grid ends at its last column: after it only the list background and the closing line', async () => {
   await page.viewport(1280, 800);
-  await openApp('en', { get_table_data: () => ({ rows: [{ ID: 1, NAME: 'a' }, { ID: 2, NAME: 'b' }], ids: [1, 2], marked: [], marked_ids: [] }) });
-  await until(() => document.querySelector('main tbody tr:nth-child(2)'));
-  const [last, grid, stripe] = ['main th[data-c]:last-of-type', 'main .grid', 'main tbody tr:nth-child(2)'].map((s) => document.querySelector(s));
-  const after = ['thead tr', 'tbody tr:nth-child(1)', 'tbody tr:nth-child(2)'].map((s) => ['backgroundColor', 'borderBottomWidth', 'borderLeftColor'].map((k) => getComputedStyle(document.querySelector(`main ${s}`), '::after')[k]).join());
-  expect([grid.getBoundingClientRect().right - last.getBoundingClientRect().right > 20, after, getComputedStyle(stripe).backgroundColor]).toEqual([true, Array(3).fill('rgb(255, 255, 255),0px,rgb(216, 220, 226)'), 'rgb(242, 244, 247)']);
+  const seen = {};
+  try {
+    for (const theme of ['light', 'dark']) { // A15: era so o claro
+      await cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      await openApp('en', { get_table_data: () => ({ rows: [{ ID: 1, NAME: 'a' }, { ID: 2, NAME: 'b' }], ids: [1, 2], marked: [], marked_ids: [] }) });
+      await until(() => document.querySelector('main tbody tr:nth-child(2)'));
+      const [last, grid, stripe] = ['main th[data-c]:last-of-type', 'main .grid', 'main tbody tr:nth-child(2)'].map((s) => document.querySelector(s));
+      const after = ['thead tr', 'tbody tr:nth-child(1)', 'tbody tr:nth-child(2)'].map((s) => ['backgroundColor', 'borderBottomWidth', 'borderLeftColor'].map((k) => getComputedStyle(document.querySelector(`main ${s}`), '::after')[k]).join());
+      // no escuro: o fundo depois da ultima coluna e o da grade (o da lista), sem linha embaixo, e a listra e outra
+      const gridBg = getComputedStyle(grid).backgroundColor;
+      seen[theme] = theme === 'light'
+        ? [grid.getBoundingClientRect().right - last.getBoundingClientRect().right > 20, after, getComputedStyle(stripe).backgroundColor]
+        : [grid.getBoundingClientRect().right - last.getBoundingClientRect().right > 20, after.every((a) => a.startsWith(`${gridBg},0px,`)), getComputedStyle(stripe).backgroundColor !== gridBg];
+      document.body.innerHTML = '';
+    }
+  } finally {
+    await cdp().send('Emulation.setEmulatedMedia', { features: [] });
+  }
+  expect(seen).toEqual({ light: [true, Array(3).fill('rgb(255, 255, 255),0px,rgb(216, 220, 226)'), 'rgb(242, 244, 247)'], dark: [true, true, true] });
 });
 test('Rust guards: look, menus, keys and F5 by names (F10 F17 F19 F22 F28 F32 F36 F38 F43 F44 F48 F62 F64)', async () => { // dono 10/12: colunas do conteudo, caixas de 13 px, menu sem anel, Linhas e titulos em texto normal, texto selecionavel, bordas #8690a0/#677080, menus de 29 px, tecla Menu e Shift+F10, abas sem depender do foco, so a grade rola; o F5 mantem filtro, ordem e coluna oculta pelo NOME
   const [m, args, cs] = [{}, [], (el, ...p) => p.map((k) => getComputedStyle(el)[k])]; const q = (s, root = document) => root.querySelector(s); const names = () => [...document.querySelectorAll('th[data-c]')].map((th) => th.textContent.trim()); const menuOf = () => q('.menu')?.getAttribute('aria-label'); const menu = async (el, name) => { el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 400, clientY: 300 })); await until(() => q('.menu')); press(name, q('.menu')); await frame(); }; await page.viewport(1280, 800); await openApp('en', { run_sql: () => ({ columns: [{ name: 'n', type: 'INTEGER' }], rows: [{ n: 1 }], truncated: false }), get_table_data: (a) => (args.push(a), { rows: [{ ID: 1, NAME: 'a' }, { ID: 2, NAME: 'b' }], ids: [1, 2], marked: [], marked_ids: [] }) }); const [id, name] = document.querySelectorAll('th[data-c]'); const tab = q('main > .tabs button.active'), tabs = q('main > .tabs'); m.F10 = q("main .grid").getBoundingClientRect().right - name.getBoundingClientRect().right > 300; m.F22 = [cs(q('.limit label'), 'color')[0] === cs(document.body, 'color')[0], ...cs(q('.limit label'), 'fontWeight'), ...cs(q('#row-limit'), 'fontWeight')]; m.F28 = [...cs(name, 'fontWeight', 'textAlign'), ...cs(id, 'textAlign')]; m.F32 = [...new Set(['p.table-info', '.statusbar .message', '.limit label', 'nav .table-head span', 'main .grid td[data-c]'].map((s) => cs(q(s), 'userSelect')[0]))]; m.F36 = [...new Set(['button.columns-button', 'input.search', '#row-limit'].map((s) => cs(q(s), 'borderTopColor')[0]))]; m.F36dark = (await import('./App.svelte?raw')).default.match(/prefers-color-scheme: dark[\s\S]*?--control-border: (#\w+)/)[1]; const look = () => JSON.stringify([cs(tab, 'color', 'borderBottomColor'), cs(tabs, 'borderBottomColor')]); tab.focus(); const before = look(); window.dispatchEvent(new Event('blur')); tab.blur(); m.F62 = look() === before;
