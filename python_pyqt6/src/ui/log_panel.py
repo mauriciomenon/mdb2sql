@@ -168,7 +168,7 @@ class LogPanel:
         self.open_cancel = QToolButton()
         self.open_cancel.setAutoRaise(True)
         self.open_cancel.setProperty("cancel", True)  # o vao ate a linha (theme.CANCEL_GAP)
-        self._t(self.open_cancel.setText, "button.cancel")
+        self._t(self._cancel_text, "button.cancel")
         self.open_cancel.clicked.connect(self.cancel_open)
         self.open_cancel.hide()
         self.open_esc = QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.ask_cancel_open)

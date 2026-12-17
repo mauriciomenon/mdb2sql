@@ -43,7 +43,9 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # 17h2x (cubic no PR 36): testes +2 (o teste do motor de letra le cada arquivo pelo caminho, os 3 __init__.py; esta linha)
 # 17h4x (medido no exe do build 21): src +14 (o Cancelar da espera como o do Go, LINK_PAD e CANCEL_GAP; a etiqueta do leitor
 # so com banco), testes +13 (a tinta a 22 px da linha e estas 3 linhas)
-MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2 + 14, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1 + 2 + 13}
+# 19h1x (cubic no PR 36): src +4 (_cancel_text: o idioma trocado na abertura refaz a largura), testes +13 (o caso sem
+# banco medido, a largura com outro texto, estas 3 linhas)
+MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2 + 14 + 4, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1 + 2 + 13 + 13}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 

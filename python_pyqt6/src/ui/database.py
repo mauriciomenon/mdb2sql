@@ -71,11 +71,8 @@ class DatabaseFile:
         # abrindo um arquivo: Abrir..., Ctrl+O e F5 esperam; o Cancelar da barra de baixo e o Esc so valem agora
         for item in (self.open_action, self.reload_action, self.open_button):
             item.setEnabled(not opening)
-        # o Cancelar com o texto e o respiro do Go (padding 0 6px), sem a folga que o estilo do Qt poe nos botoes, e o vao
-        # ate a linha (theme.CANCEL_GAP): medido na fonte da barra, ja no idioma da tela
-        cancel = self.open_cancel
-        cancel.setFixedWidth(cancel.fontMetrics().horizontalAdvance(cancel.text()) + theme.CANCEL_GAP + 2 * theme.LINK_PAD)
-        cancel.setVisible(opening)
+        self._cancel_text(self.open_cancel.text())  # a largura na fonte da barra, ja na tela
+        self.open_cancel.setVisible(opening)
         self.open_esc.setEnabled(opening)
         if self._opening is not None and not opening:
             self._opening[0].set()  # abertura trocada por outra, fechada ou cancelada: a conversao para na proxima tabela
@@ -106,6 +103,13 @@ class DatabaseFile:
         box.deleteLater()
         if box.clickedButton() is box.button(QMessageBox.StandardButton.Yes):
             self.cancel_open()
+
+    def _cancel_text(self, text: str) -> None:
+        """O texto do Cancelar da espera e a largura dele juntos (o idioma trocado no meio da abertura refaz os dois): o
+        texto e o respiro do Go (padding 0 6px), sem a folga que o estilo do Qt poe nos botoes, e o vao ate a linha."""
+        self.open_cancel.setText(text)
+        width = self.open_cancel.fontMetrics().horizontalAdvance(text) + theme.CANCEL_GAP + 2 * theme.LINK_PAD
+        self.open_cancel.setFixedWidth(width)
 
     def cancel_open(self) -> None:
         """O Cancelar da barra de baixo (direto) ou o Sim da pergunta do Esc: a abertura em andamento para e nada abre."""
