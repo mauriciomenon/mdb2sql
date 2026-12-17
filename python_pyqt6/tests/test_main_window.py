@@ -624,7 +624,7 @@ def test_terms_label_and_background_text(window: MainWindow) -> None:
     # dono 16/12 ~14h58: 2 exemplos por modo (a linha do numero saiu; a regra dele fica no ?) e o Exato nao acha "ABC"
     assert window.terms_hint.blocks()[0][1][0] == ("ABC-123", "encontra: ABC-123, abc-123", "não encontra: ABC-1234, AB")
     window.set_language("en")
-    assert [row[0] for _rule, rows in window.terms_hint.blocks() for row in rows] == ["ABC-123", "ação", "ABC", "ação"]
+    assert [row[0] for _rule, rows in window.terms_hint.blocks() for row in rows] == ["ABC-123", "ação", "U9A", "ABC", "ação", "U9"]
     # dono 13/12: pesquisa, achou e nao achou em partes iguais, crescem juntas com a janela, 80 px no minimo; a
     # divisoria passa altura de uma para a vizinha e para nos 80 px
     from PyQt6.QtCore import QPoint
@@ -989,19 +989,20 @@ def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot,
     hint, viewport = window.terms_hint, window.terms_edit.viewport()
     assert hint.isVisible() and hint.size() == viewport.size() and viewport.childAt(20, 20) is None
     assert hint.blocks()[0] == ("Exact: the whole cell equals the term", [
-        ("ABC-123", "finds: ABC-123, abc-123", "does not find: ABC-1234, AB"), ("ação", "finds: Ação, ACAO", "does not find: reação, ações")])
+        ("ABC-123", "finds: ABC-123, abc-123", "does not find: ABC-1234, AB"), ("ação", "finds: Ação, ACAO", "does not find: reação, ações"),
+        ("U9A", "finds: U9A, u9a", "does not find: U19A, U9A1")])  # 3 por modo (dono 17/12)
     first, second = hint.frames()
     image = viewport.grab().toImage()
     assert image.pixelColor(first.left(), first.top() + 10).name() == theme.COLORS[False]["surface"]  # dono 17/12: sem moldura (era a linha tenue)
     # dono 16/12 ~14h58: o texto a FIELD_PAD da moldura (o respiro dos campos do tema; era 3 px), a moldura com a regra e
-    # as 2 linhas dos exemplos nesse respiro
+    # as linhas dos exemplos (3 desde 17/12) nesse respiro
     surface = theme.COLORS[False]["surface"]
     # 17/12 (tudo pelo Rust): a borda de 1 px com cantos redondos e o respiro dentro dela; a tinta procurada fora da borda
     # e dos cantos
     rows_y = range(first.top() + theme.RADIUS + 1, first.bottom() - theme.RADIUS)
     ink = next(x for x in range(first.left() + 1, first.right()) if any(image.pixelColor(x, y).name() != surface for y in rows_y))
     line = hint.fontMetrics().height()
-    assert (ink - first.left() - 1 - theme.FIELD_PAD[1] in (0, 1, 2), first.height()) == (True, 2 * (theme.FIELD_PAD[0] + 1) + 3 * line), (ink - first.left(), first.height())
+    assert (ink - first.left() - 1 - theme.FIELD_PAD[1] in (0, 1, 2), first.height()) == (True, 2 * (theme.FIELD_PAD[0] + 1) + 4 * line), (ink - first.left(), first.height())  # a regra e 3 exemplos (17/12)
     texts = {image.pixelColor(x, y).name() for x in range(first.left(), first.left() + 300) for y in range(first.top(), first.top() + 30)}
     assert theme.COLORS[False]["hint"] in texts  # o texto, no cinza da dica (dono 17/12: era o muted)
     # dono 16/12 14h10: os 2 blocos lado a lado, cada um numa metade da caixa (o escolhido a esquerda, como o Rust), nunca
