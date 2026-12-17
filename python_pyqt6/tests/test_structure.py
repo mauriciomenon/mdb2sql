@@ -33,7 +33,8 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # dono 17/12 11h30: src +29 (Colunas com a caixa de marcar da grade, paint_check e CheckListDelegate, e o respiro da lista), testes +6
 # dono 17/12 11h50: src +7 (a lista e a grade numa moldura so, ResultArea, FOUND_LIST, e o titulo Encontrados), testes +7 (as cores e esta linha)
 # 12h40: src +3 (um terceiro exemplo por modo, U9A e U9), testes +2 (o exemplo na dica e esta linha)
-MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2}
+# 13h05 (robos e revisores do PR 36): src +5 (ROWS_WIDEST da exportacao por linhas), testes +9 (essa largura, o motor de letra em todo o fonte, esta linha)
+MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 

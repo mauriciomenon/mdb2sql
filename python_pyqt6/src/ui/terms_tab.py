@@ -46,7 +46,7 @@ def at_right(*widgets: QWidget) -> QWidget:
 
 class TermsHint(QWidget):
     """Pedido 102 (dono 16/12): a dica da caixa vazia, no lugar do placeholder (o do Qt e so texto corrido): um bloco por
-    modo, com a regra e os 2 exemplos em 3 colunas alinhadas (termo | encontra | nao encontra), na cor da dica
+    modo, com a regra e os exemplos (3 desde 17/12) em 3 colunas alinhadas (termo | encontra | nao encontra), na cor da dica
     (letra normal) e com a moldura da linha tenue; dono 14h10: os 2 lado a lado, cada um numa metade da caixa, o do modo
     `first()` a esquerda (como o Rust); ~14h58: no respiro do tema e, quando os 2 nao cabem inteiros, so o do modo escolhido.
     Nao recebe o mouse: o clique vai para a caixa."""

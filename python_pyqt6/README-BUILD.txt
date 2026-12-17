@@ -120,7 +120,7 @@ Fora de dist\, em tempo de uso:
                                 scripts\scan_exe.py no exe e na pasta do app (falha se achar caminho/nome
                                 da maquina de build; termos extras em MDB2SQL_SCAN_TERMS)
    -> scripts\test_w11.ps1      pytest (QT_QPA_PLATFORM=offscreen)
-   -> scripts\package_w11.ps1   exe, zip (Compress-Archive) e instalador (makensis scripts\installer.nsi)
+   -> scripts\package_w11.ps1   exe, zip (.NET ZipFile) e instalador (makensis scripts\installer.nsi)
                                 em dist\.stage, depois troca dist\w11\amd64\
   scripts\env_w11.ps1: ambiente comum (dot-source). Spec do PyInstaller: mdb2sql.spec.
 

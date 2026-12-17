@@ -84,7 +84,7 @@
                 <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" /><path d="M6 6.2a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.3v.6M8 11.8v.01" /></svg>
               </button></span>
           </div>
-          <!-- a caixa vazia mostra a regra e 2 exemplos de cada modo, lado a lado, o escolhido a esquerda, como um
+          <!-- a caixa vazia mostra a regra e 3 exemplos de cada modo (2 ate 17/12), lado a lado, o escolhido a esquerda, como um
                placeholder: no tom apagado, some com texto e nao pega o clique (vai para a caixa) -->
           <div class="terms-box" bind:this={boxes[0]} style:flex-grow={share[0]}>
             <textarea
@@ -354,7 +354,7 @@
     display: none;
   }
 
-  /* cada modo numa moldura da linha tenue da grade: a regra numa linha, depois os 2 exemplos (termo | encontra | nao
+  /* cada modo numa moldura da linha tenue da grade: a regra numa linha, depois os exemplos (termo | encontra | nao
      encontra) em 3 colunas alinhadas */
   .terms-rule {
     display: grid;

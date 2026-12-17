@@ -42,10 +42,8 @@ export function AppDialogs({ app }: { app: AppCtx }) {
   // file, the total in place of the count) sits invisible in the same cell (.progress-text)
   // shortcut: the longest name in letters, not in pixels; a name of wider letters can still widen the box once
   const longest = tables.reduce((a, b) => (b.length > a.length ? b : a), '');
-  const widest = (j: Job) => {
-    const total = progress?.total || tables.length;
-    return jobText(j, { done: total, total, label: longest });
-  };
+  // the total of the file, never the one of the job: the box does not change when the first progress event arrives (omp, PR 36)
+  const widest = (j: Job) => jobText(j, { done: tables.length, total: tables.length, label: longest });
   function jobText(j: Job, p = progress) {
     if (j.kind === 'terms') return p?.label ? t('terms.progress', p.done, p.total, p.label) : j.text;
     if (!j.file) return j.text;

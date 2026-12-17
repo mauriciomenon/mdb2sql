@@ -304,7 +304,7 @@ test('catalog texts of the table list, the top bar and the Data tab', () => {
   for (const [key, text] of Object.entries(en)) if (key.startsWith('status.')) assert.doesNotMatch(text, /\.\.\./, key);
 });
 
-// secao 18 b: Sobre igual nas 4: MDB2SQL (Rust) / Versao 1.3.0 - commit <hash> - <data> / runtime / Ferramentas / Suporte
+// secao 18 b: Sobre igual nas 4: MDB2SQL (Rust) / Versao 1.3.0 - commit <hash> (1.5.5: sem a data) / runtime / Ferramentas / Suporte
 // ao driver ODBC / Autor / Licenca: GPLv2; nada de Build, Stack, Janela, Bancos, Leitura do Access, Gravacao
 test('About texts in the 3 languages', () => {
   assert.deepEqual([CATALOG_PT, en, CATALOG_ES].map((c) => c['about.title']), ['MDB2SQL (Rust)', 'MDB2SQL (Rust)', 'MDB2SQL (Rust)']);

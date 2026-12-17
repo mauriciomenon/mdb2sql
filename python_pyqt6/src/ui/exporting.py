@@ -19,6 +19,10 @@ from backend.terms import report_sheets
 from shared.i18n import counted, every_language, num, tr
 from ui.dialogs import ProgressDialog, message_margins, same_size
 
+# o maior total de linhas que a caixa de andamento reserva na exportacao por linhas (uma tabela, o SQL, as marcadas): o
+# item dela e "N linhas", que pode ser mais largo que o nome de tabela mais longo (pi no PR 36: a linha cortada)
+ROWS_WIDEST = 999_999_999
+
 
 def file_type(suffix: str) -> str:
     return tr(f"filter{suffix}") + f" (*{suffix})"
@@ -295,7 +299,8 @@ class Exporting:
             if done is not None:
                 done()
 
-        longest = max(self.table_names(), key=len, default="")  # o item mais largo: o nome de tabela mais longo
+        # o item mais largo: o nome de tabela mais longo ou, na exportacao por linhas, o maior total delas
+        longest = max([*self.table_names(), counted("export.rows", ROWS_WIDEST)], key=len)
         self._start_job(tr(title), tr(running, name=out.name), run, finished, tr("export.cancelled", name=out.name),
                         "export.failed", exporting=out.name, widest=tr(f"{running}_item", name=out.name, item=longest))
 

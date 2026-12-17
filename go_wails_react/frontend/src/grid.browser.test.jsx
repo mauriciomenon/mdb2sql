@@ -82,7 +82,7 @@ it('gives the line under the Data grid and the status box the least room and dra
 });
 
 // safeguards 1.5.3, the measures the other three also take, at 1280 and 720 px (a long table name at 720): F02 the page arrows at the
-// right end, F10 the last column as wide as its content, F11 the Rows box as tall as the search, F22 the Rows label in the text
+// right end, F10 the last column as wide as its content, F11 the search 27 px inside the 29 px of the Rows box (17/12, as Rust), F22 the Rows label in the text
 // color, F27 title 28 and row 27, F28 plain left titles, F31 the scope pair glued, F32 text that can be selected, F33 16 px sides,
 // F36 the border of the buttons and boxes, F53 a long name wraps, F62 the tabs keep their colors without focus, F63 Columns on the left
 it.each([[1280, 'ALPHA'], [720, 'LONG_'.repeat(14)]])('measures the Data bar, the grid and the line under it (%i px, table %s)', async (width, name) => {

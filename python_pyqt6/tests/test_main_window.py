@@ -1206,7 +1206,9 @@ def test_no_font_engine_of_its_own_on_any_system() -> None:
     # dono 17/12: nenhum motor de letra trocado por sistema operacional (o FreeType no Windows, de 10/12, esticava a letra e
     # saiu): o main.py so escolhe a plataforma no Linux (X11 ou Wayland), nunca o fontengine
     main = Path(__file__).parents[1].joinpath("src/main.py").read_text("utf-8")
-    assert "fontengine" not in main + Path(__file__).parents[1].joinpath("src/ui/theme.py").read_text("utf-8")
+    # todo o fonte (Codex no PR 36: so main.py e theme.py deixavam passar outro modulo), o mecanismo e a dica de letra do Qt
+    sources = [p.read_text("utf-8") for p in Path(__file__).parents[1].joinpath("src").rglob("*.py")]
+    assert not [s for s in sources if "fontengine" in s or "QT_QPA_FONTDIR" in s or "setHintingPreference" in s]
     assert main.count('os.environ["QT_QPA_PLATFORM"]') == 1 and "setdefault(\"QT_QPA_PLATFORM\"" not in main
 
 

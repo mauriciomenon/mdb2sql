@@ -1,7 +1,9 @@
 # Monta os produtos em dist\.stage e so no fim troca dist\w11\amd64 (se algo falhar, os produtos anteriores ficam).
 # Os tres de sempre: executavel unico, zip da pasta do app e instalador NSIS (gerado pelo wails build -nsis).
 $ErrorActionPreference = 'Stop'
-# every path made from the folder of the repo with -LiteralPath: a clone under a folder with [ ] in its name (PR 35 D)
+# a path made from the folder of the repo goes with -LiteralPath where the cmdlet reads it as a pattern: a clone under a
+# folder with [ ] in its name (PR 35 D); New-Item -Path and Copy-Item -Destination already take it as it is (tested with
+# [ab] in the folder, pwsh 7, PR 36)
 $Root = Split-Path $PSScriptRoot
 Set-Location -LiteralPath $Root
 

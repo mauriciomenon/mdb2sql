@@ -266,7 +266,7 @@
       <progress max={progress.total || 1} value={progress.total ? progress.done : 0}></progress>
       <div class="progress-text">
         <p>{progressText(progress, progress.item, progress.total ? progress.done + 1 : 0)}</p>
-        <p class="ghost" aria-hidden="true">{progressText({ ...progress, total: progress.total || tables.length }, longest, progress.total || tables.length)}</p>
+        <p class="ghost" aria-hidden="true">{progressText({ ...progress, total: tables.length }, longest, tables.length)}</p>
       </div>
       <div class="actions">
         <button type="button" class="secondary default" onclick={cancelProgress}>{t('common.cancel')}</button>

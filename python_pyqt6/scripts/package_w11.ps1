@@ -4,7 +4,8 @@
 #   <nome>-installer.exe  instalador NSIS por usuario da mesma pasta (scripts\installer.nsi)
 . (Join-Path $PSScriptRoot 'env_w11.ps1')
 
-# todo caminho com -LiteralPath: um clone com [ ] no caminho (robos do PR 35, D)
+# -LiteralPath onde o cmdlet le o caminho como padrao: um clone com [ ] no caminho (robos do PR 35, D); o -Path do
+# New-Item e o -Destination do Copy-Item ja sao literais (testado com [ab] na pasta, pwsh 7, PR 36)
 $version = (Select-String -LiteralPath pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
 # o commit (12 digitos) no nome, como o SSA C++: cada build tem o seu nome e um exe aberto nao trava o novo (dono 16/12)
 $commit = "$(git rev-parse --short=12 HEAD)".Trim()

@@ -209,7 +209,7 @@ export function TermsTab({ app }: { app: AppCtx }) {
               </button>
             </span>
           </div>
-          {/* the empty box shows the rule and the 2 examples of each mode, side by side (owner 16/12 14h10), the
+          {/* the empty box shows the rule and the 3 examples of each mode (2 until 17/12), side by side (owner 16/12 14h10), the
               chosen one at the left, as a placeholder: in the hint tone, gone with text, no click (the box takes it); ~14h58:
               the spacing of the theme, and only the chosen one when both do not fit whole (TermsTab.css) */}
           <div className="terms-box" style={{ flexGrow: termsShare[0] }}>

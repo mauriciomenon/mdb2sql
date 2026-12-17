@@ -76,7 +76,7 @@ type App struct {
 // !T: Data for the About dialog; React adds its own version on the frontend side
 type AppInfo struct {
 	Version   string `json:"version"`
-	Commit    string `json:"commit"` // full commit hash of the build; "" = not an official build ("dev")
+	Commit    string `json:"commit"`    // full commit hash of the build; "" = not an official build ("dev")
 	BuildTime string `json:"buildTime"` // "2026-12-15T14:33" beside the name in the About; "" outside the official build
 	Go        string `json:"go"`
 	Wails     string `json:"wails"`

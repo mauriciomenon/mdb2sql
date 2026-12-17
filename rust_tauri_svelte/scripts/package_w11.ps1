@@ -1,6 +1,8 @@
 # Monta os produtos em dist\.stage e so no fim troca dist\w11\amd64 (se algo falhar, os produtos anteriores ficam).
 # Produtos: executavel unico, zip da pasta do app e instaladores NSIS e MSI (ver README-BUILD.txt, secao 4).
-# Todo caminho feito da pasta do repo vai com -LiteralPath: num clone com [ ] no caminho o -Path le [ ] como curinga (PR 35)
+# Caminho feito da pasta do repo vai com -LiteralPath onde o cmdlet le o caminho como padrao (num clone com [ ] no caminho
+# o -Path le [ ] como curinga, PR 35); o -Path do New-Item e o -Destination do Copy-Item ja sao literais (testado com [ab]
+# na pasta, pwsh 7, PR 36)
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot
 Set-Location -LiteralPath $Root

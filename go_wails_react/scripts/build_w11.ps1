@@ -16,8 +16,9 @@ foreach ($f in 'mdb-tables.exe', 'mdb-schema.exe', 'mdb-export.exe', 'COPYING', 
 }
 Copy-Item $extension $embedded
 
-# Numero do build = commits ate HEAD (pasta de cache por build); commit completo e data = hoje, mostrados em
-# Ajuda > Sobre (padrao 18b: "Versao 1.5.1 - commit <40 digitos> - <AAAA-MM-DD>")
+# Numero do build = commits ate HEAD (pasta de cache por build); o commit completo fecha a linha da versao em Ajuda >
+# Sobre ("Versao 1.5.5 - commit <40 digitos>") e a hora do build fica ao lado do nome (1.5.5: a data saiu da linha); a
+# data so aparece na linha de status abaixo
 $buildNumber = git rev-list --count HEAD
 if ($LASTEXITCODE) { throw 'git rev-list falhou' }
 $buildCommit = git rev-parse HEAD
