@@ -56,6 +56,9 @@ LIST_PAD, LIST_ARROW = 6, 20
 # dono 17/12: a espera da barra de baixo, a mesma linha fina nas 4 (a do WebView2 de Go e Rust, medida nas fotos do build 20):
 # trilha de 6 px (a borda em cima e embaixo, wait_edge, e o miolo, wait_track) e o indicador de 6 px na cor do traco fino
 WAIT_TRACK, WAIT_WIDTH = 6, 120  # px: a altura e a largura da linha (a do <progress> de Go e Rust)
+# px: o respiro dos lados dos botoes com cara de texto (o padding 0 6px do Go) e, no Cancelar da espera, o vao a mais ate
+# a linha (o Qt poe 6 px entre os itens da barra; no Go sao 22 da linha ao texto; medido no exe 17/12)
+LINK_PAD, CANCEL_GAP = 6, 10
 SHEET = """
 QMenuBar, QMenu, QAbstractItemView, QHeaderView, QStatusBar {{ font-size: {font}pt; }} QTabBar::tab {{ font-size: {font_tab}pt; }}
 QPushButton, QToolButton {{ background: {surface}; color: {text}; border: 1px solid {control_border}; border-radius: {radius}px;
@@ -69,7 +72,8 @@ QPushButton:disabled, QToolButton[autoRaise="false"]:disabled:!checked {{ backgr
 QToolButton[segment="first"] {{ border-top-right-radius: 0; border-bottom-right-radius: 0; }}
 QToolButton[segment="last"] {{ border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: none; }}
 QToolButton[segment]:checked, QToolButton[segment]:hover {{ border-color: {control_border}; }} /* dono 17/12, tudo pelo Rust: o par numa moldura so, o escolhido cheio dentro dela */
-QToolButton[autoRaise="true"] {{ background: transparent; border: none; color: {muted}; padding: 1px 6px; }}
+QToolButton[autoRaise="true"] {{ background: transparent; border: none; color: {muted}; padding: 1px {link_pad}px; }}
+QToolButton[cancel="true"] {{ margin-left: {cancel_gap}px; }}
 QToolButton[autoRaise="true"]:hover {{ background: {row_hover}; color: {text}; }}
 QLineEdit, QPlainTextEdit, QTextEdit, QLabel[field="true"] {{ background: {surface}; color: {text}; border: 1px solid {control_border};
   border-radius: {radius}px; padding: {field_y}px {field_x}px; selection-background-color: {accent}; selection-color: {accent_text}; }}
@@ -142,4 +146,4 @@ def apply(dark: bool) -> None:
         app.setStyleSheet(SHEET.format(**COLORS[dark], **FONTS, header_x=HEADER_X, cell_x=CELL_X, arrow_pad=ARROW_X - 8, tight=TIGHT, edge=STATUS_EDGE, side=SIDE,
                                        field_y=FIELD_PAD[0], field_x=FIELD_PAD[1], line_y=FIELD_PAD[0] - LINE_MARGIN[0],
                                        line_x=FIELD_PAD[1] - LINE_MARGIN[1], search_x=SEARCH_PAD - LINE_MARGIN[1], radius=RADIUS, button_pad=BUTTON_PAD, tab_gap=TAB_GAP,
-                                       list_pad=LIST_PAD, list_arrow=LIST_ARROW))
+                                       list_pad=LIST_PAD, list_arrow=LIST_ARROW, link_pad=LINK_PAD, cancel_gap=CANCEL_GAP))

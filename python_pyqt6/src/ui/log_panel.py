@@ -167,6 +167,7 @@ class LogPanel:
         # lado da barra, so durante a abertura; o clique cancela direto e o Esc pergunta antes (Nao e o padrao)
         self.open_cancel = QToolButton()
         self.open_cancel.setAutoRaise(True)
+        self.open_cancel.setProperty("cancel", True)  # o vao ate a linha (theme.CANCEL_GAP)
         self._t(self.open_cancel.setText, "button.cancel")
         self.open_cancel.clicked.connect(self.cancel_open)
         self.open_cancel.hide()
@@ -186,6 +187,7 @@ class LogPanel:
         self.hidden_label.hide()
         self.reader_label = QLabel()  # "Aberto via Access ODBC, convertido para SQLite"
         self._t(self.reader_label.setToolTip, "status.reader_tip")
+        self.reader_label.hide()  # so com um banco aberto (_show_reader)
 
         status_bar = self.statusBar()
         # dono 10/12: a caixa do Rust, o padrao das 4 (moldura e texto apagado na folha, theme.SHEET): os itens dentro

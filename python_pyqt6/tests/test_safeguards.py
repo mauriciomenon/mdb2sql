@@ -64,6 +64,17 @@ def test_controls_menu_focus_pair_and_text_of_the_standard(qtbot, window: MainWi
         shot = bar.grab().toImage()
         seen += [shot.pixelColor(bar.width() // 2, y).name() for y in (0, 2)]
     assert (bar.width(), seen) == (theme.WAIT_WIDTH, [colors["wait_edge"], colors["wait_track"], colors["mark"], colors["mark"]])
+    # o Cancelar da espera como o do Go (fotos do build 21): a tinta a 22 px da linha; a etiqueta do leitor so com um banco
+    # (vazia ela ainda empurrava o Cancelar 18 px para longe da borda)
+    go_gap = 22
+    bar.show()
+    window._set_opening(True)
+    QApplication.processEvents()
+    cancel = window.open_cancel
+    img = cancel.grab().toImage()
+    ink = [x for x in range(img.width()) if any(img.pixelColor(x, y) != img.pixelColor(0, y) for y in range(img.height()))]
+    assert (window.reader_label.isVisible(), cancel.x() + ink[0] - bar.geometry().right() - 1) == (window.manager is not None, go_gap)
+    window._set_opening(False)
     # revisao 17/12: a folha da lista Linhas e so dela (RowsCombo), e pega: a borda de cima na cor dos controles
     assert window.limit_combo.grab().toImage().pixelColor(window.limit_combo.width() // 2, 0).name() == colors["control_border"]
     first, last = window.scope_buttons

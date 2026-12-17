@@ -16,6 +16,7 @@ from backend.db_manager import ACCESS_EXT
 from backend.export import Cancelled, default_open_dir
 from shared.about import app_title
 from shared.i18n import counted, num, tr
+from ui import theme
 
 
 def open_filter() -> str:
@@ -70,7 +71,11 @@ class DatabaseFile:
         # abrindo um arquivo: Abrir..., Ctrl+O e F5 esperam; o Cancelar da barra de baixo e o Esc so valem agora
         for item in (self.open_action, self.reload_action, self.open_button):
             item.setEnabled(not opening)
-        self.open_cancel.setVisible(opening)
+        # o Cancelar com o texto e o respiro do Go (padding 0 6px), sem a folga que o estilo do Qt poe nos botoes, e o vao
+        # ate a linha (theme.CANCEL_GAP): medido na fonte da barra, ja no idioma da tela
+        cancel = self.open_cancel
+        cancel.setFixedWidth(cancel.fontMetrics().horizontalAdvance(cancel.text()) + theme.CANCEL_GAP + 2 * theme.LINK_PAD)
+        cancel.setVisible(opening)
         self.open_esc.setEnabled(opening)
         if self._opening is not None and not opening:
             self._opening[0].set()  # abertura trocada por outra, fechada ou cancelada: a conversao para na proxima tabela
@@ -286,6 +291,9 @@ class DatabaseFile:
 
     def _show_reader(self) -> None:
         manager = self.manager
+        # sem banco a etiqueta some (17/12, medido no exe: vazia ela ainda tinha 12 px e o vao da barra, e o Cancelar da
+        # espera ficava 34 px da borda contra 16 no Go)
+        self.reader_label.setVisible(manager is not None)
         if manager is None:
             self.reader_label.clear()
             return
