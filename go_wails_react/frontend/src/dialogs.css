@@ -363,8 +363,10 @@
 
 /* the default button (data-default: the one focused at the start) shows that border also while nothing in the box has the
    focus: the exe captured in the background had no focus in its window and showed the plain border (ALVOS row 11, as
-   Python, Rust and Zig); the Tab still takes the border to the element it reaches (owner 14/12) */
-.about:not(:focus-within) button[data-default] {
+   Python, Rust and Zig); the Tab still takes the border to the element it reaches (owner 14/12). Review 17/12: the build 16
+   photos still showed the plain border with :not(:focus-within) (probably the box still counted as focused in the window
+   that never got the focus; not proven); now only another element with :focus takes the border away */
+.about:not(:has(:focus:not([data-default]))) button[data-default] {
   border-color: var(--muted);
 }
 
