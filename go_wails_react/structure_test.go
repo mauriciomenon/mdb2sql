@@ -37,7 +37,9 @@ func TestStructureCaps(t *testing.T) {
 	// another table and the focus of Columns on Close, these 2 lines in; cubic on PR 35 (16/12 20h): tests +21, Rows after
 	// Close runs no SQL, the spy restored in finally, the 18 x 18 px back arrow, these 2 lines in
 	// the review of those fixes (pi, 16/12 21h): tests +24, a resize while another table loads, this line in
-	more := map[string]int{"source": 199 + 65 + 25, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24}
+	// padronizar (owner 16/12 22h3x, ALVOS rows 11, 12, 20, 21 and PR 35 A, B, C): source +3 past the 3% (the pages from the
+	// first row on screen, the wait timer, the default border); tests +144, their red tests and Edge measures, the About without the date, these 2 lines in
+	more := map[string]int{"source": 199 + 65 + 25 + 3, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144}
 	caps := map[string]int{}
 	for key, n := range base {
 		caps[key] = n*103/100 + more[key]

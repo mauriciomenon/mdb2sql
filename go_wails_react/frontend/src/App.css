@@ -10,6 +10,9 @@
   --tight: 4px; /* the least gap (owner 10/12): grid -> line under it -> status box; half of it over and under the text of that line */
   --field-pad-y: 4px; /* the padding of buttons and fields, over and under the text and at the sides (the 4 versions) */
   --field-pad-x: 12px;
+  /* owner 16/12 22h3x (padronizar, ALVOS rows 20 and 21: the places of Rust): */
+  --block-gap: 8px; /* between the parts of a tab (the tabs, the bar, the grid), as Rust (main gap 8) */
+  --select-pad-x: 6px; /* the sides of the Rows list (the select of Chromium centers its text by itself), as Rust */
   --bg: #f6f7f9;
   --surface: #ffffff;
   --border: #d5d9e0;
@@ -256,7 +259,7 @@ button.primary {
 .content {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--block-gap);
   min-width: 0;
   min-height: 0;
   padding: var(--tight) 16px; /* owner 10/12: the tabs --tight under the top bar (8 px in the v8 mockup) */

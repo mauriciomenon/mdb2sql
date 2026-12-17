@@ -285,7 +285,8 @@ describe('dialog layout in Edge', () => {
     const box = about.getBoundingClientRect();
     const tops = [...about.querySelectorAll('.about-top p')].map((p) => p.getBoundingClientRect().top);
     const steps = tops.slice(1).map((top, i) => Math.round((top - tops[i]) * 10) / 10);
-    expect([Math.abs(box.width - 648) <= 2, Math.abs(box.height - 307) <= 2, [...new Set(steps)], tops.length]).toEqual([true, true, [23.6], 8]);
+    // owner 16/12 23h: no date after the commit, so the box (max-content, as Rust) narrows to its longest line: 563 px
+    expect([Math.abs(box.width - 563) <= 2, Math.abs(box.height - 307) <= 2, [...new Set(steps)], tops.length]).toEqual([true, true, [23.6], 8]);
   });
 
   // owner 01/12: in a joined group (the scope segments, the table lists) the focus ring was cut at the seam by the
@@ -600,5 +601,45 @@ describe('dialog layout in Edge', () => {
     await open(t);
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
     expect(problems(await dialog(t('exit.title')))).toEqual([]);
+  });
+
+  // owner 16/12 22h3x (padronizar, ALVOS rows 20 and 21; decision 13 of 05/12): the places of Rust, measured on its exe at
+  // 1280 x 800 (this 1264 x 761 page, pt-BR): the Data bar 8 px under the line of the tabs, the grid 8 px under the bar
+  // (Rust 124 and 161; Go was 126 and 165), the Rows list 129 px wide as Rust's (6 px at its sides; Go was 133)
+  it('puts the Data bar and the grid where Rust has them, the Rows list as wide', async () => {
+    const t = (key, ...args) => translate('pt-BR', key, ...args);
+    await page.viewport(1264, 761);
+    mount('pt-BR');
+    await open(t);
+    const [line, bar, search, select, grid] = ['.view-tabs', '.content-bar', '.search', '.content-bar .field select', '.table-container'].map((s) => document.querySelector(s).getBoundingClientRect());
+    const seen = [line.bottom, bar.top, search.top, grid.top, select.width].map(Math.round);
+    await page.viewport(1280, 800);
+    expect(seen).toEqual([116, 124, 124, 161, 129]);
+  });
+
+  // ALVOS rows 12 and 11 (owner 16/12 22h3x, as Rust and Python): the Preferences of the tab 28 px from the last line to OK
+  // (as Settings > Preferences; it was 14); the default button keeps the muted border while nothing in the box has the focus
+  // (the exe captured in the background had no focus), the Tab takes it to a button and away to an option (owner 14/12)
+  it('puts OK 28 px under the last line of the tab Preferences and keeps the default border with no focus', async () => {
+    const t = (key, ...args) => translate('pt-BR', key, ...args);
+    await page.viewport(1264, 761);
+    mount('pt-BR');
+    await open(t);
+    fireEvent.click(screen.getByRole('tab', { name: t('tab.terms') }));
+    fireEvent.click(screen.getByRole('button', { name: t('terms.preferences') }));
+    const own = await dialog(t('terms.prefsTitle'));
+    const last = [...own.querySelectorAll('label')].at(-1).getBoundingClientRect();
+    const [ok, cancel] = own.querySelectorAll('.col-actions button');
+    const border = (e) => getComputedStyle(e).borderTopColor;
+    const seen = [Math.round(ok.getBoundingClientRect().top - last.bottom), border(ok)];
+    document.activeElement.blur();
+    seen.push(border(ok));
+    cancel.focus();
+    seen.push(border(ok), border(cancel));
+    own.querySelector('input[type=radio]').focus();
+    seen.push(border(ok));
+    await page.viewport(1280, 800);
+    const [muted, plain] = ['rgb(93, 103, 120)', 'rgb(134, 144, 160)'];
+    expect(seen).toEqual([28, muted, muted, plain, muted, plain]);
   });
 });

@@ -651,7 +651,7 @@ describe('App IPC flow', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'About mdb2sql' });
     expect([...dialog.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
-      'MDB2SQL (Go) - 2026-11-26T14:33', `Version 1.3.0 - commit ${commit} - 2026-11-26`,
+      'MDB2SQL (Go) - 2026-11-26T14:33', `Version 1.3.0 - commit ${commit}`, // owner 16/12: no date after the commit (it is beside the name)
       'Go 1.26.11, Wails 2.13.0, WebView2 158.0.4370.33', 'Tools: SQLite 3.38.1, DuckDB 2.0.0, mdbtools 1.0.1',
       'ODBC driver support, if installed.', 'Author: Mauricio Menon', 'License: GPLv2', 'GitHub / GitLab',
     ]);
@@ -916,6 +916,75 @@ describe('App IPC flow', () => {
     await act(async () => release());
     await waitFor(() => expect(GetTableData.mock.lastCall.slice(0, 2)).toEqual(['RANGER_SOGEN', 12]));
     } finally { spy.mockRestore(); }
+  });
+
+  // PR 35 A (the 4, as Rust and Zig): right after a resize in Fit to window, before its 150 ms check, ▶ starts right after
+  // the last row on screen and ◀ ends right before the first one, in the rows that fit now, never before row 1 (they
+  // stepped a page of the rows that fit now from row 1: rows skipped or shown again)
+  it('Fit to window: the pages right after a resize skip no row, both ways', async () => {
+    let height = 28 + 27 * 12;
+    const fits = (n) => (height = 28 + 27 * n);
+    const spy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function () { return this.dataset?.rowsArea === 'table' ? height : 0; });
+    try {
+      const GetTableData = vi.fn(async (_t, limit, _f, _s, offset) => Array.from({ length: Math.min(limit, 100 - offset) }, (_, i) => ({ ID: offset + i + 1, NAME: 'n' })));
+      global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, GetRowCount: vi.fn(async () => 100) } } } });
+      render(<App />);
+      openDefault();
+      await screen.findByText('RANGER_SOACCU: rows 1 to 100 of 100');
+      pick('View', 'Rows', 'Fit to window');
+      await screen.findByText('RANGER_SOACCU: rows 1 to 12 of 100');
+      const turn = async (name, rows, shown) => {
+        if (rows) (fits(rows), fireEvent(window, new Event('resize'))); // the grid gets another height: the click comes before the check
+        fireEvent.click(screen.getByRole('button', { name }));
+        await screen.findByText(`RANGER_SOACCU: rows ${shown} of 100`);
+      };
+      await turn('Next page', 0, '13 to 24');
+      await turn('Next page', 0, '25 to 36');
+      await turn('Previous page', 5, '20 to 24'); // the grid shrank: the 5 rows before row 25
+      await turn('Next page', 7, '25 to 31'); // it grew: right after row 24
+      await turn('Previous page', 30, '1 to 30'); // never before row 1
+      await new Promise((r) => setTimeout(r, FIT_DELAY_MS + 50)); // the checks after the resizes find the rows asked
+      expect([GetTableData.mock.calls.slice(-5).map((c) => [c[4], c[1]]), screen.getByText(/^RANGER_SOACCU: rows/).textContent]).toEqual([[[12, 12], [24, 12], [19, 5], [24, 7], [0, 30]], 'RANGER_SOACCU: rows 1 to 30 of 100']);
+    } finally { spy.mockRestore(); }
+  });
+
+  // PR 35 B: the Loading of the Advanced Search grid shows after 1 s also when a check of Fit to window that keeps the same
+  // rows runs during the load (the cleanup of the check cleared the timer of the load)
+  it('Fit to window: a check with the same rows keeps the Loading of the Advanced Search grid', async () => {
+    const spy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function () { return this.dataset?.rowsArea === 'terms' ? 28 + 27 * 7 : 0; });
+    const found = [{ table: 'RANGER_SOGEN', rows: 1 }, { table: 'RANGER_SOSTAT', rows: 1 }];
+    const res = { terms: ['a'], repeated: 0, notFound: [], hits: found.map((h) => ({ term: 'a', ...h })), tables: found };
+    let release;
+    const TermRows = vi.fn((table) => (table === 'RANGER_SOSTAT' ? new Promise((r) => (release = r)) : Promise.resolve({ columns: ['ID'], rows: [{ ID: 1 }], more: false })));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SearchTerms: vi.fn(async () => res), TermRows } } } });
+    try {
+      render(<App />);
+      openDefault();
+      await screen.findByText('Alpha');
+      pick('View', 'Rows', 'Fit to window');
+      fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+      fireEvent.change(screen.getByLabelText('Advanced Search'), { target: { value: 'a' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+      await waitFor(() => expect(TermRows).toHaveBeenLastCalledWith('RANGER_SOGEN', ['a'], false, 7));
+      vi.useFakeTimers();
+      fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOSTAT (1)' }));
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      fireEvent(window, new Event('resize')); // the same height: the check keeps the 7 rows
+      await act(() => vi.advanceTimersByTimeAsync(FIT_DELAY_MS + 50)); // the check runs (and renders) at 0.7 s
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      expect([TermRows.mock.calls.length, screen.queryByText('Loading RANGER_SOSTAT')?.tagName]).toEqual([2, 'FOOTER']);
+      vi.useRealTimers();
+      await act(async () => release({ columns: ['ID'], rows: [{ ID: 2 }], more: false }));
+    } finally {
+      vi.useRealTimers();
+      spy.mockRestore();
+    }
+  });
+
+  // PR 35 C (the 4): a line with only an accent mark folds to nothing, as the blank line: with blank lines kept both are
+  // terms (the blank one finds the empty cells), neither a repeat of the other (Go: TestTermsAccentMarkLineAndBlankLine)
+  it('keeps a line with only an accent mark and a blank line as two terms', () => {
+    expect(parseTerms('\u0301\n\nb', { blank: false, dash: true })).toEqual({ terms: ['\u0301', '', 'b'], repeated: 0 });
   });
 
   // audit 2026-11-24: an older "All tables" answer never shows; a failed search shows its error and ends "Searching"

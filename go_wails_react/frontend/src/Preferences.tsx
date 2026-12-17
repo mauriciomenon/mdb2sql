@@ -192,7 +192,7 @@ export function PrefsDialog({ terms, general, termsFirst, t, onOk, onClose, choo
           <div className="pref-page">{termsPage}</div>
         )}
         <div className="col-actions">
-          <button className="end" autoFocus onClick={() => onOk(p, g)}>
+          <button className="end" autoFocus data-default onClick={() => onOk(p, g)}>
             <Sized text={t('display.ok')} all={sizes} />
           </button>
           <button onClick={onClose}>

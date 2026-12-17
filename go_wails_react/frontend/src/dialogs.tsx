@@ -56,7 +56,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
             </div>
             <p>{jobText(job)}</p>
             <progress max={progress?.total || undefined} value={progress?.total ? progress.done : undefined} />
-            <button autoFocus onClick={cancelJob}>
+            <button autoFocus data-default onClick={cancelJob}>
               <Sized text={t('job.cancel')} all={LANGS.map((l) => translate(l, 'job.cancel'))} />
             </button>
           </div>
@@ -99,7 +99,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
               >
                 {t('display.help')}
               </a>
-              <button className="end" autoFocus onClick={() => setDisplayWarn(null)}>
+              <button className="end" autoFocus data-default onClick={() => setDisplayWarn(null)}>
                 <Sized text={t('display.ok')} all={displaySizes} />
               </button>
             </div>
@@ -140,7 +140,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
                 </p>
               </div>
             </div>
-            <button autoFocus onClick={() => setAbout(null)}>
+            <button autoFocus data-default onClick={() => setAbout(null)}>
               <Sized text={t('about.close')} all={LANGS.map((l) => translate(l, 'about.close'))} />
             </button>
           </div>
@@ -229,7 +229,7 @@ function HowDialog({ t, onClose }: { t: T; onClose: () => void }) {
           <li>{t('terms.howNumbers')}</li>
           <li>{t('terms.howWhere')}</li>
         </ul>
-        <button autoFocus onClick={onClose}>
+        <button autoFocus data-default onClick={onClose}>
           <Sized text={t('about.close')} all={LANGS.map((l) => translate(l, 'about.close'))} />
         </button>
       </div>
@@ -258,7 +258,7 @@ function QuestionDialog({ title, text, exit, buttons, resolve, t }: Question & {
         <p>{text}</p>
         <div className="col-actions">
           {buttons.map((b, i) => (
-            <button key={b.value} className={b.cls} autoFocus={i === first} onClick={() => resolve(b.value)}>
+            <button key={b.value} className={b.cls} autoFocus={i === first} data-default={i === first || undefined} onClick={() => resolve(b.value)}>
               <Sized text={t(b.key)} all={all} />
             </button>
           ))}
@@ -287,7 +287,7 @@ function ExportAskDialog({ found, t, tn, onAnswer }: ExportAskProps) {
         </div>
         <p>{tn('exportAsk.text', found, found)}</p>
         <div className="col-actions">
-          <button className="end" autoFocus onClick={() => onAnswer(false)}>
+          <button className="end" autoFocus data-default onClick={() => onAnswer(false)}>
             <Sized text={t('exportAsk.all')} all={all} />
           </button>
           <button onClick={() => onAnswer(true)}>
@@ -377,7 +377,7 @@ function ColumnsDialog({ table, columns, hidden, setHidden, onClose, t }: Column
             <Sized text={t('cols.hideAll')} all={sizes} />
           </button>
           {/* the focus starts on Close, the default, as Python, Rust and Zig (final review 16/12) */}
-          <button className="end" autoFocus onClick={onClose}>
+          <button className="end" autoFocus data-default onClick={onClose}>
             <Sized text={t('cols.close')} all={sizes} />
           </button>
         </div>

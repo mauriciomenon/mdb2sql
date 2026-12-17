@@ -3,6 +3,7 @@
 .terms {
   --box-pad: 6px 8px; /* the padding of the text boxes (the 14 px base below counts it) */
   --rule-frames: 8px; /* between the two frames of the empty box, as the found list and grid */
+  --terms-top: 14px; /* from the line under the tabs to the label (mockup v8, 407f552; y 130 at 1280 x 800, as Rust) */
 }
 
 /* Advanced Search: the pasted terms (about 8 lines, then a scroll bar) and the box of the terms not found */
@@ -156,7 +157,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding-top: 4px; /* with the gap of .content: 14 px from the line under the tabs to the label (y 134) */
+  padding-top: calc(var(--terms-top) - var(--block-gap)); /* with the gap of .content */
 }
 
 .terms > * {

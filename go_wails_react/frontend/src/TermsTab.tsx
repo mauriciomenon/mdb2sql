@@ -102,6 +102,10 @@ export function useTermGrid(app: AppCtx) {
   // Rows asked for with this search and table: Fit to window reloads only when the grid fits other rows (1.5.4); off
   // screen the area has no height, and the rows asked for before stay
   const asked = useRef({ res: null as unknown, table: '', limit: -1, rows: 0 });
+  // the 1 s wait of the load on screen: a check of Fit to window that keeps the same rows leaves that load and its wait
+  // running (the cleanup of the effect cleared it, PR 35 B); a new load replaces it
+  const wait = useRef(0);
+  useEffect(() => () => clearTimeout(wait.current), []);
   useEffect(() => {
     const area = rowsArea('terms');
     const rows = limit === FIT_ROWS && !area?.clientHeight && asked.current.rows ? asked.current.rows : pageRows(limit, area);
@@ -109,12 +113,13 @@ export function useTermGrid(app: AppCtx) {
     if (a.res === termsRes && a.table === termsTable && a.limit === limit && a.rows === rows) return; // the same grid fits
     asked.current = { res: termsRes, table: termsTable, limit, rows };
     const req = ++termGridReq.current;
+    clearTimeout(wait.current);
     if (putBack.current) return void (putBack.current = false);
     setTermsWaiting((w) => (w && termsRes ? termsTable : '')); // a wait on screen takes the new name; no search, none
     if (!termsRes || !termsTable) return setTermGrid(null);
     if (termKey.current.res !== termsRes || termKey.current.table !== termsTable) termKey.current = { res: termsRes, table: termsTable, key: {} };
     const { key } = termKey.current;
-    const wait = setTimeout(() => setTermsWaiting(termsTable), 1000);
+    wait.current = window.setTimeout(() => req === termGridReq.current && setTermsWaiting(termsTable), 1000);
     Promise.resolve(window.go?.main?.App?.TermRows?.(termsTable, termsRes.res.terms, termsRes.contains, rows))
       .then((r) => {
         if (req !== termGridReq.current || !r) return;
@@ -135,8 +140,7 @@ export function useTermGrid(app: AppCtx) {
         putBack.current = back.table !== ''; // none on screen yet: the effect empties the grid, as before
         setTermsTable(back.table);
       })
-      .finally(() => req === termGridReq.current && (clearTimeout(wait), setTermsWaiting('')));
-    return () => clearTimeout(wait);
+      .finally(() => req === termGridReq.current && (clearTimeout(wait.current), setTermsWaiting('')));
   }, [termsRes, termsTable, limit, view === 'terms' && limit === FIT_ROWS ? fitTick : 0]);
 }
 

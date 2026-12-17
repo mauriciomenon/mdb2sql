@@ -57,7 +57,12 @@ func CleanTerms(lines []string, ignore Ignore) (terms []string, repeated int) {
 		if (ignore.Blank && term == "") || (ignore.Dash && term == "-") {
 			continue
 		}
-		if key := fold(term); seen[key] {
+		// a term that folds to nothing (only an accent mark) is its own key: it never repeats the blank line (PR 35 C)
+		key := fold(term)
+		if key == "" {
+			key = term
+		}
+		if seen[key] {
 			repeated++
 		} else {
 			seen[key] = true

@@ -24,6 +24,12 @@
   margin: 8px 0;
 }
 
+/* the Preferences of the tab: the last line 28 px over OK, as Settings > Preferences (14 + 14 there, in .pref-pages),
+   Python and Rust; here the 14 of the page joined the 14 of the buttons into 14 (ALVOS row 12) */
+.prefs:not(.settings) > .pref-page {
+  margin-bottom: 28px;
+}
+
 /* both pages of Settings > Preferences in one cell (the other one hidden): one size on either tab */
 .pref-pages {
   display: grid;
@@ -303,6 +309,13 @@
    14/12: only its own border a little stronger (the muted text color), no ring around it, as the other 3 */
 .backdrop button:not([role='tab'], .dialog-x):focus {
   outline: none;
+  border-color: var(--muted);
+}
+
+/* the default button (data-default: the one focused at the start) shows that border also while nothing in the box has the
+   focus: the exe captured in the background had no focus in its window and showed the plain border (ALVOS row 11, as
+   Python, Rust and Zig); the Tab still takes the border to the element it reaches (owner 14/12) */
+.about:not(:focus-within) button[data-default] {
   border-color: var(--muted);
 }
 

@@ -9,7 +9,7 @@
 
 .field select {
   height: 29px; /* as the search and the buttons beside it: the native box was 31 px (safeguards 1.5.3, F11) */
-  padding: 4px 8px;
+  padding: 0 var(--select-pad-x);
   color: var(--text);
 }
 
@@ -30,7 +30,7 @@ footer.info {
   align-items: center;
   gap: 12px;
 }
-footer.info:has(.pager) { margin-top: calc(var(--tight) - 10px); } /* Data tab: fixed --tight gap (.content gap is 10 px); the grid stretches down to it */
+footer.info:has(.pager) { margin-top: calc(var(--tight) - var(--block-gap)); } /* Data tab: fixed --tight gap (.content gap is --block-gap); the grid stretches down to it */
 
 .info-text {
   flex: 1;

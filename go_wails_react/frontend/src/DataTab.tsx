@@ -11,8 +11,8 @@ const NONE = new Set<string>(); // no hidden column (a change always makes a new
 const NO_WIDTHS: Record<string, number> = {}; // no width dragged (a change always makes a new object)
 
 export function useTable(app: WithSql) {
-  const { filters, hidden, hits, limit, loadedFind, markedRows, marks, num, onlyMarked, page, result } = app;
-  const { rowCount, rows, schema, scope, selectedTable, setFilters, setHidden, setLimit, setMarks, setPage } = app;
+  const { filters, hidden, hits, limit, loadedFind, markedRows, marks, num, onlyMarked, first, result } = app;
+  const { rowCount, rows, schema, scope, selectedTable, setFilters, setHidden, setLimit, setMarks, setFirst } = app;
   const { setRowCount, setRows, setSchema, setScope, setSel, setSelectedTable, setShownFind, setShownTable } = app;
   const { setSort, setView, setWidths, shownFind, shownRef, shownTable, sortRef, tableReq, tables, tableSearch } = app;
   const { lang, t, termGrid, tn, view, widths, failAs, setError, runSql, setWaiting, shownRows, setShownRows } = app;
@@ -46,8 +46,8 @@ export function useTable(app: WithSql) {
     searchRef.current?.focus();
   }
   // keep = filtros a manter (mesma tabela: novo limite ou filtro); sem keep e outra tabela: filtros e colunas ocultas
-  // zeram. find = pesquisa da aba Data, feita no banco sobre a tabela inteira. pageNo = pagina de rowLimit linhas
-  // (0 = a primeira: outra tabela, busca, filtro ou limite volta a ela)
+  // zeram. find = pesquisa da aba Data, feita no banco sobre a tabela inteira. from = a 1a linha da pagina (0 = a
+  // primeira: outra tabela, busca, filtro ou limite volta a ela)
   // the Data header sorts the whole table in the engine and goes back to page 1: ascending, descending, then the table
   // order again (as Zig and Python; review 30/11)
   function sortBy(col: string) {
@@ -58,7 +58,7 @@ export function useTable(app: WithSql) {
     if (selectedTable) loadTable(selectedTable, limit, filters, tableSearch, 0);
   }
 
-  async function loadTable(tableName: string, rowLimit: number, keep?: Filter[], find = tableSearch, pageNo = 0) {
+  async function loadTable(tableName: string, rowLimit: number, keep?: Filter[], find = tableSearch, from = 0) {
     const tableFilters = keep ?? [];
     const rows = (askedRows.current = pageRows(rowLimit, rowsArea('table'))); // Fit to window: the rows that fit now
     const req = ++tableReq.current;
@@ -78,7 +78,7 @@ export function useTable(app: WithSql) {
       if (view === 'sql') setView('data');
       const bridge = getWailsBridge(t);
       const [data, count, cols] = await Promise.all([
-        bridge.GetTableData(tableName, rows, tableFilters, find, pageNo * rows, sortRef.current?.column ?? '', sortRef.current?.desc ?? false),
+        bridge.GetTableData(tableName, rows, tableFilters, find, from, sortRef.current?.column ?? '', sortRef.current?.desc ?? false),
         bridge.GetRowCount(tableName, tableFilters, find),
         bridge.GetTableSchema ? bridge.GetTableSchema(tableName) : Promise.resolve([]),
       ]);
@@ -99,7 +99,7 @@ export function useTable(app: WithSql) {
       setShownFind(find);
       setShownTable(tableName);
       shownRef.current = { table: tableName, filters: tableFilters, sort: sortRef.current, find, limit: rowLimit };
-      setPage(pageNo);
+      setFirst(from);
       setShownRows(rows);
     } catch (err) {
       if (req === tableReq.current) {
@@ -169,8 +169,13 @@ export function useTable(app: WithSql) {
     // its click (cubic, PR 35; Rust and Zig check the same)
     if (limit !== FIT_ROWS || view !== 'data' || searchAll || !shownTable || selectedTable !== shownTable) return;
     const fit = pageRows(FIT_ROWS, rowsArea('table'));
-    if (fit !== askedRows.current) void loadTable(shownTable, FIT_ROWS, filters, shownFind, Math.floor((page * shownRows) / fit));
+    if (fit !== askedRows.current) void loadTable(shownTable, FIT_ROWS, filters, shownFind, Math.floor(first / fit) * fit);
   }, [fitTick]);
+  // ◀ ▶ (PR 35 A, as Rust and Zig): ▶ starts right after the last row on screen, ◀ ends right before the first one, in the
+  // rows of Rows (Fit to window: the rows that fit now, never below the first row of the table): no row skipped when the
+  // grid got another height and its 150 ms check has not run yet
+  const turnPage = (step: 1 | -1) =>
+    loadTable(shownTable, limit, filters, shownFind, step > 0 ? first + rows.length : Math.max(0, first - pageRows(limit, rowsArea('table'))));
   // marked rows (standard item 31): the marks of the table on screen; Go returns those rows in table order
   const tableMarks = marks[shownTable];
   const markList = useMemo(() => [...(tableMarks?.values() ?? [])], [tableMarks]);
@@ -248,7 +253,7 @@ export function useTable(app: WithSql) {
   const pageText = () =>
     rowCount === 0
       ? tn(narrowed ? 'info.found' : 'info.showing', 0, shownTable, 0, 0)
-      : tn(narrowed ? 'info.pageFound' : 'info.page', rowCount, shownTable, num(page * shownRows + 1), num(page * shownRows + rows.length), num(rowCount));
+      : tn(narrowed ? 'info.pageFound' : 'info.page', rowCount, shownTable, num(first + 1), num(first + rows.length), num(rowCount));
   // the SQL and Advanced Search grids leave with their result; the Schema leaves with another table (loadTable) and
   // stays on F5, as the Data hidden columns and widths (cubic 15/12, the 4)
   function clearGrids() {
@@ -256,7 +261,7 @@ export function useTable(app: WithSql) {
     setWidthsOf(({ schema }) => (schema ? { schema } : {}));
   }
   return {
-    ...{ searchAll, shownHits, openHit, backToList, sortBy, loadTable, applyFilters, setColumnHidden, changeLimit, tableMarks, fitTick },
+    ...{ searchAll, shownHits, openHit, backToList, sortBy, loadTable, turnPage, applyFilters, setColumnHidden, changeLimit, tableMarks, fitTick },
     ...{ markList, shownMarked, markCount, onlyShown, isMarked, toggleMark, unmarkAll, tableColumns, dataRows },
     ...{ gridColumns, gridRows, shownColumns, numericCols, decimalCols, hiddenCount, colStyle, narrowed, pageText },
     ...{ viewHidden, setViewHidden, viewWidths, setViewWidths, clearGrids },
@@ -349,9 +354,8 @@ export function DataBar({ app }: { app: AppCtx }) {
 
 // the grid area of the Data, Schema and SQL tabs (or the All tables list) and the line under it
 export function TableView({ app }: { app: AppCtx }) {
-  const { filters, limit, num, page, progress, result, rowCount, searching, selectedTable, setOnlyMarked, shownRows } = app;
-  const { shownFind, shownTable, t, tableSearch, tn, view, viewName, gridRows, loadTable, markCount, narrowed, waiting } = app;
-  const turnPage = (to: number) => loadTable(shownTable, limit, filters, shownFind, to);
+  const { num, first, progress, result, rowCount, rows, searching, selectedTable, setOnlyMarked } = app;
+  const { t, tableSearch, tn, view, viewName, gridRows, markCount, narrowed, waiting, turnPage } = app;
   const { onlyShown, openHit, pageText, searchAll, shownColumns, shownHits, gridKeys } = app;
   if (view !== 'sql' && view !== 'terms' && !selectedTable) return <p className="empty center">{t('empty.noTable')}</p>;
   const infoText = searchAll
@@ -413,10 +417,10 @@ export function TableView({ app }: { app: AppCtx }) {
           {/* pages of the Data tab (standard 13h): previous and next, disabled at the ends */}
           {view === 'data' && (
             <span className="pager">
-              <button aria-label={t('page.prev')} title={t('page.prev')} disabled={!pages || onlyShown || page === 0} onClick={() => turnPage(page - 1)}>
+              <button aria-label={t('page.prev')} title={t('page.prev')} disabled={!pages || onlyShown || first === 0} onClick={() => turnPage(-1)}>
                 ◀
               </button>
-              <button aria-label={t('page.next')} title={t('page.next')} disabled={!pages || onlyShown || (page + 1) * shownRows >= rowCount} onClick={() => turnPage(page + 1)}>
+              <button aria-label={t('page.next')} title={t('page.next')} disabled={!pages || onlyShown || first + rows.length >= rowCount} onClick={() => turnPage(1)}>
                 ▶
               </button>
             </span>

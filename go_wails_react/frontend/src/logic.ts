@@ -130,7 +130,7 @@ export function parseTerms(text: string, ignore: Ignore = { blank: true, dash: t
   for (const line of termLines(text)) {
     const term = line.trim();
     if ((ignore.blank && !term) || (ignore.dash && term === '-')) continue;
-    const key = normalizeText(term); // once per line (cubic, PR 35)
+    const key = normalizeText(term) || term; // once per line (cubic, PR 35); only an accent mark is its own key (PR 35 C)
     if (seen.has(key)) repeated++;
     else {
       seen.add(key);
@@ -147,7 +147,7 @@ export function aboutLines(info: AppInfo, t: T): string[] {
   const tools = [info.sqlite && `SQLite ${v(info.sqlite)}`, `DuckDB ${v(info.duckdb)}`, info.mdbtools].filter(Boolean).join(', ');
   return [
     info.buildTime ? `MDB2SQL (Go) - ${info.buildTime}` : 'MDB2SQL (Go)', // owner 15/12: which exe is open
-    info.commit ? t('about.version', info.version, info.commit, info.buildDate ?? '') : t('about.versionDev', info.version),
+    info.commit ? t('about.version', info.version, info.commit) /* owner 16/12: the date only beside the name */ : t('about.versionDev', info.version),
     [`Go ${info.go}`, `Wails ${v(info.wails)}`, info.webview].filter(Boolean).join(', '),
     t('about.tools', tools),
     t('about.odbc'),

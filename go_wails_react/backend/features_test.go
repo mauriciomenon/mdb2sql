@@ -763,6 +763,38 @@ func TestTermsIgnoreAccents(t *testing.T) {
 	}
 }
 
+// PR 35 C (the 4): a line with only an accent mark folds to "", as the blank line: with blank lines kept both are terms,
+// neither a repeat of the other, and the empty term still finds the empty cells after the accent line
+func TestTermsAccentMarkLineAndBlankLine(t *testing.T) {
+	lines := []string{"\u0301", ""}
+	if terms, repeated := CleanTerms(lines, Ignore{}); !reflect.DeepEqual(terms, lines) || repeated != 0 {
+		t.Fatalf("terms %q, %d repeated", terms, repeated)
+	}
+	path := filepath.Join(t.TempDir(), "e.duckdb")
+	db, err := sql.Open("duckdb", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE e (id INTEGER, txt VARCHAR); INSERT INTO e VALUES (1, ''), (2, 'x')`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewDBManager()
+	if err := m.Connect(path); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	res, err := m.SearchTerms(context.Background(), lines, false, "", Ignore{}, noProgress)
+	blank := false // the empty term finds row 1
+	for _, h := range res.Hits {
+		blank = blank || h.Term == "" && h.Table == "e" && h.Rows == 1
+	}
+	if err != nil || !reflect.DeepEqual(res.Terms, lines) || !blank {
+		t.Errorf("terms %q, hits %v (%v)", res.Terms, hitsOf(res), err)
+	}
+}
+
 // final review 16/12 (Python, Rust and Zig had it): the examples of the empty Advanced Search box (TERM_EXAMPLES of
 // frontend/src/logic.ts) run in the engine: each term finds its two cells and none of the two it does not find
 func TestHintExamplesInTheEngine(t *testing.T) {

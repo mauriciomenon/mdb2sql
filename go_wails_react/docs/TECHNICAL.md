@@ -28,7 +28,7 @@ Version: `wails.json` -> `info.productVersion` is the single source (About, exe 
 (`git rev-parse HEAD`), the build date and, since 1.5.4, the build time to the minute come from one clock read in
 `scripts/build_w11.ps1` and `scripts/build_debian.sh`, are set with `-ldflags -X` (`buildCommit`, `buildDate`,
 `buildTime` in `app.go`) and shown in About as "MDB2SQL (Go) - <YYYY-MM-DDTHH:MM>" and
-"Version 1.5.4 - commit <40 digits> - <YYYY-MM-DD>" (`aboutLines` in `frontend/src/logic.ts`); outside them About
+"Version 1.5.4 - commit <40 digits>" (`aboutLines` in `frontend/src/logic.ts`); outside them About
 shows "Version 1.5.4 - dev" and no time. About has the
 same lines in the four versions: name and stack, version, runtime, Tools (SQLite, DuckDB, mdbtools, real versions),
 ODBC driver support, Author, License (GPLv2), GitHub / GitLab.

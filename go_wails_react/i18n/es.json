@@ -6,7 +6,7 @@
   "about.openLink": "Abrir en el navegador predeterminado",
   "about.title": "Acerca de mdb2sql",
   "about.tools": "Herramientas: {0}",
-  "about.version": "Versión {0} - commit {1} - {2}",
+  "about.version": "Versión {0} - commit {1}",
   "about.versionDev": "Versión {0} - dev",
   "btn.back": "Volver",
   "btn.no": "No",
