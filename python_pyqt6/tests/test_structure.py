@@ -47,7 +47,8 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # banco medido, a largura com outro texto, estas 3 linhas)
 # 19h4x (Sonar no PR 36): src +1 (a linha do andamento num ajudante so, terms.progress 1 vez), testes +1 (esta linha)
 # 20h (pendencia 412): src +14 (a view do SQLite sobre tabela apagada nao derruba a abertura), testes +21 (o teste e esta linha)
-MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2 + 14 + 4 + 1 + 14, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1 + 2 + 13 + 13 + 1 + 21}
+# 20h5x (A15 e 391): testes +22 (o idioma ja na tela nao refaz nada; Esc com menu aberto na abertura; esta linha)
+MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2 + 14 + 4 + 1 + 14, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1 + 2 + 13 + 13 + 1 + 21 + 22}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 

@@ -23,6 +23,8 @@ Changes:
 - Columns: each name box is at least 160 px wide and grows with the longest name, the same in the four versions.
 
 Fixes:
+- Python, Go and Zig: a SQLite file with a view over a deleted table opens, as in Rust: the view is listed without a row
+  count and only it shows the error (the whole file did not open).
 - With Rows "Fit to window", ▶ and ◀ right after a window resize no longer skip rows.
 - Advanced Search: a line with only an accent mark is no longer taken as a repeat of a blank line.
 - Go: the "Loading" line of the Advanced Search grid stays during a long load.

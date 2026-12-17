@@ -414,6 +414,15 @@ def test_open_wait_has_progress_a_discreet_cancel_and_esc_asks_with_no_as_defaul
         esc(how)
         assert win._opening is not None and win.open_cancel.isVisible()
     assert seen == [("Open database", "Cancel opening people.duckdb?", "Yes", "No", True)] * 3
+    # pendencia 391: Esc com um menu aberto so fecha o menu, sem a pergunta, e a abertura continua (uma pergunta que
+    # aparecesse e fechada pelo timer e anotada, para o teste falhar em vez de travar)
+    menu = win.menuBar().actions()[0].menu()
+    menu.popup(win.mapToGlobal(QPoint(40, 40)))
+    qtbot.waitUntil(menu.isVisible, timeout=5000)
+    QTimer.singleShot(500, lambda: (box := QApplication.activeModalWidget()) and (seen.append("menu"), box.close()))
+    QTest.keyClick(menu, Qt.Key.Key_Escape)
+    qtbot.wait(700)
+    assert (menu.isVisible(), seen[-1], win._opening is not None) == (False, seen[0], True)
     esc("yes")
     cancelled = "Opening cancelled: people.duckdb"
     assert win._opening is None and win.open_cancel.isHidden() and not win.open_esc.isEnabled()
@@ -542,6 +551,18 @@ def test_log_panel_collapsed_shows_the_most_important_line(qtbot) -> None:
     qtbot.addWidget(again)
     again.show()
     assert again.log_dock.isHidden() and not again.log_action.isChecked()
+
+
+def test_the_language_already_on_screen_redoes_nothing(qtbot, monkeypatch) -> None:
+    # A15 (actions.py: o idioma que ja esta nao refaz a tela; o Schema perderia as ocultas e larguras, como nas outras 3)
+    win = MainWindow()
+    qtbot.addWidget(win)
+    calls: list[str] = []
+    monkeypatch.setattr(win, "set_language", calls.append)
+    other = next(code for code in i18n.LANGUAGES if code != i18n.language())
+    win.language_actions[i18n.language()].trigger()
+    win.language_actions[other].trigger()
+    assert calls == [other]
 
 
 def test_language_applies_at_once_and_is_saved(qtbot, people_db: Path) -> None:
