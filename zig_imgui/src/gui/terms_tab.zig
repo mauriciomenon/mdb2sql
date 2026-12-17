@@ -180,7 +180,10 @@ fn drawRules(app: *const App, min: ig.ImVec2, max: ig.ImVec2) void {
     const st = ig.igGetStyle();
     const dl = ig.igGetWindowDrawList();
     ig.ImDrawList_AddRectFilled(dl, min, max, ig.igGetColorU32_Col(ig.ImGuiCol_FrameBg, 1), st.*.FrameRounding, 0);
-    if (app.terms_text[0] != 0) return; // o texto chegou neste quadro: so o fundo
+    // a borda da caixa de novo, por cima do fundo (dono 17/12: as 3 caixas da aba com a mesma borda; o fundo, desenhado
+    // depois do InputText, cobria a dele e a caixa vazia ficava sem borda)
+    ig.ImDrawList_AddRect(dl, min, max, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);
+    if (app.terms_text[0] != 0) return; // o texto chegou neste quadro: so o fundo e a borda
     const examples = dbm.terms.examples;
     var bufs: [examples.len][3][160]u8 = undefined;
     var cells: [examples.len][3][]const u8 = undefined;

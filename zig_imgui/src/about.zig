@@ -413,7 +413,11 @@ test "A46: label line Exact | Contains with help and ?; rules in the empty box; 
     // dono 16/12 ~14h58: o espacamento padrao (o respiro das caixas de texto, 12 px entre as colunas, 8 entre as molduras),
     // nunca encolhido para caber; os dois blocos so quando os dois cabem inteiros, senao so o escolhido
     try expectOrder("fn drawRules(", &.{ "const pad = st.*.FramePadding;", "const gap = px(style.rule_column);", "const between = st.*.ItemSpacing.x;", "const shown: usize = if (need <= (room - between) / 2) 2 else 1;", "for (order[0..shown]) |m| {" });
-    try lacks(try between("fn drawRules(", "fn ruleText("), &.{ "clamp", "indent", "ImDrawList_AddRect(" }); // sem moldura (dono 17/12)
+    try lacks(try between("fn drawRules(", "fn ruleText("), &.{ "clamp", "indent" });
+    // dono 17/12: sem moldura em cada modo; a unica AddRect e a borda da caixa, por cima do fundo, antes das regras (as 3
+    // caixas da aba com a mesma borda; o fundo cobria a do InputText)
+    try lacks(try between("if (app.terms_text[0] != 0) return;", "fn ruleText("), &.{"ImDrawList_AddRect("});
+    try expectOrder("fn drawRules(", &.{ "ig.ImGuiCol_FrameBg, 1), st.*.FrameRounding, 0);", "ig.ImDrawList_AddRect(dl, min, max, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);", "if (app.terms_text[0] != 0) return;" });
     try std.testing.expectEqual(6, @import("terms.zig").examples.len); // 2 por modo; 3 desde 17/12 (U9A, U9)
     // o resumo termina com o modo da pesquisa que deu o resultado
     try expectOrder("pub fn drawTermsResult(", &.{ "\"terms_only_in\"", "\"terms_in_mode\", .{dbm.screen.matchName(res.match)}" });
