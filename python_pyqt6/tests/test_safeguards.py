@@ -11,7 +11,7 @@ from shared import i18n
 from ui import theme
 from ui.dialogs import ColumnsDialog, Preferences
 from ui.main_window import MainWindow
-from ui.widgets import MENU_WIDTH, Menu, SortHeader
+from ui.widgets import MENU_WIDTH, CheckListDelegate, Menu, SortHeader
 from test_main_window import _select_table
 
 K = Qt.Key
@@ -33,6 +33,11 @@ def test_controls_menu_focus_pair_and_text_of_the_standard(qtbot, window: MainWi
     prefs, columns = Preferences(general, window.terms_defaults(), False, window), ColumnsDialog("t", ["a"], set(), window)
     qtbot.addWidget(prefs)
     qtbot.addWidget(columns)
+    # dono 17/12: a caixa Colunas com a caixa de marcar da grade (a do estilo do Windows sumia), marcada com o traco fino
+    columns.show()
+    QApplication.processEvents()
+    ink = {columns.list.viewport().grab().toImage().pixelColor(x, y).name() for x in range(40) for y in range(30)}
+    assert isinstance(columns.list.itemDelegate(), CheckListDelegate) and {colors["control_border"], colors["mark"]} <= ink, ink
     for control in (*prefs.findChildren(QCheckBox), *prefs.findChildren(QRadioButton), window.only_marked_box):
         option, element = QStyleOptionButton(), QStyle.SubElement.SE_CheckBoxIndicator if isinstance(control, QCheckBox) else QStyle.SubElement.SE_RadioButtonIndicator
         option.initFrom(control)

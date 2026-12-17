@@ -85,7 +85,7 @@ QTreeView, QTableView, QListView {{ background: {list}; alternate-background-col
   selection-color: {accent_text}; }}
 QTreeView::item {{ padding: 4px 4px; border-bottom: 1px solid {line}; border-right: 1px solid {line}; }}
 QTableView::item:selected {{ background: {accent}; color: {accent_text}; }}
-QCheckBox::indicator, QRadioButton::indicator, QTableView::indicator {{ width: 13px; height: 13px; }} QTableView::item {{ padding: 0 {cell_x}px; }}
+QCheckBox::indicator, QRadioButton::indicator, QTableView::indicator, QListView::indicator {{ width: 13px; height: 13px; }} QTableView::item {{ padding: 0 {cell_x}px; }}
 QTabBar {{ background: {bg}; }} QToolBar {{ padding: 0; margin: 0; }}
 /* so a lista Linhas (widgets.RowsCombo desenha a seta): a caixa de outro QComboBox (o QFileDialog do Qt) fica com a dele; sem
    borda de destaque com o mouse, como o select de Go e Rust (revisao 17/12) */

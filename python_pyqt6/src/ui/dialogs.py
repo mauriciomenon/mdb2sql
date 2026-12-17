@@ -24,11 +24,12 @@ from ui import theme
 from ui.data_tab import DEFAULT_ROWS, rows_field
 from ui.table_model import has_words, search_words
 from ui.top_bar import CONTROL_HEIGHT, bar_width, button_width
-from ui.widgets import BreakableLabel, FaintLine, TabBar, breakable, selectable
+from ui.widgets import BreakableLabel, CheckListDelegate, FaintLine, TabBar, breakable, selectable
 
 # decisao 15 (01/12, igual nas 4): texto, campo e botao a pelo menos 20 px das bordas de todo dialogo; os botoes no
 # canto de baixo a direita a exatamente 20 px, com 8 px entre eles
 MARGIN, GAP = 20, theme.BUTTON_GAP
+COLUMN_LIST_PAD = (10, 8, 10, 8)  # px: da moldura da lista da caixa Colunas aos nomes (esquerda, cima, direita, baixo), como Go
 # padronizar 16/12, como o Rust (px): PREFS_GAPS, nas Preferencias, da linha das abas a 1a linha e da ultima ao OK (os 4 + 12
 # e os 28 do .pref-page); ABOUT_GAPS, no Sobre, entre as linhas (a de 19 px + 5: o passo de 23-24 e a altura do Rust) e do
 # texto ao Fechar (os 4 + 16 dele); HELP_GAPS, no ?, entre a frase, a tabela e as regras e delas ao Fechar (os 8 e 16 dele)
@@ -527,6 +528,8 @@ class ColumnsDialog(QDialog):
         # !T: Wrapping LeftToRight list: a responsive grid with vertical scroll only; the font stays the base font
         self.list = QListWidget()
         self.list.setAccessibleName(tr("columns.visible"))
+        self.list.setItemDelegate(CheckListDelegate(self.list))  # a caixa de marcar da grade (dono 17/12: sumia)
+        self.list.setViewportMargins(*COLUMN_LIST_PAD)  # o respiro da lista ate a moldura, como o .col-list de Go
         self.list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
         self.list.setFlow(QListWidget.Flow.LeftToRight)
         self.list.setWrapping(True)
@@ -594,7 +597,8 @@ class ColumnsDialog(QDialog):
     def available_width(self) -> int:
         # largura da lista menos a barra vertical, apareca ela ou nao: a grade nao muda quando a barra surge depois
         scrollbar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent)
-        return self.list.width() - 2 * self.list.frameWidth() - scrollbar - 4
+        sides = COLUMN_LIST_PAD[0] + COLUMN_LIST_PAD[2]  # o respiro dos lados (setViewportMargins)
+        return self.list.width() - 2 * self.list.frameWidth() - sides - scrollbar - 4
 
     def _layout_grid(self) -> None:
         # redimensionar recalcula a grade: as colunas dividem a largura por igual

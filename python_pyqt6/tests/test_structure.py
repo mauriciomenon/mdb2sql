@@ -30,7 +30,8 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # revisao 2 (17/12 9h): src +4 (o ? limitado a janela, como o max-width de Go e Rust), testes +7 (a janela de 720 e esta linha)
 # dono 17/12 10h30: src +15 (a caixa de andamento fixa no texto mais largo do arquivo, PROGRESS_WIDTHS), testes +13 (o tamanho fixo e esta linha)
 # dono 17/12 11h: src +6 (a espera da barra de baixo na linha fina das 4, WAIT_TRACK), testes +3 (a linha fina e esta linha)
-MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3}
+# dono 17/12 11h30: src +29 (Colunas com a caixa de marcar da grade, paint_check e CheckListDelegate, e o respiro da lista), testes +6
+MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 

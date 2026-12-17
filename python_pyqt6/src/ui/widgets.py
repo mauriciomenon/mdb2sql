@@ -13,6 +13,41 @@ from PyQt6.QtWidgets import QApplication, QComboBox, QHBoxLayout, QHeaderView, Q
 from ui import theme
 
 
+CHECK_BOX = 13  # px: a caixa de marcar de Go e Rust (dono 10/12)
+
+
+def paint_check(painter: QPainter, x: int, y: int, checked: bool) -> None:
+    """A caixa de marcar do Rust e do Go (dono 10/12): CHECK_BOX px a partir de x, y, borda de controle, canto de 2 px,
+    marca no traco fino. A da grade de Dados e a da caixa Colunas (dono 17/12: o estilo do Windows nao a desenhava)."""
+    colors, box = theme.colors(), QRectF(x + 0.5, y + 0.5, CHECK_BOX - 1, CHECK_BOX - 1)
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(QColor(colors["control_border"]))
+    painter.setBrush(QColor(colors["surface"]))
+    painter.drawRoundedRect(box, 2, 2)
+    if checked:
+        painter.setPen(QPen(QColor(colors["mark"]), 1.5))
+        painter.drawPolyline([QPointF(box.x() + px, box.y() + py) for px, py in ((2.5, 6), (5, 8.5), (9.5, 3.5))])
+    painter.restore()
+
+
+class CheckListDelegate(QStyledItemDelegate):
+    """Item de lista com caixa de marcar (a caixa Colunas): a caixa de paint_check no lugar da do estilo, que o windows11
+    com a folha do tema nao desenhava (dono 17/12: as caixas sumiam), como a da grade de Dados."""
+
+    def paint(self, painter, option, index) -> None:
+        super().paint(painter, option, index)
+        if (state := index.data(Qt.ItemDataRole.CheckStateRole)) is None:
+            return
+        view = QStyleOptionViewItem(option)
+        self.initStyleOption(view, index)
+        style = view.widget.style() if view.widget else QApplication.style()
+        rect = style.subElementRect(QStyle.SubElement.SE_ItemViewItemCheckIndicator, view, view.widget)
+        # !T: QListWidgetItem gives the check state back as an int (2), the table model as the enum: Qt.CheckState takes both
+        checked = Qt.CheckState(state) == Qt.CheckState.Checked
+        paint_check(painter, rect.x() + (rect.width() - CHECK_BOX) // 2, rect.y() + (rect.height() - CHECK_BOX) // 2, checked)
+
+
 class SelectionTextDelegate(QStyledItemDelegate):
     """Celula selecionada com o texto na cor de texto destacado da paleta, legivel sobre o destaque nos dois temas.
 
@@ -31,18 +66,8 @@ class SelectionTextDelegate(QStyledItemDelegate):
         super().paint(painter, option, index)
         if (state := index.data(Qt.ItemDataRole.CheckStateRole)) is None:
             return
-        # dono 10/12: a caixa de marcar do Rust e do Go (13 px no meio, borda de controle, canto de 2 px, marca no traco fino)
-        colors, rect = theme.colors(), option.rect
-        box = QRectF(rect.x() + (rect.width() - 13) // 2 + 0.5, rect.y() + (rect.height() - 13) // 2 + 0.5, 12, 12)
-        painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QColor(colors["control_border"]))
-        painter.setBrush(QColor(colors["surface"]))
-        painter.drawRoundedRect(box, 2, 2)
-        if state == Qt.CheckState.Checked:
-            painter.setPen(QPen(QColor(colors["mark"]), 1.5))
-            painter.drawPolyline([QPointF(box.x() + x, box.y() + y) for x, y in ((2.5, 6), (5, 8.5), (9.5, 3.5))])
-        painter.restore()
+        rect = option.rect  # no meio da celula
+        paint_check(painter, rect.x() + (rect.width() - CHECK_BOX) // 2, rect.y() + (rect.height() - CHECK_BOX) // 2, Qt.CheckState(state) == Qt.CheckState.Checked)
 
     def editorEvent(self, event, model, option, index) -> bool:  # noqa: N802 (Qt); a caixa marca no clique na celula toda
         state = index.data(Qt.ItemDataRole.CheckStateRole)
