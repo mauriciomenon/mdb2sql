@@ -439,7 +439,7 @@ pub fn columnsDialog(g: *const dbm.Grid, n_cols: usize, sel: *GridSel, owner: []
     // tamanho padrao)
     var longest: f32 = 0;
     for (g.columns[0..n_cols]) |name| longest = @max(longest, textWidth(name));
-    const cell_w = @max(longest + ig.igGetFrameHeight() + st.*.ItemInnerSpacing.x + 2 * st.*.CellPadding.x + 12, px(column_cell_min + column_cell_gap));
+    const cell_w = @max(longest + ig.igGetFrameHeight() + st.*.ItemInnerSpacing.x + 2 * st.*.CellPadding.x + px(column_cell_gap), px(column_cell_min + column_cell_gap));
     const dlg_w = dbm.gridtools.columnsDialogWidth(vp.*.Size.x, widgets.ui_scale);
     const per_row0 = dbm.gridtools.checkboxGridColumns(dlg_w - 2 * px(20) - 2 * st.*.WindowPadding.x - st.*.ScrollbarSize, cell_w);
     const n_rows: f32 = @floatFromInt((n_cols + per_row0 - 1) / per_row0);
