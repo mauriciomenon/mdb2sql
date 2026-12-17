@@ -2,7 +2,9 @@
 #   mdb2sql-<versao>-<commit>-w11-amd64-zig-imgui.exe             executavel unico (zig-out\onefile)
 #   mdb2sql-<versao>-<commit>-w11-amd64-zig-imgui.zip             pasta do app
 #   mdb2sql-<versao>-<commit>-w11-amd64-zig-imgui-installer.exe   instalador NSIS (por usuario, sem administrador)
-# Todo caminho feito da pasta do repo vai com -LiteralPath: num clone com [ ] no caminho o -Path le [ ] como curinga (PR 35)
+# Caminho feito da pasta do repo vai com -LiteralPath onde o cmdlet le o caminho como padrao (num clone com [ ] no caminho
+# o -Path le [ ] como curinga, PR 35); o -Path do New-Item e o -Destination do Copy-Item ja sao literais (testado com [ab]
+# na pasta, pwsh 7, PR 36)
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot
 Set-Location -LiteralPath $Root

@@ -11,13 +11,27 @@ Changes:
   About and Settings > Preferences; in Python also the Rows list and the disabled buttons.
 - Python, Go and Rust, Advanced Search: in a narrow window the line "N input lines · Exact · Current table" breaks only
   between its items.
-- Go: the Advanced Search tab in a 720 px window has no scroll bar when everything fits.
+- Go and Python: the Advanced Search tab in a 720 px window has no scroll bar when everything fits.
+- Advanced Search: the tables found and the grid share one frame, with the border of the text boxes and a faint line
+  between them; above it the title "Found (0)" before a search, then the summary on the same line ("Found (2 of 3
+  terms): 3 rows in 2 tables (Contains)").
+- Advanced Search: "Search terms" is a plain frame on the tab background; the hint of the empty box, the help line and
+  the ? are a lighter gray, with no frame around each mode and a third example for each (U9A, U9); in Spanish the
+  examples say "halla" and "no halla".
+- The wait shown in the status bar is a thin line in the four versions.
+- The progress box of a search or an export keeps one size from start to end (it grew with long table names).
 
 Fixes:
 - With Rows "Fit to window", ▶ and ◀ right after a window resize no longer skip rows.
 - Advanced Search: a line with only an accent mark is no longer taken as a repeat of a blank line.
 - Go: the "Loading" line of the Advanced Search grid stays during a long load.
 - Python: a blank line before the last line break of the Advanced Search box counts as a line, as in the other versions.
+- Python: the check boxes of Columns are drawn like the ones of the Data grid (the unchecked ones did not show).
+- Python: the letters are drawn again by Qt's own engine on Windows (1.5.3 and 1.5.4 used FreeType, with taller,
+  stretched letters).
+- Go: the default button of a dialog keeps its border when the window opens without the focus.
+- Zig: a reload that fails keeps the first row on screen; after F5, sorting or filtering no longer jumps to the page
+  shown before F5.
 
 ## 1.5.4 (2026-12-16)
 

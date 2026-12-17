@@ -137,7 +137,8 @@ pub const App = struct {
     terms_rows: u32 = query.default_limit, // as pedidas pela grade da Pesquisa Avancada na tela
     page: u64 = 0, // pagina da aba Dados (0 = a primeira); as marcadas ficam fora dela, no topo
     // ◀ ▶ (state.turnPage): a 1a linha da pagina pedida, ao lado da da tela; null: page x as linhas do pedido. Outra
-    // pagina pedida (pagina 1, Ajustar a janela, a recarga que falha, outra tabela ou arquivo, a ultima que existe) a tira
+    // pagina pedida (pagina 1, Ajustar a janela, outra tabela ou arquivo, a ultima que existe) a tira; a recarga que falha
+    // a poe na 1a linha da tela (restoreApplied)
     page_at: ?u64 = null,
     total: u64 = 0,
     // busca que vale para as linhas na tela (a caixa de busca pode ter texto ainda nao aplicado)

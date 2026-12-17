@@ -169,7 +169,7 @@ test "item 18 b: the About shows these 7 lines in this order in the 3 languages,
         const got = linesFor(&bufs, c40, "1.93.0", .{ 3, 4, 0 }, "v2.0.0");
         for (c.want, got, 0..) |w, g, i| if (i == 0) try std.testing.expect(std.mem.startsWith(u8, g, w)) else try std.testing.expectEqualStrings(w, g);
     }
-    // fora do build oficial: "dev" no lugar do commit e da data
+    // fora do build oficial: "dev" no lugar do commit
     i18n.lang = .pt_br;
     try std.testing.expectEqualStrings("Versão " ++ version ++ " - dev", linesFor(&bufs, "", "1.93.0", .{ 3, 4, 0 }, "2.0.0")[1]);
     // os links por ultimo, numa linha propria: GitHub e GitLab
@@ -591,6 +591,9 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try std.testing.expectEqual(1, std.mem.count(u8, ui, "ig.igBeginTabItem("));
     // a busca com a janela de progresso e Cancelar, desenhada a cada quadro com as outras janelas
     try expectOrder("fn drawProgress(", &.{ "dbm.screen.progressWindow(app.slot.req.kind, app.saving)", "igOpenPopup_Str(title, 0)", "igProgressBar(", "app.slot.cancel()", "\"terms_progress\"" });
+    // dono 17/12: a caixa de andamento de um tamanho so no trabalho todo (o texto mais largo que ele pode mostrar, entre
+    // o minimo e o maximo com nome; a altura do mais alto), como Go, Rust e Python
+    try expectOrder("const progress_text_min: f32 = 460;", &.{ "const progress_text_max: f32 = 640;", "pub fn drawProgress(", "const wide = widestProgress(app, &xb, kind);", "std.math.clamp(textWidth(wide), px(progress_text_min), px(progress_text_max));", "@max(wrappedHeight(now, bar_w), wrappedHeight(wide, bar_w));", "ig.igDummy(.{ .x = bar_w, .y = text_h });", "fn widestProgress(", "if (textWidth(n) > textWidth(wide)) wide = n;" });
     // checkout do Windows (core.autocrlf) traz CRLF no main.zig embutido
     try std.testing.expect(std.mem.indexOf(u8, ui, "app.drawPrefs();\n        app.drawProgress();") != null or
         std.mem.indexOf(u8, ui, "app.drawPrefs();\r\n        app.drawProgress();") != null);
@@ -878,7 +881,7 @@ test "Z F05 F56 F53: the line under the grid follows the page that arrived and w
     try lacks(data, &.{ "app.page * app.limit", "if (app.only_marked) 0", "fitLine(", "tooltip(count_line" });
     try expectOrder("pub fn drawData(", &.{ "app.marked_top;", "app.shown_offset + 1", "ig.igCalcTextSize(count_line.ptr", "const count_h = ", "drawGrid(\"##data\"", "ig.igPushTextWrapPos(ig.igGetCursorPosX() + wrap_w);", "textSlice(count_line);" });
     try expectOrder("pub fn apply(app: *App, result: worker.Out)", &.{ ".reload => if (out.err == null) {", "app.shown_offset = app.slot.req.offset;", "app.shown_only = app.slot.req.only_marked;" });
-    try expectOrder("pub fn takeTable(", &.{ "app.data = out.data;", "app.shown_offset = 0;", "app.shown_only = false;" });
+    try expectOrder("pub fn takeTable(", &.{ "app.data = out.data;", "app.shown_offset = 0;", "app.page = 0;", "app.page_at = null;", "app.shown_only = false;" }); // o F5 na pagina 1, como o Python (PR 36)
 }
 
 // matriz F28 F31 F10 F22 F57 F64 (Z): titulos sempre a esquerda (so a celula numerica vai a direita), o par colado com uma

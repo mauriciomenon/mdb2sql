@@ -31,6 +31,11 @@ const dialogKeyClose = widgets.dialogKeyClose;
 const focusOnAppear = widgets.focusOnAppear;
 const dialogButtonWidth = widgets.dialogButtonWidth;
 const zstr = widgets.zstr;
+
+// px de texto da caixa de andamento (dono 17/12: um tamanho so no trabalho todo), os --progress-min e --progress-max do
+// Rust e do Go e os PROGRESS_WIDTHS do Python
+const progress_text_min: f32 = 460;
+const progress_text_max: f32 = 640;
 const copyZ = widgets.copyZ;
 const setClipboard = widgets.setClipboard;
 
@@ -252,11 +257,22 @@ pub fn drawProgress(app: *App) void {
     if (!running) return ig.igCloseCurrentPopup();
     const done = app.slot.progress.done.load(.monotonic);
     const total = app.slot.progress.total.load(.monotonic);
-    const bar_w = ig.igGetFontSize() * 26;
+    // dono 17/12: a caixa fica do tamanho do texto mais largo que o trabalho pode mostrar (o nome de tabela mais largo do
+    // arquivo), entre o minimo e o maximo; a altura e a do texto mais alto dos dois (o atual quebra menos ou igual)
     var wb: [600]u8 = undefined;
-    ig.igPushTextWrapPos(ig.igGetCursorPosX() + bar_w);
-    textSlice(progressText(app, &wb, kind));
+    var xb: [600]u8 = undefined;
+    const now = progressText(app, &wb, kind);
+    const wide = widestProgress(app, &xb, kind);
+    const bar_w = std.math.clamp(textWidth(wide), px(progress_text_min), px(progress_text_max));
+    const text_h = @max(wrappedHeight(now, bar_w), wrappedHeight(wide, bar_w));
+    const at = ig.igGetCursorPos();
+    ig.igDummy(.{ .x = bar_w, .y = text_h }); // o lugar do texto mais alto: a caixa nao muda com o nome
+    const after = ig.igGetCursorPos();
+    ig.igSetCursorPos(at);
+    ig.igPushTextWrapPos(at.x + bar_w);
+    textSlice(now);
     ig.igPopTextWrapPos();
+    ig.igSetCursorPos(after);
     const frac: f32 = if (total == 0) 0 else @floatCast(@as(f64, @floatFromInt(@min(done, total))) / @as(f64, @floatFromInt(total)));
     var ob: [64]u8 = undefined;
     const r = &app.slot.req;
@@ -337,6 +353,27 @@ pub fn progressText(app: *const App, buf: []u8, kind: dbm.screen.ProgressWindow)
         .save => return i18n.fmt(buf, "save_running", .{name}),
         else => return i18n.fmt(buf, "export_running", .{name}),
     }
+}
+
+// O texto mais largo que o trabalho pode mostrar (dono 17/12, como Go, Rust e Python): na pesquisa, a tabela de nome mais
+// largo do arquivo (ou a unica, com Tabela atual) e o total no lugar da contagem; exportar e salvar tem um texto so
+fn widestProgress(app: *const App, buf: []u8, kind: dbm.screen.ProgressWindow) []const u8 {
+    if (kind != .terms) return progressText(app, buf, kind);
+    const names = app.db.table_names;
+    var wide: []const u8 = "";
+    var total: usize = names.len;
+    if (app.slot.req.terms_only) |o| {
+        total = 1;
+        if (o < names.len) wide = names[o];
+    } else for (names) |n| {
+        if (textWidth(n) > textWidth(wide)) wide = n;
+    }
+    return i18n.fmt(buf, "terms_progress", .{ @max(total, 1), @max(total, 1), wide });
+}
+
+// A altura de `s` quebrado em `w` px
+fn wrappedHeight(s: []const u8, w: f32) f32 {
+    return ig.igCalcTextSize(s.ptr, s.ptr + s.len, false, w).y;
 }
 
 pub fn applyPrefs(app: *App, w: PrefsWindow) void {

@@ -387,6 +387,10 @@ pub fn takeTable(app: *App, out: *worker.Out, search: []const u8) void {
     app.col_names = out.columns;
     app.data = out.data;
     app.shown_offset = 0; // a 1a pagina da tabela que chegou
+    // e a pedida: o F5 (a mesma tabela) volta para a pagina 1, como o Python; sem isto a recarga seguinte (ordem, filtro)
+    // pedia a pagina de antes do F5 (page) ou a linha de ◀ ▶ (page_at; cubic 4961857327 no PR 36)
+    app.page = 0;
+    app.page_at = null;
     app.shown_only = false;
     app.only_marked = false; // a caixa "So as marcadas" desliga com a tabela nova, como Python e Rust (revisao final 16/12)
     app.shown_rows = app.slot.req.limit;

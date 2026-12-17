@@ -293,7 +293,8 @@ pub fn labelBox(s: [:0]const u8) void {
 
 // Icone desenhado, sem moldura (dono 16/12: o ? da Pesquisa Avancada e a seta de voltar da busca): `figure` o faz no meio
 // do botao de `w` px de largura, na cor apagada da dica (sob o mouse ou com o foco no traco fino `mark`, como as outras 3).
-// O Tab chega nele (EnableNav) e Enter ou Espaco o aciona; a dica e `tip`. Devolve o clique
+// O Tab chega nele (EnableNav) e Enter ou Espaco o aciona; a dica e `tip`. `rest`: a cor fora do mouse e do foco no
+// lugar da apagada (o ? da Pesquisa Avancada usa a da dica, style.hint; dono 17/12). Devolve o clique
 pub fn iconButton(id: [*:0]const u8, tip: [:0]const u8, figure: *const fn (*ig.ImDrawList, ig.ImVec2, ig.ImU32) void, w: f32, rest: ?ig.ImVec4) bool {
     const pressed = ig.igInvisibleButton(id, .{ .x = w, .y = ig.igGetFrameHeight() }, ig.ImGuiButtonFlags_EnableNav);
     const lit = ig.igIsItemHovered(0) or ig.igIsItemFocused();
