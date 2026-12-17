@@ -22,6 +22,7 @@
   --control-border: #8690a0; /* buttons and text boxes: the faintest with contrast 3 (WCAG) on both backgrounds, owner 10/12 */
   --text: #1c2330;
   --muted: #5d6778;
+  --hint: #b4b9c1; /* owner 17/12: the hint of the empty Advanced Search box and its help line, much fainter */
   --accent: #1a5fb4;
   --accent-text: #ffffff;
   --mark: #1a5fb4;
@@ -43,6 +44,7 @@
   --control-border: #677080;
   --text: #e6e9ed;
   --muted: #9aa3ad;
+  --hint: #646c76;
   --accent: #2f5d8f;
   --accent-text: #e6e9ed;
   --mark: #5aa0f0;
@@ -64,6 +66,7 @@
     --control-border: #677080;
     --text: #e6e9ed;
     --muted: #9aa3ad;
+    --hint: #646c76;
     --accent: #2f5d8f;
     --accent-text: #e6e9ed;
     --mark: #5aa0f0;

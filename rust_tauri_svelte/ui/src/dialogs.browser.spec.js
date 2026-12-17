@@ -289,7 +289,7 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       const muted = ['.terms-help', '.terms-rules'].map((s) => getComputedStyle(document.querySelector(s)).color);
       const hit = document.elementFromPoint(rule.left + 10, rule.top + 10) === document.getElementById('terms-text');
       // dono 16/12 14h: o rotulo numa caixa com moldura da altura do par; o ? num circulo da altura da linha do texto
-      const boxed = [Math.round(label.height) === Math.round(pair.height), Math.round(label.top) === Math.round(pair.top), getComputedStyle(document.querySelector('.terms-label')).borderTopStyle, Math.round(circle.width), Math.round(circle.height), getComputedStyle(document.querySelector('.terms-label')).backgroundColor]; // dono 17/12: so a borda, sem fundo
+      const boxed = [Math.round(label.height) === Math.round(pair.height), Math.round(label.top) === Math.round(pair.top), getComputedStyle(document.querySelector('.terms-label')).borderTopStyle, Math.round(circle.width), Math.round(circle.height), getComputedStyle(document.querySelector('.terms-label')).backgroundColor, getComputedStyle(document.querySelector('.terms-rule')).borderTopColor]; // dono 17/12: o rotulo so a borda, sem fundo; sem moldura em cada modo
       // dono 16/12 14h10: os dois modos lado a lado, da mesma largura, o escolhido (Exato) a esquerda, as colunas dos
       // exemplos alinhadas em cada um, tudo no peso normal. Dono 16/12 ~14h58: no espacamento padrao (o respiro das caixas
       // de texto, 4px 12px, dentro das molduras e da caixa ate elas; 12 px entre as colunas; 8 px entre as molduras), 2
@@ -328,7 +328,7 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
   // os dois modos inteiros lado a lado a 1280 nos 3 idiomas (o Exato do es pedia 465,9 px com "ABC-1234, ABC" e a metade
   // da caixa tem 460: mudou o texto para "ABC-1234, AB", nunca o espacamento); na de 720 so o escolhido
   const frames = (k) => (k.endsWith('1264') ? 2 : 1);
-  const want = (one, k) => [[one, 0, true, true, true, 0, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)'], [true, true, 'solid', 19, 19, 'rgba(0, 0, 0, 0)'], [frames(k), true, true, true, ['400'], true, true, ['4px 12px', '8px', '4px 12px', 'normal 12px'], 6], 'rgb(26, 95, 180)'], [], false];
+  const want = (one, k) => [[one, 0, true, true, true, 0, ['rgb(180, 185, 193)', 'rgb(180, 185, 193)'], [true, true, 'solid', 19, 19, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'], [frames(k), true, true, true, ['400'], true, true, ['4px 12px', '8px', '4px 12px', 'normal 12px'], 6], 'rgb(26, 95, 180)'], [], false];
   expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, want(k.endsWith('1264'), k)])));
 });
 

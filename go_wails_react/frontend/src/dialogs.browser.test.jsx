@@ -396,7 +396,7 @@ describe('dialog layout in Edge', () => {
     // a 19 px circle (1lh), muted, in the thin mark color under the mouse; 14h10: the two blocks side by side, one width
     const [label, circle, first, second] = ['.terms-label', '.terms-how svg', '.terms-rule', '.terms-mode + .terms-mode > .terms-rule'].map((s) => document.querySelector(s).getBoundingClientRect());
     const ls = getComputedStyle(document.querySelector('.terms-label'));
-    const look = [Math.round(label.height), Math.round(pair.height), ls.borderTopColor, ls.fontSize, getComputedStyle(document.querySelector('.terms-rules')).fontWeight, Math.round(circle.width), Math.round(circle.height), ls.backgroundColor]; // owner 17/12: only the border, no background
+    const look = [Math.round(label.height), Math.round(pair.height), ls.borderTopColor, ls.fontSize, getComputedStyle(document.querySelector('.terms-rules')).fontWeight, Math.round(circle.width), Math.round(circle.height), ls.backgroundColor, getComputedStyle(document.querySelector('.terms-rule')).borderTopColor]; // owner 17/12: the label only the border, no background; no frame around a mode
     // owner 16/12 ~14h58, the spacing of the theme: the padding of the fields (4 and 12 px) inside each frame and from the box
     // to the frames, 12 px between the example columns, 8 px between the frames, 2 examples a mode (7 parts); nothing cut at
     // 1264 in the 3 languages (inside the border and the 12 px padding); at 720 only the frame of the chosen mode, whole in
@@ -418,7 +418,7 @@ describe('dialog layout in Edge', () => {
     const found = problems(await dialog(t('terms.how')));
     await page.viewport(1280, 800);
     const fit = !alone ? [true, true, 8, false] : [true, true, width === 720];
-    expect([shape, found, look, sides, hovered]).toEqual([[width > 720, 0, true, true, true, true, ['rgb(93, 103, 120)', 'rgb(93, 103, 120)']], [], [29, 29, 'rgb(134, 144, 160)', '14px', '400', 19, 19, 'rgba(0, 0, 0, 0)'], [...fit, [13, 4, 12, 12], 7], 'rgb(26, 95, 180)']);
+    expect([shape, found, look, sides, hovered]).toEqual([[width > 720, 0, true, true, true, true, ['rgb(180, 185, 193)', 'rgb(180, 185, 193)']], [], [29, 29, 'rgb(134, 144, 160)', '14px', '400', 19, 19, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'], [...fit, [13, 4, 12, 12], 7], 'rgb(26, 95, 180)']);
   });
 
   // owner 16/12 (request 100): the way back to the All tables list sits inside the search box at the right, left of its

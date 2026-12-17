@@ -173,6 +173,7 @@
     --border: #d5d9e0; --control-border: #8690a0; /* control: botoes e caixas, contraste 3 (WCAG) nos 2 fundos (dono 10/12) */
     --text: #1c2330;
     --muted: #5d6778;
+    --hint: #b4b9c1; /* dono 17/12: a dica da caixa vazia e a ajuda da Pesquisa Avancada, bem mais apagadas */
     --accent: #1a5fb4;
     --accent-text: #ffffff;
     --mark: #1a5fb4;
@@ -193,6 +194,7 @@
       --border: #3a414b; --control-border: #677080;
       --text: #e6e9ed;
       --muted: #9aa3ad;
+      --hint: #646c76;
       --accent: #2f5d8f;
       --accent-text: #e6e9ed;
       --mark: #5aa0f0;

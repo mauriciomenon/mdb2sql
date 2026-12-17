@@ -47,7 +47,7 @@
   padding: var(--field-pad-y) var(--field-pad-x);
   border: 1px solid transparent;
   pointer-events: none;
-  color: var(--muted);
+  color: var(--hint); /* owner 17/12: much fainter (it was --muted) */
   font-weight: normal;
 }
 
@@ -67,7 +67,7 @@
   overflow: clip;
   overflow-clip-margin: content-box;
   padding: var(--field-pad-y) var(--field-pad-x);
-  border: 1px solid var(--line);
+  border: 1px solid transparent; /* owner 17/12: no frame around each mode (the place of the line stays) */
   border-radius: 4px;
 }
 
@@ -98,7 +98,7 @@
   align-items: center;
   gap: var(--tight);
   margin-left: auto;
-  color: var(--muted);
+  color: var(--hint); /* owner 17/12: the help line as faint as the hint of the box */
 }
 
 /* the ? of "How the search compares" (owner 16/12 14h): the classic help icon, a circle with the ? inside, as high as

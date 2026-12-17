@@ -2986,8 +2986,8 @@ describe('App IPC flow', () => {
     expect(rules()).toHaveLength(2);
     const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = css.match(/\n\.terms-rules \{([^}]*)\}/)?.[1] ?? '';
-    // ~14h58: the frames wrap (flex) when both do not fit whole, the chosen one stays alone on the line in view
-    expect(['pointer-events: none;', 'color: var(--muted);', 'flex-wrap: wrap;', 'font-weight: normal;'].map((d) => rule.includes(d))).toEqual([true, true, true, true]);
+    // ~14h58: the frames wrap (flex) when both do not fit whole, the chosen one stays alone on the line in view; owner 17/12: --hint
+    expect(['pointer-events: none;', 'color: var(--hint);', 'flex-wrap: wrap;', 'font-weight: normal;'].map((d) => rule.includes(d))).toEqual([true, true, true, true]);
   });
 
   // owner 16/12 (request 102): the ? of the label line opens "How the search compares": the tip of the modes, the

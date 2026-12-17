@@ -290,6 +290,7 @@
     align-items: center;
     gap: var(--tight);
     margin-left: auto;
+    color: var(--hint); /* dono 17/12: a ajuda tao apagada quanto a dica da caixa */
   }
 
   /* o ? de "Como a pesquisa compara" (dono 16/12 14h): o icone classico de ajuda, um circulo com o ? dentro, da altura da
@@ -339,7 +340,7 @@
     padding: var(--box-pad-y) var(--box-pad-x);
     border: 1px solid transparent;
     pointer-events: none;
-    color: var(--muted);
+    color: var(--hint); /* dono 17/12: bem mais apagada (era --muted) */
   }
 
   /* a classe one vem do fitRules (o Svelte nao a ve no modelo: :global) */
@@ -360,7 +361,7 @@
     overflow: clip;
     overflow-clip-margin: content-box; /* a janela estreita corta o exemplo antes do respiro, nunca colado na moldura */
     padding: var(--box-pad-y) var(--box-pad-x);
-    border: 1px solid var(--line);
+    border: 1px solid transparent; /* dono 17/12: sem moldura em cada modo (o lugar da linha fica) */
     border-radius: 4px;
   }
 
