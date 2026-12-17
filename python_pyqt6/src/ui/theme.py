@@ -17,11 +17,11 @@ COLORS = {
             "accent_text": "#ffffff", "accent_off": "#7da3d3", "accent_text_off": "#eaf1fa", "mark": "#1a5fb4", "line": "#d8dce2",
             "list": "#ffffff", "row_alt": "#f2f4f7", "row_hover": "#e3edfb", "off": "#9aa3ad", "pressed": "#164f96", "scroll": "#8d8d8d",
             "button_off": "#fbfbfc", "button_off_text": "#7e828a", "button_off_border": "#b9bec8",
-            "hint": "#b4b9c1"},  # dono 17/12: a dica da caixa vazia, a ajuda e o ? da Pesquisa Avancada, bem mais apagados (o --hint de Go e Rust)
+            "hint": "#b4b9c1", "wait_track": "#b5b5b5"},  # dono 17/12: a dica da caixa vazia, a ajuda e o ? da Pesquisa Avancada, bem mais apagados (o --hint de Go e Rust)
     True: {"bg": "#1b1f24", "surface": "#22272e", "border": "#3a414b", "control_border": "#677080","text": "#e6e9ed", "muted": "#9aa3ad", "accent": "#2f5d8f",
            "accent_text": "#e6e9ed", "accent_off": "#26415f", "accent_text_off": "#909eb0", "mark": "#5aa0f0", "line": "#2c323a",
            "list": "#1b1f24", "row_alt": "#262b32", "row_hover": "#2c323a", "off": "#6b7480", "pressed": "#284f7a", "scroll": "#97999b",
-           "button_off": "#1f2329", "button_off_text": "#8a8e92", "button_off_border": "#454b56", "hint": "#646c76"},
+           "button_off": "#1f2329", "button_off_text": "#8a8e92", "button_off_border": "#454b56", "hint": "#646c76", "wait_track": "#5c636d"},
 }
 
 # papel da paleta -> cor: o que o estilo nativo e as folhas com palette(...) leem
@@ -53,6 +53,9 @@ FIELD_PAD, HINT_COLUMN, HINT_GAP, HELP_CELL = (4, 12), 12, 8, (3, 10)
 # LIST_ARROW, os lados da lista Linhas (o select deles) e o lugar da seta dela (widgets.RowsCombo)
 LINE_MARGIN, SEARCH_PAD, AREA_GAP, BAR_GAPS, BUTTON_GAP, TAB_GAP, BUTTON_PAD, RADIUS = (1, 2), 8, 8, (12, 6), 8, 4, 10, 4
 LIST_PAD, LIST_ARROW = 6, 20
+# dono 17/12: a espera da barra de baixo, a mesma linha fina nas 4 (a do WebView2 de Go e Rust): trilha de 4 px e o
+# indicador na cor do traco fino
+WAIT_TRACK = 4
 SHEET = """
 QMenuBar, QMenu, QAbstractItemView, QHeaderView, QStatusBar {{ font-size: {font}pt; }} QTabBar::tab {{ font-size: {font_tab}pt; }}
 QPushButton, QToolButton {{ background: {surface}; color: {text}; border: 1px solid {control_border}; border-radius: {radius}px;
@@ -70,7 +73,8 @@ QToolButton[autoRaise="true"] {{ background: transparent; border: none; color: {
 QToolButton[autoRaise="true"]:hover {{ background: {row_hover}; color: {text}; }}
 QLineEdit, QPlainTextEdit, QTextEdit, QLabel[field="true"] {{ background: {surface}; color: {text}; border: 1px solid {control_border};
   border-radius: {radius}px; padding: {field_y}px {field_x}px; selection-background-color: {accent}; selection-color: {accent_text}; }}
-QLineEdit {{ padding: {line_y}px {line_x}px; }} QLineEdit[search="true"] {{ padding: {line_y}px {search_x}px; }} QLabel[hint="true"] {{ color: {hint}; }} QLabel[field="true"] {{ qproperty-indent: 0; padding: {field_y}px {button_pad}px; background: transparent; }} /* dono 17/12: so a borda, no fundo da aba */
+QLineEdit {{ padding: {line_y}px {line_x}px; }} QLineEdit[search="true"] {{ padding: {line_y}px {search_x}px; }} QLabel[hint="true"] {{ color: {hint}; }} QProgressBar[wait="true"] {{ border: none; border-radius: 2px; background: {wait_track}; }}
+QProgressBar[wait="true"]::chunk {{ border-radius: 2px; background: {mark}; }} QLabel[field="true"] {{ qproperty-indent: 0; padding: {field_y}px {button_pad}px; background: transparent; }} /* dono 17/12: so a borda, no fundo da aba */
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {{ border-color: {mark}; }}
 QTabWidget::pane {{ border: none; border-top: 1px solid {border}; position: absolute; top: -1px; }}
 QTabBar::tab {{ background: transparent; color: {text}; border: none; border-bottom: 2px solid transparent;

@@ -160,6 +160,8 @@ class LogPanel:
         self.progress.setRange(0, 0)  # indeterminado: o backend nao informa percentual
         self.progress.setTextVisible(False)
         self.progress.setFixedWidth(120)
+        self.progress.setFixedHeight(theme.WAIT_TRACK)  # dono 17/12: a linha fina das 4 (theme.SHEET, QProgressBar[wait])
+        self.progress.setProperty("wait", True)
         self.progress.hide()
         # decisao 5 (espera ao abrir/converter): Cancelar discreto (aparencia de texto, como o Copiar tudo do Log) ao
         # lado da barra, so durante a abertura; o clique cancela direto e o Esc pergunta antes (Nao e o padrao)
@@ -190,7 +192,7 @@ class LogPanel:
         # dela, nenhum mais alto que a linha do texto, e sem o pegador do canto
         status_bar.setSizeGripEnabled(False)
         status_bar.setContentsMargins(*theme.STATUS_INSIDE)
-        for widget in (self.log_toggle, self.progress, self.open_cancel):
+        for widget in (self.log_toggle, self.open_cancel):  # (a espera ja tem a altura fixa da linha fina, WAIT_TRACK)
             widget.setMaximumHeight(theme.TEXT_LINE)
         self.status_label.setContentsMargins(5, 0, 0, 0)  # a mensagem a 22 px da seta, como nas outras 3
         status_bar.addWidget(self.log_toggle)

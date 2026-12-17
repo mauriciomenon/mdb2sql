@@ -117,6 +117,7 @@
   /* abertura de um arquivo: o progresso e o Cancelar discreto (texto da barra, sem fundo nem cor) */
   .statusbar progress {
     width: 120px;
+    accent-color: var(--mark); /* dono 17/12: a linha fina das 4 na cor do traco fino (antes o azul do Chromium) */
   }
 
   .open-cancel {

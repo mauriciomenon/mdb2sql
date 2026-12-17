@@ -48,6 +48,8 @@ def test_controls_menu_focus_pair_and_text_of_the_standard(qtbot, window: MainWi
     assert {image.pixelColor(item.left() + d, item.center().y()).name() for d in (1, 2, 3)} | {image.pixelColor(item.center().x(), item.top() + d).name() for d in (1, 2, 3)} == {colors["row_hover"]}
     menu.close()
     assert not window.limit_label.font().bold() and window.limit_label.palette().windowText().color().name() == colors["text"]
+    # dono 17/12: a espera da barra de baixo e a linha fina das 4 (4 px, a folha QProgressBar[wait]), nao uma barra larga
+    assert (window.progress.minimumHeight(), window.progress.maximumHeight(), window.progress.property("wait")) == (theme.WAIT_TRACK,) * 2 + (True,)
     # revisao 17/12: a folha da lista Linhas e so dela (RowsCombo), e pega: a borda de cima na cor dos controles
     assert window.limit_combo.grab().toImage().pixelColor(window.limit_combo.width() // 2, 0).name() == colors["control_border"]
     first, last = window.scope_buttons

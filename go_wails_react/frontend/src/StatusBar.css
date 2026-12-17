@@ -91,6 +91,7 @@
 /* a file opening (decision 5): the progress and a Cancel that looks like text, only while it opens */
 .open-progress {
   width: 120px;
+  accent-color: var(--mark); /* owner 17/12: the thin line of the 4 in the mark color (Chromium's own blue before) */
 }
 
 .log-toggle,
