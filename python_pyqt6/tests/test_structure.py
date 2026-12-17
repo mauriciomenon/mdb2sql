@@ -40,7 +40,8 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # 14h40 (cubic no PR 36): src +1 (o total de linhas so na exportacao por linhas), testes +1 (esta linha)
 # 15h1x: src +4 (a espera como o <progress> do WebView2, WAIT_WIDTH; Colunas com o piso do Go, COLUMN_CELL_MIN), testes +11 (pixels, piso, esta linha)
 # 16h (omp): src +2 (a caixa de andamento da pesquisa com o total do arquivo, como Go e Rust), testes +1 (esta linha)
-MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1}
+# 17h2x (cubic no PR 36): testes +2 (o teste do motor de letra le cada arquivo pelo caminho, os 3 __init__.py; esta linha)
+MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1 + 2}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 
