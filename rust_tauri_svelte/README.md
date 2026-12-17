@@ -115,7 +115,7 @@ the export read the tables still missing first.
 - **Advanced Search** tab: one line above the box: "Search terms" in a frame as high as **Exact | Contains** (the mode
   of this search, the same as in **Preferences...**) and, at the right, "One term per line; Ctrl+Enter new line" and a
   **?** in a circle that opens "How the search compares" (the rules and the examples); the empty box shows the two modes
-  side by side, the chosen one on the left, each with its rule and 2 example terms, with two cells each one finds and
+  side by side, the chosen one on the left, each with its rule and 3 example terms (the third only when it fits whole in the box), with two cells each one finds and
   two it does not find. Type or paste the terms
   (for example an Excel column); a line with spaces is one term. Under the box: "N input lines" (the lines of the box)
   at the left, and **Clear** (the terms and the result) and **Search** at the right (`Enter` in the box also searches;

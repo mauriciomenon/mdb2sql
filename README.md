@@ -11,7 +11,7 @@ is a self-contained subproject with its own README.md, README-BUILD.txt and buil
 At the repo root, everything committed, one fresh `pwsh` per command. Products land in
 `<stack>\dist\w11\amd64\` (single exe, zip, installer).
 
-| Stack | Command | Needs on the machine | Last run |
+| Stack | Command | Needs on the machine | Last timed run |
 | --- | --- | --- | --- |
 | python_pyqt6 | `pwsh -NoProfile -File python_pyqt6\build_w11_amd64.ps1` | uv | 2026-11-24, 5 min 33 s |
 | go_wails_react | `pwsh -NoProfile -File go_wails_react\build_w11_amd64.ps1` | Node.js 22+, WebView2 | 2026-11-24, 4 min 42 s |

@@ -4,11 +4,12 @@
 
 go test ./...
 if ($LASTEXITCODE) { throw "go test falhou ($LASTEXITCODE)" }
-pnpm --dir frontend exec vitest run
+pnpm --dir frontend exec vitest run 2>&1 | Tee-Object -Variable saida
 if ($LASTEXITCODE) {
-    # com a maquina carregada o worker do vitest as vezes nao sobe a tempo ("Timeout waiting for worker");
-    # um teste quebrado de verdade falha de novo
-    'vitest falhou; repetindo uma vez'
+    # com a maquina carregada o worker do vitest as vezes nao sobe a tempo ("Timeout waiting for worker"): so esse
+    # caso roda de novo; um teste que falha, mesmo de vez em quando, para aqui (A12: repetia em qualquer falha)
+    if (-not ($saida -match 'Timeout waiting for worker')) { throw "vitest falhou ($LASTEXITCODE)" }
+    'vitest: o worker nao subiu a tempo; repetindo uma vez'
     pnpm --dir frontend exec vitest run
     if ($LASTEXITCODE) { throw "vitest falhou ($LASTEXITCODE)" }
 }

@@ -137,7 +137,7 @@ has none: there all the values of the row count, so equal rows are marked togeth
 Advanced Search tab: one line above the box: "Search terms" in a frame as high as Exact | Contains (the mode of this
 search, the same as in Preferences...) and, at the right, "One term per line; Ctrl+Enter new line" and a ? in a circle
 that opens "How the search compares" (the rules and the examples); the empty box shows the two modes side by side, the
-chosen one on the left, each with its rule and 2 example terms, with two cells each one finds and two it does not
+chosen one on the left, each with its rule and 3 example terms (the third only when it fits whole in the box), with two cells each one finds and two it does not
 find. Type or paste the terms (for example an Excel column); a line with spaces is one term. Each term is searched in
 every column of this table or of all tables, the whole cell (Exact) or inside it (Contains), ignoring case, accents
 and the spaces at the ends. In Exact a term
