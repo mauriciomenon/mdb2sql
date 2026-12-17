@@ -7,7 +7,8 @@ from PyQt6.QtGui import QColor, QPalette
 from PyQt6.QtWidgets import QApplication
 
 # letra num lugar so (dono 10/12): texto das 4 (14 px), abas um tamanho acima (peso normal), numero da linha um abaixo (pt)
-FONTS, WINDOWS_PLATFORM = {"font": 10.5, "font_tab": 11.25, "font_small": 9.75}, "windows:fontengine=freetype"
+# dono 17/12: nenhum motor de letra proprio por sistema (o FreeType no Windows, de 10/12, saiu): o padrao do Qt em cada um
+FONTS = {"font": 10.5, "font_tab": 11.25, "font_small": 9.75}
 
 # button_off, button_off_text, button_off_border: o botao desabilitado de Go e Rust (opacity 0.55 sobre o fundo; o accent_off
 # e o mesmo para o em destaque), medidos nas fotos do build 10 (padronizar 16/12, ALVOS linha 10)
@@ -68,7 +69,7 @@ QToolButton[autoRaise="true"] {{ background: transparent; border: none; color: {
 QToolButton[autoRaise="true"]:hover {{ background: {row_hover}; color: {text}; }}
 QLineEdit, QPlainTextEdit, QTextEdit, QLabel[field="true"] {{ background: {surface}; color: {text}; border: 1px solid {control_border};
   border-radius: {radius}px; padding: {field_y}px {field_x}px; selection-background-color: {accent}; selection-color: {accent_text}; }}
-QLineEdit {{ padding: {line_y}px {line_x}px; }} QLineEdit[search="true"] {{ padding: {line_y}px {search_x}px; }} QLabel[field="true"] {{ qproperty-indent: 0; padding: {field_y}px {button_pad}px; }}
+QLineEdit {{ padding: {line_y}px {line_x}px; }} QLineEdit[search="true"] {{ padding: {line_y}px {search_x}px; }} QLabel[field="true"] {{ qproperty-indent: 0; padding: {field_y}px {button_pad}px; background: transparent; }} /* dono 17/12: so a borda, no fundo da aba */
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {{ border-color: {mark}; }}
 QTabWidget::pane {{ border: none; border-top: 1px solid {border}; position: absolute; top: -1px; }}
 QTabBar::tab {{ background: transparent; color: {text}; border: none; border-bottom: 2px solid transparent;

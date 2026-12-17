@@ -970,12 +970,12 @@ def test_advanced_search_label_line_has_the_mode_selector_the_help_and_the_quest
     qtbot.waitUntil(window.isActiveWindow, timeout=3000)
     help_button.setFocus()
     assert (hovered, left, ink()) == ("mark", "muted", "mark")
-    # dono 16/12 14h: "Termos para pesquisa" numa caixa so leitura (a moldura, o fundo e o respiro dos campos do tema), da
-    # altura do par Exato | Contem e na letra do resto da aba
+    # dono 16/12 14h: "Termos para pesquisa" numa caixa so leitura (a moldura e o respiro dos campos do tema), da altura do
+    # par Exato | Contem e na letra do resto da aba; dono 17/12: so a borda, o fundo e o da aba (nao e botao)
     label = window.terms_label
-    image = label.grab().toImage()
+    image = label.parentWidget().grab(label.geometry()).toImage()  # o rotulo sobre o fundo da aba, como na tela
     edges = [image.pixelColor(x, y).name() for x, y in ((0, label.height() // 2), (label.width() // 2, 0), (2, label.height() // 2))]
-    assert (label.height(), label.font(), edges) == (window.match_buttons[0].height(), window.terms_help.font(), [colors["control_border"]] * 2 + [colors["surface"]])
+    assert (label.height(), label.font(), edges) == (window.match_buttons[0].height(), window.terms_help.font(), [colors["control_border"]] * 2 + [colors["bg"]])
 
 
 def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot, window: MainWindow, real_font) -> None:
@@ -1202,16 +1202,12 @@ def test_mark_box_is_13_px_in_the_middle_of_its_cell_as_rust_and_go(window: Main
     assert edges == [(cell.width() - 13) // 2, (cell.width() - 13) // 2 + 12] and index.data(Qt.ItemDataRole.CheckStateRole) == Qt.CheckState.Checked
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="motor de letra do Windows")
-def test_text_is_smoothed_in_gray_as_webview2() -> None:
-    # dono 10/12 ("fontes levemente serrilhadas"): no Windows o main.py poe o FreeType do Qt, a letra em cinza como o WebView2
-    # do Go e do Rust; o DirectWrite (padrao do Qt) so faz ClearType, de bordas coloridas, e ignora o NoSubpixelAntialias
-    import subprocess
-    code = ("import sys; from PyQt6.QtGui import QColor, QImage, QPainter; from PyQt6.QtWidgets import QApplication; app = QApplication(['x', '-platform', sys.argv[1]]);"
-            " img = QImage(300, 30, QImage.Format.Format_RGB32); img.fill(QColor('black')); p = QPainter(img); f = app.font(); f.setPointSizeF(10.5); p.setFont(f);"
-            " p.setPen(QColor('white')); p.drawText(6, 21, 'ATIVOS Pesquisar'); p.end(); print(sum(len({c.red(), c.green(), c.blue()}) > 1 for c in (img.pixelColor(x, y) for x in range(300) for y in range(30))))")
-    colored = [int(subprocess.run([sys.executable, "-c", code, platform], capture_output=True, text=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW).stdout) for platform in ("windows", theme.WINDOWS_PLATFORM)]
-    assert colored[0] > 0 and colored[1] == 0 and 'os.environ.setdefault("QT_QPA_PLATFORM", WINDOWS_PLATFORM)' in Path(__file__).parents[1].joinpath("src/main.py").read_text("utf-8")
+def test_no_font_engine_of_its_own_on_any_system() -> None:
+    # dono 17/12: nenhum motor de letra trocado por sistema operacional (o FreeType no Windows, de 10/12, esticava a letra e
+    # saiu): o main.py so escolhe a plataforma no Linux (X11 ou Wayland), nunca o fontengine
+    main = Path(__file__).parents[1].joinpath("src/main.py").read_text("utf-8")
+    assert "fontengine" not in main + Path(__file__).parents[1].joinpath("src/ui/theme.py").read_text("utf-8")
+    assert main.count('os.environ["QT_QPA_PLATFORM"]') == 1 and "setdefault(\"QT_QPA_PLATFORM\"" not in main
 
 
 def test_theme_uses_the_fixed_colors_of_the_four_versions(qapp, qtbot) -> None:

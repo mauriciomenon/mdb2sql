@@ -9,6 +9,12 @@ acrescenta: uma aprovacao antiga nao libera uma remocao nova. O CI roda a ferram
 push no master e no dev (`.github/workflows/trava_remocao_testes.yml`); o pre-commit a roda nos arquivos preparados
 para o commit (id `trava-remocao-testes` em `.pre-commit-config.yaml`).
 
+- 2026-12-17, 1.5.5, ordem do dono (17/12 ~10h: "mude logo", sobre trocar o teste do FreeType; antes: "nao queria
+  FreeType, nao queria nada diferente entre os sistemas operacionais na renderizacao"): o FreeType do Qt no Windows saiu
+  do Python (main.py, theme.py) e o teste que o exigia (letra cinza) em python_pyqt6/tests/test_main_window.py virou
+  test_no_font_engine_of_its_own_on_any_system (nenhum fontengine). Nome antigo:
+  `test_text_is_smoothed_in_gray_as_webview2`
+
 - 2026-12-14, 1.5.3, ordem do dono (questionario de 14/12 13h56, lista de tabelas: "Encaixa, 262 px a 35%": "Go e Rust
   deixam de gravar a largura"): o teste da lateral do Rust em rust_tauri_svelte/ui/src/app.spec.js mudou de nome e de
   valores (a largura gravada nao vale mais; o arraste nao grava). Nome antigo:
