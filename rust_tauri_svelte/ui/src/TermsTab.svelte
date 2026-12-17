@@ -366,7 +366,7 @@
     display: none;
   }
 
-  /* cada modo numa moldura da linha tenue da grade: a regra numa linha, depois os exemplos (termo | encontra | nao
+  /* cada modo sem moldura (dono 17/12): a regra numa linha, depois os exemplos (termo | encontra | nao
      encontra) em 3 colunas alinhadas */
   .terms-rule {
     display: grid;
