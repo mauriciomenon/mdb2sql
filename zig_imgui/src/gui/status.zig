@@ -235,7 +235,15 @@ pub fn drawStatus(app: *App) void {
     if (waiting) drawWait(app, right_x - wait_w, gap, opening);
 }
 
-const wait_bar_w: f32 = 240; // a barra de espera da barra de baixo (com "3 / 10 tabelas" dentro quando ha total)
+// a barra de espera da barra de baixo (dono 17/12: a linha fina das outras 3, nao a barra larga com "3 / 10 tabelas"): a
+// trilha de 120 x 4 px, o indicador de 6 px na cor do traco fino; sem total, um pedaco de 1/4 que corre em 1,5 s
+const wait_bar_w: f32 = 120;
+const wait_track_h: f32 = 4;
+const wait_mark_h: f32 = 6;
+const wait_run_part: f32 = 0.25;
+const wait_run_period: f64 = 1.5;
+const wait_track_light: u24 = 0xB5B5B5;
+const wait_track_dark: u24 = 0x5C636D;
 
 // A barra de espera a partir de `x` (o fim fica a `gap` do bloco da direita) e, abrindo um arquivo, o Cancelar discreto
 // (decisao 5: com cara de texto, na fonte da barra, sem fundo nem borda; o clique cancela na hora, o Esc da abertura
@@ -246,10 +254,21 @@ fn drawWait(app: *App, x: f32, gap: f32, opening: bool) void {
     const total = app.slot.progress.total.load(.monotonic);
     ig.igSameLine(0, 0);
     ig.igSetCursorPosX(x);
-    var buf: [64]u8 = undefined;
-    const overlay: [:0]const u8 = if (total > 0) i18n.fmtZ(&buf, "progress_overlay", .{ done, total, i18n.trCount("unit_tables", total) }) else "";
-    const frac: f32 = if (total > 0) @floatCast(@as(f64, @floatFromInt(@min(done, total))) / @as(f64, @floatFromInt(total))) else @floatCast(-ig.igGetTime());
-    ig.igProgressBar(frac, .{ .x = widgets.px(wait_bar_w), .y = 0 }, overlay);
+    const w = widgets.px(wait_bar_w);
+    const at = ig.igGetCursorScreenPos();
+    ig.igDummy(.{ .x = w, .y = ig.igGetFrameHeight() });
+    const mid = at.y + ig.igGetFrameHeight() / 2;
+    const dl = ig.igGetWindowDrawList();
+    const track = widgets.px(wait_track_h) / 2;
+    const track_hex: u24 = if (style.light_theme) wait_track_light else wait_track_dark;
+    ig.ImDrawList_AddRectFilled(dl, .{ .x = at.x, .y = mid - track }, .{ .x = at.x + w, .y = mid + track }, ig.igGetColorU32_Vec4(style.rgb(track_hex)), track, 0);
+    // com o total a fracao feita; sem ele um pedaco que corre da esquerda para a direita
+    const from: f32, const to: f32 = if (total > 0) .{ 0, @floatCast(@as(f64, @floatFromInt(@min(done, total))) / @as(f64, @floatFromInt(total))) } else blk: {
+        const t: f32 = @floatCast(@mod(ig.igGetTime(), wait_run_period) / wait_run_period);
+        break :blk .{ @max(0, t * (1 + wait_run_part) - wait_run_part), @min(1, t * (1 + wait_run_part)) };
+    };
+    const mark = widgets.px(wait_mark_h) / 2;
+    if (to > from) ig.ImDrawList_AddRectFilled(dl, .{ .x = at.x + from * w, .y = mid - mark }, .{ .x = at.x + to * w, .y = mid + mark }, ig.igGetColorU32_Vec4(style.mark), mark, 0);
     if (!opening) return;
     ig.igSameLine(0, gap);
     ig.igPushStyleColor_U32(ig.ImGuiCol_Button, 0);

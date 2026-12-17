@@ -680,7 +680,9 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // como as outras 3: abrir na hora com a frase e o Cancelar, os outros so a barra (sem os segundos), a tabela que
     // carrega na linha embaixo da grade e o Enter na busca da caixa Colunas fecha
     try expectOrder("pub fn drawStatus(", &.{ "const opening = app.slot.busyWith(.open);", "ig.igGetTime() - app.busy_since > dbm.screen.busyShowsAfter(r.kind));", "if (waiting) drawWait(app, right_x - wait_w, gap, opening);" });
-    try expectOrder("fn drawWait(", &.{ "ig.igProgressBar(frac,", "if (!opening) return;", "if (button(tr(\"cancel\"))) app.slot.cancel();" });
+    // dono 17/12: a linha fina das outras 3 (trilha e indicador desenhados), nao a barra larga do ImGui
+    try expectOrder("fn drawWait(", &.{ "const track = widgets.px(wait_track_h) / 2;", "ig.igGetColorU32_Vec4(style.mark), mark, 0);", "if (!opening) return;", "if (button(tr(\"cancel\"))) app.slot.cancel();" });
+    try lacks(try between("fn drawWait(", "pub fn loadingTable("), &.{"igProgressBar"});
     try expectOrder("fn drawData(", &.{ "const loading = app.loadingTable(false);", "i18n.fmt(&cb, \"busy_loading\", .{table})", "drawGrid(\"##data\"," });
     // toda grade (Dados, Schema, SQL, Pesquisa Avancada) mede de novo com outra tabela ou resultado: o GridSel volta a .{}
     try expectOrder("pub fn drawGrid(", &.{ "const table_id = ig.igGetID_Str(id);", "if (sel.fresh) shim_table_reset(table_id);", "sel.fresh = false;", "ig.igBeginTable(id," });

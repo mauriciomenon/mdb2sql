@@ -4,7 +4,7 @@
 const ig = @import("cimgui");
 const platform = @import("../platform.zig");
 
-var light_theme = false;
+pub var light_theme = false;
 
 const Color = struct { c_int, u24, f32 }; // ImGuiCol, 0xRRGGBB, alfa
 
@@ -85,7 +85,7 @@ pub var mark: ig.ImVec4 = undefined; // o traco fino do tema: sublinhado da aba 
 pub var panel: ig.ImVec4 = undefined; // a borda de painel do tema (applyTheme)
 pub var hint: ig.ImVec4 = undefined; // o cinza da dica da Pesquisa Avancada (applyTheme)
 
-fn rgb(hex: u24) ig.ImVec4 {
+pub fn rgb(hex: u24) ig.ImVec4 {
     return .{ .x = channel(hex, 16), .y = channel(hex, 8), .z = channel(hex, 0), .w = 1 };
 }
 
