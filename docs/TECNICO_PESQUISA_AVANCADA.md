@@ -31,9 +31,9 @@ Especificacao aprovada: BRIEF secao 22 e mockup v8 (fora do repo, na pasta de tr
 |---|---|---|---|---|
 | Ler os termos | backend/terms.py parse_terms | frontend/src/logic.ts parseTerms, termLines; backend/terms.go CleanTerms | ui/src/grid.js parseTerms | src/terms.zig parse |
 | Termo vazio no SQL | terms.py _hits_cte (CASE ... list_contains) | backend/terms.go termsWith | src/backend/terms.rs search | src/terms.zig writeMatches |
-| Aba | ui/terms_tab.py _create_terms_page | frontend/src/TermsTab.tsx (bloco view === 'terms') e TermsTab.css .terms | App.svelte (tab === 'terms') e ui/src/TermsTab.svelte | src/gui/terms_tab.zig drawTerms, drawTermsResult |
+| Aba | ui/terms_tab.py _create_terms_page | frontend/src/TermsTab.tsx (componente TermsTab, montado em App.tsx) e TermsTab.css .terms | App.svelte (tab === 'terms') e ui/src/TermsTab.svelte | src/gui/terms_tab.zig drawTerms, drawTermsResult |
 | Preferencias | ui/dialogs.py SearchOptions (dica terms.match_tip), TermsPreferences, Preferences | frontend/src/Preferences.tsx Radios (dica terms.matchTip) | ui/src/Dialogs.svelte snippet radios (dica match.help) | src/gui/dialogs.zig drawPrefs, prefsTerms (dica match_tip), PrefsWindow |
-| Gravado | QSettings terms_match, terms_scope, terms_ignore_blank, terms_ignore_dash | settings.go termMatch, termScope, termKeepBlank, termKeepDash | localStorage mdb2sql.termMatch, .termScope, .termKeep | settings.zig term_match, terms_scope, terms_keep_blank, terms_keep_dash |
+| Gravado | QSettings terms_match, terms_scope, terms_ignore_blank, terms_ignore_dash | settings.go termMatch, termScope, termKeepBlank, termKeepDash | arquivo rust-tauri-svelte.json (saveSetting em ui/src/state.svelte.js, src/backend/settings.rs) mdb2sql.termMatch, .termScope, .termKeep; o localStorage so e lido uma vez para migrar | settings.zig term_match, terms_scope, terms_keep_blank, terms_keep_dash |
 | Largura unica | main_window.py _size_buttons | logic.ts SAME_BUTTONS + Sized.tsx | TopBar.svelte measureSame, state.svelte.js sameWidth | src/gui/widgets.zig sameWidth, sizedButton |
 | Destaque | dialogs.py MAIN_BUTTON_STYLE (QSS) | classe primary | botao sem classe secondary | sizedButton(..., true) |
 | Linha tenue | ui/widgets.py FaintLine | hr.faint | hr.faint | src/gui/widgets.zig faintLine |
