@@ -466,11 +466,11 @@ test "Terms tab counts and summary with the right plural (item 32)" {
     // item 18 c: as linhas coladas (os repetidos contam), na caixa da linha dos controles
     try t.expectEqualStrings("8 linhas de entrada", fmtCount(&b[0], "terms_lines", 8, .{8}));
     try t.expectEqualStrings("1 linha de entrada", fmtCount(&b[0], "terms_lines", 1, .{1}));
-    try t.expectEqualStrings("1 de 1 termo encontrado: 1 linha em 1 tabela", fmt(&b[3], "terms_summary", .{
+    try t.expectEqualStrings("Encontrados (1 de 1 termo): 1 linha em 1 tabela", fmt(&b[3], "terms_summary", .{
         fmtCount(&b[0], "terms_found", 1, .{ 1, 1 }), fmtCount(&b[1], "terms_rows", 1, .{1}), fmtCount(&b[2], "terms_tables", 1, .{1}),
     }));
     lang = .es;
-    try t.expectEqualStrings("7 de 9 términos encontrados: 12 filas en 3 tablas", fmt(&b[3], "terms_summary", .{
+    try t.expectEqualStrings("Encontrados (7 de 9 términos): 12 filas en 3 tablas", fmt(&b[3], "terms_summary", .{
         fmtCount(&b[0], "terms_found", 9, .{ 7, 9 }), fmtCount(&b[1], "terms_rows", 12, .{12}), fmtCount(&b[2], "terms_tables", 3, .{3}),
     }));
     try t.expectEqualStrings(", 1 marcada", fmtCount(&b[0], "marked_count", 1, .{1}));

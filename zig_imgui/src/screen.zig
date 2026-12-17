@@ -882,7 +882,7 @@ test "request 102 and 98 b: Exact | Contains by name; the chosen mode on top of 
     var line: [400]u8 = undefined;
     var ob: [96]u8 = undefined;
     var mb: [96]u8 = undefined;
-    try t.expectEqualStrings("8 de 8 termos encontrados: 16 linhas em 2 tabelas (só em X) (Exato)", try std.fmt.bufPrint(&line, "{s}{s}{s}", .{ summary, i18n.fmt(&ob, "terms_only_in", .{"X"}), i18n.fmt(&mb, "terms_in_mode", .{matchName(.whole)}) }));
+    try t.expectEqualStrings("Encontrados (8 de 8 termos): 16 linhas em 2 tabelas (só em X) (Exato)", try std.fmt.bufPrint(&line, "{s}{s}{s}", .{ summary, i18n.fmt(&ob, "terms_only_in", .{"X"}), i18n.fmt(&mb, "terms_in_mode", .{matchName(.whole)}) }));
     i18n.lang = .en;
     try t.expectEqualStrings(" (Contains)", i18n.fmt(&mb, "terms_in_mode", .{matchName(.contains)}));
 }

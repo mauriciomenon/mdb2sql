@@ -29,6 +29,10 @@ const segmented = widgets.segmented;
 const setClipboard = widgets.setClipboard;
 const drawGrid = grid.drawGrid;
 
+// px: a lista dos encontrados com a linha a direita dela (1.5.3, as 4) e a borda da moldura e essa linha (dono 17/12)
+const found_list_w: f32 = 220;
+const found_line: f32 = 1;
+
 // Aba Pesquisa Avançada (secao 22, mockup v8 aprovado pelo dono), de cima para baixo: o rotulo e a caixa dos termos
 // (Enter pesquisa, Ctrl+Enter quebra a linha); "N linhas de entrada" | Limpar Pesquisar; linha tenue; o resultado
 // (resumo, tabelas e grade, a contagem); Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; os nao
@@ -259,10 +263,9 @@ pub fn drawTermsResult(app: *App) void {
     fitTerms(app, mid_h);
     // lista "tabela (n)" com 220 px antes e depois de pesquisar, como as outras 3 (1.5.3; era o nome mais longo, 160 px a 35%)
     var nb: [600]u8 = undefined;
-    const list_w = px(220);
-    widgets.pushPanelBorder();
-    const tables = ig.igBeginChild_Str("##terms_tables", .{ .x = list_w, .y = mid_h }, ig.ImGuiChildFlags_Borders, 0);
-    ig.igPopStyleColor(1);
+    const area = foundFrame(mid_h);
+    ig.igSetCursorScreenPos(area.list);
+    const tables = ig.igBeginChild_Str("##terms_tables", area.list_size, 0, 0);
     if (tables and ig.igBeginTable("##terms_rows", 1, list_rows, .{ .x = 0, .y = 0 }, 0)) {
         defer ig.igEndTable();
         for (res.tables, 0..) |hit, i| {
@@ -282,13 +285,14 @@ pub fn drawTermsResult(app: *App) void {
         }
     }
     ig.igEndChild();
-    ig.igSameLine(0, px(8)); // 8 px da lista a grade, como sem resultado e nas outras 3
     const hit = if (app.terms_hit < res.tables.len) res.tables[app.terms_hit] else res.tables[0];
     const name = app.db.table_names[hit.table];
-    if (ig.igBeginChild_Str("##terms_grid", .{ .x = 0, .y = mid_h }, 0, 0)) {
+    ig.igSetCursorScreenPos(area.grid);
+    if (ig.igBeginChild_Str("##terms_grid", area.grid_size, 0, 0)) {
         if (app.terms_grid) |*g| _ = drawGrid("##termsgrid", g, null, &app.terms_sel, null, .terms, &app.prefs, name, 0, null, 1);
     }
     ig.igEndChild();
+    endFound(area);
     // pedidos do menu da grade
     if (app.terms_sel.want_copy_hits) app.want_terms_copy = true;
     if (app.terms_sel.want_export) |k| app.want_export = k;
@@ -307,24 +311,55 @@ pub fn drawTermsResult(app: *App) void {
 }
 
 // Ajustar a janela (1.5.4): as linhas que cabem na grade da tabela achada (ou na moldura vazia), `h` px de altura com a
-// grade dentro (o drawGrid deixa embaixo o ItemSpacing.y)
+// grade dentro (o drawGrid deixa embaixo o ItemSpacing.y). Dono 17/12: a moldura dos encontrados tira 1 px em cima e 1
+// embaixo e a grade dentro dela nao tem a borda de baixo que o fitRows desconta: 1 px a menos
 fn fitTerms(app: *App, h: f32) void {
-    app.fitSeen(&app.fit_terms, grid.fitRows(h - ig.igGetStyle().*.ItemSpacing.y), ig.igGetTime());
+    app.fitSeen(&app.fit_terms, grid.fitRows(h - found_line - ig.igGetStyle().*.ItemSpacing.y), ig.igGetTime());
 }
 
 // Antes de pesquisar: a lista e a grade vazias, desenhadas como a pesquisa e os nao encontrados (e o Python), no lugar
 // delas com um resultado (abaixo da linha do resumo, acima da do "mostrando")
 fn emptyResult(app: *App) void {
-    ig.igDummy(.{ .x = 0, .y = ig.igGetTextLineHeight() }); // o lugar da linha do resumo
+    textT("terms_found_title", .{@as(usize, 0)}); // dono 17/12: "Encontrados (0)", como "Nao encontrados (0)"
     emptyFrames(app);
 }
 
-// A lista e a grade vazias com a moldura: antes de pesquisar e numa pesquisa que nao achou tabela (Copilot 4910034584)
+// A lista e a grade vazias na moldura: antes de pesquisar e numa pesquisa que nao achou tabela (Copilot 4910034584)
 fn emptyFrames(app: *App) void {
     const st = ig.igGetStyle();
     const h = @max(ig.igGetFrameHeight() * 3, ig.igGetContentRegionAvail().y - (ig.igGetFrameHeight() + st.*.ItemSpacing.y));
     fitTerms(app, h);
-    widgets.emptyFrame("##terms_tables", .{ .x = px(220), .y = h }); // 220 px e 8 ate a grade, as 4
-    ig.igSameLine(0, px(8));
-    widgets.emptyFrame("##terms_grid", .{ .x = 0, .y = h });
+    endFound(foundFrame(h));
+}
+
+// Onde ficam a lista e a grade dentro da moldura dos encontrados (foundFrame) e o lugar inteiro dela (endFound)
+const FoundArea = struct { at: ig.ImVec2, size: ig.ImVec2, list: ig.ImVec2, list_size: ig.ImVec2, grid: ig.ImVec2, grid_size: ig.ImVec2 };
+
+// Dono 17/12: a lista e a grade numa moldura so, a borda das caixas de texto (ImGuiCol_Border, cantos do FrameRounding),
+// como a caixa dos termos e a dos nao encontrados; entre elas a linha tenue das grades (TableBorderStrong) e nenhuma
+// moldura propria (a grade .terms sai sem a de fora: grid.zig). A lista tem 220 px com a linha, como as outras 3
+fn foundFrame(h: f32) FoundArea {
+    const st = ig.igGetStyle();
+    const dl = ig.igGetWindowDrawList();
+    const at = ig.igGetCursorScreenPos();
+    const w = ig.igGetContentRegionAvail().x;
+    const line_x = at.x + px(found_list_w); // a borda da moldura, a lista e a linha: a lista com a linha mede 220
+    ig.ImDrawList_AddRectFilled(dl, at, .{ .x = at.x + w, .y = at.y + h }, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1), st.*.FrameRounding, 0);
+    ig.ImDrawList_AddRect(dl, at, .{ .x = at.x + w, .y = at.y + h }, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), st.*.FrameRounding, found_line, 0);
+    ig.ImDrawList_AddRectFilled(dl, .{ .x = line_x, .y = at.y + found_line }, .{ .x = line_x + found_line, .y = at.y + h - found_line }, ig.igGetColorU32_Col(ig.ImGuiCol_TableBorderStrong, 1), 0, 0);
+    const inner_h = h - 2 * found_line;
+    return .{
+        .at = at,
+        .size = .{ .x = w, .y = h },
+        .list = .{ .x = at.x + found_line, .y = at.y + found_line },
+        .list_size = .{ .x = line_x - at.x - found_line, .y = inner_h },
+        .grid = .{ .x = line_x + found_line, .y = at.y + found_line },
+        .grid_size = .{ .x = at.x + w - found_line - (line_x + found_line), .y = inner_h },
+    };
+}
+
+// O cursor depois da moldura, como se ela fosse um item so (a lista e a grade foram postas dentro dela)
+fn endFound(area: FoundArea) void {
+    ig.igSetCursorScreenPos(area.at);
+    ig.igDummy(area.size);
 }

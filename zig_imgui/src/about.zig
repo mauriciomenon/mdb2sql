@@ -492,10 +492,14 @@ test "Z context menus: the box and the 29 px items of the menu bar" {
     try expectOrder("const tables = ig.igBeginChild_Str(\"##tables\"", &.{ "ig.ImGuiChildFlags_ResizeX, 0);", "ig.igSameLine(0, px(16));", "\"##content\"" });
     // dono 13/12: os nao encontrados vazios nao sao entrada (sem cursor de texto nem clique), com termos selecionaveis
     try expectOrder("fn drawTerms(", &.{ "ig.igPushStyleVar_Float(ig.ImGuiStyleVar_DisabledAlpha, 1);", "ig.igBeginDisabled(nf.len == 0);", "\"##notfound\"", "ig.igEndDisabled();" });
-    try expectOrder("fn emptyFrames(", &.{ "widgets.emptyFrame(\"##terms_tables\", .{ .x = px(220)", "ig.igSameLine(0, px(8));", "widgets.emptyFrame(\"##terms_grid\"" });
+    // dono 17/12: a lista e a grade numa moldura so (a borda de controle, cantos do tema), a linha tenue entre elas, a lista
+    // com 220 px com a linha; antes de pesquisar, o titulo "Encontrados (0)"
+    try expectOrder("fn emptyResult(", &.{ "textT(\"terms_found_title\", .{@as(usize, 0)});", "emptyFrames(app);", "fn emptyFrames(", "fitTerms(app, h);", "endFound(foundFrame(h));" });
+    try expectOrder("const found_list_w: f32 = 220;", &.{ "const found_line: f32 = 1;", "fn foundFrame(", "const line_x = at.x + px(found_list_w);", "ig.ImGuiCol_TableRowBg", "ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), st.*.FrameRounding, found_line, 0);", "ig.ImGuiCol_TableBorderStrong" });
     try expectOrder("pub fn emptyFrame(", &.{ "ig.ImGuiCol_ChildBg", "pushPanelBorder();", "ig.ImGuiChildFlags_Borders", "ig.igPopStyleColor(2);" }); // uma so, para as 3 caixas vazias // 220 px e 8 ate a grade, as 4
     // 1.5.3: a lista com 220 px tambem com tabelas achadas e as molduras vazias numa pesquisa sem tabela, como as outras 3
-    try expectOrder("pub fn drawTermsResult(", &.{ "if (res.tables.len == 0) return emptyFrames(app);", "const list_w = px(220);", "\"##terms_tables\", .{ .x = list_w" });
+    try expectOrder("pub fn drawTermsResult(", &.{ "if (res.tables.len == 0) return emptyFrames(app);", "const area = foundFrame(mid_h);", "\"##terms_tables\", area.list_size, 0, 0);", "\"##terms_grid\", area.grid_size, 0, 0)", "endFound(area);" });
+    try expectOrder("pub fn drawGrid(", &.{ "const framed = mode != .terms;", "if (!framed) flags &= ~ig.ImGuiTableFlags_BordersOuter;", "defer under(strip, framed);" }); // a grade dentro da moldura dos encontrados
 }
 
 // 1.5.3, como Go, Rust e Python: a linha de baixo do cabecalho com 2 px (o ImGui desenha 1) e as linhas entre as colunas
@@ -561,7 +565,7 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
         "const height = -(below + strip);",
         "ig.igPushStyleVar_Float(ig.ImGuiStyleVar_ScrollbarSize, bar_h);", // dono 09/12: barra de 5 px
         "ig.igBeginTable(id, @intCast(n_cols + off), flags, .{ .x = 0, .y = height }, 0)",
-        "defer under(strip);",
+        "defer under(strip, framed);",
         "defer ig.igEndTable();",
     });
     inline for (.{ "@floor(room / line_h)", "const left: f32" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui_src, gone) == null);
@@ -845,7 +849,7 @@ test "owner 10/12: control border on buttons and text boxes, panel border on fra
         if (!pushed) std.debug.print("no panel border before: {s}\n", .{line});
         try std.testing.expect(pushed);
     }
-    try std.testing.expectEqual(19, sites); // 1.5.3: - a moldura externa do painel de tabelas, + widgets.emptyFrame (as caixas vazias da Pesquisa e do SQL), - o menu padrao do ImGui no Schema (dono 14/12: o nosso menu em toda grade)
+    try std.testing.expectEqual(18, sites); // dono 17/12: - a lista dos encontrados (dentro da moldura so deles); 1.5.3: - a moldura externa do painel de tabelas, + widgets.emptyFrame (as caixas vazias da Pesquisa e do SQL), - o menu padrao do ImGui no Schema (dono 14/12: o nosso menu em toda grade)
     // a caixa do Linhas e um controle: sem a borda do ImGui (a de painel, posta para a lista), com a de controle por cima
     try expectOrder("fn drawData(", &.{ "ig.igPushStyleVar_Float(ig.ImGuiStyleVar_FrameBorderSize, 0);", "ig.igBeginCombo(\"##limit\",", "ig.ImDrawList_AddRect(dl, at, .{ .x = at.x + combo_w, .y = at.y + fh }, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1)," });
     // dono 10/12: 16 px dos lados nas 4 (painel das tabelas, grade, barra de cima, caixa da barra de status): a margem da

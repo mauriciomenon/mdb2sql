@@ -127,17 +127,20 @@ fn gap(h: f32) void {
 }
 
 // Logo abaixo da tabela (o ultimo item): a faixa vazia da barra horizontal quando ela nao aparece (`strip`, dono 09/12:
-// a moldura tem a mesma altura com e sem barra), no fundo da grade e com as bordas dela
-fn under(strip: f32) void {
+// a moldura tem a mesma altura com e sem barra), no fundo da grade e com as bordas dela (`edges`; a grade da Pesquisa
+// Avancada nao tem, dono 17/12: a moldura e a dos encontrados, terms_tab.foundFrame)
+fn under(strip: f32, edges: bool) void {
     if (strip <= 0) return;
     const a = ig.igGetItemRectMin();
     const b = ig.igGetItemRectMax();
     const dl = ig.igGetWindowDrawList();
     const border = ig.igGetColorU32_Col(ig.ImGuiCol_TableBorderStrong, 1);
     ig.ImDrawList_AddRectFilled(dl, .{ .x = a.x, .y = b.y }, .{ .x = b.x, .y = b.y + strip }, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBg, 1), 0, 0);
-    ig.ImDrawList_AddLine(dl, .{ .x = a.x, .y = b.y - 1 }, .{ .x = a.x, .y = b.y + strip - 1 }, border, 1, 0);
-    ig.ImDrawList_AddLine(dl, .{ .x = b.x - 1, .y = b.y - 1 }, .{ .x = b.x - 1, .y = b.y + strip - 1 }, border, 1, 0);
-    ig.ImDrawList_AddLine(dl, .{ .x = a.x, .y = b.y + strip - 1 }, .{ .x = b.x, .y = b.y + strip - 1 }, border, 1, 0);
+    if (edges) {
+        ig.ImDrawList_AddLine(dl, .{ .x = a.x, .y = b.y - 1 }, .{ .x = a.x, .y = b.y + strip - 1 }, border, 1, 0);
+        ig.ImDrawList_AddLine(dl, .{ .x = b.x - 1, .y = b.y - 1 }, .{ .x = b.x - 1, .y = b.y + strip - 1 }, border, 1, 0);
+        ig.ImDrawList_AddLine(dl, .{ .x = a.x, .y = b.y + strip - 1 }, .{ .x = b.x, .y = b.y + strip - 1 }, border, 1, 0);
+    }
     gap(strip);
 }
 
@@ -169,6 +172,9 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     var flags: c_int = ig.ImGuiTableFlags_Borders | ig.ImGuiTableFlags_RowBg | ig.ImGuiTableFlags_Resizable |
         ig.ImGuiTableFlags_ScrollX | ig.ImGuiTableFlags_ScrollY | ig.ImGuiTableFlags_SizingFixedFit | ig.ImGuiTableFlags_Hideable;
     if (sort != null) flags |= ig.ImGuiTableFlags_Sortable | ig.ImGuiTableFlags_SortTristate;
+    // dono 17/12: a grade da Pesquisa Avancada fica dentro da moldura dos encontrados (terms_tab.foundFrame): sem a de fora
+    const framed = mode != .terms;
+    if (!framed) flags &= ~ig.ImGuiTableFlags_BordersOuter;
     // dono 10/12: a regra da linha inteira (C7 de 05/12) saiu: a grade ocupa a altura toda ate `bottom` (a ultima linha
     // pode ficar cortada) e nada sobra embaixo. Dono 09/12: o lugar da barra horizontal fica sempre reservado (sem
     // barra, a faixa dela fica vazia em `under`)
@@ -193,7 +199,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     ig.igPopStyleVar(if (mode != .plain) 3 else 2);
     ig.igPopStyleColor(1);
     if (!began) return null;
-    defer under(strip);
+    defer under(strip, framed);
     defer ig.igEndTable();
     const table = ig.igGetCurrentTable(); // "Ajustar coluna" do menu do cabecalho
 
