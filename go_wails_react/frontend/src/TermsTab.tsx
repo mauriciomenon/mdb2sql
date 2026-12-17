@@ -163,10 +163,11 @@ export function TermsTab({ app }: { app: AppCtx }) {
   const missingRef = useRef<HTMLTextAreaElement>(null);
   // owner 17/12 ("more examples, if they fit"): the third example of a mode only when it fits whole in the box (at 720 px
   // it showed cut): .short hides it while the chosen frame passes the bottom of the box (as Rust fitRules); jsdom measures 0.
-  // Measured again when the box can change height, as the Rows fit of DataTab.tsx: the window, the Log, the dividers
+  // Measured again when the box can change height, as the Rows fit of DataTab.tsx: the window, the Log, the dividers, the
+  // table list width (a narrow tab wraps the label line and the mode line, so the box gets shorter; cubic, PR 36)
   const rulesRef = useRef<HTMLDivElement>(null);
   const emptyBox = !termsText;
-  const { logOpen, logHeight } = app;
+  const { logOpen, logHeight, navWidth } = app;
   useEffect(() => {
     const node = rulesRef.current;
     if (!node) return; // the tab mounts the box only when it is shown (view)
@@ -179,7 +180,7 @@ export function TermsTab({ app }: { app: AppCtx }) {
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, [emptyBox, match, view, logOpen, logHeight, termsShare, t]);
+  }, [emptyBox, match, view, logOpen, logHeight, termsShare, navWidth, t]);
   // a divider between two of the 3 boxes (owner 13/12): the drag moves height from one to the other, 80 px each at
   // least; the weight of a box is its height, so the window then grows and shrinks the 3 together
   const drag = (e: React.PointerEvent<HTMLHRElement>, a: number) => {

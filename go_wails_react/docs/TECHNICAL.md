@@ -152,6 +152,8 @@ between the frames. Each frame sits in a `.terms-mode` flex item of `flex: 1 0 c
 keeps out of view, so only the chosen mode shows, never wider than the box (`max-width: 100cqi`, the layer is an
 inline-size container), its text cut by `overflow: clip` and `overflow-clip-margin: content-box`. `TERM_EXAMPLES`
 (`logic.ts`, the data of Rust `grid.js`) has 3 examples a mode (2 until 17/12; the third, U9A, narrower than the others in each column), shown in the box and in How the search compares (the
+third in the box only when it fits whole in its height: `TermsTab` sets the class `short`, which hides it, again on
+each change of the window, the Log, the dividers and the table list width; the
 number row left; its rule stays in How the search compares). Measured at 1264 px in
 Edge: half of the box 460 px; with the Exact example "does not find ABC-1234, ABC" the Spanish frame needed 465.9 px,
 so since 16/12 the example is "ABC-1234, AB" (the text adapts, the spacing stays) and both modes fit side by side in
