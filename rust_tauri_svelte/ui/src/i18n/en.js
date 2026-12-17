@@ -151,10 +151,11 @@ export default {
   'prefs.rows': 'Default rows',
   'prefs.defaultDir': 'Default folder to open databases',
   'prefs.choose': 'Choose...',
-  'terms.summary': '{found} of {total} {total|term|terms} found: {rows} {rows|row|rows} in {tables} {tables|table|tables} ({mode})',
+  'terms.summary': 'Found ({found} of {total} {total|term|terms}): {rows} {rows|row|rows} in {tables} {tables|table|tables} ({mode})',
   'terms.summaryIn':
-    '{found} of {total} {total|term|terms} found: {rows} {rows|row|rows} in {tables} {tables|table|tables} (only in {table}) ({mode})',
+    'Found ({found} of {total} {total|term|terms}): {rows} {rows|row|rows} in {tables} {tables|table|tables} (only in {table}) ({mode})',
   'terms.progress': 'Searching terms: table {done} of {total} ({item})',
+  'terms.foundTitle': 'Found ({count})',
   'terms.notFound': 'Not found ({count})',
   'terms.copyHits': 'Copy the rows found in this table',
   'terms.copied': '{count} {count|row|rows} copied',

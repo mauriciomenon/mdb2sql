@@ -116,10 +116,12 @@
           </div>
           <hr class="faint divider" onpointerdown={(e) => drag(e, 0)} />
           <section class="terms-result" aria-labelledby="terms-summary">
-            <!-- o resumo e o "mostrando" ficam no lugar tambem antes de pesquisar (vazios), como Python e Zig: a caixa dos
-                 encontrados nao anda quando chega o resultado -->
-            <h2 id="terms-summary">{termsResult ? t(termsKey(termsResult), termsValues(termsResult)) : '\u00a0'}</h2>
-            <!-- o achou e sempre desenhado: uma das 3 caixas de mesmo peso (dono 13/12) -->
+            <!-- o titulo e o "mostrando" ficam no lugar tambem antes de pesquisar, como Python e Zig: a caixa dos encontrados
+                 nao anda quando chega o resultado. Dono 17/12: "Encontrados (0)" antes, como "Nao encontrados (0)"; depois o
+                 resumo na mesma linha, "Encontrados (2 de 3 termos): ..." -->
+            <h2 id="terms-summary">{termsResult ? t(termsKey(termsResult), termsValues(termsResult)) : t('terms.foundTitle', { count: fmt(0) })}</h2>
+            <!-- o achou e sempre desenhado: uma das 3 caixas de mesmo peso (dono 13/12); dono 17/12: numa moldura so, a
+                 borda da caixa dos termos e dos nao encontrados, com a linha tenue entre a lista e a grade -->
             <div class="terms-found" bind:this={boxes[1]} style:flex-grow={share[1]}>
               {#if termsResult}
                 <div class="found" role="group" aria-label={t('found.list')}>
@@ -374,14 +376,32 @@
     white-space: nowrap; /* um valor nunca quebra no hifen (abc-123); a caixa estreita corta a linha, como um placeholder */
   }
 
+  /* dono 17/12: a lista e a grade numa moldura so, a borda das caixas de texto (--control-border, 4 px nos cantos), como
+     a caixa dos termos e a dos nao encontrados; entre elas a linha tenue das grades (--border), sem moldura propria */
   .terms-found {
     display: flex;
-    gap: 8px;
+    overflow: hidden; /* os cantos da lista e da grade dentro do raio da moldura */
+    background: var(--list);
+    border: 1px solid var(--control-border);
+    border-radius: 4px;
   }
 
   .terms-found .found {
     flex: 0 0 220px;
-    box-sizing: border-box; /* 220 px with the border, as Go, Python and Zig (1.5.3) */
+    box-sizing: border-box; /* 220 px with the line at its right, as Go, Python and Zig */
+    border: 0;
+    border-right: 1px solid var(--border);
+    border-radius: 0;
+  }
+
+  .terms-found :global(:is(.grid, .grid-frame)) {
+    border: 0;
+    border-radius: 0;
+  }
+
+  /* o foco da grade por dentro da moldura (a de fora o overflow cortaria) */
+  .terms-found :global(.grid:focus-visible) {
+    outline-offset: -2px;
   }
 
   .terms-grid {

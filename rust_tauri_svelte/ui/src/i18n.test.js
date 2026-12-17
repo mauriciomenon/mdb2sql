@@ -228,11 +228,12 @@ test('new texts of Save, exit, marked rows and Terms are the agreed ones', () =>
     ['terms.copyRows', {}, 'Copiar Dados', 'Copy Data', 'Copiar Datos'],
     ['terms.clear', {}, 'Limpar', 'Clear', 'Limpiar'],
     ['terms.lines', { count: 1 }, '1 linha de entrada', '1 input line', '1 línea de entrada'],
-    // dono 16/12 (pedido 98 b): o resumo termina com o modo da pesquisa que o deu
-    ['terms.summary', { found: 8, total: 9, rows: 8, tables: 1, mode: 'M' }, '8 de 9 termos encontrados: 8 linhas em 1 tabela (M)', '8 of 9 terms found: 8 rows in 1 table (M)', '8 de 9 términos encontrados: 8 filas en 1 tabla (M)'],
-    ['terms.summary', { found: 1, total: 1, rows: 1, tables: 2, mode: 'M' }, '1 de 1 termo encontrado: 1 linha em 2 tabelas (M)', '1 of 1 term found: 1 row in 2 tables (M)', '1 de 1 término encontrado: 1 fila en 2 tablas (M)'],
+    // dono 16/12 (pedido 98 b): o resumo termina com o modo da pesquisa que o deu; dono 17/12: comeca no titulo Encontrados
+    ['terms.summary', { found: 8, total: 9, rows: 8, tables: 1, mode: 'M' }, 'Encontrados (8 de 9 termos): 8 linhas em 1 tabela (M)', 'Found (8 of 9 terms): 8 rows in 1 table (M)', 'Encontrados (8 de 9 términos): 8 filas en 1 tabla (M)'],
+    ['terms.summary', { found: 1, total: 1, rows: 1, tables: 2, mode: 'M' }, 'Encontrados (1 de 1 termo): 1 linha em 2 tabelas (M)', 'Found (1 of 1 term): 1 row in 2 tables (M)', 'Encontrados (1 de 1 término): 1 fila en 2 tablas (M)'],
     // secao 17: com Tabela atual o resumo diz onde pesquisou
-    ['terms.summaryIn', { found: 0, total: 8, rows: 0, tables: 0, table: 'T', mode: 'M' }, '0 de 8 termos encontrados: 0 linhas em 0 tabelas (só em T) (M)', '0 of 8 terms found: 0 rows in 0 tables (only in T) (M)', '0 de 8 términos encontrados: 0 filas en 0 tablas (solo en T) (M)'],
+    ['terms.summaryIn', { found: 0, total: 8, rows: 0, tables: 0, table: 'T', mode: 'M' }, 'Encontrados (0 de 8 termos): 0 linhas em 0 tabelas (só em T) (M)', 'Found (0 of 8 terms): 0 rows in 0 tables (only in T) (M)', 'Encontrados (0 de 8 términos): 0 filas en 0 tablas (solo en T) (M)'],
+    ['terms.foundTitle', { count: 0 }, 'Encontrados (0)', 'Found (0)', 'Encontrados (0)'],
     ['terms.progress', { done: 2, total: 287, item: 'T' }, 'Pesquisando termos: tabela 2 de 287 (T)', 'Searching terms: table 2 of 287 (T)', 'Buscando términos: tabla 2 de 287 (T)'],
     ['terms.notFound', { count: 1 }, 'Não encontrados (1)', 'Not found (1)', 'No encontrados (1)'],
     ['terms.copyHits', {}, 'Copiar as linhas encontradas desta tabela', 'Copy the rows found in this table', 'Copiar las filas encontradas en esta tabla'],

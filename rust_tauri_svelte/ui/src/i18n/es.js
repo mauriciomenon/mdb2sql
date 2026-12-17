@@ -152,10 +152,11 @@ export default {
   'prefs.defaultDir': 'Carpeta predeterminada para abrir bases',
   'prefs.choose': 'Elegir...',
   'terms.summary':
-    '{found} de {total} {total|término encontrado|términos encontrados}: {rows} {rows|fila|filas} en {tables} {tables|tabla|tablas} ({mode})',
+    'Encontrados ({found} de {total} {total|término|términos}): {rows} {rows|fila|filas} en {tables} {tables|tabla|tablas} ({mode})',
   'terms.summaryIn':
-    '{found} de {total} {total|término encontrado|términos encontrados}: {rows} {rows|fila|filas} en {tables} {tables|tabla|tablas} (solo en {table}) ({mode})',
+    'Encontrados ({found} de {total} {total|término|términos}): {rows} {rows|fila|filas} en {tables} {tables|tabla|tablas} (solo en {table}) ({mode})',
   'terms.progress': 'Buscando términos: tabla {done} de {total} ({item})',
+  'terms.foundTitle': 'Encontrados ({count})',
   'terms.notFound': 'No encontrados ({count})',
   'terms.copyHits': 'Copiar las filas encontradas en esta tabla',
   'terms.copied': '{count} {count|fila copiada|filas copiadas}',

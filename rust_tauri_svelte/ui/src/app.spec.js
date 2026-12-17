@@ -1213,7 +1213,7 @@ test('a successful Advanced Search takes an old seen error off the status line',
   expect(statusText()).toBe('Error: disk on fire'); // visto: continua ate a proxima acao que da certo
   backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-  await waitFor(() => expect(document.getElementById('terms-summary')?.textContent).toMatch(/^1 of 1 term found/));
+  await waitFor(() => expect(document.getElementById('terms-summary')?.textContent).toMatch(/^Found \(1 of 1 term\)/));
   expect(statusText()).toBe('Loaded: t.duckdb (2 tables)');
 });
 
@@ -1320,7 +1320,7 @@ test('Advanced Search report: name of the database and the tab, a folder for CSV
   await fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
   await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'zz' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-  await waitFor(() => expect(document.querySelector('.terms-result h2')?.textContent).toMatch(/^0 of 1 term found/));
+  await waitFor(() => expect(document.querySelector('.terms-result h2')?.textContent).toMatch(/^Found \(0 of 1 term\)/));
   expect(document.querySelector('.found').textContent.trim()).toBe(''); // 1.5.3: a lista vazia, sem frase, como as outras 3
   await pick('File', 'Export');
   expect(menuItem('Advanced Search report').disabled).toBe(true);
@@ -2480,7 +2480,7 @@ test('Advanced Search: lines of the box, Enter on an option is OK, progress wind
   await fireEvent.click(progress.querySelector('.actions button'));
   expect(calls).toContainEqual(['cancel_terms', undefined]); // cancel_terms vai sem argumentos
   held.search_terms[0].resolve([{ ord: 0, table: 'ALPHA', count: 1 }]);
-  await waitFor(() => expect(document.getElementById('terms-summary')?.textContent).toMatch(/1 of 2 terms found/));
+  await waitFor(() => expect(document.getElementById('terms-summary')?.textContent).toMatch(/Found \(1 of 2 terms\)/));
   expect(statusText()).toBe('Loaded: t.duckdb (2 tables)'); // 1.5.3: a linha de status fica com o arquivo aberto, como Python, Go e Zig (o resumo so na aba)
   expect(progress.open).toBe(false);
 
@@ -2506,7 +2506,7 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
   expect([...document.querySelectorAll('.terms-tab [role="radio"]')].map((r) => r.textContent)).toEqual(['Exact', 'Contains']);
   await fireEvent.input(box, { target: { value: 'zz\na' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-  await waitFor(() => expect(document.getElementById('terms-summary').textContent.trim()).not.toBe('')); // the result is shown (the line is always there, 1.5.3)
+  await waitFor(() => expect(document.getElementById('terms-summary').textContent.trim()).toMatch(/^Found \(\d+ of /)); // the result is shown (the line is always there, 1.5.3)
   const tab = document.querySelector('.terms-tab');
   const order = [
     tab.querySelector('label.terms-label'),
@@ -2572,9 +2572,9 @@ test('Advanced Search: the pair by the label and Preferences... change one mode;
   expect(radios()).toEqual(['Exact true', 'Contains false']);
   await fireEvent.input(box, { target: { value: 'a' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-  await waitFor(() => expect(document.getElementById('terms-summary').textContent).toBe('1 of 1 term found: 1 row in 1 table (Exact)'));
+  await waitFor(() => expect(document.getElementById('terms-summary').textContent).toBe('Found (1 of 1 term): 1 row in 1 table (Exact)'));
   await fireEvent.click(within(mode).getByRole('radio', { name: 'Contains' })); // o resultado fica com o modo da pesquisa dele
-  expect([last('search_terms').whole, document.getElementById('terms-summary').textContent, document.querySelector('.terms-lines').textContent]).toEqual([true, '1 of 1 term found: 1 row in 1 table (Exact)', '1 input line · Contains · All tables']);
+  expect([last('search_terms').whole, document.getElementById('terms-summary').textContent, document.querySelector('.terms-lines').textContent]).toEqual([true, 'Found (1 of 1 term): 1 row in 1 table (Exact)', '1 input line · Contains · All tables']);
 });
 
 // dono 16/12 (pedido 102): a caixa vazia mostra a regra e 2 exemplos de cada modo em 3 colunas, o modo escolhido primeiro
@@ -2635,10 +2635,10 @@ test('the terms box: Enter searches once, Ctrl+Enter breaks the line at the curs
   expect(count('search_terms')).toBe(1);
   expect(last('search_terms').terms).toEqual(['a', 'b']);
   held.search_terms[0].resolve([{ ord: 0, table: 'ALPHA', count: 1 }]);
-  await waitFor(() => expect(document.getElementById('terms-summary').textContent.trim()).not.toBe('')); // the result is shown (the line is always there, 1.5.3)
+  await waitFor(() => expect(document.getElementById('terms-summary').textContent.trim()).toMatch(/^Found \(\d+ of /)); // the result is shown (the line is always there, 1.5.3)
   await fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
   expect(box.value).toBe('');
-  expect(document.getElementById('terms-summary').textContent.trim()).toBe(''); // the line stays, empty (1.5.3)
+  expect(document.getElementById('terms-summary').textContent.trim()).toBe('Found (0)'); // the line stays, with the title (1.5.3; owner 17/12)
   expect(screen.getByRole('button', { name: 'Clear' }).disabled).toBe(true);
   expect(count('cancel_terms')).toBe(0);
   await fireEvent.input(box, { target: { value: 'c' } });
@@ -2648,7 +2648,7 @@ test('the terms box: Enter searches once, Ctrl+Enter breaks the line at the curs
   expect(count('cancel_terms')).toBe(1);
   held.search_terms[1].resolve([{ ord: 0, table: 'ALPHA', count: 1 }]);
   await settle();
-  expect(document.getElementById('terms-summary').textContent.trim()).toBe(''); // the line stays, empty (1.5.3)
+  expect(document.getElementById('terms-summary').textContent.trim()).toBe('Found (0)'); // the line stays, with the title (1.5.3; owner 17/12)
 });
 
 // Preferencias (secao 22): as desta pesquisa comecam nos padroes gravados (Todas as tabelas; ignorar as duas); a do botao
@@ -2662,7 +2662,7 @@ test('Advanced Search preferences: saved defaults, this-search changes, and only
   await fireEvent.input(box, { target: { value: 'a\n\n-' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await waitFor(() => expect(last('search_terms')).toEqual({ terms: ['a', ''], ignore: { blank: false, dash: true }, whole: true, table: 'ALPHA' }));
-  await waitFor(() => expect(document.getElementById('terms-summary').textContent).toBe('1 of 2 terms found: 2 rows in 1 table (only in ALPHA) (Exact)'));
+  await waitFor(() => expect(document.getElementById('terms-summary').textContent).toBe('Found (1 of 2 terms): 2 rows in 1 table (only in ALPHA) (Exact)'));
   // o botao da aba: so esta execucao (nada gravado)
   const saves = count('save_setting');
   await fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
@@ -2671,7 +2671,7 @@ test('Advanced Search preferences: saved defaults, this-search changes, and only
   expect(count('save_setting')).toBe(saves);
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await waitFor(() => expect(last('search_terms').table).toBeNull());
-  await waitFor(() => expect(document.getElementById('terms-summary').textContent).toBe('1 of 2 terms found: 2 rows in 1 table (Exact)'));
+  await waitFor(() => expect(document.getElementById('terms-summary').textContent).toBe('Found (1 of 2 terms): 2 rows in 1 table (Exact)'));
   // Settings > Default search scope (aba Dados) nao muda a Pesquisa Avancada
   await pick('Settings', 'Default search scope', 'Current table');
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
@@ -2745,7 +2745,7 @@ test('Advanced Search: the first table comes chosen, Rows reloads it, a late pag
   await openPath('C:\\db\\u.duckdb');
   await waitFor(() => expect(screen.getByText(/rows 1 to 2 of 2/)).toBeTruthy());
   await termsTab();
-  expect(document.getElementById('terms-summary').textContent.trim()).toBe(''); // the line stays, empty (1.5.3)
+  expect(document.getElementById('terms-summary').textContent.trim()).toBe('Found (0)'); // the line stays, with the title (1.5.3; owner 17/12)
 });
 
 // revisao 1.4.1: Sair (Ctrl+Q) com a janela de progresso da Pesquisa Avancada cancela a pesquisa e sai sem perguntar

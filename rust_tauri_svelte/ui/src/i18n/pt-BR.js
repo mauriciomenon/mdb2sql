@@ -152,10 +152,11 @@ export default {
   'prefs.defaultDir': 'Pasta padrão para abrir bancos',
   'prefs.choose': 'Escolher...',
   'terms.summary':
-    '{found} de {total} {total|termo encontrado|termos encontrados}: {rows} {rows|linha|linhas} em {tables} {tables|tabela|tabelas} ({mode})',
+    'Encontrados ({found} de {total} {total|termo|termos}): {rows} {rows|linha|linhas} em {tables} {tables|tabela|tabelas} ({mode})',
   'terms.summaryIn':
-    '{found} de {total} {total|termo encontrado|termos encontrados}: {rows} {rows|linha|linhas} em {tables} {tables|tabela|tabelas} (só em {table}) ({mode})',
+    'Encontrados ({found} de {total} {total|termo|termos}): {rows} {rows|linha|linhas} em {tables} {tables|tabela|tabelas} (só em {table}) ({mode})',
   'terms.progress': 'Pesquisando termos: tabela {done} de {total} ({item})',
+  'terms.foundTitle': 'Encontrados ({count})',
   'terms.notFound': 'Não encontrados ({count})',
   'terms.copyHits': 'Copiar as linhas encontradas desta tabela',
   'terms.copied': '{count} {count|linha copiada|linhas copiadas}',

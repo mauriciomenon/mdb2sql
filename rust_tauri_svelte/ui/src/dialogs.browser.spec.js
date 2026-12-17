@@ -256,11 +256,13 @@ test('the 3 boxes of the Advanced Search have the same height, 80 px at least', 
   await frame();
   const h = ['.terms-tab > .terms-box', '.terms-found', '.not-found textarea'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().height)); // a caixa dos termos com as regras dela (dono 16/12)
   expect([Math.max(...h) - Math.min(...h) <= 1, Math.min(...h) >= 80]).toEqual([true, true]);
-  // dono 13/12: antes de pesquisar a lista e a grade aparecem vazias, com a moldura, como as outras duas caixas
+  // dono 13/12: antes de pesquisar a lista e a grade aparecem vazias; dono 17/12: as duas numa moldura so, a borda da
+  // caixa dos termos e dos nao encontrados (#8690a0, 4 px nos cantos), e a linha tenue (--border) entre elas
   const frames = ['.terms-found .found', '.terms-found .grid-frame'].map((s) => document.querySelector(s));
-  expect(frames.map((f) => f && [getComputedStyle(f).borderTopWidth, Math.round(f.getBoundingClientRect().height) === h[1]])).toEqual([['1px', true], ['1px', true]]);
-  const [list, grid] = frames.map((f) => f.getBoundingClientRect()); // a lista com 220 px e 8 ate a grade, as 4 (1.5.3)
-  expect([Math.round(list.width), Math.round(grid.left - list.right)]).toEqual([220, 8]);
+  const edge = (s) => getComputedStyle(document.querySelector(s)); const border = (st) => [st.borderTopWidth, st.borderTopColor, st.borderTopLeftRadius];
+  expect([['.terms-found', '#terms-text', '.not-found textarea'].map((s) => border(edge(s))), frames.map((f) => f && [getComputedStyle(f).borderTopWidth, Math.round(f.getBoundingClientRect().height) === h[1] - 2]), [getComputedStyle(frames[0]).borderRightWidth, getComputedStyle(frames[0]).borderRightColor]]).toEqual([Array(3).fill(['1px', 'rgb(134, 144, 160)', '4px']), [['0px', true], ['0px', true]], ['1px', 'rgb(213, 217, 224)']]);
+  const [list, grid] = frames.map((f) => f.getBoundingClientRect()); // a lista com 220 px (com a linha), a grade colada nela
+  expect([Math.round(list.width), Math.round(grid.left - list.right), document.getElementById('terms-summary').textContent]).toEqual([220, 0, 'Found (0)']);
   // a lista de tabelas com 262 px a 16 px da borda e o conteudo 16 px depois, as 4 (1.5.3; aqui eram 24)
   const [nav, terms] = ['nav .table-list', '#terms-text'].map((s) => document.querySelector(s).getBoundingClientRect());
   expect([nav.left, nav.width, terms.left - nav.right].map(Math.round)).toEqual([16, 262, 16]);

@@ -395,7 +395,8 @@ test('structure caps: source total, test total and the two main files', () => {
   // e a padronizacao de 16/12 22h3x (a linha do modo quebrando so entre os itens, ◀ ▶ sem pular linhas
   // logo depois de um resize, a linha so de acento: 40 no teste do Edge, 21 no app.spec.js, 8 no grid.test.js e estas 2 linhas)
   // e a caixa do andamento de um tamanho so (dono 17/12: 25 nos testes, o teste do Edge, os eventos guardados, e esta linha)
-  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 };
+  // e a lista e a grade da Pesquisa Avancada numa moldura so, com o titulo Encontrados (dono 17/12: 3 nos testes e esta linha)
+  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;
