@@ -12,6 +12,6 @@ $date = $now.ToString('yyyy-MM-dd')
 $time = $now.ToString('yyyy-MM-ddTHH:mm')  # ao lado do nome no Sobre (dono 15/12)
 "Build $number ($date) commit $commit"
 
-& $zig build install onefile -Doptimize=ReleaseSafe "-Dbuild_number=$number" "-Dbuild_date=$date" "-Dbuild_time=$time" "-Dcommit=$commit"
+& $zig build install onefile -Doptimize=ReleaseSafe "-Dbuild_number=$number" "-Dbuild_time=$time" "-Dcommit=$commit"
 if ($LASTEXITCODE) { throw "zig build falhou ($LASTEXITCODE)" }
 Get-ChildItem zig-out\bin, zig-out\onefile -File | Select-Object Name, Length, LastWriteTime

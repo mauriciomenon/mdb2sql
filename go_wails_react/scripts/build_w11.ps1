@@ -28,6 +28,6 @@ $buildTime = $now.ToString('yyyy-MM-ddTHH:mm')  # ao lado do nome no Sobre (dono
 "build $buildNumber, commit $buildCommit ($buildDate)"
 
 # -trimpath tira do exe os caminhos da maquina de build (pasta do usuario, cache de modulos); -nsis gera o instalador
-wails build -clean -trimpath -nsis -ldflags "-X main.buildNumber=$buildNumber -X main.buildCommit=$buildCommit -X main.buildDate=$buildDate -X main.buildTime=$buildTime"
+wails build -clean -trimpath -nsis -ldflags "-X main.buildNumber=$buildNumber -X main.buildCommit=$buildCommit -X main.buildTime=$buildTime"
 if ($LASTEXITCODE) { throw "wails build falhou ($LASTEXITCODE)" }
 Get-Item build\bin\mdb2sql.exe, build\bin\mdb2sql-amd64-installer.exe | Select-Object Name, Length, LastWriteTime

@@ -62,7 +62,6 @@ type Bootstrap = {
 export type AppInfo = {
   version: string;
   commit?: string; // full commit hash of the build; "" = not an official build ("dev")
-  buildDate?: string;
   buildTime?: string; // "2026-12-15T14:33", beside the name in the About; "" outside the official build
   go: string;
   wails: string;

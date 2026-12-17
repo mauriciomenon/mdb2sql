@@ -25,8 +25,8 @@ machine, so the Debian package is kept.
 ## For developers
 
 Version: `wails.json` -> `info.productVersion` is the single source (About, exe resource, `.deb`). The full commit
-(`git rev-parse HEAD`), the build date and, since 1.5.4, the build time to the minute come from one clock read in
-`scripts/build_w11.ps1` and `scripts/build_debian.sh`, are set with `-ldflags -X` (`buildCommit`, `buildDate`,
+(`git rev-parse HEAD`) and, since 1.5.4, the build time to the minute come from one clock read in
+`scripts/build_w11.ps1` and `scripts/build_debian.sh`, are set with `-ldflags -X` (`buildCommit`,
 `buildTime` in `app.go`) and shown in About as "MDB2SQL (Go) - <YYYY-MM-DDTHH:MM>" and
 "Version 1.5.5 - commit <40 digits>" (`aboutLines` in `frontend/src/logic.ts`); outside them About
 shows "Version 1.5.5 - dev" and no time. About has the

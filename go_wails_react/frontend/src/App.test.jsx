@@ -641,7 +641,7 @@ describe('App IPC flow', () => {
   it('shows Help > About with the lines of the 4 versions and the two links opened in the browser', async () => {
     const commit = '0123456789abcdef0123456789abcdef01234567';
     const GetAppInfo = vi.fn(async () => ({
-      version: '1.3.0', commit, buildDate: '2026-11-26', buildTime: '2026-11-26T14:33', go: '1.26.11', wails: 'v2.13.0', webview: 'WebView2 158.0.4370.33', duckdb: 'v2.0.0', sqlite: '3.38.1', mdbtools: 'mdbtools 1.0.1',
+      version: '1.3.0', commit, buildTime: '2026-11-26T14:33', go: '1.26.11', wails: 'v2.13.0', webview: 'WebView2 158.0.4370.33', duckdb: 'v2.0.0', sqlite: '3.38.1', mdbtools: 'mdbtools 1.0.1',
     }));
     const BrowserOpenURL = vi.fn();
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetAppInfo } } }, runtime: { BrowserOpenURL } });
@@ -3689,7 +3689,7 @@ describe('language catalogs', () => {
         SearchTerms: vi.fn(() => terms.promise),
         TermRows: vi.fn(async () => ({ columns: ['ID', 'NAME'], rows, more: false })),
         ExportSchema: vi.fn(() => exporting.promise),
-        GetAppInfo: vi.fn(async () => ({ version: '1.5.0', commit: 'c0ffee', buildDate: '2026-11-30', go: '1.26', wails: 'v2.13.0', duckdb: 'v1.4.1', sqlite: '3.50', webview: 'WebView2 142' })),
+        GetAppInfo: vi.fn(async () => ({ version: '1.5.0', commit: 'c0ffee', go: '1.26', wails: 'v2.13.0', duckdb: 'v1.4.1', sqlite: '3.50', webview: 'WebView2 142' })),
       };
       const ClipboardSetText = vi.fn(async () => true);
       global.window = Object.assign(window, { go: { main: { App: api } }, runtime: { EventsOn, ClipboardSetText } });

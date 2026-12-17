@@ -39,14 +39,14 @@ def app_title() -> str:
     return f"{APP_NAME} {app_version()} - {STACK}"
 
 
-def build_stamp() -> tuple[str, str, str] | None:
-    """(commit de 40 digitos, AAAA-MM-DD do build, AAAA-MM-DDTHH:MM do build; '' num BUILD de antes da 1.5.4) no exe;
-    None fora dele (ou com um BUILD de outro formato)."""
+def build_stamp() -> tuple[str, str] | None:
+    """(commit de 40 digitos, AAAA-MM-DDTHH:MM do build; '' num BUILD de antes da 1.5.4) no exe; None fora dele (ou com
+    um BUILD de outro formato). O BUILD traz tambem a data (AAAA-MM-DD, o 2o campo), que o Sobre nao mostra (dono 16/12)."""
     bundle = _bundle()
     if bundle and (bundle / "BUILD").is_file():
         parts = (bundle / "BUILD").read_text(encoding="utf-8").split()
         if len(parts) in (2, 3) and re.fullmatch(r"[0-9a-f]{40}", parts[0]):
-            return parts[0], parts[1], parts[2] if len(parts) == 3 else ""
+            return parts[0], parts[2] if len(parts) == 3 else ""
     return None
 
 
@@ -69,7 +69,7 @@ def about_lines() -> list[str]:
         tools.append(f"mdbtools {mdbtools_version()}")
     return [
         # dono 15/12: a hora do build ao lado do nome, para saber qual exe abriu (as 4 iguais)
-        f"MDB2SQL ({STACK})" + (f" - {stamp[2]}" if stamp and stamp[2] else ""),
+        f"MDB2SQL ({STACK})" + (f" - {stamp[1]}" if stamp and stamp[1] else ""),
         version,
         f"Python {platform.python_version()}, PyQt6 {PYQT_VERSION_STR} (Qt {qVersion()})",
         tr("about.tools", tools=", ".join(tools)),

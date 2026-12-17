@@ -10,10 +10,8 @@ $env:RUSTFLAGS = "--remap-path-prefix=$HOME=~ --remap-path-prefix=$Root=."
 $env:CFLAGS = "/d1trimfile:$Root\"
 $env:CXXFLAGS = "/d1trimfile:$Root\"
 
-# commit (hash completo) e data do build (local) no dialogo Sobre (build.rs), como Go, Python e Zig (revisao 16/12:
-# era a data do commit); o mesmo valor no build e no teste do mesmo dia evita recompilar
+# commit (hash completo) no dialogo Sobre (build.rs), como Go, Python e Zig; o mesmo valor no build e no teste evita recompilar
 $env:MDB2SQL_COMMIT = (git rev-parse HEAD)
-$env:MDB2SQL_BUILD_DATE = Get-Date -Format 'yyyy-MM-dd'
 
 # no maximo 4 nucleos em todo build e teste (cargo e o C++ do DuckDB pelo jobserver do cargo): a maquina continua usavel
 $env:CARGO_BUILD_JOBS = '4'

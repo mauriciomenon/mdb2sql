@@ -103,7 +103,7 @@ build_date=${build_time%%T*}  # a mesma leitura do relogio: perto da meia-noite,
 echo "Source: $source_id  versao $version  build $build_number ($build_date)  $(go version)"
 
 # webkit2_41: Debian 13 has only WebKitGTK 4.1
-wails build -clean -trimpath -tags webkit2_41 -ldflags "-X main.buildNumber=$build_number -X main.buildCommit=$build_commit -X main.buildDate=$build_date -X main.buildTime=$build_time" ||
+wails build -clean -trimpath -tags webkit2_41 -ldflags "-X main.buildNumber=$build_number -X main.buildCommit=$build_commit -X main.buildTime=$build_time" ||
     fail 1 "wails build falhou"
 built=$root/build/bin/mdb2sql
 go test -tags webkit2_41 ./... || fail 1 "go test falhou"

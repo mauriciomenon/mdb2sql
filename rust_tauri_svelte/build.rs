@@ -14,12 +14,11 @@ fn main() {
     let version = text.split_whitespace().nth(1).unwrap_or("unknown");
     println!("cargo:rustc-env=RUSTC_VERSION={version}");
 
-    // commit (hash completo) e data do build para o Sobre, gravados pelos scripts de build (secao 18 b: "commit <hash> -
-    // <AAAA-MM-DD>"); fora do build oficial: "dev"
+    // commit (hash completo) para o Sobre, gravado pelos scripts de build (secao 18 b: "commit <hash>"; dono 16/12: a data
+    // e a hora so ao lado do nome, BUILD_TIME); fora do build oficial: "dev"
     println!("cargo:rerun-if-env-changed=MDB2SQL_COMMIT");
-    println!("cargo:rerun-if-env-changed=MDB2SQL_BUILD_DATE");
-    let label = match (std::env::var("MDB2SQL_COMMIT"), std::env::var("MDB2SQL_BUILD_DATE")) {
-        (Ok(c), Ok(d)) if c.len() == 40 && !d.is_empty() => format!("commit {c}"), // dono 16/12: a data so ao lado do nome (BUILD_TIME)
+    let label = match std::env::var("MDB2SQL_COMMIT") {
+        Ok(c) if c.len() == 40 => format!("commit {c}"),
         _ => "dev".to_string(),
     };
     println!("cargo:rustc-env=BUILD_LABEL={label}");

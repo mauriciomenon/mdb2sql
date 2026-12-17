@@ -44,7 +44,7 @@ for try in 1 2 3; do
     sleep 5
 done
 "$zig" build test --summary all || fail 1 "testes falharam"
-"$zig" build install -Doptimize=ReleaseSafe -Dstrip=true "-Dbuild_number=$number" "-Dbuild_date=$date" "-Dbuild_time=$time" "-Dcommit=$commit" || fail 1 "zig build falhou"
+"$zig" build install -Doptimize=ReleaseSafe -Dstrip=true "-Dbuild_number=$number" "-Dbuild_time=$time" "-Dcommit=$commit" || fail 1 "zig build falhou"
 bin=$root/zig-out/bin
 
 # Varredura de dado pessoal: nenhuma pasta do usuario nem /<usuario>/ nos binarios

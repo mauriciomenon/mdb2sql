@@ -124,7 +124,6 @@ export namespace main {
 	export class AppInfo {
 	    version: string;
 	    commit: string;
-	    buildDate: string;
 	    buildTime: string;
 	    go: string;
 	    wails: string;
@@ -141,7 +140,6 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.version = source["version"];
 	        this.commit = source["commit"];
-	        this.buildDate = source["buildDate"];
 	        this.buildTime = source["buildTime"];
 	        this.go = source["go"];
 	        this.wails = source["wails"];

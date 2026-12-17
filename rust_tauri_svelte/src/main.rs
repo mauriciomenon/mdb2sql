@@ -617,7 +617,7 @@ const WEBVIEW: &str = if cfg!(windows) { "WebView2" } else if cfg!(target_os = "
 #[derive(Serialize)]
 struct About {
     version: &'static str,
-    // "commit <hash de 40 digitos> - <AAAA-MM-DD>" no build oficial, "dev" fora dele
+    // "commit <hash de 40 digitos>" no build oficial, "dev" fora dele
     build: &'static str,
     // "AAAA-MM-DDTHH:MM" do build oficial, ao lado do nome no Sobre (dono 15/12); "" fora dele
     built: &'static str,

@@ -28,12 +28,11 @@ import (
 //go:embed wails.json
 var wailsJSON []byte
 
-// Numero (pasta de cache), commit completo e data do build, gravados por scripts\build_w11.ps1 (-ldflags -X); vazios
+// Numero (pasta de cache), commit completo e hora do build, gravados por scripts\build_w11.ps1 (-ldflags -X); vazios
 // fora do build: o Sobre diz "dev"
 var (
 	buildNumber string
 	buildCommit string
-	buildDate   string
 	buildTime   string // AAAA-MM-DDTHH:MM do build, ao lado do nome no Sobre (dono 15/12)
 )
 
@@ -78,7 +77,6 @@ type App struct {
 type AppInfo struct {
 	Version   string `json:"version"`
 	Commit    string `json:"commit"` // full commit hash of the build; "" = not an official build ("dev")
-	BuildDate string `json:"buildDate"`
 	BuildTime string `json:"buildTime"` // "2026-12-15T14:33" beside the name in the About; "" outside the official build
 	Go        string `json:"go"`
 	Wails     string `json:"wails"`
@@ -123,7 +121,6 @@ func (a *App) GetAppInfo() AppInfo {
 	return AppInfo{
 		Version:   productVersion(),
 		Commit:    buildCommit,
-		BuildDate: buildDate,
 		BuildTime: buildTime,
 		Go:        strings.TrimPrefix(goruntime.Version(), "go"),
 		Wails:     wailsVersion(),

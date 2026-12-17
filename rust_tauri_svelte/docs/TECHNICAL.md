@@ -87,10 +87,10 @@ Stack: Rust 1.99.1, tauri 2.12 (tauri-cli 2.12.4, tauri-plugin-dialog 2.8, tauri
 ## Versao
 
 A fonte unica e `version` em `Cargo.toml`; `ui/package.json` repete o numero e o `cargo test` confere. O commit
-(`git rev-parse HEAD`, `MDB2SQL_COMMIT`) e a data local do build (`MDB2SQL_BUILD_DATE`) entram no About pelo build
+(`git rev-parse HEAD`, `MDB2SQL_COMMIT`) entra no About pelo build
 oficial ("Versao 1.5.5 - commit <40 digitos>", `BUILD_LABEL` em `build.rs`); fora dele, "dev". Desde
 1.5.4 a hora do build ate o minuto (`MDB2SQL_BUILD_TIME`, `BUILD_TIME`) vai ao lado do nome ("MDB2SQL (Rust) -
-AAAA-MM-DDTHH:MM"); a data e a hora saem de uma leitura do relogio (`scripts/build_w11.ps1`, `scripts/build_debian.sh`).
+AAAA-MM-DDTHH:MM"; `scripts/build_w11.ps1`, `scripts/build_debian.sh`).
 Historico: [CHANGELOG.md](CHANGELOG.md).
 
 ## Interface
