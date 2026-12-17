@@ -414,7 +414,7 @@
 /* --col-w (set in App.tsx from the longest name) is the minimum cell, never wider than the list; at most 6 per row */
 .col-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--col-w, 150px), calc((100% - 5 * 12px) / 6))), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--col-w, 160px), calc((100% - 5 * 12px) / 6))), 1fr));
   align-content: start;
   flex: 1 1 auto;
   gap: 2px 12px;

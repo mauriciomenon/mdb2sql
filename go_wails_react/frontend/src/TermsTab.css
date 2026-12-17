@@ -57,7 +57,7 @@
   min-width: max-content;
 }
 
-/* each mode in a frame of the faint grid line: its rule on one line, then the examples (term | finds | does not find)
+/* each mode, no frame (owner 17/12): its rule on one line, then the examples (term | finds | does not find)
    in aligned columns; a narrow window cuts an example before the padding of the frame, never the frame */
 .terms-rule {
   display: grid;

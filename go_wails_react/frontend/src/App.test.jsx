@@ -2566,6 +2566,13 @@ describe('App IPC flow', () => {
     const pages = () => ['Previous page', 'Next page'].map((name) => screen.getByRole('button', { name }).disabled);
     expect(pages()).toEqual([true, false]);
     fireEvent.click(screen.getAllByRole('checkbox', { name: 'Mark rows' })[0]);
+    // the marked row on top of every page (as Python, Rust and Zig): page 2 starts with n1, then its own rows
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await screen.findByText('n101');
+    const names = () => [...document.querySelectorAll('.table-container tbody tr')].map((tr) => [...tr.querySelectorAll('td')].at(-1).textContent);
+    await waitFor(() => expect(names().slice(0, 2)).toEqual(['n1', 'n101']));
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));
+    await screen.findByText('n100');
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Only marked' }));
     expect(pages()).toEqual([true, true]);
     fireEvent.click(screen.getByText(tables[1]));
