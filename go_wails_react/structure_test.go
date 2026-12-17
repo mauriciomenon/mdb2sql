@@ -45,7 +45,8 @@ func TestStructureCaps(t *testing.T) {
 	// owner 17/12 10h30: source +31, the progress box at one size (the invisible widest text, its min and max); tests +25;
 	// 11h: source +1, the wait of the status bar in the mark color; tests +1, this line
 	// 11h30: source +11, the found list and grid in one frame and the title Found (N); tests +3, the frame in Edge, this line
-	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3}
+	// 12h30: source +2, a third example a mode (U9A, U9); tests +3, its check in the engine and this line
+	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11 + 2, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3 + 3}
 	caps := map[string]int{}
 	for key, n := range base {
 		caps[key] = n*103/100 + more[key]
