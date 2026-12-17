@@ -270,7 +270,7 @@
   "converted.title": "Database not saved",
   "exit.text": "Save the converted SQLite of {name} before exiting?",
   "about.title": "About mdb2sql",
-  "about.version": "Version {version} - commit {commit} - {date}",
+  "about.version": "Version {version} - commit {commit}",
   "about.version_dev": "Version {version} - dev",
   "about.tools": "Tools: {tools}",
   "about.odbc": "ODBC driver support, if installed.",

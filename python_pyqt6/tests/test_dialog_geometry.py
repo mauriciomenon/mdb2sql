@@ -249,6 +249,33 @@ def test_rows_box_is_as_high_as_its_neighbours_and_grids_do_not_stretch_the_last
         QApplication.setStyle(style)
 
 
+def test_search_line_gaps_about_steps_and_mode_line_breaks_as_rust(qtbot, real_font) -> None:
+    # padronizar 16/12 (ALVOS 21, 25 e 15, como o Rust), na letra do exe: 12 px entre os itens da linha da busca e 6 entre
+    # as linhas que quebram; o Sobre com o passo de 24 px e 20 px do texto ao Fechar; o modo so quebra depois do "·"
+    font = QApplication.font()
+    font.setPointSizeF(10.5)
+    QApplication.setFont(font)
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    win.stack.setCurrentWidget(win.tabs)
+    QApplication.processEvents()
+    pair, rows = win.scope_buttons[0].parentWidget(), win.limit_combo.parentWidget()
+    edges = [(w.x(), w.geometry().right()) for w in (win.search_edit, pair, rows, win.columns_button)]
+    assert [b[0] - a[1] - 1 for a, b in zip(edges, edges[1:])] == [12, 12, 12]
+    win.resize(704, 761)
+    QApplication.processEvents()
+    assert pair.y() - win.search_edit.geometry().bottom() - 1 == 6
+    about = AboutDialog(win)
+    qtbot.addWidget(about)
+    about.show()
+    QApplication.processEvents()
+    ys, close = [label.y() for label in about.lines + about.links], about.findChild(QPushButton)
+    assert ({b - a for a, b in zip(ys, ys[1:])}, close.mapTo(about, QPoint(0, 0)).y() - about.links[0].geometry().bottom() - 1) == ({24}, 20)
+    shown = QLabel.text(win.terms_count)  # o texto como o Qt o quebra: so o espaco depois do "·" quebra a linha
+    assert win.terms_count.text() == "0 input lines · Exact · All tables" and {shown[n - 1] for n, c in enumerate(shown) if c == " "} == {"·"}
+
+
 BOXES = {"exit": lambda w: w.exit_box(Path("db.accdb")), "running": lambda w: w.export_running_box("x.csv"),
          "found": lambda w: w.found_rows_box(3)[0], "overwrite": lambda w: w.overwrite_box(2),
          "preferences": lambda w: Preferences({"theme": "system", "language": "en", "scope": "all", "show_null": False,

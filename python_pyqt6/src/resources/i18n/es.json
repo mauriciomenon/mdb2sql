@@ -270,7 +270,7 @@
   "converted.title": "Base de datos no guardada",
   "exit.text": "¿Guardar el SQLite convertido de {name} antes de salir?",
   "about.title": "Acerca de mdb2sql",
-  "about.version": "Versión {version} - commit {commit} - {date}",
+  "about.version": "Versión {version} - commit {commit}",
   "about.version_dev": "Versión {version} - dev",
   "about.tools": "Herramientas: {tools}",
   "about.odbc": "Soporte del controlador ODBC, si está instalado.",

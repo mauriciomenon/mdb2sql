@@ -29,6 +29,9 @@ from ui.widgets import BreakableLabel, FaintLine, breakable, selectable
 # decisao 15 (01/12, igual nas 4): texto, campo e botao a pelo menos 20 px das bordas de todo dialogo; os botoes no
 # canto de baixo a direita a exatamente 20 px, com 8 px entre eles
 MARGIN, GAP = 20, 8
+# Sobre (padronizar 16/12, "do tamanho do Rust"): entre as linhas (a de 19 px + 5: o passo de 23-24 e a altura do Rust) e do
+# texto ao Fechar (os 4 + 16 do Rust)
+ABOUT_GAPS = (5, 20)
 # preferencias da Pesquisa Avancada (BRIEF 22): comparacao, onde pesquisar e as linhas que nao viram termo
 TERMS_DEFAULTS = {"match": "whole", "scope": "all", "ignore_blank": True, "ignore_dash": True}
 # pedido 102 (dono 16/12; as 14h: dois ou mais em encontra e em nao encontra): os exemplos da dica da caixa vazia e do
@@ -295,7 +298,7 @@ class AboutDialog(QDialog):
         # selecionaveis para copiar o commit
         self.lines: list[QLabel] = []
         text = QVBoxLayout()
-        text.setSpacing(6)
+        text.setSpacing(ABOUT_GAPS[0])
         for line in about_lines():
             label = QLabel(line)
             label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -321,7 +324,7 @@ class AboutDialog(QDialog):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
-        layout.setSpacing(14)
+        layout.setSpacing(ABOUT_GAPS[1])
         layout.addLayout(top)
         layout.addWidget(buttons)
         _focus_default(self)

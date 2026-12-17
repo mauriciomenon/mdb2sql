@@ -86,6 +86,22 @@ def test_contains_lists_the_cells_only_with_the_empty_term() -> None:
 
 
 @pytest.mark.parametrize("contains", [False, True])
+def test_a_lone_accent_line_is_not_the_blank_line_repeated(tmp_path: Path, contains: bool) -> None:
+    # robos do PR 35 (C, as 4): a linha so com um acento solto (U+0301) e a linha em branco tinham a mesma chave (o fold
+    # das duas e ""): a em branco saia como repetida e o termo vazio nao achava as celulas vazias; e a quebra do fim: so a
+    # ultima sai, como Go e Rust (o $ do re.sub tirava as duas e a linha em branco sumia)
+    assert term_lines("a\n\n") == ["a", ""]
+    assert parse_terms("\u0301\n\n", ignore_blank=False) == (["\u0301", ""], 0)
+    path = tmp_path / "accent.duckdb"
+    with duckdb.connect(str(path)) as conn:
+        conn.execute("CREATE TABLE t (id INTEGER, txt VARCHAR)")
+        conn.execute("INSERT INTO t VALUES (1, ''), (2, 'x')")
+    with DBManager(str(path)) as manager:
+        result = search_terms(manager, parse_terms("\u0301\n\n", ignore_blank=False)[0], contains, ["t"], _noop)
+        assert [r["id"] for r in manager.fetch_rows(*table_hits(result, "t"))] == [1]
+
+
+@pytest.mark.parametrize("contains", [False, True])
 def test_empty_and_dash_terms_find_empty_and_dash_cells(tmp_path: Path, contains: bool) -> None:
     # o termo vazio acha a celula vazia (sem espacos nas pontas), nunca toda linha, nos 2 modos; "-" e termo comum
     path = tmp_path / "blank.duckdb"

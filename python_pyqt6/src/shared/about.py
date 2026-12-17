@@ -62,7 +62,7 @@ def mdbtools_version() -> str:
 def about_lines() -> list[str]:
     """As linhas do Sobre, nesta ordem, so texto tecnico (os links vem depois, numa linha propria)."""
     stamp = build_stamp()
-    version = (tr("about.version", version=app_version(), commit=stamp[0], date=stamp[1]) if stamp
+    version = (tr("about.version", version=app_version(), commit=stamp[0]) if stamp  # dono 16/12: a data so ao lado do nome
                else tr("about.version_dev", version=app_version()))
     tools = [f"SQLite {sqlite3.sqlite_version}", f"DuckDB {duckdb.__version__}"]
     if mdbtools_version():  # o mdbtools vai no pacote; rodando do codigo sem .tools nao ha versao a mostrar

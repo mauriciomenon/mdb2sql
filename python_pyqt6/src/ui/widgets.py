@@ -98,6 +98,24 @@ class BreakableLabel(QLabel):
         QApplication.clipboard().setText(self.selectedText().replace(ZWSP, ""))
 
 
+NBSP = "\u00a0"  # espaco que nao quebra a linha
+
+
+class ItemsLabel(BreakableLabel):
+    """Itens separados por " · " ("0 linhas de entrada · Exato · Todas as tabelas") que quebram a linha so entre eles,
+    depois do "·", nunca com o "·" no comeco da linha (padronizar 16/12, ALVOS 15): os outros espacos nao quebram;
+    text() e o Ctrl+C devolvem o texto com os espacos normais."""
+
+    def setText(self, text: str) -> None:  # noqa: N802 (Qt)
+        super().setText(text.replace(" ", NBSP).replace(f"{NBSP}·{NBSP}", f"{NBSP}· "))
+
+    def text(self) -> str:
+        return super().text().replace(NBSP, " ")
+
+    def selectedText(self) -> str:  # noqa: N802 (Qt)
+        return super().selectedText().replace(NBSP, " ")
+
+
 class FitLabel(BreakableLabel):
     """Quebra na janela estreita (palavra longa: em qualquer letra) e tem a largura do texto; setas logo ao lado."""
 
@@ -150,10 +168,11 @@ class FlowLayout(QLayout):
     """Itens lado a lado; o que nao cabe vai para a linha de baixo. A sobra de cada linha vai para os itens que
     esticam na horizontal (campo de busca), que nunca ficam menores que a largura minima deles."""
 
-    def __init__(self, parent: QWidget | None = None, spacing: int = 6) -> None:
+    def __init__(self, parent: QWidget | None = None, spacing: int = 6, line_spacing: int | None = None) -> None:
         super().__init__(parent)
         self._items: list[QLayoutItem] = []
         self.setSpacing(spacing)
+        self.line_spacing = spacing if line_spacing is None else line_spacing  # entre as linhas que quebram
         self.setContentsMargins(0, 0, 0, 0)
 
     def addItem(self, item: QLayoutItem) -> None:  # noqa: N802 (Qt)
@@ -240,8 +259,8 @@ class FlowLayout(QLayout):
                     item_height = min(height, item.sizeHint().height())
                     item.setGeometry(QRect(QPoint(x, y + (height - item_height) // 2), QSize(width, item_height)))
                     x += width + spacing
-            y += height + spacing
-        return y - spacing - rect.y() + margins.bottom() if y > area.y() else margins.top() + margins.bottom()
+            y += height + self.line_spacing
+        return y - self.line_spacing - rect.y() + margins.bottom() if y > area.y() else margins.top() + margins.bottom()
 
 
 def faint(palette: QPalette) -> QColor:

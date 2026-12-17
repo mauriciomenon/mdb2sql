@@ -20,7 +20,7 @@ from ui.dialogs import SearchHelp, TermsPreferences, emphasize, examples
 from ui.preferences import MATCHES
 from ui.table_model import TableModel
 from ui.top_bar import CONTROL_HEIGHT
-from ui.widgets import FaintLine, FlowLayout, HelpButton, faint, segmented
+from ui.widgets import FaintLine, FlowLayout, HelpButton, ItemsLabel, faint, segmented
 
 # dono 13/12: pesquisa (termos), achou (resultado) e nao achou dividem a altura da aba em partes iguais, crescem e
 # encolhem juntas com a janela e cada uma para em 80 px (abaixo disso a aba rola), as 4
@@ -180,7 +180,7 @@ class TermsTab:
         # botoes do mesmo tamanho (_size_buttons); em destaque so Pesquisar, Salvar e o Copiar dos nao encontrados
         self.terms_clear_button = self._button("terms.clear", lambda: (self.terms_edit.clear(), self._clear_terms()))
         self.terms_run_button = self._button("terms.search_button", self.run_terms, main=True)
-        self.terms_count = QLabel()
+        self.terms_count = ItemsLabel()  # padronizar 16/12 (ALVOS 15): quebra so entre os itens, sem "·" no comeco da linha
         self.terms_count.setWordWrap(True)  # com o modo ativo ao lado, na janela estreita quebra em vez de empurrar
         for action in (*self.match_actions.values(), *self.terms_scope_actions.values()):
             action.toggled.connect(lambda _on: self._count_terms())  # o modo ativo ao lado da contagem

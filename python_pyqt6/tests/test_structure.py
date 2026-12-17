@@ -20,7 +20,9 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # pergunta ao sair "Banco nao salvo" numa linha com nome longo nos 3 idiomas (dono 16/12 16h30): testes +29, com esta linha
 # cubic no PR 35 (16/12 20h): src +8 (dica da busca no clique, Ajustar a janela depois de uma carga que falha, a pagina
 # da tela so para a tabela dela, o divisor do SQL que nao some), testes +5 (a dica no clique, 3, e estas 2 linhas)
-MORE = {"src": 239 + 61 + 4 + 8, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5}
+# padronizar 16/12 (robos do PR 35 A e C; ALVOS 15, 21 e 25): src +30 (o passo de ◀ ▶, o termo so de acentos e a quebra do
+# fim, ItemsLabel, os vaos da linha da busca, o Sobre), testes +76 (o de A com o ◀, o de C, o das linhas e estas 2 linhas)
+MORE = {"src": 239 + 61 + 4 + 8 + 30, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 

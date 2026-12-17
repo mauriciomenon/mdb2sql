@@ -63,6 +63,7 @@ class DataTab:
 
     _sort_asked: tuple[str, bool] | None = None  # a ordem do ultimo pedido de tabela (_start_table_worker)
     _rows_asked = loaded_rows = DEFAULT_ROWS  # a escolha de Linhas do ultimo pedido de tabela e a das linhas da grade
+    _page_asked = loaded_page = DEFAULT_ROWS  # as linhas pedidas no ultimo pedido e as da pagina da tela (o passo de ◀ ▶)
 
     def _create_data_grid(self) -> None:
         self.table_model = TableModel(self, markable=True)
@@ -117,8 +118,8 @@ class DataTab:
         for widget in (self.search_edit, *self.scope_buttons, self.columns_button):
             widget.setFixedHeight(CONTROL_HEIGHT)
         # janela estreita (720 px) igual ao Go: a barra quebra a linha, nada cortado nem escondido; o campo de busca
-        # estica (sem maximo) e nunca fica menor que 160 px
-        bar = FlowLayout()
+        # estica (sem maximo) e nunca fica menor que 160 px; padronizar 16/12 (Rust): os vaos do .table-bar (theme.BAR_GAPS)
+        bar = FlowLayout(spacing=theme.BAR_GAPS[0], line_spacing=theme.BAR_GAPS[1])
         bar.setContentsMargins(0, 4, 0, 0)
         bar.addWidget(self.search_edit)
         bar.addWidget(scope)
@@ -228,7 +229,10 @@ class DataTab:
         item = self.table_list.currentItem()
         if item is None or self.loaded_table is None:
             return
-        self.page_offset = max(0, self.loaded_offset + step * self._page_rows(self.data_table))
+        # logo depois de outra altura em Ajustar a janela (antes da recarga de 150 ms) o passo pulava linhas (robos do PR 35, A,
+        # como Rust e Zig): o ▶ comeca logo depois da ultima linha da tela (a pagina da tela) e o ◀ termina logo antes da
+        # primeira, com as linhas que cabem agora
+        self.page_offset = max(0, self.loaded_offset + (self.loaded_page if step > 0 else -self._page_rows(self.data_table)))
         self.on_table_selected(self._table_of(item))
         self._start_table_worker()
 
@@ -389,7 +393,7 @@ class DataTab:
 
         manager = self.manager
         table_name = self.pending_table_name
-        limit = self.data_rows = self._page_rows(self.data_table)
+        limit = self.data_rows = self._page_asked = self._page_rows(self.data_table)
         self._rows_asked = self.limit_combo.currentData()  # Ajustar a janela fica FIT_ROWS, nao as linhas medidas
         filters = list(self.filters)
         search = self.search_edit.text()
@@ -443,7 +447,7 @@ class DataTab:
         self.loaded_filters = list(payload["filters"])  # os da consulta que deu esta contagem
         self.loaded_search = payload["search"]
         self.loaded_sort = self._sort_asked  # a do pedido que chegou: o _reset_view de outra tabela zera data_sort antes (revisao 16/12)
-        self.loaded_rows = self._rows_asked
+        self.loaded_rows, self.loaded_page = self._rows_asked, self._page_asked
 
         # o Schema volta para a ordem do backend; a aba Dados guarda a ordem pedida (feita no banco, data_sort)
         self.schema_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)

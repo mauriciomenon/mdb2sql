@@ -38,6 +38,7 @@ PAGE_BUTTON, STATUS_INSIDE = (34, TEXT_LINE + TIGHT), (SIDE + 5, TIGHT + 2, SIDE
 # tabela do ?. QLabel[field] (dono 16/12 14h): um texto numa caixa que nao recebe texto, com o jeito dos campos (o rotulo
 # dos termos)
 FIELD_PAD, HINT_COLUMN, HINT_GAP, HELP_COLUMN = (3, 6), 12, 8, 16
+BAR_GAPS = (12, 6)  # px: entre os itens da linha da busca e entre as linhas dela que quebram (o .table-bar de Go e Rust; padronizar 16/12)
 SHEET = """
 QMenuBar, QMenu, QAbstractItemView, QHeaderView, QStatusBar {{ font-size: {font}pt; }} QTabBar::tab {{ font-size: {font_tab}pt; }}
 QPushButton, QToolButton {{ background: {surface}; color: {text}; border: 1px solid {control_border}; border-radius: 4px;

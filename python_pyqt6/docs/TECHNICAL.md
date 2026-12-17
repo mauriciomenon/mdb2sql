@@ -125,7 +125,7 @@ file clears it (`_on_database_loaded`).
 About: `mdb2sql.spec` writes `build/BUILD` with the full commit (`git rev-parse HEAD`), the build date and the build
 time to the minute, from one `datetime.now()`. `build_stamp` (`src/shared/about.py`) reads it in the exe (a BUILD of
 two fields, from before 1.5.4, has no time). `about_lines` shows "MDB2SQL (Python) - YYYY-MM-DDTHH:MM", then "Version
-<version> - commit <40 digits> - <build date>"; from source, "Version <version> - dev" and no time.
+<version> - commit <40 digits>"; from source, "Version <version> - dev" and no time.
 
 The same file: `_on_database_loaded` treats the file as the open one (F5: the table, filters, order and hidden columns
 stay) when `db_path == self.current_db_path`. That is the pathlib rule: a `WindowsPath` compares lowercased

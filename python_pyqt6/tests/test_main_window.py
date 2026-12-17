@@ -2930,6 +2930,37 @@ def test_failed_reload_after_another_rows_brings_rows_back_to_the_rows_on_screen
     assert win.info_label.text() == "big: rows 201 to 250 of 250"
 
 
+def test_next_page_right_after_a_resize_in_fit_to_window_skips_no_row(qtbot, tmp_path: Path) -> None:
+    # robos do PR 35 (A, as 4): em Ajustar a janela, o ▶ logo depois de outra altura da grade (antes da recarga de 150 ms)
+    # andava as linhas que cabem agora e pulava linhas; o passo e a pagina da tela, a partir da 1a linha dela
+    import duckdb
+
+    db_file = tmp_path / "big.duckdb"
+    with duckdb.connect(str(db_file)) as conn:
+        conn.execute("CREATE TABLE big AS SELECT i AS id FROM range(250) r(i) ORDER BY i")
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.show()
+    win.open_database(db_file)
+    qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
+    _reloaded(qtbot, win, lambda: win.limit_combo.setCurrentIndex(win.limit_combo.findData(0)))
+    shown = win.data_rows
+    win.resize(win.width(), win.height() + 4 * win.data_table.verticalHeader().defaultSectionSize())
+    QApplication.processEvents()
+    assert win.fit_timer.isActive() and win._page_rows(win.data_table) > shown
+    win.fit_timer.stop()  # o clique chega antes da recarga
+    _reloaded(qtbot, win, win.page_buttons[1].click)
+    assert (win.loaded_offset, win.info_label.text().split(":")[1].split()[1]) == (shown, str(shown + 1))
+    # o ◀ com a grade menor (antes da recarga): termina logo antes da 1a linha da tela, com as linhas que cabem agora
+    win.resize(win.width(), win.height() - 8 * win.data_table.verticalHeader().defaultSectionSize())
+    QApplication.processEvents()
+    fits = win._page_rows(win.data_table)
+    assert win.fit_timer.isActive() and fits < win.loaded_page
+    win.fit_timer.stop()
+    _reloaded(qtbot, win, win.page_buttons[0].click)
+    assert (win.loaded_offset, win.loaded_offset + win.loaded_page) == (shown - fits, shown)
+
+
 def test_f5_when_the_open_table_fails_a_click_on_it_tries_it_again(qtbot, window: MainWindow, monkeypatch) -> None:
     # revisao 16/12 (Opus, MiniMax): F5 com a tabela aberta que agora falha: as linhas do banco anterior saem e nenhuma
     # fica escolhida, entao o clique nela tenta de novo, como G, R e Z (ficava escolhida com as linhas velhas)

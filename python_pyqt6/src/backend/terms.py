@@ -55,8 +55,9 @@ _TERMS = (f"terms AS (SELECT {_IDX}, {_TERM}, {_sql_readings(f'trim({_TERM})')} 
 
 def term_lines(text: str) -> list[str]:
     """As linhas da caixa (quebra \\r\\n, \\n ou \\r, como nas outras 3); a quebra no fim da colagem do Excel nao abre
-    linha e a caixa vazia nao tem linha. "N linhas de entrada" e quantas sao (BRIEF 22: nao muda com as Preferencias)."""
-    return re.split(r"\r\n|\n|\r", re.sub(r"(\r\n|\n|\r)$", "", text)) if text else []
+    linha e a caixa vazia nao tem linha. "N linhas de entrada" e quantas sao (BRIEF 22: nao muda com as Preferencias).
+    So a ultima quebra sai (\\Z: o $ do Python tambem casa antes dela e "a\\n\\n" perdia a linha em branco, robos do PR 35)."""
+    return re.split(r"\r\n|\n|\r", re.sub(r"(\r\n|\n|\r)\Z", "", text)) if text else []
 
 
 def parse_terms(text: str, ignore_blank: bool = True, ignore_dash: bool = True) -> tuple[list[str], int]:
@@ -70,10 +71,12 @@ def parse_terms(text: str, ignore_blank: bool = True, ignore_dash: bool = True) 
         term = line.strip()
         if (ignore_blank and not term) or (ignore_dash and term == "-"):
             continue
-        if fold(term) in seen:
+        # robos do PR 35 (C, as 4): o termo so de acentos soltos tem o fold vazio, o da linha em branco: a chave e ele mesmo
+        key = fold(term) or term
+        if key in seen:
             repeated += 1
             continue
-        seen.add(fold(term))
+        seen.add(key)
         terms.append(term)
     return terms, repeated
 
