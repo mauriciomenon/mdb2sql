@@ -30,6 +30,7 @@ from ui.widgets import BreakableLabel, CheckListDelegate, FaintLine, TabBar, bre
 # canto de baixo a direita a exatamente 20 px, com 8 px entre eles
 MARGIN, GAP = 20, theme.BUTTON_GAP
 COLUMN_LIST_PAD = (10, 8, 10, 8)  # px: da moldura da lista da caixa Colunas aos nomes (esquerda, cima, direita, baixo), como Go
+COLUMN_LIST_MIN = 80  # px: a lista da caixa Colunas, com moldura e respiro, no minimo (o min-height do .col-list do Go)
 # padronizar 16/12, como o Rust (px): PREFS_GAPS, nas Preferencias, da linha das abas a 1a linha e da ultima ao OK (os 4 + 12
 # e os 28 do .pref-page); ABOUT_GAPS, no Sobre, entre as linhas (a de 19 px + 5: o passo de 23-24 e a altura do Rust) e do
 # texto ao Fechar (os 4 + 16 dele); HELP_GAPS, no ?, entre a frase, a tabela e as regras e delas ao Fechar (os 8 e 16 dele)
@@ -584,14 +585,17 @@ class ColumnsDialog(QDialog):
         selectable(self.count)
         _focus_default(self)  # a busca so depois de um clique ou do Tab, como nas outras 3
 
-        # ~65% da janela principal (420..900 px) e altura ate 70% dela; sem janela, o tamanho padrao do app
+        # ~65% da janela principal (420..900 px) e altura ate 70% dela; sem janela, o tamanho padrao do app. Dono 17/12
+        # (Colunas como o Go): a lista da altura das linhas de nomes, COLUMN_LIST_MIN no minimo (a caixa tinha 300 px e a
+        # lista sobrava vazia embaixo)
         base = parent.window().size() if parent else QSize(1200, 800)
         width = max(420, min(900, round(base.width() * 0.65)))
         columns_here = grid_columns(width - 60, self.cell)
         rows = -(-len(columns) // columns_here)
-        wanted = rows * self.row_height + 140  # busca, botoes e margens
-        self.resize(width, max(300, min(round(base.height() * 0.7), wanted)))
-        self.setMinimumSize(420, 300)
+        list_h = max(COLUMN_LIST_MIN, rows * self.row_height + 2 * self.list.frameWidth() + COLUMN_LIST_PAD[1] + COLUMN_LIST_PAD[3])
+        rest = layout.sizeHint().height() - self.list.sizeHint().height()  # a busca, os botoes, as margens e os vaos
+        self.resize(width, min(round(base.height() * 0.7), rest + list_h))
+        self.setMinimumSize(420, rest + COLUMN_LIST_MIN)
 
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt)
         super().resizeEvent(event)

@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QAbstractScrollArea, QApplication, QCheckBox, QLabel
 
 from shared import i18n
 from ui import theme
-from ui.dialogs import ColumnsDialog, Preferences
+from ui.dialogs import COLUMN_LIST_MIN, ColumnsDialog, Preferences
 from ui.main_window import MainWindow
 from ui.widgets import MENU_WIDTH, CheckListDelegate, Menu, SortHeader
 from test_main_window import _select_table
@@ -38,6 +38,7 @@ def test_controls_menu_focus_pair_and_text_of_the_standard(qtbot, window: MainWi
     QApplication.processEvents()
     ink = {columns.list.viewport().grab().toImage().pixelColor(x, y).name() for x in range(40) for y in range(30)}
     assert isinstance(columns.list.itemDelegate(), CheckListDelegate) and {colors["control_border"], colors["mark"]} <= ink, ink
+    assert columns.list.height() == COLUMN_LIST_MIN  # dono 17/12, como o Go: uma linha de nomes, a lista no minimo (a caixa tinha 300 px)
     for control in (*prefs.findChildren(QCheckBox), *prefs.findChildren(QRadioButton), window.only_marked_box):
         option, element = QStyleOptionButton(), QStyle.SubElement.SE_CheckBoxIndicator if isinstance(control, QCheckBox) else QStyle.SubElement.SE_RadioButtonIndicator
         option.initFrom(control)
