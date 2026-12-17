@@ -213,7 +213,7 @@ test('new texts of Save, exit, marked rows and Terms are the agreed ones', () =>
     ['terms.ruleContains', {}, 'Contém: a célula contém o termo', 'Contains: the cell contains the term', 'Contiene: la celda contiene el término'],
     ['terms.help', {}, 'Um termo por linha; Ctrl+Enter nova linha', 'One term per line; Ctrl+Enter new line', 'Un término por línea; Ctrl+Enter nueva línea'],
     ['terms.how', {}, 'Como a pesquisa compara', 'How the search compares', 'Cómo compara la búsqueda'],
-    ['terms.finds', {}, 'encontra:', 'finds:', 'encuentra:'], ['terms.misses', {}, 'não encontra:', 'does not find:', 'no encuentra:'],
+    ['terms.finds', {}, 'encontra:', 'finds:', 'halla:'], ['terms.misses', {}, 'não encontra:', 'does not find:', 'no halla:'],
     ['match.whole', {}, 'Exato', 'Exact', 'Exacto'], ['match.contains', {}, 'Contém', 'Contains', 'Contiene'],
     ['search.back', {}, 'Voltar à lista de todas as tabelas', 'Back to the list of all tables', 'Volver a la lista de todas las tablas'],
     ['terms.mode', { lines: 'L', match: 'M', scope: 'S' }, 'L · M · S', 'L · M · S', 'L · M · S'],

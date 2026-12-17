@@ -3581,7 +3581,7 @@ describe('language catalogs', () => {
     expect(['terms.whole', 'terms.contains', 'terms.label', 'terms.help', 'terms.how', 'terms.finds', 'terms.misses', 'search.back'].map(all)).toEqual([
       ['Exact', 'Exato', 'Exacto'], ['Contains', 'Contém', 'Contiene'], ['Search terms', 'Termos para pesquisa', 'Términos de búsqueda'],
       ['One term per line; Ctrl+Enter new line', 'Um termo por linha; Ctrl+Enter nova linha', 'Un término por línea; Ctrl+Enter nueva línea'],
-      ['How the search compares', 'Como a pesquisa compara', 'Cómo compara la búsqueda'], ['finds:', 'encontra:', 'encuentra:'], ['does not find:', 'não encontra:', 'no encuentra:'],
+      ['How the search compares', 'Como a pesquisa compara', 'Cómo compara la búsqueda'], ['finds:', 'encontra:', 'halla:'], ['does not find:', 'não encontra:', 'no halla:'],
       ['Back to the list of all tables', 'Voltar à lista de todas as tabelas', 'Volver a la lista de todas las tablas'],
     ]);
     // owner 16/12 14h (the texts of Rust, 4d68aa4): the mode and its short rule (one term per line stays in the help),
@@ -3590,7 +3590,7 @@ describe('language catalogs', () => {
       ['Exact: the whole cell equals the term. Contains: the cell contains the term. Case, accents and spaces at the ends do not count.', 'Exato: a célula inteira é igual ao termo. Contém: a célula contém o termo. Maiúsculas, acentos e espaços nas pontas não contam.', 'Exacto: la celda entera es igual al término. Contiene: la celda contiene el término. Mayúsculas, acentos y espacios en los extremos no cuentan.'],
       ['Exact: the whole cell equals the term', 'Exato: a célula inteira é igual ao termo', 'Exacto: la celda entera es igual al término'],
       ['Contains: the cell contains the term', 'Contém: a célula contém o termo', 'Contiene: la celda contiene el término'],
-      ['Finds', 'Encontra', 'Encuentra'], ['Does not find', 'Não encontra', 'No encuentra'],
+      ['Finds', 'Encontra', 'Halla'], ['Does not find', 'Não encontra', 'No halla'],
       ['Each line of the box is a term; case, accents and spaces at the ends do not count.', 'Cada linha da caixa é um termo; maiúsculas, acentos e espaços nas pontas não contam.', 'Cada línea del cuadro es un término; mayúsculas, acentos y espacios en los extremos no cuentan.'],
       ['Exact with a number: the term counts as a number in numeric columns (1.234,5 and 1,234.5 = 1234.5); text columns compare the text.', 'Exato com número: o termo vale como número nas colunas numéricas (1.234,5 e 1,234.5 = 1234,5); nas colunas de texto, compara o texto.', 'Exacto con número: el término vale como número en las columnas numéricas (1.234,5 y 1,234.5 = 1234,5); en las columnas de texto, compara el texto.'],
     ]);

@@ -218,9 +218,9 @@ def test_advanced_search_fits_the_1280_window_and_wraps_at_720(qtbot, real_font)
             fits, hint = [], win.terms_hint
             for code in ("en", "pt_BR", "es") if width == 1264 and exe_look else ():
                 i18n.set_language(code)
-                # 17/12 (tudo pelo Rust: respiro 4/12): no es o Exato do Qt mede mais que a metade; so o modo escolhido, inteiro
-                # (a regra do texto que nao cabe: o espacamento nunca diminui)
-                fits += [len(hint.frames()) == (1 if code == "es" else 2)] + [hint.width_of(rule, rows) <= frame.width() for (rule, rows), frame in zip(hint.blocks(), hint.frames())]
+                # 17/12 (tudo pelo Rust: respiro 4/12): no es o Exato do Qt media 464 px na metade de 460; o dono escolheu
+                # encurtar o texto es nas 4 ("halla"/"no halla"), entao os dois modos cabem nos 3 idiomas, como Go e Rust
+                fits += [len(hint.frames()) == 2] + [hint.width_of(rule, rows) <= frame.width() for (rule, rows), frame in zip(hint.blocks(), hint.frames())]
             i18n.set_language("en")
             assert fits == [True] * len(fits), (width, fits, [hint.width_of(*block) for block in hint.blocks()], [f.width() for f in hint.frames()])
             assert width == 1264 or [(f.left(), f.right()) for f in hint.frames()] == [(0, hint.width() - 1)], (width, hint.frames())
