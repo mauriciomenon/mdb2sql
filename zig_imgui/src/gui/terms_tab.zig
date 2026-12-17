@@ -32,6 +32,8 @@ const drawGrid = grid.drawGrid;
 // px: a lista dos encontrados com a linha a direita dela (1.5.3, as 4) e a borda da moldura e essa linha (dono 17/12)
 const found_list_w: f32 = 220;
 const found_line: f32 = 1;
+// os exemplos de cada modo sempre na dica da caixa vazia (como ate 16/12); o terceiro so quando cabe inteiro (dono 17/12)
+const hint_rows_min: usize = 2;
 
 // Aba Pesquisa Avançada (secao 22, mockup v8 aprovado pelo dono), de cima para baixo: o rotulo e a caixa dos termos
 // (Enter pesquisa, Ctrl+Enter quebra a linha); "N linhas de entrada" | Limpar Pesquisar; linha tenue; o resultado
@@ -222,7 +224,12 @@ fn drawRules(app: *const App, min: ig.ImVec2, max: ig.ImVec2) void {
         const rule = ruleText(m);
         ig.ImDrawList_AddText_Vec2(dl, .{ .x = x + pad.x, .y = y + pad.y }, muted, rule.ptr, rule.ptr + rule.len);
         var ty = y + pad.y + line;
+        var drawn: usize = 0;
         for (examples, cells) |e, row| if (e.match == m) {
+            // dono 17/12 ("mais exemplos, se couber"): depois dos hint_rows_min, o exemplo so entra inteiro na caixa (o
+            // respiro da caixa e o da moldura embaixo); a 720 px o terceiro saia cortado nas outras 3
+            if (drawn >= hint_rows_min and ty + line > max.y - 2 * pad.y) break;
+            drawn += 1;
             var tx = x + pad.x;
             for (row, col_w[@backingInt(m)]) |cell, w| {
                 ig.ImDrawList_AddText_Vec2(dl, .{ .x = tx, .y = ty }, muted, cell.ptr, cell.ptr + cell.len);

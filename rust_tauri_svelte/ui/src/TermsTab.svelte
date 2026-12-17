@@ -44,6 +44,12 @@
     const fit = () => {
       node.classList.remove('one');
       node.classList.toggle('one', [...node.children].some((frame) => need(frame) > frame.getBoundingClientRect().width + 0.5));
+      // dono 17/12 ("mais exemplos, se couber"): o terceiro exemplo so quando cabe inteiro na caixa (a 720 px saia
+      // cortado): .short o esconde enquanto a moldura do escolhido passa do fim da caixa
+      node.classList.remove('short');
+      const box = getComputedStyle(node);
+      const bottom = node.getBoundingClientRect().bottom - parseFloat(box.paddingBottom) - parseFloat(box.borderBottomWidth);
+      node.classList.toggle('short', node.firstElementChild?.getBoundingClientRect().bottom > bottom + 0.5);
     };
     const watch = globalThis.ResizeObserver && new ResizeObserver(fit);
     watch?.observe(node);
@@ -351,6 +357,11 @@
   }
 
   .terms-rules:global(.one) > .terms-rule + .terms-rule {
+    display: none;
+  }
+
+  /* dono 17/12: o terceiro exemplo (as 3 celulas depois da regra e de 2 exemplos) so quando cabe inteiro (fitRules) */
+  .terms-rules:global(.short) .terms-rule > :nth-child(n + 8) {
     display: none;
   }
 

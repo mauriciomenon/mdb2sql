@@ -30,6 +30,8 @@ BOX_MIN = 80
 TERMS_TOP, TERMS_BOTTOM, TERMS_GAP = 14, theme.TIGHT, 6
 # px: a lista dos encontrados com a linha a direita dela (1.5.3, as 4) e essa linha entre a lista e a grade (dono 17/12)
 FOUND_LIST, RESULT_LINE = 220, 1
+# os exemplos de cada modo sempre na dica da caixa vazia (como ate 16/12); o terceiro so quando cabe inteiro (dono 17/12)
+HINT_ROWS_MIN = 2
 
 
 def at_right(*widgets: QWidget) -> QWidget:
@@ -87,10 +89,18 @@ class TermsHint(QWidget):
             return [QRect(n * (half + theme.HINT_GAP), 0, half, height) for n in range(len(blocks))]
         return [QRect(0, 0, self.width(), height)]
 
+    def shown_rows(self) -> int:
+        """Quantos exemplos de cada modo a caixa mostra: HINT_ROWS_MIN sempre; o seguinte so quando cabe inteiro, com a
+        regra, o respiro e a borda (dono 17/12: "mais exemplos, se couber"; a 720 px o terceiro saia cortado)."""
+        fit = (self.height() - 2 * (theme.FIELD_PAD[0] + 1)) // self.fontMetrics().height() - 1
+        return min(max(len(rows) for _rule, rows in self.blocks()), max(HINT_ROWS_MIN, fit))
+
     def paintEvent(self, _event) -> None:  # noqa: N802 (Qt)
         painter, metrics, line = QPainter(self), self.fontMetrics(), self.fontMetrics().height()
         pad_y, pad_x = (pad + 1 for pad in theme.FIELD_PAD)  # o respiro e a borda
+        fit = self.shown_rows()
         for (rule, rows), frame in zip(self.blocks(), self.frames()):  # uma moldura so: o bloco do modo escolhido
+            rows = rows[:fit]
             # dono 17/12: sem moldura em cada modo (o lugar da linha fica) e o texto no cinza da dica, bem mais apagado
             painter.setClipRect(frame.adjusted(pad_x, 0, -pad_x, 0))  # o texto que nao cabe e cortado dentro do respiro
             painter.setPen(QColor(theme.colors()["hint"]))

@@ -991,6 +991,10 @@ def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot,
     assert hint.blocks()[0] == ("Exact: the whole cell equals the term", [
         ("ABC-123", "finds: ABC-123, abc-123", "does not find: ABC-1234, AB"), ("ação", "finds: Ação, ACAO", "does not find: reação, ações"),
         ("U9A", "finds: U9A, u9a", "does not find: U19A, U9A1")])  # 3 por modo (dono 17/12)
+    # "se couber": o terceiro so quando cabe inteiro (a 720 px a caixa tem 80 e ele saia cortado); os 2 sempre
+    line, edge = hint.fontMetrics().height(), 2 * (theme.FIELD_PAD[0] + 1)
+    assert [(hint.resize(hint.width(), edge + h * line), hint.shown_rows())[1] for h in (2, 3, 4, 6)] == [2, 2, 3, 3]
+    hint.resize(viewport.size())
     first, second = hint.frames()
     image = viewport.grab().toImage()
     assert image.pixelColor(first.left(), first.top() + 10).name() == theme.COLORS[False]["surface"]  # dono 17/12: sem moldura (era a linha tenue)

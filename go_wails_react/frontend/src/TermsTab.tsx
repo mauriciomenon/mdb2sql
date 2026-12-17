@@ -161,6 +161,25 @@ export function TermsTab({ app }: { app: AppCtx }) {
     .map((part, i, all) => (i < all.length - 1 ? `${part}${MODE_SEP.trimEnd()}` : part));
   const hitsRef = useRef<HTMLDivElement>(null);
   const missingRef = useRef<HTMLTextAreaElement>(null);
+  // owner 17/12 ("more examples, if they fit"): the third example of a mode only when it fits whole in the box (at 720 px
+  // it showed cut): .short hides it while the chosen frame passes the bottom of the box (as Rust fitRules); jsdom measures 0.
+  // Measured again when the box can change height, as the Rows fit of DataTab.tsx: the window, the Log, the dividers
+  const rulesRef = useRef<HTMLDivElement>(null);
+  const emptyBox = !termsText;
+  const { logOpen, logHeight } = app;
+  useEffect(() => {
+    const node = rulesRef.current;
+    if (!node) return; // the tab mounts the box only when it is shown (view)
+    const fit = () => {
+      node.classList.remove('short');
+      const frame = node.querySelector('.terms-rule'), box = getComputedStyle(node);
+      const bottom = node.getBoundingClientRect().bottom - parseFloat(box.paddingBottom) - parseFloat(box.borderBottomWidth);
+      node.classList.toggle('short', !!frame && frame.getBoundingClientRect().bottom > bottom + 0.5);
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [emptyBox, match, view, logOpen, logHeight, termsShare, t]);
   // a divider between two of the 3 boxes (owner 13/12): the drag moves height from one to the other, 80 px each at
   // least; the weight of a box is its height, so the window then grows and shrinks the 3 together
   const drag = (e: React.PointerEvent<HTMLHRElement>, a: number) => {
@@ -226,7 +245,7 @@ export function TermsTab({ app }: { app: AppCtx }) {
               onKeyDown={termsKeys}
             />
             {!termsText && (
-              <div id="terms-rules" className="terms-rules" aria-hidden="true" style={{ '--hint-lines': 1 + Math.max(...modes.map((m) => TERM_EXAMPLES[m].length)) } as React.CSSProperties}>
+              <div id="terms-rules" ref={rulesRef} className="terms-rules" aria-hidden="true" style={{ '--hint-lines': 1 + Math.max(...modes.map((m) => TERM_EXAMPLES[m].length)) } as React.CSSProperties}>
                 {modes.map((m) => (
                   <div key={m} className="terms-mode">
                     <div className="terms-rule">

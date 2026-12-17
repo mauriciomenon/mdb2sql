@@ -412,6 +412,15 @@ describe('dialog layout in Edge', () => {
     const sides = !alone ? [Math.round(first.top) === Math.round(second.top), Math.abs(first.width - second.width) < 1, Math.round(second.left - first.right), cut]
       : [second.top >= view.bottom, first.right <= box.right - 13 + 0.5, cut];
     sides.push(spacing, parts.length);
+    // owner 17/12 ("if they fit"): the third example only when it fits whole: hidden in an 80 px box, shown in a 140 px one
+    const tbox = document.querySelector('.terms-box');
+    for (const h of [80, 140]) {
+      tbox.style.cssText = `flex: none; height: ${h}px`;
+      window.dispatchEvent(new Event('resize')); // the box changes height with the window (TermsTab.tsx measures again on it)
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      sides.push(getComputedStyle(document.querySelector('.terms-rule > :nth-child(8)')).display === 'none');
+    }
+    tbox.style.cssText = '';
     await userEvent.hover(document.querySelector('.terms-how'));
     const hovered = getComputedStyle(document.querySelector('.terms-how')).color;
     await userEvent.unhover(document.querySelector('.terms-how'));
@@ -419,7 +428,7 @@ describe('dialog layout in Edge', () => {
     const found = problems(await dialog(t('terms.how')));
     await page.viewport(1280, 800);
     const fit = !alone ? [true, true, 8, false] : [true, true, width === 720];
-    expect([shape, found, look, sides, hovered]).toEqual([[width > 720, 0, true, true, true, true, ['rgb(180, 185, 193)', 'rgb(180, 185, 193)']], [], [29, 29, 'rgb(134, 144, 160)', '14px', '400', 19, 19, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'], [...fit, [13, 4, 12, 12], 10], 'rgb(26, 95, 180)']);
+    expect([shape, found, look, sides, hovered]).toEqual([[width > 720, 0, true, true, true, true, ['rgb(180, 185, 193)', 'rgb(180, 185, 193)']], [], [29, 29, 'rgb(134, 144, 160)', '14px', '400', 19, 19, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'], [...fit, [13, 4, 12, 12], 10, true, false], 'rgb(26, 95, 180)']);
   });
 
   // owner 16/12 (request 100): the way back to the All tables list sits inside the search box at the right, left of its

@@ -300,7 +300,7 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       // exemplos por modo (dono 17/12, eram 2: 9 celulas); na janela de 1280 os dois inteiros, na de 720 so o escolhido, inteiro
       const blocks = [...document.querySelectorAll('.terms-rule')].filter((el) => el.checkVisibility());
       const [left, right = left] = blocks.map((el) => el.getBoundingClientRect());
-      const aligned = blocks.every((el) => [0, 1, 2].every((c) => new Set([...el.querySelectorAll('span')].filter((_, i) => i % 3 === c).map((s) => Math.round(s.getBoundingClientRect().left))).size === 1));
+      const aligned = blocks.every((el) => [0, 1, 2].every((c) => new Set([...el.querySelectorAll('span')].filter((s, i) => i % 3 === c && s.checkVisibility()).map((s) => Math.round(s.getBoundingClientRect().left))).size === 1)); // os visiveis (o terceiro exemplo some na caixa curta)
       const weights = [...new Set([...document.querySelectorAll('.terms-rules, .terms-rules *')].map((el) => getComputedStyle(el).fontWeight))];
       const pads = [getComputedStyle(document.querySelector('.terms-rules')), getComputedStyle(blocks[0])].map((s) => [s.padding, s.gap]).flat();
       // inteira: a copia da moldura na largura do conteudo (o texto, o respiro e a borda) cabe nela
@@ -318,6 +318,14 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       const hovered = getComputedStyle(document.querySelector('.terms-how')).color;
       await userEvent.unhover(document.querySelector('.terms-how'));
       const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), box.top >= head.bottom, rule.left > box.left && rule.top > box.top, hit, tab.scrollWidth - tab.clientWidth, muted, boxed, side, hovered];
+      // dono 17/12 ("se couber"): o terceiro exemplo escondido numa caixa de 80 px e mostrado numa de 140, nunca cortado
+      const tbox = document.querySelector('.terms-box'), fits = [];
+      for (const h of [80, 140]) {
+        tbox.style.cssText = `flex: none; height: ${h}px`;
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        fits.push(getComputedStyle(document.querySelector('.terms-rule > :nth-child(8)')).display === 'none');
+      }
+      tbox.style.cssText = '';
       document.querySelector('.terms-how').click();
       await until(() => open('how'));
       const dlg = open('how').getBoundingClientRect();
@@ -325,14 +333,14 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       const found = [...(await problems(open('how'))), ...out.map((el) => el.tagName)];
       await userEvent.keyboard('{Escape}');
       await frame();
-      seen[`${lang} ${width}`] = [shape, found, !!open('how')];
+      seen[`${lang} ${width}`] = [shape, found, !!open('how'), fits];
       close();
     }
   }
   // os dois modos inteiros lado a lado a 1280 nos 3 idiomas (o Exato do es pedia 465,9 px com "ABC-1234, ABC" e a metade
   // da caixa tem 460: mudou o texto para "ABC-1234, AB", nunca o espacamento); na de 720 so o escolhido
   const frames = (k) => (k.endsWith('1264') ? 2 : 1);
-  const want = (one, k) => [[one, 0, true, true, true, 0, ['rgb(180, 185, 193)', 'rgb(180, 185, 193)'], [true, true, 'solid', 19, 19, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'], [frames(k), true, true, true, ['400'], true, true, ['4px 12px', '8px', '4px 12px', 'normal 12px'], 9], 'rgb(26, 95, 180)'], [], false];
+  const want = (one, k) => [[one, 0, true, true, true, 0, ['rgb(180, 185, 193)', 'rgb(180, 185, 193)'], [true, true, 'solid', 19, 19, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'], [frames(k), true, true, true, ['400'], true, true, ['4px 12px', '8px', '4px 12px', 'normal 12px'], 9], 'rgb(26, 95, 180)'], [], false, [true, false]];
   expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, want(k.endsWith('1264'), k)])));
 });
 

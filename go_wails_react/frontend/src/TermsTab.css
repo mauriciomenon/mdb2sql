@@ -80,6 +80,11 @@
   white-space: nowrap; /* a value never breaks at its hyphen (abc-123); a narrow box cuts the line, as a placeholder */
 }
 
+/* owner 17/12: the third example (its 3 cells after the rule and 2 examples) only when it fits whole (TermsTab.tsx) */
+.terms-rules.short .terms-rule > :nth-child(n + 8) {
+  display: none;
+}
+
 /* the label line: the label, Exact | Contains, and at the right the help and the ? (in a narrow window they go to the
    next line, whole); the label with the sides of the buttons of the bar, as Rust */
 .terms-head .terms-label {

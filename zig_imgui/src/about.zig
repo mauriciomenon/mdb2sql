@@ -413,6 +413,8 @@ test "A46: label line Exact | Contains with help and ?; rules in the empty box; 
     // dono 16/12 ~14h58: o espacamento padrao (o respiro das caixas de texto, 12 px entre as colunas, 8 entre as molduras),
     // nunca encolhido para caber; os dois blocos so quando os dois cabem inteiros, senao so o escolhido
     try expectOrder("fn drawRules(", &.{ "const pad = st.*.FramePadding;", "const gap = px(style.rule_column);", "const between = st.*.ItemSpacing.x;", "const shown: usize = if (need <= (room - between) / 2) 2 else 1;", "for (order[0..shown]) |m| {" });
+    // dono 17/12 ("se couber"): o terceiro exemplo so quando cabe inteiro, os 2 primeiros sempre
+    try expectOrder("const hint_rows_min: usize = 2;", &.{ "fn drawRules(", "var drawn: usize = 0;", "if (drawn >= hint_rows_min and ty + line > max.y - 2 * pad.y) break;", "drawn += 1;" });
     try lacks(try between("fn drawRules(", "fn ruleText("), &.{ "clamp", "indent" });
     // dono 17/12: sem moldura em cada modo; a unica AddRect e a borda da caixa, por cima do fundo, antes das regras (as 3
     // caixas da aba com a mesma borda; o fundo cobria a do InputText)
