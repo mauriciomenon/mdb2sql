@@ -115,7 +115,8 @@ as `Loading <table>` in the line under the grid.
   to half the window (at least 262 px), until another file opens; the width is not saved); the box on top filters by name 300 ms
   after the last key (Enter: at once). Right-click a table: **Add to favorites** / **Remove from favorites** (also
   **View > Favorite or unfavorite table**, Ctrl+D, for the open table): favorites come first, in alphabetical order
-  ignoring case, with `★ ` before the name, then the other tables; the filter applies to them too. They are kept by
+  ignoring case (only for the letters of ASCII and Latin-1: a name with Greek or Cyrillic capitals can sort in another
+  place than in the other three versions), with `★ ` before the name, then the other tables; the filter applies to them too. They are kept by
   table name while the program is open (Close, another file and Reopen keep them; a name the file does not have is
   not shown) and are not saved.
 - **Data** tab, top to bottom: one line with the search box, **Current table** | **All tables**, **Rows** (pages of 50,
