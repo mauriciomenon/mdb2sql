@@ -621,6 +621,30 @@ describe('dialog layout in Edge', () => {
     expect([seen, rust]).toEqual([[116, 124, 125, 161, 129], [4, 27, 216, 71]]);
   });
 
+  // owner 17/12: the progress box of the Advanced Search keeps one size while the table name of each step changes (it
+  // starts at the widest text: the longest table name of the file), between 502 and 682 px as Rust and Python
+  it('keeps the progress box of a search at one size through the table names', async () => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    const longest = 'TABLE_WITH_A_VERY_LONG_NAME_FOR_THE_PROGRESS_BOX';
+    let progress;
+    window.runtime = { EventsOn: (name, cb) => (name === 'progress' && (progress = cb), () => {}) };
+    mount('en', { LoadDatabase: async () => ['RANGER_SOACCU', 'A', longest], SearchTerms: () => new Promise(() => {}) });
+    await open(t);
+    fireEvent.click(screen.getByRole('tab', { name: t('tab.terms') }));
+    fireEvent.change(document.querySelector('.terms-text'), { target: { value: 'a' } });
+    fireEvent.click(screen.getByRole('button', { name: t('terms.search') }));
+    const box = await waitFor(() => document.querySelector('.about.progress') ?? Promise.reject(new Error('no progress')));
+    const sizes = new Set();
+    for (const label of ['A', longest, 'RANGER_SOACCU']) {
+      act(() => progress({ done: 1, total: 3, label }));
+      await new Promise((r) => requestAnimationFrame(r));
+      sizes.add(`${Math.round(box.getBoundingClientRect().width)}x${Math.round(box.getBoundingClientRect().height)}`);
+    }
+    delete window.runtime;
+    const width = Math.round(box.getBoundingClientRect().width);
+    expect([sizes.size, width >= 502 && width <= 682]).toEqual([1, true]);
+  });
+
   // owner 17/12 ("tudo pelo Rust"; rows 5, 13, 15, 16 and 24 of the differences), the numbers of Rust in Edge on these pages
   // (1280 x 800 and 720 x 800 windows): the label and Exact | Contains with the 10 px sides; the text boxes (SQL too) with the padding of
   // the fields; the mode line breaks only between its items; at 704 px no scroll bar; How the search compares 640 px inside

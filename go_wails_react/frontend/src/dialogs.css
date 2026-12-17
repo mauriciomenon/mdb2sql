@@ -1,7 +1,26 @@
 /* Dialogs: About, progress, questions, display warning, Columns, Preferences */
 
-.progress {
-  min-width: 380px;
+/* the progress box (owner 17/12: one size for the whole job): 460 to 640 px of text inside the 20 px edges and the
+   border, as Rust and Python (380 px at least before); the widest text of the job sits invisible in the cell of the
+   real one, so the box neither grows nor shrinks with the name of each table */
+.about.progress {
+  --progress-min: calc(460px + 2 * var(--dialog-edge) + 2px);
+  --progress-max: calc(640px + 2 * var(--dialog-edge) + 2px);
+  min-width: min(var(--progress-min), 100%);
+  max-width: min(var(--progress-max), 100%);
+}
+
+.progress-text {
+  display: grid;
+}
+
+.progress-text > p {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+
+.progress-text > .ghost {
+  visibility: hidden;
 }
 
 .progress progress {

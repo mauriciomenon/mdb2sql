@@ -32,14 +32,21 @@ export function AppDialogs({ app }: { app: AppCtx }) {
   const { question, savedPrefs, selectedTable, setAbout, setColsOpen, setDisplayWarn, setViewHidden, setPrefsOpen } = app;
   const { showNull, t, theme, tn, view, copyText, fail, applyTermPrefs, chooseDefaultScope, chooseLang } = app;
   const { chooseShowNull, chooseTheme, termPrefs, gridColumns, cancelJob, openDir, chooseDefaultDir, chooseFolder } = app;
-  const { defaultRows, chooseDefaultRows, changeLimit, howOpen, setHowOpen } = app;
+  const { defaultRows, chooseDefaultRows, changeLimit, howOpen, setHowOpen, tables } = app;
   const displaySizes = LANGS.flatMap((l) => [translate(l, 'display.copy'), translate(l, 'display.ok')]); // Copy = OK
   // the progress window as Python's (dialog standard 1.4.1, GO-A4, GO-A5, decision 10): its title, then what it does,
   // with the file Go writes (job-file) and the item of the last progress event. A file opening has no window: its
   // text, progress and Cancel are in the status bar (decision 5)
   const jobTitle = (j: Job) => t(j.kind === 'terms' ? 'terms.run' : j.save ? 'menu.save' : 'exportAsk.title');
-  function jobText(j: Job) {
-    const p = progress;
+  // owner 17/12: the box keeps one size for the whole job: the widest text it can show (the longest table name of the
+  // file, the total in place of the count) sits invisible in the same cell (.progress-text)
+  // shortcut: the longest name in letters, not in pixels; a name of wider letters can still widen the box once
+  const longest = tables.reduce((a, b) => (b.length > a.length ? b : a), '');
+  const widest = (j: Job) => {
+    const total = progress?.total || tables.length;
+    return jobText(j, { done: total, total, label: longest });
+  };
+  function jobText(j: Job, p = progress) {
     if (j.kind === 'terms') return p?.label ? t('terms.progress', p.done, p.total, p.label) : j.text;
     if (!j.file) return j.text;
     if (j.save) return t('job.savingTo', j.file);
@@ -54,7 +61,12 @@ export function AppDialogs({ app }: { app: AppCtx }) {
               <h2 id="progress-title">{jobTitle(job)}</h2>
               <DialogX t={t} onClick={cancelJob} />
             </div>
-            <p>{jobText(job)}</p>
+            <div className="progress-text">
+              <p>{jobText(job)}</p>
+              <p className="ghost" aria-hidden="true">
+                {widest(job)}
+              </p>
+            </div>
             <progress max={progress?.total || undefined} value={progress?.total ? progress.done : undefined} />
             <button autoFocus data-default onClick={cancelJob}>
               <Sized text={t('job.cancel')} all={LANGS.map((l) => translate(l, 'job.cancel'))} />
