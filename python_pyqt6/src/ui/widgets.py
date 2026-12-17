@@ -413,7 +413,8 @@ class HelpButton(IconButton):
         return QSize(side, side)
 
     def ink(self) -> QColor:
-        return QApplication.palette().color(QPalette.ColorRole.Accent) if self.hover else super().ink()
+        # dono 17/12: no cinza da dica, como a ajuda ao lado (o --hint de Go e Rust)
+        return QApplication.palette().color(QPalette.ColorRole.Accent) if self.hover or self.hasFocus() else QColor(theme.colors()["hint"])
 
     def enterEvent(self, event) -> None:  # noqa: N802 (Qt)
         self.hover = True

@@ -16,11 +16,12 @@ COLORS = {
     False: {"bg": "#f6f7f9", "surface": "#ffffff", "border": "#d5d9e0", "control_border": "#8690a0","text": "#1c2330", "muted": "#5d6778", "accent": "#1a5fb4",
             "accent_text": "#ffffff", "accent_off": "#7da3d3", "accent_text_off": "#eaf1fa", "mark": "#1a5fb4", "line": "#d8dce2",
             "list": "#ffffff", "row_alt": "#f2f4f7", "row_hover": "#e3edfb", "off": "#9aa3ad", "pressed": "#164f96", "scroll": "#8d8d8d",
-            "button_off": "#fbfbfc", "button_off_text": "#7e828a", "button_off_border": "#b9bec8"},
+            "button_off": "#fbfbfc", "button_off_text": "#7e828a", "button_off_border": "#b9bec8",
+            "hint": "#b4b9c1"},  # dono 17/12: a dica da caixa vazia, a ajuda e o ? da Pesquisa Avancada, bem mais apagados (o --hint de Go e Rust)
     True: {"bg": "#1b1f24", "surface": "#22272e", "border": "#3a414b", "control_border": "#677080","text": "#e6e9ed", "muted": "#9aa3ad", "accent": "#2f5d8f",
            "accent_text": "#e6e9ed", "accent_off": "#26415f", "accent_text_off": "#909eb0", "mark": "#5aa0f0", "line": "#2c323a",
            "list": "#1b1f24", "row_alt": "#262b32", "row_hover": "#2c323a", "off": "#6b7480", "pressed": "#284f7a", "scroll": "#97999b",
-           "button_off": "#1f2329", "button_off_text": "#8a8e92", "button_off_border": "#454b56"},
+           "button_off": "#1f2329", "button_off_text": "#8a8e92", "button_off_border": "#454b56", "hint": "#646c76"},
 }
 
 # papel da paleta -> cor: o que o estilo nativo e as folhas com palette(...) leem
@@ -69,7 +70,7 @@ QToolButton[autoRaise="true"] {{ background: transparent; border: none; color: {
 QToolButton[autoRaise="true"]:hover {{ background: {row_hover}; color: {text}; }}
 QLineEdit, QPlainTextEdit, QTextEdit, QLabel[field="true"] {{ background: {surface}; color: {text}; border: 1px solid {control_border};
   border-radius: {radius}px; padding: {field_y}px {field_x}px; selection-background-color: {accent}; selection-color: {accent_text}; }}
-QLineEdit {{ padding: {line_y}px {line_x}px; }} QLineEdit[search="true"] {{ padding: {line_y}px {search_x}px; }} QLabel[field="true"] {{ qproperty-indent: 0; padding: {field_y}px {button_pad}px; background: transparent; }} /* dono 17/12: so a borda, no fundo da aba */
+QLineEdit {{ padding: {line_y}px {line_x}px; }} QLineEdit[search="true"] {{ padding: {line_y}px {search_x}px; }} QLabel[hint="true"] {{ color: {hint}; }} QLabel[field="true"] {{ qproperty-indent: 0; padding: {field_y}px {button_pad}px; background: transparent; }} /* dono 17/12: so a borda, no fundo da aba */
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {{ border-color: {mark}; }}
 QTabWidget::pane {{ border: none; border-top: 1px solid {border}; position: absolute; top: -1px; }}
 QTabBar::tab {{ background: transparent; color: {text}; border: none; border-bottom: 2px solid transparent;

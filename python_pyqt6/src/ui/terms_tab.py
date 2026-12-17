@@ -5,8 +5,8 @@
 
 from typing import Callable
 
-from PyQt6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt
-from PyQt6.QtGui import QGuiApplication, QPainter, QPalette
+from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt
+from PyQt6.QtGui import QColor, QGuiApplication, QPainter
 from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QLayout, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea,
     QSizePolicy, QSplitter, QVBoxLayout, QWidget,
@@ -20,7 +20,7 @@ from ui.dialogs import SearchHelp, TermsPreferences, emphasize, examples
 from ui.preferences import MATCHES
 from ui.table_model import TableModel
 from ui.top_bar import CONTROL_HEIGHT
-from ui.widgets import FaintLine, FlowLayout, HelpButton, ItemsLabel, faint, segmented
+from ui.widgets import FaintLine, FlowLayout, HelpButton, ItemsLabel, segmented
 
 # dono 13/12: pesquisa (termos), achou (resultado) e nao achou dividem a altura da aba em partes iguais, crescem e
 # encolhem juntas com a janela e cada uma para em 80 px (abaixo disso a aba rola), as 4
@@ -89,12 +89,9 @@ class TermsHint(QWidget):
         painter, metrics, line = QPainter(self), self.fontMetrics(), self.fontMetrics().height()
         pad_y, pad_x = (pad + 1 for pad in theme.FIELD_PAD)  # o respiro e a borda
         for (rule, rows), frame in zip(self.blocks(), self.frames()):  # uma moldura so: o bloco do modo escolhido
-            painter.setClipping(False)
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)  # os cantos redondos dos campos (theme.RADIUS), como Go e Rust
-            painter.setPen(faint(self.palette()))
-            painter.drawRoundedRect(QRectF(frame).adjusted(0.5, 0.5, -0.5, -0.5), theme.RADIUS, theme.RADIUS)
+            # dono 17/12: sem moldura em cada modo (o lugar da linha fica) e o texto no cinza da dica, bem mais apagado
             painter.setClipRect(frame.adjusted(pad_x, 0, -pad_x, 0))  # o texto que nao cabe e cortado dentro do respiro
-            painter.setPen(self.palette().color(QPalette.ColorRole.PlaceholderText))
+            painter.setPen(QColor(theme.colors()["hint"]))
             columns = self.columns(rows)
             for n, texts in enumerate([(rule,), *rows]):  # a regra; os exemplos embaixo, nas colunas
                 left, base = frame.left() + pad_x, frame.top() + pad_y + n * line + metrics.ascent()
@@ -171,7 +168,7 @@ class TermsTab:
             widget.setFixedHeight(CONTROL_HEIGHT)  # a altura dos outros controles da aba e do par da aba Dados
         self.terms_help = QLabel()
         self._t(self.terms_help.setText, "terms.line_help")
-        self.terms_help.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+        self.terms_help.setProperty("hint", True)  # a cor da dica (theme.SHEET, dono 17/12: bem mais apagada)
         self.terms_help_button = HelpButton()
         for apply in (self.terms_help_button.setToolTip, self.terms_help_button.setAccessibleName):
             self._t(apply, "terms.help_title")

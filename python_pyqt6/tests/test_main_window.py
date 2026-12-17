@@ -980,9 +980,7 @@ def test_advanced_search_label_line_has_the_mode_selector_the_help_and_the_quest
 
 def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot, window: MainWindow, real_font) -> None:
     # pedido 102: na caixa vazia, um bloco por modo (a regra e 3 exemplos), o do modo escolhido em cima, na cor da dica e
-    # com a moldura da linha tenue; some com texto e nao recebe o mouse (o clique vai para a caixa)
-    from ui.widgets import faint
-
+    # (dono 17/12: sem moldura, no cinza da dica); some com texto e nao recebe o mouse (o clique vai para a caixa)
     theme.apply(False)  # as cores do app (o theme_untouched devolve as de antes)
     window.resize(1280, 800)
     window.tabs.setCurrentWidget(window.terms_page)
@@ -993,7 +991,7 @@ def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot,
         ("ABC-123", "finds: ABC-123, abc-123", "does not find: ABC-1234, AB"), ("ação", "finds: Ação, ACAO", "does not find: reação, ações")])
     first, second = hint.frames()
     image = viewport.grab().toImage()
-    assert image.pixelColor(first.left(), first.top() + 10).name() == faint(hint.palette()).name()  # a moldura, na linha tenue
+    assert image.pixelColor(first.left(), first.top() + 10).name() == theme.COLORS[False]["surface"]  # dono 17/12: sem moldura (era a linha tenue)
     # dono 16/12 ~14h58: o texto a FIELD_PAD da moldura (o respiro dos campos do tema; era 3 px), a moldura com a regra e
     # as 2 linhas dos exemplos nesse respiro
     surface = theme.COLORS[False]["surface"]
@@ -1004,7 +1002,7 @@ def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot,
     line = hint.fontMetrics().height()
     assert (ink - first.left() - 1 - theme.FIELD_PAD[1] in (0, 1, 2), first.height()) == (True, 2 * (theme.FIELD_PAD[0] + 1) + 3 * line), (ink - first.left(), first.height())
     texts = {image.pixelColor(x, y).name() for x in range(first.left(), first.left() + 300) for y in range(first.top(), first.top() + 30)}
-    assert theme.COLORS[False]["muted"] in texts  # o texto, na cor da dica (PlaceholderText)
+    assert theme.COLORS[False]["hint"] in texts  # o texto, no cinza da dica (dono 17/12: era o muted)
     # dono 16/12 14h10: os 2 blocos lado a lado, cada um numa metade da caixa (o escolhido a esquerda, como o Rust), nunca
     # um embaixo do outro
     assert (first.top(), first.size(), second.left() - first.right() - 1, first.width()) == (second.top(), second.size(), theme.HINT_GAP, (viewport.width() - theme.HINT_GAP) // 2)
