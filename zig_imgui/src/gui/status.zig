@@ -236,14 +236,17 @@ pub fn drawStatus(app: *App) void {
 }
 
 // a barra de espera da barra de baixo (dono 17/12: a linha fina das outras 3, nao a barra larga com "3 / 10 tabelas"): a
-// trilha de 120 x 4 px, o indicador de 6 px na cor do traco fino; sem total, um pedaco de 1/4 que corre em 1,5 s
+// trilha de 120 x 6 px com borda, o indicador de 6 px na cor do traco fino; sem total, um pedaco de 1/4 que corre em 1,5 s
 const wait_bar_w: f32 = 120;
-const wait_track_h: f32 = 4;
+const wait_track_h: f32 = 6;
 const wait_mark_h: f32 = 6;
 const wait_run_part: f32 = 0.25;
 const wait_run_period: f64 = 1.5;
-const wait_track_light: u24 = 0xB5B5B5;
-const wait_track_dark: u24 = 0x5C636D;
+// a trilha do <progress> nativo do WebView2 de Go e Rust, medida nas fotos dos exes (17/12, build 20): o miolo e a borda
+const wait_track_light: u24 = 0xEFEFEF;
+const wait_track_dark: u24 = 0x3B3B3B;
+const wait_edge_light: u24 = 0xD0D0D0;
+const wait_edge_dark: u24 = 0x5F5F5F;
 
 // A barra de espera a partir de `x` (o fim fica a `gap` do bloco da direita) e, abrindo um arquivo, o Cancelar discreto
 // (decisao 5: com cara de texto, na fonte da barra, sem fundo nem borda; o clique cancela na hora, o Esc da abertura
@@ -261,7 +264,9 @@ fn drawWait(app: *App, x: f32, gap: f32, opening: bool) void {
     const dl = ig.igGetWindowDrawList();
     const track = widgets.px(wait_track_h) / 2;
     const track_hex: u24 = if (style.light_theme) wait_track_light else wait_track_dark;
+    const edge_hex: u24 = if (style.light_theme) wait_edge_light else wait_edge_dark;
     ig.ImDrawList_AddRectFilled(dl, .{ .x = at.x, .y = mid - track }, .{ .x = at.x + w, .y = mid + track }, ig.igGetColorU32_Vec4(style.rgb(track_hex)), track, 0);
+    ig.ImDrawList_AddRect(dl, .{ .x = at.x, .y = mid - track }, .{ .x = at.x + w, .y = mid + track }, ig.igGetColorU32_Vec4(style.rgb(edge_hex)), track, 1, 0);
     // com o total a fracao feita; sem ele um pedaco que corre da esquerda para a direita
     const from: f32, const to: f32 = if (total > 0) .{ 0, @floatCast(@as(f64, @floatFromInt(@min(done, total))) / @as(f64, @floatFromInt(total))) } else blk: {
         const t: f32 = @floatCast(@mod(ig.igGetTime(), wait_run_period) / wait_run_period);

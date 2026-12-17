@@ -99,6 +99,10 @@ pub fn gridColumns(g: *const dbm.Grid, marked: bool) usize {
 
 // dono 09/12: a barra horizontal da grade ocupa 5 px (aparecendo ou nao), como nas outras 3
 const grid_bar_h: f32 = 5;
+// px: cada caixa de Colunas no minimo (dono 17/12, como o Go: o meio termo, nome inteiro e sem branco demais) e o vao
+// entre elas, que no Zig entra na celula
+const column_cell_min: f32 = 160;
+const column_cell_gap: f32 = 12;
 // sem a barra, a linha de baixo da moldura (TABLE_BORDER_SIZE do ImGui) corta 1 px da area das linhas
 const grid_border: f32 = 1;
 
@@ -431,10 +435,11 @@ pub fn columnsDialog(g: *const dbm.Grid, n_cols: usize, sel: *GridSel, owner: []
     const row_h = ig.igGetFrameHeight() + 2 * st.*.CellPadding.y;
     // linha tenue + contagem e botoes (a ultima linha a exatamente 20 px do fundo, decisao 15)
     const footer_h = ig.igGetFrameHeightWithSpacing() + st.*.ItemSpacing.y + 2 * widgets.faint_pad + 1;
-    // celula: nome mais longo + caixa + folga, nunca menos de 11 em (assim da ~4 colunas no tamanho padrao)
+    // celula: nome mais longo + caixa + folga, nunca menos que a do Go (dono 17/12: column_cell_min e o vao, ~4 colunas no
+    // tamanho padrao)
     var longest: f32 = 0;
     for (g.columns[0..n_cols]) |name| longest = @max(longest, textWidth(name));
-    const cell_w = @max(longest + ig.igGetFrameHeight() + st.*.ItemInnerSpacing.x + 2 * st.*.CellPadding.x + 12, 11 * ig.igGetFontSize());
+    const cell_w = @max(longest + ig.igGetFrameHeight() + st.*.ItemInnerSpacing.x + 2 * st.*.CellPadding.x + 12, px(column_cell_min + column_cell_gap));
     const dlg_w = dbm.gridtools.columnsDialogWidth(vp.*.Size.x, widgets.ui_scale);
     const per_row0 = dbm.gridtools.checkboxGridColumns(dlg_w - 2 * px(20) - 2 * st.*.WindowPadding.x - st.*.ScrollbarSize, cell_w);
     const n_rows: f32 = @floatFromInt((n_cols + per_row0 - 1) / per_row0);

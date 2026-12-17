@@ -695,7 +695,11 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try expectOrder("pub fn drawStatus(", &.{ "const opening = app.slot.busyWith(.open);", "ig.igGetTime() - app.busy_since > dbm.screen.busyShowsAfter(r.kind));", "if (waiting) drawWait(app, right_x - wait_w, gap, opening);" });
     // dono 17/12: a linha fina das outras 3 (trilha e indicador desenhados), nao a barra larga do ImGui
     try expectOrder("fn drawWait(", &.{ "const track = widgets.px(wait_track_h) / 2;", "ig.igGetColorU32_Vec4(style.mark), mark, 0);", "if (!opening) return;", "if (button(tr(\"cancel\"))) app.slot.cancel();" });
+    // 17/12 (build 20): a trilha medida no <progress> nativo de Go e Rust: 6 px, o miolo e a borda dos 2 temas
+    try expectOrder("const wait_track_h: f32 = 6;", &.{ "const wait_mark_h: f32 = 6;", "const wait_track_light: u24 = 0xEFEFEF;", "const wait_track_dark: u24 = 0x3B3B3B;", "const wait_edge_light: u24 = 0xD0D0D0;", "const wait_edge_dark: u24 = 0x5F5F5F;", "fn drawWait(", "ig.igGetColorU32_Vec4(style.rgb(edge_hex)), track, 1, 0);" });
     try lacks(try between("fn drawWait(", "pub fn loadingTable("), &.{"igProgressBar"});
+    // dono 17/12: as caixas de Colunas no minimo da do Go (160 px e o vao de 12), do nome mais longo quando ele e maior
+    try expectOrder("const column_cell_min: f32 = 160;", &.{ "const column_cell_gap: f32 = 12;", "px(column_cell_min + column_cell_gap));" });
     try expectOrder("fn drawData(", &.{ "const loading = app.loadingTable(false);", "i18n.fmt(&cb, \"busy_loading\", .{table})", "drawGrid(\"##data\"," });
     // toda grade (Dados, Schema, SQL, Pesquisa Avancada) mede de novo com outra tabela ou resultado: o GridSel volta a .{}
     try expectOrder("pub fn drawGrid(", &.{ "const table_id = ig.igGetID_Str(id);", "if (sel.fresh) shim_table_reset(table_id);", "sel.fresh = false;", "ig.igBeginTable(id," });
