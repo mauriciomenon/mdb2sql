@@ -374,19 +374,20 @@ class TermsTab:
             return
         manager, contains = self.manager, self.match_actions["contains"].isChecked()
 
+        def line(done: int, total: int, table: str) -> str:  # a linha do andamento (terms.progress), nas 3 partes da caixa
+            return tr("terms.progress", done=num(done), total=num(total), table=table)
+
         def progress(report):
-            return lambda done, total, table: report(done, total, tr(
-                "terms.progress", done=num(done + 1), total=num(total), table=table) if table else "")
+            return lambda done, total, table: report(done, total, line(done + 1, total, table) if table else "")
 
         # cancelada: o aviso "Pesquisa cancelada" na barra (decisao 9, igual nas 4)
         # a caixa fixa no texto mais largo: o nome de tabela mais longo do arquivo, como Go e Rust (dono 17/12)
         # e o total do arquivo, nao o da pesquisa (omp 17/12: Go e Rust; com Tabela atual a caixa saia mais estreita)
         names = self.table_names()
-        widest = tr("terms.progress", done=num(len(names)), total=num(len(names)), table=widest_text(names))
-        self._start_job(tr("terms.run"), tr("terms.progress", done=num(1), total=num(len(tables)), table=tables[0]),
+        self._start_job(tr("terms.run"), line(1, len(tables), tables[0]),
                         lambda report, cancel: {**search_terms(manager, terms, contains, tables, progress(report), cancel),
                                                 "only": only},
-                        self._on_terms_done, tr("terms.cancelled"), widest=widest)
+                        self._on_terms_done, tr("terms.cancelled"), widest=line(len(names), len(names), widest_text(names)))
 
     def _on_terms_done(self, result: object) -> None:
         self.terms_result = result  # type: ignore[assignment]

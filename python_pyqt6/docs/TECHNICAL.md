@@ -63,7 +63,9 @@ status line menu opens above the click, 4 px inside the right edge of the window
 ## 1.5.4
 
 View > Columns is on only on the Data tab with a table loaded (`_update_run_actions` in `src/ui/terms_tab.py`); the
-other grids keep Columns in the header menu. A click on the table already open does nothing: the table list calls
+other grids keep Columns in the header menu. The Columns dialog (`ColumnsDialog`, `src/ui/dialogs.py`) lays the names out in
+cells of the longest name with its check box, at least `COLUMN_CELL_MIN` 160 px plus `COLUMN_CELL_GAP` 12 (the Go rule,
+owner 17/12), 1 to 6 a row, the list as tall as its rows (`COLUMN_LIST_MIN` 80 px at least). A click on the table already open does nothing: the table list calls
 `on_table_selected` only from `currentItemChanged` (`src/ui/sidebar.py`).
 
 Rows: `ROW_LIMITS` (50, 100, 500, 1000) and `FIT_ROWS` (0, Fit to window) make `ROW_CHOICES` in `src/ui/data_tab.py`,
