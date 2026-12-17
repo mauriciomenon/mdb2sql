@@ -228,6 +228,30 @@ def test_advanced_search_fits_the_1280_window_and_wraps_at_720(qtbot, real_font)
         QApplication.setStyle(style)
 
 
+def test_advanced_search_at_704_fits_without_a_scroll_bar(qtbot, real_font) -> None:
+    # revisao 17/12 (linha 16 das diferencas, como Go e Rust): pt-BR, Contem (a linha do modo em 3 linhas), 704 x 761 na
+    # letra e no tema do exe; com 8 px embaixo da aba ela rolava 4 px (build 16)
+    font, style = QApplication.font(), QApplication.style().name()
+    font.setPointSizeF(10.5)
+    QApplication.setFont(font)
+    exe_look = sys.platform == "win32" and QApplication.setStyle("windows11") is not None
+    theme.apply(False)
+    win = MainWindow()
+    qtbot.addWidget(win)
+    try:
+        win.show()
+        win.stack.setCurrentWidget(win.tabs)
+        win.tabs.setCurrentWidget(win.terms_page)
+        win.set_language("pt_BR")
+        win.match_buttons[1].click()
+        win.resize(704, 761)
+        QApplication.processEvents()
+        assert not exe_look or win.terms_page.verticalScrollBar().maximum() == 0
+    finally:
+        win.set_language("en")
+        QApplication.setStyle(style)
+
+
 def test_rows_box_is_as_high_as_its_neighbours_and_grids_do_not_stretch_the_last_column(qtbot, real_font) -> None:
     # dono 05/12: caixa "Rows" (item 9) e largura das colunas (item 16) como Rust e Go: a caixa tinha 26 px entre
     # vizinhos de 28 e a ultima coluna da grade esticava ate a borda

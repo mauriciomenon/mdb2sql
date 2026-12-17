@@ -26,7 +26,8 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # as Preferencias e a aba Dados nas medidas do Rust), testes +11 (as medidas novas nos testes e estas 2 linhas)
 # tudo pelo Rust, o resto (dono 17/12 7h): src +3 (a busca de 27 px, o par numa moldura so, os lados do rotulo), testes +7
 # revisao 17/12 8h: src +6 (a folha so da lista Linhas, o par sem 1 px a mais, os vaos com nome, o ? de 640 px), testes +6
-MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6}
+# fotos do build 16 (17/12 8h30): src +1 (4 px embaixo da Pesquisa Avancada, como Go e Rust), testes +25 (sem rolagem a 704 px)
+MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 

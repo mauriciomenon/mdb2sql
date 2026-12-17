@@ -25,8 +25,9 @@ from ui.widgets import FaintLine, FlowLayout, HelpButton, ItemsLabel, faint, seg
 # dono 13/12: pesquisa (termos), achou (resultado) e nao achou dividem a altura da aba em partes iguais, crescem e
 # encolhem juntas com a janela e cada uma para em 80 px (abaixo disso a aba rola), as 4
 BOX_MIN = 80
-# px: da linha embaixo das abas ao rotulo (o --terms-top do Go), embaixo da aba e entre as partes dela (o gap do Go e Rust)
-TERMS_TOP, TERMS_BOTTOM, TERMS_GAP = 14, 8, 6
+# px: da linha embaixo das abas ao rotulo (o --terms-top do Go), embaixo da aba (o vao minimo ate a barra de baixo, como Go e
+# Rust: eram 8, e a aba rolava 4 px a 720 no Contem) e entre as partes dela (o gap do Go e Rust)
+TERMS_TOP, TERMS_BOTTOM, TERMS_GAP = 14, theme.TIGHT, 6
 
 
 def at_right(*widgets: QWidget) -> QWidget:
