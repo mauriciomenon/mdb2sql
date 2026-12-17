@@ -380,7 +380,9 @@ class TermsTab:
 
         # cancelada: o aviso "Pesquisa cancelada" na barra (decisao 9, igual nas 4)
         # a caixa fixa no texto mais largo: o nome de tabela mais longo do arquivo, como Go e Rust (dono 17/12)
-        widest = tr("terms.progress", done=num(len(tables)), total=num(len(tables)), table=widest_text(self.table_names()))
+        # e o total do arquivo, nao o da pesquisa (omp 17/12: Go e Rust; com Tabela atual a caixa saia mais estreita)
+        names = self.table_names()
+        widest = tr("terms.progress", done=num(len(names)), total=num(len(names)), table=widest_text(names))
         self._start_job(tr("terms.run"), tr("terms.progress", done=num(1), total=num(len(tables)), table=tables[0]),
                         lambda report, cancel: {**search_terms(manager, terms, contains, tables, progress(report), cancel),
                                                 "only": only},

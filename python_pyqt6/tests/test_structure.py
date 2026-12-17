@@ -39,7 +39,8 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # 14h (dono 17/12 "se couber"): src +10 (shown_rows, HINT_ROWS_MIN: o terceiro exemplo so inteiro), testes +5 (as alturas e esta linha)
 # 14h40 (cubic no PR 36): src +1 (o total de linhas so na exportacao por linhas), testes +1 (esta linha)
 # 15h1x: src +4 (a espera como o <progress> do WebView2, WAIT_WIDTH; Colunas com o piso do Go, COLUMN_CELL_MIN), testes +11 (pixels, piso, esta linha)
-MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11}
+# 16h (omp): src +2 (a caixa de andamento da pesquisa com o total do arquivo, como Go e Rust), testes +1 (esta linha)
+MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 
