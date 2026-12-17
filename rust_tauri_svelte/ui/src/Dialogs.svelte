@@ -26,6 +26,8 @@
   // mais longo do arquivo, o total no lugar do numero) fica invisivel na celula do texto (.progress-text)
   // o nome mais largo em pixels (widestText, grid.js), medido uma vez por arquivo
   const longest = $derived(widestText(tables));
+  // a exportacao para .xlsx mostra tambem "Salvando o arquivo .xlsx" no lugar do nome (cubic no PR 36)
+  const longestExport = $derived(widestText([...tables, t('progress.saving')]));
   function progressText(p, item, done) {
     if (p.terms) return t('terms.progress', { done: fmt(done), total: fmt(p.total), item });
     if (item) return t(p.saving ? 'progress.saveToItem' : 'progress.exportToItem', { name: p.name, item: describe(t, item) });
@@ -266,7 +268,7 @@
       <progress max={progress.total || 1} value={progress.total ? progress.done : 0}></progress>
       <div class="progress-text">
         <p>{progressText(progress, progress.item, progress.total ? progress.done + 1 : 0)}</p>
-        <p class="ghost" aria-hidden="true">{progressText({ ...progress, total: tables.length }, longest, tables.length)}</p>
+        <p class="ghost" aria-hidden="true">{progressText({ ...progress, total: tables.length }, progress.terms ? longest : longestExport, tables.length)}</p>
       </div>
       <div class="actions">
         <button type="button" class="secondary default" onclick={cancelProgress}>{t('common.cancel')}</button>
