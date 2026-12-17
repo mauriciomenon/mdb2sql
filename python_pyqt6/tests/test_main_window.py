@@ -1211,8 +1211,8 @@ def test_no_font_engine_of_its_own_on_any_system() -> None:
     # saiu): o main.py so escolhe a plataforma no Linux (X11 ou Wayland), nunca o fontengine
     main = Path(__file__).parents[1].joinpath("src/main.py").read_text("utf-8")
     # todo o fonte (Codex no PR 36: so main.py e theme.py deixavam passar outro modulo), o mecanismo e a dica de letra do Qt
-    sources = [p.read_text("utf-8") for p in Path(__file__).parents[1].joinpath("src").rglob("*.py")]
-    assert not [s for s in sources if "fontengine" in s or "QT_QPA_FONTDIR" in s or "setHintingPreference" in s]
+    sources = {p.name: p.read_text("utf-8") for p in Path(__file__).parents[1].joinpath("src").rglob("*.py")}
+    assert not [n for n, s in sources.items() if "fontengine" in s or "QT_QPA_FONTDIR" in s or "setHintingPreference" in s]  # os nomes
     assert main.count('os.environ["QT_QPA_PLATFORM"]') == 1 and "setdefault(\"QT_QPA_PLATFORM\"" not in main
 
 
