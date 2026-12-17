@@ -763,10 +763,9 @@ mod tests {
     fn about_has_version_build_stack_engines_and_links() {
         let about = about("5.0.0".to_string());
         assert_eq!(about.version, "1.5.4");
-        // secao 18 b: "commit <40 digitos hex> - AAAA-MM-DD" no build oficial, "dev" fora dele (nada de "Build 552")
-        let official = about.build.strip_prefix("commit ").and_then(|rest| rest.split_once(" - ")).is_some_and(|(hash, date)| {
-            hash.len() == 40 && hash.chars().all(|c| c.is_ascii_hexdigit()) && date.len() == 10 && date.as_bytes()[4] == b'-'
-        });
+        // secao 18 b: "commit <40 digitos hex>" no build oficial (dono 16/12: sem a data, que fica ao lado do nome), "dev" fora
+        // dele (nada de "Build 552")
+        let official = about.build.strip_prefix("commit ").is_some_and(|hash| hash.len() == 40 && hash.chars().all(|c| c.is_ascii_hexdigit()));
         assert!(about.build == "dev" || official, "{}", about.build);
         // 1.5.4: a hora do build ("AAAA-MM-DDTHH:MM") so no build oficial
         let built = about.built.as_bytes();

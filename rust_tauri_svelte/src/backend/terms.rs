@@ -156,11 +156,10 @@ pub fn search(
     }
     run("COMMIT")?;
     // termo que so difere de um anterior pelos acentos e repetido ("AÇÃO" depois de "acao", como a tela conta): o motor
-    // dobra os acentos com a mesma regra da comparacao (sem biblioteca de Unicode a mais no Rust)
-    run(&format!(
-        "DELETE FROM {TERMS} t WHERE EXISTS (SELECT 1 FROM {TERMS} o WHERE o.ord < t.ord \
-         AND strip_accents(lower(o.term)) = strip_accents(lower(t.term)))"
-    ))?;
+    // dobra os acentos com a mesma regra da comparacao (sem biblioteca de Unicode a mais no Rust). A chave dobrada vazia
+    // (so marcas de acento) fica o proprio termo: nao e a linha em branco (PR 35, como o parseTerms da tela)
+    let key = |t: &str| format!("coalesce(nullif(strip_accents(lower({t}.term)), ''), {t}.term)");
+    run(&format!("DELETE FROM {TERMS} t WHERE EXISTS (SELECT 1 FROM {TERMS} o WHERE o.ord < t.ord AND {} = {})", key("o"), key("t")))?;
     // valor inteiro: chaves 't:' + o texto e, de termo ou celula que se le como numero, 'n:' + cada leitura dele
     let empty = terms.iter().any(|(_, term)| term.is_empty());
     run(&format!(
@@ -252,5 +251,17 @@ mod tests {
             let hits = super::search(&conn, &[term.to_string()], super::Ignore { blank: true, dash: true }, whole, &["f".to_string(), "m".to_string()], &mut |_, _, _| Ok(())).unwrap();
             assert_eq!(hits, [super::TermHit { ord: 0, table: "f".to_string(), count: 2 }], "{term} whole {whole}");
         }
+    }
+
+    // PR 35 (item C de 16/12 22h3x): uma linha so com uma marca de acento solta (U+0301) antes da linha em branco mantida:
+    // as duas davam a mesma chave sem acentos ("") e o DELETE dos repetidos tirava a em branco; o termo vazio acha as 2
+    // celulas vazias (Contem), o de acento nada
+    #[test]
+    fn a_lone_accent_line_keeps_the_blank_term() {
+        let conn = duckdb::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE t (txt VARCHAR); INSERT INTO t VALUES ('a'), (''), ('  ')").unwrap();
+        let terms = ["\u{301}".to_string(), String::new()];
+        let hits = super::search(&conn, &terms, super::Ignore { blank: false, dash: true }, false, &["t".to_string()], &mut |_, _, _| Ok(())).unwrap();
+        assert_eq!(hits, [super::TermHit { ord: 1, table: "t".to_string(), count: 2 }]);
     }
 }

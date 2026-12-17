@@ -58,7 +58,7 @@ async function openApp(lang, extra = {}) {
     get_row_count: ({ search }) => (search ? 1234567 : 2345678),
     'plugin:dialog|save': ({ options }) => `C:\\out\\${options.defaultPath.split('\\').pop()}`,
     export: () => new Promise(() => {}), // a exportacao fica em curso: o progresso e a pergunta ao sair
-    about: () => ({ version: '1.5.4', build: 'commit 0123456789abcdef0123456789abcdef01234567 - 2026-12-01', runtime: 'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0', tools: 'SQLite 3.50.4, DuckDB 1.4.3, mdbtools 1.0.1', author: 'Mauricio Menon', links: [['GitHub', 'https://github.com/'], ['GitLab', 'https://gitlab.com/']] }),
+    about: () => ({ version: '1.5.4', build: 'commit 0123456789abcdef0123456789abcdef01234567', runtime: 'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0', tools: 'SQLite 3.50.4, DuckDB 1.4.3, mdbtools 1.0.1', author: 'Mauricio Menon', links: [['GitHub', 'https://github.com/'], ['GitLab', 'https://gitlab.com/']] }),
     ...extra,
   });
   const { default: App } = await import('./App.svelte');
@@ -593,4 +593,44 @@ test('Rust guards: look, menus, keys and F5 by names (F10 F17 F19 F22 F28 F32 F3
   const [m, args, cs] = [{}, [], (el, ...p) => p.map((k) => getComputedStyle(el)[k])]; const q = (s, root = document) => root.querySelector(s); const names = () => [...document.querySelectorAll('th[data-c]')].map((th) => th.textContent.trim()); const menuOf = () => q('.menu')?.getAttribute('aria-label'); const menu = async (el, name) => { el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 400, clientY: 300 })); await until(() => q('.menu')); press(name, q('.menu')); await frame(); }; await page.viewport(1280, 800); await openApp('en', { run_sql: () => ({ columns: [{ name: 'n', type: 'INTEGER' }], rows: [{ n: 1 }], truncated: false }), get_table_data: (a) => (args.push(a), { rows: [{ ID: 1, NAME: 'a' }, { ID: 2, NAME: 'b' }], ids: [1, 2], marked: [], marked_ids: [] }) }); const [id, name] = document.querySelectorAll('th[data-c]'); const tab = q('main > .tabs button.active'), tabs = q('main > .tabs'); m.F10 = q("main .grid").getBoundingClientRect().right - name.getBoundingClientRect().right > 300; m.F22 = [cs(q('.limit label'), 'color')[0] === cs(document.body, 'color')[0], ...cs(q('.limit label'), 'fontWeight'), ...cs(q('#row-limit'), 'fontWeight')]; m.F28 = [...cs(name, 'fontWeight', 'textAlign'), ...cs(id, 'textAlign')]; m.F32 = [...new Set(['p.table-info', '.statusbar .message', '.limit label', 'nav .table-head span', 'main .grid td[data-c]'].map((s) => cs(q(s), 'userSelect')[0]))]; m.F36 = [...new Set(['button.columns-button', 'input.search', '#row-limit'].map((s) => cs(q(s), 'borderTopColor')[0]))]; m.F36dark = (await import('./App.svelte?raw')).default.match(/prefers-color-scheme: dark[\s\S]*?--control-border: (#\w+)/)[1]; const look = () => JSON.stringify([cs(tab, 'color', 'borderBottomColor'), cs(tabs, 'borderBottomColor')]); tab.focus(); const before = look(); window.dispatchEvent(new Event('blur')); tab.blur(); m.F62 = look() === before;
   pick('menu.view'); const items = [...document.querySelectorAll('.dropdown button')]; m.F38 = [[...new Set(items.map((b) => b.getBoundingClientRect().height))], items.filter((b) => b.querySelector('.arrow')).map(text), [...new Set(items.map((b) => b.querySelector('.check')?.textContent ?? ''))]]; items[1].focus(); await userEvent.keyboard('{ArrowDown}'); m.F19 = [document.activeElement.matches(':focus-visible'), ...cs(document.activeElement, 'outlineStyle')]; document.body.click(); flushSync(); pick('menu.settings', 'settings.theme'); m.F38.push([...document.querySelectorAll('.dropdown.sub button')].map((b) => b.querySelector('.check').textContent)); document.body.click(); flushSync(); const sizes = () => [...new Set([...document.querySelectorAll('dialog[open] input:not([type=text],[type=search])')].map((i) => i.getBoundingClientRect().width))]; pick('menu.settings', 'settings.preferences'); await until(() => open('prefs')); m.F17 = sizes(); close(); document.body.innerHTML = ''; await openApp('en', { get_table_data: (a) => (args.push(a), { rows: [{ ID: 1, NAME: 'a' }, { ID: 2, NAME: 'b' }], ids: [1, 2], marked: [], marked_ids: [] }) }); press(t('columns.button')); await until(() => open('columns')); m.F17.push(...sizes()); open('columns').close(); q('.mark input').click(); await until(() => q('.only-marked input')); m.F17.push(q('.only-marked input').getBoundingClientRect().width); q('td[data-c="1"]').click(); q('main .grid').focus(); await userEvent.keyboard('{ContextMenu}'); await frame(); m.F48 = [menuOf()]; await userEvent.keyboard('{Escape}'); await frame(); q('th[data-c] .sort-head').focus(); await userEvent.keyboard('{Shift>}{F10}{/Shift}'); await frame(); m.F48.push(menuOf()); await userEvent.keyboard('{Escape}'); await frame(); const scrolls = () => [...q('main').querySelectorAll('*')].filter((e) => /scroll|auto/.test(cs(e, 'overflowX', 'overflowY').join()) && !/TEXTAREA|SELECT/.test(e.tagName)).map((e) => e.classList[0]);
   press(t('tabs.sql'), q('[role="tablist"]')); q('.sql textarea').value = 'select 1'; q('.sql textarea').dispatchEvent(new Event('input', { bubbles: true })); flushSync(); press(t('sql.run'), q('.sql')); await until(() => q('main .grid')); m.F64 = [scrolls()]; press(t('tabs.schema'), q('[role="tablist"]')); m.F64.push(scrolls()); press(t('tabs.data'), q('[role="tablist"]')); await frame(); await menu(q('td[data-c="1"]'), t('grid.filterValue')); await menu(q('th[data-c="0"]'), t('grid.hideColumn')); q('th[data-c] .sort-head').click(); await frame(); backend.get_table_schema = () => [{ name: 'NEW', type: 'INTEGER', null: 'NO' }, { name: 'ID', type: 'INTEGER', null: 'NO' }, { name: 'NAME', type: 'VARCHAR', null: 'YES' }]; args.length = 0; key('F5'); await until(() => args.length); await frame(); m.F44 = [names(), q('th[aria-sort]')?.textContent.trim(), args.at(-1).sort?.column, args.at(-1).filters.length, q('.chip')?.textContent.trim().slice(0, 9)]; expect(m).toEqual({ F10: true, F17: [13, 13, 13], F19: [true, 'none'], F22: [true, '400', '400'], F28: ['400', 'left', 'left'], F32: ['auto'], F36: ['rgb(134, 144, 160)'], F36dark: '#677080', F38: [[29], ['Rows', 'Search in'], [''], ['●', '', '']], F44: [['NEW ▲', 'NAME ▲'], 'NAME ▲', 'NAME', 1, "NAME = 'a"], F48: ['Cell', 'Column ID'], F62: true, F64: [['grid'], ['grid']] });
+});
+
+// 16/12 22h3x (linha 15 da tabela das diferencas entre as 4): a linha "N linhas de entrada · Exato · Todas as tabelas" da
+// Pesquisa Avancada quebra so entre os itens, cada item inteiro, com o "·" no fim da linha de cima (nunca no comeco da de
+// baixo), em qualquer largura dela (40 a 400 px) e nos 3 idiomas
+test('the Advanced Search mode line wraps only between its items, never with a "·" at the start of a line', async () => {
+  await page.viewport(704, 761);
+  const seen = {};
+  for (const lang of ['en', 'pt-BR', 'es']) {
+    await openApp(lang);
+    press(t('tabs.terms'), document.querySelector('[role="tablist"]'));
+    await frame();
+    const line = document.querySelector('.terms-lines');
+    const items = line.textContent.split(' · ');
+    // as linhas como aparecem: as letras agrupadas pela altura de cada uma
+    const rows = () => {
+      const found = [];
+      const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        for (let i = 0; i < node.length; i++) {
+          const range = document.createRange();
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          const top = range.getClientRects()[0]?.top;
+          if (top === undefined) continue;
+          if (Math.round(top) !== found.at(-1)?.top) found.push({ top: Math.round(top), text: '' });
+          found.at(-1).text += node.data[i];
+        }
+      }
+      return found.map((r) => r.text.trim());
+    };
+    seen[lang] = [];
+    for (let w = 40; w <= 400; w += 2) {
+      line.style.flex = `0 0 ${w}px`;
+      const shown = rows();
+      if (shown.some((r) => r.startsWith('·')) || shown.flatMap((r) => r.replace(/ ·$/, '').split(' · ')).join('|') !== items.join('|')) seen[lang].push(`${w}: ${shown.join(' / ')}`);
+    }
+    close();
+  }
+  expect(seen).toEqual({ en: [], 'pt-BR': [], es: [] });
 });

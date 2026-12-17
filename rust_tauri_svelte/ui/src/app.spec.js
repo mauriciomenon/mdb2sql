@@ -19,7 +19,7 @@ const hold = (cmd) => () =>
 
 const ABOUT = {
   version: '1.3.0',
-  build: 'commit 0123456789abcdef0123456789abcdef01234567 - 2026-11-26',
+  build: 'commit 0123456789abcdef0123456789abcdef01234567',
   built: '2026-11-26T14:33', // 1.5.4: a hora do build ao lado do nome (dono 15/12)
   runtime: 'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0',
   tools: 'SQLite 3.50.4, DuckDB 1.4.2, mdbtools 1.0.1',
@@ -1446,7 +1446,7 @@ test('About: the same lines in the 4 versions, then the two links', async () => 
   expect(last('about')).toEqual({ svelteVersion: expect.stringMatching(/^5\.\d+\.\d+/) });
   expect(about.querySelector('h2').textContent).toBe('About mdb2sql'); // TA-D2: o titulo do Python, Go e Zig
   expect([...about.querySelectorAll('p:not(.links)')].map((p) => p.textContent)).toEqual([
-    'MDB2SQL (Rust) - 2026-11-26T14:33', 'Version 1.3.0 - commit 0123456789abcdef0123456789abcdef01234567 - 2026-11-26',
+    'MDB2SQL (Rust) - 2026-11-26T14:33', 'Version 1.3.0 - commit 0123456789abcdef0123456789abcdef01234567',
     'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0', 'Tools: SQLite 3.50.4, DuckDB 1.4.2, mdbtools 1.0.1',
     'ODBC driver support, if installed.', 'Author: Mauricio Menon', 'License: GPLv2',
   ]);
@@ -2208,6 +2208,27 @@ test('Fit to window measures a table that arrives after a resize during its load
   await new Promise((r) => setTimeout(r, FIT_DELAY_MS + 100)); // o Ajustar ja mediu (e pulou a tabela da tela) antes de BETA chegar
   held.beta[0].resolve(page(all, ids, { limit: 7 })), await settle();
   await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'BETA', limit: 12 }));
+});
+
+// PR 35 (robos, item A de 16/12 22h3x): ▶ logo depois de um resize em Ajustar a janela, antes da recarga de FIT_DELAY_MS,
+// andava as linhas medidas agora (12) e pulava as linhas 8 a 12: ▶ comeca na linha depois da tela; ◀ termina na linha
+// antes da tela (a grade menor: a pagina que vem e menor), nenhuma linha pulada
+test('Fit to window: Previous and Next right after a resize skip no row', async () => {
+  const ids = Array.from({ length: 250 }, (_, i) => i + 1);
+  const all = ids.map((id) => ({ ID: id, NAME: `n${id}` }));
+  [backend.get_row_count, backend.get_table_data] = [() => 250, (args) => page(all, ids, args)];
+  let height = 20 + 20 * 7;
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function () { return this.dataset?.rowsArea === 'data' ? height : 0; });
+  await openApp(/rows 1 to 100 of 250/);
+  await pick('View', 'Rows', 'Fit to window');
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 1 to 7 of 250'));
+  for (const [rows, button, line] of [[12, 'Next', 'rows 8 to 19'], [5, 'Previous', 'rows 3 to 7']]) {
+    height = 20 + 20 * rows;
+    window.dispatchEvent(new Event('resize'));
+    await fireEvent.click(screen.getByRole('button', { name: button }));
+    await new Promise((r) => setTimeout(r, FIT_DELAY_MS + 100)); // a recarga do Ajustar ja passou: a pagina fica
+    expect(tableInfo()).toBe(`ALPHA: ${line} of 250`);
+  }
 });
 
 // dono 15/12 (1.5.4): em Ajustar a janela o SQL mede a grade dele no Executar (antes do 1o, a moldura vazia, sem a barra

@@ -20,6 +20,14 @@
   const TERMS_EXPORT = EXPORT_MENU.find(([id]) => id === 'export.terms')[2];
   // as regras da caixa vazia, o modo escolhido a esquerda (dono 16/12, pedido 102 e 14h10)
   const modes = $derived(match === 'whole' ? MATCHES : [...MATCHES].reverse());
+  // "N linhas de entrada · Exato · Todas as tabelas" (terms.mode) em itens inteiros, o "·" colado no fim de cada um: numa
+  // janela estreita a linha quebra so entre eles, nunca com o "·" no comeco da linha de baixo (16/12, linha 15 das diferencas)
+  const MODE_SEP = ' · '; // o separador dos itens em terms.mode, nos 3 idiomas
+  const modeParts = $derived(
+    t('terms.mode', { lines: t('terms.lines', { count: fmt(inputLines) }), match: t(`match.${match}`), scope: t(`scope.${termsScope}`) })
+      .split(MODE_SEP)
+      .map((part, i, all) => (i < all.length - 1 ? `${part}${MODE_SEP.trimEnd()}` : part)),
+  );
   // dono 16/12 ~14h58: os dois modos lado a lado so quando os dois cabem inteiros no espacamento padrao; senao so o
   // escolhido (o outro esta no "Como a pesquisa compara"), sempre com a moldura inteira. Confere de novo quando a caixa
   // muda de tamanho e quando o idioma ou o modo trocam o texto (`texts`); o jsdom nao tem ResizeObserver nem medida
@@ -102,7 +110,7 @@
             {/if}
           </div>
           <div class="terms-bar">
-            <span class="terms-lines">{t('terms.mode', { lines: t('terms.lines', { count: fmt(inputLines) }), match: t(`match.${match}`), scope: t(`scope.${termsScope}`) })}</span>
+            <span class="terms-lines">{#each modeParts as part, i}{#if i}{' '}{/if}<span>{part}</span>{/each}</span>
             <button type="button" class="secondary" style:width={sameWidth} onclick={clearTerms} disabled={!termsText && !termsResult}>{t('terms.clear')}</button>
             <button type="button" style:width={sameWidth} onclick={runTerms} disabled={!canRunTerms}>{t('terms.search')}</button>
           </div>
@@ -257,6 +265,10 @@
   .terms-lines {
     flex: 1 1 0;
     min-width: 0;
+  }
+
+  .terms-lines > span {
+    white-space: nowrap; /* um item da linha do modo nunca quebra (modeParts) */
   }
 
   /* dono 16/12 14h: o rotulo numa caixa nao editavel (a moldura de um campo so leitura), da altura do par ao lado (a

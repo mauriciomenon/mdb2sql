@@ -2,7 +2,7 @@
 # Build e teste usam as mesmas flags para o cargo reaproveitar o DuckDB ja compilado.
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot
-Set-Location $Root
+Set-Location -LiteralPath $Root # -LiteralPath: num clone com [ ] no caminho o -Path le [ ] como curinga (PR 35)
 
 # troca a pasta do usuario (registry do cargo) e a pasta do projeto por caminhos neutros nas mensagens do binario
 $env:RUSTFLAGS = "--remap-path-prefix=$HOME=~ --remap-path-prefix=$Root=."
@@ -22,7 +22,7 @@ $env:CARGO_BUILD_JOBS = '4'
 $env:MDB2SQL_REQUIRE_MDBTOOLS = '1'
 
 # pnpm fixo de setup_tools.ps1 (.tools\pnpm), com store e cache tambem em .tools: nada do pnpm fica fora desta pasta
-if (Test-Path '.tools\pnpm\pnpm.exe') {
+if (Test-Path -LiteralPath (Join-Path $Root '.tools\pnpm\pnpm.exe')) {
     $env:PATH = "$Root\.tools\pnpm;$env:PATH"
     $env:pnpm_config_store_dir = "$Root\.tools\pnpm-store"
     $env:pnpm_config_cache_dir = "$Root\.tools\pnpm-cache"

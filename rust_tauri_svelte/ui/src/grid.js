@@ -148,7 +148,9 @@ export function parseTerms(text, ignore = { blank: true, dash: true }) {
   for (const line of termLines(text)) {
     const term = line.trim();
     if ((ignore.blank && !term) || (ignore.dash && term === '-')) continue;
-    const key = fold(term); // sem caixa nem acentos, como a pesquisa (dono 16/12)
+    // sem caixa nem acentos, como a pesquisa (dono 16/12); o fold vazio (so marcas de acento) fica o proprio termo: nao e a
+    // linha em branco (PR 35)
+    const key = fold(term) || term;
     if (seen.has(key)) repeated++;
     else terms.push(term);
     seen.add(key);

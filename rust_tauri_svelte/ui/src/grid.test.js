@@ -101,6 +101,14 @@ test('pasted terms: one per non-empty line, trimmed, repeated ones counted once'
   assert.deepEqual(parseTerms(`${owner.join('\r\n')}\r\n`), { terms: owner, repeated: 0 });
 });
 
+// PR 35 (item C de 16/12 22h3x): uma linha so com uma marca de acento solta (U+0301) e a linha em branco mantida davam a
+// mesma chave (o fold das duas e ""): a chave e o proprio termo quando o fold fica vazio, nas duas ordens
+test('a line with only a lone accent mark and a kept blank line are two terms', () => {
+  const keep = { blank: false, dash: true };
+  assert.deepEqual(parseTerms('\u0301\n\nb', keep), { terms: ['\u0301', '', 'b'], repeated: 0 });
+  assert.deepEqual(parseTerms('\n\u0301\nb', keep), { terms: ['', '\u0301', 'b'], repeated: 0 });
+});
+
 // resultado: tabelas com acerto (linhas somadas dos termos), nao encontrados na ordem colada, termos achados e linhas
 test('term search outcome: tables with hits, terms not found in pasted order, totals', () => {
   const terms = ['PNTNAM', 'A', 'B', 'C', 'D'];

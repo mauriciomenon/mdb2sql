@@ -309,7 +309,7 @@ test('catalog texts of the table list, the top bar and the Data tab', () => {
 test('About texts in the 3 languages', () => {
   assert.deepEqual([CATALOG_PT, en, CATALOG_ES].map((c) => c['about.title']), ['MDB2SQL (Rust)', 'MDB2SQL (Rust)', 'MDB2SQL (Rust)']);
   const say = (key, values) => [CATALOG_PT, en, CATALOG_ES].map((c) => c[key].replace(/\{(\w+)\}/g, (_, k) => values[k]));
-  const build = 'commit 0123456789abcdef0123456789abcdef01234567 - 2026-11-26';
+  const build = 'commit 0123456789abcdef0123456789abcdef01234567';
   assert.deepEqual(say('about.version', { version: '1.3.0', build }), [`Versão 1.3.0 - ${build}`, `Version 1.3.0 - ${build}`, `Versión 1.3.0 - ${build}`]);
   const tools = 'SQLite 3.50.4, DuckDB 1.4.2, mdbtools 1.0.1';
   assert.deepEqual(say('about.tools', { tools }), [`Ferramentas: ${tools}`, `Tools: ${tools}`, `Herramientas: ${tools}`]);
@@ -392,7 +392,9 @@ test('structure caps: source total, test total and the two main files', () => {
   // 21 nos testes, a frase numa linha nos 3 idiomas com um nome longo, e estas 2 linhas)
   // e o cubic no PR 35 (16/12 20h: a seta de voltar com 18 x 18 px de clique, 1 no teste e esta linha)
   // e a revisao dessas correcoes (pi, 16/12 21h: o resize durante a carga de outra tabela, 20 no teste, o import do FIT_DELAY_MS e esta linha)
-  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 };
+  // e a padronizacao de 16/12 22h3x (a linha do modo quebrando so entre os itens, ◀ ▶ sem pular linhas
+  // logo depois de um resize, a linha so de acento: 40 no teste do Edge, 21 no app.spec.js, 8 no grid.test.js e estas 2 linhas)
+  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

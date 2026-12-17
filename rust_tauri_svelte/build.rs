@@ -19,7 +19,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=MDB2SQL_COMMIT");
     println!("cargo:rerun-if-env-changed=MDB2SQL_BUILD_DATE");
     let label = match (std::env::var("MDB2SQL_COMMIT"), std::env::var("MDB2SQL_BUILD_DATE")) {
-        (Ok(c), Ok(d)) if c.len() == 40 && !d.is_empty() => format!("commit {c} - {d}"),
+        (Ok(c), Ok(d)) if c.len() == 40 && !d.is_empty() => format!("commit {c}"), // dono 16/12: a data so ao lado do nome (BUILD_TIME)
         _ => "dev".to_string(),
     };
     println!("cargo:rustc-env=BUILD_LABEL={label}");

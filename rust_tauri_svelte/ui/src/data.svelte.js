@@ -260,9 +260,12 @@ export function attachData(s) {
   }
 
   // paginas da aba Dados (◀ ▶): a pagina anterior ou a seguinte, do tamanho de Linhas (Ajustar a janela: as linhas que
-  // cabem agora, como o Python), com a mesma pesquisa e filtros
+  // cabem agora, como o Python), com a mesma pesquisa e filtros. ▶ comeca na linha depois da tela (anda as linhas da tela:
+  // logo depois de um resize, antes da recarga do Ajustar, as medidas agora pulavam linhas; PR 35); ◀ termina na linha
+  // antes da tela
   function goPage(step) {
-    s.offset = Math.max(0, s.offset + step * pageRows(s.limit, rowsArea('data'), dataRows));
+    const rows = step > 0 ? shown.rows : pageRows(s.limit, rowsArea('data'), dataRows);
+    s.offset = Math.max(0, s.offset + step * rows);
     s.openTable(s.selectedTable);
   }
 
