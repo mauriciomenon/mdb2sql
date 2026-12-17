@@ -10,7 +10,8 @@ import './app.css'; // o estilo comum, como no main.js (sem ele os botoes tinham
 
 const backend = {};
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd, args) => backend[cmd]?.(args) ?? null }));
-vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }));
+// os eventos do backend guardados para o teste chama-los (o andamento da pesquisa, dono 17/12)
+vi.mock('@tauri-apps/api/event', () => ({ listen: async (name, cb) => (((globalThis.__events ??= {})[name] = cb), () => {}) }));
 vi.mock('@tauri-apps/api/webview', () => ({ getCurrentWebview: () => ({ onDragDropEvent: async () => () => {} }) }));
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ setTitle: async () => {}, close: async () => {}, setTheme: async () => {} }) }));
 
@@ -633,4 +634,28 @@ test('the Advanced Search mode line wraps only between its items, never with a "
     close();
   }
   expect(seen).toEqual({ en: [], 'pt-BR': [], es: [] });
+});
+
+// dono 17/12: a caixa do andamento da Pesquisa Avancada fica de um tamanho so enquanto o nome da tabela de cada passo muda
+// (nasce no texto mais largo: o nome de tabela mais longo do arquivo), entre 460 e 640 px de texto, como Go e Python
+test('the progress box of a search keeps one size through the table names', async () => {
+  await page.viewport(1280, 800);
+  const longest = 'TABLE_WITH_A_VERY_LONG_NAME_FOR_THE_PROGRESS_BOX';
+  await openApp('en', { load_database: ({ dbPath }) => ({ tables: ['ALPHA', 'A', longest], path: dbPath, file: dbPath, source: 'DuckDB', converted: false, beside: null }), search_terms: () => new Promise(() => {}) });
+  press(t('tabs.terms'), document.querySelector('[role="tablist"]'));
+  const terms = document.getElementById('terms-text');
+  terms.value = 'a';
+  terms.dispatchEvent(new Event('input', { bubbles: true }));
+  await frame();
+  press(t('terms.search'), document.querySelector('.terms-bar'));
+  await until(() => open('progress'));
+  const sizes = new Set();
+  for (const item of ['A', longest, 'ALPHA']) {
+    await globalThis.__events['terms-progress']({ payload: { done: 0, total: 3, item } });
+    await frame();
+    const box = open('progress').getBoundingClientRect();
+    sizes.add(`${Math.round(box.width)}x${Math.round(box.height)}`);
+  }
+  const width = open('progress').getBoundingClientRect().width;
+  expect([sizes.size, width >= 502 && width <= 682]).toEqual([1, true]);
 });

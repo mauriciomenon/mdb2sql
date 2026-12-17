@@ -16,11 +16,21 @@
     t, aboutDialog = $bindable(), aboutInfo, aboutLines, openLink, x11Dialog = $bindable(), x11, x11Missing, copyText,
     askDialog = $bindable(), question, reply, prefsDialog = $bindable(), prefs = $bindable(), prefsKey, savePrefs, pairWidth,
     columnsDialog = $bindable(), columnSearch = $bindable(), columns, selectedTable, listedColumns, hidden, setHidden, shownColumns,
-    progressDialog = $bindable(), progress, fmt, howDialog = $bindable(),
+    progressDialog = $bindable(), progress, fmt, howDialog = $bindable(), tables,
   } = $props();
 
   // Cancelar, Esc e o X do progresso: a exportacao ou a pesquisa para; a caixa fecha quando ela parar
   const cancelProgress = () => invoke(progress?.terms ? 'cancel_terms' : 'cancel_export');
+
+  // dono 17/12: a caixa do andamento fica de um tamanho so durante o trabalho: o texto mais largo dele (o nome de tabela
+  // mais longo do arquivo, o total no lugar do numero) fica invisivel na celula do texto (.progress-text)
+  // shortcut: o nome mais longo em letras, nao em pixels; um nome de letras mais largas ainda pode alargar a caixa uma vez
+  const longest = $derived(tables.reduce((a, b) => (b.length > a.length ? b : a), ''));
+  function progressText(p, item, done) {
+    if (p.terms) return t('terms.progress', { done: fmt(done), total: fmt(p.total), item });
+    if (item) return t(p.saving ? 'progress.saveToItem' : 'progress.exportToItem', { name: p.name, item: describe(t, item) });
+    return t(p.saving ? 'progress.saveTo' : 'progress.exportTo', { name: p.name });
+  }
 
   // Preferencias > Geral, Escolher...: a caixa de pasta nativa comeca na pasta do campo; cancelada, nada muda
   async function chooseDir() {
@@ -254,15 +264,10 @@
       <button type="button" class="dialog-x" aria-label={t('common.close')} title={t('common.close')} onclick={cancelProgress}>✕</button>
       <h2 id="progress-title">{t(progress.title)}</h2>
       <progress max={progress.total || 1} value={progress.total ? progress.done : 0}></progress>
-      <p>
-        {#if progress.terms}
-          {t('terms.progress', { done: fmt(progress.total ? progress.done + 1 : 0), total: fmt(progress.total), item: progress.item })}
-        {:else if progress.item}
-          {t(progress.saving ? 'progress.saveToItem' : 'progress.exportToItem', { name: progress.name, item: describe(t, progress.item) })}
-        {:else}
-          {t(progress.saving ? 'progress.saveTo' : 'progress.exportTo', { name: progress.name })}
-        {/if}
-      </p>
+      <div class="progress-text">
+        <p>{progressText(progress, progress.item, progress.total ? progress.done + 1 : 0)}</p>
+        <p class="ghost" aria-hidden="true">{progressText({ ...progress, total: progress.total || tables.length }, longest, progress.total || tables.length)}</p>
+      </div>
       <div class="actions">
         <button type="button" class="secondary default" onclick={cancelProgress}>{t('common.cancel')}</button>
       </div>
@@ -352,13 +357,29 @@
     margin: 16px 0 0 auto;
   }
 
-  /* progresso: cresce com o texto (o arquivo e o item), de 460 px ate a janela, como o sizeHint do Python, que nao
-     quebra o rotulo (TA-A7); o Cancelar a direita. 74 px: 32 de folga, 40 de margem e 2 de borda (content-box) */
+  /* progresso: do texto mais largo do trabalho (dono 17/12: nao muda de tamanho com o nome de cada tabela), de 460 ate
+     640 px de texto, como Go e Python (antes crescia ate a janela); o mais longo quebra a linha; o Cancelar a direita.
+     74 px: 32 de folga, 40 de margem e 2 de borda (content-box) */
   dialog.progress {
+    --progress-min: 460px;
+    --progress-max: 640px;
     position: relative;
     width: max-content;
-    min-width: 460px;
-    max-width: calc(100vw - 74px);
+    min-width: var(--progress-min);
+    max-width: min(var(--progress-max), calc(100vw - 74px));
+  }
+
+  /* o texto de agora e o mais largo do trabalho (invisivel) na mesma celula: a caixa fica do tamanho do maior */
+  .progress-text {
+    display: grid;
+  }
+
+  .progress-text > p {
+    grid-area: 1 / 1;
+  }
+
+  .progress-text > .ghost {
+    visibility: hidden;
   }
 
   dialog.progress .actions {

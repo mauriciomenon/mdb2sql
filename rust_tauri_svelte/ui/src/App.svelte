@@ -98,7 +98,7 @@
   <Dialogs
     t={s.t} bind:aboutDialog={s.aboutDialog} aboutInfo={s.aboutInfo} aboutLines={s.aboutLines} openLink={s.openLink} bind:x11Dialog={s.x11Dialog} x11={s.x11} x11Missing={s.x11Missing} copyText={s.copyText} bind:askDialog={s.askDialog} question={s.question}
     reply={s.reply} bind:prefsDialog={s.prefsDialog} bind:prefs={s.prefs} prefsKey={s.prefsKey} savePrefs={s.savePrefs} pairWidth={s.pairWidth} bind:columnsDialog={s.columnsDialog} bind:columnSearch={s.columnSearch} columns={s.dlgColumns}
-    selectedTable={s.dlgTable} listedColumns={s.listedColumns} hidden={s.dlgHidden} setHidden={(v) => s.setHiddenIn(s.colsGrid, v)} shownColumns={s.dlgShown} bind:progressDialog={s.progressDialog} progress={s.progress} fmt={s.fmt} bind:howDialog={s.howDialog}
+    selectedTable={s.dlgTable} listedColumns={s.listedColumns} hidden={s.dlgHidden} setHidden={(v) => s.setHiddenIn(s.colsGrid, v)} shownColumns={s.dlgShown} bind:progressDialog={s.progressDialog} progress={s.progress} fmt={s.fmt} bind:howDialog={s.howDialog} tables={s.tables}
   />
 
   <div class="workspace">

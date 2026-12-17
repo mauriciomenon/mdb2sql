@@ -44,12 +44,12 @@ test('Preferences: 340 and 460 px minimum, the same size on both tabs, the windo
   assert.doesNotMatch(dialogs, /dialog\.prefs \.tabs button\.active|inset 0 -2px/);
 });
 
-// padrao dos dialogos 01/12 (TA-A7): o progresso cresce com o texto, de 460 px ate a janela (o rotulo do Python nao
-// quebra); o Cancelar a direita, numa linha de botoes como as outras caixas
+// padrao dos dialogos 01/12 (TA-A7): o progresso cresce com o texto, de 460 px; dono 17/12: com o texto mais largo do
+// trabalho (nao muda com cada tabela) e ate 640 px de texto, nomes em variaveis; o Cancelar a direita, numa linha de botoes
 test('the progress box grows with its text from 460 px', () => {
   const dialogs = css('./Dialogs.svelte');
   const box = rule(dialogs, 'dialog.progress');
-  for (const decl of ['width: max-content;', 'min-width: 460px;', 'max-width: calc(100vw - 74px);']) assert.ok(box.includes(decl), decl);
+  for (const decl of ['width: max-content;', '--progress-min: 460px;', 'min-width: var(--progress-min);', '--progress-max: 640px;', 'max-width: min(var(--progress-max), calc(100vw - 74px));']) assert.ok(box.includes(decl), decl);
   assert.doesNotMatch(box, /\n\s*width: 460px/);
   assert.match(rule(dialogs, 'dialog.progress .actions'), /justify-content: flex-end;/);
 });
@@ -394,7 +394,8 @@ test('structure caps: source total, test total and the two main files', () => {
   // e a revisao dessas correcoes (pi, 16/12 21h: o resize durante a carga de outra tabela, 20 no teste, o import do FIT_DELAY_MS e esta linha)
   // e a padronizacao de 16/12 22h3x (a linha do modo quebrando so entre os itens, ◀ ▶ sem pular linhas
   // logo depois de um resize, a linha so de acento: 40 no teste do Edge, 21 no app.spec.js, 8 no grid.test.js e estas 2 linhas)
-  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 };
+  // e a caixa do andamento de um tamanho so (dono 17/12: 25 nos testes, o teste do Edge, os eventos guardados, e esta linha)
+  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;
