@@ -35,7 +35,8 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # 12h40: src +3 (um terceiro exemplo por modo, U9A e U9), testes +2 (o exemplo na dica e esta linha)
 # 13h05 (robos e revisores do PR 36): src +5 (ROWS_WIDEST da exportacao por linhas), testes +9 (essa largura, o motor de letra em todo o fonte, esta linha)
 # 13h10: src +4 (Colunas com a altura das linhas, COLUMN_LIST_MIN, como o Go), testes +2 (a lista no minimo e esta linha)
-MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2}
+# 13h20 (cubic no PR 36): src +6 (widest_text: o nome mais largo em pixels), testes +2 (o teste dele e esta linha)
+MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 

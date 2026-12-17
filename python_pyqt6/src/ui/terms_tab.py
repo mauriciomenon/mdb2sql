@@ -16,7 +16,7 @@ from backend.terms import not_found, parse_terms, search_terms, table_hits, term
 from shared.i18n import counted, num, tr
 from shared.tsv import rows_to_tsv
 from ui import theme
-from ui.dialogs import SearchHelp, TermsPreferences, emphasize, examples
+from ui.dialogs import SearchHelp, TermsPreferences, emphasize, examples, widest_text
 from ui.preferences import MATCHES
 from ui.table_model import TableModel
 from ui.top_bar import CONTROL_HEIGHT
@@ -370,7 +370,7 @@ class TermsTab:
 
         # cancelada: o aviso "Pesquisa cancelada" na barra (decisao 9, igual nas 4)
         # a caixa fixa no texto mais largo: o nome de tabela mais longo do arquivo, como Go e Rust (dono 17/12)
-        widest = tr("terms.progress", done=num(len(tables)), total=num(len(tables)), table=max(self.table_names(), key=len))
+        widest = tr("terms.progress", done=num(len(tables)), total=num(len(tables)), table=widest_text(self.table_names()))
         self._start_job(tr("terms.run"), tr("terms.progress", done=num(1), total=num(len(tables)), table=tables[0]),
                         lambda report, cancel: {**search_terms(manager, terms, contains, tables, progress(report), cancel),
                                                 "only": only},

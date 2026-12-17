@@ -8,7 +8,7 @@
 from pathlib import Path
 
 from PyQt6.QtCore import QRect, QRectF, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QGuiApplication, QPainter, QPalette, QPixmap
+from PyQt6.QtGui import QColor, QFontMetrics, QGuiApplication, QPainter, QPalette, QPixmap
 from PyQt6.QtWidgets import (
     QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMessageBox, QProgressBar, QProgressDialog, QPushButton, QRadioButton, QStyle, QTabWidget,
@@ -262,6 +262,12 @@ def message_margins(box: QMessageBox) -> None:
 # a caixa de andamento (dono 17/12: nao muda de tamanho durante o trabalho): no minimo e no maximo 460 e 640 px de texto
 # dentro das bordas, como o Rust (a mais larga quebra a linha)
 PROGRESS_WIDTHS = (502, 682)
+
+
+def widest_text(texts: list[str]) -> str:
+    """O texto mais largo em pixels na letra das caixas: o mais longo em letras pode ser mais estreito (cubic no PR 36:
+    "MMM" e mais largo que "iiiii") e a caixa de andamento, fixa nele, cortaria o outro."""
+    return max(texts, key=QFontMetrics(QGuiApplication.font()).horizontalAdvance, default="")
 
 
 class ProgressDialog(QProgressDialog):

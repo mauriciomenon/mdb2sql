@@ -189,6 +189,22 @@ export const TERM_EXAMPLES = {
 };
 export const cellsText = (t, cells) => cells.map((c) => (typeof c === 'string' ? c : t('terms.textCell', { cell: c.text }))).join(', ');
 
+// o texto mais largo em pixels na letra da pagina (cubic no PR 36: em letras, um nome mais curto de letras largas ainda
+// alargava a caixa de andamento); o jsdom mede todo texto com 0 px, entao ali decidem as letras (como o Go, logic.ts)
+export function widestText(texts) {
+  const probe = document.createElement('span');
+  probe.style.cssText = 'position: absolute; visibility: hidden; white-space: pre';
+  document.body.append(probe);
+  let [best, most] = ['', -1];
+  for (const s of texts) {
+    probe.textContent = s;
+    const w = probe.getBoundingClientRect().width;
+    if (w > most || (w === most && s.length > best.length)) [best, most] = [s, w];
+  }
+  probe.remove();
+  return best;
+}
+
 // NIVEL BASICO: Tabelas favoritas (so na memoria, pelo nome): a lista mostra as favoritas primeiro, em ordem alfabetica,
 // e depois as outras na ordem de sempre. `names` ja vem filtrada; favorita que nao esta nela nao aparece
 // as favoritas na ordem do nome sem maiusculas, comparado codigo a codigo (1.5.3: o localeCompare punha "_" e acentos

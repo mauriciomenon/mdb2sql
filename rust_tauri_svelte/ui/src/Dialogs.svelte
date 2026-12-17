@@ -3,7 +3,7 @@
   // da exportacao ou da pesquisa e "Como a pesquisa compara". O App abre cada uma (showModal) pela referencia ligada aqui
   // (bind:this) e guarda o que elas mostram; as 7 dividem o CSS de caixa (dialog, .actions), por isso ficam num arquivo so
   import { invoke } from '@tauri-apps/api/core';
-  import { cellsText, columnCellWidth, setListed, TERM_EXAMPLES, toggleShown } from './grid.js';
+  import { cellsText, columnCellWidth, setListed, TERM_EXAMPLES, toggleShown, widestText } from './grid.js';
   import { LANGS, describe } from './i18n.js';
   import { MATCHES, SCOPES, THEMES } from './menus.js';
   import { onKeys, tabKeys } from './keys.js';
@@ -24,8 +24,8 @@
 
   // dono 17/12: a caixa do andamento fica de um tamanho so durante o trabalho: o texto mais largo dele (o nome de tabela
   // mais longo do arquivo, o total no lugar do numero) fica invisivel na celula do texto (.progress-text)
-  // shortcut: o nome mais longo em letras, nao em pixels; um nome de letras mais largas ainda pode alargar a caixa uma vez
-  const longest = $derived(tables.reduce((a, b) => (b.length > a.length ? b : a), ''));
+  // o nome mais largo em pixels (widestText, grid.js), medido uma vez por arquivo
+  const longest = $derived(widestText(tables));
   function progressText(p, item, done) {
     if (p.terms) return t('terms.progress', { done: fmt(done), total: fmt(p.total), item });
     if (item) return t(p.saving ? 'progress.saveToItem' : 'progress.exportToItem', { name: p.name, item: describe(t, item) });

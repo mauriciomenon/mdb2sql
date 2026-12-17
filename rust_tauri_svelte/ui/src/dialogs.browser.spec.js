@@ -6,6 +6,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { afterEach, expect, test, vi } from 'vitest';
 import { translator } from './i18n.js';
+import { widestText } from './grid.js';
 import './app.css'; // o estilo comum, como no main.js (sem ele os botoes tinham a fonte e a altura do navegador)
 
 const backend = {};
@@ -660,4 +661,5 @@ test('the progress box of a search keeps one size through the table names', asyn
   }
   const width = open('progress').getBoundingClientRect().width;
   expect([sizes.size, width >= 502 && width <= 682]).toEqual([1, true]);
+  expect(widestText(['iiiiiiii', 'MMMM'])).toBe('MMMM'); // em pixels, nao em letras (cubic no PR 36)
 });
