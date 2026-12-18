@@ -341,7 +341,8 @@ func sqliteColumns(db *sql.DB, skip map[string]string) ([]sqliteField, error) {
 	for name := range skip {
 		q += " AND m.name <> " + quoteLiteral(name)
 	}
-	rows, err := db.Query("SELECT * FROM sqlite_query('src', " + quoteLiteral(q+" ORDER BY m.name, p.cid") + ")")
+	// the SQLite text goes as a bound value: the names in it are literals of the file (Sonar S2077)
+	rows, err := db.Query("SELECT * FROM sqlite_query('src', ?)", q+" ORDER BY m.name, p.cid")
 	if err != nil {
 		return nil, err
 	}
@@ -376,7 +377,7 @@ func brokenViews(db *sql.DB) map[string]string {
 	for _, name := range views {
 		q := "SELECT count(*) FROM pragma_table_info(" + quoteLiteral(name) + ")" // the name itself: quoted it is not found (0 rows, no error)
 		var n int
-		if err := db.QueryRow("SELECT * FROM sqlite_query('src', " + quoteLiteral(q) + ")").Scan(&n); err != nil {
+		if err := db.QueryRow("SELECT * FROM sqlite_query('src', ?)", q).Scan(&n); err != nil {
 			broken[name] = err.Error()
 		}
 	}

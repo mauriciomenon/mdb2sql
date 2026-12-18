@@ -53,7 +53,8 @@ func TestStructureCaps(t *testing.T) {
 	// 15h3x (PR 36 bots): source +1, the hint fit runs again when the table list width changes; tests +1, this line
 	// 15h5x (open item A4): tests +8, the marked row on top of page 2 in App.test.jsx (7) and this line
 	// 21h (item 412): source +76, a SQLite view over a dropped table no longer stops the file; tests +32, its test and this line
-	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11 + 2 + 12 + 24 + 1 + 2 + 1 + 76, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3 + 3 + 3 + 10 + 1 + 1 + 1 + 8 + 32}
+	// 23h2x (Sonar S2077 on PR 36): source +1, the SQLite text of sqlite_query as a bound value; tests +1, this line
+	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11 + 2 + 12 + 24 + 1 + 2 + 1 + 76 + 1, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3 + 3 + 3 + 10 + 1 + 1 + 1 + 8 + 32 + 1}
 	caps := map[string]int{}
 	for key, n := range base {
 		caps[key] = n*103/100 + more[key]
