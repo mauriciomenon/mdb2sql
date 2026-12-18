@@ -637,6 +637,24 @@ test "cancel leaves no file behind" {
         try t.expectError(error.FileNotFound, Io.Dir.cwd().access(t.io, dbm.tmpPath(&b2, &tmp, name), .{}));
 }
 
+// Excel: o erro do DuckDB (a view nao esta no catalogo dele), como no Python; .duckdb: o do SQLite, como no Rust
+test "412: the export of the whole file stops with an error at the SQLite view over a dropped table (the README says so)" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const path = dbm.tmpPath(&buf, &tmp, "view.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try dbm.sqliteFile(&db, path, &.{ "CREATE TABLE boa (id INTEGER)", "INSERT INTO boa VALUES (1)", "CREATE TABLE apagada (id INTEGER)", "CREATE VIEW quebrada AS SELECT * FROM apagada", "DROP TABLE apagada" }, &.{});
+    try db.openReadOnly(path);
+    var p: Progress = .{};
+    var b1: [256]u8 = undefined;
+    try t.expectError(error.DuckDb, workbookAll(&db, t.io, dbm.tmpPath(&b1, &tmp, "todas.xlsx"), &p, 100));
+    try t.expect(std.mem.indexOf(u8, db.lastError(), "quebrada does not exist") != null);
+    try t.expectError(error.DuckDb, database(&db, t.io, .duckdb, dbm.tmpPath(&b1, &tmp, "todas.duckdb"), &p));
+    try t.expect(std.mem.indexOf(u8, db.lastError(), "no such table: main.apagada") != null); // aqui o do SQLite
+}
+
 test "1.5.1: tables whose file names clash each get their own CSV of the folder, named as Go CSVNames" {
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();

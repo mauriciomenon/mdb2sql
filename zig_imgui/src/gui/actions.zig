@@ -129,10 +129,8 @@ pub fn saveTo(app: *App, dest: []const u8, ty: dialog.SaveType) void {
     };
     const r = &app.slot.req;
     r.setDest(dest);
-    r.total_hint = 0;
-    if (ty == .xlsx) for (app.counts) |n| {
-        r.total_hint += n;
-    };
+    // so as tabelas contadas: a view sem contagem (412, Db.uncounted) somada passava do u64, como no export (3c1a45d)
+    r.total_hint = if (ty == .xlsx) dbm.Db.countedRows(app.counts) else 0;
     r.export_kind = switch (ty) {
         .sqlite => .db_sqlite,
         .duckdb => .db_duckdb,
