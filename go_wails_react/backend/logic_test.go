@@ -339,6 +339,13 @@ func TestSQLiteViewOverADroppedTable(t *testing.T) {
 	if fmt.Sprint(found, foundErr, terms.Tables, termsErr) != "[{boa 1}] <nil> [{boa 1}] <nil>" {
 		t.Errorf("search %v (%v), terms %v (%v)", found, foundErr, terms.Tables, termsErr)
 	}
+	// the export of the whole file stops with an error, as in the other 3 (the README says so; cubic, PR 36); here
+	// DuckDB's, the view is not in its catalog
+	for _, format := range []string{"xlsx", "duckdb"} {
+		if err := m.ExportDatabase(t.Context(), format, filepath.Join(t.TempDir(), "all."+format), noProgress); err == nil || !strings.Contains(err.Error(), "quebrada does not exist") {
+			t.Errorf("the whole export to %s: %v", format, err)
+		}
+	}
 }
 
 // G8 (1.5.1, as Python): a SQLite column declared DECIMAL(p,s) or BOOLEAN reads with that type (DuckDB reads DOUBLE and
