@@ -769,9 +769,9 @@ impl DBManager {
 
     // NIVEL BASICO: Copia do SQLite aberto para o DuckDB a tabela `only` (com None, todas) que ainda falta; nos outros
     // formatos nao ha nada a copiar
-    fn load(&self, only: Option<&str>, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<(), String> {
+    fn load(&self, only: Option<&str>, skip_unreadable: bool, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<(), String> {
         match lock(&self.open).as_mut() {
-            Some(OpenDb { engine, sqlite: Some(file), .. }) => file.load(&engine.conn, only, progress),
+            Some(OpenDb { engine, sqlite: Some(file), .. }) => file.load(&engine.conn, only, skip_unreadable, progress),
             _ => Ok(()),
         }
     }
@@ -797,12 +797,18 @@ impl DBManager {
     // progress(feitas, faltando, tabela) roda durante essa copia e devolve Err para cancelar
     // NIVEL TECNICO: same database instance; USE makes the source tables resolve unqualified
     pub fn export_connection(&self, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<Connection, String> {
-        self.export_connection_only(None, progress)
+        self.export_connection_only(None, false, progress)
     }
 
-    // copia so `only` (ou todas, com None) antes de clonar a conexao para a exportacao ou Pesquisa Avancada
-    pub fn export_connection_only(&self, only: Option<&str>, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<Connection, String> {
-        self.load(only, progress)?;
+    // copia so `only` (ou todas, com None) antes de clonar a conexao para a exportacao ou Pesquisa Avancada (essa passa
+    // pela view que nao se le: skip_unreadable)
+    pub fn export_connection_only(
+        &self,
+        only: Option<&str>,
+        skip_unreadable: bool,
+        progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
+    ) -> Result<Connection, String> {
+        self.load(only, skip_unreadable, progress)?;
         self.with_open(clone_connection)
     }
 
@@ -853,7 +859,7 @@ impl DBManager {
     // (columns): a tabela do SQLite e copiada para o DuckDB na primeira vez
     pub fn get_table_schema(&self, table_name: &str) -> Result<Vec<ColumnSchema>, String> {
         self.validate_table_name(table_name)?;
-        self.load(Some(table_name), &mut |_, _, _| Ok(()))?;
+        self.load(Some(table_name), false, &mut |_, _, _| Ok(()))?;
         self.with_conn(|conn| table_info(conn, table_name))
     }
 
@@ -919,7 +925,7 @@ impl DBManager {
     // antes de rodar ([[err.sqlReadOnly]])
     // NIVEL TECNICO: DuckDB itself says what each statement is (Probe::statement_types), never the text
     pub fn check_read_only(&self, sql: &str) -> Result<(), String> {
-        self.load(None, &mut |_, _, _| Ok(()))?; // o SQL pode citar qualquer tabela: todas copiadas antes de classificar e rodar
+        self.load(None, true, &mut |_, _, _| Ok(()))?; // o SQL pode citar qualquer tabela: todas copiadas antes de classificar e rodar
         self.with_open(|open| match open.engine.probe.reads_only(sql)? {
             true => Ok(()),
             false => Err("[[err.sqlReadOnly]]".to_string()),
@@ -962,7 +968,7 @@ impl DBManager {
     // (onda 4) a trava do banco aberto so ate a conexao propria: abrir uma tabela nao espera a varredura
     pub fn search_tables(&self, search: &str, stop: &dyn Fn() -> bool) -> Result<Vec<Found>, String> {
         // a copia das tabelas que faltam tambem para no Cancelar (entre uma tabela e outra)
-        self.load(None, &mut |_, _, _| if stop() { Err("[[err.searchCancelled]]".to_string()) } else { Ok(()) })?;
+        self.load(None, true, &mut |_, _, _| if stop() { Err("[[err.searchCancelled]]".to_string()) } else { Ok(()) })?;
         let run = self.opened.load(Ordering::SeqCst);
         let conn = self.with_open(clone_connection)?;
         let columns = all_columns(&conn)?;

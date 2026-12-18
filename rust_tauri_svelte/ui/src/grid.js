@@ -233,7 +233,8 @@ export function visibleColumns(columns, hidden) {
 export const COLUMN_CELL_MIN = 160; // px: a largura minima de cada caixa de Colunas, a do Go (dialogs.tsx)
 export function columnCellWidth(columns) {
   const longest = (key) => Math.max(1, ...columns.map((col) => String(col[key] ?? '').length));
-  // a caixa, a margem e um espaco de 8 px (o tipo saiu, como no Python: TA-A11); dono 17/12, como o Go: no minimo
+  // os 36 px: a caixinha (13), o espaco ate o nome (6, .column-list label) e folga (o tipo saiu, como no Python:
+  // TA-A11); dono 17/12, como o Go: no minimo
   // COLUMN_CELL_MIN (o meio termo: nome inteiro e sem branco demais)
   return `max(${COLUMN_CELL_MIN}px, calc(${(longest('name') * 1.6).toFixed(1)}ch + 36px))`;
 }

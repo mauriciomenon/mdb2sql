@@ -118,11 +118,14 @@ impl SqliteFile {
     }
 
     // NIVEL BASICO: Copia para o DuckDB a tabela `only` (com None, todas) que ainda nao foi copiada; progress(feitas,
-    // faltando, tabela) roda antes de cada uma e devolve Err para cancelar entre uma tabela e outra
+    // faltando, tabela) roda antes de cada uma e devolve Err para cancelar entre uma tabela e outra. skip_unreadable:
+    // a view sobre tabela apagada (as colunas dela nao se leem, 412) fica de fora, como Python, Go e Zig na pesquisa
+    // e no SQL; a exportacao segue com o erro dela
     pub(crate) fn load(
         &mut self,
         duck: &duckdb::Connection,
         only: Option<&str>,
+        skip_unreadable: bool,
         progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
     ) -> Result<(), String> {
         let pending = (0..self.tables.len()).filter(|&i| !self.copied[i] && only.is_none_or(|name| name == self.tables[i])).count();
@@ -134,21 +137,29 @@ impl SqliteFile {
             progress(done, pending, table)?;
             // um valor que nao cabe no tipo declarado (SQLite aceita qualquer coisa) derruba a copia tipada;
             // nesse caso a tabela entra com todas as colunas como texto, sem perder linha
+            done += 1;
             if import_table(duck, &self.lite, table, false).is_err() {
-                import_table(duck, &self.lite, table, true).map_err(|e| format!("{table}: {e}"))?;
+                let copy = import_table(duck, &self.lite, table, true);
+                if copy.is_err() && skip_unreadable && table_columns(&self.lite, table).is_err() {
+                    continue;
+                }
+                copy.map_err(|e| format!("{table}: {e}"))?;
             }
             *copied = true;
-            done += 1;
         }
         Ok(())
     }
 }
 
-fn import_table(duck: &duckdb::Connection, lite: &rusqlite::Connection, table: &str, as_text: bool) -> Result<(), String> {
-    let columns: Vec<(String, String)> = lite
-        .prepare(&format!("PRAGMA table_info({})", ident(table)))
+// (nome, tipo declarado) das colunas; erro na view sobre tabela apagada
+fn table_columns(lite: &rusqlite::Connection, table: &str) -> Result<Vec<(String, String)>, String> {
+    lite.prepare(&format!("PRAGMA table_info({})", ident(table)))
         .and_then(|mut s| s.query_map([], |r| Ok((r.get(1)?, r.get(2)?)))?.collect())
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())
+}
+
+fn import_table(duck: &duckdb::Connection, lite: &rusqlite::Connection, table: &str, as_text: bool) -> Result<(), String> {
+    let columns = table_columns(lite, table)?;
     let mut types: Vec<String> = columns.iter().map(|(_, decl)| if as_text { "VARCHAR".into() } else { duck_type(decl) }).collect();
     if !as_text {
         fit_declared(lite, table, &columns, &mut types)?;

@@ -389,7 +389,7 @@ fn start_export<'a>(
     progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
 ) -> Result<(duckdb::Connection, Exporting<'a>), String> {
     let exporting = arm_export(state);
-    let conn = state.db_manager.export_connection_only(only, progress)?;
+    let conn = state.db_manager.export_connection_only(only, false, progress)?;
     if state.cancel_export.load(Ordering::SeqCst) {
         return Err("[[err.exportCancelled]]".to_string());
     }
@@ -549,7 +549,7 @@ fn terms_request(state: &AppState, terms: &[String], ignore: terms::Ignore, whol
         shown(done, total, item);
         Ok(())
     };
-    let conn = state.db_manager.export_connection_only(table.as_deref(), &mut progress)?;
+    let conn = state.db_manager.export_connection_only(table.as_deref(), true, &mut progress)?;
     *lock(&state.terms_interrupt) = Some((run, conn.interrupt_handle()));
     let found = terms::search(&conn, terms, ignore, whole, &tables, &mut progress);
     lock(&state.terms_interrupt).take_if(|(owner, _)| *owner == run);

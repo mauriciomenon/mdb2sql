@@ -439,6 +439,32 @@ mod tests {
         assert_eq!(manager.search_tables("4", &|| false).unwrap().into_iter().map(|f| (f.table, f.count)).collect::<Vec<_>>(), [("vb".to_string(), 1)]);
     }
 
+    // 412: a view sobre tabela apagada fica na lista e so ela da o erro; a pesquisa em todas as tabelas, a Pesquisa
+    // Avancada e o SQL passam por ela, como Python, Go e Zig (cubic, PR 36); a exportacao do arquivo inteiro da o erro
+    #[test]
+    fn sqlite_view_over_a_dropped_table_does_not_stop_the_searches() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("view.sqlite");
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE boa (id INTEGER); INSERT INTO boa VALUES (1); CREATE TABLE apagada (id INTEGER);
+                 CREATE VIEW quebrada AS SELECT * FROM apagada; DROP TABLE apagada;",
+            )
+            .unwrap();
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        assert_eq!(manager.list_tables().unwrap(), ["boa", "quebrada"]);
+        assert!(manager.query_table("quebrada", 10, &[], "").unwrap_err().contains("apagada"));
+        assert_eq!(manager.search_tables("1", &|| false).unwrap().into_iter().map(|f| (f.table, f.count)).collect::<Vec<_>>(), [("boa".to_string(), 1)]);
+        assert_eq!(manager.run_sql("SELECT count(*) AS n FROM boa", 10).unwrap().rows[0]["n"], json!(1));
+        let conn = manager.export_connection_only(None, true, &mut ok_progress()).unwrap();
+        let tables = manager.list_tables().unwrap();
+        let found = crate::backend::terms::search(&conn, &["1".to_string()], Default::default(), true, &tables, &mut ok_progress()).unwrap();
+        assert_eq!(found.iter().map(|hit| hit.table.as_str()).collect::<Vec<_>>(), ["boa"]);
+        assert!(manager.export_connection(&mut ok_progress()).unwrap_err().contains("apagada"));
+    }
+
     // onda 2 (2.1): a coluna Linhas e contada depois da abertura, fora do lock: o SQLite no proprio arquivo (sem copiar
     // tabela), os outros na sessao. Abrir outro banco ou fechar este para a contagem que nao terminou; uma abertura que
     // falha nao para
