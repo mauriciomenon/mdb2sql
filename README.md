@@ -11,12 +11,12 @@ is a self-contained subproject with its own README.md, README-BUILD.txt and buil
 At the repo root, everything committed, one fresh `pwsh` per command. Products land in
 `<stack>\dist\w11\amd64\` (single exe, zip, installer).
 
-| Stack | Command | Needs on the machine | Last timed run |
-| --- | --- | --- | --- |
-| python_pyqt6 | `pwsh -NoProfile -File python_pyqt6\build_w11_amd64.ps1` | uv | 2026-11-24, 5 min 33 s |
-| go_wails_react | `pwsh -NoProfile -File go_wails_react\build_w11_amd64.ps1` | Node.js 22+, WebView2 | 2026-11-24, 4 min 42 s |
-| rust_tauri_svelte | `pwsh -NoProfile -File rust_tauri_svelte\build_w11_amd64.ps1` | rustup, VS Build Tools, Node.js, WebView2 | 2026-11-24, 41 min 20 s (4 other builds running at the same time) |
-| zig_imgui | `pwsh -NoProfile -File zig_imgui\build_w11_amd64.ps1` | PowerShell 7 and tar.exe | 2026-11-24, 6 min 51 s |
+| Stack | Command | Needs on the machine |
+| --- | --- | --- |
+| python_pyqt6 | `pwsh -NoProfile -File python_pyqt6\build_w11_amd64.ps1` | uv |
+| go_wails_react | `pwsh -NoProfile -File go_wails_react\build_w11_amd64.ps1` | Node.js 22+, WebView2 |
+| rust_tauri_svelte | `pwsh -NoProfile -File rust_tauri_svelte\build_w11_amd64.ps1` | rustup, VS Build Tools, Node.js, WebView2 |
+| zig_imgui | `pwsh -NoProfile -File zig_imgui\build_w11_amd64.ps1` | PowerShell 7 and tar.exe |
 
 Debian amd64 from Windows (WSL): `pwsh -NoProfile -File <stack>\build_debian_amd64_wsl.ps1` (table below).
 Setup guides: docs\SetupWindows11.md, docs\SetupDebian.md. Details: README-BUILD.txt.
@@ -55,7 +55,7 @@ Details: [README-BUILD.txt](README-BUILD.txt) and the README-BUILD.txt of each f
 - `cpp_qt6/` - the start of the C++/Qt 6 version.
 - `pnpm-workspace.yaml`, `pnpm-lock.yaml` - one pnpm workspace for the two web frontends
   (`go_wails_react/frontend`, `rust_tauri_svelte/ui`).
-- `RELEASE-NOTES-v*.md` - notes of each release.
+- `RELEASE-NOTES-v*.md` - release notes through 1.3.0 (newer versions are in each stack's `CHANGELOG.md`).
 
 ## Safety
 

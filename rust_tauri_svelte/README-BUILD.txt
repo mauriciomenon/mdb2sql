@@ -10,8 +10,8 @@ rodar e onde fica cada coisa. Versao: "version" em Cargo.toml (fonte unica; carg
   fixas, compila, roda os testes, gera os produtos e so no fim troca dist\<os>\<arch>\.
   Se algo falhar, os produtos anteriores ficam intactos em dist\.
 - Ele imprime "Source: <tag>-<n>-g<commit>[-dirty]": esse e o commit que esta dentro do produto.
-  Para release, commite antes (sem "-dirty"). O About mostra "build <n> (<data>)", com
-  n = git rev-list --count HEAD e a data do build (scripts\env_w11.ps1); fora do comando, "build dev".
+  Para release, commite antes (sem "-dirty"). O About mostra "Version <versao> - commit <hash>" e a hora do build
+  ao lado do nome (scripts\build_w11.ps1); fora do comando, "dev".
 - Sem build cruzado: cada pacote e gerado no proprio sistema/arquitetura.
 - Use sempre o comando (ou cargo tauri build): um "cargo build --release" puro gera um exe que procura o
   servidor de desenvolvimento e abre uma janela vazia.
@@ -139,7 +139,7 @@ Debian - dist/debian/amd64/ (dist\debianmd64\ no Windows, pelo WSL)
   cargo test
   pnpm --filter mdb2sql-ui test            (na raiz do repositorio ou aqui)
   Teste com um Access real (fora do git; alguns minutos, mdbtools e ODBC):
-    $env:MDB2SQL_TEST_ACCDB  = '<copia>\2026-07-14 DB4.accdb'
-    $env:MDB2SQL_TEST_DUCKDB = '<copia>\2026-07-14 DB4.duckdb'    (conversao de referencia)
-    $env:MDB2SQL_TEST_SQLITE = '<copia>\2026-07-14 DB4.sqlite'    (opcional)
+    $env:MDB2SQL_TEST_ACCDB  = '<copia>\sample.accdb'
+    $env:MDB2SQL_TEST_DUCKDB = '<copia>\sample.duckdb'    (conversao de referencia)
+    $env:MDB2SQL_TEST_SQLITE = '<copia>\sample.sqlite'    (opcional)
     cargo test --release real_access -- --nocapture

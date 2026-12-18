@@ -102,16 +102,16 @@ Debian - dist/debian/amd64/
   Teste opcional com um Access real (use uma COPIA): conversao pelos leitores, contagens contra o conversor de
   referencia, pesquisa na tabela inteira, tipos declarados no SQLite e 6 consultas com filtro numerico, ORDER BY e
   SUM comparadas (SQL do programa e SQLite direto, convertido e referencia) e exportacoes:
-    $env:MDB2SQL_TEST_ACCDB = 'C:\copia\DB4.accdb'
-    $env:MDB2SQL_TEST_REF = 'C:\copia\ref_DB4.sqlite'    (opcional: .sqlite ou .duckdb do conversor de referencia)
+    $env:MDB2SQL_TEST_ACCDB = 'C:\copia\sample.accdb'
+    $env:MDB2SQL_TEST_REF = 'C:\copia\ref_sample.sqlite' (opcional: .sqlite ou .duckdb de referencia)
     $env:MDB2SQL_TEST_READERS = 'mdbtools'               (opcional; padrao: odbc,mdbtools no Windows)
     $env:MDB2SQL_TEST_OUT = 'C:\copia\saida'             (opcional: exporta .duckdb/.sqlite/.xlsx e confere)
     zig build test -Doptimize=ReleaseSafe --summary all
-  Protocolo de desempenho (REGRA_DESEMPENHO): com $env:MDB2SQL_PERF = '1' e as variaveis acima, o mesmo teste mede 3
+  Protocolo de desempenho: com $env:MDB2SQL_PERF = '1' e as variaveis acima, o mesmo teste mede 3
   vezes (mediana) cada leitor: ate a lista e a 1a tabela, ate as contagens de linhas, conversao (e, no mdbtools, o
   tempo esperando o mdb-export e gravando o SQLite), reabrir o SQLite salvo, exportar para SQLite e DuckDB, e abrir os
   arquivos de referencia (.sqlite e o .duckdb de mesmo nome).
-  Tempo da abertura na ordem da tela: $env:MDB2SQL_PERF_OPEN = 'C:\copia\DB3.sqlite;C:\copia\DB3.accdb' (COPIAS) e
+  Tempo da abertura na ordem da tela: $env:MDB2SQL_PERF_OPEN = 'C:\copia\sample.sqlite;C:\copia\sample.accdb' (COPIAS) e
   zig build test -Doptimize=ReleaseSafe: os trabalhos .open (a lista e a 1a tabela) e .counts (coluna Linhas), 3 vezes
   por arquivo, mediana em segundos.
   Variaveis do programa: MDB2SQL_DB_PATH (arquivo aberto ao iniciar), MDB2SQL_ACCESS_READER=odbc|mdbtools|auto.
@@ -129,29 +129,27 @@ Debian - dist/debian/amd64/
   Capturas de tela (auxiliar de teste, fora da interface): o programa abre o banco sem janela visivel, sem mouse
   nem foco, passa sozinho pelos estados e grava um PNG por estado; nao le nem grava as configuracoes salvas e
   mostra so o nome do arquivo na caixa do caminho. Use uma COPIA do banco. Saida 0; com erro, saida 2 e
-  <pasta>\capture_error.txt; passos sem o que precisam (tabela ou coluna do NMR5, Access convertido) sao pulados e
+  <pasta>\capture_error.txt; passos sem a tabela ou coluna esperada no banco de captura sao pulados e
   listados em <pasta>\capture_skipped.txt. So no exe compilado com -Dcapture=true (padrao false: o exe de producao,
   o do pacote e o do instalador nao tem o --capture nem o roteiro):
     zig build install -Dcapture=true -Doptimize=ReleaseSafe -p C:\copia\capture_app
     $env:MDB2SQL_ACCESS_READER = 'mdbtools'
-    C:\copia\capture_app\bin\mdb2sql-zig.exe --capture C:\copia\shots --db C:\copia\DB4.accdb --theme light
-  Estados (src\capture.zig): RANGER_SOSTAT, filtro SUBNAM = 'U02', Columns com colunas ocultas (1280x800 e
-  1920x1129), janela estreita 720x800, RANGER_SOANLG, Log, Settings > Language, About, a pergunta ao sair com o
+    C:\copia\capture_app\bin\mdb2sql-zig.exe --capture C:\copia\shots --db C:\copia\sample.accdb --theme light
+  Estados (src\capture.zig): tabela principal, filtro por valor, Columns com colunas ocultas (1280x800 e
+  1920x1129), janela estreita 720x800, segunda tabela, Log, Settings > Language, About, a pergunta ao sair com o
   Access convertido e nao salvo, os mesmos em portugues e espanhol, e por fim Fechar (sem pergunta: a captura confere
   que o temporario sumiu e que o Log diz que ele foi descartado).
-  Itens 27-33, em portugues (t_, s_, u_): 3 buscas com 1 linha marcada em cada (os PNTNAM da lista do dono), outra
-  busca com as 3 marcadas no topo, So as marcadas, menus Editar, Exibir, Arquivo, Exportar e Configuracoes, a aba
-  Termos (Valor inteiro e Contem, Todas as tabelas, a tabela RANGER_SOSTAT escolhida; o resultado e o tempo vao para
-  <pasta>\capture_terms.txt) e a aba Termos em espanhol e ingles. A lista vem de um arquivo:
+  Passos adicionais em portugues (t_, s_, u_): buscas com linhas marcadas no topo, So as marcadas, menus Editar,
+  Exibir, Arquivo, Exportar e Configuracoes, a aba Pesquisa Avancada (Exato e Contem, Todas as tabelas; o resultado
+  e o tempo vao para <pasta>\capture_terms.txt) e a aba em espanhol e ingles. A lista vem de um arquivo:
     $env:MDB2SQL_CAPTURE_TERMS = 'C:\copia\termos.txt'   (sem ela os passos de Termos sao pulados)
   So alguns passos (medicao rapida): $env:MDB2SQL_CAPTURE_ONLY = 'u_terms' (comecos de nome, separados por virgula).
-  Favoritas (v_favorites_pt_br): RANGER_SOSTAT, RANGER_SOEQID e RANGER_SOTEXT no topo da lista e o clique direito.
+  Favoritas (v_favorites_pt_br): tres tabelas favoritas no topo da lista e o clique direito.
   A caixa de salvar nativa bloqueia o programa: o passo s_save_dialog_pt_br so roda com
-  $env:MDB2SQL_CAPTURE_DIALOG = '1' e um script de fora que a fotografa e fecha (o run_capture.ps1 das capturas de
-  25/11 faz isso por mensagens a janela, sem mouse).
+  $env:MDB2SQL_CAPTURE_DIALOG = '1' e um script externo que a fotografa e fecha.
   Estados conferidos (m_, n_, o_): clique numa celula com colunas ocultas (continuam ocultas), busca em todas as
-  tabelas por ELSUL (a RANGER_SOXAGC, depois da coluna 10.000 do catalogo do DB4, esta no resultado), termo apagado
-  com a busca rodando (o resultado velho nao volta), acerto da tabela aberta com o filtro SUBNAM = 'U02' (abre sem o
+  tabelas em catalogo com >10.000 colunas, termo apagado
+  com a busca rodando (o resultado velho nao volta), acerto da tabela aberta com filtro ativo (abre sem o
   filtro, com a contagem listada) e o mesmo arquivo aberto de novo (filtro da lista de tabelas e busca vazios, escopo
   padrao). Estados do padrao das 4 versoes (p_, q_, r_): pergunta "Tabela inteira / So as N linhas encontradas" ao
   exportar com a busca ativa, menu do cabecalho, menu da celula, menu Arquivo e Exportar..., atalhos teclados de

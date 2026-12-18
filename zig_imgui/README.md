@@ -46,7 +46,7 @@ files). Nothing else is needed to open Access files.
 - Access files (`.accdb`, `.mdb`), in this order:
   1. on Windows, the **Microsoft Access ODBC driver** "Microsoft Access Driver (*.mdb, *.accdb)", 64-bit, when it is
      installed (64-bit Office or the free "Microsoft Access Database Engine 2016 Redistributable"). Optional and
-     faster (DB4: about 7 s instead of about 40 s, see "Performance");
+     faster (see [docs/TECHNICAL.md](docs/TECHNICAL.md) for benchmarks);
   2. otherwise the **mdbtools** that ship with the program (no installation, no driver, nothing from the computer);
   3. if neither is available (the `mdbtools` folder was deleted), a message says so.
 
@@ -57,7 +57,7 @@ files). Nothing else is needed to open Access files.
 
 Opening an `.accdb`/`.mdb` converts every table once into a temporary SQLite file in the subfolder `mdb2sql-zig` of
 the user's temporary folder (Windows `%TEMP%`), else of the system one (`%SystemRoot%\Temp`, Linux `/tmp`), last next
-to the source file (the first where a file can be created), and the program reads that file (the status line says `read with mdbtools, converted to SQLite`). Each table
+to the source file (the first where a file can be created), and the program reads that file (the status line says `Opened via mdbtools, converted to SQLite`). Each table
 is created by SQLite itself with the Access type of every column in its schema: `Byte`, `Integer`, `Long Integer` and
 `Numeric (p, 0)` up to 18 digits INTEGER, `Currency` DECIMAL(19,4), `Numeric (p, s)` DECIMAL(p,s), `Single` REAL,
 `Double` DOUBLE, `DateTime` TIMESTAMP (ISO text `2026-07-14 10:30:00`), Yes/No BOOLEAN (0/1), OLE/binary BLOB, text
@@ -181,7 +181,7 @@ as `Loading <table>` in the line under the grid.
   sets, for the next searches while the program is open: **Term matching** (Exact / Contains; the tip of each
   option says what it compares), **Search in**
   (Current table / All tables) and **Input lines** (**Ignore blank lines**, **Ignore lines with only "-"**: " - " is
-  skipped, "CGS-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any other);
+  skipped, "ITEM-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any other);
   a repeated term is searched once. The defaults (Exact, All tables, both boxes checked) are in **Settings >
   Preferences... > Advanced Search**. Exact: the cell as text, without the spaces at the ends, equals the term
   ignoring case and accents; when a term reads as a number (either reading, as "1.234,5" alone) it also matches the columns that are numeric in the schema by value,
@@ -200,7 +200,7 @@ as `Loading <table>` in the line under the grid.
   found, named after the table, with only its columns and types; no summary sheet and no term column. SQLite and
   DuckDB hold the same tables, CSV is a folder with one file per sheet.
 - **Search rule**: the text is split into words; a row matches when one cell holds every word, in any order,
-  ignoring case and accents (`Tensión campo` finds `EXCITACION TENSION DE CAMPO`; `tensao` does not: there is no
+  ignoring case and accents (`Estación central` finds `ESTACION CENTRAL`; `estacao` does not: there is no
   fuzzy matching).
 - A NULL cell is shown empty; with **Settings > Show NULL** on it shows `NULL` (display only: copy gives an empty
   value, search and export do not change).
@@ -313,7 +313,7 @@ libdecor, which loads GTK; two early starts on WSLg crashed inside it (README-BU
 - In the converted SQLite file, `Currency` and `Numeric` columns with decimals are declared DECIMAL(p,s) and their
   values are stored as SQLite numbers (REAL, or INTEGER when whole): exact up to 15 significant digits (any value
   below 100 billion with 4 decimals); longer values are rounded to the nearest double. The program reads them as
-  DOUBLE. (DB4 and DB3 1 have no Currency and no Numeric with decimals.)
+  DOUBLE.
 - A SQLite view that reads a table no longer in the file (the table was dropped, the view stayed) is listed without a
   row count; opening it shows the SQLite error `no such table`, and the searches in all tables pass over it. The other
   tables open normally; the export of the whole file stops with an error.
@@ -323,7 +323,7 @@ libdecor, which loads GTK; two early starts on WSLg crashed inside it (README-BU
   is no dialog: type the path in the box.
 - On Linux without X11 the window opens on native Wayland, where GLFW decorates it through libdecor/GTK; two early
   WSLg starts crashed there (README-BUILD.txt, section 7).
-- The SQL result search and the table filter ignore case and accents of ASCII and Latin-1 letters only; the Data
+- The table filter ignores case and accents of ASCII and Latin-1 letters only; the Data
   search, done by the database, covers all of Unicode.
 - Excel keeps at most 32,767 characters per cell and 16,384 columns per sheet (the status line says how many were
   cut). Grids show at most 512 columns (Dear ImGui limit); exports write all of them.

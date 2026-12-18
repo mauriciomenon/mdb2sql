@@ -1,17 +1,16 @@
-# Pesquisa Avançada (secao 22) - documento tecnico das 4 versoes
+# Pesquisa Avançada - documento tecnico das 4 versoes
 
 Para quem mexe no codigo. O README de cada versao e para o usuario; este arquivo explica como a aba funciona por dentro.
-Especificacao aprovada: BRIEF secao 22 e mockup v8 (fora do repo, na pasta de trabalho do dono).
 
 ## Regras comuns (iguais nas 4)
 - Termo = cada linha da caixa sem espacos nas pontas; a linha inteira e um termo (espacos de dentro ficam). A quebra no
   fim da colagem do Excel nao abre linha; a caixa vazia nao tem linha. Repetido (sem diferenciar maiusculas) entra uma
   vez e conta em "repetidos" (acentuadas tambem: Tensao/TENSAO). Linha = quebra CRLF, LF ou CR. "N linhas de
   entrada" = as linhas da caixa (em branco, "-" e repetidas incluidas); nao muda com as Preferencias.
-- Preferencias: ignorar linha em branco e linha so com "-" (" - " sai, "CGS-1" fica), ambos ligados por padrao.
+- Preferencias: ignorar linha em branco e linha so com "-" (" - " sai, "ITEM-1" fica), ambos ligados por padrao.
   Desligado, a linha vira termo: o termo vazio acha a celula vazia (texto vazio depois de tirar os espacos), nos dois
   modos, nunca toda linha; "-" e termo comum.
-- Valor inteiro: celula como texto, sem espacos nas pontas, igual ao termo (sem maiusculas); termo que se le como numero
+- Exato: celula como texto, sem espacos nas pontas, igual ao termo (sem maiusculas); termo que se le como numero
   casa tambem as colunas numericas do schema pelo valor. Contem: a celula contem o termo. Nas Preferencias as duas
   opcoes mostram essa explicacao na dica (1.5.3, as 4).
 - Enter nas Preferencias = OK (como o botao padrao do Qt); so um botao de acao com o foco (OK, Cancelar) faz a sua
@@ -20,7 +19,7 @@ Especificacao aprovada: BRIEF secao 22 e mockup v8 (fora do repo, na pasta de tr
   Configuracoes) e Pesquisa Avancada (padroes gravados, aplicados na hora).
 - Acoes: Exportar..., Copiar Dados e Salvar so com alguma tabela achada; Copiar dos nao encontrados so com algum;
   Limpar so com algo a limpar; Pesquisar em "Esta tabela" so com uma tabela aberta.
-- Botoes da barra de cima e da aba com uma largura (maior texto nos 3 idiomas + 32 px com a borda, como o mockup v8)
+- Botoes da barra de cima e da aba com uma largura (maior texto nos 3 idiomas + 32 px com a borda)
   e uma altura; numeros com separador de milhar no idioma da tela; em destaque so
   Pesquisar, Salvar e o Copiar dos nao encontrados. Linha tenue de 1 px (10% da cor do texto sobre o fundo) entre a
   entrada, o resultado e os nao encontrados. A aba rola quando nao cabe; nada rola sozinho.
@@ -39,7 +38,5 @@ Especificacao aprovada: BRIEF secao 22 e mockup v8 (fora do repo, na pasta de tr
 | Linha tenue | ui/widgets.py FaintLine | hr.faint | hr.faint | src/gui/widgets.zig faintLine |
 | Testes | tests/test_terms.py, test_main_window.py | backend/features_test.go, frontend/src/App.test.jsx | src/backend/tests.rs, ui/src/*.test.js | src/terms.zig, about.zig, i18n.zig |
 
-## Diferencas e problemas conhecidos (a corrigir; as 4 sao gemeas)
-Lista viva no handoff e em ERROS_SECAO22_2026-11-29.md (pasta de passagem do dono): milhar no Go, fim de linha ao copiar,
-progresso durante a busca, cabecalho da grade com tipo no Tauri, abas, Executar, zebra, barra lateral, paleta, ordenacao,
-onde as configuracoes sao gravadas; arquivos-deus e consultas tabela a tabela; codigo so de captura dentro do app Zig.
+## Notas de manutencao
+As 4 versoes compartilham as regras acima; detalhes especificos de cada pilha ficam em `<pilha>/docs/TECHNICAL.md`.

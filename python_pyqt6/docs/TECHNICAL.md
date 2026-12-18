@@ -5,12 +5,12 @@ Moved from the README (which is for the user) on 2026-11-30, text unchanged.
 ## Tested (2026-11-18)
 
 Windows 11 Pro (10.0.26300) amd64, Python 3.12.16, PyQt6/Qt 6.10.0, DuckDB 2.0.0, SQLite 3.53.1; Debian 13 (WSL).
-Copies of two real databases ("2026-07-14 DB4" and "2026-06-25 DB3 1", 287 tables each) and the conversions of
-the same files made by another converter as reference.
+Tested against two large real-world Access databases (115 MB, 287 tables each: dataset A with 113,962 rows and dataset B
+with 113,826 rows) and reference conversions of the same files.
 
-- DB4 and DB3 `.accdb`, by mdbtools and by Access ODBC: 287 tables each, 113,962 rows (DB4) and 113,826 rows (DB3),
+- Datasets A and B `.accdb`, by mdbtools and by Access ODBC: 287 tables each, 113,962 rows and 113,826 rows,
   every table with the same row count as the reference SQLite; all cells identical between the two readers.
-  Release exe on DB4 by mdbtools: "tension de campo" in RANGER_SOSTAT (36,754 rows) finds the only match, row 18,148.
+  Whole-table search beyond the first page (36,754-row table) finds the expected row at position 18,148.
 - Public files of the mdbtools project (mdbtestdata): `nwind.mdb` (Access 97: 9 tables, 4,032 rows, mdbtools only),
   `ASampleDatabase.accdb` (both readers identical), `DateTestDatabase.mdb` (dates before 1900 and year 9999: see
   Known limits).
@@ -21,10 +21,9 @@ the same files made by another converter as reference.
   (whole value, contains, case, spaces, repeats, list order, not found), the read-only SQL tab, the temporary
   folder fallback, the menu tree, three language catalogs with the same keys and no screen text outside them.
   192 automatic tests (pytest + pytest-qt); the real-database comparison runs with `MDB2SQL_TEST_ACCDB`.
-- 2026-11-26: copies of DB3 (`.accdb`, and its `.sqlite` and `.duckdb` conversions), a list of 9 terms,
-  whole value, all tables: RANGER_SOSTAT 8 rows (RTUNO 50, PNTNO 238, 242, 254, 256, 260, 304, 308, 2190, SUBNAM
-  U9A) in the order of the list, RANGER_SOEQID 8 rows, `PNTNAM` not found; contains adds RANGER_SOTEXT (72 rows of
-  `PNTNAM`).
+- 2026-11-26: dataset B (`.accdb`, and its `.sqlite` and `.duckdb` conversions), a list of 9 terms,
+  Exact, all tables: 8 matching rows in each of 2 tables in the pasted order, 1 term not found; Contains adds 72 rows
+  from a third table.
 
 ## Source, tests, build
 
@@ -148,13 +147,13 @@ the empty cells (`''`, not NULL), as a blank line kept by the Preferences does. 
 
 ## Timings and internals (moved from How to use)
 - A 115 MB `.accdb` with 287 tables takes 20-35 s by mdbtools and 8-18 s by ODBC (Intel Core Ultra 7 258V, 8 cores; the time is mostly one big table, 36,754 rows x 123 columns, in mdb-export).
-- DB3 (287 tables), a list of 9 terms, whole value, all tables: 6.8 s on the SQLite file, 3.6 s on the DuckDB file.
-- Opening DB3 `.sqlite` up to the table list (backend, median of 3, 2026-11-30): 0.22 s; 2.5 s in 1.4.0, which made
+- A 287-table dataset (dataset B), a list of 9 terms, Exact, all tables: 6.8 s on the SQLite file, 3.6 s on the DuckDB file.
+- Opening the 287-table `.sqlite` up to the table list (backend, median of 3, 2026-11-30): 0.22 s; 2.5 s in 1.4.0, which made
   one DuckDB view per table. The attached SQLite file is read directly; views only when a column is DECIMAL/BOOLEAN
-  (the cast back from DOUBLE/BIGINT) or the file has views, and then one per table in a single transaction (DB3
+  (the cast back from DOUBLE/BIGINT) or the file has views, and then one per table in a single transaction (same dataset
   opened that way: 0.66 s).
 - The row counts of the table list run after the open, in the background (`table_counts(stop)`, stopped when the file
   is closed or another one is opened; `close()` waits for the sqlite3 connection of the count before the converted
-  file is deleted). In the window (median of 3, 2026-11-30): DB3 `.sqlite` list 0.25 s and first table 0.53 s (0.30
-  and 0.56 s while the list waited for the counts), the Rows column 0.06 s after the list; DB3 `.accdb` by ODBC
+  file is deleted). In the window (median of 3, 2026-11-30): `.sqlite` list 0.25 s and first table 0.53 s (0.30
+  and 0.56 s while the list waited for the counts), the Rows column 0.06 s after the list; `.accdb` by ODBC
   10-17 s either way (the conversion is the time).

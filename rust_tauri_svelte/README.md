@@ -98,7 +98,7 @@ the export read the tables still missing first.
   the database (ascending, descending, then the table order again; empty values last) and goes back to page 1. The
   **search** (the empty box says where it looks: "Search the current table <table>" or "Search all tables") runs in the database over the **whole table** (every row and column, not only
   the loaded ones): a row shows when one cell has all the words, in any order, ignoring case and accents
-  (`tension de campo` finds `EXCITACION TENSION DE CAMPO`; `tensao` finds `TENSÃO` but not `TENSION`: there is no
+  (`estacion central` finds `ESTACIÓN CENTRAL`; `estacao` finds `ESTAÇÃO` but not `ESTACION`: there is no
   approximate search). The count becomes "<table>: rows 1 to 100 of Y found". The search runs 300 ms after the last key
   (Enter: at once).
 - Next to the search, **Current table | All tables**: in **All tables** the term is searched in every table (same rule, in
@@ -132,7 +132,7 @@ the export read the tables still missing first.
   the header) and **Save** (the report in Excel). Last, the terms not found, with **Copy** under the box, at the right.
   **Preferences...** applies to the next searches while the app is open: **Term matching** (Exact / Contains;
   the tip of each option says what it compares), **Search in** (Current table / All tables) and **Input lines**
-  (**Ignore blank lines**, **Ignore lines with only "-"**: " - " is skipped, "CGS-1" stays; unchecked, a blank line is
+  (**Ignore blank lines**, **Ignore lines with only "-"**: " - " is skipped, "ITEM-1" stays; unchecked, a blank line is
   a term that finds empty cells and "-" is a term like any other). The defaults (Exact, All tables, both
   checked) are in **Settings > Preferences... > Advanced Search**.
 - **Columns**: check and uncheck columns (search by name at the top, boxes in a grid that follows the window).
@@ -146,9 +146,9 @@ the export read the tables still missing first.
   the Schema over); the status bar counts the hidden columns of the grid on screen.
 - **Filter by this value** (right-click a cell of the Data tab): column = exact value in the database query
   (`WHERE "column" = ?`; an empty NULL cell becomes `IS NULL`). Several filters add up (AND); the active ones show above
-  the grid (`Filter: SIGLA = 'U9A' x`) with **Clear filters**. Filters and search hold together.
+  the grid (`Filter: code = 'A-01' x`) with **Clear filters**. Filters and search hold together.
 - **Schema** tab: the columns of the table, their type and whether they accept null (Yes/No in the screen language).
-- **SQL** tab: DuckDB SQL over the open tables (e.g. `SELECT * FROM "RANGER_SOSTAT" WHERE RTUNO = 2`), read-only:
+- **SQL** tab: DuckDB SQL over the open tables (e.g. `SELECT * FROM "orders" WHERE status = 2`), read-only:
   queries (SELECT, WITH, SHOW, DESCRIBE, SUMMARIZE, read PRAGMAs) and EXPLAIN of a query; the command type comes from
   DuckDB and any other (INSERT, CREATE, ATTACH, COPY, SET...) is refused before it runs. The database, the in-memory
   copy and the files never change. **Run** (under the box) or `Ctrl+Enter`. The grid shows up to the number of **Rows**;
@@ -166,7 +166,7 @@ Rows, Columns, scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQL, 
 **Settings** and **Help**: every button of the screen has its item.
   - Export (a fixed list; what does not apply is disabled): **Current table**, **Marked rows**, **Current table
     schema**, **Database schema** (CSV or Excel), **All tables to CSV (one file per table)** (a folder; one question
-    only if some file already exists), **SQL result**, **All-tables search result (Excel)** and **Term search report**.
+    only if some file already exists), **SQL result**, **All-tables search result (Excel)** and **Advanced Search report**.
   - Save as SQLite / DuckDB: every table, with the types. In SQLite dates go as ISO text and the type stays declared in
     the column (the file reopens with the same types); decimals with more than 15 digits (Access Currency is
     `DECIMAL(19,4)`) go as a REAL number (declared type `REAL_DECIMAL(p,s)`) when every value of the column fits exactly
