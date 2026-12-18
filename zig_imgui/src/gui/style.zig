@@ -44,7 +44,7 @@ const dark_colors = [_]Color{
     .{ ig.ImGuiCol_TableBorderStrong, 0x3A414B, 1 },         .{ ig.ImGuiCol_TableBorderLight, 0x2C323A, 1 },
     .{ ig.ImGuiCol_TableRowBg, 0x000000, 0 },                .{ ig.ImGuiCol_TableRowBgAlt, 0x262B32, 1 },
     .{ ig.ImGuiCol_TextSelectedBg, 0x5AA0F0, 0.4 },          .{ ig.ImGuiCol_NavCursor, 0x5AA0F0, 1 },
-    .{ ig.ImGuiCol_ModalWindowDimBg, 0x000000, modal_dim }, .{ ig.ImGuiCol_PlotHistogram, 0x5AA0F0, 1 },
+    .{ ig.ImGuiCol_ModalWindowDimBg, 0x000000, modal_dim },  .{ ig.ImGuiCol_PlotHistogram, 0x5AA0F0, 1 },
 };
 
 // o destaque CHEIO de cada tema (tabela e celula escolhidas, botao em destaque, segmento escolhido): fundo, sob o
@@ -72,7 +72,7 @@ const light_colors = [_]Color{
     .{ ig.ImGuiCol_TableBorderStrong, 0xD5D9E0, 1 },         .{ ig.ImGuiCol_TableBorderLight, 0xD8DCE2, 1 },
     .{ ig.ImGuiCol_TableRowBg, 0xFFFFFF, 1 },                .{ ig.ImGuiCol_TableRowBgAlt, 0xF2F4F7, 1 },
     .{ ig.ImGuiCol_TextSelectedBg, 0x1A5FB4, 0.3 },          .{ ig.ImGuiCol_NavCursor, 0x1A5FB4, 1 },
-    .{ ig.ImGuiCol_ModalWindowDimBg, 0x000000, modal_dim }, .{ ig.ImGuiCol_PlotHistogram, 0x1A5FB4, 1 },
+    .{ ig.ImGuiCol_ModalWindowDimBg, 0x000000, modal_dim },  .{ ig.ImGuiCol_PlotHistogram, 0x1A5FB4, 1 },
 };
 
 fn channel(hex: u24, shift: u5) f32 {

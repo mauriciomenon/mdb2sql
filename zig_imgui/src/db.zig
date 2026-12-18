@@ -371,6 +371,10 @@ pub const Db = struct {
     // pesquisa de termos; tabela WITHOUT ROWID e view do SQLite nao tem). Memoria em keyed_arena, solta com o arquivo
     keyed: std.StringHashMapUnmanaged([]const u8) = .empty,
     keyed_arena: std.heap.ArenaAllocator,
+    // pendencia 412 (o arquivo nao abria; o Rust abre): view do SQLite que nao se le (a tabela dela foi apagada) -> o
+    // erro dela; fica na lista (typed_names, sem contagem) e so ela falha ao abrir. Memoria em keyed_arena
+    broken: std.StringHashMapUnmanaged([]const u8) = .empty,
+    typed_names: []const []const u8 = &.{},
 
     pub fn init(gpa: Allocator) Db {
         return .{ .gpa = gpa, .tables = .{ .arena = .init(gpa) }, .keyed_arena = .init(gpa) };
@@ -451,6 +455,8 @@ pub const Db = struct {
         self.tables.rows = &.{};
         self.table_names = &.{};
         self.keyed = .empty;
+        self.broken = .empty;
+        self.typed_names = &.{};
         _ = self.keyed_arena.reset(.free_all);
     }
 
@@ -528,14 +534,17 @@ pub const Db = struct {
     // The views are made when a column keeps its type or the file has a SQLite view (DuckDB does not list its columns,
     // as Go and Python). False: neither, the tables are read directly, as before.
     fn typedViews(self: *Db) Error!bool {
-        var cols = try self.runMax("SELECT * FROM sqlite_query('src', 'SELECT m.name t, p.name c, p.type d, " ++
-            "m.type = ''table'' AND upper(m.sql) NOT LIKE ''%WITHOUT ROWID%'' r, m.type k FROM sqlite_master m, pragma_table_info(m.name) p " ++
-            "WHERE m.type IN (''table'', ''view'') AND m.name NOT LIKE ''sqlite~_%'' ESCAPE ''~'' ORDER BY m.name, p.cid')", &.{}, std.math.maxInt(usize));
+        // uma view sobre tabela apagada derruba a consulta inteira (412): acha as que nao se leem e le o resto sem elas
+        var cols = self.sqliteColumns() catch |e| blk: {
+            try self.findBroken();
+            if (self.broken.count() == 0) return e;
+            break :blk try self.sqliteColumns();
+        };
         defer cols.deinit();
         const cands = try self.gpa.alloc(?Cand, cols.rows.len);
         defer self.gpa.free(cands);
         for (cols.rows, cands) |r, *cand| cand.* = candidate(r[2] orelse "");
-        var needed = false;
+        var needed = self.broken.count() > 0;
         var sql: std.ArrayList(u8) = .empty;
         defer sql.deinit(self.gpa);
         var i: usize = 0;
@@ -585,7 +594,78 @@ pub const Db = struct {
             try self.exec(sql.items[0 .. sql.items.len - 1 :0]);
         }
         try self.exec("COMMIT");
+        if (self.broken.count() > 0) try self.namesWithBroken(cols.rows);
         return true;
+    }
+
+    // A consulta das colunas de cada tabela e view do SQLite anexado, sem as views de `broken`
+    fn sqliteColumns(self: *Db) Error!Grid {
+        var inner: std.ArrayList(u8) = .empty;
+        defer inner.deinit(self.gpa);
+        try inner.appendSlice(self.gpa, "SELECT m.name t, p.name c, p.type d, m.type = 'table' AND upper(m.sql) NOT LIKE " ++
+            "'%WITHOUT ROWID%' r, m.type k FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type IN ('table', 'view') " ++
+            "AND m.name NOT LIKE 'sqlite~_%' ESCAPE '~'");
+        var it = self.broken.keyIterator();
+        while (it.next()) |name| {
+            try inner.appendSlice(self.gpa, " AND m.name <> ");
+            try query.writeLiteral(&inner, self.gpa, name.*);
+        }
+        try inner.appendSlice(self.gpa, " ORDER BY m.name, p.cid");
+        var sql: std.ArrayList(u8) = .empty;
+        defer sql.deinit(self.gpa);
+        try sql.appendSlice(self.gpa, "SELECT * FROM sqlite_query('src', ");
+        try query.writeLiteral(&sql, self.gpa, inner.items);
+        try sql.appendSlice(self.gpa, ")");
+        try sql.append(self.gpa, 0);
+        return self.runMax(sql.items[0 .. sql.items.len - 1 :0], &.{}, std.math.maxInt(usize));
+    }
+
+    // As views do SQLite anexado cujas colunas nao se leem (a tabela delas foi apagada), com o erro de cada uma
+    fn findBroken(self: *Db) Error!void {
+        var views = try self.run("SELECT name FROM sqlite_query('src', 'SELECT name FROM sqlite_master WHERE type = ''view''')", &.{});
+        defer views.deinit();
+        const ka = self.keyed_arena.allocator();
+        var inner: std.ArrayList(u8) = .empty;
+        defer inner.deinit(self.gpa);
+        var sql: std.ArrayList(u8) = .empty;
+        defer sql.deinit(self.gpa);
+        for (views.rows) |row| {
+            const name = row[0] orelse continue;
+            inner.clearRetainingCapacity();
+            try inner.appendSlice(self.gpa, "SELECT count(*) FROM pragma_table_info(");
+            try query.writeLiteral(&inner, self.gpa, name);
+            try inner.appendSlice(self.gpa, ")");
+            sql.clearRetainingCapacity();
+            try sql.appendSlice(self.gpa, "SELECT * FROM sqlite_query('src', ");
+            try query.writeLiteral(&sql, self.gpa, inner.items);
+            try sql.appendSlice(self.gpa, ")");
+            try sql.append(self.gpa, 0);
+            var cols = self.run(sql.items[0 .. sql.items.len - 1 :0], &.{}) catch {
+                try self.broken.put(ka, try ka.dupe(u8, name), try ka.dupe(u8, self.lastError()));
+                continue;
+            };
+            cols.deinit();
+        }
+    }
+
+    // Os nomes da lista com as views que nao se leem (o SHOW TABLES le o anexo e cai nelas): os de `rows` (a consulta
+    // das colunas, por nome) e os de broken, na ordem do SHOW TABLES
+    fn namesWithBroken(self: *Db, rows: []const []?[]const u8) Error!void {
+        const ka = self.keyed_arena.allocator();
+        var names: std.ArrayList([]const u8) = .empty;
+        for (rows, 0..) |r, i| {
+            const name = r[0] orelse continue;
+            if (i > 0 and std.mem.eql(u8, rows[i - 1][0] orelse "", name)) continue;
+            try names.append(ka, try ka.dupe(u8, name));
+        }
+        var it = self.broken.keyIterator();
+        while (it.next()) |name| try names.append(ka, name.*);
+        std.mem.sort([]const u8, names.items, {}, struct {
+            fn less(_: void, a: []const u8, b: []const u8) bool {
+                return std.mem.order(u8, a, b) == .lt;
+            }
+        }.less);
+        self.typed_names = names.items;
     }
 
     // !T: The candidate columns of one table or view whose stored values do not all fit the declared type lose it
@@ -891,6 +971,11 @@ pub const Db = struct {
 
     // !T: SHOW TABLES, cached; the cache is the whitelist for every table name used in SQL
     pub fn refreshTables(self: *Db) Error!void {
+        // 412: com uma view do SQLite que nao se le o SHOW TABLES cai nela; a lista vem dos nomes lidos (typedViews)
+        if (self.broken.count() > 0) {
+            self.table_names = self.typed_names;
+            return;
+        }
         var g = try self.run("SHOW TABLES", &.{});
         self.tables.deinit();
         self.tables = g;
@@ -902,6 +987,7 @@ pub const Db = struct {
 
     // Colunas: Column, Type, Null (YES/NO) - mesmo formato de get_table_schema
     pub fn schema(self: *Db, table: []const u8) Error!Grid {
+        try self.checkBroken(table);
         const sql = try query.buildSchema(self.gpa, self.table_names, table);
         defer self.gpa.free(sql);
         var grid = try self.run(sql, &.{}); // column_name, column_type, null, key, default, extra
@@ -920,7 +1006,16 @@ pub const Db = struct {
         return s;
     }
 
+    // A view do SQLite que nao se le (412): o erro dela ao abrir, como o Rust; o arquivo segue aberto
+    fn checkBroken(self: *Db, table: []const u8) Error!void {
+        if (self.broken.get(table)) |msg| {
+            self.setErrorText(msg);
+            return error.DuckDb;
+        }
+    }
+
     pub fn page(self: *Db, spec: query.Spec) Error!Grid {
+        try self.checkBroken(spec.table);
         const built = try query.buildSelect(self.gpa, self.keyedSpec(spec));
         defer built.deinit(self.gpa);
         var g = try self.run(built.sql, built.params);
@@ -1199,6 +1294,26 @@ pub fn sqliteFile(db: *Db, path: []const u8, comptime sqls: []const []const u8, 
     inline for (sqls) |s| try db.exec("SELECT * FROM sqlite_query('w', '" ++ s ++ "')");
     inline for (rows) |s| try db.exec(s);
     try db.exec("DETACH w");
+}
+
+test "412: a SQLite view over a dropped table stays in the list, only opening it fails, the file opens (as Tauri)" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const path = tmpPath(&buf, &tmp, "view.sqlite");
+    var db = testDb();
+    defer db.close();
+    try sqliteFile(&db, path, &.{ "CREATE TABLE boa (id INTEGER)", "INSERT INTO boa VALUES (1)", "CREATE TABLE apagada (id INTEGER)", "CREATE VIEW quebrada AS SELECT * FROM apagada", "DROP TABLE apagada" }, &.{});
+    try db.openReadOnly(path);
+    try t.expectEqual(2, db.table_names.len);
+    try t.expectEqualStrings("boa", db.table_names[0]);
+    try t.expectEqualStrings("quebrada", db.table_names[1]);
+    const cols = [_][]const u8{"id"};
+    var boa = try db.page(.{ .table = "boa", .tables = db.table_names, .columns = &cols, .limit = 10 });
+    defer boa.deinit();
+    try t.expectEqual(1, boa.rows.len);
+    try t.expectError(error.DuckDb, db.page(.{ .table = "quebrada", .tables = db.table_names, .columns = &cols, .limit = 10 }));
+    try t.expect(std.mem.indexOf(u8, db.lastError(), "apagada") != null);
 }
 
 test "Schema export: the tab titles and the nullable values in the screen language" {
