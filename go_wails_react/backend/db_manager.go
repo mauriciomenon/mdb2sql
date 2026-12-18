@@ -10,6 +10,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"math/big"
 	"os"
@@ -44,6 +45,9 @@ type DBManager struct {
 	// engine again for every table was almost half of an Advanced Search over a file with many tables
 	schemas, rowIDs sync.Map
 	keyed           map[string]string // the keyed SELECT of each table of a typed SQLite file with a rowid (sqliteViews)
+	// a SQLite view that cannot be read (its table was dropped) -> its error: listed without a count, as Tauri, and
+	// only opening it fails (412: the whole file did not open)
+	broken map[string]string
 }
 
 // Progress reports long work (Access import, export): done of total steps; label = current table
@@ -75,6 +79,7 @@ type Prepared struct {
 	path, source, converted string
 	Tables                  []string
 	keyed                   map[string]string
+	broken                  map[string]string // a SQLite view over a dropped table -> its error (412)
 }
 
 // Open abre dbPath e, so se abriu, troca o banco anterior por ele
@@ -97,7 +102,7 @@ func (m *DBManager) Switch(p *Prepared) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.close() // also forgets the columns kept for the file that goes
-	m.conn, m.currentDB, m.source, m.converted, m.tableList, m.keyed = p.conn, p.path, p.source, p.converted, p.Tables, p.keyed
+	m.conn, m.currentDB, m.source, m.converted, m.tableList, m.keyed, m.broken = p.conn, p.path, p.source, p.converted, p.Tables, p.keyed, p.broken
 	m.tableSet = make(map[string]struct{}, len(p.Tables)) // table names are validated against it, no query per call
 	for _, t := range p.Tables {
 		m.tableSet[t] = struct{}{}
@@ -109,39 +114,37 @@ func Prepare(ctx context.Context, dbPath string, progress Progress) (*Prepared, 
 	if progress == nil {
 		progress = func(int, int, string) {}
 	}
-	var conn *sql.DB
+	var a *attached
 	var source, converted string
-	var keyed map[string]string
 	var err error
 	switch fileKind(dbPath) {
 	case "access":
 		if converted, source, err = openAccess(ctx, dbPath, progress); err == nil {
-			conn, keyed, err = openAttached(converted, true)
+			a, err = openAttached(converted, true)
 		}
 	case "sqlite":
-		conn, keyed, err = openAttached(dbPath, true)
+		a, err = openAttached(dbPath, true)
 		source = SourceSQLite
 	default:
-		conn, keyed, err = openAttached(dbPath, false)
+		a, err = openAttached(dbPath, false)
 		source = SourceDuckDB
 	}
 	if err == nil {
 		// attached files are only opened here, by the connection setup
-		if err = conn.PingContext(ctx); err != nil {
-			conn.Close()
+		if err = a.db.PingContext(ctx); err != nil {
+			a.db.Close()
 		}
 	}
-	var tables []string
-	if err == nil {
-		if tables, err = listTables(conn); err != nil {
-			conn.Close()
+	if err == nil && a.tables == nil {
+		if a.tables, err = listTables(a.db); err != nil {
+			a.db.Close()
 		}
 	}
 	if err != nil {
 		RemoveConverted(converted)
 		return nil, err
 	}
-	return &Prepared{conn, dbPath, source, converted, tables, keyed}, nil
+	return &Prepared{a.db, dbPath, source, converted, a.tables, a.keyed, a.broken}, nil
 }
 
 // Source returns the reader used for the open file ("" when nothing is open)
@@ -185,42 +188,54 @@ func fileKind(path string) string {
 }
 
 // openAttached attaches the file read-only as "src" in an in-memory DuckDB, so exports can ATTACH writable files
-func openAttached(path string, sqlite bool) (*sql.DB, map[string]string, error) {
+func openAttached(path string, sqlite bool) (*attached, error) {
 	var setup []string
 	attach := "ATTACH IF NOT EXISTS " + quoteLiteral(path) + " AS src (READ_ONLY)"
 	if sqlite {
 		ext, err := sqliteExtension()
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		setup = append(setup, "LOAD "+quoteLiteral(ext))
 		attach = "ATTACH IF NOT EXISTS " + quoteLiteral(path) + " AS src (TYPE sqlite, READ_ONLY)"
-		if db, keyed, err := typedSQLite(append(setup, attach)); db != nil || err != nil {
-			return db, keyed, err
+		if a, err := typedSQLite(append(setup, attach)); a != nil || err != nil {
+			return a, err
 		}
 	}
 	db, err := openMemory(append(setup, attach, "USE src")...)
-	return db, nil, err
+	if err != nil {
+		return nil, err
+	}
+	return &attached{db: db}, nil
 }
 
 // typedSQLite reads a SQLite file as Python does when a column is declared DECIMAL(p,s) or BOOLEAN (DuckDB reads DOUBLE
 // and BIGINT) or the file has a view (DuckDB does not list its columns): one view per table and view, in memory, with
 // those columns cast to the declared type, and the keyed SELECTs (sqliteViews). nil: none needed, the tables are read
 // directly (USE src)
-func typedSQLite(setup []string) (*sql.DB, map[string]string, error) {
+func typedSQLite(setup []string) (*attached, error) {
 	db, err := openMemory(setup...)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	views, keyed, err := sqliteViews(db)
-	if err == nil && len(views) > 0 {
+	views, keyed, tables, broken, err := sqliteViews(db)
+	if err == nil && len(views)+len(broken) > 0 {
 		// one transaction, as Python: 287 single CREATE VIEW took 1.5 s on DB3, one transaction 0.3 s
 		if _, err = db.Exec("BEGIN; " + strings.Join(views, "; ") + "; COMMIT"); err == nil {
-			return db, keyed, nil
+			return &attached{db, keyed, tables, broken}, nil
 		}
 	}
 	db.Close()
-	return nil, nil, err
+	return nil, err
+}
+
+// attached is the file opened by openAttached: tables is set only when SHOW TABLES cannot list them (a SQLite view
+// over a dropped table, in broken with its error)
+type attached struct {
+	db     *sql.DB
+	keyed  map[string]string
+	tables []string
+	broken map[string]string
 }
 
 // sqliteViews: the CREATE VIEW of every table and view of the SQLite file attached as src, or none when no column
@@ -229,24 +244,24 @@ func typedSQLite(setup []string) (*sql.DB, map[string]string, error) {
 // its declared DECIMAL/BOOLEAN only when every value fits (SQLite does not enforce it): one query per such table, and
 // one in DuckDB for the decimal part of its DECIMAL columns (the SQLite inside the extension rounds differently from
 // run to run)
-func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
-	q := `SELECT m.name AS tbl, m.type AS kind, p.name AS col, p.type AS decl,
-		m.type = 'table' AND upper(m.sql) NOT LIKE '%WITHOUT ROWID%' AS has_rowid FROM sqlite_master m, pragma_table_info(m.name) p
-		WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite~_%' ESCAPE '~' ORDER BY m.name, p.cid`
-	rows, err := db.Query("SELECT * FROM sqlite_query('src', " + quoteLiteral(q) + ")")
+func sqliteViews(db *sql.DB) ([]string, map[string]string, []string, map[string]string, error) {
+	cols, err := sqliteColumns(db, nil)
+	var broken map[string]string
 	if err != nil {
-		return nil, nil, err
+		// a view over a dropped table fails the whole query (412: the file did not open; Tauri opens it): find the
+		// views that cannot be read, read the rest without them
+		if broken = brokenViews(db); len(broken) == 0 {
+			return nil, nil, nil, nil, err
+		}
+		if cols, err = sqliteColumns(db, broken); err != nil {
+			return nil, nil, nil, nil, err
+		}
 	}
-	defer rows.Close()
 	var names []string
 	exprs, casts, flags, checks := map[string][]string{}, map[string][]string{}, map[string][]string{}, map[string][]string{}
-	rowID, keyName, needed := map[string]bool{}, map[string]bool{}, false
-	for rows.Next() {
-		var table, kind, col, declared string
-		var hasRowID bool
-		if err := rows.Scan(&table, &kind, &col, &declared, &hasRowID); err != nil {
-			return nil, nil, err
-		}
+	rowID, keyName, needed := map[string]bool{}, map[string]bool{}, len(broken) > 0
+	for _, c := range cols {
+		table, kind, col, declared, hasRowID := c.table, c.kind, c.col, c.declared, c.hasRowID
 		if exprs[table] == nil {
 			names = append(names, table)
 		}
@@ -258,9 +273,6 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
 			flags[table], checks[table] = append(flags[table], flag), append(checks[table], check)
 		}
 		needed = needed || kind == "view"
-	}
-	if err := rows.Err(); err != nil {
-		return nil, nil, err
 	}
 	for _, name := range names {
 		if len(flags[name]) == 0 {
@@ -297,17 +309,78 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, error) {
 		}
 	}
 	if !needed {
-		return nil, nil, nil
+		return nil, nil, nil, nil, nil
 	}
-	keyed := map[string]string{}
+	keyed, views := map[string]string{}, make([]string, len(names))
 	for i, name := range names {
 		sel, from := strings.Join(exprs[name], ", "), " FROM src."+quoteIdent(name)
 		if rowID[name] && !keyName[name] {
 			keyed[name] = "SELECT rowid AS mdb2sql_id, " + sel + from
 		}
-		names[i] = "CREATE VIEW " + quoteIdent(name) + " AS SELECT " + sel + from
+		views[i] = "CREATE VIEW " + quoteIdent(name) + " AS SELECT " + sel + from
 	}
-	return names, keyed, nil
+	var tables []string // only with a view that cannot be read: SHOW TABLES reads the attached file and fails on it
+	if len(broken) > 0 {
+		tables = append(names, slices.Collect(maps.Keys(broken))...)
+		slices.Sort(tables)
+	}
+	return views, keyed, tables, broken, nil
+}
+
+// sqliteField is one column of a table or view of the attached SQLite file
+type sqliteField struct {
+	table, kind, col, declared string
+	hasRowID                   bool
+}
+
+// sqliteColumns reads every column of the tables and views of the attached SQLite file in one query, without skip
+func sqliteColumns(db *sql.DB, skip map[string]string) ([]sqliteField, error) {
+	q := `SELECT m.name AS tbl, m.type AS kind, p.name AS col, p.type AS decl,
+		m.type = 'table' AND upper(m.sql) NOT LIKE '%WITHOUT ROWID%' AS has_rowid FROM sqlite_master m, pragma_table_info(m.name) p
+		WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite~_%' ESCAPE '~'`
+	for name := range skip {
+		q += " AND m.name <> " + quoteLiteral(name)
+	}
+	rows, err := db.Query("SELECT * FROM sqlite_query('src', " + quoteLiteral(q+" ORDER BY m.name, p.cid") + ")")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var cols []sqliteField
+	for rows.Next() {
+		var c sqliteField
+		if err := rows.Scan(&c.table, &c.kind, &c.col, &c.declared, &c.hasRowID); err != nil {
+			return nil, err
+		}
+		cols = append(cols, c)
+	}
+	return cols, rows.Err()
+}
+
+// brokenViews: the views of the attached SQLite file whose columns cannot be read (the table under them was
+// dropped), with the error of each
+func brokenViews(db *sql.DB) map[string]string {
+	rows, err := db.Query("SELECT name FROM sqlite_query('src', 'SELECT name FROM sqlite_master WHERE type = ''view''')")
+	if err != nil {
+		return nil
+	}
+	var views []string
+	for rows.Next() {
+		var name string
+		if rows.Scan(&name) == nil {
+			views = append(views, name)
+		}
+	}
+	rows.Close()
+	broken := map[string]string{}
+	for _, name := range views {
+		q := "SELECT count(*) FROM pragma_table_info(" + quoteLiteral(name) + ")" // the name itself: quoted it is not found (0 rows, no error)
+		var n int
+		if err := db.QueryRow("SELECT * FROM sqlite_query('src', " + quoteLiteral(q) + ")").Scan(&n); err != nil {
+			broken[name] = err.Error()
+		}
+	}
+	return broken
 }
 
 var (
@@ -690,6 +763,9 @@ func (m *DBManager) validateTableName(tableName string) (string, error) {
 	// Usa cache para evitar overhead de conexao repetida
 	if _, ok := m.tableSet[tableName]; !ok {
 		return "", errors.New(i18n.T("err.noTable", tableName))
+	}
+	if msg, ok := m.broken[tableName]; ok { // the SQLite view over a dropped table: its own error, the file stays open
+		return "", errors.New(msg)
 	}
 
 	return tableName, nil
@@ -1206,7 +1282,7 @@ func (m *DBManager) close() error {
 		m.tableList = nil
 		m.schemas.Clear() // File > Close: the columns kept for the file go with it
 		m.rowIDs.Clear()
-		m.keyed = nil
+		m.keyed, m.broken = nil, nil
 		return err
 	}
 	return nil

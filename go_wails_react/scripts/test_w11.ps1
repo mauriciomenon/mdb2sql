@@ -4,6 +4,8 @@
 
 go test ./...
 if ($LASTEXITCODE) { throw "go test falhou ($LASTEXITCODE)" }
+go vet ./...  # A12: o vet do Go (chamadas de Printf, copias de lock, codigo inalcancavel) nao rodava em lugar nenhum
+if ($LASTEXITCODE) { throw "go vet falhou ($LASTEXITCODE)" }
 pnpm --dir frontend exec vitest run 2>&1 | Tee-Object -Variable saida
 if ($LASTEXITCODE) {
     # com a maquina carregada o worker do vitest as vezes nao sobe a tempo ("Timeout waiting for worker"): so esse

@@ -304,6 +304,37 @@ func sqliteWriter(t *testing.T) (string, func(string, ...any)) {
 	}
 }
 
+/// 412 (the file did not open in Python, Go and Zig; Tauri opens it): a SQLite view over a dropped table stays in the
+// list without a count, only opening it fails with the error of SQLite, the other tables read as before
+func TestSQLiteViewOverADroppedTable(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	for _, stmt := range []string{"CREATE TABLE boa (id INTEGER)", "INSERT INTO boa VALUES (1)", "CREATE TABLE apagada (id INTEGER)",
+		"CREATE VIEW quebrada AS SELECT * FROM apagada"} {
+		write(stmt)
+	}
+	// the DROP runs in SQLite; the extension then reads the catalog again and fails on the view it just broke, which is
+	// the state the test needs (the error of that reread is expected)
+	ext, _ := sqliteExtension()
+	d, err := openMemory("LOAD "+quoteLiteral(ext), "ATTACH "+quoteLiteral(lite)+" AS d (TYPE sqlite)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = d.Exec("CALL sqlite_query('d', 'DROP TABLE apagada')")
+	d.Close()
+	m := NewDBManager()
+	defer m.Close()
+	if err = m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	tables, _ := m.ListTables()
+	counts, err := m.TableCounts(t.Context())
+	rows, rowsErr := m.QueryTable("boa", 10, "")
+	_, broken := m.QueryTable("quebrada", 10, "")
+	if fmt.Sprint(tables, counts, err, len(rows), rowsErr) != "[boa quebrada] [1 -1] <nil> 1 <nil>" || broken == nil || !strings.Contains(broken.Error(), "apagada") {
+		t.Errorf("tables %v, counts %v (%v), rows of boa %d (%v), the broken view %v", tables, counts, err, len(rows), rowsErr, broken)
+	}
+}
+
 // G8 (1.5.1, as Python): a SQLite column declared DECIMAL(p,s) or BOOLEAN reads with that type (DuckDB reads DOUBLE and
 // BIGINT) through one view per table; a file with no such column and no view reads its tables directly, no view. The
 // exports read back are logged: the type and value of every cell
