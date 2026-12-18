@@ -37,6 +37,11 @@ the public mdbtools test data, and the small `testdata/mdb2sql_test.mdb` kept in
   window, Log, Settings > Language, About and the exit question in the three languages, and the window after
   **Close** (the capture also checks that the temporary file is gone and the discard is logged).
 
+### Changes in 1.5.5
+
+- Columns dialog: each cell is the longest name with its check box, at least 172 px (`column_cell_min` 160 plus
+  `column_cell_gap` 12, `gui/grid.zig`; owner 17/12).
+
 ### Changes since 1.3.0
 
 - Exiting with a converted Access file not saved asks **Save** / **Back** / **Exit**; Close, another file and Reopen
@@ -79,9 +84,7 @@ the public mdbtools test data, and the small `testdata/mdb2sql_test.mdb` kept in
   status bar moved to the bottom showing the last unseen error or warning; right-click the status bar to copy it.
 - Numbers right-aligned in the grids and in the table list; `← Prev` / `Next →` with Unicode arrows.
 - A NULL cell is shown empty (before: a grey `NULL`), as in the other stacks.
-- Columns dialog: **Show all** / **Hide all** act only on the columns listed by the find box. Each cell is the longest
-  name with its check box, at least `column_cell_min` 160 px plus `column_cell_gap` 12 (`gui/grid.zig`, the Go rule,
-  owner 17/12).
+- Columns dialog: **Show all** / **Hide all** act only on the columns listed by the find box.
 - Table list: the whole table name is shown (panel as wide as the longest name, sideways scrolling beyond 40% of the
   window).
 - **File > Close** closes the open file.

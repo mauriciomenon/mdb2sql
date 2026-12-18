@@ -112,12 +112,16 @@ da borda. Nada e gravado: a chave
 (`keepInside` com `above` em `ui/src/keys.js`). As favoritas sao ordenadas pelo nome em minusculas, codigo a codigo
 (`favoritesFirst` em `ui/src/grid.js`), como nas outras 3.
 
+## 1.5.5
+
+A caixa Colunas (`Dialogs.svelte`) poe `--cell` = `columnCellWidth` (`grid.js`):
+`max(160px, calc(<nome mais longo> * 1.6ch + 36px))`, `COLUMN_CELL_MIN` 160 (dono 17/12, a regra do Go), de 1 a 6 por
+linha, 12 px entre elas; a lista com `box-sizing: border-box` (80 px com o respiro e a borda, como o Go).
+
 ## 1.5.4
 
 Exibir > Colunas so vale na aba Dados com colunas (`ui/src/commands.svelte.js`: `off: s.tab !== 'data' ||
-!s.columns.length`). A caixa Colunas (`Dialogs.svelte`) poe `--cell` = `columnCellWidth` (`grid.js`):
-`max(160px, calc(<nome mais longo> * 1.6ch + 36px))`, `COLUMN_CELL_MIN` 160 (dono 17/12, a regra do Go), de 1 a 6 por
-linha, 12 px entre elas. O clique na tabela ja aberta nao faz nada (`Sidebar.svelte`: `name !== selectedTable &&
+!s.columns.length`). O clique na tabela ja aberta nao faz nada (`Sidebar.svelte`: `name !== selectedTable &&
 openTable(name)`); o clique na tabela ja escolhida da lista da Pesquisa Avancada (`TermsTab.svelte`) e a seta, Home
 ou End na ponta da lista de tabelas (`tableKey` em `ui/src/data.svelte.js`) tambem nao.
 
