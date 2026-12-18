@@ -1222,6 +1222,9 @@ func (m *DBManager) SearchTables(ctx context.Context, search string, progress Pr
 			return nil, err
 		}
 		progress(i+1, len(m.tableList), table)
+		if _, ok := m.broken[table]; ok { // the SQLite view over a dropped table has no columns: passed, as in Rust
+			continue
+		}
 		n, err := m.rowCount(ctx, table, search) // a cancel also stops the count running, the last table's too
 		if err != nil {
 			return nil, err

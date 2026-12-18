@@ -333,6 +333,12 @@ func TestSQLiteViewOverADroppedTable(t *testing.T) {
 	if fmt.Sprint(tables, counts, err, len(rows), rowsErr) != "[boa quebrada] [1 -1] <nil> 1 <nil>" || broken == nil || !strings.Contains(broken.Error(), "apagada") {
 		t.Errorf("tables %v, counts %v (%v), rows of boa %d (%v), the broken view %v", tables, counts, err, len(rows), rowsErr, broken)
 	}
+	// the searches in all tables pass the broken view and find in the others (cubic, PR 36)
+	found, foundErr := m.SearchTables(t.Context(), "1", noProgress)
+	terms, termsErr := m.SearchTerms(t.Context(), []string{"1"}, false, "", IgnoreBoth, noProgress)
+	if fmt.Sprint(found, foundErr, terms.Tables, termsErr) != "[{boa 1}] <nil> [{boa 1}] <nil>" {
+		t.Errorf("search %v (%v), terms %v (%v)", found, foundErr, terms.Tables, termsErr)
+	}
 }
 
 // G8 (1.5.1, as Python): a SQLite column declared DECIMAL(p,s) or BOOLEAN reads with that type (DuckDB reads DOUBLE and

@@ -241,6 +241,9 @@ func (m *DBManager) SearchTerms(ctx context.Context, lines []string, contains bo
 			return TermsResult{}, err
 		}
 		progress(i+1, len(tables), tb)
+		if _, ok := m.broken[tb]; ok { // the SQLite view over a dropped table has no columns: passed, as in Rust
+			continue
+		}
 		schema, err := m.tableSchema(tb)
 		if err != nil {
 			return TermsResult{}, err
