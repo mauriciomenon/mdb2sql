@@ -459,6 +459,9 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::aoErroBanco(const QString& mensagem) {
+        if (!caminhoAtual_.isEmpty()) {
+            caminho_->setText(caminhoAtual_);
+        }
         mensagemStatus_->setText(QStringLiteral("Erro ao abrir: %1").arg(mensagem));
     }
 
@@ -616,7 +619,8 @@ namespace mdb2sql {
         }
         const QString coluna = cols.at(c);
         const bool ehNulo = idx.data(ModeloPaginaTabela::EhNuloRole).toBool();
-        const QString valorBruto = modeloDados_->textoCelulaBruto(r, c);
+        const QVariant valorBruto = idx.data(ModeloPaginaTabela::ValorBrutoRole);
+        const QString textoCelula = modeloDados_->textoCelulaBruto(r, c);
 
         QMenu menu(this);
         QAction* acaoFiltrar = menu.addAction(
@@ -629,12 +633,12 @@ namespace mdb2sql {
         if (escolhida == acaoFiltrar) {
             filtrosAtivos_.removeIf(
                 [&coluna](const FiltroValor& f) { return f.coluna == coluna; });
-            filtrosAtivos_.append({coluna, valorBruto, ehNulo});
+            filtrosAtivos_.append({coluna, valorBruto, textoCelula, ehNulo});
             deslocamentoAtual_ = 0;
             atualizarBarraFiltros();
             solicitarPaginaAtual();
         } else if (escolhida == acaoCopiarCelula) {
-            QApplication::clipboard()->setText(valorBruto);
+            QApplication::clipboard()->setText(textoCelula);
         } else if (escolhida == acaoCopiarLinha) {
             QApplication::clipboard()->setText(modeloDados_->linhaComoTsv(r));
         }
@@ -648,8 +652,9 @@ namespace mdb2sql {
         }
         QStringList partes;
         for (const FiltroValor& f : filtrosAtivos_) {
+            const QString rotulo = f.rotulo.isEmpty() ? f.valor.toString() : f.rotulo;
             partes.append(f.ehNulo ? QStringLiteral("%1 IS NULL").arg(f.coluna)
-                                   : QStringLiteral("%1 = '%2'").arg(f.coluna, f.valor));
+                                   : QStringLiteral("%1 = '%2'").arg(f.coluna, rotulo));
         }
         textoFiltros_->setText(QStringLiteral("Filtros: %1").arg(partes.join(QStringLiteral("  |  "))));
         barraFiltros_->setVisible(true);

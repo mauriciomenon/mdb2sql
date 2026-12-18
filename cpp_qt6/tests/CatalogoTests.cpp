@@ -245,17 +245,40 @@ private slots:
         QCOMPARE(pagMulti->totalFiltrado, qint64(1));
         QCOMPARE(pagMulti->linhas.first().at(0).toInt(), 2);
 
-        // Exact filter: IS NULL vs empty string ""
+        // Exact filter: IS NULL vs empty string "" vs REAL vs BLOB
         req.busca.clear();
-        req.filtros = {{QStringLiteral("nota"), QString(), true}};
+        req.filtros = {{QStringLiteral("nota"), QVariant(), QString(), true}};
         const auto pagNull = catalogo.paginaTabela(req);
         QVERIFY2(pagNull.has_value(), qPrintable(catalogo.erro()));
         QCOMPARE(pagNull->totalFiltrado, qint64(60)); // multiples of 5 in 1..300
 
-        req.filtros = {{QStringLiteral("nota"), QStringLiteral(""), false}};
+        req.filtros = {{QStringLiteral("nota"), QStringLiteral(""), QString(), false}};
         const auto pagVazio = catalogo.paginaTabela(req);
         QVERIFY2(pagVazio.has_value(), qPrintable(catalogo.erro()));
         QCOMPARE(pagVazio->totalFiltrado, qint64(1)); // row 3 only
+
+        // REAL filter preserves numeric type (42.0 matches row 28 where valor = 28 * 1.5 = 42.0)
+        req.filtros = {{QStringLiteral("valor"), QVariant(42.0), QStringLiteral("42"), false}};
+        const auto pagReal = catalogo.paginaTabela(req);
+        QVERIFY2(pagReal.has_value(), qPrintable(catalogo.erro()));
+        QCOMPARE(pagReal->totalFiltrado, qint64(1));
+        QCOMPARE(pagReal->linhas.first().at(0).toInt(), 28);
+
+        // BLOB filter preserves raw bytes
+        req.filtros = {{QStringLiteral("bruto"), QVariant(QByteArray("\x01\x00\x02\x7f", 4)),
+                        QStringLiteral("<BLOB 4 bytes>"), false}};
+        const auto pagBlob = catalogo.paginaTabela(req);
+        QVERIFY2(pagBlob.has_value(), qPrintable(catalogo.erro()));
+        QCOMPARE(pagBlob->totalFiltrado, qint64(1));
+        QCOMPARE(pagBlob->linhas.first().at(0).toInt(), 4);
+
+        // Failed open of a second database preserves the currently open database
+        QVERIFY(!catalogo.abrir(dir.filePath(QStringLiteral("nao_existe_2.sqlite"))));
+        QVERIFY(catalogo.aberto());
+        QCOMPARE(catalogo.caminho(), path);
+        const auto cntAposFalha = catalogo.contarTabela(QStringLiteral("MEDIDA_01"));
+        QVERIFY(cntAposFalha.ok);
+        QCOMPARE(cntAposFalha.linhas, qint64(300));
 
         // Offset past end returns empty rows with columns preserved; negative limit clamped
         req.filtros.clear();
@@ -300,6 +323,10 @@ private slots:
             QStringLiteral("WITH c AS (SELECT 1) DELETE FROM MEDIDA_01")));
         QVERIFY(!mdb2sql::ehConsultaSomenteLeitura(QStringLiteral("PRAGMA journal_mode = WAL")));
         QVERIFY(!mdb2sql::ehConsultaSomenteLeitura(QStringLiteral("PRAGMA optimize")));
+        QVERIFY(!mdb2sql::ehConsultaSomenteLeitura(
+            QStringLiteral("EXPLAIN PRAGMA journal_mode = WAL")));
+        QVERIFY(!mdb2sql::ehConsultaSomenteLeitura(
+            QStringLiteral("EXPLAIN QUERY PLAN PRAGMA optimize")));
         QVERIFY(!mdb2sql::ehConsultaSomenteLeitura(
             QStringLiteral("PRAGMA writable_schema(1)")));
         QVERIFY(!mdb2sql::ehConsultaSomenteLeitura(QStringLiteral("ATTACH 'x.db' AS x")));

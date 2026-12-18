@@ -36,7 +36,8 @@ namespace mdb2sql {
 
     struct FiltroValor {
         QString coluna;
-        QString valor;
+        QVariant valor;
+        QString rotulo;
         bool ehNulo = false;
     };
 

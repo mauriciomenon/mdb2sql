@@ -203,6 +203,88 @@ namespace mdb2sql {
             return proibidos;
         }
 
+        bool validarTokensLeitura(const QList<TokenSql>& tokens, qsizetype inicio,
+                                  QString* motivo) {
+            if (inicio >= tokens.size()) {
+                if (motivo) {
+                    *motivo = QStringLiteral("Consulta SQL incompleta.");
+                }
+                return false;
+            }
+            const QString& primeiro = tokens.at(inicio).texto;
+            if (primeiro == QStringLiteral("SELECT")) {
+                return true;
+            }
+            if (primeiro == QStringLiteral("WITH")) {
+                for (qsizetype i = inicio; i < tokens.size(); ++i) {
+                    const TokenSql& tok = tokens.at(i);
+                    if (!tok.simbolo && verbosEscrita().contains(tok.texto)) {
+                        if (motivo) {
+                            *motivo = QStringLiteral("Aba SQL e somente leitura (comando %1 recusado).")
+                                          .arg(tok.texto);
+                        }
+                        return false;
+                    }
+                }
+                return true;
+            }
+            if (primeiro == QStringLiteral("EXPLAIN")) {
+                qsizetype prox = inicio + 1;
+                if (prox + 1 < tokens.size() &&
+                    tokens.at(prox).texto == QStringLiteral("QUERY") &&
+                    tokens.at(prox + 1).texto == QStringLiteral("PLAN")) {
+                    prox += 2;
+                }
+                return validarTokensLeitura(tokens, prox, motivo);
+            }
+            if (primeiro == QStringLiteral("PRAGMA")) {
+                if (inicio + 1 >= tokens.size() || tokens.at(inicio + 1).simbolo) {
+                    if (motivo) {
+                        *motivo = QStringLiteral("PRAGMA invalido.");
+                    }
+                    return false;
+                }
+                for (qsizetype i = inicio; i < tokens.size(); ++i) {
+                    const TokenSql& tok = tokens.at(i);
+                    if (tok.simbolo && tok.texto == QStringLiteral("=")) {
+                        if (motivo) {
+                            *motivo = QStringLiteral("PRAGMA de alteracao (=) nao e permitido.");
+                        }
+                        return false;
+                    }
+                }
+                qsizetype idxNome = inicio + 1;
+                if (inicio + 3 < tokens.size() && tokens.at(inicio + 2).simbolo &&
+                    tokens.at(inicio + 2).texto == QStringLiteral(".")) {
+                    idxNome = inicio + 3;
+                }
+                const QString& nomePragma = tokens.at(idxNome).texto;
+                if (!pragmasSomenteLeitura().contains(nomePragma)) {
+                    if (motivo) {
+                        *motivo = QStringLiteral("PRAGMA '%1' nao esta na lista somente leitura.")
+                                      .arg(nomePragma);
+                    }
+                    return false;
+                }
+                const bool aceitaArg = nomePragma.endsWith(QStringLiteral("_INFO")) ||
+                                       nomePragma.endsWith(QStringLiteral("_XINFO")) ||
+                                       nomePragma.endsWith(QStringLiteral("_LIST"));
+                if (!aceitaArg && tokens.size() > idxNome + 1) {
+                    if (motivo) {
+                        *motivo = QStringLiteral("PRAGMA '%1' com argumento nao e permitido.")
+                                      .arg(nomePragma);
+                    }
+                    return false;
+                }
+                return true;
+            }
+            if (motivo) {
+                *motivo = QStringLiteral(
+                    "Aba SQL e somente leitura: apenas SELECT, WITH, EXPLAIN e PRAGMA de leitura.");
+            }
+            return false;
+        }
+
     } // namespace
 
     bool ehTipoNumerico(const QString& tipoDeclarado) {
@@ -239,83 +321,7 @@ namespace mdb2sql {
                 return false;
             }
         }
-
-        const QString& primeiro = tokens.first().texto;
-        if (primeiro == QStringLiteral("SELECT")) {
-            return true;
-        }
-        if (primeiro == QStringLiteral("WITH")) {
-            // Reject WITH ... INSERT/UPDATE/DELETE/REPLACE or any DDL/DML keyword outside literals.
-            for (const TokenSql& tok : tokens) {
-                if (!tok.simbolo && verbosEscrita().contains(tok.texto)) {
-                    if (motivo) {
-                        *motivo = QStringLiteral("Aba SQL e somente leitura (comando %1 recusado).")
-                                      .arg(tok.texto);
-                    }
-                    return false;
-                }
-            }
-            return true;
-        }
-        if (primeiro == QStringLiteral("EXPLAIN")) {
-            for (const TokenSql& tok : tokens) {
-                if (!tok.simbolo && verbosEscrita().contains(tok.texto)) {
-                    if (motivo) {
-                        *motivo = QStringLiteral("EXPLAIN de comando de escrita nao e permitido.");
-                    }
-                    return false;
-                }
-            }
-            return true;
-        }
-        if (primeiro == QStringLiteral("PRAGMA")) {
-            if (tokens.size() < 2 || tokens.at(1).simbolo) {
-                if (motivo) {
-                    *motivo = QStringLiteral("PRAGMA invalido.");
-                }
-                return false;
-            }
-            for (const TokenSql& tok : tokens) {
-                if (tok.simbolo && tok.texto == QStringLiteral("=")) {
-                    if (motivo) {
-                        *motivo = QStringLiteral("PRAGMA de alteracao (=) nao e permitido.");
-                    }
-                    return false;
-                }
-            }
-            // Handle optional schema prefix: PRAGMA main.table_info(...)
-            qsizetype idxNome = 1;
-            if (tokens.size() >= 4 && tokens.at(2).simbolo &&
-                tokens.at(2).texto == QStringLiteral(".")) {
-                idxNome = 3;
-            }
-            const QString& nomePragma = tokens.at(idxNome).texto;
-            if (!pragmasSomenteLeitura().contains(nomePragma)) {
-                if (motivo) {
-                    *motivo = QStringLiteral("PRAGMA '%1' nao esta na lista somente leitura.")
-                                  .arg(nomePragma);
-                }
-                return false;
-            }
-            // Reject PRAGMA x(val) on scalar pragmas that take a setter argument, allow table_* / index_* / foreign_key_*.
-            const bool aceitaArg = nomePragma.endsWith(QStringLiteral("_INFO")) ||
-                                   nomePragma.endsWith(QStringLiteral("_XINFO")) ||
-                                   nomePragma.endsWith(QStringLiteral("_LIST"));
-            if (!aceitaArg && tokens.size() > idxNome + 1) {
-                if (motivo) {
-                    *motivo = QStringLiteral("PRAGMA '%1' com argumento nao e permitido.")
-                                  .arg(nomePragma);
-                }
-                return false;
-            }
-            return true;
-        }
-
-        if (motivo) {
-            *motivo =
-                QStringLiteral("Aba SQL e somente leitura: apenas SELECT, WITH, EXPLAIN e PRAGMA de leitura.");
-        }
-        return false;
+        return validarTokensLeitura(tokens, 0, motivo);
     }
 
     CatalogoSqlite::CatalogoSqlite() = default;
@@ -325,7 +331,6 @@ namespace mdb2sql {
     }
 
     bool CatalogoSqlite::abrir(const QString& caminho) {
-        fechar();
         erro_.clear();
         const QFileInfo info(caminho);
         if (!info.exists() || !info.isFile()) {
@@ -357,6 +362,8 @@ namespace mdb2sql {
                 return false;
             }
         }
+        // Only close the previously active database once the new one is validated.
+        fechar();
         conexao_ = nome;
         caminho_ = caminho;
         return true;
@@ -506,7 +513,7 @@ namespace mdb2sql {
             if (filtro.ehNulo) {
                 condicoes.append(QStringLiteral("%1 IS NULL").arg(colCitada));
             } else {
-                condicoes.append(QStringLiteral("CAST(%1 AS TEXT) = ?").arg(colCitada));
+                condicoes.append(QStringLiteral("%1 = ?").arg(colCitada));
                 parametros.append(filtro.valor);
             }
         }

@@ -99,7 +99,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(spyAberto.count() >= 1, 5000);
         QCOMPARE(spyAberto.last().at(0).toString(), dbB);
 
-        // Rapid page requests: only the last one should arrive
+        // Rapid page requests: obsolete T01 request must never overwrite T02
         mdb2sql::ConsultaPagina r1;
         r1.tabela = QStringLiteral("T01");
         mdb2sql::ConsultaPagina r2;
@@ -107,7 +107,10 @@ private slots:
         ctrl.carregarPagina(r1);
         ctrl.carregarPagina(r2);
         QTRY_VERIFY_WITH_TIMEOUT(spyPagina.count() >= 1, 5000);
-        const auto pag = spyPagina.last().at(0).value<mdb2sql::PaginaDados>();
+        // Drain any remaining queued events and verify T01 was discarded
+        QCoreApplication::processEvents();
+        QCOMPARE(spyPagina.count(), 1);
+        const auto pag = spyPagina.at(0).at(0).value<mdb2sql::PaginaDados>();
         QCOMPARE(pag.tabela, QStringLiteral("T02"));
         QCOMPARE(pag.linhas.size(), 2);
     }
