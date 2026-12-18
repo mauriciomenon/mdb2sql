@@ -1,0 +1,122 @@
+// QtTest suite for ModeloPaginaTabela, ModeloListaTabelas and multi-word proxy filter
+// verified with QAbstractItemModelTester.
+#include "modelos/ModeloListaTabelas.h"
+#include "modelos/ModeloPaginaTabela.h"
+
+#include <QAbstractItemModelTester>
+#include <QByteArray>
+#include <QPersistentModelIndex>
+#include <QSortFilterProxyModel>
+#include <QTest>
+
+class ModeloTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void modeloPaginaPassaModelTesterEFormataValores() {
+        mdb2sql::ModeloPaginaTabela modelo;
+        QAbstractItemModelTester tester(&modelo, QAbstractItemModelTester::FailureReportingMode::Fatal);
+        (void)tester;
+
+        mdb2sql::PaginaDados pag;
+        pag.tabela = QStringLiteral("T1");
+        pag.colunas = {QStringLiteral("id"), QStringLiteral("nome"), QStringLiteral("bin")};
+        pag.ehNumerica = {true, false, false};
+        pag.deslocamento = 100;
+        pag.totalFiltrado = 250;
+        pag.linhas = {
+            {42.0, QVariant(QMetaType(QMetaType::QString)), QByteArray("abcd")},
+            {7, QStringLiteral("a\tb\nc"), QVariant()},
+        };
+
+        modelo.definirPagina(pag);
+        QCOMPARE(modelo.rowCount(), 2);
+        QCOMPARE(modelo.columnCount(), 3);
+        QCOMPARE(modelo.rowCount(modelo.index(0, 0)), 0);
+
+        // Whole double shown without .0 and right-aligned
+        QCOMPARE(modelo.data(modelo.index(0, 0), Qt::DisplayRole).toString(), QStringLiteral("42"));
+        QCOMPARE(modelo.data(modelo.index(0, 0), Qt::TextAlignmentRole).toInt(),
+                 static_cast<int>(Qt::AlignRight | Qt::AlignVCenter));
+
+        // NULL shown empty, EhNuloRole true
+        QCOMPARE(modelo.data(modelo.index(0, 1), Qt::DisplayRole).toString(), QString());
+        QVERIFY(modelo.data(modelo.index(0, 1), mdb2sql::ModeloPaginaTabela::EhNuloRole).toBool());
+
+        // BLOB formatted safely
+        QCOMPARE(modelo.data(modelo.index(0, 2), Qt::DisplayRole).toString(),
+                 QStringLiteral("<BLOB 4 bytes>"));
+
+        // Vertical header reflects offset (1-based)
+        QCOMPARE(modelo.headerData(0, Qt::Vertical, Qt::DisplayRole).toString(),
+                 QStringLiteral("101"));
+        QCOMPARE(modelo.headerData(1, Qt::Vertical, Qt::DisplayRole).toString(),
+                 QStringLiteral("102"));
+
+        // TSV escaping
+        QCOMPARE(modelo.linhaComoTsv(1), QStringLiteral("7\t\"a\tb\nc\"\t"));
+
+        modelo.limpar();
+        QCOMPARE(modelo.rowCount(), 0);
+        QCOMPARE(modelo.columnCount(), 0);
+    }
+
+    void modeloListaPreservaSelecaoEFiltraMultiPalavra() {
+        mdb2sql::ModeloListaTabelas modelo;
+        QAbstractItemModelTester tester(&modelo, QAbstractItemModelTester::FailureReportingMode::Fatal);
+        (void)tester;
+
+        QSortFilterProxyModel proxy;
+        proxy.setSourceModel(&modelo);
+        proxy.setFilterKeyColumn(mdb2sql::ModeloListaTabelas::ColunaNome);
+        proxy.setSortRole(mdb2sql::ModeloListaTabelas::OrdenacaoRole);
+        QAbstractItemModelTester proxyTester(&proxy,
+                                             QAbstractItemModelTester::FailureReportingMode::Fatal);
+        (void)proxyTester;
+
+        QList<mdb2sql::EntradaCatalogo> lista = {
+            {QStringLiteral("orders_2026 [v1]"), false, 0, mdb2sql::EstadoContagem::Pendente, {}},
+            {QStringLiteral("customers_main"), false, 0, mdb2sql::EstadoContagem::Pendente, {}},
+            {QStringLiteral("broken_view"), true, 0, mdb2sql::EstadoContagem::Pendente, {}},
+        };
+        modelo.definirEntradas(lista);
+        QCOMPARE(modelo.rowCount(), 3);
+        QCOMPARE(modelo.data(modelo.index(0, 1), Qt::DisplayRole).toString(),
+                 QStringLiteral("..."));
+
+        // Selection preserved across incremental count updates (no model reset)
+        const QPersistentModelIndex persistente(proxy.index(1, 0));
+        QVERIFY(persistente.isValid());
+        QVERIFY(modelo.atualizarContagem(QStringLiteral("orders_2026 [v1]"), true, 1250, {}));
+        QVERIFY(modelo.atualizarContagem(QStringLiteral("customers_main"), true, 900, {}));
+        QVERIFY(modelo.atualizarContagem(QStringLiteral("broken_view"), false, 0,
+                                         QStringLiteral("no such table: x")));
+        QVERIFY(persistente.isValid());
+        QCOMPARE(persistente.data(mdb2sql::ModeloListaTabelas::NomeTabelaRole).toString(),
+                 QStringLiteral("customers_main"));
+        QCOMPARE(modelo.data(modelo.index(2, 1), Qt::DisplayRole).toString(), QStringLiteral("!"));
+        QCOMPARE(modelo.data(modelo.index(2, 1), Qt::ToolTipRole).toString(),
+                 QStringLiteral("no such table: x"));
+
+        // Multi-word out-of-order filter with regex metacharacters escaped
+        proxy.setFilterRegularExpression(
+            mdb2sql::filtroMultiPalavraRegex(QStringLiteral("[v1] orders")));
+        QCOMPARE(proxy.rowCount(), 1);
+        QCOMPARE(proxy.index(0, 0).data(mdb2sql::ModeloListaTabelas::NomeTabelaRole).toString(),
+                 QStringLiteral("orders_2026 [v1]"));
+
+        // Numeric sorting by OrdenacaoRole (900 < 1250, not string "1.250" < "900")
+        proxy.setFilterRegularExpression(QRegularExpression());
+        proxy.sort(mdb2sql::ModeloListaTabelas::ColunaLinhas, Qt::DescendingOrder);
+        QCOMPARE(proxy.index(0, 0).data(mdb2sql::ModeloListaTabelas::NomeTabelaRole).toString(),
+                 QStringLiteral("orders_2026 [v1]"));
+        QCOMPARE(proxy.index(1, 0).data(mdb2sql::ModeloListaTabelas::NomeTabelaRole).toString(),
+                 QStringLiteral("customers_main"));
+        QCOMPARE(proxy.index(2, 0).data(mdb2sql::ModeloListaTabelas::NomeTabelaRole).toString(),
+                 QStringLiteral("broken_view"));
+    }
+};
+
+QTEST_GUILESS_MAIN(ModeloTests)
+
+#include "ModeloTests.moc"
