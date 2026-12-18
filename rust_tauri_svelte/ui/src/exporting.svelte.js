@@ -35,7 +35,7 @@ export function attachExporting(s) {
     sql: () => ({ name: 'query', unit: 'Rows', request: { scope: 'sql', sql: s.lastSql } }),
     found: () => ({ name: `${stem(s.openedPath)}_busca`, unit: 'Tables', request: { scope: 'found', search: s.search.trim() } }),
     terms: (format) => ({
-      name: `${stem(s.openedPath)} - ${s.t('tabs.terms')}`, // "DB3 - Pesquisa Avançada.xlsx" (secao 19 e)
+      name: `${stem(s.openedPath)} - ${s.t('tabs.terms')}`, // "sample - Pesquisa Avançada.xlsx"
       folder: format === 'csv',
       unit: 'Tables',
       request: { scope: 'terms', labels: [] },

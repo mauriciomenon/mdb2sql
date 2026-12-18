@@ -26,13 +26,20 @@ rm -f "$OUTPUT_DB"
 
 echo "Output: $OUTPUT_DB"
 
-# NIVEL BASICO: Converte apenas 3 tabelas como exemplo
-# SOACCU: accumulator data
-# SOGEN: general data
-# SOVARS: variables
-SAMPLE_TABLES="RANGER_SOACCU RANGER_SOGEN RANGER_SOVARS"
+# Converte ate 3 tabelas de exemplo (passadas como argumentos apos a pasta, ou as 3 primeiras do arquivo)
+if [ "$#" -gt 1 ]; then
+    shift
+    SAMPLE_TABLES=("$@")
+else
+    mapfile -t SAMPLE_TABLES < <(mdb-tables -1 "$LATEST_MDB" | head -3)
+fi
 
-for TABLE in $SAMPLE_TABLES; do
+if [ "${#SAMPLE_TABLES[@]}" -eq 0 ]; then
+    echo "Error: No tables found in $LATEST_MDB"
+    exit 1
+fi
+
+for TABLE in "${SAMPLE_TABLES[@]}"; do
     echo "Converting $TABLE..."
     mdb-export "$LATEST_MDB" "$TABLE" 2>/dev/null | \
         duckdb "$OUTPUT_DB" "CREATE TABLE IF NOT EXISTS \"$TABLE\" AS SELECT * FROM read_csv_auto('/dev/stdin')" || echo "  (table may be empty or not exist)"
@@ -40,15 +47,10 @@ done
 
 echo "Sample DB created: $OUTPUT_DB"
 
-# NIVEL BASICO: Mostra estatisticas rapidas
-duckdb "$OUTPUT_DB" <<SQL
-SELECT 'Tables created:' as info;
-SHOW TABLES;
-SELECT '';
-SELECT 'Row counts:' as info;
-SELECT 'RANGER_SOACCU' as table_name, COUNT(*) as rows FROM RANGER_SOACCU;
-SELECT 'RANGER_SOGEN' as table_name, COUNT(*) as rows FROM RANGER_SOGEN;
-SELECT 'RANGER_SOVARS' as table_name, COUNT(*) as rows FROM RANGER_SOVARS;
-SQL
+# Mostra estatisticas rapidas
+duckdb "$OUTPUT_DB" -c "SHOW TABLES;"
+for TABLE in "${SAMPLE_TABLES[@]}"; do
+    duckdb "$OUTPUT_DB" -c "SELECT '$TABLE' AS table_name, COUNT(*) AS rows FROM \"$TABLE\";" || true
+done
 
 echo "Done!"

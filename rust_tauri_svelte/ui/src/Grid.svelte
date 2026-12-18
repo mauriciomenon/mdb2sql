@@ -469,7 +469,7 @@
   }
 
   /* NULL so em italico, com a mesma cor e contraste das outras celulas: com cor apagada e opacity as colunas
-     quase so de NULL (as depois de PNTNAM no RANGER_SOSTAT) pareciam transparentes */
+     quase so de NULL pareciam transparentes */
   .null {
     font-style: italic;
   }

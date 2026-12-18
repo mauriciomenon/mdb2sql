@@ -93,7 +93,7 @@ pub fn tablesListNeeded(longest: f32, rows_w: f32, cell_pad_x: f32, scrollbar: f
 }
 
 test "table list width: Table and Rows whole with the thin bar (no sideways bar), never under 262 nor over 35% of the window" {
-    // nomes do DB4 (~150 px) e "4,460": cabe com a folga da barra fina (12 px) e das 2 colunas
+    // nomes medios (~150 px) e "4,460": cabe com a folga da barra fina (12 px) e das 2 colunas
     const need = 150 + 40 + 4 * 6 + 3 + 12; // nome + Linhas + respiros das celulas + bordas + faixa da barra
     try std.testing.expect(tablesListWidth(tablesListNeeded(150, 56, 6, 12), 944) >= need);
     try std.testing.expectEqual(@as(f32, 262), tablesListWidth(tablesListNeeded(40, 56, 6, 12), 944)); // nomes curtos: o minimo

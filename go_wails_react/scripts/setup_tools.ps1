@@ -22,7 +22,7 @@ $winlibsZip = 'winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r3.zip'
 $winlibsSha256 = '3c69305081e4a647144339a936244fcf7d3d9e558319e1ad7be2cd2886d4b6a1'
 # Wails CLI: mesma versao do modulo em go.mod; o go confere o hash do modulo em sum.golang.org
 $wailsVersion = 'v2.13.0'
-# NSIS: gera o instalador (wails build -nsis). Mesma versao e sha256 dos repos NMR5 (SourceForge nao publica sha256;
+# NSIS: gera o instalador (wails build -nsis). Versao e sha256 fixados (SourceForge nao publica sha256;
 # calculado do zip oficial em 2026-11-13).
 $nsisVersion = '3.12'
 $nsisSha256 = '56581f90db321581c5381193d796fffcf2d24b2f8fed2160a6c6a3baa67f2c4f'

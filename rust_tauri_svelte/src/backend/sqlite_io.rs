@@ -263,7 +263,7 @@ pub fn export(
     progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut lite = rusqlite::Connection::open(path).map_err(|e| format!("Failed to create SQLite: {e}"))?;
-    // uma transacao para o arquivo inteiro: um so commit (cada commit por tabela custava um fsync; 287 tabelas no DB4)
+    // uma transacao para o arquivo inteiro: um so commit (cada commit por tabela custava um fsync; 287 tabelas num banco grande)
     let tx = lite.transaction().map_err(|e| e.to_string())?;
     for (i, table) in tables.iter().enumerate() {
         progress(i, tables.len(), table)?;

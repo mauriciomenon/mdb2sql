@@ -559,7 +559,7 @@ test "XML escaping" {
 }
 
 // Le de volta o .xlsx com o leitor de zip da std e confere as partes
-// Regressao: o DB4 real derrubava a exportacao (buffer XML cheio no meio de uma linha). Linhas com celulas
+// Regressao: um banco grande derrubava a exportacao (buffer XML cheio no meio de uma linha). Linhas com celulas
 // de tamanhos aleatorios passam por todos os limites do buffer; o zip tem de sair valido com todas as linhas.
 test "random cell sizes never overflow the XML buffer" {
     var tmp = t.tmpDir(.{});

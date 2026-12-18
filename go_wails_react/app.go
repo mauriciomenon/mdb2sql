@@ -525,7 +525,7 @@ func (a *App) progress(done, total int, label string) {
 
 // progressDue: at most one progress event per 200 ms (5 a second, owner 26/11), always the first and the last; each
 // event goes through the window's thread, and with that thread busy (an accessibility client) one event per table made
-// the 287-table term search of DB3 take 472 s instead of 22 s
+// the 287-table term search take 472 s instead of 22 s
 func (a *App) progressDue(done, total int, now time.Time) bool {
 	a.progressMu.Lock()
 	defer a.progressMu.Unlock()
@@ -786,7 +786,7 @@ func (a *App) dbStem() string {
 	return strings.TrimSuffix(a.dbName, filepath.Ext(a.dbName))
 }
 
-// termsReportName: the name proposed for the Advanced Search report, "DB3 - Pesquisa Avançada" (the save dialog adds
+// termsReportName: the name proposed for the Advanced Search report, "sample - Pesquisa Avançada" (the save dialog adds
 // .xlsx, .sqlite or .duckdb; standard 19e)
 func termsReportName(stem string) string { return stem + " - " + i18n.T("tab.terms") }
 

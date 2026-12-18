@@ -220,7 +220,7 @@ func typedSQLite(setup []string) (*attached, error) {
 	}
 	views, keyed, tables, broken, err := sqliteViews(db)
 	if err == nil && len(views)+len(broken) > 0 {
-		// one transaction, as Python: 287 single CREATE VIEW took 1.5 s on DB3, one transaction 0.3 s
+		// one transaction, as Python: 287 single CREATE VIEW took 1.5 s on a 287-table file, one transaction 0.3 s
 		if _, err = db.Exec("BEGIN; " + strings.Join(views, "; ") + "; COMMIT"); err == nil {
 			return &attached{db, keyed, tables, broken}, nil
 		}
@@ -1138,7 +1138,7 @@ func (m *DBManager) rowCount(ctx context.Context, tableName string, search strin
 	return count, nil
 }
 
-// countBlock tables are counted per query (as Zig: all 287 sqlite_query of DB3 in one query crashed the sqlite extension)
+// countBlock tables are counted per query (as Zig: all 287 sqlite_query in one query crashed the sqlite extension)
 const countBlock = 32
 
 // TableCounts is the row count of every table, in table list order (the table list shows it, as Zig); ctx stops it.
@@ -1209,7 +1209,7 @@ type TableHits struct {
 
 // SearchTables counts, table by table, the rows that match search with the rule of the Data tab search, so the
 // table opened from the list shows those same rows; only tables with a match, in table list order. progress gets
-// each table as it is counted (the 287 tables of DB4.sqlite take 10-20 s; counting several at once was slower).
+// each table as it is counted (287 tables of a large SQLite take 10-20 s; counting several at once was slower).
 func (m *DBManager) SearchTables(ctx context.Context, search string, progress Progress) ([]TableHits, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

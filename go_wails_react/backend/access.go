@@ -223,7 +223,7 @@ func importMdbtools(ctx context.Context, conn *sql.Conn, path string, progress P
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	// mdb-export is the slow part (DB4: ~100 s in one process, 40 s of them in RANGER_SOSTAT), so up to 6 run at once;
+	// mdb-export is the slow part (a 287-table file: ~100 s in one process, 40 s in its largest table), so up to 6 run at once;
 	// the loads below still go one by one in table order, each waiting for its own CSV
 	ctx, stop := context.WithCancel(ctx)
 	var wg sync.WaitGroup
@@ -234,7 +234,7 @@ func importMdbtools(ctx context.Context, conn *sql.Conn, path string, progress P
 		exported[i] = make(chan error, 1)
 	}
 	slots := make(chan struct{}, min(6, max(1, runtime.NumCPU()-1)))
-	// widest tables first (column count, known from mdb-schema): the slowest export (RANGER_SOSTAT, 123 columns)
+	// widest tables first (column count, known from mdb-schema): the slowest export (123 columns)
 	// must not start last
 	order := make([]int, len(tables))
 	for i := range order {
