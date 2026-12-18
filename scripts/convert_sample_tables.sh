@@ -1,8 +1,8 @@
 #!/bin/bash
-# NIVEL BASICO: Script para converter apenas 3 tabelas de exemplo
-# Para testes rapidos sem esperar conversao completa
+# Converte tabelas de exemplo de um .accdb para data/sample.duckdb
+# Uso: convert_sample_tables.sh [pasta_accdb] [tabela1 tabela2 ...]
 
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
@@ -12,45 +12,66 @@ DATA_DIR="$PROJECT_ROOT/data"
 
 mkdir -p "$DATA_DIR"
 
-LATEST_MDB=$(ls -t "$IMPORT_DIR"/*.accdb 2>/dev/null | head -1)
+LATEST_MDB=""
+while IFS= read -r -d '' f; do
+    if [ -z "$LATEST_MDB" ] || [ "$f" -nt "$LATEST_MDB" ]; then
+        LATEST_MDB="$f"
+    fi
+done < <(find "$IMPORT_DIR" -maxdepth 1 -type f -name '*.accdb' -print0 2>/dev/null)
 
 if [ -z "$LATEST_MDB" ]; then
-    echo "Error: No .accdb files found"
+    echo "Error: No .accdb files found" >&2
     exit 1
 fi
 
 echo "Source: $LATEST_MDB"
 
-OUTPUT_DB="$DATA_DIR/sample.duckdb"
-rm -f "$OUTPUT_DB"
-
-echo "Output: $OUTPUT_DB"
-
-# Converte ate 3 tabelas de exemplo (passadas como argumentos apos a pasta, ou as 3 primeiras do arquivo)
+# Tabelas passadas como argumentos apos a pasta, ou as 3 primeiras do arquivo
 if [ "$#" -gt 1 ]; then
     shift
     SAMPLE_TABLES=("$@")
 else
-    mapfile -t SAMPLE_TABLES < <(mdb-tables -1 "$LATEST_MDB" | head -3)
+    mapfile -t SAMPLE_TABLES < <(mdb-tables -1 "$LATEST_MDB" | head -n 3)
 fi
 
 if [ "${#SAMPLE_TABLES[@]}" -eq 0 ]; then
-    echo "Error: No tables found in $LATEST_MDB"
+    echo "Error: No tables found in $LATEST_MDB" >&2
     exit 1
 fi
 
+OUTPUT_DB="$DATA_DIR/sample.duckdb"
+TMP_DB="$DATA_DIR/sample.duckdb.tmp.$$"
+trap 'rm -f "$TMP_DB"' EXIT
+
+echo "Output: $OUTPUT_DB"
+
+CONVERTED=0
 for TABLE in "${SAMPLE_TABLES[@]}"; do
     echo "Converting $TABLE..."
-    mdb-export "$LATEST_MDB" "$TABLE" 2>/dev/null | \
-        duckdb "$OUTPUT_DB" "CREATE TABLE IF NOT EXISTS \"$TABLE\" AS SELECT * FROM read_csv_auto('/dev/stdin')" || echo "  (table may be empty or not exist)"
+    SAFE_IDENT="${TABLE//\"/\"\"}"
+    if mdb-export "$LATEST_MDB" "$TABLE" | \
+        duckdb "$TMP_DB" "CREATE TABLE IF NOT EXISTS \"$SAFE_IDENT\" AS SELECT * FROM read_csv_auto('/dev/stdin')"; then
+        CONVERTED=$((CONVERTED + 1))
+    else
+        echo "  [WARN] failed to convert table: $TABLE" >&2
+    fi
 done
 
+if [ "$CONVERTED" -eq 0 ]; then
+    echo "Error: No tables were converted; keeping previous $OUTPUT_DB (if any)" >&2
+    exit 1
+fi
+
+mv -f "$TMP_DB" "$OUTPUT_DB"
 echo "Sample DB created: $OUTPUT_DB"
 
 # Mostra estatisticas rapidas
 duckdb "$OUTPUT_DB" -c "SHOW TABLES;"
 for TABLE in "${SAMPLE_TABLES[@]}"; do
-    duckdb "$OUTPUT_DB" -c "SELECT '$TABLE' AS table_name, COUNT(*) AS rows FROM \"$TABLE\";" || true
+    SAFE_IDENT="${TABLE//\"/\"\"}"
+    SAFE_STR="${TABLE//\'/\'\'}"
+    duckdb "$OUTPUT_DB" -c "SELECT '$SAFE_STR' AS table_name, COUNT(*) AS rows FROM \"$SAFE_IDENT\";" || \
+        echo "  [WARN] could not count rows for: $TABLE" >&2
 done
 
 echo "Done!"
