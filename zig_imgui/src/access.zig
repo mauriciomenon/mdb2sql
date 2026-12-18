@@ -1068,18 +1068,28 @@ fn reportOfTerms(db: *Db) !void {
     var expected_rows: u64 = 0;
     for (res.tables) |hit| expected_rows += hit.rows;
     try t.expectEqual(expected_rows, try exporter.bundle(db, t.io, .xlsx, items, out, &p, 0));
-    const sheet = try xlsx.readPart(t.allocator, t.io, out, "xl/worksheets/sheet1.xml");
-    defer t.allocator.free(sheet);
-    try t.expect(std.mem.indexOf(u8, sheet, ">Termo<") == null and std.mem.indexOf(u8, sheet, ">Term<") == null);
-    try t.expect(std.mem.indexOf(u8, sheet, "<cols>") != null);
-    if (t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_XLSX_NEEDLE") catch null) |needle| {
-        defer t.allocator.free(needle);
-        try t.expect(std.mem.indexOf(u8, sheet, needle) != null);
+    const needle = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_XLSX_NEEDLE") catch null;
+    defer if (needle) |s| t.allocator.free(s);
+    const num = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_XLSX_NUM") catch null;
+    defer if (num) |s| t.allocator.free(s);
+    var saw_needle = needle == null;
+    var saw_num = num == null;
+    for (0..items.len) |idx| {
+        var part_buf: [64]u8 = undefined;
+        const part = try std.fmt.bufPrint(&part_buf, "xl/worksheets/sheet{d}.xml", .{idx + 1});
+        const sheet = try xlsx.readPart(t.allocator, t.io, out, part);
+        defer t.allocator.free(sheet);
+        try t.expect(std.mem.indexOf(u8, sheet, ">Termo<") == null and std.mem.indexOf(u8, sheet, ">Term<") == null);
+        try t.expect(std.mem.indexOf(u8, sheet, "<cols>") != null);
+        if (needle) |s| if (std.mem.indexOf(u8, sheet, s) != null) {
+            saw_needle = true;
+        };
+        if (num) |s| if (std.mem.indexOf(u8, sheet, s) != null) {
+            saw_num = true;
+        };
     }
-    if (t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_XLSX_NUM") catch null) |num| {
-        defer t.allocator.free(num);
-        try t.expect(std.mem.indexOf(u8, sheet, num) != null);
-    }
+    try t.expect(saw_needle);
+    try t.expect(saw_num);
     std.debug.print("terms report: {d} sheets, numeric cells preserved, no Term column\n", .{items.len});
 }
 

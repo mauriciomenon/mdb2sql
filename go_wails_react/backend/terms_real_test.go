@@ -145,12 +145,12 @@ func TestRealDB_Terms(t *testing.T) {
 					t.Errorf("%s: Data search in all tables %v (%v), want hits", name, hits, err)
 				}
 			}
-			for _, q := range []string{"CREATE TABLE x AS SELECT 1", "DELETE FROM " + tb, "SELECT 1; DROP TABLE " + tb} {
+			for _, q := range []string{"CREATE TABLE x AS SELECT 1", "DELETE FROM " + quoteIdent(tb), "SELECT 1; DROP TABLE " + quoteIdent(tb)} {
 				if _, err := m.RunQuery(context.Background(), q, 10); err == nil || !strings.Contains(err.Error(), i18n.T("err.sqlReadOnly")) {
 					t.Errorf("%q: %v", q, err)
 				}
 			}
-			if res, err := m.RunQuery(context.Background(), "SELECT count(*) AS n FROM \""+tb+"\"", 10); err != nil || len(res.Rows) != 1 {
+			if res, err := m.RunQuery(context.Background(), "SELECT count(*) AS n FROM "+quoteIdent(tb), 10); err != nil || len(res.Rows) != 1 {
 				t.Errorf("count: %v %v", res, err)
 			} else {
 				t.Logf("%s: SELECT count(*) = %v (the table is still there)", name, res.Rows[0]["n"])

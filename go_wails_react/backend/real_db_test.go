@@ -115,8 +115,8 @@ func TestRealDB_OpenAllFormats(t *testing.T) {
 					}
 				}
 				if bigTable != "" && keyCol != "" && numCol != "" && textCol != "" {
-					q := fmt.Sprintf(`SELECT count(DISTINCT "%s") AS keys, CAST(sum("%s") AS DOUBLE) AS s, max("%s") AS n FROM "%s"`,
-						keyCol, numCol, textCol, bigTable)
+					q := fmt.Sprintf("SELECT count(DISTINCT %s) AS keys, CAST(sum(%s) AS DOUBLE) AS s, max(%s) AS n FROM %s",
+						quoteIdent(keyCol), quoteIdent(numCol), quoteIdent(textCol), quoteIdent(bigTable))
 					res, err := m.RunQuery(context.Background(), q, 10)
 					if err != nil {
 						t.Fatal(err)
@@ -162,9 +162,9 @@ func checkRealSearch(t *testing.T, m *DBManager, bigTable, textCol string) {
 	if bigTable == "" || textCol == "" {
 		return
 	}
-	q := fmt.Sprintf(`SELECT "%s" FROM "%s" WHERE "%s" IS NOT NULL AND "%s" NOT IN
-		(SELECT "%s" FROM (SELECT "%s" FROM "%s" LIMIT 100) WHERE "%s" IS NOT NULL) LIMIT 1 OFFSET 100`,
-		textCol, bigTable, textCol, textCol, textCol, textCol, bigTable, textCol)
+	qt, qc := quoteIdent(bigTable), quoteIdent(textCol)
+	q := fmt.Sprintf("SELECT %s FROM %s WHERE %s IS NOT NULL AND %s NOT IN (SELECT %s FROM (SELECT %s FROM %s LIMIT 100) WHERE %s IS NOT NULL) LIMIT 1 OFFSET 100",
+		qc, qt, qc, qc, qc, qc, qt, qc)
 	far, err := m.RunQuery(context.Background(), q, 1)
 	if err != nil || len(far.Rows) != 1 {
 		t.Fatalf("far row: %v %v", far.Rows, err)

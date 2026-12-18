@@ -17,10 +17,10 @@ Databases used: two large real-world Access databases (~100 MB, ~280+ tables and
 - Whole-table search on converted dataset A (~35k-row table): multi-word accented search finds the expected match beyond
   the first page; unaccented mismatch finds nothing.
 - Column types of converted datasets A and B: integer, floating-point, text/memo and DateTime (ISO text) columns are
-  preserved; no number is stored as text. Six queries with
-  a numeric filter, `ORDER BY ... LIMIT` and `SUM` on numeric columns (and the max of a date) give the
+  preserved; no number is stored as text. Queries with
+  a numeric filter, `ORDER BY ... LIMIT` and `SUM` on numeric columns (and date aggregations) give the
   same result through the program's SQL and directly in SQLite, on the converted file and on the reference: 0
-  differences in 6 x 4 results, on both databases.
+  differences across all four query paths on both databases.
 - Unit tests (`zig build test`) on Windows and on Debian, among them: the versioned `.mdb` read by the embedded
   mdbtools into a SQLite file (the file is a real SQLite file in the temporary folder, 3 tables with 3/2/0 rows,
   types read back, `typeof` in SQLite integer/real for every number, numeric filter, `SUM` and `ORDER BY` on the
