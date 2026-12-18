@@ -24,7 +24,12 @@ $env:Path = "$($mingw.FullName)\bin;$qt\bin;$ninja;$cmakeBin;$env:Path"
 $env:QT_QPA_PLATFORM = "offscreen"  # tests only; the exe photo script does not inherit this
 Push-Location $root
 try {
-    cmake --preset $Preset "-DCMAKE_PREFIX_PATH=$qt" "-DCMAKE_CXX_COMPILER=$($mingw.FullName)\bin\g++.exe"
+    $cmakeArgs = @("--preset", $Preset, "-DCMAKE_PREFIX_PATH=$qt", "-DCMAKE_CXX_COMPILER=$($mingw.FullName)\bin\g++.exe")
+    if (-not $env:MDB2SQL_NO_SCCACHE) {
+        $sccache = Get-Command sccache -ErrorAction Ignore
+        if ($sccache) { $cmakeArgs += "-DCMAKE_CXX_COMPILER_LAUNCHER=$($sccache.Source)" }
+    }
+    cmake @cmakeArgs
     if ($LASTEXITCODE) { throw "configure failed" }
     cmake --build --preset $Preset
     if ($LASTEXITCODE) { throw "build failed" }

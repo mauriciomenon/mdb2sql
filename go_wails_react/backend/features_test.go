@@ -668,6 +668,7 @@ func TestCSVNamesReplaceControlCharacters(t *testing.T) {
 // review 26/11 (P1): the marked rows of a big table come in table order, by rowid and by values (a view has no
 // rowid), whatever the order of marking, also in their export
 func TestMarkedRowsOfABigTableInTableOrder(t *testing.T) {
+	skipShort(t)
 	path := filepath.Join(t.TempDir(), "big.duckdb")
 	db, err := sql.Open("duckdb", path)
 	if err != nil {

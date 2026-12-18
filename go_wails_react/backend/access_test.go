@@ -75,6 +75,7 @@ func queryText(t *testing.T, m *DBManager, q string) [][]string {
 
 // Access is converted once to a typed SQLite file, read from there, with the same values from both readers
 func TestAccessConvertsToSQLite(t *testing.T) {
+	skipShort(t)
 	if !hasAsset(sqliteExtensionAsset) {
 		t.Skip("no embedded sqlite extension: run a build first")
 	}

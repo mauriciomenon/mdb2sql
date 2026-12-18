@@ -16,6 +16,20 @@ $env:MDB2SQL_COMMIT = (git rev-parse HEAD)
 # no maximo 4 nucleos em todo build e teste (cargo e o C++ do DuckDB pelo jobserver do cargo): a maquina continua usavel
 $env:CARGO_BUILD_JOBS = '4'
 
+# cache compartilhado de compilacao (sccache) e linker rapido (lld-link), quando instalados localmente
+if (-not $env:MDB2SQL_NO_SCCACHE) {
+    $sccache = Get-Command sccache -ErrorAction Ignore
+    if ($sccache) { $env:RUSTC_WRAPPER = $sccache.Source }
+}
+if (-not $env:MDB2SQL_NO_LLD) {
+    $lld = Get-Command lld-link -ErrorAction Ignore
+    $lldPath = if ($lld) { $lld.Source } else {
+        Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\*\*\VC\Tools\Llvm\x64\bin\lld-link.exe' -ErrorAction Ignore |
+            Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+    }
+    if ($lldPath) { $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = $lldPath }
+}
+
 # o build oficial sempre leva o mdbtools dentro do exe: sem .tools\mdbtools-1.0.1-w11-amd64\ o build.rs para
 $env:MDB2SQL_REQUIRE_MDBTOOLS = '1'
 

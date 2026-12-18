@@ -15,6 +15,7 @@ import (
 // Conferencia com bancos reais (COPIAS em MDB2SQL_TEST_DB_DIR): "<base>.accdb" e as referencias
 // "<base>.sqlite" e "<base>.duckdb" do mesmo .accdb. Lenta, so roda com as variaveis de ambiente.
 // !T: go test ./backend -run RealDB -v -timeout 30m   with MDB2SQL_TEST_DB_DIR set
+func skipShort(t *testing.T) { if testing.Short() { t.Skip("skipped in -short mode") } }
 func envOr(key, fallback string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
 		return v
@@ -37,7 +38,6 @@ func realDBDir(t *testing.T) string {
 	}
 	return dir
 }
-
 func rowCounts(t *testing.T, m *DBManager) map[string]int {
 	t.Helper()
 	tables, err := m.ListTables()
@@ -54,7 +54,6 @@ func rowCounts(t *testing.T, m *DBManager) map[string]int {
 	}
 	return out
 }
-
 type realCase struct{ ext, reader, source string }
 
 // every Access reader (converted to SQLite) must match the reference files: table list and rows of every table,
