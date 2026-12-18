@@ -316,7 +316,7 @@ libdecor, which loads GTK; two early starts on WSLg crashed inside it (README-BU
   DOUBLE. (DB4 and DB3 1 have no Currency and no Numeric with decimals.)
 - A SQLite view that reads a table no longer in the file (the table was dropped, the view stayed) is listed without a
   row count; opening it shows the SQLite error `no such table`, and the searches in all tables pass over it. The other
-  tables open normally.
+  tables open normally; the export of the whole file stops with an error.
 - The ODBC driver may create a `.laccdb` lock file next to the `.accdb` while it reads it (normal Access behavior).
 - The single executable (Windows) needs `%LOCALAPPDATA%` to be writable.
 - The open and save dialogs block the window while open (running work continues). On Linux without `zenity` there

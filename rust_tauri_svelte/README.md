@@ -252,7 +252,7 @@ program says so in the terminal and exits with code 1. The GTK and WebKitGTK lib
 - The search compares the text of each value as DuckDB writes it (e.g. `2.0` for a DOUBLE the grid shows as `2`).
 - A SQLite view that reads a table no longer in the file (the table was dropped, the view stayed) is listed without a
   row count; opening it shows the SQLite error `no such table`, and the searches in all tables pass over it. The other
-  tables open normally.
+  tables open normally; the export of the whole file stops with an error.
 - Excel: text longer than 32,767 characters is cut (Excel's limit); numbers with more than 15 digits and dates before
   1900 go as text; BLOB goes as text.
 - EXPLAIN only with one query, alone in the text and without a comment (`EXPLAIN SELECT 1; SELECT 2` is refused):

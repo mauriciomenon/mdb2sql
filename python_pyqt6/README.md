@@ -236,7 +236,7 @@ Other distributions: the warning lists the missing libraries without a command.
   up to 100 billion with 4 decimals is exact). The program shows them again as DECIMAL(p,s).
 - A SQLite view that reads a table no longer in the file (the table was dropped, the view stayed) is listed without a
   row count; opening it shows the SQLite error `no such table`, and the searches in all tables pass over it. The other
-  tables open normally.
+  tables open normally; the export of the whole file stops with an error.
 - Sort works on the loaded rows (100 by default, at most 1000); search and filters run on the whole table.
 - Every file is opened read-only and the SQL tab only reads: changes are made in a saved copy with another tool.
 - Excel limits: text longer than 32,767 characters is cut; dates before 1900 are written as text.
