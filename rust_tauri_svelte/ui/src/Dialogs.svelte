@@ -539,6 +539,7 @@
     grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--cell), calc((100% - 5 * 12px) / 6))), 1fr));
     align-content: start;
     gap: 2px 12px;
+    box-sizing: border-box; /* os 80 px com o respiro e a borda, como o .col-list do Go (eram 98 na foto do build 21) */
     min-height: 80px;
     padding: 8px 10px;
     overflow: hidden auto;
@@ -546,12 +547,13 @@
     border-radius: 4px;
   }
 
+  /* dono 17/12, Colunas pelo Go: a caixinha a 11 px da borda (respiro 10 + borda), 6 px ate o nome (eram 26 e 8) */
   .column-list label {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
-    padding: 3px 6px;
+    padding: 2px 0;
     border-radius: 4px;
     color: var(--text);
     font-size: inherit;
@@ -560,6 +562,11 @@
   }
 
   /* nome inteiro, sem reticencias: nome maior que a caixa quebra a linha */
+  .column-list label input {
+    flex: none;
+    margin: 0;
+  }
+
   .column-list label span {
     min-width: 0;
     overflow-wrap: anywhere;

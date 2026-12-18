@@ -135,6 +135,8 @@ test('Columns dialog is proportional to the window', () => {
   assert.match(list, /repeat\(auto-fill, minmax\(min\(100%, max\(var\(--cell\), calc\(\(100% - 5 \* 12px\) \/ 6\)\)\), 1fr\)\)/); // dono 17/12: o vao do Go
   assert.match(list, /overflow: hidden auto;/);
   assert.match(rule(app, '.column-list label'), /font-size: inherit;/);
+  // dono 17/12, Colunas pelo Go (.col-list de dialogs.css): a caixa da lista com o respiro e a borda nos 80 px; o rotulo e a caixinha
+  assert.deepEqual([/box-sizing: border-box;/.test(list), /gap: 6px;[\s\S]*padding: 2px 0;/.test(rule(app, '.column-list label')), /margin: 0;/.test(rule(app, '.column-list label input'))], [true, true, true]);
 });
 
 // adendo 3: nome de tabela e de coluna sempre inteiro, sem "...": "..." so no caminho do topo; a lista rola de lado
@@ -400,7 +402,8 @@ test('structure caps: source total, test total and the two main files', () => {
   // e o terceiro exemplo so quando cabe (dono 17/12 "se couber": 8 no teste do Edge e esta linha)
   // e o .one medido depois do .short, sem o .short da medida anterior (cubic no PR 36: 1 no teste do Edge e esta linha)
   // e o fim da grade nos 2 temas (A15: era so o claro; 14 no teste do Edge e esta linha)
-  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 };
+  // e as Colunas pelo Go (border-box, rotulo e caixinha: 2 no teste do estilo e esta linha)
+  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 + 3 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

@@ -612,7 +612,7 @@ test('the grid ends at its last column: after it only the list background and th
       document.body.innerHTML = '';
     }
   } finally {
-    await cdp().send('Emulation.setEmulatedMedia', { features: [] });
+    await cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); // como os outros: a maquina pode estar no escuro
   }
   expect(seen).toEqual({ light: [true, Array(3).fill('rgb(255, 255, 255),0px,rgb(216, 220, 226)'), 'rgb(242, 244, 247)'], dark: [true, true, true] });
 });
