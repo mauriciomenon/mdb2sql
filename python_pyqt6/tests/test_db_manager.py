@@ -4,6 +4,7 @@ import duckdb
 import pytest
 
 from backend.db_manager import MARK_KEY, DBManager
+from backend.terms import search_terms
 from shared import i18n
 
 
@@ -254,6 +255,9 @@ def test_a_sqlite_view_over_a_dropped_table_does_not_stop_the_file(tmp_path: Pat
         assert (manager.query_table("boa"), manager.table_columns()) == ([{"id": 1}], {"boa": ["id"]})
         with pytest.raises(ValueError, match="no such table: main.apagada"):
             manager.query_table("quebrada")
+        # as pesquisas em todas as tabelas passam pela view quebrada e acham nas outras (cubic, PR 36)
+        found = search_terms(manager, ["1"], False, manager.list_tables(), lambda *_: None)
+        assert (manager.search_tables("1"), [table for table, _ in found["hits"]]) == ([("boa", 1)], ["boa"])
     finally:
         manager.release()
 
