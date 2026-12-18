@@ -228,6 +228,7 @@ pub fn search(db: *Db, gpa: Allocator, text: []const u8, match: Match, only: ?us
         const end = @min(i + batch, last);
         parts.clearRetainingCapacity();
         for (i..end) |ti| {
+            if (db.isBroken(names[ti])) continue; // 412: sem colunas, como o Rust; o schema dela daria o erro
             const tc = try tableColumns(db, a, &cols, names[ti]);
             if (tc.names.len == 0 or res.terms.len == 0) continue;
             const key: query.RowKey = if (query.hasRowidColumn(tc.names)) .hash else .rowid;
@@ -771,6 +772,23 @@ test "term search on DuckDB and on SQLite: whole value, contains, case, spaces, 
     // as tabelas temporarias da pesquisa anterior nao entram na lista do arquivo novo
     try t.expect(!query.contains(db.table_names, "mdb2sql_terms") and !query.contains(db.table_names, "mdb2sql_pairs"));
     try expectSample(&db);
+}
+
+test "412: the term search in all tables passes the SQLite view over a dropped table and finds in the others" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const path = dbm.tmpPath(&buf, &tmp, "view.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try dbm.sqliteFile(&db, path, &.{ "CREATE TABLE boa (nome TEXT)", "INSERT INTO boa VALUES (''bomba 1'')", "CREATE TABLE apagada (id INTEGER)", "CREATE VIEW quebrada AS SELECT * FROM apagada", "DROP TABLE apagada" }, &.{});
+    try db.openReadOnly(path);
+    var p: Progress = .{};
+    var res = try search(&db, t.allocator, "bomba 1", .whole, null, .{}, &p);
+    defer res.deinit();
+    try t.expectEqual(1, res.found);
+    try t.expectEqual(1, res.tables.len);
+    try t.expectEqualStrings("boa", db.table_names[res.tables[0].table]);
 }
 
 // Banco real (opcional): MDB2SQL_TEST_TERMS_DB aponta para uma COPIA (.sqlite, .duckdb) e MDB2SQL_TEST_TERMS para a

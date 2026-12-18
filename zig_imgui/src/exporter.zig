@@ -175,9 +175,7 @@ pub fn workbookAll(db: *Db, io: Io, dest: []const u8, progress: *Progress, rows_
     const counts = try db.gpa.alloc(u64, db.table_names.len);
     defer db.gpa.free(counts);
     try db.countMany(db.table_names, counts);
-    var total: u64 = 0;
-    for (counts) |n| total += n;
-    progress.begin(total);
+    progress.begin(Db.countedRows(counts));
 
     var part_buf: [path_max]u8 = undefined;
     const part = try partPath(&part_buf, dest);

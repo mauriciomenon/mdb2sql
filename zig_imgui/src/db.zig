@@ -1006,6 +1006,11 @@ pub const Db = struct {
         return s;
     }
 
+    // A view do SQLite que nao se le (412): as buscas em todas as tabelas passam por ela, como o Rust (sem colunas)
+    pub fn isBroken(self: *const Db, table: []const u8) bool {
+        return self.broken.contains(table);
+    }
+
     // A view do SQLite que nao se le (412): o erro dela ao abrir, como o Rust; o arquivo segue aberto
     fn checkBroken(self: *Db, table: []const u8) Error!void {
         if (self.broken.get(table)) |msg| {
@@ -1093,6 +1098,16 @@ pub const Db = struct {
     // A contagem de uma tabela que nao se conta (a view sobre tabela apagada, 412): a coluna Linhas fica vazia, como nas
     // outras 3 (era 0, que parece uma tabela vazia)
     pub const uncounted: u64 = std.math.maxInt(u64);
+
+    // O total das tabelas contadas, sem as de uncounted (somada, ela passava do u64 e o export de todas as tabelas caia:
+    // cubic no PR 36)
+    pub fn countedRows(counts: []const u64) u64 {
+        var sum: u64 = 0;
+        for (counts) |n| {
+            if (n != uncounted) sum += n;
+        }
+        return sum;
+    }
 
     fn countBatch(self: *Db, names: []const []const u8, out: []u64) Error!void {
         var sql: std.ArrayList(u8) = .empty;
@@ -1323,6 +1338,7 @@ test "412: a SQLite view over a dropped table stays in the list, only opening it
     try db.countMany(db.table_names, &counts);
     try t.expectEqual(1, counts[0]);
     try t.expectEqual(Db.uncounted, counts[1]);
+    try t.expectEqual(1, Db.countedRows(&counts)); // o total do export de todas as tabelas, sem estourar
 }
 
 test "Schema export: the tab titles and the nullable values in the screen language" {

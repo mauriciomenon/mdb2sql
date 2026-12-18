@@ -43,6 +43,7 @@ for try in 1 2 3; do
     [ "$try" -lt 3 ] || fail 1 "zig build --fetch falhou 3 vezes"
     sleep 5
 done
+"$zig" fmt --check src build.zig build.zig.zon || fail 1 "zig fmt --check: os arquivos acima estao fora do formato (rode zig fmt neles)"
 "$zig" build test --summary all || fail 1 "testes falharam"
 "$zig" build install -Doptimize=ReleaseSafe -Dstrip=true "-Dbuild_number=$number" "-Dbuild_time=$time" "-Dcommit=$commit" || fail 1 "zig build falhou"
 bin=$root/zig-out/bin

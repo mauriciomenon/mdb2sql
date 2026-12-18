@@ -89,7 +89,9 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
         r.sort_col = app.sort_col;
         r.sort_desc = app.sort_desc;
         r.key = app.data_key;
-        r.total_hint = if (whole and index < app.counts.len and app.counts[index] != dbm.Db.uncounted) app.counts[index] else app.total;
+        // a tabela inteira com a contagem que falhou: total 0 (desconhecido, a caixa de andamento ja trata), nunca o da
+        // pesquisa da tela (cubic no PR 36)
+        r.total_hint = if (!whole or index >= app.counts.len) app.total else if (app.counts[index] != dbm.Db.uncounted) app.counts[index] else 0;
     } else if (kind == .schema_csv or kind == .schema_xlsx or kind == .dbschema_csv or kind == .dbschema_xlsx) {
         // o esquema da aba Esquema (coluna, tipo, aceita nulo) ou o do banco (com a tabela na frente): titulos e
         // Sim/Nao no idioma da tela; vai como o resultado de um SQL
@@ -103,7 +105,7 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
         @memcpy(r.sql[0..sql.len], sql);
         r.sql[sql.len] = 0;
     } else if (kind == .all_csv) {
-        for (app.counts) |n| r.total_hint += n;
+        r.total_hint = dbm.Db.countedRows(app.counts);
     } else if (kind == .global_xlsx) {
         // as tabelas da busca em todas as tabelas (copia: a UI troca a lista a cada busca; solta em apply)
         const g = app.global orelse return;
@@ -124,7 +126,7 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
             r.total_hint = g.rows.len;
         };
     } else if (kind == .db_xlsx) {
-        for (app.counts) |n| r.total_hint += n;
+        r.total_hint = dbm.Db.countedRows(app.counts);
     } else if (kind == .terms_xlsx or kind == .terms_csv or kind == .terms_sqlite or kind == .terms_duckdb) {
         // relatorio da pesquisa mostrada: uma aba por tabela com acerto (item 19 d)
         const res = if (app.terms_res) |*x| x else return;
