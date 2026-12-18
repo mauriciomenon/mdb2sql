@@ -36,6 +36,10 @@ detalhes; aqui fica so o mapa. Nao ha build na raiz.
 ----------
   <subprojeto>\clean.ps1 [-Dist]   (clean.sh [--dist] em python_pyqt6, go_wails_react e rust_tauri_svelte)
   .tools\ de cada subprojeto nunca e apagado pelo clean.
+  O build_w11_amd64.ps1 limpa, compila, testa e empacota. Sem os testes e sem recompilar o Rust do zero: rode
+  scripts\setup_tools.ps1, scripts\build_w11.ps1 e scripts\package_w11.ps1 do subprojeto; go_wails_react e
+  rust_tauri_svelte dividem o node_modules da raiz do repositorio (workspace pnpm), ligado ao store de um deles: antes
+  do setup_tools do outro, apague node_modules da raiz e o do subprojeto (o pnpm recusa o store de outra stack).
 
 
 4. PRE-REQUISITOS DO SISTEMA (o resto vem para .tools\)
