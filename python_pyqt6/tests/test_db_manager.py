@@ -4,6 +4,7 @@ import duckdb
 import pytest
 
 from backend.db_manager import MARK_KEY, DBManager
+from backend.export import export_database
 from backend.terms import search_terms
 from shared import i18n
 
@@ -258,6 +259,10 @@ def test_a_sqlite_view_over_a_dropped_table_does_not_stop_the_file(tmp_path: Pat
         # as pesquisas em todas as tabelas passam pela view quebrada e acham nas outras (cubic, PR 36)
         found = search_terms(manager, ["1"], False, manager.list_tables(), lambda *_: None)
         assert (manager.search_tables("1"), [table for table, _ in found["hits"]]) == ([("boa", 1)], ["boa"])
+        # a exportacao do arquivo inteiro para num erro, como nas outras 3 (o README diz; cubic, PR 36); aqui o do DuckDB
+        for name in ("todas.xlsx", "todas.duckdb"):
+            with pytest.raises(duckdb.CatalogException, match="quebrada does not exist"):
+                export_database(manager, tmp_path / name, lambda *_: None)
     finally:
         manager.release()
 
