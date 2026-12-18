@@ -10,10 +10,10 @@ import (
 	"time"
 )
 
-// Medicao de desempenho ao abrir Access (REGRA_DESEMPENHO): MDB2SQL_PERF=1 e MDB2SQL_TEST_DB_DIR com as copias.
+// Medicao de desempenho ao abrir Access: MDB2SQL_PERF=1, MDB2SQL_TEST_DB_DIR e MDB2SQL_TEST_DB_BASES.
 // 3 execucoes por caso, mediana; etapas: leitura do Access gravada direto no SQLite (uma passada), abertura com a
 // lista de tabelas e a 1a tabela (100 linhas). Memoria: pico do processo no fim (peak_*_test.go).
-// MDB2SQL_PERF_BASE limita a um banco (ex.: "2026-07-14 DB4").
+// MDB2SQL_PERF_BASE limita a um banco (ex.: "sample").
 // !T: go test ./backend -run Perf -v -timeout 120m
 
 func median(d []time.Duration) time.Duration {
@@ -34,7 +34,7 @@ func TestPerfAccessOpen(t *testing.T) {
 		readers = append(readers, "odbc")
 	}
 	noProgress := func(int, int, string) {}
-	for _, base := range realBases {
+	for _, base := range realDBBases() {
 		if only := os.Getenv("MDB2SQL_PERF_BASE"); only != "" && only != base {
 			continue
 		}

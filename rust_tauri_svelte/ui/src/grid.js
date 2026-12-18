@@ -58,7 +58,7 @@ export function toggleMarked(marked, row) {
 
 // NIVEL BASICO: Pesquisa de termos. Termos = cada linha do texto colado, sem espacos nas pontas (a linha inteira e um
 // termo, com os espacos de dentro); a quebra no fim da colagem do Excel nao abre outra linha. Preferencias (secao 22):
-// linha em branco e linha so com "-" (" - " tambem; "CGS-1" fica) saem; desligadas, viram termo. Repetido (sem
+// linha em branco e linha so com "-" (" - " tambem; "TAG-1" fica) saem; desligadas, viram termo. Repetido (sem
 // diferenciar maiusculas, como a comparacao) e pesquisado uma vez e contado em `repeated`. A primeira linha colada do
 // Excel (o titulo da coluna) e um termo como os outros
 // as linhas da caixa (\r\n, \n ou \r, como nas outras 3): a quebra no fim da colagem do Excel nao abre outra linha e a

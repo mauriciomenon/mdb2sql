@@ -73,7 +73,7 @@ class Sidebar:
         header.setSectionsMovable(False)
         # Linhas na largura da contagem; o nome com o resto ate a borda (TableList; a faixa da selecao na linha inteira)
         # !T: Not stretchLastSection: that last section never went below 100 px, wider than the counts, which made
-        # !T: a horizontal scroll and cut the Rows column with the DB4 names
+        # !T: a horizontal scroll and cut the Rows column with long table names
         header.setStretchLastSection(False)
         header.setMinimumSectionSize(16)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)

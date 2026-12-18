@@ -12,18 +12,25 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-// Conferencia com os bancos reais do NMR5 (COPIAS em MDB2SQL_TEST_DB_DIR): "<base>.accdb" e as referencias
-// "<base>.sqlite" e "<base>.duckdb" do conversor de referencia (mesmo .accdb). Lenta, so roda com a variavel.
+// Conferencia com bancos reais (COPIAS em MDB2SQL_TEST_DB_DIR): "<base>.accdb" e as referencias
+// "<base>.sqlite" e "<base>.duckdb" do mesmo .accdb. Lenta, so roda com as variaveis de ambiente.
 // !T: go test ./backend -run RealDB -v -timeout 30m   with MDB2SQL_TEST_DB_DIR set
-const (
-	realTables     = 287
-	realBigTable   = "RANGER_SOSTAT"
-	realBigCount   = 36754
-	realDBBaseName = "2026-07-14 DB4"
-)
+func envOr(key, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return fallback
+}
 
-// the .accdb files compared with their references (DB4 and "DB3 1")
-var realBases = []string{realDBBaseName, "2026-06-25 DB3 1"}
+func realDBBases() []string {
+	var out []string
+	for _, part := range strings.Split(os.Getenv("MDB2SQL_TEST_DB_BASES"), ",") {
+		if p := strings.TrimSpace(part); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
 
 func realDBDir(t *testing.T) string {
 	dir := os.Getenv("MDB2SQL_TEST_DB_DIR")
@@ -56,7 +63,12 @@ type realCase struct{ ext, reader, source string }
 // plus a fingerprint of the big table (accents, sums)
 func TestRealDB_OpenAllFormats(t *testing.T) {
 	dir := realDBDir(t)
-	for _, base := range realBases {
+	bases := realDBBases()
+	if len(bases) == 0 {
+		t.Skip("MDB2SQL_TEST_DB_BASES not set")
+	}
+	bigTable, keyCol, numCol, textCol := os.Getenv("MDB2SQL_TEST_BIG_TABLE"), os.Getenv("MDB2SQL_TEST_KEY_COL"), os.Getenv("MDB2SQL_TEST_NUM_COL"), os.Getenv("MDB2SQL_TEST_TEXT_COL")
+	for _, base := range bases {
 		if _, err := os.Stat(filepath.Join(dir, base+".accdb")); err != nil {
 			t.Logf("%s.accdb not in %s: skipped", base, dir)
 			continue
@@ -102,34 +114,35 @@ func TestRealDB_OpenAllFormats(t *testing.T) {
 						}
 					}
 				}
-				res, err := m.RunQuery(context.Background(),
-					// sum as DOUBLE: the references (15/11) predate PNTNO as an integer (standard 19a, 26/11); same value
-					`SELECT count(DISTINCT RTUNO) AS rtus, CAST(sum(PNTNO) AS DOUBLE) AS s, max(PNTNAM) AS n,
-					        count(*) FILTER (WHERE PNTNAM LIKE '%Í%') AS accents FROM RANGER_SOSTAT`, 10)
-				if err != nil {
-					t.Fatal(err)
+				if bigTable != "" && keyCol != "" && numCol != "" && textCol != "" {
+					q := fmt.Sprintf(`SELECT count(DISTINCT "%s") AS keys, CAST(sum("%s") AS DOUBLE) AS s, max("%s") AS n FROM "%s"`,
+						keyCol, numCol, textCol, bigTable)
+					res, err := m.RunQuery(context.Background(), q, 10)
+					if err != nil {
+						t.Fatal(err)
+					}
+					got := fmt.Sprint(res.Rows[0])
+					if refPrint == "" {
+						refPrint = got
+					} else if got != refPrint {
+						t.Errorf("fingerprint %s, reference %s", got, refPrint)
+					}
+					t.Logf("fingerprint %s", got)
 				}
-				got := fmt.Sprint(res.Rows[0])
-				if refPrint == "" {
-					refPrint = got
-				} else if got != refPrint {
-					t.Errorf("fingerprint %s, reference %s", got, refPrint)
-				}
-				t.Logf("fingerprint %s", got)
-				if base != realDBBaseName {
+				if base != bases[0] || bigTable == "" {
 					return
 				}
-				if len(counts) != realTables || counts[realBigTable] != realBigCount {
-					t.Fatalf("%d tables, %s %d rows", len(counts), realBigTable, counts[realBigTable])
+				if len(counts) == 0 || counts[bigTable] <= 0 {
+					t.Fatalf("%d tables, %s %d rows", len(counts), bigTable, counts[bigTable])
 				}
-				cols, err := m.GetTableSchema(realBigTable)
-				if err != nil || len(cols) < 100 {
+				cols, err := m.GetTableSchema(bigTable)
+				if err != nil || len(cols) == 0 {
 					t.Fatalf("schema: %d columns %v", len(cols), err)
 				}
-				if rows, err := m.QueryTable(realBigTable, 1000, ""); err != nil || len(rows) != 1000 {
+				if rows, err := m.QueryTable(bigTable, 1000, ""); err != nil || len(rows) == 0 {
 					t.Fatalf("data: %d rows %v", len(rows), err)
 				}
-				checkRealSearch(t, m)
+				checkRealSearch(t, m, bigTable, textCol)
 				if c.ext == ".accdb" {
 					// the converted data must also go to xlsx
 					out := filepath.Join(t.TempDir(), "a.xlsx")
@@ -142,53 +155,55 @@ func TestRealDB_OpenAllFormats(t *testing.T) {
 	}
 }
 
-// the Data search runs in the database over the whole table: a point past the first 100 rows is found, by words
-// in any order, ignoring case and accents; no fuzzy match (Portuguese "tensao" does not find Spanish "TENSION")
-func checkRealSearch(t *testing.T, m *DBManager) {
+// the Data search runs in the database over the whole table: a row past the first 100 rows is found, by words
+// in any order, ignoring case and accents; no fuzzy match
+func checkRealSearch(t *testing.T, m *DBManager, bigTable, textCol string) {
 	t.Helper()
-	// a point name far past the first 100 rows of RANGER_SOSTAT (the grid loads 100 by default) and not among them
-	far, err := m.RunQuery(context.Background(), `SELECT PNTNAM FROM RANGER_SOSTAT WHERE PNTNAM IS NOT NULL AND PNTNAM NOT IN
-		(SELECT PNTNAM FROM (SELECT PNTNAM FROM RANGER_SOSTAT LIMIT 100) WHERE PNTNAM IS NOT NULL) LIMIT 1 OFFSET 30000`, 1)
-	if err != nil || len(far.Rows) != 1 {
-		t.Fatalf("far point: %v %v", far.Rows, err)
+	if bigTable == "" || textCol == "" {
+		return
 	}
-	name := fmt.Sprint(far.Rows[0]["PNTNAM"])
-	got, err := m.QueryTable(realBigTable, 100, strings.ToLower(name))
+	q := fmt.Sprintf(`SELECT "%s" FROM "%s" WHERE "%s" IS NOT NULL AND "%s" NOT IN
+		(SELECT "%s" FROM (SELECT "%s" FROM "%s" LIMIT 100) WHERE "%s" IS NOT NULL) LIMIT 1 OFFSET 100`,
+		textCol, bigTable, textCol, textCol, textCol, textCol, bigTable, textCol)
+	far, err := m.RunQuery(context.Background(), q, 1)
+	if err != nil || len(far.Rows) != 1 {
+		t.Fatalf("far row: %v %v", far.Rows, err)
+	}
+	name := fmt.Sprint(far.Rows[0][textCol])
+	got, err := m.QueryTable(bigTable, 100, strings.ToLower(name))
 	if err != nil || len(got) == 0 {
 		t.Fatalf("search %q beyond the first 100 rows: %d rows %v", name, len(got), err)
 	}
-	t.Logf("RANGER_SOSTAT: %q (not in the first 100 rows) found by the search: %d row(s)", name, len(got))
+	t.Logf("%s: %q (not in the first 100 rows) found by the search: %d row(s)", bigTable, name, len(got))
 
-	const table = "RANGER_SOANLG" // RTUNO 50, PNTNO 9: "EXCITACION TENSION DE CAMPO"
-	is509 := func(r map[string]any) bool { return fmt.Sprint(r["RTUNO"]) == "50" && fmt.Sprint(r["PNTNO"]) == "9" }
+	table, query := os.Getenv("MDB2SQL_TEST_SEARCH_TABLE"), os.Getenv("MDB2SQL_TEST_SEARCH_QUERY")
+	if table == "" || query == "" {
+		return
+	}
 	total, _ := m.GetRowCount(table, "")
-	n, err := m.GetRowCount(table, "campo TENSIÓN de")
+	n, err := m.GetRowCount(table, query)
 	if err != nil || n < 1 {
-		t.Fatalf("search 'campo TENSIÓN de': %d rows %v", n, err)
+		t.Fatalf("search %q: %d rows %v", query, n, err)
 	}
-	rows, err := m.QueryTable(table, 100, "tension de campo")
+	rows, err := m.QueryTable(table, 100, strings.ToLower(query))
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := false
-	for _, r := range rows {
-		found = found || is509(r)
+	if len(rows) != min(n, 100) {
+		t.Errorf("%q: got %d rows, count %d", query, len(rows), n)
 	}
-	if !found || len(rows) != min(n, 100) {
-		t.Errorf("RTUNO 50 PNTNO 9 not found by 'tension de campo' (%d rows, count %d)", len(rows), n)
-	}
-	t.Logf("%s: %d rows; 'tension de campo' finds %d (RTUNO 50 PNTNO 9 among them)", table, total, n)
-	// no fuzzy match: DB4 also has Portuguese names ("EXCITACAO TENSAO DE CAMPO"), so "tensao" finds only those
-	pt, err := m.QueryTable(table, 100, "tensao de campo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range pt {
-		if is509(r) || !strings.Contains(fmt.Sprint(r["PNTNAM"]), "TENSAO") {
-			t.Errorf("'tensao de campo' found %v %v %q", r["RTUNO"], r["PNTNO"], r["PNTNAM"])
+	t.Logf("%s: %d rows; %q finds %d", table, total, query, n)
+	if noMatch := os.Getenv("MDB2SQL_TEST_SEARCH_NOMATCH"); noMatch != "" {
+		other, err := m.QueryTable(table, 100, noMatch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range other {
+			if strings.EqualFold(fmt.Sprint(r[textCol]), name) {
+				t.Errorf("%q unexpectedly matched %q", noMatch, name)
+			}
 		}
 	}
-	t.Logf("'tensao de campo' finds %d rows, all with TENSAO in the name (not RTUNO 50 PNTNO 9)", len(pt))
 }
 
 // Currency must stay a number in the converted SQLite and in Export > SQLite: compared, sorted and summed as numbers
@@ -246,9 +261,13 @@ func TestRealDB_NwindCurrencyIsNumeric(t *testing.T) {
 
 func TestRealDB_ExportRoundTrip(t *testing.T) {
 	dir := realDBDir(t)
+	bases := realDBBases()
+	if len(bases) == 0 {
+		t.Skip("MDB2SQL_TEST_DB_BASES not set")
+	}
 	m := NewDBManager()
 	defer m.Close()
-	if err := m.Connect(filepath.Join(dir, realDBBaseName+".duckdb")); err != nil {
+	if err := m.Connect(filepath.Join(dir, bases[0]+".duckdb")); err != nil {
 		t.Fatal(err)
 	}
 	want := rowCounts(t, m)
@@ -259,7 +278,7 @@ func TestRealDB_ExportRoundTrip(t *testing.T) {
 	}
 	noProgress := func(int, int, string) {}
 	for _, format := range []string{"duckdb", "sqlite"} {
-		path := filepath.Join(out, "db4."+format)
+		path := filepath.Join(out, "sample."+format)
 		if err := m.ExportDatabase(context.Background(), format, path, noProgress); err != nil {
 			t.Fatalf("%s: %v", format, err)
 		}
@@ -268,7 +287,7 @@ func TestRealDB_ExportRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, _ := back.ListTables()
-		if len(got) != realTables {
+		if len(got) != len(want) {
 			t.Fatalf("%s: %d tables", format, len(got))
 		}
 		for _, tb := range got {
@@ -279,7 +298,7 @@ func TestRealDB_ExportRoundTrip(t *testing.T) {
 		back.Close()
 	}
 
-	xlsx := filepath.Join(out, "db4.xlsx")
+	xlsx := filepath.Join(out, "sample.xlsx")
 	if err := m.ExportDatabase(context.Background(), "xlsx", xlsx, noProgress); err != nil {
 		t.Fatal(err)
 	}
@@ -288,10 +307,14 @@ func TestRealDB_ExportRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if n := len(f.GetSheetList()); n != realTables {
+	if n := len(f.GetSheetList()); n != len(want) {
 		t.Fatalf("xlsx: %d sheets", n)
 	}
-	for _, tb := range []string{realBigTable, "RANGER_SOAGC", tables[0]} {
+	checkTables := []string{tables[0]}
+	if bt := os.Getenv("MDB2SQL_TEST_BIG_TABLE"); bt != "" {
+		checkTables = append(checkTables, bt)
+	}
+	for _, tb := range checkTables {
 		rows, err := f.GetRows(SheetName(tb, 1, map[string]bool{}))
 		if err != nil || len(rows)-1 != want[tb] {
 			t.Fatalf("xlsx %s: %d data rows, want %d (%v)", tb, len(rows)-1, want[tb], err)

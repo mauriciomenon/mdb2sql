@@ -38,7 +38,7 @@ type TermsResult struct {
 }
 
 // Ignore: the lines that are not terms (Advanced Search preferences, standard 22): blank lines and lines with only "-"
-// (" - " too; "CGS-1" stays). Off, such a line is a term: the empty term finds empty cells, "-" is a term like any other
+// (" - " too; "TAG-1" stays). Off, such a line is a term: the empty term finds empty cells, "-" is a term like any other
 type Ignore struct {
 	Blank bool `json:"blank"`
 	Dash  bool `json:"dash"`

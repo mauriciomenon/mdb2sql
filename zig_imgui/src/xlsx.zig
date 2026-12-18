@@ -509,9 +509,9 @@ const t = std.testing;
 test "sheet names: Excel limits, forbidden characters, unique, continuation parts" {
     var n: Names = .{ .gpa = t.allocator };
     defer n.deinit();
-    try t.expectEqualStrings("RANGER_SOSTAT", try n.make("RANGER_SOSTAT", 1));
-    try t.expectEqualStrings("RANGER_SOSTAT (2)", try n.make("RANGER_SOSTAT", 2));
-    try t.expectEqualStrings("ranger_sostat~2", try n.make("ranger_sostat", 1)); // igual sem caixa
+    try t.expectEqualStrings("ORDERS_SUMMARY", try n.make("ORDERS_SUMMARY", 1));
+    try t.expectEqualStrings("ORDERS_SUMMARY (2)", try n.make("ORDERS_SUMMARY", 2));
+    try t.expectEqualStrings("orders_summary~2", try n.make("orders_summary", 1)); // igual sem caixa
     try t.expectEqualStrings("a_b_c_d_e_f_g_", try n.make("a/b\\c?d*e[f]g:", 1));
     const long = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789";
     try t.expectEqualStrings("ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123", try n.make(long, 1));

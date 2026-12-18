@@ -26,7 +26,7 @@ pub const List = struct {
     repeated: usize, // linhas que repetem um termo anterior
 };
 
-// Preferencias (secao 22): linha em branco e linha so com "-" (" - " tambem; "CGS-1" fica) nao viram termo;
+// Preferencias: linha em branco e linha so com "-" (" - " tambem; "TAG-1" fica) nao viram termo;
 // desligadas, viram: o termo vazio acha celula vazia, "-" e um termo comum
 pub const Ignore = struct { blank: bool = true, dash: bool = true };
 
@@ -317,7 +317,7 @@ fn hasNumbers(db: *Db) !bool {
 }
 
 // Tabelas por consulta (UNION ALL), como a busca em todas as tabelas: uma consulta por tabela custava mais que a
-// leitura dela (DB3 pelo leitor do SQLite: 287 consultas so de COUNT(*) levaram 8 s)
+// leitura dela (em bancos SQLite grandes, centenas de COUNT(*) separados levam varios segundos)
 const batch = 32;
 
 // Tabela de um lote: colunas (da arena do resultado), identidade de linha e as linhas achadas
@@ -402,7 +402,7 @@ fn tableCounts(db: *Db, gpa: Allocator, table: []const u8, keyed: ?[]const u8, c
 // !T: The (row, term) pairs of a table, each once: the cells of every row become a list (unnest) matched against the
 // terms table in a join; DISTINCT ON: a term in two columns of the same row counts once. With `whole_row` the row
 // itself goes along as the struct mdb2sql_r, so the grid, the copy and the report come from this one scan: joining
-// the table again by rowid gave no rows at random on SQLite files (DB3/DB5 through the sqlite extension).
+// the table again by rowid gave no rows at random on SQLite files attached through the sqlite extension.
 // `numeric` (Exato com numeros): a coluna numerica do schema entra pelo valor; a de texto, so pelo texto.
 // `from`: the keyed SELECT of the table (Db.keyed), read in its place; its row has no mdb2sql_id.
 fn writeMatches(out: *std.ArrayList(u8), a: Allocator, table: []const u8, from: ?[]const u8, columns: []const []const u8, numeric: ?[]const bool, match: Match, key_sql: []const u8, whole_row: bool) Allocator.Error!void {
@@ -840,13 +840,12 @@ test "term search on a real database: every table's grid has the rows counted (o
             std.debug.print("{s}: {d} ms\n", .{ variant, t1.durationTo(std.Io.Timestamp.now(t.io, .awake)).toMilliseconds() });
         }
     }
-    // item 17: os 8 termos do dono (a lista sem o titulo PNTNAM) colados com CRLF, como o Excel copia, em Todas as
-    // tabelas (o escopo com que a aba abre): 8 de 8, RANGER_SOEQID 8 e RANGER_SOSTAT 8 no DB3
+    // termos colados com CRLF, como o Excel copia, em Todas as tabelas (escopo inicial)
     {
         var crlf: std.ArrayList(u8) = .empty;
         defer crlf.deinit(t.allocator);
         var lines = std.mem.splitScalar(u8, text, '\n');
-        _ = lines.next(); // PNTNAM
+        _ = lines.next(); // optional header line
         while (lines.next()) |l| {
             const term = std.mem.trim(u8, l, &std.ascii.whitespace);
             if (term.len == 0) continue;
@@ -856,12 +855,18 @@ test "term search on a real database: every table's grid has the rows counted (o
         var p: Progress = .{};
         var res = try search(&db, t.allocator, crlf.items, .whole, null, .{}, &p);
         defer res.deinit();
-        std.debug.print("8 terms CRLF: {d} of {d}, {d} tables\n", .{ res.found, res.terms.len, res.tables.len });
-        if (std.mem.indexOf(u8, path, "DB3") != null) {
-            try t.expectEqual(8, res.terms.len);
-            try t.expectEqual(8, res.found);
-            try t.expectEqual(2, res.tables.len);
-            for (res.tables) |hit| try t.expectEqual(8, hit.rows);
+        std.debug.print("terms CRLF: {d} of {d}, {d} tables\n", .{ res.found, res.terms.len, res.tables.len });
+        if (t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_TERMS_EXPECT") catch null) |exp_s| {
+            defer t.allocator.free(exp_s);
+            const want_terms = std.fmt.parseInt(usize, exp_s, 10) catch 0;
+            const want_tables: usize = if (t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_TERMS_TABLES") catch null) |ts| blk: {
+                defer t.allocator.free(ts);
+                break :blk std.fmt.parseInt(usize, ts, 10) catch 0;
+            } else 0;
+            try t.expectEqual(want_terms, res.terms.len);
+            try t.expectEqual(want_terms, res.found);
+            try t.expectEqual(want_tables, res.tables.len);
+            for (res.tables) |hit| try t.expectEqual(want_terms, hit.rows);
         }
     }
     // varias vezes: com o leitor do SQLite em paralelo, a grade ja veio vazia numa rodada e cheia na outra
