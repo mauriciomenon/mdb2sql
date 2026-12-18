@@ -16,6 +16,10 @@ detalhes; aqui fica so o mapa. Nao ha build na raiz.
   Rode cada um num pwsh novo. Codigos de saida: 0 ok, 1 falha, 2 maquina errada.
   Debian amd64 pelo WSL: pwsh -NoProfile -File <subprojeto>\build_debian_amd64_wsl.ps1 -> <subprojeto>\dist\debian\amd64\
   (.deb e .zip; arvore commitada; docs\SetupDebian.md tem a preparacao da maquina).
+  Sem os testes e sem recompilar o Rust do zero: na pasta do subprojeto (ex.: cd rust_tauri_svelte), rode
+  scripts\setup_tools.ps1, scripts\build_w11.ps1 e scripts\package_w11.ps1. go_wails_react e rust_tauri_svelte
+  dividem o node_modules da raiz do repositorio (workspace pnpm), ligado ao store de um deles: antes do setup_tools do
+  outro, apague node_modules da raiz e o do subprojeto (o pnpm para com ERR_PNPM_UNEXPECTED_STORE; visto em 17/12).
 
 
 2. PRODUTOS (nome: mdb2sql-<versao>-<commit>-w11-amd64-<stack>...; <commit> ganha -dirty com alteracao na arvore)
@@ -36,10 +40,6 @@ detalhes; aqui fica so o mapa. Nao ha build na raiz.
 ----------
   <subprojeto>\clean.ps1 [-Dist]   (clean.sh [--dist] em python_pyqt6, go_wails_react e rust_tauri_svelte)
   .tools\ de cada subprojeto nunca e apagado pelo clean.
-  O build_w11_amd64.ps1 limpa, compila, testa e empacota. Sem os testes e sem recompilar o Rust do zero: rode
-  scripts\setup_tools.ps1, scripts\build_w11.ps1 e scripts\package_w11.ps1 do subprojeto; go_wails_react e
-  rust_tauri_svelte dividem o node_modules da raiz do repositorio (workspace pnpm), ligado ao store de um deles: antes
-  do setup_tools do outro, apague node_modules da raiz e o do subprojeto (o pnpm recusa o store de outra stack).
 
 
 4. PRE-REQUISITOS DO SISTEMA (o resto vem para .tools\)
