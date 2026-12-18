@@ -5,19 +5,19 @@ Moved from the README (which is for the user) on 2026-11-30, text unchanged.
 ## Tested
 
 Windows 11 Pro x64 (build 26300) and Debian 13 (WSL 2), Zig 0.17.1, DuckDB 2.0.0, Dear ImGui 1.93.0, GLFW 3.4.
-Databases used: two large real-world Access databases (115 MB, 287 tables each: dataset A with 113,962 rows and dataset B
-with 113,826 rows), `nwind.mdb` from the public mdbtools test data, and the small `testdata/mdb2sql_test.mdb` kept in this folder.
+Databases used: two large real-world Access databases (~100 MB, ~280+ tables and ~110k rows each: datasets A and B),
+`nwind.mdb` from the public mdbtools test data, and the small `testdata/mdb2sql_test.mdb` kept in this folder.
 
-- Dataset A `.accdb` through mdbtools (forced) and through Access ODBC: 287 tables, 113,962 rows both ways, and every table
-  name and row count equal to the reference conversion: 0 differences. Conversion to SQLite: about 40 s with mdbtools, about 7 s with ODBC.
-  The converted file exported again to `.duckdb` and `.sqlite` and reopened: every count equal. Row counts of the
-  287 tables after the conversion: 0.7 s (8.7 s before, through DuckDB's SQLite reader).
-- Dataset B `.accdb` through mdbtools: 287 tables, 113,826 rows, every name and count equal to its reference:
-  0 differences; conversion about 35 s.
-- Whole-table search on converted dataset A (36,754-row table): multi-word accented search finds the expected match beyond
+- Dataset A `.accdb` through mdbtools (forced) and through Access ODBC: all table names and row counts match
+  the reference conversion in both paths (0 differences). Conversion to SQLite: about 40 s with mdbtools, about 7 s with ODBC.
+  The converted file exported again to `.duckdb` and `.sqlite` and reopened: every count equal. Row counts of all
+  tables after the conversion: 0.7 s (8.7 s before, through DuckDB's SQLite reader).
+- Dataset B `.accdb` through mdbtools: every table name and row count equal to its reference
+  (0 differences; conversion about 35 s).
+- Whole-table search on converted dataset A (~35k-row table): multi-word accented search finds the expected match beyond
   the first page; unaccented mismatch finds nothing.
-- Types of converted datasets A and B: 1,681 INTEGER, 5,816 REAL and 2,867 text columns; the text ones are the
-  2,861 Access text/memo columns and the 6 DateTime columns (ISO text); no number is stored as text. Six queries with
+- Column types of converted datasets A and B: integer, floating-point, text/memo and DateTime (ISO text) columns are
+  preserved; no number is stored as text. Six queries with
   a numeric filter, `ORDER BY ... LIMIT` and `SUM` on numeric columns (and the max of a date) give the
   same result through the program's SQL and directly in SQLite, on the converted file and on the reference: 0
   differences in 6 x 4 results, on both databases.
@@ -38,7 +38,7 @@ with 113,826 rows), `nwind.mdb` from the public mdbtools test data, and the smal
 ### Changes in 1.5.5
 
 - Columns dialog: each cell is the longest name with its check box, at least 172 px (`column_cell_min` 160 plus
-  `column_cell_gap` 12, `gui/grid.zig`; owner 17/12).
+  `column_cell_gap` 12, `gui/grid.zig`).
 
 ### Changes since 1.3.0
 
@@ -73,7 +73,7 @@ with 113,826 rows), `nwind.mdb` from the public mdbtools test data, and the smal
   **Save... / Delete / Cancel** dialog on close, open or exit, the answer remembered for the session, and crash
   cleanup on the next start. `Numeric (p, 0)` columns are now integers (sorting numeric columns is numeric, no `.0`), and
   `Currency` and decimal `Numeric` are REAL: no number is stored as text in the SQLite file.
-- Row counts of SQLite files and of converted Access files are computed by SQLite itself: opening a 287-table SQLite file no
+- Row counts of SQLite files and of converted Access files are computed by SQLite itself: opening a large multi-table SQLite file no
   longer spends about 8 s counting.
 - Languages: English (default), Portuguese (Brazil), Spanish, in **Settings > Language**, saved, applied at once.
   Every screen text, dialog, message, tooltip and About line comes from `src/lang/en.zig`, `pt_br.zig`, `es.zig`.
@@ -120,7 +120,7 @@ with 113,826 rows), `nwind.mdb` from the public mdbtools test data, and the smal
 ## Performance (opening Access)
 
 Measured by the performance protocol of README-BUILD.txt (release build, copies of the files, median of 3 runs, the
-same machine: Intel Core Ultra 7 258V, 8 cores, 32 GB, NVMe SSD; whole test process at most about 390 MB). Seconds
+same machine: 8-core x86_64 Windows 11 laptop, 32 GB RAM, NVMe SSD; whole test process at most about 390 MB). Seconds
 until the table list appears (conversion + row counts); the first table appears 0.1 s later.
 
 | Case | Dataset A before | Dataset A now | Dataset B before | Dataset B now |
@@ -139,7 +139,7 @@ instead of once per table); `mdb-export` runs as a queue of up to 6 processes (c
 table as soon as it ends, and the table it exported is written to SQLite while the others still run (before:
 batches of 8 that waited for the slowest). Table and row counts stay identical to the reference conversions (the
 real-file test checks every table). Most of the remaining mdbtools time is each `mdb-export` process reading the
-file's catalog again (about 0.3 s per table, 287 tables).
+file's catalog again (about 0.3 s per table across hundreds of tables).
 
 ### Opening order (1.4.1)
 
@@ -147,7 +147,7 @@ The open job brings the table list and the first table; the row counts of the li
 their own (`counts` in `src/worker.zig`), after anything the user asked for, stopped by Cancel, by opening another
 file or by closing this one. DuckDB starts after the first frame is on screen, and the single executable gets its
 extraction folder name from a hash made at build time (`pack --hash`; before, it hashed its 37 MB payload on every
-start). Seconds, dataset B (287 tables), timing protocol of README-BUILD.txt, median of 3:
+start). Seconds, dataset B (large multi-table dataset), timing protocol of README-BUILD.txt, median of 3:
 
 | Case | before: list + first table + counts | now: list + first table | now: counts done |
 |---|---|---|---|
@@ -219,6 +219,3 @@ gzip payload of the single executable use only Zig's standard library.
 - `src/launcher.zig`, `src/pack.zig` - the Windows single executable.
 - `testdata/mdb2sql_test.mdb` (made by `scripts/make_test_mdb.ps1`) - the small Access file of the unit tests.
 - `scripts/` - setup, build, test and packaging scripts. `assets/` - icon, Windows resource, Linux menu entry.
-
-## Timings and internals (moved from How to use)
-- (a temporary table of terms joined to each table)

@@ -5,12 +5,12 @@ Moved from the README (which is for the user) on 2026-11-30, text unchanged.
 ## Tested (2026-11-18)
 
 Windows 11 Pro (10.0.26300) amd64, Python 3.12.16, PyQt6/Qt 6.10.0, DuckDB 2.0.0, SQLite 3.53.1; Debian 13 (WSL).
-Tested against two large real-world Access databases (115 MB, 287 tables each: dataset A with 113,962 rows and dataset B
-with 113,826 rows) and reference conversions of the same files.
+Tested against two large real-world Access databases (~100 MB, ~280+ tables and ~110k rows each: datasets A and B)
+and reference conversions of the same files.
 
-- Datasets A and B `.accdb`, by mdbtools and by Access ODBC: 287 tables each, 113,962 rows and 113,826 rows,
-  every table with the same row count as the reference SQLite; all cells identical between the two readers.
-  Whole-table search beyond the first page (36,754-row table) finds the expected row at position 18,148.
+- Datasets A and B `.accdb`, by mdbtools and by Access ODBC: all tables and rows match the reference SQLite
+  table by table; all cells are identical between the two readers.
+  Whole-table search beyond the first page (on a ~35k-row table) finds the expected row past the initial page.
 - Public files of the mdbtools project (mdbtestdata): `nwind.mdb` (Access 97: 9 tables, 4,032 rows, mdbtools only),
   `ASampleDatabase.accdb` (both readers identical), `DateTestDatabase.mdb` (dates before 1900 and year 9999: see
   Known limits).
@@ -62,7 +62,7 @@ status line menu opens above the click, 4 px inside the right edge of the window
 ## 1.5.5
 
 The Columns dialog (`ColumnsDialog`, `src/ui/dialogs.py`) lays the names out in cells of the longest name with
-its check box, at least `COLUMN_CELL_MIN` 160 px plus `COLUMN_CELL_GAP` 12 (the Go rule, owner 17/12), 1 to 6 a row,
+its check box, at least `COLUMN_CELL_MIN` 160 px plus `COLUMN_CELL_GAP` 12, 1 to 6 a row,
 the list as tall as its rows (`COLUMN_LIST_MIN` 80 px at least).
 
 ## 1.5.4
@@ -73,8 +73,8 @@ other grids keep Columns in the header menu. A click on the table already open d
 
 Rows: `ROW_LIMITS` (50, 100, 500, 1000) and `FIT_ROWS` (0, Fit to window) make `ROW_CHOICES` in `src/ui/data_tab.py`,
 the order of the Rows list, View > Rows and Preferences > General. `rows_field` builds the label and the list in one line
-(the list 29 px high, `CONTROL_HEIGHT`) for the Data tab and for Preferences > General (owner 16/12: the same control, so
-the General tab fits the 1280 x 800 window). The default is the setting `rows` (`default_rows`:
+(the list 29 px high, `CONTROL_HEIGHT`) for the Data tab and for Preferences > General (reusing the same compact control
+so the General tab fits within a 1280 x 800 window). The default is the setting `rows` (`default_rows`:
 100 when it is missing or unknown). `_page_rows` turns `FIT_ROWS` into the rows that fit whole: the viewport height
 divided by `defaultSectionSize`, at least 1. `_ResizeWatch` watches the viewport of the four grids
 (`main_window.py`); in Fit to window a new height starts `fit_timer` (150 ms, single shot), and `_fit_to_window`
@@ -104,12 +104,10 @@ found every row).
 
 Empty Advanced Search box: `TermsHint` (`terms_tab.py`) paints both modes side by side, each in one half of the text
 area, the mode of `terms_options()["match"]` on the left. Each block is the rule and the 3 examples of `examples()`
-(`dialogs.py`, the data of Rust `grid.js`, also the table of How the search compares; the number row left on 16/12, its
-rule stays there; 2 examples until 17/12) in 3 aligned columns (term, finds, does not find), in the hint color, with no
-frame around a mode (17/12); the third example shows only when it fits whole in the height of the box
-(`TermsHint.shown_rows()`, at least `HINT_ROWS_MIN` 2 rows), as the other three. Since
-16/12 (owner: the spacing of the theme, never less to
-fit) the constants of `src/ui/theme.py` are `FIELD_PAD` (3 and 6 px, the padding of the text fields in the QSS, also
+(`dialogs.py`, matching Rust `grid.js`, also used in How the search compares) in 3 aligned columns (term, finds,
+does not find), in the hint color, with no frame around each mode; the third example shows only when it fits whole
+in the height of the box (`TermsHint.shown_rows()`, at least `HINT_ROWS_MIN` 2 rows), as in the other three stacks.
+Theme spacing is preserved (never shrunk to fit): the constants of `src/ui/theme.py` are `FIELD_PAD` (3 and 6 px, the padding of the text fields in the QSS, also
 the text inside each frame), `HINT_COLUMN` 12 px between the example columns and `HINT_GAP` 8 px between the frames (as
 the found list and grid); the frames start at the viewport, inside the field padding of the box. `frames()` puts the
 two side by side only when `width_of` (the rule or the columns, plus `FIELD_PAD`) of both fits in half of the area;
@@ -123,7 +121,7 @@ Data search: `_show_search_hint` sets the placeholder by scope (`search.placehol
 another scope (`_scope_changed`), another table (`on_table_selected`), a failed table and another file, F5 or Close
 (`_drop_manager` in `database.py`) remove it. `back_to_found` sets All tables with that term and searches again.
 `_set_back` with a term also sets `found_pick` (the table of the list has not arrived); `_on_table_loaded` clears it.
-A table of the list that fails to open (R4-3, 16/12): `_on_table_error` sees `found_pick`, keeps the box and sets All
+A table of the list that fails to open: `_on_table_error` sees `found_pick`, keeps the box and sets All
 tables again (`_scope_changed`: the list searched again, no arrow), so a click tries again; a failed reload after the
 table opened keeps the arrow.
 Another table keeps the term of the box: `on_table_selected` and `_reset_view` never touch `search_edit`; only another
@@ -146,9 +144,9 @@ Known limit: in Exact a term made only of an accent mark (U+0301 alone, for exam
 the empty cells (`''`, not NULL), as a blank line kept by the Preferences does. Pathological input, left as is.
 
 ## Timings and internals (moved from How to use)
-- A 115 MB `.accdb` with 287 tables takes 20-35 s by mdbtools and 8-18 s by ODBC (Intel Core Ultra 7 258V, 8 cores; the time is mostly one big table, 36,754 rows x 123 columns, in mdb-export).
-- A 287-table dataset (dataset B), a list of 9 terms, Exact, all tables: 6.8 s on the SQLite file, 3.6 s on the DuckDB file.
-- Opening the 287-table `.sqlite` up to the table list (backend, median of 3, 2026-11-30): 0.22 s; 2.5 s in 1.4.0, which made
+- A ~100 MB `.accdb` with ~280+ tables takes 20-35 s by mdbtools and 8-18 s by ODBC (8-core x86_64 Windows 11 laptop; most of the mdbtools time is spent exporting the largest wide table of ~35k rows).
+- Large multi-table dataset (dataset B), a list of 9 terms, Exact, all tables: 6.8 s on the SQLite file, 3.6 s on the DuckDB file.
+- Opening the large `.sqlite` up to the table list (backend, median of 3, 2026-11-30): 0.22 s; 2.5 s in 1.4.0, which made
   one DuckDB view per table. The attached SQLite file is read directly; views only when a column is DECIMAL/BOOLEAN
   (the cast back from DOUBLE/BIGINT) or the file has views, and then one per table in a single transaction (same dataset
   opened that way: 0.66 s).
