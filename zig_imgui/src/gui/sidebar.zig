@@ -49,7 +49,7 @@ pub fn drawTables(app: *App) void {
         const name = app.db.table_names[idx];
         const fav_w: f32 = if (dbm.gridtools.isFavorite(app.favorites.items, name)) textWidth("\u{2605} ") else 0;
         max_name = @max(max_name, fav_w + textWidth(name));
-        if (idx < app.counts.len) {
+        if (idx < app.counts.len and app.counts[idx] != dbm.Db.uncounted) {
             var rb: [32]u8 = undefined;
             max_rows = @max(max_rows, textWidth(i18n.num(&rb, app.counts[idx])));
         }
@@ -138,7 +138,7 @@ pub fn drawTables(app: *App) void {
         }
         selectedText(chosen, name);
         _ = ig.igTableNextColumn();
-        if (i < app.counts.len) {
+        if (i < app.counts.len and app.counts[i] != dbm.Db.uncounted) { // sem contagem: a celula vazia
             var nb: [32]u8 = undefined;
             const n = i18n.num(&nb, app.counts[i]); // com o milhar, como nas outras 3
             rightAlign(textWidth(n), 0);

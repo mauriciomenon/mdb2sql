@@ -1090,6 +1090,10 @@ pub const Db = struct {
         }
     }
 
+    // A contagem de uma tabela que nao se conta (a view sobre tabela apagada, 412): a coluna Linhas fica vazia, como nas
+    // outras 3 (era 0, que parece uma tabela vazia)
+    pub const uncounted: u64 = std.math.maxInt(u64);
+
     fn countBatch(self: *Db, names: []const []const u8, out: []u64) Error!void {
         var sql: std.ArrayList(u8) = .empty;
         defer sql.deinit(self.gpa);
@@ -1117,7 +1121,7 @@ pub const Db = struct {
         @memset(out, 0);
         var g = self.run(sql.items[0 .. sql.items.len - 1 :0], &.{}) catch |e| {
             if (e == error.DuckDb and std.mem.indexOf(u8, self.lastError(), "nterrupt") != null) return e;
-            for (names, out) |name, *n| n.* = self.count(.{ .table = name, .tables = self.table_names, .columns = &.{} }) catch 0;
+            for (names, out) |name, *n| n.* = self.count(.{ .table = name, .tables = self.table_names, .columns = &.{} }) catch uncounted;
             return;
         };
         defer g.deinit();
@@ -1314,6 +1318,11 @@ test "412: a SQLite view over a dropped table stays in the list, only opening it
     try t.expectEqual(1, boa.rows.len);
     try t.expectError(error.DuckDb, db.page(.{ .table = "quebrada", .tables = db.table_names, .columns = &cols, .limit = 10 }));
     try t.expect(std.mem.indexOf(u8, db.lastError(), "apagada") != null);
+    // a contagem dela fica vazia na lista (era 0 na foto do exe de a43237c), a outra conta
+    var counts: [2]u64 = undefined;
+    try db.countMany(db.table_names, &counts);
+    try t.expectEqual(1, counts[0]);
+    try t.expectEqual(Db.uncounted, counts[1]);
 }
 
 test "Schema export: the tab titles and the nullable values in the screen language" {

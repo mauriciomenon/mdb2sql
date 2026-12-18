@@ -89,7 +89,7 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
         r.sort_col = app.sort_col;
         r.sort_desc = app.sort_desc;
         r.key = app.data_key;
-        r.total_hint = if (whole and index < app.counts.len) app.counts[index] else app.total;
+        r.total_hint = if (whole and index < app.counts.len and app.counts[index] != dbm.Db.uncounted) app.counts[index] else app.total;
     } else if (kind == .schema_csv or kind == .schema_xlsx or kind == .dbschema_csv or kind == .dbschema_xlsx) {
         // o esquema da aba Esquema (coluna, tipo, aceita nulo) ou o do banco (com a tabela na frente): titulos e
         // Sim/Nao no idioma da tela; vai como o resultado de um SQL
