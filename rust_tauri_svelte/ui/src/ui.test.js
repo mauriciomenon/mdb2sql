@@ -403,8 +403,8 @@ test('structure caps: source total, test total and the two main files', () => {
   // e o .one medido depois do .short, sem o .short da medida anterior (cubic no PR 36: 1 no teste do Edge e esta linha)
   // e o fim da grade nos 2 temas (A15: era so o claro; 14 no teste do Edge e esta linha)
   // e as Colunas pelo Go (border-box, rotulo e caixinha: 2 no teste do estilo e esta linha)
-  // e a view sobre tabela apagada nas pesquisas (cubic no PR 36: o teste em tests.rs, o escuro exato no Edge e esta linha)
-  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 + 3 + 24 };
+  // e a view sobre tabela apagada nas pesquisas (cubic no PR 36: o teste em tests.rs +27, o escuro exato no Edge -3, esta linha +1)
+  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 + 3 + 25 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

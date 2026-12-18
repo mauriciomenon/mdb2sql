@@ -460,6 +460,7 @@ mod tests {
         assert_eq!(manager.run_sql("SELECT count(*) AS n FROM boa", 10).unwrap().rows[0]["n"], json!(1));
         let conn = manager.export_connection_only(None, true, &mut ok_progress()).unwrap();
         let tables = manager.list_tables().unwrap();
+        assert_eq!(manager.table_rows(&tables).unwrap(), [Some(1), None]); // a coluna Linhas vazia so na view (cubic, PR 36)
         let found = crate::backend::terms::search(&conn, &["1".to_string()], Default::default(), true, &tables, &mut ok_progress()).unwrap();
         assert_eq!(found.iter().map(|hit| hit.table.as_str()).collect::<Vec<_>>(), ["boa"]);
         assert!(manager.export_connection(&mut ok_progress()).unwrap_err().contains("apagada"));
