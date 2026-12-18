@@ -31,7 +31,12 @@ if [ "$#" -gt 1 ]; then
     shift
     SAMPLE_TABLES=("$@")
 else
-    mapfile -t SAMPLE_TABLES < <(mdb-tables -1 "$LATEST_MDB" | head -n 3)
+    ALL_TABLES="$(mdb-tables -1 "$LATEST_MDB")"
+    SAMPLE_TABLES=()
+    while IFS= read -r tbl; do
+        [ -n "$tbl" ] && SAMPLE_TABLES+=("$tbl")
+        [ "${#SAMPLE_TABLES[@]}" -ge 3 ] && break
+    done <<< "$ALL_TABLES"
 fi
 
 if [ "${#SAMPLE_TABLES[@]}" -eq 0 ]; then

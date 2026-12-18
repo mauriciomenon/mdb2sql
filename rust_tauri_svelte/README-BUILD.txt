@@ -128,8 +128,8 @@ Debian - dist/debian/amd64/ (dist\debianmd64\ no Windows, pelo WSL)
    -> scripts/build_debian.sh   ferramentas, mdbtools do fonte, cargo tauri build --bundles deb, cargo test,
                                 pnpm test, varredura de dados pessoais (binario e .deb), .deb + .zip
   scripts\make_test_mdb.ps1: gera tests\data\sample.mdb (versionado; precisa do Access Database Engine).
-  scripts\env_w11.ps1: RUSTFLAGS/CFLAGS que tiram os caminhos locais do binario e o numero/data do build
-  (dot-source; build e teste usam as mesmas variaveis para nao recompilar).
+  scripts\env_w11.ps1: RUSTFLAGS/CFLAGS que tiram os caminhos locais do binario e os metadados de commit do build
+  (dot-source; build e teste usam as mesmas variaveis para nao recompilar; a hora do build vai em scripts\build_w11.ps1).
   Configuracao do app e dos instaladores: tauri.conf.json. Permissoes da janela: capabilities\default.json.
 
 

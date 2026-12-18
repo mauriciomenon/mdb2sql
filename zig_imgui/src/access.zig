@@ -1127,7 +1127,7 @@ fn searchBeyondFirstPage(db: *Db) !void {
     defer t.allocator.free(table);
     const needle = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_SEARCH_QUERY") catch return;
     defer t.allocator.free(needle);
-    if (!query.contains(db.table_names, table)) return;
+    try t.expect(query.contains(db.table_names, table));
     var sch = try db.schema(table);
     defer sch.deinit();
     const cols = try t.allocator.alloc([]const u8, sch.rows.len);

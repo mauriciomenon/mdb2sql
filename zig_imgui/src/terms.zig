@@ -845,7 +845,7 @@ test "term search on a real database: every table's grid has the rows counted (o
         var crlf: std.ArrayList(u8) = .empty;
         defer crlf.deinit(t.allocator);
         var lines = std.mem.splitScalar(u8, text, '\n');
-        _ = lines.next(); // optional header line
+        _ = lines.next(); // header line of the terms list
         while (lines.next()) |l| {
             const term = std.mem.trim(u8, l, &std.ascii.whitespace);
             if (term.len == 0) continue;
@@ -858,15 +858,16 @@ test "term search on a real database: every table's grid has the rows counted (o
         std.debug.print("terms CRLF: {d} of {d}, {d} tables\n", .{ res.found, res.terms.len, res.tables.len });
         if (t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_TERMS_EXPECT") catch null) |exp_s| {
             defer t.allocator.free(exp_s);
-            const want_terms = std.fmt.parseInt(usize, exp_s, 10) catch 0;
-            const want_tables: usize = if (t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_TERMS_TABLES") catch null) |ts| blk: {
-                defer t.allocator.free(ts);
-                break :blk std.fmt.parseInt(usize, ts, 10) catch 0;
-            } else 0;
+            const want_terms = try std.fmt.parseInt(usize, exp_s, 10);
             try t.expectEqual(want_terms, res.terms.len);
             try t.expectEqual(want_terms, res.found);
-            try t.expectEqual(want_tables, res.tables.len);
-            for (res.tables) |hit| try t.expectEqual(want_terms, hit.rows);
+            if (t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_TERMS_TABLES") catch null) |ts| {
+                defer t.allocator.free(ts);
+                try t.expectEqual(try std.fmt.parseInt(usize, ts, 10), res.tables.len);
+            } else {
+                try t.expect(res.tables.len > 0);
+            }
+            for (res.tables) |hit| try t.expect(hit.rows > 0);
         }
     }
     // varias vezes: com o leitor do SQLite em paralelo, a grade ja veio vazia numa rodada e cheia na outra

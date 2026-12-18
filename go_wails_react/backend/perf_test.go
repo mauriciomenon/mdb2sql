@@ -28,13 +28,15 @@ func TestPerfAccessOpen(t *testing.T) {
 	if os.Getenv("MDB2SQL_PERF") == "" {
 		t.Skip("MDB2SQL_PERF not set")
 	}
-	dir := realDBDir(t)
-	readers := []string{"mdbtools"}
+	dir, bases := realDBDir(t), realDBBases()
+	if len(bases) == 0 {
+		t.Skip("MDB2SQL_TEST_DB_BASES not set")
+	}
+	readers, noProgress := []string{"mdbtools"}, func(int, int, string) {}
 	if odbcInstalled() {
 		readers = append(readers, "odbc")
 	}
-	noProgress := func(int, int, string) {}
-	for _, base := range realDBBases() {
+	for _, base := range bases {
 		if only := os.Getenv("MDB2SQL_PERF_BASE"); only != "" && only != base {
 			continue
 		}

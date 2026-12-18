@@ -1390,7 +1390,7 @@ test "item 18 a: the Data search in All tables (the default scope) finds the own
     defer t.allocator.free(t2);
     const want_s = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_TERMS_HITS") catch return error.SkipZigTest;
     defer t.allocator.free(want_s);
-    const want = std.fmt.parseInt(u64, want_s, 10) catch return error.SkipZigTest;
+    const want = try std.fmt.parseInt(u64, want_s, 10);
     var db = dbm.testDb();
     defer db.close();
     try db.openReadOnly(path);

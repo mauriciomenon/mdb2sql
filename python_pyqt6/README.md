@@ -237,7 +237,7 @@ Other distributions: the warning lists the missing libraries without a command.
 - A SQLite view that reads a table no longer in the file (the table was dropped, the view stayed) is listed without a
   row count; opening it shows the SQLite error `no such table`, and the searches in all tables pass over it. The other
   tables open normally; the export of the whole file stops with an error.
-- Sort, search and filters run on the whole table in the database; the grid displays up to the selected Rows page size (at most 1000).
+- Sort, search and filters run on the whole table in the database; the grid displays up to the selected Rows page size (50–1000 or Fit to window).
 - Every file is opened read-only and the SQL tab only reads: changes are made in a saved copy with another tool.
 - Excel limits: text longer than 32,767 characters is cut; dates before 1900 are written as text.
 - The Windows exe and installer are not code-signed. macOS, Arch and BSD builds are not provided in this version.

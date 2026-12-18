@@ -41,7 +41,7 @@ func TestRealDB_Terms(t *testing.T) {
 			defer func() { m.Close(); RemoveConverted(conv) }()
 			t.Logf("%s: opened with %s in %s", name, m.Source(), time.Since(start).Round(100*time.Millisecond))
 			tables, err := m.ListTables()
-			if err != nil || len(tables) == 0 {
+			if len(tables) == 0 || err != nil {
 				t.Fatalf("tables: %v %v", tables, err)
 			}
 			tb := targetTable
@@ -95,7 +95,7 @@ func TestRealDB_Terms(t *testing.T) {
 					t.Errorf("no matching tables for %s", name)
 				}
 				hitTb := tb
-				if len(res.Tables) > 0 {
+				if targetTable == "" && len(res.Tables) > 0 {
 					hitTb = res.Tables[0].Table
 				}
 				rows, err := m.TermRows(context.Background(), hitTb, res.Terms, contains, 0)
@@ -130,16 +130,19 @@ func TestRealDB_Terms(t *testing.T) {
 					first := res.Tables[0].Table
 					sheet, _ := f.GetRows(SheetName(first, 1, map[string]bool{}))
 					schema, _ := m.tableSchema(first)
-					var names []string
-					for _, c := range schema {
-						names = append(names, c.Name)
+					names := make([]string, len(schema))
+					for i, c := range schema {
+						names[i] = c.Name
 					}
 					if len(sheet) < 2 || !slices.Equal(sheet[0], names) {
-						t.Errorf("%s sheet: %d lines, titles %v", first, len(sheet), sheet[0][:min(3, len(sheet[0]))])
+						var head []string
+						if len(sheet) > 0 {
+							head = sheet[0][:min(3, len(sheet[0]))]
+						}
+						t.Errorf("%s sheet: %d lines, titles %v", first, len(sheet), head)
 					}
 				}
 			}
-
 			if dataQuery != "" {
 				if hits, err := m.SearchTables(context.Background(), dataQuery, noProgress); err != nil || len(hits) == 0 {
 					t.Errorf("%s: Data search in all tables %v (%v), want hits", name, hits, err)

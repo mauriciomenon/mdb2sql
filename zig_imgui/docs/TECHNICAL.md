@@ -49,7 +49,7 @@ Databases used: two large real-world Access databases (~100 MB, ~280+ tables and
 - Converted SQLite in the user's temporary folder, else the system one, else next to the source; crash leftovers
   cleaned at start with a Log line.
 - Menus as in the other three versions: the fixed Export list (marked rows, database schema, all tables to CSV,
-  all-tables search result, term search report), Edit and View; shortcuts Ctrl+S, Ctrl+Shift+S, Ctrl+W, Space.
+  all-tables search result, Advanced Search report), Edit and View; shortcuts Ctrl+S, Ctrl+Shift+S, Ctrl+W, Space.
 - Marked rows in the Data tab, kept on top during other searches; **Only marked**; export of the marked rows.
 - **Advanced Search** tab: search a pasted list in every column of every table, whole value or contains; report in Excel, CSV,
   SQLite or DuckDB.

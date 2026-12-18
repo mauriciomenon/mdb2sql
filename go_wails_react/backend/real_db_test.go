@@ -21,7 +21,6 @@ func envOr(key, fallback string) string {
 	}
 	return fallback
 }
-
 func realDBBases() []string {
 	var out []string
 	for _, part := range strings.Split(os.Getenv("MDB2SQL_TEST_DB_BASES"), ",") {
@@ -31,7 +30,6 @@ func realDBBases() []string {
 	}
 	return out
 }
-
 func realDBDir(t *testing.T) string {
 	dir := os.Getenv("MDB2SQL_TEST_DB_DIR")
 	if dir == "" {
@@ -62,8 +60,7 @@ type realCase struct{ ext, reader, source string }
 // every Access reader (converted to SQLite) must match the reference files: table list and rows of every table,
 // plus a fingerprint of the big table (accents, sums)
 func TestRealDB_OpenAllFormats(t *testing.T) {
-	dir := realDBDir(t)
-	bases := realDBBases()
+	dir, bases := realDBDir(t), realDBBases()
 	if len(bases) == 0 {
 		t.Skip("MDB2SQL_TEST_DB_BASES not set")
 	}
@@ -77,8 +74,7 @@ func TestRealDB_OpenAllFormats(t *testing.T) {
 		if odbcInstalled() {
 			cases = append(cases, realCase{".accdb", "odbc", SourceODBC})
 		}
-		var ref map[string]int
-		refPrint := ""
+		ref, refPrint := map[string]int(nil), ""
 		for _, c := range cases {
 			t.Run(base+" "+c.source, func(t *testing.T) {
 				t.Setenv("MDB2SQL_ACCESS_READER", c.reader)
@@ -175,7 +171,6 @@ func checkRealSearch(t *testing.T, m *DBManager, bigTable, textCol string) {
 		t.Fatalf("search %q beyond the first 100 rows: %d rows %v", name, len(got), err)
 	}
 	t.Logf("%s: %q (not in the first 100 rows) found by the search: %d row(s)", bigTable, name, len(got))
-
 	table, query := os.Getenv("MDB2SQL_TEST_SEARCH_TABLE"), os.Getenv("MDB2SQL_TEST_SEARCH_QUERY")
 	if table == "" || query == "" {
 		return
@@ -198,9 +193,13 @@ func checkRealSearch(t *testing.T, m *DBManager, bigTable, textCol string) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		matched := make(map[string]bool, len(rows))
+		for _, r := range rows {
+			matched[fmt.Sprint(r)] = true
+		}
 		for _, r := range other {
-			if strings.EqualFold(fmt.Sprint(r[textCol]), name) {
-				t.Errorf("%q unexpectedly matched %q", noMatch, name)
+			if matched[fmt.Sprint(r)] {
+				t.Errorf("%q unexpectedly matched a row from %q", noMatch, query)
 			}
 		}
 	}
@@ -260,8 +259,7 @@ func TestRealDB_NwindCurrencyIsNumeric(t *testing.T) {
 }
 
 func TestRealDB_ExportRoundTrip(t *testing.T) {
-	dir := realDBDir(t)
-	bases := realDBBases()
+	dir, bases := realDBDir(t), realDBBases()
 	if len(bases) == 0 {
 		t.Skip("MDB2SQL_TEST_DB_BASES not set")
 	}
@@ -270,13 +268,11 @@ func TestRealDB_ExportRoundTrip(t *testing.T) {
 	if err := m.Connect(filepath.Join(dir, bases[0]+".duckdb")); err != nil {
 		t.Fatal(err)
 	}
-	want := rowCounts(t, m)
-	tables, _ := m.ListTables()
-	out := t.TempDir()
+	want, tables, out, noProgress := rowCounts(t, m), []string(nil), t.TempDir(), func(int, int, string) {}
+	tables, _ = m.ListTables()
 	if keep := os.Getenv("MDB2SQL_TEST_OUT_DIR"); keep != "" {
-		out = keep // keep the exported files to check them with other tools (openpyxl)
+		out = keep
 	}
-	noProgress := func(int, int, string) {}
 	for _, format := range []string{"duckdb", "sqlite"} {
 		path := filepath.Join(out, "sample."+format)
 		if err := m.ExportDatabase(context.Background(), format, path, noProgress); err != nil {
@@ -297,7 +293,6 @@ func TestRealDB_ExportRoundTrip(t *testing.T) {
 		}
 		back.Close()
 	}
-
 	xlsx := filepath.Join(out, "sample.xlsx")
 	if err := m.ExportDatabase(context.Background(), "xlsx", xlsx, noProgress); err != nil {
 		t.Fatal(err)
