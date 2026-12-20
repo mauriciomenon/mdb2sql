@@ -3,8 +3,6 @@
 #include <QByteArray>
 #include <QLocale>
 
-#include <cmath>
-
 namespace mdb2sql {
 
     namespace {
@@ -24,14 +22,7 @@ namespace mdb2sql {
                 const QByteArray bytes = v.toByteArray();
                 return QStringLiteral("<BLOB %1 bytes>").arg(bytes.size());
             }
-            if (v.typeId() == QMetaType::Double || v.typeId() == QMetaType::Float) {
-                const double d = v.toDouble();
-                if (std::isfinite(d) && std::floor(d) == d && std::abs(d) < 1e15) {
-                    return QString::number(static_cast<qint64>(d));
-                }
-                return QString::number(d, 'g', 15);
-            }
-            return v.toString();
+            return formatarEscalarSqlite(v);
         }
 
         QString truncarTexto(const QString& texto, qsizetype limite) {

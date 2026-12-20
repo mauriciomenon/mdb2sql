@@ -28,6 +28,11 @@ namespace mdb2sql::tema {
     inline constexpr int larguraMaxColuna = 420;
     inline constexpr int larguraPainelTabelas = 280;
     inline constexpr int larguraPainelDados = 840;
+    inline constexpr int alturaConteudoPrincipal = 560;
+    inline constexpr int alturaPainelLog = 160;
+    inline constexpr int alturaCaixaTermos = 120;
+    inline constexpr int larguraListaTermos = 220;
+    inline constexpr int larguraGradeTermos = 620;
 
     [[nodiscard]] inline bool resolverEscuro(Modo modo) {
         if (modo == Modo::Claro) {

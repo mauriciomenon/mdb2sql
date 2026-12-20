@@ -9,6 +9,7 @@
 #include <QSqlRecord>
 
 #include <algorithm>
+#include <cmath>
 
 namespace mdb2sql {
 
@@ -285,6 +286,72 @@ namespace mdb2sql {
             return false;
         }
 
+        struct ClausulasTabela {
+            QString whereSql;
+            QString orderSql;
+            QVariantList parametros;
+        };
+
+        bool montarClausulasTabela(const ConsultaPagina& req, const QList<ColunaEsquema>& esquema,
+                                   ClausulasTabela& out, QString& erroOut) {
+            QSet<QString> colunasValidas;
+            for (const ColunaEsquema& col : esquema) {
+                colunasValidas.insert(col.nome);
+            }
+            if (!req.colunaOrdem.isEmpty() && !colunasValidas.contains(req.colunaOrdem)) {
+                erroOut = QStringLiteral("Coluna de ordenacao invalida: %1").arg(req.colunaOrdem);
+                return false;
+            }
+            for (const FiltroValor& filtro : req.filtros) {
+                if (!colunasValidas.contains(filtro.coluna)) {
+                    erroOut = QStringLiteral("Coluna de filtro invalida: %1").arg(filtro.coluna);
+                    return false;
+                }
+            }
+
+            QStringList condicoes;
+            for (const FiltroValor& filtro : req.filtros) {
+                const QString colCitada = citar(filtro.coluna);
+                if (filtro.ehNulo) {
+                    condicoes.append(QStringLiteral("%1 IS NULL").arg(colCitada));
+                } else {
+                    condicoes.append(QStringLiteral("%1 = ?").arg(colCitada));
+                    out.parametros.append(filtro.valor);
+                }
+            }
+
+            const QStringList palavras =
+                req.busca.trimmed().split(QStringLiteral(" "), Qt::SkipEmptyParts);
+            if (!palavras.isEmpty() && !esquema.isEmpty()) {
+                for (const QString& palavra : palavras) {
+                    QStringList porColuna;
+                    const QString padrao = QStringLiteral("%%1%").arg(escaparLike(palavra));
+                    for (const ColunaEsquema& col : esquema) {
+                        const QString c = citar(col.nome);
+                        porColuna.append(
+                            QStringLiteral("(typeof(%1) != 'blob' AND COALESCE(CAST(%1 AS TEXT), '') "
+                                           "LIKE ? ESCAPE '\\')")
+                                .arg(c));
+                        out.parametros.append(padrao);
+                    }
+                    condicoes.append(
+                        QStringLiteral("(%1)").arg(porColuna.join(QStringLiteral(" OR "))));
+                }
+            }
+
+            out.whereSql = condicoes.isEmpty()
+                               ? QString()
+                               : QStringLiteral(" WHERE %1")
+                                     .arg(condicoes.join(QStringLiteral(" AND ")));
+
+            if (!req.colunaOrdem.isEmpty()) {
+                const QString c = citar(req.colunaOrdem);
+                const QString dir = req.ordemDesc ? QStringLiteral("DESC") : QStringLiteral("ASC");
+                out.orderSql = QStringLiteral(" ORDER BY (%1 IS NULL) ASC, %1 %2").arg(c, dir);
+            }
+            return true;
+        }
+
     } // namespace
 
     bool ehTipoNumerico(const QString& tipoDeclarado) {
@@ -295,6 +362,17 @@ namespace mdb2sql {
         return up.contains(QStringLiteral("INT")) || up.contains(QStringLiteral("REAL")) ||
                up.contains(QStringLiteral("FLOA")) || up.contains(QStringLiteral("DOUB")) ||
                up.contains(QStringLiteral("NUM")) || up.contains(QStringLiteral("DEC"));
+    }
+
+    QString formatarEscalarSqlite(const QVariant& valor) {
+        if (valor.typeId() == QMetaType::Double || valor.typeId() == QMetaType::Float) {
+            const double d = valor.toDouble();
+            if (std::isfinite(d) && std::floor(d) == d && std::abs(d) < 1e15) {
+                return QString::number(static_cast<qint64>(d));
+            }
+            return QString::number(d, 'g', 15);
+        }
+        return valor.toString();
     }
 
     bool ehConsultaSomenteLeitura(const QString& sql, QString* motivo) {
@@ -487,66 +565,13 @@ namespace mdb2sql {
             return std::nullopt;
         }
 
-        QSet<QString> colunasValidas;
-        for (const ColunaEsquema& col : *esquema) {
-            colunasValidas.insert(col.nome);
-        }
-        if (!req.colunaOrdem.isEmpty() && !colunasValidas.contains(req.colunaOrdem)) {
-            erro_ = QStringLiteral("Coluna de ordenacao invalida: %1").arg(req.colunaOrdem);
+        ClausulasTabela clausulas;
+        if (!montarClausulasTabela(req, *esquema, clausulas, erro_)) {
             return std::nullopt;
-        }
-        for (const FiltroValor& filtro : req.filtros) {
-            if (!colunasValidas.contains(filtro.coluna)) {
-                erro_ = QStringLiteral("Coluna de filtro invalida: %1").arg(filtro.coluna);
-                return std::nullopt;
-            }
         }
 
         const int limite = limitarTamanho(req.limite, 100);
         const qint64 deslocamento = std::max<qint64>(0, req.deslocamento);
-
-        QStringList condicoes;
-        QVariantList parametros;
-
-        for (const FiltroValor& filtro : req.filtros) {
-            const QString colCitada = citar(filtro.coluna);
-            if (filtro.ehNulo) {
-                condicoes.append(QStringLiteral("%1 IS NULL").arg(colCitada));
-            } else {
-                condicoes.append(QStringLiteral("%1 = ?").arg(colCitada));
-                parametros.append(filtro.valor);
-            }
-        }
-
-        const QStringList palavras =
-            req.busca.trimmed().split(QStringLiteral(" "), Qt::SkipEmptyParts);
-        if (!palavras.isEmpty() && !esquema->isEmpty()) {
-            for (const QString& palavra : palavras) {
-                QStringList porColuna;
-                const QString padrao = QStringLiteral("%%1%").arg(escaparLike(palavra));
-                for (const ColunaEsquema& col : *esquema) {
-                    const QString c = citar(col.nome);
-                    porColuna.append(
-                        QStringLiteral("(typeof(%1) != 'blob' AND COALESCE(CAST(%1 AS TEXT), '') "
-                                       "LIKE ? ESCAPE '\\')")
-                            .arg(c));
-                    parametros.append(padrao);
-                }
-                condicoes.append(QStringLiteral("(%1)").arg(porColuna.join(QStringLiteral(" OR "))));
-            }
-        }
-
-        const QString clausulaWhere =
-            condicoes.isEmpty() ? QString()
-                                : QStringLiteral(" WHERE %1").arg(condicoes.join(QStringLiteral(" AND ")));
-
-        QString clausulaOrdem;
-        if (!req.colunaOrdem.isEmpty()) {
-            const QString c = citar(req.colunaOrdem);
-            const QString dir = req.ordemDesc ? QStringLiteral("DESC") : QStringLiteral("ASC");
-            clausulaOrdem = QStringLiteral(" ORDER BY (%1 IS NULL) ASC, %1 %2").arg(c, dir);
-        }
-
         QSqlDatabase db = QSqlDatabase::database(conexao_, false);
 
         // 1. Filtered row count
@@ -555,8 +580,8 @@ namespace mdb2sql {
             QSqlQuery qCount(db);
             qCount.setForwardOnly(true);
             qCount.prepare(
-                QStringLiteral("SELECT COUNT(*) FROM %1%2").arg(citar(req.tabela), clausulaWhere));
-            for (const QVariant& p : parametros) {
+                QStringLiteral("SELECT COUNT(*) FROM %1%2").arg(citar(req.tabela), clausulas.whereSql));
+            for (const QVariant& p : clausulas.parametros) {
                 qCount.addBindValue(p);
             }
             if (!qCount.exec() || !qCount.next()) {
@@ -570,8 +595,8 @@ namespace mdb2sql {
         QSqlQuery qDados(db);
         qDados.setForwardOnly(true);
         qDados.prepare(QStringLiteral("SELECT * FROM %1%2%3 LIMIT ? OFFSET ?")
-                           .arg(citar(req.tabela), clausulaWhere, clausulaOrdem));
-        for (const QVariant& p : parametros) {
+                           .arg(citar(req.tabela), clausulas.whereSql, clausulas.orderSql));
+        for (const QVariant& p : clausulas.parametros) {
             qDados.addBindValue(p);
         }
         qDados.addBindValue(limite);
@@ -657,6 +682,97 @@ namespace mdb2sql {
         }
         pagina.totalFiltrado = pagina.linhas.size();
         return pagina;
+    }
+
+    namespace {
+
+        void preencherNomesColunas(const QSqlQuery& query, QStringList* colunasOut) {
+            if (!colunasOut) {
+                return;
+            }
+            colunasOut->clear();
+            const QSqlRecord rec = query.record();
+            colunasOut->reserve(rec.count());
+            for (int i = 0; i < rec.count(); ++i) {
+                colunasOut->append(rec.fieldName(i));
+            }
+        }
+
+    } // namespace
+
+    bool CatalogoSqlite::abrirConsultaStreaming(const ConsultaPagina& req, QSqlQuery& outQuery,
+                                                QStringList* colunasOut) {
+        if (!aberto()) {
+            erro_ = QStringLiteral("Nenhum banco aberto");
+            return false;
+        }
+        const auto esquema = esquemaTabela(req.tabela);
+        if (!esquema) {
+            return false;
+        }
+        ClausulasTabela clausulas;
+        if (!montarClausulasTabela(req, *esquema, clausulas, erro_)) {
+            return false;
+        }
+        QSqlDatabase db = QSqlDatabase::database(conexao_, false);
+        outQuery = QSqlQuery(db);
+        outQuery.setForwardOnly(true);
+        outQuery.prepare(QStringLiteral("SELECT * FROM %1%2%3")
+                             .arg(citar(req.tabela), clausulas.whereSql, clausulas.orderSql));
+        for (const QVariant& p : clausulas.parametros) {
+            outQuery.addBindValue(p);
+        }
+        if (!outQuery.exec()) {
+            erro_ = outQuery.lastError().text();
+            return false;
+        }
+        preencherNomesColunas(outQuery, colunasOut);
+        return true;
+    }
+
+    bool CatalogoSqlite::abrirSqlStreaming(const QString& sql, QSqlQuery& outQuery,
+                                           QStringList* colunasOut) {
+        if (!aberto()) {
+            erro_ = QStringLiteral("Nenhum banco aberto");
+            return false;
+        }
+        QString motivo;
+        if (!ehConsultaSomenteLeitura(sql, &motivo)) {
+            erro_ = motivo;
+            return false;
+        }
+        QSqlDatabase db = QSqlDatabase::database(conexao_, false);
+        outQuery = QSqlQuery(db);
+        outQuery.setForwardOnly(true);
+        if (!outQuery.exec(sql)) {
+            erro_ = outQuery.lastError().text();
+            return false;
+        }
+        preencherNomesColunas(outQuery, colunasOut);
+        return true;
+    }
+
+    bool CatalogoSqlite::abrirVarreduraTabela(const QString& tabela, QSqlQuery& outQuery,
+                                              QList<ColunaEsquema>* esquemaOut) {
+        if (!aberto()) {
+            erro_ = QStringLiteral("Nenhum banco aberto");
+            return false;
+        }
+        const auto esquema = esquemaTabela(tabela);
+        if (!esquema) {
+            return false;
+        }
+        QSqlDatabase db = QSqlDatabase::database(conexao_, false);
+        outQuery = QSqlQuery(db);
+        outQuery.setForwardOnly(true);
+        if (!outQuery.exec(QStringLiteral("SELECT * FROM %1").arg(citar(tabela)))) {
+            erro_ = outQuery.lastError().text();
+            return false;
+        }
+        if (esquemaOut) {
+            *esquemaOut = *esquema;
+        }
+        return true;
     }
 
 } // namespace mdb2sql

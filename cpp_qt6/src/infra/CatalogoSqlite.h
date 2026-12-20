@@ -10,6 +10,8 @@
 
 #include <optional>
 
+class QSqlQuery;
+
 namespace mdb2sql {
 
     enum class EstadoContagem {
@@ -73,6 +75,9 @@ namespace mdb2sql {
     // True when a SQLite declared column type represents numeric values (for alignment).
     [[nodiscard]] bool ehTipoNumerico(const QString& tipoDeclarado);
 
+    // Formats a non-null, non-BLOB scalar QVariant (compact formatting for integer-valued floats).
+    [[nodiscard]] QString formatarEscalarSqlite(const QVariant& valor);
+
     class CatalogoSqlite {
     public:
         CatalogoSqlite();
@@ -102,6 +107,18 @@ namespace mdb2sql {
         // Runs a validated read-only SQL statement without subquery wrapping (supports SELECT/WITH/PRAGMA/EXPLAIN).
         [[nodiscard]] std::optional<PaginaDados> executarSqlSomenteLeitura(const QString& sql,
                                                                            int limite = 1000);
+
+        // Builds and executes a forward-only streaming query for table export (no LIMIT/OFFSET).
+        [[nodiscard]] bool abrirConsultaStreaming(const ConsultaPagina& consulta,
+                                                  QSqlQuery& outQuery, QStringList* colunasOut);
+
+        // Executes a validated read-only SQL statement in forward-only streaming mode for export.
+        [[nodiscard]] bool abrirSqlStreaming(const QString& sql, QSqlQuery& outQuery,
+                                             QStringList* colunasOut);
+
+        // Reads all rows of a table in forward-only mode (for term search); returns false on error.
+        [[nodiscard]] bool abrirVarreduraTabela(const QString& tabela, QSqlQuery& outQuery,
+                                                QList<ColunaEsquema>* esquemaOut);
 
     private:
         QString conexao_;

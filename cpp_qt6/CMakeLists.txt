@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
   Mdb2sqlCppQt6
-  VERSION 0.2.0
+  VERSION 0.3.0
   LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -31,11 +31,17 @@ endif()
 
 qt_standard_project_setup(REQUIRES 6.6)
 
-# Infra: SQLite through Qt SQL + worker thread, zero Widgets dependency.
+# Infra: SQLite through Qt SQL, Access converter, term search, exporter, worker thread (zero Widgets).
 add_library(
   mdb2sql_infra STATIC
   src/infra/CatalogoSqlite.h
   src/infra/CatalogoSqlite.cpp
+  src/infra/ConversorAccess.h
+  src/infra/ConversorAccess.cpp
+  src/infra/PesquisaTermos.h
+  src/infra/PesquisaTermos.cpp
+  src/infra/Exportador.h
+  src/infra/Exportador.cpp
   src/infra/WorkerBanco.h
   src/infra/WorkerBanco.cpp)
 target_include_directories(mdb2sql_infra PUBLIC src)
@@ -55,9 +61,30 @@ qt_add_executable(
   mdb2sql_cpp_qt6 WIN32
   src/main.cpp
   src/ui/Tema.h
+  src/ui/PainelLog.h
+  src/ui/PainelLog.cpp
+  src/ui/PainelPesquisaAvancada.h
+  src/ui/PainelPesquisaAvancada.cpp
   src/ui/JanelaPrincipal.h
   src/ui/JanelaPrincipal.cpp)
 target_link_libraries(mdb2sql_cpp_qt6 PRIVATE mdb2sql_modelos Qt6::Widgets)
+
+# Access support needs mdbtools (mdb-schema + mdb-export). The binaries are copied to
+# <exe dir>/mdbtools, where ConversorAccess looks first; no local path is embedded in the binary.
+set(MDB2SQL_MDBTOOLS_DIR
+    "${CMAKE_CURRENT_SOURCE_DIR}/../zig_imgui/.tools/mdbtools-1.0.1"
+    CACHE PATH "Folder with mdb-schema and mdb-export to copy next to the executable")
+if(EXISTS "${MDB2SQL_MDBTOOLS_DIR}/mdb-export${CMAKE_EXECUTABLE_SUFFIX}")
+  add_custom_target(
+    mdb2sql_mdbtools ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${MDB2SQL_MDBTOOLS_DIR}"
+            "${CMAKE_CURRENT_BINARY_DIR}/mdbtools"
+    COMMENT "Copying mdbtools next to the executable")
+  add_dependencies(mdb2sql_cpp_qt6 mdb2sql_mdbtools)
+else()
+  message(WARNING "mdbtools not found in ${MDB2SQL_MDBTOOLS_DIR}: opening .accdb/.mdb "
+                  "will fail and mdb2sql_access_export_tests will fail. Set MDB2SQL_MDBTOOLS_DIR.")
+endif()
 
 if(MDB2SQL_BUILD_TESTS)
   enable_testing()
@@ -76,4 +103,19 @@ if(MDB2SQL_BUILD_TESTS)
   target_link_libraries(mdb2sql_modelo_tests PRIVATE mdb2sql_modelos Qt6::Test)
   add_test(NAME mdb2sql_modelo_tests COMMAND mdb2sql_modelo_tests)
   set_tests_properties(mdb2sql_modelo_tests PROPERTIES LABELS "modelos" TIMEOUT 60)
+
+  add_executable(mdb2sql_access_export_tests tests/AccessExportTests.cpp)
+  target_link_libraries(mdb2sql_access_export_tests PRIVATE mdb2sql_infra Qt6::Test)
+  target_compile_definitions(mdb2sql_access_export_tests
+                             PRIVATE MDB2SQL_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  if(TARGET mdb2sql_mdbtools)
+    add_dependencies(mdb2sql_access_export_tests mdb2sql_mdbtools)
+  endif()
+  add_test(NAME mdb2sql_access_export_tests COMMAND mdb2sql_access_export_tests)
+  set_tests_properties(mdb2sql_access_export_tests PROPERTIES LABELS "infra" TIMEOUT 60)
+
+  add_executable(mdb2sql_termos_tests tests/PesquisaTermosTests.cpp)
+  target_link_libraries(mdb2sql_termos_tests PRIVATE mdb2sql_infra Qt6::Test)
+  add_test(NAME mdb2sql_termos_tests COMMAND mdb2sql_termos_tests)
+  set_tests_properties(mdb2sql_termos_tests PROPERTIES LABELS "infra" TIMEOUT 60)
 endif()

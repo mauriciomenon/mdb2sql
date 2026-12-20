@@ -7,6 +7,8 @@
 
 #include <QMainWindow>
 
+class QAction;
+class QCloseEvent;
 class QComboBox;
 class QDragEnterEvent;
 class QDropEvent;
@@ -24,6 +26,9 @@ class QWidget;
 
 namespace mdb2sql {
 
+    class PainelLog;
+    class PainelPesquisaAvancada;
+
     class JanelaPrincipal : public QMainWindow {
         Q_OBJECT
         Q_DISABLE_COPY_MOVE(JanelaPrincipal)
@@ -34,6 +39,7 @@ namespace mdb2sql {
         void abrirBanco(const QString& caminho);
 
     protected:
+        void closeEvent(QCloseEvent* evento) override;
         void dragEnterEvent(QDragEnterEvent* evento) override;
         void dropEvent(QDropEvent* evento) override;
 
@@ -48,8 +54,16 @@ namespace mdb2sql {
         void escolherArquivo();
         void reabrirBanco();
         void fecharBanco();
+        void salvarComoSqlite();
+        void exportarTabelaAtualCsv();
+        void exportarSqlAtualCsv();
+        void exportarTermosCsv(const PaginaDados& pagina);
+        [[nodiscard]] bool confirmarDescarteConversao();
+        [[nodiscard]] ConsultaPagina montarConsultaAtual() const;
         void alternarTema(bool escuro);
 
+        void aoProgressoConversao(int atual, int total, const QString& tabela);
+        void aoOrigemBancoAtualizada(bool ehConvertido, const QString& caminhoEfetivo);
         void aoBancoAberto(const QString& caminho, const QList<EntradaCatalogo>& entradas);
         void aoErroBanco(const QString& mensagem);
         void aoContagemAtualizada(const QString& tabela, bool ok, qint64 linhas,
@@ -63,16 +77,22 @@ namespace mdb2sql {
         void executarConsultaSql();
         void aoSqlExecutado(const PaginaDados& pagina, qint64 duracaoMs);
         void aoErroSql(const QString& mensagem);
+        void aoTermosPesquisados(const ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
+        void aoExportacaoConcluida(const QString& destino, bool ok, const QString& erro);
+        void aoCopiaSqliteSalva(const QString& destino, bool ok, const QString& erro);
 
         void aoCabecalhoClicado(int secao);
         void abrirMenuCelula(const QPoint& pos);
         void atualizarBarraFiltros();
         void atualizarControlesPaginacao();
         void atualizarDicaFiltro();
+        void atualizarAcoesExportacao();
         void atualizarTituloJanela();
 
         ControladorBanco controlador_;
         QString caminhoAtual_;
+        QString caminhoEfetivo_;
+        bool conversaoNaoSalva_ = false;
         QString tabelaAtual_;
         QString colunaOrdem_;
         bool ordemDesc_ = false;
@@ -110,6 +130,14 @@ namespace mdb2sql {
         QTableView* gradeSql_ = nullptr;
         ModeloPaginaTabela* modeloSql_ = nullptr;
         QLabel* rodapeSql_ = nullptr;
+
+        PainelPesquisaAvancada* painelTermos_ = nullptr;
+        PainelLog* painelLog_ = nullptr;
+
+        QAction* acaoSalvarSqlite_ = nullptr;
+        QAction* acaoExportarTabelaCsv_ = nullptr;
+        QAction* acaoExportarSqlCsv_ = nullptr;
+        QAction* acaoToggleLog_ = nullptr;
 
         QLabel* mensagemStatus_ = nullptr;
     };
