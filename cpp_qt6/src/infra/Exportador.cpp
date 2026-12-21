@@ -1,18 +1,87 @@
 #include "infra/Exportador.h"
 
+#include <QAtomicInt>
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
+#include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
+
+#include <filesystem>
+#include <system_error>
 
 namespace mdb2sql {
 
     namespace {
 
         constexpr qint64 tamanhoBlocoCopia = 256 * 1024;
+        QAtomicInt contadorSnapshot;
+
+        bool salvarSnapshotWalSqlite(const QString& origem, const QString& destino, QString* erro) {
+            const QFileInfo destInfo(destino);
+            const QDir destDir = destInfo.absoluteDir();
+            if (!destDir.exists()) {
+                if (erro) {
+                    *erro = QStringLiteral("Pasta de destino nao encontrada: %1")
+                                .arg(destDir.absolutePath());
+                }
+                return false;
+            }
+            const int seq = contadorSnapshot.fetchAndAddRelaxed(1);
+            const QString staging = destDir.filePath(
+                QStringLiteral(".mdb2sql-snap-%1-%2.tmp")
+                    .arg(QCoreApplication::applicationPid())
+                    .arg(seq));
+            QFile::remove(staging);
+
+            const QString conn = QStringLiteral("mdb2sql_snap_%1").arg(seq);
+            bool ok = false;
+            QString erroLocal;
+            {
+                QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), conn);
+                db.setDatabaseName(origem);
+                db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
+                if (!db.open()) {
+                    erroLocal = db.lastError().text();
+                } else {
+                    QSqlQuery q(db);
+                    q.prepare(QStringLiteral("VACUUM INTO ?"));
+                    q.addBindValue(staging);
+                    if (q.exec()) {
+                        ok = true;
+                    } else {
+                        erroLocal = q.lastError().text();
+                    }
+                    db.close();
+                }
+            }
+            QSqlDatabase::removeDatabase(conn);
+
+            if (!ok) {
+                QFile::remove(staging);
+                if (erro) {
+                    *erro = erroLocal;
+                }
+                return false;
+            }
+
+            std::error_code ec;
+            const auto srcPath = std::filesystem::path(staging.toStdU16String());
+            const auto dstPath = std::filesystem::path(destino.toStdU16String());
+            std::filesystem::rename(srcPath, dstPath, ec);
+            if (ec) {
+                QFile::remove(staging);
+                if (erro) {
+                    *erro = QString::fromLocal8Bit(ec.message().c_str());
+                }
+                return false;
+            }
+            return true;
+        }
 
         QString normalizarCaminho(const QString& caminho) {
             const QFileInfo info(caminho);
@@ -213,6 +282,10 @@ namespace mdb2sql {
                 *erro = QStringLiteral("Nao e possivel sobrescrever o arquivo atualmente aberto.");
             }
             return false;
+        }
+        const QFileInfo walInfo(origem + QStringLiteral("-wal"));
+        if (walInfo.exists() && walInfo.size() > 0) {
+            return salvarSnapshotWalSqlite(origem, destino, erro);
         }
         QFile in(origem);
         if (!in.open(QIODevice::ReadOnly)) {

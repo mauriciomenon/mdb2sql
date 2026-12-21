@@ -44,6 +44,13 @@ namespace mdb2sql {
         void dropEvent(QDropEvent* evento) override;
 
     private:
+        enum class AcaoAposSalvar {
+            Nenhuma,
+            FecharJanela,
+            FecharBanco,
+            AbrirBanco
+        };
+
         void montarMenus();
         QWidget* criarPainelTabelas();
         QWidget* criarAbaDados();
@@ -58,7 +65,8 @@ namespace mdb2sql {
         void exportarTabelaAtualCsv();
         void exportarSqlAtualCsv();
         void exportarTermosCsv(const PaginaDados& pagina);
-        [[nodiscard]] bool confirmarDescarteConversao();
+        [[nodiscard]] bool confirmarDescarteConversao(AcaoAposSalvar acao,
+                                                      const QString& caminhoAlvo = {});
         [[nodiscard]] ConsultaPagina montarConsultaAtual() const;
         void alternarTema(bool escuro);
 
@@ -93,6 +101,8 @@ namespace mdb2sql {
         QString caminhoAtual_;
         QString caminhoEfetivo_;
         bool conversaoNaoSalva_ = false;
+        AcaoAposSalvar acaoAposSalvar_ = AcaoAposSalvar::Nenhuma;
+        QString caminhoAposSalvar_;
         QString tabelaAtual_;
         QString colunaOrdem_;
         bool ordemDesc_ = false;

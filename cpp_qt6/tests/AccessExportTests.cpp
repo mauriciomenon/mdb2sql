@@ -370,6 +370,66 @@ private slots:
         QCOMPARE(lerArquivo(csv), bomUtf8 + QByteArray("n\r\n7\r\n"));
         QCOMPARE(spyCopia.count(), 1);
     }
+
+    void salvarCopiaSqlitePreservaTransacaoEmWal() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString origem = dir.filePath(QStringLiteral("wal_src.sqlite"));
+        const QString walPath = origem + QStringLiteral("-wal");
+
+        const QString connW = QStringLiteral("wal_writer");
+        const QString connR = QStringLiteral("wal_reader");
+        {
+            QSqlDatabase dbW = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connW);
+            dbW.setDatabaseName(origem);
+            QVERIFY2(dbW.open(), qPrintable(dbW.lastError().text()));
+            mdb2sql::testes::execOrFail(dbW, QStringLiteral("PRAGMA journal_mode = WAL"));
+            mdb2sql::testes::execOrFail(dbW, QStringLiteral("PRAGMA wal_autocheckpoint = 0"));
+            mdb2sql::testes::execOrFail(dbW, QStringLiteral("CREATE TABLE itens (id INTEGER, nome TEXT)"));
+            mdb2sql::testes::execOrFail(dbW, QStringLiteral("INSERT INTO itens VALUES (1, 'base')"));
+
+            // Keep a reader open so SQLite cannot checkpoint on close before the copy runs.
+            QSqlDatabase dbR = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connR);
+            dbR.setDatabaseName(origem);
+            QVERIFY2(dbR.open(), qPrintable(dbR.lastError().text()));
+            {
+                QSqlQuery q(dbR);
+                QVERIFY(q.exec(QStringLiteral("BEGIN")));
+                QVERIFY(q.exec(QStringLiteral("SELECT COUNT(*) FROM itens")));
+                QVERIFY(q.next());
+            }
+
+            // Commit a second row that remains exclusively inside the -wal file.
+            mdb2sql::testes::execOrFail(dbW, QStringLiteral("INSERT INTO itens VALUES (2, 'no_wal')"));
+            QVERIFY2(QFileInfo::exists(walPath) && QFileInfo(walPath).size() > 0,
+                     "Expected active -wal file with uncheckpointed transaction");
+
+            const QString copia = dir.filePath(QStringLiteral("wal_copia.sqlite"));
+            QString erro;
+            const bool salvouNovo = mdb2sql::salvarCopiaSqlite(origem, copia, &erro);
+            // Overwrite an existing destination file as well.
+            QString erroSobrescrever;
+            const bool salvouSobre = mdb2sql::salvarCopiaSqlite(origem, copia, &erroSobrescrever);
+
+            {
+                QSqlQuery qEnd(dbR);
+                qEnd.exec(QStringLiteral("COMMIT"));
+            }
+            dbR.close();
+            dbW.close();
+
+            QVERIFY2(salvouNovo, qPrintable(erro));
+            QVERIFY2(salvouSobre, qPrintable(erroSobrescrever));
+
+            mdb2sql::CatalogoSqlite catCopia;
+            QVERIFY2(catCopia.abrir(copia), qPrintable(catCopia.erro()));
+            const mdb2sql::ResultadoContagem cnt = catCopia.contarTabela(QStringLiteral("itens"));
+            QVERIFY2(cnt.ok, qPrintable(cnt.erro));
+            QCOMPARE(cnt.linhas, qint64(2));
+        }
+        QSqlDatabase::removeDatabase(connR);
+        QSqlDatabase::removeDatabase(connW);
+    }
 };
 
 QTEST_GUILESS_MAIN(AccessExportTests)

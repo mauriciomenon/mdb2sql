@@ -1,6 +1,5 @@
 #include "ui/JanelaPrincipal.h"
 
-#include "infra/Exportador.h"
 #include "ui/PainelLog.h"
 #include "ui/PainelPesquisaAvancada.h"
 #include "ui/Tema.h"
@@ -15,7 +14,6 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontDatabase>
-#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeySequence>
@@ -41,6 +39,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <utility>
 
 namespace mdb2sql {
 
@@ -434,7 +433,12 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::closeEvent(QCloseEvent* evento) {
-        if (!confirmarDescarteConversao()) {
+        if (acaoAposSalvar_ != AcaoAposSalvar::Nenhuma) {
+            mensagemStatus_->setText(QStringLiteral("Aguarde a conclusao do salvamento em andamento."));
+            evento->ignore();
+            return;
+        }
+        if (!confirmarDescarteConversao(AcaoAposSalvar::FecharJanela)) {
             evento->ignore();
             return;
         }
@@ -466,7 +470,8 @@ namespace mdb2sql {
         }
     }
 
-    bool JanelaPrincipal::confirmarDescarteConversao() {
+    bool JanelaPrincipal::confirmarDescarteConversao(AcaoAposSalvar acao,
+                                                     const QString& caminhoAlvo) {
         if (!conversaoNaoSalva_ || caminhoEfetivo_.isEmpty()) {
             return true;
         }
@@ -500,27 +505,22 @@ namespace mdb2sql {
         if (destino.isEmpty()) {
             return false;
         }
-        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        QString erro;
-        const bool ok = mdb2sql::salvarCopiaSqlite(caminhoEfetivo_, destino, &erro);
-        QGuiApplication::restoreOverrideCursor();
-        if (!ok) {
-            painelLog_->registrar(QStringLiteral("ERRO"), erro);
-            QMessageBox::warning(this, QStringLiteral("Erro ao salvar SQLite"), erro);
-            return false;
-        }
-        conversaoNaoSalva_ = false;
-        painelLog_->registrar(QStringLiteral("INFO"),
-                              QStringLiteral("Copia SQLite salva em %1").arg(destino));
-        mensagemStatus_->setText(QStringLiteral("SQLite salvo em %1").arg(destino));
-        return true;
+        acaoAposSalvar_ = acao;
+        caminhoAposSalvar_ = caminhoAlvo;
+        mensagemStatus_->setText(QStringLiteral("Salvando SQLite em %1...").arg(destino));
+        controlador_.salvarCopiaSqlite(destino);
+        return false;
     }
 
     void JanelaPrincipal::abrirBanco(const QString& caminho) {
         if (caminho.isEmpty()) {
             return;
         }
-        if (!confirmarDescarteConversao()) {
+        if (acaoAposSalvar_ != AcaoAposSalvar::Nenhuma) {
+            mensagemStatus_->setText(QStringLiteral("Aguarde a conclusao do salvamento em andamento."));
+            return;
+        }
+        if (!confirmarDescarteConversao(AcaoAposSalvar::AbrirBanco, caminho)) {
             return;
         }
         caminho_->setText(caminho);
@@ -536,7 +536,11 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::fecharBanco() {
-        if (!confirmarDescarteConversao()) {
+        if (acaoAposSalvar_ != AcaoAposSalvar::Nenhuma) {
+            mensagemStatus_->setText(QStringLiteral("Aguarde a conclusao do salvamento em andamento."));
+            return;
+        }
+        if (!confirmarDescarteConversao(AcaoAposSalvar::FecharBanco)) {
             return;
         }
         controlador_.fecharBanco();
@@ -856,15 +860,27 @@ namespace mdb2sql {
 
     void JanelaPrincipal::aoCopiaSqliteSalva(const QString& destino, bool ok,
                                              const QString& erro) {
+        const AcaoAposSalvar acaoPendente = std::exchange(acaoAposSalvar_, AcaoAposSalvar::Nenhuma);
+        const QString proximoCaminho = std::exchange(caminhoAposSalvar_, {});
         if (ok) {
             conversaoNaoSalva_ = false;
             mensagemStatus_->setText(QStringLiteral("SQLite salvo em %1").arg(destino));
             painelLog_->registrar(QStringLiteral("INFO"),
                                   QStringLiteral("Copia SQLite salva: %1").arg(destino));
+            if (acaoPendente == AcaoAposSalvar::FecharJanela) {
+                close();
+            } else if (acaoPendente == AcaoAposSalvar::FecharBanco) {
+                fecharBanco();
+            } else if (acaoPendente == AcaoAposSalvar::AbrirBanco) {
+                abrirBanco(proximoCaminho);
+            }
         } else {
             mensagemStatus_->setText(QStringLiteral("Erro ao salvar SQLite: %1").arg(erro));
             painelLog_->registrar(QStringLiteral("ERRO"),
                                   QStringLiteral("Salvar SQLite falhou: %1").arg(erro));
+            if (acaoPendente != AcaoAposSalvar::Nenhuma) {
+                QMessageBox::warning(this, QStringLiteral("Erro ao salvar SQLite"), erro);
+            }
         }
     }
 
