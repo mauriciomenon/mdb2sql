@@ -80,6 +80,7 @@ const openDefault = (path = 'C:\\data\\sample.duckdb') => {
 
 // File > Open... (the native file dialog)
 const OPEN_DIALOG = /^Open\.\.\./;
+HTMLCanvasElement.prototype.getContext = () => null; // jsdom lacks canvas (real measure runs in Edge)
 
 beforeEach(() => {
   bridge.LoadDatabase.mockClear();

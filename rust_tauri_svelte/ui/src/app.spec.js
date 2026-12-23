@@ -91,6 +91,7 @@ HTMLDialogElement.prototype.close = function () {
 };
 Element.prototype.scrollIntoView ??= function () {};
 Element.prototype.setPointerCapture ??= function () {};
+HTMLCanvasElement.prototype.getContext = () => null;
 Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => clipboard.push(text) } });
 // o jsdom nao mede nada: 7 px por letra e, num elemento sem "padding: 0; border: 0" no style, mais PAD (o padding e a
 // borda que o CSS daria ao botao); left/top do style (menus de clique direito)
