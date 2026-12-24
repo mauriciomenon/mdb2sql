@@ -185,14 +185,13 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         for menu in (self.terms_report_menu, self.terms_button_menu, self.terms_cell_menu):
             self._t(menu.setTitle, "export.terms")
             menu.addActions(self.export_terms_actions)
-        separator = QAction(self)
-        separator.setSeparator(True)
-        self.terms_table.addActions([*copy_actions, self.copy_hits_action, separator, self.terms_cell_menu.menuAction()])
         # menu da celula igual nas 4 versoes (Go): na aba Data primeiro os filtros por valor, depois copiar e as linhas
-        # marcadas
-        separators = [QAction(self) for _ in range(2)]
+        # marcadas; na Pesquisa Avancada, copiar, marcar/desmarcar proprias e o relatorio por ultimo
+        separators = [QAction(self) for _ in range(4)]
         for separator in separators:
             separator.setSeparator(True)
+        self.terms_table.addActions([*copy_actions, self.copy_hits_action, separators[2], self.terms_mark_action,
+                                     self.terms_unmark_all_action, separators[3], self.terms_cell_menu.menuAction()])
         self.data_table.addActions([self.filter_value_action, self.clear_filters_action, separators[0]])
         for view in (self.data_table, self.schema_table, self.sql_table):
             view.addActions(copy_actions)
@@ -235,9 +234,9 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         # (changeEvent), a altura e a do mockup
         # (os textos em BAR_KEYS; os botoes de dialogo nunca ficam mais estreitos que estes)
         width = bar_width(self.open_button.fontMetrics())
-        for button in (self.open_button, self.export_button, self.terms_clear_button, self.terms_run_button,
-                       self.terms_prefs_button, self.terms_export_button, self.terms_copy_rows_button,
-                       self.terms_save_button, self.not_found_copy):
+        for button in (self.open_button, self.export_button, self.terms_clear_button, self.terms_back_button,
+                       self.terms_run_button, self.terms_prefs_button, self.terms_export_button,
+                       self.terms_copy_rows_button, self.terms_save_button, self.not_found_copy):
             button.setFixedSize(width, CONTROL_HEIGHT)
 
     def changeEvent(self, event) -> None:  # noqa: N802 (Qt)

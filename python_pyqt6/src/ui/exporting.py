@@ -57,6 +57,10 @@ class Exporting:
         report = opened and self.terms_result is not None and bool(self.terms_result["hits"])
         for action in (*self.export_terms_actions, self.copy_hits_action):
             action.setEnabled(report)
+        if hasattr(self, "terms_mark_action"):
+            has_term_rows = report and self.terms_model.rowCount() > 0
+            self.terms_mark_action.setEnabled(has_term_rows)
+            self.terms_unmark_all_action.setEnabled(bool(self.terms_marks.get(self._term_table())))
         for name in ("terms_export_button", "terms_copy_rows_button", "terms_save_button"):
             if hasattr(self, name):  # acoes do resultado da Pesquisa Avancada: so com resultado
                 getattr(self, name).setEnabled(report)
@@ -212,10 +216,18 @@ class Exporting:
 
     def export_terms_as(self, suffix: str) -> None:
         # o relatorio: uma aba por tabela com acerto; CSV = uma pasta, um arquivo por tabela. Nome sugerido
-        # "<banco> - Pesquisa Avancada" (BRIEF 19 e)
+        # "<banco> - Pesquisa Avancada" (BRIEF 19 e). Com linhas marcadas na Pesquisa Avancada, pergunta sempre
         if self.manager is None or self.terms_result is None or self.current_db_path is None:
             return
-        manager, sheets = self.manager, report_sheets(self.terms_result)
+        marked_total = self.terms_marked_count()
+        only_marked = False
+        if marked_total:
+            choice = self.ask_terms_marked("export.title", "terms.ask_export", marked_total)
+            if choice is None:
+                return
+            only_marked = choice
+        manager = self.manager
+        sheets = report_sheets(self.terms_result, manager, self.terms_marks if only_marked else None)
         if suffix == ".csv":
             self._export_csv_folder(tr("export.terms"), sheets)
             return
@@ -239,20 +251,35 @@ class Exporting:
         self.settings.setValue("save_dir", str(folder))
         self._start_export(folder, lambda report, cancel: export_csv_folder(manager, sheets, folder, report, cancel), "tables")
 
+    def _choice_box(self, title_key: str, ask_key: str, all_key: str, subset_key: str,
+                    count: int) -> tuple[QMessageBox, QAbstractButton, QAbstractButton]:
+        one = "_one" if count == 1 else ""
+        box = QMessageBox(QMessageBox.Icon.NoIcon, tr(title_key), tr(f"{ask_key}{one}", count=num(count)),
+                          QMessageBox.StandardButton.NoButton, self)
+        first = box.addButton(tr(all_key), QMessageBox.ButtonRole.AcceptRole)
+        second = box.addButton(tr(f"{subset_key}{one}", count=num(count)), QMessageBox.ButtonRole.AcceptRole)
+        cancel = box.addButton(tr("button.cancel"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(first)
+        box.setEscapeButton(cancel)
+        same_size([first, second, cancel], every_language(all_key)
+                  + every_language(f"{subset_key}{one}", count=num(count)) + every_language("button.cancel"))
+        message_margins(box)
+        return box, first, second
+
     def found_rows_box(self, count: int) -> tuple[QMessageBox, QAbstractButton, QAbstractButton]:
         """A pergunta da exportacao (tabela inteira, so as `count` encontradas, Cancelar), sem abrir."""
-        one = "_one" if count == 1 else ""
-        box = QMessageBox(QMessageBox.Icon.NoIcon, tr("export.title"), tr(f"export.ask{one}", count=num(count)),
-                          QMessageBox.StandardButton.NoButton, self)
-        whole = box.addButton(tr("export.whole_table"), QMessageBox.ButtonRole.AcceptRole)
-        found = box.addButton(tr(f"export.found_rows{one}", count=num(count)), QMessageBox.ButtonRole.AcceptRole)
-        cancel = box.addButton(tr("button.cancel"), QMessageBox.ButtonRole.RejectRole)
-        box.setDefaultButton(whole)
-        box.setEscapeButton(cancel)
-        same_size([whole, found, cancel], every_language("export.whole_table")
-                  + every_language(f"export.found_rows{one}", count=num(count)) + every_language("button.cancel"))
-        message_margins(box)
-        return box, whole, found
+        return self._choice_box("export.title", "export.ask", "export.whole_table", "export.found_rows", count)
+
+    def terms_marked_box(self, title_key: str, ask_key: str,
+                         count: int) -> tuple[QMessageBox, QAbstractButton, QAbstractButton]:
+        """A pergunta da Pesquisa Avancada (todas as encontradas, so as `count` marcadas, Cancelar), sem abrir."""
+        return self._choice_box(title_key, ask_key, "terms.all_found", "terms.marked_rows", count)
+
+    def ask_terms_marked(self, title_key: str, ask_key: str, count: int) -> bool | None:
+        """Com linhas marcadas na Pesquisa Avancada: todas as encontradas (False), so as marcadas (True) ou None."""
+        box, all_btn, marked_btn = self.terms_marked_box(title_key, ask_key, count)
+        box.exec()
+        return {all_btn: False, marked_btn: True}.get(box.clickedButton())
 
     def ask_found_rows(self, count: int) -> bool | None:
         """A grade mostra parte da tabela (pesquisa ou filtro por valor): exportar a tabela inteira (False) ou so as

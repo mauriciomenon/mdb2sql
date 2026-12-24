@@ -3,16 +3,18 @@
 # as tabelas com acerto e a grade da escolhida, Preferencias... da pesquisa, Copiar Dados e os nao encontrados
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
-from typing import Callable
+from typing import Any, Callable
 
-from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt
-from PyQt6.QtGui import QColor, QGuiApplication, QPainter
+from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt
+from PyQt6.QtGui import QColor, QGuiApplication, QPainter, QPen
 from PyQt6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QLayout, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea,
-    QSizePolicy, QSplitter, QVBoxLayout, QWidget,
+    QCheckBox, QFrame, QHBoxLayout, QLabel, QLayout, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton,
+    QScrollArea, QSizePolicy, QSplitter, QToolTip, QVBoxLayout, QWidget,
 )
 
-from backend.terms import not_found, parse_terms, search_terms, table_hits, term_lines
+from backend.terms import (
+    active_terms, not_found, parse_terms, search_steps, search_terms, surviving_marks, table_hits, term_lines,
+)
 from shared.i18n import counted, num, tr
 from shared.tsv import rows_to_tsv
 from ui import theme
@@ -30,6 +32,10 @@ BOX_MIN = 80
 TERMS_TOP, TERMS_BOTTOM, TERMS_GAP = 14, theme.TIGHT, 6
 # px: a lista dos encontrados com a linha a direita dela (1.5.3, as 4) e essa linha entre a lista e a grade (dono 17/12)
 FOUND_LIST, RESULT_LINE = 220, 1
+# larguras minimas ao arrastar a divisoria Lista | Grade para nenhuma das duas sumir
+FOUND_MIN, GRID_MIN = 120, 160
+# altura de cada faixa compacta de etapa anterior no topo interno da caixa de termos
+STEP_ROW_H, STEP_CLOSE = 24, 18
 # os exemplos de cada modo sempre na dica da caixa vazia (como ate 16/12); o terceiro so quando cabe inteiro (dono 17/12)
 HINT_ROWS_MIN = 2
 
@@ -112,15 +118,187 @@ class TermsHint(QWidget):
                     left += column + theme.HINT_COLUMN
 
 
+class TermsStepsBar(QWidget):
+    """Faixas compactas de 1 linha das etapas anteriores no topo interno da caixa de termos: dica completa no mouse,
+    clique na faixa edita a etapa e clique no × remove a etapa reaplicando as restantes na ordem."""
+
+    def __init__(self, parent: QWidget, on_edit: Callable[[int], None], on_remove: Callable[[int], None]) -> None:
+        super().__init__(parent)
+        self.on_edit, self.on_remove = on_edit, on_remove
+        self.steps: list[dict[str, Any]] = []
+        self.scroll_y = 0
+        self.hover_row, self.hover_close = -1, False
+        self.setMouseTracking(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.hide()
+
+    def set_steps(self, steps: list[dict[str, Any]]) -> None:
+        self.steps = list(steps)
+        self.scroll_y = min(self.scroll_y, max(0, len(self.steps) * STEP_ROW_H - max(0, self.height() - 1)))
+        if not self.steps:
+            self.hover_row, self.hover_close = -1, False
+        self.update()
+
+    def _close_rect(self, row: int) -> QRect:
+        top = row * STEP_ROW_H - self.scroll_y + (STEP_ROW_H - STEP_CLOSE) // 2
+        return QRect(self.width() - theme.FIELD_PAD[1] - STEP_CLOSE, top, STEP_CLOSE, STEP_CLOSE)
+
+    def _hit(self, pos: QPoint) -> tuple[int, bool]:
+        if not (0 <= pos.x() < self.width() and 0 <= pos.y() < self.height() - 1):
+            return -1, False
+        row = (pos.y() + self.scroll_y) // STEP_ROW_H
+        if not (0 <= row < len(self.steps)):
+            return -1, False
+        return row, self._close_rect(row).contains(pos)
+
+    @staticmethod
+    def step_label(index: int, step: dict[str, Any]) -> str:
+        terms = step["terms"]
+        head = ", ".join(terms[:2])
+        more = f" {counted('terms.more', len(terms) - 2)}" if len(terms) > 2 else ""
+        mode = tr("terms.contains" if step["contains"] else "terms.whole")
+        return f"{index + 1}. {head}{more} · {mode}"
+
+    @staticmethod
+    def step_tooltip(index: int, step: dict[str, Any]) -> str:
+        mode = tr("terms.contains" if step["contains"] else "terms.whole")
+        terms = step["terms"]
+        body = "\n".join(terms[:30])
+        if len(terms) > 30:
+            body += f"\n{counted('terms.more', len(terms) - 30)}"
+        return f"{tr('terms.step_tip', step=num(index + 1), mode=mode)}\n{body}"
+
+    def event(self, event: QEvent) -> bool:  # noqa: N802 (Qt)
+        if event.type() == QEvent.Type.ToolTip:
+            row, on_close = self._hit(event.pos())  # type: ignore[attr-defined]
+            if row >= 0:
+                tip = (tr("terms.step_remove", step=num(row + 1))
+                       if on_close else self.step_tooltip(row, self.steps[row]))
+                QToolTip.showText(event.globalPos(), tip, self)  # type: ignore[attr-defined]
+            else:
+                QToolTip.hideText()
+            return True
+        return super().event(event)
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802 (Qt)
+        hit = self._hit(event.position().toPoint())
+        if hit != (self.hover_row, self.hover_close):
+            self.hover_row, self.hover_close = hit
+            self.update()
+
+    def leaveEvent(self, _event) -> None:  # noqa: N802 (Qt)
+        self.hover_row, self.hover_close = -1, False
+        self.update()
+
+    def wheelEvent(self, event) -> None:  # noqa: N802 (Qt)
+        limit = max(0, len(self.steps) * STEP_ROW_H - max(0, self.height() - 1))
+        if limit:
+            step = -event.angleDelta().y() // 4
+            self.scroll_y = max(0, min(limit, self.scroll_y + step))
+            self.hover_row, self.hover_close = self._hit(event.position().toPoint())
+            self.update()
+            event.accept()
+            return
+        super().wheelEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt)
+        if event.button() == Qt.MouseButton.LeftButton:
+            row, on_close = self._hit(event.position().toPoint())
+            if row >= 0:
+                (self.on_remove if on_close else self.on_edit)(row)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 (Qt)
+        colors, painter = theme.colors(), QPainter(self)
+        metrics, pad_x = self.fontMetrics(), theme.FIELD_PAD[1]
+        painter.fillRect(self.rect(), QColor(colors["row_alt"]))
+        painter.save()
+        painter.setClipRect(0, 0, self.width(), max(0, self.height() - 1))
+        for i, step in enumerate(self.steps):
+            top = i * STEP_ROW_H - self.scroll_y
+            row_rect = QRect(0, top, self.width(), STEP_ROW_H)
+            if row_rect.bottom() < 0 or row_rect.top() >= self.height():
+                continue
+            hovered = i == self.hover_row
+            if hovered:
+                painter.fillRect(row_rect, QColor(colors["row_hover"]))
+            if i > 0:
+                painter.fillRect(0, top, self.width(), 1, QColor(colors["line"]))
+            close = self._close_rect(i)
+            avail = max(20, close.left() - pad_x - 6)
+            text = metrics.elidedText(self.step_label(i, step), Qt.TextElideMode.ElideRight, avail)
+            painter.setPen(QColor(colors["text" if hovered and not self.hover_close else "muted"]))
+            base = top + (STEP_ROW_H - metrics.height()) // 2 + metrics.ascent()
+            painter.drawText(pad_x, base, text)
+            painter.save()
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            if hovered:
+                painter.setPen(QColor(colors["control_border" if self.hover_close else "border"]))
+                painter.setBrush(QColor(colors["surface"]))
+                painter.drawRoundedRect(QRectF(close).adjusted(0.5, 0.5, -0.5, -0.5), 3, 3)
+            pen = QPen(QColor(colors["text" if hovered else "muted"]), 1.4)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(pen)
+            cx, cy = close.center().x() + 0.5, close.center().y() + 0.5
+            painter.drawLine(QPointF(cx - 3.5, cy - 3.5), QPointF(cx + 3.5, cy + 3.5))
+            painter.drawLine(QPointF(cx + 3.5, cy - 3.5), QPointF(cx - 3.5, cy + 3.5))
+            painter.restore()
+        painter.restore()
+        painter.fillRect(0, self.height() - 1, self.width(), 1, QColor(colors["line"]))
+
+
 class ShareEdit(QPlainTextEdit):
-    """Caixa de texto que pede so os 80 px: o layout reparte a altura pelo peso (stretch), nao pela altura propria."""
+    """Caixa de texto que pede so os 80 px: o layout reparte a altura pelo peso (stretch), nao pela altura propria.
+    Na caixa de termos, tambem abriga no topo interno a barra compacta das etapas empilhadas."""
 
     def __init__(self) -> None:
         super().__init__()
         self.document().setDocumentMargin(0)  # o respiro e so o da folha (theme.FIELD_PAD), como o padding de Go e Rust
+        self.steps_bar: TermsStepsBar | None = None
+
+    def attach_steps_bar(self, bar: TermsStepsBar) -> None:
+        self.steps_bar = bar
+        self._layout_steps_bar()
+
+    def set_steps(self, steps: list[dict[str, Any]]) -> None:
+        if self.steps_bar is not None:
+            self.steps_bar.set_steps(steps)
+            self._layout_steps_bar()
+
+    def _layout_steps_bar(self) -> None:
+        bar = self.steps_bar
+        if bar is None or not bar.steps:
+            if bar is not None:
+                bar.hide()
+            self.setViewportMargins(0, 0, 0, 0)
+            return
+        wanted = len(bar.steps) * STEP_ROW_H + 1
+        cap = max(STEP_ROW_H + 1, (self.height() - 2) // 2)
+        bar_h = min(wanted, cap)
+        self.setViewportMargins(0, bar_h, 0, 0)
+        bar.setGeometry(1, 1, max(0, self.width() - 2), bar_h)
+        bar.show()
+        bar.raise_()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt)
+        super().resizeEvent(event)
+        if self.steps_bar is not None:
+            self._layout_steps_bar()
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt)
         return QSize(super().sizeHint().width(), BOX_MIN)
+
+
+class EmptyZeroLabel(QLabel):
+    """Rotulo que ocupa 0 px quando vazio (como <div></div> em Go e Rust), mantendo a posicao no layout."""
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt)
+        return QSize(0, 0) if not self.text() else super().minimumSizeHint()
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt)
+        return QSize(0, 0) if not self.text() else super().sizeHint()
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 (Qt)
+        return 0 if not self.text() else super().heightForWidth(width)
 
 
 class ResultArea(QSplitter):
@@ -140,13 +318,23 @@ class Divider(FaintLine):
     def __init__(self, layout: QVBoxLayout, boxes: list[QWidget], above: int) -> None:
         super().__init__()
         self.setCursor(Qt.CursorShape.SplitVCursor)
-        self.layout_, self.boxes, self.above, self.start = layout, boxes, above, None
+        self.layout_, self.boxes, self.above, self.start, self.hovered = layout, boxes, above, None, False
+
+    def enterEvent(self, _event) -> None:  # noqa: N802 (Qt)
+        self.hovered = True
+        self.update()
+
+    def leaveEvent(self, _event) -> None:  # noqa: N802 (Qt)
+        self.hovered = False
+        self.update()
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt)
         self.start = event.globalPosition().y() if event.button() == Qt.MouseButton.LeftButton else None
+        self.update()
 
     def mouseReleaseEvent(self, _event) -> None:  # noqa: N802 (Qt)
         self.start = None
+        self.update()
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 (Qt)
         if self.start is None:
@@ -157,20 +345,24 @@ class Divider(FaintLine):
         for box, height in zip(self.boxes, heights):
             self.layout_.setStretchFactor(box, height)
 
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt)
+        if self.hovered or self.start is not None:
+            QPainter(self).fillRect(0, self.height() // 2, self.width(), 1, QColor(theme.colors()["mark"]))
+            return
+        super().paintEvent(event)
+
 
 class TermsTab:
     """Aba Pesquisa Avancada."""
 
     def _create_terms_page(self) -> QWidget:
         # Pesquisa Avancada (BRIEF 22, mockup v8), de cima para baixo: a linha do rotulo e a caixa dos termos; "N linhas
-        # de entrada" | Limpar Pesquisar; linha tenue; o resumo, as tabelas com acerto e a grade da escolhida, "mostrando";
-        # Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; os nao encontrados e Copiar embaixo a direita.
-        # A aba rola quando nao cabe; nada rola sozinho
-        # pedido 102 (dono 16/12), numa linha so: o rotulo, o Exato | Contem colado da aba Dados (o modo desta pesquisa,
-        # o mesmo das Preferencias...) e, a direita, a ajuda no tom da dica e o ? ("Como a pesquisa compara"); a caixa 6
-        # px abaixo. Na janela estreita a ajuda e o ? descem de linha, como as acoes do resultado. Dono 16/12 14h: o rotulo
-        # numa caixa que nao recebe texto (a moldura, o fundo e o respiro dos campos: theme.SHEET, QLabel[field]) da altura
-        # do par, e o ? classico (HelpButton)
+        # de entrada" | Nova pesquisa/No resultado Limpar Voltar Pesquisar; linha tenue; o resumo, as tabelas com acerto
+        # e a grade da escolhida, "mostrando"; Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; os nao
+        # encontrados e Copiar embaixo a direita. A aba rola quando nao cabe; nada rola sozinho
+        self.terms_steps: list[dict[str, Any]] = []
+        self._synced_step_text = ""
+        self.terms_marks: dict[str, set[Any]] = {}
         self.terms_label = QLabel()
         self.terms_label.setProperty("field", True)
         self._t(self.terms_label.setText, "terms.label")
@@ -189,42 +381,62 @@ class TermsTab:
         for widget in (self.terms_label, match, at_right(self.terms_help, self.terms_help_button)):
             label_row.addWidget(widget)
         self.terms_edit = ShareEdit()
+        self.terms_steps_bar = TermsStepsBar(self.terms_edit, self._edit_term_step, self._remove_term_step)
+        self.terms_edit.attach_steps_bar(self.terms_steps_bar)
         self.terms_hint = TermsHint(self.terms_edit, lambda: self.terms_options()["match"])
         self._t(self.terms_edit.setAccessibleName, "tab.terms")
         self.terms_edit.textChanged.connect(self._count_terms)
         # BRIEF 21: na caixa, Enter pesquisa e Ctrl+Enter quebra a linha (eventFilter)
         self.terms_edit.installEventFilter(self)
 
-        # botoes do mesmo tamanho (_size_buttons); em destaque so Pesquisar, Salvar e o Copiar dos nao encontrados
+        # Nova pesquisa | No resultado + Limpar + Voltar + Pesquisar
+        target_pair, self.terms_target_buttons = segmented(self.terms_target_actions.values())
+        self._t(target_pair.setAccessibleName, "terms.target_name")
+        for btn in self.terms_target_buttons:
+            btn.setFixedHeight(CONTROL_HEIGHT)
         self.terms_clear_button = self._button("terms.clear", lambda: (self.terms_edit.clear(), self._clear_terms()))
+        self.terms_back_button = self._button("button.back", self.back_terms)
         self.terms_run_button = self._button("terms.search_button", self.run_terms, main=True)
         # com o modo ativo ao lado, na janela estreita quebra em vez de empurrar, so entre os itens (ItemsLabel)
         self.terms_count = ItemsLabel()
         self.terms_count.setWordWrap(True)
+        self.terms_count.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.terms_count.setMinimumSize(160, CONTROL_HEIGHT)
         for action in (*self.match_actions.values(), *self.terms_scope_actions.values()):
             action.toggled.connect(lambda _on: self._count_terms())  # o modo ativo ao lado da contagem
-        bar = QHBoxLayout()
-        bar.setSpacing(theme.BUTTON_GAP)
-        bar.addWidget(self.terms_count, 1)
-        bar.addWidget(self.terms_clear_button)
-        bar.addWidget(self.terms_run_button)
+        bar = FlowLayout(spacing=theme.BUTTON_GAP, line_spacing=theme.TIGHT, right=True)
+        for widget in (self.terms_count, target_pair, self.terms_clear_button, self.terms_back_button, self.terms_run_button):
+            bar.addWidget(widget)
         # o resumo e a primeira linha da area do resultado
         self.terms_summary = QLabel()
         self._copy_menu_on(self.terms_summary)
         # tabelas com acerto "tabela (n)" (como a busca em todas as tabelas) e a grade da escolhida
         self.terms_found = QListWidget()
         self.terms_found.setAlternatingRowColors(True)  # listras como as outras listas
+        self.terms_found.setMinimumWidth(FOUND_MIN)
         self._t(self.terms_found.setAccessibleName, "search.found_name")
         self.terms_found.currentItemChanged.connect(
             lambda item, _previous: self._show_term_table(item.data(Qt.ItemDataRole.UserRole) if item else "")
         )
         self.terms_found.itemSelectionChanged.connect(self._sync_term_table)
-        self.terms_model = TableModel(self)
+        self.terms_model = TableModel(self, markable=True)
+        self.terms_model.marksChanged.connect(self._term_marks_changed)
         self.terms_model.set_null_text(tr("grid.null") if self.show_null_action.isChecked() else "")
         self.terms_proxy, self.terms_table = self._create_table_view(self.terms_model, "a11y.terms")
-        self.terms_info = QLabel()
+        self.terms_table.setMinimumWidth(GRID_MIN)
+        self.terms_info = EmptyZeroLabel()
         self._copy_menu_on(self.terms_info)
+        self.terms_only_marked_box = QCheckBox()
+        self._t(self.terms_only_marked_box.setText, "mark.only")
+        self.terms_only_marked_box.setContentsMargins(0, 0, 6, 0)
+        self.terms_only_marked_box.toggled.connect(self._set_terms_only_marked)
+        self.terms_only_marked_box.hide()
+        info_row = QHBoxLayout()
+        info_row.setContentsMargins(0, 0, 0, 0)
+        info_row.addWidget(self.terms_info, 1)
+        info_row.addWidget(self.terms_only_marked_box)
         results = self.terms_results = ResultArea(Qt.Orientation.Horizontal)
+        results.setChildrenCollapsible(False)
         results.addWidget(self.terms_found)
         results.addWidget(self.terms_table)
         results.setStretchFactor(1, 1)
@@ -270,7 +482,7 @@ class TermsTab:
         boxes = [self.terms_edit, results, self.not_found_edit]
         self.terms_dividers = [Divider(layout, boxes, 0), Divider(layout, boxes, 1)]
         for item in (label_row, self.terms_edit, bar, self.terms_dividers[0], self.terms_summary, results,
-                     self.terms_info, actions, self.terms_dividers[1], self.not_found_title, self.not_found_edit, copy_row):
+                     info_row, actions, self.terms_dividers[1], self.not_found_title, self.not_found_edit, copy_row):
             if isinstance(item, QLayout):
                 layout.addLayout(item)
             elif item in boxes:
@@ -322,6 +534,30 @@ class TermsTab:
         self.tabs.setCurrentWidget(self.terms_page)
         self.terms_edit.setFocus()
 
+    def _set_terms_target(self, target: str) -> None:
+        action = self.terms_target_actions[target]
+        action.blockSignals(True)
+        action.setChecked(True)
+        action.blockSignals(False)
+
+    def _sync_steps_bar(self) -> None:
+        in_results = self.terms_target_actions["results"].isChecked()
+        shown = self.terms_steps if (in_results or len(self.terms_steps) > 1) else []
+        self.terms_edit.set_steps(shown)
+        self._count_terms()
+
+    def _on_terms_target(self, target: str) -> None:
+        if target == "results":
+            if not self.terms_steps:
+                self._set_terms_target("new")
+                return
+            if len(self.terms_steps) == 1 and self.terms_edit.toPlainText() == self._synced_step_text:
+                self.terms_edit.clear()
+        elif len(self.terms_steps) == 1 and not self.terms_edit.toPlainText():
+            self.terms_edit.setPlainText(self._synced_step_text)
+        self._sync_steps_bar()
+        self.terms_edit.setFocus()
+
     def _terms(self) -> tuple[list[str], int]:
         # os termos da caixa com as preferencias desta pesquisa (linha em branco / so "-": BRIEF 22); lidos de novo so
         # quando o texto ou as Preferencias mudam (as acoes perguntam a cada troca de aba, tabela ou marca)
@@ -332,13 +568,11 @@ class TermsTab:
         return self._terms_cache[1]
 
     def _count_terms(self) -> None:
-        # "10 linhas de entrada": as linhas da caixa, enquanto o texto muda; nao muda com as Preferencias (BRIEF 22).
-        # Depois, o modo ativo (1.5.0): "· Exato · Todas as tabelas", na hora com as Preferencias e o idioma; a dica da
-        # caixa vazia (pedido 102) com o bloco desse modo em cima, no idioma de agora
         options = self.terms_options()
         self.terms_count.setText(tr("terms.mode", lines=counted("terms.lines", len(term_lines(self.terms_edit.toPlainText()))),
                                     match=tr(f"terms.{options['match']}"), scope=tr(f"scope.{options['scope']}")))
-        self.terms_hint.setVisible(not self.terms_edit.toPlainText())
+        has_steps = bool(self.terms_edit.steps_bar is not None and self.terms_edit.steps_bar.isVisible())
+        self.terms_hint.setVisible(not self.terms_edit.toPlainText() and (not has_steps or self.terms_edit.viewport().height() >= 54))
         self.terms_hint.update()
         self._update_run_actions()
 
@@ -353,46 +587,127 @@ class TermsTab:
         self.sql_run_button.setEnabled(sql_ok)
         self.run_terms_action.setEnabled(terms_tab and ready)
         self.terms_run_button.setEnabled(ready)
-        self.terms_clear_button.setEnabled(bool(self.terms_edit.toPlainText()) or self.terms_result is not None)
+        has_any = bool(self.terms_edit.toPlainText()) or self.terms_result is not None or bool(self.terms_steps)
+        self.terms_clear_button.setEnabled(has_any)
+        in_results = self.terms_target_actions["results"].isChecked()
+        self.terms_target_actions["results"].setEnabled(bool(self.terms_steps))
+        can_back = self._job is None and (len(self.terms_steps) >= 2 or (len(self.terms_steps) == 1 and in_results))
+        self.terms_back_button.setEnabled(can_back)
         # Exibir > Colunas... so na aba Dados com uma tabela (dono 15/12, como o Go); as outras grades: clique direito
         self.columns_action.setEnabled(self.tabs.currentWidget() is self.data_page and self.loaded_table is not None)
 
-    def run_terms(self) -> None:
-        """Pesquisar termos: cada termo da caixa em todas as colunas das tabelas do escopo, no motor, com progresso e
-        Cancelar; o resultado anterior sai na hora (nunca aparece um resultado velho)."""
-        terms, _repeated = self._terms()
-        if self.manager is None or not terms or self._job is not None or self._opening is not None:
-            return
+    def _scope_tables(self) -> tuple[str | None, list[str]]:
         only = None if self.terms_scope_actions["all"].isChecked() else self.loaded_table[0] if self.loaded_table else ""
         if only is None:
-            tables = [table for table in self.table_names() if self.table_counts.get(table) != 0]  # vazias: nada
-        else:
-            tables = [only] if only else []
-        self._clear_terms()
-        self._update_export_actions()  # sem resultado (cancelada ou com erro): relatorio e copiar desabilitados
+            return None, [table for table in self.table_names() if self.table_counts.get(table) != 0]
+        return only, ([only] if only else [])
+
+    def _start_terms_pipeline(self, steps: list[dict[str, Any]], clear_input_on_done: bool,
+                              keep_marks: bool) -> None:
+        if self.manager is None or not steps or self._job is not None or self._opening is not None:
+            return
+        only, tables = self._scope_tables()
+        if not keep_marks:
+            self._reset_term_marks()
+        self._clear_terms(keep_steps=True)
+        self._update_export_actions()
         if not tables:
             return
-        manager, contains = self.manager, self.match_actions["contains"].isChecked()
+        manager = self.manager
+        marks_snapshot = {t: set(k) for t, k in self.terms_marks.items() if k} if keep_marks else {}
 
-        def line(done: int, total: int, table: str) -> str:  # a linha do andamento (terms.progress), nas 3 partes da caixa
+        def line(done: int, total: int, table: str) -> str:
             return tr("terms.progress", done=num(done), total=num(total), table=table)
 
         def progress(report):
             return lambda done, total, table: report(done, total, line(done + 1, total, table) if table else "")
 
-        # cancelada: o aviso "Pesquisa cancelada" na barra (decisao 9, igual nas 4)
-        # a caixa fixa no texto mais largo: o nome de tabela mais longo do arquivo, como Go e Rust (dono 17/12)
-        # e o total do arquivo, nao o da pesquisa (omp 17/12: Go e Rust; com Tabela atual a caixa saia mais estreita)
+        def work(report, cancel):
+            if len(steps) == 1:
+                res = search_terms(manager, steps[0]["terms"], steps[0]["contains"], tables, progress(report), cancel)
+            else:
+                res = search_steps(manager, steps, tables, progress(report), cancel)
+            kept = surviving_marks(manager, res, marks_snapshot) if marks_snapshot else {}
+            return {**res, "only": only, "_ui_steps": steps, "_clear_input": clear_input_on_done, "_kept_marks": kept}
+
         names = self.table_names()
-        self._start_job(tr("terms.run"), line(1, len(tables), tables[0]),
-                        lambda report, cancel: {**search_terms(manager, terms, contains, tables, progress(report), cancel),
-                                                "only": only},
+        self._start_job(tr("terms.run"), line(1, len(tables), tables[0]), work,
                         self._on_terms_done, tr("terms.cancelled"), widest=line(len(names), len(names), widest_text(names)))
 
+    def run_terms(self) -> None:
+        """Pesquisar termos: Nova pesquisa substitui a pilha; No resultado empilha nova etapa sobre as anteriores."""
+        terms, _repeated = self._terms()
+        if self.manager is None or not terms or self._job is not None or self._opening is not None:
+            return
+        raw_text = self.terms_edit.toPlainText()
+        step = {"text": raw_text, "terms": terms, "contains": self.match_actions["contains"].isChecked()}
+        in_results = self.terms_target_actions["results"].isChecked() and bool(self.terms_steps)
+        steps = [*self.terms_steps, step] if in_results else [step]
+        self._start_terms_pipeline(steps, clear_input_on_done=in_results, keep_marks=in_results)
+
+    def back_terms(self) -> None:
+        """Voltar: desfaz a ultima etapa e devolve o resultado e os termos da etapa anterior."""
+        if self._job is not None or not self.terms_steps:
+            return
+        if len(self.terms_steps) == 1:
+            self._set_terms_target("new")
+            self.terms_edit.setPlainText(self.terms_steps[0]["text"])
+            self._sync_steps_bar()
+            return
+        popped = self.terms_steps[-1]
+        remaining = self.terms_steps[:-1]
+        if len(remaining) == 1:
+            prev = remaining[0]
+            self._set_terms_target("new")
+            self.match_actions["contains" if prev["contains"] else "whole"].setChecked(True)
+            self._synced_step_text = prev["text"]
+            self.terms_edit.setPlainText(prev["text"])
+        else:
+            self._set_terms_target("results")
+            self.match_actions["contains" if popped["contains"] else "whole"].setChecked(True)
+            self.terms_edit.setPlainText(popped["text"])
+        self._start_terms_pipeline(remaining, clear_input_on_done=False, keep_marks=True)
+
+    def _remove_term_step(self, index: int) -> None:
+        if self._job is not None or not (0 <= index < len(self.terms_steps)):
+            return
+        remaining = [step for i, step in enumerate(self.terms_steps) if i != index]
+        if not remaining:
+            self._clear_terms()
+            return
+        self._set_terms_target("results")
+        self._start_terms_pipeline(remaining, clear_input_on_done=False, keep_marks=True)
+
+    def _edit_term_step(self, index: int) -> None:
+        if self._job is not None or not (0 <= index < len(self.terms_steps)):
+            return
+        chosen = self.terms_steps[index]
+        remaining = [step for i, step in enumerate(self.terms_steps) if i != index]
+        self.match_actions["contains" if chosen["contains"] else "whole"].setChecked(True)
+        self.terms_edit.setPlainText(chosen["text"])
+        self.terms_edit.setFocus()
+        if not remaining:
+            self._clear_terms()
+            return
+        self._set_terms_target("results")
+        self._start_terms_pipeline(remaining, clear_input_on_done=False, keep_marks=True)
+
     def _on_terms_done(self, result: object) -> None:
-        self.terms_result = result  # type: ignore[assignment]
-        for table, _counts in self.terms_result["hits"]:  # type: ignore[index]
-            # linhas achadas, cada uma uma vez: as que a grade, a copia e o relatorio trazem
+        data = dict(result)  # type: ignore[arg-type]
+        steps = data.pop("_ui_steps", [{"text": self.terms_edit.toPlainText(), "terms": data["terms"], "contains": data["contains"]}])
+        clear_input = data.pop("_clear_input", False)
+        self.terms_marks = data.pop("_kept_marks", {})
+        if not any(self.terms_marks.values()) and self.terms_only_marked_box.isChecked():
+            self._check_terms_only_marked(False)
+        self.terms_steps = steps
+        self.terms_result = data
+        if clear_input:
+            self._synced_step_text = ""
+            self.terms_edit.clear()
+        elif len(steps) == 1 and self.terms_target_actions["new"].isChecked():
+            self._synced_step_text = steps[0]["text"]
+        self._sync_steps_bar()
+        for table, _counts in self.terms_result["hits"]:
             item = QListWidgetItem(tr("search.found_item", table=table, count=num(self.terms_result["rows"][table])))
             item.setData(Qt.ItemDataRole.UserRole, table)
             self.terms_found.addItem(item)
@@ -409,14 +724,15 @@ class TermsTab:
             self.not_found_copy.setEnabled(False)
             return
         missing = not_found(result)
+        all_terms = active_terms(result)
         rows = sum(result["rows"].values())
-        found = counted("terms.found", len(result["terms"]), found=num(len(result["terms"]) - len(missing)))
+        found = counted("terms.found", len(all_terms), found=num(max(0, len(all_terms) - len(missing))))
         summary = tr("terms.summary", found=found, rows=counted("terms.rows", rows),
                      tables=counted("terms.tables", len(result["hits"])))
         if result.get("only"):  # Tabela atual: diz onde pesquisou, para o termo nunca parecer ausente do banco
             summary = tr("terms.summary_only", summary=summary, table=result["only"])
-        # pedido 98 b (dono 16/12): o fim diz o modo da pesquisa que deu o resultado, nao o marcado agora
-        mode = tr("terms.contains" if result["contains"] else "terms.whole")
+        steps = result.get("steps") or [{"contains": result["contains"]}]
+        mode = " → ".join(tr("terms.contains" if step["contains"] else "terms.whole") for step in steps)
         self.terms_summary.setText(tr("terms.summary_mode", summary=summary, mode=mode))
         self.not_found_title.setText(tr("terms.not_found", count=num(len(missing))))
         self.not_found_edit.setPlainText("\n".join(missing))
@@ -431,15 +747,81 @@ class TermsTab:
         edit.setFocusPolicy(Qt.FocusPolicy.StrongFocus if on else Qt.FocusPolicy.NoFocus)
         edit.viewport().setCursor(Qt.CursorShape.IBeamCursor if on else Qt.CursorShape.ArrowCursor)
 
-    def _clear_terms(self) -> None:
+    def _reset_term_marks(self) -> None:
+        self.terms_marks = {}
+        if hasattr(self, "terms_model"):
+            self.terms_model.marks = set()
+            self._check_terms_only_marked(False)
+            self.terms_only_marked_box.hide()
+
+    def _check_terms_only_marked(self, checked: bool) -> None:
+        self.terms_only_marked_box.blockSignals(True)
+        self.terms_only_marked_box.setChecked(bool(checked))
+        self.terms_only_marked_box.blockSignals(False)
+
+    def _set_terms_only_marked(self, checked: bool) -> None:
+        self._check_terms_only_marked(checked)
+        self._show_term_table(self._term_table())
+
+    def terms_marked_count(self) -> int:
+        if self.terms_result is None:
+            return 0
+        return sum(len(keys) for table, keys in self.terms_marks.items() if table in self.terms_result["rows"])
+
+    def toggle_current_term_mark(self) -> None:
+        if self.tabs.currentWidget() is not self.terms_page or self.terms_model.rowCount() == 0:
+            return
+        index = self.terms_table.currentIndex()
+        selected = self.terms_table.selectedIndexes()
+        if selected and index not in selected:
+            index = selected[0]
+        index = self.terms_proxy.mapToSource(index)
+        if index.isValid():
+            self.terms_model.toggle_mark(index.row())
+
+    def unmark_all_terms(self) -> None:
+        if self.terms_model.marks:
+            self.terms_model.marks.clear()
+            self.terms_model.marks_reset()
+
+    def _term_marks_changed(self) -> None:
+        table = self._term_table()
+        marks = self.terms_marks.get(table, set())
+        if not marks and self.terms_only_marked_box.isChecked():
+            self._set_terms_only_marked(False)
+            return
+        self._update_terms_info(table, self.terms_model.rowCount())
+        self._update_export_actions()
+
+    def _update_terms_info(self, table: str, loaded_count: int) -> None:
+        if self.terms_result is None or not table or table not in self.terms_result["rows"]:
+            self.terms_info.clear()
+            self.terms_only_marked_box.hide()
+            return
+        marks = self.terms_marks.get(table, set())
+        total = len(marks) if self.terms_only_marked_box.isChecked() and marks else self.terms_result["rows"][table]
+        text = counted("status.showing", total, table=table, loaded=num(loaded_count))
+        if marks:
+            text += counted("mark.count", len(marks))
+        self.terms_only_marked_box.setVisible(bool(marks))
+        self._set_message(self.terms_info, text, log=False)
+
+    def _clear_terms(self, keep_steps: bool = False) -> None:
         # sem resultado: lista, grade, resumo e nao encontrados vazios (a caixa dos termos fica)
         self.terms_result, self.terms_loading, self.terms_shown, self.terms_left = None, "", "", False
+        if not keep_steps:
+            self.terms_steps = []
+            self._synced_step_text = ""
+            self._set_terms_target("new")
+            self._reset_term_marks()
+            self.terms_edit.set_steps([])
         self._terms_request += 1
         self.terms_found.blockSignals(True)
         self.terms_found.clear()
         self.terms_found.blockSignals(False)
         self.terms_model.set_rows([])
         self.terms_info.clear()
+        self.terms_only_marked_box.hide()
         self.not_found_edit.clear()
         self._not_found_selectable(False)
         self._show_terms_summary()
@@ -461,7 +843,11 @@ class TermsTab:
             return
         if table != self.terms_shown:
             self.terms_left = True  # outra tabela pedida: A, B e A antes de B chegar comeca A de novo, como o Zig (revisao 15/12)
-        query, params = table_hits(self.terms_result, table)
+        marks = self.terms_marks.get(table, set())
+        if not marks and self.terms_only_marked_box.isChecked():
+            self._check_terms_only_marked(False)
+        only_keys = list(marks) if self.terms_only_marked_box.isChecked() and marks else None
+        query, params = table_hits(self.terms_result, table, self.manager, keyed=True, marked=only_keys)
         manager, limit = self.manager, self._page_rows(self.terms_table)
         self.terms_rows = limit
         self._terms_request += 1
@@ -476,16 +862,18 @@ class TermsTab:
         table, rows = result  # type: ignore[misc]
         # a mesma tabela de novo (outro Linhas): ficam as ocultas e as larguras, como nas outras grades (auditoria 15/12)
         layout = self._layout_of(self.terms_table) if table == self.terms_shown and not self.terms_left else None
+        self.terms_model.marks = self.terms_marks.setdefault(table, set())
         # so as colunas da tabela, com os nomes dela (sem coluna Termo: BRIEF 19 d)
         self.terms_model.set_rows(rows, self.terms_result["columns"][table])
+        self._place_mark_column(self.terms_table)
         self.terms_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
         if layout is None:
             self._fit_columns(self.terms_table)
         else:
             self._set_layout(self.terms_table, layout)
         self.terms_shown, self.terms_left = table, False
-        self._set_message(self.terms_info, counted("status.showing", self.terms_result["rows"][table], table=table,
-                                                   loaded=num(len(rows))), log=False)
+        self._update_terms_info(table, len(rows))
+        self._update_export_actions()
 
     def _on_term_rows_error(self, request_id: int, message: str) -> None:
         if request_id == self._terms_request:
@@ -503,14 +891,20 @@ class TermsTab:
             self.terms_found.blockSignals(False)
 
     def copy_term_hits(self) -> None:
-        """Todas as linhas achadas da tabela escolhida, com cabecalho, separadas por TAB: colar no Excel da exatamente
-        as linhas achadas, com as colunas da tabela."""
+        """Todas as linhas achadas da tabela escolhida (ou so as marcadas dela, se houver marcas e o usuario escolher),
+        com cabecalho, separadas por TAB: colar no Excel da exatamente as linhas achadas, com as colunas da tabela."""
         table = self._term_table()
         if self.manager is None or self.terms_result is None or not table:
             return
-        # na thread de trabalho: uma tabela com muitas linhas achadas nao trava a tela (revisao 30/11)
+        marks = self.terms_marks.get(table, set())
+        only_marked = False
+        if marks:
+            choice = self.ask_terms_marked("action.copy", "terms.ask_copy", len(marks))
+            if choice is None:
+                return
+            only_marked = choice
         manager, columns = self.manager, self.terms_result["columns"][table]
-        query, params = table_hits(self.terms_result, table)
+        query, params = table_hits(self.terms_result, table, manager, marked=list(marks) if only_marked else None)
         self._copy_request += 1
         self._run(self._copy_request,
                   lambda _report: rows_to_tsv([list(row.values()) for row in manager.fetch_rows(query, params)], columns),

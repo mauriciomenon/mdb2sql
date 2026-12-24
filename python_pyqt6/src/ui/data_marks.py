@@ -1,29 +1,30 @@
 # Linhas marcadas da aba Dados: a coluna da caixa de marcar, marcar/desmarcar, Desmarcar todas e So as marcadas
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
-from PyQt6.QtWidgets import QHeaderView, QStyle
+from PyQt6.QtWidgets import QHeaderView, QStyle, QTableView
 
 
 class DataMarks:
-    """Linhas marcadas da aba Dados."""
+    """Linhas marcadas da aba Dados (e posicionamento comum da coluna de marcar)."""
 
-    def _place_mark_column(self) -> None:
+    def _place_mark_column(self, view: QTableView | None = None) -> None:
         # a caixa de marcar e a ultima coluna do modelo, mostrada primeiro, estreita, e as colunas da tabela na ordem
         # dela
         # !T: A model reset keeps the visual order and the resize mode of the sections that still exist: with another
         # !T: column count the previous move would shuffle the table columns and leave a table column Fixed, so every
         # !T: section is put back in place and made Interactive (user resizable) again
-        column = self.table_model.mark_column()
+        view = view or self.data_table
+        column = view.model().sourceModel().mark_column()
         if column < 0:
             return
-        header = self.data_table.horizontalHeader()
+        header = view.horizontalHeader()
         for visual, logical in enumerate([column, *range(column)]):
             header.moveSection(header.visualIndex(logical), visual)
             header.setSectionResizeMode(logical, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
-        self.data_table.setColumnHidden(column, False)  # nem a coluna oculta de outra tabela na mesma posicao
-        indicator = self.data_table.style().pixelMetric(QStyle.PixelMetric.PM_IndicatorWidth, None, self.data_table)
-        self.data_table.setColumnWidth(column, indicator + 16)
+        view.setColumnHidden(column, False)  # nem a coluna oculta de outra tabela na mesma posicao
+        indicator = view.style().pixelMetric(QStyle.PixelMetric.PM_IndicatorWidth, None, view)
+        view.setColumnWidth(column, indicator + 16)
 
     def toggle_current_mark(self) -> None:
         """Marca ou desmarca a linha atual da grade de Dados (Espaco, Editar, menu da celula)."""
@@ -67,3 +68,5 @@ class DataMarks:
         self.marks = {}
         self.table_model.marks = set()
         self._check_only_marked(False)
+        if hasattr(self, "_reset_term_marks"):
+            self._reset_term_marks()
