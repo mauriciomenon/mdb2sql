@@ -1,7 +1,7 @@
 // Incremental table/view catalog model with non-resetting row count updates and multi-word filter helper.
 #pragma once
 
-#include "infra/CatalogoSqlite.h"
+#include "dominio/Tipos.h"
 
 #include <QAbstractTableModel>
 #include <QHash>

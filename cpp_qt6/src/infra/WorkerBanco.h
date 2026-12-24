@@ -31,6 +31,9 @@ namespace mdb2sql {
                             const mdb2sql::ConsultaPagina& consulta);
         void carregarEsquema(quint64 geracaoBanco, quint64 geracaoEsquema, const QString& tabela);
         void executarSql(quint64 geracaoBanco, quint64 geracaoSql, const QString& sql, int limite);
+        void pesquisarEtapasTermos(quint64 geracaoBanco, quint64 geracaoTermos,
+                                   const QList<mdb2sql::EtapaPesquisaTermos>& etapas,
+                                   const QString& tabelaRestrita);
         void pesquisarTermos(quint64 geracaoBanco, quint64 geracaoTermos, const QString& texto,
                              const mdb2sql::OpcoesTermos& opcoes, const QString& tabelaRestrita);
         void exportarTabelaCsv(quint64 geracaoBanco, const mdb2sql::ConsultaPagina& consulta,
@@ -92,6 +95,8 @@ namespace mdb2sql {
         quint64 carregarPagina(const ConsultaPagina& consulta);
         quint64 carregarEsquema(const QString& tabela);
         quint64 executarSql(const QString& sql, int limite = 1000);
+        quint64 pesquisarEtapasTermos(const QList<EtapaPesquisaTermos>& etapas,
+                                      const QString& tabelaRestrita = {});
         quint64 pesquisarTermos(const QString& texto, const OpcoesTermos& opcoes,
                                 const QString& tabelaRestrita = {});
         void exportarTabelaCsv(const ConsultaPagina& consulta, const QString& destino);

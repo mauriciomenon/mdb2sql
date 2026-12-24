@@ -197,6 +197,58 @@ private slots:
         const auto ultimo = spyTermos.at(1).at(0).value<mdb2sql::ResultadoPesquisaTermos>();
         QCOMPARE(ultimo.termosBuscados, (QStringList{QStringLiteral("outro")}));
     }
+
+    void pesquisaEtapasEmpilhadasEMarcas() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QString path;
+        criarBancoTermos(dir, path);
+        QVERIFY(!path.isEmpty());
+
+        mdb2sql::CatalogoSqlite cat;
+        QVERIFY(cat.abrir(path));
+
+        mdb2sql::OpcoesTermos contem;
+        contem.contem = true;
+        mdb2sql::OpcoesTermos exato;
+        exato.contem = false;
+
+        // Step 1 ("o" in Contains: rows 1, 2, 4 of A_cadastro + row 2 of Z_extra) + missing "AUSENTE_1"
+        // Step 2 ("42" in Exact on surviving rows: only row 1 of A_cadastro survives; "TAG-1" is in row 1 of Z_extra
+        // which did NOT survive Step 1, so "TAG-1" must be reported in naoEncontrados!)
+        const QList<mdb2sql::EtapaPesquisaTermos> duasEtapas = {
+            {QStringList{QStringLiteral("o"), QStringLiteral("AUSENTE_1")}.join(QChar(0x0A)), contem},
+            {QStringList{QStringLiteral("42"), QStringLiteral("TAG-1")}.join(QChar(0x0A)), exato},
+        };
+        const mdb2sql::ResultadoPesquisaTermos r2 =
+            mdb2sql::pesquisarEtapasTermos(cat, duasEtapas);
+        QCOMPARE(r2.tabelas.size(), 1);
+        QCOMPARE(r2.tabelas.at(0).tabela, QStringLiteral("A_cadastro"));
+        QCOMPARE(r2.tabelas.at(0).linhasEncontradas, qint64(1));
+        QCOMPARE(r2.tabelas.at(0).pagina.chavesLinhas, (QList<qint64>{1}));
+        QVERIFY(r2.tabelas.at(0).chavesEncontradas.contains(1));
+        QCOMPARE(r2.naoEncontrados,
+                 (QStringList{QStringLiteral("AUSENTE_1"), QStringLiteral("TAG-1")}));
+
+        // Removing Step 1 leaves only Step 2 ("42", "TAG-1"): now "TAG-1" matches Z_extra and "AUSENTE_1" is gone!
+        const mdb2sql::ResultadoPesquisaTermos soEtapa2 =
+            mdb2sql::pesquisarEtapasTermos(cat, {duasEtapas.at(1)});
+        QCOMPARE(soEtapa2.tabelas.size(), 2);
+        QVERIFY(soEtapa2.naoEncontrados.isEmpty());
+
+        // filtrarPaginaMarcada keeps only marked physical scan keys.
+        const mdb2sql::ResultadoPesquisaTermos etapa1 =
+            mdb2sql::pesquisarEtapasTermos(cat, {duasEtapas.at(0)});
+        const auto* hitA = acharTabela(etapa1, QStringLiteral("A_cadastro"));
+        QVERIFY(hitA != nullptr);
+        QCOMPARE(hitA->pagina.chavesLinhas, (QList<qint64>{1, 2, 4}));
+        const mdb2sql::PaginaDados filtrada =
+            mdb2sql::filtrarPaginaMarcada(hitA->pagina, QSet<qint64>{2, 4});
+        QCOMPARE(filtrada.linhas.size(), 2);
+        QCOMPARE(filtrada.chavesLinhas, (QList<qint64>{2, 4}));
+        QCOMPARE(filtrada.linhas.at(0).at(1).toString(), QStringLiteral("Bomba 1"));
+        QCOMPARE(filtrada.linhas.at(1).at(1).toString(), QStringLiteral("outro"));
+    }
 };
 
 QTEST_GUILESS_MAIN(PesquisaTermosTests)

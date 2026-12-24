@@ -189,36 +189,132 @@ namespace mdb2sql {
         return out;
     }
 
-    ResultadoPesquisaTermos pesquisarTermos(CatalogoSqlite& catalogo, const QString& textoTermos,
-                                            const OpcoesTermos& opcoes,
-                                            const QString& tabelaRestrita,
-                                            const std::function<bool()>& cancelado) {
-        ResultadoPesquisaTermos res;
-        const ListaTermosParseada lista = parsearListaTermos(textoTermos, opcoes);
-        res.termosBuscados = lista.termosOriginais;
-        res.repetidos = lista.repetidos;
-        if (lista.termosOriginais.isEmpty()) {
-            return res;
+    namespace {
+
+        struct EtapaCompilada {
+            ListaTermosParseada lista;
+            OpcoesTermos opcoes;
+            QHash<QString, int> indiceExato;
+            QList<QPair<int, QList<double>>> termosNumericos;
+            QList<bool> encontrado;
+        };
+
+        QString chaveDedupeTermo(const QString& original, const QString& normalizado) {
+            if (!normalizado.isEmpty()) {
+                return normalizado;
+            }
+            return original.isEmpty() ? QStringLiteral("\0vazio") : original;
         }
 
-        const qsizetype nTermos = lista.termosOriginais.size();
-        QList<bool> encontrado(nTermos, false);
+        EtapaCompilada compilarEtapa(const EtapaPesquisaTermos& etapa) {
+            EtapaCompilada comp;
+            comp.lista = parsearListaTermos(etapa.texto, etapa.opcoes);
+            comp.opcoes = etapa.opcoes;
+            const int nTermos = static_cast<int>(comp.lista.termosOriginais.size());
+            comp.encontrado.fill(false, nTermos);
+            comp.indiceExato.reserve(nTermos);
+            for (int i = 0; i < nTermos; ++i) {
+                // A non-empty term that folds to "" (e.g. a lone combining accent) must not match
+                // every empty cell; only an explicitly kept blank line may match empty cells.
+                const QString& chave = comp.lista.chavesNormalizadas.at(i);
+                if (!chave.isEmpty() || comp.lista.termosOriginais.at(i).isEmpty()) {
+                    comp.indiceExato.insert(chave, i);
+                }
+                const QList<double> nums = interpretarNumero(comp.lista.termosOriginais.at(i));
+                if (!nums.isEmpty()) {
+                    comp.termosNumericos.append({i, nums});
+                }
+            }
+            return comp;
+        }
 
-        // Precompute O(1) lookup structures for Exact mode and numeric terms.
-        QHash<QString, int> indiceExato;
-        QList<QPair<int, QList<double>>> termosNumericos;
-        indiceExato.reserve(nTermos);
-        for (int i = 0; i < static_cast<int>(nTermos); ++i) {
-            // A non-empty term that folds to "" (e.g. a lone combining accent) must not match
-            // every empty cell; only an explicitly kept blank line may match empty cells.
-            const QString& chave = lista.chavesNormalizadas.at(i);
-            if (!chave.isEmpty() || lista.termosOriginais.at(i).isEmpty()) {
-                indiceExato.insert(chave, i);
+        bool avaliarLinhaNaEtapa(const QVariantList& valores, const QList<bool>& colNumerica,
+                                 EtapaCompilada& etapa) {
+            bool linhaCasou = false;
+            const int nCols = static_cast<int>(valores.size());
+            const int nTermos = static_cast<int>(etapa.lista.termosOriginais.size());
+            for (int c = 0; c < nCols; ++c) {
+                const QVariant& v = valores.at(c);
+                if (!v.isValid() || v.isNull() || v.typeId() == QMetaType::QByteArray) {
+                    continue;
+                }
+                const QString textoCelula = v.toString();
+                if (!etapa.opcoes.contem) {
+                    const QString normTrim = normalizarTexto(textoCelula.trimmed());
+                    const auto it = etapa.indiceExato.constFind(normTrim);
+                    if (it != etapa.indiceExato.cend()) {
+                        etapa.encontrado[it.value()] = true;
+                        linhaCasou = true;
+                    }
+                    if (colNumerica.at(c) && !etapa.termosNumericos.isEmpty()) {
+                        bool okNum = false;
+                        const double valNum = v.toDouble(&okNum);
+                        if (okNum && std::isfinite(valNum)) {
+                            for (const auto& par : etapa.termosNumericos) {
+                                for (const double alvo : par.second) {
+                                    if (std::abs(valNum - alvo) <= toleranciaNum) {
+                                        etapa.encontrado[par.first] = true;
+                                        linhaCasou = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    const QString normFull = normalizarTexto(textoCelula);
+                    for (int t = 0; t < nTermos; ++t) {
+                        const QString& chave = etapa.lista.chavesNormalizadas.at(t);
+                        if (chave.isEmpty()) {
+                            if (etapa.lista.termosOriginais.at(t).isEmpty() &&
+                                normFull.trimmed().isEmpty()) {
+                                etapa.encontrado[t] = true;
+                                linhaCasou = true;
+                            }
+                            continue;
+                        }
+                        if (normFull.contains(chave)) {
+                            etapa.encontrado[t] = true;
+                            linhaCasou = true;
+                        }
+                    }
+                }
             }
-            const QList<double> nums = interpretarNumero(lista.termosOriginais.at(i));
-            if (!nums.isEmpty()) {
-                termosNumericos.append({i, nums});
+            return linhaCasou;
+        }
+
+    } // namespace
+
+    ResultadoPesquisaTermos pesquisarEtapasTermos(CatalogoSqlite& catalogo,
+                                                  const QList<EtapaPesquisaTermos>& etapas,
+                                                  const QString& tabelaRestrita,
+                                                  const std::function<bool()>& cancelado) {
+        ResultadoPesquisaTermos res;
+        QList<EtapaCompilada> compiladas;
+        compiladas.reserve(etapas.size());
+
+        QSet<QString> vistosAtivos;
+        int limitePorTabela = kLimiteLinhasTermosPadrao;
+        for (const EtapaPesquisaTermos& etapa : etapas) {
+            EtapaCompilada comp = compilarEtapa(etapa);
+            res.repetidos += comp.lista.repetidos;
+            if (comp.lista.termosOriginais.isEmpty()) {
+                continue;
             }
+            limitePorTabela = std::max(1, etapa.opcoes.limiteLinhasPorTabela);
+            res.etapas.append(etapa);
+            for (qsizetype i = 0; i < comp.lista.termosOriginais.size(); ++i) {
+                const QString& orig = comp.lista.termosOriginais.at(i);
+                const QString chave = chaveDedupeTermo(orig, comp.lista.chavesNormalizadas.at(i));
+                if (!vistosAtivos.contains(chave)) {
+                    vistosAtivos.insert(chave);
+                    res.termosBuscados.append(orig);
+                }
+            }
+            compiladas.append(std::move(comp));
+        }
+        if (compiladas.isEmpty()) {
+            return res;
         }
 
         QStringList tabelasAlvo;
@@ -228,15 +324,13 @@ namespace mdb2sql {
             const auto entradas = catalogo.listarEntradas();
             if (!entradas) {
                 res.avisos.append(catalogo.erro());
-                res.naoEncontrados = lista.termosOriginais;
+                res.naoEncontrados = res.termosBuscados;
                 return res;
             }
             for (const EntradaCatalogo& e : *entradas) {
                 tabelasAlvo.append(e.nome);
             }
         }
-
-        const int limitePorTabela = std::max(1, opcoes.limiteLinhasPorTabela);
 
         for (const QString& nomeTabela : tabelasAlvo) {
             if (cancelado && cancelado()) {
@@ -280,64 +374,26 @@ namespace mdb2sql {
                 }
                 ++lidas;
 
-                bool linhaCasou = false;
                 QVariantList valores;
                 valores.reserve(nCols);
                 for (int c = 0; c < nCols; ++c) {
-                    const QVariant v = query.value(c);
-                    valores.append(v);
-                    if (!v.isValid() || v.isNull() || v.typeId() == QMetaType::QByteArray) {
-                        continue;
-                    }
-                    const QString textoCelula = v.toString();
+                    valores.append(query.value(c));
+                }
 
-                    if (!opcoes.contem) {
-                        const QString normTrim = normalizarTexto(textoCelula.trimmed());
-                        const auto it = indiceExato.constFind(normTrim);
-                        if (it != indiceExato.cend()) {
-                            encontrado[it.value()] = true;
-                            linhaCasou = true;
-                        }
-                        if (colNumerica.at(c) && !termosNumericos.isEmpty()) {
-                            bool okNum = false;
-                            const double valNum = v.toDouble(&okNum);
-                            if (okNum && std::isfinite(valNum)) {
-                                for (const auto& par : termosNumericos) {
-                                    for (const double alvo : par.second) {
-                                        if (std::abs(valNum - alvo) <= toleranciaNum) {
-                                            encontrado[par.first] = true;
-                                            linhaCasou = true;
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        const QString normFull = normalizarTexto(textoCelula);
-                        for (int t = 0; t < static_cast<int>(nTermos); ++t) {
-                            const QString& chave = lista.chavesNormalizadas.at(t);
-                            if (chave.isEmpty()) {
-                                // Only match empty cells if the user explicitly kept blank lines.
-                                if (lista.termosOriginais.at(t).isEmpty() &&
-                                    normFull.trimmed().isEmpty()) {
-                                    encontrado[t] = true;
-                                    linhaCasou = true;
-                                }
-                                continue;
-                            }
-                            if (normFull.contains(chave)) {
-                                encontrado[t] = true;
-                                linhaCasou = true;
-                            }
-                        }
+                bool sobreviveu = true;
+                for (EtapaCompilada& etapa : compiladas) {
+                    if (!avaliarLinhaNaEtapa(valores, colNumerica, etapa)) {
+                        sobreviveu = false;
+                        break;
                     }
                 }
 
-                if (linhaCasou) {
+                if (sobreviveu) {
                     ++hitTabela.linhasEncontradas;
+                    hitTabela.chavesEncontradas.insert(lidas);
                     if (static_cast<int>(hitTabela.pagina.linhas.size()) < limitePorTabela) {
                         hitTabela.pagina.linhas.append(std::move(valores));
+                        hitTabela.pagina.chavesLinhas.append(lidas);
                     } else {
                         hitTabela.truncado = true;
                     }
@@ -353,12 +409,47 @@ namespace mdb2sql {
             }
         }
 
-        for (int i = 0; i < static_cast<int>(nTermos); ++i) {
-            if (!encontrado.at(i)) {
-                res.naoEncontrados.append(lista.termosOriginais.at(i));
+        QSet<QString> vistosFaltantes;
+        for (const EtapaCompilada& etapa : compiladas) {
+            for (qsizetype i = 0; i < etapa.lista.termosOriginais.size(); ++i) {
+                if (!etapa.encontrado.at(i)) {
+                    const QString& orig = etapa.lista.termosOriginais.at(i);
+                    const QString chave =
+                        chaveDedupeTermo(orig, etapa.lista.chavesNormalizadas.at(i));
+                    if (!vistosFaltantes.contains(chave)) {
+                        vistosFaltantes.insert(chave);
+                        res.naoEncontrados.append(orig);
+                    }
+                }
             }
         }
         return res;
+    }
+
+    ResultadoPesquisaTermos pesquisarTermos(CatalogoSqlite& catalogo, const QString& textoTermos,
+                                            const OpcoesTermos& opcoes,
+                                            const QString& tabelaRestrita,
+                                            const std::function<bool()>& cancelado) {
+        return pesquisarEtapasTermos(catalogo, {{textoTermos, opcoes}}, tabelaRestrita, cancelado);
+    }
+
+    PaginaDados filtrarPaginaMarcada(const PaginaDados& pagina, const QSet<qint64>& marcas) {
+        PaginaDados out;
+        out.tabela = pagina.tabela;
+        out.colunas = pagina.colunas;
+        out.ehNumerica = pagina.ehNumerica;
+        for (qsizetype r = 0; r < pagina.linhas.size(); ++r) {
+            const qint64 chave = (r < pagina.chavesLinhas.size())
+                                     ? pagina.chavesLinhas.at(r)
+                                     : (pagina.deslocamento + r + 1);
+            if (marcas.contains(chave)) {
+                out.linhas.append(pagina.linhas.at(r));
+                out.chavesLinhas.append(chave);
+            }
+        }
+        out.totalFiltrado = out.linhas.size();
+        out.truncado = false;
+        return out;
     }
 
 } // namespace mdb2sql

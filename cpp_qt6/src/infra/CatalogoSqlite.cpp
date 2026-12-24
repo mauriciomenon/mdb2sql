@@ -9,22 +9,12 @@
 #include <QSqlRecord>
 
 #include <algorithm>
-#include <cmath>
 
 namespace mdb2sql {
 
     namespace {
 
-        constexpr int limiteMinimo = 1;
-        constexpr int limiteMaximo = 10000;
-
         QAtomicInt contadorConexoes;
-
-        QString citar(const QString& identificador) {
-            QString texto = identificador;
-            texto.replace(QLatin1Char('"'), QStringLiteral("\"\""));
-            return QStringLiteral("\"%1\"").arg(texto);
-        }
 
         QString escaparLike(const QString& termo) {
             QString out;
@@ -42,248 +32,7 @@ namespace mdb2sql {
             if (valor <= 0) {
                 return padrao;
             }
-            return std::clamp(valor, limiteMinimo, limiteMaximo);
-        }
-
-        struct TokenSql {
-            QString texto;
-            bool simbolo = false;
-        };
-
-        bool ehIdentChar(QChar ch) {
-            return ch.isLetterOrNumber() || ch == QLatin1Char('_');
-        }
-
-        // Tokenizes SQL outside comments and literals; returns false on unterminated literal/comment.
-        bool tokenizarSql(const QString& sql, QList<TokenSql>& tokens, QString* motivo) {
-            const qsizetype n = sql.size();
-            qsizetype i = 0;
-            while (i < n) {
-                const QChar c = sql.at(i);
-                if (c.isSpace()) {
-                    ++i;
-                    continue;
-                }
-                // Line comment --
-                if (c == QLatin1Char('-') && i + 1 < n && sql.at(i + 1) == QLatin1Char('-')) {
-                    i += 2;
-                    while (i < n && sql.at(i) != QLatin1Char('\n')) {
-                        ++i;
-                    }
-                    continue;
-                }
-                // Block comment /* ... */
-                if (c == QLatin1Char('/') && i + 1 < n && sql.at(i + 1) == QLatin1Char('*')) {
-                    i += 2;
-                    bool fechou = false;
-                    while (i + 1 < n) {
-                        if (sql.at(i) == QLatin1Char('*') && sql.at(i + 1) == QLatin1Char('/')) {
-                            i += 2;
-                            fechou = true;
-                            break;
-                        }
-                        ++i;
-                    }
-                    if (!fechou) {
-                        if (motivo) {
-                            *motivo = QStringLiteral("Comentario de bloco SQL nao fechado.");
-                        }
-                        return false;
-                    }
-                    continue;
-                }
-                // Blob literal X'...' / x'...'
-                if ((c == QLatin1Char('X') || c == QLatin1Char('x')) && i + 1 < n &&
-                    sql.at(i + 1) == QLatin1Char('\'')) {
-                    i += 2;
-                    bool fechou = false;
-                    while (i < n) {
-                        if (sql.at(i) == QLatin1Char('\'')) {
-                            ++i;
-                            fechou = true;
-                            break;
-                        }
-                        ++i;
-                    }
-                    if (!fechou) {
-                        if (motivo) {
-                            *motivo = QStringLiteral("Literal hexadecimal nao fechado.");
-                        }
-                        return false;
-                    }
-                    tokens.append({QStringLiteral("<BLOB>"), false});
-                    continue;
-                }
-                // Quoted strings / identifiers: '...', "...", `...`
-                if (c == QLatin1Char('\'') || c == QLatin1Char('"') || c == QLatin1Char('`')) {
-                    const QChar delim = c;
-                    ++i;
-                    bool fechou = false;
-                    while (i < n) {
-                        if (sql.at(i) == delim) {
-                            if (i + 1 < n && sql.at(i + 1) == delim) {
-                                i += 2;
-                                continue;
-                            }
-                            ++i;
-                            fechou = true;
-                            break;
-                        }
-                        ++i;
-                    }
-                    if (!fechou) {
-                        if (motivo) {
-                            *motivo = QStringLiteral("Texto ou identificador SQL nao fechado.");
-                        }
-                        return false;
-                    }
-                    tokens.append({QStringLiteral("<QUOTED>"), false});
-                    continue;
-                }
-                // Bracketed identifier [...]
-                if (c == QLatin1Char('[')) {
-                    ++i;
-                    bool fechou = false;
-                    while (i < n) {
-                        if (sql.at(i) == QLatin1Char(']')) {
-                            ++i;
-                            fechou = true;
-                            break;
-                        }
-                        ++i;
-                    }
-                    if (!fechou) {
-                        if (motivo) {
-                            *motivo = QStringLiteral("Identificador [...] nao fechado.");
-                        }
-                        return false;
-                    }
-                    tokens.append({QStringLiteral("<QUOTED>"), false});
-                    continue;
-                }
-                if (ehIdentChar(c)) {
-                    const qsizetype inicio = i;
-                    while (i < n && ehIdentChar(sql.at(i))) {
-                        ++i;
-                    }
-                    tokens.append({sql.mid(inicio, i - inicio).toUpper(), false});
-                    continue;
-                }
-                tokens.append({QString(c), true});
-                ++i;
-            }
-            return true;
-        }
-
-        const QSet<QString>& pragmasSomenteLeitura() {
-            static const QSet<QString> permitidos = {
-                QStringLiteral("TABLE_INFO"),      QStringLiteral("TABLE_XINFO"),
-                QStringLiteral("TABLE_LIST"),      QStringLiteral("INDEX_LIST"),
-                QStringLiteral("INDEX_INFO"),      QStringLiteral("INDEX_XINFO"),
-                QStringLiteral("FOREIGN_KEY_LIST"), QStringLiteral("DATABASE_LIST"),
-                QStringLiteral("COMPILE_OPTIONS"), QStringLiteral("ENCODING"),
-                QStringLiteral("PAGE_SIZE"),       QStringLiteral("PAGE_COUNT"),
-                QStringLiteral("FREELIST_COUNT"),  QStringLiteral("JOURNAL_MODE"),
-                QStringLiteral("USER_VERSION"),    QStringLiteral("SCHEMA_VERSION"),
-                QStringLiteral("APPLICATION_ID"),  QStringLiteral("INTEGRITY_CHECK"),
-                QStringLiteral("QUICK_CHECK"),     QStringLiteral("QUERY_ONLY"),
-                QStringLiteral("COLLATION_LIST"),  QStringLiteral("FUNCTION_LIST"),
-            };
-            return permitidos;
-        }
-
-        const QSet<QString>& verbosEscrita() {
-            static const QSet<QString> proibidos = {
-                QStringLiteral("INSERT"), QStringLiteral("UPDATE"), QStringLiteral("DELETE"),
-                QStringLiteral("REPLACE"), QStringLiteral("DROP"),  QStringLiteral("ALTER"),
-                QStringLiteral("CREATE"), QStringLiteral("VACUUM"), QStringLiteral("ATTACH"),
-                QStringLiteral("DETACH"), QStringLiteral("REINDEX"), QStringLiteral("ANALYZE"),
-                QStringLiteral("BEGIN"),  QStringLiteral("COMMIT"), QStringLiteral("ROLLBACK"),
-                QStringLiteral("SAVEPOINT"), QStringLiteral("RELEASE"),
-            };
-            return proibidos;
-        }
-
-        bool validarTokensLeitura(const QList<TokenSql>& tokens, qsizetype inicio,
-                                  QString* motivo) {
-            if (inicio >= tokens.size()) {
-                if (motivo) {
-                    *motivo = QStringLiteral("Consulta SQL incompleta.");
-                }
-                return false;
-            }
-            const QString& primeiro = tokens.at(inicio).texto;
-            if (primeiro == QStringLiteral("SELECT")) {
-                return true;
-            }
-            if (primeiro == QStringLiteral("WITH")) {
-                for (qsizetype i = inicio; i < tokens.size(); ++i) {
-                    const TokenSql& tok = tokens.at(i);
-                    if (!tok.simbolo && verbosEscrita().contains(tok.texto)) {
-                        if (motivo) {
-                            *motivo = QStringLiteral("Aba SQL e somente leitura (comando %1 recusado).")
-                                          .arg(tok.texto);
-                        }
-                        return false;
-                    }
-                }
-                return true;
-            }
-            if (primeiro == QStringLiteral("EXPLAIN")) {
-                qsizetype prox = inicio + 1;
-                if (prox + 1 < tokens.size() &&
-                    tokens.at(prox).texto == QStringLiteral("QUERY") &&
-                    tokens.at(prox + 1).texto == QStringLiteral("PLAN")) {
-                    prox += 2;
-                }
-                return validarTokensLeitura(tokens, prox, motivo);
-            }
-            if (primeiro == QStringLiteral("PRAGMA")) {
-                if (inicio + 1 >= tokens.size() || tokens.at(inicio + 1).simbolo) {
-                    if (motivo) {
-                        *motivo = QStringLiteral("PRAGMA invalido.");
-                    }
-                    return false;
-                }
-                for (qsizetype i = inicio; i < tokens.size(); ++i) {
-                    const TokenSql& tok = tokens.at(i);
-                    if (tok.simbolo && tok.texto == QStringLiteral("=")) {
-                        if (motivo) {
-                            *motivo = QStringLiteral("PRAGMA de alteracao (=) nao e permitido.");
-                        }
-                        return false;
-                    }
-                }
-                qsizetype idxNome = inicio + 1;
-                if (inicio + 3 < tokens.size() && tokens.at(inicio + 2).simbolo &&
-                    tokens.at(inicio + 2).texto == QStringLiteral(".")) {
-                    idxNome = inicio + 3;
-                }
-                const QString& nomePragma = tokens.at(idxNome).texto;
-                if (!pragmasSomenteLeitura().contains(nomePragma)) {
-                    if (motivo) {
-                        *motivo = QStringLiteral("PRAGMA '%1' nao esta na lista somente leitura.")
-                                      .arg(nomePragma);
-                    }
-                    return false;
-                }
-                const bool aceitaArg = nomePragma.endsWith(QStringLiteral("_INFO")) ||
-                                       nomePragma.endsWith(QStringLiteral("_XINFO")) ||
-                                       nomePragma.endsWith(QStringLiteral("_LIST"));
-                if (!aceitaArg && tokens.size() > idxNome + 1) {
-                    if (motivo) {
-                        *motivo = QStringLiteral("PRAGMA '%1' com argumento nao e permitido.")
-                                      .arg(nomePragma);
-                    }
-                    return false;
-                }
-                return true;
-            }
-            if (motivo) {
-                *motivo = QStringLiteral(
-                    "Aba SQL e somente leitura: apenas SELECT, WITH, EXPLAIN e PRAGMA de leitura.");
-            }
-            return false;
+            return std::clamp(valor, kLimiteLinhasMinimo, kLimiteLinhasMaximo);
         }
 
         struct ClausulasTabela {
@@ -311,7 +60,7 @@ namespace mdb2sql {
 
             QStringList condicoes;
             for (const FiltroValor& filtro : req.filtros) {
-                const QString colCitada = citar(filtro.coluna);
+                const QString colCitada = citarIdentificadorSql(filtro.coluna);
                 if (filtro.ehNulo) {
                     condicoes.append(QStringLiteral("%1 IS NULL").arg(colCitada));
                 } else {
@@ -327,7 +76,7 @@ namespace mdb2sql {
                     QStringList porColuna;
                     const QString padrao = QStringLiteral("%%1%").arg(escaparLike(palavra));
                     for (const ColunaEsquema& col : esquema) {
-                        const QString c = citar(col.nome);
+                        const QString c = citarIdentificadorSql(col.nome);
                         porColuna.append(
                             QStringLiteral("(typeof(%1) != 'blob' AND COALESCE(CAST(%1 AS TEXT), '') "
                                            "LIKE ? ESCAPE '\\')")
@@ -345,7 +94,7 @@ namespace mdb2sql {
                                      .arg(condicoes.join(QStringLiteral(" AND ")));
 
             if (!req.colunaOrdem.isEmpty()) {
-                const QString c = citar(req.colunaOrdem);
+                const QString c = citarIdentificadorSql(req.colunaOrdem);
                 const QString dir = req.ordemDesc ? QStringLiteral("DESC") : QStringLiteral("ASC");
                 out.orderSql = QStringLiteral(" ORDER BY (%1 IS NULL) ASC, %1 %2").arg(c, dir);
             }
@@ -353,54 +102,6 @@ namespace mdb2sql {
         }
 
     } // namespace
-
-    bool ehTipoNumerico(const QString& tipoDeclarado) {
-        const QString up = tipoDeclarado.trimmed().toUpper();
-        if (up.isEmpty()) {
-            return false;
-        }
-        return up.contains(QStringLiteral("INT")) || up.contains(QStringLiteral("REAL")) ||
-               up.contains(QStringLiteral("FLOA")) || up.contains(QStringLiteral("DOUB")) ||
-               up.contains(QStringLiteral("NUM")) || up.contains(QStringLiteral("DEC"));
-    }
-
-    QString formatarEscalarSqlite(const QVariant& valor) {
-        if (valor.typeId() == QMetaType::Double || valor.typeId() == QMetaType::Float) {
-            const double d = valor.toDouble();
-            if (std::isfinite(d) && std::floor(d) == d && std::abs(d) < 1e15) {
-                return QString::number(static_cast<qint64>(d));
-            }
-            return QString::number(d, 'g', 15);
-        }
-        return valor.toString();
-    }
-
-    bool ehConsultaSomenteLeitura(const QString& sql, QString* motivo) {
-        QList<TokenSql> tokens;
-        if (!tokenizarSql(sql, tokens, motivo)) {
-            return false;
-        }
-        // Drop optional trailing semicolons; reject any semicolon before the end.
-        while (!tokens.isEmpty() && tokens.last().simbolo &&
-               tokens.last().texto == QStringLiteral(";")) {
-            tokens.removeLast();
-        }
-        if (tokens.isEmpty()) {
-            if (motivo) {
-                *motivo = QStringLiteral("Consulta SQL vazia.");
-            }
-            return false;
-        }
-        for (const TokenSql& tok : tokens) {
-            if (tok.simbolo && tok.texto == QStringLiteral(";")) {
-                if (motivo) {
-                    *motivo = QStringLiteral("Apenas uma consulta SQL por vez e permitida.");
-                }
-                return false;
-            }
-        }
-        return validarTokensLeitura(tokens, 0, motivo);
-    }
 
     CatalogoSqlite::CatalogoSqlite() = default;
 
@@ -509,7 +210,8 @@ namespace mdb2sql {
         QSqlDatabase db = QSqlDatabase::database(conexao_, false);
         QSqlQuery contagem(db);
         contagem.setForwardOnly(true);
-        if (!contagem.exec(QStringLiteral("SELECT COUNT(*) FROM %1").arg(citar(nome))) ||
+        if (!contagem.exec(
+                QStringLiteral("SELECT COUNT(*) FROM %1").arg(citarIdentificadorSql(nome))) ||
             !contagem.next()) {
             res.erro = contagem.lastError().text();
             return res;
@@ -547,7 +249,8 @@ namespace mdb2sql {
         if (colunas.isEmpty()) {
             // Broken view or nonexistent table: probe with LIMIT 0 to get real SQLite error.
             QSqlQuery probe(db);
-            if (!probe.exec(QStringLiteral("SELECT * FROM %1 LIMIT 0").arg(citar(nome)))) {
+            if (!probe.exec(QStringLiteral("SELECT * FROM %1 LIMIT 0")
+                                .arg(citarIdentificadorSql(nome)))) {
                 erro_ = probe.lastError().text();
                 return std::nullopt;
             }
@@ -579,8 +282,8 @@ namespace mdb2sql {
         {
             QSqlQuery qCount(db);
             qCount.setForwardOnly(true);
-            qCount.prepare(
-                QStringLiteral("SELECT COUNT(*) FROM %1%2").arg(citar(req.tabela), clausulas.whereSql));
+            qCount.prepare(QStringLiteral("SELECT COUNT(*) FROM %1%2")
+                               .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql));
             for (const QVariant& p : clausulas.parametros) {
                 qCount.addBindValue(p);
             }
@@ -594,8 +297,9 @@ namespace mdb2sql {
         // 2. Page query
         QSqlQuery qDados(db);
         qDados.setForwardOnly(true);
-        qDados.prepare(QStringLiteral("SELECT * FROM %1%2%3 LIMIT ? OFFSET ?")
-                           .arg(citar(req.tabela), clausulas.whereSql, clausulas.orderSql));
+        qDados.prepare(
+            QStringLiteral("SELECT * FROM %1%2%3 LIMIT ? OFFSET ?")
+                .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql, clausulas.orderSql));
         for (const QVariant& p : clausulas.parametros) {
             qDados.addBindValue(p);
         }
@@ -717,8 +421,9 @@ namespace mdb2sql {
         QSqlDatabase db = QSqlDatabase::database(conexao_, false);
         outQuery = QSqlQuery(db);
         outQuery.setForwardOnly(true);
-        outQuery.prepare(QStringLiteral("SELECT * FROM %1%2%3")
-                             .arg(citar(req.tabela), clausulas.whereSql, clausulas.orderSql));
+        outQuery.prepare(
+            QStringLiteral("SELECT * FROM %1%2%3")
+                .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql, clausulas.orderSql));
         for (const QVariant& p : clausulas.parametros) {
             outQuery.addBindValue(p);
         }
@@ -765,7 +470,8 @@ namespace mdb2sql {
         QSqlDatabase db = QSqlDatabase::database(conexao_, false);
         outQuery = QSqlQuery(db);
         outQuery.setForwardOnly(true);
-        if (!outQuery.exec(QStringLiteral("SELECT * FROM %1").arg(citar(tabela)))) {
+        if (!outQuery.exec(
+                QStringLiteral("SELECT * FROM %1").arg(citarIdentificadorSql(tabela)))) {
             erro_ = outQuery.lastError().text();
             return false;
         }

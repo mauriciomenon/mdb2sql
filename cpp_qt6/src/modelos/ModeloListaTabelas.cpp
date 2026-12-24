@@ -1,13 +1,54 @@
 #include "modelos/ModeloListaTabelas.h"
 
-#include <QLocale>
+#include "dominio/Formatacao.h"
 
 namespace mdb2sql {
 
     namespace {
 
-        QString formatarNumero(qint64 valor) {
-            return QLocale(QLocale::Portuguese, QLocale::Brazil).toString(valor);
+        QVariant dadosColunaNome(const EntradaCatalogo& item, int role) {
+            if (role == Qt::DisplayRole || role == ModeloListaTabelas::OrdenacaoRole) {
+                return item.nome;
+            }
+            if (role == Qt::ToolTipRole) {
+                return item.visao ? QStringLiteral("%1 (view)").arg(item.nome) : item.nome;
+            }
+            if (role == Qt::TextAlignmentRole) {
+                return QVariant(static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter));
+            }
+            return {};
+        }
+
+        QVariant textoContagem(const EntradaCatalogo& item) {
+            switch (item.estado) {
+            case EstadoContagem::Pendente:
+                return QStringLiteral("...");
+            case EstadoContagem::Pronta:
+                return formatarNumeroMilhar(item.linhas);
+            case EstadoContagem::Erro:
+                return QStringLiteral("!");
+            }
+            return {};
+        }
+
+        QVariant dadosColunaLinhas(const EntradaCatalogo& item, int role) {
+            if (role == Qt::DisplayRole) {
+                return textoContagem(item);
+            }
+            if (role == ModeloListaTabelas::OrdenacaoRole) {
+                if (item.estado == EstadoContagem::Pronta) {
+                    return item.linhas;
+                }
+                return item.estado == EstadoContagem::Pendente ? qint64(-1) : qint64(-2);
+            }
+            if (role == Qt::ToolTipRole) {
+                return item.estado == EstadoContagem::Erro ? QVariant(item.erroContagem)
+                                                           : QVariant();
+            }
+            if (role == Qt::TextAlignmentRole) {
+                return QVariant(static_cast<int>(Qt::AlignRight | Qt::AlignVCenter));
+            }
+            return {};
         }
 
     } // namespace
@@ -115,44 +156,10 @@ namespace mdb2sql {
         }
 
         if (c == ColunaNome) {
-            if (role == Qt::DisplayRole || role == OrdenacaoRole) {
-                return item.nome;
-            }
-            if (role == Qt::ToolTipRole) {
-                return item.visao ? QStringLiteral("%1 (view)").arg(item.nome) : item.nome;
-            }
-            if (role == Qt::TextAlignmentRole) {
-                return QVariant(static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter));
-            }
-            return {};
+            return dadosColunaNome(item, role);
         }
-
         if (c == ColunaLinhas) {
-            if (role == Qt::DisplayRole) {
-                switch (item.estado) {
-                case EstadoContagem::Pendente:
-                    return QStringLiteral("...");
-                case EstadoContagem::Pronta:
-                    return formatarNumero(item.linhas);
-                case EstadoContagem::Erro:
-                    return QStringLiteral("!");
-                }
-            }
-            if (role == OrdenacaoRole) {
-                if (item.estado == EstadoContagem::Pronta) {
-                    return item.linhas;
-                }
-                return item.estado == EstadoContagem::Pendente ? qint64(-1) : qint64(-2);
-            }
-            if (role == Qt::ToolTipRole) {
-                if (item.estado == EstadoContagem::Erro) {
-                    return item.erroContagem;
-                }
-                return {};
-            }
-            if (role == Qt::TextAlignmentRole) {
-                return QVariant(static_cast<int>(Qt::AlignRight | Qt::AlignVCenter));
-            }
+            return dadosColunaLinhas(item, role);
         }
         return {};
     }

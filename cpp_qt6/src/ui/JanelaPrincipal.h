@@ -65,6 +65,8 @@ namespace mdb2sql {
         void exportarTabelaAtualCsv();
         void exportarSqlAtualCsv();
         void exportarTermosCsv(const PaginaDados& pagina);
+        [[nodiscard]] bool confirmarMarcadasPesquisaAvancada(const QString& titulo,
+                                                             const QString& rotuloCompleto);
         [[nodiscard]] bool confirmarDescarteConversao(AcaoAposSalvar acao,
                                                       const QString& caminhoAlvo = {});
         [[nodiscard]] ConsultaPagina montarConsultaAtual() const;

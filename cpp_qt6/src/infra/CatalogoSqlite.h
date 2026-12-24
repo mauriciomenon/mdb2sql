@@ -2,81 +2,19 @@
 // value filters, sorting and read-only SQL execution.
 #pragma once
 
+#include "dominio/Formatacao.h"
+#include "dominio/Tipos.h"
+#include "dominio/ValidadorSql.h"
+
 #include <QList>
-#include <QMetaType>
 #include <QString>
 #include <QStringList>
-#include <QVariantList>
 
 #include <optional>
 
 class QSqlQuery;
 
 namespace mdb2sql {
-
-    enum class EstadoContagem {
-        Pendente,
-        Pronta,
-        Erro
-    };
-
-    struct EntradaCatalogo {
-        QString nome;
-        bool visao = false;
-        qint64 linhas = 0;
-        EstadoContagem estado = EstadoContagem::Pendente;
-        QString erroContagem;
-    };
-
-    struct ColunaEsquema {
-        QString nome;
-        QString tipo;
-        bool ehNumerica = false;
-        bool naoNulo = false;
-        int chavePrimaria = 0;
-    };
-
-    struct FiltroValor {
-        QString coluna;
-        QVariant valor;
-        QString rotulo;
-        bool ehNulo = false;
-    };
-
-    struct ConsultaPagina {
-        QString tabela;
-        int limite = 100;
-        qint64 deslocamento = 0;
-        QString busca;
-        QString colunaOrdem;
-        bool ordemDesc = false;
-        QList<FiltroValor> filtros;
-    };
-
-    struct PaginaDados {
-        QString tabela;
-        QStringList colunas;
-        QList<bool> ehNumerica;
-        QList<QVariantList> linhas;
-        qint64 totalFiltrado = 0;
-        qint64 deslocamento = 0;
-        bool truncado = false;
-    };
-
-    struct ResultadoContagem {
-        bool ok = false;
-        qint64 linhas = 0;
-        QString erro;
-    };
-
-    // Lexical read-only SQL check (second layer on top of QSQLITE_OPEN_READONLY + PRAGMA query_only).
-    [[nodiscard]] bool ehConsultaSomenteLeitura(const QString& sql, QString* motivo = nullptr);
-
-    // True when a SQLite declared column type represents numeric values (for alignment).
-    [[nodiscard]] bool ehTipoNumerico(const QString& tipoDeclarado);
-
-    // Formats a non-null, non-BLOB scalar QVariant (compact formatting for integer-valued floats).
-    [[nodiscard]] QString formatarEscalarSqlite(const QVariant& valor);
 
     class CatalogoSqlite {
     public:
@@ -105,8 +43,8 @@ namespace mdb2sql {
         [[nodiscard]] std::optional<PaginaDados> paginaTabela(const ConsultaPagina& consulta);
 
         // Runs a validated read-only SQL statement without subquery wrapping (supports SELECT/WITH/PRAGMA/EXPLAIN).
-        [[nodiscard]] std::optional<PaginaDados> executarSqlSomenteLeitura(const QString& sql,
-                                                                           int limite = 1000);
+        [[nodiscard]] std::optional<PaginaDados>
+        executarSqlSomenteLeitura(const QString& sql, int limite = kLimiteLinhasPadrao);
 
         // Builds and executes a forward-only streaming query for table export (no LIMIT/OFFSET).
         [[nodiscard]] bool abrirConsultaStreaming(const ConsultaPagina& consulta,
@@ -127,12 +65,3 @@ namespace mdb2sql {
     };
 
 } // namespace mdb2sql
-
-Q_DECLARE_METATYPE(mdb2sql::EntradaCatalogo)
-Q_DECLARE_METATYPE(QList<mdb2sql::EntradaCatalogo>)
-Q_DECLARE_METATYPE(mdb2sql::ColunaEsquema)
-Q_DECLARE_METATYPE(QList<mdb2sql::ColunaEsquema>)
-Q_DECLARE_METATYPE(mdb2sql::FiltroValor)
-Q_DECLARE_METATYPE(mdb2sql::ConsultaPagina)
-Q_DECLARE_METATYPE(mdb2sql::PaginaDados)
-Q_DECLARE_METATYPE(mdb2sql::ResultadoContagem)

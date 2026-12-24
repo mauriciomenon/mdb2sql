@@ -396,10 +396,9 @@ namespace mdb2sql {
                 &JanelaPrincipal::abrirMenuCelula);
         connect(botaoExecutarSql_, &QPushButton::clicked, this,
                 &JanelaPrincipal::executarConsultaSql);
-        connect(painelTermos_, &PainelPesquisaAvancada::pesquisaSolicitada, this,
-                [this](const QString& texto, const OpcoesTermos& opcoes,
-                       const QString& tabelaRestrita) {
-                    controlador_.pesquisarTermos(texto, opcoes, tabelaRestrita);
+        connect(painelTermos_, &PainelPesquisaAvancada::etapasPesquisaSolicitada, this,
+                [this](const QList<EtapaPesquisaTermos>& etapas, const QString& tabelaRestrita) {
+                    controlador_.pesquisarEtapasTermos(etapas, tabelaRestrita);
                 });
         connect(painelTermos_, &PainelPesquisaAvancada::exportacaoCsvSolicitada, this,
                 &JanelaPrincipal::exportarTermosCsv);
@@ -572,8 +571,27 @@ namespace mdb2sql {
         painelLog_->registrar(QStringLiteral("INFO"), QStringLiteral("Banco fechado."));
     }
 
+    bool JanelaPrincipal::confirmarMarcadasPesquisaAvancada(const QString& titulo,
+                                                            const QString& rotuloCompleto) {
+        if (!painelTermos_ || !painelTermos_->temLinhasMarcadas()) {
+            return true;
+        }
+        const auto escolha = painelTermos_->perguntarEscopoMarcadas(
+            titulo, QStringLiteral("Exportar somente marcadas da Pesquisa Avancada (CSV)..."),
+            rotuloCompleto);
+        if (escolha == PainelPesquisaAvancada::EscolhaMarcadas::SomenteMarcadas) {
+            exportarTermosCsv(painelTermos_->paginaMarcadasPreferencial());
+            return false;
+        }
+        return escolha == PainelPesquisaAvancada::EscolhaMarcadas::ResultadoCompleto;
+    }
+
     void JanelaPrincipal::salvarComoSqlite() {
         if (caminhoAtual_.isEmpty()) {
+            return;
+        }
+        if (!confirmarMarcadasPesquisaAvancada(QStringLiteral("Salvar como SQLite"),
+                                               QStringLiteral("Salvar banco completo"))) {
             return;
         }
         const QFileInfo info(caminhoAtual_);
@@ -592,6 +610,10 @@ namespace mdb2sql {
         if (tabelaAtual_.isEmpty()) {
             return;
         }
+        if (!confirmarMarcadasPesquisaAvancada(QStringLiteral("Exportar tabela para CSV"),
+                                               QStringLiteral("Exportar tabela atual completa"))) {
+            return;
+        }
         const QString sugerido = tabelaAtual_ + QStringLiteral(".csv");
         const QString destino = QFileDialog::getSaveFileName(
             this, QStringLiteral("Exportar tabela atual para CSV"), sugerido,
@@ -606,6 +628,11 @@ namespace mdb2sql {
     void JanelaPrincipal::exportarSqlAtualCsv() {
         const QString sql = editorSql_->toPlainText().trimmed();
         if (caminhoAtual_.isEmpty() || sql.isEmpty()) {
+            return;
+        }
+        if (!confirmarMarcadasPesquisaAvancada(
+                QStringLiteral("Exportar resultado SQL para CSV"),
+                QStringLiteral("Exportar resultado SQL completo"))) {
             return;
         }
         const QString destino = QFileDialog::getSaveFileName(

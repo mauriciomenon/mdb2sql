@@ -31,8 +31,19 @@ namespace mdb2sql::tema {
     inline constexpr int alturaConteudoPrincipal = 560;
     inline constexpr int alturaPainelLog = 160;
     inline constexpr int alturaCaixaTermos = 120;
+    inline constexpr int alturaMinCaixaTermos = 80;
+    inline constexpr int alturaInicialCaixaTermos = 150;
+    inline constexpr int alturaInicialResultadoTermos = 280;
+    inline constexpr int alturaInicialNaoEncontrados = 110;
     inline constexpr int larguraListaTermos = 220;
     inline constexpr int larguraGradeTermos = 620;
+    inline constexpr int larguraMinListaTermos = 150;
+    inline constexpr int larguraMinGradeTermos = 220;
+    inline constexpr int larguraColunaMarca = 34;
+    inline constexpr int alturaFaixaEtapa = 24;
+    inline constexpr int maxFaixasEtapaVisiveis = 2;
+    inline constexpr int tamanhoBotaoRemoverEtapa = 16;
+    inline constexpr int margemInternaFaixaX = 8;
 
     [[nodiscard]] inline bool resolverEscuro(Modo modo) {
         if (modo == Modo::Claro) {
@@ -56,6 +67,10 @@ namespace mdb2sql::tema {
             p.setColor(QPalette::Text, QColor(QStringLiteral("#e6e9ed")));
             p.setColor(QPalette::Button, QColor(QStringLiteral("#272d36")));
             p.setColor(QPalette::ButtonText, QColor(QStringLiteral("#e6e9ed")));
+            p.setColor(QPalette::Light, QColor(QStringLiteral("#363e4a")));
+            p.setColor(QPalette::Midlight, QColor(QStringLiteral("#2e3540")));
+            p.setColor(QPalette::Dark, QColor(QStringLiteral("#15191e")));
+            p.setColor(QPalette::Shadow, QColor(QStringLiteral("#0d1014")));
             p.setColor(QPalette::Highlight, QColor(QStringLiteral("#2f5d8f")));
             p.setColor(QPalette::HighlightedText, QColor(QStringLiteral("#ffffff")));
             p.setColor(QPalette::PlaceholderText, QColor(QStringLiteral("#8f99a6")));

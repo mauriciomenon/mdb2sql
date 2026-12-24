@@ -1,26 +1,104 @@
-// Independent Advanced Search tab widget (multi-term list, Exact/Contains, table results, CSV export).
+// Independent Advanced Search tab widget:
+// - Segmented target ("Nova pesquisa" | "No resultado"), "Limpar", "Voltar", "Pesquisar"
+// - Compact 1-line faded step strips inside the top of the terms box (hover tooltip, click edit, 'x' remove)
+// - 3 vertically resizable non-collapsible boxes (Terms | Results | Not found) + horizontal List|Grid splitter
+// - Independent row markings ("So as marcadas", "Desmarcar todas", Space toggle) and export/copy/save prompts
 #pragma once
 
 #include "infra/PesquisaTermos.h"
 #include "modelos/ModeloPaginaTabela.h"
 
+#include <QHash>
+#include <QPlainTextEdit>
+#include <QSet>
 #include <QWidget>
 
+#include <optional>
+
+class QButtonGroup;
 class QCheckBox;
 class QComboBox;
 class QLabel;
 class QListWidget;
-class QPlainTextEdit;
+class QMouseEvent;
+class QPaintEvent;
 class QPushButton;
+class QResizeEvent;
+class QSortFilterProxyModel;
+class QSplitter;
 class QTableView;
+class QWheelEvent;
 
 namespace mdb2sql {
+
+    class BarraEtapasTermos : public QWidget {
+        Q_OBJECT
+        Q_DISABLE_COPY_MOVE(BarraEtapasTermos)
+
+    public:
+        explicit BarraEtapasTermos(QWidget* pai = nullptr);
+
+        void definirEtapas(const QList<EtapaPesquisaTermos>& etapas);
+        [[nodiscard]] int quantidadeEtapas() const;
+        [[nodiscard]] int alturaDesejada() const;
+        [[nodiscard]] QRect retanguloRemover(int linha) const;
+        [[nodiscard]] QPoint pontoCorpoEtapa(int linha) const;
+
+        [[nodiscard]] static QString rotuloCurtoEtapa(int indice, const EtapaPesquisaTermos& etapa);
+        [[nodiscard]] static QString dicaCompletaEtapa(int indice,
+                                                       const EtapaPesquisaTermos& etapa);
+
+    signals:
+        void editarEtapaSolicitado(int indice);
+        void removerEtapaSolicitado(int indice);
+
+    protected:
+        void paintEvent(QPaintEvent* evento) override;
+        void mouseMoveEvent(QMouseEvent* evento) override;
+        void mousePressEvent(QMouseEvent* evento) override;
+        void leaveEvent(QEvent* evento) override;
+        void wheelEvent(QWheelEvent* evento) override;
+
+    private:
+        [[nodiscard]] QPair<int, bool> localizarAlvo(const QPoint& pos) const;
+
+        QList<EtapaPesquisaTermos> etapas_;
+        int rolagemY_ = 0;
+        int linhaHover_ = -1;
+        bool hoverRemover_ = false;
+    };
+
+    class EditorTermosComEtapas : public QPlainTextEdit {
+        Q_OBJECT
+        Q_DISABLE_COPY_MOVE(EditorTermosComEtapas)
+
+    public:
+        explicit EditorTermosComEtapas(QWidget* pai = nullptr);
+
+        void definirEtapas(const QList<EtapaPesquisaTermos>& etapas);
+        [[nodiscard]] BarraEtapasTermos* barraEtapas() const;
+
+    protected:
+        void resizeEvent(QResizeEvent* evento) override;
+
+    private:
+        void atualizarGeometriaBarra();
+
+        BarraEtapasTermos* barra_ = nullptr;
+        bool atualizandoMargem_ = false;
+    };
 
     class PainelPesquisaAvancada : public QWidget {
         Q_OBJECT
         Q_DISABLE_COPY_MOVE(PainelPesquisaAvancada)
 
     public:
+        enum class EscolhaMarcadas {
+            Cancelar,
+            SomenteMarcadas,
+            ResultadoCompleto
+        };
+
         explicit PainelPesquisaAvancada(QWidget* pai = nullptr);
 
         void definirBancoAberto(bool aberto);
@@ -28,30 +106,112 @@ namespace mdb2sql {
         void aplicarResultado(const ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
         void limpar();
 
+        [[nodiscard]] bool temLinhasMarcadas() const;
+        [[nodiscard]] int totalLinhasMarcadas() const;
+        [[nodiscard]] QSet<qint64> marcasDaTabela(const QString& tabela) const;
+        [[nodiscard]] PaginaDados paginaMarcadasPreferencial() const;
+
+        [[nodiscard]] EscolhaMarcadas perguntarEscopoMarcadas(const QString& titulo,
+                                                              const QString& textoMarcadas,
+                                                              const QString& textoCompleto);
+
+        // Test hook to bypass modal QMessageBox during automated tests.
+        void definirEscolhaMarcadasParaTeste(std::optional<EscolhaMarcadas> escolha);
+        [[nodiscard]] int perguntasMarcadasExibidas() const;
+
+        // Accessors used by UI tests.
+        [[nodiscard]] EditorTermosComEtapas* editorTermos() const;
+        [[nodiscard]] QPlainTextEdit* caixaNaoEncontrados() const;
+        [[nodiscard]] QSplitter* divisorVertical() const;
+        [[nodiscard]] QSplitter* divisorResultado() const;
+        [[nodiscard]] QTableView* gradeResultado() const;
+        [[nodiscard]] ModeloPaginaTabela* modeloResultado() const;
+        [[nodiscard]] const QList<EtapaPesquisaTermos>& etapasAtivas() const;
+
     signals:
+        void etapasPesquisaSolicitada(const QList<mdb2sql::EtapaPesquisaTermos>& etapas,
+                                      const QString& tabelaRestrita);
         void pesquisaSolicitada(const QString& texto, const mdb2sql::OpcoesTermos& opcoes,
                                 const QString& tabelaRestrita);
         void exportacaoCsvSolicitada(const mdb2sql::PaginaDados& pagina);
 
+    protected:
+        bool event(QEvent* evento) override;
+
     private:
+        struct SnapshotEtapa {
+            QList<EtapaPesquisaTermos> etapas;
+            QString tabelaRestrita;
+            ResultadoPesquisaTermos resultado;
+            qint64 duracaoMs = 0;
+        };
+
+        [[nodiscard]] OpcoesTermos lerOpcoesAtuais() const;
+        void aplicarOpcoesNosControles(const OpcoesTermos& op);
+        void definirAlvoNoResultado(bool noResultado);
+        void aoAlvoAlterado(bool noResultado);
+        void sincronizarBarraEtapas();
+        void atualizarContagemTermos();
+        void atualizarEstadoBotoes();
+        void atualizarEstiloSegmentado();
+
         void iniciarPesquisa();
+        void voltarEtapa();
+        void editarEtapa(int indice);
+        void removerEtapa(int indice);
+        void dispararEtapas(const QList<EtapaPesquisaTermos>& etapas, const QString& restrita);
+
+        void reconstruirListaTabelas(const QString& preservarTabela = {});
         void aoTabelaResultadoSelecionada(int linha);
+        void aoMarcasModeloAlteradas();
+        void alternarMarcaLinhaAtual();
+        void desmarcarTodas();
+        void copiarDadosResultado();
+        void solicitarExportacaoCsv();
+        [[nodiscard]] const ResultadoTabelaTermos* tabelaResultadoAtual() const;
 
+        bool bancoAberto_ = false;
         QString tabelaAtual_;
+        QString tabelaRestritaAtiva_;
+        QString textoSincronizadoEtapa1_;
+        QList<EtapaPesquisaTermos> etapasAtivas_;
+        QList<SnapshotEtapa> historico_;
         ResultadoPesquisaTermos ultimoResultado_;
+        qint64 ultimaDuracaoMs_ = 0;
 
-        QPlainTextEdit* caixaTermos_ = nullptr;
+        QHash<QString, QSet<qint64>> marcasPorTabela_;
+        std::optional<EscolhaMarcadas> escolhaMarcadasTeste_;
+        int contadorPerguntasMarcadas_ = 0;
+
+        QWidget* quadroSegmentado_ = nullptr;
+        QButtonGroup* grupoAlvo_ = nullptr;
+        QPushButton* botaoAlvoNova_ = nullptr;
+        QPushButton* botaoAlvoResultado_ = nullptr;
         QComboBox* seletorModo_ = nullptr;
         QComboBox* seletorEscopo_ = nullptr;
         QCheckBox* checkIgnorarVazias_ = nullptr;
         QCheckBox* checkIgnorarTraco_ = nullptr;
+        QPushButton* botaoLimpar_ = nullptr;
+        QPushButton* botaoVoltar_ = nullptr;
         QPushButton* botaoPesquisar_ = nullptr;
-        QPushButton* botaoExportarCsv_ = nullptr;
+
+        QSplitter* divisorVertical_ = nullptr;
+        QLabel* rotuloContagemTermos_ = nullptr;
+        EditorTermosComEtapas* caixaTermos_ = nullptr;
+
         QLabel* resumo_ = nullptr;
-        QLabel* rotuloNaoEncontrados_ = nullptr;
+        QCheckBox* checkSoMarcadas_ = nullptr;
+        QPushButton* botaoDesmarcarTodas_ = nullptr;
+        QPushButton* botaoCopiarDados_ = nullptr;
+        QPushButton* botaoExportarCsv_ = nullptr;
+        QSplitter* divisorResultado_ = nullptr;
         QListWidget* listaTabelasHit_ = nullptr;
         QTableView* gradeResultado_ = nullptr;
         ModeloPaginaTabela* modeloResultado_ = nullptr;
+        QSortFilterProxyModel* proxyResultado_ = nullptr;
+
+        QLabel* rotuloTituloNaoEncontrados_ = nullptr;
+        QPlainTextEdit* caixaNaoEncontrados_ = nullptr;
     };
 
 } // namespace mdb2sql

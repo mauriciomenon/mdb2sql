@@ -1,45 +1,16 @@
 // Advanced multi-term search across tables with Unicode accent folding and locale-independent numeric matching.
 #pragma once
 
+#include "dominio/Tipos.h"
 #include "infra/CatalogoSqlite.h"
 
 #include <QList>
-#include <QMetaType>
+#include <QSet>
 #include <QString>
-#include <QStringList>
 
 #include <functional>
 
 namespace mdb2sql {
-
-    struct OpcoesTermos {
-        bool ignorarVazias = true;
-        bool ignorarTraco = true;
-        bool contem = false;
-        int limiteLinhasPorTabela = 5000;
-    };
-
-    struct ListaTermosParseada {
-        QStringList termosOriginais;
-        QStringList chavesNormalizadas;
-        int repetidos = 0;
-    };
-
-    struct ResultadoTabelaTermos {
-        QString tabela;
-        qint64 linhasEncontradas = 0;
-        PaginaDados pagina;
-        bool truncado = false;
-    };
-
-    struct ResultadoPesquisaTermos {
-        QStringList termosBuscados;
-        QStringList naoEncontrados;
-        QList<ResultadoTabelaTermos> tabelas;
-        QStringList avisos;
-        int repetidos = 0;
-        bool cancelado = false;
-    };
 
     // Unicode accent folding + lowercasing (e.g. "Tensão" -> "tensao").
     [[nodiscard]] QString normalizarTexto(const QString& texto);
@@ -51,13 +22,18 @@ namespace mdb2sql {
     [[nodiscard]] ListaTermosParseada parsearListaTermos(const QString& texto,
                                                          const OpcoesTermos& opcoes = {});
 
-    // Runs term search across all tables (or one restricted table), isolating broken views as warnings.
+    // Runs stacked multi-step term search (step k filters rows surviving steps 0..k-1).
+    [[nodiscard]] ResultadoPesquisaTermos pesquisarEtapasTermos(
+        CatalogoSqlite& catalogo, const QList<EtapaPesquisaTermos>& etapas,
+        const QString& tabelaRestrita = {}, const std::function<bool()>& cancelado = {});
+
+    // Runs single-step term search across all tables (or one restricted table).
     [[nodiscard]] ResultadoPesquisaTermos pesquisarTermos(
         CatalogoSqlite& catalogo, const QString& textoTermos, const OpcoesTermos& opcoes,
         const QString& tabelaRestrita = {}, const std::function<bool()>& cancelado = {});
 
-} // namespace mdb2sql
+    // Returns a copy of pagina keeping only rows whose row key belongs to marcas.
+    [[nodiscard]] PaginaDados filtrarPaginaMarcada(const PaginaDados& pagina,
+                                                   const QSet<qint64>& marcas);
 
-Q_DECLARE_METATYPE(mdb2sql::OpcoesTermos)
-Q_DECLARE_METATYPE(mdb2sql::ResultadoTabelaTermos)
-Q_DECLARE_METATYPE(mdb2sql::ResultadoPesquisaTermos)
+} // namespace mdb2sql

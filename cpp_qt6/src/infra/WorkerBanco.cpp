@@ -23,6 +23,9 @@ namespace mdb2sql {
                 qRegisterMetaType<mdb2sql::PaginaDados>("mdb2sql::PaginaDados");
                 qRegisterMetaType<mdb2sql::ResultadoContagem>("mdb2sql::ResultadoContagem");
                 qRegisterMetaType<mdb2sql::OpcoesTermos>("mdb2sql::OpcoesTermos");
+                qRegisterMetaType<mdb2sql::EtapaPesquisaTermos>("mdb2sql::EtapaPesquisaTermos");
+                qRegisterMetaType<QList<mdb2sql::EtapaPesquisaTermos>>(
+                    "QList<mdb2sql::EtapaPesquisaTermos>");
                 qRegisterMetaType<mdb2sql::ResultadoTabelaTermos>("mdb2sql::ResultadoTabelaTermos");
                 qRegisterMetaType<mdb2sql::ResultadoPesquisaTermos>(
                     "mdb2sql::ResultadoPesquisaTermos");
@@ -221,9 +224,9 @@ namespace mdb2sql {
         emit sqlExecutado(geracaoBanco, geracaoSql, *res, ms);
     }
 
-    void WorkerBanco::pesquisarTermos(quint64 geracaoBanco, quint64 geracaoTermos,
-                                      const QString& texto, const OpcoesTermos& opcoes,
-                                      const QString& tabelaRestrita) {
+    void WorkerBanco::pesquisarEtapasTermos(quint64 geracaoBanco, quint64 geracaoTermos,
+                                            const QList<EtapaPesquisaTermos>& etapas,
+                                            const QString& tabelaRestrita) {
         if (geracaoBanco != geracaoBanco_->load(std::memory_order_acquire) ||
             geracaoTermos != geracaoTermos_->load(std::memory_order_acquire)) {
             return;
@@ -235,12 +238,18 @@ namespace mdb2sql {
                    geracaoTermos != geracaoTermos_->load(std::memory_order_acquire);
         };
         const ResultadoPesquisaTermos res =
-            mdb2sql::pesquisarTermos(catalogo_, texto, opcoes, tabelaRestrita, cancelCheck);
+            mdb2sql::pesquisarEtapasTermos(catalogo_, etapas, tabelaRestrita, cancelCheck);
         const qint64 ms = cronometro.elapsed();
         if (res.cancelado || cancelCheck()) {
             return;
         }
         emit termosPesquisados(geracaoBanco, geracaoTermos, res, ms);
+    }
+
+    void WorkerBanco::pesquisarTermos(quint64 geracaoBanco, quint64 geracaoTermos,
+                                      const QString& texto, const OpcoesTermos& opcoes,
+                                      const QString& tabelaRestrita) {
+        pesquisarEtapasTermos(geracaoBanco, geracaoTermos, {{texto, opcoes}}, tabelaRestrita);
     }
 
     void WorkerBanco::exportarTabelaCsv(quint64 geracaoBanco, const ConsultaPagina& consulta,
@@ -463,17 +472,22 @@ namespace mdb2sql {
         return genSql;
     }
 
-    quint64 ControladorBanco::pesquisarTermos(const QString& texto, const OpcoesTermos& opcoes,
-                                              const QString& tabelaRestrita) {
+    quint64 ControladorBanco::pesquisarEtapasTermos(const QList<EtapaPesquisaTermos>& etapas,
+                                                    const QString& tabelaRestrita) {
         const quint64 genBanco = geracaoBanco_.load(std::memory_order_acquire);
         const quint64 genTermos = geracaoTermos_.fetch_add(1, std::memory_order_acq_rel) + 1;
         QMetaObject::invokeMethod(
             worker_,
-            [w = worker_, genBanco, genTermos, texto, opcoes, tabelaRestrita] {
-                w->pesquisarTermos(genBanco, genTermos, texto, opcoes, tabelaRestrita);
+            [w = worker_, genBanco, genTermos, etapas, tabelaRestrita] {
+                w->pesquisarEtapasTermos(genBanco, genTermos, etapas, tabelaRestrita);
             },
             Qt::QueuedConnection);
         return genTermos;
+    }
+
+    quint64 ControladorBanco::pesquisarTermos(const QString& texto, const OpcoesTermos& opcoes,
+                                              const QString& tabelaRestrita) {
+        return pesquisarEtapasTermos({{texto, opcoes}}, tabelaRestrita);
     }
 
     void ControladorBanco::exportarTabelaCsv(const ConsultaPagina& consulta,

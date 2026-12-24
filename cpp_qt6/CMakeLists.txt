@@ -31,6 +31,19 @@ endif()
 
 qt_standard_project_setup(REQUIRES 6.6)
 
+# Domain: engine-neutral DTOs, interfaces, cancellation token, SQL validator, formatting (Qt6::Core only).
+add_library(
+  mdb2sql_dominio STATIC
+  src/dominio/Tipos.h
+  src/dominio/TokenCancelamento.h
+  src/dominio/Interfaces.h
+  src/dominio/Formatacao.h
+  src/dominio/Formatacao.cpp
+  src/dominio/ValidadorSql.h
+  src/dominio/ValidadorSql.cpp)
+target_include_directories(mdb2sql_dominio PUBLIC src)
+target_link_libraries(mdb2sql_dominio PUBLIC Qt6::Core)
+
 # Infra: SQLite through Qt SQL, Access converter, term search, exporter, worker thread (zero Widgets).
 add_library(
   mdb2sql_infra STATIC
@@ -45,9 +58,9 @@ add_library(
   src/infra/WorkerBanco.h
   src/infra/WorkerBanco.cpp)
 target_include_directories(mdb2sql_infra PUBLIC src)
-target_link_libraries(mdb2sql_infra PUBLIC Qt6::Core Qt6::Sql)
+target_link_libraries(mdb2sql_infra PUBLIC mdb2sql_dominio Qt6::Core Qt6::Sql)
 
-# Models: QAbstractTableModel implementations, zero Widgets dependency (testable guiless).
+# Models: QAbstractTableModel implementations, Qt6::Core + domain only (zero infra, zero Sql, zero Widgets).
 add_library(
   mdb2sql_modelos STATIC
   src/modelos/ModeloPaginaTabela.h
@@ -55,7 +68,7 @@ add_library(
   src/modelos/ModeloListaTabelas.h
   src/modelos/ModeloListaTabelas.cpp)
 target_include_directories(mdb2sql_modelos PUBLIC src)
-target_link_libraries(mdb2sql_modelos PUBLIC mdb2sql_infra Qt6::Core)
+target_link_libraries(mdb2sql_modelos PUBLIC mdb2sql_dominio Qt6::Core)
 
 qt_add_executable(
   mdb2sql_cpp_qt6 WIN32
@@ -67,7 +80,7 @@ qt_add_executable(
   src/ui/PainelPesquisaAvancada.cpp
   src/ui/JanelaPrincipal.h
   src/ui/JanelaPrincipal.cpp)
-target_link_libraries(mdb2sql_cpp_qt6 PRIVATE mdb2sql_modelos Qt6::Widgets)
+target_link_libraries(mdb2sql_cpp_qt6 PRIVATE mdb2sql_modelos mdb2sql_infra Qt6::Widgets)
 
 # Access support needs mdbtools (mdb-schema + mdb-export). The binaries are copied to
 # <exe dir>/mdbtools, where ConversorAccess looks first; no local path is embedded in the binary.
@@ -118,4 +131,15 @@ if(MDB2SQL_BUILD_TESTS)
   target_link_libraries(mdb2sql_termos_tests PRIVATE mdb2sql_infra Qt6::Test)
   add_test(NAME mdb2sql_termos_tests COMMAND mdb2sql_termos_tests)
   set_tests_properties(mdb2sql_termos_tests PROPERTIES LABELS "infra" TIMEOUT 60)
+
+  add_executable(
+    mdb2sql_ui_termos_tests
+    tests/PainelPesquisaAvancadaTests.cpp
+    src/ui/Tema.h
+    src/ui/PainelPesquisaAvancada.h
+    src/ui/PainelPesquisaAvancada.cpp)
+  target_link_libraries(mdb2sql_ui_termos_tests PRIVATE mdb2sql_modelos mdb2sql_infra Qt6::Widgets
+                                                        Qt6::Test)
+  add_test(NAME mdb2sql_ui_termos_tests COMMAND mdb2sql_ui_termos_tests)
+  set_tests_properties(mdb2sql_ui_termos_tests PROPERTIES LABELS "ui" TIMEOUT 60)
 endif()

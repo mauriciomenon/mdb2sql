@@ -2,6 +2,8 @@
 // (mdb-schema + mdb-export -D/-T "%Y-%m-%d %H:%M:%S" -b hex), with cooperative cancellation.
 #pragma once
 
+#include "dominio/Tipos.h"
+
 #include <QList>
 #include <QString>
 #include <QVariant>
@@ -23,13 +25,6 @@ namespace mdb2sql {
     struct CampoCsvMdb {
         QString texto;
         bool entreAspas = false;
-    };
-
-    struct ResultadoConversaoAccess {
-        bool ok = false;
-        bool cancelado = false;
-        int tabelasConvertidas = 0;
-        QString erro;
     };
 
     [[nodiscard]] bool ehArquivoAccess(const QString& caminho);

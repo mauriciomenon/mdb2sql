@@ -1,0 +1,26 @@
+// Pure domain formatting and SQL identifier quoting helpers (Qt6::Core only).
+#pragma once
+
+#include <QString>
+#include <QVariant>
+
+namespace mdb2sql {
+
+    // True when a declared column type represents numeric values (token-based; excludes POINT/INTERVAL).
+    [[nodiscard]] bool ehTipoNumerico(const QString& tipoDeclarado);
+
+    // Formats a non-null, non-BLOB scalar QVariant (compact formatting for integer-valued floats).
+    [[nodiscard]] QString formatarEscalar(const QVariant& valor);
+
+    // Compatibility alias kept for callers/tests referencing the SQLite-era name.
+    [[nodiscard]] inline QString formatarEscalarSqlite(const QVariant& valor) {
+        return formatarEscalar(valor);
+    }
+
+    // Formats an integer with Brazilian Portuguese thousand separators (e.g. 1.234.567).
+    [[nodiscard]] QString formatarNumeroMilhar(qint64 valor);
+
+    // Quotes a SQL identifier with double quotes, doubling any internal double quote.
+    [[nodiscard]] QString citarIdentificadorSql(const QString& identificador);
+
+} // namespace mdb2sql

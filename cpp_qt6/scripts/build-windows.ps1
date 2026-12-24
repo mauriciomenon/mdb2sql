@@ -25,6 +25,13 @@ $env:QT_QPA_PLATFORM = "offscreen"  # tests only; the exe photo script does not 
 Push-Location $root
 try {
     $cmakeArgs = @("--preset", $Preset, "-DCMAKE_PREFIX_PATH=$qt", "-DCMAKE_CXX_COMPILER=$($mingw.FullName)\bin\g++.exe")
+    $cacheFile = Join-Path $root "build\Windows\native\$Preset\CMakeCache.txt"
+    if (Test-Path $cacheFile) {
+        $vkLine = Select-String -Path $cacheFile -Pattern "^Vulkan_INCLUDE_DIR:PATH=(.+)$" | Select-Object -First 1
+        if ($vkLine -and -not (Test-Path $vkLine.Matches[0].Groups[1].Value)) {
+            $cmakeArgs += "--fresh"
+        }
+    }
     if (-not $env:MDB2SQL_NO_SCCACHE) {
         $sccache = Get-Command sccache -ErrorAction Ignore
         if ($sccache) { $cmakeArgs += "-DCMAKE_CXX_COMPILER_LAUNCHER=$($sccache.Source)" }
