@@ -42,7 +42,7 @@ if [ ! -f "$mdb_dir/.sha256-${mdbtools_sha256}" ]; then
     work="$root/.tools/_mdbtools"
     rm -rf -- "$work"
     mkdir -p "$work"
-    curl -fsSL --retry 3 -o "$work/src.tar.gz" \
+    curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$work/src.tar.gz" \
         "https://github.com/mdbtools/mdbtools/releases/download/v${mdbtools_version}/mdbtools-${mdbtools_version}.tar.gz"
     echo "${mdbtools_sha256}  $work/src.tar.gz" | sha256sum -c --quiet - || fail 1 "sha256 do mdbtools nao confere"
     tar -xzf "$work/src.tar.gz" -C "$work"
