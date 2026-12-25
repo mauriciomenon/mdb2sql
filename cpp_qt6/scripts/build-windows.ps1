@@ -32,9 +32,11 @@ try {
             $cmakeArgs += "--fresh"
         }
     }
-    if (-not $env:MDB2SQL_NO_SCCACHE) {
-        $sccache = Get-Command sccache -ErrorAction Ignore
-        if ($sccache) { $cmakeArgs += "-DCMAKE_CXX_COMPILER_LAUNCHER=$($sccache.Source)" }
+    $sccache = if (-not $env:MDB2SQL_NO_SCCACHE) { Get-Command sccache -ErrorAction Ignore } else { $null }
+    if ($sccache) {
+        $cmakeArgs += "-DCMAKE_CXX_COMPILER_LAUNCHER=$($sccache.Source)"
+    } else {
+        $cmakeArgs += "-DCMAKE_CXX_COMPILER_LAUNCHER="
     }
     cmake @cmakeArgs
     if ($LASTEXITCODE) { throw "configure failed" }

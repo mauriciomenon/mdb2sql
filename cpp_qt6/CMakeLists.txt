@@ -98,14 +98,20 @@ target_link_libraries(mdb2sql_cpp_qt6 PRIVATE mdb2sql_modelos mdb2sql_infra Qt6:
 
 # Access support needs mdbtools (mdb-schema + mdb-export). The binaries are copied to
 # <exe dir>/mdbtools, where ConversorAccess looks first; no local path is embedded in the binary.
+if(WIN32)
+  set(_mdb2sql_mdbtools_padrao "${CMAKE_CURRENT_SOURCE_DIR}/../zig_imgui/.tools/mdbtools-1.0.1")
+else()
+  set(_mdb2sql_mdbtools_padrao
+      "${CMAKE_CURRENT_SOURCE_DIR}/../zig_imgui/.tools/mdbtools-1.0.1-linux")
+endif()
 set(MDB2SQL_MDBTOOLS_DIR
-    "${CMAKE_CURRENT_SOURCE_DIR}/../zig_imgui/.tools/mdbtools-1.0.1"
+    "${_mdb2sql_mdbtools_padrao}"
     CACHE PATH "Folder with mdb-schema and mdb-export to copy next to the executable")
 if(EXISTS "${MDB2SQL_MDBTOOLS_DIR}/mdb-export${CMAKE_EXECUTABLE_SUFFIX}")
   add_custom_target(
     mdb2sql_mdbtools ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${MDB2SQL_MDBTOOLS_DIR}"
-            "${CMAKE_CURRENT_BINARY_DIR}/mdbtools"
+            "$<TARGET_FILE_DIR:mdb2sql_cpp_qt6>/mdbtools"
     COMMENT "Copying mdbtools next to the executable")
   add_dependencies(mdb2sql_cpp_qt6 mdb2sql_mdbtools)
 else()

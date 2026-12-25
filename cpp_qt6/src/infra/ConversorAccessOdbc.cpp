@@ -94,7 +94,8 @@ namespace mdb2sql {
                                     : partes.join(QStringLiteral(" | "));
         }
 
-        QString mapearTipoSqlOdbc(SQLSMALLINT dataType, SQLSMALLINT decimalDigits) {
+        QString mapearTipoSqlOdbc(SQLSMALLINT dataType, SQLINTEGER columnSize,
+                                  SQLSMALLINT decimalDigits) {
             switch (dataType) {
                 case SQL_BIT:
                 case SQL_TINYINT:
@@ -109,8 +110,9 @@ namespace mdb2sql {
                     return QStringLiteral("DOUBLE");
                 case SQL_DECIMAL:
                 case SQL_NUMERIC:
-                    return (decimalDigits == 0) ? QStringLiteral("INTEGER")
-                                                : QStringLiteral("TEXT");
+                    return (decimalDigits == 0 && columnSize > 0 && columnSize <= 18)
+                               ? QStringLiteral("INTEGER")
+                               : QStringLiteral("TEXT");
                 case SQL_BINARY:
                 case SQL_VARBINARY:
                 case SQL_LONGVARBINARY:
@@ -213,20 +215,28 @@ namespace mdb2sql {
             if (tipoSqlite == QLatin1StringView("INTEGER")) {
                 SQLBIGINT val = 0;
                 SQLLEN ind = 0;
-                if (retornoOdbcOk(SQLGetData(stmt, col1Based, SQL_C_SBIGINT, &val, sizeof(val),
-                                             &ind))) {
-                    return (ind == SQL_NULL_DATA) ? QVariant()
-                                                  : QVariant(static_cast<qlonglong>(val));
+                const SQLRETURN rc =
+                    SQLGetData(stmt, col1Based, SQL_C_SBIGINT, &val, sizeof(val), &ind);
+                if (!retornoOdbcOk(rc)) {
+                    okOut = false;
+                    return {};
                 }
-            } else if (tipoSqlite == QLatin1StringView("REAL") ||
-                       tipoSqlite == QLatin1StringView("DOUBLE")) {
+                return (ind == SQL_NULL_DATA) ? QVariant()
+                                              : QVariant(static_cast<qlonglong>(val));
+            }
+            if (tipoSqlite == QLatin1StringView("REAL") ||
+                tipoSqlite == QLatin1StringView("DOUBLE")) {
                 double val = 0.0;
                 SQLLEN ind = 0;
-                if (retornoOdbcOk(SQLGetData(stmt, col1Based, SQL_C_DOUBLE, &val, sizeof(val),
-                                             &ind))) {
-                    return (ind == SQL_NULL_DATA) ? QVariant() : QVariant(val);
+                const SQLRETURN rc =
+                    SQLGetData(stmt, col1Based, SQL_C_DOUBLE, &val, sizeof(val), &ind);
+                if (!retornoOdbcOk(rc)) {
+                    okOut = false;
+                    return {};
                 }
-            } else if (tipoSqlite == QLatin1StringView("BLOB")) {
+                return (ind == SQL_NULL_DATA) ? QVariant() : QVariant(val);
+            }
+            if (tipoSqlite == QLatin1StringView("BLOB")) {
                 bool nulo = false;
                 const QByteArray bytes = lerBlobColunaOdbc(stmt, col1Based, nulo, okOut);
                 return (!okOut || nulo) ? QVariant() : QVariant(bytes);
@@ -453,6 +463,13 @@ namespace mdb2sql {
                     fecharOdbc();
                     return res;
                 }
+                SQLINTEGER colSize = 0;
+                SQLLEN indSize = 0;
+                if (retornoOdbcOk(SQLGetData(stmtCols, 7, SQL_C_SLONG, &colSize, sizeof(colSize),
+                                             &indSize)) &&
+                    indSize == SQL_NULL_DATA) {
+                    colSize = 0;
+                }
                 SQLSMALLINT decDigits = -1;
                 SQLLEN indDec = 0;
                 if (retornoOdbcOk(SQLGetData(stmtCols, 9, SQL_C_SSHORT, &decDigits,
@@ -461,7 +478,8 @@ namespace mdb2sql {
                     decDigits = -1;
                 }
                 if (!nulo && !nomeCol.isEmpty()) {
-                    infoTab.colunas.append({nomeCol, mapearTipoSqlOdbc(dataType, decDigits)});
+                    infoTab.colunas.append(
+                        {nomeCol, mapearTipoSqlOdbc(dataType, colSize, decDigits)});
                 }
             }
             SQLFreeHandle(SQL_HANDLE_STMT, stmtCols);

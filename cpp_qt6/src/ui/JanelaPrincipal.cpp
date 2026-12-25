@@ -58,6 +58,64 @@ namespace mdb2sql {
             return QLocale(QLocale::Portuguese, QLocale::Brazil).toString(valor);
         }
 
+        bool mesmoArquivoUi(const QString& a, const QString& b) {
+            if (a.isEmpty() || b.isEmpty()) {
+                return false;
+            }
+            const QFileInfo ia(a);
+            const QFileInfo ib(b);
+            const QString ca = ia.canonicalFilePath().isEmpty() ? ia.absoluteFilePath()
+                                                                : ia.canonicalFilePath();
+            const QString cb = ib.canonicalFilePath().isEmpty() ? ib.absoluteFilePath()
+                                                                : ib.canonicalFilePath();
+#ifdef Q_OS_WIN
+            return ca.compare(cb, Qt::CaseInsensitive) == 0;
+#else
+            return ca == cb;
+#endif
+        }
+
+        QString normalizarDestinoPorFiltro(QString destino, const QString& filtro) {
+            if (destino.isEmpty()) {
+                return destino;
+            }
+            QString extAlvo;
+            if (filtro.startsWith(QLatin1StringView("Excel"), Qt::CaseInsensitive)) {
+                extAlvo = QStringLiteral("xlsx");
+            } else if (filtro.startsWith(QLatin1StringView("DuckDB"), Qt::CaseInsensitive)) {
+                extAlvo = QStringLiteral("duckdb");
+            } else if (filtro.startsWith(QLatin1StringView("SQLite"), Qt::CaseInsensitive)) {
+                extAlvo = QStringLiteral("sqlite");
+            } else if (filtro.startsWith(QLatin1StringView("CSV"), Qt::CaseInsensitive)) {
+                extAlvo = QStringLiteral("csv");
+            }
+            if (extAlvo.isEmpty()) {
+                return destino;
+            }
+            const QString extAtual = QFileInfo(destino).suffix().toLower();
+            const bool ehSqliteValido =
+                (extAlvo == QLatin1StringView("sqlite") &&
+                 (extAtual == QLatin1StringView("sqlite") || extAtual == QLatin1StringView("db")));
+            const bool ehDuckValido =
+                (extAlvo == QLatin1StringView("duckdb") &&
+                 (extAtual == QLatin1StringView("duckdb") || extAtual == QLatin1StringView("ddb")));
+            if (extAtual == extAlvo || ehSqliteValido || ehDuckValido) {
+                return destino;
+            }
+            if (extAtual.isEmpty()) {
+                return destino + QLatin1Char('.') + extAlvo;
+            }
+            static const QStringList kSufixosExport = {
+                QStringLiteral("csv"),    QStringLiteral("xlsx"),   QStringLiteral("duckdb"),
+                QStringLiteral("ddb"),    QStringLiteral("sqlite"), QStringLiteral("db"),
+            };
+            if (kSufixosExport.contains(extAtual)) {
+                destino.chop(extAtual.size());
+                return destino + extAlvo;
+            }
+            return destino + QLatin1Char('.') + extAlvo;
+        }
+
         QString rotuloFormatoDestino(const QString& destino) {
             const QFileInfo info(destino);
             if (info.isDir()) {
@@ -571,6 +629,8 @@ namespace mdb2sql {
                 [this](const QList<EtapaPesquisaTermos>& etapas, const QString& tabelaRestrita) {
                     controlador_.pesquisarEtapasTermos(etapas, tabelaRestrita);
                 });
+        connect(painelTermos_, &PainelPesquisaAvancada::pesquisaCancelada, this,
+                [this] { controlador_.cancelarPesquisaTermos(); });
         connect(painelTermos_, &PainelPesquisaAvancada::exportacaoCsvSolicitada, this,
                 &JanelaPrincipal::exportarTermosCsv);
 
@@ -680,9 +740,12 @@ namespace mdb2sql {
         }
         const QFileInfo info(caminhoAtual_);
         const QString sugerido = info.completeBaseName() + QStringLiteral(".sqlite");
-        const QString destino = QFileDialog::getSaveFileName(
-            this, QStringLiteral("Salvar como SQLite"), sugerido,
-            QStringLiteral("SQLite (*.sqlite *.db);;Todos os arquivos (*)"));
+        QString filtroEscolhido;
+        const QString destino = normalizarDestinoPorFiltro(
+            QFileDialog::getSaveFileName(
+                this, QStringLiteral("Salvar como SQLite"), sugerido,
+                QStringLiteral("SQLite (*.sqlite *.db);;Todos os arquivos (*)"), &filtroEscolhido),
+            filtroEscolhido);
         if (destino.isEmpty()) {
             return false;
         }
@@ -780,12 +843,16 @@ namespace mdb2sql {
         }
         const QFileInfo info(caminhoAtual_);
         const QString sugerido = info.completeBaseName() + QStringLiteral(".sqlite");
-        const QString destino = QFileDialog::getSaveFileName(
-            this, QStringLiteral("Salvar banco como"), sugerido,
-            QStringLiteral("SQLite (*.sqlite *.db);;"
-                           "DuckDB (*.duckdb);;"
-                           "Excel (*.xlsx);;"
-                           "Todos os arquivos (*)"));
+        QString filtroEscolhido;
+        const QString destino = normalizarDestinoPorFiltro(
+            QFileDialog::getSaveFileName(
+                this, QStringLiteral("Salvar banco como"), sugerido,
+                QStringLiteral("SQLite (*.sqlite *.db);;"
+                               "DuckDB (*.duckdb);;"
+                               "Excel (*.xlsx);;"
+                               "Todos os arquivos (*)"),
+                &filtroEscolhido),
+            filtroEscolhido);
         if (destino.isEmpty()) {
             return;
         }
@@ -802,13 +869,17 @@ namespace mdb2sql {
             return;
         }
         const QString sugerido = tabelaAtual_ + QStringLiteral(".csv");
-        const QString destino = QFileDialog::getSaveFileName(
-            this, QStringLiteral("Exportar tabela atual"), sugerido,
-            QStringLiteral("CSV (*.csv);;"
-                           "Excel (*.xlsx);;"
-                           "DuckDB (*.duckdb);;"
-                           "SQLite (*.sqlite *.db);;"
-                           "Todos os arquivos (*)"));
+        QString filtroEscolhido;
+        const QString destino = normalizarDestinoPorFiltro(
+            QFileDialog::getSaveFileName(
+                this, QStringLiteral("Exportar tabela atual"), sugerido,
+                QStringLiteral("CSV (*.csv);;"
+                               "Excel (*.xlsx);;"
+                               "DuckDB (*.duckdb);;"
+                               "SQLite (*.sqlite *.db);;"
+                               "Todos os arquivos (*)"),
+                &filtroEscolhido),
+            filtroEscolhido);
         if (destino.isEmpty()) {
             return;
         }
@@ -827,13 +898,17 @@ namespace mdb2sql {
                 QStringLiteral("Exportar resultado SQL completo"))) {
             return;
         }
-        const QString destino = QFileDialog::getSaveFileName(
-            this, QStringLiteral("Exportar resultado SQL"), QStringLiteral("consulta.csv"),
-            QStringLiteral("CSV (*.csv);;"
-                           "Excel (*.xlsx);;"
-                           "DuckDB (*.duckdb);;"
-                           "SQLite (*.sqlite *.db);;"
-                           "Todos os arquivos (*)"));
+        QString filtroEscolhido;
+        const QString destino = normalizarDestinoPorFiltro(
+            QFileDialog::getSaveFileName(
+                this, QStringLiteral("Exportar resultado SQL"), QStringLiteral("consulta.csv"),
+                QStringLiteral("CSV (*.csv);;"
+                               "Excel (*.xlsx);;"
+                               "DuckDB (*.duckdb);;"
+                               "SQLite (*.sqlite *.db);;"
+                               "Todos os arquivos (*)"),
+                &filtroEscolhido),
+            filtroEscolhido);
         if (destino.isEmpty()) {
             return;
         }
@@ -915,14 +990,18 @@ namespace mdb2sql {
         }
         const QString base =
             pagina.tabela.isEmpty() ? QStringLiteral("pesquisa_termos") : pagina.tabela;
-        const QString destino = QFileDialog::getSaveFileName(
-            this, QStringLiteral("Exportar Pesquisa Avançada"),
-            base + QStringLiteral("_termos.csv"),
-            QStringLiteral("CSV (*.csv);;"
-                           "Excel (*.xlsx);;"
-                           "DuckDB (*.duckdb);;"
-                           "SQLite (*.sqlite *.db);;"
-                           "Todos os arquivos (*)"));
+        QString filtroEscolhido;
+        const QString destino = normalizarDestinoPorFiltro(
+            QFileDialog::getSaveFileName(
+                this, QStringLiteral("Exportar Pesquisa Avançada"),
+                base + QStringLiteral("_termos.csv"),
+                QStringLiteral("CSV (*.csv);;"
+                               "Excel (*.xlsx);;"
+                               "DuckDB (*.duckdb);;"
+                               "SQLite (*.sqlite *.db);;"
+                               "Todos os arquivos (*)"),
+                &filtroEscolhido),
+            filtroEscolhido);
         if (destino.isEmpty()) {
             return;
         }
@@ -971,6 +1050,7 @@ namespace mdb2sql {
 
     void JanelaPrincipal::aoBancoAberto(const QString& caminho,
                                         const QList<EntradaCatalogo>& entradas) {
+        const bool mesmoBanco = mesmoArquivoUi(caminhoAtual_, caminho);
         caminhoAtual_ = caminho;
         tabelaAtual_.clear();
         colunaOrdem_.clear();
@@ -981,6 +1061,14 @@ namespace mdb2sql {
         modeloDados_->limpar();
         modeloSchema_->limpar();
         modeloSql_->limpar();
+        if (!mesmoBanco) {
+            filtroTabelas_->clear();
+            buscaDados_->blockSignals(true);
+            buscaDados_->clear();
+            buscaDados_->blockSignals(false);
+            timerBusca_->stop();
+        }
+        painelTermos_->limpar();
         painelTermos_->definirBancoAberto(true);
         painelTermos_->definirTabelaAtual({});
         rodapeDados_->clear();

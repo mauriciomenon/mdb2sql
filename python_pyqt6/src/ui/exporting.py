@@ -58,9 +58,9 @@ class Exporting:
         for action in (*self.export_terms_actions, self.copy_hits_action):
             action.setEnabled(report)
         if hasattr(self, "terms_mark_action"):
-            has_term_rows = report and self.terms_model.rowCount() > 0
-            self.terms_mark_action.setEnabled(has_term_rows)
-            self.terms_unmark_all_action.setEnabled(bool(self.terms_marks.get(self._term_table())))
+            idle = not getattr(self, "terms_loading", "")
+            self.terms_mark_action.setEnabled(report and idle and self.terms_model.rowCount() > 0)
+            self.terms_unmark_all_action.setEnabled(idle and bool(self.terms_marks.get(self._term_table())))
         for name in ("terms_export_button", "terms_copy_rows_button", "terms_save_button"):
             if hasattr(self, name):  # acoes do resultado da Pesquisa Avancada: so com resultado
                 getattr(self, name).setEnabled(report)

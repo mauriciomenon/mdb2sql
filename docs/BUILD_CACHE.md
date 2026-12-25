@@ -8,9 +8,9 @@ Keep build directories and compiler caches intact between edits, test runs, and 
 
 - **Rust (`rust_tauri_svelte`)**: keep `target/` and use `sccache` (`RUSTC_WRAPPER`) plus `lld-link` on Windows (enabled automatically by `rust_tauri_svelte/scripts/env_w11.ps1` when installed; opt out with `MDB2SQL_NO_SCCACHE=1` or `MDB2SQL_NO_LLD=1`). Avoid running `clean.ps1` between local edits; for local package checks, pass `-NoClean` to `build_w11_amd64.ps1`.
 - **C++ / Qt 6 (`cpp_qt6`)**: keep `build/<OS>/native/<preset>/` (Ninja incremental builds + `compile_commands.json`) and use `sccache` via `CMAKE_CXX_COMPILER_LAUNCHER` when available.
-- **Go (`go_wails_react`)**: keep `GOCACHE`; use `go test -short ./...` during tight edit loops (skips only large 500k-row / multi-reader Access conversion tests) and run the full `go test ./...` before opening or merging a PR.
-- **Zig (`zig_imgui`)**: keep `.zig-cache/` and run `& $zig build test` without competing heavy compilers.
-- **Python (`python_pyqt6`)**: keep `.venv/` and `.pytest_cache/`; run targeted `pytest tests/<file>.py` during edits and full `pytest` before PR.
+- **Go (`go_wails_react`)**: keep `GOCACHE`; use `go test -short ./...` during tight edit loops (skips large 500k-row, multi-reader, and real-database Access conversion tests) and run the full `go test ./...` before opening or merging a PR.
+- **Zig (`zig_imgui`)**: keep `.zig-cache/`; after `. scripts\env_w11.ps1`, run `& $zig build test` (or `zig build test` when `zig` is on `PATH`) without competing heavy compilers.
+- **Python (`python_pyqt6`)**: keep `.venv/` and `.pytest_cache/`; run targeted `uv run pytest tests/<file>.py` during edits and full `uv run pytest` before PR.
 
 ## 2. When a clean build IS mandatory
 

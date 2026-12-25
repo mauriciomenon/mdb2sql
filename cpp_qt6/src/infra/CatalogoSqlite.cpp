@@ -315,6 +315,10 @@ namespace mdb2sql {
             }
             pagina.linhas.append(std::move(linha));
         }
+        if (qDados.lastError().isValid()) {
+            erro_ = resumirErroMotor(qDados.lastError().text());
+            return std::nullopt;
+        }
         return pagina;
     }
 

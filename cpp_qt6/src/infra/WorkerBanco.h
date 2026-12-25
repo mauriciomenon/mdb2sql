@@ -23,6 +23,8 @@ namespace mdb2sql {
     public:
         WorkerBanco(const std::atomic<quint64>* geracaoBanco,
                     const std::atomic<quint64>* geracaoPagina,
+                    const std::atomic<quint64>* geracaoEsquema,
+                    const std::atomic<quint64>* geracaoSql,
                     const std::atomic<quint64>* geracaoTermos);
         ~WorkerBanco() override;
 
@@ -97,10 +99,15 @@ namespace mdb2sql {
         [[nodiscard]] bool gravarBancoPorExtensao(quint64 geracaoBanco, const QString& destino,
                                                   const TokenCancelamento& token, QString* erroOut);
 
+        [[nodiscard]] bool destinoConflitaComOrigem(const QString& destino) const;
+
         std::unique_ptr<IMotorBanco> motor_;
+        QString caminhoOriginal_;
         QString temporarioAtivo_;
         const std::atomic<quint64>* geracaoBanco_ = nullptr;
         const std::atomic<quint64>* geracaoPagina_ = nullptr;
+        const std::atomic<quint64>* geracaoEsquema_ = nullptr;
+        const std::atomic<quint64>* geracaoSql_ = nullptr;
         const std::atomic<quint64>* geracaoTermos_ = nullptr;
     };
 
@@ -131,6 +138,7 @@ namespace mdb2sql {
         void exportarBancoPastaCsv(const QString& pastaDestino);
         void salvarCopiaSqlite(const QString& destino);
         void cancelarExportacao();
+        void cancelarPesquisaTermos();
 
         [[nodiscard]] quint64 geracaoBancoAtual() const;
         [[nodiscard]] QThread* threadWorker() const;

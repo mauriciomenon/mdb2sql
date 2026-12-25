@@ -443,6 +443,13 @@ namespace mdb2sql {
             return false;
         }
 
+        if (token.cancelado()) {
+            if (erroOut) {
+                *erroOut = QStringLiteral("Exportacao cancelada.");
+            }
+            return false;
+        }
+
         int parte = 1;
         bool escreveuAlguma = false;
         bool temPendente = cursor.proximo();

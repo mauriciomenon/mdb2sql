@@ -68,6 +68,20 @@ namespace mdb2sql {
 #ifdef Q_OS_WIN
             proc.setCreateProcessArgumentsModifier(
                 [](QProcess::CreateProcessArguments* cpa) { cpa->flags |= CREATE_NO_WINDOW; });
+#else
+            const QString dirFerramenta = QFileInfo(programa).absolutePath();
+            if (!dirFerramenta.isEmpty()) {
+                QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+#ifdef Q_OS_MACOS
+                const QString varLib = QStringLiteral("DYLD_LIBRARY_PATH");
+#else
+                const QString varLib = QStringLiteral("LD_LIBRARY_PATH");
+#endif
+                const QString atual = env.value(varLib);
+                env.insert(varLib, atual.isEmpty() ? dirFerramenta
+                                                   : dirFerramenta + QLatin1Char(':') + atual);
+                proc.setProcessEnvironment(env);
+            }
 #endif
             proc.start(QIODevice::ReadOnly);
             if (!proc.waitForStarted(5000)) {
@@ -108,9 +122,10 @@ namespace mdb2sql {
 
     QString mapearTipoAccessParaSqlite(const QString& tipoAccess) {
         const QString t = tipoAccess.trimmed().toUpper();
-        if (t.startsWith(QStringLiteral("LONG INTEGER")) ||
+        if (t.startsWith(QStringLiteral("BIG INTEGER")) ||
+            t.startsWith(QStringLiteral("LONG INTEGER")) ||
             t.startsWith(QStringLiteral("INTEGER")) || t.startsWith(QStringLiteral("BYTE")) ||
-            t.startsWith(QStringLiteral("BOOLEAN")) || t.startsWith(QStringLiteral("REPLICATION"))) {
+            t.startsWith(QStringLiteral("BOOLEAN"))) {
             return QStringLiteral("INTEGER");
         }
         if (t.startsWith(QStringLiteral("DOUBLE")) || t.startsWith(QStringLiteral("SINGLE")) ||
@@ -118,10 +133,17 @@ namespace mdb2sql {
             return QStringLiteral("REAL");
         }
         if (t.startsWith(QStringLiteral("NUMERIC")) || t.startsWith(QStringLiteral("DECIMAL"))) {
-            static const QRegularExpression reEscala(QStringLiteral(R"(\(\s*\d+\s*,\s*(\d+)\s*\))"));
-            const QRegularExpressionMatch m = reEscala.match(t);
-            if (m.hasMatch() && m.captured(1).toInt() == 0) {
-                return QStringLiteral("INTEGER");
+            static const QRegularExpression rePrecEscala(
+                QStringLiteral(R"(\(\s*(\d+)\s*,\s*(\d+)\s*\))"));
+            const QRegularExpressionMatch m = rePrecEscala.match(t);
+            if (m.hasMatch()) {
+                const int prec = m.captured(1).toInt();
+                const int escala = m.captured(2).toInt();
+                if (escala == 0) {
+                    return (prec > 0 && prec <= 18) ? QStringLiteral("INTEGER")
+                                                    : QStringLiteral("TEXT");
+                }
+                return QStringLiteral("REAL");
             }
             return QStringLiteral("REAL");
         }

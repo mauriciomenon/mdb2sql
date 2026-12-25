@@ -219,7 +219,8 @@ namespace mdb2sql {
             if (texto.isEmpty()) {
                 return {};
             }
-            return truncarTexto(texto, limiteTooltip);
+            const QString truncado = truncarTexto(texto, limiteTooltip);
+            return truncado.toHtmlEscaped();
         }
         if (role == Qt::TextAlignmentRole) {
             const bool num = (c < static_cast<int>(pagina_.ehNumerica.size()) &&

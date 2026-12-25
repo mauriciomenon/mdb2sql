@@ -701,6 +701,7 @@ namespace mdb2sql {
     }
 
     void PainelPesquisaAvancada::limpar() {
+        emit pesquisaCancelada();
         etapasAtivas_.clear();
         historico_.clear();
         textoSincronizadoEtapa1_.clear();
@@ -796,6 +797,7 @@ namespace mdb2sql {
 
         definirAlvoNoResultado(true);
         if (!historico_.isEmpty()) {
+            emit pesquisaCancelada();
             const SnapshotEtapa anterior = historico_.takeLast();
             etapasAtivas_ = anterior.etapas;
             tabelaRestritaAtiva_ = anterior.tabelaRestrita;
@@ -819,6 +821,7 @@ namespace mdb2sql {
         caixaTermos_->setPlainText(alvo.texto);
 
         if (etapasAtivas_.isEmpty()) {
+            emit pesquisaCancelada();
             definirAlvoNoResultado(false);
             textoSincronizadoEtapa1_.clear();
             ultimoResultado_ = ResultadoPesquisaTermos{};

@@ -158,8 +158,22 @@ namespace mdb2sql {
         return leituras;
     }
 
+    namespace {
+
+        QString chaveDedupeTermo(const QString& original, const QString& normalizado) {
+            if (!normalizado.isEmpty()) {
+                return normalizado;
+            }
+            return original.isEmpty() ? QStringLiteral("\0vazio") : original;
+        }
+
+    } // namespace
+
     ListaTermosParseada parsearListaTermos(const QString& texto, const OpcoesTermos& opcoes) {
         ListaTermosParseada out;
+        if (texto.isEmpty()) {
+            return out;
+        }
         QString normalizado = texto;
         normalizado.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
         normalizado.replace(QLatin1Char('\r'), QLatin1Char('\n'));
@@ -176,11 +190,12 @@ namespace mdb2sql {
                 continue;
             }
             const QString chave = normalizarTexto(limpo);
-            if (vistos.contains(chave)) {
+            const QString dedupe = chaveDedupeTermo(limpo, chave);
+            if (vistos.contains(dedupe)) {
                 ++out.repetidos;
                 continue;
             }
-            vistos.insert(chave);
+            vistos.insert(dedupe);
             out.termosOriginais.append(limpo);
             out.chavesNormalizadas.append(chave);
         }
@@ -196,13 +211,6 @@ namespace mdb2sql {
             QList<QPair<int, QList<double>>> termosNumericos;
             QList<bool> encontrado;
         };
-
-        QString chaveDedupeTermo(const QString& original, const QString& normalizado) {
-            if (!normalizado.isEmpty()) {
-                return normalizado;
-            }
-            return original.isEmpty() ? QStringLiteral("\0vazio") : original;
-        }
 
         EtapaCompilada compilarEtapa(const EtapaPesquisaTermos& etapa) {
             EtapaCompilada comp;

@@ -10,6 +10,7 @@ namespace mdb2sql {
         struct TokenSql {
             QString texto;
             bool simbolo = false;
+            bool citado = false;
         };
 
         void definirMotivo(QString* motivo, const QString& texto) {
@@ -63,16 +64,25 @@ namespace mdb2sql {
                                 QString* motivo) {
             const qsizetype n = sql.size();
             const QChar delim = sql.at(i);
+            const bool ehIdentCitado = (delim == QLatin1Char('"') || delim == QLatin1Char('`'));
             ++i;
+            QString conteudo;
             while (i < n) {
                 if (sql.at(i) == delim) {
                     if (i + 1 < n && sql.at(i + 1) == delim) {
+                        if (ehIdentCitado) {
+                            conteudo.append(delim);
+                        }
                         i += 2;
                         continue;
                     }
                     ++i;
-                    tokens.append({QStringLiteral("<QUOTED>"), false});
+                    tokens.append({ehIdentCitado ? conteudo.toUpper() : QStringLiteral("<QUOTED>"),
+                                   false, true});
                     return true;
+                }
+                if (ehIdentCitado) {
+                    conteudo.append(sql.at(i));
                 }
                 ++i;
             }
@@ -84,16 +94,45 @@ namespace mdb2sql {
                                QString* motivo) {
             const qsizetype n = sql.size();
             ++i;
+            QString conteudo;
             while (i < n) {
                 if (sql.at(i) == QLatin1Char(']')) {
+                    if (i + 1 < n && sql.at(i + 1) == QLatin1Char(']')) {
+                        conteudo.append(QLatin1Char(']'));
+                        i += 2;
+                        continue;
+                    }
                     ++i;
-                    tokens.append({QStringLiteral("<QUOTED>"), false});
+                    tokens.append({conteudo.toUpper(), false, true});
                     return true;
                 }
+                conteudo.append(sql.at(i));
                 ++i;
             }
             definirMotivo(motivo, QStringLiteral("Identificador [...] nao fechado."));
             return false;
+        }
+
+        bool consumirDollarQuote(const QString& sql, qsizetype& i, QList<TokenSql>& tokens,
+                                 QString* motivo) {
+            const qsizetype n = sql.size();
+            qsizetype j = i + 1;
+            while (j < n && (ehIdentChar(sql.at(j)))) {
+                ++j;
+            }
+            if (j >= n || sql.at(j) != QLatin1Char('$')) {
+                return false;
+            }
+            const QString tag = sql.mid(i, j - i + 1);
+            const qsizetype fim = sql.indexOf(tag, j + 1);
+            if (fim < 0) {
+                definirMotivo(motivo, QStringLiteral("Literal $tag$...$tag$ nao fechado."));
+                i = n;
+                return false;
+            }
+            i = fim + tag.size();
+            tokens.append({QStringLiteral("<QUOTED>"), false, true});
+            return true;
         }
 
         void consumirIdentificador(const QString& sql, qsizetype& i, QList<TokenSql>& tokens) {
@@ -144,6 +183,15 @@ namespace mdb2sql {
                 } else if (ehDelimitadorTexto(c)) {
                     if (!consumirDelimitado(sql, i, tokens, motivo)) {
                         return false;
+                    }
+                } else if (c == QLatin1Char('$')) {
+                    const qsizetype antes = i;
+                    if (!consumirDollarQuote(sql, i, tokens, motivo)) {
+                        if (i != antes) {
+                            return false;
+                        }
+                        tokens.append({QString(c), true, false});
+                        ++i;
                     }
                 } else if (c == QLatin1Char('[')) {
                     if (!consumirColchetes(sql, i, tokens, motivo)) {
@@ -204,15 +252,48 @@ namespace mdb2sql {
             const auto& proibidos = verbosEscrita();
             for (qsizetype i = inicio; i < tokens.size(); ++i) {
                 const TokenSql& tok = tokens.at(i);
-                if (!tok.simbolo && proibidos.contains(tok.texto)) {
-                    definirMotivo(
-                        motivo,
-                        QStringLiteral("Aba SQL e somente leitura (comando %1 recusado).")
-                            .arg(tok.texto));
-                    return false;
+                if (tok.simbolo || tok.citado || !proibidos.contains(tok.texto)) {
+                    continue;
                 }
+                // Allow read-only scalar REPLACE(...) calls inside CTEs.
+                const bool chamadaFuncao = (i + 1 < tokens.size() && tokens.at(i + 1).simbolo &&
+                                            tokens.at(i + 1).texto == QStringLiteral("("));
+                if (tok.texto == QStringLiteral("REPLACE") && chamadaFuncao) {
+                    continue;
+                }
+                definirMotivo(
+                    motivo,
+                    QStringLiteral("Aba SQL e somente leitura (comando %1 recusado).")
+                        .arg(tok.texto));
+                return false;
             }
             return true;
+        }
+
+        bool ehFuncaoComEfeitoColateral(const QString& nome, DialetoSql dialeto) {
+            static const QSet<QString> sqliteProibidas = {
+                QStringLiteral("WRITEFILE"),
+                QStringLiteral("EDIT"),
+                QStringLiteral("FTS3_TOKENIZER"),
+                QStringLiteral("LOAD_EXTENSION"),
+            };
+            if (sqliteProibidas.contains(nome)) {
+                return true;
+            }
+            if (dialeto != DialetoSql::DuckDb) {
+                return false;
+            }
+            static const QSet<QString> duckProibidas = {
+                QStringLiteral("QUERY"),
+                QStringLiteral("QUERY_TABLE"),
+                QStringLiteral("COPY_DATABASE"),
+                QStringLiteral("ATTACH_DATABASE"),
+                QStringLiteral("LOAD_AWS_CREDENTIALS"),
+                QStringLiteral("SET_SETTING"),
+            };
+            return duckProibidas.contains(nome) || nome.endsWith(QStringLiteral("_ATTACH")) ||
+                   nome.endsWith(QStringLiteral("_EXECUTE")) ||
+                   nome.endsWith(QStringLiteral("_QUERY"));
         }
 
         bool validarPragma(const QList<TokenSql>& tokens, qsizetype inicio, DialetoSql dialeto,
@@ -261,7 +342,15 @@ namespace mdb2sql {
                 definirMotivo(motivo, QStringLiteral("Consulta SQL incompleta."));
                 return false;
             }
-            const QString& primeiro = tokens.at(inicio).texto;
+            const TokenSql& primeiroTok = tokens.at(inicio);
+            if (primeiroTok.simbolo || primeiroTok.citado) {
+                definirMotivo(
+                    motivo,
+                    QStringLiteral(
+                        "Aba SQL e somente leitura: apenas SELECT, WITH, EXPLAIN e PRAGMA de leitura."));
+                return false;
+            }
+            const QString& primeiro = primeiroTok.texto;
             if (primeiro == QStringLiteral("SELECT")) {
                 return true;
             }
@@ -317,11 +406,12 @@ namespace mdb2sql {
                               QStringLiteral("Apenas uma instrucao SQL por execucao e permitida."));
                 return false;
             }
-            if (dialeto == DialetoSql::DuckDb && !tok.simbolo &&
-                tok.texto.endsWith(QStringLiteral("_ATTACH")) && i + 1 < tokens.size() &&
-                tokens.at(i + 1).simbolo && tokens.at(i + 1).texto == QStringLiteral("(")) {
+            if (!tok.simbolo && i + 1 < tokens.size() && tokens.at(i + 1).simbolo &&
+                tokens.at(i + 1).texto == QStringLiteral("(") &&
+                ehFuncaoComEfeitoColateral(tok.texto, dialeto)) {
                 definirMotivo(motivo,
-                              QStringLiteral("Funcoes *_attach nao sao permitidas na aba SQL."));
+                              QStringLiteral("Funcao '%1' nao e permitida na aba SQL.")
+                                  .arg(tok.texto));
                 return false;
             }
         }

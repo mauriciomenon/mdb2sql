@@ -133,6 +133,7 @@ namespace mdb2sql {
                                       const QString& tabelaRestrita);
         void pesquisaSolicitada(const QString& texto, const mdb2sql::OpcoesTermos& opcoes,
                                 const QString& tabelaRestrita);
+        void pesquisaCancelada();
         void exportacaoCsvSolicitada(const mdb2sql::PaginaDados& pagina);
 
     protected:

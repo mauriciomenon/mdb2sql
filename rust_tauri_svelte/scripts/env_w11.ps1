@@ -17,11 +17,15 @@ $env:MDB2SQL_COMMIT = (git rev-parse HEAD)
 $env:CARGO_BUILD_JOBS = '4'
 
 # cache compartilhado de compilacao (sccache) e linker rapido (lld-link), quando instalados localmente
-if (-not $env:MDB2SQL_NO_SCCACHE) {
+if ($env:MDB2SQL_NO_SCCACHE) {
+    Remove-Item Env:RUSTC_WRAPPER -ErrorAction Ignore
+} else {
     $sccache = Get-Command sccache -ErrorAction Ignore
     if ($sccache) { $env:RUSTC_WRAPPER = $sccache.Source }
 }
-if (-not $env:MDB2SQL_NO_LLD) {
+if ($env:MDB2SQL_NO_LLD) {
+    Remove-Item Env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER -ErrorAction Ignore
+} else {
     $lld = Get-Command lld-link -ErrorAction Ignore
     $lldPath = if ($lld) { $lld.Source } else {
         Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\*\*\VC\Tools\Llvm\x64\bin\lld-link.exe' -ErrorAction Ignore |

@@ -1,3 +1,4 @@
+#include "dominio/ValidadorSql.h"
 #include "infra/CatalogoDuckDb.h"
 #include "infra/CatalogoSqlite.h"
 #include "infra/ClausulasSql.h"
@@ -141,6 +142,7 @@ private slots:
     void workerAbreDuckDbEExportaFormatos();
     void cancelamentoExportacaoEnfileirada();
     void conexaoOdbcEFallbackAccess();
+    void validacaoSqlPrecisaoDuckDbESegurancaExport();
 };
 
 void Fatia3Tests::regrasNomesAbasEColunasXlsx() {
@@ -530,9 +532,91 @@ void Fatia3Tests::conexaoOdbcEFallbackAccess() {
         const ResultadoConversaoAccess convOdbc =
             converterAccessViaOdbc(amostraAccess, saidaOdbc);
         QVERIFY2(convOdbc.ok, qPrintable(convOdbc.erro));
+        QCOMPARE(convOdbc.backendUsado, QStringLiteral("Access (ODBC)"));
         QCOMPARE(conv.backendUsado, QStringLiteral("Access (ODBC)"));
     }
     QVERIFY(conv.tabelasConvertidas > 0);
+}
+
+void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
+    // 1. Read-only SQL guard: block quoted/side-effect functions, allow CTE replace() & dollar quotes.
+    QString motivo;
+    QVERIFY(!ehConsultaSomenteLeitura(QStringLiteral("SELECT \"sqlite_attach\"('a.db')"), &motivo,
+                                       DialetoSql::DuckDb));
+    QVERIFY(!ehConsultaSomenteLeitura(QStringLiteral("SELECT query('DROP TABLE x')"), &motivo,
+                                       DialetoSql::DuckDb));
+    QVERIFY(!ehConsultaSomenteLeitura(QStringLiteral("SELECT writefile('/tmp/x','a')"), &motivo,
+                                       DialetoSql::Sqlite));
+    QVERIFY(ehConsultaSomenteLeitura(
+        QStringLiteral("WITH c AS (SELECT replace('ab','a','c') AS v) SELECT v FROM c"), &motivo,
+        DialetoSql::Sqlite));
+    QVERIFY(ehConsultaSomenteLeitura(QStringLiteral("SELECT $$;$$"), &motivo, DialetoSql::DuckDb));
+
+    // 2. Same-path overwrite guard on catalog CSV helpers.
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString caminhoSqlite = tmp.filePath(QStringLiteral("guard.sqlite"));
+    QVERIFY(criarBancoSqliteAmostra(caminhoSqlite));
+    CatalogoSqlite cat;
+    QVERIFY(cat.abrir(caminhoSqlite));
+    ConsultaPagina req;
+    req.tabela = QStringLiteral("sensores");
+    QString erroCsv;
+    QVERIFY(!exportarConsultaCsv(cat, req, caminhoSqlite, QLatin1Char(','), true, &erroCsv));
+    QVERIFY(!exportarSqlCsv(cat, QStringLiteral("SELECT 1"), caminhoSqlite, QLatin1Char(','), true,
+                            &erroCsv));
+    cat.fechar();
+
+    // 3. Exact 128-bit/unsigned/decimal & nanosecond timestamp fidelity in DuckDB + SQLite export.
+    const DuckDbApi& api = DuckDbApi::instancia();
+    QVERIFY2(api.disponivel(), qPrintable(api.erroCarregamento()));
+    const QString caminhoDuck = tmp.filePath(QStringLiteral("precisao.duckdb"));
+    {
+        duckdb_database_c db{};
+        duckdb_connection_c conn{};
+        QCOMPARE(api.open_ext(caminhoDuck.toUtf8().constData(), &db, {}, nullptr), DuckDBSuccessC);
+        QCOMPARE(api.connect_db(db, &conn), DuckDBSuccessC);
+        const char* ddl =
+            "CREATE TABLE big (h HUGEINT, u UBIGINT, d DECIMAL(30,4), ts TIMESTAMP_NS);"
+            "INSERT INTO big VALUES (9007199254740993, 18446744073709551615, "
+            "12345678901234567890.1234, TIMESTAMP_NS '2026-12-24 12:34:56.123456789');";
+        duckdb_result_c r{};
+        QCOMPARE(api.query(conn, ddl, &r), DuckDBSuccessC);
+        api.destroy_result(&r);
+        api.disconnect_db(&conn);
+        api.close_db(&db);
+    }
+    CatalogoDuckDb duck;
+    QVERIFY(duck.abrir(caminhoDuck));
+    const auto pg = duck.executarSqlSomenteLeitura(QStringLiteral("SELECT h, u, d, ts FROM big"));
+    QVERIFY(pg.has_value());
+    QCOMPARE(pg->linhas.size(), 1);
+    QCOMPARE(pg->linhas.at(0).at(0).toString(), QStringLiteral("9007199254740993"));
+    QCOMPARE(pg->linhas.at(0).at(1).toULongLong(), 18446744073709551615ULL);
+    QCOMPARE(pg->linhas.at(0).at(2).toString(), QStringLiteral("12345678901234567890.1234"));
+    QCOMPARE(pg->linhas.at(0).at(3).toString(), QStringLiteral("2026-12-24 12:34:56.123456789"));
+
+    const QString sqliteOut = tmp.filePath(QStringLiteral("precisao_out.sqlite"));
+    QString errExp;
+    QVERIFY2(duck.salvarComoSqlite(sqliteOut, {}, &errExp), qPrintable(errExp));
+    duck.fechar();
+
+    CatalogoSqlite checkSq;
+    QVERIFY(checkSq.abrir(sqliteOut));
+    const auto pgSq = checkSq.executarSqlSomenteLeitura(QStringLiteral("SELECT h, u, d FROM big"));
+    QVERIFY(pgSq.has_value());
+    QCOMPARE(pgSq->linhas.at(0).at(0).toString(), QStringLiteral("9007199254740993"));
+    QCOMPARE(pgSq->linhas.at(0).at(1).toString(), QStringLiteral("18446744073709551615"));
+    QCOMPARE(pgSq->linhas.at(0).at(2).toString(), QStringLiteral("12345678901234567890.1234"));
+    checkSq.fechar();
+
+    // 4. PesquisaTermos: empty input and combining-mark dedupe with kept blank lines.
+    OpcoesTermos opManterVazias;
+    opManterVazias.ignorarVazias = false;
+    QCOMPARE(parsearListaTermos(QString(), opManterVazias).termosOriginais.size(), 0);
+    const ListaTermosParseada marcaMaisVazio =
+        parsearListaTermos(QString::fromUtf8("\xCC\x81\n"), opManterVazias);
+    QCOMPARE(marcaMaisVazio.termosOriginais.size(), 2);
 }
 
 QTEST_MAIN(Fatia3Tests)

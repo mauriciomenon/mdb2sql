@@ -826,6 +826,13 @@ namespace mdb2sql {
 
     bool exportarConsultaCsv(CatalogoSqlite& catalogo, const ConsultaPagina& req,
                              const QString& destino, QChar separador, bool comBom, QString* erro) {
+        if (mesmoCaminho(catalogo.caminho(), destino)) {
+            if (erro) {
+                *erro =
+                    QStringLiteral("Nao e possivel sobrescrever o arquivo atualmente aberto.");
+            }
+            return false;
+        }
         auto cursor = catalogo.abrirCursorConsulta(req);
         if (!cursor) {
             if (erro) {
@@ -838,6 +845,13 @@ namespace mdb2sql {
 
     bool exportarSqlCsv(CatalogoSqlite& catalogo, const QString& sql, const QString& destino,
                         QChar separador, bool comBom, QString* erro) {
+        if (mesmoCaminho(catalogo.caminho(), destino)) {
+            if (erro) {
+                *erro =
+                    QStringLiteral("Nao e possivel sobrescrever o arquivo atualmente aberto.");
+            }
+            return false;
+        }
         auto cursor = catalogo.abrirCursorSql(sql);
         if (!cursor) {
             if (erro) {

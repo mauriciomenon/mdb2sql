@@ -97,6 +97,87 @@ namespace mdb2sql {
             return formatarDataDuck(ts.date) + QLatin1Char(' ') + formatarHoraDuck(ts.time);
         }
 
+        QString formatarTimestampNsDuck(const DuckDbApi& api, int64_t ns) {
+            // Floor division toward -inf so negative pre-1970 timestamps keep positive sub-second ns.
+            int64_t micros = ns / 1000LL;
+            int64_t remNs = ns % 1000LL;
+            if (remNs < 0) {
+                --micros;
+                remNs += 1000LL;
+            }
+            const duckdb_timestamp_struct_c ts = api.from_timestamp({micros});
+            QString base = QStringLiteral("%1 %2:%3:%4")
+                               .arg(formatarDataDuck(ts.date))
+                               .arg(static_cast<int>(ts.time.hour), 2, 10, QLatin1Char('0'))
+                               .arg(static_cast<int>(ts.time.min), 2, 10, QLatin1Char('0'))
+                               .arg(static_cast<int>(ts.time.sec), 2, 10, QLatin1Char('0'));
+            const qint64 totalNs = static_cast<qint64>(ts.time.micros) * 1000LL + remNs;
+            if (totalNs > 0) {
+                QString frac = QStringLiteral("%1").arg(totalNs, 9, 10, QLatin1Char('0'));
+                while (frac.endsWith(QLatin1Char('0'))) {
+                    frac.chop(1);
+                }
+                base.append(QLatin1Char('.'));
+                base.append(frac);
+            }
+            return base;
+        }
+
+        QString formatarUint128Decimal(uint64_t upper, uint64_t lower) {
+            if (upper == 0) {
+                return QString::number(static_cast<qulonglong>(lower));
+            }
+            // Repeatedly divide 128-bit unsigned (upper:lower) by 10^9 into base-10^9 chunks.
+            constexpr uint64_t kBase = 1000000000ULL;
+            uint32_t w[4] = {
+                static_cast<uint32_t>(upper >> 32U),
+                static_cast<uint32_t>(upper & 0xFFFFFFFFULL),
+                static_cast<uint32_t>(lower >> 32U),
+                static_cast<uint32_t>(lower & 0xFFFFFFFFULL),
+            };
+            QList<uint32_t> grupos;
+            while (w[0] != 0 || w[1] != 0 || w[2] != 0 || w[3] != 0) {
+                uint64_t rem = 0;
+                for (uint32_t& parte : w) {
+                    const uint64_t cur = (rem << 32U) | parte;
+                    parte = static_cast<uint32_t>(cur / kBase);
+                    rem = cur % kBase;
+                }
+                grupos.append(static_cast<uint32_t>(rem));
+            }
+            QString out = QString::number(grupos.last());
+            for (qsizetype i = grupos.size() - 2; i >= 0; --i) {
+                out.append(QStringLiteral("%1").arg(grupos.at(i), 9, 10, QLatin1Char('0')));
+            }
+            return out;
+        }
+
+        QString formatarHugeintDecimal(const duckdb_hugeint_c& h) {
+            if (h.upper >= 0) {
+                return formatarUint128Decimal(static_cast<uint64_t>(h.upper), h.lower);
+            }
+            // Two's complement negation of 128-bit signed integer without UB on INT128_MIN.
+            const uint64_t invLower = ~h.lower + 1ULL;
+            const uint64_t invUpper = ~static_cast<uint64_t>(h.upper) + (invLower == 0 ? 1ULL : 0ULL);
+            return QLatin1Char('-') + formatarUint128Decimal(invUpper, invLower);
+        }
+
+        QString formatarDecimalExato(const duckdb_decimal_c& dec) {
+            const bool neg = dec.value.upper < 0;
+            QString digitos = formatarHugeintDecimal(dec.value);
+            if (neg) {
+                digitos.remove(0, 1);
+            }
+            if (dec.scale > 0) {
+                const int esc = static_cast<int>(dec.scale);
+                if (digitos.size() <= esc) {
+                    digitos.prepend(QString(esc - digitos.size() + 1, QLatin1Char('0')));
+                }
+                digitos.insert(digitos.size() - esc, QLatin1Char('.'));
+            }
+            return neg ? (QLatin1Char('-') + digitos) : digitos;
+        }
+
         duckdb_hugeint_c int64ParaHugeint(int64_t v) {
             duckdb_hugeint_c h{};
             h.lower = static_cast<uint64_t>(v);
@@ -283,15 +364,15 @@ namespace mdb2sql {
                     }
                     case DUCKDB_TYPE_TIMESTAMP_NS_C: {
                         const int64_t ns = static_cast<const int64_t*>(dados)[rowIdx];
-                        return formatarTimestampDuck(api_.from_timestamp({ns / 1000LL}));
+                        return formatarTimestampNsDuck(api_, ns);
                     }
                     case DUCKDB_TYPE_HUGEINT_C: {
                         const auto* h = static_cast<const duckdb_hugeint_c*>(dados);
-                        return api_.hugeint_to_double(h[rowIdx]);
+                        return formatarHugeintDecimal(h[rowIdx]);
                     }
                     case DUCKDB_TYPE_UHUGEINT_C: {
                         const auto* u = static_cast<const duckdb_uhugeint_c*>(dados);
-                        return api_.uhugeint_to_double(u[rowIdx]);
+                        return formatarUint128Decimal(u[rowIdx].upper, u[rowIdx].lower);
                     }
                     case DUCKDB_TYPE_DECIMAL_C: {
                         const MetaDecimalDuck& md = metaDecimais_.at(indiceColuna);
@@ -317,7 +398,7 @@ namespace mdb2sql {
                             default:
                                 return QStringLiteral("<decimal>");
                         }
-                        return api_.decimal_to_double(dec);
+                        return formatarDecimalExato(dec);
                     }
                     default:
                         return QStringLiteral("<valor>");
@@ -813,6 +894,12 @@ namespace mdb2sql {
             }
             return false;
         }
+        if (token.cancelado()) {
+            if (erroOut) {
+                *erroOut = QStringLiteral("Exportacao cancelada.");
+            }
+            return false;
+        }
         auto* mutSelf = const_cast<CatalogoDuckDb*>(this);
         const auto entradas = mutSelf->listarEntradas();
         if (!entradas) {
@@ -867,9 +954,17 @@ namespace mdb2sql {
                     QStringList defs;
                     QStringList placeholders;
                     for (const ColunaEsquema& c : esq) {
+                        const QString tUpper = c.tipo.trimmed().toUpper();
                         QString tipoSql = QStringLiteral("TEXT");
                         if (ehTipoBlobDuckTexto(c.tipo)) {
                             tipoSql = QStringLiteral("BLOB");
+                        } else if (tUpper == QLatin1StringView("UBIGINT") ||
+                                   tUpper == QLatin1StringView("HUGEINT") ||
+                                   tUpper == QLatin1StringView("UHUGEINT") ||
+                                   tUpper.startsWith(QLatin1StringView("DECIMAL"))) {
+                            // Keep unsigned 64-bit, 128-bit, and arbitrary decimals as TEXT so SQLite
+                            // INTEGER/REAL affinity never rounds values beyond signed 64-bit / IEEE-754.
+                            tipoSql = QStringLiteral("TEXT");
                         } else if (c.ehNumerica) {
                             tipoSql = ehTipoInteiroDuckTexto(c.tipo) ? QStringLiteral("INTEGER")
                                                                      : QStringLiteral("REAL");
@@ -927,6 +1022,10 @@ namespace mdb2sql {
                         }
                         break;
                     }
+                }
+                if (ok && token.cancelado()) {
+                    ok = false;
+                    msgErro = QStringLiteral("Exportacao cancelada.");
                 }
                 if (ok) {
                     ok = q.exec(QStringLiteral("COMMIT"));

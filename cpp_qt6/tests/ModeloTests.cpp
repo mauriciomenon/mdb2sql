@@ -5,6 +5,7 @@
 
 #include <QAbstractItemModelTester>
 #include <QByteArray>
+#include <QItemSelectionModel>
 #include <QPersistentModelIndex>
 #include <QSortFilterProxyModel>
 #include <QTest>
@@ -85,6 +86,9 @@ private slots:
                  QStringLiteral("..."));
 
         // Selection preserved across incremental count updates (no model reset)
+        QItemSelectionModel selecao(&proxy);
+        selecao.select(proxy.index(1, 0),
+                       QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
         const QPersistentModelIndex persistente(proxy.index(1, 0));
         QVERIFY(persistente.isValid());
         QVERIFY(modelo.atualizarContagem(QStringLiteral("orders_2026 [v1]"), true, 1250, {}));
@@ -93,6 +97,12 @@ private slots:
                                          QStringLiteral("no such table: x")));
         QVERIFY(persistente.isValid());
         QCOMPARE(persistente.data(mdb2sql::ModeloListaTabelas::NomeTabelaRole).toString(),
+                 QStringLiteral("customers_main"));
+        QCOMPARE(selecao.selectedRows().size(), 1);
+        QCOMPARE(selecao.selectedRows()
+                     .first()
+                     .data(mdb2sql::ModeloListaTabelas::NomeTabelaRole)
+                     .toString(),
                  QStringLiteral("customers_main"));
         QCOMPARE(modelo.data(modelo.index(2, 1), Qt::DisplayRole).toString(), QStringLiteral("!"));
         QCOMPARE(modelo.data(modelo.index(2, 1), Qt::ToolTipRole).toString(),
