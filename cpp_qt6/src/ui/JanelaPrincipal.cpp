@@ -1,5 +1,6 @@
 #include "ui/JanelaPrincipal.h"
 
+#include "ui/LayoutFluxo.h"
 #include "ui/PainelLog.h"
 #include "ui/PainelPesquisaAvancada.h"
 #include "ui/Tema.h"
@@ -14,6 +15,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontDatabase>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeySequence>
@@ -24,12 +26,15 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QShortcut>
 #include <QSortFilterProxyModel>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QStyleOptionFrame>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTableView>
 #include <QTimer>
@@ -78,82 +83,163 @@ namespace mdb2sql {
             grade->setSelectionBehavior(QAbstractItemView::SelectItems);
             grade->setSelectionMode(QAbstractItemView::SingleSelection);
             grade->setSortingEnabled(false);
+            grade->setWordWrap(false);
+            grade->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+            grade->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
             grade->verticalHeader()->setDefaultSectionSize(tema::alturaLinhaGrade);
+            grade->horizontalHeader()->setFixedHeight(tema::alturaCabecalhoGrade);
+            grade->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+            grade->horizontalHeader()->setHighlightSections(false);
             grade->horizontalHeader()->setMaximumSectionSize(tema::larguraMaxColuna);
             grade->horizontalHeader()->setStretchLastSection(false);
         }
+
+        QString textoBancoAberto(const QString& caminho, int totalTabelas) {
+            const QString nomeArq = QFileInfo(caminho).fileName();
+            return totalTabelas == 1 ? QStringLiteral("Aberto: %1 (1 tabela)").arg(nomeArq)
+                                     : QStringLiteral("Aberto: %1 (%2 tabelas)")
+                                           .arg(nomeArq)
+                                           .arg(totalTabelas);
+        }
+
+        // Elides long paths on the left ("...DB4.accdb") when unfocused, matching Go/Rust/Python.
+        class CampoCaminho final : public QLineEdit {
+        public:
+            using QLineEdit::QLineEdit;
+
+        protected:
+            void paintEvent(QPaintEvent* evento) override {
+                const QString txt = text();
+                if (hasFocus() || txt.isEmpty()) {
+                    QLineEdit::paintEvent(evento);
+                    return;
+                }
+                QStyleOptionFrame opt;
+                initStyleOption(&opt);
+                const QRect r = style()->subElementRect(QStyle::SE_LineEditContents, &opt, this)
+                                    .marginsRemoved(textMargins());
+                if (fontMetrics().horizontalAdvance(txt) <= r.width()) {
+                    QLineEdit::paintEvent(evento);
+                    return;
+                }
+                QPainter p(this);
+                style()->drawPrimitive(QStyle::PE_PanelLineEdit, &opt, &p, this);
+                p.setPen(palette().color(QPalette::Text));
+                const QString elidido =
+                    fontMetrics().elidedText(txt, Qt::ElideLeft, std::max(0, r.width() - 4));
+                p.drawText(r.adjusted(2, 0, -2, 0), Qt::AlignLeft | Qt::AlignVCenter, elidido);
+            }
+        };
 
     } // namespace
 
     JanelaPrincipal::JanelaPrincipal(bool temaEscuroInicial, QWidget* pai)
         : QMainWindow(pai), temaEscuro_(temaEscuroInicial) {
         setAcceptDrops(true);
-        resize(1160, 740);
+        resize(tema::larguraJanelaPadrao, tema::alturaJanelaPadrao);
         atualizarTituloJanela();
         montarMenus();
 
         auto* centro = new QWidget(this);
         auto* raiz = new QVBoxLayout(centro);
-        raiz->setContentsMargins(tema::margemJanela, tema::margemJanela, tema::margemJanela,
-                                 tema::espacoCurto);
-        raiz->setSpacing(tema::espacoGrupo);
+        raiz->setContentsMargins(0, 0, 0, 0);
+        raiz->setSpacing(0);
 
-        // Top bar: path field, Open, Reopen.
-        auto* barraTopo = new QHBoxLayout;
+        // Top bar with full-width bottom divider matching Go/Rust/Python.
+        auto* faixaTopo = new QFrame;
+        faixaTopo->setObjectName(QStringLiteral("barraTopo"));
+        auto* barraTopo = new QHBoxLayout(faixaTopo);
+        barraTopo->setContentsMargins(tema::margemLateral, 9, tema::margemLateral, 8);
         barraTopo->setSpacing(tema::espacoGrupo);
-        caminho_ = new QLineEdit;
+        caminho_ = new CampoCaminho;
         caminho_->setObjectName(QStringLiteral("campoCaminho"));
+        caminho_->setFixedHeight(tema::alturaControle);
         caminho_->setPlaceholderText(
-            QStringLiteral("Caminho do arquivo .accdb / .mdb / .duckdb / .sqlite / .db"));
+            QStringLiteral("Arquivo do banco (.accdb, .mdb, .sqlite, .duckdb)"));
         botaoAbrir_ = new QPushButton(QStringLiteral("Abrir..."));
         botaoAbrir_->setObjectName(QStringLiteral("botaoAbrir"));
+        botaoAbrir_->setFixedHeight(tema::alturaControle);
+        botaoAbrir_->setMinimumWidth(tema::larguraBotaoTopo);
         botaoReabrir_ = new QPushButton(QStringLiteral("Reabrir"));
         botaoReabrir_->setObjectName(QStringLiteral("botaoReabrir"));
+        botaoReabrir_->setFixedHeight(tema::alturaControle);
+        botaoReabrir_->setMinimumWidth(tema::larguraBotaoTopo);
         botaoReabrir_->setEnabled(false);
         barraTopo->addWidget(caminho_, 1);
         barraTopo->addWidget(botaoAbrir_);
         barraTopo->addWidget(botaoReabrir_);
-        raiz->addLayout(barraTopo);
+        raiz->addWidget(faixaTopo);
 
-        // Main splitter: table catalog on left, tabs on right.
+        // Main splitter: table catalog on left, flat underlined tabs on right.
         abas_ = new QTabWidget;
         abas_->setObjectName(QStringLiteral("abasPrincipais"));
+        abas_->setDocumentMode(true);
+        abas_->tabBar()->setDrawBase(false);
         abas_->addTab(criarAbaDados(), QStringLiteral("Dados"));
         abas_->addTab(criarAbaSchema(), QStringLiteral("Schema"));
         abas_->addTab(criarAbaSql(), QStringLiteral("SQL"));
         painelTermos_ = new PainelPesquisaAvancada;
         painelTermos_->setObjectName(QStringLiteral("painelPesquisaAvancada"));
-        abas_->addTab(painelTermos_, QStringLiteral("Pesquisa Avancada"));
+        abas_->addTab(painelTermos_, QStringLiteral("Pesquisa Avançada"));
+
+        auto* areaPrincipal = new QWidget;
+        auto* layoutArea = new QVBoxLayout(areaPrincipal);
+        layoutArea->setContentsMargins(tema::margemLateral, tema::espacoGrupo, tema::margemLateral,
+                                       0);
+        layoutArea->setSpacing(0);
 
         auto* divisor = new QSplitter;
+        divisor->setHandleWidth(tema::margemLateral);
         divisor->addWidget(criarPainelTabelas());
         divisor->addWidget(abas_);
+        divisor->setStretchFactor(0, 0);
         divisor->setStretchFactor(1, 1);
         divisor->setSizes({tema::larguraPainelTabelas, tema::larguraPainelDados});
         divisor->setChildrenCollapsible(false);
+        layoutArea->addWidget(divisor, 1);
 
         painelLog_ = new PainelLog;
         painelLog_->setObjectName(QStringLiteral("painelLog"));
         painelLog_->setVisible(false);
 
         auto* divisorVertical = new QSplitter(Qt::Vertical);
-        divisorVertical->addWidget(divisor);
+        divisorVertical->addWidget(areaPrincipal);
         divisorVertical->addWidget(painelLog_);
         divisorVertical->setStretchFactor(0, 1);
         divisorVertical->setSizes({tema::alturaConteudoPrincipal, tema::alturaPainelLog});
         divisorVertical->setChildrenCollapsible(false);
 
         raiz->addWidget(divisorVertical, 1);
+
+        // Framed status bar matching Go/Rust/Python (16 px sides, 6 px bottom, message left, reader right).
+        statusBar()->hide();
+        auto* wrapStatus = new QWidget;
+        auto* layoutWrapStatus = new QHBoxLayout(wrapStatus);
+        layoutWrapStatus->setContentsMargins(tema::margemLateral, tema::espacoMinimo,
+                                             tema::margemLateral, tema::espacoCurto);
+        layoutWrapStatus->setSpacing(0);
+        auto* caixaStatus = new QFrame;
+        caixaStatus->setObjectName(QStringLiteral("barraStatus"));
+        auto* layoutStatus = new QHBoxLayout(caixaStatus);
+        layoutStatus->setContentsMargins(10, 4, 10, 4);
+        layoutStatus->setSpacing(tema::margemLateral);
+        mensagemStatus_ = new QLabel(QStringLiteral("Nenhum banco aberto"));
+        rotuloMotorStatus_ = new QLabel;
+        rotuloMotorStatus_->setObjectName(QStringLiteral("rotuloMotorStatus"));
+        layoutStatus->addWidget(mensagemStatus_, 1);
+        layoutStatus->addWidget(rotuloMotorStatus_);
+        layoutWrapStatus->addWidget(caixaStatus);
+        raiz->addWidget(wrapStatus);
+
         setCentralWidget(centro);
 
-        // Status bar with comfortable padding.
-        statusBar()->setObjectName(QStringLiteral("barraStatus"));
-        statusBar()->setSizeGripEnabled(false);
-        mensagemStatus_ = new QLabel(QStringLiteral("Nenhum banco aberto."));
-        mensagemStatus_->setContentsMargins(tema::respiroStatusX, tema::respiroStatusY,
-                                            tema::respiroStatusX, tema::respiroStatusY);
-        statusBar()->addWidget(mensagemStatus_, 1);
-
+        connect(abas_, &QTabWidget::currentChanged, this, [this](int indice) {
+            if (indice != abas_->indexOf(painelTermos_) && !caminhoAtual_.isEmpty() &&
+                mensagemStatus_->text().startsWith(QStringLiteral("Pesquisa Avançada concluída:"))) {
+                mensagemStatus_->setText(
+                    textoBancoAberto(caminhoAtual_, modeloTabelas_->rowCount()));
+            }
+        });
         conectarSinais();
         atualizarDicaFiltro();
         atualizarControlesPaginacao();
@@ -170,20 +256,20 @@ namespace mdb2sql {
         connect(acaoReabrir, &QAction::triggered, this, &JanelaPrincipal::reabrirBanco);
 
         acaoSalvarSqlite_ = menuArquivo->addAction(
-            QStringLiteral("Salvar banco como..."), QKeySequence(QStringLiteral("Ctrl+Shift+S")));
+            QStringLiteral("Salvar &como..."), QKeySequence(QStringLiteral("Ctrl+Shift+S")));
         acaoSalvarSqlite_->setObjectName(QStringLiteral("acaoSalvarSqlite"));
         acaoSalvarSqlite_->setEnabled(false);
         connect(acaoSalvarSqlite_, &QAction::triggered, this, &JanelaPrincipal::salvarComoSqlite);
 
         QAction* acaoFechar =
-            menuArquivo->addAction(QStringLiteral("Fechar banco"), QKeySequence::Close);
+            menuArquivo->addAction(QStringLiteral("&Fechar"), QKeySequence::Close);
         connect(acaoFechar, &QAction::triggered, this, &JanelaPrincipal::fecharBanco);
 
         menuArquivo->addSeparator();
         QAction* acaoSair = menuArquivo->addAction(QStringLiteral("Sair"), QKeySequence::Quit);
         connect(acaoSair, &QAction::triggered, this, &QWidget::close);
 
-        QMenu* menuExportar = menuBar()->addMenu(QStringLiteral("E&xportar"));
+        QMenu* menuExportar = menuBar()->addMenu(QStringLiteral("Ex&portar"));
         acaoExportarTabelaCsv_ =
             menuExportar->addAction(QStringLiteral("Tabela atual (CSV / Excel / DuckDB)..."));
         acaoExportarTabelaCsv_->setObjectName(QStringLiteral("acaoExportarTabelaCsv"));
@@ -220,14 +306,14 @@ namespace mdb2sql {
         connect(acaoExportarPastaCsv_, &QAction::triggered, this,
                 &JanelaPrincipal::exportarBancoPastaCsvMenu);
 
-        QMenu* menuExibir = menuBar()->addMenu(QStringLiteral("&Exibir"));
+        QMenu* menuExibir = menuBar()->addMenu(QStringLiteral("E&xibir"));
         QAction* acaoClaro = menuExibir->addAction(QStringLiteral("Tema claro"));
         connect(acaoClaro, &QAction::triggered, this, [this] { alternarTema(false); });
         QAction* acaoEscuro = menuExibir->addAction(QStringLiteral("Tema escuro"));
         connect(acaoEscuro, &QAction::triggered, this, [this] { alternarTema(true); });
 
         menuExibir->addSeparator();
-        acaoToggleLog_ = menuExibir->addAction(QStringLiteral("Painel de log"));
+        acaoToggleLog_ = menuExibir->addAction(QStringLiteral("&Log"));
         acaoToggleLog_->setObjectName(QStringLiteral("acaoToggleLog"));
         acaoToggleLog_->setCheckable(true);
         acaoToggleLog_->setChecked(false);
@@ -237,12 +323,14 @@ namespace mdb2sql {
 
     QWidget* JanelaPrincipal::criarPainelTabelas() {
         auto* painel = new QWidget;
+        painel->setMinimumWidth(tema::larguraMinPainelTabelas);
         auto* layout = new QVBoxLayout(painel);
         layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(tema::espacoCurto);
+        layout->setSpacing(tema::espacoGrupo);
 
         filtroTabelas_ = new QLineEdit;
         filtroTabelas_->setObjectName(QStringLiteral("filtroTabelas"));
+        filtroTabelas_->setFixedHeight(tema::alturaControle);
         filtroTabelas_->setClearButtonEnabled(true);
 
         modeloTabelas_ = new ModeloListaTabelas(this);
@@ -256,9 +344,19 @@ namespace mdb2sql {
         listaTabelas_->setModel(proxyTabelas_);
         listaTabelas_->setRootIsDecorated(false);
         listaTabelas_->setAlternatingRowColors(true);
+        listaTabelas_->setUniformRowHeights(true);
+        listaTabelas_->setTextElideMode(Qt::ElideNone);
+        listaTabelas_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
         listaTabelas_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         listaTabelas_->setSelectionBehavior(QAbstractItemView::SelectRows);
         listaTabelas_->setSortingEnabled(true);
+        listaTabelas_->sortByColumn(ModeloListaTabelas::ColunaNome, Qt::AscendingOrder);
+        listaTabelas_->header()->setSortIndicatorShown(false);
+        connect(listaTabelas_->header(), &QHeaderView::sectionClicked, this,
+                [this](int) { listaTabelas_->header()->setSortIndicatorShown(true); });
+        listaTabelas_->header()->setFixedHeight(tema::alturaCabecalhoGrade);
+        listaTabelas_->header()->setHighlightSections(false);
+        listaTabelas_->header()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
         listaTabelas_->header()->setStretchLastSection(false);
         listaTabelas_->header()->setSectionResizeMode(ModeloListaTabelas::ColunaNome,
                                                       QHeaderView::Stretch);
@@ -273,41 +371,41 @@ namespace mdb2sql {
     QWidget* JanelaPrincipal::criarAbaDados() {
         auto* aba = new QWidget;
         auto* layout = new QVBoxLayout(aba);
-        layout->setContentsMargins(tema::espacoGrupo, tema::espacoGrupo, tema::espacoGrupo,
-                                   tema::espacoCurto);
-        layout->setSpacing(tema::espacoCurto);
+        layout->setContentsMargins(0, tema::espacoGrupo, 0, 0);
+        layout->setSpacing(tema::espacoGrupo);
 
-        // Search + page size + pagination row.
-        auto* controles = new QHBoxLayout;
-        controles->setSpacing(tema::espacoGrupo);
+        // Wrapping search + rows bar matching Go/Rust/Python (never truncates search at 720 px).
+        auto* controles = new LayoutFluxo(tema::espacoBarraFluxoH, tema::espacoBarraFluxoV);
 
         buscaDados_ = new QLineEdit;
         buscaDados_->setObjectName(QStringLiteral("buscaDados"));
         buscaDados_->setClearButtonEnabled(true);
+        buscaDados_->setMinimumWidth(tema::larguraMinBuscaDados);
+        buscaDados_->setFixedHeight(tema::alturaBuscaDados);
+        buscaDados_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         buscaDados_->setPlaceholderText(QStringLiteral("Pesquisar na tabela atual..."));
 
         timerBusca_ = new QTimer(this);
         timerBusca_->setSingleShot(true);
         timerBusca_->setInterval(atrasoBusca);
 
+        auto* grupoLinhas = new QWidget;
+        auto* layoutLinhas = new QHBoxLayout(grupoLinhas);
+        layoutLinhas->setContentsMargins(0, 0, 0, 0);
+        layoutLinhas->setSpacing(tema::espacoCurto);
         auto* rotuloLinhas = new QLabel(QStringLiteral("Linhas:"));
-        seletorLinhas_ = new QComboBox;
+        seletorLinhas_ = new tema::ComboLimpo;
         seletorLinhas_->setObjectName(QStringLiteral("seletorLinhas"));
+        seletorLinhas_->setFixedHeight(tema::alturaControle);
         for (const int n : {50, 100, 500, 1000}) {
             seletorLinhas_->addItem(QString::number(n), n);
         }
         seletorLinhas_->setCurrentIndex(1); // 100
+        layoutLinhas->addWidget(rotuloLinhas);
+        layoutLinhas->addWidget(seletorLinhas_);
 
-        botaoAnterior_ = new QPushButton(QStringLiteral("Anterior"));
-        botaoAnterior_->setObjectName(QStringLiteral("botaoPaginaAnterior"));
-        botaoProxima_ = new QPushButton(QStringLiteral("Proxima"));
-        botaoProxima_->setObjectName(QStringLiteral("botaoProximaPagina"));
-
-        controles->addWidget(buscaDados_, 1);
-        controles->addWidget(rotuloLinhas);
-        controles->addWidget(seletorLinhas_);
-        controles->addWidget(botaoAnterior_);
-        controles->addWidget(botaoProxima_);
+        controles->addWidget(buscaDados_);
+        controles->addWidget(grupoLinhas);
         layout->addLayout(controles);
 
         // Active filters strip (hidden when no filter is active).
@@ -332,25 +430,44 @@ namespace mdb2sql {
         gradeDados_->horizontalHeader()->setSortIndicatorShown(false);
         gradeDados_->setContextMenuPolicy(Qt::CustomContextMenu);
 
+        // Footer with row range on the left and compact ◀ ▶ pagination on the right (as Go/Rust/Python).
+        auto* barraRodape = new QHBoxLayout;
+        barraRodape->setContentsMargins(0, 0, 0, 0);
+        barraRodape->setSpacing(tema::espacoMinimo);
         rodapeDados_ = new QLabel;
+        botaoAnterior_ = new QPushButton(QStringLiteral("\u25C0"));
+        botaoAnterior_->setObjectName(QStringLiteral("botaoPaginaAnterior"));
+        botaoAnterior_->setAccessibleName(QStringLiteral("Página anterior"));
+        botaoAnterior_->setToolTip(QStringLiteral("Página anterior"));
+        botaoAnterior_->setFixedSize(tema::larguraBotaoPagina, tema::alturaBotaoPagina);
+        botaoProxima_ = new QPushButton(QStringLiteral("\u25B6"));
+        botaoProxima_->setObjectName(QStringLiteral("botaoProximaPagina"));
+        botaoProxima_->setAccessibleName(QStringLiteral("Próxima página"));
+        botaoProxima_->setToolTip(QStringLiteral("Próxima página"));
+        botaoProxima_->setFixedSize(tema::larguraBotaoPagina, tema::alturaBotaoPagina);
+        barraRodape->addWidget(rodapeDados_, 1);
+        barraRodape->addWidget(botaoAnterior_);
+        barraRodape->addWidget(botaoProxima_);
+
         layout->addWidget(gradeDados_, 1);
-        layout->addWidget(rodapeDados_);
+        layout->addLayout(barraRodape);
         return aba;
     }
 
     QWidget* JanelaPrincipal::criarAbaSchema() {
         auto* aba = new QWidget;
         auto* layout = new QVBoxLayout(aba);
-        layout->setContentsMargins(tema::espacoGrupo, tema::espacoGrupo, tema::espacoGrupo,
-                                   tema::espacoCurto);
-        layout->setSpacing(tema::espacoCurto);
+        layout->setContentsMargins(0, tema::espacoGrupo, 0, 0);
+        layout->setSpacing(tema::espacoGrupo);
 
         modeloSchema_ = new ModeloPaginaTabela(this);
         gradeSchema_ = new QTableView;
         gradeSchema_->setObjectName(QStringLiteral("gradeSchema"));
         gradeSchema_->setModel(modeloSchema_);
         configurarGradePadrao(gradeSchema_);
-        gradeSchema_->horizontalHeader()->setStretchLastSection(true);
+        gradeSchema_->setStyleSheet(QStringLiteral(
+            "QTableView::item { padding: 0 11px; }"
+            "QHeaderView::section { padding: 3px 11px; }"));
         layout->addWidget(gradeSchema_, 1);
         return aba;
     }
@@ -358,9 +475,8 @@ namespace mdb2sql {
     QWidget* JanelaPrincipal::criarAbaSql() {
         auto* aba = new QWidget;
         auto* layout = new QVBoxLayout(aba);
-        layout->setContentsMargins(tema::espacoGrupo, tema::espacoGrupo, tema::espacoGrupo,
-                                   tema::espacoCurto);
-        layout->setSpacing(tema::espacoCurto);
+        layout->setContentsMargins(0, tema::espacoGrupo, 0, 0);
+        layout->setSpacing(tema::espacoGrupo);
 
         editorSql_ = new QPlainTextEdit;
         editorSql_->setObjectName(QStringLiteral("editorSql"));
@@ -404,6 +520,18 @@ namespace mdb2sql {
         });
         connect(listaTabelas_->selectionModel(), &QItemSelectionModel::currentRowChanged, this,
                 &JanelaPrincipal::aoTabelaSelecionada);
+        connect(listaTabelas_->selectionModel(), &QItemSelectionModel::selectionChanged, this,
+                [this](const QItemSelection& selecionados, const QItemSelection&) {
+                    const QModelIndexList linhas = selecionados.indexes();
+                    if (!linhas.isEmpty()) {
+                        const QModelIndex primeiro = linhas.first().siblingAtColumn(0);
+                        if (primeiro.isValid() && primeiro != listaTabelas_->currentIndex()) {
+                            listaTabelas_->setCurrentIndex(primeiro);
+                        } else if (primeiro.isValid() && tabelaAtual_.isEmpty()) {
+                            aoTabelaSelecionada(primeiro);
+                        }
+                    }
+                });
 
         connect(buscaDados_, &QLineEdit::textChanged, this, [this] { timerBusca_->start(); });
         connect(timerBusca_, &QTimer::timeout, this, [this] {
@@ -460,6 +588,8 @@ namespace mdb2sql {
         connect(&controlador_, &ControladorBanco::erroBanco, this, &JanelaPrincipal::aoErroBanco);
         connect(&controlador_, &ControladorBanco::contagemAtualizada, this,
                 &JanelaPrincipal::aoContagemAtualizada);
+        connect(&controlador_, &ControladorBanco::contagensConcluidas, this,
+                &JanelaPrincipal::aoContagensConcluidas);
         connect(&controlador_, &ControladorBanco::paginaCarregada, this,
                 &JanelaPrincipal::aoPaginaCarregada);
         connect(&controlador_, &ControladorBanco::erroPagina, this, &JanelaPrincipal::aoErroPagina);
@@ -480,7 +610,7 @@ namespace mdb2sql {
 
     void JanelaPrincipal::closeEvent(QCloseEvent* evento) {
         if (acaoAposSalvar_ != AcaoAposSalvar::Nenhuma) {
-            mensagemStatus_->setText(QStringLiteral("Aguarde a conclusao do salvamento em andamento."));
+            mensagemStatus_->setText(QStringLiteral("Aguarde a conclusão do salvamento."));
             evento->ignore();
             return;
         }
@@ -523,14 +653,17 @@ namespace mdb2sql {
         if (!conversaoNaoSalva_ || caminhoEfetivo_.isEmpty()) {
             return true;
         }
+        const QString nomeArq = QFileInfo(caminhoAtual_).fileName();
         QMessageBox caixa(this);
         caixa.setIcon(QMessageBox::Question);
-        caixa.setWindowTitle(QStringLiteral("Conversao Access nao salva"));
-        caixa.setText(QStringLiteral(
-            "O banco Access convertido esta em arquivo temporario e ainda nao foi salvo como SQLite."));
-        caixa.setInformativeText(QStringLiteral("Deseja salvar uma copia SQLite antes de continuar?"));
+        caixa.setWindowTitle(QStringLiteral("Banco não salvo"));
+        caixa.setText(acao == AcaoAposSalvar::FecharJanela
+                          ? QStringLiteral("Salvar o SQLite convertido de %1 antes de sair?")
+                                .arg(nomeArq)
+                          : QStringLiteral("Salvar o SQLite convertido de %1 antes de continuar?")
+                                .arg(nomeArq));
         QPushButton* botaoSalvar =
-            caixa.addButton(QStringLiteral("Salvar..."), QMessageBox::AcceptRole);
+            caixa.addButton(QStringLiteral("Salvar"), QMessageBox::AcceptRole);
         QPushButton* botaoDescartar =
             caixa.addButton(QStringLiteral("Descartar"), QMessageBox::DestructiveRole);
         QPushButton* botaoCancelar =
@@ -565,7 +698,7 @@ namespace mdb2sql {
             return;
         }
         if (acaoAposSalvar_ != AcaoAposSalvar::Nenhuma) {
-            mensagemStatus_->setText(QStringLiteral("Aguarde a conclusao do salvamento em andamento."));
+            mensagemStatus_->setText(QStringLiteral("Aguarde a conclusão do salvamento."));
             return;
         }
         if (!confirmarDescarteConversao(AcaoAposSalvar::AbrirBanco, caminho)) {
@@ -585,7 +718,7 @@ namespace mdb2sql {
 
     void JanelaPrincipal::fecharBanco() {
         if (acaoAposSalvar_ != AcaoAposSalvar::Nenhuma) {
-            mensagemStatus_->setText(QStringLiteral("Aguarde a conclusao do salvamento em andamento."));
+            mensagemStatus_->setText(QStringLiteral("Aguarde a conclusão do salvamento."));
             return;
         }
         if (!confirmarDescarteConversao(AcaoAposSalvar::FecharBanco)) {
@@ -617,6 +750,7 @@ namespace mdb2sql {
         atualizarAcoesExportacao();
         atualizarDicaFiltro();
         atualizarTituloJanela();
+        rotuloMotorStatus_->clear();
         mensagemStatus_->setText(QStringLiteral("Banco fechado."));
         painelLog_->registrar(QStringLiteral("INFO"), QStringLiteral("Banco fechado."));
     }
@@ -627,7 +761,7 @@ namespace mdb2sql {
             return true;
         }
         const auto escolha = painelTermos_->perguntarEscopoMarcadas(
-            titulo, QStringLiteral("Exportar somente marcadas da Pesquisa Avancada (CSV)..."),
+            titulo, QStringLiteral("Só as marcadas da Pesquisa Avançada..."),
             rotuloCompleto);
         if (escolha == PainelPesquisaAvancada::EscolhaMarcadas::SomenteMarcadas) {
             exportarTermosCsv(painelTermos_->paginaMarcadasPreferencial());
@@ -782,7 +916,7 @@ namespace mdb2sql {
         const QString base =
             pagina.tabela.isEmpty() ? QStringLiteral("pesquisa_termos") : pagina.tabela;
         const QString destino = QFileDialog::getSaveFileName(
-            this, QStringLiteral("Exportar pesquisa avancada"),
+            this, QStringLiteral("Exportar Pesquisa Avançada"),
             base + QStringLiteral("_termos.csv"),
             QStringLiteral("CSV (*.csv);;"
                            "Excel (*.xlsx);;"
@@ -816,12 +950,20 @@ namespace mdb2sql {
         if (ehConvertido) {
             painelLog_->registrar(
                 QStringLiteral("INFO"),
-                QStringLiteral("Banco Access convertido em temporario: %1").arg(caminhoEfetivo));
+                QStringLiteral("Banco Access convertido em temporário: %1").arg(caminhoEfetivo));
         }
     }
 
     void JanelaPrincipal::aoMotorAberto(const QString& descricaoMotor) {
         descricaoMotor_ = descricaoMotor;
+        if (descricaoMotor.isEmpty()) {
+            rotuloMotorStatus_->clear();
+        } else if (conversaoNaoSalva_) {
+            rotuloMotorStatus_->setText(
+                QStringLiteral("Aberto via %1, convertido para SQLite").arg(descricaoMotor));
+        } else {
+            rotuloMotorStatus_->setText(QStringLiteral("Aberto via %1").arg(descricaoMotor));
+        }
         painelLog_->registrar(QStringLiteral("INFO"),
                               QStringLiteral("Motor ativo: %1").arg(descricaoMotor));
         atualizarTituloJanela();
@@ -852,11 +994,14 @@ namespace mdb2sql {
         atualizarDicaFiltro();
         atualizarTituloJanela();
 
+        const QString nomeArq = QFileInfo(caminho).fileName();
         mensagemStatus_->setText(
-            QStringLiteral("%1 tabelas/visoes em %2 (contando linhas...)").arg(entradas.size()).arg(caminho));
+            QStringLiteral("Aberto: %1 (%2 tabelas, contando linhas...)")
+                .arg(nomeArq)
+                .arg(entradas.size()));
         painelLog_->registrar(
             QStringLiteral("INFO"),
-            QStringLiteral("Aberto %1 (%2 tabelas/visoes)").arg(caminho).arg(entradas.size()));
+            QStringLiteral("Aberto %1 (%2 tabelas)").arg(caminho).arg(entradas.size()));
         if (proxyTabelas_->rowCount() > 0) {
             listaTabelas_->setCurrentIndex(proxyTabelas_->index(0, 0));
         }
@@ -877,6 +1022,13 @@ namespace mdb2sql {
             painelLog_->registrar(
                 QStringLiteral("AVISO"),
                 QStringLiteral("Falha ao contar '%1': %2").arg(tabela, erro));
+        }
+    }
+
+    void JanelaPrincipal::aoContagensConcluidas() {
+        if (!caminhoAtual_.isEmpty() &&
+            mensagemStatus_->text().contains(QStringLiteral("contando linhas..."))) {
+            mensagemStatus_->setText(textoBancoAberto(caminhoAtual_, modeloTabelas_->rowCount()));
         }
     }
 
@@ -935,7 +1087,7 @@ namespace mdb2sql {
         totalFiltradoAtual_ = pagina.totalFiltrado;
         deslocamentoAtual_ = pagina.deslocamento;
         modeloDados_->definirPagina(pagina);
-        gradeDados_->resizeColumnsToContents();
+        tema::ajustarColunasPorTexto(gradeDados_);
         atualizarControlesPaginacao();
 
         const qint64 n = pagina.linhas.size();
@@ -959,19 +1111,28 @@ namespace mdb2sql {
 
     void JanelaPrincipal::aoEsquemaCarregado(const QString& tabela,
                                              const QList<ColunaEsquema>& colunas) {
+        const bool temPk = std::any_of(colunas.cbegin(), colunas.cend(),
+                                       [](const ColunaEsquema& c) { return c.chavePrimaria > 0; });
         PaginaDados pag;
         pag.tabela = tabela;
-        pag.colunas = {QStringLiteral("Coluna"), QStringLiteral("Tipo"), QStringLiteral("Nao nulo"),
-                       QStringLiteral("Chave primaria")};
-        pag.ehNumerica = {false, false, false, true};
+        pag.colunas = {QStringLiteral("Coluna"), QStringLiteral("Tipo"),
+                       QStringLiteral("Aceita nulo")};
+        pag.ehNumerica = {false, false, false};
+        if (temPk) {
+            pag.colunas.append(QStringLiteral("Chave primária"));
+            pag.ehNumerica.append(true);
+        }
         for (const ColunaEsquema& c : colunas) {
-            pag.linhas.append({c.nome, c.tipo,
-                               c.naoNulo ? QStringLiteral("Sim") : QStringLiteral("Nao"),
-                               c.chavePrimaria > 0 ? QVariant(c.chavePrimaria) : QVariant()});
+            QVariantList linha{c.nome, c.tipo,
+                               c.naoNulo ? QStringLiteral("Não") : QStringLiteral("Sim")};
+            if (temPk) {
+                linha.append(c.chavePrimaria > 0 ? QVariant(c.chavePrimaria) : QVariant());
+            }
+            pag.linhas.append(std::move(linha));
         }
         pag.totalFiltrado = pag.linhas.size();
         modeloSchema_->definirPagina(std::move(pag));
-        gradeSchema_->resizeColumnsToContents();
+        tema::ajustarColunasPorTexto(gradeSchema_, 0, tema::paddingCelulaSchemaX);
     }
 
     void JanelaPrincipal::aoErroEsquema(const QString& tabela, const QString& mensagem) {
@@ -992,7 +1153,7 @@ namespace mdb2sql {
         const qint64 n = pagina.linhas.size();
         const bool trunc = pagina.truncado;
         modeloSql_->definirPagina(pagina);
-        gradeSql_->resizeColumnsToContents();
+        tema::ajustarColunasPorTexto(gradeSql_);
         rodapeSql_->setText(trunc ? QStringLiteral("%1 linhas (limite atingido) em %2 ms")
                                         .arg(formatarNumero(n), formatarNumero(duracaoMs))
                                   : QStringLiteral("%1 linhas em %2 ms")
@@ -1012,10 +1173,11 @@ namespace mdb2sql {
         for (const QString& aviso : resultado.avisos) {
             painelLog_->registrar(QStringLiteral("AVISO"), aviso);
         }
-        mensagemStatus_->setText(
-            QStringLiteral("Pesquisa avancada concluida: %1 tabela(s) em %2 ms.")
-                .arg(resultado.tabelas.size())
-                .arg(formatarNumero(duracaoMs)));
+        const qsizetype qtdTab = resultado.tabelas.size();
+        const QString rotuloTab = qtdTab == 1 ? QStringLiteral("1 tabela")
+                                              : QStringLiteral("%1 tabelas").arg(qtdTab);
+        mensagemStatus_->setText(QStringLiteral("Pesquisa Avançada concluída: %1 em %2 ms")
+                                     .arg(rotuloTab, formatarNumero(duracaoMs)));
     }
 
     void JanelaPrincipal::aoExportacaoConcluida(const QString& destino, bool ok,
@@ -1026,9 +1188,9 @@ namespace mdb2sql {
             painelLog_->registrar(QStringLiteral("INFO"),
                                   QStringLiteral("%1 exportado: %2").arg(fmt, destino));
         } else {
-            mensagemStatus_->setText(QStringLiteral("Erro ao exportar %1: %2").arg(fmt, erro));
+            mensagemStatus_->setText(QStringLiteral("Falha na exportação (%1): %2").arg(fmt, erro));
             painelLog_->registrar(QStringLiteral("ERRO"),
-                                  QStringLiteral("Exportacao %1 falhou: %2").arg(fmt, erro));
+                                  QStringLiteral("Falha na exportação (%1): %2").arg(fmt, erro));
         }
     }
 
@@ -1041,7 +1203,7 @@ namespace mdb2sql {
             conversaoNaoSalva_ = false;
             mensagemStatus_->setText(QStringLiteral("%1 salvo em %2").arg(fmt, destino));
             painelLog_->registrar(QStringLiteral("INFO"),
-                                  QStringLiteral("Copia %1 salva: %2").arg(fmt, destino));
+                                  QStringLiteral("Cópia %1 salva: %2").arg(fmt, destino));
             if (acaoPendente == AcaoAposSalvar::FecharJanela) {
                 close();
             } else if (acaoPendente == AcaoAposSalvar::FecharBanco) {
@@ -1098,8 +1260,8 @@ namespace mdb2sql {
         QAction* acaoFiltrar = menu.addAction(
             ehNulo ? QStringLiteral("Filtrar: %1 IS NULL").arg(coluna)
                    : QStringLiteral("Filtrar por este valor"));
-        QAction* acaoCopiarCelula = menu.addAction(QStringLiteral("Copiar celula"));
-        QAction* acaoCopiarLinha = menu.addAction(QStringLiteral("Copiar linha (TSV)"));
+        QAction* acaoCopiarCelula = menu.addAction(QStringLiteral("Copiar valor"));
+        QAction* acaoCopiarLinha = menu.addAction(QStringLiteral("Copiar linha"));
 
         QAction* escolhida = menu.exec(gradeDados_->viewport()->mapToGlobal(pos));
         if (escolhida == acaoFiltrar) {

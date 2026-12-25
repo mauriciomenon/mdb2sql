@@ -363,6 +363,24 @@ void Fatia3Tests::duckDbPragmaFiltrosNumericosBlobsETiposMistos() {
     QVERIFY(tmp.isValid());
     const QString caminhoSqlite = tmp.filePath(QStringLiteral("origem.sqlite"));
     QVERIFY(criarBancoSqliteAmostra(caminhoSqlite));
+    {
+        const QString connTmp = QStringLiteral("fatia3_datas_tmp");
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connTmp);
+            db.setDatabaseName(caminhoSqlite);
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            QVERIFY(q.exec(QStringLiteral(
+                "CREATE TABLE datas (id INTEGER, dt DATETIME, dia DATE, hora TIME, "
+                "dt_suja DATETIME)")));
+            QVERIFY(q.exec(QStringLiteral(
+                "INSERT INTO datas VALUES "
+                "(1, '2018-10-06 00:00:00', '2018-10-06', '08:15:30', '2018-10-06 00:00:00'), "
+                "(2, NULL, NULL, NULL, 'nao-e-data')")));
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(connTmp);
+    }
 
     CatalogoSqlite sqliteCat;
     QVERIFY(sqliteCat.abrir(caminhoSqlite));
@@ -417,6 +435,23 @@ void Fatia3Tests::duckDbPragmaFiltrosNumericosBlobsETiposMistos() {
     QCOMPARE(pagMisto->linhas.size(), 2);
     QCOMPARE(pagMisto->linhas.at(1).at(1).toString(), QStringLiteral("N/A"));
     QCOMPARE(pagMisto->linhas.at(0).at(2).toString(), QStringLiteral("10,20"));
+
+    // Regression: DATETIME/DATE/TIME stay typed in DuckDB; malformed date widens to VARCHAR.
+    const auto esqDatas = duckCat.esquemaTabela(QStringLiteral("datas"));
+    QVERIFY(esqDatas.has_value());
+    QCOMPARE(esqDatas->at(1).tipo, QStringLiteral("TIMESTAMP"));
+    QCOMPARE(esqDatas->at(2).tipo, QStringLiteral("DATE"));
+    QCOMPARE(esqDatas->at(3).tipo, QStringLiteral("TIME"));
+    QCOMPARE(esqDatas->at(4).tipo, QStringLiteral("VARCHAR"));
+    ConsultaPagina reqDatas;
+    reqDatas.tabela = QStringLiteral("datas");
+    reqDatas.colunaOrdem = QStringLiteral("id");
+    const auto pagDatas = duckCat.paginaTabela(reqDatas);
+    QVERIFY2(pagDatas.has_value(), qPrintable(duckCat.erro()));
+    QCOMPARE(pagDatas->linhas.at(0).at(1).toString(), QStringLiteral("2018-10-06 00:00:00"));
+    QCOMPARE(pagDatas->linhas.at(0).at(2).toString(), QStringLiteral("2018-10-06"));
+    QCOMPARE(pagDatas->linhas.at(0).at(3).toString(), QStringLiteral("08:15:30"));
+    QCOMPARE(pagDatas->linhas.at(1).at(4).toString(), QStringLiteral("nao-e-data"));
 }
 
 void Fatia3Tests::cancelamentoExportacaoEnfileirada() {
@@ -490,6 +525,13 @@ void Fatia3Tests::conexaoOdbcEFallbackAccess() {
     const ResultadoConversaoAccess conv = converterAccessComFallback(amostraAccess, saidaSqlite);
     QVERIFY2(conv.ok, qPrintable(conv.erro));
     QVERIFY(conv.backendUsado.startsWith(QStringLiteral("Access (")));
+    if (driverOdbcAccessInstalado()) {
+        const QString saidaOdbc = tmp.filePath(QStringLiteral("access_odbc_direto.sqlite"));
+        const ResultadoConversaoAccess convOdbc =
+            converterAccessViaOdbc(amostraAccess, saidaOdbc);
+        QVERIFY2(convOdbc.ok, qPrintable(convOdbc.erro));
+        QCOMPARE(conv.backendUsado, QStringLiteral("Access (ODBC)"));
+    }
     QVERIFY(conv.tabelasConvertidas > 0);
 }
 

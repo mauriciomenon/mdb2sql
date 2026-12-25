@@ -8,11 +8,13 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QSettings>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStringList>
+
+#include <algorithm>
+#include <vector>
 
 #ifdef Q_OS_WIN
 #ifndef WIN32_LEAN_AND_MEAN
@@ -92,7 +94,7 @@ namespace mdb2sql {
                                     : partes.join(QStringLiteral(" | "));
         }
 
-        QString mapearTipoSqlOdbc(SQLSMALLINT dataType) {
+        QString mapearTipoSqlOdbc(SQLSMALLINT dataType, SQLSMALLINT decimalDigits) {
             switch (dataType) {
                 case SQL_BIT:
                 case SQL_TINYINT:
@@ -101,22 +103,27 @@ namespace mdb2sql {
                 case SQL_BIGINT:
                     return QStringLiteral("INTEGER");
                 case SQL_REAL:
+                    return QStringLiteral("REAL");
                 case SQL_FLOAT:
                 case SQL_DOUBLE:
+                    return QStringLiteral("DOUBLE");
                 case SQL_DECIMAL:
                 case SQL_NUMERIC:
-                    return QStringLiteral("REAL");
+                    return (decimalDigits == 0) ? QStringLiteral("INTEGER")
+                                                : QStringLiteral("TEXT");
                 case SQL_BINARY:
                 case SQL_VARBINARY:
                 case SQL_LONGVARBINARY:
                     return QStringLiteral("BLOB");
                 case SQL_TYPE_DATE:
+                case 9: // SQL_DATE legacy
+                    return QStringLiteral("DATE");
                 case SQL_TYPE_TIME:
-                case SQL_TYPE_TIMESTAMP:
-                case 9:  // SQL_DATE legacy
                 case 10: // SQL_TIME legacy
+                    return QStringLiteral("TIME");
+                case SQL_TYPE_TIMESTAMP:
                 case 11: // SQL_TIMESTAMP legacy
-                    return QStringLiteral("TIMESTAMP");
+                    return QStringLiteral("DATETIME");
                 default:
                     return QStringLiteral("TEXT");
             }
@@ -211,7 +218,8 @@ namespace mdb2sql {
                     return (ind == SQL_NULL_DATA) ? QVariant()
                                                   : QVariant(static_cast<qlonglong>(val));
                 }
-            } else if (tipoSqlite == QLatin1StringView("REAL")) {
+            } else if (tipoSqlite == QLatin1StringView("REAL") ||
+                       tipoSqlite == QLatin1StringView("DOUBLE")) {
                 double val = 0.0;
                 SQLLEN ind = 0;
                 if (retornoOdbcOk(SQLGetData(stmt, col1Based, SQL_C_DOUBLE, &val, sizeof(val),
@@ -247,11 +255,32 @@ namespace mdb2sql {
     } // namespace
 
     bool driverOdbcAccessInstalado() {
-        const QSettings reg(
-            QStringLiteral("HKEY_LOCAL_MACHINE/SOFTWARE/ODBC/ODBCINST.INI/ODBC Drivers"),
-            QSettings::NativeFormat);
-        return reg.value(QLatin1StringView(kNomeDriverAccess)).toString().compare(
-                   QStringLiteral("Installed"), Qt::CaseInsensitive) == 0;
+        SQLHENV env = SQL_NULL_HENV;
+        if (!retornoOdbcOk(SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &env))) {
+            return false;
+        }
+        SQLSetEnvAttr(env, SQL_ATTR_ODBC_VERSION, reinterpret_cast<SQLPOINTER>(SQL_OV_ODBC3), 0);
+        bool encontrado = false;
+        SQLWCHAR desc[512]{};
+        SQLSMALLINT descLen = 0;
+        SQLSMALLINT dir = SQL_FETCH_FIRST;
+        while (retornoOdbcOk(SQLDriversW(env, dir, desc,
+                                         static_cast<SQLSMALLINT>(sizeof(desc) / sizeof(SQLWCHAR)),
+                                         &descLen, nullptr, 0, nullptr))) {
+            dir = SQL_FETCH_NEXT;
+            const qsizetype maxChars = static_cast<qsizetype>(std::size(desc)) - 1;
+            const qsizetype lenSeguro =
+                std::clamp(static_cast<qsizetype>(descLen), qsizetype{0}, maxChars);
+            const QString nome =
+                QString::fromWCharArray(reinterpret_cast<const wchar_t*>(desc), lenSeguro)
+                    .trimmed();
+            if (nome.compare(QLatin1StringView(kNomeDriverAccess), Qt::CaseInsensitive) == 0) {
+                encontrado = true;
+                break;
+            }
+        }
+        SQLFreeHandle(SQL_HANDLE_ENV, env);
+        return encontrado;
     }
 
     ResultadoConversaoAccess converterAccessViaOdbc(
@@ -352,6 +381,9 @@ namespace mdb2sql {
             }
             SQLFreeHandle(SQL_HANDLE_STMT, stmtTabs);
         }
+        std::sort(nomesTabelas.begin(), nomesTabelas.end(), [](const QString& a, const QString& b) {
+            return a.compare(b, Qt::CaseInsensitive) < 0;
+        });
 
         // 2. Enumerate columns per table via SQLColumnsW (filter exact TABLE_NAME to prevent _/% wildcard matches)
         QList<TabOdbcInfo> tabelas;
@@ -421,8 +453,15 @@ namespace mdb2sql {
                     fecharOdbc();
                     return res;
                 }
+                SQLSMALLINT decDigits = -1;
+                SQLLEN indDec = 0;
+                if (retornoOdbcOk(SQLGetData(stmtCols, 9, SQL_C_SSHORT, &decDigits,
+                                             sizeof(decDigits), &indDec)) &&
+                    indDec == SQL_NULL_DATA) {
+                    decDigits = -1;
+                }
                 if (!nulo && !nomeCol.isEmpty()) {
-                    infoTab.colunas.append({nomeCol, mapearTipoSqlOdbc(dataType)});
+                    infoTab.colunas.append({nomeCol, mapearTipoSqlOdbc(dataType, decDigits)});
                 }
             }
             SQLFreeHandle(SQL_HANDLE_STMT, stmtCols);
@@ -448,9 +487,13 @@ namespace mdb2sql {
                 res.erro = db.lastError().text();
                 sucesso = false;
             } else {
-                QSqlQuery pragma(db);
-                pragma.exec(QStringLiteral("PRAGMA synchronous = OFF"));
-                pragma.exec(QStringLiteral("PRAGMA journal_mode = MEMORY"));
+                {
+                    QSqlQuery pragma(db);
+                    pragma.exec(QStringLiteral("PRAGMA synchronous = OFF"));
+                    pragma.exec(QStringLiteral("PRAGMA journal_mode = OFF"));
+                    pragma.exec(QStringLiteral("PRAGMA temp_store = MEMORY"));
+                    pragma.exec(QStringLiteral("PRAGMA cache_size = -64000"));
+                }
                 if (!db.transaction()) {
                     res.erro = db.lastError().text();
                     sucesso = false;

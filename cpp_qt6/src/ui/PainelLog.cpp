@@ -20,13 +20,13 @@ namespace mdb2sql {
 
     PainelLog::PainelLog(QWidget* pai) : QWidget(pai) {
         auto* raiz = new QVBoxLayout(this);
-        raiz->setContentsMargins(tema::margemJanela, tema::espacoCurto, tema::margemJanela,
+        raiz->setContentsMargins(tema::margemLateral, tema::espacoCurto, tema::margemLateral,
                                  tema::espacoCurto);
         raiz->setSpacing(tema::espacoCurto);
 
         auto* cabecalho = new QHBoxLayout;
         cabecalho->setSpacing(tema::espacoGrupo);
-        auto* titulo = new QLabel(QStringLiteral("Log da sessao"));
+        auto* titulo = new QLabel(QStringLiteral("Log"));
         botaoCopiar_ = new QPushButton(QStringLiteral("Copiar tudo"));
         botaoCopiar_->setObjectName(QStringLiteral("botaoCopiarLog"));
         botaoLimpar_ = new QPushButton(QStringLiteral("Limpar"));

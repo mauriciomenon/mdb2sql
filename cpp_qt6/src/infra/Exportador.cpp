@@ -9,6 +9,8 @@
 #include <QAtomicInt>
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QDate>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -17,6 +19,7 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QTime>
 
 #include <cmath>
 #include <filesystem>
@@ -103,6 +106,71 @@ namespace mdb2sql {
                 out = parsed;
             }
             return ok;
+        }
+
+        bool extrairTextoTemporal(const QVariant& v, QString& out) {
+            if (v.typeId() == QMetaType::QByteArray || v.typeId() == QMetaType::Bool) {
+                return false;
+            }
+            out = v.toString().trimmed();
+            return !out.isEmpty();
+        }
+
+        bool ehDateIsoValido(const QVariant& v) {
+            if (v.typeId() == QMetaType::QDate) {
+                return v.toDate().isValid();
+            }
+            QString s;
+            return extrairTextoTemporal(v, s) && s.size() == 10 &&
+                   QDate::fromString(s, Qt::ISODate).isValid();
+        }
+
+        bool ehTimeIsoValido(const QVariant& v) {
+            if (v.typeId() == QMetaType::QTime) {
+                return v.toTime().isValid();
+            }
+            QString s;
+            return extrairTextoTemporal(v, s) && s.size() >= 8 &&
+                   QTime::fromString(s, Qt::ISODateWithMs).isValid();
+        }
+
+        bool ehTimestampIsoValido(const QVariant& v) {
+            if (v.typeId() == QMetaType::QDateTime) {
+                return v.toDateTime().isValid();
+            }
+            if (v.typeId() == QMetaType::QDate) {
+                return v.toDate().isValid();
+            }
+            QString s;
+            if (!extrairTextoTemporal(v, s)) {
+                return false;
+            }
+            if (s.size() == 10) {
+                return QDate::fromString(s, Qt::ISODate).isValid();
+            }
+            if (s.size() < 19) {
+                return false;
+            }
+            // Validate date + separator + time prefix (handles up to 6 fractional microsecond digits).
+            if (s.at(10) != QLatin1Char(' ') && s.at(10) != QLatin1Char('T')) {
+                return false;
+            }
+            if (!QDate::fromString(s.left(10), Qt::ISODate).isValid() ||
+                !QTime::fromString(s.mid(11, 8), Qt::ISODate).isValid()) {
+                return false;
+            }
+            if (s.size() == 19) {
+                return true;
+            }
+            if (s.at(19) != QLatin1Char('.') || s.size() == 20 || s.size() > 26) {
+                return false;
+            }
+            for (qsizetype i = 20; i < s.size(); ++i) {
+                if (!s.at(i).isDigit()) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         bool extrairDoubleFinito(const QVariant& v, double& out) {
@@ -328,6 +396,13 @@ namespace mdb2sql {
                                        tUp.contains(QLatin1StringView("BYTEA")) ||
                                        tUp.contains(QLatin1StringView("BINARY"))) {
                                 tipoDuck = QStringLiteral("BLOB");
+                            } else if (tUp.contains(QLatin1StringView("TIMESTAMP")) ||
+                                       tUp.contains(QLatin1StringView("DATETIME"))) {
+                                tipoDuck = QStringLiteral("TIMESTAMP");
+                            } else if (tUp == QLatin1StringView("DATE")) {
+                                tipoDuck = QStringLiteral("DATE");
+                            } else if (tUp == QLatin1StringView("TIME")) {
+                                tipoDuck = QStringLiteral("TIME");
                             }
                             break;
                         }
@@ -423,6 +498,13 @@ namespace mdb2sql {
                         }
                     } else if (tipo == QLatin1StringView("BLOB") &&
                                v.typeId() != QMetaType::QByteArray) {
+                        ajustesTipo.append({c, QStringLiteral("VARCHAR")});
+                    } else if (tipo == QLatin1StringView("TIMESTAMP") &&
+                               !ehTimestampIsoValido(v)) {
+                        ajustesTipo.append({c, QStringLiteral("VARCHAR")});
+                    } else if (tipo == QLatin1StringView("DATE") && !ehDateIsoValido(v)) {
+                        ajustesTipo.append({c, QStringLiteral("VARCHAR")});
+                    } else if (tipo == QLatin1StringView("TIME") && !ehTimeIsoValido(v)) {
                         ajustesTipo.append({c, QStringLiteral("VARCHAR")});
                     }
                 }

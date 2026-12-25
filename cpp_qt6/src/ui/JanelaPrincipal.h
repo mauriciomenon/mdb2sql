@@ -83,6 +83,7 @@ namespace mdb2sql {
         void aoErroBanco(const QString& mensagem);
         void aoContagemAtualizada(const QString& tabela, bool ok, qint64 linhas,
                                   const QString& erro);
+        void aoContagensConcluidas();
         void aoTabelaSelecionada(const QModelIndex& indiceProxy);
         void solicitarPaginaAtual();
         void aoPaginaCarregada(const PaginaDados& pagina);
@@ -161,6 +162,7 @@ namespace mdb2sql {
         QAction* acaoToggleLog_ = nullptr;
 
         QLabel* mensagemStatus_ = nullptr;
+        QLabel* rotuloMotorStatus_ = nullptr;
     };
 
 } // namespace mdb2sql

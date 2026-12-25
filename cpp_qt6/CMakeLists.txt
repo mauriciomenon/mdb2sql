@@ -19,7 +19,7 @@ if(MDB2SQL_BUILD_TESTS)
 endif()
 
 if(MSVC)
-  add_compile_options(/W4)
+  add_compile_options(/W4 /utf-8)
 else()
   # Brace initialization that leaves trailing members at their defaults is the house style.
   add_compile_options(-Wall -Wextra -Wpedantic -Wno-missing-field-initializers)
@@ -86,6 +86,7 @@ target_link_libraries(mdb2sql_modelos PUBLIC mdb2sql_dominio Qt6::Core)
 qt_add_executable(
   mdb2sql_cpp_qt6 WIN32
   src/main.cpp
+  src/ui/LayoutFluxo.h
   src/ui/Tema.h
   src/ui/PainelLog.h
   src/ui/PainelLog.cpp
@@ -167,6 +168,7 @@ if(MDB2SQL_BUILD_TESTS)
   add_executable(
     mdb2sql_ui_termos_tests
     tests/PainelPesquisaAvancadaTests.cpp
+    src/ui/LayoutFluxo.h
     src/ui/Tema.h
     src/ui/PainelPesquisaAvancada.h
     src/ui/PainelPesquisaAvancada.cpp)
