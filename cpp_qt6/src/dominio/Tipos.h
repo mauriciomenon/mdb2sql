@@ -115,6 +115,7 @@ namespace mdb2sql {
         bool ok = false;
         bool cancelado = false;
         int tabelasConvertidas = 0;
+        QString backendUsado;
         QString erro;
     };
 

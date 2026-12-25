@@ -3,8 +3,6 @@
 #include <QHash>
 #include <QLocale>
 #include <QSet>
-#include <QSqlQuery>
-#include <QSqlRecord>
 
 #include <algorithm>
 #include <cmath>
@@ -285,7 +283,7 @@ namespace mdb2sql {
 
     } // namespace
 
-    ResultadoPesquisaTermos pesquisarEtapasTermos(CatalogoSqlite& catalogo,
+    ResultadoPesquisaTermos pesquisarEtapasTermos(IMotorBanco& catalogo,
                                                   const QList<EtapaPesquisaTermos>& etapas,
                                                   const QString& tabelaRestrita,
                                                   const std::function<bool()>& cancelado) {
@@ -337,28 +335,16 @@ namespace mdb2sql {
                 res.cancelado = true;
                 break;
             }
-            QSqlQuery query;
             QList<ColunaEsquema> esquema;
-            if (!catalogo.abrirVarreduraTabela(nomeTabela, query, &esquema)) {
+            auto cursor = catalogo.abrirCursorVarredura(nomeTabela, &esquema);
+            if (!cursor) {
                 res.avisos.append(QStringLiteral("%1: %2").arg(nomeTabela, catalogo.erro()));
                 continue;
             }
 
-            const QSqlRecord rec = query.record();
-            const int nCols = rec.count();
-            QList<bool> colNumerica(nCols, false);
-            QStringList nomesCol;
-            nomesCol.reserve(nCols);
-            for (int c = 0; c < nCols; ++c) {
-                const QString nomeCol = rec.fieldName(c);
-                nomesCol.append(nomeCol);
-                for (const ColunaEsquema& e : esquema) {
-                    if (e.nome == nomeCol) {
-                        colNumerica[c] = e.ehNumerica;
-                        break;
-                    }
-                }
-            }
+            const QStringList nomesCol = cursor->colunas();
+            const QList<bool> colNumerica = cursor->colunasNumericas();
+            const int nCols = nomesCol.size();
 
             ResultadoTabelaTermos hitTabela;
             hitTabela.tabela = nomeTabela;
@@ -367,7 +353,7 @@ namespace mdb2sql {
             hitTabela.pagina.ehNumerica = colNumerica;
 
             qint64 lidas = 0;
-            while (query.next()) {
+            while (cursor->proximo()) {
                 if ((lidas & 0xFF) == 0 && cancelado && cancelado()) {
                     res.cancelado = true;
                     break;
@@ -377,7 +363,7 @@ namespace mdb2sql {
                 QVariantList valores;
                 valores.reserve(nCols);
                 for (int c = 0; c < nCols; ++c) {
-                    valores.append(query.value(c));
+                    valores.append(cursor->valor(c));
                 }
 
                 bool sobreviveu = true;
@@ -398,6 +384,9 @@ namespace mdb2sql {
                         hitTabela.truncado = true;
                     }
                 }
+            }
+            if (!cursor->erro().isEmpty()) {
+                res.avisos.append(QStringLiteral("%1: %2").arg(nomeTabela, cursor->erro()));
             }
             if (res.cancelado) {
                 break;
@@ -426,7 +415,7 @@ namespace mdb2sql {
         return res;
     }
 
-    ResultadoPesquisaTermos pesquisarTermos(CatalogoSqlite& catalogo, const QString& textoTermos,
+    ResultadoPesquisaTermos pesquisarTermos(IMotorBanco& catalogo, const QString& textoTermos,
                                             const OpcoesTermos& opcoes,
                                             const QString& tabelaRestrita,
                                             const std::function<bool()>& cancelado) {

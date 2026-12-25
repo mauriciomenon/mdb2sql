@@ -64,6 +64,9 @@ namespace mdb2sql {
         void salvarComoSqlite();
         void exportarTabelaAtualCsv();
         void exportarSqlAtualCsv();
+        void exportarBancoXlsxMenu();
+        void exportarBancoDuckDbMenu();
+        void exportarBancoPastaCsvMenu();
         void exportarTermosCsv(const PaginaDados& pagina);
         [[nodiscard]] bool confirmarMarcadasPesquisaAvancada(const QString& titulo,
                                                              const QString& rotuloCompleto);
@@ -73,7 +76,9 @@ namespace mdb2sql {
         void alternarTema(bool escuro);
 
         void aoProgressoConversao(int atual, int total, const QString& tabela);
+        void aoProgressoExportacao(int atual, int total, const QString& item);
         void aoOrigemBancoAtualizada(bool ehConvertido, const QString& caminhoEfetivo);
+        void aoMotorAberto(const QString& descricaoMotor);
         void aoBancoAberto(const QString& caminho, const QList<EntradaCatalogo>& entradas);
         void aoErroBanco(const QString& mensagem);
         void aoContagemAtualizada(const QString& tabela, bool ok, qint64 linhas,
@@ -102,6 +107,7 @@ namespace mdb2sql {
         ControladorBanco controlador_;
         QString caminhoAtual_;
         QString caminhoEfetivo_;
+        QString descricaoMotor_;
         bool conversaoNaoSalva_ = false;
         AcaoAposSalvar acaoAposSalvar_ = AcaoAposSalvar::Nenhuma;
         QString caminhoAposSalvar_;
@@ -149,6 +155,9 @@ namespace mdb2sql {
         QAction* acaoSalvarSqlite_ = nullptr;
         QAction* acaoExportarTabelaCsv_ = nullptr;
         QAction* acaoExportarSqlCsv_ = nullptr;
+        QAction* acaoExportarBancoXlsx_ = nullptr;
+        QAction* acaoExportarBancoDuckDb_ = nullptr;
+        QAction* acaoExportarPastaCsv_ = nullptr;
         QAction* acaoToggleLog_ = nullptr;
 
         QLabel* mensagemStatus_ = nullptr;

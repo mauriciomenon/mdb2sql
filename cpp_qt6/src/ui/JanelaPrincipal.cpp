@@ -53,6 +53,25 @@ namespace mdb2sql {
             return QLocale(QLocale::Portuguese, QLocale::Brazil).toString(valor);
         }
 
+        QString rotuloFormatoDestino(const QString& destino) {
+            const QFileInfo info(destino);
+            if (info.isDir()) {
+                return QStringLiteral("Pasta CSV");
+            }
+            const QString ext = info.suffix().toLower();
+            if (ext == QLatin1StringView("xlsx")) {
+                return QStringLiteral("XLSX");
+            }
+            if (ext == QLatin1StringView("duckdb") || ext == QLatin1StringView("ddb")) {
+                return QStringLiteral("DuckDB");
+            }
+            if (ext == QLatin1StringView("sqlite") || ext == QLatin1StringView("sqlite3") ||
+                ext == QLatin1StringView("db") || ext == QLatin1StringView("s3db")) {
+                return QStringLiteral("SQLite");
+            }
+            return QStringLiteral("CSV");
+        }
+
         void configurarGradePadrao(QTableView* grade) {
             grade->setAlternatingRowColors(true);
             grade->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -85,7 +104,7 @@ namespace mdb2sql {
         caminho_ = new QLineEdit;
         caminho_->setObjectName(QStringLiteral("campoCaminho"));
         caminho_->setPlaceholderText(
-            QStringLiteral("Caminho do arquivo .accdb / .mdb / .sqlite / .db"));
+            QStringLiteral("Caminho do arquivo .accdb / .mdb / .duckdb / .sqlite / .db"));
         botaoAbrir_ = new QPushButton(QStringLiteral("Abrir..."));
         botaoAbrir_->setObjectName(QStringLiteral("botaoAbrir"));
         botaoReabrir_ = new QPushButton(QStringLiteral("Reabrir"));
@@ -151,7 +170,7 @@ namespace mdb2sql {
         connect(acaoReabrir, &QAction::triggered, this, &JanelaPrincipal::reabrirBanco);
 
         acaoSalvarSqlite_ = menuArquivo->addAction(
-            QStringLiteral("Salvar como SQLite..."), QKeySequence(QStringLiteral("Ctrl+Shift+S")));
+            QStringLiteral("Salvar banco como..."), QKeySequence(QStringLiteral("Ctrl+Shift+S")));
         acaoSalvarSqlite_->setObjectName(QStringLiteral("acaoSalvarSqlite"));
         acaoSalvarSqlite_->setEnabled(false);
         connect(acaoSalvarSqlite_, &QAction::triggered, this, &JanelaPrincipal::salvarComoSqlite);
@@ -165,17 +184,41 @@ namespace mdb2sql {
         connect(acaoSair, &QAction::triggered, this, &QWidget::close);
 
         QMenu* menuExportar = menuBar()->addMenu(QStringLiteral("E&xportar"));
-        acaoExportarTabelaCsv_ = menuExportar->addAction(QStringLiteral("Tabela atual (CSV)..."));
+        acaoExportarTabelaCsv_ =
+            menuExportar->addAction(QStringLiteral("Tabela atual (CSV / Excel / DuckDB)..."));
         acaoExportarTabelaCsv_->setObjectName(QStringLiteral("acaoExportarTabelaCsv"));
         acaoExportarTabelaCsv_->setEnabled(false);
         connect(acaoExportarTabelaCsv_, &QAction::triggered, this,
                 &JanelaPrincipal::exportarTabelaAtualCsv);
 
-        acaoExportarSqlCsv_ = menuExportar->addAction(QStringLiteral("Resultado SQL (CSV)..."));
+        acaoExportarSqlCsv_ =
+            menuExportar->addAction(QStringLiteral("Resultado SQL (CSV / Excel / DuckDB)..."));
         acaoExportarSqlCsv_->setObjectName(QStringLiteral("acaoExportarSqlCsv"));
         acaoExportarSqlCsv_->setEnabled(false);
         connect(acaoExportarSqlCsv_, &QAction::triggered, this,
                 &JanelaPrincipal::exportarSqlAtualCsv);
+
+        menuExportar->addSeparator();
+        acaoExportarBancoXlsx_ =
+            menuExportar->addAction(QStringLiteral("Banco inteiro (Excel .xlsx)..."));
+        acaoExportarBancoXlsx_->setObjectName(QStringLiteral("acaoExportarBancoXlsx"));
+        acaoExportarBancoXlsx_->setEnabled(false);
+        connect(acaoExportarBancoXlsx_, &QAction::triggered, this,
+                &JanelaPrincipal::exportarBancoXlsxMenu);
+
+        acaoExportarBancoDuckDb_ =
+            menuExportar->addAction(QStringLiteral("Banco inteiro (DuckDB .duckdb)..."));
+        acaoExportarBancoDuckDb_->setObjectName(QStringLiteral("acaoExportarBancoDuckDb"));
+        acaoExportarBancoDuckDb_->setEnabled(false);
+        connect(acaoExportarBancoDuckDb_, &QAction::triggered, this,
+                &JanelaPrincipal::exportarBancoDuckDbMenu);
+
+        acaoExportarPastaCsv_ =
+            menuExportar->addAction(QStringLiteral("Todas as tabelas (pasta de CSVs)..."));
+        acaoExportarPastaCsv_->setObjectName(QStringLiteral("acaoExportarPastaCsv"));
+        acaoExportarPastaCsv_->setEnabled(false);
+        connect(acaoExportarPastaCsv_, &QAction::triggered, this,
+                &JanelaPrincipal::exportarBancoPastaCsvMenu);
 
         QMenu* menuExibir = menuBar()->addMenu(QStringLiteral("&Exibir"));
         QAction* acaoClaro = menuExibir->addAction(QStringLiteral("Tema claro"));
@@ -406,8 +449,12 @@ namespace mdb2sql {
         // Async signals from worker controller.
         connect(&controlador_, &ControladorBanco::progressoConversao, this,
                 &JanelaPrincipal::aoProgressoConversao);
+        connect(&controlador_, &ControladorBanco::progressoExportacao, this,
+                &JanelaPrincipal::aoProgressoExportacao);
         connect(&controlador_, &ControladorBanco::origemBancoAtualizada, this,
                 &JanelaPrincipal::aoOrigemBancoAtualizada);
+        connect(&controlador_, &ControladorBanco::motorAberto, this,
+                &JanelaPrincipal::aoMotorAberto);
         connect(&controlador_, &ControladorBanco::bancoAberto, this,
                 &JanelaPrincipal::aoBancoAberto);
         connect(&controlador_, &ControladorBanco::erroBanco, this, &JanelaPrincipal::aoErroBanco);
@@ -460,10 +507,12 @@ namespace mdb2sql {
     void JanelaPrincipal::escolherArquivo() {
         const QString arquivo = QFileDialog::getOpenFileName(
             this, QStringLiteral("Abrir banco de dados"), QString(),
-            QStringLiteral("Bancos suportados (*.accdb *.mdb *.sqlite *.sqlite3 *.db *.db3);;"
-                           "Access (*.accdb *.mdb);;"
-                           "SQLite (*.sqlite *.sqlite3 *.db *.db3);;"
-                           "Todos os arquivos (*)"));
+            QStringLiteral(
+                "Bancos suportados (*.accdb *.mdb *.duckdb *.ddb *.sqlite *.sqlite3 *.db *.db3);;"
+                "Access (*.accdb *.mdb);;"
+                "DuckDB (*.duckdb *.ddb);;"
+                "SQLite (*.sqlite *.sqlite3 *.db *.db3);;"
+                "Todos os arquivos (*)"));
         if (!arquivo.isEmpty()) {
             abrirBanco(arquivo);
         }
@@ -545,6 +594,7 @@ namespace mdb2sql {
         controlador_.fecharBanco();
         caminhoAtual_.clear();
         caminhoEfetivo_.clear();
+        descricaoMotor_.clear();
         conversaoNaoSalva_ = false;
         tabelaAtual_.clear();
         colunaOrdem_.clear();
@@ -590,19 +640,22 @@ namespace mdb2sql {
         if (caminhoAtual_.isEmpty()) {
             return;
         }
-        if (!confirmarMarcadasPesquisaAvancada(QStringLiteral("Salvar como SQLite"),
+        if (!confirmarMarcadasPesquisaAvancada(QStringLiteral("Salvar banco como"),
                                                QStringLiteral("Salvar banco completo"))) {
             return;
         }
         const QFileInfo info(caminhoAtual_);
         const QString sugerido = info.completeBaseName() + QStringLiteral(".sqlite");
         const QString destino = QFileDialog::getSaveFileName(
-            this, QStringLiteral("Salvar como SQLite"), sugerido,
-            QStringLiteral("SQLite (*.sqlite *.db);;Todos os arquivos (*)"));
+            this, QStringLiteral("Salvar banco como"), sugerido,
+            QStringLiteral("SQLite (*.sqlite *.db);;"
+                           "DuckDB (*.duckdb);;"
+                           "Excel (*.xlsx);;"
+                           "Todos os arquivos (*)"));
         if (destino.isEmpty()) {
             return;
         }
-        mensagemStatus_->setText(QStringLiteral("Salvando SQLite em %1...").arg(destino));
+        mensagemStatus_->setText(QStringLiteral("Salvando banco em %1...").arg(destino));
         controlador_.salvarCopiaSqlite(destino);
     }
 
@@ -610,18 +663,23 @@ namespace mdb2sql {
         if (tabelaAtual_.isEmpty()) {
             return;
         }
-        if (!confirmarMarcadasPesquisaAvancada(QStringLiteral("Exportar tabela para CSV"),
+        if (!confirmarMarcadasPesquisaAvancada(QStringLiteral("Exportar tabela atual"),
                                                QStringLiteral("Exportar tabela atual completa"))) {
             return;
         }
         const QString sugerido = tabelaAtual_ + QStringLiteral(".csv");
         const QString destino = QFileDialog::getSaveFileName(
-            this, QStringLiteral("Exportar tabela atual para CSV"), sugerido,
-            QStringLiteral("CSV (*.csv);;Todos os arquivos (*)"));
+            this, QStringLiteral("Exportar tabela atual"), sugerido,
+            QStringLiteral("CSV (*.csv);;"
+                           "Excel (*.xlsx);;"
+                           "DuckDB (*.duckdb);;"
+                           "SQLite (*.sqlite *.db);;"
+                           "Todos os arquivos (*)"));
         if (destino.isEmpty()) {
             return;
         }
-        mensagemStatus_->setText(QStringLiteral("Exportando %1 para CSV...").arg(tabelaAtual_));
+        mensagemStatus_->setText(
+            QStringLiteral("Exportando %1 para %2...").arg(tabelaAtual_, destino));
         controlador_.exportarTabelaCsv(montarConsultaAtual(), destino);
     }
 
@@ -631,18 +689,90 @@ namespace mdb2sql {
             return;
         }
         if (!confirmarMarcadasPesquisaAvancada(
-                QStringLiteral("Exportar resultado SQL para CSV"),
+                QStringLiteral("Exportar resultado SQL"),
                 QStringLiteral("Exportar resultado SQL completo"))) {
             return;
         }
         const QString destino = QFileDialog::getSaveFileName(
-            this, QStringLiteral("Exportar resultado SQL para CSV"), QStringLiteral("consulta.csv"),
-            QStringLiteral("CSV (*.csv);;Todos os arquivos (*)"));
+            this, QStringLiteral("Exportar resultado SQL"), QStringLiteral("consulta.csv"),
+            QStringLiteral("CSV (*.csv);;"
+                           "Excel (*.xlsx);;"
+                           "DuckDB (*.duckdb);;"
+                           "SQLite (*.sqlite *.db);;"
+                           "Todos os arquivos (*)"));
         if (destino.isEmpty()) {
             return;
         }
-        mensagemStatus_->setText(QStringLiteral("Exportando resultado SQL para CSV..."));
+        mensagemStatus_->setText(QStringLiteral("Exportando resultado SQL..."));
         controlador_.exportarSqlCsv(sql, destino);
+    }
+
+    void JanelaPrincipal::exportarBancoXlsxMenu() {
+        if (caminhoAtual_.isEmpty()) {
+            return;
+        }
+        if (!confirmarMarcadasPesquisaAvancada(
+                QStringLiteral("Exportar banco para Excel"),
+                QStringLiteral("Exportar banco completo para Excel"))) {
+            return;
+        }
+        const QString sugerido =
+            QFileInfo(caminhoAtual_).completeBaseName() + QStringLiteral(".xlsx");
+        QString destino = QFileDialog::getSaveFileName(
+            this, QStringLiteral("Exportar banco inteiro para Excel"), sugerido,
+            QStringLiteral("Excel (*.xlsx);;Todos os arquivos (*)"));
+        if (destino.isEmpty()) {
+            return;
+        }
+        if (QFileInfo(destino).suffix().isEmpty()) {
+            destino.append(QStringLiteral(".xlsx"));
+        }
+        mensagemStatus_->setText(QStringLiteral("Exportando banco para Excel: %1...").arg(destino));
+        controlador_.exportarBancoArquivo(destino);
+    }
+
+    void JanelaPrincipal::exportarBancoDuckDbMenu() {
+        if (caminhoAtual_.isEmpty()) {
+            return;
+        }
+        if (!confirmarMarcadasPesquisaAvancada(
+                QStringLiteral("Exportar banco para DuckDB"),
+                QStringLiteral("Exportar banco completo para DuckDB"))) {
+            return;
+        }
+        const QString sugerido =
+            QFileInfo(caminhoAtual_).completeBaseName() + QStringLiteral(".duckdb");
+        QString destino = QFileDialog::getSaveFileName(
+            this, QStringLiteral("Exportar banco inteiro para DuckDB"), sugerido,
+            QStringLiteral("DuckDB (*.duckdb);;Todos os arquivos (*)"));
+        if (destino.isEmpty()) {
+            return;
+        }
+        if (QFileInfo(destino).suffix().isEmpty()) {
+            destino.append(QStringLiteral(".duckdb"));
+        }
+        mensagemStatus_->setText(
+            QStringLiteral("Exportando banco para DuckDB: %1...").arg(destino));
+        controlador_.exportarBancoArquivo(destino);
+    }
+
+    void JanelaPrincipal::exportarBancoPastaCsvMenu() {
+        if (caminhoAtual_.isEmpty()) {
+            return;
+        }
+        if (!confirmarMarcadasPesquisaAvancada(
+                QStringLiteral("Exportar todas as tabelas para CSV"),
+                QStringLiteral("Exportar todas as tabelas do banco"))) {
+            return;
+        }
+        const QString pasta = QFileDialog::getExistingDirectory(
+            this, QStringLiteral("Escolher pasta para os arquivos CSV"));
+        if (pasta.isEmpty()) {
+            return;
+        }
+        mensagemStatus_->setText(
+            QStringLiteral("Exportando todas as tabelas para %1...").arg(pasta));
+        controlador_.exportarBancoPastaCsv(pasta);
     }
 
     void JanelaPrincipal::exportarTermosCsv(const PaginaDados& pagina) {
@@ -652,13 +782,17 @@ namespace mdb2sql {
         const QString base =
             pagina.tabela.isEmpty() ? QStringLiteral("pesquisa_termos") : pagina.tabela;
         const QString destino = QFileDialog::getSaveFileName(
-            this, QStringLiteral("Exportar pesquisa avancada para CSV"),
+            this, QStringLiteral("Exportar pesquisa avancada"),
             base + QStringLiteral("_termos.csv"),
-            QStringLiteral("CSV (*.csv);;Todos os arquivos (*)"));
+            QStringLiteral("CSV (*.csv);;"
+                           "Excel (*.xlsx);;"
+                           "DuckDB (*.duckdb);;"
+                           "SQLite (*.sqlite *.db);;"
+                           "Todos os arquivos (*)"));
         if (destino.isEmpty()) {
             return;
         }
-        mensagemStatus_->setText(QStringLiteral("Exportando resultado da pesquisa para CSV..."));
+        mensagemStatus_->setText(QStringLiteral("Exportando resultado da pesquisa..."));
         controlador_.exportarPaginaCsv(pagina, destino);
     }
 
@@ -671,6 +805,11 @@ namespace mdb2sql {
             QStringLiteral("Convertendo Access (%1/%2): %3...").arg(atual).arg(total).arg(tabela));
     }
 
+    void JanelaPrincipal::aoProgressoExportacao(int atual, int total, const QString& item) {
+        mensagemStatus_->setText(
+            QStringLiteral("Exportando (%1/%2): %3...").arg(atual).arg(total).arg(item));
+    }
+
     void JanelaPrincipal::aoOrigemBancoAtualizada(bool ehConvertido, const QString& caminhoEfetivo) {
         conversaoNaoSalva_ = ehConvertido;
         caminhoEfetivo_ = caminhoEfetivo;
@@ -679,6 +818,13 @@ namespace mdb2sql {
                 QStringLiteral("INFO"),
                 QStringLiteral("Banco Access convertido em temporario: %1").arg(caminhoEfetivo));
         }
+    }
+
+    void JanelaPrincipal::aoMotorAberto(const QString& descricaoMotor) {
+        descricaoMotor_ = descricaoMotor;
+        painelLog_->registrar(QStringLiteral("INFO"),
+                              QStringLiteral("Motor ativo: %1").arg(descricaoMotor));
+        atualizarTituloJanela();
     }
 
     void JanelaPrincipal::aoBancoAberto(const QString& caminho,
@@ -874,14 +1020,15 @@ namespace mdb2sql {
 
     void JanelaPrincipal::aoExportacaoConcluida(const QString& destino, bool ok,
                                                 const QString& erro) {
+        const QString fmt = rotuloFormatoDestino(destino);
         if (ok) {
-            mensagemStatus_->setText(QStringLiteral("CSV exportado em %1").arg(destino));
+            mensagemStatus_->setText(QStringLiteral("%1 exportado em %2").arg(fmt, destino));
             painelLog_->registrar(QStringLiteral("INFO"),
-                                  QStringLiteral("CSV exportado: %1").arg(destino));
+                                  QStringLiteral("%1 exportado: %2").arg(fmt, destino));
         } else {
-            mensagemStatus_->setText(QStringLiteral("Erro ao exportar CSV: %1").arg(erro));
+            mensagemStatus_->setText(QStringLiteral("Erro ao exportar %1: %2").arg(fmt, erro));
             painelLog_->registrar(QStringLiteral("ERRO"),
-                                  QStringLiteral("Exportacao CSV falhou: %1").arg(erro));
+                                  QStringLiteral("Exportacao %1 falhou: %2").arg(fmt, erro));
         }
     }
 
@@ -889,11 +1036,12 @@ namespace mdb2sql {
                                              const QString& erro) {
         const AcaoAposSalvar acaoPendente = std::exchange(acaoAposSalvar_, AcaoAposSalvar::Nenhuma);
         const QString proximoCaminho = std::exchange(caminhoAposSalvar_, {});
+        const QString fmt = rotuloFormatoDestino(destino);
         if (ok) {
             conversaoNaoSalva_ = false;
-            mensagemStatus_->setText(QStringLiteral("SQLite salvo em %1").arg(destino));
+            mensagemStatus_->setText(QStringLiteral("%1 salvo em %2").arg(fmt, destino));
             painelLog_->registrar(QStringLiteral("INFO"),
-                                  QStringLiteral("Copia SQLite salva: %1").arg(destino));
+                                  QStringLiteral("Copia %1 salva: %2").arg(fmt, destino));
             if (acaoPendente == AcaoAposSalvar::FecharJanela) {
                 close();
             } else if (acaoPendente == AcaoAposSalvar::FecharBanco) {
@@ -902,11 +1050,11 @@ namespace mdb2sql {
                 abrirBanco(proximoCaminho);
             }
         } else {
-            mensagemStatus_->setText(QStringLiteral("Erro ao salvar SQLite: %1").arg(erro));
+            mensagemStatus_->setText(QStringLiteral("Erro ao salvar %1: %2").arg(fmt, erro));
             painelLog_->registrar(QStringLiteral("ERRO"),
-                                  QStringLiteral("Salvar SQLite falhou: %1").arg(erro));
+                                  QStringLiteral("Salvar %1 falhou: %2").arg(fmt, erro));
             if (acaoPendente != AcaoAposSalvar::Nenhuma) {
-                QMessageBox::warning(this, QStringLiteral("Erro ao salvar SQLite"), erro);
+                QMessageBox::warning(this, QStringLiteral("Erro ao salvar %1").arg(fmt), erro);
             }
         }
     }
@@ -1001,14 +1149,20 @@ namespace mdb2sql {
         acaoSalvarSqlite_->setEnabled(aberto);
         acaoExportarTabelaCsv_->setEnabled(aberto && !tabelaAtual_.isEmpty());
         acaoExportarSqlCsv_->setEnabled(aberto);
+        acaoExportarBancoXlsx_->setEnabled(aberto);
+        acaoExportarBancoDuckDb_->setEnabled(aberto);
+        acaoExportarPastaCsv_->setEnabled(aberto);
     }
 
     void JanelaPrincipal::atualizarTituloJanela() {
         if (caminhoAtual_.isEmpty()) {
             setWindowTitle(QStringLiteral("mdb2sql - C++/Qt6"));
-        } else {
+        } else if (descricaoMotor_.isEmpty()) {
             setWindowTitle(QStringLiteral("%1 - mdb2sql - C++/Qt6")
                                .arg(QFileInfo(caminhoAtual_).fileName()));
+        } else {
+            setWindowTitle(QStringLiteral("%1 [%2] - mdb2sql - C++/Qt6")
+                               .arg(QFileInfo(caminhoAtual_).fileName(), descricaoMotor_));
         }
     }
 

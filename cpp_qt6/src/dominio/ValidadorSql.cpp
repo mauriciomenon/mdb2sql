@@ -270,6 +270,10 @@ namespace mdb2sql {
             }
             if (primeiro == QStringLiteral("EXPLAIN")) {
                 qsizetype prox = inicio + 1;
+                if (prox < tokens.size() && tokens.at(prox).texto == QStringLiteral("ANALYZE")) {
+                    definirMotivo(motivo, QStringLiteral("EXPLAIN ANALYZE nao e permitido."));
+                    return false;
+                }
                 if (prox + 1 < tokens.size() &&
                     tokens.at(prox).texto == QStringLiteral("QUERY") &&
                     tokens.at(prox + 1).texto == QStringLiteral("PLAN")) {
@@ -306,10 +310,18 @@ namespace mdb2sql {
             definirMotivo(motivo, QStringLiteral("Consulta SQL vazia."));
             return false;
         }
-        for (const TokenSql& tok : tokens) {
+        for (qsizetype i = 0; i < tokens.size(); ++i) {
+            const TokenSql& tok = tokens.at(i);
             if (tok.simbolo && tok.texto == QStringLiteral(";")) {
                 definirMotivo(motivo,
                               QStringLiteral("Apenas uma instrucao SQL por execucao e permitida."));
+                return false;
+            }
+            if (dialeto == DialetoSql::DuckDb && !tok.simbolo &&
+                tok.texto.endsWith(QStringLiteral("_ATTACH")) && i + 1 < tokens.size() &&
+                tokens.at(i + 1).simbolo && tokens.at(i + 1).texto == QStringLiteral("(")) {
+                definirMotivo(motivo,
+                              QStringLiteral("Funcoes *_attach nao sao permitidas na aba SQL."));
                 return false;
             }
         }

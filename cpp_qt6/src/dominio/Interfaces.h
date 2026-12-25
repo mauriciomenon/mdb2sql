@@ -30,6 +30,29 @@ namespace mdb2sql {
         [[nodiscard]] virtual QString erro() const = 0;
     };
 
+    // Lightweight in-memory ICursorDados adapter over an already materialized PaginaDados.
+    class CursorPaginaDados final : public ICursorDados {
+    public:
+        explicit CursorPaginaDados(const PaginaDados& pagina) : pagina_(pagina) {}
+        [[nodiscard]] QStringList colunas() const override { return pagina_.colunas; }
+        [[nodiscard]] QList<bool> colunasNumericas() const override { return pagina_.ehNumerica; }
+        [[nodiscard]] QString erro() const override { return {}; }
+        [[nodiscard]] bool proximo() override {
+            ++indice_;
+            return indice_ < pagina_.linhas.size();
+        }
+        [[nodiscard]] QVariant valor(int indiceColuna) const override {
+            if (indice_ < 0 || indice_ >= pagina_.linhas.size()) {
+                return {};
+            }
+            return pagina_.linhas.at(indice_).value(indiceColuna);
+        }
+
+    private:
+        const PaginaDados& pagina_;
+        qsizetype indice_ = -1;
+    };
+
     // Read-only database engine contract (SQLite now, DuckDB C API in Slice 3).
     class IMotorBanco {
     public:
@@ -58,36 +81,9 @@ namespace mdb2sql {
         [[nodiscard]] virtual std::unique_ptr<ICursorDados>
         abrirCursorVarredura(const QString& tabela, QList<ColunaEsquema>* esquemaOut) = 0;
 
-        // True when the open backend is already a local SQLite file that can be snapshotted directly.
-        [[nodiscard]] virtual bool podeCopiarSqliteBruto() const = 0;
         [[nodiscard]] virtual bool salvarComoSqlite(const QString& destino,
                                                     const TokenCancelamento& token,
                                                     QString* erroOut) const = 0;
-    };
-
-    // Access (.accdb/.mdb) conversion contract (mdbtools now, ODBC with mdbtools fallback in Slice 3).
-    class IConversorAccess {
-    public:
-        using CallbackProgresso = std::function<void(int atual, int total, const QString& tabela)>;
-
-        virtual ~IConversorAccess() = default;
-
-        [[nodiscard]] virtual QString nomeBackend() const = 0;
-        [[nodiscard]] virtual ResultadoConversaoAccess
-        converterParaSqlite(const QString& caminhoAccess, const QString& caminhoSqliteDestino,
-                            const CallbackProgresso& progresso,
-                            const TokenCancelamento& token) = 0;
-    };
-
-    // Streaming exporter contract (CSV now, DuckDB / XLSX in Slice 3).
-    class IExportadorCursor {
-    public:
-        virtual ~IExportadorCursor() = default;
-
-        [[nodiscard]] virtual QString formato() const = 0;
-        [[nodiscard]] virtual bool exportar(ICursorDados& cursor, const QString& destino,
-                                            const TokenCancelamento& token,
-                                            QString* erroOut) = 0;
     };
 
 } // namespace mdb2sql

@@ -50,4 +50,10 @@ namespace mdb2sql {
         const std::function<bool()>& cancelado = {},
         const std::function<void(int, int, const QString&)>& progresso = {});
 
+    // Tries Windows 64-bit Access ODBC first; falls back automatically to mdbtools when unavailable.
+    [[nodiscard]] ResultadoConversaoAccess converterAccessComFallback(
+        const QString& caminhoAccess, const QString& destinoSqlite,
+        const QString& dirMdbtoolsOpcional = {}, const std::function<bool()>& cancelado = {},
+        const std::function<void(int, int, const QString&)>& progresso = {});
+
 } // namespace mdb2sql

@@ -1,5 +1,8 @@
 #include "infra/ConversorAccess.h"
 
+#include "infra/ConversorAccessOdbc.h"
+#include "infra/Exportador.h"
+
 #include <QAtomicInt>
 #include <QCoreApplication>
 #include <QDir>
@@ -12,6 +15,13 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStandardPaths>
+
+#ifdef Q_OS_WIN
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 namespace mdb2sql {
 
@@ -55,6 +65,10 @@ namespace mdb2sql {
             QProcess proc;
             proc.setProgram(programa);
             proc.setArguments(args);
+#ifdef Q_OS_WIN
+            proc.setCreateProcessArgumentsModifier(
+                [](QProcess::CreateProcessArguments* cpa) { cpa->flags |= CREATE_NO_WINDOW; });
+#endif
             proc.start(QIODevice::ReadOnly);
             if (!proc.waitForStarted(5000)) {
                 erroMsg = QStringLiteral("Falha ao iniciar %1: %2").arg(programa, proc.errorString());
@@ -331,19 +345,23 @@ namespace mdb2sql {
         }
 
         const QList<TabelaAccess> tabelas = parsearSchemaAccess(QString::fromUtf8(schemaOut));
-        QFile::remove(destinoSqlite);
+        const QString stagingSqlite =
+            criarArquivoStaging(destinoSqlite, QStringLiteral("mdb"), nullptr, &res.erro);
+        if (stagingSqlite.isEmpty()) {
+            return res;
+        }
 
         const QString connName =
             QStringLiteral("mdb2sql_conv_%1").arg(contadorConv.fetchAndAddRelaxed(1));
         bool sucesso = false;
         {
             QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connName);
-            db.setDatabaseName(destinoSqlite);
+            db.setDatabaseName(stagingSqlite);
             if (!db.open()) {
                 res.erro = db.lastError().text();
                 db = QSqlDatabase();
                 QSqlDatabase::removeDatabase(connName);
-                QFile::remove(destinoSqlite);
+                QFile::remove(stagingSqlite);
                 return res;
             }
             {
@@ -356,7 +374,7 @@ namespace mdb2sql {
                 db.close();
                 db = QSqlDatabase();
                 QSqlDatabase::removeDatabase(connName);
-                QFile::remove(destinoSqlite);
+                QFile::remove(stagingSqlite);
                 return res;
             }
 
@@ -470,11 +488,45 @@ namespace mdb2sql {
         QSqlDatabase::removeDatabase(connName);
 
         if (!sucesso) {
-            QFile::remove(destinoSqlite);
+            QFile::remove(stagingSqlite);
             return res;
         }
+        if (!moverStagingAtomico(stagingSqlite, destinoSqlite, &res.erro)) {
+            return res;
+        }
+        res.backendUsado = QStringLiteral("Access (mdbtools)");
         res.ok = true;
         return res;
+    }
+
+    ResultadoConversaoAccess converterAccessComFallback(
+        const QString& caminhoAccess, const QString& destinoSqlite,
+        const QString& dirMdbtoolsOpcional, const std::function<bool()>& cancelado,
+        const std::function<void(int, int, const QString&)>& progresso) {
+        QString erroOdbc;
+        if (driverOdbcAccessInstalado()) {
+            ResultadoConversaoAccess resOdbc =
+                converterAccessViaOdbc(caminhoAccess, destinoSqlite, cancelado, progresso);
+            if (resOdbc.ok || resOdbc.cancelado) {
+                return resOdbc;
+            }
+            erroOdbc = resOdbc.erro;
+        }
+
+        const QString dirMdb = localizarMdbtools(dirMdbtoolsOpcional);
+        if (dirMdb.isEmpty()) {
+            ResultadoConversaoAccess falha;
+            falha.erro = erroOdbc.isEmpty()
+                             ? QStringLiteral(
+                                   "Para abrir arquivos Access (.mdb/.accdb), instale o driver "
+                                   "Microsoft Access Database Engine 64 bits (ODBC) ou coloque "
+                                   "mdb-schema e mdb-export na subpasta mdbtools.")
+                             : QStringLiteral("ODBC Access falhou (%1) e mdbtools nao foi encontrado.")
+                                   .arg(erroOdbc);
+            return falha;
+        }
+        return converterAccessParaSqlite(caminhoAccess, destinoSqlite, dirMdb, cancelado,
+                                         progresso);
     }
 
 } // namespace mdb2sql
