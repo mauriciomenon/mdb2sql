@@ -1,6 +1,6 @@
 [package]
 name = "mdb2sql"
-version = "1.5.5"
+version = "1.5.8"
 edition = "2021"
 license = "GPL-2.0-or-later"
 
