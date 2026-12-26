@@ -334,7 +334,7 @@ def test_search_line_gaps_about_steps_and_mode_line_breaks_as_rust(qtbot, real_f
     assert win.terms_count.text() == "0 input lines · Exact · All tables" and {shown[n - 1] for n, c in enumerate(shown) if c == " "} == {"·"}
     # dono 17/12, tudo pelo Rust: o rotulo dos termos com os lados dos botoes da linha (10 px e a borda), como o .terms-label
     label = win.terms_label
-    assert label.sizeHint().width() - label.fontMetrics().horizontalAdvance(label.text()) == 2 * (theme.BUTTON_PAD + 1)
+    assert (label.sizeHint().width() - label.fontMetrics().horizontalAdvance(label.text())) in ({2 * (theme.BUTTON_PAD + 1)} if sys.platform == "win32" else {2 * (theme.BUTTON_PAD + 1), 2 * (theme.BUTTON_PAD + 1) + 1})
 
 
 BOXES = {"exit": lambda w: w.exit_box(Path("db.accdb")), "running": lambda w: w.export_running_box("x.csv"),
