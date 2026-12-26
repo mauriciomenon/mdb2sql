@@ -13,7 +13,7 @@ Native Qt 6 desktop viewer and exporter for Microsoft Access (`.accdb`/`.mdb`), 
 
 ### Windows 11 (x86_64)
 
-Requires Qt 6.6+ (MinGW or MSVC), CMake 3.25+, and Ninja:
+Requires Qt 6.6+ (MinGW kit), CMake 3.25+, and Ninja:
 
 ```powershell
 pwsh -NoProfile -File cpp_qt6\scripts\build-windows.ps1 -Preset dev

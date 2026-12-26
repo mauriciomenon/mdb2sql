@@ -75,7 +75,8 @@ namespace mdb2sql {
 #endif
         }
 
-        QString normalizarDestinoPorFiltro(QString destino, const QString& filtro) {
+        QString normalizarDestinoPorFiltro(QString destino, const QString& filtro,
+                                           const QString& extPadrao = {}) {
             if (destino.isEmpty()) {
                 return destino;
             }
@@ -90,6 +91,9 @@ namespace mdb2sql {
                 extAlvo = QStringLiteral("csv");
             }
             if (extAlvo.isEmpty()) {
+                if (!extPadrao.isEmpty() && QFileInfo(destino).suffix().isEmpty()) {
+                    return destino + QLatin1Char('.') + extPadrao;
+                }
                 return destino;
             }
             const QString extAtual = QFileInfo(destino).suffix().toLower();
@@ -117,11 +121,12 @@ namespace mdb2sql {
         }
 
         QString confirmarDestinoNormalizado(QWidget* pai, const QString& escolhido,
-                                            const QString& filtro) {
+                                            const QString& filtro,
+                                            const QString& extPadrao = {}) {
             if (escolhido.isEmpty()) {
                 return {};
             }
-            const QString final = normalizarDestinoPorFiltro(escolhido, filtro);
+            const QString final = normalizarDestinoPorFiltro(escolhido, filtro, extPadrao);
             if (!mesmoArquivoUi(escolhido, final) && QFileInfo::exists(final)) {
                 const auto resp = QMessageBox::question(
                     pai, QStringLiteral("Substituir arquivo"),
@@ -789,6 +794,10 @@ namespace mdb2sql {
         if (!confirmarDescarteConversao(AcaoAposSalvar::AbrirBanco, caminho)) {
             return;
         }
+        if (exportacaoEmAndamento_) {
+            exportacaoEmAndamento_ = false;
+            atualizarAcoesExportacao();
+        }
         caminho_->setText(caminho);
         mensagemStatus_->setText(QStringLiteral("Abrindo %1...").arg(caminho));
         painelLog_->registrar(QStringLiteral("INFO"), QStringLiteral("Abrindo %1").arg(caminho));
@@ -969,7 +978,7 @@ namespace mdb2sql {
             QFileDialog::getSaveFileName(
                 this, QStringLiteral("Exportar banco inteiro para Excel"), sugerido,
                 QStringLiteral("Excel (*.xlsx);;Todos os arquivos (*)"), &filtroEscolhido),
-            filtroEscolhido);
+            filtroEscolhido, QStringLiteral("xlsx"));
         if (destino.isEmpty()) {
             return;
         }
@@ -996,7 +1005,7 @@ namespace mdb2sql {
             QFileDialog::getSaveFileName(
                 this, QStringLiteral("Exportar banco inteiro para DuckDB"), sugerido,
                 QStringLiteral("DuckDB (*.duckdb);;Todos os arquivos (*)"), &filtroEscolhido),
-            filtroEscolhido);
+            filtroEscolhido, QStringLiteral("duckdb"));
         if (destino.isEmpty()) {
             return;
         }
@@ -1144,6 +1153,10 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::aoErroBanco(const QString& mensagem) {
+        if (exportacaoEmAndamento_) {
+            exportacaoEmAndamento_ = false;
+            atualizarAcoesExportacao();
+        }
         if (!caminhoAtual_.isEmpty()) {
             caminho_->setText(caminhoAtual_);
         }

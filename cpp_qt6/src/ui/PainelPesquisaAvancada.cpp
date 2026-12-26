@@ -131,12 +131,24 @@ namespace mdb2sql {
                 if (aNulo || bNulo) {
                     return !aNulo && bNulo;
                 }
-                if (va.typeId() == QMetaType::QString || vb.typeId() == QMetaType::QString) {
-                    DecimalNormalizado da;
-                    DecimalNormalizado db;
-                    if (decomporDecimalExato(va.toString(), da) &&
-                        decomporDecimalExato(vb.toString(), db)) {
-                        return compararDecimalExato(da, db) < 0;
+                if (const auto* modelo = qobject_cast<const ModeloPaginaTabela*>(sourceModel())) {
+                    const int colDados =
+                        modelo->colunaMarcaHabilitada() ? (esq.column() - 1) : esq.column();
+                    const auto& nums = modelo->pagina().ehNumerica;
+                    const bool colNum =
+                        colDados >= 0 && colDados < static_cast<int>(nums.size()) &&
+                        nums.at(colDados);
+                    if (colNum) {
+                        DecimalNormalizado da;
+                        DecimalNormalizado db;
+                        const bool aNum = decomporDecimalExato(va.toString(), da);
+                        const bool bNum = decomporDecimalExato(vb.toString(), db);
+                        if (aNum != bNum) {
+                            return aNum; // Strict weak order: all numeric values before non-numeric text
+                        }
+                        if (aNum) {
+                            return compararDecimalExato(da, db) < 0;
+                        }
                     }
                 }
                 return QSortFilterProxyModel::lessThan(esq, dir);

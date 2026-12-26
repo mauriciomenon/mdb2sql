@@ -17,7 +17,7 @@ At the repo root, everything committed, one fresh `pwsh` per command. Products l
 | go_wails_react | `pwsh -NoProfile -File go_wails_react\build_w11_amd64.ps1` | Node.js 22+, WebView2 |
 | rust_tauri_svelte | `pwsh -NoProfile -File rust_tauri_svelte\build_w11_amd64.ps1` | rustup, VS Build Tools, Node.js, WebView2 |
 | zig_imgui | `pwsh -NoProfile -File zig_imgui\build_w11_amd64.ps1` | PowerShell 7 and tar.exe |
-| cpp_qt6 | `pwsh -NoProfile -File cpp_qt6\scripts\build-windows.ps1 -Preset release` | Qt 6.6+ (MinGW/MSVC), CMake 3.25+, Ninja |
+| cpp_qt6 | `pwsh -NoProfile -File cpp_qt6\scripts\build-windows.ps1 -Preset release` | Qt 6.6+ (MinGW), CMake 3.25+, Ninja |
 
 Debian amd64 from Windows (WSL): `pwsh -NoProfile -File <stack>\build_debian_amd64_wsl.ps1` (table below).
 Setup guides: docs\SetupWindows11.md, docs\SetupDebian.md. Details: README-BUILD.txt.
