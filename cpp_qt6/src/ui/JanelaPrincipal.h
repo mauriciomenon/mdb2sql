@@ -74,6 +74,8 @@ namespace mdb2sql {
         void exportarBancoDuckDbMenu();
         void exportarBancoPastaCsvMenu();
         void exportarTermosCsv(const PaginaDados& pagina);
+        void exportarTermosMultiplasPaginas(const QList<QPair<QString, PaginaDados>>& abas);
+        void atualizarAcoesSql();
         [[nodiscard]] bool obterSelecaoGradeAtiva(const ModeloPaginaTabela** modelo,
                                                   QModelIndex* indice) const;
         void copiarCelulaAtiva() const;
@@ -127,6 +129,8 @@ namespace mdb2sql {
         bool exportacaoEmAndamento_ = false;
         AcaoAposSalvar acaoAposSalvar_ = AcaoAposSalvar::Nenhuma;
         QString caminhoAposSalvar_;
+        QString sqlEmExecucao_;
+        QString ultimaSqlExecutada_;
         QString tabelaAtual_;
         QString colunaOrdem_;
         bool ordemDesc_ = false;

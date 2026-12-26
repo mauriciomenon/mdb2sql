@@ -121,6 +121,14 @@ namespace mdb2sql {
         public:
             explicit ProxyOrdenacaoResultado(QObject* pai = nullptr) : QSortFilterProxyModel(pai) {}
 
+            void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override {
+                if (const auto* modelo = qobject_cast<const ModeloPaginaTabela*>(sourceModel());
+                    modelo && modelo->colunaMarcaHabilitada() && column == 0) {
+                    return;
+                }
+                QSortFilterProxyModel::sort(column, order);
+            }
+
         protected:
             [[nodiscard]] bool lessThan(const QModelIndex& esq,
                                         const QModelIndex& dir) const override {
@@ -129,7 +137,9 @@ namespace mdb2sql {
                 const bool aNulo = !va.isValid() || va.isNull();
                 const bool bNulo = !vb.isValid() || vb.isNull();
                 if (aNulo || bNulo) {
-                    return !aNulo && bNulo;
+                    // Keep NULL values last in both ascending and descending sort (matches Data tab SQL).
+                    return (sortOrder() == Qt::AscendingOrder) ? (!aNulo && bNulo)
+                                                               : (aNulo && !bNulo);
                 }
                 if (const auto* modelo = qobject_cast<const ModeloPaginaTabela*>(sourceModel())) {
                     const int colDados =
@@ -163,6 +173,8 @@ namespace mdb2sql {
 
     BarraEtapasTermos::BarraEtapasTermos(QWidget* pai) : QWidget(pai) {
         setObjectName(QStringLiteral("barraEtapasTermos"));
+        setAccessibleName(QStringLiteral("Etapas da pesquisa"));
+        setFocusPolicy(Qt::StrongFocus);
         setMouseTracking(true);
         setCursor(Qt::PointingHandCursor);
         hide();
@@ -175,8 +187,16 @@ namespace mdb2sql {
         rolagemY_ = std::min(rolagemY_, maxScroll);
         if (etapas_.isEmpty()) {
             linhaHover_ = -1;
+            linhaFoco_ = -1;
             hoverRemover_ = false;
+        } else if (linhaFoco_ >= static_cast<int>(etapas_.size())) {
+            linhaFoco_ = static_cast<int>(etapas_.size()) - 1;
         }
+        setAccessibleDescription(
+            etapas_.isEmpty()
+                ? QString()
+                : QStringLiteral("%1 etapas ativas; Enter edita, Delete remove")
+                      .arg(etapas_.size()));
         update();
     }
 
@@ -250,9 +270,10 @@ namespace mdb2sql {
                 continue;
             }
             const QRect faixa(0, topo, width(), tema::alturaFaixaEtapa);
-            if (i == linhaHover_) {
+            const bool destacada = (i == linhaHover_) || (hasFocus() && i == linhaFoco_);
+            if (destacada) {
                 QColor realce = pal.color(QPalette::Highlight);
-                realce.setAlpha(38);
+                realce.setAlpha(hasFocus() && i == linhaFoco_ ? 56 : 38);
                 painter.fillRect(faixa, realce);
             }
             const QRect rectX = retanguloRemover(i);
@@ -260,7 +281,7 @@ namespace mdb2sql {
             const QString rotulo =
                 fm.elidedText(rotuloCurtoEtapa(i, etapas_.at(i)), Qt::ElideRight, disp);
 
-            painter.setPen(pal.color(i == linhaHover_ ? QPalette::Text : QPalette::PlaceholderText));
+            painter.setPen(pal.color(destacada ? QPalette::Text : QPalette::PlaceholderText));
             painter.drawText(QRect(tema::margemInternaFaixaX, topo, disp, tema::alturaFaixaEtapa),
                              Qt::AlignLeft | Qt::AlignVCenter, rotulo);
 
@@ -342,6 +363,72 @@ namespace mdb2sql {
         QWidget::mousePressEvent(evento);
     }
 
+    void BarraEtapasTermos::garantirLinhaVisivel(int linha) {
+        if (linha < 0 || linha >= static_cast<int>(etapas_.size())) {
+            return;
+        }
+        const int topo = linha * tema::alturaFaixaEtapa;
+        const int fundo = topo + tema::alturaFaixaEtapa;
+        const int areaH = std::max(1, height() - 1);
+        if (topo < rolagemY_) {
+            rolagemY_ = topo;
+        } else if (fundo > rolagemY_ + areaH) {
+            rolagemY_ = fundo - areaH;
+        }
+    }
+
+    void BarraEtapasTermos::keyPressEvent(QKeyEvent* evento) {
+        if (etapas_.isEmpty()) {
+            QWidget::keyPressEvent(evento);
+            return;
+        }
+        const int n = static_cast<int>(etapas_.size());
+        if (linhaFoco_ < 0 || linhaFoco_ >= n) {
+            linhaFoco_ = 0;
+        }
+        switch (evento->key()) {
+            case Qt::Key_Up:
+                linhaFoco_ = std::max(0, linhaFoco_ - 1);
+                garantirLinhaVisivel(linhaFoco_);
+                update();
+                evento->accept();
+                return;
+            case Qt::Key_Down:
+                linhaFoco_ = std::min(n - 1, linhaFoco_ + 1);
+                garantirLinhaVisivel(linhaFoco_);
+                update();
+                evento->accept();
+                return;
+            case Qt::Key_Return:
+            case Qt::Key_Enter:
+            case Qt::Key_Space:
+                emit editarEtapaSolicitado(linhaFoco_);
+                evento->accept();
+                return;
+            case Qt::Key_Delete:
+            case Qt::Key_Backspace:
+                emit removerEtapaSolicitado(linhaFoco_);
+                evento->accept();
+                return;
+            default:
+                QWidget::keyPressEvent(evento);
+                return;
+        }
+    }
+
+    void BarraEtapasTermos::focusInEvent(QFocusEvent* evento) {
+        if (!etapas_.isEmpty() && (linhaFoco_ < 0 || linhaFoco_ >= static_cast<int>(etapas_.size()))) {
+            linhaFoco_ = 0;
+        }
+        update();
+        QWidget::focusInEvent(evento);
+    }
+
+    void BarraEtapasTermos::focusOutEvent(QFocusEvent* evento) {
+        update();
+        QWidget::focusOutEvent(evento);
+    }
+
     // -------------------------------------------------------------------------
     // EditorTermosComEtapas
     // -------------------------------------------------------------------------
@@ -362,6 +449,23 @@ namespace mdb2sql {
     void EditorTermosComEtapas::resizeEvent(QResizeEvent* evento) {
         QPlainTextEdit::resizeEvent(evento);
         atualizarGeometriaBarra();
+    }
+
+    void EditorTermosComEtapas::keyPressEvent(QKeyEvent* evento) {
+        if (evento->key() == Qt::Key_Return || evento->key() == Qt::Key_Enter) {
+            const Qt::KeyboardModifiers mods = evento->modifiers();
+            if (mods == Qt::NoModifier) {
+                emit pesquisaEnterSolicitada();
+                evento->accept();
+                return;
+            }
+            if (mods == Qt::ControlModifier || mods == Qt::ShiftModifier) {
+                textCursor().insertText(QStringLiteral("\n"));
+                evento->accept();
+                return;
+            }
+        }
+        QPlainTextEdit::keyPressEvent(evento);
     }
 
     void EditorTermosComEtapas::atualizarGeometriaBarra() {
@@ -646,6 +750,21 @@ namespace mdb2sql {
                 &PainelPesquisaAvancada::editarEtapa);
         connect(caixaTermos_->barraEtapas(), &BarraEtapasTermos::removerEtapaSolicitado, this,
                 &PainelPesquisaAvancada::removerEtapa);
+        connect(caixaTermos_, &EditorTermosComEtapas::pesquisaEnterSolicitada, this,
+                &PainelPesquisaAvancada::iniciarPesquisa);
+        connect(gradeResultado_->horizontalHeader(), &QHeaderView::sectionClicked, this,
+                [this](int secao) {
+                    if (secao == 0 && modeloResultado_->colunaMarcaHabilitada()) {
+                        const int colOrd = proxyResultado_->sortColumn();
+                        if (colOrd > 0) {
+                            gradeResultado_->horizontalHeader()->setSortIndicator(
+                                colOrd, proxyResultado_->sortOrder());
+                        } else {
+                            gradeResultado_->horizontalHeader()->setSortIndicator(
+                                -1, Qt::AscendingOrder);
+                        }
+                    }
+                });
 
         connect(botaoLimpar_, &QPushButton::clicked, this, [this] {
             caixaTermos_->clear();
@@ -875,9 +994,6 @@ namespace mdb2sql {
                                                 const QString& restrita) {
         resumo_->setText(QStringLiteral("Pesquisando..."));
         emit etapasPesquisaSolicitada(etapas, restrita);
-        if (etapas.size() == 1) {
-            emit pesquisaSolicitada(etapas.first().texto, etapas.first().opcoes, restrita);
-        }
     }
 
     void PainelPesquisaAvancada::iniciarPesquisa() {
@@ -1224,15 +1340,31 @@ namespace mdb2sql {
         return {};
     }
 
+    QList<QPair<QString, PaginaDados>> PainelPesquisaAvancada::paginasMarcadasTodas() const {
+        QList<QPair<QString, PaginaDados>> abas;
+        for (const ResultadoTabelaTermos& hit : ultimoResultado_.tabelas) {
+            const QSet<qint64> m = marcasPorTabela_.value(hit.tabela);
+            if (!m.isEmpty()) {
+                PaginaDados filtrada = filtrarPaginaMarcada(hit.pagina, m);
+                if (!filtrada.linhas.isEmpty()) {
+                    abas.append({hit.tabela, std::move(filtrada)});
+                }
+            }
+        }
+        return abas;
+    }
+
     PainelPesquisaAvancada::EscolhaMarcadas
     PainelPesquisaAvancada::perguntarEscopoMarcadas(const QString& titulo,
                                                     const QString& textoMarcadas,
-                                                    const QString& textoCompleto) {
+                                                    const QString& textoCompleto,
+                                                    int qtdMarcadasExibida) {
         ++contadorPerguntasMarcadas_;
         if (escolhaMarcadasTeste_.has_value()) {
             return *escolhaMarcadasTeste_;
         }
-        const int totalMarc = totalLinhasMarcadas();
+        const int totalMarc =
+            qtdMarcadasExibida >= 0 ? qtdMarcadasExibida : totalLinhasMarcadas();
         QMessageBox caixa(this);
         caixa.setIcon(QMessageBox::Question);
         caixa.setWindowTitle(titulo);
@@ -1278,10 +1410,13 @@ namespace mdb2sql {
                 if (checkSoMarcadas_->isChecked()) {
                     alvo = filtrarPaginaMarcada(hit->pagina, marcasTab);
                 } else {
+                    const int qtdTab = static_cast<int>(marcasTab.size());
                     const EscolhaMarcadas esc = perguntarEscopoMarcadas(
                         QStringLiteral("Copiar Dados"),
-                        QStringLiteral("Só as %1 marcadas").arg(marcasTab.size()),
-                        QStringLiteral("Todas da tabela (%1)").arg(hit->pagina.linhas.size()));
+                        qtdTab == 1 ? QStringLiteral("Só a 1 marcada")
+                                    : QStringLiteral("Só as %1 marcadas").arg(qtdTab),
+                        QStringLiteral("Todas da tabela (%1)").arg(hit->pagina.linhas.size()),
+                        qtdTab);
                     if (esc == EscolhaMarcadas::Cancelar) {
                         return;
                     }
@@ -1290,15 +1425,18 @@ namespace mdb2sql {
                     }
                 }
             } else {
+                const PaginaDados pref = paginaMarcadasPreferencial();
+                const int qtdPref = static_cast<int>(pref.linhas.size());
                 const EscolhaMarcadas esc = perguntarEscopoMarcadas(
                     QStringLiteral("Copiar Dados"),
-                    QStringLiteral("Só as marcadas de outra tabela"),
-                    QStringLiteral("Todas da tabela atual (%1)").arg(hit->pagina.linhas.size()));
+                    QStringLiteral("Só as %1 marcadas de %2").arg(qtdPref).arg(pref.tabela),
+                    QStringLiteral("Todas da tabela atual (%1)").arg(hit->pagina.linhas.size()),
+                    qtdPref);
                 if (esc == EscolhaMarcadas::Cancelar) {
                     return;
                 }
                 if (esc == EscolhaMarcadas::SomenteMarcadas) {
-                    alvo = paginaMarcadasPreferencial();
+                    alvo = pref;
                 }
             }
         }
@@ -1313,26 +1451,38 @@ namespace mdb2sql {
             return;
         }
         if (temLinhasMarcadas()) {
-            PaginaDados pagMarcadas = paginaMarcadasPreferencial();
-            if (checkSoMarcadas_->isChecked() && !pagMarcadas.colunas.isEmpty()) {
-                emit exportacaoCsvSolicitada(pagMarcadas);
+            const QList<QPair<QString, PaginaDados>> todasMarcadas = paginasMarcadasTodas();
+            const int totalMarc = totalLinhasMarcadas();
+            const auto emitirMarcadas = [&]() {
+                if (todasMarcadas.size() == 1) {
+                    emit exportacaoCsvSolicitada(todasMarcadas.first().second);
+                } else if (todasMarcadas.size() > 1) {
+                    emit exportacaoMultiplasPaginasSolicitada(todasMarcadas);
+                }
+            };
+            if (checkSoMarcadas_->isChecked() && !todasMarcadas.isEmpty()) {
+                emitirMarcadas();
                 return;
             }
             const QString rotuloCompleto =
                 hit ? QStringLiteral("Tabela inteira do resultado (%1)")
                           .arg(hit->pagina.linhas.size())
                     : QStringLiteral("Resultado completo");
+            const QString rotuloMarcadas =
+                todasMarcadas.size() > 1
+                    ? QStringLiteral("Só as %1 marcadas (%2 tabelas)")
+                          .arg(totalMarc)
+                          .arg(todasMarcadas.size())
+                    : (totalMarc == 1 ? QStringLiteral("Só a 1 marcada")
+                                      : QStringLiteral("Só as %1 marcadas").arg(totalMarc));
             const EscolhaMarcadas esc = perguntarEscopoMarcadas(
-                QStringLiteral("Exportar Pesquisa Avançada"),
-                QStringLiteral("Só as %1 marcadas").arg(pagMarcadas.linhas.size()),
-                rotuloCompleto);
+                QStringLiteral("Exportar Pesquisa Avançada"), rotuloMarcadas, rotuloCompleto,
+                totalMarc);
             if (esc == EscolhaMarcadas::Cancelar) {
                 return;
             }
             if (esc == EscolhaMarcadas::SomenteMarcadas) {
-                if (!pagMarcadas.colunas.isEmpty()) {
-                    emit exportacaoCsvSolicitada(pagMarcadas);
-                }
+                emitirMarcadas();
                 return;
             }
         }

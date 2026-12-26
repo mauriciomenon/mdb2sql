@@ -74,10 +74,21 @@ namespace mdb2sql {
         encerrar();
     }
 
-    void WorkerBanco::encerrar() {
+    void WorkerBanco::interromperMotor() {
+        QMutexLocker lock(&mutexMotor_);
         if (motor_) {
-            motor_->fechar();
-            motor_.reset();
+            motor_->interromper();
+        }
+    }
+
+    void WorkerBanco::encerrar() {
+        std::unique_ptr<IMotorBanco> anterior;
+        {
+            QMutexLocker lock(&mutexMotor_);
+            anterior = std::move(motor_);
+        }
+        if (anterior) {
+            anterior->fechar();
         }
         caminhoOriginal_.clear();
         removerTemporarioSeExistir();
@@ -150,11 +161,16 @@ namespace mdb2sql {
         }
 
         // Swap engines cleanly: close previous engine BEFORE removing its temporary file.
-        if (motor_) {
-            motor_->fechar();
+        std::unique_ptr<IMotorBanco> motorAnterior;
+        {
+            QMutexLocker lock(&mutexMotor_);
+            motorAnterior = std::move(motor_);
+            motor_ = std::move(novoMotor);
+        }
+        if (motorAnterior) {
+            motorAnterior->fechar();
         }
         const QString tempAnterior = temporarioAtivo_;
-        motor_ = std::move(novoMotor);
         if (!tempAnterior.isEmpty() && tempAnterior != novoTemp) {
             QFile::remove(tempAnterior);
         }
@@ -190,9 +206,13 @@ namespace mdb2sql {
         if (geracao != geracaoBanco_->load(std::memory_order_acquire)) {
             return;
         }
-        if (motor_) {
-            motor_->fechar();
-            motor_.reset();
+        std::unique_ptr<IMotorBanco> anterior;
+        {
+            QMutexLocker lock(&mutexMotor_);
+            anterior = std::move(motor_);
+        }
+        if (anterior) {
+            anterior->fechar();
         }
         caminhoOriginal_.clear();
         removerTemporarioSeExistir();
@@ -441,7 +461,7 @@ namespace mdb2sql {
             return;
         }
         QString erro;
-        const bool ok = mdb2sql::exportarPaginasXlsx(abas, destino, token, &erro);
+        const bool ok = mdb2sql::exportarPaginasFormato(abas, destino, token, &erro);
         emit exportacaoConcluida(geracaoBanco, destino, ok, erro);
     }
 
@@ -621,6 +641,9 @@ namespace mdb2sql {
         geracaoBanco_.fetch_add(1, std::memory_order_acq_rel);
         geracaoPagina_.fetch_add(1, std::memory_order_acq_rel);
         geracaoTermos_.fetch_add(1, std::memory_order_acq_rel);
+        if (worker_) {
+            worker_->interromperMotor();
+        }
         thread_.quit();
         thread_.wait();
     }
@@ -711,6 +734,9 @@ namespace mdb2sql {
 
     void ControladorBanco::cancelarPesquisaTermos() {
         geracaoTermos_.fetch_add(1, std::memory_order_acq_rel);
+        if (worker_) {
+            worker_->interromperMotor();
+        }
     }
 
     void ControladorBanco::exportarTabelaCsv(const ConsultaPagina& consulta,
@@ -797,6 +823,9 @@ namespace mdb2sql {
             tok.cancelar();
         }
         tokensExportacao_.clear();
+        if (worker_) {
+            worker_->interromperMotor();
+        }
     }
 
     quint64 ControladorBanco::geracaoBancoAtual() const {

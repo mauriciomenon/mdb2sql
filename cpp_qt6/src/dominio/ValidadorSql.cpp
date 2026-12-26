@@ -250,12 +250,36 @@ namespace mdb2sql {
 
         bool validarWith(const QList<TokenSql>& tokens, qsizetype inicio, QString* motivo) {
             const auto& proibidos = verbosEscrita();
+            int prof = 0;
             for (qsizetype i = inicio; i < tokens.size(); ++i) {
                 const TokenSql& tok = tokens.at(i);
-                if (tok.simbolo || tok.citado || !proibidos.contains(tok.texto)) {
+                if (tok.simbolo) {
+                    if (tok.texto == QStringLiteral("(")) {
+                        ++prof;
+                    } else if (tok.texto == QStringLiteral(")") && prof > 0) {
+                        --prof;
+                    }
                     continue;
                 }
-                // Allow read-only scalar REPLACE(...) calls inside CTEs.
+                if (tok.citado || !proibidos.contains(tok.texto)) {
+                    continue;
+                }
+                // Only reject write verbs when they can start a statement or writable CTE body
+                // (at start, right after '(' or ';', or at depth 0 right after ')' closing CTEs).
+                // Column/alias names after SELECT, AS, ',', '.', FROM, WHERE, etc. are read-only.
+                bool posicaoComando = (i == inicio);
+                if (!posicaoComando && i > 0) {
+                    const TokenSql& ant = tokens.at(i - 1);
+                    if (ant.simbolo && (ant.texto == QStringLiteral("(") ||
+                                        ant.texto == QStringLiteral(";") ||
+                                        (prof == 0 && ant.texto == QStringLiteral(")")))) {
+                        posicaoComando = true;
+                    }
+                }
+                if (!posicaoComando) {
+                    continue;
+                }
+                // Allow read-only scalar REPLACE(...) calls inside expressions.
                 const bool chamadaFuncao = (i + 1 < tokens.size() && tokens.at(i + 1).simbolo &&
                                             tokens.at(i + 1).texto == QStringLiteral("("));
                 if (tok.texto == QStringLiteral("REPLACE") && chamadaFuncao) {

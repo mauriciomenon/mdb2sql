@@ -28,11 +28,19 @@ namespace mdb2sql {
                 lista.append(QDir(appDir).filePath(QStringLiteral("../Frameworks/libduckdb.dylib")));
 #else
                 lista.append(QDir(appDir).filePath(QStringLiteral("libduckdb.so")));
+                lista.append(QDir(appDir).filePath(QStringLiteral("libduckdb.so.1")));
+                lista.append(QDir(appDir).filePath(QStringLiteral("libduckdb.so.0")));
                 lista.append(QDir(appDir).filePath(QStringLiteral("../lib/libduckdb.so")));
+                lista.append(QDir(appDir).filePath(QStringLiteral("../lib/libduckdb.so.1")));
+                lista.append(QDir(appDir).filePath(QStringLiteral("../lib/libduckdb.so.0")));
 #endif
             }
 #if !defined(Q_OS_WIN)
             lista.append(QStringLiteral("duckdb"));
+#if !defined(Q_OS_MACOS)
+            lista.append(QStringLiteral("libduckdb.so.1"));
+            lista.append(QStringLiteral("libduckdb.so.0"));
+#endif
 #endif
             return lista;
         }

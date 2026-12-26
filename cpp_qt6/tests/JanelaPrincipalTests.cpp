@@ -223,7 +223,8 @@ private slots:
         QVERIFY(acaoTermos != nullptr);
         QVERIFY(!acaoTermos->isEnabled());
 
-        // Verify Ctrl+C copies selected text when an input editor has focus instead of overwriting with grid cell.
+        // Verify Ctrl+C copies selected text when an input editor has focus, and does NOT
+        // overwrite clipboard with grid cell when focused input has no selection.
         auto* buscaDados = janela.findChild<QLineEdit*>(QStringLiteral("buscaDados"));
         auto* acaoCopiar = janela.findChild<QAction*>(QStringLiteral("acaoCopiarCelula"));
         QVERIFY(buscaDados && acaoCopiar);
@@ -236,8 +237,21 @@ private slots:
             cb->clear();
             acaoCopiar->trigger();
             QCOMPARE(cb->text(), QStringLiteral("termo_selecionado"));
+            buscaDados->deselect();
+            cb->setText(QStringLiteral("preservado"));
+            acaoCopiar->trigger();
+            QCOMPARE(cb->text(), QStringLiteral("preservado"));
         }
         buscaDados->clear();
+
+        // Verify SQL actions stay disabled when editor is empty / no SQL ran yet, and enable on text/run.
+        auto* editorSql = janela.findChild<QPlainTextEdit*>(QStringLiteral("editorSql"));
+        auto* btnExecSql = janela.findChild<QPushButton*>(QStringLiteral("botaoExecutarSql"));
+        QVERIFY(editorSql && btnExecSql);
+        QVERIFY(!btnExecSql->isEnabled());
+        editorSql->setPlainText(QStringLiteral("SELECT id, nome FROM itens ORDER BY id"));
+        QApplication::processEvents();
+        QVERIFY(btnExecSql->isEnabled());
 
         // Toggle Log via status bar button and verify menu action stays in sync.
         auto* btnLog = janela.findChild<QToolButton*>(QStringLiteral("botaoLogStatus"));

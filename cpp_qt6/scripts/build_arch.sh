@@ -32,7 +32,14 @@ fi
 
 version=$(sed -n 's/^[[:space:]]*VERSION[[:space:]]\+\([0-9][0-9.]*\).*/\1/p' "$root/CMakeLists.txt" | head -n1)
 [ -n "$version" ] || fail 1 "nao foi possivel ler VERSION em CMakeLists.txt"
-short_sha=${MDB2SQL_SHORT_SHA:-$(git -C "$repo_root" rev-parse --short=12 HEAD 2>/dev/null || echo "local")}
+if [ -n "${MDB2SQL_SHORT_SHA:-}" ]; then
+    short_sha="$MDB2SQL_SHORT_SHA"
+else
+    short_sha=$(git -C "$repo_root" rev-parse --short=12 HEAD 2>/dev/null) || fail 1 "git SHA indisponivel: defina MDB2SQL_SHORT_SHA"
+fi
+if [ -n "$(git -C "$repo_root" status --porcelain 2>/dev/null)" ] && [[ "$short_sha" != *-dirty ]]; then
+    short_sha="${short_sha}-dirty"
+fi
 
 # 1. Static mdbtools 1.0.1 from verified official release tarball (no AUR, no libmdb.so)
 mdbtools_version="1.0.1"

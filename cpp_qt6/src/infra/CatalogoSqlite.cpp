@@ -344,9 +344,11 @@ namespace mdb2sql {
 
         PaginaDados pagina;
         const QSqlRecord rec = consulta.record();
+        QList<bool> tipoDetectado;
         for (int i = 0; i < rec.count(); ++i) {
             pagina.colunas.append(rec.fieldName(i));
             pagina.ehNumerica.append(false);
+            tipoDetectado.append(false);
         }
         int lidas = 0;
         while (consulta.next()) {
@@ -358,10 +360,12 @@ namespace mdb2sql {
             linha.reserve(rec.count());
             for (int i = 0; i < rec.count(); ++i) {
                 const QVariant v = consulta.value(i);
-                if (lidas == 0 && (v.typeId() == QMetaType::Int ||
-                                   v.typeId() == QMetaType::LongLong ||
-                                   v.typeId() == QMetaType::Double)) {
-                    pagina.ehNumerica[i] = true;
+                if (!tipoDetectado.at(i) && v.isValid() && !v.isNull()) {
+                    tipoDetectado[i] = true;
+                    if (v.typeId() == QMetaType::Int || v.typeId() == QMetaType::LongLong ||
+                        v.typeId() == QMetaType::Double || v.typeId() == QMetaType::Float) {
+                        pagina.ehNumerica[i] = true;
+                    }
                 }
                 linha.append(v);
             }
@@ -424,7 +428,7 @@ namespace mdb2sql {
             }
             return false;
         }
-        return salvarCopiaSqlite(caminho_, destino, erroOut);
+        return salvarCopiaSqlite(caminho_, destino, token, erroOut);
     }
 
     bool CatalogoSqlite::abrirConsultaComEsquema(const ConsultaPagina& req,

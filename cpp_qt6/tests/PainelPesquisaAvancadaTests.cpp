@@ -13,6 +13,7 @@
 #include <QDir>
 #include <QFile>
 #include <QIcon>
+#include <QListWidget>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QSplitter>
@@ -213,6 +214,82 @@ private slots:
         QVERIFY(!painel.temLinhasMarcadas());
         QVERIFY(!chkSoMarcadas->isChecked());
         QCOMPARE(painel.modeloResultado()->rowCount(), 2);
+
+        // Regression: Enter runs search; Ctrl+Enter inserts newline; descending sort keeps NULL last;
+        // multi-table marks export emits all marked tables without dropping any.
+        const QString dbMultiPath = dir.filePath(QStringLiteral("multi_marcas.sqlite"));
+        criarBancoSql(
+            dbMultiPath,
+            {QStringLiteral("CREATE TABLE t1 (id INTEGER, nome TEXT)"),
+             QStringLiteral("INSERT INTO t1 VALUES (1, 'ALVO'), (2, NULL)"),
+             QStringLiteral("CREATE TABLE t2 (id INTEGER, nome TEXT)"),
+             QStringLiteral("INSERT INTO t2 VALUES (10, 'ALVO')")});
+        mdb2sql::CatalogoSqlite catMulti;
+        QVERIFY(catMulti.abrir(dbMultiPath));
+
+        mdb2sql::PainelPesquisaAvancada painelMulti;
+        painelMulti.resize(1100, 720);
+        painelMulti.show();
+        painelMulti.definirBancoAberto(true);
+        connect(&painelMulti, &mdb2sql::PainelPesquisaAvancada::etapasPesquisaSolicitada,
+                &painelMulti,
+                [&](const QList<mdb2sql::EtapaPesquisaTermos>& etapas, const QString& restrita) {
+                    painelMulti.aplicarResultado(
+                        mdb2sql::pesquisarEtapasTermos(catMulti, etapas, restrita), 2);
+                });
+
+        // Ctrl+Enter inserts newline; plain Enter triggers search.
+        painelMulti.editorTermos()->setPlainText(QStringLiteral("ALVO"));
+        QTest::keyClick(painelMulti.editorTermos(), Qt::Key_Return, Qt::ControlModifier);
+        QVERIFY(painelMulti.editorTermos()->toPlainText().contains(QLatin1Char('\n')));
+        painelMulti.editorTermos()->setPlainText(QStringLiteral("ALVO\n2"));
+        QTest::keyClick(painelMulti.editorTermos(), Qt::Key_Return, Qt::NoModifier);
+        QCOMPARE(painelMulti.etapasAtivas().size(), 1);
+        QCOMPARE(painelMulti.modeloResultado()->rowCount(), 2);
+
+        // Descending sort on 'nome' (col 2) must keep NULL last, not first!
+        painelMulti.gradeResultado()->sortByColumn(2, Qt::DescendingOrder);
+        auto* proxyMulti = painelMulti.gradeResultado()->model();
+        QCOMPARE(proxyMulti->data(proxyMulti->index(0, 2), Qt::DisplayRole).toString(),
+                 QStringLiteral("ALVO"));
+        QVERIFY(proxyMulti->data(proxyMulti->index(1, 2), mdb2sql::ModeloPaginaTabela::EhNuloRole)
+                    .toBool());
+
+        // Mark 1 row in t1 and 1 row in t2 -> export emits both tables!
+        QVERIFY(painelMulti.modeloResultado()->setData(
+            painelMulti.modeloResultado()->index(0, 0), Qt::Checked, Qt::CheckStateRole));
+        auto* listaHit = painelMulti.findChild<QListWidget*>(QStringLiteral("listaTabelasTermos"));
+        QVERIFY(listaHit != nullptr && listaHit->count() == 2);
+        listaHit->setCurrentRow(1);
+        QVERIFY(painelMulti.modeloResultado()->setData(
+            painelMulti.modeloResultado()->index(0, 0), Qt::Checked, Qt::CheckStateRole));
+        QCOMPARE(painelMulti.totalLinhasMarcadas(), 2);
+        QCOMPARE(painelMulti.paginasMarcadasTodas().size(), 2);
+
+        QSignalSpy spyMultiExp(
+            &painelMulti, &mdb2sql::PainelPesquisaAvancada::exportacaoMultiplasPaginasSolicitada);
+        painelMulti.definirEscolhaMarcadasParaTeste(
+            mdb2sql::PainelPesquisaAvancada::EscolhaMarcadas::SomenteMarcadas);
+        auto* btnExpMulti =
+            painelMulti.findChild<QPushButton*>(QStringLiteral("botaoExportarTermosCsv"));
+        QVERIFY(btnExpMulti != nullptr);
+        btnExpMulti->click();
+        QCOMPARE(spyMultiExp.count(), 1);
+        const auto abasEmitidas =
+            spyMultiExp.at(0).at(0).value<QList<QPair<QString, mdb2sql::PaginaDados>>>();
+        QCOMPARE(abasEmitidas.size(), 2);
+
+        // Keyboard accessibility on BarraEtapasTermos: accessible name + Delete removes step.
+        auto* barraMulti = painelMulti.editorTermos()->barraEtapas();
+        QCOMPARE(barraMulti->accessibleName(), QStringLiteral("Etapas da pesquisa"));
+        QCOMPARE(barraMulti->focusPolicy(), Qt::StrongFocus);
+        auto* btnNoResMulti =
+            painelMulti.findChild<QPushButton*>(QStringLiteral("botaoAlvoNoResultado"));
+        btnNoResMulti->click();
+        QVERIFY(barraMulti->isVisible());
+        barraMulti->setFocus();
+        QTest::keyClick(barraMulti, Qt::Key_Delete);
+        QVERIFY(painelMulti.etapasAtivas().isEmpty());
     }
 
     void capturaTemasSemCorte() {
