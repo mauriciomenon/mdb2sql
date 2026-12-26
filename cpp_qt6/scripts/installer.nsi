@@ -58,20 +58,7 @@ remove_files:
   !ifdef UNINSTALL_LIST
     !include "${UNINSTALL_LIST}"
   !else
-    RMDir /r "$INSTDIR\generic"
-    RMDir /r "$INSTDIR\iconengines"
-    RMDir /r "$INSTDIR\imageformats"
-    RMDir /r "$INSTDIR\mdbtools"
-    RMDir /r "$INSTDIR\networkinformation"
-    RMDir /r "$INSTDIR\platforms"
-    RMDir /r "$INSTDIR\sqldrivers"
-    RMDir /r "$INSTDIR\styles"
-    RMDir /r "$INSTDIR\tls"
-    Delete "$INSTDIR\*.dll"
-    Delete "$INSTDIR\qt.conf"
-    Delete "$INSTDIR\${APP_EXE}"
-    Delete "$INSTDIR\LICENSE"
-    Delete "$INSTDIR\README.md"
+    !error "UNINSTALL_LIST must be provided by scripts\package_w11.ps1 so uninstall removes only shipped files."
   !endif
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

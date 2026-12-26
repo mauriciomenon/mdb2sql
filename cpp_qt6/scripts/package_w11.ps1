@@ -142,8 +142,10 @@ if (-not (Test-Path -LiteralPath $duckDll -PathType Leaf)) {
 Copy-Item -LiteralPath $duckDll -Destination $appDir -Force
 
 $mdbDir = Join-Path $relDir 'mdbtools'
-if (-not (Test-Path -LiteralPath (Join-Path $mdbDir 'mdb-export.exe') -PathType Leaf)) {
-    throw "mdbtools missing from release build dir: $mdbDir (set MDB2SQL_MDBTOOLS_DIR or run zig_imgui\scripts\setup_tools.ps1)"
+foreach ($helper in @('mdb-export.exe', 'mdb-schema.exe')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $mdbDir $helper) -PathType Leaf)) {
+        throw "mdbtools helper missing from release build dir: $mdbDir\$helper (set MDB2SQL_MDBTOOLS_DIR or run zig_imgui\scripts\setup_tools.ps1)"
+    }
 }
 Copy-Item -LiteralPath $mdbDir -Destination (Join-Path $appDir 'mdbtools') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination $appDir -Force
@@ -199,10 +201,10 @@ foreach ($line in @(
     "Icon `"$iconPath`"",
     'SetCompressor /SOLID lzma',
     'Section',
+    'StrCpy $9 $OUTDIR',
     'StrCpy $2 "$LOCALAPPDATA\mdb2sql-cpp-qt6\portable"',
     "StrCpy `$3 `"`$2\$contentId`"",
     'IfFileExists "$3\mdb2sql-cpp-qt6.exe" check_copy',
-    'RMDir /r "$3"',
     'extract:',
     "System::Call 'Kernel32::GetCurrentProcessId() i .r4'",
     'ClearErrors',
@@ -255,7 +257,7 @@ foreach ($line in @(
     'clean_done:',
     'FindClose $5',
     '${GetParameters} $0',
-    'SetOutPath "$3"',
+    'SetOutPath "$9"',
     'ExecWait ''"$3\mdb2sql-cpp-qt6.exe" $0'' $1',
     'SetErrorLevel $1',
     'SectionEnd'
