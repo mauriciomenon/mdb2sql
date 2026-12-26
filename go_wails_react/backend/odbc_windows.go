@@ -214,6 +214,9 @@ func odbcToDuck(c odbcColumn) (string, valueKind) {
 
 // parseScaledDecimal parses an exact decimal string into an unscaled int64 at `scale` without float64 rounding.
 func parseScaledDecimal(s string, scale int) (int64, bool) {
+	if scale < 0 {
+		return 0, false
+	}
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return 0, false
@@ -225,6 +228,9 @@ func parseScaledDecimal(s string, scale int) (int64, bool) {
 		s = s[1:]
 	}
 	intPart, fracPart, _ := strings.Cut(s, ".")
+	if intPart == "" && fracPart == "" {
+		return 0, false
+	}
 	roundUp := false
 	if len(fracPart) > scale {
 		roundUp = fracPart[scale] >= '5'
@@ -235,7 +241,7 @@ func parseScaledDecimal(s string, scale int) (int64, bool) {
 	}
 	digits := intPart + fracPart
 	if digits == "" {
-		return 0, false
+		digits = "0"
 	}
 	n, ok := new(big.Int).SetString(digits, 10)
 	if !ok {
@@ -253,6 +259,17 @@ func parseScaledDecimal(s string, scale int) (int64, bool) {
 	return n.Int64(), true
 }
 
+func scaleBigInt(v *big.Int, scale int) any {
+	if scale > 0 {
+		mul := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(scale)), nil)
+		v = new(big.Int).Mul(v, mul)
+	}
+	if v.IsInt64() {
+		return v.Int64()
+	}
+	return nil
+}
+
 // convertValue turns a value from the odbc driver into what the appender expects for kind
 func convertValue(v any, kind valueKind, scale int) any {
 	if v == nil {
@@ -266,17 +283,17 @@ func convertValue(v any, kind valueKind, scale int) any {
 			if kind == kindInt {
 				return x
 			}
-			f = float64(x)
+			return scaleBigInt(big.NewInt(x), scale)
 		case int32:
 			if kind == kindInt {
 				return int64(x)
 			}
-			f = float64(x)
+			return scaleBigInt(big.NewInt(int64(x)), scale)
 		case uint64:
 			if kind == kindInt && x <= math.MaxInt64 {
 				return int64(x)
 			}
-			f = float64(x)
+			return scaleBigInt(new(big.Int).SetUint64(x), scale)
 		case float64:
 			f = x
 		case bool:
@@ -305,8 +322,7 @@ func convertValue(v any, kind valueKind, scale int) any {
 		default:
 			return cellString(v)
 		}
-		if kind == kindScaled {
-			// Compute via big.Float to avoid intermediate rounding/overflow near int64 bounds.
+		if kind == kindScaled && scale > 0 {
 			bf := new(big.Float).SetPrec(128).SetFloat64(f)
 			mul := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(scale)), nil)
 			bf.Mul(bf, new(big.Float).SetPrec(128).SetInt(mul))
@@ -320,7 +336,7 @@ func convertValue(v any, kind valueKind, scale int) any {
 			if bi.IsInt64() {
 				return bi.Int64()
 			}
-			return bi.String()
+			return nil
 		}
 		return int64(math.Round(f))
 	case kindFloat:

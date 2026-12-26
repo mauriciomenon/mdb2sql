@@ -57,8 +57,8 @@ func TestStructureCaps(t *testing.T) {
 	// 23h5x (cubic on PR 36): source +6, the searches in all tables pass the broken view; tests +7, its asserts and this line
 	// 02h (cubic on PR 36): tests +8, the export of the whole file stops at the broken view (7) and this line
 	// 1.5.8 (PR 38): tests +4, skipShort in TestRealDB_* (3) and this line
-	// 1.5.10: source +82 (ODBC exact decimal parseScaledDecimal/big.Float, ] escape, numeric text keys in terms.go); tests +1 (this line)
-	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11 + 2 + 12 + 24 + 1 + 2 + 1 + 76 + 1 + 6 + 82, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3 + 3 + 3 + 10 + 1 + 1 + 1 + 8 + 32 + 1 + 7 + 8 + 4 + 1}
+	// 1.5.10: source +100 (ODBC exact decimal parseScaledDecimal/scaleBigInt, ] escape, numeric text keys in terms.go); tests +36 (odbc_windows_test.go + this line)
+	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11 + 2 + 12 + 24 + 1 + 2 + 1 + 76 + 1 + 6 + 100, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3 + 3 + 3 + 10 + 1 + 1 + 1 + 8 + 32 + 1 + 7 + 8 + 4 + 36}
 	caps := map[string]int{}
 	for key, n := range base {
 		caps[key] = n*103/100 + more[key]

@@ -118,12 +118,41 @@ pub fn saveTo(app: *App, dest: []const u8, ty: dialog.SaveType) void {
     }
     copyZ(&app.save_dir, std.fs.path.dirname(dest) orelse "");
     if (app.converted) |cv| if (ty == .sqlite) {
-        // Atomic staging (.part -> rename) so destination is never half-overwritten on copy error.
-        var part_buf: [1040]u8 = undefined;
-        const part = std.fmt.bufPrint(&part_buf, "{s}.part", .{dest}) catch {
-            app.exit_save = false;
-            return app.status.set(true, "err_save_sqlite", .{i18n.errText(error.NameTooLong)});
+        // Atomic staging via a freshly-created exclusive sibling temp file (never overwrites/deletes
+        // an existing <dest>.part or symlink).
+        const S = struct {
+            var seq: u64 = 0;
         };
+        const dir_name = std.fs.path.dirname(dest);
+        const base_name = std.fs.path.basename(dest);
+        var part_buf: [1088]u8 = undefined;
+        var part: []u8 = &.{};
+        var created = false;
+        for (0..32) |_| {
+            S.seq +%= 1;
+            const stamp: u64 = @bitCast(@intFromPtr(app) ^ (S.seq *% 0x9E3779B97F4A7C15));
+            part = (if (dir_name) |d|
+                std.fmt.bufPrint(&part_buf, "{s}{c}.{s}.{x}.tmp", .{ d, std.fs.path.sep, base_name, stamp })
+            else
+                std.fmt.bufPrint(&part_buf, ".{s}.{x}.tmp", .{ base_name, stamp })) catch {
+                app.exit_save = false;
+                return app.status.set(true, "err_save_sqlite", .{i18n.errText(error.NameTooLong)});
+            };
+            const f = std.Io.Dir.cwd().createFile(app.io, part, .{ .exclusive = true }) catch |e| switch (e) {
+                error.PathAlreadyExists => continue,
+                else => {
+                    app.exit_save = false;
+                    return app.status.set(true, "err_save_sqlite", .{i18n.errText(e)});
+                },
+            };
+            f.close(app.io);
+            created = true;
+            break;
+        }
+        if (!created) {
+            app.exit_save = false;
+            return app.status.set(true, "err_save_sqlite", .{i18n.errText(error.PathAlreadyExists)});
+        }
         std.Io.Dir.cwd().copyFile(cv.tmp.slice(), std.Io.Dir.cwd(), part, app.io, .{}) catch |e| {
             std.Io.Dir.cwd().deleteFile(app.io, part) catch {};
             app.exit_save = false;
