@@ -1470,14 +1470,18 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::atualizarTituloJanela() {
+        const QString ver = QCoreApplication::applicationVersion();
+        const QString marca = ver.isEmpty()
+                                  ? QStringLiteral("mdb2sql - C++/Qt6")
+                                  : QStringLiteral("mdb2sql %1 - C++/Qt6").arg(ver);
         if (caminhoAtual_.isEmpty()) {
-            setWindowTitle(QStringLiteral("mdb2sql - C++/Qt6"));
+            setWindowTitle(marca);
         } else if (descricaoMotor_.isEmpty()) {
-            setWindowTitle(QStringLiteral("%1 - mdb2sql - C++/Qt6")
-                               .arg(QFileInfo(caminhoAtual_).fileName()));
+            setWindowTitle(
+                QStringLiteral("%1 - %2").arg(QFileInfo(caminhoAtual_).fileName(), marca));
         } else {
-            setWindowTitle(QStringLiteral("%1 [%2] - mdb2sql - C++/Qt6")
-                               .arg(QFileInfo(caminhoAtual_).fileName(), descricaoMotor_));
+            setWindowTitle(QStringLiteral("%1 [%2] - %3")
+                               .arg(QFileInfo(caminhoAtual_).fileName(), descricaoMotor_, marca));
         }
     }
 

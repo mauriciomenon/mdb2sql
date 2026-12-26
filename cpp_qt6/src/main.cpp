@@ -3,11 +3,18 @@
 #include "ui/Tema.h"
 
 #include <QApplication>
+#include <QIcon>
 #include <QStringList>
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("mdb2sql"));
+    QApplication::setApplicationVersion(QStringLiteral(MDB2SQL_VERSAO));
+    QIcon iconeApp(QStringLiteral(":/recursos/mdb2sql.ico"));
+    if (iconeApp.availableSizes().isEmpty()) {
+        iconeApp = QIcon(QStringLiteral(":/recursos/mdb2sql.png"));
+    }
+    QApplication::setWindowIcon(iconeApp);
 
     QString arquivo;
     mdb2sql::tema::Modo modo = mdb2sql::tema::Modo::Sistema;

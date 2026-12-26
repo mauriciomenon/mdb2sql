@@ -13,12 +13,25 @@ Native Qt 6 desktop viewer and exporter for Microsoft Access (`.accdb`/`.mdb`), 
 
 ### Windows 11 (x86_64)
 
-Requires Qt 6.6+ (MinGW kit), CMake 3.25+, and Ninja:
+Requires Qt 6.6+ (MinGW kit), CMake 3.25+, Ninja, and NSIS (`makensis.exe`) for packaging:
 
 ```powershell
 pwsh -NoProfile -File cpp_qt6\scripts\build-windows.ps1 -Preset dev
 pwsh -NoProfile -File cpp_qt6\scripts\build-windows.ps1 -Preset release
+pwsh -NoProfile -File cpp_qt6\scripts\package_w11.ps1
 ```
+
+Generates single-file portable `.exe` bundle, per-user NSIS `-installer.exe`, portable `.zip`, and `SHA256SUMS.txt` in `cpp_qt6/dist/w11/amd64/`.
+
+### Debian 13 (amd64)
+
+Requires official Debian packages (`cmake`, `ninja-build`, `g++`, `qt6-base-dev`, `mdbtools`, `dpkg-dev`, `zip`):
+
+```bash
+bash cpp_qt6/scripts/build_debian.sh
+```
+
+Generates portable `.zip` bundle, native `.deb` package, and `SHA256SUMS.txt` in `cpp_qt6/dist/debian/amd64/`.
 
 ### Arch Linux (x86_64)
 
