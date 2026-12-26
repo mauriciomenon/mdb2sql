@@ -42,7 +42,7 @@ if [ ! -f "$mdb_dir/.sha256-${mdbtools_sha256}" ]; then
     work="$root/.tools/_mdbtools"
     rm -rf -- "$work"
     mkdir -p "$work"
-    curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$work/src.tar.gz" \
+    curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 300 -fsSL --retry 3 -o "$work/src.tar.gz" \
         "https://github.com/mdbtools/mdbtools/releases/download/v${mdbtools_version}/mdbtools-${mdbtools_version}.tar.gz"
     echo "${mdbtools_sha256}  $work/src.tar.gz" | sha256sum -c --quiet - || fail 1 "sha256 do mdbtools nao confere"
     tar -xzf "$work/src.tar.gz" -C "$work"
@@ -97,6 +97,7 @@ install -m 755 "$rel_dir/mdb2sql_cpp_qt6" "$bundle_dir/$slug"
 strip "$bundle_dir/$slug"
 install -m 755 "$mdb_dir"/mdb-* "$bundle_dir/mdbtools/"
 install -m 644 "$mdb_dir"/COPYING* "$bundle_dir/mdbtools/"
+install -m 644 "$root/resources/mdb2sql.png" "$bundle_dir/$slug.png"
 if [ -f "$repo_root/LICENSE" ]; then
     install -m 644 "$repo_root/LICENSE" "$bundle_dir/LICENSE"
 fi
@@ -107,8 +108,19 @@ Type=Application
 Name=mdb2sql (C++/Qt6)
 Comment=Open Access, SQLite and DuckDB databases and export data
 Exec=mdb2sql-cpp-qt6
+Icon=mdb2sql-cpp-qt6
 Terminal=false
 Categories=Utility;Database;
+EOF
+
+cat >"$bundle_dir/README-ARCH.txt" <<'EOF'
+mdb2sql (C++/Qt6) for Arch Linux x86_64
+
+Runtime dependencies (official Arch pacman packages):
+  pacman -S qt6-base duckdb
+
+Run:
+  ./mdb2sql-cpp-qt6
 EOF
 
 user_name=$(id -un)
@@ -151,6 +163,7 @@ package() {
     install -m 644 "\$startdir/$slug"/mdbtools/COPYING* "\$pkgdir/usr/lib/$slug/mdbtools/"
     ln -s "../lib/$slug/$slug" "\$pkgdir/usr/bin/$slug"
     install -D -m 644 "\$startdir/$slug/$slug.desktop" "\$pkgdir/usr/share/applications/$slug.desktop"
+    install -D -m 644 "\$startdir/$slug/$slug.png" "\$pkgdir/usr/share/icons/hicolor/256x256/apps/$slug.png"
     if [ -f "\$startdir/$slug/LICENSE" ]; then
         install -D -m 644 "\$startdir/$slug/LICENSE" "\$pkgdir/usr/share/licenses/$slug/LICENSE"
     fi
@@ -169,6 +182,7 @@ else
     install -m 644 "$bundle_dir"/mdbtools/COPYING* "$pkg_root/usr/lib/$slug/mdbtools/"
     ln -s "../lib/$slug/$slug" "$pkg_root/usr/bin/$slug"
     install -D -m 644 "$bundle_dir/$slug.desktop" "$pkg_root/usr/share/applications/$slug.desktop"
+    install -D -m 644 "$bundle_dir/$slug.png" "$pkg_root/usr/share/icons/hicolor/256x256/apps/$slug.png"
     if [ -f "$bundle_dir/LICENSE" ]; then
         install -D -m 644 "$bundle_dir/LICENSE" "$pkg_root/usr/share/licenses/$slug/LICENSE"
     fi

@@ -839,7 +839,12 @@ mod tests {
     fn icon_is_the_shared_mdb2sql_ico() {
         let ico = std::fs::read("icons/icon.ico").unwrap();
         assert_eq!(u16::from_le_bytes([ico[4], ico[5]]), 7, "16, 24, 32, 48, 64, 128 e 256 px");
-        for other in ["../python_pyqt6/src/resources/mdb2sql.ico", "../zig_imgui/assets/mdb2sql.ico", "../go_wails_react/build/windows/icon.ico"] {
+        for other in [
+            "../python_pyqt6/src/resources/mdb2sql.ico",
+            "../zig_imgui/assets/mdb2sql.ico",
+            "../go_wails_react/build/windows/icon.ico",
+            "../cpp_qt6/resources/mdb2sql.ico",
+        ] {
             if let Ok(shared) = std::fs::read(other) {
                 assert!(shared == ico, "icons/icon.ico differs from {other}");
             }
