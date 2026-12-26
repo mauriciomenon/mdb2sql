@@ -29,6 +29,7 @@ fi
 version=$(sed -n 's/^[[:space:]]*VERSION[[:space:]]\{1,\}\([0-9][0-9.]*\).*/\1/p' "$root/CMakeLists.txt" | head -n 1)
 [ -n "$version" ] || fail 1 "nao foi possivel ler VERSION em CMakeLists.txt"
 if [ -n "${MDB2SQL_SHORT_SHA:-}" ]; then
+    printf '%s\n' "$MDB2SQL_SHORT_SHA" | grep -Eq '^[0-9a-fA-F]{7,40}(-dirty)?$' || fail 1 "MDB2SQL_SHORT_SHA invalido: $MDB2SQL_SHORT_SHA"
     short_sha="$MDB2SQL_SHORT_SHA"
 else
     short_sha=$(git -C "$repo_root" rev-parse --short=12 HEAD 2>/dev/null) || fail 1 "git SHA indisponivel: defina MDB2SQL_SHORT_SHA"

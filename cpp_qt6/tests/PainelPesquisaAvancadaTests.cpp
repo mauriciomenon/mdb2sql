@@ -238,10 +238,11 @@ private slots:
                         mdb2sql::pesquisarEtapasTermos(catMulti, etapas, restrita), 2);
                 });
 
-        // Ctrl+Enter inserts newline; plain Enter triggers search.
+        // Ctrl+Enter inserts newline without starting search; plain Enter triggers search.
         painelMulti.editorTermos()->setPlainText(QStringLiteral("ALVO"));
         QTest::keyClick(painelMulti.editorTermos(), Qt::Key_Return, Qt::ControlModifier);
         QVERIFY(painelMulti.editorTermos()->toPlainText().contains(QLatin1Char('\n')));
+        QCOMPARE(painelMulti.etapasAtivas().size(), 0);
         painelMulti.editorTermos()->setPlainText(QStringLiteral("ALVO\n2"));
         QTest::keyClick(painelMulti.editorTermos(), Qt::Key_Return, Qt::NoModifier);
         QCOMPARE(painelMulti.etapasAtivas().size(), 1);

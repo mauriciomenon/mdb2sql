@@ -48,12 +48,7 @@ namespace mdb2sql {
             }
 
             bool finalizar() {
-                if (crPendente_) {
-                    crPendente_ = false;
-                    if (!emitirLinhaAtual()) {
-                        return false;
-                    }
-                }
+                crPendente_ = false;
                 if (iniciouCampo_ || !linhaAtual_.isEmpty()) {
                     if (!emitirLinhaAtual()) {
                         return false;
@@ -351,8 +346,8 @@ namespace mdb2sql {
     }
 
     QVariant converterCelulaMdb(const CampoCsvMdb& campo, const QString& tipoSqlite) {
-        if (campo.texto == kSentinelaNullMdb) {
-            return QVariant(); // SQL NULL signaled via mdb-export -0 sentinel
+        if (!campo.entreAspas && campo.texto == kSentinelaNullMdb) {
+            return QVariant(); // SQL NULL signaled unquoted via mdb-export -0 sentinel
         }
         if (!campo.entreAspas && campo.texto.isEmpty()) {
             return QVariant(); // Legacy unquoted empty field (direct parsearCsvMdb callers)
@@ -585,7 +580,7 @@ namespace mdb2sql {
                     cancelado,
                     [&parser](const QByteArray& bloco) { return parser.alimentar(bloco); },
                     csvErr, res.cancelado, res.erro);
-                if (!procOk || erroInsert || !parser.finalizar() || erroInsert) {
+                if (!procOk || erroInsert || !parser.finalizar()) {
                     sucesso = false;
                     break;
                 }

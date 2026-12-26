@@ -151,10 +151,21 @@ private slots:
         QVERIFY(!cel(3, 2, "BLOB").isValid());
         QCOMPARE(cel(3, 3, "REAL").toDouble(), -7.0);
 
-        // Sentinel \x01NULL\x01 becomes NULL; Linux mdbtools invalid date 1900-01-00 becomes NULL.
+        // Lone CR line endings must not add a spurious empty trailing row.
+        const QList<QList<mdb2sql::CampoCsvMdb>> crLinhas =
+            mdb2sql::parsearCsvMdb(QByteArray("id\r1\r"));
+        QCOMPARE(crLinhas.size(), 2);
+        QCOMPARE(crLinhas.at(1).at(0).texto, QStringLiteral("1"));
+
+        // Unquoted sentinel \x01NULL\x01 becomes NULL; quoted literal sentinel stays text;
+        // Linux mdbtools invalid date 1900-01-00 becomes NULL.
         QVERIFY(!mdb2sql::converterCelulaMdb({QStringLiteral("\x01NULL\x01"), false},
                                              QStringLiteral("TEXT"))
                      .isValid());
+        QCOMPARE(mdb2sql::converterCelulaMdb({QStringLiteral("\x01NULL\x01"), true},
+                                             QStringLiteral("TEXT"))
+                     .toString(),
+                 QStringLiteral("\x01NULL\x01"));
         QVERIFY(!mdb2sql::converterCelulaMdb({QStringLiteral("1900-01-00 00:00:00"), true},
                                              QStringLiteral("TIMESTAMP"))
                      .isValid());

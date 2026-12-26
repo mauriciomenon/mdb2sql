@@ -390,12 +390,14 @@ namespace mdb2sql {
             case Qt::Key_Up:
                 linhaFoco_ = std::max(0, linhaFoco_ - 1);
                 garantirLinhaVisivel(linhaFoco_);
+                setAccessibleDescription(dicaCompletaEtapa(linhaFoco_, etapas_.at(linhaFoco_)));
                 update();
                 evento->accept();
                 return;
             case Qt::Key_Down:
                 linhaFoco_ = std::min(n - 1, linhaFoco_ + 1);
                 garantirLinhaVisivel(linhaFoco_);
+                setAccessibleDescription(dicaCompletaEtapa(linhaFoco_, etapas_.at(linhaFoco_)));
                 update();
                 evento->accept();
                 return;
@@ -417,8 +419,11 @@ namespace mdb2sql {
     }
 
     void BarraEtapasTermos::focusInEvent(QFocusEvent* evento) {
-        if (!etapas_.isEmpty() && (linhaFoco_ < 0 || linhaFoco_ >= static_cast<int>(etapas_.size()))) {
-            linhaFoco_ = 0;
+        if (!etapas_.isEmpty()) {
+            if (linhaFoco_ < 0 || linhaFoco_ >= static_cast<int>(etapas_.size())) {
+                linhaFoco_ = 0;
+            }
+            setAccessibleDescription(dicaCompletaEtapa(linhaFoco_, etapas_.at(linhaFoco_)));
         }
         update();
         QWidget::focusInEvent(evento);
@@ -751,7 +756,7 @@ namespace mdb2sql {
         connect(caixaTermos_->barraEtapas(), &BarraEtapasTermos::removerEtapaSolicitado, this,
                 &PainelPesquisaAvancada::removerEtapa);
         connect(caixaTermos_, &EditorTermosComEtapas::pesquisaEnterSolicitada, this,
-                &PainelPesquisaAvancada::iniciarPesquisa);
+                &PainelPesquisaAvancada::executarPesquisa);
         connect(gradeResultado_->horizontalHeader(), &QHeaderView::sectionClicked, this,
                 [this](int secao) {
                     if (secao == 0 && modeloResultado_->colunaMarcaHabilitada()) {

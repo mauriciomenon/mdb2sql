@@ -555,9 +555,15 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
                        "6 AS import, 7 AS install) SELECT call, load, set, copy, export, import, "
                        "install FROM c"),
         &motivo, DialetoSql::DuckDb));
+    QVERIFY(ehConsultaSomenteLeitura(
+        QStringLiteral("WITH c(load, set) AS (SELECT 1, 2) SELECT load, set FROM c"), &motivo,
+        DialetoSql::DuckDb));
     QVERIFY(!ehConsultaSomenteLeitura(
         QStringLiteral("WITH c AS (DELETE FROM t RETURNING *) SELECT * FROM c"), &motivo,
         DialetoSql::DuckDb));
+    QVERIFY(!ehConsultaSomenteLeitura(
+        QStringLiteral("WITH a AS (WITH b AS (SELECT 1) DELETE FROM t RETURNING *) SELECT * FROM a"),
+        &motivo, DialetoSql::DuckDb));
     QVERIFY(!ehConsultaSomenteLeitura(
         QStringLiteral("WITH c AS (SELECT 1) DELETE FROM t"), &motivo, DialetoSql::DuckDb));
     QVERIFY(ehConsultaSomenteLeitura(QStringLiteral("SELECT $$;$$"), &motivo, DialetoSql::DuckDb));
@@ -592,7 +598,9 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
             "INSERT INTO big VALUES (9007199254740993, 340282366920938463463374607431768211455, "
             "18446744073709551615, 12345678901234567890.1234, "
             "TIMESTAMP_NS '2026-12-24 12:34:56.123456789', "
-            "TIMESTAMPTZ '2026-12-24 15:00:00+00', '\\xDE\\xAD\\xBE\\xEF'::BLOB);"
+            "TIMESTAMPTZ '2026-12-24 15:00:00+00', '\\xDE\\xAD\\xBE\\xEF'::BLOB), "
+            "(1, 2, 3, 4.0000, TIMESTAMP_NS '2026-12-25 00:00:00', "
+            "TIMESTAMPTZ '2026-12-25 18:00:00+00', NULL);"
             "CREATE VIEW v_big AS SELECT h, d FROM big;";
         duckdb_result_c r{};
         QCOMPARE(api.query(conn, ddl, &r), DuckDBSuccessC);
@@ -603,9 +611,9 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
     CatalogoDuckDb duck;
     QVERIFY(duck.abrir(caminhoDuck));
     const auto pg =
-        duck.executarSqlSomenteLeitura(QStringLiteral("SELECT h, uh, u, d, ts FROM big"));
+        duck.executarSqlSomenteLeitura(QStringLiteral("SELECT h, uh, u, d, ts FROM big ORDER BY h DESC"));
     QVERIFY(pg.has_value());
-    QCOMPARE(pg->linhas.size(), 1);
+    QCOMPARE(pg->linhas.size(), 2);
     QCOMPARE(pg->linhas.at(0).at(0).toString(), QStringLiteral("9007199254740993"));
     QCOMPARE(pg->linhas.at(0).at(1).toString(),
              QStringLiteral("340282366920938463463374607431768211455"));
@@ -628,16 +636,20 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
         QVERIFY(complexSql->linhas.at(0).at(c).toString() != QStringLiteral("<valor>"));
     }
 
-    // TIMESTAMPTZ exact cell filter must return the matching row (never 0 rows).
+    // TIMESTAMPTZ exact cell filter must match only 1 of the 2 rows (proves filter is active).
     ConsultaPagina reqTz;
     reqTz.tabela = QStringLiteral("big");
+    reqTz.colunaOrdem = QStringLiteral("h");
+    reqTz.ordemDesc = true;
     const auto pagTz0 = duck.paginaTabela(reqTz);
     QVERIFY(pagTz0.has_value());
+    QCOMPARE(pagTz0->linhas.size(), 2);
     const QVariant valTz = pagTz0->linhas.at(0).at(5);
     reqTz.filtros.append(FiltroValor{QStringLiteral("tz"), valTz, valTz.toString(), false});
     const auto pagTzFilt = duck.paginaTabela(reqTz);
     QVERIFY2(pagTzFilt.has_value(), qPrintable(duck.erro()));
     QCOMPARE(pagTzFilt->linhas.size(), 1);
+    QCOMPARE(pagTzFilt->linhas.at(0).at(0).toString(), QStringLiteral("9007199254740993"));
 
     // DuckDB -> DuckDB round-trip preserves exact HUGEINT/UHUGEINT/UBIGINT/DECIMAL + valid views.
     const QString duckOut = tmp.filePath(QStringLiteral("precisao_out.duckdb"));
@@ -647,7 +659,7 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
         CatalogoDuckDb checkDuck;
         QVERIFY2(checkDuck.abrir(duckOut), qPrintable(checkDuck.erro()));
         const auto pgD = checkDuck.executarSqlSomenteLeitura(
-            QStringLiteral("SELECT h, uh, u, d FROM big"));
+            QStringLiteral("SELECT h, uh, u, d FROM big ORDER BY h DESC"));
         QVERIFY2(pgD.has_value(), qPrintable(checkDuck.erro()));
         QCOMPARE(pgD->linhas.at(0).at(0).toString(), QStringLiteral("9007199254740993"));
         QCOMPARE(pgD->linhas.at(0).at(1).toString(),
@@ -655,13 +667,14 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
         QCOMPARE(pgD->linhas.at(0).at(2).toULongLong(), 18446744073709551615ULL);
         QCOMPARE(pgD->linhas.at(0).at(3).toString(), QStringLiteral("12345678901234567890.1234"));
         // Valid view v_big must have been materialized.
-        QCOMPARE(checkDuck.contarTabela(QStringLiteral("v_big")).linhas, qint64(1));
+        QCOMPARE(checkDuck.contarTabela(QStringLiteral("v_big")).linhas, qint64(2));
     }
 
     // Cursor -> SQLite export must preserve BLOB, UBIGINT > INT64_MAX, HUGEINT, DECIMAL exact.
     const QString curSqliteOut = tmp.filePath(QStringLiteral("cursor_precisao.sqlite"));
     {
-        auto curBig = duck.abrirCursorSql(QStringLiteral("SELECT h, uh, u, d, payload FROM big"));
+        auto curBig = duck.abrirCursorSql(
+            QStringLiteral("SELECT h, uh, u, d, payload FROM big ORDER BY h DESC"));
         QVERIFY(curBig != nullptr);
         QVERIFY2(exportarCursorFormato(QStringLiteral("big"), *curBig, curSqliteOut,
                                        QLatin1Char(','), true, {}, &errExp),
@@ -671,7 +684,7 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
         CatalogoSqlite checkCur;
         QVERIFY(checkCur.abrir(curSqliteOut));
         const auto pgCur = checkCur.executarSqlSomenteLeitura(
-            QStringLiteral("SELECT h, uh, u, d, typeof(payload), hex(payload) FROM big"));
+            QStringLiteral("SELECT h, uh, u, d, typeof(payload), hex(payload) FROM big LIMIT 1"));
         QVERIFY(pgCur.has_value());
         QCOMPARE(pgCur->linhas.at(0).at(0).toString(), QStringLiteral("9007199254740993"));
         QCOMPARE(pgCur->linhas.at(0).at(1).toString(),
@@ -682,19 +695,43 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
         QCOMPARE(pgCur->linhas.at(0).at(5).toString(), QStringLiteral("DEADBEEF"));
     }
 
+    // SQLite cursor export with >64 Double rows followed by >2^53 exact int64 must not round row 70.
+    {
+        PaginaDados pag70;
+        pag70.tabela = QStringLiteral("misto70");
+        pag70.colunas = {QStringLiteral("v")};
+        pag70.ehNumerica = {true};
+        for (int i = 0; i < 69; ++i) {
+            pag70.linhas.append({QVariant(1.5)});
+        }
+        pag70.linhas.append({QVariant::fromValue<qlonglong>(9007199254740993LL)});
+        const QString sq70 = tmp.filePath(QStringLiteral("misto70.sqlite"));
+        QVERIFY2(exportarPaginaFormato(QStringLiteral("misto70"), pag70, sq70, QLatin1Char(','),
+                                       true, {}, &errExp),
+                 qPrintable(errExp));
+        CatalogoSqlite c70;
+        QVERIFY(c70.abrir(sq70));
+        const auto p70 = c70.executarSqlSomenteLeitura(
+            QStringLiteral("SELECT typeof(v), v FROM misto70 WHERE rowid = 70"));
+        QVERIFY(p70.has_value());
+        QCOMPARE(p70->linhas.at(0).at(0).toString(), QStringLiteral("integer"));
+        QCOMPARE(p70->linhas.at(0).at(1).toLongLong(), 9007199254740993LL);
+    }
+
     const QString sqliteOut = tmp.filePath(QStringLiteral("precisao_out.sqlite"));
     QVERIFY2(duck.salvarComoSqlite(sqliteOut, {}, &errExp), qPrintable(errExp));
     duck.fechar();
 
     CatalogoSqlite checkSq;
     QVERIFY(checkSq.abrir(sqliteOut));
-    const auto pgSq = checkSq.executarSqlSomenteLeitura(QStringLiteral("SELECT h, u, d FROM big"));
+    const auto pgSq = checkSq.executarSqlSomenteLeitura(
+        QStringLiteral("SELECT h, u, d FROM big ORDER BY rowid"));
     QVERIFY(pgSq.has_value());
     QCOMPARE(pgSq->linhas.at(0).at(0).toString(), QStringLiteral("9007199254740993"));
     QCOMPARE(pgSq->linhas.at(0).at(1).toString(), QStringLiteral("18446744073709551615"));
     QCOMPARE(pgSq->linhas.at(0).at(2).toString(), QStringLiteral("12345678901234567890.1234"));
     // Valid view v_big also materialized in DuckDB -> SQLite snapshot.
-    QCOMPARE(checkSq.contarTabela(QStringLiteral("v_big")).linhas, qint64(1));
+    QCOMPARE(checkSq.contarTabela(QStringLiteral("v_big")).linhas, qint64(2));
 
     // SQLite SQL tab numeric alignment detects numeric columns even when row 0 is NULL.
     const auto pgNullFirst = checkSq.executarSqlSomenteLeitura(
