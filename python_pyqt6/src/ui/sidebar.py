@@ -35,11 +35,11 @@ class TableList(QTreeWidget):
     mais longo que o painel: a coluna na largura dele e rolagem horizontal (o nome nunca e cortado)."""
 
     def updateGeometries(self) -> None:  # noqa: N802 (Qt)
-        super().updateGeometries()
         header = self.header()
         width = max(self.sizeHintForColumn(0), self.viewport().width() - header.sectionSize(1))
         if header.sectionSize(0) != width:
             header.resizeSection(0, width)
+        super().updateGeometries()
 
 
 class Sidebar:
