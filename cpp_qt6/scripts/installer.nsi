@@ -15,6 +15,7 @@ VIAddVersionKey "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey "FileVersion" "${APP_VERSION}"
 VIAddVersionKey "FileDescription" "${APP_NAME} installer"
 VIAddVersionKey "CompanyName" "Mauricio Menon"
+VIAddVersionKey "LegalCopyright" "GPL-2.0-or-later"
 Icon "${__FILEDIR__}\..\resources\mdb2sql.ico"
 UninstallIcon "${__FILEDIR__}\..\resources\mdb2sql.ico"
 InstallDir "$LOCALAPPDATA\Programs\${APP_NAME}"
@@ -43,20 +44,35 @@ SectionEnd
 
 Section "Uninstall"
   SetShellVarContext current
+  IfFileExists "$INSTDIR\${APP_EXE}" 0 remove_files
+  ClearErrors
+  FileOpen $0 "$INSTDIR\${APP_EXE}" a
+  IfErrors app_running
+  FileClose $0
+  Goto remove_files
+app_running:
+  MessageBox MB_ICONSTOP "Feche o ${APP_NAME} antes de desinstalar."
+  Abort
+remove_files:
   Delete "$SMPROGRAMS\${APP_NAME}.lnk"
-  RMDir /r "$INSTDIR\generic"
-  RMDir /r "$INSTDIR\iconengines"
-  RMDir /r "$INSTDIR\imageformats"
-  RMDir /r "$INSTDIR\mdbtools"
-  RMDir /r "$INSTDIR\networkinformation"
-  RMDir /r "$INSTDIR\platforms"
-  RMDir /r "$INSTDIR\sqldrivers"
-  RMDir /r "$INSTDIR\styles"
-  RMDir /r "$INSTDIR\tls"
-  Delete "$INSTDIR\*.dll"
-  Delete "$INSTDIR\${APP_EXE}"
-  Delete "$INSTDIR\LICENSE"
-  Delete "$INSTDIR\README.md"
+  !ifdef UNINSTALL_LIST
+    !include "${UNINSTALL_LIST}"
+  !else
+    RMDir /r "$INSTDIR\generic"
+    RMDir /r "$INSTDIR\iconengines"
+    RMDir /r "$INSTDIR\imageformats"
+    RMDir /r "$INSTDIR\mdbtools"
+    RMDir /r "$INSTDIR\networkinformation"
+    RMDir /r "$INSTDIR\platforms"
+    RMDir /r "$INSTDIR\sqldrivers"
+    RMDir /r "$INSTDIR\styles"
+    RMDir /r "$INSTDIR\tls"
+    Delete "$INSTDIR\*.dll"
+    Delete "$INSTDIR\qt.conf"
+    Delete "$INSTDIR\${APP_EXE}"
+    Delete "$INSTDIR\LICENSE"
+    Delete "$INSTDIR\README.md"
+  !endif
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"

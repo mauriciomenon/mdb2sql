@@ -42,7 +42,7 @@ if [ ! -f "$mdb_dir/.sha256-${mdbtools_sha256}" ]; then
     work="$root/.tools/_mdbtools"
     rm -rf -- "$work"
     mkdir -p "$work"
-    curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$work/src.tar.gz" \
+    curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 300 -fsSL --retry 3 -o "$work/src.tar.gz" \
         "https://github.com/mdbtools/mdbtools/releases/download/v${mdbtools_version}/mdbtools-${mdbtools_version}.tar.gz"
     echo "${mdbtools_sha256}  $work/src.tar.gz" | sha256sum -c --quiet - || fail 1 "sha256 do mdbtools nao confere"
     tar -xzf "$work/src.tar.gz" -C "$work"
@@ -111,6 +111,16 @@ Exec=mdb2sql-cpp-qt6
 Icon=mdb2sql-cpp-qt6
 Terminal=false
 Categories=Utility;Database;
+EOF
+
+cat >"$bundle_dir/README-ARCH.txt" <<'EOF'
+mdb2sql (C++/Qt6) for Arch Linux x86_64
+
+Runtime dependencies (official Arch pacman packages):
+  pacman -S qt6-base duckdb
+
+Run:
+  ./mdb2sql-cpp-qt6
 EOF
 
 user_name=$(id -un)

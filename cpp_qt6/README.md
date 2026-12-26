@@ -13,7 +13,7 @@ Native Qt 6 desktop viewer and exporter for Microsoft Access (`.accdb`/`.mdb`), 
 
 ### Windows 11 (x86_64)
 
-Requires Qt 6.6+ (MinGW kit), CMake 3.25+, Ninja, and NSIS (`makensis.exe`) for packaging:
+Requires Qt 6.6+ (MinGW kit), CMake 3.25+, Ninja, `mdbtools` (`MDB2SQL_MDBTOOLS_DIR` or `zig_imgui/.tools/mdbtools-1.0.1`), `duckdb.dll` (`MDB2SQL_DUCKDB_DLL` or `zig_imgui/zig-out/bin/duckdb.dll`), and NSIS (`makensis.exe`) for packaging:
 
 ```powershell
 pwsh -NoProfile -File cpp_qt6\scripts\build-windows.ps1 -Preset dev
@@ -25,7 +25,7 @@ Generates single-file portable `.exe` bundle, per-user NSIS `-installer.exe`, po
 
 ### Debian 13 (amd64)
 
-Requires official Debian packages (`cmake`, `ninja-build`, `g++`, `qt6-base-dev`, `mdbtools`, `dpkg-dev`, `zip`):
+Requires official Debian packages (`cmake`, `ninja-build`, `g++`, `qt6-base-dev`, `libqt6sql6-sqlite`, `mdbtools`, `dpkg-dev`, `zip`, plus `curl` and `unzip` when `libduckdb-dev` is not installed):
 
 ```bash
 bash cpp_qt6/scripts/build_debian.sh

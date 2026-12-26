@@ -109,7 +109,7 @@ if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) {
 }
 
 $name = "mdb2sql-$version-$commit-w11-amd64-cpp-qt6"
-$stage = Join-Path $root 'dist\.stage'
+$stage = Join-Path $root "dist\.stage-$PID"
 $out = Join-Path $root 'dist\w11\amd64'
 Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Ignore
 $appDir = Join-Path $stage 'mdb2sql-cpp-qt6'
@@ -142,9 +142,10 @@ if (-not (Test-Path -LiteralPath $duckDll -PathType Leaf)) {
 Copy-Item -LiteralPath $duckDll -Destination $appDir -Force
 
 $mdbDir = Join-Path $relDir 'mdbtools'
-if (Test-Path -LiteralPath $mdbDir -PathType Container) {
-    Copy-Item -LiteralPath $mdbDir -Destination (Join-Path $appDir 'mdbtools') -Recurse -Force
+if (-not (Test-Path -LiteralPath (Join-Path $mdbDir 'mdb-export.exe') -PathType Leaf)) {
+    throw "mdbtools missing from release build dir: $mdbDir (set MDB2SQL_MDBTOOLS_DIR or run zig_imgui\scripts\setup_tools.ps1)"
 }
+Copy-Item -LiteralPath $mdbDir -Destination (Join-Path $appDir 'mdbtools') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination $appDir -Force
 Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $appDir -Force
 
@@ -191,6 +192,7 @@ foreach ($line in @(
     "VIAddVersionKey `"FileVersion`" `"$version`"",
     'VIAddVersionKey "FileDescription" "MDB2SQL (C++ + Qt 6) portable"',
     'VIAddVersionKey "CompanyName" "Mauricio Menon"',
+    'VIAddVersionKey "LegalCopyright" "GPL-2.0-or-later"',
     'RequestExecutionLevel user',
     'SilentInstall silent',
     'AutoCloseWindow true',
@@ -222,6 +224,7 @@ foreach ($chk in $fileCheckLines) { $nsiLines.Add($chk) }
 foreach ($line in @(
     'Goto ready',
     'broken_copy:',
+    'IfFileExists "$3\mdb2sql-cpp-qt6.exe" 0 extract',
     'ClearErrors',
     'FileOpen $8 "$3\mdb2sql-cpp-qt6.exe" a',
     'IfErrors ready',
@@ -264,16 +267,29 @@ if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $portableExe -PathType Leaf))
     throw "makensis failed generating portable bundle ($LASTEXITCODE)"
 }
 
-# 3. Per-user NSIS installer
+# 3. Per-user NSIS installer (exact file/dir uninstall list generated from $appDir)
+$uninstallNsh = Join-Path $stage 'uninstall_files.nsh'
+$uninstLines = New-Object System.Collections.Generic.List[string]
+foreach ($f in $appFiles) {
+    $rel = $f.FullName.Substring($appDir.Length).TrimStart('\').Replace('$', '$$')
+    $uninstLines.Add(('Delete "$INSTDIR\{0}"' -f $rel))
+}
+$appDirs = @(Get-ChildItem -LiteralPath $appDir -Recurse -Directory | Sort-Object { $_.FullName.Length } -Descending)
+foreach ($d in $appDirs) {
+    $rel = $d.FullName.Substring($appDir.Length).TrimStart('\').Replace('$', '$$')
+    $uninstLines.Add(('RMDir "$INSTDIR\{0}"' -f $rel))
+}
+[System.IO.File]::WriteAllText($uninstallNsh, ($uninstLines -join "`r`n") + "`r`n", [System.Text.UTF8Encoding]::new($false))
+
 $installerExe = Join-Path $stage "$name-installer.exe"
 & $makensis /V2 '/DAPP_NAME=MDB2SQL (C++ + Qt 6)' '/DAPP_SLUG=mdb2sql-cpp-qt6' `
-    "/DAPP_VERSION=$version" "/DAPP_DIR=$appDir" "/DOUT_FILE=$installerExe" `
+    "/DAPP_VERSION=$version" "/DAPP_DIR=$appDir" "/DUNINSTALL_LIST=$uninstallNsh" "/DOUT_FILE=$installerExe" `
     (Join-Path $PSScriptRoot 'installer.nsi')
 if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $installerExe -PathType Leaf)) {
     throw "makensis failed generating installer ($LASTEXITCODE)"
 }
 
-Remove-Item -LiteralPath $appDir, $portableNsi -Recurse -Force
+Remove-Item -LiteralPath $appDir, $portableNsi, $uninstallNsh -Recurse -Force
 
 # 4. SHA256SUMS.txt
 $outFiles = @(Get-ChildItem -LiteralPath $stage -File | Sort-Object Name)

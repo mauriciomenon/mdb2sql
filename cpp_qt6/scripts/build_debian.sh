@@ -50,17 +50,18 @@ if [ -z "$duckdb_so" ]; then
     if [ ! -f "$duck_dir/.sha256-${duck_sha256}" ]; then
         command -v curl >/dev/null 2>&1 || fail 3 "falta curl para baixar libduckdb oficial"
         command -v unzip >/dev/null 2>&1 || fail 3 "falta unzip para extrair libduckdb oficial"
-        work="$root/.tools/_libduckdb"
-        rm -rf -- "$work"
-        mkdir -p "$work"
-        curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$work/libduckdb.zip" \
+        mkdir -p "$root/.tools"
+        work=$(mktemp -d "$root/.tools/_libduckdb.XXXXXX")
+        trap 'rm -rf -- "$work"' EXIT
+        curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 300 -fsSL --retry 3 -o "$work/libduckdb.zip" \
             "https://github.com/duckdb/duckdb/releases/download/v${duck_ver}/libduckdb-linux-amd64.zip"
         echo "${duck_sha256}  $work/libduckdb.zip" | sha256sum -c --quiet - || fail 1 "sha256 do libduckdb nao confere"
+        unzip -q "$work/libduckdb.zip" -d "$work/extracted"
+        touch "$work/extracted/.sha256-${duck_sha256}"
         rm -rf -- "$duck_dir"
-        mkdir -p "$duck_dir"
-        unzip -q "$work/libduckdb.zip" -d "$duck_dir"
+        mv "$work/extracted" "$duck_dir"
         rm -rf -- "$work"
-        touch "$duck_dir/.sha256-${duck_sha256}"
+        trap - EXIT
     fi
     duckdb_so="$duck_dir/libduckdb.so"
 fi
@@ -97,13 +98,11 @@ bundle_dir="$stage/$slug"
 mkdir -p "$bundle_dir"
 install -m 755 "$rel_dir/mdb2sql_cpp_qt6" "$bundle_dir/$slug"
 strip "$bundle_dir/$slug"
+install -m 755 "$duckdb_so" "$bundle_dir/libduckdb.so"
 bundled_duckdb=0
 case "$duckdb_so" in
     /usr/lib/*) ;;
-    *)
-        install -m 755 "$duckdb_so" "$bundle_dir/libduckdb.so"
-        bundled_duckdb=1
-        ;;
+    *) bundled_duckdb=1 ;;
 esac
 install -m 644 "$root/resources/mdb2sql.png" "$bundle_dir/$slug.png"
 if [ -f "$repo_root/LICENSE" ]; then
@@ -124,19 +123,28 @@ Terminal=false
 Categories=Utility;Database;
 EOF
 
+cat >"$bundle_dir/README-DEBIAN.txt" <<'EOF'
+mdb2sql (C++/Qt6) for Debian 13 amd64
+
+Runtime dependencies (official Debian packages):
+  sudo apt install libqt6widgets6 libqt6sql6-sqlite mdbtools
+
+Run:
+  ./mdb2sql-cpp-qt6
+EOF
+
 user_name=$(id -un)
 if grep -a -q -F -e "$HOME" -e "/${user_name}/" "$bundle_dir/$slug"; then
     fail 1 "$bundle_dir/$slug contem caminho pessoal ($HOME ou /${user_name}/)"
 fi
 echo "Varredura binario Debian: 0 caminhos pessoais"
 
-out_dir="$root/dist/debian/amd64"
-rm -rf -- "$out_dir"
-mkdir -p "$out_dir"
+stage_out="$stage/out"
+mkdir -p "$stage_out"
 
 # 4. Portable .zip bundle
 name="mdb2sql-${version}-${short_sha}-debian-amd64-cpp-qt6"
-(cd "$stage" && zip -q -r -X "$out_dir/${name}.zip" "$slug")
+(cd "$stage" && zip -q -r -X "$stage_out/${name}.zip" "$slug")
 
 # 5. Native Debian package (.deb)
 pkg="$stage/deb"
@@ -179,8 +187,12 @@ fi
     echo " and exports to SQLite, DuckDB, XLSX and CSV."
 } >"$pkg/DEBIAN/control"
 
-dpkg-deb --root-owner-group --build "$pkg" "$out_dir/${name}.deb" >/dev/null
-dpkg-deb --info "$out_dir/${name}.deb" >/dev/null || fail 1 "pacote .deb invalido"
+dpkg-deb --root-owner-group --build "$pkg" "$stage_out/${name}.deb" >/dev/null
+dpkg-deb --info "$stage_out/${name}.deb" >/dev/null || fail 1 "pacote .deb invalido"
 
-(cd "$out_dir" && sha256sum -- * >SHA256SUMS.txt)
+(cd "$stage_out" && sha256sum -- * >SHA256SUMS.txt)
+out_dir="$root/dist/debian/amd64"
+mkdir -p "$(dirname "$out_dir")"
+rm -rf -- "$out_dir"
+mv "$stage_out" "$out_dir"
 cat "$out_dir/SHA256SUMS.txt"
