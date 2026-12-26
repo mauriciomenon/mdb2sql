@@ -44,19 +44,19 @@ else
     done
 fi
 if [ -z "$duckdb_so" ]; then
-    duck_ver="1.2.2"
-    duck_sha256="b8b253548836922d0b4942467c4c97a7169c255cf23819205ef2648c298f915d"
+    duck_ver="2.0.0"
+    duck_sha256="993ad89e7dfca66cd6da994c2cad090c2fc160ddf9f550498a098ab4bb13cfb1"
     duck_dir="$root/.tools/libduckdb-${duck_ver}-linux-amd64"
     if [ ! -f "$duck_dir/.sha256-${duck_sha256}" ]; then
         command -v curl >/dev/null 2>&1 || fail 3 "falta curl para baixar libduckdb oficial"
-        command -v unzip >/dev/null 2>&1 || fail 3 "falta unzip para extrair libduckdb oficial"
         mkdir -p "$root/.tools"
         work=$(mktemp -d "$root/.tools/_libduckdb.XXXXXX")
         trap 'rm -rf -- "$work"' EXIT
-        curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 300 -fsSL --retry 3 -o "$work/libduckdb.zip" \
-            "https://github.com/duckdb/duckdb/releases/download/v${duck_ver}/libduckdb-linux-amd64.zip"
-        echo "${duck_sha256}  $work/libduckdb.zip" | sha256sum -c --quiet - || fail 1 "sha256 do libduckdb nao confere"
-        unzip -q "$work/libduckdb.zip" -d "$work/extracted"
+        curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 300 -fsSL --retry 3 -o "$work/libduckdb.tar.gz" \
+            "https://github.com/duckdb/duckdb/releases/download/v${duck_ver}/duckdb-shared-libs-linux-amd64.tar.gz"
+        echo "${duck_sha256}  $work/libduckdb.tar.gz" | sha256sum -c --quiet - || fail 1 "sha256 do libduckdb nao confere"
+        mkdir -p "$work/extracted"
+        tar -xzf "$work/libduckdb.tar.gz" -C "$work/extracted"
         touch "$work/extracted/.sha256-${duck_sha256}"
         rm -rf -- "$duck_dir"
         mv "$work/extracted" "$duck_dir"

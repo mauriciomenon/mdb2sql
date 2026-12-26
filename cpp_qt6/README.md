@@ -25,7 +25,7 @@ Generates single-file portable `.exe` bundle, per-user NSIS `-installer.exe`, po
 
 ### Debian 13 (amd64)
 
-Requires official Debian packages (`cmake`, `ninja-build`, `g++`, `qt6-base-dev`, `libqt6sql6-sqlite`, `mdbtools`, `dpkg-dev`, `zip`, plus `curl` and `unzip` when `libduckdb-dev` is not installed):
+Requires official Debian packages (`cmake`, `ninja-build`, `g++`, `qt6-base-dev`, `libqt6sql6-sqlite`, `mdbtools`, `dpkg-dev`, `zip`, plus `curl` when `libduckdb-dev` is not installed):
 
 ```bash
 bash cpp_qt6/scripts/build_debian.sh
