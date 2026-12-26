@@ -24,7 +24,21 @@ $env:Path = "$($mingw.FullName)\bin;$qt\bin;$ninja;$cmakeBin;$env:Path"
 $env:QT_QPA_PLATFORM = "offscreen"  # tests only; the exe photo script does not inherit this
 Push-Location $root
 try {
-    cmake --preset $Preset "-DCMAKE_PREFIX_PATH=$qt" "-DCMAKE_CXX_COMPILER=$($mingw.FullName)\bin\g++.exe"
+    $cmakeArgs = @("--preset", $Preset, "-DCMAKE_PREFIX_PATH=$qt", "-DCMAKE_CXX_COMPILER=$($mingw.FullName)\bin\g++.exe")
+    $cacheFile = Join-Path $root "build\Windows\native\$Preset\CMakeCache.txt"
+    if (Test-Path $cacheFile) {
+        $vkLine = Select-String -Path $cacheFile -Pattern "^Vulkan_INCLUDE_DIR:PATH=(.+)$" | Select-Object -First 1
+        if ($vkLine -and -not (Test-Path $vkLine.Matches[0].Groups[1].Value)) {
+            $cmakeArgs += "--fresh"
+        }
+    }
+    $sccache = if (-not $env:MDB2SQL_NO_SCCACHE) { Get-Command sccache -ErrorAction Ignore } else { $null }
+    if ($sccache) {
+        $cmakeArgs += "-DCMAKE_CXX_COMPILER_LAUNCHER=$($sccache.Source)"
+    } else {
+        $cmakeArgs += "-DCMAKE_CXX_COMPILER_LAUNCHER="
+    }
+    cmake @cmakeArgs
     if ($LASTEXITCODE) { throw "configure failed" }
     cmake --build --preset $Preset
     if ($LASTEXITCODE) { throw "build failed" }

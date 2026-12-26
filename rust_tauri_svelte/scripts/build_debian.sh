@@ -46,6 +46,10 @@ echo "Source: $source_id  versao $version  commit $MDB2SQL_COMMIT ($MDB2SQL_BUIL
 
 # no maximo 4 nucleos em todo build e teste (cargo e o C++ do DuckDB pelo jobserver do cargo), como no Windows
 export CARGO_BUILD_JOBS=4
+if [ -z "${MDB2SQL_NO_SCCACHE:-}" ] && command -v sccache >/dev/null 2>&1; then
+    RUSTC_WRAPPER="$(command -v sccache)"
+    export RUSTC_WRAPPER
+fi
 
 # --- ferramentas fixas em .tools/ (como no Windows) ---------------------------------------------------------
 rustup toolchain install # le rust-toolchain.toml (Rust 1.99.1)

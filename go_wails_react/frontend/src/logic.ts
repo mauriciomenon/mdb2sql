@@ -36,7 +36,7 @@ export const MATCHES: Match[] = ['whole', 'contains'];
 // cells); a text column is text. Owner 16/12 ~14h58: 2 examples a mode, to fit the spacing of the theme (the number
 // row left: its rule stays in How the search compares, as Rust grid.js) and Exact does not find "ABC-1234, AB" (was
 // "ABC-1234, ABC": the Spanish frame needed 465.9 of 460 px; shorter, a part is still not enough). Owner 17/12 (more
-// examples, if they fit): 3 a mode, the third with an RTU code (U9A), narrower than the others in each column (the
+// examples, if they fit): 3 a mode, the third with a short code (U9A), narrower than the others in each column (the
 // width of the 2 modes side by side does not change), as Rust grid.js
 export const TERM_EXAMPLES: Record<Match, [string, string, string, boolean?][]> = {
   whole: [['ABC-123', 'ABC-123, abc-123', 'ABC-1234, AB'], ['ação', 'Ação, ACAO', 'reação, ações'], ['U9A', 'U9A, u9a', 'U19A, U9A1']],

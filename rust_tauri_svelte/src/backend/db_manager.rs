@@ -133,7 +133,7 @@ pub(crate) fn where_clause(filters: &[Filter]) -> Result<(String, Vec<duckdb::ty
 // NIVEL TECNICO: every column is compared as text (CAST AS VARCHAR) after lower(strip_accents()); the words go as
 // bound parameters folded the same way, so "tensao" finds "TENSÃO". NULL never matches. Empty search = None.
 // columns = (nome, tipo): numbers, dates, times and booleans already print in lowercase without accents, so they skip
-// the fold, and a word with a letter their text never has ("tension") skips those columns (same rows; on DB3 the fold
+// the fold, and a word with a letter their text never has ("tension") skips those columns (same rows; the fold
 // and the cast of every cell were most of the time of the all-tables search, tests.rs). No column left: FALSE
 pub(crate) fn search_condition(columns: &[(String, String)], search: &str) -> Option<(String, Vec<duckdb::types::Value>)> {
     let words: Vec<&str> = search.split_whitespace().collect();
@@ -485,7 +485,7 @@ pub(crate) fn rolled_back<T>(conn: &Connection, f: impl FnOnce(&Connection) -> R
 // NIVEL BASICO: Access -> SQLite temporario, uma vez: le com tipos (ODBC ou mdbtools) num DuckDB em memoria e
 // grava o SQLite com os tipos declarados (mesmo gravador do Exportar > SQLite). Devolve o arquivo, o leitor e o
 // proprio DuckDB, que vira o motor da sessao: o SQLite foi gravado dele (mesmos dados e tipos; teste com o .mdb e com
-// o DB4) e reler o arquivo so custava tempo (REGRA_DESEMPENHO: sem conversao dupla). Em erro o temporario some.
+// large Access files) e reler o arquivo so custava tempo (sem conversao dupla). Em erro o temporario some.
 // stopped: o Cancelar da abertura (decisao 5); a conversao para entre uma tabela e outra, na leitura e na gravacao, e
 // o erro e so OPEN_CANCELLED (sem o prefixo do leitor)
 fn convert_access(
@@ -963,7 +963,7 @@ impl DBManager {
     // e quantas. A mesma regra da pesquisa de uma tabela (search_condition), em todas as colunas: abrir a tabela achada
     // com a mesma pesquisa mostra o mesmo numero.
     // NIVEL TECNICO: the columns of every table come from one information_schema query (no PRAGMA per table), then
-    // one COUNT per table. The time is the CAST and lower(strip_accents()) of every cell (measured on DB3 in tests.rs)
+    // one COUNT per table. The time is the CAST and lower(strip_accents()) of every cell (measured in tests.rs)
     // stop() true (outra pesquisa comecou) ou outro banco aberto: para antes da proxima tabela com [[err.searchCancelled]]
     // (onda 4) a trava do banco aberto so ate a conexao propria: abrir uma tabela nao espera a varredura
     pub fn search_tables(&self, search: &str, stop: &dyn Fn() -> bool) -> Result<Vec<Found>, String> {

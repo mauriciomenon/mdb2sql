@@ -50,21 +50,21 @@ Open the typed path; Enter with the field empty opens the file dialog, as F5 and
 a long path shows its end; a file that does
 not exist, or a relative path, gives "File not found: {path}"), File > Open... (Ctrl+O,
 the dialog lists Access, SQLite and DuckDB files), by dropping the file on the window, on the command line
-(`mdb2sql.exe "C:\data\DB4.accdb"`, or drag the file onto the exe) or with `MDB2SQL_DB_PATH`. The status bar says
-"Loaded: DB4.accdb (287 tables)" (pt-BR "Aberto: ...") and the window title starts with the file name.
+(`mdb2sql.exe "C:\data\sample.accdb"`, or drag the file onto the exe) or with `MDB2SQL_DB_PATH`. The status bar says
+"Loaded: sample.accdb (12 tables)" (pt-BR "Aberto: ...") and the window title starts with the file name.
 
 - Left: the tables with their row count; "Filter N tables" narrows the list (same word rule as the search) after
   a 300 ms pause in typing; Enter applies it at once. On opening a file the list takes the width of the longest name
   and the Rows column, from 262 px up to 35% of the window (a longer name scrolls sideways); a resized window brings
   it back inside those limits. Dragging its right edge changes the width, from 160 px to half the window (at least 262 px), until
   another file opens; the width is not saved.
-- Right, three tabs:
+- Right, four tabs:
   - Data: the first rows of the table (Rows: 50, 100, 500, 1000, or Fit to window: the rows that fit whole in the
     grid, following its height). The empty search box says where it looks ("Search the current table <table>" or
     "Search all tables"). The search keeps the rows with
     one cell containing every word typed, in any order, ignoring case and accents, over the whole table in the
-    database: `tension de campo` finds "EXCITACION TENSION DE CAMPO" even beyond the first rows; there is no
-    fuzzy match (`tensao` does not find "TENSION"). It runs after a 300 ms pause in typing (Enter: at once).
+    database: `estacion central` finds "ESTACIÓN CENTRAL" even beyond the first rows; there is no
+    fuzzy match (`estacao` does not find "ESTACIÓN"). It runs after a 300 ms pause in typing (Enter: at once).
     Beside it, Current table | All tables: All tables lists the tables with matching rows (same rule) as
     `table (n)`; a click opens that table with the same search and no value filters, and a curved arrow inside the
     search box (left of its x) goes back to that list while the table stays in Current table with that term (another
@@ -75,6 +75,7 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
   - Schema: column names, types and nullability (Yes/No).
   - SQL: any DuckDB SQL over the open database (the field starts empty); Run or Ctrl+Enter. A query that runs
     fine takes an earlier SQL error off the status bar.
+  - Advanced Search: search a pasted list of terms across tables (see section below).
   - Only the Data tab has the search bar, as Python; Ctrl+F in another tab goes back to it.
 - Click a cell; Ctrl+C copies the value. Right-click a cell: Filter by this value, Clear filters, Copy value,
   Copy row, Copy row with header (TAB-separated, pastes into Excel in columns).
@@ -108,7 +109,7 @@ Menus (every button has a menu item):
   CSV, SQLite or DuckDB). All with progress and Cancel; a failed export leaves no half file.
 - Edit: Copy value Ctrl+C, Copy row, Copy row with header, Copy the whole log, Search Ctrl+F, Filter
   by this value, Clear filters, Mark or unmark row (Space), Unmark all rows.
-- View: Data, Schema, SQL, Advanced Search, Rows (50/100/500/1000/Fit to window), Columns, Search in (This
+- View: Data, Schema, SQL, Advanced Search, Rows (50/100/500/1000/Fit to window), Columns, Search in (Current
   table, All tables), Only marked rows, Go to the table list, Favorite or unfavorite table Ctrl+D, Run SQL
   (Ctrl+Enter in the SQL box), Templates..., Search terms (Enter in the terms box), Log.
 
@@ -125,7 +126,7 @@ without a question (the Log says it was discarded); exiting with it not saved as
 during an export asks Back or Exit (Exit cancels the export). The SQL tab only reads: a command that would write
 is refused before it runs.
 
-Pages (Data tab): the line under the grid says "RANGER_SOSTAT: rows 1 to 100 of 36,804" ("... found" with a
+Pages (Data tab): the line under the grid says "orders: rows 1 to 100 of 36,804" ("... found" with a
 search or filter) and ◀ ▶ go to the previous and next page; a page has the rows of the Rows list; another table,
 search, filter or Rows goes back to the first page.
 
@@ -153,7 +154,7 @@ the left and Export... (the report: one sheet, table or CSV file per table found
 (the report in Excel) at the right; the terms not found with Copy under them at the right. Preferences... sets, for
 the next searches while the program is open: Term matching (Exact / Contains; the tip of each option says what
 it compares), Search in (Current table / All tables) and Input lines (Ignore blank lines, Ignore lines with only "-":
-" - " is skipped, "CGS-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any
+" - " is skipped, "ITEM-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any
 other). The defaults (Exact, All tables, both boxes checked) are in Settings > Preferences... > Advanced Search.
 
 Opening Access: the progress window counts the tables; Cancel (or Esc) stops it. The table list and the first table appear when the
@@ -192,8 +193,7 @@ come with GTK, so the X server is the only part that can be missing.
 ## Known limits
 
 - Writing `.mdb`/`.accdb` is not offered: there is no reliable library to create Access files.
-- SQLite stores decimals as 8-byte floats: Currency/Decimal values are exact up to 15 significant digits (all
-  values of the NMR5 files); beyond that they are rounded. Integers are exact.
+- SQLite stores decimals as 8-byte floats: Currency/Decimal values are exact up to 15 significant digits; beyond that they are rounded. Integers are exact.
 - A SQLite view that reads a table no longer in the file (the table was dropped, the view stayed) is listed without a
   row count; opening it shows the SQLite error `no such table`, and the searches in all tables pass over it. The other
   tables open normally; the export of the whole file stops with an error.
@@ -209,6 +209,6 @@ come with GTK, so the X server is the only part that can be missing.
 
 ## License
 
-GPL v2 ou posterior (`GPL-2.0-or-later`), text in [`LICENSE`](LICENSE).
+GPL v2 or later (`GPL-2.0-or-later`), text in [`LICENSE`](LICENSE).
 Third-party parts keep their own licenses (Go, Wails, React, DuckDB, excelize; the embedded mdbtools is
 GPL/LGPL, its license files go inside the program).

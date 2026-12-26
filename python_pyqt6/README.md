@@ -82,19 +82,19 @@ table, Ctrl+D, for the current one) stay at the top in alphabetical order, ignor
 by name while the program is open (closing, opening another file and F5 keep them; nothing is saved).
 Tabs:
 
-- **Data**: first rows of the selected table. Click a header to sort the loaded rows (numbers sort as
+- **Data**: first rows of the selected table. Click a header to sort the whole table in the database (numbers sort as
   numbers; third click returns to the original order). One line above the grid holds the search field (Ctrl+F),
   "Current table | All tables" (All tables by default), "Rows" (rows loaded from the table and from the SQL result: 50, 100 by default, 500,
   1000, or Fit to window: the rows that fit whole in the grid, following its height) and Columns; in a narrow window it
   wraps to a second line. The empty search field says where it looks: "Search the current table <table>" or "Search
   all tables". The search runs 300 ms after the last key, or at once with Enter, over the **whole table in the database**, not only
   the loaded rows: a row stays when one of its cells has all the words typed, in any order, ignoring case and
-  accents (`tension de campo` finds `EXCITACIÓN TENSIÓN DE CAMPO`; words that are only in different cells do not
-  match; `tensao` does not find `TENSIÓN`, there is no fuzzy match). "All tables" lists the tables with matching
+  accents (`estacion central` finds `ESTACIÓN CENTRAL`; words that are only in different cells do not
+  match; `estacao` does not find `ESTACIÓN`, there is no fuzzy match). "All tables" lists the tables with matching
   rows as `table (n)`; choosing one opens it with the same search and no value filter, and a curved arrow inside the
   search field (left of its x) goes back to that list (another term, scope or file, F5 or Close take the arrow away).
   Another table chosen in the table list keeps the term of the field. The table is shown in
-  pages of "Rows" lines: the line under the grid says `RANGER_SOSTAT: rows 1 to 100 of 36,804` (with a search
+  pages of "Rows" lines: the line under the grid says `orders: rows 1 to 100 of 36,804` (with a search
   or value filter: `... of 25 found`) and has the previous / next page buttons, disabled at the ends. A new
   search, filter, Rows value or table goes back to page 1.
   Columns fit the header name and the longest loaded value, so nothing is cut with "..." (only above 1,200 px; the
@@ -110,7 +110,7 @@ Tabs:
     Search still looks at every column and exports still write every column.
   - **Filter by this value** (right-click on a cell, or Edit menu): only the rows where that column has exactly that
     value (an empty NULL cell filters `IS NULL`), in the database query. Several filters add up (AND) and combine
-    with the search. Each active filter is a button in a line above the grid (`SUBNAM = 'U02' ×`, click to remove
+    with the search. Each active filter is a button in a line above the grid (`region = 'North' ×`, click to remove
     it); "Clear filters" removes all. Selecting another table clears them.
   - **Marked rows**: the first column of the grid is a check box per row (click it, Space on the current row, the
     cell menu or Edit > Mark or unmark row). Marks are kept per table while the file is open (Close, opening another
@@ -141,7 +141,7 @@ Tabs:
   Preferences... (left of the result actions) sets, for the next searches of this run: Term matching (Exact /
   Contains; the tip of each option says what it compares), Search in (Current table / All tables; with Current
   table the summary ends with `(only in <table>)`)
-  and Input lines (Ignore blank lines, Ignore lines with only "-": " - " is skipped, "CGS-1" stays). Unchecked, a
+  and Input lines (Ignore blank lines, Ignore lines with only "-": " - " is skipped, "ITEM-1" stays). Unchecked, a
   blank line is a term that finds empty cells and "-" is a term like any other. The defaults (Exact, All tables,
   both boxes checked) are in Settings > Preferences... > Advanced Search. The search runs in the database engine with
   progress and Cancel. The result: the summary, `X of Y terms found: N rows in M tables`, ending with the mode it was searched in,
@@ -237,14 +237,14 @@ Other distributions: the warning lists the missing libraries without a command.
 - A SQLite view that reads a table no longer in the file (the table was dropped, the view stayed) is listed without a
   row count; opening it shows the SQLite error `no such table`, and the searches in all tables pass over it. The other
   tables open normally; the export of the whole file stops with an error.
-- Sort works on the loaded rows (100 by default, at most 1000); search and filters run on the whole table.
+- Sort, search and filters run on the whole table in the database; the grid displays up to the selected Rows page size (50–1000 or Fit to window).
 - Every file is opened read-only and the SQL tab only reads: changes are made in a saved copy with another tool.
 - Excel limits: text longer than 32,767 characters is cut; dates before 1900 are written as text.
 - The Windows exe and installer are not code-signed. macOS, Arch and BSD builds are not provided in this version.
 
 ## License
 
-Licenca: GPL v2 ou posterior (`GPL-2.0-or-later`, text in [LICENSE](LICENSE); the zip, the installed folder and the
+License: GPL v2 or later (`GPL-2.0-or-later`, text in [LICENSE](LICENSE); the zip, the installed folder and the
 `.deb` carry it).
 
 Third-party parts keep their own licenses: Qt and PyQt6, DuckDB, XlsxWriter, pyodbc, and mdbtools (GPL/LGPL,

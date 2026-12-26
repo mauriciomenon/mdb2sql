@@ -58,7 +58,7 @@ export function toggleMarked(marked, row) {
 
 // NIVEL BASICO: Pesquisa de termos. Termos = cada linha do texto colado, sem espacos nas pontas (a linha inteira e um
 // termo, com os espacos de dentro); a quebra no fim da colagem do Excel nao abre outra linha. Preferencias (secao 22):
-// linha em branco e linha so com "-" (" - " tambem; "CGS-1" fica) saem; desligadas, viram termo. Repetido (sem
+// linha em branco e linha so com "-" (" - " tambem; "TAG-1" fica) saem; desligadas, viram termo. Repetido (sem
 // diferenciar maiusculas, como a comparacao) e pesquisado uma vez e contado em `repeated`. A primeira linha colada do
 // Excel (o titulo da coluna) e um termo como os outros
 // as linhas da caixa (\r\n, \n ou \r, como nas outras 3): a quebra no fim da colagem do Excel nao abre outra linha e a
@@ -182,7 +182,7 @@ export function termsOutcome(terms, hits) {
 // motor (src/backend/terms.rs): [termo, celulas que encontra, celulas que nao encontra]. Dono 16/12 ~14h58: 2 por modo,
 // para caberem no espacamento padrao; a linha do numero saiu (a regra dele fica no "Como a pesquisa compara"). Uma
 // celula { text } seria a de uma coluna de texto. Dono 17/12 (mais exemplos, se couber): 3 por modo, o terceiro com um
-// codigo de UTR (U9A), mais estreito que os outros em cada coluna (a largura dos 2 modos lado a lado nao muda)
+// codigo curto (U9A), mais estreito que os outros em cada coluna (a largura dos 2 modos lado a lado nao muda)
 export const TERM_EXAMPLES = {
   whole: [['ABC-123', ['ABC-123', 'abc-123'], ['ABC-1234', 'AB']], ['ação', ['Ação', 'ACAO'], ['reação', 'ações']], ['U9A', ['U9A', 'u9a'], ['U19A', 'U9A1']]],
   contains: [['ABC', ['ABC-123', 'xabcx'], ['AB-C', 'A BC']], ['ação', ['Reação', 'ACAO 1'], ['aça', 'ações']], ['U9', ['U9A', 'XU9'], ['U19A', 'U 9']]],
@@ -270,7 +270,7 @@ export function withFilter(filters, column, value) {
   return [...filters.filter((f) => f.column !== column), { column, value: value ?? null }];
 }
 
-// como o filtro aparece na tela: SIGLA = 'U9A', RTUNO = 2, NOTA IS NULL
+// como o filtro aparece na tela: code = 'A-01', status = 2, note IS NULL
 export function filterLabel({ column, value }) {
   if (value === null) return `${column} IS NULL`;
   return `${column} = ${typeof value === 'string' ? `'${value}'` : value}`;

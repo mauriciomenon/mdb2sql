@@ -341,7 +341,7 @@ class DBManager:
             if self._broken or any(needed for *_, needed in views):
                 # !T: A view only for the tables that need one would leave the same name in two catalogs (SHOW TABLES
                 # !T: and information_schema list it twice): every name gets one. One transaction: 287 single
-                # !T: CREATE VIEW took 1.5 s on DB3, one transaction 0.3 s
+                # !T: CREATE VIEW took 1.5 s on a 287-table file, one transaction 0.3 s
                 conn.execute("BEGIN")
                 for name, select, _keyed, _needed in views:
                     conn.execute(f"CREATE VIEW {quote(name)} AS {select}")
@@ -350,7 +350,7 @@ class DBManager:
                     # com ela (sem contagem e com o erro ao abrir, como no Rust)
                     self._tables = sorted([name for name, *_ in views] + list(self._broken))
             else:
-                # o caso comum (DB3 .sqlite e o Access convertido: nenhum DECIMAL/BOOLEAN): as tabelas do anexo direto,
+                # o caso comum (SQLite/Access convertido: nenhum DECIMAL/BOOLEAN): as tabelas do anexo direto,
                 # como Go e Zig (USE src), sem uma view por tabela
                 conn.execute("USE source_db")
                 self._direct = True
@@ -535,7 +535,7 @@ class DBManager:
         return types
 
     def table_columns(self) -> Dict[str, List[str]]:
-        """Colunas de cada tabela, na ordem, numa consulta so (PRAGMA por tabela: ~2.5 s nas 287 do DB4)."""
+        """Colunas de cada tabela, na ordem, numa consulta so (PRAGMA por tabela: ~2.5 s em 287 tabelas)."""
         with self.cursor() as cursor:
             columns = cursor.execute(
                 "SELECT table_name, column_name FROM information_schema.columns WHERE table_catalog = current_database()"
@@ -598,7 +598,7 @@ class DBManager:
         ou abrir outro (devolve o que contou ate ali).
 
         !T: A SQLite file (also the one converted from Access) is counted by sqlite3 straight from the file: through
-        !T: the attached DuckDB views the 287 tables of DB4 took 5.9 s, sqlite3 0.3 s. DuckDB files count in one
+        !T: the attached DuckDB views of 287 tables took 5.9 s, sqlite3 0.3 s. DuckDB files count in one
         !T: UNION ALL query (0.16 s); a table that fails is counted alone and becomes None
         """
         tables = self.list_tables()

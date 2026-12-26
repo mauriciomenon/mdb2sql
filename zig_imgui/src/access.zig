@@ -311,7 +311,7 @@ fn mdbtoolsImport(db: *Db, io: Io, path: []const u8, opts: Options, temp_dir: []
     progress.begin(tables.len);
     stats.schema_ms = msSince(io, t_schema);
 
-    // Cada mdb-export le o catalogo do arquivo de novo (~0,5 s no DB4): roda varios ao mesmo tempo (nucleos - 1, ate
+    // Cada mdb-export le o catalogo do arquivo de novo (~0,5 s em bancos grandes): roda varios ao mesmo tempo (nucleos - 1, ate
     // 6), um CSV temporario por processo. Em fila: a tabela i e gravada no SQLite enquanto as seguintes ainda exportam,
     // e o processo que terminou ja recebe a proxima tabela (antes: lotes de 8 que esperavam o mais lento).
     const parallel = std.math.clamp((std.Thread.getCpuCount() catch 4) -| 1, 2, max_parallel);
@@ -817,12 +817,12 @@ test "mdb-schema output parser" {
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
     const text =
-        "-- That file uses encoding ISO-8859-1\n\nCREATE TABLE [RANGER_SOSTAT]\n (\n" ++
-        "\t[RTUNO]\t\t\tNumeric (10, 0), \n\t[PNTNAM]\t\t\tText (48), \n\t[Data de criação]\t\t\tDateTime\n);\n\n" ++
+        "-- That file uses encoding ISO-8859-1\n\nCREATE TABLE [ORDERS_SUMMARY]\n (\n" ++
+        "\t[DEPT_ID]\t\t\tNumeric (10, 0), \n\t[ITEM_NAME]\t\t\tText (48), \n\t[Data de criação]\t\t\tDateTime\n);\n\n" ++
         "CREATE TABLE [Outra tabela]\n (\n\t[ID]\t\t\tLong Integer\n);\n";
     const tables = try parseSchema(arena.allocator(), text);
     try t.expectEqual(2, tables.len);
-    try t.expectEqualStrings("RANGER_SOSTAT", tables[0].name);
+    try t.expectEqualStrings("ORDERS_SUMMARY", tables[0].name);
     try t.expectEqual(3, tables[0].columns.len);
     try t.expectEqualStrings("BIGINT", tables[0].columns[0].ty);
     try t.expectEqualStrings("Data de criação", tables[0].columns[2].name);
@@ -996,10 +996,8 @@ fn exportAndCompare(db: *Db, total: u64) !void {
     }
 }
 
-// Item 19 a: cada coluna do convertido com o tipo do Access (ODBC e mdbtools): no DB3 o mdb-schema da 1.681
-// Numeric(p,0) (inteiras), 5.816 Double e 2.867 Text; RANGER_SOSTAT.RTUNO e PNTNO inteiras. Um convertidor que
-// grava numero como texto daria VARCHAR nessas colunas (foi o que o dono achou no Excel).
-fn checkTypes(db: *Db, path: []const u8, reader: []const u8) !void {
+// Verifica que cada coluna convertida preserva o tipo do Access (ODBC e mdbtools): inteiros nao viram texto (VARCHAR).
+fn checkTypes(db: *Db, reader: []const u8) !void {
     var g = try db.run("SELECT CASE WHEN data_type IN ('TINYINT', 'SMALLINT', 'INTEGER', 'BIGINT', 'UTINYINT', 'USMALLINT', 'UINTEGER') THEN 'int' " ++
         "WHEN data_type IN ('DOUBLE', 'FLOAT') THEN 'float' WHEN data_type = 'VARCHAR' THEN 'text' ELSE data_type END AS k, count(*) " ++
         "FROM duckdb_columns() WHERE database_name = 'src' GROUP BY k ORDER BY k", &.{});
@@ -1008,28 +1006,47 @@ fn checkTypes(db: *Db, path: []const u8, reader: []const u8) !void {
     defer line.deinit(t.allocator);
     for (g.rows) |r| try line.print(t.allocator, "{s} {s}; ", .{ r[0].?, r[1].? });
     std.debug.print("{s}: column types {s}\n", .{ reader, line.items });
-    var key = try db.run("SELECT column_name || ' ' || data_type FROM duckdb_columns() WHERE database_name = 'src' AND table_name = 'RANGER_SOSTAT' " ++
-        "AND column_name IN ('RTUNO', 'PNTNO') ORDER BY column_name", &.{});
-    defer key.deinit();
-    if (key.rows.len == 2) {
-        for (key.rows) |r| try t.expect(std.mem.endsWith(u8, r[0].?, "INT") or std.mem.endsWith(u8, r[0].?, "INTEGER"));
-    }
-    // item 20: o schema do SQLite convertido (o tipo declarado de cada coluna, PRAGMA table_info)
+    // o schema do SQLite convertido (o tipo declarado de cada coluna, PRAGMA table_info)
     var decl = try db.run("SELECT string_agg(t || ' ' || n, '; ' ORDER BY t) FROM sqlite_query('src', 'SELECT p.type t, count(*) n FROM sqlite_master m, " ++
         "pragma_table_info(m.name) p WHERE m.type = ''table'' GROUP BY p.type')", &.{});
     defer decl.deinit();
     std.debug.print("{s}: declared types {s}\n", .{ reader, decl.rows[0][0] orelse "" });
-    if (std.mem.indexOf(u8, path, "DB3") == null) return;
-    // as 2.867 colunas de texto do mdb-schema incluem 6 DateTime: agora TIMESTAMP no schema (item 20)
-    try t.expectEqualStrings("TIMESTAMP 6; float 5816; int 1681; text 2861; ", line.items);
-    try t.expectEqualStrings("DOUBLE 5816; INTEGER 1681; TEXT 2861; TIMESTAMP 6", decl.rows[0][0].?);
-    try t.expectEqual(2, key.rows.len);
-    try reportOfOwnerTerms(db);
+    const want_duck = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_TYPES_DUCK") catch return;
+    defer t.allocator.free(want_duck);
+    const want_sqlite = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_TYPES_SQLITE") catch return;
+    defer t.allocator.free(want_sqlite);
+    try t.expectEqualStrings(want_duck, line.items);
+    try t.expectEqualStrings(want_sqlite, decl.rows[0][0].?);
+    if (t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_INT_CHECK") catch null) |spec| {
+        defer t.allocator.free(spec);
+        // formato opcional: table:col1:col2
+        var parts = std.mem.splitScalar(u8, spec, ':');
+        const tbl = parts.next() orelse "";
+        const c1 = parts.next() orelse "";
+        const c2 = parts.next() orelse "";
+        if (tbl.len > 0 and c1.len > 0 and c2.len > 0) {
+            var q: std.ArrayList(u8) = .empty;
+            defer q.deinit(t.allocator);
+            try q.appendSlice(t.allocator, "SELECT column_name || ' ' || data_type FROM duckdb_columns() WHERE database_name = 'src' AND table_name = ");
+            try query.writeLiteral(&q, t.allocator, tbl);
+            try q.appendSlice(t.allocator, " AND column_name IN (");
+            try query.writeLiteral(&q, t.allocator, c1);
+            try q.appendSlice(t.allocator, ", ");
+            try query.writeLiteral(&q, t.allocator, c2);
+            try q.appendSlice(t.allocator, ") ORDER BY column_name");
+            try q.append(t.allocator, 0);
+            var key = try db.run(q.items[0 .. q.items.len - 1 :0], &.{});
+            defer key.deinit();
+            try t.expectEqual(2, key.rows.len);
+            for (key.rows) |r| try t.expect(std.mem.endsWith(u8, r[0].?, "INT") or std.mem.endsWith(u8, r[0].?, "INTEGER"));
+        }
+    }
+    try reportOfTerms(db);
 }
 
-// Item 19 f: a Pesquisa Avançada dos 8 termos do dono (MDB2SQL_TEST_TERMS sem o titulo PNTNAM) no DB3 convertido,
-// exportada para .xlsx e lida de volta: RTUNO e PNTNO celulas numericas, os titulos da tabela, sem coluna Termo
-fn reportOfOwnerTerms(db: *Db) !void {
+// Pesquisa Avancada de lista de termos (MDB2SQL_TEST_TERMS) no banco convertido, exportada para .xlsx e lida de volta:
+// celulas numericas preservadas, titulos da tabela presentes, sem coluna Termo.
+fn reportOfTerms(db: *Db) !void {
     const terms = @import("terms.zig");
     const exporter = @import("exporter.zig");
     const xlsx = @import("xlsx.zig");
@@ -1037,30 +1054,43 @@ fn reportOfOwnerTerms(db: *Db) !void {
     defer t.allocator.free(list);
     var buf: [64 * 1024]u8 = undefined;
     const text = try std.Io.Dir.cwd().readFile(t.io, list, &buf);
-    const eight = text[(std.mem.indexOfScalar(u8, text, '\n') orelse return) + 1 ..];
+    const body = text[(std.mem.indexOfScalar(u8, text, '\n') orelse return) + 1 ..];
     var p: Progress = .{};
-    var res = try terms.search(db, t.allocator, eight, .whole, null, .{}, &p);
+    var res = try terms.search(db, t.allocator, body, .whole, null, .{}, &p);
     defer res.deinit();
-    try t.expectEqual(8, res.found);
+    try t.expectEqual(res.terms.len, res.found);
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
     const items = try terms.reportItems(arena.allocator(), db.table_names, &res);
-    const out = ".zig-cache/tmp/DB3 - Pesquisa Avançada.xlsx";
+    const out = ".zig-cache/tmp/sample - Pesquisa Avançada.xlsx";
     defer deleteQuiet(t.io, out);
-    try t.expectEqual(2, items.len);
-    try t.expectEqual(16, try exporter.bundle(db, t.io, .xlsx, items, out, &p, 0)); // linhas gravadas: 8 + 8
-    for ([_][]const u8{ "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml" }) |part| {
+    try t.expect(items.len > 0);
+    var expected_rows: u64 = 0;
+    for (res.tables) |hit| expected_rows += hit.rows;
+    try t.expectEqual(expected_rows, try exporter.bundle(db, t.io, .xlsx, items, out, &p, 0));
+    const needle = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_XLSX_NEEDLE") catch null;
+    defer if (needle) |s| t.allocator.free(s);
+    const num = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_XLSX_NUM") catch null;
+    defer if (num) |s| t.allocator.free(s);
+    var saw_needle = needle == null;
+    var saw_num = num == null;
+    for (0..items.len) |idx| {
+        var part_buf: [64]u8 = undefined;
+        const part = try std.fmt.bufPrint(&part_buf, "xl/worksheets/sheet{d}.xml", .{idx + 1});
         const sheet = try xlsx.readPart(t.allocator, t.io, out, part);
         defer t.allocator.free(sheet);
         try t.expect(std.mem.indexOf(u8, sheet, ">Termo<") == null and std.mem.indexOf(u8, sheet, ">Term<") == null);
         try t.expect(std.mem.indexOf(u8, sheet, "<cols>") != null);
-        if (std.mem.eql(u8, part, "xl/worksheets/sheet2.xml")) {
-            // RANGER_SOSTAT: os titulos RTUNO e PNTNO; RTUNO 50 e PNTNO 238 como numero (texto seria inlineStr)
-            try t.expect(std.mem.indexOf(u8, sheet, ">RTUNO</t>") != null and std.mem.indexOf(u8, sheet, ">PNTNO</t>") != null);
-            try t.expect(std.mem.indexOf(u8, sheet, "><v>50</v></c>") != null and std.mem.indexOf(u8, sheet, "><v>238</v></c>") != null);
-        }
+        if (needle) |s| if (std.mem.indexOf(u8, sheet, s) != null) {
+            saw_needle = true;
+        };
+        if (num) |s| if (std.mem.indexOf(u8, sheet, s) != null) {
+            saw_num = true;
+        };
     }
-    std.debug.print("DB3 report of the 8 terms: 2 sheets, numbers as numeric cells, no Term column\n", .{});
+    try t.expect(saw_needle);
+    try t.expect(saw_num);
+    std.debug.print("terms report: {d} sheets, numeric cells preserved, no Term column\n", .{items.len});
 }
 
 // Tabelas e linhas do Access convertido iguais as do conversor de referencia (MDB2SQL_TEST_REF: .sqlite ou .duckdb)
@@ -1091,11 +1121,13 @@ fn compareWithReference(db: *Db, counts: []const u64) !void {
     try t.expectEqual(0, diffs);
 }
 
-// NMR5 (DB4): a pesquisa da aba Dados roda na tabela inteira pelo SQLite convertido. "tension de campo" (sem acento)
-// acha a linha "EXCITACION TENSION DE CAMPO", que nao esta na primeira pagina; "tensao" (portugues) nao acha.
+// Pesquisa da aba Dados na tabela inteira pelo SQLite convertido: acha termo alem da primeira pagina.
 fn searchBeyondFirstPage(db: *Db) !void {
-    const table = "RANGER_SOSTAT";
-    if (!query.contains(db.table_names, table)) return;
+    const table = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_SEARCH_TABLE") catch return;
+    defer t.allocator.free(table);
+    const needle = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_SEARCH_QUERY") catch return;
+    defer t.allocator.free(needle);
+    try t.expect(query.contains(db.table_names, table));
     var sch = try db.schema(table);
     defer sch.deinit();
     const cols = try t.allocator.alloc([]const u8, sch.rows.len);
@@ -1103,10 +1135,8 @@ fn searchBeyondFirstPage(db: *Db) !void {
     for (cols, sch.rows) |*cn, row| cn.* = row[0].?;
     var spec: query.Spec = .{ .table = table, .tables = db.table_names, .columns = cols };
     const all = try db.count(spec);
-    spec.search = "tension de campo";
+    spec.search = needle;
     const found = try db.count(spec);
-    spec.search = "tensao de campo";
-    const pt = try db.count(spec);
     // a primeira pagina sem pesquisa nao tem o termo: achar prova que a pesquisa nao ficou na pagina
     spec.search = "";
     var first = try db.page(spec);
@@ -1114,23 +1144,14 @@ fn searchBeyondFirstPage(db: *Db) !void {
     var on_first = false;
     var scratch: std.ArrayList(u8) = .empty;
     defer scratch.deinit(t.allocator);
-    for (first.rows) |row| on_first = on_first or try @import("gridtools.zig").rowMatches(t.allocator, &scratch, row, "tension de campo");
-    std.debug.print("search in {s} ({d} rows): \"tension de campo\" {d}, \"tensao de campo\" {d}, on the first page: {}\n", .{ table, all, found, pt, on_first });
+    for (first.rows) |row| on_first = on_first or try @import("gridtools.zig").rowMatches(t.allocator, &scratch, row, needle);
+    std.debug.print("search in {s} ({d} rows): \"{s}\" {d}, on the first page: {}\n", .{ table, all, needle, found, on_first });
     try t.expect(all > 1000 and found > 0 and !on_first);
 }
 
-// Filtro numerico, ORDER BY e SUM em colunas numericas do NMR5, pelo SQL do programa (DuckDB) e direto no SQLite
-// (sqlite_query), no convertido e na referencia (MDB2SQL_TEST_REF): os quatro resultados tem de ser iguais. Coluna
-// numerica gravada como texto ordenaria '999' depois de '1000' e somaria errado.
-const numeric_checks = [_][]const u8{
-    "SELECT count(*), sum(SCALE), sum(BIAS) FROM RANGER_SOANLG WHERE SCALE > 100",
-    "SELECT count(*), sum(PNTNO) FROM RANGER_SOSTAT WHERE RTUNO = 50 AND PNTNO > 100",
-    "SELECT sum(PNTNO), count(*) FROM (SELECT PNTNO FROM RANGER_SOSTAT WHERE RTUNO = 2 ORDER BY PNTNO DESC LIMIT 5) t",
-    "SELECT sum(SCALE) FROM (SELECT SCALE FROM RANGER_SOANLG ORDER BY SCALE DESC LIMIT 3) t",
-    "SELECT max(RTUNO), min(RTUNO), count(DISTINCT RTUNO) FROM RANGER_SOSTAT",
-    "SELECT count(*), max(DATEF) FROM RANGER_SOM_AIN_DAY",
-};
-
+// Filtro numerico, ORDER BY e SUM em colunas numericas, pelo SQL do programa (DuckDB) e direto no SQLite
+// (sqlite_query), no convertido e na referencia (MDB2SQL_TEST_REF): os quatro resultados tem de ser iguais.
+// Consultas opcionais separadas por ';' em MDB2SQL_TEST_NUMERIC_SQL.
 fn numericResult(db: *Db, sql: []const u8, native: bool, out: *std.ArrayList(u8)) !void {
     var q: std.ArrayList(u8) = .empty;
     defer q.deinit(t.allocator);
@@ -1152,7 +1173,8 @@ fn numericResult(db: *Db, sql: []const u8, native: bool, out: *std.ArrayList(u8)
 }
 
 fn compareNumericQueries(db: *Db) !void {
-    if (!query.contains(db.table_names, "RANGER_SOANLG")) return;
+    const raw_queries = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_NUMERIC_SQL") catch return;
+    defer t.allocator.free(raw_queries);
     const ref_path = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_REF") catch return;
     defer t.allocator.free(ref_path);
     var ref = dbm.testDb();
@@ -1169,7 +1191,12 @@ fn compareNumericQueries(db: *Db) !void {
     for (hist.rows) |r| std.debug.print(" {s};", .{r[0].?});
     std.debug.print("\n", .{});
     var diffs: usize = 0;
-    for (numeric_checks) |sql| {
+    var ran: usize = 0;
+    var it = std.mem.splitScalar(u8, raw_queries, ';');
+    while (it.next()) |raw| {
+        const sql = std.mem.trim(u8, raw, &std.ascii.whitespace);
+        if (sql.len == 0) continue;
+        ran += 1;
         try numericResult(db, sql, false, &want); // a aba SQL do programa
         std.debug.print("  {s}\n    app SQL tab: {s}\n", .{ sql, want.items });
         const others = [_]struct { *Db, bool, []const u8 }{ .{ db, true, "converted, sqlite" }, .{ &ref, false, "reference, app" }, .{ &ref, true, "reference, sqlite" } };
@@ -1181,11 +1208,11 @@ fn compareNumericQueries(db: *Db) !void {
             }
         }
     }
-    std.debug.print("numeric filter/ORDER BY/SUM: {d} queries x 4 ways, {d} differences\n", .{ numeric_checks.len, diffs });
+    std.debug.print("numeric filter/ORDER BY/SUM: {d} queries x 4 ways, {d} differences\n", .{ ran, diffs });
     try t.expectEqual(0, diffs);
 }
 
-// Conversao real quando MDB2SQL_TEST_ACCDB aponta para uma COPIA de um .accdb/.mdb (opcional; o dono roda com o DB4).
+// Conversao real quando MDB2SQL_TEST_ACCDB aponta para uma COPIA de um .accdb/.mdb (opcional).
 // MDB2SQL_TEST_READERS=mdbtools limita aos leitores da lista (padrao: odbc e mdbtools no Windows, mdbtools fora).
 test "real Access file through the readers, compared with the reference converter (optional)" {
     const path = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_ACCDB") catch return error.SkipZigTest;
@@ -1223,15 +1250,14 @@ test "real Access file through the readers, compared with the reference converte
         std.debug.print("{s}: {d} tables, {d} rows, converted to SQLite in {d} ms, counted in {d} ms\n", .{ reader, db.table_names.len, total, ms, count_ms });
         if (first_total) |ft| try t.expectEqual(ft, total) else first_total = total;
         try compareWithReference(&db, counts);
-        try checkTypes(&db, path, reader);
-        // "tension de campo" so existe no DB4
-        if (std.mem.indexOf(u8, path, "DB4") != null) try searchBeyondFirstPage(&db);
+        try checkTypes(&db, reader);
+        try searchBeyondFirstPage(&db);
         try compareNumericQueries(&db);
         if (i == 0) try exportAndCompare(&db, total);
     }
 }
 
-// Protocolo de desempenho (REGRA_DESEMPENHO): com MDB2SQL_PERF=1, MDB2SQL_TEST_ACCDB e MDB2SQL_TEST_REF (.sqlite; o
+// Benchmark opcional: com MDB2SQL_PERF=1, MDB2SQL_TEST_ACCDB e MDB2SQL_TEST_REF (.sqlite; o
 // .duckdb de mesmo nome ao lado). 3 execucoes de cada caso, mediana em segundos. Mesmo codigo do programa: abrir
 // (conversao), contar as tabelas (a lista aparece), esquema + 1a pagina da 1a tabela (a tabela aparece).
 fn median3(v: [3]i64) f64 {

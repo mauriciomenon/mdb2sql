@@ -1,4 +1,4 @@
-// mdb2sql, C++/Qt6 Widgets proof of concept: mdb2sql_cpp_qt6 [--escuro] [arquivo.sqlite]
+// mdb2sql (C++/Qt6 Widgets): mdb2sql_cpp_qt6 [--claro|--escuro] [arquivo.sqlite]
 #include "ui/JanelaPrincipal.h"
 #include "ui/Tema.h"
 
@@ -10,17 +10,19 @@ int main(int argc, char* argv[]) {
     QApplication::setApplicationName(QStringLiteral("mdb2sql"));
 
     QString arquivo;
-    bool escuro = false;
+    mdb2sql::tema::Modo modo = mdb2sql::tema::Modo::Sistema;
     for (const QString& argumento : app.arguments().mid(1)) {
         if (argumento == QStringLiteral("--escuro")) {
-            escuro = true;
+            modo = mdb2sql::tema::Modo::Escuro;
+        } else if (argumento == QStringLiteral("--claro")) {
+            modo = mdb2sql::tema::Modo::Claro;
         } else {
             arquivo = argumento;
         }
     }
-    mdb2sql::tema::aplicar(app, escuro);
+    const bool escuro = mdb2sql::tema::aplicar(app, modo);
 
-    mdb2sql::JanelaPrincipal janela;
+    mdb2sql::JanelaPrincipal janela(escuro);
     janela.show();
     if (!arquivo.isEmpty()) {
         janela.abrirBanco(arquivo);

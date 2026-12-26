@@ -46,7 +46,7 @@ TERMS_DEFAULTS = {"match": "whole", "scope": "all", "ignore_blank": True, "ignor
 # sao celulas de coluna numerica; a de {text} e os outros valores, de coluna de texto). Dono ~14h58: 2 por modo, para
 # caberem no espacamento padrao (a linha do numero saiu; a regra dele fica no ?, como o grid.js do Rust) e o Exato nao
 # acha "ABC" (era "ABC 123": mais curto e mostra que um pedaco nao basta). Dono 17/12 (mais exemplos, se couber): 3 por
-# modo, o terceiro com um codigo de UTR (U9A), mais estreito que os outros em cada coluna, como o grid.js do Rust
+# modo, o terceiro com um codigo curto (U9A), mais estreito que os outros em cada coluna, como o grid.js do Rust
 EXAMPLES = (("whole", "ABC-123", "ABC-123, abc-123", "ABC-1234, AB"), ("whole", "ação", "Ação, ACAO", "reação, ações"),
             ("whole", "U9A", "U9A, u9a", "U19A, U9A1"),
             ("contains", "ABC", "ABC-123, xabcx", "AB-C, A BC"), ("contains", "ação", "Reação, ACAO 1", "aça, ações"),

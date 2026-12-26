@@ -1,0 +1,281 @@
+// End-to-end QtTest suite for PainelPesquisaAvancada (filter-on-filter, step strips, splitters, marks, prompts).
+#include "infra/CatalogoSqlite.h"
+#include "infra/PesquisaTermos.h"
+#include "ui/PainelPesquisaAvancada.h"
+#include "ui/Tema.h"
+
+#include "AuxiliarTestes.h"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QClipboard>
+#include <QComboBox>
+#include <QDir>
+#include <QPushButton>
+#include <QSignalSpy>
+#include <QSplitter>
+#include <QTableView>
+#include <QTemporaryDir>
+#include <QTest>
+
+using mdb2sql::testes::criarBancoSql;
+
+namespace {
+
+    QString linhas(std::initializer_list<QString> itens) {
+        return QStringList(itens).join(QChar(0x0A));
+    }
+
+} // namespace
+
+class PainelPesquisaAvancadaTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void caixasRedimensionaveisEDivisoresNaoColapsaveis() {
+        mdb2sql::PainelPesquisaAvancada painel;
+        painel.resize(1100, 720);
+        painel.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&painel));
+
+        QSplitter* vert = painel.divisorVertical();
+        QSplitter* horiz = painel.divisorResultado();
+        QVERIFY(vert != nullptr);
+        QVERIFY(horiz != nullptr);
+        QCOMPARE(vert->count(), 3);
+        QVERIFY(!vert->childrenCollapsible());
+        QVERIFY(!horiz->childrenCollapsible());
+        for (int i = 0; i < vert->count(); ++i) {
+            QVERIFY(vert->widget(i)->minimumHeight() >= mdb2sql::tema::alturaMinCaixaTermos);
+        }
+        QVERIFY(horiz->widget(0)->minimumWidth() >= mdb2sql::tema::larguraMinListaTermos);
+        QVERIFY(horiz->widget(1)->minimumWidth() >= mdb2sql::tema::larguraMinGradeTermos);
+    }
+
+    void filtroSobreFiltroFaixasVoltarEditarERemover() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString dbPath = dir.filePath(QStringLiteral("ui_termos.sqlite"));
+        criarBancoSql(
+            dbPath,
+            {QStringLiteral("CREATE TABLE pts (rtu INTEGER, sub TEXT, desc TEXT)"),
+             QStringLiteral("INSERT INTO pts VALUES "
+                            "(50, 'U9A', 'GENERADOR CGS'), "
+                            "(50, 'U9A', 'TURBINA CGI'), "
+                            "(51, 'U18A', 'GENERADOR AUX')")});
+
+        mdb2sql::CatalogoSqlite cat;
+        QVERIFY(cat.abrir(dbPath));
+
+        mdb2sql::PainelPesquisaAvancada painel;
+        painel.resize(1100, 720);
+        painel.show();
+        painel.definirBancoAberto(true);
+
+        // Wire synchronous execution against CatalogoSqlite for deterministic UI testing.
+        connect(&painel, &mdb2sql::PainelPesquisaAvancada::etapasPesquisaSolicitada, &painel,
+                [&](const QList<mdb2sql::EtapaPesquisaTermos>& etapas, const QString& restrita) {
+                    painel.aplicarResultado(
+                        mdb2sql::pesquisarEtapasTermos(cat, etapas, restrita), 5);
+                });
+
+        auto* btnNova = painel.findChild<QPushButton*>(QStringLiteral("botaoAlvoNovaPesquisa"));
+        auto* btnNoRes = painel.findChild<QPushButton*>(QStringLiteral("botaoAlvoNoResultado"));
+        auto* btnPesquisar = painel.findChild<QPushButton*>(QStringLiteral("botaoPesquisarTermos"));
+        auto* btnVoltar = painel.findChild<QPushButton*>(QStringLiteral("botaoVoltarTermos"));
+        auto* modo = painel.findChild<QComboBox*>(QStringLiteral("modoPesquisaAvancada"));
+        QVERIFY(btnNova && btnNoRes && btnPesquisar && btnVoltar && modo);
+
+        // Step 1: Exact search for U9A and AUSENTE_1 -> 2 rows in pts, 1 unfound.
+        painel.editorTermos()->setPlainText(
+            linhas({QStringLiteral("U9A"), QStringLiteral("AUSENTE_1")}));
+        btnPesquisar->click();
+        QCOMPARE(painel.etapasAtivas().size(), 1);
+        QCOMPARE(painel.modeloResultado()->rowCount(), 2);
+        QCOMPARE(painel.caixaNaoEncontrados()->toPlainText(), QStringLiteral("AUSENTE_1"));
+        QVERIFY(btnNoRes->isEnabled());
+        QVERIFY(btnVoltar->isEnabled());
+
+        // Switch to "No resultado": box clears and Step 1 strip appears at the top of the terms box.
+        btnNoRes->click();
+        QVERIFY(painel.editorTermos()->toPlainText().isEmpty());
+        auto* barra = painel.editorTermos()->barraEtapas();
+        QVERIFY(barra->isVisible());
+        QCOMPARE(barra->quantidadeEtapas(), 1);
+        QCOMPARE(mdb2sql::BarraEtapasTermos::dicaCompletaEtapa(0, painel.etapasAtivas().at(0)),
+                 QStringLiteral("Etapa 1 (Exato): U9A, AUSENTE_1"));
+
+        // Step 2 in "No resultado" (Contains "generador" + "AUSENTE_2") -> narrows to 1 row, 2 unfound.
+        modo->setCurrentIndex(1);
+        painel.editorTermos()->setPlainText(
+            linhas({QStringLiteral("generador"), QStringLiteral("AUSENTE_2")}));
+        btnPesquisar->click();
+        QCOMPARE(painel.etapasAtivas().size(), 2);
+        QCOMPARE(barra->quantidadeEtapas(), 2);
+        QCOMPARE(painel.modeloResultado()->rowCount(), 1);
+        QCOMPARE(painel.caixaNaoEncontrados()->toPlainText(),
+                 linhas({QStringLiteral("AUSENTE_1"), QStringLiteral("AUSENTE_2")}));
+
+        // Remove Step 1 via 'x' on hover -> re-runs Step 2 alone: both GENERADOR rows (U9A + U18A) match,
+        // and AUSENTE_1 immediately leaves Nao encontrados!
+        const QPoint centroX = barra->retanguloRemover(0).center();
+        QTest::mouseClick(barra, Qt::LeftButton, Qt::NoModifier, centroX);
+        QCOMPARE(painel.etapasAtivas().size(), 1);
+        QCOMPARE(painel.modeloResultado()->rowCount(), 2);
+        QCOMPARE(painel.caixaNaoEncontrados()->toPlainText(), QStringLiteral("AUSENTE_2"));
+
+        // Add another step ("51") -> 1 row (U18A), then test "Voltar" restoring previous result + terms!
+        modo->setCurrentIndex(0);
+        painel.editorTermos()->setPlainText(QStringLiteral("51"));
+        btnPesquisar->click();
+        QCOMPARE(painel.etapasAtivas().size(), 2);
+        QCOMPARE(painel.modeloResultado()->rowCount(), 1);
+
+        btnVoltar->click();
+        QCOMPARE(painel.etapasAtivas().size(), 1);
+        QCOMPARE(painel.modeloResultado()->rowCount(), 2);
+        QCOMPARE(painel.editorTermos()->toPlainText(), QStringLiteral("51"));
+
+        // Click body of Step 1 strip -> loads Step 1 for editing.
+        QTest::mouseClick(barra, Qt::LeftButton, Qt::NoModifier, barra->pontoCorpoEtapa(0));
+        QVERIFY(painel.etapasAtivas().isEmpty());
+        QVERIFY(btnNova->isChecked());
+        QVERIFY(painel.editorTermos()->toPlainText().contains(QStringLiteral("generador")));
+    }
+
+    void marcasIndependentesSoMarcadasEConfirmacoes() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString dbPath = dir.filePath(QStringLiteral("marcas_termos.sqlite"));
+        criarBancoSql(
+            dbPath,
+            {QStringLiteral("CREATE TABLE pts (rtu INTEGER, sub TEXT, desc TEXT)"),
+             QStringLiteral("INSERT INTO pts VALUES "
+                            "(50, 'U9A', 'GENERADOR CGS'), "
+                            "(50, 'U9A', 'TURBINA CGI')")});
+
+        mdb2sql::CatalogoSqlite cat;
+        QVERIFY(cat.abrir(dbPath));
+
+        mdb2sql::PainelPesquisaAvancada painel;
+        painel.resize(1100, 720);
+        painel.show();
+        painel.definirBancoAberto(true);
+        connect(&painel, &mdb2sql::PainelPesquisaAvancada::etapasPesquisaSolicitada, &painel,
+                [&](const QList<mdb2sql::EtapaPesquisaTermos>& etapas, const QString& restrita) {
+                    painel.aplicarResultado(
+                        mdb2sql::pesquisarEtapasTermos(cat, etapas, restrita), 3);
+                });
+
+        auto* btnPesquisar = painel.findChild<QPushButton*>(QStringLiteral("botaoPesquisarTermos"));
+        auto* btnCopiar = painel.findChild<QPushButton*>(QStringLiteral("botaoCopiarTermos"));
+        auto* btnExportar = painel.findChild<QPushButton*>(QStringLiteral("botaoExportarTermosCsv"));
+        auto* btnDesmarcar = painel.findChild<QPushButton*>(QStringLiteral("botaoDesmarcarTermos"));
+        auto* chkSoMarcadas = painel.findChild<QCheckBox*>(QStringLiteral("checkSoMarcadasTermos"));
+        QVERIFY(btnPesquisar && btnCopiar && btnExportar && btnDesmarcar && chkSoMarcadas);
+
+        painel.editorTermos()->setPlainText(QStringLiteral("U9A"));
+        btnPesquisar->click();
+        QCOMPARE(painel.modeloResultado()->rowCount(), 2);
+        QVERIFY(!painel.temLinhasMarcadas());
+
+        // Mark row 0 via model checkable column.
+        const QModelIndex idxCheck = painel.modeloResultado()->index(0, 0);
+        QVERIFY(painel.modeloResultado()->setData(idxCheck, Qt::Checked, Qt::CheckStateRole));
+        QVERIFY(painel.temLinhasMarcadas());
+        QCOMPARE(painel.totalLinhasMarcadas(), 1);
+
+        // Copy Data asks confirmation when marked rows exist and copies only the marked row.
+        QApplication::clipboard()->clear();
+        painel.definirEscolhaMarcadasParaTeste(
+            mdb2sql::PainelPesquisaAvancada::EscolhaMarcadas::SomenteMarcadas);
+        btnCopiar->click();
+        QCOMPARE(painel.perguntasMarcadasExibidas(), 1);
+        const QString copiado = QApplication::clipboard()->text();
+        QVERIFY(copiado.contains(QStringLiteral("GENERADOR CGS")));
+        QVERIFY(!copiado.contains(QStringLiteral("TURBINA CGI")));
+
+        // Export CSV asks confirmation and emits only the marked row when SomenteMarcadas is chosen.
+        QSignalSpy spyExport(&painel, &mdb2sql::PainelPesquisaAvancada::exportacaoCsvSolicitada);
+        btnExportar->click();
+        QCOMPARE(painel.perguntasMarcadasExibidas(), 2);
+        QCOMPARE(spyExport.count(), 1);
+        const auto pagExp = spyExport.at(0).at(0).value<mdb2sql::PaginaDados>();
+        QCOMPARE(pagExp.linhas.size(), 1);
+        QCOMPARE(pagExp.linhas.at(0).at(2).toString(), QStringLiteral("GENERADOR CGS"));
+
+        // "So as marcadas" narrows the displayed grid to the 1 marked row; "Desmarcar todas" restores all.
+        chkSoMarcadas->setChecked(true);
+        QCOMPARE(painel.modeloResultado()->rowCount(), 1);
+        btnDesmarcar->click();
+        QVERIFY(!painel.temLinhasMarcadas());
+        QVERIFY(!chkSoMarcadas->isChecked());
+        QCOMPARE(painel.modeloResultado()->rowCount(), 2);
+    }
+
+    void capturaTemasSemCorte() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString dbPath = dir.filePath(QStringLiteral("visual_termos.sqlite"));
+        criarBancoSql(
+            dbPath,
+            {QStringLiteral("CREATE TABLE pts (RTUNO INTEGER, PNTNO INTEGER, SUBNAM TEXT, PNTNAM TEXT)"),
+             QStringLiteral("INSERT INTO pts VALUES "
+                            "(50, 238, 'U9A', 'GENERADOR CGS'), "
+                            "(50, 242, 'U9A', 'TURBINA CGI'), "
+                            "(51, 104, 'U18A', 'DISJUNTOR 52-1')")});
+
+        mdb2sql::CatalogoSqlite cat;
+        QVERIFY(cat.abrir(dbPath));
+
+        mdb2sql::tema::aplicar(*qApp, mdb2sql::tema::Modo::Claro);
+        mdb2sql::PainelPesquisaAvancada painel;
+        painel.resize(1180, 740);
+        painel.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&painel));
+        painel.definirBancoAberto(true);
+        connect(&painel, &mdb2sql::PainelPesquisaAvancada::etapasPesquisaSolicitada, &painel,
+                [&](const QList<mdb2sql::EtapaPesquisaTermos>& etapas, const QString& restrita) {
+                    painel.aplicarResultado(
+                        mdb2sql::pesquisarEtapasTermos(cat, etapas, restrita), 4);
+                });
+
+        auto* btnNoRes = painel.findChild<QPushButton*>(QStringLiteral("botaoAlvoNoResultado"));
+        auto* btnPesquisar = painel.findChild<QPushButton*>(QStringLiteral("botaoPesquisarTermos"));
+        auto* modo = painel.findChild<QComboBox*>(QStringLiteral("modoPesquisaAvancada"));
+        painel.editorTermos()->setPlainText(
+            linhas({QStringLiteral("U9A"), QStringLiteral("U18A"), QStringLiteral("AUSENTE_01")}));
+        btnPesquisar->click();
+        btnNoRes->click();
+        modo->setCurrentIndex(1);
+        painel.editorTermos()->setPlainText(
+            linhas({QStringLiteral("generador"), QStringLiteral("AUSENTE_02")}));
+        btnPesquisar->click();
+        painel.modeloResultado()->setData(painel.modeloResultado()->index(0, 0), Qt::Checked,
+                                          Qt::CheckStateRole);
+        painel.editorTermos()->setPlainText(QStringLiteral("50"));
+        QApplication::processEvents();
+
+        for (QPushButton* btn : painel.findChildren<QPushButton*>()) {
+            if (btn->isVisible()) {
+                QVERIFY2(btn->width() >= btn->minimumSizeHint().width(),
+                         qPrintable(btn->objectName()));
+            }
+        }
+
+        const QString outDir = qEnvironmentVariable("MDB2SQL_CAPTURE_DIR");
+        if (!outDir.isEmpty()) {
+            QDir().mkpath(outDir);
+            QVERIFY(painel.grab().save(QDir(outDir).filePath(QStringLiteral("cpp_claro.png"))));
+        }
+
+        mdb2sql::tema::aplicar(*qApp, mdb2sql::tema::Modo::Escuro);
+        QApplication::processEvents();
+        if (!outDir.isEmpty()) {
+            QVERIFY(painel.grab().save(QDir(outDir).filePath(QStringLiteral("cpp_escuro.png"))));
+        }
+    }
+};
+
+QTEST_MAIN(PainelPesquisaAvancadaTests)
+#include "PainelPesquisaAvancadaTests.moc"

@@ -59,7 +59,7 @@ pub struct TermHit {
 }
 
 // NIVEL BASICO: Linhas que nao sao termo (Preferencias da Pesquisa Avancada, secao 22): em branco e so com "-" (" - "
-// tambem; "CGS-1" fica). Desligada, a linha e termo: o vazio acha celula vazia, "-" e um termo como os outros
+// tambem; "TAG-1" fica). Desligada, a linha e termo: o vazio acha celula vazia, "-" e um termo como os outros
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 pub struct Ignore {
     pub blank: bool,

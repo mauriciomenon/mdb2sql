@@ -826,7 +826,7 @@ mod tests {
         assert_eq!(WINDOW_TITLE, format!("mdb2sql {} - Rust", env!("CARGO_PKG_VERSION")));
         assert_eq!(window_title(None), "mdb2sql 1.5.5 - Rust");
         if cfg!(windows) {
-            assert_eq!(window_title(Some(r"C:\dados\DB4.accdb")), "DB4.accdb - mdb2sql 1.5.5 - Rust");
+            assert_eq!(window_title(Some(r"C:\dados\sample.accdb")), "sample.accdb - mdb2sql 1.5.5 - Rust");
         }
         assert_eq!(window_title(Some("/home/u/x y.sqlite")), "x y.sqlite - mdb2sql 1.5.5 - Rust");
         let conf: serde_json::Value = serde_json::from_str(&std::fs::read_to_string("tauri.conf.json").unwrap()).unwrap();

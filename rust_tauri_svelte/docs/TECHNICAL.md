@@ -5,25 +5,26 @@ Moved from the README (which is for the user) on 2026-11-30, text unchanged.
 ## Testado
 
 Windows 11 Pro 10.0.26300 amd64 (WebView2 157) e Debian 13 amd64 (WSL), Rust 1.99.1, Tauri 2.12.5, DuckDB 2.0.0,
-SQLite 3.54.1, mdbtools 1.0.1. Copias de bancos reais do NMR5 e um .mdb pequeno gerado para o teste:
+SQLite 3.54.1, mdbtools 1.0.1. Dois bancos Access reais grandes (~100 MB, ~280+ tabelas e ~110 mil linhas cada:
+conjuntos A e B) e um `.mdb` pequeno gerado para o teste:
 
 | Teste | Resultado |
 | --- | --- |
-| `2026-07-14 DB4.accdb` (115 MB) pelo mdbtools → SQLite, x conversoes de referencia (.duckdb e .sqlite) | 287 tabelas e 113.962 linhas, contagem igual tabela a tabela |
-| O mesmo arquivo pelo driver ODBC x mdbtools | iguais celula a celula nas 287 tabelas |
-| `2026-06-25 DB3 1.accdb` (115 MB) pelo mdbtools e pelo ODBC x referencias | 287 tabelas e 113.826 linhas, contagem igual tabela a tabela; ODBC x mdbtools iguais celula a celula |
+| Conjunto A `.accdb` (~100 MB) pelo mdbtools → SQLite, x conversoes de referencia (.duckdb e .sqlite) | todas as tabelas e linhas com contagem igual tabela a tabela |
+| O mesmo arquivo pelo driver ODBC x mdbtools | iguais celula a celula em todas as tabelas |
+| Conjunto B `.accdb` (~100 MB) pelo mdbtools e pelo ODBC x referencias | todas as tabelas com contagem igual tabela a tabela; ODBC x mdbtools iguais celula a celula |
 | `tests/data/sample.mdb` (versionado, gerado por `scripts/make_test_mdb.ps1`) pelo mdbtools | tipos e NULL preservados no SQLite e na tela (`cargo test`, Windows e Debian) |
-| Pesquisa `tension de campo` no DB4 | acha RTUNO 50 / PNTNO 9 em RANGER_SOANLG, fora das 100 primeiras linhas |
+| Pesquisa na tabela inteira no conjunto A | acha registro com acentos fora das 100 primeiras linhas |
 
 ## Desempenho
 
-Protocolo comum das 4 stacks (REGRA_DESEMPENHO): build release, copias dos bancos, 3 execucoes por caso, mediana,
-um caso por processo (pico de memoria do processo). Maquina: Intel Core Ultra 7 258V (8 nucleos), 31,5 GB RAM, SSD
+Protocolo comum das 4 pilhas: build release, copias dos bancos, 3 execucoes por caso, mediana,
+um caso por processo (pico de memoria do processo). Maquina: notebook Windows 11 x86_64 (8 nucleos), 32 GB RAM, SSD
 NVMe, Windows 11. "Lista" = ate a lista de tabelas; "1a tabela" = lista + esquema, 100 linhas e contagem da primeira
 tabela; a conversao para SQLite termina junto com a lista. Exportar: so o tempo da exportacao, com o Access aberto pelo
 ODBC. Antes = 1.3.0 com a releitura do SQLite e 4 mdb-export; depois = sem releitura e min(nucleos - 1, 6) mdb-export.
 
-| Caso (s) | DB4 antes | DB4 depois | DB3 1 antes | DB3 1 depois | Pico de memoria |
+| Caso (s) | Conj. A antes | Conj. A depois | Conj. B antes | Conj. B depois | Pico de memoria |
 | --- | --- | --- | --- | --- | --- |
 | Access pelo ODBC: lista / 1a tabela | 18,7 / 18,8 | 10,3 / 10,4 | 20,4 / 20,6 | 11,0 / 11,1 | ~327 MB |
 | Access pelo mdbtools: lista / 1a tabela | 49,8 / 49,9 | 35,2 / 35,3 | 76,8 / 77,0 | 41,2 / 41,3 | ~226 MB |
@@ -48,15 +49,15 @@ sem `Vec<Value>` por linha nem `String` por texto. A coluna Linhas e contada dep
 `RowCount`), fora do lock, no proprio arquivo quando e SQLite; abrir outro banco ou fechar para a contagem.
 A extensao sqlite do DuckDB leria direto do arquivo, mas sao 47 MB dentro do exe.
 
-`bench_open_protocol` (`MDB2SQL_BENCH_CASE=open`), DB3 (287 tabelas, 112.190 linhas), 3 execucoes intercaladas antes
+`bench_open_protocol` (`MDB2SQL_BENCH_CASE=open`), conjunto B (~280+ tabelas, ~110 mil linhas), 3 execucoes intercaladas antes
 e depois, mediana, segundos. a = lista na tela, b = 1a tabela com linhas, c = coluna Linhas preenchida, resto = o
 que a 1a pesquisa em todas as tabelas, o SQL ou a exportacao ainda esperam.
 
 | Banco | a antes | a depois | b antes | b depois | c antes | c depois | resto depois |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| DB3.sqlite | 2,69 | 0,03 | 2,78 | 0,05 | 2,78 | 0,09 | 1,92 |
-| DB3.duckdb | 0,32 | 0,10 | 0,42 | 0,19 | 0,42 | 0,45 | 0 |
-| DB3.accdb (ODBC) | 6,59 | 5,94 | 6,65 | 6,01 | 6,65 | 6,23 | 0 |
+| conjunto_b.sqlite | 2,69 | 0,03 | 2,78 | 0,05 | 2,78 | 0,09 | 1,92 |
+| conjunto_b.duckdb | 0,32 | 0,10 | 0,42 | 0,19 | 0,42 | 0,45 | 0 |
+| conjunto_b.accdb (ODBC) | 6,59 | 5,94 | 6,65 | 6,01 | 6,65 | 6,23 | 0 |
 
 ## Build
 
@@ -74,7 +75,7 @@ liberados, versoes) e `pnpm --filter mdb2sql-ui test` (`node --test`: funcoes da
 catalogos de idioma, nenhum texto fora do catalogo e os valores de CSS; `vitest`: a tela montada no jsdom com um
 backend falso no lugar do invoke, executando abrir, menus, atalhos, sair, salvar, exportar, pesquisas, colunas, marcas,
 Pesquisa Avancada e Log).
-Com `MDB2SQL_TEST_DB3_DIR` (pasta com copias do DB3 e a lista de termos) o `cargo test` confere a aceitacao da pesquisa
+Com `MDB2SQL_TEST_DB3_DIR` (pasta com copias de um banco de teste e lista de termos) o `cargo test` confere a aceitacao da pesquisa
 de termos e mede a busca em todas as tabelas. Com `MDB2SQL_TEST_ACCDB`,
 `MDB2SQL_TEST_DUCKDB` e `MDB2SQL_TEST_SQLITE` (copias) o `cargo test` tambem confere um Access real contra as
 conversoes de referencia.
@@ -115,7 +116,7 @@ da borda. Nada e gravado: a chave
 ## 1.5.5
 
 A caixa Colunas (`Dialogs.svelte`) poe `--cell` = `columnCellWidth` (`grid.js`):
-`max(160px, calc(<nome mais longo> * 1.6ch + 36px))`, `COLUMN_CELL_MIN` 160 (dono 17/12, a regra do Go), de 1 a 6 por
+`max(160px, calc(<nome mais longo> * 1.6ch + 36px))`, `COLUMN_CELL_MIN` 160, de 1 a 6 por
 linha, 12 px entre elas; a lista com `box-sizing: border-box` (80 px com o respiro e a borda, como o Go).
 
 ## 1.5.4
@@ -161,9 +162,9 @@ a caixa vazia; `modes` poe o modo escolhido a esquerda. Em `TermsTab.svelte` `.t
 respiro dos campos, `padding: var(--box-pad-y) var(--box-pad-x)` (4 e 12 px); cada `.terms-rule` tem o mesmo respiro
 e 3 colunas `max-content` com `column-gap: var(--box-pad-x)` (12 px), cortadas por `overflow: clip` e
 `overflow-clip-margin: content-box` (a janela estreita corta o exemplo antes do respiro). O espacamento e o do tema e
-nao diminui para caber (dono 16/12): `fitRules` mede cada moldura inteira e, se uma nao cabe na metade, poe a classe
-`one` e so o modo escolhido aparece. Na janela de 1280 os dois cabem nos 3 idiomas desde que o Exato "nao encontra
-ABC-1234, AB" (com "ABC" o es pedia 465,9 px de 460). Os exemplos, 3 por modo desde 17/12 (o terceiro, U9A, mais estreito que os outros em cada coluna), sao `TERM_EXAMPLES` em `grid.js`.
+nao diminui para caber: `fitRules` mede cada moldura inteira e, se uma nao cabe na metade, poe a classe
+`one` e so o modo escolhido aparece. Na janela de 1280 os dois cabem nos 3 idiomas usando "nao encontra
+ABC-1234, AB" no Exato. Os exemplos (3 por modo, com o terceiro mais estreito em cada coluna) sao `TERM_EXAMPLES` em `grid.js`.
 O terceiro so aparece quando cabe inteiro na altura da caixa: `fitRules` poe a classe `short`, que o esconde, primeiro
 (pela altura) e depois decide `one` medindo o que aparece.
 

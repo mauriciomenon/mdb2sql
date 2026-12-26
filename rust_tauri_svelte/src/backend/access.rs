@@ -128,7 +128,7 @@ fn odbc_column(data_type: DataType) -> (String, Fetch) {
         DataType::BigInt => int("BIGINT"),
         DataType::Real => ("FLOAT".into(), Fetch::Float),
         DataType::Float { .. } | DataType::Double => ("DOUBLE".into(), Fetch::Float),
-        // Numeric(p,0) do Access e inteiro (secao 19 a: RTUNO, PNTNO); acima de 18 digitos fica DECIMAL (exato)
+        // Numeric(p,0) do Access e inteiro; acima de 18 digitos fica DECIMAL (exato)
         DataType::Numeric { precision, scale: 0 } | DataType::Decimal { precision, scale: 0 } if (1..=18).contains(&precision) => {
             int("BIGINT")
         }
@@ -414,7 +414,7 @@ fn import_mdbtools(
     // NIVEL TECNICO: one mdb-export process per table, up to min(cores - 1, 6) at a time (each one reads the file on its own);
     // the DuckDB connection loads the CSVs one by one in this thread, in the order they finish. On an error (Cancel
     // included) the stop flag is set: workers take no other table, delete the CSV they finish and every CSV is deleted.
-    // min(nucleos - 1, 6): um nucleo fica para a interface e para a carga no DuckDB (REGRA_DESEMPENHO)
+    // min(nucleos - 1, 6): um nucleo fica para a interface e para a carga no DuckDB
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).saturating_sub(1).clamp(1, 6);
     let (next, stop) = (AtomicUsize::new(0), AtomicBool::new(false));
     let (sender, finished) = mpsc::channel::<(usize, Result<PathBuf, String>)>();

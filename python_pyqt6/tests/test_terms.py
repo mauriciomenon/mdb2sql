@@ -8,7 +8,10 @@ import pytest
 
 from backend.db_manager import MARK_KEY, DBManager
 from backend.export import Cancelled, csv_names, export_csv_folder, export_sheets
-from backend.terms import _hits_cte, hits_query, not_found, number_readings, parse_terms, report_sheets, search_terms, table_hits, term_lines
+from backend.terms import (
+    _hits_cte, active_terms, hits_query, not_found, number_readings, parse_terms, report_sheets, search_steps,
+    search_terms, surviving_marks, table_hits, term_lines,
+)
 
 
 def _noop(*_args) -> None:
@@ -288,3 +291,52 @@ def test_row_identity_is_the_rowid_or_the_whole_row(tmp_path: Path) -> None:
         keys = [r[MARK_KEY] for r in manager.fetch_rows(f"SELECT * FROM ({manager.keyed_table('big_v')}) t"
                                                          " WHERE id IN (999000, 10, 600000)")]
         assert [r["id"] for r in manager.fetch_rows(*manager.marked_query("big_v", keys))] == [10, 600_000, 999_000]
+
+
+def test_search_steps_filter_on_filter_and_step_missing(points: DBManager) -> None:
+    tables = points.list_tables()
+    steps = [
+        {"terms": ["U9A", "MISSING_1"], "contains": False},
+        {"terms": ["generador", "MISSING_2"], "contains": True},
+        {"terms": ["50", "MISSING_3"], "contains": False},
+    ]
+    res = search_steps(points, steps, tables, _noop)
+    assert res["rows"] == {"pts": 1}
+    assert [name for name, _counts in res["hits"]] == ["pts"]
+    assert not_found(res) == ["MISSING_1", "MISSING_2", "MISSING_3"]
+    assert active_terms(res) == ["U9A", "MISSING_1", "generador", "MISSING_2", "50", "MISSING_3"]
+    rows = points.fetch_rows(*table_hits(res, "pts"))
+    assert [r["PNTNO"] for r in rows] == [238]
+
+    # remover a etapa do meio tira na hora os nao encontrados dela e reaplica as restantes na ordem
+    without_middle = search_steps(points, [steps[0], steps[2]], tables, _noop)
+    assert without_middle["rows"] == {"pts": 2}
+    assert not_found(without_middle) == ["MISSING_1", "MISSING_3"]
+    assert [r["PNTNO"] for r in points.fetch_rows(*table_hits(without_middle, "pts"))] == [238, 242]
+
+
+def test_table_hits_and_report_sheets_with_marked_keys(points: DBManager, tmp_path: Path) -> None:
+    tables = points.list_tables()
+    res = search_terms(points, ["U9A", "turbina cgi"], False, tables, _noop)
+    keyed_rows = points.fetch_rows(*table_hits(res, "pts", points, keyed=True))
+    assert [r["PNTNO"] for r in keyed_rows] == [238, 242, 8]
+    chosen_key = keyed_rows[1][MARK_KEY]  # PNTNO = 242
+
+    filtered = points.fetch_rows(*table_hits(res, "pts", points, marked=[chosen_key]))
+    assert [r["PNTNO"] for r in filtered] == [242] and MARK_KEY not in filtered[0]
+
+    sheets = report_sheets(res, points, {"pts": {chosen_key}})
+    assert [name for name, _q, _p in sheets] == ["pts"]  # "other" nao tem marcadas: fica de fora
+    export_sheets(points, sheets, tmp_path / "marked.xlsx", _noop)
+    book = openpyxl.load_workbook(tmp_path / "marked.xlsx", read_only=True)
+    assert book.sheetnames == ["pts"]
+    assert list(book["pts"].values) == [("RTUNO", "PNTNO", "SUBNAM", "PNTNAM"), (50, 242, "U9A", "turbina cgi")]
+    book.close()
+
+    # etapa seguinte que descarta PNTNO=242 poda a marca dela; a que sobrevive continua marcada
+    key_238 = keyed_rows[0][MARK_KEY]
+    narrowed = search_steps(points, [{"terms": ["U9A"], "contains": False}, {"terms": ["generador"], "contains": True}],
+                            tables, _noop)
+    kept = surviving_marks(points, narrowed, {"pts": {chosen_key, key_238}, "other": {999}})
+    assert kept == {"pts": {key_238}}
+

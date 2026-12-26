@@ -93,7 +93,7 @@ pub fn tablesListNeeded(longest: f32, rows_w: f32, cell_pad_x: f32, scrollbar: f
 }
 
 test "table list width: Table and Rows whole with the thin bar (no sideways bar), never under 262 nor over 35% of the window" {
-    // nomes do DB4 (~150 px) e "4,460": cabe com a folga da barra fina (12 px) e das 2 colunas
+    // nomes medios (~150 px) e "4,460": cabe com a folga da barra fina (12 px) e das 2 colunas
     const need = 150 + 40 + 4 * 6 + 3 + 12; // nome + Linhas + respiros das celulas + bordas + faixa da barra
     try std.testing.expect(tablesListWidth(tablesListNeeded(150, 56, 6, 12), 944) >= need);
     try std.testing.expectEqual(@as(f32, 262), tablesListWidth(tablesListNeeded(40, 56, 6, 12), 944)); // nomes curtos: o minimo
@@ -224,15 +224,15 @@ pub fn isFavorite(favorites: []const []const u8, name: []const u8) bool {
 }
 
 test "table list order (item 34): favorites first and alphabetical, the filter applies, a missing name is ignored" {
-    const names = [_][]const u8{ "RANGER_SOACCU", "RANGER_SOSTAT", "RANGER_SOEQID", "RANGER_SOTEXT", "Outra" };
-    const favs = [_][]const u8{ "RANGER_SOTEXT", "RANGER_SOSTAT", "NAO_EXISTE", "RANGER_SOEQID" };
+    const names = [_][]const u8{ "orders_acc", "orders_stat", "orders_eq", "orders_text", "Outra" };
+    const favs = [_][]const u8{ "orders_text", "orders_stat", "NAO_EXISTE", "orders_eq" };
     var order: std.ArrayList(usize) = .empty;
     defer order.deinit(std.testing.allocator);
     var scratch: std.ArrayList(u8) = .empty;
     defer scratch.deinit(std.testing.allocator);
     try tableOrder(std.testing.allocator, &order, &scratch, &names, &favs, "");
     try std.testing.expectEqualSlices(usize, &.{ 2, 1, 3, 0, 4 }, order.items);
-    // o filtro vale para as favoritas tambem ("st": so RANGER_SOSTAT)
+    // o filtro vale para as favoritas tambem ("st": so orders_stat)
     try tableOrder(std.testing.allocator, &order, &scratch, &names, &favs, "st");
     try std.testing.expectEqualSlices(usize, &.{1}, order.items);
     // sem favoritas: a ordem do arquivo
@@ -438,13 +438,13 @@ test "whole DOUBLE values are shown without .0, the rest as it came" {
 }
 
 test "Columns dialog: Show all / Hide all act only on the columns the search lists" {
-    const names = [_][:0]const u8{ "RTUNO", "PNTNAM", "PNTNO", "SUBNAM", "rtu_alias" };
+    const names = [_][:0]const u8{ "DEPT_ID", "ITEM_NAME", "ITEM_NO", "REGION", "dept_alias" };
     var hidden: std.StaticBitSet(8) = .empty;
-    setListed(&hidden, &names, "rtu", true); // RTUNO e rtu_alias
+    setListed(&hidden, &names, "dept", true); // DEPT_ID e dept_alias
     try t.expect(hidden.isSet(0) and hidden.isSet(4) and hidden.count() == 2);
-    setListed(&hidden, &names, "pnt", true);
+    setListed(&hidden, &names, "item", true);
     try t.expectEqual(4, hidden.count());
-    setListed(&hidden, &names, "RTUNO", false); // so ela volta
+    setListed(&hidden, &names, "DEPT_ID", false); // so ela volta
     try t.expect(!hidden.isSet(0) and hidden.isSet(4) and hidden.count() == 3);
     setListed(&hidden, &names, "", false); // sem busca: todas
     try t.expectEqual(0, hidden.count());
@@ -452,12 +452,12 @@ test "Columns dialog: Show all / Hide all act only on the columns the search lis
     setListed(&hidden, &names, "", true);
     try t.expect(hidden.count() == 4 and !hidden.isSet(0));
     setListed(&hidden, &names, "", false);
-    setListed(&hidden, &names, "pnt", true);
-    setListed(&hidden, &names, "sub", true);
-    setListed(&hidden, &names, "rtu", true); // so RTUNO e rtu_alias sobravam: RTUNO volta
+    setListed(&hidden, &names, "item", true);
+    setListed(&hidden, &names, "reg", true);
+    setListed(&hidden, &names, "dept", true); // so DEPT_ID e dept_alias sobravam: DEPT_ID volta
     try t.expect(hidden.count() == 4 and !hidden.isSet(0));
     // 1.5.3: a regra da lista de tabelas (todas as palavras, qualquer ordem, sem caixa nem acento), como as outras 3
-    try t.expect(columnListed("TENSÃO_FASE", "fase tensao") and !columnListed("TENSÃO_FASE", "fase x") and columnListed("PNTNAM", ""));
+    try t.expect(columnListed("TENSÃO_FASE", "fase tensao") and !columnListed("TENSÃO_FASE", "fase x") and columnListed("ITEM_NAME", ""));
 }
 
 test "Columns dialog: width follows the main window within 420..900, grid of 1 to 6 columns" {
@@ -554,22 +554,22 @@ test "TSV field: TAB, line break and quote are escaped" {
 }
 
 test "row copy: TAB separated, optional header, NULL as empty cell" {
-    const row = [_]?[]const u8{ "5.0", null, "REG\tVELOC", "Ação" };
-    const cols = [_][:0]const u8{ "RTUNO", "CTLOPS", "odd\nname", "PNTNAM" };
+    const row = [_]?[]const u8{ "5.0", null, "VAL\tRATE", "Ação" };
+    const cols = [_][:0]const u8{ "DEPT_ID", "OPS", "odd\nname", "ITEM_NAME" };
     var buf: [128]u8 = undefined;
     var w: Writer = .fixed(&buf);
     try writeRow(&w, &cols, &row, false);
-    try t.expectEqualStrings("5.0\t\t\"REG\tVELOC\"\tAção", w.buffered());
+    try t.expectEqualStrings("5.0\t\t\"VAL\tRATE\"\tAção", w.buffered());
     // uma linha sem valores especiais tem exatamente colunas-1 TABs
     try t.expectEqual(cols.len - 1, std.mem.count(u8, "5.0\t\t\tAção", "\t"));
 
     w = .fixed(&buf);
     try writeRow(&w, &cols, &row, true);
-    try t.expectEqualStrings("RTUNO\tCTLOPS\t\"odd\nname\"\tPNTNAM\r\n5.0\t\t\"REG\tVELOC\"\tAção", w.buffered());
+    try t.expectEqualStrings("DEPT_ID\tOPS\t\"odd\nname\"\tITEM_NAME\r\n5.0\t\t\"VAL\tRATE\"\tAção", w.buffered());
 }
 
 test "filter over the loaded rows looks at every column" {
-    var r0 = [_]?[]const u8{ "1", "GENERADOR RELE 86E", null };
+    var r0 = [_]?[]const u8{ "1", "MOTOR RELE 86E", null };
     var r1 = [_]?[]const u8{ "2", "AGUA_PURA BOMBA 1", "U05" };
     var r2 = [_]?[]const u8{ "3", null, "rele aux" };
     const rows = [_][]?[]const u8{ &r0, &r1, &r2 };

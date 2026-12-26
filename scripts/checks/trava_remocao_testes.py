@@ -301,6 +301,13 @@ def find_removals(
     # only: report just the pair that holds this path (hook mode); the other pairs still count as move targets
     # a name gone from one file is moved only if this change adds it to another test file: the same name already in
     # an unchanged file does not hide the removal
+    # 2026-12-18 (cubic review of SSA PR #22): a rename that changes the language is a deleted file plus a new one, so
+    # it neither joins one pool nor compares the asserts of two languages
+    pairs = [
+        split
+        for old, new in pairs
+        for split in (((old, ""), ("", new)) if old and new and language(old) != language(new) else ((old, new),))
+    ]
     names = {
         (old, new): (
             test_names(old, base_files.get(old, "")) if old else set(),
@@ -611,6 +618,35 @@ def self_test() -> None:
         "",
     )
     assert chain == [], chain
+    # 2026-12-18 (cubic review of SSA PR #22): a renamed file is one file in the chain; without the union, a.cpp's
+    # moved asserts would count as lost
+    renamed_chain = find_removals(
+        {"tests/a.cpp": case_t, "tests/b.cpp": case_v},
+        {"tests/a.cpp": "", "tests/b2.cpp": case_t, "tests/c.cpp": case_v},
+        [("tests/a.cpp", "tests/a.cpp"), ("tests/b.cpp", "tests/b2.cpp"), ("", "tests/c.cpp")],
+        "",
+    )
+    assert renamed_chain == [], renamed_chain
+    # the same chain with an assert dropped on the way reports exactly that one
+    short_chain = find_removals(
+        {"tests/a.cpp": case_t, "tests/b.cpp": case_v},
+        {"tests/a.cpp": "", "tests/b2.cpp": case_t, "tests/c.cpp": 'TEST_CASE("v") {\n    REQUIRE(1);\n}\n'},
+        [("tests/a.cpp", "tests/a.cpp"), ("tests/b.cpp", "tests/b2.cpp"), ("", "tests/c.cpp")],
+        "",
+    )
+    assert short_chain == ["1 assert(s) a menos em tests/b2.cpp"], short_chain
+    # a rename across languages pools nothing: the Python gain does not pay the C++ assert y.cpp lost
+    cross_language = find_removals(
+        {"tests/test_x.py": "def test_x():\n    assert 1\n", "tests/y.cpp": case_t},
+        {
+            "tests/x.cpp": 'TEST_CASE("t") {}\n',
+            "tests/test_b.py": "def test_x():\n    assert 1\n    assert 2\n    assert 3\n    assert 4\n",
+            "tests/y.cpp": "",
+        },
+        [("tests/test_x.py", "tests/x.cpp"), ("", "tests/test_b.py"), ("tests/y.cpp", "tests/y.cpp")],
+        "",
+    )
+    assert cross_language == ["1 assert(s) a menos em tests/y.cpp"], cross_language
     # a lambda "};" inside a slot body does not end the slots section
     lambda_slots = (
         "class T : public QObject {\n  private slots:\n    void a() {\n        auto f = [] {\n"

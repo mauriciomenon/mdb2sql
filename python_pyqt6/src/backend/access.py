@@ -54,7 +54,7 @@ def quote(name: str) -> str:
 
 
 def decimal_type(precision: int | None, scale: int | None) -> str:
-    # o tipo e da coluna (BRIEF 20): Numeric(p,0) do Access e INTEGER (RTUNO, PNTNO; ate 18 digitos cabem no inteiro
+    # o tipo e da coluna: Numeric(p,0) do Access e INTEGER (ate 18 digitos cabem no inteiro
     # de 64 bits do SQLite); com casas, DECIMAL(p,s). O DuckDB (que le o SQLite) guarda ate 38 digitos
     precision, scale = min(precision or 18, 38), min(scale or 0, 38)
     return "INTEGER" if scale == 0 and precision <= 18 else f"DECIMAL({precision},{scale})"
@@ -254,7 +254,7 @@ def _load_mdbtools(path: Path, lite: sqlite3.Connection, work: Path, progress: P
             _check(done, f"{Path(MDBTOOLS[2]).stem} {table}")
             return csv_path
 
-        # o mdb-export de uma tabela grande domina o tempo (DB4: RANGER_SOSTAT, 123 colunas, ~27 s): as mais largas
+        # o mdb-export de uma tabela grande domina o tempo (ex.: 123 colunas, ~27 s): as mais largas
         # (proxy de tamanho) comecam primeiro, num nucleo a menos que a maquina (max. 6), e cada CSV pronto e
         # gravado no SQLite assim que termina, sem esperar as anteriores
         order = sorted(tables, key=lambda name: -len(schema[name]))

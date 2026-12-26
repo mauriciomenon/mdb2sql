@@ -337,7 +337,7 @@ pub fn drawCancelOpen(app: *App) void {
     ig.igCloseCurrentPopup();
 }
 
-// O texto do trabalho com janela: "Pesquisando termos: tabela 3 de 287 (RANGER_SOSTAT)", "Exportando para X.csv",
+// O texto do trabalho com janela: "Pesquisando termos: tabela 3 de 287 (orders)", "Exportando para X.csv",
 // "Salvando em X.sqlite" (a barra de baixo mostra o mesmo)
 pub fn progressText(app: *const App, buf: []u8, kind: dbm.screen.ProgressWindow) []const u8 {
     const r = &app.slot.req;

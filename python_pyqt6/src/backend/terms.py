@@ -10,7 +10,7 @@ import threading
 from typing import Any, Callable, Sequence
 
 from backend.access import quote
-from backend.db_manager import DBManager, fold
+from backend.db_manager import MARK_KEY, DBManager, fold
 from backend.export import Cancelled, Sheet
 
 Progress = Callable[[int, int, str], None]
@@ -49,8 +49,12 @@ def _sql_readings(text: str) -> str:
             " '.', ''), ',', '.') AS DOUBLE) END])")
 
 
-_TERMS = (f"terms AS (SELECT {_IDX}, {_TERM}, {_sql_readings(f'trim({_TERM})')} AS mdb2sql_nums FROM"
-          f" (SELECT generate_subscripts(?::VARCHAR[], 1) AS {_IDX}, unnest(?::VARCHAR[]) AS {_TERM}))")
+def _terms_cte(name: str = "terms") -> str:
+    return (f"{name} AS (SELECT {_IDX}, {_TERM}, {_sql_readings(f'trim({_TERM})')} AS mdb2sql_nums FROM"
+            f" (SELECT generate_subscripts(?::VARCHAR[], 1) AS {_IDX}, unnest(?::VARCHAR[]) AS {_TERM}))")
+
+
+_TERMS = _terms_cte()
 
 
 def term_lines(text: str) -> list[str]:
@@ -81,33 +85,59 @@ def parse_terms(text: str, ignore_blank: bool = True, ignore_dash: bool = True) 
     return terms, repeated
 
 
-def _hits_cte(table: str, columns: Sequence[str], contains: bool, numeric: Sequence[str] | None = None,
-              empty: bool = False) -> str:
-    # hit(termo, linha): o termo achou a linha (uma vez, mesmo achado em varias colunas). numeric: as colunas
-    # numericas da tabela, quando algum termo e numero (None: nenhum termo e numero, so a comparacao de texto);
-    # empty: ha o termo vazio (linha em branco mantida), so entao Contem monta a lista das celulas, como Go e Tauri
+def _step_hit_sql(src_name: str, terms_name: str, columns: Sequence[str], contains: bool,
+                  numeric: Sequence[str] | None = None, empty: bool = False) -> str:
     cells = [f"CAST(src.{quote(column)} AS VARCHAR)" for column in columns]
-    source = f"src AS (SELECT row_number() OVER () AS {_ROW}, * FROM {quote(table)})"
     keys = ", ".join(f"strip_accents(lower(trim({cell})))" for cell in cells)
     if contains:
         # !T: A term is one line, so it can never match across the line breaks that join the cells. The empty term
         # !T: (a blank line kept by the preferences) finds empty cells, as in Whole value, never every row
         text = "strip_accents(lower(concat_ws(chr(10), " + ", ".join(cells) + ")))"
         # um termo so de marcas (acentos soltos) fica vazio sem acentos: nao acha nada, nunca toda linha (PR 35)
-        found = f"(strip_accents(lower(terms.{_TERM})) <> '' AND contains({text}, strip_accents(lower(terms.{_TERM}))))"
+        found = (f"(strip_accents(lower({terms_name}.{_TERM})) <> '' AND"
+                 f" contains({text}, strip_accents(lower({terms_name}.{_TERM}))))")
         if empty:
-            found = f"CASE WHEN terms.{_TERM} = '' THEN list_contains([{keys}], '') ELSE {found} END"
-        hit = f"hit AS (SELECT terms.{_IDX}, src.{_ROW} FROM src, terms WHERE {found})"
-        return f"WITH {_TERMS}, {source}, {hit}"
-    hit = (f"SELECT terms.{_IDX}, cells.{_ROW} FROM (SELECT src.{_ROW}, unnest([{keys}]) AS"
-           f" mdb2sql_cell FROM src) cells JOIN terms ON cells.mdb2sql_cell = strip_accents(lower(terms.{_TERM}))")
+            found = f"CASE WHEN {terms_name}.{_TERM} = '' THEN list_contains([{keys}], '') ELSE {found} END"
+        return f"SELECT {terms_name}.{_IDX}, src.{_ROW} FROM {src_name} src, {terms_name} WHERE {found}"
+    hit = (f"SELECT {terms_name}.{_IDX}, cells.{_ROW} FROM (SELECT src.{_ROW}, unnest([{keys}]) AS"
+           f" mdb2sql_cell FROM {src_name} src) cells JOIN {terms_name} ON"
+           f" cells.mdb2sql_cell = strip_accents(lower({terms_name}.{_TERM}))")
     values = [f"CAST(src.{quote(column)} AS DOUBLE)" for column in columns if column in (numeric or ())]
     if values:
         # so as colunas numericas do schema, pelo valor, contra as leituras do termo (texto continua texto)
-        hit += (f" UNION SELECT terms.{_IDX}, nums.{_ROW} FROM (SELECT src.{_ROW}, unnest([{', '.join(values)}])"
-                f" AS mdb2sql_num FROM src) nums JOIN (SELECT {_IDX}, unnest(mdb2sql_nums) AS mdb2sql_num FROM terms)"
-                f" terms ON nums.mdb2sql_num = terms.mdb2sql_num")
-    return f"WITH {_TERMS}, {source}, hit AS (SELECT DISTINCT * FROM ({hit}))"
+        hit += (f" UNION SELECT {terms_name}.{_IDX}, nums.{_ROW} FROM (SELECT src.{_ROW}, unnest([{', '.join(values)}])"
+                f" AS mdb2sql_num FROM {src_name} src) nums JOIN (SELECT {_IDX}, unnest(mdb2sql_nums) AS mdb2sql_num"
+                f" FROM {terms_name}) {terms_name} ON nums.mdb2sql_num = {terms_name}.mdb2sql_num")
+    return f"SELECT DISTINCT * FROM ({hit})"
+
+
+def _hits_cte(table: str, columns: Sequence[str], contains: bool, numeric: Sequence[str] | None = None,
+              empty: bool = False) -> str:
+    # hit(termo, linha): o termo achou a linha (uma vez, mesmo achado em varias colunas). numeric: as colunas
+    # numericas da tabela, quando algum termo e numero (None: nenhum termo e numero, so a comparacao de texto);
+    # empty: ha o termo vazio (linha em branco mantida), so entao Contem monta a lista das celulas, como Go e Tauri
+    source = f"src AS (SELECT row_number() OVER () AS {_ROW}, * FROM {quote(table)})"
+    return f"WITH {_TERMS}, {source}, hit AS ({_step_hit_sql('src', 'terms', columns, contains, numeric, empty)})"
+
+
+def _pipeline_cte(source_sql: str, columns: Sequence[str], steps: Sequence[dict[str, Any]],
+                  numeric_cols: Sequence[str]) -> tuple[str, list[Any]]:
+    """CTE encadeada para 1 ou mais etapas (filtro sobre filtro): cada etapa procura so nas linhas que passaram pelas
+    anteriores, e a ultima etapa vira `hit`."""
+    parts = [f"src AS (SELECT row_number() OVER () AS {_ROW}, * FROM {source_sql})"]
+    params: list[Any] = []
+    for index, step in enumerate(steps):
+        terms, contains = list(step["terms"]), bool(step["contains"])
+        use_num = numeric_cols if not contains and any(number_readings(term) for term in terms) else None
+        cand = "src" if index == 0 else f"cand_{index}"
+        terms_name = "terms" if len(steps) == 1 else f"terms_{index}"
+        hit_name = "hit" if index == len(steps) - 1 else f"hit_{index}"
+        parts.append(_terms_cte(terms_name))
+        parts.append(f"{hit_name} AS ({_step_hit_sql(cand, terms_name, columns, contains, use_num, '' in terms)})")
+        if index < len(steps) - 1:
+            parts.append(f"cand_{index + 1} AS (SELECT * FROM {cand} WHERE {_ROW} IN (SELECT {_ROW} FROM {hit_name}))")
+        params.extend((terms, terms))
+    return "WITH " + ", ".join(parts), params
 
 
 def hits_query(table: str, columns: Sequence[str], terms: Sequence[str], contains: bool,
@@ -120,53 +150,140 @@ def hits_query(table: str, columns: Sequence[str], terms: Sequence[str], contain
     return sql, [list(terms), list(terms)]
 
 
-def search_terms(manager: DBManager, terms: Sequence[str], contains: bool, tables: Sequence[str], progress: Progress,
+def _numeric_by_table(manager: DBManager, steps: Sequence[dict[str, Any]]) -> dict[str, list[str]] | None:
+    if any(not step["contains"] and any(number_readings(term) for term in step["terms"]) for step in steps):
+        return {table: [name for name, kind in types.items() if _NUMERIC.fullmatch(kind)]
+                for table, types in manager.column_types().items()}
+    return None
+
+
+def search_steps(manager: DBManager, steps: Sequence[dict[str, Any]], tables: Sequence[str], progress: Progress,
                  cancel: threading.Event | None = None) -> dict[str, Any]:
-    """Conta os acertos de cada termo em cada tabela. Devolve {"terms", "contains", "columns": {tabela: colunas},
-    "numeric": {tabela: colunas numericas} ou None (nenhum termo e numero, ou Contem), "hits": [(tabela, {posicao do
-    termo: linhas})] so das tabelas com acerto, na ordem de `tables`, "rows": {tabela: linhas achadas, cada uma uma
-    vez}}."""
+    """Executa 1 ou mais etapas empilhadas (filtro sobre filtro) em uma consulta por tabela e devolve os acertos da
+    etapa final e os termos nao encontrados de cada etapa ativa na ordem."""
     columns = manager.table_columns()
-    numeric = None
-    if not contains and any(number_readings(term) for term in terms):  # so entao a regra dos numeros entra
-        numeric = {table: [name for name, kind in types.items() if _NUMERIC.fullmatch(kind)]
-                   for table, types in manager.column_types().items()}
+    numeric = _numeric_by_table(manager, steps)
     hits, rows = [], {}
+    step_found: list[set[int]] = [set() for _ in steps]
+    last_step = len(steps) - 1
     for done, table in enumerate(tables):
         if cancel is not None and cancel.is_set():
             raise Cancelled()
         progress(done, len(tables), table)
         if not columns.get(table):
             continue
-        cte = _hits_cte(table, columns[table], contains, None if numeric is None else numeric.get(table, []),
-                        "" in terms)
-        # por termo e, na mesma consulta, as linhas distintas (uma linha achada por 2 termos sai uma vez so)
-        sql = f"{cte} SELECT {_IDX}, count(*), (SELECT count(DISTINCT {_ROW}) FROM hit) FROM hit GROUP BY {_IDX}"
+        cte, params = _pipeline_cte(quote(table), columns[table], steps, [] if numeric is None else numeric.get(table, []))
+        unions = " UNION ALL ".join(
+            f"SELECT {i} AS mdb2sql_step, {_IDX}, count(*) AS mdb2sql_cnt,"
+            f" {f'(SELECT count(DISTINCT {_ROW}) FROM hit)' if i == last_step else '0'} AS mdb2sql_rows"
+            f" FROM {'hit' if i == last_step else f'hit_{i}'} GROUP BY {_IDX}"
+            for i in range(len(steps))
+        )
         with manager.cursor() as cursor:
-            found = cursor.execute(sql, [list(terms), list(terms)]).fetchall()
-        if found:
-            hits.append((table, {idx - 1: count for idx, count, _rows in found}))
-            rows[table] = found[0][2]
+            found = cursor.execute(f"{cte} {unions}", params).fetchall()
+        last_counts: dict[int, int] = {}
+        total_rows = 0
+        for step_idx, idx, count, step_rows in found:
+            step_found[step_idx].add(idx - 1)
+            if step_idx == last_step:
+                last_counts[idx - 1] = count
+                total_rows = step_rows
+        if last_counts:
+            hits.append((table, last_counts))
+            rows[table] = total_rows
     if cancel is not None and cancel.is_set():  # Cancelar durante a ultima tabela tambem e cancelar
         raise Cancelled()
     progress(len(tables), len(tables), "")
-    return {"terms": list(terms), "contains": contains, "columns": columns, "numeric": numeric, "hits": hits,
-            "rows": rows}
+    step_missing = [[term for pos, term in enumerate(step["terms"]) if pos not in step_found[i]]
+                    for i, step in enumerate(steps)]
+    last = steps[-1]
+    return {"terms": list(last["terms"]), "contains": bool(last["contains"]), "columns": columns, "numeric": numeric,
+            "hits": hits, "rows": rows, "steps": [{"terms": list(s["terms"]), "contains": bool(s["contains"])} for s in steps],
+            "step_missing": step_missing}
+
+
+def search_terms(manager: DBManager, terms: Sequence[str], contains: bool, tables: Sequence[str], progress: Progress,
+                 cancel: threading.Event | None = None) -> dict[str, Any]:
+    """Conta os acertos de cada termo em cada tabela. Devolve {"terms", "contains", "columns": {tabela: colunas},
+    "numeric": {tabela: colunas numericas} ou None (nenhum termo e numero, ou Contem), "hits": [(tabela, {posicao do
+    termo: linhas})] so das tabelas com acerto, na ordem de `tables`, "rows": {tabela: linhas achadas, cada uma uma
+    vez}}."""
+    return search_steps(manager, [{"terms": list(terms), "contains": contains}], tables, progress, cancel)
+
+
+def active_terms(result: dict[str, Any]) -> list[str]:
+    """Todos os termos das etapas ativas, na ordem e sem repetir entre etapas."""
+    steps = result.get("steps") or [{"terms": result["terms"]}]
+    out, seen = [], set()
+    for step in steps:
+        for term in step["terms"]:
+            key = fold(term) or term
+            if key not in seen:
+                seen.add(key)
+                out.append(term)
+    return out
 
 
 def not_found(result: dict[str, Any]) -> list[str]:
-    """Termos sem acerto em nenhuma tabela, na ordem colada."""
+    """Termos sem acerto nas etapas ativas, na ordem (saindo os da etapa removida)."""
+    if "step_missing" in result:
+        out, seen = [], set()
+        for missing in result["step_missing"]:
+            for term in missing:
+                key = fold(term) or term
+                if key not in seen:
+                    seen.add(key)
+                    out.append(term)
+        return out
     found = {position for _table, counts in result["hits"] for position in counts}
     return [term for position, term in enumerate(result["terms"]) if position not in found]
 
 
-def table_hits(result: dict[str, Any], table: str) -> tuple[str, list[Any]]:
+def table_hits(result: dict[str, Any], table: str, manager: DBManager | None = None,
+               keyed: bool = False, marked: Sequence[Any] | None = None) -> tuple[str, list[Any]]:
     numeric = result.get("numeric")
-    return hits_query(table, result["columns"][table], result["terms"], result["contains"],
-                      None if numeric is None else numeric.get(table, []))
+    num_cols = [] if numeric is None else numeric.get(table, [])
+    steps = result.get("steps")
+    need_key = keyed or marked is not None
+    if not steps and not need_key:
+        return hits_query(table, result["columns"][table], result["terms"], result["contains"],
+                          None if numeric is None else num_cols)
+    steps = steps or [{"terms": result["terms"], "contains": result["contains"]}]
+    source = f"({manager.keyed_table(table)}) mdb2sql_k" if need_key and manager is not None else quote(table)
+    cte, params = _pipeline_cte(source, result["columns"][table], steps, num_cols)
+    excluded = _ROW if keyed else f"{_ROW}, {MARK_KEY}" if need_key else _ROW
+    where = ""
+    if marked is not None:
+        if not marked:
+            where = " WHERE FALSE"
+        else:
+            where = f" WHERE src.{MARK_KEY} IN (SELECT unnest(?))"
+            params.append(list(marked))
+    sql = (f"{cte} SELECT src.* EXCLUDE ({excluded}) FROM"
+           f" (SELECT {_ROW}, min({_IDX}) AS mdb2sql_first FROM hit GROUP BY {_ROW}) h"
+           f" JOIN src ON src.{_ROW} = h.{_ROW}{where} ORDER BY h.mdb2sql_first, h.{_ROW}")
+    return sql, params
 
 
-def report_sheets(result: dict[str, Any]) -> list[Sheet]:
+def surviving_marks(manager: DBManager, result: dict[str, Any], marks: dict[str, set[Any]]) -> dict[str, set[Any]]:
+    """Mantem so as marcas cujas linhas continuam no resultado atual da Pesquisa Avancada."""
+    kept: dict[str, set[Any]] = {}
+    for table, keys in marks.items():
+        if not keys or table not in result["rows"]:
+            continue
+        query, params = table_hits(result, table, manager, keyed=True, marked=list(keys))
+        with manager.cursor() as cursor:
+            rows = cursor.execute(f"SELECT {MARK_KEY} FROM ({query}) mdb2sql_m", params).fetchall()
+        if rows:
+            kept[table] = {row[0] for row in rows}
+    return kept
+
+
+def report_sheets(result: dict[str, Any], manager: DBManager | None = None,
+                  marks: dict[str, set[Any]] | None = None) -> list[Sheet]:
     """O relatorio: so uma aba (tabela, arquivo CSV) por tabela com acerto, com o nome dela: as linhas achadas com as
-    colunas originais (sem coluna Termo nem aba de resumo: BRIEF 19 d)."""
-    return [(table, *table_hits(result, table)) for table, _counts in result["hits"]]
+    colunas originais (sem coluna Termo nem aba de resumo: BRIEF 19 d). Com `marks`, so as linhas marcadas."""
+    if marks is None:
+        return [(table, *table_hits(result, table)) for table, _counts in result["hits"]]
+    return [(table, *table_hits(result, table, manager, marked=list(marks[table])))
+            for table, _counts in result["hits"] if marks.get(table)]

@@ -51,7 +51,9 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # nos 2 temas; estas 2 linhas)
 # 23h5x (cubic no PR 36): testes +5 (as pesquisas em todas as tabelas passam pela view quebrada; esta linha)
 # 02h (cubic no PR 36): testes +6 (a exportacao do arquivo inteiro para na view quebrada e o import dela; esta linha)
-MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2 + 14 + 4 + 1 + 14, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1 + 2 + 13 + 13 + 1 + 21 + 24 + 5 + 6}
+# 24/12 (prototipo Pesquisa Avancada: filtro sobre filtro em etapas, TermsStepsBar, Nova pesquisa | No resultado + Voltar,
+# marcas independentes da aba Dados, confirmacoes ao exportar/salvar/copiar e testes): src +554, testes +205 (com estas 2)
+MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2 + 14 + 4 + 1 + 14 + 554, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1 + 2 + 13 + 13 + 1 + 21 + 24 + 5 + 6 + 205}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 
