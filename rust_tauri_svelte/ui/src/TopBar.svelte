@@ -90,7 +90,7 @@
   .menubar {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 0;
     height: 30px;
     margin: 0 -16px;
     padding: 0 8px;
@@ -103,7 +103,7 @@
     border-color: transparent;
     color: var(--text);
     font-weight: 400;
-    padding: 4px 10px;
+    padding: 4px 6px;
   }
 
   .menubar > .menu-root > button:hover,
