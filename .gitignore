@@ -72,3 +72,15 @@ trunk-analytics-cli
 
 # Root package-lock.json (monorepo uses pnpm)
 /package-lock.json
+
+# Agent handoffs, local session notes and backups (never commit)
+.clawness/
+.claude/
+handoff*.md
+HANDOFF*.md
+PENDENCIAS*.md
+PEDIDOS*.md
+AGENTS.md
+CLAUDE.md
+*.bkp
+*.bak
