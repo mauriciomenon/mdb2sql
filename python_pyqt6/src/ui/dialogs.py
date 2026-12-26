@@ -201,6 +201,7 @@ class Preferences(QDialog):
         layout.addWidget(FaintLine())
         _title(layout, "prefs.default_dir")
         self.default_dir = QLineEdit(general["default_dir"])  # a pasta em uso; vazio volta a Downloads
+        self.default_dir.setAccessibleName(plain("prefs.default_dir"))
         self.choose_dir = QPushButton(tr("button.choose"))
         self.choose_dir.clicked.connect(self._choose_dir)
         same_size([self.choose_dir], every_language("button.choose"))

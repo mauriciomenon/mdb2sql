@@ -1,6 +1,4 @@
 /* Top bar: the menu bar and the path line */
-
-/* Menu bar + toolbar */
 .top {
   grid-column: 1 / -1;
   border-bottom: 1px solid var(--border);
