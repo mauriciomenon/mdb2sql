@@ -782,7 +782,9 @@ namespace mdb2sql {
         if (!temEtapas && botaoAlvoResultado_->isChecked()) {
             definirAlvoNoResultado(false);
         }
-        botaoPesquisar_->setEnabled(bancoAberto_ && !lista.termosOriginais.isEmpty());
+        const bool podePesquisar = bancoAberto_ && !lista.termosOriginais.isEmpty();
+        botaoPesquisar_->setEnabled(podePesquisar);
+        emit disponibilidadePesquisaAlterada(podePesquisar);
         botaoVoltar_->setEnabled(bancoAberto_ && temEtapas);
         botaoLimpar_->setEnabled(!caixaTermos_->toPlainText().isEmpty() || temEtapas || temMarcas);
 
@@ -810,10 +812,38 @@ namespace mdb2sql {
         tabelaAtual_ = tabela;
     }
 
+    bool PainelPesquisaAvancada::podeExecutarPesquisa() const {
+        return botaoPesquisar_ && botaoPesquisar_->isEnabled();
+    }
+
     void PainelPesquisaAvancada::executarPesquisa() {
-        if (botaoPesquisar_ && botaoPesquisar_->isEnabled()) {
+        if (podeExecutarPesquisa()) {
             iniciarPesquisa();
         }
+    }
+
+    bool PainelPesquisaAvancada::obterSelecaoResultado(const ModeloPaginaTabela** modelo,
+                                                       QModelIndex* indiceFonte) const {
+        if (!gradeResultado_ || !modeloResultado_) {
+            return false;
+        }
+        QModelIndex idx = gradeResultado_->currentIndex();
+        if (!idx.isValid()) {
+            return false;
+        }
+        if (proxyResultado_) {
+            idx = proxyResultado_->mapToSource(idx);
+        }
+        if (!idx.isValid()) {
+            return false;
+        }
+        if (modelo) {
+            *modelo = modeloResultado_;
+        }
+        if (indiceFonte) {
+            *indiceFonte = idx;
+        }
+        return true;
     }
 
     void PainelPesquisaAvancada::limpar() {

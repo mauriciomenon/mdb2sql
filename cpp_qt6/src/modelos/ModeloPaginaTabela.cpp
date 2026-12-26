@@ -124,6 +124,15 @@ namespace mdb2sql {
         return formatarValor(row.at(colunaDados));
     }
 
+    QString ModeloPaginaTabela::cabecalhoComoTsv() const {
+        QStringList cabecalho;
+        cabecalho.reserve(pagina_.colunas.size());
+        for (const QString& col : pagina_.colunas) {
+            cabecalho.append(escaparCampoTsv(col));
+        }
+        return cabecalho.join(QLatin1Char('\t'));
+    }
+
     QString ModeloPaginaTabela::linhaComoTsv(int linha) const {
         if (linha < 0 || linha >= static_cast<int>(pagina_.linhas.size())) {
             return {};
@@ -144,12 +153,7 @@ namespace mdb2sql {
         QStringList linhasOut;
         linhasOut.reserve(pagina_.linhas.size() + (incluirCabecalho ? 1 : 0));
         if (incluirCabecalho) {
-            QStringList cabecalho;
-            cabecalho.reserve(pagina_.colunas.size());
-            for (const QString& col : pagina_.colunas) {
-                cabecalho.append(escaparCampoTsv(col));
-            }
-            linhasOut.append(cabecalho.join(QLatin1Char('\t')));
+            linhasOut.append(cabecalhoComoTsv());
         }
         for (int r = 0; r < static_cast<int>(pagina_.linhas.size()); ++r) {
             linhasOut.append(linhaComoTsv(r));

@@ -44,6 +44,11 @@ namespace mdb2sql::tema {
     inline constexpr int paddingMenuBarItemX = 6;
     inline constexpr int espacoMenuBar = 0;
     inline constexpr int tamanhoBotaoLogStatus = 22;
+    inline constexpr int paddingStatusEsq = 6;
+    inline constexpr int paddingStatusDir = 10;
+    inline constexpr int paddingStatusY = 3;
+    inline constexpr int larguraMinDialogoSobre = 420;
+    inline constexpr int tamanhoIconeSobre = 48;
     inline constexpr int alturaBuscaDados = 27;
     inline constexpr int larguraBotaoTopo = 100;
     inline constexpr int larguraMinBuscaDados = 160;

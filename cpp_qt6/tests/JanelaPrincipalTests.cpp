@@ -10,20 +10,25 @@
 
 #include "AuxiliarTestes.h"
 
+#include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolButton>
 #include <QTreeView>
+
+#include <algorithm>
 
 using mdb2sql::testes::criarBancoSql;
 
@@ -84,25 +89,34 @@ private slots:
 
     void nomesAcessiveisEmTodosOsControlesPrincipais() {
         mdb2sql::JanelaPrincipal janela(false);
-        const QStringList obrigatorios = {
-            QStringLiteral("campoCaminho"),         QStringLiteral("filtroTabelas"),
-            QStringLiteral("listaTabelas"),         QStringLiteral("buscaDados"),
-            QStringLiteral("seletorLinhas"),        QStringLiteral("gradeDados"),
-            QStringLiteral("gradeSchema"),          QStringLiteral("editorSql"),
-            QStringLiteral("gradeSql"),             QStringLiteral("botaoPaginaAnterior"),
-            QStringLiteral("botaoProximaPagina"),   QStringLiteral("botaoLogStatus"),
-            QStringLiteral("botaoExportarTopo"),    QStringLiteral("modoPesquisaAvancada"),
-            QStringLiteral("escopoPesquisaAvancada"), QStringLiteral("caixaTermosAvancada"),
-            QStringLiteral("listaTabelasTermos"),   QStringLiteral("gradePesquisaAvancada"),
-            QStringLiteral("caixaNaoEncontrados"),  QStringLiteral("textoLogSessao"),
+        const QList<QPair<QString, QString>> esperados = {
+            {QStringLiteral("campoCaminho"), QStringLiteral("Caminho do banco de dados")},
+            {QStringLiteral("filtroTabelas"), QStringLiteral("Filtrar tabelas")},
+            {QStringLiteral("listaTabelas"), QStringLiteral("Lista de tabelas")},
+            {QStringLiteral("buscaDados"), QStringLiteral("Pesquisar na tabela atual")},
+            {QStringLiteral("seletorLinhas"), QStringLiteral("Linhas por página")},
+            {QStringLiteral("gradeDados"), QStringLiteral("Tabela de dados")},
+            {QStringLiteral("gradeSchema"), QStringLiteral("Estrutura da tabela")},
+            {QStringLiteral("editorSql"), QStringLiteral("Editor de consulta SQL")},
+            {QStringLiteral("gradeSql"), QStringLiteral("Resultado SQL")},
+            {QStringLiteral("botaoPaginaAnterior"), QStringLiteral("Página anterior")},
+            {QStringLiteral("botaoProximaPagina"), QStringLiteral("Próxima página")},
+            {QStringLiteral("botaoLogStatus"), QStringLiteral("Mostrar ou ocultar log")},
+            {QStringLiteral("botaoExportarTopo"), QStringLiteral("Exportar dados")},
+            {QStringLiteral("modoPesquisaAvancada"), QStringLiteral("Modo de pesquisa avançada")},
+            {QStringLiteral("escopoPesquisaAvancada"),
+             QStringLiteral("Escopo da pesquisa avançada")},
+            {QStringLiteral("caixaTermosAvancada"), QStringLiteral("Termos para pesquisa")},
+            {QStringLiteral("listaTabelasTermos"), QStringLiteral("Tabelas encontradas")},
+            {QStringLiteral("gradePesquisaAvancada"),
+             QStringLiteral("Resultados da pesquisa avançada")},
+            {QStringLiteral("caixaNaoEncontrados"), QStringLiteral("Termos não encontrados")},
+            {QStringLiteral("textoLogSessao"), QStringLiteral("Log da sessão")},
         };
-        for (const QString& nomeObj : obrigatorios) {
+        for (const auto& [nomeObj, nomeEsperado] : esperados) {
             auto* w = janela.findChild<QWidget*>(nomeObj);
             QVERIFY2(w != nullptr, qPrintable(QStringLiteral("Widget ausente: %1").arg(nomeObj)));
-            QVERIFY2(!w->accessibleName().isEmpty(),
-                     qPrintable(QStringLiteral("accessibleName vazio em %1").arg(nomeObj)));
-            QVERIFY2(!w->accessibleName().startsWith(QStringLiteral("QApplication.")),
-                     qPrintable(w->accessibleName()));
+            QCOMPARE(w->accessibleName(), nomeEsperado);
         }
     }
 
@@ -127,34 +141,103 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(btnExportar->isEnabled(), 5000);
         QVERIFY(janela.windowTitle().contains(QStringLiteral(MDB2SQL_VERSAO)));
 
-        // Switch through all 4 tabs and verify zero overlap among visible top-level buttons/edits.
+        // Switch through all 4 tabs at 1264x761 and narrowest allowed width, verifying zero clipping/overlap.
         auto* abas = janela.findChild<QTabWidget*>(QStringLiteral("abasPrincipais"));
         QVERIFY(abas != nullptr);
         QCOMPARE(abas->count(), 4);
-        for (int largura : {mdb2sql::tema::larguraJanelaPadrao, 720}) {
-            janela.resize(largura, 700);
+        const int larguraEstreita = (std::max)(720, janela.minimumSizeHint().width());
+        QVERIFY2(larguraEstreita <= 900, qPrintable(QString::number(larguraEstreita)));
+        const QList<QSize> tamanhos = {
+            QSize(mdb2sql::tema::larguraJanelaPadrao, mdb2sql::tema::alturaJanelaPadrao),
+            QSize(larguraEstreita, 700),
+        };
+        for (const QSize& tam : tamanhos) {
+            janela.resize(tam);
+            QApplication::processEvents();
+            QCOMPARE(janela.width(), tam.width());
+            const QRect limiteJanela = janela.rect().adjusted(-2, -2, 2, 2);
             for (int t = 0; t < abas->count(); ++t) {
-                abas->setCurrentIndex(t);
+                auto* acaoAba = janela.findChild<QAction*>(QStringLiteral("acaoAba_%1").arg(t));
+                QVERIFY(acaoAba != nullptr);
+                QVERIFY(acaoAba->shortcut().isEmpty());
+                acaoAba->trigger();
                 QApplication::processEvents();
+                QCOMPARE(abas->currentIndex(), t);
                 QList<QPair<QString, QRect>> caixas;
-                for (QPushButton* btn : janela.findChildren<QPushButton*>()) {
-                    if (!btn->isVisible() || btn->width() <= 0 || btn->height() <= 0) {
+                for (QWidget* w : janela.findChildren<QWidget*>()) {
+                    if (!w->isVisible() || w->width() <= 0 || w->height() <= 0) {
                         continue;
                     }
-                    const QRect r(btn->mapTo(&janela, QPoint(0, 0)), btn->size());
-                    QVERIFY2(r.width() >= 16 && r.height() >= 16, qPrintable(btn->objectName()));
+                    const bool ehControle = qobject_cast<QAbstractButton*>(w) != nullptr ||
+                                            qobject_cast<QComboBox*>(w) != nullptr ||
+                                            qobject_cast<QLineEdit*>(w) != nullptr;
+                    if (!ehControle) {
+                        continue;
+                    }
+                    // Ignore internal child buttons/edits inside composite widgets (e.g., QComboBox/QTabBar).
+                    if (qobject_cast<QComboBox*>(w->parentWidget()) != nullptr ||
+                        qobject_cast<QTabBar*>(w->parentWidget()) != nullptr ||
+                        qobject_cast<QLineEdit*>(w->parentWidget()) != nullptr) {
+                        continue;
+                    }
+                    const QRect r(w->mapTo(&janela, QPoint(0, 0)), w->size());
+                    QVERIFY2(r.width() >= 16 && r.height() >= 16, qPrintable(w->objectName()));
+                    QVERIFY2(limiteJanela.contains(r),
+                             qPrintable(QStringLiteral("Recorte em %1 (%2,%3 %4x%5) janela %6x%7")
+                                            .arg(w->objectName())
+                                            .arg(r.x())
+                                            .arg(r.y())
+                                            .arg(r.width())
+                                            .arg(r.height())
+                                            .arg(tam.width())
+                                            .arg(tam.height())));
                     for (const auto& [outroNome, outroRect] : caixas) {
                         const QRect inter = r.intersected(outroRect);
-                        QVERIFY2(inter.width() * inter.height() <= 4,
-                                 qPrintable(QStringLiteral("Sobreposicao %1 x %2 em w=%3 aba=%4")
-                                                .arg(btn->objectName(), outroNome)
-                                                .arg(largura)
+                        QVERIFY2(inter.isEmpty(),
+                                 qPrintable(QStringLiteral("Sobreposicao %1 x %2 em %3x%4 aba=%5")
+                                                .arg(w->objectName(), outroNome)
+                                                .arg(tam.width())
+                                                .arg(tam.height())
                                                 .arg(t)));
                     }
-                    caixas.append({btn->objectName(), r});
+                    caixas.append({w->objectName(), r});
                 }
             }
         }
+
+        // Verify Exibir > Linhas menu actions stay synchronized with seletorLinhas combo.
+        auto* comboLinhas = janela.findChild<QComboBox*>(QStringLiteral("seletorLinhas"));
+        auto* acao500 = janela.findChild<QAction*>(QStringLiteral("acaoLinhas_500"));
+        auto* acao100 = janela.findChild<QAction*>(QStringLiteral("acaoLinhas_100"));
+        QVERIFY(comboLinhas && acao500 && acao100);
+        acao500->trigger();
+        QApplication::processEvents();
+        QCOMPARE(comboLinhas->currentText(), QStringLiteral("500"));
+        QVERIFY(acao500->isChecked());
+        comboLinhas->setCurrentText(QStringLiteral("100"));
+        QApplication::processEvents();
+        QVERIFY(acao100->isChecked());
+
+        // Verify acaoExecutarTermos tracks availability of Pesquisa Avancada.
+        auto* acaoTermos = janela.findChild<QAction*>(QStringLiteral("acaoExecutarTermos"));
+        QVERIFY(acaoTermos != nullptr);
+        QVERIFY(!acaoTermos->isEnabled());
+
+        // Verify Ctrl+C copies selected text when an input editor has focus instead of overwriting with grid cell.
+        auto* buscaDados = janela.findChild<QLineEdit*>(QStringLiteral("buscaDados"));
+        auto* acaoCopiar = janela.findChild<QAction*>(QStringLiteral("acaoCopiarCelula"));
+        QVERIFY(buscaDados && acaoCopiar);
+        abas->setCurrentIndex(0);
+        buscaDados->setText(QStringLiteral("termo_selecionado"));
+        buscaDados->setFocus();
+        buscaDados->selectAll();
+        QApplication::processEvents();
+        if (QClipboard* cb = QApplication::clipboard()) {
+            cb->clear();
+            acaoCopiar->trigger();
+            QCOMPARE(cb->text(), QStringLiteral("termo_selecionado"));
+        }
+        buscaDados->clear();
 
         // Toggle Log via status bar button and verify menu action stays in sync.
         auto* btnLog = janela.findChild<QToolButton*>(QStringLiteral("botaoLogStatus"));
@@ -171,7 +254,7 @@ private slots:
         QVERIFY(!painelLog->isVisible());
         QVERIFY(!btnLog->isChecked());
 
-        // Open Sobre dialog non-blocking and verify it renders and closes cleanly.
+        // Open Sobre dialog modelessly (non-blocking) and verify it renders and closes cleanly.
         auto* acaoSobre = janela.findChild<QAction*>(QStringLiteral("acaoSobre"));
         QVERIFY(acaoSobre != nullptr);
         acaoSobre->trigger();
@@ -179,6 +262,8 @@ private slots:
         auto* sobre = janela.findChild<QDialog*>(QStringLiteral("dialogoSobre"));
         QVERIFY(sobre != nullptr);
         QVERIFY(sobre->isVisible());
+        QVERIFY(!sobre->isModal());
+        QCOMPARE(sobre->windowModality(), Qt::NonModal);
         auto* btnFecharSobre = sobre->findChild<QPushButton*>(QStringLiteral("botaoFecharSobre"));
         QVERIFY(btnFecharSobre != nullptr);
         btnFecharSobre->click();

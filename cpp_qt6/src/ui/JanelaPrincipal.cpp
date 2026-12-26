@@ -11,6 +11,7 @@
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -308,7 +309,8 @@ namespace mdb2sql {
         auto* caixaStatus = new QFrame;
         caixaStatus->setObjectName(QStringLiteral("barraStatus"));
         auto* layoutStatus = new QHBoxLayout(caixaStatus);
-        layoutStatus->setContentsMargins(6, 3, 10, 3);
+        layoutStatus->setContentsMargins(tema::paddingStatusEsq, tema::paddingStatusY,
+                                         tema::paddingStatusDir, tema::paddingStatusY);
         layoutStatus->setSpacing(tema::espacoCurto);
         botaoLogStatus_ = new QToolButton;
         botaoLogStatus_->setObjectName(QStringLiteral("botaoLogStatus"));
@@ -417,6 +419,7 @@ namespace mdb2sql {
         QMenu* menuEditar = menuBar()->addMenu(QStringLiteral("&Editar"));
         QAction* acaoCopiarCelula =
             menuEditar->addAction(QStringLiteral("Copiar célula"), QKeySequence::Copy);
+        acaoCopiarCelula->setObjectName(QStringLiteral("acaoCopiarCelula"));
         connect(acaoCopiarCelula, &QAction::triggered, this, &JanelaPrincipal::copiarCelulaAtiva);
 
         QAction* acaoCopiarLinha = menuEditar->addAction(QStringLiteral("Copiar linha"));
@@ -451,8 +454,8 @@ namespace mdb2sql {
             QStringLiteral("Pesquisa Avançada"),
         };
         for (int i = 0; i < nomesAbas.size(); ++i) {
-            QAction* acaoAba = menuExibir->addAction(
-                nomesAbas.at(i), QKeySequence(QStringLiteral("Ctrl+%1").arg(i + 1)));
+            QAction* acaoAba = menuExibir->addAction(nomesAbas.at(i));
+            acaoAba->setObjectName(QStringLiteral("acaoAba_%1").arg(i));
             connect(acaoAba, &QAction::triggered, this,
                     [this, i] { abas_->setCurrentIndex(i); });
         }
@@ -464,6 +467,7 @@ namespace mdb2sql {
         acoesLinhas_.clear();
         for (int i = 0; i < seletorLinhas_->count(); ++i) {
             QAction* acaoLim = menuLinhas->addAction(seletorLinhas_->itemText(i));
+            acaoLim->setObjectName(QStringLiteral("acaoLinhas_%1").arg(seletorLinhas_->itemText(i)));
             acaoLim->setCheckable(true);
             acaoLim->setChecked(i == seletorLinhas_->currentIndex());
             grupoLinhas->addAction(acaoLim);
@@ -481,9 +485,13 @@ namespace mdb2sql {
             executarConsultaSql();
         });
 
-        QAction* acaoExecutarTermos =
+        acaoExecutarTermos_ =
             menuExibir->addAction(QStringLiteral("Executar Pesquisa Avançada"));
-        connect(acaoExecutarTermos, &QAction::triggered, this, [this] {
+        acaoExecutarTermos_->setObjectName(QStringLiteral("acaoExecutarTermos"));
+        acaoExecutarTermos_->setEnabled(painelTermos_->podeExecutarPesquisa());
+        connect(painelTermos_, &PainelPesquisaAvancada::disponibilidadePesquisaAlterada,
+                acaoExecutarTermos_, &QAction::setEnabled);
+        connect(acaoExecutarTermos_, &QAction::triggered, this, [this] {
             abas_->setCurrentIndex(3);
             painelTermos_->executarPesquisa();
         });
@@ -684,7 +692,7 @@ namespace mdb2sql {
 
         editorSql_ = new QPlainTextEdit;
         editorSql_->setObjectName(QStringLiteral("editorSql"));
-        editorSql_->setAccessibleName(QStringLiteral("Consulta SQL somente leitura"));
+        editorSql_->setAccessibleName(QStringLiteral("Editor de consulta SQL"));
         editorSql_->setPlaceholderText(
             QStringLiteral("SELECT * FROM tabela LIMIT 100   (somente leitura; Ctrl+Enter executa)"));
         editorSql_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
@@ -1210,9 +1218,12 @@ namespace mdb2sql {
 
     bool JanelaPrincipal::obterSelecaoGradeAtiva(const ModeloPaginaTabela** modelo,
                                                  QModelIndex* indice) const {
+        const int aba = abas_->currentIndex();
+        if (aba == 3) {
+            return painelTermos_ && painelTermos_->obterSelecaoResultado(modelo, indice);
+        }
         const QTableView* grade = nullptr;
         const ModeloPaginaTabela* alvo = nullptr;
-        const int aba = abas_->currentIndex();
         if (aba == 0) {
             grade = gradeDados_;
             alvo = modeloDados_;
@@ -1240,25 +1251,44 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::copiarCelulaAtiva() const {
+        if (QWidget* foco = QApplication::focusWidget()) {
+            if (auto* ed = qobject_cast<QLineEdit*>(foco); ed && ed->hasSelectedText()) {
+                ed->copy();
+                return;
+            }
+            if (auto* pe = qobject_cast<QPlainTextEdit*>(foco);
+                pe && pe->textCursor().hasSelection()) {
+                pe->copy();
+                return;
+            }
+        }
         const ModeloPaginaTabela* modelo = nullptr;
         QModelIndex idx;
-        if (!obterSelecaoGradeAtiva(&modelo, &idx)) {
+        if (!obterSelecaoGradeAtiva(&modelo, &idx) || !modelo) {
             return;
         }
-        QApplication::clipboard()->setText(modelo->textoCelulaBruto(idx.row(), idx.column()));
+        const int colDados = modelo->colunaMarcaHabilitada() ? (idx.column() - 1) : idx.column();
+        if (colDados < 0) {
+            return;
+        }
+        if (QClipboard* cb = QApplication::clipboard()) {
+            cb->setText(modelo->textoCelulaBruto(idx.row(), colDados));
+        }
     }
 
     void JanelaPrincipal::copiarLinhaAtiva(bool comCabecalho) const {
         const ModeloPaginaTabela* modelo = nullptr;
         QModelIndex idx;
-        if (!obterSelecaoGradeAtiva(&modelo, &idx)) {
+        if (!obterSelecaoGradeAtiva(&modelo, &idx) || !modelo) {
             return;
         }
         QString texto = modelo->linhaComoTsv(idx.row());
         if (comCabecalho) {
-            texto = modelo->pagina().colunas.join(QLatin1Char('\t')) + QLatin1Char('\n') + texto;
+            texto = modelo->cabecalhoComoTsv() + QLatin1Char('\n') + texto;
         }
-        QApplication::clipboard()->setText(texto);
+        if (QClipboard* cb = QApplication::clipboard()) {
+            cb->setText(texto);
+        }
     }
 
     void JanelaPrincipal::focarBuscaDados() {
@@ -1278,11 +1308,17 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::mostrarSobre() {
+        if (dialogoSobre_) {
+            dialogoSobre_->raise();
+            dialogoSobre_->activateWindow();
+            return;
+        }
         auto* dialogo = new QDialog(this);
+        dialogoSobre_ = dialogo;
         dialogo->setObjectName(QStringLiteral("dialogoSobre"));
         dialogo->setAttribute(Qt::WA_DeleteOnClose);
         dialogo->setWindowTitle(QStringLiteral("Sobre mdb2sql"));
-        dialogo->setMinimumWidth(420);
+        dialogo->setMinimumWidth(tema::larguraMinDialogoSobre);
 
         auto* raiz = new QVBoxLayout(dialogo);
         raiz->setContentsMargins(tema::margemLateral, tema::margemLateral, tema::margemLateral,
@@ -1290,20 +1326,20 @@ namespace mdb2sql {
         raiz->setSpacing(tema::espacoGrupo);
 
         auto* cab = new QHBoxLayout;
-        cab->setSpacing(12);
+        cab->setSpacing(tema::espacoBarraFluxoH);
         auto* iconeLbl = new QLabel;
         QIcon icone = QApplication::windowIcon();
         if (icone.isNull()) {
             icone = QIcon(QStringLiteral(":/recursos/mdb2sql.png"));
         }
-        iconeLbl->setPixmap(icone.pixmap(48, 48));
-        iconeLbl->setFixedSize(48, 48);
+        iconeLbl->setPixmap(icone.pixmap(tema::tamanhoIconeSobre, tema::tamanhoIconeSobre));
+        iconeLbl->setFixedSize(tema::tamanhoIconeSobre, tema::tamanhoIconeSobre);
 
         const QString ver = QCoreApplication::applicationVersion().isEmpty()
                                 ? QStringLiteral("0.3.2")
                                 : QCoreApplication::applicationVersion();
         auto* info = new QVBoxLayout;
-        info->setSpacing(4);
+        info->setSpacing(tema::espacoMinimo);
         auto* titulo = new QLabel(QStringLiteral("mdb2sql %1 — C++ + Qt 6").arg(ver));
         QFont fonteTitulo = titulo->font();
         fonteTitulo.setBold(true);
@@ -1313,29 +1349,39 @@ namespace mdb2sql {
                            "SQLite e DuckDB."));
         desc->setWordWrap(true);
         auto* lic = new QLabel(QStringLiteral("Licença: GPL-2.0-or-later — Mauricio Menon"));
-        auto* links = new QLabel(
-            QStringLiteral("<a href=\"https://github.com/mauriciomenon/mdb2sql\">GitHub</a> · "
-                           "<a href=\"https://gitlab.com/mauricio.menon/mdb2sql\">GitLab</a>"));
-        links->setOpenExternalLinks(true);
         info->addWidget(titulo);
         info->addWidget(desc);
         info->addWidget(lic);
-        info->addWidget(links);
 
         cab->addWidget(iconeLbl, 0, Qt::AlignTop);
         cab->addLayout(info, 1);
         raiz->addLayout(cab);
 
         auto* botoes = new QHBoxLayout;
-        botoes->addStretch(1);
+        botoes->setSpacing(tema::espacoGrupo);
+        auto* btnGh = new QPushButton(QStringLiteral("GitHub"));
+        btnGh->setObjectName(QStringLiteral("botaoSobreGitHub"));
+        connect(btnGh, &QPushButton::clicked, dialogo, [] {
+            QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/mauriciomenon/mdb2sql")));
+        });
+        auto* btnGl = new QPushButton(QStringLiteral("GitLab"));
+        btnGl->setObjectName(QStringLiteral("botaoSobreGitLab"));
+        connect(btnGl, &QPushButton::clicked, dialogo, [] {
+            QDesktopServices::openUrl(QUrl(QStringLiteral("https://gitlab.com/mauricio.menon/mdb2sql")));
+        });
         auto* btnFechar = new QPushButton(QStringLiteral("Fechar"));
         btnFechar->setObjectName(QStringLiteral("botaoFecharSobre"));
         btnFechar->setDefault(true);
         connect(btnFechar, &QPushButton::clicked, dialogo, &QDialog::accept);
+        botoes->addWidget(btnGh);
+        botoes->addWidget(btnGl);
+        botoes->addStretch(1);
         botoes->addWidget(btnFechar);
         raiz->addLayout(botoes);
 
-        dialogo->open();
+        dialogo->show();
+        dialogo->raise();
+        dialogo->activateWindow();
     }
 
     void JanelaPrincipal::aoProgressoConversao(int atual, int total, const QString& tabela) {

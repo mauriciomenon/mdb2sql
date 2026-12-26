@@ -6,11 +6,13 @@
 #include "modelos/ModeloPaginaTabela.h"
 
 #include <QMainWindow>
+#include <QPointer>
 
 class QAction;
 class QActionGroup;
 class QCloseEvent;
 class QComboBox;
+class QDialog;
 class QDragEnterEvent;
 class QDropEvent;
 class QLabel;
@@ -177,12 +179,14 @@ namespace mdb2sql {
         QAction* acaoExportarPastaCsv_ = nullptr;
         QAction* acaoLimparFiltros_ = nullptr;
         QAction* acaoExecutarSql_ = nullptr;
+        QAction* acaoExecutarTermos_ = nullptr;
         QAction* acaoToggleLog_ = nullptr;
         QList<QAction*> acoesLinhas_;
 
         QToolButton* botaoLogStatus_ = nullptr;
         QLabel* mensagemStatus_ = nullptr;
         QLabel* rotuloMotorStatus_ = nullptr;
+        QPointer<QDialog> dialogoSobre_;
     };
 
 } // namespace mdb2sql

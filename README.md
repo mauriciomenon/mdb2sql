@@ -30,9 +30,9 @@ Setup guides: docs\SetupWindows11.md, docs\SetupDebian.md. Details: README-BUILD
 | [go_wails_react](go_wails_react/README.md) | Go 1.26 + TypeScript | Wails 2.13, React 18, duckdb-go (DuckDB 2.0), excelize, ODBC + mdbtools 1.0.1 | 1.5.8 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `go_wails_react\build_w11_amd64.ps1` / `go_wails_react\build_debian_amd64_wsl.ps1` |
 | [rust_tauri_svelte](rust_tauri_svelte/README.md) | Rust 1.99 + JavaScript | Tauri 2.12, Svelte 5, duckdb crate (DuckDB 2.0), rusqlite, odbc-api, rust_xlsxwriter, mdbtools 1.0.1 | 1.5.8 | Windows: single exe, zip, NSIS and MSI installers; Debian: .deb, .zip | `rust_tauri_svelte\build_w11_amd64.ps1` / `rust_tauri_svelte\build_debian_amd64_wsl.ps1` |
 | [zig_imgui](zig_imgui/README.md) | Zig 0.17 | Dear ImGui 1.93, GLFW 3.4, libduckdb 2.0, ODBC (Windows) + mdbtools 1.0.1 | 1.5.8 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `zig_imgui\build_w11_amd64.ps1` / `zig_imgui\build_debian_amd64_wsl.ps1` |
-| [cpp_qt6](cpp_qt6/README.md) | C++20 | Qt 6 (Widgets/Fusion), DuckDB C API (DLL/.so), ODBC (Windows) + mdbtools 1.0.1 | 0.3.0 | Windows: exe, zip; Arch: .pkg.tar.zst, .zip; FreeBSD: .pkg, .zip | `cpp_qt6\scripts\build-windows.ps1` / `cpp_qt6/scripts/build_arch.sh` / `cpp_qt6/scripts/build_freebsd.sh` |
+| [cpp_qt6](cpp_qt6/README.md) | C++20 | Qt 6 (Widgets/Fusion), DuckDB C API (DLL/.so), ODBC (Windows) + mdbtools 1.0.1 | 0.3.2 | Windows: exe, installer, zip; Debian: .deb, .zip; Arch: .pkg.tar.zst, .zip; FreeBSD: .pkg, .zip | `cpp_qt6\scripts\build-windows.ps1` / `cpp_qt6/scripts/build_debian.sh` / `cpp_qt6/scripts/build_arch.sh` / `cpp_qt6/scripts/build_freebsd.sh` |
 
-Version 1.5.8 across the four stacks (`cpp_qt6` at 0.3.0; full history in each stack's `CHANGELOG.md`, earlier notes in
+Version 1.5.8 across the four stacks (`cpp_qt6` at 0.3.2; full history in each stack's `CHANGELOG.md`, earlier notes in
 [RELEASE-NOTES-v1.3.0.md](RELEASE-NOTES-v1.3.0.md)). The 1.5.8 releases carry Windows 11 amd64 and Debian 13 amd64
 packages (`.deb` and `.zip`).
 
