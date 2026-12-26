@@ -1,5 +1,26 @@
 # Changelog - MDB2SQL (Python + PyQt6)
 
+## 1.5.8 (2026-12-25)
+
+Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
+
+New:
+- Python: Advanced Search now supports staged filtering ("New search" and "In results" steps) with step navigation
+  and independent row markings in the Advanced Search results grid.
+- Repository: added the native C++ + Qt 6 stack (`cpp_qt6`, released separately as `cpp_qt6-v0.3.0`).
+
+Changes:
+- Build scripts and documentation: added build cache and clean policy (`docs/BUILD_CACHE.md`), optional `sccache`
+  and `lld-link` acceleration for Rust, and Go `-short` test support.
+- Documentation and test fixtures: sanitized public READMEs, technical notes and sample test fixtures.
+
+Fixes:
+- Python: Advanced Search preserves scope and input state across refinements, Back navigation and text edits, and
+  clears stale state cleanly when starting a new search.
+- Go and Rust: hardened test suite SQL identifier quoting and UI test environment stability.
+- Zig: multi-sheet `.xlsx` export verification covers every table sheet and technical documentation matches runtime
+  behavior.
+
 ## 1.5.5 (2026-12-17)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.

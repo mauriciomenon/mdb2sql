@@ -3,7 +3,7 @@
 Desktop program to open Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`, `.sqlite3`, `.db`) and DuckDB
 (`.duckdb`) databases, browse and search their tables, run SQL, and export them to SQLite, Excel (`.xlsx`, one sheet
 per table), CSV and DuckDB. Written in Zig with Dear ImGui (GLFW + OpenGL 3.3) and the DuckDB C API. Version
-**1.5.5**. Windows 10/11 x64 and Debian 13 amd64. Portuguese (Brazil) (default), English and Spanish.
+**1.5.8**. Windows 10/11 x64 and Debian 13 amd64. Portuguese (Brazil) (default), English and Spanish.
 
 The file you open is never changed. An Access file is read once, without Microsoft Access, by the **mdbtools that
 ship with the program**, and converted into a SQLite file; the program then reads that SQLite file. SQLite and DuckDB
@@ -14,20 +14,20 @@ Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `zig_imgui-v1.5.5`; every file holds the same program (`<commit>` in the names is the first 12 characters of the
+Release `zig_imgui-v1.5.8`; every file holds the same program (`<commit>` in the names is the first 12 characters of the
 commit of the build):
 
 | File | What it is | When to use it |
 | --- | --- | --- |
-| `mdb2sql-1.5.5-<commit>-w11-amd64-zig-imgui.exe` | single executable (Windows) | copy anywhere and double-click; nothing to install |
-| `mdb2sql-1.5.5-<commit>-w11-amd64-zig-imgui.zip` | the program folder (Windows) | unzip anywhere and run `mdb2sql-zig.exe`; keep the files together |
-| `mdb2sql-1.5.5-<commit>-w11-amd64-zig-imgui-installer.exe` | installer (NSIS) | installs for the current user (no administrator), Start menu shortcut, uninstall in Settings > Apps |
+| `mdb2sql-1.5.8-<commit>-w11-amd64-zig-imgui.exe` | single executable (Windows) | copy anywhere and double-click; nothing to install |
+| `mdb2sql-1.5.8-<commit>-w11-amd64-zig-imgui.zip` | the program folder (Windows) | unzip anywhere and run `mdb2sql-zig.exe`; keep the files together |
+| `mdb2sql-1.5.8-<commit>-w11-amd64-zig-imgui-installer.exe` | installer (NSIS) | installs for the current user (no administrator), Start menu shortcut, uninstall in Settings > Apps |
 
-Debian: 1.5.5 has Windows files only. The Debian package (command `mdb2sql-zig`, menu entry) and the Linux program
-folder are in release `zig_imgui-v1.4.2`, or build them with `zig_imgui\build_debian_amd64_wsl.ps1`.
+Debian 13 amd64: release `zig_imgui-v1.5.8` also includes the `.deb` package (command `mdb2sql-zig`, menu entry) and
+the Linux `.zip` folder, built with `zig_imgui\build_debian_amd64_wsl.ps1`.
 
 The single executable carries the program folder compressed inside it. On its first run it extracts the folder
-once to `%LOCALAPPDATA%\mdb2sql\zig-imgui-1.5.5-<hash>\` and starts the program from there; the next runs start at
+once to `%LOCALAPPDATA%\mdb2sql\zig-imgui-1.5.8-<hash>\` and starts the program from there; the next runs start at
 once. Older `zig-imgui-*` folders there are deleted automatically.
 
 The program folder holds `mdb2sql-zig(.exe)`, the DuckDB 2.0.0 library (`duckdb.dll` / `libduckdb.so`),
@@ -260,7 +260,7 @@ as `Loading <table>` in the line under the grid.
   settings as this menu, plus the default Rows, 100 when nothing is saved, and "Default folder to open databases" with Choose...: File > Open starts there, Downloads
   when empty) and Advanced Search (the defaults of the search). All are saved and apply at once, without restarting.
 - **Help > About mdb2sql** (the same lines in the 4 versions, with the app icon at the left on Windows):
-  `MDB2SQL (Zig)`, `Version 1.5.5 - commit <full hash>` (`dev` outside the official build), the runtime
+  `MDB2SQL (Zig)`, `Version 1.5.8 - commit <full hash>` (`dev` outside the official build), the runtime
   (Zig, Dear ImGui, GLFW, OpenGL), `Tools: SQLite, DuckDB, mdbtools` with their versions, `ODBC driver support, if
   installed.`, the author, `License: GPLv2` and the GitHub / GitLab links.
 
