@@ -35,6 +35,7 @@ namespace mdb2sql {
 
         [[nodiscard]] const PaginaDados& pagina() const;
         [[nodiscard]] QString textoCelulaBruto(int linha, int colunaDados) const;
+        [[nodiscard]] QString cabecalhoComoTsv() const;
         [[nodiscard]] QString linhaComoTsv(int linha) const;
         [[nodiscard]] QString paginaComoTsv(bool incluirCabecalho = true) const;
 

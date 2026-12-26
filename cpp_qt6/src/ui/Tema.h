@@ -40,6 +40,15 @@ namespace mdb2sql::tema {
     inline constexpr int espacoBarraFluxoH = 12;
     inline constexpr int espacoBarraFluxoV = 6;
     inline constexpr int alturaControle = 29;
+    inline constexpr int alturaBarraMenu = 30;
+    inline constexpr int paddingMenuBarItemX = 6;
+    inline constexpr int espacoMenuBar = 0;
+    inline constexpr int tamanhoBotaoLogStatus = 22;
+    inline constexpr int paddingStatusEsq = 6;
+    inline constexpr int paddingStatusDir = 10;
+    inline constexpr int paddingStatusY = 3;
+    inline constexpr int larguraMinDialogoSobre = 420;
+    inline constexpr int tamanhoIconeSobre = 48;
     inline constexpr int alturaBuscaDados = 27;
     inline constexpr int larguraBotaoTopo = 100;
     inline constexpr int larguraMinBuscaDados = 160;
@@ -324,21 +333,28 @@ namespace mdb2sql::tema {
         QString css;
         css += QStringLiteral(
                    "QWidget { font-size: 10.5pt; }"
-                   "QMenuBar { background: %1; border-bottom: 1px solid %2; padding: 2px 8px; spacing: 2px; }"
-                   "QMenuBar::item { background: transparent; padding: 4px 10px; border-radius: 4px; }"
+                   "QMenuBar { background: %1; border-bottom: 1px solid %2; padding: 0 8px; spacing: %6px; }"
+                   "QMenuBar::item { background: transparent; padding: 4px %7px; border-radius: 4px; }"
                    "QMenuBar::item:selected, QMenuBar::item:pressed { background: %3; }"
                    "QMenu { background: %1; color: %4; border: 1px solid %2; padding: 4px; border-radius: 4px; }"
                    "QMenu::item { padding: 4px 12px; border-radius: 4px; }"
                    "QMenu::item:selected { background: %3; }"
+                   "QMenu::item:disabled { color: %8; }"
                    "QMenu::separator { height: 1px; background: %2; margin: 4px 0; }"
                    "QFrame#barraTopo { background: %5; border-bottom: 1px solid %2; }")
-                   .arg(surface, border, rowHover, text, bg);
+                   .arg(surface, border, rowHover, text, bg)
+                   .arg(espacoMenuBar)
+                   .arg(paddingMenuBarItemX)
+                   .arg(QString::fromLatin1(c.off));
 
         css += QStringLiteral(
                    "QPushButton { background: %1; color: %2; border: 1px solid %3; border-radius: 4px; padding: 2px 10px; }"
+                   "QPushButton#botaoExportarTopo::menu-indicator { image: none; width: 0px; }"
                    "QPushButton:hover { border-color: %4; }"
                    "QPushButton:pressed { background: %5; }"
                    "QPushButton:disabled { background: %6; color: %7; border-color: %8; }"
+                   "QToolButton#botaoLogStatus { background: transparent; color: %2; border: none; border-radius: 4px; padding: 0; }"
+                   "QToolButton#botaoLogStatus:hover, QToolButton#botaoLogStatus:checked { background: %5; }"
                    "QCheckBox:disabled { color: %7; }"
                    "QComboBox { background: %1; color: %2; border: 1px solid %3; border-radius: 4px; padding: 2px 22px 2px 8px; }"
                    "QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: top right; width: 20px; border: none; background: transparent; }"
