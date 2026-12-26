@@ -1,0 +1,178 @@
+// Asynchronous database worker running on a dedicated QThread.
+// Owns IMotorBanco (SQLite or DuckDB) + temporary Access SQLite file strictly inside the worker thread.
+#pragma once
+
+#include "dominio/Interfaces.h"
+#include "dominio/TokenCancelamento.h"
+#include "infra/PesquisaTermos.h"
+
+#include <QList>
+#include <QObject>
+#include <QPair>
+#include <QThread>
+
+#include <atomic>
+#include <memory>
+
+namespace mdb2sql {
+
+    class WorkerBanco : public QObject {
+        Q_OBJECT
+        Q_DISABLE_COPY_MOVE(WorkerBanco)
+
+    public:
+        WorkerBanco(const std::atomic<quint64>* geracaoBanco,
+                    const std::atomic<quint64>* geracaoPagina,
+                    const std::atomic<quint64>* geracaoEsquema,
+                    const std::atomic<quint64>* geracaoSql,
+                    const std::atomic<quint64>* geracaoTermos);
+        ~WorkerBanco() override;
+
+    public slots:
+        void encerrar();
+        void abrirBanco(quint64 geracao, const QString& caminho);
+        void fecharBanco(quint64 geracao);
+        void contarProximo(quint64 geracao, const QStringList& nomes, int indice);
+        void carregarPagina(quint64 geracaoBanco, quint64 geracaoPagina,
+                            const mdb2sql::ConsultaPagina& consulta);
+        void carregarEsquema(quint64 geracaoBanco, quint64 geracaoEsquema, const QString& tabela);
+        void executarSql(quint64 geracaoBanco, quint64 geracaoSql, const QString& sql, int limite);
+        void pesquisarEtapasTermos(quint64 geracaoBanco, quint64 geracaoTermos,
+                                   const QList<mdb2sql::EtapaPesquisaTermos>& etapas,
+                                   const QString& tabelaRestrita);
+        void pesquisarTermos(quint64 geracaoBanco, quint64 geracaoTermos, const QString& texto,
+                             const mdb2sql::OpcoesTermos& opcoes, const QString& tabelaRestrita);
+        void exportarTabelaCsv(quint64 geracaoBanco, const mdb2sql::ConsultaPagina& consulta,
+                               const QString& destino, const mdb2sql::TokenCancelamento& token);
+        void exportarSqlCsv(quint64 geracaoBanco, const QString& sql, const QString& destino,
+                            const mdb2sql::TokenCancelamento& token);
+        void exportarPaginaCsv(quint64 geracaoBanco, const mdb2sql::PaginaDados& pagina,
+                               const QString& destino, const mdb2sql::TokenCancelamento& token);
+        void exportarPaginasXlsx(quint64 geracaoBanco,
+                                 const QList<QPair<QString, mdb2sql::PaginaDados>>& abas,
+                                 const QString& destino, const mdb2sql::TokenCancelamento& token);
+        void exportarBancoArquivo(quint64 geracaoBanco, const QString& destino,
+                                  const mdb2sql::TokenCancelamento& token);
+        void exportarBancoPastaCsv(quint64 geracaoBanco, const QString& pastaDestino,
+                                   const mdb2sql::TokenCancelamento& token);
+        void salvarCopiaSqlite(quint64 geracaoBanco, const QString& destino,
+                               const mdb2sql::TokenCancelamento& token);
+
+    signals:
+        void progressoConversao(quint64 geracao, int atual, int total, const QString& tabela);
+        void progressoExportacao(quint64 geracao, int atual, int total, const QString& item);
+        void origemBancoAtualizada(quint64 geracao, bool ehConvertido,
+                                   const QString& caminhoEfetivo);
+        void motorAberto(quint64 geracao, const QString& descricaoMotor);
+        void bancoAberto(quint64 geracao, const QString& caminho,
+                         const QList<mdb2sql::EntradaCatalogo>& entradas);
+        void erroBanco(quint64 geracao, const QString& mensagem);
+        void contagemAtualizada(quint64 geracao, const QString& tabela, bool ok, qint64 linhas,
+                                const QString& erro);
+        void contagensConcluidas(quint64 geracao);
+        void paginaCarregada(quint64 geracaoBanco, quint64 geracaoPagina,
+                             const mdb2sql::PaginaDados& pagina);
+        void erroPagina(quint64 geracaoBanco, quint64 geracaoPagina, const QString& tabela,
+                        const QString& mensagem);
+        void esquemaCarregado(quint64 geracaoBanco, quint64 geracaoEsquema, const QString& tabela,
+                              const QList<mdb2sql::ColunaEsquema>& colunas);
+        void erroEsquema(quint64 geracaoBanco, quint64 geracaoEsquema, const QString& tabela,
+                         const QString& mensagem);
+        void sqlExecutado(quint64 geracaoBanco, quint64 geracaoSql,
+                          const mdb2sql::PaginaDados& pagina, qint64 duracaoMs);
+        void erroSql(quint64 geracaoBanco, quint64 geracaoSql, const QString& mensagem);
+        void termosPesquisados(quint64 geracaoBanco, quint64 geracaoTermos,
+                               const mdb2sql::ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
+        void exportacaoConcluida(quint64 geracaoBanco, const QString& destino, bool ok,
+                                 const QString& erro);
+        void copiaSqliteSalva(quint64 geracaoBanco, const QString& destino, bool ok,
+                              const QString& erro);
+
+    private:
+        void removerTemporarioSeExistir();
+        [[nodiscard]] bool prepararDestinoExportacao(quint64 geracaoBanco, const QString& destino,
+                                                     const TokenCancelamento& token);
+        void executarExportacaoCursor(
+            quint64 geracaoBanco, const QString& nomeBase, const QString& destino,
+            const TokenCancelamento& token,
+            const std::function<std::unique_ptr<ICursorDados>()>& abrirCursor);
+        [[nodiscard]] bool gravarBancoPorExtensao(quint64 geracaoBanco, const QString& destino,
+                                                  const TokenCancelamento& token, QString* erroOut);
+
+        [[nodiscard]] bool destinoConflitaComOrigem(const QString& destino) const;
+
+        std::unique_ptr<IMotorBanco> motor_;
+        QString caminhoOriginal_;
+        QString temporarioAtivo_;
+        const std::atomic<quint64>* geracaoBanco_ = nullptr;
+        const std::atomic<quint64>* geracaoPagina_ = nullptr;
+        const std::atomic<quint64>* geracaoEsquema_ = nullptr;
+        const std::atomic<quint64>* geracaoSql_ = nullptr;
+        const std::atomic<quint64>* geracaoTermos_ = nullptr;
+    };
+
+    // UI-thread facade owning the QThread and generation counters.
+    class ControladorBanco : public QObject {
+        Q_OBJECT
+        Q_DISABLE_COPY_MOVE(ControladorBanco)
+
+    public:
+        explicit ControladorBanco(QObject* pai = nullptr);
+        ~ControladorBanco() override;
+
+        quint64 abrirBanco(const QString& caminho);
+        void fecharBanco();
+        quint64 carregarPagina(const ConsultaPagina& consulta);
+        quint64 carregarEsquema(const QString& tabela);
+        quint64 executarSql(const QString& sql, int limite = 1000);
+        quint64 pesquisarEtapasTermos(const QList<EtapaPesquisaTermos>& etapas,
+                                      const QString& tabelaRestrita = {});
+        quint64 pesquisarTermos(const QString& texto, const OpcoesTermos& opcoes,
+                                const QString& tabelaRestrita = {});
+        void exportarTabelaCsv(const ConsultaPagina& consulta, const QString& destino);
+        void exportarSqlCsv(const QString& sql, const QString& destino);
+        void exportarPaginaCsv(const PaginaDados& pagina, const QString& destino);
+        void exportarPaginasXlsx(const QList<QPair<QString, PaginaDados>>& abas,
+                                 const QString& destino);
+        void exportarBancoArquivo(const QString& destino);
+        void exportarBancoPastaCsv(const QString& pastaDestino);
+        void salvarCopiaSqlite(const QString& destino);
+        void cancelarExportacao();
+        void cancelarPesquisaTermos();
+
+        [[nodiscard]] quint64 geracaoBancoAtual() const;
+        [[nodiscard]] QThread* threadWorker() const;
+
+    signals:
+        void progressoConversao(int atual, int total, const QString& tabela);
+        void progressoExportacao(int atual, int total, const QString& item);
+        void origemBancoAtualizada(bool ehConvertido, const QString& caminhoEfetivo);
+        void motorAberto(const QString& descricaoMotor);
+        void bancoAberto(const QString& caminho, const QList<mdb2sql::EntradaCatalogo>& entradas);
+        void erroBanco(const QString& mensagem);
+        void contagemAtualizada(const QString& tabela, bool ok, qint64 linhas, const QString& erro);
+        void contagensConcluidas();
+        void paginaCarregada(const mdb2sql::PaginaDados& pagina);
+        void erroPagina(const QString& tabela, const QString& mensagem);
+        void esquemaCarregado(const QString& tabela, const QList<mdb2sql::ColunaEsquema>& colunas);
+        void erroEsquema(const QString& tabela, const QString& mensagem);
+        void sqlExecutado(const mdb2sql::PaginaDados& pagina, qint64 duracaoMs);
+        void erroSql(const QString& mensagem);
+        void termosPesquisados(const mdb2sql::ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
+        void exportacaoConcluida(const QString& destino, bool ok, const QString& erro);
+        void copiaSqliteSalva(const QString& destino, bool ok, const QString& erro);
+
+    private:
+        [[nodiscard]] TokenCancelamento criarTokenExportacao();
+
+        QThread thread_;
+        WorkerBanco* worker_ = nullptr; // owned by thread_ via QThread::finished -> deleteLater
+        std::atomic<quint64> geracaoBanco_{0};
+        std::atomic<quint64> geracaoPagina_{0};
+        std::atomic<quint64> geracaoEsquema_{0};
+        std::atomic<quint64> geracaoSql_{0};
+        std::atomic<quint64> geracaoTermos_{0};
+        QList<TokenCancelamento> tokensExportacao_;
+    };
+
+} // namespace mdb2sql

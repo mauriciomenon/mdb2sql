@@ -3,8 +3,8 @@
 Desktop viewers for Microsoft Access databases: open `.accdb`/`.mdb` with nothing installed (mdbtools inside),
 SQLite and DuckDB; list and filter tables, page through data, see the schema, search whole tables in the database,
 copy values or rows (TAB-separated) and export to SQLite, Excel, CSV or DuckDB. An Access file is converted once to
-SQLite; on exit, if that file was not saved, the program asks whether to save it. The same app is written in four stacks; each folder
-is a self-contained subproject with its own README.md, README-BUILD.txt and build commands.
+SQLite; on exit, if that file was not saved, the program asks whether to save it. The same app is written in five stacks; each folder
+is a self-contained subproject with its own README.md and build commands.
 
 ## Quick build (Windows 11 amd64)
 
@@ -17,6 +17,7 @@ At the repo root, everything committed, one fresh `pwsh` per command. Products l
 | go_wails_react | `pwsh -NoProfile -File go_wails_react\build_w11_amd64.ps1` | Node.js 22+, WebView2 |
 | rust_tauri_svelte | `pwsh -NoProfile -File rust_tauri_svelte\build_w11_amd64.ps1` | rustup, VS Build Tools, Node.js, WebView2 |
 | zig_imgui | `pwsh -NoProfile -File zig_imgui\build_w11_amd64.ps1` | PowerShell 7 and tar.exe |
+| cpp_qt6 | `pwsh -NoProfile -File cpp_qt6\scripts\build-windows.ps1 -Preset release` | Qt 6.6+ (MinGW), CMake 3.25+, Ninja |
 
 Debian amd64 from Windows (WSL): `pwsh -NoProfile -File <stack>\build_debian_amd64_wsl.ps1` (table below).
 Setup guides: docs\SetupWindows11.md, docs\SetupDebian.md. Details: README-BUILD.txt.
@@ -29,6 +30,7 @@ Setup guides: docs\SetupWindows11.md, docs\SetupDebian.md. Details: README-BUILD
 | [go_wails_react](go_wails_react/README.md) | Go 1.26 + TypeScript | Wails 2.13, React 18, duckdb-go (DuckDB 2.0), excelize, ODBC + mdbtools 1.0.1 | 1.5.5 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `go_wails_react\build_w11_amd64.ps1` / `go_wails_react\build_debian_amd64_wsl.ps1` |
 | [rust_tauri_svelte](rust_tauri_svelte/README.md) | Rust 1.99 + JavaScript | Tauri 2.12, Svelte 5, duckdb crate (DuckDB 2.0), rusqlite, odbc-api, rust_xlsxwriter, mdbtools 1.0.1 | 1.5.5 | Windows: single exe, zip, NSIS and MSI installers; Debian: .deb, .zip | `rust_tauri_svelte\build_w11_amd64.ps1` / `rust_tauri_svelte\build_debian_amd64_wsl.ps1` |
 | [zig_imgui](zig_imgui/README.md) | Zig 0.17 | Dear ImGui 1.93, GLFW 3.4, libduckdb 2.0, ODBC (Windows) + mdbtools 1.0.1 | 1.5.5 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `zig_imgui\build_w11_amd64.ps1` / `zig_imgui\build_debian_amd64_wsl.ps1` |
+| [cpp_qt6](cpp_qt6/README.md) | C++20 | Qt 6 (Widgets/Fusion), DuckDB C API (DLL/.so), ODBC (Windows) + mdbtools 1.0.1 | 0.3.0 | Windows: exe, zip; Arch: .pkg.tar.zst, .zip; FreeBSD: .pkg, .zip | `cpp_qt6\scripts\build-windows.ps1` / `cpp_qt6/scripts/build_arch.sh` / `cpp_qt6/scripts/build_freebsd.sh` |
 
 Version 1.5.5 (same version across all four stacks; full history in each stack's `CHANGELOG.md`, earlier notes in
 [RELEASE-NOTES-v1.3.0.md](RELEASE-NOTES-v1.3.0.md)). The latest release, 1.5.5, carries the Windows files only; the
@@ -52,7 +54,7 @@ Details: [README-BUILD.txt](README-BUILD.txt) and the README-BUILD.txt of each f
 - `scripts/checks/trava_remocao_testes.py` - fails when a test or an assert disappears without a line in
   `docs/development/approved-test-removals.md`; it runs in CI (`.github/workflows/trava_remocao_testes.yml`) and in
   pre-commit (id `trava-remocao-testes`).
-- `cpp_qt6/` - the start of the C++/Qt 6 version.
+- `cpp_qt6/` - C++20 + Qt 6 native desktop implementation (see [cpp_qt6/README.md](cpp_qt6/README.md)).
 - `pnpm-workspace.yaml`, `pnpm-lock.yaml` - one pnpm workspace for the two web frontends
   (`go_wails_react/frontend`, `rust_tauri_svelte/ui`).
 - `RELEASE-NOTES-v*.md` - release notes through 1.3.0 (newer versions are in each stack's `CHANGELOG.md`).

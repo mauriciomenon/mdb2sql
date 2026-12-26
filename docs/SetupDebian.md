@@ -590,7 +590,6 @@ vulkaninfo | head -20
 ---
 
 **Ultima Atualizacao:** 2025-11-20 22:40 UTC-3
-**Responsavel:** Claude Code
 **Versao Testada:** Debian 13.2 Stable (Trixie)
 **Status:** RECEITA COMPLETA PARA DEBIAN 13.2 STABLE
 

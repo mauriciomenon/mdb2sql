@@ -15,6 +15,7 @@ import (
 // Conferencia com bancos reais (COPIAS em MDB2SQL_TEST_DB_DIR): "<base>.accdb" e as referencias
 // "<base>.sqlite" e "<base>.duckdb" do mesmo .accdb. Lenta, so roda com as variaveis de ambiente.
 // !T: go test ./backend -run RealDB -v -timeout 30m   with MDB2SQL_TEST_DB_DIR set
+func skipShort(t *testing.T) { if testing.Short() { t.Skip("skipped in -short mode") } }
 func envOr(key, fallback string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
 		return v
@@ -37,7 +38,6 @@ func realDBDir(t *testing.T) string {
 	}
 	return dir
 }
-
 func rowCounts(t *testing.T, m *DBManager) map[string]int {
 	t.Helper()
 	tables, err := m.ListTables()
@@ -54,12 +54,12 @@ func rowCounts(t *testing.T, m *DBManager) map[string]int {
 	}
 	return out
 }
-
 type realCase struct{ ext, reader, source string }
 
 // every Access reader (converted to SQLite) must match the reference files: table list and rows of every table,
 // plus a fingerprint of the big table (accents, sums)
 func TestRealDB_OpenAllFormats(t *testing.T) {
+	skipShort(t)
 	dir, bases := realDBDir(t), realDBBases()
 	if len(bases) == 0 {
 		t.Skip("MDB2SQL_TEST_DB_BASES not set")
@@ -209,6 +209,7 @@ func checkRealSearch(t *testing.T, m *DBManager, bigTable, textCol string) {
 // (TEXT would make "263.5" < "97"). nwind.mdb of mdbtestdata has no license to be versioned: MDB2SQL_TEST_NWIND points
 // to a copy. Expected (Products.UnitPrice > 20): 37 rows, sum 1695.11, top 263.5, 123.79, 97.
 func TestRealDB_NwindCurrencyIsNumeric(t *testing.T) {
+	skipShort(t)
 	path := os.Getenv("MDB2SQL_TEST_NWIND")
 	if path == "" {
 		t.Skip("MDB2SQL_TEST_NWIND not set")
@@ -259,6 +260,7 @@ func TestRealDB_NwindCurrencyIsNumeric(t *testing.T) {
 }
 
 func TestRealDB_ExportRoundTrip(t *testing.T) {
+	skipShort(t)
 	dir, bases := realDBDir(t), realDBBases()
 	if len(bases) == 0 {
 		t.Skip("MDB2SQL_TEST_DB_BASES not set")

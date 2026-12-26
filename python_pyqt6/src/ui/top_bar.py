@@ -21,7 +21,7 @@ CONTROL_HEIGHT = 29  # campo do caminho e todos os botoes da barra de cima e da 
 TAB_HEIGHT = 33
 # textos dos 9 botoes da barra de cima e da Pesquisa Avancada (Abrir..., Exportar..., Limpar, Pesquisar,
 # Preferencias..., Exportar..., Copiar Dados, Salvar, Copiar): a largura comum deles vem do maior
-BAR_KEYS = ("button.open", "button.export", "terms.clear", "terms.search_button", "terms.preferences",
+BAR_KEYS = ("button.open", "button.export", "terms.clear", "button.back", "terms.search_button", "terms.preferences",
             "terms.copy_rows", "button.save", "action.copy", "button.templates", "button.run")
 
 

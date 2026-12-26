@@ -60,6 +60,10 @@ class Actions:
         self.mark_action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.unmark_all_action = self._action("action.unmark_all", self.unmark_all)
         self.only_marked_action = self._action("action.only_marked", self.set_only_marked, checkable=True)
+        # linhas marcadas exclusivas da Pesquisa Avancada (independentes da aba Dados)
+        self.terms_mark_action = self._action("action.mark", self.toggle_current_term_mark, "Space")
+        self.terms_mark_action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.terms_unmark_all_action = self._action("action.unmark_all", self.unmark_all_terms)
 
         self.copy_action = self._action("action.copy_value", self.copy_selection, QKeySequence.StandardKey.Copy)
         # !T: Scoped to the tables so Ctrl+C keeps working in the text fields
@@ -115,6 +119,15 @@ class Actions:
             default.setChecked(name == match)
             self.default_match_group.addAction(default)
             self.default_match_actions[name] = default
+
+        # Nova pesquisa | No resultado na Pesquisa Avancada (filtro sobre filtro)
+        self.terms_target_group = QActionGroup(self)
+        self.terms_target_actions: dict[str, QAction] = {}
+        for name, key in (("new", "terms.new_search"), ("results", "terms.in_results")):
+            action = self._action(key, lambda _checked=False, n=name: self._on_terms_target(n), checkable=True)
+            action.setChecked(name == "new")
+            self.terms_target_group.addAction(action)
+            self.terms_target_actions[name] = action
 
         # Configuracoes > Tema: Sistema, Claro, Escuro (gravado entre execucoes)
         self.theme_group = QActionGroup(self)

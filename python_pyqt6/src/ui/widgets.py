@@ -274,16 +274,17 @@ class FlowLayout(QLayout):
         for line in lines:
             if not line:
                 continue
-            height = max(item.sizeHint().height() for item in line)
+            widths = [self._width(item) for item in line]
+            spare = area.width() - sum(widths) - spacing * (len(line) - 1)
+            growing = [i for i, item in enumerate(line) if self._expands(item)]
+            for n, i in enumerate(growing):  # a sobra dividida entre os que esticam
+                widths[i] += max(0, spare) // len(growing) + (1 if n < max(0, spare) % len(growing) else 0)
+            heights = [max(item.heightForWidth(w) if item.hasHeightForWidth() else item.sizeHint().height(),
+                           item.minimumSize().height()) for item, w in zip(line, widths)]
+            height = max(heights)
             if apply:
-                widths = [self._width(item) for item in line]
-                spare = area.width() - sum(widths) - spacing * (len(line) - 1)
-                growing = [i for i, item in enumerate(line) if self._expands(item)]
-                for n, i in enumerate(growing):  # a sobra dividida entre os que esticam
-                    widths[i] += max(0, spare) // len(growing) + (1 if n < max(0, spare) % len(growing) else 0)
                 x = area.x() + (max(0, spare) if self.right and not growing else 0)
-                for item, width in zip(line, widths):
-                    item_height = min(height, item.sizeHint().height())
+                for item, width, item_height in zip(line, widths, heights):
                     item.setGeometry(QRect(QPoint(x, y + (height - item_height) // 2), QSize(width, item_height)))
                     x += width + spacing
             y += height + self.line_spacing

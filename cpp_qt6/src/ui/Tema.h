@@ -1,134 +1,386 @@
-// Palette, fonts and spacing of the window, in one place. Values copied from
-// python_pyqt6/src/ui/theme.py (same look in the 4 versions): nothing comes from the Windows colors.
+// Shared mdb2sql theme tokens and Fusion proxy style aligned with Python/Go/Rust/Zig.
 #pragma once
 
+#include <QAbstractItemModel>
 #include <QApplication>
 #include <QColor>
-#include <QMap>
+#include <QComboBox>
+#include <QFontMetrics>
+#include <QGuiApplication>
+#include <QHeaderView>
+#include <QPainter>
 #include <QPalette>
+#include <QPen>
+#include <QProxyStyle>
 #include <QString>
+#include <QStyleFactory>
+#include <QStyleHints>
+#include <QStyleOption>
+#include <QStyleOptionViewItem>
+#include <QTableView>
+#include <QTreeView>
+
+#include <algorithm>
 
 namespace mdb2sql::tema {
 
-    // Fonts in pt (Python FONTS): text 14 px, tabs one size up and bold, row numbers one down.
-    inline constexpr double fonteTexto = 10.5;
-    inline constexpr double fonteAba = 11.25;
-    inline constexpr double fontePequena = 9.75;
-    inline constexpr const char* familiaFonte = "Segoe UI";
+    enum class Modo {
+        Sistema,
+        Claro,
+        Escuro
+    };
 
-    // Spacing in px (Python TIGHT, TEXT_LINE, STATUS_EDGE, SIDE, HEADER_X, CONTROL_HEIGHT, TAB_HEIGHT).
-    inline constexpr int vaoMinimo = 4;     // grid -> line below -> status box
-    inline constexpr int linhaTexto = 20;   // line of 14 px text
-    inline constexpr int bordaStatus = 6;   // below the status box
-    inline constexpr int lado = 16;         // window side margin (top bar, tables, grid, status box)
-    inline constexpr int cabecalhoX = 8;    // each side of a grid title
-    inline constexpr int alturaControle = 29; // path field and every button of the top bar
-    inline constexpr int alturaAba = 33;
-    inline constexpr int larguraBotaoBarra = 108;
-    // Items inside the status box (Python STATUS_INSIDE): left, top, right, bottom of the message label.
-    inline constexpr int statusEsquerda = lado + 5;
-    inline constexpr int statusTopo = vaoMinimo + 2;
-    inline constexpr int statusDireita = lado + 11;
-    inline constexpr int statusBaixo = bordaStatus + 3;
+    // Named spacing and sizing tokens matching Python/Go/Rust/Zig (1280x800 frame = 1264x761).
+    inline constexpr int larguraJanelaPadrao = 1264;
+    inline constexpr int alturaJanelaPadrao = 761;
+    inline constexpr int margemLateral = 16;
+    inline constexpr int espacoGrupo = 8;
+    inline constexpr int espacoCurto = 6;
+    inline constexpr int espacoMinimo = 4;
+    inline constexpr int espacoBarraFluxoH = 12;
+    inline constexpr int espacoBarraFluxoV = 6;
+    inline constexpr int alturaControle = 29;
+    inline constexpr int alturaBuscaDados = 27;
+    inline constexpr int larguraBotaoTopo = 100;
+    inline constexpr int larguraMinBuscaDados = 160;
+    inline constexpr int larguraBotaoPagina = 34;
+    inline constexpr int alturaBotaoPagina = 24;
+    inline constexpr int alturaCabecalhoGrade = 28;
+    inline constexpr int alturaLinhaGrade = 27;
+    inline constexpr int larguraMaxColuna = 1200;
+    inline constexpr int paddingCelulaGradeX = 5;
+    inline constexpr int paddingCelulaSchemaX = 11;
+    inline constexpr int paddingItemArvoreX = 8;
+    inline constexpr int larguraPainelTabelas = 260;
+    inline constexpr int larguraMinPainelTabelas = 160;
+    inline constexpr int larguraPainelDados = 960;
+    inline constexpr int alturaConteudoPrincipal = 580;
+    inline constexpr int alturaPainelLog = 160;
+    inline constexpr int alturaMinCaixaTermos = 80;
+    inline constexpr int alturaMinGradeTermos = 120;
+    inline constexpr int alturaInicialCaixaTermos = 150;
+    inline constexpr int alturaInicialResultadoTermos = 280;
+    inline constexpr int alturaInicialNaoEncontrados = 110;
+    inline constexpr int larguraListaTermos = 180;
+    inline constexpr int larguraGradeTermos = 620;
+    inline constexpr int larguraMinListaTermos = 120;
+    inline constexpr int larguraMinGradeTermos = 160;
+    inline constexpr int larguraColunaMarca = 32;
+    inline constexpr int ladoCheckPx = 13;
+    inline constexpr int alturaFaixaEtapa = 24;
+    inline constexpr int maxFaixasEtapaVisiveis = 2;
+    inline constexpr int tamanhoBotaoRemoverEtapa = 16;
+    inline constexpr int margemInternaFaixaX = 8;
 
-    // Colors by role; false = light, true = dark (Python COLORS).
-    inline QMap<QString, QString> cores(bool escuro) {
-        if (escuro) {
-            return {{"bg", "#1b1f24"}, {"surface", "#22272e"}, {"border", "#3a414b"},
-                    {"control_border", "#677080"}, {"text", "#e6e9ed"}, {"muted", "#9aa3ad"},
-                    {"accent", "#2f5d8f"}, {"accent_text", "#e6e9ed"}, {"accent_off", "#26415f"},
-                    {"accent_text_off", "#909eb0"}, {"mark", "#5aa0f0"}, {"line", "#2c323a"},
-                    {"list", "#1b1f24"}, {"row_alt", "#262b32"}, {"row_hover", "#2c323a"},
-                    {"off", "#6b7480"}, {"pressed", "#284f7a"}, {"scroll", "#97999b"}};
-        }
-        return {{"bg", "#f6f7f9"}, {"surface", "#ffffff"}, {"border", "#d5d9e0"},
-                {"control_border", "#8690a0"}, {"text", "#1c2330"}, {"muted", "#5d6778"},
-                {"accent", "#1a5fb4"}, {"accent_text", "#ffffff"}, {"accent_off", "#7da3d3"},
-                {"accent_text_off", "#eaf1fa"}, {"mark", "#1a5fb4"}, {"line", "#d8dce2"},
-                {"list", "#ffffff"}, {"row_alt", "#f2f4f7"}, {"row_hover", "#e3edfb"},
-                {"off", "#9aa3ad"}, {"pressed", "#164f96"}, {"scroll", "#8d8d8d"}};
+    struct CoresTema {
+        const char* bg;
+        const char* surface;
+        const char* border;
+        const char* controlBorder;
+        const char* text;
+        const char* muted;
+        const char* accent;
+        const char* accentText;
+        const char* mark;
+        const char* line;
+        const char* list;
+        const char* rowAlt;
+        const char* rowHover;
+        const char* off;
+        const char* scroll;
+        const char* buttonOff;
+        const char* buttonOffText;
+        const char* buttonOffBorder;
+    };
+
+    [[nodiscard]] inline const CoresTema& cores(bool escuro) {
+        static constexpr CoresTema claro{
+            "#f6f7f9", "#ffffff", "#d5d9e0", "#8690a0", "#1c2330", "#5d6778",
+            "#1a5fb4", "#ffffff", "#1a5fb4", "#d8dce2", "#ffffff", "#f2f4f7",
+            "#e3edfb", "#9aa3ad", "#8d8d8d", "#fbfbfc", "#7e828a", "#b9bec8",
+        };
+        static constexpr CoresTema dark{
+            "#1b1f24", "#22272e", "#3a414b", "#677080", "#e6e9ed", "#9aa3ad",
+            "#2f5d8f", "#e6e9ed", "#5aa0f0", "#2c323a", "#1b1f24", "#262b32",
+            "#2c323a", "#6b7480", "#97999b", "#1f2329", "#8a8e92", "#454b56",
+        };
+        return escuro ? dark : claro;
     }
 
-    inline QPalette paleta(bool escuro) {
-        const auto c = cores(escuro);
+    [[nodiscard]] inline bool resolverEscuro(Modo modo) {
+        if (modo == Modo::Claro) {
+            return false;
+        }
+        if (modo == Modo::Escuro) {
+            return true;
+        }
+        return QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+    }
+
+    [[nodiscard]] inline QPalette construirPaleta(bool escuro) {
+        const CoresTema& c = cores(escuro);
         QPalette p;
-        const std::pair<QPalette::ColorRole, const char*> papeis[] = {
-            {QPalette::Window, "bg"},          {QPalette::WindowText, "text"},
-            {QPalette::Base, "list"},          {QPalette::AlternateBase, "row_alt"},
-            {QPalette::Text, "text"},          {QPalette::Button, "surface"},
-            {QPalette::ButtonText, "text"},    {QPalette::Highlight, "accent"},
-            {QPalette::HighlightedText, "accent_text"}, {QPalette::Accent, "mark"},
-            {QPalette::Link, "mark"},          {QPalette::PlaceholderText, "muted"},
-            {QPalette::ToolTipBase, "surface"}, {QPalette::ToolTipText, "text"},
-            {QPalette::Mid, "border"},         {QPalette::Midlight, "row_alt"},
-            {QPalette::Light, "row_hover"},    {QPalette::Dark, "pressed"},
-            {QPalette::Shadow, "accent_off"},  {QPalette::BrightText, "accent_text_off"}};
-        for (const auto& [papel, chave] : papeis) {
-            p.setColor(papel, QColor(c.value(QLatin1String(chave))));
-        }
-        for (const auto papel : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText}) {
-            p.setColor(QPalette::Disabled, papel, QColor(c.value("off"))); // muted, same background
-        }
+        p.setColor(QPalette::Window, QColor(QLatin1StringView(c.bg)));
+        p.setColor(QPalette::WindowText, QColor(QLatin1StringView(c.text)));
+        p.setColor(QPalette::Base, QColor(QLatin1StringView(c.list)));
+        p.setColor(QPalette::AlternateBase, QColor(QLatin1StringView(c.rowAlt)));
+        p.setColor(QPalette::ToolTipBase, QColor(QLatin1StringView(c.surface)));
+        p.setColor(QPalette::ToolTipText, QColor(QLatin1StringView(c.text)));
+        p.setColor(QPalette::Text, QColor(QLatin1StringView(c.text)));
+        p.setColor(QPalette::Button, QColor(QLatin1StringView(c.surface)));
+        p.setColor(QPalette::ButtonText, QColor(QLatin1StringView(c.text)));
+        p.setColor(QPalette::Highlight, QColor(QLatin1StringView(c.accent)));
+        p.setColor(QPalette::HighlightedText, QColor(QLatin1StringView(c.accentText)));
+        p.setColor(QPalette::PlaceholderText, QColor(QLatin1StringView(c.muted)));
+        p.setColor(QPalette::Mid, QColor(QLatin1StringView(c.controlBorder)));
+        p.setColor(QPalette::Midlight, QColor(QLatin1StringView(c.rowAlt)));
+        p.setColor(QPalette::Light, QColor(QLatin1StringView(c.rowHover)));
+        p.setColor(QPalette::Link, QColor(QLatin1StringView(c.mark)));
+        p.setColor(QPalette::Disabled, QPalette::WindowText, QColor(QLatin1StringView(c.off)));
+        p.setColor(QPalette::Disabled, QPalette::Text, QColor(QLatin1StringView(c.off)));
+        p.setColor(QPalette::Disabled, QPalette::ButtonText,
+                   QColor(QLatin1StringView(c.buttonOffText)));
         return p;
     }
 
-    // Style sheet of the parts this window uses (subset of the Python SHEET); {key} = color or measure.
-    inline QString folha(bool escuro) {
-        QString css = QStringLiteral(R"(
-QMenuBar, QMenu, QAbstractItemView, QHeaderView, QStatusBar { font-size: {font}pt; }
-QTabBar::tab { font-size: {font_tab}pt; font-weight: 600; }
-QPushButton, QToolButton { background: {surface}; color: {text}; border: 1px solid {control_border};
-  border-radius: 4px; padding: 2px 10px; }
-QPushButton:hover, QToolButton:hover { border-color: {mark}; }
-QPushButton:pressed, QToolButton:pressed { background: {row_hover}; }
-QPushButton:disabled, QToolButton:disabled { color: {off}; }
-QLineEdit { background: {surface}; color: {text}; border: 1px solid {control_border};
-  border-radius: 4px; padding: 3px 6px; selection-background-color: {accent}; selection-color: {accent_text}; }
-QLineEdit:focus { border-color: {mark}; }
-QTabWidget::pane { border: none; border-top: 1px solid {border}; position: absolute; top: -1px; }
-QTabBar { background: {bg}; }
-QTabBar::tab { background: transparent; color: {muted}; border: none; border-bottom: 2px solid transparent;
-  padding: 5px 12px; }
-QTabBar::tab:hover { color: {text}; }
-QTabBar::tab:selected { color: {text}; border-bottom-color: {mark}; }
-QTabBar::tab:disabled { color: {off}; }
-QTreeView, QTableView, QListView { background: {list}; alternate-background-color: {row_alt};
-  border: 1px solid {border}; border-radius: 4px; gridline-color: {line};
-  selection-background-color: {accent}; selection-color: {accent_text}; }
-QTreeView::item { padding: 4px 4px; border-bottom: 1px solid {line}; border-right: 1px solid {line}; }
-QTableView::item:selected, QTreeView::item:selected { background: {accent}; color: {accent_text}; }
-QHeaderView::section { background: {surface}; color: {text}; border: none; border-right: 1px solid {line};
-  border-bottom: 2px solid {border}; padding: 3px {header_x}px; }
-QHeaderView::section:vertical { border-bottom: 1px solid {line}; padding: 0 6px; font-size: {font_small}pt; }
-QTableCornerButton::section { background: {surface}; border: none; border-right: 1px solid {line};
-  border-bottom: 2px solid {border}; }
-QStatusBar { background: {surface}; border: 1px solid {border}; border-radius: 4px;
-  margin: {tight}px {side}px {edge}px; }
-QStatusBar QLabel { color: {muted}; }
-QStatusBar::item { border: none; }
-QLabel[linhaBaixo="true"] { color: {text}; }
-)");
-        auto valores = cores(escuro);
-        valores.insert("font", QString::number(fonteTexto));
-        valores.insert("font_tab", QString::number(fonteAba));
-        valores.insert("font_small", QString::number(fontePequena));
-        valores.insert("header_x", QString::number(cabecalhoX));
-        valores.insert("tight", QString::number(vaoMinimo));
-        valores.insert("edge", QString::number(bordaStatus));
-        valores.insert("side", QString::number(lado));
-        for (auto it = valores.cbegin(); it != valores.cend(); ++it) {
-            css.replace(QLatin1Char('{') + it.key() + QLatin1Char('}'), it.value());
+    // Proxy style over Fusion: 13x13 surface-filled checkboxes with mark-colored tick (matching
+    // Python/Go/Rust/Zig), centered check-only table cells, and padded sidebar tree items.
+    class EstiloTema final : public QProxyStyle {
+    public:
+        EstiloTema(QStyle* base, bool escuro) : QProxyStyle(base), escuro_(escuro) {}
+
+        int pixelMetric(PixelMetric metric, const QStyleOption* option = nullptr,
+                        const QWidget* widget = nullptr) const override {
+            if (metric == PM_IndicatorWidth || metric == PM_IndicatorHeight) {
+                return ladoCheckPx;
+            }
+            return QProxyStyle::pixelMetric(metric, option, widget);
         }
-        return css;
+
+        QRect subElementRect(SubElement element, const QStyleOption* option,
+                             const QWidget* widget) const override {
+            QRect r = QProxyStyle::subElementRect(element, option, widget);
+            if (element == SE_ItemViewItemCheckIndicator) {
+                if (const auto* vopt = qstyleoption_cast<const QStyleOptionViewItem*>(option);
+                    vopt && vopt->text.isEmpty() && r.isValid()) {
+                    r.moveCenter(vopt->rect.center());
+                }
+            } else if (element == SE_ItemViewItemText && qobject_cast<const QTreeView*>(widget) &&
+                       r.isValid() && r.width() > 2 * paddingItemArvoreX) {
+                r.adjust(paddingItemArvoreX, 0, -paddingItemArvoreX, 0);
+            }
+            return r;
+        }
+
+        void drawPrimitive(PrimitiveElement element, const QStyleOption* option, QPainter* painter,
+                           const QWidget* widget) const override {
+            if ((element == PE_IndicatorCheckBox || element == PE_IndicatorItemViewItemCheck) &&
+                option && painter) {
+                const CoresTema& c = cores(escuro_);
+                const bool habilitado = (option->state & State_Enabled) != 0;
+                const bool marcado = (option->state & State_On) != 0;
+                const QPointF centro = QRectF(option->rect).center();
+                const qreal meio = static_cast<qreal>(ladoCheckPx) / 2.0;
+                const QRectF caixa(centro.x() - meio + 0.5, centro.y() - meio + 0.5,
+                                   ladoCheckPx - 1.0, ladoCheckPx - 1.0);
+
+                const QColor corFundo(
+                    QLatin1StringView(habilitado ? c.surface : c.buttonOff));
+                const QColor corBorda(
+                    QLatin1StringView(habilitado ? c.controlBorder : c.buttonOffBorder));
+
+                painter->save();
+                painter->setRenderHint(QPainter::Antialiasing, true);
+                painter->setPen(QPen(corBorda, 1.0));
+                painter->setBrush(corFundo);
+                painter->drawRoundedRect(caixa, 2.0, 2.0);
+                if (marcado) {
+                    const QColor corTick(QLatin1StringView(habilitado ? c.mark : c.buttonOffText));
+                    QPen caneta(corTick, 1.9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+                    painter->setPen(caneta);
+                    const qreal x = caixa.left();
+                    const qreal y = caixa.top();
+                    const qreal w = caixa.width();
+                    const qreal h = caixa.height();
+                    painter->drawLine(QPointF(x + w * 0.20, y + h * 0.52),
+                                      QPointF(x + w * 0.42, y + h * 0.74));
+                    painter->drawLine(QPointF(x + w * 0.42, y + h * 0.74),
+                                      QPointF(x + w * 0.80, y + h * 0.26));
+                }
+                painter->restore();
+                return;
+            }
+            if (element == PE_IndicatorArrowDown && option && painter) {
+                const CoresTema& c = cores(escuro_);
+                const bool habilitado = (option->state & State_Enabled) != 0;
+                const QPointF ctr = QRectF(option->rect).center();
+                painter->save();
+                painter->setRenderHint(QPainter::Antialiasing, true);
+                QPen caneta(QColor(QLatin1StringView(habilitado ? c.text : c.buttonOffText)), 1.5,
+                            Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+                painter->setPen(caneta);
+                painter->drawLine(QPointF(ctr.x() - 3.5, ctr.y() - 1.5),
+                                  QPointF(ctr.x(), ctr.y() + 2.0));
+                painter->drawLine(QPointF(ctr.x(), ctr.y() + 2.0),
+                                  QPointF(ctr.x() + 3.5, ctr.y() - 1.5));
+                painter->restore();
+                return;
+            }
+            QProxyStyle::drawPrimitive(element, option, painter, widget);
+        }
+
+    private:
+        bool escuro_ = false;
+    };
+
+    // Flat QComboBox with crisp anti-aliased chevron matching Go/Rust/Python (no 3D drop-down box).
+    class ComboLimpo final : public QComboBox {
+    public:
+        using QComboBox::QComboBox;
+
+    protected:
+        void paintEvent(QPaintEvent* evento) override {
+            QComboBox::paintEvent(evento);
+            const bool escuro = palette().color(QPalette::Window).lightness() < 128;
+            const CoresTema& c = cores(escuro);
+            const QColor cor(QLatin1StringView(isEnabled() ? c.text : c.buttonOffText));
+            QPainter p(this);
+            p.setRenderHint(QPainter::Antialiasing, true);
+            p.setPen(QPen(cor, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            const qreal cx = static_cast<qreal>(width()) - 11.0;
+            const qreal cy = static_cast<qreal>(height()) / 2.0;
+            p.drawLine(QPointF(cx - 3.5, cy - 1.5), QPointF(cx, cy + 2.0));
+            p.drawLine(QPointF(cx, cy + 2.0), QPointF(cx + 3.5, cy - 1.5));
+        }
+    };
+
+    // Measures exact column widths from header + loaded cells (matching Python/Go/Rust/Zig)
+    // instead of QTableView::resizeColumnsToContents(), which over-pads by ~20 px per column.
+    inline void ajustarColunasPorTexto(QTableView* grade, int colunaInicial = 0,
+                                       int paddingLado = paddingCelulaGradeX) {
+        const QAbstractItemModel* modelo = grade->model();
+        if (!modelo) {
+            return;
+        }
+        grade->ensurePolished();
+        const int nCols = modelo->columnCount();
+        const int nRows = modelo->rowCount();
+        const QFontMetrics fmDados = grade->fontMetrics();
+        const QFontMetrics fmCab = grade->horizontalHeader()->fontMetrics();
+        const int inset =
+            grade->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, grade) + 1 +
+            paddingLado;
+        const int margemCelula = 2 * inset + 2;
+        const int margemCab = inset + 16;
+        for (int c = colunaInicial; c < nCols; ++c) {
+            const QString titulo =
+                modelo->headerData(c, Qt::Horizontal, Qt::DisplayRole).toString();
+            int maior = fmCab.horizontalAdvance(titulo) + margemCab;
+            for (int r = 0; r < nRows; ++r) {
+                const QString txt = modelo->data(modelo->index(r, c), Qt::DisplayRole).toString();
+                if (!txt.isEmpty()) {
+                    maior = std::max(maior, fmDados.horizontalAdvance(txt) + margemCelula);
+                }
+            }
+            grade->setColumnWidth(c, std::min(maior, larguraMaxColuna));
+        }
     }
 
-    inline void aplicar(QApplication& app, bool escuro) {
-        QFont fonte(QString::fromLatin1(familiaFonte));
-        fonte.setPointSizeF(fonteTexto);
-        app.setFont(fonte);
-        // Native style stays underneath (as Python); the palette replaces the Windows colors.
-        app.setPalette(paleta(escuro));
-        app.setStyleSheet(folha(escuro));
+    inline bool aplicar(QApplication& app, Modo modo) {
+        const bool escuro = resolverEscuro(modo);
+        QFont fonteApp = app.font();
+        fonteApp.setPointSizeF(10.5);
+        app.setFont(fonteApp);
+        if (QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
+            app.setStyle(new EstiloTema(fusion, escuro));
+        }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+        if (modo == Modo::Claro) {
+            QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Light);
+        } else if (modo == Modo::Escuro) {
+            QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
+        }
+#endif
+        app.setPalette(construirPaleta(escuro));
+        const CoresTema& c = cores(escuro);
+        const QString bg = QString::fromLatin1(c.bg);
+        const QString surface = QString::fromLatin1(c.surface);
+        const QString border = QString::fromLatin1(c.border);
+        const QString ctrlBorder = QString::fromLatin1(c.controlBorder);
+        const QString text = QString::fromLatin1(c.text);
+        const QString muted = QString::fromLatin1(c.muted);
+        const QString accent = QString::fromLatin1(c.accent);
+        const QString accentText = QString::fromLatin1(c.accentText);
+        const QString mark = QString::fromLatin1(c.mark);
+        const QString line = QString::fromLatin1(c.line);
+        const QString list = QString::fromLatin1(c.list);
+        const QString rowAlt = QString::fromLatin1(c.rowAlt);
+        const QString rowHover = QString::fromLatin1(c.rowHover);
+        const QString scroll = QString::fromLatin1(c.scroll);
+        const QString btnOff = QString::fromLatin1(c.buttonOff);
+        const QString btnOffText = QString::fromLatin1(c.buttonOffText);
+        const QString btnOffBorder = QString::fromLatin1(c.buttonOffBorder);
+
+        QString css;
+        css += QStringLiteral(
+                   "QWidget { font-size: 10.5pt; }"
+                   "QMenuBar { background: %1; border-bottom: 1px solid %2; padding: 2px 8px; spacing: 2px; }"
+                   "QMenuBar::item { background: transparent; padding: 4px 10px; border-radius: 4px; }"
+                   "QMenuBar::item:selected, QMenuBar::item:pressed { background: %3; }"
+                   "QMenu { background: %1; color: %4; border: 1px solid %2; padding: 4px; border-radius: 4px; }"
+                   "QMenu::item { padding: 4px 12px; border-radius: 4px; }"
+                   "QMenu::item:selected { background: %3; }"
+                   "QMenu::separator { height: 1px; background: %2; margin: 4px 0; }"
+                   "QFrame#barraTopo { background: %5; border-bottom: 1px solid %2; }")
+                   .arg(surface, border, rowHover, text, bg);
+
+        css += QStringLiteral(
+                   "QPushButton { background: %1; color: %2; border: 1px solid %3; border-radius: 4px; padding: 2px 10px; }"
+                   "QPushButton:hover { border-color: %4; }"
+                   "QPushButton:pressed { background: %5; }"
+                   "QPushButton:disabled { background: %6; color: %7; border-color: %8; }"
+                   "QCheckBox:disabled { color: %7; }"
+                   "QComboBox { background: %1; color: %2; border: 1px solid %3; border-radius: 4px; padding: 2px 22px 2px 8px; }"
+                   "QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: top right; width: 20px; border: none; background: transparent; }"
+                   "QComboBox::down-arrow { image: none; }"
+                   "QComboBox:disabled { background: %6; color: %7; border-color: %8; }"
+                   "QLineEdit, QPlainTextEdit { background: %1; color: %2; border: 1px solid %3; border-radius: 4px; padding: 3px 10px; selection-background-color: %9; selection-color: %10; }"
+                   "QLineEdit:focus, QPlainTextEdit:focus { border-color: %4; }")
+                   .arg(surface, text, ctrlBorder, mark, rowHover, btnOff, btnOffText,
+                        btnOffBorder, accent, accentText);
+
+        css += QStringLiteral(
+                   "QTabWidget::pane { border: none; border-top: 1px solid %1; }"
+                   "QTabBar { background: transparent; }"
+                   "QTabBar::tab { font-size: 11.25pt; background: transparent; color: %2; border: none; border-bottom: 2px solid transparent; padding: 4px 12px 6px; margin-right: 4px; }"
+                   "QTabBar::tab:selected { border-bottom-color: %3; }")
+                   .arg(border, text, mark);
+
+        css += QStringLiteral(
+                   "QTreeView, QTableView, QListWidget { background: %1; alternate-background-color: %2; border: 1px solid %3; border-radius: 4px; gridline-color: %4; selection-background-color: %5; selection-color: %6; }"
+                   "QTreeView::item { padding: 4px 2px; border-bottom: 1px solid %4; border-right: 1px solid %4; }"
+                   "QListWidget::item { padding: 3px 10px; }"
+                   "QTreeView::item:selected, QTableView::item:selected, QListWidget::item:selected { background: %5; color: %6; }"
+                   "QTableView::item { padding: 0 5px; }"
+                   "QHeaderView::section { background: %7; color: %8; border: none; border-right: 1px solid %4; border-bottom: 2px solid %3; padding: 3px 8px; font-weight: normal; }"
+                   "QHeaderView::section:vertical { border-bottom: 1px solid %4; padding: 0 6px; font-size: 9.75pt; }"
+                   "QTableCornerButton::section { background: %7; border: none; border-right: 1px solid %4; border-bottom: 2px solid %3; }")
+                   .arg(list, rowAlt, border, line, accent, accentText, surface, text);
+
+        css += QStringLiteral(
+                   "QFrame#barraStatus { background: %1; border: 1px solid %2; border-radius: 4px; }"
+                   "QFrame#barraStatus QLabel { color: %3; }"
+                   "QScrollBar:horizontal { height: 5px; background: transparent; }"
+                   "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }"
+                   "QScrollBar::handle:horizontal { background: %4; min-width: 24px; margin: 2px 0 1px 0; }"
+                   "QScrollBar::handle:horizontal:disabled { background: transparent; }"
+                   "QScrollBar:vertical { width: 12px; background: transparent; }"
+                   "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
+                   "QScrollBar::handle:vertical { background: %4; min-height: 24px; margin: 0 1px 0 9px; }")
+                   .arg(surface, border, muted, scroll);
+
+        app.setStyleSheet(css);
+        return escuro;
     }
 
 } // namespace mdb2sql::tema

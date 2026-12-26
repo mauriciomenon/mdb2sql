@@ -652,8 +652,8 @@ def test_terms_label_and_background_text(window: MainWindow) -> None:
     assert (max(before) - min(before) <= 1, min(before) >= 80, max(grown) - min(grown) <= 1, sum(grown) >= 85, window.terms_results.height()) == (True, True, True, True, 80)
 
 
-def test_advanced_search_layout(qtbot, window: MainWindow) -> None:
-    # BRIEF 22 (mockup v8): "N linhas de entrada" | Limpar Pesquisar; linha tenue; resumo, lista + grade, mostrando;
+def test_advanced_search_layout(real_font, qtbot, window: MainWindow) -> None:
+    # BRIEF 22 (mockup v8): "N linhas de entrada" | Nova pesquisa/No resultado Limpar Voltar Pesquisar; linha tenue;
     # Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; nao encontrados e Copiar embaixo a direita.
     # Sem seletores na aba, sem moldura; todos os botoes do mesmo tamanho; em destaque Pesquisar, Salvar e Copiar
     from PyQt6.QtWidgets import QPushButton, QScrollArea, QToolButton
@@ -671,8 +671,9 @@ def test_advanced_search_layout(qtbot, window: MainWindow) -> None:
         return widget.mapTo(page, widget.rect().topLeft())
 
     assert window.terms_count.text() == "3 input lines · Exact · All tables"
-    top = [window.terms_count, window.terms_clear_button, window.terms_run_button]
-    assert [w.text() for w in top[1:]] == ["Clear", "Search"]
+    top = [window.terms_count, *window.terms_target_buttons, window.terms_clear_button,
+           window.terms_back_button, window.terms_run_button]
+    assert [w.text() for w in top[1:]] == ["New search", "In results", "Clear", "Back", "Search"]
     assert [pos(w).x() for w in top] == sorted(pos(w).x() for w in top)
     assert len({w.mapTo(page, w.rect().center()).y() // 8 for w in top}) == 1
     actions = [window.terms_prefs_button, window.terms_export_button, window.terms_copy_rows_button, window.terms_save_button]
@@ -683,11 +684,12 @@ def test_advanced_search_layout(qtbot, window: MainWindow) -> None:
              window.not_found_edit, window.not_found_copy]
     assert [pos(w).y() for w in order] == sorted(pos(w).y() for w in order)
     assert pos(window.not_found_copy).x() > pos(window.not_found_edit).x() + window.not_found_edit.width() // 2
-    assert [b for b in page.findChildren(QToolButton) if b.isVisible()] == [*window.match_buttons, window.terms_help_button]  # pedido 102: so Exato | Contem e o ?
+    assert [b for b in page.findChildren(QToolButton) if b.isVisible()] == [
+        *window.match_buttons, window.terms_help_button, *window.terms_target_buttons]
     assert type(window.terms_summary.parentWidget()) is QWidget  # sem moldura em volta do resultado
     assert len([line for line in page.findChildren(FaintLine) if line.isVisible()]) == 2
     buttons = [b for b in page.findChildren(QPushButton) if b.isVisible()] + [window.open_button, window.export_button]
-    assert len(buttons) == 9 and len({(b.width(), b.height()) for b in buttons}) == 1
+    assert len(buttons) == 10 and len({(b.width(), b.height()) for b in buttons}) == 1
     assert {b for b in buttons if b.property("main")} == {window.terms_run_button, window.terms_save_button,
                                                          window.not_found_copy}
     assert not any(b.isEnabled() for b in (*actions[1:], window.not_found_copy))  # sem resultado
@@ -3216,3 +3218,152 @@ def test_terms_are_parsed_once_per_text_and_preferences(qtbot, window: MainWindo
     window.terms_ignore = {**window.terms_ignore, "ignore_blank": False}
     window.terms_edit.setPlainText("a\n\nb")
     assert window._terms() == (["a", "", "b"], 0)
+
+
+def test_advanced_search_filter_on_filter_steps_back_edit_and_remove(real_font, qtbot, tmp_path: Path) -> None:
+    import duckdb
+    from PyQt6.QtCore import QEvent, QPoint
+    from PyQt6.QtGui import QHelpEvent
+    from PyQt6.QtTest import QTest
+
+    from ui import theme
+
+    db_file = tmp_path / "steps.duckdb"
+    with duckdb.connect(str(db_file)) as conn:
+        conn.execute("CREATE TABLE pts (RTUNO INT, PNTNO INT, SUBNAM VARCHAR, PNTNAM VARCHAR)")
+        conn.executemany("INSERT INTO pts VALUES (?, ?, ?, ?)", [
+            (50, 238, "U9A", " GENERADOR CGS "),
+            (50, 242, "U9A", "turbina cgi"),
+            (52, 8, "u9a", None),
+        ])
+        conn.execute("CREATE TABLE other (txt VARCHAR)")
+        conn.execute("INSERT INTO other VALUES ('turbina CGI')")
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.resize(1280, 800)
+    win.show()
+    win.open_database(db_file)
+    qtbot.waitUntil(lambda: win._opening is None and win.manager is not None, timeout=30000)
+    win.tabs.setCurrentWidget(win.terms_page)
+    assert not win.terms_target_actions["results"].isEnabled() and not win.terms_back_button.isEnabled()
+
+    # Etapa 1 (Nova pesquisa, Exato)
+    win.terms_edit.setPlainText("U9A\nturbina cgi\nMISSING_1")
+    win.terms_run_button.click()
+    qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and win.terms_model.rowCount() > 0, timeout=30000)
+    assert [win.terms_found.item(i).text() for i in range(win.terms_found.count())] == ["other (1)", "pts (3)"]
+    assert win.not_found_edit.toPlainText() == "MISSING_1"
+    assert win.terms_target_actions["results"].isEnabled() and not win.terms_steps_bar.isVisible()
+
+    # No resultado: a etapa 1 vira faixa compacta no topo interno da caixa e limpa a area de digitacao
+    win.terms_target_buttons[1].click()
+    QApplication.processEvents()
+    assert win.terms_steps_bar.isVisible() and win.terms_edit.toPlainText() == ""
+    assert win.terms_steps_bar.step_label(0, win.terms_steps[0]) == "1. U9A, turbina cgi (+1 term) · Exact"
+    assert "MISSING_1" in win.terms_steps_bar.step_tooltip(0, win.terms_steps[0])
+    # dica no hover e pintura nos dois temas sem falha
+    QApplication.sendEvent(win.terms_steps_bar, QHelpEvent(QEvent.Type.ToolTip, QPoint(20, 12), QPoint(100, 100)))
+    for dark in (False, True):
+        theme.apply(dark)
+        assert not win.terms_steps_bar.grab().isNull()
+    theme.apply(False)
+
+    # Etapa 2 (No resultado, Contem)
+    win.match_actions["contains"].setChecked(True)
+    win.terms_edit.setPlainText("cgi\nMISSING_2")
+    win.terms_run_button.click()
+    qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and len(win.terms_steps) == 2, timeout=30000)
+    assert [win.terms_found.item(i).text() for i in range(win.terms_found.count())] == ["other (1)", "pts (1)"]
+    assert "Exact → Contains" in win.terms_summary.text()
+    assert win.not_found_edit.toPlainText() == "MISSING_1\nMISSING_2"
+
+    # Etapa 3 (No resultado, Exato): filtra so "50" -> fica so pts (1), linha PNTNO=242
+    win.match_actions["whole"].setChecked(True)
+    win.terms_edit.setPlainText("50\nMISSING_3")
+    win.terms_run_button.click()
+    qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and len(win.terms_steps) == 3, timeout=30000)
+    assert [win.terms_found.item(i).text() for i in range(win.terms_found.count())] == ["pts (1)"]
+    assert win.not_found_edit.toPlainText() == "MISSING_1\nMISSING_2\nMISSING_3"
+
+    # Clique no × da etapa do meio (indice 1): MISSING_2 sai na hora e reaplica [etapa 1, etapa 3] -> pts (2)
+    close_center = win.terms_steps_bar._close_rect(1).center()
+    QTest.mouseClick(win.terms_steps_bar, Qt.MouseButton.LeftButton, pos=close_center)
+    qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and len(win.terms_steps) == 2, timeout=30000)
+    assert [win.terms_found.item(i).text() for i in range(win.terms_found.count())] == ["pts (2)"]
+    assert win.not_found_edit.toPlainText() == "MISSING_1\nMISSING_3"
+
+    # Voltar: desfaz a ultima etapa e devolve o resultado e os termos da etapa 1
+    win.terms_back_button.click()
+    qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and len(win.terms_steps) == 1, timeout=30000)
+    assert win.terms_target_actions["new"].isChecked()
+    assert win.terms_edit.toPlainText() == "U9A\nturbina cgi\nMISSING_1"
+    assert [win.terms_found.item(i).text() for i in range(win.terms_found.count())] == ["other (1)", "pts (3)"]
+    assert win.not_found_edit.toPlainText() == "MISSING_1"
+
+    # Clique no corpo da faixa para editar a etapa
+    win.terms_target_buttons[1].click()
+    QTest.mouseClick(win.terms_steps_bar, Qt.MouseButton.LeftButton, pos=QPoint(18, 12))
+    QApplication.processEvents()
+    assert win.terms_result is None and win.terms_edit.toPlainText() == "U9A\nturbina cgi\nMISSING_1"
+    win.close()
+
+
+def test_advanced_search_independent_marks_and_confirmations(real_font, qtbot, monkeypatch, window: MainWindow, tmp_path: Path) -> None:
+    assert not window.terms_results.childrenCollapsible()
+
+    # Marca na aba Dados nao vaza para a Pesquisa Avancada e vice-versa
+    _select_table(qtbot, window, "people")
+    qtbot.waitUntil(lambda: window._busy == 0 and window.table_model.rowCount() == 3, timeout=30000)
+    window.data_table.selectRow(0)
+    window.mark_action.trigger()
+    assert len(window.marks.get("people", set())) == 1 and window.terms_marks == {}
+
+    window.tabs.setCurrentWidget(window.terms_page)
+    window.match_actions["contains"].setChecked(True)
+    window.terms_edit.setPlainText("a")  # Ana e carla em people
+    window.terms_run_button.click()
+    qtbot.waitUntil(lambda: window._job is None and window._busy == 0 and window.terms_model.rowCount() == 2, timeout=30000)
+    assert window.terms_marks == {"people": set()} and not window.terms_only_marked_box.isVisible()
+
+    # Marca 1 linha na Pesquisa Avancada (Espaco / terms_mark_action)
+    window.terms_table.selectRow(1)  # carla
+    window.terms_mark_action.trigger()
+    assert len(window.terms_marks["people"]) == 1 and len(window.marks["people"]) == 1
+    assert "1 marked" in window.terms_info.text() and window.terms_only_marked_box.isVisible()
+
+    # "So as marcadas" da Pesquisa Avancada filtra so a grade dela
+    window.terms_only_marked_box.setChecked(True)
+    qtbot.waitUntil(lambda: window._busy == 0 and window.terms_model.rowCount() == 1, timeout=30000)
+    assert window.terms_proxy.index(0, 1).data() == "carla"
+    window.terms_only_marked_box.setChecked(False)
+    qtbot.waitUntil(lambda: window._busy == 0 and window.terms_model.rowCount() == 2, timeout=30000)
+
+    # Confirmacao ao Copiar Dados com linhas marcadas: Cancelar nao copia; "So a linha marcada" copia so carla
+    clipboard = QApplication.clipboard()
+    clipboard.setText("keep")
+    asked: list[tuple[str, str, int]] = []
+    monkeypatch.setattr(window, "ask_terms_marked", lambda t, a, c: (asked.append((t, a, c)), None)[1])
+    window.copy_term_hits()
+    assert asked == [("action.copy", "terms.ask_copy", 1)] and clipboard.text() == "keep"
+
+    monkeypatch.setattr(window, "ask_terms_marked", lambda _t, _a, _c: True)
+    window.copy_term_hits()
+    qtbot.waitUntil(lambda: "carla" in clipboard.text(), timeout=30000)
+    assert clipboard.text() == "id\tname\tscore\n10\tcarla\t7.25"
+
+    # Confirmacao ao Salvar / Exportar relatorio com linhas marcadas
+    out_xlsx = tmp_path / "only_marked.xlsx"
+    monkeypatch.setattr(window, "_ask_save_path", lambda *_a, **_k: out_xlsx)
+    window.export_terms_as(".xlsx")
+    qtbot.waitUntil(lambda: window._job is None and out_xlsx.exists(), timeout=30000)
+    import openpyxl
+
+    book = openpyxl.load_workbook(out_xlsx, read_only=True)
+    assert list(book["people"].values) == [("id", "name", "score"), (10, "carla", 7.25)]
+    book.close()
+
+    # Desmarcar na Pesquisa Avancada nao mexe nas marcas da aba Dados
+    window.unmark_all_terms()
+    assert window.terms_marks["people"] == set() and len(window.marks["people"]) == 1
+
