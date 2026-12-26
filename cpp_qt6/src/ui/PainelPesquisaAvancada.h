@@ -18,6 +18,8 @@
 class QButtonGroup;
 class QCheckBox;
 class QComboBox;
+class QFocusEvent;
+class QKeyEvent;
 class QLabel;
 class QListWidget;
 class QMouseEvent;
@@ -58,13 +60,18 @@ namespace mdb2sql {
         void mousePressEvent(QMouseEvent* evento) override;
         void leaveEvent(QEvent* evento) override;
         void wheelEvent(QWheelEvent* evento) override;
+        void keyPressEvent(QKeyEvent* evento) override;
+        void focusInEvent(QFocusEvent* evento) override;
+        void focusOutEvent(QFocusEvent* evento) override;
 
     private:
         [[nodiscard]] QPair<int, bool> localizarAlvo(const QPoint& pos) const;
+        void garantirLinhaVisivel(int linha);
 
         QList<EtapaPesquisaTermos> etapas_;
         int rolagemY_ = 0;
         int linhaHover_ = -1;
+        int linhaFoco_ = -1;
         bool hoverRemover_ = false;
     };
 
@@ -78,8 +85,12 @@ namespace mdb2sql {
         void definirEtapas(const QList<EtapaPesquisaTermos>& etapas);
         [[nodiscard]] BarraEtapasTermos* barraEtapas() const;
 
+    signals:
+        void pesquisaEnterSolicitada();
+
     protected:
         void resizeEvent(QResizeEvent* evento) override;
+        void keyPressEvent(QKeyEvent* evento) override;
 
     private:
         void atualizarGeometriaBarra();
@@ -114,10 +125,12 @@ namespace mdb2sql {
         [[nodiscard]] int totalLinhasMarcadas() const;
         [[nodiscard]] QSet<qint64> marcasDaTabela(const QString& tabela) const;
         [[nodiscard]] PaginaDados paginaMarcadasPreferencial() const;
+        [[nodiscard]] QList<QPair<QString, PaginaDados>> paginasMarcadasTodas() const;
 
         [[nodiscard]] EscolhaMarcadas perguntarEscopoMarcadas(const QString& titulo,
                                                               const QString& textoMarcadas,
-                                                              const QString& textoCompleto);
+                                                              const QString& textoCompleto,
+                                                              int qtdMarcadasExibida = -1);
 
         // Test hook to bypass modal QMessageBox during automated tests.
         void definirEscolhaMarcadasParaTeste(std::optional<EscolhaMarcadas> escolha);
@@ -135,10 +148,10 @@ namespace mdb2sql {
     signals:
         void etapasPesquisaSolicitada(const QList<mdb2sql::EtapaPesquisaTermos>& etapas,
                                       const QString& tabelaRestrita);
-        void pesquisaSolicitada(const QString& texto, const mdb2sql::OpcoesTermos& opcoes,
-                                const QString& tabelaRestrita);
         void pesquisaCancelada();
         void exportacaoCsvSolicitada(const mdb2sql::PaginaDados& pagina);
+        void exportacaoMultiplasPaginasSolicitada(
+            const QList<QPair<QString, mdb2sql::PaginaDados>>& abas);
         void disponibilidadePesquisaAlterada(bool disponivel);
 
     protected:

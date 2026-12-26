@@ -301,13 +301,16 @@ namespace mdb2sql {
 
         QSet<QString> vistosAtivos;
         int limitePorTabela = kLimiteLinhasTermosPadrao;
+        bool limiteDefinido = false;
         for (const EtapaPesquisaTermos& etapa : etapas) {
             EtapaCompilada comp = compilarEtapa(etapa);
             res.repetidos += comp.lista.repetidos;
             if (comp.lista.termosOriginais.isEmpty()) {
                 continue;
             }
-            limitePorTabela = std::max(1, etapa.opcoes.limiteLinhasPorTabela);
+            const int limEtapa = std::max(1, etapa.opcoes.limiteLinhasPorTabela);
+            limitePorTabela = limiteDefinido ? std::min(limitePorTabela, limEtapa) : limEtapa;
+            limiteDefinido = true;
             res.etapas.append(etapa);
             for (qsizetype i = 0; i < comp.lista.termosOriginais.size(); ++i) {
                 const QString& orig = comp.lista.termosOriginais.at(i);
@@ -384,8 +387,8 @@ namespace mdb2sql {
 
                 if (sobreviveu) {
                     ++hitTabela.linhasEncontradas;
-                    hitTabela.chavesEncontradas.insert(lidas);
                     if (static_cast<int>(hitTabela.pagina.linhas.size()) < limitePorTabela) {
+                        hitTabela.chavesEncontradas.insert(lidas);
                         hitTabela.pagina.linhas.append(std::move(valores));
                         hitTabela.pagina.chavesLinhas.append(lidas);
                     } else {

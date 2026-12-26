@@ -81,9 +81,10 @@ private slots:
         QCOMPARE(tipo("Byte"), QStringLiteral("INTEGER"));
         QCOMPARE(tipo("Boolean"), QStringLiteral("INTEGER"));
         QCOMPARE(tipo("Double"), QStringLiteral("REAL"));
-        QCOMPARE(tipo("Currency"), QStringLiteral("REAL"));
+        QCOMPARE(tipo("Currency"), QStringLiteral("TEXT"));
         QCOMPARE(tipo("Numeric (10, 0)"), QStringLiteral("INTEGER"));
-        QCOMPARE(tipo("Numeric (10, 2)"), QStringLiteral("REAL"));
+        QCOMPARE(tipo("Numeric (10, 2)"), QStringLiteral("TEXT"));
+        QCOMPARE(tipo("Decimal (19, 4)"), QStringLiteral("TEXT"));
         QCOMPARE(tipo("DateTime"), QStringLiteral("TIMESTAMP"));
         QCOMPARE(tipo("OLE (255)"), QStringLiteral("BLOB"));
         QCOMPARE(tipo("Text (50)"), QStringLiteral("TEXT"));
@@ -113,7 +114,7 @@ private slots:
         QCOMPARE(tabelas.at(0).colunas.at(1).nome, QStringLiteral("Descrição"));
         QCOMPARE(tabelas.at(0).colunas.at(1).tipoSqlite, QStringLiteral("TEXT"));
         QCOMPARE(tabelas.at(1).nome, QStringLiteral("Vazia"));
-        QCOMPARE(tabelas.at(1).colunas.at(0).tipoSqlite, QStringLiteral("REAL"));
+        QCOMPARE(tabelas.at(1).colunas.at(0).tipoSqlite, QStringLiteral("TEXT"));
     }
 
     void parserCsvMdbMultilinhaENullVsVazioEBlob() {
@@ -149,6 +150,25 @@ private slots:
         QCOMPARE(cel(3, 1, "TEXT").toString(), QStringLiteral("diz \"oi\""));
         QVERIFY(!cel(3, 2, "BLOB").isValid());
         QCOMPARE(cel(3, 3, "REAL").toDouble(), -7.0);
+
+        // Lone CR line endings must not add a spurious empty trailing row.
+        const QList<QList<mdb2sql::CampoCsvMdb>> crLinhas =
+            mdb2sql::parsearCsvMdb(QByteArray("id\r1\r"));
+        QCOMPARE(crLinhas.size(), 2);
+        QCOMPARE(crLinhas.at(1).at(0).texto, QStringLiteral("1"));
+
+        // Unquoted sentinel \x01NULL\x01 becomes NULL; quoted literal sentinel stays text;
+        // Linux mdbtools invalid date 1900-01-00 becomes NULL.
+        QVERIFY(!mdb2sql::converterCelulaMdb({QStringLiteral("\x01NULL\x01"), false},
+                                             QStringLiteral("TEXT"))
+                     .isValid());
+        QCOMPARE(mdb2sql::converterCelulaMdb({QStringLiteral("\x01NULL\x01"), true},
+                                             QStringLiteral("TEXT"))
+                     .toString(),
+                 QStringLiteral("\x01NULL\x01"));
+        QVERIFY(!mdb2sql::converterCelulaMdb({QStringLiteral("1900-01-00 00:00:00"), true},
+                                             QStringLiteral("TIMESTAMP"))
+                     .isValid());
 
         // What SQLite really stores after binding (null QString would silently become NULL).
         const QStringList tipos =
@@ -208,8 +228,8 @@ private slots:
         const QVariantList& r1 = tipos->linhas.at(0);
         QCOMPARE(r1.at(0).toString(), QStringLiteral("integer"));
         QCOMPARE(r1.at(1).toString(), QStringLiteral("text"));
-        QCOMPARE(r1.at(2).toString(), QStringLiteral("real"));
-        QCOMPARE(r1.at(3).toString(), QStringLiteral("real"));
+        QCOMPARE(r1.at(2).toString(), QStringLiteral("text"));
+        QCOMPARE(r1.at(3).toString(), QStringLiteral("text"));
         QCOMPARE(r1.at(4).toString(), QStringLiteral("real"));
         QCOMPARE(r1.at(5).toString(), QStringLiteral("2026-07-14 10:30:00"));
         QCOMPARE(r1.at(6).toString(), QStringLiteral("integer"));
@@ -329,6 +349,15 @@ private slots:
         const QString copia = dir.filePath(QStringLiteral("copia.sqlite"));
         QVERIFY2(mdb2sql::salvarCopiaSqlite(origem, copia, &erro), qPrintable(erro));
         QCOMPARE(lerArquivo(copia), lerArquivo(origem));
+
+        // Pre-cancelled token must abort salvarCopiaSqlite without creating destination.
+        const QString copiaCancel = dir.filePath(QStringLiteral("copia_cancel.sqlite"));
+        mdb2sql::TokenCancelamento tokCancel = mdb2sql::TokenCancelamento::criar();
+        tokCancel.cancelar();
+        erro.clear();
+        QVERIFY(!mdb2sql::salvarCopiaSqlite(origem, copiaCancel, tokCancel, &erro));
+        QVERIFY(!erro.isEmpty());
+        QVERIFY(!QFileInfo::exists(copiaCancel));
         erro.clear();
         QVERIFY(!mdb2sql::salvarCopiaSqlite(origem, origem, &erro));
         QVERIFY(!erro.isEmpty());

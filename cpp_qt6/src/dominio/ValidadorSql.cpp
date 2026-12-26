@@ -248,14 +248,88 @@ namespace mdb2sql {
             return proibidos;
         }
 
+        bool ehListaColunasCte(const QList<TokenSql>& tokens, qsizetype idxAbre) {
+            // In `WITH cte(col1, col2) AS (...)`, '(' is preceded by CTE name (non-symbol, not AS/MATERIALIZED)
+            // and its matching ')' is immediately followed by `AS`.
+            if (idxAbre <= 0 || tokens.at(idxAbre - 1).simbolo) {
+                return false;
+            }
+            const QString& antes = tokens.at(idxAbre - 1).texto;
+            if (antes == QStringLiteral("AS") || antes == QStringLiteral("MATERIALIZED")) {
+                return false;
+            }
+            int d = 0;
+            for (qsizetype j = idxAbre; j < tokens.size(); ++j) {
+                const TokenSql& t = tokens.at(j);
+                if (t.simbolo) {
+                    if (t.texto == QStringLiteral("(")) {
+                        ++d;
+                    } else if (t.texto == QStringLiteral(")")) {
+                        --d;
+                        if (d == 0) {
+                            return j + 1 < tokens.size() && !tokens.at(j + 1).simbolo &&
+                                   !tokens.at(j + 1).citado &&
+                                   tokens.at(j + 1).texto == QStringLiteral("AS");
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
         bool validarWith(const QList<TokenSql>& tokens, qsizetype inicio, QString* motivo) {
             const auto& proibidos = verbosEscrita();
+            int prof = 0;
+            int profListaColunas = -1;
+            QList<int> profsWith = {0};
             for (qsizetype i = inicio; i < tokens.size(); ++i) {
                 const TokenSql& tok = tokens.at(i);
-                if (tok.simbolo || tok.citado || !proibidos.contains(tok.texto)) {
+                if (tok.simbolo) {
+                    if (tok.texto == QStringLiteral("(")) {
+                        if (profListaColunas < 0 && ehListaColunasCte(tokens, i)) {
+                            profListaColunas = prof + 1;
+                        }
+                        ++prof;
+                    } else if (tok.texto == QStringLiteral(")") && prof > 0) {
+                        if (prof == profListaColunas) {
+                            profListaColunas = -1;
+                        }
+                        while (!profsWith.isEmpty() && profsWith.last() == prof) {
+                            profsWith.removeLast();
+                        }
+                        --prof;
+                    }
                     continue;
                 }
-                // Allow read-only scalar REPLACE(...) calls inside CTEs.
+                if (profListaColunas >= 0) {
+                    continue;
+                }
+                if (!tok.citado && tok.texto == QStringLiteral("WITH") && i > inicio) {
+                    if (profsWith.isEmpty() || profsWith.last() != prof) {
+                        profsWith.append(prof);
+                    }
+                }
+                if (tok.citado || !proibidos.contains(tok.texto)) {
+                    continue;
+                }
+                // Reject write verbs at statement start, right after '(' or ';', or right after ')'
+                // at any depth currently belonging to a WITH clause (catches nested writable CTEs).
+                bool posicaoComando = (i == inicio);
+                if (!posicaoComando && i > 0) {
+                    const TokenSql& ant = tokens.at(i - 1);
+                    const bool fechaCte =
+                        ant.simbolo && ant.texto == QStringLiteral(")") &&
+                        !profsWith.isEmpty() && profsWith.last() == prof;
+                    if ((ant.simbolo &&
+                         (ant.texto == QStringLiteral("(") || ant.texto == QStringLiteral(";"))) ||
+                        fechaCte) {
+                        posicaoComando = true;
+                    }
+                }
+                if (!posicaoComando) {
+                    continue;
+                }
+                // Allow read-only scalar REPLACE(...) calls inside expressions.
                 const bool chamadaFuncao = (i + 1 < tokens.size() && tokens.at(i + 1).simbolo &&
                                             tokens.at(i + 1).texto == QStringLiteral("("));
                 if (tok.texto == QStringLiteral("REPLACE") && chamadaFuncao) {

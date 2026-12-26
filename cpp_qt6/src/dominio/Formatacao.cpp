@@ -56,7 +56,7 @@ namespace mdb2sql {
             if (std::isfinite(d) && std::floor(d) == d && std::abs(d) < 1e15) {
                 return QString::number(static_cast<qint64>(d));
             }
-            return QString::number(d, 'g', 15);
+            return QLocale::c().toString(d, 'g', QLocale::FloatingPointShortest);
         }
         return valor.toString();
     }

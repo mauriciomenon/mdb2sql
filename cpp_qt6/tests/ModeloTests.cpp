@@ -57,6 +57,19 @@ private slots:
         // TSV escaping
         QCOMPARE(modelo.linhaComoTsv(1), QStringLiteral("7\t\"a\tb\nc\"\t"));
 
+        // Tooltip must return plain text (never literal HTML entities like &amp; / &lt;),
+        // and IEEE-754 doubles keep exact shortest round-trip precision (>15 digits).
+        mdb2sql::PaginaDados pagTip;
+        pagTip.tabela = QStringLiteral("T2");
+        pagTip.colunas = {QStringLiteral("txt"), QStringLiteral("dbl")};
+        pagTip.ehNumerica = {false, true};
+        pagTip.linhas = {{QStringLiteral("A & <B> \"C\""), 1.0000000000000002}};
+        modelo.definirPagina(pagTip);
+        QCOMPARE(modelo.data(modelo.index(0, 0), Qt::ToolTipRole).toString(),
+                 QStringLiteral("A & <B> \"C\""));
+        QCOMPARE(modelo.data(modelo.index(0, 1), Qt::DisplayRole).toString(),
+                 QStringLiteral("1.0000000000000002"));
+
         modelo.limpar();
         QCOMPARE(modelo.rowCount(), 0);
         QCOMPARE(modelo.columnCount(), 0);
