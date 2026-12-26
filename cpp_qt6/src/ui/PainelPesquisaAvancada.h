@@ -104,6 +104,7 @@ namespace mdb2sql {
         void definirBancoAberto(bool aberto);
         void definirTabelaAtual(const QString& tabela);
         void aplicarResultado(const ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
+        void executarPesquisa();
         void limpar();
 
         [[nodiscard]] bool temLinhasMarcadas() const;

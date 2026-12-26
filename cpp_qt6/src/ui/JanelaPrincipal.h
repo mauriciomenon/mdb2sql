@@ -8,12 +8,14 @@
 #include <QMainWindow>
 
 class QAction;
+class QActionGroup;
 class QCloseEvent;
 class QComboBox;
 class QDragEnterEvent;
 class QDropEvent;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QModelIndex;
 class QPlainTextEdit;
 class QPushButton;
@@ -21,6 +23,7 @@ class QSortFilterProxyModel;
 class QTabWidget;
 class QTableView;
 class QTimer;
+class QToolButton;
 class QTreeView;
 class QWidget;
 
@@ -37,6 +40,7 @@ namespace mdb2sql {
         explicit JanelaPrincipal(bool temaEscuroInicial, QWidget* pai = nullptr);
 
         void abrirBanco(const QString& caminho);
+        QMenu* createPopupMenu() override { return nullptr; }
 
     protected:
         void closeEvent(QCloseEvent* evento) override;
@@ -68,12 +72,20 @@ namespace mdb2sql {
         void exportarBancoDuckDbMenu();
         void exportarBancoPastaCsvMenu();
         void exportarTermosCsv(const PaginaDados& pagina);
+        [[nodiscard]] bool obterSelecaoGradeAtiva(const ModeloPaginaTabela** modelo,
+                                                  QModelIndex* indice) const;
+        void copiarCelulaAtiva() const;
+        void copiarLinhaAtiva(bool comCabecalho) const;
+        void focarBuscaDados();
+        void limparFiltrosAtivos();
+        void mostrarSobre();
         [[nodiscard]] bool confirmarMarcadasPesquisaAvancada(const QString& titulo,
                                                              const QString& rotuloCompleto);
         [[nodiscard]] bool confirmarDescarteConversao(AcaoAposSalvar acao,
                                                       const QString& caminhoAlvo = {});
         [[nodiscard]] ConsultaPagina montarConsultaAtual() const;
         void alternarTema(bool escuro);
+        void definirVisibilidadeLog(bool visivel);
 
         void aoProgressoConversao(int atual, int total, const QString& tabela);
         void aoProgressoExportacao(int atual, int total, const QString& item);
@@ -123,7 +135,7 @@ namespace mdb2sql {
 
         QLineEdit* caminho_ = nullptr;
         QPushButton* botaoAbrir_ = nullptr;
-        QPushButton* botaoReabrir_ = nullptr;
+        QPushButton* botaoExportar_ = nullptr;
         QLineEdit* filtroTabelas_ = nullptr;
         QTreeView* listaTabelas_ = nullptr;
         ModeloListaTabelas* modeloTabelas_ = nullptr;
@@ -154,14 +166,21 @@ namespace mdb2sql {
         PainelPesquisaAvancada* painelTermos_ = nullptr;
         PainelLog* painelLog_ = nullptr;
 
+        QMenu* menuExportar_ = nullptr;
+        QAction* acaoReabrir_ = nullptr;
+        QAction* acaoFechar_ = nullptr;
         QAction* acaoSalvarSqlite_ = nullptr;
         QAction* acaoExportarTabelaCsv_ = nullptr;
         QAction* acaoExportarSqlCsv_ = nullptr;
         QAction* acaoExportarBancoXlsx_ = nullptr;
         QAction* acaoExportarBancoDuckDb_ = nullptr;
         QAction* acaoExportarPastaCsv_ = nullptr;
+        QAction* acaoLimparFiltros_ = nullptr;
+        QAction* acaoExecutarSql_ = nullptr;
         QAction* acaoToggleLog_ = nullptr;
+        QList<QAction*> acoesLinhas_;
 
+        QToolButton* botaoLogStatus_ = nullptr;
         QLabel* mensagemStatus_ = nullptr;
         QLabel* rotuloMotorStatus_ = nullptr;
     };

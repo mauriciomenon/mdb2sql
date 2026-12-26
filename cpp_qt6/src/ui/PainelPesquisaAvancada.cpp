@@ -430,12 +430,14 @@ namespace mdb2sql {
 
         seletorModo_ = new tema::ComboLimpo;
         seletorModo_->setObjectName(QStringLiteral("modoPesquisaAvancada"));
+        seletorModo_->setAccessibleName(QStringLiteral("Modo de pesquisa avançada"));
         seletorModo_->setFixedHeight(tema::alturaControle);
         seletorModo_->addItem(QStringLiteral("Exato"), false);
         seletorModo_->addItem(QStringLiteral("Contém"), true);
 
         seletorEscopo_ = new tema::ComboLimpo;
         seletorEscopo_->setObjectName(QStringLiteral("escopoPesquisaAvancada"));
+        seletorEscopo_->setAccessibleName(QStringLiteral("Escopo da pesquisa avançada"));
         seletorEscopo_->setFixedHeight(tema::alturaControle);
         seletorEscopo_->addItem(QStringLiteral("Todas as tabelas"), false);
         seletorEscopo_->addItem(QStringLiteral("Tabela atual"), true);
@@ -498,6 +500,7 @@ namespace mdb2sql {
 
         caixaTermos_ = new EditorTermosComEtapas;
         caixaTermos_->setObjectName(QStringLiteral("caixaTermosAvancada"));
+        caixaTermos_->setAccessibleName(QStringLiteral("Termos para pesquisa"));
         caixaTermos_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
         caixaTermos_->setPlaceholderText(
             QStringLiteral("Um termo por linha; Ctrl+Enter nova linha"));
@@ -550,6 +553,7 @@ namespace mdb2sql {
 
         listaTabelasHit_ = new QListWidget;
         listaTabelasHit_->setObjectName(QStringLiteral("listaTabelasTermos"));
+        listaTabelasHit_->setAccessibleName(QStringLiteral("Tabelas encontradas"));
         listaTabelasHit_->setMinimumWidth(tema::larguraMinListaTermos);
         listaTabelasHit_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
 
@@ -561,6 +565,7 @@ namespace mdb2sql {
 
         gradeResultado_ = new QTableView;
         gradeResultado_->setObjectName(QStringLiteral("gradePesquisaAvancada"));
+        gradeResultado_->setAccessibleName(QStringLiteral("Resultados da pesquisa avançada"));
         gradeResultado_->setMinimumWidth(tema::larguraMinGradeTermos);
         gradeResultado_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
         gradeResultado_->setModel(proxyResultado_);
@@ -598,6 +603,7 @@ namespace mdb2sql {
         rotuloTituloNaoEncontrados_->setObjectName(QStringLiteral("tituloNaoEncontrados"));
         caixaNaoEncontrados_ = new QPlainTextEdit;
         caixaNaoEncontrados_->setObjectName(QStringLiteral("caixaNaoEncontrados"));
+        caixaNaoEncontrados_->setAccessibleName(QStringLiteral("Termos não encontrados"));
         caixaNaoEncontrados_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
         caixaNaoEncontrados_->setReadOnly(true);
         caixaNaoEncontrados_->setPlaceholderText(QStringLiteral("Nenhum termo ausente."));
@@ -802,6 +808,12 @@ namespace mdb2sql {
 
     void PainelPesquisaAvancada::definirTabelaAtual(const QString& tabela) {
         tabelaAtual_ = tabela;
+    }
+
+    void PainelPesquisaAvancada::executarPesquisa() {
+        if (botaoPesquisar_ && botaoPesquisar_->isEnabled()) {
+            iniciarPesquisa();
+        }
     }
 
     void PainelPesquisaAvancada::limpar() {
