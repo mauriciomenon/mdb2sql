@@ -617,7 +617,7 @@ namespace mdb2sql {
     }
 
     ControladorBanco::~ControladorBanco() {
-        tokenExportacao_.cancelar();
+        cancelarExportacao();
         geracaoBanco_.fetch_add(1, std::memory_order_acq_rel);
         geracaoPagina_.fetch_add(1, std::memory_order_acq_rel);
         geracaoTermos_.fetch_add(1, std::memory_order_acq_rel);
@@ -626,7 +626,7 @@ namespace mdb2sql {
     }
 
     quint64 ControladorBanco::abrirBanco(const QString& caminho) {
-        tokenExportacao_.cancelar();
+        cancelarExportacao();
         const quint64 gen = geracaoBanco_.fetch_add(1, std::memory_order_acq_rel) + 1;
         geracaoPagina_.fetch_add(1, std::memory_order_acq_rel);
         geracaoEsquema_.fetch_add(1, std::memory_order_acq_rel);
@@ -639,7 +639,7 @@ namespace mdb2sql {
     }
 
     void ControladorBanco::fecharBanco() {
-        tokenExportacao_.cancelar();
+        cancelarExportacao();
         const quint64 gen = geracaoBanco_.fetch_add(1, std::memory_order_acq_rel) + 1;
         geracaoPagina_.fetch_add(1, std::memory_order_acq_rel);
         geracaoTermos_.fetch_add(1, std::memory_order_acq_rel);
@@ -702,9 +702,11 @@ namespace mdb2sql {
     }
 
     TokenCancelamento ControladorBanco::criarTokenExportacao() {
-        tokenExportacao_.cancelar();
-        tokenExportacao_ = TokenCancelamento::criar();
-        return tokenExportacao_;
+        tokensExportacao_.removeIf(
+            [](const TokenCancelamento& tok) { return tok.cancelado(); });
+        TokenCancelamento novo = TokenCancelamento::criar();
+        tokensExportacao_.append(novo);
+        return novo;
     }
 
     void ControladorBanco::cancelarPesquisaTermos() {
@@ -791,7 +793,10 @@ namespace mdb2sql {
     }
 
     void ControladorBanco::cancelarExportacao() {
-        tokenExportacao_.cancelar();
+        for (TokenCancelamento& tok : tokensExportacao_) {
+            tok.cancelar();
+        }
+        tokensExportacao_.clear();
     }
 
     quint64 ControladorBanco::geracaoBancoAtual() const {

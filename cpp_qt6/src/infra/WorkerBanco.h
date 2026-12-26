@@ -172,7 +172,7 @@ namespace mdb2sql {
         std::atomic<quint64> geracaoEsquema_{0};
         std::atomic<quint64> geracaoSql_{0};
         std::atomic<quint64> geracaoTermos_{0};
-        TokenCancelamento tokenExportacao_;
+        QList<TokenCancelamento> tokensExportacao_;
     };
 
 } // namespace mdb2sql

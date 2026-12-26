@@ -51,6 +51,98 @@ namespace mdb2sql {
             return QStringLiteral("%1 %2").arg(n).arg(n == 1 ? singular : plural);
         }
 
+        struct DecimalNormalizado {
+            bool negativo = false;
+            QString inteiro;
+            QString fracao;
+        };
+
+        bool decomporDecimalExato(const QString& texto, DecimalNormalizado& out) {
+            const QString s = texto.trimmed();
+            if (s.isEmpty()) {
+                return false;
+            }
+            qsizetype i = 0;
+            bool neg = false;
+            if (s.at(i) == QLatin1Char('-') || s.at(i) == QLatin1Char('+')) {
+                neg = (s.at(i) == QLatin1Char('-'));
+                ++i;
+            }
+            if (i >= s.size()) {
+                return false;
+            }
+            QString intPart;
+            QString fracPart;
+            bool viuPonto = false;
+            for (; i < s.size(); ++i) {
+                const QChar ch = s.at(i);
+                if (ch >= QLatin1Char('0') && ch <= QLatin1Char('9')) {
+                    (viuPonto ? fracPart : intPart).append(ch);
+                } else if (ch == QLatin1Char('.') && !viuPonto) {
+                    viuPonto = true;
+                } else {
+                    return false;
+                }
+            }
+            if (intPart.isEmpty() && fracPart.isEmpty()) {
+                return false;
+            }
+            qsizetype firstNz = 0;
+            while (firstNz < intPart.size() && intPart.at(firstNz) == QLatin1Char('0')) {
+                ++firstNz;
+            }
+            intPart = intPart.mid(firstNz);
+            while (!fracPart.isEmpty() && fracPart.endsWith(QLatin1Char('0'))) {
+                fracPart.chop(1);
+            }
+            const bool zero = intPart.isEmpty() && fracPart.isEmpty();
+            out.negativo = !zero && neg;
+            out.inteiro = intPart.isEmpty() ? QStringLiteral("0") : intPart;
+            out.fracao = fracPart;
+            return true;
+        }
+
+        int compararDecimalExato(const DecimalNormalizado& a, const DecimalNormalizado& b) {
+            if (a.negativo != b.negativo) {
+                return a.negativo ? -1 : 1;
+            }
+            int mag = 0;
+            if (a.inteiro.size() != b.inteiro.size()) {
+                mag = (a.inteiro.size() < b.inteiro.size()) ? -1 : 1;
+            } else if (a.inteiro != b.inteiro) {
+                mag = (a.inteiro < b.inteiro) ? -1 : 1;
+            } else if (a.fracao != b.fracao) {
+                mag = (a.fracao < b.fracao) ? -1 : 1;
+            }
+            return a.negativo ? -mag : mag;
+        }
+
+        class ProxyOrdenacaoResultado final : public QSortFilterProxyModel {
+        public:
+            explicit ProxyOrdenacaoResultado(QObject* pai = nullptr) : QSortFilterProxyModel(pai) {}
+
+        protected:
+            [[nodiscard]] bool lessThan(const QModelIndex& esq,
+                                        const QModelIndex& dir) const override {
+                const QVariant va = sourceModel()->data(esq, ModeloPaginaTabela::ValorBrutoRole);
+                const QVariant vb = sourceModel()->data(dir, ModeloPaginaTabela::ValorBrutoRole);
+                const bool aNulo = !va.isValid() || va.isNull();
+                const bool bNulo = !vb.isValid() || vb.isNull();
+                if (aNulo || bNulo) {
+                    return !aNulo && bNulo;
+                }
+                if (va.typeId() == QMetaType::QString || vb.typeId() == QMetaType::QString) {
+                    DecimalNormalizado da;
+                    DecimalNormalizado db;
+                    if (decomporDecimalExato(va.toString(), da) &&
+                        decomporDecimalExato(vb.toString(), db)) {
+                        return compararDecimalExato(da, db) < 0;
+                    }
+                }
+                return QSortFilterProxyModel::lessThan(esq, dir);
+            }
+        };
+
     } // namespace
 
     // -------------------------------------------------------------------------
@@ -451,7 +543,7 @@ namespace mdb2sql {
 
         modeloResultado_ = new ModeloPaginaTabela(this);
         modeloResultado_->definirColunaMarcaHabilitada(true);
-        proxyResultado_ = new QSortFilterProxyModel(this);
+        proxyResultado_ = new ProxyOrdenacaoResultado(this);
         proxyResultado_->setSourceModel(modeloResultado_);
         proxyResultado_->setSortRole(ModeloPaginaTabela::ValorBrutoRole);
 

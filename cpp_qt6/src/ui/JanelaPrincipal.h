@@ -110,6 +110,7 @@ namespace mdb2sql {
         QString caminhoEfetivo_;
         QString descricaoMotor_;
         bool conversaoNaoSalva_ = false;
+        bool exportacaoEmAndamento_ = false;
         AcaoAposSalvar acaoAposSalvar_ = AcaoAposSalvar::Nenhuma;
         QString caminhoAposSalvar_;
         QString tabelaAtual_;

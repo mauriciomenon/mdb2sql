@@ -1,0 +1,45 @@
+# mdb2sql (C++20 + Qt 6)
+
+Native Qt 6 desktop viewer and exporter for Microsoft Access (`.accdb`/`.mdb`), SQLite, and DuckDB databases.
+
+## Features
+
+- Read-only SQLite (`PRAGMA query_only = ON`) and DuckDB (C API loaded dynamically from `duckdb.dll` / `libduckdb.so` / `libduckdb.dylib`).
+- Microsoft Access conversion via native Windows ODBC (`Microsoft Access Driver (*.mdb, *.accdb)`) with automatic `mdbtools` fallback on Windows, Linux, and FreeBSD.
+- Data browser (pagination, search, column sorting, value filters, TSV copy), Schema view, read-only SQL tab, and staged Advanced Search with independent row markings.
+- Streaming export to CSV, SQLite (WAL-safe snapshot via `VACUUM INTO`), DuckDB, and multi-sheet OOXML `.xlsx`.
+
+## Build and test
+
+### Windows 11 (x86_64)
+
+Requires Qt 6.6+ (MinGW or MSVC), CMake 3.25+, and Ninja:
+
+```powershell
+pwsh -NoProfile -File cpp_qt6\scripts\build-windows.ps1 -Preset dev
+pwsh -NoProfile -File cpp_qt6\scripts\build-windows.ps1 -Preset release
+```
+
+### Arch Linux (x86_64)
+
+Requires official `pacman` packages only (`cmake`, `ninja`, `gcc`, `qt6-base`, `duckdb`, `curl`, `libarchive`, `make`):
+
+```bash
+bash cpp_qt6/scripts/build_arch.sh
+```
+
+Generates portable `.zip` bundle, native `.pkg.tar.zst` package (`pacman -U`), and `SHA256SUMS.txt` in `cpp_qt6/dist/arch/amd64/`.
+
+### FreeBSD (amd64)
+
+Requires official `pkg` packages only (`cmake`, `ninja`, `qt6-base`, `duckdb`, `mdbtools`):
+
+```sh
+sh cpp_qt6/scripts/build_freebsd.sh
+```
+
+Generates portable `.zip` bundle, native `.pkg` package (`pkg add`), and `SHA256SUMS.txt` in `cpp_qt6/dist/freebsd/amd64/`.
+
+## License
+
+GPL-2.0-or-later (see [../LICENSE](../LICENSE)).
