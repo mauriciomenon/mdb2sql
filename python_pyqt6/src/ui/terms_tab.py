@@ -721,7 +721,9 @@ class TermsTab:
         result = self.terms_result
         if result is None:  # dono 17/12: o titulo "Encontrados (0)" antes, como "Nao encontrados (0)"
             self.terms_summary.setText(tr("terms.found_title", count=num(0)))
-            self.not_found_title.setText(tr("terms.not_found", count=num(0)))
+            missing_title = tr("terms.not_found", count=num(0))
+            self.not_found_title.setText(missing_title)
+            self.not_found_edit.setAccessibleName(missing_title)
             self.not_found_copy.setEnabled(False)
             return
         missing = not_found(result)
@@ -735,7 +737,9 @@ class TermsTab:
         steps = result.get("steps") or [{"contains": result["contains"]}]
         mode = " → ".join(tr("terms.contains" if step["contains"] else "terms.whole") for step in steps)
         self.terms_summary.setText(tr("terms.summary_mode", summary=summary, mode=mode))
-        self.not_found_title.setText(tr("terms.not_found", count=num(len(missing))))
+        missing_title = tr("terms.not_found", count=num(len(missing)))
+        self.not_found_title.setText(missing_title)
+        self.not_found_edit.setAccessibleName(missing_title)
         self.not_found_edit.setPlainText("\n".join(missing))
         self.not_found_copy.setEnabled(bool(missing))
         self._not_found_selectable(bool(missing))
