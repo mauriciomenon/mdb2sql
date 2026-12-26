@@ -60,6 +60,7 @@ bundle_dir="$stage/$slug"
 mkdir -p "$bundle_dir"
 install -m 755 "$rel_dir/mdb2sql_cpp_qt6" "$bundle_dir/$slug"
 strip "$bundle_dir/$slug"
+install -m 644 "$root/resources/mdb2sql.png" "$bundle_dir/$slug.png"
 if [ -f "$repo_root/LICENSE" ]; then
     install -m 644 "$repo_root/LICENSE" "$bundle_dir/LICENSE"
 fi
@@ -70,6 +71,7 @@ Type=Application
 Name=mdb2sql (C++/Qt6)
 Comment=Open Access, SQLite and DuckDB databases and export data
 Exec=mdb2sql-cpp-qt6
+Icon=mdb2sql-cpp-qt6
 Terminal=false
 Categories=Utility;Database;
 EOF
@@ -102,9 +104,11 @@ zip_name="mdb2sql-${version}-${short_sha}-freebsd-amd64-cpp-qt6.zip"
 pkg_root="$stage/pkgroot"
 mkdir -p "$pkg_root/usr/local/bin" \
     "$pkg_root/usr/local/share/applications" \
+    "$pkg_root/usr/local/share/icons/hicolor/256x256/apps" \
     "$pkg_root/usr/local/share/licenses/$slug"
 install -m 755 "$bundle_dir/$slug" "$pkg_root/usr/local/bin/$slug"
 install -m 644 "$bundle_dir/$slug.desktop" "$pkg_root/usr/local/share/applications/$slug.desktop"
+install -m 644 "$bundle_dir/$slug.png" "$pkg_root/usr/local/share/icons/hicolor/256x256/apps/$slug.png"
 if [ -f "$bundle_dir/LICENSE" ]; then
     install -m 644 "$bundle_dir/LICENSE" "$pkg_root/usr/local/share/licenses/$slug/LICENSE"
 fi

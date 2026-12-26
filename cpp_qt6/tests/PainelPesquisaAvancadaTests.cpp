@@ -11,6 +11,8 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDir>
+#include <QFile>
+#include <QIcon>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QSplitter>
@@ -273,6 +275,30 @@ private slots:
         QApplication::processEvents();
         if (!outDir.isEmpty()) {
             QVERIFY(painel.grab().save(QDir(outDir).filePath(QStringLiteral("cpp_escuro.png"))));
+        }
+    }
+
+    void iconePadraoCarregadoEIdenticoAoCompartilhado() {
+        QIcon iconeApp(QStringLiteral(":/recursos/mdb2sql.ico"));
+        if (iconeApp.availableSizes().isEmpty()) {
+            iconeApp = QIcon(QStringLiteral(":/recursos/mdb2sql.png"));
+        }
+        QVERIFY2(!iconeApp.isNull(), "Icone padrao embutido nao pode ser nulo");
+        QVERIFY2(!iconeApp.pixmap(32, 32).isNull(), "Pixmap 32x32 do icone padrao nao carregou");
+
+        QFile arqLocal(QStringLiteral(MDB2SQL_SOURCE_DIR "/resources/mdb2sql.ico"));
+        QVERIFY(arqLocal.open(QIODevice::ReadOnly));
+        const QByteArray bytesLocal = arqLocal.readAll();
+        QVERIFY(bytesLocal.size() > 6);
+        const auto qtdImagens = static_cast<unsigned char>(bytesLocal.at(4)) |
+                                (static_cast<unsigned char>(bytesLocal.at(5)) << 8);
+        QCOMPARE(qtdImagens, 7u);
+
+        QFile arqCompartilhado(
+            QStringLiteral(MDB2SQL_SOURCE_DIR "/../python_pyqt6/src/resources/mdb2sql.ico"));
+        if (arqCompartilhado.exists()) {
+            QVERIFY(arqCompartilhado.open(QIODevice::ReadOnly));
+            QCOMPARE(bytesLocal, arqCompartilhado.readAll());
         }
     }
 };

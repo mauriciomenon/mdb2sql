@@ -3,8 +3,11 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
   Mdb2sqlCppQt6
-  VERSION 0.3.0
+  VERSION 0.3.1
   LANGUAGES CXX)
+if(WIN32)
+  enable_language(RC)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -94,6 +97,20 @@ qt_add_executable(
   src/ui/PainelPesquisaAvancada.cpp
   src/ui/JanelaPrincipal.h
   src/ui/JanelaPrincipal.cpp)
+if(WIN32)
+  set(MDB2SQL_ICO_PATH "${CMAKE_CURRENT_SOURCE_DIR}/resources/mdb2sql.ico")
+  configure_file(resources/mdb2sql.rc.in "${CMAKE_CURRENT_BINARY_DIR}/mdb2sql.rc" @ONLY)
+  target_sources(mdb2sql_cpp_qt6 PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/mdb2sql.rc")
+endif()
+qt_add_resources(
+  mdb2sql_cpp_qt6
+  "mdb2sql_icones"
+  PREFIX "/recursos"
+  BASE "resources"
+  FILES
+    resources/mdb2sql.ico
+    resources/mdb2sql.png)
+target_compile_definitions(mdb2sql_cpp_qt6 PRIVATE MDB2SQL_VERSAO="${PROJECT_VERSION}")
 target_link_libraries(mdb2sql_cpp_qt6 PRIVATE mdb2sql_modelos mdb2sql_infra Qt6::Widgets)
 
 # Access support needs mdbtools (mdb-schema + mdb-export). The binaries are copied to
@@ -178,6 +195,16 @@ if(MDB2SQL_BUILD_TESTS)
     src/ui/Tema.h
     src/ui/PainelPesquisaAvancada.h
     src/ui/PainelPesquisaAvancada.cpp)
+  qt_add_resources(
+    mdb2sql_ui_termos_tests
+    "mdb2sql_icones_teste"
+    PREFIX "/recursos"
+    BASE "resources"
+    FILES
+      resources/mdb2sql.ico
+      resources/mdb2sql.png)
+  target_compile_definitions(mdb2sql_ui_termos_tests
+                             PRIVATE MDB2SQL_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(mdb2sql_ui_termos_tests PRIVATE mdb2sql_modelos mdb2sql_infra Qt6::Widgets
                                                         Qt6::Test)
   add_test(NAME mdb2sql_ui_termos_tests COMMAND mdb2sql_ui_termos_tests)
