@@ -38,6 +38,7 @@ namespace mdb2sql {
 
         areaTexto_ = new QPlainTextEdit;
         areaTexto_->setObjectName(QStringLiteral("textoLogSessao"));
+        areaTexto_->setAccessibleName(QStringLiteral("Log da sessão"));
         areaTexto_->setReadOnly(true);
         areaTexto_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
         areaTexto_->setMaximumBlockCount(maxBlocosLog);
@@ -46,15 +47,17 @@ namespace mdb2sql {
         raiz->addLayout(cabecalho);
         raiz->addWidget(areaTexto_, 1);
 
-        connect(botaoCopiar_, &QPushButton::clicked, this, [this] {
-            QApplication::clipboard()->setText(areaTexto_->toPlainText());
-        });
+        connect(botaoCopiar_, &QPushButton::clicked, this, &PainelLog::copiarTudo);
         connect(botaoLimpar_, &QPushButton::clicked, this, &PainelLog::limpar);
     }
 
     void PainelLog::registrar(const QString& nivel, const QString& mensagem) {
         const QString hora = QTime::currentTime().toString(QStringLiteral("HH:mm:ss"));
         areaTexto_->appendPlainText(QStringLiteral("[%1] %2: %3").arg(hora, nivel, mensagem));
+    }
+
+    void PainelLog::copiarTudo() const {
+        QApplication::clipboard()->setText(areaTexto_->toPlainText());
     }
 
     void PainelLog::limpar() {

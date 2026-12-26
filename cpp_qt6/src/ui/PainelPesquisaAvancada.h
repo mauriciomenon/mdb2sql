@@ -104,7 +104,11 @@ namespace mdb2sql {
         void definirBancoAberto(bool aberto);
         void definirTabelaAtual(const QString& tabela);
         void aplicarResultado(const ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
+        [[nodiscard]] bool podeExecutarPesquisa() const;
+        void executarPesquisa();
         void limpar();
+        [[nodiscard]] bool obterSelecaoResultado(const ModeloPaginaTabela** modelo,
+                                                 QModelIndex* indiceFonte) const;
 
         [[nodiscard]] bool temLinhasMarcadas() const;
         [[nodiscard]] int totalLinhasMarcadas() const;
@@ -135,6 +139,7 @@ namespace mdb2sql {
                                 const QString& tabelaRestrita);
         void pesquisaCancelada();
         void exportacaoCsvSolicitada(const mdb2sql::PaginaDados& pagina);
+        void disponibilidadePesquisaAlterada(bool disponivel);
 
     protected:
         bool event(QEvent* evento) override;

@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
   Mdb2sqlCppQt6
-  VERSION 0.3.1
+  VERSION 0.3.2
   LANGUAGES CXX)
 if(WIN32)
   enable_language(RC)
@@ -222,4 +222,29 @@ if(MDB2SQL_BUILD_TESTS)
   endif()
   add_test(NAME mdb2sql_fatia3_tests COMMAND mdb2sql_fatia3_tests)
   set_tests_properties(mdb2sql_fatia3_tests PROPERTIES LABELS "infra" TIMEOUT 60)
+
+  add_executable(
+    mdb2sql_janela_tests
+    tests/JanelaPrincipalTests.cpp
+    src/ui/LayoutFluxo.h
+    src/ui/Tema.h
+    src/ui/PainelLog.h
+    src/ui/PainelLog.cpp
+    src/ui/PainelPesquisaAvancada.h
+    src/ui/PainelPesquisaAvancada.cpp
+    src/ui/JanelaPrincipal.h
+    src/ui/JanelaPrincipal.cpp)
+  qt_add_resources(
+    mdb2sql_janela_tests
+    "mdb2sql_icones_janela_teste"
+    PREFIX "/recursos"
+    BASE "resources"
+    FILES
+      resources/mdb2sql.ico
+      resources/mdb2sql.png)
+  target_compile_definitions(mdb2sql_janela_tests PRIVATE MDB2SQL_VERSAO="${PROJECT_VERSION}")
+  target_link_libraries(mdb2sql_janela_tests PRIVATE mdb2sql_modelos mdb2sql_infra Qt6::Widgets
+                                                     Qt6::Test)
+  add_test(NAME mdb2sql_janela_tests COMMAND mdb2sql_janela_tests)
+  set_tests_properties(mdb2sql_janela_tests PROPERTIES LABELS "ui" TIMEOUT 60)
 endif()
