@@ -42,13 +42,25 @@ class Cancelled(Exception):
     pass
 
 
+def _cut_utf16(text: str, limit: int) -> str:
+    """Corta text em no maximo `limit` unidades UTF-16 sem partir code points (regra de nome de aba do Excel)."""
+    units, out = 0, []
+    for ch in text:
+        step = 2 if ord(ch) > 0xFFFF else 1
+        if units + step > limit:
+            break
+        out.append(ch)
+        units += step
+    return "".join(out)
+
+
 def sheet_name(table: str, part: int, used: set[str]) -> str:
-    """Nome de aba valido e unico (sem diferenciar maiusculas): ate 31 caracteres, part > 1 vira '<nome> (part)'."""
+    """Nome de aba valido e unico (sem diferenciar maiusculas): ate 31 unidades UTF-16, part > 1 vira '<nome> (part)'."""
     base = _BAD_SHEET_CHARS.sub("_", table).strip("'") or "Sheet"
     suffix = f" ({part})" if part > 1 else ""
     tag, n = "", 1
     while True:
-        stem = base[: MAX_SHEET_NAME - len(suffix) - len(tag)].rstrip("'")
+        stem = _cut_utf16(base, MAX_SHEET_NAME - len(suffix) - len(tag)).rstrip("'")
         name = stem + tag + suffix
         if name.lower() not in used:
             used.add(name.lower())
@@ -267,7 +279,8 @@ def _sheets_to_db(
             cursor.execute("DETACH export_db")
 
 
-_SQLITE_KEPT = re.compile(r"(?:U?(?:TINY|SMALL|BIG|HUGE)?INT(?:EGER)?|DOUBLE|FLOAT|REAL|BOOLEAN|DATE|TIME|BLOB"
+# HUGEINT, UHUGEINT e UBIGINT vao como TEXT no SQLite para evitar arredondamento silencioso para REAL pela afinidade
+_SQLITE_KEPT = re.compile(r"(?:(?:U?(?:TINY|SMALL)|BIG)?INT(?:EGER)?|UINTEGER|DOUBLE|FLOAT|REAL|BOOLEAN|DATE|TIME|BLOB"
                           r"|DECIMAL\(\d+,\d+\))")
 
 

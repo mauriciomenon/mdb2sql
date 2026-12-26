@@ -93,7 +93,13 @@ def test_sheet_name_rules() -> None:
     assert sheet_name(long_name, 1, used) == long_name[:29] + "~3"
     assert sheet_name("History", 1, used) == "History~2"
     assert sheet_name("'quoted'", 1, used) == "quoted"
-    assert all(len(name) <= 31 for name in used)
+    # Emoji (2 unidades UTF-16) nao pode estourar 31 unidades UTF-16 no Excel
+    emoji_name = sheet_name("X" * 30 + "\U0001F600", 1, used)
+    assert len(emoji_name.encode("utf-16-le")) // 2 <= 31
+    assert export._sqlite_type("HUGEINT") == "TEXT"
+    assert export._sqlite_type("UHUGEINT") == "TEXT"
+    assert export._sqlite_type("UBIGINT") == "TEXT"
+    assert all(len(name.encode("utf-16-le")) // 2 <= 31 for name in used)
 
 
 def test_default_save_dir(tmp_path: Path) -> None:

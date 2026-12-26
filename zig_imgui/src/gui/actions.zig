@@ -118,7 +118,19 @@ pub fn saveTo(app: *App, dest: []const u8, ty: dialog.SaveType) void {
     }
     copyZ(&app.save_dir, std.fs.path.dirname(dest) orelse "");
     if (app.converted) |cv| if (ty == .sqlite) {
-        std.Io.Dir.cwd().copyFile(cv.tmp.slice(), std.Io.Dir.cwd(), dest, app.io, .{}) catch |e| {
+        // Atomic staging (.part -> rename) so destination is never half-overwritten on copy error.
+        var part_buf: [1040]u8 = undefined;
+        const part = std.fmt.bufPrint(&part_buf, "{s}.part", .{dest}) catch {
+            app.exit_save = false;
+            return app.status.set(true, "err_save_sqlite", .{i18n.errText(error.NameTooLong)});
+        };
+        std.Io.Dir.cwd().copyFile(cv.tmp.slice(), std.Io.Dir.cwd(), part, app.io, .{}) catch |e| {
+            std.Io.Dir.cwd().deleteFile(app.io, part) catch {};
+            app.exit_save = false;
+            return app.status.set(true, "err_save_sqlite", .{i18n.errText(e)});
+        };
+        std.Io.Dir.cwd().rename(part, std.Io.Dir.cwd(), dest, app.io) catch |e| {
+            std.Io.Dir.cwd().deleteFile(app.io, part) catch {};
             app.exit_save = false;
             return app.status.set(true, "err_save_sqlite", .{i18n.errText(e)});
         };

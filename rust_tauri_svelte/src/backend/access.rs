@@ -148,6 +148,41 @@ fn odbc_column(data_type: DataType) -> (String, Fetch) {
 }
 
 #[cfg(windows)]
+fn decode_odbc_ansi(bytes: &[u8]) -> String {
+    if bytes.is_ascii() {
+        return String::from_utf8_lossy(bytes).into_owned();
+    }
+    extern "system" {
+        fn MultiByteToWideChar(
+            code_page: u32,
+            flags: u32,
+            multi_byte_str: *const u8,
+            cb_multi_byte: i32,
+            wide_char_str: *mut u16,
+            cch_wide_char: i32,
+        ) -> i32;
+    }
+    const CP_ACP: u32 = 0;
+    let Ok(len) = i32::try_from(bytes.len()) else {
+        return String::from_utf8_lossy(bytes).into_owned();
+    };
+    if len == 0 {
+        return String::new();
+    }
+    // SAFETY: MultiByteToWideChar reads `len` bytes from `bytes` and writes at most `needed` UTF-16 units into `wide`.
+    let needed = unsafe { MultiByteToWideChar(CP_ACP, 0, bytes.as_ptr(), len, std::ptr::null_mut(), 0) };
+    if needed <= 0 {
+        return String::from_utf8_lossy(bytes).into_owned();
+    }
+    let mut wide = vec![0u16; needed as usize];
+    let written = unsafe { MultiByteToWideChar(CP_ACP, 0, bytes.as_ptr(), len, wide.as_mut_ptr(), needed) };
+    if written <= 0 {
+        return String::from_utf8_lossy(bytes).into_owned();
+    }
+    String::from_utf16_lossy(&wide[..written as usize])
+}
+
+#[cfg(windows)]
 fn import_odbc(duck: &duckdb::Connection, path: &str, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<(), String> {
     let err = |e: odbc_api::Error| e.to_string();
     let env = environment().map_err(err)?;
@@ -160,17 +195,17 @@ fn import_odbc(duck: &duckdb::Connection, path: &str, progress: &mut dyn FnMut(u
     let mut tables = Vec::new();
     for row in conn.tables("", "", "", "TABLE").map_err(err)? {
         let row = row.map_err(err)?;
-        // shortcut: names come in the ANSI code page; a non-ASCII table name would not match
         if let Some(name) = row.table.as_bytes() {
-            tables.push(String::from_utf8_lossy(name).into_owned());
+            tables.push(decode_odbc_ansi(name));
         }
     }
     tables.sort();
 
     for (i, table) in tables.iter().enumerate() {
         progress(i, tables.len(), table)?;
+        let escaped_table = table.replace(']', "]]");
         let mut cursor = conn
-            .execute(&format!("SELECT * FROM [{table}]"), (), None)
+            .execute(&format!("SELECT * FROM [{escaped_table}]"), (), None)
             .map_err(|e| format!("{table}: {e}"))?
             .ok_or_else(|| format!("{table}: no result set"))?;
         let ncols = cursor.num_result_cols().map_err(err)? as u16;

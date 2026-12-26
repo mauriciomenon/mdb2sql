@@ -11,6 +11,7 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"math"
+	"math/big"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -211,6 +212,47 @@ func odbcToDuck(c odbcColumn) (string, valueKind) {
 	return "VARCHAR", kindText // CHAR, VARCHAR, LONGCHAR (Memo), GUID
 }
 
+// parseScaledDecimal parses an exact decimal string into an unscaled int64 at `scale` without float64 rounding.
+func parseScaledDecimal(s string, scale int) (int64, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0, false
+	}
+	neg := false
+	if s[0] == '-' {
+		neg, s = true, s[1:]
+	} else if s[0] == '+' {
+		s = s[1:]
+	}
+	intPart, fracPart, _ := strings.Cut(s, ".")
+	roundUp := false
+	if len(fracPart) > scale {
+		roundUp = fracPart[scale] >= '5'
+		fracPart = fracPart[:scale]
+	}
+	for len(fracPart) < scale {
+		fracPart += "0"
+	}
+	digits := intPart + fracPart
+	if digits == "" {
+		return 0, false
+	}
+	n, ok := new(big.Int).SetString(digits, 10)
+	if !ok {
+		return 0, false
+	}
+	if roundUp {
+		n.Add(n, big.NewInt(1))
+	}
+	if neg {
+		n.Neg(n)
+	}
+	if !n.IsInt64() {
+		return 0, false
+	}
+	return n.Int64(), true
+}
+
 // convertValue turns a value from the odbc driver into what the appender expects for kind
 func convertValue(v any, kind valueKind, scale int) any {
 	if v == nil {
@@ -221,11 +263,19 @@ func convertValue(v any, kind valueKind, scale int) any {
 		var f float64
 		switch x := v.(type) {
 		case int64:
-			f = float64(x)
 			if kind == kindInt {
 				return x
 			}
+			f = float64(x)
 		case int32:
+			if kind == kindInt {
+				return int64(x)
+			}
+			f = float64(x)
+		case uint64:
+			if kind == kindInt && x <= math.MaxInt64 {
+				return int64(x)
+			}
 			f = float64(x)
 		case float64:
 			f = x
@@ -233,11 +283,44 @@ func convertValue(v any, kind valueKind, scale int) any {
 			if x {
 				f = 1
 			}
+		case string:
+			if kind == kindInt {
+				if n, err := strconv.ParseInt(strings.TrimSpace(x), 10, 64); err == nil {
+					return n
+				}
+			} else if n, ok := parseScaledDecimal(x, scale); ok {
+				return n
+			}
+			return x
+		case []byte:
+			s := string(x)
+			if kind == kindInt {
+				if n, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64); err == nil {
+					return n
+				}
+			} else if n, ok := parseScaledDecimal(s, scale); ok {
+				return n
+			}
+			return s
 		default:
-			return nil
+			return cellString(v)
 		}
 		if kind == kindScaled {
-			f *= math.Pow10(scale)
+			// Compute via big.Float to avoid intermediate rounding/overflow near int64 bounds.
+			bf := new(big.Float).SetPrec(128).SetFloat64(f)
+			mul := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(scale)), nil)
+			bf.Mul(bf, new(big.Float).SetPrec(128).SetInt(mul))
+			half := big.NewFloat(0.5)
+			if bf.Sign() < 0 {
+				bf.Sub(bf, half)
+			} else {
+				bf.Add(bf, half)
+			}
+			bi, _ := bf.Int(nil)
+			if bi.IsInt64() {
+				return bi.Int64()
+			}
+			return bi.String()
 		}
 		return int64(math.Round(f))
 	case kindFloat:
@@ -310,7 +393,7 @@ func importODBC(ctx context.Context, conn *sql.Conn, path string, progress Progr
 }
 
 func importODBCTable(ctx context.Context, src *sql.DB, conn *sql.Conn, table string, catalog []odbcColumn) error {
-	rows, err := src.QueryContext(ctx, "SELECT * FROM ["+table+"]")
+	rows, err := src.QueryContext(ctx, "SELECT * FROM ["+strings.ReplaceAll(table, "]", "]]")+"]")
 	if err != nil {
 		return err
 	}

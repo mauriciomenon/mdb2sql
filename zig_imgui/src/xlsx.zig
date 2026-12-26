@@ -5,6 +5,7 @@ const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const flate = std.compress.flate;
+const lowerRune = @import("terms.zig").lowerRune;
 
 pub const max_data_rows = 1_048_575; // 1.048.576 linhas do Excel menos o cabecalho
 pub const max_cols = 16_384;
@@ -25,8 +26,22 @@ pub const Names = struct {
         n.used.deinit(n.gpa);
     }
 
+    fn eqlIgnoreCaseUtf8(a: []const u8, b: []const u8) bool {
+        const va = std.unicode.Utf8View.init(a) catch return std.ascii.eqlIgnoreCase(a, b);
+        const vb = std.unicode.Utf8View.init(b) catch return std.ascii.eqlIgnoreCase(a, b);
+        var ia = va.iterator();
+        var ib = vb.iterator();
+        while (true) {
+            const ca = ia.nextCodepoint();
+            const cb = ib.nextCodepoint();
+            if (ca == null and cb == null) return true;
+            if (ca == null or cb == null) return false;
+            if (lowerRune(ca.?) != lowerRune(cb.?)) return false;
+        }
+    }
+
     fn taken(n: *const Names, name: []const u8) bool {
-        for (n.used.items) |s| if (std.ascii.eqlIgnoreCase(s, name)) return true;
+        for (n.used.items) |s| if (eqlIgnoreCaseUtf8(s, name)) return true;
         return std.ascii.eqlIgnoreCase(name, "History"); // reservado pelo Excel
     }
 
@@ -674,4 +689,13 @@ test "workbook round trip through std.zip" {
     try t.expect(std.mem.indexOf(u8, sheet1, "</sheetViews><cols><col min=\"1\" max=\"1\" width=\"6\" customWidth=\"1\"/><col min=\"2\" max=\"2\" width=\"30\" customWidth=\"1\"/>" ++
         "<col min=\"3\" max=\"3\" width=\"4\" customWidth=\"1\"/></cols><sheetData>") != null);
     try t.expect(std.mem.indexOf(u8, workbook_xml, "<sheet name=\"people (2)\" sheetId=\"2\" r:id=\"rId2\"/>") != null);
+}
+
+test "sheet names dedupe non-ASCII case variants" {
+    var names: Names = .{ .gpa = t.allocator };
+    defer names.deinit();
+    const n1 = try names.make("Medições", 1);
+    const n2 = try names.make("MEDIÇÕES", 1);
+    try t.expectEqualStrings("Medições", n1);
+    try t.expectEqualStrings("MEDIÇÕES~2", n2);
 }

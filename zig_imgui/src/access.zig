@@ -534,9 +534,9 @@ fn mapOdbcType(buf: []u8, sql_type: i16, size: usize, digits: i16) struct { []co
         -7 => .{ "BOOLEAN", .bit }, // SQL_BIT
         7 => .{ "FLOAT", .double }, // SQL_REAL
         6, 8 => .{ "DOUBLE", .double }, // SQL_FLOAT, SQL_DOUBLE
-        2, 3 => blk: { // SQL_NUMERIC, SQL_DECIMAL (Currency e Numeric(19,4)): a mesma regra do mdbtools (numericType)
+        2, 3 => blk: { // SQL_NUMERIC, SQL_DECIMAL (Currency e Numeric(19,4)): texto exato evita perda de double
             const ty = numericType(buf, size, @intCast(@max(digits, 0)));
-            break :blk if (std.mem.eql(u8, ty, "BIGINT")) .{ ty, .int } else .{ ty, .double };
+            break :blk if (std.mem.eql(u8, ty, "BIGINT")) .{ ty, .int } else .{ ty, .text };
         },
         9, 10, 11, 91, 92, 93 => .{ "TIMESTAMP", .text }, // datas: "aaaa-mm-dd hh:mm:ss"
         -2, -3, -4 => .{ "BLOB", .binary },
@@ -551,6 +551,29 @@ fn utf16z(a: Allocator, s: []const u8) ![:0]u16 {
     };
 }
 
+fn escapeOdbcAttr(a: Allocator, s: []const u8) ![]u8 {
+    if (std.mem.indexOfAny(u8, s, ";{}") == null) return a.dupe(u8, s);
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(a);
+    try out.append(a, '{');
+    for (s) |ch| {
+        if (ch == '}') try out.append(a, '}');
+        try out.append(a, ch);
+    }
+    try out.append(a, '}');
+    return out.toOwnedSlice(a);
+}
+
+fn escapeBracketIdent(a: Allocator, s: []const u8) ![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(a);
+    for (s) |ch| {
+        if (ch == ']') try out.append(a, ']');
+        try out.append(a, ch);
+    }
+    return out.toOwnedSlice(a);
+}
+
 fn odbcImport(db: *Db, path: []const u8, progress: *Progress) !void {
     const gpa = db.gpa;
     const env = newEnv() orelse return fail(db, "ODBC");
@@ -559,7 +582,9 @@ fn odbcImport(db: *Db, path: []const u8, progress: *Progress) !void {
     if (!ok(SQLAllocHandle(H_DBC, env, &dbc))) return odbcFail(db, H_ENV, env, "ODBC");
     defer _ = SQLFreeHandle(H_DBC, dbc);
 
-    const conn_str = try std.fmt.allocPrint(gpa, "Driver={{" ++ driver_name ++ "}};DBQ={s};ReadOnly=1;", .{path});
+    const dbq = try escapeOdbcAttr(gpa, path);
+    defer gpa.free(dbq);
+    const conn_str = try std.fmt.allocPrint(gpa, "Driver={{" ++ driver_name ++ "}};DBQ={s};ReadOnly=1;", .{dbq});
     defer gpa.free(conn_str);
     const conn_w = try utf16z(gpa, conn_str);
     defer gpa.free(conn_w);
@@ -645,7 +670,9 @@ fn appenderFail(db: *Db, app: c.duckdb_appender) error{Failed} {
 
 fn copyTable(db: *Db, stmt: SQLHANDLE, name: []const u8, wide: *std.ArrayList(u16), text: *std.ArrayList(u8), progress: *Progress) !void {
     const gpa = db.gpa;
-    const select = try std.fmt.allocPrint(gpa, "SELECT * FROM [{s}]", .{name});
+    const esc_name = try escapeBracketIdent(gpa, name);
+    defer gpa.free(esc_name);
+    const select = try std.fmt.allocPrint(gpa, "SELECT * FROM [{s}]", .{esc_name});
     defer gpa.free(select);
     const select_w = try utf16z(gpa, select);
     defer gpa.free(select_w);
@@ -804,12 +831,18 @@ test "Access types from mdb-schema" {
     if (is_windows) {
         var o: [32]u8 = undefined;
         try t.expectEqualStrings("DECIMAL(19,4)", mapOdbcType(&o, 2, 19, 4)[0]); // Currency
-        try t.expectEqual(.double, mapOdbcType(&o, 2, 19, 4)[1]);
+        try t.expectEqual(.text, mapOdbcType(&o, 2, 19, 4)[1]);
         try t.expectEqualStrings("BIGINT", mapOdbcType(&o, 2, 10, 0)[0]);
         try t.expectEqual(.int, mapOdbcType(&o, 2, 10, 0)[1]);
-        try t.expectEqual(.double, mapOdbcType(&o, 3, 10, 2)[1]);
+        try t.expectEqual(.text, mapOdbcType(&o, 3, 10, 2)[1]);
         try t.expectEqual(.int, mapOdbcType(&o, 4, 10, 0)[1]);
         try t.expectEqualStrings("TIMESTAMP", mapOdbcType(&o, 93, 19, 0)[0]);
+        const esc_attr = try escapeOdbcAttr(t.allocator, "C:/a;b}c.accdb");
+        defer t.allocator.free(esc_attr);
+        try t.expectEqualStrings("{C:/a;b}}c.accdb}", esc_attr);
+        const esc_ident = try escapeBracketIdent(t.allocator, "tab]1");
+        defer t.allocator.free(esc_ident);
+        try t.expectEqualStrings("tab]]1", esc_ident);
     }
 }
 

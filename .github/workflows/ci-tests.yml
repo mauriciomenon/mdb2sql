@@ -1,0 +1,132 @@
+name: CI Tests
+
+on:
+  push:
+    branches: [ "master", "dev" ]
+  pull_request:
+    branches: [ "master", "dev" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cpp-qt6:
+    name: cpp_qt6 (Debug -Werror + CTest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Qt6, CMake, Ninja, mdbtools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++ qt6-base-dev mdbtools curl
+
+      - name: Download pinned official libduckdb
+        run: |
+          set -euo pipefail
+          duck_ver="2.0.0"
+          duck_sha256="993ad89e7dfca66cd6da994c2cad090c2fc160ddf9f550498a098ab4bb13cfb1"
+          mkdir -p "$RUNNER_TEMP/libduckdb"
+          curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 300 -fsSL --retry 3 \
+            -o "$RUNNER_TEMP/libduckdb.tar.gz" \
+            "https://github.com/duckdb/duckdb/releases/download/v${duck_ver}/libduckdb-linux-amd64.tar.gz"
+          echo "${duck_sha256}  $RUNNER_TEMP/libduckdb.tar.gz" | sha256sum -c --quiet -
+          tar -xzf "$RUNNER_TEMP/libduckdb.tar.gz" -C "$RUNNER_TEMP/libduckdb"
+
+      - name: Build Debug (-Werror) and run CTest
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -euo pipefail
+          cmake -S cpp_qt6 -B cpp_qt6/build/ci-dev -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DMDB2SQL_BUILD_TESTS=ON \
+            -DMDB2SQL_DUCKDB_DLL="$RUNNER_TEMP/libduckdb/libduckdb.so"
+          cmake --build cpp_qt6/build/ci-dev -j"$(nproc)"
+          ctest --test-dir cpp_qt6/build/ci-dev --output-on-failure
+
+  python-pyqt6:
+    name: python_pyqt6 (pytest core + structure caps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install system deps and uv
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mdbtools libgl1 libegl1 libxkbcommon0 libdbus-1-3
+          python3 -m pip install --user uv
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Run pytest
+        working-directory: python_pyqt6
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          uv sync --frozen
+          uv run pytest -q tests/test_access.py tests/test_export.py tests/test_structure.py
+
+  go-wails-react:
+    name: go_wails_react (go test -short + structure caps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Go matching go.mod
+        run: |
+          set -euo pipefail
+          go_ver=$(awk '/^go / {print $2; exit}' go_wails_react/go.mod)
+          if [ "$(echo "$go_ver" | awk -F. '{print NF}')" -eq 2 ]; then go_ver="${go_ver}.0"; fi
+          curl -fsSL "https://go.dev/dl/go${go_ver}.linux-amd64.tar.gz" -o "$RUNNER_TEMP/go.tar.gz"
+          sudo rm -rf /usr/local/go
+          sudo tar -C /usr/local -xzf "$RUNNER_TEMP/go.tar.gz"
+          echo "/usr/local/go/bin" >> "$GITHUB_PATH"
+
+      - name: Run Go unit tests and structure caps
+        working-directory: go_wails_react
+        run: |
+          go test -short -run TestStructureCaps .
+          go test -short ./i18n/...
+
+  rust-ui-caps:
+    name: rust_tauri_svelte (UI & structure caps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Rust UI & structure cap tests
+        working-directory: rust_tauri_svelte
+        run: node --test ui/src/ui.test.js ui/src/grid.test.js
