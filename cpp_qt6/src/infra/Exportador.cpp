@@ -92,6 +92,38 @@ namespace mdb2sql {
                    tipoUp == QLatin1StringView("NUMERIC");
         }
 
+        // Only allow strictly canonicalized DuckDB types in post-load ALTER TABLE DDL.
+        // Never interpolate untrusted schema strings (e.g., hostile SQLite pragma_table_info).
+        QString normalizarPromocaoDuckDb(const QString& tipoUp) {
+            if (tipoUp == QLatin1StringView("HUGEINT")) {
+                return QStringLiteral("HUGEINT");
+            }
+            if (tipoUp == QLatin1StringView("UHUGEINT")) {
+                return QStringLiteral("UHUGEINT");
+            }
+            constexpr QLatin1StringView kPrefixoDec("DECIMAL(");
+            if (!tipoUp.startsWith(kPrefixoDec) || !tipoUp.endsWith(QLatin1Char(')'))) {
+                return {};
+            }
+            const QString corpo =
+                tipoUp.mid(kPrefixoDec.size(), tipoUp.size() - kPrefixoDec.size() - 1).trimmed();
+            const QStringList partes = corpo.split(QLatin1Char(','));
+            if (partes.isEmpty() || partes.size() > 2) {
+                return {};
+            }
+            bool okP = false;
+            const int prec = partes.at(0).trimmed().toInt(&okP);
+            int esc = 0;
+            bool okS = true;
+            if (partes.size() == 2) {
+                esc = partes.at(1).trimmed().toInt(&okS);
+            }
+            if (!okP || !okS || prec < 1 || prec > 38 || esc < 0 || esc > prec) {
+                return {};
+            }
+            return QStringLiteral("DECIMAL(%1,%2)").arg(prec).arg(esc);
+        }
+
         template <typename IntT>
         bool extrairInteiroExato(const QVariant& v, IntT& out) {
             const int tid = v.typeId();
@@ -452,10 +484,9 @@ namespace mdb2sql {
                             } else if (ehTipoAltaPrecisaoDuck(tUp)) {
                                 // Stream exact decimal/128-bit text via VARCHAR, then promote cleanly.
                                 tipoDuck = QStringLiteral("VARCHAR");
-                                if (tUp == QLatin1StringView("HUGEINT") ||
-                                    tUp == QLatin1StringView("UHUGEINT") ||
-                                    tUp.startsWith(QLatin1StringView("DECIMAL("))) {
-                                    promocoesPosCarga.append({c, tUp});
+                                const QString promSegura = normalizarPromocaoDuckDb(tUp);
+                                if (!promSegura.isEmpty()) {
+                                    promocoesPosCarga.append({c, promSegura});
                                 }
                             } else if (ehTipoInteiroAssinadoSql(tUp)) {
                                 tipoDuck = QStringLiteral("BIGINT");

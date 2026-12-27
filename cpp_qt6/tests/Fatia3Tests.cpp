@@ -775,6 +775,47 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
     const ListaTermosParseada marcaMaisVazio =
         parsearListaTermos(QString::fromUtf8("\xCC\x81\n"), opManterVazias);
     QCOMPARE(marcaMaisVazio.termosOriginais.size(), 2);
+
+    // 5. Security: hostile SQLite declared type starting with DECIMAL( must never inject SQL into DuckDB export.
+    {
+        const QString sqHostil = tmp.filePath(QStringLiteral("hostil_tipo.sqlite"));
+        const QString connHostil = QStringLiteral("hostil_tipo_conn");
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connHostil);
+            db.setDatabaseName(sqHostil);
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            QVERIFY(q.exec(QStringLiteral(
+                "CREATE TABLE t_inj ("
+                "a \"DECIMAL(5,2); CREATE TABLE pwned (x INT); --\", "
+                "b DECIMAL(19, 4), "
+                "c NUMERIC(12, 2))")));
+            QVERIFY(q.exec(QStringLiteral(
+                "INSERT INTO t_inj VALUES ('1.23', '950000000000000.1234', '123456.7891')")));
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(connHostil);
+
+        CatalogoSqlite catHostil;
+        QVERIFY(catHostil.abrir(sqHostil));
+        const QString duckHostil = tmp.filePath(QStringLiteral("hostil_tipo.duckdb"));
+        QVERIFY2(exportarBancoDuckDb(catHostil, duckHostil, {}, {}, &errExp), qPrintable(errExp));
+        catHostil.fechar();
+
+        CatalogoDuckDb checkDuckHostil;
+        QVERIFY(checkDuckHostil.abrir(duckHostil));
+        const auto tabsHostil = checkDuckHostil.listarEntradas();
+        QVERIFY(tabsHostil.has_value());
+        QCOMPARE(tabsHostil->size(), 1);
+        QCOMPARE(tabsHostil->at(0).nome, QStringLiteral("t_inj"));
+        const auto esqHostil = checkDuckHostil.esquemaTabela(QStringLiteral("t_inj"));
+        QVERIFY(esqHostil.has_value());
+        QCOMPARE(esqHostil->size(), 3);
+        QCOMPARE(esqHostil->at(0).tipo, QStringLiteral("VARCHAR"));
+        QCOMPARE(esqHostil->at(1).tipo, QStringLiteral("DECIMAL(19,4)"));
+        QCOMPARE(esqHostil->at(2).tipo, QStringLiteral("VARCHAR"));
+        checkDuckHostil.fechar();
+    }
 }
 
 QTEST_MAIN(Fatia3Tests)
