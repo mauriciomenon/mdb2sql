@@ -787,9 +787,11 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
             QSqlQuery q(db);
             QVERIFY(q.exec(QStringLiteral(
                 "CREATE TABLE t_inj ("
-                "a \"DECIMAL(5,2)); CREATE TABLE pwned (x INT); --\", "
-                "b DECIMAL(19, 4))")));
-            QVERIFY(q.exec(QStringLiteral("INSERT INTO t_inj VALUES ('1.23', '950000000000000.1234')")));
+                "a \"DECIMAL(5,2); CREATE TABLE pwned (x INT); --\", "
+                "b DECIMAL(19, 4), "
+                "c NUMERIC(12, 2))")));
+            QVERIFY(q.exec(QStringLiteral(
+                "INSERT INTO t_inj VALUES ('1.23', '950000000000000.1234', '123456.78')")));
             db.close();
         }
         QSqlDatabase::removeDatabase(connHostil);
@@ -808,9 +810,10 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
         QCOMPARE(tabsHostil->at(0).nome, QStringLiteral("t_inj"));
         const auto esqHostil = checkDuckHostil.esquemaTabela(QStringLiteral("t_inj"));
         QVERIFY(esqHostil.has_value());
-        QCOMPARE(esqHostil->size(), 2);
+        QCOMPARE(esqHostil->size(), 3);
         QCOMPARE(esqHostil->at(0).tipo, QStringLiteral("VARCHAR"));
         QCOMPARE(esqHostil->at(1).tipo, QStringLiteral("DECIMAL(19,4)"));
+        QCOMPARE(esqHostil->at(2).tipo, QStringLiteral("DECIMAL(12,2)"));
         checkDuckHostil.fechar();
     }
 }
