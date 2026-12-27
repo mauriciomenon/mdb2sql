@@ -236,8 +236,10 @@ namespace mdb2sql {
             if (val.typeId() == QMetaType::Double || val.typeId() == QMetaType::Float) {
                 const double d = val.toDouble();
                 if (std::isfinite(d)) {
-                    anexarCelulaNumericaXlsx(xml, ref, QByteArray::number(d, 'g', 15),
-                                             larguraMaxCol);
+                    anexarCelulaNumericaXlsx(
+                        xml, ref,
+                        QLocale::c().toString(d, 'g', QLocale::FloatingPointShortest).toLatin1(),
+                        larguraMaxCol);
                     return;
                 }
             }

@@ -4,6 +4,8 @@
 #include "dominio/Interfaces.h"
 #include "infra/DuckDbApi.h"
 
+#include <QMutex>
+
 namespace mdb2sql {
 
     class CatalogoDuckDb final : public IMotorBanco {
@@ -20,6 +22,7 @@ namespace mdb2sql {
 
         [[nodiscard]] bool abrir(const QString& caminhoBanco) override;
         void fechar() override;
+        void interromper() override;
 
         [[nodiscard]] std::optional<QList<EntradaCatalogo>> listarEntradas() override;
         [[nodiscard]] ResultadoContagem contarTabela(const QString& nomeTab) override;
@@ -43,6 +46,7 @@ namespace mdb2sql {
                                             QString* mensagemErro = nullptr) const override;
 
     private:
+        mutable QMutex mutexConn_;
         duckdb_database_c db_{};
         duckdb_connection_c conn_{};
         QString caminho_;

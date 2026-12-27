@@ -133,12 +133,17 @@ def _odbc_value(value: object) -> object:
     return value
 
 
+def _odbc_escape(path: Path) -> str:
+    text = str(path)
+    return "{" + text.replace("}", "}}") + "}" if any(ch in text for ch in ";{}") else text
+
+
 def _load_odbc(path: Path, lite: sqlite3.Connection, _work: Path, progress: Progress) -> None:
     import pyodbc
 
     if not odbc_available():
         raise RuntimeError(tr("error.no_odbc", driver=ODBC_DRIVER))
-    acc = pyodbc.connect(f"Driver={{{ODBC_DRIVER}}};DBQ={path};ReadOnly=1;", readonly=True)
+    acc = pyodbc.connect(f"Driver={{{ODBC_DRIVER}}};DBQ={_odbc_escape(path)};ReadOnly=1;", readonly=True)
     try:
         # um cursor so, fechado no fim (tambem no erro): cada chamada le o resultado inteiro antes da proxima
         with closing(acc.cursor()) as cursor:
@@ -148,9 +153,10 @@ def _load_odbc(path: Path, lite: sqlite3.Connection, _work: Path, progress: Prog
                 columns = [
                     (c.column_name, _odbc_type(c.type_name, c.column_size, c.decimal_digits))
                     for c in cursor.columns(table=table)
+                    if getattr(c, "table_name", table) == table
                 ]
                 insert = _create(lite, table, columns)
-                cursor.execute(f"SELECT * FROM [{table}]")
+                cursor.execute(f"SELECT * FROM [{table.replace(']', ']]')}]")
                 while rows := cursor.fetchmany(CHUNK):
                     lite.executemany(insert, [tuple(_odbc_value(v) for v in row) for row in rows])
         progress(len(tables), len(tables), "")

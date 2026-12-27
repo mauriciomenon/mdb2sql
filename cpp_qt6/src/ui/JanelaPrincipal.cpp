@@ -718,8 +718,12 @@ namespace mdb2sql {
         layout->addLayout(barraSql);
         layout->addWidget(gradeSql_, 1);
 
-        auto* atalho = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Return")), editorSql_);
-        connect(atalho, &QShortcut::activated, this, &JanelaPrincipal::executarConsultaSql);
+        auto* atalhoRet = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Return")), editorSql_,
+                                        nullptr, nullptr, Qt::WidgetShortcut);
+        connect(atalhoRet, &QShortcut::activated, this, &JanelaPrincipal::executarConsultaSql);
+        auto* atalhoEnt = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Enter")), editorSql_,
+                                        nullptr, nullptr, Qt::WidgetShortcut);
+        connect(atalhoEnt, &QShortcut::activated, this, &JanelaPrincipal::executarConsultaSql);
         return aba;
     }
 
@@ -781,6 +785,8 @@ namespace mdb2sql {
                 &JanelaPrincipal::abrirMenuCelula);
         connect(botaoExecutarSql_, &QPushButton::clicked, this,
                 &JanelaPrincipal::executarConsultaSql);
+        connect(editorSql_, &QPlainTextEdit::textChanged, this,
+                &JanelaPrincipal::atualizarAcoesSql);
         connect(painelTermos_, &PainelPesquisaAvancada::etapasPesquisaSolicitada, this,
                 [this](const QList<EtapaPesquisaTermos>& etapas, const QString& tabelaRestrita) {
                     controlador_.pesquisarEtapasTermos(etapas, tabelaRestrita);
@@ -789,6 +795,8 @@ namespace mdb2sql {
                 [this] { controlador_.cancelarPesquisaTermos(); });
         connect(painelTermos_, &PainelPesquisaAvancada::exportacaoCsvSolicitada, this,
                 &JanelaPrincipal::exportarTermosCsv);
+        connect(painelTermos_, &PainelPesquisaAvancada::exportacaoMultiplasPaginasSolicitada, this,
+                &JanelaPrincipal::exportarTermosMultiplasPaginas);
 
         // Async signals from worker controller.
         connect(&controlador_, &ControladorBanco::progressoConversao, this,
@@ -957,6 +965,8 @@ namespace mdb2sql {
         conversaoNaoSalva_ = false;
         exportacaoEmAndamento_ = false;
         tabelaAtual_.clear();
+        sqlEmExecucao_.clear();
+        ultimaSqlExecutada_.clear();
         colunaOrdem_.clear();
         ordemDesc_ = false;
         deslocamentoAtual_ = 0;
@@ -991,7 +1001,12 @@ namespace mdb2sql {
             titulo, QStringLiteral("Só as marcadas da Pesquisa Avançada..."),
             rotuloCompleto);
         if (escolha == PainelPesquisaAvancada::EscolhaMarcadas::SomenteMarcadas) {
-            exportarTermosCsv(painelTermos_->paginaMarcadasPreferencial());
+            const auto abasMarcadas = painelTermos_->paginasMarcadasTodas();
+            if (abasMarcadas.size() == 1) {
+                exportarTermosCsv(abasMarcadas.first().second);
+            } else if (abasMarcadas.size() > 1) {
+                exportarTermosMultiplasPaginas(abasMarcadas);
+            }
             return false;
         }
         return escolha == PainelPesquisaAvancada::EscolhaMarcadas::ResultadoCompleto;
@@ -1063,7 +1078,7 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::exportarSqlAtualCsv() {
-        const QString sql = editorSql_->toPlainText().trimmed();
+        const QString sql = ultimaSqlExecutada_.trimmed();
         if (caminhoAtual_.isEmpty() || sql.isEmpty() || exportacaoEmAndamento_) {
             return;
         }
@@ -1197,6 +1212,37 @@ namespace mdb2sql {
         controlador_.exportarPaginaCsv(pagina, destino);
     }
 
+    void JanelaPrincipal::exportarTermosMultiplasPaginas(
+        const QList<QPair<QString, PaginaDados>>& abas) {
+        if (abas.isEmpty() || exportacaoEmAndamento_) {
+            return;
+        }
+        const QString base =
+            caminhoAtual_.isEmpty() ? QStringLiteral("pesquisa_marcadas")
+                                    : QFileInfo(caminhoAtual_).completeBaseName() +
+                                          QStringLiteral("_marcadas");
+        QString filtroEscolhido;
+        const QString destino = confirmarDestinoNormalizado(
+            this,
+            QFileDialog::getSaveFileName(
+                this, QStringLiteral("Exportar marcadas (%1 tabelas)").arg(abas.size()),
+                base + QStringLiteral(".xlsx"),
+                QStringLiteral("Excel (*.xlsx);;"
+                               "DuckDB (*.duckdb);;"
+                               "SQLite (*.sqlite *.db);;"
+                               "Todos os arquivos (*)"),
+                &filtroEscolhido),
+            filtroEscolhido);
+        if (destino.isEmpty()) {
+            return;
+        }
+        exportacaoEmAndamento_ = true;
+        atualizarAcoesExportacao();
+        mensagemStatus_->setText(
+            QStringLiteral("Exportando %1 tabelas marcadas...").arg(abas.size()));
+        controlador_.exportarPaginasXlsx(abas, destino);
+    }
+
     void JanelaPrincipal::alternarTema(bool escuro) {
         temaEscuro_ = tema::aplicar(*qApp, escuro ? tema::Modo::Escuro : tema::Modo::Claro);
     }
@@ -1252,13 +1298,16 @@ namespace mdb2sql {
 
     void JanelaPrincipal::copiarCelulaAtiva() const {
         if (QWidget* foco = QApplication::focusWidget()) {
-            if (auto* ed = qobject_cast<QLineEdit*>(foco); ed && ed->hasSelectedText()) {
-                ed->copy();
+            if (auto* ed = qobject_cast<QLineEdit*>(foco)) {
+                if (ed->hasSelectedText()) {
+                    ed->copy();
+                }
                 return;
             }
-            if (auto* pe = qobject_cast<QPlainTextEdit*>(foco);
-                pe && pe->textCursor().hasSelection()) {
-                pe->copy();
+            if (auto* pe = qobject_cast<QPlainTextEdit*>(foco)) {
+                if (pe->textCursor().hasSelection()) {
+                    pe->copy();
+                }
                 return;
             }
         }
@@ -1336,7 +1385,7 @@ namespace mdb2sql {
         iconeLbl->setFixedSize(tema::tamanhoIconeSobre, tema::tamanhoIconeSobre);
 
         const QString ver = QCoreApplication::applicationVersion().isEmpty()
-                                ? QStringLiteral("0.3.2")
+                                ? QStringLiteral("0.3.3")
                                 : QCoreApplication::applicationVersion();
         auto* info = new QVBoxLayout;
         info->setSpacing(tema::espacoMinimo);
@@ -1425,6 +1474,8 @@ namespace mdb2sql {
         caminhoAtual_ = caminho;
         exportacaoEmAndamento_ = false;
         tabelaAtual_.clear();
+        sqlEmExecucao_.clear();
+        ultimaSqlExecutada_.clear();
         colunaOrdem_.clear();
         ordemDesc_ = false;
         deslocamentoAtual_ = 0;
@@ -1447,8 +1498,7 @@ namespace mdb2sql {
         rodapeSql_->clear();
 
         modeloTabelas_->definirEntradas(entradas);
-        botaoExecutarSql_->setEnabled(true);
-        acaoExecutarSql_->setEnabled(true);
+        atualizarAcoesSql();
         atualizarBarraFiltros();
         atualizarAcoesExportacao();
         atualizarDicaFiltro();
@@ -1609,11 +1659,14 @@ namespace mdb2sql {
         if (caminhoAtual_.isEmpty() || sql.isEmpty()) {
             return;
         }
+        sqlEmExecucao_ = sql;
         rodapeSql_->setText(QStringLiteral("Executando..."));
         controlador_.executarSql(sql, limiteLinhasSql);
     }
 
     void JanelaPrincipal::aoSqlExecutado(const PaginaDados& pagina, qint64 duracaoMs) {
+        ultimaSqlExecutada_ = sqlEmExecucao_;
+        atualizarAcoesExportacao();
         const qint64 n = pagina.linhas.size();
         const bool trunc = pagina.truncado;
         modeloSql_->definirPagina(pagina);
@@ -1625,6 +1678,8 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::aoErroSql(const QString& mensagem) {
+        ultimaSqlExecutada_.clear();
+        atualizarAcoesExportacao();
         modeloSql_->limpar();
         rodapeSql_->setText(QStringLiteral("Erro: %1").arg(mensagem));
         mensagemStatus_->setText(QStringLiteral("SQL: %1").arg(mensagem));
@@ -1668,7 +1723,14 @@ namespace mdb2sql {
         const QString proximoCaminho = std::exchange(caminhoAposSalvar_, {});
         const QString fmt = rotuloFormatoDestino(destino);
         if (ok) {
-            conversaoNaoSalva_ = false;
+            const QString ext = QFileInfo(destino).suffix().toLower();
+            const bool salvouSqlite = (ext == QLatin1StringView("sqlite") ||
+                                       ext == QLatin1StringView("sqlite3") ||
+                                       ext == QLatin1StringView("db") ||
+                                       ext == QLatin1StringView("s3db"));
+            if (salvouSqlite) {
+                conversaoNaoSalva_ = false;
+            }
             mensagemStatus_->setText(QStringLiteral("%1 salvo em %2").arg(fmt, destino));
             painelLog_->registrar(QStringLiteral("INFO"),
                                   QStringLiteral("Cópia %1 salva: %2").arg(fmt, destino));
@@ -1778,6 +1840,17 @@ namespace mdb2sql {
             QStringLiteral("Filtrar %1 tabelas").arg(modeloTabelas_->rowCount()));
     }
 
+    void JanelaPrincipal::atualizarAcoesSql() {
+        const bool podeSql =
+            !caminhoAtual_.isEmpty() && editorSql_ && !editorSql_->toPlainText().trimmed().isEmpty();
+        if (botaoExecutarSql_) {
+            botaoExecutarSql_->setEnabled(podeSql);
+        }
+        if (acaoExecutarSql_) {
+            acaoExecutarSql_->setEnabled(podeSql);
+        }
+    }
+
     void JanelaPrincipal::atualizarAcoesExportacao() {
         const bool aberto = !caminhoAtual_.isEmpty();
         const bool pode = aberto && !exportacaoEmAndamento_;
@@ -1792,7 +1865,7 @@ namespace mdb2sql {
         }
         acaoSalvarSqlite_->setEnabled(pode);
         acaoExportarTabelaCsv_->setEnabled(pode && !tabelaAtual_.isEmpty());
-        acaoExportarSqlCsv_->setEnabled(pode);
+        acaoExportarSqlCsv_->setEnabled(pode && !ultimaSqlExecutada_.isEmpty());
         acaoExportarBancoXlsx_->setEnabled(pode);
         acaoExportarBancoDuckDb_->setEnabled(pode);
         acaoExportarPastaCsv_->setEnabled(pode);

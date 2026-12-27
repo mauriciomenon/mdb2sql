@@ -30,7 +30,15 @@ fi
 
 version=$(sed -n 's/^[[:space:]]*VERSION[[:space:]]\+\([0-9][0-9.]*\).*/\1/p' "$root/CMakeLists.txt" | head -n1)
 [ -n "$version" ] || fail 1 "nao foi possivel ler VERSION em CMakeLists.txt"
-short_sha=${MDB2SQL_SHORT_SHA:-$(git -C "$repo_root" rev-parse --short=12 HEAD 2>/dev/null || echo "local")}
+if [ -n "${MDB2SQL_SHORT_SHA:-}" ]; then
+    [[ "$MDB2SQL_SHORT_SHA" =~ ^[0-9a-fA-F]{7,40}(-dirty)?$ ]] || fail 1 "MDB2SQL_SHORT_SHA invalido: $MDB2SQL_SHORT_SHA"
+    short_sha="$MDB2SQL_SHORT_SHA"
+else
+    short_sha=$(git -C "$repo_root" rev-parse --short=12 HEAD 2>/dev/null) || fail 1 "git SHA indisponivel: defina MDB2SQL_SHORT_SHA"
+fi
+if [ -n "$(git -C "$repo_root" status --porcelain 2>/dev/null)" ] && [[ "$short_sha" != *-dirty ]]; then
+    short_sha="${short_sha}-dirty"
+fi
 
 duckdb_so=""
 if [ -n "${MDB2SQL_DUCKDB_DLL:-}" ] && [ -f "$MDB2SQL_DUCKDB_DLL" ]; then

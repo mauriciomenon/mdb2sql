@@ -7,6 +7,7 @@
 #include "infra/PesquisaTermos.h"
 
 #include <QList>
+#include <QMutex>
 #include <QObject>
 #include <QPair>
 #include <QThread>
@@ -30,6 +31,7 @@ namespace mdb2sql {
 
     public slots:
         void encerrar();
+        void interromperMotor();
         void abrirBanco(quint64 geracao, const QString& caminho);
         void fecharBanco(quint64 geracao);
         void contarProximo(quint64 geracao, const QStringList& nomes, int indice);
@@ -101,6 +103,7 @@ namespace mdb2sql {
 
         [[nodiscard]] bool destinoConflitaComOrigem(const QString& destino) const;
 
+        mutable QMutex mutexMotor_;
         std::unique_ptr<IMotorBanco> motor_;
         QString caminhoOriginal_;
         QString temporarioAtivo_;

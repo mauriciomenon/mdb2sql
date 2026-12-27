@@ -60,6 +60,7 @@ namespace mdb2sql {
 
         [[nodiscard]] virtual bool abrir(const QString& caminho) = 0;
         virtual void fechar() = 0;
+        virtual void interromper() {}
         [[nodiscard]] virtual bool aberto() const = 0;
         [[nodiscard]] virtual const QString& caminho() const = 0;
         [[nodiscard]] virtual const QString& erro() const = 0;

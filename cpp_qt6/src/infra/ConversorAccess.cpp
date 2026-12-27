@@ -15,6 +15,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStandardPaths>
+#include <QStringDecoder>
 
 #ifdef Q_OS_WIN
 #ifndef WIN32_LEAN_AND_MEAN
@@ -29,6 +30,181 @@ namespace mdb2sql {
 
         constexpr int intervaloEsperaMs = 50;
         constexpr int timeoutKillMs = 2000;
+        const QString kSentinelaNullMdb = QStringLiteral("\x01NULL\x01");
+        const QString kDataInvalidaMdbtools = QStringLiteral("1900-01-00");
+
+        // Incremental RFC 4180 CSV parser (O(1) RAM regardless of table size).
+        class ParserCsvMdbStreaming {
+        public:
+            explicit ParserCsvMdbStreaming(
+                std::function<bool(QList<CampoCsvMdb>&&)> aoLinha)
+                : decodificador_(QStringDecoder::Utf8), aoLinha_(std::move(aoLinha)) {}
+
+            bool alimentar(const QByteArray& bytes) {
+                if (bytes.isEmpty()) {
+                    return true;
+                }
+                return processarTexto(decodificador_.decode(bytes));
+            }
+
+            bool finalizar() {
+                crPendente_ = false;
+                if (iniciouCampo_ || !linhaAtual_.isEmpty()) {
+                    if (!emitirLinhaAtual()) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+        private:
+            bool emitirLinhaAtual() {
+                linhaAtual_.append({std::move(campo_), entreAspas_});
+                campo_.clear();
+                entreAspas_ = false;
+                iniciouCampo_ = false;
+                QList<CampoCsvMdb> pronta = std::move(linhaAtual_);
+                linhaAtual_.clear();
+                return aoLinha_(std::move(pronta));
+            }
+
+            bool processarTexto(const QString& texto) {
+                for (const QChar c : texto) {
+                    if (crPendente_) {
+                        crPendente_ = false;
+                        if (c == QLatin1Char('\n')) {
+                            continue;
+                        }
+                    }
+                    if (aspaPendente_) {
+                        aspaPendente_ = false;
+                        if (c == QLatin1Char('"')) {
+                            campo_.append(QLatin1Char('"'));
+                            continue;
+                        }
+                        dentroAspas_ = false;
+                    }
+                    if (dentroAspas_) {
+                        if (c == QLatin1Char('"')) {
+                            aspaPendente_ = true;
+                        } else {
+                            campo_.append(c);
+                        }
+                        continue;
+                    }
+                    if (!iniciouCampo_ && c == QLatin1Char('"')) {
+                        dentroAspas_ = true;
+                        entreAspas_ = true;
+                        iniciouCampo_ = true;
+                        continue;
+                    }
+                    if (c == QLatin1Char(',')) {
+                        linhaAtual_.append({std::move(campo_), entreAspas_});
+                        campo_.clear();
+                        entreAspas_ = false;
+                        iniciouCampo_ = false;
+                        continue;
+                    }
+                    if (c == QLatin1Char('\r')) {
+                        crPendente_ = true;
+                        if (!emitirLinhaAtual()) {
+                            return false;
+                        }
+                        continue;
+                    }
+                    if (c == QLatin1Char('\n')) {
+                        if (!emitirLinhaAtual()) {
+                            return false;
+                        }
+                        continue;
+                    }
+                    campo_.append(c);
+                    iniciouCampo_ = true;
+                }
+                return true;
+            }
+
+            QStringDecoder decodificador_;
+            std::function<bool(QList<CampoCsvMdb>&&)> aoLinha_;
+            QList<CampoCsvMdb> linhaAtual_;
+            QString campo_;
+            bool entreAspas_ = false;
+            bool dentroAspas_ = false;
+            bool aspaPendente_ = false;
+            bool iniciouCampo_ = false;
+            bool crPendente_ = false;
+        };
+
+        void configurarAmbienteMdbtools(QProcess& proc, const QString& programa) {
+#ifdef Q_OS_WIN
+            Q_UNUSED(programa)
+            proc.setCreateProcessArgumentsModifier(
+                [](QProcess::CreateProcessArguments* cpa) { cpa->flags |= CREATE_NO_WINDOW; });
+#else
+            const QString dirFerramenta = QFileInfo(programa).absolutePath();
+            if (!dirFerramenta.isEmpty()) {
+                QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+#ifdef Q_OS_MACOS
+                const QString varLib = QStringLiteral("DYLD_LIBRARY_PATH");
+#else
+                const QString varLib = QStringLiteral("LD_LIBRARY_PATH");
+#endif
+                const QString atual = env.value(varLib);
+                env.insert(varLib, atual.isEmpty() ? dirFerramenta
+                                                   : dirFerramenta + QLatin1Char(':') + atual);
+                proc.setProcessEnvironment(env);
+            }
+#endif
+        }
+
+        bool executarProcessoStreaming(const QString& programa, const QStringList& args,
+                                       const std::function<bool()>& cancelado,
+                                       const std::function<bool(const QByteArray&)>& aoBlocoStd,
+                                       QByteArray& outErr, bool& foiCancelado, QString& erroMsg) {
+            foiCancelado = false;
+            outErr.clear();
+            QProcess proc;
+            proc.setProgram(programa);
+            proc.setArguments(args);
+            configurarAmbienteMdbtools(proc, programa);
+            proc.start(QIODevice::ReadOnly);
+            if (!proc.waitForStarted(5000)) {
+                erroMsg = QStringLiteral("Falha ao iniciar %1: %2").arg(programa, proc.errorString());
+                return false;
+            }
+            bool abortadoConsumidor = false;
+            while (proc.state() != QProcess::NotRunning) {
+                proc.waitForReadyRead(intervaloEsperaMs);
+                const QByteArray chunk = proc.readAllStandardOutput();
+                outErr.append(proc.readAllStandardError());
+                if (!chunk.isEmpty() && !aoBlocoStd(chunk)) {
+                    abortadoConsumidor = true;
+                    proc.kill();
+                    proc.waitForFinished(timeoutKillMs);
+                    return false;
+                }
+                if (cancelado && cancelado()) {
+                    proc.kill();
+                    proc.waitForFinished(timeoutKillMs);
+                    foiCancelado = true;
+                    return false;
+                }
+            }
+            const QByteArray restante = proc.readAllStandardOutput();
+            outErr.append(proc.readAllStandardError());
+            if (!abortadoConsumidor && !restante.isEmpty() && !aoBlocoStd(restante)) {
+                return false;
+            }
+            if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
+                const QString errTxt = QString::fromUtf8(outErr).trimmed();
+                erroMsg = QStringLiteral("%1 falhou (codigo %2): %3")
+                              .arg(QFileInfo(programa).fileName())
+                              .arg(proc.exitCode())
+                              .arg(errTxt.isEmpty() ? proc.errorString() : errTxt);
+                return false;
+            }
+            return true;
+        }
 
         QAtomicInt contadorTemp;
         QAtomicInt contadorConv;
@@ -59,58 +235,14 @@ namespace mdb2sql {
         bool executarProcessoCancelavel(const QString& programa, const QStringList& args,
                                         const std::function<bool()>& cancelado, QByteArray& outStd,
                                         QByteArray& outErr, bool& foiCancelado, QString& erroMsg) {
-            foiCancelado = false;
             outStd.clear();
-            outErr.clear();
-            QProcess proc;
-            proc.setProgram(programa);
-            proc.setArguments(args);
-#ifdef Q_OS_WIN
-            proc.setCreateProcessArgumentsModifier(
-                [](QProcess::CreateProcessArguments* cpa) { cpa->flags |= CREATE_NO_WINDOW; });
-#else
-            const QString dirFerramenta = QFileInfo(programa).absolutePath();
-            if (!dirFerramenta.isEmpty()) {
-                QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-#ifdef Q_OS_MACOS
-                const QString varLib = QStringLiteral("DYLD_LIBRARY_PATH");
-#else
-                const QString varLib = QStringLiteral("LD_LIBRARY_PATH");
-#endif
-                const QString atual = env.value(varLib);
-                env.insert(varLib, atual.isEmpty() ? dirFerramenta
-                                                   : dirFerramenta + QLatin1Char(':') + atual);
-                proc.setProcessEnvironment(env);
-            }
-#endif
-            proc.start(QIODevice::ReadOnly);
-            if (!proc.waitForStarted(5000)) {
-                erroMsg = QStringLiteral("Falha ao iniciar %1: %2").arg(programa, proc.errorString());
-                return false;
-            }
-            // Drain stdout/stderr continuously to prevent pipe-buffer deadlock on large tables.
-            while (proc.state() != QProcess::NotRunning) {
-                proc.waitForReadyRead(intervaloEsperaMs);
-                outStd.append(proc.readAllStandardOutput());
-                outErr.append(proc.readAllStandardError());
-                if (cancelado && cancelado()) {
-                    proc.kill();
-                    proc.waitForFinished(timeoutKillMs);
-                    foiCancelado = true;
-                    return false;
-                }
-            }
-            outStd.append(proc.readAllStandardOutput());
-            outErr.append(proc.readAllStandardError());
-            if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
-                const QString errTxt = QString::fromUtf8(outErr).trimmed();
-                erroMsg = QStringLiteral("%1 falhou (codigo %2): %3")
-                              .arg(QFileInfo(programa).fileName())
-                              .arg(proc.exitCode())
-                              .arg(errTxt.isEmpty() ? proc.errorString() : errTxt);
-                return false;
-            }
-            return true;
+            return executarProcessoStreaming(
+                programa, args, cancelado,
+                [&outStd](const QByteArray& bloco) {
+                    outStd.append(bloco);
+                    return true;
+                },
+                outErr, foiCancelado, erroMsg);
         }
 
     } // namespace
@@ -129,8 +261,12 @@ namespace mdb2sql {
             return QStringLiteral("INTEGER");
         }
         if (t.startsWith(QStringLiteral("DOUBLE")) || t.startsWith(QStringLiteral("SINGLE")) ||
-            t.startsWith(QStringLiteral("CURRENCY")) || t.startsWith(QStringLiteral("FLOAT"))) {
+            t.startsWith(QStringLiteral("FLOAT"))) {
             return QStringLiteral("REAL");
+        }
+        if (t.startsWith(QStringLiteral("CURRENCY"))) {
+            // Preserve exact fixed-point decimal scale and >53-bit digits (matches ODBC path).
+            return QStringLiteral("TEXT");
         }
         if (t.startsWith(QStringLiteral("NUMERIC")) || t.startsWith(QStringLiteral("DECIMAL"))) {
             static const QRegularExpression rePrecEscala(
@@ -143,9 +279,9 @@ namespace mdb2sql {
                     return (prec > 0 && prec <= 18) ? QStringLiteral("INTEGER")
                                                     : QStringLiteral("TEXT");
                 }
-                return QStringLiteral("REAL");
+                return QStringLiteral("TEXT");
             }
-            return QStringLiteral("REAL");
+            return QStringLiteral("TEXT");
         }
         if (t.startsWith(QStringLiteral("DATETIME"))) {
             return QStringLiteral("TIMESTAMP");
@@ -199,78 +335,26 @@ namespace mdb2sql {
     }
 
     QList<QList<CampoCsvMdb>> parsearCsvMdb(const QByteArray& bytes) {
-        const QString texto = QString::fromUtf8(bytes);
         QList<QList<CampoCsvMdb>> linhas;
-        QList<CampoCsvMdb> linhaAtual;
-        QString campo;
-        bool entreAspas = false;
-        bool dentroAspas = false;
-        bool iniciouCampo = false;
-
-        const qsizetype n = texto.size();
-        for (qsizetype i = 0; i < n; ++i) {
-            const QChar c = texto.at(i);
-            if (dentroAspas) {
-                if (c == QLatin1Char('"')) {
-                    if (i + 1 < n && texto.at(i + 1) == QLatin1Char('"')) {
-                        campo.append(QLatin1Char('"'));
-                        ++i;
-                    } else {
-                        dentroAspas = false;
-                    }
-                } else {
-                    campo.append(c);
-                }
-                continue;
-            }
-
-            if (!iniciouCampo && c == QLatin1Char('"')) {
-                dentroAspas = true;
-                entreAspas = true;
-                iniciouCampo = true;
-                continue;
-            }
-            if (c == QLatin1Char(',')) {
-                linhaAtual.append({std::move(campo), entreAspas});
-                campo.clear();
-                entreAspas = false;
-                iniciouCampo = false;
-                continue;
-            }
-            if (c == QLatin1Char('\r')) {
-                if (i + 1 < n && texto.at(i + 1) == QLatin1Char('\n')) {
-                    ++i;
-                }
-                linhaAtual.append({std::move(campo), entreAspas});
-                campo.clear();
-                entreAspas = false;
-                iniciouCampo = false;
-                linhas.append(std::move(linhaAtual));
-                linhaAtual.clear();
-                continue;
-            }
-            if (c == QLatin1Char('\n')) {
-                linhaAtual.append({std::move(campo), entreAspas});
-                campo.clear();
-                entreAspas = false;
-                iniciouCampo = false;
-                linhas.append(std::move(linhaAtual));
-                linhaAtual.clear();
-                continue;
-            }
-            campo.append(c);
-            iniciouCampo = true;
-        }
-        if (iniciouCampo || !linhaAtual.isEmpty()) {
-            linhaAtual.append({std::move(campo), entreAspas});
-            linhas.append(std::move(linhaAtual));
-        }
+        ParserCsvMdbStreaming parser([&linhas](QList<CampoCsvMdb>&& linha) {
+            linhas.append(std::move(linha));
+            return true;
+        });
+        parser.alimentar(bytes);
+        parser.finalizar();
         return linhas;
     }
 
     QVariant converterCelulaMdb(const CampoCsvMdb& campo, const QString& tipoSqlite) {
+        if (!campo.entreAspas && campo.texto == kSentinelaNullMdb) {
+            return QVariant(); // SQL NULL signaled unquoted via mdb-export -0 sentinel
+        }
         if (!campo.entreAspas && campo.texto.isEmpty()) {
-            return QVariant(); // SQL NULL
+            return QVariant(); // Legacy unquoted empty field (direct parsearCsvMdb callers)
+        }
+        if (tipoSqlite == QLatin1StringView("TIMESTAMP") &&
+            campo.texto.startsWith(kDataInvalidaMdbtools)) {
+            return QVariant(); // mdbtools 1.0.1 Linux emits 1900-01-00 for out-of-range dates
         }
         if (tipoSqlite == QLatin1StringView("BLOB")) {
             QString hex = campo.texto.trimmed();
@@ -292,8 +376,7 @@ namespace mdb2sql {
                 return d;
             }
         }
-        // Quoted "" is an empty string, never NULL: Qt SQL binds a null QString as SQL NULL,
-        // so return a non-null empty QString.
+        // Preserve non-null empty string "" so Qt SQL never silently binds SQL NULL.
         return campo.texto.isNull() ? QStringLiteral("") : campo.texto;
     }
 
@@ -439,60 +522,67 @@ namespace mdb2sql {
                     continue;
                 }
 
-                // 2. Export CSV via mdb-export
-                QByteArray csvOut;
-                QByteArray csvErr;
-                if (!executarProcessoCancelavel(
-                        exeExport,
-                        {QStringLiteral("-D"), QStringLiteral("%Y-%m-%d %H:%M:%S"),
-                         QStringLiteral("-T"), QStringLiteral("%Y-%m-%d %H:%M:%S"),
-                         QStringLiteral("-b"), QStringLiteral("hex"), caminhoAccess, tb.nome},
-                        cancelado, csvOut, csvErr, res.cancelado, res.erro)) {
+                // 2. Stream CSV directly from mdb-export into SQLite (O(1) RAM, -0 sentinel separates NULL from "").
+                QSqlQuery ins(db);
+                const QString insSql =
+                    QStringLiteral("INSERT INTO %1 VALUES (%2)")
+                        .arg(citarIdent(tb.nome), placeholders.join(QStringLiteral(", ")));
+                if (!ins.prepare(insSql)) {
+                    res.erro = ins.lastError().text();
                     sucesso = false;
                     break;
                 }
-
-                const QList<QList<CampoCsvMdb>> linhas = parsearCsvMdb(csvOut);
-                // First line is header emitted by mdb-export.
-                if (linhas.size() > 1) {
-                    QSqlQuery ins(db);
-                    const QString insSql =
-                        QStringLiteral("INSERT INTO %1 VALUES (%2)")
-                            .arg(citarIdent(tb.nome), placeholders.join(QStringLiteral(", ")));
-                    if (!ins.prepare(insSql)) {
-                        res.erro = ins.lastError().text();
-                        sucesso = false;
-                        break;
+                const qsizetype nCols = tb.colunas.size();
+                qint64 numLinha = 0;
+                bool erroInsert = false;
+                ParserCsvMdbStreaming parser([&](QList<CampoCsvMdb>&& row) {
+                    const qint64 idxAtual = numLinha++;
+                    if (idxAtual == 0) {
+                        return true; // First line is header emitted by mdb-export.
                     }
-                    const qsizetype nCols = tb.colunas.size();
-                    for (qsizetype r = 1; r < linhas.size(); ++r) {
-                        if ((r & 0xFF) == 0 && cancelado && cancelado()) {
-                            res.cancelado = true;
-                            sucesso = false;
-                            break;
-                        }
-                        const QList<CampoCsvMdb>& row = linhas.at(r);
-                        for (qsizetype c = 0; c < nCols; ++c) {
-                            if (c < row.size()) {
-                                ins.bindValue(static_cast<int>(c),
-                                              converterCelulaMdb(row.at(c),
-                                                                 tb.colunas.at(c).tipoSqlite));
-                            } else {
-                                ins.bindValue(static_cast<int>(c), QVariant());
+                    if ((idxAtual & 0xFF) == 0 && cancelado && cancelado()) {
+                        res.cancelado = true;
+                        erroInsert = true;
+                        return false;
+                    }
+                    for (qsizetype c = 0; c < nCols; ++c) {
+                        if (c < row.size()) {
+                            CampoCsvMdb cel = row.at(c);
+                            // With -0 sentinel enabled, an empty unquoted field is a genuine ""
+                            // string (not NULL); mark entreAspas so converterCelulaMdb preserves "".
+                            if (cel.texto.isEmpty()) {
+                                cel.entreAspas = true;
                             }
-                        }
-                        if (!ins.exec()) {
-                            res.erro = QStringLiteral("INSERT %1 (linha %2): %3")
-                                           .arg(tb.nome)
-                                           .arg(r)
-                                           .arg(ins.lastError().text());
-                            sucesso = false;
-                            break;
+                            ins.bindValue(static_cast<int>(c),
+                                          converterCelulaMdb(cel, tb.colunas.at(c).tipoSqlite));
+                        } else {
+                            ins.bindValue(static_cast<int>(c), QVariant());
                         }
                     }
-                    if (!sucesso) {
-                        break;
+                    if (!ins.exec()) {
+                        res.erro = QStringLiteral("INSERT %1 (linha %2): %3")
+                                       .arg(tb.nome)
+                                       .arg(idxAtual)
+                                       .arg(ins.lastError().text());
+                        erroInsert = true;
+                        return false;
                     }
+                    return true;
+                });
+
+                QByteArray csvErr;
+                const bool procOk = executarProcessoStreaming(
+                    exeExport,
+                    {QStringLiteral("-D"), QStringLiteral("%Y-%m-%d %H:%M:%S"),
+                     QStringLiteral("-T"), QStringLiteral("%Y-%m-%d %H:%M:%S"),
+                     QStringLiteral("-0"), kSentinelaNullMdb,
+                     QStringLiteral("-b"), QStringLiteral("hex"), caminhoAccess, tb.nome},
+                    cancelado,
+                    [&parser](const QByteArray& bloco) { return parser.alimentar(bloco); },
+                    csvErr, res.cancelado, res.erro);
+                if (!procOk || erroInsert || !parser.finalizar()) {
+                    sucesso = false;
+                    break;
                 }
                 ++res.tabelasConvertidas;
             }

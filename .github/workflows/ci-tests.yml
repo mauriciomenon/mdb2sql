@@ -1,0 +1,146 @@
+name: CI Tests
+
+on:
+  push:
+    branches: [ "master", "dev" ]
+  pull_request:
+    branches: [ "master", "dev" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cpp-qt6:
+    name: cpp_qt6 (Debug -Werror + CTest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Qt6, CMake, Ninja, mdbtools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++ qt6-base-dev libqt6sql6-sqlite mdbtools curl
+
+      - name: Download pinned official libduckdb
+        run: |
+          set -euo pipefail
+          duck_ver="2.0.0"
+          duck_sha256="993ad89e7dfca66cd6da994c2cad090c2fc160ddf9f550498a098ab4bb13cfb1"
+          mkdir -p "$RUNNER_TEMP/libduckdb"
+          curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 300 -fsSL --retry 3 \
+            -o "$RUNNER_TEMP/libduckdb.tar.gz" \
+            "https://github.com/duckdb/duckdb/releases/download/v${duck_ver}/duckdb-shared-libs-linux-amd64.tar.gz"
+          echo "${duck_sha256}  $RUNNER_TEMP/libduckdb.tar.gz" | sha256sum -c --quiet -
+          tar -xzf "$RUNNER_TEMP/libduckdb.tar.gz" -C "$RUNNER_TEMP/libduckdb"
+
+      - name: Build Debug (-Werror) and run CTest
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -euo pipefail
+          cmake -S cpp_qt6 -B cpp_qt6/build/ci-dev -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DMDB2SQL_BUILD_TESTS=ON \
+            -DMDB2SQL_DUCKDB_DLL="$RUNNER_TEMP/libduckdb/libduckdb.so"
+          cmake --build cpp_qt6/build/ci-dev -j"$(nproc)"
+          ctest --test-dir cpp_qt6/build/ci-dev --output-on-failure
+
+  python-pyqt6:
+    name: python_pyqt6 (pytest core + structure caps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mdbtools libgl1 libegl1 libxkbcommon0 libdbus-1-3
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          version: "0.14.0"
+
+      - name: Run pytest
+        working-directory: python_pyqt6
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          uv sync --frozen --no-build --no-install-project
+          uv run --no-sync pytest -q tests/test_access.py tests/test_export.py tests/test_structure.py
+
+  go-wails-react:
+    name: go_wails_react (go test -short + structure caps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go from go.mod
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go_wails_react/go.mod
+
+      - name: Install Wails Linux dev headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev curl
+
+      - name: Download pinned DuckDB sqlite_scanner extension
+        run: |
+          set -euo pipefail
+          ext_url="https://extensions.duckdb.org/v2.0.0/linux_amd64/sqlite_scanner.duckdb_extension.gz"
+          ext_sha256="59b8a0ba6d7599d4aa584bd24e8b4cc3247076bb174157f43e110e56e6c72e86"
+          out="go_wails_react/backend/embedded/sqlite_scanner.duckdb_extension.gz"
+          curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 300 -fsSL --retry 3 -o "$out" "$ext_url"
+          echo "${ext_sha256}  ${out}" | sha256sum -c --quiet -
+
+      - name: Run Go unit tests and structure caps
+        working-directory: go_wails_react
+        run: |
+          mkdir -p frontend/dist
+          touch frontend/dist/index.html
+          go test -short -tags webkit2_41 -run TestStructureCaps .
+          go test -short ./i18n/... ./backend/...
+
+  rust-ui-caps:
+    name: rust_tauri_svelte (UI & structure caps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Rust UI & structure cap tests
+        working-directory: rust_tauri_svelte
+        run: node --test ui/src/ui.test.js ui/src/grid.test.js

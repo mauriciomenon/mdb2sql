@@ -61,6 +61,10 @@ namespace mdb2sql {
                                            const QString& destino,
                                            const TokenCancelamento& token = {},
                                            QString* erro = nullptr);
+    [[nodiscard]] bool exportarPaginasFormato(const QList<QPair<QString, PaginaDados>>& abas,
+                                              const QString& destino,
+                                              const TokenCancelamento& token = {},
+                                              QString* erro = nullptr);
 
     // Streaming DuckDB (.duckdb) single-table exports via DuckDbApi appender + atomic staging.
     [[nodiscard]] bool exportarCursorDuckDb(const QString& nomeTabela, ICursorDados& cursor,
@@ -109,5 +113,7 @@ namespace mdb2sql {
     // Copies a SQLite file atomically via QSaveFile, refusing to overwrite the source file itself.
     [[nodiscard]] bool salvarCopiaSqlite(const QString& origem, const QString& destino,
                                          QString* erro = nullptr);
+    [[nodiscard]] bool salvarCopiaSqlite(const QString& origem, const QString& destino,
+                                         const TokenCancelamento& token, QString* erro = nullptr);
 
 } // namespace mdb2sql

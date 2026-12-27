@@ -212,8 +212,6 @@ namespace mdb2sql {
                 t == QLatin1StringView("DATE") || t == QLatin1StringView("TIME") ||
                 t == QLatin1StringView("TIMESTAMP") || t == QLatin1StringView("TIMESTAMP_S") ||
                 t == QLatin1StringView("TIMESTAMP_MS") || t == QLatin1StringView("TIMESTAMP_NS") ||
-                t == QLatin1StringView("TIMESTAMPTZ") ||
-                t == QLatin1StringView("TIMESTAMP WITH TIME ZONE") ||
                 t == QLatin1StringView("HUGEINT") || t == QLatin1StringView("UHUGEINT")) {
                 return true;
             }
@@ -237,6 +235,85 @@ namespace mdb2sql {
                 }
             }
             return itens.join(QStringLiteral(", "));
+        }
+
+        QString removerPontoEVirgulaFinalSql(const QString& sql) {
+            QString s = sql.trimmed();
+            while (s.endsWith(QLatin1Char(';'))) {
+                s.chop(1);
+                s = s.trimmed();
+            }
+            return s;
+        }
+
+        QString envolverSqlTiposComplexosDuckDb(const DuckDbApi& api, duckdb_connection_c conn,
+                                                const QString& sqlOriginal) {
+            const QString limpa = removerPontoEVirgulaFinalSql(sqlOriginal);
+            if (limpa.isEmpty()) {
+                return sqlOriginal;
+            }
+            const QString upper = limpa.toUpper();
+            if (upper.startsWith(QLatin1StringView("PRAGMA")) ||
+                upper.startsWith(QLatin1StringView("EXPLAIN")) ||
+                upper.startsWith(QLatin1StringView("DESCRIBE")) ||
+                upper.startsWith(QLatin1StringView("SHOW"))) {
+                return sqlOriginal;
+            }
+            const QString probe = QStringLiteral("DESCRIBE (%1)").arg(limpa);
+            const QByteArray probeUtf8 = probe.toUtf8();
+            duckdb_result_c res{};
+            if (api.query(conn, probeUtf8.constData(), &res) != DuckDBSuccessC) {
+                api.destroy_result(&res);
+                return sqlOriginal;
+            }
+            QList<ColunaEsquema> esq;
+            QSet<QString> nomesVistos;
+            bool precisaCast = false;
+            bool nomesUnicos = true;
+            while (true) {
+                duckdb_data_chunk_c chunk = api.fetch_chunk(res);
+                if (chunk.internal_ptr == nullptr) {
+                    break;
+                }
+                const duckdb_idx_t n = api.data_chunk_get_size(chunk);
+                if (n == 0) {
+                    api.destroy_data_chunk(&chunk);
+                    break;
+                }
+                const duckdb_vector_c vNome = api.data_chunk_get_vector(chunk, 0);
+                const duckdb_vector_c vTipo = api.data_chunk_get_vector(chunk, 1);
+                const auto* nomes =
+                    static_cast<const duckdb_string_t_c*>(api.vector_get_data(vNome));
+                const auto* tipos =
+                    static_cast<const duckdb_string_t_c*>(api.vector_get_data(vTipo));
+                uint64_t* valNome = api.vector_get_validity(vNome);
+                uint64_t* valTipo = api.vector_get_validity(vTipo);
+                for (duckdb_idx_t i = 0; i < n; ++i) {
+                    if (!api.validity_row_is_valid(valNome, i) ||
+                        !api.validity_row_is_valid(valTipo, i)) {
+                        nomesUnicos = false;
+                        continue;
+                    }
+                    ColunaEsquema col;
+                    col.nome = DuckDbApi::decodificarString(nomes[i]);
+                    col.tipo = DuckDbApi::decodificarString(tipos[i]);
+                    if (nomesVistos.contains(col.nome)) {
+                        nomesUnicos = false;
+                    }
+                    nomesVistos.insert(col.nome);
+                    if (!ehTipoNativoCursorDuck(col.tipo)) {
+                        precisaCast = true;
+                    }
+                    esq.append(std::move(col));
+                }
+                api.destroy_data_chunk(&chunk);
+            }
+            api.destroy_result(&res);
+            if (!precisaCast || !nomesUnicos || esq.isEmpty()) {
+                return sqlOriginal;
+            }
+            return QStringLiteral("SELECT %1 FROM (%2) AS _mdb2sql_q")
+                .arg(montarProjecaoDuckDb(esq), limpa);
         }
 
         // Streams native DuckDB vectors directly (constant memory, preserves BLOBs and exact numeric types).
@@ -603,21 +680,42 @@ namespace mdb2sql {
         }
 
         fechar();
-        db_ = novoDb;
-        conn_ = novaConn;
+        {
+            QMutexLocker lock(&mutexConn_);
+            db_ = novoDb;
+            conn_ = novaConn;
+        }
         caminho_ = caminho;
         return true;
     }
 
+    void CatalogoDuckDb::interromper() {
+        const DuckDbApi& api = DuckDbApi::instancia();
+        if (!api.disponivel() || !api.interrupt) {
+            return;
+        }
+        QMutexLocker lock(&mutexConn_);
+        if (conn_.internal_ptr != nullptr) {
+            api.interrupt(conn_);
+        }
+    }
+
     void CatalogoDuckDb::fechar() {
         const DuckDbApi& api = DuckDbApi::instancia();
-        if (conn_.internal_ptr != nullptr && api.disponivel()) {
-            api.disconnect_db(&conn_);
+        duckdb_connection_c cLocal{};
+        duckdb_database_c dLocal{};
+        {
+            QMutexLocker lock(&mutexConn_);
+            cLocal = conn_;
+            dLocal = db_;
             conn_.internal_ptr = nullptr;
-        }
-        if (db_.internal_ptr != nullptr && api.disponivel()) {
-            api.close_db(&db_);
             db_.internal_ptr = nullptr;
+        }
+        if (cLocal.internal_ptr != nullptr && api.disponivel()) {
+            api.disconnect_db(&cLocal);
+        }
+        if (dLocal.internal_ptr != nullptr && api.disponivel()) {
+            api.close_db(&dLocal);
         }
         caminho_.clear();
     }
@@ -789,7 +887,11 @@ namespace mdb2sql {
         }
         const int maxLinhas = limitarTamanhoPagina(limite, kLimiteLinhasPadrao);
 
-        auto cursor = executarConsultaStreaming(api, conn_, sql, {}, nullptr, erro_);
+        const QString sqlProjetada = envolverSqlTiposComplexosDuckDb(api, conn_, sql);
+        auto cursor = executarConsultaStreaming(api, conn_, sqlProjetada, {}, nullptr, erro_);
+        if (!cursor && sqlProjetada != sql) {
+            cursor = executarConsultaStreaming(api, conn_, sql, {}, nullptr, erro_);
+        }
         if (!cursor) {
             executarComandoSimples(api, conn_, QStringLiteral("ROLLBACK"));
             return std::nullopt;
@@ -856,7 +958,13 @@ namespace mdb2sql {
             erro_ = motivo;
             return nullptr;
         }
-        return executarConsultaStreaming(DuckDbApi::instancia(), conn_, sql, {}, nullptr, erro_);
+        const DuckDbApi& api = DuckDbApi::instancia();
+        const QString sqlProjetada = envolverSqlTiposComplexosDuckDb(api, conn_, sql);
+        auto cur = executarConsultaStreaming(api, conn_, sqlProjetada, {}, nullptr, erro_);
+        if (!cur && sqlProjetada != sql) {
+            cur = executarConsultaStreaming(api, conn_, sql, {}, nullptr, erro_);
+        }
+        return cur;
     }
 
     std::unique_ptr<ICursorDados>
@@ -936,9 +1044,6 @@ namespace mdb2sql {
                     if (!ok) {
                         break;
                     }
-                    if (ent.visao) {
-                        continue; // Export base tables; views are omitted in SQLite snapshot
-                    }
                     if (token.cancelado()) {
                         ok = false;
                         msgErro = QStringLiteral("Exportacao cancelada.");
@@ -947,6 +1052,9 @@ namespace mdb2sql {
                     QList<ColunaEsquema> esq;
                     auto cur = mutSelf->abrirCursorVarredura(ent.nome, &esq);
                     if (!cur) {
+                        if (ent.visao) {
+                            continue; // Broken view: skip cleanly, materialize valid views
+                        }
                         ok = false;
                         msgErro = erro_;
                         break;
