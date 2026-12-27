@@ -323,13 +323,15 @@ func convertValue(v any, kind valueKind, scale int) any {
 		default:
 			return cellString(v)
 		}
-		if kind == kindScaled && scale > 0 {
+		if kind == kindScaled {
 			if math.IsNaN(f) || math.IsInf(f, 0) {
 				return f
 			}
 			bf := new(big.Float).SetPrec(128).SetFloat64(f)
-			mul := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(scale)), nil)
-			bf.Mul(bf, new(big.Float).SetPrec(128).SetInt(mul))
+			if scale > 0 {
+				mul := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(scale)), nil)
+				bf.Mul(bf, new(big.Float).SetPrec(128).SetInt(mul))
+			}
 			half := big.NewFloat(0.5)
 			if bf.Sign() < 0 {
 				bf.Sub(bf, half)

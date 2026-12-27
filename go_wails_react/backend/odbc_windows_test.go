@@ -37,6 +37,9 @@ func TestParseScaledDecimalAndConvertValue(t *testing.T) {
 	if _, ok := parseScaledDecimal("1.23", -1); ok {
 		t.Fatal("negative scale must be rejected")
 	}
+}
+
+func TestConvertValueScaledBoundaries(t *testing.T) {
 	// int64 > 2^53 scaled at scale 0 must bypass float64 and stay exact
 	if got := convertValue(int64(9007199254740993), kindScaled, 0); got != int64(9007199254740993) {
 		t.Fatalf("int64 >2^53 scaled got %v", got)
@@ -63,11 +66,15 @@ func TestParseScaledDecimalAndConvertValue(t *testing.T) {
 			t.Fatalf("%s >int64 DECIMAL(19,4): got %T %v, want %s", name, convertValue(in, kindScaled, 4), got, wantBig)
 		}
 	}
+	// Scale-0 DECIMAL(19,0) > MaxInt64 via float64 must also return *big.Int instead of overflowing int64
+	if got, ok := convertValue(float64(1e19), kindScaled, 0).(*big.Int); !ok || got.Sign() <= 0 {
+		t.Fatalf("float64 DECIMAL(19,0) >MaxInt64: got %T %v", convertValue(float64(1e19), kindScaled, 0), got)
+	}
 	// Non-finite float64 must not panic and must not turn into nil
-	if got := convertValue(math.NaN(), kindScaled, 4); got == nil {
+	if convertValue(math.NaN(), kindScaled, 4) == nil {
 		t.Fatal("NaN must not silently become nil")
 	}
-	if got := convertValue(math.Inf(1), kindScaled, 4); got == nil {
+	if convertValue(math.Inf(1), kindScaled, 4) == nil {
 		t.Fatal("+Inf must not silently become nil")
 	}
 }
@@ -128,10 +135,23 @@ func TestDecimalAppenderWideAndOverflow(t *testing.T) {
 			t.Fatalf("row %d: got %q, want %q", i, got[i], want[i])
 		}
 	}
+}
+
+func TestDecimalAppenderNarrowOverflow(t *testing.T) {
+	db, err := sql.Open("duckdb", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
 	// Overflowing a narrower DECIMAL(10,2) must return an error, never silently insert NULL
 	if _, err := db.Exec("CREATE TABLE narrow (v DECIMAL(10,2))"); err != nil {
 		t.Fatal(err)
 	}
+	conn, err := db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
 	narrowTi, err := appenderType("DECIMAL(10,2)")
 	if err != nil {
 		t.Fatal(err)

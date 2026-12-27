@@ -83,8 +83,8 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          uv sync --frozen --no-build
-          uv run --frozen --no-build pytest -q tests/test_access.py tests/test_export.py tests/test_structure.py
+          uv sync --frozen --no-build --no-install-project
+          uv run --no-sync pytest -q tests/test_access.py tests/test_export.py tests/test_structure.py
 
   go-wails-react:
     name: go_wails_react (go test -short + structure caps)
