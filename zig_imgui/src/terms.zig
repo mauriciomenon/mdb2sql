@@ -79,7 +79,7 @@ pub fn lineCount(text: []const u8) usize {
 
 // Minuscula de uma letra nos alfabetos dos bancos (ASCII, Latin-1, Latin Extended-A, grego e cirilico basicos), o que
 // str.lower, toLowerCase e strings.ToLower das outras 3 fazem neles; outras letras comparam como escritas
-fn lowerRune(c: u21) u21 {
+pub fn lowerRune(c: u21) u21 {
     return switch (c) {
         'A'...'Z', 0xC0...0xD6, 0xD8...0xDE, 0x391...0x3A1, 0x3A3...0x3AB, 0x410...0x42F => c + 32,
         0x100...0x12F, 0x132...0x137, 0x14A...0x177 => c | 1, // maiuscula par, minuscula impar
@@ -430,10 +430,9 @@ fn writeMatches(out: *std.ArrayList(u8), a: Allocator, table: []const u8, from: 
         if (i < nums.len and nums[i]) {
             try out.appendSlice(a, "chr(1) || CAST(TRY_CAST(" ++ row ++ ".");
             try query.writeIdent(out, a, col);
-            try out.appendSlice(a, " AS DOUBLE) + 0 AS VARCHAR)");
-            continue;
+            try out.appendSlice(a, " AS DOUBLE) + 0 AS VARCHAR), ");
         }
-        // coluna de texto e texto (item 20): compara como texto, sem ler numero dentro da celula
+        // coluna de texto (e tambem texto exato de numericas >53 bits / notacao cientifica)
         try out.appendSlice(a, "strip_accents(lower(trim(CAST(" ++ row ++ ".");
         try query.writeIdent(out, a, col);
         try out.appendSlice(a, " AS VARCHAR))))");

@@ -37,10 +37,13 @@ jobs:
           persist-credentials: false
       # Bandit is run directly: shundor/python-bandit-scan calls unpinned actions internally,
       # which the repository's SHA-pinning policy rejects.
+      # Fail on High-severity findings (-lll) while still uploading the full SARIF report.
       - name: Bandit Scan
-        # --exit-zero: report findings to code scanning without failing the job
-        run: pipx run --spec 'bandit[sarif]==1.9.4' bandit -r . -f sarif -o results.sarif --exit-zero
+        run: |
+          pipx run --spec 'bandit[sarif]==1.9.4' bandit -r python_pyqt6/src scripts -f sarif -o results.sarif --exit-zero
+          pipx run --spec 'bandit==1.9.4' bandit -r python_pyqt6/src scripts -lll -q
       - name: Upload SARIF results file
+        if: ${{ !cancelled() && hashFiles('results.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: results.sarif

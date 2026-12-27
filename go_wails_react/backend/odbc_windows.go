@@ -11,6 +11,7 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"math"
+	"math/big"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -211,6 +212,65 @@ func odbcToDuck(c odbcColumn) (string, valueKind) {
 	return "VARCHAR", kindText // CHAR, VARCHAR, LONGCHAR (Memo), GUID
 }
 
+// parseScaledDecimal parses an exact decimal string into an unscaled int64 (or *big.Int when wider than int64,
+// e.g. DECIMAL(19,4) which DuckDB stores as HUGEINT) without float64 rounding.
+func parseScaledDecimal(s string, scale int) (any, bool) {
+	if scale < 0 {
+		return nil, false
+	}
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil, false
+	}
+	neg := false
+	if s[0] == '-' {
+		neg, s = true, s[1:]
+	} else if s[0] == '+' {
+		s = s[1:]
+	}
+	intPart, fracPart, _ := strings.Cut(s, ".")
+	if intPart == "" && fracPart == "" {
+		return nil, false
+	}
+	roundUp := false
+	if len(fracPart) > scale {
+		roundUp = fracPart[scale] >= '5'
+		fracPart = fracPart[:scale]
+	}
+	for len(fracPart) < scale {
+		fracPart += "0"
+	}
+	digits := intPart + fracPart
+	if digits == "" {
+		digits = "0"
+	}
+	n, ok := new(big.Int).SetString(digits, 10)
+	if !ok {
+		return nil, false
+	}
+	if roundUp {
+		n.Add(n, big.NewInt(1))
+	}
+	if neg {
+		n.Neg(n)
+	}
+	if n.IsInt64() {
+		return n.Int64(), true
+	}
+	return n, true
+}
+
+func scaleBigInt(v *big.Int, scale int) any {
+	if scale > 0 {
+		mul := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(scale)), nil)
+		v = new(big.Int).Mul(v, mul)
+	}
+	if v.IsInt64() {
+		return v.Int64()
+	}
+	return v
+}
+
 // convertValue turns a value from the odbc driver into what the appender expects for kind
 func convertValue(v any, kind valueKind, scale int) any {
 	if v == nil {
@@ -221,23 +281,68 @@ func convertValue(v any, kind valueKind, scale int) any {
 		var f float64
 		switch x := v.(type) {
 		case int64:
-			f = float64(x)
 			if kind == kindInt {
 				return x
 			}
+			return scaleBigInt(big.NewInt(x), scale)
 		case int32:
-			f = float64(x)
+			if kind == kindInt {
+				return int64(x)
+			}
+			return scaleBigInt(big.NewInt(int64(x)), scale)
+		case uint64:
+			if kind == kindInt && x <= math.MaxInt64 {
+				return int64(x)
+			}
+			return scaleBigInt(new(big.Int).SetUint64(x), scale)
 		case float64:
 			f = x
 		case bool:
 			if x {
 				f = 1
 			}
+		case string:
+			if kind == kindInt {
+				if n, err := strconv.ParseInt(strings.TrimSpace(x), 10, 64); err == nil {
+					return n
+				}
+			} else if n, ok := parseScaledDecimal(x, scale); ok {
+				return n
+			}
+			return x
+		case []byte:
+			s := string(x)
+			if kind == kindInt {
+				if n, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64); err == nil {
+					return n
+				}
+			} else if n, ok := parseScaledDecimal(s, scale); ok {
+				return n
+			}
+			return s
 		default:
-			return nil
+			return cellString(v)
 		}
 		if kind == kindScaled {
-			f *= math.Pow10(scale)
+			if math.IsNaN(f) || math.IsInf(f, 0) {
+				return f
+			}
+			bf := new(big.Float).SetPrec(128).SetFloat64(f)
+			if scale > 0 {
+				mul := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(scale)), nil)
+				bf.Mul(bf, new(big.Float).SetPrec(128).SetInt(mul))
+			}
+			half := big.NewFloat(0.5)
+			if bf.Sign() < 0 {
+				bf.Sub(bf, half)
+			} else {
+				bf.Add(bf, half)
+			}
+			bi, _ := bf.Int(nil)
+			if bi.IsInt64() {
+				return bi.Int64()
+			}
+			return bi
 		}
 		return int64(math.Round(f))
 	case kindFloat:
@@ -310,7 +415,7 @@ func importODBC(ctx context.Context, conn *sql.Conn, path string, progress Progr
 }
 
 func importODBCTable(ctx context.Context, src *sql.DB, conn *sql.Conn, table string, catalog []odbcColumn) error {
-	rows, err := src.QueryContext(ctx, "SELECT * FROM ["+table+"]")
+	rows, err := src.QueryContext(ctx, "SELECT * FROM ["+strings.ReplaceAll(table, "]", "]]")+"]")
 	if err != nil {
 		return err
 	}

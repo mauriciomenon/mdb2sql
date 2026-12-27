@@ -147,10 +147,9 @@ func (m *DBManager) termsWith(table string, schema []ColumnSchema, rowID bool, t
 	}
 	var texts, numbers []string
 	for _, c := range schema {
+		texts = append(texts, "CAST("+quoteIdent(c.Name)+" AS VARCHAR)")
 		if !contains && numericType(c.Type) {
 			numbers = append(numbers, numKey("CAST("+quoteIdent(c.Name)+" AS DOUBLE)"))
-		} else {
-			texts = append(texts, "CAST("+quoteIdent(c.Name)+" AS VARCHAR)")
 		}
 	}
 	with := "WITH base AS " + base + "SELECT " + rn + " AS mdb2sql_rn, " + all + " FROM " + from + "), v(ord, term) AS (VALUES " +

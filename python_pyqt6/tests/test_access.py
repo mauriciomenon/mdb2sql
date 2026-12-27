@@ -81,6 +81,8 @@ def test_odbc_types() -> None:
     assert access._odbc_type("REAL", 24, None) == "REAL" and access._odbc_type("DOUBLE", 53, None) == "DOUBLE"
     # o valor como o Access o da, sem CAST celula a celula (BRIEF 20): o schema decide como o SQLite guarda
     assert access._odbc_value(Decimal("12.50")) == "12.50"
+    assert access._odbc_escape(Path("C:/a;b}c.accdb")) == "{C:\\a;b}}c.accdb}" or access._odbc_escape(Path("C:/a;b}c.accdb")) == "{C:/a;b}}c.accdb}"
+    assert access._odbc_escape(Path("simple.accdb")) == "simple.accdb"
 
 
 class _FakeAccess:
