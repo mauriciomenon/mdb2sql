@@ -2,17 +2,32 @@
 
 package backend
 
-import "testing"
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"math"
+	"math/big"
+	"testing"
+
+	"github.com/duckdb/duckdb-go/v2"
+)
 
 func TestParseScaledDecimalAndConvertValue(t *testing.T) {
-	if got, ok := parseScaledDecimal("123456789012345.6789", 4); !ok || got != 1234567890123456789 {
-		t.Fatalf("got (%d, %v), want (1234567890123456789, true)", got, ok)
+	if got, ok := parseScaledDecimal("123456789012345.6789", 4); !ok || got != int64(1234567890123456789) {
+		t.Fatalf("got (%v, %v), want (1234567890123456789, true)", got, ok)
 	}
-	if got, ok := parseScaledDecimal("1.235", 2); !ok || got != 124 {
-		t.Fatalf("rounding got (%d, %v), want (124, true)", got, ok)
+	if got, ok := parseScaledDecimal("1.235", 2); !ok || got != int64(124) {
+		t.Fatalf("rounding got (%v, %v), want (124, true)", got, ok)
 	}
-	if got, ok := parseScaledDecimal(".5", 0); !ok || got != 1 {
-		t.Fatalf(".5 scale 0 got (%d, %v), want (1, true)", got, ok)
+	if got, ok := parseScaledDecimal("-1.235", 2); !ok || got != int64(-124) {
+		t.Fatalf("negative halfway rounding got (%v, %v), want (-124, true)", got, ok)
+	}
+	if got, ok := parseScaledDecimal(".5", 0); !ok || got != int64(1) {
+		t.Fatalf(".5 scale 0 got (%v, %v), want (1, true)", got, ok)
+	}
+	if got, ok := parseScaledDecimal("-.5", 0); !ok || got != int64(-1) {
+		t.Fatalf("-.5 scale 0 got (%v, %v), want (-1, true)", got, ok)
 	}
 	for _, bad := range []string{"", ".", "-", "+"} {
 		if _, ok := parseScaledDecimal(bad, 2); ok {
@@ -31,5 +46,108 @@ func TestParseScaledDecimalAndConvertValue(t *testing.T) {
 	}
 	if got := convertValue([]byte("-0.05"), kindScaled, 2); got != int64(-5) {
 		t.Fatalf("bytes scaled got %v", got)
+	}
+	if got := convertValue(-1.235, kindScaled, 2); got != int64(-124) {
+		t.Fatalf("float64 negative halfway got %v", got)
+	}
+	// Values exceeding int64 that fit DECIMAL(19,4) must return *big.Int, never nil
+	wantBig, _ := new(big.Int).SetString("9500000000000000000", 10)
+	for name, in := range map[string]any{
+		"string":  "950000000000000.0000",
+		"bytes":   []byte("950000000000000.0000"),
+		"int64":   int64(950000000000000),
+		"float64": float64(950000000000000.0),
+	} {
+		got, ok := convertValue(in, kindScaled, 4).(*big.Int)
+		if !ok || got.Cmp(wantBig) != 0 {
+			t.Fatalf("%s >int64 DECIMAL(19,4): got %T %v, want %s", name, convertValue(in, kindScaled, 4), got, wantBig)
+		}
+	}
+	// Non-finite float64 must not panic and must not turn into nil
+	if got := convertValue(math.NaN(), kindScaled, 4); got == nil {
+		t.Fatal("NaN must not silently become nil")
+	}
+	if got := convertValue(math.Inf(1), kindScaled, 4); got == nil {
+		t.Fatal("+Inf must not silently become nil")
+	}
+}
+
+func TestDecimalAppenderWideAndOverflow(t *testing.T) {
+	db, err := sql.Open("duckdb", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("CREATE TABLE amounts (v DECIMAL(19,4))"); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ti, err := appenderType("DECIMAL(19,4)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = conn.Raw(func(dc any) error {
+		app, err := duckdb.NewQueryAppender(dc.(driver.Conn), "INSERT INTO amounts SELECT c0 FROM appended_data", "", []duckdb.TypeInfo{ti}, []string{"c0"})
+		if err != nil {
+			return err
+		}
+		for _, in := range []any{"950000000000000.0000", float64(950000000000000.0), int64(950000000000000), "-1.2350"} {
+			if err := app.AppendRow(convertValue(in, kindScaled, 4)); err != nil {
+				app.Close()
+				return err
+			}
+		}
+		return app.Close()
+	})
+	if err != nil {
+		t.Fatalf("append wide DECIMAL(19,4): %v", err)
+	}
+	rows, err := db.Query("SELECT CAST(v AS VARCHAR) FROM amounts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	want := []string{"950000000000000.0000", "950000000000000.0000", "950000000000000.0000", "-1.2350"}
+	var got []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, s)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("row %d: got %q, want %q", i, got[i], want[i])
+		}
+	}
+	// Overflowing a narrower DECIMAL(10,2) must return an error, never silently insert NULL
+	if _, err := db.Exec("CREATE TABLE narrow (v DECIMAL(10,2))"); err != nil {
+		t.Fatal(err)
+	}
+	narrowTi, err := appenderType("DECIMAL(10,2)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = conn.Raw(func(dc any) error {
+		app, err := duckdb.NewQueryAppender(dc.(driver.Conn), "INSERT INTO narrow SELECT c0 FROM appended_data", "", []duckdb.TypeInfo{narrowTi}, []string{"c0"})
+		if err != nil {
+			return err
+		}
+		if err := app.AppendRow(convertValue("95000000000000000.00", kindScaled, 2)); err != nil {
+			app.Close()
+			return err
+		}
+		return app.Close()
+	})
+	if err == nil {
+		t.Fatal("expected error appending >int64 into DECIMAL(10,2), got nil")
 	}
 }
