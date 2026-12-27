@@ -102,20 +102,11 @@ namespace mdb2sql {
                 return QStringLiteral("UHUGEINT");
             }
             constexpr QLatin1StringView kPrefixoDec("DECIMAL(");
-            constexpr QLatin1StringView kPrefixoNum("NUMERIC(");
-            qsizetype tamPrefixo = 0;
-            if (tipoUp.startsWith(kPrefixoDec)) {
-                tamPrefixo = kPrefixoDec.size();
-            } else if (tipoUp.startsWith(kPrefixoNum)) {
-                tamPrefixo = kPrefixoNum.size();
-            } else {
-                return {};
-            }
-            if (!tipoUp.endsWith(QLatin1Char(')'))) {
+            if (!tipoUp.startsWith(kPrefixoDec) || !tipoUp.endsWith(QLatin1Char(')'))) {
                 return {};
             }
             const QString corpo =
-                tipoUp.mid(tamPrefixo, tipoUp.size() - tamPrefixo - 1).trimmed();
+                tipoUp.mid(kPrefixoDec.size(), tipoUp.size() - kPrefixoDec.size() - 1).trimmed();
             const QStringList partes = corpo.split(QLatin1Char(','));
             if (partes.isEmpty() || partes.size() > 2) {
                 return {};
