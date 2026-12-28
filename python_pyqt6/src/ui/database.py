@@ -256,6 +256,7 @@ class DatabaseFile:
         self._drop_manager()
         self._reset_marks()
         self.page_offset = 0  # reabrir (F5) tambem volta para a pagina 1
+        self._keep_pasted_terms()
         self._clear_terms()  # a lista colada fica; o resultado era do banco anterior
         self.manager = manager
         self.current_db_path = db_path
@@ -344,6 +345,7 @@ class DatabaseFile:
         self.current_db_path = None
         self.converted_saved = False
         self._reset_marks()
+        self._keep_pasted_terms()
         self._clear_terms()
         self.loaded_table = None
         self.loaded_schema = []

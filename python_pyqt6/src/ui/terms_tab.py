@@ -535,10 +535,9 @@ class TermsTab:
         self.terms_edit.setFocus()
 
     def _set_terms_target(self, target: str) -> None:
-        action = self.terms_target_actions[target]
-        action.blockSignals(True)
-        action.setChecked(True)
-        action.blockSignals(False)
+        # sem bloquear os sinais: o QActionGroup desmarca a outra opcao pelo changed() desta (as duas ficavam marcadas e a
+        # pesquisa nova procurava so no resultado da anterior); o triggered, que chama _on_terms_target, nao sai daqui
+        self.terms_target_actions[target].setChecked(True)
 
     def _sync_steps_bar(self) -> None:
         in_results = self.terms_target_actions["results"].isChecked()
@@ -810,6 +809,11 @@ class TermsTab:
             text += counted("mark.count", len(marks))
         self.terms_only_marked_box.setVisible(bool(marks))
         self._set_message(self.terms_info, text, log=False)
+
+    def _keep_pasted_terms(self) -> None:
+        """F5, outro banco e Fechar em "No resultado": a lista colada so esta na etapa 1 e volta para a caixa."""
+        if self.terms_steps and not self.terms_edit.toPlainText():
+            self.terms_edit.setPlainText(self.terms_steps[0]["text"])
 
     def _clear_terms(self, keep_steps: bool = False) -> None:
         # sem resultado: lista, grade, resumo e nao encontrados vazios (a caixa dos termos fica)

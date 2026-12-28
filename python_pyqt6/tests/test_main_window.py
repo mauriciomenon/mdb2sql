@@ -3298,6 +3298,7 @@ def test_advanced_search_filter_on_filter_steps_back_edit_and_remove(real_font, 
     win.terms_back_button.click()
     qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and len(win.terms_steps) == 1, timeout=30000)
     assert win.terms_target_actions["new"].isChecked()
+    assert not win.terms_target_actions["results"].isChecked()  # as duas marcadas: a pesquisa nova virava filtro
     assert win.terms_edit.toPlainText() == "U9A\nturbina cgi\nMISSING_1"
     assert [win.terms_found.item(i).text() for i in range(win.terms_found.count())] == ["other (1)", "pts (3)"]
     assert win.not_found_edit.toPlainText() == "MISSING_1"
@@ -3307,6 +3308,16 @@ def test_advanced_search_filter_on_filter_steps_back_edit_and_remove(real_font, 
     QTest.mouseClick(win.terms_steps_bar, Qt.MouseButton.LeftButton, pos=QPoint(18, 12))
     QApplication.processEvents()
     assert win.terms_result is None and win.terms_edit.toPlainText() == "U9A\nturbina cgi\nMISSING_1"
+
+    # F5 em "No resultado": a lista colada, que so estava na etapa 1, volta para a caixa
+    win.terms_run_button.click()
+    qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and len(win.terms_steps) == 1, timeout=30000)
+    win.terms_target_buttons[1].click()
+    assert win.terms_edit.toPlainText() == ""
+    win.load_database()
+    qtbot.waitUntil(lambda: win._opening is None and not win.terms_steps, timeout=30000)
+    assert win.terms_edit.toPlainText() == "U9A\nturbina cgi\nMISSING_1"
+    assert not win.terms_target_actions["results"].isChecked()
     win.close()
 
 
