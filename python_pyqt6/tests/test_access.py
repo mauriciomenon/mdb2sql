@@ -430,6 +430,9 @@ def test_numbers_with_decimals_are_numbers_everywhere(monkeypatch, tmp_path: Pat
                      " duplo FLOAT)")
         conn.execute("INSERT INTO nums VALUES (1, 18.5, 12.34, 1.5, 2316.25)")
         conn.execute("INSERT INTO nums VALUES (2, 7, -3, -0.25, 0.001)")
+        conn.execute("CREATE TABLE curtos (x REAL)")
+        conn.execute("INSERT INTO curtos VALUES (0.1)")
+        conn.execute("INSERT INTO curtos VALUES (NULL)")
     finally:
         conn.close()
     monkeypatch.setenv("MDB2SQL_ACCESS_READER", reader)
@@ -445,6 +448,7 @@ def test_numbers_with_decimals_are_numbers_everywhere(monkeypatch, tmp_path: Pat
                                                   "decimal2": "DECIMAL(10,2)", "simples": "DOUBLE", "duplo": "DOUBLE"}
         assert manager.query_table("nums")[0] == {"id": 1, "dinheiro": Decimal("18.5"), "decimal2": Decimal("12.34"),
                                                   "simples": 1.5, "duplo": 2316.25}
+        assert [row["x"] for row in manager.query_table("curtos")] == [0.1, None]  # nao 0.10000000149011612
         for suffix in (".duckdb", ".xlsx"):
             export_database(manager, tmp_path / f"saved{suffix}", lambda *_a: None)
     finally:

@@ -5,6 +5,7 @@
 # !T: DECIMAL(p,s), BOOLEAN, DATETIME, TEXT, BLOB); the reader (db_manager) casts DECIMAL and BOOLEAN back
 
 import csv
+import ctypes
 import os
 import re
 import shutil
@@ -133,6 +134,15 @@ def _odbc_value(value: object) -> object:
     return value
 
 
+def _odbc_single(value: float | None) -> float | None:
+    """Single do Access: o driver entrega 0,1 alargado (0.10000000149011612); volta o numero mais curto do mesmo Single,
+    como o mdbtools e o Go."""
+    if value is None:
+        return None
+    shorts = (float(f"{value:.{digits}g}") for digits in range(6, 10))
+    return next((short for short in shorts if ctypes.c_float(short).value == value), value)
+
+
 def _odbc_escape(path: Path) -> str:
     text = str(path)
     return "{" + text.replace("}", "}}") + "}" if any(ch in text for ch in ";{}") else text
@@ -155,10 +165,11 @@ def _load_odbc(path: Path, lite: sqlite3.Connection, _work: Path, progress: Prog
                     for c in cursor.columns(table=table)
                     if getattr(c, "table_name", table) == table
                 ]
+                convert = [_odbc_single if kind == "REAL" else _odbc_value for _name, kind in columns]
                 insert = _create(lite, table, columns)
                 cursor.execute(f"SELECT * FROM [{table.replace(']', ']]')}]")
                 while rows := cursor.fetchmany(CHUNK):
-                    lite.executemany(insert, [tuple(_odbc_value(v) for v in row) for row in rows])
+                    lite.executemany(insert, [tuple(f(v) for f, v in zip(convert, row)) for row in rows])
         progress(len(tables), len(tables), "")
     finally:
         acc.close()
