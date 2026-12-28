@@ -509,7 +509,7 @@ test('F5 when the open table fails: a click on it tries it again', async () => {
   await waitFor(() => expect(count('get_table_data')).toBe(loads + 1));
 });
 
-// revisao 15/12 (subagente): Linhas trocado duas vezes; a resposta antiga chegando por ultimo nao troca a grade Dados
+// revisao 15/12: Linhas trocado duas vezes; a resposta antiga chegando por ultimo nao troca a grade Dados
 test('Data grid: an older Rows answer that arrives last does not replace the newer one', async () => {
   await openApp();
   backend.get_table_data = hold('data');
@@ -1296,7 +1296,7 @@ test('Advanced Search: a table that fails to load goes back to the one on screen
   await waitFor(() => expect(last('terms_rows').table).toBe('BETA'));
 });
 
-// revisao 15/12 (Codex): Linhas trocado duas vezes; a resposta antiga chegando por ultimo nao troca a grade da nova
+// revisao 15/12: Linhas trocado duas vezes; a resposta antiga chegando por ultimo nao troca a grade da nova
 test('Advanced Search grid: an older Rows answer that arrives last does not replace the newer one', async () => {
   backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
   await openApp();
