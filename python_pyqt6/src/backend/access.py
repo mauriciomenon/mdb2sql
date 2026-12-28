@@ -103,6 +103,20 @@ def odbc_available() -> bool:
 def convert_access(path: Path, out: Path, progress: Progress | None = None) -> str:
     """Grava todas as tabelas do Access no SQLite out (arquivo novo); devolve o nome do leitor usado."""
     reader = access_reader()
+    try:
+        _convert(reader, path, out, progress)
+    except Exception as error:
+        # o driver recusa arquivos que o mdbtools le (Access 97): sem leitor forcado, outra vez num arquivo novo (Go e Zig)
+        forced = os.environ.get("MDB2SQL_ACCESS_READER", "").strip()
+        if reader != "odbc" or forced or type(error).__module__ != "pyodbc" or mdbtools_dir() is None:
+            raise
+        out.unlink(missing_ok=True)
+        reader = "mdbtools"
+        _convert(reader, path, out, progress)
+    return READERS[reader]
+
+
+def _convert(reader: str, path: Path, out: Path, progress: Progress | None) -> None:
     lite = sqlite3.connect(out)
     try:
         # arquivo de trabalho: sem diario (um erro descarta o arquivo inteiro); uma transacao so, commit no fim
@@ -113,7 +127,6 @@ def convert_access(path: Path, out: Path, progress: Progress | None = None) -> s
         lite.commit()
     finally:
         lite.close()
-    return READERS[reader]
 
 
 def _create(lite: sqlite3.Connection, table: str, columns: list[tuple[str, str]]) -> str:

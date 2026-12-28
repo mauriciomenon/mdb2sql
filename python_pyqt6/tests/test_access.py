@@ -147,6 +147,28 @@ def test_odbc_reader_uses_one_cursor_and_closes_it(monkeypatch, tmp_path: Path, 
     assert (fake.opened, fake.closed, fake.connection_closed) == (1, 1, True)
 
 
+@pytest.mark.skipif(access.mdbtools_dir() is None, reason="sem .tools/mdbtools")
+def test_file_the_driver_refuses_opens_by_mdbtools(monkeypatch, tmp_path: Path) -> None:
+    # Access 97: o driver diz "created with a previous version"; Go e Zig ja abriam pelo mdbtools
+    refused = type("Error", (Exception,), {"__module__": "pyodbc"})
+
+    def driver(_path, lite, *_args) -> None:
+        lite.execute("CREATE TABLE sobra (x)")
+        raise refused("created with a previous version")
+
+    monkeypatch.setattr(access, "odbc_available", lambda: True)
+    monkeypatch.setattr(access, "_load_odbc", driver)
+    out = tmp_path / "out.sqlite"
+    assert access.convert_access(SAMPLE, out) == access.READERS["mdbtools"]
+    lite = sqlite3.connect(out)
+    names = {row[0] for row in lite.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    lite.close()
+    assert names and "sobra" not in names
+    monkeypatch.setenv("MDB2SQL_ACCESS_READER", "odbc")  # forcado: o erro do driver aparece
+    with pytest.raises(refused):
+        access.convert_access(SAMPLE, tmp_path / "forced.sqlite")
+
+
 @pytest.mark.parametrize(("forced", "odbc", "mdbtools", "expected"), [
         ("", True, True, "odbc"),
         ("", False, True, "mdbtools"),

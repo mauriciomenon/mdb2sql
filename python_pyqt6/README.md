@@ -228,7 +228,8 @@ Other distributions: the warning lists the missing libraries without a command.
 
 - mdbtools reads an empty Access text (`""`) as NULL (mdb-export cannot tell them apart); the ODBC driver keeps `""`.
 - mdbtools 1.0.1 cannot read dates before 1900 or after about 9998 (for example `1898-01-01`, `9999-01-01`):
-  they become NULL. The ODBC driver reads them; Access 97 files (Jet 3, such as `nwind.mdb`) open only by mdbtools.
+  they become NULL. The ODBC driver reads them; Access 97 files (Jet 3, such as `nwind.mdb`) open only by mdbtools: when the
+  driver refuses a file and no reader is forced, the program tries mdbtools by itself.
 - Other mdbtools limits: attachment and multi-value fields are not read; on Windows the path of the
   Access file must be in the Windows ANSI code page.
 - SQLite stores decimals as REAL: values with more than 15 significant digits lose the last digits (Access Currency
