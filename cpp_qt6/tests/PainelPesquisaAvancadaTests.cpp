@@ -144,6 +144,17 @@ private slots:
         QVERIFY(painel.etapasAtivas().isEmpty());
         QVERIFY(btnNova->isChecked());
         QVERIFY(painel.editorTermos()->toPlainText().contains(QStringLiteral("generador")));
+
+        // Editing the first of two steps keeps the second one: its pasted list exists nowhere else.
+        btnPesquisar->click();
+        btnNoRes->click();
+        painel.editorTermos()->setPlainText(QStringLiteral("51"));
+        btnPesquisar->click();
+        QCOMPARE(painel.etapasAtivas().size(), 2);
+        QTest::mouseClick(barra, Qt::LeftButton, Qt::NoModifier, barra->pontoCorpoEtapa(0));
+        QCOMPARE(painel.etapasAtivas().size(), 1);
+        QCOMPARE(painel.etapasAtivas().at(0).texto, QStringLiteral("51"));
+        QVERIFY(painel.editorTermos()->toPlainText().contains(QStringLiteral("generador")));
     }
 
     void marcasIndependentesSoMarcadasEConfirmacoes() {

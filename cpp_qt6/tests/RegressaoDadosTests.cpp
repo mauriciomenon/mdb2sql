@@ -336,6 +336,24 @@ private slots:
         QVERIFY2(exportado.at(0).at(1).toBool(), qPrintable(exportado.at(0).at(2).toString()));
     }
 
+    // DuckDB stores NaN and infinity in DOUBLE: the export keeps them and the column type.
+    void exportarDuckDbMantemNaNEInfinito() {
+        const QString banco = arquivo("nan.duckdb");
+        criarBancoDuck(banco, QStringLiteral("CREATE TABLE t (x DOUBLE);"
+                                             "INSERT INTO t VALUES (1.5), ('nan'), ('inf'), ('-inf')"));
+        CatalogoDuckDb origem;
+        QVERIFY(origem.abrir(banco));
+        const QString destino = arquivo("nan_saida.duckdb");
+        QString erro;
+        QVERIFY2(exportarBancoDuckDb(origem, destino, {}, {}, &erro), qPrintable(erro));
+        CatalogoDuckDb duck;
+        QVERIFY(duck.abrir(destino));
+        QCOMPARE(tiposDaTabela(duck, QStringLiteral("t")), QStringList{QStringLiteral("DOUBLE")});
+        QCOMPARE(colunaComoTexto(duck, QStringLiteral("SELECT CAST(x AS VARCHAR) FROM t")),
+                 (QStringList{QStringLiteral("1.5"), QStringLiteral("nan"), QStringLiteral("inf"),
+                              QStringLiteral("-inf")}));
+    }
+
     // A DECIMAL longer than the 15 digits SQLite keeps turns the whole column into exact text.
     void decimalLongoViraTextoExatoNoSqlite() {
         const QString banco = arquivo("longo.duckdb");

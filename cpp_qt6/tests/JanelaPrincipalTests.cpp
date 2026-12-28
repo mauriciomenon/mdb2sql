@@ -17,17 +17,21 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QHeaderView>
+#include <QHelpEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QStandardItemModel>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextDocumentFragment>
 #include <QToolButton>
+#include <QToolTip>
 #include <QTreeView>
 
 #include <algorithm>
@@ -342,6 +346,23 @@ private slots:
         filtro->clear();
         QCOMPARE(cena.lista()->currentIndex().data().toString(), QStringLiteral("zeta"));
         QCOMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2"));
+    }
+
+    // The tip of a cell shows the stored text: "<b>ya</b>" with its tags, never a bold "ya".
+    void dicaDaCelulaMostraOTextoGuardado() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        auto* grade = cena.janela.findChild<QTableView*>(QStringLiteral("gradeDados"));
+        QStandardItemModel modelo(1, 1);
+        const QString guardado = QStringLiteral("A & <b>ya</b>");
+        modelo.setItem(0, 0, new QStandardItem(QStringLiteral("x")));
+        modelo.item(0, 0)->setToolTip(guardado);
+        grade->setModel(&modelo);
+        const QPoint ponto = grade->visualRect(modelo.index(0, 0)).center();
+        QHelpEvent evento(QEvent::ToolTip, ponto, grade->viewport()->mapToGlobal(ponto));
+        QApplication::sendEvent(grade->viewport(), &evento);
+        QCOMPARE(QTextDocumentFragment::fromHtml(QToolTip::text()).toPlainText(), guardado);
+        QToolTip::hideText();
     }
 
     // The window fits in 720 px, the narrow width every stack is checked at, on every tab.

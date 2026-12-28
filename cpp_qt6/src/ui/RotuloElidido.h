@@ -1,12 +1,12 @@
 // One-line label that never makes the window wider: a long text ends in "..." and the tip shows it whole.
 #pragma once
 
+#include "ui/DicaTexto.h"
+
 #include <QEvent>
-#include <QHelpEvent>
 #include <QLabel>
 #include <QPainter>
 #include <QStyle>
-#include <QToolTip>
 
 namespace mdb2sql {
 
@@ -33,7 +33,7 @@ namespace mdb2sql {
         bool event(QEvent* evento) override {
             if (evento->type() == QEvent::ToolTip && textoVisivel() != umaLinha()) {
                 QToolTip::showText(static_cast<QHelpEvent*>(evento)->globalPos(),
-                                   text().toHtmlEscaped(), this);
+                                   textoDeDica(text()), this);
                 return true;
             }
             return QLabel::event(evento);

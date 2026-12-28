@@ -105,6 +105,7 @@ qt_add_executable(
   mdb2sql_cpp_qt6 WIN32
   src/main.cpp
   src/ui/LayoutFluxo.h
+  src/ui/DicaTexto.h
   src/ui/RotuloElidido.h
   src/ui/Tema.h
   src/ui/PainelLog.h

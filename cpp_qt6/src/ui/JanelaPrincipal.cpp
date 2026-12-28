@@ -2,6 +2,7 @@
 
 #include "dominio/Formatacao.h"
 #include "infra/Exportador.h"
+#include "ui/DicaTexto.h"
 #include "ui/LayoutFluxo.h"
 #include "ui/PainelLog.h"
 #include "ui/PainelPesquisaAvancada.h"
@@ -149,6 +150,7 @@ namespace mdb2sql {
         }
 
         void configurarGradePadrao(QTableView* grade) {
+            grade->setItemDelegate(new DelegadoDicaTexto(grade));
             grade->setAlternatingRowColors(true);
             grade->setEditTriggers(QAbstractItemView::NoEditTriggers);
             grade->setSelectionBehavior(QAbstractItemView::SelectItems);
@@ -544,6 +546,7 @@ namespace mdb2sql {
         listaTabelas_->setObjectName(QStringLiteral("listaTabelas"));
         listaTabelas_->setAccessibleName(QStringLiteral("Lista de tabelas"));
         listaTabelas_->setModel(proxyTabelas_);
+        listaTabelas_->setItemDelegate(new DelegadoDicaTexto(listaTabelas_));
         listaTabelas_->setRootIsDecorated(false);
         listaTabelas_->setAlternatingRowColors(true);
         listaTabelas_->setUniformRowHeights(true);

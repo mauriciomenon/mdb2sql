@@ -1,6 +1,7 @@
 #include "ui/PainelPesquisaAvancada.h"
 
 #include "dominio/Formatacao.h"
+#include "ui/DicaTexto.h"
 #include "ui/LayoutFluxo.h"
 #include "ui/Tema.h"
 
@@ -309,7 +310,7 @@ namespace mdb2sql {
             if (linha >= 0) {
                 const QString dica = emRemover
                                          ? QStringLiteral("Remover etapa %1").arg(linha + 1)
-                                         : dicaCompletaEtapa(linha, etapas_.at(linha));
+                                         : textoDeDica(dicaCompletaEtapa(linha, etapas_.at(linha)));
                 setToolTip(dica);
                 QToolTip::showText(evento->globalPosition().toPoint(), dica, this);
             } else {
@@ -675,6 +676,7 @@ namespace mdb2sql {
         gradeResultado_->setMinimumWidth(tema::larguraMinGradeTermos);
         gradeResultado_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
         gradeResultado_->setModel(proxyResultado_);
+        gradeResultado_->setItemDelegate(new DelegadoDicaTexto(gradeResultado_));
         gradeResultado_->setAlternatingRowColors(true);
         gradeResultado_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         gradeResultado_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -1082,7 +1084,7 @@ namespace mdb2sql {
             return;
         }
         const EtapaPesquisaTermos alvo = etapasAtivas_.at(indice);
-        etapasAtivas_ = etapasAtivas_.mid(0, indice);
+        etapasAtivas_.removeAt(indice); // the steps after it stay: their pasted lists live only here
         historico_.clear();
 
         aplicarOpcoesNosControles(alvo.opcoes);
