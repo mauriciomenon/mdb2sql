@@ -631,7 +631,7 @@ test "preferences: blank lines and lines with only a dash" {
         try t.expectEqual(2, res.found);
         try t.expectEqual(rows, res.rows);
     }
-    // um termo so de acento no Contem nao acha nada, nem as celulas vazias (revisao 5 do Codex; P/G/R em 9f918f8)
+    // um termo so de acento no Contem nao acha nada, nem as celulas vazias (revisao 5; P/G/R em 9f918f8)
     var p: Progress = .{};
     var accent = try search(&db, t.allocator, "\u{301}", .contains, null, .{ .blank = false, .dash = false }, &p);
     defer accent.deinit();

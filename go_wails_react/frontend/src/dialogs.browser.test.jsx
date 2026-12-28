@@ -517,7 +517,7 @@ describe('dialog layout in Edge', () => {
     expect([frame.querySelector('table'), Math.round(f.left), Math.round(f.right), f.top > b.bottom, getComputedStyle(frame).borderTopWidth]).toEqual([null, Math.round(b.left), Math.round(b.right), true, '1px']);
   });
 
-  // 1.5.3 (Opus and OpenCode reviews 14/12): the count beside Run is the same in the 4 ("100+ rows, 3 columns" at the
+  // 1.5.3 (review 14/12): the count beside Run is the same in the 4 ("100+ rows, 3 columns" at the
   // limit, it was "(limit 100)"), in the text color and inside a 720 px window (the row did not wrap)
   it('keeps the SQL count beside Run inside a 720 px window, in the text color', async () => {
     const t = (key, ...args) => translate('en', key, ...args);

@@ -397,7 +397,7 @@ test('the table list fits the longest name, 262 px to 35% of the window, also af
   expect(list() > 262 && list() < 448).toBe(true);
 });
 
-// 1.5.3 (revisao Opus e OpenCode 14/12): a contagem ao lado do Executar e a mesma nas 4 ("100+ rows, 3 columns" no
+// 1.5.3 (revisao 14/12): a contagem ao lado do Executar e a mesma nas 4 ("100+ rows, 3 columns" no
 // limite), na cor do texto (aqui era a apagada) e dentro da janela de 720 px
 test('the SQL count beside Run is the text color and stays inside a 720 px window', async () => {
   await page.viewport(704, 761);

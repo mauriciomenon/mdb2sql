@@ -268,7 +268,7 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         .{ "terms_col_term", "Term", "Termo", "Término" },
         .{ "terms_col_finds", "Finds", "Encontra", "Halla" },
         .{ "terms_col_misses", "Does not find", "Não encontra", "No halla" },
-        // os textos do "Como a pesquisa compara" iguais aos do Rust (4d68aa4, revisados pelo Codex), as 4 iguais
+        // os textos do "Como a pesquisa compara" iguais aos do Rust (4d68aa4), as 4 iguais
         .{ "terms_how_lines", "Each line of the box is a term; case, accents and spaces at the ends do not count.", "Cada linha da caixa é um termo; maiúsculas, acentos e espaços nas pontas não contam.", "Cada línea del cuadro es un término; mayúsculas, acentos y espacios en los extremos no cuentan." },
         .{ "terms_how_ignored", "Blank lines and lines with only \"-\" are left out (Preferences...).", "Linhas em branco e linhas só com \"-\" ficam de fora (Preferências...).", "Las líneas en blanco y las líneas solo con \"-\" quedan fuera (Preferencias...)." },
         .{ "terms_how_numbers", "Exact with a number: the term counts as a number in numeric columns (1.234,5 and 1,234.5 = 1234.5); text columns compare the text.", "Exato com número: o termo vale como número nas colunas numéricas (1.234,5 e 1,234.5 = 1234,5); nas colunas de texto, compara o texto.", "Exacto con número: el término vale como número en las columnas numéricas (1.234,5 y 1,234.5 = 1234,5); en las columnas de texto, compara el texto." },
