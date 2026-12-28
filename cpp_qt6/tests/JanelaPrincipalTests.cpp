@@ -344,6 +344,21 @@ private slots:
         QCOMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2"));
     }
 
+    // The window fits in 720 px, the narrow width every stack is checked at, on every tab.
+    void janelaCabeEm720() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        QStringList medidas;
+        for (const QWidget* w : cena.janela.findChildren<QWidget*>()) {
+            const int minimo = qMax(w->minimumSizeHint().width(), w->minimumWidth());
+            if (minimo > 380) {
+                medidas.append(QStringLiteral("%1 %2=%3").arg(QLatin1StringView(w->metaObject()->className()), w->objectName()).arg(minimo));
+            }
+        }
+        const int minimo = cena.janela.minimumSizeHint().width();
+        QVERIFY2(minimo <= 720, qPrintable(QStringLiteral("%1: %2").arg(minimo).arg(medidas.join(QStringLiteral("; ")))));
+    }
+
     // F5 reads the file again and keeps the table, the search and the order.
     void reabrirMantemTabelaPesquisaEOrdem() {
         JanelaAberta cena;
