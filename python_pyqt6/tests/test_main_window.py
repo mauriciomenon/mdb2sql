@@ -833,7 +833,8 @@ def test_cancelled_step_edit_does_not_duplicate_the_step(window: MainWindow, mon
     window.terms_steps = [{"text": t, "terms": [t], "contains": False} for t in ("Ana", "9.5")]
     monkeypatch.setattr(window, "_start_job", lambda *_args, **_kwargs: None)
     window._edit_term_step(0)
-    assert [step["text"] for step in window.terms_steps] == ["9.5"] and window.terms_edit.toPlainText() == "Ana"
+    assert [step["text"] for step in window.terms_steps] == ["9.5"]
+    assert window.terms_edit.toPlainText() == "Ana"
 
 
 def test_terms_this_table_without_a_table_does_not_search(qtbot, window: MainWindow, monkeypatch) -> None:

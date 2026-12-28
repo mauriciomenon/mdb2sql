@@ -163,7 +163,8 @@ def test_file_the_driver_refuses_opens_by_mdbtools(monkeypatch, tmp_path: Path) 
     lite = sqlite3.connect(out)
     names = {row[0] for row in lite.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     lite.close()
-    assert names and "sobra" not in names
+    assert "sobra" not in names
+    assert names
     monkeypatch.setenv("MDB2SQL_ACCESS_READER", "odbc")  # forcado: o erro do driver aparece
     with pytest.raises(refused):
         access.convert_access(SAMPLE, tmp_path / "forced.sqlite")
