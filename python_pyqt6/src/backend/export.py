@@ -279,7 +279,7 @@ def _sheets_to_db(
             cursor.execute("DETACH export_db")
 
 
-# HUGEINT, UHUGEINT e UBIGINT vao como TEXT no SQLite para evitar arredondamento silencioso para REAL pela afinidade
+# HUGEINT, UHUGEINT e UBIGINT: TEXT exato quando algum valor passa de 64 bits (_whole_in_int64); numero viraria REAL
 _SQLITE_KEPT = re.compile(r"(?:(?:U?(?:TINY|SMALL)|BIG)?INT(?:EGER)?|UINTEGER|DOUBLE|FLOAT|REAL|BOOLEAN|DATE|TIME|BLOB"
                           r"|DECIMAL\(\d+,\d+\))")
 
@@ -311,6 +311,20 @@ def _sqlite_value(value: object) -> object:
     return str(value)
 
 
+def _whole_in_int64(cursor, query: str, params: Sequence[Any]) -> set[int]:
+    """Colunas HUGEINT, UHUGEINT e UBIGINT em que todo valor cabe nos 64 bits do SQLite: numero, com a ordem, o filtro e
+    a soma de numero. As outras ficam no TEXT exato. O cursor volta com a consulta feita, do comeco."""
+    names = [f"c{i}" for i in range(len(cursor.description))]
+    wide = [i for i, c in enumerate(cursor.description) if str(c[1]).upper() in ("HUGEINT", "UHUGEINT", "UBIGINT")]
+    if not wide:
+        return set()
+    ranges = ", ".join(f"min(c{i}), max(c{i})" for i in wide)
+    limits = cursor.execute(f"SELECT {ranges} FROM ({query}) AS q({', '.join(names)})", list(params)).fetchone()
+    cursor.execute(query, list(params))
+    return {i for n, i in enumerate(wide)
+            if limits[2 * n] is None or INT64_MIN <= limits[2 * n] <= limits[2 * n + 1] <= INT64_MAX}
+
+
 def _sheets_to_sqlite(
     manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None
 ) -> None:
@@ -323,7 +337,9 @@ def _sheets_to_sqlite(
         with manager.cursor() as cursor:
             for name, query, params in _each_sheet(sheets, progress, cancel):
                 cursor.execute(query, list(params))
-                columns =", ".join(f"{quote(c[0])} {_sqlite_type(str(c[1]))}" for c in cursor.description)
+                whole = _whole_in_int64(cursor, query, params)
+                columns = ", ".join(f"{quote(c[0])} {'INTEGER' if i in whole else _sqlite_type(str(c[1]))}"
+                                    for i, c in enumerate(cursor.description))
                 lite.execute(f"CREATE TABLE {quote(name)} ({columns})")
                 insert = f"INSERT INTO {quote(name)} VALUES ({', '.join('?' * len(cursor.description))})"
                 for rows in _chunks(cursor):

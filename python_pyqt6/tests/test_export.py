@@ -147,6 +147,23 @@ def test_export_database_keeps_tables_and_rows(manager: DBManager, tmp_path: Pat
         assert "export_db" not in {row[0] for row in cursor.execute("SHOW DATABASES").fetchall()}
 
 
+def test_sqlite_big_integers_stay_numbers_when_they_fit(tmp_path: Path) -> None:
+    # sum() de inteiros da HUGEINT: ia sempre como TEXT e no SQLite "3" > "100"; so o que passa de 64 bits e texto exato
+    src, out = tmp_path / "big.duckdb", tmp_path / "big.sqlite"
+    with duckdb.connect(str(src)) as conn:
+        conn.execute("CREATE TABLE t (h HUGEINT, u UBIGINT, big HUGEINT)")
+        conn.execute("INSERT INTO t VALUES (100, 9223372036854775807, 9223372036854775809), (20, 1, 2), (3, NULL, NULL)")
+    with DBManager(str(src)) as manager:
+        export_database(manager, out, _noop)
+    lite = sqlite3.connect(out)
+    try:
+        assert [r[2] for r in lite.execute("PRAGMA table_info(t)")] == ["INTEGER", "INTEGER", "TEXT"]
+        assert lite.execute("SELECT h FROM t ORDER BY h").fetchall() == [(3,), (20,), (100,)]
+        assert lite.execute("SELECT u, big FROM t WHERE h = 100").fetchone() == (2**63 - 1, "9223372036854775809")
+    finally:
+        lite.close()
+
+
 def test_export_database_xlsx_one_sheet_per_table_and_split(manager: DBManager, tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(export, "MAX_SHEET_ROWS", 2)  # 3 linhas de people viram 2 abas
     out = tmp_path / "all.xlsx"
