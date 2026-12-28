@@ -55,8 +55,9 @@ pub const Select = struct {
     sheet: []const u8, // nome da aba (tabela ou "Query")
 };
 
-fn partPath(buf: []u8, dest: []const u8) error{NameTooLong}![]const u8 {
-    return std.fmt.bufPrint(buf, "{s}.part", .{dest}) catch error.NameTooLong;
+// nome so desta exportacao: "<destino>.part" podia ser um arquivo do usuario (download do Firefox) e era apagado
+fn partPath(io: Io, buf: []u8, dest: []const u8) error{NameTooLong}![]const u8 {
+    return std.fmt.bufPrint(buf, "{s}.{d}-{x}.part", .{ dest, access.pid(), access.randomU64(io) }) catch error.NameTooLong;
 }
 
 fn oldPath(buf: []u8, dest: []const u8) error{NameTooLong}![]const u8 {
@@ -178,7 +179,7 @@ pub fn workbookAll(db: *Db, io: Io, dest: []const u8, progress: *Progress, rows_
     progress.begin(Db.countedRows(counts));
 
     var part_buf: [path_max]u8 = undefined;
-    const part = try partPath(&part_buf, dest);
+    const part = try partPath(io, &part_buf, dest);
     var wb = try xlsx.Workbook.create(db.gpa, io, part);
     {
         errdefer deleteQuiet(io, part);
@@ -200,7 +201,7 @@ pub fn workbookAll(db: *Db, io: Io, dest: []const u8, progress: *Progress, rows_
 pub fn selection(db: *Db, io: Io, format: FileFormat, sel: Select, dest: []const u8, progress: *Progress, total_hint: u64) !u64 {
     progress.begin(total_hint);
     var part_buf: [path_max]u8 = undefined;
-    const part = try partPath(&part_buf, dest);
+    const part = try partPath(io, &part_buf, dest);
     errdefer deleteQuiet(io, part);
     const before = progress.done.load(.monotonic);
     switch (format) {
@@ -227,7 +228,7 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
     switch (format) {
         .xlsx => {
             progress.begin(total_hint);
-            const part = try partPath(&part_buf, dest);
+            const part = try partPath(io, &part_buf, dest);
             errdefer deleteQuiet(io, part);
             {
                 var wb = try xlsx.Workbook.create(db.gpa, io, part);
@@ -295,7 +296,7 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
         .sqlite, .duckdb => {
             const gpa = db.gpa;
             if (format == .sqlite) try db.loadSqlite();
-            const part = try partPath(&part_buf, dest);
+            const part = try partPath(io, &part_buf, dest);
             var wal_buf: [path_max + 4]u8 = undefined; // + ".wal"
             const wal = std.fmt.bufPrint(&wal_buf, "{s}.wal", .{part}) catch unreachable;
             deleteQuiet(io, part);
@@ -543,6 +544,10 @@ test "whole database to .duckdb and .sqlite keeps every table, row and type" {
     var b2: [256]u8 = undefined;
     const out_lite = dbm.tmpPath(&b2, &tmp, "out.sqlite");
     try database(&db, t.io, .sqlite, out_lite, &p);
+    var b3: [256]u8 = undefined;
+    try t.expectError(error.FileNotFound, Io.Dir.cwd().access(t.io, dbm.tmpPath(&b3, &tmp, "out.sqlite.part"), .{}));
+    // um "out.sqlite.part" do usuario (download em andamento) nao e tocado
+    try tmp.dir.writeFile(t.io, .{ .sub_path = "out.sqlite.part", .data = "mine" });
     // de novo por cima: o destino existente e substituido
     try database(&db, t.io, .sqlite, out_lite, &p);
 
@@ -560,7 +565,8 @@ test "whole database to .duckdb and .sqlite keeps every table, row and type" {
     var g = try check.run("SELECT name FROM people WHERE id = 1", &.{});
     defer g.deinit();
     try t.expectEqualStrings("Ação", g.rows[0][0].?);
-    try t.expectError(error.FileNotFound, Io.Dir.cwd().access(t.io, dbm.tmpPath(&b1, &tmp, "out.sqlite.part"), .{}));
+    var part_buf: [8]u8 = undefined;
+    try t.expectEqualStrings("mine", try tmp.dir.readFile(t.io, "out.sqlite.part", &part_buf));
 }
 
 test "items 19 h and 20: the schema keeps the nature of the numbers: SQLite saved with DECIMAL/REAL/INTEGER and numeric values, DuckDB saved back with DECIMAL, Excel numeric cells" {
