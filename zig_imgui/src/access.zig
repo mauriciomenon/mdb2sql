@@ -400,8 +400,9 @@ fn loadCsv(db: *Db, table: Table, csv_path: []const u8, sql: *std.ArrayList(u8))
             if (i > 0) try sql.appendSlice(gpa, ", ");
             try query.writeLiteral(sql, gpa, col.name);
             try sql.appendSlice(gpa, ": ");
-            // o hex do binario chega como texto e vira BLOB no REPLACE acima
-            try query.writeLiteral(sql, gpa, if (std.mem.eql(u8, col.ty, "BLOB")) "VARCHAR" else col.ty);
+            // o hex do binario chega como texto e vira BLOB no REPLACE acima; o Single, como o texto do mdb-export (0.1)
+            const blob = std.mem.eql(u8, col.ty, "BLOB");
+            try query.writeLiteral(sql, gpa, if (blob) "VARCHAR" else if (std.mem.eql(u8, col.ty, "FLOAT")) "DOUBLE" else col.ty);
         }
         try sql.appendSlice(gpa, "})");
         try sql.append(gpa, 0);
@@ -523,7 +524,18 @@ fn odbcFail(db: *Db, kind: i16, h: SQLHANDLE, what: []const u8) error{Failed} {
 }
 
 // Como cada tipo SQL do driver chega e vira coluna DuckDB
-const Fetch = enum { int, double, bit, text, binary };
+const Fetch = enum { int, double, single, bit, text, binary };
+
+// Single do Access (f32): o numero mais curto que da o mesmo f32 (0.1), nao ele alargado (0.10000000149011612)
+fn shortSingle(v: f32) f64 {
+    var buf: [32]u8 = undefined;
+    return std.fmt.parseFloat(f64, std.fmt.bufPrint(&buf, "{e}", .{v}) catch return v) catch v;
+}
+
+test "Access Single keeps its shortest number" {
+    try std.testing.expectEqual(@as(f64, 0.1), shortSingle(0.1));
+    try std.testing.expectEqual(@as(f64, -3.14159), shortSingle(-3.14159));
+}
 
 fn mapOdbcType(buf: []u8, sql_type: i16, size: usize, digits: i16) struct { []const u8, Fetch } {
     return switch (sql_type) {
@@ -532,7 +544,7 @@ fn mapOdbcType(buf: []u8, sql_type: i16, size: usize, digits: i16) struct { []co
         -6 => .{ "UTINYINT", .int }, // SQL_TINYINT (Byte do Access, 0-255)
         -5 => .{ "BIGINT", .int }, // SQL_BIGINT
         -7 => .{ "BOOLEAN", .bit }, // SQL_BIT
-        7 => .{ "FLOAT", .double }, // SQL_REAL
+        7 => .{ "FLOAT", .single }, // SQL_REAL
         6, 8 => .{ "DOUBLE", .double }, // SQL_FLOAT, SQL_DOUBLE
         2, 3 => blk: { // SQL_NUMERIC, SQL_DECIMAL (Currency e Numeric(19,4)): texto exato evita perda de double
             const ty = numericType(buf, size, @intCast(@max(digits, 0)));
@@ -730,10 +742,10 @@ fn copyTable(db: *Db, stmt: SQLHANDLE, name: []const u8, wide: *std.ArrayList(u1
                     if (!ok(SQLGetData(stmt, col, SQL_C_SBIGINT, &v, 8, &ind))) return odbcFail(db, H_STMT, stmt, name);
                     break :blk if (ind == SQL_NULL_DATA) c.duckdb_append_null(app) else c.duckdb_append_int64(app, v);
                 },
-                .double => blk: {
+                .double, .single => blk: {
                     var v: f64 = 0;
                     if (!ok(SQLGetData(stmt, col, SQL_C_DOUBLE, &v, 8, &ind))) return odbcFail(db, H_STMT, stmt, name);
-                    break :blk if (ind == SQL_NULL_DATA) c.duckdb_append_null(app) else c.duckdb_append_double(app, v);
+                    break :blk if (ind == SQL_NULL_DATA) c.duckdb_append_null(app) else c.duckdb_append_double(app, if (f == .single) shortSingle(@floatCast(v)) else v);
                 },
                 .bit => blk: {
                     var v: u8 = 0;
