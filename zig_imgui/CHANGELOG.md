@@ -9,7 +9,7 @@ Fixed:
 - Python: ODBC connection string escaping (`_odbc_escape`), exact table filtering when reading ODBC column catalog, bracket escaping (`]` -> `]]`) in Access `SELECT`, UTF-16 length clipping in XLSX sheet names, and preserving `HUGEINT`/`UHUGEINT`/`UBIGINT` as `TEXT` in SQLite export (PR #57).
 - Go: exact `DECIMAL` scaling via `big.Int`/`*big.Int` without `float64` loss or silent `NULL` on wide `DECIMAL(19,4)`/`DECIMAL(19,0)`, bracket escaping in Access ODBC queries, and numeric-column matching in whole-value term search (PR #57).
 - Rust: Win32 `MultiByteToWideChar(CP_ACP)` decoding for ANSI Access ODBC strings and bracket escaping in Access `SELECT` (PR #57).
-- UI alignment across stacks: compact menu bar spacing matching `cpp_qt6`, `accessibleName` attributes on Python dialogs/terms panel, and active GitHub Actions `CI Tests` across all stacks (PR #54, PR #57).
+- UI alignment across stacks: compact menu bar spacing matching `cpp_qt6`, `accessibleName` attributes on Python dialogs/terms panel, and GitHub Actions `CI Tests` for `cpp_qt6`, `python_pyqt6`, `go_wails_react` and `rust_tauri_svelte` (`zig_imgui` has no CI test job) (PR #54, PR #57).
 
 ## 1.5.8 (2026-12-25)
 
