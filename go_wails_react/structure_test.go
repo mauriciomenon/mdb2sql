@@ -58,7 +58,8 @@ func TestStructureCaps(t *testing.T) {
 	// 02h (cubic on PR 36): tests +8, the export of the whole file stops at the broken view (7) and this line
 	// 1.5.8 (PR 38): tests +4, skipShort in TestRealDB_* (3) and this line
 	// 1.5.10: source +103 (ODBC exact decimal parseScaledDecimal/scaleBigInt/*big.Int, ] escape, numeric text keys in terms.go); tests +174 (odbc_windows_test.go + this line)
-	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11 + 2 + 12 + 24 + 1 + 2 + 1 + 76 + 1 + 6 + 103, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3 + 3 + 3 + 10 + 1 + 1 + 1 + 8 + 32 + 1 + 7 + 8 + 4 + 174}
+	// 28/12: source +20, whole decimals past 15 digits read as text (odbcSelect); tests +43, a real Access file with them and this line
+	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11 + 2 + 12 + 24 + 1 + 2 + 1 + 76 + 1 + 6 + 103 + 20, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3 + 3 + 3 + 10 + 1 + 1 + 1 + 8 + 32 + 1 + 7 + 8 + 4 + 174 + 43}
 	caps := map[string]int{}
 	for key, n := range base {
 		caps[key] = n*103/100 + more[key]
