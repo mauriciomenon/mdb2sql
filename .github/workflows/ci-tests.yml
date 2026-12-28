@@ -55,7 +55,7 @@ jobs:
           ctest --test-dir cpp_qt6/build/ci-dev --output-on-failure
 
   python-pyqt6:
-    name: python_pyqt6 (pytest core + structure caps)
+    name: python_pyqt6 (pytest + structure caps)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -84,7 +84,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           uv sync --frozen --no-build --no-install-project
-          uv run --no-sync pytest -q tests/test_access.py tests/test_export.py tests/test_structure.py
+          uv run --no-sync pytest -q
 
   go-wails-react:
     name: go_wails_react (go test -short + structure caps)
