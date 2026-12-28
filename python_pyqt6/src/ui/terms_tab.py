@@ -645,6 +645,12 @@ class TermsTab:
         steps = [*self.terms_steps, step] if in_results else [step]
         self._start_terms_pipeline(steps, clear_input_on_done=in_results, keep_marks=in_results, reuse_scope=in_results)
 
+    def _rerun_steps(self, steps: list[dict[str, Any]]) -> None:
+        """Voltar, tirar e editar: a pilha muda ja; so no fim, Cancelar deixava a etapa antiga junto da editada."""
+        self.terms_steps = steps
+        self._sync_steps_bar()
+        self._start_terms_pipeline(steps, clear_input_on_done=False, keep_marks=True, reuse_scope=True)
+
     def back_terms(self) -> None:
         """Voltar: desfaz a ultima etapa e devolve o resultado e os termos da etapa anterior."""
         if self._job is not None or not self.terms_steps:
@@ -666,7 +672,7 @@ class TermsTab:
             self._set_terms_target("results")
             self.match_actions["contains" if popped["contains"] else "whole"].setChecked(True)
             self.terms_edit.setPlainText(popped["text"])
-        self._start_terms_pipeline(remaining, clear_input_on_done=False, keep_marks=True, reuse_scope=True)
+        self._rerun_steps(remaining)
 
     def _remove_term_step(self, index: int) -> None:
         if self._job is not None or not (0 <= index < len(self.terms_steps)):
@@ -676,7 +682,7 @@ class TermsTab:
             self._clear_terms()
             return
         self._set_terms_target("results")
-        self._start_terms_pipeline(remaining, clear_input_on_done=False, keep_marks=True, reuse_scope=True)
+        self._rerun_steps(remaining)
 
     def _edit_term_step(self, index: int) -> None:
         if self._job is not None or not (0 <= index < len(self.terms_steps)):
@@ -690,7 +696,7 @@ class TermsTab:
             self._clear_terms()
             return
         self._set_terms_target("results")
-        self._start_terms_pipeline(remaining, clear_input_on_done=False, keep_marks=True, reuse_scope=True)
+        self._rerun_steps(remaining)
 
     def _on_terms_done(self, result: object) -> None:
         data = dict(result)  # type: ignore[arg-type]
@@ -859,7 +865,8 @@ class TermsTab:
         manager, limit = self.manager, self._page_rows(self.terms_table)
         self.terms_rows = limit
         self._terms_request += 1
-        self.terms_loading = table; self._update_export_actions()  # "Carregando" so depois de 1 s (_show_busy)
+        self.terms_loading = table
+        self._update_export_actions()  # "Carregando" so depois de 1 s (_show_busy)
         self._run(self._terms_request, lambda _report: (table, manager.fetch_rows(query, params, limit)),
                   self._on_term_rows, self._on_term_rows_error)
 
@@ -885,7 +892,8 @@ class TermsTab:
 
     def _on_term_rows_error(self, request_id: int, message: str) -> None:
         if request_id == self._terms_request:
-            self.terms_loading = ""; self._update_export_actions()
+            self.terms_loading = ""
+            self._update_export_actions()
             self.terms_rows = 0  # as linhas pedidas nao vieram: o proximo Ajustar a janela tenta de novo (cubic, PR 35)
             self.terms_info.clear()  # sai o "Carregando" da grade que nao veio
             self._set_message(self.status_label, tr("status.error", message=message), error=True)

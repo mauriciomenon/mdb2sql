@@ -827,6 +827,15 @@ def test_cancelled_advanced_search_shows_a_warning(qtbot, window: MainWindow, mo
         i18n.set_language("en")
 
 
+def test_cancelled_step_edit_does_not_duplicate_the_step(window: MainWindow, monkeypatch) -> None:
+    # editar a etapa 1 de 2 e Cancelar (done nunca chega): a antiga ficava na pilha e filtrava junto com a editada
+    window.terms_scope_actions["all"].setChecked(True)
+    window.terms_steps = [{"text": t, "terms": [t], "contains": False} for t in ("Ana", "9.5")]
+    monkeypatch.setattr(window, "_start_job", lambda *_args, **_kwargs: None)
+    window._edit_term_step(0)
+    assert [step["text"] for step in window.terms_steps] == ["9.5"] and window.terms_edit.toPlainText() == "Ana"
+
+
 def test_terms_this_table_without_a_table_does_not_search(qtbot, window: MainWindow, monkeypatch) -> None:
     # revisao 1.4.1: "Tabela atual" sem tabela aberta nao pesquisa por nenhum caminho (botao, Ctrl+Enter, Enter na
     # caixa, chamada direta); o Enter da caixa chama run_terms sem passar pelo botao desligado
