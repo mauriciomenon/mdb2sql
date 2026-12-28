@@ -3,6 +3,7 @@
 #include <QLocale>
 #include <QSet>
 
+#include <algorithm>
 #include <cmath>
 
 namespace mdb2sql {
@@ -30,7 +31,12 @@ namespace mdb2sql {
 
     bool ehTipoNumerico(const QString& tipoDeclarado) {
         const QString up = tipoDeclarado.trimmed().toUpper();
-        if (up.isEmpty()) {
+        // INTEGER[], STRUCT(a INTEGER)... hold numbers but are not one.
+        static const QStringList compostos = {QStringLiteral("STRUCT("), QStringLiteral("MAP("),
+                                              QStringLiteral("UNION("), QStringLiteral("ENUM(")};
+        if (up.isEmpty() || up.endsWith(QLatin1Char(']')) ||
+            std::any_of(compostos.cbegin(), compostos.cend(),
+                        [&up](const QString& c) { return up.startsWith(c); })) {
             return false;
         }
         const auto& tipos = palavrasTipoNumerico();
@@ -59,6 +65,19 @@ namespace mdb2sql {
             return QLocale::c().toString(d, 'g', QLocale::FloatingPointShortest);
         }
         return valor.toString();
+    }
+
+    QString normalizarTexto(const QString& texto) {
+        const QString decomp = texto.normalized(QString::NormalizationForm_D);
+        QString out;
+        out.reserve(decomp.size());
+        for (const QChar ch : decomp) {
+            if (ch.category() != QChar::Mark_NonSpacing &&
+                ch.category() != QChar::Mark_SpacingCombining) {
+                out.append(ch.toLower());
+            }
+        }
+        return out;
     }
 
     QString formatarNumeroMilhar(qint64 valor) {

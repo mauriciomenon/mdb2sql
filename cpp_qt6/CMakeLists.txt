@@ -9,6 +9,19 @@ if(WIN32)
   enable_language(RC)
 endif()
 
+# Commit shown in Ajuda > Sobre: the packaging scripts pass it, a build in the clone reads it from Git.
+set(MDB2SQL_COMMIT "$ENV{MDB2SQL_SHORT_SHA}")
+if(NOT MDB2SQL_COMMIT)
+  execute_process(
+    COMMAND git rev-parse --short=12 HEAD
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    OUTPUT_VARIABLE MDB2SQL_COMMIT
+    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+endif()
+if(NOT MDB2SQL_COMMIT)
+  set(MDB2SQL_COMMIT "dev")
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -64,6 +77,8 @@ add_library(
   src/infra/ConversorAccessOdbc.cpp
   src/infra/EscritorXlsx.h
   src/infra/EscritorXlsx.cpp
+  src/infra/GravadorSqlite.h
+  src/infra/GravadorSqlite.cpp
   src/infra/PesquisaTermos.h
   src/infra/PesquisaTermos.cpp
   src/infra/Exportador.h
@@ -90,6 +105,7 @@ qt_add_executable(
   mdb2sql_cpp_qt6 WIN32
   src/main.cpp
   src/ui/LayoutFluxo.h
+  src/ui/RotuloElidido.h
   src/ui/Tema.h
   src/ui/PainelLog.h
   src/ui/PainelLog.cpp
@@ -110,7 +126,8 @@ qt_add_resources(
   FILES
     resources/mdb2sql.ico
     resources/mdb2sql.png)
-target_compile_definitions(mdb2sql_cpp_qt6 PRIVATE MDB2SQL_VERSAO="${PROJECT_VERSION}")
+target_compile_definitions(mdb2sql_cpp_qt6 PRIVATE MDB2SQL_VERSAO="${PROJECT_VERSION}"
+                           MDB2SQL_COMMIT="${MDB2SQL_COMMIT}")
 target_link_libraries(mdb2sql_cpp_qt6 PRIVATE mdb2sql_modelos mdb2sql_infra Qt6::Widgets)
 
 # Access support needs mdbtools (mdb-schema + mdb-export). The binaries are copied to
@@ -210,6 +227,14 @@ if(MDB2SQL_BUILD_TESTS)
   add_test(NAME mdb2sql_ui_termos_tests COMMAND mdb2sql_ui_termos_tests)
   set_tests_properties(mdb2sql_ui_termos_tests PROPERTIES LABELS "ui" TIMEOUT 60)
 
+  add_executable(mdb2sql_regressao_tests tests/RegressaoDadosTests.cpp)
+  target_link_libraries(mdb2sql_regressao_tests PRIVATE mdb2sql_infra Qt6::Test)
+  if(TARGET mdb2sql_duckdb_dll)
+    add_dependencies(mdb2sql_regressao_tests mdb2sql_duckdb_dll)
+  endif()
+  add_test(NAME mdb2sql_regressao_tests COMMAND mdb2sql_regressao_tests)
+  set_tests_properties(mdb2sql_regressao_tests PROPERTIES LABELS "infra" TIMEOUT 60)
+
   add_executable(mdb2sql_fatia3_tests tests/Fatia3Tests.cpp)
   target_link_libraries(mdb2sql_fatia3_tests PRIVATE mdb2sql_infra Qt6::Test)
   target_compile_definitions(mdb2sql_fatia3_tests
@@ -242,7 +267,8 @@ if(MDB2SQL_BUILD_TESTS)
     FILES
       resources/mdb2sql.ico
       resources/mdb2sql.png)
-  target_compile_definitions(mdb2sql_janela_tests PRIVATE MDB2SQL_VERSAO="${PROJECT_VERSION}")
+  target_compile_definitions(mdb2sql_janela_tests PRIVATE MDB2SQL_VERSAO="${PROJECT_VERSION}"
+                           MDB2SQL_COMMIT="${MDB2SQL_COMMIT}")
   target_link_libraries(mdb2sql_janela_tests PRIVATE mdb2sql_modelos mdb2sql_infra Qt6::Widgets
                                                      Qt6::Test)
   add_test(NAME mdb2sql_janela_tests COMMAND mdb2sql_janela_tests)

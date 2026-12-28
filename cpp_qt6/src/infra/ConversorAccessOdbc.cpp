@@ -2,6 +2,7 @@
 
 #include "dominio/Formatacao.h"
 #include "infra/Exportador.h"
+#include "infra/GravadorSqlite.h"
 
 #include <QAtomicInt>
 #include <QByteArray>
@@ -57,7 +58,7 @@ namespace mdb2sql {
         const QString&, const QString&, const std::function<bool()>&,
         const std::function<void(int, int, const QString&)>&) {
         ResultadoConversaoAccess res;
-        res.erro = QStringLiteral("ODBC Access disponivel apenas no Windows.");
+        res.erro = QStringLiteral("ODBC Access disponível apenas no Windows.");
         return res;
     }
 
@@ -65,6 +66,7 @@ namespace mdb2sql {
 
     namespace {
 
+        constexpr int kDigitosFloat = 7; // decimal digits an Access Single holds
         constexpr qsizetype kBlocoLeituraOdbcChars = 4096;
         constexpr qsizetype kBlocoLeituraOdbcBytes = 8192;
         QAtomicInt contadorSqliteOdbc;
@@ -98,11 +100,15 @@ namespace mdb2sql {
                                   SQLSMALLINT decimalDigits) {
             switch (dataType) {
                 case SQL_BIT:
+                    return QStringLiteral("BOOLEAN");
                 case SQL_TINYINT:
+                    return QStringLiteral("TINYINT");
                 case SQL_SMALLINT:
+                    return QStringLiteral("SMALLINT");
                 case SQL_INTEGER:
-                case SQL_BIGINT:
                     return QStringLiteral("INTEGER");
+                case SQL_BIGINT:
+                    return QStringLiteral("BIGINT");
                 case SQL_REAL:
                     return QStringLiteral("REAL");
                 case SQL_FLOAT:
@@ -110,9 +116,7 @@ namespace mdb2sql {
                     return QStringLiteral("DOUBLE");
                 case SQL_DECIMAL:
                 case SQL_NUMERIC:
-                    return (decimalDigits == 0 && columnSize > 0 && columnSize <= 18)
-                               ? QStringLiteral("INTEGER")
-                               : QStringLiteral("TEXT");
+                    return tipoDecimalSqlite(static_cast<int>(columnSize), decimalDigits);
                 case SQL_BINARY:
                 case SQL_VARBINARY:
                 case SQL_LONGVARBINARY:
@@ -212,7 +216,7 @@ namespace mdb2sql {
         QVariant lerValorTipadoOdbc(SQLHSTMT stmt, SQLUSMALLINT col1Based,
                                     const QString& tipoSqlite, bool& okOut) {
             okOut = true;
-            if (tipoSqlite == QLatin1StringView("INTEGER")) {
+            if (ehTipoInteiroSqlite(tipoSqlite) || ehTipoBooleanoSqlite(tipoSqlite)) {
                 SQLBIGINT val = 0;
                 SQLLEN ind = 0;
                 const SQLRETURN rc =
@@ -224,8 +228,21 @@ namespace mdb2sql {
                 return (ind == SQL_NULL_DATA) ? QVariant()
                                               : QVariant(static_cast<qlonglong>(val));
             }
-            if (tipoSqlite == QLatin1StringView("REAL") ||
-                tipoSqlite == QLatin1StringView("DOUBLE")) {
+            if (tipoSqlite == QLatin1StringView("REAL")) {
+                // Single: 0.1 stays 0.1 (as mdbtools reads it), not the widened 0.10000000149011612.
+                float val = 0.0F;
+                SQLLEN ind = 0;
+                const SQLRETURN rc =
+                    SQLGetData(stmt, col1Based, SQL_C_FLOAT, &val, sizeof(val), &ind);
+                if (!retornoOdbcOk(rc)) {
+                    okOut = false;
+                    return {};
+                }
+                return (ind == SQL_NULL_DATA)
+                           ? QVariant()
+                           : QVariant(QByteArray::number(val, 'g', kDigitosFloat).toDouble());
+            }
+            if (tipoSqlite == QLatin1StringView("DOUBLE")) {
                 double val = 0.0;
                 SQLLEN ind = 0;
                 const SQLRETURN rc =
@@ -529,21 +546,15 @@ namespace mdb2sql {
                         progresso(idxTab + 1, totalTabs, tb.nome);
                     }
 
-                    QStringList defs;
-                    QStringList placeholders;
                     QStringList selectCols;
+                    QList<ColunaGravada> colunas;
                     for (const ColOdbcInfo& col : tb.colunas) {
-                        defs.append(QStringLiteral("%1 %2").arg(citarIdentificadorSql(col.nome),
-                                                                col.tipoSqlite));
-                        placeholders.append(QStringLiteral("?"));
                         selectCols.append(citarIdentAccess(col.nome));
+                        colunas.append({col.nome, col.tipoSqlite});
                     }
-
-                    QSqlQuery ddl(db);
-                    if (!ddl.exec(QStringLiteral("CREATE TABLE %1 (%2)")
-                                      .arg(citarIdentificadorSql(tb.nome),
-                                           defs.join(QStringLiteral(", "))))) {
-                        res.erro = ddl.lastError().text();
+                    GravadorSqlite gravador(db, tb.nome, colunas);
+                    if (!gravador.criar()) {
+                        res.erro = gravador.erro();
                         sucesso = false;
                         break;
                     }
@@ -569,15 +580,6 @@ namespace mdb2sql {
                         break;
                     }
 
-                    QSqlQuery ins(db);
-                    if (!ins.prepare(QStringLiteral("INSERT INTO %1 VALUES (%2)")
-                                         .arg(citarIdentificadorSql(tb.nome),
-                                              placeholders.join(QStringLiteral(", "))))) {
-                        res.erro = ins.lastError().text();
-                        SQLFreeHandle(SQL_HANDLE_STMT, stmtRows);
-                        sucesso = false;
-                        break;
-                    }
                     qint64 lidas = 0;
                     const qsizetype nCols = tb.colunas.size();
                     for (;;) {
@@ -596,6 +598,7 @@ namespace mdb2sql {
                             break;
                         }
                         ++lidas;
+                        QVariantList linha(nCols);
                         for (qsizetype c = 0; c < nCols; ++c) {
                             bool okVal = true;
                             const QVariant val = lerValorTipadoOdbc(
@@ -606,13 +609,13 @@ namespace mdb2sql {
                                 sucesso = false;
                                 break;
                             }
-                            ins.bindValue(static_cast<int>(c), val);
+                            linha[c] = val;
                         }
                         if (!sucesso) {
                             break;
                         }
-                        if (!ins.exec()) {
-                            res.erro = ins.lastError().text();
+                        if (!gravador.inserir(linha)) {
+                            res.erro = gravador.erro();
                             sucesso = false;
                             break;
                         }

@@ -2,12 +2,14 @@
 
 #include "infra/ConversorAccessOdbc.h"
 #include "infra/Exportador.h"
+#include "infra/GravadorSqlite.h"
 
 #include <QAtomicInt>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QLocale>
 #include <QProcess>
 #include <QRegularExpression>
@@ -17,9 +19,14 @@
 #include <QStandardPaths>
 #include <QStringDecoder>
 
+#include <algorithm>
+
 #ifdef Q_OS_WIN
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
 #endif
 #include <windows.h>
 #endif
@@ -197,7 +204,7 @@ namespace mdb2sql {
             }
             if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
                 const QString errTxt = QString::fromUtf8(outErr).trimmed();
-                erroMsg = QStringLiteral("%1 falhou (codigo %2): %3")
+                erroMsg = QStringLiteral("%1 falhou (código %2): %3")
                               .arg(QFileInfo(programa).fileName())
                               .arg(proc.exitCode())
                               .arg(errTxt.isEmpty() ? proc.errorString() : errTxt);
@@ -208,12 +215,6 @@ namespace mdb2sql {
 
         QAtomicInt contadorTemp;
         QAtomicInt contadorConv;
-
-        QString citarIdent(const QString& nome) {
-            QString s = nome;
-            s.replace(QLatin1Char('"'), QStringLiteral("\"\""));
-            return QStringLiteral("\"%1\"").arg(s);
-        }
 
         QString caminhoExecutavel(const QString& dir, const QString& base) {
 #ifdef Q_OS_WIN
@@ -253,44 +254,29 @@ namespace mdb2sql {
     }
 
     QString mapearTipoAccessParaSqlite(const QString& tipoAccess) {
-        const QString t = tipoAccess.trimmed().toUpper();
-        if (t.startsWith(QStringLiteral("BIG INTEGER")) ||
-            t.startsWith(QStringLiteral("LONG INTEGER")) ||
-            t.startsWith(QStringLiteral("INTEGER")) || t.startsWith(QStringLiteral("BYTE")) ||
-            t.startsWith(QStringLiteral("BOOLEAN"))) {
-            return QStringLiteral("INTEGER");
+        // The declared types of the other stacks: the same Access file gives the same SQLite in all of them.
+        static const QHash<QString, QString> tipos = {
+            {QStringLiteral("BOOLEAN"), QStringLiteral("BOOLEAN")},
+            {QStringLiteral("BYTE"), QStringLiteral("TINYINT")},
+            {QStringLiteral("INTEGER"), QStringLiteral("SMALLINT")},
+            {QStringLiteral("LONG INTEGER"), QStringLiteral("INTEGER")},
+            {QStringLiteral("BIG INTEGER"), QStringLiteral("BIGINT")},
+            {QStringLiteral("SINGLE"), QStringLiteral("REAL")},
+            {QStringLiteral("DOUBLE"), QStringLiteral("DOUBLE")},
+            {QStringLiteral("CURRENCY"), QStringLiteral("DECIMAL(19,4)")},
+            {QStringLiteral("DATETIME"), QStringLiteral("DATETIME")},
+            {QStringLiteral("OLE"), QStringLiteral("BLOB")},
+            {QStringLiteral("BINARY"), QStringLiteral("BLOB")},
+            {QStringLiteral("VARBINARY"), QStringLiteral("BLOB")},
+        };
+        static const QRegularExpression reTipo(
+            QStringLiteral(R"(^([A-Z][A-Z /]*?)\s*(?:\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?\))?$)"));
+        const QRegularExpressionMatch m = reTipo.match(tipoAccess.trimmed().toUpper());
+        const QString nome = m.captured(1);
+        if (nome == QLatin1StringView("NUMERIC") || nome == QLatin1StringView("DECIMAL")) {
+            return tipoDecimalSqlite(m.captured(2).toInt(), m.captured(3).toInt());
         }
-        if (t.startsWith(QStringLiteral("DOUBLE")) || t.startsWith(QStringLiteral("SINGLE")) ||
-            t.startsWith(QStringLiteral("FLOAT"))) {
-            return QStringLiteral("REAL");
-        }
-        if (t.startsWith(QStringLiteral("CURRENCY"))) {
-            // Preserve exact fixed-point decimal scale and >53-bit digits (matches ODBC path).
-            return QStringLiteral("TEXT");
-        }
-        if (t.startsWith(QStringLiteral("NUMERIC")) || t.startsWith(QStringLiteral("DECIMAL"))) {
-            static const QRegularExpression rePrecEscala(
-                QStringLiteral(R"(\(\s*(\d+)\s*,\s*(\d+)\s*\))"));
-            const QRegularExpressionMatch m = rePrecEscala.match(t);
-            if (m.hasMatch()) {
-                const int prec = m.captured(1).toInt();
-                const int escala = m.captured(2).toInt();
-                if (escala == 0) {
-                    return (prec > 0 && prec <= 18) ? QStringLiteral("INTEGER")
-                                                    : QStringLiteral("TEXT");
-                }
-                return QStringLiteral("TEXT");
-            }
-            return QStringLiteral("TEXT");
-        }
-        if (t.startsWith(QStringLiteral("DATETIME"))) {
-            return QStringLiteral("TIMESTAMP");
-        }
-        if (t.startsWith(QStringLiteral("OLE")) || t.startsWith(QStringLiteral("BINARY")) ||
-            t.startsWith(QStringLiteral("VARBINARY"))) {
-            return QStringLiteral("BLOB");
-        }
-        return QStringLiteral("TEXT");
+        return tipos.value(nome, QStringLiteral("TEXT"));
     }
 
     QList<TabelaAccess> parsearSchemaAccess(const QString& textoSchema) {
@@ -352,7 +338,8 @@ namespace mdb2sql {
         if (!campo.entreAspas && campo.texto.isEmpty()) {
             return QVariant(); // Legacy unquoted empty field (direct parsearCsvMdb callers)
         }
-        if (tipoSqlite == QLatin1StringView("TIMESTAMP") &&
+        if ((tipoSqlite == QLatin1StringView("DATETIME") ||
+             tipoSqlite == QLatin1StringView("TIMESTAMP")) &&
             campo.texto.startsWith(kDataInvalidaMdbtools)) {
             return QVariant(); // mdbtools 1.0.1 Linux emits 1900-01-00 for out-of-range dates
         }
@@ -363,13 +350,13 @@ namespace mdb2sql {
             }
             return QByteArray::fromHex(hex.toLatin1());
         }
-        if (tipoSqlite == QLatin1StringView("INTEGER")) {
+        if (ehTipoInteiroSqlite(tipoSqlite) || ehTipoBooleanoSqlite(tipoSqlite)) {
             bool ok = false;
             const qint64 v = campo.texto.trimmed().toLongLong(&ok);
             if (ok) {
                 return v;
             }
-        } else if (tipoSqlite == QLatin1StringView("REAL")) {
+        } else if (ehTipoRealSqlite(tipoSqlite)) {
             bool ok = false;
             const double d = QLocale::c().toDouble(campo.texto.trimmed(), &ok);
             if (ok) {
@@ -424,13 +411,13 @@ namespace mdb2sql {
         ResultadoConversaoAccess res;
         const QFileInfo info(caminhoAccess);
         if (!info.exists() || !info.isFile()) {
-            res.erro = QStringLiteral("Arquivo Access nao encontrado: %1").arg(caminhoAccess);
+            res.erro = QStringLiteral("Arquivo Access não encontrado: %1").arg(caminhoAccess);
             return res;
         }
         const QString toolsDir = localizarMdbtools(dirMdbtools);
         if (toolsDir.isEmpty()) {
             res.erro = QStringLiteral(
-                "mdbtools (mdb-schema / mdb-export) nao encontrado. Defina MDB2SQL_MDBTOOLS_DIR "
+                "mdbtools (mdb-schema / mdb-export) não encontrado. Defina MDB2SQL_MDBTOOLS_DIR "
                 "ou adicione mdbtools ao PATH.");
             return res;
         }
@@ -497,25 +484,9 @@ namespace mdb2sql {
                 }
 
                 // 1. CREATE TABLE with typed columns
-                QStringList defs;
-                QStringList placeholders;
-                defs.reserve(tb.colunas.size());
-                placeholders.reserve(tb.colunas.size());
+                QList<ColunaGravada> colunas;
                 for (const ColunaAccess& c : tb.colunas) {
-                    defs.append(QStringLiteral("%1 %2").arg(citarIdent(c.nome), c.tipoSqlite));
-                    placeholders.append(QStringLiteral("?"));
-                }
-                {
-                    QSqlQuery ddl(db);
-                    const QString createSql =
-                        QStringLiteral("CREATE TABLE %1 (%2)")
-                            .arg(citarIdent(tb.nome), defs.join(QStringLiteral(", ")));
-                    if (!ddl.exec(createSql)) {
-                        res.erro = QStringLiteral("CREATE TABLE %1: %2")
-                                       .arg(tb.nome, ddl.lastError().text());
-                        sucesso = false;
-                        break;
-                    }
+                    colunas.append({c.nome, c.tipoSqlite});
                 }
                 if (tb.colunas.isEmpty()) {
                     ++res.tabelasConvertidas;
@@ -523,12 +494,9 @@ namespace mdb2sql {
                 }
 
                 // 2. Stream CSV directly from mdb-export into SQLite (O(1) RAM, -0 sentinel separates NULL from "").
-                QSqlQuery ins(db);
-                const QString insSql =
-                    QStringLiteral("INSERT INTO %1 VALUES (%2)")
-                        .arg(citarIdent(tb.nome), placeholders.join(QStringLiteral(", ")));
-                if (!ins.prepare(insSql)) {
-                    res.erro = ins.lastError().text();
+                GravadorSqlite gravador(db, tb.nome, colunas);
+                if (!gravador.criar()) {
+                    res.erro = gravador.erro();
                     sucesso = false;
                     break;
                 }
@@ -545,25 +513,18 @@ namespace mdb2sql {
                         erroInsert = true;
                         return false;
                     }
-                    for (qsizetype c = 0; c < nCols; ++c) {
-                        if (c < row.size()) {
-                            CampoCsvMdb cel = row.at(c);
-                            // With -0 sentinel enabled, an empty unquoted field is a genuine ""
-                            // string (not NULL); mark entreAspas so converterCelulaMdb preserves "".
-                            if (cel.texto.isEmpty()) {
-                                cel.entreAspas = true;
-                            }
-                            ins.bindValue(static_cast<int>(c),
-                                          converterCelulaMdb(cel, tb.colunas.at(c).tipoSqlite));
-                        } else {
-                            ins.bindValue(static_cast<int>(c), QVariant());
+                    QVariantList linha(nCols);
+                    for (qsizetype c = 0; c < std::min(nCols, row.size()); ++c) {
+                        CampoCsvMdb cel = row.at(c);
+                        // With -0 sentinel enabled, an empty unquoted field is a genuine ""
+                        // string (not NULL); mark entreAspas so converterCelulaMdb preserves "".
+                        if (cel.texto.isEmpty()) {
+                            cel.entreAspas = true;
                         }
+                        linha[c] = converterCelulaMdb(cel, tb.colunas.at(c).tipoSqlite);
                     }
-                    if (!ins.exec()) {
-                        res.erro = QStringLiteral("INSERT %1 (linha %2): %3")
-                                       .arg(tb.nome)
-                                       .arg(idxAtual)
-                                       .arg(ins.lastError().text());
+                    if (!gravador.inserir(linha)) {
+                        res.erro = gravador.erro();
                         erroInsert = true;
                         return false;
                     }
@@ -633,7 +594,7 @@ namespace mdb2sql {
                                    "Para abrir arquivos Access (.mdb/.accdb), instale o driver "
                                    "Microsoft Access Database Engine 64 bits (ODBC) ou coloque "
                                    "mdb-schema e mdb-export na subpasta mdbtools.")
-                             : QStringLiteral("ODBC Access falhou (%1) e mdbtools nao foi encontrado.")
+                             : QStringLiteral("ODBC Access falhou (%1) e mdbtools não foi encontrado.")
                                    .arg(erroOdbc);
             return falha;
         }

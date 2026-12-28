@@ -14,7 +14,7 @@ namespace mdb2sql {
 
     struct ColunaAccess {
         QString nome;
-        QString tipoSqlite; // INTEGER, REAL, TIMESTAMP, BLOB, TEXT
+        QString tipoSqlite; // declared type: INTEGER, DOUBLE, DECIMAL(19,4), BOOLEAN, DATETIME, BLOB, TEXT...
     };
 
     struct TabelaAccess {

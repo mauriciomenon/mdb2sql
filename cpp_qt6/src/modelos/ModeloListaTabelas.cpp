@@ -54,7 +54,7 @@ namespace mdb2sql {
     } // namespace
 
     QRegularExpression filtroMultiPalavraRegex(const QString& texto) {
-        const QStringList palavras = texto.trimmed().split(QStringLiteral(" "), Qt::SkipEmptyParts);
+        const QStringList palavras = normalizarTexto(texto).simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
         if (palavras.isEmpty()) {
             return QRegularExpression();
         }
@@ -147,6 +147,9 @@ namespace mdb2sql {
 
         if (role == NomeTabelaRole) {
             return item.nome;
+        }
+        if (role == FiltroRole) {
+            return normalizarTexto(item.nome);
         }
         if (role == EhVisaoRole) {
             return item.visao;

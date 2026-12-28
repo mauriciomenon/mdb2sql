@@ -25,6 +25,8 @@ namespace mdb2sql {
 
         [[nodiscard]] virtual QStringList colunas() const = 0;
         [[nodiscard]] virtual QList<bool> colunasNumericas() const = 0;
+        // Declared type of each column ("" when unknown); an empty list means that none is known.
+        [[nodiscard]] virtual QStringList tiposDeclarados() const { return {}; }
         [[nodiscard]] virtual bool proximo() = 0;
         [[nodiscard]] virtual QVariant valor(int indiceColuna) const = 0;
         [[nodiscard]] virtual QString erro() const = 0;
@@ -36,6 +38,7 @@ namespace mdb2sql {
         explicit CursorPaginaDados(const PaginaDados& pagina) : pagina_(pagina) {}
         [[nodiscard]] QStringList colunas() const override { return pagina_.colunas; }
         [[nodiscard]] QList<bool> colunasNumericas() const override { return pagina_.ehNumerica; }
+        [[nodiscard]] QStringList tiposDeclarados() const override { return pagina_.tipos; }
         [[nodiscard]] QString erro() const override { return {}; }
         [[nodiscard]] bool proximo() override {
             ++indice_;

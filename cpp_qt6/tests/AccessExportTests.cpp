@@ -77,15 +77,15 @@ private slots:
             return mdb2sql::mapearTipoAccessParaSqlite(QString::fromLatin1(t));
         };
         QCOMPARE(tipo("Long Integer"), QStringLiteral("INTEGER"));
-        QCOMPARE(tipo("Integer"), QStringLiteral("INTEGER"));
-        QCOMPARE(tipo("Byte"), QStringLiteral("INTEGER"));
-        QCOMPARE(tipo("Boolean"), QStringLiteral("INTEGER"));
-        QCOMPARE(tipo("Double"), QStringLiteral("REAL"));
-        QCOMPARE(tipo("Currency"), QStringLiteral("TEXT"));
+        QCOMPARE(tipo("Integer"), QStringLiteral("SMALLINT"));
+        QCOMPARE(tipo("Byte"), QStringLiteral("TINYINT"));
+        QCOMPARE(tipo("Boolean"), QStringLiteral("BOOLEAN"));
+        QCOMPARE(tipo("Double"), QStringLiteral("DOUBLE"));
+        QCOMPARE(tipo("Currency"), QStringLiteral("DECIMAL(19,4)"));
         QCOMPARE(tipo("Numeric (10, 0)"), QStringLiteral("INTEGER"));
-        QCOMPARE(tipo("Numeric (10, 2)"), QStringLiteral("TEXT"));
-        QCOMPARE(tipo("Decimal (19, 4)"), QStringLiteral("TEXT"));
-        QCOMPARE(tipo("DateTime"), QStringLiteral("TIMESTAMP"));
+        QCOMPARE(tipo("Numeric (10, 2)"), QStringLiteral("DECIMAL(10,2)"));
+        QCOMPARE(tipo("Decimal (19, 4)"), QStringLiteral("DECIMAL(19,4)"));
+        QCOMPARE(tipo("DateTime"), QStringLiteral("DATETIME"));
         QCOMPARE(tipo("OLE (255)"), QStringLiteral("BLOB"));
         QCOMPARE(tipo("Text (50)"), QStringLiteral("TEXT"));
         QCOMPARE(tipo("Memo/Hyperlink (255)"), QStringLiteral("TEXT"));
@@ -114,7 +114,7 @@ private slots:
         QCOMPARE(tabelas.at(0).colunas.at(1).nome, QStringLiteral("Descrição"));
         QCOMPARE(tabelas.at(0).colunas.at(1).tipoSqlite, QStringLiteral("TEXT"));
         QCOMPARE(tabelas.at(1).nome, QStringLiteral("Vazia"));
-        QCOMPARE(tabelas.at(1).colunas.at(0).tipoSqlite, QStringLiteral("TEXT"));
+        QCOMPARE(tabelas.at(1).colunas.at(0).tipoSqlite, QStringLiteral("DECIMAL(12,3)"));
     }
 
     void parserCsvMdbMultilinhaENullVsVazioEBlob() {
@@ -228,8 +228,8 @@ private slots:
         const QVariantList& r1 = tipos->linhas.at(0);
         QCOMPARE(r1.at(0).toString(), QStringLiteral("integer"));
         QCOMPARE(r1.at(1).toString(), QStringLiteral("text"));
-        QCOMPARE(r1.at(2).toString(), QStringLiteral("text"));
-        QCOMPARE(r1.at(3).toString(), QStringLiteral("text"));
+        QCOMPARE(r1.at(2).toString(), QStringLiteral("real"));
+        QCOMPARE(r1.at(3).toString(), QStringLiteral("real"));
         QCOMPARE(r1.at(4).toString(), QStringLiteral("real"));
         QCOMPARE(r1.at(5).toString(), QStringLiteral("2026-07-14 10:30:00"));
         QCOMPARE(r1.at(6).toString(), QStringLiteral("integer"));

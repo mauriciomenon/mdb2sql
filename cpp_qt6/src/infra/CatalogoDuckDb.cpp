@@ -6,11 +6,7 @@
 #include "infra/Exportador.h"
 
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
-#include <QSqlDatabase>
-#include <QSqlError>
-#include <QSqlQuery>
 
 #include <algorithm>
 #include <limits>
@@ -18,6 +14,8 @@
 namespace mdb2sql {
 
     namespace {
+
+        constexpr int kMaxPalavraInicial = 8; // DESCRIBE, the longest first word checked
 
         struct MetaDecimalDuck {
             uint8_t width = 0;
@@ -246,86 +244,49 @@ namespace mdb2sql {
             return s;
         }
 
-        QString envolverSqlTiposComplexosDuckDb(const DuckDbApi& api, duckdb_connection_c conn,
-                                                const QString& sqlOriginal) {
+        struct ConsultaLivreDuck {
+            QString sql;
+            QList<ColunaEsquema> esquema; // empty when DESCRIBE does not apply (PRAGMA, EXPLAIN, SHOW)
+        };
+
+        QList<ColunaEsquema> descreverConsultaDuckDb(const DuckDbApi& api, duckdb_connection_c conn,
+                                                     const QString& sql);
+
+        // Casts UUID, LIST, STRUCT, INTERVAL... to text. The columns go by position (c1, c2...), so
+        // SELECT a.*, b.* with repeated names gets the casts too; the real names come back from `esquema`.
+        ConsultaLivreDuck prepararConsultaLivreDuckDb(const DuckDbApi& api, duckdb_connection_c conn,
+                                                      const QString& sqlOriginal) {
             const QString limpa = removerPontoEVirgulaFinalSql(sqlOriginal);
-            if (limpa.isEmpty()) {
-                return sqlOriginal;
-            }
-            const QString upper = limpa.toUpper();
-            if (upper.startsWith(QLatin1StringView("PRAGMA")) ||
-                upper.startsWith(QLatin1StringView("EXPLAIN")) ||
-                upper.startsWith(QLatin1StringView("DESCRIBE")) ||
-                upper.startsWith(QLatin1StringView("SHOW"))) {
-                return sqlOriginal;
-            }
-            const QString probe = QStringLiteral("DESCRIBE (%1)").arg(limpa);
-            const QByteArray probeUtf8 = probe.toUtf8();
-            duckdb_result_c res{};
-            if (api.query(conn, probeUtf8.constData(), &res) != DuckDBSuccessC) {
-                api.destroy_result(&res);
-                return sqlOriginal;
-            }
-            QList<ColunaEsquema> esq;
-            QSet<QString> nomesVistos;
+            ConsultaLivreDuck consulta{sqlOriginal, descreverConsultaDuckDb(api, conn, limpa)};
+            QStringList posicoes;
+            QStringList itens;
             bool precisaCast = false;
-            bool nomesUnicos = true;
-            while (true) {
-                duckdb_data_chunk_c chunk = api.fetch_chunk(res);
-                if (chunk.internal_ptr == nullptr) {
-                    break;
-                }
-                const duckdb_idx_t n = api.data_chunk_get_size(chunk);
-                if (n == 0) {
-                    api.destroy_data_chunk(&chunk);
-                    break;
-                }
-                const duckdb_vector_c vNome = api.data_chunk_get_vector(chunk, 0);
-                const duckdb_vector_c vTipo = api.data_chunk_get_vector(chunk, 1);
-                const auto* nomes =
-                    static_cast<const duckdb_string_t_c*>(api.vector_get_data(vNome));
-                const auto* tipos =
-                    static_cast<const duckdb_string_t_c*>(api.vector_get_data(vTipo));
-                uint64_t* valNome = api.vector_get_validity(vNome);
-                uint64_t* valTipo = api.vector_get_validity(vTipo);
-                for (duckdb_idx_t i = 0; i < n; ++i) {
-                    if (!api.validity_row_is_valid(valNome, i) ||
-                        !api.validity_row_is_valid(valTipo, i)) {
-                        nomesUnicos = false;
-                        continue;
-                    }
-                    ColunaEsquema col;
-                    col.nome = DuckDbApi::decodificarString(nomes[i]);
-                    col.tipo = DuckDbApi::decodificarString(tipos[i]);
-                    if (nomesVistos.contains(col.nome)) {
-                        nomesUnicos = false;
-                    }
-                    nomesVistos.insert(col.nome);
-                    if (!ehTipoNativoCursorDuck(col.tipo)) {
-                        precisaCast = true;
-                    }
-                    esq.append(std::move(col));
-                }
-                api.destroy_data_chunk(&chunk);
+            for (qsizetype i = 0; i < consulta.esquema.size(); ++i) {
+                const QString posicao = QStringLiteral("c%1").arg(i + 1);
+                const bool nativo = ehTipoNativoCursorDuck(consulta.esquema.at(i).tipo);
+                precisaCast = precisaCast || !nativo;
+                posicoes.append(posicao);
+                itens.append(nativo ? posicao : QStringLiteral("CAST(%1 AS VARCHAR)").arg(posicao));
             }
-            api.destroy_result(&res);
-            if (!precisaCast || !nomesUnicos || esq.isEmpty()) {
-                return sqlOriginal;
+            if (precisaCast) {
+                consulta.sql = QStringLiteral("SELECT %1 FROM (%2\n) AS mdb2sql_q(%3)")
+                                   .arg(itens.join(QStringLiteral(", ")), limpa,
+                                        posicoes.join(QStringLiteral(", ")));
             }
-            return QStringLiteral("SELECT %1 FROM (%2) AS _mdb2sql_q")
-                .arg(montarProjecaoDuckDb(esq), limpa);
+            return consulta;
         }
 
         // Streams native DuckDB vectors directly (constant memory, preserves BLOBs and exact numeric types).
         class CursorDuckDb final : public ICursorDados {
         public:
             CursorDuckDb(const DuckDbApi& api, duckdb_result_c resultado, QStringList colunas,
-                         QList<bool> numericas, QList<duckdb_type_c> tiposFisicos,
-                         QList<MetaDecimalDuck> metaDecimais)
+                         QList<bool> numericas, QStringList tiposDeclarados,
+                         QList<duckdb_type_c> tiposFisicos, QList<MetaDecimalDuck> metaDecimais)
                 : api_(api),
                   res_(resultado),
                   colunas_(std::move(colunas)),
                   numericas_(std::move(numericas)),
+                  tiposDeclarados_(std::move(tiposDeclarados)),
                   tiposFisicos_(std::move(tiposFisicos)),
                   metaDecimais_(std::move(metaDecimais)) {}
 
@@ -336,6 +297,7 @@ namespace mdb2sql {
 
             QStringList colunas() const override { return colunas_; }
             QList<bool> colunasNumericas() const override { return numericas_; }
+            QStringList tiposDeclarados() const override { return tiposDeclarados_; }
             QString erro() const override { return erro_; }
 
             bool proximo() override {
@@ -498,6 +460,7 @@ namespace mdb2sql {
             qint64 indiceLinhaChunk_ = -1;
             QStringList colunas_;
             QList<bool> numericas_;
+            QStringList tiposDeclarados_;
             QList<duckdb_type_c> tiposFisicos_;
             QList<MetaDecimalDuck> metaDecimais_;
             QString erro_;
@@ -520,7 +483,7 @@ namespace mdb2sql {
             const duckdb_statement_type_c stType = api.prepared_statement_type(stmt);
             if (stType != DUCKDB_STATEMENT_SELECT_C && stType != DUCKDB_STATEMENT_EXPLAIN_C &&
                 stType != DUCKDB_STATEMENT_PRAGMA_C && stType != DUCKDB_STATEMENT_RELATION_C) {
-                erroOut = QStringLiteral("Apenas consultas somente leitura sao permitidas.");
+                erroOut = QStringLiteral("Apenas consultas somente leitura são permitidas.");
                 api.destroy_prepare(&stmt);
                 return nullptr;
             }
@@ -531,7 +494,7 @@ namespace mdb2sql {
                     const char* msg = api.prepare_error(stmt);
                     erroOut = resumirErroMotor(
                         msg ? QString::fromUtf8(msg)
-                            : QStringLiteral("Erro ao vincular parametro DuckDB"));
+                            : QStringLiteral("Erro ao vincular parâmetro DuckDB"));
                     api.destroy_prepare(&stmt);
                     return nullptr;
                 }
@@ -569,8 +532,12 @@ namespace mdb2sql {
             api.destroy_prepare(&stmt);
 
             const duckdb_idx_t nCols = api.column_count(&res);
+            // The known schema follows the projection column by column.
+            const bool temEsquema =
+                esquemaConhecido && static_cast<duckdb_idx_t>(esquemaConhecido->size()) == nCols;
             QStringList nomes;
             QList<bool> numericas;
+            QStringList tiposDeclarados;
             QList<duckdb_type_c> tiposFisicos;
             QList<MetaDecimalDuck> metaDecimais;
             nomes.reserve(static_cast<qsizetype>(nCols));
@@ -579,9 +546,8 @@ namespace mdb2sql {
             metaDecimais.reserve(static_cast<qsizetype>(nCols));
             for (duckdb_idx_t c = 0; c < nCols; ++c) {
                 const char* rawName = api.column_name(&res, c);
-                const QString nomeCol =
-                    rawName ? QString::fromUtf8(rawName) : QStringLiteral("col_%1").arg(c + 1);
-                nomes.append(nomeCol);
+                nomes.append(rawName ? QString::fromUtf8(rawName)
+                                     : QStringLiteral("col_%1").arg(c + 1));
 
                 const duckdb_type_c tipoFis = api.column_type(&res, c);
                 tiposFisicos.append(tipoFis);
@@ -598,19 +564,65 @@ namespace mdb2sql {
                 }
                 metaDecimais.append(md);
 
-                bool ehNum = DuckDbApi::ehTipoNumericoDuckDb(tipoFis);
-                if (esquemaConhecido) {
-                    for (const ColunaEsquema& ce : *esquemaConhecido) {
-                        if (ce.nome == nomeCol) {
-                            ehNum = ce.ehNumerica;
-                            break;
-                        }
-                    }
+                numericas.append(DuckDbApi::ehTipoNumericoDuckDb(tipoFis));
+                if (temEsquema) {
+                    const ColunaEsquema& conhecida =
+                        esquemaConhecido->at(static_cast<qsizetype>(c));
+                    nomes.last() = conhecida.nome;
+                    numericas.last() = conhecida.ehNumerica;
+                    tiposDeclarados.append(conhecida.tipo);
                 }
-                numericas.append(ehNum);
             }
             return std::make_unique<CursorDuckDb>(api, res, std::move(nomes), std::move(numericas),
-                                                  std::move(tiposFisicos), std::move(metaDecimais));
+                                                  std::move(tiposDeclarados), std::move(tiposFisicos),
+                                                  std::move(metaDecimais));
+        }
+
+        QList<ColunaEsquema> lerDescribeDuckDb(ICursorDados& cursor) {
+            QList<ColunaEsquema> colunas;
+            while (cursor.proximo()) {
+                ColunaEsquema col;
+                col.nome = cursor.valor(0).toString();
+                col.tipo = cursor.valor(1).toString();
+                col.ehNumerica = ehTipoNumerico(col.tipo);
+                col.naoNulo = (cursor.valor(2).toString().toUpper() == QLatin1StringView("NO"));
+                col.chavePrimaria =
+                    (cursor.valor(3).toString().toUpper() == QLatin1StringView("PRI")) ? 1 : 0;
+                colunas.append(col);
+            }
+            return colunas;
+        }
+
+        QList<ColunaEsquema> descreverConsultaDuckDb(const DuckDbApi& api, duckdb_connection_c conn,
+                                                     const QString& sql) {
+            const QString inicio = sql.left(kMaxPalavraInicial).toUpper();
+            for (const char* semDescribe : {"PRAGMA", "EXPLAIN", "DESCRIBE", "SHOW"}) {
+                if (inicio.startsWith(QLatin1StringView(semDescribe))) {
+                    return {};
+                }
+            }
+            QString ignorado; // a syntax error shows up when the query itself runs
+            const auto cursor = executarConsultaStreaming(
+                api, conn, QStringLiteral("DESCRIBE (%1\n)").arg(sql), {}, nullptr, ignorado);
+            return cursor ? lerDescribeDuckDb(*cursor) : QList<ColunaEsquema>{};
+        }
+
+        // Rows with the same sort value follow the table order, so the pages never repeat or skip a
+        // row: rowid in a table, the other columns in a view.
+        QString desempateDuckDb(const DuckDbApi& api, duckdb_connection_c conn, const QString& tabela,
+                                const QList<ColunaEsquema>& esquema, const QString& colunaOrdem) {
+            if (executarComandoSimples(
+                    api, conn,
+                    QStringLiteral("SELECT rowid FROM %1 LIMIT 0").arg(citarIdentificadorSql(tabela)))) {
+                return QStringLiteral(", rowid");
+            }
+            QString outras;
+            for (const ColunaEsquema& col : esquema) {
+                if (col.nome != colunaOrdem) {
+                    outras += QStringLiteral(", ") + citarIdentificadorSql(col.nome);
+                }
+            }
+            return outras;
         }
 
     } // namespace
@@ -630,13 +642,13 @@ namespace mdb2sql {
         }
         const QFileInfo info(caminho);
         if (!info.exists() || !info.isFile()) {
-            erro_ = QStringLiteral("Arquivo nao encontrado: %1").arg(caminho);
+            erro_ = QStringLiteral("Arquivo não encontrado: %1").arg(caminho);
             return false;
         }
 
         duckdb_config_c cfg{};
         if (api.create_config(&cfg) != DuckDBSuccessC) {
-            erro_ = QStringLiteral("Falha ao criar configuracao do DuckDB.");
+            erro_ = QStringLiteral("Falha ao criar configuração do DuckDB.");
             return false;
         }
         if (api.set_config(cfg, "access_mode", "READ_ONLY") != DuckDBSuccessC ||
@@ -781,17 +793,7 @@ namespace mdb2sql {
         if (!cursor) {
             return std::nullopt;
         }
-        QList<ColunaEsquema> colunas;
-        while (cursor->proximo()) {
-            ColunaEsquema col;
-            col.nome = cursor->valor(0).toString();
-            col.tipo = cursor->valor(1).toString();
-            col.ehNumerica = ehTipoNumerico(col.tipo);
-            col.naoNulo = (cursor->valor(2).toString().toUpper() == QLatin1StringView("NO"));
-            const QString keyStr = cursor->valor(3).toString().toUpper();
-            col.chavePrimaria = (keyStr == QLatin1StringView("PRI")) ? 1 : 0;
-            colunas.append(col);
-        }
+        QList<ColunaEsquema> colunas = lerDescribeDuckDb(*cursor);
         if (!cursor->erro().isEmpty()) {
             erro_ = cursor->erro();
             return std::nullopt;
@@ -814,6 +816,9 @@ namespace mdb2sql {
         }
 
         const DuckDbApi& api = DuckDbApi::instancia();
+        if (!clausulas.orderSql.isEmpty()) {
+            clausulas.orderSql += desempateDuckDb(api, conn_, req.tabela, *esquema, req.colunaOrdem);
+        }
         qint64 totalFiltrado = 0;
         {
             auto curCount = executarConsultaStreaming(
@@ -887,11 +892,9 @@ namespace mdb2sql {
         }
         const int maxLinhas = limitarTamanhoPagina(limite, kLimiteLinhasPadrao);
 
-        const QString sqlProjetada = envolverSqlTiposComplexosDuckDb(api, conn_, sql);
-        auto cursor = executarConsultaStreaming(api, conn_, sqlProjetada, {}, nullptr, erro_);
-        if (!cursor && sqlProjetada != sql) {
-            cursor = executarConsultaStreaming(api, conn_, sql, {}, nullptr, erro_);
-        }
+        const ConsultaLivreDuck consulta = prepararConsultaLivreDuckDb(api, conn_, sql);
+        auto cursor =
+            executarConsultaStreaming(api, conn_, consulta.sql, {}, &consulta.esquema, erro_);
         if (!cursor) {
             executarComandoSimples(api, conn_, QStringLiteral("ROLLBACK"));
             return std::nullopt;
@@ -959,12 +962,8 @@ namespace mdb2sql {
             return nullptr;
         }
         const DuckDbApi& api = DuckDbApi::instancia();
-        const QString sqlProjetada = envolverSqlTiposComplexosDuckDb(api, conn_, sql);
-        auto cur = executarConsultaStreaming(api, conn_, sqlProjetada, {}, nullptr, erro_);
-        if (!cur && sqlProjetada != sql) {
-            cur = executarConsultaStreaming(api, conn_, sql, {}, nullptr, erro_);
-        }
-        return cur;
+        const ConsultaLivreDuck consulta = prepararConsultaLivreDuckDb(api, conn_, sql);
+        return executarConsultaStreaming(api, conn_, consulta.sql, {}, &consulta.esquema, erro_);
     }
 
     std::unique_ptr<ICursorDados>
@@ -998,164 +997,17 @@ namespace mdb2sql {
         if (mesmoCaminho(caminho_, destino)) {
             if (erroOut) {
                 *erroOut =
-                    QStringLiteral("Nao e possivel sobrescrever o arquivo atualmente aberto.");
+                    QStringLiteral("Não e possível sobrescrever o arquivo atualmente aberto.");
             }
             return false;
         }
         if (token.cancelado()) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Exportacao cancelada.");
+                *erroOut = QStringLiteral("Exportação cancelada.");
             }
             return false;
         }
-        auto* mutSelf = const_cast<CatalogoDuckDb*>(this);
-        const auto entradas = mutSelf->listarEntradas();
-        if (!entradas) {
-            if (erroOut) {
-                *erroOut = erro_;
-            }
-            return false;
-        }
-
-        int seq = 0;
-        const QString staging =
-            criarArquivoStaging(destino, QStringLiteral("duck2sqlite"), &seq, erroOut);
-        if (staging.isEmpty()) {
-            return false;
-        }
-
-        const QString connName = QStringLiteral("mdb2sql_d2s_%1").arg(seq);
-        bool ok = true;
-        QString msgErro;
-        {
-            QSqlDatabase outDb = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connName);
-            outDb.setDatabaseName(staging);
-            if (!outDb.open()) {
-                ok = false;
-                msgErro = outDb.lastError().text();
-            } else {
-                QSqlQuery q(outDb);
-                q.exec(QStringLiteral("PRAGMA synchronous = OFF"));
-                if (!q.exec(QStringLiteral("BEGIN TRANSACTION"))) {
-                    ok = false;
-                    msgErro = q.lastError().text();
-                }
-                for (const EntradaCatalogo& ent : *entradas) {
-                    if (!ok) {
-                        break;
-                    }
-                    if (token.cancelado()) {
-                        ok = false;
-                        msgErro = QStringLiteral("Exportacao cancelada.");
-                        break;
-                    }
-                    QList<ColunaEsquema> esq;
-                    auto cur = mutSelf->abrirCursorVarredura(ent.nome, &esq);
-                    if (!cur) {
-                        if (ent.visao) {
-                            continue; // Broken view: skip cleanly, materialize valid views
-                        }
-                        ok = false;
-                        msgErro = erro_;
-                        break;
-                    }
-                    QStringList defs;
-                    QStringList placeholders;
-                    for (const ColunaEsquema& c : esq) {
-                        const QString tUpper = c.tipo.trimmed().toUpper();
-                        QString tipoSql = QStringLiteral("TEXT");
-                        if (ehTipoBlobDuckTexto(c.tipo)) {
-                            tipoSql = QStringLiteral("BLOB");
-                        } else if (tUpper == QLatin1StringView("UBIGINT") ||
-                                   tUpper == QLatin1StringView("HUGEINT") ||
-                                   tUpper == QLatin1StringView("UHUGEINT") ||
-                                   tUpper.startsWith(QLatin1StringView("DECIMAL"))) {
-                            // Keep unsigned 64-bit, 128-bit, and arbitrary decimals as TEXT so SQLite
-                            // INTEGER/REAL affinity never rounds values beyond signed 64-bit / IEEE-754.
-                            tipoSql = QStringLiteral("TEXT");
-                        } else if (c.ehNumerica) {
-                            tipoSql = ehTipoInteiroDuckTexto(c.tipo) ? QStringLiteral("INTEGER")
-                                                                     : QStringLiteral("REAL");
-                        }
-                        defs.append(
-                            QStringLiteral("%1 %2").arg(citarIdentificadorSql(c.nome), tipoSql));
-                        placeholders.append(QStringLiteral("?"));
-                    }
-                    if (defs.isEmpty()) {
-                        continue;
-                    }
-                    if (!q.exec(QStringLiteral("CREATE TABLE %1 (%2)")
-                                    .arg(citarIdentificadorSql(ent.nome),
-                                         defs.join(QStringLiteral(", "))))) {
-                        ok = false;
-                        msgErro = q.lastError().text();
-                        break;
-                    }
-                    QSqlQuery ins(outDb);
-                    if (!ins.prepare(QStringLiteral("INSERT INTO %1 VALUES (%2)")
-                                         .arg(citarIdentificadorSql(ent.nome),
-                                              placeholders.join(QStringLiteral(", "))))) {
-                        ok = false;
-                        msgErro = ins.lastError().text();
-                        break;
-                    }
-                    const int nCols = esq.size();
-                    while (cur->proximo()) {
-                        if (token.cancelado()) {
-                            ok = false;
-                            msgErro = QStringLiteral("Exportacao cancelada.");
-                            break;
-                        }
-                        for (int c = 0; c < nCols; ++c) {
-                            QVariant v = cur->valor(c);
-                            if (v.typeId() == QMetaType::ULongLong &&
-                                v.toULongLong() >
-                                    static_cast<qulonglong>(
-                                        (std::numeric_limits<qlonglong>::max)())) {
-                                // SQLite INTEGER is signed 64-bit; preserve exact unsigned > INT64_MAX as TEXT.
-                                v = QString::number(v.toULongLong());
-                            }
-                            ins.addBindValue(v);
-                        }
-                        if (!ins.exec()) {
-                            ok = false;
-                            msgErro = ins.lastError().text();
-                            break;
-                        }
-                    }
-                    if (!ok || !cur->erro().isEmpty()) {
-                        if (ok) {
-                            ok = false;
-                            msgErro = cur->erro();
-                        }
-                        break;
-                    }
-                }
-                if (ok && token.cancelado()) {
-                    ok = false;
-                    msgErro = QStringLiteral("Exportacao cancelada.");
-                }
-                if (ok) {
-                    ok = q.exec(QStringLiteral("COMMIT"));
-                    if (!ok) {
-                        msgErro = q.lastError().text();
-                    }
-                } else {
-                    q.exec(QStringLiteral("ROLLBACK"));
-                }
-                outDb.close();
-            }
-        }
-        QSqlDatabase::removeDatabase(connName);
-
-        if (!ok) {
-            QFile::remove(staging);
-            if (erroOut) {
-                *erroOut = msgErro;
-            }
-            return false;
-        }
-        return moverStagingAtomico(staging, destino, erroOut);
+        return gravarBancoEmSqlite(const_cast<CatalogoDuckDb&>(*this), destino, token, {}, erroOut);
     }
 
 } // namespace mdb2sql

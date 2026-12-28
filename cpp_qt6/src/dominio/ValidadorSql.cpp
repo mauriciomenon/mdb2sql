@@ -40,7 +40,7 @@ namespace mdb2sql {
                 }
                 ++i;
             }
-            definirMotivo(motivo, QStringLiteral("Comentario de bloco SQL nao fechado."));
+            definirMotivo(motivo, QStringLiteral("Comentário de bloco SQL não fechado."));
             return false;
         }
 
@@ -56,7 +56,7 @@ namespace mdb2sql {
                 }
                 ++i;
             }
-            definirMotivo(motivo, QStringLiteral("Literal hexadecimal nao fechado."));
+            definirMotivo(motivo, QStringLiteral("Literal hexadecimal não fechado."));
             return false;
         }
 
@@ -86,7 +86,7 @@ namespace mdb2sql {
                 }
                 ++i;
             }
-            definirMotivo(motivo, QStringLiteral("Texto ou identificador SQL nao fechado."));
+            definirMotivo(motivo, QStringLiteral("Texto ou identificador SQL não fechado."));
             return false;
         }
 
@@ -109,7 +109,7 @@ namespace mdb2sql {
                 conteudo.append(sql.at(i));
                 ++i;
             }
-            definirMotivo(motivo, QStringLiteral("Identificador [...] nao fechado."));
+            definirMotivo(motivo, QStringLiteral("Identificador [...] não fechado."));
             return false;
         }
 
@@ -126,7 +126,7 @@ namespace mdb2sql {
             const QString tag = sql.mid(i, j - i + 1);
             const qsizetype fim = sql.indexOf(tag, j + 1);
             if (fim < 0) {
-                definirMotivo(motivo, QStringLiteral("Literal $tag$...$tag$ nao fechado."));
+                definirMotivo(motivo, QStringLiteral("Literal $tag$...$tag$ não fechado."));
                 i = n;
                 return false;
             }
@@ -337,7 +337,7 @@ namespace mdb2sql {
                 }
                 definirMotivo(
                     motivo,
-                    QStringLiteral("Aba SQL e somente leitura (comando %1 recusado).")
+                    QStringLiteral("Aba SQL é somente leitura (comando %1 recusado).")
                         .arg(tok.texto));
                 return false;
             }
@@ -373,12 +373,12 @@ namespace mdb2sql {
         bool validarPragma(const QList<TokenSql>& tokens, qsizetype inicio, DialetoSql dialeto,
                            QString* motivo) {
             if (inicio + 1 >= tokens.size() || tokens.at(inicio + 1).simbolo) {
-                definirMotivo(motivo, QStringLiteral("PRAGMA invalido."));
+                definirMotivo(motivo, QStringLiteral("PRAGMA inválido."));
                 return false;
             }
             for (qsizetype i = inicio; i < tokens.size(); ++i) {
                 if (tokens.at(i).simbolo && tokens.at(i).texto == QStringLiteral("=")) {
-                    definirMotivo(motivo, QStringLiteral("PRAGMA de alteracao (=) nao e permitido."));
+                    definirMotivo(motivo, QStringLiteral("PRAGMA de alteração (=) não é permitido."));
                     return false;
                 }
             }
@@ -394,7 +394,7 @@ namespace mdb2sql {
             if (!permitidos.contains(nomePragma)) {
                 definirMotivo(
                     motivo,
-                    QStringLiteral("PRAGMA '%1' nao esta na lista somente leitura.")
+                    QStringLiteral("PRAGMA '%1' não está na lista somente leitura.")
                         .arg(nomePragma));
                 return false;
             }
@@ -404,7 +404,7 @@ namespace mdb2sql {
             if (!aceitaArg && tokens.size() > idxNome + 1) {
                 definirMotivo(
                     motivo,
-                    QStringLiteral("PRAGMA '%1' com argumento nao e permitido.").arg(nomePragma));
+                    QStringLiteral("PRAGMA '%1' com argumento não é permitido.").arg(nomePragma));
                 return false;
             }
             return true;
@@ -421,7 +421,7 @@ namespace mdb2sql {
                 definirMotivo(
                     motivo,
                     QStringLiteral(
-                        "Aba SQL e somente leitura: apenas SELECT, WITH, EXPLAIN e PRAGMA de leitura."));
+                        "Aba SQL é somente leitura: apenas SELECT, WITH, EXPLAIN e PRAGMA de leitura."));
                 return false;
             }
             const QString& primeiro = primeiroTok.texto;
@@ -434,13 +434,29 @@ namespace mdb2sql {
             if (primeiro == QStringLiteral("EXPLAIN")) {
                 qsizetype prox = inicio + 1;
                 if (prox < tokens.size() && tokens.at(prox).texto == QStringLiteral("ANALYZE")) {
-                    definirMotivo(motivo, QStringLiteral("EXPLAIN ANALYZE nao e permitido."));
+                    definirMotivo(motivo, QStringLiteral("EXPLAIN ANALYZE não é permitido."));
                     return false;
                 }
                 if (prox + 1 < tokens.size() &&
                     tokens.at(prox).texto == QStringLiteral("QUERY") &&
                     tokens.at(prox + 1).texto == QStringLiteral("PLAN")) {
                     prox += 2;
+                } else if (prox < tokens.size() && tokens.at(prox).simbolo &&
+                           tokens.at(prox).texto == QStringLiteral("(")) {
+                    // EXPLAIN (FORMAT JSON) SELECT...: only words and commas, and ANALYZE stays refused.
+                    for (++prox; prox < tokens.size() && !tokens.at(prox).simbolo; ++prox) {
+                        if (tokens.at(prox).texto.startsWith(QStringLiteral("ANALY"))) {
+                            definirMotivo(motivo, QStringLiteral("EXPLAIN ANALYZE não é permitido."));
+                            return false;
+                        }
+                        if (prox + 1 < tokens.size() &&
+                            tokens.at(prox + 1).texto == QStringLiteral(",")) {
+                            ++prox;
+                        }
+                    }
+                    if (prox < tokens.size() && tokens.at(prox).texto == QStringLiteral(")")) {
+                        ++prox;
+                    }
                 }
                 return validarTokensLeitura(tokens, prox, dialeto, motivo);
             }
@@ -454,7 +470,7 @@ namespace mdb2sql {
             definirMotivo(
                 motivo,
                 QStringLiteral(
-                    "Aba SQL e somente leitura: apenas SELECT, WITH, EXPLAIN e PRAGMA de leitura."));
+                    "Aba SQL é somente leitura: apenas SELECT, WITH, EXPLAIN e PRAGMA de leitura."));
             return false;
         }
 
@@ -477,14 +493,14 @@ namespace mdb2sql {
             const TokenSql& tok = tokens.at(i);
             if (tok.simbolo && tok.texto == QStringLiteral(";")) {
                 definirMotivo(motivo,
-                              QStringLiteral("Apenas uma instrucao SQL por execucao e permitida."));
+                              QStringLiteral("Apenas uma instrução SQL por execução é permitida."));
                 return false;
             }
             if (!tok.simbolo && i + 1 < tokens.size() && tokens.at(i + 1).simbolo &&
                 tokens.at(i + 1).texto == QStringLiteral("(") &&
                 ehFuncaoComEfeitoColateral(tok.texto, dialeto)) {
                 definirMotivo(motivo,
-                              QStringLiteral("Funcao '%1' nao e permitida na aba SQL.")
+                              QStringLiteral("Função '%1' não é permitida na aba SQL.")
                                   .arg(tok.texto));
                 return false;
             }

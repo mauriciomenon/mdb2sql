@@ -18,6 +18,9 @@ namespace mdb2sql {
     }
 
     // Formats an integer with Brazilian Portuguese thousand separators (e.g. 1.234.567).
+    // Unicode accent folding + lowercasing ("Tensão" -> "tensao"): the comparison of every search.
+    [[nodiscard]] QString normalizarTexto(const QString& texto);
+
     [[nodiscard]] QString formatarNumeroMilhar(qint64 valor);
 
     // Quotes a SQL identifier with double quotes, doubling any internal double quote.

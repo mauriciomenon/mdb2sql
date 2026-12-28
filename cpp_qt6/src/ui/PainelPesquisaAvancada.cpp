@@ -1,5 +1,6 @@
 #include "ui/PainelPesquisaAvancada.h"
 
+#include "dominio/Formatacao.h"
 #include "ui/LayoutFluxo.h"
 #include "ui/Tema.h"
 
@@ -16,7 +17,6 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QListWidget>
-#include <QLocale>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
@@ -38,10 +38,6 @@ namespace mdb2sql {
     namespace {
 
         constexpr int kPapelNomeTabela = Qt::UserRole;
-
-        QString formatarNum(qint64 valor) {
-            return QLocale(QLocale::Portuguese, QLocale::Brazil).toString(valor);
-        }
 
         QString nomeModo(const OpcoesTermos& opcoes) {
             return opcoes.contem ? QStringLiteral("Contém") : QStringLiteral("Exato");
@@ -626,6 +622,7 @@ namespace mdb2sql {
         auto* barraResultado = new LayoutFluxo(tema::espacoGrupo, tema::espacoCurto);
         resumo_ = new QLabel(QStringLiteral("Nenhuma pesquisa executada."));
         resumo_->setObjectName(QStringLiteral("resumoPesquisaAvancada"));
+        resumo_->setTextFormat(Qt::PlainText);
         resumo_->setMinimumWidth(0);
         resumo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
@@ -772,8 +769,8 @@ namespace mdb2sql {
                 });
 
         connect(botaoLimpar_, &QPushButton::clicked, this, [this] {
-            caixaTermos_->clear();
             limpar();
+            caixaTermos_->clear();
         });
         connect(botaoVoltar_, &QPushButton::clicked, this, &PainelPesquisaAvancada::voltarEtapa);
         connect(botaoPesquisar_, &QPushButton::clicked, this,
@@ -972,6 +969,10 @@ namespace mdb2sql {
 
     void PainelPesquisaAvancada::limpar() {
         emit pesquisaCancelada();
+        if (caixaTermos_->toPlainText().isEmpty() && !etapasAtivas_.isEmpty()) {
+            // F5 or another file: the pasted list became a step and would be lost with it.
+            caixaTermos_->setPlainText(etapasAtivas_.first().texto);
+        }
         etapasAtivas_.clear();
         historico_.clear();
         textoSincronizadoEtapa1_.clear();
@@ -1170,11 +1171,20 @@ namespace mdb2sql {
         const QString rotuloTabelas =
             pluralizar(resultado.tabelas.size(), QStringLiteral("tabela"),
                        QStringLiteral("tabelas"));
+        const bool cortado =
+            std::any_of(resultado.tabelas.cbegin(), resultado.tabelas.cend(),
+                        [](const ResultadoTabelaTermos& hit) { return hit.truncado; });
+        const QString aviso =
+            cortado ? QStringLiteral(" - na tela e no Copiar, até %1 linhas por tabela; Exportar grava "
+                                     "todas")
+                          .arg(formatarNumeroMilhar(kLimiteLinhasTermosPadrao))
+                    : QString();
         resumo_->setText(
             QStringLiteral("%1 de %2 encontrados em %3%4 (%5 ms)")
                 .arg(achados)
                 .arg(pluralizar(buscados, QStringLiteral("termo"), QStringLiteral("termos")),
-                     rotuloTabelas, sufixoEtapas, formatarNum(duracaoMs)));
+                     rotuloTabelas, sufixoEtapas, formatarNumeroMilhar(duracaoMs)) +
+            aviso);
 
         if (!resultado.naoEncontrados.isEmpty()) {
             rotuloTituloNaoEncontrados_->setText(
@@ -1204,7 +1214,7 @@ namespace mdb2sql {
             }
             const qint64 qtd = soMarcadas ? marcasTab.size() : hit.linhasEncontradas;
             auto* item = new QListWidgetItem(
-                QStringLiteral("%1 (%2)").arg(hit.tabela, formatarNum(qtd)));
+                QStringLiteral("%1 (%2)").arg(hit.tabela, formatarNumeroMilhar(qtd)));
             item->setData(kPapelNomeTabela, hit.tabela);
             listaTabelasHit_->addItem(item);
             if (hit.tabela == preservarTabela) {
@@ -1381,7 +1391,7 @@ namespace mdb2sql {
         QPushButton* btnCompleto = caixa.addButton(textoCompleto, QMessageBox::ActionRole);
         QPushButton* btnCancelar =
             caixa.addButton(QStringLiteral("Cancelar"), QMessageBox::RejectRole);
-        caixa.setDefaultButton(btnMarcadas);
+        caixa.setDefaultButton(btnCompleto); // Enter never leaves rows out
         caixa.setEscapeButton(btnCancelar);
         caixa.exec();
 
@@ -1470,8 +1480,8 @@ namespace mdb2sql {
                 return;
             }
             const QString rotuloCompleto =
-                hit ? QStringLiteral("Tabela inteira do resultado (%1)")
-                          .arg(hit->pagina.linhas.size())
+                hit ? QStringLiteral("Todas as encontradas (%1)")
+                          .arg(formatarNumeroMilhar(hit->linhasEncontradas))
                     : QStringLiteral("Resultado completo");
             const QString rotuloMarcadas =
                 todasMarcadas.size() > 1
@@ -1492,7 +1502,11 @@ namespace mdb2sql {
             }
         }
         if (hit && !hit->pagina.colunas.isEmpty()) {
-            emit exportacaoCsvSolicitada(hit->pagina);
+            if (hit->truncado) {
+                emit exportacaoTabelaSolicitada(hit->tabela); // the grid holds only the first rows
+            } else {
+                emit exportacaoCsvSolicitada(hit->pagina);
+            }
         }
     }
 

@@ -90,7 +90,8 @@ namespace {
         return resultado;
     }
 
-    bool criarBancoSqliteAmostra(const QString& caminho) {
+    // `comViewQuebrada`: a view over a dropped table, which stops the export of the whole file.
+    bool criarBancoSqliteAmostra(const QString& caminho, bool comViewQuebrada = false) {
         const QString conn = QStringLiteral("fatia3_seed");
         bool ok = false;
         {
@@ -117,9 +118,11 @@ namespace {
                                "CREATE TABLE misto (id INTEGER, valor INTEGER, coord POINT)"));
                 ok = ok && q.exec(QStringLiteral(
                                "INSERT INTO misto VALUES (1, 100, '10,20'), (2, 'N/A', '30,40')"));
-                ok = ok && q.exec(QStringLiteral("CREATE TABLE tmp_v (id INTEGER)"));
-                ok = ok && q.exec(QStringLiteral("CREATE VIEW V_quebrada AS SELECT * FROM tmp_v"));
-                ok = ok && q.exec(QStringLiteral("DROP TABLE tmp_v"));
+                if (comViewQuebrada) {
+                    ok = ok && q.exec(QStringLiteral("CREATE TABLE tmp_v (id INTEGER)"));
+                    ok = ok && q.exec(QStringLiteral("CREATE VIEW V_quebrada AS SELECT * FROM tmp_v"));
+                    ok = ok && q.exec(QStringLiteral("DROP TABLE tmp_v"));
+                }
                 db.close();
             }
         }
@@ -210,7 +213,7 @@ void Fatia3Tests::escritaXlsxMultiplasAbasECancelamento() {
     QVERIFY(entradasZip.contains(QStringLiteral("xl/worksheets/sheet1.xml")));
     QVERIFY(entradasZip.contains(QStringLiteral("xl/worksheets/sheet2.xml")));
     QVERIFY(entradasZip.contains(QStringLiteral("xl/worksheets/sheet3.xml")));
-    // Broken view V_quebrada was skipped cleanly without adding an orphan sheet4.xml.
+    // Three tables, three sheets: no orphan sheet4.xml.
     QVERIFY(!entradasZip.contains(QStringLiteral("xl/worksheets/sheet4.xml")));
 
     // Large ULongLong (> INT64_MAX), >2^53 LongLong, and emoji sheet name must succeed.

@@ -149,6 +149,7 @@ namespace mdb2sql {
         void etapasPesquisaSolicitada(const QList<mdb2sql::EtapaPesquisaTermos>& etapas,
                                       const QString& tabelaRestrita);
         void pesquisaCancelada();
+        void exportacaoTabelaSolicitada(const QString& tabela); // every row found, no row limit
         void exportacaoCsvSolicitada(const mdb2sql::PaginaDados& pagina);
         void exportacaoMultiplasPaginasSolicitada(
             const QList<QPair<QString, mdb2sql::PaginaDados>>& abas);

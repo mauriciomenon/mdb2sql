@@ -6,6 +6,7 @@
 #include "dominio/TokenCancelamento.h"
 #include "infra/PesquisaTermos.h"
 
+#include <QDeadlineTimer>
 #include <QList>
 #include <QMutex>
 #include <QObject>
@@ -32,8 +33,10 @@ namespace mdb2sql {
     public slots:
         void encerrar();
         void interromperMotor();
+        void interromperPesquisaTermos();
         void abrirBanco(quint64 geracao, const QString& caminho);
         void fecharBanco(quint64 geracao);
+        void retomarBancoAnterior(quint64 geracao);
         void contarProximo(quint64 geracao, const QStringList& nomes, int indice);
         void carregarPagina(quint64 geracaoBanco, quint64 geracaoPagina,
                             const mdb2sql::ConsultaPagina& consulta);
@@ -46,6 +49,10 @@ namespace mdb2sql {
                              const mdb2sql::OpcoesTermos& opcoes, const QString& tabelaRestrita);
         void exportarTabelaCsv(quint64 geracaoBanco, const mdb2sql::ConsultaPagina& consulta,
                                const QString& destino, const mdb2sql::TokenCancelamento& token);
+        void exportarTermosTabela(quint64 geracaoBanco,
+                                  const QList<mdb2sql::EtapaPesquisaTermos>& etapas,
+                                  const QString& tabela, const QString& destino,
+                                  const mdb2sql::TokenCancelamento& token);
         void exportarSqlCsv(quint64 geracaoBanco, const QString& sql, const QString& destino,
                             const mdb2sql::TokenCancelamento& token);
         void exportarPaginaCsv(quint64 geracaoBanco, const mdb2sql::PaginaDados& pagina,
@@ -92,6 +99,8 @@ namespace mdb2sql {
 
     private:
         void removerTemporarioSeExistir();
+        void falharAbertura(quint64 geracao, const QString& mensagem);
+        void iniciarContagens(quint64 geracao);
         [[nodiscard]] bool prepararDestinoExportacao(quint64 geracaoBanco, const QString& destino,
                                                      const TokenCancelamento& token);
         void executarExportacaoCursor(
@@ -112,6 +121,7 @@ namespace mdb2sql {
         const std::atomic<quint64>* geracaoEsquema_ = nullptr;
         const std::atomic<quint64>* geracaoSql_ = nullptr;
         const std::atomic<quint64>* geracaoTermos_ = nullptr;
+        std::atomic<bool> pesquisandoTermos_{false};
     };
 
     // UI-thread facade owning the QThread and generation counters.
@@ -124,6 +134,7 @@ namespace mdb2sql {
         ~ControladorBanco() override;
 
         quint64 abrirBanco(const QString& caminho);
+        void cancelarAbertura(); // the file that was open before goes on
         void fecharBanco();
         quint64 carregarPagina(const ConsultaPagina& consulta);
         quint64 carregarEsquema(const QString& tabela);
@@ -133,6 +144,9 @@ namespace mdb2sql {
         quint64 pesquisarTermos(const QString& texto, const OpcoesTermos& opcoes,
                                 const QString& tabelaRestrita = {});
         void exportarTabelaCsv(const ConsultaPagina& consulta, const QString& destino);
+        // Every row the steps find in `tabela`, without the row limit of the grid.
+        void exportarTermosTabela(const QList<EtapaPesquisaTermos>& etapas, const QString& tabela,
+                                  const QString& destino);
         void exportarSqlCsv(const QString& sql, const QString& destino);
         void exportarPaginaCsv(const PaginaDados& pagina, const QString& destino);
         void exportarPaginasXlsx(const QList<QPair<QString, PaginaDados>>& abas,
@@ -142,6 +156,8 @@ namespace mdb2sql {
         void salvarCopiaSqlite(const QString& destino);
         void cancelarExportacao();
         void cancelarPesquisaTermos();
+        // Cancels everything and waits for the worker; false = still busy at the deadline.
+        [[nodiscard]] bool encerrar(QDeadlineTimer prazo);
 
         [[nodiscard]] quint64 geracaoBancoAtual() const;
         [[nodiscard]] QThread* threadWorker() const;
@@ -169,7 +185,7 @@ namespace mdb2sql {
         [[nodiscard]] TokenCancelamento criarTokenExportacao();
 
         QThread thread_;
-        WorkerBanco* worker_ = nullptr; // owned by thread_ via QThread::finished -> deleteLater
+        WorkerBanco* worker_ = nullptr; // deleted after thread_ ends
         std::atomic<quint64> geracaoBanco_{0};
         std::atomic<quint64> geracaoPagina_{0};
         std::atomic<quint64> geracaoEsquema_{0};

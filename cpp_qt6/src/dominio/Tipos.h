@@ -62,6 +62,7 @@ namespace mdb2sql {
         QString tabela;
         QStringList colunas;
         QList<bool> ehNumerica;
+        QStringList tipos; // declared types, as ICursorDados::tiposDeclarados()
         QList<QVariantList> linhas;
         QList<qint64> chavesLinhas;
         qint64 totalFiltrado = 0;

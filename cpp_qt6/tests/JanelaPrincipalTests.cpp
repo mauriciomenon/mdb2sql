@@ -16,6 +16,8 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
+#include <QHeaderView>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QPlainTextEdit>
@@ -31,6 +33,48 @@
 #include <algorithm>
 
 using mdb2sql::testes::criarBancoSql;
+
+namespace {
+
+    // A window with a small generated database already open on one of its tables.
+    struct JanelaAberta {
+        QTemporaryDir dir;
+        QString caminho = dir.filePath(QStringLiteral("cena.sqlite"));
+        mdb2sql::JanelaPrincipal janela{false};
+
+        void abrir(const QString& tabela) {
+            criarBancoSql(caminho,
+                          {QStringLiteral("CREATE TABLE alfa (id INTEGER, nome TEXT)"),
+                           QStringLiteral("CREATE TABLE \"Ação\" (id INTEGER)"),
+                           QStringLiteral("CREATE TABLE zeta (id INTEGER, nome TEXT)"),
+                           QStringLiteral("INSERT INTO zeta VALUES (1, 'ya'), (2, 'yb')")});
+            janela.show();
+            janela.abrirBanco(caminho);
+            QTRY_VERIFY(!trabalhando() && lista()->model()->rowCount() == 3);
+            for (int i = 0; i < 3; ++i) {
+                const QModelIndex linha = lista()->model()->index(i, 0);
+                if (linha.data().toString() == tabela) {
+                    lista()->setCurrentIndex(linha);
+                }
+            }
+            QTRY_VERIFY(rodape().startsWith(tabela));
+        }
+        [[nodiscard]] QTreeView* lista() const {
+            return janela.findChild<QTreeView*>(QStringLiteral("listaTabelas"));
+        }
+        [[nodiscard]] QString rodape() const {
+            return janela.findChild<QLabel*>(QStringLiteral("rodapeDados"))->text();
+        }
+        [[nodiscard]] QString primeiroNome() const {
+            const auto* grade = janela.findChild<QTableView*>(QStringLiteral("gradeDados"));
+            return grade->model()->index(0, 1).data().toString();
+        }
+        [[nodiscard]] bool trabalhando() const {
+            return !janela.findChild<QToolButton*>(QStringLiteral("botaoCancelarTrabalho"))->isHidden();
+        }
+    };
+
+} // namespace
 
 class JanelaPrincipalTests : public QObject {
     Q_OBJECT
@@ -282,6 +326,74 @@ private slots:
         QVERIFY(btnFecharSobre != nullptr);
         btnFecharSobre->click();
         QApplication::processEvents();
+    }
+
+    // Filtering the table list hides rows; it neither closes the open table nor opens its neighbor.
+    void filtroDaListaNaoTrocaATabelaAberta() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        auto* filtro = cena.janela.findChild<QLineEdit*>(QStringLiteral("filtroTabelas"));
+        filtro->setText(QStringLiteral("ALFA"));
+        QTest::qWait(200);
+        QCOMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2"));
+        QVERIFY(!cena.lista()->currentIndex().isValid());
+        filtro->setText(QStringLiteral("acao")); // accents do not count
+        QCOMPARE(cena.lista()->model()->rowCount(), 1);
+        filtro->clear();
+        QCOMPARE(cena.lista()->currentIndex().data().toString(), QStringLiteral("zeta"));
+        QCOMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2"));
+    }
+
+    // F5 reads the file again and keeps the table, the search and the order.
+    void reabrirMantemTabelaPesquisaEOrdem() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        auto* cabecalho = cena.janela.findChild<QTableView*>(QStringLiteral("gradeDados"))->horizontalHeader();
+        emit cabecalho->sectionClicked(1);
+        emit cabecalho->sectionClicked(1);
+        QTRY_COMPARE(cena.primeiroNome(), QStringLiteral("yb"));
+        cena.janela.findChild<QLineEdit*>(QStringLiteral("buscaDados"))->setText(QStringLiteral("y"));
+        QTest::qWait(400);
+        cena.janela.findChild<QAction*>(QStringLiteral("acaoReabrir"))->trigger();
+        QTRY_VERIFY(!cena.trabalhando());
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2"));
+        QTRY_COMPARE(cena.primeiroNome(), QStringLiteral("yb"));
+        QCOMPARE(cabecalho->sortIndicatorSection(), 1);
+        QCOMPARE(cena.lista()->currentIndex().data().toString(), QStringLiteral("zeta"));
+        QCOMPARE(cena.janela.findChild<QLineEdit*>(QStringLiteral("buscaDados"))->text(), QStringLiteral("y"));
+    }
+
+    // A failed open keeps the previous table on screen; the long message never widens the window.
+    void aberturaQueFalhaMantemATelaENaoAlargaAJanela() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        const int minimo = cena.janela.minimumSizeHint().width();
+        cena.janela.abrirBanco(cena.dir.filePath(QString(180, QLatin1Char('x')) + QStringLiteral("<b>.sqlite")));
+        QTRY_VERIFY(!cena.trabalhando());
+        auto* mensagem = cena.janela.findChild<QLabel*>(QStringLiteral("mensagemStatus"));
+        QVERIFY2(mensagem->text().startsWith(QStringLiteral("Não foi possível abrir")), qPrintable(mensagem->text()));
+        QCOMPARE(mensagem->textFormat(), Qt::PlainText);
+        QTest::qWait(200);
+        QCOMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2"));
+        QCOMPARE(cena.janela.minimumSizeHint().width(), minimo);
+    }
+
+    // While a file is opening there is one job: Cancelar shows up and gives the previous file back.
+    void cancelarAberturaDevolveOBancoAnterior() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        auto* cancelar = cena.janela.findChild<QToolButton*>(QStringLiteral("botaoCancelarTrabalho"));
+        QVERIFY(cancelar->isHidden());
+        cena.janela.abrirBanco(cena.caminho);
+        QVERIFY(!cancelar->isHidden());
+        QVERIFY(!cena.janela.findChild<QAction*>(QStringLiteral("acaoAbrir"))->isEnabled());
+        cancelar->click();
+        QVERIFY(cancelar->isHidden());
+        QVERIFY(cena.janela.findChild<QLabel*>(QStringLiteral("mensagemStatus"))->text().startsWith(
+            QStringLiteral("Abertura cancelada")));
+        QTest::qWait(300);
+        QCOMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2"));
+        QCOMPARE(cena.janela.findChild<QLineEdit*>(QStringLiteral("campoCaminho"))->text(), cena.caminho);
     }
 };
 

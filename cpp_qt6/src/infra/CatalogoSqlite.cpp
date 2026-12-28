@@ -2,6 +2,7 @@
 
 #include "infra/ClausulasSql.h"
 #include "infra/Exportador.h"
+#include "infra/GravadorSqlite.h"
 
 #include <QAtomicInt>
 #include <QFileInfo>
@@ -30,6 +31,19 @@ namespace mdb2sql {
             }
         }
 
+        // A BOOLEAN column stores 0 and 1; the grid and the exports show the truth value.
+        QVariant valorTipado(const QVariant& v, const QString& tipoDeclarado) {
+            const bool zeroOuUm = (v.typeId() == QMetaType::LongLong || v.typeId() == QMetaType::Int) &&
+                                  (v.toLongLong() == 0 || v.toLongLong() == 1);
+            return zeroOuUm && ehTipoBooleanoSqlite(tipoDeclarado) ? QVariant(v.toBool()) : v;
+        }
+
+        // Runtime errors (overflow, malformed JSON, damaged page) arrive while the rows are read.
+        QString erroDeLeitura(const QSqlQuery& query) {
+            const QSqlError erro = query.lastError();
+            return erro.type() == QSqlError::NoError ? QString() : resumirErroMotor(erro.text());
+        }
+
         class CursorSqlite final : public ICursorDados {
         public:
             CursorSqlite(QSqlQuery query, const QList<ColunaEsquema>* esquemaConhecido)
@@ -40,42 +54,42 @@ namespace mdb2sql {
                 for (int i = 0; i < rec.count(); ++i) {
                     const QString nomeCol = rec.fieldName(i);
                     colunas_.append(nomeCol);
-                    bool num = false;
+                    ColunaEsquema conhecida;
                     if (esquemaConhecido) {
                         for (const ColunaEsquema& ce : *esquemaConhecido) {
                             if (ce.nome == nomeCol) {
-                                num = ce.ehNumerica;
+                                conhecida = ce;
                                 break;
                             }
                         }
                     }
-                    numericas_.append(num);
+                    numericas_.append(conhecida.ehNumerica);
+                    tipos_.append(conhecida.tipo);
                 }
             }
 
             QStringList colunas() const override { return colunas_; }
             QList<bool> colunasNumericas() const override { return numericas_; }
+            QStringList tiposDeclarados() const override { return tipos_; }
             QString erro() const override { return erro_; }
 
             bool proximo() override {
                 if (query_.next()) {
                     return true;
                 }
-                const QSqlError err = query_.lastError();
-                if (err.isValid() && err.type() != QSqlError::NoError) {
-                    erro_ = err.text();
-                }
+                erro_ = erroDeLeitura(query_);
                 return false;
             }
 
             QVariant valor(int indiceColuna) const override {
-                return query_.value(indiceColuna);
+                return valorTipado(query_.value(indiceColuna), tipos_.value(indiceColuna));
             }
 
         private:
             QSqlQuery query_;
             QStringList colunas_;
             QList<bool> numericas_;
+            QStringList tipos_;
             QString erro_;
         };
 
@@ -91,7 +105,7 @@ namespace mdb2sql {
         erro_.clear();
         const QFileInfo info(caminho);
         if (!info.exists() || !info.isFile()) {
-            erro_ = QStringLiteral("Arquivo nao encontrado: %1").arg(caminho);
+            erro_ = QStringLiteral("Arquivo não encontrado: %1").arg(caminho);
             return false;
         }
         const QString nome =
@@ -179,6 +193,10 @@ namespace mdb2sql {
             item.visao = (consulta.value(1).toString() == QLatin1StringView("view"));
             item.estado = EstadoContagem::Pendente;
             lista.append(item);
+        }
+        if (const QString erro = erroDeLeitura(consulta); !erro.isEmpty()) {
+            erro_ = erro;
+            return std::nullopt;
         }
         return lista;
     }
@@ -294,29 +312,19 @@ namespace mdb2sql {
         pagina.totalFiltrado = totalFiltrado;
         pagina.deslocamento = deslocamento;
 
-        const QSqlRecord rec = qDados.record();
-        for (int i = 0; i < rec.count(); ++i) {
-            const QString nomeCol = rec.fieldName(i);
-            pagina.colunas.append(nomeCol);
-            bool num = false;
-            for (const ColunaEsquema& c : *esquema) {
-                if (c.nome == nomeCol) {
-                    num = c.ehNumerica;
-                    break;
-                }
-            }
-            pagina.ehNumerica.append(num);
-        }
-        while (qDados.next()) {
+        CursorSqlite linhas(std::move(qDados), &(*esquema));
+        pagina.colunas = linhas.colunas();
+        pagina.ehNumerica = linhas.colunasNumericas();
+        while (linhas.proximo()) {
             QVariantList linha;
-            linha.reserve(rec.count());
-            for (int i = 0; i < rec.count(); ++i) {
-                linha.append(qDados.value(i));
+            linha.reserve(pagina.colunas.size());
+            for (int i = 0; i < pagina.colunas.size(); ++i) {
+                linha.append(linhas.valor(i));
             }
             pagina.linhas.append(std::move(linha));
         }
-        if (qDados.lastError().isValid()) {
-            erro_ = resumirErroMotor(qDados.lastError().text());
+        if (!linhas.erro().isEmpty()) {
+            erro_ = linhas.erro();
             return std::nullopt;
         }
         return pagina;
@@ -372,6 +380,10 @@ namespace mdb2sql {
             pagina.linhas.append(std::move(linha));
             ++lidas;
         }
+        if (const QString erro = erroDeLeitura(consulta); !erro.isEmpty()) {
+            erro_ = erro;
+            return std::nullopt;
+        }
         pagina.totalFiltrado = pagina.linhas.size();
         return pagina;
     }
@@ -424,7 +436,7 @@ namespace mdb2sql {
         }
         if (token.cancelado()) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Operacao cancelada.");
+                *erroOut = QStringLiteral("Operação cancelada.");
             }
             return false;
         }
