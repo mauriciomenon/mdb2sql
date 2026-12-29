@@ -205,6 +205,31 @@ namespace mdb2sql {
             }
         };
 
+        // The count of all columns, then the first ones, each with its value and what would be written.
+        QString textoInteirosLargos(const QList<InteiroLargo>& largos) {
+            constexpr qsizetype kColunasMostradas = 5;
+            qint64 quantos = 0;
+            QStringList linhas;
+            for (const InteiroLargo& largo : largos) {
+                quantos += largo.quantos;
+                if (linhas.size() < kColunasMostradas) {
+                    // No-break spaces: a value and its limit stay on one line.
+                    linhas.append(QStringLiteral("%1.%2\n%3\u00A0\u2192\u00A0%4")
+                                      .arg(largo.tabela, largo.coluna, largo.valor)
+                                      .arg(limiteInt64(largo.valor)));
+                }
+            }
+            if (const qsizetype resto = largos.size() - kColunasMostradas; resto > 0) {
+                linhas.append(resto == 1 ? QStringLiteral("e mais 1 coluna")
+                                         : QStringLiteral("e mais %1 colunas").arg(resto));
+            }
+            const QString frase =
+                quantos == 1 ? QStringLiteral("O SQLite aceita inteiros de até 64 bits. 1 valor não cabe:")
+                             : QStringLiteral("O SQLite aceita inteiros de até 64 bits. %1 valores não cabem:")
+                                   .arg(formatarNumeroMilhar(quantos));
+            return frase + QStringLiteral("\n\n") + linhas.join(QLatin1Char('\n'));
+        }
+
     } // namespace
 
     JanelaPrincipal::JanelaPrincipal(bool temaEscuroInicial, QWidget* pai)
@@ -300,7 +325,7 @@ namespace mdb2sql {
         layoutStatus->setSpacing(tema::espacoStatus);
         botaoLogStatus_ = new BotaoAngulo(QStringLiteral("Mostrar ou ocultar log"));
         botaoLogStatus_->setObjectName(QStringLiteral("botaoLogStatus"));
-        mensagemStatus_ = new RotuloElidido(QStringLiteral("Nenhum banco aberto"));
+        mensagemStatus_ = new RotuloElidido(kNenhumBancoAberto.toString());
         mensagemStatus_->setObjectName(QStringLiteral("mensagemStatus"));
         rotuloMotorStatus_ = new QLabel;
         rotuloMotorStatus_->setObjectName(QStringLiteral("rotuloMotorStatus"));
@@ -1632,33 +1657,13 @@ namespace mdb2sql {
     }
 
     bool JanelaPrincipal::regravarComEscolha(const QString& destino) {
-        constexpr qsizetype kColunasMostradas = 5;
         const QList<InteiroLargo> largos = controlador_.inteirosSemEscolha();
         if (largos.isEmpty() || exportacaoCancelada_) {
             return false;
         }
-        qint64 quantos = 0;
-        QStringList linhas;
-        for (const InteiroLargo& largo : largos) {
-            quantos += largo.quantos;
-            if (linhas.size() < kColunasMostradas) {
-                // No-break spaces: a value and its limit stay on one line.
-                linhas.append(QStringLiteral("%1.%2\n%3\u00A0\u2192\u00A0%4")
-                                  .arg(largo.tabela, largo.coluna, largo.valor)
-                                  .arg(limiteInt64(largo.valor)));
-            }
-        }
-        if (const qsizetype resto = largos.size() - kColunasMostradas; resto > 0) {
-            linhas.append(resto == 1 ? QStringLiteral("e mais 1 coluna")
-                                     : QStringLiteral("e mais %1 colunas").arg(resto));
-        }
-        const QString frase =
-            quantos == 1 ? QStringLiteral("O SQLite aceita inteiros de até 64 bits. 1 valor não cabe:")
-                         : QStringLiteral("O SQLite aceita inteiros de até 64 bits. %1 valores não cabem:")
-                               .arg(formatarNumeroMilhar(quantos));
         const int resposta = perguntar(
             this, {.titulo = QStringLiteral("Inteiro fora do limite do SQLite"),
-                   .texto = frase + QStringLiteral("\n\n") + linhas.join(QLatin1Char('\n')),
+                   .texto = textoInteirosLargos(largos),
                    .botoes = {QStringLiteral("Gravar o maior valor"), QStringLiteral("Gravar como texto"),
                               QStringLiteral("Cancelar")},
                    .escape = 2});

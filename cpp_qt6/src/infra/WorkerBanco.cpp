@@ -282,7 +282,7 @@ namespace mdb2sql {
         }
         if (!motor_) {
             emit erroPagina(geracaoBanco, geracaoPagina, consulta.tabela,
-                            QStringLiteral("Nenhum banco aberto"));
+                            kNenhumBancoAberto.toString());
             return;
         }
         const auto pagina = motor_->paginaTabela(consulta);
@@ -305,7 +305,7 @@ namespace mdb2sql {
         }
         if (!motor_) {
             emit erroEsquema(geracaoBanco, geracaoEsquema, tabela,
-                             QStringLiteral("Nenhum banco aberto"));
+                             kNenhumBancoAberto.toString());
             return;
         }
         const auto cols = motor_->esquemaTabela(tabela);
@@ -327,7 +327,7 @@ namespace mdb2sql {
             return;
         }
         if (!motor_) {
-            emit erroSql(geracaoBanco, geracaoSql, QStringLiteral("Nenhum banco aberto"));
+            emit erroSql(geracaoBanco, geracaoSql, kNenhumBancoAberto.toString());
             return;
         }
         QElapsedTimer cronometro;
@@ -384,18 +384,18 @@ namespace mdb2sql {
         }
         if (token.cancelado()) {
             emit exportacaoConcluida(geracaoBanco, destino, false,
-                                     QStringLiteral("Exportação cancelada."));
+                                     kExportacaoCancelada.toString());
             return;
         }
         if (!motor_) {
             emit exportacaoConcluida(geracaoBanco, destino, false,
-                                     QStringLiteral("Nenhum banco aberto"));
+                                     kNenhumBancoAberto.toString());
             return;
         }
         if (destinoConflitaComOrigem(destino)) {
             emit exportacaoConcluida(
                 geracaoBanco, destino, false,
-                QStringLiteral("Não e possível sobrescrever o arquivo atualmente aberto."));
+                kDestinoAberto.toString());
             return;
         }
         auto cur = abrirCursor();
@@ -413,20 +413,20 @@ namespace mdb2sql {
                                              const TokenCancelamento& token, QString* erroOut) {
         if (token.cancelado()) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Exportação cancelada.");
+                *erroOut = kExportacaoCancelada.toString();
             }
             return false;
         }
         if (!motor_) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Nenhum banco aberto");
+                *erroOut = kNenhumBancoAberto.toString();
             }
             return false;
         }
         if (destinoConflitaComOrigem(destino)) {
             if (erroOut) {
                 *erroOut =
-                    QStringLiteral("Não e possível sobrescrever o arquivo atualmente aberto.");
+                    kDestinoAberto.toString();
             }
             return false;
         }
@@ -471,13 +471,13 @@ namespace mdb2sql {
         }
         if (token.cancelado()) {
             emit exportacaoConcluida(geracaoBanco, destino, false,
-                                     QStringLiteral("Exportação cancelada."));
+                                     kExportacaoCancelada.toString());
             return false;
         }
         if (destinoConflitaComOrigem(destino)) {
             emit exportacaoConcluida(
                 geracaoBanco, destino, false,
-                QStringLiteral("Não e possível sobrescrever o arquivo atualmente aberto."));
+                kDestinoAberto.toString());
             return false;
         }
         return true;
@@ -524,12 +524,12 @@ namespace mdb2sql {
         }
         if (token.cancelado()) {
             emit exportacaoConcluida(geracaoBanco, pastaDestino, false,
-                                     QStringLiteral("Exportação cancelada."));
+                                     kExportacaoCancelada.toString());
             return;
         }
         if (!motor_) {
             emit exportacaoConcluida(geracaoBanco, pastaDestino, false,
-                                     QStringLiteral("Nenhum banco aberto"));
+                                     kNenhumBancoAberto.toString());
             return;
         }
         const auto prog = [this, geracaoBanco](int atual, int total, const QString& item) {

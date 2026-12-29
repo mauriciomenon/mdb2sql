@@ -36,7 +36,6 @@
 #include <algorithm>
 #include <array>
 #include <initializer_list>
-#include <numeric>
 #include <utility>
 
 namespace mdb2sql {
@@ -942,6 +941,15 @@ namespace mdb2sql {
         infoResultado_->setText(texto);
     }
 
+    void PainelPesquisaAvancada::atualizarControlesDeMarcas() {
+        const bool temMarcas = temLinhasMarcadas();
+        if (!temMarcas && checkSoMarcadas_->isChecked()) {
+            checkSoMarcadas_->setChecked(false);
+        }
+        checkSoMarcadas_->setVisible(temMarcas);
+        botaoDesmarcarTodas_->setVisible(temMarcas);
+    }
+
     void PainelPesquisaAvancada::atualizarEstadoBotoes() {
         const ListaTermosParseada lista =
             parsearListaTermos(caixaTermos_->toPlainText(), lerOpcoesAtuais());
@@ -958,11 +966,7 @@ namespace mdb2sql {
         botaoVoltar_->setEnabled(bancoAberto_ && temEtapas);
         botaoLimpar_->setEnabled(!caixaTermos_->toPlainText().isEmpty() || temEtapas || temMarcas);
 
-        if (!temMarcas && checkSoMarcadas_->isChecked()) {
-            checkSoMarcadas_->setChecked(false);
-        }
-        checkSoMarcadas_->setVisible(temMarcas);
-        botaoDesmarcarTodas_->setVisible(temMarcas);
+        atualizarControlesDeMarcas();
         atualizarInfoResultado();
 
         const bool temPaginaVisivel = !modeloResultado_->pagina().colunas.isEmpty() &&
@@ -1179,6 +1183,51 @@ namespace mdb2sql {
         dispararEtapas(etapasAtivas_, tabelaRestritaAtiva_);
     }
 
+    // Only the marks of rows the new result still has.
+    void PainelPesquisaAvancada::podarMarcas(const ResultadoPesquisaTermos& resultado) {
+        QHash<QString, QSet<qint64>> sobreviventes;
+        for (const ResultadoTabelaTermos& hit : resultado.tabelas) {
+            QSet<qint64> marcas = marcasPorTabela_.value(hit.tabela);
+            marcas.intersect(hit.chavesEncontradas);
+            if (!marcas.isEmpty()) {
+                sobreviventes.insert(hit.tabela, std::move(marcas));
+            }
+        }
+        marcasPorTabela_ = std::move(sobreviventes);
+        if (marcasPorTabela_.isEmpty() && checkSoMarcadas_->isChecked()) {
+            checkSoMarcadas_->blockSignals(true);
+            checkSoMarcadas_->setChecked(false);
+            checkSoMarcadas_->blockSignals(false);
+        }
+    }
+
+    QString PainelPesquisaAvancada::resumoDoResultado(const ResultadoPesquisaTermos& resultado) const {
+        const qsizetype buscados = resultado.termosBuscados.size();
+        const qsizetype achados = buscados - resultado.naoEncontrados.size();
+        qint64 linhas = 0;
+        bool cortado = false;
+        for (const ResultadoTabelaTermos& hit : resultado.tabelas) {
+            linhas += hit.linhasEncontradas;
+            cortado = cortado || hit.truncado;
+        }
+        const bool contem = !etapasAtivas_.isEmpty() && etapasAtivas_.last().opcoes.contem;
+        QString texto =
+            QStringLiteral("Encontrados (%1 de %2): %3 em %4")
+                .arg(formatarNumeroMilhar(achados),
+                     pluralizar(buscados, QStringLiteral("termo"), QStringLiteral("termos")),
+                     pluralizar(linhas, QStringLiteral("linha"), QStringLiteral("linhas")),
+                     pluralizar(resultado.tabelas.size(), QStringLiteral("tabela"), QStringLiteral("tabelas")));
+        if (etapasAtivas_.size() > 1) {
+            texto += QStringLiteral(" [%1 etapas]").arg(etapasAtivas_.size());
+        }
+        texto += contem ? QStringLiteral(" (Contém)") : QStringLiteral(" (Exato)");
+        if (cortado) {
+            texto += QStringLiteral(" - na tela e no Copiar, até %1 linhas por tabela; Exportar grava todas")
+                         .arg(formatarNumeroMilhar(kLimiteLinhasTermosPadrao));
+        }
+        return texto;
+    }
+
     void PainelPesquisaAvancada::aplicarResultado(const ResultadoPesquisaTermos& resultado,
                                                   qint64 duracaoMs) {
         const auto* antes = tabelaResultadoAtual();
@@ -1193,63 +1242,11 @@ namespace mdb2sql {
             }
         }
 
-        // Prune marks to rows that still survive in the active search result.
-        QHash<QString, QSet<qint64>> sobreviventes;
-        for (const ResultadoTabelaTermos& hit : resultado.tabelas) {
-            const auto it = marcasPorTabela_.constFind(hit.tabela);
-            if (it != marcasPorTabela_.cend()) {
-                QSet<qint64> intersecao = it.value();
-                intersecao.intersect(hit.chavesEncontradas);
-                if (!intersecao.isEmpty()) {
-                    sobreviventes.insert(hit.tabela, std::move(intersecao));
-                }
-            }
-        }
-        marcasPorTabela_ = std::move(sobreviventes);
-        if (marcasPorTabela_.isEmpty() && checkSoMarcadas_->isChecked()) {
-            checkSoMarcadas_->blockSignals(true);
-            checkSoMarcadas_->setChecked(false);
-            checkSoMarcadas_->blockSignals(false);
-        }
-
-        const qsizetype buscados = resultado.termosBuscados.size();
-        const qsizetype achados = buscados - resultado.naoEncontrados.size();
-        const QString sufixoEtapas =
-            etapasAtivas_.size() > 1
-                ? QStringLiteral(" [%1 etapas]").arg(etapasAtivas_.size())
-                : QString();
-        const QString rotuloTabelas =
-            pluralizar(resultado.tabelas.size(), QStringLiteral("tabela"),
-                       QStringLiteral("tabelas"));
-        const bool cortado =
-            std::any_of(resultado.tabelas.cbegin(), resultado.tabelas.cend(),
-                        [](const ResultadoTabelaTermos& hit) { return hit.truncado; });
-        const QString aviso =
-            cortado ? QStringLiteral(" - na tela e no Copiar, até %1 linhas por tabela; Exportar grava "
-                                     "todas")
-                          .arg(formatarNumeroMilhar(kLimiteLinhasTermosPadrao))
-                    : QString();
-        const qint64 linhas =
-            std::accumulate(resultado.tabelas.cbegin(), resultado.tabelas.cend(), qint64{0},
-                            [](qint64 soma, const ResultadoTabelaTermos& hit) { return soma + hit.linhasEncontradas; });
-        resumo_->setText(QStringLiteral("Encontrados (%1 de %2): %3 em %4%5 (%6)%7")
-                             .arg(formatarNumeroMilhar(achados),
-                                  pluralizar(buscados, QStringLiteral("termo"), QStringLiteral("termos")),
-                                  pluralizar(linhas, QStringLiteral("linha"), QStringLiteral("linhas")), rotuloTabelas,
-                                  sufixoEtapas,
-                                  !etapasAtivas_.isEmpty() && etapasAtivas_.last().opcoes.contem ? QStringLiteral("Contém")
-                                                                                                 : QStringLiteral("Exato"),
-                                  aviso));
-
-        if (!resultado.naoEncontrados.isEmpty()) {
-            rotuloTituloNaoEncontrados_->setText(
-                QStringLiteral("Não encontrados (%1)").arg(resultado.naoEncontrados.size()));
-            caixaNaoEncontrados_->setPlainText(
-                resultado.naoEncontrados.join(QChar(0x0A)));
-        } else {
-            rotuloTituloNaoEncontrados_->setText(QStringLiteral("Não encontrados (0)"));
-            caixaNaoEncontrados_->clear();
-        }
+        podarMarcas(resultado);
+        resumo_->setText(resumoDoResultado(resultado));
+        rotuloTituloNaoEncontrados_->setText(
+            QStringLiteral("Não encontrados (%1)").arg(resultado.naoEncontrados.size()));
+        caixaNaoEncontrados_->setPlainText(resultado.naoEncontrados.join(QChar(0x0A)));
 
         sincronizarBarraEtapas();
         reconstruirListaTabelas(tabelaAnterior);

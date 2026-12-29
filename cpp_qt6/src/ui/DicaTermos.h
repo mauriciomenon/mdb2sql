@@ -11,7 +11,7 @@ class QPlainTextEdit;
 namespace mdb2sql {
 
     struct ExemploTermo {
-        bool contem;
+        bool contem = false;
         QStringView termo;
         QStringView acha;
         QStringView naoAcha;

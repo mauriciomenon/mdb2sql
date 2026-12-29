@@ -3,6 +3,7 @@
 ## 0.3.4 (2026-12-29)
 
 New:
+
 - Cancel button in the status bar while a file opens or an export runs; one job at a time.
 - Saving to SQLite asks what to do with an integer that does not fit in 64 bits: the largest value SQLite accepts
   (default), exact text, or Cancel. Nothing is written before the answer.
@@ -10,6 +11,7 @@ New:
   per table).
 
 Changes:
+
 - The window matches the other versions: buttons of one width, the actions of the search under the terms box, the table
   list as wide as the longest name, nothing after the last column of a grid, the path with Windows separators, the
   three boxes of the Advanced Search with the same height, and the Log with its arrow and the time before each line.
@@ -19,12 +21,14 @@ Changes:
 - The question about the converted Access file appears only on exit.
 
 Fixes:
+
 - Export to DuckDB no longer rounds a declared DECIMAL nor an integer above 2^53 in a column that also has decimals.
 - Table and SQL result exports to DuckDB and SQLite keep the column types. A converted Access file has the same types as in the
   other versions (Currency was text and sorted as text).
 - Access Single: 0.1 stays 0.1.
 - Binary cells show, copy and export the same text as in the other versions: readable text as it is, the rest in
   hexadecimal (the grid showed `<BLOB 4 bytes>`).
+- Exporting over the open file says so in correct Portuguese ("Não é possível", not "Não e possível").
 - A decimal with more than 15 digits is saved to SQLite as a number, as in the other versions (the whole column became text).
 - A `DECIMAL(p,s)` column of a SQLite file shows every decimal (1.2500, not 1.25) and the SQL tab shows `true` and `false`;
   the search box, the value filter and the exports use the same text, as in the other versions.

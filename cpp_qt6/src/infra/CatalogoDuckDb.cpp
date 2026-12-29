@@ -734,7 +734,7 @@ namespace mdb2sql {
 
     std::optional<QList<EntradaCatalogo>> CatalogoDuckDb::listarEntradas() {
         if (!aberto()) {
-            erro_ = QStringLiteral("Nenhum banco aberto");
+            erro_ = kNenhumBancoAberto.toString();
             return std::nullopt;
         }
         const DuckDbApi& api = DuckDbApi::instancia();
@@ -764,7 +764,7 @@ namespace mdb2sql {
     ResultadoContagem CatalogoDuckDb::contarTabela(const QString& nome) {
         ResultadoContagem res;
         if (!aberto()) {
-            res.erro = QStringLiteral("Nenhum banco aberto");
+            res.erro = kNenhumBancoAberto.toString();
             return res;
         }
         const DuckDbApi& api = DuckDbApi::instancia();
@@ -783,7 +783,7 @@ namespace mdb2sql {
 
     std::optional<QList<ColunaEsquema>> CatalogoDuckDb::esquemaTabela(const QString& nome) {
         if (!aberto()) {
-            erro_ = QStringLiteral("Nenhum banco aberto");
+            erro_ = kNenhumBancoAberto.toString();
             return std::nullopt;
         }
         const DuckDbApi& api = DuckDbApi::instancia();
@@ -801,9 +801,23 @@ namespace mdb2sql {
         return colunas;
     }
 
+    std::optional<qint64> CatalogoDuckDb::contarFiltradas(const QString& tabela, const ClausulasTabela& clausulas) {
+        const auto cursor = executarConsultaStreaming(
+            DuckDbApi::instancia(), conn_,
+            QStringLiteral("SELECT COUNT(*) FROM %1%2").arg(citarIdentificadorSql(tabela), clausulas.whereSql),
+            clausulas.parametros, nullptr, erro_);
+        if (cursor && cursor->proximo()) {
+            return cursor->valor(0).toLongLong();
+        }
+        if (cursor && !cursor->erro().isEmpty()) {
+            erro_ = cursor->erro();
+        }
+        return std::nullopt;
+    }
+
     std::optional<PaginaDados> CatalogoDuckDb::paginaTabela(const ConsultaPagina& req) {
         if (!aberto()) {
-            erro_ = QStringLiteral("Nenhum banco aberto");
+            erro_ = kNenhumBancoAberto.toString();
             return std::nullopt;
         }
         const auto esquema = esquemaTabela(req.tabela);
@@ -819,20 +833,9 @@ namespace mdb2sql {
         if (!clausulas.orderSql.isEmpty()) {
             clausulas.orderSql += desempateDuckDb(api, conn_, req.tabela, *esquema, req.colunaOrdem);
         }
-        qint64 totalFiltrado = 0;
-        {
-            auto curCount = executarConsultaStreaming(
-                api, conn_,
-                QStringLiteral("SELECT COUNT(*) FROM %1%2")
-                    .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql),
-                clausulas.parametros, nullptr, erro_);
-            if (!curCount || !curCount->proximo()) {
-                if (curCount && !curCount->erro().isEmpty()) {
-                    erro_ = curCount->erro();
-                }
-                return std::nullopt;
-            }
-            totalFiltrado = curCount->valor(0).toLongLong();
+        const std::optional<qint64> totalFiltrado = contarFiltradas(req.tabela, clausulas);
+        if (!totalFiltrado) {
+            return std::nullopt;
         }
 
         const int limite = limitarTamanhoPagina(req.limite, kLimitePaginaPadrao);
@@ -853,7 +856,7 @@ namespace mdb2sql {
 
         PaginaDados pagina;
         pagina.tabela = req.tabela;
-        pagina.totalFiltrado = totalFiltrado;
+        pagina.totalFiltrado = *totalFiltrado;
         pagina.deslocamento = deslocamento;
         pagina.colunas = cursor->colunas();
         pagina.ehNumerica = cursor->colunasNumericas();
@@ -876,7 +879,7 @@ namespace mdb2sql {
     std::optional<PaginaDados> CatalogoDuckDb::executarSqlSomenteLeitura(const QString& sql,
                                                                          int limite) {
         if (!aberto()) {
-            erro_ = QStringLiteral("Nenhum banco aberto");
+            erro_ = kNenhumBancoAberto.toString();
             return std::nullopt;
         }
         QString motivo;
@@ -932,7 +935,7 @@ namespace mdb2sql {
     std::unique_ptr<ICursorDados>
     CatalogoDuckDb::abrirCursorConsulta(const ConsultaPagina& consulta) {
         if (!aberto()) {
-            erro_ = QStringLiteral("Nenhum banco aberto");
+            erro_ = kNenhumBancoAberto.toString();
             return nullptr;
         }
         const auto esquema = esquemaTabela(consulta.tabela);
@@ -953,7 +956,7 @@ namespace mdb2sql {
 
     std::unique_ptr<ICursorDados> CatalogoDuckDb::abrirCursorSql(const QString& sql) {
         if (!aberto()) {
-            erro_ = QStringLiteral("Nenhum banco aberto");
+            erro_ = kNenhumBancoAberto.toString();
             return nullptr;
         }
         QString motivo;
@@ -969,7 +972,7 @@ namespace mdb2sql {
     std::unique_ptr<ICursorDados>
     CatalogoDuckDb::abrirCursorVarredura(const QString& tabela, QList<ColunaEsquema>* esquemaOut) {
         if (!aberto()) {
-            erro_ = QStringLiteral("Nenhum banco aberto");
+            erro_ = kNenhumBancoAberto.toString();
             return nullptr;
         }
         const auto esquema = esquemaTabela(tabela);
@@ -990,20 +993,20 @@ namespace mdb2sql {
                                           QString* erroOut) const {
         if (!aberto()) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Nenhum banco aberto");
+                *erroOut = kNenhumBancoAberto.toString();
             }
             return false;
         }
         if (mesmoCaminho(caminho_, destino)) {
             if (erroOut) {
                 *erroOut =
-                    QStringLiteral("Não e possível sobrescrever o arquivo atualmente aberto.");
+                    kDestinoAberto.toString();
             }
             return false;
         }
         if (token.cancelado()) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Exportação cancelada.");
+                *erroOut = kExportacaoCancelada.toString();
             }
             return false;
         }

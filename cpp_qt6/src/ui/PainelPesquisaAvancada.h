@@ -172,6 +172,9 @@ namespace mdb2sql {
         void sincronizarBarraEtapas();
         void atualizarContagemTermos();
         void atualizarEstadoBotoes();
+        void atualizarControlesDeMarcas();
+        void podarMarcas(const ResultadoPesquisaTermos& resultado);
+        [[nodiscard]] QString resumoDoResultado(const ResultadoPesquisaTermos& resultado) const;
         void atualizarInfoResultado();
         void abrirPreferencias();
 

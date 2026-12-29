@@ -206,6 +206,50 @@ namespace mdb2sql {
             xml.append(R"xml(</v></c>)xml");
         }
 
+        // The number of a cell when Excel keeps it exactly; none for the other values.
+        std::optional<QByteArray> numeroExatoNoExcel(const QVariant& val) {
+            switch (val.typeId()) {
+                case QMetaType::Int:
+                case QMetaType::LongLong: {
+                    const qlonglong n = val.toLongLong();
+                    const bool cabe = n >= -kMaxInteiroExatoExcel && n <= kMaxInteiroExatoExcel;
+                    return cabe ? std::optional(QByteArray::number(n)) : std::nullopt;
+                }
+                case QMetaType::UInt:
+                case QMetaType::ULongLong: {
+                    const qulonglong u = val.toULongLong();
+                    const bool cabe = u <= static_cast<qulonglong>(kMaxInteiroExatoExcel);
+                    return cabe ? std::optional(QByteArray::number(u)) : std::nullopt;
+                }
+                case QMetaType::Double:
+                case QMetaType::Float: {
+                    const double d = val.toDouble();
+                    return std::isfinite(d)
+                               ? std::optional(QLocale::c().toString(d, 'g', QLocale::FloatingPointShortest).toLatin1())
+                               : std::nullopt;
+                }
+                default:
+                    return std::nullopt;
+            }
+        }
+
+        // False when the text is longer than Excel keeps in a cell (it goes cut).
+        bool anexarCelulaTextoXlsx(QByteArray& xml, const QByteArray& ref, const QString& txt, int& larguraMaxCol) {
+            const int compVisivel = std::min<int>(static_cast<int>(txt.size()), kMaxLarguraColunaXlsx);
+            larguraMaxCol = std::max(larguraMaxCol, compVisivel);
+            static const QRegularExpression reEspaco(QStringLiteral(R"(^\s|\s$|[\n\r\t])"));
+            xml.append(R"xml(<c r=")xml");
+            xml.append(ref);
+            xml.append(R"xml(" t="inlineStr"><is><t)xml");
+            if (txt.contains(reEspaco)) {
+                xml.append(R"xml( xml:space="preserve")xml");
+            }
+            xml.append(">");
+            anexarTextoXmlXlsx(xml, txt);
+            xml.append(R"xml(</t></is></c>)xml");
+            return txt.size() <= kMaxUnidadesCelulaXlsx;
+        }
+
         // An exact DECIMAL arrives as text; Excel keeps 15 digits, so a longer one stays text.
         bool ehDecimalQueCabeNoExcel(const QString& texto) {
             static const QRegularExpression re(QStringLiteral(R"(^-?0*(\d*)(?:\.(\d*?)0*)?$)"));
@@ -233,38 +277,12 @@ namespace mdb2sql {
             return true;
         }
 
-        if (val.typeId() == QMetaType::Int || val.typeId() == QMetaType::LongLong) {
-            const qlonglong n = val.toLongLong();
-            if (n >= -kMaxInteiroExatoExcel && n <= kMaxInteiroExatoExcel) {
-                anexarCelulaNumericaXlsx(xml, ref, QByteArray::number(n), larguraMaxCol);
-                return true;
-            }
-        } else if (val.typeId() == QMetaType::UInt || val.typeId() == QMetaType::ULongLong) {
-            const qulonglong u = val.toULongLong();
-            if (u <= static_cast<qulonglong>(kMaxInteiroExatoExcel)) {
-                anexarCelulaNumericaXlsx(xml, ref, QByteArray::number(u), larguraMaxCol);
-                return true;
-            }
+        if (const auto numero = numeroExatoNoExcel(val)) {
+            anexarCelulaNumericaXlsx(xml, ref, *numero, larguraMaxCol);
+            return true;
         }
 
-        if (val.typeId() == QMetaType::Double || val.typeId() == QMetaType::Float) {
-            const double d = val.toDouble();
-            if (std::isfinite(d)) {
-                anexarCelulaNumericaXlsx(
-                    xml, ref,
-                    QLocale::c().toString(d, 'g', QLocale::FloatingPointShortest).toLatin1(),
-                    larguraMaxCol);
-                return true;
-            }
-        }
-
-        QString txt;
-        if (val.typeId() == QMetaType::QByteArray) {
-            txt = textoDeBytes(val.toByteArray());
-        } else {
-            txt = val.toString();
-        }
-
+        const QString txt = val.typeId() == QMetaType::QByteArray ? textoDeBytes(val.toByteArray()) : val.toString();
         if (formato.numerica && ehDecimalQueCabeNoExcel(txt)) {
             anexarCelulaNumericaXlsx(xml, ref, txt.toLatin1(), larguraMaxCol);
             return true;
@@ -280,25 +298,7 @@ namespace mdb2sql {
             return true;
         }
 
-        const int compVisivel =
-            std::min<int>(static_cast<int>(txt.size()), kMaxLarguraColunaXlsx);
-        larguraMaxCol = std::max(larguraMaxCol, compVisivel);
-
-        const bool precisaPreserve =
-            !txt.isEmpty() && (txt.front().isSpace() || txt.back().isSpace() ||
-                               txt.contains(QLatin1Char(char(0x0A))) ||
-                               txt.contains(QLatin1Char(char(0x0D))) ||
-                               txt.contains(QLatin1Char(char(0x09))));
-        xml.append(R"xml(<c r=")xml");
-        xml.append(ref);
-        xml.append(R"xml(" t="inlineStr"><is><t)xml");
-        if (precisaPreserve) {
-            xml.append(R"xml( xml:space="preserve")xml");
-        }
-        xml.append(">");
-        anexarTextoXmlXlsx(xml, txt);
-        xml.append(R"xml(</t></is></c>)xml");
-        return txt.size() <= kMaxUnidadesCelulaXlsx;
+        return anexarCelulaTextoXlsx(xml, ref, txt, larguraMaxCol);
     }
 
     namespace {
@@ -479,7 +479,7 @@ namespace mdb2sql {
 
         if (token.cancelado()) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Exportação cancelada.");
+                *erroOut = kExportacaoCancelada.toString();
             }
             return false;
         }
@@ -512,7 +512,7 @@ namespace mdb2sql {
             while (temPendente && linhasNaAba < kMaxLinhasDadosXlsx) {
                 if ((linhasNaAba & 0xFF) == 0 && token.cancelado()) {
                     if (erroOut) {
-                        *erroOut = QStringLiteral("Exportação cancelada.");
+                        *erroOut = kExportacaoCancelada.toString();
                     }
                     return false;
                 }

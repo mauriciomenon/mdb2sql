@@ -575,7 +575,7 @@ namespace mdb2sql {
                 if ((lidas & 0xFF) == 0 && token.cancelado()) {
                     ok = false;
                     if (erroOut) {
-                        *erroOut = QStringLiteral("Exportação cancelada.");
+                        *erroOut = kExportacaoCancelada.toString();
                     }
                     break;
                 }
@@ -784,7 +784,7 @@ namespace mdb2sql {
             QVariantList linha(nomes.size());
             for (qint64 lidas = 0; cursor.proximo(); ++lidas) {
                 if ((lidas & 0xFF) == 0 && token.cancelado()) {
-                    return falhar(QStringLiteral("Exportação cancelada."));
+                    return falhar(kExportacaoCancelada.toString());
                 }
                 for (qsizetype c = 0; c < nomes.size(); ++c) {
                     linha[c] = cursor.valor(static_cast<int>(c));
@@ -972,7 +972,7 @@ namespace mdb2sql {
         while (cursor.proximo()) {
             if ((lidas & 0xFF) == 0 && token.cancelado()) {
                 if (erro) {
-                    *erro = QStringLiteral("Exportação cancelada.");
+                    *erro = kExportacaoCancelada.toString();
                 }
                 arquivo.cancelWriting();
                 return false;
@@ -998,7 +998,7 @@ namespace mdb2sql {
         if (mesmoCaminho(catalogo.caminho(), destino)) {
             if (erro) {
                 *erro =
-                    QStringLiteral("Não e possível sobrescrever o arquivo atualmente aberto.");
+                    kDestinoAberto.toString();
             }
             return false;
         }
@@ -1017,7 +1017,7 @@ namespace mdb2sql {
         if (mesmoCaminho(catalogo.caminho(), destino)) {
             if (erro) {
                 *erro =
-                    QStringLiteral("Não e possível sobrescrever o arquivo atualmente aberto.");
+                    kDestinoAberto.toString();
             }
             return false;
         }
@@ -1066,7 +1066,7 @@ namespace mdb2sql {
         for (const auto& par : abas) {
             if (token.cancelado()) {
                 if (erro) {
-                    *erro = QStringLiteral("Exportação cancelada.");
+                    *erro = kExportacaoCancelada.toString();
                 }
                 xlsx.cancelar();
                 return false;
@@ -1084,14 +1084,14 @@ namespace mdb2sql {
         bool validarBancoParaExportar(IMotorBanco& motor, const QString& destino, QString* erro) {
             if (!motor.aberto()) {
                 if (erro) {
-                    *erro = QStringLiteral("Nenhum banco aberto");
+                    *erro = kNenhumBancoAberto.toString();
                 }
                 return false;
             }
             if (!destino.isEmpty() && mesmoCaminho(motor.caminho(), destino)) {
                 if (erro) {
                     *erro =
-                        QStringLiteral("Não e possível sobrescrever o arquivo atualmente aberto.");
+                        kDestinoAberto.toString();
                 }
                 return false;
             }
@@ -1190,7 +1190,7 @@ namespace mdb2sql {
             for (int i = 0; i < total; ++i) {
                 if (token.cancelado()) {
                     if (erro) {
-                        *erro = QStringLiteral("Exportação cancelada.");
+                        *erro = kExportacaoCancelada.toString();
                     }
                     return false;
                 }
@@ -1302,7 +1302,7 @@ namespace mdb2sql {
             for (const auto& par : abas) {
                 if (token.cancelado()) {
                     if (erro) {
-                        *erro = QStringLiteral("Exportação cancelada.");
+                        *erro = kExportacaoCancelada.toString();
                     }
                     return false;
                 }
@@ -1536,7 +1536,7 @@ namespace mdb2sql {
         }
         if (mesmoCaminho(origem, destino)) {
             if (erro) {
-                *erro = QStringLiteral("Não e possível sobrescrever o arquivo atualmente aberto.");
+                *erro = kDestinoAberto.toString();
             }
             return false;
         }

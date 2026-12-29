@@ -180,13 +180,11 @@ namespace mdb2sql {
                 erroMsg = QStringLiteral("Falha ao iniciar %1: %2").arg(programa, proc.errorString());
                 return false;
             }
-            bool abortadoConsumidor = false;
             while (proc.state() != QProcess::NotRunning) {
                 proc.waitForReadyRead(intervaloEsperaMs);
                 const QByteArray chunk = proc.readAllStandardOutput();
                 outErr.append(proc.readAllStandardError());
                 if (!chunk.isEmpty() && !aoBlocoStd(chunk)) {
-                    abortadoConsumidor = true;
                     proc.kill();
                     proc.waitForFinished(timeoutKillMs);
                     return false;
@@ -200,7 +198,7 @@ namespace mdb2sql {
             }
             const QByteArray restante = proc.readAllStandardOutput();
             outErr.append(proc.readAllStandardError());
-            if (!abortadoConsumidor && !restante.isEmpty() && !aoBlocoStd(restante)) {
+            if (!restante.isEmpty() && !aoBlocoStd(restante)) {
                 return false;
             }
             if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
