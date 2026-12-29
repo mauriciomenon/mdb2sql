@@ -99,6 +99,12 @@ namespace mdb2sql {
             t == QLatin1StringView("UBIGINT")) {
             return QStringLiteral("BIGINT"); // a value beyond 64 bits: EscolhaInteiro
         }
+        if (ehTipoNumerico(t)) { // MEDIUMINT, INT UNSIGNED, FLOAT8, NUMERIC...: the affinity SQLite gives them
+            const bool real = t.contains(QLatin1StringView("REAL")) || t.contains(QLatin1StringView("FLOA")) ||
+                              t.contains(QLatin1StringView("DOUB"));
+            return t.contains(QLatin1StringView("INT")) ? QStringLiteral("INTEGER")
+                                                        : (real ? QStringLiteral("DOUBLE") : QStringLiteral("NUMERIC"));
+        }
         return kTipoTexto;
     }
 
@@ -151,20 +157,10 @@ namespace mdb2sql {
     }
 
     bool GravadorSqlite::trocarColunaParaTexto(qsizetype coluna) {
-        const QString escala = QString::number(escalas_.at(coluna));
-        const auto leituraExata = [&](const QString& nome) {
-            return escalas_.at(coluna) > 0
-                       ? QStringLiteral("CASE WHEN typeof(%1) IN ('integer', 'real') "
-                                        "THEN printf('%.%2f', %1) ELSE %1 END")
-                             .arg(nome, escala)
-                       : QStringLiteral("CAST(%1 AS TEXT)").arg(nome);
-        };
         QStringList leitura;
         for (qsizetype c = 0; c < colunas_.size(); ++c) {
             const QString nome = citarIdentificadorSql(colunas_.at(c).nome);
-            leitura.append(c == coluna
-                               ? leituraExata(nome)
-                               : nome);
+            leitura.append(c == coluna ? textoDecimalSqlite(nome, std::max(0, escalas_.at(coluna))) : nome);
         }
         insercao_.clear();
         colunas_[coluna].tipo = kTipoTexto;

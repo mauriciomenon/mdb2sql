@@ -139,6 +139,7 @@ namespace mdb2sql {
         bool exportacaoEmAndamento_ = false;
         bool exportacaoCancelada_ = false;
         bool fecharAposSalvar_ = false;
+        bool fecharAposCancelar_ = false;
         bool sincronizandoLista_ = false;
         bool restaurandoVista_ = false; // first page after F5, with the previous filters and order
         QString sqlEmExecucao_;

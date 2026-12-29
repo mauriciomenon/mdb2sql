@@ -85,7 +85,7 @@ namespace mdb2sql::tema {
     inline constexpr int larguraGradeTermos = 900;
     inline constexpr int ladoBotaoAjuda = 19;
     inline constexpr int larguraMinAjudaTermos = 200;    // below this the help goes to the next line
-    inline constexpr int larguraMinContagemTermos = 290; // "123 linhas de entrada · Contém · Todas as tabelas"
+    inline constexpr int larguraMinContagemTermos = 160;
     inline constexpr int larguraMinPreferencias = 340;
     inline constexpr int alturaOpcao = 19; // a line of the boxes; 6 px between them
     inline constexpr int larguraTextoAjuda = 640;

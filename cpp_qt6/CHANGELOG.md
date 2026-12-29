@@ -26,6 +26,12 @@ Fixes:
 - A `DECIMAL(p,s)` column of a SQLite file shows every decimal (1.2500, not 1.25) and the SQL tab shows `true` and `false`;
   the search box, the value filter and the exports use the same text, as in the other versions.
 - A SQLite error shows only its message, without "Unable to execute statement".
+- Generated columns of a SQLite table appear in the Schema tab and can be sorted.
+- Export: an empty text in a DECIMAL column no longer stops the DuckDB export; MEDIUMINT, NUMERIC and the other numeric names
+  of SQLite stay numbers in a SQLite export (they became text).
+- Canceling an open keeps the previous file in use. Closing the window during an open or an export asks about the
+  unsaved Access file only after the work stops.
+- When an export fails for another reason, the window shows that reason, not the question about the integers.
 - `SELECT` with repeated column names shows UUID, lists and intervals.
 - An error in the middle of a SQLite query shows as an error, not as a shorter result.
 - The export of the whole file stops at a view that cannot be read, and says which one.

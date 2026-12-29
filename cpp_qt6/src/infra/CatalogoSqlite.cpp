@@ -7,6 +7,7 @@
 #include <QAtomicInt>
 #include <QFileInfo>
 #include <QHash>
+#include <QLocale>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlField>
@@ -14,6 +15,7 @@
 #include <QSqlRecord>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace mdb2sql {
@@ -52,9 +54,14 @@ namespace mdb2sql {
                 if (inteiro) {
                     return casas == 0 ? v : QVariant(v.toString() + QLatin1Char('.') + QString(casas, QLatin1Char('0')));
                 }
-                const double d = v.toDouble() + 0.0; // -0.0 becomes 0.0
-                const QString fixo = QString::number(d, 'f', casas);
-                return fixo.toDouble() == d ? QVariant(fixo) : v;
+                const double d = v.toDouble();
+                const QString curto = QString::number(d == 0.0 ? 0.0 : d, 'f', QLocale::FloatingPointShortest);
+                const qsizetype ponto = curto.indexOf(QLatin1Char('.'));
+                const qsizetype faltam = casas - (ponto < 0 ? 0 : curto.size() - ponto - 1);
+                if (casas == 0 || faltam < 0 || !std::isfinite(d)) {
+                    return v;
+                }
+                return QVariant(curto + (ponto < 0 ? QStringLiteral(".") : QString()) + QString(faltam, QLatin1Char('0')));
             }
 
             QString nome;

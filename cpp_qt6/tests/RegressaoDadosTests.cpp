@@ -4,6 +4,7 @@
 #include "infra/DuckDbApi.h"
 #include "infra/EscritorXlsx.h"
 #include "infra/Exportador.h"
+#include "infra/GravadorSqlite.h"
 #include "infra/WorkerBanco.h"
 
 #include "AuxiliarTestes.h"
@@ -95,6 +96,43 @@ private slots:
         consulta.busca.clear();
         consulta.filtros = {{QStringLiteral("v"), QStringLiteral("5.00"), {}, false}, {QStringLiteral("b"), false, {}, false}};
         QCOMPARE(coluna(motor.paginaTabela(consulta), 2), QStringList{QStringLiteral("2")});
+    }
+
+    void textoDoDecimalNaoGanhaNemPerdeDigitos() {
+        const QString origem = dir_->filePath(QStringLiteral("escala.sqlite"));
+        criarBancoSql(origem, {QStringLiteral("CREATE TABLE t (longo DECIMAL(38,20), grande DECIMAL(20,2), curto DECIMAL(10,2))"),
+                               QStringLiteral("INSERT INTO t VALUES (0.1, 12345678901234567, 1.239)")});
+        CatalogoSqlite motor;
+        QVERIFY(motor.abrir(origem));
+        const QStringList vistos{QStringLiteral("0.10000000000000000000"), QStringLiteral("12345678901234567.00"), QStringLiteral("1.239")};
+        ConsultaPagina consulta;
+        consulta.tabela = QStringLiteral("t");
+        const auto pagina = motor.paginaTabela(consulta);
+        QVERIFY(pagina.has_value());
+        for (int c = 0; c < 3; ++c) {
+            QCOMPARE(pagina->linhas.at(0).at(c).toString(), vistos.at(c));
+            consulta.busca = vistos.at(c); // the search box finds what the grid shows
+            QCOMPARE(motor.paginaTabela(consulta).value_or(PaginaDados{}).totalFiltrado, 1);
+        }
+    }
+
+    // An empty text in a DECIMAL column stopped the whole DuckDB export; MEDIUMINT and NUMERIC became TEXT in SQLite.
+    void exportaTextoVazioEOsOutrosNomesNumericos() {
+        const QString origem = dir_->filePath(QStringLiteral("nomes.sqlite"));
+        criarBancoSql(origem, {QStringLiteral("CREATE TABLE t (v DECIMAL(10,2), n MEDIUMINT, m NUMERIC, f FLOAT8)"),
+                               QStringLiteral("INSERT INTO t VALUES ('', 10, 2.5, 1.25), (1.5, 2, 3, 4)")});
+        CatalogoSqlite motor;
+        QVERIFY(motor.abrir(origem));
+        QString erro;
+        const QString duck = dir_->filePath(QStringLiteral("nomes.duckdb"));
+        QVERIFY2(exportarBancoDuckDb(motor, duck, {}, {}, &erro), qPrintable(erro));
+        CatalogoDuckDb lido;
+        QVERIFY(lido.abrir(duck));
+        QCOMPARE(colunaComoTexto(lido, QStringLiteral("SELECT v FROM t")).first(), QString());
+        for (const auto& [tipo, esperado] : {std::pair{"MEDIUMINT", "INTEGER"}, {"INT UNSIGNED", "INTEGER"}, {"FLOAT8", "DOUBLE"},
+                                             {"NUMERIC", "NUMERIC"}, {"STRUCT(a INTEGER)", "TEXT"}, {"INTEGER[]", "TEXT"}}) {
+            QCOMPARE(tipoSqliteDeclarado(QString::fromLatin1(tipo)), QString::fromLatin1(esperado));
+        }
     }
 
     // SQLite does not enforce DECIMAL(10,2): a value with more digits must stay whole in the DuckDB export.

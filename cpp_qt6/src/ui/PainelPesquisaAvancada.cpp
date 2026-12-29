@@ -167,6 +167,49 @@ namespace mdb2sql {
             }
         };
 
+        // The three boxes share the height in equal parts until the user drags a divider.
+        class DivisorCaixas final : public QSplitter {
+        public:
+            DivisorCaixas() : QSplitter(Qt::Vertical) {
+                connect(this, &QSplitter::splitterMoved, this, [this] { arrastado_ = true; });
+            }
+
+            void adicionar(QWidget* bloco, const QWidget* caixa) {
+                addWidget(bloco);
+                caixas_.append(caixa);
+            }
+
+        protected:
+            bool event(QEvent* evento) override {
+                const bool aceito = QSplitter::event(evento);
+                if (evento->type() == QEvent::Resize || evento->type() == QEvent::Show ||
+                    evento->type() == QEvent::LayoutRequest) { // the last one: a bar of buttons took one more line
+                    igualar();
+                }
+                return aceito;
+            }
+
+        private:
+            void igualar() {
+                if (arrastado_ || caixas_.size() != count() || caixas_.isEmpty()) {
+                    return;
+                }
+                QList<int> alturas;
+                int livre = 0;
+                for (int i = 0; i < count(); ++i) {
+                    livre += caixas_.at(i)->height();
+                    alturas.append(widget(i)->height() - caixas_.at(i)->height());
+                }
+                for (int& altura : alturas) {
+                    altura += livre / count();
+                }
+                setSizes(alturas);
+            }
+
+            QList<const QWidget*> caixas_;
+            bool arrastado_ = false;
+        };
+
     } // namespace
 
     // -------------------------------------------------------------------------
@@ -544,7 +587,7 @@ namespace mdb2sql {
 
         // How to compare, above the box; what to do with the terms, below it. Both wrap at narrow widths (e.g. 720 px).
         auto* controles = new LayoutFluxo(tema::espacoBarraFluxoH, tema::espacoCurto);
-        auto* acoes = new LayoutFluxo(tema::espacoGrupo, tema::espacoCurto);
+        auto* acoes = new LayoutFluxo(tema::espacoGrupo, tema::espacoCurto, true);
 
         const auto [quadroAlvo, grupoAlvo] =
             segmentado(botaoAlvoNova_, botaoAlvoResultado_,
@@ -592,10 +635,10 @@ namespace mdb2sql {
         botaoVoltar_ = botaoDaBarra(QStringLiteral("Voltar"), QStringLiteral("botaoVoltarTermos"));
         botaoPesquisar_ = botaoDaBarra(QStringLiteral("Pesquisar"), QStringLiteral("botaoPesquisarTermos"));
         botaoPesquisar_->setProperty("destaque", true);
-        rotuloContagemTermos_ = new RotuloElidido; // the full text as minimum would push the buttons out at 720 px
+        rotuloContagemTermos_ = new QLabel;
+        rotuloContagemTermos_->setWordWrap(true); // two lines beside the buttons at 720 px
         rotuloContagemTermos_->setMinimumWidth(tema::larguraMinContagemTermos);
         rotuloContagemTermos_->setObjectName(QStringLiteral("contagemTermosAvancada"));
-        rotuloContagemTermos_->setFixedHeight(tema::alturaControle);
         rotuloContagemTermos_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         acoes->addWidget(rotuloContagemTermos_);
         acoes->addWidget(quadroAlvo);
@@ -604,7 +647,8 @@ namespace mdb2sql {
         acoes->addWidget(botaoPesquisar_);
 
         // 3 vertically stacked resizable boxes (non-collapsible, minimum height 80 px each).
-        divisorVertical_ = new QSplitter(Qt::Vertical);
+        auto* divisorCaixas = new DivisorCaixas;
+        divisorVertical_ = divisorCaixas;
         divisorVertical_->setObjectName(QStringLiteral("divisorVerticalTermos"));
         divisorVertical_->setChildrenCollapsible(false);
         divisorVertical_->setHandleWidth(tema::alturaDivisorTermos);
@@ -619,13 +663,14 @@ namespace mdb2sql {
         caixaTermos_->setObjectName(QStringLiteral("caixaTermosAvancada"));
         caixaTermos_->setAccessibleName(QStringLiteral("Termos para pesquisa"));
         caixaTermos_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
+        caixaTermos_->setMinimumHeight(tema::alturaMinCaixaTermos);
         dicaTermos_ = new DicaTermos(caixaTermos_);
         layoutTermos->addWidget(caixaTermos_, 1);
         layoutTermos->addLayout(acoes);
-        divisorVertical_->addWidget(blocoTermos);
+        divisorCaixas->adicionar(blocoTermos, caixaTermos_);
 
         // Box 2: summary, draggable List|Grid splitter, the table shown with its marks, and the actions.
-        auto* barraResultado = new LayoutFluxo(tema::espacoGrupo, tema::espacoCurto);
+        auto* barraResultado = new LayoutFluxo(tema::espacoGrupo, tema::espacoCurto, true);
         const int alturaRotulos = 2 * fontMetrics().height() + 6 * tema::espacoCurto;
         auto* blocoResultado = new BlocoComFluxo(barraResultado, tema::alturaMinGradeTermos + alturaRotulos);
         auto* layoutResultado = new QVBoxLayout(blocoResultado);
@@ -709,11 +754,10 @@ namespace mdb2sql {
         layoutResultado->addWidget(divisorResultado_, 1);
         layoutResultado->addLayout(linhaInfo);
         layoutResultado->addLayout(barraResultado);
-        divisorVertical_->addWidget(blocoResultado);
+        divisorCaixas->adicionar(blocoResultado, divisorResultado_);
 
         // Box 3: Not found terms across all active steps in order.
         auto* blocoNaoEncontrados = new QWidget;
-        blocoNaoEncontrados->setMinimumHeight(tema::alturaMinCaixaTermos + tema::alturaControle);
         auto* layoutNaoEnc = new QVBoxLayout(blocoNaoEncontrados);
         layoutNaoEnc->setContentsMargins(0, tema::espacoCurto, 0, 0);
         layoutNaoEnc->setSpacing(tema::espacoCurto);
@@ -724,6 +768,7 @@ namespace mdb2sql {
         caixaNaoEncontrados_->setObjectName(QStringLiteral("caixaNaoEncontrados"));
         caixaNaoEncontrados_->setAccessibleName(QStringLiteral("Termos não encontrados"));
         caixaNaoEncontrados_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
+        caixaNaoEncontrados_->setMinimumHeight(tema::alturaMinCaixaTermos);
         caixaNaoEncontrados_->setReadOnly(true);
         botaoCopiarNaoEncontrados_ = botaoDaBarra(QStringLiteral("Copiar"), QStringLiteral("botaoCopiarNaoEncontrados"));
         botaoCopiarNaoEncontrados_->setAccessibleName(QStringLiteral("Copiar os termos não encontrados"));
@@ -736,16 +781,12 @@ namespace mdb2sql {
         layoutNaoEnc->addWidget(rotuloTituloNaoEncontrados_);
         layoutNaoEnc->addWidget(caixaNaoEncontrados_, 1);
         layoutNaoEnc->addWidget(botaoCopiarNaoEncontrados_, 0, Qt::AlignRight);
-        divisorVertical_->addWidget(blocoNaoEncontrados);
+        blocoNaoEncontrados->setMinimumHeight(layoutNaoEnc->minimumSize().height());
+        divisorCaixas->adicionar(blocoNaoEncontrados, caixaNaoEncontrados_);
 
-        // The three boxes open with the same height, as in the other versions; the rest of each pane is fixed.
-        const int alturaCaixa = tema::alturaMinCaixaTermos;
-        divisorVertical_->setSizes({alturaCaixa + tema::alturaControle, alturaCaixa + tema::alturaControle + alturaRotulos,
-                                    alturaCaixa + tema::alturaControle + alturaRotulos / 2});
         for (int i = 0; i < divisorVertical_->count(); ++i) {
             divisorVertical_->setStretchFactor(i, 1);
         }
-        connect(divisorVertical_, &QSplitter::splitterMoved, this, [this] { caixasArrastadas_ = true; });
         raiz->addWidget(divisorVertical_, 1);
         areaRolagem->setWidget(conteudo);
         raizExterna->addWidget(areaRolagem, 1);
@@ -808,35 +849,6 @@ namespace mdb2sql {
 
         atualizarContagemTermos();
         atualizarEstadoBotoes();
-    }
-
-    void PainelPesquisaAvancada::resizeEvent(QResizeEvent* evento) {
-        QWidget::resizeEvent(evento);
-        igualarCaixas();
-    }
-
-    void PainelPesquisaAvancada::showEvent(QShowEvent* evento) {
-        QWidget::showEvent(evento);
-        igualarCaixas();
-    }
-
-    // The three boxes share the height in equal parts until the user drags a divider.
-    void PainelPesquisaAvancada::igualarCaixas() {
-        if (caixasArrastadas_) {
-            return;
-        }
-        const std::array<const QWidget*, 3> caixas{caixaTermos_, divisorResultado_, caixaNaoEncontrados_};
-        QList<int> alturas;
-        int livre = 0;
-        for (int i = 0; i < divisorVertical_->count(); ++i) {
-            const int altura = caixas.at(static_cast<std::size_t>(i))->height();
-            livre += altura;
-            alturas.append(divisorVertical_->widget(i)->height() - altura);
-        }
-        for (int& altura : alturas) {
-            altura += livre / divisorVertical_->count();
-        }
-        divisorVertical_->setSizes(alturas);
     }
 
     OpcoesTermos PainelPesquisaAvancada::lerOpcoesAtuais() const {

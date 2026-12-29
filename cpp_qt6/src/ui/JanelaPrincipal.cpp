@@ -844,6 +844,9 @@ namespace mdb2sql {
             evento->ignore();
             return;
         }
+        if (aberturaEmAndamento_) {
+            cancelarTrabalho(); // the previous file is back, and it may still be unsaved
+        }
         if (exportacaoEmAndamento_) {
             const QString texto =
                 QStringLiteral("Sair cancela a exportação de %1.").arg(destinoEmAndamento_);
@@ -854,7 +857,14 @@ namespace mdb2sql {
                 evento->ignore();
                 return;
             }
-            controlador_.cancelarExportacao();
+            if (exportacaoEmAndamento_) { // it may have ended while the question was open
+                cancelarTrabalho();
+                if (conversaoNaoSalva_) { // the next question can only save after the export stops
+                    fecharAposCancelar_ = true;
+                    evento->ignore();
+                    return;
+                }
+            }
         }
         // Only the exit asks about the converted Access file; canceling the save dialog asks again.
         while (conversaoNaoSalva_) {
@@ -1711,6 +1721,9 @@ namespace mdb2sql {
         }
         mensagemStatus_->setText(texto);
         painelLog_->registrar(nivel, texto);
+        if (std::exchange(fecharAposCancelar_, false)) {
+            close();
+        }
     }
 
     void JanelaPrincipal::aoCabecalhoClicado(int secao) {
@@ -1744,6 +1757,11 @@ namespace mdb2sql {
         const bool ehNulo = idx.data(ModeloPaginaTabela::EhNuloRole).toBool();
         const QVariant valorBruto = idx.data(ModeloPaginaTabela::ValorBrutoRole);
         const QString textoCelula = modeloDados_->textoCelulaBruto(r, c);
+        const QString textoLinha = modeloDados_->linhaComoTsv(r);
+        const QString tabela = tabelaAtual_; // the page may change while the menu is open
+        // Only a text has quotes: ativo = true, valor = 1.50, nome = 'A1'.
+        const bool ehTexto = valorBruto.typeId() == QMetaType::QString && !modeloDados_->pagina().ehNumerica.value(c);
+        const QString rotulo = ehTexto ? QStringLiteral("'%1'").arg(textoCelula) : textoCelula;
 
         QMenu menu(this);
         QAction* acaoFiltrar = menu.addAction(
@@ -1753,12 +1771,9 @@ namespace mdb2sql {
         QAction* acaoCopiarLinha = menu.addAction(QStringLiteral("Copiar linha"));
 
         QAction* escolhida = menu.exec(gradeDados_->viewport()->mapToGlobal(pos));
-        if (escolhida == acaoFiltrar) {
+        if (escolhida == acaoFiltrar && tabela == tabelaAtual_) {
             filtrosAtivos_.removeIf(
                 [&coluna](const FiltroValor& f) { return f.coluna == coluna; });
-            // Only a text has quotes: ativo = true, valor = 1.50, nome = 'A1'.
-            const bool ehTexto = valorBruto.typeId() == QMetaType::QString && !modeloDados_->pagina().ehNumerica.value(c);
-            const QString rotulo = ehTexto ? QStringLiteral("'%1'").arg(textoCelula) : textoCelula;
             filtrosAtivos_.append({coluna, valorBruto, rotulo, ehNulo});
             deslocamentoAtual_ = 0;
             atualizarBarraFiltros();
@@ -1766,7 +1781,7 @@ namespace mdb2sql {
         } else if (escolhida == acaoCopiarCelula) {
             QApplication::clipboard()->setText(textoCelula);
         } else if (escolhida == acaoCopiarLinha) {
-            QApplication::clipboard()->setText(modeloDados_->linhaComoTsv(r));
+            QApplication::clipboard()->setText(textoLinha);
         }
     }
 

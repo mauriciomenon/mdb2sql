@@ -114,7 +114,7 @@ namespace mdb2sql {
         }
 
         bool cabeNaPromocao(const QString& texto, const PromocaoDuckDb& promocao) {
-            static const QRegularExpression re(QStringLiteral(R"(^[+-]?0*(\d*)(?:\.(\d*?)0*)?$)"));
+            static const QRegularExpression re(QStringLiteral(R"(^(?=.*\d)[+-]?0*(\d*)(?:\.(\d*?)0*)?$)"));
             const QRegularExpressionMatch m = re.match(texto);
             return m.hasMatch() && m.captured(1).size() <= promocao.digitosInteiros &&
                    m.captured(2).size() <= promocao.escala;
@@ -848,12 +848,13 @@ namespace mdb2sql {
                     if (ok) {
                         ok = corpo(db);
                     }
-                    if (const InteirosLargos* largos = token.inteirosLargos();
-                        ok && largos && !largos->colunas.isEmpty()) {
-                        ok = false; // nothing is written before the user chooses
-                        if (erroOut) {
+                    if (InteirosLargos* largos = token.inteirosLargos(); largos && !largos->colunas.isEmpty()) {
+                        if (!ok) {
+                            largos->colunas.clear(); // another failure, or canceled: that is what the window shows
+                        } else if (erroOut) {
                             *erroOut = QStringLiteral("Há inteiros que não cabem nos 64 bits do SQLite.");
                         }
+                        ok = false; // nothing is written before the user chooses
                     }
                     if (ok) {
                         ok = q.exec(QStringLiteral("COMMIT"));

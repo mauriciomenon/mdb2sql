@@ -194,6 +194,14 @@ namespace mdb2sql {
             return;
         }
 
+        if (geracao != geracaoBanco_->load(std::memory_order_acquire)) {
+            novoMotor->fechar(); // canceled while it opened: the previous file stays open
+            if (!novoTemp.isEmpty()) {
+                QFile::remove(novoTemp);
+            }
+            return;
+        }
+
         // Swap engines cleanly: close previous engine BEFORE removing its temporary file.
         std::unique_ptr<IMotorBanco> motorAnterior;
         {

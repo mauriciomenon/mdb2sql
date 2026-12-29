@@ -64,13 +64,19 @@ namespace mdb2sql {
                 return QStringLiteral("CASE %1 WHEN 1 THEN 'true' WHEN 0 THEN 'false' ELSE %2 END").arg(citada, texto);
             }
             const int casas = casasDecimais(col.tipo);
-            return casas < 0 ? texto
-                             : QStringLiteral("CASE WHEN typeof(%1) IN ('integer', 'real') AND round(%1, %3) = %1 "
-                                              "THEN printf('%.*f', %3, %1) ELSE %2 END")
-                                   .arg(citada, texto, QString::number(casas));
+            return casas < 0 ? texto : textoDecimalSqlite(citada, casas);
         }
 
     } // namespace
+
+    QString textoDecimalSqlite(const QString& colunaCitada, int casas) {
+        if (casas == 0) {
+            return QStringLiteral("CAST(%1 AS TEXT)").arg(colunaCitada);
+        }
+        return QStringLiteral("CASE typeof(%1) WHEN 'integer' THEN %1 || '.%2' WHEN 'real' THEN CASE WHEN round(%1, %3) = %1 "
+                              "THEN printf('%.*f', %3, %1) ELSE CAST(%1 AS TEXT) END ELSE %1 END")
+            .arg(colunaCitada, QString(casas, QLatin1Char('0')), QString::number(casas));
+    }
 
     int limitarTamanhoPagina(int valor, int padrao) {
         if (valor <= 0) {

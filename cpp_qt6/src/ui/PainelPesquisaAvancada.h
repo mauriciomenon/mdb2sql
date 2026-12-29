@@ -157,10 +157,6 @@ namespace mdb2sql {
             const QList<QPair<QString, mdb2sql::PaginaDados>>& abas);
         void disponibilidadePesquisaAlterada(bool disponivel);
 
-    protected:
-        void resizeEvent(QResizeEvent* evento) override;
-        void showEvent(QShowEvent* evento) override;
-
     private:
         struct SnapshotEtapa {
             QList<EtapaPesquisaTermos> etapas;
@@ -178,7 +174,6 @@ namespace mdb2sql {
         void atualizarEstadoBotoes();
         void atualizarInfoResultado();
         void abrirPreferencias();
-        void igualarCaixas();
 
         void iniciarPesquisa();
         void voltarEtapa();
@@ -196,7 +191,6 @@ namespace mdb2sql {
         [[nodiscard]] const ResultadoTabelaTermos* tabelaResultadoAtual() const;
 
         bool bancoAberto_ = false;
-        bool caixasArrastadas_ = false;
         QString tabelaAtual_;
         QString tabelaRestritaAtiva_;
         QString textoSincronizadoEtapa1_;

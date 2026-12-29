@@ -226,6 +226,8 @@ fi
 (cd "$out_dir" && sha256sum -- * >SHA256SUMS.txt)
 final_dir="$root/dist/arch/amd64"
 mkdir -p "$(dirname "$final_dir")"
+rm -rf -- "$final_dir.novo"
+mv "$out_dir" "$final_dir.novo" # another disk: the old delivery leaves only after the whole copy
 rm -rf -- "$final_dir"
-mv "$out_dir" "$final_dir"
+mv "$final_dir.novo" "$final_dir"
 cat "$final_dir/SHA256SUMS.txt"

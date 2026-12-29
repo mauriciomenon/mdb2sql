@@ -32,6 +32,9 @@ namespace mdb2sql {
                                              const QList<ColunaEsquema>& esquema, bool dialetoDuckDb,
                                              ClausulasTabela& out, QString& erroOut);
 
+    // SQL of the exact text of a DECIMAL(p,s) cell of SQLite: every declared decimal, and more when the value has more.
+    [[nodiscard]] QString textoDecimalSqlite(const QString& colunaCitada, int casas);
+
     // Inspects file magic bytes ("SQLite format 3\0", offset-8 "DUCK") and extension (.mdb/.accdb/.duckdb/.sqlite).
     [[nodiscard]] FormatoArquivoBanco detectarFormatoArquivoBanco(const QString& caminho);
 
