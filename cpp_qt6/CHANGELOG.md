@@ -11,7 +11,8 @@ New:
 
 Changes:
 - The window matches the other versions: buttons of one width, the actions of the search under the terms box, the table
-  list as wide as the longest name, nothing after the last column of a grid, the path with Windows separators.
+  list as wide as the longest name, nothing after the last column of a grid, the path with Windows separators, the
+  three boxes of the Advanced Search with the same height, and the Log with its arrow and the time before each line.
 - Help > About shows the same lines as the other versions (build date, full commit, versions of Qt, SQLite, DuckDB and
   mdbtools). The questions have the same text, size and buttons, and the menus the same names.
 - F5 keeps the table, the search, the filters and the order. Filtering the table list does not change the open table.
@@ -22,6 +23,9 @@ Fixes:
 - Table and SQL result exports to DuckDB and SQLite keep the column types. A converted Access file has the same types as in the
   other versions (Currency was text and sorted as text).
 - Access Single: 0.1 stays 0.1.
+- A `DECIMAL(p,s)` column of a SQLite file shows every decimal (1.2500, not 1.25) and the SQL tab shows `true` and `false`;
+  the search box, the value filter and the exports use the same text, as in the other versions.
+- A SQLite error shows only its message, without "Unable to execute statement".
 - `SELECT` with repeated column names shows UUID, lists and intervals.
 - An error in the middle of a SQLite query shows as an error, not as a shorter result.
 - The export of the whole file stops at a view that cannot be read, and says which one.

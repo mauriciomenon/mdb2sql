@@ -9,6 +9,9 @@ namespace mdb2sql {
     // True when a declared column type represents numeric values (token-based; excludes POINT/INTERVAL).
     [[nodiscard]] bool ehTipoNumerico(const QString& tipoDeclarado);
 
+    // Decimals of a declared DECIMAL(p,s) or NUMERIC(p,s); -1 in the other types.
+    [[nodiscard]] int casasDecimais(const QString& tipoDeclarado);
+
     // Formats a non-null, non-BLOB scalar QVariant (compact formatting for integer-valued floats).
     [[nodiscard]] QString formatarEscalar(const QVariant& valor);
 

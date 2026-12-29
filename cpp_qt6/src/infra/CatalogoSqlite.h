@@ -14,6 +14,7 @@
 #include <optional>
 
 class QSqlQuery;
+class QSqlRecord;
 
 namespace mdb2sql {
 
@@ -73,6 +74,7 @@ namespace mdb2sql {
                                                 QList<ColunaEsquema>* esquemaOut = nullptr);
 
     private:
+        [[nodiscard]] QList<ColunaEsquema> colunasDaConsulta(const QSqlRecord& rec);
         [[nodiscard]] bool abrirConsultaComEsquema(const ConsultaPagina& consulta,
                                                    const QList<ColunaEsquema>& esquema,
                                                    QSqlQuery& outQuery, QStringList* colunasOut);

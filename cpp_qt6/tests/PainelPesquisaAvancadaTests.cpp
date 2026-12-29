@@ -24,6 +24,8 @@
 #include <QTest>
 #include <QTimer>
 
+#include <cstdlib>
+
 using mdb2sql::testes::criarBancoSql;
 
 namespace {
@@ -59,6 +61,20 @@ private slots:
     }
 
     // Preferences...: OK is valid for the next search and shows next to the count of lines; Cancel changes nothing.
+    void asTresCaixasTemAMesmaAltura() {
+        mdb2sql::PainelPesquisaAvancada painel;
+        for (const QSize& tamanho : {QSize(1100, 720), QSize(1100, 900), QSize(700, 640)}) {
+            painel.resize(tamanho);
+            painel.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&painel));
+            QApplication::processEvents();
+            const int termos = painel.editorTermos()->height();
+            QVERIFY(termos >= mdb2sql::tema::alturaMinCaixaTermos);
+            QVERIFY2(std::abs(painel.divisorResultado()->height() - termos) <= 2, qPrintable(QString::number(tamanho.height())));
+            QVERIFY2(std::abs(painel.caixaNaoEncontrados()->height() - termos) <= 2, qPrintable(QString::number(tamanho.height())));
+        }
+    }
+
     void preferenciasValemNaProximaPesquisa() {
         mdb2sql::PainelPesquisaAvancada painel;
         painel.show();

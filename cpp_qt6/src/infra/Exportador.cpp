@@ -360,7 +360,7 @@ namespace mdb2sql {
                 db.setDatabaseName(origem);
                 db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
                 if (!db.open()) {
-                    erroLocal = db.lastError().text();
+                    erroLocal = textoDoErro(db.lastError());
                 } else {
                     QSqlQuery q(db);
                     q.prepare(QStringLiteral("VACUUM INTO ?"));
@@ -368,7 +368,7 @@ namespace mdb2sql {
                     if (q.exec()) {
                         ok = true;
                     } else {
-                        erroLocal = q.lastError().text();
+                        erroLocal = textoDoErro(q.lastError());
                     }
                     db.close();
                 }
@@ -834,7 +834,7 @@ namespace mdb2sql {
                 if (!db.open()) {
                     ok = false;
                     if (erroOut) {
-                        *erroOut = db.lastError().text();
+                        *erroOut = textoDoErro(db.lastError());
                     }
                 } else {
                     QSqlQuery q(db);
@@ -842,7 +842,7 @@ namespace mdb2sql {
                     if (!q.exec(QStringLiteral("BEGIN TRANSACTION"))) {
                         ok = false;
                         if (erroOut) {
-                            *erroOut = q.lastError().text();
+                            *erroOut = textoDoErro(q.lastError());
                         }
                     }
                     if (ok) {
@@ -858,7 +858,7 @@ namespace mdb2sql {
                     if (ok) {
                         ok = q.exec(QStringLiteral("COMMIT"));
                         if (!ok && erroOut) {
-                            *erroOut = q.lastError().text();
+                            *erroOut = textoDoErro(q.lastError());
                         }
                     } else {
                         q.exec(QStringLiteral("ROLLBACK"));

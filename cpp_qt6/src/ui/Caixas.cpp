@@ -128,8 +128,8 @@ namespace mdb2sql {
         QDialog caixa(pai);
         caixa.setObjectName(QStringLiteral("preferenciasPesquisa"));
         caixa.setWindowTitle(QStringLiteral("Preferências desta pesquisa"));
-        caixa.setMinimumWidth(tema::larguraMinPreferencias);
         QVBoxLayout* raiz = criarRaiz(&caixa, 28);
+        raiz->addStrut(tema::larguraMinPreferencias - 2 * tema::margemCaixa);
         auto* grupos = new QVBoxLayout;
         grupos->setSpacing(tema::espacoCurto);
         const auto titulo = [grupos](const QString& texto) {
@@ -141,7 +141,9 @@ namespace mdb2sql {
             auto* linha = new QFrame;
             linha->setFixedHeight(1);
             linha->setObjectName(QStringLiteral("linhaTenue"));
+            grupos->addSpacing(tema::espacoMinimo);
             grupos->addWidget(linha);
+            grupos->addSpacing(tema::espacoMinimo);
         };
         // Two options, the second one chosen when `segunda`; returns the button of the second.
         const auto par = [&caixa, grupos](const QString& a, const QString& b, bool segunda) {
@@ -151,6 +153,7 @@ namespace mdb2sql {
             (segunda ? segundo : primeiro)->setChecked(true);
             for (QRadioButton* opcao : {primeiro, segundo}) {
                 grupo->addButton(opcao);
+                opcao->setFixedHeight(tema::alturaOpcao);
                 grupos->addWidget(opcao);
             }
             return segundo;
@@ -167,8 +170,10 @@ namespace mdb2sql {
         vazias->setChecked(preferencias.opcoes.ignorarVazias);
         auto* traco = new QCheckBox(QStringLiteral("Ignorar linhas só com \"-\""));
         traco->setChecked(preferencias.opcoes.ignorarTraco);
-        grupos->addWidget(vazias);
-        grupos->addWidget(traco);
+        for (QCheckBox* opcao : {vazias, traco}) {
+            opcao->setFixedHeight(tema::alturaOpcao);
+            grupos->addWidget(opcao);
+        }
         raiz->addLayout(grupos);
 
         auto* ok = new QPushButton(QStringLiteral("OK"));

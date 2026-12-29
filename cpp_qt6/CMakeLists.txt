@@ -110,6 +110,7 @@ target_link_libraries(mdb2sql_modelos PUBLIC mdb2sql_dominio Qt6::Core)
 qt_add_executable(
   mdb2sql_cpp_qt6 WIN32
   src/main.cpp
+  src/ui/BotaoAngulo.h
   src/ui/Caixas.h
   src/ui/Caixas.cpp
   src/ui/DicaTermos.h

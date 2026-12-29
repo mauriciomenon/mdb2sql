@@ -1,12 +1,14 @@
 #include "infra/ClausulasSql.h"
 
 #include "dominio/Formatacao.h"
+#include "infra/GravadorSqlite.h"
 
 #include <QByteArray>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QSet>
+#include <QSqlError>
 
 #include <algorithm>
 
@@ -52,6 +54,20 @@ namespace mdb2sql {
                 }
             }
             return padrao + QLatin1Char('*');
+        }
+
+        // The text of a cell as the grid shows it: true and false in a BOOLEAN, every decimal of a DECIMAL(p,s).
+        QString textoDaCelulaSqlite(const ColunaEsquema& col) {
+            const QString citada = citarIdentificadorSql(col.nome);
+            const QString texto = QStringLiteral("CAST(%1 AS TEXT)").arg(citada);
+            if (ehTipoBooleanoSqlite(col.tipo)) {
+                return QStringLiteral("CASE %1 WHEN 1 THEN 'true' WHEN 0 THEN 'false' ELSE %2 END").arg(citada, texto);
+            }
+            const int casas = casasDecimais(col.tipo);
+            return casas < 0 ? texto
+                             : QStringLiteral("CASE WHEN typeof(%1) IN ('integer', 'real') AND round(%1, %3) = %1 "
+                                              "THEN printf('%.*f', %3, %1) ELSE %2 END")
+                                   .arg(citada, texto, QString::number(casas));
         }
 
     } // namespace
@@ -127,8 +143,7 @@ namespace mdb2sql {
                 dialetoDuckDb
                     ? QStringLiteral("contains(lower(strip_accents(CAST(%1 AS VARCHAR))), "
                                      "lower(strip_accents(?)))")
-                    : QStringLiteral("(CAST(%1 AS TEXT) LIKE ? ESCAPE '%2' OR (CAST(%1 AS TEXT) GLOB "
-                                     "'*[^ -~]*' AND CAST(%1 AS TEXT) GLOB ?))");
+                    : QStringLiteral("((%1) LIKE ? ESCAPE '%2' OR ((%1) GLOB '*[^ -~]*' AND (%1) GLOB ?))");
             QStringList celulas;
             for (const ColunaEsquema& col : esquema) {
                 const QString citada = citarIdentificadorSql(col.nome);
@@ -142,7 +157,7 @@ namespace mdb2sql {
                 }
                 for (const QString& palavra : palavras) {
                     partes.append(dialetoDuckDb ? modelo.arg(citada)
-                                                : modelo.arg(citada, QString(kBarraInvertida)));
+                                                : modelo.arg(textoDaCelulaSqlite(col), QString(kBarraInvertida)));
                     if (dialetoDuckDb) {
                         out.parametros.append(palavra);
                     } else {
@@ -199,6 +214,10 @@ namespace mdb2sql {
             return FormatoArquivoBanco::Sqlite;
         }
         return FormatoArquivoBanco::Desconhecido;
+    }
+
+    QString textoDoErro(const QSqlError& erro) {
+        return resumirErroMotor(erro.databaseText().isEmpty() ? erro.text() : erro.databaseText());
     }
 
     QString resumirErroMotor(const QString& mensagem) {

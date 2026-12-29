@@ -44,6 +44,8 @@ namespace mdb2sql::tema {
     inline constexpr int paddingMenuBarItemX = 6;
     inline constexpr int espacoMenuBar = 0;
     inline constexpr int tamanhoBotaoLogStatus = 22;
+    inline constexpr int larguraBotaoLogStatus = 30;
+    inline constexpr int espacoStatus = 12;
     inline constexpr int paddingStatusEsq = 6;
     inline constexpr int paddingStatusDir = 10;
     inline constexpr int paddingStatusY = 3;
@@ -57,13 +59,15 @@ namespace mdb2sql::tema {
     inline constexpr int larguraCaixaSaida = 580;
     inline constexpr auto fonteSetas = "Segoe UI Symbol"; // 10x11 px arrows; Segoe UI draws 6 px
     inline constexpr int larguraMinBuscaDados = 160;
+    inline constexpr int larguraMinSeletorLinhas = 128;
+    inline constexpr int alturaEditorSql = 100;
     inline constexpr int larguraBotaoPagina = 34;
     inline constexpr int alturaBotaoPagina = 24;
     inline constexpr int alturaCabecalhoGrade = 28;
     inline constexpr int alturaLinhaGrade = 27;
     inline constexpr int larguraMaxColuna = 1200;
-    inline constexpr int paddingCelulaGradeX = 5;
-    inline constexpr int paddingCelulaSchemaX = 11;
+    inline constexpr int paddingCelulaGradeX = 2; // the style adds 3: the text is 5 px from the line, as the titles
+    inline constexpr int paddingCelulaSchemaX = 8;
     inline constexpr int paddingItemArvoreX = 8;
     inline constexpr int larguraPainelTabelas = 262;
     inline constexpr int porcentoMaxPainelTabelas = 35;
@@ -72,21 +76,24 @@ namespace mdb2sql::tema {
     inline constexpr int larguraMinPainelTabelas = 160;
     inline constexpr int larguraPainelDados = 960;
     inline constexpr int alturaConteudoPrincipal = 580;
-    inline constexpr int alturaPainelLog = 160;
+    inline constexpr int alturaPainelLog = 123;
     inline constexpr int alturaMinCaixaTermos = 80;
     inline constexpr int alturaMinGradeTermos = 80;
-    inline constexpr int alturaDivisorTermos = 9; // a 1 px line in the middle
+    inline constexpr int alturaDivisorTermos = 1; // the style sheet adds 4 px above and below, to drag it
+    inline constexpr int respiroTopoTermos = 14;  // from the line under the tabs to the first row
     inline constexpr int larguraListaTermos = 219; // 220 with the line
     inline constexpr int larguraGradeTermos = 900;
     inline constexpr int ladoBotaoAjuda = 19;
     inline constexpr int larguraMinAjudaTermos = 200;    // below this the help goes to the next line
     inline constexpr int larguraMinContagemTermos = 290; // "123 linhas de entrada · Contém · Todas as tabelas"
     inline constexpr int larguraMinPreferencias = 340;
+    inline constexpr int alturaOpcao = 19; // a line of the boxes; 6 px between them
     inline constexpr int larguraTextoAjuda = 640;
     inline constexpr int larguraMinListaTermos = 120;
     inline constexpr int larguraMinGradeTermos = 160;
     inline constexpr int larguraColunaMarca = 32;
     inline constexpr int ladoCheckPx = 13;
+    inline constexpr qreal raioOpcao = 3.5; // the dot of a chosen option
     inline constexpr int alturaFaixaEtapa = 24;
     inline constexpr int maxFaixasEtapaVisiveis = 2;
     inline constexpr int tamanhoBotaoRemoverEtapa = 16;
@@ -198,7 +205,8 @@ namespace mdb2sql::tema {
 
         int pixelMetric(PixelMetric metric, const QStyleOption* option = nullptr,
                         const QWidget* widget = nullptr) const override {
-            if (metric == PM_IndicatorWidth || metric == PM_IndicatorHeight) {
+            if (metric == PM_IndicatorWidth || metric == PM_IndicatorHeight || metric == PM_ExclusiveIndicatorWidth ||
+                metric == PM_ExclusiveIndicatorHeight) {
                 return ladoCheckPx;
             }
             return QProxyStyle::pixelMetric(metric, option, widget);
@@ -227,7 +235,8 @@ namespace mdb2sql::tema {
 
         void drawPrimitive(PrimitiveElement element, const QStyleOption* option, QPainter* painter,
                            const QWidget* widget) const override {
-            if ((element == PE_IndicatorCheckBox || element == PE_IndicatorItemViewItemCheck) &&
+            if ((element == PE_IndicatorCheckBox || element == PE_IndicatorItemViewItemCheck ||
+                 element == PE_IndicatorRadioButton) &&
                 option && painter) {
                 const CoresTema& c = cores(escuro_);
                 const bool habilitado = (option->state & State_Enabled) != 0;
@@ -246,9 +255,19 @@ namespace mdb2sql::tema {
                 painter->setRenderHint(QPainter::Antialiasing, true);
                 painter->setPen(QPen(corBorda, 1.0));
                 painter->setBrush(corFundo);
+                const QColor corTick(QLatin1StringView(habilitado ? c.mark : c.buttonOffText));
+                if (element == PE_IndicatorRadioButton) {
+                    painter->drawEllipse(caixa);
+                    if (marcado) {
+                        painter->setPen(Qt::NoPen);
+                        painter->setBrush(corTick);
+                        painter->drawEllipse(caixa.center(), raioOpcao, raioOpcao);
+                    }
+                    painter->restore();
+                    return;
+                }
                 painter->drawRoundedRect(caixa, 2.0, 2.0);
                 if (marcado) {
-                    const QColor corTick(QLatin1StringView(habilitado ? c.mark : c.buttonOffText));
                     QPen caneta(corTick, 1.9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
                     painter->setPen(caneta);
                     const qreal x = caixa.left();
@@ -383,10 +402,11 @@ namespace mdb2sql::tema {
                    "QPushButton { background: %1; color: %2; border: 1px solid %3; border-radius: 4px; padding: 2px 10px; }"
                    "QPushButton#botaoExportarTopo::menu-indicator { image: none; width: 0px; }"
                    "QPushButton:hover { border-color: %4; }"
+                   "QDialog QPushButton:focus { border-color: %11; }"
                    "QPushButton:pressed { background: %5; }"
                    "QPushButton:disabled { background: %6; color: %7; border-color: %8; }"
-                   "QToolButton#botaoLogStatus { background: transparent; color: %2; border: none; border-radius: 4px; padding: 0; }"
-                   "QToolButton#botaoLogStatus:hover, QToolButton#botaoLogStatus:checked, QToolButton#botaoCancelarTrabalho:hover { background: %5; }"
+                   "QToolButton[angulo] { background: transparent; color: %11; border: none; border-radius: 4px; padding: 0; }"
+                   "QToolButton[angulo]:hover, QToolButton#botaoCancelarTrabalho:hover { background: %5; }"
                    "QToolButton#botaoCancelarTrabalho { background: transparent; color: %4; border: none; border-radius: 4px; padding: 0 6px; }"
                    "QCheckBox:disabled { color: %7; }"
                    "QComboBox { background: %1; color: %2; border: 1px solid %3; border-radius: 4px; padding: 2px 22px 2px 8px; }"
@@ -394,9 +414,10 @@ namespace mdb2sql::tema {
                    "QComboBox::down-arrow { image: none; }"
                    "QComboBox:disabled { background: %6; color: %7; border-color: %8; }"
                    "QLineEdit, QPlainTextEdit { background: %1; color: %2; border: 1px solid %3; border-radius: 4px; padding: 3px 10px; selection-background-color: %9; selection-color: %10; }"
+                   "QLineEdit#buscaDados { padding: 3px 6px; }"
                    "QLineEdit:focus, QPlainTextEdit:focus { border-color: %4; }")
-                   .arg(surface, text, ctrlBorder, mark, rowHover, btnOff, btnOffText,
-                        btnOffBorder, accent, accentText);
+                   .arg(surface, text, ctrlBorder, mark, rowHover, btnOff, btnOffText, btnOffBorder, accent)
+                   .arg(accentText, muted);
 
         css += QStringLiteral(
                    "QTabWidget::pane { border: none; border-top: 1px solid %1; }"
@@ -407,16 +428,18 @@ namespace mdb2sql::tema {
 
         css += QStringLiteral(
                    "QTreeView, QTableView, QListWidget { background: %1; alternate-background-color: %2; border: 1px solid %3; border-radius: 4px; gridline-color: %4; selection-background-color: %5; selection-color: %6; }"
-                   "QTreeView::item { padding: 4px 5px; border-bottom: 1px solid %4; border-right: 1px solid %4; }"
+                   "QTreeView::item { padding: 4px 5px 3px; border-bottom: 1px solid %4; border-right: 1px solid %4; }"
                    "QListWidget::item { padding: 3px 10px; }"
                    "QTreeView::item:selected, QTableView::item:selected, QListWidget::item:selected { background: %5; color: %6; }"
-                   "QTableView::item { padding: 0 5px; }"
+                   "QTableView::item { padding: 0 %9px; }"
                    "QHeaderView { background: %1; border: none; }" // nothing after the last column (owner rule)
                    "QAbstractScrollArea::corner { background: transparent; border: none; }"
-                   "QHeaderView::section { background: %7; color: %8; border: none; border-right: 1px solid %4; border-bottom: 2px solid %3; padding: 3px 8px; font-weight: normal; }"
+                   "QHeaderView::section { background: %7; color: %8; border: none; border-right: 1px solid %4; border-bottom: 2px solid %3; padding: 3px 5px; font-weight: normal; }"
+                   "QTreeView QHeaderView::section { padding: 3px 8px; }"
                    "QHeaderView::section:vertical { border-bottom: 1px solid %4; padding: 0 6px; font-size: 9.75pt; }"
                    "QTableCornerButton::section { background: %7; border: none; border-right: 1px solid %4; border-bottom: 2px solid %3; }")
-                   .arg(list, rowAlt, border, line, accent, accentText, surface, text);
+                   .arg(list, rowAlt, border, line, accent, accentText, surface, text)
+                   .arg(paddingCelulaGradeX);
 
         css += QStringLiteral(
                    "QFrame#barraStatus { background: %1; border: 1px solid %2; border-radius: 4px; }"
@@ -438,12 +461,12 @@ namespace mdb2sql::tema {
                    "QPushButton[destaque=\"true\"] { border-color: %1; }"
                    "QPushButton[destaque=\"true\"]:hover { border-color: %2; }"
                    "QPushButton[destaque=\"true\"]:disabled { background: %3; color: %4; border-color: %3; }"
-                   "QLabel#rotuloTermos { border: 1px solid %5; border-radius: 4px; padding: 0 10px; }"
+                   "QLabel#rotuloTermos { qproperty-indent: 0; border: 1px solid %5; border-radius: 4px; padding: 0 10px; }"
                    "QLabel[dica=\"true\"] { color: %6; }"
-                   "QToolButton#botaoAjudaTermos { color: %7; border: 1px solid %7; border-radius: 9px; background: transparent; padding: 0; }"
-                   "QToolButton#botaoAjudaTermos:hover, QToolButton#botaoAjudaTermos:focus { color: %8; border-color: %8; }")
+                   "QToolButton#botaoAjudaTermos { color: %6; border: 1px solid %6; border-radius: 9px; background: transparent; padding: 0; }"
+                   "QToolButton#botaoAjudaTermos:hover, QToolButton#botaoAjudaTermos:focus { color: %7; border-color: %7; }")
                    .arg(accent, accentText, QString::fromLatin1(c.accentOff), QString::fromLatin1(c.accentTextOff), ctrlBorder,
-                        QString::fromLatin1(c.hint), muted, mark);
+                        QString::fromLatin1(c.hint), mark);
 
         css += QStringLiteral(
                    "QSplitter::handle { background: transparent; }"
@@ -453,10 +476,10 @@ namespace mdb2sql::tema {
                    "QSplitter#divisorResultadoTermos::handle { background: %1; }"
                    "QSplitter#divisorResultadoTermos > QListWidget, QSplitter#divisorResultadoTermos > QTableView { border: none; border-radius: 0; }"
                    "QFrame#linhaTenue { background: %1; border: none; }"
-                   "QFrame#tabelaAjuda { background: %3; border: 1px solid %4; }"
-                   "QFrame#tabelaAjuda QLabel { border-bottom: 1px solid %1; padding: 3px 10px; }"
+                   "QFrame#tabelaAjuda { background: %3; border: 1px solid %6; border-radius: 4px; }"
+                   "QFrame#tabelaAjuda QLabel { qproperty-indent: 0; border-bottom: 1px solid %1; padding: 3px 10px; }"
                    "QFrame#tabelaAjuda QLabel[faixa=\"true\"] { background: %5; }")
-                   .arg(line, mark, list, ctrlBorder, rowAlt);
+                   .arg(line, mark, list, ctrlBorder, rowAlt, border);
 
         app.setStyleSheet(css);
         return escuro;

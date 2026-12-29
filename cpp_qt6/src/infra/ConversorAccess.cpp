@@ -1,6 +1,7 @@
 #include "infra/ConversorAccess.h"
 
 #include "infra/ConversorAccessOdbc.h"
+#include "infra/ClausulasSql.h"
 #include "infra/Exportador.h"
 #include "infra/GravadorSqlite.h"
 
@@ -450,7 +451,7 @@ namespace mdb2sql {
             QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connName);
             db.setDatabaseName(stagingSqlite);
             if (!db.open()) {
-                res.erro = db.lastError().text();
+                res.erro = textoDoErro(db.lastError());
                 db = QSqlDatabase();
                 QSqlDatabase::removeDatabase(connName);
                 QFile::remove(stagingSqlite);
@@ -462,7 +463,7 @@ namespace mdb2sql {
                 pragma.exec(QStringLiteral("PRAGMA journal_mode = MEMORY"));
             }
             if (!db.transaction()) {
-                res.erro = db.lastError().text();
+                res.erro = textoDoErro(db.lastError());
                 db.close();
                 db = QSqlDatabase();
                 QSqlDatabase::removeDatabase(connName);
@@ -550,7 +551,7 @@ namespace mdb2sql {
 
             if (sucesso) {
                 if (!db.commit()) {
-                    res.erro = db.lastError().text();
+                    res.erro = textoDoErro(db.lastError());
                     sucesso = false;
                 }
             } else {

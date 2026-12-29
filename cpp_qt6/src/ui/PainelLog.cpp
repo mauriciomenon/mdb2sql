@@ -1,14 +1,15 @@
 #include "ui/PainelLog.h"
 
+#include "ui/BotaoAngulo.h"
 #include "ui/Tema.h"
 
 #include <QApplication>
 #include <QClipboard>
-#include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QTextDocument>
 #include <QTime>
 #include <QVBoxLayout>
 
@@ -20,17 +21,25 @@ namespace mdb2sql {
 
     PainelLog::PainelLog(QWidget* pai) : QWidget(pai) {
         auto* raiz = new QVBoxLayout(this);
-        raiz->setContentsMargins(tema::margemLateral, tema::espacoCurto, tema::margemLateral,
-                                 tema::espacoCurto);
-        raiz->setSpacing(tema::espacoCurto);
+        raiz->setContentsMargins(tema::margemLateral, tema::espacoCurto, tema::margemLateral, 0);
+        raiz->setSpacing(tema::espacoMinimo);
 
         auto* cabecalho = new QHBoxLayout;
         cabecalho->setSpacing(tema::espacoGrupo);
+        auto* seta = new BotaoAngulo(QStringLiteral("Recolher o log"));
+        seta->setObjectName(QStringLiteral("botaoRecolherLog"));
+        seta->setChecked(true);
+        connect(seta, &QToolButton::clicked, this, [this, seta] {
+            seta->setChecked(true);
+            emit recolher();
+        });
         auto* titulo = new QLabel(QStringLiteral("Log"));
+        titulo->setForegroundRole(QPalette::PlaceholderText);
         botaoCopiar_ = new QPushButton(QStringLiteral("Copiar tudo"));
         botaoCopiar_->setObjectName(QStringLiteral("botaoCopiarLog"));
         botaoLimpar_ = new QPushButton(QStringLiteral("Limpar"));
         botaoLimpar_->setObjectName(QStringLiteral("botaoLimparLog"));
+        cabecalho->addWidget(seta);
         cabecalho->addWidget(titulo);
         cabecalho->addStretch(1);
         cabecalho->addWidget(botaoCopiar_);
@@ -40,9 +49,9 @@ namespace mdb2sql {
         areaTexto_->setObjectName(QStringLiteral("textoLogSessao"));
         areaTexto_->setAccessibleName(QStringLiteral("Log da sessão"));
         areaTexto_->setReadOnly(true);
-        areaTexto_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        areaTexto_->document()->setDocumentMargin(0);
+        areaTexto_->setLineWrapMode(QPlainTextEdit::NoWrap);
         areaTexto_->setMaximumBlockCount(maxBlocosLog);
-        areaTexto_->setMaximumHeight(tema::alturaPainelLog);
 
         raiz->addLayout(cabecalho);
         raiz->addWidget(areaTexto_, 1);
@@ -53,7 +62,8 @@ namespace mdb2sql {
 
     void PainelLog::registrar(const QString& nivel, const QString& mensagem) {
         const QString hora = QTime::currentTime().toString(QStringLiteral("HH:mm:ss"));
-        areaTexto_->appendPlainText(QStringLiteral("[%1] %2: %3").arg(hora, nivel, mensagem));
+        const QString marca = nivel == QLatin1StringView("INFO") ? QString() : nivel + QStringLiteral(": ");
+        areaTexto_->appendPlainText(hora + QStringLiteral("  ") + marca + mensagem);
     }
 
     void PainelLog::copiarTudo() const {

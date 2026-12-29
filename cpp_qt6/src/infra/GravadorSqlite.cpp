@@ -1,6 +1,7 @@
 #include "infra/GravadorSqlite.h"
 
 #include "dominio/Formatacao.h"
+#include "infra/ClausulasSql.h"
 
 #include <QRegularExpression>
 #include <QSet>
@@ -23,12 +24,6 @@ namespace mdb2sql {
         // Unique per run: the source may have a table with any fixed name.
         const QString kTabelaTroca =
             QStringLiteral("mdb2sql_troca_") + QUuid::createUuid().toString(QUuid::Id128);
-
-        int escalaDecimal(const QString& tipo) {
-            static const QRegularExpression re(QStringLiteral(R"(^DECIMAL\(\d+,(\d+)\)$)"));
-            const QRegularExpressionMatch m = re.match(tipo);
-            return m.hasMatch() ? m.captured(1).toInt() : -1;
-        }
 
         int digitosSignificativos(const QString& numero) {
             QString digitos;
@@ -94,7 +89,7 @@ namespace mdb2sql {
         }
         if (ehTipoInteiroSqlite(t) || ehTipoRealSqlite(t) || ehTipoBooleanoSqlite(t) ||
             t == QLatin1StringView("BLOB") || t == QLatin1StringView("DATE") ||
-            t == QLatin1StringView("TIME") || escalaDecimal(t) >= 0) {
+            t == QLatin1StringView("TIME") || casasDecimais(t) >= 0) {
             return t;
         }
         if (t.startsWith(QLatin1StringView("TIMESTAMP")) || t == QLatin1StringView("DATETIME")) {
@@ -116,7 +111,7 @@ namespace mdb2sql {
           inteiros_(inteiros),
           registroDaColuna_(colunas_.size(), -1) {
         for (const ColunaGravada& c : colunas_) {
-            escalas_.append(escalaDecimal(c.tipo));
+            escalas_.append(casasDecimais(c.tipo));
             inteiras_.append(ehTipoInteiroSqlite(c.tipo));
         }
     }
@@ -124,7 +119,7 @@ namespace mdb2sql {
     bool GravadorSqlite::executar(const QString& sql) {
         QSqlQuery q(db_);
         if (!q.exec(sql)) {
-            erro_ = QStringLiteral("%1: %2").arg(tabela_, q.lastError().text());
+            erro_ = QStringLiteral("%1: %2").arg(tabela_, textoDoErro(q.lastError()));
             return false;
         }
         return true;
@@ -149,7 +144,7 @@ namespace mdb2sql {
         if (!insercao_.prepare(QStringLiteral("INSERT INTO %1 VALUES (%2)")
                                    .arg(citarIdentificadorSql(tabela_),
                                         marcadores.join(QStringLiteral(", "))))) {
-            erro_ = QStringLiteral("%1: %2").arg(tabela_, insercao_.lastError().text());
+            erro_ = QStringLiteral("%1: %2").arg(tabela_, textoDoErro(insercao_.lastError()));
             return false;
         }
         return true;
@@ -249,7 +244,7 @@ namespace mdb2sql {
             insercao_.bindValue(static_cast<int>(c), v);
         }
         if (!insercao_.exec()) {
-            erro_ = QStringLiteral("%1: %2").arg(tabela_, insercao_.lastError().text());
+            erro_ = QStringLiteral("%1: %2").arg(tabela_, textoDoErro(insercao_.lastError()));
             return false;
         }
         return true;

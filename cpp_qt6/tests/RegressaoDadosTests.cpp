@@ -58,6 +58,41 @@ private slots:
         QVERIFY(dir_->isValid());
     }
 
+    // DECIMAL(10,2) and BOOLEAN of a SQLite file read as in the other versions: grid, search box, value filter, SQL, CSV.
+    void decimalEBooleanoDoSqliteSeguemOTipoDeclarado() {
+        const QString origem = dir_->filePath(QStringLiteral("tipos.sqlite"));
+        criarBancoSql(origem, {QStringLiteral("CREATE TABLE t (v DECIMAL(10,2), b BOOLEAN, n INTEGER)"),
+                               QStringLiteral("INSERT INTO t VALUES (1.5, 1, 1), (5, 0, 2), (-0.25, 1, 3), (1.239, 0, 4), (NULL, NULL, 5)")});
+        CatalogoSqlite motor;
+        QVERIFY(motor.abrir(origem));
+        const auto coluna = [](const std::optional<PaginaDados>& pagina, int c) {
+            QStringList valores;
+            for (const QVariantList& linha : pagina.value_or(PaginaDados{}).linhas) {
+                valores.append(linha.value(c).toString());
+            }
+            return valores;
+        };
+        const QStringList decimais{QStringLiteral("1.50"), QStringLiteral("5.00"), QStringLiteral("-0.25"), QStringLiteral("1.239"), QString()};
+        const QStringList booleanos{QStringLiteral("true"), QStringLiteral("false"), QStringLiteral("true"), QStringLiteral("false"), QString()};
+        ConsultaPagina consulta;
+        consulta.tabela = QStringLiteral("t");
+        QCOMPARE(coluna(motor.paginaTabela(consulta), 0), decimais);
+        QCOMPARE(coluna(motor.paginaTabela(consulta), 1), booleanos);
+
+        const auto sql = motor.executarSqlSomenteLeitura(QStringLiteral("SELECT v, b, n + 1 AS n FROM t"), 10);
+        QCOMPARE(coluna(sql, 0), decimais);
+        QCOMPARE(coluna(sql, 1), booleanos);
+        QCOMPARE(sql->ehNumerica, (QList<bool>{true, false, true}));
+
+        for (const auto& [busca, linhas] : {std::pair{QStringLiteral("1.50"), 1}, {QStringLiteral("5.00"), 1}, {QStringLiteral("true"), 2}}) {
+            consulta.busca = busca;
+            QCOMPARE(coluna(motor.paginaTabela(consulta), 2).size(), linhas);
+        }
+        consulta.busca.clear();
+        consulta.filtros = {{QStringLiteral("v"), QStringLiteral("5.00"), {}, false}, {QStringLiteral("b"), false, {}, false}};
+        QCOMPARE(coluna(motor.paginaTabela(consulta), 2), QStringList{QStringLiteral("2")});
+    }
+
     // SQLite does not enforce DECIMAL(10,2): a value with more digits must stay whole in the DuckDB export.
     void exportarDuckDbNaoArredondaDecimalDeclarado() {
         const QString origem = arquivo("origem.sqlite");

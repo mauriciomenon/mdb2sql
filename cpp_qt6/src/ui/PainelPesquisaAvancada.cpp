@@ -508,7 +508,7 @@ namespace mdb2sql {
         areaRolagem->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         auto* conteudo = new QWidget;
         auto* raiz = new QVBoxLayout(conteudo);
-        raiz->setContentsMargins(0, tema::espacoGrupo, 0, 0);
+        raiz->setContentsMargins(0, tema::respiroTopoTermos, 0, 0);
         raiz->setSpacing(tema::espacoCurto);
 
         // Two buttons in one frame, exactly one pressed.
@@ -745,6 +745,7 @@ namespace mdb2sql {
         for (int i = 0; i < divisorVertical_->count(); ++i) {
             divisorVertical_->setStretchFactor(i, 1);
         }
+        connect(divisorVertical_, &QSplitter::splitterMoved, this, [this] { caixasArrastadas_ = true; });
         raiz->addWidget(divisorVertical_, 1);
         areaRolagem->setWidget(conteudo);
         raizExterna->addWidget(areaRolagem, 1);
@@ -807,6 +808,35 @@ namespace mdb2sql {
 
         atualizarContagemTermos();
         atualizarEstadoBotoes();
+    }
+
+    void PainelPesquisaAvancada::resizeEvent(QResizeEvent* evento) {
+        QWidget::resizeEvent(evento);
+        igualarCaixas();
+    }
+
+    void PainelPesquisaAvancada::showEvent(QShowEvent* evento) {
+        QWidget::showEvent(evento);
+        igualarCaixas();
+    }
+
+    // The three boxes share the height in equal parts until the user drags a divider.
+    void PainelPesquisaAvancada::igualarCaixas() {
+        if (caixasArrastadas_) {
+            return;
+        }
+        const std::array<const QWidget*, 3> caixas{caixaTermos_, divisorResultado_, caixaNaoEncontrados_};
+        QList<int> alturas;
+        int livre = 0;
+        for (int i = 0; i < divisorVertical_->count(); ++i) {
+            const int altura = caixas.at(static_cast<std::size_t>(i))->height();
+            livre += altura;
+            alturas.append(divisorVertical_->widget(i)->height() - altura);
+        }
+        for (int& altura : alturas) {
+            altura += livre / divisorVertical_->count();
+        }
+        divisorVertical_->setSizes(alturas);
     }
 
     OpcoesTermos PainelPesquisaAvancada::lerOpcoesAtuais() const {

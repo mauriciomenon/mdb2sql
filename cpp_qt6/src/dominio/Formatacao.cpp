@@ -1,6 +1,7 @@
 #include "dominio/Formatacao.h"
 
 #include <QLocale>
+#include <QRegularExpression>
 #include <QSet>
 
 #include <algorithm>
@@ -54,6 +55,13 @@ namespace mdb2sql {
             }
         }
         return false;
+    }
+
+    int casasDecimais(const QString& tipoDeclarado) {
+        static const QRegularExpression re(QStringLiteral(R"(^\s*(?:DECIMAL|NUMERIC)\s*\(\s*\d{1,2}\s*,\s*(\d{1,2})\s*\)\s*$)"),
+                                           QRegularExpression::CaseInsensitiveOption);
+        const QRegularExpressionMatch m = re.match(tipoDeclarado);
+        return m.hasMatch() ? m.captured(1).toInt() : -1;
     }
 
     QString formatarEscalar(const QVariant& valor) {

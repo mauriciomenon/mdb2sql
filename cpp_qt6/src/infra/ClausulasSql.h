@@ -7,6 +7,8 @@
 #include <QString>
 #include <QVariantList>
 
+class QSqlError;
+
 namespace mdb2sql {
 
     enum class FormatoArquivoBanco {
@@ -35,5 +37,8 @@ namespace mdb2sql {
 
     // Strips DuckDB "<Kind> Error: " prefix and "LINE 1: ..." pointer for status bar parity.
     [[nodiscard]] QString resumirErroMotor(const QString& mensagem);
+
+    // What SQLite said, without the "Unable to execute statement" the Qt driver adds to it.
+    [[nodiscard]] QString textoDoErro(const QSqlError& erro);
 
 } // namespace mdb2sql

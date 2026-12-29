@@ -1,6 +1,7 @@
 #include "infra/ConversorAccessOdbc.h"
 
 #include "dominio/Formatacao.h"
+#include "infra/ClausulasSql.h"
 #include "infra/Exportador.h"
 #include "infra/GravadorSqlite.h"
 
@@ -519,7 +520,7 @@ namespace mdb2sql {
             QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connName);
             db.setDatabaseName(stagingSqlite);
             if (!db.open()) {
-                res.erro = db.lastError().text();
+                res.erro = textoDoErro(db.lastError());
                 sucesso = false;
             } else {
                 {
@@ -530,7 +531,7 @@ namespace mdb2sql {
                     pragma.exec(QStringLiteral("PRAGMA cache_size = -64000"));
                 }
                 if (!db.transaction()) {
-                    res.erro = db.lastError().text();
+                    res.erro = textoDoErro(db.lastError());
                     sucesso = false;
                 }
 
@@ -628,7 +629,7 @@ namespace mdb2sql {
 
                 if (sucesso) {
                     if (!db.commit()) {
-                        res.erro = db.lastError().text();
+                        res.erro = textoDoErro(db.lastError());
                         sucesso = false;
                     }
                 } else {

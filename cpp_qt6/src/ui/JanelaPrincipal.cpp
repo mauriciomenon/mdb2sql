@@ -2,6 +2,7 @@
 
 #include "dominio/Formatacao.h"
 #include "infra/Exportador.h"
+#include "ui/BotaoAngulo.h"
 #include "ui/Caixas.h"
 #include "ui/DicaTexto.h"
 #include "ui/LayoutFluxo.h"
@@ -23,7 +24,6 @@
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QFontDatabase>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -205,20 +205,6 @@ namespace mdb2sql {
             }
         };
 
-        // Shows and hides the Log: "^" while it is hidden, "v" while it is open.
-        class BotaoLog final : public QToolButton {
-        public:
-            using QToolButton::QToolButton;
-
-        protected:
-            void paintEvent(QPaintEvent* evento) override {
-                QToolButton::paintEvent(evento);
-                QPainter p(this);
-                tema::desenharAngulo(p, QRectF(rect()).center(), palette().color(QPalette::ButtonText),
-                                     !isChecked(), 5.0);
-            }
-        };
-
     } // namespace
 
     JanelaPrincipal::JanelaPrincipal(bool temaEscuroInicial, QWidget* pai)
@@ -236,7 +222,7 @@ namespace mdb2sql {
         auto* faixaTopo = new QFrame;
         faixaTopo->setObjectName(QStringLiteral("barraTopo"));
         auto* barraTopo = new QHBoxLayout(faixaTopo);
-        barraTopo->setContentsMargins(tema::margemLateral, 9, tema::margemLateral, 8);
+        barraTopo->setContentsMargins(tema::margemLateral, 10, tema::margemLateral, tema::espacoGrupo);
         barraTopo->setSpacing(tema::espacoGrupo);
         caminho_ = new CampoCaminho;
         caminho_->setObjectName(QStringLiteral("campoCaminho"));
@@ -272,8 +258,7 @@ namespace mdb2sql {
 
         auto* areaPrincipal = new QWidget;
         auto* layoutArea = new QVBoxLayout(areaPrincipal);
-        layoutArea->setContentsMargins(tema::margemLateral, tema::espacoGrupo, tema::margemLateral,
-                                       0);
+        layoutArea->setContentsMargins(tema::margemLateral, tema::espacoCurto, tema::margemLateral, 0);
         layoutArea->setSpacing(0);
 
         auto* divisor = divisorLista_ = new QSplitter;
@@ -312,14 +297,9 @@ namespace mdb2sql {
         auto* layoutStatus = new QHBoxLayout(caixaStatus);
         layoutStatus->setContentsMargins(tema::paddingStatusEsq, tema::paddingStatusY,
                                          tema::paddingStatusDir, tema::paddingStatusY);
-        layoutStatus->setSpacing(tema::espacoCurto);
-        botaoLogStatus_ = new BotaoLog;
+        layoutStatus->setSpacing(tema::espacoStatus);
+        botaoLogStatus_ = new BotaoAngulo(QStringLiteral("Mostrar ou ocultar log"));
         botaoLogStatus_->setObjectName(QStringLiteral("botaoLogStatus"));
-        botaoLogStatus_->setAccessibleName(QStringLiteral("Mostrar ou ocultar log"));
-        botaoLogStatus_->setToolTip(QStringLiteral("Mostrar ou ocultar log"));
-        botaoLogStatus_->setCheckable(true);
-        botaoLogStatus_->setChecked(false);
-        botaoLogStatus_->setFixedSize(tema::tamanhoBotaoLogStatus, tema::tamanhoBotaoLogStatus);
         mensagemStatus_ = new RotuloElidido(QStringLiteral("Nenhum banco aberto"));
         mensagemStatus_->setObjectName(QStringLiteral("mensagemStatus"));
         rotuloMotorStatus_ = new QLabel;
@@ -351,6 +331,7 @@ namespace mdb2sql {
         atualizarDicaFiltro();
         atualizarControlesPaginacao();
         atualizarAcoesExportacao();
+        listaTabelas_->setFocus();
     }
 
     void JanelaPrincipal::montarMenus() {
@@ -540,8 +521,8 @@ namespace mdb2sql {
         auto* painel = new QWidget;
         painel->setMinimumWidth(tema::larguraMinPainelTabelas);
         auto* layout = new QVBoxLayout(painel);
-        layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(tema::espacoGrupo);
+        layout->setContentsMargins(0, tema::espacoGrupo - tema::espacoCurto, 0, 0);
+        layout->setSpacing(tema::espacoCurto);
 
         filtroTabelas_ = new QLineEdit;
         filtroTabelas_->setObjectName(QStringLiteral("filtroTabelas"));
@@ -618,6 +599,7 @@ namespace mdb2sql {
         seletorLinhas_->setObjectName(QStringLiteral("seletorLinhas"));
         seletorLinhas_->setAccessibleName(QStringLiteral("Linhas por página"));
         seletorLinhas_->setFixedHeight(tema::alturaControle);
+        seletorLinhas_->setMinimumWidth(tema::larguraMinSeletorLinhas);
         for (const int n : kOpcoesTamanhoPagina) {
             seletorLinhas_->addItem(QString::number(n), n);
         }
@@ -692,9 +674,9 @@ namespace mdb2sql {
         gradeSchema_->setAccessibleName(QStringLiteral("Estrutura da tabela"));
         gradeSchema_->setModel(modeloSchema_);
         configurarGradePadrao(gradeSchema_);
-        gradeSchema_->setStyleSheet(QStringLiteral(
-            "QTableView::item { padding: 0 11px; }"
-            "QHeaderView::section { padding: 3px 14px; }"));
+        gradeSchema_->setStyleSheet(QStringLiteral("QTableView::item { padding: 0 %1px; }"
+                                                   "QHeaderView::section:horizontal { padding: 3px 11px; }")
+                                        .arg(tema::paddingCelulaSchemaX));
         layout->addWidget(gradeSchema_, 1);
         return aba;
     }
@@ -708,10 +690,9 @@ namespace mdb2sql {
         editorSql_ = new QPlainTextEdit;
         editorSql_->setObjectName(QStringLiteral("editorSql"));
         editorSql_->setAccessibleName(QStringLiteral("Editor de consulta SQL"));
-        editorSql_->setPlaceholderText(
-            QStringLiteral("SELECT * FROM tabela LIMIT 100   (somente leitura; Ctrl+Enter executa)"));
-        editorSql_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-        editorSql_->setMaximumHeight(150);
+        editorSql_->setPlaceholderText(QStringLiteral("SELECT * FROM ..."));
+        editorSql_->setToolTip(QStringLiteral("Somente leitura; Ctrl+Enter executa"));
+        editorSql_->setFixedHeight(tema::alturaEditorSql);
 
         auto* barraSql = new QHBoxLayout;
         barraSql->setSpacing(tema::espacoGrupo);
@@ -749,6 +730,7 @@ namespace mdb2sql {
         connect(botaoCancelar_, &QToolButton::clicked, this, &JanelaPrincipal::cancelarTrabalho);
         connect(botaoLogStatus_, &QToolButton::toggled, this,
                 &JanelaPrincipal::definirVisibilidadeLog);
+        connect(painelLog_, &PainelLog::recolher, this, [this] { definirVisibilidadeLog(false); });
         connect(caminho_, &QLineEdit::returnPressed, this,
                 [this] { abrirBanco(caminho_->text().trimmed()); });
 
@@ -959,8 +941,9 @@ namespace mdb2sql {
         aberturaEmAndamento_ = true;
         caminho_->setText(QDir::toNativeSeparators(caminho));
         atualizarAcoesExportacao();
-        mensagemStatus_->setText(QStringLiteral("Abrindo %1...").arg(caminho));
-        painelLog_->registrar(QStringLiteral("INFO"), QStringLiteral("Abrindo %1").arg(caminho));
+        const QString texto = QStringLiteral("Abrindo: %1").arg(QFileInfo(caminho).fileName());
+        mensagemStatus_->setText(texto);
+        painelLog_->registrar(QStringLiteral("INFO"), texto);
         controlador_.abrirBanco(caminho);
     }
 
@@ -1385,14 +1368,12 @@ namespace mdb2sql {
     void JanelaPrincipal::aoMotorAberto(const QString& descricaoMotor) {
         if (descricaoMotor.isEmpty()) {
             rotuloMotorStatus_->clear();
-        } else if (conversaoNaoSalva_) {
-            rotuloMotorStatus_->setText(
-                QStringLiteral("Aberto via %1, convertido para SQLite").arg(descricaoMotor));
-        } else {
-            rotuloMotorStatus_->setText(QStringLiteral("Aberto via %1").arg(descricaoMotor));
+            return;
         }
-        painelLog_->registrar(QStringLiteral("INFO"),
-                              QStringLiteral("Motor ativo: %1").arg(descricaoMotor));
+        const QString texto = QStringLiteral("Aberto via %1").arg(descricaoMotor) +
+                              (conversaoNaoSalva_ ? QStringLiteral(", convertido para SQLite") : QString());
+        rotuloMotorStatus_->setText(texto);
+        painelLog_->registrar(QStringLiteral("INFO"), texto);
     }
 
     void JanelaPrincipal::aoBancoAberto(const QString& caminho,
@@ -1435,9 +1416,7 @@ namespace mdb2sql {
             QStringLiteral("Aberto: %1 (%2 tabelas, contando linhas...)")
                 .arg(nomeArq)
                 .arg(entradas.size()));
-        painelLog_->registrar(
-            QStringLiteral("INFO"),
-            QStringLiteral("Aberto %1 (%2 tabelas)").arg(caminho).arg(entradas.size()));
+        painelLog_->registrar(QStringLiteral("INFO"), textoBancoAberto(caminho, static_cast<int>(entradas.size())));
         if (modeloTabelas_->entradaPorNome(tabelaAnterior)) {
             abrirTabela(tabelaAnterior);
             filtrosAtivos_ = filtrosAnteriores;
@@ -1548,7 +1527,7 @@ namespace mdb2sql {
 
         const qint64 n = pagina.linhas.size();
         if (n == 0) {
-            rodapeDados_->setText(QStringLiteral("%1: 0 linhas").arg(pagina.tabela));
+            rodapeDados_->setText(QStringLiteral("%1: mostrando 0 de 0 linhas").arg(pagina.tabela));
         } else {
             rodapeDados_->setText(QStringLiteral("%1: linhas %2 a %3 de %4")
                                       .arg(pagina.tabela, formatarNumeroMilhar(deslocamentoAtual_ + 1),
@@ -1777,7 +1756,10 @@ namespace mdb2sql {
         if (escolhida == acaoFiltrar) {
             filtrosAtivos_.removeIf(
                 [&coluna](const FiltroValor& f) { return f.coluna == coluna; });
-            filtrosAtivos_.append({coluna, valorBruto, textoCelula, ehNulo});
+            // Only a text has quotes: ativo = true, valor = 1.50, nome = 'A1'.
+            const bool ehTexto = valorBruto.typeId() == QMetaType::QString && !modeloDados_->pagina().ehNumerica.value(c);
+            const QString rotulo = ehTexto ? QStringLiteral("'%1'").arg(textoCelula) : textoCelula;
+            filtrosAtivos_.append({coluna, valorBruto, rotulo, ehNulo});
             deslocamentoAtual_ = 0;
             atualizarBarraFiltros();
             solicitarPaginaAtual();
@@ -1802,7 +1784,7 @@ namespace mdb2sql {
         for (const FiltroValor& f : filtrosAtivos_) {
             const QString rotulo = f.rotulo.isEmpty() ? f.valor.toString() : f.rotulo;
             partes.append(f.ehNulo ? QStringLiteral("%1 IS NULL").arg(f.coluna)
-                                   : QStringLiteral("%1 = '%2'").arg(f.coluna, rotulo));
+                                   : QStringLiteral("%1 = %2").arg(f.coluna, rotulo));
         }
         textoFiltros_->setText(QStringLiteral("Filtros: %1").arg(partes.join(QStringLiteral("  |  "))));
         barraFiltros_->setVisible(true);
