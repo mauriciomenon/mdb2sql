@@ -24,6 +24,7 @@ Fixes:
 - Python: in Advanced Search, Cancel also stops the last step, and "Only marked rows" no longer shows "2 of 1".
 - Zig: a failed save of a converted Access file shows the reason given by the system (disk full, file in use).
 - Zig: an export no longer deletes a file of yours named `<target>.part`.
+- Python: `BOOLEAN` values show and copy as `true` and `false`, as in the other versions and in the CSV.
 
 ## 1.5.9 (2026-12-27)
 

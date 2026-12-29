@@ -2,8 +2,13 @@
 # !T: A value with TAB, line break or quote goes inside double quotes, with inner quotes doubled
 
 
+def value_text(value: object) -> str:
+    """O texto de um valor como nas outras versoes e no CSV: true e false em minusculas (o str do Python da True)."""
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
 def tsv_field(value: object) -> str:
-    text = "" if value is None else str(value)
+    text = "" if value is None else value_text(value)
     if any(char in text for char in '\t\n\r"'):
         return '"' + text.replace('"', '""') + '"'
     return text
