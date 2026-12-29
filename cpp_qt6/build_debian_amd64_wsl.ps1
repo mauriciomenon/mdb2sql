@@ -27,24 +27,8 @@ bash cpp_qt6/scripts/build_debian.sh
 wsl.exe -d Debian -e bash -c $linux
 if ($LASTEXITCODE) { Write-Output "build Debian falhou no WSL (codigo $LASTEXITCODE)"; exit $LASTEXITCODE }
 
-# Copia de volta para uma pasta ao lado e confere: cada arquivo tem de ter o mesmo sha256 do arquivo no Linux. O pacote
-# anterior so sai depois da conferencia.
-$final = Join-Path $root 'dist\debian\amd64'
-$dest = "$final.tmp"
+# Copia de volta, conferida; o pacote anterior so sai depois da conferencia.
 $linuxDist = (wsl.exe -d Debian -e bash -c 'printf %s "$HOME/src/mdb2sql-cpp-qt6/cpp_qt6/dist/debian/amd64"').Trim()
-$winDest = (wsl.exe -d Debian -e wslpath -a $dest.Replace('\', '/')).Trim()
-if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
-New-Item -ItemType Directory -Force $dest | Out-Null
-wsl.exe -d Debian -e cp -rL "$linuxDist/." "$winDest/"
-if ($LASTEXITCODE) { Remove-Item -Recurse -Force $dest; Write-Output "copia de $linuxDist falhou (codigo $LASTEXITCODE)"; exit 1 }
-$sums = wsl.exe -d Debian -e bash -c "cd '$linuxDist' && find . -type f -exec sha256sum {} +"
-$bad = 0
-foreach ($line in $sums) {
-    $hash, $rel = ($line -split '\s+', 2)
-    $file = Join-Path $dest ($rel.Trim().TrimStart('.', '/') -replace '/', '\')
-    if ((Get-FileHash $file SHA256).Hash.ToLower() -ne $hash) { Write-Output "  DIFERENTE: $rel"; $bad++ }
-}
-if ($bad) { Remove-Item -Recurse -Force $dest; Write-Output "$bad arquivo(s) diferentes depois da copia"; exit 1 }
-if (Test-Path $final) { Remove-Item -Recurse -Force $final }
-Move-Item $dest $final
-Write-Output "Source: $(git describe --tags --always) -> $final ($(@($sums).Count) arquivos, sha256 conferido)"
+& (Join-Path $PSScriptRoot '..\scripts\copia_dist_do_wsl.ps1') -Origem $linuxDist -Destino (Join-Path $PSScriptRoot 'dist\debian\amd64') -Distro Debian
+if ($LASTEXITCODE) { exit 1 }
+Write-Output "Source: $(git describe --tags --always)"

@@ -1,4 +1,4 @@
-# Gera testdata\mdb2sql_test.mdb (Access 2000, Jet 4), o .mdb pequeno versionado que os testes leem com o mdbtools.
+﻿# Gera testdata\mdb2sql_test.mdb (Access 2000, Jet 4), o .mdb pequeno versionado que os testes leem com o mdbtools.
 # So para refazer o arquivo: precisa do Windows com o "Microsoft Access Database Engine" 64 bits (ACE OLEDB).
 # Os testes (src\access.zig) conferem exatamente estes valores: mudou aqui, muda la.
 # Uso: pwsh -NoProfile -File scripts\make_test_mdb.ps1

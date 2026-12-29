@@ -1,4 +1,4 @@
-# Gera tests\data\sample.mdb, o Access pequeno do teste automatico (cargo test le pelo mdbtools embutido).
+﻿# Gera tests\data\sample.mdb, o Access pequeno do teste automatico (cargo test le pelo mdbtools embutido).
 # Precisa do Access Database Engine 64 bits (OLE DB e ODBC); so roda de novo se o arquivo tiver de mudar
 # (ele fica versionado). Uso: pwsh -NoProfile -File scripts/make_test_mdb.ps1
 $ErrorActionPreference = 'Stop'

@@ -26,19 +26,8 @@ cd python_pyqt6
 wsl.exe -e bash -c $linux
 if ($LASTEXITCODE) { Write-Output "build Debian falhou no WSL (codigo $LASTEXITCODE)"; exit $LASTEXITCODE }
 
+# Copia de volta, conferida; o pacote anterior so sai depois da conferencia.
 $linuxDist = (wsl.exe -e bash -c "printf %s `"`$HOME/$clone/python_pyqt6/dist/debian/amd64`"").Trim()
-$dest = Join-Path $PSScriptRoot 'dist\debian\amd64'
-Remove-Item -Recurse -Force $dest -ErrorAction Ignore
-New-Item -ItemType Directory -Force $dest | Out-Null
-wsl.exe -e cp -r "$linuxDist/." "$winRepo/python_pyqt6/dist/debian/amd64/"
-if ($LASTEXITCODE) { Write-Output "copia de $linuxDist falhou (codigo $LASTEXITCODE)"; exit 1 }
-$sums = wsl.exe -e bash -c "cd '$linuxDist' && sha256sum -- *"
-$bad = 0
-foreach ($line in $sums) {
-    $hash, $file = $line -split '\s+\*?', 2
-    if ((Get-FileHash (Join-Path $dest $file) SHA256).Hash.ToLower() -ne $hash) { Write-Output "  DIFERENTE: $file"; $bad++ }
-}
-if ($bad) { Write-Output "$bad arquivo(s) diferentes depois da copia"; exit 1 }
-"Source: $(git describe --tags --always) -> $dest (sha256 conferido)"
-$sums
-exit 0
+& (Join-Path $PSScriptRoot '..\scripts\copia_dist_do_wsl.ps1') -Origem $linuxDist -Destino (Join-Path $PSScriptRoot 'dist\debian\amd64')
+if ($LASTEXITCODE) { exit 1 }
+Write-Output "Source: $(git describe --tags --always)"
