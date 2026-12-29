@@ -100,6 +100,10 @@ namespace mdb2sql {
         return QLocale(QLocale::Portuguese, QLocale::Brazil).toString(valor);
     }
 
+    QString pluralizar(qint64 n, const QString& singular, const QString& plural) {
+        return QStringLiteral("%1 %2").arg(formatarNumeroMilhar(n), n == 1 ? singular : plural);
+    }
+
     QString citarIdentificadorSql(const QString& identificador) {
         QString texto = identificador;
         texto.replace(QLatin1Char('"'), QStringLiteral("\"\""));

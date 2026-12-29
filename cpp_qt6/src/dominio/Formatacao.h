@@ -30,6 +30,9 @@ namespace mdb2sql {
 
     [[nodiscard]] QString formatarNumeroMilhar(qint64 valor);
 
+    // "1 linha", "2.500 linhas".
+    [[nodiscard]] QString pluralizar(qint64 n, const QString& singular, const QString& plural);
+
     // Quotes a SQL identifier with double quotes, doubling any internal double quote.
     [[nodiscard]] QString citarIdentificadorSql(const QString& identificador);
 

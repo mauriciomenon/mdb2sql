@@ -155,7 +155,15 @@ private slots:
         QCOMPARE(painel.modeloResultado()->rowCount(), 2);
         QCOMPARE(painel.caixaNaoEncontrados()->toPlainText(), QStringLiteral("AUSENTE_1"));
         QVERIFY(btnNoRes->isEnabled());
+        QVERIFY(!btnVoltar->isEnabled()); // one step in Nova pesquisa: nothing to go back to
+
+        // Voltar out of "No resultado" with one step: its text returns to the box and the result stays.
+        btnNoRes->click();
         QVERIFY(btnVoltar->isEnabled());
+        btnVoltar->click();
+        QVERIFY(btnNova->isChecked() && !btnVoltar->isEnabled());
+        QCOMPARE(painel.editorTermos()->toPlainText(), linhas({QStringLiteral("U9A"), QStringLiteral("AUSENTE_1")}));
+        QCOMPARE(painel.modeloResultado()->rowCount(), 2);
 
         // Switch to "No resultado": box clears and Step 1 strip appears at the top of the terms box.
         btnNoRes->click();

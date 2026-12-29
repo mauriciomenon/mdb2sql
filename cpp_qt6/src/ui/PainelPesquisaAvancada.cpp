@@ -48,10 +48,6 @@ namespace mdb2sql {
             return opcoes.contem ? QStringLiteral("Contém") : QStringLiteral("Exato");
         }
 
-        QString pluralizar(qsizetype n, const QString& singular, const QString& plural) {
-            return QStringLiteral("%1 %2").arg(formatarNumeroMilhar(n), n == 1 ? singular : plural);
-        }
-
         struct DecimalNormalizado {
             bool negativo = false;
             QString inteiro;
@@ -959,7 +955,9 @@ namespace mdb2sql {
         const bool podePesquisar = bancoAberto_ && !lista.termosOriginais.isEmpty();
         botaoPesquisar_->setEnabled(podePesquisar);
         emit disponibilidadePesquisaAlterada(podePesquisar);
-        botaoVoltar_->setEnabled(bancoAberto_ && temEtapas);
+        // One step in Nova pesquisa: there is nothing to go back to (the text of the step is already in the box).
+        botaoVoltar_->setEnabled(bancoAberto_ && temEtapas &&
+                                 (etapasAtivas_.size() > 1 || botaoAlvoResultado_->isChecked()));
         botaoLimpar_->setEnabled(!caixaTermos_->toPlainText().isEmpty() || temEtapas || temMarcas);
 
         atualizarControlesDeMarcas();
@@ -1100,18 +1098,16 @@ namespace mdb2sql {
         if (etapasAtivas_.isEmpty()) {
             return;
         }
+        if (etapasAtivas_.size() == 1) { // out of No resultado: the step goes back to the box and its result stays
+            aplicarOpcoesNosControles(etapasAtivas_.first().opcoes);
+            definirAlvoNoResultado(false);
+            caixaTermos_->setPlainText(etapasAtivas_.first().texto);
+            sincronizarBarraEtapas();
+            return;
+        }
         const EtapaPesquisaTermos removida = etapasAtivas_.takeLast();
         aplicarOpcoesNosControles(removida.opcoes);
         caixaTermos_->setPlainText(removida.texto);
-
-        if (etapasAtivas_.isEmpty()) {
-            historico_.clear();
-            limpar();
-            caixaTermos_->setPlainText(removida.texto);
-            aplicarOpcoesNosControles(removida.opcoes);
-            atualizarEstadoBotoes();
-            return;
-        }
 
         definirAlvoNoResultado(true);
         if (!historico_.isEmpty()) {

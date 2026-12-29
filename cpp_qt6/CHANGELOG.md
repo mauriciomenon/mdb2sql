@@ -18,6 +18,8 @@ Changes:
 - Advanced Search: the line over the terms box starts with Exact | Contains, without the "Search terms" label.
 - Help > About shows the same lines as the other versions (build date, full commit, versions of Qt, SQLite, DuckDB and
   mdbtools). The questions have the same text, size and buttons, and the menus the same names.
+- A third click on a column title goes back to the order of the table. The messages of the status bar and of the SQL tab use the
+  words of the other versions; the time of a query is in the Log.
 - F5 keeps the table, the search, the filters and the order. Filtering the table list does not change the open table.
 - The question about the converted Access file appears only on exit.
 
@@ -29,6 +31,8 @@ Fixes:
 - Access Single: 0.1 stays 0.1.
 - Binary cells show, copy and export the same text as in the other versions: readable text as it is, the rest in
   hexadecimal (the grid showed `<BLOB 4 bytes>`).
+- The line under the grid says "found" with a search or a filter, and an empty grid says why, as in the other versions.
+- Advanced Search: Back is off with one step in "New search", and leaving "In results" keeps the result (it was cleared).
 - Exporting over the open file says so in correct Portuguese ("Não é possível", not "Não e possível").
 - A decimal with more than 15 digits is saved to SQLite as a number, as in the other versions (the whole column became text).
 - A `DECIMAL(p,s)` column of a SQLite file shows every decimal (1.2500, not 1.25) and the SQL tab shows `true` and `false`;

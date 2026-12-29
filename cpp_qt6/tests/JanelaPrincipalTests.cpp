@@ -62,6 +62,9 @@ namespace {
             janela.show();
             janela.abrirBanco(caminho);
             QTRY_VERIFY(!trabalhando() && lista()->model()->rowCount() == 3);
+            escolher(tabela);
+        }
+        void escolher(const QString& tabela) {
             for (int i = 0; i < 3; ++i) {
                 const QModelIndex linha = lista()->model()->index(i, 0);
                 if (linha.data().toString() == tabela) {
@@ -405,6 +408,23 @@ private slots:
         QCOMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2"));
     }
 
+    // The line under the grid and the sentence of an empty grid, with the words of the other stacks.
+    void rodapeEAvisoDaGradeVazia() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        auto* busca = cena.janela.findChild<QLineEdit*>(QStringLiteral("buscaDados"));
+        const auto* grade = cena.janela.findChild<QTableView*>(QStringLiteral("gradeDados"));
+        busca->setText(QStringLiteral("yb"));
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linha 1 de 1 encontrada"));
+        busca->setText(QStringLiteral("nada disso"));
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: mostrando 0 de 0 linhas encontradas"));
+        QCOMPARE(grade->property(mdb2sql::tema::propAvisoVazio).toString(), QStringLiteral("Nenhuma linha corresponde."));
+        busca->clear();
+        cena.escolher(QStringLiteral("Ação"));
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("Ação: mostrando 0 de 0 linhas"));
+        QCOMPARE(grade->property(mdb2sql::tema::propAvisoVazio).toString(), QStringLiteral("Esta tabela não tem linhas."));
+    }
+
     // The tip of a cell shows the stored text: "<b>ya</b>" with its tags, never a bold "ya".
     void dicaDaCelulaMostraOTextoGuardado() {
         JanelaAberta cena;
@@ -521,11 +541,23 @@ private slots:
         QTest::qWait(400);
         cena.janela.findChild<QAction*>(QStringLiteral("acaoReabrir"))->trigger();
         QTRY_VERIFY(!cena.trabalhando());
-        QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2"));
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2 encontradas"));
         QTRY_COMPARE(cena.primeiroNome(), QStringLiteral("yb"));
         QCOMPARE(cabecalho->sortIndicatorSection(), 1);
         QCOMPARE(cena.lista()->currentIndex().data().toString(), QStringLiteral("zeta"));
         QCOMPARE(cena.janela.findChild<QLineEdit*>(QStringLiteral("buscaDados"))->text(), QStringLiteral("y"));
+    }
+
+    // Clicks on a title: ascending, descending, the order of the table again.
+    void terceiroCliqueVoltaAOrdemDaTabela() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        auto* cabecalho = cena.janela.findChild<QTableView*>(QStringLiteral("gradeDados"))->horizontalHeader();
+        for (const char* primeiro : {"ya", "yb", "ya"}) {
+            emit cabecalho->sectionClicked(1);
+            QTRY_COMPARE(cena.primeiroNome(), QString::fromLatin1(primeiro));
+        }
+        QTRY_VERIFY(!cabecalho->isSortIndicatorShown());
     }
 
     // A failed open keeps the previous table on screen; the long message never widens the window.

@@ -296,6 +296,27 @@ namespace mdb2sql::tema {
         bool escuro_ = false;
     };
 
+    inline constexpr int margemAvisoVazio = 16;
+    inline constexpr const char* propAvisoVazio = "avisoVazio";
+
+    // The Data grid: with no rows it shows the sentence of propAvisoVazio in their place, as the other stacks.
+    class GradeDados final : public QTableView {
+    public:
+        using QTableView::QTableView;
+
+    protected:
+        void paintEvent(QPaintEvent* evento) override {
+            QTableView::paintEvent(evento);
+            if (model()->rowCount() > 0 || model()->columnCount() == 0) {
+                return;
+            }
+            QPainter p(viewport());
+            p.setPen(QColor(QLatin1StringView(cores(palette().color(QPalette::Window).lightness() < 128).muted)));
+            p.drawText(viewport()->rect().adjusted(margemAvisoVazio, margemAvisoVazio, -margemAvisoVazio, -margemAvisoVazio),
+                       Qt::TextWordWrap, property(propAvisoVazio).toString());
+        }
+    };
+
     // Flat QComboBox with crisp anti-aliased chevron matching Go/Rust/Python (no 3D drop-down box).
     class ComboLimpo final : public QComboBox {
     public:

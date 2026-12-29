@@ -90,7 +90,7 @@ namespace mdb2sql {
         [[nodiscard]] QString pedirDestino(const QString& titulo, const QString& nomeSugerido,
                                            const QString& filtros, const QString& extPadrao = {});
         [[nodiscard]] QString pedirDestinoTermos(const QString& tabela);
-        void iniciarExportacao(const QString& destino, const QString& mensagem);
+        void iniciarExportacao(const QString& destino, const QString& acao = QStringLiteral("Exportando para"));
         void concluirExportacao(const QString& verbo, const QString& destino, bool ok,
                                 const QString& erro);
         // Asks about the integers SQLite cannot hold; true = the save started again with the answer.
@@ -108,7 +108,6 @@ namespace mdb2sql {
         void aoErroBanco(const QString& mensagem);
         void aoContagemAtualizada(const QString& tabela, bool ok, qint64 linhas,
                                   const QString& erro);
-        void aoContagensConcluidas();
         void abrirTabela(const QString& nome);
         void marcarNaLista(const QString& nome); // selects the row without opening the table
         void solicitarPaginaAtual();
@@ -134,6 +133,7 @@ namespace mdb2sql {
         ControladorBanco controlador_;
         QString caminhoAtual_;
         QString destinoEmAndamento_; // name of the file being written
+        QString acaoEmAndamento_;    // "Exportando para" or "Salvando em"
         bool conversaoNaoSalva_ = false;
         bool aberturaEmAndamento_ = false;
         bool exportacaoEmAndamento_ = false;
