@@ -25,6 +25,7 @@ Fixes:
 - Zig: a failed save of a converted Access file shows the reason given by the system (disk full, file in use).
 - Zig: an export no longer deletes a file of yours named `<target>.part`.
 - Python: `BOOLEAN` values show and copy as `true` and `false`, as in the other versions and in the CSV.
+- Python: the chosen table in the list of tables with matches has the highlight of the theme, as in the other versions.
 
 ## 1.5.9 (2026-12-27)
 

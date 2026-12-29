@@ -62,8 +62,8 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # 28/12 (Access 97: o mdbtools quando o driver recusa o arquivo): src +13, testes +25
 # 28/12 (a pergunta dos inteiros que nao cabem no SQLite): src +63, testes +36
 # 28/12 (SQL sem uso fora, Cancelar durante as marcas, o total com So as marcadas, as abas Schema e SQL no lugar das outras): src -12, testes +17
-# 29/12 (true e false em minusculas, a linha embaixo da barra de cima, e esta linha): src +7, testes +12
-MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2 + 14 + 4 + 1 + 14 + 554 + 5 + 19 + 6 + 24 + 11 + 13 + 63 - 12 + 7, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1 + 2 + 13 + 13 + 1 + 21 + 24 + 5 + 6 + 205 + 6 + 1 + 9 + 12 + 27 + 5 + 25 + 36 + 17 + 12}
+# 29/12 (true e false em minusculas, a linha embaixo da barra de cima, o destaque nas tabelas com acerto, e esta linha): src +11, testes +12
+MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2 + 14 + 4 + 1 + 14 + 554 + 5 + 19 + 6 + 24 + 11 + 13 + 63 - 12 + 11, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1 + 2 + 13 + 13 + 1 + 21 + 24 + 5 + 6 + 205 + 6 + 1 + 9 + 12 + 27 + 5 + 25 + 36 + 17 + 12}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 

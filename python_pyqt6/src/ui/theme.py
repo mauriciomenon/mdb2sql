@@ -91,6 +91,8 @@ QTreeView, QTableView, QListView {{ background: {list}; alternate-background-col
 /* dono 17/12: a lista e a grade da Pesquisa Avancada numa moldura so, a borda das caixas de texto, e a linha tenue entre elas */
 ResultArea {{ background: {list}; border: 1px solid {control_border}; border-radius: {radius}px; }} ResultArea::handle {{ background: {border}; }}
 ResultArea > QListView, ResultArea > QTableView {{ border: none; border-radius: 0; }}
+/* as tabelas com acerto: a escolhida no destaque da lista de tabelas (o windows11 a pintava com o traco fino, claro) */
+QListView[found="true"]::item {{ height: 27px; padding: 0 7px; }} QListView[found="true"]::item:selected {{ background: {accent}; color: {accent_text}; }}
 QTreeView::item {{ padding: 4px 4px; border-bottom: 1px solid {line}; border-right: 1px solid {line}; }}
 QTableView::item:selected {{ background: {accent}; color: {accent_text}; }}
 QCheckBox::indicator, QRadioButton::indicator, QTableView::indicator, QListView::indicator {{ width: 13px; height: 13px; }} QTableView::item {{ padding: 0 {cell_x}px; }}

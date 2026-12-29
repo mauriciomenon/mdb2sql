@@ -412,6 +412,7 @@ class TermsTab:
         self._copy_menu_on(self.terms_summary)
         # tabelas com acerto "tabela (n)" (como a busca em todas as tabelas) e a grade da escolhida
         self.terms_found = QListWidget()
+        self.terms_found.setProperty("found", True)
         self.terms_found.setAlternatingRowColors(True)  # listras como as outras listas
         self.terms_found.setMinimumWidth(FOUND_MIN)
         self._t(self.terms_found.setAccessibleName, "search.found_name")
