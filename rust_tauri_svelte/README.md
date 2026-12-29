@@ -1,4 +1,4 @@
-# MDB2SQL (Rust + Tauri + Svelte) 1.5.9
+# MDB2SQL (Rust + Tauri + Svelte) 1.5.10
 
 A program to open Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`, `.sqlite3`, `.db`) and DuckDB (`.duckdb`)
 databases, see tables, schema and data, search, run SQL and export the whole database to SQLite, DuckDB or Excel (one
@@ -12,17 +12,17 @@ Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `rust_tauri_svelte-v1.5.9` (folder `dist\w11\amd64\` of the build; `<commit>` in the names is the first 12
+Release `rust_tauri_svelte-v1.5.10` (folder `dist\w11\amd64\` of the build; `<commit>` in the names is the first 12
 characters of the commit of the build):
 
 | File | For whom |
 | --- | --- |
-| `mdb2sql-1.5.9-<commit>-w11-amd64-rust-tauri-svelte.exe` | **Windows, single executable**: download and double-click. Installs nothing. |
-| `mdb2sql-1.5.9-<commit>-w11-amd64-rust-tauri-svelte.zip` | The same exe, this README and the LICENSE in a folder; extract and run `mdb2sql.exe`. |
-| `mdb2sql-1.5.9-<commit>-w11-amd64-rust-tauri-svelte-installer.exe` | NSIS installer: Start menu shortcut and uninstaller. Does not ask for administrator. |
-| `mdb2sql-1.5.9-<commit>-w11-amd64-rust-tauri-svelte-installer.msi` | MSI installer (WiX), for distribution by policy/GPO. |
+| `mdb2sql-1.5.10-<commit>-w11-amd64-rust-tauri-svelte.exe` | **Windows, single executable**: download and double-click. Installs nothing. |
+| `mdb2sql-1.5.10-<commit>-w11-amd64-rust-tauri-svelte.zip` | The same exe, this README and the LICENSE in a folder; extract and run `mdb2sql.exe`. |
+| `mdb2sql-1.5.10-<commit>-w11-amd64-rust-tauri-svelte-installer.exe` | NSIS installer: Start menu shortcut and uninstaller. Does not ask for administrator. |
+| `mdb2sql-1.5.10-<commit>-w11-amd64-rust-tauri-svelte-installer.msi` | MSI installer (WiX), for distribution by policy/GPO. |
 
-Debian/Ubuntu amd64: release `rust_tauri_svelte-v1.5.9` also includes the `.deb` package and `.zip` folder, built with
+Debian/Ubuntu amd64: release `rust_tauri_svelte-v1.5.10` also includes the `.deb` package and `.zip` folder, built with
 `rust_tauri_svelte\build_debian_amd64_wsl.ps1` (folder `dist/debian/amd64/`).
 
 The Windows exe is not digitally signed: on the first run SmartScreen may warn ("More info" > "Run anyway").
@@ -167,11 +167,12 @@ Rows, Columns, scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQL, 
     schema**, **Database schema** (CSV or Excel), **All tables to CSV (one file per table)** (a folder; one question
     only if some file already exists), **SQL result**, **All-tables search result (Excel)** and **Advanced Search report**.
   - Save as SQLite / DuckDB: every table, with the types. In SQLite dates go as ISO text and the type stays declared in
-    the column (the file reopens with the same types); decimals with more than 15 digits (Access Currency is
-    `DECIMAL(19,4)`) go as a REAL number (declared type `REAL_DECIMAL(p,s)`) when every value of the column fits exactly
-    in a DOUBLE, so in sqlite3 `WHERE price > 20`, `ORDER BY` and `SUM` compare as numbers; if some value only fits
-    exactly as text, the column stays exact text (`TEXT_DECIMAL(p,s)`, which sqlite3 compares as text). A HUGEINT or
-    UBIGINT column stays a number when every value fits in 64 bits; otherwise the whole column goes as exact text. The same holds for the SQLite converted from Access.
+    the column (the file reopens with the same types). A decimal column keeps its declared type (Access Currency is
+    `DECIMAL(19,4)`) and its values go as numbers, so in sqlite3 `WHERE price > 20`, `ORDER BY` and `SUM` compare as
+    numbers; SQLite keeps about 15 digits of each one. The same holds for the SQLite converted from Access. A HUGEINT, UHUGEINT or UBIGINT column goes as `INTEGER` (it reopens as
+    BIGINT) when every value fits in 64 bits; otherwise nothing is written and the app shows the columns and asks **Save
+    the largest value** (the default: 9223372036854775807 or -9223372036854775808 in place of each value that does not
+    fit), **Save as text** (the whole column as exact text) or **Cancel**.
   - Save as Excel (.xlsx): one sheet per table (name without `[ ] : * ? / \`, up to 31 characters, repeats get `~2`);
     a table with more than 1,048,575 rows continues in `<name> (2)`...
   - **Current table to CSV / Excel** (the whole table; with a search or a filter in the Data tab the app asks **Whole
@@ -195,7 +196,7 @@ tabs General, the same as this menu, and Advanced Search, the defaults of the se
 at once. General also has the default **Rows** (100 when nothing is saved) and "Default folder to open databases" with
 Choose...: File > Open starts there (Downloads when empty).
 
-**Help > About mdb2sql menu**, the same in the 4 versions: "MDB2SQL (Rust)", "Version 1.5.9 - commit <hash>",
+**Help > About mdb2sql menu**, the same in the 4 versions: "MDB2SQL (Rust)", "Version 1.5.10 - commit <hash>",
 the runtime line (Rust, Tauri, Svelte, WebView2/WebKitGTK), "Tools: SQLite, DuckDB, mdbtools" with the versions, "ODBC
 driver support, if installed.", author, "License: GPLv2" and the GitHub / GitLab links (the app can only open these two
 addresses).
@@ -210,8 +211,8 @@ cell, `Space` mark the row.
 
 ## What the program saves on the computer
 
-- Windows `%LOCALAPPDATA%\mdb2sql\rust-tauri-svelte-1.5.9\mdbtools\`, Linux
-  `~/.local/share/mdb2sql/rust-tauri-svelte-1.5.9/mdbtools/`: the embedded mdbtools, extracted the first time an Access
+- Windows `%LOCALAPPDATA%\mdb2sql\rust-tauri-svelte-1.5.10\mdbtools\`, Linux
+  `~/.local/share/mdb2sql/rust-tauri-svelte-1.5.10/mdbtools/`: the embedded mdbtools, extracted the first time an Access
   file is read with it (not when the Access ODBC driver reads the file; 3 programs + the GPL and LGPL licenses, less
   than 1 MB). Old versions are deleted by themselves.
 - Windows `%TEMP%\mdb2sql-rust-tauri-svelte\`, Linux `/tmp/mdb2sql-rust-tauri-svelte/` (or `$TMPDIR`): the SQLite converted from

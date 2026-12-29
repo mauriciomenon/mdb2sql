@@ -14,6 +14,7 @@ use backend::converted::{self, Converted};
 use backend::db_manager::{self, ColumnSchema, DBManager, Filter, Found, SqlResult, Step, TablePage, lock};
 use backend::display::DisplayWarning;
 use backend::export::{self, Source, Summary};
+use backend::sqlite_io::Wide;
 use backend::terms::{self, TermHit};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -356,6 +357,8 @@ pub(crate) struct ExportRequest {
     pub(crate) ids: Vec<serde_json::Value>,
     #[serde(default)]
     pub(crate) labels: Vec<String>,
+    // a resposta da pergunta dos inteiros que nao cabem no SQLite ("limit" ou "text"); sem ela a gravacao para e a tela pergunta
+    pub(crate) wide: Option<Wide>,
 }
 
 // marca "exportando" enquanto vive (fechar a janela pergunta antes de sair)
@@ -432,7 +435,7 @@ fn export_work(
             let names = terms::report(&run.conn, &run.tables)?;
             return match format {
                 "csv" => export::export_folder(&run.conn, &names, target, progress),
-                _ => export::write_tables(&run.conn, &names, format, target, progress),
+                _ => export::write_tables(&run.conn, &names, format, request.wide, target, progress),
             };
         }
         _ => {}
@@ -446,7 +449,7 @@ fn export_work(
     };
     let (conn, _exporting) = start_export(state, only.as_deref(), progress)?;
     match request.scope.as_str() {
-        "database" => export::export_database(&conn, format, target, progress),
+        "database" => export::export_database(&conn, format, request.wide, target, progress),
         "table" => {
             let table = table()?;
             let source = if request.filters.is_empty() && request.search.trim().is_empty() {
@@ -762,7 +765,7 @@ mod tests {
     #[test]
     fn about_has_version_build_stack_engines_and_links() {
         let about = about("5.0.0".to_string());
-        assert_eq!(about.version, "1.5.9");
+        assert_eq!(about.version, "1.5.10");
         // secao 18 b: "commit <40 digitos hex>" no build oficial (dono 16/12: sem a data, que fica ao lado do nome), "dev" fora
         // dele (nada de "Build 552")
         let official = about.build.strip_prefix("commit ").is_some_and(|hash| hash.len() == 40 && hash.chars().all(|c| c.is_ascii_hexdigit()));
@@ -818,17 +821,17 @@ mod tests {
         assert!(urls.iter().all(|url| url.starts_with("https://") && !url.contains('*')));
     }
 
-    // padrao item 3: "{arquivo} - mdb2sql 1.5.9 - Rust" com arquivo aberto, "mdb2sql 1.5.9 - Rust" sem; a janela ja nasce
+    // padrao item 3: "{arquivo} - mdb2sql 1.5.10 - Rust" com arquivo aberto, "mdb2sql 1.5.10 - Rust" sem; a janela ja nasce
     // com o titulo sem arquivo (tauri.conf.json), nunca com outro texto antes do setup
     #[test]
     fn window_title_is_short_and_shows_the_version() {
-        assert_eq!(WINDOW_TITLE, "mdb2sql 1.5.9 - Rust");
+        assert_eq!(WINDOW_TITLE, "mdb2sql 1.5.10 - Rust");
         assert_eq!(WINDOW_TITLE, format!("mdb2sql {} - Rust", env!("CARGO_PKG_VERSION")));
-        assert_eq!(window_title(None), "mdb2sql 1.5.9 - Rust");
+        assert_eq!(window_title(None), "mdb2sql 1.5.10 - Rust");
         if cfg!(windows) {
-            assert_eq!(window_title(Some(r"C:\dados\sample.accdb")), "sample.accdb - mdb2sql 1.5.9 - Rust");
+            assert_eq!(window_title(Some(r"C:\dados\sample.accdb")), "sample.accdb - mdb2sql 1.5.10 - Rust");
         }
-        assert_eq!(window_title(Some("/home/u/x y.sqlite")), "x y.sqlite - mdb2sql 1.5.9 - Rust");
+        assert_eq!(window_title(Some("/home/u/x y.sqlite")), "x y.sqlite - mdb2sql 1.5.10 - Rust");
         let conf: serde_json::Value = serde_json::from_str(&std::fs::read_to_string("tauri.conf.json").unwrap()).unwrap();
         assert_eq!(conf["app"]["windows"][0]["title"], WINDOW_TITLE);
     }

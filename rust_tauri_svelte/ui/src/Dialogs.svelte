@@ -98,7 +98,7 @@
        escolhem nada (Voltar, Cancelar) -->
   <dialog
     bind:this={askDialog}
-    class={['ask', question?.exit && 'exit']}
+    class={['ask', question?.exit && 'exit', question?.wide && 'wide']}
     aria-labelledby="ask-title"
     oncancel={(e) => {
       e.preventDefault();
@@ -657,6 +657,13 @@
      da linha */
   dialog.ask.exit p {
     max-width: 538px;
+  }
+
+  /* inteiros que nao cabem no SQLite (dono 28/12): as linhas do texto como vieram; o maior valor de 128 bits e o limite
+     (471 px) cabem numa linha, nos mesmos 538 px */
+  dialog.ask.wide p {
+    max-width: 538px;
+    white-space: pre-line;
   }
 
   dialog.ask .actions {

@@ -61,7 +61,7 @@ export function attachSearch(s) {
     s.termsResult = null;
     s.termsTable = '';
     s.termsPage = null;
-    s.termsWaiting = ''; // a espera da tabela que estava carregando sai junto (omp 09/12)
+    s.termsWaiting = ''; // a espera da tabela que estava carregando sai junto (09/12)
   }
 
   // Limpar (barra de saida da Pesquisa Avancada, secao 21): apaga os termos e o resultado

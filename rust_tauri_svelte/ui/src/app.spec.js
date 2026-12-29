@@ -1145,7 +1145,7 @@ test('each export suggests its name and sends its request', async () => {
   expect(await run('All-tables search result (Excel)...')).toEqual(['C:\\db\\t_busca.xlsx', { scope: 'found', search: 'x', format: 'xlsx', path: 'C:\\out\\t_busca.xlsx' }]);
 });
 
-// PR 32 (bots): Ctrl+Enter na pesquisa da tabela e no filtro da lista nao pesquisa nem filtra; dono 10/12: nem roda o
+// PR 32: Ctrl+Enter na pesquisa da tabela e no filtro da lista nao pesquisa nem filtra; dono 10/12: nem roda o
 // SQL (o Ctrl+Enter so vale na caixa do SQL)
 test('Ctrl+Enter in the table search or the table filter does nothing', async () => {
   await openApp();
@@ -2211,7 +2211,7 @@ test('Fit to window measures a table that arrives after a resize during its load
   await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'BETA', limit: 12 }));
 });
 
-// PR 35 (robos, item A de 16/12 22h3x): ▶ logo depois de um resize em Ajustar a janela, antes da recarga de FIT_DELAY_MS,
+// PR 35 (item A de 16/12 22h3x): ▶ logo depois de um resize em Ajustar a janela, antes da recarga de FIT_DELAY_MS,
 // andava as linhas medidas agora (12) e pulava as linhas 8 a 12: ▶ comeca na linha depois da tela; ◀ termina na linha
 // antes da tela (a grade menor: a pagina que vem e menor), nenhuma linha pulada
 test('Fit to window: Previous and Next right after a resize skip no row', async () => {
@@ -3030,6 +3030,73 @@ test('Save: the folder, the suggested name, the selected type and the format of 
   expect(count('export')).toBe(1);
 });
 
+// dono 28/12: inteiros que nao cabem no SQLite: nada foi gravado e a pergunta mostra cada coluna (5 no maximo) com o valor e
+// o que seria gravado; Enter = o maior valor; a gravacao recomeca com a escolha; Cancelar, Esc e o X: erro na barra
+const wideError = (n) => `[[wide.title]]\n${JSON.stringify(Array.from({ length: n }, (_, i) => ({ column: `T.C${i}`, count: 1, value: '18446744073709551615', limit: '9223372036854775807' })))}`;
+test('integers beyond SQLite: Save asks largest value, text or cancel, and saves again with the choice', async () => {
+  let columns = 1;
+  backend.export = ({ request }) => {
+    if (!request.wide) throw wideError(columns);
+    return { count: 2, sheets: null };
+  };
+  backend.save_dialog = () => ['C:\\out\\x.sqlite', 0];
+  await openApp();
+  const ask = dialog('ask');
+  const text = () => ask.querySelector('p').textContent.split('\n');
+  const save = async () => {
+    await pick('File', 'Save');
+    await waitFor(() => expect(ask.open && document.activeElement).toBe(askButtons()[0]));
+  };
+  const request = { scope: 'database', format: 'sqlite', path: 'C:\\out\\x.sqlite' };
+  await save();
+  expect([ask.querySelector('h2').textContent, ...text()]).toEqual([
+    'Integer beyond the SQLite limit', 'SQLite holds integers of up to 64 bits. 1 value does not fit:', '', 'T.C0', '18446744073709551615\u00a0→\u00a09223372036854775807',
+  ]);
+  expect(askButtons().map((b) => [b.textContent, b.classList.contains('default'), b.style.width])).toEqual(
+    ['Save the largest value', 'Save as text', 'Cancel'].map((label, i) => [label, i === 0, widest(['wide.limit', 'wide.text', 'common.cancel'])]),
+  );
+  expect([dialog('progress').open, last('export').request]).toEqual([false, request]);
+  await fireEvent.click(askButtons()[0]);
+  await waitFor(() => expect(statusText()).toBe('Exported 2 tables to C:\\out\\x.sqlite'));
+  expect(last('export').request).toEqual({ ...request, wide: 'limit' });
+  await save();
+  await fireEvent.click(askButtons()[1]);
+  await waitFor(() => expect(last('export').request).toEqual({ ...request, wide: 'text' }));
+  await waitFor(() => expect(dialog('progress').open).toBe(false));
+  columns = 7;
+  const cancels = [() => fireEvent.click(askButtons()[2]), () => fireEvent(ask, new Event('cancel', { cancelable: true })), () => fireEvent.click(ask.querySelector('.dialog-x'))];
+  for (const cancel of cancels) {
+    await save();
+    expect([text()[0], text().length, text().at(-1)]).toEqual(['SQLite holds integers of up to 64 bits. 7 values do not fit:', 13, 'and 2 more columns']);
+    await cancel();
+    await waitFor(() => expect(statusText()).toBe('Export cancelled: x.sqlite not written'));
+    expect([ask.open, last('export').request, document.querySelector('.statusbar').classList.contains('error')]).toEqual([false, request, true]);
+  }
+  // com o Log aberto a barra continua no erro; o banco aberto e a tabela ficam
+  expect((await logText()).match(/Export cancelled: x\.sqlite not written/g)).toHaveLength(3);
+  expect([statusText(), document.querySelector('.statusbar').classList.contains('error'), names()]).toEqual(['Export cancelled: x.sqlite not written', true, ['ALPHA', 'BETA']]);
+});
+
+// dono 28/12: Cancelar nessa pergunta, quando a gravacao veio da pergunta de sair, nao sai; a pergunta de sair com a gravacao em
+// andamento da lugar a ela (uma por vez)
+test('integers beyond SQLite while exiting: Cancel does not exit, and it replaces the export-running question', async () => {
+  await convertedApp();
+  backend.save_dialog = () => ['C:\\out\\x.sqlite', 0];
+  backend.export = hold('export');
+  const title = (text) => waitFor(() => expect(dialog('ask').querySelector('h2')?.textContent).toBe(text));
+  await key('q', { ctrlKey: true });
+  await title('Database not saved');
+  await fireEvent.click(askButtons()[0]);
+  await waitFor(() => expect(held.export).toHaveLength(1));
+  await key('q', { ctrlKey: true });
+  await title('Export in progress');
+  held.export[0].reject(wideError(1));
+  await title('Integer beyond the SQLite limit');
+  await fireEvent.click(askButtons()[2]);
+  await title('Database not saved');
+  expect([count('exit_app'), count('cancel_export'), count('export')]).toEqual([0, 0, 1]);
+});
+
 // padrao item 22: o Access convertido e salvo (SQLite ou DuckDB) fica lembrado pela chave do arquivo; abrir de novo o
 // mesmo Access sem mudanca abre o salvo (a linha do Log diz o formato que o backend leu); mudou, converte de novo. Excel
 // nao e lembrado. Salvo, sair nao pergunta mais
@@ -3070,7 +3137,7 @@ test('a saved Access conversion is remembered and reopened while neither file ch
   const saves = calls.filter(([c, a]) => c === 'save_setting' && a.key === 'mdb2sql.savedSqlite').length;
   await pick('File', 'Save');
   await waitFor(() => expect(count('discard_converted')).toBe(2));
-  // PR 32 (bots): salvar nao muda como o arquivo aberto foi lido; a barra continua dizendo que foi convertido
+  // PR 32: salvar nao muda como o arquivo aberto foi lido; a barra continua dizendo que foi convertido
   expect([...document.querySelectorAll('footer .source')].at(-1).textContent).toBe('Opened via Access ODBC, converted to SQLite');
   expect(last('export').request).toEqual({ scope: 'database', format: 'xlsx', path: 'C:\\out\\x.xlsx' });
   expect(calls.filter(([c, a]) => c === 'save_setting' && a.key === 'mdb2sql.savedSqlite')).toHaveLength(saves);

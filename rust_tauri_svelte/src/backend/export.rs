@@ -7,7 +7,7 @@
 // an error never leaves a half-written file under the chosen name. progress() returns Err to cancel.
 
 use super::db_manager::{ident, json_text, list_tables, literal, short_f64, value_to_json};
-use super::sqlite_io;
+use super::sqlite_io::{self, Wide};
 use duckdb::Connection;
 use duckdb::types::ValueRef;
 use rust_xlsxwriter::{ExcelDateTime, Format, Workbook, Worksheet, XlsxError};
@@ -328,12 +328,12 @@ fn write_error(path: &Path, e: std::io::Error) -> String {
 }
 
 // NIVEL BASICO: Banco inteiro (Arquivo > Salvar): format = "duckdb", "sqlite" ou "xlsx"
-pub fn export_database(conn: &Connection, format: &str, path: &Path, progress: Progress) -> Result<Summary, String> {
-    write_tables(conn, &list_tables(conn)?, format, path, progress)
+pub fn export_database(conn: &Connection, format: &str, wide: Option<Wide>, path: &Path, progress: Progress) -> Result<Summary, String> {
+    write_tables(conn, &list_tables(conn)?, format, wide, path, progress)
 }
 
-// NIVEL BASICO: Estas tabelas (ou views) da conexao num arquivo: format = "duckdb", "sqlite" ou "xlsx"
-pub fn write_tables(conn: &Connection, tables: &[String], format: &str, path: &Path, progress: Progress) -> Result<Summary, String> {
+// NIVEL BASICO: Estas tabelas (ou views) da conexao num arquivo: format = "duckdb", "sqlite" ou "xlsx"; wide so vale no sqlite
+pub fn write_tables(conn: &Connection, tables: &[String], format: &str, wide: Option<Wide>, path: &Path, progress: Progress) -> Result<Summary, String> {
     let n = tables.len();
     if format == "xlsx" {
         let sources: Vec<Source> = tables.iter().map(|t| Source::Table(t.clone())).collect();
@@ -352,7 +352,7 @@ pub fn write_tables(conn: &Connection, tables: &[String], format: &str, path: &P
             let detached = conn.execute_batch("DETACH mdb2sql_out").map_err(|e| e.to_string());
             copied.and(detached).map(|_| Summary { count: n, sheets: None })
         }
-        "sqlite" => sqlite_io::export(conn, tables, partial, progress).map(|_| Summary { count: n, sheets: None }),
+        "sqlite" => sqlite_io::export(conn, tables, partial, wide, progress).map(|_| Summary { count: n, sheets: None }),
         other => Err(format!("Unknown export format: {other}")),
     })
 }

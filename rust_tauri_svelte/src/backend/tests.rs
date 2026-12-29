@@ -6,7 +6,7 @@ mod tests {
     use crate::backend::db_manager::{DBManager, Filter, Step, lock, search_condition, where_clause};
     use serde_json::json;
     use crate::backend::export::{self, EXCEL_MAX_DATA_ROWS, SheetNamer, Source, Summary};
-    use crate::backend::sqlite_io::duck_type;
+    use crate::backend::sqlite_io::{Wide, duck_type};
     use std::fs::File;
     use std::path::{Path, PathBuf};
     use tempfile::tempdir;
@@ -94,7 +94,7 @@ mod tests {
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let conn = manager.export_connection(&mut ok_progress()).unwrap();
         let file = dir.path().join("points.xlsx");
-        export::write_tables(&conn, &["points".to_string()], "xlsx", &file, &mut ok_progress()).unwrap();
+        export::write_tables(&conn, &["points".to_string()], "xlsx", None, &file, &mut ok_progress()).unwrap();
         let (rows, widths) = xlsx_sheet(&file, 1);
         let header: Vec<&str> = rows[0].iter().map(|c| c.2.as_str()).collect();
         assert_eq!(header, ["id", "name", "ts", "d", "t", "n", "u", "ok", "x"]);
@@ -328,7 +328,7 @@ mod tests {
 
         for (format, label) in [("sqlite", "SQLite"), ("duckdb", "DuckDB")] {
             let out = dir.path().join(format!("out.{format}"));
-            let summary = export::export_database(&conn, format, &out, &mut ok_progress()).unwrap();
+            let summary = export::export_database(&conn, format, None, &out, &mut ok_progress()).unwrap();
             assert_eq!(summary, Summary { count: 2, sheets: None });
             assert!(!dir.path().join(format!("out.{format}.partial")).exists());
 
@@ -351,7 +351,7 @@ mod tests {
         }
         // a exportacao nunca sobrescreve o banco aberto (o comando confere antes); um cancelamento apaga o .partial
         let out = dir.path().join("cancel.duckdb");
-        let err = export::export_database(&conn, "duckdb", &out, &mut |_, _, _| Err("Export cancelled".into()));
+        let err = export::export_database(&conn, "duckdb", None, &out, &mut |_, _, _| Err("Export cancelled".into()));
         assert_eq!(err.unwrap_err(), "Export cancelled");
         assert!(!out.exists() && !dir.path().join("cancel.duckdb.partial").exists());
     }
@@ -383,7 +383,7 @@ mod tests {
             let conn = manager.export_connection(&mut ok_progress()).unwrap();
             for format in ["xlsx", "sqlite"] {
                 let out = folder.join(format!("out {round}.{format}")); // o SQLite da 1a volta e o arquivo da 2a
-                assert_eq!(export::export_database(&conn, format, &out, &mut ok_progress()).unwrap().count, names.len(), "{round} {format}");
+                assert_eq!(export::export_database(&conn, format, None, &out, &mut ok_progress()).unwrap().count, names.len(), "{round} {format}");
             }
         }
     }
@@ -440,7 +440,7 @@ mod tests {
     }
 
     // 412: a view sobre tabela apagada fica na lista e so ela da o erro; a pesquisa em todas as tabelas, a Pesquisa
-    // Avancada e o SQL passam por ela, como Python, Go e Zig (cubic, PR 36); a exportacao do arquivo inteiro da o erro
+    // Avancada e o SQL passam por ela, como Python, Go e Zig (PR 36); a exportacao do arquivo inteiro da o erro
     #[test]
     fn sqlite_view_over_a_dropped_table_does_not_stop_the_searches() {
         let dir = tempdir().unwrap();
@@ -460,7 +460,7 @@ mod tests {
         assert_eq!(manager.run_sql("SELECT count(*) AS n FROM boa", 10).unwrap().rows[0]["n"], json!(1));
         let conn = manager.export_connection_only(None, true, &mut ok_progress()).unwrap();
         let tables = manager.list_tables().unwrap();
-        assert_eq!(manager.table_rows(&tables).unwrap(), [Some(1), None]); // a coluna Linhas vazia so na view (cubic, PR 36)
+        assert_eq!(manager.table_rows(&tables).unwrap(), [Some(1), None]); // a coluna Linhas vazia so na view (PR 36)
         let found = crate::backend::terms::search(&conn, &["1".to_string()], Default::default(), true, &tables, &mut ok_progress()).unwrap();
         assert_eq!(found.iter().map(|hit| hit.table.as_str()).collect::<Vec<_>>(), ["boa"]);
         assert!(manager.export_connection(&mut ok_progress()).unwrap_err().contains("apagada"));
@@ -644,8 +644,8 @@ mod tests {
         let csv = std::fs::read_to_string(dir.path().join("t.csv")).unwrap();
         assert_eq!(csv, "\u{FEFF}id,a,b,c,f,g\r\n1,1.50,1.239,1000000.0,true,2\r\n2,,2.0,3.0,false,-1\r\n");
         let (lite, duck) = (dir.path().join("saved.sqlite"), dir.path().join("saved.duckdb"));
-        export::export_database(&conn, "sqlite", &lite, &mut ok_progress()).unwrap();
-        export::export_database(&conn, "duckdb", &duck, &mut ok_progress()).unwrap();
+        export::export_database(&conn, "sqlite", None, &lite, &mut ok_progress()).unwrap();
+        export::export_database(&conn, "duckdb", None, &duck, &mut ok_progress()).unwrap();
         // a classe de cada celula vem com o valor (Integer, Real, Null = typeof)
         let stored = |file: &Path| -> Vec<Vec<rusqlite::types::Value>> {
             let db = rusqlite::Connection::open(file).unwrap();
@@ -722,7 +722,7 @@ mod tests {
         rusqlite::Connection::open(&path).unwrap().execute_batch(ddl).unwrap();
         let manager = DBManager::new();
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
-        export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), "sqlite", &out, &mut ok_progress()).unwrap();
+        export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), "sqlite", None, &out, &mut ok_progress()).unwrap();
         let lite = rusqlite::Connection::open(&out).unwrap();
         let saved: (String, rusqlite::types::Value) = lite.query_row("SELECT typeof(i), i FROM big", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
         assert_eq!(saved, ("integer".to_string(), rusqlite::types::Value::Integer(9007199254740993)));
@@ -869,7 +869,7 @@ mod tests {
         let xlsx = dir.path().join("result.xlsx");
         assert_eq!(export::export_source(&conn, &sql, "xlsx", &xlsx, &mut ok_progress()).unwrap(), Summary { count: 2, sheets: Some(1) });
         let all = dir.path().join("all.xlsx");
-        assert_eq!(export::export_database(&conn, "xlsx", &all, &mut ok_progress()).unwrap(), Summary { count: 2, sheets: Some(2) });
+        assert_eq!(export::export_database(&conn, "xlsx", None, &all, &mut ok_progress()).unwrap(), Summary { count: 2, sheets: Some(2) });
         assert!(xlsx.metadata().unwrap().len() > 0 && all.metadata().unwrap().len() > 0);
     }
 
@@ -1038,7 +1038,7 @@ mod tests {
             );
             drop(lite);
             let out = dir.path().join(format!("{reader}.duckdb"));
-            export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), "duckdb", &out, &mut ok_progress()).unwrap();
+            export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), "duckdb", None, &out, &mut ok_progress()).unwrap();
             conn.execute_batch(&format!("ATTACH '{}' AS {reader} (READ_ONLY)", out.display())).unwrap();
 
             // pesquisa na tabela inteira: termo alem das 100 primeiras linhas, todas as palavras na mesma celula
@@ -1374,7 +1374,7 @@ mod tests {
         if let Some(format) = case.strip_prefix("export_") {
             let out = tempdir().unwrap();
             let t = std::time::Instant::now();
-            export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), format, &out.path().join(format!("x.{format}")), &mut ok_progress())
+            export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), format, None, &out.path().join(format!("x.{format}")), &mut ok_progress())
                 .unwrap();
             total = t.elapsed().as_secs_f64(); // so a exportacao
         }
@@ -1743,7 +1743,7 @@ mod tests {
         assert!(!err.contains("Failed"), "{err}");
     }
 
-    // auditoria externa 2: arquivo do usuario com o nome do temporario ("out.csv.partial") nao pode sumir, e o
+    // auditoria 2: arquivo do usuario com o nome do temporario ("out.csv.partial") nao pode sumir, e o
     // destino anterior fica intacto se a exportacao falhar
     #[test]
     fn export_keeps_user_files_named_like_the_temporary() {
@@ -1766,14 +1766,14 @@ mod tests {
             let failed = if format == "csv" {
                 export::export_source(&conn, &table, "csv", &out, &mut |_, _, _| Err("Export cancelled".into()))
             } else {
-                export::export_database(&conn, "duckdb", &out, &mut |_, _, _| Err("Export cancelled".into()))
+                export::export_database(&conn, "duckdb", None, &out, &mut |_, _, _| Err("Export cancelled".into()))
             };
             assert!(failed.is_err());
             assert_eq!(std::fs::read_to_string(&out).unwrap(), "anterior", "{format}");
             let done = if format == "csv" {
                 export::export_source(&conn, &table, "csv", &out, &mut ok_progress())
             } else {
-                export::export_database(&conn, "duckdb", &out, &mut ok_progress())
+                export::export_database(&conn, "duckdb", None, &out, &mut ok_progress())
             };
             done.unwrap();
             assert_ne!(std::fs::read(&out).unwrap(), b"anterior");
@@ -1792,7 +1792,7 @@ mod tests {
         }
     }
 
-    // secoes 19 h e 20 (substituem a auditoria externa 4): no SQLite salvo cada coluna tem o tipo do DuckDB no schema
+    // secoes 19 h e 20 (substituem a auditoria 4): no SQLite salvo cada coluna tem o tipo do DuckDB no schema
     // (DECIMAL(p,s) continua DECIMAL(p,s)) e nada numerico vai como texto (o SQLite guarda o numero, ~15 digitos); os
     // tipos voltam iguais (menos d e money, REAL acima do M: DOUBLE com o mesmo REAL) e, no DuckDB salvo, DECIMAL exato
     #[test]
@@ -1811,7 +1811,7 @@ mod tests {
         let manager = DBManager::new();
         manager.connect(src.to_str().unwrap(), &mut no_progress()).unwrap();
         let out = dir.path().join("big.sqlite");
-        export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), "sqlite", &out, &mut ok_progress()).unwrap();
+        export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), "sqlite", Some(Wide::Text), &out, &mut ok_progress()).unwrap();
 
         let lite = rusqlite::Connection::open(&out).unwrap();
         // secao 20: o schema do SQLite tem o tipo de cada coluna; coluna numerica tem numero (nenhum texto)
@@ -1822,10 +1822,14 @@ mod tests {
             .unwrap()
             .collect::<Result<_, _>>()
             .unwrap();
-        assert_eq!(schema, ["DECIMAL(38,10)", "HUGEINT", "UBIGINT", "UHUGEINT", "DECIMAL(10,2)", "DECIMAL(12,0)", "DECIMAL(19,4)"]);
+        // dono 28/12: h e u tem um valor que nao cabe em 64 bits e vao como texto exato (Wide::Text); uh cabe: INTEGER, como as
+        // outras versoes
+        assert_eq!(schema, ["DECIMAL(38,10)", "TEXT", "TEXT", "INTEGER", "DECIMAL(10,2)", "DECIMAL(12,0)", "DECIMAL(19,4)"]);
+        let wide: (String, String) = lite.query_row("SELECT h, u FROM big WHERE uh = 7", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!(wide, ("1000000000000000000000000000000".to_string(), "10000000000000000000".to_string()));
         let text: i64 = lite
             .query_row(
-                "SELECT count(*) FILTER (WHERE 'text' IN (typeof(d), typeof(h), typeof(u), typeof(uh), typeof(small), typeof(whole), typeof(money))) FROM big",
+                "SELECT count(*) FILTER (WHERE 'text' IN (typeof(d), typeof(uh), typeof(small), typeof(whole), typeof(money))) FROM big",
                 [],
                 |r| r.get(0),
             )
@@ -1842,18 +1846,18 @@ mod tests {
         reopened.connect(out.to_str().unwrap(), &mut no_progress()).unwrap();
         let types: Vec<String> = reopened.get_table_schema("big").unwrap().into_iter().map(|c| c.col_type).collect();
         // REVISAO3 M: d e money guardam REAL acima de 2^50 / 10^s: voltam DOUBLE, com o mesmo REAL do SQLite salvo
-        assert_eq!(types, ["DOUBLE", "HUGEINT", "UBIGINT", "UHUGEINT", "DECIMAL(10,2)", "DECIMAL(12,0)", "DOUBLE"]);
+        assert_eq!(types, ["DOUBLE", "VARCHAR", "VARCHAR", "BIGINT", "DECIMAL(10,2)", "DECIMAL(12,0)", "DOUBLE"]);
         let rows = reopened.query_table("big", 10, &[], "").unwrap();
         let shown: Vec<(Option<f64>, Option<f64>)> = rows.iter().map(|r| (r["d"].as_f64(), r["money"].as_f64())).collect();
         assert_eq!(shown, stored.iter().map(|&(d, money)| (Some(d), Some(money))).collect::<Vec<_>>());
         assert_eq!(rows[0]["small"], "12.30");
         assert_eq!(rows[0]["whole"], "123456789012");
         assert_eq!(rows[1]["money"], 1234567.8912);
-        assert_eq!(rows[1]["u"], 1);
+        assert_eq!(rows[1]["u"], "1");
 
         // DuckDB salvo: DECIMAL continua DECIMAL, exato
         let saved = dir.path().join("big_saved.duckdb");
-        export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), "duckdb", &saved, &mut ok_progress()).unwrap();
+        export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), "duckdb", None, &saved, &mut ok_progress()).unwrap();
         let duck = duckdb::Connection::open(&saved).unwrap();
         let (kind, d): (String, String) = duck
             .query_row("SELECT typeof(d), CAST(d AS VARCHAR) FROM big WHERE uh = 7", [], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -1861,7 +1865,67 @@ mod tests {
         assert_eq!((kind.as_str(), d.as_str()), ("DECIMAL(38,10)", "1234567890123456789012345678.0123456789"));
     }
 
-    // auditoria externa 12: inteiro fora de Number.MAX_SAFE_INTEGER vai como texto (o JavaScript perderia digitos)
+    // dono 28/12: inteiro que nao cabe nos 64 bits do SQLite: sem escolha a gravacao para com as colunas de todas as tabelas,
+    // sem arquivo novo e com o de antes intacto; com ela, o maior valor aceito ou a coluna inteira como texto exato
+    #[test]
+    fn integers_beyond_sqlite_stop_the_save_until_a_choice() {
+        let dir = tempdir().unwrap();
+        let (src, out) = (dir.path().join("wide.duckdb"), dir.path().join("wide.sqlite"));
+        duckdb::Connection::open(&src)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE a (h HUGEINT, big HUGEINT, u UBIGINT);
+                 INSERT INTO a VALUES (100, 9007199254740993, 18446744073709551615), (20, 1, 7), (3, NULL, NULL);
+                 CREATE TABLE b (low HUGEINT, uh UHUGEINT);
+                 INSERT INTO b VALUES ('-170141183460469231731687303715884105728', '340282366920938463463374607431768211455'), ('-9223372036854775809', '9223372036854775808');",
+            )
+            .unwrap();
+        let state = crate::AppState::new(Default::default(), None);
+        state.db_manager.connect(src.to_str().unwrap(), &mut no_progress()).unwrap();
+        // o pedido como a tela o manda
+        let save = |scope: &str, wide: Option<&str>| {
+            let request = serde_json::from_value(json!({ "scope": scope, "format": "sqlite", "path": out, "wide": wide })).unwrap();
+            crate::export_work(&state, &request, &mut ok_progress())
+        };
+        std::fs::write(&out, "anterior").unwrap();
+        let err = save("database", None).unwrap_err();
+        let (title, found) = err.split_once('\n').unwrap();
+        assert_eq!(title, "[[wide.title]]");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(found).unwrap(),
+            json!([
+                { "column": "a.u", "count": 1, "value": "18446744073709551615", "limit": "9223372036854775807" },
+                { "column": "b.low", "count": 2, "value": "-170141183460469231731687303715884105728", "limit": "-9223372036854775808" },
+                { "column": "b.uh", "count": 2, "value": "340282366920938463463374607431768211455", "limit": "9223372036854775807" },
+            ])
+        );
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "anterior");
+        assert!(std::fs::read_dir(dir.path()).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().contains("partial")));
+
+        let read = |sql: &str| -> Vec<String> {
+            let lite = rusqlite::Connection::open(&out).unwrap();
+            let mut rows = lite.prepare(sql).unwrap();
+            rows.query_map([], |r| r.get(0)).unwrap().collect::<Result<_, _>>().unwrap()
+        };
+        let types = "SELECT type FROM pragma_table_info('a') UNION ALL SELECT type FROM pragma_table_info('b')";
+        let values = "SELECT concat_ws(' ', h, big, typeof(big), u, typeof(u)) FROM a UNION ALL SELECT concat_ws(' ', low, uh) FROM b";
+        save("database", Some("limit")).unwrap();
+        assert_eq!(read(types), ["INTEGER"; 5]);
+        let limits = "-9223372036854775808 9223372036854775807";
+        assert_eq!(read(values), ["100 9007199254740993 integer 9223372036854775807 integer", "20 1 integer 7 integer", "3 null null", limits, limits]);
+        save("database", Some("text")).unwrap();
+        assert_eq!(read(types), ["INTEGER", "INTEGER", "TEXT", "TEXT", "TEXT"]);
+        let exact = ["-170141183460469231731687303715884105728 340282366920938463463374607431768211455", "-9223372036854775809 9223372036854775808"];
+        assert_eq!(read(values), ["100 9007199254740993 integer 18446744073709551615 text", "20 1 integer 7 text", "3 null null", exact[0], exact[1]]);
+
+        // o relatorio da Pesquisa Avancada pergunta do mesmo jeito
+        crate::terms_request(&state, &["100".to_string()], Default::default(), true, None, &mut |_, _, _| {}).unwrap();
+        assert!(save("terms", None).unwrap_err().contains("\"a.u\""));
+        save("terms", Some("limit")).unwrap();
+        assert_eq!(read("SELECT concat_ws(' ', h, u) FROM a"), ["100 9223372036854775807"]);
+    }
+
+    // auditoria 12: inteiro fora de Number.MAX_SAFE_INTEGER vai como texto (o JavaScript perderia digitos)
     #[test]
     fn integers_beyond_javascript_safe_range_go_as_text() {
         use crate::backend::db_manager::value_to_json;
@@ -1896,7 +1960,7 @@ mod tests {
         manager.connect(src.to_str().unwrap(), &mut no_progress()).unwrap();
         assert_eq!(manager.query_table("t", 10, &[], "").unwrap(), [json!({ "f": 0.1 })]);
         let out = dir.path().join("single.sqlite");
-        export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), "sqlite", &out, &mut ok_progress()).unwrap();
+        export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), "sqlite", None, &out, &mut ok_progress()).unwrap();
         let stored: f64 = rusqlite::Connection::open(&out).unwrap().query_row("SELECT f FROM t", [], |r| r.get(0)).unwrap();
         assert_eq!(stored, 0.1);
     }
@@ -2036,7 +2100,7 @@ mod tests {
                 format!("EXPLAIN ANALYZE /* /* */ SELECT 1 -- */ COPY {table} TO '{copy_sql}'"),
                 format!("EXPLAIN (ANALYZE /* ) SELECT 1 -- */) COPY {table} TO '{copy_sql}'"),
                 format!("EXPLAIN (ANALYZE /* ) -- */) COPY {table} TO '{copy_sql}'"),
-                format!("EXPLAIN ANALYZE (FORMAT JSON) COPY {table} TO '{copy_sql}'"), // cubic 1.5.1
+                format!("EXPLAIN ANALYZE (FORMAT JSON) COPY {table} TO '{copy_sql}'"), // 1.5.1
                 format!("-- c\n explain /* c */ analyze FROM {table};"),
             ];
             for sql in &writes {
@@ -2171,7 +2235,7 @@ mod tests {
         let names = terms::report(&conn, &with_hits).unwrap();
         assert_eq!(names, with_hits);
         let out = dir.path().join("rel.sqlite");
-        export::write_tables(&conn, &names, "sqlite", &out, &mut ok_progress()).unwrap();
+        export::write_tables(&conn, &names, "sqlite", None, &out, &mut ok_progress()).unwrap();
         let rel = rusqlite::Connection::open(&out).unwrap();
         let cols: Vec<(String, String)> = rel
             .prepare("SELECT name, type FROM pragma_table_info('a_pts')")
@@ -2189,7 +2253,7 @@ mod tests {
         drop(rel);
         for format in ["duckdb", "xlsx"] {
             let file = dir.path().join(format!("rel.{format}"));
-            let done = export::write_tables(&conn, &names, format, &file, &mut ok_progress()).unwrap();
+            let done = export::write_tables(&conn, &names, format, None, &file, &mut ok_progress()).unwrap();
             assert_eq!(done.count, 2);
             assert!(file.is_file());
         }
@@ -2719,7 +2783,7 @@ mod tests {
                     {
                         let names = terms::report(&conn, &with_hits).unwrap();
                         let file = std::env::temp_dir().join(format!("mdb2sql-db3-{}.xlsx", std::process::id()));
-                        export::write_tables(&conn, &names, "xlsx", &file, &mut ok_progress()).unwrap();
+                        export::write_tables(&conn, &names, "xlsx", None, &file, &mut ok_progress()).unwrap();
                         let sheet = with_hits.iter().position(|t| t == "RANGER_SOSTAT").unwrap() + 1;
                         let (rows, widths) = xlsx_sheet(&file, sheet);
                         let header: Vec<String> = rows[0].iter().map(|c| c.2.clone()).collect();

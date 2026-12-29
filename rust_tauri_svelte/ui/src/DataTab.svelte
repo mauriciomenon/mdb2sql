@@ -145,7 +145,7 @@
   .info-text {
     flex: 1;
     min-width: 0;
-    overflow-wrap: anywhere; /* nome sem espaco quebra em qualquer letra, como no Python (omp 09/12) */
+    overflow-wrap: anywhere; /* nome sem espaco quebra em qualquer letra, como no Python (09/12) */
   }
 
   .pages button {

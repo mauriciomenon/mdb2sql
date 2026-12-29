@@ -31,7 +31,7 @@ test('every key used in the screens exists in the catalog', () => {
     for (const [, key] of read(file).matchAll(/\bt\('([\w.]+)'/g)) assert.ok(key in CATALOGS.en, `${file}: ${key}`);
   }
   // chaves montadas no codigo: [[chave]] do backend, status.<step> do progresso, save.<formato>
-  const backend = ['main.rs', 'backend/db_manager.rs', 'backend/export.rs', 'backend/access.rs']
+  const backend = ['main.rs', 'backend/db_manager.rs', 'backend/export.rs', 'backend/sqlite_io.rs', 'backend/access.rs']
     .map((file) => readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8'))
     .join(' ');
   // a frase do progresso da abertura (database.svelte.js openProgress: uma so para os passos Read e Convert)
@@ -174,7 +174,7 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     const tr = translator(code);
     for (const [key, goKey] of same) assert.equal(tr(key), goText(code, goKey), `${code} ${key} = Go ${goKey}`);
     // 1.5.3: a contagem do SQL (era status.query = Go info.sql, que saiu: o par nao comparava mais nada)
-    // o singular e o misto tambem (robo do PR 34): "1 linha, 1 coluna", "1 linha, 3 colunas", "5 linhas, 1 coluna"
+    // o singular e o misto tambem (PR 34): "1 linha, 1 coluna", "1 linha, 3 colunas", "5 linhas, 1 coluna"
     for (const [rows, columns] of [[5, 3], [1, 1], [1, 3], [5, 1]]) {
       const want = `${goText(code, rows === 1 ? 'sql.rows.one' : 'sql.rows', rows)}, ${goText(code, columns === 1 ? 'sql.columns.one' : 'sql.columns', columns)}`;
       assert.equal(tr('sql.summary', { rows, columns }), want, `${code} sql.summary ${rows}/${columns} = Go sql.rows, sql.columns`);
@@ -199,6 +199,14 @@ test('new texts of Save, exit, marked rows and Terms are the agreed ones', () =>
     ['save.copyName', { name: 'DB3' }, 'DB3 (cópia)', 'DB3 (copy)', 'DB3 (copia)'],
     ['ask.overwriteMany', { count: 3 }, '3 arquivos já existem nesta pasta. Substituir?', '3 files already exist in this folder. Replace them?', '3 archivos ya existen en esta carpeta. ¿Reemplazarlos?'],
     ['ask.overwriteMany', { count: 1 }, '1 arquivo já existe nesta pasta. Substituir?', '1 file already exists in this folder. Replace it?', '1 archivo ya existe en esta carpeta. ¿Reemplazarlo?'],
+    // dono 28/12: a pergunta dos inteiros que nao cabem no SQLite
+    ['wide.title', {}, 'Inteiro fora do limite do SQLite', 'Integer beyond the SQLite limit', 'Entero fuera del límite de SQLite'],
+    ['wide.ask', { count: 4 }, 'O SQLite aceita inteiros de até 64 bits. 4 valores não cabem:', 'SQLite holds integers of up to 64 bits. 4 values do not fit:', 'SQLite acepta enteros de hasta 64 bits. 4 valores no caben:'],
+    ['wide.ask', { count: 1 }, 'O SQLite aceita inteiros de até 64 bits. 1 valor não cabe:', 'SQLite holds integers of up to 64 bits. 1 value does not fit:', 'SQLite acepta enteros de hasta 64 bits. 1 valor no cabe:'],
+    ['wide.more', { count: 3 }, 'e mais 3 colunas', 'and 3 more columns', 'y 3 columnas más'],
+    ['wide.more', { count: 1 }, 'e mais 1 coluna', 'and 1 more column', 'y 1 columna más'],
+    ['wide.limit', {}, 'Gravar o maior valor', 'Save the largest value', 'Guardar el mayor valor'],
+    ['wide.text', {}, 'Gravar como texto', 'Save as text', 'Guardar como texto'],
     ['err.sqlReadOnly', {}, 'A aba SQL só lê o banco: este comando não é permitido', 'The SQL tab only reads the database: this command is not allowed', 'La pestaña SQL solo lee la base de datos: este comando no está permitido'],
     ['marks.tip', {}, 'Marcar linhas', 'Mark rows', 'Marcar filas'],
     ['marks.count', { count: 3 }, ', 3 marcadas', ', 3 marked', ', 3 marcadas'],

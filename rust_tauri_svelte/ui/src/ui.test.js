@@ -382,8 +382,8 @@ test('structure caps: source total, test total and the two main files', () => {
   // e a spec A46 do dono 16/12 (pedidos 98 b, 100 e 102, as correcoes das 14h e 14h10; a revisao: R4-2, OC-2, OC-3, OC-6,
   // R4-6): 330 no fonte e 240 nos testes, os deles e estas 2 linhas; mais o Go seguindo os textos das 14h (i18n.test.js: 2)
   // e o ? no traco fino com o mouse em cima, como Python e Go (dialogs.browser.spec.js: 4, e esta linha)
-  // e o cubic 4950205979 (Linhas que volta recarrega a grade da Pesquisa Avancada: 3 no fonte, 19 no teste e esta linha)
-  // e o 4950205964 (a tabela da lista que falha ao abrir volta a lista, sem a seta: 5 no fonte, 32 no teste e esta linha)
+  // e o PR 35 (Linhas que volta recarrega a grade da Pesquisa Avancada: 3 no fonte, 19 no teste e esta linha)
+  // e, no mesmo PR, (a tabela da lista que falha ao abrir volta a lista, sem a seta: 5 no fonte, 32 no teste e esta linha)
   // e o pedido 108 do dono 16/12 (a faixa de titulo das caixas, sem ela nas perguntas ao sair; o X do Sobre por cima da
   // faixa: 55 no fonte, 105 nos testes e estas 2 linhas)
   // e a caixa vazia da Pesquisa Avancada no espacamento padrao (dono 16/12 ~14h58: 57 no fonte, com o teste dos exemplos no
@@ -392,21 +392,24 @@ test('structure caps: source total, test total and the two main files', () => {
   // com o RowLimit.svelte que saiu do DataTab; 90 nos testes, a tinta do X medida nos pixels, e estas 2 linhas)
   // e a faixa de volta nas perguntas ao sair, "Banco nao salvo" e a pergunta curta (dono 16/12 16h30: 6 a menos no fonte;
   // 21 nos testes, a frase numa linha nos 3 idiomas com um nome longo, e estas 2 linhas)
-  // e o cubic no PR 35 (16/12 20h: a seta de voltar com 18 x 18 px de clique, 1 no teste e esta linha)
-  // e a revisao dessas correcoes (pi, 16/12 21h: o resize durante a carga de outra tabela, 20 no teste, o import do FIT_DELAY_MS e esta linha)
+  // e o PR 35 (16/12 20h: a seta de voltar com 18 x 18 px de clique, 1 no teste e esta linha)
+  // e a revisao dessas correcoes (16/12 21h: o resize durante a carga de outra tabela, 20 no teste, o import do FIT_DELAY_MS e esta linha)
   // e a padronizacao de 16/12 22h3x (a linha do modo quebrando so entre os itens, ◀ ▶ sem pular linhas
   // logo depois de um resize, a linha so de acento: 40 no teste do Edge, 21 no app.spec.js, 8 no grid.test.js e estas 2 linhas)
   // e a caixa do andamento de um tamanho so (dono 17/12: 25 nos testes, o teste do Edge, os eventos guardados, e esta linha)
   // e a lista e a grade da Pesquisa Avancada numa moldura so, com o titulo Encontrados (dono 17/12: 3 nos testes e esta linha)
-  // e o nome mais largo em pixels na caixa de andamento (cubic no PR 36: 2 nos testes e esta linha)
+  // e o nome mais largo em pixels na caixa de andamento (PR 36: 2 nos testes e esta linha)
   // e o terceiro exemplo so quando cabe (dono 17/12 "se couber": 8 no teste do Edge e esta linha)
-  // e o .one medido depois do .short, sem o .short da medida anterior (cubic no PR 36: 1 no teste do Edge e esta linha)
+  // e o .one medido depois do .short, sem o .short da medida anterior (PR 36: 1 no teste do Edge e esta linha)
   // e o fim da grade nos 2 temas (A15: era so o claro; 14 no teste do Edge e esta linha)
   // e as Colunas pelo Go (border-box, rotulo e caixinha: 2 no teste do estilo e esta linha)
-  // e a view sobre tabela apagada nas pesquisas (cubic no PR 36: o teste em tests.rs +27, o escuro exato no Edge -3, esta linha +1)
+  // e a view sobre tabela apagada nas pesquisas (PR 36: o teste em tests.rs +27, o escuro exato no Edge -3, esta linha +1)
   // e o stub getContext do jsdom em app.spec.js (+1 la, +1 esta linha)
   // e decode_odbc_ansi + escape ] em src/backend/access.rs (1.5.10: +35 fonte, +1 esta linha)
-  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24 + 35, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 + 3 + 25 + 2 + 1 };
+  // 28/12: o Single 0,1, o recuo ao mdbtools e o inteiro alem de 64 bits como texto (+23 fonte)
+  // 28/12: a pergunta dos inteiros que nao cabem no SQLite (+85 fonte; +156 testes) e os testes do Single e do Access 97, que
+  // faltavam no teto (+23), com estas 2 linhas
+  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24 + 35 + 23 + 85, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 + 3 + 25 + 2 + 1 + 156 + 23 + 2 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

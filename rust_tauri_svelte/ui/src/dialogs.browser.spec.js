@@ -60,7 +60,7 @@ async function openApp(lang, extra = {}) {
     get_row_count: ({ search }) => (search ? 1234567 : 2345678),
     'plugin:dialog|save': ({ options }) => `C:\\out\\${options.defaultPath.split('\\').pop()}`,
     export: () => new Promise(() => {}), // a exportacao fica em curso: o progresso e a pergunta ao sair
-    about: () => ({ version: '1.5.9', build: 'commit 0123456789abcdef0123456789abcdef01234567', runtime: 'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0', tools: 'SQLite 3.50.4, DuckDB 1.4.3, mdbtools 1.0.1', author: 'Mauricio Menon', links: [['GitHub', 'https://github.com/'], ['GitLab', 'https://gitlab.com/']] }),
+    about: () => ({ version: '1.5.10', build: 'commit 0123456789abcdef0123456789abcdef01234567', runtime: 'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0', tools: 'SQLite 3.50.4, DuckDB 1.4.3, mdbtools 1.0.1', author: 'Mauricio Menon', links: [['GitHub', 'https://github.com/'], ['GitLab', 'https://gitlab.com/']] }),
     ...extra,
   });
   const { default: App } = await import('./App.svelte');
@@ -202,6 +202,26 @@ test('the export question fits in the 3 languages with 1,234,567 rows found, als
       pick('menu.file', 'file.export', 'export.table', 'format.csv');
       await until(() => open('ask'));
       expect(await problems(open('ask')), `${lang} ${width}`).toEqual([]);
+      close();
+    }
+  }
+});
+
+// dono 28/12: a pergunta dos inteiros que nao cabem no SQLite com os maiores valores de 128 bits: cada valor e o seu limite
+// numa linha so, como o texto os separa
+test('the question of the integers beyond SQLite fits in the 3 languages, each value on one line, also at 720 px', async () => {
+  const wide = (value, limit) => ({ column: 'medidores.acumulado', count: 1234567, value, limit });
+  const columns = [wide('-170141183460469231731687303715884105728', '-9223372036854775808'), ...Array(6).fill(wide('340282366920938463463374607431768211455', '9223372036854775807'))];
+  const refuse = () => { throw `[[wide.title]]\n${JSON.stringify(columns)}`; };
+  for (const lang of ['en', 'pt-BR', 'es']) {
+    for (const width of [1280, 720]) {
+      await page.viewport(width, 800);
+      await openApp(lang, { save_dialog: () => ['C:\\out\\x.sqlite', 0], export: refuse });
+      pick('menu.file', 'file.save');
+      await until(() => open('ask'));
+      const p = open('ask').querySelector('p');
+      const lines = Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight));
+      expect([await problems(open('ask')), lines, document.activeElement.textContent], `${lang} ${width}`).toEqual([[], 13, t('wide.limit')]);
       close();
     }
   }

@@ -506,7 +506,8 @@ fn convert_access(
     let tables = list_tables(&scratch.conn)?;
     let name = Path::new(path).file_stem().map_or("access".into(), |s| s.to_string_lossy().into_owned());
     let file = converted::new_temp_path(&format!("{name}.sqlite"), Path::new(path).parent())?;
-    let written = sqlite_io::export(&scratch.conn, &tables, &file, &mut |d, t, i| step(Step::Convert, d, t, i));
+    // Wide::Text: o Access nao tem inteiro alem de 64 bits, e a abertura nunca para numa pergunta
+    let written = sqlite_io::export(&scratch.conn, &tables, &file, Some(sqlite_io::Wide::Text), &mut |d, t, i| step(Step::Convert, d, t, i));
     if let Err(e) = written {
         // o erro da gravacao e o que o usuario precisa ver; um arquivo que nao saiu tem o prefixo deste processo: na
         // pasta temporaria, a saida do app (remove_own) ou a proxima abertura (clean_stale) o apaga

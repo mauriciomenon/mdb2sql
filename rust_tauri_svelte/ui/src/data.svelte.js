@@ -224,8 +224,8 @@ export function attachData(s) {
 
   // escolher uma tabela achada abre ela na aba Data com a mesma pesquisa (o escopo volta para Tabela atual) e sem os
   // filtros por valor: a grade mostra o numero da lista; a busca ganha a seta de voltar a esta lista (dono 16/12, pedido 100).
-  // Ela falhou: o escopo e a caixa voltam ao que eram, a lista de novo, sem a seta (spec A46 R4-3, como o Zig; cubic
-  // 4950205964); a falha de uma recarga depois dela fica com a seta
+  // Ela falhou: o escopo e a caixa voltam ao que eram, a lista de novo, sem a seta (spec A46 R4-3, como o Zig;
+  // PR 35); a falha de uma recarga depois dela fica com a seta
   async function openFound(name) {
     const before = { scope: s.scope, search: s.search };
     s.scope = 'table';
@@ -292,7 +292,7 @@ export function attachData(s) {
   });
   $effect(() => {
     // o texto dos filtros, nao so quantos: outro valor no chip da mesma coluna pode quebrar a linha de outro jeito (PR 35)
-    // columnsOf: a tabela que chega depois de um resize durante a carga dela e medida entao (pi, revisao das correcoes)
+    // columnsOf: a tabela que chega depois de um resize durante a carga dela e medida entao (revisao das correcoes)
     void [s.tab, s.logOpen, JSON.stringify(s.filters), termsShare.join(), s.columnsOf];
     if (s.limit === FIT_ROWS) fitLater();
   });
