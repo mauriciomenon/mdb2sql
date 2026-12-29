@@ -64,7 +64,7 @@ namespace mdb2sql {
             int casas;
         };
 
-        // SELECT * of a table: by name, as pragma_table_info leaves out the generated columns.
+        // The columns of a SELECT * with their types in the table.
         QList<ColunaLida> colunasPorNome(const QSqlRecord& rec, const QList<ColunaEsquema>& esquema) {
             QList<ColunaLida> colunas;
             for (int i = 0; i < rec.count(); ++i) {
@@ -274,7 +274,8 @@ namespace mdb2sql {
         QSqlQuery consulta(db);
         consulta.setForwardOnly(true);
         consulta.prepare(
-            QStringLiteral("SELECT name, type, [notnull], pk FROM pragma_table_info(?)"));
+            // xinfo: table_info leaves out the generated columns that SELECT * brings; hidden = 1 comes in neither.
+            QStringLiteral("SELECT name, type, [notnull], pk FROM pragma_table_xinfo(?) WHERE hidden <> 1"));
         consulta.addBindValue(nome);
         if (!consulta.exec()) {
             erro_ = textoDoErro(consulta.lastError());
@@ -312,6 +313,9 @@ namespace mdb2sql {
             }
             ColunaEsquema coluna;
             coluna.nome = rec.fieldName(i);
+            if (rec.field(i).metaType().id() == QMetaType::Bool) {
+                coluna.tipo = QStringLiteral("BOOLEAN"); // the driver knows it also under another name (SELECT ativo AS x)
+            }
             const QList<ColunaEsquema> daTabela = esquemas.value(tabela);
             for (const ColunaEsquema& c : daTabela) {
                 if (c.nome == coluna.nome) {

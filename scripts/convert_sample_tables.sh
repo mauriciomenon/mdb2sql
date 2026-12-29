@@ -83,7 +83,7 @@ for TABLE in "${SAMPLE_TABLES[@]}"; do
         echo "  [WARN] could not count rows for: $TABLE" >&2
 done
 
-if [ "${#FAILED[@]}" -gt 0 ]; then
+if [[ "${#FAILED[@]}" -gt 0 ]]; then
     echo "Error: ${#FAILED[@]} table(s) left out: ${FAILED[*]}" >&2
     exit 1
 fi

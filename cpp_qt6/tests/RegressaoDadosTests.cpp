@@ -61,8 +61,8 @@ private slots:
     // DECIMAL(10,2) and BOOLEAN of a SQLite file read as in the other versions: grid, search box, value filter, SQL, CSV.
     void decimalEBooleanoDoSqliteSeguemOTipoDeclarado() {
         const QString origem = dir_->filePath(QStringLiteral("tipos.sqlite"));
-        criarBancoSql(origem, {QStringLiteral("CREATE TABLE t (v DECIMAL(10,2), b BOOLEAN, n INTEGER)"),
-                               QStringLiteral("INSERT INTO t VALUES (1.5, 1, 1), (5, 0, 2), (-0.25, 1, 3), (1.239, 0, 4), (NULL, NULL, 5)")});
+        criarBancoSql(origem, {QStringLiteral("CREATE TABLE t (v DECIMAL(10,2), b BOOLEAN, n INTEGER, g DECIMAL(10,2) GENERATED ALWAYS AS (n * 2))"),
+                               QStringLiteral("INSERT INTO t (v, b, n) VALUES (1.5, 1, 1), (5, 0, 2), (-0.25, 1, 3), (1.239, 0, 4), (NULL, NULL, 5)")});
         CatalogoSqlite motor;
         QVERIFY(motor.abrir(origem));
         const auto coluna = [](const std::optional<PaginaDados>& pagina, int c) {
@@ -78,8 +78,12 @@ private slots:
         consulta.tabela = QStringLiteral("t");
         QCOMPARE(coluna(motor.paginaTabela(consulta), 0), decimais);
         QCOMPARE(coluna(motor.paginaTabela(consulta), 1), booleanos);
+        QCOMPARE(coluna(motor.paginaTabela(consulta), 3).constFirst(), QStringLiteral("2.00"));
+        consulta.colunaOrdem = QStringLiteral("g"); // a generated column is one of the table
+        QCOMPARE(coluna(motor.paginaTabela(consulta), 2).constLast(), QStringLiteral("5"));
+        consulta.colunaOrdem.clear();
 
-        const auto sql = motor.executarSqlSomenteLeitura(QStringLiteral("SELECT v, b, n + 1 AS n FROM t"), 10);
+        const auto sql = motor.executarSqlSomenteLeitura(QStringLiteral("SELECT v, b AS ligado, n + 1 AS n FROM t"), 10);
         QCOMPARE(coluna(sql, 0), decimais);
         QCOMPARE(coluna(sql, 1), booleanos);
         QCOMPARE(sql->ehNumerica, (QList<bool>{true, false, true}));

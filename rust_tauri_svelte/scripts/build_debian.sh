@@ -50,7 +50,7 @@ echo "Source: $source_id  versao $version  commit $MDB2SQL_COMMIT ($MDB2SQL_BUIL
 min_ram_kib=$((6 * 1024 * 1024))
 ram_kib=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
 jobs=4
-[ "${ram_kib:-0}" -ge "$min_ram_kib" ] || jobs=1
+[[ "${ram_kib:-0}" -ge "$min_ram_kib" ]] || jobs=1
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$jobs}"
 echo "Compilacao em $CARGO_BUILD_JOBS processo(s), RAM $((${ram_kib:-0} / 1024)) MiB"
 if [ -z "${MDB2SQL_NO_SCCACHE:-}" ] && command -v sccache >/dev/null 2>&1; then

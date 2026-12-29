@@ -235,6 +235,9 @@ namespace mdb2sql::tema {
 
         void drawPrimitive(PrimitiveElement element, const QStyleOption* option, QPainter* painter,
                            const QWidget* widget) const override {
+            if (element == PE_FrameFocusRect && qobject_cast<const QTreeView*>(widget)) {
+                return; // the whole row is already filled
+            }
             if ((element == PE_IndicatorCheckBox || element == PE_IndicatorItemViewItemCheck ||
                  element == PE_IndicatorRadioButton) &&
                 option && painter) {
@@ -429,7 +432,7 @@ namespace mdb2sql::tema {
         css += QStringLiteral(
                    "QTreeView, QTableView, QListWidget { background: %1; alternate-background-color: %2; border: 1px solid %3; border-radius: 4px; gridline-color: %4; selection-background-color: %5; selection-color: %6; }"
                    "QTreeView::item { padding: 4px 5px 3px; border-bottom: 1px solid %4; border-right: 1px solid %4; }"
-                   "QListWidget::item { padding: 3px 10px; }"
+                   "QListWidget::item { padding: 4px 7px; }"
                    "QTreeView::item:selected, QTableView::item:selected, QListWidget::item:selected { background: %5; color: %6; }"
                    "QTableView::item { padding: 0 %9px; }"
                    "QHeaderView { background: %1; border: none; }" // nothing after the last column (owner rule)

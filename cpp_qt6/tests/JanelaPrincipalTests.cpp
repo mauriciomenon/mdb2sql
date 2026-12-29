@@ -26,6 +26,7 @@
 #include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QStandardItemModel>
 #include <QTabBar>
@@ -235,7 +236,16 @@ private slots:
                     }
                     const QRect r(w->mapTo(&janela, QPoint(0, 0)), w->size());
                     QVERIFY2(r.width() >= 16 && r.height() >= 16, qPrintable(w->objectName()));
-                    QVERIFY2(limiteJanela.contains(r),
+                    // A tab that does not fit scrolls (wider letters, as in the Linux fonts): the control must be reachable.
+                    QRect visivel = r;
+                    for (QWidget* pai = w->parentWidget(); pai; pai = pai->parentWidget()) {
+                        if (auto* area = qobject_cast<QScrollArea*>(pai)) {
+                            area->ensureWidgetVisible(w, 0, 0);
+                            visivel.moveTopLeft(w->mapTo(&janela, QPoint(0, 0)));
+                            area->verticalScrollBar()->setValue(0);
+                        }
+                    }
+                    QVERIFY2(limiteJanela.contains(visivel),
                              qPrintable(QStringLiteral("Recorte em %1 (%2,%3 %4x%5) janela %6x%7")
                                             .arg(w->objectName())
                                             .arg(r.x())

@@ -42,7 +42,7 @@ namespace mdb2sql {
         // Counts rows of a single table or view. Broken views fail in isolation.
         [[nodiscard]] ResultadoContagem contarTabela(const QString& nome) override;
 
-        // Returns column metadata via pragma_table_info(?).
+        // Returns column metadata via pragma_table_xinfo(?).
         [[nodiscard]] std::optional<QList<ColunaEsquema>>
         esquemaTabela(const QString& nome) override;
 
