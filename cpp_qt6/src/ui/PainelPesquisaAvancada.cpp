@@ -605,7 +605,7 @@ namespace mdb2sql {
         auto* linhaAjuda = new QHBoxLayout(ajuda);
         linhaAjuda->setContentsMargins(0, 0, 0, 0);
         linhaAjuda->setSpacing(tema::espacoCurto);
-        auto* textoAjuda = new RotuloElidido(QStringLiteral("Um termo por linha; Ctrl+Enter nova linha"));
+        auto* textoAjuda = new QLabel(QStringLiteral("Um termo por linha; Ctrl+Enter nova linha"));
         textoAjuda->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         textoAjuda->setProperty("dica", true);
         auto* botaoAjuda = new QToolButton;
@@ -617,7 +617,6 @@ namespace mdb2sql {
         connect(botaoAjuda, &QToolButton::clicked, this, [this] { mostrarAjudaPesquisa(this); });
         linhaAjuda->addWidget(textoAjuda, 1);
         linhaAjuda->addWidget(botaoAjuda);
-        ajuda->setMinimumWidth(tema::larguraMinAjudaTermos);
         controles->addWidget(quadroModo);
         controles->addWidget(ajuda);
         raiz->addLayout(controles);
