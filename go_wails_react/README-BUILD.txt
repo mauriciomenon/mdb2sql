@@ -145,5 +145,6 @@ Debian - dist\debian\amd64\
   (go test precisa de frontend\dist e backend\embedded: rode um build antes)
   Conferencia com os bancos reais (lenta, ~10 min: dois .accdb, cada um por mdbtools e por ODBC):
     $env:MDB2SQL_TEST_DB_DIR = '<pasta com COPIAS de "<base>".accdb e das referencias "<base>".sqlite/.duckdb>'
+    $env:MDB2SQL_TEST_DB_BASES = '<base1>,<base2>'   (nomes sem .accdb; sem ela os testes RealDB falham)
     go test ./backend -run RealDB -v -timeout 60m
   Forcar o leitor Access: $env:MDB2SQL_ACCESS_READER = 'mdbtools'   (ou 'odbc')

@@ -62,7 +62,7 @@ func TestRealDB_OpenAllFormats(t *testing.T) {
 	skipShort(t)
 	dir, bases := realDBDir(t), realDBBases()
 	if len(bases) == 0 {
-		t.Skip("MDB2SQL_TEST_DB_BASES not set")
+		t.Fatal("MDB2SQL_TEST_DB_DIR is set: also set MDB2SQL_TEST_DB_BASES (file names without .accdb, separated by commas)")
 	}
 	bigTable, keyCol, numCol, textCol := os.Getenv("MDB2SQL_TEST_BIG_TABLE"), os.Getenv("MDB2SQL_TEST_KEY_COL"), os.Getenv("MDB2SQL_TEST_NUM_COL"), os.Getenv("MDB2SQL_TEST_TEXT_COL")
 	for _, base := range bases {
@@ -263,7 +263,7 @@ func TestRealDB_ExportRoundTrip(t *testing.T) {
 	skipShort(t)
 	dir, bases := realDBDir(t), realDBBases()
 	if len(bases) == 0 {
-		t.Skip("MDB2SQL_TEST_DB_BASES not set")
+		t.Fatal("MDB2SQL_TEST_DB_DIR is set: also set MDB2SQL_TEST_DB_BASES (file names without .accdb, separated by commas)")
 	}
 	m := NewDBManager()
 	defer m.Close()

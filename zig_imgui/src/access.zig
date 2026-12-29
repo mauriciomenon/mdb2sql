@@ -1009,11 +1009,19 @@ test "versioned .mdb through mdbtools becomes a SQLite file with types and NULLs
     try Io.Dir.cwd().deleteFile(t.io, out.slice());
 }
 
+// Parte opcional da conferencia com um Access real: sem a variavel ela nao roda, e o teste diz isso
+fn optionalEnv(name: []const u8) ?[]u8 {
+    return std.testing.environ.getAlloc(std.testing.allocator, name) catch {
+        std.debug.print("\nnao conferido: {s} nao definida\n", .{name});
+        return null;
+    };
+}
+
 // Com MDB2SQL_TEST_OUT (pasta): exporta o banco convertido para .duckdb, .sqlite e .xlsx e confere as
 // contagens de todas as tabelas reabrindo o .duckdb e o .sqlite (o .xlsx e conferido fora, com openpyxl)
 fn exportAndCompare(db: *Db, total: u64) !void {
     const exporter = @import("exporter.zig");
-    const dir = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_OUT") catch return;
+    const dir = optionalEnv("MDB2SQL_TEST_OUT") orelse return;
     defer t.allocator.free(dir);
     var p: Progress = .{};
     var b: [3][1024]u8 = undefined;
@@ -1056,9 +1064,9 @@ fn checkTypes(db: *Db, reader: []const u8) !void {
         "pragma_table_info(m.name) p WHERE m.type = ''table'' GROUP BY p.type')", &.{});
     defer decl.deinit();
     std.debug.print("{s}: declared types {s}\n", .{ reader, decl.rows[0][0] orelse "" });
-    const want_duck = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_TYPES_DUCK") catch return;
+    const want_duck = optionalEnv("MDB2SQL_TEST_TYPES_DUCK") orelse return;
     defer t.allocator.free(want_duck);
-    const want_sqlite = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_TYPES_SQLITE") catch return;
+    const want_sqlite = optionalEnv("MDB2SQL_TEST_TYPES_SQLITE") orelse return;
     defer t.allocator.free(want_sqlite);
     try t.expectEqualStrings(want_duck, line.items);
     try t.expectEqualStrings(want_sqlite, decl.rows[0][0].?);
@@ -1095,7 +1103,7 @@ fn reportOfTerms(db: *Db) !void {
     const terms = @import("terms.zig");
     const exporter = @import("exporter.zig");
     const xlsx = @import("xlsx.zig");
-    const list = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_TERMS") catch return;
+    const list = optionalEnv("MDB2SQL_TEST_TERMS") orelse return;
     defer t.allocator.free(list);
     var buf: [64 * 1024]u8 = undefined;
     const text = try std.Io.Dir.cwd().readFile(t.io, list, &buf);
@@ -1140,7 +1148,7 @@ fn reportOfTerms(db: *Db) !void {
 
 // Tabelas e linhas do Access convertido iguais as do conversor de referencia (MDB2SQL_TEST_REF: .sqlite ou .duckdb)
 fn compareWithReference(db: *Db, counts: []const u64) !void {
-    const ref_path = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_REF") catch return;
+    const ref_path = optionalEnv("MDB2SQL_TEST_REF") orelse return;
     defer t.allocator.free(ref_path);
     var ref = dbm.testDb();
     defer ref.close();
@@ -1168,9 +1176,9 @@ fn compareWithReference(db: *Db, counts: []const u64) !void {
 
 // Pesquisa da aba Dados na tabela inteira pelo SQLite convertido: acha termo alem da primeira pagina.
 fn searchBeyondFirstPage(db: *Db) !void {
-    const table = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_SEARCH_TABLE") catch return;
+    const table = optionalEnv("MDB2SQL_TEST_SEARCH_TABLE") orelse return;
     defer t.allocator.free(table);
-    const needle = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_SEARCH_QUERY") catch return;
+    const needle = optionalEnv("MDB2SQL_TEST_SEARCH_QUERY") orelse return;
     defer t.allocator.free(needle);
     try t.expect(query.contains(db.table_names, table));
     var sch = try db.schema(table);
@@ -1218,9 +1226,9 @@ fn numericResult(db: *Db, sql: []const u8, native: bool, out: *std.ArrayList(u8)
 }
 
 fn compareNumericQueries(db: *Db) !void {
-    const raw_queries = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_NUMERIC_SQL") catch return;
+    const raw_queries = optionalEnv("MDB2SQL_TEST_NUMERIC_SQL") orelse return;
     defer t.allocator.free(raw_queries);
-    const ref_path = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_REF") catch return;
+    const ref_path = optionalEnv("MDB2SQL_TEST_REF") orelse return;
     defer t.allocator.free(ref_path);
     var ref = dbm.testDb();
     defer ref.close();

@@ -70,6 +70,7 @@ wails dev
 go test ./...                # needs frontend\dist and backend\embedded (go:embed): build once before
 pnpm --dir frontend exec vitest run
 $env:MDB2SQL_TEST_DB_DIR = '<folder with COPIES of the .accdb files and their reference .sqlite/.duckdb>'
+$env:MDB2SQL_TEST_DB_BASES = '<base1>,<base2>'   # names without .accdb; without it the RealDB tests fail
 go test ./backend -run RealDB -v -timeout 60m
 ```
 
