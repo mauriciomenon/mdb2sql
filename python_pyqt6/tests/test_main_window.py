@@ -827,6 +827,33 @@ def test_cancelled_advanced_search_shows_a_warning(qtbot, window: MainWindow, mo
         i18n.set_language("en")
 
 
+def test_integers_beyond_sqlite_ask_before_saving(qtbot, window: MainWindow, monkeypatch, tmp_path: Path) -> None:
+    # dono 28/12: a pergunta mostra o valor e o que seria gravado; Enter = o maior valor aceito; Cancelar = erro, sem arquivo
+    import sqlite3
+
+    import duckdb
+
+    source, out = tmp_path / "wide.duckdb", tmp_path / "wide.sqlite"
+    with duckdb.connect(str(source)) as conn:
+        conn.execute("CREATE TABLE w AS SELECT 18446744073709551615::UBIGINT AS u")
+    window.open_database(source)
+    qtbot.waitUntil(lambda: window._opening is None and window.current_db_path == source, timeout=30000)
+    box, limit, _text = window.wide_box([("w", "u", 1, 2**64 - 1)])
+    assert "w.u\n18446744073709551615\u00a0\u2192\u00a09223372036854775807" in box.text() and box.defaultButton() is limit
+    box.deleteLater()
+    monkeypatch.setattr(window, "_ask_save_path", lambda *_args: out)
+    for choice, saved in ((None, None), ("limit", [(2**63 - 1,)]), ("text", [("18446744073709551615",)])):
+        monkeypatch.setattr(window, "ask_wide", lambda _columns, choice=choice: choice)
+        window.save_database()
+        qtbot.waitUntil(lambda: window._job is None and window._busy == 0, timeout=30000)
+        if choice is None:
+            assert not out.exists() and window.status_label.property("alert") == "error"
+            continue
+        lite = sqlite3.connect(out)
+        assert lite.execute("SELECT u FROM w").fetchall() == saved
+        lite.close()
+
+
 def test_cancelled_step_edit_does_not_duplicate_the_step(window: MainWindow, monkeypatch) -> None:
     # editar a etapa 1 de 2 e Cancelar (done nunca chega): a antiga ficava na pilha e filtrava junto com a editada
     window.terms_scope_actions["all"].setChecked(True)

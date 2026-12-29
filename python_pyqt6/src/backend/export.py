@@ -42,6 +42,20 @@ class Cancelled(Exception):
     pass
 
 
+class WideIntegers(Exception):
+    """Inteiros alem dos 64 bits do SQLite (dono 28/12). `columns`: (tabela, coluna, quantos, o mais longe do limite). Nada
+    foi gravado; a tela pergunta e grava de novo com wide="limit" (o maior valor aceito) ou "text" (o texto exato)."""
+
+    def __init__(self, columns: list[tuple[str, str, int, int]]) -> None:
+        super().__init__(", ".join(f"{table}.{column}" for table, column, _count, _value in columns))
+        self.columns = columns
+
+
+def int64_limit(value: int) -> int:
+    """O valor aceito pelo SQLite mais perto de value."""
+    return min(max(value, INT64_MIN), INT64_MAX)
+
+
 def _cut_utf16(text: str, limit: int) -> str:
     """Corta text em no maximo `limit` unidades UTF-16 sem partir code points (regra de nome de aba do Excel)."""
     units, out = 0, []
@@ -144,11 +158,12 @@ def _refuse_open(manager: DBManager, out: Path) -> None:
         raise ValueError(tr("error.export_self"))
 
 
-def export_database(manager: DBManager, out: Path, progress: Progress, cancel: threading.Event | None = None) -> int:
-    """Grava todas as tabelas em out (.duckdb, .sqlite ou .xlsx); devolve o numero de tabelas."""
+def export_database(manager: DBManager, out: Path, progress: Progress, cancel: threading.Event | None = None,
+                    wide: str | None = None) -> int:
+    """Grava todas as tabelas em out (.duckdb, .sqlite ou .xlsx); devolve o numero de tabelas. wide: ver WideIntegers."""
     tables = manager.list_tables()
     if out.suffix.lower() != ".sqlite" or manager.converted is None:
-        return export_sheets(manager, [(t, f"SELECT * FROM {quote(t)}", ()) for t in tables], out, progress, cancel)
+        return export_sheets(manager, [(t, f"SELECT * FROM {quote(t)}", ()) for t in tables], out, progress, cancel, wide)
     _refuse_open(manager, out)
     with _staged(out, cancel) as temp:
         shutil.copyfile(manager.converted, temp)  # Access: o SQLite ja convertido, com os tipos declarados
@@ -157,7 +172,8 @@ def export_database(manager: DBManager, out: Path, progress: Progress, cancel: t
 
 
 def export_sheets(
-    manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None = None
+    manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None = None,
+    wide: str | None = None,
 ) -> int:
     """Grava o resultado de cada (nome, consulta, parametros) em out: .xlsx (uma aba por item), .sqlite ou .duckdb
     (uma tabela por item); devolve o numero de itens."""
@@ -169,7 +185,7 @@ def export_sheets(
         if suffix == ".xlsx":
             _sheets_to_xlsx(manager, sheets, temp, progress, cancel)
         else:
-            _sheets_to_db(manager, sheets, temp, progress, cancel)
+            _sheets_to_db(manager, sheets, temp, progress, cancel, wide)
     progress(len(sheets), len(sheets), "")
     return len(sheets)
 
@@ -264,10 +280,11 @@ def database_schema_query(tables: Sequence[str]) -> tuple[str, list[Any]]:
 
 
 def _sheets_to_db(
-    manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None
+    manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None,
+    wide: str | None,
 ) -> None:
     if out.suffix.lower() == ".sqlite":
-        _sheets_to_sqlite(manager, sheets, out, progress, cancel)
+        _sheets_to_sqlite(manager, sheets, out, progress, cancel, wide)
         return
     with manager.cursor() as cursor:
         cursor.execute(f"ATTACH {sql_string(str(out))} AS export_db (READ_WRITE)")
@@ -279,7 +296,7 @@ def _sheets_to_db(
             cursor.execute("DETACH export_db")
 
 
-# HUGEINT, UHUGEINT e UBIGINT: TEXT exato quando algum valor passa de 64 bits (_whole_in_int64); numero viraria REAL
+# HUGEINT, UHUGEINT e UBIGINT: numero quando todo valor cabe em 64 bits; senao a pessoa escolhe (_beyond_int64)
 _SQLITE_KEPT = re.compile(r"(?:(?:U?(?:TINY|SMALL)|BIG)?INT(?:EGER)?|UINTEGER|DOUBLE|FLOAT|REAL|BOOLEAN|DATE|TIME|BLOB"
                           r"|DECIMAL\(\d+,\d+\))")
 
@@ -311,40 +328,50 @@ def _sqlite_value(value: object) -> object:
     return str(value)
 
 
-def _whole_in_int64(cursor, query: str, params: Sequence[Any]) -> set[int]:
-    """Colunas HUGEINT, UHUGEINT e UBIGINT em que todo valor cabe nos 64 bits do SQLite: numero, com a ordem, o filtro e
-    a soma de numero. As outras ficam no TEXT exato. O cursor volta com a consulta feita, do comeco."""
+def _beyond_int64(cursor, query: str, params: Sequence[Any]) -> dict[int, tuple[int, int] | None]:
+    """Colunas HUGEINT, UHUGEINT e UBIGINT: None quando todo valor cabe nos 64 bits do SQLite; senao quantos nao cabem e
+    o mais longe do limite. O cursor volta com a consulta feita, do comeco."""
     names = [f"c{i}" for i in range(len(cursor.description))]
     wide = [i for i, c in enumerate(cursor.description) if str(c[1]).upper() in ("HUGEINT", "UHUGEINT", "UBIGINT")]
     if not wide:
-        return set()
-    ranges = ", ".join(f"min(c{i}), max(c{i})" for i in wide)
+        return {}
+    ranges = ", ".join(f"count(c{i}) FILTER (WHERE TRY_CAST(c{i} AS BIGINT) IS NULL), min(c{i}), max(c{i})" for i in wide)
     limits = cursor.execute(f"SELECT {ranges} FROM ({query}) AS q({', '.join(names)})", list(params)).fetchone()
     cursor.execute(query, list(params))
-    return {i for n, i in enumerate(wide)
-            if limits[2 * n] is None or INT64_MIN <= limits[2 * n] <= limits[2 * n + 1] <= INT64_MAX}
+    found = {i: limits[3 * n:3 * n + 3] for n, i in enumerate(wide)}
+    return {i: (count, high if high > INT64_MAX else low) if count else None for i, (count, low, high) in found.items()}
 
 
 def _sheets_to_sqlite(
-    manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None
+    manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None,
+    wide: str | None,
 ) -> None:
     # cada tabela com os tipos declarados da origem e os valores nas classes do SQLite (sqlite3 do Python, como a
     # conversao do Access)
-    lite = sqlite3.connect(out)
+    lite, found = sqlite3.connect(out), []
     try:
         lite.execute("PRAGMA journal_mode = OFF")
         lite.execute("PRAGMA synchronous = OFF")
         with manager.cursor() as cursor:
             for name, query, params in _each_sheet(sheets, progress, cancel):
                 cursor.execute(query, list(params))
-                whole = _whole_in_int64(cursor, query, params)
-                columns = ", ".join(f"{quote(c[0])} {'INTEGER' if i in whole else _sqlite_type(str(c[1]))}"
+                beyond = _beyond_int64(cursor, query, params)
+                if wide is None and (found or any(beyond.values())):  # so junta as colunas das outras, para uma pergunta so
+                    found += [(name, cursor.description[i][0], *each) for i, each in beyond.items() if each]
+                    continue
+                numbers = {i for i, each in beyond.items() if each is None or wide == "limit"}
+                columns = ", ".join(f"{quote(c[0])} {'INTEGER' if i in numbers else _sqlite_type(str(c[1]))}"
                                     for i, c in enumerate(cursor.description))
+                limited = {i for i in numbers if beyond[i]}
                 lite.execute(f"CREATE TABLE {quote(name)} ({columns})")
                 insert = f"INSERT INTO {quote(name)} VALUES ({', '.join('?' * len(cursor.description))})"
                 for rows in _chunks(cursor):
                     _check(cancel)
+                    if limited:
+                        rows = [[int64_limit(v) if i in limited and v is not None else v for i, v in enumerate(row)] for row in rows]
                     lite.executemany(insert, [tuple(_sqlite_value(v) for v in row) for row in rows])
+        if found:
+            raise WideIntegers(found)
         lite.commit()
     finally:
         lite.close()

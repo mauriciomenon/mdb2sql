@@ -60,7 +60,8 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # 28/12 (inteiro grande no SQLite, etapa editada e cancelada, 2 linhas que estavam juntas): src +24, testes +27
 # 28/12 (Single 0,1 do Access pelo ODBC): src +11, testes +5
 # 28/12 (Access 97: o mdbtools quando o driver recusa o arquivo): src +13, testes +25
-MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2 + 14 + 4 + 1 + 14 + 554 + 5 + 19 + 6 + 24 + 11 + 13, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1 + 2 + 13 + 13 + 1 + 21 + 24 + 5 + 6 + 205 + 6 + 1 + 9 + 12 + 27 + 5 + 25}
+# 28/12 (a pergunta dos inteiros que nao cabem no SQLite): src +63, testes +36
+MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2 + 14 + 4 + 1 + 14 + 554 + 5 + 19 + 6 + 24 + 11 + 13 + 63, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1 + 2 + 13 + 13 + 1 + 21 + 24 + 5 + 6 + 205 + 6 + 1 + 9 + 12 + 27 + 5 + 25 + 36}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 

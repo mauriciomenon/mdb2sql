@@ -244,7 +244,7 @@ def test_progress_box_keeps_its_size_through_the_job(qtbot, real_font) -> None:
         QApplication.processEvents()
         sizes.add((box.width(), box.height()))
     assert len(sizes) == 1 and PROGRESS_WIDTHS[0] <= box.width() <= PROGRESS_WIDTHS[1], sizes
-    # pi no PR 36: na exportacao por linhas o item e "N linhas", que a caixa reserva tambem (sem tabela de nome longo)
+    # PR 36: na exportacao por linhas o item e "N linhas", que a caixa reserva tambem (sem tabela de nome longo)
     seen = {}
     win._start_job = lambda *args, **kw: seen.update(kw)
     win._start_export(Path("x.csv"), lambda report, cancel: 0, "rows")
@@ -339,6 +339,7 @@ def test_search_line_gaps_about_steps_and_mode_line_breaks_as_rust(qtbot, real_f
 
 BOXES = {"exit": lambda w: w.exit_box(Path("db.accdb")), "running": lambda w: w.export_running_box("x.csv"),
          "found": lambda w: w.found_rows_box(3)[0], "overwrite": lambda w: w.overwrite_box(2),
+         "wide": lambda w: w.wide_box([("t", "c", 1, 2**64 - 1)] * 7)[0],
          "preferences": lambda w: Preferences({"theme": "system", "language": "en", "scope": "all", "show_null": False,
                                                "default_dir": ""}, w.terms_defaults(), False, w),
          "terms": lambda w: TermsPreferences(w.terms_options(), w), "about": AboutDialog, "help": SearchHelp,

@@ -117,6 +117,7 @@ def test_boxes_with_several_buttons_have_one_button_size_in_every_language(qtbot
         i18n.set_language(code)
         boxes = {"exit": win.exit_box(Path("db.accdb")), "export": win.export_running_box("x.csv"),
                  "found": win.found_rows_box(3)[0], "overwrite": win.overwrite_box(2),
+                 "wide": win.wide_box([("t", "c", 1, 2**64)])[0],
                  "columns": ColumnsDialog("t", ["a"], set())}
         for name, box in boxes.items():
             buttons = box.findChildren(QPushButton)

@@ -148,20 +148,26 @@ def test_export_database_keeps_tables_and_rows(manager: DBManager, tmp_path: Pat
 
 
 def test_sqlite_big_integers_stay_numbers_when_they_fit(tmp_path: Path) -> None:
-    # sum() de inteiros da HUGEINT: ia sempre como TEXT e no SQLite "3" > "100"; so o que passa de 64 bits e texto exato
+    # sum() de inteiros da HUGEINT: ia sempre como TEXT e no SQLite "3" > "100". O que passa de 64 bits para a gravacao,
+    # que recomeca com a escolha: o maior valor aceito ou o texto exato (dono 28/12)
     src, out = tmp_path / "big.duckdb", tmp_path / "big.sqlite"
     with duckdb.connect(str(src)) as conn:
         conn.execute("CREATE TABLE t (h HUGEINT, u UBIGINT, big HUGEINT)")
         conn.execute("INSERT INTO t VALUES (100, 9223372036854775807, 9223372036854775809), (20, 1, 2), (3, NULL, NULL)")
     with DBManager(str(src)) as manager:
-        export_database(manager, out, _noop)
-    lite = sqlite3.connect(out)
-    try:
-        assert [r[2] for r in lite.execute("PRAGMA table_info(t)")] == ["INTEGER", "INTEGER", "TEXT"]
-        assert lite.execute("SELECT h FROM t ORDER BY h").fetchall() == [(3,), (20,), (100,)]
-        assert lite.execute("SELECT u, big FROM t WHERE h = 100").fetchone() == (2**63 - 1, "9223372036854775809")
-    finally:
-        lite.close()
+        with pytest.raises(export.WideIntegers) as asked:
+            export_database(manager, out, _noop)
+        assert asked.value.columns == [("t", "big", 1, 9223372036854775809)]
+        assert [p.name for p in tmp_path.iterdir()] == ["big.duckdb"]
+        for wide, kind, saved in (("limit", "INTEGER", 2**63 - 1), ("text", "TEXT", "9223372036854775809")):
+            export_database(manager, out, _noop, wide=wide)
+            lite = sqlite3.connect(out)
+            try:
+                assert [r[2] for r in lite.execute("PRAGMA table_info(t)")] == ["INTEGER", "INTEGER", kind]
+                assert lite.execute("SELECT h FROM t ORDER BY h").fetchall() == [(3,), (20,), (100,)]
+                assert lite.execute("SELECT u, big FROM t WHERE h = 100").fetchone() == (2**63 - 1, saved)
+            finally:
+                lite.close()
 
 
 def test_export_database_xlsx_one_sheet_per_table_and_split(manager: DBManager, tmp_path: Path, monkeypatch) -> None:
