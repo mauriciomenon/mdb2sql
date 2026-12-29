@@ -370,7 +370,7 @@ namespace mdb2sql {
                 return {};
             }
             if (v.typeId() == QMetaType::QByteArray) {
-                return QString::fromLatin1(v.toByteArray().toHex());
+                return textoDeBytes(v.toByteArray());
             }
             return formatarEscalarSqlite(v);
         }

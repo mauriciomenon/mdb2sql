@@ -75,6 +75,14 @@ namespace mdb2sql {
         return valor.toString();
     }
 
+    QString textoDeBytes(const QByteArray& bytes) {
+        const QString texto = QString::fromUtf8(bytes);
+        const bool controle = std::any_of(texto.cbegin(), texto.cend(), [](QChar c) {
+            return c < QLatin1Char(' ') && c != QLatin1Char('\t') && c != QLatin1Char('\n') && c != QLatin1Char('\r');
+        });
+        return controle || !QUtf8StringView(bytes).isValidUtf8() ? QString::fromLatin1(bytes.toHex().toUpper()) : texto;
+    }
+
     QString normalizarTexto(const QString& texto) {
         const QString decomp = texto.normalized(QString::NormalizationForm_D);
         QString out;

@@ -20,8 +20,7 @@ namespace mdb2sql {
                 return {};
             }
             if (v.typeId() == QMetaType::QByteArray) {
-                const QByteArray bytes = v.toByteArray();
-                return QStringLiteral("<BLOB %1 bytes>").arg(bytes.size());
+                return textoDeBytes(v.toByteArray());
             }
             return formatarEscalar(v);
         }

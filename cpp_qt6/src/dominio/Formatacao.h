@@ -1,6 +1,7 @@
 // Pure domain formatting and SQL identifier quoting helpers (Qt6::Core only).
 #pragma once
 
+#include <QByteArray>
 #include <QString>
 #include <QVariant>
 
@@ -14,6 +15,9 @@ namespace mdb2sql {
 
     // Formats a non-null, non-BLOB scalar QVariant (compact formatting for integer-valued floats).
     [[nodiscard]] QString formatarEscalar(const QVariant& valor);
+
+    // A BLOB as text (grid, copy, CSV and Excel): readable text as it is, anything else in hexadecimal, as in the other versions.
+    [[nodiscard]] QString textoDeBytes(const QByteArray& bytes);
 
     // Compatibility alias kept for callers/tests referencing the SQLite-era name.
     [[nodiscard]] inline QString formatarEscalarSqlite(const QVariant& valor) {

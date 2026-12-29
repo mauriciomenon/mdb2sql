@@ -1,5 +1,7 @@
 #include "infra/EscritorXlsx.h"
 
+#include "dominio/Formatacao.h"
+
 #include <QDate>
 #include <QLocale>
 #include <QRegularExpression>
@@ -258,7 +260,7 @@ namespace mdb2sql {
 
         QString txt;
         if (val.typeId() == QMetaType::QByteArray) {
-            txt = QString::fromLatin1(val.toByteArray().toHex());
+            txt = textoDeBytes(val.toByteArray());
         } else {
             txt = val.toString();
         }

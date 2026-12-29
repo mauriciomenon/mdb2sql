@@ -321,7 +321,7 @@ private slots:
         QCOMPARE(lerArquivo(csvTabela),
                  bomUtf8 + QStringLiteral("id,nome,valor,bruto\r\n"
                                           "3,\"a,b\",42,\r\n"
-                                          "2,\"linha1\nlinha2\",,01ff\r\n"
+                                          "2,\"linha1\nlinha2\",,01FF\r\n"
                                           "1,\"Ação \"\"x\"\"\",1.5,\r\n")
                                .toUtf8());
 
@@ -350,11 +350,11 @@ private slots:
         mdb2sql::PaginaDados pagina;
         pagina.colunas = {QStringLiteral("a"), QStringLiteral("b")};
         pagina.linhas = {{QVariant(1), QVariant()},
-                         {QVariant(QStringLiteral("x\ny")), QVariant(QByteArray("\x0a", 1))}};
+                         {QVariant(QStringLiteral("x\ny")), QVariant(QByteArray("\x0a\x00", 2))}};
         const QString csvPagina = dir.filePath(QStringLiteral("pagina.csv"));
         QVERIFY2(mdb2sql::exportarPaginaCsv(pagina, csvPagina, QLatin1Char(','), false, &erro),
                  qPrintable(erro));
-        QCOMPARE(lerArquivo(csvPagina), QByteArray("a,b\r\n1,\r\n\"x\ny\",0a\r\n"));
+        QCOMPARE(lerArquivo(csvPagina), QByteArray("a,b\r\n1,\r\n\"x\ny\",0A00\r\n"));
 
         // Destination in a missing folder fails without leaving a file.
         const QString semPasta = dir.filePath(QStringLiteral("nao/existe/p.csv"));
