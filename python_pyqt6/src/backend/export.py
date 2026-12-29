@@ -43,9 +43,10 @@ class Cancelled(Exception):
 
 
 class WideIntegers(Exception):
-    """Inteiros alem dos 64 bits do SQLite (dono 28/12). `columns`: (tabela, coluna, quantos, o mais longe do limite). Nada
-    foi gravado; a tela pergunta e grava de novo com wide="limit" (o maior valor aceito) ou "text" (o texto exato)."""
+    """Inteiros alem dos 64 bits do SQLite (dono 28/12); nada foi gravado."""
 
+    # columns: (tabela, coluna, quantos, o mais longe do limite). A tela pergunta e grava de novo com wide="limit" (o maior
+    # valor aceito) ou "text" (o texto exato)
     def __init__(self, columns: list[tuple[str, str, int, int]]) -> None:
         super().__init__(", ".join(f"{table}.{column}" for table, column, _count, _value in columns))
         self.columns = columns
@@ -160,7 +161,7 @@ def _refuse_open(manager: DBManager, out: Path) -> None:
 
 def export_database(manager: DBManager, out: Path, progress: Progress, cancel: threading.Event | None = None,
                     wide: str | None = None) -> int:
-    """Grava todas as tabelas em out (.duckdb, .sqlite ou .xlsx); devolve o numero de tabelas. wide: ver WideIntegers."""
+    """Grava todas as tabelas em out (.duckdb, .sqlite ou .xlsx) e devolve quantas sao. wide: ver WideIntegers."""
     tables = manager.list_tables()
     if out.suffix.lower() != ".sqlite" or manager.converted is None:
         return export_sheets(manager, [(t, f"SELECT * FROM {quote(t)}", ()) for t in tables], out, progress, cancel, wide)
@@ -261,22 +262,13 @@ def export_csv_folder(
     return len(sheets)
 
 
-def table_schema_query(table: str) -> tuple[str, list[Any]]:
-    """Schema da tabela como na aba Schema: Coluna, Tipo, Aceita nulo (Sim/Nao no idioma da tela)."""
-    names = [quote(tr(key)) for key in ("schema.column", "schema.type", "schema.nullable")]
-    return (f'SELECT name AS {names[0]}, type AS {names[1]}, CASE WHEN "notnull" THEN ? ELSE ? END AS {names[2]}'
-            " FROM pragma_table_info(?)", [tr("schema.no"), tr("schema.yes"), quote(table)])  # aspas: nome com ponto
-
-
-def database_schema_query(tables: Sequence[str]) -> tuple[str, list[Any]]:
-    """Schema do banco: Tabela, Coluna, Tipo, Aceita nulo, na ordem da lista de tabelas e das colunas."""
+def schema_export_query(manager: DBManager, tables: Sequence[str], by_table: bool = True) -> tuple[str, list[Any]]:
+    """Schema como na aba Schema: Coluna, Tipo, Aceita nulo (Sim/Nao no idioma da tela); by_table: com a Tabela antes."""
+    query, params = manager.schema_query(tables)
     names = [quote(tr(key)) for key in ("tables.column_table", "schema.column", "schema.type", "schema.nullable")]
-    return (f"SELECT table_name AS {names[0]}, column_name AS {names[1]}, data_type AS {names[2]},"
-            f" CASE WHEN is_nullable = 'YES' THEN ? ELSE ? END AS {names[3]} FROM information_schema.columns"
-            " WHERE table_catalog = current_database() AND table_schema = current_schema()"
-            " AND list_contains(?, table_name)"  # so as da lista (nao as internas do SQLite lido direto)
-            " ORDER BY list_position(?, table_name), ordinal_position",
-            [tr("schema.yes"), tr("schema.no"), list(tables), list(tables)])
+    first = f"table_name AS {names[0]}, " if by_table else ""
+    return (f"SELECT {first}column_name AS {names[1]}, data_type AS {names[2]}, CASE WHEN required THEN ? ELSE ? END"
+            f" AS {names[3]} FROM ({query})", [tr("schema.no"), tr("schema.yes"), *params])
 
 
 def _sheets_to_db(
@@ -296,7 +288,8 @@ def _sheets_to_db(
             cursor.execute("DETACH export_db")
 
 
-# HUGEINT, UHUGEINT e UBIGINT: numero quando todo valor cabe em 64 bits; senao a pessoa escolhe (_beyond_int64)
+# numero quando todo valor cabe em 64 bits; senao a pessoa escolhe (_beyond_int64)
+_WIDE_TYPES = ("HUGEINT", "UHUGEINT", "UBIGINT")
 _SQLITE_KEPT = re.compile(r"(?:(?:U?(?:TINY|SMALL)|BIG)?INT(?:EGER)?|UINTEGER|DOUBLE|FLOAT|REAL|BOOLEAN|DATE|TIME|BLOB"
                           r"|DECIMAL\(\d+,\d+\))")
 
@@ -328,18 +321,21 @@ def _sqlite_value(value: object) -> object:
     return str(value)
 
 
+def _farthest(count: int, low: int, high: int) -> tuple[int, int] | None:
+    return (count, high if high > INT64_MAX else low) if count else None
+
+
 def _beyond_int64(cursor, query: str, params: Sequence[Any]) -> dict[int, tuple[int, int] | None]:
-    """Colunas HUGEINT, UHUGEINT e UBIGINT: None quando todo valor cabe nos 64 bits do SQLite; senao quantos nao cabem e
-    o mais longe do limite. O cursor volta com a consulta feita, do comeco."""
+    """Cada coluna _WIDE_TYPES: None quando todo valor cabe em 64 bits; senao quantos nao cabem e o mais longe do limite."""
+    # o cursor volta com a consulta feita, do comeco
     names = [f"c{i}" for i in range(len(cursor.description))]
-    wide = [i for i, c in enumerate(cursor.description) if str(c[1]).upper() in ("HUGEINT", "UHUGEINT", "UBIGINT")]
+    wide = [i for i, c in enumerate(cursor.description) if str(c[1]).upper() in _WIDE_TYPES]
     if not wide:
         return {}
     ranges = ", ".join(f"count(c{i}) FILTER (WHERE TRY_CAST(c{i} AS BIGINT) IS NULL), min(c{i}), max(c{i})" for i in wide)
     limits = cursor.execute(f"SELECT {ranges} FROM ({query}) AS q({', '.join(names)})", list(params)).fetchone()
     cursor.execute(query, list(params))
-    found = {i: limits[3 * n:3 * n + 3] for n, i in enumerate(wide)}
-    return {i: (count, high if high > INT64_MAX else low) if count else None for i, (count, low, high) in found.items()}
+    return {i: _farthest(*limits[3 * n:3 * n + 3]) for n, i in enumerate(wide)}
 
 
 def _sheets_to_sqlite(

@@ -13,8 +13,8 @@ from PyQt6.QtWidgets import QAbstractButton, QFileDialog, QMessageBox
 from backend.access import quote
 from backend.db_manager import ACCESS_EXT
 from backend.export import (
-    Cancelled, Sheet, WideIntegers, csv_names, database_schema_query, default_save_dir, export_csv_folder,
-    export_database, export_result, export_sheets, int64_limit, table_schema_query,
+    Cancelled, Sheet, WideIntegers, csv_names, default_save_dir, export_csv_folder,
+    export_database, export_result, export_sheets, int64_limit, schema_export_query,
 )
 from backend.terms import report_sheets
 from shared.i18n import counted, every_language, num, tr
@@ -182,7 +182,7 @@ class Exporting:
         if self.manager is None or self.loaded_table is None:
             return
         table, manager = self.loaded_table[0], self.manager
-        query, params = table_schema_query(table)
+        query, params = schema_export_query(manager, [table], by_table=False)
         out = self._ask_save_path(tr("export.table_schema"), f"{table}_schema", (suffix,))
         if out is not None:
             self._start_export(out, lambda report, cancel: export_result(
@@ -193,7 +193,7 @@ class Exporting:
         if self.manager is None or self.current_db_path is None:
             return
         manager, name = self.manager, f"{self.current_db_path.stem}_schema"
-        query, params = database_schema_query(self.table_names())
+        query, params = schema_export_query(manager, self.table_names())
         out = self._ask_save_path(tr("export.db_schema"), name, (suffix,))
         if out is not None:
             self._start_export(out, lambda report, cancel: export_result(

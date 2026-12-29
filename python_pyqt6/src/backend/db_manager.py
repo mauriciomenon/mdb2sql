@@ -442,20 +442,26 @@ class DBManager:
         # Valida tableName contra lista de tabelas
         # !T: Prevent SQL injection by validating input
         self._validate_table_name(table_name)
-
-        # PRAGMA table_info retorna metadata sem varrer dados
-        # !T: PRAGMA returns: cid, name, type, notnull, dflt_value, pk
         with self.cursor() as cursor:
-            # o nome entre aspas dentro do texto: com um ponto ou uma aspa o PRAGMA lia esquema.tabela e falhava (1.5.0)
-            result = cursor.execute(f"PRAGMA table_info({sql_string(quote(table_name))})").fetchall()
-        return [
-            {
-                "column_name": row[1],  # name
-                "column_type": row[2],  # type
-                "null": "NO" if row[3] == 1 else "YES",  # notnull
-            }
-            for row in result
-        ]
+            result = cursor.execute(*self.schema_query([table_name])).fetchall()
+        return [{"column_name": name, "column_type": kind, "null": "NO" if required else "YES"}
+                for _table, name, kind, required in result]
+
+    def schema_query(self, tables: Sequence[str]) -> tuple[str, list[Any]]:
+        """Tabela, coluna, tipo e NOT NULL das colunas de tables, na ordem delas."""
+        # SQLite (e o Access convertido): o tipo e o NOT NULL que estao no arquivo (DECIMAL(19,4), DATETIME), como o C++
+        names = ", ".join(sql_string(table) for table in tables if table not in self._broken)
+        source, params = ("(SELECT table_name, column_name, data_type, is_nullable = 'NO' AS required, ordinal_position AS"
+                          " position FROM information_schema.columns WHERE table_catalog = current_database()"
+                          f" AND table_schema = current_schema() AND table_name IN ({names}))"), []
+        if self.sqlite_file:
+            source, params = "sqlite_query('source_db', ?)", [
+                "SELECT m.name AS table_name, p.name AS column_name, p.type AS data_type, p.\"notnull\" AS required, p.cid AS"
+                " position FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type IN ('table', 'view')"
+                f" AND m.name IN ({names})"]
+        # CAST: o sqlite_query devolve como texto ("0", "10") o que o PRAGMA da sem tipo
+        return (f"SELECT table_name, column_name, data_type, CAST(required AS BOOLEAN) AS required FROM {source}"
+                " ORDER BY list_position(?, table_name), CAST(position AS INTEGER)", [*params, list(tables)])
 
     def _where(self, table_name: str, filters: Filters, search: str) -> tuple[str, list[Any]]:
         columns = [column["column_name"] for column in self.get_table_schema(table_name)] if search.split() else []

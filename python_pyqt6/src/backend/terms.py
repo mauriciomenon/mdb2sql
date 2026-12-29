@@ -84,9 +84,9 @@ def parse_terms(text: str, ignore_blank: bool = True, ignore_dash: bool = True) 
 
 def _step_hit_sql(src_name: str, terms_name: str, columns: Sequence[str], contains: bool,
                   numeric: Sequence[str] | None = None, empty: bool = False) -> str:
-    """As linhas (termo, linha): cada termo acha a linha uma vez, mesmo em varias colunas. numeric: as colunas numericas da
-    tabela, quando algum termo e numero (None: so a comparacao de texto); empty: ha o termo vazio (linha em branco
-    mantida), so entao Contem monta a lista das celulas, como Go e Tauri."""
+    """As linhas (termo, linha): cada termo acha a linha uma vez, mesmo em varias colunas."""
+    # numeric: as colunas numericas da tabela, quando algum termo e numero (None: so a comparacao de texto); empty: ha o
+    # termo vazio (linha em branco mantida), so entao Contem monta a lista das celulas, como Go e Tauri
     cells = [f"CAST(src.{quote(column)} AS VARCHAR)" for column in columns]
     keys = ", ".join(f"strip_accents(lower(trim({cell})))" for cell in cells)
     if contains:

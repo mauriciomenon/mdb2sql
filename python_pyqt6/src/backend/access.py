@@ -148,8 +148,7 @@ def _odbc_value(value: object) -> object:
 
 
 def _odbc_single(value: float | None) -> float | None:
-    """Single do Access: o driver entrega 0,1 alargado (0.10000000149011612); volta o numero mais curto do mesmo Single,
-    como o mdbtools e o Go."""
+    """O numero mais curto do mesmo Single do Access (o driver entrega 0.10000000149011612), como o mdbtools e o Go."""
     if value is None:
         return None
     shorts = (float(f"{value:.{digits}g}") for digits in range(6, 10))
