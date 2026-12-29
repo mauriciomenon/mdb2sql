@@ -633,7 +633,7 @@ namespace mdb2sql {
         barraRodape->setSpacing(tema::espacoMinimo);
         rodapeDados_ = new RotuloElidido;
         rodapeDados_->setObjectName(QStringLiteral("rodapeDados"));
-        const QFont fonteSetas(QLatin1StringView(tema::fonteSetas));
+        const auto fonteSetas = QFont(QLatin1StringView(tema::fonteSetas));
         botaoAnterior_ = new QPushButton(QStringLiteral("\u25C0"));
         botaoAnterior_->setFont(fonteSetas);
         botaoAnterior_->setObjectName(QStringLiteral("botaoPaginaAnterior"));
