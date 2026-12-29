@@ -16,6 +16,7 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
+#include <QDir>
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QLabel>
@@ -23,6 +24,7 @@
 #include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QStandardItemModel>
 #include <QTabBar>
 #include <QTabWidget>
@@ -365,6 +367,23 @@ private slots:
         QToolTip::hideText();
     }
 
+    // Owner rule of 14/12: the list is as wide as the longest name, from 262 px to 35% of the window; a longer one scrolls.
+    void listaDeTabelasSegueONomeMaisLongo() {
+        JanelaAberta cena;
+        cena.janela.resize(1280, 800);
+        cena.abrir(QStringLiteral("zeta"));
+        const QWidget* painel = cena.lista()->parentWidget();
+        QTRY_COMPARE(painel->width(), 262);
+        const QString longo = cena.dir.filePath(QStringLiteral("longo.sqlite"));
+        const QString nome = QStringLiteral("tabela_com_um_nome_bem_comprido_").repeated(3);
+        criarBancoSql(longo, {QStringLiteral("CREATE TABLE %1 (id INTEGER)").arg(nome)});
+        cena.janela.abrirBanco(longo);
+        QTRY_COMPARE(cena.lista()->model()->rowCount(), 1);
+        QTRY_COMPARE(painel->width(), 1280 * 35 / 100);
+        QVERIFY(cena.lista()->horizontalScrollBar()->maximum() > 0);
+        QVERIFY(cena.lista()->columnWidth(0) >= cena.lista()->fontMetrics().horizontalAdvance(nome));
+    }
+
     // The window fits in 720 px, the narrow width every stack is checked at, on every tab.
     void janelaCabeEm720() {
         JanelaAberta cena;
@@ -429,7 +448,8 @@ private slots:
             QStringLiteral("Abertura cancelada")));
         QTest::qWait(300);
         QCOMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2"));
-        QCOMPARE(cena.janela.findChild<QLineEdit*>(QStringLiteral("campoCaminho"))->text(), cena.caminho);
+        QCOMPARE(cena.janela.findChild<QLineEdit*>(QStringLiteral("campoCaminho"))->text(),
+                 QDir::toNativeSeparators(cena.caminho));
     }
 };
 

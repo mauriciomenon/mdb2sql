@@ -106,6 +106,7 @@ qt_add_executable(
   src/main.cpp
   src/ui/LayoutFluxo.h
   src/ui/DicaTexto.h
+  src/ui/ListaTabelas.h
   src/ui/RotuloElidido.h
   src/ui/Tema.h
   src/ui/PainelLog.h

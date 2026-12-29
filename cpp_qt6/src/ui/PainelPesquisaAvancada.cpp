@@ -506,8 +506,9 @@ namespace mdb2sql {
         raiz->setContentsMargins(0, tema::espacoGrupo, 0, 0);
         raiz->setSpacing(tema::espacoCurto);
 
-        // Top controls bar: wraps cleanly at narrow widths (e.g. 720 px) while staying 1 line at 1264 px.
+        // How to compare, above the box; what to do with the terms, below it. Both wrap at narrow widths (e.g. 720 px).
         auto* controles = new LayoutFluxo(tema::espacoGrupo, tema::espacoCurto);
+        auto* acoes = new LayoutFluxo(tema::espacoGrupo, tema::espacoCurto);
 
         quadroSegmentado_ = new QFrame;
         quadroSegmentado_->setObjectName(QStringLiteral("quadroAlvoPesquisa"));
@@ -571,14 +572,25 @@ namespace mdb2sql {
         botaoPesquisar_->setFixedHeight(tema::alturaControle);
         botaoPesquisar_->setEnabled(false);
 
-        controles->addWidget(quadroSegmentado_);
+        for (QPushButton* botao : {botaoLimpar_, botaoVoltar_, botaoPesquisar_}) {
+            botao->setMinimumWidth(tema::larguraBotaoComum());
+        }
+        auto* rotuloTermos = new QLabel(QStringLiteral("Termos para pesquisa"));
+        rotuloTermos->setFixedHeight(tema::alturaControle);
+        rotuloContagemTermos_ = new QLabel;
+        rotuloContagemTermos_->setObjectName(QStringLiteral("contagemTermosAvancada"));
+        rotuloContagemTermos_->setFixedHeight(tema::alturaControle);
+        rotuloContagemTermos_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        controles->addWidget(rotuloTermos);
         controles->addWidget(seletorModo_);
         controles->addWidget(seletorEscopo_);
         controles->addWidget(checkIgnorarVazias_);
         controles->addWidget(checkIgnorarTraco_);
-        controles->addWidget(botaoLimpar_);
-        controles->addWidget(botaoVoltar_);
-        controles->addWidget(botaoPesquisar_);
+        acoes->addWidget(rotuloContagemTermos_);
+        acoes->addWidget(quadroSegmentado_);
+        acoes->addWidget(botaoLimpar_);
+        acoes->addWidget(botaoVoltar_);
+        acoes->addWidget(botaoPesquisar_);
         raiz->addLayout(controles);
 
         // 3 vertically stacked resizable boxes (non-collapsible, minimum height 80 px each).
@@ -589,20 +601,10 @@ namespace mdb2sql {
 
         // Box 1: Terms box + compact step strips inside its top frame.
         auto* blocoTermos = new QWidget;
-        blocoTermos->setMinimumHeight(tema::alturaMinCaixaTermos);
+        blocoTermos->setMinimumHeight(tema::alturaMinCaixaTermos + tema::alturaControle);
         auto* layoutTermos = new QVBoxLayout(blocoTermos);
         layoutTermos->setContentsMargins(0, 0, 0, tema::espacoCurto);
         layoutTermos->setSpacing(tema::espacoCurto);
-
-        auto* cabecalhoTermos = new QHBoxLayout;
-        cabecalhoTermos->setContentsMargins(0, 0, 0, 0);
-        auto* rotuloTermos = new QLabel(QStringLiteral("Termos para pesquisa"));
-        rotuloContagemTermos_ = new QLabel;
-        rotuloContagemTermos_->setObjectName(QStringLiteral("contagemTermosAvancada"));
-        cabecalhoTermos->addWidget(rotuloTermos);
-        cabecalhoTermos->addStretch(1);
-        cabecalhoTermos->addWidget(rotuloContagemTermos_);
-        layoutTermos->addLayout(cabecalhoTermos);
 
         caixaTermos_ = new EditorTermosComEtapas;
         caixaTermos_->setObjectName(QStringLiteral("caixaTermosAvancada"));
@@ -611,6 +613,7 @@ namespace mdb2sql {
         caixaTermos_->setPlaceholderText(
             QStringLiteral("Um termo por linha; Ctrl+Enter nova linha"));
         layoutTermos->addWidget(caixaTermos_, 1);
+        layoutTermos->addLayout(acoes);
         divisorVertical_->addWidget(blocoTermos);
 
         // Box 2: Results (summary + mark controls + Copy/Export + draggable List|Grid splitter).
@@ -631,7 +634,9 @@ namespace mdb2sql {
         checkSoMarcadas_->setObjectName(QStringLiteral("checkSoMarcadasTermos"));
         checkSoMarcadas_->setEnabled(false);
 
-        botaoDesmarcarTodas_ = new QPushButton(QStringLiteral("Desmarcar todas"));
+        botaoDesmarcarTodas_ = new QPushButton(QStringLiteral("Desmarcar")); // short, as wide as its neighbors
+        botaoDesmarcarTodas_->setAccessibleName(QStringLiteral("Desmarcar todas"));
+        botaoDesmarcarTodas_->setToolTip(QStringLiteral("Desmarcar todas"));
         botaoDesmarcarTodas_->setObjectName(QStringLiteral("botaoDesmarcarTermos"));
         botaoDesmarcarTodas_->setFixedHeight(tema::alturaControle);
         botaoDesmarcarTodas_->setEnabled(false);
@@ -646,6 +651,9 @@ namespace mdb2sql {
         botaoExportarCsv_->setFixedHeight(tema::alturaControle);
         botaoExportarCsv_->setEnabled(false);
 
+        for (QPushButton* botao : {botaoDesmarcarTodas_, botaoCopiarDados_, botaoExportarCsv_}) {
+            botao->setMinimumWidth(tema::larguraBotaoComum());
+        }
         barraResultado->addWidget(resumo_);
         barraResultado->addWidget(checkSoMarcadas_);
         barraResultado->addWidget(botaoDesmarcarTodas_);
@@ -702,21 +710,32 @@ namespace mdb2sql {
 
         // Box 3: Not found terms across all active steps in order.
         auto* blocoNaoEncontrados = new QWidget;
-        blocoNaoEncontrados->setMinimumHeight(tema::alturaMinCaixaTermos);
+        blocoNaoEncontrados->setMinimumHeight(tema::alturaMinCaixaTermos + tema::alturaControle);
         auto* layoutNaoEnc = new QVBoxLayout(blocoNaoEncontrados);
         layoutNaoEnc->setContentsMargins(0, tema::espacoCurto, 0, 0);
         layoutNaoEnc->setSpacing(tema::espacoCurto);
 
-        rotuloTituloNaoEncontrados_ = new QLabel(QStringLiteral("Não encontrados"));
+        rotuloTituloNaoEncontrados_ = new QLabel(QStringLiteral("Não encontrados (0)"));
         rotuloTituloNaoEncontrados_->setObjectName(QStringLiteral("tituloNaoEncontrados"));
         caixaNaoEncontrados_ = new QPlainTextEdit;
         caixaNaoEncontrados_->setObjectName(QStringLiteral("caixaNaoEncontrados"));
         caixaNaoEncontrados_->setAccessibleName(QStringLiteral("Termos não encontrados"));
         caixaNaoEncontrados_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
         caixaNaoEncontrados_->setReadOnly(true);
-        caixaNaoEncontrados_->setPlaceholderText(QStringLiteral("Nenhum termo ausente."));
+        botaoCopiarNaoEncontrados_ = new QPushButton(QStringLiteral("Copiar"));
+        botaoCopiarNaoEncontrados_->setObjectName(QStringLiteral("botaoCopiarNaoEncontrados"));
+        botaoCopiarNaoEncontrados_->setAccessibleName(QStringLiteral("Copiar os termos não encontrados"));
+        botaoCopiarNaoEncontrados_->setFixedHeight(tema::alturaControle);
+        botaoCopiarNaoEncontrados_->setMinimumWidth(tema::larguraBotaoComum());
+        botaoCopiarNaoEncontrados_->setEnabled(false);
+        connect(botaoCopiarNaoEncontrados_, &QPushButton::clicked, this,
+                [this] { QApplication::clipboard()->setText(caixaNaoEncontrados_->toPlainText()); });
+        connect(caixaNaoEncontrados_, &QPlainTextEdit::textChanged, this, [this] {
+            botaoCopiarNaoEncontrados_->setEnabled(!caixaNaoEncontrados_->toPlainText().isEmpty());
+        });
         layoutNaoEnc->addWidget(rotuloTituloNaoEncontrados_);
         layoutNaoEnc->addWidget(caixaNaoEncontrados_, 1);
+        layoutNaoEnc->addWidget(botaoCopiarNaoEncontrados_, 0, Qt::AlignRight);
         divisorVertical_->addWidget(blocoNaoEncontrados);
 
         divisorVertical_->setStretchFactor(0, 1);
@@ -816,7 +835,7 @@ namespace mdb2sql {
         const QString desab = pal.color(QPalette::Disabled, QPalette::ButtonText).name();
         quadroSegmentado_->setStyleSheet(
             QStringLiteral("QPushButton {"
-                           "  border: 1px solid %1; background: %2; color: %3; padding: 4px 10px;"
+                           "  border: 1px solid %1; border-radius: 0; background: %2; color: %3; padding: 4px 10px;"
                            "}"
                            "QPushButton#botaoAlvoNovaPesquisa {"
                            "  border-top-left-radius: 4px; border-bottom-left-radius: 4px;"
@@ -993,7 +1012,7 @@ namespace mdb2sql {
         modeloResultado_->definirMarcas({});
         modeloResultado_->limpar();
         resumo_->setText(QStringLiteral("Nenhuma pesquisa executada."));
-        rotuloTituloNaoEncontrados_->setText(QStringLiteral("Não encontrados"));
+        rotuloTituloNaoEncontrados_->setText(QStringLiteral("Não encontrados (0)"));
         caixaNaoEncontrados_->clear();
         atualizarEstadoBotoes();
     }
@@ -1098,7 +1117,7 @@ namespace mdb2sql {
             listaTabelasHit_->clear();
             modeloResultado_->limpar();
             resumo_->setText(QStringLiteral("Edite os termos da etapa 1 e clique em Pesquisar."));
-            rotuloTituloNaoEncontrados_->setText(QStringLiteral("Não encontrados"));
+            rotuloTituloNaoEncontrados_->setText(QStringLiteral("Não encontrados (0)"));
             caixaNaoEncontrados_->clear();
             sincronizarBarraEtapas();
             caixaTermos_->setFocus();
@@ -1182,7 +1201,7 @@ namespace mdb2sql {
                           .arg(formatarNumeroMilhar(kLimiteLinhasTermosPadrao))
                     : QString();
         resumo_->setText(
-            QStringLiteral("%1 de %2 encontrados em %3%4 (%5 ms)")
+            QStringLiteral("Encontrados (%1 de %2) em %3%4 (%5 ms)")
                 .arg(achados)
                 .arg(pluralizar(buscados, QStringLiteral("termo"), QStringLiteral("termos")),
                      rotuloTabelas, sufixoEtapas, formatarNumeroMilhar(duracaoMs)) +

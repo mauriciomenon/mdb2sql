@@ -6,6 +6,7 @@
 #include <QSet>
 #include <QSqlError>
 #include <QStringList>
+#include <QUuid>
 
 #include <algorithm>
 #include <cmath>
@@ -19,7 +20,9 @@ namespace mdb2sql {
         constexpr int kMaxDigitosInteiro64 = 18;
         constexpr int kDigitosExatosReal = 15; // what SQLite preserves when a NUMERIC column stores text as REAL
         const QString kTipoTexto = QStringLiteral("TEXT");
-        const QString kTabelaTroca = QStringLiteral("mdb2sql_troca");
+        // Unique per run: the source may have a table with any fixed name.
+        const QString kTabelaTroca =
+            QStringLiteral("mdb2sql_troca_") + QUuid::createUuid().toString(QUuid::Id128);
 
         int escalaDecimal(const QString& tipo) {
             static const QRegularExpression re(QStringLiteral(R"(^DECIMAL\(\d+,(\d+)\)$)"));

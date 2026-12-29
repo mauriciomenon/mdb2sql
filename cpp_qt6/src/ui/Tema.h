@@ -50,7 +50,8 @@ namespace mdb2sql::tema {
     inline constexpr int larguraMinDialogoSobre = 420;
     inline constexpr int tamanhoIconeSobre = 48;
     inline constexpr int alturaBuscaDados = 27;
-    inline constexpr int larguraBotaoTopo = 100;
+    inline constexpr int respiroBotaoX = 16;
+    inline constexpr auto fonteSetas = "Segoe UI Symbol"; // 10x11 px arrows; Segoe UI draws 6 px
     inline constexpr int larguraMinBuscaDados = 160;
     inline constexpr int larguraBotaoPagina = 34;
     inline constexpr int alturaBotaoPagina = 24;
@@ -60,7 +61,10 @@ namespace mdb2sql::tema {
     inline constexpr int paddingCelulaGradeX = 5;
     inline constexpr int paddingCelulaSchemaX = 11;
     inline constexpr int paddingItemArvoreX = 8;
-    inline constexpr int larguraPainelTabelas = 260;
+    inline constexpr int larguraPainelTabelas = 262;
+    inline constexpr int porcentoMaxPainelTabelas = 35;
+    inline constexpr int porcentoMaxArrastePainel = 50;
+    inline constexpr int respiroNomeTabela = 16;
     inline constexpr int larguraMinPainelTabelas = 160;
     inline constexpr int larguraPainelDados = 960;
     inline constexpr int alturaConteudoPrincipal = 580;
@@ -152,6 +156,28 @@ namespace mdb2sql::tema {
         return p;
     }
 
+    // Thin "v" (or "^") of the combos, the sort marks and the Log button.
+    inline void desenharAngulo(QPainter& p, const QPointF& centro, const QColor& cor, bool paraCima = false,
+                               qreal meiaLargura = 3.5) {
+        const qreal meiaAltura = (paraCima ? -0.5 : 0.5) * meiaLargura;
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(QPen(cor, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPolyline(QPolygonF({QPointF(centro.x() - meiaLargura, centro.y() - meiaAltura),
+                                  QPointF(centro.x(), centro.y() + meiaAltura),
+                                  QPointF(centro.x() + meiaLargura, centro.y() - meiaAltura)}));
+    }
+
+    // One width for the buttons of the top bar and of the tabs: the longest text plus 16 px on each side.
+    [[nodiscard]] inline int larguraBotaoComum() {
+        const QFontMetrics metrica(QApplication::font());
+        int maior = 0;
+        for (const QString& texto : {QStringLiteral("Copiar Dados"), QStringLiteral("Executar SQL"),
+                                     QStringLiteral("Exportar..."), QStringLiteral("Desmarcar")}) {
+            maior = std::max(maior, metrica.horizontalAdvance(texto));
+        }
+        return maior + 2 * respiroBotaoX;
+    }
+
     // Proxy style over Fusion: 13x13 surface-filled checkboxes with mark-colored tick (matching
     // Python/Go/Rust/Zig), centered check-only table cells, and padded sidebar tree items.
     class EstiloTema final : public QProxyStyle {
@@ -222,16 +248,9 @@ namespace mdb2sql::tema {
             if (element == PE_IndicatorArrowDown && option && painter) {
                 const CoresTema& c = cores(escuro_);
                 const bool habilitado = (option->state & State_Enabled) != 0;
-                const QPointF ctr = QRectF(option->rect).center();
                 painter->save();
-                painter->setRenderHint(QPainter::Antialiasing, true);
-                QPen caneta(QColor(QLatin1StringView(habilitado ? c.text : c.buttonOffText)), 1.5,
-                            Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-                painter->setPen(caneta);
-                painter->drawLine(QPointF(ctr.x() - 3.5, ctr.y() - 1.5),
-                                  QPointF(ctr.x(), ctr.y() + 2.0));
-                painter->drawLine(QPointF(ctr.x(), ctr.y() + 2.0),
-                                  QPointF(ctr.x() + 3.5, ctr.y() - 1.5));
+                desenharAngulo(*painter, QRectF(option->rect).center(),
+                               QColor(QLatin1StringView(habilitado ? c.text : c.buttonOffText)));
                 painter->restore();
                 return;
             }
@@ -254,12 +273,7 @@ namespace mdb2sql::tema {
             const CoresTema& c = cores(escuro);
             const QColor cor(QLatin1StringView(isEnabled() ? c.text : c.buttonOffText));
             QPainter p(this);
-            p.setRenderHint(QPainter::Antialiasing, true);
-            p.setPen(QPen(cor, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            const qreal cx = static_cast<qreal>(width()) - 11.0;
-            const qreal cy = static_cast<qreal>(height()) / 2.0;
-            p.drawLine(QPointF(cx - 3.5, cy - 1.5), QPointF(cx, cy + 2.0));
-            p.drawLine(QPointF(cx, cy + 2.0), QPointF(cx + 3.5, cy - 1.5));
+            desenharAngulo(p, QPointF(width() - 11.0, height() / 2.0), cor);
         }
     };
 
@@ -375,10 +389,12 @@ namespace mdb2sql::tema {
 
         css += QStringLiteral(
                    "QTreeView, QTableView, QListWidget { background: %1; alternate-background-color: %2; border: 1px solid %3; border-radius: 4px; gridline-color: %4; selection-background-color: %5; selection-color: %6; }"
-                   "QTreeView::item { padding: 4px 2px; border-bottom: 1px solid %4; border-right: 1px solid %4; }"
+                   "QTreeView::item { padding: 4px 5px; border-bottom: 1px solid %4; border-right: 1px solid %4; }"
                    "QListWidget::item { padding: 3px 10px; }"
                    "QTreeView::item:selected, QTableView::item:selected, QListWidget::item:selected { background: %5; color: %6; }"
                    "QTableView::item { padding: 0 5px; }"
+                   "QHeaderView { background: %1; border: none; }" // nothing after the last column (owner rule)
+                   "QAbstractScrollArea::corner { background: transparent; border: none; }"
                    "QHeaderView::section { background: %7; color: %8; border: none; border-right: 1px solid %4; border-bottom: 2px solid %3; padding: 3px 8px; font-weight: normal; }"
                    "QHeaderView::section:vertical { border-bottom: 1px solid %4; padding: 0 6px; font-size: 9.75pt; }"
                    "QTableCornerButton::section { background: %7; border: none; border-right: 1px solid %4; border-bottom: 2px solid %3; }")

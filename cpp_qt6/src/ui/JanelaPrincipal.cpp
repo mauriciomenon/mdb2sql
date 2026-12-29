@@ -4,6 +4,7 @@
 #include "infra/Exportador.h"
 #include "ui/DicaTexto.h"
 #include "ui/LayoutFluxo.h"
+#include "ui/ListaTabelas.h"
 #include "ui/PainelLog.h"
 #include "ui/PainelPesquisaAvancada.h"
 #include "ui/RotuloElidido.h"
@@ -204,6 +205,20 @@ namespace mdb2sql {
             }
         };
 
+        // Shows and hides the Log: "^" while it is hidden, "v" while it is open.
+        class BotaoLog final : public QToolButton {
+        public:
+            using QToolButton::QToolButton;
+
+        protected:
+            void paintEvent(QPaintEvent* evento) override {
+                QToolButton::paintEvent(evento);
+                QPainter p(this);
+                tema::desenharAngulo(p, QRectF(rect()).center(), palette().color(QPalette::ButtonText),
+                                     !isChecked(), 5.0);
+            }
+        };
+
     } // namespace
 
     JanelaPrincipal::JanelaPrincipal(bool temaEscuroInicial, QWidget* pai)
@@ -232,12 +247,12 @@ namespace mdb2sql {
         botaoAbrir_ = new QPushButton(QStringLiteral("Abrir..."));
         botaoAbrir_->setObjectName(QStringLiteral("botaoAbrir"));
         botaoAbrir_->setFixedHeight(tema::alturaControle);
-        botaoAbrir_->setMinimumWidth(tema::larguraBotaoTopo);
+        botaoAbrir_->setMinimumWidth(tema::larguraBotaoComum());
         botaoExportar_ = new QPushButton(QStringLiteral("Exportar..."));
         botaoExportar_->setObjectName(QStringLiteral("botaoExportarTopo"));
         botaoExportar_->setAccessibleName(QStringLiteral("Exportar dados"));
         botaoExportar_->setFixedHeight(tema::alturaControle);
-        botaoExportar_->setMinimumWidth(tema::larguraBotaoTopo);
+        botaoExportar_->setMinimumWidth(tema::larguraBotaoComum());
         botaoExportar_->setEnabled(false);
         barraTopo->addWidget(caminho_, 1);
         barraTopo->addWidget(botaoAbrir_);
@@ -247,8 +262,7 @@ namespace mdb2sql {
         // Main splitter: table catalog on left, flat underlined tabs on right.
         abas_ = new QTabWidget;
         abas_->setObjectName(QStringLiteral("abasPrincipais"));
-        abas_->setDocumentMode(true);
-        abas_->tabBar()->setDrawBase(false);
+        abas_->tabBar()->setDrawBase(false); // the 1 px line under the tabs is the border of the pane (Tema.h)
         abas_->addTab(criarAbaDados(), QStringLiteral("Dados"));
         abas_->addTab(criarAbaSchema(), QStringLiteral("Schema"));
         abas_->addTab(criarAbaSql(), QStringLiteral("SQL"));
@@ -262,7 +276,7 @@ namespace mdb2sql {
                                        0);
         layoutArea->setSpacing(0);
 
-        auto* divisor = new QSplitter;
+        auto* divisor = divisorLista_ = new QSplitter;
         divisor->setHandleWidth(tema::margemLateral);
         divisor->addWidget(criarPainelTabelas());
         divisor->addWidget(abas_);
@@ -270,6 +284,7 @@ namespace mdb2sql {
         divisor->setStretchFactor(1, 1);
         divisor->setSizes({tema::larguraPainelTabelas, tema::larguraPainelDados});
         divisor->setChildrenCollapsible(false);
+        connect(divisor, &QSplitter::splitterMoved, this, [this] { listaArrastada_ = true; });
         layoutArea->addWidget(divisor, 1);
 
         painelLog_ = new PainelLog;
@@ -298,13 +313,12 @@ namespace mdb2sql {
         layoutStatus->setContentsMargins(tema::paddingStatusEsq, tema::paddingStatusY,
                                          tema::paddingStatusDir, tema::paddingStatusY);
         layoutStatus->setSpacing(tema::espacoCurto);
-        botaoLogStatus_ = new QToolButton;
+        botaoLogStatus_ = new BotaoLog;
         botaoLogStatus_->setObjectName(QStringLiteral("botaoLogStatus"));
         botaoLogStatus_->setAccessibleName(QStringLiteral("Mostrar ou ocultar log"));
         botaoLogStatus_->setToolTip(QStringLiteral("Mostrar ou ocultar log"));
         botaoLogStatus_->setCheckable(true);
         botaoLogStatus_->setChecked(false);
-        botaoLogStatus_->setText(QStringLiteral("\u25B4"));
         botaoLogStatus_->setFixedSize(tema::tamanhoBotaoLogStatus, tema::tamanhoBotaoLogStatus);
         mensagemStatus_ = new RotuloElidido(QStringLiteral("Nenhum banco aberto"));
         mensagemStatus_->setObjectName(QStringLiteral("mensagemStatus"));
@@ -542,7 +556,7 @@ namespace mdb2sql {
         proxyTabelas_->setFilterRole(ModeloListaTabelas::FiltroRole);
         proxyTabelas_->setSortRole(ModeloListaTabelas::OrdenacaoRole);
 
-        listaTabelas_ = new QTreeView;
+        listaTabelas_ = new ListaTabelas;
         listaTabelas_->setObjectName(QStringLiteral("listaTabelas"));
         listaTabelas_->setAccessibleName(QStringLiteral("Lista de tabelas"));
         listaTabelas_->setModel(proxyTabelas_);
@@ -564,7 +578,7 @@ namespace mdb2sql {
         listaTabelas_->header()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
         listaTabelas_->header()->setStretchLastSection(false);
         listaTabelas_->header()->setSectionResizeMode(ModeloListaTabelas::ColunaNome,
-                                                      QHeaderView::Stretch);
+                                                      QHeaderView::Fixed);
         listaTabelas_->header()->setSectionResizeMode(ModeloListaTabelas::ColunaLinhas,
                                                       QHeaderView::ResizeToContents);
 
@@ -644,12 +658,15 @@ namespace mdb2sql {
         barraRodape->setSpacing(tema::espacoMinimo);
         rodapeDados_ = new RotuloElidido;
         rodapeDados_->setObjectName(QStringLiteral("rodapeDados"));
+        const QFont fonteSetas(QLatin1StringView(tema::fonteSetas));
         botaoAnterior_ = new QPushButton(QStringLiteral("\u25C0"));
+        botaoAnterior_->setFont(fonteSetas);
         botaoAnterior_->setObjectName(QStringLiteral("botaoPaginaAnterior"));
         botaoAnterior_->setAccessibleName(QStringLiteral("Página anterior"));
         botaoAnterior_->setToolTip(QStringLiteral("Página anterior"));
         botaoAnterior_->setFixedSize(tema::larguraBotaoPagina, tema::alturaBotaoPagina);
         botaoProxima_ = new QPushButton(QStringLiteral("\u25B6"));
+        botaoProxima_->setFont(fonteSetas);
         botaoProxima_->setObjectName(QStringLiteral("botaoProximaPagina"));
         botaoProxima_->setAccessibleName(QStringLiteral("Próxima página"));
         botaoProxima_->setToolTip(QStringLiteral("Próxima página"));
@@ -677,7 +694,7 @@ namespace mdb2sql {
         configurarGradePadrao(gradeSchema_);
         gradeSchema_->setStyleSheet(QStringLiteral(
             "QTableView::item { padding: 0 11px; }"
-            "QHeaderView::section { padding: 3px 11px; }"));
+            "QHeaderView::section { padding: 3px 14px; }"));
         layout->addWidget(gradeSchema_, 1);
         return aba;
     }
@@ -700,6 +717,8 @@ namespace mdb2sql {
         barraSql->setSpacing(tema::espacoGrupo);
         botaoExecutarSql_ = new QPushButton(QStringLiteral("Executar SQL"));
         botaoExecutarSql_->setObjectName(QStringLiteral("botaoExecutarSql"));
+        botaoExecutarSql_->setFixedHeight(tema::alturaControle);
+        botaoExecutarSql_->setMinimumWidth(tema::larguraBotaoComum());
         botaoExecutarSql_->setEnabled(false);
         rodapeSql_ = new RotuloElidido;
         barraSql->addWidget(botaoExecutarSql_);
@@ -876,6 +895,22 @@ namespace mdb2sql {
         return controlador_.encerrar(QDeadlineTimer(prazo));
     }
 
+    void JanelaPrincipal::resizeEvent(QResizeEvent* evento) {
+        QMainWindow::resizeEvent(evento);
+        divisorLista_->widget(0)->setMaximumWidth(width() * tema::porcentoMaxArrastePainel / 100);
+        ajustarLarguraLista();
+    }
+
+    // As wide as the longest name, from 262 px to 35% of the window, until the user drags the divider.
+    void JanelaPrincipal::ajustarLarguraLista() {
+        if (listaArrastada_) {
+            return;
+        }
+        const int maximo = std::max(tema::larguraPainelTabelas, width() * tema::porcentoMaxPainelTabelas / 100);
+        const int largura = std::clamp(listaTabelas_->larguraNecessaria(), tema::larguraPainelTabelas, maximo);
+        divisorLista_->setSizes({largura, divisorLista_->width() - largura - divisorLista_->handleWidth()});
+    }
+
     void JanelaPrincipal::dragEnterEvent(QDragEnterEvent* evento) {
         if (!trabalhando() && evento->mimeData()->hasUrls() &&
             !evento->mimeData()->urls().isEmpty()) {
@@ -935,7 +970,7 @@ namespace mdb2sql {
             return;
         }
         aberturaEmAndamento_ = true;
-        caminho_->setText(caminho);
+        caminho_->setText(QDir::toNativeSeparators(caminho));
         atualizarAcoesExportacao();
         mensagemStatus_->setText(QStringLiteral("Abrindo %1...").arg(caminho));
         painelLog_->registrar(QStringLiteral("INFO"), QStringLiteral("Abrindo %1").arg(caminho));
@@ -963,7 +998,7 @@ namespace mdb2sql {
         atualizarAcoesExportacao();
         if (!caminhoAtual_.isEmpty()) {
             // What the previous file was still loading ended with the failed or canceled open.
-            caminho_->setText(caminhoAtual_);
+            caminho_->setText(QDir::toNativeSeparators(caminhoAtual_));
             solicitarPaginaAtual();
             if (!tabelaAtual_.isEmpty()) {
                 controlador_.carregarEsquema(tabelaAtual_);
@@ -1230,7 +1265,6 @@ namespace mdb2sql {
             if (botaoLogStatus_->isChecked() != visivel) {
                 botaoLogStatus_->setChecked(visivel);
             }
-            botaoLogStatus_->setText(visivel ? QStringLiteral("\u25BE") : QStringLiteral("\u25B4"));
         }
     }
 
@@ -1466,6 +1500,13 @@ namespace mdb2sql {
         painelTermos_->definirBancoAberto(true);
 
         modeloTabelas_->definirEntradas(entradas);
+        int nomeMaisLongo = 0;
+        for (const EntradaCatalogo& e : entradas) {
+            nomeMaisLongo = std::max(nomeMaisLongo, listaTabelas_->fontMetrics().horizontalAdvance(e.nome));
+        }
+        listaTabelas_->definirNomeMaisLongo(nomeMaisLongo + tema::respiroNomeTabela);
+        listaArrastada_ = listaArrastada_ && mesmoBanco;
+        ajustarLarguraLista();
         atualizarAcoesSql();
         atualizarBarraFiltros();
         atualizarAcoesExportacao();

@@ -28,11 +28,12 @@ class QTabWidget;
 class QTableView;
 class QTimer;
 class QToolButton;
-class QTreeView;
+class QSplitter;
 class QWidget;
 
 namespace mdb2sql {
 
+    class ListaTabelas;
     class PainelLog;
     class PainelPesquisaAvancada;
 
@@ -50,6 +51,7 @@ namespace mdb2sql {
 
     protected:
         void closeEvent(QCloseEvent* evento) override;
+        void resizeEvent(QResizeEvent* evento) override;
         void dragEnterEvent(QDragEnterEvent* evento) override;
         void dropEvent(QDropEvent* evento) override;
 
@@ -60,6 +62,7 @@ namespace mdb2sql {
         QWidget* criarAbaSchema();
         QWidget* criarAbaSql();
         void conectarSinais();
+        void ajustarLarguraLista();
 
         void escolherArquivo();
         void reabrirBanco();
@@ -154,7 +157,9 @@ namespace mdb2sql {
         QPushButton* botaoAbrir_ = nullptr;
         QPushButton* botaoExportar_ = nullptr;
         QLineEdit* filtroTabelas_ = nullptr;
-        QTreeView* listaTabelas_ = nullptr;
+        ListaTabelas* listaTabelas_ = nullptr;
+        QSplitter* divisorLista_ = nullptr;
+        bool listaArrastada_ = false; // the user moved the divider: kept until another file opens
         ModeloListaTabelas* modeloTabelas_ = nullptr;
         QSortFilterProxyModel* proxyTabelas_ = nullptr;
 

@@ -232,6 +232,7 @@ namespace mdb2sql {
 
         QLabel* rotuloTituloNaoEncontrados_ = nullptr;
         QPlainTextEdit* caixaNaoEncontrados_ = nullptr;
+        QPushButton* botaoCopiarNaoEncontrados_ = nullptr;
     };
 
 } // namespace mdb2sql
