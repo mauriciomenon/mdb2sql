@@ -201,12 +201,7 @@ namespace mdb2sql {
     }
 
     bool GravadorSqlite::tratarInteiroLargo(qsizetype coluna, const QString& valor) {
-        if (!inteiros_) {
-            erro_ = QStringLiteral("%1.%2: %3 não cabe nos 64 bits do SQLite")
-                        .arg(tabela_, colunas_.at(coluna).nome, valor);
-            return false;
-        }
-        if (inteiros_->escolha == EscolhaInteiro::Texto) {
+        if (!inteiros_ || inteiros_->escolha == EscolhaInteiro::Texto) {
             return trocarColunaParaTexto(coluna);
         }
         if (inteiros_->escolha == EscolhaInteiro::Perguntar) {

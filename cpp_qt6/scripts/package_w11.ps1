@@ -103,6 +103,12 @@ $srcExe = Join-Path $relDir 'mdb2sql_cpp_qt6.exe'
 if (-not (Test-Path -LiteralPath $srcExe -PathType Leaf)) {
     throw "Release binary not found: $srcExe"
 }
+# -SemBuild: the exe may come from another commit; the one of the file name must be the one Help > About shows (UTF-16)
+$exeBytes = [System.Text.Encoding]::Latin1.GetString([System.IO.File]::ReadAllBytes($srcExe))
+$shownCommit = [System.Text.Encoding]::Latin1.GetString([System.Text.Encoding]::Unicode.GetBytes(($commit -replace '-dirty$')))
+if (-not $exeBytes.Contains($shownCommit, [System.StringComparison]::Ordinal)) {
+    throw "The release exe was not built from commit $commit; run without -SemBuild"
+}
 $iconPath = Join-Path $root 'resources\mdb2sql.ico'
 if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) {
     throw "Standard icon not found: $iconPath"

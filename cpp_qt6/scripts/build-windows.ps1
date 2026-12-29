@@ -20,10 +20,11 @@ if (-not $mingw) { throw "MinGW not found under $QtRoot\Tools" }
 $ninja = Join-Path $QtRoot "Tools\Ninja"
 $cmakeBin = Join-Path $QtRoot "Tools\CMake_64\bin"
 # MinGW first: another g++ on PATH (llvm-mingw) must not win.
-$env:Path = "$($mingw.FullName)\bin;$qt\bin;$ninja;$cmakeBin;$env:Path"
-$env:QT_QPA_PLATFORM = "offscreen"  # tests only; the exe photo script does not inherit this
+$previous = @{ Path = $env:Path; QT_QPA_PLATFORM = $env:QT_QPA_PLATFORM }
 Push-Location $root
 try {
+    $env:Path = "$($mingw.FullName)\bin;$qt\bin;$ninja;$cmakeBin;$env:Path"
+    $env:QT_QPA_PLATFORM = "offscreen"  # tests only: the console of the caller gets its own value back
     $cmakeArgs = @("--preset", $Preset, "-DCMAKE_PREFIX_PATH=$qt", "-DCMAKE_CXX_COMPILER=$($mingw.FullName)\bin\g++.exe")
     $cacheFile = Join-Path $root "build\Windows\native\$Preset\CMakeCache.txt"
     if (Test-Path $cacheFile) {
@@ -48,4 +49,6 @@ try {
     }
 } finally {
     Pop-Location
+    $env:Path = $previous.Path
+    $env:QT_QPA_PLATFORM = $previous.QT_QPA_PLATFORM
 }

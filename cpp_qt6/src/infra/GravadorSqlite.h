@@ -28,7 +28,7 @@ namespace mdb2sql {
 
     class GravadorSqlite {
     public:
-        // `inteiros`: what to do with an integer beyond 64 bits; without it such a value is an error.
+        // `inteiros`: what to do with an integer beyond 64 bits; without it (opening an Access file) the column goes as exact text.
         GravadorSqlite(QSqlDatabase db, QString tabela, QList<ColunaGravada> colunas,
                        InteirosLargos* inteiros = nullptr);
 

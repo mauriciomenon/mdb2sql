@@ -411,6 +411,14 @@ private slots:
                 arquivo->selectFile(destino);
                 QMetaObject::invokeMethod(arquivo, "accept");
             } else if (auto* aviso = qobject_cast<QMessageBox*>(caixa)) {
+                if (const QString pasta = qEnvironmentVariable("MDB2SQL_CAPTURE_DIR"); pergunta.isEmpty() && !pasta.isEmpty()) {
+                    using mdb2sql::tema::Modo;
+                    for (const auto& [modo, nome] : {std::pair{Modo::Escuro, "cpp_pergunta_escuro.png"},
+                                                     std::pair{Modo::Claro, "cpp_pergunta_claro.png"}}) {
+                        mdb2sql::tema::aplicar(*qApp, modo);
+                        QVERIFY(aviso->grab().save(QDir(pasta).filePath(QString::fromLatin1(nome))));
+                    }
+                }
                 pergunta = aviso->text();
                 if (botao.isEmpty()) {
                     QTest::keyClick(aviso, Qt::Key_Return);

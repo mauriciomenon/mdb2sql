@@ -139,8 +139,8 @@ for bin in "$bundle_dir/$slug" "$bundle_dir"/mdbtools/mdb-*; do
 done
 echo "Varredura binarios Arch: 0 caminhos pessoais"
 
-out_dir="$root/dist/arch/amd64"
-rm -rf -- "$out_dir"
+# Everything goes to the stage first: a failure below keeps the packages of the last good run.
+out_dir="$stage/out"
 mkdir -p "$out_dir"
 
 # 5. Portable .zip bundle (via native bsdtar)
@@ -224,4 +224,8 @@ EOF
 fi
 
 (cd "$out_dir" && sha256sum -- * >SHA256SUMS.txt)
-cat "$out_dir/SHA256SUMS.txt"
+final_dir="$root/dist/arch/amd64"
+mkdir -p "$(dirname "$final_dir")"
+rm -rf -- "$final_dir"
+mv "$out_dir" "$final_dir"
+cat "$final_dir/SHA256SUMS.txt"
