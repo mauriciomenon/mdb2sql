@@ -85,7 +85,7 @@ pub fn drawData(app: *App) void {
     _ = sameLineIfFits(limit_w, -1);
     if (rowsCombo(rows_l, app.limit, null)) |n| app.setLimit(n);
     // exportar a tabela fica so no Exportar... da barra de cima (um botao por acao)
-    // so na mesma linha: quebrado, fica a esquerda, como nas outras 3 (item 7, agy 07/12)
+    // so na mesma linha: quebrado, fica a esquerda, como nas outras 3 (item 7, 07/12)
     if (sameLineIfFits(buttonWidth(tr("columns_button")), -1)) widgets.rightAlign(buttonWidth(tr("columns_button")), 0);
     columnsButton(&app.data_sel);
 

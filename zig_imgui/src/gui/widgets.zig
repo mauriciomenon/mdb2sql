@@ -569,7 +569,7 @@ pub var dialog_x: ?[2]dbm.screen.Rect = null; // a tinta do x e a area de clique
 // spec_x_prefs (dono 16/12, a amostra aprovada do questionario 108): o ✕ (U+2715, da fonte de simbolos juntada a da
 // interface: main.symbol_glyphs) na letra do texto, a tinta a 10 px da borda de dentro da direita e o meio dela 16 px
 // abaixo da borda de cima (o meio da faixa); o clique com 24 px de altura e 8 px dos lados da tinta, como o padding do
-// botao do Rust (robo do PR 34)
+// botao do Rust (PR 34)
 const x_glyph = "\u{2715}";
 const dialog_x_pad: f32 = 8;
 pub const dialog_x_right: f32 = 10;

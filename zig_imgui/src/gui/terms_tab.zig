@@ -334,7 +334,7 @@ fn emptyResult(app: *App) void {
     emptyFrames(app);
 }
 
-// A lista e a grade vazias na moldura: antes de pesquisar e numa pesquisa que nao achou tabela (Copilot 4910034584)
+// A lista e a grade vazias na moldura: antes de pesquisar e numa pesquisa que nao achou tabela (PR 34)
 fn emptyFrames(app: *App) void {
     const st = ig.igGetStyle();
     const h = @max(ig.igGetFrameHeight() * 3, ig.igGetContentRegionAvail().y - (ig.igGetFrameHeight() + st.*.ItemSpacing.y));

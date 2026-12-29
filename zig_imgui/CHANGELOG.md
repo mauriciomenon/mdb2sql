@@ -1,5 +1,30 @@
 # Changelog - MDB2SQL (Zig + Dear ImGui)
 
+## 1.5.10 (2026-12-29)
+
+Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
+
+New:
+- Saving to SQLite: an integer that does not fit in 64 bits (`HUGEINT`, `UHUGEINT`, `UBIGINT`) no longer changes silently.
+  Nothing is written until you choose: the largest value SQLite accepts (default; the original and the saved value are
+  shown), exact text for the whole column, or Cancel.
+
+Fixes:
+- Access Single: 0.1 shows and saves as 0.1, not 0.10000000149011612 (Python, Rust and Zig; Go already did).
+- Access 97 files open even with the Access ODBC driver installed: when the driver refuses the file, the program reads it
+  with mdbtools (Python and Rust; Go and Zig already did).
+- Go: an Access Decimal without decimals and with 16 to 18 digits keeps every digit through ODBC, and a Decimal with 20 to
+  38 digits keeps its type (it became DOUBLE).
+- Go: the Windows uninstaller removes only the files of the program. It used to delete the whole installation folder,
+  with anything else in it.
+- Python: in Advanced Search, "New search" and "In results" are never selected together; F5 keeps the pasted list; canceling
+  the edit of a step does not duplicate it.
+- Python and Zig: `HUGEINT` and `UBIGINT` columns whose values fit in 64 bits are saved to SQLite as exact integers (they were
+  text in Python and rounded above 2^53 in Zig).
+- Python: in Advanced Search, Cancel also stops the last step, and "Only marked rows" no longer shows "2 of 1".
+- Zig: a failed save of a converted Access file shows the reason given by the system (disk full, file in use).
+- Zig: an export no longer deletes a file of yours named `<target>.part`.
+
 ## 1.5.9 (2026-12-27)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
