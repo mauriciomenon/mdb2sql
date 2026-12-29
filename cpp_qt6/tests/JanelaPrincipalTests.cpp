@@ -85,6 +85,33 @@ namespace {
         }
     };
 
+    // With MDB2SQL_CAPTURE_DIR, a picture of the question in each theme.
+    void fotografarPergunta(QDialog& aviso) {
+        const QString pasta = qEnvironmentVariable("MDB2SQL_CAPTURE_DIR");
+        if (pasta.isEmpty()) {
+            return;
+        }
+        using mdb2sql::tema::Modo;
+        for (const auto& [modo, nome] : {std::pair{Modo::Escuro, "cpp_pergunta_escuro.png"},
+                                         std::pair{Modo::Claro, "cpp_pergunta_claro.png"}}) {
+            mdb2sql::tema::aplicar(*qApp, modo);
+            QVERIFY(aviso.grab().save(QDir(pasta).filePath(QString::fromLatin1(nome))));
+        }
+    }
+
+    // Enter without a button name, else a click on the button with that text.
+    void responderPergunta(QDialog& aviso, const QString& botao) {
+        if (botao.isEmpty()) {
+            QTest::keyClick(&aviso, Qt::Key_Return);
+            return;
+        }
+        for (QAbstractButton* b : aviso.findChildren<QAbstractButton*>()) {
+            if (b->text() == botao) {
+                b->click();
+            }
+        }
+    }
+
 } // namespace
 
 class JanelaPrincipalTests : public QObject {
@@ -412,7 +439,7 @@ private slots:
         QVERIFY(cena.lista()->columnWidth(0) >= cena.lista()->fontMetrics().horizontalAdvance(nome));
     }
 
-    // Owner, 28/12: the question shows the value and what would be written; Enter writes the largest value, Cancel is an error.
+    // The question shows the value and what would be written; Enter writes the largest value, Cancel is an error.
     void inteiroForaDoSqlitePerguntaAntesDeGravar() {
         QTemporaryDir dir;
         const QString banco = dir.filePath(QStringLiteral("largo.duckdb"));
@@ -434,24 +461,11 @@ private slots:
                 arquivo->selectFile(destino);
                 QMetaObject::invokeMethod(arquivo, "accept");
             } else if (auto* aviso = qobject_cast<QDialog*>(caixa); aviso && aviso->objectName() == u"caixaPergunta") {
-                if (const QString pasta = qEnvironmentVariable("MDB2SQL_CAPTURE_DIR"); pergunta.isEmpty() && !pasta.isEmpty()) {
-                    using mdb2sql::tema::Modo;
-                    for (const auto& [modo, nome] : {std::pair{Modo::Escuro, "cpp_pergunta_escuro.png"},
-                                                     std::pair{Modo::Claro, "cpp_pergunta_claro.png"}}) {
-                        mdb2sql::tema::aplicar(*qApp, modo);
-                        QVERIFY(aviso->grab().save(QDir(pasta).filePath(QString::fromLatin1(nome))));
-                    }
+                if (pergunta.isEmpty()) {
+                    fotografarPergunta(*aviso);
                 }
                 pergunta = aviso->findChild<QLabel*>(QStringLiteral("textoPergunta"))->text();
-                if (botao.isEmpty()) {
-                    QTest::keyClick(aviso, Qt::Key_Return);
-                    return;
-                }
-                for (QAbstractButton* b : aviso->findChildren<QAbstractButton*>()) {
-                    if (b->text() == botao) {
-                        b->click();
-                    }
-                }
+                responderPergunta(*aviso, botao);
             }
         });
         responde.start(50);

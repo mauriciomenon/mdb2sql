@@ -23,6 +23,7 @@ Fixes:
 - Table and SQL result exports to DuckDB and SQLite keep the column types. A converted Access file has the same types as in the
   other versions (Currency was text and sorted as text).
 - Access Single: 0.1 stays 0.1.
+- A decimal with more than 15 digits is saved to SQLite as a number, as in the other versions (the whole column became text).
 - A `DECIMAL(p,s)` column of a SQLite file shows every decimal (1.2500, not 1.25) and the SQL tab shows `true` and `false`;
   the search box, the value filter and the exports use the same text, as in the other versions.
 - A SQLite error shows only its message, without "Unable to execute statement".

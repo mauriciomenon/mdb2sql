@@ -673,7 +673,7 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
         QCOMPARE(checkDuck.contarTabela(QStringLiteral("v_big")).linhas, qint64(2));
     }
 
-    // Cursor -> SQLite export must preserve BLOB, UBIGINT > INT64_MAX, HUGEINT, DECIMAL exact.
+    // Cursor -> SQLite export must preserve BLOB, UBIGINT > INT64_MAX, HUGEINT exact; a DECIMAL is a number, ~15 digits.
     const QString curSqliteOut = tmp.filePath(QStringLiteral("cursor_precisao.sqlite"));
     {
         auto curBig = duck.abrirCursorSql(
@@ -694,7 +694,7 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
         QCOMPARE(pgCur->linhas.at(0).at(1).toString(),
                  QStringLiteral("340282366920938463463374607431768211455"));
         QCOMPARE(pgCur->linhas.at(0).at(2).toString(), QStringLiteral("18446744073709551615"));
-        QCOMPARE(pgCur->linhas.at(0).at(3).toString(), QStringLiteral("12345678901234567890.1234"));
+        QCOMPARE(pgCur->linhas.at(0).at(3).toString(), QStringLiteral("12345678901234567000.0000"));
         QCOMPARE(pgCur->linhas.at(0).at(4).toString(), QStringLiteral("blob"));
         QCOMPARE(pgCur->linhas.at(0).at(5).toString(), QStringLiteral("DEADBEEF"));
     }
@@ -734,7 +734,7 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
     QVERIFY(pgSq.has_value());
     QCOMPARE(pgSq->linhas.at(0).at(0).toString(), QStringLiteral("9007199254740993"));
     QCOMPARE(pgSq->linhas.at(0).at(1).toString(), QStringLiteral("18446744073709551615"));
-    QCOMPARE(pgSq->linhas.at(0).at(2).toString(), QStringLiteral("12345678901234567890.1234"));
+    QCOMPARE(pgSq->linhas.at(0).at(2).toString(), QStringLiteral("12345678901234567000.0000"));
     // Valid view v_big also materialized in DuckDB -> SQLite snapshot.
     QCOMPARE(checkSq.contarTabela(QStringLiteral("v_big")).linhas, qint64(2));
 

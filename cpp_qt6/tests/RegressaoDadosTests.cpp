@@ -445,11 +445,11 @@ private slots:
                               QStringLiteral("-inf")}));
     }
 
-    // A DECIMAL longer than the 15 digits SQLite keeps turns the whole column into exact text.
-    void decimalLongoViraTextoExatoNoSqlite() {
+    // A DECIMAL stays a number in SQLite, with about 15 digits, and an integer of up to 64 bits stays exact.
+    void decimalLongoContinuaNumeroNoSqlite() {
         const QString banco = arquivo("longo.duckdb");
-        criarBancoDuck(banco, QStringLiteral("CREATE TABLE t (v DECIMAL(30,4));"
-                                             "INSERT INTO t VALUES (12.5), (NULL), (12345678901234567890.1234), (3)"));
+        criarBancoDuck(banco, QStringLiteral("CREATE TABLE t (v DECIMAL(30,4), i DECIMAL(20,0));"
+                                             "INSERT INTO t VALUES (12.5, 1), (NULL, 2), (922337203685477.5807, 12345678901234567), (3, 4)"));
         CatalogoDuckDb duck;
         QVERIFY(duck.abrir(banco));
         const QString destino = arquivo("longo.sqlite");
@@ -458,8 +458,12 @@ private slots:
         CatalogoSqlite sqlite;
         QVERIFY(sqlite.abrir(destino));
         QCOMPARE(colunaComoTexto(sqlite, QStringLiteral("SELECT v FROM t")),
-                 (QStringList{QStringLiteral("12.5000"), QString(), QStringLiteral("12345678901234567890.1234"),
+                 (QStringList{QStringLiteral("12.5000"), QString(), QStringLiteral("922337203685477.6000"),
                               QStringLiteral("3.0000")}));
+        QCOMPARE(colunaComoTexto(sqlite, QStringLiteral("SELECT typeof(v) || ' ' || typeof(i) || ' ' || i FROM t WHERE v > 13")),
+                 QStringList{QStringLiteral("real integer 12345678901234567")});
+        QCOMPARE(tiposDaTabela(sqlite, QStringLiteral("t")),
+                 (QStringList{QStringLiteral("DECIMAL(30,4)"), QStringLiteral("DECIMAL(20,0)")}));
     }
 
 private:

@@ -19,31 +19,10 @@ namespace mdb2sql {
 
         constexpr int kMaxDigitosDecimal = 38;
         constexpr int kMaxDigitosInteiro64 = 18;
-        constexpr int kDigitosExatosReal = 15; // what SQLite preserves when a NUMERIC column stores text as REAL
         const QString kTipoTexto = QStringLiteral("TEXT");
         // Unique per run: the source may have a table with any fixed name.
         const QString kTabelaTroca =
             QStringLiteral("mdb2sql_troca_") + QUuid::createUuid().toString(QUuid::Id128);
-
-        int digitosSignificativos(const QString& numero) {
-            QString digitos;
-            for (const QChar ch : numero) {
-                if (ch.isDigit()) {
-                    digitos.append(ch);
-                } else if (ch == QLatin1Char('e') || ch == QLatin1Char('E')) {
-                    break;
-                }
-            }
-            qsizetype inicio = 0;
-            while (inicio < digitos.size() && digitos.at(inicio) == QLatin1Char('0')) {
-                ++inicio;
-            }
-            qsizetype fim = digitos.size();
-            while (fim > inicio && digitos.at(fim - 1) == QLatin1Char('0')) {
-                --fim;
-            }
-            return static_cast<int>(fim - inicio);
-        }
 
         // Both beyond the limit: is `novo` the one to show?
         bool maisLonge(const QString& novo, const QString& atual) {
@@ -128,7 +107,6 @@ namespace mdb2sql {
           inteiros_(inteiros),
           registroDaColuna_(colunas_.size(), -1) {
         for (const ColunaGravada& c : colunas_) {
-            escalas_.append(casasDecimais(c.tipo));
             inteiras_.append(ehTipoInteiroSqlite(c.tipo));
         }
     }
@@ -171,11 +149,10 @@ namespace mdb2sql {
         QStringList leitura;
         for (qsizetype c = 0; c < colunas_.size(); ++c) {
             const QString nome = citarIdentificadorSql(colunas_.at(c).nome);
-            leitura.append(c == coluna ? textoDecimalSqlite(nome, std::max(0, escalas_.at(coluna))) : nome);
+            leitura.append(c == coluna ? textoDecimalSqlite(nome, 0) : nome);
         }
         insercao_.clear();
         colunas_[coluna].tipo = kTipoTexto;
-        escalas_[coluna] = -1;
         inteiras_[coluna] = false;
         const QString alvo = citarIdentificadorSql(tabela_);
         return executar(QStringLiteral("ALTER TABLE %1 RENAME TO %2").arg(alvo, kTabelaTroca)) &&
@@ -222,11 +199,6 @@ namespace mdb2sql {
         return true;
     }
 
-    bool GravadorSqlite::perderiaDigitos(qsizetype coluna, const QVariant& valor) const {
-        return escalas_.at(coluna) >= 0 && valor.typeId() == QMetaType::QString &&
-               digitosSignificativos(valor.toString()) > kDigitosExatosReal;
-    }
-
     QVariant GravadorSqlite::valorParaGravar(qsizetype coluna, const QVariant& v) const {
         if (foraDe64Bits(coluna, v)) {
             return limiteInt64(v.toString()); // the user chose the largest value
@@ -244,8 +216,7 @@ namespace mdb2sql {
     bool GravadorSqlite::inserir(const QVariantList& linha) {
         for (qsizetype c = 0; c < colunas_.size(); ++c) {
             const QVariant& v = linha.value(c);
-            if ((foraDe64Bits(c, v) && !tratarInteiroLargo(c, v.toString())) ||
-                (!parado_ && perderiaDigitos(c, v) && !trocarColunaParaTexto(c))) {
+            if (foraDe64Bits(c, v) && !tratarInteiroLargo(c, v.toString())) {
                 return false;
             }
         }

@@ -15,6 +15,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
@@ -155,23 +156,13 @@ namespace mdb2sql {
         }
 
         QString tipoDoValorDuckDb(const QVariant& v) {
-            switch (v.typeId()) {
-                case QMetaType::Bool:
-                    return QStringLiteral("BOOLEAN");
-                case QMetaType::Int:
-                case QMetaType::LongLong:
-                    return QStringLiteral("BIGINT");
-                case QMetaType::UInt:
-                case QMetaType::ULongLong:
-                    return QStringLiteral("UBIGINT");
-                case QMetaType::Float:
-                case QMetaType::Double:
-                    return QStringLiteral("DOUBLE");
-                case QMetaType::QByteArray:
-                    return QStringLiteral("BLOB");
-                default:
-                    return QStringLiteral("VARCHAR");
-            }
+            static const QHash<int, QString> tipos = {
+                {QMetaType::Bool, QStringLiteral("BOOLEAN")},     {QMetaType::Int, QStringLiteral("BIGINT")},
+                {QMetaType::LongLong, QStringLiteral("BIGINT")},  {QMetaType::UInt, QStringLiteral("UBIGINT")},
+                {QMetaType::ULongLong, QStringLiteral("UBIGINT")}, {QMetaType::Float, QStringLiteral("DOUBLE")},
+                {QMetaType::Double, QStringLiteral("DOUBLE")},    {QMetaType::QByteArray, QStringLiteral("BLOB")},
+            };
+            return tipos.value(v.typeId(), QStringLiteral("VARCHAR"));
         }
 
         // SELECT a.*, b.* repeats names, and a table cannot: id, id_2, id_3 (as in the other stacks).
@@ -306,31 +297,18 @@ namespace mdb2sql {
         }
 
         bool extrairDoubleExato(const QVariant& v, double& out) {
-            if (v.typeId() == QMetaType::Bool || v.typeId() == QMetaType::QByteArray) {
-                return false;
-            }
             if (v.typeId() == QMetaType::Double || v.typeId() == QMetaType::Float) {
                 out = v.toDouble();
                 return true;
             }
-            if (v.typeId() == QMetaType::Int || v.typeId() == QMetaType::LongLong) {
-                const qlonglong n = v.toLongLong();
-                if (n < -kMaxInteiroDoubleExato || n > kMaxInteiroDoubleExato) {
-                    return false;
-                }
-                out = static_cast<double>(n);
-                return true;
-            }
-            if (v.typeId() == QMetaType::UInt || v.typeId() == QMetaType::ULongLong) {
-                const qulonglong u = v.toULongLong();
-                if (u > static_cast<qulonglong>(kMaxInteiroDoubleExato)) {
-                    return false;
-                }
-                out = static_cast<double>(u);
-                return true;
-            }
             // Do not silently round exact string decimals or >53-bit integers into DOUBLE.
-            return false;
+            qlonglong n = 0;
+            if (v.typeId() == QMetaType::QString || !extrairInt64Exato(v, n) || n < -kMaxInteiroDoubleExato ||
+                n > kMaxInteiroDoubleExato) {
+                return false;
+            }
+            out = static_cast<double>(n);
+            return true;
         }
 
         bool passaDoDouble(const QVariant& v) {

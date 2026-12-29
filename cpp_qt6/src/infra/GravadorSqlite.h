@@ -16,7 +16,8 @@ namespace mdb2sql {
         QString tipo; // declared SQLite type; "" leaves the column without affinity
     };
 
-    // Access Numeric/Decimal/Currency: up to 18 digits without decimals is INTEGER, the rest DECIMAL(p,s).
+    // Access Numeric/Decimal/Currency: up to 18 digits without decimals is INTEGER, the rest DECIMAL(p,s). A decimal is
+    // always stored as a number, never as text: SQLite keeps about 15 digits of it, as in the other versions.
     [[nodiscard]] QString tipoDecimalSqlite(int precisao, int escala);
 
     // Declared SQLite type for an engine type (DuckDB or SQLite), the same mapping as the other stacks.
@@ -42,15 +43,12 @@ namespace mdb2sql {
         [[nodiscard]] bool prepararInsercao();
         [[nodiscard]] bool foraDe64Bits(qsizetype coluna, const QVariant& valor) const;
         [[nodiscard]] bool tratarInteiroLargo(qsizetype coluna, const QString& valor);
-        // SQLite rounds a DECIMAL beyond 15 digits: at the first one the whole column becomes exact TEXT.
         [[nodiscard]] QVariant valorParaGravar(qsizetype coluna, const QVariant& v) const;
-        [[nodiscard]] bool perderiaDigitos(qsizetype coluna, const QVariant& valor) const;
         [[nodiscard]] bool trocarColunaParaTexto(qsizetype coluna);
 
         QSqlDatabase db_;
         QString tabela_;
         QList<ColunaGravada> colunas_;
-        QList<int> escalas_; // decimals of each DECIMAL(p,s) column, -1 in the others
         QList<bool> inteiras_; // integer columns, asked for every cell
         QSqlQuery insercao_;
         InteirosLargos* inteiros_ = nullptr;
