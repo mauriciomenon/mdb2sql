@@ -193,6 +193,8 @@ export default {
   'data.showing': '{table}: mostrando {shown} de {total} {total|linha|linhas}',
   'data.loading': 'Carregando {table}',
   'data.showingMatches': '{table}: mostrando {shown} de {matching} {matching|linha encontrada|linhas encontradas}',
+  'data.one': '{table}: linha 1 de 1',
+  'data.oneMatch': '{table}: linha 1 de 1 encontrada',
   'data.range': '{table}: linhas {from} a {to} de {total}',
   'data.rangeMatches': '{table}: linhas {from} a {to} de {matching} {matching|encontrada|encontradas}',
   'page.previous': 'Anterior',

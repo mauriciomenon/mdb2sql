@@ -39,6 +39,8 @@ Fixes:
 - Python and Rust: a binary cell shows, copies and exports readable text as it is and the rest in capital hexadecimal, as Go. It
   showed `b'\x01'` in Python and `Blob([1])` in Rust, there also in the CSV and Excel files.
 - Rust: `ENUM`, list, struct, map and interval values of a DuckDB file show and export the text DuckDB gives them.
+- Python: an empty table, or a search that finds nothing, says so in the grid, as in Go and Rust. Rust: one row reads "row 1 of 1"
+  (it read "rows 1 to 1 of 1").
 
 ## 1.5.9 (2026-12-27)
 

@@ -468,10 +468,9 @@
     text-align: right; /* so a celula: todo titulo fica a esquerda (dono 10/12) */
   }
 
-  /* NULL so em italico, com a mesma cor e contraste das outras celulas: com cor apagada e opacity as colunas
-     quase so de NULL pareciam transparentes */
+  /* sem linhas: a frase com a margem do Go; a cor e o contraste das outras celulas */
   .null {
-    font-style: italic;
+    padding: 16px;
   }
 
   /* menu alto (tabela com muitas colunas): cabe na janela e so a lista de colunas rola */

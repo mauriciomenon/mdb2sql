@@ -23,10 +23,10 @@
           ? !found ? t('found.searching') : found.tables ? t('found.summary', { count: fmt(found.tables.length) }) : ''
           : search.trim() || filters.length
             ? rows.length
-              ? t('data.rangeMatches', { ...range, matching: fmt(matchCount) })
+              ? t(matchCount === 1 ? 'data.oneMatch' : 'data.rangeMatches', { ...range, matching: fmt(matchCount) })
               : t('data.showingMatches', { table: columnsOf, shown: fmt(rows.length), matching: fmt(matchCount) })
             : rows.length
-              ? t('data.range', { ...range, total: fmt(rowCount) })
+              ? t(rowCount === 1 ? 'data.one' : 'data.range', { ...range, total: fmt(rowCount) })
               : t('data.showing', { table: columnsOf, shown: fmt(rows.length), total: fmt(rowCount) })) +
       (markedRows.length && (everywhere || !waiting) ? t('marks.count', { count: fmt(markedRows.length) }) : ''),
   );

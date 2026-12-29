@@ -192,6 +192,8 @@ export default {
   'data.showing': '{table}: showing {shown} of {total} {total|row|rows}',
   'data.loading': 'Loading {table}',
   'data.showingMatches': '{table}: showing {shown} of {matching} {matching|row found|rows found}',
+  'data.one': '{table}: row 1 of 1',
+  'data.oneMatch': '{table}: row 1 of 1 found',
   'data.range': '{table}: rows {from} to {to} of {total}',
   'data.rangeMatches': '{table}: rows {from} to {to} of {matching} found',
   'page.previous': 'Previous',

@@ -182,6 +182,8 @@
   "status.table_error": "Error al cargar la tabla: {message}",
   "status.showing": "{table}: mostrando {loaded} de {count} filas",
   "status.showing_one": "{table}: mostrando {loaded} de {count} fila",
+  "empty.no_match": "Ninguna fila coincide.",
+  "empty.no_rows": "Esta tabla no tiene filas.",
   "page.rows": "{table}: filas {first} a {last} de {count}",
   "page.row": "{table}: fila {first} de {count}",
   "page.none": "{table}: 0 filas",

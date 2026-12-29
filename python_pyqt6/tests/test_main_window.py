@@ -120,6 +120,7 @@ def test_open_lists_tables_and_loads_first(window: MainWindow) -> None:
     assert window.stack.currentWidget() is window.tabs
     # tabela vazia ainda mostra as colunas do schema
     assert window.info_label.text() == "empty_table: 0 rows"
+    assert window.data_table.empty_text == "This table has no rows."
     assert window.table_model.columns == ["code", "label"]
     assert window.progress.isHidden()
 
@@ -244,6 +245,7 @@ def test_select_sort_search_and_copy(qtbot, window: MainWindow) -> None:
     qtbot.waitUntil(lambda: window.data_proxy.rowCount() == 1, timeout=5000)
     assert _column(window, 1) == ["carla"]
     assert window.info_label.text() == "people: row 1 of 1 found"
+    assert window.data_table.empty_text == "No row matches."  # so aparece com a grade vazia
 
     window.data_table.selectAll()
     window.copy_selection()

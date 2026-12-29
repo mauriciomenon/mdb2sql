@@ -529,6 +529,7 @@ class DataTab:
         self.show_hidden_count()
         self._show_search_hint()
         if self.loaded_table is None:
+            self.data_table.empty_text = ""
             self.info_label.clear()
             self.only_marked_box.hide()
             for button in self.page_buttons:
@@ -548,6 +549,8 @@ class DataTab:
         if marked:
             message += counted("mark.count", marked)
         self._set_message(self.info_label, message, log=False)
+        self.data_table.empty_text = tr("empty.no_match" if narrowed or self.loaded_only_marked else "empty.no_rows")
+        self.data_table.viewport().update()
         self.only_marked_box.setVisible(bool(marked))
         # ◀ desabilitado na primeira pagina; ▶ na ultima (e as duas com "So as marcadas", que nao tem paginas)
         self.page_buttons[0].setEnabled(self.loaded_offset > 0 and not self.loaded_only_marked)
