@@ -790,7 +790,8 @@ namespace mdb2sql {
                 colunas.append({nomes.at(c), tipoSqliteDeclarado(tipos.value(c))});
             }
             GravadorSqlite gravador(
-                db, nomeTabela.trimmed().isEmpty() ? QStringLiteral("resultado") : nomeTabela, colunas);
+                db, nomeTabela.trimmed().isEmpty() ? QStringLiteral("resultado") : nomeTabela, colunas,
+                token.inteirosLargos());
             const auto falhar = [erroOut](const QString& motivo) {
                 if (erroOut) {
                     *erroOut = motivo;
@@ -816,8 +817,8 @@ namespace mdb2sql {
         }
 
         bool executarGravacaoSqliteAtomica(
-            const QString& destino, const QString& prefixoStaging, QString* erroOut,
-            const std::function<bool(QSqlDatabase&)>& corpo) {
+            const QString& destino, const QString& prefixoStaging, const TokenCancelamento& token,
+            QString* erroOut, const std::function<bool(QSqlDatabase&)>& corpo) {
             int seq = 0;
             const QString staging =
                 criarArquivoStaging(destino, prefixoStaging, &seq, erroOut);
@@ -847,6 +848,13 @@ namespace mdb2sql {
                     if (ok) {
                         ok = corpo(db);
                     }
+                    if (const InteirosLargos* largos = token.inteirosLargos();
+                        ok && largos && !largos->colunas.isEmpty()) {
+                        ok = false; // nothing is written before the user chooses
+                        if (erroOut) {
+                            *erroOut = QStringLiteral("Há inteiros que não cabem nos 64 bits do SQLite.");
+                        }
+                    }
                     if (ok) {
                         ok = q.exec(QStringLiteral("COMMIT"));
                         if (!ok && erroOut) {
@@ -870,7 +878,7 @@ namespace mdb2sql {
                                          const QString& destino, const TokenCancelamento& token,
                                          QString* erroOut) {
             return executarGravacaoSqliteAtomica(
-                destino, QStringLiteral("cur2sql"), erroOut, [&](QSqlDatabase& db) {
+                destino, QStringLiteral("cur2sql"), token, erroOut, [&](QSqlDatabase& db) {
                     return gravarCursorNaTabelaSqlite(db, nomeTabela, cursor, token, erroOut);
                 });
         }
@@ -1345,7 +1353,7 @@ namespace mdb2sql {
         if (ext == QLatin1StringView("sqlite") || ext == QLatin1StringView("sqlite3") ||
             ext == QLatin1StringView("db")) {
             return executarGravacaoSqliteAtomica(
-                destino, QStringLiteral("pages2sql"), erro, [&](QSqlDatabase& db) {
+                destino, QStringLiteral("pages2sql"), token, erro, [&](QSqlDatabase& db) {
                     return percorrerAbasExportacao(
                         abas, token, erro, [&](const QString& nomeTab, ICursorDados& cur) {
                             return gravarCursorNaTabelaSqlite(db, nomeTab, cur, token, erro);
@@ -1382,7 +1390,7 @@ namespace mdb2sql {
             return false;
         }
         return executarGravacaoSqliteAtomica(
-            destino, QStringLiteral("db2sqlite"), erro, [&](QSqlDatabase& db) {
+            destino, QStringLiteral("db2sqlite"), token, erro, [&](QSqlDatabase& db) {
                 return percorrerVarreduraEntradas(
                     motor, *entradas, token, progresso, erro,
                     [&](int, const EntradaCatalogo& ent, ICursorDados& cur) {

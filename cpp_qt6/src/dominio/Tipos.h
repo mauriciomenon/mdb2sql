@@ -9,6 +9,7 @@
 #include <QVariantList>
 
 #include <array>
+#include <limits>
 
 namespace mdb2sql {
 
@@ -24,6 +25,30 @@ namespace mdb2sql {
         Pronta,
         Erro
     };
+
+    // Integers beyond the 64 bits of SQLite: the save stops with them listed here, writes nothing and the window asks.
+    struct InteiroLargo {
+        QString tabela;
+        QString coluna;
+        qint64 quantos = 0;
+        QString valor; // the farthest from the limit; a positive one wins
+    };
+
+    enum class EscolhaInteiro {
+        Perguntar,
+        MaiorValor, // the closest value SQLite holds
+        Texto       // the whole column as exact text
+    };
+
+    struct InteirosLargos {
+        EscolhaInteiro escolha = EscolhaInteiro::Perguntar;
+        QList<InteiroLargo> colunas;
+    };
+
+    [[nodiscard]] inline qint64 limiteInt64(const QString& inteiro) {
+        return inteiro.startsWith(QLatin1Char('-')) ? (std::numeric_limits<qint64>::min)()
+                                                    : (std::numeric_limits<qint64>::max)();
+    }
 
     struct EntradaCatalogo {
         QString nome;

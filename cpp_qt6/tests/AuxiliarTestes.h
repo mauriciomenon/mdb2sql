@@ -1,5 +1,7 @@
-// Shared QtTest helpers for building synthetic SQLite fixtures (header-only, test targets only).
+// Shared QtTest helpers for building synthetic SQLite and DuckDB fixtures (header-only, test targets only).
 #pragma once
+
+#include "infra/DuckDbApi.h"
 
 #include <QFile>
 #include <QSqlDatabase>
@@ -34,6 +36,23 @@ namespace mdb2sql::testes {
             db.close();
         }
         QSqlDatabase::removeDatabase(conn);
+    }
+
+    // Runs DDL/DML on a writable DuckDB file (the app itself only opens DuckDB files read-only).
+    inline void criarBancoDuck(const QString& caminho, const QString& sql) {
+        const DuckDbApi& api = DuckDbApi::instancia();
+        QVERIFY2(api.disponivel(), qPrintable(api.erroCarregamento()));
+        duckdb_database_c db{};
+        duckdb_connection_c conn{};
+        QCOMPARE(api.open_ext(caminho.toUtf8().constData(), &db, {}, nullptr), DuckDBSuccessC);
+        QCOMPARE(api.connect_db(db, &conn), DuckDBSuccessC);
+        duckdb_result_c res{};
+        const bool ok = api.query(conn, sql.toUtf8().constData(), &res) == DuckDBSuccessC;
+        const QString erro = ok ? QString() : QString::fromUtf8(api.result_error(&res));
+        api.destroy_result(&res);
+        api.disconnect_db(&conn);
+        api.close_db(&db);
+        QVERIFY2(ok, qPrintable(erro));
     }
 
     inline QByteArray lerArquivo(const QString& caminho) {

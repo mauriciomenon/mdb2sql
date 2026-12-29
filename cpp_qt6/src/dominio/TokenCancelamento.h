@@ -1,5 +1,8 @@
-// Cooperative thread-safe cancellation token shared across engines, converters and exporters.
+// Cooperative thread-safe cancellation token shared across engines, converters and exporters. It also carries what a save
+// into SQLite asks the user: the worker fills it, the window reads it after the job ends.
 #pragma once
+
+#include "dominio/Tipos.h"
 
 #include <atomic>
 #include <functional>
@@ -11,9 +14,15 @@ namespace mdb2sql {
     public:
         TokenCancelamento() = default;
 
-        [[nodiscard]] static TokenCancelamento criar() {
-            return TokenCancelamento(std::make_shared<std::atomic<bool>>(false));
+        [[nodiscard]] static TokenCancelamento
+        criar(EscolhaInteiro escolha = EscolhaInteiro::Perguntar) {
+            TokenCancelamento novo(std::make_shared<std::atomic<bool>>(false));
+            novo.inteiros_ = std::make_shared<InteirosLargos>(InteirosLargos{escolha, {}});
+            return novo;
         }
+
+        // nullptr in a token without a job.
+        [[nodiscard]] InteirosLargos* inteirosLargos() const noexcept { return inteiros_.get(); }
 
         [[nodiscard]] static TokenCancelamento nunca() {
             return TokenCancelamento();
@@ -46,6 +55,7 @@ namespace mdb2sql {
             : flag_(std::move(flag)) {}
 
         std::shared_ptr<std::atomic<bool>> flag_;
+        std::shared_ptr<InteirosLargos> inteiros_;
     };
 
 } // namespace mdb2sql

@@ -4,6 +4,7 @@
 // - Accessible names on all interactive inputs and views (no raw Qt class paths)
 // - Tab switching, Log panel sync (menu action + status chevron), Sobre dialog non-blocking open,
 //   Exibir > Linhas sync with combo, and zero overlapping visible controls at 1264x761 and 720x700.
+#include "infra/CatalogoSqlite.h"
 #include "ui/JanelaPrincipal.h"
 #include "ui/PainelLog.h"
 #include "ui/Tema.h"
@@ -17,11 +18,13 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDir>
+#include <QFileDialog>
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
@@ -32,12 +35,14 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextDocumentFragment>
+#include <QTimer>
 #include <QToolButton>
 #include <QToolTip>
 #include <QTreeView>
 
 #include <algorithm>
 
+using mdb2sql::testes::criarBancoDuck;
 using mdb2sql::testes::criarBancoSql;
 
 namespace {
@@ -382,6 +387,66 @@ private slots:
         QTRY_COMPARE(painel->width(), 1280 * 35 / 100);
         QVERIFY(cena.lista()->horizontalScrollBar()->maximum() > 0);
         QVERIFY(cena.lista()->columnWidth(0) >= cena.lista()->fontMetrics().horizontalAdvance(nome));
+    }
+
+    // Owner, 28/12: the question shows the value and what would be written; Enter writes the largest value, Cancel is an error.
+    void inteiroForaDoSqlitePerguntaAntesDeGravar() {
+        QTemporaryDir dir;
+        const QString banco = dir.filePath(QStringLiteral("largo.duckdb"));
+        const QString destino = dir.filePath(QStringLiteral("largo.sqlite"));
+        criarBancoDuck(banco, QStringLiteral("CREATE TABLE w AS SELECT 18446744073709551615::UBIGINT AS u"));
+        mdb2sql::JanelaPrincipal janela{false};
+        janela.show();
+        janela.abrirBanco(banco);
+        auto* salvar = janela.findChild<QAction*>(QStringLiteral("acaoSalvarSqlite"));
+        const auto* status = janela.findChild<QLabel*>(QStringLiteral("mensagemStatus"));
+        QTRY_VERIFY(salvar->isEnabled());
+        QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+        QString botao;
+        QString pergunta;
+        QTimer responde;
+        connect(&responde, &QTimer::timeout, this, [&] {
+            QWidget* caixa = QApplication::activeModalWidget();
+            if (auto* arquivo = qobject_cast<QFileDialog*>(caixa)) {
+                arquivo->selectFile(destino);
+                QMetaObject::invokeMethod(arquivo, "accept");
+            } else if (auto* aviso = qobject_cast<QMessageBox*>(caixa)) {
+                pergunta = aviso->text();
+                if (botao.isEmpty()) {
+                    QTest::keyClick(aviso, Qt::Key_Return);
+                    return;
+                }
+                for (QAbstractButton* b : aviso->buttons()) {
+                    if (b->text() == botao) {
+                        b->click();
+                    }
+                }
+            }
+        });
+        responde.start(50);
+        const auto gravado = [&destino] {
+            mdb2sql::CatalogoSqlite sqlite;
+            return sqlite.abrir(destino)
+                       ? sqlite.executarSqlSomenteLeitura(QStringLiteral("SELECT typeof(u) || u FROM w"), 1)
+                             ->linhas.at(0).at(0).toString()
+                       : QString();
+        };
+        botao = QStringLiteral("Cancelar");
+        salvar->trigger();
+        QTRY_VERIFY(status->text().startsWith(QStringLiteral("Exportação cancelada")));
+        QVERIFY(!QFile::exists(destino));
+        QVERIFY2(pergunta.contains(QStringLiteral("w.u\n18446744073709551615\u00A0\u2192\u00A09223372036854775807")),
+                 qPrintable(pergunta));
+        for (const auto& [escolha, valor] : {std::pair{"", "integer9223372036854775807"},
+                                             std::pair{"Gravar como texto", "text18446744073709551615"}}) {
+            botao = QString::fromUtf8(escolha);
+            QFile::remove(destino);
+            salvar->trigger();
+            QTRY_VERIFY(status->text().startsWith(QStringLiteral("SQLite salvo")));
+            QCOMPARE(gravado(), QString::fromLatin1(valor));
+            janela.findChild<QLabel*>(QStringLiteral("mensagemStatus"))->clear();
+        }
+        QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
     }
 
     // The window fits in 720 px, the narrow width every stack is checked at, on every tab.

@@ -1,6 +1,8 @@
 // One SQLite table written row by row with declared types: shared by the Access converters and the exporters.
 #pragma once
 
+#include "dominio/Tipos.h"
+
 #include <QList>
 #include <QSqlDatabase>
 #include <QSqlQuery>
@@ -26,7 +28,9 @@ namespace mdb2sql {
 
     class GravadorSqlite {
     public:
-        GravadorSqlite(QSqlDatabase db, QString tabela, QList<ColunaGravada> colunas);
+        // `inteiros`: what to do with an integer beyond 64 bits; without it such a value is an error.
+        GravadorSqlite(QSqlDatabase db, QString tabela, QList<ColunaGravada> colunas,
+                       InteirosLargos* inteiros = nullptr);
 
         [[nodiscard]] bool criar();
         [[nodiscard]] bool inserir(const QVariantList& linha);
@@ -36,8 +40,9 @@ namespace mdb2sql {
         [[nodiscard]] bool executar(const QString& sql);
         [[nodiscard]] bool criarTabela();
         [[nodiscard]] bool prepararInsercao();
-        // SQLite rounds a DECIMAL beyond 15 digits and an integer beyond 64 bits: at the first one the
-        // whole column becomes exact TEXT.
+        [[nodiscard]] bool foraDe64Bits(qsizetype coluna, const QVariant& valor) const;
+        [[nodiscard]] bool tratarInteiroLargo(qsizetype coluna, const QString& valor);
+        // SQLite rounds a DECIMAL beyond 15 digits: at the first one the whole column becomes exact TEXT.
         [[nodiscard]] bool perderiaDigitos(qsizetype coluna, const QVariant& valor) const;
         [[nodiscard]] bool trocarColunaParaTexto(qsizetype coluna);
 
@@ -45,7 +50,11 @@ namespace mdb2sql {
         QString tabela_;
         QList<ColunaGravada> colunas_;
         QList<int> escalas_; // decimals of each DECIMAL(p,s) column, -1 in the others
+        QList<bool> inteiras_; // integer columns, asked for every cell
         QSqlQuery insercao_;
+        InteirosLargos* inteiros_ = nullptr;
+        QList<qsizetype> registroDaColuna_; // index in inteiros_->colunas, -1 without one
+        bool parado_ = false; // waiting for a choice: the other rows are only counted
         QString erro_;
     };
 

@@ -14,6 +14,7 @@
 #include <QThread>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 
 namespace mdb2sql {
@@ -155,6 +156,9 @@ namespace mdb2sql {
         void exportarBancoPastaCsv(const QString& pastaDestino);
         void salvarCopiaSqlite(const QString& destino);
         void cancelarExportacao();
+        // After a save into SQLite ended without a file: the integers it asks about, and the same save with the answer.
+        [[nodiscard]] QList<InteiroLargo> inteirosSemEscolha() const;
+        void repetirExportacao(EscolhaInteiro escolha);
         void cancelarPesquisaTermos();
         // Cancels everything and waits for the worker; false = still busy at the deadline.
         [[nodiscard]] bool encerrar(QDeadlineTimer prazo);
@@ -182,7 +186,10 @@ namespace mdb2sql {
         void copiaSqliteSalva(const QString& destino, bool ok, const QString& erro);
 
     private:
-        [[nodiscard]] TokenCancelamento criarTokenExportacao();
+        using TrabalhoExportacao =
+            std::function<void(WorkerBanco&, quint64, const TokenCancelamento&)>;
+        void iniciarExportacao(TrabalhoExportacao trabalho,
+                               EscolhaInteiro escolha = EscolhaInteiro::Perguntar);
 
         QThread thread_;
         WorkerBanco* worker_ = nullptr; // deleted after thread_ ends
@@ -192,6 +199,8 @@ namespace mdb2sql {
         std::atomic<quint64> geracaoSql_{0};
         std::atomic<quint64> geracaoTermos_{0};
         QList<TokenCancelamento> tokensExportacao_;
+        TrabalhoExportacao ultimaExportacao_;
+        TokenCancelamento ultimoToken_;
     };
 
 } // namespace mdb2sql

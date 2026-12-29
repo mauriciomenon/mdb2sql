@@ -96,6 +96,8 @@ namespace mdb2sql {
         void iniciarExportacao(const QString& destino, const QString& mensagem);
         void concluirExportacao(const QString& verbo, const QString& destino, bool ok,
                                 const QString& erro);
+        // Asks about the integers SQLite cannot hold; true = the save started again with the answer.
+        [[nodiscard]] bool regravarComEscolha(const QString& destino);
         [[nodiscard]] bool trabalhando() const; // opening, saving or exporting: one job at a time
         [[nodiscard]] ConsultaPagina montarConsultaAtual() const;
         void alternarTema(bool escuro);

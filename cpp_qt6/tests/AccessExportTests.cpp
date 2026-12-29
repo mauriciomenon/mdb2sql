@@ -7,6 +7,8 @@
 
 #include "AuxiliarTestes.h"
 
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QSignalSpy>
 #include <QSqlDatabase>
@@ -272,6 +274,27 @@ private slots:
             dir.filePath(QStringLiteral("x.sqlite")), dirTools);
         QVERIFY(!resFalta.ok);
         QVERIFY(!resFalta.erro.isEmpty());
+    }
+
+    // Optional: a copy of a real Access file; with MDB2SQL_TEST_OUT the converted SQLite stays there to be compared.
+    void conversaoDeUmAccessReal() {
+        const QString accdb = qEnvironmentVariable("MDB2SQL_TEST_ACCDB");
+        if (accdb.isEmpty()) {
+            QSKIP("MDB2SQL_TEST_ACCDB not set");
+        }
+        QTemporaryDir tmp;
+        const QDir saida(qEnvironmentVariable("MDB2SQL_TEST_OUT", tmp.path()));
+        const QString destino = saida.filePath(QStringLiteral("cpp.sqlite"));
+        QFile::remove(destino);
+        const auto res = mdb2sql::converterAccessComFallback(accdb, destino);
+        QVERIFY2(res.ok, qPrintable(res.erro));
+        mdb2sql::CatalogoSqlite sqlite;
+        QVERIFY(sqlite.abrir(destino));
+        const auto entradas = sqlite.listarEntradas();
+        QVERIFY(entradas.has_value() && !entradas->isEmpty());
+        for (const mdb2sql::EntradaCatalogo& e : *entradas) {
+            QVERIFY2(sqlite.contarTabela(e.nome).ok, qPrintable(e.nome));
+        }
     }
 
     void exportacaoCsvStreamingESalvarCopiaSqlite() {

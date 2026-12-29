@@ -17,29 +17,13 @@
 #include <memory>
 
 using namespace mdb2sql;
+using mdb2sql::testes::criarBancoDuck;
 using mdb2sql::testes::criarBancoSql;
 using mdb2sql::testes::lerArquivo;
 
 namespace {
 
     constexpr int kEsperaMs = 15000;
-
-    // Runs DDL/DML on a writable DuckDB file (the app itself only opens DuckDB files read-only).
-    void criarBancoDuck(const QString& caminho, const QString& sql) {
-        const DuckDbApi& api = DuckDbApi::instancia();
-        QVERIFY2(api.disponivel(), qPrintable(api.erroCarregamento()));
-        duckdb_database_c db{};
-        duckdb_connection_c conn{};
-        QCOMPARE(api.open_ext(caminho.toUtf8().constData(), &db, {}, nullptr), DuckDBSuccessC);
-        QCOMPARE(api.connect_db(db, &conn), DuckDBSuccessC);
-        duckdb_result_c res{};
-        const bool ok = api.query(conn, sql.toUtf8().constData(), &res) == DuckDBSuccessC;
-        const QString erro = ok ? QString() : QString::fromUtf8(api.result_error(&res));
-        api.destroy_result(&res);
-        api.disconnect_db(&conn);
-        api.close_db(&db);
-        QVERIFY2(ok, qPrintable(erro));
-    }
 
     QStringList tiposDaTabela(IMotorBanco& motor, const QString& tabela) {
         QStringList tipos;
@@ -334,6 +318,36 @@ private slots:
         }
         QCOMPARE(exportado.size(), 1);
         QVERIFY2(exportado.at(0).at(1).toBool(), qPrintable(exportado.at(0).at(2).toString()));
+    }
+
+    // An integer beyond 64 bits stops the save without a file; then the largest value or exact text, as chosen.
+    void inteiroLargoPerguntaEGravaAEscolha() {
+        const QString banco = arquivo("largo.duckdb");
+        criarBancoDuck(banco, QStringLiteral(
+            "CREATE TABLE w (h HUGEINT, i HUGEINT, u UBIGINT);"
+            "INSERT INTO w VALUES (100, 9007199254740993, 18446744073709551615), (20, 1, 7), (3, NULL, 9223372036854775808)"));
+        CatalogoDuckDb duck;
+        QVERIFY(duck.abrir(banco));
+        const QString destino = arquivo("largo.sqlite");
+        QString erro;
+        const TokenCancelamento pergunta = TokenCancelamento::criar();
+        QVERIFY(!duck.salvarComoSqlite(destino, pergunta, &erro));
+        QVERIFY(!QFileInfo::exists(destino));
+        const QList<InteiroLargo> largos = pergunta.inteirosLargos()->colunas;
+        QCOMPARE(largos.size(), 1);
+        QCOMPARE(largos.at(0).tabela + QLatin1Char('.') + largos.at(0).coluna, QStringLiteral("w.u"));
+        QCOMPARE(largos.at(0).quantos, qint64(2));
+        QCOMPARE(largos.at(0).valor, QStringLiteral("18446744073709551615"));
+        const QString consulta = QStringLiteral(
+            "SELECT typeof(h) || typeof(i) || '|' || coalesce(i, '') || '|' || typeof(u) || '|' || u FROM w ORDER BY h DESC");
+        for (const auto& [escolha, primeira] :
+             {std::pair{EscolhaInteiro::MaiorValor, "integerinteger|9007199254740993|integer|9223372036854775807"},
+              std::pair{EscolhaInteiro::Texto, "integerinteger|9007199254740993|text|18446744073709551615"}}) {
+            QVERIFY2(duck.salvarComoSqlite(destino, TokenCancelamento::criar(escolha), &erro), qPrintable(erro));
+            CatalogoSqlite sqlite;
+            QVERIFY(sqlite.abrir(destino));
+            QCOMPARE(colunaComoTexto(sqlite, consulta).value(0), QString::fromLatin1(primeira));
+        }
     }
 
     // DuckDB stores NaN and infinity in DOUBLE: the export keeps them and the column type.

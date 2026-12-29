@@ -680,7 +680,8 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
             QStringLiteral("SELECT h, uh, u, d, payload FROM big ORDER BY h DESC"));
         QVERIFY(curBig != nullptr);
         QVERIFY2(exportarCursorFormato(QStringLiteral("big"), *curBig, curSqliteOut,
-                                       QLatin1Char(','), true, {}, &errExp),
+                                       QLatin1Char(','), true, TokenCancelamento::criar(EscolhaInteiro::Texto),
+                                       &errExp),
                  qPrintable(errExp));
     }
     {
@@ -722,7 +723,8 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
     }
 
     const QString sqliteOut = tmp.filePath(QStringLiteral("precisao_out.sqlite"));
-    QVERIFY2(duck.salvarComoSqlite(sqliteOut, {}, &errExp), qPrintable(errExp));
+    QVERIFY2(duck.salvarComoSqlite(sqliteOut, TokenCancelamento::criar(EscolhaInteiro::Texto), &errExp),
+             qPrintable(errExp));
     duck.fechar();
 
     CatalogoSqlite checkSq;

@@ -51,6 +51,7 @@ namespace mdb2sql::tema {
     inline constexpr int tamanhoIconeSobre = 48;
     inline constexpr int alturaBuscaDados = 27;
     inline constexpr int respiroBotaoX = 16;
+    inline constexpr int margemCaixa = 20;
     inline constexpr auto fonteSetas = "Segoe UI Symbol"; // 10x11 px arrows; Segoe UI draws 6 px
     inline constexpr int larguraMinBuscaDados = 160;
     inline constexpr int larguraBotaoPagina = 34;

@@ -930,9 +930,16 @@ namespace mdb2sql {
         QMessageBox caixa(QMessageBox::NoIcon, titulo, texto, QMessageBox::NoButton, this);
         caixa.setTextFormat(Qt::PlainText);
         QList<QPushButton*> criados;
+        int largura = tema::larguraBotaoComum();
         for (const QString& rotulo : botoes) {
             criados.append(caixa.addButton(rotulo, QMessageBox::ActionRole));
+            largura = std::max(largura, fontMetrics().horizontalAdvance(rotulo) + 2 * tema::respiroBotaoX);
         }
+        for (QPushButton* botao : criados) {
+            botao->setFixedSize(largura, tema::alturaControle);
+        }
+        caixa.layout()->setContentsMargins(tema::margemCaixa, tema::margemCaixa, tema::margemCaixa,
+                                           tema::margemCaixa);
         caixa.setDefaultButton(criados.at(padrao));
         caixa.setEscapeButton(criados.at(escape));
         caixa.exec();
@@ -1732,13 +1739,60 @@ namespace mdb2sql {
                                      .arg(rotuloTab, formatarNumeroMilhar(duracaoMs)));
     }
 
+    bool JanelaPrincipal::regravarComEscolha(const QString& destino) {
+        constexpr qsizetype kColunasMostradas = 5;
+        const QList<InteiroLargo> largos = controlador_.inteirosSemEscolha();
+        if (largos.isEmpty() || exportacaoCancelada_) {
+            return false;
+        }
+        qint64 quantos = 0;
+        QStringList linhas;
+        for (const InteiroLargo& largo : largos) {
+            quantos += largo.quantos;
+            if (linhas.size() < kColunasMostradas) {
+                // No-break spaces: a value and its limit stay on one line.
+                linhas.append(QStringLiteral("%1.%2\n%3\u00A0\u2192\u00A0%4")
+                                  .arg(largo.tabela, largo.coluna, largo.valor)
+                                  .arg(limiteInt64(largo.valor)));
+            }
+        }
+        if (const qsizetype resto = largos.size() - kColunasMostradas; resto > 0) {
+            linhas.append(resto == 1 ? QStringLiteral("e mais 1 coluna")
+                                     : QStringLiteral("e mais %1 colunas").arg(resto));
+        }
+        const QString frase =
+            quantos == 1 ? QStringLiteral("O SQLite aceita inteiros de até 64 bits. 1 valor não cabe:")
+                         : QStringLiteral("O SQLite aceita inteiros de até 64 bits. %1 valores não cabem:")
+                               .arg(formatarNumeroMilhar(quantos));
+        const int resposta = perguntar(
+            QStringLiteral("Inteiro fora do limite do SQLite"),
+            frase + QStringLiteral("\n\n") + linhas.join(QLatin1Char('\n')),
+            {QStringLiteral("Gravar o maior valor"), QStringLiteral("Gravar como texto"),
+             QStringLiteral("Cancelar")},
+            0, 2);
+        if (resposta == 2) {
+            exportacaoCancelada_ = true;
+            return false;
+        }
+        iniciarExportacao(destino, QStringLiteral("Salvando banco em %1...").arg(destino));
+        controlador_.repetirExportacao(resposta == 0 ? EscolhaInteiro::MaiorValor
+                                                     : EscolhaInteiro::Texto);
+        return true;
+    }
+
     void JanelaPrincipal::aoExportacaoConcluida(const QString& destino, bool ok,
                                                 const QString& erro) {
+        if (!ok && regravarComEscolha(destino)) {
+            return;
+        }
         concluirExportacao(QStringLiteral("exportado"), destino, ok, erro);
     }
 
     void JanelaPrincipal::aoCopiaSqliteSalva(const QString& destino, bool ok,
                                              const QString& erro) {
+        if (!ok && regravarComEscolha(destino)) {
+            return;
+        }
         conversaoNaoSalva_ = conversaoNaoSalva_ && !ok; // saved in any of the formats
         concluirExportacao(QStringLiteral("salvo"), destino, ok, erro);
         if (std::exchange(fecharAposSalvar_, false) && ok) {
@@ -1755,7 +1809,9 @@ namespace mdb2sql {
         QString nivel = QStringLiteral("INFO");
         if (!ok && std::exchange(exportacaoCancelada_, false)) {
             texto = QStringLiteral("Exportação cancelada: %1 não foi gravado").arg(destinoEmAndamento_);
-            nivel = QStringLiteral("AVISO");
+            // Canceled in the question about the integers: an error, not the wish of the user (owner, 28/12).
+            nivel = controlador_.inteirosSemEscolha().isEmpty() ? QStringLiteral("AVISO")
+                                                                : QStringLiteral("ERRO");
         } else if (!ok) {
             texto = QStringLiteral("Falha na exportação (%1): %2").arg(fmt, erro);
             nivel = QStringLiteral("ERRO");
