@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
@@ -333,13 +334,13 @@ func TestSQLiteViewOverADroppedTable(t *testing.T) {
 	if fmt.Sprint(tables, counts, err, len(rows), rowsErr) != "[boa quebrada] [1 -1] <nil> 1 <nil>" || broken == nil || !strings.Contains(broken.Error(), "apagada") {
 		t.Errorf("tables %v, counts %v (%v), rows of boa %d (%v), the broken view %v", tables, counts, err, len(rows), rowsErr, broken)
 	}
-	// the searches in all tables pass the broken view and find in the others (cubic, PR 36)
+	// the searches in all tables pass the broken view and find in the others (PR 36)
 	found, foundErr := m.SearchTables(t.Context(), "1", noProgress)
 	terms, termsErr := m.SearchTerms(t.Context(), []string{"1"}, false, "", IgnoreBoth, noProgress)
 	if fmt.Sprint(found, foundErr, terms.Tables, termsErr) != "[{boa 1}] <nil> [{boa 1}] <nil>" {
 		t.Errorf("search %v (%v), terms %v (%v)", found, foundErr, terms.Tables, termsErr)
 	}
-	// the export of the whole file stops with an error, as in the other 3 (the README says so; cubic, PR 36); here
+	// the export of the whole file stops with an error, as in the other 3 (the README says so; PR 36); here
 	// DuckDB's, the view is not in its catalog
 	for _, format := range []string{"xlsx", "duckdb"} {
 		if err := m.ExportDatabase(t.Context(), format, filepath.Join(t.TempDir(), "all."+format), noProgress); err == nil || !strings.Contains(err.Error(), "quebrada does not exist") {
@@ -591,6 +592,69 @@ func TestSaveAsKeepsSQLiteRealExact(t *testing.T) {
 		back.Close()
 		if err != nil || len(values) != 2 || values[0] != 0.1 || values[1] != 1e300 || fmt.Sprint(types) != "["+want+" "+want+"]" {
 			t.Errorf("Save as %s: types %v, values %v (%v)", format, types, values, err)
+		}
+	}
+}
+
+// owner 28/12: a 128-bit or unsigned column is an INTEGER in SQLite; a value beyond its 64 bits stops the save with the
+// columns of every table and nothing written, and the save runs again with the largest value or the exact text
+func TestSaveAsSQLiteKeepsWideIntegersExact(t *testing.T) {
+	if !hasAsset(sqliteExtensionAsset) {
+		t.Skip("no embedded sqlite extension (run a build first)")
+	}
+	dir := t.TempDir()
+	src, out := filepath.Join(dir, "wide.duckdb"), filepath.Join(dir, "wide.sqlite")
+	db, err := sql.Open("duckdb", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE w (h HUGEINT, i HUGEINT, u UBIGINT); INSERT INTO w VALUES (100, 9007199254740993, 18446744073709551615), (20, 1, 7), (3, NULL, NULL);
+		CREATE TABLE x (n HUGEINT, p UHUGEINT); INSERT INTO x VALUES ('-170141183460469231731687303715884105728', '340282366920938463463374607431768211455'), ('-9223372036854775809', 0)`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(out, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := NewDBManager()
+	defer m.Close()
+	if err := m.Connect(src); err != nil {
+		t.Fatal(err)
+	}
+	var wide *WideIntegers
+	if err := m.ExportDatabase(context.Background(), "sqlite", out, noProgress); !errors.As(err, &wide) {
+		t.Fatalf("no choice: %v, want WideIntegers", err)
+	}
+	columns := []WideColumn{{"w", "u", 1, "18446744073709551615", maxInt64}, {"x", "n", 2, "-170141183460469231731687303715884105728", minInt64},
+		{"x", "p", 1, "340282366920938463463374607431768211455", maxInt64}}
+	if !reflect.DeepEqual(wide.Columns, columns) {
+		t.Errorf("columns %v, want %v", wide.Columns, columns)
+	}
+	old, _ := os.ReadFile(out)
+	if left, _ := filepath.Glob(filepath.Join(dir, "*")); string(old) != "old" || !reflect.DeepEqual(left, []string{src, out}) {
+		t.Errorf("no choice left %v, the target with %q", left, old)
+	}
+	for choice, want := range map[string]string{
+		"limit": "[[INTEGER,INTEGER,INTEGER]] [[100 9007199254740993 9223372036854775807] [20 1 7] [3 NULL NULL]] [[-9223372036854775808 9223372036854775807] [-9223372036854775808 0]]",
+		"text": "[[INTEGER,INTEGER,TEXT]] [[100 9007199254740993 '18446744073709551615'] [20 1 '7'] [3 NULL NULL]] " +
+			"[['-170141183460469231731687303715884105728' '340282366920938463463374607431768211455'] ['-9223372036854775809' '0']]",
+	} {
+		if err := m.ExportDatabase(context.Background(), "sqlite", out, noProgress, choice); err != nil {
+			t.Fatalf("%s: %v", choice, err)
+		}
+		back := NewDBManager()
+		if err := back.Connect(out); err != nil {
+			t.Fatal(err)
+		}
+		lite := func(q string) [][]string {
+			return queryText(t, back, "SELECT * FROM sqlite_query('src', "+quoteLiteral(q)+")")
+		}
+		got := fmt.Sprint(lite("SELECT group_concat(type) FROM pragma_table_info('w')"), lite("SELECT quote(h), quote(i), quote(u) FROM w ORDER BY h DESC"),
+			lite("SELECT quote(n), quote(p) FROM x ORDER BY rowid"))
+		back.Close()
+		if got != want {
+			t.Errorf("%s:\n got %s\nwant %s", choice, got, want)
 		}
 	}
 }

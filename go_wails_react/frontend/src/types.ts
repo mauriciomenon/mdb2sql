@@ -29,7 +29,10 @@ export type Job = { kind: 'load' | 'export' | 'terms'; text: string; what?: stri
 // the focus: Enter); cls
 // "end" starts the right group
 // forLoad: the Esc question of a file opening (it goes away when the opening ends)
-export type Question = { title: string; text: string; forLoad?: boolean; exit?: boolean; buttons: { key: string; value: string; cls?: string; focus?: boolean }[] };
+// save: asked in the middle of a save, in the box of "whole table or only the rows found", the progress window away
+export type Question = { title: string; text: string; forLoad?: boolean; exit?: boolean; save?: boolean; buttons: { key: string; value: string; cls?: string; focus?: boolean }[] };
+// a column with integers beyond SQLite's 64 bits (Go: backend.WideColumn): how many, the farthest one and the limit
+export type WideColumn = { table: string; column: string; count: number; value: string; limit: string };
 // One line of a menu: a separator, a command (run), a submenu (items) or a check/radio item (checked)
 export type MenuItem =
   | { sep: true }
@@ -103,6 +106,7 @@ declare global {
           ExportTerms?: (res: TermsResult, contains: boolean, format: string) => Promise<string>;
           CancelJob?: () => Promise<void>;
           ReplaceAnswer?: (yes: boolean) => Promise<void>;
+          WideAnswer?: (choice: string) => Promise<void>;
           SetTheme?: (theme: Theme) => Promise<void>;
           SetLanguage?: (lang: Lang) => Promise<void>;
           SetShowNull?: (show: boolean) => Promise<void>;

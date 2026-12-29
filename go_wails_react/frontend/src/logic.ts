@@ -62,6 +62,7 @@ export function widestText(texts: string[]): string {
 export const VIEWS: View[] = ['data', 'schema', 'sql', 'terms']; // tab order
 export const TABLE_FORMATS = ['csv', 'xlsx']; // Export > ... > CSV... / Excel (.xlsx)...
 export const REPORT_FORMATS = ['xlsx', 'csv', 'sqlite', 'duckdb']; // Export > Term search report
+export const WIDE_SHOWN = 5; // columns listed in the question about integers beyond SQLite's 64 bits
 // standard 22: every button of the top bar and of the Advanced Search has the size of the longest of their texts in the
 // 3 languages (Sized), never the size of its own text
 export const SAME_BUTTONS = LANGS.flatMap((l) =>

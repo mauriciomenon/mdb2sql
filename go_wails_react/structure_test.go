@@ -34,9 +34,9 @@ func TestStructureCaps(t *testing.T) {
 	// behind the dialogs as Rust (owner 16/12 16h55): tests +26, measured on the pixels in both themes, this line in;
 	// About the size of the Rust one (owner 16/12 16h55): tests +16, its size and the step of its lines, this line in;
 	// final review 16/12: tests +67, the examples of the empty box run in the engine, Only marked with the pages and
-	// another table and the focus of Columns on Close, these 2 lines in; cubic on PR 35 (16/12 20h): tests +21, Rows after
+	// another table and the focus of Columns on Close, these 2 lines in; PR 35 (16/12 20h): tests +21, Rows after
 	// Close runs no SQL, the spy restored in finally, the 18 x 18 px back arrow, these 2 lines in
-	// the review of those fixes (pi, 16/12 21h): tests +24, a resize while another table loads, this line in
+	// the review of those fixes (16/12 21h): tests +24, a resize while another table loads, this line in
 	// padronizar (owner 16/12 22h3x, ALVOS rows 11, 12, 20, 21 and PR 35 A, B, C): source +3 past the 3% (the pages from the
 	// first row on screen, the wait timer, the default border); tests +144, their red tests and Edge measures, the About without the date, these 2 lines in
 	// "tudo pelo Rust" (owner 17/12, rows 5, 13, 15, 16, 21, 22, 24): source +80 (the pair in one box, How the search compares
@@ -54,12 +54,14 @@ func TestStructureCaps(t *testing.T) {
 	// 15h5x (open item A4): tests +8, the marked row on top of page 2 in App.test.jsx (7) and this line
 	// 21h (item 412): source +76, a SQLite view over a dropped table no longer stops the file; tests +32, its test and this line
 	// 23h2x (Sonar S2077 on PR 36): source +1, the SQLite text of sqlite_query as a bound value; tests +1, this line
-	// 23h5x (cubic on PR 36): source +6, the searches in all tables pass the broken view; tests +7, its asserts and this line
-	// 02h (cubic on PR 36): tests +8, the export of the whole file stops at the broken view (7) and this line
+	// 23h5x (PR 36): source +6, the searches in all tables pass the broken view; tests +7, its asserts and this line
+	// 02h (PR 36): tests +8, the export of the whole file stops at the broken view (7) and this line
 	// 1.5.8 (PR 38): tests +4, skipShort in TestRealDB_* (3) and this line
 	// 1.5.10: source +103 (ODBC exact decimal parseScaledDecimal/scaleBigInt/*big.Int, ] escape, numeric text keys in terms.go); tests +174 (odbc_windows_test.go + this line)
 	// 28/12: source +20, whole decimals past 15 digits read as text (odbcSelect); tests +43, a real Access file with them and this line
-	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11 + 2 + 12 + 24 + 1 + 2 + 1 + 76 + 1 + 6 + 103 + 20, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3 + 3 + 3 + 10 + 1 + 1 + 1 + 8 + 32 + 1 + 7 + 8 + 4 + 174 + 43}
+	// 28/12: source +132 (app.go +33), the question about integers beyond 64 bits in SQLite (beyondInt64, saveWide, askWide);
+	// tests +227, the engine, the app, the question in jsdom and in Edge, these 2 lines
+	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11 + 2 + 12 + 24 + 1 + 2 + 1 + 76 + 1 + 6 + 103 + 20 + 132, "app.go": 33, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3 + 3 + 3 + 10 + 1 + 1 + 1 + 8 + 32 + 1 + 7 + 8 + 4 + 174 + 43 + 227}
 	caps := map[string]int{}
 	for key, n := range base {
 		caps[key] = n*103/100 + more[key]

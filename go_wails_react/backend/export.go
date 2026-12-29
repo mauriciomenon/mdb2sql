@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -167,7 +168,6 @@ func tableItems(tables []string) []exportItem {
 	return items
 }
 
-// ExportDatabase writes every table to out; format is "duckdb", "sqlite" or "xlsx"
 // savedSelects gives each table its SELECT for Save as: from a converted Access file a column declared REAL comes back
 // as REAL (DuckDB reads DOUBLE; there it holds an Access Single); in any other file it stays DOUBLE, exact, as Python
 // and Tauri. DECIMAL(p,s) and BOOLEAN come typed from the view of the file, only where every value fits
@@ -214,7 +214,8 @@ func (m *DBManager) savedSelectsOf(items []exportItem, only string) bool {
 	return true
 }
 
-func (m *DBManager) ExportDatabase(ctx context.Context, format, out string, progress Progress) error {
+// ExportDatabase writes every table to out; format is "duckdb", "sqlite" or "xlsx"; wide: see copyDatabase
+func (m *DBManager) ExportDatabase(ctx context.Context, format, out string, progress Progress, wide ...string) error {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
@@ -225,7 +226,7 @@ func (m *DBManager) ExportDatabase(ctx context.Context, format, out string, prog
 	return m.writeAtomically(out, func(tmp string) error {
 		switch format {
 		case "duckdb", "sqlite":
-			return copyDatabase(ctx, m.conn, format, tmp, items, progress)
+			return copyDatabase(ctx, m.conn, format, tmp, items, progress, wide)
 		case "xlsx":
 			return m.writeXLSX(ctx, tmp, items, progress, 0)
 		}
@@ -513,7 +514,7 @@ func sqliteColumn(name, duckType string) (decl, expr string) {
 		// through text: Access Single 0.1 must stay 0.1, not 0.10000000149011612
 		return "REAL", "CAST(CAST(" + col + " AS VARCHAR) AS DOUBLE)"
 	case "HUGEINT", "UBIGINT", "UHUGEINT":
-		// an integer column; a value beyond SQLite's 64-bit integer stops the save with DuckDB's error
+		// an integer column; a value beyond SQLite's 64 bits is asked about first (copySQLiteTable)
 		return "INTEGER", col
 	case "TIMESTAMP", "TIMESTAMP_S", "TIMESTAMP_MS", "TIMESTAMP_NS":
 		return "DATETIME", col
@@ -532,14 +533,60 @@ func sqliteColumn(name, duckType string) (decl, expr string) {
 	return "TEXT", "CAST(" + col + " AS VARCHAR)"
 }
 
+// the ends of SQLite's 64-bit integer
+const (
+	maxInt64 = "9223372036854775807"
+	minInt64 = "-9223372036854775808"
+)
+
+// WideColumn is a column with integers SQLite cannot hold: how many, the one farthest past the limit and that limit
+type WideColumn struct {
+	Table  string `json:"table"`
+	Column string `json:"column"`
+	Count  int    `json:"count"`
+	Value  string `json:"value"`
+	Limit  string `json:"limit"`
+}
+
+// WideIntegers: nothing was written; the user chooses and the save runs again with wide = "limit" (the largest value
+// SQLite accepts) or "text" (the whole column as exact text) (owner 28/12)
+type WideIntegers struct{ Columns []WideColumn }
+
+func (e *WideIntegers) Error() string { return fmt.Sprintf("integers beyond 64 bits: %v", e.Columns) }
+
+// beyondInt64 gives the columns of names (HUGEINT, UHUGEINT, UBIGINT) with some value beyond 64 bits
+func beyondInt64(ctx context.Context, conn *sql.Conn, it exportItem, names []string) ([]WideColumn, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	exprs := make([]string, len(names))
+	found, ptrs := make([]WideColumn, len(names)), []any{}
+	for i, name := range names {
+		exprs[i] = fmt.Sprintf("count(%[1]s) FILTER (WHERE TRY_CAST(%[1]s AS BIGINT) IS NULL), coalesce(CAST(CASE WHEN max(%[1]s) > %[2]s THEN max(%[1]s) ELSE min(%[1]s) END AS VARCHAR), '')",
+			quoteIdent(name), maxInt64)
+		found[i] = WideColumn{Table: it.name, Column: name, Limit: maxInt64}
+		ptrs = append(ptrs, &found[i].Count, &found[i].Value)
+	}
+	if err := conn.QueryRowContext(ctx, "SELECT "+strings.Join(exprs, ", ")+" FROM ("+it.query+")").Scan(ptrs...); err != nil {
+		return nil, err
+	}
+	for i := range found {
+		if strings.HasPrefix(found[i].Value, "-") {
+			found[i].Limit = minInt64
+		}
+	}
+	return slices.DeleteFunc(found, func(c WideColumn) bool { return c.Count == 0 }), nil
+}
+
 // copySQLiteTable creates the table in the attached SQLite file with typed columns (raw DDL through sqlite_query,
-// because DuckDB's own CREATE TABLE would declare only BIGINT/DOUBLE/VARCHAR/BLOB) and inserts the rows
-func copySQLiteTable(ctx context.Context, conn *sql.Conn, it exportItem) error {
+// because DuckDB's own CREATE TABLE would declare only BIGINT/DOUBLE/VARCHAR/BLOB) and inserts the rows. With integers
+// beyond 64 bits in this table or an earlier one and no choice for them (wide), it only adds its columns to asked
+func copySQLiteTable(ctx context.Context, conn *sql.Conn, it exportItem, wide []string, asked *WideIntegers) error {
 	rows, err := conn.QueryContext(ctx, "SELECT column_name, column_type FROM (DESCRIBE "+it.query+")")
 	if err != nil {
 		return err
 	}
-	var defs, exprs []string
+	var names, defs, exprs, big []string
 	for rows.Next() {
 		var name, typ string
 		if err := rows.Scan(&name, &typ); err != nil {
@@ -547,12 +594,34 @@ func copySQLiteTable(ctx context.Context, conn *sql.Conn, it exportItem) error {
 			return err
 		}
 		decl, expr := sqliteColumn(name, typ)
+		names = append(names, name)
 		defs = append(defs, quoteIdent(name)+" "+decl)
 		exprs = append(exprs, expr)
+		if typ == "HUGEINT" || typ == "UHUGEINT" || typ == "UBIGINT" {
+			big = append(big, name)
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	beyond, err := beyondInt64(ctx, conn, it, big)
+	if err != nil {
+		return err
+	}
+	if len(wide) == 0 {
+		if asked.Columns = append(asked.Columns, beyond...); len(asked.Columns) > 0 {
+			return nil
+		}
+	}
+	for _, c := range beyond { // here with a choice
+		i, col := slices.Index(names, c.Column), quoteIdent(c.Column)
+		if wide[0] == "limit" {
+			exprs[i] = fmt.Sprintf("coalesce(TRY_CAST(%[1]s AS BIGINT), CASE WHEN %[1]s > 0 THEN %[2]s WHEN %[1]s < 0 THEN %[3]s END)", col, maxInt64, minInt64)
+		} else {
+			decl, expr := sqliteColumn(c.Column, "VARCHAR")
+			defs[i], exprs[i] = col+" "+decl, expr
+		}
 	}
 	if err := createSQLiteTable(ctx, conn, it.name, defs); err != nil {
 		return err
@@ -569,25 +638,30 @@ func createSQLiteTable(ctx context.Context, conn *sql.Conn, table string, defs [
 	return err
 }
 
-// copyDatabase attaches the target file and copies each item: DuckDB with CREATE TABLE AS, SQLite typed
-func copyDatabase(ctx context.Context, db *sql.DB, format, path string, items []exportItem, progress Progress) error {
+// copyDatabase attaches the target file and copies each item: DuckDB with CREATE TABLE AS, SQLite typed (wide: the
+// choice for the integers SQLite cannot hold; empty: they stop it with WideIntegers, every column of the file in it)
+func copyDatabase(ctx context.Context, db *sql.DB, format, path string, items []exportItem, progress Progress, wide []string) error {
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
 	return intoFile(ctx, conn, format, path, func() error {
+		asked := &WideIntegers{}
 		for i, it := range items {
 			progress(i, len(items), it.name)
 			var err error
 			if format == "sqlite" {
-				err = copySQLiteTable(ctx, conn, it)
+				err = copySQLiteTable(ctx, conn, it, wide, asked)
 			} else {
 				_, err = conn.ExecContext(ctx, fmt.Sprintf("CREATE TABLE "+outDB+".%s AS %s", quoteIdent(it.name), it.query))
 			}
 			if err != nil {
 				return fmt.Errorf("%s: %w", it.name, err)
 			}
+		}
+		if len(asked.Columns) > 0 {
+			return asked
 		}
 		progress(len(items), len(items), "")
 		return nil

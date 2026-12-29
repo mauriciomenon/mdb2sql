@@ -191,7 +191,7 @@ come with GTK, so the X server is the only part that can be missing.
 ## Known limits
 
 - Writing `.mdb`/`.accdb` is not offered: there is no reliable library to create Access files.
-- SQLite stores decimals as 8-byte floats: Currency/Decimal values are exact up to 15 significant digits; beyond that they are rounded. Integers are exact.
+- SQLite stores decimals as 8-byte floats: Currency/Decimal values are exact up to 15 significant digits; beyond that they are rounded. Integers are exact; for one beyond 64 bits the program asks before saving: the largest value SQLite accepts, or the whole column as text.
 - A SQLite view that reads a table no longer in the file (the table was dropped, the view stayed) is listed without a
   row count; opening it shows the SQLite error `no such table`, and the searches in all tables pass over it. The other
   tables open normally; the export of the whole file stops with an error.

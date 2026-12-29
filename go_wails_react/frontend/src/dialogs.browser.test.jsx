@@ -131,6 +131,8 @@ function pick(button, ...path) {
 
 const dialog = (name) => screen.findByRole('dialog', { name });
 
+const WIDE_COLUMNS = Array(7).fill({ table: 'medidores', column: 'acumulado', count: 2, value: '-170141183460469231731687303715884105728', limit: '-9223372036854775808' });
+
 describe('dialog layout in Edge', () => {
   afterEach(cleanup);
 
@@ -146,6 +148,25 @@ describe('dialog layout in Edge', () => {
     const found = problems(await dialog(t('exportAsk.title')));
     await page.viewport(1280, 800);
     expect(found).toEqual([]);
+  });
+
+  // owner 28/12: the question about integers beyond SQLite's 64 bits, 7 columns (5 listed), each "value → limit" on one line
+  it.each(LANGS.flatMap((l) => [[l, 1280], [l, 720]]))('the question about integers beyond the SQLite limit (%s, %i px)', async (lang, width) => {
+    const t = (key, ...args) => translate(lang, key, ...args);
+    await page.viewport(width, 800);
+    let wide;
+    window.runtime = { EventsOn: (name, cb) => (name === 'wide-ask' && (wide = cb), () => {}) };
+    mount(lang);
+    await open(t);
+    act(() => {
+      wide(WIDE_COLUMNS);
+    });
+    const box = await dialog(t('wide.title'));
+    const p = box.querySelector('p');
+    const seen = [problems(box), Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight)), document.activeElement.querySelector('.sized > span').textContent];
+    delete window.runtime;
+    await page.viewport(1280, 800);
+    expect(seen).toEqual([[], 13, t('wide.limit')]); // the sentence, the blank line, 5 x 2 lines and "2 more"
   });
 
   it('About, Columns, the two Preferences, the progress window and the questions on exit', async () => {
@@ -187,8 +208,8 @@ describe('dialog layout in Edge', () => {
   // 16h30 the two questions on exit too (they were without the strip and the title); the dialog rules of problems() hold
   it.each(['light', 'dark'])('draws every dialog with the title strip of a window, the exit questions too (%s)', async (theme) => {
     const t = (key, ...args) => translate('en', key, ...args);
-    let finish, replace;
-    window.runtime = { EventsOn: (name, cb) => (name === 'replace-ask' && (replace = cb), () => {}) };
+    let finish, replace, wide;
+    window.runtime = { EventsOn: (name, cb) => (name === 'replace-ask' ? (replace = cb) : name === 'wide-ask' && (wide = cb), () => {}) };
     const display = { text: 'X11 unavailable; using Wayland.', missing: 'X server not set (DISPLAY)', distro: 'Debian', command: 'sudo apt install xwayland', help: 'https://x' };
     mount('en', {
       GetBootstrap: async () => ({ language: 'en', searchScope: 'table', theme, display }),
@@ -230,6 +251,11 @@ describe('dialog layout in Edge', () => {
       replace(t('exportAsk.title'), 'query.csv already exists. Replace it?'); // Go waits for the answer: no promise to act
     });
     await check(await dialog(t('exportAsk.title')), 'replace question');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    act(() => {
+      wide(WIDE_COLUMNS);
+    });
+    await check(await dialog(t('wide.title')), 'integers beyond the SQLite limit');
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     fireEvent.change(screen.getByLabelText(t('search.label')), { target: { value: '1' } });

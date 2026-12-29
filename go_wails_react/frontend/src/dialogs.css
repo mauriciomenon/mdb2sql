@@ -317,6 +317,11 @@
   max-width: 100%;
 }
 
+/* one column per line in the question about integers beyond SQLite's 64 bits */
+.about.ask p {
+  white-space: pre-line;
+}
+
 /* the 3 buttons on the right, as Python; wrapped ones stay on the right too (dialog standard 1.4.1) */
 .about.ask .col-actions {
   flex-wrap: wrap;

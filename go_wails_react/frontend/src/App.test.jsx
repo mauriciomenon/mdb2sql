@@ -1417,6 +1417,61 @@ describe('App IPC flow', () => {
     expect(LANGS.map((l) => [translate(l, 'btn.yes'), translate(l, 'btn.no')])).toEqual([['Yes', 'No'], ['Sim', 'Não'], ['Sí', 'No']]);
   });
 
+  // owner 28/12: a save as SQLite with integers beyond its 64 bits asks once, in the box of the export question: the
+  // largest value (Enter), the exact text, or Cancel, Esc and the x, told as an error; on exit, the app does not leave
+  it('asks what to do with integers beyond the SQLite limit, and tells Cancel as an error', async () => {
+    const on = {};
+    const EventsOn = vi.fn((name, cb) => ((on[name] = cb), () => {}));
+    let finish;
+    const SaveDatabase = vi.fn(() => new Promise((yes, no) => (finish = { yes, no })));
+    const WideAnswer = vi.fn(async (choice) => (choice ? finish.yes('C:\\out\\w.sqlite') : finish.no(new Error('Export cancelled'))));
+    const Exit = vi.fn(async () => {});
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SaveDatabase, WideAnswer, Exit, PendingConversion: vi.fn(async () => 'DB3.accdb') } } }, runtime: { EventsOn } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    const column = (n, count = 1) => ({ table: 'w', column: `u${n}`, count, value: '18446744073709551615', limit: '9223372036854775807' });
+    const asked = async (columns) => {
+      await screen.findByRole('dialog', { name: 'Save' }); // the progress window
+      act(() => {
+        on['wide-ask'](columns); // Go waits; the choice goes back by WideAnswer
+      });
+      return screen.findByRole('dialog', { name: 'Integer beyond the SQLite limit' });
+    };
+    const answers = [
+      ['Save the largest value', 'limit'], ['Save as text', 'text'], ['Cancel', ''], ['Close', ''], ['Escape', ''], // Close: the x
+    ];
+    for (const [name, choice] of answers) {
+      menu('File', /^Save Ctrl\+S/);
+      const dialog = await asked([column(1)]);
+      expect(screen.getAllByRole('dialog')).toEqual([dialog]); // the progress window waits off the screen
+      expect(dialog.querySelector('p').textContent).toBe('SQLite holds integers of up to 64 bits. 1 value does not fit:\n\nw.u1\n18446744073709551615\u00a0\u2192\u00a09223372036854775807');
+      expect([dialog.className, buttonTexts(dialog)]).toEqual(['about conversion ask', ['✕', 'Save the largest value', 'Save as text', 'Cancel']]);
+      expect(within(dialog).getByRole('button', { name: 'Save the largest value' })).toHaveFocus(); // Enter
+      if (name === 'Escape') fireEvent.keyDown(window, { key: name });
+      else fireEvent.click(within(dialog).getByRole('button', { name }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(WideAnswer).toHaveBeenLastCalledWith(choice);
+      const status = screen.getByRole('status');
+      expect([status.textContent, status.className]).toEqual(choice ? ['Exported sample.duckdb to C:\\out\\w.sqlite', 'status'] : ['Export cancelled: sample.duckdb not written', 'status error']);
+    }
+    expect(WideAnswer).toHaveBeenCalledTimes(answers.length);
+    expect(screen.getByText('Alpha')).toBeInTheDocument();
+    // the save asked by the exit question: Cancel brings that question back; at most 5 columns listed, all of them counted
+    fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Database not saved' })).getByRole('button', { name: 'Save' }));
+    const lines = (await asked([1, 2, 3, 4, 5, 6, 7].map((n) => column(n, 1000)))).querySelector('p').textContent.split('\n');
+    expect([lines[0], lines.length, lines.at(-3), lines.at(-1)]).toEqual(['SQLite holds integers of up to 64 bits. 7,000 values do not fit:', 13, 'w.u5', 'and 2 more columns']);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await screen.findByRole('dialog', { name: 'Database not saved' });
+    expect(Exit).not.toHaveBeenCalled();
+    expect(LANGS.map((l) => [translate(l, 'wide.title'), translateN(l, 'wide.ask', 1, 1), translateN(l, 'wide.ask', 2, 2), translateN(l, 'wide.more', 1, 1), translate(l, 'wide.limit'), translate(l, 'wide.text')])).toEqual([
+      ['Integer beyond the SQLite limit', 'SQLite holds integers of up to 64 bits. 1 value does not fit:', 'SQLite holds integers of up to 64 bits. 2 values do not fit:', 'and 1 more column', 'Save the largest value', 'Save as text'],
+      ['Inteiro fora do limite do SQLite', 'O SQLite aceita inteiros de até 64 bits. 1 valor não cabe:', 'O SQLite aceita inteiros de até 64 bits. 2 valores não cabem:', 'e mais 1 coluna', 'Gravar o maior valor', 'Gravar como texto'],
+      ['Entero fuera del límite de SQLite', 'SQLite acepta enteros de hasta 64 bits. 1 valor no cabe:', 'SQLite acepta enteros de hasta 64 bits. 2 valores no caben:', 'y 1 columna más', 'Guardar el mayor valor', 'Guardar como texto'],
+    ]);
+  });
+
   // dialog standard 1.4.1 (GO-D5, decisions 6-7, GO-A13): an error says what failed with the prefix of the catalog, as
   // Python ("Export failed: ...", "Error loading table: ...", "Error: ..."; it was the bare text of Go); the status bar
   // keeps it on one line (cut with "…", the whole line in its tip and in the Log); the quotes of a path pasted from
@@ -3883,6 +3938,12 @@ describe('language catalogs', () => {
       look('exporting, rows');
       act(() => on.progress({ done: 12, total: 287, label: 'RANGER_SOACCU' }));
       look('exporting, tables');
+      act(() => {
+        on['wide-ask'](Array(7).fill({ table: 'RANGER_SOACCU', column: 'ID', count: 1, value: '18446744073709551615', limit: '9223372036854775807' }));
+      });
+      await screen.findByRole('dialog', { name: m('wide.title') });
+      look('integers beyond the SQLite limit');
+      fireEvent.click(button('wide.limit'));
       fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
       await screen.findByRole('dialog', { name: m('exportRun.title') });
       look('leaving during an export');
@@ -3900,7 +3961,7 @@ describe('language catalogs', () => {
       look('closed');
 
       // data of the test (column types: the engine's), key names, product names (About), symbols, digits, punctuation
-      const NOT_TEXT = /https?:\/\/\S+|C:\\data\\sample\.duckdb|sample\.duckdb|RANGER_\w+|\b(?:ID|NAME|Alpha|Beta|TERM\d|INTEGER|TEXT)\b|\b(?:Ctrl|Shift)\+\S+|\b(?:F5|Enter)\b|MDB2SQL \(Go\)|\b(?:Go|Wails|WebView2|DuckDB|SQLite|GPLv2|GitHub|GitLab|Mauricio Menon)\b|[\s\d.,:;()'"=/+✓●▸▾▴◀▶×✕★▲▼-]/g;
+      const NOT_TEXT = /https?:\/\/\S+|C:\\data\\sample\.duckdb|sample\.duckdb|RANGER_\w+|\b(?:ID|NAME|Alpha|Beta|TERM\d|INTEGER|TEXT)\b|\b(?:Ctrl|Shift)\+\S+|\b(?:F5|Enter)\b|MDB2SQL \(Go\)|\b(?:Go|Wails|WebView2|DuckDB|SQLite|GPLv2|GitHub|GitLab|Mauricio Menon)\b|[\s\d.,:;()'"=/+✓●▸▾▴◀▶×✕★▲▼→-]/g;
       // the examples of the Advanced Search help are data, the same in the 3 languages (spec A46), the longest first
       const examples = Object.values(TERM_EXAMPLES).flat().flatMap(([term, finds, miss]) => [term, ...finds.split(', '), miss]).sort((a, b) => b.length - a.length);
       const outside = shown.filter(([, text]) => {

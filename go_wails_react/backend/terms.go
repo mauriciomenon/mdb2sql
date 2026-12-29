@@ -317,7 +317,7 @@ func TermsSheets(res TermsResult) []string {
 // ExportTerms writes the report of a term search (res, as SearchTerms returned it): one sheet per table with rows
 // found, the rows as termsSelect gives them (the columns of the table, each row once; standard 19d). SQLite and
 // DuckDB: the same, as tables with those names. CSV: out is a folder, one file per sheet.
-func (m *DBManager) ExportTerms(ctx context.Context, res TermsResult, contains bool, format, out string, progress Progress) error {
+func (m *DBManager) ExportTerms(ctx context.Context, res TermsResult, contains bool, format, out string, progress Progress, wide ...string) error {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
@@ -344,7 +344,7 @@ func (m *DBManager) ExportTerms(ctx context.Context, res TermsResult, contains b
 	case "xlsx":
 		return m.writeAtomically(out, func(tmp string) error { return m.writeXLSX(ctx, tmp, items, progress, 0) })
 	case "sqlite", "duckdb":
-		return m.writeAtomically(out, func(tmp string) error { return copyDatabase(ctx, m.conn, format, tmp, items, progress) })
+		return m.writeAtomically(out, func(tmp string) error { return copyDatabase(ctx, m.conn, format, tmp, items, progress, wide) })
 	}
 	return fmt.Errorf("unknown export format %q", format)
 }

@@ -137,7 +137,8 @@ export function useAppState() {
   const [waiting, setWaiting] = useState(''); // table whose load passed 1 s: "Loading {table}" and the bar (owner 07/12)
   const [querying, setQuerying] = useState(false);
   const [sqlError, setSqlError] = useState(''); // the SQL error shown beside Run (GO-D6)
-  const jobCancelled = useRef(false); // the user cancelled the running job: its error is a warning (GO-A12)
+  // the user cancelled the running job: its error is a warning (GO-A12); 'error': at the question about SQLite's integers
+  const jobCancelled = useRef<boolean | 'error'>(false);
   const num = (n: number) => groupDigits(n, lang);
   const busy = job !== null;
   const viewName = (v: View) => t(`tab.${v}`); // "Schema" without the column count (standard item 15)
