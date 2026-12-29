@@ -313,7 +313,7 @@ pub fn freeKept(gpa: Allocator, kept: *std.ArrayList(query.Criterion)) void {
 }
 
 // Corta em ate `max` bytes sem partir um caractere UTF-8
-fn cutUtf8(s: []const u8, max: usize) []const u8 {
+pub fn cutUtf8(s: []const u8, max: usize) []const u8 {
     var end = @min(s.len, max);
     while (end > 0 and end < s.len and (s[end] & 0xC0) == 0x80) end -= 1;
     return s[0..end];

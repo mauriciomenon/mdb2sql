@@ -252,20 +252,31 @@ pub fn drawExportScope(app: *App) void {
         app.ask_export = null;
         return ig.igCloseCurrentPopup();
     }
+    var mb: [600]u8 = undefined;
+    var fb: [160]u8 = undefined;
+    const labels = [_][*:0]const u8{ tr("export_whole"), i18n.fmtCountZ(&fb, "export_found", app.total, .{app.total}), tr("cancel") };
+    // "So as N linhas encontradas" tem o numero: a largura dele nos 3 idiomas, como a tela mostra (com o milhar)
+    const bw = dbm.screen.exportScopeWidth(app.total, textWidth, px(32));
+    const c = choiceBody(i18n.fmtCount(&mb, "export_ask", app.total, .{app.total}), &labels, &.{ "whole", "found", "cancel" }, bw) orelse return;
+    if (c < 2) {
+        app.export_scope = if (c == 0) .whole else .found;
+        app.want_export = kind;
+    }
+    app.ask_export = null;
+    ig.igCloseCurrentPopup();
+}
+
+// O texto e os botoes de uma pergunta com escolhas (a da tabela inteira e a dos inteiros do SQLite), todos na largura
+// `bw`, o primeiro o padrao; devolve o clicado. `names`: os botoes na geometria do --capture
+fn choiceBody(text: []const u8, labels: []const [*:0]const u8, names: []const []const u8, bw: f32) ?usize {
     // a caixa nunca passa da janela (16 px de folga de cada lado): o texto quebra antes e a linha de botoes que nao
     // cabe desce, alinhada a direita (a janela de 720 px)
     const sp = ig.igGetStyle().*.ItemSpacing.x;
     const max_w = ig.igGetMainViewport().*.Size.x - 2 * px(16) - 2 * px(20); // a margem do dialogo (beginDialog)
-    var mb: [600]u8 = undefined;
     ig.igPushTextWrapPos(ig.igGetCursorPosX() + @min(ig.igGetFontSize() * 30, max_w));
-    textSlice(i18n.fmtCount(&mb, "export_ask", app.total, .{app.total}));
+    textSlice(text);
     ig.igPopTextWrapPos();
     widgets.buttonGap(); // 14 px ate os botoes, como Go e Rust
-    var fb: [160]u8 = undefined;
-    const labels = [_][*:0]const u8{ tr("export_whole"), i18n.fmtCountZ(&fb, "export_found", app.total, .{app.total}), tr("cancel") };
-    const names = [_][]const u8{ "whole", "found", "cancel" };
-    // "So as N linhas encontradas" tem o numero: a largura dele nos 3 idiomas, como a tela mostra (com o milhar)
-    const bw = dbm.screen.exportScopeWidth(app.total, textWidth, px(32));
     const per_line = dbm.screen.buttonsPerLine(labels.len, bw, sp, max_w);
     var clicked: ?usize = null;
     for (labels, names, 0..) |label, name, i| {
@@ -275,14 +286,39 @@ pub fn drawExportScope(app: *App) void {
         } else ig.igSameLine(0, -1);
         if (widgets.sizedButton(label, bw, false)) clicked = i;
         if (capture_on) geo.geoButton(name);
-        if (i == 0) focusOnAppear(); // Tabela inteira: o padrao, com o foco visivel
+        if (i == 0) focusOnAppear(); // o padrao, com o foco visivel
     }
-    const c = clicked orelse return;
+    return clicked;
+}
+
+// Salvar ou o relatorio em SQLite achou inteiros que nao cabem em 64 bits (dono 28/12) e nada foi gravado: "Gravar o
+// maior valor" (o padrao) / "Gravar como texto" recomecam a gravacao (update); Cancelar, Esc e o X a cancelam, como erro
+pub fn drawWide(app: *App) void {
+    var tb: [96]u8 = undefined;
+    const title = idLabel(&tb, "wide_title", "wide");
+    // a pergunta de sair com a exportacao rodando passa na frente (Voltar traz esta de volta), como a janela de progresso
+    const ask = if (app.exit_ask != null) null else if (app.ask_wide) |*w| w else null;
+    if (ask != null and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
+    var open = true;
+    if (!widgets.beginDialog(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize)) return;
+    defer widgets.endDialog();
+    if (capture_on) geo.geoBegin();
+    defer if (capture_on) geo.geoEnd("wide");
+    const w = ask orelse return ig.igCloseCurrentPopup();
+    var mb: [4096]u8 = undefined;
+    const labels = [_][*:0]const u8{ tr("wide_limit"), tr("wide_text"), tr("cancel") };
+    const bw = widgets.dialogButtonWidth(&.{ "wide_limit", "wide_text", "cancel" });
+    const clicked = choiceBody(dbm.screen.wideText(&mb, w), &labels, &.{ "limit", "text", "cancel" }, bw);
+    const canceled = !open or ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false);
+    const c = if (canceled) 2 else clicked orelse return;
     if (c < 2) {
-        app.export_scope = if (c == 0) .whole else .found;
-        app.want_export = kind;
+        app.want_wide = if (c == 0) .limit else .text;
+    } else {
+        app.saving = false;
+        app.exit_save = false; // nao salvou: o programa fica aberto
+        app.status.set(true, "export_canceled", .{std.fs.path.basename(app.slot.req.destPath())});
     }
-    app.ask_export = null;
+    app.ask_wide = null;
     ig.igCloseCurrentPopup();
 }
 

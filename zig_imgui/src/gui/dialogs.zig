@@ -356,7 +356,7 @@ pub fn progressText(app: *const App, buf: []u8, kind: dbm.screen.ProgressWindow)
 }
 
 // O texto mais largo que o trabalho pode mostrar (dono 17/12, como Go, Rust e Python): na pesquisa, a tabela de nome mais
-// largo do arquivo e o total de tabelas do arquivo no lugar da contagem, tambem com Tabela atual (pi e omp 17/12: era so
+// largo do arquivo e o total de tabelas do arquivo no lugar da contagem, tambem com Tabela atual (17/12: era so
 // a pesquisada, e a caixa saia mais estreita que nas outras 3); exportar e salvar tem um texto so
 fn widestProgress(app: *const App, buf: []u8, kind: dbm.screen.ProgressWindow) []const u8 {
     if (kind != .terms) return progressText(app, buf, kind);

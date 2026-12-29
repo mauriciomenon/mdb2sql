@@ -91,7 +91,10 @@ pub fn start(app: *App, kind: worker.Kind) void {
             r.offset = app.page_at orelse app.page * r.limit; // ◀ ▶: a linha que a seta pediu (turnPage)
         },
         .sql => r.sql = app.sql,
-        .export_ => {}, // preenchido em startExport
+        .export_ => { // o resto e preenchido em startExport e saveTo
+            r.wide_choice = app.want_wide; // a resposta vale so para esta gravacao
+            app.want_wide = null;
+        },
         .terms => {
             app.clearTerms();
             // copia: a caixa continua editavel durante a pesquisa (solta em apply)
@@ -308,6 +311,9 @@ pub fn apply(app: *App, result: worker.Out) void {
             const cols_s = if (p.cut_cols > 0) i18n.fmt(&cols_buf, "export_cut_cols", .{p.cut_cols}) else "";
             const unit = if (r.export_kind.countsTables()) i18n.trCount("unit_tables", out.exported) else i18n.trCount("unit_rows", out.exported);
             app.status.setText(cells_s.len + cols_s.len > 0, i18n.fmtCount(&app.status.buf, "status_exported", out.exported, .{ out.exported, unit, std.fs.path.basename(r.destPath()), cells_s, cols_s }));
+        } else if (out.err.? == error.WideIntegers) {
+            app.ask_wide = app.slot.progress.wide;
+            return; // ainda nao acabou: `saving` e `exit_save` esperam a resposta (drawWide)
         },
     }
     if (out.kind == .export_) {

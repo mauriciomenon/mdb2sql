@@ -939,6 +939,17 @@ test "Z F39 F41: filter hint and Access converted status, as the Go catalog" {
     try lacks(try between("pub fn drawTables(", "\n}\n"), &.{"TextDisabled"});
 }
 
+// a gravacao e o texto rodam em exporter.zig, worker.zig e screen.zig; os 3 caminhos na tela, com teclas de verdade, nos
+// passos x_wide_* do --capture
+test "owner 28/12: integers past 64 bits: the question, its 3 answers and the save that starts again with the same request" {
+    try expectOrder(".export_ => { // o resto", &.{ "r.wide_choice = app.want_wide;", "app.want_wide = null;" });
+    try expectOrder("else if (out.err.? == error.WideIntegers) {", &.{ "app.ask_wide = app.slot.progress.wide;", "return;", "app.saving = false;" });
+    try expectOrder("pub fn drawWide(", &.{ "if (app.exit_ask != null) null", "tr(\"wide_limit\"), tr(\"wide_text\"), tr(\"cancel\")", "dbm.screen.wideText(&mb, w)", "app.want_wide = if (c == 0) .limit else .text;", "app.saving = false;", "app.exit_save = false;", "app.status.set(true, \"export_canceled\"", "app.ask_wide = null;" });
+    try expectOrder("fn choiceBody(", &.{"if (i == 0) focusOnAppear();"}); // o maior valor: Enter
+    try expectOrder("if (app.slot.busy() or app.db.conn == null) return;", &.{ "if (app.ask_wide != null) return;", "if (app.want_wide != null) return app.start(.export_);", "if (app.want_close) {" });
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "app.drawWide();") != null);
+}
+
 // pergunta de sair com o Access convertido nao salvo: a caixa de 580 px com o texto em 538 (1 linha em en/es, dono 13/12)
 test "Z exit question: 580 px box, text breaks at 538, height by content" {
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "pub const exit_box_w: f32 = 580;") != null and std.mem.indexOf(u8, ui_src, "pub const exit_text_w: f32 = 538;") != null);

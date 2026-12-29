@@ -53,7 +53,7 @@ pub fn parse(args: []const []const u8) error{Usage}!?Options {
 // (whole|contains), pesquisa, escolhe a tabela RANGER_SOSTAT e grava o resultado em capture_terms.txt (sem a
 // variavel: pulado); terms_show mostra a aba Termos (outro idioma); save_dialog abre a caixa de salvar nativa (so com
 // MDB2SQL_CAPTURE_DIALOG=1: ela bloqueia ate um script de fora fotografar e fechar).
-pub const Action = enum { display_warning, log_error, log_error_open, exit_esc, show, filter, columns, close_columns, other_table, about, log, settings_menu, lang_en, lang_pt_br, lang_es, prompt, prompt_delete, click_cell, global_late, global_clear, global, open_hit, reopen, export_ask, header_menu, cell_menu, file_menu, export_menu, schema_tab, sql_tab, sql_templates, sql_template, sql_error, key_ctrl_enter, key_ctrl_f, key_f5, reopen_saved, sql_write, favorites, table, search_mark, search_only, only_marked, unmark_all, page_next, edit_menu, view_menu, terms, terms_show, terms_empty, prefs_terms, prefs_settings, terms_keep, terms_save, save_dialog, dialogs, open_wait, open_ask };
+pub const Action = enum { display_warning, log_error, log_error_open, exit_esc, show, filter, columns, close_columns, other_table, about, log, settings_menu, lang_en, lang_pt_br, lang_es, prompt, prompt_delete, click_cell, global_late, global_clear, global, open_hit, reopen, export_ask, header_menu, cell_menu, file_menu, export_menu, schema_tab, sql_tab, sql_templates, sql_template, sql_error, key_ctrl_enter, key_ctrl_f, key_f5, reopen_saved, sql_write, favorites, table, search_mark, search_only, only_marked, unmark_all, page_next, edit_menu, view_menu, terms, terms_show, terms_empty, prefs_terms, prefs_settings, terms_keep, terms_save, save_dialog, dialogs, wide_save, open_wait, open_ask };
 pub const Step = struct { name: []const u8, action: Action, w: u32, h: u32, arg: []const u8 = "" };
 pub const default_size = [2]u32{ 1280, 800 }; // tamanho das capturas (o programa abre em 1264x761 por dentro)
 pub const max_size = [2]u32{ 1920, 1129 }; // area de trabalho de 1920x1200 menos a barra de tarefas e o titulo
@@ -178,6 +178,11 @@ pub const plan = [_]Step{
     .{ .name = "x_dialogs", .action = .dialogs, .w = default_size[0], .h = default_size[1] },
     // os mesmos na janela estreita (720 px): a caixa cabe na janela (a pergunta de exportar desce o Cancelar)
     .{ .name = "x_dialogs_narrow", .action = .dialogs, .w = narrow_size[0], .h = narrow_size[1] },
+    // x_wide (idem, com um .duckdb que tem um inteiro alem de 64 bits): Salvar em SQLite na pasta das capturas e a pergunta
+    // respondida no teclado: Enter (o maior valor), seta e Enter (texto), Esc (cancela: nenhum arquivo e o erro na barra)
+    .{ .name = "x_wide_limit", .action = .wide_save, .w = default_size[0], .h = default_size[1], .arg = "limit" },
+    .{ .name = "x_wide_text", .action = .wide_save, .w = default_size[0], .h = default_size[1], .arg = "text" },
+    .{ .name = "x_wide_cancel", .action = .wide_save, .w = default_size[0], .h = default_size[1], .arg = "cancel" },
 };
 
 // PNG RGBA 8 bits. `pixels` vem do glReadPixels: linhas de baixo para cima, 4 bytes por pixel.

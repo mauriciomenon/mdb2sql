@@ -191,6 +191,13 @@ pub const export_ask_one = "¿Exportar la tabla entera o solo la {d} fila encont
 pub const export_whole = "Tabla entera";
 pub const export_found = "Solo las {d} filas encontradas";
 pub const export_found_one = "Solo la {d} fila encontrada";
+pub const wide_title = "Entero fuera del límite de SQLite";
+pub const wide_ask = "SQLite acepta enteros de hasta 64 bits. {d} valores no caben:";
+pub const wide_ask_one = "SQLite acepta enteros de hasta 64 bits. {d} valor no cabe:";
+pub const wide_more = "y {d} columnas más";
+pub const wide_more_one = "y {d} columna más";
+pub const wide_limit = "Guardar el mayor valor";
+pub const wide_text = "Guardar como texto";
 
 // Acerca de
 pub const about_title = "Acerca de mdb2sql";

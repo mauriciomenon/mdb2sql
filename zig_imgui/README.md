@@ -74,6 +74,11 @@ Access saved as SQLite is a copy of the temporary file; the other cases are the 
 `<file>.part` first, in a progress window titled Save, `Saving to <file>`, with **Cancel**). Every export has the same
 window, titled Export, `Exporting to <file>`; Enter, Esc and the X of these windows are Cancel.
 
+DuckDB columns of type HUGEINT, UHUGEINT and UBIGINT go to SQLite as INTEGER while every value fits in 64 signed bits.
+When one does not, nothing is written and a question lists the columns, each with the value and what would be saved:
+**Save the largest value** (the default: 9223372036854775807 or -9223372036854775808), **Save as text** (the whole column,
+exact) or **Cancel** (also Esc and the X).
+
 Saved as SQLite or DuckDB, the conversion is kept in the settings with the key of the Access file (path, size and
 modification date): opening the same, unchanged Access file again, also in a later run, opens the saved file at once,
 with no conversion; if the Access file (or the saved file) changed, it is converted again.

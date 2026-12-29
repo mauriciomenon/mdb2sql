@@ -97,6 +97,7 @@ pub const Capture = struct {
             .search_mark => return !c.pending_mark and ready(app),
             .terms => return c.terms_phase == 2 and ready(app),
             .dialogs => return c.dlg_done and ready(app),
+            .wide_save => return app.ask_wide == null and app.want_wide == null and ready(app),
             // a abertura rodando, com a barra de baixo na tela (aparece aos 0,15 s)
             // shortcut: um Access que converte em menos de 1 s nunca assenta (para no limite de 15 min); os da captura levam segundos
             .open_wait => return app.slot.busyWith(.open) and ig.igGetTime() - app.busy_since > 0.3,
@@ -121,6 +122,22 @@ pub const Capture = struct {
                 if (i != app.terms_hit) app.want_terms_page = i;
             };
         }
+    }
+
+    // wide_save: a pergunta dos inteiros na tela: a resposta do passo pelo teclado (dlg_frame conta os quadros dela)
+    fn answerWide(c: *Capture, app: *const App) void {
+        if (app.ask_wide == null) return;
+        c.dlg_frame += 1;
+        const arg = dbm.capture.plan[c.step].arg;
+        if (c.dlg_frame == 8 and std.mem.eql(u8, arg, "text")) c.press(false, ig.ImGuiKey_RightArrow);
+        if (c.dlg_frame == 12) c.press(false, if (std.mem.eql(u8, arg, "cancel")) ig.ImGuiKey_Escape else ig.ImGuiKey_Enter);
+    }
+
+    // o arquivo que o passo wide_save grava, na pasta das capturas (do gpa)
+    pub fn widePath(c: *const Capture, app: *const App) ![]const u8 {
+        const name = try std.fmt.allocPrint(app.gpa, "{s}.sqlite", .{dbm.capture.plan[c.step].name});
+        defer app.gpa.free(name);
+        return std.fs.path.join(app.gpa, &.{ c.out_dir, name });
     }
 
     // capture_terms.txt: o resumo, o tempo, as tabelas com acerto, os nao encontrados e as linhas de RANGER_SOSTAT
@@ -172,6 +189,7 @@ pub const Capture = struct {
         }
         c.secondPhase(app);
         if (c.applied and c.step < dbm.capture.plan.len and dbm.capture.plan[c.step].action == .dialogs and !c.dlg_done) c.dialogsStep(app);
+        if (c.applied and c.step < dbm.capture.plan.len and dbm.capture.plan[c.step].action == .wide_save) c.answerWide(app);
         // reopen: o arquivo aberto fica aberto ate o mesmo abrir de novo (closeFile limpa loaded_path; o worker nao)
         if (c.applied and c.step < dbm.capture.plan.len and dbm.capture.plan[c.step].action == .reopen and app.loaded_path[0] == 0) c.reopen_closed = true;
         // global_clear: o termo e apagado com a busca rodando, como o usuario apagando a caixa
@@ -331,6 +349,15 @@ pub const Capture = struct {
                 c.dlg = 0;
                 c.dlg_frame = 0;
                 c.dlg_done = false;
+            },
+            .wide_save => {
+                c.dlg_frame = 0;
+                const p = c.widePath(app) catch {
+                    c.failed = "out of memory";
+                    return true;
+                };
+                defer app.gpa.free(p);
+                app.saveTo(p, .sqlite);
             },
             .save_dialog => {
                 if (!c.dialog) {

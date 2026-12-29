@@ -310,8 +310,9 @@ pub fn update(app: *App) void {
     // busca nova ou a outra acao nao esperarem por ela
     if (app.slot.busyWith(.search_all) and !app.slot.progress.cancel.load(.monotonic) and !app.wantsGlobal(&app.slot.req.search))
         app.slot.cancel();
-    // a exportacao acabou com a pergunta "Sair cancela a exportacao" aberta: a saida continua
-    if (app.exit_ask == .export_running and !app.slot.busyWith(.export_)) {
+    // a exportacao acabou com a pergunta "Sair cancela a exportacao" aberta: a saida continua (com a dos inteiros do
+    // SQLite por responder ela nao acabou)
+    if (app.exit_ask == .export_running and !app.slot.busyWith(.export_) and app.ask_wide == null) {
         app.exit_ask = null;
         app.exitUnlessUnsaved();
     }
@@ -324,6 +325,9 @@ pub fn update(app: *App) void {
     // um trabalho por vez; os pedidos abaixo ficam para depois (e nenhum antes do DuckDB nascer, depois do 1o quadro)
     if (app.slot.busy() or app.db.conn == null) return;
     if (app.exit_ask != null or app.quit) return; // esperando a resposta da pergunta de saida
+    // inteiros que nao cabem no SQLite: nenhum outro trabalho mexe no pedido (slot.req) ate a gravacao recomecar com ele
+    if (app.ask_wide != null) return;
+    if (app.want_wide != null) return app.start(.export_);
     if (app.want_close) {
         app.want_close = false;
         app.closeFile();
