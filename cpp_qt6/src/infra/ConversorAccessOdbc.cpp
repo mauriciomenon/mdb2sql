@@ -316,7 +316,7 @@ namespace mdb2sql {
         const std::function<bool()>& cancelado,
         const std::function<void(int, int, const QString&)>& progresso) {
         ResultadoConversaoAccess res;
-        res.backendUsado = QStringLiteral("Access (ODBC)");
+        res.backendUsado = QStringLiteral("Access ODBC");
 
         SQLHENV env = SQL_NULL_HENV;
         if (!retornoOdbcOk(SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &env))) {

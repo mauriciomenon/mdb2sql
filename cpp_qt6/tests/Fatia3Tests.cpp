@@ -529,14 +529,14 @@ void Fatia3Tests::conexaoOdbcEFallbackAccess() {
     const QString saidaSqlite = tmp.filePath(QStringLiteral("access_conv.sqlite"));
     const ResultadoConversaoAccess conv = converterAccessComFallback(amostraAccess, saidaSqlite);
     QVERIFY2(conv.ok, qPrintable(conv.erro));
-    QVERIFY(conv.backendUsado.startsWith(QStringLiteral("Access (")));
+    QVERIFY(conv.backendUsado == QLatin1StringView("Access ODBC") || conv.backendUsado == QLatin1StringView("mdbtools"));
     if (driverOdbcAccessInstalado()) {
         const QString saidaOdbc = tmp.filePath(QStringLiteral("access_odbc_direto.sqlite"));
         const ResultadoConversaoAccess convOdbc =
             converterAccessViaOdbc(amostraAccess, saidaOdbc);
         QVERIFY2(convOdbc.ok, qPrintable(convOdbc.erro));
-        QCOMPARE(convOdbc.backendUsado, QStringLiteral("Access (ODBC)"));
-        QCOMPARE(conv.backendUsado, QStringLiteral("Access (ODBC)"));
+        QCOMPARE(convOdbc.backendUsado, QStringLiteral("Access ODBC"));
+        QCOMPARE(conv.backendUsado, QStringLiteral("Access ODBC"));
     }
     QVERIFY(conv.tabelasConvertidas > 0);
 }

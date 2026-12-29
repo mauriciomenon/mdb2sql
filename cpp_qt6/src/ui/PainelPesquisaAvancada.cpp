@@ -664,6 +664,7 @@ namespace mdb2sql {
         caixaTermos_->setAccessibleName(QStringLiteral("Termos para pesquisa"));
         caixaTermos_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
         caixaTermos_->setMinimumHeight(tema::alturaMinCaixaTermos);
+        caixaTermos_->document()->setDocumentMargin(0);
         dicaTermos_ = new DicaTermos(caixaTermos_);
         layoutTermos->addWidget(caixaTermos_, 1);
         layoutTermos->addLayout(acoes);
@@ -769,6 +770,7 @@ namespace mdb2sql {
         caixaNaoEncontrados_->setAccessibleName(QStringLiteral("Termos não encontrados"));
         caixaNaoEncontrados_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
         caixaNaoEncontrados_->setMinimumHeight(tema::alturaMinCaixaTermos);
+        caixaNaoEncontrados_->document()->setDocumentMargin(0);
         caixaNaoEncontrados_->setReadOnly(true);
         botaoCopiarNaoEncontrados_ = botaoDaBarra(QStringLiteral("Copiar"), QStringLiteral("botaoCopiarNaoEncontrados"));
         botaoCopiarNaoEncontrados_->setAccessibleName(QStringLiteral("Copiar os termos não encontrados"));

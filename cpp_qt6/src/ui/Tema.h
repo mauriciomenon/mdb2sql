@@ -198,7 +198,7 @@ namespace mdb2sql::tema {
     }
 
     // Proxy style over Fusion: 13x13 surface-filled checkboxes with mark-colored tick (matching
-    // Python/Go/Rust/Zig), centered check-only table cells, and padded sidebar tree items.
+    // Python/Go/Rust/Zig) and padded sidebar tree items.
     class EstiloTema final : public QProxyStyle {
     public:
         EstiloTema(QStyle* base, bool escuro) : QProxyStyle(base), escuro_(escuro) {}
@@ -221,13 +221,8 @@ namespace mdb2sql::tema {
         QRect subElementRect(SubElement element, const QStyleOption* option,
                              const QWidget* widget) const override {
             QRect r = QProxyStyle::subElementRect(element, option, widget);
-            if (element == SE_ItemViewItemCheckIndicator) {
-                if (const auto* vopt = qstyleoption_cast<const QStyleOptionViewItem*>(option);
-                    vopt && vopt->text.isEmpty() && r.isValid()) {
-                    r.moveCenter(vopt->rect.center());
-                }
-            } else if (element == SE_ItemViewItemText && qobject_cast<const QTreeView*>(widget) &&
-                       r.isValid() && r.width() > 2 * paddingItemArvoreX) {
+            if (element == SE_ItemViewItemText && qobject_cast<const QTreeView*>(widget) && r.isValid() &&
+                r.width() > 2 * paddingItemArvoreX) {
                 r.adjust(paddingItemArvoreX, 0, -paddingItemArvoreX, 0);
             }
             return r;
@@ -418,6 +413,7 @@ namespace mdb2sql::tema {
                    "QComboBox:disabled { background: %6; color: %7; border-color: %8; }"
                    "QLineEdit, QPlainTextEdit { background: %1; color: %2; border: 1px solid %3; border-radius: 4px; padding: 3px 10px; selection-background-color: %9; selection-color: %10; }"
                    "QLineEdit#buscaDados { padding: 3px 6px; }"
+                   "QPlainTextEdit { padding: 4px 12px; }" // the boxes have no document margin
                    "QLineEdit:focus, QPlainTextEdit:focus { border-color: %4; }")
                    .arg(surface, text, ctrlBorder, mark, rowHover, btnOff, btnOffText, btnOffBorder, accent)
                    .arg(accentText, muted);

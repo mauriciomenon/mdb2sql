@@ -568,7 +568,7 @@ namespace mdb2sql {
         if (!moverStagingAtomico(stagingSqlite, destinoSqlite, &res.erro)) {
             return res;
         }
-        res.backendUsado = QStringLiteral("Access (mdbtools)");
+        res.backendUsado = QStringLiteral("mdbtools");
         res.ok = true;
         return res;
     }

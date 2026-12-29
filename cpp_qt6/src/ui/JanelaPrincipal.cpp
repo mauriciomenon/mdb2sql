@@ -320,13 +320,6 @@ namespace mdb2sql {
         setCentralWidget(centro);
         montarMenus();
 
-        connect(abas_, &QTabWidget::currentChanged, this, [this](int indice) {
-            if (indice != abas_->indexOf(painelTermos_) && !caminhoAtual_.isEmpty() &&
-                mensagemStatus_->text().startsWith(QStringLiteral("Pesquisa Avançada concluída:"))) {
-                mensagemStatus_->setText(
-                    textoBancoAberto(caminhoAtual_, modeloTabelas_->rowCount()));
-            }
-        });
         conectarSinais();
         atualizarDicaFiltro();
         atualizarControlesPaginacao();
@@ -657,8 +650,11 @@ namespace mdb2sql {
         barraRodape->addWidget(botaoAnterior_);
         barraRodape->addWidget(botaoProxima_);
 
-        layout->addWidget(gradeDados_, 1);
-        layout->addLayout(barraRodape);
+        auto* gradeERodape = new QVBoxLayout;
+        gradeERodape->setSpacing(tema::espacoMinimo);
+        gradeERodape->addWidget(gradeDados_, 1);
+        gradeERodape->addLayout(barraRodape);
+        layout->addLayout(gradeERodape, 1);
         return aba;
     }
 
@@ -693,6 +689,7 @@ namespace mdb2sql {
         editorSql_->setPlaceholderText(QStringLiteral("SELECT * FROM ..."));
         editorSql_->setToolTip(QStringLiteral("Somente leitura; Ctrl+Enter executa"));
         editorSql_->setFixedHeight(tema::alturaEditorSql);
+        editorSql_->document()->setDocumentMargin(0);
 
         auto* barraSql = new QHBoxLayout;
         barraSql->setSpacing(tema::espacoGrupo);
@@ -1632,11 +1629,6 @@ namespace mdb2sql {
         for (const QString& aviso : resultado.avisos) {
             painelLog_->registrar(QStringLiteral("AVISO"), aviso);
         }
-        const qsizetype qtdTab = resultado.tabelas.size();
-        const QString rotuloTab = qtdTab == 1 ? QStringLiteral("1 tabela")
-                                              : QStringLiteral("%1 tabelas").arg(qtdTab);
-        mensagemStatus_->setText(QStringLiteral("Pesquisa Avançada concluída: %1 em %2 ms")
-                                     .arg(rotuloTab, formatarNumeroMilhar(duracaoMs)));
     }
 
     bool JanelaPrincipal::regravarComEscolha(const QString& destino) {
