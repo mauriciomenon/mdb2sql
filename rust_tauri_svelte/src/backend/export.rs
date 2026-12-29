@@ -428,7 +428,7 @@ pub fn export_folder(conn: &Connection, tables: &[String], dir: &Path, progress:
         });
         if moved.is_err() {
             // tenta todos os arquivos, sem parar no primeiro que falhar
-            let undone = placed.iter().map(|file| std::fs::remove_file(file)).chain(saved.iter().map(|file| std::fs::rename(old(file), file)));
+            let undone = placed.iter().map(std::fs::remove_file).chain(saved.iter().map(|file| std::fs::rename(old(file), file)));
             kept = undone.fold(false, |failed, step| failed | step.is_err());
         }
         // na linha de baixo da frase do erro: onde ficaram os arquivos antigos

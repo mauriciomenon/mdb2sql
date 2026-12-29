@@ -112,29 +112,41 @@ export function attachExporting(s) {
     }
   }
 
-  // NIVEL BASICO: Roda a exportacao (ou o Salvar do banco inteiro) com a barra de progresso e Cancelar; no fim, a frase
-  // com as tabelas ou linhas gravadas (e as abas, se foi Excel); unit null: a copia do SQLite convertido (frase de salvo).
-  // Devolve true se gravou
-  async function runExport(request, unit) {
-    let finish, wide;
-    s.exportEnd = new Promise((resolve) => (finish = resolve));
-    // como o Python: "Exportar" / "Exportando para <arquivo>"; Arquivo > Salvar: "Salvar" / "Salvando em <arquivo>" (decisao 10)
+  // a caixa de andamento: "Exportar" / "Exportando para <arquivo>"; Arquivo > Salvar: "Salvar" / "Salvando em <arquivo>",
+  // como o Python (decisao 10)
+  async function openProgress(request) {
     const saving = request.scope === 'database' || request.scope === 'converted';
     s.progress = { title: saving ? 'file.save' : 'file.export', saving, name: baseName(request.path), path: request.path, done: 0, total: 0, item: '' };
     s.progressDialog.showModal();
     await tick();
     s.sameSize(s.progressDialog.querySelector('.actions'), [['common.cancel']]);
     s.progressDialog.querySelector('button.default')?.focus();
+  }
+
+  // o erro da exportacao na tela; os inteiros que nao cabem no SQLite voltam para a pergunta (askWide). O Cancelar: aviso
+  // "Exportacao cancelada: <arquivo> nao foi gravado", como o Python (TA-A12)
+  function exportFailed(err, request) {
+    const text = String(err);
+    if (text.startsWith(WIDE_ERROR)) return JSON.parse(text.slice(WIDE_ERROR.length));
+    if (text === '[[err.exportCancelled]]') s.showWarning('export.cancelled', { name: baseName(request.path) });
+    else exportError(err);
+    return null;
+  }
+
+  // NIVEL BASICO: Roda a exportacao (ou o Salvar do banco inteiro) com a barra de progresso e Cancelar; no fim, a frase
+  // com as tabelas ou linhas gravadas (e as abas, se foi Excel); unit null: a copia do SQLite convertido (frase de salvo).
+  // Devolve true se gravou
+  async function runExport(request, unit) {
+    let finish, wide;
+    s.exportEnd = new Promise((resolve) => (finish = resolve));
+    await openProgress(request);
     try {
       const done = await invoke('export', { request });
       const values = { count: s.fmt(done.count), sheets: s.fmt(done.sheets ?? 0), path: request.path };
       s.showStatus(unit ? `status.exported${unit}${done.sheets == null ? '' : 'Sheets'}` : 'status.sqliteSaved', values);
       return true;
     } catch (err) {
-      // o Cancelar: aviso "Exportacao cancelada: <arquivo> nao foi gravado", como o Python (TA-A12)
-      if (String(err) === '[[err.exportCancelled]]') s.showWarning('export.cancelled', { name: baseName(request.path) });
-      else if (String(err).startsWith(WIDE_ERROR)) wide = JSON.parse(String(err).slice(WIDE_ERROR.length));
-      else exportError(err);
+      wide = exportFailed(err, request);
     } finally {
       s.progress = null;
       s.progressDialog.close();

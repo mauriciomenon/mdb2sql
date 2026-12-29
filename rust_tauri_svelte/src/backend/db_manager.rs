@@ -533,7 +533,13 @@ fn convert_access(
     stopped: &dyn Fn() -> bool,
 ) -> Result<(Converted, String, Engine), String> {
     let cancelled = |e: String| if stopped() { OPEN_CANCELLED.to_string() } else { e };
-    let mut step = |step, d: usize, t: usize, i: &str| if stopped() { Err(String::new()) } else { Ok(progress(step, d, t, i)) };
+    let mut step = |step, d: usize, t: usize, i: &str| {
+        if stopped() {
+            return Err(String::new());
+        }
+        progress(step, d, t, i);
+        Ok(())
+    };
     let scratch = new_duckdb()?;
     let used = access::import(&scratch.conn, path, reader, &mut |d, t, i| step(Step::Read, d, t, i)).map_err(cancelled)?;
     let tables = list_tables(&scratch.conn)?;
@@ -849,16 +855,16 @@ impl DBManager {
         lock(&self.open).as_ref().map(|open| open.path.clone())
     }
 
-    // NIVEL BASICO: Conexao propria para a exportacao (e a pesquisa de termos) rodar em outra thread sem travar a grade;
-    // o SQLite aberto copia antes as tabelas que faltam (a exportacao, a pesquisa e o SQL veem o banco inteiro).
-    // progress(feitas, faltando, tabela) roda durante essa copia e devolve Err para cancelar
-    // NIVEL TECNICO: same database instance; USE makes the source tables resolve unqualified
+    // a conexao da exportacao com o banco inteiro, para os testes
+    #[cfg(test)]
     pub fn export_connection(&self, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<Connection, String> {
         self.export_connection_only(None, false, progress)
     }
 
-    // copia so `only` (ou todas, com None) antes de clonar a conexao para a exportacao ou Pesquisa Avancada (essa passa
-    // pela view que nao se le: skip_unreadable)
+    // NIVEL BASICO: Conexao propria para a exportacao (e a pesquisa de termos) rodar em outra thread sem travar a grade; o
+    // SQLite aberto copia antes a tabela `only` (com None, todas as que faltam). A Pesquisa Avancada passa pela view que nao
+    // se le (skip_unreadable). progress(feitas, faltando, tabela) roda durante essa copia e devolve Err para cancelar
+    // NIVEL TECNICO: same database instance; USE makes the source tables resolve unqualified
     pub fn export_connection_only(
         &self,
         only: Option<&str>,
