@@ -371,7 +371,7 @@ export function TableView({ app }: { app: AppCtx }) {
       <div
         className="table-container"
         data-rows-area="table" // Fit to window measures it (logic.ts pageRows)
-        style={searchAll ? { overflowX: 'auto' } : undefined} // the All tables list: no empty bar under it (omp 09/12)
+        style={searchAll ? { overflowX: 'auto' } : undefined} // the All tables list: no empty bar under it (09/12)
         tabIndex={0}
         role="region"
         aria-label={t('grid.region', view === 'sql' ? t('sql.result') : selectedTable, viewName(view))}

@@ -46,11 +46,11 @@ func TestStructureCaps(t *testing.T) {
 	// 11h: source +1, the wait of the status bar in the mark color; tests +1, this line
 	// 11h30: source +11, the found list and grid in one frame and the title Found (N); tests +3, the frame in Edge, this line
 	// 12h30: source +2, a third example a mode (U9A, U9); tests +3, its check in the engine and this line
-	// 13h40 (PR 36 bots): source +12, widestText (the widest name in pixels for the progress box); tests +3, its check, this line
+	// 13h40 (PR 36): source +12, widestText (the widest name in pixels for the progress box); tests +3, its check, this line
 	// 14h (owner 17/12 "if they fit"): source +24, the third example only when it fits whole; tests +10, the 80/140 px check, this line
-	// 14h40 (PR 36 bots): source +1, widestText reads every width after one layout; tests +1, this line
+	// 14h40 (PR 36): source +1, widestText reads every width after one layout; tests +1, this line
 	// 15h1x (owner 17/12, Columns as Go with a 160 px floor): source +2, COLUMN_CELL_MIN; tests +1, this line
-	// 15h3x (PR 36 bots): source +1, the hint fit runs again when the table list width changes; tests +1, this line
+	// 15h3x (PR 36): source +1, the hint fit runs again when the table list width changes; tests +1, this line
 	// 15h5x (open item A4): tests +8, the marked row on top of page 2 in App.test.jsx (7) and this line
 	// 21h (item 412): source +76, a SQLite view over a dropped table no longer stops the file; tests +32, its test and this line
 	// 23h2x (Sonar S2077 on PR 36): source +1, the SQLite text of sqlite_query as a bound value; tests +1, this line

@@ -123,7 +123,7 @@ function App() {
   }, []);
 
   // a file dragged onto the window opens, as the path field + Open (Go resolves the dropped file's full path); with a
-  // dialog open or a job running the drop is ignored, as Tauri (external review 01/12)
+  // dialog open or a job running the drop is ignored, as Tauri (01/12)
   useEffect(() => {
     const drop = (path: string, L = latest.current) => !L.modal() && !L.busy() && L.openPath(path);
     window.runtime?.OnFileDrop?.((_x, _y, paths) => paths?.[0] && drop(paths[0]), false);
@@ -244,8 +244,8 @@ function App() {
   useTermGrid(app); // the grid of the table chosen in the Advanced Search list (TermsTab.tsx)
 
   const appRef = useRef<HTMLDivElement>(null);
-  // only the dialog on top takes focus: a question over the progress window leaves that one inert too (external review
-  // 01/12); after every render, as a dialog opens over another without anyModal changing
+  // only the dialog on top takes focus: a question over the progress window leaves that one inert too
+  // (01/12); after every render, as a dialog opens over another without anyModal changing
   useEffect(() => {
     const all = Array.from(appRef.current?.children ?? []);
     const top = all.filter((el) => el.classList.contains('backdrop')).pop();

@@ -1348,7 +1348,7 @@ describe('App IPC flow', () => {
     expect(dialog.textContent).toContain('Exiting cancels the export of RANGER_SOACCU.');
     expect(buttonTexts(dialog)).toEqual(['✕', 'Back', 'Exit']);
     const progress = () => screen.getByRole('dialog', { name: 'Export' }).closest('.backdrop'); // titled (GO-A4)
-    expect(progress()).toHaveAttribute('inert'); // only the question on top takes Tab (external review 01/12)
+    expect(progress()).toHaveAttribute('inert'); // only the question on top takes Tab (01/12)
     fireEvent.keyDown(window, { key: 'Escape' }); // Back: the export goes on
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Export in progress' })).not.toBeInTheDocument());
     expect(CancelJob).not.toHaveBeenCalled();
@@ -1358,7 +1358,7 @@ describe('App IPC flow', () => {
     dialog = await screen.findByRole('dialog', { name: 'Export in progress' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Exit' }));
     // Exit cancelled the export, then Back on the converted SQLite question: the cancel is a warning, not a red
-    // "Export failed" (external review 01/12)
+    // "Export failed" (01/12)
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Database not saved' })).getByRole('button', { name: 'Back' }));
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Export cancelled: RANGER_SOACCU not written'));
     expect(CancelJob).toHaveBeenCalled();
@@ -1402,7 +1402,7 @@ describe('App IPC flow', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Yes' }));
     await waitFor(() => expect(ReplaceAnswer).toHaveBeenLastCalledWith(true));
     // the window closed while Go asks: the exit question goes over it and the one below is answered No (Go waited
-    // forever); Esc answers the one on screen, so Ctrl+Q asks again (external review 01/12)
+    // forever); Esc answers the one on screen, so Ctrl+Q asks again (01/12)
     await asked('Export');
     act(() => {
       exitAsked();
@@ -2557,7 +2557,7 @@ describe('App IPC flow', () => {
     await waitFor(() => expect(RunQuery).toHaveBeenCalledWith('select 1', 100));
     expect(screen.getByRole('tab', { name: 'SQL' })).toHaveAttribute('aria-selected', 'true');
     await screen.findByText(/^1 row, 1 column$/); // 1.5.3: beside Run, as Python, Rust and Zig
-    fireEvent.click(screen.getByRole('button', { name: 'Show the log' })); // and in the Log (PR 34 bot)
+    fireEvent.click(screen.getByRole('button', { name: 'Show the log' })); // and in the Log (PR 34)
     expect(screen.getByRole('textbox', { name: 'Log' }).value).toMatch(/^\d\d:\d\d:\d\d {2}1 row, 1 column$/m);
     pick('View', 'Log'); // collapsed again, as before
     // owner 10/12: Ctrl+Enter only in the SQL field (it runs once there); in the other tabs, the path field and the

@@ -42,7 +42,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
   // file, the total in place of the count) sits invisible in the same cell (.progress-text)
   // the widest name in pixels (widestText), measured once per file
   const longest = useMemo(() => widestText(tables), [tables]);
-  // the total of the file, never the one of the job: the box does not change when the first progress event arrives (omp, PR 36)
+  // the total of the file, never the one of the job: the box does not change when the first progress event arrives (PR 36)
   const widest = (j: Job) => jobText(j, { done: tables.length, total: tables.length, label: longest });
   function jobText(j: Job, p = progress) {
     if (j.kind === 'terms') return p?.label ? t('terms.progress', p.done, p.total, p.label) : j.text;
@@ -257,7 +257,7 @@ function QuestionDialog({ title, text, exit, save, buttons, resolve, t }: Questi
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && resolve(null);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [resolve]); // Esc answers the question on screen, also when another took its place (external review 01/12)
+  }, [resolve]); // Esc answers the question on screen, also when another took its place (01/12)
   return (
     <div className="backdrop">
       <div className={`about conversion${exit ? ' exit' : save ? ' ask' : ''}`} role="dialog" aria-modal="true" aria-labelledby="question-title">

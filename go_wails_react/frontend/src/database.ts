@@ -47,7 +47,7 @@ export function useDatabase(app: WithDialogs) {
   }
 
   // a question over another (the window closed while Go asks whether to replace a file): the one below is answered as
-  // its x, so nobody waits for it forever (external review 01/12)
+  // its x, so nobody waits for it forever (01/12)
   const ask = (q: Question) =>
     new Promise<string | null>((resolve) => {
       question?.resolve(null);
@@ -72,7 +72,7 @@ export function useDatabase(app: WithDialogs) {
         const back = { key: 'btn.back', value: 'back', cls: 'end' };
         if ((await ask({ title: t('exportRun.title'), text: t('exportRun.text', job.what), exit: true, buttons: [back, { key: 'menu.exit', value: 'exit' }] })) !== 'exit') return;
       }
-      if (job) await cancelJob(); // told as a warning if the user then goes Back (external review 01/12)
+      if (job) await cancelJob(); // told as a warning if the user then goes Back (01/12)
       for (;;) {
         const name = (await b?.PendingConversion?.()) ?? '';
         if (!name) break;
