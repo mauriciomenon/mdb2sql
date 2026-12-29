@@ -123,6 +123,7 @@ QScrollBar:horizontal {{ height: 5px; background: transparent; }}
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
 QScrollBar::handle:horizontal {{ background: {scroll}; min-width: 24px; margin: 2px 0 1px 0; }} QScrollBar::handle:horizontal:disabled {{ background: transparent; }}
 QScrollBar:vertical {{ width: 12px; background: transparent; }} QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QScrollBar::handle:vertical {{ background: {scroll}; min-height: 24px; margin: 0 1px 0 9px; }}
 """
 
