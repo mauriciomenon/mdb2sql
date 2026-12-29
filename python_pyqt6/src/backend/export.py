@@ -371,6 +371,7 @@ def _sheets_to_sqlite(
                         rows = [[int64_limit(v) if i in limited and v is not None else v for i, v in enumerate(row)] for row in rows]
                     lite.executemany(insert, [tuple(_sqlite_value(v) for v in row) for row in rows])
         if found:
+            _check(cancel)  # cancelado durante a contagem: cancela, sem perguntar
             raise WideIntegers(found)
         lite.commit()
     finally:

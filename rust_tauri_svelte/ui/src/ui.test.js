@@ -408,8 +408,8 @@ test('structure caps: source total, test total and the two main files', () => {
   // e decode_odbc_ansi + escape ] em src/backend/access.rs (1.5.10: +35 fonte, +1 esta linha)
   // 28/12: o Single 0,1, o recuo ao mdbtools e o inteiro alem de 64 bits como texto (+23 fonte)
   // 28/12: a pergunta dos inteiros que nao cabem no SQLite (+85 fonte; +156 testes) e os testes do Single e do Access 97, que
-  // faltavam no teto (+23), com estas 2 linhas
-  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24 + 35 + 23 + 85, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 + 3 + 25 + 2 + 1 + 156 + 23 + 2 };
+  // faltavam no teto (+23), com estas 2 linhas; 29/12: Cancelar antes da pergunta (+1 fonte)
+  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24 + 35 + 23 + 85 + 1, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 + 3 + 25 + 2 + 1 + 156 + 23 + 2 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

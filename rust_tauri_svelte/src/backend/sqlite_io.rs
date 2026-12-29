@@ -354,6 +354,7 @@ pub fn export(
         }
     }
     if !found.is_empty() {
+        progress(tables.len(), tables.len(), "")?; // cancelado durante a contagem: cancela, sem perguntar
         return Err(format!("[[wide.title]]\n{}", serde_json::Value::from(found)));
     }
     tx.commit().map_err(|e| e.to_string())?;
