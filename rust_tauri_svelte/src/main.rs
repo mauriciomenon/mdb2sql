@@ -309,7 +309,7 @@ async fn search_all_tables(app: AppHandle, search: String) -> Result<Vec<Found>,
 // NIVEL BASICO: GetTableSchema retorna schema da tabela
 #[tauri::command]
 async fn get_table_schema(app: AppHandle, table_name: String) -> Result<Vec<ColumnSchema>, String> {
-    blocking(app, move |state, _| state.db_manager.get_table_schema(&table_name)).await
+    blocking(app, move |state, _| state.db_manager.shown_schema(&table_name)).await
 }
 
 // NIVEL BASICO: SQL da aba SQL (so comandos de leitura), ate `limit` linhas
@@ -467,7 +467,7 @@ fn export_work(
         }
         "schema" => {
             let name = target.file_stem().map_or("schema".into(), |stem| stem.to_string_lossy().into_owned());
-            let select = db_manager::schema_select(request.table.as_deref(), &request.labels)?;
+            let select = state.db_manager.schema_select(request.table.as_deref(), &request.labels)?;
             export::export_source(&conn, &Source::Query(name, select), format, target, progress)
         }
         "sql" => {

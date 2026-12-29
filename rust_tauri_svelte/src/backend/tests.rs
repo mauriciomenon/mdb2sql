@@ -6,7 +6,7 @@ mod tests {
     use crate::backend::db_manager::{DBManager, Filter, Step, lock, search_condition, where_clause};
     use serde_json::json;
     use crate::backend::export::{self, EXCEL_MAX_DATA_ROWS, SheetNamer, Source, Summary};
-    use crate::backend::sqlite_io::{Wide, duck_type};
+    use crate::backend::sqlite_io::{Wide, duck_type, lite_type};
     use std::fs::File;
     use std::path::{Path, PathBuf};
     use tempfile::tempdir;
@@ -788,6 +788,13 @@ mod tests {
     }
 
     #[test]
+    fn a_new_sqlite_declares_the_type_names_of_the_other_versions() {
+        let duck = ["BIGINT", "SMALLINT", "FLOAT", "DOUBLE", "DECIMAL(19,4)", "TIMESTAMP_NS", "DATE", "VARCHAR", "UUID", "INTERVAL", "INTEGER[]"];
+        let lite = ["INTEGER", "SMALLINT", "REAL", "DOUBLE", "DECIMAL(19,4)", "DATETIME", "DATE", "TEXT", "TEXT", "TEXT", "TEXT"];
+        assert_eq!(duck.map(lite_type), lite);
+    }
+
+    #[test]
     fn sheet_names_follow_excel_rules_and_never_repeat() {
         let mut namer = SheetNamer::default();
         assert_eq!(namer.name("RANGER_SOSTAT", 1), "RANGER_SOSTAT");
@@ -1179,9 +1186,9 @@ mod tests {
                 "price DECIMAL(19,4)",
                 "exact DECIMAL(18,4)",
                 "ratio DOUBLE",
-                "name VARCHAR",
-                "note VARCHAR",
-                "happened TIMESTAMP",
+                "name TEXT",
+                "note TEXT",
+                "happened DATETIME",
                 "flag BOOLEAN",
                 "raw BLOB"
             ]
@@ -2245,7 +2252,7 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         let col = |n: &str, t: &str| (n.to_string(), t.to_string());
-        assert_eq!(cols, [col("rtu", "INTEGER"), col("pnt", "INTEGER"), col("name", "VARCHAR")]);
+        assert_eq!(cols, [col("rtu", "INTEGER"), col("pnt", "INTEGER"), col("name", "TEXT")]);
         assert_eq!(rel.query_row("SELECT count(*) FROM a_pts", [], |r| r.get::<_, i64>(0)).unwrap(), 3);
         assert_eq!(rel.query_row("SELECT count(*) FROM b_other", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
         let tables_out: i64 = rel.query_row("SELECT count(*) FROM sqlite_master WHERE type = 'table'", [], |r| r.get(0)).unwrap();
@@ -2570,24 +2577,23 @@ mod tests {
     // Todas as tabelas em CSV: um arquivo por tabela na pasta
     #[test]
     fn schema_and_all_tables_exports() {
-        use crate::backend::db_manager::schema_select;
         let dir = tempdir().unwrap();
         let manager = DBManager::new();
         manager.connect(sample_duckdb(dir.path()).to_str().unwrap(), &mut no_progress()).unwrap();
         let conn = manager.export_connection(&mut ok_progress()).unwrap();
         let labels: Vec<String> = ["Tabela", "Coluna", "Tipo", "Aceita nulo", "Sim", "Não"].map(String::from).to_vec();
         let out = dir.path().join("points_schema.csv");
-        let select = schema_select(Some("points"), &labels).unwrap();
+        let select = manager.schema_select(Some("points"), &labels).unwrap();
         export::export_source(&conn, &Source::Query("points_schema".into(), select), "csv", &out, &mut ok_progress()).unwrap();
         let text = std::fs::read_to_string(&out).unwrap();
         assert!(text.starts_with("\u{FEFF}Coluna,Tipo,Aceita nulo\r\nid,INTEGER,Sim\r\nname,VARCHAR,Sim\r\n"), "{text}");
         assert_eq!(text.lines().count(), 10);
         let out = dir.path().join("real_schema.csv");
-        let select = schema_select(None, &labels).unwrap();
+        let select = manager.schema_select(None, &labels).unwrap();
         export::export_source(&conn, &Source::Query("real_schema".into(), select), "csv", &out, &mut ok_progress()).unwrap();
         let text = std::fs::read_to_string(&out).unwrap();
         assert!(text.starts_with("\u{FEFF}Tabela,Coluna,Tipo,Aceita nulo\r\nOther table,k,BIGINT,Sim\r\npoints,id,INTEGER,Sim\r\n"), "{text}");
-        assert!(schema_select(None, &labels[..5]).is_err());
+        assert!(manager.schema_select(None, &labels[..5]).is_err());
         let folder = dir.path().join("all");
         std::fs::create_dir(&folder).unwrap();
         let tables = manager.list_tables().unwrap();
@@ -2603,6 +2609,28 @@ mod tests {
         let err = export::export_folder(&conn, &tables, &part, stop).unwrap_err();
         let left: Vec<String> = std::fs::read_dir(&part).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         assert_eq!((err.as_str(), left.join(" "), std::fs::read_to_string(part.join("points.csv")).unwrap()), ("Export cancelled", "points.csv".to_string(), "old".to_string()));
+    }
+
+    // dono 29/12: o Schema e a exportacao dele mostram o tipo e o NOT NULL do arquivo SQLite, nao os do DuckDB (BIGINT,
+    // VARCHAR, e DOUBLE num DECIMAL com um valor que nao cabe)
+    #[test]
+    fn the_schema_shows_the_types_of_the_sqlite_file() {
+        let dir = tempdir().unwrap();
+        let (src, out) = (dir.path().join("s.sqlite"), dir.path().join("s.csv"));
+        let ddl = "CREATE TABLE t (id INTEGER NOT NULL, nome TEXT, price DECIMAL(10,2), [at] DATETIME, x);
+                   INSERT INTO t VALUES (1, 'a', 1.239, '2020-01-02 03:04:05', 1); CREATE VIEW o AS SELECT id FROM t;";
+        rusqlite::Connection::open(&src).unwrap().execute_batch(ddl).unwrap();
+        let manager = DBManager::new();
+        manager.connect(src.to_str().unwrap(), &mut no_progress()).unwrap();
+        let shown: Vec<String> = manager.shown_schema("t").unwrap().iter().map(|c| format!("{} {} {}", c.name, c.col_type, c.null)).collect();
+        assert_eq!(shown, ["id INTEGER NO", "nome TEXT YES", "price DECIMAL(10,2) YES", "at DATETIME YES", "x  YES"]);
+        assert_eq!(manager.get_table_schema("t").unwrap()[2].col_type, "DOUBLE");
+        let labels: Vec<String> = ["Table", "Column", "Type", "Nullable", "Yes", "No"].map(String::from).to_vec();
+        let select = manager.schema_select(None, &labels).unwrap();
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
+        export::export_source(&conn, &Source::Query("s".into(), select), "csv", &out, &mut ok_progress()).unwrap();
+        let text = std::fs::read_to_string(&out).unwrap();
+        assert!(text.starts_with("\u{FEFF}Table,Column,Type,Nullable\r\no,id,INTEGER,Yes\r\nt,id,INTEGER,No\r\nt,nome,TEXT,Yes\r\nt,price,\"DECIMAL(10,2)\",Yes\r\n"), "{text}");
     }
 
     // 1.5.1: duas tabelas que dariam o mesmo CSV (caractere que um nome de arquivo nao aceita, ou so maiusculas) ganham

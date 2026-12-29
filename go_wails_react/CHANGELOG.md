@@ -27,6 +27,9 @@ Fixes:
 - Python: `BOOLEAN` values show and copy as `true` and `false`, as in the other versions and in the CSV.
 - Python: the chosen table in the list of tables with matches has the highlight of the theme, as in the other versions.
 - Python and Rust: Cancel while an export to SQLite counts the integers cancels; it no longer opens the question.
+- Python, Go and Rust: the Schema tab and its export show the types and the NOT NULL written in the SQLite file
+  (`DECIMAL(19,4)`, `DATETIME`, `TEXT`), also for a converted Access file. They showed the types of DuckDB.
+- Rust: a SQLite file it writes declares the same type names as the other versions (`INTEGER`, `TEXT`, `DATETIME`, `REAL`).
 
 ## 1.5.9 (2026-12-27)
 

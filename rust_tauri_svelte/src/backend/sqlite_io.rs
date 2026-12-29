@@ -6,7 +6,7 @@
 // would have to ship inside the exe; rusqlite adds about 1.5 MB. A copied table is a real DuckDB table, so the types
 // (with the text fallback below) and the rowid of the marked rows are the same as when the open copied everything.
 
-use super::db_manager::{ident, json_text, literal, short_f64, value_to_json};
+use super::db_manager::{ColumnSchema, ident, json_text, literal, short_f64, value_to_json};
 use duckdb::types::{ToSqlOutput, Value as DuckValue, ValueRef as DuckRef};
 use rusqlite::types::{Value as LiteValue, ValueRef as LiteRef};
 use rusqlite::{OpenFlags, params_from_iter};
@@ -35,7 +35,7 @@ pub enum Wide {
 }
 
 // NIVEL BASICO: Tipo declarado no SQLite vira tipo do DuckDB (regras de afinidade do SQLite)
-// NIVEL TECNICO: the exporter below declares DuckDB type names, so a round trip keeps them; but INTEGER, FLOAT and the
+// NIVEL TECNICO: the exporter below declares the names of lite_type, and a round trip keeps the type; but INTEGER, FLOAT and the
 // narrower integers of any SQLite file hold 64 bits there: they go by the affinity rules below (BIGINT, DOUBLE), as
 // in the other three (audit 1.5.1: a value above 2^31 put the whole table in text, a FLOAT lost digits)
 pub(crate) fn duck_type(declared: &str) -> String {
@@ -75,6 +75,19 @@ pub(crate) fn duck_type(declared: &str) -> String {
         "VARCHAR"
     }
     .to_string()
+}
+
+// NIVEL BASICO: Tipo declarado no SQLite novo para um tipo do DuckDB: os nomes que as outras versoes gravam. A leitura
+// (duck_type) devolve cada um ao tipo do DuckDB; o que o SQLite nao tem (UUID, lista, intervalo) e texto
+pub(crate) fn lite_type(duck: &str) -> &str {
+    match duck {
+        "BIGINT" | "HUGEINT" | "UHUGEINT" | "UBIGINT" => "INTEGER",
+        "FLOAT" => "REAL",
+        "BOOLEAN" | "TINYINT" | "SMALLINT" | "INTEGER" | "UTINYINT" | "USMALLINT" | "UINTEGER" | "DOUBLE" | "DATE" | "TIME" | "BLOB" => duck,
+        _ if duck.starts_with("DECIMAL(") => duck,
+        _ if duck.starts_with("TIMESTAMP") => "DATETIME",
+        _ => "TEXT",
+    }
 }
 
 // NIVEL BASICO: Celula do SQLite como parametro do Appender do DuckDB, sem copia: texto e blob vao emprestados da linha
@@ -123,6 +136,18 @@ impl SqliteFile {
             .map_err(|e| e.to_string())?;
         let copied = vec![false; tables.len()];
         Ok(SqliteFile { lite, tables, copied })
+    }
+
+    // NIVEL BASICO: Colunas de uma tabela como estao no arquivo: o tipo declarado e o NOT NULL (no DuckDB ficam os dele)
+    pub(crate) fn schema(&self, table: &str) -> Result<Vec<ColumnSchema>, String> {
+        let column = |r: &rusqlite::Row| {
+            let null = if r.get(3)? { "NO" } else { "YES" }.to_string();
+            Ok(ColumnSchema { name: r.get(1)?, col_type: r.get(2)?, null })
+        };
+        self.lite
+            .prepare(&format!("PRAGMA table_info({})", ident(table)))
+            .and_then(|mut s| s.query_map([], column)?.collect())
+            .map_err(|e| e.to_string())
     }
 
     // NIVEL BASICO: Copia para o DuckDB a tabela `only` (com None, todas) que ainda nao foi copiada; progress(feitas,
@@ -282,7 +307,7 @@ fn beyond_i64(duck: &duckdb::Connection, table: &str, column: &str) -> Result<Op
 
 // NIVEL BASICO: Grava as tabelas num arquivo SQLite novo (path ainda nao existe). Inteiro que nao cabe no SQLite e sem
 // escolha (wide): erro "[[wide.title]]" com a lista das colunas (beyond_i64) em JSON na linha de baixo
-// NIVEL TECNICO: the declared type is the DuckDB type name; SQLite derives the affinity from it
+// NIVEL TECNICO: the declared type is lite_type of the DuckDB type; SQLite derives the affinity from it
 pub fn export(
     duck: &duckdb::Connection,
     tables: &[String],
@@ -307,8 +332,7 @@ pub fn export(
         let mut defs = Vec::new();
         let mut reads = Vec::new();
         // secao 20: o tipo e da coluna (o schema): o SQLite declara o tipo do DuckDB (DECIMAL(19,4), DOUBLE, BIGINT...)
-        // e cada valor vai com a sua natureza (numero como numero), sem CAST. HUGEINT, UHUGEINT e UBIGINT: INTEGER, como as
-        // outras versoes
+        // e cada valor vai com a sua natureza (numero como numero), sem CAST; os nomes sao os das outras versoes (lite_type)
         for (name, duck_type) in &columns {
             let wide_integer = EXACT_AS_TEXT.iter().any(|(_, duck)| duck == duck_type);
             let beyond = if wide_integer { beyond_i64(duck, table, name)? } else { None };
@@ -318,8 +342,7 @@ pub fn export(
                     continue;
                 }
                 (Some(_), Some(Wide::Text)) => ("TEXT", format!("CAST({} AS VARCHAR)", ident(name))),
-                _ if wide_integer => ("INTEGER", ident(name)),
-                _ => (duck_type.as_str(), ident(name)),
+                _ => (lite_type(duck_type), ident(name)),
             };
             defs.push(format!("{} {declared}", ident(name)));
             reads.push(read);

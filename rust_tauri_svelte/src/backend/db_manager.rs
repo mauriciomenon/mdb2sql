@@ -634,19 +634,37 @@ pub(crate) fn all_columns(conn: &Connection) -> Result<HashMap<String, Vec<(Stri
     Ok(columns)
 }
 
+// as colunas do banco aberto no DuckDB, para o schema_select
+const DUCK_COLUMNS: &str = "(SELECT table_name, column_name, data_type, is_nullable, column_index FROM duckdb_columns() \
+     WHERE database_name = current_database() AND schema_name = current_schema())";
+
+// as colunas do arquivo SQLite (SqliteFile::schema) no mesmo formato
+fn file_columns(file: &SqliteFile, only: Option<&str>) -> Result<String, String> {
+    let mut rows = Vec::new();
+    for table in file.tables.iter().filter(|table| only.is_none_or(|name| name == *table)) {
+        for (i, c) in file.schema(table)?.into_iter().enumerate() {
+            rows.push(format!("({}, {}, {}, {}, {i})", literal(table), literal(&c.name), literal(&c.col_type), c.null == "YES"));
+        }
+    }
+    if rows.is_empty() {
+        return Ok(DUCK_COLUMNS.to_string());
+    }
+    Ok(format!("(VALUES {}) AS f(table_name, column_name, data_type, is_nullable, column_index)", rows.join(", ")))
+}
+
 // NIVEL BASICO: Esquema para exportar: da tabela (Coluna, Tipo, Aceita nulo) ou, sem tabela, do banco inteiro (com a
 // coluna Tabela na frente). labels = titulos Tabela, Coluna, Tipo, Aceita nulo e os valores Sim e Nao no idioma da tela
-pub(crate) fn schema_select(table: Option<&str>, labels: &[String]) -> Result<String, String> {
+fn schema_select(from: &str, table: Option<&str>, labels: &[String]) -> Result<String, String> {
     let [in_table, column, kind, nullable, yes, no] = labels else {
         return Err("Schema export needs 6 labels".to_string());
     };
     let (first, only) = match table {
-        Some(table) => (String::new(), format!(" AND table_name = {}", literal(table))),
+        Some(table) => (String::new(), format!(" WHERE table_name = {}", literal(table))),
         None => (format!("table_name AS {}, ", ident(in_table)), String::new()),
     };
     Ok(format!(
-        "SELECT {first}column_name AS {}, data_type AS {}, CASE WHEN is_nullable THEN {} ELSE {} END AS {} FROM duckdb_columns() \
-         WHERE database_name = current_database() AND schema_name = current_schema(){only} ORDER BY table_name, column_index",
+        "SELECT {first}column_name AS {}, data_type AS {}, CASE WHEN is_nullable THEN {} ELSE {} END AS {} FROM {from}{only} \
+         ORDER BY table_name, column_index",
         ident(column),
         ident(kind),
         literal(yes),
@@ -867,6 +885,21 @@ impl DBManager {
         self.validate_table_name(table_name)?;
         self.load(Some(table_name), false, &mut |_, _, _| Ok(()))?;
         self.with_conn(|conn| table_info(conn, table_name))
+    }
+
+    // NIVEL BASICO: Schema que a tela mostra: do SQLite (e do Access convertido), o tipo e o NOT NULL do arquivo, como no C++
+    pub fn shown_schema(&self, table_name: &str) -> Result<Vec<ColumnSchema>, String> {
+        self.validate_table_name(table_name)?;
+        match self.with_open(|open| open.sqlite.as_ref().map(|file| file.schema(table_name)).transpose())? {
+            Some(schema) => Ok(schema),
+            None => self.get_table_schema(table_name),
+        }
+    }
+
+    // NIVEL BASICO: O mesmo schema para exportar (schema_select)
+    pub fn schema_select(&self, table: Option<&str>, labels: &[String]) -> Result<String, String> {
+        let from = self.with_open(|open| open.sqlite.as_ref().map_or(Ok(DUCK_COLUMNS.to_string()), |file| file_columns(file, table)))?;
+        schema_select(&from, table, labels)
     }
 
     // NIVEL BASICO: Pagina da aba Dados: ate `limit` linhas a partir da `offset` (paginas ◀ ▶) que passam pelos filtros e
