@@ -56,8 +56,9 @@ jobs:
 
   python-pyqt6:
     name: python_pyqt6 (pytest + structure caps)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Windows: the geometry tests measure with Segoe UI (8 of them fail with the fonts of ubuntu-latest)
+    runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - name: Harden the runner
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
@@ -67,11 +68,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Install system deps
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends mdbtools libgl1 libegl1 libxkbcommon0 libdbus-1-3
 
       - name: Setup uv
         uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
