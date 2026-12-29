@@ -17,6 +17,9 @@ class QSqlQuery;
 
 namespace mdb2sql {
 
+    // Version of the SQLite library in use; empty without the Qt driver.
+    [[nodiscard]] QString versaoSqlite();
+
     class CatalogoSqlite final : public IMotorBanco {
     public:
         CatalogoSqlite();

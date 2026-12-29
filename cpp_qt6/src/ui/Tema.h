@@ -47,11 +47,14 @@ namespace mdb2sql::tema {
     inline constexpr int paddingStatusEsq = 6;
     inline constexpr int paddingStatusDir = 10;
     inline constexpr int paddingStatusY = 3;
-    inline constexpr int larguraMinDialogoSobre = 420;
-    inline constexpr int tamanhoIconeSobre = 48;
+    inline constexpr int tamanhoIconeSobre = 72;
+    inline constexpr int espacoLinhaSobre = 5;
     inline constexpr int alturaBuscaDados = 27;
     inline constexpr int respiroBotaoX = 16;
     inline constexpr int margemCaixa = 20;
+    inline constexpr int espacoTextoBotoes = 14;
+    inline constexpr int larguraTextoCaixa = 538;
+    inline constexpr int larguraCaixaSaida = 580;
     inline constexpr auto fonteSetas = "Segoe UI Symbol"; // 10x11 px arrows; Segoe UI draws 6 px
     inline constexpr int larguraMinBuscaDados = 160;
     inline constexpr int larguraBotaoPagina = 34;
@@ -71,12 +74,15 @@ namespace mdb2sql::tema {
     inline constexpr int alturaConteudoPrincipal = 580;
     inline constexpr int alturaPainelLog = 160;
     inline constexpr int alturaMinCaixaTermos = 80;
-    inline constexpr int alturaMinGradeTermos = 120;
-    inline constexpr int alturaInicialCaixaTermos = 150;
-    inline constexpr int alturaInicialResultadoTermos = 280;
-    inline constexpr int alturaInicialNaoEncontrados = 110;
-    inline constexpr int larguraListaTermos = 180;
-    inline constexpr int larguraGradeTermos = 620;
+    inline constexpr int alturaMinGradeTermos = 80;
+    inline constexpr int alturaDivisorTermos = 9; // a 1 px line in the middle
+    inline constexpr int larguraListaTermos = 219; // 220 with the line
+    inline constexpr int larguraGradeTermos = 900;
+    inline constexpr int ladoBotaoAjuda = 19;
+    inline constexpr int larguraMinAjudaTermos = 200;    // below this the help goes to the next line
+    inline constexpr int larguraMinContagemTermos = 290; // "123 linhas de entrada · Contém · Todas as tabelas"
+    inline constexpr int larguraMinPreferencias = 340;
+    inline constexpr int larguraTextoAjuda = 640;
     inline constexpr int larguraMinListaTermos = 120;
     inline constexpr int larguraMinGradeTermos = 160;
     inline constexpr int larguraColunaMarca = 32;
@@ -105,18 +111,21 @@ namespace mdb2sql::tema {
         const char* buttonOff;
         const char* buttonOffText;
         const char* buttonOffBorder;
+        const char* accentOff;     // the highlighted button, disabled
+        const char* accentTextOff;
+        const char* hint;          // fainter than muted: the hint of an empty box
     };
 
     [[nodiscard]] inline const CoresTema& cores(bool escuro) {
         static constexpr CoresTema claro{
             "#f6f7f9", "#ffffff", "#d5d9e0", "#8690a0", "#1c2330", "#5d6778",
             "#1a5fb4", "#ffffff", "#1a5fb4", "#d8dce2", "#ffffff", "#f2f4f7",
-            "#e3edfb", "#9aa3ad", "#8d8d8d", "#fbfbfc", "#7e828a", "#b9bec8",
+            "#e3edfb", "#9aa3ad", "#8d8d8d", "#fbfbfc", "#7e828a", "#b9bec8", "#7da3d3", "#eaf1fa", "#b4b9c1",
         };
         static constexpr CoresTema dark{
             "#1b1f24", "#22272e", "#3a414b", "#677080", "#e6e9ed", "#9aa3ad",
             "#2f5d8f", "#e6e9ed", "#5aa0f0", "#2c323a", "#1b1f24", "#262b32",
-            "#2c323a", "#6b7480", "#97999b", "#1f2329", "#8a8e92", "#454b56",
+            "#2c323a", "#6b7480", "#97999b", "#1f2329", "#8a8e92", "#454b56", "#26415f", "#909eb0", "#646c76",
         };
         return escuro ? dark : claro;
     }
@@ -168,12 +177,14 @@ namespace mdb2sql::tema {
                                   QPointF(centro.x() + meiaLargura, centro.y() - meiaAltura)}));
     }
 
-    // One width for the buttons of the top bar and of the tabs: the longest text plus 16 px on each side.
+    // One width for the buttons of the top bar, of the tabs and of the dialogs, the same as in the other versions: the
+    // longest of their texts in the three languages plus 16 px on each side.
     [[nodiscard]] inline int larguraBotaoComum() {
         const QFontMetrics metrica(QApplication::font());
         int maior = 0;
-        for (const QString& texto : {QStringLiteral("Copiar Dados"), QStringLiteral("Executar SQL"),
-                                     QStringLiteral("Exportar..."), QStringLiteral("Desmarcar")}) {
+        for (const QString& texto : {QStringLiteral("Copiar Dados"), QStringLiteral("Copiar Datos"),
+                                     QStringLiteral("Preferências..."), QStringLiteral("Preferencias..."),
+                                     QStringLiteral("Preferences...")}) {
             maior = std::max(maior, metrica.horizontalAdvance(texto));
         }
         return maior + 2 * respiroBotaoX;
@@ -191,6 +202,12 @@ namespace mdb2sql::tema {
                 return ladoCheckPx;
             }
             return QProxyStyle::pixelMetric(metric, option, widget);
+        }
+
+        // The menus work by keyboard without the underlined letters, as in the other versions.
+        int styleHint(StyleHint hint, const QStyleOption* option = nullptr, const QWidget* widget = nullptr,
+                      QStyleHintReturn* returnData = nullptr) const override {
+            return hint == SH_UnderlineShortcut ? 0 : QProxyStyle::styleHint(hint, option, widget, returnData);
         }
 
         QRect subElementRect(SubElement element, const QStyleOption* option,
@@ -412,6 +429,34 @@ namespace mdb2sql::tema {
                    "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
                    "QScrollBar::handle:vertical { background: %4; min-height: 24px; margin: 0 1px 0 9px; }")
                    .arg(surface, border, muted, scroll);
+
+        css += QStringLiteral(
+                   "QPushButton[segmento] { border-radius: 0; padding: 4px 10px; }"
+                   "QPushButton[segmento=\"esquerdo\"] { border-top-left-radius: 4px; border-bottom-left-radius: 4px; }"
+                   "QPushButton[segmento=\"direito\"] { border-left: none; border-top-right-radius: 4px; border-bottom-right-radius: 4px; }"
+                   "QPushButton[segmento]:checked, QPushButton[destaque=\"true\"] { background: %1; color: %2; }"
+                   "QPushButton[destaque=\"true\"] { border-color: %1; }"
+                   "QPushButton[destaque=\"true\"]:hover { border-color: %2; }"
+                   "QPushButton[destaque=\"true\"]:disabled { background: %3; color: %4; border-color: %3; }"
+                   "QLabel#rotuloTermos { border: 1px solid %5; border-radius: 4px; padding: 0 10px; }"
+                   "QLabel[dica=\"true\"] { color: %6; }"
+                   "QToolButton#botaoAjudaTermos { color: %7; border: 1px solid %7; border-radius: 9px; background: transparent; padding: 0; }"
+                   "QToolButton#botaoAjudaTermos:hover, QToolButton#botaoAjudaTermos:focus { color: %8; border-color: %8; }")
+                   .arg(accent, accentText, QString::fromLatin1(c.accentOff), QString::fromLatin1(c.accentTextOff), ctrlBorder,
+                        QString::fromLatin1(c.hint), muted, mark);
+
+        css += QStringLiteral(
+                   "QSplitter::handle { background: transparent; }"
+                   "QSplitter#divisorVerticalTermos::handle { background: %1; margin: 4px 0; }"
+                   "QSplitter#divisorVerticalTermos::handle:hover { background: %2; }"
+                   "QSplitter#divisorResultadoTermos { background: %3; border: 1px solid %4; border-radius: 4px; }"
+                   "QSplitter#divisorResultadoTermos::handle { background: %1; }"
+                   "QSplitter#divisorResultadoTermos > QListWidget, QSplitter#divisorResultadoTermos > QTableView { border: none; border-radius: 0; }"
+                   "QFrame#linhaTenue { background: %1; border: none; }"
+                   "QFrame#tabelaAjuda { background: %3; border: 1px solid %4; }"
+                   "QFrame#tabelaAjuda QLabel { border-bottom: 1px solid %1; padding: 3px 10px; }"
+                   "QFrame#tabelaAjuda QLabel[faixa=\"true\"] { background: %5; }")
+                   .arg(line, mark, list, ctrlBorder, rowAlt);
 
         app.setStyleSheet(css);
         return escuro;

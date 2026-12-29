@@ -24,7 +24,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenuBar>
-#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
@@ -158,9 +157,8 @@ private slots:
             {QStringLiteral("botaoProximaPagina"), QStringLiteral("Próxima página")},
             {QStringLiteral("botaoLogStatus"), QStringLiteral("Mostrar ou ocultar log")},
             {QStringLiteral("botaoExportarTopo"), QStringLiteral("Exportar dados")},
-            {QStringLiteral("modoPesquisaAvancada"), QStringLiteral("Modo de pesquisa avançada")},
-            {QStringLiteral("escopoPesquisaAvancada"),
-             QStringLiteral("Escopo da pesquisa avançada")},
+            {QStringLiteral("modoPesquisaAvancada"), QStringLiteral("Comparação dos termos")},
+            {QStringLiteral("botaoAjudaTermos"), QStringLiteral("Como a pesquisa compara")},
             {QStringLiteral("caixaTermosAvancada"), QStringLiteral("Termos para pesquisa")},
             {QStringLiteral("listaTabelasTermos"), QStringLiteral("Tabelas encontradas")},
             {QStringLiteral("gradePesquisaAvancada"),
@@ -335,6 +333,21 @@ private slots:
         QCOMPARE(sobre->windowModality(), Qt::NonModal);
         auto* btnFecharSobre = sobre->findChild<QPushButton*>(QStringLiteral("botaoFecharSobre"));
         QVERIFY(btnFecharSobre != nullptr);
+        // The same About as the other versions: 8 lines, a 72 px icon, 20 px margins and the button in the corner.
+        QStringList linhas;
+        for (const QLabel* rotulo : sobre->findChildren<QLabel*>()) {
+            if (!rotulo->text().isEmpty()) {
+                linhas.append(rotulo->text());
+            } else {
+                QCOMPARE(rotulo->geometry().topLeft(), QPoint(20, 20));
+                QCOMPARE(rotulo->pixmap().deviceIndependentSize().toSize(), QSize(72, 72));
+            }
+        }
+        QCOMPARE(linhas.size(), 8);
+        QVERIFY(linhas.at(0).startsWith(QStringLiteral("MDB2SQL (C++) - 20")));
+        QVERIFY(linhas.at(3).startsWith(QStringLiteral("Ferramentas: SQLite 3.")));
+        QCOMPARE(sobre->rect().bottomRight() - btnFecharSobre->geometry().bottomRight(), QPoint(20, 20));
+        QCOMPARE(btnFecharSobre->size(), QSize(mdb2sql::tema::larguraBotaoComum(), 29));
         btnFecharSobre->click();
         QApplication::processEvents();
     }
@@ -410,7 +423,7 @@ private slots:
             if (auto* arquivo = qobject_cast<QFileDialog*>(caixa)) {
                 arquivo->selectFile(destino);
                 QMetaObject::invokeMethod(arquivo, "accept");
-            } else if (auto* aviso = qobject_cast<QMessageBox*>(caixa)) {
+            } else if (auto* aviso = qobject_cast<QDialog*>(caixa); aviso && aviso->objectName() == u"caixaPergunta") {
                 if (const QString pasta = qEnvironmentVariable("MDB2SQL_CAPTURE_DIR"); pergunta.isEmpty() && !pasta.isEmpty()) {
                     using mdb2sql::tema::Modo;
                     for (const auto& [modo, nome] : {std::pair{Modo::Escuro, "cpp_pergunta_escuro.png"},
@@ -419,12 +432,12 @@ private slots:
                         QVERIFY(aviso->grab().save(QDir(pasta).filePath(QString::fromLatin1(nome))));
                     }
                 }
-                pergunta = aviso->text();
+                pergunta = aviso->findChild<QLabel*>(QStringLiteral("textoPergunta"))->text();
                 if (botao.isEmpty()) {
                     QTest::keyClick(aviso, Qt::Key_Return);
                     return;
                 }
-                for (QAbstractButton* b : aviso->buttons()) {
+                for (QAbstractButton* b : aviso->findChildren<QAbstractButton*>()) {
                     if (b->text() == botao) {
                         b->click();
                     }

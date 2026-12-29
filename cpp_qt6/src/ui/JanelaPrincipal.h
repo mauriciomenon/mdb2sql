@@ -87,9 +87,6 @@ namespace mdb2sql {
         void focarBuscaDados();
         void limparFiltrosAtivos();
         void mostrarSobre();
-        // Modal question; returns the index of the chosen button.
-        [[nodiscard]] int perguntar(const QString& titulo, const QString& texto,
-                                    const QStringList& botoes, int padrao, int escape);
         [[nodiscard]] QString pedirDestino(const QString& titulo, const QString& nomeSugerido,
                                            const QString& filtros, const QString& extPadrao = {});
         [[nodiscard]] QString pedirDestinoTermos(const QString& tabela);
@@ -136,7 +133,6 @@ namespace mdb2sql {
 
         ControladorBanco controlador_;
         QString caminhoAtual_;
-        QString descricaoMotor_;
         QString destinoEmAndamento_; // name of the file being written
         bool conversaoNaoSalva_ = false;
         bool aberturaEmAndamento_ = false;

@@ -2,6 +2,7 @@
 
 #include "dominio/Formatacao.h"
 #include "infra/Exportador.h"
+#include "ui/Caixas.h"
 #include "ui/DicaTexto.h"
 #include "ui/LayoutFluxo.h"
 #include "ui/ListaTabelas.h"
@@ -16,7 +17,6 @@
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
-#include <QDesktopServices>
 #include <QDialog>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -33,7 +33,6 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
-#include <QMessageBox>
 #include <QMimeData>
 #include <QPainter>
 #include <QPlainTextEdit>
@@ -119,12 +118,13 @@ namespace mdb2sql {
             }
             const QString final = normalizarDestinoPorFiltro(escolhido, filtro, extPadrao);
             if (!mesmoCaminho(escolhido, final) && QFileInfo::exists(final)) {
-                const auto resp = QMessageBox::question(
-                    pai, QStringLiteral("Substituir arquivo"),
-                    QStringLiteral("O arquivo %1 já existe. Deseja substituí-lo?")
-                        .arg(QFileInfo(final).fileName()),
-                    QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-                if (resp != QMessageBox::Yes) {
+                const QString texto = QStringLiteral("O arquivo %1 já existe. Deseja substituí-lo?")
+                                          .arg(QFileInfo(final).fileName());
+                if (perguntar(pai, {.titulo = QStringLiteral("Substituir arquivo"),
+                                    .texto = texto,
+                                    .botoes = {QStringLiteral("Sim"), QStringLiteral("Não")},
+                                    .padrao = 1,
+                                    .escape = 1}) != 0) {
                     return {};
                 }
             }
@@ -358,11 +358,11 @@ namespace mdb2sql {
 
         // 1. Arquivo (matches Python/Go/Rust/Zig top-level menu structure)
         QMenu* menuArquivo = menuBar()->addMenu(QStringLiteral("&Arquivo"));
-        acaoAbrir_ = menuArquivo->addAction(QStringLiteral("Abrir..."), QKeySequence::Open);
+        acaoAbrir_ = menuArquivo->addAction(QStringLiteral("&Abrir..."), QKeySequence::Open);
         acaoAbrir_->setObjectName(QStringLiteral("acaoAbrir"));
         connect(acaoAbrir_, &QAction::triggered, this, &JanelaPrincipal::escolherArquivo);
 
-        acaoReabrir_ = menuArquivo->addAction(QStringLiteral("Reabrir"), QKeySequence::Refresh);
+        acaoReabrir_ = menuArquivo->addAction(QStringLiteral("&Reabrir"), QKeySequence::Refresh);
         acaoReabrir_->setObjectName(QStringLiteral("acaoReabrir"));
         acaoReabrir_->setEnabled(false);
         connect(acaoReabrir_, &QAction::triggered, this, &JanelaPrincipal::reabrirBanco);
@@ -374,7 +374,7 @@ namespace mdb2sql {
         acaoSalvarSqlite_->setEnabled(false);
         connect(acaoSalvarSqlite_, &QAction::triggered, this, &JanelaPrincipal::salvarBanco);
 
-        menuExportar_ = menuArquivo->addMenu(QStringLiteral("Ex&portar"));
+        menuExportar_ = menuArquivo->addMenu(QStringLiteral("E&xportar"));
         acaoExportarTabelaCsv_ =
             menuExportar_->addAction(QStringLiteral("Tabela atual (CSV / Excel / DuckDB)..."));
         acaoExportarTabelaCsv_->setObjectName(QStringLiteral("acaoExportarTabelaCsv"));
@@ -383,7 +383,7 @@ namespace mdb2sql {
                 &JanelaPrincipal::exportarTabelaAtualCsv);
 
         acaoExportarSqlCsv_ =
-            menuExportar_->addAction(QStringLiteral("Resultado SQL (CSV / Excel / DuckDB)..."));
+            menuExportar_->addAction(QStringLiteral("Resultado do SQL (CSV / Excel / DuckDB)..."));
         acaoExportarSqlCsv_->setObjectName(QStringLiteral("acaoExportarSqlCsv"));
         acaoExportarSqlCsv_->setEnabled(false);
         connect(acaoExportarSqlCsv_, &QAction::triggered, this,
@@ -405,7 +405,7 @@ namespace mdb2sql {
                 [this] { exportarBanco(QStringLiteral("DuckDB"), QStringLiteral("duckdb")); });
 
         acaoExportarPastaCsv_ =
-            menuExportar_->addAction(QStringLiteral("Todas as tabelas (pasta de CSVs)..."));
+            menuExportar_->addAction(QStringLiteral("Todas as tabelas em CSV (um arquivo por tabela)..."));
         acaoExportarPastaCsv_->setObjectName(QStringLiteral("acaoExportarPastaCsv"));
         acaoExportarPastaCsv_->setEnabled(false);
         connect(acaoExportarPastaCsv_, &QAction::triggered, this,
@@ -420,35 +420,35 @@ namespace mdb2sql {
         connect(acaoFechar_, &QAction::triggered, this, &JanelaPrincipal::fecharBanco);
 
         menuArquivo->addSeparator();
-        QAction* acaoSair = menuArquivo->addAction(QStringLiteral("Sair"), QKeySequence::Quit);
+        QAction* acaoSair = menuArquivo->addAction(QStringLiteral("Sa&ir"), QKeySequence::Quit);
         connect(acaoSair, &QAction::triggered, this, &QWidget::close);
         addAction(acaoSair);
 
         // 2. Editar
         QMenu* menuEditar = menuBar()->addMenu(QStringLiteral("&Editar"));
         QAction* acaoCopiarCelula =
-            menuEditar->addAction(QStringLiteral("Copiar célula"), QKeySequence::Copy);
+            menuEditar->addAction(QStringLiteral("&Copiar valor"), QKeySequence::Copy);
         acaoCopiarCelula->setObjectName(QStringLiteral("acaoCopiarCelula"));
         connect(acaoCopiarCelula, &QAction::triggered, this, &JanelaPrincipal::copiarCelulaAtiva);
 
-        QAction* acaoCopiarLinha = menuEditar->addAction(QStringLiteral("Copiar linha"));
+        QAction* acaoCopiarLinha = menuEditar->addAction(QStringLiteral("Copiar &linha"));
         connect(acaoCopiarLinha, &QAction::triggered, this,
                 [this] { copiarLinhaAtiva(false); });
 
         QAction* acaoCopiarLinhaCab =
-            menuEditar->addAction(QStringLiteral("Copiar linha com cabeçalho"));
+            menuEditar->addAction(QStringLiteral("Copiar linha com &cabeçalho"));
         connect(acaoCopiarLinhaCab, &QAction::triggered, this,
                 [this] { copiarLinhaAtiva(true); });
 
-        QAction* acaoCopiarLog = menuEditar->addAction(QStringLiteral("Copiar log"));
+        QAction* acaoCopiarLog = menuEditar->addAction(QStringLiteral("Copiar todo o &Log"));
         connect(acaoCopiarLog, &QAction::triggered, painelLog_, &PainelLog::copiarTudo);
 
         menuEditar->addSeparator();
         QAction* acaoPesquisar =
-            menuEditar->addAction(QStringLiteral("Pesquisar"), QKeySequence::Find);
+            menuEditar->addAction(QStringLiteral("&Pesquisar"), QKeySequence::Find);
         connect(acaoPesquisar, &QAction::triggered, this, &JanelaPrincipal::focarBuscaDados);
 
-        acaoLimparFiltros_ = menuEditar->addAction(QStringLiteral("Limpar filtros"));
+        acaoLimparFiltros_ = menuEditar->addAction(QStringLiteral("&Limpar filtros"));
         acaoLimparFiltros_->setObjectName(QStringLiteral("acaoLimparFiltros"));
         acaoLimparFiltros_->setEnabled(false);
         connect(acaoLimparFiltros_, &QAction::triggered, this,
@@ -457,10 +457,10 @@ namespace mdb2sql {
         // 3. Exibir
         QMenu* menuExibir = menuBar()->addMenu(QStringLiteral("E&xibir"));
         const QStringList nomesAbas = {
-            QStringLiteral("Dados"),
-            QStringLiteral("Schema"),
-            QStringLiteral("SQL"),
-            QStringLiteral("Pesquisa Avançada"),
+            QStringLiteral("&Dados"),
+            QStringLiteral("&Schema"),
+            QStringLiteral("S&QL"),
+            QStringLiteral("Pesquisa &Avançada"),
         };
         for (int i = 0; i < nomesAbas.size(); ++i) {
             QAction* acaoAba = menuExibir->addAction(nomesAbas.at(i));
@@ -486,7 +486,7 @@ namespace mdb2sql {
         }
 
         menuExibir->addSeparator();
-        acaoExecutarSql_ = menuExibir->addAction(QStringLiteral("Executar SQL"));
+        acaoExecutarSql_ = menuExibir->addAction(QStringLiteral("&Executar SQL"));
         acaoExecutarSql_->setObjectName(QStringLiteral("acaoExecutarSql"));
         acaoExecutarSql_->setEnabled(false);
         connect(acaoExecutarSql_, &QAction::triggered, this, [this] {
@@ -495,7 +495,7 @@ namespace mdb2sql {
         });
 
         acaoExecutarTermos_ =
-            menuExibir->addAction(QStringLiteral("Executar Pesquisa Avançada"));
+            menuExibir->addAction(QStringLiteral("Pesquisar termos"));
         acaoExecutarTermos_->setObjectName(QStringLiteral("acaoExecutarTermos"));
         acaoExecutarTermos_->setEnabled(painelTermos_->podeExecutarPesquisa());
         connect(painelTermos_, &PainelPesquisaAvancada::disponibilidadePesquisaAlterada,
@@ -515,23 +515,23 @@ namespace mdb2sql {
 
         // 4. Configurações
         QMenu* menuConfig = menuBar()->addMenu(QStringLiteral("&Configurações"));
-        QMenu* menuTema = menuConfig->addMenu(QStringLiteral("Tema"));
+        QMenu* menuTema = menuConfig->addMenu(QStringLiteral("&Tema"));
         auto* grupoTema = new QActionGroup(this);
         grupoTema->setExclusive(true);
-        QAction* acaoClaro = menuTema->addAction(QStringLiteral("Tema claro"));
+        QAction* acaoClaro = menuTema->addAction(QStringLiteral("&Claro"));
         acaoClaro->setCheckable(true);
         acaoClaro->setChecked(!temaEscuro_);
         grupoTema->addAction(acaoClaro);
         connect(acaoClaro, &QAction::triggered, this, [this] { alternarTema(false); });
-        QAction* acaoEscuro = menuTema->addAction(QStringLiteral("Tema escuro"));
+        QAction* acaoEscuro = menuTema->addAction(QStringLiteral("&Escuro"));
         acaoEscuro->setCheckable(true);
         acaoEscuro->setChecked(temaEscuro_);
         grupoTema->addAction(acaoEscuro);
         connect(acaoEscuro, &QAction::triggered, this, [this] { alternarTema(true); });
 
         // 5. Ajuda
-        QMenu* menuAjuda = menuBar()->addMenu(QStringLiteral("A&juda"));
-        QAction* acaoSobre = menuAjuda->addAction(QStringLiteral("&Sobre"));
+        QMenu* menuAjuda = menuBar()->addMenu(QStringLiteral("Aj&uda"));
+        QAction* acaoSobre = menuAjuda->addAction(QStringLiteral("&Sobre o mdb2sql"));
         acaoSobre->setObjectName(QStringLiteral("acaoSobre"));
         connect(acaoSobre, &QAction::triggered, this, &JanelaPrincipal::mostrarSobre);
     }
@@ -603,7 +603,7 @@ namespace mdb2sql {
         buscaDados_->setMinimumWidth(tema::larguraMinBuscaDados);
         buscaDados_->setFixedHeight(tema::alturaBuscaDados);
         buscaDados_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        buscaDados_->setPlaceholderText(QStringLiteral("Pesquisar na tabela atual..."));
+        buscaDados_->setPlaceholderText(QStringLiteral("Pesquisar na tabela atual"));
 
         timerBusca_ = new QTimer(this);
         timerBusca_->setSingleShot(true);
@@ -613,7 +613,7 @@ namespace mdb2sql {
         auto* layoutLinhas = new QHBoxLayout(grupoLinhas);
         layoutLinhas->setContentsMargins(0, 0, 0, 0);
         layoutLinhas->setSpacing(tema::espacoCurto);
-        auto* rotuloLinhas = new QLabel(QStringLiteral("Linhas:"));
+        auto* rotuloLinhas = new QLabel(QStringLiteral("Linhas"));
         seletorLinhas_ = new tema::ComboLimpo;
         seletorLinhas_->setObjectName(QStringLiteral("seletorLinhas"));
         seletorLinhas_->setAccessibleName(QStringLiteral("Linhas por página"));
@@ -715,7 +715,7 @@ namespace mdb2sql {
 
         auto* barraSql = new QHBoxLayout;
         barraSql->setSpacing(tema::espacoGrupo);
-        botaoExecutarSql_ = new QPushButton(QStringLiteral("Executar SQL"));
+        botaoExecutarSql_ = new QPushButton(QStringLiteral("Executar"));
         botaoExecutarSql_->setObjectName(QStringLiteral("botaoExecutarSql"));
         botaoExecutarSql_->setFixedHeight(tema::alturaControle);
         botaoExecutarSql_->setMinimumWidth(tema::larguraBotaoComum());
@@ -865,8 +865,10 @@ namespace mdb2sql {
         if (exportacaoEmAndamento_) {
             const QString texto =
                 QStringLiteral("Sair cancela a exportação de %1.").arg(destinoEmAndamento_);
-            if (perguntar(QStringLiteral("Exportação em andamento"), texto,
-                          {QStringLiteral("Voltar"), QStringLiteral("Sair")}, 0, 0) != 1) {
+            if (perguntar(this, {.titulo = QStringLiteral("Exportação em andamento"),
+                                 .texto = texto,
+                                 .botoes = {QStringLiteral("Voltar"), QStringLiteral("Sair")},
+                                 .larguraDeSaida = true}) != 1) {
                 evento->ignore();
                 return;
             }
@@ -875,10 +877,14 @@ namespace mdb2sql {
         // Only the exit asks about the converted Access file; canceling the save dialog asks again.
         while (conversaoNaoSalva_) {
             const int resposta = perguntar(
-                QStringLiteral("Banco não salvo"),
-                QStringLiteral("Salvar o SQLite convertido de %1 antes de sair?")
-                    .arg(QFileInfo(caminhoAtual_).completeBaseName()),
-                {QStringLiteral("Salvar"), QStringLiteral("Voltar"), QStringLiteral("Sair")}, 2, 1);
+                this, {.titulo = QStringLiteral("Banco não salvo"),
+                       .texto = QStringLiteral("Salvar o SQLite convertido de %1 antes de sair?")
+                                    .arg(QFileInfo(caminhoAtual_).completeBaseName()),
+                       .botoes = {QStringLiteral("Salvar"), QStringLiteral("Voltar"), QStringLiteral("Sair")},
+                       .padrao = 2,
+                       .escape = 1,
+                       .botoesAEsquerda = 1,
+                       .larguraDeSaida = true});
             if (resposta == 2) {
                 break;
             }
@@ -923,32 +929,6 @@ namespace mdb2sql {
         if (!urls.isEmpty() && urls.first().isLocalFile()) {
             abrirBanco(urls.first().toLocalFile());
         }
-    }
-
-    int JanelaPrincipal::perguntar(const QString& titulo, const QString& texto,
-                                   const QStringList& botoes, int padrao, int escape) {
-        QMessageBox caixa(QMessageBox::NoIcon, titulo, texto, QMessageBox::NoButton, this);
-        caixa.setTextFormat(Qt::PlainText);
-        QList<QPushButton*> criados;
-        int largura = tema::larguraBotaoComum();
-        for (const QString& rotulo : botoes) {
-            criados.append(caixa.addButton(rotulo, QMessageBox::ActionRole));
-            largura = std::max(largura, fontMetrics().horizontalAdvance(rotulo) + 2 * tema::respiroBotaoX);
-        }
-        for (QPushButton* botao : criados) {
-            botao->setFixedSize(largura, tema::alturaControle);
-        }
-        caixa.layout()->setContentsMargins(tema::margemCaixa, tema::margemCaixa, tema::margemCaixa,
-                                           tema::margemCaixa);
-        caixa.setDefaultButton(criados.at(padrao));
-        caixa.setEscapeButton(criados.at(escape));
-        caixa.exec();
-        for (int i = 0; i < criados.size(); ++i) {
-            if (caixa.clickedButton() == criados.at(i)) {
-                return i;
-            }
-        }
-        return escape;
     }
 
     void JanelaPrincipal::escolherArquivo() {
@@ -1026,7 +1006,6 @@ namespace mdb2sql {
         registrarDescarte();
         controlador_.fecharBanco();
         caminhoAtual_.clear();
-        descricaoMotor_.clear();
         conversaoNaoSalva_ = false;
         limparVista();
         modeloTabelas_->limpar();
@@ -1053,6 +1032,7 @@ namespace mdb2sql {
 
     void JanelaPrincipal::limparVista() {
         tabelaAtual_.clear();
+        buscaDados_->setPlaceholderText(QStringLiteral("Pesquisar na tabela atual"));
         sqlEmExecucao_.clear();
         ultimaSqlExecutada_.clear();
         colunaOrdem_.clear();
@@ -1113,17 +1093,15 @@ namespace mdb2sql {
         if (!consulta.busca.trimmed().isEmpty() || !consulta.filtros.isEmpty()) {
             const QString n = formatarNumeroMilhar(totalFiltradoAtual_);
             const bool uma = totalFiltradoAtual_ == 1;
+            const QString texto = uma ? QStringLiteral("Exportar a tabela inteira ou só a %1 linha encontrada?")
+                                      : QStringLiteral("Exportar a tabela inteira ou só as %1 linhas encontradas?");
+            const QString achadas = uma ? QStringLiteral("Só a %1 linha encontrada")
+                                        : QStringLiteral("Só as %1 linhas encontradas");
             const int resposta = perguntar(
-                QStringLiteral("Exportar"),
-                (uma ? QStringLiteral("Exportar a tabela inteira ou só a %1 linha encontrada?")
-                     : QStringLiteral("Exportar a tabela inteira ou só as %1 linhas encontradas?"))
-                    .arg(n),
-                {QStringLiteral("Tabela inteira"),
-                 (uma ? QStringLiteral("Só a %1 linha encontrada")
-                      : QStringLiteral("Só as %1 linhas encontradas"))
-                     .arg(n),
-                 QStringLiteral("Cancelar")},
-                0, 2);
+                this, {.titulo = QStringLiteral("Exportar"),
+                       .texto = texto.arg(n),
+                       .botoes = {QStringLiteral("Tabela inteira"), achadas.arg(n), QStringLiteral("Cancelar")},
+                       .escape = 2});
             if (resposta == 2) {
                 return;
             }
@@ -1194,12 +1172,14 @@ namespace mdb2sql {
                 return QFileInfo::exists(QDir(pasta).filePath(nome));
             });
         if (existentes > 0 &&
-            perguntar(QStringLiteral("Exportar"),
-                      existentes == 1
-                          ? QStringLiteral("1 arquivo já existe nesta pasta. Substituir?")
-                          : QStringLiteral("%1 arquivos já existem nesta pasta. Substituir?")
-                                .arg(existentes),
-                      {QStringLiteral("Sim"), QStringLiteral("Não")}, 1, 1) != 0) {
+            perguntar(this, {.titulo = QStringLiteral("Exportar"),
+                             .texto = existentes == 1
+                                          ? QStringLiteral("1 arquivo já existe nesta pasta. Substituir?")
+                                          : QStringLiteral("%1 arquivos já existem nesta pasta. Substituir?")
+                                                .arg(existentes),
+                             .botoes = {QStringLiteral("Sim"), QStringLiteral("Não")},
+                             .padrao = 1,
+                             .escape = 1}) != 0) {
             return;
         }
         iniciarExportacao(pasta,
@@ -1375,76 +1355,8 @@ namespace mdb2sql {
             dialogoSobre_->activateWindow();
             return;
         }
-        auto* dialogo = new QDialog(this);
+        auto* dialogo = criarSobre(this);
         dialogoSobre_ = dialogo;
-        dialogo->setObjectName(QStringLiteral("dialogoSobre"));
-        dialogo->setAttribute(Qt::WA_DeleteOnClose);
-        dialogo->setWindowTitle(QStringLiteral("Sobre mdb2sql"));
-        dialogo->setMinimumWidth(tema::larguraMinDialogoSobre);
-
-        auto* raiz = new QVBoxLayout(dialogo);
-        raiz->setContentsMargins(tema::margemLateral, tema::margemLateral, tema::margemLateral,
-                                 tema::margemLateral);
-        raiz->setSpacing(tema::espacoGrupo);
-
-        auto* cab = new QHBoxLayout;
-        cab->setSpacing(tema::espacoBarraFluxoH);
-        auto* iconeLbl = new QLabel;
-        QIcon icone = QApplication::windowIcon();
-        if (icone.isNull()) {
-            icone = QIcon(QStringLiteral(":/recursos/mdb2sql.png"));
-        }
-        iconeLbl->setPixmap(icone.pixmap(tema::tamanhoIconeSobre, tema::tamanhoIconeSobre));
-        iconeLbl->setFixedSize(tema::tamanhoIconeSobre, tema::tamanhoIconeSobre);
-
-        const QString ver = QCoreApplication::applicationVersion();
-        auto* info = new QVBoxLayout;
-        info->setSpacing(tema::espacoMinimo);
-        auto* titulo = new QLabel(QStringLiteral("mdb2sql %1 — C++ + Qt 6").arg(ver));
-        QFont fonteTitulo = titulo->font();
-        fonteTitulo.setBold(true);
-        titulo->setFont(fonteTitulo);
-        auto* desc = new QLabel(
-            QStringLiteral("Visualizador somente leitura e exportador para Access (.accdb/.mdb), "
-                           "SQLite e DuckDB."));
-        desc->setWordWrap(true);
-        info->addWidget(titulo);
-        info->addWidget(desc);
-        const QStringList linhas = {
-            QStringLiteral("Versão %1 - commit %2").arg(ver, QStringLiteral(MDB2SQL_COMMIT)),
-            QStringLiteral("Autor: Mauricio Menon"),
-            QStringLiteral("Licença: GPLv2"),
-        };
-        for (const QString& linha : linhas) {
-            info->addWidget(new QLabel(linha));
-        }
-
-        cab->addWidget(iconeLbl, 0, Qt::AlignTop);
-        cab->addLayout(info, 1);
-        raiz->addLayout(cab);
-
-        auto* botoes = new QHBoxLayout;
-        botoes->setSpacing(tema::espacoGrupo);
-        auto* btnGh = new QPushButton(QStringLiteral("GitHub"));
-        btnGh->setObjectName(QStringLiteral("botaoSobreGitHub"));
-        connect(btnGh, &QPushButton::clicked, dialogo, [] {
-            QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/mauriciomenon/mdb2sql")));
-        });
-        auto* btnGl = new QPushButton(QStringLiteral("GitLab"));
-        btnGl->setObjectName(QStringLiteral("botaoSobreGitLab"));
-        connect(btnGl, &QPushButton::clicked, dialogo, [] {
-            QDesktopServices::openUrl(QUrl(QStringLiteral("https://gitlab.com/mauricio.menon/mdb2sql")));
-        });
-        auto* btnFechar = new QPushButton(QStringLiteral("Fechar"));
-        btnFechar->setObjectName(QStringLiteral("botaoFecharSobre"));
-        btnFechar->setDefault(true);
-        connect(btnFechar, &QPushButton::clicked, dialogo, &QDialog::accept);
-        botoes->addWidget(btnGh);
-        botoes->addWidget(btnGl);
-        botoes->addStretch(1);
-        botoes->addWidget(btnFechar);
-        raiz->addLayout(botoes);
-
         dialogo->show();
         dialogo->raise();
         dialogo->activateWindow();
@@ -1471,7 +1383,6 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::aoMotorAberto(const QString& descricaoMotor) {
-        descricaoMotor_ = descricaoMotor;
         if (descricaoMotor.isEmpty()) {
             rotuloMotorStatus_->clear();
         } else if (conversaoNaoSalva_) {
@@ -1482,7 +1393,6 @@ namespace mdb2sql {
         }
         painelLog_->registrar(QStringLiteral("INFO"),
                               QStringLiteral("Motor ativo: %1").arg(descricaoMotor));
-        atualizarTituloJanela();
     }
 
     void JanelaPrincipal::aoBancoAberto(const QString& caminho,
@@ -1588,6 +1498,7 @@ namespace mdb2sql {
         }
         restaurandoVista_ = false;
         tabelaAtual_ = nome;
+        buscaDados_->setPlaceholderText(QStringLiteral("Pesquisar na tabela atual %1").arg(nome));
         painelTermos_->definirTabelaAtual(tabelaAtual_);
         colunaOrdem_.clear();
         ordemDesc_ = false;
@@ -1637,7 +1548,7 @@ namespace mdb2sql {
 
         const qint64 n = pagina.linhas.size();
         if (n == 0) {
-            rodapeDados_->setText(QStringLiteral("%1: sem linhas").arg(pagina.tabela));
+            rodapeDados_->setText(QStringLiteral("%1: 0 linhas").arg(pagina.tabela));
         } else {
             rodapeDados_->setText(QStringLiteral("%1: linhas %2 a %3 de %4")
                                       .arg(pagina.tabela, formatarNumeroMilhar(deslocamentoAtual_ + 1),
@@ -1765,11 +1676,11 @@ namespace mdb2sql {
                          : QStringLiteral("O SQLite aceita inteiros de até 64 bits. %1 valores não cabem:")
                                .arg(formatarNumeroMilhar(quantos));
         const int resposta = perguntar(
-            QStringLiteral("Inteiro fora do limite do SQLite"),
-            frase + QStringLiteral("\n\n") + linhas.join(QLatin1Char('\n')),
-            {QStringLiteral("Gravar o maior valor"), QStringLiteral("Gravar como texto"),
-             QStringLiteral("Cancelar")},
-            0, 2);
+            this, {.titulo = QStringLiteral("Inteiro fora do limite do SQLite"),
+                   .texto = frase + QStringLiteral("\n\n") + linhas.join(QLatin1Char('\n')),
+                   .botoes = {QStringLiteral("Gravar o maior valor"), QStringLiteral("Gravar como texto"),
+                              QStringLiteral("Cancelar")},
+                   .escape = 2});
         if (resposta == 2) {
             exportacaoCancelada_ = true;
             return false;
@@ -1906,7 +1817,9 @@ namespace mdb2sql {
 
     void JanelaPrincipal::atualizarDicaFiltro() {
         filtroTabelas_->setPlaceholderText(
-            QStringLiteral("Filtrar %1 tabelas").arg(modeloTabelas_->rowCount()));
+            (modeloTabelas_->rowCount() == 1 ? QStringLiteral("Filtrar %1 tabela")
+                                             : QStringLiteral("Filtrar %1 tabelas"))
+                .arg(formatarNumeroMilhar(modeloTabelas_->rowCount())));
     }
 
     void JanelaPrincipal::atualizarAcoesSql() {
@@ -1942,17 +1855,11 @@ namespace mdb2sql {
     void JanelaPrincipal::atualizarTituloJanela() {
         const QString ver = QCoreApplication::applicationVersion();
         const QString marca = ver.isEmpty()
-                                  ? QStringLiteral("mdb2sql - C++/Qt6")
-                                  : QStringLiteral("mdb2sql %1 - C++/Qt6").arg(ver);
-        if (caminhoAtual_.isEmpty()) {
-            setWindowTitle(marca);
-        } else if (descricaoMotor_.isEmpty()) {
-            setWindowTitle(
-                QStringLiteral("%1 - %2").arg(QFileInfo(caminhoAtual_).fileName(), marca));
-        } else {
-            setWindowTitle(QStringLiteral("%1 [%2] - %3")
-                               .arg(QFileInfo(caminhoAtual_).fileName(), descricaoMotor_, marca));
-        }
+                                  ? QStringLiteral("mdb2sql - C++")
+                                  : QStringLiteral("mdb2sql %1 - C++").arg(ver);
+        setWindowTitle(caminhoAtual_.isEmpty()
+                           ? marca
+                           : QStringLiteral("%1 - %2").arg(QFileInfo(caminhoAtual_).fileName(), marca));
     }
 
 } // namespace mdb2sql

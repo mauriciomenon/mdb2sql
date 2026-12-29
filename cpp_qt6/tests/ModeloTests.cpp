@@ -117,7 +117,7 @@ private slots:
                      .data(mdb2sql::ModeloListaTabelas::NomeTabelaRole)
                      .toString(),
                  QStringLiteral("customers_main"));
-        QCOMPARE(modelo.data(modelo.index(2, 1), Qt::DisplayRole).toString(), QStringLiteral("!"));
+        QCOMPARE(modelo.data(modelo.index(2, 1), Qt::DisplayRole).toString(), QString());
         QCOMPARE(modelo.data(modelo.index(2, 1), Qt::ToolTipRole).toString(),
                  QStringLiteral("no such table: x"));
 

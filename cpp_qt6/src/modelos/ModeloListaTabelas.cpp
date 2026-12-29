@@ -26,7 +26,7 @@ namespace mdb2sql {
             case EstadoContagem::Pronta:
                 return formatarNumeroMilhar(item.linhas);
             case EstadoContagem::Erro:
-                return QStringLiteral("!");
+                return QString(); // the tip says why
             }
             return {};
         }

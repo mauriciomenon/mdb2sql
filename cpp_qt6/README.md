@@ -31,6 +31,8 @@ Requires official Debian packages (`cmake`, `ninja-build`, `g++`, `qt6-base-dev`
 bash cpp_qt6/scripts/build_debian.sh
 ```
 
+From Windows, `pwsh -NoProfile -File cpp_qt6\build_debian_amd64_wsl.ps1` runs it in a clone inside WSL and brings the result back, checked by sha256.
+
 Generates portable `.zip` bundle, native `.deb` package, and `SHA256SUMS.txt` in `cpp_qt6/dist/debian/amd64/`.
 
 ### Arch Linux (x86_64)

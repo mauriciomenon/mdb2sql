@@ -8,6 +8,7 @@
 #include <QMargins>
 #include <QPoint>
 #include <QRect>
+#include <QResizeEvent>
 #include <QSize>
 #include <QSizePolicy>
 #include <QWidget>
@@ -173,6 +174,23 @@ namespace mdb2sql {
         QList<QLayoutItem*> itens_;
         int espacoH_ = 8;
         int espacoV_ = 6;
+    };
+
+    // A pane of a splitter with a wrapping bar. The splitter only knows the height of one line, so the pane raises its own
+    // minimum when the bar wraps; without it the second line was drawn over the next pane.
+    class BlocoComFluxo final : public QWidget {
+    public:
+        BlocoComFluxo(const LayoutFluxo* barra, int alturaDoResto) : barra_(barra), alturaDoResto_(alturaDoResto) {}
+
+    protected:
+        void resizeEvent(QResizeEvent* evento) override {
+            QWidget::resizeEvent(evento);
+            setMinimumHeight(alturaDoResto_ + barra_->heightForWidth(width()));
+        }
+
+    private:
+        const LayoutFluxo* barra_;
+        int alturaDoResto_;
     };
 
 } // namespace mdb2sql

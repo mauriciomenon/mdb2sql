@@ -7,6 +7,7 @@
 
 #include "infra/PesquisaTermos.h"
 #include "modelos/ModeloPaginaTabela.h"
+#include "ui/Caixas.h"
 
 #include <QHash>
 #include <QPlainTextEdit>
@@ -17,7 +18,6 @@
 
 class QButtonGroup;
 class QCheckBox;
-class QComboBox;
 class QFocusEvent;
 class QKeyEvent;
 class QLabel;
@@ -32,6 +32,8 @@ class QTableView;
 class QWheelEvent;
 
 namespace mdb2sql {
+
+    class DicaTermos;
 
     class BarraEtapasTermos : public QWidget {
         Q_OBJECT
@@ -129,10 +131,10 @@ namespace mdb2sql {
 
         [[nodiscard]] EscolhaMarcadas perguntarEscopoMarcadas(const QString& titulo,
                                                               const QString& textoMarcadas,
-                                                              const QString& textoCompleto,
+                                                              const QString& textoTodas,
                                                               int qtdMarcadasExibida = -1);
 
-        // Test hook to bypass modal QMessageBox during automated tests.
+        // Test hook to bypass the modal question during automated tests.
         void definirEscolhaMarcadasParaTeste(std::optional<EscolhaMarcadas> escolha);
         [[nodiscard]] int perguntasMarcadasExibidas() const;
 
@@ -155,9 +157,6 @@ namespace mdb2sql {
             const QList<QPair<QString, mdb2sql::PaginaDados>>& abas);
         void disponibilidadePesquisaAlterada(bool disponivel);
 
-    protected:
-        bool event(QEvent* evento) override;
-
     private:
         struct SnapshotEtapa {
             QList<EtapaPesquisaTermos> etapas;
@@ -173,7 +172,8 @@ namespace mdb2sql {
         void sincronizarBarraEtapas();
         void atualizarContagemTermos();
         void atualizarEstadoBotoes();
-        void atualizarEstiloSegmentado();
+        void atualizarInfoResultado();
+        void abrirPreferencias();
 
         void iniciarPesquisa();
         void voltarEtapa();
@@ -203,14 +203,13 @@ namespace mdb2sql {
         std::optional<EscolhaMarcadas> escolhaMarcadasTeste_;
         int contadorPerguntasMarcadas_ = 0;
 
-        QWidget* quadroSegmentado_ = nullptr;
         QButtonGroup* grupoAlvo_ = nullptr;
         QPushButton* botaoAlvoNova_ = nullptr;
         QPushButton* botaoAlvoResultado_ = nullptr;
-        QComboBox* seletorModo_ = nullptr;
-        QComboBox* seletorEscopo_ = nullptr;
-        QCheckBox* checkIgnorarVazias_ = nullptr;
-        QCheckBox* checkIgnorarTraco_ = nullptr;
+        QPushButton* botaoModoExato_ = nullptr;
+        QPushButton* botaoModoContem_ = nullptr;
+        PreferenciasPesquisa preferencias_; // the mode is read from its buttons
+        DicaTermos* dicaTermos_ = nullptr;
         QPushButton* botaoLimpar_ = nullptr;
         QPushButton* botaoVoltar_ = nullptr;
         QPushButton* botaoPesquisar_ = nullptr;
@@ -220,6 +219,7 @@ namespace mdb2sql {
         EditorTermosComEtapas* caixaTermos_ = nullptr;
 
         QLabel* resumo_ = nullptr;
+        QLabel* infoResultado_ = nullptr;
         QCheckBox* checkSoMarcadas_ = nullptr;
         QPushButton* botaoDesmarcarTodas_ = nullptr;
         QPushButton* botaoCopiarDados_ = nullptr;

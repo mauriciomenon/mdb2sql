@@ -26,7 +26,7 @@ namespace mdb2sql {
     protected:
         void paintEvent(QPaintEvent* /*evento*/) override {
             QPainter p(this);
-            style()->drawItemText(&p, contentsRect(), Qt::AlignLeft | Qt::AlignVCenter, palette(),
+            style()->drawItemText(&p, contentsRect(), static_cast<int>(alignment()), palette(),
                                   isEnabled(), textoVisivel(), foregroundRole());
         }
 

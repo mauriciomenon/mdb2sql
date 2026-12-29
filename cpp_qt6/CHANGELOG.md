@@ -1,0 +1,34 @@
+# Changelog - MDB2SQL (C++ + Qt 6)
+
+## 0.3.4 (2026-12-29)
+
+New:
+- Cancel button in the status bar while a file opens or an export runs; one job at a time.
+- Saving to SQLite asks what to do with an integer that does not fit in 64 bits: the largest value SQLite accepts
+  (default), exact text, or Cancel. Nothing is written before the answer.
+- Advanced Search: button to copy the terms that were not found. The export writes every row found (it stopped at 5,000 rows
+  per table).
+
+Changes:
+- The window matches the other versions: buttons of one width, the actions of the search under the terms box, the table
+  list as wide as the longest name, nothing after the last column of a grid, the path with Windows separators.
+- Help > About shows the same lines as the other versions (build date, full commit, versions of Qt, SQLite, DuckDB and
+  mdbtools). The questions have the same text, size and buttons, and the menus the same names.
+- F5 keeps the table, the search, the filters and the order. Filtering the table list does not change the open table.
+- The question about the converted Access file appears only on exit.
+
+Fixes:
+- Export to DuckDB no longer rounds a declared DECIMAL nor an integer above 2^53 in a column that also has decimals.
+- Table and SQL result exports to DuckDB and SQLite keep the column types. A converted Access file has the same types as in the
+  other versions (Currency was text and sorted as text).
+- Access Single: 0.1 stays 0.1.
+- `SELECT` with repeated column names shows UUID, lists and intervals.
+- An error in the middle of a SQLite query shows as an error, not as a shorter result.
+- The export of the whole file stops at a view that cannot be read, and says which one.
+- Search in the Data tab: every word in the same cell, without accents, as in the other versions.
+- Pages sorted by a column with equal values no longer repeat or skip rows (DuckDB).
+- Editing a step of the Advanced Search keeps the steps after it.
+- Tips show the text as it is stored, tags included.
+- The installer stops when the program is open.
+
+Versions before 0.3.4: see the page of each release.

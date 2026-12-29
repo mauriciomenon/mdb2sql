@@ -116,6 +116,9 @@ if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) {
 
 $name = "mdb2sql-$version-$commit-w11-amd64-cpp-qt6"
 $stage = Join-Path $root "dist\.stage-$PID"
+$keepStage = $false
+# A failure leaves no partial package behind.
+trap { if (-not $keepStage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Ignore }; break }
 $out = Join-Path $root 'dist\w11\amd64'
 Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Ignore
 $appDir = Join-Path $stage 'mdb2sql-cpp-qt6'
@@ -313,6 +316,7 @@ $sumLines = foreach ($f in $outFiles) {
 
 Remove-Item -LiteralPath $out -Recurse -Force -ErrorAction Ignore
 if (Test-Path -LiteralPath $out) {
+    $keepStage = $true
     throw "Could not replace $out (an executable inside may be open); new artifacts are in $stage"
 }
 Move-Item -LiteralPath $stage -Destination $out

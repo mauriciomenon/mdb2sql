@@ -95,6 +95,23 @@ namespace mdb2sql {
 
     } // namespace
 
+    QString versaoSqlite() {
+        const QString conexao = QStringLiteral("mdb2sql_versao_%1").arg(contadorConexoes.fetchAndAddRelaxed(1));
+        QString versao;
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), conexao);
+            db.setDatabaseName(QStringLiteral(":memory:"));
+            if (db.open()) {
+                QSqlQuery q(db);
+                if (q.exec(QStringLiteral("SELECT sqlite_version()")) && q.next()) {
+                    versao = q.value(0).toString();
+                }
+            }
+        }
+        QSqlDatabase::removeDatabase(conexao);
+        return versao;
+    }
+
     CatalogoSqlite::CatalogoSqlite() = default;
 
     CatalogoSqlite::~CatalogoSqlite() {
