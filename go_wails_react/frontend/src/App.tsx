@@ -252,8 +252,7 @@ function App() {
     for (const el of all) el.toggleAttribute('inert', anyModal && el !== top);
   });
 
-  latest.current = {
-    ...{ openPath, loadDatabase, quit, reload, focusSearch, askReplace, askWide },
+  latest.current = { openPath, loadDatabase, quit, reload, focusSearch, askReplace, askWide,
     save: (saveAs: boolean) => dbName && save(saveAs),
     closeDatabase: () => dbName && closeDatabase(),
     toggleFavorite: () => selectedTable && toggleFavorite(selectedTable),

@@ -23,6 +23,7 @@ from ui.dialogs import ProgressDialog, message_margins, same_size, widest_text
 # o maior total de linhas que a caixa de andamento reserva na exportacao por linhas (uma tabela, o SQL, as marcadas): o
 # item dela e "N linhas", que pode ser mais largo que o nome de tabela mais longo (PR 36: a linha cortada)
 ROWS_WIDEST = 999_999_999
+CANCEL = "button.cancel"
 WIDE_SHOWN = 5  # colunas mostradas na pergunta dos inteiros que nao cabem no SQLite
 
 
@@ -261,11 +262,11 @@ class Exporting:
                           QMessageBox.StandardButton.NoButton, self)
         first = box.addButton(tr(all_key), QMessageBox.ButtonRole.AcceptRole)
         second = box.addButton(tr(f"{subset_key}{one}", count=num(count)), QMessageBox.ButtonRole.AcceptRole)
-        cancel = box.addButton(tr("button.cancel"), QMessageBox.ButtonRole.RejectRole)
+        cancel = box.addButton(tr(CANCEL), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(first)
         box.setEscapeButton(cancel)
         same_size([first, second, cancel], every_language(all_key)
-                  + every_language(f"{subset_key}{one}", count=num(count)) + every_language("button.cancel"))
+                  + every_language(f"{subset_key}{one}", count=num(count)) + every_language(CANCEL))
         message_margins(box)
         return box, first, second
 
@@ -288,7 +289,7 @@ class Exporting:
                           QMessageBox.StandardButton.NoButton, self)
         limit = box.addButton(tr("wide.limit"), QMessageBox.ButtonRole.AcceptRole)
         text = box.addButton(tr("wide.text"), QMessageBox.ButtonRole.AcceptRole)
-        cancel = box.addButton(tr("button.cancel"), QMessageBox.ButtonRole.RejectRole)
+        cancel = box.addButton(tr(CANCEL), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(limit)
         box.setEscapeButton(cancel)
         same_size([limit, text, cancel], every_language("wide.limit") + every_language("wide.text"))
