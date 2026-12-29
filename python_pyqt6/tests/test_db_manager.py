@@ -256,10 +256,10 @@ def test_a_sqlite_view_over_a_dropped_table_does_not_stop_the_file(tmp_path: Pat
         assert (manager.query_table("boa"), manager.table_columns()) == ([{"id": 1}], {"boa": ["id"]})
         with pytest.raises(ValueError, match="no such table: main.apagada"):
             manager.query_table("quebrada")
-        # as pesquisas em todas as tabelas passam pela view quebrada e acham nas outras (cubic, PR 36)
+        # as pesquisas em todas as tabelas passam pela view quebrada e acham nas outras (PR 36)
         found = search_terms(manager, ["1"], False, manager.list_tables(), lambda *_: None)
         assert (manager.search_tables("1"), [table for table, _ in found["hits"]]) == ([("boa", 1)], ["boa"])
-        # a exportacao do arquivo inteiro para num erro, como nas outras 3 (o README diz; cubic, PR 36); aqui o do DuckDB
+        # a exportacao do arquivo inteiro para num erro, como nas outras 3 (o README diz; PR 36); aqui o do DuckDB
         for name in ("todas.xlsx", "todas.duckdb"):
             with pytest.raises(duckdb.CatalogException, match="quebrada does not exist"):
                 export_database(manager, tmp_path / name, lambda *_: None)
@@ -289,7 +289,7 @@ WRITES = ("CREATE TABLE made (a INT)", "CREATE TEMP TABLE made AS SELECT 1", "CR
           "EXPLAIN ANALYZE COPY people TO 'made.csv'", "explain analyse copy (select 1) to 'made2.csv'",
           "EXPLAIN (ANALYZE) COPY people TO 'made3.csv'", "EXPLAIN ANALYZE SELECT 1; SELECT 2",
           "EXPLAIN ANALYZE /* x */ COPY people TO 'made4.csv'", "EXPLAIN (FORMAT 'json') SELECT 1",
-          "EXPLAIN ANALYZE (FORMAT JSON) COPY people TO 'made5.csv'")  # cubic 1.5.1: o texto de dentro nao e comando
+          "EXPLAIN ANALYZE (FORMAT JSON) COPY people TO 'made5.csv'")  # 1.5.1: o texto de dentro nao e comando
 # o tipo e de leitura (EXPLAIN, PRAGMA), mas rodariam uma escrita: o motor recusa (transacao so de leitura)
 ENGINE_REFUSED = ("EXPLAIN ANALYZE CREATE TABLE made AS SELECT 1", "EXPLAIN ANALYZE DELETE FROM people",
                   "IMPORT DATABASE 'made'", "CREATE TABLE made AS PIVOT people ON name USING count(*)")

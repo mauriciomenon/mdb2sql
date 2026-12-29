@@ -8,7 +8,6 @@ sheet per table), or the current table/result to CSV or Excel. The opened file i
 Rust backend (SQLite and DuckDB embedded), Tauri 2 window (WebView2 on Windows, WebKitGTK on Linux) and a Svelte 5
 interface. Interface in Portuguese (Brazil) (default), English or Spanish.
 
-Technical notes (tests, performance, changes, build, code layout): [docs/TECHNICAL.md](docs/TECHNICAL.md).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
@@ -171,8 +170,8 @@ Rows, Columns, scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQL, 
     the column (the file reopens with the same types); decimals with more than 15 digits (Access Currency is
     `DECIMAL(19,4)`) go as a REAL number (declared type `REAL_DECIMAL(p,s)`) when every value of the column fits exactly
     in a DOUBLE, so in sqlite3 `WHERE price > 20`, `ORDER BY` and `SUM` compare as numbers; if some value only fits
-    exactly as text, the column stays exact text (`TEXT_DECIMAL(p,s)`, which sqlite3 compares as text). An integer
-    that does not fit in 64 bits (HUGEINT, UBIGINT) goes as REAL, about 16 digits. The same holds for the SQLite converted from Access.
+    exactly as text, the column stays exact text (`TEXT_DECIMAL(p,s)`, which sqlite3 compares as text). A HUGEINT or
+    UBIGINT column stays a number when every value fits in 64 bits; otherwise the whole column goes as exact text. The same holds for the SQLite converted from Access.
   - Save as Excel (.xlsx): one sheet per table (name without `[ ] : * ? / \`, up to 31 characters, repeats get `~2`);
     a table with more than 1,048,575 rows continues in `<name> (2)`...
   - **Current table to CSV / Excel** (the whole table; with a search or a filter in the Data tab the app asks **Whole

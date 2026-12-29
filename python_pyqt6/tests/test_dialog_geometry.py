@@ -250,7 +250,7 @@ def test_progress_box_keeps_its_size_through_the_job(qtbot, real_font) -> None:
     win._start_export(Path("x.csv"), lambda report, cancel: 0, "rows")
     rows = i18n.tr("export.running_item", name="x.csv", item=i18n.counted("export.rows", 123_456_789))
     assert box.fontMetrics().horizontalAdvance(seen["widest"]) >= box.fontMetrics().horizontalAdvance(rows), seen
-    assert widest_text(["iiiiiiii", "MMMM"]) == "MMMM"  # cubic no PR 36: em pixels, nao em letras
+    assert widest_text(["iiiiiiii", "MMMM"]) == "MMMM"  # PR 36: em pixels, nao em letras
 
 
 def test_advanced_search_at_704_fits_without_a_scroll_bar(qtbot, real_font) -> None:

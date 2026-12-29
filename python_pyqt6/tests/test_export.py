@@ -347,7 +347,7 @@ def _previous(path: Path) -> Path:
 
 
 def test_failed_or_cancelled_export_keeps_previous_file(manager: DBManager, tmp_path: Path) -> None:
-    # auditoria externa item 1: erro ou cancelamento nao pode apagar o arquivo que ja existia com esse nome
+    # auditoria item 1: erro ou cancelamento nao pode apagar o arquivo que ja existia com esse nome
     cancel = threading.Event()
     cancel.set()
     for suffix in (".duckdb", ".sqlite", ".xlsx"):
@@ -370,7 +370,7 @@ def test_failed_or_cancelled_export_keeps_previous_file(manager: DBManager, tmp_
 
 
 def test_cancel_during_last_table_or_chunk_is_a_cancel(manager: DBManager, tmp_path: Path) -> None:
-    # auditoria externa item 9: Cancelar durante a ultima tabela terminava como sucesso
+    # auditoria item 9: Cancelar durante a ultima tabela terminava como sucesso
     for suffix in (".duckdb", ".sqlite", ".xlsx"):
         cancel = threading.Event()
         out = _previous(tmp_path / f"last{suffix}")

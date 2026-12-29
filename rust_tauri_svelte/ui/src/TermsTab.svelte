@@ -46,7 +46,7 @@
       // dono 17/12 ("mais exemplos, se couber"): o terceiro exemplo so quando cabe inteiro na caixa (a 720 px saia
       // cortado): .short o esconde enquanto a moldura do escolhido passa do fim da caixa. Primeiro a altura (nenhuma
       // linha da moldura quebra, entao .one nao a muda), depois .one medido no que aparece, como o min-width: max-content
-      // do Go; na ordem inversa a copia de need() levava o .short da medida anterior (cubic, PR 36)
+      // do Go; na ordem inversa a copia de need() levava o .short da medida anterior (PR 36)
       const box = getComputedStyle(node);
       const bottom = node.getBoundingClientRect().bottom - parseFloat(box.paddingBottom) - parseFloat(box.borderBottomWidth);
       node.classList.toggle('short', node.firstElementChild?.getBoundingClientRect().bottom > bottom + 0.5);

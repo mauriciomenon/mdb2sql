@@ -145,7 +145,7 @@ def test_every_dialog_has_an_explicit_default_button_and_esc_closes(qtbot) -> No
 
 
 def test_the_exit_question_copies_a_long_name_without_break_points(qtbot) -> None:
-    # cubic 4906793608 (PR 32): o nome longo leva U+200B (breakable) e o texto e selecionavel: o Ctrl+C sai sem eles
+    # PR 32: o nome longo leva U+200B (breakable) e o texto e selecionavel: o Ctrl+C sai sem eles
     text = "Save " + "mdb2sql_" * 12 + "?"
     box = ChoiceBox("t", text, {"s": "Save"}, {"b": "Back"}, "s", "b")
     qtbot.addWidget(box)

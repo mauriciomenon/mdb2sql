@@ -18,7 +18,7 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # dica da caixa vazia no respiro do tema (dono 16/12 ~14h58): testes +10, o respiro medido e a estreita, com esta linha
 # Preferencias na janela de 1280x800 com Linhas = o controle da aba Dados (dono 16/12): src +4 (rows_field), testes +36;
 # pergunta ao sair "Banco nao salvo" numa linha com nome longo nos 3 idiomas (dono 16/12 16h30): testes +29, com esta linha
-# cubic no PR 35 (16/12 20h): src +8 (dica da busca no clique, Ajustar a janela depois de uma carga que falha, a pagina
+# PR 35 (16/12 20h): src +8 (dica da busca no clique, Ajustar a janela depois de uma carga que falha, a pagina
 # da tela so para a tabela dela, o divisor do SQL que nao some), testes +5 (a dica no clique, 3, e estas 2 linhas)
 # padronizar 16/12 (robos do PR 35 A e C; ALVOS 15, 21 e 25): src +30 (o passo de ◀ ▶, o termo so de acentos e a quebra do
 # fim, ItemsLabel, os vaos da linha da busca, o Sobre), testes +76 (o de A com o ◀, o de C, o das linhas e estas 2 linhas)
@@ -35,22 +35,22 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # 12h40: src +3 (um terceiro exemplo por modo, U9A e U9), testes +2 (o exemplo na dica e esta linha)
 # 13h05 (robos e revisores do PR 36): src +5 (ROWS_WIDEST da exportacao por linhas), testes +9 (essa largura, o motor de letra em todo o fonte, esta linha)
 # 13h10: src +4 (Colunas com a altura das linhas, COLUMN_LIST_MIN, como o Go), testes +2 (a lista no minimo e esta linha)
-# 13h20 (cubic no PR 36): src +6 (widest_text: o nome mais largo em pixels), testes +2 (o teste dele e esta linha)
+# 13h20 (PR 36): src +6 (widest_text: o nome mais largo em pixels), testes +2 (o teste dele e esta linha)
 # 14h (dono 17/12 "se couber"): src +10 (shown_rows, HINT_ROWS_MIN: o terceiro exemplo so inteiro), testes +5 (as alturas e esta linha)
-# 14h40 (cubic no PR 36): src +1 (o total de linhas so na exportacao por linhas), testes +1 (esta linha)
+# 14h40 (PR 36): src +1 (o total de linhas so na exportacao por linhas), testes +1 (esta linha)
 # 15h1x: src +4 (a espera como o <progress> do WebView2, WAIT_WIDTH; Colunas com o piso do Go, COLUMN_CELL_MIN), testes +11 (pixels, piso, esta linha)
 # 16h (omp): src +2 (a caixa de andamento da pesquisa com o total do arquivo, como Go e Rust), testes +1 (esta linha)
-# 17h2x (cubic no PR 36): testes +2 (o teste do motor de letra le cada arquivo pelo caminho, os 3 __init__.py; esta linha)
+# 17h2x (PR 36): testes +2 (o teste do motor de letra le cada arquivo pelo caminho, os 3 __init__.py; esta linha)
 # 17h4x (medido no exe do build 21): src +14 (o Cancelar da espera como o do Go, LINK_PAD e CANCEL_GAP; a etiqueta do leitor
 # so com banco), testes +13 (a tinta a 22 px da linha e estas 3 linhas)
-# 19h1x (cubic no PR 36): src +4 (_cancel_text: o idioma trocado na abertura refaz a largura), testes +13 (o caso sem
+# 19h1x (PR 36): src +4 (_cancel_text: o idioma trocado na abertura refaz a largura), testes +13 (o caso sem
 # banco medido, a largura com outro texto, estas 3 linhas)
 # 19h4x (Sonar no PR 36): src +1 (a linha do andamento num ajudante so, terms.progress 1 vez), testes +1 (esta linha)
 # 20h (pendencia 412): src +14 (a view do SQLite sobre tabela apagada nao derruba a abertura), testes +21 (o teste e esta linha)
 # 20h5x (A15 e 391): testes +24 (o idioma ja na tela nao refaz nada; Esc com menu aberto na abertura; o fim da grade
 # nos 2 temas; estas 2 linhas)
-# 23h5x (cubic no PR 36): testes +5 (as pesquisas em todas as tabelas passam pela view quebrada; esta linha)
-# 02h (cubic no PR 36): testes +6 (a exportacao do arquivo inteiro para na view quebrada e o import dela; esta linha)
+# 23h5x (PR 36): testes +5 (as pesquisas em todas as tabelas passam pela view quebrada; esta linha)
+# 02h (PR 36): testes +6 (a exportacao do arquivo inteiro para na view quebrada e o import dela; esta linha)
 # 24/12 (prototipo Pesquisa Avancada: filtro sobre filtro em etapas, TermsStepsBar, Nova pesquisa | No resultado + Voltar,
 # marcas independentes da aba Dados, confirmacoes ao exportar/salvar/copiar e testes): src +554, testes +205 (com estas 2)
 # 26/12 (1.5.8 Debian offscreen: metricas de fonte Linux nos testes de geometria/barra/saida e esta linha): testes +6

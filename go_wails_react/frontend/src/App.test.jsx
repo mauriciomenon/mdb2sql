@@ -553,7 +553,7 @@ describe('App IPC flow', () => {
     // the thin scroll bar, which cut the Rows column (278 with its 16 px to the window edge; it was 260)
     expect(document.querySelector('.app').style.gridTemplateColumns).toBe('278px minmax(0, 1fr)'); fireEvent.mouseDown(document.querySelector('.nav-resize'), { clientX: 278 }); fireEvent.mouseMove(window, { clientX: 320, buttons: 1 });
     fireEvent.mouseUp(window); expect(window.go.main.App.SetNavWidth).toBeUndefined(); expect(document.querySelector('.app').style.gridTemplateColumns).toBe('320px minmax(0, 1fr)');
-    expect([tablesDragWidth(100, 944), tablesDragWidth(600, 944), tablesDragWidth(300, 400)]).toEqual([160, 472, 262]); // never under 262 px (cubic 14/12, the 4)
+    expect([tablesDragWidth(100, 944), tablesDragWidth(600, 944), tablesDragWidth(300, 400)]).toEqual([160, 472, 262]); // never under 262 px (14/12, the 4)
     // review 30/11: the tabs in their own line above the bar, as the other three
     expect(parts()).toEqual(['view-tabs', 'content-bar', 'table-container', 'info']);
     const bar = content.querySelector('.content-bar');
@@ -598,7 +598,7 @@ describe('App IPC flow', () => {
     expect(screen.getByRole('button', { name: 'Export...' })).toBeEnabled();
     pick('View', 'Data');
     expect(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
-    // cubic 14/12: a file without tables starts the list at 262 px too (it kept the dragged width), as Rust
+    // 14/12: a file without tables starts the list at 262 px too (it kept the dragged width), as Rust
     fireEvent.mouseDown(document.querySelector('.nav-resize'), { clientX: 278 }); fireEvent.mouseMove(window, { clientX: 320, buttons: 1 }); fireEvent.mouseUp(window);
     openDefault('C:\\data\\other.duckdb'); expect(await screen.findByText('Loaded: other.duckdb (0 tables)')).toBeInTheDocument();
     expect(document.querySelector('.app').style.gridTemplateColumns).toBe('278px minmax(0, 1fr)');
@@ -770,7 +770,7 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Data' })); fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
     await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 100, [], '', 0, '', false));
     fireEvent.click(screen.getByRole('tab', { name: 'Schema' })); expect(await screen.findByRole('columnheader', { name: 'Type' })).toBeInTheDocument();
-    // cubic 15/12: F5 (the same file) keeps the Schema hidden columns and widths, as the Data ones (the 4)
+    // 15/12: F5 (the same file) keeps the Schema hidden columns and widths, as the Data ones (the 4)
     drag('Column', 50); fireEvent.contextMenu(header('Type')); fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
     const pages = bridge.GetTableData.mock.calls.length; fireEvent.keyDown(window, { key: 'F5' });
     await waitFor(() => expect([bridge.LoadDatabase.mock.calls.length, bridge.GetTableData.mock.calls.length]).toEqual([2, pages + 1]));
@@ -879,7 +879,7 @@ describe('App IPC flow', () => {
   it('Fit to window loads the rows that fit and follows the grid height; the default rows come from Preferences', async () => {
     let height = 28 + 27 * 7;
     const spy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function () { return this.dataset?.rowsArea === 'table' ? height : 0; });
-    try { // a failed assert still restores the spy for the next tests (cubic, PR 35)
+    try { // a failed assert still restores the spy for the next tests (PR 35)
     const SetDefaultRows = vi.fn(async () => {});
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, SetDefaultRows, GetBootstrap: vi.fn(async () => ({ rows: '50' })) } } } });
     render(<App />);
@@ -896,7 +896,7 @@ describe('App IPC flow', () => {
     } finally { spy.mockRestore(); }
   });
 
-  // review of the cubic fixes (16/12): a resize while another table loads is measured when that table arrives (the check
+  // review of the fixes (16/12): a resize while another table loads is measured when that table arrives (the check
   // skips the table on screen while another one loads)
   it('Fit to window measures a table that arrives after a resize during its load', async () => {
     let height = 28 + 27 * 7, release;
@@ -1956,7 +1956,7 @@ describe('App IPC flow', () => {
     expect(log.value).toMatch(/converted to SQLite with mdbtools in 12s$/m);
     fireEvent.click(screen.getByRole('button', { name: 'Copy all' }));
     await waitFor(() => expect(ClipboardSetText).toHaveBeenLastCalledWith(log.value.replace(/\n/g, '\r\n')));
-    // cubic 14/12: a render without a new line leaves the scroll where the user put it; a new line goes to the bottom
+    // 14/12: a render without a new line leaves the scroll where the user put it; a new line goes to the bottom
     Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 500 });
     log.scrollTop = 120; fireEvent.change(screen.getByLabelText('Search the table'), { target: { value: 'x' } });
     expect(log.scrollTop).toBe(120);
@@ -2533,7 +2533,7 @@ describe('App IPC flow', () => {
     await waitFor(() => expect(ExportSearch).toHaveBeenCalledWith('gen', ['RANGER_SOGEN']));
   });
 
-  // cubic PR 35: SQL tab open, File > Close, then another Rows runs nothing (Run is off with no file): no "no database"
+  // PR 35: SQL tab open, File > Close, then another Rows runs nothing (Run is off with no file): no "no database"
   // error; Python, Rust and Zig run the SQL box only at Run
   it('does not run the SQL box when Rows changes after the file was closed', async () => {
     const RunQuery = vi.fn(async () => ({ columns: ['n'], rows: [{ n: 1 }], more: false }));

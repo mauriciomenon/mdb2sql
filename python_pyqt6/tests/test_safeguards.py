@@ -75,14 +75,14 @@ def test_controls_menu_focus_pair_and_text_of_the_standard(qtbot, window: MainWi
     img = cancel.grab().toImage()
     ink = [x for x in range(img.width()) if any(img.pixelColor(x, y) != img.pixelColor(0, y) for y in range(img.height()))]
     assert cancel.x() + ink[0] - bar.geometry().right() - 1 == go_gap
-    # sem banco a etiqueta do leitor sai (a fixture abre um banco: o caso sem ele e medido aqui; cubic no PR 36)
+    # sem banco a etiqueta do leitor sai (a fixture abre um banco: o caso sem ele e medido aqui; PR 36)
     manager, window.manager = window.manager, None
     window._show_reader()
     alone = window.reader_label.isVisible()
     window.manager = manager
     window._show_reader()
     assert (alone, window.reader_label.isVisible()) == (False, True)
-    # o idioma trocado no meio da abertura refaz a largura com o texto novo (cubic no PR 36)
+    # o idioma trocado no meio da abertura refaz a largura com o texto novo (PR 36)
     window._cancel_text("Cancelar" * 3)
     assert cancel.width() == cancel.fontMetrics().horizontalAdvance("Cancelar" * 3) + theme.CANCEL_GAP + 2 * theme.LINK_PAD
     window._cancel_text(i18n.tr("button.cancel"))
@@ -170,7 +170,7 @@ def test_keyboard_reaches_the_titles_and_the_menus_and_nothing_fires_behind_them
 
 
 def test_the_title_arrows_skip_the_mark_box_and_a_hidden_column(qtbot, window: MainWindow) -> None:
-    # cubic 4906793703 e 4906793573 (PR 32): a caixa de marcar e a ultima coluna do modelo; Direita la e Enter limpavam
+    # PR 32: a caixa de marcar e a ultima coluna do modelo; Direita la e Enter limpavam
     # a ordem. Coluna oculta com o foco: Enter nao fazia nada
     _select_table(qtbot, window, "people")
     header = window.data_table.horizontalHeader()
@@ -185,7 +185,7 @@ def test_the_title_arrows_skip_the_mark_box_and_a_hidden_column(qtbot, window: M
 
 
 def test_menus_have_the_tauri_marks_also_after_a_theme_switch(qtbot, people_db: Path) -> None:
-    # cubic 4906793698 (PR 32): o menu do titulo, o da linha de status e o da celula (o Qt o cria no clique) nasciam
+    # PR 32: o menu do titulo, o da linha de status e o da celula (o Qt o cria no clique) nasciam
     # sem o estilo dos menus. 13/12: trocado o tema, Configuracoes > Tema fechava o programa (o PyQt entregava a opcao
     # do item como QStyleOptionViewItem e o checkType dava erro em menus.py)
     theme.apply(False)  # como o main.py: a folha antes da janela
@@ -315,7 +315,7 @@ def test_preferences_enter_and_choose_and_the_texts_of_the_search_and_the_line(q
         window.retranslate()
         assert window.search_edit.placeholderText() == text
     i18n.set_language("en")
-    # cubic PR 35: a dica segue a tabela no clique, antes de ela chegar, como G, R e Z (ficava a anterior ate a carga)
+    # PR 35: a dica segue a tabela no clique, antes de ela chegar, como G, R e Z (ficava a anterior ate a carga)
     window.table_list.setCurrentItem(window.table_list.findItems("people", Qt.MatchFlag.MatchExactly)[0])
     assert window.search_edit.placeholderText() == "Search the current table people"
     _select_table(qtbot, window, "people")

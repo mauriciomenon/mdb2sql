@@ -90,7 +90,7 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
         r.sort_desc = app.sort_desc;
         r.key = app.data_key;
         // a tabela inteira com a contagem que falhou: total 0 (desconhecido, a caixa de andamento ja trata), nunca o da
-        // pesquisa da tela (cubic no PR 36)
+        // pesquisa da tela (PR 36)
         r.total_hint = if (!whole or index >= app.counts.len) app.total else if (app.counts[index] != dbm.Db.uncounted) app.counts[index] else 0;
     } else if (kind == .schema_csv or kind == .schema_xlsx or kind == .dbschema_csv or kind == .dbschema_xlsx) {
         // o esquema da aba Esquema (coluna, tipo, aceita nulo) ou o do banco (com a tabela na frente): titulos e

@@ -108,7 +108,7 @@ export function attachSearch(s) {
       if (run !== s.termsRun) return;
       s.termsResult = { terms, only: table, match, ...termsOutcome(terms, hits) };
       // 1.5.3: o resumo fica so na aba (a linha de status continua com o arquivo aberto), como Python, Go e Zig; o erro
-      // antigo ja visto no Log sai dela, como o setError do Go (cubic 4910036326)
+      // antigo ja visto no Log sai dela, como o setError do Go
       s.error = null;
       if (s.termsResult.tables.length) await s.openTermsTable(s.termsResult.tables[0].table);
     } catch (err) {
@@ -137,7 +137,7 @@ export function attachSearch(s) {
     const [run, req] = [s.termsRun, ++termsReq];
     if (s.termsWaiting) s.termsWaiting = table;
     const wait = setTimeout(() => req === termsReq && run === s.termsRun && (s.termsWaiting = table), 1000);
-    const before = termsRows; // as linhas da grade na tela: a carga que falha volta a elas (cubic PR 35)
+    const before = termsRows; // as linhas da grade na tela: a carga que falha volta a elas (PR 35)
     try {
       const page = await invoke('terms_rows', { table, limit: (termsRows = pageRows(s.limit, rowsArea('terms'), termsRows)) });
       // key: a mesma pesquisa e tabela de novo (outro Linhas) e a mesma grade: ficam as ocultas e as larguras (auditoria 15/12)

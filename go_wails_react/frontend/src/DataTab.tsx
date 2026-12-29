@@ -109,7 +109,7 @@ export function useTable(app: WithSql) {
         // that another table cleared (review 16/12); a failed reload of that same table (order, filter, search) also
         // goes back to what its rows have, the search box too (PR 35, the 4)
         const back = shownRef.current;
-        // Fit to window compares with the rows on screen again: the next check at this height retries (cubic, PR 35)
+        // Fit to window compares with the rows on screen again: the next check at this height retries (PR 35)
         askedRows.current = shownRows;
         setSelectedTable(back.table);
         setFilters(back.filters);
@@ -162,11 +162,11 @@ export function useTable(app: WithSql) {
   }, [limit]);
   useEffect(() => {
     if (limit === FIT_ROWS) setFitTick((n) => n + 1);
-    // shownTable: a table that arrives after a resize during its load is measured then (pi, review of the cubic fixes)
+    // shownTable: a table that arrives after a resize during its load is measured then (review of the fixes)
   }, [view, logOpen, logHeight, filterKey, termsShare, shownTable]);
   useEffect(() => {
     // another table still loading: its request measured at its start; reloading the table on screen would drop it and
-    // its click (cubic, PR 35; Rust and Zig check the same)
+    // its click (PR 35; Rust and Zig check the same)
     if (limit !== FIT_ROWS || view !== 'data' || searchAll || !shownTable || selectedTable !== shownTable) return;
     const fit = pageRows(FIT_ROWS, rowsArea('table'));
     if (fit !== askedRows.current) void loadTable(shownTable, FIT_ROWS, filters, shownFind, Math.floor(first / fit) * fit);
@@ -255,7 +255,7 @@ export function useTable(app: WithSql) {
       ? tn(narrowed ? 'info.found' : 'info.showing', 0, shownTable, 0, 0)
       : tn(narrowed ? 'info.pageFound' : 'info.page', rowCount, shownTable, num(first + 1), num(first + rows.length), num(rowCount));
   // the SQL and Advanced Search grids leave with their result; the Schema leaves with another table (loadTable) and
-  // stays on F5, as the Data hidden columns and widths (cubic 15/12, the 4)
+  // stays on F5, as the Data hidden columns and widths (15/12, the 4)
   function clearGrids() {
     setHiddenOf(({ schema }) => (schema ? { schema } : {}));
     setWidthsOf(({ schema }) => (schema ? { schema } : {}));

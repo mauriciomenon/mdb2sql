@@ -471,7 +471,7 @@ test('a failed reload: Rows goes back to the rows on screen, Only marked stays, 
   expect([count('get_table_data') - loads, search.value, screen.getByRole('checkbox', { name: 'Only marked' }).checked]).toEqual([1, '', true]);
 });
 
-// cubic 4950205979 (PR 35): Linhas trocado recarrega a aba Dados e a grade da Pesquisa Avancada; a da aba Dados falha e
+// PR 35: Linhas trocado recarrega a aba Dados e a grade da Pesquisa Avancada; a da aba Dados falha e
 // Linhas volta: a da Pesquisa Avancada volta tambem (ficava com as linhas do Linhas que falhou)
 test('a failed Data reload after another Rows reloads the Advanced Search grid with the Rows that came back', async () => {
   backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
@@ -1200,7 +1200,7 @@ test('folder exports pick a folder and ask once when files already exist', async
   expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.lastSaveDir', value: 'D:\\csv' }]);
 });
 
-// cubic 4910036326 (PR 34): a linha de status fica no arquivo aberto (1.5.3); a pesquisa que deu certo tira dela o erro
+// PR 34: a linha de status fica no arquivo aberto (1.5.3); a pesquisa que deu certo tira dela o erro
 // antigo ja visto no Log, como o Go
 test('a successful Advanced Search takes an old seen error off the status line', async () => {
   backend.search_terms = () => Promise.reject('disk on fire');
@@ -1490,7 +1490,7 @@ test('the Schema grid keeps its dragged width across tabs and another table meas
   expect([dragged, (await head()).style.width]).toEqual([expect.stringMatching(/^\d+px$/), dragged]);
   await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
   await waitFor(async () => expect((await head()).style.width).toBe(''));
-  // cubic 15/12: o F5 com a grade fora da tela mantem a largura, como na aba Dados; outro arquivo com a mesma tabela mede
+  // 15/12: o F5 com a grade fora da tela mantem a largura, como na aba Dados; outro arquivo com a mesma tabela mede
   // de novo com a grade na tela (a 1a tabela do outro arquivo tambem e ALPHA)
   await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ })), await settle(); // a tabela chega (o backend falso responde na hora)
   const grip2 = (await head()).querySelector('.grip');
@@ -1650,7 +1650,7 @@ test('a table opened from the All tables list goes back to that list by the arro
   }
 });
 
-// cubic 4950205964 (PR 35) e spec A46 R4-3: a tabela da lista que falha ao abrir (a da tela, com o termo da lista, ou
+// PR 35 e spec A46 R4-3: a tabela da lista que falha ao abrir (a da tela, com o termo da lista, ou
 // outra): o escopo e a caixa voltam ao que eram, a lista volta e a seta sai (ficava com a da tela), como o Zig; a que
 // abriu e depois falha numa recarga (a ordem) fica com a seta, como Python, Go e Zig
 test('a table of the All tables list that fails to open brings the list back, without the back arrow', async () => {
@@ -1916,7 +1916,7 @@ test('header menu: size columns in every grid; in Data it lists the columns to s
   expect([[...schema.querySelectorAll('th[data-c]')].map((h) => h.textContent.trim()), document.querySelector('footer').textContent]).toEqual([['Type', 'Nullable'], expect.stringMatching(/1 hidden column/)]);
   await fireEvent.click(screen.getByRole('option', { name: /^BETA/ })), await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ })); // revisao 15/12
   await waitFor(() => expect(screen.getByRole('region', { name: 'Schema of ALPHA' }).querySelectorAll('th[data-c]')).toHaveLength(3)); // ida e volta: todas
-  // cubic 15/12: Colunas... do menu do Schema mostra e muda as colunas do Schema; o F5 as mantem, como as da aba Dados
+  // 15/12: Colunas... do menu do Schema mostra e muda as colunas do Schema; o F5 as mantem, como as da aba Dados
   const schemaHeads = () => [...screen.getByRole('region', { name: 'Schema of ALPHA' }).querySelectorAll('th[data-c]')].map((h) => h.textContent.trim());
   await fireEvent.contextMenu(screen.getByRole('region', { name: 'Schema of ALPHA' }).querySelector('th[data-c]')), await fireEvent.click(screen.getByRole('menuitem', { name: 'Columns' }));
   const cols = within(dialog('columns')).getByRole('group', { name: 'Visible columns' });
@@ -1969,7 +1969,7 @@ test('the Advanced Search cell menu copies the rows found and exports the report
   await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   const grid = await screen.findByRole('region', { name: 'Rows of ALPHA' });
-  // cubic 15/12: o menu do cabecalho tambem aqui; a oculta so sai da grade (copiar os achados leva todas)
+  // 15/12: o menu do cabecalho tambem aqui; a oculta so sai da grade (copiar os achados leva todas)
   const termHeads = () => [...grid.querySelectorAll('th[data-c]')].map((h) => h.textContent.trim());
   const [first, ...rest] = termHeads();
   await fireEvent.contextMenu(grid.querySelector('th[data-c]')), await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
@@ -2191,7 +2191,7 @@ test('Fit to window loads the rows that fit and follows the grid height; the def
   expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.rows', value: '500' }]);
 });
 
-// revisao das correcoes do cubic (16/12): um resize durante a carga de outra tabela mede essa tabela quando ela chega
+// revisao das correcoes (16/12): um resize durante a carga de outra tabela mede essa tabela quando ela chega
 // (o Ajustar pula a tabela da tela enquanto outra carrega), como o Go
 test('Fit to window measures a table that arrives after a resize during its load', async () => {
   const ids = Array.from({ length: 250 }, (_, i) => i + 1);

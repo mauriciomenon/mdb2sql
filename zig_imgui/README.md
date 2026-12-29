@@ -9,7 +9,6 @@ The file you open is never changed. An Access file is read once, without Microso
 ship with the program**, and converted into a SQLite file; the program then reads that SQLite file. SQLite and DuckDB
 files are attached read-only.
 
-Technical notes (tests, performance, changes, build, code layout): [docs/TECHNICAL.md](docs/TECHNICAL.md).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
@@ -46,7 +45,7 @@ files). Nothing else is needed to open Access files.
 - Access files (`.accdb`, `.mdb`), in this order:
   1. on Windows, the **Microsoft Access ODBC driver** "Microsoft Access Driver (*.mdb, *.accdb)", 64-bit, when it is
      installed (64-bit Office or the free "Microsoft Access Database Engine 2016 Redistributable"). Optional and
-     faster (see [docs/TECHNICAL.md](docs/TECHNICAL.md) for benchmarks);
+     faster;
   2. otherwise the **mdbtools** that ship with the program (no installation, no driver, nothing from the computer);
   3. if neither is available (the `mdbtools` folder was deleted), a message says so.
 

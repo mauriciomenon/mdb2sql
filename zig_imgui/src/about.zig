@@ -258,7 +258,7 @@ test "F5 keeps the open table, its search, value filters, hidden columns and the
     try expectOrder("if (keep) |*k| {", &.{"if (app.selected) |i| if (std.ascii.eqlIgnoreCase(app.db.table_names[i], k.table)) {"});
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "if (app.converted != null) app.closeFile();") == null);
     try expectOrder("if (worker.keptPrevious(&out, &app.db)) {", &.{ "} else {", "app.dropConverted();", "app.converted = .{ .tmp = out.converted" });
-    // 1.5.2 (cubic): so espacos na caixa nao e termo (a aba ficava vazia); o nome da tabela guardado inteiro (o de mais
+    // 1.5.2: so espacos na caixa nao e termo (a aba ficava vazia); o nome da tabela guardado inteiro (o de mais
     // de 256 bytes abria a 1a tabela); em Todas com termo a pagina recarregada fica com a pesquisa que a tabela ja tinha;
     // F5 e Fechar param a pesquisa em todas as tabelas em vez de esperar por ela
     try expectOrder("pub fn listsAll(", &.{"return dbm.screen.searchStep(app.scope, zstr(&app.search)) == .all_tables;"});
@@ -462,7 +462,7 @@ test "menus of item 28: the fixed Export list, Edit, View and Settings in the br
     // cada pushMenuBox (2 variaveis) desfeito pelo popMenuBox: uma conta errada e assert do ImGui
     try std.testing.expectEqual(std.mem.count(u8, ui_src, "widgets.pushMenuBox();") + 1, std.mem.count(u8, ui_src, "popMenuBox();"));
     // a largura e a da linha, nao as colunas do ImGui (1.5.3: a caixa do Arquivo tinha 310 px e a do Tauri 250); a janela
-    // e pega antes do BeginMenu (com o submenu aberto ele e a janela atual; cubic 4906793657)
+    // e pega antes do BeginMenu (com o submenu aberto ele e a janela atual)
     try expectOrder("fn menuEntry(", &.{ "const win = shim_current_window();", "const max_x = shim_window_max_x(win);", "ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0);", "ig.igBeginMenu(label, enabled) else ig.igMenuItem_Bool(label, null, false, enabled)", "shim_set_window_max_x(win, @max(max_x, row_end));", "ig.ImDrawList_AddTriangleFilled(", "ig.ImDrawList_AddCircleFilled(", "ig.igRenderCheckMark(" });
     // 1.5.3: a divisoria do Tauri (margin: 4px 0, na largura do realce), nao o igSeparator (5 + 5 px, a 18 px da borda)
     try expectOrder("pub fn menuSeparator(", &.{ "p.y - half + px(menu_sep_gap)", "p.x - px(menu_inset)", "y + 1 + px(menu_sep_gap) + half" });
@@ -470,7 +470,7 @@ test "menus of item 28: the fixed Export list, Edit, View and Settings in the br
 }
 
 // 1.5.3: os menus de clique direito e o Exportar da Pesquisa Avancada com a caixa e os itens de 29 px dos da barra, como
-// os do Rust (cubic 4906793669); o ✓ da lista de colunas na coluna da marca
+// os do Rust; o ✓ da lista de colunas na coluna da marca
 test "Z context menus: the box and the 29 px items of the menu bar" {
     // 1.5.3: a largura minima da caixa do Tauri de cada um (Menu.svelte .dropdown, Grid.svelte .menu, App.svelte .context)
     inline for (.{
@@ -485,7 +485,7 @@ test "Z context menus: the box and the 29 px items of the menu bar" {
         try std.testing.expect(std.mem.indexOf(u8, ui_src[at .. at + 400], "widgets.pushMenuItems(false, widgets." ++ menu[1] ++ ");") != null);
     }
     try expectOrder("igBeginPopup(\"##header\"", &.{ "widgets.menu_marks = true;", "widgets.menuItem(name.ptr, null, on," });
-    // a linha do modo quebrada na janela estreita entra na altura fixa (cubic 4906793654): a aba nao rola
+    // a linha do modo quebrada na janela estreita entra na altura fixa: a aba nao rola
     try expectOrder("fn drawTerms(", &.{ "\"terms_lines\"", "const mode_h = @max(frame,", "+ (mode_h - frame);", "\"##terms\"", "textSlice(mode);" });
     // dono 13/12: antes de pesquisar a lista e a grade aparecem vazias, com a moldura, como as outras duas caixas (as 4)
     try expectOrder("pub fn drawTermsResult(", &.{"if (app.terms_res) |*x| x else return emptyResult(app);"}); // 1.5.4: app mede Ajustar a janela
@@ -708,7 +708,7 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try expectOrder("pub fn clearTerms(", &.{"app.terms_sel = .{};"});
     try expectOrder("pub fn clearResult(", &.{"app.result_sel = .{};"});
     // o F5 da mesma tabela mantem as larguras da aba Dados (decisao D3), como no Go e no Rust (revisao 15/12)
-    // e as do Schema com as ocultas dele; uma medida pendente continua; outro idioma as zera, como nas outras 3 (cubic 15/12)
+    // e as do Schema com as ocultas dele; uma medida pendente continua; outro idioma as zera, como nas outras 3 (15/12)
     try expectOrder("app.takeTable(&out, if (keep != null)", &.{ "std.ascii.eqlIgnoreCase(app.db.table_names[i], k.table)) {", "app.data_sel.fresh = k.data_fresh;", "app.schema_sel.fresh = k.schema_fresh;", "app.schema_sel.hidden = k.schema_hidden;" });
     try expectOrder("pub fn keepView(", &.{ ".schema_hidden = app.schema_sel.hidden", ".data_fresh = app.data_sel.fresh", ".schema_fresh = app.schema_sel.fresh" });
     try expectOrder("if (app.want_lang) |l| {", &.{ "if (l != i18n.lang) {", "app.schema_sel = .{};", "k.schema_hidden = .empty;", "k.schema_fresh = true;", "i18n.lang = l;" });
@@ -942,7 +942,7 @@ test "Z F39 F41: filter hint and Access converted status, as the Go catalog" {
 // pergunta de sair com o Access convertido nao salvo: a caixa de 580 px com o texto em 538 (1 linha em en/es, dono 13/12)
 test "Z exit question: 580 px box, text breaks at 538, height by content" {
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "pub const exit_box_w: f32 = 580;") != null and std.mem.indexOf(u8, ui_src, "pub const exit_text_w: f32 = 538;") != null);
-    // janela estreita: a caixa a 16 px das bordas e o texto quebra antes (cubic 4906793605)
+    // janela estreita: a caixa a 16 px das bordas e o texto quebra antes
     try expectOrder("pub fn drawExit(", &.{ "const box_w = @min(px(exit_box_w), ig.igGetMainViewport().*.Size.x - 2 * px(16));", "ig.igSetNextWindowSize(.{ .x = box_w, .y = 0 }, ig.ImGuiCond_Always);", "widgets.beginDialog(title, &open, 0)", "ig.igPushTextWrapPos(@min(px(20 + exit_text_w), box_w - px(22)));", "ig.igPopTextWrapPos();", "widgets.buttonGap();", "sizedButton(back_l, bw, false)" });
     try lacks(try between("pub fn drawExit(", "\n}\n"), &.{ "AlwaysAutoResize", "igGetFontSize() * 30" });
     // dono 16/12 16h30: as duas perguntas ao sair com a faixa de titulo, como toda caixa (o "sem faixa" das 15h saiu); a

@@ -44,9 +44,7 @@ Details: [README-BUILD.txt](README-BUILD.txt) and the README-BUILD.txt of each f
 ## Other folders
 
 - `docs/` - machine setup guides: [SetupWindows11.md](docs/SetupWindows11.md) (short, per stack),
-  [SetupWindows.md](docs/SetupWindows.md) (full Windows 11 install), [SetupDebian.md](docs/SetupDebian.md); the
-  Advanced Search internals of the four versions, [TECNICO_PESQUISA_AVANCADA.md](docs/TECNICO_PESQUISA_AVANCADA.md);
-  the test removals the owner approved, [approved-test-removals.md](docs/development/approved-test-removals.md).
+  [SetupWindows.md](docs/SetupWindows.md) (full Windows 11 install), [SetupDebian.md](docs/SetupDebian.md).
 - `scripts/` - Bash + mdbtools + DuckDB CLI converters from `.accdb` to `.duckdb`:
   `convert_latest_mdb.sh [folder]` converts the newest `.accdb` of the folder (default `data/importacao/`)
   to `data/<name>.duckdb`; `convert_sample_tables.sh [folder]` converts three sample tables to

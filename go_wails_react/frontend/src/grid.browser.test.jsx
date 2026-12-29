@@ -40,7 +40,7 @@ it('fills the place of the grid at any height, with and without the horizontal s
       expect(box.clientHeight).toBeGreaterThan(height > 380 ? head + 3 * row : head - 0.6);
       expect([width, box.scrollWidth > box.clientWidth]).toEqual([width, width === 620]); // the bar only at 620 px
     });
-    // every frame, not the 1st and the 9th: a 2-frame swing comes back to the same value (cubic 4906793638)
+    // every frame, not the 1st and the 9th: a 2-frame swing comes back to the same value
     const seen = [box.getBoundingClientRect().height]; for (let i = 0; i < 8; i++) { await new Promise(requestAnimationFrame); seen.push(box.getBoundingClientRect().height); }
     expect([width, height, [...new Set(seen)], under()]).toEqual([width, height, [seen[0]], 4]); // owner 09/12: it flickered
   }
@@ -106,7 +106,7 @@ it.each([[1280, 'ALPHA'], [720, 'LONG_'.repeat(14)]])('measures the Data bar, th
   expect([foot, text, $('.field'), $('.statusbar'), $('.status')].map((e) => css(e, 'userSelect')[0])).not.toContain('none'); // F32
   const border = () => [cols, search, rows, $('.sidebar input')].map((e) => css(e, 'borderTopColor')[0]);
   const colors = () => [css(tabs, 'borderBottomColor'), ...[...tabs.querySelectorAll('button')].map((b) => css(b, 'color', 'borderBottomColor', 'backgroundColor'))];
-  const tab = tabs.querySelector('[aria-selected="true"]'); tab.focus(); // cubic 4906793769: o blur da janela nao muda estilo nenhum; o da aba muda
+  const tab = tabs.querySelector('[aria-selected="true"]'); tab.focus(); // o blur da janela nao muda estilo nenhum; o da aba muda
   const [lit, focused] = [border(), colors()]; window.dispatchEvent(new Event('blur')); tab.blur(); // F36, F62
   document.documentElement.dataset.theme = 'dark'; const dark = border(); document.documentElement.dataset.theme = 'light';
   expect([lit, dark, colors()]).toEqual([Array(4).fill('rgb(134, 144, 160)'), Array(4).fill('rgb(103, 112, 128)'), focused]);

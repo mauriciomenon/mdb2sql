@@ -252,7 +252,7 @@ pub fn drawProgress(app: *App) void {
     }
     defer widgets.endDialog();
     if (capture_on) geo.geoBegin();
-    // a foto e "<passo>_<este nome>_<idioma>": o Salvar com outro nome, senao sobrescreve a da pesquisa (cubic, PR 35)
+    // a foto e "<passo>_<este nome>_<idioma>": o Salvar com outro nome, senao sobrescreve a da pesquisa (PR 35)
     defer if (capture_on) geo.geoEnd(if (kind == .terms) "progress" else "save_progress");
     if (!running) return ig.igCloseCurrentPopup();
     const done = app.slot.progress.done.load(.monotonic);
@@ -594,7 +594,7 @@ pub fn drawExit(app: *App) void {
         if (want and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
         var open = true;
         // dono 13/12: a caixa das perguntas com 580 px (o texto quebra em 538) nas 4, a altura pelo conteudo (0); numa
-        // janela estreita, 16 px de folga de cada lado (como a pergunta de exportar; cubic 4906793605 no Tauri)
+        // janela estreita, 16 px de folga de cada lado (como a pergunta de exportar; no Tauri)
         const box_w = @min(px(exit_box_w), ig.igGetMainViewport().*.Size.x - 2 * px(16));
         ig.igSetNextWindowSize(.{ .x = box_w, .y = 0 }, ig.ImGuiCond_Always);
         // dono 16/12 16h30: com a faixa de titulo, como toda caixa (o "sem faixa" das 15h saiu); a do Access nao salvo

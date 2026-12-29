@@ -134,7 +134,7 @@ export function useTermGrid(app: AppCtx) {
         fail(err);
         const back = shown.current.res === termsRes ? shown.current : { res: termsRes, table: '', key: {} };
         // the same table failed: back to the rows of the grid on screen, so Fit to window at this height asks again
-        // (cubic, PR 35)
+        // (PR 35)
         if (back.table === termsTable) {
           asked.current = a;
           return;
@@ -164,7 +164,7 @@ export function TermsTab({ app }: { app: AppCtx }) {
   // owner 17/12 ("more examples, if they fit"): the third example of a mode only when it fits whole in the box (at 720 px
   // it showed cut): .short hides it while the chosen frame passes the bottom of the box (as Rust fitRules); jsdom measures 0.
   // Measured again when the box can change height, as the Rows fit of DataTab.tsx: the window, the Log, the dividers, the
-  // table list width (a narrow tab wraps the label line and the mode line, so the box gets shorter; cubic, PR 36)
+  // table list width (a narrow tab wraps the label line and the mode line, so the box gets shorter; PR 36)
   const rulesRef = useRef<HTMLDivElement>(null);
   const emptyBox = !termsText;
   const { logOpen, logHeight, navWidth } = app;

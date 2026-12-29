@@ -185,7 +185,7 @@ pub fn apply(app: *App, result: worker.Out) void {
                         // sem diferenciar maiusculas, como o worker escolhe a tabela (PR 32)
                         if (app.selected) |i| if (std.ascii.eqlIgnoreCase(app.db.table_names[i], k.table)) {
                             // a mesma tabela no F5: as larguras ficam (decisao D3), como no Go e no Rust, e as do Schema com
-                            // as ocultas dele (cubic 15/12, as 4); uma medida ainda pendente continua pendente (revisao)
+                            // as ocultas dele (15/12, as 4); uma medida ainda pendente continua pendente (revisao)
                             app.data_sel.fresh = k.data_fresh;
                             app.schema_sel.fresh = k.schema_fresh;
                             app.schema_sel.hidden = k.schema_hidden;
@@ -388,7 +388,7 @@ pub fn takeTable(app: *App, out: *worker.Out, search: []const u8) void {
     app.data = out.data;
     app.shown_offset = 0; // a 1a pagina da tabela que chegou
     // e a pedida: o F5 (a mesma tabela) volta para a pagina 1, como o Python; sem isto a recarga seguinte (ordem, filtro)
-    // pedia a pagina de antes do F5 (page) ou a linha de ◀ ▶ (page_at; cubic 4961857327 no PR 36)
+    // pedia a pagina de antes do F5 (page) ou a linha de ◀ ▶ (page_at; PR 36)
     app.page = 0;
     app.page_at = null;
     app.shown_only = false;

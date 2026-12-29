@@ -259,7 +259,7 @@ pub fn rowsFor(limit: u32, fit: u32) u32 {
     return if (fit > 0) fit else dbm.query.default_limit;
 }
 
-// !T: A failed reload of the table on screen (review 16/12, OC-2; cubic 4950205935): Rows goes back to the choice of the
+// !T: A failed reload of the table on screen (review 16/12, OC-2): Rows goes back to the choice of the
 // rows on screen (`shown_limit`, kept when they arrived) and the page is the one of their first row with the rows the
 // next request asks for; the new limit with the page of the old rows skipped rows (or repeated them).
 pub const Restored = struct { limit: u32, page: u64 };

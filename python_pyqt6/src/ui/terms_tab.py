@@ -894,7 +894,7 @@ class TermsTab:
         if request_id == self._terms_request:
             self.terms_loading = ""
             self._update_export_actions()
-            self.terms_rows = 0  # as linhas pedidas nao vieram: o proximo Ajustar a janela tenta de novo (cubic, PR 35)
+            self.terms_rows = 0  # as linhas pedidas nao vieram: o proximo Ajustar a janela tenta de novo (PR 35)
             self.terms_info.clear()  # sai o "Carregando" da grade que nao veio
             self._set_message(self.status_label, tr("status.error", message=message), error=True)
             # a lista volta para a tabela da grade (sem carregar; outro Linhas fica com a grade dela) e o clique na que

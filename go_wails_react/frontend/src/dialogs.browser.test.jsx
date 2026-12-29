@@ -444,7 +444,7 @@ describe('dialog layout in Edge', () => {
     fireEvent.click(await screen.findByRole('button', { name: t('hits.item', 'RANGER_SOACCU', 1) }));
     const back = await screen.findByRole('button', { name: t('search.back') });
     const [b, s, icon] = [back, search, back.querySelector('svg')].map((e) => e.getBoundingClientRect());
-    // the arrow (the svg) on the same pixel; the click area 18 x 18 px (cubic PR 35: it was the 10 px arrow)
+    // the arrow (the svg) on the same pixel; the click area 18 x 18 px (PR 35: it was the 10 px arrow)
     expect([Math.round(s.right - icon.right), Math.round(b.top + b.height / 2 - (s.top + s.height / 2)), Math.round(icon.width), [Math.round(b.width), Math.round(b.height)], getComputedStyle(back).color]).toEqual([22, 0, 10, [18, 18], 'rgb(93, 103, 120)']);
     fireEvent.click(back);
     expect(await screen.findByRole('button', { name: t('hits.item', 'RANGER_SOACCU', 1) })).toBeTruthy();
@@ -480,7 +480,7 @@ describe('dialog layout in Edge', () => {
   });
 
   // 1.5.3: the found list keeps 220 px with tables found, with none and in a 720 px window, as Python, Rust and Zig (it was
-  // the width of the names up to 35%: 144 px at 720, collapsed with no table found; cubic 4907307733)
+  // the width of the names up to 35%: 144 px at 720, collapsed with no table found)
   it('keeps the found list of the Advanced Search 220 px wide with and without tables found', async () => {
     const t = (key, ...args) => translate('en', key, ...args);
     const found = { terms: ['A'], repeated: 0, hits: [{ term: 'A', table: 'RANGER_SOACCU', rows: 1 }], tables: [{ table: 'RANGER_SOACCU', rows: 1 }], notFound: [] };
@@ -582,7 +582,7 @@ describe('dialog layout in Edge', () => {
     await page.viewport(1280, 800);
   });
 
-  // 1.5.3 (cubic, PR 34): the status bar menu measured inside the window like the other context menus (it kept a fixed
+  // 1.5.3 (PR 34): the status bar menu measured inside the window like the other context menus (it kept a fixed
   // 220 px margin, wider than its 150 px box, and opened far from a click near the right edge)
   it('opens the status bar menu above a click near the right edge, 4 px from that edge', async () => {
     const t = (key, ...args) => translate('en', key, ...args);
@@ -605,7 +605,7 @@ describe('dialog layout in Edge', () => {
     expect([['Current table', 'All tables', 'Rows', 'Columns', 'Next page', 'Show the log'].filter((n) => !seen.includes(n)), rings]).toEqual([[], new Set([1])]);
   });
 
-  // cubic 4906793605 (PR 32, Tauri): the window has no minimum size; the 580 px exit question stays inside a 560 px one
+  // PR 32, Tauri: the window has no minimum size; the 580 px exit question stays inside a 560 px one
   it('keeps the exit question inside a narrow window', async () => {
     const t = (key, ...args) => translate('en', key, ...args);
     await page.viewport(560, 800);
@@ -655,7 +655,7 @@ describe('dialog layout in Edge', () => {
     delete window.runtime;
     const width = Math.round(box.getBoundingClientRect().width);
     expect([sizes.size, width >= 502 && width <= 682]).toEqual([1, true]);
-    expect(widestText(['iiiiiiii', 'MMMM'])).toBe('MMMM'); // in pixels, not letters (cubic, PR 36)
+    expect(widestText(['iiiiiiii', 'MMMM'])).toBe('MMMM'); // in pixels, not letters (PR 36)
   });
 
   // owner 17/12 ("tudo pelo Rust"; rows 5, 13, 15, 16 and 24 of the differences), the numbers of Rust in Edge on these pages

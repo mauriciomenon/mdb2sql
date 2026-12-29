@@ -15,7 +15,7 @@ export function useSql(app: WithSettings) {
   const { limit, setErrorText, setLogLines, setQuerying, setResult, setResultSql, setSel, sql, sqlReq, t, tn } = app;
   const { addLog, setError, setSqlError } = app;
   async function runSql(rowLimit = limit) {
-    // no file open (Close, then Rows changed on the SQL tab): nothing to run, as Run disabled (cubic, PR 35)
+    // no file open (Close, then Rows changed on the SQL tab): nothing to run, as Run disabled (PR 35)
     if (!sql.trim() || !app.dbName) return;
     setError('');
     setSel(null);

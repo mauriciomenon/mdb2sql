@@ -429,7 +429,7 @@ fn menuEntry(label: [*:0]const u8, shortcut: ?[*:0]const u8, kind: u2, enabled: 
     const end = ig.igFindRenderedTextEnd(label, null);
     // a largura da linha (texto, vao e atalho ou seta) e a do menu do Tauri: a caixa e a da maior linha. O item do
     // ImGui pede a soma das colunas dele, que sai. A janela e pega antes do BeginMenu: com o submenu aberto ele ja e a
-    // janela atual (cubic 4906793657)
+    // janela atual
     const tail: f32 = if (shortcut) |s| ig.igCalcTextSize(s, null, false, -1).x else if (sub) px(12.05) else 0;
     const row_end = x + ig.igCalcTextSize(label, end, false, -1).x + if (tail > 0) px(menu_gap) + tail else 0;
     const win = shim_current_window();

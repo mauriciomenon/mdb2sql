@@ -36,7 +36,7 @@ export default defineConfig({
     outDir,
   },
 
-  // a tela montada de verdade (revisao do agy 30/11): os *.spec.js no jsdom (os *.test.js sao do node --test); o layout
+  // a tela montada de verdade (revisao 30/11): os *.spec.js no jsdom (os *.test.js sao do node --test); o layout
   // das caixas (*.browser.spec.js) no Edge do sistema, sem janela e sem baixar navegador (so de desenvolvimento, 01/12)
   test: {
     projects: [

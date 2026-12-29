@@ -326,7 +326,7 @@ class Exporting:
             if done is not None:
                 done()
 
-        # o item mais largo: o nome de tabela mais longo ou, so na exportacao por linhas, o maior total delas (cubic no PR 36:
+        # o item mais largo: o nome de tabela mais longo ou, so na exportacao por linhas, o maior total delas (PR 36:
         # a exportacao por tabelas nunca mostra "N linhas")
         longest = widest_text([*self.table_names(), *([counted("export.rows", ROWS_WIDEST)] if unit == "rows" else [])])
         self._start_job(tr(title), tr(running, name=out.name), run, finished, tr("export.cancelled", name=out.name),

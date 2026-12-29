@@ -21,7 +21,7 @@ New:
 - Repository: added the native C++ + Qt 6 stack (`cpp_qt6`, released separately as `cpp_qt6-v0.3.0`).
 
 Changes:
-- Build scripts and documentation: added build cache and clean policy (`docs/BUILD_CACHE.md`), optional `sccache`
+- Build scripts and documentation: optional `sccache`
   and `lld-link` acceleration for Rust, and Go `-short` test support.
 - Documentation and test fixtures: sanitized public READMEs, technical notes and sample test fixtures.
 
@@ -510,4 +510,4 @@ Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelt
   and dates.
 - The settings are saved in a file in every version (the Rust version moves the old WebView values there once).
 
-Older versions (1.3.0 and before): [docs/TECHNICAL.md](docs/TECHNICAL.md).
+Older versions (1.3.0 and before): the release notes in the root of the repository.

@@ -7,7 +7,6 @@ tables, shows data and schema, searches the whole table, runs SQL, and exports t
 DuckDB or Excel, or one table / one query result to CSV or Excel. It never changes the file it opens.
 Portuguese (Brazil) (default), English and Spanish.
 
-Technical notes (tests, performance, changes, build, code layout): [docs/TECHNICAL.md](docs/TECHNICAL.md).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download

@@ -106,7 +106,7 @@ export function attachData(s) {
         s.selectedTable = back.table;
         Object.assign(s, { filters: back.filters, offset: back.offset, dataSort: back.dataSort, limit: back.limit });
         dataRows = back.rows;
-        // a grade da Pesquisa Avancada que o outro Linhas recarregou volta para este (a carga dela fica velha; cubic 4950205979)
+        // a grade da Pesquisa Avancada que o outro Linhas recarregou volta para este (a carga dela fica velha)
         if (otherRows && s.termsTable) s.openTermsTable(s.termsTable);
         // com a lista de Todas as tabelas na tela a caixa e da lista e fica (R4-2, como o Zig); em Tabela atual volta para a
         // pesquisa das linhas da tela, sem a digitacao agendada antes da falha (OC-6)
@@ -291,7 +291,7 @@ export function attachData(s) {
     return () => (clearTimeout(fitTimer), removeEventListener('resize', fitLater), removeEventListener('pointerup', fitLater));
   });
   $effect(() => {
-    // o texto dos filtros, nao so quantos: outro valor no chip da mesma coluna pode quebrar a linha de outro jeito (cubic PR 35)
+    // o texto dos filtros, nao so quantos: outro valor no chip da mesma coluna pode quebrar a linha de outro jeito (PR 35)
     // columnsOf: a tabela que chega depois de um resize durante a carga dela e medida entao (pi, revisao das correcoes)
     void [s.tab, s.logOpen, JSON.stringify(s.filters), termsShare.join(), s.columnsOf];
     if (s.limit === FIT_ROWS) fitLater();

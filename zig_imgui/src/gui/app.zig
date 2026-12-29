@@ -324,7 +324,7 @@ pub const App = struct {
         sort_name: []const u8 = "", // do gpa: a ordem pelo nome da coluna, que pode mudar de lugar no disco (PR 32)
         sort_desc: bool = false,
         // as ocultas do Schema (as 3 colunas fixas, pela posicao): ficam no F5 com as larguras dele, como as da aba
-        // Dados (cubic 15/12, as 4)
+        // Dados (15/12, as 4)
         schema_hidden: @FieldType(GridSel, "hidden") = .empty,
         // a medida pendente de cada grade (outra tabela ou idioma sem a grade desenhada ainda): o F5 a mantem
         data_fresh: bool = false,

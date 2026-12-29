@@ -76,7 +76,7 @@ pub fn drawTerms(app: *App) void {
     const two_rows = ig.igGetContentRegionAvail().x < 4 * bw + 3 * gap; // janela estreita: as acoes em 2 linhas
     const rows: f32 = if (two_rows) 2 else 1;
     // "N linhas de entrada · Exato · Todas as tabelas" (1.5.0: o modo em uso): na janela estreita quebra e a
-    // linha cresce (cubic 4906793654: contada como 1, a aba rolava)
+    // linha cresce (contada como 1, a aba rolava)
     var lb: [64]u8 = undefined;
     var mb: [200]u8 = undefined;
     const mode = i18n.fmt(&mb, "terms_mode", .{
@@ -140,7 +140,7 @@ pub fn drawTerms(app: *App) void {
     ig.igSameLine(0, -1);
     if (sizedButton(tr("btn_save"), bw, true)) app.want_export = .terms_xlsx;
     ig.igEndDisabled();
-    widgets.pushMenuBox(); // o menu do Tauri, como o Exportar da barra (app.zig; cubic 4906793669)
+    widgets.pushMenuBox(); // o menu do Tauri, como o Exportar da barra (app.zig)
     widgets.pushPanelBorder();
     const save_open = ig.igBeginPopup("##terms_save", 0);
     widgets.popMenuBox();

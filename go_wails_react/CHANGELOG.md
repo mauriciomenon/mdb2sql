@@ -21,7 +21,7 @@ New:
 - Repository: added the native C++ + Qt 6 stack (`cpp_qt6`, released separately as `cpp_qt6-v0.3.0`).
 
 Changes:
-- Build scripts and documentation: added build cache and clean policy (`docs/BUILD_CACHE.md`), optional `sccache`
+- Build scripts and documentation: optional `sccache`
   and `lld-link` acceleration for Rust, and Go `-short` test support.
 - Documentation and test fixtures: sanitized public READMEs, technical notes and sample test fixtures.
 

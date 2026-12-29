@@ -319,7 +319,7 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       await userEvent.unhover(document.querySelector('.terms-how'));
       const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), box.top >= head.bottom, rule.left > box.left && rule.top > box.top, hit, tab.scrollWidth - tab.clientWidth, muted, boxed, side, hovered];
       // dono 17/12 ("se couber"): o terceiro exemplo escondido numa caixa de 80 px e mostrado numa de 140, nunca cortado;
-      // a altura nao muda os modos lado a lado (cubic PR 36: o .short da medida anterior entrava na medida do .one)
+      // a altura nao muda os modos lado a lado (PR 36: o .short da medida anterior entrava na medida do .one)
       const tbox = document.querySelector('.terms-box'), fits = [];
       for (const h of [80, 140]) {
         tbox.style.cssText = `flex: none; height: ${h}px`;
@@ -359,7 +359,7 @@ test('the way back to the All tables list sits inside the search box, left of it
   await until(() => document.querySelector('.search-back'));
   const back = document.querySelector('.search-back');
   const [b, s, icon] = [back, search, back.querySelector('svg')].map((el) => el.getBoundingClientRect());
-  // a seta (o svg) no mesmo pixel; a area do clique 18 x 18 px (cubic PR 35: era a seta de 10 px)
+  // a seta (o svg) no mesmo pixel; a area do clique 18 x 18 px (PR 35: era a seta de 10 px)
   const shape = [Math.round(s.right - icon.right), Math.round(b.top + b.height / 2 - (s.top + s.height / 2)), Math.round(icon.width), [Math.round(b.width), Math.round(b.height)], getComputedStyle(back).color];
   back.click();
   await until(() => document.querySelector('.found button'));
@@ -392,7 +392,7 @@ test('the table list fits the longest name, 262 px to 35% of the window, also af
   await openApp('en'); // um nome curto: o minimo
   expect(list()).toBe(262);
   close();
-  // cubic 14/12: um nome entre os dois: a largura dele, nem o minimo nem os 35%
+  // 14/12: um nome entre os dois: a largura dele, nem o minimo nem os 35%
   await openApp('en', { load_database: ({ dbPath }) => ({ ...long(dbPath), tables: ['ALPHA', `RANGER_${'X'.repeat(30)}`] }) });
   expect(list() > 262 && list() < 448).toBe(true);
 });
@@ -454,7 +454,7 @@ test('every other dialog keeps 20 px from its borders and same-size buttons in a
   expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, []])));
 });
 
-// cubic 4906793605 (PR 32): o Tauri nao tem tamanho minimo de janela; a pergunta de sair (580 px) cabe numa de 560
+// PR 32: o Tauri nao tem tamanho minimo de janela; a pergunta de sair (580 px) cabe numa de 560
 test('the exit question stays inside a narrow window', async () => {
   await page.viewport(560, 800);
   await openApp('en', { startup_path: () => 'C:\\db\\x.accdb', load_database: ({ dbPath }) => ({ tables: ['ALPHA'], path: dbPath, file: dbPath, source: 'Access ODBC', converted: true, beside: null }) });
@@ -681,5 +681,5 @@ test('the progress box of a search keeps one size through the table names', asyn
   }
   const width = open('progress').getBoundingClientRect().width;
   expect([sizes.size, width >= 502 && width <= 682]).toEqual([1, true]);
-  expect(widestText(['iiiiiiii', 'MMMM'])).toBe('MMMM'); // em pixels, nao em letras (cubic no PR 36)
+  expect(widestText(['iiiiiiii', 'MMMM'])).toBe('MMMM'); // em pixels, nao em letras (PR 36)
 });

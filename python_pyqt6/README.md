@@ -5,7 +5,6 @@ Desktop program that opens Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite
 SQLite, DuckDB or Excel (one sheet per table), or the current table / SQL result to CSV or Excel.
 Access files open without Microsoft Access, drivers or anything else installed. Version 1.5.9.
 
-Technical notes (tests, performance, changes, build, code layout): [docs/TECHNICAL.md](docs/TECHNICAL.md).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download

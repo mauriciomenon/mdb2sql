@@ -229,7 +229,7 @@ def test_select_sort_search_and_copy(qtbot, window: MainWindow) -> None:
         return [view.style().pixelMetric(m, None, view) for m in (QStyle.PixelMetric.PM_FocusFrameHMargin,
                                                                   QStyle.PixelMetric.PM_HeaderMargin)]
     grid, header = margins(window.data_table), margins(window.schema_table)
-    # item 20 (agy 07/12): o cabecalho anda pelo padding do QSS, nao pelo PM_HeaderMargin (que so alargava a secao)
+    # item 20 (07/12): o cabecalho anda pelo padding do QSS, nao pelo PM_HeaderMargin (que so alargava a secao)
     assert [b - a for a, b in zip(grid, header)] == [6, 0]
 
     # numeros ordenam como numeros (10 > 2), nao como texto
@@ -1066,7 +1066,7 @@ def test_settings_preferences_save_the_defaults_and_apply_them(qtbot, window: Ma
     assert window.terms_scope_actions["table"].isChecked() and window.terms_ignore["ignore_blank"] is False
     assert window.show_null_action.isChecked() and settings.value("show_null", type=bool)
     assert window.terms_defaults()["scope"] == "table"
-    assert window.terms_model.null_text == "NULL"  # Exibir NULL chega a grade da Pesquisa Avancada (agy 29/11)
+    assert window.terms_model.null_text == "NULL"  # Exibir NULL chega a grade da Pesquisa Avancada (29/11)
 
 
 def test_open_starts_in_the_default_folder_of_the_preferences(qtbot, window: MainWindow, tmp_path, monkeypatch) -> None:
@@ -1223,7 +1223,7 @@ def test_no_font_engine_of_its_own_on_any_system() -> None:
     # saiu): o main.py so escolhe a plataforma no Linux (X11 ou Wayland), nunca o fontengine
     main = Path(__file__).parents[1].joinpath("src/main.py").read_text("utf-8")
     # todo o fonte (revisao PR 36: so main.py e theme.py deixavam passar outro modulo), o mecanismo e a dica de letra do Qt
-    src = Path(__file__).parents[1].joinpath("src")  # pelo caminho: o nome so juntava os 3 __init__.py num (cubic, PR 36)
+    src = Path(__file__).parents[1].joinpath("src")  # pelo caminho: o nome so juntava os 3 __init__.py num (PR 36)
     sources = {str(p.relative_to(src)): p.read_text("utf-8") for p in src.rglob("*.py")}
     assert not [n for n, s in sources.items() if "fontengine" in s or "QT_QPA_FONTDIR" in s or "setHintingPreference" in s]  # os nomes
     assert main.count('os.environ["QT_QPA_PLATFORM"]') == 1 and "setdefault(\"QT_QPA_PLATFORM\"" not in main
@@ -2430,10 +2430,10 @@ def test_column_headers_and_table_names_are_not_cut(qtbot, tmp_path: Path) -> No
 
 
 def test_tables_panel_fits_the_name_and_the_rows_column(qtbot, tmp_path: Path, real_font) -> None:
-    # cubic 4906793615 (PR 32): o painel somava 12 px de margens, mas tem SIDE + 6 (sidebar.py:67): faltavam 6 px
+    # PR 32: o painel somava 12 px de margens, mas tem SIDE + 6 (sidebar.py:67): faltavam 6 px
     import duckdb
     from ui.sidebar import tables_drag_width, tables_list_width as fit
-    assert [tables_drag_width(w, win) for w, win in ((100, 944), (600, 944), (300, 400))] == [160, 472, 262]  # cubic 14/12
+    assert [tables_drag_width(w, win) for w, win in ((100, 944), (600, 944), (300, 400))] == [160, 472, 262]  # 14/12
     db_file = tmp_path / "many.duckdb"
     with duckdb.connect(str(db_file)) as conn:  # 60 tabelas: a lista tem barra de rolagem vertical
         for i in range(60):
@@ -2485,7 +2485,7 @@ def test_the_table_list_gives_the_rest_to_the_name_as_go_rust_and_zig(qtbot, win
 
 
 def test_results_of_the_previous_database_are_dropped(qtbot, window: MainWindow, people_db: Path, monkeypatch) -> None:
-    # auditoria externa item 3: consulta pendente do banco A nao pode aparecer depois de abrir o banco B
+    # auditoria item 3: consulta pendente do banco A nao pode aparecer depois de abrir o banco B
     import duckdb
 
     from backend.database_tasks import load_table_payload, open_database

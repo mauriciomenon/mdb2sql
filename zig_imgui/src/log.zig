@@ -203,7 +203,7 @@ test "log entries carry the time and 2 spaces, keep their line breaks and drop t
     try t.expectEqualStrings("10:00:00  Loaded: DB4.accdb\n10:00:01  two\nlines\n", l.slice());
     try t.expectEqual(0, l.text.items[l.text.items.len - 1]); // texto C para o ImGui
     var long: [1000]u8 = @splat('\n'); // uma mensagem de muitas linhas: o corte nunca fica no meio dela, nem numa linha
-    long[0] = 'x'; // do texto que parece a hora (cubic 15/12)
+    long[0] = 'x'; // do texto que parece a hora (15/12)
     @memcpy(long[2..13], "10:00:09  y");
     for (0..400) |_| l.add(t.allocator, "10:00:02", &long);
     try t.expect(l.text.items.len <= max_bytes + 1100);

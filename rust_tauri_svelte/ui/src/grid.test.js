@@ -19,7 +19,7 @@ test('Fit to window: the rows that fit whole in the grid area; the saved Rows re
   assert.deepEqual(['50', 'fit', '1000', '0', 'x', undefined].map(rowsChoice), [50, FIT_ROWS, 1000, 100, 100, 100]);
 });
 
-// lista de tabelas: o arraste de 160 px a metade da janela, nunca abaixo dos 262 px da lista (cubic 14/12, as 4)
+// lista de tabelas: o arraste de 160 px a metade da janela, nunca abaixo dos 262 px da lista (14/12, as 4)
 test('table list drag: 160 px to half the window, never capped under 262 px', () => {
   assert.deepEqual([tablesDragWidth(100, 944), tablesDragWidth(600, 944), tablesDragWidth(300, 400)], [160, 472, 262]);
 });
