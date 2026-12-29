@@ -43,8 +43,8 @@ type DBManager struct {
 	tableList []string
 	// read once per table of the open file (attached read-only): its columns and that it has a rowid. Asking the
 	// engine again for every table was almost half of an Advanced Search over a file with many tables
-	schemas, rowIDs sync.Map
-	keyed           map[string]string // the keyed SELECT of each table of a typed SQLite file with a rowid (sqliteViews)
+	schemas, rowIDs, inFile sync.Map          // inFile: the columns as the SQLite file declares them (fileSchema)
+	keyed                   map[string]string // the keyed SELECT of each table of a typed SQLite file with a rowid (sqliteViews)
 	// a SQLite view that cannot be read (its table was dropped) -> its error: listed without a count, as Tauri, and
 	// only opening it fails (412: the whole file did not open)
 	broken map[string]string
@@ -330,13 +330,14 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, []string, map[string]
 // sqliteField is one column of a table or view of the attached SQLite file
 type sqliteField struct {
 	table, kind, col, declared string
-	hasRowID                   bool
+	hasRowID, required         bool
 }
 
 // sqliteColumns reads every column of the tables and views of the attached SQLite file in one query, without skip
 func sqliteColumns(db *sql.DB, skip map[string]string) ([]sqliteField, error) {
 	q := `SELECT m.name AS tbl, m.type AS kind, p.name AS col, p.type AS decl,
-		m.type = 'table' AND upper(m.sql) NOT LIKE '%WITHOUT ROWID%' AS has_rowid FROM sqlite_master m, pragma_table_info(m.name) p
+		m.type = 'table' AND upper(m.sql) NOT LIKE '%WITHOUT ROWID%' AS has_rowid, p."notnull" = 1 AS required
+		FROM sqlite_master m, pragma_table_info(m.name) p
 		WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite~_%' ESCAPE '~'`
 	for name := range skip {
 		q += " AND m.name <> " + quoteLiteral(name)
@@ -350,7 +351,7 @@ func sqliteColumns(db *sql.DB, skip map[string]string) ([]sqliteField, error) {
 	var cols []sqliteField
 	for rows.Next() {
 		var c sqliteField
-		if err := rows.Scan(&c.table, &c.kind, &c.col, &c.declared, &c.hasRowID); err != nil {
+		if err := rows.Scan(&c.table, &c.kind, &c.col, &c.declared, &c.hasRowID, &c.required); err != nil {
 			return nil, err
 		}
 		cols = append(cols, c)
@@ -684,6 +685,7 @@ type ColumnSchema struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
 	Null string `json:"null"`
+	Decl string `json:"decl"` // the type shown: the one in the SQLite file, DuckDB's in a DuckDB file (fileSchema)
 }
 
 // Retorna schema de uma tabela (colunas, tipos, nullable)
@@ -691,7 +693,49 @@ type ColumnSchema struct {
 func (m *DBManager) GetTableSchema(tableName string) ([]ColumnSchema, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.tableSchema(tableName)
+	return m.fileSchema(tableName)
+}
+
+// fileSchema is tableSchema with the type and the NOT NULL of the SQLite file (a converted Access file too), which the
+// Schema tab and its export show as C++ and Python; every table of the file is read in one query, once
+func (m *DBManager) fileSchema(table string) ([]ColumnSchema, error) {
+	known, err := m.tableSchema(table)
+	if err != nil {
+		return nil, err
+	}
+	fields := map[string]sqliteField{}
+	if m.source != SourceDuckDB {
+		kept, ok := m.inFile.Load(table)
+		if !ok {
+			cols, err := sqliteColumns(m.conn, m.broken)
+			if err != nil {
+				return nil, err
+			}
+			byTable := map[string]map[string]sqliteField{}
+			for _, c := range cols {
+				if byTable[c.table] == nil {
+					byTable[c.table] = map[string]sqliteField{}
+				}
+				byTable[c.table][c.col] = c
+			}
+			for name, of := range byTable {
+				m.inFile.Store(name, of)
+			}
+			kept = byTable[table]
+		}
+		fields = kept.(map[string]sqliteField)
+	}
+	schema := slices.Clone(known)
+	for i, c := range schema {
+		schema[i].Decl = c.Type
+		if f, ok := fields[c.Name]; ok {
+			schema[i].Decl, schema[i].Null = f.declared, "YES"
+			if f.required {
+				schema[i].Null = "NO"
+			}
+		}
+	}
+	return schema, nil
 }
 
 // tableSchema: GetTableSchema for callers that hold mu (a second RLock could wait behind a waiting Close forever)
@@ -1286,6 +1330,7 @@ func (m *DBManager) close() error {
 		m.tableList = nil
 		m.schemas.Clear() // File > Close: the columns kept for the file go with it
 		m.rowIDs.Clear()
+		m.inFile.Clear()
 		m.keyed, m.broken = nil, nil
 		return err
 	}

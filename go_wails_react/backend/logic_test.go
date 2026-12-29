@@ -305,7 +305,7 @@ func sqliteWriter(t *testing.T) (string, func(string, ...any)) {
 	}
 }
 
-/// 412 (the file did not open in Python, Go and Zig; Tauri opens it): a SQLite view over a dropped table stays in the
+// 412 (the file did not open in Python, Go and Zig; Tauri opens it): a SQLite view over a dropped table stays in the
 // list without a count, only opening it fails with the error of SQLite, the other tables read as before
 func TestSQLiteViewOverADroppedTable(t *testing.T) {
 	lite, write := sqliteWriter(t)
@@ -690,6 +690,33 @@ func schemaText(t *testing.T, m *DBManager, table string) string {
 		types = append(types, c.Name+" "+c.Type)
 	}
 	return fmt.Sprint(types, err)
+}
+
+// owner 29/12: the Schema tab and its export show the type and the NOT NULL written in the SQLite file, not DuckDB's
+// (BIGINT, VARCHAR, and DOUBLE for a DECIMAL with a value that does not fit); a DuckDB file keeps its own types
+func TestSchemaShowsTheTypesOfTheSQLiteFile(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write(`CREATE TABLE t (id INTEGER NOT NULL, nome TEXT, price DECIMAL(10,2), "at" DATETIME)`)
+	write("INSERT INTO t VALUES (1, 'a', 1.239, '2020-01-02 03:04:05')")
+	write("CREATE VIEW v AS SELECT id, id + 1 AS n FROM t")
+	m := NewDBManager()
+	defer m.Close()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	for table, want := range map[string]string{
+		"t": "[{id BIGINT NO INTEGER} {nome VARCHAR YES TEXT} {price DOUBLE YES DECIMAL(10,2)} {at TIMESTAMP YES DATETIME}] <nil>",
+		"v": "[{id BIGINT YES INTEGER} {n BIGINT YES }] <nil>",
+	} {
+		if schema, err := m.GetTableSchema(table); fmt.Sprint(schema, err) != want {
+			t.Errorf("schema of %s: %v (%v), want %s", table, schema, err, want)
+		}
+	}
+	out := filepath.Join(t.TempDir(), "schema.csv")
+	err := m.ExportSchema(context.Background(), "t", "csv", out, noProgress)
+	if data, _ := os.ReadFile(out); err != nil || !strings.Contains(string(data), "\r\nid,INTEGER,") || !strings.Contains(string(data), "\r\nprice,\"DECIMAL(10,2)\",") {
+		t.Errorf("exported schema %q (%v)", data, err)
+	}
 }
 
 // csvColumn is the text of column i in the CSV export of table, header first

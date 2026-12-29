@@ -306,12 +306,12 @@ func (m *DBManager) ExportSchema(ctx context.Context, table, format, out string,
 	}
 	var rows [][]any
 	for _, t := range tables {
-		schema, err := m.tableSchema(t)
+		schema, err := m.fileSchema(t)
 		if err != nil {
 			return err
 		}
 		for _, c := range schema {
-			row := []any{t, c.Name, c.Type, i18n.T("schema.yes")}
+			row := []any{t, c.Name, c.Decl, i18n.T("schema.yes")}
 			if c.Null == "NO" {
 				row[3] = i18n.T("schema.no")
 			}

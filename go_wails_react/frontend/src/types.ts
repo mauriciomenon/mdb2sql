@@ -2,7 +2,7 @@
 import type { Lang } from './i18n';
 
 export type Row = Record<string, unknown>;
-export type Column = { name: string; type: string; null: string };
+export type Column = { name: string; type: string; null: string; decl?: string }; // decl: the type shown (Go: ColumnSchema)
 export type Theme = 'system' | 'light' | 'dark';
 export type View = 'data' | 'schema' | 'sql' | 'terms';
 export type Scope = 'table' | 'all'; // Data tab search and Terms tab: the open table or all tables

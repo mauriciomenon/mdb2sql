@@ -61,7 +61,8 @@ func TestStructureCaps(t *testing.T) {
 	// 28/12: source +20, whole decimals past 15 digits read as text (odbcSelect); tests +43, a real Access file with them and this line
 	// 28/12: source +132 (app.go +33), the question about integers beyond 64 bits in SQLite (beyondInt64, saveWide, askWide);
 	// tests +227, the engine, the app, the question in jsdom and in Edge, these 2 lines
-	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11 + 2 + 12 + 24 + 1 + 2 + 1 + 76 + 1 + 6 + 103 + 20 + 132, "app.go": 33, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3 + 3 + 3 + 10 + 1 + 1 + 1 + 8 + 32 + 1 + 7 + 8 + 4 + 174 + 43 + 227}
+	// 29/12: source +46, the Schema with the types of the SQLite file (fileSchema); tests +29, its test, the types of each file and this line
+	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11 + 2 + 12 + 24 + 1 + 2 + 1 + 76 + 1 + 6 + 103 + 20 + 132 + 46, "app.go": 33, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3 + 3 + 3 + 10 + 1 + 1 + 1 + 8 + 32 + 1 + 7 + 8 + 4 + 174 + 43 + 227 + 29}
 	caps := map[string]int{}
 	for key, n := range base {
 		caps[key] = n*103/100 + more[key]

@@ -174,6 +174,11 @@
   flex: none;
 }
 
+/* one column per line in the question about integers beyond SQLite's 64 bits */
+.about.ask p {
+  white-space: pre-line;
+}
+
 /* owner 16/12 16h55: About the size of the Rust one after the strip, with its rule (Dialogs.svelte, dialog.about p and
    .actions): the lines 4 px apart, 4 px over the first and under the last, Close --dialog-gap under them (Go had 6 px
    between the lines and 18 px to Close: 315.75 px high, Rust 307) */
@@ -315,11 +320,6 @@
   width: fit-content;
   min-width: min(480px, 100%);
   max-width: 100%;
-}
-
-/* one column per line in the question about integers beyond SQLite's 64 bits */
-.about.ask p {
-  white-space: pre-line;
 }
 
 /* the 3 buttons on the right, as Python; wrapped ones stay on the right too (dialog standard 1.4.1) */
