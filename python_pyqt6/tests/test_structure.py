@@ -20,7 +20,7 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # pergunta ao sair "Banco nao salvo" numa linha com nome longo nos 3 idiomas (dono 16/12 16h30): testes +29, com esta linha
 # PR 35 (16/12 20h): src +8 (dica da busca no clique, Ajustar a janela depois de uma carga que falha, a pagina
 # da tela so para a tabela dela, o divisor do SQL que nao some), testes +5 (a dica no clique, 3, e estas 2 linhas)
-# padronizar 16/12 (robos do PR 35 A e C; ALVOS 15, 21 e 25): src +30 (o passo de ◀ ▶, o termo so de acentos e a quebra do
+# padronizar 16/12 (PR 35 A e C; ALVOS 15, 21 e 25): src +30 (o passo de ◀ ▶, o termo so de acentos e a quebra do
 # fim, ItemsLabel, os vaos da linha da busca, o Sobre), testes +76 (o de A com o ◀, o de C, o das linhas e estas 2 linhas)
 # tudo pelo Rust (dono 17/12 0h): src +111 (RowsCombo, TextButton, cores do desabilitado, respiro 4/12, cantos, abas, a tabela do ?,
 # as Preferencias e a aba Dados nas medidas do Rust), testes +11 (as medidas novas nos testes e estas 2 linhas)
@@ -33,13 +33,13 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # dono 17/12 11h30: src +29 (Colunas com a caixa de marcar da grade, paint_check e CheckListDelegate, e o respiro da lista), testes +6
 # dono 17/12 11h50: src +7 (a lista e a grade numa moldura so, ResultArea, FOUND_LIST, e o titulo Encontrados), testes +7 (as cores e esta linha)
 # 12h40: src +3 (um terceiro exemplo por modo, U9A e U9), testes +2 (o exemplo na dica e esta linha)
-# 13h05 (robos e revisores do PR 36): src +5 (ROWS_WIDEST da exportacao por linhas), testes +9 (essa largura, o motor de letra em todo o fonte, esta linha)
+# 13h05 (PR 36): src +5 (ROWS_WIDEST da exportacao por linhas), testes +9 (essa largura, o motor de letra em todo o fonte, esta linha)
 # 13h10: src +4 (Colunas com a altura das linhas, COLUMN_LIST_MIN, como o Go), testes +2 (a lista no minimo e esta linha)
 # 13h20 (PR 36): src +6 (widest_text: o nome mais largo em pixels), testes +2 (o teste dele e esta linha)
 # 14h (dono 17/12 "se couber"): src +10 (shown_rows, HINT_ROWS_MIN: o terceiro exemplo so inteiro), testes +5 (as alturas e esta linha)
 # 14h40 (PR 36): src +1 (o total de linhas so na exportacao por linhas), testes +1 (esta linha)
 # 15h1x: src +4 (a espera como o <progress> do WebView2, WAIT_WIDTH; Colunas com o piso do Go, COLUMN_CELL_MIN), testes +11 (pixels, piso, esta linha)
-# 16h (omp): src +2 (a caixa de andamento da pesquisa com o total do arquivo, como Go e Rust), testes +1 (esta linha)
+# 16h: src +2 (a caixa de andamento da pesquisa com o total do arquivo, como Go e Rust), testes +1 (esta linha)
 # 17h2x (PR 36): testes +2 (o teste do motor de letra le cada arquivo pelo caminho, os 3 __init__.py; esta linha)
 # 17h4x (medido no exe do build 21): src +14 (o Cancelar da espera como o do Go, LINK_PAD e CANCEL_GAP; a etiqueta do leitor
 # so com banco), testes +13 (a tinta a 22 px da linha e estas 3 linhas)
@@ -61,7 +61,8 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # 28/12 (Single 0,1 do Access pelo ODBC): src +11, testes +5
 # 28/12 (Access 97: o mdbtools quando o driver recusa o arquivo): src +13, testes +25
 # 28/12 (a pergunta dos inteiros que nao cabem no SQLite): src +63, testes +36
-MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2 + 14 + 4 + 1 + 14 + 554 + 5 + 19 + 6 + 24 + 11 + 13 + 63, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1 + 2 + 13 + 13 + 1 + 21 + 24 + 5 + 6 + 205 + 6 + 1 + 9 + 12 + 27 + 5 + 25 + 36}
+# 28/12 (SQL sem uso fora, Cancelar durante as marcas, o total com So as marcadas): src -16, testes +17
+MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2 + 14 + 4 + 1 + 14 + 554 + 5 + 19 + 6 + 24 + 11 + 13 + 63 - 16, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1 + 2 + 13 + 13 + 1 + 21 + 24 + 5 + 6 + 205 + 6 + 1 + 9 + 12 + 27 + 5 + 25 + 36 + 17}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 

@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -89,7 +90,8 @@ class _FakeAccess:
     """Conexao pyodbc falsa: conta os cursores abertos e fechados; fail=True quebra o SELECT da segunda tabela."""
 
     def __init__(self, fail: bool = False) -> None:
-        self.data = {"A": ([("id", "INTEGER")], [(1,), (2,), (3,)]), "B": ([("v", "DOUBLE")], [(2.5,)])}
+        self.data = {"A": ([("id", "INTEGER")], [(1,), (2,), (3,)]), "B": ([("v", "DOUBLE")], [(2.5,)]),
+                     "a_b": ([("x", "INTEGER")], [(7,)]), "acb": ([("y", "INTEGER"), ("z", "INTEGER")], [(8, 9)])}
         self.fail, self.opened, self.closed, self.connection_closed = fail, 0, 0, False
 
     def cursor(self):
@@ -101,8 +103,9 @@ class _FakeAccess:
                 return [SimpleNamespace(table_name=name) for name in acc.data]
 
             def columns(self, table):
-                return [SimpleNamespace(column_name=n, type_name=t, column_size=None, decimal_digits=None)
-                        for n, t in acc.data[table][0]]
+                # como o driver: "_" casa com qualquer letra (a_b traz tambem as colunas de acb)
+                return [SimpleNamespace(table_name=name, column_name=n, type_name=t, column_size=None, decimal_digits=None)
+                        for name in acc.data if re.fullmatch(table.replace("_", "."), name) for n, t in acc.data[name][0]]
 
             def execute(self, sql):
                 table = sql.removeprefix("SELECT * FROM [").removesuffix("]")
@@ -143,6 +146,7 @@ def test_odbc_reader_uses_one_cursor_and_closes_it(monkeypatch, tmp_path: Path, 
         lite = sqlite3.connect(out)
         assert lite.execute("SELECT id FROM A").fetchall() == [(1,), (2,), (3,)]
         assert lite.execute("SELECT v FROM B").fetchall() == [(2.5,)]
+        assert lite.execute("SELECT * FROM a_b").fetchall() == [(7,)]  # so as colunas dela
         lite.close()
     assert (fake.opened, fake.closed, fake.connection_closed) == (1, 1, True)
 

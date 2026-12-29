@@ -138,7 +138,7 @@ class SqlTab:
                 self._unread["error"] = max(0, self._unread["error"] - 1)
             self._sql_error = ""
         # um erro na barra (do SQL ou ja visto no Log) da lugar a linha normal, como Go e Rust; outro erro ainda nao lido
-        # fica na barra ate abrir o Log (robo do PR 34)
+        # fica na barra ate abrir o Log (PR 34)
         if self.status_label.property("alert") == "error":
             other = self._latest["error"] if self._unread["error"] else ""
             self._set_message(self.status_label, other or self._status_info, error=bool(other), log=False)

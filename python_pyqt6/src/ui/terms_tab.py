@@ -627,7 +627,7 @@ class TermsTab:
                 res = search_terms(manager, steps[0]["terms"], steps[0]["contains"], tables, progress(report), cancel)
             else:
                 res = search_steps(manager, steps, tables, progress(report), cancel)
-            kept = surviving_marks(manager, res, marks_snapshot) if marks_snapshot else {}
+            kept = surviving_marks(manager, res, marks_snapshot, cancel) if marks_snapshot else {}
             return {**res, "only": only, "_ui_steps": steps, "_clear_input": clear_input_on_done, "_kept_marks": kept}
 
         names = self.table_names()
@@ -809,7 +809,9 @@ class TermsTab:
             self.terms_only_marked_box.hide()
             return
         marks = self.terms_marks.get(table, set())
-        total = len(marks) if self.terms_only_marked_box.isChecked() and marks else self.terms_result["rows"][table]
+        # a linha desmarcada fica na grade ate a proxima consulta: o total nunca e menor que as linhas na tela
+        only_marked = self.terms_only_marked_box.isChecked() and bool(marks)
+        total = max(len(marks), loaded_count) if only_marked else self.terms_result["rows"][table]
         text = counted("status.showing", total, table=table, loaded=num(loaded_count))
         if marks:
             text += counted("mark.count", len(marks))

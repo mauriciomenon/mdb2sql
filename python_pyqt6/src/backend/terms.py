@@ -49,18 +49,15 @@ def _sql_readings(text: str) -> str:
             " '.', ''), ',', '.') AS DOUBLE) END])")
 
 
-def _terms_cte(name: str = "terms") -> str:
+def _terms_cte(name: str) -> str:
     return (f"{name} AS (SELECT {_IDX}, {_TERM}, {_sql_readings(f'trim({_TERM})')} AS mdb2sql_nums FROM"
             f" (SELECT generate_subscripts(?::VARCHAR[], 1) AS {_IDX}, unnest(?::VARCHAR[]) AS {_TERM}))")
-
-
-_TERMS = _terms_cte()
 
 
 def term_lines(text: str) -> list[str]:
     """As linhas da caixa (quebra \\r\\n, \\n ou \\r, como nas outras 3); a quebra no fim da colagem do Excel nao abre
     linha e a caixa vazia nao tem linha. "N linhas de entrada" e quantas sao (BRIEF 22: nao muda com as Preferencias).
-    So a ultima quebra sai (\\Z: o $ do Python tambem casa antes dela e "a\\n\\n" perdia a linha em branco, robos do PR 35)."""
+    So a ultima quebra sai (\\Z: o $ do Python tambem casa antes dela e "a\\n\\n" perdia a linha em branco, PR 35)."""
     return re.split(r"\r\n|\n|\r", re.sub(r"(\r\n|\n|\r)\Z", "", text)) if text else []
 
 
@@ -75,7 +72,7 @@ def parse_terms(text: str, ignore_blank: bool = True, ignore_dash: bool = True) 
         term = line.strip()
         if (ignore_blank and not term) or (ignore_dash and term == "-"):
             continue
-        # robos do PR 35 (C, as 4): o termo so de acentos soltos tem o fold vazio, o da linha em branco: a chave e ele mesmo
+        # PR 35 (C, as 4): o termo so de acentos soltos tem o fold vazio, o da linha em branco: a chave e ele mesmo
         key = fold(term) or term
         if key in seen:
             repeated += 1
@@ -87,6 +84,9 @@ def parse_terms(text: str, ignore_blank: bool = True, ignore_dash: bool = True) 
 
 def _step_hit_sql(src_name: str, terms_name: str, columns: Sequence[str], contains: bool,
                   numeric: Sequence[str] | None = None, empty: bool = False) -> str:
+    """As linhas (termo, linha): cada termo acha a linha uma vez, mesmo em varias colunas. numeric: as colunas numericas da
+    tabela, quando algum termo e numero (None: so a comparacao de texto); empty: ha o termo vazio (linha em branco
+    mantida), so entao Contem monta a lista das celulas, como Go e Tauri."""
     cells = [f"CAST(src.{quote(column)} AS VARCHAR)" for column in columns]
     keys = ", ".join(f"strip_accents(lower(trim({cell})))" for cell in cells)
     if contains:
@@ -111,15 +111,6 @@ def _step_hit_sql(src_name: str, terms_name: str, columns: Sequence[str], contai
     return f"SELECT DISTINCT * FROM ({hit})"
 
 
-def _hits_cte(table: str, columns: Sequence[str], contains: bool, numeric: Sequence[str] | None = None,
-              empty: bool = False) -> str:
-    # hit(termo, linha): o termo achou a linha (uma vez, mesmo achado em varias colunas). numeric: as colunas
-    # numericas da tabela, quando algum termo e numero (None: nenhum termo e numero, so a comparacao de texto);
-    # empty: ha o termo vazio (linha em branco mantida), so entao Contem monta a lista das celulas, como Go e Tauri
-    source = f"src AS (SELECT row_number() OVER () AS {_ROW}, * FROM {quote(table)})"
-    return f"WITH {_TERMS}, {source}, hit AS ({_step_hit_sql('src', 'terms', columns, contains, numeric, empty)})"
-
-
 def _pipeline_cte(source_sql: str, columns: Sequence[str], steps: Sequence[dict[str, Any]],
                   numeric_cols: Sequence[str]) -> tuple[str, list[Any]]:
     """CTE encadeada para 1 ou mais etapas (filtro sobre filtro): cada etapa procura so nas linhas que passaram pelas
@@ -138,16 +129,6 @@ def _pipeline_cte(source_sql: str, columns: Sequence[str], steps: Sequence[dict[
             parts.append(f"cand_{index + 1} AS (SELECT * FROM {cand} WHERE {_ROW} IN (SELECT {_ROW} FROM {hit_name}))")
         params.extend((terms, terms))
     return "WITH " + ", ".join(parts), params
-
-
-def hits_query(table: str, columns: Sequence[str], terms: Sequence[str], contains: bool,
-               numeric: Sequence[str] | None = None) -> tuple[str, list[Any]]:
-    """As linhas achadas, cada uma uma vez, so com as colunas da tabela (nomes, ordem e tipos originais, nenhuma a
-    mais: BRIEF 19 d); na ordem do primeiro termo que achou a linha, depois na da tabela."""
-    sql = (f"{_hits_cte(table, columns, contains, numeric, '' in terms)} SELECT src.* EXCLUDE ({_ROW}) FROM"
-           f" (SELECT {_ROW}, min({_IDX}) AS mdb2sql_first FROM hit GROUP BY {_ROW}) h"
-           f" JOIN src ON src.{_ROW} = h.{_ROW} ORDER BY h.mdb2sql_first, h.{_ROW}")
-    return sql, [list(terms), list(terms)]
 
 
 def _numeric_by_table(manager: DBManager, steps: Sequence[dict[str, Any]]) -> dict[str, list[str]] | None:
@@ -241,16 +222,13 @@ def not_found(result: dict[str, Any]) -> list[str]:
 
 def table_hits(result: dict[str, Any], table: str, manager: DBManager | None = None,
                keyed: bool = False, marked: Sequence[Any] | None = None) -> tuple[str, list[Any]]:
+    """As linhas achadas, cada uma uma vez, so com as colunas da tabela (nomes, ordem e tipos originais, nenhuma a
+    mais: BRIEF 19 d); na ordem do primeiro termo que achou a linha, depois na da tabela."""
     numeric = result.get("numeric")
     num_cols = [] if numeric is None else numeric.get(table, [])
-    steps = result.get("steps")
     need_key = keyed or marked is not None
-    if not steps and not need_key:
-        return hits_query(table, result["columns"][table], result["terms"], result["contains"],
-                          None if numeric is None else num_cols)
-    steps = steps or [{"terms": result["terms"], "contains": result["contains"]}]
     source = f"({manager.keyed_table(table)}) mdb2sql_k" if need_key and manager is not None else quote(table)
-    cte, params = _pipeline_cte(source, result["columns"][table], steps, num_cols)
+    cte, params = _pipeline_cte(source, result["columns"][table], result["steps"], num_cols)
     excluded = _ROW if keyed else f"{_ROW}, {MARK_KEY}" if need_key else _ROW
     where = ""
     if marked is not None:
@@ -265,7 +243,8 @@ def table_hits(result: dict[str, Any], table: str, manager: DBManager | None = N
     return sql, params
 
 
-def surviving_marks(manager: DBManager, result: dict[str, Any], marks: dict[str, set[Any]]) -> dict[str, set[Any]]:
+def surviving_marks(manager: DBManager, result: dict[str, Any], marks: dict[str, set[Any]],
+                    cancel: threading.Event | None = None) -> dict[str, set[Any]]:
     """Mantem so as marcas cujas linhas continuam no resultado atual da Pesquisa Avancada."""
     kept: dict[str, set[Any]] = {}
     for table, keys in marks.items():
@@ -276,6 +255,8 @@ def surviving_marks(manager: DBManager, result: dict[str, Any], marks: dict[str,
             rows = cursor.execute(f"SELECT {MARK_KEY} FROM ({query}) mdb2sql_m", params).fetchall()
         if rows:
             kept[table] = {row[0] for row in rows}
+        if cancel is not None and cancel.is_set():
+            raise Cancelled()
     return kept
 
 

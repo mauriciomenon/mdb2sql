@@ -266,7 +266,7 @@ def test_select_sort_search_and_copy(qtbot, window: MainWindow) -> None:
     (at, hint), (plain_at, plain_hint) = title(schema_head), title(plain.horizontalHeader())
     assert (at - plain_at, hint - plain_hint) == (6, 12)  # o titulo 6 px depois; a secao 6 px maior de cada lado
 
-    # PR 32 (bots): copiar na aba Schema nao copiava nada (a pagina era uma caixa em volta da grade; hoje e a grade)
+    # PR 32: copiar na aba Schema nao copiava nada (a pagina era uma caixa em volta da grade; hoje e a grade)
     window.tabs.setCurrentWidget(window.schema_table)
     first = window.schema_table.model().index(0, 0)
     window.schema_table.setCurrentIndex(first)
@@ -2987,7 +2987,7 @@ def test_failed_reload_after_another_rows_brings_rows_back_to_the_rows_on_screen
 
 
 def test_next_page_right_after_a_resize_in_fit_to_window_skips_no_row(qtbot, tmp_path: Path) -> None:
-    # robos do PR 35 (A, as 4): em Ajustar a janela, o ▶ logo depois de outra altura da grade (antes da recarga de 150 ms)
+    # PR 35 (A, as 4): em Ajustar a janela, o ▶ logo depois de outra altura da grade (antes da recarga de 150 ms)
     # andava as linhas que cabem agora e pulava linhas; o passo e a pagina da tela, a partir da 1a linha dela
     import duckdb
 
@@ -3385,6 +3385,11 @@ def test_advanced_search_independent_marks_and_confirmations(real_font, qtbot, m
     window.terms_only_marked_box.setChecked(True)
     qtbot.waitUntil(lambda: window._busy == 0 and window.terms_model.rowCount() == 1, timeout=30000)
     assert window.terms_proxy.index(0, 1).data() == "carla"
+    window.terms_marks["people"].add(-1)  # uma marca fora da pagina
+    window.terms_model.toggle_mark(0)  # desmarcada, a linha fica na grade ate a proxima consulta
+    assert window.terms_info.text().startswith("people: showing 1 of 1 row")
+    window.terms_model.toggle_mark(0)
+    window.terms_marks["people"].discard(-1)
     window.terms_only_marked_box.setChecked(False)
     qtbot.waitUntil(lambda: window._busy == 0 and window.terms_model.rowCount() == 2, timeout=30000)
 

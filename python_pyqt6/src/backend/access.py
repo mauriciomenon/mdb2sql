@@ -176,7 +176,7 @@ def _load_odbc(path: Path, lite: sqlite3.Connection, _work: Path, progress: Prog
                 columns = [
                     (c.column_name, _odbc_type(c.type_name, c.column_size, c.decimal_digits))
                     for c in cursor.columns(table=table)
-                    if getattr(c, "table_name", table) == table
+                    if c.table_name == table  # o driver le o "_" do nome como qualquer letra: viria a tabela parecida
                 ]
                 convert = [_odbc_single if kind == "REAL" else _odbc_value for _name, kind in columns]
                 insert = _create(lite, table, columns)

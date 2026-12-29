@@ -111,7 +111,7 @@ class ElideLabel(QLabel):
 
 class BreakableLabel(QLabel):
     """Rotulo com os pontos de quebra de breakable() (ZWSP): o Ctrl+C da selecao sai sem eles. Sem o menu de clique
-    direito do Qt (o Copiar dele levava os ZWSP; robo do PR 34), como os rotulos do Zig."""
+    direito do Qt (o Copiar dele levava os ZWSP; PR 34), como os rotulos do Zig."""
 
     def __init__(self, *args) -> None:
         super().__init__(*args)

@@ -233,7 +233,7 @@ class DataTab:
         item = self.table_list.currentItem()
         if item is None or self.loaded_table is None:
             return
-        # logo depois de outra altura em Ajustar a janela (antes da recarga de 150 ms) o passo pulava linhas (robos do PR 35, A,
+        # logo depois de outra altura em Ajustar a janela (antes da recarga de 150 ms) o passo pulava linhas (PR 35, A,
         # como Rust e Zig): o ▶ comeca logo depois da ultima linha da tela (a pagina da tela) e o ◀ termina logo antes da
         # primeira, com as linhas que cabem agora
         self.page_offset = max(0, self.loaded_offset + (self.loaded_page if step > 0 else -self._page_rows(self.data_table)))
