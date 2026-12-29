@@ -82,30 +82,41 @@ namespace mdb2sql {
         return t == QLatin1StringView("BOOLEAN") || t == QLatin1StringView("BOOL");
     }
 
-    QString tipoSqliteDeclarado(const QString& tipoMotor) {
-        const QString t = tipoMotor.trimmed().toUpper();
-        if (t.isEmpty()) {
-            return {};
+    namespace {
+
+        // MEDIUMINT, INT UNSIGNED, FLOAT8, NUMERIC...: the affinity SQLite gives them.
+        QString afinidadeNumerica(const QString& tipo) {
+            if (tipo.contains(QLatin1StringView("INT"))) {
+                return QStringLiteral("INTEGER");
+            }
+            const bool real = tipo.contains(QLatin1StringView("REAL")) || tipo.contains(QLatin1StringView("FLOA")) ||
+                              tipo.contains(QLatin1StringView("DOUB"));
+            return real ? QStringLiteral("DOUBLE") : QStringLiteral("NUMERIC");
         }
-        if (ehTipoInteiroSqlite(t) || ehTipoRealSqlite(t) || ehTipoBooleanoSqlite(t) ||
-            t == QLatin1StringView("BLOB") || t == QLatin1StringView("DATE") ||
-            t == QLatin1StringView("TIME") || casasDecimais(t) >= 0) {
+
+        // The types that keep their name in the new file.
+        bool ficaComoEsta(const QString& tipo) {
+            static const QSet<QString> outros = {QStringLiteral("BLOB"), QStringLiteral("DATE"), QStringLiteral("TIME")};
+            return ehTipoInteiroSqlite(tipo) || ehTipoRealSqlite(tipo) || ehTipoBooleanoSqlite(tipo) || outros.contains(tipo) ||
+                   casasDecimais(tipo) >= 0;
+        }
+
+    } // namespace
+
+    QString tipoSqliteDeclarado(const QString& tipoMotor) {
+        // Beyond 64 bits: EscolhaInteiro.
+        static const QSet<QString> largos = {QStringLiteral("HUGEINT"), QStringLiteral("UHUGEINT"), QStringLiteral("UBIGINT")};
+        const QString t = tipoMotor.trimmed().toUpper();
+        if (t.isEmpty() || ficaComoEsta(t)) {
             return t;
         }
         if (t.startsWith(QLatin1StringView("TIMESTAMP")) || t == QLatin1StringView("DATETIME")) {
             return QStringLiteral("DATETIME");
         }
-        if (t == QLatin1StringView("HUGEINT") || t == QLatin1StringView("UHUGEINT") ||
-            t == QLatin1StringView("UBIGINT")) {
-            return QStringLiteral("BIGINT"); // a value beyond 64 bits: EscolhaInteiro
+        if (largos.contains(t)) {
+            return QStringLiteral("BIGINT");
         }
-        if (ehTipoNumerico(t)) { // MEDIUMINT, INT UNSIGNED, FLOAT8, NUMERIC...: the affinity SQLite gives them
-            const bool real = t.contains(QLatin1StringView("REAL")) || t.contains(QLatin1StringView("FLOA")) ||
-                              t.contains(QLatin1StringView("DOUB"));
-            return t.contains(QLatin1StringView("INT")) ? QStringLiteral("INTEGER")
-                                                        : (real ? QStringLiteral("DOUBLE") : QStringLiteral("NUMERIC"));
-        }
-        return kTipoTexto;
+        return ehTipoNumerico(t) ? afinidadeNumerica(t) : kTipoTexto;
     }
 
     GravadorSqlite::GravadorSqlite(QSqlDatabase db, QString tabela, QList<ColunaGravada> colunas,
@@ -216,6 +227,20 @@ namespace mdb2sql {
                digitosSignificativos(valor.toString()) > kDigitosExatosReal;
     }
 
+    QVariant GravadorSqlite::valorParaGravar(qsizetype coluna, const QVariant& v) const {
+        if (foraDe64Bits(coluna, v)) {
+            return limiteInt64(v.toString()); // the user chose the largest value
+        }
+        if (v.typeId() == QMetaType::ULongLong &&
+            v.toULongLong() > static_cast<qulonglong>((std::numeric_limits<qlonglong>::max)())) {
+            return QString::number(v.toULongLong()); // SQLite integers are signed 64-bit
+        }
+        if (v.typeId() == QMetaType::Double && std::isnan(v.toDouble())) {
+            return QStringLiteral("nan"); // SQLite would store NULL
+        }
+        return v;
+    }
+
     bool GravadorSqlite::inserir(const QVariantList& linha) {
         for (qsizetype c = 0; c < colunas_.size(); ++c) {
             const QVariant& v = linha.value(c);
@@ -228,16 +253,7 @@ namespace mdb2sql {
             return true;
         }
         for (qsizetype c = 0; c < colunas_.size(); ++c) {
-            QVariant v = linha.value(c);
-            if (foraDe64Bits(c, v)) {
-                v = limiteInt64(v.toString()); // the user chose the largest value
-            } else if (v.typeId() == QMetaType::ULongLong &&
-                v.toULongLong() > static_cast<qulonglong>((std::numeric_limits<qlonglong>::max)())) {
-                v = QString::number(v.toULongLong()); // SQLite integers are signed 64-bit
-            } else if (v.typeId() == QMetaType::Double && std::isnan(v.toDouble())) {
-                v = QStringLiteral("nan"); // SQLite would store NULL
-            }
-            insercao_.bindValue(static_cast<int>(c), v);
+            insercao_.bindValue(static_cast<int>(c), valorParaGravar(c, linha.value(c)));
         }
         if (!insercao_.exec()) {
             erro_ = QStringLiteral("%1: %2").arg(tabela_, textoDoErro(insercao_.lastError()));

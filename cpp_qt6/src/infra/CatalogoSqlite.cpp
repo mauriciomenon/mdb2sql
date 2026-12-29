@@ -36,32 +36,37 @@ namespace mdb2sql {
             }
         }
 
+        // 1.5 in a DECIMAL(10,2) is 1.50; a value with more digits than the type declares stays as it is.
+        QVariant comCasas(const QVariant& v, int casas) {
+            QString texto = v.toString();
+            if (v.typeId() == QMetaType::Double) {
+                const double d = v.toDouble();
+                if (!std::isfinite(d)) {
+                    return v;
+                }
+                texto = QString::number(d == 0.0 ? 0.0 : d, 'f', QLocale::FloatingPointShortest);
+            }
+            const qsizetype ponto = texto.indexOf(QLatin1Char('.'));
+            const qsizetype faltam = casas - (ponto < 0 ? 0 : texto.size() - ponto - 1);
+            if (faltam < 0) {
+                return v;
+            }
+            return texto + (ponto < 0 ? QStringLiteral(".") : QString()) + QString(faltam, QLatin1Char('0'));
+        }
+
         // What the declared type of a column says beyond what SQLite stores in it.
         struct ColunaLida {
             explicit ColunaLida(const ColunaEsquema& c)
                 : nome(c.nome), tipo(c.tipo), numerica(c.ehNumerica), booleana(ehTipoBooleanoSqlite(c.tipo)),
                   casas(casasDecimais(c.tipo)) {}
 
-            // BOOLEAN stores 0 and 1: true and false. DECIMAL(10,2) stores 1.5: 1.50; more digits than it declares stay.
+            // BOOLEAN stores 0 and 1: true and false.
             [[nodiscard]] QVariant valor(const QVariant& v) const {
                 const bool inteiro = v.typeId() == QMetaType::LongLong || v.typeId() == QMetaType::Int;
                 if (booleana && inteiro && (v.toLongLong() == 0 || v.toLongLong() == 1)) {
                     return v.toBool();
                 }
-                if (casas < 0 || (!inteiro && v.typeId() != QMetaType::Double)) {
-                    return v;
-                }
-                if (inteiro) {
-                    return casas == 0 ? v : QVariant(v.toString() + QLatin1Char('.') + QString(casas, QLatin1Char('0')));
-                }
-                const double d = v.toDouble();
-                const QString curto = QString::number(d == 0.0 ? 0.0 : d, 'f', QLocale::FloatingPointShortest);
-                const qsizetype ponto = curto.indexOf(QLatin1Char('.'));
-                const qsizetype faltam = casas - (ponto < 0 ? 0 : curto.size() - ponto - 1);
-                if (casas == 0 || faltam < 0 || !std::isfinite(d)) {
-                    return v;
-                }
-                return QVariant(curto + (ponto < 0 ? QStringLiteral(".") : QString()) + QString(faltam, QLatin1Char('0')));
+                return casas > 0 && (inteiro || v.typeId() == QMetaType::Double) ? comCasas(v, casas) : v;
             }
 
             QString nome;

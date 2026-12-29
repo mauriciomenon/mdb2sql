@@ -43,6 +43,7 @@ namespace mdb2sql {
         [[nodiscard]] bool foraDe64Bits(qsizetype coluna, const QVariant& valor) const;
         [[nodiscard]] bool tratarInteiroLargo(qsizetype coluna, const QString& valor);
         // SQLite rounds a DECIMAL beyond 15 digits: at the first one the whole column becomes exact TEXT.
+        [[nodiscard]] QVariant valorParaGravar(qsizetype coluna, const QVariant& v) const;
         [[nodiscard]] bool perderiaDigitos(qsizetype coluna, const QVariant& valor) const;
         [[nodiscard]] bool trocarColunaParaTexto(qsizetype coluna);
 

@@ -139,13 +139,15 @@ namespace mdb2sql {
                 return ehTipoInteiroAssinadoSql(t) ? QStringLiteral("BIGINT")
                                                    : QStringLiteral("DOUBLE");
             }
-            if (t.contains(QLatin1StringView("BLOB")) || t.contains(QLatin1StringView("BYTEA")) ||
-                t.contains(QLatin1StringView("BINARY"))) {
-                return QStringLiteral("BLOB");
-            }
-            if (t.contains(QLatin1StringView("TIMESTAMP")) ||
-                t.contains(QLatin1StringView("DATETIME"))) {
-                return QStringLiteral("TIMESTAMP");
+            static const QList<std::pair<QString, QString>> porTrecho = {
+                {QStringLiteral("BLOB"), QStringLiteral("BLOB")},           {QStringLiteral("BYTEA"), QStringLiteral("BLOB")},
+                {QStringLiteral("BINARY"), QStringLiteral("BLOB")},         {QStringLiteral("TIMESTAMP"), QStringLiteral("TIMESTAMP")},
+                {QStringLiteral("DATETIME"), QStringLiteral("TIMESTAMP")},
+            };
+            for (const auto& [trecho, tipo] : porTrecho) {
+                if (t.contains(trecho)) {
+                    return tipo;
+                }
             }
             return t == QLatin1StringView("DATE") || t == QLatin1StringView("TIME")
                        ? t

@@ -614,7 +614,7 @@ func TestSaveAsSQLiteKeepsWideIntegersExact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(out, []byte("old"), 0o644); err != nil {
+	if err := os.WriteFile(out, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	m := NewDBManager()
@@ -631,8 +631,8 @@ func TestSaveAsSQLiteKeepsWideIntegersExact(t *testing.T) {
 	if !reflect.DeepEqual(wide.Columns, columns) {
 		t.Errorf("columns %v, want %v", wide.Columns, columns)
 	}
-	old, _ := os.ReadFile(out)
-	if left, _ := filepath.Glob(filepath.Join(dir, "*")); string(old) != "old" || !reflect.DeepEqual(left, []string{src, out}) {
+	old, err := os.ReadFile(out)
+	if left, _ := filepath.Glob(filepath.Join(dir, "*")); err != nil || string(old) != "old" || !reflect.DeepEqual(left, []string{src, out}) {
 		t.Errorf("no choice left %v, the target with %q", left, old)
 	}
 	for choice, want := range map[string]string{

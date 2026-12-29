@@ -44,7 +44,7 @@ def test_whole_doubles_show_without_decimal_part_but_copy_the_real_value(qtbot) 
     assert model.rows[1]["v"] == 2316.0  # o filtro por valor usa o valor tipado da linha
 
 
-def test_booleans_show_and_copy_in_lower_case_as_in_the_other_versions(qtbot) -> None:
+def test_booleans_show_and_copy_in_lower_case_as_in_the_other_versions() -> None:
     model = TableModel()
     model.set_rows([{"v": True}, {"v": False}])
     for role in (Qt.ItemDataRole.DisplayRole, COPY_ROLE):
