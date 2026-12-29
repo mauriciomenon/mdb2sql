@@ -57,6 +57,8 @@ if [ -z "${MDB2SQL_NO_SCCACHE:-}" ] && command -v sccache >/dev/null 2>&1; then
     RUSTC_WRAPPER="$(command -v sccache)"
     export RUSTC_WRAPPER
     export CARGO_INCREMENTAL=0 # o sccache recusa compilacao incremental
+    # o WSL divide as portas com o Windows: na 4226 (a padrao) o servidor daqui respondia ao sccache de la, e o build caia
+    export SCCACHE_SERVER_PORT="${SCCACHE_SERVER_PORT:-4227}"
 fi
 
 # --- ferramentas fixas em .tools/ (como no Windows) ---------------------------------------------------------
