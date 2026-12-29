@@ -6,7 +6,7 @@
 // would have to ship inside the exe; rusqlite adds about 1.5 MB. A copied table is a real DuckDB table, so the types
 // (with the text fallback below) and the rowid of the marked rows are the same as when the open copied everything.
 
-use super::db_manager::{ident, json_text, literal, value_to_json};
+use super::db_manager::{ident, json_text, literal, short_f64, value_to_json};
 use duckdb::types::{ToSqlOutput, Value as DuckValue, ValueRef as DuckRef};
 use rusqlite::types::{Value as LiteValue, ValueRef as LiteRef};
 use rusqlite::{OpenFlags, params_from_iter};
@@ -241,7 +241,7 @@ fn duck_to_lite(value: DuckRef) -> LiteValue {
         DuckRef::UBigInt(i) => i64::try_from(i).map_or(LiteValue::Real(i as f64), LiteValue::Integer),
         DuckRef::HugeInt(i) => i64::try_from(i).map_or(LiteValue::Real(i as f64), LiteValue::Integer),
         DuckRef::UHugeInt(i) => i64::try_from(i).map_or(LiteValue::Real(i as f64), LiteValue::Integer),
-        DuckRef::Float(f) => LiteValue::Real(f.into()),
+        DuckRef::Float(f) => LiteValue::Real(short_f64(f)),
         DuckRef::Double(f) => LiteValue::Real(f),
         DuckRef::Blob(b) => LiteValue::Blob(b.to_vec()),
         DuckRef::Decimal(d) => {

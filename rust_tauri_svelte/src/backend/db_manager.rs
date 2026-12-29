@@ -242,6 +242,11 @@ pub(crate) fn format_timestamp(micros: i64) -> String {
 const JS_MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 
 // NIVEL BASICO: Valor do DuckDB vira JSON para a grade (e texto para CSV/SQLite)
+// FLOAT (Single do Access): o numero mais curto do mesmo f32 (0.1), nao ele alargado para f64 (0.10000000149011612)
+pub(crate) fn short_f64(f: f32) -> f64 {
+    f.to_string().parse().unwrap_or(f.into())
+}
+
 pub(crate) fn value_to_json(value: ValueRef) -> serde_json::Value {
     use serde_json::Value as J;
     match value {
@@ -259,7 +264,7 @@ pub(crate) fn value_to_json(value: ValueRef) -> serde_json::Value {
         ValueRef::UBigInt(i) if i > JS_MAX_SAFE_INTEGER => J::String(i.to_string()),
         ValueRef::UBigInt(i) => i.into(),
         ValueRef::UHugeInt(i) => J::String(i.to_string()),
-        ValueRef::Float(f) => serde_json::json!(f),
+        ValueRef::Float(f) => serde_json::json!(short_f64(f)),
         ValueRef::Double(f) => serde_json::json!(f),
         ValueRef::Text(s) => J::String(String::from_utf8_lossy(s).to_string()),
         // texto: JavaScript perderia digitos de inteiros de 128 bits e decimais

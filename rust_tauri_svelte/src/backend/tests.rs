@@ -1273,7 +1273,9 @@ mod tests {
             return;
         };
         let manager = DBManager::new();
-        let opened = manager.connect_with(&nwind, Some("mdbtools"), &mut no_progress()).unwrap();
+        // Access 97: o driver ODBC, quando existe, recusa o arquivo e a abertura passa ao mdbtools
+        let opened = manager.connect_with(&nwind, None, &mut no_progress()).unwrap();
+        assert_eq!(opened.source, "mdbtools");
         let lite = rusqlite::Connection::open_with_flags(
             opened.converted.as_ref().unwrap().path(),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -1304,9 +1306,11 @@ mod tests {
             .unwrap();
         let app_top = manager.run_sql("SELECT UnitPrice FROM Products ORDER BY UnitPrice DESC LIMIT 3", 10).unwrap();
         eprintln!("app SQL tab: {:?} top {:?}", app.rows, app_top.rows);
-        assert_eq!(types, [("real".to_string(), 77)]);
+        // o preco inteiro (42 linhas) vai como INTEGER exato desde a 1.5.1; nenhum como texto
+        assert_eq!(types, [("integer".to_string(), 42), ("real".to_string(), 35)]);
         assert_eq!((count, format!("{sum:.2}")), (37, "1695.11".to_string()));
-        assert_eq!(top, [263.5, 123.79, 97.0].map(rusqlite::types::Value::Real));
+        use rusqlite::types::Value::{Integer, Real};
+        assert_eq!(top, [Real(263.5), Real(123.79), Integer(97)]);
         assert_eq!(app.rows[0]["n"], json!(37));
         assert_eq!(app.rows[0]["s"], json!("1695.1100"));
         let app_top: Vec<&serde_json::Value> = app_top.rows.iter().map(|r| &r["UnitPrice"]).collect();
@@ -1880,6 +1884,21 @@ mod tests {
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let rows = manager.query_table("t", 10, &[filter("id", json!("9007199254740993"))], "").unwrap();
         assert_eq!(rows, [json!({ "id": "9007199254740993" })]);
+    }
+
+    // Single do Access (FLOAT): 0,1 aparece e e gravado como 0.1, nao o f32 alargado (0.10000000149011612)
+    #[test]
+    fn single_values_keep_their_shortest_number() {
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("single.duckdb");
+        duckdb::Connection::open(&src).unwrap().execute_batch("CREATE TABLE t AS SELECT 0.1::FLOAT AS f").unwrap();
+        let manager = DBManager::new();
+        manager.connect(src.to_str().unwrap(), &mut no_progress()).unwrap();
+        assert_eq!(manager.query_table("t", 10, &[], "").unwrap(), [json!({ "f": 0.1 })]);
+        let out = dir.path().join("single.sqlite");
+        export::export_database(&manager.export_connection(&mut ok_progress()).unwrap(), "sqlite", &out, &mut ok_progress()).unwrap();
+        let stored: f64 = rusqlite::Connection::open(&out).unwrap().query_row("SELECT f FROM t", [], |r| r.get(0)).unwrap();
+        assert_eq!(stored, 0.1);
     }
 
     // item 29: o SQLite convertido vai para a primeira pasta em que der para criar arquivo: a temporaria do usuario, a

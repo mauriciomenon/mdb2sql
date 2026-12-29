@@ -6,7 +6,7 @@
 // NIVEL TECNICO: every writer goes to a unique "<file>.<pid>-<n>.partial" renamed at the end, so a cancel or
 // an error never leaves a half-written file under the chosen name. progress() returns Err to cancel.
 
-use super::db_manager::{ident, json_text, list_tables, literal, value_to_json};
+use super::db_manager::{ident, json_text, list_tables, literal, short_f64, value_to_json};
 use super::sqlite_io;
 use duckdb::Connection;
 use duckdb::types::ValueRef;
@@ -141,7 +141,7 @@ fn write_cell(ws: &mut Worksheet, row: u32, col: u16, value: ValueRef, date: &Fo
         ValueRef::UBigInt(i) => ws.write_number(row, col, i as f64),
         ValueRef::HugeInt(i) => ws.write_number(row, col, i as f64),
         ValueRef::UHugeInt(i) => ws.write_number(row, col, i as f64),
-        ValueRef::Float(f) if f.is_finite() => ws.write_number(row, col, f),
+        ValueRef::Float(f) if f.is_finite() => ws.write_number(row, col, short_f64(f)),
         ValueRef::Double(f) if f.is_finite() => ws.write_number(row, col, f),
         ValueRef::Decimal(d) => match d.to_string().parse::<f64>() {
             Ok(f) => ws.write_number(row, col, f),
