@@ -324,7 +324,9 @@ def _sqlite_value(value: object) -> object:
 
 
 def _farthest(count: int, low: int, high: int) -> tuple[int, int] | None:
-    return (count, high if high > INT64_MAX else low) if count else None
+    if not count:
+        return None
+    return count, high if high > INT64_MAX else low
 
 
 def _beyond_int64(cursor, query: str, params: Sequence[Any]) -> dict[int, tuple[int, int] | None]:
@@ -338,6 +340,24 @@ def _beyond_int64(cursor, query: str, params: Sequence[Any]) -> dict[int, tuple[
     limits = cursor.execute(f"SELECT {ranges} FROM ({query}) AS q({', '.join(names)})", list(params)).fetchone()
     cursor.execute(query, list(params))
     return {i: _farthest(*limits[3 * n:3 * n + 3]) for n, i in enumerate(wide)}
+
+
+def _write_sqlite_table(
+    lite: sqlite3.Connection, cursor, name: str, beyond: dict[int, tuple[int, int] | None], limit: bool,
+    cancel: threading.Event | None,
+) -> None:
+    """Cria a tabela name com as linhas do cursor; beyond: _beyond_int64; limit: o maior valor aceito, e nao o texto."""
+    numbers = {i for i, each in beyond.items() if each is None or limit}
+    limited = {i for i in numbers if beyond[i]}
+    columns = ", ".join(f"{quote(c[0])} {'INTEGER' if i in numbers else _sqlite_type(str(c[1]))}"
+                        for i, c in enumerate(cursor.description))
+    lite.execute(f"CREATE TABLE {quote(name)} ({columns})")
+    insert = f"INSERT INTO {quote(name)} VALUES ({', '.join('?' * len(cursor.description))})"
+    for rows in _chunks(cursor):
+        _check(cancel)
+        if limited:
+            rows = [[int64_limit(v) if i in limited and v is not None else v for i, v in enumerate(row)] for row in rows]
+        lite.executemany(insert, [tuple(_sqlite_value(v) for v in row) for row in rows])
 
 
 def _sheets_to_sqlite(
@@ -357,17 +377,7 @@ def _sheets_to_sqlite(
                 if wide is None and (found or any(beyond.values())):  # so junta as colunas das outras, para uma pergunta so
                     found += [(name, cursor.description[i][0], *each) for i, each in beyond.items() if each]
                     continue
-                numbers = {i for i, each in beyond.items() if each is None or wide == "limit"}
-                columns = ", ".join(f"{quote(c[0])} {'INTEGER' if i in numbers else _sqlite_type(str(c[1]))}"
-                                    for i, c in enumerate(cursor.description))
-                limited = {i for i in numbers if beyond[i]}
-                lite.execute(f"CREATE TABLE {quote(name)} ({columns})")
-                insert = f"INSERT INTO {quote(name)} VALUES ({', '.join('?' * len(cursor.description))})"
-                for rows in _chunks(cursor):
-                    _check(cancel)
-                    if limited:
-                        rows = [[int64_limit(v) if i in limited and v is not None else v for i, v in enumerate(row)] for row in rows]
-                    lite.executemany(insert, [tuple(_sqlite_value(v) for v in row) for row in rows])
+                _write_sqlite_table(lite, cursor, name, beyond, wide == "limit", cancel)
         if found:
             _check(cancel)  # cancelado durante a contagem: cancela, sem perguntar
             raise WideIntegers(found)

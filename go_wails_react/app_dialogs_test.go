@@ -79,6 +79,22 @@ func TestReplaceAsksInTheApp(t *testing.T) {
 	}
 }
 
+// savedWide saves and gives what the SQLite file got: the value and type of w.u, or the error
+func savedWide(t *testing.T, out string, save func() error) string {
+	t.Helper()
+	if err := save(); err != nil {
+		return err.Error()
+	}
+	back := backend.NewDBManager()
+	if err := back.Connect(out); err != nil {
+		t.Fatal(err)
+	}
+	defer back.Close()
+	rows, _ := back.QueryTableSorted("w", 10, 0, "", nil)
+	schema, _ := back.GetTableSchema("w")
+	return fmt.Sprint(rows[0]["u"], " ", schema[0].Type)
+}
+
 // owner 28/12: File > Save as SQLite and the Advanced Search report in SQLite ask once about an integer beyond 64 bits:
 // the largest value, the exact text, or Cancel (no file, an error)
 func TestSaveAsksAboutWideIntegers(t *testing.T) {
@@ -120,20 +136,7 @@ func TestSaveAsksAboutWideIntegers(t *testing.T) {
 		for choice, want := range map[string]string{"": "Export cancelled", "limit": "9223372036854775807 BIGINT", "text": "18446744073709551615 VARCHAR"} {
 			var asked []backend.WideColumn
 			askWide = func(_ *App, columns []backend.WideColumn) string { asked = append(asked, columns...); return choice }
-			got := ""
-			if err := save(); err != nil {
-				got = err.Error()
-			} else {
-				back := backend.NewDBManager()
-				if err := back.Connect(out); err != nil {
-					t.Fatal(err)
-				}
-				rows, _ := back.QueryTableSorted("w", 10, 0, "", nil)
-				schema, _ := back.GetTableSchema("w")
-				got = fmt.Sprint(rows[0]["u"], " ", schema[0].Type)
-				back.Close()
-			}
-			if got != want || fmt.Sprint(asked) != "[{w u 1 18446744073709551615 9223372036854775807}]" {
+			if got := savedWide(t, out, save); got != want || fmt.Sprint(asked) != "[{w u 1 18446744073709551615 9223372036854775807}]" {
 				t.Errorf("%s, choice %q: %q, want %q; asked %v", name, choice, got, want, asked)
 			}
 			if err := os.Remove(out); (err == nil) != (choice != "") {

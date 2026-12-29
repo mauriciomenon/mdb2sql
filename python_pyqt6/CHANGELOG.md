@@ -5,11 +5,13 @@
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
 New:
+
 - Saving to SQLite: an integer that does not fit in 64 bits (`HUGEINT`, `UHUGEINT`, `UBIGINT`) no longer changes silently.
   Nothing is written until you choose: the largest value SQLite accepts (default; the original and the saved value are
   shown), exact text for the whole column, or Cancel.
 
 Fixes:
+
 - Access Single: 0.1 shows and saves as 0.1, not 0.10000000149011612 (Python, Rust and Zig; Go already did).
 - Access 97 files open even with the Access ODBC driver installed: when the driver refuses the file, the program reads it
   with mdbtools (Python and Rust; Go and Zig already did).
@@ -39,6 +41,7 @@ Fixes:
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
 Fixed:
+
 - Python: ODBC connection string escaping (`_odbc_escape`), exact table filtering when reading ODBC column catalog, bracket escaping (`]` -> `]]`) in Access `SELECT`, UTF-16 length clipping in XLSX sheet names, and preserving `HUGEINT`/`UHUGEINT`/`UBIGINT` as `TEXT` in SQLite export (PR #57).
 - Go: exact `DECIMAL` scaling via `big.Int`/`*big.Int` without `float64` loss or silent `NULL` on wide `DECIMAL(19,4)`/`DECIMAL(19,0)`, bracket escaping in Access ODBC queries, and numeric-column matching in whole-value term search (PR #57).
 - Rust: Win32 `MultiByteToWideChar(CP_ACP)` decoding for ANSI Access ODBC strings and bracket escaping in Access `SELECT` (PR #57).
@@ -50,16 +53,19 @@ Fixed:
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
 New:
+
 - Python: Advanced Search now supports staged filtering ("New search" and "In results" steps) with step navigation
   and independent row markings in the Advanced Search results grid.
 - Repository: added the native C++ + Qt 6 stack (`cpp_qt6`, released separately as `cpp_qt6-v0.3.0`).
 
 Changes:
+
 - Build scripts and documentation: optional `sccache`
   and `lld-link` acceleration for Rust, and Go `-short` test support.
 - Documentation and test fixtures: sanitized public READMEs, technical notes and sample test fixtures.
 
 Fixes:
+
 - Python: Advanced Search preserves scope and input state across refinements, Back navigation and text edits, and
   clears stale state cleanly when starting a new search.
 - Go and Rust: hardened test suite SQL identifier quoting and UI test environment stability.
@@ -71,6 +77,7 @@ Fixes:
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
 Changes:
+
 - Help > About: the version line ends with the commit; the build time stays only beside the name.
 - Python and Go have the sizes, spacing and drawing of the Rust version: the tabs, the Data tab bar (search box, Current table |
   All tables, Rows, Columns), the Advanced Search label line, Exact | Contains, the text boxes, How the search compares,
@@ -89,6 +96,7 @@ Changes:
 - Columns: each name box is at least 160 px wide and grows with the longest name, the same in the four versions.
 
 Fixes:
+
 - Python, Go and Zig: a SQLite file with a view over a deleted table opens, as in Rust: the view is listed without a row
   count and only it shows the error (the whole file did not open). In the four, the search in All tables and Advanced
   Search pass over that view; in Rust 1.5.4 both, and the SQL tab, stopped with its error.
@@ -110,6 +118,7 @@ Fixes:
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
 New:
+
 - Rows: 50 and "Fit to window" (the rows that fit whole in the grid, following its height) in the Rows list, in
   View > Rows and as the default in Settings > Preferences > General (100 when nothing is saved).
 - Advanced Search: the line above the box has "Search terms" in a frame, the Exact | Contains choice, the help "One
@@ -124,6 +133,7 @@ New:
 - About: the build time beside the name. The package names carry the commit.
 
 Changes:
+
 - The question on exit with an unsaved converted Access file is titled "Database not saved" and asks "Save the converted
   SQLite of <name> before exiting?" (Save | Back, Exit).
 - Go, Rust and Zig: every dialog of the app has a title strip like a window, with the X at its right; the window behind
@@ -135,6 +145,7 @@ Changes:
 - A click on the table already open does nothing. Zig: opening the same file again is the same as F5.
 
 Fixes:
+
 - A table that fails to load, or a sort, page, filter or search that fails, leaves the table on screen as it was
   (rows, order, filters, page and search box); a click on the failed table tries it again.
 - Table A, then B, then A again before B arrives: A starts over, and an older answer never replaces a newer one.
@@ -153,6 +164,7 @@ Fixes:
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
 Fixes:
+
 - Python: switching the theme and then opening a menu could close the program. Menus that open after the window
   (right-click menus of the grids, the table list and the status line) now have the same look as the menu bar.
 - The exit question stays inside a narrow window.
@@ -160,6 +172,7 @@ Fixes:
 - Rust: after a successful Advanced Search an error already read in the Log no longer stays on the status line.
 
 The four versions look the same:
+
 - The table list opens at least 262 px wide (wider for long table names, see below), 16 px from the window edge, and the tabs
   start 16 px after it; the tabs end 16 px from the right edge. In the list the Rows column is as wide as the counts
   and the name takes the rest.
@@ -207,10 +220,12 @@ The four versions look the same:
   of the first one); the focused dialog button keeps its border after a mouse click.
 
 SQL tab:
+
 - Before a query runs, the result area shows the empty grid frame, as wide as the SQL box.
 - The count of the result is beside Run: "3 rows, 3 columns". The status bar keeps the open file.
 
 Advanced Search:
+
 - Before a search, the found list and the grid show their empty frames, as the terms and not-found boxes; the summary
   and "showing" lines keep their place, so nothing moves when the result arrives.
 - The found list is 220 px wide, 8 px from the grid, before and after a search and in a narrow window. With no table
@@ -224,6 +239,7 @@ Advanced Search:
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.
 
 The four versions look the same, in the light and in the dark theme:
+
 - The same colors, frames, row stripes and faint lines in the table list and the grids, and one highlight color for
   the selection. Buttons and text boxes have a stronger border (3:1 contrast). Scroll bars are thin, without arrows.
 - One text size per group: text 14 px, tab titles 15 px in normal weight, row numbers 13 px. Column titles are in
@@ -237,6 +253,7 @@ The four versions look the same, in the light and in the dark theme:
   with the window, 80 px each at least; the lines between them can be dragged.
 
 Data tab:
+
 - The grid keeps the same height on every table: the horizontal scroll bar always has its 5 px place.
 - The line under the grid is as high as its text, 4 px from the grid and from the status bar. The page arrows stay at
   the right edge, with "Only marked" just before them.
@@ -248,12 +265,14 @@ Data tab:
   in the file, they are dropped and the table opens without an error.
 
 Keyboard and menus:
+
 - Ctrl+1 to Ctrl+4, Ctrl+T, Ctrl+L and Ctrl+Shift+C are removed. Ctrl+Enter runs the SQL only in the SQL box.
 - With a menu or a dialog open, no shortcut acts behind it. Esc closes a menu and gives the focus back to where it was.
 - The arrow keys move in the menus, the menu bar, the tabs and the grid cells. Tab reaches the column titles of the
   Data tab; Enter or Space sorts.
 
 Other changes:
+
 - The four versions start in Portuguese (Brazil) when no language was chosen yet.
 - The exit question with a converted Access file not saved has Exit (without saving) as the default button.
 - SQL tab: EXPLAIN ANALYZE with options in parentheses before a write (COPY ... TO ...) is refused as a write.

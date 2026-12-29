@@ -253,6 +253,7 @@ function HowDialog({ t, onClose }: { t: T; onClose: () => void }) {
 function QuestionDialog({ title, text, exit, save, buttons, resolve, t }: Question & { resolve: (answer: string | null) => void; t: T }) {
   const all = LANGS.flatMap((l) => buttons.map((b) => translate(l, b.key)));
   const first = Math.max(0, buttons.findIndex((b) => b.focus)); // the default button (Enter)
+  const shape = save ? ' ask' : '';
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && resolve(null);
     window.addEventListener('keydown', onKey);
@@ -260,7 +261,7 @@ function QuestionDialog({ title, text, exit, save, buttons, resolve, t }: Questi
   }, [resolve]); // Esc answers the question on screen, also when another took its place (01/12)
   return (
     <div className="backdrop">
-      <div className={`about conversion${exit ? ' exit' : save ? ' ask' : ''}`} role="dialog" aria-modal="true" aria-labelledby="question-title">
+      <div className={`about conversion${exit ? ' exit' : shape}`} role="dialog" aria-modal="true" aria-labelledby="question-title">
         <div className="dialog-head">
           <h2 id="question-title">{title}</h2>
           <DialogX t={t} onClick={() => resolve(null)} />

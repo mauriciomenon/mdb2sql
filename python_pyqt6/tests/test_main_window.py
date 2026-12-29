@@ -839,7 +839,8 @@ def test_integers_beyond_sqlite_ask_before_saving(qtbot, window: MainWindow, mon
     window.open_database(source)
     qtbot.waitUntil(lambda: window._opening is None and window.current_db_path == source, timeout=30000)
     box, limit, _text = window.wide_box([("w", "u", 1, 2**64 - 1)])
-    assert "w.u\n18446744073709551615\u00a0\u2192\u00a09223372036854775807" in box.text() and box.defaultButton() is limit
+    assert "w.u\n18446744073709551615\u00a0\u2192\u00a09223372036854775807" in box.text()
+    assert box.defaultButton() is limit
     box.deleteLater()
     monkeypatch.setattr(window, "_ask_save_path", lambda *_args: out)
     for choice, saved in ((None, None), ("limit", [(2**63 - 1,)]), ("text", [("18446744073709551615",)])):
@@ -847,7 +848,8 @@ def test_integers_beyond_sqlite_ask_before_saving(qtbot, window: MainWindow, mon
         window.save_database()
         qtbot.waitUntil(lambda: window._job is None and window._busy == 0, timeout=30000)
         if choice is None:
-            assert not out.exists() and window.status_label.property("alert") == "error"
+            assert not out.exists()
+            assert window.status_label.property("alert") == "error"
             continue
         lite = sqlite3.connect(out)
         assert lite.execute("SELECT u FROM w").fetchall() == saved

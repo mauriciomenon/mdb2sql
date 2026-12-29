@@ -329,14 +329,14 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, []string, map[string]
 
 // sqliteField is one column of a table or view of the attached SQLite file
 type sqliteField struct {
-	table, kind, col, declared string
-	hasRowID, required         bool
+	table, kind, col, declared, null string // null: YES or NO
+	hasRowID                         bool
 }
 
 // sqliteColumns reads every column of the tables and views of the attached SQLite file in one query, without skip
 func sqliteColumns(db *sql.DB, skip map[string]string) ([]sqliteField, error) {
 	q := `SELECT m.name AS tbl, m.type AS kind, p.name AS col, p.type AS decl,
-		m.type = 'table' AND upper(m.sql) NOT LIKE '%WITHOUT ROWID%' AS has_rowid, p."notnull" = 1 AS required
+		m.type = 'table' AND upper(m.sql) NOT LIKE '%WITHOUT ROWID%' AS has_rowid, iif(p."notnull", 'NO', 'YES') AS accepts_null
 		FROM sqlite_master m, pragma_table_info(m.name) p
 		WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite~_%' ESCAPE '~'`
 	for name := range skip {
@@ -351,7 +351,7 @@ func sqliteColumns(db *sql.DB, skip map[string]string) ([]sqliteField, error) {
 	var cols []sqliteField
 	for rows.Next() {
 		var c sqliteField
-		if err := rows.Scan(&c.table, &c.kind, &c.col, &c.declared, &c.hasRowID, &c.required); err != nil {
+		if err := rows.Scan(&c.table, &c.kind, &c.col, &c.declared, &c.hasRowID, &c.null); err != nil {
 			return nil, err
 		}
 		cols = append(cols, c)
@@ -697,45 +697,50 @@ func (m *DBManager) GetTableSchema(tableName string) ([]ColumnSchema, error) {
 }
 
 // fileSchema is tableSchema with the type and the NOT NULL of the SQLite file (a converted Access file too), which the
-// Schema tab and its export show as C++ and Python; every table of the file is read in one query, once
+// Schema tab and its export show as C++ and Python
 func (m *DBManager) fileSchema(table string) ([]ColumnSchema, error) {
 	known, err := m.tableSchema(table)
 	if err != nil {
 		return nil, err
 	}
-	fields := map[string]sqliteField{}
-	if m.source != SourceDuckDB {
-		kept, ok := m.inFile.Load(table)
-		if !ok {
-			cols, err := sqliteColumns(m.conn, m.broken)
-			if err != nil {
-				return nil, err
-			}
-			byTable := map[string]map[string]sqliteField{}
-			for _, c := range cols {
-				if byTable[c.table] == nil {
-					byTable[c.table] = map[string]sqliteField{}
-				}
-				byTable[c.table][c.col] = c
-			}
-			for name, of := range byTable {
-				m.inFile.Store(name, of)
-			}
-			kept = byTable[table]
-		}
-		fields = kept.(map[string]sqliteField)
+	fields, err := m.fileFields(table)
+	if err != nil {
+		return nil, err
 	}
 	schema := slices.Clone(known)
 	for i, c := range schema {
 		schema[i].Decl = c.Type
 		if f, ok := fields[c.Name]; ok {
-			schema[i].Decl, schema[i].Null = f.declared, "YES"
-			if f.required {
-				schema[i].Null = "NO"
-			}
+			schema[i].Decl, schema[i].Null = f.declared, f.null
 		}
 	}
 	return schema, nil
+}
+
+// fileFields gives the columns of table by name as the SQLite file declares them, none for a DuckDB file; every table
+// of the file is read in one query, once
+func (m *DBManager) fileFields(table string) (map[string]sqliteField, error) {
+	if m.source == SourceDuckDB {
+		return nil, nil
+	}
+	if kept, ok := m.inFile.Load(table); ok {
+		return kept.(map[string]sqliteField), nil
+	}
+	cols, err := sqliteColumns(m.conn, m.broken)
+	if err != nil {
+		return nil, err
+	}
+	byTable := map[string]map[string]sqliteField{}
+	for _, c := range cols {
+		if byTable[c.table] == nil {
+			byTable[c.table] = map[string]sqliteField{}
+		}
+		byTable[c.table][c.col] = c
+	}
+	for name, fields := range byTable {
+		m.inFile.Store(name, fields)
+	}
+	return byTable[table], nil
 }
 
 // tableSchema: GetTableSchema for callers that hold mu (a second RLock could wait behind a waiting Close forever)

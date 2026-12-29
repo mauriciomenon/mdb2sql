@@ -578,56 +578,65 @@ func beyondInt64(ctx context.Context, conn *sql.Conn, it exportItem, names []str
 	return slices.DeleteFunc(found, func(c WideColumn) bool { return c.Count == 0 }), nil
 }
 
+// sqliteTable is how a query goes into a SQLite table: per column its name, its "name TYPE" and the expression that writes
+// it; big are the columns HUGEINT, UHUGEINT and UBIGINT
+type sqliteTable struct{ names, defs, exprs, big []string }
+
+func describeForSQLite(ctx context.Context, conn *sql.Conn, query string) (t sqliteTable, err error) {
+	rows, err := conn.QueryContext(ctx, "SELECT column_name, column_type FROM (DESCRIBE "+query+")")
+	if err != nil {
+		return t, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, typ string
+		if err := rows.Scan(&name, &typ); err != nil {
+			return t, err
+		}
+		decl, expr := sqliteColumn(name, typ)
+		t.names, t.defs, t.exprs = append(t.names, name), append(t.defs, quoteIdent(name)+" "+decl), append(t.exprs, expr)
+		if slices.Contains([]string{"HUGEINT", "UHUGEINT", "UBIGINT"}, typ) {
+			t.big = append(t.big, name)
+		}
+	}
+	return t, rows.Err()
+}
+
+// choose writes the columns with integers beyond 64 bits as the user chose: "limit" or the exact text
+func (t *sqliteTable) choose(beyond []WideColumn, choice string) {
+	for _, c := range beyond {
+		i, col := slices.Index(t.names, c.Column), quoteIdent(c.Column)
+		if choice == "limit" {
+			t.exprs[i] = fmt.Sprintf("coalesce(TRY_CAST(%[1]s AS BIGINT), CASE WHEN %[1]s > 0 THEN %[2]s WHEN %[1]s < 0 THEN %[3]s END)", col, maxInt64, minInt64)
+			continue
+		}
+		decl, expr := sqliteColumn(c.Column, "VARCHAR")
+		t.defs[i], t.exprs[i] = col+" "+decl, expr
+	}
+}
+
 // copySQLiteTable creates the table in the attached SQLite file with typed columns (raw DDL through sqlite_query,
 // because DuckDB's own CREATE TABLE would declare only BIGINT/DOUBLE/VARCHAR/BLOB) and inserts the rows. With integers
 // beyond 64 bits in this table or an earlier one and no choice for them (wide), it only adds its columns to asked
 func copySQLiteTable(ctx context.Context, conn *sql.Conn, it exportItem, wide []string, asked *WideIntegers) error {
-	rows, err := conn.QueryContext(ctx, "SELECT column_name, column_type FROM (DESCRIBE "+it.query+")")
+	table, err := describeForSQLite(ctx, conn, it.query)
 	if err != nil {
 		return err
 	}
-	var names, defs, exprs, big []string
-	for rows.Next() {
-		var name, typ string
-		if err := rows.Scan(&name, &typ); err != nil {
-			rows.Close()
-			return err
-		}
-		decl, expr := sqliteColumn(name, typ)
-		names = append(names, name)
-		defs = append(defs, quoteIdent(name)+" "+decl)
-		exprs = append(exprs, expr)
-		if typ == "HUGEINT" || typ == "UHUGEINT" || typ == "UBIGINT" {
-			big = append(big, name)
-		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	beyond, err := beyondInt64(ctx, conn, it, big)
+	beyond, err := beyondInt64(ctx, conn, it, table.big)
 	if err != nil {
 		return err
 	}
-	if len(wide) == 0 {
-		if asked.Columns = append(asked.Columns, beyond...); len(asked.Columns) > 0 {
-			return nil
-		}
+	if len(wide) > 0 {
+		table.choose(beyond, wide[0])
+	} else if asked.Columns = append(asked.Columns, beyond...); len(asked.Columns) > 0 {
+		return nil
 	}
-	for _, c := range beyond { // here with a choice
-		i, col := slices.Index(names, c.Column), quoteIdent(c.Column)
-		if wide[0] == "limit" {
-			exprs[i] = fmt.Sprintf("coalesce(TRY_CAST(%[1]s AS BIGINT), CASE WHEN %[1]s > 0 THEN %[2]s WHEN %[1]s < 0 THEN %[3]s END)", col, maxInt64, minInt64)
-		} else {
-			decl, expr := sqliteColumn(c.Column, "VARCHAR")
-			defs[i], exprs[i] = col+" "+decl, expr
-		}
-	}
-	if err := createSQLiteTable(ctx, conn, it.name, defs); err != nil {
+	if err := createSQLiteTable(ctx, conn, it.name, table.defs); err != nil {
 		return err
 	}
 	_, err = conn.ExecContext(ctx, fmt.Sprintf("INSERT INTO "+outDB+".%s SELECT %s FROM (%s)",
-		quoteIdent(it.name), strings.Join(exprs, ", "), it.query))
+		quoteIdent(it.name), strings.Join(table.exprs, ", "), it.query))
 	return err
 }
 
