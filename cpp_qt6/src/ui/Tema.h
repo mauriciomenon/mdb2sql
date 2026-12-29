@@ -460,11 +460,10 @@ namespace mdb2sql::tema {
                    "QPushButton[destaque=\"true\"] { border-color: %1; }"
                    "QPushButton[destaque=\"true\"]:hover { border-color: %2; }"
                    "QPushButton[destaque=\"true\"]:disabled { background: %3; color: %4; border-color: %3; }"
-                   "QLabel#rotuloTermos { qproperty-indent: 0; border: 1px solid %5; border-radius: 4px; padding: 0 10px; }"
-                   "QLabel[dica=\"true\"] { color: %6; }"
-                   "QToolButton#botaoAjudaTermos { color: %6; border: 1px solid %6; border-radius: 9px; background: transparent; padding: 0; }"
-                   "QToolButton#botaoAjudaTermos:hover, QToolButton#botaoAjudaTermos:focus { color: %7; border-color: %7; }")
-                   .arg(accent, accentText, QString::fromLatin1(c.accentOff), QString::fromLatin1(c.accentTextOff), ctrlBorder,
+                   "QLabel[dica=\"true\"] { color: %5; }"
+                   "QToolButton#botaoAjudaTermos { color: %5; border: 1px solid %5; border-radius: 9px; background: transparent; padding: 0; }"
+                   "QToolButton#botaoAjudaTermos:hover, QToolButton#botaoAjudaTermos:focus { color: %6; border-color: %6; }")
+                   .arg(accent, accentText, QString::fromLatin1(c.accentOff), QString::fromLatin1(c.accentTextOff),
                         QString::fromLatin1(c.hint), mark);
 
         css += QStringLiteral(

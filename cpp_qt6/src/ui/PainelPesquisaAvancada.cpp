@@ -604,9 +604,6 @@ namespace mdb2sql {
         botaoModoContem_->setObjectName(QStringLiteral("botaoModoContem"));
         connect(grupoModo, &QButtonGroup::idClicked, this, [this] { atualizarContagemTermos(); });
 
-        auto* rotuloTermos = new QLabel(QStringLiteral("Termos para pesquisa"));
-        rotuloTermos->setObjectName(QStringLiteral("rotuloTermos"));
-        rotuloTermos->setFixedHeight(tema::alturaControle);
         auto* ajuda = new QWidget;
         ajuda->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         auto* linhaAjuda = new QHBoxLayout(ajuda);
@@ -625,7 +622,6 @@ namespace mdb2sql {
         linhaAjuda->addWidget(textoAjuda, 1);
         linhaAjuda->addWidget(botaoAjuda);
         ajuda->setMinimumWidth(tema::larguraMinAjudaTermos);
-        controles->addWidget(rotuloTermos);
         controles->addWidget(quadroModo);
         controles->addWidget(ajuda);
         raiz->addLayout(controles);

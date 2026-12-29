@@ -170,8 +170,7 @@ as `Loading <table>` in the line under the grid.
   is not allowed` (the file, the converted copy and the memory database never change). The empty box shows
   `SELECT * FROM ...`; **Run** (Ctrl+Enter in the box), the grid shows up to the number of **Rows**, as the other 3; a run that works clears the previous error next
   to the button and in the status bar, an error clears the old grid.
-- **Advanced Search** tab, top to bottom: one line above the box with "Search terms" in a read-only box as high as
-  **Exact** | **Contains** (the mode of this search, the same as in **Preferences...**) and, at the right, "One term
+- **Advanced Search** tab, top to bottom: one line above the box with **Exact** | **Contains** (the mode of this search, the same as in **Preferences...**) and, at the right, "One term
   per line; Ctrl+Enter new line" and a circled **?** that opens "How the search compares" (the examples in a table and
   the rules; Close, Enter, Esc and the X close it); the box (type or paste the terms, for example an Excel column; a
   line with spaces is one term; Enter searches, Ctrl+Enter adds a line), which shows while empty the rule of each mode

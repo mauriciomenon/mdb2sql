@@ -2510,7 +2510,7 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
   await waitFor(() => expect(document.getElementById('terms-summary').textContent.trim()).toMatch(/^Found \(\d+ of /)); // the result is shown (the line is always there, 1.5.3)
   const tab = document.querySelector('.terms-tab');
   const order = [
-    tab.querySelector('label.terms-label'),
+    tab.querySelector('.terms-head .scope'),
     box,
     tab.querySelector('.terms-lines'),
     within(tab).getByRole('button', { name: 'Clear' }),
@@ -2530,7 +2530,7 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
     within(tab.querySelector('.not-found')).getByRole('button', { name: 'Copy' }),
   ];
   order.slice(1).forEach((node, i) => expect(order[i].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy());
-  expect(tab.querySelector('label.terms-label').textContent).toBe('Search terms');
+  expect(tab.querySelector('.terms-head').firstElementChild).toBe(tab.querySelector('.terms-head .scope')); // dono 29/12: sem o rotulo antes
   expect(document.getElementById('not-found-title').textContent).toBe('Not found (1)');
   expect(tab.querySelector('.not-found textarea').value).toBe('zz');
   expect([tab.querySelector('.not-found textarea').className.includes('empty'), tab.querySelector('.not-found textarea').tabIndex]).toEqual([false, 0]); // com termos: selecionavel (dono 13/12)
@@ -2563,8 +2563,8 @@ test('Advanced Search: the pair by the label and Preferences... change one mode;
   const mode = within(head).getByRole('radiogroup', { name: 'Term matching' });
   const radios = () => within(mode).getAllByRole('radio').map((r) => `${r.textContent} ${r.getAttribute('aria-checked')}`);
   const how = within(head).getByRole('button', { name: 'How the search compares' }); // dono 14h: o circulo com o ? dentro
-  expect([head.querySelector('label').textContent, mode.className, mode.title, radios(), head.querySelector('.terms-help').firstChild.textContent, how.title, how.textContent.trim(), !!how.querySelector('svg circle')])
-    .toEqual(['Search terms', 'scope', translator('en')('match.help'), ['Exact true', 'Contains false'], 'One term per line; Ctrl+Enter new line', 'How the search compares', '', true]);
+  expect([head.firstElementChild === mode, mode.className, mode.title, radios(), head.querySelector('.terms-help').firstChild.textContent, how.title, how.textContent.trim(), !!how.querySelector('svg circle')])
+    .toEqual([true, 'scope', translator('en')('match.help'), ['Exact true', 'Contains false'], 'One term per line; Ctrl+Enter new line', 'How the search compares', '', true]);
   await fireEvent.click(within(mode).getByRole('radio', { name: 'Contains' }));
   await fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
   expect(within(dialog('prefs')).getByRole('radio', { name: 'Contains' }).checked).toBe(true);

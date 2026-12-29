@@ -276,7 +276,7 @@
     {/if}
   </dialog>
 
-  <!-- dono 16/12 (pedido 102): "Como a pesquisa compara", o ? da linha do rotulo da Pesquisa Avancada: a dica dos modos,
+  <!-- dono 16/12 (pedido 102): "Como a pesquisa compara", o ? da linha do Exato | Contem da Pesquisa Avancada: a dica dos modos,
        os 6 exemplos da caixa vazia numa tabela (Modo | Termo | Acha | Nao acha) e as regras; Fechar (o foco: Enter), o X e
        o Esc fecham -->
   <dialog bind:this={howDialog} class="how" aria-labelledby="how-title">

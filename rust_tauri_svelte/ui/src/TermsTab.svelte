@@ -75,17 +75,16 @@
   }
 </script>
 
-        <!-- secao 22 (mockup v8 aprovado pelo dono), de cima para baixo: a linha do rotulo e a caixa dos termos (Enter
+        <!-- secao 22 (mockup v8 aprovado pelo dono), de cima para baixo: a linha do Exato | Contem e a caixa dos termos (Enter
              pesquisa, Ctrl+Enter quebra a linha); "N linhas de entrada" | Limpar Pesquisar; linha tenue; o resultado
              (resumo, tabelas e grade, a contagem); Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; os nao
              encontrados com Copiar embaixo a direita. Botoes da mesma largura (sameWidth); em destaque so Pesquisar,
              Salvar e esse Copiar. A aba rola quando nao cabe; nada rola sozinho -->
         <div class="terms-tab">
-          <!-- dono 16/12 (pedido 102): o rotulo, Exato | Contem (o seletor do escopo da aba Dados; o modo desta pesquisa,
+          <!-- dono 16/12 (pedido 102) e 29/12 (sem o rotulo "Termos para pesquisa"): Exato | Contem (o seletor do escopo da aba Dados; o modo desta pesquisa,
                o mesmo das Preferencias...) e, a direita, a ajuda e o ? de "Como a pesquisa compara"; numa janela estreita
                a ajuda e o ? descem inteiros para a linha de baixo, como a barra da aba Dados -->
           <div class="table-bar terms-head">
-            <label class="terms-label" for="terms-text">{t('terms.label')}</label>
             <Choice options={MATCHES} value={match} pick={(id) => (match = id)} label={t('settings.match')} tip={t('match.help')} {t} />
             <span class="terms-help">{t('terms.help')}<button type="button" class="terms-how" aria-label={t('terms.how')} title={t('terms.how')} onclick={showHow}>
                 <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" /><path d="M6 6.2a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.3v.6M8 11.8v.01" /></svg>
@@ -280,20 +279,7 @@
     white-space: nowrap; /* um item da linha do modo nunca quebra (modeParts) */
   }
 
-  /* dono 16/12 14h: o rotulo numa caixa nao editavel (a moldura de um campo so leitura), da altura do par ao lado (a
-     linha e o respiro dos botoes da linha, app.css), no texto normal (o label do app e cinza e em negrito); dono 17/12: so a
-     borda, no fundo da aba (nao e botao) */
-  .terms-tab .terms-label {
-    padding: 4px 10px;
-    border: 1px solid var(--control-border);
-    border-radius: 4px;
-    background: none;
-    color: var(--text);
-    font-weight: 400;
-    line-height: 19px;
-  }
-
-  /* a ajuda e o ? a direita da linha do rotulo, no tom apagado de dica (o da .table-bar) */
+  /* a ajuda e o ? a direita da linha do Exato | Contem, no tom apagado de dica (o da .table-bar) */
   .terms-help {
     display: flex;
     align-items: center;

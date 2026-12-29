@@ -312,7 +312,6 @@
   "wide.more.one": "and {0} more column",
   "wide.text": "Save as text",
   "wide.title": "Integer beyond the SQLite limit",
-  "terms.label": "Search terms",
   "terms.preferences": "Preferences...",
   "terms.prefsTitle": "Preferences for this search",
   "terms.inputLines": "Input lines",

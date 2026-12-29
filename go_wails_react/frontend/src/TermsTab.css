@@ -85,12 +85,7 @@
   display: none;
 }
 
-/* the label line: the label, Exact | Contains, and at the right the help and the ? (in a narrow window they go to the
-   next line, whole); the label with the sides of the buttons of the bar, as Rust */
-.terms-head .terms-label {
-  padding-inline: var(--bar-pad-x);
-}
-
+/* the line of Exact | Contains, and at the right the help and the ? (in a narrow window they go to the next line, whole) */
 .terms-head {
   display: flex;
   flex-wrap: wrap;

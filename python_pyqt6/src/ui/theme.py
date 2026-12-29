@@ -75,11 +75,11 @@ QToolButton[segment]:checked, QToolButton[segment]:hover {{ border-color: {contr
 QToolButton[autoRaise="true"] {{ background: transparent; border: none; color: {muted}; padding: 1px {link_pad}px; }}
 QToolButton[cancel="true"] {{ margin-left: {cancel_gap}px; }}
 QToolButton[autoRaise="true"]:hover {{ background: {row_hover}; color: {text}; }}
-QLineEdit, QPlainTextEdit, QTextEdit, QLabel[field="true"] {{ background: {surface}; color: {text}; border: 1px solid {control_border};
+QLineEdit, QPlainTextEdit, QTextEdit {{ background: {surface}; color: {text}; border: 1px solid {control_border};
   border-radius: {radius}px; padding: {field_y}px {field_x}px; selection-background-color: {accent}; selection-color: {accent_text}; }}
 QLineEdit {{ padding: {line_y}px {line_x}px; }} QLineEdit[search="true"] {{ padding: {line_y}px {search_x}px; }} QLabel[hint="true"] {{ color: {hint}; }} QProgressBar[wait="true"] {{ border: none; border-radius: 3px;
   background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 {wait_edge}, stop: 0.166 {wait_edge}, stop: 0.167 {wait_track}, stop: 0.833 {wait_track}, stop: 0.834 {wait_edge}, stop: 1 {wait_edge}); }}
-QProgressBar[wait="true"]::chunk {{ border-radius: 3px; background: {mark}; }} QLabel[field="true"] {{ qproperty-indent: 0; padding: {field_y}px {button_pad}px; background: transparent; }} /* dono 17/12: so a borda, no fundo da aba */
+QProgressBar[wait="true"]::chunk {{ border-radius: 3px; background: {mark}; }}
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {{ border-color: {mark}; }}
 QTabWidget::pane {{ border: none; border-top: 1px solid {border}; position: absolute; top: -1px; }}
 QTabBar::tab {{ background: transparent; color: {text}; border: none; border-bottom: 2px solid transparent;

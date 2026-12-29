@@ -136,7 +136,7 @@ test('texts of the same item match the Go catalog in the 3 languages', (t) => {
     ['x11.noDisplay', 'display.missingServer'], ['x11.copy', 'display.copy'], ['x11.help', 'display.help'],
     ['common.ok', 'display.ok'], ['err.exportCancelled', 'err.exportCancelled'],
     // 1.5.0: Modelos... da aba SQL e os textos da Pesquisa Avancada (SPEC_142 itens 1 e 2)
-    ['terms.label', 'terms.label'], ['settings.match', 'menu.termMatch'],
+    ['settings.match', 'menu.termMatch'],
     // dono 16/12 (spec A46): Exato em todo lugar, a linha do rotulo, as regras da caixa vazia, "Como a pesquisa compara"
     // e a volta a lista de Todas as tabelas
     ['match.whole', 'terms.whole'], ['match.contains', 'terms.contains'], ['match.help', 'terms.matchTip'], ['search.back', 'search.back'],
@@ -213,9 +213,8 @@ test('new texts of Save, exit, marked rows and Terms are the agreed ones', () =>
     ['marks.count', { count: 1 }, ', 1 marcada', ', 1 marked', ', 1 marcada'],
     ['marks.only', {}, 'Só as marcadas', 'Only marked', 'Solo las marcadas'],
     ['marks.export', {}, 'Exportar linhas marcadas', 'Export marked rows', 'Exportar filas marcadas'],
-    // dono 16/12 (pedido 102, era SPEC_142 item 2): o rotulo curto (a ajuda e as teclas a direita da linha dele); a caixa
+    // dono 29/12: sem o rotulo "Termos para pesquisa" (a ajuda e as teclas a direita do Exato | Contem); a caixa
     // vazia mostra a regra e os exemplos de cada modo; a linha de baixo junta as linhas e o modo em uso
-    ['terms.label', {}, 'Termos para pesquisa', 'Search terms', 'Términos de búsqueda'],
     // dono 16/12 14h: na caixa so o modo e a regra curta (o "um termo por linha" fica na ajuda); encontra, nunca acha
     ['terms.ruleWhole', {}, 'Exato: a célula inteira é igual ao termo', 'Exact: the whole cell equals the term', 'Exacto: la celda entera es igual al término'],
     ['terms.ruleContains', {}, 'Contém: a célula contém o termo', 'Contains: the cell contains the term', 'Contiene: la celda contiene el término'],

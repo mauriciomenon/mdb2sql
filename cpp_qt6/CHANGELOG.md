@@ -15,6 +15,7 @@ Changes:
 - The window matches the other versions: buttons of one width, the actions of the search under the terms box, the table
   list as wide as the longest name, nothing after the last column of a grid, the path with Windows separators, the
   three boxes of the Advanced Search with the same height, and the Log with its arrow and the time before each line.
+- Advanced Search: the line over the terms box starts with Exact | Contains, without the "Search terms" label.
 - Help > About shows the same lines as the other versions (build date, full commit, versions of Qt, SQLite, DuckDB and
   mdbtools). The questions have the same text, size and buttons, and the menus the same names.
 - F5 keeps the table, the search, the filters and the order. Filtering the table list does not change the open table.

@@ -46,14 +46,12 @@ pub fn drawTerms(app: *App) void {
     const bw = sameWidth();
     _ = ig.igBeginChild_Str("##terms_page", .{ .x = 0, .y = 0 }, 0, 0);
     defer ig.igEndChild();
-    // mockup v8: a linha do rotulo 15 px abaixo da barra das abas (a linha de 1 px + 14); a caixa 6 px abaixo dela
+    // mockup v8: a linha do Exato | Contem 15 px abaixo da barra das abas (a linha de 1 px + 14); a caixa 6 px abaixo dela
     ig.igDummy(.{ .x = 0, .y = px(3) }); // + o espacamento depois das abas e o deste item: 15 px
-    // pedido 102 (dono 16/12), numa linha: o rotulo numa caixa so de leitura da altura do par (~14h), Exato | Contem (o
+    // pedido 102 (dono 16/12) e 29/12 (sem o rotulo "Termos para pesquisa"), numa linha: Exato | Contem (o
     // par colado do escopo da aba Dados; o modo desta pesquisa, o mesmo das Preferencias...) e, encostados a direita, a
     // ajuda no tom da dica e o ? do "Como a pesquisa compara". Na janela estreita a ajuda e o ? descem inteiros para a
     // linha de baixo (nada cortado)
-    widgets.labelBox(tr("terms_label"));
-    ig.igSameLine(0, -1);
     const match_l = [_][:0]const u8{ tr("match_whole"), tr("match_contains") };
     ig.igBeginGroup(); // a dica vale para o par inteiro
     if (segmented(1, &match_l, @intFromBool(app.terms_match == .contains), null)) |i| app.terms_match = if (i == 0) .whole else .contains;

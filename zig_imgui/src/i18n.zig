@@ -255,7 +255,6 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         // dele; a caixa vazia mostra a regra curta de cada modo (era o texto de fundo com os exemplos de termo; dono
         // 16/12 ~14h: "encontra", nunca "acha", e sem repetir "um termo por linha"); a linha de baixo junta as linhas e o
         // modo em uso
-        .{ "terms_label", "Search terms", "Termos para pesquisa", "Términos de búsqueda" },
         .{ "terms_rule_whole", "Exact: the whole cell equals the term", "Exato: a célula inteira é igual ao termo", "Exacto: la celda entera es igual al término" },
         .{ "terms_mode", "{s} · {s} · {s}", "{s} · {s} · {s}", "{s} · {s} · {s}" },
         .{ "terms_rule_contains", "Contains: the cell contains the term", "Contém: a célula contém o termo", "Contiene: la celda contiene el término" },

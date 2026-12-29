@@ -115,7 +115,6 @@ pub const terms_run = "Pesquisar termos";
 pub const terms_search = "Pesquisar";
 pub const copy_rows = "Copiar Dados";
 pub const terms_clear = "Limpar";
-pub const terms_label = "Termos para pesquisa";
 pub const terms_preferences = "Preferências...";
 pub const terms_prefs_title = "Preferências desta pesquisa";
 pub const terms_input_lines = "Linhas da entrada";

@@ -374,7 +374,7 @@ test "item 18 b: About, the same in the 4: title, version, runtime, tools, ODBC,
 test "section 22: Advanced Search layout v8: label, box; input lines | Clear Search; faint line; result; Preferences... | Export... Copy Data Save; faint line; not found with Copy under it" {
     try expectOrder("fn drawTerms(", &.{
         // dono 16/12 (pedido 102): a caixa sem texto de fundo (null); as regras dos dois modos vao por baixo dela
-        "\"##terms_page\"",                                  "tr(\"terms_label\")",                           "\"##terms\"",
+        "\"##terms_page\"",                                  "segmented(1, &match_l",                         "\"##terms\"",
         "\"##terms\", null, app.terms_text.ptr",             "ImGuiInputTextFlags_CtrlEnterForNewLine",       "textSlice(mode);",
         "sizedButton(tr(\"terms_clear\"), bw, false)",       "app.clearTerms();",                             "sizedButton(tr(\"terms_search\"), bw, true)",
         "widgets.dividerLine(\"##terms_div0\")",             "\"##terms_result\"",                            "app.drawTermsResult()",
@@ -387,7 +387,7 @@ test "section 22: Advanced Search layout v8: label, box; input lines | Clear Sea
     const ui = ui_src;
     // sai "N termos", a caixa do resumo na linha dos controles e o botao "Pesquisar termos" da aba (fica no menu)
     // e saem da aba o seletor de escopo em caixa (vai para as Preferencias) e a moldura do resultado (secao 22); o de
-    // Exato | Contem volta a linha do rotulo (dono 16/12, pedido 102: teste "A46 ...")
+    // Exato | Contem volta a linha do Exato | Contem (dono 16/12, pedido 102: teste "A46 ...")
     for ([_][]const u8{ "\"terms_count\"", "\"terms_repeated\"", "frameText(", "button(run_l)", "segmented(2, &scope_l" }) |gone| try std.testing.expect(std.mem.indexOf(u8, ui, gone) == null);
     try expectOrder("if (ig.igBeginMenu(view_l", &.{"tr(\"terms_run\"), \"Enter\""}); // na caixa o Enter pesquisa e o Ctrl+Enter quebra a linha (1.5.1)
     // a aba nova vem depois da SQL; Exibir > Pesquisa Avancada a abre (sem Ctrl+4, dono 10/12)
@@ -398,12 +398,10 @@ test "section 22: Advanced Search layout v8: label, box; input lines | Clear Sea
 // dono 16/12, A46 (pedidos 98 b, 100 e 102): o que so a janela mostra. O que decide (a ordem dos blocos, o nome do modo,
 // o "(texto)", a seta que fica) roda em screen.zig; os exemplos, no motor (terms.zig)
 test "A46: label line Exact | Contains with help and ?; rules in the empty box; summary mode; How dialog; back arrow; Rows back on a failed reload" {
-    // a linha do rotulo: o rotulo, o par do modo (o mesmo estado das Preferencias desta pesquisa), a ajuda e o ?
-    // dono 16/12 ~14h: o rotulo numa caixa so de leitura da altura do par; o ? e o circulo com o "?", da altura da linha
-    try expectOrder("fn drawTerms(", &.{ "widgets.labelBox(tr(\"terms_label\"));", "segmented(1, &match_l, @intFromBool(app.terms_match == .contains), null)", "app.terms_match = if (i == 0) .whole else .contains;", "itemTooltip(tr(\"match_tip\"));", "tr(\"terms_help\")", "const mark_w = ig.igGetTextLineHeight();", "_ = widgets.sameLineIfFits(help_w, -1);", "ig.igTextColored(style.hint, \"%s\", help.ptr);", "widgets.iconButton(\"##terms_how\", tr(\"terms_how\"), widgets.helpMark, mark_w, style.hint)) app.want_how = true;", "\"##terms\"" });
-    try expectOrder("pub fn labelBox(", &.{ ".y = at.y + ig.igGetFrameHeight() }", "ig.ImGuiCol_Border" });
-    const label_box = ui_src[std.mem.indexOf(u8, ui_src, "pub fn labelBox(").?..];
-    try std.testing.expect(std.mem.indexOf(u8, label_box[0..std.mem.indexOf(u8, label_box, "\n}").?], "AddRectFilled") == null); // so a borda (dono 17/12)
+    // o par do modo (o mesmo estado das Preferencias desta pesquisa), a ajuda e o ?, o circulo com o "?", da altura da linha;
+    // dono 29/12: sem o rotulo "Termos para pesquisa", a linha comeca no par
+    try expectOrder("fn drawTerms(", &.{ "segmented(1, &match_l, @intFromBool(app.terms_match == .contains), null)", "app.terms_match = if (i == 0) .whole else .contains;", "itemTooltip(tr(\"match_tip\"));", "tr(\"terms_help\")", "const mark_w = ig.igGetTextLineHeight();", "_ = widgets.sameLineIfFits(help_w, -1);", "ig.igTextColored(style.hint, \"%s\", help.ptr);", "widgets.iconButton(\"##terms_how\", tr(\"terms_how\"), widgets.helpMark, mark_w, style.hint)) app.want_how = true;", "\"##terms\"" });
+    try std.testing.expect(std.mem.indexOf(u8, ui_src, "labelBox(") == null);
     try expectOrder("pub fn helpMark(", &.{ "ig.ImDrawList_AddCircle(dl, c, ig.igGetTextLineHeight() / 2", "const q = \"?\";" });
     try expectOrder("pub fn drawPrefs(", &.{".match = app.terms_match"});
     try expectOrder("pub fn applyPrefs(", &.{"app.terms_match = w.match;"});

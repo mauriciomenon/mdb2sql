@@ -114,7 +114,6 @@ pub const terms_run = "Search terms";
 pub const terms_search = "Search";
 pub const copy_rows = "Copy Data";
 pub const terms_clear = "Clear";
-pub const terms_label = "Search terms";
 pub const terms_preferences = "Preferences...";
 pub const terms_prefs_title = "Preferences for this search";
 pub const terms_input_lines = "Input lines";

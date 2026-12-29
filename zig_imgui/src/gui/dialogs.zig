@@ -463,7 +463,7 @@ pub fn drawAbout(app: *App) void {
     focusOnAppear(); // Fechar: o padrao, com o foco visivel (ZI-A7)
 }
 
-// "Como a pesquisa compara" (dono 16/12, pedido 102), o ? da linha do rotulo da Pesquisa Avancada: a dica dos modos, os
+// "Como a pesquisa compara" (dono 16/12, pedido 102), o ? da linha do Exato | Contem da Pesquisa Avancada: a dica dos modos, os
 // exemplos da caixa vazia numa tabela (Modo | Termo | Acha | Nao acha, os titulos no tom da dica) e as regras, com a
 // caixa, as margens e o Fechar do padrao (o foco nele: Enter; Esc e o x tambem fecham). O texto quebra na largura da
 // pergunta de sair (exit_text_w), como o do Python

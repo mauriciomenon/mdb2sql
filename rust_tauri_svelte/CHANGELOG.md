@@ -10,6 +10,10 @@ New:
   Nothing is written until you choose: the largest value SQLite accepts (default; the original and the saved value are
   shown), exact text for the whole column, or Cancel.
 
+Changes:
+
+- Advanced Search: the line over the terms box starts with Exact | Contains, without the "Search terms" label.
+
 Fixes:
 
 - Access Single: 0.1 shows and saves as 0.1, not 0.10000000149011612 (Python, Rust and Zig; Go already did).

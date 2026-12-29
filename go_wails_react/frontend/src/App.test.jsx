@@ -2789,12 +2789,12 @@ describe('App IPC flow', () => {
     await screen.findByText('Alpha');
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
     const box = screen.getByLabelText('Advanced Search');
-    // owner 16/12 (request 102, was SPEC_142 item 2): the short label (the help and the keys at the right of its line);
+    // owner 29/12: no "Search terms" label, the line starts with Exact | Contains (the help and the keys at its right);
     // the empty box shows the rule and examples of each mode, the saved one (Contains here) on top; Search has no lone
     // "Enter" tip
-    expect(screen.getByText('Search terms')).toBeInTheDocument();
+    expect(screen.queryByText('Search terms')).toBeNull();
     expect(document.querySelector('.terms-rule').firstElementChild.textContent).toBe('Contains: the cell contains the term');
-    expect(translate('pt-BR', 'terms.label')).toBe('Termos para pesquisa');
+    expect(document.querySelector('.terms-head').firstElementChild).toBe(screen.getByRole('radiogroup', { name: 'Term matching' }));
     expect(translate('pt-BR', 'terms.ruleWhole')).toBe('Exato: a célula inteira é igual ao termo');
     expect(screen.getByRole('button', { name: 'Search' })).not.toHaveAttribute('title');
     expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Exact', 'Contains']); // the mode beside the label; no Current table | All tables in the tab
@@ -2993,7 +2993,7 @@ describe('App IPC flow', () => {
     expect(translate('pt-BR', 'terms.summary', pt('terms.found', 3, 2, 3), pt('terms.rows', 8, 8), pt('terms.tables', 2, 2))).toBe('Encontrados (2 de 3 termos): 8 linhas em 2 tabelas');
   });
 
-  // owner 16/12 (requests 98b and 102, spec A46): one line over the box: the label, Exact | Contains (the scope pair of the
+  // owner 16/12 (requests 98b and 102, spec A46): one line over the box: Exact | Contains (the scope pair of the
   // Data tab; the mode of this search, as Preferences...), the help and the ?; the summary ends with the mode it was searched in
   it('changes the mode by the pair over the box and by Preferences..., and the summary tells the mode of its search', async () => {
     const res = { terms: ['a'], repeated: 0, notFound: [], hits: [{ term: 'a', table: 'RANGER_SOGEN', rows: 1 }], tables: [{ table: 'RANGER_SOGEN', rows: 1 }] };
@@ -3005,14 +3005,14 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
     const head = document.querySelector('.terms-head');
     const mode = within(head).getByRole('radiogroup', { name: 'Term matching' });
-    expect([head.firstElementChild.textContent, mode.className, mode.title, ...within(mode).getAllByRole('radio').map((r) => `${r.textContent} ${r.getAttribute('aria-checked')}`)]).toEqual(['Search terms', 'tabs', en('terms.matchTip'), 'Exact true', 'Contains false']);
+    expect([head.firstElementChild === mode, mode.className, mode.title, ...within(mode).getAllByRole('radio').map((r) => `${r.textContent} ${r.getAttribute('aria-checked')}`)]).toEqual([true, 'tabs', en('terms.matchTip'), 'Exact true', 'Contains false']);
     expect([head.querySelector('.terms-help').firstChild.textContent, within(head).getByRole('button', { name: 'How the search compares' }).title]).toEqual(['One term per line; Ctrl+Enter new line', 'How the search compares']);
-    // owner 16/12 14h: the label in the box of a field that takes no input (the rule of the app's fields), the ? the
+    // owner 16/12 14h: the ? the
     // classic help circle with the question mark (the SVG of Rust), line high, the thin mark color under the mouse and focus
     const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const how = within(head).getByRole('button', { name: 'How the search compares' });
-    expect([head.firstElementChild.className, !!how.querySelector('svg circle[r="7"]'), how.querySelector('svg path').getAttribute('d')]).toEqual(['terms-label read-field', true, 'M6 6.2a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.3v.6M8 11.8v.01']);
-    expect([css.includes('\nbutton,\nselect,\ninput,\n.read-field {\n  font: inherit;\n  line-height: 19px;'), /\n\.terms-how svg \{\n {2}width: 1lh;\n {2}height: 1lh;/.test(css), css.includes('\n.terms-how:is(:hover, :focus-visible) {\n  color: var(--mark);\n}')]).toEqual([true, true, true]);
+    expect([head.firstElementChild.className, !!how.querySelector('svg circle[r="7"]'), how.querySelector('svg path').getAttribute('d')]).toEqual(['tabs', true, 'M6 6.2a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.3v.6M8 11.8v.01']);
+    expect([css.includes('\nbutton,\nselect,\ninput {\n  font: inherit;\n  line-height: 19px;'), /\n\.terms-how svg \{\n {2}width: 1lh;\n {2}height: 1lh;/.test(css), css.includes('\n.terms-how:is(:hover, :focus-visible) {\n  color: var(--mark);\n}')]).toEqual([true, true, true]);
     fireEvent.click(within(mode).getByRole('radio', { name: 'Contains' }));
     fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
     const prefs = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
@@ -3641,8 +3641,8 @@ describe('language catalogs', () => {
   // back to the All tables list, in the 3 languages
   it('say Exact and the new texts of the Advanced Search in the 3 languages', () => {
     const all = (key) => LANGS.map((l) => translate(l, key));
-    expect(['terms.whole', 'terms.contains', 'terms.label', 'terms.help', 'terms.how', 'terms.finds', 'terms.misses', 'search.back'].map(all)).toEqual([
-      ['Exact', 'Exato', 'Exacto'], ['Contains', 'Contém', 'Contiene'], ['Search terms', 'Termos para pesquisa', 'Términos de búsqueda'],
+    expect(['terms.whole', 'terms.contains', 'terms.help', 'terms.how', 'terms.finds', 'terms.misses', 'search.back'].map(all)).toEqual([
+      ['Exact', 'Exato', 'Exacto'], ['Contains', 'Contém', 'Contiene'],
       ['One term per line; Ctrl+Enter new line', 'Um termo por linha; Ctrl+Enter nova linha', 'Un término por línea; Ctrl+Enter nueva línea'],
       ['How the search compares', 'Como a pesquisa compara', 'Cómo compara la búsqueda'], ['finds:', 'encontra:', 'halla:'], ['does not find:', 'não encontra:', 'no halla:'],
       ['Back to the list of all tables', 'Voltar à lista de todas as tabelas', 'Volver a la lista de todas las tablas'],

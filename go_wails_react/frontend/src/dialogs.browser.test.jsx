@@ -371,8 +371,8 @@ describe('dialog layout in Edge', () => {
     // the varredura of 01/12: at 720 the Save of the result actions went past the right edge and the tab scrolled sideways
     const right = Math.max(...[...document.querySelectorAll('.terms-actions button')].map((b) => b.getBoundingClientRect().right));
     const sideways = terms.scrollWidth > terms.clientWidth || right > terms.getBoundingClientRect().right + 0.5;
-    // 1.5.0: the label is one line at 1264 (owner 16/12 14h: in its 29 px box) and, when it wraps in a narrow window, stays above the box
-    const label = document.querySelector('.terms-label').getBoundingClientRect();
+    // the pair of the line over the box (owner 29/12: no label before it) is 29 px high and above the box
+    const label = document.querySelector('.terms-head .tabs').getBoundingClientRect();
     const labelBad = label.bottom > document.querySelector('.terms-text').getBoundingClientRect().top + 0.5 || (width === 1264 && label.height > 29.5);
     await page.viewport(1280, 800);
     expect([below.filter((d) => d > 0.5), sideways, labelBad]).toEqual([[], false, false]);
@@ -419,11 +419,10 @@ describe('dialog layout in Edge', () => {
     const muted = ['.terms-help', '.terms-rules'].map((s) => getComputedStyle(document.querySelector(s)).color);
     const hit = document.elementFromPoint(rules.left + 10, rules.top + 10) === document.querySelector('.terms-text');
     const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), help.right <= head.right, box.top >= head.bottom, rules.left > box.left && rules.top > box.top, hit, muted];
-    // owner 16/12 14h: the label in a field box as high as the pair (its border, the 14 px text in normal weight); the ?
+    // owner 29/12: the pair starts the line, at the left edge of the box (14 px text); owner 16/12 14h: the ?
     // a 19 px circle (1lh), muted, in the thin mark color under the mouse; 14h10: the two blocks side by side, one width
-    const [label, circle, first, second] = ['.terms-label', '.terms-how svg', '.terms-rule', '.terms-mode + .terms-mode > .terms-rule'].map((s) => document.querySelector(s).getBoundingClientRect());
-    const ls = getComputedStyle(document.querySelector('.terms-label'));
-    const look = [Math.round(label.height), Math.round(pair.height), ls.borderTopColor, ls.fontSize, getComputedStyle(document.querySelector('.terms-rules')).fontWeight, Math.round(circle.width), Math.round(circle.height), ls.backgroundColor, getComputedStyle(document.querySelector('.terms-rule')).borderTopColor]; // owner 17/12: the label only the border, no background; no frame around a mode
+    const [circle, first, second] = ['.terms-how svg', '.terms-rule', '.terms-mode + .terms-mode > .terms-rule'].map((s) => document.querySelector(s).getBoundingClientRect());
+    const look = [Math.round(pair.height), Math.round(pair.left - box.left), getComputedStyle(document.querySelector('.terms-head .tabs button')).fontSize, getComputedStyle(document.querySelector('.terms-rules')).fontWeight, Math.round(circle.width), Math.round(circle.height), getComputedStyle(document.querySelector('.terms-rule')).borderTopColor]; // owner 17/12: the label only the border, no background; no frame around a mode
     // owner 16/12 ~14h58, the spacing of the theme: the padding of the fields (4 and 12 px) inside each frame and from the box
     // to the frames, 12 px between the example columns, 8 px between the frames, 3 examples a mode (owner 17/12, 10 parts); nothing cut at
     // 1264 in the 3 languages (inside the border and the 12 px padding); at 720 only the frame of the chosen mode, whole in
@@ -454,7 +453,7 @@ describe('dialog layout in Edge', () => {
     const found = problems(await dialog(t('terms.how')));
     await page.viewport(1280, 800);
     const fit = !alone ? [true, true, 8, false] : [true, true, width === 720];
-    expect([shape, found, look, sides, hovered]).toEqual([[width > 720, 0, true, true, true, true, ['rgb(180, 185, 193)', 'rgb(180, 185, 193)']], [], [29, 29, 'rgb(134, 144, 160)', '14px', '400', 19, 19, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'], [...fit, [13, 4, 12, 12], 10, true, false], 'rgb(26, 95, 180)']);
+    expect([shape, found, look, sides, hovered]).toEqual([[width > 720 || lang === 'en', 0, true, true, true, true, ['rgb(180, 185, 193)', 'rgb(180, 185, 193)']], [], [29, 0, '14px', '400', 19, 19, 'rgba(0, 0, 0, 0)'], [...fit, [13, 4, 12, 12], 10, true, false], 'rgb(26, 95, 180)']);
   });
 
   // owner 16/12 (request 100): the way back to the All tables list sits inside the search box at the right, left of its
@@ -688,7 +687,7 @@ describe('dialog layout in Edge', () => {
   // (1280 x 800 and 720 x 800 windows): the label and Exact | Contains with the 10 px sides; the text boxes (SQL too) with the padding of
   // the fields; the mode line breaks only between its items; at 704 px no scroll bar; How the search compares 640 px inside
   // its edges, the table cells 3 x 10, 8 px around the table and the list, 16 to Close; the Preferences tabs 30 px
-  it.each([['pt-BR', 1264, [156, 126], 682], ['es', 704, [162, 139], 672]])('lays out the Advanced Search, How the search compares and the Preferences tabs as Rust (%s, %i px)', async (lang, width, head, howWidth) => {
+  it.each([['pt-BR', 1264, 126, 682], ['es', 704, 139, 672]])('lays out the Advanced Search, How the search compares and the Preferences tabs as Rust (%s, %i px)', async (lang, width, head, howWidth) => {
     const t = (key, ...args) => translate(lang, key, ...args);
     await page.viewport(width, 761);
     mount(lang);
@@ -697,10 +696,10 @@ describe('dialog layout in Edge', () => {
     fireEvent.click(screen.getByRole('tab', { name: t('tab.sql') }));
     const sqlPad = getComputedStyle(document.querySelector('.sql-bar textarea')).padding;
     fireEvent.click(screen.getByRole('tab', { name: t('tab.terms') }));
-    const [tab, box, label, pair] =['.terms', '.terms-box', '.terms-label', '.terms-head .tabs'].map((s) => document.querySelector(s));
+    const [tab, box, pair] = ['.terms', '.terms-box', '.terms-head .tabs'].map((s) => document.querySelector(s));
     const items = [...document.querySelectorAll('.terms-bar .info > span')];
     const terms = [
-      [label, pair].map((e) => Math.round(e.getBoundingClientRect().width)),
+      Math.round(pair.getBoundingClientRect().width),
       [...['.terms-text', '.terms-missing textarea'].map((s) => getComputedStyle(document.querySelector(s)).padding), sqlPad],
       items.map((s, i) => s.getClientRects().length === 1 && s.textContent.endsWith('·') === i < items.length - 1),
       [tab.scrollHeight <= tab.clientHeight, tab.clientWidth === Math.round(box.getBoundingClientRect().width)],

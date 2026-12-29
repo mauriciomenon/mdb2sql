@@ -145,7 +145,6 @@ export default {
   'terms.search': 'Buscar',
   'terms.copyRows': 'Copiar Datos',
   'terms.clear': 'Limpiar',
-  'terms.label': 'Términos de búsqueda',
   'terms.preferences': 'Preferencias...',
   'terms.prefsTitle': 'Preferencias de esta búsqueda',
   'terms.inputLines': 'Líneas de entrada',

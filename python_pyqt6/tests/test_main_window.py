@@ -615,11 +615,11 @@ def test_terms_tab_is_called_advanced_search_in_every_language(window: MainWindo
 
 
 def test_terms_label_and_background_text(window: MainWindow) -> None:
-    # BRIEF 22: rotulo acima da caixa; pedido 102 (dono 16/12): "Termos para pesquisa" e, na caixa vazia, a regra de cada
+    # dono 29/12: sem o rotulo "Termos para pesquisa", a linha comeca no Exato | Contem; na caixa vazia, a regra de cada
     # modo com os exemplos (dados iguais nos 3 idiomas) no lugar do placeholder; dono 16/12 14h: so o modo e a regra curta
     # (o "um termo por linha" fica na ajuda), encontra / nao encontra, nunca acha (os textos do Rust)
     window.set_language("pt_BR")
-    assert window.terms_label.text() == "Termos para pesquisa"
+    assert "Termos para pesquisa" not in [label.text() for label in window.terms_page.findChildren(QLabel)]
     assert [rule for rule, _rows in window.terms_hint.blocks()] == ["Exato: a célula inteira é igual ao termo", "Contém: a célula contém o termo"]
     # dono 16/12 ~14h58: 2 exemplos por modo (a linha do numero saiu; a regra dele fica no ?) e o Exato nao acha "ABC"
     assert window.terms_hint.blocks()[0][1][0] == ("ABC-123", "encontra: ABC-123, abc-123", "não encontra: ABC-1234, AB")
@@ -679,7 +679,7 @@ def test_advanced_search_layout(real_font, qtbot, window: MainWindow) -> None:
     actions = [window.terms_prefs_button, window.terms_export_button, window.terms_copy_rows_button, window.terms_save_button]
     assert [b.text() for b in actions] == ["Preferences...", "Export...", "Copy Data", "Save"]
     assert [pos(w).x() for w in actions] == sorted(pos(w).x() for w in actions)
-    order = [window.terms_label, window.terms_edit, window.terms_run_button, window.terms_summary,
+    order = [window.match_buttons[0], window.terms_edit, window.terms_run_button, window.terms_summary,
              window.terms_table, window.terms_info, window.terms_save_button, window.not_found_title,
              window.not_found_edit, window.not_found_copy]
     assert [pos(w).y() for w in order] == sorted(pos(w).y() for w in order)
@@ -698,7 +698,7 @@ def test_advanced_search_layout(real_font, qtbot, window: MainWindow) -> None:
 def test_top_strip_has_the_mockup_v8_positions(real_font, window: MainWindow) -> None:
     # revisao 1.4.1 c, mockup v8 (y a partir do topo da area interna): menu 0-30 e a linha; barra de cima ate 78 com o
     # campo e os botoes de 29 px em y=40; lateral e abas abaixo dela, abas de 33 px em y=82 (dono 10/12; eram 86);
-    # rotulo (caixa de 29 px) em 130; caixa dos termos em 165. Em qualquer estilo e fonte (aqui o Fusion do offscreen; o exe usa o windows11)
+    # Exato | Contem (29 px) em 130; caixa dos termos em 165. Em qualquer estilo e fonte (aqui o Fusion do offscreen; o exe usa o windows11)
     window.resize(1280, 800)
     window.tabs.setCurrentWidget(window.terms_page)
     QApplication.processEvents()
@@ -717,9 +717,8 @@ def test_top_strip_has_the_mockup_v8_positions(real_font, window: MainWindow) ->
     assert (x(window.table_list), window.table_list.width(), x(window.not_found_edit) - x(window.table_list) - window.table_list.width()) == (16, 262, 16)
     tabs = window.tabs.tabBar()
     assert box(tabs)[0] == 82 and {tabs.tabRect(i).height() for i in range(tabs.count())} == {33}  # dono 10/12: 4 px (eram 8)
-    # pedido 102: a linha do rotulo tem o Exato | Contem de 29 px; dono 16/12 14h: o rotulo numa caixa da mesma altura,
-    # no mesmo y; a caixa dos termos 6 px abaixo
-    assert (box(window.match_buttons[0]), box(window.terms_label)) == ((130, 29), (130, 29))
+    # dono 29/12: a linha comeca no Exato | Contem de 29 px, na esquerda da caixa dos termos; ela 6 px abaixo
+    assert (box(window.match_buttons[0]), x(window.match_buttons[0])) == ((130, 29), x(window.terms_edit))
     assert (box(window.terms_edit)[0], window.terms_edit.height()) == (165, window.not_found_edit.height())  # dono 13/12: partes iguais
 
 
@@ -936,18 +935,18 @@ def test_terms_preferences_apply_to_this_run_only(qtbot, window: MainWindow) -> 
 
 
 def test_advanced_search_label_line_has_the_mode_selector_the_help_and_the_question_dialog(qtbot, window: MainWindow) -> None:
-    # pedido 102 (dono 16/12): "Termos para pesquisa" [Exato | Contem] ... "Um termo por linha; Ctrl+Enter nova linha" [?],
+    # pedido 102 (dono 16/12) e 29/12 (sem o rotulo): [Exato | Contem] ... "Um termo por linha; Ctrl+Enter nova linha" [?],
     # nos 3 idiomas; o seletor e as Preferencias desta pesquisa mudam o mesmo modo; o ? (clique, ou Tab e Enter) abre o
     # dialogo "Como a pesquisa compara" e o Esc fecha
     from PyQt6.QtCore import QPoint
     from PyQt6.QtTest import QTest
     from ui.dialogs import SearchHelp, TermsPreferences
 
-    for code, texts in (("pt_BR", ["Termos para pesquisa", "Exato", "Contém", "Um termo por linha; Ctrl+Enter nova linha", "Como a pesquisa compara"]),
-                        ("es", ["Términos de búsqueda", "Exacto", "Contiene", "Un término por línea; Ctrl+Enter nueva línea", "Cómo compara la búsqueda"]),
-                        ("en", ["Search terms", "Exact", "Contains", "One term per line; Ctrl+Enter new line", "How the search compares"])):
+    for code, texts in (("pt_BR", ["Exato", "Contém", "Um termo por linha; Ctrl+Enter nova linha", "Como a pesquisa compara"]),
+                        ("es", ["Exacto", "Contiene", "Un término por línea; Ctrl+Enter nueva línea", "Cómo compara la búsqueda"]),
+                        ("en", ["Exact", "Contains", "One term per line; Ctrl+Enter new line", "How the search compares"])):
         window.set_language(code)
-        assert [window.terms_label.text(), *(b.text() for b in window.match_buttons), window.terms_help.text(), window.terms_help_button.toolTip()] == texts
+        assert [*(b.text() for b in window.match_buttons), window.terms_help.text(), window.terms_help_button.toolTip()] == texts
     assert {b.toolTip() for b in window.match_buttons} == {tr("terms.match_tip")} and tr("terms.match_tip").startswith("Exact: the whole cell")
     window.match_buttons[1].click()
     assert window.terms_options()["match"] == "contains" and window.terms_count.text() == "0 input lines · Contains · All tables"
@@ -1012,12 +1011,9 @@ def test_advanced_search_label_line_has_the_mode_selector_the_help_and_the_quest
     qtbot.waitUntil(window.isActiveWindow, timeout=3000)
     help_button.setFocus()
     assert (hovered, left, ink()) == ("mark", "muted", "mark")
-    # dono 16/12 14h: "Termos para pesquisa" numa caixa so leitura (a moldura e o respiro dos campos do tema), da altura do
-    # par Exato | Contem e na letra do resto da aba; dono 17/12: so a borda, o fundo e o da aba (nao e botao)
-    label = window.terms_label
-    image = label.parentWidget().grab(label.geometry()).toImage()  # o rotulo sobre o fundo da aba, como na tela
-    edges = [image.pixelColor(x, y).name() for x, y in ((0, label.height() // 2), (label.width() // 2, 0), (2, label.height() // 2))]
-    assert (label.height(), label.font(), edges) == (window.match_buttons[0].height(), window.terms_help.font(), [colors["control_border"]] * 2 + [colors["bg"]])
+    # dono 29/12: nada antes do Exato | Contem: o canto dele e o da caixa dos termos
+    corner = [w.mapTo(window.terms_page, QPoint(0, 0)).x() for w in (window.match_buttons[0], window.terms_edit)]
+    assert corner[0] == corner[1]
 
 
 def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot, window: MainWindow, real_font) -> None:

@@ -127,8 +127,7 @@ Tabs:
   the "Rows" limit. Table names with spaces or symbols go in double quotes: `SELECT * FROM "My Table"`. The line of
   the Run button shows the result (`SQL result: 3 rows`) or the error; an error clears the previous result, and the
   next query that works clears the error there and in the status bar.
-- **Advanced Search**: one line above the box: "Search terms" in a frame as high as Exact | Contains (the mode of
-  this search, the same as in Preferences...) and, at the right, "One term per line; Ctrl+Enter new line" and a ? in a
+- **Advanced Search**: one line above the box: Exact | Contains (the mode of this search, the same as in Preferences...) and, at the right, "One term per line; Ctrl+Enter new line" and a ? in a
   circle that opens "How the search compares" (the rules and the examples). The empty box shows the two modes side by
   side, the chosen one on the left, each with its rule and 3 example terms (the third only when it fits whole in the box), with two cells each one finds and two it
   does not find. Type or paste the terms (for example an Excel column); a line with spaces is one term. Enter
