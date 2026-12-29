@@ -1972,6 +1972,29 @@ mod tests {
         assert_eq!(stored, 0.1);
     }
 
+    // ENUM, lista, struct, mapa e intervalo com o texto do proprio DuckDB, e o binario como no Go (legivel, ou hexadecimal):
+    // saia a forma interna da biblioteca ("Blob([1, 2])") na grade, no CSV, no Excel e no SQLite
+    #[test]
+    fn nested_values_and_binaries_show_as_text() {
+        let dir = tempdir().unwrap();
+        let (src, out) = (dir.path().join("n.duckdb"), dir.path().join("n.csv"));
+        let ddl = "CREATE TABLE t AS SELECT 'b'::ENUM('a', 'b') AS e, [1, NULL, 3] AS l, {'k': 1, 'v': [true]} AS s, MAP {1: 'x'} AS m,
+                   INTERVAL '14 months 1 day 90 seconds' AS i, INTERVAL '-90 seconds' AS n, [1.5, 2.25]::DECIMAL(4,2)[2] AS a, INTERVAL 0 DAY AS z;
+                   CREATE TABLE b AS SELECT '\\x01\\xAB'::BLOB AS raw, 'PT-1'::BLOB AS readable;";
+        duckdb::Connection::open(&src).unwrap().execute_batch(ddl).unwrap();
+        let manager = DBManager::new();
+        manager.connect(src.to_str().unwrap(), &mut no_progress()).unwrap();
+        let shown = manager.query_table("t", 10, &[], "").unwrap();
+        let duck = duckdb::Connection::open_with_flags(&src, duckdb::Config::default().access_mode(duckdb::AccessMode::ReadOnly).unwrap()).unwrap();
+        for column in ["e", "l", "s", "m", "i", "n", "a", "z"] {
+            let text: String = duck.query_row(&format!("SELECT CAST({column} AS VARCHAR) FROM t"), [], |r| r.get(0)).unwrap();
+            assert_eq!(shown[0][column], text, "{column}");
+        }
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
+        export::export_source(&conn, &Source::Query("b".into(), "SELECT * FROM b".into()), "csv", &out, &mut ok_progress()).unwrap();
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "\u{FEFF}raw,readable\r\n01AB,PT-1\r\n");
+    }
+
     // item 29: o SQLite convertido vai para a primeira pasta em que der para criar arquivo: a temporaria do usuario, a
     // do sistema, a do original (subpasta propria em todas); sobras de processos mortos somem ao iniciar, tambem ao
     // lado de originais (so a subpasta do app)

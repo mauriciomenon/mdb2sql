@@ -274,9 +274,42 @@ pub(crate) fn value_to_json(value: ValueRef) -> serde_json::Value {
         ValueRef::Timestamp(unit, v) => J::String(format_timestamp(unit.to_micros(v))),
         ValueRef::Date32(days) => J::String(format_date(days.into())),
         ValueRef::Time64(unit, v) => J::String(format_time(unit.to_micros(v))),
-        // shortcut: other types (blobs, intervals, lists) show their debug form; add real
-        // formatting when a table needs it
-        other => J::String(format!("{:?}", other)),
+        ValueRef::Blob(b) => J::String(bytes_text(b)),
+        // ENUM, lista, struct, mapa, union e intervalo
+        other => J::String(nested_text(&other.to_owned())),
+    }
+}
+
+// NIVEL BASICO: Binario como texto (grade, copia e CSV): o que e legivel fica como esta; o resto em hexadecimal, como no Go
+fn bytes_text(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) if !text.contains(|c: char| c < ' ' && !matches!(c, '\t' | '\n' | '\r')) => text.to_string(),
+        _ => bytes.iter().map(|b| format!("{b:02X}")).collect(),
+    }
+}
+
+// NIVEL BASICO: Os tipos do DuckDB que nao sao um valor so, com o texto que o proprio DuckDB escreve: [1, 2], {'k': 1}, {1=a}
+fn nested_text(value: &duckdb::types::Value) -> String {
+    use duckdb::types::Value as V;
+    let joined = |parts: Vec<String>| parts.join(", ");
+    match value {
+        V::Null => "NULL".to_string(),
+        V::Enum(text) => text.clone(),
+        V::List(items) | V::Array(items) => format!("[{}]", joined(items.iter().map(nested_text).collect())),
+        V::Struct(fields) => format!("{{{}}}", joined(fields.iter().map(|(name, v)| format!("'{name}': {}", nested_text(v))).collect())),
+        V::Map(pairs) => format!("{{{}}}", joined(pairs.iter().map(|(k, v)| format!("{}={}", nested_text(k), nested_text(v))).collect())),
+        V::Union(inner) => nested_text(inner),
+        V::Geometry(bytes) => bytes_text(bytes),
+        V::Interval { months, days, nanos } => {
+            let units = [(months / 12, "year"), (months % 12, "month"), (*days, "day")];
+            let mut parts: Vec<String> =
+                units.iter().filter(|(n, _)| *n != 0).map(|(n, unit)| format!("{n} {unit}{}", if *n == 1 { "" } else { "s" })).collect();
+            if *nanos != 0 || parts.is_empty() {
+                parts.push(format!("{}{}", if *nanos < 0 { "-" } else { "" }, format_time((nanos / 1000).abs())));
+            }
+            parts.join(" ")
+        }
+        single => json_text(&value_to_json(ValueRef::from(single))),
     }
 }
 

@@ -2,8 +2,19 @@
 # !T: A value with TAB, line break or quote goes inside double quotes, with inner quotes doubled
 
 
+def bytes_text(value: bytes) -> str:
+    """Binario como texto: o que e legivel fica como esta; o resto em hexadecimal, como no Go."""
+    try:
+        text = value.decode("utf-8")
+    except UnicodeDecodeError:
+        return value.hex().upper()
+    return value.hex().upper() if any(char < " " and char not in "\t\n\r" for char in text) else text
+
+
 def value_text(value: object) -> str:
     """O texto de um valor como nas outras versoes e no CSV: true e false em minusculas (o str do Python da True)."""
+    if isinstance(value, bytes):
+        return bytes_text(value)
     return str(value).lower() if isinstance(value, bool) else str(value)
 
 

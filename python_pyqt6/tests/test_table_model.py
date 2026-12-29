@@ -52,6 +52,12 @@ def test_booleans_show_and_copy_in_lower_case_as_in_the_other_versions() -> None
     assert (tsv_field(True), filter_text("ativo", False)) == ("true", "ativo = false")
 
 
+def test_a_binary_shows_as_readable_text_or_hexadecimal() -> None:
+    model = TableModel()
+    model.set_rows([{"v": value} for value in (b"\x01\xab", b"Ponto 1\r\n", b"\xff", b"")])  # antes: b'\x01\xab'
+    assert [model.data(model.index(row, 0), COPY_ROLE) for row in range(4)] == ["01AB", "Ponto 1\r\n", "FF", ""]
+
+
 def test_null_text_is_display_only(qtbot) -> None:
     # Configuracoes > Exibir NULL: a grade mostra "NULL" so no NULL de verdade (None), nunca no NaN; texto vazio
     # continua vazio; copiar continua vazio

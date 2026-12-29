@@ -30,6 +30,9 @@ Fixes:
 - Python, Go and Rust: the Schema tab and its export show the types and the NOT NULL written in the SQLite file
   (`DECIMAL(19,4)`, `DATETIME`, `TEXT`), also for a converted Access file. They showed the types of DuckDB.
 - Rust: a SQLite file it writes declares the same type names as the other versions (`INTEGER`, `TEXT`, `DATETIME`, `REAL`).
+- Python and Rust: a binary cell shows, copies and exports readable text as it is and the rest in capital hexadecimal, as Go. It
+  showed `b'\x01'` in Python and `Blob([1])` in Rust, there also in the CSV and Excel files.
+- Rust: `ENUM`, list, struct, map and interval values of a DuckDB file show and export the text DuckDB gives them.
 
 ## 1.5.9 (2026-12-27)
 

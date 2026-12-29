@@ -451,17 +451,20 @@ class DBManager:
         """Tabela, coluna, tipo e NOT NULL das colunas de tables, na ordem delas."""
         # SQLite (e o Access convertido): o tipo e o NOT NULL que estao no arquivo (DECIMAL(19,4), DATETIME), como o C++
         names = ", ".join(sql_string(table) for table in tables if table not in self._broken)
-        source, params = ("(SELECT table_name, column_name, data_type, is_nullable = 'NO' AS required, ordinal_position AS"
-                          " position FROM information_schema.columns WHERE table_catalog = current_database()"
-                          f" AND table_schema = current_schema() AND table_name IN ({names}))"), []
+        source = ("(SELECT table_name, column_name, data_type, is_nullable = 'NO' AS required, ordinal_position AS position"
+                  " FROM information_schema.columns WHERE table_catalog = current_database()"
+                  f" AND table_schema = current_schema() AND table_name IN ({names}))")
+        params: list[Any] = [list(tables)]
         if self.sqlite_file:
-            source, params = "sqlite_query('source_db', ?)", [
+            inner = (
                 "SELECT m.name AS table_name, p.name AS column_name, p.type AS data_type, p.\"notnull\" AS required, p.cid AS"
                 " position FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type IN ('table', 'view')"
-                f" AND m.name IN ({names})"]
+                f" AND m.name IN ({names})")
+            source, params = "sqlite_query('source_db', ?)", [inner, *params]
         # CAST: o sqlite_query devolve como texto ("0", "10") o que o PRAGMA da sem tipo
-        return (f"SELECT table_name, column_name, data_type, CAST(required AS BOOLEAN) AS required FROM {source}"
-                " ORDER BY list_position(?, table_name), CAST(position AS INTEGER)", [*params, list(tables)])
+        query = (f"SELECT table_name, column_name, data_type, CAST(required AS BOOLEAN) AS required FROM {source}"
+                 " ORDER BY list_position(?, table_name), CAST(position AS INTEGER)")
+        return query, params
 
     def _where(self, table_name: str, filters: Filters, search: str) -> tuple[str, list[Any]]:
         columns = [column["column_name"] for column in self.get_table_schema(table_name)] if search.split() else []

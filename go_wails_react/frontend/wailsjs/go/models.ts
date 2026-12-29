@@ -4,6 +4,7 @@ export namespace backend {
 	    name: string;
 	    type: string;
 	    null: string;
+	    decl: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ColumnSchema(source);
@@ -14,6 +15,7 @@ export namespace backend {
 	        this.name = source["name"];
 	        this.type = source["type"];
 	        this.null = source["null"];
+	        this.decl = source["decl"];
 	    }
 	}
 	export class Filter {

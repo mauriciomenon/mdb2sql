@@ -23,6 +23,7 @@ import xlsxwriter
 from backend.access import quote
 from backend.db_manager import INT64_MAX, INT64_MIN, DBManager, sql_string
 from shared.i18n import num, tr
+from shared.tsv import bytes_text
 
 Progress = Callable[[int, int, str], None]
 Sheet = tuple[str, str, Sequence[Any]]  # (nome da aba, da tabela ou do arquivo; consulta; parametros)
@@ -264,11 +265,12 @@ def export_csv_folder(
 
 def schema_export_query(manager: DBManager, tables: Sequence[str], by_table: bool = True) -> tuple[str, list[Any]]:
     """Schema como na aba Schema: Coluna, Tipo, Aceita nulo (Sim/Nao no idioma da tela); by_table: com a Tabela antes."""
-    query, params = manager.schema_query(tables)
+    source, params = manager.schema_query(tables)
     names = [quote(tr(key)) for key in ("tables.column_table", "schema.column", "schema.type", "schema.nullable")]
     first = f"table_name AS {names[0]}, " if by_table else ""
-    return (f"SELECT {first}column_name AS {names[1]}, data_type AS {names[2]}, CASE WHEN required THEN ? ELSE ? END"
-            f" AS {names[3]} FROM ({query})", [tr("schema.no"), tr("schema.yes"), *params])
+    query = (f"SELECT {first}column_name AS {names[1]}, data_type AS {names[2]}, CASE WHEN required THEN ? ELSE ? END"
+             f" AS {names[3]} FROM ({source})")
+    return query, [tr("schema.no"), tr("schema.yes"), *params]
 
 
 def _sheets_to_db(
@@ -375,9 +377,9 @@ def _sheets_to_sqlite(
 
 
 def _excel_value(value: object) -> object:
-    # binario em hex; data antes de 1900 (o Excel nao representa) como texto ISO; resto que o Excel nao tem, texto
+    # binario: bytes_text; data antes de 1900 (o Excel nao representa) como texto ISO; resto que o Excel nao tem, texto
     if isinstance(value, (bytes, bytearray, memoryview)):
-        return bytes(value).hex()
+        return bytes_text(bytes(value))
     if isinstance(value, date) and value.year < 1900:
         return value.isoformat(sep=" ") if isinstance(value, datetime) else value.isoformat()
     return value if value is None or isinstance(value, _EXCEL_TYPES) else str(value)
@@ -506,7 +508,7 @@ def export_result(
                 writer.writerow(header)
                 for rows in counted():
                     _check(cancel)
-                    writer.writerows([[v.hex() if isinstance(v, bytes) else v for v in r] for r in rows])
+                    writer.writerows([[bytes_text(v) if isinstance(v, bytes) else v for v in r] for r in rows])
         else:
             book = _workbook(temp)
             try:
