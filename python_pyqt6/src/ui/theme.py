@@ -103,6 +103,7 @@ RowsCombo::drop-down {{ border: none; width: {list_arrow}px; }} RowsCombo::down-
 QHeaderView::section {{ background: {surface}; color: {text}; border: none; border-right: 1px solid {line};
   border-bottom: 2px solid {border}; padding: 3px {arrow_pad}px 3px {header_x}px; }} QHeaderView::up-arrow, QHeaderView::down-arrow {{
   subcontrol-origin: padding; subcontrol-position: center right; right: 3px; width: 8px; height: 8px; }}
+QTableView#schemaTable {{ margin-top: {area_gap}px; }} /* a grade do Schema a AREA_GAP das abas, como as outras paginas */
 QHeaderView::section:vertical {{ border-bottom: 1px solid {line}; padding: 0 6px; font-size: {font_small}pt; }}
 QTableCornerButton::section {{ background: {surface}; border: none; border-right: 1px solid {line};
   border-bottom: 2px solid {border}; }}
@@ -143,7 +144,7 @@ def apply(dark: bool) -> None:
     if isinstance(app, QApplication):
         app.setPalette(palette(dark))
         # o Qt corta o titulo arrow_pad antes da linha; a seta do estilo (~7 px) fica a 3 px da linha (o lugar: ARROW_X)
-        app.setStyleSheet(SHEET.format(**COLORS[dark], **FONTS, header_x=HEADER_X, cell_x=CELL_X, arrow_pad=ARROW_X - 8, tight=TIGHT, edge=STATUS_EDGE, side=SIDE,
+        app.setStyleSheet(SHEET.format(**COLORS[dark], **FONTS, header_x=HEADER_X, area_gap=AREA_GAP, cell_x=CELL_X, arrow_pad=ARROW_X - 8, tight=TIGHT, edge=STATUS_EDGE, side=SIDE,
                                        field_y=FIELD_PAD[0], field_x=FIELD_PAD[1], line_y=FIELD_PAD[0] - LINE_MARGIN[0],
                                        line_x=FIELD_PAD[1] - LINE_MARGIN[1], search_x=SEARCH_PAD - LINE_MARGIN[1], radius=RADIUS, button_pad=BUTTON_PAD, tab_gap=TAB_GAP,
                                        list_pad=LIST_PAD, list_arrow=LIST_ARROW, link_pad=LINK_PAD, cancel_gap=CANCEL_GAP))

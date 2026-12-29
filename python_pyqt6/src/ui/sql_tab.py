@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QSplitter, QToo
 
 from backend.sql_templates import sql_templates
 from shared.i18n import counted, num, tr
+from ui import theme
 from ui.table_model import TableModel
 from ui.top_bar import CONTROL_HEIGHT, bar_width
 from ui.widgets import Menu
@@ -57,14 +58,15 @@ class SqlTab:
         sql_bar.addWidget(self.sql_info, 1)
         editor = QWidget()
         editor_layout = QVBoxLayout(editor)
-        editor_layout.setContentsMargins(0, 4, 0, 4)
-        editor_layout.setSpacing(6)  # o botao Executar nao encosta na caixa do SQL
+        top, bottom = theme.AREA_GAP - 1, 3  # px: a caixa e a grade nos mesmos lugares de Go e Rust
+        editor_layout.setContentsMargins(0, top, 0, bottom)
+        editor_layout.setSpacing(theme.AREA_GAP)  # o botao Executar nao encosta na caixa do SQL
         editor_layout.addWidget(self.sql_edit)
         editor_layout.addLayout(sql_bar)
         self.sql_page = QSplitter(Qt.Orientation.Vertical)
         self.sql_page.addWidget(editor)
         self.sql_page.addWidget(self.sql_table)
-        # a caixa do SQL abre com 100 px nas 4 (19 x 1): em cima ela, as margens 4 + 4, o vao 6 e os botoes; a sobra da
+        # a caixa do SQL abre com 100 px nas 4 (19 x 1): em cima ela, as margens, o vao e os botoes; a sobra da
         # janela vai para o resultado (o divisor continua mexendo)
         self.sql_edit.setMinimumHeight(100)  # o divisor estica a caixa; menos de 100 px, nao (como Go, Rust e Zig)
         # o divisor nao some com a caixa nem com o resultado, como nas outras 3: o resultado recolhido media 0 px e o
@@ -72,7 +74,7 @@ class SqlTab:
         self.sql_page.setChildrenCollapsible(False)
         self.sql_page.setStretchFactor(0, 0)
         self.sql_page.setStretchFactor(1, 1)
-        self.sql_page.setSizes([100 + 4 + 4 + 6 + CONTROL_HEIGHT, 480])
+        self.sql_page.setSizes([100 + top + bottom + theme.AREA_GAP + CONTROL_HEIGHT, 480])
 
     def _focus_sql(self) -> None:
         self.tabs.setCurrentWidget(self.sql_page)
