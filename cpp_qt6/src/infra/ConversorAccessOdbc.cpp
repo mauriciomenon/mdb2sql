@@ -67,7 +67,6 @@ namespace mdb2sql {
 
     namespace {
 
-        constexpr int kDigitosFloat = 7; // decimal digits an Access Single holds
         constexpr qsizetype kBlocoLeituraOdbcChars = 4096;
         constexpr qsizetype kBlocoLeituraOdbcBytes = 8192;
         QAtomicInt contadorSqliteOdbc;
@@ -241,7 +240,7 @@ namespace mdb2sql {
                 }
                 return (ind == SQL_NULL_DATA)
                            ? QVariant()
-                           : QVariant(QByteArray::number(val, 'g', kDigitosFloat).toDouble());
+                           : QVariant(doubleDoSingle(val));
             }
             if (tipoSqlite == QLatin1StringView("DOUBLE")) {
                 double val = 0.0;

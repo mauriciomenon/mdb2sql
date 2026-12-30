@@ -15,6 +15,14 @@ class ModeloTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void singleDoAccessFicaComONumeroMaisCurto() {
+        QCOMPARE(mdb2sql::doubleDoSingle(0.1F), 0.1);
+        QCOMPARE(mdb2sql::doubleDoSingle(-3.14159F), -3.14159);
+        QCOMPARE(mdb2sql::doubleDoSingle(1.2345678F), 1.2345678); // 7 digits would change the value
+        QCOMPARE(mdb2sql::doubleDoSingle(16777216.0F), 16777216.0);
+        QCOMPARE(mdb2sql::doubleDoSingle(1e-20F), 1e-20);
+    }
+
     void modeloPaginaPassaModelTesterEFormataValores() {
         mdb2sql::ModeloPaginaTabela modelo;
         QAbstractItemModelTester tester(&modelo, QAbstractItemModelTester::FailureReportingMode::Fatal);

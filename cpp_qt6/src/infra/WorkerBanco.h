@@ -102,6 +102,7 @@ namespace mdb2sql {
         void removerTemporarioSeExistir();
         void falharAbertura(quint64 geracao, const QString& mensagem);
         void iniciarContagens(quint64 geracao);
+        void anunciarAbertura(quint64 geracao);
         [[nodiscard]] bool prepararDestinoExportacao(quint64 geracaoBanco, const QString& destino,
                                                      const TokenCancelamento& token);
         void executarExportacaoCursor(
@@ -117,6 +118,15 @@ namespace mdb2sql {
         std::unique_ptr<IMotorBanco> motor_;
         QString caminhoOriginal_;
         QString temporarioAtivo_;
+        // What the window is told about the open file, kept for a cancel that arrives after the file opened.
+        struct Abertura {
+            quint64 geracao = 0;
+            bool convertido = false;
+            QString caminhoEfetivo;
+            QString motor;
+            QList<EntradaCatalogo> entradas;
+        };
+        Abertura ultimaAbertura_;
         const std::atomic<quint64>* geracaoBanco_ = nullptr;
         const std::atomic<quint64>* geracaoPagina_ = nullptr;
         const std::atomic<quint64>* geracaoEsquema_ = nullptr;

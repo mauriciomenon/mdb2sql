@@ -81,6 +81,32 @@ private slots:
         QCOMPARE(errCount, 1);
     }
 
+    // The file opened before the cancel reached the worker: the window is told which file is open, never the old name
+    // over the data of the new one.
+    void cancelamentoTardioAnunciaOBancoQueFicouAberto() {
+        QTemporaryDir dir;
+        QString dbA;
+        QString dbB;
+        criarBancoWorker(dir, QStringLiteral("a.sqlite"), 3, false, dbA);
+        criarBancoWorker(dir, QStringLiteral("b.sqlite"), 2, false, dbB);
+
+        mdb2sql::ControladorBanco ctrl;
+        QSignalSpy spyAberto(&ctrl, &mdb2sql::ControladorBanco::bancoAberto);
+        ctrl.abrirBanco(dbA);
+        QVERIFY(spyAberto.wait(5000));
+
+        ctrl.abrirBanco(dbB);
+        QThread::msleep(500); // the worker opens b.sqlite; its signals wait in this thread
+        ctrl.cancelarAbertura();
+        QTRY_COMPARE_WITH_TIMEOUT(spyAberto.count(), 2, 5000);
+        QCOMPARE(spyAberto.last().at(0).toString(), dbB);
+
+        ctrl.abrirBanco(dbA);
+        ctrl.cancelarAbertura(); // before the worker starts: b.sqlite goes on and nothing is announced
+        QTest::qWait(500);
+        QCOMPARE(spyAberto.count(), 2);
+    }
+
     void trocaRapidaDeBancoEPaginaDescartaObsoletas() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

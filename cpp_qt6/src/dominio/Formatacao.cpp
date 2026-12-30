@@ -5,6 +5,8 @@
 #include <QSet>
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cmath>
 
 namespace mdb2sql {
@@ -98,6 +100,12 @@ namespace mdb2sql {
 
     QString formatarNumeroMilhar(qint64 valor) {
         return QLocale(QLocale::Portuguese, QLocale::Brazil).toString(valor);
+    }
+
+    double doubleDoSingle(float valor) {
+        std::array<char, 32> texto{};
+        const auto fim = std::to_chars(texto.data(), texto.data() + texto.size(), valor);
+        return QByteArray(texto.data(), fim.ptr - texto.data()).toDouble();
     }
 
     QString pluralizar(qint64 n, const QString& singular, const QString& plural) {

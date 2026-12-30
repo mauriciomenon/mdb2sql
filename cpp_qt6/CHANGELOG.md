@@ -28,7 +28,7 @@ Fixes:
 - Export to DuckDB no longer rounds a declared DECIMAL nor an integer above 2^53 in a column that also has decimals.
 - Table and SQL result exports to DuckDB and SQLite keep the column types. A converted Access file has the same types as in the
   other versions (Currency was text and sorted as text).
-- Access Single: 0.1 stays 0.1.
+- Access Single: 0.1 stays 0.1, and a number with 8 or 9 digits keeps all of them.
 - Binary cells show, copy and export the same text as in the other versions: readable text as it is, the rest in
   hexadecimal (the grid showed `<BLOB 4 bytes>`).
 - The line under the grid says "found" with a search or a filter, and an empty grid says why, as in the other versions.
@@ -41,7 +41,7 @@ Fixes:
 - Generated columns of a SQLite table appear in the Schema tab and can be sorted.
 - Export: an empty text in a DECIMAL column no longer stops the DuckDB export; MEDIUMINT, NUMERIC and the other numeric names
   of SQLite stay numbers in a SQLite export (they became text).
-- Canceling an open keeps the previous file in use. Closing the window during an open or an export asks about the
+- Canceling an open keeps the previous file in use; when the new file had already opened, the window shows it. Closing the window during an open or an export asks about the
   unsaved Access file only after the work stops.
 - When an export fails for another reason, the window shows that reason, not the question about the integers.
 - `SELECT` with repeated column names shows UUID, lists and intervals.
