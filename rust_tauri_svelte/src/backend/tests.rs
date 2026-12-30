@@ -1979,14 +1979,16 @@ mod tests {
         let dir = tempdir().unwrap();
         let (src, out) = (dir.path().join("n.duckdb"), dir.path().join("n.csv"));
         let ddl = "CREATE TABLE t AS SELECT 'b'::ENUM('a', 'b') AS e, [1, NULL, 3] AS l, {'k': 1, 'v': [true]} AS s, MAP {1: 'x'} AS m,
-                   INTERVAL '14 months 1 day 90 seconds' AS i, INTERVAL '-90 seconds' AS n, [1.5, 2.25]::DECIMAL(4,2)[2] AS a, INTERVAL 0 DAY AS z;
+                   INTERVAL '14 months 1 day 90 seconds' AS i, INTERVAL '-90 seconds' AS n, [1.5, 2.25]::DECIMAL(4,2)[2] AS a, INTERVAL 0 DAY AS z,
+                   ['a', '', 'a,b', 'NULL', NULL, ' b', 'it''s', 'c:\\d'] AS q, {'k e': 'x, y', 'o''k': ['']} AS r,
+                   MAP {'a=1': TIME '10:00:00'} AS u, [INTERVAL 90 MINUTE, INTERVAL 1 DAY] AS w;
                    CREATE TABLE b AS SELECT '\\x01\\xAB'::BLOB AS raw, 'PT-1'::BLOB AS readable;";
         duckdb::Connection::open(&src).unwrap().execute_batch(ddl).unwrap();
         let manager = DBManager::new();
         manager.connect(src.to_str().unwrap(), &mut no_progress()).unwrap();
         let shown = manager.query_table("t", 10, &[], "").unwrap();
         let duck = duckdb::Connection::open_with_flags(&src, duckdb::Config::default().access_mode(duckdb::AccessMode::ReadOnly).unwrap()).unwrap();
-        for column in ["e", "l", "s", "m", "i", "n", "a", "z"] {
+        for column in ["e", "l", "s", "m", "i", "n", "a", "z", "q", "r", "u", "w"] {
             let text: String = duck.query_row(&format!("SELECT CAST({column} AS VARCHAR) FROM t"), [], |r| r.get(0)).unwrap();
             assert_eq!(shown[0][column], text, "{column}");
         }
