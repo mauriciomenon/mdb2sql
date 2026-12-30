@@ -27,7 +27,7 @@ def test_starts_empty(qtbot) -> None:
     qtbot.addWidget(win)
 
     assert win.stack.currentWidget() is win.empty_label
-    assert win.windowTitle() == "mdb2sql 1.5.9 - Python"
+    assert win.windowTitle() == "mdb2sql 1.5.10 - Python"
     assert win.empty_label.text() == "No database loaded" and win.status_label.text() == ""
     assert win.progress.isHidden()
     assert not win.templates_action.isEnabled()  # Exibir > Modelos... so com um banco aberto, como nas outras 3
@@ -116,10 +116,11 @@ def test_open_lists_tables_and_loads_first(window: MainWindow) -> None:
     assert all(w.alternatingRowColors() for w in (window.table_list, window.found_list, window.terms_found))
     assert window.status_label.text() == "Loaded: people.duckdb (2 tables)"
     assert window.reader_label.text() == "Opened via DuckDB"  # fixo a direita da barra de baixo
-    assert window.windowTitle() == "people.duckdb - mdb2sql 1.5.9 - Python"
+    assert window.windowTitle() == "people.duckdb - mdb2sql 1.5.10 - Python"
     assert window.stack.currentWidget() is window.tabs
     # tabela vazia ainda mostra as colunas do schema
     assert window.info_label.text() == "empty_table: 0 rows"
+    assert window.data_table.empty_text == "This table has no rows."
     assert window.table_model.columns == ["code", "label"]
     assert window.progress.isHidden()
 
@@ -229,7 +230,7 @@ def test_select_sort_search_and_copy(qtbot, window: MainWindow) -> None:
         return [view.style().pixelMetric(m, None, view) for m in (QStyle.PixelMetric.PM_FocusFrameHMargin,
                                                                   QStyle.PixelMetric.PM_HeaderMargin)]
     grid, header = margins(window.data_table), margins(window.schema_table)
-    # item 20 (agy 07/12): o cabecalho anda pelo padding do QSS, nao pelo PM_HeaderMargin (que so alargava a secao)
+    # item 20 (07/12): o cabecalho anda pelo padding do QSS, nao pelo PM_HeaderMargin (que so alargava a secao)
     assert [b - a for a, b in zip(grid, header)] == [6, 0]
 
     # numeros ordenam como numeros (10 > 2), nao como texto
@@ -244,6 +245,7 @@ def test_select_sort_search_and_copy(qtbot, window: MainWindow) -> None:
     qtbot.waitUntil(lambda: window.data_proxy.rowCount() == 1, timeout=5000)
     assert _column(window, 1) == ["carla"]
     assert window.info_label.text() == "people: row 1 of 1 found"
+    assert window.data_table.empty_text == "No row matches."  # so aparece com a grade vazia
 
     window.data_table.selectAll()
     window.copy_selection()
@@ -266,7 +268,7 @@ def test_select_sort_search_and_copy(qtbot, window: MainWindow) -> None:
     (at, hint), (plain_at, plain_hint) = title(schema_head), title(plain.horizontalHeader())
     assert (at - plain_at, hint - plain_hint) == (6, 12)  # o titulo 6 px depois; a secao 6 px maior de cada lado
 
-    # PR 32 (bots): copiar na aba Schema nao copiava nada (a pagina era uma caixa em volta da grade; hoje e a grade)
+    # PR 32: copiar na aba Schema nao copiava nada (a pagina era uma caixa em volta da grade; hoje e a grade)
     window.tabs.setCurrentWidget(window.schema_table)
     first = window.schema_table.model().index(0, 0)
     window.schema_table.setCurrentIndex(first)
@@ -615,11 +617,11 @@ def test_terms_tab_is_called_advanced_search_in_every_language(window: MainWindo
 
 
 def test_terms_label_and_background_text(window: MainWindow) -> None:
-    # BRIEF 22: rotulo acima da caixa; pedido 102 (dono 16/12): "Termos para pesquisa" e, na caixa vazia, a regra de cada
+    # dono 29/12: sem o rotulo "Termos para pesquisa", a linha comeca no Exato | Contem; na caixa vazia, a regra de cada
     # modo com os exemplos (dados iguais nos 3 idiomas) no lugar do placeholder; dono 16/12 14h: so o modo e a regra curta
     # (o "um termo por linha" fica na ajuda), encontra / nao encontra, nunca acha (os textos do Rust)
     window.set_language("pt_BR")
-    assert window.terms_label.text() == "Termos para pesquisa"
+    assert "Termos para pesquisa" not in [label.text() for label in window.terms_page.findChildren(QLabel)]
     assert [rule for rule, _rows in window.terms_hint.blocks()] == ["Exato: a célula inteira é igual ao termo", "Contém: a célula contém o termo"]
     # dono 16/12 ~14h58: 2 exemplos por modo (a linha do numero saiu; a regra dele fica no ?) e o Exato nao acha "ABC"
     assert window.terms_hint.blocks()[0][1][0] == ("ABC-123", "encontra: ABC-123, abc-123", "não encontra: ABC-1234, AB")
@@ -679,7 +681,7 @@ def test_advanced_search_layout(real_font, qtbot, window: MainWindow) -> None:
     actions = [window.terms_prefs_button, window.terms_export_button, window.terms_copy_rows_button, window.terms_save_button]
     assert [b.text() for b in actions] == ["Preferences...", "Export...", "Copy Data", "Save"]
     assert [pos(w).x() for w in actions] == sorted(pos(w).x() for w in actions)
-    order = [window.terms_label, window.terms_edit, window.terms_run_button, window.terms_summary,
+    order = [window.match_buttons[0], window.terms_edit, window.terms_run_button, window.terms_summary,
              window.terms_table, window.terms_info, window.terms_save_button, window.not_found_title,
              window.not_found_edit, window.not_found_copy]
     assert [pos(w).y() for w in order] == sorted(pos(w).y() for w in order)
@@ -698,7 +700,7 @@ def test_advanced_search_layout(real_font, qtbot, window: MainWindow) -> None:
 def test_top_strip_has_the_mockup_v8_positions(real_font, window: MainWindow) -> None:
     # revisao 1.4.1 c, mockup v8 (y a partir do topo da area interna): menu 0-30 e a linha; barra de cima ate 78 com o
     # campo e os botoes de 29 px em y=40; lateral e abas abaixo dela, abas de 33 px em y=82 (dono 10/12; eram 86);
-    # rotulo (caixa de 29 px) em 130; caixa dos termos em 165. Em qualquer estilo e fonte (aqui o Fusion do offscreen; o exe usa o windows11)
+    # Exato | Contem (29 px) em 130; caixa dos termos em 165. Em qualquer estilo e fonte (aqui o Fusion do offscreen; o exe usa o windows11)
     window.resize(1280, 800)
     window.tabs.setCurrentWidget(window.terms_page)
     QApplication.processEvents()
@@ -717,9 +719,8 @@ def test_top_strip_has_the_mockup_v8_positions(real_font, window: MainWindow) ->
     assert (x(window.table_list), window.table_list.width(), x(window.not_found_edit) - x(window.table_list) - window.table_list.width()) == (16, 262, 16)
     tabs = window.tabs.tabBar()
     assert box(tabs)[0] == 82 and {tabs.tabRect(i).height() for i in range(tabs.count())} == {33}  # dono 10/12: 4 px (eram 8)
-    # pedido 102: a linha do rotulo tem o Exato | Contem de 29 px; dono 16/12 14h: o rotulo numa caixa da mesma altura,
-    # no mesmo y; a caixa dos termos 6 px abaixo
-    assert (box(window.match_buttons[0]), box(window.terms_label)) == ((130, 29), (130, 29))
+    # dono 29/12: a linha comeca no Exato | Contem de 29 px, na esquerda da caixa dos termos; ela 6 px abaixo
+    assert (box(window.match_buttons[0]), x(window.match_buttons[0])) == ((130, 29), x(window.terms_edit))
     assert (box(window.terms_edit)[0], window.terms_edit.height()) == (165, window.not_found_edit.height())  # dono 13/12: partes iguais
 
 
@@ -827,6 +828,45 @@ def test_cancelled_advanced_search_shows_a_warning(qtbot, window: MainWindow, mo
         i18n.set_language("en")
 
 
+def test_integers_beyond_sqlite_ask_before_saving(qtbot, window: MainWindow, monkeypatch, tmp_path: Path) -> None:
+    # dono 28/12: a pergunta mostra o valor e o que seria gravado; Enter = o maior valor aceito; Cancelar = erro, sem arquivo
+    import sqlite3
+
+    import duckdb
+
+    source, out = tmp_path / "wide.duckdb", tmp_path / "wide.sqlite"
+    with duckdb.connect(str(source)) as conn:
+        conn.execute("CREATE TABLE w AS SELECT 18446744073709551615::UBIGINT AS u")
+    window.open_database(source)
+    qtbot.waitUntil(lambda: window._opening is None and window.current_db_path == source, timeout=30000)
+    box, limit, _text = window.wide_box([("w", "u", 1, 2**64 - 1)])
+    assert "w.u\n18446744073709551615\u00a0\u2192\u00a09223372036854775807" in box.text()
+    assert box.defaultButton() is limit
+    box.deleteLater()
+    monkeypatch.setattr(window, "_ask_save_path", lambda *_args: out)
+    for choice, saved in ((None, None), ("limit", [(2**63 - 1,)]), ("text", [("18446744073709551615",)])):
+        monkeypatch.setattr(window, "ask_wide", lambda _columns, choice=choice: choice)
+        window.save_database()
+        qtbot.waitUntil(lambda: window._job is None and window._busy == 0, timeout=30000)
+        if choice is None:
+            assert not out.exists()
+            assert window.status_label.property("alert") == "error"
+            continue
+        lite = sqlite3.connect(out)
+        assert lite.execute("SELECT u FROM w").fetchall() == saved
+        lite.close()
+
+
+def test_cancelled_step_edit_does_not_duplicate_the_step(window: MainWindow, monkeypatch) -> None:
+    # editar a etapa 1 de 2 e Cancelar (done nunca chega): a antiga ficava na pilha e filtrava junto com a editada
+    window.terms_scope_actions["all"].setChecked(True)
+    window.terms_steps = [{"text": t, "terms": [t], "contains": False} for t in ("Ana", "9.5")]
+    monkeypatch.setattr(window, "_start_job", lambda *_args, **_kwargs: None)
+    window._edit_term_step(0)
+    assert [step["text"] for step in window.terms_steps] == ["9.5"]
+    assert window.terms_edit.toPlainText() == "Ana"
+
+
 def test_terms_this_table_without_a_table_does_not_search(qtbot, window: MainWindow, monkeypatch) -> None:
     # revisao 1.4.1: "Tabela atual" sem tabela aberta nao pesquisa por nenhum caminho (botao, Ctrl+Enter, Enter na
     # caixa, chamada direta); o Enter da caixa chama run_terms sem passar pelo botao desligado
@@ -897,18 +937,18 @@ def test_terms_preferences_apply_to_this_run_only(qtbot, window: MainWindow) -> 
 
 
 def test_advanced_search_label_line_has_the_mode_selector_the_help_and_the_question_dialog(qtbot, window: MainWindow) -> None:
-    # pedido 102 (dono 16/12): "Termos para pesquisa" [Exato | Contem] ... "Um termo por linha; Ctrl+Enter nova linha" [?],
+    # pedido 102 (dono 16/12) e 29/12 (sem o rotulo): [Exato | Contem] ... "Um termo por linha; Ctrl+Enter nova linha" [?],
     # nos 3 idiomas; o seletor e as Preferencias desta pesquisa mudam o mesmo modo; o ? (clique, ou Tab e Enter) abre o
     # dialogo "Como a pesquisa compara" e o Esc fecha
     from PyQt6.QtCore import QPoint
     from PyQt6.QtTest import QTest
     from ui.dialogs import SearchHelp, TermsPreferences
 
-    for code, texts in (("pt_BR", ["Termos para pesquisa", "Exato", "Contém", "Um termo por linha; Ctrl+Enter nova linha", "Como a pesquisa compara"]),
-                        ("es", ["Términos de búsqueda", "Exacto", "Contiene", "Un término por línea; Ctrl+Enter nueva línea", "Cómo compara la búsqueda"]),
-                        ("en", ["Search terms", "Exact", "Contains", "One term per line; Ctrl+Enter new line", "How the search compares"])):
+    for code, texts in (("pt_BR", ["Exato", "Contém", "Um termo por linha; Ctrl+Enter nova linha", "Como a pesquisa compara"]),
+                        ("es", ["Exacto", "Contiene", "Un término por línea; Ctrl+Enter nueva línea", "Cómo compara la búsqueda"]),
+                        ("en", ["Exact", "Contains", "One term per line; Ctrl+Enter new line", "How the search compares"])):
         window.set_language(code)
-        assert [window.terms_label.text(), *(b.text() for b in window.match_buttons), window.terms_help.text(), window.terms_help_button.toolTip()] == texts
+        assert [*(b.text() for b in window.match_buttons), window.terms_help.text(), window.terms_help_button.toolTip()] == texts
     assert {b.toolTip() for b in window.match_buttons} == {tr("terms.match_tip")} and tr("terms.match_tip").startswith("Exact: the whole cell")
     window.match_buttons[1].click()
     assert window.terms_options()["match"] == "contains" and window.terms_count.text() == "0 input lines · Contains · All tables"
@@ -973,12 +1013,9 @@ def test_advanced_search_label_line_has_the_mode_selector_the_help_and_the_quest
     qtbot.waitUntil(window.isActiveWindow, timeout=3000)
     help_button.setFocus()
     assert (hovered, left, ink()) == ("mark", "muted", "mark")
-    # dono 16/12 14h: "Termos para pesquisa" numa caixa so leitura (a moldura e o respiro dos campos do tema), da altura do
-    # par Exato | Contem e na letra do resto da aba; dono 17/12: so a borda, o fundo e o da aba (nao e botao)
-    label = window.terms_label
-    image = label.parentWidget().grab(label.geometry()).toImage()  # o rotulo sobre o fundo da aba, como na tela
-    edges = [image.pixelColor(x, y).name() for x, y in ((0, label.height() // 2), (label.width() // 2, 0), (2, label.height() // 2))]
-    assert (label.height(), label.font(), edges) == (window.match_buttons[0].height(), window.terms_help.font(), [colors["control_border"]] * 2 + [colors["bg"]])
+    # dono 29/12: nada antes do Exato | Contem: o canto dele e o da caixa dos termos
+    corner = [w.mapTo(window.terms_page, QPoint(0, 0)).x() for w in (window.match_buttons[0], window.terms_edit)]
+    assert corner[0] == corner[1]
 
 
 def test_empty_terms_box_shows_the_chosen_mode_on_top_and_hides_with_text(qtbot, window: MainWindow, real_font) -> None:
@@ -1056,7 +1093,7 @@ def test_settings_preferences_save_the_defaults_and_apply_them(qtbot, window: Ma
     assert window.terms_scope_actions["table"].isChecked() and window.terms_ignore["ignore_blank"] is False
     assert window.show_null_action.isChecked() and settings.value("show_null", type=bool)
     assert window.terms_defaults()["scope"] == "table"
-    assert window.terms_model.null_text == "NULL"  # Exibir NULL chega a grade da Pesquisa Avancada (agy 29/11)
+    assert window.terms_model.null_text == "NULL"  # Exibir NULL chega a grade da Pesquisa Avancada (29/11)
 
 
 def test_open_starts_in_the_default_folder_of_the_preferences(qtbot, window: MainWindow, tmp_path, monkeypatch) -> None:
@@ -1213,7 +1250,7 @@ def test_no_font_engine_of_its_own_on_any_system() -> None:
     # saiu): o main.py so escolhe a plataforma no Linux (X11 ou Wayland), nunca o fontengine
     main = Path(__file__).parents[1].joinpath("src/main.py").read_text("utf-8")
     # todo o fonte (revisao PR 36: so main.py e theme.py deixavam passar outro modulo), o mecanismo e a dica de letra do Qt
-    src = Path(__file__).parents[1].joinpath("src")  # pelo caminho: o nome so juntava os 3 __init__.py num (cubic, PR 36)
+    src = Path(__file__).parents[1].joinpath("src")  # pelo caminho: o nome so juntava os 3 __init__.py num (PR 36)
     sources = {str(p.relative_to(src)): p.read_text("utf-8") for p in src.rglob("*.py")}
     assert not [n for n, s in sources.items() if "fontengine" in s or "QT_QPA_FONTDIR" in s or "setHintingPreference" in s]  # os nomes
     assert main.count('os.environ["QT_QPA_PLATFORM"]') == 1 and "setdefault(\"QT_QPA_PLATFORM\"" not in main
@@ -2420,10 +2457,10 @@ def test_column_headers_and_table_names_are_not_cut(qtbot, tmp_path: Path) -> No
 
 
 def test_tables_panel_fits_the_name_and_the_rows_column(qtbot, tmp_path: Path, real_font) -> None:
-    # cubic 4906793615 (PR 32): o painel somava 12 px de margens, mas tem SIDE + 6 (sidebar.py:67): faltavam 6 px
+    # PR 32: o painel somava 12 px de margens, mas tem SIDE + 6 (sidebar.py:67): faltavam 6 px
     import duckdb
     from ui.sidebar import tables_drag_width, tables_list_width as fit
-    assert [tables_drag_width(w, win) for w, win in ((100, 944), (600, 944), (300, 400))] == [160, 472, 262]  # cubic 14/12
+    assert [tables_drag_width(w, win) for w, win in ((100, 944), (600, 944), (300, 400))] == [160, 472, 262]  # 14/12
     db_file = tmp_path / "many.duckdb"
     with duckdb.connect(str(db_file)) as conn:  # 60 tabelas: a lista tem barra de rolagem vertical
         for i in range(60):
@@ -2475,7 +2512,7 @@ def test_the_table_list_gives_the_rest_to_the_name_as_go_rust_and_zig(qtbot, win
 
 
 def test_results_of_the_previous_database_are_dropped(qtbot, window: MainWindow, people_db: Path, monkeypatch) -> None:
-    # auditoria externa item 3: consulta pendente do banco A nao pode aparecer depois de abrir o banco B
+    # auditoria item 3: consulta pendente do banco A nao pode aparecer depois de abrir o banco B
     import duckdb
 
     from backend.database_tasks import load_table_payload, open_database
@@ -2950,7 +2987,7 @@ def test_failed_reload_after_another_rows_brings_rows_back_to_the_rows_on_screen
 
 
 def test_next_page_right_after_a_resize_in_fit_to_window_skips_no_row(qtbot, tmp_path: Path) -> None:
-    # robos do PR 35 (A, as 4): em Ajustar a janela, o ▶ logo depois de outra altura da grade (antes da recarga de 150 ms)
+    # PR 35 (A, as 4): em Ajustar a janela, o ▶ logo depois de outra altura da grade (antes da recarga de 150 ms)
     # andava as linhas que cabem agora e pulava linhas; o passo e a pagina da tela, a partir da 1a linha dela
     import duckdb
 
@@ -3298,6 +3335,7 @@ def test_advanced_search_filter_on_filter_steps_back_edit_and_remove(real_font, 
     win.terms_back_button.click()
     qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and len(win.terms_steps) == 1, timeout=30000)
     assert win.terms_target_actions["new"].isChecked()
+    assert not win.terms_target_actions["results"].isChecked()  # as duas marcadas: a pesquisa nova virava filtro
     assert win.terms_edit.toPlainText() == "U9A\nturbina cgi\nMISSING_1"
     assert [win.terms_found.item(i).text() for i in range(win.terms_found.count())] == ["other (1)", "pts (3)"]
     assert win.not_found_edit.toPlainText() == "MISSING_1"
@@ -3307,6 +3345,16 @@ def test_advanced_search_filter_on_filter_steps_back_edit_and_remove(real_font, 
     QTest.mouseClick(win.terms_steps_bar, Qt.MouseButton.LeftButton, pos=QPoint(18, 12))
     QApplication.processEvents()
     assert win.terms_result is None and win.terms_edit.toPlainText() == "U9A\nturbina cgi\nMISSING_1"
+
+    # F5 em "No resultado": a lista colada, que so estava na etapa 1, volta para a caixa
+    win.terms_run_button.click()
+    qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and len(win.terms_steps) == 1, timeout=30000)
+    win.terms_target_buttons[1].click()
+    assert win.terms_edit.toPlainText() == ""
+    win.load_database()
+    qtbot.waitUntil(lambda: win._opening is None and not win.terms_steps, timeout=30000)
+    assert win.terms_edit.toPlainText() == "U9A\nturbina cgi\nMISSING_1"
+    assert not win.terms_target_actions["results"].isChecked()
     win.close()
 
 
@@ -3337,6 +3385,11 @@ def test_advanced_search_independent_marks_and_confirmations(real_font, qtbot, m
     window.terms_only_marked_box.setChecked(True)
     qtbot.waitUntil(lambda: window._busy == 0 and window.terms_model.rowCount() == 1, timeout=30000)
     assert window.terms_proxy.index(0, 1).data() == "carla"
+    window.terms_marks["people"].add(-1)  # uma marca fora da pagina
+    window.terms_model.toggle_mark(0)  # desmarcada, a linha fica na grade ate a proxima consulta
+    assert window.terms_info.text().startswith("people: showing 1 of 1 row")
+    window.terms_model.toggle_mark(0)
+    window.terms_marks["people"].discard(-1)
     window.terms_only_marked_box.setChecked(False)
     qtbot.waitUntil(lambda: window._busy == 0 and window.terms_model.rowCount() == 2, timeout=30000)
 

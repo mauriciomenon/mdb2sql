@@ -143,6 +143,7 @@ class DataTab:
         # pesquisa em todas as tabelas: lista "TABELA (linhas encontradas)" no lugar da grade; escolher uma abre
         # essa tabela com a mesma pesquisa
         self.found_list = QListWidget()
+        self.found_list.setProperty("found", True)  # a folha: a escolhida com o destaque do tema
         self.found_list.setAlternatingRowColors(True)  # listras como no Go e no Rust (revisao 07/12)
         self._t(self.found_list.setAccessibleName, "search.found_name")
         self.found_list.itemClicked.connect(self.open_found_table)
@@ -233,7 +234,7 @@ class DataTab:
         item = self.table_list.currentItem()
         if item is None or self.loaded_table is None:
             return
-        # logo depois de outra altura em Ajustar a janela (antes da recarga de 150 ms) o passo pulava linhas (robos do PR 35, A,
+        # logo depois de outra altura em Ajustar a janela (antes da recarga de 150 ms) o passo pulava linhas (PR 35, A,
         # como Rust e Zig): o ▶ comeca logo depois da ultima linha da tela (a pagina da tela) e o ◀ termina logo antes da
         # primeira, com as linhas que cabem agora
         self.page_offset = max(0, self.loaded_offset + (self.loaded_page if step > 0 else -self._page_rows(self.data_table)))
@@ -264,7 +265,7 @@ class DataTab:
         # linha da tela (a tabela e a grade da Pesquisa Avancada; o SQL mede no Executar)
         item, rows = self.table_list.currentItem(), self._page_rows(self.data_table)
         if item is not None and self.loaded_table is not None and rows != self.data_rows:
-            # a pagina da tela so vale para a tabela da tela: outra ainda carregando abre na pagina 1 (cubic, PR 35; R e Z)
+            # a pagina da tela so vale para a tabela da tela: outra ainda carregando abre na pagina 1 (PR 35; R e Z)
             same = self._table_of(item) == self.loaded_table[0]
             self.page_offset = self.loaded_offset // rows * rows if same else 0
             self.on_table_selected(self._table_of(item))
@@ -469,7 +470,7 @@ class DataTab:
         if request_id == self._table_request:
             picked = self.found_pick  # a tabela clicada na lista de Todas as tabelas nao abriu (R4-3, abaixo)
             self.loading_name = ""
-            self.data_rows = 0  # as linhas pedidas nao vieram: o proximo Ajustar a janela tenta de novo, mesmo na mesma altura (cubic, PR 35)
+            self.data_rows = 0  # as linhas pedidas nao vieram: o proximo Ajustar a janela tenta de novo, mesmo na mesma altura (PR 35)
             self._set_message(self.status_label, tr("status.table_error", message=message), error=True)
             # a lista volta para a tabela da grade (sem carregar): o clique na que falhou tenta de novo, como o Zig
             # (revisao 15/12). As linhas do banco anterior (F5 em que a tabela aberta agora falha) saem e nenhuma fica
@@ -528,6 +529,7 @@ class DataTab:
         self.show_hidden_count()
         self._show_search_hint()
         if self.loaded_table is None:
+            self.data_table.empty_text = ""
             self.info_label.clear()
             self.only_marked_box.hide()
             for button in self.page_buttons:
@@ -547,6 +549,8 @@ class DataTab:
         if marked:
             message += counted("mark.count", marked)
         self._set_message(self.info_label, message, log=False)
+        self.data_table.empty_text = tr("empty.no_match" if narrowed or self.loaded_only_marked else "empty.no_rows")
+        self.data_table.viewport().update()
         self.only_marked_box.setVisible(bool(marked))
         # ◀ desabilitado na primeira pagina; ▶ na ultima (e as duas com "So as marcadas", que nao tem paginas)
         self.page_buttons[0].setEnabled(self.loaded_offset > 0 and not self.loaded_only_marked)
@@ -569,4 +573,4 @@ class DataTab:
         self._check_only_marked(False)  # "So as marcadas" vale para a tabela em que foi ligado (marcas por tabela)
         self.page_offset = 0  # outra tabela (ou outro arquivo): pagina 1
         self._refresh_filter_bar()
-        self._show_search_hint()  # a dica segue a tabela no clique, antes de ela chegar, como G, R e Z (cubic, PR 35)
+        self._show_search_hint()  # a dica segue a tabela no clique, antes de ela chegar, como G, R e Z (PR 35)

@@ -114,7 +114,6 @@ pub const terms_run = "Search terms";
 pub const terms_search = "Search";
 pub const copy_rows = "Copy Data";
 pub const terms_clear = "Clear";
-pub const terms_label = "Search terms";
 pub const terms_preferences = "Preferences...";
 pub const terms_prefs_title = "Preferences for this search";
 pub const terms_input_lines = "Input lines";
@@ -191,6 +190,13 @@ pub const export_ask_one = "Export the whole table or only the {d} row found?";
 pub const export_whole = "Whole table";
 pub const export_found = "Only the {d} rows found";
 pub const export_found_one = "Only the {d} row found";
+pub const wide_title = "Integer beyond the SQLite limit";
+pub const wide_ask = "SQLite holds integers of up to 64 bits. {d} values do not fit:";
+pub const wide_ask_one = "SQLite holds integers of up to 64 bits. {d} value does not fit:";
+pub const wide_more = "and {d} more columns";
+pub const wide_more_one = "and {d} more column";
+pub const wide_limit = "Save the largest value";
+pub const wide_text = "Save as text";
 
 // About
 pub const about_title = "About mdb2sql";

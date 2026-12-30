@@ -1100,7 +1100,7 @@ pub const Db = struct {
     pub const uncounted: u64 = std.math.maxInt(u64);
 
     // O total das tabelas contadas, sem as de uncounted (somada, ela passava do u64 e o export de todas as tabelas caia:
-    // cubic no PR 36)
+    // PR 36)
     pub fn countedRows(counts: []const u64) u64 {
         var sum: u64 = 0;
         for (counts) |n| {
@@ -1438,7 +1438,7 @@ test "SQL tab is read-only: reads run, every other statement is refused by its D
         "EXPLAIN ANALYZE /* x */ COPY people TO 'explained.csv'",
         "EXPLAIN ANALYZE SELECT 1; SELECT 2",
         "EXPLAIN (FORMAT 'json') SELECT 1",
-        "EXPLAIN ANALYZE (FORMAT JSON) COPY people TO 'explained.csv'", // cubic 1.5.1: o de dentro nao e comando
+        "EXPLAIN ANALYZE (FORMAT JSON) COPY people TO 'explained.csv'", // 1.5.1: o de dentro nao e comando
     };
     for (writes ++ explains) |sql| {
         if (db.runReadOnly(sql, max_rows)) |g| {

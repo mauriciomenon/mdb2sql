@@ -9,6 +9,10 @@ acrescenta: uma aprovacao antiga nao libera uma remocao nova. O CI roda a ferram
 push no master e no dev (`.github/workflows/trava_remocao_testes.yml`); o pre-commit a roda nos arquivos preparados
 para o commit (id `trava-remocao-testes` em `.pre-commit-config.yaml`).
 
+- 2026-12-29, C++ 0.3.4, ordem do dono (29/12, sobre o decimal com mais de 15 digitos no SQLite: "ja foi decidido"; a
+  regra das outras versoes: numero fica numero): o teste de cpp_qt6/tests/RegressaoDadosTests.cpp mudou de nome e de
+  valores, com 2 asserts a mais. Nome antigo: `decimalLongoViraTextoExatoNoSqlite`
+
 - 2026-12-17, 1.5.5, ordem do dono (17/12 ~10h: "mude logo", sobre trocar o teste do FreeType; antes: "nao queria
   FreeType, nao queria nada diferente entre os sistemas operacionais na renderizacao"): o FreeType do Qt no Windows saiu
   do Python (main.py, theme.py) e o teste que o exigia (letra cinza) em python_pyqt6/tests/test_main_window.py virou

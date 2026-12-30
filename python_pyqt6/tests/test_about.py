@@ -36,8 +36,8 @@ def test_license_is_gpl2_or_later() -> None:
 
 
 def test_title_is_short_and_uses_the_single_version_source() -> None:
-    assert about.app_version() == "1.5.9"
-    assert about.app_title() == "mdb2sql 1.5.9 - Python"
+    assert about.app_version() == "1.5.10"
+    assert about.app_title() == "mdb2sql 1.5.10 - Python"
 
 
 def test_about_lines_are_the_same_in_the_four_versions() -> None:
@@ -46,7 +46,7 @@ def test_about_lines_are_the_same_in_the_four_versions() -> None:
     mdbtools = about.mdbtools_version()
     assert mdbtools == ("1.0.1" if (bundled("mdbtools") / "VERSION.txt").is_file() else "")
     tools = r"Tools: SQLite [\d.]+, DuckDB [\d.]+\S*" + (rf", mdbtools {re.escape(mdbtools)}" if mdbtools else "")
-    patterns = [r"MDB2SQL \(Python\)", r"Version 1\.5\.9 - dev", r"Python [\d.]+\S*, PyQt6 [\d.]+ \(Qt [\d.]+\)", tools,
+    patterns = [r"MDB2SQL \(Python\)", r"Version 1\.5\.10 - dev", r"Python [\d.]+\S*, PyQt6 [\d.]+ \(Qt [\d.]+\)", tools,
                 r"ODBC driver support, if installed\.", r"Author: Mauricio Menon", r"License: GPLv2"]
     assert len(lines) == len(patterns) and all(re.fullmatch(p, line) for p, line in zip(patterns, lines)), lines
     assert about.LINKS == (("GitHub", GITHUB), ("GitLab", GITLAB))
@@ -102,7 +102,7 @@ def test_spec_writes_the_full_commit_that_the_about_shows(tmp_path, monkeypatch)
     assert re.fullmatch(rf"{commit} {today} {today}T\d\d:\d\d", stamp), stamp  # 1.5.4: e a hora ate o minuto
     assert {("build/VERSION", "."), ("build/BUILD", ".")} <= set(analysis["datas"])
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "build"), raising=False)
-    assert about.about_lines()[1] == f"Version 1.5.9 - commit {commit}"  # a data fica so ao lado do nome (dono 16/12)
+    assert about.about_lines()[1] == f"Version 1.5.10 - commit {commit}"  # a data fica so ao lado do nome (dono 16/12)
     assert about.about_lines()[0] == f"MDB2SQL (Python) - {stamp.split()[2]}"
 
 
@@ -117,6 +117,7 @@ def test_boxes_with_several_buttons_have_one_button_size_in_every_language(qtbot
         i18n.set_language(code)
         boxes = {"exit": win.exit_box(Path("db.accdb")), "export": win.export_running_box("x.csv"),
                  "found": win.found_rows_box(3)[0], "overwrite": win.overwrite_box(2),
+                 "wide": win.wide_box([("t", "c", 1, 2**64)])[0],
                  "columns": ColumnsDialog("t", ["a"], set())}
         for name, box in boxes.items():
             buttons = box.findChildren(QPushButton)
@@ -145,7 +146,7 @@ def test_every_dialog_has_an_explicit_default_button_and_esc_closes(qtbot) -> No
 
 
 def test_the_exit_question_copies_a_long_name_without_break_points(qtbot) -> None:
-    # cubic 4906793608 (PR 32): o nome longo leva U+200B (breakable) e o texto e selecionavel: o Ctrl+C sai sem eles
+    # PR 32: o nome longo leva U+200B (breakable) e o texto e selecionavel: o Ctrl+C sai sem eles
     text = "Save " + "mdb2sql_" * 12 + "?"
     box = ChoiceBox("t", text, {"s": "Save"}, {"b": "Back"}, "s", "b")
     qtbot.addWidget(box)

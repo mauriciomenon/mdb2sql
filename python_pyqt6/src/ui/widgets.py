@@ -8,7 +8,7 @@ from typing import Callable
 
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QContextMenuEvent, QFontMetrics, QKeySequence, QMouseEvent, QPainter, QPainterPath, QPalette, QPen
-from PyQt6.QtWidgets import QApplication, QComboBox, QHBoxLayout, QHeaderView, QLabel, QLayout, QLayoutItem, QLineEdit, QMenu, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionFrame, QStyleOptionMenuItem, QStyleOptionViewItem, QTabBar, QToolButton, QWidget
+from PyQt6.QtWidgets import QApplication, QComboBox, QHBoxLayout, QHeaderView, QLabel, QLayout, QLayoutItem, QLineEdit, QMenu, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionFrame, QStyleOptionMenuItem, QStyleOptionViewItem, QTabBar, QTableView, QToolButton, QWidget
 
 from ui import theme
 
@@ -111,7 +111,7 @@ class ElideLabel(QLabel):
 
 class BreakableLabel(QLabel):
     """Rotulo com os pontos de quebra de breakable() (ZWSP): o Ctrl+C da selecao sai sem eles. Sem o menu de clique
-    direito do Qt (o Copiar dele levava os ZWSP; robo do PR 34), como os rotulos do Zig."""
+    direito do Qt (o Copiar dele levava os ZWSP; PR 34), como os rotulos do Zig."""
 
     def __init__(self, *args) -> None:
         super().__init__(*args)
@@ -321,6 +321,23 @@ class TextButton(QToolButton):
         text = self.fontMetrics().horizontalAdvance(self.text().replace("&", ""))
         borders = 1 if self.property("segment") == "last" else 2  # o 2o do par nao tem a borda da esquerda (theme.SHEET)
         return QSize(text + 2 * theme.BUTTON_PAD + borders, super().sizeHint().height())
+
+
+EMPTY_PAD = 16  # px: da borda da grade sem linhas ate a frase, como no Go
+
+
+class GridView(QTableView):
+    """A grade; sem linhas, a frase de empty_text no lugar delas, na cor apagada (como Go e Rust)."""
+
+    empty_text = ""
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt)
+        super().paintEvent(event)
+        if self.empty_text and not self.model().rowCount():
+            painter = QPainter(self.viewport())
+            painter.setPen(QColor(theme.colors()["muted"]))
+            area = self.viewport().rect().adjusted(EMPTY_PAD, EMPTY_PAD, -EMPTY_PAD, -EMPTY_PAD)
+            painter.drawText(area, Qt.TextFlag.TextWordWrap, self.empty_text)
 
 
 CHEVRON = (4, 2.5, 2)  # px: meia largura, meia altura e traco do V da lista Linhas (o do select de Go e Rust)

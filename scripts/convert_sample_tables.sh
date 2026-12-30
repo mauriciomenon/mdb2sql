@@ -51,6 +51,7 @@ trap 'rm -f "$TMP_DB"' EXIT
 echo "Output: $OUTPUT_DB"
 
 CONVERTED=0
+FAILED=()
 for TABLE in "${SAMPLE_TABLES[@]}"; do
     echo "Converting $TABLE..."
     SAFE_IDENT="${TABLE//\"/\"\"}"
@@ -59,6 +60,8 @@ for TABLE in "${SAMPLE_TABLES[@]}"; do
         CONVERTED=$((CONVERTED + 1))
     else
         echo "  [WARN] failed to convert table: $TABLE" >&2
+        FAILED+=("$TABLE")
+        duckdb "$TMP_DB" "DROP TABLE IF EXISTS \"$SAFE_IDENT\"" || true
     fi
 done
 
@@ -73,10 +76,15 @@ echo "Sample DB created: $OUTPUT_DB"
 # Mostra estatisticas rapidas
 duckdb "$OUTPUT_DB" -c "SHOW TABLES;"
 for TABLE in "${SAMPLE_TABLES[@]}"; do
+    [[ " ${FAILED[*]-} " == *" $TABLE "* ]] && continue
     SAFE_IDENT="${TABLE//\"/\"\"}"
     SAFE_STR="${TABLE//\'/\'\'}"
     duckdb "$OUTPUT_DB" -c "SELECT '$SAFE_STR' AS table_name, COUNT(*) AS rows FROM \"$SAFE_IDENT\";" || \
         echo "  [WARN] could not count rows for: $TABLE" >&2
 done
 
+if [[ "${#FAILED[@]}" -gt 0 ]]; then
+    echo "Error: ${#FAILED[@]} table(s) left out: ${FAILED[*]}" >&2
+    exit 1
+fi
 echo "Done!"

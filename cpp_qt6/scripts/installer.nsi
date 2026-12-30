@@ -26,8 +26,22 @@ Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
 
+; An open exe cannot be written: installing over it left old and new files mixed under the new version.
+!macro REQUIRE_CLOSED ID ACTION
+  IfFileExists "$INSTDIR\${APP_EXE}" 0 closed_${ID}
+  ClearErrors
+  FileOpen $0 "$INSTDIR\${APP_EXE}" a
+  IfErrors 0 free_${ID}
+  MessageBox MB_ICONSTOP "Feche o ${APP_NAME} antes de ${ACTION}." /SD IDOK
+  Abort
+free_${ID}:
+  FileClose $0
+closed_${ID}:
+!macroend
+
 Section
   SetShellVarContext current
+  !insertmacro REQUIRE_CLOSED install "instalar"
   SetOutPath "$INSTDIR"
   File /r "${APP_DIR}\*.*"
   CreateShortCut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
@@ -44,16 +58,7 @@ SectionEnd
 
 Section "Uninstall"
   SetShellVarContext current
-  IfFileExists "$INSTDIR\${APP_EXE}" 0 remove_files
-  ClearErrors
-  FileOpen $0 "$INSTDIR\${APP_EXE}" a
-  IfErrors app_running
-  FileClose $0
-  Goto remove_files
-app_running:
-  MessageBox MB_ICONSTOP "Feche o ${APP_NAME} antes de desinstalar."
-  Abort
-remove_files:
+  !insertmacro REQUIRE_CLOSED uninstall "desinstalar"
   Delete "$SMPROGRAMS\${APP_NAME}.lnk"
   !ifdef UNINSTALL_LIST
     !include "${UNINSTALL_LIST}"

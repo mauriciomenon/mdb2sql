@@ -3,6 +3,7 @@
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
 import threading
+from functools import partial
 from pathlib import Path
 from typing import Callable
 
@@ -12,16 +13,18 @@ from PyQt6.QtWidgets import QAbstractButton, QFileDialog, QMessageBox
 from backend.access import quote
 from backend.db_manager import ACCESS_EXT
 from backend.export import (
-    Cancelled, Sheet, csv_names, database_schema_query, default_save_dir, export_csv_folder, export_database,
-    export_result, export_sheets, table_schema_query,
+    Cancelled, Sheet, WideIntegers, csv_names, default_save_dir, export_csv_folder,
+    export_database, export_result, export_sheets, int64_limit, schema_export_query,
 )
 from backend.terms import report_sheets
 from shared.i18n import counted, every_language, num, tr
 from ui.dialogs import ProgressDialog, message_margins, same_size, widest_text
 
 # o maior total de linhas que a caixa de andamento reserva na exportacao por linhas (uma tabela, o SQL, as marcadas): o
-# item dela e "N linhas", que pode ser mais largo que o nome de tabela mais longo (pi no PR 36: a linha cortada)
+# item dela e "N linhas", que pode ser mais largo que o nome de tabela mais longo (PR 36: a linha cortada)
 ROWS_WIDEST = 999_999_999
+CANCEL = "button.cancel"
+WIDE_SHOWN = 5  # colunas mostradas na pergunta dos inteiros que nao cabem no SQLite
 
 
 def file_type(suffix: str) -> str:
@@ -127,8 +130,8 @@ class Exporting:
             if then is not None:
                 then()
 
-        self._start_export(out, lambda report, cancel: export_database(manager, out, report, cancel), "tables", saved,
-                           saving=True)
+        self._start_export(out, lambda report, cancel, **wide: export_database(manager, out, report, cancel, **wide),
+                           "tables", saved, saving=True)
         return True
 
     def export_table_as(self, suffix: str) -> None:
@@ -180,7 +183,7 @@ class Exporting:
         if self.manager is None or self.loaded_table is None:
             return
         table, manager = self.loaded_table[0], self.manager
-        query, params = table_schema_query(table)
+        query, params = schema_export_query(manager, [table], by_table=False)
         out = self._ask_save_path(tr("export.table_schema"), f"{table}_schema", (suffix,))
         if out is not None:
             self._start_export(out, lambda report, cancel: export_result(
@@ -191,7 +194,7 @@ class Exporting:
         if self.manager is None or self.current_db_path is None:
             return
         manager, name = self.manager, f"{self.current_db_path.stem}_schema"
-        query, params = database_schema_query(self.table_names())
+        query, params = schema_export_query(manager, self.table_names())
         out = self._ask_save_path(tr("export.db_schema"), name, (suffix,))
         if out is not None:
             self._start_export(out, lambda report, cancel: export_result(
@@ -233,7 +236,8 @@ class Exporting:
             return
         out = self._ask_save_path(tr("export.terms"), f"{self.current_db_path.stem} - {tr('tab.terms')}", (suffix,))
         if out is not None:
-            self._start_export(out, lambda report, cancel: export_sheets(manager, sheets, out, report, cancel), "tables")
+            self._start_export(
+                out, lambda report, cancel, **wide: export_sheets(manager, sheets, out, report, cancel, **wide), "tables")
 
     def _export_csv_folder(self, title: str, sheets: list[Sheet]) -> None:
         # seletor de PASTA nativo; um <nome>.csv por item; os que ja existem: uma pergunta so
@@ -258,11 +262,11 @@ class Exporting:
                           QMessageBox.StandardButton.NoButton, self)
         first = box.addButton(tr(all_key), QMessageBox.ButtonRole.AcceptRole)
         second = box.addButton(tr(f"{subset_key}{one}", count=num(count)), QMessageBox.ButtonRole.AcceptRole)
-        cancel = box.addButton(tr("button.cancel"), QMessageBox.ButtonRole.RejectRole)
+        cancel = box.addButton(tr(CANCEL), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(first)
         box.setEscapeButton(cancel)
         same_size([first, second, cancel], every_language(all_key)
-                  + every_language(f"{subset_key}{one}", count=num(count)) + every_language("button.cancel"))
+                  + every_language(f"{subset_key}{one}", count=num(count)) + every_language(CANCEL))
         message_margins(box)
         return box, first, second
 
@@ -274,6 +278,29 @@ class Exporting:
                          count: int) -> tuple[QMessageBox, QAbstractButton, QAbstractButton]:
         """A pergunta da Pesquisa Avancada (todas as encontradas, so as `count` marcadas, Cancelar), sem abrir."""
         return self._choice_box(title_key, ask_key, "terms.all_found", "terms.marked_rows", count)
+
+    def wide_box(self, columns: list[tuple[str, str, int, int]]) -> tuple[QMessageBox, QAbstractButton, QAbstractButton]:
+        """Inteiros que nao cabem no SQLite, sem abrir: cada coluna com o valor e o que seria gravado (dono 28/12)."""
+        lines = [f"{table}.{column}\n{value}\u00a0\u2192\u00a0{int64_limit(value)}" for table, column, _count, value in columns[:WIDE_SHOWN]]
+        if len(columns) > WIDE_SHOWN:
+            lines.append(counted("wide.more", len(columns) - WIDE_SHOWN))
+        box = QMessageBox(QMessageBox.Icon.NoIcon, tr("wide.title"),
+                          "\n".join([counted("wide.ask", sum(each[2] for each in columns)), "", *lines]),
+                          QMessageBox.StandardButton.NoButton, self)
+        limit = box.addButton(tr("wide.limit"), QMessageBox.ButtonRole.AcceptRole)
+        text = box.addButton(tr("wide.text"), QMessageBox.ButtonRole.AcceptRole)
+        cancel = box.addButton(tr(CANCEL), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(limit)
+        box.setEscapeButton(cancel)
+        same_size([limit, text, cancel], every_language("wide.limit") + every_language("wide.text"))
+        message_margins(box)
+        return box, limit, text
+
+    def ask_wide(self, columns: list[tuple[str, str, int, int]]) -> str | None:
+        """O maior valor aceito ("limit", o padrao), o texto exato ("text") ou None = cancelar a gravacao."""
+        box, limit, text = self.wide_box(columns)
+        box.exec()
+        return {limit: "limit", text: "text"}.get(box.clickedButton())
 
     def ask_terms_marked(self, title_key: str, ask_key: str, count: int) -> bool | None:
         """Com linhas marcadas na Pesquisa Avancada: todas as encontradas (False), so as marcadas (True) ou None."""
@@ -318,15 +345,25 @@ class Exporting:
         title, running = ("button.save", "save.running") if saving else ("export.title", "export.running")
 
         def run(report, cancel):
-            return task(lambda count, total, item: report(
-                count, total, tr(f"{running}_item", name=out.name, item=item) if item else ""), cancel)
+            try:
+                return task(lambda count, total, item: report(
+                    count, total, tr(f"{running}_item", name=out.name, item=item) if item else ""), cancel)
+            except WideIntegers as wide:
+                return wide
 
         def finished(count: object) -> None:
+            if isinstance(count, WideIntegers):  # nada foi gravado: a pessoa escolhe e a gravacao recomeca
+                choice = self.ask_wide(count.columns)
+                if choice is None:
+                    self._set_message(self.status_label, tr("export.cancelled", name=out.name), error=True)
+                else:
+                    self._start_export(out, partial(task, wide=choice), unit, done, saving)
+                return
             self._set_message(self.status_label, counted(f"export.done_{unit}", count, path=out))  # type: ignore[arg-type]
             if done is not None:
                 done()
 
-        # o item mais largo: o nome de tabela mais longo ou, so na exportacao por linhas, o maior total delas (cubic no PR 36:
+        # o item mais largo: o nome de tabela mais longo ou, so na exportacao por linhas, o maior total delas (PR 36:
         # a exportacao por tabelas nunca mostra "N linhas")
         longest = widest_text([*self.table_names(), *([counted("export.rows", ROWS_WIDEST)] if unit == "rows" else [])])
         self._start_job(tr(title), tr(running, name=out.name), run, finished, tr("export.cancelled", name=out.name),

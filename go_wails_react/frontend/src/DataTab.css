@@ -35,7 +35,7 @@ footer.info:has(.pager) { margin-top: calc(var(--tight) - var(--block-gap)); } /
 .info-text {
   flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere; /* a name with no space wraps at any letter, as Python (omp 09/12) */
+  overflow-wrap: anywhere; /* a name with no space wraps at any letter, as Python (09/12) */
 }
 
 /* "Only marked" just before the pages */
@@ -88,7 +88,7 @@ footer.info:has(.pager) { margin-top: calc(var(--tight) - var(--block-gap)); } /
   top: 50%;
   right: calc(var(--search-pad) + var(--search-x) + var(--tight));
   display: flex;
-  /* the click area grows to 18 x 18 px (it was the 10 px arrow, cubic PR 35); the side margins take the padding back so
+  /* the click area grows to 18 x 18 px (it was the 10 px arrow, PR 35); the side margins take the padding back so
      the arrow keeps its pixel, and the area stops at the clear x */
   padding: var(--tight);
   margin: 0 calc(-1 * var(--tight));

@@ -1,6 +1,7 @@
 // Advanced multi-term search across tables with Unicode accent folding and locale-independent numeric matching.
 #pragma once
 
+#include "dominio/Formatacao.h"
 #include "dominio/Interfaces.h"
 #include "dominio/Tipos.h"
 
@@ -9,11 +10,9 @@
 #include <QString>
 
 #include <functional>
+#include <memory>
 
 namespace mdb2sql {
-
-    // Unicode accent folding + lowercasing (e.g. "Tensao" <- "Tensão").
-    [[nodiscard]] QString normalizarTexto(const QString& texto);
 
     // Locale-independent numeric parser returning canonical double readings (e.g. "1.234,5" -> 1234.5).
     [[nodiscard]] QList<double> interpretarNumero(const QString& texto);
@@ -31,6 +30,12 @@ namespace mdb2sql {
     [[nodiscard]] ResultadoPesquisaTermos pesquisarTermos(
         IMotorBanco& catalogo, const QString& textoTermos, const OpcoesTermos& opcoes,
         const QString& tabelaRestrita = {}, const std::function<bool()>& cancelado = {});
+
+    // Streams every row of `tabela` that passes all the steps (no row limit), for the exports.
+    // `motor` must outlive the cursor; nullptr = the table cannot be read (motor.erro()).
+    [[nodiscard]] std::unique_ptr<ICursorDados>
+    abrirCursorTermos(IMotorBanco& motor, const QList<EtapaPesquisaTermos>& etapas,
+                      const QString& tabela);
 
     // Returns a copy of pagina keeping only rows whose row key belongs to marcas.
     [[nodiscard]] PaginaDados filtrarPaginaMarcada(const PaginaDados& pagina,

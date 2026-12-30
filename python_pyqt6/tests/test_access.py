@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -89,7 +90,8 @@ class _FakeAccess:
     """Conexao pyodbc falsa: conta os cursores abertos e fechados; fail=True quebra o SELECT da segunda tabela."""
 
     def __init__(self, fail: bool = False) -> None:
-        self.data = {"A": ([("id", "INTEGER")], [(1,), (2,), (3,)]), "B": ([("v", "DOUBLE")], [(2.5,)])}
+        self.data = {"A": ([("id", "INTEGER")], [(1,), (2,), (3,)]), "B": ([("v", "DOUBLE")], [(2.5,)]),
+                     "a_b": ([("x", "INTEGER")], [(7,)]), "acb": ([("y", "INTEGER"), ("z", "INTEGER")], [(8, 9)])}
         self.fail, self.opened, self.closed, self.connection_closed = fail, 0, 0, False
 
     def cursor(self):
@@ -101,8 +103,9 @@ class _FakeAccess:
                 return [SimpleNamespace(table_name=name) for name in acc.data]
 
             def columns(self, table):
-                return [SimpleNamespace(column_name=n, type_name=t, column_size=None, decimal_digits=None)
-                        for n, t in acc.data[table][0]]
+                # como o driver: "_" casa com qualquer letra (a_b traz tambem as colunas de acb)
+                return [SimpleNamespace(table_name=name, column_name=n, type_name=t, column_size=None, decimal_digits=None)
+                        for name in acc.data if re.fullmatch(table.replace("_", "."), name) for n, t in acc.data[name][0]]
 
             def execute(self, sql):
                 table = sql.removeprefix("SELECT * FROM [").removesuffix("]")
@@ -143,8 +146,32 @@ def test_odbc_reader_uses_one_cursor_and_closes_it(monkeypatch, tmp_path: Path, 
         lite = sqlite3.connect(out)
         assert lite.execute("SELECT id FROM A").fetchall() == [(1,), (2,), (3,)]
         assert lite.execute("SELECT v FROM B").fetchall() == [(2.5,)]
+        assert lite.execute("SELECT * FROM a_b").fetchall() == [(7,)]  # so as colunas dela
         lite.close()
     assert (fake.opened, fake.closed, fake.connection_closed) == (1, 1, True)
+
+
+@pytest.mark.skipif(access.mdbtools_dir() is None, reason="sem .tools/mdbtools")
+def test_file_the_driver_refuses_opens_by_mdbtools(monkeypatch, tmp_path: Path) -> None:
+    # Access 97: o driver diz "created with a previous version"; Go e Zig ja abriam pelo mdbtools
+    refused = type("Error", (Exception,), {"__module__": "pyodbc"})
+
+    def driver(_path, lite, *_args) -> None:
+        lite.execute("CREATE TABLE sobra (x)")
+        raise refused("created with a previous version")
+
+    monkeypatch.setattr(access, "odbc_available", lambda: True)
+    monkeypatch.setattr(access, "_load_odbc", driver)
+    out = tmp_path / "out.sqlite"
+    assert access.convert_access(SAMPLE, out) == access.READERS["mdbtools"]
+    lite = sqlite3.connect(out)
+    names = {row[0] for row in lite.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    lite.close()
+    assert "sobra" not in names
+    assert names
+    monkeypatch.setenv("MDB2SQL_ACCESS_READER", "odbc")  # forcado: o erro do driver aparece
+    with pytest.raises(refused):
+        access.convert_access(SAMPLE, tmp_path / "forced.sqlite")
 
 
 @pytest.mark.parametrize(("forced", "odbc", "mdbtools", "expected"), [
@@ -430,6 +457,9 @@ def test_numbers_with_decimals_are_numbers_everywhere(monkeypatch, tmp_path: Pat
                      " duplo FLOAT)")
         conn.execute("INSERT INTO nums VALUES (1, 18.5, 12.34, 1.5, 2316.25)")
         conn.execute("INSERT INTO nums VALUES (2, 7, -3, -0.25, 0.001)")
+        conn.execute("CREATE TABLE curtos (x REAL)")
+        conn.execute("INSERT INTO curtos VALUES (0.1)")
+        conn.execute("INSERT INTO curtos VALUES (NULL)")
     finally:
         conn.close()
     monkeypatch.setenv("MDB2SQL_ACCESS_READER", reader)
@@ -445,6 +475,7 @@ def test_numbers_with_decimals_are_numbers_everywhere(monkeypatch, tmp_path: Pat
                                                   "decimal2": "DECIMAL(10,2)", "simples": "DOUBLE", "duplo": "DOUBLE"}
         assert manager.query_table("nums")[0] == {"id": 1, "dinheiro": Decimal("18.5"), "decimal2": Decimal("12.34"),
                                                   "simples": 1.5, "duplo": 2316.25}
+        assert [row["x"] for row in manager.query_table("curtos")] == [0.1, None]  # nao 0.10000000149011612
         for suffix in (".duckdb", ".xlsx"):
             export_database(manager, tmp_path / f"saved{suffix}", lambda *_a: None)
     finally:

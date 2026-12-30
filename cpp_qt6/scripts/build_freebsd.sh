@@ -103,8 +103,8 @@ if grep -a -q -F -e "$HOME" -e "/${user_name}/" "$bundle_dir/$slug"; then
 fi
 echo "Varredura binario FreeBSD: 0 caminhos pessoais"
 
-out_dir="$root/dist/freebsd/amd64"
-rm -rf -- "$out_dir"
+# Everything goes to the stage first: a failure below keeps the packages of the last good run.
+out_dir="$stage/out"
 mkdir -p "$out_dir"
 
 # 4. Portable .zip bundle (via native bsdtar)
@@ -157,4 +157,10 @@ EOF
 pkg create -M "$stage/+MANIFEST" -p "$stage/plist" -r "$pkg_root" -o "$out_dir"
 
 (cd "$out_dir" && sha256 -r -- * >SHA256SUMS.txt)
-cat "$out_dir/SHA256SUMS.txt"
+final_dir="$root/dist/freebsd/amd64"
+mkdir -p "$(dirname "$final_dir")"
+rm -rf -- "$final_dir.novo"
+mv "$out_dir" "$final_dir.novo" # another disk: the old delivery leaves only after the whole copy
+rm -rf -- "$final_dir"
+mv "$final_dir.novo" "$final_dir"
+cat "$final_dir/SHA256SUMS.txt"

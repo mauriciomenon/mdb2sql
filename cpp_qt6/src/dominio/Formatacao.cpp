@@ -1,8 +1,10 @@
 #include "dominio/Formatacao.h"
 
 #include <QLocale>
+#include <QRegularExpression>
 #include <QSet>
 
+#include <algorithm>
 #include <cmath>
 
 namespace mdb2sql {
@@ -30,7 +32,12 @@ namespace mdb2sql {
 
     bool ehTipoNumerico(const QString& tipoDeclarado) {
         const QString up = tipoDeclarado.trimmed().toUpper();
-        if (up.isEmpty()) {
+        // INTEGER[], STRUCT(a INTEGER)... hold numbers but are not one.
+        static const QStringList compostos = {QStringLiteral("STRUCT("), QStringLiteral("MAP("),
+                                              QStringLiteral("UNION("), QStringLiteral("ENUM(")};
+        if (up.isEmpty() || up.endsWith(QLatin1Char(']')) ||
+            std::any_of(compostos.cbegin(), compostos.cend(),
+                        [&up](const QString& c) { return up.startsWith(c); })) {
             return false;
         }
         const auto& tipos = palavrasTipoNumerico();
@@ -50,6 +57,13 @@ namespace mdb2sql {
         return false;
     }
 
+    int casasDecimais(const QString& tipoDeclarado) {
+        static const QRegularExpression re(QStringLiteral(R"(^\s*(?:DECIMAL|NUMERIC)\s*\(\s*\d{1,2}\s*,\s*(\d{1,2})\s*\)\s*$)"),
+                                           QRegularExpression::CaseInsensitiveOption);
+        const QRegularExpressionMatch m = re.match(tipoDeclarado);
+        return m.hasMatch() ? m.captured(1).toInt() : -1;
+    }
+
     QString formatarEscalar(const QVariant& valor) {
         if (valor.typeId() == QMetaType::Double || valor.typeId() == QMetaType::Float) {
             const double d = valor.toDouble();
@@ -61,8 +75,33 @@ namespace mdb2sql {
         return valor.toString();
     }
 
+    QString textoDeBytes(const QByteArray& bytes) {
+        const QString texto = QString::fromUtf8(bytes);
+        const bool controle = std::any_of(texto.cbegin(), texto.cend(), [](QChar c) {
+            return c < QLatin1Char(' ') && c != QLatin1Char('\t') && c != QLatin1Char('\n') && c != QLatin1Char('\r');
+        });
+        return controle || !QUtf8StringView(bytes).isValidUtf8() ? QString::fromLatin1(bytes.toHex().toUpper()) : texto;
+    }
+
+    QString normalizarTexto(const QString& texto) {
+        const QString decomp = texto.normalized(QString::NormalizationForm_D);
+        QString out;
+        out.reserve(decomp.size());
+        for (const QChar ch : decomp) {
+            if (ch.category() != QChar::Mark_NonSpacing &&
+                ch.category() != QChar::Mark_SpacingCombining) {
+                out.append(ch.toLower());
+            }
+        }
+        return out;
+    }
+
     QString formatarNumeroMilhar(qint64 valor) {
         return QLocale(QLocale::Portuguese, QLocale::Brazil).toString(valor);
+    }
+
+    QString pluralizar(qint64 n, const QString& singular, const QString& plural) {
+        return QStringLiteral("%1 %2").arg(formatarNumeroMilhar(n), n == 1 ? singular : plural);
     }
 
     QString citarIdentificadorSql(const QString& identificador) {

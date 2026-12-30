@@ -90,7 +90,8 @@ namespace {
         return resultado;
     }
 
-    bool criarBancoSqliteAmostra(const QString& caminho) {
+    // `comViewQuebrada`: a view over a dropped table, which stops the export of the whole file.
+    bool criarBancoSqliteAmostra(const QString& caminho, bool comViewQuebrada = false) {
         const QString conn = QStringLiteral("fatia3_seed");
         bool ok = false;
         {
@@ -117,9 +118,11 @@ namespace {
                                "CREATE TABLE misto (id INTEGER, valor INTEGER, coord POINT)"));
                 ok = ok && q.exec(QStringLiteral(
                                "INSERT INTO misto VALUES (1, 100, '10,20'), (2, 'N/A', '30,40')"));
-                ok = ok && q.exec(QStringLiteral("CREATE TABLE tmp_v (id INTEGER)"));
-                ok = ok && q.exec(QStringLiteral("CREATE VIEW V_quebrada AS SELECT * FROM tmp_v"));
-                ok = ok && q.exec(QStringLiteral("DROP TABLE tmp_v"));
+                if (comViewQuebrada) {
+                    ok = ok && q.exec(QStringLiteral("CREATE TABLE tmp_v (id INTEGER)"));
+                    ok = ok && q.exec(QStringLiteral("CREATE VIEW V_quebrada AS SELECT * FROM tmp_v"));
+                    ok = ok && q.exec(QStringLiteral("DROP TABLE tmp_v"));
+                }
                 db.close();
             }
         }
@@ -210,7 +213,7 @@ void Fatia3Tests::escritaXlsxMultiplasAbasECancelamento() {
     QVERIFY(entradasZip.contains(QStringLiteral("xl/worksheets/sheet1.xml")));
     QVERIFY(entradasZip.contains(QStringLiteral("xl/worksheets/sheet2.xml")));
     QVERIFY(entradasZip.contains(QStringLiteral("xl/worksheets/sheet3.xml")));
-    // Broken view V_quebrada was skipped cleanly without adding an orphan sheet4.xml.
+    // Three tables, three sheets: no orphan sheet4.xml.
     QVERIFY(!entradasZip.contains(QStringLiteral("xl/worksheets/sheet4.xml")));
 
     // Large ULongLong (> INT64_MAX), >2^53 LongLong, and emoji sheet name must succeed.
@@ -526,14 +529,14 @@ void Fatia3Tests::conexaoOdbcEFallbackAccess() {
     const QString saidaSqlite = tmp.filePath(QStringLiteral("access_conv.sqlite"));
     const ResultadoConversaoAccess conv = converterAccessComFallback(amostraAccess, saidaSqlite);
     QVERIFY2(conv.ok, qPrintable(conv.erro));
-    QVERIFY(conv.backendUsado.startsWith(QStringLiteral("Access (")));
+    QVERIFY(conv.backendUsado == QLatin1StringView("Access ODBC") || conv.backendUsado == QLatin1StringView("mdbtools"));
     if (driverOdbcAccessInstalado()) {
         const QString saidaOdbc = tmp.filePath(QStringLiteral("access_odbc_direto.sqlite"));
         const ResultadoConversaoAccess convOdbc =
             converterAccessViaOdbc(amostraAccess, saidaOdbc);
         QVERIFY2(convOdbc.ok, qPrintable(convOdbc.erro));
-        QCOMPARE(convOdbc.backendUsado, QStringLiteral("Access (ODBC)"));
-        QCOMPARE(conv.backendUsado, QStringLiteral("Access (ODBC)"));
+        QCOMPARE(convOdbc.backendUsado, QStringLiteral("Access ODBC"));
+        QCOMPARE(conv.backendUsado, QStringLiteral("Access ODBC"));
     }
     QVERIFY(conv.tabelasConvertidas > 0);
 }
@@ -670,14 +673,15 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
         QCOMPARE(checkDuck.contarTabela(QStringLiteral("v_big")).linhas, qint64(2));
     }
 
-    // Cursor -> SQLite export must preserve BLOB, UBIGINT > INT64_MAX, HUGEINT, DECIMAL exact.
+    // Cursor -> SQLite export must preserve BLOB, UBIGINT > INT64_MAX, HUGEINT exact; a DECIMAL is a number, ~15 digits.
     const QString curSqliteOut = tmp.filePath(QStringLiteral("cursor_precisao.sqlite"));
     {
         auto curBig = duck.abrirCursorSql(
             QStringLiteral("SELECT h, uh, u, d, payload FROM big ORDER BY h DESC"));
         QVERIFY(curBig != nullptr);
         QVERIFY2(exportarCursorFormato(QStringLiteral("big"), *curBig, curSqliteOut,
-                                       QLatin1Char(','), true, {}, &errExp),
+                                       QLatin1Char(','), true, TokenCancelamento::criar(EscolhaInteiro::Texto),
+                                       &errExp),
                  qPrintable(errExp));
     }
     {
@@ -690,7 +694,7 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
         QCOMPARE(pgCur->linhas.at(0).at(1).toString(),
                  QStringLiteral("340282366920938463463374607431768211455"));
         QCOMPARE(pgCur->linhas.at(0).at(2).toString(), QStringLiteral("18446744073709551615"));
-        QCOMPARE(pgCur->linhas.at(0).at(3).toString(), QStringLiteral("12345678901234567890.1234"));
+        QCOMPARE(pgCur->linhas.at(0).at(3).toString(), QStringLiteral("12345678901234567000.0000"));
         QCOMPARE(pgCur->linhas.at(0).at(4).toString(), QStringLiteral("blob"));
         QCOMPARE(pgCur->linhas.at(0).at(5).toString(), QStringLiteral("DEADBEEF"));
     }
@@ -719,7 +723,8 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
     }
 
     const QString sqliteOut = tmp.filePath(QStringLiteral("precisao_out.sqlite"));
-    QVERIFY2(duck.salvarComoSqlite(sqliteOut, {}, &errExp), qPrintable(errExp));
+    QVERIFY2(duck.salvarComoSqlite(sqliteOut, TokenCancelamento::criar(EscolhaInteiro::Texto), &errExp),
+             qPrintable(errExp));
     duck.fechar();
 
     CatalogoSqlite checkSq;
@@ -729,7 +734,7 @@ void Fatia3Tests::validacaoSqlPrecisaoDuckDbESegurancaExport() {
     QVERIFY(pgSq.has_value());
     QCOMPARE(pgSq->linhas.at(0).at(0).toString(), QStringLiteral("9007199254740993"));
     QCOMPARE(pgSq->linhas.at(0).at(1).toString(), QStringLiteral("18446744073709551615"));
-    QCOMPARE(pgSq->linhas.at(0).at(2).toString(), QStringLiteral("12345678901234567890.1234"));
+    QCOMPARE(pgSq->linhas.at(0).at(2).toString(), QStringLiteral("12345678901234567000.0000"));
     // Valid view v_big also materialized in DuckDB -> SQLite snapshot.
     QCOMPARE(checkSq.contarTabela(QStringLiteral("v_big")).linhas, qint64(2));
 

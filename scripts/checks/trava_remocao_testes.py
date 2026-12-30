@@ -42,7 +42,7 @@ from pathlib import Path
 
 DEFAULT_APPROVALS = "docs/development/approved-test-removals.md"
 HOOK_TOOLS = ("Edit", "Write", "MultiEdit")
-HOOK_BLOCK_EXIT = 2  # Claude Code and Codex: exit 2 blocks the tool call and hands stderr to the agent
+HOOK_BLOCK_EXIT = 2  # editor hook: exit 2 blocks the edit and hands stderr to the agent
 
 CPP_SUFFIXES = (".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".hh")
 JS_SUFFIXES = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts")
@@ -218,7 +218,7 @@ def is_approved(item: str, approvals: str) -> bool:
     """An approval names the test or the file whole: approving TestCase_data does not approve TestCase, nor does
     tests/a.cpp.bak approve tests/a.cpp (2026-12-15, SSA PR #19 review: the check was a substring). A name between
     backticks must match whole: `loads data` does not approve the test "loads" (2026-12-15, mdb2sql review). An empty
-    name (TEST_CASE("")) is never approved: the pattern would match without reading any text (2026-12-15, cubic)."""
+    name (TEST_CASE("")) is never approved: the pattern would match without reading any text (2026-12-15)."""
     if not item:
         return False
     if item in BACKTICK_SPAN.findall(approvals):
@@ -301,7 +301,7 @@ def find_removals(
     # only: report just the pair that holds this path (hook mode); the other pairs still count as move targets
     # a name gone from one file is moved only if this change adds it to another test file: the same name already in
     # an unchanged file does not hide the removal
-    # 2026-12-18 (cubic review of SSA PR #22): a rename that changes the language is a deleted file plus a new one, so
+    # 2026-12-18 (review of PR #22): a rename that changes the language is a deleted file plus a new one, so
     # it neither joins one pool nor compares the asserts of two languages
     pairs = [
         split
@@ -320,7 +320,7 @@ def find_removals(
     # Asserts that leave with a moved test are paid by what the files receiving moved tests gained (2026-12-15, SSA
     # PR #19 review: moving a test to another file counted as a loss in the file it left). Only the files that received
     # the names THIS file lost pay: a brand-new test elsewhere does not (2026-12-15, mdb2sql review), nor what another
-    # move into another file gained (2026-12-15, agy/codex audit: one bucket per language mixed two moves).
+    # move into another file gained (2026-12-15, audit: one bucket per language mixed two moves).
     # shortcut: the count is per file, so a new test added to the same receiving file still pays; per-test asserts
     # if that ever hides a removal
     moved_out = {
@@ -618,7 +618,7 @@ def self_test() -> None:
         "",
     )
     assert chain == [], chain
-    # 2026-12-18 (cubic review of SSA PR #22): a renamed file is one file in the chain; without the union, a.cpp's
+    # 2026-12-18 (review of PR #22): a renamed file is one file in the chain; without the union, a.cpp's
     # moved asserts would count as lost
     renamed_chain = find_removals(
         {"tests/a.cpp": case_t, "tests/b.cpp": case_v},

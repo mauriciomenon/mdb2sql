@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const dbm = @import("db.zig");
+const exporter = @import("exporter.zig");
 const i18n = @import("i18n.zig");
 const settings = @import("settings.zig");
 const terms = @import("terms.zig");
@@ -39,6 +40,22 @@ pub fn exportScopeWidth(total: u64, comptime width: fn ([]const u8) f32, pad: f3
         w = @max(w, width(i18n.fmtCountIn(l, &b, "export_found", total, .{total})) + pad);
     }
     return w;
+}
+
+// !T: The question of the integers that do not fit in SQLite (owner 28/12, the 5 versions): the sentence with the count of
+// all columns, a blank line and, for each of the first columns, its name and "<value> → <what would be saved>" (no-break
+// spaces: never broken in the middle), then how many columns are left.
+pub fn wideText(buf: []u8, w: *const exporter.Wide) []const u8 {
+    var cb: [160]u8 = undefined;
+    var out: std.Io.Writer = .fixed(buf);
+    out.print("{s}\n", .{i18n.fmtCount(&cb, "wide_ask", w.values, .{w.values})}) catch {};
+    for (w.first[0..@intCast(@min(w.columns, w.first.len))]) |*c| {
+        const value = std.mem.sliceTo(&c.value, 0);
+        out.print("\n{s}\n{s}\u{a0}\u{2192}\u{a0}{s}", .{ std.mem.sliceTo(&c.name, 0), value, if (value[0] == '-') exporter.int64_min else exporter.int64_max }) catch {};
+    }
+    const left = w.columns -| w.first.len;
+    if (left > 0) out.print("\n{s}", .{i18n.fmtCount(&cb, "wide_more", left, .{left})}) catch {};
+    return out.buffered();
 }
 
 // !T: The Yes of the replace question is for the next start of that same export only, read once (review of the 1.4.1
@@ -259,7 +276,7 @@ pub fn rowsFor(limit: u32, fit: u32) u32 {
     return if (fit > 0) fit else dbm.query.default_limit;
 }
 
-// !T: A failed reload of the table on screen (review 16/12, OC-2; cubic 4950205935): Rows goes back to the choice of the
+// !T: A failed reload of the table on screen (review 16/12, OC-2): Rows goes back to the choice of the
 // rows on screen (`shown_limit`, kept when they arrived) and the page is the one of their first row with the rows the
 // next request asks for; the new limit with the page of the old rows skipped rows (or repeated them).
 pub const Restored = struct { limit: u32, page: u64 };
@@ -591,6 +608,38 @@ test "dialog buttons (decision 2): the widest text in the 3 languages + 32, neve
     try t.expectEqual(@as(f32, widest.len + 32), exportScopeWidth(1_234_567, byteWidth, 32));
     // 1 linha: o singular; poucas linhas: a largura comum da barra
     try t.expectEqual(@as(f32, "Solo la 1 fila encontrada".len + 32), exportScopeWidth(1, byteWidth, 32));
+}
+
+test "integers past 64 bits: the question shows each value and what would be saved, 5 columns and how many are left" {
+    defer i18n.lang = .en;
+    var w: exporter.Wide = .{};
+    w.add("medidores", "serial", 1, "18446744073709551615");
+    var b: [4096]u8 = undefined;
+    i18n.lang = .pt_br;
+    try t.expectEqualStrings("O SQLite aceita inteiros de até 64 bits. 1 valor não cabe:\n\n" ++
+        "medidores.serial\n18446744073709551615\u{a0}\u{2192}\u{a0}9223372036854775807", wideText(&b, &w));
+    w.add("medidores", "acumulado", 1234, "-170141183460469231731687303715884105728");
+    try t.expect(std.mem.endsWith(u8, wideText(&b, &w), "\nmedidores.acumulado\n-170141183460469231731687303715884105728\u{a0}\u{2192}\u{a0}-9223372036854775808"));
+    for (0..3) |_| w.add("t", "c", 1, "18446744073709551615");
+    try t.expect(std.mem.endsWith(u8, wideText(&b, &w), "9223372036854775807")); // 5 colunas: nada sobra
+    w.add("t", "sexta", 1, "18446744073709551615");
+    try t.expect(std.mem.endsWith(u8, wideText(&b, &w), "\u{a0}9223372036854775807\ne mais 1 coluna"));
+    w.add("t", "setima", 1, "18446744073709551615");
+    for ([_]i18n.Lang{ .en, .pt_br, .es }, [_][2][]const u8{
+        .{ "SQLite holds integers of up to 64 bits. 1,240 values do not fit:\n\n", "\nand 2 more columns" },
+        .{ "O SQLite aceita inteiros de até 64 bits. 1.240 valores não cabem:\n\n", "\ne mais 2 colunas" },
+        .{ "SQLite acepta enteros de hasta 64 bits. 1.240 valores no caben:\n\n", "\ny 2 columnas más" },
+    }) |l, want| {
+        i18n.lang = l;
+        const s = wideText(&b, &w);
+        try t.expect(std.mem.startsWith(u8, s, want[0]) and std.mem.endsWith(u8, s, want[1]));
+        try t.expectEqual(null, std.mem.indexOf(u8, s, "sexta"));
+    }
+    // o maior texto possivel cabe no buffer da tela (drawWide): nomes de 255 bytes e o valor de 40 caracteres
+    w = .{};
+    const long: [300]u8 = @splat('n');
+    for (0..6) |_| w.add(&long, &long, std.math.maxInt(u32), "-170141183460469231731687303715884105728");
+    try t.expect(std.mem.endsWith(u8, wideText(&b, &w), "\ny 1 columna más"));
 }
 
 test "replace question: its Yes is for the next start of the same export only, once" {

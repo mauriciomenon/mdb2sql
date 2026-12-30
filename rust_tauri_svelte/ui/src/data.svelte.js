@@ -106,7 +106,7 @@ export function attachData(s) {
         s.selectedTable = back.table;
         Object.assign(s, { filters: back.filters, offset: back.offset, dataSort: back.dataSort, limit: back.limit });
         dataRows = back.rows;
-        // a grade da Pesquisa Avancada que o outro Linhas recarregou volta para este (a carga dela fica velha; cubic 4950205979)
+        // a grade da Pesquisa Avancada que o outro Linhas recarregou volta para este (a carga dela fica velha)
         if (otherRows && s.termsTable) s.openTermsTable(s.termsTable);
         // com a lista de Todas as tabelas na tela a caixa e da lista e fica (R4-2, como o Zig); em Tabela atual volta para a
         // pesquisa das linhas da tela, sem a digitacao agendada antes da falha (OC-6)
@@ -224,8 +224,8 @@ export function attachData(s) {
 
   // escolher uma tabela achada abre ela na aba Data com a mesma pesquisa (o escopo volta para Tabela atual) e sem os
   // filtros por valor: a grade mostra o numero da lista; a busca ganha a seta de voltar a esta lista (dono 16/12, pedido 100).
-  // Ela falhou: o escopo e a caixa voltam ao que eram, a lista de novo, sem a seta (spec A46 R4-3, como o Zig; cubic
-  // 4950205964); a falha de uma recarga depois dela fica com a seta
+  // Ela falhou: o escopo e a caixa voltam ao que eram, a lista de novo, sem a seta (spec A46 R4-3, como o Zig;
+  // PR 35); a falha de uma recarga depois dela fica com a seta
   async function openFound(name) {
     const before = { scope: s.scope, search: s.search };
     s.scope = 'table';
@@ -291,8 +291,8 @@ export function attachData(s) {
     return () => (clearTimeout(fitTimer), removeEventListener('resize', fitLater), removeEventListener('pointerup', fitLater));
   });
   $effect(() => {
-    // o texto dos filtros, nao so quantos: outro valor no chip da mesma coluna pode quebrar a linha de outro jeito (cubic PR 35)
-    // columnsOf: a tabela que chega depois de um resize durante a carga dela e medida entao (pi, revisao das correcoes)
+    // o texto dos filtros, nao so quantos: outro valor no chip da mesma coluna pode quebrar a linha de outro jeito (PR 35)
+    // columnsOf: a tabela que chega depois de um resize durante a carga dela e medida entao (revisao das correcoes)
     void [s.tab, s.logOpen, JSON.stringify(s.filters), termsShare.join(), s.columnsOf];
     if (s.limit === FIT_ROWS) fitLater();
   });

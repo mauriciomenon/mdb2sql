@@ -20,8 +20,7 @@ namespace mdb2sql {
                 return {};
             }
             if (v.typeId() == QMetaType::QByteArray) {
-                const QByteArray bytes = v.toByteArray();
-                return QStringLiteral("<BLOB %1 bytes>").arg(bytes.size());
+                return textoDeBytes(v.toByteArray());
             }
             return formatarEscalar(v);
         }
@@ -300,7 +299,7 @@ namespace mdb2sql {
             return QString::number(pagina_.deslocamento + section + 1);
         }
         if (role == Qt::TextAlignmentRole) {
-            return QVariant(static_cast<int>(Qt::AlignRight | Qt::AlignVCenter));
+            return QVariant(static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter));
         }
         return {};
     }

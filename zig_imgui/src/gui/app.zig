@@ -216,6 +216,9 @@ pub const App = struct {
     export_scope: ?ExportScope = null, // resposta, usada pelo proximo startExport
     // pasta de exportacao com arquivos que ja existem: a pergunta Substituir? aberta; o Sim exporta para replace_dir
     ask_replace: ?struct { kind: ExportKind, count: usize } = null,
+    // inteiros que nao cabem no SQLite (dono 28/12): a pergunta aberta e a resposta, com que o update recomeca a gravacao
+    ask_wide: ?dbm.exporter.Wide = null,
+    want_wide: ?dbm.exporter.WideChoice = null,
     ask_cancel_open: bool = false, // pergunta aberta: o Esc durante a abertura de um arquivo (decisao 5)
     replace_dir: [dbm.settings.path_max:0]u8 = @splat(0),
     replace_for: ?ExportKind = null, // o Sim da pergunta de substituir: so a proxima exportacao deste tipo (screen.takeAnswer)
@@ -275,6 +278,7 @@ pub const App = struct {
     pub const exportItems = exporting.exportItems;
     pub const drawExportScope = exporting.drawExportScope;
     pub const drawReplace = exporting.drawReplace;
+    pub const drawWide = exporting.drawWide;
 
     // lateral (gui/sidebar.zig)
     pub const drawTables = sidebar.drawTables;
@@ -324,7 +328,7 @@ pub const App = struct {
         sort_name: []const u8 = "", // do gpa: a ordem pelo nome da coluna, que pode mudar de lugar no disco (PR 32)
         sort_desc: bool = false,
         // as ocultas do Schema (as 3 colunas fixas, pela posicao): ficam no F5 com as larguras dele, como as da aba
-        // Dados (cubic 15/12, as 4)
+        // Dados (15/12, as 4)
         schema_hidden: @FieldType(GridSel, "hidden") = .empty,
         // a medida pendente de cada grade (outra tabela ou idioma sem a grade desenhada ainda): o F5 a mantem
         data_fresh: bool = false,
@@ -401,6 +405,7 @@ pub const App = struct {
         app.drawExit();
         app.drawExportScope();
         app.drawReplace();
+        app.drawWide();
         app.drawCancelOpen();
         app.drawDisplayWarning();
 

@@ -5,6 +5,7 @@
 # !T: DECIMAL(p,s), BOOLEAN, DATETIME, TEXT, BLOB); the reader (db_manager) casts DECIMAL and BOOLEAN back
 
 import csv
+import ctypes
 import os
 import re
 import shutil
@@ -102,6 +103,20 @@ def odbc_available() -> bool:
 def convert_access(path: Path, out: Path, progress: Progress | None = None) -> str:
     """Grava todas as tabelas do Access no SQLite out (arquivo novo); devolve o nome do leitor usado."""
     reader = access_reader()
+    try:
+        _convert(reader, path, out, progress)
+    except Exception as error:
+        # o driver recusa arquivos que o mdbtools le (Access 97): sem leitor forcado, outra vez num arquivo novo (Go e Zig)
+        forced = os.environ.get("MDB2SQL_ACCESS_READER", "").strip()
+        if reader != "odbc" or forced or type(error).__module__ != "pyodbc" or mdbtools_dir() is None:
+            raise
+        out.unlink(missing_ok=True)
+        reader = "mdbtools"
+        _convert(reader, path, out, progress)
+    return READERS[reader]
+
+
+def _convert(reader: str, path: Path, out: Path, progress: Progress | None) -> None:
     lite = sqlite3.connect(out)
     try:
         # arquivo de trabalho: sem diario (um erro descarta o arquivo inteiro); uma transacao so, commit no fim
@@ -112,7 +127,6 @@ def convert_access(path: Path, out: Path, progress: Progress | None = None) -> s
         lite.commit()
     finally:
         lite.close()
-    return READERS[reader]
 
 
 def _create(lite: sqlite3.Connection, table: str, columns: list[tuple[str, str]]) -> str:
@@ -131,6 +145,14 @@ def _odbc_value(value: object) -> object:
     if isinstance(value, date):
         return value.isoformat()
     return value
+
+
+def _odbc_single(value: float | None) -> float | None:
+    """O numero mais curto do mesmo Single do Access (o driver entrega 0.10000000149011612), como o mdbtools e o Go."""
+    if value is None:
+        return None
+    shorts = (float(f"{value:.{digits}g}") for digits in range(6, 10))
+    return next((short for short in shorts if ctypes.c_float(short).value == value), value)
 
 
 def _odbc_escape(path: Path) -> str:
@@ -153,12 +175,13 @@ def _load_odbc(path: Path, lite: sqlite3.Connection, _work: Path, progress: Prog
                 columns = [
                     (c.column_name, _odbc_type(c.type_name, c.column_size, c.decimal_digits))
                     for c in cursor.columns(table=table)
-                    if getattr(c, "table_name", table) == table
+                    if c.table_name == table  # o driver le o "_" do nome como qualquer letra: viria a tabela parecida
                 ]
+                convert = [_odbc_single if kind == "REAL" else _odbc_value for _name, kind in columns]
                 insert = _create(lite, table, columns)
                 cursor.execute(f"SELECT * FROM [{table.replace(']', ']]')}]")
                 while rows := cursor.fetchmany(CHUNK):
-                    lite.executemany(insert, [tuple(_odbc_value(v) for v in row) for row in rows])
+                    lite.executemany(insert, [tuple(f(v) for f, v in zip(convert, row)) for row in rows])
         progress(len(tables), len(tables), "")
     finally:
         acc.close()

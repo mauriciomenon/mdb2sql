@@ -1,13 +1,16 @@
 #include "ui/PainelPesquisaAvancada.h"
 
+#include "dominio/Formatacao.h"
+#include "ui/DicaTermos.h"
+#include "ui/DicaTexto.h"
 #include "ui/LayoutFluxo.h"
+#include "ui/RotuloElidido.h"
 #include "ui/Tema.h"
 
 #include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QClipboard>
-#include <QComboBox>
 #include <QEvent>
 #include <QFontMetrics>
 #include <QFrame>
@@ -16,8 +19,6 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QListWidget>
-#include <QLocale>
-#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
@@ -27,11 +28,15 @@
 #include <QSortFilterProxyModel>
 #include <QSplitter>
 #include <QTableView>
+#include <QToolButton>
 #include <QToolTip>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <array>
+#include <initializer_list>
+#include <utility>
 
 namespace mdb2sql {
 
@@ -39,16 +44,8 @@ namespace mdb2sql {
 
         constexpr int kPapelNomeTabela = Qt::UserRole;
 
-        QString formatarNum(qint64 valor) {
-            return QLocale(QLocale::Portuguese, QLocale::Brazil).toString(valor);
-        }
-
         QString nomeModo(const OpcoesTermos& opcoes) {
             return opcoes.contem ? QStringLiteral("Contém") : QStringLiteral("Exato");
-        }
-
-        QString pluralizar(qsizetype n, const QString& singular, const QString& plural) {
-            return QStringLiteral("%1 %2").arg(n).arg(n == 1 ? singular : plural);
         }
 
         struct DecimalNormalizado {
@@ -163,6 +160,49 @@ namespace mdb2sql {
                 }
                 return QSortFilterProxyModel::lessThan(esq, dir);
             }
+        };
+
+        // The three boxes share the height in equal parts until the user drags a divider.
+        class DivisorCaixas final : public QSplitter {
+        public:
+            DivisorCaixas() : QSplitter(Qt::Vertical) {
+                connect(this, &QSplitter::splitterMoved, this, [this] { arrastado_ = true; });
+            }
+
+            void adicionar(QWidget* bloco, const QWidget* caixa) {
+                addWidget(bloco);
+                caixas_.append(caixa);
+            }
+
+        protected:
+            bool event(QEvent* evento) override {
+                const bool aceito = QSplitter::event(evento);
+                if (evento->type() == QEvent::Resize || evento->type() == QEvent::Show ||
+                    evento->type() == QEvent::LayoutRequest) { // the last one: a bar of buttons took one more line
+                    igualar();
+                }
+                return aceito;
+            }
+
+        private:
+            void igualar() {
+                if (arrastado_ || caixas_.size() != count() || caixas_.isEmpty()) {
+                    return;
+                }
+                QList<int> alturas;
+                int livre = 0;
+                for (int i = 0; i < count(); ++i) {
+                    livre += caixas_.at(i)->height();
+                    alturas.append(widget(i)->height() - caixas_.at(i)->height());
+                }
+                for (int& altura : alturas) {
+                    altura += livre / count();
+                }
+                setSizes(alturas);
+            }
+
+            QList<const QWidget*> caixas_;
+            bool arrastado_ = false;
         };
 
     } // namespace
@@ -313,7 +353,7 @@ namespace mdb2sql {
             if (linha >= 0) {
                 const QString dica = emRemover
                                          ? QStringLiteral("Remover etapa %1").arg(linha + 1)
-                                         : dicaCompletaEtapa(linha, etapas_.at(linha));
+                                         : textoDeDica(dicaCompletaEtapa(linha, etapas_.at(linha)));
                 setToolTip(dica);
                 QToolTip::showText(evento->globalPosition().toPoint(), dica, this);
             } else {
@@ -506,154 +546,156 @@ namespace mdb2sql {
         areaRolagem->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         auto* conteudo = new QWidget;
         auto* raiz = new QVBoxLayout(conteudo);
-        raiz->setContentsMargins(0, tema::espacoGrupo, 0, 0);
+        raiz->setContentsMargins(0, tema::respiroTopoTermos, 0, 0);
         raiz->setSpacing(tema::espacoCurto);
 
-        // Top controls bar: wraps cleanly at narrow widths (e.g. 720 px) while staying 1 line at 1264 px.
-        auto* controles = new LayoutFluxo(tema::espacoGrupo, tema::espacoCurto);
+        // Two buttons in one frame, exactly one pressed.
+        const auto segmentado = [this](QPushButton*& primeiro, QPushButton*& segundo, const QStringList& textos,
+                                       const QString& nome) {
+            auto* quadro = new QWidget;
+            quadro->setAccessibleName(nome);
+            auto* linha = new QHBoxLayout(quadro);
+            linha->setContentsMargins(0, 0, 0, 0);
+            linha->setSpacing(0);
+            primeiro = new QPushButton(textos.at(0));
+            segundo = new QPushButton(textos.at(1));
+            primeiro->setProperty("segmento", QStringLiteral("esquerdo"));
+            segundo->setProperty("segmento", QStringLiteral("direito"));
+            auto* grupo = new QButtonGroup(this);
+            for (QPushButton* botao : {primeiro, segundo}) {
+                botao->setFixedHeight(tema::alturaControle);
+                botao->setCheckable(true);
+                grupo->addButton(botao, static_cast<int>(grupo->buttons().size()));
+                linha->addWidget(botao);
+            }
+            primeiro->setChecked(true);
+            return std::pair{quadro, grupo};
+        };
+        const auto botaoDaBarra = [](const QString& texto, const QString& nome) {
+            auto* botao = new QPushButton(texto);
+            botao->setObjectName(nome);
+            botao->setFixedHeight(tema::alturaControle);
+            botao->setMinimumWidth(tema::larguraBotaoComum());
+            botao->setEnabled(false);
+            return botao;
+        };
 
-        quadroSegmentado_ = new QFrame;
-        quadroSegmentado_->setObjectName(QStringLiteral("quadroAlvoPesquisa"));
-        auto* layoutSeg = new QHBoxLayout(quadroSegmentado_);
-        layoutSeg->setContentsMargins(0, 0, 0, 0);
-        layoutSeg->setSpacing(0);
+        // How to compare, above the box; what to do with the terms, below it. Both wrap at narrow widths (e.g. 720 px).
+        auto* controles = new LayoutFluxo(tema::espacoBarraFluxoH, tema::espacoCurto);
+        auto* acoes = new LayoutFluxo(tema::espacoGrupo, tema::espacoCurto, true);
 
-        botaoAlvoNova_ = new QPushButton(QStringLiteral("Nova pesquisa"));
+        const auto [quadroAlvo, grupoAlvo] =
+            segmentado(botaoAlvoNova_, botaoAlvoResultado_,
+                       {QStringLiteral("Nova pesquisa"), QStringLiteral("No resultado")}, QStringLiteral("Onde pesquisar"));
+        grupoAlvo_ = grupoAlvo;
         botaoAlvoNova_->setObjectName(QStringLiteral("botaoAlvoNovaPesquisa"));
-        botaoAlvoNova_->setFixedHeight(tema::alturaControle);
-        botaoAlvoNova_->setCheckable(true);
-        botaoAlvoNova_->setChecked(true);
-
-        botaoAlvoResultado_ = new QPushButton(QStringLiteral("No resultado"));
         botaoAlvoResultado_->setObjectName(QStringLiteral("botaoAlvoNoResultado"));
-        botaoAlvoResultado_->setFixedHeight(tema::alturaControle);
-        botaoAlvoResultado_->setCheckable(true);
         botaoAlvoResultado_->setEnabled(false);
 
-        grupoAlvo_ = new QButtonGroup(this);
-        grupoAlvo_->setExclusive(true);
-        grupoAlvo_->addButton(botaoAlvoNova_, 0);
-        grupoAlvo_->addButton(botaoAlvoResultado_, 1);
-        layoutSeg->addWidget(botaoAlvoNova_);
-        layoutSeg->addWidget(botaoAlvoResultado_);
+        const auto [quadroModo, grupoModo] =
+            segmentado(botaoModoExato_, botaoModoContem_, {QStringLiteral("Exato"), QStringLiteral("Contém")},
+                       QStringLiteral("Comparação dos termos"));
+        quadroModo->setObjectName(QStringLiteral("modoPesquisaAvancada"));
+        botaoModoExato_->setObjectName(QStringLiteral("botaoModoExato"));
+        botaoModoContem_->setObjectName(QStringLiteral("botaoModoContem"));
+        connect(grupoModo, &QButtonGroup::idClicked, this, [this] { atualizarContagemTermos(); });
 
-        seletorModo_ = new tema::ComboLimpo;
-        seletorModo_->setObjectName(QStringLiteral("modoPesquisaAvancada"));
-        seletorModo_->setAccessibleName(QStringLiteral("Modo de pesquisa avançada"));
-        seletorModo_->setFixedHeight(tema::alturaControle);
-        seletorModo_->addItem(QStringLiteral("Exato"), false);
-        seletorModo_->addItem(QStringLiteral("Contém"), true);
-
-        seletorEscopo_ = new tema::ComboLimpo;
-        seletorEscopo_->setObjectName(QStringLiteral("escopoPesquisaAvancada"));
-        seletorEscopo_->setAccessibleName(QStringLiteral("Escopo da pesquisa avançada"));
-        seletorEscopo_->setFixedHeight(tema::alturaControle);
-        seletorEscopo_->addItem(QStringLiteral("Todas as tabelas"), false);
-        seletorEscopo_->addItem(QStringLiteral("Tabela atual"), true);
-
-        checkIgnorarVazias_ = new QCheckBox(QStringLiteral("Ignorar vazias"));
-        checkIgnorarVazias_->setObjectName(QStringLiteral("checkIgnorarVazias"));
-        checkIgnorarVazias_->setChecked(true);
-
-        checkIgnorarTraco_ = new QCheckBox(QStringLiteral("Ignorar '-'"));
-        checkIgnorarTraco_->setObjectName(QStringLiteral("checkIgnorarTraco"));
-        checkIgnorarTraco_->setChecked(true);
-
-        botaoLimpar_ = new QPushButton(QStringLiteral("Limpar"));
-        botaoLimpar_->setObjectName(QStringLiteral("botaoLimparTermos"));
-        botaoLimpar_->setFixedHeight(tema::alturaControle);
-        botaoLimpar_->setEnabled(false);
-
-        botaoVoltar_ = new QPushButton(QStringLiteral("Voltar"));
-        botaoVoltar_->setObjectName(QStringLiteral("botaoVoltarTermos"));
-        botaoVoltar_->setFixedHeight(tema::alturaControle);
-        botaoVoltar_->setEnabled(false);
-
-        botaoPesquisar_ = new QPushButton(QStringLiteral("Pesquisar"));
-        botaoPesquisar_->setObjectName(QStringLiteral("botaoPesquisarTermos"));
-        botaoPesquisar_->setFixedHeight(tema::alturaControle);
-        botaoPesquisar_->setEnabled(false);
-
-        controles->addWidget(quadroSegmentado_);
-        controles->addWidget(seletorModo_);
-        controles->addWidget(seletorEscopo_);
-        controles->addWidget(checkIgnorarVazias_);
-        controles->addWidget(checkIgnorarTraco_);
-        controles->addWidget(botaoLimpar_);
-        controles->addWidget(botaoVoltar_);
-        controles->addWidget(botaoPesquisar_);
+        auto* ajuda = new QWidget;
+        ajuda->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* linhaAjuda = new QHBoxLayout(ajuda);
+        linhaAjuda->setContentsMargins(0, 0, 0, 0);
+        linhaAjuda->setSpacing(tema::espacoCurto);
+        auto* textoAjuda = new QLabel(QStringLiteral("Um termo por linha; Ctrl+Enter nova linha"));
+        textoAjuda->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        textoAjuda->setProperty("dica", true);
+        auto* botaoAjuda = new QToolButton;
+        botaoAjuda->setObjectName(QStringLiteral("botaoAjudaTermos"));
+        botaoAjuda->setText(QStringLiteral("?"));
+        botaoAjuda->setToolTip(QStringLiteral("Como a pesquisa compara"));
+        botaoAjuda->setAccessibleName(QStringLiteral("Como a pesquisa compara"));
+        botaoAjuda->setFixedSize(tema::ladoBotaoAjuda, tema::ladoBotaoAjuda);
+        connect(botaoAjuda, &QToolButton::clicked, this, [this] { mostrarAjudaPesquisa(this); });
+        linhaAjuda->addWidget(textoAjuda, 1);
+        linhaAjuda->addWidget(botaoAjuda);
+        controles->addWidget(quadroModo);
+        controles->addWidget(ajuda);
         raiz->addLayout(controles);
 
+        botaoLimpar_ = botaoDaBarra(QStringLiteral("Limpar"), QStringLiteral("botaoLimparTermos"));
+        botaoVoltar_ = botaoDaBarra(QStringLiteral("Voltar"), QStringLiteral("botaoVoltarTermos"));
+        botaoPesquisar_ = botaoDaBarra(QStringLiteral("Pesquisar"), QStringLiteral("botaoPesquisarTermos"));
+        botaoPesquisar_->setProperty("destaque", true);
+        rotuloContagemTermos_ = new QLabel;
+        rotuloContagemTermos_->setWordWrap(true); // two lines beside the buttons at 720 px
+        rotuloContagemTermos_->setMinimumWidth(tema::larguraMinContagemTermos);
+        rotuloContagemTermos_->setObjectName(QStringLiteral("contagemTermosAvancada"));
+        rotuloContagemTermos_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        acoes->addWidget(rotuloContagemTermos_);
+        acoes->addWidget(quadroAlvo);
+        acoes->addWidget(botaoLimpar_);
+        acoes->addWidget(botaoVoltar_);
+        acoes->addWidget(botaoPesquisar_);
+
         // 3 vertically stacked resizable boxes (non-collapsible, minimum height 80 px each).
-        divisorVertical_ = new QSplitter(Qt::Vertical);
+        auto* divisorCaixas = new DivisorCaixas;
+        divisorVertical_ = divisorCaixas;
         divisorVertical_->setObjectName(QStringLiteral("divisorVerticalTermos"));
         divisorVertical_->setChildrenCollapsible(false);
-        divisorVertical_->setHandleWidth(tema::espacoGrupo);
+        divisorVertical_->setHandleWidth(tema::alturaDivisorTermos);
 
         // Box 1: Terms box + compact step strips inside its top frame.
-        auto* blocoTermos = new QWidget;
-        blocoTermos->setMinimumHeight(tema::alturaMinCaixaTermos);
+        auto* blocoTermos = new BlocoComFluxo(acoes, tema::alturaMinCaixaTermos);
         auto* layoutTermos = new QVBoxLayout(blocoTermos);
         layoutTermos->setContentsMargins(0, 0, 0, tema::espacoCurto);
         layoutTermos->setSpacing(tema::espacoCurto);
-
-        auto* cabecalhoTermos = new QHBoxLayout;
-        cabecalhoTermos->setContentsMargins(0, 0, 0, 0);
-        auto* rotuloTermos = new QLabel(QStringLiteral("Termos para pesquisa"));
-        rotuloContagemTermos_ = new QLabel;
-        rotuloContagemTermos_->setObjectName(QStringLiteral("contagemTermosAvancada"));
-        cabecalhoTermos->addWidget(rotuloTermos);
-        cabecalhoTermos->addStretch(1);
-        cabecalhoTermos->addWidget(rotuloContagemTermos_);
-        layoutTermos->addLayout(cabecalhoTermos);
 
         caixaTermos_ = new EditorTermosComEtapas;
         caixaTermos_->setObjectName(QStringLiteral("caixaTermosAvancada"));
         caixaTermos_->setAccessibleName(QStringLiteral("Termos para pesquisa"));
         caixaTermos_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
-        caixaTermos_->setPlaceholderText(
-            QStringLiteral("Um termo por linha; Ctrl+Enter nova linha"));
+        caixaTermos_->setMinimumHeight(tema::alturaMinCaixaTermos);
+        caixaTermos_->document()->setDocumentMargin(0);
+        dicaTermos_ = new DicaTermos(caixaTermos_);
         layoutTermos->addWidget(caixaTermos_, 1);
-        divisorVertical_->addWidget(blocoTermos);
+        layoutTermos->addLayout(acoes);
+        divisorCaixas->adicionar(blocoTermos, caixaTermos_);
 
-        // Box 2: Results (summary + mark controls + Copy/Export + draggable List|Grid splitter).
-        auto* blocoResultado = new QWidget;
-        blocoResultado->setMinimumHeight(tema::alturaMinCaixaTermos);
+        // Box 2: summary, draggable List|Grid splitter, the table shown with its marks, and the actions.
+        auto* barraResultado = new LayoutFluxo(tema::espacoGrupo, tema::espacoCurto, true);
+        const int alturaRotulos = 2 * fontMetrics().height() + 6 * tema::espacoCurto;
+        auto* blocoResultado = new BlocoComFluxo(barraResultado, tema::alturaMinGradeTermos + alturaRotulos);
         auto* layoutResultado = new QVBoxLayout(blocoResultado);
         layoutResultado->setContentsMargins(0, tema::espacoCurto, 0, tema::espacoCurto);
         layoutResultado->setSpacing(tema::espacoCurto);
 
-        auto* barraResultado = new LayoutFluxo(tema::espacoGrupo, tema::espacoCurto);
-        resumo_ = new QLabel(QStringLiteral("Nenhuma pesquisa executada."));
+        resumo_ = new QLabel(QStringLiteral("Encontrados (0)"));
         resumo_->setObjectName(QStringLiteral("resumoPesquisaAvancada"));
-        resumo_->setMinimumWidth(0);
-        resumo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        resumo_->setTextFormat(Qt::PlainText);
+        resumo_->setWordWrap(true);
+        layoutResultado->addWidget(resumo_);
 
+        infoResultado_ = new RotuloElidido;
+        infoResultado_->setObjectName(QStringLiteral("infoResultadoTermos"));
         checkSoMarcadas_ = new QCheckBox(QStringLiteral("Só as marcadas"));
         checkSoMarcadas_->setObjectName(QStringLiteral("checkSoMarcadasTermos"));
-        checkSoMarcadas_->setEnabled(false);
-
         botaoDesmarcarTodas_ = new QPushButton(QStringLiteral("Desmarcar todas"));
         botaoDesmarcarTodas_->setObjectName(QStringLiteral("botaoDesmarcarTermos"));
-        botaoDesmarcarTodas_->setFixedHeight(tema::alturaControle);
-        botaoDesmarcarTodas_->setEnabled(false);
+        auto* linhaInfo = new QHBoxLayout;
+        linhaInfo->setSpacing(tema::espacoGrupo);
+        linhaInfo->addWidget(infoResultado_, 1);
+        linhaInfo->addWidget(checkSoMarcadas_);
+        linhaInfo->addWidget(botaoDesmarcarTodas_);
 
-        botaoCopiarDados_ = new QPushButton(QStringLiteral("Copiar Dados"));
-        botaoCopiarDados_->setObjectName(QStringLiteral("botaoCopiarTermos"));
-        botaoCopiarDados_->setFixedHeight(tema::alturaControle);
-        botaoCopiarDados_->setEnabled(false);
-
-        botaoExportarCsv_ = new QPushButton(QStringLiteral("Exportar..."));
-        botaoExportarCsv_->setObjectName(QStringLiteral("botaoExportarTermosCsv"));
-        botaoExportarCsv_->setFixedHeight(tema::alturaControle);
-        botaoExportarCsv_->setEnabled(false);
-
-        barraResultado->addWidget(resumo_);
-        barraResultado->addWidget(checkSoMarcadas_);
-        barraResultado->addWidget(botaoDesmarcarTodas_);
-        barraResultado->addWidget(botaoCopiarDados_);
-        barraResultado->addWidget(botaoExportarCsv_);
-        layoutResultado->addLayout(barraResultado);
+        auto* botaoPreferencias = botaoDaBarra(QStringLiteral("Preferências..."), QStringLiteral("botaoPreferenciasTermos"));
+        botaoPreferencias->setEnabled(true);
+        connect(botaoPreferencias, &QPushButton::clicked, this, &PainelPesquisaAvancada::abrirPreferencias);
+        botaoExportarCsv_ = botaoDaBarra(QStringLiteral("Exportar..."), QStringLiteral("botaoExportarTermosCsv"));
+        botaoCopiarDados_ = botaoDaBarra(QStringLiteral("Copiar Dados"), QStringLiteral("botaoCopiarTermos"));
+        auto* mola = new QWidget;
+        mola->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        for (QWidget* item : std::initializer_list<QWidget*>{botaoPreferencias, mola, botaoExportarCsv_, botaoCopiarDados_}) {
+            barraResultado->addWidget(item);
+        }
 
         divisorResultado_ = new QSplitter(Qt::Horizontal);
         divisorResultado_->setObjectName(QStringLiteral("divisorResultadoTermos"));
@@ -678,6 +720,7 @@ namespace mdb2sql {
         gradeResultado_->setMinimumWidth(tema::larguraMinGradeTermos);
         gradeResultado_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
         gradeResultado_->setModel(proxyResultado_);
+        gradeResultado_->setItemDelegate(new DelegadoDicaTexto(gradeResultado_));
         gradeResultado_->setAlternatingRowColors(true);
         gradeResultado_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         gradeResultado_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -695,37 +738,47 @@ namespace mdb2sql {
 
         divisorResultado_->addWidget(listaTabelasHit_);
         divisorResultado_->addWidget(gradeResultado_);
-        divisorResultado_->setStretchFactor(0, 1);
-        divisorResultado_->setStretchFactor(1, 4);
+        divisorResultado_->setStretchFactor(0, 0);
+        divisorResultado_->setStretchFactor(1, 1);
+        divisorResultado_->setHandleWidth(1);
         divisorResultado_->setSizes({tema::larguraListaTermos, tema::larguraGradeTermos});
         layoutResultado->addWidget(divisorResultado_, 1);
-        divisorVertical_->addWidget(blocoResultado);
+        layoutResultado->addLayout(linhaInfo);
+        layoutResultado->addLayout(barraResultado);
+        divisorCaixas->adicionar(blocoResultado, divisorResultado_);
 
         // Box 3: Not found terms across all active steps in order.
         auto* blocoNaoEncontrados = new QWidget;
-        blocoNaoEncontrados->setMinimumHeight(tema::alturaMinCaixaTermos);
         auto* layoutNaoEnc = new QVBoxLayout(blocoNaoEncontrados);
         layoutNaoEnc->setContentsMargins(0, tema::espacoCurto, 0, 0);
         layoutNaoEnc->setSpacing(tema::espacoCurto);
 
-        rotuloTituloNaoEncontrados_ = new QLabel(QStringLiteral("Não encontrados"));
+        rotuloTituloNaoEncontrados_ = new QLabel(QStringLiteral("Não encontrados (0)"));
         rotuloTituloNaoEncontrados_->setObjectName(QStringLiteral("tituloNaoEncontrados"));
         caixaNaoEncontrados_ = new QPlainTextEdit;
         caixaNaoEncontrados_->setObjectName(QStringLiteral("caixaNaoEncontrados"));
         caixaNaoEncontrados_->setAccessibleName(QStringLiteral("Termos não encontrados"));
         caixaNaoEncontrados_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
+        caixaNaoEncontrados_->setMinimumHeight(tema::alturaMinCaixaTermos);
+        caixaNaoEncontrados_->document()->setDocumentMargin(0);
         caixaNaoEncontrados_->setReadOnly(true);
-        caixaNaoEncontrados_->setPlaceholderText(QStringLiteral("Nenhum termo ausente."));
+        botaoCopiarNaoEncontrados_ = botaoDaBarra(QStringLiteral("Copiar"), QStringLiteral("botaoCopiarNaoEncontrados"));
+        botaoCopiarNaoEncontrados_->setAccessibleName(QStringLiteral("Copiar os termos não encontrados"));
+        botaoCopiarNaoEncontrados_->setProperty("destaque", true);
+        connect(botaoCopiarNaoEncontrados_, &QPushButton::clicked, this,
+                [this] { QApplication::clipboard()->setText(caixaNaoEncontrados_->toPlainText()); });
+        connect(caixaNaoEncontrados_, &QPlainTextEdit::textChanged, this, [this] {
+            botaoCopiarNaoEncontrados_->setEnabled(!caixaNaoEncontrados_->toPlainText().isEmpty());
+        });
         layoutNaoEnc->addWidget(rotuloTituloNaoEncontrados_);
         layoutNaoEnc->addWidget(caixaNaoEncontrados_, 1);
-        divisorVertical_->addWidget(blocoNaoEncontrados);
+        layoutNaoEnc->addWidget(botaoCopiarNaoEncontrados_, 0, Qt::AlignRight);
+        blocoNaoEncontrados->setMinimumHeight(layoutNaoEnc->minimumSize().height());
+        divisorCaixas->adicionar(blocoNaoEncontrados, caixaNaoEncontrados_);
 
-        divisorVertical_->setStretchFactor(0, 1);
-        divisorVertical_->setStretchFactor(1, 2);
-        divisorVertical_->setStretchFactor(2, 1);
-        divisorVertical_->setSizes({tema::alturaInicialCaixaTermos,
-                                    tema::alturaInicialResultadoTermos,
-                                    tema::alturaInicialNaoEncontrados});
+        for (int i = 0; i < divisorVertical_->count(); ++i) {
+            divisorVertical_->setStretchFactor(i, 1);
+        }
         raiz->addWidget(divisorVertical_, 1);
         areaRolagem->setWidget(conteudo);
         raizExterna->addWidget(areaRolagem, 1);
@@ -740,14 +793,6 @@ namespace mdb2sql {
         connect(grupoAlvo_, &QButtonGroup::idClicked, this,
                 [this](int id) { aoAlvoAlterado(id == 1); });
         connect(caixaTermos_, &QPlainTextEdit::textChanged, this, [this] {
-            atualizarContagemTermos();
-            atualizarEstadoBotoes();
-        });
-        connect(checkIgnorarVazias_, &QCheckBox::toggled, this, [this] {
-            atualizarContagemTermos();
-            atualizarEstadoBotoes();
-        });
-        connect(checkIgnorarTraco_, &QCheckBox::toggled, this, [this] {
             atualizarContagemTermos();
             atualizarEstadoBotoes();
         });
@@ -772,8 +817,8 @@ namespace mdb2sql {
                 });
 
         connect(botaoLimpar_, &QPushButton::clicked, this, [this] {
-            caixaTermos_->clear();
             limpar();
+            caixaTermos_->clear();
         });
         connect(botaoVoltar_, &QPushButton::clicked, this, &PainelPesquisaAvancada::voltarEtapa);
         connect(botaoPesquisar_, &QPushButton::clicked, this,
@@ -794,55 +839,30 @@ namespace mdb2sql {
         connect(botaoExportarCsv_, &QPushButton::clicked, this,
                 &PainelPesquisaAvancada::solicitarExportacaoCsv);
 
-        atualizarEstiloSegmentado();
         atualizarContagemTermos();
         atualizarEstadoBotoes();
     }
 
-    bool PainelPesquisaAvancada::event(QEvent* evento) {
-        if (evento->type() == QEvent::PaletteChange ||
-            evento->type() == QEvent::ApplicationPaletteChange) {
-            atualizarEstiloSegmentado();
-        }
-        return QWidget::event(evento);
-    }
-
-    void PainelPesquisaAvancada::atualizarEstiloSegmentado() {
-        const QPalette pal = palette();
-        const QString borda = pal.color(QPalette::Mid).name();
-        const QString fundo = pal.color(QPalette::Button).name();
-        const QString texto = pal.color(QPalette::ButtonText).name();
-        const QString ativo = pal.color(QPalette::Highlight).name();
-        const QString textoAtivo = pal.color(QPalette::HighlightedText).name();
-        const QString desab = pal.color(QPalette::Disabled, QPalette::ButtonText).name();
-        quadroSegmentado_->setStyleSheet(
-            QStringLiteral("QPushButton {"
-                           "  border: 1px solid %1; background: %2; color: %3; padding: 4px 10px;"
-                           "}"
-                           "QPushButton#botaoAlvoNovaPesquisa {"
-                           "  border-top-left-radius: 4px; border-bottom-left-radius: 4px;"
-                           "}"
-                           "QPushButton#botaoAlvoNoResultado {"
-                           "  border-left: none; border-top-right-radius: 4px;"
-                           "  border-bottom-right-radius: 4px;"
-                           "}"
-                           "QPushButton:checked { background: %4; color: %5; }"
-                           "QPushButton:disabled { color: %6; }")
-                .arg(borda, fundo, texto, ativo, textoAtivo, desab));
-    }
-
     OpcoesTermos PainelPesquisaAvancada::lerOpcoesAtuais() const {
-        OpcoesTermos op;
-        op.contem = seletorModo_->currentData().toBool();
-        op.ignorarVazias = checkIgnorarVazias_->isChecked();
-        op.ignorarTraco = checkIgnorarTraco_->isChecked();
+        OpcoesTermos op = preferencias_.opcoes;
+        op.contem = botaoModoContem_->isChecked();
         return op;
     }
 
     void PainelPesquisaAvancada::aplicarOpcoesNosControles(const OpcoesTermos& op) {
-        seletorModo_->setCurrentIndex(op.contem ? 1 : 0);
-        checkIgnorarVazias_->setChecked(op.ignorarVazias);
-        checkIgnorarTraco_->setChecked(op.ignorarTraco);
+        preferencias_.opcoes = op;
+        (op.contem ? botaoModoContem_ : botaoModoExato_)->setChecked(true);
+        atualizarContagemTermos();
+        atualizarEstadoBotoes();
+    }
+
+    void PainelPesquisaAvancada::abrirPreferencias() {
+        PreferenciasPesquisa novas = preferencias_;
+        novas.opcoes = lerOpcoesAtuais();
+        if (editarPreferenciasPesquisa(this, novas)) {
+            preferencias_ = novas;
+            aplicarOpcoesNosControles(novas.opcoes);
+        }
     }
 
     void PainelPesquisaAvancada::definirAlvoNoResultado(bool noResultado) {
@@ -879,21 +899,46 @@ namespace mdb2sql {
         atualizarEstadoBotoes();
     }
 
+    // Every line of the box, also the blank, "-" and repeated ones; the line break at the end opens no line.
     void PainelPesquisaAvancada::atualizarContagemTermos() {
-        const ListaTermosParseada lista =
-            parsearListaTermos(caixaTermos_->toPlainText(), lerOpcoesAtuais());
-        const QString rotuloTermos =
-            pluralizar(lista.termosOriginais.size(), QStringLiteral("termo"),
-                       QStringLiteral("termos"));
-        if (lista.repetidos > 0) {
-            const QString rotuloRep =
-                pluralizar(lista.repetidos, QStringLiteral("repetido"),
-                           QStringLiteral("repetidos"));
-            rotuloContagemTermos_->setText(
-                QStringLiteral("%1 (%2)").arg(rotuloTermos, rotuloRep));
-        } else {
-            rotuloContagemTermos_->setText(rotuloTermos);
+        const QString texto = caixaTermos_->toPlainText();
+        const qsizetype linhas = texto.isEmpty() ? 0 : texto.count(QLatin1Char('\n')) + (texto.endsWith(QLatin1Char('\n')) ? 0 : 1);
+        const bool contem = botaoModoContem_->isChecked();
+        rotuloContagemTermos_->setText(
+            QStringLiteral("%1 · %2 · %3")
+                .arg(pluralizar(linhas, QStringLiteral("linha de entrada"), QStringLiteral("linhas de entrada")),
+                     contem ? QStringLiteral("Contém") : QStringLiteral("Exato"),
+                     preferencias_.soTabelaAtual ? QStringLiteral("Tabela atual") : QStringLiteral("Todas as tabelas")));
+        dicaTermos_->definirContem(contem);
+        dicaTermos_->setVisible(texto.isEmpty() && caixaTermos_->barraEtapas()->quantidadeEtapas() == 0);
+    }
+
+    // "medicoes: mostrando 1 de 1 linha, 1 marcada", under the grid.
+    void PainelPesquisaAvancada::atualizarInfoResultado() {
+        const ResultadoTabelaTermos* hit = tabelaResultadoAtual();
+        if (!hit) {
+            infoResultado_->clear();
+            return;
         }
+        const qint64 marcadas = marcasPorTabela_.value(hit->tabela).size();
+        const qint64 naTela = modeloResultado_->pagina().linhas.size();
+        const qint64 total = checkSoMarcadas_->isChecked() ? std::max(naTela, marcadas) : hit->linhasEncontradas;
+        QString texto = QStringLiteral("%1: mostrando %2 de %3")
+                            .arg(hit->tabela, formatarNumeroMilhar(naTela),
+                                 pluralizar(total, QStringLiteral("linha"), QStringLiteral("linhas")));
+        if (marcadas > 0) {
+            texto += QStringLiteral(", ") + pluralizar(marcadas, QStringLiteral("marcada"), QStringLiteral("marcadas"));
+        }
+        infoResultado_->setText(texto);
+    }
+
+    void PainelPesquisaAvancada::atualizarControlesDeMarcas() {
+        const bool temMarcas = temLinhasMarcadas();
+        if (!temMarcas && checkSoMarcadas_->isChecked()) {
+            checkSoMarcadas_->setChecked(false);
+        }
+        checkSoMarcadas_->setVisible(temMarcas);
+        botaoDesmarcarTodas_->setVisible(temMarcas);
     }
 
     void PainelPesquisaAvancada::atualizarEstadoBotoes() {
@@ -909,14 +954,13 @@ namespace mdb2sql {
         const bool podePesquisar = bancoAberto_ && !lista.termosOriginais.isEmpty();
         botaoPesquisar_->setEnabled(podePesquisar);
         emit disponibilidadePesquisaAlterada(podePesquisar);
-        botaoVoltar_->setEnabled(bancoAberto_ && temEtapas);
+        // One step in Nova pesquisa: there is nothing to go back to (the text of the step is already in the box).
+        botaoVoltar_->setEnabled(bancoAberto_ && temEtapas &&
+                                 (etapasAtivas_.size() > 1 || botaoAlvoResultado_->isChecked()));
         botaoLimpar_->setEnabled(!caixaTermos_->toPlainText().isEmpty() || temEtapas || temMarcas);
 
-        checkSoMarcadas_->setEnabled(temMarcas || checkSoMarcadas_->isChecked());
-        if (!temMarcas && checkSoMarcadas_->isChecked()) {
-            checkSoMarcadas_->setChecked(false);
-        }
-        botaoDesmarcarTodas_->setEnabled(temMarcas);
+        atualizarControlesDeMarcas();
+        atualizarInfoResultado();
 
         const bool temPaginaVisivel = !modeloResultado_->pagina().colunas.isEmpty() &&
                                       !modeloResultado_->pagina().linhas.isEmpty();
@@ -972,6 +1016,10 @@ namespace mdb2sql {
 
     void PainelPesquisaAvancada::limpar() {
         emit pesquisaCancelada();
+        if (caixaTermos_->toPlainText().isEmpty() && !etapasAtivas_.isEmpty()) {
+            // F5 or another file: the pasted list became a step and would be lost with it.
+            caixaTermos_->setPlainText(etapasAtivas_.first().texto);
+        }
         etapasAtivas_.clear();
         historico_.clear();
         textoSincronizadoEtapa1_.clear();
@@ -989,8 +1037,8 @@ namespace mdb2sql {
         listaTabelasHit_->clear();
         modeloResultado_->definirMarcas({});
         modeloResultado_->limpar();
-        resumo_->setText(QStringLiteral("Nenhuma pesquisa executada."));
-        rotuloTituloNaoEncontrados_->setText(QStringLiteral("Não encontrados"));
+        resumo_->setText(QStringLiteral("Encontrados (0)"));
+        rotuloTituloNaoEncontrados_->setText(QStringLiteral("Não encontrados (0)"));
         caixaNaoEncontrados_->clear();
         atualizarEstadoBotoes();
     }
@@ -1012,7 +1060,7 @@ namespace mdb2sql {
         const bool noResultado = botaoAlvoResultado_->isChecked() && !etapasAtivas_.isEmpty();
         QString restrita = tabelaRestritaAtiva_;
         if (!noResultado) {
-            const bool apenasAtual = seletorEscopo_->currentData().toBool();
+            const bool apenasAtual = preferencias_.soTabelaAtual;
             if (apenasAtual && tabelaAtual_.isEmpty()) {
                 resumo_->setText(
                     QStringLiteral("Selecione uma tabela antes de pesquisar na tabela atual."));
@@ -1049,18 +1097,16 @@ namespace mdb2sql {
         if (etapasAtivas_.isEmpty()) {
             return;
         }
+        if (etapasAtivas_.size() == 1) { // out of No resultado: the step goes back to the box and its result stays
+            aplicarOpcoesNosControles(etapasAtivas_.first().opcoes);
+            definirAlvoNoResultado(false);
+            caixaTermos_->setPlainText(etapasAtivas_.first().texto);
+            sincronizarBarraEtapas();
+            return;
+        }
         const EtapaPesquisaTermos removida = etapasAtivas_.takeLast();
         aplicarOpcoesNosControles(removida.opcoes);
         caixaTermos_->setPlainText(removida.texto);
-
-        if (etapasAtivas_.isEmpty()) {
-            historico_.clear();
-            limpar();
-            caixaTermos_->setPlainText(removida.texto);
-            aplicarOpcoesNosControles(removida.opcoes);
-            atualizarEstadoBotoes();
-            return;
-        }
 
         definirAlvoNoResultado(true);
         if (!historico_.isEmpty()) {
@@ -1081,7 +1127,7 @@ namespace mdb2sql {
             return;
         }
         const EtapaPesquisaTermos alvo = etapasAtivas_.at(indice);
-        etapasAtivas_ = etapasAtivas_.mid(0, indice);
+        etapasAtivas_.removeAt(indice); // the steps after it stay: their pasted lists live only here
         historico_.clear();
 
         aplicarOpcoesNosControles(alvo.opcoes);
@@ -1095,7 +1141,7 @@ namespace mdb2sql {
             listaTabelasHit_->clear();
             modeloResultado_->limpar();
             resumo_->setText(QStringLiteral("Edite os termos da etapa 1 e clique em Pesquisar."));
-            rotuloTituloNaoEncontrados_->setText(QStringLiteral("Não encontrados"));
+            rotuloTituloNaoEncontrados_->setText(QStringLiteral("Não encontrados (0)"));
             caixaNaoEncontrados_->clear();
             sincronizarBarraEtapas();
             caixaTermos_->setFocus();
@@ -1128,6 +1174,51 @@ namespace mdb2sql {
         dispararEtapas(etapasAtivas_, tabelaRestritaAtiva_);
     }
 
+    // Only the marks of rows the new result still has.
+    void PainelPesquisaAvancada::podarMarcas(const ResultadoPesquisaTermos& resultado) {
+        QHash<QString, QSet<qint64>> sobreviventes;
+        for (const ResultadoTabelaTermos& hit : resultado.tabelas) {
+            QSet<qint64> marcas = marcasPorTabela_.value(hit.tabela);
+            marcas.intersect(hit.chavesEncontradas);
+            if (!marcas.isEmpty()) {
+                sobreviventes.insert(hit.tabela, std::move(marcas));
+            }
+        }
+        marcasPorTabela_ = std::move(sobreviventes);
+        if (marcasPorTabela_.isEmpty() && checkSoMarcadas_->isChecked()) {
+            checkSoMarcadas_->blockSignals(true);
+            checkSoMarcadas_->setChecked(false);
+            checkSoMarcadas_->blockSignals(false);
+        }
+    }
+
+    QString PainelPesquisaAvancada::resumoDoResultado(const ResultadoPesquisaTermos& resultado) const {
+        const qsizetype buscados = resultado.termosBuscados.size();
+        const qsizetype achados = buscados - resultado.naoEncontrados.size();
+        qint64 linhas = 0;
+        bool cortado = false;
+        for (const ResultadoTabelaTermos& hit : resultado.tabelas) {
+            linhas += hit.linhasEncontradas;
+            cortado = cortado || hit.truncado;
+        }
+        const bool contem = !etapasAtivas_.isEmpty() && etapasAtivas_.last().opcoes.contem;
+        QString texto =
+            QStringLiteral("Encontrados (%1 de %2): %3 em %4")
+                .arg(formatarNumeroMilhar(achados),
+                     pluralizar(buscados, QStringLiteral("termo"), QStringLiteral("termos")),
+                     pluralizar(linhas, QStringLiteral("linha"), QStringLiteral("linhas")),
+                     pluralizar(resultado.tabelas.size(), QStringLiteral("tabela"), QStringLiteral("tabelas")));
+        if (etapasAtivas_.size() > 1) {
+            texto += QStringLiteral(" [%1 etapas]").arg(etapasAtivas_.size());
+        }
+        texto += contem ? QStringLiteral(" (Contém)") : QStringLiteral(" (Exato)");
+        if (cortado) {
+            texto += QStringLiteral(" - na tela e no Copiar, até %1 linhas por tabela; Exportar grava todas")
+                         .arg(formatarNumeroMilhar(kLimiteLinhasTermosPadrao));
+        }
+        return texto;
+    }
+
     void PainelPesquisaAvancada::aplicarResultado(const ResultadoPesquisaTermos& resultado,
                                                   qint64 duracaoMs) {
         const auto* antes = tabelaResultadoAtual();
@@ -1142,49 +1233,11 @@ namespace mdb2sql {
             }
         }
 
-        // Prune marks to rows that still survive in the active search result.
-        QHash<QString, QSet<qint64>> sobreviventes;
-        for (const ResultadoTabelaTermos& hit : resultado.tabelas) {
-            const auto it = marcasPorTabela_.constFind(hit.tabela);
-            if (it != marcasPorTabela_.cend()) {
-                QSet<qint64> intersecao = it.value();
-                intersecao.intersect(hit.chavesEncontradas);
-                if (!intersecao.isEmpty()) {
-                    sobreviventes.insert(hit.tabela, std::move(intersecao));
-                }
-            }
-        }
-        marcasPorTabela_ = std::move(sobreviventes);
-        if (marcasPorTabela_.isEmpty() && checkSoMarcadas_->isChecked()) {
-            checkSoMarcadas_->blockSignals(true);
-            checkSoMarcadas_->setChecked(false);
-            checkSoMarcadas_->blockSignals(false);
-        }
-
-        const qsizetype buscados = resultado.termosBuscados.size();
-        const qsizetype achados = buscados - resultado.naoEncontrados.size();
-        const QString sufixoEtapas =
-            etapasAtivas_.size() > 1
-                ? QStringLiteral(" [%1 etapas]").arg(etapasAtivas_.size())
-                : QString();
-        const QString rotuloTabelas =
-            pluralizar(resultado.tabelas.size(), QStringLiteral("tabela"),
-                       QStringLiteral("tabelas"));
-        resumo_->setText(
-            QStringLiteral("%1 de %2 encontrados em %3%4 (%5 ms)")
-                .arg(achados)
-                .arg(pluralizar(buscados, QStringLiteral("termo"), QStringLiteral("termos")),
-                     rotuloTabelas, sufixoEtapas, formatarNum(duracaoMs)));
-
-        if (!resultado.naoEncontrados.isEmpty()) {
-            rotuloTituloNaoEncontrados_->setText(
-                QStringLiteral("Não encontrados (%1)").arg(resultado.naoEncontrados.size()));
-            caixaNaoEncontrados_->setPlainText(
-                resultado.naoEncontrados.join(QChar(0x0A)));
-        } else {
-            rotuloTituloNaoEncontrados_->setText(QStringLiteral("Não encontrados (0)"));
-            caixaNaoEncontrados_->clear();
-        }
+        podarMarcas(resultado);
+        resumo_->setText(resumoDoResultado(resultado));
+        rotuloTituloNaoEncontrados_->setText(
+            QStringLiteral("Não encontrados (%1)").arg(resultado.naoEncontrados.size()));
+        caixaNaoEncontrados_->setPlainText(resultado.naoEncontrados.join(QChar(0x0A)));
 
         sincronizarBarraEtapas();
         reconstruirListaTabelas(tabelaAnterior);
@@ -1204,7 +1257,7 @@ namespace mdb2sql {
             }
             const qint64 qtd = soMarcadas ? marcasTab.size() : hit.linhasEncontradas;
             auto* item = new QListWidgetItem(
-                QStringLiteral("%1 (%2)").arg(hit.tabela, formatarNum(qtd)));
+                QStringLiteral("%1 (%2)").arg(hit.tabela, formatarNumeroMilhar(qtd)));
             item->setData(kPapelNomeTabela, hit.tabela);
             listaTabelasHit_->addItem(item);
             if (hit.tabela == preservarTabela) {
@@ -1362,7 +1415,7 @@ namespace mdb2sql {
     PainelPesquisaAvancada::EscolhaMarcadas
     PainelPesquisaAvancada::perguntarEscopoMarcadas(const QString& titulo,
                                                     const QString& textoMarcadas,
-                                                    const QString& textoCompleto,
+                                                    const QString& textoTodas,
                                                     int qtdMarcadasExibida) {
         ++contadorPerguntasMarcadas_;
         if (escolhaMarcadasTeste_.has_value()) {
@@ -1370,28 +1423,18 @@ namespace mdb2sql {
         }
         const int totalMarc =
             qtdMarcadasExibida >= 0 ? qtdMarcadasExibida : totalLinhasMarcadas();
-        QMessageBox caixa(this);
-        caixa.setIcon(QMessageBox::Question);
-        caixa.setWindowTitle(titulo);
-        caixa.setText(totalMarc == 1
-                          ? QStringLiteral("Incluir todas as linhas ou só a 1 marcada?")
-                          : QStringLiteral("Incluir todas as linhas ou só as %1 marcadas?")
-                                .arg(totalMarc));
-        QPushButton* btnMarcadas = caixa.addButton(textoMarcadas, QMessageBox::AcceptRole);
-        QPushButton* btnCompleto = caixa.addButton(textoCompleto, QMessageBox::ActionRole);
-        QPushButton* btnCancelar =
-            caixa.addButton(QStringLiteral("Cancelar"), QMessageBox::RejectRole);
-        caixa.setDefaultButton(btnMarcadas);
-        caixa.setEscapeButton(btnCancelar);
-        caixa.exec();
-
-        if (caixa.clickedButton() == btnMarcadas) {
-            return EscolhaMarcadas::SomenteMarcadas;
-        }
-        if (caixa.clickedButton() == btnCompleto) {
-            return EscolhaMarcadas::ResultadoCompleto;
-        }
-        return EscolhaMarcadas::Cancelar;
+        const QString texto = QStringLiteral("%1 ou só %2?")
+                                  .arg(textoTodas, totalMarc == 1 ? QStringLiteral("a %1 marcada")
+                                                                  : QStringLiteral("as %1 marcadas"));
+        // Enter takes every row: it never leaves one out.
+        const int resposta = perguntar(this, {.titulo = titulo,
+                                              .texto = texto.arg(formatarNumeroMilhar(totalMarc)),
+                                              .botoes = {QStringLiteral("Todas as encontradas"), textoMarcadas,
+                                                         QStringLiteral("Cancelar")},
+                                              .escape = 2});
+        constexpr std::array escolhas = {EscolhaMarcadas::ResultadoCompleto, EscolhaMarcadas::SomenteMarcadas,
+                                         EscolhaMarcadas::Cancelar};
+        return escolhas.at(static_cast<std::size_t>(resposta));
     }
 
     void PainelPesquisaAvancada::definirEscolhaMarcadasParaTeste(
@@ -1417,10 +1460,10 @@ namespace mdb2sql {
                 } else {
                     const int qtdTab = static_cast<int>(marcasTab.size());
                     const EscolhaMarcadas esc = perguntarEscopoMarcadas(
-                        QStringLiteral("Copiar Dados"),
+                        QStringLiteral("Copiar"),
                         qtdTab == 1 ? QStringLiteral("Só a 1 marcada")
                                     : QStringLiteral("Só as %1 marcadas").arg(qtdTab),
-                        QStringLiteral("Todas da tabela (%1)").arg(hit->pagina.linhas.size()),
+                        QStringLiteral("Copiar todas as linhas encontradas desta tabela"),
                         qtdTab);
                     if (esc == EscolhaMarcadas::Cancelar) {
                         return;
@@ -1433,9 +1476,9 @@ namespace mdb2sql {
                 const PaginaDados pref = paginaMarcadasPreferencial();
                 const int qtdPref = static_cast<int>(pref.linhas.size());
                 const EscolhaMarcadas esc = perguntarEscopoMarcadas(
-                    QStringLiteral("Copiar Dados"),
+                    QStringLiteral("Copiar"),
                     QStringLiteral("Só as %1 marcadas de %2").arg(qtdPref).arg(pref.tabela),
-                    QStringLiteral("Todas da tabela atual (%1)").arg(hit->pagina.linhas.size()),
+                    QStringLiteral("Copiar todas as linhas encontradas desta tabela"),
                     qtdPref);
                 if (esc == EscolhaMarcadas::Cancelar) {
                     return;
@@ -1469,10 +1512,6 @@ namespace mdb2sql {
                 emitirMarcadas();
                 return;
             }
-            const QString rotuloCompleto =
-                hit ? QStringLiteral("Tabela inteira do resultado (%1)")
-                          .arg(hit->pagina.linhas.size())
-                    : QStringLiteral("Resultado completo");
             const QString rotuloMarcadas =
                 todasMarcadas.size() > 1
                     ? QStringLiteral("Só as %1 marcadas (%2 tabelas)")
@@ -1481,8 +1520,8 @@ namespace mdb2sql {
                     : (totalMarc == 1 ? QStringLiteral("Só a 1 marcada")
                                       : QStringLiteral("Só as %1 marcadas").arg(totalMarc));
             const EscolhaMarcadas esc = perguntarEscopoMarcadas(
-                QStringLiteral("Exportar Pesquisa Avançada"), rotuloMarcadas, rotuloCompleto,
-                totalMarc);
+                QStringLiteral("Exportar"), rotuloMarcadas,
+                QStringLiteral("Exportar todas as linhas encontradas"), totalMarc);
             if (esc == EscolhaMarcadas::Cancelar) {
                 return;
             }
@@ -1492,7 +1531,11 @@ namespace mdb2sql {
             }
         }
         if (hit && !hit->pagina.colunas.isEmpty()) {
-            emit exportacaoCsvSolicitada(hit->pagina);
+            if (hit->truncado) {
+                emit exportacaoTabelaSolicitada(hit->tabela); // the grid holds only the first rows
+            } else {
+                emit exportacaoCsvSolicitada(hit->pagina);
+            }
         }
     }
 

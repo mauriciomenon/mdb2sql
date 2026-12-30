@@ -8,6 +8,7 @@
 #include <QMargins>
 #include <QPoint>
 #include <QRect>
+#include <QResizeEvent>
 #include <QSize>
 #include <QSizePolicy>
 #include <QWidget>
@@ -18,8 +19,8 @@ namespace mdb2sql {
 
     class LayoutFluxo final : public QLayout {
     public:
-        explicit LayoutFluxo(int espacoH = 8, int espacoV = 6, QWidget* pai = nullptr)
-            : QLayout(pai), espacoH_(espacoH), espacoV_(espacoV) {
+        explicit LayoutFluxo(int espacoH = 8, int espacoV = 6, bool aDireita = false)
+            : espacoH_(espacoH), espacoV_(espacoV), aDireita_(aDireita) {
             setContentsMargins(0, 0, 0, 0);
         }
 
@@ -150,14 +151,16 @@ namespace mdb2sql {
                 int alturaLinha = 0;
                 QList<int> alturas;
                 for (int i = 0; i < linha.size(); ++i) {
-                    const int h = std::max(linha.at(i)->sizeHint().height(),
-                                           linha.at(i)->minimumSize().height());
+                    const int h = linha.at(i)->hasHeightForWidth()
+                                      ? linha.at(i)->heightForWidth(larguras.at(i))
+                                      : std::max(linha.at(i)->sizeHint().height(),
+                                                 linha.at(i)->minimumSize().height());
                     alturas.append(h);
                     alturaLinha = std::max(alturaLinha, h);
                 }
 
                 if (!soMedir) {
-                    int x = area.x();
+                    int x = area.x() + (aDireita_ && expansivos.isEmpty() ? sobra : 0);
                     for (int i = 0; i < linha.size(); ++i) {
                         const int dy = (alturaLinha - alturas.at(i)) / 2;
                         linha.at(i)->setGeometry(
@@ -173,6 +176,24 @@ namespace mdb2sql {
         QList<QLayoutItem*> itens_;
         int espacoH_ = 8;
         int espacoV_ = 6;
+        bool aDireita_ = false; // a line without an expanding widget ends at the right side
+    };
+
+    // A pane of a splitter with a wrapping bar. The splitter only knows the height of one line, so the pane raises its own
+    // minimum when the bar wraps; without it the second line was drawn over the next pane.
+    class BlocoComFluxo final : public QWidget {
+    public:
+        BlocoComFluxo(const LayoutFluxo* barra, int alturaDoResto) : barra_(barra), alturaDoResto_(alturaDoResto) {}
+
+    protected:
+        void resizeEvent(QResizeEvent* evento) override {
+            QWidget::resizeEvent(evento);
+            setMinimumHeight(alturaDoResto_ + barra_->heightForWidth(width()));
+        }
+
+    private:
+        const LayoutFluxo* barra_;
+        int alturaDoResto_;
     };
 
 } // namespace mdb2sql

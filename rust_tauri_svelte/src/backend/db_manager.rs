@@ -242,6 +242,11 @@ pub(crate) fn format_timestamp(micros: i64) -> String {
 const JS_MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 
 // NIVEL BASICO: Valor do DuckDB vira JSON para a grade (e texto para CSV/SQLite)
+// FLOAT (Single do Access): o numero mais curto do mesmo f32 (0.1), nao ele alargado para f64 (0.10000000149011612)
+pub(crate) fn short_f64(f: f32) -> f64 {
+    f.to_string().parse().unwrap_or(f.into())
+}
+
 pub(crate) fn value_to_json(value: ValueRef) -> serde_json::Value {
     use serde_json::Value as J;
     match value {
@@ -259,7 +264,7 @@ pub(crate) fn value_to_json(value: ValueRef) -> serde_json::Value {
         ValueRef::UBigInt(i) if i > JS_MAX_SAFE_INTEGER => J::String(i.to_string()),
         ValueRef::UBigInt(i) => i.into(),
         ValueRef::UHugeInt(i) => J::String(i.to_string()),
-        ValueRef::Float(f) => serde_json::json!(f),
+        ValueRef::Float(f) => serde_json::json!(short_f64(f)),
         ValueRef::Double(f) => serde_json::json!(f),
         ValueRef::Text(s) => J::String(String::from_utf8_lossy(s).to_string()),
         // texto: JavaScript perderia digitos de inteiros de 128 bits e decimais
@@ -269,9 +274,42 @@ pub(crate) fn value_to_json(value: ValueRef) -> serde_json::Value {
         ValueRef::Timestamp(unit, v) => J::String(format_timestamp(unit.to_micros(v))),
         ValueRef::Date32(days) => J::String(format_date(days.into())),
         ValueRef::Time64(unit, v) => J::String(format_time(unit.to_micros(v))),
-        // shortcut: other types (blobs, intervals, lists) show their debug form; add real
-        // formatting when a table needs it
-        other => J::String(format!("{:?}", other)),
+        ValueRef::Blob(b) => J::String(bytes_text(b)),
+        // ENUM, lista, struct, mapa, union e intervalo
+        other => J::String(nested_text(&other.to_owned())),
+    }
+}
+
+// NIVEL BASICO: Binario como texto (grade, copia e CSV): o que e legivel fica como esta; o resto em hexadecimal, como no Go
+fn bytes_text(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) if !text.contains(|c: char| c < ' ' && !matches!(c, '\t' | '\n' | '\r')) => text.to_string(),
+        _ => bytes.iter().map(|b| format!("{b:02X}")).collect(),
+    }
+}
+
+// NIVEL BASICO: Os tipos do DuckDB que nao sao um valor so, com o texto que o proprio DuckDB escreve: [1, 2], {'k': 1}, {1=a}
+fn nested_text(value: &duckdb::types::Value) -> String {
+    use duckdb::types::Value as V;
+    let joined = |parts: Vec<String>| parts.join(", ");
+    match value {
+        V::Null => "NULL".to_string(),
+        V::Enum(text) => text.clone(),
+        V::List(items) | V::Array(items) => format!("[{}]", joined(items.iter().map(nested_text).collect())),
+        V::Struct(fields) => format!("{{{}}}", joined(fields.iter().map(|(name, v)| format!("'{name}': {}", nested_text(v))).collect())),
+        V::Map(pairs) => format!("{{{}}}", joined(pairs.iter().map(|(k, v)| format!("{}={}", nested_text(k), nested_text(v))).collect())),
+        V::Union(inner) => nested_text(inner),
+        V::Geometry(bytes) => bytes_text(bytes),
+        V::Interval { months, days, nanos } => {
+            let units = [(months / 12, "year"), (months % 12, "month"), (*days, "day")];
+            let mut parts: Vec<String> =
+                units.iter().filter(|(n, _)| *n != 0).map(|(n, unit)| format!("{n} {unit}{}", if *n == 1 { "" } else { "s" })).collect();
+            if *nanos != 0 || parts.is_empty() {
+                parts.push(format!("{}{}", if *nanos < 0 { "-" } else { "" }, format_time((nanos / 1000).abs())));
+            }
+            parts.join(" ")
+        }
+        single => json_text(&value_to_json(ValueRef::from(single))),
     }
 }
 
@@ -495,13 +533,20 @@ fn convert_access(
     stopped: &dyn Fn() -> bool,
 ) -> Result<(Converted, String, Engine), String> {
     let cancelled = |e: String| if stopped() { OPEN_CANCELLED.to_string() } else { e };
-    let mut step = |step, d: usize, t: usize, i: &str| if stopped() { Err(String::new()) } else { Ok(progress(step, d, t, i)) };
+    let mut step = |step, d: usize, t: usize, i: &str| {
+        if stopped() {
+            return Err(String::new());
+        }
+        progress(step, d, t, i);
+        Ok(())
+    };
     let scratch = new_duckdb()?;
     let used = access::import(&scratch.conn, path, reader, &mut |d, t, i| step(Step::Read, d, t, i)).map_err(cancelled)?;
     let tables = list_tables(&scratch.conn)?;
     let name = Path::new(path).file_stem().map_or("access".into(), |s| s.to_string_lossy().into_owned());
     let file = converted::new_temp_path(&format!("{name}.sqlite"), Path::new(path).parent())?;
-    let written = sqlite_io::export(&scratch.conn, &tables, &file, &mut |d, t, i| step(Step::Convert, d, t, i));
+    // Wide::Text: o Access nao tem inteiro alem de 64 bits, e a abertura nunca para numa pergunta
+    let written = sqlite_io::export(&scratch.conn, &tables, &file, Some(sqlite_io::Wide::Text), &mut |d, t, i| step(Step::Convert, d, t, i));
     if let Err(e) = written {
         // o erro da gravacao e o que o usuario precisa ver; um arquivo que nao saiu tem o prefixo deste processo: na
         // pasta temporaria, a saida do app (remove_own) ou a proxima abertura (clean_stale) o apaga
@@ -628,19 +673,37 @@ pub(crate) fn all_columns(conn: &Connection) -> Result<HashMap<String, Vec<(Stri
     Ok(columns)
 }
 
+// as colunas do banco aberto no DuckDB, para o schema_select
+const DUCK_COLUMNS: &str = "(SELECT table_name, column_name, data_type, is_nullable, column_index FROM duckdb_columns() \
+     WHERE database_name = current_database() AND schema_name = current_schema())";
+
+// as colunas do arquivo SQLite (SqliteFile::schema) no mesmo formato
+fn file_columns(file: &SqliteFile, only: Option<&str>) -> Result<String, String> {
+    let mut rows = Vec::new();
+    for table in file.tables.iter().filter(|table| only.is_none_or(|name| name == *table)) {
+        for (i, c) in file.schema(table)?.into_iter().enumerate() {
+            rows.push(format!("({}, {}, {}, {}, {i})", literal(table), literal(&c.name), literal(&c.col_type), c.null == "YES"));
+        }
+    }
+    if rows.is_empty() {
+        return Ok(DUCK_COLUMNS.to_string());
+    }
+    Ok(format!("(VALUES {}) AS f(table_name, column_name, data_type, is_nullable, column_index)", rows.join(", ")))
+}
+
 // NIVEL BASICO: Esquema para exportar: da tabela (Coluna, Tipo, Aceita nulo) ou, sem tabela, do banco inteiro (com a
 // coluna Tabela na frente). labels = titulos Tabela, Coluna, Tipo, Aceita nulo e os valores Sim e Nao no idioma da tela
-pub(crate) fn schema_select(table: Option<&str>, labels: &[String]) -> Result<String, String> {
+fn schema_select(from: &str, table: Option<&str>, labels: &[String]) -> Result<String, String> {
     let [in_table, column, kind, nullable, yes, no] = labels else {
         return Err("Schema export needs 6 labels".to_string());
     };
     let (first, only) = match table {
-        Some(table) => (String::new(), format!(" AND table_name = {}", literal(table))),
+        Some(table) => (String::new(), format!(" WHERE table_name = {}", literal(table))),
         None => (format!("table_name AS {}, ", ident(in_table)), String::new()),
     };
     Ok(format!(
-        "SELECT {first}column_name AS {}, data_type AS {}, CASE WHEN is_nullable THEN {} ELSE {} END AS {} FROM duckdb_columns() \
-         WHERE database_name = current_database() AND schema_name = current_schema(){only} ORDER BY table_name, column_index",
+        "SELECT {first}column_name AS {}, data_type AS {}, CASE WHEN is_nullable THEN {} ELSE {} END AS {} FROM {from}{only} \
+         ORDER BY table_name, column_index",
         ident(column),
         ident(kind),
         literal(yes),
@@ -792,16 +855,16 @@ impl DBManager {
         lock(&self.open).as_ref().map(|open| open.path.clone())
     }
 
-    // NIVEL BASICO: Conexao propria para a exportacao (e a pesquisa de termos) rodar em outra thread sem travar a grade;
-    // o SQLite aberto copia antes as tabelas que faltam (a exportacao, a pesquisa e o SQL veem o banco inteiro).
-    // progress(feitas, faltando, tabela) roda durante essa copia e devolve Err para cancelar
-    // NIVEL TECNICO: same database instance; USE makes the source tables resolve unqualified
+    // a conexao da exportacao com o banco inteiro, para os testes
+    #[cfg(test)]
     pub fn export_connection(&self, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<Connection, String> {
         self.export_connection_only(None, false, progress)
     }
 
-    // copia so `only` (ou todas, com None) antes de clonar a conexao para a exportacao ou Pesquisa Avancada (essa passa
-    // pela view que nao se le: skip_unreadable)
+    // NIVEL BASICO: Conexao propria para a exportacao (e a pesquisa de termos) rodar em outra thread sem travar a grade; o
+    // SQLite aberto copia antes a tabela `only` (com None, todas as que faltam). A Pesquisa Avancada passa pela view que nao
+    // se le (skip_unreadable). progress(feitas, faltando, tabela) roda durante essa copia e devolve Err para cancelar
+    // NIVEL TECNICO: same database instance; USE makes the source tables resolve unqualified
     pub fn export_connection_only(
         &self,
         only: Option<&str>,
@@ -861,6 +924,21 @@ impl DBManager {
         self.validate_table_name(table_name)?;
         self.load(Some(table_name), false, &mut |_, _, _| Ok(()))?;
         self.with_conn(|conn| table_info(conn, table_name))
+    }
+
+    // NIVEL BASICO: Schema que a tela mostra: do SQLite (e do Access convertido), o tipo e o NOT NULL do arquivo, como no C++
+    pub fn shown_schema(&self, table_name: &str) -> Result<Vec<ColumnSchema>, String> {
+        self.validate_table_name(table_name)?;
+        match self.with_open(|open| open.sqlite.as_ref().map(|file| file.schema(table_name)).transpose())? {
+            Some(schema) => Ok(schema),
+            None => self.get_table_schema(table_name),
+        }
+    }
+
+    // NIVEL BASICO: O mesmo schema para exportar (schema_select)
+    pub fn schema_select(&self, table: Option<&str>, labels: &[String]) -> Result<String, String> {
+        let from = self.with_open(|open| open.sqlite.as_ref().map_or(Ok(DUCK_COLUMNS.to_string()), |file| file_columns(file, table)))?;
+        schema_select(&from, table, labels)
     }
 
     // NIVEL BASICO: Pagina da aba Dados: ate `limit` linhas a partir da `offset` (paginas ◀ ▶) que passam pelos filtros e

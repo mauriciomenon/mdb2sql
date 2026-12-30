@@ -4,7 +4,7 @@
 //        c) nenhum dos dois: mensagem dizendo o que falta.
 // MDB2SQL_ACCESS_READER=odbc|mdbtools forca um dos caminhos (mdbtools: testar a leitura sem Access nenhum).
 
-use super::db_manager::{ident, literal};
+use super::db_manager::{ident, list_tables, literal};
 #[cfg(windows)]
 use duckdb::types::Value as DuckValue;
 #[cfg(windows)]
@@ -89,12 +89,21 @@ pub fn import(
     // o mdbtools so e extraido quando e ele o leitor; a pasta preparada pela escolha e a usada na leitura
     let mut tools = None;
     let reader = choose_reader(forced, odbc_installed(), || tools.insert(mdbtools_dir()).clone())?;
-    match reader {
-        Reader::Odbc => import_odbc(duck, path, progress),
-        Reader::Mdbtools => import_mdbtools(duck, &tools.unwrap_or_else(mdbtools_dir)?, path, progress),
+    let named = |reader: Reader, e: String| format!("{}: {e}", reader.label());
+    if matches!(reader, Reader::Mdbtools) {
+        import_mdbtools(duck, &tools.unwrap_or_else(mdbtools_dir)?, path, progress).map_err(|e| named(reader, e))?;
+        return Ok(reader.label().to_string());
     }
-    .map(|_| reader.label().to_string())
-    .map_err(|e| format!("{}: {e}", reader.label()))
+    let mut cancelled = false;
+    let read = import_odbc(duck, path, &mut |d, t, i| progress(d, t, i).inspect_err(|_| cancelled = true));
+    let Err(refused) = read.map_err(|e| named(reader, e)) else { return Ok(reader.label().to_string()) };
+    // o driver recusa arquivos que o mdbtools le (Access 97): sem leitor forcado, de novo do zero, como nas outras
+    let Some(dir) = mdbtools_dir().ok().filter(|_| !cancelled && forced.is_none_or(|f| f.trim().is_empty())) else { return Err(refused) };
+    for table in list_tables(duck)? {
+        duck.execute_batch(&format!("DROP TABLE {}", ident(&table))).map_err(|e| e.to_string())?;
+    }
+    import_mdbtools(duck, &dir, path, progress).map_err(|e| format!("{refused}; {}", named(Reader::Mdbtools, e)))?;
+    Ok(Reader::Mdbtools.label().to_string())
 }
 
 // ---------------------------------------------------------------------------------------------

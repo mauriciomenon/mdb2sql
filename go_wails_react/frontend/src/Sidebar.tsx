@@ -21,7 +21,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
     dragFrom(e, (dx) => setNavWidth(tablesDragWidth(w0 + dx, window.innerWidth)));
   }
   // on opening a file: the width of the longest name (with the favorite star) and of the Rows column, measured in the
-  // font of the list; a file without tables too (it kept the dragged width, cubic 14/12), not File > Close (as Rust)
+  // font of the list; a file without tables too (it kept the dragged width, 14/12), not File > Close (as Rust)
   const listRef = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
     if (!listRef.current || !app.openedPath) return;

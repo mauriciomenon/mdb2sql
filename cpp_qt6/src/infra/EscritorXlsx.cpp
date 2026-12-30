@@ -1,7 +1,10 @@
 #include "infra/EscritorXlsx.h"
 
+#include "dominio/Formatacao.h"
+
 #include <QDate>
 #include <QLocale>
+#include <QRegularExpression>
 #include <QTime>
 
 #include <algorithm>
@@ -16,6 +19,7 @@ namespace mdb2sql {
         constexpr QChar kBarraInvertida(char(0x5C));
         constexpr QChar kAspaSimples(char(0x27));
         constexpr QChar kAspaDupla(char(0x22));
+        constexpr int kMaxDigitosExcel = 15;
         constexpr qlonglong kMaxInteiroExatoExcel = 9007199254740992LL; // 2^53 exact IEEE-754 double limit
         constexpr uint32_t kDosTimeFixo =
             (uint32_t(46) << 25) | (uint32_t(1) << 21) | (uint32_t(1) << 16); // 2026-01-01
@@ -202,84 +206,102 @@ namespace mdb2sql {
             xml.append(R"xml(</v></c>)xml");
         }
 
-        void anexarCelulaXlsx(QByteArray& xml, int colIdx, int row1Based, const QVariant& val,
-                              int& larguraMaxCol) {
-            if (!val.isValid() || val.isNull()) {
-                return;
-            }
-            const QByteArray ref = letrasColunaExcel(colIdx) + QByteArray::number(row1Based);
-
-            if (val.typeId() == QMetaType::Bool) {
-                larguraMaxCol = std::max(larguraMaxCol, 5);
-                xml.append(R"xml(<c r=")xml");
-                xml.append(ref);
-                xml.append(R"xml(" t="b"><v>)xml");
-                xml.append(val.toBool() ? "1" : "0");
-                xml.append(R"xml(</v></c>)xml");
-                return;
-            }
-
-            if (val.typeId() == QMetaType::Int || val.typeId() == QMetaType::LongLong) {
-                const qlonglong n = val.toLongLong();
-                if (n >= -kMaxInteiroExatoExcel && n <= kMaxInteiroExatoExcel) {
-                    anexarCelulaNumericaXlsx(xml, ref, QByteArray::number(n), larguraMaxCol);
-                    return;
+        // The number of a cell when Excel keeps it exactly; none for the other values.
+        std::optional<QByteArray> numeroExatoNoExcel(const QVariant& val) {
+            switch (val.typeId()) {
+                case QMetaType::Int:
+                case QMetaType::LongLong: {
+                    const qlonglong n = val.toLongLong();
+                    const bool cabe = n >= -kMaxInteiroExatoExcel && n <= kMaxInteiroExatoExcel;
+                    return cabe ? std::optional(QByteArray::number(n)) : std::nullopt;
                 }
-            } else if (val.typeId() == QMetaType::UInt || val.typeId() == QMetaType::ULongLong) {
-                const qulonglong u = val.toULongLong();
-                if (u <= static_cast<qulonglong>(kMaxInteiroExatoExcel)) {
-                    anexarCelulaNumericaXlsx(xml, ref, QByteArray::number(u), larguraMaxCol);
-                    return;
+                case QMetaType::UInt:
+                case QMetaType::ULongLong: {
+                    const qulonglong u = val.toULongLong();
+                    const bool cabe = u <= static_cast<qulonglong>(kMaxInteiroExatoExcel);
+                    return cabe ? std::optional(QByteArray::number(u)) : std::nullopt;
                 }
-            }
-
-            if (val.typeId() == QMetaType::Double || val.typeId() == QMetaType::Float) {
-                const double d = val.toDouble();
-                if (std::isfinite(d)) {
-                    anexarCelulaNumericaXlsx(
-                        xml, ref,
-                        QLocale::c().toString(d, 'g', QLocale::FloatingPointShortest).toLatin1(),
-                        larguraMaxCol);
-                    return;
+                case QMetaType::Double:
+                case QMetaType::Float: {
+                    const double d = val.toDouble();
+                    return std::isfinite(d)
+                               ? std::optional(QLocale::c().toString(d, 'g', QLocale::FloatingPointShortest).toLatin1())
+                               : std::nullopt;
                 }
+                default:
+                    return std::nullopt;
             }
+        }
 
-            QString txt;
-            if (val.typeId() == QMetaType::QByteArray) {
-                txt = QString::fromLatin1(val.toByteArray().toHex());
-            } else {
-                txt = val.toString();
-            }
-
-            if (const auto dataExcel = converterDataSerialExcel(txt)) {
-                larguraMaxCol = std::max(larguraMaxCol, dataExcel->temHora ? 19 : 10);
-                xml.append(R"xml(<c r=")xml");
-                xml.append(ref);
-                xml.append(dataExcel->temHora ? R"xml(" s="3"><v>)xml" : R"xml(" s="2"><v>)xml");
-                xml.append(QByteArray::number(dataExcel->serial, 'g', 17));
-                xml.append(R"xml(</v></c>)xml");
-                return;
-            }
-
-            const int compVisivel =
-                std::min<int>(static_cast<int>(txt.size()), kMaxLarguraColunaXlsx);
+        // False when the text is longer than Excel keeps in a cell (it goes cut).
+        bool anexarCelulaTextoXlsx(QByteArray& xml, const QByteArray& ref, const QString& txt, int& larguraMaxCol) {
+            const int compVisivel = std::min<int>(static_cast<int>(txt.size()), kMaxLarguraColunaXlsx);
             larguraMaxCol = std::max(larguraMaxCol, compVisivel);
-
-            const bool precisaPreserve =
-                !txt.isEmpty() && (txt.front().isSpace() || txt.back().isSpace() ||
-                                   txt.contains(QLatin1Char(char(0x0A))) ||
-                                   txt.contains(QLatin1Char(char(0x0D))) ||
-                                   txt.contains(QLatin1Char(char(0x09))));
+            static const QRegularExpression reEspaco(QStringLiteral(R"(^\s|\s$|[\n\r\t])"));
             xml.append(R"xml(<c r=")xml");
             xml.append(ref);
             xml.append(R"xml(" t="inlineStr"><is><t)xml");
-            if (precisaPreserve) {
+            if (txt.contains(reEspaco)) {
                 xml.append(R"xml( xml:space="preserve")xml");
             }
             xml.append(">");
             anexarTextoXmlXlsx(xml, txt);
             xml.append(R"xml(</t></is></c>)xml");
+            return txt.size() <= kMaxUnidadesCelulaXlsx;
         }
+
+        // An exact DECIMAL arrives as text; Excel keeps 15 digits, so a longer one stays text.
+        bool ehDecimalQueCabeNoExcel(const QString& texto) {
+            static const QRegularExpression re(QStringLiteral(R"(^-?0*(\d*)(?:\.(\d*?)0*)?$)"));
+            const QRegularExpressionMatch m = re.match(texto);
+            return m.hasMatch() && !texto.isEmpty() && texto.back().isDigit() &&
+                   m.captured(1).size() + m.captured(2).size() <= kMaxDigitosExcel;
+        }
+
+    } // namespace
+
+    bool anexarCelulaXlsx(QByteArray& xml, int colIdx, int row1Based, const QVariant& val,
+                          FormatoColunaXlsx formato, int& larguraMaxCol) {
+        if (!val.isValid() || val.isNull()) {
+            return true;
+        }
+        const QByteArray ref = letrasColunaExcel(colIdx) + QByteArray::number(row1Based);
+
+        if (val.typeId() == QMetaType::Bool) {
+            larguraMaxCol = std::max(larguraMaxCol, 5);
+            xml.append(R"xml(<c r=")xml");
+            xml.append(ref);
+            xml.append(R"xml(" t="b"><v>)xml");
+            xml.append(val.toBool() ? "1" : "0");
+            xml.append(R"xml(</v></c>)xml");
+            return true;
+        }
+
+        if (const auto numero = numeroExatoNoExcel(val)) {
+            anexarCelulaNumericaXlsx(xml, ref, *numero, larguraMaxCol);
+            return true;
+        }
+
+        const QString txt = val.typeId() == QMetaType::QByteArray ? textoDeBytes(val.toByteArray()) : val.toString();
+        if (formato.numerica && ehDecimalQueCabeNoExcel(txt)) {
+            anexarCelulaNumericaXlsx(xml, ref, txt.toLatin1(), larguraMaxCol);
+            return true;
+        }
+
+        if (const auto dataExcel = formato.data ? converterDataSerialExcel(txt) : std::nullopt) {
+            larguraMaxCol = std::max(larguraMaxCol, dataExcel->temHora ? 19 : 10);
+            xml.append(R"xml(<c r=")xml");
+            xml.append(ref);
+            xml.append(dataExcel->temHora ? R"xml(" s="3"><v>)xml" : R"xml(" s="2"><v>)xml");
+            xml.append(QByteArray::number(dataExcel->serial, 'g', 17));
+            xml.append(R"xml(</v></c>)xml");
+            return true;
+        }
+
+        return anexarCelulaTextoXlsx(xml, ref, txt, larguraMaxCol);
+    }
+
+    namespace {
 
         QByteArray montarXmlPlanilhaCabecalho(const QStringList& colunas,
                                               const QList<int>& largurasCols) {
@@ -423,6 +445,7 @@ namespace mdb2sql {
         entradasZip_.clear();
         nomesAbas_.clear();
         abasUsadasLower_.clear();
+        celulasCortadas_ = 0;
         aberto_ = true;
         finalizado_ = false;
         return true;
@@ -432,11 +455,20 @@ namespace mdb2sql {
                                       const TokenCancelamento& token, QString* erroOut) {
         if (!aberto_) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Arquivo XLSX nao esta aberto.");
+                *erroOut = QStringLiteral("Arquivo XLSX não está aberto.");
             }
             return false;
         }
         const QStringList colunas = cursor.colunas();
+        const QList<bool> numericas = cursor.colunasNumericas();
+        const QStringList tipos = cursor.tiposDeclarados();
+        QList<FormatoColunaXlsx> formatos;
+        for (qsizetype c = 0; c < colunas.size(); ++c) {
+            const QString tipo = tipos.value(c).trimmed().toUpper();
+            formatos.append({numericas.value(c),
+                             tipo.isEmpty() || tipo.contains(QLatin1StringView("DATE")) ||
+                                 tipo.contains(QLatin1StringView("TIMESTAMP"))});
+        }
         if (colunas.size() > kMaxColunasXlsx) {
             if (erroOut) {
                 *erroOut = QStringLiteral("Tabela excede o limite de %1 colunas do Excel.")
@@ -447,7 +479,7 @@ namespace mdb2sql {
 
         if (token.cancelado()) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Exportacao cancelada.");
+                *erroOut = kExportacaoCancelada.toString();
             }
             return false;
         }
@@ -480,7 +512,7 @@ namespace mdb2sql {
             while (temPendente && linhasNaAba < kMaxLinhasDadosXlsx) {
                 if ((linhasNaAba & 0xFF) == 0 && token.cancelado()) {
                     if (erroOut) {
-                        *erroOut = QStringLiteral("Exportacao cancelada.");
+                        *erroOut = kExportacaoCancelada.toString();
                     }
                     return false;
                 }
@@ -489,8 +521,11 @@ namespace mdb2sql {
                 corpoLinhas.append(QByteArray::number(rowExcel));
                 corpoLinhas.append(R"xml(">)xml");
                 for (qsizetype c = 0; c < colunas.size(); ++c) {
-                    anexarCelulaXlsx(corpoLinhas, static_cast<int>(c), rowExcel,
-                                     cursor.valor(static_cast<int>(c)), larguras[c]);
+                    if (!anexarCelulaXlsx(corpoLinhas, static_cast<int>(c), rowExcel,
+                                          cursor.valor(static_cast<int>(c)), formatos.at(c),
+                                          larguras[c])) {
+                        ++celulasCortadas_;
+                    }
                 }
                 corpoLinhas.append("</row>");
                 ++linhasNaAba;
@@ -592,7 +627,7 @@ namespace mdb2sql {
     bool EscritorXlsx::finalizar(QString* erroOut) {
         if (!aberto_) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Arquivo XLSX nao esta aberto.");
+                *erroOut = QStringLiteral("Arquivo XLSX não está aberto.");
             }
             return false;
         }
@@ -666,7 +701,7 @@ namespace mdb2sql {
         if (cdInicio > (std::numeric_limits<uint32_t>::max)() ||
             entradasZip_.size() > (std::numeric_limits<uint16_t>::max)()) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Diretorio central XLSX excede o limite ZIP32.");
+                *erroOut = QStringLiteral("Diretório central XLSX excede o limite ZIP32.");
             }
             aberto_ = false;
             return false;
@@ -712,6 +747,12 @@ namespace mdb2sql {
         }
         finalizado_ = true;
         aberto_ = false;
+        if (erroOut && celulasCortadas_ > 0) {
+            *erroOut = QStringLiteral("%1 texto(s) cortado(s) em %2 caracteres, o limite de uma "
+                                      "c\u00E9lula do Excel")
+                           .arg(celulasCortadas_)
+                           .arg(kMaxUnidadesCelulaXlsx);
+        }
         return true;
     }
 

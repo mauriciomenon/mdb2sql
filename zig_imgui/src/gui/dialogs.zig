@@ -252,7 +252,7 @@ pub fn drawProgress(app: *App) void {
     }
     defer widgets.endDialog();
     if (capture_on) geo.geoBegin();
-    // a foto e "<passo>_<este nome>_<idioma>": o Salvar com outro nome, senao sobrescreve a da pesquisa (cubic, PR 35)
+    // a foto e "<passo>_<este nome>_<idioma>": o Salvar com outro nome, senao sobrescreve a da pesquisa (PR 35)
     defer if (capture_on) geo.geoEnd(if (kind == .terms) "progress" else "save_progress");
     if (!running) return ig.igCloseCurrentPopup();
     const done = app.slot.progress.done.load(.monotonic);
@@ -356,7 +356,7 @@ pub fn progressText(app: *const App, buf: []u8, kind: dbm.screen.ProgressWindow)
 }
 
 // O texto mais largo que o trabalho pode mostrar (dono 17/12, como Go, Rust e Python): na pesquisa, a tabela de nome mais
-// largo do arquivo e o total de tabelas do arquivo no lugar da contagem, tambem com Tabela atual (pi e omp 17/12: era so
+// largo do arquivo e o total de tabelas do arquivo no lugar da contagem, tambem com Tabela atual (17/12: era so
 // a pesquisada, e a caixa saia mais estreita que nas outras 3); exportar e salvar tem um texto so
 fn widestProgress(app: *const App, buf: []u8, kind: dbm.screen.ProgressWindow) []const u8 {
     if (kind != .terms) return progressText(app, buf, kind);
@@ -463,7 +463,7 @@ pub fn drawAbout(app: *App) void {
     focusOnAppear(); // Fechar: o padrao, com o foco visivel (ZI-A7)
 }
 
-// "Como a pesquisa compara" (dono 16/12, pedido 102), o ? da linha do rotulo da Pesquisa Avancada: a dica dos modos, os
+// "Como a pesquisa compara" (dono 16/12, pedido 102), o ? da linha do Exato | Contem da Pesquisa Avancada: a dica dos modos, os
 // exemplos da caixa vazia numa tabela (Modo | Termo | Acha | Nao acha, os titulos no tom da dica) e as regras, com a
 // caixa, as margens e o Fechar do padrao (o foco nele: Enter; Esc e o x tambem fecham). O texto quebra na largura da
 // pergunta de sair (exit_text_w), como o do Python
@@ -594,7 +594,7 @@ pub fn drawExit(app: *App) void {
         if (want and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
         var open = true;
         // dono 13/12: a caixa das perguntas com 580 px (o texto quebra em 538) nas 4, a altura pelo conteudo (0); numa
-        // janela estreita, 16 px de folga de cada lado (como a pergunta de exportar; cubic 4906793605 no Tauri)
+        // janela estreita, 16 px de folga de cada lado (como a pergunta de exportar; no Tauri)
         const box_w = @min(px(exit_box_w), ig.igGetMainViewport().*.Size.x - 2 * px(16));
         ig.igSetNextWindowSize(.{ .x = box_w, .y = 0 }, ig.ImGuiCond_Always);
         // dono 16/12 16h30: com a faixa de titulo, como toda caixa (o "sem faixa" das 15h saiu); a do Access nao salvo

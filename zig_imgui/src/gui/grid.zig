@@ -190,7 +190,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     const bar_h: f32 = grid_bar_h;
     const strip: f32 = if (shim_table_scrolls_x(table_id)) 0 else bar_h; // sem barra no quadro anterior
     // embaixo fica ao menos o ItemSpacing.y que o EndTable soma: sem ele, com bottom 0 (Schema, SQL, Pesquisa Avancada)
-    // a grade passava 6 px da area e abria uma barra de rolagem por fora (item 7, agy 07/12)
+    // a grade passava 6 px da area e abria uma barra de rolagem por fora (item 7, 07/12)
     const below = @max(bottom, ig.igGetStyle().*.ItemSpacing.y);
     const height = -(below + strip); // negativa: a area que resta menos isto
     // a base da grade (branca no claro) ate embaixo, nao so atras das linhas: o fundo da area que rola

@@ -11,8 +11,6 @@ namespace mdb2sql {
 
     namespace {
 
-        constexpr double toleranciaNum = 1e-9;
-
         bool tentarDouble(const QString& s, double& out) {
             bool ok = false;
             const double v = QLocale::c().toDouble(s, &ok);
@@ -24,12 +22,9 @@ namespace mdb2sql {
         }
 
         void adicionarUnico(QList<double>& lista, double valor) {
-            for (const double existente : lista) {
-                if (std::abs(existente - valor) <= toleranciaNum) {
-                    return;
-                }
+            if (!lista.contains(valor)) {
+                lista.append(valor);
             }
-            lista.append(valor);
         }
 
         bool ehGrupoMilhar(const QStringList& partes) {
@@ -71,19 +66,6 @@ namespace mdb2sql {
         }
 
     } // namespace
-
-    QString normalizarTexto(const QString& texto) {
-        const QString decomp = texto.normalized(QString::NormalizationForm_D);
-        QString out;
-        out.reserve(decomp.size());
-        for (const QChar ch : decomp) {
-            if (ch.category() != QChar::Mark_NonSpacing &&
-                ch.category() != QChar::Mark_SpacingCombining) {
-                out.append(ch.toLower());
-            }
-        }
-        return out;
-    }
 
     QList<double> interpretarNumero(const QString& texto) {
         QList<double> leituras;
@@ -257,12 +239,9 @@ namespace mdb2sql {
                         const double valNum = v.toDouble(&okNum);
                         if (okNum && std::isfinite(valNum)) {
                             for (const auto& par : etapa.termosNumericos) {
-                                for (const double alvo : par.second) {
-                                    if (std::abs(valNum - alvo) <= toleranciaNum) {
-                                        etapa.encontrado[par.first] = true;
-                                        linhaCasou = true;
-                                        break;
-                                    }
+                                if (par.second.contains(valNum)) {
+                                    etapa.encontrado[par.first] = true;
+                                    linhaCasou = true;
                                 }
                             }
                         }
@@ -289,7 +268,70 @@ namespace mdb2sql {
             return linhaCasou;
         }
 
+        bool linhaPassaEmTodas(const QVariantList& valores, const QList<bool>& colNumerica,
+                               QList<EtapaCompilada>& etapas) {
+            return std::all_of(etapas.begin(), etapas.end(), [&](EtapaCompilada& etapa) {
+                return avaliarLinhaNaEtapa(valores, colNumerica, etapa);
+            });
+        }
+
+        QVariantList lerLinha(const ICursorDados& cursor, int nCols) {
+            QVariantList valores;
+            valores.reserve(nCols);
+            for (int c = 0; c < nCols; ++c) {
+                valores.append(cursor.valor(c));
+            }
+            return valores;
+        }
+
+        class CursorTermos final : public ICursorDados {
+        public:
+            CursorTermos(std::unique_ptr<ICursorDados> origem, QList<EtapaCompilada> etapas)
+                : origem_(std::move(origem)),
+                  etapas_(std::move(etapas)),
+                  numericas_(origem_->colunasNumericas()) {}
+
+            QStringList colunas() const override { return origem_->colunas(); }
+            QList<bool> colunasNumericas() const override { return numericas_; }
+            QStringList tiposDeclarados() const override { return origem_->tiposDeclarados(); }
+            QString erro() const override { return origem_->erro(); }
+            QVariant valor(int indiceColuna) const override { return linha_.value(indiceColuna); }
+
+            bool proximo() override {
+                while (origem_->proximo()) {
+                    linha_ = lerLinha(*origem_, static_cast<int>(numericas_.size()));
+                    if (linhaPassaEmTodas(linha_, numericas_, etapas_)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+        private:
+            std::unique_ptr<ICursorDados> origem_;
+            QList<EtapaCompilada> etapas_;
+            QList<bool> numericas_;
+            QVariantList linha_;
+        };
+
     } // namespace
+
+    std::unique_ptr<ICursorDados> abrirCursorTermos(IMotorBanco& motor,
+                                                    const QList<EtapaPesquisaTermos>& etapas,
+                                                    const QString& tabela) {
+        QList<EtapaCompilada> compiladas;
+        for (const EtapaPesquisaTermos& etapa : etapas) {
+            EtapaCompilada comp = compilarEtapa(etapa);
+            if (!comp.lista.termosOriginais.isEmpty()) { // the same steps the search itself runs
+                compiladas.append(std::move(comp));
+            }
+        }
+        auto origem = motor.abrirCursorVarredura(tabela, nullptr);
+        if (!origem) {
+            return nullptr;
+        }
+        return std::make_unique<CursorTermos>(std::move(origem), std::move(compiladas));
+    }
 
     ResultadoPesquisaTermos pesquisarEtapasTermos(IMotorBanco& catalogo,
                                                   const QList<EtapaPesquisaTermos>& etapas,
@@ -362,6 +404,7 @@ namespace mdb2sql {
             hitTabela.pagina.tabela = nomeTabela;
             hitTabela.pagina.colunas = nomesCol;
             hitTabela.pagina.ehNumerica = colNumerica;
+            hitTabela.pagina.tipos = cursor->tiposDeclarados();
 
             qint64 lidas = 0;
             while (cursor->proximo()) {
@@ -371,21 +414,8 @@ namespace mdb2sql {
                 }
                 ++lidas;
 
-                QVariantList valores;
-                valores.reserve(nCols);
-                for (int c = 0; c < nCols; ++c) {
-                    valores.append(cursor->valor(c));
-                }
-
-                bool sobreviveu = true;
-                for (EtapaCompilada& etapa : compiladas) {
-                    if (!avaliarLinhaNaEtapa(valores, colNumerica, etapa)) {
-                        sobreviveu = false;
-                        break;
-                    }
-                }
-
-                if (sobreviveu) {
+                QVariantList valores = lerLinha(*cursor, nCols);
+                if (linhaPassaEmTodas(valores, colNumerica, compiladas)) {
                     ++hitTabela.linhasEncontradas;
                     if (static_cast<int>(hitTabela.pagina.linhas.size()) < limitePorTabela) {
                         hitTabela.chavesEncontradas.insert(lidas);
@@ -438,6 +468,7 @@ namespace mdb2sql {
         out.tabela = pagina.tabela;
         out.colunas = pagina.colunas;
         out.ehNumerica = pagina.ehNumerica;
+        out.tipos = pagina.tipos;
         for (qsizetype r = 0; r < pagina.linhas.size(); ++r) {
             const qint64 chave = (r < pagina.chavesLinhas.size())
                                      ? pagina.chavesLinhas.at(r)

@@ -233,14 +233,14 @@ export class AppState {
   termsWaiting = $state(''); // a tabela escolhida cujas linhas passaram de 1 s: "Carregando {tabela}" e a barra
   canRunTerms = $derived(!this.busy && !!this.openedPath && this.termList.terms.length > 0 && (this.termsScope === 'all' || !!this.selectedTable));
 
-  // status = [chave, valores] da ultima acao; error = { err, context } do ultimo erro (null depois de uma acao ok).
+  // status = [chave, valores] da ultima acao; error = { err, context } ou { key, values } do ultimo erro (null depois de uma acao ok).
   // Tudo guardado como chave: troca de idioma traduz de novo a barra de status e o log
   status = $state.raw(['status.noDatabase', {}]);
   error = $state.raw(null);
   errorLine = (err, context) => (context ? `${this.t(context)}: ` : '') + describe(this.t, err);
   // barra de status: erro do motor em uma linha (statusLine); o texto inteiro fica no log
   statusText = $derived(this.t(...this.status));
-  errorText = $derived(this.error ? this.errorLine(this.error.err, this.error.context) : '');
+  errorText = $derived(this.error ? this.entryText(this.error) : '');
   // menu de clique direito: { x, y } da barra de status (Copiar) ou { x, y, table } da lista de tabelas (favoritar)
   contextMenu = $state.raw(null);
   // log da sessao: { time, level: 'error' | 'warning' | 'info', key, values } | { ..., err, context } | { ..., render }

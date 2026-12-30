@@ -44,11 +44,21 @@ MDB2SQL_BUILD_TIME=$(date +%Y-%m-%dT%H:%M)  # ao lado do nome no Sobre (dono 15/
 export MDB2SQL_COMMIT MDB2SQL_BUILD_TIME
 echo "Source: $source_id  versao $version  commit $MDB2SQL_COMMIT ($MDB2SQL_BUILD_TIME)"
 
-# no maximo 4 nucleos em todo build e teste (cargo e o C++ do DuckDB pelo jobserver do cargo), como no Windows
-export CARGO_BUILD_JOBS=4
+# no maximo 4 nucleos em todo build e teste (cargo e o C++ do DuckDB pelo jobserver do cargo), como no Windows; com
+# menos de 6 GiB de RAM (o WSL2 daqui tem 4), 1: o DuckDB em 4 processos enchia a memoria e travava a VM. Quem chama
+# pode dar outro numero em CARGO_BUILD_JOBS
+min_ram_kib=$((6 * 1024 * 1024))
+ram_kib=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
+jobs=4
+[[ "${ram_kib:-0}" -ge "$min_ram_kib" ]] || jobs=1
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$jobs}"
+echo "Compilacao em $CARGO_BUILD_JOBS processo(s), RAM $((${ram_kib:-0} / 1024)) MiB"
 if [ -z "${MDB2SQL_NO_SCCACHE:-}" ] && command -v sccache >/dev/null 2>&1; then
     RUSTC_WRAPPER="$(command -v sccache)"
     export RUSTC_WRAPPER
+    export CARGO_INCREMENTAL=0 # o sccache recusa compilacao incremental
+    # o WSL divide as portas com o Windows: na 4226 (a padrao) o servidor daqui respondia ao sccache de la, e o build caia
+    export SCCACHE_SERVER_PORT="${SCCACHE_SERVER_PORT:-4227}"
 fi
 
 # --- ferramentas fixas em .tools/ (como no Windows) ---------------------------------------------------------

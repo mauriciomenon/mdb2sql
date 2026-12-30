@@ -9,6 +9,7 @@ from typing import Any
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt, pyqtSignal
 
 from backend.db_manager import INT64_MAX, MARK_KEY, fold  # fold: tambem a Pesquisa Avancada (backend.terms)
+from shared.tsv import value_text
 
 # !T: Role read by QSortFilterProxyModel so numbers sort as numbers, not as text
 SORT_ROLE = Qt.ItemDataRole.UserRole
@@ -26,7 +27,7 @@ def is_number(value: Any) -> bool:
 
 
 def display_text(value: Any) -> str:
-    return "" if is_missing(value) else str(value)
+    return "" if is_missing(value) else value_text(value)
 
 
 def grid_text(value: Any, null_text: str = "") -> str:
@@ -36,7 +37,7 @@ def grid_text(value: Any, null_text: str = "") -> str:
     """
     if isinstance(value, float) and value.is_integer() and abs(value) < 1e16:
         return str(int(value))
-    return null_text if is_missing(value) else str(value)
+    return null_text if is_missing(value) else value_text(value)
 
 
 def sort_key(value: Any) -> int | float | str | None:

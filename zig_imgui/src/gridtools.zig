@@ -81,7 +81,7 @@ pub fn tablesListWidth(needed: f32, win_w: f32) f32 {
     return @round(std.math.clamp(needed, tables_list_min, @max(tables_list_min, win_w * tables_list_max)));
 }
 
-// numa janela estreita a metade nunca fica abaixo de tables_list_min (a largura com que o arquivo abre; cubic 14/12, as 4)
+// numa janela estreita a metade nunca fica abaixo de tables_list_min (a largura com que o arquivo abre; 14/12, as 4)
 pub fn tablesDragWidth(w: f32, win_w: f32) f32 {
     return @round(std.math.clamp(w, tables_drag_min, @max(tables_list_min, win_w * tables_drag_max)));
 }
@@ -203,7 +203,7 @@ pub fn tableOrder(gpa: Allocator, out: *std.ArrayList(usize), scratch: *std.Arra
     }
 }
 
-// A ordem das favoritas nas 4 (cubic 14/12): o nome em minusculas, comparado codigo a codigo, como o toLowerCase do Go
+// A ordem das favoritas nas 4 (14/12): o nome em minusculas, comparado codigo a codigo, como o toLowerCase do Go
 // e do Rust e o lower do Python. Aqui: o ASCII e as maiusculas Latin-1 (UTF-8 C3 80..C3 9E, menos o C3 97 do sinal de
 // vezes); o C3 so comeca um caractere, nunca vem no meio de outro.
 // shortcut: maiusculas fora do ASCII e do Latin-1 (grego, cirilico) nao viram minusculas; tabelas usam ASCII e Latin-1
@@ -238,7 +238,7 @@ test "table list order (item 34): favorites first and alphabetical, the filter a
     // sem favoritas: a ordem do arquivo
     try tableOrder(std.testing.allocator, &order, &scratch, &names, &.{}, "");
     try std.testing.expectEqualSlices(usize, &.{ 0, 1, 2, 3, 4 }, order.items);
-    // a maiuscula com acento vira minuscula, como nas outras 3: "ác" depois de "áb" (era antes: so o ASCII; cubic 14/12)
+    // a maiuscula com acento vira minuscula, como nas outras 3: "ác" depois de "áb" (era antes: so o ASCII; 14/12)
     const accented = [_][]const u8{ "Ác", "áb", "b" };
     try tableOrder(std.testing.allocator, &order, &scratch, &accented, &accented, "");
     try std.testing.expectEqualSlices(usize, &.{ 2, 1, 0 }, order.items);
@@ -313,7 +313,7 @@ pub fn freeKept(gpa: Allocator, kept: *std.ArrayList(query.Criterion)) void {
 }
 
 // Corta em ate `max` bytes sem partir um caractere UTF-8
-fn cutUtf8(s: []const u8, max: usize) []const u8 {
+pub fn cutUtf8(s: []const u8, max: usize) []const u8 {
     var end = @min(s.len, max);
     while (end > 0 and end < s.len and (s[end] & 0xC0) == 0x80) end -= 1;
     return s[0..end];
@@ -521,7 +521,7 @@ test "F5: the kept filters own their column names and come back on the columns o
     addFilter(gpa, &kept, old_cols[0], try gpa.dupe(u8, "x"));
     addFilter(gpa, &kept, old_cols[1], null);
     ownColumns(gpa, &kept);
-    for (old_cols) |c| { // o schema do arquivo fechado some (cubic 1.5.1: os filtros apontavam para ele)
+    for (old_cols) |c| { // o schema do arquivo fechado some (1.5.1: os filtros apontavam para ele)
         @memset(c, 'z');
         gpa.free(c);
     }

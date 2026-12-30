@@ -9,8 +9,8 @@ import pytest
 from backend.db_manager import MARK_KEY, DBManager
 from backend.export import Cancelled, csv_names, export_csv_folder, export_sheets
 from backend.terms import (
-    _hits_cte, active_terms, hits_query, not_found, number_readings, parse_terms, report_sheets, search_steps,
-    search_terms, surviving_marks, table_hits, term_lines,
+    _pipeline_cte, active_terms, not_found, number_readings, parse_terms, report_sheets, search_steps, search_terms,
+    surviving_marks, table_hits, term_lines,
 )
 
 
@@ -82,15 +82,18 @@ def test_box_lines_are_split_like_the_other_three() -> None:
 
 def test_contains_lists_the_cells_only_with_the_empty_term() -> None:
     # revisao 30/11: como Go e Tauri, Contem so monta a lista das celulas quando ha o termo vazio
-    assert "list_contains" not in _hits_cte("t", ["a", "b"], True)
-    assert "list_contains" in _hits_cte("t", ["a", "b"], True, empty=True)
-    assert "list_contains" not in hits_query("t", ["a"], ["x"], True)[0]
-    assert "list_contains" in hits_query("t", ["a"], ["x", ""], True)[0]
+    def sql(columns, terms) -> str:
+        return _pipeline_cte("t", columns, [{"terms": terms, "contains": True}], [])[0]
+
+    assert "list_contains" not in sql(["a", "b"], ["x"])
+    assert "list_contains" in sql(["a", "b"], [""])
+    assert "list_contains" not in sql(["a"], ["x"])
+    assert "list_contains" in sql(["a"], ["x", ""])
 
 
 @pytest.mark.parametrize("contains", [False, True])
 def test_a_lone_accent_line_is_not_the_blank_line_repeated(tmp_path: Path, contains: bool) -> None:
-    # robos do PR 35 (C, as 4): a linha so com um acento solto (U+0301) e a linha em branco tinham a mesma chave (o fold
+    # PR 35 (C, as 4): a linha so com um acento solto (U+0301) e a linha em branco tinham a mesma chave (o fold
     # das duas e ""): a em branco saia como repetida e o termo vazio nao achava as celulas vazias; e a quebra do fim: so a
     # ultima sai, como Go e Rust (o $ do re.sub tirava as duas e a linha em branco sumia)
     assert term_lines("a\n\n") == ["a", ""]
@@ -339,4 +342,8 @@ def test_table_hits_and_report_sheets_with_marked_keys(points: DBManager, tmp_pa
                             tables, _noop)
     kept = surviving_marks(points, narrowed, {"pts": {chosen_key, key_238}, "other": {999}})
     assert kept == {"pts": {key_238}}
+    cancel = threading.Event()
+    cancel.set()
+    with pytest.raises(Cancelled):  # o Cancelar clicado enquanto as marcas sao conferidas
+        surviving_marks(points, narrowed, {"pts": {key_238}}, cancel)
 

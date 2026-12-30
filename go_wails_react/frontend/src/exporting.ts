@@ -22,7 +22,7 @@ export function useExporting(app: WithTable) {
       return saved;
     } catch (err) {
       // "Export cancelled: ... not written" (a warning) or "Export failed: ...", as Python
-      if (jobCancelled.current) warn(t('export.cancelled', what));
+      if (jobCancelled.current) (jobCancelled.current === 'error' ? setError : warn)(t('export.cancelled', what));
       else failAs('export.failed', err);
       return '';
     } finally {

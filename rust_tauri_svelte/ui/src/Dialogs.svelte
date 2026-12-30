@@ -26,7 +26,7 @@
   // mais longo do arquivo, o total no lugar do numero) fica invisivel na celula do texto (.progress-text)
   // o nome mais largo em pixels (widestText, grid.js), medido uma vez por arquivo
   const longest = $derived(widestText(tables));
-  // a exportacao para .xlsx mostra tambem "Salvando o arquivo .xlsx" no lugar do nome (cubic no PR 36)
+  // a exportacao para .xlsx mostra tambem "Salvando o arquivo .xlsx" no lugar do nome (PR 36)
   const longestExport = $derived(widestText([...tables, t('progress.saving')]));
   function progressText(p, item, done) {
     if (p.terms) return t('terms.progress', { done: fmt(done), total: fmt(p.total), item });
@@ -98,7 +98,7 @@
        escolhem nada (Voltar, Cancelar) -->
   <dialog
     bind:this={askDialog}
-    class={['ask', question?.exit && 'exit']}
+    class={['ask', question?.exit && 'exit', question?.wide && 'wide']}
     aria-labelledby="ask-title"
     oncancel={(e) => {
       e.preventDefault();
@@ -276,7 +276,7 @@
     {/if}
   </dialog>
 
-  <!-- dono 16/12 (pedido 102): "Como a pesquisa compara", o ? da linha do rotulo da Pesquisa Avancada: a dica dos modos,
+  <!-- dono 16/12 (pedido 102): "Como a pesquisa compara", o ? da linha do Exato | Contem da Pesquisa Avancada: a dica dos modos,
        os 6 exemplos da caixa vazia numa tabela (Modo | Termo | Acha | Nao acha) e as regras; Fechar (o foco: Enter), o X e
        o Esc fecham -->
   <dialog bind:this={howDialog} class="how" aria-labelledby="how-title">
@@ -657,6 +657,13 @@
      da linha */
   dialog.ask.exit p {
     max-width: 538px;
+  }
+
+  /* inteiros que nao cabem no SQLite (dono 28/12): as linhas do texto como vieram; o maior valor de 128 bits e o limite
+     (471 px) cabem numa linha, nos mesmos 538 px */
+  dialog.ask.wide p {
+    max-width: 538px;
+    white-space: pre-line;
   }
 
   dialog.ask .actions {

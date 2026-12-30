@@ -66,6 +66,6 @@ def test_every_template_runs_whatever_the_type_of_the_column(tmp_path: Path, ope
             _names, rows, _more = manager.execute_query(sql_templates(table, "Nº do item", tr)[4][1])
             assert rows == [{"Nº do item": 1, "total": 2}]
             # Exportar > Esquema da tabela com aspa no nome (falhava como o PRAGMA)
-            assert len(manager.fetch_rows(*export.table_schema_query(table))) == 2
+            assert len(manager.fetch_rows(*export.schema_export_query(manager, [table], by_table=False))) == 2
     finally:
         manager.close()

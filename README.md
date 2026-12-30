@@ -26,14 +26,14 @@ Setup guides: docs\SetupWindows11.md, docs\SetupDebian.md. Details: README-BUILD
 
 | Folder | Language | Technology | Version | Products | Build (Windows 11 amd64 / Debian amd64 from WSL) |
 | --- | --- | --- | --- | --- | --- |
-| [python_pyqt6](python_pyqt6/README.md) | Python 3.12 | PyQt6 6.12, DuckDB 2.0, pyodbc + mdbtools 1.0.1, XlsxWriter, PyInstaller, NSIS | 1.5.8 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `python_pyqt6\build_w11_amd64.ps1` / `python_pyqt6\build_debian_amd64_wsl.ps1` |
-| [go_wails_react](go_wails_react/README.md) | Go 1.26 + TypeScript | Wails 2.13, React 18, duckdb-go (DuckDB 2.0), excelize, ODBC + mdbtools 1.0.1 | 1.5.8 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `go_wails_react\build_w11_amd64.ps1` / `go_wails_react\build_debian_amd64_wsl.ps1` |
-| [rust_tauri_svelte](rust_tauri_svelte/README.md) | Rust 1.99 + JavaScript | Tauri 2.12, Svelte 5, duckdb crate (DuckDB 2.0), rusqlite, odbc-api, rust_xlsxwriter, mdbtools 1.0.1 | 1.5.8 | Windows: single exe, zip, NSIS and MSI installers; Debian: .deb, .zip | `rust_tauri_svelte\build_w11_amd64.ps1` / `rust_tauri_svelte\build_debian_amd64_wsl.ps1` |
-| [zig_imgui](zig_imgui/README.md) | Zig 0.17 | Dear ImGui 1.93, GLFW 3.4, libduckdb 2.0, ODBC (Windows) + mdbtools 1.0.1 | 1.5.8 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `zig_imgui\build_w11_amd64.ps1` / `zig_imgui\build_debian_amd64_wsl.ps1` |
-| [cpp_qt6](cpp_qt6/README.md) | C++20 | Qt 6 (Widgets/Fusion), DuckDB C API (DLL/.so), ODBC (Windows) + mdbtools 1.0.1 | 0.3.2 | Windows: exe, installer, zip; Debian: .deb, .zip; Arch: .pkg.tar.zst, .zip; FreeBSD: .pkg, .zip | `cpp_qt6\scripts\build-windows.ps1` / `cpp_qt6/scripts/build_debian.sh` / `cpp_qt6/scripts/build_arch.sh` / `cpp_qt6/scripts/build_freebsd.sh` |
+| [python_pyqt6](python_pyqt6/README.md) | Python 3.12 | PyQt6 6.12, DuckDB 2.0, pyodbc + mdbtools 1.0.1, XlsxWriter, PyInstaller, NSIS | 1.5.10 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `python_pyqt6\build_w11_amd64.ps1` / `python_pyqt6\build_debian_amd64_wsl.ps1` |
+| [go_wails_react](go_wails_react/README.md) | Go 1.26 + TypeScript | Wails 2.13, React 18, duckdb-go (DuckDB 2.0), excelize, ODBC + mdbtools 1.0.1 | 1.5.10 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `go_wails_react\build_w11_amd64.ps1` / `go_wails_react\build_debian_amd64_wsl.ps1` |
+| [rust_tauri_svelte](rust_tauri_svelte/README.md) | Rust 1.99 + JavaScript | Tauri 2.12, Svelte 5, duckdb crate (DuckDB 2.0), rusqlite, odbc-api, rust_xlsxwriter, mdbtools 1.0.1 | 1.5.10 | Windows: single exe, zip, NSIS and MSI installers; Debian: .deb, .zip | `rust_tauri_svelte\build_w11_amd64.ps1` / `rust_tauri_svelte\build_debian_amd64_wsl.ps1` |
+| [zig_imgui](zig_imgui/README.md) | Zig 0.17 | Dear ImGui 1.93, GLFW 3.4, libduckdb 2.0, ODBC (Windows) + mdbtools 1.0.1 | 1.5.10 | Windows: single exe, zip, NSIS installer; Debian: .deb, .zip | `zig_imgui\build_w11_amd64.ps1` / `zig_imgui\build_debian_amd64_wsl.ps1` |
+| [cpp_qt6](cpp_qt6/README.md) | C++20 | Qt 6 (Widgets/Fusion), DuckDB C API (DLL/.so), ODBC (Windows) + mdbtools 1.0.1 | 0.3.4 | Windows: exe, installer, zip; Debian: .deb, .zip; Arch: .pkg.tar.zst, .zip; FreeBSD: .pkg, .zip | `cpp_qt6\scripts\package_w11.ps1` / `cpp_qt6\build_debian_amd64_wsl.ps1` / `cpp_qt6/scripts/build_arch.sh` / `cpp_qt6/scripts/build_freebsd.sh` |
 
-Version 1.5.8 across the four stacks (`cpp_qt6` at 0.3.2; full history in each stack's `CHANGELOG.md`, earlier notes in
-[RELEASE-NOTES-v1.3.0.md](RELEASE-NOTES-v1.3.0.md)). The 1.5.8 releases carry Windows 11 amd64 and Debian 13 amd64
+Version 1.5.10 across the four stacks (`cpp_qt6` at 0.3.4; full history in each stack's `CHANGELOG.md`, earlier notes in
+[RELEASE-NOTES-v1.3.0.md](RELEASE-NOTES-v1.3.0.md)). The 1.5.10 releases carry Windows 11 amd64 and Debian 13 amd64
 packages (`.deb` and `.zip`).
 
 Run each build with `pwsh -NoProfile -File <script>`. Every build cleans, downloads its pinned tools into
@@ -44,9 +44,7 @@ Details: [README-BUILD.txt](README-BUILD.txt) and the README-BUILD.txt of each f
 ## Other folders
 
 - `docs/` - machine setup guides: [SetupWindows11.md](docs/SetupWindows11.md) (short, per stack),
-  [SetupWindows.md](docs/SetupWindows.md) (full Windows 11 install), [SetupDebian.md](docs/SetupDebian.md); the
-  Advanced Search internals of the four versions, [TECNICO_PESQUISA_AVANCADA.md](docs/TECNICO_PESQUISA_AVANCADA.md);
-  the test removals the owner approved, [approved-test-removals.md](docs/development/approved-test-removals.md).
+  [SetupWindows.md](docs/SetupWindows.md) (full Windows 11 install), [SetupDebian.md](docs/SetupDebian.md).
 - `scripts/` - Bash + mdbtools + DuckDB CLI converters from `.accdb` to `.duckdb`:
   `convert_latest_mdb.sh [folder]` converts the newest `.accdb` of the folder (default `data/importacao/`)
   to `data/<name>.duckdb`; `convert_sample_tables.sh [folder]` converts three sample tables to

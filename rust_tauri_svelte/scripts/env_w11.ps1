@@ -21,7 +21,10 @@ if ($env:MDB2SQL_NO_SCCACHE) {
     Remove-Item Env:RUSTC_WRAPPER -ErrorAction Ignore
 } else {
     $sccache = Get-Command sccache -ErrorAction Ignore
-    if ($sccache) { $env:RUSTC_WRAPPER = $sccache.Source }
+    if ($sccache) {
+        $env:RUSTC_WRAPPER = $sccache.Source
+        $env:CARGO_INCREMENTAL = '0' # o sccache recusa compilacao incremental
+    }
 }
 if ($env:MDB2SQL_NO_LLD) {
     Remove-Item Env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER -ErrorAction Ignore

@@ -94,7 +94,7 @@ export const TABLES_ROWS_SAMPLE = '0.000.000'; // a coluna Linhas guarda uma con
 export const TABLES_LIST_PAD = 4 * 10 + 1 + 2 + 12;
 export const tablesListWidth = (needed, win) =>
   Math.round(Math.min(Math.max(TABLES_LIST_MIN, needed), Math.max(TABLES_LIST_MIN, win * TABLES_LIST_MAX)));
-// numa janela estreita a metade nunca fica abaixo de TABLES_LIST_MIN (a largura com que o arquivo abre; cubic 14/12, as 4)
+// numa janela estreita a metade nunca fica abaixo de TABLES_LIST_MIN (a largura com que o arquivo abre; 14/12, as 4)
 export const tablesDragWidth = (w, win) =>
   Math.round(Math.min(Math.max(TABLES_DRAG_MIN, w), Math.max(TABLES_LIST_MIN, win * TABLES_DRAG_MAX)));
 
@@ -189,10 +189,10 @@ export const TERM_EXAMPLES = {
 };
 export const cellsText = (t, cells) => cells.map((c) => (typeof c === 'string' ? c : t('terms.textCell', { cell: c.text }))).join(', ');
 
-// o texto mais largo em pixels na letra da pagina (cubic no PR 36: em letras, um nome mais curto de letras largas ainda
+// o texto mais largo em pixels na letra da pagina (PR 36: em letras, um nome mais curto de letras largas ainda
 // alargava a caixa de andamento); o jsdom mede todo texto com 0 px, entao ali decidem as letras (como o Go, logic.ts)
 export function widestText(texts) {
-  // um span escondido por texto, todos de uma vez e lidos depois: um layout para a lista, nao um por tabela (cubic no PR 36)
+  // um span escondido por texto, todos de uma vez e lidos depois: um layout para a lista, nao um por tabela (PR 36)
   const box = document.createElement('div');
   box.style.cssText = 'position: absolute; visibility: hidden; white-space: pre';
   box.append(...texts.map((s) => Object.assign(document.createElement('span'), { textContent: s })));
@@ -209,7 +209,7 @@ export function widestText(texts) {
 // NIVEL BASICO: Tabelas favoritas (so na memoria, pelo nome): a lista mostra as favoritas primeiro, em ordem alfabetica,
 // e depois as outras na ordem de sempre. `names` ja vem filtrada; favorita que nao esta nela nao aparece
 // as favoritas na ordem do nome sem maiusculas, comparado codigo a codigo (1.5.3: o localeCompare punha "_" e acentos
-// na ordem do idioma); o Go igual a este, o Python com lower e o Zig com as maiusculas ASCII e Latin-1 (cubic 14/12)
+// na ordem do idioma); o Go igual a este, o Python com lower e o Zig com as maiusculas ASCII e Latin-1 (14/12)
 const byFoldedName = (a, b) => {
   const [x, y] = [a.toLowerCase(), b.toLowerCase()];
   return x < y ? -1 : x > y ? 1 : 0;

@@ -8,6 +8,9 @@ import (
 	"database/sql/driver"
 	"math"
 	"math/big"
+	"os"
+	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/duckdb/duckdb-go/v2"
@@ -169,5 +172,44 @@ func TestDecimalAppenderNarrowOverflow(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected error appending >int64 into DECIMAL(10,2), got nil")
+	}
+}
+
+// a real Access file: the default Decimal field (18,0) came as float64 and 123456789012345678 was saved as ...680; a wide
+// Decimal keeps its type, as the mdbtools reader and the other stacks give it
+func TestODBCLongWholeDecimalsAreExact(t *testing.T) {
+	skipShort(t)
+	if !odbcInstalled() || !hasAsset(sqliteExtensionAsset) {
+		t.Skip("no Access ODBC driver or no embedded sqlite extension on this machine")
+	}
+	data, err := os.ReadFile(typesMDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "decimals.mdb")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src, err := sql.Open("odbc", "Driver={"+AccessODBCDriver+"};Dbq="+path+";ReadOnly=0;ExtendedAnsiSQL=1;")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"CREATE TABLE [Num] (id LONG, d18 DECIMAL(18,0), d286 DECIMAL(28,6))",
+		"INSERT INTO [Num] VALUES (1, 123456789012345678, 1.5)", "INSERT INTO [Num] VALUES (2, -7, NULL)", "INSERT INTO [Num] (id) VALUES (3)"} {
+		if _, err := src.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	src.Close()
+	t.Setenv("MDB2SQL_ACCESS_READER", "odbc")
+	m := NewDBManager()
+	defer m.Close()
+	if err := m.Connect(path); err != nil {
+		t.Fatal(err)
+	}
+	got := queryText(t, m, `SELECT CAST(d18 AS VARCHAR), CAST(d286 AS VARCHAR), typeof(d286) FROM "Num" ORDER BY id`)
+	want := [][]string{{"123456789012345678", "1.500000", "DECIMAL(28,6)"}, {"-7", "NULL", "DECIMAL(28,6)"}, {"NULL", "NULL", "DECIMAL(28,6)"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }

@@ -75,11 +75,11 @@ QToolButton[segment]:checked, QToolButton[segment]:hover {{ border-color: {contr
 QToolButton[autoRaise="true"] {{ background: transparent; border: none; color: {muted}; padding: 1px {link_pad}px; }}
 QToolButton[cancel="true"] {{ margin-left: {cancel_gap}px; }}
 QToolButton[autoRaise="true"]:hover {{ background: {row_hover}; color: {text}; }}
-QLineEdit, QPlainTextEdit, QTextEdit, QLabel[field="true"] {{ background: {surface}; color: {text}; border: 1px solid {control_border};
+QLineEdit, QPlainTextEdit, QTextEdit {{ background: {surface}; color: {text}; border: 1px solid {control_border};
   border-radius: {radius}px; padding: {field_y}px {field_x}px; selection-background-color: {accent}; selection-color: {accent_text}; }}
 QLineEdit {{ padding: {line_y}px {line_x}px; }} QLineEdit[search="true"] {{ padding: {line_y}px {search_x}px; }} QLabel[hint="true"] {{ color: {hint}; }} QProgressBar[wait="true"] {{ border: none; border-radius: 3px;
   background: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 {wait_edge}, stop: 0.166 {wait_edge}, stop: 0.167 {wait_track}, stop: 0.833 {wait_track}, stop: 0.834 {wait_edge}, stop: 1 {wait_edge}); }}
-QProgressBar[wait="true"]::chunk {{ border-radius: 3px; background: {mark}; }} QLabel[field="true"] {{ qproperty-indent: 0; padding: {field_y}px {button_pad}px; background: transparent; }} /* dono 17/12: so a borda, no fundo da aba */
+QProgressBar[wait="true"]::chunk {{ border-radius: 3px; background: {mark}; }}
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {{ border-color: {mark}; }}
 QTabWidget::pane {{ border: none; border-top: 1px solid {border}; position: absolute; top: -1px; }}
 QTabBar::tab {{ background: transparent; color: {text}; border: none; border-bottom: 2px solid transparent;
@@ -91,10 +91,12 @@ QTreeView, QTableView, QListView {{ background: {list}; alternate-background-col
 /* dono 17/12: a lista e a grade da Pesquisa Avancada numa moldura so, a borda das caixas de texto, e a linha tenue entre elas */
 ResultArea {{ background: {list}; border: 1px solid {control_border}; border-radius: {radius}px; }} ResultArea::handle {{ background: {border}; }}
 ResultArea > QListView, ResultArea > QTableView {{ border: none; border-radius: 0; }}
+/* as tabelas com acerto: a escolhida no destaque da lista de tabelas (o windows11 a pintava com o traco fino, claro) */
+QListView[found="true"]::item {{ height: 27px; padding: 0 7px; }} QListView[found="true"]::item:selected {{ background: {accent}; color: {accent_text}; }}
 QTreeView::item {{ padding: 4px 4px; border-bottom: 1px solid {line}; border-right: 1px solid {line}; }}
 QTableView::item:selected {{ background: {accent}; color: {accent_text}; }}
 QCheckBox::indicator, QRadioButton::indicator, QTableView::indicator, QListView::indicator {{ width: 13px; height: 13px; }} QTableView::item {{ padding: 0 {cell_x}px; }}
-QTabBar {{ background: {bg}; }} QToolBar {{ padding: 0; margin: 0; }}
+QTabBar {{ background: {bg}; }} QToolBar {{ padding: 0; margin: 0; border: none; border-bottom: 1px solid {border}; }}
 /* so a lista Linhas (widgets.RowsCombo desenha a seta): a caixa de outro QComboBox (o QFileDialog do Qt) fica com a dele; sem
    borda de destaque com o mouse, como o select de Go e Rust (revisao 17/12) */
 RowsCombo {{ background: {surface}; color: {text}; border: 1px solid {control_border}; border-radius: {radius}px; padding: 0 {list_pad}px; }}
@@ -103,6 +105,7 @@ RowsCombo::drop-down {{ border: none; width: {list_arrow}px; }} RowsCombo::down-
 QHeaderView::section {{ background: {surface}; color: {text}; border: none; border-right: 1px solid {line};
   border-bottom: 2px solid {border}; padding: 3px {arrow_pad}px 3px {header_x}px; }} QHeaderView::up-arrow, QHeaderView::down-arrow {{
   subcontrol-origin: padding; subcontrol-position: center right; right: 3px; width: 8px; height: 8px; }}
+QTableView#schemaTable {{ margin-top: {area_gap}px; }} /* a grade do Schema a AREA_GAP das abas, como as outras paginas */
 QHeaderView::section:vertical {{ border-bottom: 1px solid {line}; padding: 0 6px; font-size: {font_small}pt; }}
 QTableCornerButton::section {{ background: {surface}; border: none; border-right: 1px solid {line};
   border-bottom: 2px solid {border}; }}
@@ -120,6 +123,7 @@ QScrollBar:horizontal {{ height: 5px; background: transparent; }}
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
 QScrollBar::handle:horizontal {{ background: {scroll}; min-width: 24px; margin: 2px 0 1px 0; }} QScrollBar::handle:horizontal:disabled {{ background: transparent; }}
 QScrollBar:vertical {{ width: 12px; background: transparent; }} QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QScrollBar::handle:vertical {{ background: {scroll}; min-height: 24px; margin: 0 1px 0 9px; }}
 """
 
@@ -143,7 +147,7 @@ def apply(dark: bool) -> None:
     if isinstance(app, QApplication):
         app.setPalette(palette(dark))
         # o Qt corta o titulo arrow_pad antes da linha; a seta do estilo (~7 px) fica a 3 px da linha (o lugar: ARROW_X)
-        app.setStyleSheet(SHEET.format(**COLORS[dark], **FONTS, header_x=HEADER_X, cell_x=CELL_X, arrow_pad=ARROW_X - 8, tight=TIGHT, edge=STATUS_EDGE, side=SIDE,
+        app.setStyleSheet(SHEET.format(**COLORS[dark], **FONTS, header_x=HEADER_X, area_gap=AREA_GAP, cell_x=CELL_X, arrow_pad=ARROW_X - 8, tight=TIGHT, edge=STATUS_EDGE, side=SIDE,
                                        field_y=FIELD_PAD[0], field_x=FIELD_PAD[1], line_y=FIELD_PAD[0] - LINE_MARGIN[0],
                                        line_x=FIELD_PAD[1] - LINE_MARGIN[1], search_x=SEARCH_PAD - LINE_MARGIN[1], radius=RADIUS, button_pad=BUTTON_PAD, tab_gap=TAB_GAP,
                                        list_pad=LIST_PAD, list_arrow=LIST_ARROW, link_pad=LINK_PAD, cancel_gap=CANCEL_GAP))

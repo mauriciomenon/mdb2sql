@@ -88,7 +88,7 @@ const page_h: f32 = 761;
 
 var prefs_size: [2]ig.ImVec2 = @splat(.{ .x = 0, .y = 0 }); // Configuracoes > Preferencias: Geral e Pesquisa Avancada
 
-const State = enum { lang, about, how, prefs_general, prefs_terms, prefs_search, columns, export_scope, replace, exit_unsaved, exit_export, display, progress, save_progress, cancel_open };
+const State = enum { lang, about, how, prefs_general, prefs_terms, prefs_search, columns, export_scope, replace, wide, exit_unsaved, exit_export, display, progress, save_progress, cancel_open };
 const langs = [_]i18n.Lang{ .en, .pt_br, .es };
 const states = std.enums.values(State);
 
@@ -181,6 +181,7 @@ pub fn step(c: *Capture, app: *App) void {
             app.prefs_open = null;
             app.ask_export = null;
             app.ask_replace = null;
+            app.ask_wide = null;
             app.exit_ask = null;
             app.display_warning = null;
             if (st == .export_scope) app.total = c.dlg_total;
@@ -216,6 +217,12 @@ fn open(c: *Capture, app: *App, st: State) void {
         },
         // a pergunta de substituir da exportacao para pasta (o Esc e o Nao: nada e gravado)
         .replace => app.ask_replace = .{ .kind = .all_csv, .count = 287 },
+        // os inteiros que nao cabem no SQLite: os valores mais longos em 7 colunas ("e mais 2 colunas"); o Esc e o Cancelar
+        .wide => {
+            var w: dbm.exporter.Wide = .{};
+            for (0..7) |i| if (i % 2 == 0) w.add("medidores", "serial", 1000, "18446744073709551615") else w.add("medidores", "acumulado", 1, "-170141183460469231731687303715884105728");
+            app.ask_wide = w;
+        },
         .exit_unsaved => app.exit_ask = .unsaved,
         .exit_export => {
             // uma exportacao de verdade (o banco inteiro em Excel, na pasta das capturas) para a pergunta existir

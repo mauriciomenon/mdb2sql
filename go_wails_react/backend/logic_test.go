@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
@@ -304,7 +305,7 @@ func sqliteWriter(t *testing.T) (string, func(string, ...any)) {
 	}
 }
 
-/// 412 (the file did not open in Python, Go and Zig; Tauri opens it): a SQLite view over a dropped table stays in the
+// 412 (the file did not open in Python, Go and Zig; Tauri opens it): a SQLite view over a dropped table stays in the
 // list without a count, only opening it fails with the error of SQLite, the other tables read as before
 func TestSQLiteViewOverADroppedTable(t *testing.T) {
 	lite, write := sqliteWriter(t)
@@ -333,13 +334,13 @@ func TestSQLiteViewOverADroppedTable(t *testing.T) {
 	if fmt.Sprint(tables, counts, err, len(rows), rowsErr) != "[boa quebrada] [1 -1] <nil> 1 <nil>" || broken == nil || !strings.Contains(broken.Error(), "apagada") {
 		t.Errorf("tables %v, counts %v (%v), rows of boa %d (%v), the broken view %v", tables, counts, err, len(rows), rowsErr, broken)
 	}
-	// the searches in all tables pass the broken view and find in the others (cubic, PR 36)
+	// the searches in all tables pass the broken view and find in the others (PR 36)
 	found, foundErr := m.SearchTables(t.Context(), "1", noProgress)
 	terms, termsErr := m.SearchTerms(t.Context(), []string{"1"}, false, "", IgnoreBoth, noProgress)
 	if fmt.Sprint(found, foundErr, terms.Tables, termsErr) != "[{boa 1}] <nil> [{boa 1}] <nil>" {
 		t.Errorf("search %v (%v), terms %v (%v)", found, foundErr, terms.Tables, termsErr)
 	}
-	// the export of the whole file stops with an error, as in the other 3 (the README says so; cubic, PR 36); here
+	// the export of the whole file stops with an error, as in the other 3 (the README says so; PR 36); here
 	// DuckDB's, the view is not in its catalog
 	for _, format := range []string{"xlsx", "duckdb"} {
 		if err := m.ExportDatabase(t.Context(), format, filepath.Join(t.TempDir(), "all."+format), noProgress); err == nil || !strings.Contains(err.Error(), "quebrada does not exist") {
@@ -595,6 +596,69 @@ func TestSaveAsKeepsSQLiteRealExact(t *testing.T) {
 	}
 }
 
+// owner 28/12: a 128-bit or unsigned column is an INTEGER in SQLite; a value beyond its 64 bits stops the save with the
+// columns of every table and nothing written, and the save runs again with the largest value or the exact text
+func TestSaveAsSQLiteKeepsWideIntegersExact(t *testing.T) {
+	if !hasAsset(sqliteExtensionAsset) {
+		t.Skip("no embedded sqlite extension (run a build first)")
+	}
+	dir := t.TempDir()
+	src, out := filepath.Join(dir, "wide.duckdb"), filepath.Join(dir, "wide.sqlite")
+	db, err := sql.Open("duckdb", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE w (h HUGEINT, i HUGEINT, u UBIGINT); INSERT INTO w VALUES (100, 9007199254740993, 18446744073709551615), (20, 1, 7), (3, NULL, NULL);
+		CREATE TABLE x (n HUGEINT, p UHUGEINT); INSERT INTO x VALUES ('-170141183460469231731687303715884105728', '340282366920938463463374607431768211455'), ('-9223372036854775809', 0)`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(out, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := NewDBManager()
+	defer m.Close()
+	if err := m.Connect(src); err != nil {
+		t.Fatal(err)
+	}
+	var wide *WideIntegers
+	if err := m.ExportDatabase(context.Background(), "sqlite", out, noProgress); !errors.As(err, &wide) {
+		t.Fatalf("no choice: %v, want WideIntegers", err)
+	}
+	columns := []WideColumn{{"w", "u", 1, "18446744073709551615", maxInt64}, {"x", "n", 2, "-170141183460469231731687303715884105728", minInt64},
+		{"x", "p", 1, "340282366920938463463374607431768211455", maxInt64}}
+	if !reflect.DeepEqual(wide.Columns, columns) {
+		t.Errorf("columns %v, want %v", wide.Columns, columns)
+	}
+	old, err := os.ReadFile(out)
+	if left, _ := filepath.Glob(filepath.Join(dir, "*")); err != nil || string(old) != "old" || !reflect.DeepEqual(left, []string{src, out}) {
+		t.Errorf("no choice left %v, the target with %q", left, old)
+	}
+	for choice, want := range map[string]string{
+		"limit": "[[INTEGER,INTEGER,INTEGER]] [[100 9007199254740993 9223372036854775807] [20 1 7] [3 NULL NULL]] [[-9223372036854775808 9223372036854775807] [-9223372036854775808 0]]",
+		"text": "[[INTEGER,INTEGER,TEXT]] [[100 9007199254740993 '18446744073709551615'] [20 1 '7'] [3 NULL NULL]] " +
+			"[['-170141183460469231731687303715884105728' '340282366920938463463374607431768211455'] ['-9223372036854775809' '0']]",
+	} {
+		if err := m.ExportDatabase(context.Background(), "sqlite", out, noProgress, choice); err != nil {
+			t.Fatalf("%s: %v", choice, err)
+		}
+		back := NewDBManager()
+		if err := back.Connect(out); err != nil {
+			t.Fatal(err)
+		}
+		lite := func(q string) [][]string {
+			return queryText(t, back, "SELECT * FROM sqlite_query('src', "+quoteLiteral(q)+")")
+		}
+		got := fmt.Sprint(lite("SELECT group_concat(type) FROM pragma_table_info('w')"), lite("SELECT quote(h), quote(i), quote(u) FROM w ORDER BY h DESC"),
+			lite("SELECT quote(n), quote(p) FROM x ORDER BY rowid"))
+		back.Close()
+		if got != want {
+			t.Errorf("%s:\n got %s\nwant %s", choice, got, want)
+		}
+	}
+}
+
 // REVISAO2 L2 (1.5.1): the DECIMAL flag never overflows: SQLite's abs() fails on -9223372036854775808, so a DECIMAL
 // column holding it stopped the file from opening; it reads untyped (DOUBLE), as column c of the L test
 func TestDecimalFlagOfTheSmallestInteger(t *testing.T) {
@@ -626,6 +690,33 @@ func schemaText(t *testing.T, m *DBManager, table string) string {
 		types = append(types, c.Name+" "+c.Type)
 	}
 	return fmt.Sprint(types, err)
+}
+
+// owner 29/12: the Schema tab and its export show the type and the NOT NULL written in the SQLite file, not DuckDB's
+// (BIGINT, VARCHAR, and DOUBLE for a DECIMAL with a value that does not fit); a DuckDB file keeps its own types
+func TestSchemaShowsTheTypesOfTheSQLiteFile(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write(`CREATE TABLE t (id INTEGER NOT NULL, nome TEXT, price DECIMAL(10,2), "at" DATETIME)`)
+	write("INSERT INTO t VALUES (1, 'a', 1.239, '2020-01-02 03:04:05')")
+	write("CREATE VIEW v AS SELECT id, id + 1 AS n FROM t")
+	m := NewDBManager()
+	defer m.Close()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	for table, want := range map[string]string{
+		"t": "[{id BIGINT NO INTEGER} {nome VARCHAR YES TEXT} {price DOUBLE YES DECIMAL(10,2)} {at TIMESTAMP YES DATETIME}] <nil>",
+		"v": "[{id BIGINT YES INTEGER} {n BIGINT YES }] <nil>",
+	} {
+		if schema, err := m.GetTableSchema(table); fmt.Sprint(schema, err) != want {
+			t.Errorf("schema of %s: %v (%v), want %s", table, schema, err, want)
+		}
+	}
+	out := filepath.Join(t.TempDir(), "schema.csv")
+	err := m.ExportSchema(context.Background(), "t", "csv", out, noProgress)
+	if data, _ := os.ReadFile(out); err != nil || !strings.Contains(string(data), "\r\nid,INTEGER,") || !strings.Contains(string(data), "\r\nprice,\"DECIMAL(10,2)\",") {
+		t.Errorf("exported schema %q (%v)", data, err)
+	}
 }
 
 // csvColumn is the text of column i in the CSV export of table, header first

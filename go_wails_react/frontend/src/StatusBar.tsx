@@ -75,7 +75,7 @@ const Chevron = ({ up }: { up?: boolean }) => <svg width="10" height="6" viewBox
 export function LogPanel({ app }: { app: AppCtx }) {
   const { logHeight, logLines, logOpen, setLogHeight, t, copyLog, toggleLog } = app;
   // opens and stays at the newest line, as the other 3; a render without a new line leaves the scroll where the user
-  // put it (an inline ref ran on every render and pulled the log down while reading; cubic 14/12)
+  // put it (an inline ref ran on every render and pulled the log down while reading; 14/12)
   const logArea = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     if (logArea.current) logArea.current.scrollTop = logArea.current.scrollHeight;

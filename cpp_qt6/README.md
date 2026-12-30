@@ -9,6 +9,11 @@ Native Qt 6 desktop viewer and exporter for Microsoft Access (`.accdb`/`.mdb`), 
 - Data browser (pagination, search, column sorting, value filters, TSV copy), Schema view, read-only SQL tab, and staged Advanced Search with independent row markings.
 - Streaming export to CSV, SQLite (WAL-safe snapshot via `VACUUM INTO`), DuckDB, and multi-sheet OOXML `.xlsx`.
 
+## Limits
+
+- SQLite stores decimals as 8-byte floats: Currency and Decimal values are exact up to 15 significant digits; beyond that they are rounded. DuckDB keeps every digit.
+- SQLite holds integers of up to 64 bits: for a larger one the program asks before saving (largest value, text, or cancel).
+
 ## Build and test
 
 ### Windows 11 (x86_64)
@@ -30,6 +35,8 @@ Requires official Debian packages (`cmake`, `ninja-build`, `g++`, `qt6-base-dev`
 ```bash
 bash cpp_qt6/scripts/build_debian.sh
 ```
+
+From Windows, `pwsh -NoProfile -File cpp_qt6\build_debian_amd64_wsl.ps1` runs it in a clone inside WSL and brings the result back, checked by sha256.
 
 Generates portable `.zip` bundle, native `.deb` package, and `SHA256SUMS.txt` in `cpp_qt6/dist/debian/amd64/`.
 

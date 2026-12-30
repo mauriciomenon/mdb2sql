@@ -8,13 +8,14 @@ from PyQt6.QtWidgets import QLabel, QToolButton
 
 from backend.db_manager import sql_string
 from shared.i18n import tr
+from shared.tsv import value_text
 
 
 def filter_text(column: str, value: Any) -> str:
     """Texto do filtro ativo na tela: CODE = 'A1', DEPT = 9, OBS IS NULL (a consulta usa parametro)."""
     if value is None:
         return f"{column} IS NULL"
-    return f"{column} = {sql_string(value) if isinstance(value, str) else value}"
+    return f"{column} = {sql_string(value) if isinstance(value, str) else value_text(value)}"
 
 
 class DataFilters:

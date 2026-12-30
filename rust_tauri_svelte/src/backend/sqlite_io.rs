@@ -6,7 +6,7 @@
 // would have to ship inside the exe; rusqlite adds about 1.5 MB. A copied table is a real DuckDB table, so the types
 // (with the text fallback below) and the rowid of the marked rows are the same as when the open copied everything.
 
-use super::db_manager::{ident, json_text, literal, value_to_json};
+use super::db_manager::{ColumnSchema, ident, json_text, literal, short_f64, value_to_json};
 use duckdb::types::{ToSqlOutput, Value as DuckValue, ValueRef as DuckRef};
 use rusqlite::types::{Value as LiteValue, ValueRef as LiteRef};
 use rusqlite::{OpenFlags, params_from_iter};
@@ -21,13 +21,21 @@ pub(crate) fn is_sqlite_file(path: &Path) -> bool {
         .is_ok_and(|_| &magic == b"SQLite format 3\0")
 }
 
-// NIVEL BASICO: Nomes de tipo que versoes antigas gravavam para guardar o numero exato como texto; so a leitura de
-// arquivos antigos usa (hoje nada numerico vai como texto, secao 19 h)
+// NIVEL BASICO: Os tipos inteiros maiores que os 64 bits do SQLite e o nome com que versoes antigas gravavam cada um como
+// texto exato (a leitura ainda os devolve ao tipo do DuckDB); hoje o texto vai como TEXT, como nas outras versoes
 const EXACT_AS_TEXT: [(&str, &str); 3] = [("TEXT_HUGE128", "HUGEINT"), ("TEXT_UHUGE128", "UHUGEINT"), ("TEXT_UBIG64", "UBIGINT")];
 
+// NIVEL BASICO: O que fazer com a coluna de inteiros que nao cabem no SQLite (dono 28/12, a excecao a secao 19 h): o maior
+// valor aceito no lugar de cada um deles, ou a coluna inteira como texto exato. Sem escolha a gravacao para e a tela pergunta
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Wide {
+    Limit,
+    Text,
+}
 
 // NIVEL BASICO: Tipo declarado no SQLite vira tipo do DuckDB (regras de afinidade do SQLite)
-// NIVEL TECNICO: the exporter below declares DuckDB type names, so a round trip keeps them; but INTEGER, FLOAT and the
+// NIVEL TECNICO: the exporter below declares the names of lite_type, and a round trip keeps the type; but INTEGER, FLOAT and the
 // narrower integers of any SQLite file hold 64 bits there: they go by the affinity rules below (BIGINT, DOUBLE), as
 // in the other three (audit 1.5.1: a value above 2^31 put the whole table in text, a FLOAT lost digits)
 pub(crate) fn duck_type(declared: &str) -> String {
@@ -67,6 +75,19 @@ pub(crate) fn duck_type(declared: &str) -> String {
         "VARCHAR"
     }
     .to_string()
+}
+
+// NIVEL BASICO: Tipo declarado no SQLite novo para um tipo do DuckDB: os nomes que as outras versoes gravam. A leitura
+// (duck_type) devolve cada um ao tipo do DuckDB; o que o SQLite nao tem (UUID, lista, intervalo) e texto
+pub(crate) fn lite_type(duck: &str) -> &str {
+    match duck {
+        "BIGINT" | "HUGEINT" | "UHUGEINT" | "UBIGINT" => "INTEGER",
+        "FLOAT" => "REAL",
+        "BOOLEAN" | "TINYINT" | "SMALLINT" | "INTEGER" | "UTINYINT" | "USMALLINT" | "UINTEGER" | "DOUBLE" | "DATE" | "TIME" | "BLOB" => duck,
+        _ if duck.starts_with("DECIMAL(") => duck,
+        _ if duck.starts_with("TIMESTAMP") => "DATETIME",
+        _ => "TEXT",
+    }
 }
 
 // NIVEL BASICO: Celula do SQLite como parametro do Appender do DuckDB, sem copia: texto e blob vao emprestados da linha
@@ -115,6 +136,18 @@ impl SqliteFile {
             .map_err(|e| e.to_string())?;
         let copied = vec![false; tables.len()];
         Ok(SqliteFile { lite, tables, copied })
+    }
+
+    // NIVEL BASICO: Colunas de uma tabela como estao no arquivo: o tipo declarado e o NOT NULL (no DuckDB ficam os dele)
+    pub(crate) fn schema(&self, table: &str) -> Result<Vec<ColumnSchema>, String> {
+        let column = |r: &rusqlite::Row| {
+            let null = if r.get(3)? { "NO" } else { "YES" }.to_string();
+            Ok(ColumnSchema { name: r.get(1)?, col_type: r.get(2)?, null })
+        };
+        self.lite
+            .prepare(&format!("PRAGMA table_info({})", ident(table)))
+            .and_then(|mut s| s.query_map([], column)?.collect())
+            .map_err(|e| e.to_string())
     }
 
     // NIVEL BASICO: Copia para o DuckDB a tabela `only` (com None, todas) que ainda nao foi copiada; progress(feitas,
@@ -225,8 +258,7 @@ fn misfit(column: &str, duck: &str) -> String {
 
 // NIVEL BASICO: Valor do DuckDB para gravar no SQLite: numero como numero (INTEGER ou REAL; o SQLite nao tem decimal:
 // o DECIMAL inteiro vai como INTEGER exato, o resto como REAL, e a coluna continua DECIMAL(p,s)), nunca texto; datas ISO
-// shortcut: an integer beyond i64 goes as REAL (about 16 digits kept); store such ids as text only if a database ever
-// needs them exact
+// (o inteiro alem de i64 so chega aqui com Wide::Limit: vira o maior valor aceito)
 fn duck_to_lite(value: DuckRef) -> LiteValue {
     match value {
         DuckRef::Null => LiteValue::Null,
@@ -238,10 +270,10 @@ fn duck_to_lite(value: DuckRef) -> LiteValue {
         DuckRef::UTinyInt(i) => LiteValue::Integer(i.into()),
         DuckRef::USmallInt(i) => LiteValue::Integer(i.into()),
         DuckRef::UInt(i) => LiteValue::Integer(i.into()),
-        DuckRef::UBigInt(i) => i64::try_from(i).map_or(LiteValue::Real(i as f64), LiteValue::Integer),
-        DuckRef::HugeInt(i) => i64::try_from(i).map_or(LiteValue::Real(i as f64), LiteValue::Integer),
-        DuckRef::UHugeInt(i) => i64::try_from(i).map_or(LiteValue::Real(i as f64), LiteValue::Integer),
-        DuckRef::Float(f) => LiteValue::Real(f.into()),
+        DuckRef::UBigInt(i) => LiteValue::Integer(i64::try_from(i).unwrap_or(i64::MAX)),
+        DuckRef::HugeInt(i) => LiteValue::Integer(i64::try_from(i).unwrap_or(if i < 0 { i64::MIN } else { i64::MAX })),
+        DuckRef::UHugeInt(i) => LiteValue::Integer(i64::try_from(i).unwrap_or(i64::MAX)),
+        DuckRef::Float(f) => LiteValue::Real(short_f64(f)),
         DuckRef::Double(f) => LiteValue::Real(f),
         DuckRef::Blob(b) => LiteValue::Blob(b.to_vec()),
         DuckRef::Decimal(d) => {
@@ -254,17 +286,39 @@ fn duck_to_lite(value: DuckRef) -> LiteValue {
 }
 
 
-// NIVEL BASICO: Grava as tabelas num arquivo SQLite novo (path ainda nao existe)
-// NIVEL TECNICO: the declared type is the DuckDB type name; SQLite derives the affinity from it
+// NIVEL BASICO: Os inteiros da coluna que nao cabem nos 64 bits do SQLite, para a pergunta da tela: quantos, o mais longe
+// do limite e o que seria gravado (como texto: o Number do JavaScript perderia digitos); None quando todos cabem
+fn beyond_i64(duck: &duckdb::Connection, table: &str, column: &str) -> Result<Option<serde_json::Value>, String> {
+    let c = ident(column);
+    let sql = format!(
+        "SELECT count({c}) FILTER (WHERE TRY_CAST({c} AS BIGINT) IS NULL), min({c})::VARCHAR, max({c})::VARCHAR FROM {}",
+        ident(table)
+    );
+    let (count, low, high): (i64, Option<String>, Option<String>) =
+        duck.query_row(&sql, [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(|e| format!("{table}: {e}"))?;
+    if count == 0 {
+        return Ok(None);
+    }
+    // u128: o maior UHUGEINT nao cabe em i128; o negativo nao se le como u128
+    let above = high.as_deref().is_some_and(|v| v.parse::<u128>().is_ok_and(|v| v > i64::MAX as u128));
+    let (value, limit) = if above { (high, i64::MAX) } else { (low, i64::MIN) };
+    Ok(Some(serde_json::json!({ "column": format!("{table}.{column}"), "count": count, "value": value, "limit": limit.to_string() })))
+}
+
+// NIVEL BASICO: Grava as tabelas num arquivo SQLite novo (path ainda nao existe). Inteiro que nao cabe no SQLite e sem
+// escolha (wide): erro "[[wide.title]]" com a lista das colunas (beyond_i64) em JSON na linha de baixo
+// NIVEL TECNICO: the declared type is lite_type of the DuckDB type; SQLite derives the affinity from it
 pub fn export(
     duck: &duckdb::Connection,
     tables: &[String],
     path: &Path,
+    wide: Option<Wide>,
     progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut lite = rusqlite::Connection::open(path).map_err(|e| format!("Failed to create SQLite: {e}"))?;
     // uma transacao para o arquivo inteiro: um so commit (cada commit por tabela custava um fsync; 287 tabelas num banco grande)
     let tx = lite.transaction().map_err(|e| e.to_string())?;
+    let mut found = Vec::new();
     for (i, table) in tables.iter().enumerate() {
         progress(i, tables.len(), table)?;
         let mut stmt = duck
@@ -278,10 +332,23 @@ pub fn export(
         let mut defs = Vec::new();
         let mut reads = Vec::new();
         // secao 20: o tipo e da coluna (o schema): o SQLite declara o tipo do DuckDB (DECIMAL(19,4), DOUBLE, BIGINT...)
-        // e cada valor vai com a sua natureza (numero como numero), sem CAST
+        // e cada valor vai com a sua natureza (numero como numero), sem CAST; os nomes sao os das outras versoes (lite_type)
         for (name, duck_type) in &columns {
-            defs.push(format!("{} {duck_type}", ident(name)));
-            reads.push(ident(name));
+            let wide_integer = EXACT_AS_TEXT.iter().any(|(_, duck)| duck == duck_type);
+            let beyond = if wide_integer { beyond_i64(duck, table, name)? } else { None };
+            let (declared, read) = match (beyond, wide) {
+                (Some(beyond), None) => {
+                    found.push(beyond);
+                    continue;
+                }
+                (Some(_), Some(Wide::Text)) => ("TEXT", format!("CAST({} AS VARCHAR)", ident(name))),
+                _ => (lite_type(duck_type), ident(name)),
+            };
+            defs.push(format!("{} {declared}", ident(name)));
+            reads.push(read);
+        }
+        if !found.is_empty() {
+            continue; // nada mais a gravar: so junta as colunas das outras tabelas, para uma pergunta so
         }
         let marks = vec!["?"; columns.len()].join(", ");
 
@@ -308,6 +375,10 @@ pub fn export(
                 }
             }
         }
+    }
+    if !found.is_empty() {
+        progress(tables.len(), tables.len(), "")?; // cancelado durante a contagem: cancela, sem perguntar
+        return Err(format!("[[wide.title]]\n{}", serde_json::Value::from(found)));
     }
     tx.commit().map_err(|e| e.to_string())?;
     Ok(())

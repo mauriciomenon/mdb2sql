@@ -123,7 +123,7 @@ func TestSQLTabIsReadOnly(t *testing.T) {
 			`EXPLAIN ANALYZE COPY pontos TO ` + quoteLiteral(target), `explain analyse copy (select 1) to ` + quoteLiteral(target),
 			`EXPLAIN (ANALYZE) COPY pontos TO ` + quoteLiteral(target), `EXPLAIN ANALYZE /* x */ COPY pontos TO ` + quoteLiteral(target),
 			`EXPLAIN ANALYZE SELECT 1; SELECT 2`, `EXPLAIN (FORMAT 'json') SELECT 1`,
-			`EXPLAIN ANALYZE (FORMAT JSON) COPY pontos TO ` + quoteLiteral(target), // cubic 1.5.1: the inner text is no statement
+			`EXPLAIN ANALYZE (FORMAT JSON) COPY pontos TO ` + quoteLiteral(target), // 1.5.1: the inner text is no statement
 		} {
 			if _, err := m.RunQuery(ctx, q, 10); err == nil || err.Error() != refused {
 				t.Errorf("write not refused: %s: %v", q, err)
@@ -456,6 +456,7 @@ func TestSchemaFolderAndSearchExports(t *testing.T) {
 	eachFeatureDB(t, func(t *testing.T, m *DBManager, source string) {
 		ctx := context.Background()
 		dir := t.TempDir()
+		text := map[string]string{SourceSQLite: "TEXT", SourceDuckDB: "VARCHAR"}[source] // each file shows its own types
 		read := func(name string) string {
 			data, err := os.ReadFile(filepath.Join(dir, name))
 			if err != nil {
@@ -467,7 +468,7 @@ func TestSchemaFolderAndSearchExports(t *testing.T) {
 		if err := m.ExportSchema(ctx, "outra", "csv", filepath.Join(dir, "outra_schema.csv"), noProgress); err != nil {
 			t.Fatal(err)
 		}
-		if got, want := read("outra_schema.csv"), "Coluna,Tipo,Aceita nulo\r\ncodigo,VARCHAR,Sim\r\nobs,VARCHAR,Sim\r\n"; got != want {
+		if got, want := read("outra_schema.csv"), "Coluna,Tipo,Aceita nulo\r\ncodigo,"+text+",Sim\r\nobs,"+text+",Sim\r\n"; got != want {
 			t.Errorf("table schema %q, want %q", got, want)
 		}
 		i18n.SetLang("en")
@@ -475,7 +476,7 @@ func TestSchemaFolderAndSearchExports(t *testing.T) {
 			t.Fatal(err)
 		}
 		all := read("db_schema.csv")
-		if !strings.HasPrefix(all, "Table,Column,Type,Nullable\r\ndupla,k,VARCHAR,Yes\r\n") || !strings.Contains(all, "\r\npontos,id,") || strings.Count(all, "\r\n") != 13 {
+		if !strings.HasPrefix(all, "Table,Column,Type,Nullable\r\ndupla,k,"+text+",Yes\r\n") || !strings.Contains(all, "\r\npontos,id,") || strings.Count(all, "\r\n") != 13 {
 			t.Errorf("database schema %q", all)
 		}
 		if err := m.ExportSchema(ctx, "nope", "csv", filepath.Join(dir, "x.csv"), noProgress); err == nil {

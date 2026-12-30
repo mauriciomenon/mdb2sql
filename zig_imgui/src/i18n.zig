@@ -255,7 +255,6 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         // dele; a caixa vazia mostra a regra curta de cada modo (era o texto de fundo com os exemplos de termo; dono
         // 16/12 ~14h: "encontra", nunca "acha", e sem repetir "um termo por linha"); a linha de baixo junta as linhas e o
         // modo em uso
-        .{ "terms_label", "Search terms", "Termos para pesquisa", "Términos de búsqueda" },
         .{ "terms_rule_whole", "Exact: the whole cell equals the term", "Exato: a célula inteira é igual ao termo", "Exacto: la celda entera es igual al término" },
         .{ "terms_mode", "{s} · {s} · {s}", "{s} · {s} · {s}", "{s} · {s} · {s}" },
         .{ "terms_rule_contains", "Contains: the cell contains the term", "Contém: a célula contém o termo", "Contiene: la celda contiene el término" },
@@ -321,6 +320,10 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         // 1.5.4 (dono 15/12): Linhas > Ajustar a janela e Preferencias > Geral > Linhas padrao, os textos do Go
         .{ "rows_fit", "Fit to window", "Ajustar à janela", "Ajustar a la ventana" },
         .{ "prefs_rows", "Default rows", "Linhas padrão", "Filas predeterminadas" },
+        // dono 28/12: a pergunta dos inteiros que nao cabem no SQLite, os textos das 5 versoes
+        .{ "wide_title", "Integer beyond the SQLite limit", "Inteiro fora do limite do SQLite", "Entero fuera del límite de SQLite" },
+        .{ "wide_limit", "Save the largest value", "Gravar o maior valor", "Guardar el mayor valor" },
+        .{ "wide_text", "Save as text", "Gravar como texto", "Guardar como texto" },
     };
     inline for (want) |w| {
         inline for (0..3) |l| try t.expectEqualStrings(w[l + 1], @field(catalogs[l], w[0]));
