@@ -133,7 +133,7 @@ void shim_table_end_rows(ImU32 bg) {
 }
 
 // A frase da grade sem linhas, embaixo do cabecalho, com `pad` em volta e quebra na largura da area. Depois do
-// shim_table_end_rows (que pinta o fundo dali para baixo); o recorte e o da area, nao o da coluna atual
+// shim_table_end_rows e no mesmo canal: no da ultima coluna do titulo, que e desenhado antes, o fundo pintado ali a cobria
 void shim_table_empty_text(const char *text, float pad, ImU32 col) {
     ImGuiTable *table = igGetCurrentTable();
     if (!table) return;
@@ -141,9 +141,12 @@ void shim_table_empty_text(const char *text, float pad, ImU32 col) {
     const float width = clip.Max.x - clip.Min.x - 2 * pad;
     if (width <= 0) return;
     ImDrawList *dl = igGetCurrentWindow()->DrawList;
+    const int prev = table->DrawSplitter->_Current;
+    ImDrawListSplitter_SetCurrentChannel(table->DrawSplitter, dl, table->Bg2DrawChannelCurrent);
     ImDrawList_PushClipRect(dl, clip.Min, clip.Max, false);
     ImDrawList_AddText_FontPtr(dl, igGetFont(), igGetFontSize(), (ImVec2){clip.Min.x + pad, table->RowPosY2 + pad}, col, text, NULL, width, NULL);
     ImDrawList_PopClipRect(dl);
+    ImDrawListSplitter_SetCurrentChannel(table->DrawSplitter, dl, prev);
 }
 
 // A tabela `id` ainda ajusta a largura de alguma coluna (1a vez, outra tabela, Ajustar coluna): o ImGui mede so as
