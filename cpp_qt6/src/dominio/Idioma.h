@@ -22,7 +22,8 @@ namespace mdb2sql {
     [[nodiscard]] QString t(const QString& chave);
     [[nodiscard]] inline QString t(const char* chave) { return t(QString::fromLatin1(chave)); }
 
-    // The key for n: "<chave>.one" when n is 1. tq() also puts n, with its thousands separator, in the place of %1.
+    // The text for n: the one of "<chave>.one", if there is one, when n is 1 ("Not found (%1)" is the same for every n).
+    // tq() also puts n, with its thousands separator, in the place of %1.
     [[nodiscard]] QString tn(const char* chave, qint64 n);
     [[nodiscard]] QString tq(const char* chave, qint64 n);
 

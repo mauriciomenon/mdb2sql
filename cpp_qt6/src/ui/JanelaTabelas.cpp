@@ -120,7 +120,7 @@ namespace mdb2sql {
                                                const QString& erro) {
         modeloTabelas_->atualizarContagem(tabela, ok, linhas, erro);
         if (!ok && !erro.isEmpty()) {
-            registrar(t("log.count_failed").arg(tabela, erro), NivelLog::Aviso);
+            registrar(t("log.count_failed").arg(tabela, erro), NivelLog::Info); // the list already shows no count
         }
     }
 

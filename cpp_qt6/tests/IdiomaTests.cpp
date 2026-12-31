@@ -98,6 +98,7 @@ private slots:
         QCOMPARE(visto, QStringLiteral("Dados"));
         QCOMPARE(mdb2sql::tq("sql.rows", 1), QStringLiteral("1 linha"));
         QCOMPARE(mdb2sql::tq("sql.rows", 0), QStringLiteral("0 linhas"));
+        QCOMPARE(mdb2sql::tq("terms.not_found", 1), QStringLiteral("Não encontrados (1)")); // no form of its own for one
         QCOMPARE(mdb2sql::formatarNumeroMilhar(-1234567), QStringLiteral("-1.234.567"));
         Idioma::instancia().definir(Lingua::En);
         QCOMPARE(visto, QStringLiteral("Data"));

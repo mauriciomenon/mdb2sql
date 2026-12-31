@@ -39,10 +39,6 @@ namespace mdb2sql {
             return catalogos.at(static_cast<std::size_t>(lingua));
         }
 
-        QString chavePara(const char* chave, qint64 n) {
-            return QLatin1StringView(chave) + (n == 1 ? QLatin1StringView(".one") : QLatin1StringView());
-        }
-
     } // namespace
 
     Lingua linguaAtual() {
@@ -75,7 +71,9 @@ namespace mdb2sql {
     }
 
     QString tn(const char* chave, qint64 n) {
-        return t(chavePara(chave, n));
+        const QString plural = QLatin1StringView(chave);
+        const Catalogo& catalogo = catalogoDe(linguaAtual());
+        return n == 1 ? catalogo.value(plural + QLatin1StringView(".one"), t(plural)) : t(plural);
     }
 
     QString tq(const char* chave, qint64 n) {
