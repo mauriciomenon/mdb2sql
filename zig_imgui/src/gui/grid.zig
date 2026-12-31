@@ -66,6 +66,7 @@ pub const GridSel = struct {
     close_columns: bool = false, // fechar o dialogo (so o --capture usa)
     col_filter: [64:0]u8 = @splat(0), // busca por nome dentro do dialogo
     has_filters: bool = false, // habilita "Limpar filtros" no menu da celula
+    empty_text: [:0]const u8 = "", // aba Dados: a frase da grade sem linhas
     want_filter: bool = false, // menu da celula: filtrar pelo valor da celula selecionada
     want_clear: bool = false, // menu da celula: limpar filtros
     want_mark: ?usize = null, // caixa da linha ou menu da celula: marcar ou desmarcar a linha
@@ -329,6 +330,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         }
     }
     widgets.endRows(); // as linhas entre as colunas param na ultima linha (1.5.3)
+    if (count == 0 and sel.empty_text.len > 0) widgets.emptyText(sel.empty_text);
 
     // a grade da Pesquisa Avançada so tem as colunas da tabela (item 19 d): nada a pular ao copiar
     const skip: usize = 0;

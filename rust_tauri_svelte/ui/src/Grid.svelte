@@ -239,13 +239,11 @@
             <td data-c={c} class:num={isNumeric(col.type)} class:selected={isSelected} style={sized(col.name)}>{cellText(value, nullText)}</td>
           {/each}
         </tr>
-      {:else}
-        <tr>
-          <td class="null" colspan={Math.max(columns.length, 1) + (marks ? 2 : 1)}>{emptyText}</td>
-        </tr>
       {/each}
     </tbody>
   </table>
+  <!-- fora da tabela, como o Go: a frase nao alarga as colunas nem ganha as linhas de uma celula -->
+  {#if !rows.length && emptyText}<p class="none">{emptyText}</p>{/if}
 </div>
 
 {#if menu?.header}
@@ -468,9 +466,11 @@
     text-align: right; /* so a celula: todo titulo fica a esquerda (dono 10/12) */
   }
 
-  /* sem linhas: a frase com a margem do Go; a cor e o contraste das outras celulas */
-  .null {
+  /* sem linhas: a frase embaixo do titulo, com a margem e a cor apagada das outras versoes */
+  .none {
+    margin: 0;
     padding: 16px;
+    color: var(--muted);
   }
 
   /* menu alto (tabela com muitas colunas): cabe na janela e so a lista de colunas rola */

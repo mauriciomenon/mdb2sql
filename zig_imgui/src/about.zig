@@ -104,13 +104,13 @@ test "About: the app icon as Python, 72 px at the left and 16 px to the text at 
 
 test "window title is short and carries the zon version" {
     _ = try std.SemanticVersion.parse(version);
-    try std.testing.expectEqualStrings("mdb2sql 1.5.10 - Zig", window_title); // muda junto com build.zig.zon
+    try std.testing.expectEqualStrings("mdb2sql 1.5.11 - Zig", window_title); // muda junto com build.zig.zon
     // com arquivo aberto o nome vem antes; sem arquivo, so o titulo
     var b: [128]u8 = undefined;
-    try std.testing.expectEqualStrings("mdb2sql_test.mdb - mdb2sql 1.5.10 - Zig", windowTitleFor(&b, "mdb2sql_test.mdb"));
-    try std.testing.expectEqualStrings("mdb2sql 1.5.10 - Zig", windowTitleFor(&b, ""));
+    try std.testing.expectEqualStrings("mdb2sql_test.mdb - mdb2sql 1.5.11 - Zig", windowTitleFor(&b, "mdb2sql_test.mdb"));
+    try std.testing.expectEqualStrings("mdb2sql 1.5.11 - Zig", windowTitleFor(&b, ""));
     var tiny: [8]u8 = undefined;
-    try std.testing.expectEqualStrings("mdb2sql 1.5.10 - Zig", windowTitleFor(&tiny, "um nome longo demais.accdb"));
+    try std.testing.expectEqualStrings("mdb2sql 1.5.11 - Zig", windowTitleFor(&tiny, "um nome longo demais.accdb"));
 }
 
 test "only the two About links may be opened" {
@@ -699,6 +699,9 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // dono 17/12: as caixas de Colunas no minimo da do Go (160 px e o vao de 12), do nome mais longo quando ele e maior
     try expectOrder("const column_cell_min: f32 = 160;", &.{ "const column_cell_gap: f32 = 12;", "px(column_cell_min + column_cell_gap));" });
     try expectOrder("fn drawData(", &.{ "const loading = app.loadingTable(false);", "i18n.fmt(&cb, \"busy_loading\", .{table})", "drawGrid(\"##data\"," });
+    // 1.5.11: a grade sem linhas diz o motivo (depois do fundo do endRows, que o cobria) e o rodape "mostrando 0 de 0"
+    try expectOrder("fn drawData(", &.{ "app.data_sel.empty_text = if (narrowed or app.shown_only) tr(\"empty_no_match\") else tr(\"empty_no_rows\");", "on_page == 0 and narrowed", "drawGrid(\"##data\"," });
+    try expectOrder("pub fn drawGrid(", &.{ "widgets.endRows();", "widgets.emptyText(sel.empty_text);" });
     // toda grade (Dados, Schema, SQL, Pesquisa Avancada) mede de novo com outra tabela ou resultado: o GridSel volta a .{}
     try expectOrder("pub fn drawGrid(", &.{ "const table_id = ig.igGetID_Str(id);", "if (sel.fresh) shim_table_reset(table_id);", "sel.fresh = false;", "ig.igBeginTable(id," });
     try expectOrder(".select => if (out.err == null) {", &.{ "app.clearTable();", "app.takeTable(&out," });

@@ -93,7 +93,7 @@ test('grid cells, NULL included, keep full contrast', () => {
   const grid = css('./Grid.svelte');
   const rules = [...grid.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, sel, body]) => [sel.replace(/\/\*[\s\S]*?\*\//g, '').trim(), body]);
   const cellRules = rules.filter(([sel]) => /(^|[\s,])(td|\.null|tbody)/.test(sel));
-  assert.ok(cellRules.some(([sel]) => sel === '.null'), 'regra .null');
+  assert.ok(cellRules.some(([sel]) => sel === 'td'), 'regra td'); // a frase da grade sem linhas nao e celula (1.5.11)
   for (const [sel, body] of cellRules) {
     assert.doesNotMatch(body, /opacity|var\(--muted\)|filter|mask/, sel);
   }

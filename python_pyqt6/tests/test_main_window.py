@@ -27,7 +27,7 @@ def test_starts_empty(qtbot) -> None:
     qtbot.addWidget(win)
 
     assert win.stack.currentWidget() is win.empty_label
-    assert win.windowTitle() == "mdb2sql 1.5.10 - Python"
+    assert win.windowTitle() == "mdb2sql 1.5.11 - Python"
     assert win.empty_label.text() == "No database loaded" and win.status_label.text() == ""
     assert win.progress.isHidden()
     assert not win.templates_action.isEnabled()  # Exibir > Modelos... so com um banco aberto, como nas outras 3
@@ -116,10 +116,10 @@ def test_open_lists_tables_and_loads_first(window: MainWindow) -> None:
     assert all(w.alternatingRowColors() for w in (window.table_list, window.found_list, window.terms_found))
     assert window.status_label.text() == "Loaded: people.duckdb (2 tables)"
     assert window.reader_label.text() == "Opened via DuckDB"  # fixo a direita da barra de baixo
-    assert window.windowTitle() == "people.duckdb - mdb2sql 1.5.10 - Python"
+    assert window.windowTitle() == "people.duckdb - mdb2sql 1.5.11 - Python"
     assert window.stack.currentWidget() is window.tabs
     # tabela vazia ainda mostra as colunas do schema
-    assert window.info_label.text() == "empty_table: 0 rows"
+    assert window.info_label.text() == "empty_table: showing 0 of 0 rows"
     assert window.data_table.empty_text == "This table has no rows."
     assert window.table_model.columns == ["code", "label"]
     assert window.progress.isHidden()
@@ -168,7 +168,7 @@ def test_open_shows_the_list_and_the_first_table_before_the_row_counts(qtbot, pe
         assert win.table_filter.placeholderText() == win.table_filter.accessibleName() == "Filter 2 tables"
         assert win.table_names() == ["empty_table", "people"]
         assert [win.table_list.topLevelItem(i).text(1) for i in range(2)] == ["", ""]
-        assert win.info_label.text() == "empty_table: 0 rows" and win.table_model.columns == ["code", "label"]
+        assert win.info_label.text() == "empty_table: showing 0 of 0 rows" and win.table_model.columns == ["code", "label"]
     finally:
         counted.set()
     qtbot.waitUntil(lambda: win._busy == 0, timeout=10000)
@@ -1466,7 +1466,7 @@ def test_search_all_tables_never_shows_an_old_result_and_reports_failure(qtbot, 
     window.search_edit.setText("foo")
     qtbot.waitUntil(lambda: "broken view" in window.status_label.text() and window._busy == 0, timeout=30000)
     assert window.status_label.text() == "Error: broken view"
-    assert window.info_label.text() == "a: 0 rows" and not window.progress.isVisible()
+    assert window.info_label.text() == "a: showing 0 of 0 rows" and not window.progress.isVisible()
 
 
 def test_opening_a_found_table_clears_its_value_filters(qtbot, window: MainWindow) -> None:
@@ -3213,7 +3213,7 @@ def test_table_switch_clears_filters(qtbot, points_window: MainWindow) -> None:
     _select_table(qtbot, win, "other")
 
     assert win.filters == [] and _chips(win) == [] and win.hidden_columns == set()
-    assert win.info_label.text() == "other: 0 rows"
+    assert win.info_label.text() == "other: showing 0 of 0 rows"
 
 
 def test_data_header_sorts_the_whole_table_in_the_database(qtbot, window: MainWindow) -> None:

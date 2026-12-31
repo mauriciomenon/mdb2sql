@@ -456,6 +456,8 @@ test "Data tab count line under the grid: shown of all rows, or of the rows foun
     lang = .es;
     try t.expectEqualStrings("T: filas 0 a 0 de 0", fmtCount(&b, "rows_page", 0, .{ "T", 0, 0, 0 }));
     try t.expectEqualStrings("T: mostrando 0 de 0 filas", fmtCount(&b, "rows_showing", 0, .{ "T", 0, 0 }));
+    try t.expectEqualStrings("T: mostrando 0 de 0 filas encontradas", fmt(&b, "rows_showing_found", .{ "T", 0, 0 })); // 1.5.11
+    try t.expectEqualStrings("Esta tabla no tiene filas.", tr("empty_no_rows"));
     // Todas as tabelas
     lang = .pt_br;
     try t.expectEqualStrings("1 tabela com linhas que contêm \"campo\"", fmtCount(&b, "global_found", 1, .{ 1, "campo" }));

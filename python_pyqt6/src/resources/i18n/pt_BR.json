@@ -186,7 +186,6 @@
   "empty.no_rows": "Esta tabela não tem linhas.",
   "page.rows": "{table}: linhas {first} a {last} de {count}",
   "page.row": "{table}: linha {first} de {count}",
-  "page.none": "{table}: 0 linhas",
   "page.found": " encontradas",
   "page.found_one": " encontrada",
   "page.prev": "Página anterior",

@@ -186,7 +186,6 @@
   "empty.no_rows": "Esta tabla no tiene filas.",
   "page.rows": "{table}: filas {first} a {last} de {count}",
   "page.row": "{table}: fila {first} de {count}",
-  "page.none": "{table}: 0 filas",
   "page.found": " encontradas",
   "page.found_one": " encontrada",
   "page.prev": "Página anterior",

@@ -640,6 +640,7 @@ extern fn shim_nav_rect(min: *ig.ImVec2, max: *ig.ImVec2, clip_min: *ig.ImVec2, 
 extern fn shim_table_cell_padding_x() f32;
 extern fn shim_table_header_bottom(bg: ig.ImU32) void;
 extern fn shim_table_end_rows(bg: ig.ImU32) void;
+extern fn shim_table_empty_text(text: [*:0]const u8, pad: f32, col: ig.ImU32) void;
 
 // a base da tabela: a TableRowBg no claro (branca); no escuro ela e transparente e a base e o fundo da janela
 fn tableBase() ig.ImU32 {
@@ -655,6 +656,11 @@ pub fn headerBottom() void {
 // dono 14/12: e depois da ultima coluna, a listra e a linha de cada linha (chamar depois da ultima linha, antes do EndTable)
 pub fn endRows() void {
     shim_table_end_rows(tableBase());
+}
+
+// A frase no lugar das linhas de uma grade vazia, apagada e com a margem das outras versoes (depois do endRows)
+pub fn emptyText(text: [:0]const u8) void {
+    shim_table_empty_text(text.ptr, px(style.side), ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1));
 }
 
 // Dialogo com um botao so (Fechar/OK): Esc fecha sempre; Enter fecha so sem item em foco (na caixa de busca o Enter

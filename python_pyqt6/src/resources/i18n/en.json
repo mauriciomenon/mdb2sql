@@ -186,7 +186,6 @@
   "empty.no_rows": "This table has no rows.",
   "page.rows": "{table}: rows {first} to {last} of {count}",
   "page.row": "{table}: row {first} of {count}",
-  "page.none": "{table}: 0 rows",
   "page.found": " found",
   "page.found_one": " found",
   "page.prev": "Previous page",
