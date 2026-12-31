@@ -120,6 +120,8 @@ namespace mdb2sql {
         [[nodiscard]] bool podeExecutarPesquisa() const;
         void executarPesquisa();
         void limpar();
+        void definirPreferencias(const PreferenciasPesquisa& preferencias); // the stored ones, for the next searches
+        void definirContem(bool contem);
         [[nodiscard]] bool obterSelecaoResultado(const ModeloPaginaTabela** modelo,
                                                  QModelIndex* indiceFonte) const;
 

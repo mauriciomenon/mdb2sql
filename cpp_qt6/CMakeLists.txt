@@ -120,8 +120,12 @@ target_link_libraries(mdb2sql_modelos PUBLIC mdb2sql_dominio Qt6::Core)
 
 # The Advanced Search panel and the dialogs, then the whole window: also compiled in their tests.
 set(MDB2SQL_UI_PESQUISA
+    src/ui/CaixaBase.h
+    src/ui/CaixaPreferencias.cpp
     src/ui/Caixas.h
     src/ui/Caixas.cpp
+    src/ui/Preferencias.h
+    src/ui/Preferencias.cpp
     src/ui/DicaTermos.h
     src/ui/DicaTermos.cpp
     src/ui/LayoutFluxo.h
@@ -144,9 +148,29 @@ set(MDB2SQL_UI_JANELA
     src/ui/JanelaExportacao.cpp
     src/ui/JanelaGrades.cpp
     src/ui/JanelaMenus.cpp
+    src/ui/JanelaPreferencias.cpp
     src/ui/JanelaSql.cpp
     src/ui/JanelaTabelas.cpp)
 qt_add_executable(mdb2sql_cpp_qt6 WIN32 src/main.cpp ${MDB2SQL_UI_JANELA})
+
+# The texts of Qt itself (menu of the text boxes, its dialogs) in Portuguese and Spanish, inside the program.
+set(_mdb2sql_qt_textos "")
+foreach(_lingua pt_BR es)
+  set(_arquivo "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}/qtbase_${_lingua}.qm")
+  if(EXISTS "${_arquivo}")
+    list(APPEND _mdb2sql_qt_textos "${_arquivo}")
+  else()
+    message(STATUS "Qt texts not found, they stay in English: ${_arquivo}")
+  endif()
+endforeach()
+if(_mdb2sql_qt_textos)
+  qt_add_resources(
+    mdb2sql_cpp_qt6
+    "mdb2sql_qt_textos"
+    PREFIX "/qt"
+    BASE "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}"
+    FILES ${_mdb2sql_qt_textos})
+endif()
 if(WIN32)
   set(MDB2SQL_ICO_PATH "${CMAKE_CURRENT_SOURCE_DIR}/resources/mdb2sql.ico")
   configure_file(resources/mdb2sql.rc.in "${CMAKE_CURRENT_BINARY_DIR}/mdb2sql.rc" @ONLY)

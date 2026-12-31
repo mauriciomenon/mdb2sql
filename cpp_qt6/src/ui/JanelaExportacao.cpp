@@ -133,13 +133,22 @@ namespace mdb2sql {
     } // namespace
 
     QString JanelaPrincipal::pedirDestino(const QString& titulo, const QString& nomeSugerido,
-                                          const QString& filtros, const QString& extPadrao) {
-        // The save dialog starts in the folder of the open file, as in the other stacks.
-        const QString sugestao = QFileInfo(caminhoAtual_).absoluteDir().filePath(nomeSugerido);
+                                          const QString& filtros, const QString& extPadrao, const QString& pasta) {
+        // The save dialog starts in the folder of the open file, as in the other stacks, and never suggests that file.
+        const QDir inicio(pasta.isEmpty() ? QFileInfo(caminhoAtual_).absolutePath() : pasta);
+        QString sugestao = inicio.filePath(nomeSugerido);
+        if (mesmoCaminho(sugestao, caminhoAtual_)) {
+            const QFileInfo info(sugestao);
+            sugestao = inicio.filePath(t("save.copy_name").arg(info.completeBaseName()) + QLatin1Char('.') + info.suffix());
+        }
         QString filtroEscolhido;
         const QString escolhido =
             QFileDialog::getSaveFileName(this, titulo, sugestao, filtros, &filtroEscolhido);
-        return confirmarDestinoNormalizado(this, escolhido, filtroEscolhido, extPadrao);
+        const QString destino = confirmarDestinoNormalizado(this, escolhido, filtroEscolhido, extPadrao);
+        if (!destino.isEmpty()) {
+            guardarPastaDeSalvar(QFileInfo(destino).absolutePath());
+        }
+        return destino;
     }
 
     void JanelaPrincipal::iniciarExportacao(const QString& destino, bool salvando) {
@@ -151,14 +160,15 @@ namespace mdb2sql {
         mensagemStatus_->setText(t(salvandoBanco_ ? "save.running" : "export.running").arg(destinoEmAndamento_));
     }
 
-    bool JanelaPrincipal::salvarBanco() {
+    // Save starts in the folder of the open file; Save as..., in the last one something was saved to.
+    bool JanelaPrincipal::salvarBanco(bool naUltimaPasta) {
         if (caminhoAtual_.isEmpty() || trabalhando()) {
             return false;
         }
         const QString destino =
             pedirDestino(t("save.title"),
                          QFileInfo(caminhoAtual_).completeBaseName() + QStringLiteral(".sqlite"),
-                         t("save.types"));
+                         t("save.types"), {}, naUltimaPasta ? ultimaPastaDeSalvar() : QString());
         if (destino.isEmpty()) {
             return false;
         }
@@ -249,6 +259,7 @@ namespace mdb2sql {
                              .escape = 1}) != 0) {
             return;
         }
+        guardarPastaDeSalvar(pasta);
         iniciarExportacao(pasta);
         controlador_.exportarBancoPastaCsv(pasta);
     }
@@ -372,6 +383,8 @@ namespace mdb2sql {
         const bool livre = !trabalhando();
         const bool pode = aberto && livre;
         acaoAbrir_->setEnabled(livre);
+        acaoAbrirDigitado_->setEnabled(livre);
+        acaoSalvar_->setEnabled(pode);
         botaoAbrir_->setEnabled(livre);
         caminho_->setEnabled(livre);
         botaoCancelar_->setVisible(!livre);

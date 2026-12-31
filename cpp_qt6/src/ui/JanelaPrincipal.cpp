@@ -33,8 +33,8 @@
 #include <QPushButton>
 #include <QSortFilterProxyModel>
 #include <QSplitter>
-#include <QStandardPaths>
 #include <QStatusBar>
+#include <QStyleHints>
 #include <QStyleOptionFrame>
 #include <QTabBar>
 #include <QTabWidget>
@@ -87,8 +87,10 @@ namespace mdb2sql {
 
     } // namespace
 
-    JanelaPrincipal::JanelaPrincipal(bool temaEscuroInicial, QWidget* pai)
-        : QMainWindow(pai), temaEscuro_(temaEscuroInicial) {
+    JanelaPrincipal::JanelaPrincipal(std::optional<tema::Modo> modo, QWidget* pai)
+        : QMainWindow(pai), prefs_(lerPreferencias()), modoAtual_(modo.value_or(prefs_.modo)) {
+        Idioma::instancia().definir(prefs_.lingua);
+        carregarTextosDoQt();
         setAcceptDrops(true);
         resize(tema::larguraJanelaPadrao, tema::alturaJanelaPadrao);
         atualizarTituloJanela();
@@ -201,6 +203,8 @@ namespace mdb2sql {
         montarMenus();
 
         conectarSinais();
+        painelTermos_->definirPreferencias(lerPreferenciasPesquisa());
+        mostrarNulos();
         atualizarDicaFiltro();
         atualizarControlesPaginacao();
         atualizarAcoesExportacao();
@@ -216,6 +220,7 @@ namespace mdb2sql {
         atualizarRodapeDados();
         mostrarEsquema();
         mostrarMotor();
+        mostrarNulos();
         if (caminhoAtual_.isEmpty() && !trabalhando()) {
             mensagemStatus_->setText(t("status.empty"));
         }
@@ -229,6 +234,11 @@ namespace mdb2sql {
         connect(painelLog_, &PainelLog::recolher, this, [this] { definirVisibilidadeLog(false); });
         connect(caminho_, &QLineEdit::returnPressed, this,
                 [this] { abrirBanco(caminho_->text().trimmed()); });
+        connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] {
+            if (modoAtual_ == tema::Modo::Sistema) {
+                tema::aplicar(*qApp, modoAtual_); // Windows changed between light and dark
+            }
+        });
 
         connect(filtroTabelas_, &QLineEdit::textChanged, this, [this](const QString& txt) {
             // Hiding the open table in the list neither closes it nor opens its neighbor.
@@ -265,14 +275,13 @@ namespace mdb2sql {
             solicitarPaginaAtual();
         });
         connect(botaoAnterior_, &QPushButton::clicked, this, [this] {
-            const int lim = seletorLinhas_->currentData().toInt();
-            deslocamentoAtual_ = std::max<qint64>(0, deslocamentoAtual_ - lim);
+            deslocamentoAtual_ = std::max<qint64>(0, deslocamentoAtual_ - linhasPorPagina(gradeDados_));
             solicitarPaginaAtual();
         });
         connect(botaoProxima_, &QPushButton::clicked, this, [this] {
-            const int lim = seletorLinhas_->currentData().toInt();
-            if (deslocamentoAtual_ + lim < totalFiltradoAtual_) {
-                deslocamentoAtual_ += lim;
+            const qint64 seguinte = deslocamentoAtual_ + modeloDados_->rowCount(); // right after the last row on the screen
+            if (seguinte < totalFiltradoAtual_) {
+                deslocamentoAtual_ = seguinte;
                 solicitarPaginaAtual();
             }
         });
@@ -408,12 +417,7 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::escolherArquivo() {
-        const QString downloads =
-            QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
-        const QString arquivo = QFileDialog::getOpenFileName(
-            this, t("dialog.open"),
-            QFileInfo(downloads).isDir() ? downloads : QDir::homePath(),
-            t("filter.open"));
+        const QString arquivo = QFileDialog::getOpenFileName(this, t("dialog.open"), pastaDeAbrir(prefs_), t("filter.open"));
         if (!arquivo.isEmpty()) {
             abrirBanco(arquivo);
         }
@@ -524,9 +528,6 @@ namespace mdb2sql {
         rodapeSql_->clear();
     }
 
-    void JanelaPrincipal::alternarTema(bool escuro) {
-        temaEscuro_ = tema::aplicar(*qApp, escuro ? tema::Modo::Escuro : tema::Modo::Claro);
-    }
 
     void JanelaPrincipal::definirVisibilidadeLog(bool visivel) {
         if (painelLog_) {

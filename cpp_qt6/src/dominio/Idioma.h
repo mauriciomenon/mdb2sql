@@ -9,8 +9,8 @@
 namespace mdb2sql {
 
     enum class Lingua {
-        PtBr,
         En,
+        PtBr,
         Es
     };
 

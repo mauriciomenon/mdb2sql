@@ -31,7 +31,7 @@ int main(int argc, char* argv[]) {
     QApplication::setWindowIcon(iconeApp);
 
     QString arquivo;
-    mdb2sql::tema::Modo modo = mdb2sql::tema::Modo::Sistema;
+    mdb2sql::tema::Modo modo = mdb2sql::lerPreferencias().modo; // an argument is only for this run
     for (const QString& argumento : app.arguments().mid(1)) {
         if (argumento == QStringLiteral("--escuro")) {
             modo = mdb2sql::tema::Modo::Escuro;
@@ -41,9 +41,9 @@ int main(int argc, char* argv[]) {
             arquivo = argumento;
         }
     }
-    const bool escuro = mdb2sql::tema::aplicar(app, modo);
+    mdb2sql::tema::aplicar(app, modo);
 
-    mdb2sql::JanelaPrincipal janela(escuro);
+    mdb2sql::JanelaPrincipal janela(modo);
     janela.show();
     if (!arquivo.isEmpty()) {
         janela.abrirBanco(arquivo);

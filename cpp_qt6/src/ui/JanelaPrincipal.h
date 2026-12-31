@@ -4,11 +4,13 @@
 #include "infra/WorkerBanco.h"
 #include "modelos/ModeloListaTabelas.h"
 #include "modelos/ModeloPaginaTabela.h"
+#include "ui/Preferencias.h"
 
 #include <QMainWindow>
 #include <QPointer>
 
 #include <chrono>
+#include <optional>
 
 class QAction;
 class QActionGroup;
@@ -28,6 +30,7 @@ class QTabWidget;
 class QTableView;
 class QTimer;
 class QToolButton;
+class QTranslator;
 class QSplitter;
 class QWidget;
 
@@ -42,7 +45,8 @@ namespace mdb2sql {
         Q_DISABLE_COPY_MOVE(JanelaPrincipal)
 
     public:
-        explicit JanelaPrincipal(bool temaEscuroInicial, QWidget* pai = nullptr);
+        // `modo`: the theme already applied, when it is not the stored one (--claro, --escuro).
+        explicit JanelaPrincipal(std::optional<tema::Modo> modo = {}, QWidget* pai = nullptr);
 
         void abrirBanco(const QString& caminho);
         // Stops the worker before the process ends; false = an engine call is still running.
@@ -52,11 +56,21 @@ namespace mdb2sql {
     protected:
         void closeEvent(QCloseEvent* evento) override;
         void resizeEvent(QResizeEvent* evento) override;
+        bool eventFilter(QObject* alvo, QEvent* evento) override;
         void dragEnterEvent(QDragEnterEvent* evento) override;
         void dropEvent(QDropEvent* evento) override;
 
     private:
         void montarMenus();
+        void montarMenuConfiguracoes();
+        void marcarConfiguracoes();
+        void usarModo(tema::Modo modo);
+        void aplicarPreferencias(const PreferenciasGerais& novas);
+        void mostrarPreferencias();
+        void carregarTextosDoQt();
+        void mostrarNulos();
+        [[nodiscard]] int linhasPorPagina(const QTableView* grade) const;
+        void ajustarPaginaAJanela();
         QWidget* criarPainelTabelas();
         QWidget* criarAbaDados();
         QWidget* criarAbaSchema();
@@ -74,7 +88,7 @@ namespace mdb2sql {
         void retomarBancoAnterior(const QString& mensagem, const QString& nivel);
         void registrarDescarte();
         void limparVista();
-        bool salvarBanco(); // false: the save dialog was canceled
+        bool salvarBanco(bool naUltimaPasta = false); // false: the save dialog was canceled
         void exportarTabelaAtualCsv();
         void exportarSqlAtualCsv();
         void exportarBanco(const QString& formato, const QString& extensao);
@@ -91,7 +105,8 @@ namespace mdb2sql {
         void limparFiltrosAtivos();
         void mostrarSobre();
         [[nodiscard]] QString pedirDestino(const QString& titulo, const QString& nomeSugerido,
-                                           const QString& filtros, const QString& extPadrao = {});
+                                           const QString& filtros, const QString& extPadrao = {},
+                                           const QString& pasta = {});
         [[nodiscard]] QString pedirDestinoTermos(const QString& tabela);
         void iniciarExportacao(const QString& destino, bool salvando = false);
         void concluirExportacao(const QString& destino, bool ok, const QString& erro);
@@ -99,7 +114,7 @@ namespace mdb2sql {
         [[nodiscard]] bool regravarComEscolha(const QString& destino);
         [[nodiscard]] bool trabalhando() const; // opening, saving or exporting: one job at a time
         [[nodiscard]] ConsultaPagina montarConsultaAtual() const;
-        void alternarTema(bool escuro);
+
         void definirVisibilidadeLog(bool visivel);
 
         void aoProgressoConversao(int atual, int total, const QString& tabela);
@@ -134,6 +149,15 @@ namespace mdb2sql {
         void atualizarAcoesExportacao();
         void atualizarTituloJanela();
 
+        PreferenciasGerais prefs_; // the stored ones
+        tema::Modo modoAtual_ = tema::Modo::Sistema;
+        QTranslator* textosDoQt_ = nullptr;
+        QActionGroup* grupoModo_ = nullptr;
+        QActionGroup* grupoLingua_ = nullptr;
+        QActionGroup* grupoEscopo_ = nullptr;
+        QActionGroup* grupoComparacao_ = nullptr;
+        QAction* acaoExibirNulo_ = nullptr;
+
         ControladorBanco controlador_{this};
         QString caminhoAtual_;
         QString destinoEmAndamento_; // name of the file being written
@@ -156,9 +180,10 @@ namespace mdb2sql {
         bool ordemDesc_ = false;
         qint64 deslocamentoAtual_ = 0;
         qint64 totalFiltradoAtual_ = 0;
+        int linhasPedidas_ = 0; // of the last page asked for (Fit to window: the ones that fitted then)
+        QTimer* timerAjuste_ = nullptr;
         QList<FiltroValor> filtrosAtivos_;
         bool paginaFiltrada_ = false; // the page on the screen came from a search or a filter
-        bool temaEscuro_ = false;
 
         QLineEdit* caminho_ = nullptr;
         QPushButton* botaoAbrir_ = nullptr;
@@ -197,6 +222,8 @@ namespace mdb2sql {
 
         QMenu* menuExportar_ = nullptr;
         QAction* acaoAbrir_ = nullptr;
+        QAction* acaoAbrirDigitado_ = nullptr;
+        QAction* acaoSalvar_ = nullptr;
         QAction* acaoReabrir_ = nullptr;
         QAction* acaoFechar_ = nullptr;
         QAction* acaoSalvarSqlite_ = nullptr;

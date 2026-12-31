@@ -11,6 +11,7 @@
 #include <QActionGroup>
 #include <QComboBox>
 #include <QKeySequence>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QPushButton>
@@ -27,16 +28,25 @@ namespace mdb2sql {
         acaoAbrir_->setObjectName(QStringLiteral("acaoAbrir"));
         connect(acaoAbrir_, &QAction::triggered, this, &JanelaPrincipal::escolherArquivo);
 
+        acaoAbrirDigitado_ = comTexto(menuArquivo->addAction(QString()), "action.open_typed");
+        connect(acaoAbrirDigitado_, &QAction::triggered, this, [this] {
+            const QString digitado = caminho_->text().trimmed();
+            digitado.isEmpty() ? escolherArquivo() : abrirBanco(digitado);
+        });
+
         acaoReabrir_ = comTexto(menuArquivo->addAction(QString(), QKeySequence::Refresh), "action.reload");
         acaoReabrir_->setObjectName(QStringLiteral("acaoReabrir"));
         acaoReabrir_->setEnabled(false);
         connect(acaoReabrir_, &QAction::triggered, this, &JanelaPrincipal::reabrirBanco);
 
         menuArquivo->addSeparator();
+        acaoSalvar_ = comTexto(menuArquivo->addAction(QString(), QKeySequence::Save), "action.save");
+        acaoSalvar_->setObjectName(QStringLiteral("acaoSalvar"));
+        connect(acaoSalvar_, &QAction::triggered, this, [this] { salvarBanco(); });
         acaoSalvarSqlite_ = comTexto(menuArquivo->addAction(QString(), QKeySequence(QStringLiteral("Ctrl+Shift+S"))), "action.save_as");
         acaoSalvarSqlite_->setObjectName(QStringLiteral("acaoSalvarSqlite"));
         acaoSalvarSqlite_->setEnabled(false);
-        connect(acaoSalvarSqlite_, &QAction::triggered, this, &JanelaPrincipal::salvarBanco);
+        connect(acaoSalvarSqlite_, &QAction::triggered, this, [this] { salvarBanco(true); });
 
         menuExportar_ = comTexto(menuArquivo->addMenu(QString()), "menu.export");
         acaoExportarTabelaCsv_ =
@@ -135,8 +145,10 @@ namespace mdb2sql {
         grupoLinhas->setExclusive(true);
         acoesLinhas_.clear();
         for (int i = 0; i < seletorLinhas_->count(); ++i) {
-            QAction* acaoLim = menuLinhas->addAction(seletorLinhas_->itemText(i));
-            acaoLim->setObjectName(QStringLiteral("acaoLinhas_%1").arg(seletorLinhas_->itemText(i)));
+            const int linhas = seletorLinhas_->itemData(i).toInt();
+            QAction* acaoLim = linhas == kLinhasAjustadas ? comTexto(menuLinhas->addAction(QString()), "rows.fit")
+                                                          : menuLinhas->addAction(QString::number(linhas));
+            acaoLim->setObjectName(QStringLiteral("acaoLinhas_%1").arg(linhas));
             acaoLim->setCheckable(true);
             acaoLim->setChecked(i == seletorLinhas_->currentIndex());
             grupoLinhas->addAction(acaoLim);
@@ -174,20 +186,7 @@ namespace mdb2sql {
                 &JanelaPrincipal::definirVisibilidadeLog);
 
         // 4. Configurações
-        QMenu* menuConfig = comTexto(menuBar()->addMenu(QString()), "menu.settings");
-        QMenu* menuTema = comTexto(menuConfig->addMenu(QString()), "menu.theme");
-        auto* grupoTema = new QActionGroup(this);
-        grupoTema->setExclusive(true);
-        QAction* acaoClaro = comTexto(menuTema->addAction(QString()), "theme.light");
-        acaoClaro->setCheckable(true);
-        acaoClaro->setChecked(!temaEscuro_);
-        grupoTema->addAction(acaoClaro);
-        connect(acaoClaro, &QAction::triggered, this, [this] { alternarTema(false); });
-        QAction* acaoEscuro = comTexto(menuTema->addAction(QString()), "theme.dark");
-        acaoEscuro->setCheckable(true);
-        acaoEscuro->setChecked(temaEscuro_);
-        grupoTema->addAction(acaoEscuro);
-        connect(acaoEscuro, &QAction::triggered, this, [this] { alternarTema(true); });
+        montarMenuConfiguracoes();
 
         // 5. Ajuda
         QMenu* menuAjuda = comTexto(menuBar()->addMenu(QString()), "menu.help");

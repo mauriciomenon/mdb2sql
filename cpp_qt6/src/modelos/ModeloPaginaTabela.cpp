@@ -109,6 +109,15 @@ namespace mdb2sql {
         endResetModel();
     }
 
+    void ModeloPaginaTabela::definirTextoNulo(const QString& texto) {
+        if (textoNulo_ != texto) {
+            textoNulo_ = texto;
+            if (rowCount() > 0) {
+                emit dataChanged(index(0, 0), index(rowCount() - 1, columnCount() - 1), {Qt::DisplayRole});
+            }
+        }
+    }
+
     const PaginaDados& ModeloPaginaTabela::pagina() const {
         return pagina_;
     }
@@ -216,7 +225,7 @@ namespace mdb2sql {
         const QVariant& valor = row.at(c);
 
         if (role == Qt::DisplayRole) {
-            return truncarTexto(formatarValor(valor), limiteExibicao);
+            return ehValorNulo(valor) ? textoNulo_ : truncarTexto(formatarValor(valor), limiteExibicao);
         }
         if (role == Qt::ToolTipRole) {
             const QString texto = formatarValor(valor);

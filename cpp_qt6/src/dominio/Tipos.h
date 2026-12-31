@@ -19,7 +19,8 @@ namespace mdb2sql {
     inline constexpr int kLimiteLinhasMaximo = 10000;
     inline constexpr int kLimitePaginaPadrao = 100;
     inline constexpr int kLimiteLinhasTermosPadrao = 5000;
-    inline constexpr std::array<int, 4> kOpcoesTamanhoPagina = {50, 100, 500, 1000};
+    inline constexpr int kLinhasAjustadas = 0; // "Fit to window": the rows that fit in the grid, never sent to the database
+    inline constexpr std::array<int, 5> kOpcoesTamanhoPagina = {50, 100, 500, 1000, kLinhasAjustadas};
 
     enum class EstadoContagem {
         Pendente,

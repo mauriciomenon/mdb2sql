@@ -863,9 +863,19 @@ namespace mdb2sql {
         PreferenciasPesquisa novas = preferencias_;
         novas.opcoes = lerOpcoesAtuais();
         if (editarPreferenciasPesquisa(this, novas)) {
-            preferencias_ = novas;
-            aplicarOpcoesNosControles(novas.opcoes);
+            definirPreferencias(novas);
         }
+    }
+
+    void PainelPesquisaAvancada::definirPreferencias(const PreferenciasPesquisa& preferencias) {
+        preferencias_ = preferencias;
+        aplicarOpcoesNosControles(preferencias.opcoes);
+    }
+
+    void PainelPesquisaAvancada::definirContem(bool contem) {
+        OpcoesTermos opcoes = lerOpcoesAtuais();
+        opcoes.contem = contem;
+        aplicarOpcoesNosControles(opcoes);
     }
 
     void PainelPesquisaAvancada::definirAlvoNoResultado(bool noResultado) {

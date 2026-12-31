@@ -26,7 +26,6 @@ namespace mdb2sql {
 
     namespace {
 
-        constexpr int limiteLinhasSql = 1000;
 
     } // namespace
 
@@ -142,7 +141,7 @@ namespace mdb2sql {
         }
         sqlEmExecucao_ = sql;
         rodapeSql_->setText(t("status.sql_running"));
-        controlador_.executarSql(sql, limiteLinhasSql);
+        controlador_.executarSql(sql, linhasPorPagina(gradeSql_)); // Rows is also for the result, as in the other versions
     }
 
     void JanelaPrincipal::aoSqlExecutado(const PaginaDados& pagina, qint64 duracaoMs) {

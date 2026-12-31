@@ -8,6 +8,7 @@
 #include "infra/CatalogoSqlite.h"
 #include "ui/JanelaPrincipal.h"
 #include "ui/PainelLog.h"
+#include "ui/Preferencias.h"
 #include "ui/Tema.h"
 
 #include "AuxiliarTestes.h"
@@ -53,14 +54,17 @@ namespace {
     struct JanelaAberta {
         QTemporaryDir dir;
         QString caminho = dir.filePath(QStringLiteral("cena.sqlite"));
-        mdb2sql::JanelaPrincipal janela{false};
+        mdb2sql::JanelaPrincipal janela;
 
         void abrir(const QString& tabela) {
-            criarBancoSql(caminho,
-                          {QStringLiteral("CREATE TABLE alfa (id INTEGER, nome TEXT)"),
-                           QStringLiteral("CREATE TABLE \"Ação\" (id INTEGER)"),
-                           QStringLiteral("CREATE TABLE zeta (id INTEGER, nome TEXT)"),
-                           QStringLiteral("INSERT INTO zeta VALUES (1, 'ya'), (2, 'yb')")});
+            abrirCom({QStringLiteral("CREATE TABLE alfa (id INTEGER, nome TEXT)"),
+                      QStringLiteral("CREATE TABLE \"Ação\" (id INTEGER)"),
+                      QStringLiteral("CREATE TABLE zeta (id INTEGER, nome TEXT)"),
+                      QStringLiteral("INSERT INTO zeta VALUES (1, 'ya'), (2, 'yb')")},
+                     tabela);
+        }
+        void abrirCom(const QStringList& comandos, const QString& tabela) { // three tables
+            criarBancoSql(caminho, comandos);
             janela.show();
             janela.abrirBanco(caminho);
             QTRY_VERIFY(!trabalhando() && lista()->model()->rowCount() == 3);
@@ -90,17 +94,16 @@ namespace {
         }
     };
 
-    // With MDB2SQL_CAPTURE_DIR, a picture of the question in each theme.
-    void fotografarPergunta(QDialog& aviso) {
+    // With MDB2SQL_CAPTURE_DIR, a picture of the dialog in each theme.
+    void fotografar(QDialog& aviso, const char* prefixo = "cpp_pergunta") {
         const QString pasta = qEnvironmentVariable("MDB2SQL_CAPTURE_DIR");
         if (pasta.isEmpty()) {
             return;
         }
         using mdb2sql::tema::Modo;
-        for (const auto& [modo, nome] : {std::pair{Modo::Escuro, "cpp_pergunta_escuro.png"},
-                                         std::pair{Modo::Claro, "cpp_pergunta_claro.png"}}) {
+        for (const auto& [modo, nome] : {std::pair{Modo::Escuro, "%1_escuro.png"}, std::pair{Modo::Claro, "%1_claro.png"}}) {
             mdb2sql::tema::aplicar(*qApp, modo);
-            QVERIFY(aviso.grab().save(QDir(pasta).filePath(QString::fromLatin1(nome))));
+            QVERIFY(aviso.grab().save(QDir(pasta).filePath(QString::fromLatin1(nome).arg(QLatin1StringView(prefixo)))));
         }
     }
 
@@ -124,13 +127,15 @@ class JanelaPrincipalTests : public QObject {
 
 private slots:
     void initTestCase() {
+        QVERIFY(dirConfiguracoes_.isValid()); // never the settings of who runs the tests
+        qputenv("MDB2SQL_SETTINGS", QFile::encodeName(dirConfiguracoes_.filePath(QStringLiteral("teste.ini"))));
         QApplication::setApplicationName(QStringLiteral("mdb2sql"));
         QApplication::setApplicationVersion(QStringLiteral(MDB2SQL_VERSAO));
         mdb2sql::tema::aplicar(*qApp, mdb2sql::tema::Modo::Claro);
     }
 
     void barraDeMenusConsistenteECompacta() {
-        mdb2sql::JanelaPrincipal janela(false);
+        mdb2sql::JanelaPrincipal janela;
         janela.resize(mdb2sql::tema::larguraJanelaPadrao, mdb2sql::tema::alturaJanelaPadrao);
         janela.show();
         QVERIFY(QTest::qWaitForWindowExposed(&janela));
@@ -197,8 +202,91 @@ private slots:
         QCOMPARE(cena.rodape(), rodapeAntes);
     }
 
+    // Each choice of the menu works at once, is stored, and the next window opens with it.
+    void escolhasDoMenuFicamGuardadas() {
+        const auto volta = qScopeGuard([] {
+            mdb2sql::gravarPreferencias({});
+            mdb2sql::gravarPreferenciasPesquisa({});
+            mdb2sql::Idioma::instancia().definir(mdb2sql::Lingua::PtBr);
+        });
+        QCOMPARE(mdb2sql::lerPreferencias(), mdb2sql::PreferenciasGerais{});
+        {
+            JanelaAberta cena;
+            cena.abrir(QStringLiteral("zeta"));
+            const auto acao = [&cena](const char* nome) {
+                auto* achada = cena.janela.findChild<QAction*>(QLatin1StringView(nome));
+                Q_ASSERT_X(achada, "acao", nome);
+                return achada;
+            };
+            acao("acaoTema_2")->trigger();
+            acao("acaoEscopoPadrao_1")->trigger();
+            acao("acaoComparacaoPadrao_1")->trigger();
+            acao("acaoExibirNulo")->trigger();
+            acao("acaoIdioma_2")->trigger();
+            QCOMPARE(cena.janela.menuBar()->actions().first()->text(), QStringLiteral("&Archivo"));
+            QVERIFY(cena.janela.findChild<QPushButton*>(QStringLiteral("botaoModoContem"))->isChecked());
+        }
+        const mdb2sql::PreferenciasGerais lidas = mdb2sql::lerPreferencias();
+        QCOMPARE(lidas.modo, mdb2sql::tema::Modo::Escuro);
+        QCOMPARE(lidas.lingua, mdb2sql::Lingua::Es);
+        QVERIFY(lidas.soTabelaAtual && lidas.exibirNulo);
+        QCOMPARE(lidas.linhas, 100);
+        const mdb2sql::JanelaPrincipal outra;
+        QVERIFY(outra.findChild<QAction*>(QStringLiteral("acaoTema_2"))->isChecked());
+        QVERIFY(outra.findChild<QPushButton*>(QStringLiteral("botaoModoContem"))->isChecked());
+    }
+
+    // The box changes everything on OK and nothing on Cancel.
+    void caixaDePreferenciasGravaSoNoOk() {
+        const auto volta = qScopeGuard([] {
+            mdb2sql::gravarPreferencias({});
+            mdb2sql::gravarPreferenciasPesquisa({});
+        });
+        mdb2sql::JanelaPrincipal janela;
+        janela.show();
+        for (const bool aceitar : {false, true}) {
+            QTimer::singleShot(0, &janela, [aceitar] {
+                auto* caixa = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                QVERIFY(caixa && caixa->objectName() == QStringLiteral("preferencias"));
+                auto* linhas = caixa->findChild<QComboBox*>(QStringLiteral("linhasPadrao"));
+                linhas->setCurrentIndex(linhas->findData(500));
+                fotografar(*caixa, "cpp_preferencias");
+                aceitar ? caixa->accept() : caixa->reject();
+            });
+            janela.findChild<QAction*>(QStringLiteral("acaoPreferencias"))->trigger();
+            QCOMPARE(mdb2sql::lerPreferencias().linhas, aceitar ? 500 : 100);
+            QCOMPARE(janela.findChild<QComboBox*>(QStringLiteral("seletorLinhas"))->currentData().toInt(), aceitar ? 500 : 100);
+        }
+    }
+
+    // Fit to window: a page has the rows that fit; a higher grid gets more; the next page starts after the last row.
+    void linhasAjustadasAJanela() {
+        JanelaAberta cena;
+        QStringList comandos = {QStringLiteral("CREATE TABLE longa (id INTEGER, nome TEXT)"),
+                                QStringLiteral("CREATE TABLE a1 (id INTEGER)"), QStringLiteral("CREATE TABLE a2 (id INTEGER)"),
+                                QStringLiteral("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300) "
+                                               "INSERT INTO longa SELECT i, NULL FROM n")};
+        cena.abrirCom(comandos, QStringLiteral("longa"));
+        auto* linhas = cena.janela.findChild<QComboBox*>(QStringLiteral("seletorLinhas"));
+        const auto* grade = cena.janela.findChild<QTableView*>(QStringLiteral("gradeDados"));
+        const auto cabem = [grade] { return grade->viewport()->height() / grade->verticalHeader()->defaultSectionSize(); };
+        linhas->setCurrentIndex(linhas->findData(mdb2sql::kLinhasAjustadas));
+        QTRY_COMPARE(grade->model()->rowCount(), cabem());
+        const int antes = grade->model()->rowCount();
+        cena.janela.resize(cena.janela.width(), cena.janela.height() + 200);
+        QTRY_VERIFY(grade->model()->rowCount() > antes);
+        QCOMPARE(grade->model()->rowCount(), cabem());
+        cena.janela.findChild<QPushButton*>(QStringLiteral("botaoProximaPagina"))->click();
+        QTRY_COMPARE(grade->model()->index(0, 0).data().toInt(), cabem() + 1);
+        // Show NULL: only what the cell shows.
+        QCOMPARE(grade->model()->index(0, 1).data().toString(), QString());
+        cena.janela.findChild<QAction*>(QStringLiteral("acaoExibirNulo"))->trigger();
+        QCOMPARE(grade->model()->index(0, 1).data().toString(), QStringLiteral("NULL"));
+        mdb2sql::gravarPreferencias({});
+    }
+
     void nomesAcessiveisEmTodosOsControlesPrincipais() {
-        mdb2sql::JanelaPrincipal janela(false);
+        mdb2sql::JanelaPrincipal janela;
         const QList<QPair<QString, QString>> esperados = {
             {QStringLiteral("campoCaminho"), QStringLiteral("Caminho do banco")},
             {QStringLiteral("filtroTabelas"), QStringLiteral("Filtrar 0 tabelas")},
@@ -236,7 +324,7 @@ private slots:
         criarBancoSql(dbPath, {QStringLiteral("CREATE TABLE itens (id INTEGER, nome TEXT)"),
                                QStringLiteral("INSERT INTO itens VALUES (1, 'alfa'), (2, 'beta')")});
 
-        mdb2sql::JanelaPrincipal janela(false);
+        mdb2sql::JanelaPrincipal janela;
         janela.resize(mdb2sql::tema::larguraJanelaPadrao, mdb2sql::tema::alturaJanelaPadrao);
         janela.show();
         QVERIFY(QTest::qWaitForWindowExposed(&janela));
@@ -490,7 +578,7 @@ private slots:
         const QString banco = dir.filePath(QStringLiteral("largo.duckdb"));
         const QString destino = dir.filePath(QStringLiteral("largo.sqlite"));
         criarBancoDuck(banco, QStringLiteral("CREATE TABLE w AS SELECT 18446744073709551615::UBIGINT AS u"));
-        mdb2sql::JanelaPrincipal janela{false};
+        mdb2sql::JanelaPrincipal janela;
         janela.show();
         janela.abrirBanco(banco);
         auto* salvar = janela.findChild<QAction*>(QStringLiteral("acaoSalvarSqlite"));
@@ -507,7 +595,7 @@ private slots:
                 QMetaObject::invokeMethod(arquivo, "accept");
             } else if (auto* aviso = qobject_cast<QDialog*>(caixa); aviso && aviso->objectName() == u"caixaPergunta") {
                 if (pergunta.isEmpty()) {
-                    fotografarPergunta(*aviso);
+                    fotografar(*aviso);
                 }
                 pergunta = aviso->findChild<QLabel*>(QStringLiteral("textoPergunta"))->text();
                 responderPergunta(*aviso, botao);
@@ -631,6 +719,9 @@ private slots:
         QTRY_COMPARE(cena.rodape(), QStringLiteral("nova: linha 1 de 1"));
         QCOMPARE(cena.janela.findChild<QLineEdit*>(QStringLiteral("campoCaminho"))->text(), QDir::toNativeSeparators(novo));
     }
+
+private:
+    QTemporaryDir dirConfiguracoes_;
 };
 
 QTEST_MAIN(JanelaPrincipalTests)

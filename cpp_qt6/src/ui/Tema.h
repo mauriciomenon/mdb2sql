@@ -88,6 +88,7 @@ namespace mdb2sql::tema {
     inline constexpr int ladoBotaoAjuda = 19;
     inline constexpr int larguraMinContagemTermos = 160;
     inline constexpr int larguraMinPreferencias = 340;
+    inline constexpr int larguraMinPreferenciasGerais = 460;
     inline constexpr int alturaOpcao = 19; // a line of the boxes; 6 px between them
     inline constexpr int larguraTextoAjuda = 640;
     inline constexpr int larguraMinListaTermos = 120;
@@ -365,6 +366,11 @@ namespace mdb2sql::tema {
     }
 
     inline bool aplicar(QApplication& app, Modo modo) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+        QGuiApplication::styleHints()->setColorScheme(modo == Modo::Claro    ? Qt::ColorScheme::Light
+                                                      : modo == Modo::Escuro ? Qt::ColorScheme::Dark
+                                                                             : Qt::ColorScheme::Unknown); // the system's
+#endif
         const bool escuro = resolverEscuro(modo);
         QFont fonteApp = app.font();
         fonteApp.setPointSizeF(10.5);
@@ -372,13 +378,7 @@ namespace mdb2sql::tema {
         if (QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
             app.setStyle(new EstiloTema(fusion, escuro));
         }
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-        if (modo == Modo::Claro) {
-            QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Light);
-        } else if (modo == Modo::Escuro) {
-            QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
-        }
-#endif
+
         app.setPalette(construirPaleta(escuro));
         const CoresTema& c = cores(escuro);
         const QString bg = QString::fromLatin1(c.bg);

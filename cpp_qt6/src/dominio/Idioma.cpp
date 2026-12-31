@@ -16,7 +16,7 @@ namespace mdb2sql {
 
         using Catalogo = QHash<QString, QString>;
 
-        constexpr std::array kLinguas = {Lingua::PtBr, Lingua::En, Lingua::Es}; // the order of the enum
+        constexpr std::array kLinguas = {Lingua::En, Lingua::PtBr, Lingua::Es}; // the order of the enum and of the menu
         std::atomic<Lingua> atual{Lingua::PtBr};
 
         Catalogo lerCatalogo(Lingua lingua) {
@@ -35,7 +35,7 @@ namespace mdb2sql {
         // Read once and never changed: the database thread reads it while the window changes the language.
         const Catalogo& catalogoDe(Lingua lingua) {
             static const std::array<Catalogo, kLinguas.size()> catalogos = {
-                lerCatalogo(Lingua::PtBr), lerCatalogo(Lingua::En), lerCatalogo(Lingua::Es)};
+                lerCatalogo(Lingua::En), lerCatalogo(Lingua::PtBr), lerCatalogo(Lingua::Es)};
             return catalogos.at(static_cast<std::size_t>(lingua));
         }
 

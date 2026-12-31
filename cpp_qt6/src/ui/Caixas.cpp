@@ -3,12 +3,11 @@
 #include "dominio/Idioma.h"
 #include "infra/CatalogoSqlite.h"
 #include "infra/DuckDbApi.h"
+#include "ui/CaixaBase.h"
 #include "ui/DicaTermos.h"
 #include "ui/Tema.h"
 
 #include <QApplication>
-#include <QButtonGroup>
-#include <QCheckBox>
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDir>
@@ -19,7 +18,6 @@
 #include <QIcon>
 #include <QLabel>
 #include <QPushButton>
-#include <QRadioButton>
 #include <QRegularExpression>
 #include <QVBoxLayout>
 
@@ -28,24 +26,6 @@
 namespace mdb2sql {
 
     namespace {
-
-        // One size for the buttons of a dialog: the longest text plus its padding, never narrower than the top bar ones.
-        void igualarBotoes(const QList<QPushButton*>& botoes) {
-            int largura = tema::larguraBotaoComum();
-            for (const QPushButton* botao : botoes) {
-                largura = std::max(largura, botao->fontMetrics().horizontalAdvance(botao->text()) + 2 * tema::respiroBotaoX);
-            }
-            for (QPushButton* botao : botoes) {
-                botao->setFixedSize(largura, tema::alturaControle);
-            }
-        }
-
-        QVBoxLayout* criarRaiz(QDialog* caixa, int espaco) {
-            auto* raiz = new QVBoxLayout(caixa);
-            raiz->setContentsMargins(tema::margemCaixa, tema::margemCaixa, tema::margemCaixa, tema::margemCaixa);
-            raiz->setSpacing(espaco);
-            return raiz;
-        }
 
         // First line of the VERSION.txt packed with the tools: "mdbtools 1.0.1 ...". Empty without it.
         QString versaoMdbtools() {
@@ -125,82 +105,6 @@ namespace mdb2sql {
         return resposta;
     }
 
-    bool editarPreferenciasPesquisa(QWidget* pai, PreferenciasPesquisa& preferencias) {
-        QDialog caixa(pai);
-        caixa.setObjectName(QStringLiteral("preferenciasPesquisa"));
-        caixa.setWindowTitle(t("terms.prefs_title"));
-        QVBoxLayout* raiz = criarRaiz(&caixa, 28);
-        raiz->addStrut(tema::larguraMinPreferencias - 2 * tema::margemCaixa);
-        auto* grupos = new QVBoxLayout;
-        grupos->setSpacing(tema::espacoCurto);
-        const auto titulo = [grupos](const QString& texto) {
-            auto* rotulo = new QLabel(texto);
-            rotulo->setForegroundRole(QPalette::PlaceholderText);
-            grupos->addWidget(rotulo);
-        };
-        const auto linhaTenue = [grupos] {
-            auto* linha = new QFrame;
-            linha->setFixedHeight(1);
-            linha->setObjectName(QStringLiteral("linhaTenue"));
-            grupos->addSpacing(tema::espacoMinimo);
-            grupos->addWidget(linha);
-            grupos->addSpacing(tema::espacoMinimo);
-        };
-        // Two options, the second one chosen when `segunda`; returns the button of the second.
-        const auto par = [&caixa, grupos](const QString& a, const QString& b, bool segunda) {
-            auto* grupo = new QButtonGroup(&caixa);
-            auto* primeiro = new QRadioButton(a);
-            auto* segundo = new QRadioButton(b);
-            (segunda ? segundo : primeiro)->setChecked(true);
-            for (QRadioButton* opcao : {primeiro, segundo}) {
-                grupo->addButton(opcao);
-                opcao->setFixedHeight(tema::alturaOpcao);
-                grupos->addWidget(opcao);
-            }
-            return segundo;
-        };
-        titulo(t("terms.matching"));
-        const QRadioButton* contem = par(t("terms.whole"), t("terms.contains"), preferencias.opcoes.contem);
-        linhaTenue();
-        titulo(t("scope.name"));
-        const QRadioButton* todas = par(t("scope.table"), t("scope.all"),
-                                        !preferencias.soTabelaAtual);
-        linhaTenue();
-        titulo(t("terms.input_lines"));
-        auto* vazias = new QCheckBox(t("terms.ignore_blank"));
-        vazias->setChecked(preferencias.opcoes.ignorarVazias);
-        auto* traco = new QCheckBox(t("terms.ignore_dash"));
-        traco->setChecked(preferencias.opcoes.ignorarTraco);
-        for (QCheckBox* opcao : {vazias, traco}) {
-            opcao->setFixedHeight(tema::alturaOpcao);
-            grupos->addWidget(opcao);
-        }
-        raiz->addLayout(grupos);
-
-        auto* ok = new QPushButton(t("button.ok"));
-        auto* cancelar = new QPushButton(t("button.cancel"));
-        QObject::connect(ok, &QPushButton::clicked, &caixa, &QDialog::accept);
-        QObject::connect(cancelar, &QPushButton::clicked, &caixa, &QDialog::reject);
-        igualarBotoes({ok, cancelar});
-        auto* linha = new QHBoxLayout;
-        linha->setSpacing(tema::espacoGrupo);
-        linha->addStretch(1);
-        linha->addWidget(ok);
-        linha->addWidget(cancelar);
-        raiz->addLayout(linha);
-        raiz->setSizeConstraint(QLayout::SetFixedSize);
-        ok->setDefault(true);
-        ok->setFocus();
-        if (caixa.exec() != QDialog::Accepted) {
-            return false;
-        }
-        preferencias.opcoes.contem = contem->isChecked();
-        preferencias.opcoes.ignorarVazias = vazias->isChecked();
-        preferencias.opcoes.ignorarTraco = traco->isChecked();
-        preferencias.soTabelaAtual = !todas->isChecked();
-        return true;
-    }
-
     void mostrarAjudaPesquisa(QWidget* pai) {
         QDialog caixa(pai);
         caixa.setObjectName(QStringLiteral("ajudaPesquisa"));
@@ -249,7 +153,7 @@ namespace mdb2sql {
 
         auto* fechar = new QPushButton(t("button.close"));
         QObject::connect(fechar, &QPushButton::clicked, &caixa, &QDialog::accept);
-        igualarBotoes({fechar});
+        igualarBotoes({fechar}, emTodasAsLinguas("button.close"));
         raiz->addWidget(fechar, 0, Qt::AlignRight);
         fechar->setDefault(true);
         fechar->setFocus();
@@ -292,7 +196,7 @@ namespace mdb2sql {
         fechar->setObjectName(QStringLiteral("botaoFecharSobre"));
         fechar->setDefault(true);
         QObject::connect(fechar, &QPushButton::clicked, caixa, &QDialog::accept);
-        igualarBotoes({fechar});
+        igualarBotoes({fechar}, emTodasAsLinguas("button.close"));
         raiz->addWidget(fechar, 0, Qt::AlignRight);
         fechar->setFocus();
         return caixa;

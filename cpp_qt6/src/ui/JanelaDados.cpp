@@ -3,6 +3,7 @@
 #include "ui/JanelaPrincipal.h"
 
 #include "dominio/Formatacao.h"
+#include "ui/Caixas.h"
 #include "ui/Grades.h"
 #include "ui/LayoutFluxo.h"
 #include "ui/PainelPesquisaAvancada.h"
@@ -14,6 +15,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -34,6 +36,7 @@ namespace mdb2sql {
     namespace {
 
         constexpr std::chrono::milliseconds atrasoBusca{200};
+        constexpr std::chrono::milliseconds atrasoAjuste{150};
 
     } // namespace
 
@@ -69,12 +72,13 @@ namespace mdb2sql {
         seletorLinhas_->setObjectName(QStringLiteral("seletorLinhas"));
         comNome(seletorLinhas_, "rows.name");
         comDica(seletorLinhas_, "tip.rows");
-        seletorLinhas_->setFixedHeight(tema::alturaControle);
-        seletorLinhas_->setMinimumWidth(tema::larguraMinSeletorLinhas);
-        for (const int n : kOpcoesTamanhoPagina) {
-            seletorLinhas_->addItem(QString::number(n), n);
-        }
-        seletorLinhas_->setCurrentIndex(1); // 100
+        preencherOpcoesDeLinhas(seletorLinhas_);
+        traduzir(seletorLinhas_, [this] { seletorLinhas_->setItemText(seletorLinhas_->findData(kLinhasAjustadas), t("rows.fit")); });
+        seletorLinhas_->setCurrentIndex(seletorLinhas_->findData(prefs_.linhas));
+        timerAjuste_ = new QTimer(this);
+        timerAjuste_->setSingleShot(true);
+        timerAjuste_->setInterval(atrasoAjuste);
+        connect(timerAjuste_, &QTimer::timeout, this, &JanelaPrincipal::ajustarPaginaAJanela);
         rotuloLinhas->setBuddy(seletorLinhas_);
         layoutLinhas->addWidget(rotuloLinhas);
         layoutLinhas->addWidget(seletorLinhas_);
@@ -102,6 +106,7 @@ namespace mdb2sql {
         comNome(gradeDados_, "a11y.data");
         gradeDados_->setModel(modeloDados_);
         configurarGradePadrao(gradeDados_);
+        gradeDados_->viewport()->installEventFilter(this);
         gradeDados_->horizontalHeader()->setSectionsClickable(true);
         gradeDados_->horizontalHeader()->setSortIndicatorShown(false);
         gradeDados_->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -171,13 +176,34 @@ namespace mdb2sql {
         controlador_.carregarEsquema(tabelaAtual_);
     }
 
+    int JanelaPrincipal::linhasPorPagina(const QTableView* grade) const {
+        const int escolha = seletorLinhas_->currentData().toInt();
+        return escolha != kLinhasAjustadas
+                   ? escolha
+                   : std::max(1, grade->viewport()->height() / grade->verticalHeader()->defaultSectionSize());
+    }
+
+    bool JanelaPrincipal::eventFilter(QObject* alvo, QEvent* evento) {
+        if (alvo == gradeDados_->viewport() && evento->type() == QEvent::Resize &&
+            seletorLinhas_->currentData().toInt() == kLinhasAjustadas) {
+            timerAjuste_->start();
+        }
+        return QMainWindow::eventFilter(alvo, evento);
+    }
+
+    // Fit to window, with the grid at another height: the page that has the first row on the screen.
+    void JanelaPrincipal::ajustarPaginaAJanela() {
+        const int linhas = linhasPorPagina(gradeDados_);
+        if (linhas != linhasPedidas_) {
+            deslocamentoAtual_ = deslocamentoAtual_ / linhas * linhas;
+            solicitarPaginaAtual();
+        }
+    }
+
     ConsultaPagina JanelaPrincipal::montarConsultaAtual() const {
         ConsultaPagina req;
         req.tabela = tabelaAtual_;
-        req.limite = seletorLinhas_->currentData().toInt();
-        if (req.limite <= 0) {
-            req.limite = kLimitePaginaPadrao;
-        }
+        req.limite = linhasPorPagina(gradeDados_);
         req.deslocamento = deslocamentoAtual_;
         req.busca = buscaDados_->text();
         req.colunaOrdem = colunaOrdem_;
@@ -190,7 +216,9 @@ namespace mdb2sql {
         if (tabelaAtual_.isEmpty()) {
             return;
         }
-        controlador_.carregarPagina(montarConsultaAtual());
+        const ConsultaPagina consulta = montarConsultaAtual();
+        linhasPedidas_ = consulta.limite;
+        controlador_.carregarPagina(consulta);
     }
 
     void JanelaPrincipal::aoPaginaCarregada(const PaginaDados& pagina) {
@@ -336,10 +364,9 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::atualizarControlesPaginacao() {
-        const int lim = std::max(1, seletorLinhas_->currentData().toInt());
         botaoAnterior_->setEnabled(!tabelaAtual_.isEmpty() && deslocamentoAtual_ > 0);
         botaoProxima_->setEnabled(!tabelaAtual_.isEmpty() &&
-                                  deslocamentoAtual_ + lim < totalFiltradoAtual_);
+                                  deslocamentoAtual_ + modeloDados_->rowCount() < totalFiltradoAtual_);
     }
 
 } // namespace mdb2sql
