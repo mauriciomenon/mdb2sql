@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -28,13 +29,25 @@ type TermHit struct {
 	Rows  int    `json:"rows"`
 }
 
+// TermStep is one search of the stack of "In results": its terms (see CleanTerms) and its mode
+type TermStep struct {
+	Terms    []string `json:"terms"`
+	Contains bool     `json:"contains"`
+}
+
 // TermsResult is the answer of a term search
 type TermsResult struct {
-	Terms    []string    `json:"terms"`    // the terms searched (no repeats), in pasted order
-	Repeated int         `json:"repeated"` // pasted lines that repeat an earlier term
-	Hits     []TermHit   `json:"hits"`     // term x table with rows, in term order and then table list order
-	Tables   []TableHits `json:"tables"`   // tables with rows found, in table list order (a row found by 2 terms counts once)
-	NotFound []string    `json:"notFound"` // terms that found nothing, in pasted order
+	Terms    []string    `json:"terms"`            // the terms searched (no repeats), in pasted order
+	Repeated int         `json:"repeated"`         // pasted lines that repeat an earlier term
+	Hits     []TermHit   `json:"hits"`             // term x table with rows, in term order and then table list order
+	Tables   []TableHits `json:"tables"`           // tables with rows found, in table list order (a row found by 2 terms counts once)
+	NotFound []string    `json:"notFound"`         // terms that found nothing in their step, step by step, in pasted order, each once
+	Before   []TermStep  `json:"before,omitempty"` // "In results": the earlier steps this one searched in, in order
+}
+
+// stepsOf puts the search of terms after the earlier steps it looks inside (none: a new search)
+func stepsOf(before []TermStep, terms []string, contains bool) []TermStep {
+	return append(slices.Clone(before), TermStep{terms, contains})
 }
 
 // Ignore: the lines that are not terms (Advanced Search preferences, standard 22): blank lines and lines with only "-"
@@ -130,7 +143,9 @@ var numberTerm = regexp.MustCompile(`^[+-]?[0-9]+([.,][0-9]+)*$`)
 // it, once. Whole value: the trimmed lowercase text of every cell equal to the term; and, when a term reads as a
 // number, the value of the numeric columns (by the schema) equal to a reading of the term.
 // Contains: the cells of a row as one lowercase text, apart by a control character no term has, containing the term.
-func (m *DBManager) termsWith(table string, schema []ColumnSchema, rowID bool, terms []string, contains bool) string {
+// Several steps ("In results"): each one looks only at the rows the one before it found (found1, found2...); its hits are
+// hits1, hits2..., and the last ones hits
+func (m *DBManager) termsWith(table string, schema []ColumnSchema, rowID bool, steps []TermStep) string {
 	// base is read more than once: a position (no rowid) is numbered once, so every read sees the same numbers
 	base, rn, all, from := "MATERIALIZED (", "row_number() OVER ()", "*", quoteIdent(table)
 	if rowID {
@@ -139,66 +154,85 @@ func (m *DBManager) termsWith(table string, schema []ColumnSchema, rowID bool, t
 			all = "* EXCLUDE (mdb2sql_id)"
 		}
 	}
-	numeric := false
-	values := make([]string, len(terms))
-	for i, term := range terms {
-		values[i] = fmt.Sprintf("(%d, %s)", i, quoteLiteral(term))
-		numeric = numeric || numberTerm.MatchString(term)
-	}
 	var texts, numbers []string
 	for _, c := range schema {
 		texts = append(texts, "CAST("+quoteIdent(c.Name)+" AS VARCHAR)")
-		if !contains && numericType(c.Type) {
+		if numericType(c.Type) {
 			numbers = append(numbers, numKey("CAST("+quoteIdent(c.Name)+" AS DOUBLE)"))
 		}
 	}
-	with := "WITH base AS " + base + "SELECT " + rn + " AS mdb2sql_rn, " + all + " FROM " + from + "), v(ord, term) AS (VALUES " +
-		strings.Join(values, ", ") + "), "
-	if contains {
-		if !slices.Contains(terms, "") {
-			return with + "keys AS (SELECT mdb2sql_rn AS rn, strip_accents(lower(concat_ws(chr(31), " + strings.Join(texts, ", ") + "))) AS key FROM base), " +
-				"hits AS (SELECT DISTINCT k.rn, t.ord, t.term FROM keys k JOIN v t ON strip_accents(lower(t.term)) <> '' AND contains(k.key, strip_accents(lower(t.term))))"
+	with, rows := "WITH base AS "+base+"SELECT "+rn+" AS mdb2sql_rn, "+all+" FROM "+from+")", "base"
+	for i, step := range steps {
+		n := stepSuffix(i, steps)
+		with += ", " + stepWith(rows, n, step, texts, numbers)
+		if n != "" {
+			with += ", found" + n + " AS (SELECT * FROM " + rows + " WHERE mdb2sql_rn IN (SELECT rn FROM hits" + n + "))"
+			rows = "found" + n
 		}
-		// the empty term (a blank line kept by the preferences) finds the empty cells, as in Whole value, never every row
-		trimmed := make([]string, len(texts))
-		for i, x := range texts {
-			trimmed[i] = "trim(" + x + ")"
-		}
-		return with + "keys AS (SELECT mdb2sql_rn AS rn, strip_accents(lower(concat_ws(chr(31), " + strings.Join(texts, ", ") + "))) AS key, [" +
-			strings.Join(trimmed, ", ") + "] AS cells FROM base), hits AS (SELECT DISTINCT k.rn, t.ord, t.term FROM keys k JOIN v t ON " +
-			"CASE WHEN t.term = '' THEN list_contains(k.cells, '') ELSE strip_accents(lower(t.term)) <> '' AND contains(k.key, strip_accents(lower(t.term))) END)"
 	}
-	for i := range texts {
-		texts[i] = "trim(" + texts[i] + ")"
+	return with
+}
+
+// stepSuffix ends the names of step i in termsWith: 1, 2... and nothing for the last one
+func stepSuffix(i int, steps []TermStep) string {
+	if i == len(steps)-1 {
+		return ""
+	}
+	return strconv.Itoa(i + 1)
+}
+
+// stepWith is the part of termsWith of one step, looking at the rows of from; its names end in n
+func stepWith(from, n string, step TermStep, texts, numbers []string) string {
+	numeric := false
+	values := make([]string, len(step.Terms))
+	for i, term := range step.Terms {
+		values[i] = fmt.Sprintf("(%d, %s)", i, quoteLiteral(term))
+		numeric = numeric || numberTerm.MatchString(term)
+	}
+	cells := make([]string, len(texts))
+	for i, x := range texts {
+		cells[i] = "trim(" + x + ")"
+	}
+	with := "v" + n + "(ord, term) AS (VALUES " + strings.Join(values, ", ") + "), "
+	if step.Contains {
+		key := "strip_accents(lower(concat_ws(chr(31), " + strings.Join(texts, ", ") + "))) AS key"
+		found := "strip_accents(lower(t.term)) <> '' AND contains(k.key, strip_accents(lower(t.term)))"
+		if slices.Contains(step.Terms, "") {
+			// the empty term (a blank line kept by the preferences) finds the empty cells, as in Whole value, never every row
+			key += ", [" + strings.Join(cells, ", ") + "] AS cells"
+			found = "CASE WHEN t.term = '' THEN list_contains(k.cells, '') ELSE " + found + " END"
+		}
+		return with + "keys" + n + " AS (SELECT mdb2sql_rn AS rn, " + key + " FROM " + from + "), " +
+			"hits" + n + " AS (SELECT DISTINCT k.rn, t.ord, t.term FROM keys" + n + " k JOIN v" + n + " t ON " + found + ")"
 	}
 	keys := []string{}
-	if len(texts) > 0 {
-		with += "cells AS (SELECT mdb2sql_rn AS rn, unnest(list_distinct([" + strings.Join(texts, ", ") + "])) AS x FROM base), "
-		keys = append(keys, "SELECT rn, strip_accents(lower(x)) AS key FROM cells")
+	if len(cells) > 0 {
+		with += "cells" + n + " AS (SELECT mdb2sql_rn AS rn, unnest(list_distinct([" + strings.Join(cells, ", ") + "])) AS x FROM " + from + "), "
+		keys = append(keys, "SELECT rn, strip_accents(lower(x)) AS key FROM cells"+n)
 	}
-	termKeys := "SELECT ord, term, strip_accents(lower(term)) AS key FROM v"
+	termKeys := "SELECT ord, term, strip_accents(lower(term)) AS key FROM v" + n
 	// the readings of a number-like term meet the numeric columns of the schema by value; a text column is text
 	// (standard 20: no number read inside a text cell)
 	if numeric && len(numbers) > 0 {
-		keys = append(keys, "SELECT mdb2sql_rn AS rn, unnest(["+strings.Join(numbers, ", ")+"]) AS key FROM base")
-		termKeys += " UNION ALL SELECT ord, term, unnest(" + readings("term") + ") FROM v WHERE regexp_full_match(term, " + numberLike + ")"
+		keys = append(keys, "SELECT mdb2sql_rn AS rn, unnest(["+strings.Join(numbers, ", ")+"]) AS key FROM "+from)
+		termKeys += " UNION ALL SELECT ord, term, unnest(" + readings("term") + ") FROM v" + n + " WHERE regexp_full_match(term, " + numberLike + ")"
 	}
 	if len(keys) == 0 { // no column the terms can meet
 		keys = append(keys, "SELECT NULL::BIGINT AS rn, NULL::VARCHAR AS key WHERE false")
 	}
-	return with + "keys AS (" + strings.Join(keys, " UNION ALL ") + "), t AS (" + termKeys + "), " +
-		"hits AS (SELECT DISTINCT k.rn, t.ord, t.term FROM keys k JOIN t ON k.key = t.key)"
+	return with + "keys" + n + " AS (" + strings.Join(keys, " UNION ALL ") + "), t" + n + " AS (" + termKeys + "), " +
+		"hits" + n + " AS (SELECT DISTINCT k.rn, t.ord, t.term FROM keys" + n + " k JOIN t" + n + " t ON k.key = t.key)"
 }
 
-// termsSelect is the SELECT of the rows the terms find in table: the columns of the table as they are (names, order
-// and types; no Term column, standard 19d), each row once, in the order of the first term that finds it and then of
-// the table
-func (m *DBManager) termsSelect(table string, terms []string, contains bool) (string, error) {
+// termsSelect is the SELECT of the rows the steps leave in table: the columns of the table as they are (names, order
+// and types; no Term column, standard 19d), each row once, in the order of the first term (of the last step) that finds
+// it and then of the table
+func (m *DBManager) termsSelect(table string, steps []TermStep) (string, error) {
 	rowID, err := m.hasRowID(table) // also validates the table name
 	if err != nil {
 		return "", err
 	}
-	if len(terms) == 0 {
+	if slices.ContainsFunc(steps, func(s TermStep) bool { return len(s.Terms) == 0 }) {
 		return "", fmt.Errorf("no term to search")
 	}
 	schema, err := m.tableSchema(table)
@@ -209,20 +243,21 @@ func (m *DBManager) termsSelect(table string, terms []string, contains bool) (st
 	for i, c := range schema {
 		cols[i] = "c." + quoteIdent(c.Name)
 	}
-	return m.termsWith(table, schema, rowID, terms, contains) + " SELECT " + strings.Join(cols, ", ") +
+	return m.termsWith(table, schema, rowID, steps) + " SELECT " + strings.Join(cols, ", ") +
 		" FROM (SELECT rn, min(ord) AS ord FROM hits GROUP BY rn) h JOIN base c ON c.mdb2sql_rn = h.rn ORDER BY h.ord, h.rn", nil
 }
 
 // SearchTerms looks for the terms of lines (see CleanTerms) in every column of table, or with table "" of every
 // table: per term and table, how many rows have it. progress gets each table as its search starts; ctx stops it.
-func (m *DBManager) SearchTerms(ctx context.Context, lines []string, contains bool, table string, ignore Ignore, progress Progress) (TermsResult, error) {
+// before ("In results"): the earlier steps; a row counts only when every step finds it.
+func (m *DBManager) SearchTerms(ctx context.Context, lines []string, contains bool, table string, ignore Ignore, progress Progress, before ...TermStep) (TermsResult, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
 		return TermsResult{}, noDatabase()
 	}
 	terms, repeated := CleanTerms(lines, ignore)
-	res := TermsResult{Terms: terms, Repeated: repeated, Hits: []TermHit{}, Tables: []TableHits{}, NotFound: []string{}}
+	res := TermsResult{Terms: terms, Repeated: repeated, Hits: []TermHit{}, Tables: []TableHits{}, NotFound: []string{}, Before: before}
 	if len(terms) == 0 {
 		res.Terms = []string{}
 		return res, nil
@@ -234,7 +269,16 @@ func (m *DBManager) SearchTerms(ctx context.Context, lines []string, contains bo
 	if table == "" {
 		m.allSchemas()
 	}
-	counts := make([]map[int]int, len(tables)) // per table: position of the term -> rows
+	steps := stepsOf(before, terms, contains)
+	last := len(steps) - 1
+	// per term, its rows; per table, its rows found by any term, each once (the grid and the report show each row once)
+	selects := make([]string, len(steps))
+	for i := range steps {
+		n := stepSuffix(i, steps)
+		selects[i] = fmt.Sprintf("SELECT %d, ord, count(*), (SELECT count(DISTINCT rn) FROM hits%s) FROM hits%s GROUP BY ord", i, n, n)
+	}
+	counts := make([]map[int]int, len(tables)) // per table: position of the term of the last step -> rows
+	found := map[[2]int]bool{}                 // step and position of its term: found in some table
 	for i, tb := range tables {
 		if err := ctx.Err(); err != nil {
 			return TermsResult{}, err
@@ -251,21 +295,22 @@ func (m *DBManager) SearchTerms(ctx context.Context, lines []string, contains bo
 		if err != nil {
 			return TermsResult{}, err
 		}
-		// per term, its rows; per table, its rows found by any term, each once (the grid and the report show each row once)
-		rows, err := m.conn.QueryContext(ctx, m.termsWith(tb, schema, rowID, terms, contains)+
-			" SELECT ord, count(*), (SELECT count(DISTINCT rn) FROM hits) FROM hits GROUP BY ord")
+		rows, err := m.conn.QueryContext(ctx, m.termsWith(tb, schema, rowID, steps)+" "+strings.Join(selects, " UNION ALL "))
 		if err != nil {
 			return TermsResult{}, fmt.Errorf("%s: %w", tb, err)
 		}
 		counts[i] = map[int]int{}
 		total := 0
 		for rows.Next() {
-			var ord, n int
-			if err := rows.Scan(&ord, &n, &total); err != nil {
+			var step, ord, n, distinct int
+			if err := rows.Scan(&step, &ord, &n, &distinct); err != nil {
 				rows.Close()
 				return TermsResult{}, err
 			}
-			counts[i][ord] = n
+			found[[2]int{step, ord}] = true
+			if step == last {
+				counts[i][ord], total = n, distinct
+			}
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
@@ -276,28 +321,33 @@ func (m *DBManager) SearchTerms(ctx context.Context, lines []string, contains bo
 		}
 	}
 	for ord, term := range terms {
-		found := false
 		for i, tb := range tables {
 			if n := counts[i][ord]; n > 0 {
 				res.Hits = append(res.Hits, TermHit{term, tb, n})
-				found = true
 			}
 		}
-		if !found {
-			res.NotFound = append(res.NotFound, term)
+	}
+	for i, step := range steps {
+		for ord, term := range step.Terms {
+			if !found[[2]int{i, ord}] {
+				res.NotFound = append(res.NotFound, term)
+			}
 		}
+	}
+	if last > 0 && len(res.NotFound) > 0 {
+		res.NotFound, _ = CleanTerms(res.NotFound, Ignore{}) // missing in two steps: once
 	}
 	return res, nil
 }
 
-// TermRows returns the rows the terms find in table (see termsSelect), at most limit (0 = all)
-func (m *DBManager) TermRows(ctx context.Context, table string, terms []string, contains bool, limit int) (QueryResult, error) {
+// TermRows returns the rows the terms find in table (see termsSelect), at most limit (0 = all); before: the earlier steps
+func (m *DBManager) TermRows(ctx context.Context, table string, terms []string, contains bool, limit int, before ...TermStep) (QueryResult, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
 		return QueryResult{}, noDatabase()
 	}
-	query, err := m.termsSelect(table, terms, contains)
+	query, err := m.termsSelect(table, stepsOf(before, terms, contains))
 	if err != nil {
 		return QueryResult{}, err
 	}
@@ -332,7 +382,7 @@ func (m *DBManager) ExportTerms(ctx context.Context, res TermsResult, contains b
 	}
 	var items []exportItem
 	for i, t := range res.Tables {
-		query, err := m.termsSelect(t.Table, res.Terms, contains)
+		query, err := m.termsSelect(t.Table, stepsOf(res.Before, res.Terms, contains))
 		if err != nil {
 			return err
 		}

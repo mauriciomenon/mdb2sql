@@ -1,7 +1,7 @@
 // The state of the screen: every useState and useRef of the App, and the texts in the current language
 import { useRef, useState } from 'react';
 import { groupDigits, LANGS, translate, translateN, type Lang, type T, type TN } from './i18n';
-import type { AppInfo, Column, DisplayWarning, Filter, Ignore, Job, LogEntry, Match, MenuName, Progress, QueryResult, Question, Row, Scope, TableHits, TermPrefs, TermsResult, Theme, View } from './types';
+import type { AppInfo, Column, DisplayWarning, Filter, Ignore, Job, LogEntry, Match, MenuName, Progress, QueryResult, Question, Row, Scope, TableHits, TermPrefs, TermsResult, TermStep, Theme, View } from './types';
 import { clampLogHeight, DEFAULT_ROWS, TABLES_LIST_MIN } from './logic';
 
 export function useAppState() {
@@ -110,6 +110,11 @@ export function useAppState() {
   // only: the table searched with Current table ('' = all of them), told in the summary
   const [termsRes, setTermsRes] = useState<{ res: TermsResult; contains: boolean; only: string } | null>(null);
   const [termsTable, setTermsTable] = useState('');
+  // the steps of the search: New search starts them over, In results adds one that looks only at the rows found
+  const [termsSteps, setTermsSteps] = useState<TermStep[]>([]);
+  const termsStepsRef = useRef(termsSteps); // the same, for openPath started by an older render
+  termsStepsRef.current = termsSteps;
+  const [inResults, setInResults] = useState(false);
   // res and key: the search it came from and the grid identity (hidden columns and widths) while search and table stay
   const [termGrid, setTermGrid] = useState<(QueryResult & { table: string; res: unknown; key: object }) | null>(null);
   const [termsShare, setTermsShare] = useState([1, 1, 1]); // Advanced Search: the weights of search, found, not found (owner 13/12)
@@ -158,6 +163,7 @@ export function useAppState() {
     ...{ setOnlyMarked, markReq, termsText, setTermsText, match, setMatch, defaultMatch, setDefaultMatch },
     ...{ termsScope, setTermsScope, ignore, setIgnore, savedPrefs, setSavedPrefs, prefsOpen, setPrefsOpen, howOpen, setHowOpen, sort },
     ...{ setSort, sortRef, navWidth, setNavWidth, termsRes, setTermsRes, termsTable, setTermsTable, termGrid },
+    ...{ termsSteps, setTermsSteps, termsStepsRef, inResults, setInResults },
     ...{ setTermGrid, termsShare, setTermsShare, termsWaiting, setTermsWaiting, termsReq, termGridReq, exportAsk, setExportAsk, started, latest, tableReq, sqlReq, searchReq },
     ...{ countReq, loadedFind, shownFind, setShownFind, shownTable, setShownTable, shownRef, first, setFirst, querying },
     ...{ setQuerying, sqlError, setSqlError, jobCancelled, num, busy, viewName, openDir, setOpenDir, waiting, setWaiting },

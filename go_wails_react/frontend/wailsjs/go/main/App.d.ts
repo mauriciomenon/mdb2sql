@@ -57,6 +57,8 @@ export function SaveDatabase(arg1:boolean):Promise<string>;
 
 export function SearchAllTables(arg1:string):Promise<Array<backend.TableHits>>;
 
+export function SearchSteps(arg1:Array<backend.TermStep>,arg2:Array<string>,arg3:boolean,arg4:string,arg5:boolean,arg6:boolean):Promise<backend.TermsResult>;
+
 export function SearchTerms(arg1:Array<string>,arg2:boolean,arg3:string,arg4:boolean,arg5:boolean):Promise<backend.TermsResult>;
 
 export function SelectDatabase():Promise<string>;
@@ -78,6 +80,8 @@ export function SetTermPrefs(arg1:main.TermPrefs):Promise<void>;
 export function SetTheme(arg1:string):Promise<void>;
 
 export function SourceKind():Promise<string>;
+
+export function StepRows(arg1:Array<backend.TermStep>,arg2:string,arg3:Array<string>,arg4:boolean,arg5:number):Promise<backend.QueryResult>;
 
 export function SwitchDatabase():Promise<void>;
 

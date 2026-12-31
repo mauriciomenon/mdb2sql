@@ -110,6 +110,10 @@ export function SearchAllTables(arg1) {
   return window['go']['main']['App']['SearchAllTables'](arg1);
 }
 
+export function SearchSteps(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['App']['SearchSteps'](arg1, arg2, arg3, arg4, arg5, arg6);
+}
+
 export function SearchTerms(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['SearchTerms'](arg1, arg2, arg3, arg4, arg5);
 }
@@ -152,6 +156,10 @@ export function SetTheme(arg1) {
 
 export function SourceKind() {
   return window['go']['main']['App']['SourceKind']();
+}
+
+export function StepRows(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['StepRows'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function SwitchDatabase() {

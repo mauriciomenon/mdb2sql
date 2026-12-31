@@ -999,9 +999,14 @@ func (a *App) ExportSearch(search string, tables []string) (string, error) {
 // ignoreBlank / ignoreDash: the preferences of this search (standard 22). A job
 // with progress events and Cancel.
 func (a *App) SearchTerms(lines []string, contains bool, table string, ignoreBlank, ignoreDash bool) (backend.TermsResult, error) {
+	return a.SearchSteps(nil, lines, contains, table, ignoreBlank, ignoreDash)
+}
+
+// SearchSteps is SearchTerms among the rows the earlier steps found ("In results")
+func (a *App) SearchSteps(before []backend.TermStep, lines []string, contains bool, table string, ignoreBlank, ignoreDash bool) (backend.TermsResult, error) {
 	ctx, done := a.startJob(false)
 	defer done()
-	res, err := a.dbManager.SearchTerms(ctx, lines, contains, table, backend.Ignore{Blank: ignoreBlank, Dash: ignoreDash}, a.progress)
+	res, err := a.dbManager.SearchTerms(ctx, lines, contains, table, backend.Ignore{Blank: ignoreBlank, Dash: ignoreDash}, a.progress, before...)
 	if ctx.Err() != nil {
 		return backend.TermsResult{}, errors.New(i18n.T("err.queryCancelled"))
 	}
@@ -1011,7 +1016,12 @@ func (a *App) SearchTerms(lines []string, contains bool, table string, ignoreBla
 // TermRows: the rows of table the terms found, the term first and then every column, in term order; at most limit
 // (0 = all of them, for "Copy the rows found")
 func (a *App) TermRows(table string, terms []string, contains bool, limit int) (backend.QueryResult, error) {
-	return a.dbManager.TermRows(context.Background(), table, terms, contains, limit)
+	return a.StepRows(nil, table, terms, contains, limit)
+}
+
+// StepRows is TermRows of a SearchSteps with the same earlier steps
+func (a *App) StepRows(before []backend.TermStep, table string, terms []string, contains bool, limit int) (backend.QueryResult, error) {
+	return a.dbManager.TermRows(context.Background(), table, terms, contains, limit, before...)
 }
 
 // ExportTerms exporta o relatorio da Pesquisa Avancada: xlsx, sqlite ou duckdb num arquivo "<banco> - Pesquisa

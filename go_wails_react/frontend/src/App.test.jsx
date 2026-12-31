@@ -2797,7 +2797,7 @@ describe('App IPC flow', () => {
     expect(document.querySelector('.terms-head').firstElementChild).toBe(screen.getByRole('radiogroup', { name: 'Term matching' }));
     expect(translate('pt-BR', 'terms.ruleWhole')).toBe('Exato: a célula inteira é igual ao termo');
     expect(screen.getByRole('button', { name: 'Search' })).not.toHaveAttribute('title');
-    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Exact', 'Contains']); // the mode beside the label; no Current table | All tables in the tab
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Exact', 'Contains', 'New search', 'In results']); // the mode beside the label, the target beside Clear (1.5.11); no Current table | All tables in the tab
     fireEvent.change(box, { target: { value: 'TENSAO\n  pntnam \n\nU9A\ntensao\n - ' } });
     // standard 22: under the box only the input lines (the 6 lines of the box: the blank one, " - " and the repeat
     // count too, though they are no terms) with the mode in use beside them (1.5.0), Clear and Search; the result
@@ -2805,7 +2805,7 @@ describe('App IPC flow', () => {
     expect(document.querySelector('.terms-bar .info').textContent).toBe('6 input lines · Contains · All tables');
     const shown = (b) => b.querySelector('.sized > span').textContent; // the text on screen (Sized keeps the others hidden)
     const buttons = (sel) => [...document.querySelectorAll(sel)].map((b) => [shown(b), b.disabled]);
-    expect(buttons('.terms-bar button')).toEqual([['Clear', false], ['Search', false]]);
+    expect(buttons('.terms-bar > button')).toEqual([['Clear', false], ['Back', true], ['Search', false]]); // Back since 1.5.11, off with no step
     const out = () => [...document.querySelectorAll('.terms-actions button')].slice(1);
     expect(buttons('.terms-actions button')).toEqual([['Preferences...', false], ['Export...', true], ['Copy Data', true], ['Save', true]]);
     expect([...document.querySelectorAll('.terms button.primary')].map(shown)).toEqual(['Search', 'Save', 'Copy']);
@@ -3025,6 +3025,116 @@ describe('App IPC flow', () => {
     expect([SearchTerms.mock.lastCall[1], document.querySelector('.terms-summary').textContent, document.querySelector('.terms-bar .info').textContent]).toEqual([false, 'Found (1 of 1 term): 1 row in 1 table (Exact)', '1 input line · Contains · All tables']);
   });
 
+  // 1.5.11: the search in steps, as Python (New search | In results, Back and the lines of the steps over the box). Go
+  // answers one row less at each step and the MISSING_* terms of every step not found
+  describe('Advanced Search in steps', () => {
+    const LIST = 'U9A\nturbina\nMISSING_1';
+    const FIRST = { terms: ['U9A', 'turbina', 'MISSING_1'], contains: false };
+    const answer = (before, lines) => ({ terms: lines, repeated: 0, hits: [], tables: [{ table: 'RANGER_SOGEN', rows: 3 - before.length }],
+      notFound: [...before.flatMap((s) => s.terms), ...lines].filter((x) => x.startsWith('MISSING')), ...(before.length && { before }) });
+    const start = async (more = {}) => {
+      const rowsOf = async () => ({ columns: ['ID'], rows: [{ ID: 1 }], more: false });
+      const api = { ...bridge, SearchTerms: vi.fn(async (lines) => answer([], lines)), SearchSteps: vi.fn(async (before, lines) => answer(before, lines)), TermRows: vi.fn(rowsOf), StepRows: vi.fn(rowsOf), ...more };
+      global.window = Object.assign(window, { go: { main: { App: api } } });
+      render(<App />);
+      openDefault();
+      await screen.findByText('Alpha');
+      fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+      return api;
+    };
+    const [box, radio] = [() => document.querySelector('.terms-text'), (name) => screen.getByRole('radio', { name })];
+    const press = (name) => fireEvent.click(screen.getByRole('button', { name }));
+    const idle = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const find = async (text, mode = 'Exact') => {
+      fireEvent.click(radio(mode));
+      fireEvent.change(box(), { target: { value: text } });
+      press('Search');
+      await idle();
+    };
+    const lines = () => [...document.querySelectorAll('.terms-step')].map((b) => b.textContent);
+    const [summary, missing] = [() => document.querySelector('.terms-summary').textContent, () => document.querySelector('.terms-missing textarea').value];
+    const chosen = () => ['New search', 'In results'].filter((name) => radio(name).getAttribute('aria-checked') === 'true');
+
+    it('searches in the rows found, step by step, and goes back, edits and takes out a step', async () => {
+      const api = await start();
+      const back = () => screen.getByRole('button', { name: 'Back' }).disabled;
+      expect([radio('In results').disabled, back(), chosen()]).toEqual([true, true, ['New search']]);
+      await find(LIST);
+      expect([radio('In results').disabled, back(), lines(), box().value]).toEqual([false, true, [], LIST]); // one step in New search: in the box, no line
+      fireEvent.click(radio('In results'));
+      expect([lines(), box().value, document.activeElement === box(), back()]).toEqual([['1. U9A, turbina (+1 term) · Exact'], '', true, false]);
+      expect(document.querySelector('.terms-step').title).toBe(`Step 1 (Exact) — click to edit\n${LIST}`);
+      await find('cgi\nMISSING_2', 'Contains');
+      expect([api.SearchSteps.mock.calls, box().value, missing()]).toEqual([[[[FIRST], ['cgi', 'MISSING_2'], true, '', true, true]], '', 'MISSING_1\nMISSING_2']);
+      expect([lines(), summary()]).toEqual([['1. U9A, turbina (+1 term) · Exact', '2. cgi, MISSING_2 · Contains'], 'Found (3 of 5 terms): 2 rows in 1 table (Exact → Contains)']);
+      await waitFor(() => expect(api.StepRows).toHaveBeenLastCalledWith([FIRST], 'RANGER_SOGEN', ['cgi', 'MISSING_2'], true, 100));
+      const long = Array.from({ length: 32 }, (_, i) => `t${i}`);
+      await find(long.join('\n'));
+      expect([...document.querySelectorAll('.terms-step')][2].title.split('\n').slice(29)).toEqual(['t28', 't29', '(+2 terms)']); // 30 in the tip
+      press('Remove step 2');
+      await idle();
+      expect([api.SearchSteps.mock.lastCall, lines(), missing()]).toEqual([[[FIRST], long, false, '', true, true], ['1. U9A, turbina (+1 term) · Exact', '2. t0, t1 (+30 terms) · Exact'], 'MISSING_1']);
+      fireEvent.click(document.querySelector('.terms-step')); // edits step 1: the one after it stays
+      await idle();
+      expect([lines(), box().value, chosen()]).toEqual([['1. t0, t1 (+30 terms) · Exact'], LIST, ['In results']]);
+      press('Search');
+      await idle();
+      expect(api.SearchSteps.mock.lastCall.slice(0, 2)).toEqual([[{ terms: long, contains: false }], LIST.split('\n')]);
+      press('Back'); // to the only step left: a new search, its list in the box
+      await idle();
+      expect([lines(), box().value, chosen(), back(), summary()]).toEqual([[], long.join('\n'), ['New search'], true, 'Found (32 of 32 terms): 3 rows in 1 table (Exact)']);
+      fireEvent.click(radio('In results'));
+      fireEvent.click(document.querySelector('.terms-step')); // the only one: the result goes, the list stays to be edited
+      expect([lines(), box().value, summary(), radio('In results').disabled]).toEqual([[], long.join('\n'), 'Found (0)', true]);
+    });
+
+    it('keeps the steps and the result before a cancelled search, the step being edited not twice', async () => {
+      let reject;
+      const api = await start({ CancelJob: vi.fn(async () => reject(new Error('cancelled in Go'))) });
+      const cancelled = () => new Promise((_, no) => (reject = no));
+      await find(LIST);
+      fireEvent.click(radio('In results'));
+      await find('cgi');
+      const two = summary();
+      api.SearchSteps.mockImplementationOnce(cancelled);
+      fireEvent.change(box(), { target: { value: '50' } });
+      press('Search');
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+      await screen.findByText('Search cancelled');
+      expect([lines(), box().value, summary(), screen.getByRole('button', { name: 'RANGER_SOGEN (2)' }).getAttribute('aria-current')]).toEqual([['1. U9A, turbina (+1 term) · Exact', '2. cgi · Exact'], '50', two, 'true']);
+      api.SearchTerms.mockImplementationOnce(cancelled);
+      fireEvent.click(document.querySelector('.terms-step'));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+      await idle();
+      expect([lines(), box().value, summary()]).toEqual([['1. cgi · Exact'], LIST, two]);
+    });
+
+    it('gives the pasted list back on F5 and another file, clears all with Clear, keeps the table of the first step and follows the language', async () => {
+      const api = await start({ GetBootstrap: vi.fn(async () => ({ termPrefs: { match: 'whole', scope: 'table', ignoreBlank: true, ignoreDash: true } })) });
+      const none = [[], 'Found (0)', ['New search'], true];
+      const state = () => [lines(), summary(), chosen(), radio('In results').disabled];
+      for (const open of [() => fireEvent.keyDown(window, { key: 'F5' }), () => openDefault('C:\\data\\other.duckdb')]) {
+        await find(LIST);
+        fireEvent.click(radio('In results'));
+        expect([box().value, lines().length]).toEqual(['', 1]);
+        open();
+        await waitFor(() => expect([box()?.value, ...state()]).toEqual([LIST, ...none]));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled());
+      }
+      await find(LIST);
+      fireEvent.click(radio('In results'));
+      fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' })); // another table chosen: the steps look where the first did
+      await find('cgi');
+      expect(api.SearchSteps.mock.lastCall[3]).toBe('RANGER_SOACCU');
+      pick('Settings', 'Language', 'Português (Brasil)');
+      expect([lines(), document.querySelector('.terms-step').title.split('\n')[0], document.querySelector('.terms-step-x').title, summary()]).toEqual([
+        ['1. U9A, turbina (+1 termo) · Exato', '2. cgi · Exato'], 'Etapa 1 (Exato) — clique para editar', 'Remover etapa 1', 'Encontrados (3 de 4 termos): 2 linhas em 1 tabela (só em RANGER_SOACCU) (Exato → Exato)']);
+      pick('Configurações', 'Idioma', 'English');
+      press('Clear');
+      expect([box().value, ...state()]).toEqual(['', ...none]);
+    });
+  });
+
   // owner 16/12 (request 102): the empty box shows, in the hint tone, the rule and 3 examples of each mode in 3 columns,
   // the chosen mode first; they go when the box has text, as a placeholder, and take no click. 14h: only the mode and its
   // short rule, two or more cells found and not found; 14h10: the two side by side, of one width, in normal weight
@@ -3202,8 +3312,9 @@ describe('App IPC flow', () => {
     expect(cells).toMatch(/white-space: nowrap/);
     expect(cells + rule('th')).not.toMatch(/max-width|text-overflow|overflow: hidden/);
     // the status bar is the only line that ends with "…", its tip holds the whole text (dialog standard 1.4.1, decision
-    // 7); 1.5.3: the SQL error beside Run breaks into lines, as Python, Rust and Zig; names are never cut
-    const errorLines = ['.status'].map((s) => `\n${s} {${rule(s)}}`);
+    // 7); 1.5.3: the SQL error beside Run breaks into lines, as Python, Rust and Zig; names are never cut; 1.5.11: the
+    // line of a step too, all its terms in the tip, as Python
+    const errorLines = ['.status', '.terms-step'].map((s) => `\n${s} {${rule(s)}}`);
     expect(errorLines.reduce((rest, r) => rest.replace(r, ''), css)).not.toMatch(/text-overflow/);
     expect(rule('.sql-error')).toMatch(/flex: 1 1 0;[^]*overflow-wrap: anywhere;/);
     // review 30/11: the table list keeps the whole name on one line and scrolls sideways (as Python and Zig)
@@ -3907,6 +4018,8 @@ describe('language catalogs', () => {
       await act(async () => terms.resolve(res));
       await screen.findByText('Beta');
       look('Advanced Search result');
+      fireEvent.click(screen.getByRole('radio', { name: m('terms.inResults') })); // 1.5.11: the line of the step over the box
+      look('Advanced Search in the results');
       fireEvent.contextMenu(screen.getByText('Beta'));
       lookMenu(screen.getByRole('menu', { name: m('cellmenu.label') }), 'terms cell menu');
       closeMenu();
@@ -3947,21 +4060,21 @@ describe('language catalogs', () => {
       fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
       await screen.findByRole('dialog', { name: m('exportRun.title') });
       look('leaving during an export');
-      fireEvent.click(button('btn.back'));
+      fireEvent.click(button('btn.back', screen.getByRole('dialog', { name: m('exportRun.title') })));
       await act(async () => exporting.resolve('C:\\out\\schema.csv'));
       await screen.findByText(m('status.exported', 'RANGER_SOACCU', 'C:\\out\\schema.csv'));
       look('exported');
       fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
       await screen.findByRole('dialog', { name: m('exit.title') });
       look('leaving with the converted SQLite not saved');
-      fireEvent.click(button('btn.back'));
+      fireEvent.click(button('btn.back', screen.getByRole('dialog', { name: m('exit.title') })));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       pick(m('menu.file'), m('menu.close'));
       await screen.findByText(m('status.closed', 'sample.duckdb'));
       look('closed');
 
       // data of the test (column types: the engine's), key names, product names (About), symbols, digits, punctuation
-      const NOT_TEXT = /https?:\/\/\S+|C:\\data\\sample\.duckdb|sample\.duckdb|RANGER_\w+|\b(?:ID|NAME|Alpha|Beta|TERM\d|INTEGER|TEXT)\b|\b(?:Ctrl|Shift)\+\S+|\b(?:F5|Enter)\b|MDB2SQL \(Go\)|\b(?:Go|Wails|WebView2|DuckDB|SQLite|GPLv2|GitHub|GitLab|Mauricio Menon)\b|[\s\d.,:;()'"=/+✓●▸▾▴◀▶×✕★▲▼→-]/g;
+      const NOT_TEXT = /https?:\/\/\S+|C:\\data\\sample\.duckdb|sample\.duckdb|RANGER_\w+|\b(?:ID|NAME|Alpha|Beta|TERM\d|INTEGER|TEXT)\b|\b(?:Ctrl|Shift)\+\S+|\b(?:F5|Enter)\b|MDB2SQL \(Go\)|\b(?:Go|Wails|WebView2|DuckDB|SQLite|GPLv2|GitHub|GitLab|Mauricio Menon)\b|[\s\d.,:;()'"=/+✓●▸▾▴◀▶×✕★▲▼→·-]/g;
       // the examples of the Advanced Search help are data, the same in the 3 languages (spec A46), the longest first
       const examples = Object.values(TERM_EXAMPLES).flat().flatMap(([term, finds, miss]) => [term, ...finds.split(', '), miss]).sort((a, b) => b.length - a.length);
       const outside = shown.filter(([, text]) => {

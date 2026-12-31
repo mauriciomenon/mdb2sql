@@ -144,7 +144,7 @@ The term reads as a number with a decimal point and commas of thousands, or with
 thousands; a thousands mark only stands between groups of 3 digits. So "216" and "216,0" find 216 and 216.0 (never
 2160), "0,1" and "0.1" find 0.1, "1234.5" and "1.234,5" find 1234.5; the text "1,234" is found only by "1,234". The
 tab, top to bottom: the box of the terms (Enter searches, Ctrl+Enter starts a new line) and the line under it (the
-input lines at the left, Clear and Search at the right); the result: the summary (it ends with the mode it was
+input lines at the left; New search | In results, Clear, Back and Search at the right); the result: the summary (it ends with the mode it was
 searched in, "(Exact)" or "(Contains)"), the tables found and their rows (the
 columns of the table as they are, each row once, in the order of the first term that finds it); then Preferences... at
 the left and Export... (the report: one sheet, table or CSV file per table found, with those rows), Copy Data and Save
@@ -153,6 +153,12 @@ the next searches while the program is open: Term matching (Exact / Contains; th
 it compares), Search in (Current table / All tables) and Input lines (Ignore blank lines, Ignore lines with only "-":
 " - " is skipped, "ITEM-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any
 other). The defaults (Exact, All tables, both boxes checked) are in Settings > Preferences... > Advanced Search.
+
+In results searches only the rows already found, in the tables of the first search: a row stays when every step finds it.
+The earlier steps show as lines on top of the box ("1. U9A, turbina (+3 terms) · Exact", all the terms in the tip): a click
+puts the step back in the box to edit, the × takes it out, and the other steps are searched again. Back takes out the last
+step. New search starts over. A cancelled search leaves the result that was on the screen. F5 and another file give the
+list of the first step back to the box and take out the steps and the result; Clear takes out all.
 
 Opening Access: the progress window counts the tables; Cancel (or Esc) stops it. The table list and the first table appear when the
 conversion ends.

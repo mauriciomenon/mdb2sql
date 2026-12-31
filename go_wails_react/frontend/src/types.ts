@@ -14,13 +14,19 @@ export type TableHits = { table: string; rows: number };
 export type MenuName = 'file' | 'edit' | 'exportBar' | 'view' | 'settings' | 'help' | 'termsOut' | 'sqlTpl';
 export type QueryResult = { columns: string[]; rows: Row[]; more: boolean; decimal?: string[] };
 export type Progress = { done: number; total: number; label: string };
-// answer of a term search (Go: backend.TermsResult): the terms searched, in pasted order, and where each one is
+// one search of the steps of "In results" (Go: backend.TermStep): what Go needs, and as the screen keeps it: the text of
+// the box, the lines it ignored and the table searched ('' = all; every step looks where the first one did)
+export type StepTerms = { terms: string[]; contains: boolean };
+export type TermStep = StepTerms & { text: string; ignore: Ignore; only: string };
+// answer of a term search (Go: backend.TermsResult): the terms searched, in pasted order, and where each one is; before:
+// the earlier steps it searched in (none: a new search)
 export type TermsResult = {
   terms: string[];
   repeated: number;
   hits: { term: string; table: string; rows: number }[];
   tables: TableHits[];
   notFound: string[];
+  before?: StepTerms[];
 };
 // the running job: a file being opened, an export or save (what = its name; leaving the app asks first; file = the file it
 // writes, from Go; save = File > Save) or a term search; switched: the file opened is already the open one (no Cancel)
@@ -102,7 +108,9 @@ declare global {
           ExportAllCSV?: () => Promise<string>;
           ExportSearch?: (search: string, tables: string[]) => Promise<string>;
           SearchTerms?: (lines: string[], contains: boolean, table: string, ignoreBlank: boolean, ignoreDash: boolean) => Promise<TermsResult>;
+          SearchSteps?: (before: StepTerms[], lines: string[], contains: boolean, table: string, ignoreBlank: boolean, ignoreDash: boolean) => Promise<TermsResult>;
           TermRows?: (table: string, terms: string[], contains: boolean, limit: number) => Promise<QueryResult>;
+          StepRows?: (before: StepTerms[], table: string, terms: string[], contains: boolean, limit: number) => Promise<QueryResult>;
           ExportTerms?: (res: TermsResult, contains: boolean, format: string) => Promise<string>;
           CancelJob?: () => Promise<void>;
           ReplaceAnswer?: (yes: boolean) => Promise<void>;

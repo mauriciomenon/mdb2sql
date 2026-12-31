@@ -446,6 +446,61 @@ func TestSearchTerms(t *testing.T) {
 	})
 }
 
+// 1.5.11 ("In results", as Python search_steps): each step searches only the rows the one before it left; the terms not
+// found are those of every step, once; the grid and the report have the rows of the last step; a step taken out leaves
+// the others in their order
+func TestSearchTermsInResults(t *testing.T) {
+	eachFeatureDB(t, func(t *testing.T, m *DBManager, source string) {
+		ctx := context.Background()
+		first := TermStep{[]string{"gerador a", "AUSENTE_1"}, false} // pontos 1, 2, 3, 5 and termos 1
+		second := TermStep{[]string{"u9", "AUSENTE_2"}, true}        // of those: pontos 1, 2
+		last := []string{"20", "3", "ausente_1"}                     // 20: pontos 2; 3 is in pontos 3, which second left out
+		for _, c := range []struct {
+			before             []TermStep
+			hits, missing, ids []string
+		}{
+			{[]TermStep{first, second}, []string{"20/pontos/i"}, []string{"AUSENTE_1", "AUSENTE_2", "3"}, []string{"2"}},
+			{[]TermStep{first}, []string{"20/pontos/i", "3/pontos/i"}, []string{"AUSENTE_1"}, []string{"2", "3"}},
+		} {
+			res, err := m.SearchTerms(ctx, last, false, "", IgnoreBoth, noProgress, c.before...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(hitsOf(res), c.hits) || !reflect.DeepEqual(res.NotFound, c.missing) || !reflect.DeepEqual(res.Tables, []TableHits{{"pontos", len(c.ids)}}) {
+				t.Errorf("%d steps before: hits %v, tables %v, not found %q", len(c.before), hitsOf(res), res.Tables, res.NotFound)
+			}
+			grid, err := m.TermRows(ctx, "pontos", res.Terms, false, 0, res.Before...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			xlsx := filepath.Join(t.TempDir(), "steps.xlsx")
+			if err := m.ExportTerms(ctx, res, false, "xlsx", xlsx, noProgress); err != nil {
+				t.Fatal(err)
+			}
+			f, err := excelize.OpenFile(xlsx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sheet, _ := f.GetRows("pontos")
+			f.Close()
+			var shown, saved []string
+			for i, r := range grid.Rows {
+				shown = append(shown, cellString(r["id"]))
+				if i+1 < len(sheet) {
+					saved = append(saved, sheet[i+1][0])
+				}
+			}
+			if !reflect.DeepEqual(shown, c.ids) || !reflect.DeepEqual(saved, c.ids) || len(sheet) != len(c.ids)+1 {
+				t.Errorf("%d steps before: grid %v, report %v, want %v", len(c.before), shown, saved, c.ids)
+			}
+		}
+		// a view (no rowid): the equal rows of the first step are still two in the next one
+		if two, err := m.TermRows(ctx, "dupla", []string{"1"}, false, 0, TermStep{[]string{"a"}, false}); err != nil || len(two.Rows) != 2 {
+			t.Errorf("view: %v (%v)", two.Rows, err)
+		}
+	})
+}
+
 // section 4: the schema of a table and of the database, every table to a folder of CSV files (all or nothing) and the
 // "All tables" search to Excel
 func TestSchemaFolderAndSearchExports(t *testing.T) {

@@ -66,7 +66,7 @@ export const WIDE_SHOWN = 5; // columns listed in the question about integers be
 // standard 22: every button of the top bar and of the Advanced Search has the size of the longest of their texts in the
 // 3 languages (Sized), never the size of its own text
 export const SAME_BUTTONS = LANGS.flatMap((l) =>
-  ['top.open', 'top.export', 'terms.clear', 'terms.search', 'terms.preferences', 'terms.copyRows', 'terms.save', 'status.copy', 'sql.templates', 'sql.run'].map((k) => translate(l, k)),
+  ['top.open', 'top.export', 'terms.clear', 'btn.back', 'terms.search', 'terms.preferences', 'terms.copyRows', 'terms.save', 'status.copy', 'sql.templates', 'sql.run'].map((k) => translate(l, k)),
 );
 // SQL tab templates (1.5.0), the same SQL in the 4 versions: 7 read-only queries with the open table {t} and its
 // first column {c}. CAST(... AS VARCHAR): ILIKE on a numeric column is a Binder Error in DuckDB. No JOIN, SELECT only
@@ -149,7 +149,7 @@ export function parseTerms(text: string, ignore: Ignore = { blank: true, dash: t
   for (const line of termLines(text)) {
     const term = line.trim();
     if ((ignore.blank && !term) || (ignore.dash && term === '-')) continue;
-    const key = normalizeText(term) || term; // once per line (PR 35); only an accent mark is its own key (PR 35 C)
+    const key = termKey(term); // once per line (PR 35)
     if (seen.has(key)) repeated++;
     else {
       seen.add(key);
@@ -158,6 +158,8 @@ export function parseTerms(text: string, ignore: Ignore = { blank: true, dash: t
   }
   return { terms, repeated };
 }
+// what tells two terms apart, as the search compares them; only an accent mark is its own key (PR 35 C)
+export const termKey = (term: string) => normalizeText(term) || term;
 
 // The lines of the About dialog, the same in the 4 versions (standard 18b), in this order, technical text only; then
 // the GitHub / GitLab links (REPOS). Version from wails.json, commit and date written by the build, runtimes read now.

@@ -80,12 +80,27 @@ export namespace backend {
 	        this.rows = source["rows"];
 	    }
 	}
+	export class TermStep {
+	    terms: string[];
+	    contains: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new TermStep(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.terms = source["terms"];
+	        this.contains = source["contains"];
+	    }
+	}
 	export class TermsResult {
 	    terms: string[];
 	    repeated: number;
 	    hits: TermHit[];
 	    tables: TableHits[];
 	    notFound: string[];
+	    before?: TermStep[];
 	
 	    static createFrom(source: any = {}) {
 	        return new TermsResult(source);
@@ -98,6 +113,7 @@ export namespace backend {
 	        this.hits = this.convertValues(source["hits"], TermHit);
 	        this.tables = this.convertValues(source["tables"], TableHits);
 	        this.notFound = source["notFound"];
+	        this.before = this.convertValues(source["before"], TermStep);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
